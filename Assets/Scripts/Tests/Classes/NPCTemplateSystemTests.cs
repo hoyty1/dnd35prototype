@@ -7,7 +7,7 @@ namespace Tests.Classes
 /// <summary>
 /// NPC Template System tests — Phase 4 + AI Integration:
 /// 1. NPC classes (Adept, Aristocrat, Commoner, Expert, Warrior)
-/// 2. Adept spell list (60 spells, levels 0-5)
+/// 2. Adept spell list (67 spells, levels 0-5; DMG p.108, batch 15 step 10)
 /// 3. Template database (70 templates, queries by class/level/CR)
 /// 4. Creature class engine (HD, BAB, saves, HP, skill points)
 /// 5. CR calculator (associated, nonassociated, NPC CR, fractional)
@@ -335,23 +335,25 @@ public static class NPCTemplateSystemTests
         Assert(level6 == null || level6.Count == 0, "Adept has no 6th level spells");
     }
 
+    // The list holds the game's spell ids (SpellNames, snake_case); the lookups used the constants' names in upper case,
+    // which no list holds (TST-008; fixed by batch 15 step 10's review of the adept cases).
     private static void TestAdeptSpellLookup()
     {
         // Cure Light Wounds is a classic adept spell
-        bool isCLW = AdeptSpellList.IsAdeptSpell("CURE_LIGHT_WOUNDS");
+        bool isCLW = AdeptSpellList.IsAdeptSpell(DND35e.Identifiers.SpellNames.CURE_LIGHT_WOUNDS);
         Assert(isCLW, "Cure Light Wounds is an adept spell");
-        bool isBless = AdeptSpellList.IsAdeptSpell("BLESS");
+        bool isBless = AdeptSpellList.IsAdeptSpell(DND35e.Identifiers.SpellNames.BLESS);
         Assert(isBless, "Bless is an adept spell");
         // Fireball should not be an adept spell
-        bool isFireball = AdeptSpellList.IsAdeptSpell("FIREBALL");
+        bool isFireball = AdeptSpellList.IsAdeptSpell(DND35e.Identifiers.SpellNames.FIREBALL);
         Assert(!isFireball, "Fireball is NOT an adept spell");
     }
 
     private static void TestAdeptSpellLevelLookup()
     {
-        int lvl = AdeptSpellList.GetSpellLevel("CURE_LIGHT_WOUNDS");
+        int lvl = AdeptSpellList.GetSpellLevel(DND35e.Identifiers.SpellNames.CURE_LIGHT_WOUNDS);
         Assert(lvl == 1, "Cure Light Wounds is 1st level for adept", $"got={lvl}");
-        int lvl2 = AdeptSpellList.GetSpellLevel("CURE_MODERATE_WOUNDS");
+        int lvl2 = AdeptSpellList.GetSpellLevel(DND35e.Identifiers.SpellNames.CURE_MODERATE_WOUNDS);
         Assert(lvl2 == 2, "Cure Moderate Wounds is 2nd level for adept", $"got={lvl2}");
     }
 

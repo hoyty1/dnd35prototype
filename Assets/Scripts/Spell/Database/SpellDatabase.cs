@@ -74,6 +74,12 @@ public static partial class SpellDatabase
         AnnotateDomainAvailabilityFromDomainDatabase();
         AnnotateSpellDescriptors();
 
+        // The adept list (DMG p.108; batch 15 step 10, CHR-024, CHR-110): an "Adept" class entry on every listed spell the
+        // database holds, so the adept's spell levels are read like any class's. The spells the game lacks are SPL-347.
+        List<string> adeptMissing = AdeptSpellList.AnnotateSpellDatabase(GetSpellQuiet);
+        if (adeptMissing.Count > 0)
+            Debug.Log($"[SpellDatabase] Adept list (DMG p.108): {adeptMissing.Count} spells not in the database (SPL-347): {string.Join(", ", adeptMissing)}");
+
         // Initialize the spell component system (tracks costly material components)
         SpellComponentRegistry.Init();
 

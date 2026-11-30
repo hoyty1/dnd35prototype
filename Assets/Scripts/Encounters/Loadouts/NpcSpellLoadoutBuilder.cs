@@ -55,7 +55,8 @@ public sealed class NpcLoadoutReport
 /// <list type="bullet">
 /// <item>DR1: the DMG chapter 4 sample of the class and level (<see cref="NpcSpellLoadouts.SampleFor"/>), verbatim for the
 /// race it is printed for and for any other race (racial ability changes alter the bonus spells and DCs through the shared
-/// slot rule, not the list), adjusted only by DR2-DR4; with no sample, the class's DC1 order (DR1 d: each level's base
+/// slot rule, not the list), adjusted only by DR2-DR4; with no sample, the class's DC1 order (the adept's DC2 order since
+/// batch 15 step 10; DR1 d: each level's base
 /// spells per day for a prepared caster, its spells known for a spontaneous one; the rest of a prepared caster's slots
 /// are filled by preference at spawn, FillRule.FillByPreference).</item>
 /// <item>DR2: a race whose entry sets its clerics' domains takes the first two of its options (DC6's order) that the

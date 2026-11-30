@@ -925,7 +925,8 @@ public class SpellTestingPanel : MonoBehaviour
 
         if (stats.HasClass("Wizard")) return "INT";
         if (stats.HasClass("Sorcerer") || stats.HasClass("Bard")) return "CHA";
-        if (stats.HasClass("Cleric") || stats.HasClass("Druid") ||
+        // The adept casts from Wisdom (DMG p.108; batch 15 step 10).
+        if (stats.HasClass("Cleric") || stats.HasClass("Druid") || stats.HasClass("Adept") ||
             stats.HasClass("Ranger") || stats.HasClass("Paladin")) return "WIS";
 
         // Fallback: pick the highest casting stat

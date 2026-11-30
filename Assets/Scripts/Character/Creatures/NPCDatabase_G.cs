@@ -1368,13 +1368,15 @@ public static partial class NPCDatabase
     /// spellcasters are adepts; goblins are cowardly by nature) with Adept 1 in place of Warrior 1: the MM goblin's
     /// nonelite array arranged for an adept (Wis 13, Con 12, Dex 11, Int 10, Str 9, Cha 8; DMG p.110), then the goblin's
     /// -2 Str, +2 Dex, -2 Cha. Adept d6 Hit Die, 1d6+1 = 4 hp (MM averages). An adept is proficient with simple weapons
-    /// and no armor or shield (DMG p.107): a morningstar and a sling. No spells until batch 15 (CHR-024, ENC-021): it
-    /// spawns without spellcasting and warns (CRE-062), and the Healer profile has nothing to cast. Archetype Healer,
-    /// behaviour RangedKiter, personality Cowardly:0.6,Healer:0.4 (the validator also warns that Healer has no spell).
+    /// and no armor or shield (DMG p.107): a morningstar and a sling. Since batch 15 step 10 (CHR-024, DC2) it casts as a
+    /// 1st-level adept (DMG p.107-108): its prepared list is the adept preference order (NpcSpellLoadouts, DC2) filled to
+    /// the slots its own Wisdom 13 gives (BonusSpellRules: Table 4-2's 3 orisons and 1 1st-level spell, plus one Table 1-1
+    /// bonus spell): cure minor wounds, touch of fatigue, guidance; cure light wounds, bless. Archetype Healer, behaviour
+    /// RangedKiter, personality Cowardly:0.6,Healer:0.4.
     /// </summary>
     private static void RegisterGoblinAdept()
     {
-        Register(new NPCDefinition
+        var def = new NPCDefinition
         {
             Id = "goblin_adept",
             Name = "Goblin Adept",
@@ -1395,7 +1397,7 @@ public static partial class NPCDatabase
             {
                 "Darkvision 60 ft",
                 "Usually neutral evil",
-                "Adept 1: no spells until batch 15 (CHR-024, ENC-021)"
+                "Adept 1: prepared divine spells (Wisdom; DMG p.107-108)"
             },
             EquipmentIds = new List<EquipmentSlotPair>
             {
@@ -1409,7 +1411,10 @@ public static partial class NPCDatabase
             SpriteColor = new Color(0.5f, 0.72f, 0.36f, 1f),
             PanelColor = new Color(0.33f, 0.1f, 0.1f, 0.85f),
             NameColor = new Color(0.95f, 0.45f, 0.45f),
-            Description = "Goblin Adept (CR 1/3). Batch 14 personality test creature: a cowardly goblin healer with morningstar and sling. MM 3.5e p.133-134, DMG p.107."
-        });
+            Description = "Goblin Adept (CR 1/3). Batch 14 personality test creature: a cowardly goblin healer with morningstar, sling and adept spells. MM 3.5e p.133-134, DMG p.107-108."
+        };
+        // DC2 (batch 15 step 10): the adept order filled to the slots its Wisdom gives.
+        def.PreparedSpellEntries = NpcSpellLoadouts.PreferenceFill("Adept", def.Level, def.WIS);
+        Register(def);
     }
 }

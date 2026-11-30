@@ -4,8 +4,9 @@ using DND35e.Identifiers;
 
 /// <summary>
 /// Adept NPC class (D&D 3.5e DMG p.107-108).
-/// Village wise folk and hedge wizards. Divine spellcaster (WIS-based, 0-5th level),
-/// familiar at 1st level, d6 HD, poor BAB, Will good save.
+/// Village wise folk and hedge wizards. Prepared divine spellcaster (Wisdom, 0-5th level; its slots and list are read by
+/// SpellcastingComponent through CasterClassRegistry, SpellSlotTables and AdeptSpellList since batch 15 step 10, CHR-024),
+/// summon familiar at 2nd level (DMG p.108), d6 HD, poor BAB, Will good save.
 /// </summary>
 public class AdeptClass : ICharacterClass
 {
@@ -55,7 +56,7 @@ public class AdeptClass : ICharacterClass
     // UI — mystic purple/grey theme
     public Color TitleColor => new Color(0.5f, 0.35f, 0.6f);
     public Color ButtonColor => new Color(0.3f, 0.2f, 0.4f);
-    public string InfoText => "Hit Die: d6 | BAB: Poor\nGood Save: Will\n• Divine spells (WIS, 0-5th)\n• Familiar at 1st level\n• NPC class";
+    public string InfoText => "Hit Die: d6 | BAB: Poor\nGood Save: Will\n• Prepared divine spells (WIS, 0-5th)\n• Summon familiar at 2nd level\n• NPC class";
 
     public void InitFeats(CharacterStats stats) { }
 
@@ -86,9 +87,12 @@ public class AdeptClass : ICharacterClass
 
     private const string Name_ = "Adept";
 
-    /// <summary>Adept gains a familiar at level 1 (DMG p.107).</summary>
-    public static bool HasFamiliar(int adeptLevel) => adeptLevel >= 1;
+    /// <summary>
+    /// The adept can call a familiar from 2nd level, as a sorcerer or wizard can (DMG p.108, Table 4-2's Summon familiar;
+    /// batch 15 step 10, CHR-054). The game has no familiar path for an adept yet: only a wizard picks one at creation.
+    /// </summary>
+    public static bool HasFamiliar(int adeptLevel) => adeptLevel >= 2;
 
-    /// <summary>Whether the adept has Summon Familiar at this level (same as L2+ per DMG).</summary>
-    public static bool HasSummonFamiliar(int adeptLevel) => adeptLevel >= 2;
+    /// <summary>Whether the adept has Summon Familiar at this level (2nd and up, DMG p.108): <see cref="HasFamiliar"/>.</summary>
+    public static bool HasSummonFamiliar(int adeptLevel) => HasFamiliar(adeptLevel);
 }

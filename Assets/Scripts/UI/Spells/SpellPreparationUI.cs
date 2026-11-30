@@ -291,13 +291,13 @@ public class SpellPreparationUI : MonoBehaviour
             return false;
 
         CharacterStats stats = character.Stats;
-        if (stats.HasClass("Sorcerer") && !stats.IsWizard && !stats.IsCleric && !stats.HasClass("Druid"))
+        // The prepared classes are CasterClassRegistry's Prepared kind (wizard, cleric, druid, adept; batch 15 step 10).
+        bool hasPreparedClass = SpellcastingComponent.HasPreparedCastingClass(stats);
+        if (stats.HasClass("Sorcerer") && !hasPreparedClass)
             return false;
 
         bool isPreparedCasterClass =
-            stats.IsWizard ||
-            stats.IsCleric ||
-            stats.HasClass("Druid") ||
+            hasPreparedClass ||
             stats.HasClass("Bard") ||
             stats.HasClass("Paladin") ||
             stats.HasClass("Ranger");

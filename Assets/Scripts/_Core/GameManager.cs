@@ -1341,10 +1341,9 @@ public partial class GameManager : MonoBehaviour
             return false;
 
         CharacterStats stats = character.Stats;
+        // The prepared classes are CasterClassRegistry's Prepared kind (wizard, cleric, druid, adept; batch 15 step 10).
         bool isPreparedCasterClass =
-            stats.IsWizard ||
-            stats.IsCleric ||
-            stats.HasClass("Druid") ||
+            SpellcastingComponent.HasPreparedCastingClass(stats) ||
             stats.HasClass("Bard") ||
             stats.HasClass("Paladin") ||
             stats.HasClass("Ranger");

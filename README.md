@@ -26,7 +26,7 @@ What follows comes from reading the code. Most of it has not been re-checked in 
 | Bard | Spontaneous casting works. Bardic music to 8th level (countersong, fascinate, inspire courage, inspire competence, suggestion) works for PCs and NPCs since 2026-10-15 and needs Perform ranks; inspire greatness and the later songs are not built. BAB (3/4) and hit die (d6) come from the class definition (CHR-002, fixed 2026-10-08). |
 | Druid | Prepared casting works, up to 2nd-level spells. As with clerics, creation has no spell step; spells are prepared in the pre-combat hub. Wild shape works from 5th level (the Wild Shape button: a Small or Medium animal, Large from 8th); the animal companion is data only. |
 | Ranger, Paladin | Spell slots are shown, but there is no preparation or casting. Favored enemy, companion, Smite Evil, Lay on Hands and Divine Grace have no effect in play. |
-| Adept, Aristocrat, Commoner, Expert, Warrior | Registered for NPCs. PCs cannot take them (filtered in `CharacterCreationUI` and `LevelUpUI`). Adepts cannot cast. |
+| Adept, Aristocrat, Commoner, Expert, Warrior | Registered for NPCs. PCs cannot take them (filtered in `CharacterCreationUI` and `LevelUpUI`). Adepts cast as prepared divine casters (DMG p.107-108). |
 
 **Spells.** `Spell/Database/SpellDatabase_*.cs` holds 292 spells of levels 0-9; 47 are flagged `IsPlaceholder`, with no mechanics or only generic dice. Casting is prepared (Wizard, Cleric, Druid) or spontaneous (Sorcerer, Bard). Spell effects cover persistent areas (fogs, Web, Grease, walls) and Summon Monster / Summon Nature's Ally I-IV. Caps:
 - The Wizard and Druid slot tables stop at 2nd-level spells.

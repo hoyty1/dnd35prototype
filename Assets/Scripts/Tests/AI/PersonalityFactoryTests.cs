@@ -94,7 +94,14 @@ public static class PersonalityFactoryTests
         Assert(def.EquipmentIds.All(e => e.Slot != EquipSlot.Armor && e.Slot != EquipSlot.LeftHand)
                && def.EquipmentIds.Any(e => e.ItemId == ItemIDs.MORNINGSTAR) && def.EquipmentIds.Any(e => e.ItemId == ItemIDs.SLING),
             "goblin_adept: no armor or shield (DMG p.107), a morningstar and a sling");
-        Assert(def.KnownSpellIds == null || def.KnownSpellIds.Count == 0, "goblin_adept: no spells until batch 15 (CHR-024, ENC-021)");
+        // Batch 15 step 10 (CHR-024, DC2): the adept order filled to its Wisdom 13's slots (3 orisons, 1 + 1 bonus 1st-level).
+        Assert(def.PreparedSpellEntries != null && def.PreparedSpellEntries.Select(e => e.SpellId).SequenceEqual(new[]
+               {
+                   SpellNames.CURE_MINOR_WOUNDS, SpellNames.TOUCH_OF_FATIGUE, SpellNames.GUIDANCE,
+                   SpellNames.CURE_LIGHT_WOUNDS, SpellNames.BLESS
+               }),
+            "goblin_adept: its prepared list is DC2's adept order filled to its slots (batch 15 step 10, CHR-024)",
+            def.PreparedSpellEntries != null ? string.Join(",", def.PreparedSpellEntries.Select(e => e.SpellId)) : "none");
 
         var warnings = new List<string>();
         PersonalityProfile p = Build(def, warnings, hasCastableSpell: false);

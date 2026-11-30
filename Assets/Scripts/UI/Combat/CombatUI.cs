@@ -2628,9 +2628,8 @@ public class CombatUI : MonoBehaviour
         int highestLevel = isSpontaneous
             ? spontaneous.GetHighestKnownSpellLevel()
             : spellComp.GetHighestSlotLevel();
-        bool usesSlotSystem = !isSpontaneous && spellComp.Stats != null &&
-            (spellComp.Stats.IsWizard || spellComp.Stats.IsCleric || spellComp.Stats.HasClass("Druid")) &&
-            spellComp.SpellSlots.Count > 0;
+        // Any prepared casting class with slots built: wizard, cleric, druid or adept (batch 15 step 10).
+        bool usesSlotSystem = !isSpontaneous && spellComp.HasPreparedSlots;
 
         // Fallback: if highestLevel is -1, try legacy SlotsMax array for spontaneous
         if (isSpontaneous && highestLevel < 0 && spellComp.SlotsMax != null)

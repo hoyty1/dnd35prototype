@@ -1271,7 +1271,7 @@ public class CharacterSheetUI : MonoBehaviour
 
         AddSeparator(content);
 
-        bool usesSlotSystem = (stats.IsWizard || stats.IsCleric || stats.HasClass("Druid")) && spellComp.SpellSlots.Count > 0;
+        bool usesSlotSystem = spellComp.HasPreparedSlots; // wizard, cleric, druid or adept slots (batch 15 step 10)
 
         if (usesSlotSystem)
         {

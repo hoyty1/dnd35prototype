@@ -616,26 +616,10 @@
       "needs": "either",
       "skip": "",
       "expectThrow": "KeyNotFoundException",
-      "passed": 139,
-      "failed": 16,
+      "passed": 143,
+      "failed": 12,
       "flakyFailures": 0,
       "knownFailures": [
-        {
-          "match": "Cure Light Wounds is an adept spell",
-          "issue": "TST-008"
-        },
-        {
-          "match": "Bless is an adept spell",
-          "issue": "TST-008"
-        },
-        {
-          "match": "Cure Light Wounds is 1st level for adept",
-          "issue": "TST-008"
-        },
-        {
-          "match": "Cure Moderate Wounds is 2nd level for adept",
-          "issue": "TST-008"
-        },
         {
           "match": "Templates exist for CR 20",
           "issue": "CRE-043"
@@ -685,7 +669,7 @@
           "issue": "TST-008"
         }
       ],
-      "notes": "Throws KeyNotFoundException in TestApplyEliteArrayFighter (stat keys are STR/CON..., TST-008); later tests do not run."
+      "notes": "Throws KeyNotFoundException in TestApplyEliteArrayFighter (stat keys are STR/CON..., TST-008); later tests do not run. Batch 15 step 10 (2026-11-30, CHR-024, CHR-110, TST-008 narrowed): the adept spell lookups use the SpellNames ids and the Adept list annotated on the spell data (AdeptSpellList.AnnotateSpellDatabase), so the four adept list checks pass (139/16 before, 143/12 after, 20261130T151244Z-play); the stat-key failures and the throw stay (TST-008)."
     },
     {
       "type": "Tests.Classes.Phase1ClassTests",
@@ -1653,11 +1637,11 @@
       "needs": "either",
       "skip": "",
       "expectThrow": "",
-      "passed": 147,
+      "passed": 148,
       "failed": 0,
       "flakyFailures": 0,
       "knownFailures": [],
-      "notes": "Batch 15 step 8 (2026-11-30, ENC-021, ENC-002 narrowed): the DMG caster loadouts (NpcSpellLoadouts, NpcSpellLoadoutBuilder): the three samples (counts, domains, gear in ItemDatabase), the DC1 orders (every id on its class list at its level, no duplicates), the domain slot order, the DR4 Missing list equal to the computed one, the counterparts; the 5/89-90, 6/89-90 and 8/89-90 rows parsed (kobold -> kobold_warrior, the crocodile one per druid) and spawned against their samples (the DR2, DR3 and DR4 swaps listed, the inflict conversion, the gear added to the base backpack); every DMG caster row of levels 1-8 with a spell list (3 rows); DR1 d (a hobgoblin cleric 3 and sorcerer 3 from DC1); the base templates unchanged; the review follow-up: the human_warrior, goblin and troglodyte templates asserted to exist, the DR2 domains through the alignment restriction (four alignments, PHB p.32), the DC1 wizard 3's spellbook, the crocodile marked CompanionOfNpc. Play mode only: each loadout spawned through InitializeNPCFromDefinition (no refused entry, the sorcerer knows 6/4/2, Contagion in the Destruction slot, the scrolls in the inventory) and the pool reset (a goblin in the cleric's slot has no SpellcastingComponent, scrolls or domains; CRE-046), a hobgoblin wizard 3 placing every DC1 entry, and the druid row's XP equal to the druid's alone (DC8). 130/130 in the edit pass (all=true, 20261130T135356Z-edit), 147/147 in the Play pass 20261130T135411Z-play."
+      "notes": "Batch 15 step 8 (2026-11-30, ENC-021, ENC-002 narrowed): the DMG caster loadouts (NpcSpellLoadouts, NpcSpellLoadoutBuilder): the three samples (counts, domains, gear in ItemDatabase), the DC1 orders (every id on its class list at its level, no duplicates), the domain slot order, the DR4 Missing list equal to the computed one, the counterparts; the 5/89-90, 6/89-90 and 8/89-90 rows parsed (kobold -> kobold_warrior, the crocodile one per druid) and spawned against their samples (the DR2, DR3 and DR4 swaps listed, the inflict conversion, the gear added to the base backpack); every DMG caster row of levels 1-8 with a spell list (3 rows); DR1 d (a hobgoblin cleric 3 and sorcerer 3 from DC1); the base templates unchanged; the review follow-up: the human_warrior, goblin and troglodyte templates asserted to exist, the DR2 domains through the alignment restriction (four alignments, PHB p.32), the DC1 wizard 3's spellbook, the crocodile marked CompanionOfNpc. Play mode only: each loadout spawned through InitializeNPCFromDefinition (no refused entry, the sorcerer knows 6/4/2, Contagion in the Destruction slot, the scrolls in the inventory) and the pool reset (a goblin in the cleric's slot has no SpellcastingComponent, scrolls or domains; CRE-046), a hobgoblin wizard 3 placing every DC1 entry, and the druid row's XP equal to the druid's alone (DC8). 130/130 in the edit pass (all=true, 20261130T135356Z-edit), 147/147 in the Play pass 20261130T135411Z-play. Batch 15 step 10 review (2026-11-30): DR1 d for an adept 1 (the DC2 order to Table 4-2's base 3/1); 148/148 in the Play pass 20261130T153422Z-play."
     },
     {
       "type": "Tests.Character.InnateCasterTests",
@@ -1900,6 +1884,17 @@
       "flakyFailures": 0,
       "knownFailures": [],
       "notes": "Batch 15 step 7 (2026-11-30; SPL-011, SPL-159, SPL-108; PHB p.59, p.54, p.28, p.8, p.32, p.35, p.100): a Cleric 3/Sorcerer 2 casts Bless from a cleric slot and Magic Missile from a sorcerer spell per day, each pool apart, the class chosen by the spell (SpellcastingComponent.CastingClassFor, CastSource.SlotKindFor), a named class that cannot cast the spell spends nothing, Charisma 10 refuses the sorcerer's 1st-level spell but not the cleric's Bless, the cure conversion unchanged, a rest restores both; a Bard 2/Sorcerer 2 has two spontaneous classes with their own known spells and spells per day (a shared spell to the class with more left, either class nameable, the bard test of Silent Spell by the source's class) and a flat creation list split by the class lists; a Wizard 3/Sorcerer 1 casts a spell both prepared and known from the wizard slot by default (PreparedSlot) and as a sorcerer when named (SpontaneousSlot); a druid 3 converts a prepared Cure Light Wounds into Summon Nature's Ally I (no 0-level one, an orison never converts); the AI's conversion candidates offer Summon Nature's Ally I only when no prepared slot holds it, and a Cleric/Sorcerer's are its cure conversions. Builds controllers without Init; 44/44 in edit mode on its first run. Step 7 review (2026-11-30): a request's caster level follows its source's class before the spend (Wizard 3/Sorcerer 1 Magic Missile as a sorcerer CL 1, Bard 4/Sorcerer 2 Charm Person range at CL 2 and 4), a wild-shaped druid without Natural Spell has no conversion or AI candidate (PHB p.37), a Cleric/Bard's known Cure Light Wounds keeps the cleric's conversion candidate, an AI metamagic candidate carries its tested class (Quicken refused on the sorcerer source); 52/52 in Play mode, run after 20261130T122045Z."
+    },
+    {
+      "type": "Tests.Magic.AdeptCastingTests",
+      "needs": "play",
+      "skip": "",
+      "expectThrow": "",
+      "passed": 59,
+      "failed": 0,
+      "flakyFailures": 0,
+      "knownFailures": [],
+      "notes": "Batch 15 step 10 (2026-11-30; CHR-024, CHR-110, CHR-054, SPL-347; DMG p.107-108, Table 4-2): the adept list (AdeptSpellList, annotated on the spell data at SpellDatabase.Init: counts per level, the seven 1st-level spells CHR-110 added, the eleven spells the game lacks), the class (CasterClassRegistry, the familiar from 2nd level, the info text), the slots (SpellSlotTables and BonusSpellRules by Wisdom), the known list and preparation (Magic Missile refused, Cure Light Wounds in a 2nd-level slot), the cast (casting class Adept, save DC by Wisdom, caster level, divine, no conversion), level-up, the DC2 preference orders and PreferenceFill, goblin_adept spawned through InitializeNPCFromDefinition (slots, prepared list, castable, the slot reuse of CRE-046) and the template unchanged. The spawn checks need a scene GameManager, so the suite needs Play mode. 59/59 in Play mode on its first run (20261130T151244Z-play)."
     },
     {
       "type": "Tests.Magic.SpellDurationRulesTests",

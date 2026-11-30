@@ -482,6 +482,19 @@ namespace Tests.Encounters
             NpcLoadoutReport rs = NpcSpellLoadoutBuilder.Apply(s, "Sorcerer", 3, "hobgoblin");
             Assert(rs.Applied && s.KnownSpellIds.Count == 5 + 3, "DR1 d: a sorcerer 3 knows its Table 3-17 count from the DC1 order (5/3)", rs.Summary());
 
+            // Batch 15 step 10 (DC2): an adept class level with no list takes the adept order to Table 4-2's base spells per day
+            // (DMG p.107: 3/1 at 1st), as every prepared class does under DR1 d; its Wisdom bonus slot is filled at spawn
+            // (FillRule.FillByPreference, SPL-345). goblin_adept's own list (NpcSpellLoadouts.PreferenceFill) is a definition's.
+            NPCDefinition a = t.Clone();
+            a.KnownSpellIds.Clear();
+            a.PreparedSpellSlotIds.Clear();
+            a.PreparedSpellEntries.Clear();
+            NpcLoadoutReport ra = NpcSpellLoadoutBuilder.Apply(a, "Adept", 1, "hobgoblin");
+            Assert(ra.Applied && a.SpellLoadoutId == "dc1:adept1"
+                   && Ids(a).SequenceEqual(new[] { SpellNames.CURE_MINOR_WOUNDS, SpellNames.TOUCH_OF_FATIGUE, SpellNames.GUIDANCE, SpellNames.CURE_LIGHT_WOUNDS })
+                   && a.PreparedSpellEntries.All(e => e.ClassName == "Adept"),
+                "DR1 d: an adept 1 with no list prepares the adept order to its base spells per day (3/1, DMG Table 4-2)", ra.Summary() + " [" + string.Join(", ", Ids(a)) + "]");
+
             NPCDefinition f = t.Clone();
             NpcLoadoutReport rf = NpcSpellLoadoutBuilder.Apply(f, "Fighter", 5, "hobgoblin");
             NpcLoadoutReport rp = NpcSpellLoadoutBuilder.Apply(t.Clone(), "Paladin", 5, "hobgoblin");

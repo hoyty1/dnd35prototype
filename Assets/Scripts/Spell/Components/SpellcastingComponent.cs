@@ -157,12 +157,18 @@ public class SpellcastingComponent : MonoBehaviour
     /// <summary>Whether this character uses the partial caster system (Ranger, Paladin).</summary>
     public bool IsPartialCaster => PartialData != null && PartialData.IsInitialized;
 
-    private static bool IsDruidClass(CharacterStats stats)
-    {
-        return stats != null && stats.HasClass("Druid");
-    }
+    /// <summary>
+    /// The prepared casting classes in their fixed order (CasterClassRegistry's Prepared kind: wizard, cleric, druid and,
+    /// since batch 15 step 10, the adept; R8, CHR-024): the classes that get slots, in the order Init builds them.
+    /// </summary>
+    internal static readonly string[] PreparedClassOrder = CasterClassRegistry.All
+        .Where(c => c.Kind == CasterKind.Prepared).Select(c => c.ClassName).ToArray();
 
-    private bool UsesPreparedSlotSystem => Stats != null && (Stats.IsWizard || Stats.IsCleric || IsDruidClass(Stats));
+    /// <summary>True when <paramref name="stats"/> has a level of a prepared casting class (<see cref="PreparedClassOrder"/>).</summary>
+    internal static bool HasPreparedCastingClass(CharacterStats stats)
+        => stats != null && PreparedClassOrder.Any(c => stats.HasClass(c));
+
+    private bool UsesPreparedSlotSystem => HasPreparedCastingClass(Stats);
 
     private string GetActivePreparedCasterClass(CharacterStats stats)
     {
@@ -170,12 +176,10 @@ public class SpellcastingComponent : MonoBehaviour
             return string.Empty;
 
         string currentClass = stats.CharacterClass ?? string.Empty;
-        if (string.Equals(currentClass, "Wizard", System.StringComparison.OrdinalIgnoreCase)
-            || string.Equals(currentClass, "Cleric", System.StringComparison.OrdinalIgnoreCase)
-            || string.Equals(currentClass, "Druid", System.StringComparison.OrdinalIgnoreCase))
+        if (PreparedClassOrder.Any(c => string.Equals(currentClass, c, System.StringComparison.OrdinalIgnoreCase)))
             return currentClass;
 
-        string[] preparedClasses = { "Wizard", "Cleric", "Druid" };
+        string[] preparedClasses = PreparedClassOrder;
         string best = string.Empty;
         int bestLevel = -1;
         for (int i = 0; i < preparedClasses.Length; i++)
@@ -217,9 +221,10 @@ public class SpellcastingComponent : MonoBehaviour
         if (Stats == null)
             return result;
 
-        if (Stats.GetClassLevel("Wizard") > 0) result.Add("Wizard");
-        if (Stats.GetClassLevel("Cleric") > 0) result.Add("Cleric");
-        if (Stats.GetClassLevel("Druid") > 0) result.Add("Druid");
+        foreach (string className in PreparedClassOrder)
+        {
+            if (Stats.GetClassLevel(className) > 0) result.Add(className);
+        }
         return result;
     }
 
@@ -348,8 +353,10 @@ public class SpellcastingComponent : MonoBehaviour
         if (string.IsNullOrWhiteSpace(className))
             return false;
 
+        // A cleric, a druid and an adept prepare from their whole class list (PHB p.32, p.35; DMG p.108: "like a cleric").
         return string.Equals(className, "Cleric", System.StringComparison.OrdinalIgnoreCase)
-            || string.Equals(className, "Druid", System.StringComparison.OrdinalIgnoreCase);
+            || string.Equals(className, "Druid", System.StringComparison.OrdinalIgnoreCase)
+            || string.Equals(className, "Adept", System.StringComparison.OrdinalIgnoreCase);
     }
 
     public void ResetKnownSpellsForClass(string className, bool keepCantrips)
@@ -489,7 +496,7 @@ public class SpellcastingComponent : MonoBehaviour
             InitPartialCaster(stats);
         }
 
-        string[] classOrder = { "Wizard", "Cleric", "Druid" };
+        string[] classOrder = PreparedClassOrder;
         for (int i = 0; i < classOrder.Length; i++)
         {
             string className = classOrder[i];
@@ -556,6 +563,8 @@ public class SpellcastingComponent : MonoBehaviour
             InitCleric(level, className);
         else if (string.Equals(className, "Druid", System.StringComparison.OrdinalIgnoreCase))
             InitDruid(level, className);
+        else if (string.Equals(className, "Adept", System.StringComparison.OrdinalIgnoreCase))
+            InitAdept(level, className);
     }
 
     /// <summary>
@@ -937,6 +946,34 @@ public class SpellcastingComponent : MonoBehaviour
     }
 
     /// <summary>
+    /// The adept (R8; batch 15 step 10, CHR-024; DMG p.107-108): a prepared divine caster with Wisdom as its key ability
+    /// that, like a cleric, chooses and prepares its spells from the whole adept list (AdeptSpellList, carried as the
+    /// spells' "Adept" class entries): every listed spell of each level its table reaches is known. No spontaneous cure or
+    /// inflict conversion (DMG p.108; CasterClassRegistry gives the adept none).
+    /// </summary>
+    private void InitAdept(int level, string className = "Adept")
+    {
+        int safeLevel = Mathf.Max(1, level);
+        int[] slots = GetAdeptSlotsForLevel(safeLevel);
+        _slotsMaxByClass[className] = (int[])slots.Clone();
+        _slotsRemainingByClass[className] = (int[])slots.Clone();
+        _regularSlotsMaxByClass[className] = (int[])_regularSlotsMax.Clone();
+        _domainSlotsMaxByClass[className] = (int[])_domainSlotsMax.Clone();
+        AppendSpellSlotsForClass(className);
+
+        Debug.Log($"[Spellcasting] {className} created {GetSlotsForClass(className).Count} spell slots at level {safeLevel}: {GetSlotArrayDebugString(slots)}");
+
+        for (int spellLevel = 0; spellLevel < slots.Length; spellLevel++)
+        {
+            foreach (SpellData spell in SpellDatabase.GetSpellsForClassAtLevel("Adept", spellLevel))
+            {
+                if (spell != null)
+                    AddKnownSpellForClass(className, spell);
+            }
+        }
+    }
+
+    /// <summary>
     /// Re-initialize SpontaneousData for the character's current class level.
     /// This updates MaxSpellsKnownByLevel and spell slots without clearing
     /// already-learned spells (SpellsKnownByLevel is preserved by Initialize).
@@ -996,11 +1033,11 @@ public class SpellcastingComponent : MonoBehaviour
         if (SpontaneousCastingData.IsSpontaneousCasterClass(Stats))
         {
             RefreshSpontaneousSlots();
-            if (!(Stats.IsWizard || Stats.IsCleric || IsDruidClass(Stats)))
+            if (!HasPreparedCastingClass(Stats))
                 return;
         }
 
-        if (!(Stats.IsWizard || Stats.IsCleric || IsDruidClass(Stats)))
+        if (!HasPreparedCastingClass(Stats))
         {
             Debug.Log($"[Spellcasting] RefreshSpellSlots skipped for non-prepared caster {Stats.CharacterClass}.");
             return;
@@ -1037,7 +1074,7 @@ public class SpellcastingComponent : MonoBehaviour
         _domainSlotsMaxByClass.Clear();
         _preparedCasterClasses.Clear();
 
-        string[] classOrder = { "Wizard", "Cleric", "Druid" };
+        string[] classOrder = PreparedClassOrder;
         for (int i = 0; i < classOrder.Length; i++)
         {
             string className = classOrder[i];
@@ -1202,6 +1239,16 @@ public class SpellcastingComponent : MonoBehaviour
         }
 
         return totalSlots;
+    }
+
+    /// <summary>
+    /// The adept's slots (R8; batch 15 step 10, CHR-024): DMG Table 4-2 p.107 with Wisdom bonus spells (Table 1-1; DMG
+    /// p.108: a 0 entry gives only the bonus spells) and the Wisdom minimum of 10 + the spell level (DMG p.108). No domain
+    /// or specialist slot.
+    /// </summary>
+    private int[] GetAdeptSlotsForLevel(int level)
+    {
+        return BuildPreparedClassSlots("Adept", level, false, 1);
     }
 
     private int[] GetDruidSlotsForLevel(int level)
@@ -1394,7 +1441,8 @@ public class SpellcastingComponent : MonoBehaviour
                 .Where(s => s != null && SpellLevelForClass(s, className) == slot.Level) // R5
                 .ToList();
             bool functionalFirst = string.Equals(className, "Cleric", System.StringComparison.OrdinalIgnoreCase)
-                || string.Equals(className, "Druid", System.StringComparison.OrdinalIgnoreCase);
+                || string.Equals(className, "Druid", System.StringComparison.OrdinalIgnoreCase)
+                || string.Equals(className, "Adept", System.StringComparison.OrdinalIgnoreCase);
             if (functionalFirst)
             {
                 List<SpellData> functional = list.Where(s => !s.IsPlaceholder && CanPrepareInSlot(s, slot)).ToList();

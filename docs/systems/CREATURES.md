@@ -271,7 +271,7 @@ All five are in Character/Classes/NPC/ and registered in `ClassRegistry` after t
 
 | Class | HD / BAB / skill pts | Good saves (code) | Deviations from DMG |
 |---|---|---|---|
-| Adept | d6 / 1/2 / 2 | Will (correct) | 60 spells in `AdeptSpellList`, missing 7 first-level spells (cause fear, command, comprehend languages, detect chaos/evil/good/law). Spells per day exist (`AdeptClass.GetSpellsPerDay`, -1 = no access), but SpellcastingComponent has no Adept support, so an Adept has a caster level and no spells (CHR-024). The familiar is text only, and the text says 1st level (DMG: 2nd). Wrong class skill list |
+| Adept | d6 / 1/2 / 2 | Will (correct) | Casts as a prepared divine caster since batch 15 step 10 (2026-11-30): DMG Table 4-2 slots with Wisdom bonus spells, the DMG p.108 list (`AdeptSpellList`, 67 spells, 11 not in the game, SPL-347), `goblin_adept`'s definition filled by the DC2 order to its Wisdom's slots (`NpcSpellLoadouts.PreferenceFill`), a DMG-spawn adept level by DR1 d (the DC2 order to the base counts, `NpcSpellLoadoutBuilder`; no DMG row of levels 1-8 has one), any other definition without a list spawning without spells (CRE-062). The familiar (2nd level, `AdeptClass.HasFamiliar`) has no game path (CHR-024). Wrong class skill list (CHR-152) |
 | Aristocrat | d8 / 3/4 / 4 | Will | Class skills differ (Search added, most missing). InfoText claims a bonus feat (never granted) |
 | Commoner | d4 / 1/2 / 2 | none | Missing Handle Animal, Ride, Use Rope (and Craft, Profession); Search added |
 | Expert | d6 / 3/4 / 6 | Reflex **and** Will (DMG: Will only) | A fixed 36-skill set instead of 10 chosen skills; bonus-feat claims in InfoText |
@@ -366,7 +366,7 @@ Ordered by impact on "fights play like 3.5e".
    - Wire `QuickSpawnSystem` and the 70 templates into encounters, with skills, spells and real equipment (CRE-020).
    - Apply feats and LA/ECL in `ApplyClassToDefinition` (the ability increases are applied since CRE-058, 2026-10-14).
    - Fix the NPC-class CR formulas.
-   - Implement Adept spellcasting.
+   - Adept spellcasting is built (batch 15 step 10, 2026-11-30); the adept's familiar is not (CHR-024).
 9. **Data safety:** add a static NPCDefinition validator (CRE-026), warn on duplicate IDs (CRE-022), and deep-copy everything in `Clone` and the adapters (CRE-023).
 
 ### What enemy AI can and cannot use today

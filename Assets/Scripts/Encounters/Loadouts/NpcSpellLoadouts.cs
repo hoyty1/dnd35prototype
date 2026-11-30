@@ -257,7 +257,50 @@ public static class NpcSpellLoadouts
                         SpellNames.MAGIC_CIRCLE_AGAINST_GOOD },
             }
         },
+        {
+            // DC2 (batch 15 step 10; the adept preference order): the DMG prints no adept sample, so the order is the healer's
+            // the goblin_adept fixture plays. At 1st level cure light wounds, bless, sleep, burning hands, cause fear, command;
+            // at 2nd cure moderate wounds and scorching ray first (DC2 as written). The 0- and 3rd-level orders and the tails
+            // follow the same pattern (a cure first, then damage and control, then defense, then utility; a design choice
+            // recorded with DC2 in RULES_COVERAGE 4.1). Every id is on the adept list at that level (DMG p.108; the spells the
+            // game lacks, SPL-347, are left out). AdeptCastingTests pins them.
+            "Adept", new[]
+            {
+                new[] { SpellNames.CURE_MINOR_WOUNDS, SpellNames.TOUCH_OF_FATIGUE, SpellNames.GUIDANCE, SpellNames.LIGHT, SpellNames.GHOST_SOUND,
+                        SpellNames.DETECT_MAGIC, SpellNames.CREATE_WATER, SpellNames.MENDING, SpellNames.READ_MAGIC, SpellNames.PURIFY_FOOD_DRINK },
+                new[] { SpellNames.CURE_LIGHT_WOUNDS, SpellNames.BLESS, SpellNames.SLEEP, SpellNames.BURNING_HANDS, SpellNames.CAUSE_FEAR,
+                        SpellNames.COMMAND, SpellNames.OBSCURING_MIST, SpellNames.PROTECTION_FROM_EVIL, SpellNames.PROTECTION_FROM_GOOD,
+                        SpellNames.PROTECTION_FROM_CHAOS, SpellNames.PROTECTION_FROM_LAW, SpellNames.ENDURE_ELEMENTS, SpellNames.COMPREHEND_LANGUAGES,
+                        SpellNames.DETECT_EVIL, SpellNames.DETECT_GOOD, SpellNames.DETECT_CHAOS, SpellNames.DETECT_LAW },
+                new[] { SpellNames.CURE_MODERATE_WOUNDS, SpellNames.SCORCHING_RAY, SpellNames.WEB, SpellNames.BULLS_STRENGTH, SpellNames.INVISIBILITY,
+                        SpellNames.MIRROR_IMAGE, SpellNames.BEARS_ENDURANCE, SpellNames.CATS_GRACE, SpellNames.DARKNESS, SpellNames.RESIST_ENERGY,
+                        SpellNames.AID, SpellNames.SEE_INVISIBILITY, SpellNames.DELAY_POISON },
+                new[] { SpellNames.CURE_SERIOUS_WOUNDS, SpellNames.LIGHTNING_BOLT, SpellNames.BESTOW_CURSE, SpellNames.CONTAGION, SpellNames.DAYLIGHT,
+                        SpellNames.NEUTRALIZE_POISON, SpellNames.REMOVE_CURSE, SpellNames.REMOVE_DISEASE, SpellNames.CONTINUAL_FLAME },
+            }
+        },
     };
+
+    /// <summary>
+    /// DC2 (batch 15 step 10): the prepared list a <paramref name="className"/> <paramref name="classLevel"/> with key score
+    /// <paramref name="keyScore"/> gets from its preference order: at each spell level up to <see cref="MaxPreferenceLevel"/>,
+    /// as many entries as BonusSpellRules gives slots (the class table, the key ability's bonus spells and the minimum
+    /// score; DMG p.107-108 for the adept), taken from the order in turn (cycling when there are more slots than spells).
+    /// Pure data: the goblin_adept fixture's list (NPCDatabase_G), filled to the slots its own Wisdom gives.
+    /// </summary>
+    public static List<PreparedSpellEntry> PreferenceFill(string className, int classLevel, int keyScore)
+    {
+        var entries = new List<PreparedSpellEntry>();
+        int highest = Math.Min(SpellSlotTables.HighestSpellLevel(className, classLevel), MaxPreferenceLevel);
+        for (int level = 0; level <= highest; level++)
+        {
+            IReadOnlyList<string> order = Preference(className, level);
+            int count = BonusSpellRules.SlotsFor(className, classLevel, level, keyScore);
+            for (int i = 0; i < count && order.Count > 0; i++)
+                entries.Add(new PreparedSpellEntry(order[i % order.Count], className));
+        }
+        return entries;
+    }
 
     /// <summary>The classes with a DC1 order (the wizard reads the sorcerer's, one Sor/Wiz list).</summary>
     public static IEnumerable<string> PreferenceClasses => Orders.Keys;

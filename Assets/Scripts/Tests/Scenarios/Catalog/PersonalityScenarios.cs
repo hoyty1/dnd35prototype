@@ -60,8 +60,8 @@ namespace Tests.Scenarios
     /// it moves toward a kobold beyond one move; rules/ai-healer-critical-provokes, it takes a fighter's attack of opportunity
     /// to reach a kobold at 20% (a provoking path costs 6 per provoker for a critical patient); rules/ai-healer-hurt-ally-no-aoo,
     /// it does not provoke for a kobold at 50%; rules/ai-healer-cowardly-skips-aoo-approach, a hurt Cowardly cleric never
-    /// provokes, even for the critical kobold; rules/ai-healer-no-spell-no-approach, the goblin adept, with no spells before
-    /// batch 15, makes no Healing turn and never approaches. The expectations read the "HealerApproach" rows of the decision
+    /// provokes, even for the critical kobold; rules/ai-healer-no-spell-no-approach, the goblin adept, with its slots spent (batch 15
+    /// step 10), makes no Healing turn and never approaches. The expectations read the "HealerApproach" rows of the decision
     /// trace (outside the hash) besides the hashed moves, casts and AoOs.</para>
     /// <para>Step 13 (aid another, total defense and posture; AI-063, D3-D5): rules/ai-weak-attacker-aids-offense, a goblin that
     /// hits the armoured fighter only on a 20 aids the ogre's attack instead; rules/ai-strong-attacker-attacks, the ogre
@@ -107,6 +107,7 @@ namespace Tests.Scenarios
             yield return S("ai-adept-never-charges-plain", () => AiAdeptNeverCharges(plain: true));
             yield return S("ai-adept-keeps-distance", () => AiAdeptKeepsDistance(plain: false));
             yield return S("ai-adept-keeps-distance-plain", () => AiAdeptKeepsDistance(plain: true));
+            yield return S("adept-keeps-distance-with-slots", AdeptKeepsDistanceWithSlots);
             yield return S("ai-cowardly-avoids-aoo", () => AiAoOPath(AoOTwin.Cowardly));
             yield return S("ai-cowardly-avoids-aoo-plain", () => AiAoOPath(AoOTwin.CowardlyPlain));
             yield return S("ai-berserker-takes-aoo-path", () => AiAoOPath(AoOTwin.Berserker));
@@ -136,6 +137,8 @@ namespace Tests.Scenarios
             yield return S("ai-healer-hurt-ally-no-aoo", AiHealerHurtAllyNoAoO);
             yield return S("ai-healer-cowardly-skips-aoo-approach", AiHealerCowardlySkipsAoOApproach);
             yield return S("ai-healer-no-spell-no-approach", AiHealerNoSpellNoApproach);
+            yield return S("adept-heals-ally", AdeptHealsAlly);
+            yield return S("adept-heals-ally-ui", AdeptHealsAllyUi);
             yield return S("ai-weak-attacker-aids-offense", AiWeakAttackerAidsOffense);
             yield return S("ai-strong-attacker-attacks", AiStrongAttackerAttacks);
             yield return S("ai-aids-defense-badly-hurt-ally", AiAidsDefenseBadlyHurtAlly);
@@ -634,13 +637,30 @@ namespace Tests.Scenarios
         private static UnityEngine.Vector2Int? Pos(JsonObj snap) => snap != null && snap.Get("pos") is UnityEngine.Vector2Int p ? p : (UnityEngine.Vector2Int?)null;
 
         /// <summary>
-        /// The goblin adept has no castable spell until batch 15 gives Adepts their lists (CHR-024, batch 15 step 10), and
-        /// the adept scenarios of step 6 rely on it (the kiter shoots its sling; out of reach it has no ranged means). A
-        /// precondition, so a future spell list fails here, naming its cause, instead of in a blend check.
+        /// The adept scenarios of batch 14 rely on the goblin adept having no castable spell (the kiter shoots its sling; out
+        /// of reach it has no ranged means; the Healer has no cure). Since batch 15 step 10 the adept casts (CHR-024, DC2), so
+        /// these scenarios spend its slots in their Tweak (<see cref="SpendAllSlots"/>) and keep this precondition, so a
+        /// cast still fails here, naming its cause, instead of in a blend check.
         /// </summary>
         private static void ExpectNoCast(ScenarioBuilder b, string key) =>
-            b.Expect("Precondition: the " + key + " casts no spell (no Adept lists until batch 15, CHR-024)",
+            b.Expect("Precondition: the " + key + " casts no spell (its adept slots spent, batch 15 step 10)",
                 Expect.None("cast", e => e.Str("by") == key));
+
+        /// <summary>
+        /// Marks every one of <paramref name="c"/>'s slots spent (the goblin adept's DC2 list since batch 15 step 10), so it
+        /// has no castable spell, as the batch 14 adept scenarios assume (<see cref="ExpectNoCast"/>). Nothing for a creature
+        /// without spellcasting.
+        /// </summary>
+        private static void SpendAllSlots(CharacterController c)
+        {
+            SpellcastingComponent sc = c.Spellcasting;
+            if (sc == null || sc.SpellSlots == null)
+                return;
+            foreach (SpellSlot slot in sc.SpellSlots)
+                if (slot != null)
+                    slot.IsUsed = true;
+            sc.SyncPreparedSpellsFromSlots();
+        }
 
         /// <summary>The fixture's fatigue (PHB p.308: a fatigued creature can neither run nor charge), so a scenario sees the move, not a charge.</summary>
         private static void Fatigue(CharacterController c) => c.Stats.IsFatigued = true;
@@ -683,7 +703,7 @@ namespace Tests.Scenarios
                 .Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter("Hero", 3)), 14, 10, Control.Idle)
                 .Tweak("hero", Sturdy)
                 .Tweak("gob", Sturdy)
-                .Tweak("adept", Sturdy)
+                .Tweak("adept", c => { Sturdy(c); SpendAllSlots(c); })
                 .Initiative("gob", "adept", "hero");
             // The goblin warrior is plain only because its definition carries no traits today (Q7): pinned, so a later
             // definition change cannot turn the plain charger into a trait twin.
@@ -739,7 +759,7 @@ namespace Tests.Scenarios
                 .Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter("Hero", 3)), 13, 10, Control.Idle)
                 .Tweak("hero", Sturdy)
                 .Tweak("gob", Sturdy)
-                .Tweak("adept", Sturdy)
+                .Tweak("adept", c => { Sturdy(c); SpendAllSlots(c); })
                 .Initiative("adept", "gob", "hero");
             // The plain closer stays plain whatever goblin_warrior's definition says.
             b.Personality("gob", "");
@@ -795,6 +815,54 @@ namespace Tests.Scenarios
                         : MissingRow("Personality.KeepAway", rows.Count, "legacy 2 and chosen 4");
                 });
             }
+            return b.Build();
+        }
+
+        /// <summary>
+        /// Batch 15 step 10 (CHR-024, DC2; the review of the step): rules/ai-adept-keeps-distance with the goblin adept's slots
+        /// left as its DC2 list prepared them (cure minor wounds, touch of fatigue, guidance; cure light wounds, bless), so the
+        /// batch 14 kiter layout also runs the real adept with spells. The cowardly adept still keeps at least 3 squares from
+        /// the fighter for 4 rounds, and it never casts a touch spell on the fighter (touch of fatigue would take it into melee,
+        /// against its keep-away distance); the precondition twins spend the slots (SpendAllSlots).
+        /// </summary>
+        private static ScenarioDef AdeptKeepsDistanceWithSlots()
+        {
+            ScenarioBuilder b = Rules("rules/adept-keeps-distance-with-slots", "The cowardly goblin adept with its adept slots keeps at least 3 squares from the PC for 4 rounds and casts no touch spell on it (batch 15 step 10, CHR-024; batch 14 step 6, C3)")
+                .Covers("CHR-024", "DC2", "batch 15 step 10", "batch 14 step 6")
+                .MaxRounds(4)
+                .Npc("adept", "goblin_adept", 10, 10, Control.Ai)
+                .Npc("gob", "goblin_warrior", 10, 15, Control.Ai)
+                .Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter("Hero", 3)), 13, 10, Control.Idle)
+                .Tweak("hero", Sturdy)
+                .Tweak("gob", Sturdy)
+                .Tweak("adept", Sturdy)
+                .Initiative("adept", "gob", "hero");
+            b.Personality("gob", "");
+            b.Expect("The adept is never within 2 squares of the fighter, at any turn start or at the end", v =>
+            {
+                int worst = int.MaxValue;
+                foreach (TraceEvent ts in v.Of("turn_start").Where(e => e.Round >= 1 && e.Round <= 4))
+                {
+                    UnityEngine.Vector2Int? a = Pos(v.Snapshot("adept", ts.Round, ts.Str("actor")));
+                    UnityEngine.Vector2Int? h = Pos(v.Snapshot("hero", ts.Round, ts.Str("actor")));
+                    if (a.HasValue && h.HasValue)
+                        worst = Math.Min(worst, SquareGridUtils.GetDistance(a.Value, h.Value));
+                }
+                UnityEngine.Vector2Int? fa = Pos(v.Final("adept"));
+                UnityEngine.Vector2Int? fh = Pos(v.Final("hero"));
+                if (fa.HasValue && fh.HasValue)
+                    worst = Math.Min(worst, SquareGridUtils.GetDistance(fa.Value, fh.Value));
+                return worst != int.MaxValue && worst >= 3 ? ExpectResult.Pass("closest " + worst) : ExpectResult.Fail("closest " + worst);
+            });
+            b.Expect("The adept casts no touch spell on the fighter", v =>
+            {
+                List<TraceEvent> touches = v.Of("cast").Where(e => e.Str("by") == "adept" && e.Str("target") == "hero"
+                    && (SpellDatabase.GetSpellQuiet(e.Str("spell") ?? "")?.IsTouchSpell() ?? false)).ToList();
+                int casts = v.Of("cast").Count(e => e.Str("by") == "adept");
+                return touches.Count == 0
+                    ? ExpectResult.Pass("no touch spell on the fighter (" + casts + " cast(s) in all)")
+                    : ExpectResult.Fail(touches[0].Str("spell") + " on the fighter", touches[0].Seq);
+            });
             return b.Build();
         }
 
@@ -943,7 +1011,7 @@ namespace Tests.Scenarios
                 .Npc("npc", berserker ? "goblin_warrior" : "goblin_adept", 8, 10, Control.Ai)
                 .Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter("Hero", 3)), 13, 10, Control.Idle)
                 .Profile("npc", () => OutOfReachRole(list))
-                .Tweak("npc", c => { Sturdy(c); MorningstarOnly(c); })
+                .Tweak("npc", c => { Sturdy(c); MorningstarOnly(c); SpendAllSlots(c); })
                 .Tweak("hero", Sturdy)
                 .Initiative("npc", "hero");
             // Every twin pins its traits: the cowardly one the adept's Cowardly .6 and Healer .4 explicitly (the order margin,
@@ -1794,19 +1862,21 @@ namespace Tests.Scenarios
         }
 
         /// <summary>
-        /// AI-047 (batch 14 step 12): the goblin adept (Healer Role, Cowardly:0.6,Healer:0.4) has no spells before batch 15
-        /// (CHR-024, ENC-021), so its wounded goblin ally 3 squares off makes no Healing turn (AI-063): no approach is
-        /// decided, it casts nothing and does not close on the ally.
+        /// AI-047 (batch 14 step 12): the goblin adept (Healer Role, Cowardly:0.6,Healer:0.4) with no castable spell: its
+        /// wounded goblin ally 3 squares off makes no Healing turn (AI-063): no approach is decided, it casts nothing and does
+        /// not close on the ally. Since batch 15 step 10 the adept has its DC2 list (CHR-024), so the Tweak spends every slot
+        /// (<see cref="SpendAllSlots"/>); the assertions are batch 14's. Its twin with the slots, rules/adept-heals-ally
+        /// (<see cref="AdeptHealsAlly"/>), shows the same layout's adept curing the goblin.
         /// </summary>
         private static ScenarioDef AiHealerNoSpellNoApproach()
         {
-            return Rules("rules/ai-healer-no-spell-no-approach", "A Healer-Role goblin adept without spells never approaches its wounded ally (AI-047, AI-063)")
-                .Covers("AI-047", "AI-063", "CHR-024", "batch 14 step 12")
+            return Rules("rules/ai-healer-no-spell-no-approach", "A Healer-Role goblin adept with every slot spent never approaches its wounded ally (AI-047, AI-063)")
+                .Covers("AI-047", "AI-063", "CHR-024", "batch 14 step 12", "batch 15 step 10")
                 .MaxRounds(1)
                 .Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter("Hero", 3)), 10, 16, Control.Idle)
                 .Npc("adept", "goblin_adept", 10, 10, Control.Ai)
                 .Npc("gob", "goblin_warrior", 10, 7, Control.Idle)
-                .Tweak("adept", Sturdy)
+                .Tweak("adept", c => { Sturdy(c); SpendAllSlots(c); })
                 .Tweak("gob", c => SetHp(c, 20, 8))
                 .Tweak("hero", Sturdy)
                 .Initiative("hero", "adept", "gob")
@@ -1833,6 +1903,123 @@ namespace Tests.Scenarios
                 })
                 .Build();
         }
+
+        // ── Batch 15 step 10: the adept casts (CHR-024, R8, DC2) ──
+
+        /// <summary>
+        /// Batch 15 step 10 (CHR-024, R8): the layout of rules/ai-healer-no-spell-no-approach with the goblin adept's slots
+        /// left as its DC2 list prepared them (Cure Minor Wounds, Touch of Fatigue, Guidance; Cure Light Wounds, Bless; DMG
+        /// Table 4-2 p.107 and the adept list p.108). Its wounded goblin ally 3 squares off (8 of 20 hp: a Healing turn,
+        /// HealerAIProfile) is out of touch but within one move (goblin speed 30 ft.), so the adept moves beside it and cures it
+        /// in round 1 (PHB p.138, p.215), where the twin with its slots spent never approaches.
+        /// </summary>
+        private static ScenarioDef AdeptHealsAlly()
+        {
+            return Rules("rules/adept-heals-ally", "An AI-run goblin adept moves beside its wounded ally and cures it from its adept slots (CHR-024, DMG p.107-108)")
+                .Covers("CHR-024", "R8", "DC2", "DMG p.107-108", "PHB p.138", "PHB p.215", "batch 15 step 10")
+                .MaxRounds(1)
+                .Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter("Hero", 3)), 10, 16, Control.Idle)
+                .Npc("adept", "goblin_adept", 10, 10, Control.Ai)
+                .Npc("gob", "goblin_warrior", 10, 7, Control.Idle)
+                .Tweak("adept", Sturdy)
+                .Tweak("gob", c => SetHp(c, 20, 8))
+                .Tweak("hero", Sturdy)
+                .Initiative("hero", "adept", "gob")
+                .Expect("Its priority is a Healing turn", v =>
+                {
+                    List<global::AiDecisionTrace.Decision> rows = TraceRows("HealerPriority");
+                    if (rows.Count == 0)
+                        return MissingRow("HealerPriority", 0, "chose Healing");
+                    global::AiDecisionTrace.Decision d = rows[0];
+                    return d.Chosen == "Healing" || d.Chosen == "CriticalHealing"
+                        ? ExpectResult.Pass(d.Chosen + " [" + d.Reason + "]")
+                        : ExpectResult.Fail("chose " + d.Chosen + " [" + d.Reason + "]");
+                })
+                .Expect("Round 1: it casts a cure on the goblin", v =>
+                {
+                    TraceEvent cast = v.Of("cast").FirstOrDefault(e => e.Str("by") == "adept" && e.Str("target") == "gob" && e.Round == 1
+                        && (e.Str("spell") ?? "").StartsWith("cure_", StringComparison.Ordinal));
+                    return cast != null ? ExpectResult.Pass(cast.Str("spell") + " #" + cast.Seq, cast.Seq) : ExpectResult.Fail("no cure on the goblin in round 1");
+                })
+                .Expect("The goblin is healed", v =>
+                    v.Of("hp").Any(e => e.Round == 1 && e.Str("actor") == "gob" && e.Int("new") > e.Int("old"))
+                        ? ExpectResult.Pass("healed") : ExpectResult.Fail("no heal"))
+                .Expect("The decision trace records MoveAndCast", HealerApproachRow("MoveAndCast"))
+                .Build();
+        }
+
+        /// <summary>
+        /// Batch 15 step 10 (CHR-024; PCs and NPCs follow identical rules): the Ui twin of rules/adept-heals-ally. A human
+        /// adept 1 PC (Wis 13: three 0-level and two 1st-level slots, DMG Table 4-2 and PHB Table 1-1) with Cure Light Wounds
+        /// prepared casts it on its wounded fighter ally beside it through the PC spell pipeline: the cast runs, the ally
+        /// gains hit points (1d8+1, PHB p.215) and one 1st-level adept slot is spent. An idle goblin far off keeps the fight
+        /// open.
+        /// </summary>
+        private static ScenarioDef AdeptHealsAllyUi()
+        {
+            int[] before = new int[2];
+            return Rules("rules/adept-heals-ally-ui", "A Ui adept PC casts Cure Light Wounds from its adept slot on its wounded ally (CHR-024, DMG p.107-108)")
+                .Covers("CHR-024", "R8", "DMG p.107-108", "PHB p.215", "batch 15 step 10")
+                .MaxRounds(1)
+                .Pc("adept", ActorSource.Stats(() => AdeptPc("Pin Adept", 1, 13)), 10, 10, Control.Ui)
+                .Pc("ally", ActorSource.Stats(() => RulesScenarios.Fighter("Ally", 3)), 11, 10, Control.Idle)
+                .Npc("gob", "goblin_warrior", 18, 18, Control.Idle)
+                .Tweak("adept", c => { Sturdy(c); PrepareFirst(c, 1, SpellNames.CURE_LIGHT_WOUNDS); })
+                .Tweak("ally", c => SetHp(c, 30, 10))
+                .Tweak("gob", Sturdy)
+                .Initiative("adept", "ally", "gob")
+                .Turn("adept", 1,
+                    Step.Assert("record", ctx =>
+                    {
+                        before[0] = ctx.Get("ally").Stats.CurrentHP;
+                        before[1] = UsedSlots(ctx.Get("adept"), 1);
+                        return before[1] == 0 && ctx.Get("adept").Spellcasting.CastingClassFor(SpellDatabase.GetSpell(SpellNames.CURE_LIGHT_WOUNDS)) == "Adept";
+                    }),
+                    Step.Cast(SpellNames.CURE_LIGHT_WOUNDS, "ally"),
+                    Step.Assert("the ally is healed (1d8+1)", ctx =>
+                    {
+                        int gained = ctx.Get("ally").Stats.CurrentHP - before[0];
+                        return gained >= 2 && gained <= 9;
+                    }),
+                    Step.Assert("one 1st-level adept slot is spent", ctx => UsedSlots(ctx.Get("adept"), 1) == before[1] + 1))
+                .Expect("The Ui cast ran", Expect.StepStatus("adept", 1, "Cast", 0, "done"))
+                .Expect("Every assertion passed", Expect.AssertsPass())
+                .Expect("The cast is in the trace", Expect.Count("cast",
+                    e => e.Str("by") == "adept" && e.Str("target") == "ally" && e.Str("spell") == SpellNames.CURE_LIGHT_WOUNDS, 1, 1))
+                .Build();
+        }
+
+        /// <summary>A Human neutral adept PC: STR 10, DEX 12, CON 12, INT 10, CHA 10, WIS <paramref name="wis"/>.</summary>
+        private static CharacterStats AdeptPc(string name, int level, int wis)
+        {
+            var s = new CharacterStats(
+                name: name, level: level, characterClass: "Adept",
+                str: 10, dex: 12, con: 12, wis: wis, intelligence: 10, cha: 10,
+                bab: level / 2, armorBonus: 0, shieldBonus: 0,
+                damageDice: 6, damageCount: 1, bonusDamage: 0,
+                baseSpeed: 6, atkRange: 1, baseHitDieHP: 6 * level, raceName: "Human");
+            s.ClassLevels = new List<ClassLevelEntry> { new ClassLevelEntry("Adept", level) };
+            s.CharacterClass = "Adept";
+            s.CharacterAlignment = Alignment.TrueNeutral;
+            s.InvalidateClassLevelCache();
+            return s;
+        }
+
+        /// <summary>Puts a clone of <paramref name="spellId"/> in the first regular slot of <paramref name="level"/> (throws when there is none).</summary>
+        private static void PrepareFirst(CharacterController c, int level, string spellId)
+        {
+            SpellcastingComponent sc = c.Spellcasting;
+            SpellSlot slot = sc?.SpellSlots?.FirstOrDefault(s => s != null && s.Level == level && !s.IsDomainSlot);
+            if (slot == null)
+                throw new InvalidOperationException(c.Stats.CharacterName + " has no regular level-" + level + " slot for " + spellId);
+            slot.PreparedSpell = SpellDatabase.GetSpell(spellId).Clone();
+            slot.IsUsed = false;
+            sc.SyncPreparedSpellsFromSlots();
+        }
+
+        /// <summary>The used regular slots of <paramref name="level"/>.</summary>
+        private static int UsedSlots(CharacterController c, int level)
+            => c.Spellcasting?.SpellSlots?.Count(s => s != null && s.Level == level && !s.IsDomainSlot && s.IsUsed) ?? -1;
 
         // ── Batch 14 step 13: aid another, total defense and posture (AI-063, batch 13's C5; D3-D5, C8) ──
 
@@ -2005,7 +2192,7 @@ namespace Tests.Scenarios
                 .Npc("npc", "goblin_adept", 2, 10, Control.Ai)
                 .Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter("Hero", 3)), heroX, 10, Control.Idle)
                 .Profile("npc", () => OutOfReachRole(OutOfReachAlternative.TotalDefense))
-                .Tweak("npc", c => { Sturdy(c); MorningstarOnly(c); })
+                .Tweak("npc", c => { Sturdy(c); MorningstarOnly(c); SpendAllSlots(c); })
                 .Tweak("hero", Sturdy)
                 .Initiative("npc", "hero");
             if (heroProne)

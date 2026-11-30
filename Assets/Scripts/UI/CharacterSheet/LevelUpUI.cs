@@ -774,7 +774,7 @@ public class LevelUpUI : MonoBehaviour
             return "Learn wizard spell(s)";
         if (className == "Sorcerer")
             return "Learn sorcerer spell(s)";
-        if (className == "Cleric" || className == "Druid")
+        if (className == "Cleric" || className == "Druid" || className == "Adept")
             return "Access higher-level divine spells";
         return "Review spell progression";
     }
