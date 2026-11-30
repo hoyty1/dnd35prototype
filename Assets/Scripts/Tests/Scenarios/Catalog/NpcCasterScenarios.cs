@@ -14,6 +14,8 @@ namespace Tests.Scenarios
     /// class-levelled caster whether it has a SpellcastingComponent with a castable spell. Today none has
     /// (CreatureClassEngine.ApplyEncounterClassLevel fills no spell list, so the spawn adds no SpellcastingComponent; ENC-021):
     /// that is a known-behaviour pin, which step 8 (the DMG caster lists) turns into the expectation it states.</para>
+    /// <para>Step 2 (AI-038, behaviour broad): rules/caster-profile-melee-closes: a casting profile with a fixed preferred
+    /// range on a melee routine reports its reach (AiRangeRules.ProfilePreferredRange), so the ogre mage closes in.</para>
     /// </summary>
     public static class NpcCasterScenarios
     {
@@ -40,6 +42,7 @@ namespace Tests.Scenarios
         public static IEnumerable<ScenarioDef> All()
         {
             yield return ScenarioCatalog.Safe("NpcCasterScenarios rules/npc-caster-spawn-has-spells", NpcCasterSpawnHasSpells);
+            yield return ScenarioCatalog.Safe("NpcCasterScenarios rules/caster-profile-melee-closes", CasterProfileMeleeCloses);
         }
 
         private static ScenarioBuilder Rules(string id, string title) => Scenario.Define(id, title).Tags("rules");
@@ -72,6 +75,97 @@ namespace Tests.Scenarios
                         : ExpectResult.Fail(withSpells + " of " + casters + " casters with spells: " + (FactOf(v, "detail") ?? ""));
                 })
                 .Build();
+        }
+
+        private static void Sturdy(CharacterController c)
+        {
+            c.Stats.AdjustMaxHP(300);
+            c.Stats.CurrentHP += 300;
+        }
+
+        /// <summary>
+        /// Batch 15 step 2 (AI-038): the ogre mage (MM p.200) is a Warrior 5 with the Spellcaster archetype, a greatsword and
+        /// the aggressive melee behaviour; its spell-like abilities are text only, so it spawns with no castable spell. Its
+        /// SpellcasterAIProfile has a fixed preferred range of 6 squares, at which the aggressive melee routine's approach
+        /// parked it with nothing in reach. AiRangeRules.ProfilePreferredRange reports its reach (Large, 10 ft.: 2 squares)
+        /// on a melee routine, so it closes on the fighter 8 squares away and fights in melee by round 2. It is fatigued, which
+        /// forbids a charge (PHB p.308), so the approach move itself brings it in: before the fix a charge hid the hold (it
+        /// charged in round 1 and the scenario passed, run 20261130-012853), and without the charge (run 20261130-013039) it
+        /// stopped with its anchor 6 squares from the fighter's, its old fixed range (SquareGridUtils.GetDistance), distance 4
+        /// by the scenario's r2.distance fact (GetMinimumDistanceToTarget from its Large 2x2 footprint), with no attack. The fighter
+        /// (Scripted, no actions) records the ogre mage's ranges at the start of rounds 1 and 2. Not the drider: it is a
+        /// RangedKiter with a shortbow and gains spells at step 9.
+        /// </summary>
+        private static ScenarioDef CasterProfileMeleeCloses()
+        {
+            return Rules("rules/caster-profile-melee-closes", "A casting profile on a melee routine closes to melee: the ogre mage attacks by round 2 (AI-038)")
+                .Covers("AI-038", "MM p.200", "batch 15 step 2")
+                .MaxRounds(2)
+                .Pc("foe", ActorSource.Stats(() => RulesScenarios.Fighter("Hero", 3)), 18, 10, Control.Scripted)
+                .Npc("mage", "ogre_mage", 10, 10, Control.Ai)
+                .Tweak("mage", c => { Sturdy(c); c.ApplyCondition(CombatConditionType.Fatigued, 100, "scenario"); })
+                .Tweak("foe", Sturdy)
+                .Initiative("foe", "mage")
+                .Turn("foe", 1, Step.Assert("record the ogre mage's ranges", ctx => RecordRanges(ctx, "r1")))
+                .Turn("foe", 2, Step.Assert("record whether the ogre mage threatens the fighter", ctx => RecordRanges(ctx, "r2")))
+                .Expect("The ogre mage has the Spellcaster profile", v =>
+                {
+                    TraceEvent a = v.Of("actor").FirstOrDefault(e => e.Str("key") == "mage");
+                    if (a == null)
+                        return ExpectResult.Inconclusive("no actor event for mage");
+                    string got = a.Str("profile");
+                    return got == "SpellcasterAIProfile" ? ExpectResult.Pass("profile " + got, a.Seq) : ExpectResult.Fail("profile " + (got ?? "null"), a.Seq);
+                })
+                .Expect("Precondition: it has no castable combat spell and a fixed range of 6; the helper reports its reach, 2; it cannot charge", v =>
+                {
+                    string castable = FactOf(v, "r1.castable"), fixedRange = FactOf(v, "r1.fixed"), range = FactOf(v, "r1.range");
+                    if (castable == null)
+                        return ExpectResult.Inconclusive("the record step did not run");
+                    string noCharge = FactOf(v, "r1.cannotCharge");
+                    string detail = "castable " + castable + ", fixed " + fixedRange + ", reported " + range + ", cannot charge " + noCharge;
+                    return castable == "False" && fixedRange == "6" && range == "2" && noCharge == "True" ? ExpectResult.Pass(detail) : ExpectResult.Fail(detail);
+                })
+                .Expect("It never charges (fatigued): its moves are approach moves", v =>
+                {
+                    TraceEvent charge = v.Conds("mage", CombatConditionType.ChargePenalty).FirstOrDefault(e => e.Bool("added"));
+                    return charge == null ? ExpectResult.Pass(v.Moves("mage").Count + " move(s), no charge") : ExpectResult.Fail("a charge (its ChargePenalty)", charge.Seq);
+                })
+                .Expect("By round 2 it attacks the fighter in melee", v =>
+                {
+                    TraceEvent a = v.Attacks("mage", "foe", aoo: false).FirstOrDefault(e => e.Round <= 2 && !e.Bool("ranged"));
+                    return a != null ? ExpectResult.Pass("round-" + a.Round + " melee attack", a.Seq) : ExpectResult.Fail("no melee attack on the fighter by round 2");
+                })
+                .Expect("At the start of round 2 it threatens the fighter (it closed in; it did not hold at 6 squares)", v =>
+                {
+                    string threatens = FactOf(v, "r2.threatens");
+                    if (threatens == null)
+                        return ExpectResult.Inconclusive("the round-2 record step did not run");
+                    return threatens == "True" ? ExpectResult.Pass("threatens, distance " + FactOf(v, "r2.distance"))
+                        : ExpectResult.Fail("does not threaten, distance " + FactOf(v, "r2.distance"));
+                })
+                .Expect("It casts nothing", v =>
+                {
+                    int casts = v.Of("cast").Count(e => e.Str("by") == "mage");
+                    return casts == 0 ? ExpectResult.Pass("no cast") : ExpectResult.Fail(casts + " cast(s)");
+                })
+                .Build();
+        }
+
+        /// <summary>Notes the ogre mage's castable state, fixed and reported range, distance and threat on the fighter.</summary>
+        private static bool RecordRanges(ScenarioContext ctx, string tag)
+        {
+            CharacterController mage = ctx.Get("mage");
+            CharacterController foe = ctx.Get("foe");
+            if (mage == null || mage.Stats == null || foe == null)
+                return false;
+            DND35.AI.AIProfile profile = mage.aiProfile;
+            Fact(ctx, tag + ".castable", DND35.AI.AIProfile.DefaultShouldTryCastBeforeMelee(mage));
+            Fact(ctx, tag + ".fixed", profile != null && profile.Movement != null ? profile.Movement.PreferredRangeSquares : -1);
+            Fact(ctx, tag + ".range", AiRangeRules.ProfilePreferredRange(mage, profile));
+            Fact(ctx, tag + ".distance", mage.GetMinimumDistanceToTarget(foe, chebyshev: false));
+            Fact(ctx, tag + ".threatens", CombatUtils.CanThreatenTargetFromPosition(mage, mage.GridPosition, foe));
+            Fact(ctx, tag + ".cannotCharge", mage.Stats.CannotRunOrCharge);
+            return true;
         }
 
         /// <summary>

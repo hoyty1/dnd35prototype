@@ -203,21 +203,31 @@ public static class AiOutOfReach
     /// outside its dead zone (PHB p.112, p.137). A throwable melee weapon (a dagger) counts as a ranged one, five
     /// increments (PHB p.134), when the routine allows throws (<paramref name="allowThrow"/>: the kiter) and the creature
     /// fights from range (a Ranged profile or a casting one, C1), so a caster with a dagger stays at throwing range. A
-    /// profile's preferred range (a cap) includes the traits' range adjust (AiBlend.PreferredRange, batch 14 step 6).
+    /// profile's preferred range (a cap) includes the traits' range adjust (AiBlend.PreferredRange, batch 14 step 6); when the
+    /// weapon cannot attack now (an empty bow) it is read through AiRangeRules.ProfilePreferredRange (batch 15 step 2,
+    /// AI-038), and when it can, the profile's own range is kept (a range the creature can attack from).
     /// </summary>
     public static int ApproachRangeSquares(CharacterController npc, bool allowThrow = false)
     {
         if (npc == null || npc.Stats == null)
             return 1;
         ItemData weapon = npc.GetEquippedMainWeapon();
-        int rolePreferred = npc.aiProfile != null && npc.aiProfile.Movement != null ? npc.aiProfile.Movement.PreferredRangeSquares : 0;
         // A preferred range of 0 means "no cap"; a real one is adjusted by the traits (batch 14 step 6, C3: Cowardly +2 on a
         // Ranged, Mixed or casting Role), so a cowardly archer stops farther out. Asked only by the two branches that read
-        // it, so a melee approach writes no Personality.PreferredRange row for a range it never uses.
-        int Preferred() => rolePreferred > 0
-            ? Mathf.Max(1, DND35.AI.Personality.AiBlend.PreferredRange(npc, rolePreferred,
-                DND35.AI.Personality.AiBlend.IsRangedOrCastingRole(npc.aiProfile)))
-            : 0;
+        // it, so a melee approach writes no Personality.PreferredRange or Range.ProfilePreferred row for a range it never
+        // uses. A weapon that can attack now keeps the Role's own range; otherwise the range goes through AiRangeRules
+        // (batch 15 step 2, AI-038: a fixed-range casting profile on a melee routine, or with nothing to use at range,
+        // reports its reach).
+        int Preferred()
+        {
+            int rolePreferred = AIProfile.HasUsableRangedWeapon(npc)
+                ? (npc.aiProfile != null && npc.aiProfile.Movement != null ? npc.aiProfile.Movement.PreferredRangeSquares : 0)
+                : AiRangeRules.ProfilePreferredRange(npc, npc.aiProfile);
+            return rolePreferred > 0
+                ? Mathf.Max(1, DND35.AI.Personality.AiBlend.PreferredRange(npc, rolePreferred,
+                    DND35.AI.Personality.AiBlend.IsRangedOrCastingRole(npc.aiProfile)))
+                : 0;
+        }
         if (weapon != null && weapon.WeaponCat == WeaponCategory.Ranged && weapon.RangeIncrement > 0)
         {
             int max = RangeCalculator.GetMaxRangeSquares(weapon.RangeIncrement, weapon.IsThrown);
@@ -234,12 +244,7 @@ public static class AiOutOfReach
             return preferred > 0 ? Mathf.Min(preferred, max) : max;
         }
 
-        ItemData melee = weapon != null && weapon.WeaponCat == WeaponCategory.Melee ? weapon : null;
-        int best = 1;
-        for (int d = 1; d <= 6; d++)
-            if (npc.CanMeleeAttackDistance(d, melee))
-                best = d;
-        return best;
+        return AiRangeRules.ReachSquares(npc);
     }
 
     private static IEnumerator Attack(GameManager gm, CharacterController npc, CharacterController target, ActionOutcome outcome)

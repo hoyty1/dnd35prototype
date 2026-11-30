@@ -12,6 +12,8 @@ namespace Tests.AI
 /// <item>One record per turn, keyed by actor (re-entrant turns do not mix); a decision outside an open turn is dropped.</item>
 /// <item>The ring keeps the last <see cref="AiDecisionTrace.RingSize"/> turns, oldest first; the counts per "site:
 /// verdict" keep every decision ("legacy" when the choice is the legacy one, else "changed").</item>
+/// <item>HasDecision sees a site recorded past MaxDecisionsPerTurn, so a once-per-turn caller records once (batch 15
+/// step 2, AiRangeRules).</item>
 /// <item>Drain returns the ring and empties it; the counts stay until Clear.</item>
 /// <item>The collapsed line names the round, actor, Role, traits and decisions.</item>
 /// <item>The hash is untouched: recording turns, with AIService.TraceEnabled on, adds nothing to a ScenarioTrace's
@@ -38,6 +40,7 @@ public static class AiDecisionTraceTests
             AIService.TraceEnabled = false;
             TestRecordsPerTurn();
             TestRing();
+            TestHasDecisionPastCap();
             TestDrain();
             TestCollapsedLine();
             TestHashUntouched();
@@ -121,6 +124,25 @@ public static class AiDecisionTraceTests
         AiDecisionTrace.EndTurn(a);
         ring = AiDecisionTrace.Ring;
         Assert(ring[ring.Count - 2].Round == 100 && ring[ring.Count - 1].Round == 101, "Ring: a stale record is finished before the new turn");
+    }
+
+    private static void TestHasDecisionPastCap()
+    {
+        AiDecisionTrace.Clear();
+        var a = new object();
+        AiDecisionTrace.BeginTurn(a, "A", 1, "Role", "");
+        for (int i = 0; i < AiDecisionTrace.MaxDecisionsPerTurn; i++)
+            AiDecisionTrace.Record(a, "Filler", "x", "x", 0f, null);
+        const string site = "Range.Once";
+        for (int i = 0; i < 2; i++)
+        {
+            if (!AiDecisionTrace.HasDecision(a, site))
+                AiDecisionTrace.Record(a, site, "1", "6", -5f, null);
+        }
+        AiDecisionTrace.TurnRecord t = AiDecisionTrace.EndTurn(a);
+        IReadOnlyDictionary<string, int> counts = AiDecisionTrace.Counts;
+        Assert(counts.TryGetValue(site + ": changed", out int n) && n == 1 && t != null && t.Overflow == 1,
+            "HasDecision: a site asked twice past the per-turn cap is recorded once", $"count {n}, overflow {(t != null ? t.Overflow : -1)}");
     }
 
     private static void TestDrain()

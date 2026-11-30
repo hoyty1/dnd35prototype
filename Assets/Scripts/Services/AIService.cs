@@ -2804,8 +2804,9 @@ public class AIService : MonoBehaviour
         if (!_gameManager.CanTakeFiveFootStepForAI(npc))
             return false;
 
+        // The Role's preferred range through AiRangeRules (batch 15 step 2, AI-038).
         int preferredRange = profile != null && profile.Movement != null
-            ? Mathf.Max(1, profile.Movement.PreferredRangeSquares)
+            ? Mathf.Max(1, AiRangeRules.ProfilePreferredRange(npc, profile))
             : 4;
         int maxRange = GetMaximumAttackRangeInSquares(npc);
 
@@ -3860,7 +3861,7 @@ public class AIService : MonoBehaviour
 
     /// <summary>
     /// The best square within one move of <paramref name="mover"/>: farthest from <paramref name="targetPos"/> on a
-    /// retreat, else closest to the preferred range (the profile's Movement.PreferredRangeSquares, or
+    /// retreat, else closest to the preferred range (the profile's, AiRangeRules.ProfilePreferredRange, or
     /// <paramref name="preferredRangeOverride"/>: the approach to the weapon's reach or range, AiOutOfReach), with a bonus
     /// for threatening and flanking <paramref name="targetCharacter"/> and a penalty for paths that provoke.
     /// <paramref name="rejectCell"/>, when given, rules a destination out (the move after a standard action refuses a
@@ -3884,12 +3885,13 @@ public class AIService : MonoBehaviour
         SquareCell bestCell = null;
         float bestScore = float.NegativeInfinity;
 
-        // The Role's preferred range, adjusted by the traits (batch 14 step 6, C3: Cowardly +2 on a Ranged, Mixed or casting
-        // Role); an override (the approach to the weapon's reach or range) is the caller's and stays as given.
+        // The Role's preferred range (AiRangeRules.ProfilePreferredRange, batch 15 step 2, AI-038: a fixed-range casting profile
+        // on a melee routine reports its reach), adjusted by the traits (batch 14 step 6, C3: Cowardly +2 on a Ranged, Mixed or
+        // casting Role); an override (the approach to the weapon's reach or range) is the caller's and stays as given.
         int preferredRange = preferredRangeOverride.HasValue
             ? Mathf.Max(0, preferredRangeOverride.Value)
             : profile != null && profile.Movement != null
-                ? Mathf.Max(0, DND35.AI.Personality.AiBlend.PreferredRange(mover, profile.Movement.PreferredRangeSquares,
+                ? Mathf.Max(0, DND35.AI.Personality.AiBlend.PreferredRange(mover, AiRangeRules.ProfilePreferredRange(mover, profile),
                     DND35.AI.Personality.AiBlend.IsRangedOrCastingRole(profile)))
                 : 1;
 

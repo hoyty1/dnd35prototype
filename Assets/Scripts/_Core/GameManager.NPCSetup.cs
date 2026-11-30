@@ -1251,8 +1251,10 @@ public partial class GameManager
     /// The AI profile type of a spawned creature, by its definition's archetype (an Animal-type definition without one is
     /// an Animal). Batch 13 step 8 (AI-004; owner question Q4's default, 2026-10-29, a design default the owner may
     /// overrule): Brute gets the plain <see cref="BruteAIProfile"/>; Caster gets <see cref="SpellcasterAIProfile"/>
-    /// only when the creature has spells (<see cref="DefinitionGivesSpells"/>), else BruteAIProfile, since a casting
-    /// profile without spells holds at its casting distance and never fights (AI-038). Only None gives no profile.
+    /// only when the creature has spells (<see cref="DefinitionGivesSpells"/>), else BruteAIProfile, chosen because a
+    /// casting profile without spells then held at its casting distance and never fought (AI-038, fixed by batch 15 step
+    /// 2: AiRangeRules now reports its reach on a melee routine); the Brute fallback stays as the batch 13 Q4 default. Only
+    /// None gives no profile.
     /// </summary>
     internal static Type RuntimeAIProfileTypeFor(NPCDefinition def, CharacterStats stats)
     {

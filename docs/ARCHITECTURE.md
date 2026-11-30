@@ -267,7 +267,7 @@ Assets/Scripts/
   _Core/ (23)            GameManager.cs + 16 GameManager.*.cs partials (ScenarioHarness is editor-only),
                          SceneBootstrap, GameEventSystem, ScenarioHooks, GameSettings, GameConstants, PlaneType
     Commands/ (3)        dormant command pattern
-  AI/ (14)               AISpellcastingStrategist, AiAttackGuard, AiOutOfReach, AiWeaponFallback, LastKnownPositionTracker, SpellCategoryClassifier,
+  AI/ (16)               AISpellcastingStrategist, AiAttackGuard, AiLegal, AiOutOfReach, AiRangeRules (batch 15 step 2: a fixed-range profile's preferred range, AI-038), AiWeaponFallback, LastKnownPositionTracker, SpellCategoryClassifier,
                          AIProfile base, NaturalAttackChoice, AiManeuverChooser (batch 14 step 9: the maneuver scorer), AiDamageMemory (batch 14 step 2: who hurt a creature since its previous turn started),
                          AIConsumableManager, AIBehaviorData,
                          SpellcasterAIBehaviorData, NPCTemplateAIConfigurator

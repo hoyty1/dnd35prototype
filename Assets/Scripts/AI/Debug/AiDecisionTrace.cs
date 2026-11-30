@@ -41,6 +41,8 @@ public static class AiDecisionTrace
         public readonly List<Decision> Decisions = new List<Decision>();
         /// <summary>Decisions past <see cref="MaxDecisionsPerTurn"/> (counted, not kept).</summary>
         public int Overflow;
+        /// <summary>Every site this turn recorded a decision at, kept or past the cap (read by <see cref="HasDecision"/>).</summary>
+        public readonly HashSet<string> Sites = new HashSet<string>(StringComparer.Ordinal);
 
         /// <summary>The collapsed one-line form ("[AI-TRACE] r2 Goblin 1 (Default AI) Target=Fighter; Action=Attack").</summary>
         public string Collapsed()
@@ -97,6 +99,14 @@ public static class AiDecisionTrace
     /// </summary>
     public static bool HasOpenTurn(object actor) => actor != null && _open.ContainsKey(actor);
 
+    /// <summary>
+    /// True when the open turn of <paramref name="actor"/> already recorded a decision at <paramref name="site"/>, kept or
+    /// past <see cref="MaxDecisionsPerTurn"/> (a caller that is asked many times a turn records once: AiRangeRules, batch 15
+    /// step 2).
+    /// </summary>
+    public static bool HasDecision(object actor, string site)
+        => actor != null && site != null && _open.TryGetValue(actor, out TurnRecord t) && t.Sites.Contains(site);
+
     /// <summary>The turn records open now (read only).</summary>
     public static IEnumerable<TurnRecord> OpenRecords => _open.Values;
 
@@ -142,6 +152,7 @@ public static class AiDecisionTrace
         string key = d.Site + ": " + d.Verdict;
         _counts.TryGetValue(key, out int n);
         _counts[key] = n + 1;
+        t.Sites.Add(d.Site);
         if (t.Decisions.Count < MaxDecisionsPerTurn)
             t.Decisions.Add(d);
         else

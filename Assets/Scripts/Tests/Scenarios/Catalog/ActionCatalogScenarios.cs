@@ -977,8 +977,9 @@ namespace Tests.Scenarios
 
         /// <summary>
         /// AI-004: the couatl is a Caster definition, but this build gives it no spells (its sorcerer casting and spell-likes
-        /// wait for batch 16), and SpellcasterAIProfile without spells would hold at its 6-square casting distance and
-        /// never fight (AI-038). It gets BruteAIProfile and closes in to attack the fighter.
+        /// wait for batch 16). It gets BruteAIProfile, chosen because SpellcasterAIProfile without spells then held at its
+        /// 6-square casting distance and never fought (AI-038, fixed by batch 15 step 2: AiRangeRules now reports its reach
+        /// on a melee routine); the Brute fallback stays as the batch 13 Q4 default. It closes in to attack the fighter.
         /// </summary>
         private static ScenarioDef CasterArchetypeWithoutSpellsFights()
         {

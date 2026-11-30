@@ -75,11 +75,11 @@
       "needs": "either",
       "skip": "",
       "expectThrow": "",
-      "passed": 19,
+      "passed": 21,
       "failed": 0,
       "flakyFailures": 0,
       "knownFailures": [],
-      "notes": "Batch 14 step 1 (added 2026-11-23): the AI decision trace v1. One record per turn keyed by actor, decisions outside an open turn dropped, counts per site and verdict, the ring of the last 50 turns (oldest first), Drain emptying the ring but not the counts, a cancelled (scripted) turn dropped, the collapsed [AI-TRACE] line, a ScenarioTrace's HashLines and hash untouched by recorded turns with AIService.TraceEnabled on, and the disabled no-op. Static state only."
+      "notes": "Batch 14 step 1 (added 2026-11-23): the AI decision trace v1. One record per turn keyed by actor, decisions outside an open turn dropped, counts per site and verdict, the ring of the last 50 turns (oldest first), Drain emptying the ring but not the counts, a cancelled (scripted) turn dropped, the collapsed [AI-TRACE] line, a ScenarioTrace's HashLines and hash untouched by recorded turns with AIService.TraceEnabled on, and the disabled no-op. Batch 15 step 2 (2026-11-30): HasDecision sees a site recorded past the 64-row cap, so a once-per-turn caller records once (21/21, 20261130T070655Z-play). Static state only."
     },
     {
       "type": "Tests.AI.AIProfileFrameworkTests",
@@ -126,6 +126,17 @@
       "flakyFailures": 0,
       "knownFailures": [],
       "notes": "Batch 12 step 8 (CMB-094; added 2026-10-28): the LastKnownPositionTracker every combatant has from Init. A Listen pinpoint records the square, becomes the last-known square and lapses once the creature leaves it (DMG p.295); a deafened creature automatically fails Listen and pinpoints nothing (PHB p.307); a PC-side PerceptionRules.ProcessTurnStart records a visible enemy and pinpoints it once it is invisible and has moved, and CanLocateForRangedAttack accepts it. +50 Listen fixture, so the unseeded d20 always beats DC 20. Play mode (CharacterController.Init, TST-009)."
+    },
+    {
+      "type": "Tests.AI.AiRangeRulesTests",
+      "needs": "play",
+      "skip": "",
+      "expectThrow": "",
+      "passed": 32,
+      "failed": 0,
+      "flakyFailures": 0,
+      "knownFailures": [],
+      "notes": "Batch 15 step 2 (AI-038; added 2026-11-30): AiRangeRules.ProfilePreferredRange, the preferred range of the three fixed-range profiles (SpellcasterAIProfile, VampireAIProfile, DragonAIProfile): which profiles have one and which behaviours make a melee routine (the dragon's routine always); a sorcerer who knows Magic Missile keeps 6 squares on the ranged routine and reports its reach on a melee routine; a spell-less Warrior with the Spellcaster profile reports its reach on every routine, and keeps 6 on the ranged routine once it holds a dagger to throw; the ogre mage's definition maps to SpellcasterAIProfile with no spells, and a Large tall creature with a greatsword like it reports reach 2; the vampire and dragon profiles report reach with a castable spell, the dragon on any behaviour; a sorcerer who knows only Shocking Grasp has no ranged means (AiRangeRules.HasRangedMeans, the turn's routing test: touch spells do not count) and reports its reach on the Ranged and RangedKiter routines; no fixed-range profile has the Ranged combat style (ScoreTarget's routed read changes nothing); the Evoker and Ranged profiles keep their ranges. The drider is not used (a RangedKiter that gains spells at step 9). Play mode (CharacterController.Init, TST-009). 28/28 in its first Play pass (20261130T064635Z-play); 32/32 after the step's review (20261130T070655Z-play)."
     },
     {
       "type": "Tests.AI.AttackValueTests",

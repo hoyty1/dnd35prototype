@@ -127,7 +127,7 @@ namespace DND35.AI
             int distance = SquareGridUtils.GetDistance(self.GridPosition, target.GridPosition);
             if (CombatStyle == CombatStyle.Ranged)
             {
-                int preferred = Mathf.Max(1, Movement != null ? Movement.PreferredRangeSquares : 4);
+                int preferred = Mathf.Max(1, Movement != null ? AiRangeRules.ProfilePreferredRange(self, this) : 4);
                 score -= Mathf.Abs(distance - preferred) * 0.9f;
                 if (distance <= 1)
                     score -= 5f;
