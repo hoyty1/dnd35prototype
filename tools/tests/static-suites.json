@@ -172,6 +172,17 @@
       "notes": "Batch 15 step 15 (added 2026-11-30, b15-potions; DC4, R11, R13, Q6 default; AI-009 narrowed): AiConsumableChooser, which replaced AIConsumableManager. Pure: the 40% drink threshold over maxima 1-60, the attacks of opportunity in expected hit points at batch 14's AoOCost prices, the drink and administer tests, the healing estimates (a potion of cure light wounds 5.5 at caster level 1, nothing for an undead or a construct, capped at the hit points lacking plus the nonlethal damage). Play mode only (skipped in the edit pass): spawned goblins drink at 40% and not above it, an incorporeal one is refused by the shared gate and the Use Item entry's reason and chooses no drink, a zombie drinks no cure potion, a goblin administers to an unconscious ally beside it (a stored potion with only its move action left, not a potion in hand without the full-round action), and gives one to an ally knocked out by nonlethal damage but not to a hurt one asleep by a spell; a creature limited to a single action picks no stored potion but drinks one in hand. 36/36 in the edit pass with all=true (20261130T210400Z-edit); 75/75 in the Play pass after the step's review (20261130T210435Z-play; 70 before it; see TESTING 3.2, batch 15 step 15)."
     },
     {
+      "type": "Tests.AI.AiItemCastTests",
+      "needs": "either",
+      "skip": "",
+      "expectThrow": "",
+      "passed": 96,
+      "failed": 0,
+      "flakyFailures": 0,
+      "knownFailures": [],
+      "notes": "Batch 15 step 16 (added 2026-11-30, b15-item-casts; R13; AI-009 narrowed to summon and wall items): the AI's scroll and wand casts. Pure: the caster level check's chance (DMG p.238, as the engine rolls it), a random wand's charges (DMG p.214: d% / 2, at least 1) set in both charge fields (ITM-034), the candidate clone's AiItemSource and AiItemMetamagic cleared by every clone, the item requests (SpellCastRequest.AiSourceFor, AiMetamagicFor, ForAI, the ForAIArea overload with a CastSource), the summon and wall items the AI cannot aim (GameManager.IsAiUnaimableItemSpell) and the cap of 4. Play mode only (skipped in the edit pass): a spawned mist_wizard with every slot spent: a scroll of shield is a candidate with its source and passes the cast core's caster tests, a magic missile scroll is none with no foe, a summon scroll and a wall of fire wand are refused by the use-item entry's AI gate (not for a Ui user), an area wand (burning hands) is admitted and a candidate never cast defensively, an empty wand and a divine scroll are none, six items give four candidates, highest levels first (the build time logged against AiDecisionTimer.WarnMs, a warning only, never a Fail), the resource term 0 for an item, a caster level 9 scroll's activation 0.8 at caster level 5 and its expected mishap; after the step's review: an item candidate valued and measured at the item's caster level (CasterLevelFor, RangeSquaresFor, the area search's range, the planner's range), a spent wand not hiding a charged one of the same id, a scroll with no modelled combat effect dropped before the cap; a gear wand spawns with 1 to 50 charges in both fields, the templates untouched. 27/27 in the edit pass with all=true (20261130T220654Z-edit); 96/96 in the Play pass after the review (20261130T220951Z-play; 79 before it; see TESTING 3.2, batch 15 step 16)."
+    },
+    {
       "type": "Tests.AI.ManeuverChooserTests",
       "needs": "either",
       "skip": "",

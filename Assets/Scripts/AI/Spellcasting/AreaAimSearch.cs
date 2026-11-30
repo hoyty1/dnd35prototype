@@ -149,7 +149,7 @@ public static class AreaAimSearch
 
     /// <summary>The range of a placed area's point of origin, as the PC cursor and the Legality stage take it.</summary>
     public static int PlacementRange(CharacterController caster, SpellData spell)
-        => spell == null ? 0 : spell.AoERangeSquares > 0 ? spell.AoERangeSquares : CasterLevelRules.RangeSquares(caster, spell);
+        => spell == null ? 0 : spell.AoERangeSquares > 0 ? spell.AoERangeSquares : AiItemCastCandidates.RangeSquaresFor(caster, spell);
 
     // ── Cache ─────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -176,6 +176,9 @@ public static class AreaAimSearch
             Mix(spell.AreaRadius * 977 + spell.RangeSquares * 31 + spell.RangeIncreaseSquares);
             // A Heightened clone gets through globes the plain spell does not (WouldAffect, IsWastedOnGlobe; PHB p.95, p.236).
             Mix(LesserGlobeOfInvulnerabilityAreaEffect.EffectiveSpellLevel(spell));
+            // A scroll's or wand's candidate reaches by its item's caster level (AiItemCastCandidates.RangeSquaresFor;
+            // batch 15 step 16): another search than the slot's spell of the same id.
+            Mix(spell.AiItemSource != null ? 1000 + (spell.AiItemSource.ItemCasterLevel ?? 0) : 0);
             Mix((long)(allyWeight * 1000f));
             if (all != null)
             {
@@ -303,7 +306,7 @@ public static class AreaAimSearch
 
         if (IsGrease(spell))
         {
-            int range = Mathf.Max(1, CasterLevelRules.RangeSquares(caster, spell));
+            int range = Mathf.Max(1, AiItemCastCandidates.RangeSquaresFor(caster, spell));
             var anchors = new List<Vector2Int>();
             var seen = new HashSet<Vector2Int>();
             foreach (Vector2Int sq in aimSquares)

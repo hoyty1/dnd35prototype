@@ -267,6 +267,16 @@ public partial class GameManager
     /// effect from the placement's origin. Without a placement: the bare request the AI's search and caster tests start from.
     /// </summary>
     internal SpellCastRequest BuildAiAreaRequest(CharacterController caster, SpellData spell, AreaPlacement placement, MetamagicData metamagic)
+        => BuildAiAreaRequest(caster, spell, placement, metamagic, null);
+
+    /// <summary>
+    /// <see cref="BuildAiAreaRequest(CharacterController, SpellData, AreaPlacement, MetamagicData)"/> for a scroll's or
+    /// wand's area (batch 15 step 16, AI-009): with <paramref name="itemSource"/>, the item's cast source, the request is
+    /// the item's (SpellCastRequest.ForAIArea with a CastSource: <paramref name="spell"/> is the item's prebuilt clone), and
+    /// Grease's area form takes the same mode as ForAIGrease gives a slot's. A null source is a slot's cast.
+    /// </summary>
+    internal SpellCastRequest BuildAiAreaRequest(CharacterController caster, SpellData spell, AreaPlacement placement, MetamagicData metamagic,
+        CastSource itemSource)
     {
         bool grease = AreaAimSearch.IsGrease(spell);
         HashSet<Vector2Int> cells = placement != null ? new HashSet<Vector2Int>(placement.Cells) : null;
@@ -274,6 +284,17 @@ public partial class GameManager
             ? AoESystem.GetTargetsInArea(cells, caster, grease ? AoETargetFilter.All : spell.AoEFilter, Grid)
             : new List<CharacterController>();
         GridIntersection? origin = placement != null ? placement.Origin : null;
+        if (itemSource != null)
+        {
+            SpellCastRequest itemRequest = SpellCastRequest.ForAIArea(caster, spell, cells, targets, origin, metamagic, itemSource);
+            if (grease)
+            {
+                itemRequest.ResolveKind = CastResolveKind.Grease;
+                itemRequest.Choices.GreaseMode = GreaseCastMode.Area;
+                itemRequest.Aim.ObjectHolder = null;
+            }
+            return itemRequest;
+        }
         return grease
             ? SpellCastRequest.ForAIGrease(caster, spell, cells, targets, origin, metamagic)
             : SpellCastRequest.ForAIArea(caster, spell, cells, targets, origin, metamagic);

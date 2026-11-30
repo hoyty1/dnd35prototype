@@ -35,6 +35,7 @@ public sealed class ActionContext
     /// <summary>
     /// The wrapped core's own request, when the caller built it. An attack entry's AttackSequenceRequest means the caller
     /// already ran the attack prelude (the direct-attack gate, the ward break); the executor then runs only the sequence.
+    /// The use-item entry reads an AreaPlacement here: the aim of an AI scroll or wand cast of an area spell (batch 15 step 16).
     /// </summary>
     public object CoreRequest;
 

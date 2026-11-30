@@ -1064,8 +1064,16 @@ public partial class GameManager
         foreach (string itemId in def.BackpackItemIds)
         {
             ItemData item = ItemDatabase.CloneItem(itemId);
-            if (item != null)
-                inv.CharacterInventory.AddItem(item);
+            if (item == null)
+                continue;
+            // A charged item in an NPC's gear has its charges rolled as for a random magic item (DMG p.110: d% / 2,
+            // at least 1, DMG p.214; batch 15 step 16), on the clone only, in both charge fields (ITM-034).
+            if (item.IsWand)
+            {
+                int charges = WandChargeRules.RollNpcGearCharges(item);
+                Debug.Log($"[GameManager] {def.Name}: {item.Name} has {charges} of {WandChargeRules.FullCharges} charges (NPC gear, DMG p.110, p.214)");
+            }
+            inv.CharacterInventory.AddItem(item);
         }
 
         GrantDefaultAmmunition(inv.CharacterInventory, def.Name);

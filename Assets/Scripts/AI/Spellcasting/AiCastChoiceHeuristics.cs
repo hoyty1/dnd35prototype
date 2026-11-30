@@ -203,7 +203,7 @@ public static class AiCastChoiceHeuristics
     /// <summary>Greater Magic Weapon's enhancement bonus: +1 per four caster levels, at least +1, at most +5 (PHB p.241), as its resolver gives it.</summary>
     private static int GreaterMagicWeaponBonus(CharacterController caster, SpellData spell)
     {
-        int casterLevel = caster != null && caster.Stats != null ? CasterLevelRules.ForCaster(caster, spell) : 0;
+        int casterLevel = caster != null && caster.Stats != null ? AiItemCastCandidates.CasterLevelFor(caster, spell) : 0; // an item's own (DMG p.245)
         return System.Math.Min(5, System.Math.Max(1, casterLevel / 4));
     }
 

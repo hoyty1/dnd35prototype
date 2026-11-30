@@ -5969,7 +5969,7 @@ public partial class GameManager : MonoBehaviour
     // ==================== SCROLL USAGE (D&D 3.5e DMG) ====================
 
     /// <summary>The spell a scroll holds: its ScrollData's, else the legacy consumable spell name.</summary>
-    private static SpellData ResolveScrollSpell(ItemData scrollItem)
+    internal static SpellData ResolveScrollSpell(ItemData scrollItem)
     {
         if (scrollItem == null)
             return null;
@@ -5980,7 +5980,7 @@ public partial class GameManager : MonoBehaviour
     }
 
     /// <summary>The spell a wand holds: its WandData's, else the legacy wand spell id or consumable spell name.</summary>
-    private static SpellData ResolveWandSpell(ItemData wandItem)
+    internal static SpellData ResolveWandSpell(ItemData wandItem)
     {
         if (wandItem == null)
             return null;

@@ -290,7 +290,7 @@ namespace DND35.AI.Valuation
             int resistance = TargetNumbers.SpellResistanceOf(foe);
             if (resistance > 0 && caster != null && caster.Stats != null)
                 sr = AISpellcastingStrategist.SpellResistanceSuccessChance(
-                    CasterLevelRules.ForCaster(caster, spell) + FeatManager.GetSpellPenetrationBonus(caster.Stats), resistance);
+                    AiItemCastCandidates.CasterLevelFor(caster, spell) + FeatManager.GetSpellPenetrationBonus(caster.Stats), resistance);
             float value = average * save * sr;
             reason = SpellScoreTerms.Current == null ? null
                 : "positive energy harms " + TargetNumbers.NameOf(foe) + " " + Fmt(average) + " x Will half " + Fmt(save) + (sr < 1f ? " x SR " + Fmt(sr) : "");
@@ -585,14 +585,17 @@ namespace DND35.AI.Valuation
             int resistance = TargetNumbers.SpellResistanceOf(foe);
             if (spell == null || !spell.SpellResistanceApplies || resistance <= 0 || caster == null || caster.Stats == null)
                 return 1f;
-            int effective = CasterLevelRules.ForCaster(caster, spell) + FeatManager.GetSpellPenetrationBonus(caster.Stats);
+            int effective = AiItemCastCandidates.CasterLevelFor(caster, spell) + FeatManager.GetSpellPenetrationBonus(caster.Stats);
             return AISpellcastingStrategist.SpellResistanceSuccessChance(effective, resistance);
         }
 
         /// <summary>The rounds a lasting effect is counted for: its duration at the caster's level, 1 to <see cref="HorizonRounds"/>.</summary>
         public static int LastingRounds(SpellData spell, CharacterController caster)
         {
-            int casterLevel = SpellDiceRules.CasterLevelFor(caster != null ? caster.Stats : null, spell);
+            // A scroll or wand candidate lasts by its item's caster level (DMG p.238, p.245; batch 15 step 16).
+            int casterLevel = AiItemCastCandidates.IsItemCandidate(spell)
+                ? AiItemCastCandidates.CasterLevelFor(caster, spell)
+                : SpellDiceRules.CasterLevelFor(caster != null ? caster.Stats : null, spell);
             int rounds = SpellDurationRules.Rounds(spell, casterLevel);
             if (rounds == SpellDurationRules.PermanentRounds || rounds == SpellDurationRules.ConcentrationRounds)
                 return HorizonRounds;

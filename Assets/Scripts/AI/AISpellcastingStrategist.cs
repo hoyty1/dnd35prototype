@@ -229,6 +229,26 @@ public static class AISpellcastingStrategist
     }
 
     /// <summary>
+    /// True when <paramref name="spell"/> is a buff or illusion still active on <paramref name="caster"/> with more than
+    /// a round left (or indefinite, or one it concentrates on, which a recast would only end and restart, PHB p.176), so
+    /// the AI does not recast it: the same spell does not stack (PHB p.171). <paramref name="remaining"/> is its rounds
+    /// left (StatusEffectManager.GetRemainingRounds). The chooser's buff-already-active test (AIService.ScoreCastableSpells)
+    /// and the item candidates' (AiItemCastCandidates.Build, batch 15 step 16) both read it.
+    /// </summary>
+    public static bool IsBuffStillActive(CharacterController caster, SpellData spell, out int remaining)
+    {
+        remaining = 0;
+        StatusEffectManager statusMgr = caster != null ? caster.StatusEffectManager : null;
+        if (spell == null || statusMgr == null
+            || (spell.EffectType != SpellEffectType.Buff && spell.EffectType != SpellEffectType.Illusion)
+            || !statusMgr.HasEffect(spell.SpellId))
+            return false;
+        remaining = statusMgr.GetRemainingRounds(spell.SpellId);
+        // Recast when about to expire (1 round or less): -1 is indefinite, ConcentrationRounds a concentration spell.
+        return remaining > 1 || remaining == -1 || remaining == SpellDurationRules.ConcentrationRounds;
+    }
+
+    /// <summary>
     /// A spell whose cast in a fight spends an action for nothing, so the AI never takes it as a candidate (an AI choice,
     /// not a rule: a PC can still cast them): Alter Self (PHB p.197) until its form traits exist (SPL-135); a spell flagged
     /// <see cref="SpellData.IsPlaceholder"/> (its effect is not built: Arcane Lock; a DMG sample may keep one prepared, DR4);
@@ -723,7 +743,7 @@ public static class AISpellcastingStrategist
         // Spell resistance penalty
         if (spell.SpellResistanceApplies && enemy.Stats.SpellResistance > 0)
         {
-            int casterLevel = CasterLevelRules.ForCaster(caster, spell);
+            int casterLevel = AiItemCastCandidates.CasterLevelFor(caster, spell); // an item's own caster level (DMG p.238, p.245)
             int srPenBonus = FeatManager.GetSpellPenetrationBonus(caster.Stats);
             int effectiveCL = casterLevel + srPenBonus;
             float srChance = SpellResistanceSuccessChance(effectiveCL, enemy.Stats.SpellResistance);
@@ -793,6 +813,10 @@ public static class AISpellcastingStrategist
         // A quickened cast provokes no attack of opportunity (PHB p.88, p.98), as the cast core rules for every caster
         // (CastActionRules.IsQuickened): the AI's prepared Quickened candidate is cast normally (batch 11 step 21).
         if (CastActionRules.IsQuickened(SpellCastRequest.AiMetamagicFor(spell), SpellCastRequest.AiSourceFor(caster, spell)))
+            return 2;
+        // A wand's activation provokes no attack of opportunity (spell trigger, DMG p.213, p.245; the cast core's
+        // Provocation stage), so the AI's wand candidate is used normally (batch 15 step 16).
+        if (spell.AiItemSource != null && spell.AiItemSource.Kind == CastSourceKind.Wand)
             return 2;
 
         bool threatened = HasAdjacentEnemy(caster, allCombatants);
@@ -1107,6 +1131,13 @@ public static class AISpellcastingStrategist
     {
         reason = null;
         if (spell == null || caster == null || spellcasting == null) return 0f;
+
+        // A scroll or wand spends the item, not a slot (batch 15 step 16, AI-009): no slot reserve applies.
+        if (AiItemCastCandidates.IsItemCandidate(spell))
+        {
+            reason = "from " + (spell.AiItemSource.Item != null ? spell.AiItemSource.Item.Name : "an item") + ": no slot spent";
+            return 0f;
+        }
 
         float worth = Mathf.Max(0f, effectValue);
         float score = 0f;
@@ -1654,6 +1685,20 @@ public static class AISpellcastingStrategist
         if (castChance < 1f)
             score += SpellScoreTerms.Note("threatened", -(1f - castChance) * Mathf.Max(0f, effect),
                 "threatened, defensive cast succeeds " + castChance.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture));
+
+        // ── A scroll's activation (batch 15 step 16, R13): the effect lost to a failed caster level check (DMG p.238) ──
+        if (AiItemCastCandidates.IsItemCandidate(spell))
+        {
+            float activation = AiItemCastCandidates.ActivationChance(caster, spell);
+            if (activation < 1f)
+                score += SpellScoreTerms.Note("item", -(1f - activation) * Mathf.Max(0f, effect),
+                    "caster level check succeeds " + activation.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture));
+            // A failed check can be a mishap that hurts the reader (DMG p.238; the engine's 1d6 per spell level).
+            float mishap = AiItemCastCandidates.ExpectedMishapDamage(caster, spell);
+            if (mishap > 0f)
+                score += SpellScoreTerms.Note("item", -mishap,
+                    "mishap expected " + mishap.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + " hp to the reader");
+        }
 
         // ── T2.2: Resource management (AI-082) ──
         SpellcastingComponent sc = caster?.Spellcasting;

@@ -240,6 +240,9 @@ public sealed class SpellCastRequest
     public static CastSource AiSourceFor(CharacterController caster, SpellData spell)
     {
         SpellcastingComponent spellComp = caster != null ? caster.Spellcasting : null;
+        // A scroll or wand candidate (batch 15 step 16, AI-009): the item's own source, as the use-item entry's cast builds it.
+        if (spell != null && spell.AiItemSource != null)
+            return CopyItemSource(spell.AiItemSource);
         if (spell != null && spell.AiConversionLevel >= 0)
         {
             return new CastSource
@@ -269,6 +272,9 @@ public sealed class SpellCastRequest
     {
         if (spell == null)
             return null;
+        // A scroll or wand candidate casts with its item's metamagic, already applied to the candidate clone (batch 15 step 16).
+        if (spell.AiItemSource != null)
+            return spell.AiItemMetamagic != null && spell.AiItemMetamagic.HasAnyMetamagic ? spell.AiItemMetamagic : null;
         if (spell.AiChosenMetamagic != null && spell.AiChosenMetamagic.HasAnyMetamagic)
             return spell.AiChosenMetamagic;
         return spell.IsPreparedMetamagicSlotSpell && spell.MetamagicDataRef != null && spell.MetamagicDataRef.HasAnyMetamagic
@@ -287,6 +293,14 @@ public sealed class SpellCastRequest
     /// </summary>
     public static SpellCastRequest ForAI(CharacterController caster, CharacterController target, SpellData spell, MetamagicData metamagic = null)
     {
+        // A scroll or wand candidate (batch 15 step 16, AI-009; SpellData.AiItemSource): its clone was built at the item's
+        // caster level with the item's metamagic already applied, so it is used as the item cast uses it (ForAIPrebuilt)
+        // with the item's source, never re-cast from a slot or with its metamagic applied twice.
+        if (spell != null && spell.AiItemSource != null)
+        {
+            MetamagicData itemMetamagic = spell.AiItemMetamagic != null && spell.AiItemMetamagic.HasAnyMetamagic ? spell.AiItemMetamagic.Clone() : null;
+            return ForAIPrebuilt(caster, target, CloneForCast(spell), itemMetamagic, CopyItemSource(spell.AiItemSource));
+        }
         MetamagicData castMetamagic = metamagic != null && metamagic.HasAnyMetamagic ? metamagic : AiMetamagicFor(spell);
         bool hasMetamagic = castMetamagic != null;
         var request = new SpellCastRequest
@@ -321,6 +335,43 @@ public sealed class SpellCastRequest
         request.Aim.AreaTargets = targets ?? new List<CharacterController>();
         request.Aim.AreaOrigin = origin;
         return request;
+    }
+
+    /// <summary>
+    /// An NPC (AI-run) area cast from a scroll or wand (batch 15 step 16, AI-009; R13): <paramref name="spell"/> is the
+    /// clone the item's source built (GameManager.BuildScrollPipelineSpell or BuildWandPipelineSpell: the item's caster
+    /// level, metamagic and DC), used as it is (<see cref="ForAIPrebuilt"/>) with <paramref name="source"/>, the item's
+    /// <see cref="CastSource"/>, so the cast core's Cost stage pays the item's activation, the Spend stage uses up the
+    /// scroll or the charge, and no slot is spent; then aimed exactly as the slot overload of ForAIArea aims a slot's
+    /// area. A null <paramref name="source"/> is a plain AI area cast.
+    /// </summary>
+    public static SpellCastRequest ForAIArea(CharacterController caster, SpellData spell, HashSet<Vector2Int> cells,
+        List<CharacterController> targets, GridIntersection? origin, MetamagicData metamagic, CastSource source)
+    {
+        if (source == null)
+            return ForAIArea(caster, spell, cells, targets, origin, metamagic);
+        SpellCastRequest request = ForAIPrebuilt(caster, null, spell, metamagic, source);
+        request.ResolveKind = CastResolveKind.Area;
+        request.Aim.Target = null;
+        request.Aim.Cells = cells;
+        request.Aim.AreaTargets = targets ?? new List<CharacterController>();
+        request.Aim.AreaOrigin = origin;
+        return request;
+    }
+
+    /// <summary>A copy of an item's cast source (its kind, item, slot, caster level and DC), so a probe never shares the candidate's.</summary>
+    internal static CastSource CopyItemSource(CastSource source)
+    {
+        if (source == null)
+            return null;
+        return new CastSource
+        {
+            Kind = source.Kind,
+            Item = source.Item,
+            ItemIndex = source.ItemIndex,
+            ItemCasterLevel = source.ItemCasterLevel,
+            SaveDCOverride = source.SaveDCOverride
+        };
     }
 
     /// <summary>

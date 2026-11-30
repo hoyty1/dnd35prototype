@@ -4390,6 +4390,24 @@ public class AIService : MonoBehaviour
         bool casted = AiSpellCandidates.TryInOrder(RankedSpellCandidates(caster, fallbackTarget, scored), AiSpellCandidates.MaxTries, candidate =>
         {
             SpellData spell = candidate.Spell;
+            if (AiItemCastCandidates.IsItemCandidate(spell))
+            {
+                // A scroll or wand (batch 15 step 16, AI-009; R13): the catalog's use-item entry, the PC's Use Item rule,
+                // at the target or the area's aim (GameManager.TryNPCUseItemCastForAI).
+                ItemData item = spell.AiItemSource.Item;
+                string at = candidate.Placement != null ? candidate.Placement.ToString()
+                    : candidate.Target != null && candidate.Target.Stats != null ? candidate.Target.Stats.CharacterName : "itself";
+                Debug.Log($"[AI][Spell] {caster.Stats.CharacterName} evaluating {spell.Name} from {item.Name} at {at}, castablePrepared={castableCount}");
+                if (!_gameManager.TryNPCUseItemCastForAI(caster, spell, candidate.Target, candidate.Placement, out bool drawSpent))
+                {
+                    Debug.Log(drawSpent
+                        ? $"[AI][Spell] {caster.Stats.CharacterName} failed to use {item.Name} (refused; the move action that drew or retrieved it is spent); trying the next candidate."
+                        : $"[AI][Spell] {caster.Stats.CharacterName} failed to use {item.Name} (refused, nothing spent); trying the next candidate.");
+                    return false;
+                }
+                Debug.Log($"[AI][Spell] {caster.Stats.CharacterName} uses {item.Name} ({spell.Name}) at {at}");
+                return true;
+            }
             if (candidate.Kind == AiSpellCastKind.Summon)
             {
                 // A summon (batch 11 step 27, SPL-091): the AI decider picks the creature and its square; the same Summon
@@ -4499,6 +4517,12 @@ public class AIService : MonoBehaviour
             }
 
             CharacterController spellTarget = SelectBestSpellTarget(caster, spell, fallbackTarget);
+            if (spellTarget == null && AiItemCastCandidates.IsItemCandidate(spell))
+            {
+                // An item's spell is cast at a target in reach now; its charge is not held (batch 15 step 16).
+                Debug.Log($"[AI][Spell] {caster.Stats.CharacterName} selected {spell.Name} from {spell.AiItemSource.Item.Name} but found no legal target.");
+                continue;
+            }
             if (spellTarget == null)
             {
                 // A hostile melee touch spell with every foe out of reach (batch 11 step 27, SPL-115): cast it and hold the
@@ -4729,6 +4753,12 @@ public class AIService : MonoBehaviour
             return null;
         SpellCastRequest probe = _gameManager.BuildAiAreaRequest(caster, spell, null, null);
         castSpell = probe.Spell;
+        // A scroll's or wand's area (batch 15 step 16): the probe's clone is scored, so it keeps the item's source.
+        if (castSpell != null && AiItemCastCandidates.IsItemCandidate(spell))
+        {
+            castSpell.AiItemSource = spell.AiItemSource;
+            castSpell.AiItemMetamagic = spell.AiItemMetamagic;
+        }
         if (probe.Decider != null && !probe.Decider.CanFill(probe))
         {
             if (log)
@@ -4830,9 +4860,6 @@ public class AIService : MonoBehaviour
         bool traceTerms = logAreaSkips && AiDecisionTrace.Enabled && AiDecisionTrace.HasOpenTurn(caster);
         var termsBySpell = new Dictionary<SpellData, SpellScoreTerms>();
 
-        // Cache StatusEffectManager for buff-already-active checks (prevents wasting spell slots).
-        StatusEffectManager statusMgr = caster.StatusEffectManager;
-
         // The metamagic dimension (batch 11 step 28, AI-001): a spontaneous caster's known spells with each metamagic feat
         // it may apply now (AiMetamagicPlanner.SpontaneousCandidates, each a clone carrying its choice), after the plain
         // and prepared candidates, so an equal score keeps the plain spell first. Each passes the same tests below.
@@ -4842,6 +4869,12 @@ public class AIService : MonoBehaviour
         // prepared, cast by giving up a prepared spell (AiConversionPlanner), after the prepared and metamagic candidates;
         // a druid's summon nature's ally the same way (PHB p.35; batch 15 step 7, SPL-108).
         candidates.AddRange(AiConversionPlanner.Candidates(caster, castable));
+        // The scrolls and wands it can use now (batch 15 step 16, AI-009; R13): each a clone of the item's spell at the
+        // item's caster level carrying the item's source (SpellData.AiItemSource), at most AiItemCastCandidates.MaxItemCandidates,
+        // after the slots' candidates, so an equal score keeps the slot's spell first. They pass the same tests below; the
+        // legality probes test the item cast (SpellCastRequest.ForAI), and the cast is the use-item entry's.
+        if (_gameManager != null)
+            candidates.AddRange(AiItemCastCandidates.Candidates(caster, _gameManager, allCombatants, logAreaSkips, out _));
         if (candidates.Count == 0)
             return result;
 
@@ -4919,21 +4952,12 @@ public class AIService : MonoBehaviour
             // D&D 3.5e: Same spell doesn't stack — skip buff/illusion spells already active on the caster.
             // This prevents AI from wasting actions and spell slots recasting Mage Armor, Shield,
             // Mirror Image, etc. when they're already providing their benefit.
-            if ((spell.EffectType == SpellEffectType.Buff || spell.EffectType == SpellEffectType.Illusion) && statusMgr != null)
+            // Recasting is allowed when about to expire (1 round or less), useful in long fights
+            // (AISpellcastingStrategist.IsBuffStillActive; the item candidates test it before their cap too).
+            if (AISpellcastingStrategist.IsBuffStillActive(caster, spell, out int remaining))
             {
-                bool alreadyActive = statusMgr.HasEffect(spell.SpellId);
-                if (alreadyActive)
-                {
-                    int remaining = statusMgr.GetRemainingRounds(spell.SpellId);
-                    // Allow recasting if about to expire (≤ 1 round remaining) — useful for
-                    // long fights where the dragon wants to maintain its buffs.
-                    // -1 = indefinite; -2 = a spell it concentrates on, which a recast would only end and restart (PHB p.176)
-                    if (remaining > 1 || remaining == -1 || remaining == SpellDurationRules.ConcentrationRounds)
-                    {
-                        Debug.Log($"[AI][Spell] {caster.Stats.CharacterName}: Skipping {spell.Name} — already active ({remaining} rounds remaining)");
-                        continue;
-                    }
-                }
+                Debug.Log($"[AI][Spell] {caster.Stats.CharacterName}: Skipping {spell.Name} — already active ({remaining} rounds remaining)");
+                continue;
             }
 
             float score;
@@ -4967,7 +4991,8 @@ public class AIService : MonoBehaviour
 
             // The metamagic the candidate carries, a prepared slot's or a spontaneous choice (batch 11 step 28, AI-001):
             // what it adds less what a spontaneous choice costs (AiMetamagicPlanner.Value, on the candidate as listed).
-            float metamagicValue = AiMetamagicPlanner.Value(caster, spell, target, allCombatants, placement);
+            // An item's own metamagic is already in its clone's effect (batch 15 step 16): no planner value for it.
+            float metamagicValue = AiItemCastCandidates.IsItemCandidate(spell) ? 0f : AiMetamagicPlanner.Value(caster, spell, target, allCombatants, placement);
             if (metamagicValue != 0f)
             {
                 score += metamagicValue;

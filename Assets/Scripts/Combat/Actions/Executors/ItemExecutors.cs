@@ -40,7 +40,9 @@ public sealed class UseItemActionExecutor : IActionExecutor
             o.Refuse(Legality.Refused(LegalityBar.Other, gm == null ? "no game" : "no context"));
             yield break;
         }
-        yield return gm.ActionCore_UseItem(ctx.Actor, ctx.InventoryIndex, ctx.Item, ctx.Target, ctx.Variant, ctx.Source, ctx.Decider, o);
+        // An AI item cast of an area spell carries the aim its spell chooser found (batch 15 step 16, AI-009).
+        yield return gm.ActionCore_UseItem(ctx.Actor, ctx.InventoryIndex, ctx.Item, ctx.Target, ctx.Variant, ctx.Source, ctx.Decider, o,
+            ctx.CoreRequest as AreaPlacement);
     }
 }
 

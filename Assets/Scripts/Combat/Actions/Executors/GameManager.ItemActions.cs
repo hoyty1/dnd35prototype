@@ -1,4 +1,6 @@
 using System.Collections;
+using System.Collections.Generic;
+using DND35e.Identifiers;
 using UnityEngine;
 
 /// <summary>
@@ -19,6 +21,12 @@ public partial class GameManager
 
     /// <summary>The target of that AI item cast (the context's target; null: the user itself).</summary>
     private CharacterController _itemCastAiTarget;
+
+    /// <summary>
+    /// The aim of that AI item cast when its spell is an area (batch 15 step 16, AI-009: the placement the AI's spell
+    /// chooser found, passed as the use-item context's CoreRequest); null: RunItemCastForAI searches one itself.
+    /// </summary>
+    private AreaPlacement _itemCastAiPlacement;
 
     /// <summary>
     /// Set by TryUseScroll and TryUseWand when the activation itself was attempted (a Use Magic Device check or a
@@ -86,6 +94,37 @@ public partial class GameManager
             Debug.Log($"[AI][Consumable] {npc.Stats.CharacterName}: the use-item entry refused {choice.Item.Name}: {o.Refusal.Reason}");
     }
 
+    /// <summary>
+    /// The AI's scroll or wand cast (batch 15 step 16, AI-009; R13): the item candidate <paramref name="itemSpell"/> of the
+    /// AI's spell chooser (SpellData.AiItemSource, AiItemCastCandidates) through the catalog's use-item entry with the AI's
+    /// choices (RunAIActionNow, UseItemActionExecutor, ActionCore_UseItem), the rule the PC's Use Item button runs: a
+    /// stored scroll is retrieved first (a move action that provokes, PHB p.141), a wand drawn (PHB p.142); the reading
+    /// provokes as casting and needs the caster level check when the scroll's caster level is higher than the reader's
+    /// (DMG p.238), the activation of a wand does not provoke (DMG p.213, p.245); the cast core pays the use and spends the
+    /// scroll or the charge. Aimed at <paramref name="target"/>, or for an area spell at <paramref name="aim"/>. True when
+    /// the use was performed (its action spent, even by a failed activation check); false when it was refused, so the
+    /// chooser tries its next candidate. <paramref name="drawSpent"/>: a refused use still spent an action (the move
+    /// action that drew the wand or retrieved the scroll before the use was refused; ActionOutcome.Spent), so the item is
+    /// now in hand.
+    /// </summary>
+    internal bool TryNPCUseItemCastForAI(CharacterController npc, SpellData itemSpell, CharacterController target, AreaPlacement aim,
+        out bool drawSpent)
+    {
+        drawSpent = false;
+        CastSource itemSource = itemSpell != null ? itemSpell.AiItemSource : null;
+        if (npc == null || npc.Stats == null || itemSource == null || itemSource.Item == null)
+            return false;
+        ActionContext ctx = ActionContext.For(ActionIds.UseItem, npc, ActorSource.AI, aim != null ? null : target);
+        ctx.Item = itemSource.Item;
+        ctx.InventoryIndex = itemSource.ItemIndex;
+        ctx.CoreRequest = aim;
+        ActionOutcome o = RunAIActionNow(ctx);
+        drawSpent = !o.Performed && o.Spent != ActionCostType.NotAnAction && o.Spent != ActionCostType.Free;
+        if (!o.Performed && !o.Refusal.Ok)
+            Debug.Log($"[AI][Spell] {npc.Stats.CharacterName}: the use-item entry refused {itemSource.Item.Name}: {o.Refusal.Reason}");
+        return o.Performed;
+    }
+
     /// <summary>True when <paramref name="actor"/>'s pack holds a consumable (a potion, an oil, a scroll, a wand).</summary>
     internal static bool HasUsableItem(CharacterController actor)
     {
@@ -123,8 +162,9 @@ public partial class GameManager
     /// The action-bar refusal of using the pack item at <paramref name="inventoryIndex"/> now (null: it can be started):
     /// a stored item needs the move action that retrieves it (a standard action traded for one included); an item in
     /// hand needs its use's own action (<see cref="GetItemUseCost"/>). An administered potion's target must be an
-    /// unconscious creature beside the actor (DMG p.229). <paramref name="aiCast"/>: the AI's scroll and wand casts have
-    /// no area, summon or wall aim yet (batch 15).
+    /// unconscious creature beside the actor (DMG p.229). <paramref name="aiCast"/>: the AI's scroll and wand casts aim
+    /// an area through the AI's area search (batch 15 step 16) but have no summon or wall aim yet (AI-009,
+    /// <see cref="IsAiUnaimableItemSpell"/>).
     /// </summary>
     internal Legality CheckItemUse(CharacterController actor, int inventoryIndex, ItemData item, CharacterController target,
         string variant, bool aiCast)
@@ -173,11 +213,13 @@ public partial class GameManager
 
             if (aiCast && spell != null)
             {
-                if (AoESystem.RoutesToArea(spell) || spell.EffectType == SpellEffectType.Summon || spell.EffectType == SpellEffectType.Wall)
-                    return Legality.Refused(LegalityBar.Other, "the AI has no area, summon or wall aim for an item cast yet (batch 15)");
+                // An area item is aimed by the AI's area search (batch 15 step 16, RunItemCastForAI); a summon's creature
+                // and square and a wall's ends are choices the AI's item cast cannot make yet (AI-009).
+                if (IsAiUnaimableItemSpell(spell))
+                    return Legality.Refused(LegalityBar.Other, "the AI has no summon or wall aim for an item cast yet (AI-009)");
                 // A hostile single-target spell needs a target other than the user (the AI cast aims at the user when none).
                 bool hostile = spell.TargetType == SpellTargetType.SingleEnemy || spell.EffectType == SpellEffectType.Damage;
-                if (hostile && ItemSpellNeedsTargeting(spell) && (target == null || target == actor))
+                if (hostile && !AreaAimSearch.IsAreaCastForAI(spell) && ItemSpellNeedsTargeting(spell) && (target == null || target == actor))
                     return Legality.Refused(LegalityBar.Target, spell.Name + " from " + item.Name + " needs a target other than the user");
             }
         }
@@ -204,6 +246,18 @@ public partial class GameManager
             ? Legality.Allowed()
             : Legality.Refused(LegalityBar.Action, "No action left to use " + item.Name + ": it takes " + ItemUseRules.Describe(cost) + ".");
     }
+
+    /// <summary>
+    /// True for a scroll's or wand's spell the AI's item cast cannot aim (AI-009, kept narrowed by batch 15 step 16): a
+    /// summon (its creature and square; Summon Monster, Summon Nature's Ally, Summon Swarm) or a wall (its ends; the Wall
+    /// effect type, and the walls the AI decider cannot place, AiCastDecider.CanFill, which the data types as damage or
+    /// control areas).
+    /// </summary>
+    internal static bool IsAiUnaimableItemSpell(SpellData spell)
+        => spell != null && (spell.EffectType == SpellEffectType.Summon || spell.EffectType == SpellEffectType.Wall
+                             || SummoningService.IsSummonMonsterSpell(spell) || SummoningService.IsSummonSwarmSpell(spell)
+                             || spell.SpellId == SpellNames.WALL_OF_FIRE || spell.SpellId == SpellNames.WALL_OF_ICE
+                             || spell.SpellId == SpellNames.WALL_OF_FORCE || spell.SpellId == SpellNames.WALL_OF_THORNS);
 
     /// <summary>
     /// The action using <paramref name="item"/> (in hand) costs (ItemUseRules; D7): administering a potion a full round;
@@ -325,7 +379,8 @@ public partial class GameManager
 
     /// <summary>
     /// An AI-run scroll or wand cast through the cast core (batch 13 step 14): the item's spell (its caster level,
-    /// metamagic and DC) at <see cref="_itemCastAiTarget"/> (the user when none), with the AI decider, run synchronously
+    /// metamagic and DC) at <see cref="_itemCastAiTarget"/> (the user when none), or for an area spell at
+    /// <see cref="_itemCastAiPlacement"/> (batch 15 step 16), with the AI decider, run synchronously
     /// (RunCastSync; SpellCastRequest.ForAIPrebuilt): the Cost stage pays the casting action, a scroll provokes as
     /// casting, the Spend stage uses up the scroll or the charge. True when it was cast; <see cref="_itemCastPaid"/> says
     /// whether the core paid the activation (it went past its Legality stage and was not cancelled).
@@ -339,23 +394,108 @@ public partial class GameManager
             ? BuildScrollPipelineSpell(item, baseSpell, out metamagic, out casterLevel)
             : BuildWandPipelineSpell(item, baseSpell, out metamagic, out casterLevel);
         CharacterController target = _itemCastAiTarget != null ? _itemCastAiTarget : actor;
-        SpellCastRequest request = SpellCastRequest.ForAIPrebuilt(actor, target, spell, metamagic, new CastSource
+        var source = new CastSource
         {
             Kind = kind,
             Item = item,
             ItemIndex = inventoryIndex,
             ItemCasterLevel = casterLevel,
             SaveDCOverride = spell.SaveDC > 0 ? spell.SaveDC : (int?)null
-        });
+        };
+        string symbol = kind == CastSourceKind.Scroll ? "📜" : "🪄";
+        string verb = kind == CastSourceKind.Scroll ? "reads" : "activates";
+
+        // An area item (batch 15 step 16, AI-009): aimed at the placement the AI's chooser found, else at the best one the
+        // AI's area search finds now (AreaAimSearch, as for a slot's area), through the area request with the item's source
+        // (SpellCastRequest.ForAIArea with a CastSource). No worthwhile aim: nothing is cast or paid.
+        AreaPlacement aim = null;
+        if (AreaAimSearch.IsAreaCastForAI(spell))
+        {
+            aim = _itemCastAiPlacement ?? AiItemAreaAim(actor, spell, source, _itemCastAiTarget);
+            if (aim == null)
+            {
+                _itemCastPaid = false;
+                resultMessage = $"{symbol} {actor.Stats.CharacterName} finds no aim for {item.Name} now.";
+                return false;
+            }
+        }
+        SpellCastRequest request = aim != null
+            ? BuildAiAreaRequest(actor, spell, aim, metamagic ?? new MetamagicData(), source)
+            : SpellCastRequest.ForAIPrebuilt(actor, target, spell, metamagic, source);
 
         bool cast = RunCastSync(request, out CastOutcome outcome);
         _itemCastPaid = cast || (outcome != null && outcome.Kind != CastOutcomeKind.Refused && outcome.Kind != CastOutcomeKind.Cancelled);
-        string symbol = kind == CastSourceKind.Scroll ? "📜" : "🪄";
-        string verb = kind == CastSourceKind.Scroll ? "reads" : "activates";
+        string at = aim != null ? aim.ToString() : target.Stats.CharacterName;
         resultMessage = cast
-            ? $"{symbol} {actor.Stats.CharacterName} {verb} {item.Name} at {target.Stats.CharacterName}."
+            ? $"{symbol} {actor.Stats.CharacterName} {verb} {item.Name} at {at}."
             : $"{symbol} {actor.Stats.CharacterName} cannot use {item.Name} now ({(outcome != null ? outcome.ToString() : "no cast")}).";
         return cast;
+    }
+
+    /// <summary>
+    /// The aim of an AI-run or Scripted use of the scroll or wand <paramref name="item"/> at pack slot
+    /// <paramref name="inventoryIndex"/> when its spell is an area (batch 15 step 16 review): found before the use spends
+    /// anything (ActionCore_UseItem), so a use with no aim is refused with nothing drawn, retrieved, rolled or paid.
+    /// <paramref name="aim"/> is null for a spell that is no area (then the cast aims at the target). Returns the refusal
+    /// when an area spell has no aim, else null.
+    /// </summary>
+    private string FindAiItemAreaAim(CharacterController actor, int inventoryIndex, ItemData item, CharacterController target,
+        out AreaPlacement aim)
+    {
+        aim = null;
+        if (actor == null || item == null || (!item.IsScroll && !item.IsWand))
+            return null;
+        bool scroll = item.IsScroll;
+        SpellData baseSpell = scroll ? ResolveScrollSpell(item) : ResolveWandSpell(item);
+        if (baseSpell == null)
+            return null;
+        int itemCasterLevel;
+        SpellData spell = scroll
+            ? BuildScrollPipelineSpell(item, baseSpell, out _, out itemCasterLevel)
+            : BuildWandPipelineSpell(item, baseSpell, out _, out itemCasterLevel);
+        if (spell == null || !AreaAimSearch.IsAreaCastForAI(spell))
+            return null;
+        var source = new CastSource
+        {
+            Kind = scroll ? CastSourceKind.Scroll : CastSourceKind.Wand,
+            Item = item,
+            ItemIndex = inventoryIndex,
+            ItemCasterLevel = itemCasterLevel
+        };
+        aim = AiItemAreaAim(actor, spell, source, target);
+        return aim != null ? null : $"{item.Name}'s {spell.Name} has no aim now";
+    }
+
+    /// <summary>
+    /// The area aim of the item cast of <paramref name="spell"/> (the item's pipeline clone) with <paramref name="source"/>:
+    /// with a <paramref name="target"/> other than the user (a Scripted step's target), the best placement whose area
+    /// covers a square of it, as a PC's click on that creature aims the area; otherwise the AI's best worthwhile
+    /// placement (AreaAimSearch.FindBest). The search measures range at the item's caster level (the probe clone carries
+    /// the item's source, AiItemCastCandidates.RangeSquaresFor). Null when there is none.
+    /// </summary>
+    private AreaPlacement AiItemAreaAim(CharacterController actor, SpellData spell, CastSource source, CharacterController target)
+    {
+        if (actor == null || spell == null)
+            return null;
+        SpellData probe = spell.Clone();
+        probe.AiItemSource = SpellCastRequest.CopyItemSource(source);
+        List<CharacterController> all = GetAllCharactersForAI();
+        if (target == null || target == actor)
+            return AreaAimSearch.FindBest(probe, actor, all, Grid);
+
+        List<Vector2Int> squares = target.GetOccupiedSquares();
+        if (squares == null || squares.Count == 0)
+            squares = new List<Vector2Int> { target.GridPosition };
+        AreaPlacement best = null;
+        foreach (AreaPlacement p in AreaAimSearch.Search(probe, actor, all, Grid))
+        {
+            bool covers = false;
+            for (int i = 0; i < squares.Count && !covers; i++)
+                covers = p.Cells.Contains(squares[i]);
+            if (covers && (best == null || AreaAimSearch.IsBetter(p, best)))
+                best = p;
+        }
+        return best;
     }
 
     /// <summary>
@@ -415,7 +555,7 @@ public partial class GameManager
     /// potion to an unconscious <paramref name="target"/> beside the actor (a full round, DMG p.229).
     /// </summary>
     internal IEnumerator ActionCore_UseItem(CharacterController actor, int inventoryIndex, ItemData item, CharacterController target,
-        string variant, ActorSource source, IActionDecider decider, ActionOutcome o)
+        string variant, ActorSource source, IActionDecider decider, ActionOutcome o, AreaPlacement aiAim = null)
     {
         Legality legal = CheckItemUse(actor, inventoryIndex, item, target, variant, source != ActorSource.Ui);
         if (actor == null || actor.Stats == null || !legal.Ok)
@@ -427,6 +567,19 @@ public partial class GameManager
         ItemUseKind kind = ItemUseRules.KindOf(item);
         bool administer = variant == ItemUseRules.VariantAdminister;
         string name = actor.Stats.CharacterName;
+
+        // 0. An AI-run or Scripted scroll or wand of an area spell is aimed before anything is spent (batch 15 step 16
+        // review): the chooser's placement, else the aim at the context's target, else the AI's area search. No aim:
+        // refused with nothing drawn, retrieved, rolled or paid.
+        if (source != ActorSource.Ui && aiAim == null && (item.IsScroll || item.IsWand))
+        {
+            string noAim = FindAiItemAreaAim(actor, inventoryIndex, item, target, out aiAim);
+            if (noAim != null)
+            {
+                o.Refuse(Legality.Refused(LegalityBar.Target, noAim));
+                yield break;
+            }
+        }
 
         // 1. A wand in easy reach is drawn first: a move action that does not provoke, free with a regular move at base
         // attack bonus +1 (PHB p.142; batch 13 step 15, D8, ITM-092). Any other stored item is retrieved first: a move
@@ -468,7 +621,7 @@ public partial class GameManager
         // 3a. A scroll's or wand's aimed spell: the cast core pays and provokes.
         if (ItemUseOpensCast(item))
         {
-            UseItemNow(actor, inventoryIndex, item, kind, null, source, target, cost, paid: false, o);
+            UseItemNow(actor, inventoryIndex, item, kind, null, source, target, cost, paid: false, o, aiAim);
             yield break;
         }
 
@@ -481,7 +634,7 @@ public partial class GameManager
                 o.Refuse(Legality.Refused(LegalityBar.Action, "the use of " + item.Name + " could not be paid"));
                 yield break;
             }
-            UseItemNow(actor, inventoryIndex, item, kind, administer ? target : null, source, target, cost, paid: true, o);
+            UseItemNow(actor, inventoryIndex, item, kind, administer ? target : null, source, target, cost, paid: true, o, aiAim);
             yield break;
         }
 
@@ -545,7 +698,7 @@ public partial class GameManager
             yield break;
         }
 
-        UseItemNow(actor, inventoryIndex, item, kind, administer ? target : null, source, target, cost, paid: true, o);
+        UseItemNow(actor, inventoryIndex, item, kind, administer ? target : null, source, target, cost, paid: true, o, aiAim);
     }
 
     /// <summary>
@@ -584,12 +737,13 @@ public partial class GameManager
     /// p.238; PHB p.86). A use whose activation was attempted counts as performed even when it failed.
     /// </summary>
     private void UseItemNow(CharacterController actor, int inventoryIndex, ItemData item, ItemUseKind kind, CharacterController recipient,
-        ActorSource source, CharacterController aiTarget, ActionCostType cost, bool paid, ActionOutcome o)
+        ActorSource source, CharacterController aiTarget, ActionCostType cost, bool paid, ActionOutcome o, AreaPlacement aiAim = null)
     {
         bool ok;
         string resultMessage;
         _itemCastForAI = source != ActorSource.Ui;
         _itemCastAiTarget = aiTarget;
+        _itemCastAiPlacement = aiAim;
         _itemActivationRolled = false;
         _itemCastPaid = false;
         bool activationAttempted;
@@ -604,6 +758,7 @@ public partial class GameManager
             castPaid = _itemCastPaid;
             _itemCastForAI = false;
             _itemCastAiTarget = null;
+            _itemCastAiPlacement = null;
             _itemActivationRolled = false;
             _itemCastPaid = false;
         }

@@ -636,6 +636,20 @@ public class SpellData
     public string AiCastingClass;
 
     /// <summary>
+    /// The scroll or wand the AI would cast this spell from (batch 15 step 16, AI-009; R13): set only on the AI's
+    /// candidate clone of an item's spell (AiItemCastCandidates, built by GameManager.BuildScrollPipelineSpell or
+    /// BuildWandPipelineSpell at the item's caster level), never on a database template, so the AI's legality probes,
+    /// target choice and scoring read the item source (SpellCastRequest.AiSourceFor, ForAI) and its cast goes through
+    /// the use-item entry. The rules code never reads it. <see cref="Clone"/> clears it.
+    /// </summary>
+    [NonSerialized]
+    public CastSource AiItemSource;
+
+    /// <summary>The metamagic of the item behind <see cref="AiItemSource"/> (a scroll's or wand's stored metamagic), or null. <see cref="Clone"/> clears it.</summary>
+    [NonSerialized]
+    public MetamagicData AiItemMetamagic;
+
+    /// <summary>
     /// The duration line is "Instantaneous/..." with a timed part after the instantaneous effect (Death Knell, PHB p.217:
     /// Instantaneous/10 minutes per HD of subject): Extend Spell doubles that timed part (SpellDurationRules.IsExtendable;
     /// delegated RAW reading 2026-10-14).
@@ -671,6 +685,8 @@ public class SpellData
         clone.AiConversionLevel = -1;
         clone.AiConversionSacrificeId = null;
         clone.AiCastingClass = null;
+        clone.AiItemSource = null;
+        clone.AiItemMetamagic = null;
         return clone;
     }
 
