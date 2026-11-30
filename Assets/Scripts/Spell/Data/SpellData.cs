@@ -627,6 +627,15 @@ public class SpellData
     public string AiConversionSacrificeId;
 
     /// <summary>
+    /// The class the AI's metamagic candidate was tested as (a multiclass caster's spontaneous class; AiMetamagicPlanner,
+    /// batch 15 step 7 review), so its cast spends that class (SpellCastRequest.AiSourceFor passes it to CastSource.ForSlot);
+    /// null on any other spell. Set only on the AI's candidate clone, never on a database template; the rules code never
+    /// reads it. <see cref="Clone"/> clears it.
+    /// </summary>
+    [NonSerialized]
+    public string AiCastingClass;
+
+    /// <summary>
     /// The duration line is "Instantaneous/..." with a timed part after the instantaneous effect (Death Knell, PHB p.217:
     /// Instantaneous/10 minutes per HD of subject): Extend Spell doubles that timed part (SpellDurationRules.IsExtendable;
     /// delegated RAW reading 2026-10-14).
@@ -661,6 +670,7 @@ public class SpellData
         clone.AiChosenMetamagic = null;
         clone.AiConversionLevel = -1;
         clone.AiConversionSacrificeId = null;
+        clone.AiCastingClass = null;
         return clone;
     }
 

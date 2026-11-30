@@ -1345,7 +1345,7 @@ public sealed class CombatPresentation : MonoBehaviour
             "ExportCombatLog", "RefreshAiSpeedButton", "RefreshGroupAiTurnsButton", "ResetFloatingWindowLayout",
             "UpdateActionButtons", "RefreshActionButtons", "OnGrappleActionsClicked", "ResetDamageModeToggleVisual",
             "UpdateDamageModeToggle", "UpdateFeatControls", "UpdatePowerAttackLabel", "UpdateRapidShotLabel",
-            "SetPCIcon", "SetNPCIcon", "BeginSpontaneousConversion", "ClearSpontaneousCastState",
+            "SetPCIcon", "SetNPCIcon", "BeginSpontaneousConversion", "BeginClassCast", "ClearSpontaneousCastState",
             "IsSpecialStyleSelectionMenuOpen", "IsDisguiseSelfRaceSelectorOpen",
             "HideSpecialAttackMenu", "HideSpecialStyleSelectionMenu", "HideBullRushExtraPushChoice",
             "HideAoOConfirmationPrompt", "HideSpellSelection", "HideTouchSpellPrompt", "HideSummonContextMenu",

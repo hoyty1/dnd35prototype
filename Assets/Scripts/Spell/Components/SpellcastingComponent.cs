@@ -115,13 +115,38 @@ public class SpellcastingComponent : MonoBehaviour
     public bool CanCastSpells => UsesPreparedSlotSystem || IsSpontaneousCaster || IsPartialCaster;
 
     /// <summary>
-    /// Spontaneous casting data for Sorcerer (and future Bard).
-    /// Null for prepared casters (Wizard/Cleric/Druid).
+    /// The first spontaneous class's casting data (the sorcerer's, else the bard's; <see cref="SpontaneousClasses"/>
+    /// holds every one). Null for a caster with no spontaneous class (Wizard/Cleric/Druid).
     /// </summary>
     public SpontaneousCastingData SpontaneousData { get; private set; }
 
-    /// <summary>Whether this character uses the spontaneous casting system (Sorcerer, Bard).</summary>
+    /// <summary>
+    /// Every spontaneous class's own casting data (batch 15 step 7, SPL-011): a Bard/Sorcerer has two, each with its own
+    /// spells known, spells per day and key ability (PHB p.59: a multiclass character gains spells from all of its
+    /// spellcasting classes and keeps track of which class it casts a spell as). In the order Sorcerer, Bard.
+    /// </summary>
+    public IReadOnlyList<SpontaneousCastingData> SpontaneousClasses => _spontaneousClasses;
+    private readonly List<SpontaneousCastingData> _spontaneousClasses = new List<SpontaneousCastingData>();
+
+    /// <summary>The spontaneous casting data of <paramref name="className"/>, or null when the caster has no such class.</summary>
+    public SpontaneousCastingData GetSpontaneousData(string className)
+    {
+        if (string.IsNullOrWhiteSpace(className))
+            return null;
+        for (int i = 0; i < _spontaneousClasses.Count; i++)
+        {
+            SpontaneousCastingData d = _spontaneousClasses[i];
+            if (d != null && d.IsInitialized && string.Equals(d.CasterClassName, className, System.StringComparison.OrdinalIgnoreCase))
+                return d;
+        }
+        return null;
+    }
+
+    /// <summary>Whether this character uses the spontaneous casting system (Sorcerer, Bard) for at least one class.</summary>
     public bool IsSpontaneousCaster => SpontaneousData != null && SpontaneousData.IsInitialized;
+
+    /// <summary>True when the caster has prepared slots (a wizard, cleric or druid class with slots built).</summary>
+    public bool HasPreparedSlots => UsesPreparedSlotSystem && SpellSlots.Count > 0;
 
     /// <summary>
     /// Partial caster data for Ranger and Paladin (WIS-based, max 4th-level spells).
@@ -451,6 +476,7 @@ public class SpellcastingComponent : MonoBehaviour
         // ── Spontaneous caster initialization (Sorcerer, Bard) ──
         // Must be done before prepared casters so SpontaneousData is available
         SpontaneousData = null;
+        _spontaneousClasses.Clear();
         if (SpontaneousCastingData.IsSpontaneousCasterClass(stats))
         {
             InitSpontaneousCaster(stats);
@@ -533,68 +559,130 @@ public class SpellcastingComponent : MonoBehaviour
     }
 
     /// <summary>
-    /// Initialize spontaneous casting for Sorcerer (or Bard).
-    /// Loads known spells from SelectedSpellIds and sets up slot tables.
-    /// </summary>
-    /// <summary>
-    /// The spontaneous casting class whose slots SpontaneousData holds: the sorcerer, else the bard (one spontaneous class
-    /// per character; a sorcerer/bard multiclass is SPL-011), or null.
+    /// The first spontaneous casting class (the one whose spells per day SpontaneousData holds): the sorcerer, else the
+    /// bard, or null. A Bard/Sorcerer has both (SpontaneousClasses; batch 15 step 7, SPL-011).
     /// </summary>
     private static string GetSpontaneousCasterClass(CharacterStats stats, out int classLevel)
     {
         classLevel = 0;
-        if (stats == null) return null;
-        string[] order = { "Sorcerer", "Bard" };
-        for (int i = 0; i < order.Length; i++)
-        {
-            if (!stats.HasClass(order[i]))
-                continue;
-            classLevel = stats.GetClassLevel(order[i]);
-            return order[i];
-        }
-        return null;
+        List<string> classes = GetSpontaneousCasterClasses(stats);
+        if (classes.Count == 0) return null;
+        classLevel = stats.GetClassLevel(classes[0]);
+        return classes[0];
     }
 
+    /// <summary>The order the spontaneous classes' data is kept in (<see cref="SpontaneousClasses"/>).</summary>
+    private static readonly string[] SpontaneousClassOrder = { "Sorcerer", "Bard" };
+
+    /// <summary>Every spontaneous casting class <paramref name="stats"/> has a level in, in <see cref="SpontaneousClassOrder"/>.</summary>
+    private static List<string> GetSpontaneousCasterClasses(CharacterStats stats)
+    {
+        var result = new List<string>();
+        if (stats == null) return result;
+        for (int i = 0; i < SpontaneousClassOrder.Length; i++)
+        {
+            if (stats.HasClass(SpontaneousClassOrder[i]) && stats.GetClassLevel(SpontaneousClassOrder[i]) > 0)
+                result.Add(SpontaneousClassOrder[i]);
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// Spells known by class, set before Init() for a caster with two spontaneous classes (a Bard/Sorcerer; batch 15
+    /// step 7, SPL-011): each class learns only its own list. Without an entry for a class, that class learns from
+    /// <see cref="SelectedSpellIds"/> (<see cref="InitSpontaneousCaster"/>).
+    /// </summary>
+    public Dictionary<string, List<string>> SelectedSpellIdsByClass { get; set; }
+
+    /// <summary>
+    /// Initializes one SpontaneousCastingData per spontaneous class (batch 15 step 7, SPL-011; PHB p.59: each class has
+    /// its own spells per day, spells known and key ability). Known spells come from <see cref="SelectedSpellIdsByClass"/>
+    /// for a class that has an entry; else from <see cref="SelectedSpellIds"/>: with one spontaneous class every listed
+    /// spell on its list (as before), with two a spell on one class's list only goes to that class, and a spell on both
+    /// lists to the class with more room left among its spells known of that level (the sorcerer on a tie), so the flat
+    /// list is never learned twice (delegated RAW reading, RULES_COVERAGE 4.1, 2026-11-30).
+    /// </summary>
     private void InitSpontaneousCaster(CharacterStats stats)
     {
         if (stats == null) return;
 
-        string className = GetSpontaneousCasterClass(stats, out int classLevel);
-        if (className == null || classLevel <= 0) return;
-
-        // The class's own key ability, Charisma for the sorcerer and the bard, whatever the character's other classes
-        // (PHB p.54, p.28, p.59; CHR-117): its score gives the bonus spells and the minimum score of each level (R2, R3).
-        int keyScore = CasterClassRegistry.KeyScore(stats, className);
-        SpontaneousData = new SpontaneousCastingData();
-        SpontaneousData.Initialize(className, classLevel, keyScore);
-
-        // Load known spells from character creation data (SelectedSpellIds)
-        // These are stored in the SpellcastingComponent's public SelectedSpellIds field
-        // which is set by CharacterCreationData before Init() is called.
-        if (SelectedSpellIds != null && SelectedSpellIds.Count > 0)
+        List<string> classes = GetSpontaneousCasterClasses(stats);
+        foreach (string className in classes)
         {
-            foreach (string spellId in SelectedSpellIds)
+            int classLevel = stats.GetClassLevel(className);
+            if (classLevel <= 0) continue;
+
+            // The class's own key ability, Charisma for the sorcerer and the bard, whatever the character's other classes
+            // (PHB p.54, p.28, p.59; CHR-117): its score gives the bonus spells and the minimum score of each level (R2, R3).
+            int keyScore = CasterClassRegistry.KeyScore(stats, className);
+            var data = new SpontaneousCastingData();
+            data.Initialize(className, classLevel, keyScore);
+            _spontaneousClasses.Add(data);
+        }
+        if (_spontaneousClasses.Count == 0) return;
+        SpontaneousData = _spontaneousClasses[0];
+
+        // Known spells: per class when given, else from the flat creation list (SelectedSpellIds).
+        var flat = new List<string>();
+        if (SelectedSpellIds != null)
+            flat.AddRange(SelectedSpellIds);
+        foreach (SpontaneousCastingData data in _spontaneousClasses)
+        {
+            if (SelectedSpellIdsByClass != null && SelectedSpellIdsByClass.TryGetValue(data.CasterClassName, out List<string> own) && own != null)
             {
-                SpellData spell = SpellDatabase.GetSpell(spellId);
-                if (spell == null) continue;
-
-                // Only learn spells that are on this class's spell list
-                int spellLevelForClass = spell.GetSpellLevelFor(className);
-                if (spellLevelForClass < 0) continue;
-
-                SpontaneousData.LearnSpell(spellId, spellLevelForClass);
-
-                // Also add to the shared KnownSpells list for UI compatibility
-                if (!KnownSpells.Any(s => s != null && s.SpellId == spellId))
-                    KnownSpells.Add(spell);
+                foreach (string spellId in own)
+                    LearnSpontaneousAtInit(data, spellId);
             }
+        }
+        foreach (string spellId in flat)
+        {
+            SpellData spell = SpellDatabase.GetSpell(spellId);
+            if (spell == null) continue;
+            SpontaneousCastingData home = null;
+            int bestRoom = int.MinValue;
+            foreach (SpontaneousCastingData data in _spontaneousClasses)
+            {
+                if (SelectedSpellIdsByClass != null && SelectedSpellIdsByClass.ContainsKey(data.CasterClassName))
+                    continue; // that class's list was given
+                int level = spell.GetSpellLevelFor(data.CasterClassName);
+                if (level < 0) continue; // only spells on the class's own list
+                int room = data.GetAvailableSlots(level);
+                if (home == null || room > bestRoom)
+                {
+                    home = data;
+                    bestRoom = room;
+                }
+            }
+            if (home != null)
+                LearnSpontaneousAtInit(home, spellId);
+        }
 
-            Debug.Log($"[Spellcasting] {stats.CharacterName}: Loaded {SpontaneousData.GetAllKnownSpellIds().Count} known spells for {className} spontaneous casting.");
+        foreach (SpontaneousCastingData data in _spontaneousClasses)
+        {
+            if (data.GetAllKnownSpellIds().Count > 0)
+                Debug.Log($"[Spellcasting] {stats.CharacterName}: Loaded {data.GetAllKnownSpellIds().Count} known spells for {data.CasterClassName} spontaneous casting.");
         }
 
         // Set up legacy SlotsMax/SlotsRemaining arrays for UI compatibility
         SlotsMax = SpontaneousData.GetSlotsMaxArray();
         SlotsRemaining = SpontaneousData.GetSlotsRemainingArray();
+    }
+
+    /// <summary>Learns <paramref name="spellId"/> into <paramref name="data"/> at its level on that class's list, if it is on it.</summary>
+    private void LearnSpontaneousAtInit(SpontaneousCastingData data, string spellId)
+    {
+        SpellData spell = SpellDatabase.GetSpell(spellId);
+        if (spell == null || data == null) return;
+
+        // Only learn spells that are on this class's spell list
+        int spellLevelForClass = spell.GetSpellLevelFor(data.CasterClassName);
+        if (spellLevelForClass < 0) return;
+
+        data.LearnSpell(spellId, spellLevelForClass);
+
+        // Also add to the shared KnownSpells list for UI compatibility
+        if (!KnownSpells.Any(s => s != null && s.SpellId == spellId))
+            KnownSpells.Add(spell);
     }
 
     /// <summary>
@@ -859,25 +947,40 @@ public class SpellcastingComponent : MonoBehaviour
         if (Stats == null) return;
         if (!SpontaneousCastingData.IsSpontaneousCasterClass(Stats)) return;
 
-        string className = GetSpontaneousCasterClass(Stats, out int classLevel);
-        if (className == null || classLevel <= 0) return;
+        // Every spontaneous class, each with its own data (batch 15 step 7, SPL-011): a class gained at this level gets
+        // new data; one already held keeps its known spells.
+        foreach (string className in GetSpontaneousCasterClasses(Stats))
+        {
+            int classLevel = Stats.GetClassLevel(className);
+            if (classLevel <= 0) continue;
 
-        // The class's own key score (Charisma; CHR-117), as InitSpontaneousCaster reads it.
-        int keyScore = CasterClassRegistry.KeyScore(Stats, className);
+            // The class's own key score (Charisma; CHR-117), as InitSpontaneousCaster reads it.
+            int keyScore = CasterClassRegistry.KeyScore(Stats, className);
 
-        if (SpontaneousData == null)
-            SpontaneousData = new SpontaneousCastingData();
+            SpontaneousCastingData data = GetSpontaneousData(className);
+            if (data == null)
+            {
+                data = new SpontaneousCastingData();
+                int at = 0;
+                while (at < _spontaneousClasses.Count
+                       && System.Array.IndexOf(SpontaneousClassOrder, _spontaneousClasses[at].CasterClassName) < System.Array.IndexOf(SpontaneousClassOrder, className))
+                    at++;
+                _spontaneousClasses.Insert(at, data);
+            }
 
-        // Re-initialize updates SlotsMax, SlotsRemaining, MaxSpellsKnownByLevel
-        // but does NOT clear SpellsKnownByLevel, so existing known spells are preserved.
-        SpontaneousData.Initialize(className, classLevel, keyScore);
+            // Re-initialize updates SlotsMax, SlotsRemaining, MaxSpellsKnownByLevel
+            // but does NOT clear SpellsKnownByLevel, so existing known spells are preserved.
+            data.Initialize(className, classLevel, keyScore);
+
+            Debug.Log($"[Spellcasting] RefreshSpontaneousSlots: {Stats.CharacterName} {className} L{classLevel} — " +
+                $"MaxKnown={string.Join(",", data.MaxSpellsKnownByLevel)}");
+        }
+        if (_spontaneousClasses.Count == 0) return;
+        SpontaneousData = _spontaneousClasses[0];
 
         // Update legacy arrays for UI compatibility
         SlotsMax = SpontaneousData.GetSlotsMaxArray();
         SlotsRemaining = SpontaneousData.GetSlotsRemainingArray();
-
-        Debug.Log($"[Spellcasting] RefreshSpontaneousSlots: {Stats.CharacterName} {className} L{classLevel} — " +
-            $"MaxKnown={string.Join(",", SpontaneousData.MaxSpellsKnownByLevel)}");
     }
 
     public void RefreshSpellSlots()
@@ -888,11 +991,13 @@ public class SpellcastingComponent : MonoBehaviour
             return;
         }
 
-        // ── Spontaneous casters (Sorcerer, Bard): refresh their data then return ──
+        // ── Spontaneous classes (Sorcerer, Bard): refresh their data, then the prepared classes of a multiclass caster
+        //    (a Wizard/Sorcerer's wizard slots too; batch 15 step 7, SPL-011) ──
         if (SpontaneousCastingData.IsSpontaneousCasterClass(Stats))
         {
             RefreshSpontaneousSlots();
-            return;
+            if (!(Stats.IsWizard || Stats.IsCleric || IsDruidClass(Stats)))
+                return;
         }
 
         if (!(Stats.IsWizard || Stats.IsCleric || IsDruidClass(Stats)))
@@ -1639,12 +1744,14 @@ public class SpellcastingComponent : MonoBehaviour
         if (!alreadyKnownForClass)
             AddKnownSpellForClass(targetClass, spell);
 
-        // For spontaneous casters, also register in SpontaneousCastingData
-        if (IsSpontaneousCaster && SpontaneousData != null)
+        // A spontaneous class also registers it in its own SpontaneousCastingData (batch 15 step 7, SPL-011: each
+        // spontaneous class has its own spells known; a prepared class's spell is never a sorcerer's known spell).
+        SpontaneousCastingData spontaneous = GetSpontaneousData(targetClass);
+        if (spontaneous != null)
         {
             int spellLevelForClass = spell.GetSpellLevelFor(targetClass);
             if (spellLevelForClass >= 0)
-                SpontaneousData.LearnSpell(spell.SpellId, spellLevelForClass);
+                spontaneous.LearnSpell(spell.SpellId, spellLevelForClass);
         }
 
         if (SelectedSpellIds == null)
@@ -2069,34 +2176,39 @@ public class SpellcastingComponent : MonoBehaviour
     /// Works for both Wizards and Clerics.
     /// Returns true if successful.
     /// </summary>
-    public bool CastSpellFromSlot(SpellData spell)
+    public bool CastSpellFromSlot(SpellData spell) => CastSpellFromSlot(spell, null);
+
+    /// <summary>
+    /// <see cref="CastSpellFromSlot(SpellData)"/> as <paramref name="className"/> when it is given (the class the PC's
+    /// spell menu entry or the cast's source names, PHB p.59; batch 15 step 7, SPL-011), else from the class
+    /// <see cref="CastingClassFor"/> picks: a prepared slot holding the spell, else a spontaneous class's spell per day.
+    /// A named class that cannot cast the spell spends nothing.
+    /// </summary>
+    public bool CastSpellFromSlot(SpellData spell, string className)
     {
         if (spell == null) return false;
 
-        // ── Spontaneous caster: spend a slot at the spell's level ──
-        if (IsSpontaneousCaster && SpontaneousData != null)
+        // ── Spontaneous class: spend a spell per day at the spell's level for that class ──
+        string castClass = CastingClassFor(spell, null, className);
+        SpontaneousCastingData spontaneous = GetSpontaneousData(castClass);
+        if (spontaneous != null)
         {
             // The level the class knows the spell at (R5; SPL-008): a bard's See Invisibility spends a 3rd-level spell.
-            int knownLevel = SpontaneousLevel(spell);
-            if (!KeyScoreAllowsSpontaneous(knownLevel) || !SpontaneousData.CanCast(spell.SpellId, knownLevel))
-            {
-                Debug.LogWarning($"[Spellcasting] {Stats.CharacterName} cannot cast {spell.Name} — no slots, not known or key score too low!");
-                return false;
-            }
-
             // 0-level spells spend a spell per day like any other level (PHB p.52, p.27; SPL-138).
-            RecordCastClass(spell.SpellId, SpontaneousData.CasterClassName);
-            SpontaneousData.SpendSlot(knownLevel);
-            // Sync legacy arrays
-            SlotsRemaining = SpontaneousData.GetSlotsRemainingArray();
-
-            Debug.Log($"[Spellcasting] {Stats.CharacterName} cast {spell.Name} (spontaneous Lv{knownLevel}). " +
-                      $"Remaining at Lv{knownLevel}: {SpontaneousData.GetSlotsRemaining(knownLevel)}/{SpontaneousData.GetMaxSlots(knownLevel)}");
+            int knownLevel = SpontaneousLevelFor(spontaneous, spell);
+            SpendSpontaneous(spontaneous, spell, knownLevel);
+            Debug.Log($"[Spellcasting] {Stats.CharacterName} cast {spell.Name} (spontaneous {spontaneous.CasterClassName} Lv{knownLevel}). " +
+                      $"Remaining at Lv{knownLevel}: {spontaneous.GetSlotsRemaining(knownLevel)}/{spontaneous.GetMaxSlots(knownLevel)}");
             return true;
+        }
+        if ((!string.IsNullOrWhiteSpace(className) && castClass == null) || (IsSpontaneousCaster && !HasPreparedSlots))
+        {
+            Debug.LogWarning($"[Spellcasting] {Stats.CharacterName} cannot cast {spell.Name}{(string.IsNullOrWhiteSpace(className) ? "" : " as a " + className)} — no slots, not known or key score too low!");
+            return false;
         }
 
         // ── Prepared caster: original slot-based logic ──
-        string preferredClass = GetPreferredCastingClassForSpell(spell);
+        string preferredClass = !string.IsNullOrWhiteSpace(className) ? className : GetPreferredCastingClassForSpell(spell);
 
         // Every spell, 0-level included, consumes a prepared slot (SPL-138). Only a slot that can be cast (SpellSlot.CanCast:
         // unused, not lost to a negative level, DMG p.293, not locked by Imbue with Spell Ability, PHB p.243) and that
@@ -2125,72 +2237,330 @@ public class SpellcastingComponent : MonoBehaviour
         return true;
     }
 
-    // ========== SPONTANEOUS CASTING (Cleric D&D 3.5e PHB p.32) ==========
+    // ========== THE CASTING CLASS OF A CAST (batch 15 step 7; SPL-011, SPL-159; PHB p.59) ==========
 
     /// <summary>
-    /// Whether this cleric can spontaneously cast at the given spell level.
-    /// Requires: is a cleric, has spontaneous casting type set, has an unused slot at that level,
-    /// and a valid spontaneous spell exists at that level.
-    /// At 0 level an unused orison slot is spent for Cure or Inflict Minor Wounds (PHB p.32; SPL-138). With
-    /// <paramref name="metamagic"/> the slot is one of the adjusted level (PHB p.88; batch 11 step 21, SPL-148).
+    /// The class a cast of <paramref name="spell"/> (with <paramref name="metamagic"/>) is cast as, and so the slot or
+    /// spell per day it spends, its key ability and its spell level (PHB p.59: a multiclass caster gains spells from each
+    /// of its casting classes and tracks which class it prepares and casts a spell as; batch 15 step 7, SPL-011, SPL-159).
+    /// The one rule the spend (<see cref="CastSpellFromSlot(SpellData, string)"/>,
+    /// <see cref="CastWizardSpellWithMetamagic(SpellData, MetamagicData, string)"/>), the cast tests (<see cref="CanCast"/>,
+    /// <see cref="CanCastWithMetamagic(SpellData, MetamagicData, string)"/>) and the cast's source
+    /// (<see cref="CastSource.SlotKindFor"/>, PHB p.88, p.98) read:
+    /// <list type="bullet">
+    /// <item><paramref name="requestedClass"/>, when given (the PC's spell menu entry of that class, a scenario's step),
+    /// if that class can cast the spell now; else null, and nothing else is tried.</item>
+    /// <item>Else a prepared class with an unspent slot holding the spell (prepared with that metamagic for a metamagic
+    /// cast), the class picked by the class lists (<see cref="GetPreferredCastingClassForSpell"/>).</item>
+    /// <item>Else a spontaneous class that knows the spell and has a spell per day of its (adjusted) level left: of two,
+    /// the one with the higher caster level, then the more spells per day of that level left, then the sorcerer (a
+    /// default and AI choice, RULES_COVERAGE 4.1, 2026-11-30; the PC menu names the class).</item>
+    /// </list>
+    /// A spell prepared and also known spontaneously is cast from the prepared slot (an AI and default choice, not a rule,
+    /// RULES_COVERAGE 4.1, 2026-11-30:
+    /// the prepared slot is already committed to that spell, the spontaneous spell per day keeps its choice open; the PC
+    /// menu offers both entries). Null when no class can cast it now.
     /// </summary>
-    public bool CanSpontaneousCast(int spellLevel, MetamagicData metamagic = null)
+    public string CastingClassFor(SpellData spell, MetamagicData metamagic = null, string requestedClass = null)
     {
-        if (Stats == null || !Stats.IsCleric) return false;
-        if (Stats.SpontaneousCasting == SpontaneousCastingType.None) return false;
+        if (spell == null)
+            return null;
+        metamagic = NormalizeCastMetamagic(spell, metamagic);
+        if (!string.IsNullOrWhiteSpace(requestedClass))
+            return CanCastAsClass(spell, metamagic, requestedClass) ? CanonicalClassName(requestedClass) : null;
+        string prepared = PreparedClassFor(spell, metamagic);
+        if (!string.IsNullOrWhiteSpace(prepared))
+            return prepared;
+        return SpontaneousSourceFor(spell, metamagic, requireKeyScore: true)?.CasterClassName;
+    }
 
-        string spontSpellId = SpontaneousCastingHelper.GetSpontaneousSpellId(Stats.SpontaneousCasting, spellLevel);
-        if (string.IsNullOrEmpty(spontSpellId)) return false;
+    /// <summary>True when <paramref name="className"/> is one of this caster's spontaneous classes (a sorcerer or bard).</summary>
+    public bool IsSpontaneousCastingClass(string className) => GetSpontaneousData(className) != null;
 
-        SpellData spontSpell = SpellDatabase.GetSpell(spontSpellId);
+    /// <summary>
+    /// The metamagic a cast of <paramref name="spell"/> carries: <paramref name="metamagic"/>, else a prepared metamagic
+    /// slot's spell's own (SpellData.IsPreparedMetamagicSlotSpell), else null.
+    /// </summary>
+    private static MetamagicData NormalizeCastMetamagic(SpellData spell, MetamagicData metamagic)
+    {
+        if (metamagic != null && metamagic.HasAnyMetamagic)
+            return metamagic;
+        if (spell != null && spell.IsPreparedMetamagicSlotSpell && spell.MetamagicDataRef != null && spell.MetamagicDataRef.HasAnyMetamagic)
+            return spell.MetamagicDataRef;
+        return null;
+    }
+
+    private string CanonicalClassName(string className)
+    {
+        SpontaneousCastingData d = GetSpontaneousData(className);
+        if (d != null)
+            return d.CasterClassName;
+        foreach (string prepared in GetPreparedCasterClassNames())
+            if (string.Equals(prepared, className, System.StringComparison.OrdinalIgnoreCase))
+                return prepared;
+        return className;
+    }
+
+    /// <summary>Whether <paramref name="className"/> (one of this caster's classes) can cast <paramref name="spell"/> now.</summary>
+    private bool CanCastAsClass(SpellData spell, MetamagicData metamagic, string className)
+    {
+        SpontaneousCastingData d = GetSpontaneousData(className);
+        if (d != null)
+            return SpontaneousCanCast(d, spell, metamagic, requireKeyScore: true);
+        if (metamagic != null && metamagic.HasAnyMetamagic)
+            return PreparedMetamagicSlotFor(spell, metamagic, className) != null;
+        return SpellSlots.Any(s => s != null && s.PreparedSpell != null && s.PreparedSpell.SpellId == spell.SpellId
+                                   && s.CanCast && KeyScoreAllowsSlot(s) && !s.HasMetamagic
+                                   && string.Equals(s.CasterClassName, className, System.StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>The prepared class whose unspent slot holds <paramref name="spell"/> (with <paramref name="metamagic"/>), or null.</summary>
+    private string PreparedClassFor(SpellData spell, MetamagicData metamagic)
+    {
+        if (SpellSlots.Count == 0)
+            return null;
+        if (metamagic != null && metamagic.HasAnyMetamagic)
+            return PreparedMetamagicSlotFor(spell, metamagic, null)?.CasterClassName;
+        if (CountAvailablePreparedSpell(spell) <= 0)
+            return null;
+        string cls = GetPreferredCastingClassForSpell(spell);
+        return string.IsNullOrWhiteSpace(cls) ? null : cls;
+    }
+
+    /// <summary>
+    /// The slot a prepared metamagic cast of <paramref name="spell"/> spends (batch 11 step 21; PHB p.88): prepared with
+    /// that metamagic, at the adjusted level or higher (R4, PHB p.178), the lowest first; of <paramref name="className"/>
+    /// when given. Null when there is none.
+    /// </summary>
+    private SpellSlot PreparedMetamagicSlotFor(SpellData spell, MetamagicData metamagic, string className)
+    {
+        if (spell == null || metamagic == null)
+            return null;
+        return SpellSlots.Where(s => s != null && s.CanCast && KeyScoreAllowsSlot(s)
+                && s.PreparedSpell != null && s.PreparedSpell.SpellId == spell.SpellId
+                && s.HasMetamagic && SameMetamagic(s.AppliedMetamagic, metamagic)
+                && s.Level >= MetamagicSlotLevel(SpellLevelInSlot(spell, s), metamagic)
+                && (string.IsNullOrWhiteSpace(className) || string.Equals(s.CasterClassName, className, System.StringComparison.OrdinalIgnoreCase)))
+            .OrderBy(s => s.Level)
+            .FirstOrDefault();
+    }
+
+    /// <summary>
+    /// The spontaneous class that can cast <paramref name="spell"/> (with <paramref name="metamagic"/>) now: it knows the
+    /// spell and has a spell per day of its (adjusted) level left, and (with <paramref name="requireKeyScore"/>) its key
+    /// score reaches that level (R2). Of two, the higher caster level, then the more spells per day of that level left,
+    /// then the order Sorcerer, Bard. Null when none can.
+    /// </summary>
+    private SpontaneousCastingData SpontaneousSourceFor(SpellData spell, MetamagicData metamagic, bool requireKeyScore)
+    {
+        if (spell == null)
+            return null;
+        SpontaneousCastingData best = null;
+        int bestCasterLevel = -1;
+        int bestLeft = -1;
+        for (int i = 0; i < _spontaneousClasses.Count; i++)
+        {
+            SpontaneousCastingData d = _spontaneousClasses[i];
+            if (d == null || !d.IsInitialized || !SpontaneousCanCast(d, spell, metamagic, requireKeyScore))
+                continue;
+            int left = d.GetSlotsRemaining(SpontaneousSlotLevel(d, spell, metamagic));
+            if (best == null || d.CasterLevel > bestCasterLevel || (d.CasterLevel == bestCasterLevel && left > bestLeft))
+            {
+                best = d;
+                bestCasterLevel = d.CasterLevel;
+                bestLeft = left;
+            }
+        }
+        return best;
+    }
+
+    /// <summary>A spontaneous class that knows <paramref name="spell"/> (slots or not), as <see cref="SpontaneousSourceFor"/> orders them; null when none does.</summary>
+    private SpontaneousCastingData SpontaneousClassKnowing(SpellData spell)
+    {
+        if (spell == null)
+            return null;
+        SpontaneousCastingData best = null;
+        for (int i = 0; i < _spontaneousClasses.Count; i++)
+        {
+            SpontaneousCastingData d = _spontaneousClasses[i];
+            if (d == null || !d.IsInitialized || !d.IsSpellKnown(spell.SpellId, SpontaneousLevelFor(d, spell)))
+                continue;
+            if (best == null || d.CasterLevel > best.CasterLevel)
+                best = d;
+        }
+        return best;
+    }
+
+    /// <summary>
+    /// Whether spontaneous class <paramref name="d"/> can cast <paramref name="spell"/> now: known at its level for the
+    /// class (R5), a spell per day of that level (or the adjusted level with <paramref name="metamagic"/>, PHB p.88) left,
+    /// and the key score reaching that level (R2) when <paramref name="requireKeyScore"/>.
+    /// </summary>
+    private bool SpontaneousCanCast(SpontaneousCastingData d, SpellData spell, MetamagicData metamagic, bool requireKeyScore)
+    {
+        if (d == null || spell == null)
+            return false;
+        int knownLevel = SpontaneousLevelFor(d, spell);
+        if (!d.IsSpellKnown(spell.SpellId, knownLevel))
+            return false;
+        int level = metamagic != null && metamagic.HasAnyMetamagic ? metamagic.GetEffectiveSpellLevel(knownLevel) : knownLevel;
+        if (d.GetSlotsRemaining(level) <= 0)
+            return false;
+        return !requireKeyScore || CasterClassRegistry.KeyScoreAllows(Stats, d.CasterClassName, level);
+    }
+
+    /// <summary>The spell-per-day level a cast of <paramref name="spell"/> spends from <paramref name="d"/>: its known level, adjusted by <paramref name="metamagic"/>.</summary>
+    private int SpontaneousSlotLevel(SpontaneousCastingData d, SpellData spell, MetamagicData metamagic)
+    {
+        int knownLevel = SpontaneousLevelFor(d, spell);
+        return metamagic != null && metamagic.HasAnyMetamagic ? metamagic.GetEffectiveSpellLevel(knownLevel) : knownLevel;
+    }
+
+    /// <summary>
+    /// Spends a spell per day of <paramref name="level"/> from spontaneous class <paramref name="d"/> and records the cast's
+    /// class; the legacy SlotsRemaining view follows it only for a caster with no prepared slots (whose view it is).
+    /// </summary>
+    private void SpendSpontaneous(SpontaneousCastingData d, SpellData spell, int level)
+    {
+        RecordCastClass(spell.SpellId, d.CasterClassName);
+        d.SpendSlot(level);
+        if (!HasPreparedSlots && d == SpontaneousData)
+            SlotsRemaining = d.GetSlotsRemainingArray(); // Sync legacy arrays
+    }
+
+    // ========== SPONTANEOUS CONVERSION (cleric PHB p.32, druid PHB p.35; R6, R7) ==========
+    // One rule for both conversions (batch 15 step 7, SPL-108): the class loses a prepared spell that is not a domain spell
+    // to cast its conversion spell of the same level instead: a cleric's cure or inflict spell (Stats.SpontaneousCasting),
+    // a druid's summon nature's ally (CasterClassRegistry's CasterConversion). Every member takes the class
+    // (className); null means the cleric, as before batch 15 step 7. PHB p.32 and p.35 also allow a conversion spell of a
+    // lower level than the spell given up: not built yet (SPL-340).
+
+    /// <summary>The class a null <c>className</c> means for the conversion members (the cleric, as before batch 15 step 7).</summary>
+    private const string DefaultConversionClass = "Cleric";
+
+    private static string ConversionClassOrDefault(string className)
+        => string.IsNullOrWhiteSpace(className) ? DefaultConversionClass : className;
+
+    /// <summary>
+    /// True when <paramref name="className"/> converts prepared spells for this caster: a cleric with a cure or inflict
+    /// choice (PHB p.32), a druid (PHB p.35; CasterClassRegistry, CasterConversion.SummonNatureAlly).
+    /// </summary>
+    public bool HasConversion(string className)
+    {
+        if (Stats == null)
+            return false;
+        string cls = ConversionClassOrDefault(className);
+        CasterClassInfo info = CasterClassRegistry.Get(cls);
+        if (info == null || !Stats.HasClass(cls))
+            return false;
+        switch (info.Conversion)
+        {
+            case CasterConversion.CureInflict: return Stats.SpontaneousCasting != SpontaneousCastingType.None;
+            case CasterConversion.SummonNatureAlly: return true;
+            default: return false;
+        }
+    }
+
+    /// <summary>
+    /// The class whose conversion casts <paramref name="castSpell"/>: "Druid" for a summon nature's ally of a druid,
+    /// "Cleric" for the cure or inflict spell of a cleric's choice, else null.
+    /// </summary>
+    public string ConversionClassOf(SpellData castSpell)
+    {
+        if (castSpell == null || string.IsNullOrEmpty(castSpell.SpellId))
+            return null;
+        if (HasConversion("Druid") && SpontaneousCastingHelper.GetSummonNaturesAllyLevel(castSpell.SpellId) >= 1)
+            return "Druid";
+        if (HasConversion("Cleric"))
+        {
+            for (int level = 0; level <= 9; level++)
+                if (string.Equals(SpontaneousCastingHelper.GetSpontaneousSpellId(Stats.SpontaneousCasting, level), castSpell.SpellId, System.StringComparison.Ordinal))
+                    return "Cleric";
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// The class that may give up its prepared <paramref name="sacrificed"/> for a conversion (the Convert button's class):
+    /// the cleric, else the druid, whose convertible slot holds it; null when none may.
+    /// </summary>
+    public string ConversionClassForSacrifice(SpellData sacrificed)
+    {
+        if (CanConvertSpellToSpontaneous(sacrificed, "Cleric"))
+            return "Cleric";
+        if (CanConvertSpellToSpontaneous(sacrificed, "Druid"))
+            return "Druid";
+        return null;
+    }
+
+    /// <summary>
+    /// Whether this caster can spontaneously cast <paramref name="className"/>'s conversion spell at the given spell level.
+    /// Requires: the class converts (<see cref="HasConversion"/>), a conversion spell exists at that level and can be cast
+    /// in the caster's form (<see cref="IsBlockedByWildShape"/>: a wild-shaped druid without Natural Spell, PHB p.37), and
+    /// an unused convertible slot of that level.
+    /// At 0 level an unused orison slot is spent for Cure or Inflict Minor Wounds (PHB p.32; SPL-138); a druid has no
+    /// 0-level summon nature's ally, so its orisons never convert (PHB p.35). With <paramref name="metamagic"/> the slot is
+    /// one of the adjusted level (PHB p.88; batch 11 step 21, SPL-148).
+    /// </summary>
+    public bool CanSpontaneousCast(int spellLevel, MetamagicData metamagic = null, string className = null)
+    {
+        if (!HasConversion(className)) return false;
+
+        SpellData spontSpell = GetSpontaneousSpell(spellLevel, className);
         if (spontSpell == null) return false;
+        // The conversion spell's components in the caster's form (a wild-shaped druid without Natural Spell, PHB p.37) and
+        // bardic music (PHB p.29), as every other cast test reads them (batch 15 step 7).
+        if (IsBlockedByWildShape(spontSpell, metamagic)) return false;
 
         // Need at least one convertible slot at the (adjusted) level, 0-level included (SPL-138).
-        return HasConvertibleSlotAtLevel(MetamagicSlotLevel(spellLevel, metamagic));
+        return HasConvertibleSlotAtLevel(MetamagicSlotLevel(spellLevel, metamagic), className);
     }
 
     /// <summary>
-    /// True when this cleric has a prepared spell of <paramref name="slotLevel"/> it may give up for a spontaneous cure or
-    /// inflict spell (PHB p.32): the combat metamagic panel asks it for a conversion's adjusted level (PHB p.88). The level
-    /// is the one the spell is prepared as (<see cref="PreparedAsLevel"/>), not its slot's: a Bless in a 2nd-level slot is
-    /// a 1st-level spell given up (delegated RAW reading, RULES_COVERAGE 4.1, 2026-11-30).
+    /// True when this caster has a prepared spell of <paramref name="slotLevel"/> that <paramref name="className"/> may give
+    /// up for its conversion spell (PHB p.32, p.35): the combat metamagic panel asks it for a conversion's adjusted level
+    /// (PHB p.88). The level is the one the spell is prepared as (<see cref="PreparedAsLevel"/>), not its slot's: a Bless
+    /// in a 2nd-level slot is a 1st-level spell given up (delegated RAW reading, RULES_COVERAGE 4.1, 2026-11-30).
     /// </summary>
-    public bool HasConvertibleSlotAtLevel(int slotLevel)
+    public bool HasConvertibleSlotAtLevel(int slotLevel, string className = null)
     {
-        return slotLevel >= 0 && SpellSlots.Any(s => IsConvertibleClericSlot(s) && PreparedAsLevel(s) == slotLevel);
+        string cls = ConversionClassOrDefault(className);
+        return slotLevel >= 0 && SpellSlots.Any(s => IsConvertibleSlot(s, cls) && PreparedAsLevel(s) == slotLevel);
     }
 
     /// <summary>
-    /// The convertible slot (<see cref="IsConvertibleClericSlot"/>) a conversion of <paramref name="level"/> gives up: one
+    /// The convertible slot (<see cref="IsConvertibleSlot"/>) a conversion of <paramref name="level"/> gives up: one
     /// whose spell is prepared as that level (<see cref="PreparedAsLevel"/>), holding <paramref name="spellId"/> when it is
     /// given, the lowest slot first so a higher slot stays for a higher spell. Null when there is none. The PC's Convert
     /// button and the AI's conversion spend through it (SpontaneousCastFromSlot, SpontaneousCastFromSpecificSpell).
     /// </summary>
-    private SpellSlot ConvertibleSlotFor(int level, string spellId)
+    private SpellSlot ConvertibleSlotFor(int level, string spellId, string className)
     {
         if (level < 0)
             return null;
+        string cls = ConversionClassOrDefault(className);
         return SpellSlots
-            .Where(s => IsConvertibleClericSlot(s) && PreparedAsLevel(s) == level
+            .Where(s => IsConvertibleSlot(s, cls) && PreparedAsLevel(s) == level
                         && (string.IsNullOrEmpty(spellId) || (s.PreparedSpell != null && s.PreparedSpell.SpellId == spellId)))
             .OrderBy(s => s.Level)
             .FirstOrDefault();
     }
 
     /// <summary>
-    /// The SpellIds of the prepared spells of <paramref name="slotLevel"/> this cleric may give up for a spontaneous cure
-    /// or inflict spell (PHB p.32: any prepared spell but a domain spell; <see cref="IsConvertibleClericSlot"/>), one entry
-    /// per convertible slot in slot order (a spell prepared twice appears twice). Empty when there is none. The AI picks
-    /// its sacrifice from it (AiConversionPlanner; CHR-070).
+    /// The SpellIds of the prepared spells of <paramref name="slotLevel"/> that <paramref name="className"/> may give up
+    /// for its conversion spell (PHB p.32, p.35: any prepared spell but a domain spell; <see cref="IsConvertibleSlot"/>),
+    /// one entry per convertible slot in slot order (a spell prepared twice appears twice). Empty when there is none. The
+    /// AI picks its sacrifice from it (AiConversionPlanner; CHR-070).
     /// </summary>
-    public List<string> GetConvertiblePreparedSpellIds(int slotLevel)
+    public List<string> GetConvertiblePreparedSpellIds(int slotLevel, string className = null)
     {
         var ids = new List<string>();
-        if (Stats == null || !Stats.IsCleric || Stats.SpontaneousCasting == SpontaneousCastingType.None || slotLevel < 0)
+        string cls = ConversionClassOrDefault(className);
+        if (!HasConversion(cls) || slotLevel < 0)
             return ids;
         foreach (SpellSlot s in SpellSlots)
         {
-            if (IsConvertibleClericSlot(s) && PreparedAsLevel(s) == slotLevel && s.PreparedSpell != null && !string.IsNullOrEmpty(s.PreparedSpell.SpellId))
+            if (IsConvertibleSlot(s, cls) && PreparedAsLevel(s) == slotLevel && s.PreparedSpell != null && !string.IsNullOrEmpty(s.PreparedSpell.SpellId))
                 ids.Add(s.PreparedSpell.SpellId);
         }
         return ids;
@@ -2203,30 +2573,34 @@ public class SpellcastingComponent : MonoBehaviour
     }
 
     /// <summary>
-    /// Get the SpellData for the spontaneous spell at a given level.
-    /// Returns null if spontaneous casting is not available.
+    /// The conversion spell of <paramref name="className"/> at <paramref name="spellLevel"/>: the cleric's cure or inflict
+    /// spell (PHB p.32), the druid's summon nature's ally (PHB p.35). Null when the class does not convert or the game has
+    /// no such spell (summon nature's ally V and higher are not built).
     /// </summary>
-    public SpellData GetSpontaneousSpell(int spellLevel)
+    public SpellData GetSpontaneousSpell(int spellLevel, string className = null)
     {
-        if (Stats == null || !Stats.IsCleric) return null;
-        if (Stats.SpontaneousCasting == SpontaneousCastingType.None) return null;
+        string cls = ConversionClassOrDefault(className);
+        if (!HasConversion(cls)) return null;
 
-        string spontSpellId = SpontaneousCastingHelper.GetSpontaneousSpellId(Stats.SpontaneousCasting, spellLevel);
+        CasterClassInfo info = CasterClassRegistry.Get(cls);
+        string spontSpellId = info != null && info.Conversion == CasterConversion.SummonNatureAlly
+            ? SpontaneousCastingHelper.GetSummonNaturesAllySpellId(spellLevel)
+            : SpontaneousCastingHelper.GetSpontaneousSpellId(Stats.SpontaneousCasting, spellLevel);
         if (string.IsNullOrEmpty(spontSpellId)) return null;
 
         return SpellDatabase.GetSpell(spontSpellId);
     }
 
     /// <summary>
-    /// Perform a spontaneous cast: consume a convertible slot (<see cref="IsConvertibleClericSlot"/>) and cast the cure or
-    /// inflict spell of <paramref name="spellLevel"/> instead. With <paramref name="metamagic"/> the slot given up is one of
-    /// the adjusted level (PHB p.88: an 11th-level cleric gives up a prepared 6th-level spell for an empowered cure critical
-    /// wounds; batch 11 step 21, SPL-148).
+    /// Perform a spontaneous cast: consume a convertible slot (<see cref="IsConvertibleSlot"/>) of
+    /// <paramref name="className"/> and cast its conversion spell of <paramref name="spellLevel"/> instead. With
+    /// <paramref name="metamagic"/> the slot given up is one of the adjusted level (PHB p.88: an 11th-level cleric gives up
+    /// a prepared 6th-level spell for an empowered cure critical wounds; batch 11 step 21, SPL-148).
     /// Returns true if successful.
     /// </summary>
-    public bool SpontaneousCastFromSlot(int spellLevel, MetamagicData metamagic = null)
+    public bool SpontaneousCastFromSlot(int spellLevel, MetamagicData metamagic = null, string className = null)
     {
-        if (!CanSpontaneousCast(spellLevel, metamagic))
+        if (!CanSpontaneousCast(spellLevel, metamagic, className))
         {
             Debug.LogWarning($"[Spellcasting] Cannot spontaneously cast at level {spellLevel}!");
             return false;
@@ -2234,14 +2608,14 @@ public class SpellcastingComponent : MonoBehaviour
 
         // Consume a convertible slot at the (adjusted) level, an orison slot included (SPL-138).
         int slotLevel = MetamagicSlotLevel(spellLevel, metamagic);
-        var slot = ConvertibleSlotFor(slotLevel, null); // a spell prepared as that level (PreparedAsLevel)
+        var slot = ConvertibleSlotFor(slotLevel, null, className); // a spell prepared as that level (PreparedAsLevel)
         if (slot == null)
         {
             Debug.LogWarning($"[Spellcasting] No available slot at level {slotLevel} for spontaneous casting!");
             return false;
         }
 
-        SpellData spontSpell2 = GetSpontaneousSpell(spellLevel);
+        SpellData spontSpell2 = GetSpontaneousSpell(spellLevel, className);
         string replacedSpell = slot.PreparedSpell?.Name ?? "empty";
         slot.Cast();
         RecordCastClass(spontSpell2?.SpellId, slot.CasterClassName);
@@ -2257,25 +2631,25 @@ public class SpellcastingComponent : MonoBehaviour
 
     /// <summary>
     /// Perform a spontaneous cast by sacrificing a SPECIFIC prepared spell slot.
-    /// D&D 3.5e: Clerics can convert a specific prepared spell (except domain spells)
-    /// into a cure/inflict spell of the same level.
-    /// Finds a convertible slot with the given spell ID whose spell is prepared as <paramref name="slotLevel"/> when it is
-    /// 0 or more (<see cref="PreparedAsLevel"/>: the conversion's level, or its adjusted level with metamagic, PHB p.88; so
-    /// a cleric's Bless prepared plain and extended gives up the one the cast needs, and a Bless in a 2nd-level slot is
-    /// given up as a 1st-level spell, delegated RAW reading, RULES_COVERAGE 4.1, 2026-11-30), the lowest slot first, and
-    /// consumes it.
+    /// D&D 3.5e: Clerics can convert a specific prepared spell (except domain spells) into a cure/inflict spell of the same
+    /// level (PHB p.32); druids any prepared spell into a summon nature's ally of the same level (PHB p.35).
+    /// Finds a convertible slot of <paramref name="className"/> with the given spell ID whose spell is prepared as
+    /// <paramref name="slotLevel"/> when it is 0 or more (<see cref="PreparedAsLevel"/>: the conversion's level, or its
+    /// adjusted level with metamagic, PHB p.88; so a cleric's Bless prepared plain and extended gives up the one the cast
+    /// needs, and a Bless in a 2nd-level slot is given up as a 1st-level spell, delegated RAW reading, RULES_COVERAGE 4.1,
+    /// 2026-11-30), the lowest slot first, and consumes it.
     /// Returns true if successful.
     /// </summary>
-    public bool SpontaneousCastFromSpecificSpell(string sacrificedSpellId, int slotLevel = -1)
+    public bool SpontaneousCastFromSpecificSpell(string sacrificedSpellId, int slotLevel = -1, string className = null)
     {
-        if (Stats == null || !Stats.IsCleric) return false;
-        if (Stats.SpontaneousCasting == SpontaneousCastingType.None) return false;
+        string cls = ConversionClassOrDefault(className);
+        if (!HasConversion(cls)) return false;
         if (string.IsNullOrEmpty(sacrificedSpellId)) return false;
 
         // Find the specific slot with this spell that is unused
         var slot = slotLevel >= 0
-            ? ConvertibleSlotFor(slotLevel, sacrificedSpellId)
-            : SpellSlots.Where(s => IsConvertibleClericSlot(s) && s.PreparedSpell.SpellId == sacrificedSpellId)
+            ? ConvertibleSlotFor(slotLevel, sacrificedSpellId, cls)
+            : SpellSlots.Where(s => IsConvertibleSlot(s, cls) && s.PreparedSpell.SpellId == sacrificedSpellId)
                 .OrderBy(s => s.Level).FirstOrDefault();
 
         if (slot == null)
@@ -2287,7 +2661,7 @@ public class SpellcastingComponent : MonoBehaviour
         int spellLevel = PreparedAsLevel(slot);
 
         // The sacrificed slot is spent at every level, 0 included (SPL-138).
-        SpellData spontSpell2 = GetSpontaneousSpell(spellLevel);
+        SpellData spontSpell2 = GetSpontaneousSpell(spellLevel, cls);
         string replacedSpell = slot.PreparedSpell?.Name ?? "empty";
         slot.Cast();
         RecordCastClass(spontSpell2?.SpellId, slot.CasterClassName);
@@ -2302,60 +2676,70 @@ public class SpellcastingComponent : MonoBehaviour
     }
 
     /// <summary>
-    /// Check if a specific prepared spell can be spontaneously converted.
+    /// Check if a specific prepared spell can be spontaneously converted by <paramref name="className"/> (the cleric with
+    /// none given).
     /// Domain spell slots cannot be converted (D&D 3.5e cleric spontaneous casting rule).
     /// The spell must have an available (unused) slot. The level is the one the spell is prepared as
-    /// (<see cref="ConversionSlotLevel"/>): a prepared metamagic slot's spell (an Extended Bless) gives up its slot for a
-    /// cure or inflict spell of its adjusted level (PHB p.32, p.88), and a plain spell its plain slot for one of the
-    /// spell's own level, even from a higher slot (a Bless in a 2nd-level slot converts into Cure Light Wounds; delegated
-    /// RAW reading, RULES_COVERAGE 4.1, 2026-11-30).
+    /// (<see cref="ConversionSlotLevel(SpellData, string)"/>): a prepared metamagic slot's spell (an Extended Bless) gives
+    /// up its slot for a conversion spell of its adjusted level (PHB p.32, p.88), and a plain spell its plain slot for one
+    /// of the spell's own level, even from a higher slot (a Bless in a 2nd-level slot converts into Cure Light Wounds;
+    /// delegated RAW reading, RULES_COVERAGE 4.1, 2026-11-30). A druid's orison converts into nothing (no 0-level summon
+    /// nature's ally, PHB p.35).
     /// </summary>
-    public bool CanConvertSpellToSpontaneous(SpellData spell)
+    public bool CanConvertSpellToSpontaneous(SpellData spell, string className = null)
     {
         if (spell == null) return false;
-        if (Stats == null || !Stats.IsCleric) return false;
-        if (Stats.SpontaneousCasting == SpontaneousCastingType.None) return false;
+        string cls = ConversionClassOrDefault(className);
+        if (!HasConversion(cls)) return false;
 
-        int slotLevel = ConversionSlotLevel(spell);
+        int slotLevel = ConversionSlotLevel(spell, cls);
 
         // Check that a spontaneous spell exists at this level
-        SpellData spontSpell = GetSpontaneousSpell(slotLevel);
+        SpellData spontSpell = GetSpontaneousSpell(slotLevel, cls);
         if (spontSpell == null) return false;
+        // Castable in the caster's form (PHB p.37 Natural Spell) and not during bardic music (PHB p.29), as CanSpontaneousCast.
+        if (IsBlockedByWildShape(spontSpell)) return false;
 
         // Domain slots cannot be converted (D&D 3.5e rule).
         // If the same spell appears in both regular and domain slots, conversion is allowed only when
         // at least one regular prepared slot exists and is unused; 0-level slots too (SPL-138).
         // A slot whose spell is prepared as that level (PreparedAsLevel), whatever the slot's own level (R4): the same slot
         // the spend gives up (ConvertibleSlotFor) and the AI's list counts (GetConvertiblePreparedSpellIds).
-        return ConvertibleSlotFor(slotLevel, spell.SpellId) != null;
+        return ConvertibleSlotFor(slotLevel, spell.SpellId, cls) != null;
     }
 
     /// <summary>
-    /// The level a spell-menu entry is prepared as: a prepared metamagic slot's spell (SpellData.IsPreparedMetamagicSlotSpell)
-    /// its adjusted level (SpellData.EffectiveSpellLevel, BuildPreparedMetamagicSlotSpell), any other spell its own cleric
-    /// level. The Convert button converts at this level and gives up a slot whose spell is prepared as it
-    /// (CombatUI.CreateSpellButtonWithConvert; PreparedAsLevel).
+    /// The level a spell-menu entry is prepared as for the cleric (<see cref="ConversionSlotLevel(SpellData, string)"/>).
     /// </summary>
-    public static int ConversionSlotLevel(SpellData spell)
+    public static int ConversionSlotLevel(SpellData spell) => ConversionSlotLevel(spell, DefaultConversionClass);
+
+    /// <summary>
+    /// The level a spell-menu entry is prepared as for <paramref name="className"/>: a prepared metamagic slot's spell
+    /// (SpellData.IsPreparedMetamagicSlotSpell) its adjusted level (SpellData.EffectiveSpellLevel,
+    /// BuildPreparedMetamagicSlotSpell), any other spell its own level for that class. The Convert button converts at this
+    /// level and gives up a slot whose spell is prepared as it (CombatUI.CreateSpellButtonWithConvert; PreparedAsLevel).
+    /// </summary>
+    public static int ConversionSlotLevel(SpellData spell, string className)
     {
         if (spell == null) return -1;
-        // A plain spell's level is its cleric level (R5; the conversion is the cleric's, PHB p.32; SPL-008).
-        int cleric = spell.GetSpellLevelFor("Cleric");
-        int plain = cleric >= 0 ? cleric : spell.SpellLevel;
+        // A plain spell's level is its level for the converting class (R5; the conversion is that class's, PHB p.32, p.35; SPL-008).
+        int own = spell.GetSpellLevelFor(ConversionClassOrDefault(className));
+        int plain = own >= 0 ? own : spell.SpellLevel;
         return spell.IsPreparedMetamagicSlotSpell && spell.EffectiveSpellLevel > plain
             ? spell.EffectiveSpellLevel
             : plain;
     }
 
     /// <summary>
-    /// A cleric slot holding a prepared spell that spontaneous casting may spend (PHB p.32: any prepared spell but a
-    /// domain spell, a metamagic one included): a slot that can be cast (SpellSlot.CanCast: unused, not lost to a
-    /// negative level, DMG p.293, not locked by Imbue with Spell Ability, PHB p.243; batch 11 step 21, SPL-012).
+    /// A slot of <paramref name="className"/> holding a prepared spell that its conversion may spend (PHB p.32, p.35: any
+    /// prepared spell but a domain spell, a metamagic one included): a slot that can be cast (SpellSlot.CanCast: unused,
+    /// not lost to a negative level, DMG p.293, not locked by Imbue with Spell Ability, PHB p.243; batch 11 step 21,
+    /// SPL-012) whose key score allows it.
     /// </summary>
-    private bool IsConvertibleClericSlot(SpellSlot s)
+    private bool IsConvertibleSlot(SpellSlot s, string className)
     {
         return s != null &&
-               string.Equals(s.CasterClassName, "Cleric", System.StringComparison.OrdinalIgnoreCase) &&
+               string.Equals(s.CasterClassName, className, System.StringComparison.OrdinalIgnoreCase) &&
                s.CanCast && !s.IsDomainSlot && KeyScoreAllowsSlot(s);
     }
 
@@ -2440,34 +2824,59 @@ public class SpellcastingComponent : MonoBehaviour
     /// level for the class the save DC would use (SpellSaveDCRules.ResolveCastingClass), else SpellData.SpellLevel. A
     /// prepared spell in a higher slot (R4, PHB p.178) keeps its own level: the slot's level is the slot's, not the spell's.
     /// </summary>
-    public int GetCastingSpellLevel(SpellData spell)
+    public int GetCastingSpellLevel(SpellData spell) => GetCastingSpellLevel(spell, null);
+
+    /// <summary>
+    /// <see cref="GetCastingSpellLevel(SpellData)"/> for a cast as <paramref name="className"/> when it is given (a
+    /// spontaneous class's known level, a prepared class's list level; PHB p.59, batch 15 step 7). Without one: a caster
+    /// with only spontaneous classes reads its first class's known level (as before); a multiclass caster the class of an
+    /// unspent prepared slot holding the spell, else a spontaneous class that can cast it or knows it, else the save DC's
+    /// class (SpellSaveDCRules.ResolveCastingClass).
+    /// </summary>
+    public int GetCastingSpellLevel(SpellData spell, string className)
     {
         if (spell == null)
             return -1;
-        if (IsSpontaneousCaster && SpontaneousData != null)
+        if (!string.IsNullOrWhiteSpace(className))
+        {
+            SpontaneousCastingData d = GetSpontaneousData(className);
+            return d != null ? SpontaneousLevelFor(d, spell) : SpellLevelForClass(spell, className);
+        }
+        if (IsSpontaneousCaster && SpontaneousData != null && !HasPreparedSlots && _spontaneousClasses.Count <= 1)
             return SpontaneousLevel(spell);
-        string className = GetPreferredCastingClassForSpell(spell);
-        if (string.IsNullOrWhiteSpace(className))
-            className = SpellSaveDCRules.ResolveCastingClass(Stats, spell);
-        return SpellLevelForClass(spell, className);
+        string preparedClass = GetPreferredCastingClassForSpell(spell);
+        if (!string.IsNullOrWhiteSpace(preparedClass))
+            return SpellLevelForClass(spell, preparedClass);
+        SpontaneousCastingData spontaneous = SpontaneousSourceFor(spell, null, requireKeyScore: true) ?? SpontaneousClassKnowing(spell);
+        if (spontaneous != null)
+            return SpontaneousLevelFor(spontaneous, spell);
+        if (IsSpontaneousCaster && SpontaneousData != null && !HasPreparedSlots)
+            return SpontaneousLevel(spell);
+        return SpellLevelForClass(spell, SpellSaveDCRules.ResolveCastingClass(Stats, spell));
     }
 
     /// <summary>
     /// The level the spontaneous class knows <paramref name="spell"/> at (SpontaneousData.SpellsKnownByLevel), else the
     /// spell's level for that class (R5).
     /// </summary>
-    private int SpontaneousLevel(SpellData spell)
+    private int SpontaneousLevel(SpellData spell) => SpontaneousLevelFor(SpontaneousData, spell);
+
+    /// <summary>
+    /// The level spontaneous class <paramref name="d"/> knows <paramref name="spell"/> at (its SpellsKnownByLevel), else
+    /// the spell's level for that class (R5); the spell's own level with no class.
+    /// </summary>
+    private int SpontaneousLevelFor(SpontaneousCastingData d, SpellData spell)
     {
         if (spell == null)
             return -1;
-        if (SpontaneousData == null)
+        if (d == null)
             return spell.SpellLevel;
-        int classLevel = SpellLevelForClass(spell, SpontaneousData.CasterClassName);
-        if (SpontaneousData.IsSpellKnown(spell.SpellId, classLevel))
+        int classLevel = SpellLevelForClass(spell, d.CasterClassName);
+        if (d.IsSpellKnown(spell.SpellId, classLevel))
             return classLevel;
         for (int level = 0; level < 10; level++)
         {
-            if (SpontaneousData.IsSpellKnown(spell.SpellId, level))
+            if (d.IsSpellKnown(spell.SpellId, level))
                 return level;
         }
         return classLevel;
@@ -2503,10 +2912,6 @@ public class SpellcastingComponent : MonoBehaviour
     public bool CanPrepareInSlot(SpellData spell, SpellSlot slot)
         => spell != null && slot != null && IsValidSpellForSlot(spell, slot, logOnFailure: false);
 
-    /// <summary>R2 for the spontaneous class (SpontaneousData's): its key score reaches 10 + <paramref name="spellLevel"/>.</summary>
-    private bool KeyScoreAllowsSpontaneous(int spellLevel)
-        => SpontaneousData == null || CasterClassRegistry.KeyScoreAllows(Stats, SpontaneousData.CasterClassName, spellLevel);
-
     /// <summary>
     /// When the key score is what refuses <paramref name="spell"/> (R2; CHR-116), the log line saying so, else null: a
     /// spontaneous caster knows the spell and has a slot of its level left, or an unspent prepared slot holds it, but the
@@ -2517,32 +2922,44 @@ public class SpellcastingComponent : MonoBehaviour
     /// the convertible slots of <paramref name="conversionLevel"/>, or of the adjusted level with metamagic (PHB p.32, p.88).
     /// The score is the reason only when such a slot exists and every one of them is refused on the score alone.
     /// </summary>
-    public string KeyScoreRefusal(SpellData spell, MetamagicData metamagic, bool conversion = false, int conversionLevel = -1)
+    public string KeyScoreRefusal(SpellData spell, MetamagicData metamagic, bool conversion = false, int conversionLevel = -1, string className = null)
     {
         if (spell == null || Stats == null)
             return null;
 
         bool withMetamagic = metamagic != null && metamagic.HasAnyMetamagic;
-        string className;
+        string requestedClass = className;
         int level;
-        if (IsSpontaneousCaster && !conversion)
+        // A spontaneous class's spell (the named one, or one that knows the spell with a spell per day left whatever its
+        // score; batch 15 step 7, SPL-011), unless a prepared slot holds it (CastingClassFor takes that first).
+        SpontaneousCastingData spontaneous = null;
+        if (!conversion)
         {
-            if (SpontaneousData == null)
+            if (!string.IsNullOrWhiteSpace(requestedClass))
+                spontaneous = GetSpontaneousData(requestedClass);
+            else if (IsSpontaneousCaster && (!HasPreparedSlots || PreparedClassFor(spell, NormalizeCastMetamagic(spell, metamagic)) == null))
+                spontaneous = SpontaneousSourceFor(spell, metamagic, requireKeyScore: false);
+        }
+        if (spontaneous != null || (IsSpontaneousCaster && !HasPreparedSlots && !conversion))
+        {
+            if (spontaneous == null)
                 return null;
-            int knownLevel = SpontaneousLevel(spell); // R5
+            int knownLevel = SpontaneousLevelFor(spontaneous, spell); // R5
             level = withMetamagic ? metamagic.GetEffectiveSpellLevel(knownLevel) : knownLevel;
-            if (!SpontaneousData.IsSpellKnown(spell.SpellId, knownLevel) || SpontaneousData.GetSlotsRemaining(level) <= 0)
+            if (!spontaneous.IsSpellKnown(spell.SpellId, knownLevel) || spontaneous.GetSlotsRemaining(level) <= 0)
                 return null;
-            className = SpontaneousData.CasterClassName;
+            className = spontaneous.CasterClassName;
         }
         else
         {
             List<SpellSlot> candidates;
             if (conversion)
             {
-                int slotLevel = withMetamagic ? MetamagicSlotLevel(SpellLevelForClass(spell, "Cleric"), metamagic) : conversionLevel;
+                // The conversion's class: a cleric's cure or inflict spell, a druid's summon nature's ally (R6, R7).
+                string conversionClass = !string.IsNullOrWhiteSpace(requestedClass) ? requestedClass : ConversionClassOf(spell) ?? "Cleric";
+                int slotLevel = withMetamagic ? MetamagicSlotLevel(SpellLevelForClass(spell, conversionClass), metamagic) : conversionLevel;
                 candidates = SpellSlots.Where(s => s != null && PreparedAsLevel(s) == slotLevel && s.CanCast && !s.IsDomainSlot
-                    && string.Equals(s.CasterClassName, "Cleric", System.StringComparison.OrdinalIgnoreCase)).ToList();
+                    && string.Equals(s.CasterClassName, conversionClass, System.StringComparison.OrdinalIgnoreCase)).ToList();
             }
             else if (withMetamagic)
             {
@@ -2554,6 +2971,8 @@ public class SpellcastingComponent : MonoBehaviour
                 candidates = SpellSlots.Where(s => s != null && s.CanCast && s.PreparedSpell != null
                     && s.PreparedSpell.SpellId == spell.SpellId && !s.HasMetamagic).ToList();
             }
+            if (!conversion && !string.IsNullOrWhiteSpace(requestedClass))
+                candidates = candidates.Where(s => string.Equals(s.CasterClassName, requestedClass, System.StringComparison.OrdinalIgnoreCase)).ToList();
             if (candidates.Count == 0 || candidates.Any(KeyScoreAllowsSlot))
                 return null;
             // The level the score is tested at: the one the slot's spell is prepared as (KeyScoreAllowsSlot), not the slot's.
@@ -2583,42 +3002,44 @@ public class SpellcastingComponent : MonoBehaviour
     ///   spell's slot of the effective level, is not a metamagic spell and is never spent for one (SPL-012).
     /// Returns true if successful.
     /// </summary>
-    public bool CastWizardSpellWithMetamagic(SpellData spell, MetamagicData metamagic)
+    public bool CastWizardSpellWithMetamagic(SpellData spell, MetamagicData metamagic) => CastWizardSpellWithMetamagic(spell, metamagic, null);
+
+    /// <summary>
+    /// <see cref="CastWizardSpellWithMetamagic(SpellData, MetamagicData)"/> as <paramref name="className"/> when it is
+    /// given, else as the class <see cref="CastingClassFor"/> picks (batch 15 step 7, SPL-011): a slot prepared with that
+    /// metamagic, else a spontaneous class's spell per day of the adjusted level.
+    /// </summary>
+    public bool CastWizardSpellWithMetamagic(SpellData spell, MetamagicData metamagic, string className)
     {
         if (spell == null) return false;
         if (metamagic == null || !metamagic.HasAnyMetamagic)
-            return CastWizardSpellFromSlot(spell);
+            return CastSpellFromSlot(spell, className);
+
+        string metamagicKey = metamagic.GetDisplayName();
+        string castClass = CastingClassFor(spell, metamagic, className);
+
+        // ── Spontaneous class: a known spell, a spell per day of the adjusted level (PHB p.88, p.54) ──
+        SpontaneousCastingData spontaneous = GetSpontaneousData(castClass);
+        if (spontaneous != null)
+        {
+            int spontaneousLevel = metamagic.GetEffectiveSpellLevel(SpontaneousLevelFor(spontaneous, spell));
+            SpendSpontaneous(spontaneous, spell, spontaneousLevel);
+            Debug.Log($"[Spellcasting] {Stats.CharacterName} cast {metamagicKey} {spell.Name} (spontaneous {spontaneous.CasterClassName}, effective Lv{spontaneousLevel}). " +
+                      $"Remaining at Lv{spontaneousLevel}: {spontaneous.GetSlotsRemaining(spontaneousLevel)}/{spontaneous.GetMaxSlots(spontaneousLevel)}");
+            return true;
+        }
 
         // The spell's level for this caster (R5; SPL-008) + the metamagic adjustment (PHB p.88).
-        int effectiveLevel = metamagic.GetEffectiveSpellLevel(GetCastingSpellLevel(spell));
-        string metamagicKey = metamagic.GetDisplayName();
-
-        // ── Spontaneous caster: a known spell, a spell per day of the adjusted level (PHB p.88, p.54) ──
-        if (IsSpontaneousCaster && SpontaneousData != null)
+        int effectiveLevel = metamagic.GetEffectiveSpellLevel(GetCastingSpellLevel(spell, castClass));
+        if ((!string.IsNullOrWhiteSpace(className) && castClass == null) || (IsSpontaneousCaster && !HasPreparedSlots))
         {
-            if (!KeyScoreAllowsSpontaneous(effectiveLevel)
-                || !SpontaneousData.IsSpellKnown(spell.SpellId, SpontaneousLevel(spell)) || SpontaneousData.GetSlotsRemaining(effectiveLevel) <= 0)
-            {
-                Debug.LogWarning($"[Spellcasting] {Stats.CharacterName} cannot cast {metamagicKey} {spell.Name} — not known or no level {effectiveLevel} spell per day left!");
-                return false;
-            }
-            RecordCastClass(spell.SpellId, SpontaneousData.CasterClassName);
-            SpontaneousData.SpendSlot(effectiveLevel);
-            SlotsRemaining = SpontaneousData.GetSlotsRemainingArray();
-            Debug.Log($"[Spellcasting] {Stats.CharacterName} cast {metamagicKey} {spell.Name} (spontaneous, effective Lv{effectiveLevel}). " +
-                      $"Remaining at Lv{effectiveLevel}: {SpontaneousData.GetSlotsRemaining(effectiveLevel)}/{SpontaneousData.GetMaxSlots(effectiveLevel)}");
-            return true;
+            Debug.LogWarning($"[Spellcasting] {Stats.CharacterName} cannot cast {metamagicKey} {spell.Name} — not known or no level {effectiveLevel} spell per day left!");
+            return false;
         }
 
         // ── Prepared caster: the slot prepared with this spell and this metamagic ──
         // Of the adjusted level or higher (a lower spell in a higher slot, R4, PHB p.178), the lowest first.
-        var slot = SpellSlots.Where(s =>
-            s.CanCast && KeyScoreAllowsSlot(s)
-            && s.PreparedSpell.SpellId == spell.SpellId
-            && s.HasMetamagic && SameMetamagic(s.AppliedMetamagic, metamagic)
-            && s.Level >= MetamagicSlotLevel(SpellLevelInSlot(spell, s), metamagic))
-            .OrderBy(s => s.Level)
-            .FirstOrDefault();
+        var slot = PreparedMetamagicSlotFor(spell, metamagic, className);
 
         if (slot == null)
         {
@@ -2850,11 +3271,12 @@ public class SpellcastingComponent : MonoBehaviour
             return false;
         }
 
-        // ── Spontaneous caster check (Sorcerer/Bard): the same rule as the NPC executor's CanCast (SPL-123) ──
-        if (IsSpontaneousCaster)
-        {
-            return CanCast(spell);
-        }
+        // ── Spontaneous class check (Sorcerer/Bard): the same rule as the NPC executor's CanCast (SPL-123); a multiclass
+        //    caster's prepared slots are tested below as well (batch 15 step 7, SPL-011) ──
+        if (SpontaneousSourceFor(spell, null, requireKeyScore: true) != null)
+            return true;
+        if (IsSpontaneousCaster && !HasPreparedSlots)
+            return false;
 
         // ── Prepared caster check (Wizard/Cleric/Druid) ──
         // The slots decide, as in CanCast (SPL-160): the legacy SlotsRemaining view is the primary prepared class's and
@@ -2893,15 +3315,9 @@ public class SpellcastingComponent : MonoBehaviour
 
         // ── Spontaneous caster: return all known spells that have available slots ──
         // The same predicate as the NPC cast executor and counterspelling (CanCast, SPL-123).
-        if (IsSpontaneousCaster)
+        if (IsSpontaneousCaster && !HasPreparedSlots)
         {
-            var knownIds = SpontaneousData.GetAllKnownSpellIds();
-            foreach (string spellId in knownIds)
-            {
-                SpellData spell = SpellDatabase.GetSpell(spellId);
-                if (spell != null && CanCast(spell))
-                    castable.Add(spell);
-            }
+            AddCastableSpontaneousSpells(castable);
             return castable;
         }
 
@@ -2933,7 +3349,35 @@ public class SpellcastingComponent : MonoBehaviour
                     castable.Add(spell);
             }
         }
+
+        // A multiclass caster's spontaneous classes too (batch 15 step 7, SPL-011): their known spells with a spell per
+        // day left, after the prepared ones; a spell already listed as prepared is listed once (the cast takes the
+        // prepared slot first, CastingClassFor).
+        if (IsSpontaneousCaster)
+            AddCastableSpontaneousSpells(castable);
         return castable;
+    }
+
+    /// <summary>
+    /// Adds every spontaneous class's known spells that can be cast now (<see cref="CanCast"/>) to
+    /// <paramref name="castable"/>, the classes in order (Sorcerer, Bard), each spell once.
+    /// </summary>
+    private void AddCastableSpontaneousSpells(List<SpellData> castable)
+    {
+        for (int c = 0; c < _spontaneousClasses.Count; c++)
+        {
+            SpontaneousCastingData d = _spontaneousClasses[c];
+            if (d == null || !d.IsInitialized)
+                continue;
+            foreach (string spellId in d.GetAllKnownSpellIds())
+            {
+                if (castable.Any(s => s != null && s.SpellId == spellId && !s.IsPreparedMetamagicSlotSpell))
+                    continue;
+                SpellData spell = SpellDatabase.GetSpell(spellId);
+                if (spell != null && CanCast(spell))
+                    castable.Add(spell);
+            }
+        }
     }
 
     /// <summary>
@@ -2948,9 +3392,12 @@ public class SpellcastingComponent : MonoBehaviour
         var owner = GetComponent<CharacterController>();
         if (UsesPreparedSlotSystem && SpellSlots.Count > 0)
         {
-            // Any slot, 0-level included, with a spell and not used (SPL-138), that the current form can cast
-            return SpellSlots.Any(s => s.CanCast && KeyScoreAllowsSlot(s) && !IsBlockedByWildShape(s.PreparedSpell, s.AppliedMetamagic)
-                                       && (owner == null || SpellComponentRules.Refusal(owner, s.PreparedSpell, null, out _) == null));
+            // Any slot, 0-level included, with a spell and not used (SPL-138), that the current form can cast; or a
+            // multiclass caster's spontaneous spell (batch 15 step 7, SPL-011)
+            if (SpellSlots.Any(s => s.CanCast && KeyScoreAllowsSlot(s) && !IsBlockedByWildShape(s.PreparedSpell, s.AppliedMetamagic)
+                                       && (owner == null || SpellComponentRules.Refusal(owner, s.PreparedSpell, null, out _) == null)))
+                return true;
+            return IsSpontaneousCaster && GetCastablePreparedSpells().Count > 0;
         }
         return GetCastablePreparedSpells().Count > 0;
     }
@@ -2963,7 +3410,8 @@ public class SpellcastingComponent : MonoBehaviour
     public bool HasAnySpellWithSlotLeft()
     {
         if (UsesPreparedSlotSystem && SpellSlots.Count > 0)
-            return SpellSlots.Any(s => s.CanCast && KeyScoreAllowsSlot(s) && !IsBlockedByWildShape(s.PreparedSpell, s.AppliedMetamagic));
+            return SpellSlots.Any(s => s.CanCast && KeyScoreAllowsSlot(s) && !IsBlockedByWildShape(s.PreparedSpell, s.AppliedMetamagic))
+                   || (IsSpontaneousCaster && CollectCastablePreparedSpells().Count > 0); // a multiclass caster's spontaneous spells (SPL-011)
         return CollectCastablePreparedSpells().Count > 0;
     }
 
@@ -2989,11 +3437,12 @@ public class SpellcastingComponent : MonoBehaviour
         // A key score below 10 + the spell level casts nothing of that level (PHB p.54, p.28; R2, CHR-116), checked here
         // too, so a score lowered after the slots were set (ability damage) also refuses the cast.
         // The level the class knows the spell at (R5; SPL-008): a bard's See Invisibility is a 3rd-level bard spell.
-        if (IsSpontaneousCaster)
-        {
-            int knownLevel = SpontaneousLevel(spell);
-            return KeyScoreAllowsSpontaneous(knownLevel) && SpontaneousData.CanCast(spell.SpellId, knownLevel);
-        }
+        // A multiclass caster may cast from either: a spontaneous class's spell per day or a prepared slot (PHB p.59;
+        // batch 15 step 7, SPL-011), as CastingClassFor picks.
+        if (SpontaneousSourceFor(spell, null, requireKeyScore: true) != null)
+            return true;
+        if (IsSpontaneousCaster && !HasPreparedSlots)
+            return false;
 
         // A prepared caster's slots decide, as its spend does (CastSpellFromSlot reads SpellSlots): the legacy
         // SlotsRemaining view is as long as the caster's own slot table, so a slot above it (one a test or a scenario
@@ -3015,26 +3464,29 @@ public class SpellcastingComponent : MonoBehaviour
     /// (batch 11 step 21): a spontaneous caster's known spell with a spell per day of the effective level left (SPL-040),
     /// or a prepared slot holding the spell with that metamagic (SPL-012).
     /// </summary>
-    public bool CanCastWithMetamagic(SpellData spell, MetamagicData metamagic)
+    public bool CanCastWithMetamagic(SpellData spell, MetamagicData metamagic) => CanCastWithMetamagic(spell, metamagic, null);
+
+    /// <summary>
+    /// <see cref="CanCastWithMetamagic(SpellData, MetamagicData)"/> as <paramref name="className"/> when it is given (the
+    /// cast's source names the class; batch 15 step 7, SPL-011): what CastWizardSpellWithMetamagic would spend as it.
+    /// </summary>
+    public bool CanCastWithMetamagic(SpellData spell, MetamagicData metamagic, string className)
     {
         if (spell == null) return false;
+        if (!string.IsNullOrWhiteSpace(className))
+            return !IsBlockedByWildShape(spell, metamagic) && CastingClassFor(spell, metamagic, className) != null;
         if (metamagic == null || !metamagic.HasAnyMetamagic)
             return CanCast(spell);
         if (IsBlockedByWildShape(spell, metamagic)) return false;
 
         // The spell's level for this caster (R5; SPL-008) + the adjustment; a prepared metamagic spell may sit in a higher
-        // slot (R4, PHB p.178), as CastWizardSpellWithMetamagic spends.
-        if (IsSpontaneousCaster && SpontaneousData != null)
-        {
-            int knownLevel = SpontaneousLevel(spell);
-            int effectiveLevel = metamagic.GetEffectiveSpellLevel(knownLevel);
-            return KeyScoreAllowsSpontaneous(effectiveLevel)
-                && SpontaneousData.IsSpellKnown(spell.SpellId, knownLevel) && SpontaneousData.GetSlotsRemaining(effectiveLevel) > 0;
-        }
+        // slot (R4, PHB p.178), as CastWizardSpellWithMetamagic spends. A multiclass caster may cast from either (SPL-011).
+        if (SpontaneousSourceFor(spell, metamagic, requireKeyScore: true) != null)
+            return true;
+        if (IsSpontaneousCaster && !HasPreparedSlots)
+            return false;
 
-        return SpellSlots.Any(s => s.CanCast && KeyScoreAllowsSlot(s) && s.PreparedSpell.SpellId == spell.SpellId
-                                   && s.HasMetamagic && SameMetamagic(s.AppliedMetamagic, metamagic)
-                                   && s.Level >= MetamagicSlotLevel(SpellLevelInSlot(spell, s), metamagic));
+        return PreparedMetamagicSlotFor(spell, metamagic, null) != null;
     }
 
     /// <summary>
@@ -3062,15 +3514,33 @@ public class SpellcastingComponent : MonoBehaviour
     /// (SpontaneousData, the slots its metamagic casts spend, PHB p.88; batch 11 step 21, SPL-040), else a prepared slot
     /// that can be cast. The combat metamagic panel asks it for the effective level.
     /// </summary>
-    public bool HasSlotAtLevel(int level)
+    public bool HasSlotAtLevel(int level) => HasSlotAtLevel(level, null);
+
+    /// <summary>
+    /// <see cref="HasSlotAtLevel(int)"/> for <paramref name="className"/> when it is given (the metamagic panel of a
+    /// spontaneous class's menu entry; batch 15 step 7, SPL-011), else for any of the caster's classes: a spontaneous
+    /// class's spell per day of that level, or a prepared slot of it.
+    /// </summary>
+    public bool HasSlotAtLevel(int level, string className)
     {
         if (level < 0)
             return false;
 
-        if (IsSpontaneousCaster && SpontaneousData != null)
-            return KeyScoreAllowsSpontaneous(level) && SpontaneousData.GetSlotsRemaining(level) > 0;
+        for (int i = 0; i < _spontaneousClasses.Count; i++)
+        {
+            SpontaneousCastingData d = _spontaneousClasses[i];
+            if (d == null || !d.IsInitialized)
+                continue;
+            if (!string.IsNullOrWhiteSpace(className) && !string.Equals(d.CasterClassName, className, System.StringComparison.OrdinalIgnoreCase))
+                continue;
+            if (CasterClassRegistry.KeyScoreAllows(Stats, d.CasterClassName, level) && d.GetSlotsRemaining(level) > 0)
+                return true;
+        }
+        if (IsSpontaneousCaster && !HasPreparedSlots)
+            return false;
 
-        return SpellSlots.Any(s => s != null && s.Level == level && s.CanCast && KeyScoreAllowsSlotLevel(s));
+        return SpellSlots.Any(s => s != null && s.Level == level && s.CanCast && KeyScoreAllowsSlotLevel(s)
+            && (string.IsNullOrWhiteSpace(className) || string.Equals(s.CasterClassName, className, System.StringComparison.OrdinalIgnoreCase)));
     }
 
     /// <summary>
@@ -3086,10 +3556,12 @@ public class SpellcastingComponent : MonoBehaviour
         int slotLevel = GetHighestSlotLevel();
         if (slotLevel > best) best = slotLevel;
 
-        // Spontaneous caster (Sorcerer, Bard)
-        if (IsSpontaneousCaster && SpontaneousData != null)
+        // Spontaneous classes (Sorcerer, Bard), each its own (SPL-011)
+        for (int i = 0; i < _spontaneousClasses.Count; i++)
         {
-            int spontLevel = SpontaneousData.GetHighestCastableLevel();
+            SpontaneousCastingData d = _spontaneousClasses[i];
+            if (d == null || !d.IsInitialized) continue;
+            int spontLevel = d.GetHighestCastableLevel();
             if (spontLevel > best) best = spontLevel;
         }
 
@@ -3359,14 +3831,16 @@ public class SpellcastingComponent : MonoBehaviour
     {
         var classParts = new List<string>();
 
-        // ── Spontaneous caster (Sorcerer/Bard) ──
-        if (IsSpontaneousCaster && SpontaneousData != null)
+        // ── Spontaneous classes (Sorcerer/Bard), each its own (SPL-011) ──
+        for (int c = 0; c < _spontaneousClasses.Count; c++)
         {
+            SpontaneousCastingData d = _spontaneousClasses[c];
+            if (d == null || !d.IsInitialized) continue;
             var parts = new List<string>();
-            int highest = SpontaneousData.GetHighestKnownSpellLevel();
+            int highest = d.GetHighestKnownSpellLevel();
             for (int i = 0; i <= Mathf.Max(0, highest); i++)
-                parts.Add($"L{i}:{SpontaneousData.SlotsRemaining[i]}/{SpontaneousData.SlotsMax[i]}"); // 0-level too (SPL-138)
-            classParts.Add($"{SpontaneousData.CasterClassName}[{string.Join(", ", parts)}]");
+                parts.Add($"L{i}:{d.SlotsRemaining[i]}/{d.SlotsMax[i]}"); // 0-level too (SPL-138)
+            classParts.Add($"{d.CasterClassName}[{string.Join(", ", parts)}]");
         }
 
         // ── Partial caster (Ranger/Paladin) ──
@@ -3491,16 +3965,25 @@ public class SpellcastingComponent : MonoBehaviour
     /// </summary>
     public void RestoreAllSlots()
     {
-        // ── Spontaneous caster: restore SpontaneousData slots ──
+        // Every casting subsystem a character has is restored (batch 15 step 7, SPL-011): a Wizard/Sorcerer regains its
+        // wizard slots and a Cleric/Paladin its cleric slots too (PHB p.59).
+        bool restoredOther = false;
+
+        // ── Spontaneous classes: restore each one's spells per day ──
         if (IsSpontaneousCaster && SpontaneousData != null)
         {
-            for (int i = 0; i < 10; i++)
-                SpontaneousData.SlotsRemaining[i] = SpontaneousData.SlotsMax[i];
-            // Sync legacy arrays
+            for (int c = 0; c < _spontaneousClasses.Count; c++)
+            {
+                SpontaneousCastingData d = _spontaneousClasses[c];
+                if (d == null) continue;
+                for (int i = 0; i < 10; i++)
+                    d.SlotsRemaining[i] = d.SlotsMax[i];
+            }
+            // Sync legacy arrays (the prepared primary class's view when there is one, below)
             SlotsMax = SpontaneousData.GetSlotsMaxArray();
             SlotsRemaining = SpontaneousData.GetSlotsRemainingArray();
             Debug.Log($"[Spellcasting] {Stats.CharacterName}: Spontaneous spell slots restored - {GetSlotSummary()}");
-            return;
+            restoredOther = true;
         }
 
         // ── Partial caster: restore PartialData slots ──
@@ -3509,8 +3992,11 @@ public class SpellcastingComponent : MonoBehaviour
             for (int i = 0; i < PartialData.SlotsRemaining.Length; i++)
                 PartialData.SlotsRemaining[i] = PartialData.SlotsMax[i];
             Debug.Log($"[Spellcasting] {Stats.CharacterName}: Partial caster spell slots restored - {GetSlotSummary()}");
-            return;
+            restoredOther = true;
         }
+
+        if (restoredOther && SpellSlots.Count == 0)
+            return;
 
         // ── Prepared caster: restore via slot system ──
         if (SpellSlots.Count > 0)

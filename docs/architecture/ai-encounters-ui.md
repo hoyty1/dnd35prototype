@@ -114,7 +114,7 @@ The live virtual hooks on `AIProfile` are `ShouldTryCastBeforeMelee`, `GetOutOfR
 
 ```
 AIService.TryExecuteSpellcastAction              requires a standard action and Stats.IsSpellcaster
-  ScoreCastableSpells (behind SelectSpell)       castable prepared spells plus spontaneous metamagic (AiMetamagicPlanner) and cleric conversion (AiConversionPlanner) candidates, best score first;
+  ScoreCastableSpells (behind SelectSpell)       castable prepared spells plus spontaneous metamagic (AiMetamagicPlanner) and cleric and druid conversion (AiConversionPlanner) candidates, best score first;
                                                  the cast core's caster tests (CheckCasterLegalityForAI)
     AIControlFlags.MagicMissileOnly (from the "AI:MagicMissileOnly" tag at spawn) -> Magic Missile or nothing
     skip Buff/Illusion spells already active with > 1 round left (or indefinite)

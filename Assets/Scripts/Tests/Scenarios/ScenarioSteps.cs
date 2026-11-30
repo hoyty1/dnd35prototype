@@ -64,6 +64,11 @@ namespace Tests.Scenarios
         public string[] Choices { get; private set; }
         /// <summary>The level of the prepared spell a <see cref="Convert"/> step gives up (the Convert button's row).</summary>
         public int ConvertLevel { get; private set; }
+        /// <summary>
+        /// The class a <see cref="CastAs"/> step casts as (the spell menu block of a multiclass caster: a prepared class, or
+        /// a spontaneous class's "(spontaneous)" block; batch 15 step 7, SPL-011). Null for every other step.
+        /// </summary>
+        public string CastingClass { get; private set; }
         /// <summary>The catalog entry an <see cref="Action"/> step takes (an ActionIds constant).</summary>
         public string ActionId { get; private set; }
         /// <summary>An <see cref="Action"/> step's sub-choice (ActionContext.Variant: a wild shape form, a bardic music variant).</summary>
@@ -343,6 +348,24 @@ namespace Tests.Scenarios
         public static Step Convert(string sacrificedSpellId, int level, string target, MetamagicData metamagic = null)
             => new Step(StepKind.Convert) { SpellId = sacrificedSpellId, ConvertLevel = level, Target = target, Metamagic = metamagic };
         /// <summary>
+        /// Ui only: <see cref="Convert"/> aimed at the square (<paramref name="x"/>, <paramref name="y"/>), answering the
+        /// selection lists the converted spell opens with <paramref name="choices"/> (an option label prefix, or "*" for the
+        /// first): a druid's prepared spell given up for a summon nature's ally, whose creature and square the player picks
+        /// (PHB p.35; batch 15 step 7, SPL-108).
+        /// </summary>
+        public static Step ConvertAt(string sacrificedSpellId, int level, int x, int y, params string[] choices)
+            => new Step(StepKind.Convert)
+            {
+                SpellId = sacrificedSpellId, ConvertLevel = level, Cell = new Vector2Int(x, y), HasCell = true, Choices = choices ?? new string[0]
+            };
+        /// <summary>
+        /// Ui only: <see cref="Cast"/> from the spell menu block of <paramref name="className"/> (a multiclass caster's
+        /// prepared block or a spontaneous class's block, CombatUI.BeginClassCast; PHB p.59, batch 15 step 7, SPL-011,
+        /// SPL-159), with <paramref name="metamagic"/> as the menu passes it.
+        /// </summary>
+        public static Step CastAs(string spellId, string target, string className, MetamagicData metamagic = null)
+            => new Step(StepKind.Cast) { SpellId = spellId, Target = target, Metamagic = metamagic, CastingClass = className };
+        /// <summary>
         /// Ui only: <see cref="Cast"/>, answering each selection list the cast opens (the Resist Energy type after the spell
         /// is picked, the Magic Weapon weapon after the target is clicked) with <paramref name="choices"/> in order: an
         /// option label prefix, or "*" for the first option.
@@ -437,9 +460,10 @@ namespace Tests.Scenarios
                     return "DualWield(" + Target + ")";
                 case StepKind.Cast:
                     return "Cast(" + SpellId + "," + (HasCell ? Cell.x + "," + Cell.y : Target) + (Metamagic != null && Metamagic.HasAnyMetamagic ? ",metamagic" : "")
-                        + (Choices != null ? ",choose=" + string.Join("|", Choices) : "") + ")";
+                        + (Choices != null ? ",choose=" + string.Join("|", Choices) : "") + (CastingClass != null ? ",as=" + CastingClass : "") + ")";
                 case StepKind.Convert:
-                    return "Convert(" + SpellId + ",L" + ConvertLevel + "," + Target + (Metamagic != null && Metamagic.HasAnyMetamagic ? ",metamagic" : "") + ")";
+                    return "Convert(" + SpellId + ",L" + ConvertLevel + "," + (HasCell ? Cell.x + "," + Cell.y : Target) + (Metamagic != null && Metamagic.HasAnyMetamagic ? ",metamagic" : "")
+                        + (Choices != null ? ",choose=" + string.Join("|", Choices) : "") + ")";
                 case StepKind.CastHeld:
                     return "CastHeld(" + SpellId + ")";
                 case StepKind.DeliverHeld:
@@ -489,7 +513,7 @@ namespace Tests.Scenarios
             bool needsTarget = Kind == StepKind.Attack || Kind == StepKind.AttackAgain || Kind == StepKind.FullAttack || Kind == StepKind.Flurry
                 || Kind == StepKind.Smite || Kind == StepKind.LayOnHands
                 || Kind == StepKind.Maneuver || (Kind == StepKind.Cast && !HasCell) || Kind == StepKind.Charge || Kind == StepKind.NaturalAttack
-                || Kind == StepKind.UseItem || Kind == StepKind.DeliverHeld || Kind == StepKind.Convert || Kind == StepKind.DualWield
+                || Kind == StepKind.UseItem || Kind == StepKind.DeliverHeld || (Kind == StepKind.Convert && !HasCell) || Kind == StepKind.DualWield
                 || (Kind == StepKind.Overrun && !HasCell) || Kind == StepKind.AidAnother || Kind == StepKind.WakeAlly
                 || Kind == StepKind.FightDefensively;
             if (Opponent != null && def.Find(Opponent) == null)
@@ -560,6 +584,8 @@ namespace Tests.Scenarios
                     return Describe() + ": a cast aimed at a square is Ui only (the NPC path casts at an actor, or a summon at a square)";
                 if (Kind == StepKind.Cast && Choices != null && Choices.Length > 0)
                     return Describe() + ": selection-list choices are Ui only (the NPC path makes its own)";
+                if (Kind == StepKind.Cast && CastingClass != null)
+                    return Describe() + ": the spell menu's class block is Ui only (the NPC path's class is SpellcastingComponent.CastingClassFor)";
 
                 if ((Kind == StepKind.FullAttack || Kind == StepKind.Charge) && !string.IsNullOrEmpty(NaturalAttackName))
                     return Describe() + ": the Haste pick is Ui only (the AI path picks with NaturalAttackChoice)";
@@ -1734,6 +1760,14 @@ namespace Tests.Scenarios
                             break;
                         }
                     }
+                    else if (s.CastingClass != null)
+                    {
+                        // The entry of that class's menu block (batch 15 step 7, SPL-011).
+                        SpellData spell = FindSpellForClass(_actor, s.SpellId, s.CastingClass);
+                        if (spell == null) { _awaitNote = "no " + s.CastingClass + " entry for " + s.SpellId; break; }
+                        gm.OnCastSpellButtonPressed();
+                        gm.Harness_SelectSpellAsClass(spell, s.Metamagic, s.CastingClass);
+                    }
                     else
                     {
                         SpellData spell = FindPreparedSpell(_actor, s.SpellId);
@@ -2156,6 +2190,28 @@ namespace Tests.Scenarios
                 if (inv.GeneralSlots[i] != null && inv.GeneralSlots[i].Id == itemId)
                     return i;
             return -1;
+        }
+
+        /// <summary>
+        /// The menu entry of <paramref name="className"/>'s block for <paramref name="spellId"/>: a spontaneous class's known
+        /// spell (a clone of the database spell), or an unused slot of that prepared class holding it; null when the block
+        /// has none (batch 15 step 7, SPL-011).
+        /// </summary>
+        private static SpellData FindSpellForClass(CharacterController a, string spellId, string className)
+        {
+            SpellcastingComponent sc = a.Spellcasting;
+            if (sc == null)
+                return null;
+            SpontaneousCastingData data = sc.GetSpontaneousData(className);
+            if (data != null)
+                return data.IsSpellKnownAtAnyLevel(spellId) ? SpellDatabase.GetSpell(spellId)?.Clone() : null;
+            if (sc.SpellSlots == null)
+                return null;
+            foreach (SpellSlot slot in sc.SpellSlots)
+                if (slot != null && !slot.IsUsed && slot.PreparedSpell != null && slot.PreparedSpell.SpellId == spellId
+                    && string.Equals(slot.CasterClassName, className, StringComparison.OrdinalIgnoreCase))
+                    return slot.PreparedSpell;
+            return null;
         }
 
         private static SpellData FindPreparedSpell(CharacterController a, string spellId)

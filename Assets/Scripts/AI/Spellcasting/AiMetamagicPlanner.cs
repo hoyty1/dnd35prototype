@@ -66,7 +66,9 @@ public static class AiMetamagicPlanner
     /// </summary>
     /// <param name="baseLevel">The spell's level for the caster's class (R5; batch 15 step 4, SPL-008: the level its
     /// class knows it at); SpellData.SpellLevel when negative.</param>
-    public static SpellData CandidateFor(SpellData spell, MetamagicData metamagic, int baseLevel = -1)
+    /// <param name="castingClass">The class the option was tested as (a multiclass caster's spontaneous class), carried in
+    /// SpellData.AiCastingClass so the cast spends that class; null for none.</param>
+    public static SpellData CandidateFor(SpellData spell, MetamagicData metamagic, int baseLevel = -1, string castingClass = null)
     {
         if (spell == null || metamagic == null || !metamagic.HasAnyMetamagic)
             return spell;
@@ -78,6 +80,7 @@ public static class AiMetamagicPlanner
         candidate.BaseSpellLevel = level;
         candidate.EffectiveSpellLevel = chosen.GetEffectiveSpellLevel(level);
         candidate.AppliedMetamagics = new List<MetamagicFeatId>(chosen.AppliedMetamagic);
+        candidate.AiCastingClass = castingClass;
         return candidate;
     }
 
@@ -88,7 +91,9 @@ public static class AiMetamagicPlanner
     /// (MetamagicSystem.ValidateMetamagicApplication: Quicken never on a spontaneous cast, PHB p.98; a feat that cannot
     /// modify the spell; the adjusted level at most 9th) and that the caster can pay for
     /// (SpellcastingComponent.CanCastWithMetamagic: a spell per day of the adjusted level), and that could matter now
-    /// (<see cref="CouldMatter"/>). Empty for a prepared caster (its metamagic is prepared) or one with no feat.
+    /// (<see cref="CouldMatter"/>). Empty for a prepared caster (its metamagic is prepared) or one with no feat. A caster
+    /// with two spontaneous classes, or a prepared class too, lists each spontaneous class's known spells, tested as that
+    /// class (PHB p.59; batch 15 step 7, SPL-011), each spell and option once.
     /// </summary>
     public static List<SpellData> SpontaneousCandidates(CharacterController caster, IList<CharacterController> all)
     {
@@ -100,9 +105,30 @@ public static class AiMetamagicPlanner
         if (feats == null || feats.Count == 0)
             return result;
 
+        // A multiclass caster's spontaneous classes each test their own spells per day (batch 15 step 7, SPL-011); a caster
+        // with one spontaneous class and no prepared class tests as before (no class named).
+        bool multiclass = sc.HasPreparedSlots || sc.SpontaneousClasses.Count > 1;
+        HashSet<string> seen = multiclass ? new HashSet<string>() : null;
+        foreach (SpontaneousCastingData data in sc.SpontaneousClasses)
+        {
+            if (data == null || data.SpellsKnownByLevel == null)
+                continue;
+            string castClass = multiclass ? data.CasterClassName : null;
+            if (AddSpontaneousCandidates(caster, all, sc, data, castClass, feats, seen, result))
+                return result;
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// Adds the metamagic candidates of one spontaneous class (<paramref name="data"/>; tested as
+    /// <paramref name="castClass"/> when it is given) to <paramref name="result"/>; true when the cap is reached.
+    /// </summary>
+    private static bool AddSpontaneousCandidates(CharacterController caster, IList<CharacterController> all, SpellcastingComponent sc,
+        SpontaneousCastingData data, string castClass, List<MetamagicFeatId> feats, HashSet<string> seen, List<SpellData> result)
+    {
         // Known spells from the highest level down, so the cap keeps the strongest spells' options (the review of step 28:
         // a long list of cantrips and 1st-level spells must not crowd out an Empowered Fireball).
-        SpontaneousCastingData data = sc.SpontaneousData;
         for (int knownLevel = data.SpellsKnownByLevel.Length - 1; knownLevel >= 0; knownLevel--)
         {
             List<string> known = data.GetKnownSpellsAtLevel(knownLevel);
@@ -113,25 +139,31 @@ public static class AiMetamagicPlanner
                 SpellData spell = SpellDatabase.GetSpell(id);
                 if (spell == null)
                     continue;
-                CastSource source = SpellCastRequest.AiSourceFor(caster, spell);
+                CastSource plainSource = castClass == null ? SpellCastRequest.AiSourceFor(caster, spell) : null;
                 foreach (MetamagicFeatId feat in feats)
                 {
-                    foreach (MetamagicData option in OptionsFor(feat, spell, sc, knownLevel))
+                    foreach (MetamagicData option in OptionsFor(feat, spell, sc, data, castClass, knownLevel))
                     {
+                        // A multiclass caster's option is validated against the source its cast will have: this class's
+                        // spell per day with this metamagic (a sorcerer's Quickened option is refused even when a wizard
+                        // slot holds the spell; the bard's Silent Spell ban reads the class; batch 15 step 7 review).
+                        CastSource source = plainSource ?? CastSource.ForSlot(sc, spell, option, castClass);
                         if (MetamagicSystem.ValidateMetamagicApplication(spell, option, caster.Stats, source) != null)
                             continue;
-                        if (!sc.CanCastWithMetamagic(spell, option))
+                        if (!sc.CanCastWithMetamagic(spell, option, castClass))
                             continue;
                         if (!CouldMatter(feat, caster, spell, option, all))
                             continue;
-                        result.Add(CandidateFor(spell, option, knownLevel));
+                        if (seen != null && !seen.Add(spell.SpellId + "|" + option.GetDisplayName() + "|" + option.HeightenToLevel))
+                            continue;
+                        result.Add(CandidateFor(spell, option, knownLevel, castClass));
                         if (result.Count >= MaxSpontaneousCandidates)
-                            return result;
+                            return true;
                     }
                 }
             }
         }
-        return result;
+        return false;
     }
 
     /// <summary>
@@ -139,15 +171,16 @@ public static class AiMetamagicPlanner
     /// with a spell per day left (the best save DC), and, with a globe on the field, the lowest level with a spell per day
     /// left that gets through every globe (PHB p.236, p.95). The levels between add only a smaller DC for the same costs.
     /// </summary>
-    private static IEnumerable<MetamagicData> OptionsFor(MetamagicFeatId feat, SpellData spell, SpellcastingComponent sc, int baseLevel)
+    private static IEnumerable<MetamagicData> OptionsFor(MetamagicFeatId feat, SpellData spell, SpellcastingComponent sc,
+        SpontaneousCastingData data, string castClass, int baseLevel)
     {
         if (feat == MetamagicFeatId.HeightenSpell)
         {
-            int top = Mathf.Min(MetamagicSystem.MaxSpellLevel, sc.SpontaneousData.GetHighestCastableLevel());
+            int top = Mathf.Min(MetamagicSystem.MaxSpellLevel, data.GetHighestCastableLevel());
             int highest = -1;
             for (int level = top; level > baseLevel; level--) // the level its class knows it at (R5)
             {
-                if (sc.HasSlotAtLevel(level)) // a spell per day the key score reaches (R2, CHR-116)
+                if (sc.HasSlotAtLevel(level, castClass)) // a spell per day the key score reaches (R2, CHR-116)
                 {
                     highest = level;
                     break;
@@ -161,7 +194,7 @@ public static class AiMetamagicPlanner
             {
                 for (int level = Mathf.Max(baseLevel + 1, globeBlocks + 1); level < highest; level++)
                 {
-                    if (sc.HasSlotAtLevel(level)) // a spell per day the key score reaches (R2, CHR-116)
+                    if (sc.HasSlotAtLevel(level, castClass)) // a spell per day the key score reaches (R2, CHR-116)
                     {
                         throughGlobes = level;
                         break;

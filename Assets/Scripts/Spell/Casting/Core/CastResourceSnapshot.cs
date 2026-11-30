@@ -26,6 +26,9 @@ internal sealed class CastResourceSnapshot
     // the legacy per-level array and paladin/ranger partial casters), so a
     // cancelled cast refunds every kind of caster alike (SPL-138 review).
     public int[] SpontaneousSlotsRemaining;
+    /// <summary>The spells per day of each further spontaneous class (SpellcastingComponent.SpontaneousClasses[1..]; a
+    /// Bard/Sorcerer, batch 15 step 7, SPL-011); null when the caster has one or none.</summary>
+    public List<int[]> OtherSpontaneousSlotsRemaining;
     public int[] LegacySlotsRemaining;
     public int[] PartialSlotsRemaining;
 

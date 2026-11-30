@@ -106,9 +106,15 @@ namespace Tests.Scenarios
 
             b = b
                 .Expect("The druid 5 has 5/4/3/2 slots: Table 3-8 plus a Wisdom bonus spell at 1st, 2nd and 3rd (PHB p.35, p.8)", FactIs("slots", "L0:5 L1:4 L2:3 L3:2"))
-                .Expect("Its prepared Call Lightning (a 3rd-level slot) is castable", FactIs("castable.has.call", true))
-                .Expect("It casts Call Lightning once", CastEvents("druid", SpellNames.CALL_LIGHTNING, 1))
-                .Expect("One 3rd-level slot is spent", FactIs("spent", "L3+1"));
+                .Expect("Its prepared Call Lightning (a 3rd-level slot) is castable", FactIs("castable.has.call", true));
+            // The AI-run druid may give the Call Lightning up for Summon Nature's Ally III (PHB p.35; batch 15 step 7,
+            // SPL-108): either spends the 3rd-level slot this scenario checks; the Ui druid casts Call Lightning.
+            b = ui
+                ? b.Expect("It casts Call Lightning once", CastEvents("druid", SpellNames.CALL_LIGHTNING, 1))
+                : b.Expect("It casts Call Lightning, or converts it into Summon Nature's Ally III, once",
+                    Expect.Count("cast", e => e.Str("by") == "druid"
+                        && (e.Str("spell") == SpellNames.CALL_LIGHTNING || e.Str("spell") == SpellNames.SUMMON_NATURES_ALLY_3), 1, 1));
+            b = b.Expect("One 3rd-level slot is spent", FactIs("spent", "L3+1"));
             if (ui)
                 b = b.Expect("The Ui cast ran", Expect.StepStatus("druid", 1, "Cast", 0, "done"));
             return b.Build();

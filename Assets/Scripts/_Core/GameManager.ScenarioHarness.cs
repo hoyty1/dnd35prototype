@@ -548,23 +548,38 @@ public partial class GameManager
     /// <summary>The spell menu callback, as if the player picked <paramref name="spell"/> with <paramref name="metamagic"/>.</summary>
     internal void Harness_SelectSpell(SpellData spell, MetamagicData metamagic)
     {
+        CombatUI?.BeginClassCast(null); // a plain menu entry names no class (no earlier step's class is left; batch 15 step 7)
         OnSpellSelectedWithMetamagic(spell, metamagic);
     }
 
     /// <summary>
-    /// The spell menu's Convert button for a cleric's prepared <paramref name="sacrificedSpellId"/> of
+    /// The spell menu callback for the entry of <paramref name="className"/>'s block (a multiclass caster's "Prepared" or
+    /// "Sorcerer (spontaneous)" entry, CombatUI.BeginClassCast; batch 15 step 7, SPL-011, SPL-159), as if the player picked
+    /// <paramref name="spell"/> there with <paramref name="metamagic"/>.
+    /// </summary>
+    internal void Harness_SelectSpellAsClass(SpellData spell, MetamagicData metamagic, string className)
+    {
+        CombatUI?.BeginClassCast(className);
+        OnSpellSelectedWithMetamagic(spell, metamagic);
+    }
+
+    /// <summary>
+    /// The spell menu's Convert button for a cleric's or druid's prepared <paramref name="sacrificedSpellId"/> of
     /// <paramref name="level"/>, then the metamagic panel's choice (<paramref name="metamagic"/>, null for none), as if the
-    /// player picked them: the cure or inflict spell of that level goes to the spell callback as a spontaneous conversion
-    /// (CombatUI.BeginSpontaneousConversion; batch 11 step 21). False when the caster has no such spell to convert.
+    /// player picked them: the class's conversion spell of that level (a cure or inflict spell, a summon nature's ally;
+    /// batch 15 step 7, SPL-108) goes to the spell callback as a spontaneous conversion
+    /// (CombatUI.BeginSpontaneousConversion; batch 11 step 21). The converting class is the button's
+    /// (SpellcastingComponent.ConversionClassForSacrifice). False when the caster has no such spell to convert.
     /// </summary>
     internal bool Harness_SelectSpontaneousConversion(CharacterController caster, int level, string sacrificedSpellId, MetamagicData metamagic)
     {
         SpellcastingComponent sc = caster != null ? caster.Spellcasting : null;
         SpellData sacrificed = SpellDatabase.GetSpell(sacrificedSpellId);
-        SpellData converted = sc != null ? sc.GetSpontaneousSpell(level) : null;
-        if (CombatUI == null || sacrificed == null || converted == null || !sc.CanConvertSpellToSpontaneous(sacrificed))
+        string conversionClass = sc != null && sacrificed != null ? sc.ConversionClassForSacrifice(sacrificed) : null;
+        SpellData converted = conversionClass != null ? sc.GetSpontaneousSpell(level, conversionClass) : null;
+        if (CombatUI == null || sacrificed == null || converted == null)
             return false;
-        CombatUI.BeginSpontaneousConversion(level, sacrificedSpellId);
+        CombatUI.BeginSpontaneousConversion(level, sacrificedSpellId, conversionClass);
         OnSpellSelectedWithMetamagic(converted, metamagic);
         return true;
     }

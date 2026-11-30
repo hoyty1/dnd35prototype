@@ -71,8 +71,8 @@ public class MetamagicModifier
 /// - PHB p.88 (Metamagic Feats: Wizards and Divine Spellcasters; Sorcerers and Bards; Spontaneous Casting and Metamagic
 ///   Feats): a prepared metamagic spell is cast in its normal casting time; a spontaneous caster, or a cleric converting
 ///   to a cure or inflict spell, takes a full-round action for a 1-action metamagic spell. The cast's source decides,
-///   not the caster's classes (delegated RAW reading 2026-10-14, RULES_COVERAGE 4.1; the source is still picked per
-///   caster, CastSource.SlotKindFor, SPL-159), and a free- or swift-action spell cast spontaneously with metamagic is a
+///   not the caster's classes (delegated RAW reading 2026-10-14, RULES_COVERAGE 4.1; the source is picked per spell by
+///   the class it is cast as, CastSource.SlotKindFor, batch 15 step 7, SPL-159), and a free- or swift-action spell cast spontaneously with metamagic is a
 ///   full-round action too (delegated RAW reading 2026-10-14). A longer casting time takes an extra full round, which
 ///   the game cannot express (SPL-167): it costs the full round.
 /// - PHB p.98 (Quicken Spell): a quickened spell is a free action; the feat cannot be applied to a spell cast
@@ -143,8 +143,9 @@ public static class MetamagicSystem
         }
 
         // PHB p.100 (Silent Spell, Special): a bard spell cannot be enhanced by Silent Spell. A bard spell is a spontaneous
-        // cast whose casting class is Bard (SpellSaveDCRules.ResolveCastingClass, the class its save DC uses; the source
-        // carries no class yet, SPL-159). Batch 11 step 28 review (2026-10-16), SPL-184 item 1 in part.
+        // cast whose casting class is Bard (the source's class, CastSource.CastingClass, batch 15 step 7; else
+        // SpellSaveDCRules.ResolveCastingClass, the class its save DC uses). Batch 11 step 28 review (2026-10-16), SPL-184
+        // item 1 in part.
         if (metamagic.Has(MetamagicFeatId.SilentSpell) && IsBardSpell(spell, casterStats, source))
             return RefusalNotApplicable;
 
@@ -175,7 +176,12 @@ public static class MetamagicSystem
         if (spell == null || casterStats == null || source == null || !source.IsSpontaneous
             || source.Kind == CastSourceKind.SpontaneousConversion)
             return false;
-        return string.Equals(SpellSaveDCRules.ResolveCastingClass(casterStats, spell), "Bard", System.StringComparison.OrdinalIgnoreCase);
+        // The class the cast is cast as when the source names it (a Bard/Sorcerer's sorcerer spell is not a bard spell;
+        // batch 15 step 7, SPL-011, SPL-159).
+        string castingClass = !string.IsNullOrWhiteSpace(source.CastingClass)
+            ? source.CastingClass
+            : SpellSaveDCRules.ResolveCastingClass(casterStats, spell);
+        return string.Equals(castingClass, "Bard", System.StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>

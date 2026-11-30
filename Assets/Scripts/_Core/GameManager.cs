@@ -9826,12 +9826,13 @@ public partial class GameManager : MonoBehaviour
     private void OnSpellSelectedWithMetamagic(SpellData spell, MetamagicData metamagic)
     {
         CharacterController pc = ActivePC;
-        if (pc == null) { ShowActionChoices(); return; }
+        if (pc == null) { CombatUI?.ClearSpontaneousCastState(); ShowActionChoices(); return; }
 
         // A flight turn casts only an Escape spell (D15, batch 13 step 20).
         string flightRefusal = FlightCastRefusal(pc, spell);
         if (flightRefusal != null)
         {
+            CombatUI?.ClearSpontaneousCastState(); // the entry's class and conversion end with the refused pick (batch 15 step 7)
             CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", flightRefusal + "."));
             ShowActionChoices();
             return;
@@ -9840,7 +9841,7 @@ public partial class GameManager : MonoBehaviour
         // The cast's own request and context (batch 11 step 4): a clone of the menu's spell with the metamagic's
         // pre-cast changes, the slot or cleric conversion it spends and fresh choices. Opening it ends any Ui cast the UI
         // left open, as the old reset list here overwrote its fields.
-        CastSource menuSource = BuildSpellMenuCastSource(pc, spell);
+        CastSource menuSource = BuildSpellMenuCastSource(pc, spell, metamagic);
 
         // The metamagic's and the casting action's rules before any targeting or placement (the cast core's Legality stage
         // tests them again; CastActionRules.Refusal, batch 11 steps 12 and 21): no Quicken on a spontaneous cast, only a
@@ -9935,22 +9936,27 @@ public partial class GameManager : MonoBehaviour
     /// <summary>
     /// The source of a spell-menu cast: a cleric's spontaneous conversion when the menu's Convert button was used (its
     /// level and sacrificed spell are copied from CombatUI once, here, and the menu's state is cleared, so it cannot
-    /// reach a later scroll, wand or spell cast), else the slot kind the shared rule gives the spell
-    /// (<see cref="CastSource.SlotKindFor"/>, also read by the metamagic panel and the NPC path).
+    /// reach a later scroll, wand or spell cast; the converting class is the button's, a cleric's or a druid's, batch 15
+    /// step 7), else the slot kind and the casting class the shared rule gives the spell (<see cref="CastSource.ForSlot"/>,
+    /// also read by the metamagic panel and the NPC path): the class of the menu entry the PC picked when it names one (a
+    /// multiclass caster's wizard or sorcerer entry, PHB p.59; SPL-011, SPL-159), cleared here too.
     /// </summary>
-    private CastSource BuildSpellMenuCastSource(CharacterController caster, SpellData spell)
+    private CastSource BuildSpellMenuCastSource(CharacterController caster, SpellData spell, MetamagicData metamagic)
     {
         var source = new CastSource();
+        string menuClass = CombatUI != null ? CombatUI.SelectedCastingClass : null;
         if (CombatUI != null && CombatUI.IsSpontaneousCast)
         {
             source.Kind = CastSourceKind.SpontaneousConversion;
             source.ConversionLevel = CombatUI.SpontaneousCastLevel;
             source.SacrificedSpellId = CombatUI.SpontaneousSacrificedSpellId;
+            source.CastingClass = CombatUI.SpontaneousConversionClass;
             CombatUI.ClearSpontaneousCastState();
         }
         else
         {
-            source.Kind = CastSource.SlotKindFor(caster != null ? caster.Spellcasting : null, spell);
+            source = CastSource.ForSlot(caster != null ? caster.Spellcasting : null, spell, metamagic, menuClass);
+            CombatUI?.ClearSpontaneousCastState();
         }
         return source;
     }

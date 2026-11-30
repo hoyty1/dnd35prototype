@@ -63,6 +63,33 @@ public static class SpontaneousCastingHelper
     }
 
     /// <summary>
+    /// The summon nature's ally of <paramref name="spellLevel"/>, a druid's conversion spell (PHB p.35: a druid may lose a
+    /// prepared spell to cast a summon nature's ally of the same level or lower; the game builds the same level only,
+    /// SPL-340; batch 15 step 7, SPL-108): I to IV (the game has no summon nature's ally V or higher yet, and no 0-level
+    /// one exists). Null otherwise.
+    /// </summary>
+    public static string GetSummonNaturesAllySpellId(int spellLevel)
+    {
+        switch (spellLevel)
+        {
+            case 1: return SpellNames.SUMMON_NATURES_ALLY_1;
+            case 2: return SpellNames.SUMMON_NATURES_ALLY_2;
+            case 3: return SpellNames.SUMMON_NATURES_ALLY_3;
+            case 4: return SpellNames.SUMMON_NATURES_ALLY_4;
+            default: return null;
+        }
+    }
+
+    /// <summary>The level of the summon nature's ally <paramref name="spellId"/> names (1-4), or -1 for any other spell.</summary>
+    public static int GetSummonNaturesAllyLevel(string spellId)
+    {
+        for (int level = 1; level <= 4; level++)
+            if (string.Equals(GetSummonNaturesAllySpellId(level), spellId, System.StringComparison.Ordinal))
+                return level;
+        return -1;
+    }
+
+    /// <summary>
     /// Get the display name for the spontaneous casting type.
     /// </summary>
     public static string GetDisplayName(SpontaneousCastingType type)

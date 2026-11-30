@@ -412,12 +412,26 @@ public partial class GameManager
     {
         if (req.Source != null && req.Source.Kind == CastSourceKind.SpontaneousConversion)
         {
+            string conversionClass = ConversionClassOfRequest(spellComp, req);
             bool withMetamagic = req.Metamagic != null && req.Metamagic.HasAnyMetamagic;
             return withMetamagic
-                ? spellComp.CanSpontaneousCast(SpellcastingComponent.SpellLevelForClass(req.Spell, "Cleric"), req.Metamagic) // R5
-                : spellComp.CanSpontaneousCast(req.Source.ConversionLevel);
+                ? spellComp.CanSpontaneousCast(SpellcastingComponent.SpellLevelForClass(req.Spell, conversionClass), req.Metamagic, conversionClass) // R5
+                : spellComp.CanSpontaneousCast(req.Source.ConversionLevel, null, conversionClass);
         }
-        return spellComp.CanCastWithMetamagic(req.Spell, req.Metamagic);
+        return spellComp.CanCastWithMetamagic(req.Spell, req.Metamagic, req.Source?.CastingClass);
+    }
+
+    /// <summary>
+    /// The class whose conversion a conversion request casts (batch 15 step 7, SPL-108): the source's class (the Convert
+    /// button's, the AI's), else the class whose conversion spell the request's spell is (a druid's summon nature's ally),
+    /// else the cleric, as before.
+    /// </summary>
+    private static string ConversionClassOfRequest(SpellcastingComponent spellComp, SpellCastRequest req)
+    {
+        string cls = req.Source?.CastingClass;
+        if (!string.IsNullOrWhiteSpace(cls))
+            return cls;
+        return spellComp?.ConversionClassOf(req.Spell) ?? "Cleric";
     }
 
     /// <summary>
@@ -427,7 +441,8 @@ public partial class GameManager
     private static string KeyScoreRefusalFor(SpellcastingComponent spellComp, SpellCastRequest req)
     {
         bool conversion = req.Source != null && req.Source.Kind == CastSourceKind.SpontaneousConversion;
-        return spellComp.KeyScoreRefusal(req.Spell, req.Metamagic, conversion, conversion ? req.Source.ConversionLevel : -1);
+        return spellComp.KeyScoreRefusal(req.Spell, req.Metamagic, conversion, conversion ? req.Source.ConversionLevel : -1,
+            conversion ? ConversionClassOfRequest(spellComp, req) : req.Source?.CastingClass);
     }
 
     /// <summary>The log line of a caster test's refusal (<see cref="CheckCastCasterLegality"/>).</summary>
@@ -1044,10 +1059,12 @@ public partial class GameManager
         bool isSpontaneous = !isDeliveringHeldCharge && sourceKind == CastSourceKind.SpontaneousConversion;
 
         // The slot to spend; 0-level spells spend a slot too (SPL-138). The spell's level is its casting class's (R5;
-        // batch 15 step 4, SPL-008): a conversion's cure spell its cleric level.
+        // batch 15 step 4, SPL-008): a conversion's spell its converting class's level (a cure spell's cleric level, a
+        // summon nature's ally's druid level; batch 15 step 7, SPL-108), any other spell its level for the class the
+        // source names (CastSource.CastingClass; SPL-159), else the class the shared rule picks (CastingClassFor).
         int castingLevel = sourceKind == CastSourceKind.SpontaneousConversion
-            ? SpellcastingComponent.SpellLevelForClass(spell, "Cleric")
-            : spellComp.GetCastingSpellLevel(spell);
+            ? SpellcastingComponent.SpellLevelForClass(spell, ConversionClassOfRequest(spellComp, req))
+            : spellComp.GetCastingSpellLevel(spell, req.Source?.CastingClass);
         int slotLevelToConsume = castingLevel;
         bool hasMetamagicApplied = metamagic != null && metamagic.HasAnyMetamagic;
         if (hasMetamagicApplied)

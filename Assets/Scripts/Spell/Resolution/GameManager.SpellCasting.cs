@@ -48,6 +48,8 @@ public partial class GameManager
         // so a scroll or wand cast of another caster, or a cancelled one, can never be spent here.
         CastContext cast = CurrentCast;
         CastSourceKind sourceKind = cast != null ? cast.Request.Source.Kind : CastSourceKind.PreparedSlot;
+        // The class the cast is cast as (PHB p.59; batch 15 step 7, SPL-011, SPL-159): the source's, else the spend picks it.
+        string castingClass = cast != null ? cast.Request.Source.CastingClass : null;
 
         // Scroll casts do not consume spell slots — the scroll IS the resource
         if (sourceKind == CastSourceKind.Scroll)
@@ -70,20 +72,23 @@ public partial class GameManager
         if (isSpontaneous)
         {
             // A cleric's conversion gives up a prepared spell of the cast's level, the adjusted level with metamagic (PHB
-            // p.32, p.88; batch 11 step 21, SPL-148): the named sacrifice of that level, else any convertible one.
+            // p.32, p.88; batch 11 step 21, SPL-148): the named sacrifice of that level, else any convertible one. A druid's
+            // conversion gives up its own prepared spell for a summon nature's ally the same way (PHB p.35; batch 15 step 7,
+            // SPL-108): the converting class is the source's, else the class whose conversion spell this is.
+            string conversionClass = !string.IsNullOrWhiteSpace(castingClass) ? castingClass : spellComp.ConversionClassOf(spell) ?? "Cleric";
             bool spentSpontaneous = !string.IsNullOrEmpty(spontaneousSacrificedSpellId)
-                ? spellComp.SpontaneousCastFromSpecificSpell(spontaneousSacrificedSpellId, hasMetamagicApplied ? slotLevelToConsume : spontaneousLevel)
+                ? spellComp.SpontaneousCastFromSpecificSpell(spontaneousSacrificedSpellId, hasMetamagicApplied ? slotLevelToConsume : spontaneousLevel, conversionClass)
                 : hasMetamagicApplied
-                    ? spellComp.SpontaneousCastFromSlot(SpellcastingComponent.SpellLevelForClass(spell, "Cleric"), metamagic) // R5
-                    : spellComp.SpontaneousCastFromSlot(spontaneousLevel);
+                    ? spellComp.SpontaneousCastFromSlot(SpellcastingComponent.SpellLevelForClass(spell, conversionClass), metamagic, conversionClass) // R5
+                    : spellComp.SpontaneousCastFromSlot(spontaneousLevel, null, conversionClass);
             MarkCastSpend(spellComp, spell, spentSpontaneous ? "spontaneous-slot" : "not-spent");
             return spentSpontaneous;
         }
 
         bool withMetamagic = hasMetamagicApplied && slotLevelToConsume > 0;
         bool spent = withMetamagic
-            ? spellComp.CastWizardSpellWithMetamagic(spell, metamagic)
-            : spellComp.CastSpellFromSlot(spell);
+            ? spellComp.CastWizardSpellWithMetamagic(spell, metamagic, castingClass)
+            : spellComp.CastSpellFromSlot(spell, castingClass);
         MarkCastSpend(spellComp, spell, !spent ? "not-spent" : withMetamagic ? "metamagic-slot" : "slot");
         return spent;
     }
@@ -6307,7 +6312,7 @@ public partial class GameManager
     /// </summary>
     /// <summary>
     /// The spell level of the entangled check's DC: the level on the casting class's list (PHB p.177, as the save DC
-    /// resolves it: the class of the slot spent, else the class lists), raised to the Heighten level of the cast's
+    /// resolves it: the open cast's class, else the class of the slot spent, else the class lists), raised to the Heighten level of the cast's
     /// metamagic or, when the cast carries none (an NPC cast, a prepared spell), of the spell's own prepared record
     /// (PHB p.95).
     /// </summary>
@@ -6319,7 +6324,10 @@ public partial class GameManager
         if (caster != null)
         {
             SpellcastingComponent spellComp = caster.Spellcasting;
-            string slotClass = spellComp != null ? spellComp.GetCastingClassForSpellDC(spell) : null;
+            // The open cast's class first (PHB p.59; batch 15 step 7), as the save DC reads it.
+            string requestClass = Instance != null ? CasterLevelRules.RequestCastingClass(Instance.OpenCastRequestFor(caster, spell)) : null;
+            string slotClass = !string.IsNullOrWhiteSpace(requestClass) ? requestClass
+                : spellComp != null ? spellComp.GetCastingClassForSpellDC(spell) : null;
             castingClass = !string.IsNullOrWhiteSpace(slotClass) ? slotClass : SpellSaveDCRules.ResolveCastingClass(caster.Stats, spell);
         }
         return SpellSaveDCRules.GetEffectiveSpellLevel(spell, castingClass, metamagic ?? spell.MetamagicDataRef);
@@ -6601,6 +6609,15 @@ public partial class GameManager
             snapshot.SpontaneousSlotsRemaining = spellComp.SpontaneousData?.SlotsRemaining != null
                 ? (int[])spellComp.SpontaneousData.SlotsRemaining.Clone()
                 : null;
+            // A second spontaneous class's spells per day (a Bard/Sorcerer; batch 15 step 7, SPL-011), by class order.
+            snapshot.OtherSpontaneousSlotsRemaining = null;
+            for (int i = 1; i < spellComp.SpontaneousClasses.Count; i++)
+            {
+                SpontaneousCastingData other = spellComp.SpontaneousClasses[i];
+                if (snapshot.OtherSpontaneousSlotsRemaining == null)
+                    snapshot.OtherSpontaneousSlotsRemaining = new List<int[]>();
+                snapshot.OtherSpontaneousSlotsRemaining.Add(other?.SlotsRemaining != null ? (int[])other.SlotsRemaining.Clone() : null);
+            }
             snapshot.LegacySlotsRemaining = spellComp.SlotsRemaining != null
                 ? (int[])spellComp.SlotsRemaining.Clone()
                 : null;
@@ -6719,6 +6736,11 @@ public partial class GameManager
             }
 
             RestoreSlotCounters(_pendingSpellcastSnapshot.SpontaneousSlotsRemaining, spellComp.SpontaneousData?.SlotsRemaining);
+            if (_pendingSpellcastSnapshot.OtherSpontaneousSlotsRemaining != null)
+            {
+                for (int i = 0; i < _pendingSpellcastSnapshot.OtherSpontaneousSlotsRemaining.Count && i + 1 < spellComp.SpontaneousClasses.Count; i++)
+                    RestoreSlotCounters(_pendingSpellcastSnapshot.OtherSpontaneousSlotsRemaining[i], spellComp.SpontaneousClasses[i + 1]?.SlotsRemaining);
+            }
             RestoreSlotCounters(_pendingSpellcastSnapshot.LegacySlotsRemaining, spellComp.SlotsRemaining);
             RestoreSlotCounters(_pendingSpellcastSnapshot.PartialSlotsRemaining, spellComp.PartialData?.SlotsRemaining);
         }

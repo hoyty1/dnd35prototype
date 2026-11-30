@@ -2520,6 +2520,7 @@ public class CombatUI : MonoBehaviour
         cancelBtn.onClick.AddListener(() =>
         {
             HideSpellSelection();
+            ClearSpontaneousCastState(); // no entry's class or conversion outlives a cancelled menu (batch 15 step 7)
             _onSpellCancelled?.Invoke();
         });
 
@@ -2573,9 +2574,59 @@ public class CombatUI : MonoBehaviour
         float spacing = 4f;
         float yOffset = 0f; // grows downward from top of content
 
-        bool isSpontaneous = spellComp.IsSpontaneousCaster && spellComp.SpontaneousData != null;
+        // A multiclass caster with a spontaneous class (a Wizard/Sorcerer, a Cleric/Sorcerer, a Bard/Sorcerer) gets one block
+        // per source: its prepared slots, then each spontaneous class's known spells, each entry naming the class it is
+        // cast as (PHB p.59: the player tracks which class a spell is cast as; batch 15 step 7, SPL-011, SPL-159). Any
+        // other caster gets the one list as before.
+        bool multiclassMenu = spellComp.IsSpontaneousCaster && spellComp.SpontaneousData != null
+            && (spellComp.HasPreparedSlots || spellComp.SpontaneousClasses.Count > 1);
+        if (!multiclassMenu)
+        {
+            bool isSpontaneousOnly = spellComp.IsSpontaneousCaster && spellComp.SpontaneousData != null;
+            BuildSpellMenuLevels(content, spellComp, isSpontaneousOnly ? spellComp.SpontaneousData : null, null,
+                isSpontaneousOnly && hasMetamagic, ref yOffset, headerHeight, buttonHeight, spacing);
+        }
+        else
+        {
+            if (spellComp.HasPreparedSlots)
+            {
+                CreateSpellSectionLabel(content, $"══ Prepared ({string.Join("/", spellComp.GetPreparedCasterClassNames())}) ══", yOffset, headerHeight, new Color(0.85f, 0.8f, 1f));
+                yOffset += headerHeight + spacing;
+                BuildSpellMenuLevels(content, spellComp, null, null, false, ref yOffset, headerHeight, buttonHeight, spacing,
+                    namePreparedClass: true);
+            }
+            foreach (SpontaneousCastingData data in spellComp.SpontaneousClasses)
+            {
+                if (data == null || !data.IsInitialized)
+                    continue;
+                CreateSpellSectionLabel(content, $"══ {data.CasterClassName} (spontaneous) ══", yOffset, headerHeight, new Color(0.85f, 0.8f, 1f));
+                yOffset += headerHeight + spacing;
+                BuildSpellMenuLevels(content, spellComp, data, data.CasterClassName, spellComp.HasAnyMetamagicFeat(),
+                    ref yOffset, headerHeight, buttonHeight, spacing);
+            }
+        }
+
+        // Set content height based on total spell list size
+        contentRT.sizeDelta = new Vector2(0, yOffset + spacing);
+
+        _spellSelectionPanel.SetActive(false);
+    }
+
+    /// <summary>
+    /// The spell menu's level sections for one source: a spontaneous class's known spells and spells per day
+    /// (<paramref name="spontaneous"/>), else the prepared slots (merged over the prepared classes). Each entry names
+    /// <paramref name="entryClass"/> as the class it is cast as (null: the shared rule picks it, CastSource.ForSlot). With
+    /// <paramref name="namePreparedClass"/> (a multiclass caster's Prepared block) each prepared row names the class of the
+    /// slot holding its spell (SpellcastingComponent.GetPreferredCastingClassForSpell), so a refused prepared slot is
+    /// refused, never paid from a spontaneous class's spells per day (batch 15 step 7 review).
+    /// </summary>
+    private void BuildSpellMenuLevels(GameObject content, SpellcastingComponent spellComp, SpontaneousCastingData spontaneous,
+        string entryClass, bool hasMetamagic, ref float yOffset, float headerHeight, float buttonHeight, float spacing,
+        bool namePreparedClass = false)
+    {
+        bool isSpontaneous = spontaneous != null;
         int highestLevel = isSpontaneous
-            ? spellComp.SpontaneousData.GetHighestKnownSpellLevel()
+            ? spontaneous.GetHighestKnownSpellLevel()
             : spellComp.GetHighestSlotLevel();
         bool usesSlotSystem = !isSpontaneous && spellComp.Stats != null &&
             (spellComp.Stats.IsWizard || spellComp.Stats.IsCleric || spellComp.Stats.HasClass("Druid")) &&
@@ -2590,7 +2641,7 @@ public class CombatUI : MonoBehaviour
             }
         }
 
-        Debug.Log($"[CombatUI] BuildSpellSelectionPanel: isSpontaneous={isSpontaneous}, highestLevel={highestLevel}, usesSlotSystem={usesSlotSystem}");
+        Debug.Log($"[CombatUI] BuildSpellSelectionPanel: isSpontaneous={isSpontaneous}{(entryClass != null ? " (" + entryClass + ")" : "")}, highestLevel={highestLevel}, usesSlotSystem={usesSlotSystem}");
 
         if (isSpontaneous) SpellDatabase.Init();
 
@@ -2603,15 +2654,15 @@ public class CombatUI : MonoBehaviour
             if (isSpontaneous)
             {
                 // Spontaneous caster: show all known spells at this level
-                var knownIds = spellComp.SpontaneousData.GetKnownSpellsAtLevel(level);
+                var knownIds = spontaneous.GetKnownSpellsAtLevel(level);
                 spellsAtLevel = new List<SpellData>();
                 foreach (string spellId in knownIds)
                 {
                     SpellData spell = SpellDatabase.GetSpell(spellId);
                     if (spell != null) spellsAtLevel.Add(spell);
                 }
-                slotsMax = spellComp.SpontaneousData.SlotsMax[level];
-                slotsRemaining = spellComp.SpontaneousData.SlotsRemaining[level];
+                slotsMax = spontaneous.SlotsMax[level];
+                slotsRemaining = spontaneous.SlotsRemaining[level];
             }
             else
             {
@@ -2635,7 +2686,7 @@ public class CombatUI : MonoBehaviour
             string depletedTag = isDepleted ? " [DEPLETED]" : "";
             Color headerColor = !isDepleted ? new Color(0.7f, 0.7f, 0.9f) : new Color(0.6f, 0.3f, 0.3f);
 
-            CreateSpellSectionLabel(content, $"\u2500\u2500 {levelName} ({slotInfo}){depletedTag} \u2500\u2500", yOffset, headerHeight, headerColor);
+            CreateSpellSectionLabel(content, $"── {levelName} ({slotInfo}){depletedTag} ──", yOffset, headerHeight, headerColor);
             yOffset += headerHeight + spacing;
 
             if (isDepleted)
@@ -2655,28 +2706,32 @@ public class CombatUI : MonoBehaviour
                     // Show count of available prepared slots for this spell (prepared casters only)
                     int preparedCount = usesSlotSystem ? spellComp.CountAvailablePreparedSpell(spell) : 0;
 
-                    // Check if this spell can be spontaneously converted (clerics only, non-domain)
-                    bool canConvert = !isSpontaneous && spellComp.CanConvertSpellToSpontaneous(spell);
+                    // Check if this spell can be spontaneously converted (a cleric's non-domain spell into a cure or
+                    // inflict spell, a druid's into a summon nature's ally; batch 15 step 7, SPL-108)
+                    bool canConvert = !isSpontaneous && spellComp.ConversionClassForSacrifice(spell) != null;
+
+                    string rowClass = entryClass;
+                    if (namePreparedClass && !isSpontaneous)
+                    {
+                        string slotClass = spellComp.GetPreferredCastingClassForSpell(spell);
+                        if (!string.IsNullOrWhiteSpace(slotClass))
+                            rowClass = slotClass;
+                    }
 
                     if (canConvert)
                     {
                         // Create a row with the spell button and a Convert button side by side
-                        CreateSpellButtonWithConvert(content, spell, yOffset, buttonHeight, spellComp, hasMetamagic, usesSlotSystem, preparedCount);
+                        CreateSpellButtonWithConvert(content, spell, yOffset, buttonHeight, spellComp, hasMetamagic, usesSlotSystem, preparedCount, rowClass);
                     }
                     else
                     {
                         // Standard spell button (full width)
-                        CreateSpellButton(content, spell, yOffset, buttonHeight, spellComp, hasMetamagic, usesSlotSystem, preparedCount);
+                        CreateSpellButton(content, spell, yOffset, buttonHeight, spellComp, hasMetamagic, usesSlotSystem, preparedCount, rowClass);
                     }
                     yOffset += buttonHeight + spacing;
                 }
             }
         }
-
-        // Set content height based on total spell list size
-        contentRT.sizeDelta = new Vector2(0, yOffset + spacing);
-
-        _spellSelectionPanel.SetActive(false);
     }
 
     /// <summary>
@@ -2710,7 +2765,7 @@ public class CombatUI : MonoBehaviour
     /// </summary>
     private void CreateSpellButton(GameObject parent, SpellData spell, float yOffset,
         float height, SpellcastingComponent spellComp, bool hasMetamagic,
-        bool usesSlotSystem = false, int preparedCount = 0)
+        bool usesSlotSystem = false, int preparedCount = 0, string entryClass = null)
     {
         // Determine color based on effect type
         Color btnColor;
@@ -2804,6 +2859,7 @@ public class CombatUI : MonoBehaviour
             SpellData capturedSpell = spell;
             btn.onClick.AddListener(() =>
             {
+                BeginClassCast(entryClass);
                 ShowMetamagicPanel(capturedSpell, spellComp);
             });
         }
@@ -2814,6 +2870,7 @@ public class CombatUI : MonoBehaviour
             MetamagicData capturedMeta = spell.MetamagicDataRef;
             btn.onClick.AddListener(() =>
             {
+                BeginClassCast(entryClass);
                 HideSpellSelection();
                 if (_onSpellSelectedWithMetamagic != null)
                     _onSpellSelectedWithMetamagic.Invoke(capturedSpell, capturedMeta);
@@ -2826,6 +2883,7 @@ public class CombatUI : MonoBehaviour
             SpellData capturedSpell = spell;
             btn.onClick.AddListener(() =>
             {
+                BeginClassCast(entryClass);
                 HideSpellSelection();
                 if (_onSpellSelectedWithMetamagic != null)
                     _onSpellSelectedWithMetamagic.Invoke(capturedSpell, null);
@@ -2836,14 +2894,14 @@ public class CombatUI : MonoBehaviour
     }
 
     /// <summary>
-    /// Creates a spell button with an adjacent "Convert to Cure/Inflict" button for clerics.
-    /// D&D 3.5e: Clerics can convert a specific prepared spell (except domain spells)
-    /// into a cure/inflict spell of the same level.
-    /// The spell button takes ~72% width; the convert button takes ~28% width.
+    /// Creates a spell button with adjacent Convert buttons, one per class that may give the spell up
+    /// (<see cref="ConversionClassesForSacrifice"/>): a cleric's prepared spell (except a domain spell) into a cure or
+    /// inflict spell of the same level (PHB p.32), a druid's into a summon nature's ally (PHB p.35).
+    /// The spell button takes ~72% width; the convert buttons share the other ~28%.
     /// </summary>
     private void CreateSpellButtonWithConvert(GameObject parent, SpellData spell, float yOffset,
         float height, SpellcastingComponent spellComp, bool hasMetamagic,
-        bool usesSlotSystem = false, int preparedCount = 0)
+        bool usesSlotSystem = false, int preparedCount = 0, string entryClass = null)
     {
         // Create a container row for both buttons
         GameObject rowObj = new GameObject($"SpellRow_{spell.SpellId}");
@@ -2938,6 +2996,7 @@ public class CombatUI : MonoBehaviour
             SpellData capturedSpell = spell;
             spellBtn.onClick.AddListener(() =>
             {
+                BeginClassCast(entryClass);
                 ShowMetamagicPanel(capturedSpell, spellComp);
             });
         }
@@ -2949,6 +3008,7 @@ public class CombatUI : MonoBehaviour
             MetamagicData capturedMeta = hasPreparedMetamagic ? spell.MetamagicDataRef : null;
             spellBtn.onClick.AddListener(() =>
             {
+                BeginClassCast(entryClass);
                 HideSpellSelection();
                 if (_onSpellSelectedWithMetamagic != null)
                     _onSpellSelectedWithMetamagic.Invoke(capturedSpell, capturedMeta);
@@ -2957,23 +3017,61 @@ public class CombatUI : MonoBehaviour
             });
         }
 
-        // === CONVERT BUTTON (right side, ~28% width) ===
-        bool isCure = spellComp.Stats.SpontaneousCasting == SpontaneousCastingType.Cure;
-        Color convertColor = isCure
-            ? new Color(0.2f, 0.45f, 0.25f, 1f)    // green for cure
-            : new Color(0.45f, 0.15f, 0.35f, 1f);   // dark purple for inflict
+        // === CONVERT BUTTONS (right side, ~28% width) ===
+        // One per class whose convertible slot holds the spell (batch 15 step 7 review: a Cleric/Druid whose cleric and
+        // druid slots both hold Cure Light Wounds may give up either, as the AI may, AiConversionPlanner): a cleric's into a
+        // cure or inflict spell (PHB p.32), a druid's into a summon nature's ally (PHB p.35; SPL-108).
+        List<string> conversionClasses = ConversionClassesForSacrifice(spellComp, spell);
+        if (conversionClasses.Count == 0)
+            conversionClasses.Add("Cleric");
+        float convertWidth = 0.28f / conversionClasses.Count;
+        for (int c = 0; c < conversionClasses.Count; c++)
+            CreateConvertButton(rowObj, spell, spellComp, conversionClasses[c],
+                0.72f + convertWidth * c, 0.72f + convertWidth * (c + 1));
+    }
+
+    /// <summary>
+    /// The classes that may give up their prepared <paramref name="spell"/> for a conversion, the Convert buttons of its row:
+    /// the cleric, then the druid (SpellcastingComponent.CanConvertSpellToSpontaneous). Empty when none may.
+    /// </summary>
+    private static List<string> ConversionClassesForSacrifice(SpellcastingComponent spellComp, SpellData spell)
+    {
+        var classes = new List<string>();
+        if (spellComp == null || spell == null)
+            return classes;
+        foreach (string cls in new[] { "Cleric", "Druid" })
+            if (spellComp.CanConvertSpellToSpontaneous(spell, cls))
+                classes.Add(cls);
+        return classes;
+    }
+
+    /// <summary>
+    /// One Convert button of a spell row: gives up the row's prepared <paramref name="spell"/> of
+    /// <paramref name="conversionClass"/> for that class's conversion spell (PHB p.32, p.35), between the anchors
+    /// <paramref name="xMin"/> and <paramref name="xMax"/> of the row.
+    /// </summary>
+    private void CreateConvertButton(GameObject rowObj, SpellData spell, SpellcastingComponent spellComp, string conversionClass,
+        float xMin, float xMax)
+    {
+        bool isSummon = string.Equals(conversionClass, "Druid", System.StringComparison.OrdinalIgnoreCase);
+        bool isCure = !isSummon && spellComp.Stats.SpontaneousCasting == SpontaneousCastingType.Cure;
+        Color convertColor = isSummon
+            ? new Color(0.35f, 0.45f, 0.15f, 1f)   // olive for a summon nature's ally
+            : isCure
+                ? new Color(0.2f, 0.45f, 0.25f, 1f)    // green for cure
+                : new Color(0.45f, 0.15f, 0.35f, 1f);   // dark purple for inflict
 
         // The row's slot level: a prepared metamagic slot's (an Extended Bless in a 2nd-level slot converts to the 2nd-level
-        // cure or inflict spell and gives up that slot, PHB p.32, p.88), else the spell's.
-        int conversionLevel = SpellcastingComponent.ConversionSlotLevel(spell);
-        SpellData spontSpell = spellComp.GetSpontaneousSpell(conversionLevel);
-        string convertLabel = isCure ? "⟳ Convert\nto Cure" : "⟳ Convert\nto Inflict";
+        // cure or inflict spell and gives up that slot, PHB p.32, p.88), else the spell's level for the converting class.
+        int conversionLevel = SpellcastingComponent.ConversionSlotLevel(spell, conversionClass);
+        SpellData spontSpell = spellComp.GetSpontaneousSpell(conversionLevel, conversionClass);
+        string convertLabel = isSummon ? "⟳ Convert\nto SNA" : isCure ? "⟳ Convert\nto Cure" : "⟳ Convert\nto Inflict";
 
-        GameObject convertBtnObj = new GameObject($"ConvertBtn_{spell.SpellId}");
+        GameObject convertBtnObj = new GameObject($"ConvertBtn_{spell.SpellId}_{conversionClass}");
         convertBtnObj.transform.SetParent(rowObj.transform, false);
         RectTransform convertBtnRT = convertBtnObj.AddComponent<RectTransform>();
-        convertBtnRT.anchorMin = new Vector2(0.72f, 0);
-        convertBtnRT.anchorMax = new Vector2(1, 1);
+        convertBtnRT.anchorMin = new Vector2(xMin, 0);
+        convertBtnRT.anchorMax = new Vector2(xMax, 1);
         convertBtnRT.offsetMin = new Vector2(1, 0);
         convertBtnRT.offsetMax = Vector2.zero;
 
@@ -3011,7 +3109,7 @@ public class CombatUI : MonoBehaviour
         convertBtn.onClick.AddListener(() =>
         {
             // Mark as spontaneous cast with the specific spell being sacrificed
-            BeginSpontaneousConversion(capturedLevel, capturedSacrificeId);
+            BeginSpontaneousConversion(capturedLevel, capturedSacrificeId, conversionClass);
             if (convertWithMetamagic)
             {
                 ShowMetamagicPanel(capturedSpontSpell, spellComp);
@@ -3047,12 +3145,31 @@ public class CombatUI : MonoBehaviour
     /// <paramref name="sacrificedSpellId"/> of <paramref name="level"/> (the Convert button; GameManager.BuildSpellMenuCastSource
     /// reads and clears it). The scenario harness calls it as the button does.
     /// </summary>
-    public void BeginSpontaneousConversion(int level, string sacrificedSpellId)
+    public void BeginSpontaneousConversion(int level, string sacrificedSpellId, string className = null)
     {
         _isSpontaneousCast = true;
         _spontaneousCastLevel = level;
         _spontaneousSacrificedSpellId = sacrificedSpellId;
+        _spontaneousConversionClass = className;
     }
+
+    /// <summary>
+    /// Marks the next spell selection as cast as <paramref name="className"/> (a multiclass caster's menu entry of that
+    /// class, PHB p.59: the player tracks which class a spell is cast as; batch 15 step 7, SPL-011, SPL-159):
+    /// GameManager.BuildSpellMenuCastSource reads and clears it. The scenario harness calls it as the entry does.
+    /// </summary>
+    public void BeginClassCast(string className)
+    {
+        _selectedCastingClass = className;
+    }
+
+    /// <summary>The casting class the last spell menu entry named (<see cref="BeginClassCast"/>), or null.</summary>
+    public string SelectedCastingClass => _selectedCastingClass;
+    private string _selectedCastingClass;
+
+    /// <summary>The class whose conversion the Convert button started (the cleric's or the druid's), or null for the cleric.</summary>
+    public string SpontaneousConversionClass => _spontaneousConversionClass;
+    private string _spontaneousConversionClass;
 
     /// <summary>Whether the last spell selection was a spontaneous cast.</summary>
     public bool IsSpontaneousCast => _isSpontaneousCast;
@@ -3072,6 +3189,8 @@ public class CombatUI : MonoBehaviour
         _isSpontaneousCast = false;
         _spontaneousCastLevel = -1;
         _spontaneousSacrificedSpellId = null;
+        _spontaneousConversionClass = null;
+        _selectedCastingClass = null;
     }
 
     // ========================================================================
@@ -3268,9 +3387,9 @@ public class CombatUI : MonoBehaviour
         backBtn.onClick.AddListener(() =>
         {
             if (_metamagicPanel != null) Destroy(_metamagicPanel);
-            // Backing out of a conversion's metamagic choice ends the conversion: the next pick is a plain spell.
-            if (_isSpontaneousCast)
-                ClearSpontaneousCastState();
+            // Backing out of the metamagic choice ends the conversion and the entry's class: the next pick names its own
+            // (batch 15 step 7).
+            ClearSpontaneousCastState();
         });
     }
 
@@ -3281,14 +3400,19 @@ public class CombatUI : MonoBehaviour
     /// </summary>
     private bool MetamagicPanelHasSlot(SpellcastingComponent spellComp, int effectiveLevel)
     {
-        return _isSpontaneousCast ? spellComp.HasConvertibleSlotAtLevel(effectiveLevel) : spellComp.HasSlotAtLevel(effectiveLevel);
+        return _isSpontaneousCast
+            ? spellComp.HasConvertibleSlotAtLevel(effectiveLevel, _spontaneousConversionClass)
+            : spellComp.HasSlotAtLevel(effectiveLevel, _selectedCastingClass);
     }
 
     /// <summary>The highest slot level the panel's caster can spend: a spell per day of a spontaneous caster, else a prepared slot.</summary>
     private int MetamagicPanelHighestSlotLevel(SpellcastingComponent spellComp)
     {
-        return !_isSpontaneousCast && spellComp.IsSpontaneousCaster && spellComp.SpontaneousData != null
-            ? spellComp.SpontaneousData.GetHighestCastableLevel()
+        // The menu entry's spontaneous class (batch 15 step 7, SPL-011), else the first one of a spontaneous caster.
+        SpontaneousCastingData spontaneous = _isSpontaneousCast ? null
+            : spellComp.GetSpontaneousData(_selectedCastingClass) ?? (spellComp.HasPreparedSlots ? null : spellComp.SpontaneousData);
+        return spontaneous != null
+            ? spontaneous.GetHighestCastableLevel()
             : spellComp.GetHighestSlotLevel();
     }
 
@@ -3449,13 +3573,13 @@ public class CombatUI : MonoBehaviour
         if (spell == null)
             return 0;
         if (_isSpontaneousCast)
-            return SpellcastingComponent.SpellLevelForClass(spell, "Cleric");
-        return spellComp != null ? spellComp.GetCastingSpellLevel(spell) : spell.SpellLevel;
+            return SpellcastingComponent.SpellLevelForClass(spell, string.IsNullOrWhiteSpace(_spontaneousConversionClass) ? "Cleric" : _spontaneousConversionClass);
+        return spellComp != null ? spellComp.GetCastingSpellLevel(spell, _selectedCastingClass) : spell.SpellLevel;
     }
 
     private bool MetamagicPanelCastIsSpontaneous(SpellcastingComponent spellComp, SpellData spell)
     {
-        return _isSpontaneousCast || CastSource.SlotKindFor(spellComp, spell) == CastSourceKind.SpontaneousSlot;
+        return _isSpontaneousCast || CastSource.SlotKindFor(spellComp, spell, null, _selectedCastingClass) == CastSourceKind.SpontaneousSlot;
     }
 
     private void UpdateMetamagicInfoText(SpellData spell, SpellcastingComponent spellComp)

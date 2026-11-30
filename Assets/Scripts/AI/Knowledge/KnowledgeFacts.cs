@@ -122,10 +122,14 @@ namespace DND35.AI.Knowledge
                         return true;
             if (sc.IsSpontaneousCaster)
             {
-                List<string> known = sc.SpontaneousData.GetAllKnownSpellIds();
-                for (int i = 0; known != null && i < known.Count; i++)
-                    if (IsHealingSpell(SpellDatabase.GetSpell(known[i])))
-                        return true;
+                // Every spontaneous class's known spells (a Bard/Sorcerer; batch 15 step 7, SPL-011).
+                foreach (SpontaneousCastingData data in sc.SpontaneousClasses)
+                {
+                    List<string> known = data != null ? data.GetAllKnownSpellIds() : null;
+                    for (int i = 0; known != null && i < known.Count; i++)
+                        if (IsHealingSpell(SpellDatabase.GetSpell(known[i])))
+                            return true;
+                }
             }
             return false;
         }

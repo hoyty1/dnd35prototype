@@ -61,6 +61,15 @@ public sealed class CastSource
     /// <summary>The SpellId of the prepared spell a cleric converts (SpontaneousConversion); null when none.</summary>
     public string SacrificedSpellId;
 
+    /// <summary>
+    /// The casting class the cast is cast as (PHB p.59: a multiclass caster tracks which class it casts a spell as; batch
+    /// 15 step 7, SPL-011, SPL-159): a prepared or spontaneous class whose slot or spell per day the cast spends, or, for a
+    /// <see cref="CastSourceKind.SpontaneousConversion"/>, the class that converts (the cleric's cure or inflict spell, the
+    /// druid's summon nature's ally). Null: the cast's spend picks it (SpellcastingComponent.CastingClassFor, the
+    /// conversion's class by its spell, SpellcastingComponent.ConversionClassOf).
+    /// </summary>
+    public string CastingClass;
+
     /// <summary>The F12 test panel's privileges (TestPanel kind only).</summary>
     public TestPanelBypass Bypass = TestPanelBypass.None;
 
@@ -77,7 +86,7 @@ public sealed class CastSource
     /// True when the spell is cast spontaneously (PHB p.88 and p.98): a spontaneous caster's spell per day, a cleric's
     /// cure or inflict conversion, or a hold of a spontaneous caster's spell. The source decides, not the caster's
     /// classes (delegated RAW reading 2026-10-14): MetamagicSystem makes such a metamagic cast a full-round action and
-    /// refuses Quicken Spell on it. The slot kind itself is still picked per caster (<see cref="SlotKindFor"/>, SPL-159).
+    /// refuses Quicken Spell on it. The slot kind is picked per spell (<see cref="SlotKindFor"/>; batch 15 step 7, SPL-159).
     /// </summary>
     public bool IsSpontaneous => Kind == CastSourceKind.SpontaneousSlot || Kind == CastSourceKind.SpontaneousConversion
                                  || (Kind == CastSourceKind.HeldChargeHold && HeldFromSpontaneousSlot);
@@ -88,13 +97,36 @@ public sealed class CastSource
     /// The slot kind a cast of <paramref name="spell"/> by the caster of <paramref name="spellComp"/> spends: the one
     /// helper the PC spell menu (GameManager.BuildSpellMenuCastSource), the metamagic panel (CombatUI) and the NPC path
     /// (SpellCastRequest.AiSourceFor) share, so all three agree on whether a cast is spontaneous (PHB p.88, p.98).
-    /// Today a caster with a spontaneous class casts every spell from its spells per day: the spell menu lists only
-    /// those and SpellcastingComponent spends there (SPL-011), so the answer is per caster and
-    /// <paramref name="spell"/> is not read yet. When SPL-011 dispatches on the chosen spell's casting class, this is the
-    /// place to return PreparedSlot for a prepared class's spell of a multiclass caster (SPL-159).
+    /// Decided by the spell, not by the caster's classes (batch 15 step 7, SPL-159): the class the cast is cast as
+    /// (<paramref name="castingClass"/> when the menu names it, else SpellcastingComponent.CastingClassFor with
+    /// <paramref name="metamagic"/>) is spontaneous or prepared; a Wizard/Sorcerer's prepared wizard spell is a
+    /// PreparedSlot cast, so it may be quickened and takes its normal casting time with metamagic (PHB p.88). With no class
+    /// that can cast it now, a caster with only spontaneous classes gives SpontaneousSlot, any other PreparedSlot.
     /// </summary>
-    public static CastSourceKind SlotKindFor(SpellcastingComponent spellComp, SpellData spell)
+    public static CastSourceKind SlotKindFor(SpellcastingComponent spellComp, SpellData spell, MetamagicData metamagic = null, string castingClass = null)
     {
-        return spellComp != null && spellComp.IsSpontaneousCaster ? CastSourceKind.SpontaneousSlot : CastSourceKind.PreparedSlot;
+        if (spellComp == null)
+            return CastSourceKind.PreparedSlot;
+        string cls = spellComp.CastingClassFor(spell, metamagic, castingClass);
+        if (string.IsNullOrWhiteSpace(cls))
+            cls = castingClass;
+        if (!string.IsNullOrWhiteSpace(cls))
+            return spellComp.IsSpontaneousCastingClass(cls) ? CastSourceKind.SpontaneousSlot : CastSourceKind.PreparedSlot;
+        return spellComp.IsSpontaneousCaster && !spellComp.HasPreparedSlots ? CastSourceKind.SpontaneousSlot : CastSourceKind.PreparedSlot;
+    }
+
+    /// <summary>
+    /// The source of a slot cast of <paramref name="spell"/> (a prepared slot or a spontaneous spell per day): its kind
+    /// (<see cref="SlotKindFor"/>) and the class it is cast as (<see cref="CastingClass"/>: <paramref name="castingClass"/>
+    /// when the menu names it, else the class SpellcastingComponent.CastingClassFor picks now, null when none can).
+    /// </summary>
+    public static CastSource ForSlot(SpellcastingComponent spellComp, SpellData spell, MetamagicData metamagic = null, string castingClass = null)
+    {
+        string cls = spellComp != null ? spellComp.CastingClassFor(spell, metamagic, castingClass) : null;
+        return new CastSource
+        {
+            Kind = SlotKindFor(spellComp, spell, metamagic, castingClass),
+            CastingClass = !string.IsNullOrWhiteSpace(castingClass) ? castingClass : cls
+        };
     }
 }

@@ -322,8 +322,9 @@ namespace Tests.Scenarios
                 if (slot != null && slot.Level >= 1 && slot.HasSpell && !slot.IsUsed && !slot.DisabledByNegativeLevel && !slot.LockedByImbue)
                     n++;
             if (sc.IsSpontaneousCaster)
-                for (int level = 1; level <= 9; level++)
-                    n += Math.Max(0, sc.SpontaneousData.GetSlotsRemaining(level));
+                foreach (SpontaneousCastingData data in sc.SpontaneousClasses) // every spontaneous class (batch 15 step 7, SPL-011)
+                    for (int level = 1; level <= 9 && data != null; level++)
+                        n += Math.Max(0, data.GetSlotsRemaining(level));
             return n;
         }
 

@@ -1217,10 +1217,10 @@ public class SpellTestingPanel : MonoBehaviour
         if (spellComp.IsSpontaneousCaster)
         {
             int lvl = effectiveLevel;
-            SpontaneousCastingData sd = spellComp.SpontaneousData;
-            if (lvl >= 0 && lvl < sd.SlotsRemaining.Length && sd.SlotsRemaining[lvl] < 1)
+            foreach (SpontaneousCastingData sd in spellComp.SpontaneousClasses) // every spontaneous class (SPL-011)
             {
-                sd.SlotsRemaining[lvl] = Mathf.Max(1, sd.SlotsMax[lvl]); // the next rest resets it to SlotsMax
+                if (sd != null && sd.SlotsRemaining != null && lvl >= 0 && lvl < sd.SlotsRemaining.Length && sd.SlotsRemaining[lvl] < 1)
+                    sd.SlotsRemaining[lvl] = Mathf.Max(1, sd.SlotsMax[lvl]); // the next rest resets it to SlotsMax
             }
         }
 

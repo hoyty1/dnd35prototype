@@ -4645,7 +4645,8 @@ public class AIService : MonoBehaviour
         var candidates = new List<SpellData>(castable);
         candidates.AddRange(AiMetamagicPlanner.SpontaneousCandidates(caster, allCombatants));
         // A cleric's spontaneous conversion (PHB p.32; CHR-070, batch 12 step 24): a cure or inflict spell it has not
-        // prepared, cast by giving up a prepared spell (AiConversionPlanner), after the prepared and metamagic candidates.
+        // prepared, cast by giving up a prepared spell (AiConversionPlanner), after the prepared and metamagic candidates;
+        // a druid's summon nature's ally the same way (PHB p.35; batch 15 step 7, SPL-108).
         candidates.AddRange(AiConversionPlanner.Candidates(caster, castable));
         if (candidates.Count == 0)
             return result;

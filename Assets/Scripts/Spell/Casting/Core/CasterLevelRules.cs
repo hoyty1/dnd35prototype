@@ -55,8 +55,9 @@ public static class CasterLevelRules
     }
 
     /// <summary>
-    /// The caster level of the cast <paramref name="req"/>: the item's caster level for a scroll or wand; otherwise the
-    /// caster's (<see cref="ForCreature"/>). At least 1.
+    /// The caster level of the cast <paramref name="req"/>: the item's caster level for a scroll or wand; else the caster
+    /// level of the class the source names (<see cref="RequestCastingClass"/>, PHB p.59); otherwise the caster's
+    /// (<see cref="ForCreature"/>). At least 1.
     /// </summary>
     public static int For(SpellCastRequest req)
     {
@@ -65,7 +66,32 @@ public static class CasterLevelRules
         int? itemCasterLevel = ItemCasterLevel(req.Source);
         if (itemCasterLevel.HasValue)
             return itemCasterLevel.Value;
+        // The class the cast is cast as, when its source names it (PHB p.59: the effect follows the casting class's level;
+        // batch 15 step 7, SPL-011, SPL-159), so the range and the effect agree before and after the Spend stage.
+        string requestClass = RequestCastingClass(req);
+        if (requestClass != null)
+            return ForStats(req.Caster.Stats, req.Spell, requestClass);
         return ForCreature(req.Caster, req.Spell);
+    }
+
+    /// <summary>
+    /// The class the cast <paramref name="req"/> is cast as when its source names one (PHB p.59; batch 15 step 7): the
+    /// source's <see cref="CastSource.CastingClass"/> (the PC menu's block, the AI's source, the Convert button's class),
+    /// for a conversion with none the class whose conversion spell the request's spell is
+    /// (SpellcastingComponent.ConversionClassOf). Null for an item source, or when the caster has no level in that class:
+    /// the readers then resolve the class as before (<see cref="CastingClassFor"/>). The caster level (<see cref="For"/>)
+    /// and the save DC (SpellSaveDCRules.Explain) read it, so both follow the class the cast spends.
+    /// </summary>
+    public static string RequestCastingClass(SpellCastRequest req)
+    {
+        if (req == null || req.Source == null || req.Source.IsItem || req.Caster == null || req.Caster.Stats == null)
+            return null;
+        string cls = req.Source.CastingClass;
+        if (string.IsNullOrWhiteSpace(cls) && req.Source.Kind == CastSourceKind.SpontaneousConversion && req.Caster.Spellcasting != null)
+            cls = req.Caster.Spellcasting.ConversionClassOf(req.Spell);
+        if (string.IsNullOrWhiteSpace(cls) || req.Caster.Stats.GetClassLevel(cls) <= 0)
+            return null;
+        return cls;
     }
 
     /// <summary>

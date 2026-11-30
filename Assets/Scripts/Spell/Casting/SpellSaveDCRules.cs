@@ -85,12 +85,21 @@ public static class SpellSaveDCRules
         => Explain(caster, spell, metamagic, castingClass).Total;
 
     /// <summary>
-    /// As <see cref="Explain(CharacterStats, SpellData, MetamagicData, string)"/>, with the casting class from
+    /// As <see cref="Explain(CharacterStats, SpellData, MetamagicData, string)"/>, with the casting class the open cast of
+    /// the spell names (CasterLevelRules.RequestCastingClass; batch 15 step 7), else from
     /// <see cref="SpellcastingComponent.GetCastingClassForSpellDC"/>: the class of the slot the caster spent on this
     /// spell, else of an unused prepared slot holding it, else the class lists.
     /// </summary>
     public static SpellSaveDCBreakdown Explain(CharacterController caster, SpellData spell, MetamagicData metamagic = null, string castingClass = null)
     {
+        if (string.IsNullOrWhiteSpace(castingClass) && caster != null && spell != null && spell.SaveDC <= 0)
+        {
+            // The open cast's class first (PHB p.59; batch 15 step 7): the class its source names, before and after the spend.
+            SpellCastRequest open = GameManager.Instance != null ? GameManager.Instance.OpenCastRequestFor(caster, spell) : null;
+            string requestClass = CasterLevelRules.RequestCastingClass(open);
+            if (!string.IsNullOrWhiteSpace(requestClass) && IsKeyAbilityClass(requestClass))
+                castingClass = requestClass;
+        }
         if (string.IsNullOrWhiteSpace(castingClass) && caster != null && spell != null && spell.SaveDC <= 0)
         {
             SpellcastingComponent spellComp = caster.Spellcasting;

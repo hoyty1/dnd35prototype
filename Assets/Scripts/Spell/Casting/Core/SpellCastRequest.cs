@@ -232,22 +232,29 @@ public sealed class SpellCastRequest
     /// The source of an NPC (AI-run) cast of <paramref name="spell"/>: a cleric's spontaneous conversion when the spell is
     /// the AI's conversion candidate (SpellData.AiConversionLevel, AiConversionPlanner: a cure or inflict spell the cleric
     /// has not prepared, cast by giving up the prepared spell the AI chose, PHB p.32; CHR-070), the same source the spell
-    /// menu's Convert button gives a PC's cast (GameManager.BuildSpellMenuCastSource); else the slot kind the PC spell menu
-    /// would give the same cast (<see cref="CastSource.SlotKindFor"/>). The AI's spell choice reads it to skip what the
+    /// menu's Convert button gives a PC's cast (GameManager.BuildSpellMenuCastSource), or a druid's summon nature's ally
+    /// conversion (PHB p.35; batch 15 step 7, SPL-108); else the slot kind and casting class the PC spell menu would give
+    /// the same cast (<see cref="CastSource.ForSlot"/>). The AI's spell choice reads it to skip what the
     /// casting-action rules refuse (CastActionRules, AIService.SelectSpell).
     /// </summary>
     public static CastSource AiSourceFor(CharacterController caster, SpellData spell)
     {
+        SpellcastingComponent spellComp = caster != null ? caster.Spellcasting : null;
         if (spell != null && spell.AiConversionLevel >= 0)
         {
             return new CastSource
             {
                 Kind = CastSourceKind.SpontaneousConversion,
                 ConversionLevel = spell.AiConversionLevel,
-                SacrificedSpellId = spell.AiConversionSacrificeId
+                SacrificedSpellId = spell.AiConversionSacrificeId,
+                // The converting class by the spell: a druid's summon nature's ally, a cleric's cure or inflict (batch 15 step 7).
+                CastingClass = spellComp != null ? spellComp.ConversionClassOf(spell) : null
             };
         }
-        return new CastSource { Kind = CastSource.SlotKindFor(caster != null ? caster.Spellcasting : null, spell) };
+        // The class the cast is cast as and its slot kind, by the spell and the metamagic the cast carries (batch 15 step 7,
+        // SPL-011, SPL-159).
+        // A metamagic candidate tested as one class of a multiclass caster casts as that class (SpellData.AiCastingClass).
+        return CastSource.ForSlot(spellComp, spell, AiMetamagicFor(spell), spell != null ? spell.AiCastingClass : null);
     }
 
     /// <summary>

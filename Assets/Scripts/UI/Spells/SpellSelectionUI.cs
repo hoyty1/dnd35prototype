@@ -638,7 +638,8 @@ public class SpellSelectionUI : MonoBehaviour
 
         // Determine how many new spells can be learned by comparing
         // current known counts vs the new level's max known counts.
-        SpontaneousCastingData spontData = _levelUpSpellcasting.SpontaneousData;
+        // The class that levelled up (a Bard/Sorcerer learns each class's spells; batch 15 step 7, SPL-011).
+        SpontaneousCastingData spontData = _levelUpSpellcasting.GetSpontaneousData(_className) ?? _levelUpSpellcasting.SpontaneousData;
         int totalNewSpells = 0;
         _levelUpAvailableSpellLevels.Clear();
         _levelUpMaxSpellLevel = 0;
