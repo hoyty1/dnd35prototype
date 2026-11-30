@@ -5,6 +5,7 @@
 // Implements 18 spells required for Phase 1 staff completion.
 // All spells follow D&D 3.5e PHB/DMG/MM core rules ONLY.
 // ============================================================================
+using DND35.AI.Profiles;
 using DND35e.Identifiers;
 using System.Collections.Generic;
 using System.Text;
@@ -566,113 +567,189 @@ public partial class GameManager
     }
 
     // ================================================================
-    //  INSECT PLAGUE — PHB p.244 (Saving Throw None, SR No; the swarms are
-    //  locust swarms, MM p.239). 1 swarm per 3 CL (max 6).
-    //  Each swarm: 2d6 swarm damage and its distraction (Fort DC 12 or
-    //  nauseated 1 round, MM p.239), the locust swarm's own DC, not the
-    //  caster's spell DC. Duration: 1 min/level.
-    //  The summoned locust swarms' damage is a swarm attack (MM p.316), so
-    //  damage reduction applies (owner interpretation 2026-10-11, SPL-004).
-    //  Not modelled: stationary swarms that deal damage each round for the
-    //  duration (the damage lands once, at casting), and distraction's
-    //  living, vulnerable creatures only (SPL-136, CRE-060).
+    //  INSECT PLAGUE — PHB p.244-245 (Conjuration (Summoning); Saving Throw
+    //  None, SR No). Summons one locust swarm (MM p.239) per three caster
+    //  levels, at most six, in one contiguous group that may share other
+    //  creatures' squares; the swarms stay put for 1 min./level and attack
+    //  any creature in their squares (batch 15 step 18, R16, SPL-136).
     // ================================================================
 
-    private bool TryResolveInsectPlagueSpell(
-        CharacterController caster,
-        SpellData spell,
-        List<CharacterController> targets,
-        HashSet<Vector2Int> aoeCells,
-        out string log)
+    /// <summary>
+    /// Insect Plague (PHB p.244-245; batch 15 step 18, R16, SPL-136), the area handler of every cast of it, PC or NPC:
+    /// summons <see cref="InsectPlagueRules.SwarmCount"/> real locust swarms (MM p.239) on the squares
+    /// <see cref="InsectPlagueRules.SwarmSquares"/> gives from the aimed square (the aim's one square: the spell is a
+    /// one-square placement, the first swarm's square), each within the spell's range and the caster's line of effect at
+    /// the cast's caster level (<see cref="SummonPlacementRefusal"/>; a swarm may share a creature's square, MM p.315).
+    /// Each swarm is spawned as a summon spell's creature (<see cref="SpawnSummonedCreature"/>: the caster's side, its
+    /// Augment Summoning as Summon Swarm's swarm takes it), uncontrolled (<c>IndiscriminateSwarmAI</c>: it attacks any
+    /// creature in its square, friend or foe), joins the initiative after the caster and lasts 1 min./level (the summon
+    /// tracker). On its turn it stays where it is (<see cref="InsectPlagueRules.IsStationarySwarmSpell"/>) and deals its
+    /// swarm damage and distraction to the creatures in its square (AIService.ApplySwarmDamageToOccupants, MM p.316), so a
+    /// creature that stays in a swarm is attacked every round and one that leaves is not pursued. The spell itself deals
+    /// no damage. Delegated RAW reading 2026-11-30 (RULES_COVERAGE 4.1, R16): the swarms act on their own turns right
+    /// after the caster, as every summoned creature does, and the caster's Augment Summoning applies to them (PHB p.89:
+    /// any summon spell; Insect Plague is Conjuration (Summoning)). Before batch 15 step 18 the handler dealt one 2d6 and one distraction save to each creature in a 40-ft.
+    /// burst at casting and created no swarm (SPL-136). The swarms' arrangement beyond the first square is fixed
+    /// (SPL-353).
+    /// </summary>
+    private bool TryResolveInsectPlagueSpell(SpellCastRequest req, out string log)
     {
         log = string.Empty;
+        CharacterController caster = req != null ? req.Caster : null;
+        SpellData spell = req != null ? req.Spell : null;
         if (caster == null || caster.Stats == null || spell == null)
             return false;
         if (!string.Equals(spell.SpellId, SpellNames.INSECT_PLAGUE, StringComparison.Ordinal))
             return false;
 
-        int casterLevel = SpellCastingHelper.GetEffectiveCasterLevel(caster, spell);
-        int numSwarms = Mathf.Clamp(casterLevel / 3, 1, 6);
+        int casterLevel = CasterLevelRules.For(req);
+        int numSwarms = InsectPlagueRules.SwarmCount(casterLevel);
         int durationRounds = SpellCastingHelper.CalculateDuration(spell, casterLevel);
-        // The nausea is the locust swarm's distraction (Ex, MM p.239), not part of the spell (PHB p.244: Saving
-        // Throw None): the swarm's own DC from its template (read only), as a real locust swarm uses it (AIService).
-        NPCDefinition locustSwarm = NPCDatabase.Get("locust_swarm");
-        int saveDc = locustSwarm != null && locustSwarm.SwarmTraits != null && locustSwarm.SwarmTraits.DistractionDC > 0
-            ? locustSwarm.SwarmTraits.DistractionDC
-            : 12;
+        int rangeSquares = Mathf.Max(1, CasterLevelRules.RangeSquares(req));
 
         var sb = new StringBuilder();
         sb.AppendLine("═══════════════════════════════════");
         sb.AppendLine($"🦗 {caster.Stats.CharacterName} casts Insect Plague!");
-        sb.AppendLine($"  School: Conjuration (Summoning) | Level: 5 | {numSwarms} swarm(s)");
-        sb.AppendLine($"  Damage: 2d6 per swarm | Distraction: Fort DC {saveDc} or nauseated 1 round");
-        sb.AppendLine($"  Duration: {durationRounds} rounds | No SR for swarm damage");
-        sb.AppendLine();
+        sb.AppendLine($"  School: Conjuration (Summoning) | Level: {spell.SpellLevel} | Caster level {casterLevel}: {numSwarms} locust swarm(s)");
+        sb.AppendLine($"  Duration: {durationRounds} rounds | The swarms stay where they appear and attack any creature in their squares");
 
-        if (targets == null || targets.Count == 0)
+        Vector2Int? aimed = null;
+        if (req.Aim != null && req.Aim.Cells != null)
         {
-            sb.AppendLine($"  No creatures in swarm area.");
-        }
-        else
-        {
-            foreach (CharacterController target in targets)
+            foreach (Vector2Int cell in req.Aim.Cells)
             {
-                if (target == null || target.Stats == null || target.Stats.IsDead) continue;
-                sb.AppendLine($"  --- {target.Stats.CharacterName} ---");
-
-                // Swarm damage: 2d6 (no save, no SR). It is the summoned locust swarm's attack, not a variable effect of the
-                // spell, so Empower and Maximize do not change it (delegated RAW reading 2026-10-14, batch 11 step 19: PHB
-                // p.93 raises the spell's own numbers, and the owner interpretation of 2026-10-11 below treats this damage
-                // as the creatures' attack; the number of swarms, 1 per three levels, has no die).
-                int swarmDmg = DiceRoller.D6() + DiceRoller.D6();
-
-                // Owner interpretation 2026-10-11 (SPL-004): the plague's locust swarms are summoned creatures
-                // (Conjuration (Summoning), PHB p.244), so their damage is a nonmagical swarm attack that damage
-                // reduction reduces (MM p.316), like a summoned monster's natural attacks; MM p.307's rule that DR
-                // does not stop spells covers a spell's own effect, not the creatures it summons.
-                int hpBefore = target.Stats.CurrentHP;
-                DamageResolutionResult dealt = DealDamage(target, swarmDmg, DamagePackets.CreatureAttack(spell.Name + " locust swarm", DamageType.Piercing));
-                int hpAfter = target.Stats.CurrentHP;
-
-                sb.AppendLine($"  🦗 Swarm damage: 2d6 = {swarmDmg}{(dealt.FinalDamage != swarmDmg ? $" → {dealt.FinalDamage}" : "")}{DescribeMitigation(dealt)}");
-                sb.AppendLine($"  {target.Stats.CharacterName}: {hpBefore} → {hpAfter} HP");
-
-                if (target.Stats.IsDead)
-                {
-                    sb.AppendLine($"  💀 {target.Stats.CharacterName} has been slain!");
-                    sb.AppendLine();
-                    continue;
-                }
-
-                // Distraction (MM p.239): an extraordinary ability of the swarm, so not a save against a spell
-                var saveResult = SpellSaveResolver.RollSave(target, SaveType.Fortitude, saveDc, SaveContext.None);
-                saveResult.AppendToLog(sb, "SAVED", "NAUSEATED");
-
-                if (!saveResult.Saved)
-                {
-                    if (_conditionService != null)
-                    {
-                        _conditionService.ApplyCondition(
-                            target,
-                            CombatConditionType.Nauseated,
-                            1,
-                            source: caster,
-                            sourceNameOverride: spell.Name,
-                            sourceCategory: "Spell",
-                            sourceId: spell.SpellId);
-                    }
-                    else
-                    {
-                        target.ApplyCondition(CombatConditionType.Nauseated, 1, caster.Stats.CharacterName);
-                    }
-                }
-                sb.AppendLine();
+                aimed = cell;
+                break;
             }
         }
+
+        List<Vector2Int> squares = aimed.HasValue
+            ? InsectPlagueRules.SwarmSquares(aimed.Value, numSwarms,
+                sq => CanHoldInsectPlagueSwarm(caster, sq, rangeSquares),
+                sq => IsHeldByCasterSide(caster, sq))
+            : new List<Vector2Int>();
+
+        if (squares.Count == 0)
+        {
+            // The Legality stage refuses such an aim before the slot is spent (CheckSummonPlacementLegality); this is a
+            // safety net for a square that changed between the legality test and the resolution.
+            string why = aimed.HasValue
+                ? DescribeSummonPlacementRefusal(InsectPlagueSquareRefusal(caster, aimed.Value, rangeSquares) ?? "summon-out-of-range")
+                : "no square was aimed";
+            sb.AppendLine($"  No swarm can appear there ({why}): the spell is spent.");
+            sb.Append("═══════════════════════════════════");
+            log = sb.ToString();
+            return true;
+        }
+
+        NPCDefinition baseDef = NPCDatabase.Get(InsectPlagueRules.LocustSwarmNpcId);
+        if (baseDef == null)
+        {
+            Debug.LogError($"[InsectPlague] Missing NPC definition '{InsectPlagueRules.LocustSwarmNpcId}'.");
+            sb.AppendLine("  The locust swarm could not be summoned.");
+            sb.Append("═══════════════════════════════════");
+            log = sb.ToString();
+            return true;
+        }
+
+        int placed = 0;
+        for (int i = 0; i < squares.Count; i++)
+        {
+            var option = new SummonMonsterOption
+            {
+                DisplayName = squares.Count > 1 ? $"{baseDef.Name} {i + 1}" : baseDef.Name,
+                NpcDefinitionId = InsectPlagueRules.LocustSwarmNpcId,
+                TemplateId = null
+            };
+            CharacterController swarm = SpawnSummonedCreature(caster, squares[i], option);
+            if (swarm == null)
+                continue;
+
+            ReplaceRuntimeAIProfile(swarm, CreateRuntimeAIProfile<IndiscriminateSwarmAI>());
+            swarm.EnemyUseCoupDeGraceOverride = false;
+            // Uncontrolled: it attacks any creature in its square, the caster's side included (PHB p.244).
+            swarm.SetControllable(false);
+            InsertIntoInitiative(swarm, caster);
+            RegisterActiveSummon(swarm, caster, spell.SpellId, durationRoundsOverride: durationRounds);
+            placed++;
+            sb.AppendLine($"  🦗 {swarm.Stats.CharacterName} appears at ({squares[i].x}, {squares[i].y}){DescribeSwarmSquareOccupants(swarm, squares[i])}");
+        }
+
+        if (placed < numSwarms)
+            sb.AppendLine($"  Only {placed} of {numSwarms} swarm(s) found a square in range and in line of effect.");
+        UpdateAllStatsUI();
 
         sb.Append("═══════════════════════════════════");
         log = sb.ToString();
         return true;
+    }
+
+    /// <summary>
+    /// Whether an Insect Plague swarm of <paramref name="caster"/> may appear on <paramref name="square"/>
+    /// (<see cref="InsectPlagueSquareRefusal"/> is null).
+    /// </summary>
+    private bool CanHoldInsectPlagueSwarm(CharacterController caster, Vector2Int square, int rangeSquares)
+        => InsectPlagueSquareRefusal(caster, square, rangeSquares) == null;
+
+    /// <summary>
+    /// Why an Insect Plague swarm of <paramref name="caster"/> may not appear on <paramref name="square"/>, or null: off the
+    /// grid, beyond <paramref name="rangeSquares"/> or out of the caster's line of effect (<see cref="SummonPlacementRefusal"/>
+    /// with no room test: a swarm may share a creature's square, MM p.315), or already a living swarm's square
+    /// (<see cref="InsectPlagueRules.ReasonSquareHoldsSwarm"/>: the game puts one swarm on a square). The cast core's
+    /// Legality stage tests the aimed square with it (CheckSummonPlacementLegality, for the PC's click and the AI's aim
+    /// alike, before the slot is spent) and the handler every square it fills.
+    /// </summary>
+    internal string InsectPlagueSquareRefusal(CharacterController caster, Vector2Int square, int rangeSquares)
+    {
+        string reason = SummonPlacementRefusal(caster, square, rangeSquares, 0);
+        if (reason != null)
+            return reason;
+        SquareCell cell = Grid != null ? Grid.GetCell(square) : null;
+        if (cell == null)
+            return "summon-out-of-range";
+        IReadOnlyList<CharacterController> occupants = cell.Occupants;
+        for (int i = 0; i < occupants.Count; i++)
+        {
+            CharacterController o = occupants[i];
+            if (o != null && o.Stats != null && !o.Stats.IsDead && o.Stats.IsSwarm)
+                return InsectPlagueRules.ReasonSquareHoldsSwarm;
+        }
+        return null;
+    }
+
+    /// <summary>Whether a living creature of <paramref name="caster"/>'s side (the caster or an ally) stands on <paramref name="square"/>.</summary>
+    private bool IsHeldByCasterSide(CharacterController caster, Vector2Int square)
+    {
+        SquareCell cell = Grid != null ? Grid.GetCell(square) : null;
+        if (cell == null)
+            return false;
+        IReadOnlyList<CharacterController> occupants = cell.Occupants;
+        for (int i = 0; i < occupants.Count; i++)
+        {
+            CharacterController o = occupants[i];
+            if (o == null || o.Stats == null || o.Stats.IsDead)
+                continue;
+            if (o == caster || TeamUtility.IsAlly(caster, o))
+                return true;
+        }
+        return false;
+    }
+
+    /// <summary>The " on X, Y" note of the other creatures sharing a new swarm's square, or empty.</summary>
+    private string DescribeSwarmSquareOccupants(CharacterController swarm, Vector2Int square)
+    {
+        SquareCell cell = Grid != null ? Grid.GetCell(square) : null;
+        if (cell == null)
+            return string.Empty;
+        var names = new List<string>();
+        IReadOnlyList<CharacterController> occupants = cell.Occupants;
+        for (int i = 0; i < occupants.Count; i++)
+        {
+            CharacterController o = occupants[i];
+            if (o != null && o != swarm && o.Stats != null && !o.Stats.IsDead)
+                names.Add(o.Stats.CharacterName);
+        }
+        return names.Count > 0 ? " on " + string.Join(", ", names) : string.Empty;
     }
 
     // ================================================================

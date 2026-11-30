@@ -459,7 +459,7 @@ public partial class GameManager
             ctx => Claim(gm.TryResolveMassSuggestionSpell(ctx.Request.Caster, ctx.Request.Spell, ctx.Request.Aim.AreaTargets, ctx.Request.Aim.Cells, out string log), log),
             SpellNames.MASS_SUGGESTION);
         Add(nameof(TryResolveInsectPlagueSpell), "InsectPlague",
-            ctx => Claim(gm.TryResolveInsectPlagueSpell(ctx.Request.Caster, ctx.Request.Spell, ctx.Request.Aim.AreaTargets, ctx.Request.Aim.Cells, out string log), log),
+            ctx => Claim(gm.TryResolveInsectPlagueSpell(ctx.Request, out string log), log),
             SpellNames.INSECT_PLAGUE);
         Add(nameof(TryResolveWallOfThornsSpell), "WallOfThorns",
             ctx => Claim(gm.TryResolveWallOfThornsSpell(ctx.Request.Caster, ctx.Request.Spell, ctx.Request.Aim.AreaTargets, ctx.Request.Aim.Cells, out string log), log),

@@ -307,6 +307,18 @@ public class AIService : MonoBehaviour
             yield break;
         }
 
+        // ── A stationary summon (Insect Plague's locust swarms, PHB p.244; batch 15 step 18 review, SPL-136) ──
+        // It stays where it was summoned and pursues no one, so it neither searches nor picks a target: before the target
+        // search below (which drops unseen, sanctuaried or sphere-enclosed foes and would send it searching), it only deals
+        // its swarm damage and distraction to every creature in its square, automatically (MM p.316: no attack roll, so
+        // concealment and invisibility do not matter). The shared movement legality refuses its voluntary movement too
+        // (MovementService.CanStartMovement), for every controller.
+        if (_gameManager.IsStationarySummon(npc) && GetProfile(npc) is SwarmAI stationarySwarm)
+        {
+            yield return _gameManager.StartCoroutine(ExecuteSwarmTurn(npc, stationarySwarm, stationarySwarm is IndiscriminateSwarmAI));
+            yield break;
+        }
+
         // ── Prone at the turn start (batch 14 step 13, D5, C8) ──
         // Standing up is a move action that provokes (PHB p.141, Table 8-2; CMB-074), crawling 5 feet a move action that
         // provokes (PHB p.142), and nothing makes a prone creature stand: the Role's AIProfile.ChooseProneStart decides. By
@@ -3255,6 +3267,18 @@ public class AIService : MonoBehaviour
         if (_gameManager == null || swarm == null || swarm.Stats == null || profile == null)
             yield break;
 
+        // An Insect Plague swarm stays where it was summoned and pursues no one (PHB p.244; batch 15 step 18, SPL-136): it
+        // only deals its damage and distraction to the creatures in its square, as every swarm does at the end of its move.
+        if (_gameManager.IsStationarySummon(swarm))
+        {
+            if (CombatEnded() || !swarm.CanTakeTurnActions())
+                yield break;
+            _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{swarm.Stats.CharacterName} stays where it was summoned and swarms over its square."));
+            yield return CombatPacing.Wait(0.3f);
+            yield return _gameManager.StartCoroutine(ApplySwarmDamageToOccupants(swarm, indiscriminate));
+            yield break;
+        }
+
         List<CharacterController> candidates = BuildSwarmTargetCandidates(swarm, indiscriminate);
         CharacterController target = profile.ResolveTarget(swarm, candidates);
 
@@ -3355,8 +3379,9 @@ public class AIService : MonoBehaviour
                 if (victim == null || victim == swarm || victim.Stats == null || victim.Stats.IsDead)
                     continue;
 
-                // Swarms only damage creatures sharing their space
-                if (victim.GridPosition != swarmPos)
+                // A swarm damages every creature whose space it occupies (MM p.316): any square of the creature's space, not
+                // only its anchor, so a Large creature with a swarm on any of its four squares is hit (batch 15 step 18 review).
+                if (victim.GridPosition != swarmPos && !victim.GetOccupiedSquares().Contains(swarmPos))
                     continue;
 
                 // Skip friendly creatures unless this is an indiscriminate swarm

@@ -527,6 +527,12 @@ public class MovementService : MonoBehaviour
         if (actor.Stats.MovementBlockedByCondition)
             return Legality.Refused("Movement blocked by condition");
 
+        // Insect Plague's locust swarms stay where they were summoned (PHB p.244; batch 15 step 18 review, SPL-136): no
+        // voluntary movement of any kind, whoever runs the swarm's turn.
+        GameManager stationaryGm = GameManager.Instance;
+        if (stationaryGm != null && stationaryGm.IsStationarySummon(actor))
+            return Legality.Refused("Stays where it was summoned (Insect Plague, PHB p.244)");
+
         // A failed Balance check in grease: the creature cannot move that round (PHB p.237, D12), so no action is spent.
         if (GreaseAreaEffect.FailedBalanceInAnyGreaseThisRound(actor))
             return Legality.Refused("Failed a Balance check in grease: cannot move this round");

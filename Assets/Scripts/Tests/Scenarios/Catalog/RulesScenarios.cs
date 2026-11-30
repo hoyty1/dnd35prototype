@@ -8108,15 +8108,15 @@ namespace Tests.Scenarios
         /// to cold (only the 18 bludgeoning) and one with DR 10/magic (30); a gibbering mouther's acid spittle
         /// (AIService.TryExecuteRangedSpecialAttack, MM p.126: 1d4 acid, an extraordinary attack) on a dummy with acid
         /// resistance 2 (2 of 4); Searing Light on that dummy, where SpellCaster.Cast deals nothing and the handler alone deals its damage (SPL-124); a Warm Fire Shield's retribution (FireShieldReactionEffect, PHB p.230: 1d6 + CL 5 =
-        /// 11 fire) on the fire-immune dummy (0) and the fire-resistant one (1); and Insect Plague's locust swarms
-        /// (TryResolveInsectPlagueSpell, PHB p.244: 2d6 = 12) on a plain dummy (12) and one with DR 5/magic (7): the
-        /// summoned swarms' damage is a nonmagical swarm attack that damage reduction reduces (MM p.316; owner
-        /// interpretation 2026-10-11, SPL-004). Before SPL-004 each of these but the breath (which had its own
-        /// first-match resistance code) dealt its full rolled damage, and until 2026-10-11 the swarms ignored DR.
+        /// 11 fire) on the fire-immune dummy (0) and the fire-resistant one (1). Before SPL-004 each of these but the breath
+        /// (which had its own first-match resistance code) dealt its full rolled damage. Insect Plague's swarm damage, a
+        /// nonmagical swarm attack that damage reduction reduces (MM p.316; owner interpretation 2026-10-11, SPL-004), was
+        /// checked here on the dSwarm and dSwarmDr dummies until batch 15 step 18 (SPL-136) made the spell summon real
+        /// locust swarms; rules/insect-plague-swarms-persist checks it now. The two dummies are kept for roster stability only (they take part in no check).
         /// </summary>
         private static ScenarioDef SpellDamageMitigation()
         {
-            return Rules("rules/spell-damage-mitigation", "Spell, breath and special-attack damage takes immunity and resistance, not DR; summoned swarms take DR (MM p.307, p.314, p.316; SPL-004)")
+            return Rules("rules/spell-damage-mitigation", "Spell, breath and special-attack damage takes immunity and resistance, not DR (MM p.307, p.314; SPL-004)")
                 .Covers("SPL-004", "SPL-124", "AI-006", "AI-040", "CMB-013", "MM p.307", "MM p.314", "MM p.316", "PHB p.230", "PHB p.231", "PHB p.243", "PHB p.244", "PHB p.275", "PC_NPC_PARITY")
                 .MaxRounds(1)
                 .Npc("dragon", "dragon_red_wyrmling", 10, 10, Control.Scripted)
@@ -8163,7 +8163,7 @@ namespace Tests.Scenarios
                 .Script("dragon", BreathAtHeroes)
                 .Turn("hero2", 1,
                     Step.Assert("The breath weapon's fire takes the fighter's fire resistance (MM p.314)", BreathMitigationCheck),
-                    Step.Assert("Spell and special-attack damage takes immunity and resistance and ignores DR (MM p.307); Insect Plague's swarms take DR (MM p.316)", SpellDamageMitigationChecks),
+                    Step.Assert("Spell and special-attack damage takes immunity and resistance and ignores DR (MM p.307)", SpellDamageMitigationChecks),
                     Step.Assert("Empower, Maximize and both reach the custom handlers of Fireball and Searing Light (PHB p.93, p.97; SPL-038, SPL-097)", SpellDamageMetamagicChecks),
                     Step.Assert("A Maximize-stamped clone reaches every converted damage resolver (PHB p.97; SPL-038)", CustomResolverMaximizeChecks))
                 .Expect("The dragon breathed", v =>
@@ -8279,18 +8279,10 @@ namespace Tests.Scenarios
                 ok &= searingHandled && Taken(ctx, "Searing Light handler", "dAcid", before, searingExpected)
                     && searingResult.DamageDealt == searingExpected;
 
-                // Insect Plague (PHB p.244): each swarm deals 2d6 (12 at maximum) as a nonmagical swarm attack, so DR 5/magic
-                // takes 5 (MM p.316; owner interpretation 2026-10-11, SPL-004); before, it was spell damage that ignored DR.
-                SpellData plague = SpellDatabase.GetSpell(DND35e.Identifiers.SpellNames.INSECT_PLAGUE).Clone();
-                var swarmTargets = new[] { "dSwarm", "dSwarmDr" };
-                before = HpOf(ctx, swarmTargets);
-                args = new object[] { mage, plague, swarmTargets.Select(ctx.Get).ToList(), null, null };
-                System.Reflection.MethodInfo plagueHandler = typeof(GameManager).GetMethod("TryResolveInsectPlagueSpell", flags);
-                handled = plagueHandler != null && (bool)plagueHandler.Invoke(gm, args);
-                ctx.Note(DamageNotePrefix + "Insect Plague handled " + handled);
-                ok &= handled;
-                ok &= Taken(ctx, "Insect Plague", "dSwarm", before, 12);
-                ok &= Taken(ctx, "Insect Plague", "dSwarmDr", before, 7);
+                // Insect Plague's swarm damage and its DR (MM p.316; owner interpretation 2026-10-11, SPL-004) moved to
+                // rules/insect-plague-swarms-persist (batch 15 step 18, SPL-136): the spell now summons real locust swarms
+                // that deal it on their own turns. The dSwarm and dSwarmDr dummies are kept for roster stability only: they take
+                // part in no check (the scenario's hashes moved anyway, with the removed check).
 
                 // Warm Fire Shield retribution: 1d6 + CL 5 = 11 fire, no save (PHB p.230).
                 CharacterController shielded = ctx.Get("hero2");

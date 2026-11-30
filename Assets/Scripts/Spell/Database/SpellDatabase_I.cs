@@ -385,11 +385,11 @@ public static partial class SpellDatabase
                 {
                     SpellId = SpellNames.INSECT_PLAGUE,
                     Name = "Insect Plague",
-                    Description = "Conjuration (Summoning). You summon a number of swarms of locusts (one per three levels, max 6). "
-                        + "Each swarm attacks any creature occupying its area. Each swarm deals 2d6 points of damage per round "
-                        + "to all creatures within it (a swarm attack, so damage reduction applies). The spell allows no save; "
-                        + "the swarms' distraction (MM p.239) makes creatures in them succeed on a DC 12 Fortitude save or be "
-                        + "nauseated for 1 round. Spellcasting within a swarm requires a concentration check (DC 20 + spell level). "
+                    Description = "Conjuration (Summoning). You summon locust swarms (MM p.239), one per three levels (max 6), in one contiguous group "
+                        + "starting on the square you choose; they may share other creatures' squares. The swarms stay where they appear, "
+                        + "do not pursue creatures that flee, and on each of their turns deal their 2d6 swarm damage (damage reduction applies) "
+                        + "and their distraction (DC 12 Fortitude or nauseated 1 round) to every creature in their squares, friend or foe. "
+                        + "The spell itself allows no save and no spell resistance. "
                         + "Duration 1 min/level. PHB p.244, MM p.239",
                     SpellLevel = 5,
                     School = "Conjuration",
@@ -401,13 +401,12 @@ public static partial class SpellDatabase
                     TargetType = SpellTargetType.Area,
                     RangeCategory = SpellRangeCategory.Long,
                     AoEShapeType = AoEShape.Burst,
-                    AoESizeSquares = 8, // Multiple swarms, large area coverage
+                    AoESizeSquares = 0, // A one-square placement: the first swarm's square; the others fill the squares nearest it (InsectPlagueRules.SwarmSquares, SPL-136)
                     AoERangeSquares = 0,
                     AoEFilter = AoETargetFilter.All,
-                    AreaRadius = 8,
                     EffectType = SpellEffectType.Damage,
                     DamageDice = 6,
-                    DamageCount = 2, // 2d6 per swarm per round
+                    DamageCount = 2, // the locust swarm's 2d6 (its 6 HD, MM p.316), which the swarms deal on their turns; read by the AI's value only
                     DamageType = "swarm",
                     AllowsSavingThrow = false, // Saving Throw None (PHB p.244); the nausea is the swarms' distraction (MM p.239)
                     SpellResistanceApplies = false,

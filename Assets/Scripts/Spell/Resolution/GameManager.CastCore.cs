@@ -591,6 +591,18 @@ public partial class GameManager
     /// </summary>
     private CastOutcome CheckSummonPlacementLegality(SpellCastRequest req)
     {
+        // Insect Plague's first swarm's square, the aimed one (batch 15 step 18 review, SPL-136): an area request, refused
+        // before anything is spent when no swarm may appear there (InsectPlagueSquareRefusal), for the PC's click and the
+        // AI's aim (CheckAreaLegalityForAI) alike.
+        if (req != null && req.ResolveKind == CastResolveKind.Area && req.Caster != null && req.Spell != null
+            && InsectPlagueRules.IsStationarySwarmSpell(req.Spell.SpellId))
+        {
+            Vector2Int? aimed = FirstAimCell(req);
+            string plagueReason = aimed.HasValue
+                ? InsectPlagueSquareRefusal(req.Caster, aimed.Value, Mathf.Max(1, CasterLevelRules.RangeSquares(req)))
+                : null;
+            return plagueReason == null ? null : new CastOutcome(CastOutcomeKind.Refused, CastStage.Legality, plagueReason);
+        }
         if (req == null || req.ResolveKind != CastResolveKind.Summon || req.Caster == null || req.Spell == null
             || req.Aim == null || !req.Aim.Destination.HasValue)
             return null;
@@ -627,12 +639,23 @@ public partial class GameManager
         return null;
     }
 
+    /// <summary>The first square of <paramref name="req"/>'s aim (a one-square placement's square), or null.</summary>
+    private static Vector2Int? FirstAimCell(SpellCastRequest req)
+    {
+        if (req == null || req.Aim == null || req.Aim.Cells == null)
+            return null;
+        foreach (Vector2Int cell in req.Aim.Cells)
+            return cell;
+        return null;
+    }
+
     private static string DescribeSummonPlacementRefusal(string reason)
     {
         switch (reason)
         {
             case "summon-no-room": return "not enough open space for that creature size";
             case "summon-no-line-of-effect": return "no line of effect to that square (PHB p.176)";
+            case InsectPlagueRules.ReasonSquareHoldsSwarm: return "a swarm already fills that square";
             default: return "out of the spell's range";
         }
     }
@@ -1592,8 +1615,11 @@ public partial class GameManager
             {
                 case CastResolveKind.Area:
                     // An area spell is hostile when it reaches a foe in the area; the touch and forgone-save tests below
-                    // read a single target, and the area handlers make their own.
-                    BreakInvisibilityOnHostileSpellCast(caster, spell, null, ctx.Request.Aim.AreaTargets);
+                    // read a single target, and the area handlers make their own. Insect Plague only summons swarms that
+                    // attack on their own turns: harm caused indirectly, no attack (PHB p.245 counts summoning monsters
+                    // that then attack as indirect harm), as for Summon Swarm below (batch 15 step 18 review, SPL-136).
+                    if (!InsectPlagueRules.IsStationarySwarmSpell(spell != null ? spell.SpellId : null))
+                        BreakInvisibilityOnHostileSpellCast(caster, spell, null, ctx.Request.Aim.AreaTargets);
                     break;
                 case CastResolveKind.Grease:
                     // Grease is an attack when its square takes in a foe, or when it greases an object a foe holds or

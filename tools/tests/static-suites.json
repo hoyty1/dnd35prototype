@@ -2484,6 +2484,17 @@
       "flakyFailures": 0,
       "knownFailures": [],
       "notes": "Batch 15 step 6 (2026-11-30, SPL-015, CHR-078 narrowed, CHR-116 narrowed): PreparationPlan's maximum matching (a two-entry trap, a chain, 400 seeded random graphs against an exhaustive search, half with preferred same-level slots); a domain-only spell listed first lands in the domain slot, also from a legacy id list read by id; five 1st-level entries for four 1st-level slots put the fifth in a 2nd-level slot (R4, PHB p.178); a 2nd-level domain slot takes a 1st-level domain spell (DR5); the alignment ban (R6, PHB p.32, p.35: Bless and Aid without an alignment descriptor and [Mind-Affecting], Flame Strike [Fire] only (SPL-191, SPL-228, SPL-107); an NG cleric refused [Evil] spells, Deathwatch included, a CE cleric's fill holds no [Good] or [Lawful] spell and it may prepare Bless and Aid, a TN cleric of no deity takes both, a TN cleric of Pelor is refused [Evil] for his deity, the druid has it, the wizard not); LeaveOpen against FillByPreference and the Auto-prepare button; an empowered Magic Missile in a 3rd-level slot, refused at level 2 and in a domain slot (PHB p.88); unknown ids and foreign classes refused with a reason; the key score at preparation after Int damage (CHR-116, PHB p.178); NPCDefinition.Clone of the entries (CRE-023) and a definition listing only entries giving spellcasting (DefinitionGivesSpells); the Quick Start cleric's and wizard's slot manifests (the cleric's Shield of Faith, lost by the positional loader, now placed). Step 6 review (2026-11-30): the two-phase matching (4 x L1 + 2 x L2 into 3 + 2 slots, by Match and by a wizard 3's Apply: both 2nd-level entries placed, the fourth 1st-level refused) and a lower domain spell prepared and key-score tested at its chosen domain's level (Wind Wall, Air 2 and Clr 3, in a 4th-level Air domain slot at Wis 12)."
+    },
+    {
+      "type": "Tests.Magic.InsectPlagueRulesTests",
+      "needs": "either",
+      "skip": "",
+      "expectThrow": "",
+      "passed": 19,
+      "failed": 0,
+      "flakyFailures": 0,
+      "knownFailures": [],
+      "notes": "Batch 15 step 18 review (2026-11-30, SPL-136, R16): InsectPlagueRules with synthetic open and held predicates. SwarmCount (one per three caster levels, at least one, at most six, PHB p.244); IsStationarySwarmSpell; SwarmSquares on an open field (the aimed square, then the nearest by row then column; six distinct contiguous squares), with a square of the caster's side skipped while others are open and taken last when nothing else is, a refused aimed square (none), too few open squares (fewer), an open square apart from the cluster (never taken) and a diagonal chain; AreContiguous of one, two apart and none."
     }
   ]
 }

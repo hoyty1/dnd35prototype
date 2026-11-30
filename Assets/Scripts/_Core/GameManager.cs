@@ -10755,6 +10755,20 @@ public partial class GameManager : MonoBehaviour
         return data != null ? data.Caster : null;
     }
 
+    /// <summary>
+    /// Whether <paramref name="summon"/> is a summon that stays where it was summoned and pursues no one: an Insect Plague
+    /// locust swarm (PHB p.244; InsectPlagueRules.IsStationarySwarmSpell; batch 15 step 18, SPL-136). A rule for every
+    /// controller: the shared movement legality (MovementService.CanStartMovement) refuses its voluntary movement, and its
+    /// turn (AIService.ExecuteNPCTurnBody, before any target search) only deals its swarm damage.
+    /// </summary>
+    public bool IsStationarySummon(CharacterController summon)
+    {
+        if (summon == null || summon.Stats == null || !summon.Stats.IsSwarm)
+            return false;
+        ActiveSummonInstance data = GetActiveSummon(summon);
+        return data != null && InsectPlagueRules.IsStationarySwarmSpell(data.SourceSpellId);
+    }
+
     public void SetSummonCommand(CharacterController summon, SummonCommand command)
     {
         if (summon == null || command == null)
