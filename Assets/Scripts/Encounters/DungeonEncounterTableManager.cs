@@ -707,6 +707,9 @@ public static class DungeonEncounterTableManager
         _creatureNameMap["green hag"] = "green_hag";
         _creatureNameMap["annis hag"] = "annis";
         _creatureNameMap["kobold warrior"] = "kobold_warrior";
+        // An NPC row's race "kobold" (5th-level kobold sorcerer NPC, level 5, d% 89-90): the MM kobold is the 1st-level
+        // warrior entry (MM p.161), whose Hit Die the class levels replace (MM p.290). Batch 15 step 8 (ENC-002 narrowed).
+        _creatureNameMap["kobold"] = "kobold_warrior";
         _creatureNameMap["orc warrior"] = "orc_warrior";
         _creatureNameMap["hobgoblin warrior"] = "hobgoblin_warrior";
         _creatureNameMap["half-orc warrior"] = "half_orc_warrior";

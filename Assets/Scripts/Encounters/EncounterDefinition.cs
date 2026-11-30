@@ -59,6 +59,13 @@ public class EncounterCreatureEntry
     public DiceExpression CountExpression;
 
     /// <summary>
+    /// The index, in the same table entry, of the NPC group this creature accompanies (a DMG row's "(with crocodile)":
+    /// one per NPC), or -1. <see cref="DungeonEncounterTableEntry.ToEncounterDefinition"/> gives it that group's rolled
+    /// count instead of rolling its own (batch 15 step 8, DC8).
+    /// </summary>
+    public int CompanionOfEntry = -1;
+
+    /// <summary>
     /// Roll the dice expression (if any) and set <see cref="Count"/> to the result.
     /// If no dice expression is set, <see cref="Count"/> remains unchanged.
     /// Called during encounter generation to produce a concrete spawn count.

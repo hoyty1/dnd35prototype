@@ -226,7 +226,7 @@ Grep for `"<new_id>"` (not only `Id = "<new_id>"`: the monstrous centipede/scorp
 encounter:  SetupEnemyEncounter (NPCSetup.cs:128) -> NPCDatabase.Get -> BuildEncounterDefinitionForSpawn
             (GameManager.cs:2855, CreatureTemplateRegistry.ApplyTemplatesClone) -> InitializeNPCFromDefinition
             -> ApplyScenarioSpawnOverrides
-dungeon:    DungeonEncounterSpawner.BuildSpawnDefinition (clone, class levels, templates)
+dungeon:    DungeonEncounterSpawner.BuildSpawnDefinition (clone, class levels, NpcSpellLoadoutBuilder.Apply, templates)
             -> NPCDatabase.RegisterExternal("spawn_...") -> ApplyRandomEncounter -> SetupEnemyEncounter (as above)
 summon:     GameManager.SpawnSummonedCreature (Spell/Resolution/GameManager.SpellCasting.cs:148)
             -> Clone, clear AppliedTemplateIds, add option template, ApplyTemplatesClone -> InitializeNPCFromDefinition

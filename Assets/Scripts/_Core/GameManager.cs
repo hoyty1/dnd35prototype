@@ -1273,7 +1273,7 @@ public partial class GameManager : MonoBehaviour
                 if (npc == null || npc.Stats == null)
                     continue;
 
-                if (!npc.Stats.IsDead)
+                if (!npc.Stats.IsDead || npc.Stats.CompanionOfNpc) // a companion is in its NPC's CR (batch 15 step 8, DC8)
                     continue;
 
                 if (ChallengeRatingUtils.TryParse(npc.Stats.ChallengeRating, out float cr))

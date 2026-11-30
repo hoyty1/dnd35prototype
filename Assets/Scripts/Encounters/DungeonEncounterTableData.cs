@@ -213,6 +213,25 @@ public static class DungeonEncounterTableData
             if (creature != null)
             {
                 entry.Creatures.Add(creature);
+
+                // An NPC row's companion, "(with crocodile)" (level 6, d% 89-90: the DMG p.116 lizardfolk druid's
+                // crocodile): it spawns beside the NPC as the plain MM creature, one per NPC (batch 15 step 8, DC8: at druid
+                // level 5 a crocodile companion counts as effective level 2, PHB p.36, which changes none of its statistics;
+                // the companion's magical-beast treatment for type-dependent effects, link and share spells are not built,
+                // CHR-193). It is part of the NPC's CR (no XP or EL of its own: DungeonEncounterSpawner marks the spawn
+                // clone NPCDefinition.CompanionOfNpc). ResolveCreatureName always gives an id (its normalized fallback), so
+                // a companion NPCDatabase lacks shows only as the spawner's "base creature not found" warning.
+                string companion = CompanionName(group);
+                if (companion != null)
+                {
+                    string companionId = ResolveCreatureName(companion, nameMap);
+                    entry.Creatures.Add(new EncounterCreatureEntry
+                    {
+                        BaseCreatureId = companionId,
+                        Count = creature.Count,
+                        CompanionOfEntry = entry.Creatures.Count - 1
+                    });
+                }
             }
         }
 
@@ -298,6 +317,23 @@ public static class DungeonEncounterTableData
         }
 
         return creature;
+    }
+
+    /// <summary>
+    /// The companion an NPC group names ("with crocodile" in <see cref="ParsedCreatureGroup.Notes"/>, set by the parser's
+    /// companion annotation), or null. "with animal companion" names no creature and gives null.
+    /// </summary>
+    internal static string CompanionName(ParsedCreatureGroup group)
+    {
+        if (group == null || !group.IsNpc || string.IsNullOrWhiteSpace(group.Notes))
+            return null;
+        string notes = group.Notes.Trim();
+        if (!notes.StartsWith("with ", StringComparison.OrdinalIgnoreCase))
+            return null;
+        string name = notes.Substring("with ".Length).Trim();
+        if (name.Length == 0 || name.IndexOf("companion", StringComparison.OrdinalIgnoreCase) >= 0)
+            return null;
+        return name;
     }
 
     // =========================================================================

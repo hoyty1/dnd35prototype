@@ -743,6 +743,21 @@ public class NPCDefinition
     public List<PreparedSpellEntry> PreparedSpellEntries = new List<PreparedSpellEntry>();
 
     /// <summary>
+    /// The loadout that wrote this definition's spell lists, domains and sample gear at spawn (batch 15 step 8:
+    /// <c>NpcSpellLoadoutBuilder.Apply</c> on a DMG class-levelled caster's spawn clone, e.g. "dmg:cleric5"), or null.
+    /// Set only on a spawn clone, never on a template (CRE-023: copied by Clone and every CopyDefinitionFields).
+    /// </summary>
+    public string SpellLoadoutId;
+
+    /// <summary>
+    /// True for an NPC's animal companion spawned beside it (a DMG row's "(with crocodile)", batch 15 step 8, DC8): part
+    /// of that NPC's CR, so it earns no XP of its own and adds nothing to the encounter's EL (DMG p.116-117: the
+    /// lizardfolk druid 5 is CR 6 and its crocodile companion's block reads CR "--"; delegated RAW reading, RULES_COVERAGE
+    /// 4.1, 2026-11-30). Set only on a spawn clone (CRE-023: copied by Clone and every CopyDefinitionFields).
+    /// </summary>
+    public bool CompanionOfNpc;
+
+    /// <summary>
     /// A cleric's two domains (PHB p.32), copied to <see cref="CharacterStats.ChosenDomains"/> at spawn so the shared
     /// <c>SpellcastingComponent</c> gives the NPC its domain slots, and the stats their domain caster-level bonuses, as
     /// for a PC (CRE-062). Activated granted powers have no AI executor and the other granted powers are partial
@@ -1028,6 +1043,8 @@ public class NPCDefinition
             ? new List<string>(ClericDomains)
             : new List<string>();
         clone.ClericSpontaneousChoice = ClericSpontaneousChoice;
+        clone.SpellLoadoutId = SpellLoadoutId;
+        clone.CompanionOfNpc = CompanionOfNpc;
         clone.InnateSpellcastingClass = InnateSpellcastingClass;
         clone.InnateCasterLevel = InnateCasterLevel;
         clone.RangerStyle = RangerStyle;
@@ -1452,7 +1469,8 @@ public static class ChallengeRatingUtils
             for (int i = 0; i < preset.NPCIds.Count; i++)
             {
                 NPCDefinition def = NPCDatabase.Get(preset.NPCIds[i]);
-                if (def == null || !TryParse(def.ChallengeRating, out float crValue))
+                // An NPC's companion is in the NPC's CR and adds nothing to the EL (batch 15 step 8, DC8).
+                if (def == null || def.CompanionOfNpc || !TryParse(def.ChallengeRating, out float crValue))
                     continue;
 
                 totalXp += GetXpForCr(crValue);

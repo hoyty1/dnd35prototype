@@ -115,6 +115,8 @@ public abstract class LycanthropeTemplateBase : ICreatureTemplate
 
         // Spellcasting choices the template keeps (CRE-023)
         target.PreparedSpellEntries = source.PreparedSpellEntries;
+        target.SpellLoadoutId = source.SpellLoadoutId;
+        target.CompanionOfNpc = source.CompanionOfNpc;
         target.ClericSpontaneousChoice = source.ClericSpontaneousChoice;
         target.InnateSpellcastingClass = source.InnateSpellcastingClass;
         target.InnateCasterLevel = source.InnateCasterLevel;

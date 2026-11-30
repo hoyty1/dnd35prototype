@@ -310,6 +310,12 @@ public class CharacterStats
     public string ChallengeRating;
     public string ChallengeRatingDisplay => ChallengeRatingUtils.Format(ChallengeRating);
 
+    /// <summary>
+    /// True for an NPC's animal companion (NPCDefinition.CompanionOfNpc, batch 15 step 8, DC8): its CR is part of the NPC's
+    /// (DMG p.116-117), so the XP awards skip it. Set at spawn on the fresh stats, so a reused slot never keeps it (CRE-046).
+    /// </summary>
+    public bool CompanionOfNpc;
+
     public Alignment CharacterAlignment = Alignment.None;
 
     /// <summary>Full alignment name for display (e.g., "Lawful Good").</summary>

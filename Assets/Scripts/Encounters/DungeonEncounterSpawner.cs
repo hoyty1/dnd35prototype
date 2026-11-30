@@ -159,6 +159,11 @@ public static class DungeonEncounterSpawner
         // Step 1: Clone the base creature (never modify the database original)
         NPCDefinition def = baseDef.Clone();
 
+        // An NPC row's companion (DC8: the druid's crocodile) is part of its NPC's CR: no XP or EL of its own (DMG
+        // p.116-117; batch 15 step 8, delegated RAW reading). Marked on this spawn clone only.
+        if (entry.CompanionOfEntry >= 0)
+            def.CompanionOfNpc = true;
+
         // Step 2: Apply class levels if specified
         if (entry.HasClassLevels)
         {
@@ -175,6 +180,11 @@ public static class DungeonEncounterSpawner
 
                 // Update AI behavior for class-leveled creatures
                 UpdateAIForClass(def, entry.TemplateClass);
+
+                // A caster class's spells, domains, conversion and sample gear (batch 15 step 8, ENC-021: DR1-DR4,
+                // NpcSpellLoadoutBuilder), written to this spawn clone only, never to the template. A base that already
+                // lists spells (a class-level sample) keeps its own.
+                NpcSpellLoadoutBuilder.Apply(def, classDef.ClassName, entry.TemplateLevel, entry.BaseCreatureId);
 
                 Debug.Log($"[DungeonEncounterSpawner] Applied {entry.TemplateClass} {entry.TemplateLevel} " +
                           $"to {baseDef.Name}: HD {baseDef.HitDice}→{def.HitDice}, " +

@@ -310,7 +310,8 @@ Assets/Scripts/
                          Inventory/ (3), Spells/ (6), Encounter/ (6), Crafting/ (1), Wish/ (1)
   Services/ (15)         see Service layer
   Encounters/ (14)       DMG dungeon tables, CSV parser, spawner, random encounter system,
-                         EncounterSpawnPlacement (spawn squares, ENC-001), GameManager.DungeonEncounters partial
+                         EncounterSpawnPlacement (spawn squares, ENC-001), GameManager.DungeonEncounters partial;
+                         Loadouts/ (2: NpcSpellLoadouts, NpcSpellLoadoutBuilder; the DMG caster spell lists, batch 15 step 8)
   Crafting/ (10)         item creation feats and workshop logic
   TreasureGenerator/ (7) DMG treasure (5 files in namespace DND35e.Treasure) + global TreasureItemConverter, TreasureUI
   Effects/ (5)           diseases and poisons (not spell effects)

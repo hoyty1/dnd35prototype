@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using DND35e.Identifiers;
 
 namespace Tests.Scenarios
 {
@@ -9,13 +10,17 @@ namespace Tests.Scenarios
     /// Batch 15 (docs/designs/npc_spellcasting_batch15.md): NPC spellcasting scenarios.
     /// <para>Step 1 (the caster soak, NEUTRAL): rules/npc-caster-spawn-has-spells spawns the three DMG class-levelled caster
     /// rows (dungeon_encounters.csv 5/89-90 kobold sorcerer 5, 6/89-90 lizardfolk druid 5 with crocodile, 8/89-90 1d3
-    /// troglodyte clerics 5) through DungeonEncounterSpawner.PrepareEncounter, the path of both soaks (the kobold row's
-    /// missing base id "kobold" stood in by kobold_warrior, SoakScenarios.ApplyMissingBaseStandIns, ENC-002), and records for each
-    /// class-levelled caster whether it has a SpellcastingComponent with a castable spell. Today none has
-    /// (CreatureClassEngine.ApplyEncounterClassLevel fills no spell list, so the spawn adds no SpellcastingComponent; ENC-021):
-    /// that is a known-behaviour pin, which step 8 (the DMG caster lists) turns into the expectation it states.</para>
+    /// troglodyte clerics 5) through DungeonEncounterSpawner.PrepareEncounter, the path of both soaks, and records for each
+    /// class-levelled caster whether it has a SpellcastingComponent with a castable spell. Until step 8 none had
+    /// (CreatureClassEngine.ApplyEncounterClassLevel fills no spell list; ENC-021, pinned as known behaviour). Since step 8
+    /// (NpcSpellLoadoutBuilder, the DMG sample lists) every one has, the kobold row maps "kobold" to kobold_warrior itself
+    /// (ENC-002 narrowed; SoakScenarios.ApplyMissingBaseStandIns finds nothing to stand in), and the druid row spawns its
+    /// crocodile (DC8).</para>
     /// <para>Step 2 (AI-038, behaviour broad): rules/caster-profile-melee-closes: a casting profile with a fixed preferred
     /// range on a melee routine reports its reach (AiRangeRules.ProfilePreferredRange), so the ogre mage closes in.</para>
+    /// <para>Step 8 (ENC-021, DR2, DC6): rules/troglodyte-cleric-inflict-conversion: the DMG 8/89-90 row's troglodyte cleric 5
+    /// has Evil and Destruction and converts into inflict spells; with only a Bless left, the AI gives it up for Inflict Light
+    /// Wounds on the fighter beside it.</para>
     /// </summary>
     public static class NpcCasterScenarios
     {
@@ -43,6 +48,7 @@ namespace Tests.Scenarios
         {
             yield return ScenarioCatalog.Safe("NpcCasterScenarios rules/npc-caster-spawn-has-spells", NpcCasterSpawnHasSpells);
             yield return ScenarioCatalog.Safe("NpcCasterScenarios rules/caster-profile-melee-closes", CasterProfileMeleeCloses);
+            yield return ScenarioCatalog.Safe("NpcCasterScenarios rules/troglodyte-cleric-inflict-conversion", TroglodyteClericInflictConversion);
         }
 
         private static ScenarioBuilder Rules(string id, string title) => Scenario.Define(id, title).Tags("rules");
@@ -50,7 +56,7 @@ namespace Tests.Scenarios
         private static ScenarioDef NpcCasterSpawnHasSpells()
         {
             return Rules("rules/npc-caster-spawn-has-spells", "Every DMG class-levelled caster row spawns with a SpellcastingComponent and a castable spell (ENC-021)")
-                .Covers("ENC-021", "DMG p.78 Random Dungeon Encounters", "batch 15 step 1")
+                .Covers("ENC-021", "ENC-002", "DMG p.78 Random Dungeon Encounters", "DMG p.114-117", "DMG p.124", "batch 15 step 1", "batch 15 step 8")
                 .MaxRounds(1)
                 .Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter("Hero", 3)), 3, 10, Control.Scripted)
                 .GenerateActors(GenerateDmgCasterRows)
@@ -64,15 +70,25 @@ namespace Tests.Scenarios
                         return ExpectResult.Inconclusive("the record step did not run");
                     return sorcerers == 1 && druids == 1 && clerics >= 1 && clerics <= 3 ? ExpectResult.Pass(detail) : ExpectResult.Fail(detail);
                 })
-                .ExpectKnown("ENC-021", "Today no DMG class-levelled caster spawns with spells: no SpellcastingComponent with a castable spell (ENC-021)", v =>
+                .Expect("Every class-levelled caster spawns with a SpellcastingComponent and a castable spell (ENC-021, batch 15 step 8)", v =>
                 {
                     string casters = FactOf(v, "casters");
                     string withSpells = FactOf(v, "withSpells");
                     if (casters == null || withSpells == null)
                         return ExpectResult.Inconclusive("the record step did not run");
-                    return withSpells == "0" && casters != "0"
-                        ? ExpectResult.Pass(casters + " casters, none with spells")
-                        : ExpectResult.Fail(withSpells + " of " + casters + " casters with spells: " + (FactOf(v, "detail") ?? ""));
+                    string detail = withSpells + " of " + casters + " casters with spells: " + (FactOf(v, "detail") ?? "");
+                    return withSpells == casters && casters != "0" ? ExpectResult.Pass(detail) : ExpectResult.Fail(detail);
+                })
+                .Expect("The druid row spawns one crocodile with the druid (DC8, PHB p.36) and the other rows nothing else", v =>
+                {
+                    if (FactOf(v, "casters") == null)
+                        return ExpectResult.Inconclusive("the record step did not run");
+                    string prefix = FactPrefix + "other.";
+                    List<string> others = v.Of("note").Select(n => n.Str("text") ?? "").Where(x => x.StartsWith(prefix, StringComparison.Ordinal))
+                        .Select(x => x.Substring(x.IndexOf('=') + 1)).ToList();
+                    string detail = others.Count == 0 ? "no other creature" : string.Join(", ", others);
+                    return others.Count == 1 && others[0].IndexOf("crocodile", StringComparison.OrdinalIgnoreCase) >= 0
+                        ? ExpectResult.Pass(detail) : ExpectResult.Fail(detail);
                 })
                 .Build();
         }
@@ -149,6 +165,136 @@ namespace Tests.Scenarios
                     return casts == 0 ? ExpectResult.Pass("no cast") : ExpectResult.Fail(casts + " cast(s)");
                 })
                 .Build();
+        }
+
+        /// <summary>
+        /// Batch 15 step 8 (ENC-021; DR2, DC6, R6): the DMG 8/89-90 row (one troglodyte cleric 5, the count set to 1) spawned
+        /// through DungeonEncounterSpawner.PrepareEncounter, the soaks' path: NpcSpellLoadoutBuilder gives it the DMG cleric 5
+        /// sample with Evil and Destruction (MM p.247 leaves two of Chaos, Death, Destruction, Evil; DC6) and, chaotic evil, the
+        /// inflict conversion (PHB p.32). Every slot is spent but one Bless (not a domain slot, so it converts), and the
+        /// cleric is already blessed: in the first run (20261130-082337, seeds 1-3) an unblessed cleric cast its Bless on
+        /// itself rather than convert it (an AI choice, not the rule under test). The AI-run cleric stands beside a fighter
+        /// (Scripted, no actions); the conversion (AiConversionPlanner) offers Inflict Light Wounds, and the AI gives up the
+        /// Bless for it and touches the fighter. A watcher records the facts at the start of rounds 1 and 2.
+        /// </summary>
+        private static ScenarioDef TroglodyteClericInflictConversion()
+        {
+            return Rules("rules/troglodyte-cleric-inflict-conversion",
+                    "The DMG troglodyte cleric 5 has Evil and Destruction and converts a Bless into Inflict Light Wounds (batch 15 step 8)")
+                .Covers("ENC-021", "PHB p.32", "MM p.247", "DMG p.114-115", "batch 15 step 8")
+                .MaxRounds(2)
+                .Pc("watch", ActorSource.Stats(() => RulesScenarios.Fighter("Cave Watcher", 1)), 1, 18, Control.Scripted)
+                .Pc("foe", ActorSource.Stats(() => RulesScenarios.Fighter("Hero", 3)), 10, 10, Control.Scripted)
+                .Tweak("watch", Sturdy)
+                .Tweak("foe", Sturdy)
+                .GenerateActors(GenerateTroglodyteCleric)
+                .Initiative("watch")
+                .Turn("watch", 1, Step.Assert("record the cleric's conversion", ctx => RecordConversion(ctx, "r1")))
+                .Turn("watch", 2, Step.Assert("record after the cleric's turn", ctx => RecordConversion(ctx, "r2")))
+                .Expect("It has Evil and Destruction and converts into inflict spells (DR2, DC6; PHB p.32)", v =>
+                {
+                    string domains = FactOf(v, "r1.domains"), spont = FactOf(v, "r1.spont"), spell = FactOf(v, "r1.spell");
+                    if (domains == null)
+                        return ExpectResult.Inconclusive("the record step did not run");
+                    string detail = domains + "; " + spont + "; " + spell;
+                    return domains == "Evil,Destruction" && spont == SpontaneousCastingType.Inflict.ToString() && spell == SpellNames.INFLICT_LIGHT_WOUNDS
+                        ? ExpectResult.Pass(detail) : ExpectResult.Fail(detail);
+                })
+                .Expect("Precondition: one Bless left, the cleric's to give up, and the AI's candidates hold Inflict Light Wounds", v =>
+                {
+                    string left = FactOf(v, "r1.bless"), cls = FactOf(v, "r1.convertClass"), cand = FactOf(v, "r1.candidates");
+                    if (left == null)
+                        return ExpectResult.Inconclusive("the record step did not run");
+                    string detail = "bless " + left + ", class " + cls + ", candidates " + cand;
+                    return left == "1" && cls == "Cleric" && (cand ?? "").Contains(SpellNames.INFLICT_LIGHT_WOUNDS)
+                        ? ExpectResult.Pass(detail) : ExpectResult.Fail(detail);
+                })
+                .Expect("The AI cleric casts Inflict Light Wounds once and no Bless", Expect.All(
+                    Expect.Count("cast", ev => ev.Str("by") == "clr" && ev.Str("spell") == SpellNames.INFLICT_LIGHT_WOUNDS, 1, 1),
+                    Expect.Count("cast", ev => ev.Str("by") == "clr" && ev.Str("spell") == SpellNames.BLESS, 0, 0)))
+                .Expect("The Bless is given up for it (no Bless left, none cast)", v =>
+                {
+                    string left = FactOf(v, "r2.bless");
+                    if (left == null)
+                        return ExpectResult.Inconclusive("the round-2 record step did not run");
+                    return left == "0" ? ExpectResult.Pass("no Bless left") : ExpectResult.Fail(left + " Bless left");
+                })
+                .Build();
+        }
+
+        /// <summary>The troglodyte cleric of rules/troglodyte-cleric-inflict-conversion: the DMG 8/89-90 row with one cleric, beside the fighter.</summary>
+        private static GeneratedActors GenerateTroglodyteCleric(ScenarioContext ctx)
+        {
+            if (!DungeonEncounterTableManager.IsLoaded)
+                DungeonEncounterTableManager.LoadTables();
+            var gen = new GeneratedActors();
+            EncounterDefinition e = SoakScenarios.RequireDmgRow(8, 89, "troglodyte cleric", "row 8/89-90");
+            e.Entries[0].Count = 1;
+            DungeonEncounterSpawner.SpawnResult r = DungeonEncounterSpawner.PrepareEncounter(e);
+            gen.Cleanup = () => DungeonEncounterSpawner.CleanupSpawnEntries(r);
+            if (r.Count != 1)
+            {
+                gen.Cleanup();
+                throw new InvalidOperationException("row 8/89-90 resolved " + r.Count + " creatures (" + string.Join("; ", r.Warnings) + ")");
+            }
+            gen.Actors.Add(new ActorSpec
+            {
+                Key = "clr",
+                Team = CharacterTeam.Enemy,
+                Source = ActorSource.Npc(r.EnemyIds[0], "dmg:troglodyte_cleric_5"),
+                Pos = new UnityEngine.Vector2Int(11, 10),
+                Control = Control.Ai,
+                Tweak = c =>
+                {
+                    SpendAllButOneConvertible(c, SpellNames.BLESS);
+                    // Already blessed, so the AI does not cast the Bless again (AIService: an active effect scores nothing).
+                    c.StatusEffectManager.AddEffect(SpellDatabase.GetSpell(SpellNames.BLESS).Clone(), c.Stats.CharacterName, 5, 10);
+                    Sturdy(c);
+                },
+            });
+            gen.Info.Set("rows", e.Name).Set("count", 1);
+            return gen;
+        }
+
+        /// <summary>Spends every prepared slot of <paramref name="c"/> but one non-domain slot holding <paramref name="keepSpellId"/>.</summary>
+        private static void SpendAllButOneConvertible(CharacterController c, string keepSpellId)
+        {
+            SpellcastingComponent sc = c.Spellcasting;
+            if (sc == null || sc.SpellSlots == null)
+                throw new InvalidOperationException(c.Stats.CharacterName + " has no spell slots");
+            bool kept = false;
+            foreach (SpellSlot slot in sc.SpellSlots)
+            {
+                if (slot == null || slot.IsUsed)
+                    continue;
+                if (!kept && !slot.IsDomainSlot && slot.PreparedSpell != null && slot.PreparedSpell.SpellId == keepSpellId)
+                {
+                    kept = true;
+                    continue;
+                }
+                slot.IsUsed = true;
+            }
+            if (!kept)
+                throw new InvalidOperationException(c.Stats.CharacterName + " has no unspent non-domain slot holding " + keepSpellId);
+            sc.SyncPreparedSpellsFromSlots();
+        }
+
+        /// <summary>Notes the troglodyte cleric's domains, conversion, unspent Bless count and the AI's conversion candidates.</summary>
+        private static bool RecordConversion(ScenarioContext ctx, string tag)
+        {
+            CharacterController c = ctx.Get("clr");
+            if (c == null || c.Stats == null || c.Spellcasting == null)
+                return false;
+            SpellcastingComponent sc = c.Spellcasting;
+            Fact(ctx, tag + ".domains", string.Join(",", c.Stats.ChosenDomains));
+            Fact(ctx, tag + ".spont", c.Stats.SpontaneousCasting);
+            Fact(ctx, tag + ".spell", sc.GetSpontaneousSpell(1, "Cleric")?.SpellId ?? "none");
+            SpellData bless = SpellDatabase.GetSpell(SpellNames.BLESS);
+            Fact(ctx, tag + ".convertClass", sc.ConversionClassForSacrifice(bless) ?? "none");
+            Fact(ctx, tag + ".bless", sc.CountAvailablePreparedSpell(bless));
+            List<SpellData> castable = sc.GetCastablePreparedSpells() ?? new List<SpellData>();
+            Fact(ctx, tag + ".candidates", string.Join(",", AiConversionPlanner.Candidates(c, castable).Select(s => s.SpellId)));
+            return true;
         }
 
         /// <summary>Notes the ogre mage's castable state, fixed and reported range, distance and threat on the fighter.</summary>

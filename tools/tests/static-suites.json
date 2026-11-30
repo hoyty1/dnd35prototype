@@ -341,11 +341,11 @@
       "needs": "play",
       "skip": "",
       "expectThrow": "",
-      "passed": 248,
+      "passed": 249,
       "failed": 0,
       "flakyFailures": 0,
       "knownFailures": [],
-      "notes": "CRE-004: BAB and base saves = racial HD by the creature type (MM Table 4-1) plus real class levels by the class tables (MM p.290, PHB p.59), against MM stat blocks (orc, goblin, hobgoblin, kobold, gnoll, bugbear, lizardfolk, troglodyte, ogre, ogre barbarian 4) and CreatureClassEngine class levels (1-HD humanoid Hit Die exchange, same-class merge); a dragon's injected sorcerer caster level adds no BAB, saves or Level and comes from InnateCasterLevel (CRE-016); the dire lion definition spawn (the Lion's Shield's own spawn is rules/lion-shield-summon, CRE-005); a neutral cleric's ClericSpontaneousChoice and every neutral cleric entry recording one (CHR-070, PHB p.32); CRE-041: every definition with Toughness holds its MM total and spawns at it (ToughnessTotals), and a duergar fighter 2 keeps Toughness; CRE-058 (delegated RAW readings 2026-10-14): elite DMG-table NPC rows (hobgoblin fighter 5, goblin rogue 5, lizardfolk druid 5: elite array by the DMG ch.4 tables, racial adjustments, increases, maximum first Hit Die, the first racial die when racial HD are kept), monster class levels (elite array, averaged dice; NPC classes average and keep a 1-HD humanoid's scores; printed-sample rows unchanged), a human class NPC's Table 6-1 alignment, class-legal alignments on every DMG table class row (CSV and hard-coded; the human and kobold rows have no base) and an elite spawn; spawns through InitializeNPCFromDefinition, so needs a scene GameManager"
+      "notes": "CRE-004: BAB and base saves = racial HD by the creature type (MM Table 4-1) plus real class levels by the class tables (MM p.290, PHB p.59), against MM stat blocks (orc, goblin, hobgoblin, kobold, gnoll, bugbear, lizardfolk, troglodyte, ogre, ogre barbarian 4) and CreatureClassEngine class levels (1-HD humanoid Hit Die exchange, same-class merge); a dragon's injected sorcerer caster level adds no BAB, saves or Level and comes from InnateCasterLevel (CRE-016); the dire lion definition spawn (the Lion's Shield's own spawn is rules/lion-shield-summon, CRE-005); a neutral cleric's ClericSpontaneousChoice and every neutral cleric entry recording one (CHR-070, PHB p.32); CRE-041: every definition with Toughness holds its MM total and spawns at it (ToughnessTotals), and a duergar fighter 2 keeps Toughness; CRE-058 (delegated RAW readings 2026-10-14): elite DMG-table NPC rows (hobgoblin fighter 5, goblin rogue 5, lizardfolk druid 5: elite array by the DMG ch.4 tables, racial adjustments, increases, maximum first Hit Die, the first racial die when racial HD are kept), monster class levels (elite array, averaged dice; NPC classes average and keep a 1-HD humanoid's scores; printed-sample rows unchanged), a human class NPC's Table 6-1 alignment, class-legal alignments on every DMG table class row (CSV and hard-coded; the human and kobold rows have no base) and an elite spawn; spawns through InitializeNPCFromDefinition, so needs a scene GameManager. Batch 15 step 8 (2026-11-30): +1, the DMG class-row alignment check now resolves the kobold sorcerer row (kobold -> kobold_warrior, ENC-002 narrowed); 249/249 in the Play pass 20261130T132553Z-play."
     },
     {
       "type": "Tests.Character.CreatureTemplateOnceTests",
@@ -1647,6 +1647,17 @@
       "flakyFailures": 0,
       "knownFailures": [],
       "notes": "ENC-001: EnsureNPCPoolSize removes a non-pool controller left in NPCs (the Lion's Shield lion, CRE-005) and grows the pool to exactly the requested size; a hidden party slot holds no grid square and spawn placement may use it; needs a scene GameManager"
+    },
+    {
+      "type": "Tests.Encounters.NpcSpellLoadoutTests",
+      "needs": "either",
+      "skip": "",
+      "expectThrow": "",
+      "passed": 147,
+      "failed": 0,
+      "flakyFailures": 0,
+      "knownFailures": [],
+      "notes": "Batch 15 step 8 (2026-11-30, ENC-021, ENC-002 narrowed): the DMG caster loadouts (NpcSpellLoadouts, NpcSpellLoadoutBuilder): the three samples (counts, domains, gear in ItemDatabase), the DC1 orders (every id on its class list at its level, no duplicates), the domain slot order, the DR4 Missing list equal to the computed one, the counterparts; the 5/89-90, 6/89-90 and 8/89-90 rows parsed (kobold -> kobold_warrior, the crocodile one per druid) and spawned against their samples (the DR2, DR3 and DR4 swaps listed, the inflict conversion, the gear added to the base backpack); every DMG caster row of levels 1-8 with a spell list (3 rows); DR1 d (a hobgoblin cleric 3 and sorcerer 3 from DC1); the base templates unchanged; the review follow-up: the human_warrior, goblin and troglodyte templates asserted to exist, the DR2 domains through the alignment restriction (four alignments, PHB p.32), the DC1 wizard 3's spellbook, the crocodile marked CompanionOfNpc. Play mode only: each loadout spawned through InitializeNPCFromDefinition (no refused entry, the sorcerer knows 6/4/2, Contagion in the Destruction slot, the scrolls in the inventory) and the pool reset (a goblin in the cleric's slot has no SpellcastingComponent, scrolls or domains; CRE-046), a hobgoblin wizard 3 placing every DC1 entry, and the druid row's XP equal to the druid's alone (DC8). 130/130 in the edit pass (all=true, 20261130T135356Z-edit), 147/147 in the Play pass 20261130T135411Z-play."
     },
     {
       "type": "Tests.Feats.Phase1CombatFeatTests",

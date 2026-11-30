@@ -877,6 +877,7 @@ public partial class GameManager
         FeatManager.ApplyPassiveFeats(stats);
         stats.SourceNpcDefinitionId = def.Id;
         stats.ChallengeRating = def.ChallengeRating;
+        stats.CompanionOfNpc = def.CompanionOfNpc; // an NPC's companion: no XP of its own (batch 15 step 8, DC8)
         stats.CreatureType = string.IsNullOrEmpty(def.CreatureType) ? "Humanoid" : def.CreatureType;
         // The racial traits of an NPC of a PC race or an MM subrace, without re-applying its ability adjustments,
         // size or speed (CRE-038, CHR-019).

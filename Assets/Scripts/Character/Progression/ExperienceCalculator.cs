@@ -145,6 +145,13 @@ public class ExperienceCalculator : MonoBehaviour
             CharacterController enemy = defeatedEnemies[i];
             if (enemy == null || enemy.Stats == null)
                 continue;
+            // An NPC's animal companion is part of the NPC's CR (DMG p.116-117: the lizardfolk druid 5 is CR 6, its crocodile
+            // companion CR "--"), so it earns nothing of its own (delegated RAW reading, 2026-11-30, batch 15 step 8, DC8).
+            if (enemy.Stats.CompanionOfNpc)
+            {
+                Debug.Log($"[XP] Defeated: {enemy.Stats.CharacterName} (an NPC's companion, counted in its CR: no award)");
+                continue;
+            }
 
             XPAward award = new XPAward(enemy, GetChallengeRating(enemy));
             result.Awards.Add(award);

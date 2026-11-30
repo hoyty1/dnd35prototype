@@ -175,7 +175,7 @@ public class EncounterService : MonoBehaviour
         int totalXp = 0;
         foreach (var enemy in _defeatedEnemiesThisCombat)
         {
-            if (enemy == null || enemy.Stats == null) continue;
+            if (enemy == null || enemy.Stats == null || enemy.Stats.CompanionOfNpc) continue; // a companion is in its NPC's CR (DC8)
             if (ChallengeRatingUtils.TryParse(enemy.Stats.ChallengeRating, out float cr))
                 totalXp += ChallengeRatingUtils.GetXpForCr(cr);
         }
@@ -241,7 +241,7 @@ public class EncounterService : MonoBehaviour
 
         foreach (var enemy in enemies)
         {
-            if (enemy == null || enemy.Stats == null) continue;
+            if (enemy == null || enemy.Stats == null || enemy.Stats.CompanionOfNpc) continue; // a companion is in its NPC's CR (DC8)
             if (ChallengeRatingUtils.TryParse(enemy.Stats.ChallengeRating, out float cr))
             {
                 highestCR = Mathf.Max(highestCR, cr);

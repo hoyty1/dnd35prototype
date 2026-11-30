@@ -97,6 +97,8 @@ public sealed class SkeletonCreatureTemplate : ICreatureTemplate
         target.KnownSpellIds = source.KnownSpellIds;
         target.PreparedSpellSlotIds = source.PreparedSpellSlotIds;
         target.PreparedSpellEntries = source.PreparedSpellEntries;
+        target.SpellLoadoutId = source.SpellLoadoutId;
+        target.CompanionOfNpc = source.CompanionOfNpc;
         target.ClericDomains = source.ClericDomains;
         target.ClericSpontaneousChoice = source.ClericSpontaneousChoice;
         target.InnateSpellcastingClass = source.InnateSpellcastingClass;

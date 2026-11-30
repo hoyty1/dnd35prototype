@@ -1450,15 +1450,23 @@ public class SpellcastingComponent : MonoBehaviour
     /// (Sor/Wiz 1) is the Magic domain's 2nd-level spell and Resist Energy (Sor/Wiz 2) the Fire domain's 3rd (CRE-062).
     /// </summary>
     private bool IsDomainSpellForCharacter(SpellData spell, int domainLevel)
+        => IsDomainSpellOf(spell, Domains, domainLevel);
+
+    /// <summary>
+    /// True when <paramref name="spell"/> is the domain spell of <paramref name="domainLevel"/> of one of
+    /// <paramref name="domains"/> (PHB p.32): the domain slot's test, shared with the DMG casters' loadout builder
+    /// (NpcSpellLoadoutBuilder, batch 15 step 8) so the two cannot drift apart.
+    /// </summary>
+    public static bool IsDomainSpellOf(SpellData spell, IList<string> domains, int domainLevel)
     {
-        if (spell == null || spell.AvailableFor == null || Domains == null || Domains.Count == 0)
+        if (spell == null || spell.AvailableFor == null || domains == null || domains.Count == 0)
             return false;
 
         return spell.AvailableFor.Any(a =>
             a != null &&
             a.MatchesClass("Cleric") &&
             a.Level == domainLevel &&
-            Domains.Any(d => a.MatchesDomain(d)));
+            domains.Any(d => a.MatchesDomain(d)));
     }
 
     private bool IsValidSpellForSlot(SpellData spell, SpellSlot slot, bool logOnFailure)

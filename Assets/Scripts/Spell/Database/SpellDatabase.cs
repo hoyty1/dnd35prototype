@@ -360,6 +360,22 @@ public static partial class SpellDatabase
         return null;
     }
 
+    /// <summary>
+    /// <see cref="GetSpell"/> without the warning for an id with no spell: for data that names spells the game may lack
+    /// on purpose (the DMG sample lists, NpcSpellLoadouts DR4; batch 15 step 8). Returns null if not found.
+    /// </summary>
+    public static SpellData GetSpellQuiet(string spellId)
+    {
+        Init();
+        if (string.IsNullOrWhiteSpace(spellId))
+            return null;
+        if (_spells.TryGetValue(spellId, out SpellData spell))
+            return spell;
+        if (_spellAliases.TryGetValue(spellId, out string canonicalId) && _spells.TryGetValue(canonicalId, out spell))
+            return spell;
+        return null;
+    }
+
     /// <summary>Get a spell by display name (case-insensitive). Returns null if not found.</summary>
     public static SpellData GetSpellByName(string spellName)
     {

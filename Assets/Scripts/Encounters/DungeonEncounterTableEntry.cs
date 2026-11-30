@@ -86,12 +86,16 @@ public class DungeonEncounterTableEntry
                 Advancement = src.Advancement,
                 Count = src.Count,
                 CountExpression = src.CountExpression, // Phase 5: carry over dice expression
+                CompanionOfEntry = src.CompanionOfEntry,
                 CreatureTemplateIds = src.CreatureTemplateIds != null
                     ? new List<string>(src.CreatureTemplateIds) : null
             };
 
-            // Phase 5: resolve dice expression to concrete count
-            clone.ResolveCount();
+            // A companion comes one per NPC of the group it accompanies (batch 15 step 8, DC8): that group's rolled count.
+            if (src.CompanionOfEntry >= 0 && src.CompanionOfEntry < def.Entries.Count)
+                clone.Count = def.Entries[src.CompanionOfEntry].Count;
+            else
+                clone.ResolveCount(); // Phase 5: resolve dice expression to concrete count
 
             def.Entries.Add(clone);
         }
