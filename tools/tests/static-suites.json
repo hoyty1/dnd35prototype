@@ -117,6 +117,17 @@
       "notes": "Batch 11 step 28 (2026-10-16, ai-metamagic-choice; AI-001, AI-046): the AI's metamagic dimension (AiMetamagicPlanner). SpellDiceRules.ExpectedTotal (10d6: 35, 52.5 empowered, 60 maximized, 77.5 both); a sorcerer 10's spontaneous candidates (Empowered Fireball and Magic Missile as clones carrying the choice, the template untouched, no quickened or extended Fireball, none without a 5th-level spell per day, none without a feat; the AI request carries Empower, a spontaneous source and a full-round action); Empowered Fireball outranks plain Fireball when its burst takes three foes and not one (the full round decides); a finishing blow; Extend's rounds within the horizon, Heighten's DC, the Heighten and Silent filters; a prepared Quickened slot worth the action; AI-046's (21 + CL - SR) / 20. Controllers without Init, so either mode. Added 2026-10-16."
     },
     {
+      "type": "Tests.AI.AiSpellScaleTests",
+      "needs": "either",
+      "skip": "",
+      "expectThrow": "",
+      "passed": 79,
+      "failed": 0,
+      "flakyFailures": 0,
+      "knownFailures": [],
+      "notes": "Batch 15 step 12 (b15-ai-spell-scale; AI-022, AI-082, AI-069, AI-011; added 2026-11-30): the AI's spell scores in expected hit points. The school term is bounded 0-12 (the Evoker's Evocation 12, Abjuration 3.6); Light, Detect Magic, Prestidigitation, Read Magic, Identify, Alter Self and a placeholder spell are no AI candidates, Magic Missile, Bless, Cure Light Wounds and See Invisibility are; the effect term is expected hit points (Magic Missile its average, Burning Hands between half and all, an aimed area times its foes, 0 against a fire-immune foe and not above doing nothing; a cure up to what was lost, 0 with nobody hurt; Shield of Faith at most the foe's round damage over the horizon); the resource term counts slots (two copies of a wizard 3's only 2nd-level spell: no reserve on the first, 0.3 of the effect on the last; a sorcerer's slots left are its spells per day; the reserve takes at most half); no flat setup bonus, a registered plan's follow-up once; a worthless cure stays at doing nothing for the strategist and a profile; a Healer turn-priority penalty takes at most 3/4 of a score (HealerAIProfile.Penalize); the outnumbered control term is a share of the effect (0 for Daze worth nothing); the terms sum to the score with a reason each. Controllers without Init, so either mode. The step 12 review (2026-11-30) added 25: Ghost Sound and Disguise Self are no AI candidates; ability buffs by ability (Owl's Wisdom on a fighter worth a Will bonus, under Bull's Strength; Bear's Endurance its hit points per hit die; Cat's Grace its AC and Reflex); a foe with the CreatureImmunities fire flag makes Burning Hands worth 0; AC bonuses of one type do not stack (Shield of Faith over a +2 deflection, Mage Armor over +5 armor); Magic Missile 3.5 at caster level 1 and 17.5 at 9; a paladin's slots left are its partial-caster slots; an Empowered Magic Missile counts its 3rd-level slots; the last-cure count (one Cure Light Wounds is one cure; a cure-converting cleric counts each non-domain slot); the Healer's role term is noted, so its terms sum to its score; Enlarge and Reduce Person shift size (Strength, Dexterity, the size modifier and the weapon's dice), so on a melee fighter Enlarge Person is worth more than Reduce Person. 79/79 in edit pass 20261130T174812Z-edit."
+    },
+    {
       "type": "Tests.AI.LastKnownPositionTrackerTests",
       "needs": "play",
       "skip": "",

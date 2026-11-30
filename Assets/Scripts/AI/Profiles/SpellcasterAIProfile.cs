@@ -53,6 +53,24 @@ namespace DND35.AI.Profiles
             return entry != null ? Mathf.Max(0f, entry.Priority) : 1f;
         }
 
+        /// <summary>
+        /// The profile's score of <paramref name="spell"/> in expected hit points (batch 15 step 12, AI-022): the
+        /// strategist's terms (AISpellcastingStrategist.ScoreSpellComprehensive: the effect and its situational terms) plus
+        /// the profile's own, each reported to <see cref="SpellScoreTerms"/>:
+        /// <list type="bullet">
+        /// <item>school: the profile's school preference, a bounded 0-12 term (AISpellcastingStrategist.SchoolTerm);</item>
+        /// <item>single (+4 for a single-target spell, -5 for an area when the profile prefers single targets), buildup (+4
+        /// for a buff above 65% of its hit points when it buffs before damage), counter (+2 for control or a debuff on an
+        /// enemy caster), conserve (-1 or -4 for a 3rd-level or higher spell), utility (-5 for a Utility or Divination
+        /// spell when it does not use them);</item>
+        /// <item>casualties and area: an aimed area's expected ally casualties (-10 each) and its vetoes (-1000 for no safe
+        /// aim or a beneficial area that reaches no ally; -6 for fewer foes than the profile's minimum). The foes and allies
+        /// an area reaches are counted by the effect now, no longer +3 each here;</item>
+        /// <item>active: -1000 for a buff or illusion still running on the caster.</item>
+        /// </list>
+        /// A preference never makes a worthless spell worth casting: the positive profile terms are added only when the
+        /// rest of the score is above doing nothing (AISpellcastingStrategist.DoingNothingScore).
+        /// </summary>
         public virtual float ScoreSpell(
             SpellData spell,
             CharacterController caster,
@@ -64,46 +82,11 @@ namespace DND35.AI.Profiles
                 return float.MinValue;
 
             float score = 0f;
-
-            // ── School preference (profile-driven) ──
-            SpellSchool school = SpellSchoolUtils.Parse(spell.School);
-            score += GetSchoolPriority(school) * 10f;
-
-            // ── AoE evaluation (profile-driven) ──
-            bool isAoe = spell.TargetType == SpellTargetType.Area || spell.AoEShapeType != AoEShape.None;
-
-            if (isAoe)
-            {
-                if (AOECasting.PreferSingleTarget)
-                    score -= 5f;
-
-                // The best aim the caster has (AreaAimSearch, batch 11 step 25): the spell is scored on that placement.
-                SpellAOEEvaluation aoeEval = EvaluateAOECast(spell, caster, primaryTarget, allCombatants, gameManager);
-                AreaAimPolarity polarity = AreaAimSearch.PolarityOf(spell);
-                if (polarity == AreaAimPolarity.Beneficial || polarity == AreaAimPolarity.Mixed)
-                {
-                    // Bless helps allies; Prayer (PHB p.264) helps allies and hinders foes, each one it reaches counts.
-                    score += (aoeEval.AlliesBenefited + (polarity == AreaAimPolarity.Mixed ? aoeEval.EnemiesHit : 0)) * 3f;
-                    if (aoeEval.Placement == null)
-                        score -= 1000f;
-                }
-                else
-                {
-                    score += aoeEval.EnemiesHit * 3f;
-                    score -= aoeEval.EffectiveAllyCasualties * 10f;
-
-                    if (aoeEval.EnemiesHit < AOECasting.MinimumEnemiesInAOE)
-                        score -= 6f;
-
-                    if (!aoeEval.IsSafe)
-                        score -= 1000f;
-                }
-            }
-            else
-            {
-                if (AOECasting.PreferSingleTarget)
-                    score += 4f;
-            }
+            bool trace = SpellScoreTerms.Current != null;
+            // The positive preferences, added only when the rest of the score is worth casting (below): plain locals, no
+            // allocation per call (batch 15 step 12 review).
+            float buildup = 0f, schoolTerm = 0f, single = 0f, counter = 0f;
+            string schoolReason = null;
 
             // ── Buff-already-active check ──
             if ((spell.EffectType == SpellEffectType.Buff || spell.EffectType == SpellEffectType.Illusion)
@@ -114,18 +97,55 @@ namespace DND35.AI.Profiles
                 {
                     int remaining = statusMgr.GetRemainingRounds(spell.SpellId);
                     if (remaining > 1 || remaining == -1)
-                    {
-                        score -= 1000f;
-                        return score;
-                    }
+                        return SpellScoreTerms.Note("active", -1000f, "already running (" + remaining + " rounds)");
                 }
 
                 if (SpellSelection.BuffBeforeDamage)
                 {
                     float hpPct = caster.Stats.TotalMaxHP > 0 ? (float)caster.Stats.CurrentHP / caster.Stats.TotalMaxHP : 1f;
                     if (hpPct > 0.65f)
-                        score += 4f;
+                        buildup = 4f;
                 }
+            }
+
+            // ── School preference (profile-driven, bounded; AI-022) ──
+            SpellSchool school = SpellSchoolUtils.Parse(spell.School);
+            float priority = GetSchoolPriority(school);
+            schoolTerm = AISpellcastingStrategist.SchoolTerm(priority);
+            if (trace)
+                schoolReason = school + " priority " + priority.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + "/10";
+
+            // ── AoE evaluation (profile-driven) ──
+            bool isAoe = spell.TargetType == SpellTargetType.Area || spell.AoEShapeType != AoEShape.None;
+
+            if (isAoe)
+            {
+                if (AOECasting.PreferSingleTarget)
+                    score += SpellScoreTerms.Note("single", -5f, "prefers single targets");
+
+                // The best aim the caster has (AreaAimSearch, batch 11 step 25): the spell is scored on that placement.
+                SpellAOEEvaluation aoeEval = EvaluateAOECast(spell, caster, primaryTarget, allCombatants, gameManager);
+                AreaAimPolarity polarity = AreaAimSearch.PolarityOf(spell);
+                if (polarity == AreaAimPolarity.Beneficial || polarity == AreaAimPolarity.Mixed)
+                {
+                    if (aoeEval.Placement == null)
+                        score += SpellScoreTerms.Note("area", -1000f, "no aim reaches an ally");
+                }
+                else
+                {
+                    score += SpellScoreTerms.Note("casualties", -aoeEval.EffectiveAllyCasualties * 10f, "expected ally casualties");
+
+                    if (aoeEval.EnemiesHit < AOECasting.MinimumEnemiesInAOE)
+                        score += SpellScoreTerms.Note("area", -6f, aoeEval.EnemiesHit + " foes, below " + AOECasting.MinimumEnemiesInAOE);
+
+                    if (!aoeEval.IsSafe)
+                        score += SpellScoreTerms.Note("area", -1000f, "no safe aim");
+                }
+            }
+            else
+            {
+                if (AOECasting.PreferSingleTarget)
+                    single = 4f;
             }
 
             // ── Profile-driven preferences ──
@@ -135,23 +155,32 @@ namespace DND35.AI.Profiles
                 int casterLevel = caster != null && caster.Stats != null ? caster.Stats.Level : 1;
                 bool targetIsHighThreat = primaryTarget != null && primaryTarget.Stats != null
                     && (primaryTarget.Stats.IsWizard || primaryTarget.Stats.IsCleric || primaryTarget.Stats.Level >= casterLevel);
-                score += targetIsHighThreat ? -1f : -4f;
+                score += SpellScoreTerms.Note("conserve", targetIsHighThreat ? -1f : -4f, "conserves 3rd-level and higher spells");
             }
 
             if (SpellSelection.CounterEnemySpells && primaryTarget != null && primaryTarget.Stats != null
                 && (primaryTarget.Stats.IsWizard || primaryTarget.Stats.IsCleric)
                 && (spell.EffectType == SpellEffectType.Debuff || spell.EffectType == SpellEffectType.Control))
             {
-                score += 2f;
+                counter = 2f;
             }
 
             if (!SpellSelection.UseUtilitySpells &&
                 (spell.EffectType == SpellEffectType.Utility || spell.EffectType == SpellEffectType.Divination))
-                score -= 5f;
+                score += SpellScoreTerms.Note("utility", -5f, "does not use utility spells");
 
-            // ── Comprehensive AI Strategist scoring (Tiers 1–4) ──
+            // ── Comprehensive AI Strategist scoring (the effect and its situational terms) ──
             score += AISpellcastingStrategist.ScoreSpellComprehensive(
                 spell, caster, primaryTarget, allCombatants, gameManager, this);
+
+            // A preference only between spells worth casting (batch 15 step 12, AI-069).
+            if (score > AISpellcastingStrategist.DoingNothingScore)
+            {
+                score += SpellScoreTerms.Note("buildup", buildup, "buffs before damage while healthy");
+                score += SpellScoreTerms.Note("school", schoolTerm, schoolReason);
+                score += SpellScoreTerms.Note("single", single, "prefers single targets");
+                score += SpellScoreTerms.Note("counter", counter, "control on an enemy caster");
+            }
 
             return score;
         }
@@ -285,20 +314,7 @@ namespace DND35.AI.Profiles
         /// step 28 review: Fireball's 1d6 per level, read as 1d6 before).
         /// </summary>
         private static int EstimateAverageDamage(SpellData spell, CharacterController caster)
-        {
-            if (spell == null)
-                return 0;
-
-            int casterLevel = SpellDiceRules.CasterLevelFor(caster != null ? caster.Stats : null, spell);
-            SpellDice damage = CustomSpellDice.TryDamageEstimate(spell, casterLevel, out SpellDice custom) ? custom : SpellDiceRules.Damage(spell, casterLevel);
-            int diceAverage = Mathf.FloorToInt(damage.Average);
-
-            int missileAverage = 0;
-            if (spell.AutoHit && spell.MissileCount > 0)
-                missileAverage = spell.MissileCount * ((spell.DamageDice + 1) / 2 + spell.BonusDamage);
-
-            return Mathf.Max(diceAverage, missileAverage);
-        }
+            => Mathf.FloorToInt(DND35.AI.Valuation.SpellValue.AverageDamage(spell, caster));
 
         public override float ScoreTarget(CharacterController target, CharacterController self)
         {

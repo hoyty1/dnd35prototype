@@ -176,9 +176,14 @@ namespace DND35.AI.Profiles
             GameManager gameManager)
         {
             float score = base.ScoreSpell(spell, caster, primaryTarget, allCombatants, gameManager);
+            // A Role's preference only between spells worth casting (batch 15 step 12, AI-069): a spell the base score
+            // finds worth nothing now stays below doing nothing.
+            if (score <= AISpellcastingStrategist.DoingNothingScore)
+                return score;
 
             if (spell == null)
                 return score;
+            float baseScore = score;
 
             // ── Strong preference for control/charm spells ──
             if (spell.EffectType == SpellEffectType.Control
@@ -207,6 +212,7 @@ namespace DND35.AI.Profiles
                 }
             }
 
+            SpellScoreTerms.Note("role", score - baseScore, "Vampire preferences");
             return score;
         }
 

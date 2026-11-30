@@ -35,7 +35,16 @@ public static class AISpellcastingStrategist
 
     // T1.2: Pre-buffing
     private const int PRE_BUFF_ROUNDS = 2;
-    private const float PRE_BUFF_SCORE_BOOST = 20f;
+    /// <summary>
+    /// The share of a buff's effect that casting it before the foes close adds (batch 15 step 12, AI-022): it is then in
+    /// place for the whole fight, past the effect's horizon of SpellValue.HorizonRounds rounds. Half with no foe within
+    /// SAFE_CASTING_DISTANCE squares, a quarter with one closer; a long buff (hours) adds a quarter more, a protective one
+    /// 15%. An AI estimate, not a rule.
+    /// </summary>
+    public const float PRE_BUFF_SHARE = 0.5f;
+    private const float PRE_BUFF_NEAR_SHARE = 0.25f;
+    private const float PRE_BUFF_LONG_SHARE = 0.25f;
+    private const float PRE_BUFF_PROTECTIVE_SHARE = 0.15f;
     private const float SAFE_CASTING_DISTANCE = 6; // squares
 
     // T1.3: Defensive casting
@@ -55,10 +64,13 @@ public static class AISpellcastingStrategist
     private const float LOW_RESIST_PENALTY = -5f;
     private const float FORCE_DAMAGE_BONUS = 5f;
 
-    // T2.2: Resource management
-    private const float LOW_RESOURCE_THRESHOLD = 0.30f;
-    private const float CRITICAL_SLOT_PENALTY = -20f;
-    private const float LAST_SLOT_PENALTY = -35f;
+    // T2.2: Resource management, as shares of the spell's own effect value (batch 15 step 12, AI-082)
+    public const float LOW_RESOURCE_THRESHOLD = 0.30f;
+    public const float LAST_SLOT_SHARE = 0.20f;
+    public const float CRITICAL_SLOT_SHARE = 0.15f;
+    public const float LAST_HEAL_SHARE = 0.25f;
+    /// <summary>The most of its effect a last slot's reserve takes: a spell keeps at least half its worth.</summary>
+    public const float MAX_RESERVE_SHARE = 0.5f;
 
     // T2.3: Dispel
     private const float DISPEL_PER_BUFF_BONUS = 10f;
@@ -68,23 +80,32 @@ public static class AISpellcastingStrategist
     private const float SUMMON_OUTNUMBERED_BONUS = 15f;
     private const float SUMMON_ALONE_BONUS = 20f;
 
-    // T3.1: Multi-round planning
-    private const float SETUP_SPELL_BONUS = 12f;
+    // T3.1: Multi-round planning: only a registered plan's follow-up scores (RegisterPlan has no caller, AI-011); the flat
+    // setup bonus every Buff got in rounds 1-2 was dropped in batch 15 step 12 (AI-022, AI-011 narrowed).
+
+    /// <summary>
+    /// Doing nothing is worth 0 (batch 15 step 12, AI-069): the AI casts a spell only when its score is above this
+    /// (AIService.ScoreCastableSpells), in expected hit points like every term.
+    /// </summary>
+    public const float DoingNothingScore = 0f;
+
+    /// <summary>The bound of a profile's school preference term (AI-022): 0 to this many expected hit points.</summary>
+    public const float SchoolTermMax = 12f;
 
     // T3.2: Spell combos
-    private const float COMBO_SETUP_BONUS = 10f;
+    /// <summary>A summon with a buff to follow it: a quarter of its effect more (batch 15 step 12; was a flat +10).</summary>
+    public const float COMBO_SUMMON_SHARE = 0.25f;
+    /// <summary>Web or Grease: a tenth of its effect more for each ranged ally that shoots the held foes (batch 15 step 12; was +3 each).</summary>
+    public const float COMBO_RANGED_ALLY_SHARE = 0.1f;
     private const float COMBO_FOLLOWUP_BONUS = 15f;
 
     // T3.3: Area denial
     private const float WALL_SPLIT_BONUS = 20f;
-    private const float AREA_DENIAL_BONUS = 12f;
-    // An area's aim (AreaAimSearch, batch 11 step 25): per point of placement score, for a caster with no profile (the
-    // profile's ScoreSpell adds 3 per enemy hit itself).
-    private const float AREA_PLACEMENT_VALUE = 3f;
+    /// <summary>A control spell while outnumbered: half its effect more (batch 15 step 12; was a flat +12, and +10 more for an aim on 3 foes, which the effect now counts).</summary>
+    public const float OUTNUMBERED_CONTROL_SHARE = 0.5f;
 
     // T4 class bonuses
     private const float DOMAIN_SPELL_BONUS = 6f;
-    private const float SCHOOL_SPEC_BONUS = 5f;
 
     // ═══════════════════════════════════════════════════════════════════════
     //  COMBAT STATE TRACKING (per-encounter)
@@ -208,13 +229,69 @@ public static class AISpellcastingStrategist
     }
 
     /// <summary>
-    /// A spell the game casts but whose combat effect is not modelled, so an AI cast spends an action for nothing:
-    /// Alter Self (PHB p.197) until its form traits exist (SPL-135). The AI skips these; a PC can still cast them.
+    /// A spell whose cast in a fight spends an action for nothing, so the AI never takes it as a candidate (an AI choice,
+    /// not a rule: a PC can still cast them): Alter Self (PHB p.197) until its form traits exist (SPL-135); a spell flagged
+    /// <see cref="SpellData.IsPlaceholder"/> (its effect is not built: Arcane Lock; a DMG sample may keep one prepared, DR4);
+    /// and the spells with no combat effect in this build (<see cref="NoCombatEffectSpellIds"/>: Light, Detect Magic,
+    /// Prestidigitation, Read Magic and the like). Batch 15 step 12 (AI-069) widened it from Alter Self alone; the melee
+    /// routines' cast-first gate (AIProfile.IsCastFirstCandidate) reads it too.
     /// </summary>
     public static bool HasNoModelledCombatEffect(SpellData spell)
     {
-        return spell != null && spell.SpellId == SpellNames.ALTER_SELF;
+        if (spell == null)
+            return false;
+        if (spell.SpellId == SpellNames.ALTER_SELF || spell.IsPlaceholder)
+            return true;
+        return !string.IsNullOrEmpty(spell.SpellId) && NoCombatEffectSpellIds.Contains(spell.SpellId);
     }
+
+    /// <summary>
+    /// Spells whose effect does not change a fight in this build: light, minor tricks, reading, repairs, carrying, messages
+    /// and marks, opening and locking, water, direction, the detections, identification, translation, erasing, a servant,
+    /// an alarm, finding an object, purifying food, locks and portals, a floating disk, an augury (AI-069; moved here from
+    /// AIProfile in batch 15 step 12, with Detect Magic, Detect Evil, Identify and Knock, which SpellCategoryClassifier files
+    /// as Divination or Utility, Purify Food and Drink, which the step's first caster soak showed an NPC druid casting as
+    /// an unmodelled Buff, and Arcane Lock, Hold Portal, Floating Disk and Augury). See Invisibility is not on it: it
+    /// lets the caster see an invisible foe.
+    /// </summary>
+    private static readonly HashSet<string> NoCombatEffectSpellIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+    {
+        SpellNames.LIGHT,
+        SpellNames.DANCING_LIGHTS,
+        SpellNames.PRESTIDIGITATION,
+        SpellNames.READ_MAGIC,
+        SpellNames.MENDING,
+        SpellNames.MAGE_HAND,
+        SpellNames.MESSAGE,
+        SpellNames.ARCANE_MARK,
+        SpellNames.OPEN_CLOSE,
+        SpellNames.CREATE_WATER,
+        SpellNames.KNOW_DIRECTION,
+        SpellNames.DETECT_MAGIC,
+        SpellNames.DETECT_EVIL,
+        SpellNames.DETECT_POISON,
+        SpellNames.DETECT_CHAOS,
+        SpellNames.DETECT_GOOD,
+        SpellNames.DETECT_LAW,
+        SpellNames.DETECT_UNDEAD,
+        SpellNames.DETECT_SECRET_DOORS,
+        SpellNames.COMPREHEND_LANGUAGES,
+        SpellNames.ERASE,
+        SpellNames.UNSEEN_SERVANT,
+        SpellNames.ALARM,
+        SpellNames.CONTINUAL_FLAME,
+        SpellNames.LOCATE_OBJECT,
+        SpellNames.MAKE_WHOLE,
+        SpellNames.IDENTIFY,
+        SpellNames.KNOCK,
+        SpellNames.PURIFY_FOOD_DRINK,
+        SpellNames.ARCANE_LOCK,
+        SpellNames.HOLD_PORTAL,
+        SpellNames.FLOATING_DISK,
+        SpellNames.AUGURY,
+        SpellNames.GHOST_SOUND,
+        SpellNames.DISGUISE_SELF,
+    };
 
     /// <summary>
     /// A spell whose shared handler needs a caster choice the AI cannot give yet, so the AI leaves it out of its
@@ -565,7 +642,7 @@ public static class AISpellcastingStrategist
         // "Finishing blow" logic — if damage will kill, prefer this target
         if (spell.EffectType == SpellEffectType.Damage && spell.DamageCount > 0)
         {
-            int estDamage = EstimateAverageDamage(spell, caster);
+            float estDamage = EstimateAverageDamage(spell, caster);
             if (estDamage >= enemy.Stats.CurrentHP && enemy.Stats.CurrentHP > 0)
                 score += 15f; // This spell will likely kill the target
         }
@@ -588,11 +665,16 @@ public static class AISpellcastingStrategist
     //  T1.2: PRE-BUFFING LOGIC
     // ═══════════════════════════════════════════════════════════════════════
 
-    /// <summary>Calculate pre-buff score bonus based on combat phase.</summary>
+    /// <summary>
+    /// The pre-buff term in expected hit points (batch 15 step 12, AI-022): a Buff or Illusion cast in rounds 1-2 with no
+    /// foe adjacent is worth a share of its own effect more (PRE_BUFF_SHARE and the shares beside it), so a buff worth
+    /// nothing gains nothing and a pre-buff never outweighs an attack spell by a fixed amount (it was a flat +20, +10 with
+    /// a foe within 6 squares, plus up to +8).
+    /// </summary>
     public static float GetPreBuffBonus(SpellData spell, CharacterController caster,
-        GameManager gm, List<CharacterController> allCombatants)
+        GameManager gm, List<CharacterController> allCombatants, float effect)
     {
-        if (spell == null || caster == null || gm == null) return 0f;
+        if (spell == null || caster == null || gm == null || effect <= 0f) return 0f;
         if (spell.EffectType != SpellEffectType.Buff &&
             spell.EffectType != SpellEffectType.Illusion) return 0f;
 
@@ -605,20 +687,20 @@ public static class AISpellcastingStrategist
 
         // Check distance to nearest enemy
         float nearestEnemyDist = GetNearestEnemyDistance(caster, allCombatants);
-        if (nearestEnemyDist < SAFE_CASTING_DISTANCE) return PRE_BUFF_SCORE_BOOST * 0.5f;
+        if (nearestEnemyDist < SAFE_CASTING_DISTANCE) return effect * PRE_BUFF_NEAR_SHARE;
 
-        float bonus = PRE_BUFF_SCORE_BOOST;
+        float share = PRE_BUFF_SHARE;
 
         // Prioritize long-duration buffs first (Mage Armor > Shield in round 1)
         if (spell.DurationType == DurationType.Hours ||
             (spell.BuffDurationRounds > 100 && spell.BuffDurationRounds != -1))
-            bonus += 5f;
+            share += PRE_BUFF_LONG_SHARE;
 
         // Protective self-buffs get extra priority
         if (IsProtectiveSpell(spell))
-            bonus += 3f;
+            share += PRE_BUFF_PROTECTIVE_SHARE;
 
-        return bonus;
+        return effect * share;
     }
 
     // ═══════════════════════════════════════════════════════════════════════
@@ -675,26 +757,6 @@ public static class AISpellcastingStrategist
             ? (float)caster.Stats.CurrentHP / caster.Stats.TotalMaxHP : 1f;
         return hpPct <= 0.25f && (spell.EffectType == SpellEffectType.Healing ||
                                   spell.EffectType == SpellEffectType.Escape);
-    }
-
-    /// <summary>Get score modifier for spells cast while threatened (T1.3).</summary>
-    public static float GetThreatenedCastingPenalty(
-        CharacterController caster, SpellData spell,
-        List<CharacterController> allCombatants)
-    {
-        if (spell == null || caster == null) return 0f;
-
-        bool threatened = HasAdjacentEnemy(caster, allCombatants);
-        if (!threatened) return 0f;
-
-        int dc = ConcentrationService.GetDefensiveCastingDC(spell.SpellLevel);
-        int concentrationBonus = ConcentrationService.GetConcentrationBonus(caster);
-        float successChance = ConcentrationService.CalculateSuccessChanceFraction(concentrationBonus, dc);
-
-        if (successChance >= 0.75f) return -2f;  // Minor penalty, likely to succeed
-        if (successChance >= 0.50f) return -8f;  // Moderate penalty
-        if (successChance >= 0.25f) return -20f; // Heavy penalty, risky
-        return -40f; // Almost certain to fail, avoid
     }
 
     // ═══════════════════════════════════════════════════════════════════════
@@ -785,68 +847,243 @@ public static class AISpellcastingStrategist
     //  T2.2: RESOURCE MANAGEMENT
     // ═══════════════════════════════════════════════════════════════════════
 
-    /// <summary>Score modifier based on spell slot conservation.</summary>
-    public static float GetResourceManagementScore(
-        CharacterController caster, SpellData spell,
-        SpellcastingComponent spellcasting)
+    /// <summary>
+    /// The slots <paramref name="spell"/>'s casting class has left (batch 15 step 12, AI-082): <see cref="AtLevel"/> at the
+    /// spell's level for that class (R5), <see cref="Total"/> at 1st level and higher; and that class's caster level.
+    /// </summary>
+    public struct SlotsLeft
     {
-        if (spell == null || caster == null || spellcasting == null) return 0f;
+        public string ClassName;
+        public int SpellLevel;
+        public int AtLevel;
+        public int Total;
+        public int CasterLevel;
+    }
 
-        float score = 0f;
-        // The spell's level for the caster's casting class (R5; batch 15 step 4, SPL-008), for it and every castable spell.
-        int spellLevel = spellcasting.GetCastingSpellLevel(spell);
+    /// <summary>
+    /// Counts the real slots left for a cast of <paramref name="spell"/> (AI-082): the class the cast would take
+    /// (SpellcastingComponent.CastingClassFor: a prepared slot holding it first, else a spontaneous class's spell per day);
+    /// for a prepared class its uncast slots (any spell, not disabled by a negative level or locked by Imbue), for a
+    /// spontaneous class its spells per day left, for a paladin or ranger its partial-caster slots left
+    /// (PartialCasterData.SlotsRemaining, PHB p.44, p.48); at the level of the slot the cast spends and in all at 1st level
+    /// and higher (orisons are not conserved). The slot level is the spell's level for that class (R5), raised by its
+    /// metamagic: a prepared metamagic slot's spell spends its slot's level (SpellData.EffectiveSpellLevel), an AI
+    /// spontaneous metamagic choice the adjusted level (SpellData.AiChosenMetamagic; PHB p.88) (batch 15 step 12 review).
+    /// The caster level is the class's (CharacterStats.GetCasterLevel), else the spell's caster level
+    /// (SpellDiceRules.CasterLevelFor). A prepared caster with two slots of its only 2nd-level spell has two left at 2nd
+    /// level, not one.
+    /// </summary>
+    public static SlotsLeft CountSlotsLeft(SpellcastingComponent spellcasting, SpellData spell)
+    {
+        var result = new SlotsLeft();
+        if (spellcasting == null || spell == null)
+            return result;
+        MetamagicData chosen = spell.AiChosenMetamagic != null && spell.AiChosenMetamagic.HasAnyMetamagic ? spell.AiChosenMetamagic : null;
+        string castClass = spellcasting.CastingClassFor(spell, chosen);
+        result.ClassName = castClass;
+        int baseLevel = Mathf.Max(0, !string.IsNullOrWhiteSpace(castClass)
+            ? spellcasting.GetCastingSpellLevel(spell, castClass) : spellcasting.GetCastingSpellLevel(spell));
+        int slotLevel = baseLevel;
+        if (spell.IsPreparedMetamagicSlotSpell && spell.EffectiveSpellLevel > baseLevel)
+            slotLevel = spell.EffectiveSpellLevel;
+        else if (chosen != null)
+            slotLevel = Mathf.Max(baseLevel, chosen.GetEffectiveSpellLevel(baseLevel));
+        result.SpellLevel = slotLevel;
 
-        // Count remaining slots at this level
-        List<SpellData> allCastable = spellcasting.GetCastablePreparedSpells();
-        int slotsAtLevel = 0;
-        int totalSlots = 0;
-        if (allCastable != null)
+        SpontaneousCastingData spontaneous = null;
+        if (spellcasting.SpontaneousClasses != null)
         {
-            for (int i = 0; i < allCastable.Count; i++)
+            foreach (SpontaneousCastingData d in spellcasting.SpontaneousClasses)
             {
-                if (allCastable[i] != null)
+                if (d != null && d.IsInitialized && (string.IsNullOrWhiteSpace(castClass)
+                    || string.Equals(d.CasterClassName, castClass, StringComparison.OrdinalIgnoreCase)))
                 {
-                    totalSlots++;
-                    if (spellcasting.GetCastingSpellLevel(allCastable[i]) == spellLevel)
-                        slotsAtLevel++;
+                    spontaneous = d;
+                    break;
                 }
             }
         }
 
-        // Last slot at this level penalty
-        if (slotsAtLevel <= 1 && spellLevel >= 2)
-            score += LAST_SLOT_PENALTY + (spellLevel * 2);
-
-        // Critical slot: only one slot left at this level and it's high-level
-        if (slotsAtLevel <= 1 && spellLevel >= 4)
-            score += CRITICAL_SLOT_PENALTY;
-
-        // Low total resources: be more conservative with high-level spells
-        float resourceRatio = totalSlots > 0 ? (float)totalSlots / Mathf.Max(1, caster.Stats?.Level ?? 1) : 1f;
-        if (resourceRatio < LOW_RESOURCE_THRESHOLD && spellLevel >= 3)
-            score -= spellLevel * 3f;
-
-        // Emergency reserves: always keep one healing spell for healers
-        if (IsHealerProfile(caster) && spell.EffectType == SpellEffectType.Healing)
+        // A spontaneous class's cast (the class CastingClassFor named, or a caster with no prepared slots) spends its spells
+        // per day; a prepared class's spends an uncast slot; a paladin's or ranger's a partial-caster slot.
+        bool spontaneousCast = spontaneous != null && (!string.IsNullOrWhiteSpace(castClass) || !spellcasting.HasPreparedSlots);
+        PartialCasterData partial = spellcasting.IsPartialCaster ? spellcasting.PartialData : null;
+        bool partialCast = !spontaneousCast && partial != null
+            && (string.IsNullOrWhiteSpace(castClass) ? !spellcasting.HasPreparedSlots
+                : string.Equals(partial.ClassName, castClass, StringComparison.OrdinalIgnoreCase));
+        if (partialCast && string.IsNullOrWhiteSpace(castClass))
         {
-            int healingSlotsRemaining = CountSpellsByEffect(allCastable, SpellEffectType.Healing);
-            if (healingSlotsRemaining <= 1)
-                score -= 15f; // Discourage using the last heal casually
+            // The partial class's own list level (R5), with the cast's metamagic.
+            castClass = partial.ClassName;
+            result.ClassName = castClass;
+            int partialLevel = spell.GetSpellLevelFor(castClass);
+            if (partialLevel >= 1)
+                result.SpellLevel = chosen != null ? Mathf.Max(partialLevel, chosen.GetEffectiveSpellLevel(partialLevel)) : partialLevel;
+        }
+        if (spontaneousCast)
+        {
+            result.AtLevel = Mathf.Max(0, spontaneous.GetSlotsRemaining(result.SpellLevel));
+            for (int level = 1; level <= 9; level++)
+                result.Total += Mathf.Max(0, spontaneous.GetSlotsRemaining(level));
+        }
+        else if (partialCast)
+        {
+            int[] left = partial.SlotsRemaining;
+            if (left != null)
+            {
+                if (result.SpellLevel >= 1 && result.SpellLevel < left.Length)
+                    result.AtLevel = Mathf.Max(0, left[result.SpellLevel]);
+                for (int level = 1; level < left.Length; level++)
+                    result.Total += Mathf.Max(0, left[level]);
+            }
+        }
+        else
+        {
+            foreach (SpellSlot slot in spellcasting.SpellSlots)
+            {
+                if (slot == null || !slot.CanCast)
+                    continue;
+                if (!string.IsNullOrWhiteSpace(castClass) && !string.IsNullOrWhiteSpace(slot.CasterClassName)
+                    && !string.Equals(slot.CasterClassName, castClass, StringComparison.OrdinalIgnoreCase))
+                    continue;
+                if (slot.Level >= 1)
+                    result.Total++;
+                if (slot.Level == result.SpellLevel)
+                    result.AtLevel++;
+            }
         }
 
-        // Emergency reserves: keep one escape spell if available
+        CharacterController owner = spellcasting.GetComponent<CharacterController>();
+        CharacterStats stats = owner != null ? owner.Stats : null;
+        int classCasterLevel = stats != null && !string.IsNullOrWhiteSpace(castClass) ? stats.GetCasterLevel(castClass) : 0;
+        result.CasterLevel = classCasterLevel > 0 ? classCasterLevel : Mathf.Max(1, SpellDiceRules.CasterLevelFor(stats, spell));
+        return result;
+    }
+
+    /// <summary>
+    /// The cures that <paramref name="spellcasting"/> can still cast (batch 15 step 12 review; the Healer's last-cure
+    /// reserve): its uncast prepared slots holding a spell that cures hit points (SpellDiceRules.CuresHitPoints); a
+    /// spontaneous class's spells per day left at each level where it knows such a spell; and, for a cleric who converts
+    /// to cure spells (PHB p.32: a good cleric, or a neutral one that chose cure), each other uncast non-domain cleric slot,
+    /// which it may give up for the cure of its level. Each slot counts once, whatever it holds.
+    /// </summary>
+    public static int CountCuresLeft(SpellcastingComponent spellcasting)
+    {
+        if (spellcasting == null)
+            return 0;
+        int cures = 0;
+        bool convertsToCure = false;
+        if (spellcasting.HasConversion("Cleric"))
+        {
+            SpellData conversion = spellcasting.GetSpontaneousSpell(1, "Cleric");
+            convertsToCure = conversion != null && SpellDiceRules.CuresHitPoints(conversion);
+        }
+        foreach (SpellSlot slot in spellcasting.SpellSlots)
+        {
+            if (slot == null || !slot.CanCast)
+                continue;
+            if (SpellDiceRules.CuresHitPoints(slot.PreparedSpell))
+                cures++;
+            else if (convertsToCure && !slot.IsDomainSlot && string.Equals(slot.CasterClassName, "Cleric", StringComparison.OrdinalIgnoreCase))
+                cures++;
+        }
+        if (spellcasting.SpontaneousClasses != null)
+        {
+            foreach (SpontaneousCastingData d in spellcasting.SpontaneousClasses)
+            {
+                if (d == null || !d.IsInitialized)
+                    continue;
+                for (int level = 0; level <= 9; level++)
+                {
+                    List<string> known = d.GetKnownSpellsAtLevel(level);
+                    if (known == null)
+                        continue;
+                    bool knowsCure = false;
+                    for (int i = 0; i < known.Count && !knowsCure; i++)
+                        knowsCure = SpellDiceRules.CuresHitPoints(SpellDatabase.GetSpell(known[i]));
+                    if (knowsCure)
+                        cures += Mathf.Max(0, d.GetSlotsRemaining(level));
+                }
+            }
+        }
+        return cures;
+    }
+
+    /// <summary>
+    /// The resource term in expected hit points (batch 15 step 12, AI-082): what keeping the slot for later is worth, a
+    /// share of the spell's own <paramref name="effectValue"/>, from the real slots left (<see cref="CountSlotsLeft"/>):
+    /// <list type="bullet">
+    /// <item>the last slot of its level, at 2nd level or higher: -(<see cref="LAST_SLOT_SHARE"/> + 0.05 x level) of the
+    /// effect, and at 4th level or higher a further -<see cref="CRITICAL_SLOT_SHARE"/>, at most
+    /// <see cref="MAX_RESERVE_SHARE"/>;</item>
+    /// <item>few slots left (fewer than <see cref="LOW_RESOURCE_THRESHOLD"/> per caster level) for a 3rd-level or higher
+    /// spell: -1 per spell level;</item>
+    /// <item>a Healer's last cure (<see cref="CountCuresLeft"/>: the slots and spells per day that can still cure):
+    /// -<see cref="LAST_HEAL_SHARE"/> of the effect;</item>
+    /// <item>the last escape spell while above 40% of its hit points: -20 (escape spells are valued only by the danger,
+    /// GetEscapeScore).</item>
+    /// </list>
+    /// The last-slot reserve leaves a spell at least half its effect. It reads the slots, the casting class's spell level and its caster
+    /// level, not the distinct spells, SpellData.SpellLevel or CharacterStats.Level (until step 12 it counted each castable
+    /// spell once, so a caster with two copies of its only 2nd-level spell took the last-slot penalty on its first cast).
+    /// <paramref name="reason"/> names the rules that applied.
+    /// </summary>
+    public static float GetResourceManagementScore(
+        CharacterController caster, SpellData spell,
+        SpellcastingComponent spellcasting, float effectValue, out string reason)
+    {
+        reason = null;
+        if (spell == null || caster == null || spellcasting == null) return 0f;
+
+        float worth = Mathf.Max(0f, effectValue);
+        float score = 0f;
+        // The reason is built only while a SpellScoreTerms collector is open (the cast walk's trace).
+        List<string> parts = SpellScoreTerms.Current != null ? new List<string>() : null;
+        SlotsLeft slots = CountSlotsLeft(spellcasting, spell);
+        int spellLevel = slots.SpellLevel;
+
+        if (slots.AtLevel <= 1 && spellLevel >= 2)
+        {
+            float share = LAST_SLOT_SHARE + 0.05f * spellLevel;
+            if (spellLevel >= 4)
+                share += CRITICAL_SLOT_SHARE;
+            share = Mathf.Min(share, MAX_RESERVE_SHARE);
+            score -= share * worth;
+            parts?.Add("last level-" + spellLevel + " slot keeps " + share.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + " of its effect");
+        }
+
+        float ratio = (float)slots.Total / Mathf.Max(1, slots.CasterLevel);
+        if (ratio < LOW_RESOURCE_THRESHOLD && spellLevel >= 3)
+        {
+            score -= spellLevel;
+            parts?.Add(slots.Total + " slots left at caster level " + slots.CasterLevel);
+        }
+
+        List<SpellData> allCastable = null;
+        if (IsHealerProfile(caster) && SpellDiceRules.CuresHitPoints(spell))
+        {
+            int cures = CountCuresLeft(spellcasting);
+            if (cures <= 1)
+            {
+                score -= LAST_HEAL_SHARE * worth;
+                parts?.Add("last cure");
+            }
+        }
+
         if (spell.EffectType == SpellEffectType.Escape)
         {
-            int escapeSlots = CountSpellsByEffect(allCastable, SpellEffectType.Escape);
-            float hpPct = caster.Stats?.TotalMaxHP > 0
+            allCastable = allCastable ?? spellcasting.GetCastablePreparedSpells();
+            int escapeSpells = CountSpellsByEffect(allCastable, SpellEffectType.Escape);
+            float hpPct = caster.Stats != null && caster.Stats.TotalMaxHP > 0
                 ? (float)caster.Stats.CurrentHP / caster.Stats.TotalMaxHP : 1f;
-            if (escapeSlots <= 1 && hpPct > 0.40f)
-                score -= 20f; // Save escape spells for emergencies
+            if (escapeSpells <= 1 && hpPct > 0.40f)
+            {
+                score -= 20f;
+                parts?.Add("last escape kept for danger");
+            }
         }
 
-        // Spell level weighting: higher-level spells have inherently higher base value
-        score += spellLevel * 2f;
-
+        reason = parts != null && parts.Count > 0 ? string.Join(", ", parts) : null;
         return score;
     }
 
@@ -917,8 +1154,7 @@ public static class AISpellcastingStrategist
         // Outnumbered: summon for numbers advantage
         if (enemyCount > allyCount) score += SUMMON_OUTNUMBERED_BONUS;
 
-        // Higher-level summon spells are more valuable
-        score += spell.SpellLevel * 2f;
+        // The summon's level is valued by its effect (SpellValue.Effect, batch 15 step 12), no longer here.
 
         return score;
     }
@@ -941,9 +1177,19 @@ public static class AISpellcastingStrategist
         CharacterController caster, SpellData spell, GameManager gm)
     {
         if (spell == null || caster == null || gm == null) return 0f;
+        return GetMultiRoundPlanScore(caster, spell, gm.CurrentRound);
+    }
+
+    /// <summary>
+    /// The follow-up bonus of a registered plan (<see cref="RegisterPlan"/>, which nothing calls yet: AI-011) in round
+    /// <paramref name="currentRound"/>. A plain Buff no longer gets a flat setup bonus in rounds 1-2 (batch 15 step 12,
+    /// AI-022 and AI-011 narrowed): its value is its effect (SpellValue.BuffValue) and the pre-buff term.
+    /// </summary>
+    public static float GetMultiRoundPlanScore(CharacterController caster, SpellData spell, int currentRound)
+    {
+        if (spell == null || caster == null) return 0f;
 
         int casterId = caster.GetInstanceID();
-        int currentRound = gm.CurrentRound;
 
         // Check if there's an active plan
         if (_activePlans.TryGetValue(casterId, out var plan))
@@ -961,13 +1207,6 @@ public static class AISpellcastingStrategist
             // Plan expired
             if (plan.PlannedRound < currentRound)
                 _activePlans.Remove(casterId);
-        }
-
-        // Create plans for setup spells
-        if (spell.EffectType == SpellEffectType.Buff && currentRound <= 2)
-        {
-            // Plan: buff now, attack next round
-            return SETUP_SPELL_BONUS;
         }
 
         return 0f;
@@ -991,7 +1230,7 @@ public static class AISpellcastingStrategist
     /// <summary>Score bonus for spells that form tactical combos.</summary>
     public static float GetComboScore(
         CharacterController caster, SpellData spell,
-        List<CharacterController> allCombatants, GameManager gm)
+        List<CharacterController> allCombatants, GameManager gm, float effect = 0f)
     {
         if (spell == null || caster == null) return 0f;
 
@@ -1010,7 +1249,7 @@ public static class AISpellcastingStrategist
         {
             // If we have ranged allies, control is more valuable
             int rangedAllies = CountRangedAllies(caster, allCombatants);
-            score += rangedAllies * 3f;
+            score += rangedAllies * COMBO_RANGED_ALLY_SHARE * Mathf.Max(0f, effect);
         }
 
         // Invisibility + reposition combo
@@ -1029,7 +1268,7 @@ public static class AISpellcastingStrategist
                 var castable = sc.GetCastablePreparedSpells();
                 bool hasBuff = castable != null && castable.Any(s =>
                     s != null && s.EffectType == SpellEffectType.Buff && s.SpellLevel <= 2);
-                if (hasBuff) score += COMBO_SETUP_BONUS;
+                if (hasBuff) score += COMBO_SUMMON_SHARE * Mathf.Max(0f, effect);
             }
         }
 
@@ -1049,7 +1288,7 @@ public static class AISpellcastingStrategist
     public static float GetAreaDenialScore(
         CharacterController caster, SpellData spell,
         List<CharacterController> allCombatants,
-        AreaPlacement placement = null)
+        AreaPlacement placement = null, float effect = 0f)
     {
         if (spell == null || caster == null) return 0f;
 
@@ -1076,12 +1315,10 @@ public static class AISpellcastingStrategist
             int enemyCount = CountEnemies(caster, allCombatants);
             int allyCount = CountAllies(caster, allCombatants);
 
-            // Control is more valuable when outnumbered
-            if (enemyCount > allyCount) score += AREA_DENIAL_BONUS;
-
-            // AoE control (Web, Entangle) scales with the enemies its aim takes in (batch 11 step 25)
-            bool isAoE = spell.TargetType == SpellTargetType.Area || spell.AoEShapeType != AoEShape.None;
-            if (isAoE && placement != null && placement.EnemiesHit >= 3) score += 10f;
+            // Control is more valuable when outnumbered: a share of its effect (batch 15 step 12). The effect already
+            // counts the enemies an area control spell's aim takes in (SpellValue.ControlValue), so the old +10 for an aim
+            // on 3 or more is gone.
+            if (enemyCount > allyCount) score += OUTNUMBERED_CONTROL_SHARE * Mathf.Max(0f, effect);
         }
 
         return score;
@@ -1159,33 +1396,10 @@ public static class AISpellcastingStrategist
     //  T4.1: WIZARD SPELL PREPARATION STRATEGY
     // ═══════════════════════════════════════════════════════════════════════
 
-    /// <summary>Score bonus for school specialization (wizard).</summary>
-    public static float GetSchoolSpecializationScore(CharacterController caster, SpellData spell)
-    {
-        if (spell == null || caster == null || caster.Stats == null) return 0f;
-
-        float score = 0f;
-
-        // Wizard specialization: prefer specialty school spells
-        if (caster.Stats.IsWizard && caster.Stats.IsWizardSpecialist &&
-            !string.IsNullOrEmpty(spell.School))
-        {
-            // Spells from specialty school get +1 DC (handled by game system) — AI should prefer them
-            score += SCHOOL_SPEC_BONUS;
-        }
-
-        return score;
-    }
-
-    /// <summary>Get Spell Focus DC bonus as a spell score modifier.</summary>
-    public static float GetSpellFocusDCScore(CharacterController caster, SpellData spell)
-    {
-        if (spell == null || caster == null || caster.Stats == null) return 0f;
-        if (!spell.AllowsSavingThrow) return 0f;
-
-        int focusBonus = FeatManager.GetSpellFocusDCBonus(caster.Stats, spell.School ?? "");
-        return focusBonus * SCHOOL_SPEC_BONUS;
-    }
+    // The fixed-point school-specialization and Spell Focus terms (GetSchoolSpecializationScore, GetSpellFocusDCScore)
+    // were removed in the batch 15 step 12 review (no caller since step 12; a 3.5e specialist gets no DC bonus): the
+    // save-DC gain is in the effect term (SpellValue.SaveShare reads SpellUtilities.GetSpellSaveDC, Spell Focus included),
+    // and the threatened-cast loss is ThreatenedCastChance.
 
     // ═══════════════════════════════════════════════════════════════════════
     //  T4.2: CLERIC DOMAIN POWERS
@@ -1290,8 +1504,24 @@ public static class AISpellcastingStrategist
     // ═══════════════════════════════════════════════════════════════════════
 
     /// <summary>
-    /// Master spell scoring function — applies ALL tactical modifiers from Tiers 1–4.
-    /// Called by SpellcasterAIProfile.ScoreSpell and AIService.SelectSpell.
+    /// The strategist's score of <paramref name="spell"/> in expected hit points, the unit of AI/Valuation/AttackValue
+    /// (batch 15 step 12, AI-022): the sum of its terms, each reported to <see cref="SpellScoreTerms"/> with its reason
+    /// (AIService's cast walk writes them to AiDecisionTrace):
+    /// <list type="bullet">
+    /// <item>effect: what the spell does (SpellValue.Effect: expected damage after saves, spell resistance and
+    /// resistance; healing up to what is lost; damage prevented or added by a buff; foes' damage denied by control; a
+    /// summon's damage), counting the creatures an aimed area reaches;</item>
+    /// <item>allies: for a caster with no profile, twice the per-foe effect for each ally an aimed harmful area harms (a
+    /// profile prices its own casualties);</item>
+    /// <item>finish (+15, a foe the damage likely drops), selfheal (+20 or +10 for a cure when the caster is at 25% or
+    /// 40% of its hit points), prebuff (GetPreBuffBonus: a share of a buff's effect while no foe is close), threatened (the effect lost to a
+    /// failed defensive cast: -(1 - success) x effect), resource (GetResourceManagementScore, AI-082), dispel, summon,
+    /// plan, combo, area, counter, components, domain, bard, druid, escape and enemytype (immunities and undead), as
+    /// their methods.</item>
+    /// </list>
+    /// The save-weakness and resistance bonuses (GetSaveExploitScore, GetResistancePenalty) and the Spell Focus bonus are
+    /// no longer added: the effect's save chance and resistance already count them. A spell the AI casts must score above
+    /// <see cref="DoingNothingScore"/>. Called by SpellcasterAIProfile.ScoreSpell and AIService.ScoreCastableSpells.
     /// </summary>
     public static float ScoreSpellComprehensive(
         SpellData spell,
@@ -1305,179 +1535,136 @@ public static class AISpellcastingStrategist
 
         float score = 0f;
 
-        // ── Base: Effect type scoring ──
-        score += GetEffectTypeBaseScore(spell, caster, primaryTarget, allCombatants);
-
-        // ── T1.2: Pre-buffing ──
-        score += GetPreBuffBonus(spell, caster, gm, allCombatants);
-
-        // ── T1.3: Defensive casting penalty ──
-        score += GetThreatenedCastingPenalty(caster, spell, allCombatants);
-
-        // ── T1.4: Save exploitation (for offensive spells targeting a specific enemy) ──
-        if (primaryTarget != null && IsEnemyTargetedSpell(spell))
-            score += GetSaveExploitScore(primaryTarget, spell);
-
-        // ── T1.5: Resistance awareness ──
-        if (primaryTarget != null && IsEnemyTargetedSpell(spell))
-            score += GetResistancePenalty(primaryTarget, spell);
-
-        // ── T2.2: Resource management ──
-        SpellcastingComponent sc = caster?.Spellcasting;
-        if (sc != null)
-            score += GetResourceManagementScore(caster, spell, sc);
-
-        // ── T2.3: Dispel logic ──
-        if (primaryTarget != null)
-            score += GetDispelScore(caster, primaryTarget, spell, gm);
-
-        // ── T2.4: Summoning tactics ──
-        score += GetSummonScore(caster, spell, allCombatants);
-
-        // ── T3.1: Multi-round planning ──
-        score += GetMultiRoundPlanScore(caster, spell, gm);
-
-        // ── T3.2: Spell combos ──
-        score += GetComboScore(caster, spell, allCombatants, gm);
-
-        // ── T3.3: Area denial, on the area's best aim (batch 11 step 25) ──
-        // An area spell the AI casts is scored on the placement its aim search finds (AreaAimSearch; the profile's own
-        // ally sparing when it has one, which also adds the placement's value in SpellcasterAIProfile.ScoreSpell).
+        // The area's best aim (batch 11 step 25): the effect counts the creatures it reaches. An area spell the AI casts is
+        // scored on the placement its aim search finds (the profile's own ally sparing when it has one).
         AreaPlacement placement = null;
         if (gm != null && AreaAimSearch.IsAreaCastForAI(spell))
         {
             placement = profile != null
                 ? profile.FindAreaPlacement(spell, caster, allCombatants, gm)
                 : AreaAimSearch.FindBest(spell, caster, allCombatants, gm.Grid);
-            if (profile == null && placement != null)
-                score += AREA_PLACEMENT_VALUE * placement.Score;
         }
-        score += GetAreaDenialScore(caster, spell, allCombatants, placement);
+
+        // ── Effect, in expected hit points ──
+        float effect = DND35.AI.Valuation.SpellValue.Effect(spell, caster, primaryTarget, allCombatants, placement, out string effectReason);
+        score += SpellScoreTerms.Note("effect", effect, effectReason);
+
+        if (profile == null && placement != null && placement.AlliesHarmed > 0 && placement.EnemiesHit > 0
+            && AreaAimSearch.PolarityOf(spell) == AreaAimPolarity.Harmful)
+        {
+            float perFoe = effect / placement.EnemiesHit;
+            score += SpellScoreTerms.Note("allies", -2f * perFoe * placement.AlliesHarmed, placement.AlliesHarmed + " allies in the area");
+        }
+
+        // ── A foe the damage likely drops ──
+        if (spell.EffectType == SpellEffectType.Damage && primaryTarget != null && primaryTarget.Stats != null
+            && caster != null && TeamUtility.IsEnemy(caster, primaryTarget))
+        {
+            float estDamage = EstimateAverageDamage(spell, caster);
+            if (estDamage >= primaryTarget.Stats.CurrentHP && primaryTarget.Stats.CurrentHP > 0)
+                score += SpellScoreTerms.Note("finish", FINISHING_BLOW_VALUE, "average " + DND35.AI.Valuation.SpellValue.Fmt(estDamage) + " drops " + primaryTarget.Stats.CharacterName);
+        }
+
+        // ── A cure when the caster itself is low ──
+        if (spell.EffectType == SpellEffectType.Healing && effect > 0f && caster != null && caster.Stats != null)
+        {
+            float hpPct = caster.Stats.TotalMaxHP > 0 ? (float)caster.Stats.CurrentHP / caster.Stats.TotalMaxHP : 1f;
+            if (hpPct <= 0.25f) score += SpellScoreTerms.Note("selfheal", 20f, "caster at or below 25%");
+            else if (hpPct <= 0.40f) score += SpellScoreTerms.Note("selfheal", 10f, "caster at or below 40%");
+        }
+
+        // ── T1.2: Pre-buffing ──
+        score += SpellScoreTerms.Note("prebuff", GetPreBuffBonus(spell, caster, gm, allCombatants, effect), "a buff before the foes close");
+
+        // ── T1.3: The effect lost to a failed defensive cast ──
+        float castChance = ThreatenedCastChance(caster, spell, allCombatants);
+        if (castChance < 1f)
+            score += SpellScoreTerms.Note("threatened", -(1f - castChance) * Mathf.Max(0f, effect),
+                "threatened, defensive cast succeeds " + castChance.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture));
+
+        // ── T2.2: Resource management (AI-082) ──
+        SpellcastingComponent sc = caster?.Spellcasting;
+        if (sc != null)
+        {
+            float resource = GetResourceManagementScore(caster, spell, sc, effect, out string resourceReason);
+            score += SpellScoreTerms.Note("resource", resource, resourceReason);
+        }
+
+        // ── T2.3: Dispel logic ──
+        if (primaryTarget != null)
+            score += SpellScoreTerms.Note("dispel", GetDispelScore(caster, primaryTarget, spell, gm), "buffs on the target");
+
+        // ── T2.4: Summoning tactics ──
+        score += SpellScoreTerms.Note("summon", GetSummonScore(caster, spell, allCombatants), "alone or outnumbered");
+
+        // ── T3.1: Multi-round planning (a registered plan's follow-up only) ──
+        score += SpellScoreTerms.Note("plan", GetMultiRoundPlanScore(caster, spell, gm), "planned follow-up");
+
+        // ── T3.2: Spell combos ──
+        score += SpellScoreTerms.Note("combo", GetComboScore(caster, spell, allCombatants, gm, effect), "combo");
+
+        // ── T3.3: Area denial, on the area's best aim (batch 11 step 25) ──
+        score += SpellScoreTerms.Note("area", GetAreaDenialScore(caster, spell, allCombatants, placement, effect), "wall, or control while outnumbered");
 
         // ── T3.4: Counterspell bonus ──
-        score += GetCounterspellScore(caster, spell, allCombatants);
+        score += SpellScoreTerms.Note("counter", GetCounterspellScore(caster, spell, allCombatants), "enemy casters");
 
         // ── T3.5: The spell's components in the caster's situation ──
         // The metamagic a candidate carries is valued by the planner (AIService.ScoreCastableSpells adds
         // AiMetamagicPlanner.Value; batch 11 step 28, AI-001).
-        score += GetComponentSituationScore(caster, spell);
-
-        // ── T4.1: Spell Focus / School specialization ──
-        score += GetSpellFocusDCScore(caster, spell);
+        score += SpellScoreTerms.Note("components", GetComponentSituationScore(caster, spell), "components");
 
         // ── T4.2: Domain spell bonus ──
-        score += GetDomainSpellScore(caster, spell);
+        score += SpellScoreTerms.Note("domain", GetDomainSpellScore(caster, spell), "a domain spell");
 
         // ── T4.3: Bard modifier ──
-        score += GetBardSpellScore(caster, spell, gm);
+        score += SpellScoreTerms.Note("bard", GetBardSpellScore(caster, spell, gm), "bard");
 
         // ── T4.4: Druid modifier ──
-        score += GetDruidSpellScore(caster, spell);
+        score += SpellScoreTerms.Note("druid", GetDruidSpellScore(caster, spell), "druid");
 
         // ── T4.5: Escape logic ──
-        score += GetEscapeScore(caster, spell, allCombatants);
+        score += SpellScoreTerms.Note("escape", GetEscapeScore(caster, spell, allCombatants), "danger");
 
         // ── T4.5: Enemy type recognition ──
         if (primaryTarget != null)
-            score += GetEnemyTypeScore(caster, primaryTarget, spell);
+            score += SpellScoreTerms.Note("enemytype", GetEnemyTypeScore(caster, primaryTarget, spell), "immunity or undead");
+
+        // A spell whose effect the estimate values and finds worth nothing now (a cure with nobody hurt, damage a foe is
+        // immune to, control on an immune foe) is not lifted above doing nothing by its preference terms (domain,
+        // components, druid and the like): it scores 0 at most (batch 15 step 12, AI-069).
+        if (DND35.AI.Valuation.SpellValue.ValuesEffectType(spell.EffectType) && effect <= 0f && score > DoingNothingScore)
+            score += SpellScoreTerms.Note("noeffect", DoingNothingScore - score, "its effect is worth nothing now");
 
         return score;
     }
 
-    // ═══════════════════════════════════════════════════════════════════════
-    //  EFFECT TYPE BASE SCORING
-    // ═══════════════════════════════════════════════════════════════════════
+    /// <summary>The value of a foe the damage likely drops: the rounds it would still have acted (an AI estimate).</summary>
+    public const float FINISHING_BLOW_VALUE = 15f;
 
-    /// <summary>Base score for each spell effect type (replaces old flat scoring).</summary>
-    private static float GetEffectTypeBaseScore(
-        SpellData spell, CharacterController caster,
-        CharacterController primaryTarget,
-        List<CharacterController> allCombatants)
+    /// <summary>
+    /// The chance the cast goes off when the caster is threatened (batch 15 step 12): 1 when no foe is adjacent or the
+    /// cast is quickened (EvaluateDefensiveCasting), else the defensive cast's Concentration success chance (DC 15 + spell
+    /// level, PHB p.140). The threatened term takes the rest of the effect off.
+    /// </summary>
+    public static float ThreatenedCastChance(CharacterController caster, SpellData spell, List<CharacterController> allCombatants)
     {
-        if (spell == null) return 0f;
-
-        float score = 0f;
-
-        switch (spell.EffectType)
-        {
-            case SpellEffectType.Damage:
-                score += 8f;
-                // Finishing blow bonus
-                if (primaryTarget != null && primaryTarget.Stats != null)
-                {
-                    int estDamage = EstimateAverageDamage(spell, caster);
-                    if (estDamage >= primaryTarget.Stats.CurrentHP && primaryTarget.Stats.CurrentHP > 0)
-                        score += 15f;
-                }
-                break;
-
-            case SpellEffectType.Healing:
-                score += 6f;
-                // Self-heal bonus when low
-                if (caster != null && caster.Stats != null)
-                {
-                    float hpPct = caster.Stats.TotalMaxHP > 0
-                        ? (float)caster.Stats.CurrentHP / caster.Stats.TotalMaxHP : 1f;
-                    if (hpPct <= 0.25f) score += 20f;
-                    else if (hpPct <= 0.40f) score += 10f;
-                }
-                break;
-
-            case SpellEffectType.Buff:
-                score += 5f;
-                break;
-
-            case SpellEffectType.Debuff:
-                score += 7f;
-                break;
-
-            case SpellEffectType.Control:
-                score += 9f; // Control is very valuable in D&D 3.5e
-                // Extra value when outnumbered
-                if (allCombatants != null)
-                {
-                    int enemies = CountEnemies(caster, allCombatants);
-                    int allies = CountAllies(caster, allCombatants);
-                    if (enemies > allies) score += 5f;
-                }
-                break;
-
-            case SpellEffectType.Summon:
-                score += 6f;
-                break;
-
-            case SpellEffectType.Utility:
-                score += 1f; // Low combat priority
-                break;
-
-            case SpellEffectType.Escape:
-                score += 2f; // Only valuable when in danger (handled by GetEscapeScore)
-                break;
-
-            case SpellEffectType.Dispel:
-                score += 4f; // Situational (handled by GetDispelScore)
-                break;
-
-            case SpellEffectType.Wall:
-                score += 7f;
-                break;
-
-            case SpellEffectType.Illusion:
-                score += 6f;
-                // Illusions are great for self-protection
-                if (spell.TargetType == SpellTargetType.Self) score += 4f;
-                break;
-
-            case SpellEffectType.Divination:
-                score += 1f; // Rarely useful in combat
-                break;
-        }
-
-        // Spell level contributes to base value
-        score += spell.SpellLevel * 1.5f;
-
-        return score;
+        if (spell == null || caster == null || caster.Stats == null)
+            return 1f;
+        if (EvaluateDefensiveCasting(caster, spell, allCombatants) == 2)
+            return 1f;
+        int dc = ConcentrationService.GetDefensiveCastingDC(spell.SpellLevel);
+        int concentrationBonus = ConcentrationService.GetConcentrationBonus(caster);
+        return Mathf.Clamp01(ConcentrationService.CalculateSuccessChanceFraction(concentrationBonus, dc));
     }
+
+    /// <summary>
+    /// A profile's school preference as a bounded term (batch 15 step 12, AI-022): <paramref name="priority"/> (0-10, the
+    /// SpellSchoolPriority range; 1 for a school the profile does not list) maps to 0-<see cref="SchoolTermMax"/>
+    /// expected hit points, instead of x10, which reached +100 and swamped every other term.
+    /// </summary>
+    public static float SchoolTerm(float priority)
+        => SchoolTermMax * Mathf.Clamp(priority, 0f, 10f) / 10f;
 
     // ═══════════════════════════════════════════════════════════════════════
     //  ENEMY TYPE RECOGNITION (T3.6 / T4.5)
@@ -1682,22 +1869,9 @@ public static class AISpellcastingStrategist
         return Mathf.FloorToInt(SpellDiceRules.Healing(spell, casterLevel).Average);
     }
 
-    /// <summary>
-    /// Average damage at the caster's caster level (SpellDiceRules, SPL-005); a custom resolver's dice where the spell's data
-    /// dice are a placeholder (CustomSpellDice.TryDamageEstimate, batch 11 step 28: Fireball's 1d6 per level, which this
-    /// estimate read as 1d6 before); Magic Missile counts its listed missiles.
-    /// </summary>
-    private static int EstimateAverageDamage(SpellData spell, CharacterController caster)
-    {
-        if (spell == null) return 0;
-        int casterLevel = SpellDiceRules.CasterLevelFor(caster?.Stats, spell);
-        SpellDice damage = CustomSpellDice.TryDamageEstimate(spell, casterLevel, out SpellDice custom) ? custom : SpellDiceRules.Damage(spell, casterLevel);
-        int diceAvg = Mathf.FloorToInt(damage.Average);
-        int missileAvg = 0;
-        if (spell.AutoHit && spell.MissileCount > 0)
-            missileAvg = spell.MissileCount * ((spell.DamageDice + 1) / 2 + spell.BonusDamage);
-        return Mathf.Max(diceAvg, missileAvg);
-    }
+    /// <summary>The AI's one damage estimate (DND35.AI.Valuation.SpellValue.AverageDamage).</summary>
+    private static float EstimateAverageDamage(SpellData spell, CharacterController caster)
+        => DND35.AI.Valuation.SpellValue.AverageDamage(spell, caster);
 
     private static bool IsHealerProfile(CharacterController caster)
     {

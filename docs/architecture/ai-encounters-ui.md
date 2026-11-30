@@ -118,8 +118,10 @@ AIService.TryExecuteSpellcastAction              requires a standard action and 
                                                  the cast core's caster tests (CheckCasterLegalityForAI)
     AIControlFlags.MagicMissileOnly (from the "AI:MagicMissileOnly" tag at spawn) -> Magic Missile or nothing
     skip Buff/Illusion spells already active with > 1 round left (or indefinite)
-    score = SpellcasterAIProfile.ScoreSpell      school priority x10 + EvaluateAOECast + strategist
+    score = SpellcasterAIProfile.ScoreSpell      bounded school term (0-12) + EvaluateAOECast + strategist
          or AISpellcastingStrategist.ScoreSpellComprehensive (no caster profile)
+                                                 in expected hit points (SpellValue.Effect + terms, batch 15 step 12);
+                                                 a candidate scoring 0 or less (doing nothing) is dropped
   per candidate, best first (RankedSpellCandidates; batch 11 step 22):
   AISpellcastingStrategist.EvaluateDefensiveCasting  0 = skip the spell,
                                                      1 = "cast defensively" (logged; rolled at cast time)
@@ -132,7 +134,7 @@ AIService.TryExecuteSpellcastAction              requires a standard action and 
 
 `TryExecuteSpellcastAction` is called from the Healer branch of `ExecuteNPCTurnBody` (AIService.cs:484, 498), `ExecuteDragonTurn` (1060), `ExecuteRangedKiterTurn` (1352, 1444), `TryCastBeforeMelee` (2054, used by the aggressive and defensive melee routines) and `TryGrappledSpellcastForAI` (4525). Another NPC cast path is a charmed NPC healing its charmer (Combat/Behaviors/CharmedBehaviorController.cs:96).
 
-- **`AISpellcastingStrategist`** (AI/AISpellcastingStrategist.cs) is a static class of about 1.7K lines. Its header lists tiers T1-T4. `ScoreSpellComprehensive` (1295) adds up roughly 20 modifiers: pre-buff, threatened penalty, save weakness, resistance and SR, slot conservation, dispel value, summons, combos, area denial, domain and class tweaks. Its static per-combat dictionaries are cleared by `ResetCombatState`, which runs at combat start (GameManager.cs:3665) and when a new party starts after defeat (GameManager.CombatEnd.cs:340). `RegisterPlan`, `RecordIneffectiveDamage` and `RecordSpellSaveSuccess` have no callers, so the multi-round planning and "pattern learning" features do nothing. The school-priority term (0-100) in `SpellcasterAIProfile.ScoreSpell` usually outweighs the strategist's terms.
+- **`AISpellcastingStrategist`** (AI/AISpellcastingStrategist.cs) is a static class of about 1.7K lines. Its header lists tiers T1-T4. `ScoreSpellComprehensive` adds up its terms in expected hit points since batch 15 step 12 (AI-022): the effect (`AI/Valuation/SpellValue.Effect`: damage after saves, resistance and SR, healing up to what was lost, the damage a buff prevents or adds, the foes' damage a control spell denies, a summon's damage), then the pre-buff and outnumbered-control shares, the threatened-cast loss, the slot reserve counted in real slots (AI-082), dispel value, summons, combos, walls, domain and class tweaks; each is reported to `SpellScoreTerms` for the decision trace, and a spell must score above 0 (AI-069). Some preference terms are still fixed points (AI-096). Its static per-combat dictionaries are cleared by `ResetCombatState`, which runs at combat start (GameManager.cs:3665) and when a new party starts after defeat (GameManager.CombatEnd.cs:340). `RegisterPlan`, `RecordIneffectiveDamage` and `RecordSpellSaveSuccess` have no callers, so the multi-round planning and "pattern learning" features do nothing. The school-priority term in `SpellcasterAIProfile.ScoreSpell` is a bounded 0-12 since batch 15 step 12 (it was 0-100 and usually outweighed the strategist's terms).
 - **`SpellCategoryClassifier.ReclassifyAll`** (AI/SpellCategoryClassifier.cs) lives with the AI but runs once from `SpellDatabase.Init` (Spell/Database/SpellDatabase.cs:80) and permanently rewrites `SpellData.EffectType` for all gameplay code; see [Spell data model](spells.md#spell-data-model).
 
 ## NPC AI: perception

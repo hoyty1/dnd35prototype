@@ -245,12 +245,11 @@ namespace DND35.AI
 
         /// <summary>
         /// AI choice, not a rule (batch 13 step 8, AI-002): whether a melee routine's cast-first step may cast
-        /// <paramref name="spell"/> instead of fighting. False for a spell with no combat effect: a Utility or Divination
-        /// spell by <see cref="SpellCategoryClassifier.ClassifySpell"/>, one whose effect is not modelled
-        /// (<see cref="AISpellcastingStrategist.HasNoModelledCombatEffect"/>, SPL-135), and the out-of-combat spells the
-        /// classifier files as Buff (<see cref="NoCombatEffectSpellIds"/>: Light, Prestidigitation, Read Magic and the
-        /// like, AI-069). This list only keeps the melee routines' cast-first step from casting them; the kiter, healer
-        /// and dragon routines still score them (AI-069 stays open for the scoring fix).
+        /// <paramref name="spell"/> instead of fighting. False for a spell with no combat effect: one the AI never casts
+        /// (<see cref="AISpellcastingStrategist.HasNoModelledCombatEffect"/>: Alter Self, placeholders and the out-of-combat
+        /// spells such as Light, Prestidigitation and Read Magic; AI-069, whose list moved there in batch 15 step 12, when
+        /// every routine's scoring started to skip them), and a Utility or Divination spell by
+        /// <see cref="SpellCategoryClassifier.ClassifySpell"/>.
         /// </summary>
         public static bool IsCastFirstCandidate(SpellData spell)
         {
@@ -258,44 +257,9 @@ namespace DND35.AI
                 return false;
             if (AISpellcastingStrategist.HasNoModelledCombatEffect(spell))
                 return false;
-            if (!string.IsNullOrEmpty(spell.SpellId) && NoCombatEffectSpellIds.Contains(spell.SpellId))
-                return false;
             SpellEffectType kind = SpellCategoryClassifier.ClassifySpell(spell);
             return kind != SpellEffectType.Utility && kind != SpellEffectType.Divination;
         }
-
-        /// <summary>
-        /// Spells whose effect does not change a fight in this build (light, minor tricks, reading, repairs, carrying,
-        /// messages and marks, opening, water, direction, the detections the classifier does not list, translation,
-        /// erasing, a servant, an alarm, finding an object). Only <see cref="IsCastFirstCandidate"/> reads it (AI-069).
-        /// </summary>
-        private static readonly HashSet<string> NoCombatEffectSpellIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-        {
-            SpellNames.LIGHT,
-            SpellNames.DANCING_LIGHTS,
-            SpellNames.PRESTIDIGITATION,
-            SpellNames.READ_MAGIC,
-            SpellNames.MENDING,
-            SpellNames.MAGE_HAND,
-            SpellNames.MESSAGE,
-            SpellNames.ARCANE_MARK,
-            SpellNames.OPEN_CLOSE,
-            SpellNames.CREATE_WATER,
-            SpellNames.KNOW_DIRECTION,
-            SpellNames.DETECT_POISON,
-            SpellNames.DETECT_CHAOS,
-            SpellNames.DETECT_GOOD,
-            SpellNames.DETECT_LAW,
-            SpellNames.DETECT_UNDEAD,
-            SpellNames.DETECT_SECRET_DOORS,
-            SpellNames.COMPREHEND_LANGUAGES,
-            SpellNames.ERASE,
-            SpellNames.UNSEEN_SERVANT,
-            SpellNames.ALARM,
-            SpellNames.CONTINUAL_FLAME,
-            SpellNames.LOCATE_OBJECT,
-            SpellNames.MAKE_WHOLE,
-        };
 
         private static readonly OutOfReachAlternative[] MeleeAlternatives =
             { OutOfReachAlternative.AttackOtherTarget, OutOfReachAlternative.Approach };

@@ -125,6 +125,7 @@ namespace Tests.Scenarios
             yield return S("ai-kiter-casts-then-retreats", AiKiterCastsThenRetreats);
             yield return S("ai-melee-caster-casts-then-closes", AiMeleeCasterCastsThenCloses);
             yield return S("ai-quickened-cast-continues-turn", AiQuickenedCastContinuesTurn);
+            yield return S("ai-quickened-last-slot-kept", AiQuickenedLastSlotKept);
             yield return S("ai-fullround-cast-no-move", AiFullRoundCastNoMove);
             yield return S("ai-lay-on-hands-then-moves", AiLayOnHandsThenMoves);
             yield return S("ai-cowardly-casts-then-retreats", () => AiCowardlyCastsThenRetreats(plain: false));
@@ -1471,7 +1472,10 @@ namespace Tests.Scenarios
         /// D1 (PHB p.98: a quickened spell is a free action, one per round): an AI-run wizard 9 with Quicken Spell, only a
         /// quickened Magic Missile (a 5th-level slot) and a plain one (1st level), and a sturdy dummy nine squares off.
         /// The quickened cast leaves the standard action, so the routine goes on (AIService.KeepsRoutineAfterAbility) and
-        /// the plain missile follows in the same turn. Before the step the turn ended at the first cast.
+        /// the plain missile follows in the same turn. Before the step the turn ended at the first cast. A second 5th-level
+        /// slot holds Light (no AI candidate, AI-069) since the batch 15 step 12 review: the resource reserve now counts the
+        /// 5th-level slot a quickened cast spends (AI-082), and with the quickened spell in the wizard's last 5th-level slot
+        /// it would keep that slot and cast the plain missile alone, which is not what this scenario tests.
         /// </summary>
         private static ScenarioDef AiQuickenedCastContinuesTurn()
         {
@@ -1482,7 +1486,7 @@ namespace Tests.Scenarios
                 .MaxRounds(1)
                 .Pc("wiz", ActorSource.Stats(() => StepWizard("Quick Wizard", 9, "Quicken Spell")), 3, 10, Control.Ai)
                 .Npc("dummy", "target_dummy", 12, 10, Control.Scripted)
-                .Tweak("wiz", c => OnlySlots(c, (5, SpellNames.MAGIC_MISSILE, quicken), (1, SpellNames.MAGIC_MISSILE, null)))
+                .Tweak("wiz", c => OnlySlots(c, (5, SpellNames.MAGIC_MISSILE, quicken), (5, SpellNames.LIGHT, null), (1, SpellNames.MAGIC_MISSILE, null)))
                 .Tweak("dummy", Sturdy)
                 .Initiative("wiz", "dummy")
                 .Turn("dummy", 1, Step.Assert("record", ctx =>
@@ -1500,6 +1504,44 @@ namespace Tests.Scenarios
                     bool q = notes.Contains("b14s11 quickened.used=True");
                     bool p = notes.Contains("b14s11 plain.used=True");
                     return q && p ? ExpectResult.Pass("both spent") : ExpectResult.Fail(string.Join("; ", notes));
+                })
+                .Build();
+        }
+
+        /// <summary>
+        /// The batch 15 step 12 review (AI-082: the resource reserve counts the slot a cast spends, a prepared metamagic
+        /// slot's spell its slot's level): the same wizard 9 with only a quickened Magic Missile in its last 5th-level slot
+        /// and a plain one in a 1st-level slot keeps the 5th-level slot (the last of its level keeps half its effect, and 2
+        /// slots at caster level 9 are few) and casts the plain missile alone. Before the review the quickened cast counted as
+        /// a 1st-level slot and was spent first.
+        /// </summary>
+        private static ScenarioDef AiQuickenedLastSlotKept()
+        {
+            var quicken = new MetamagicData();
+            quicken.Toggle(MetamagicFeatId.QuickenSpell);
+            return Rules("rules/ai-quickened-last-slot-kept", "An AI caster keeps its last 5th-level slot when it holds a quickened 1st-level spell (AI-082)")
+                .Covers("AI-082", "batch 15 step 12")
+                .MaxRounds(1)
+                .Pc("wiz", ActorSource.Stats(() => StepWizard("Thrifty Wizard", 9, "Quicken Spell")), 3, 10, Control.Ai)
+                .Npc("dummy", "target_dummy", 12, 10, Control.Scripted)
+                .Tweak("wiz", c => OnlySlots(c, (5, SpellNames.MAGIC_MISSILE, quicken), (1, SpellNames.MAGIC_MISSILE, null)))
+                .Tweak("dummy", Sturdy)
+                .Initiative("wiz", "dummy")
+                .Turn("dummy", 1, Step.Assert("record", ctx =>
+                {
+                    SpellcastingComponent sc = ctx.Get("wiz").Spellcasting;
+                    ctx.Note("b15s12 quickened.used=" + sc.SpellSlots.Any(x => x != null && x.Level == 5 && x.HasMetamagic && x.IsUsed));
+                    ctx.Note("b15s12 plain.used=" + sc.SpellSlots.Any(x => x != null && x.Level == 1 && !x.HasMetamagic && x.IsUsed
+                        && x.PreparedSpell != null && x.PreparedSpell.SpellId == SpellNames.MAGIC_MISSILE));
+                    return true;
+                }))
+                .Expect("Round 1: one Magic Missile", Expect.Count("cast", e => e.Str("by") == "wiz" && e.Round == 1 && e.Str("spell") == SpellNames.MAGIC_MISSILE, 1, 1))
+                .Expect("The plain slot is spent and the quickened 5th-level slot kept", v =>
+                {
+                    List<string> notes = v.Of("note").Select(e => e.Str("text") ?? "").Where(t => t.StartsWith("b15s12 ", StringComparison.Ordinal)).ToList();
+                    bool kept = notes.Contains("b15s12 quickened.used=False");
+                    bool p = notes.Contains("b15s12 plain.used=True");
+                    return kept && p ? ExpectResult.Pass("plain spent, quickened kept") : ExpectResult.Fail(string.Join("; ", notes));
                 })
                 .Build();
         }

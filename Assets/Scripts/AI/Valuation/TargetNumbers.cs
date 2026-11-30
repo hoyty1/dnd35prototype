@@ -6,7 +6,9 @@ namespace DND35.AI.Valuation
     /// <summary>
     /// The one place the AI's valuations read another creature's check modifiers, maneuver numbers, AoO estimates and the
     /// state behind a foe's next-round reach (alive, move, the charge's conditions; AI-089) and a hit's damage after a
-    /// creature's damage reduction and resistance (HitAfterMitigation, AI-091) (batch 14 step 8,
+    /// creature's damage reduction and resistance (HitAfterMitigation, AI-091), and since batch 15 step 12 the numbers a
+    /// spell's value reads (SpellValue: armor class and the AC a buff adds after stacking, hit points lost, hit dice, saves,
+    /// spell resistance, energy resistance and immunity, mind-affecting immunity, distance) (batch 14 step 8,
     /// docs/designs/personalities_batch14.md "AI/Valuation"): the true values, straight from the shared rules getters the
     /// maneuver cores roll with, so an estimate never drifts from the roll. It is the [KnowledgeLegacy] choke point until
     /// batch 17 (fair sight) decides what an observer may know of them (a foe's Strength, feats and held items); the
@@ -142,5 +144,116 @@ namespace DND35.AI.Valuation
         public static List<CharacterController> ManeuverProvokers(CharacterController self, CharacterController target, SpecialAttackType type,
             List<CharacterController> allCharacters)
             => ThreatSystem.GetManeuverAoOProvokers(self, target, type, allCharacters);
+
+        // ── A spell's value (SpellValue, batch 15 step 12) ──
+
+        /// <summary><paramref name="target"/>'s name for a trace reason ("" without a creature).</summary>
+        public static string NameOf(CharacterController target)
+            => target == null ? "" : target.Stats != null ? target.Stats.CharacterName : target.name;
+
+        /// <summary><paramref name="target"/>'s armor class, read true (0 without a creature).</summary>
+        public static int ArmorClassOf(CharacterController target)
+            => target != null && target.Stats != null ? target.Stats.ArmorClass : 0;
+
+        /// <summary>The hit points <paramref name="target"/> has lost, read true (0 without a creature).</summary>
+        public static int HitPointsLost(CharacterController target)
+            => target != null && target.Stats != null ? System.Math.Max(0, target.Stats.TotalMaxHP - target.Stats.CurrentHP) : 0;
+
+        /// <summary>Whether <paramref name="spell"/>'s energy harms <paramref name="target"/> (SpellDiceRules.Harms: a cure harms an undead, PHB p.215); true without stats.</summary>
+        public static bool HarmedBy(SpellData spell, CharacterController target)
+            => target == null || target.Stats == null || SpellDiceRules.Harms(spell, target.Stats);
+
+        /// <summary>Whether <paramref name="spell"/> heals <paramref name="target"/> (SpellDiceRules.Heals); false without stats.</summary>
+        public static bool HealedBy(SpellData spell, CharacterController target)
+            => target != null && target.Stats != null && SpellDiceRules.Heals(spell, target.Stats);
+
+        /// <summary>
+        /// <paramref name="target"/>'s resistance to <paramref name="type"/> by the damage pipeline's own getters (batch 15
+        /// step 12 review): -1 for an immunity (CharacterStats.TryGetTypedImmunity: DamageImmunities and the creature's
+        /// Immunities flags, MM p.310), else the higher of its resistance entries and an active Resist Energy
+        /// (CharacterStats.GetResistanceAgainst, PHB p.272), 0 without one or without a creature.
+        /// </summary>
+        public static int EnergyResistance(CharacterController target, DamageType type)
+        {
+            if (target == null || target.Stats == null)
+                return 0;
+            var types = new HashSet<DamageType> { type };
+            if (target.Stats.TryGetTypedImmunity(types, out _))
+                return -1;
+            return System.Math.Max(0, target.Stats.GetResistanceAgainst(types, out _, out _, out _));
+        }
+
+        /// <summary><paramref name="target"/> is immune to mind-affecting effects (SpellUtilities.IsImmuneToMindAffecting: undead, constructs, mindless creatures and the like), read true; false without a creature.</summary>
+        public static bool ImmuneToMindAffecting(CharacterController target)
+            => target != null && SpellUtilities.IsImmuneToMindAffecting(target);
+
+        /// <summary>
+        /// The change in the average of one hit of <paramref name="target"/>'s main attack's dice when it grows
+        /// (<paramref name="sizeShift"/> +1) or shrinks (-1) one size category (DMG p.28, WeaponDamageScaler; the dice from
+        /// AttackValue.MainHitDice at its current size, CharacterStats.CurrentSizeCategory); 0 without a creature or a step.
+        /// </summary>
+        public static float SizeStepHitChange(CharacterController target, int sizeShift)
+        {
+            if (target == null || target.Stats == null || sizeShift == 0)
+                return 0f;
+            if (!AttackValue.MainHitDice(target, out int count, out int sides, out _))
+                return 0f;
+            SizeCategory from = target.Stats.CurrentSizeCategory;
+            SizeCategory to;
+            bool stepped = sizeShift > 0 ? from.TryIncrease(out to) : from.TryDecrease(out to);
+            if (!stepped || !WeaponDamageScaler.TryScaleDamageDice(count, sides, from, to, out int newCount, out int newSides))
+                return 0f;
+            return newCount * (newSides + 1) * 0.5f - count * (sides + 1) * 0.5f;
+        }
+
+        /// <summary><paramref name="target"/>'s hit dice (CharacterStats.GetHitDice, CHR-071), read true (0 without a creature).</summary>
+        public static int HitDiceOf(CharacterController target)
+            => target != null && target.Stats != null ? target.Stats.GetHitDice() : 0;
+
+        /// <summary>
+        /// The AC a buff's typed bonuses add to <paramref name="target"/> after stacking (PHB p.171: bonuses of one type do
+        /// not stack, the higher applies): each of <paramref name="armor"/>, <paramref name="shield"/>,
+        /// <paramref name="deflection"/> and <paramref name="naturalEnhancement"/> less the bonus of that type the target
+        /// already has (CharacterStats.ArmorClass's own terms: worn armor with Magic Vestment or a spell's armor bonus, the
+        /// shield bonus, EffectiveDeflectionBonus, NaturalArmorEnhancementBonus), at least 0. The listed sum without a creature.
+        /// </summary>
+        public static int ArmorClassGain(CharacterController target, int armor, int shield, int deflection, int naturalEnhancement)
+        {
+            if (target == null || target.Stats == null)
+                return System.Math.Max(0, armor) + System.Math.Max(0, shield) + System.Math.Max(0, deflection) + System.Math.Max(0, naturalEnhancement);
+            CharacterStats s = target.Stats;
+            int gain = 0;
+            if (armor > 0)
+                gain += System.Math.Max(0, armor - System.Math.Max(s.ArmorBonus + s.MagicVestmentACBonus, s.SpellACBonus));
+            if (shield > 0)
+                gain += System.Math.Max(0, shield - s.ShieldBonus);
+            if (deflection > 0)
+                gain += System.Math.Max(0, deflection - s.EffectiveDeflectionBonus);
+            if (naturalEnhancement > 0)
+                gain += System.Math.Max(0, naturalEnhancement - s.NaturalArmorEnhancementBonus);
+            return gain;
+        }
+
+        /// <summary>
+        /// <paramref name="target"/>'s save bonus for a spell whose saving throw text is <paramref name="savingThrowType"/>
+        /// (Fortitude, Reflex or Will, matched by its first letters); null when the text names none of them or without a creature.
+        /// </summary>
+        public static int? SaveBonusAgainst(CharacterController target, string savingThrowType)
+        {
+            if (target == null || target.Stats == null || string.IsNullOrEmpty(savingThrowType))
+                return null;
+            if (savingThrowType.IndexOf("Fort", System.StringComparison.OrdinalIgnoreCase) >= 0) return target.Stats.FortitudeSave;
+            if (savingThrowType.IndexOf("Ref", System.StringComparison.OrdinalIgnoreCase) >= 0) return target.Stats.ReflexSave;
+            if (savingThrowType.IndexOf("Will", System.StringComparison.OrdinalIgnoreCase) >= 0) return target.Stats.WillSave;
+            return null;
+        }
+
+        /// <summary><paramref name="target"/>'s spell resistance, read true (0 without a creature).</summary>
+        public static int SpellResistanceOf(CharacterController target)
+            => target != null && target.Stats != null ? target.Stats.SpellResistance : 0;
+
+        /// <summary>The squares between <paramref name="from"/> and <paramref name="target"/> (SquareGridUtils.GetDistance); int.MaxValue without both.</summary>
+        public static int SquaresApart(CharacterController from, CharacterController target)
+            => from != null && target != null ? SquareGridUtils.GetDistance(from.GridPosition, target.GridPosition) : int.MaxValue;
     }
 }

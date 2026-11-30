@@ -3829,12 +3829,13 @@ namespace Tests.Scenarios
         /// <summary>
         /// AI-063 (single-target part; batch 11 step 22 review): a cast the cast core refuses after the AI picked it passes
         /// the turn's spell to the next candidate, and the refused cast spends nothing. An AI-run cleric 5 (the Healer
-        /// profile) holds only Magic Weapon (1st) and Light (0, which the AI scores below Magic Weapon); a fighter ally beside it wields a weapon, a dummy 55 ft
+        /// profile) holds only Magic Weapon (1st) and Virtue (0, which the AI scores below Magic Weapon; Light until batch 15
+        /// step 12, which the AI no longer casts in a fight, AI-069); a fighter ally beside it wields a weapon, a dummy 55 ft
         /// away keeps the fight going, nobody is hurt. The AI's first pick is Magic Weapon on the fighter (recorded through
         /// AIService.SelectSpell on the fighter's turn, which also installs the test's hook). When that cast begins
         /// (CastStageTrace.Begin, raised before the cast core runs) the hook takes the weapon out of the fighter's hands, so
         /// the AI decider has no weapon to choose and refuses the cast (choice-refused, before the Cost stage): no 'cast'
-        /// event, the Magic Weapon slot unspent, and the walk casts Light, its next candidate.
+        /// event, the Magic Weapon slot unspent, and the walk casts Virtue, its next candidate.
         /// </summary>
         private static ScenarioDef AiSpellRetryRefused()
         {
@@ -3847,8 +3848,8 @@ namespace Tests.Scenarios
                 .Tweak("cleric", c =>
                 {
                     Prepare(c, 1, SpellNames.MAGIC_WEAPON);
-                    Prepare(c, 0, SpellNames.LIGHT);
-                    SpendAllBut(c, SpellNames.MAGIC_WEAPON, SpellNames.LIGHT);
+                    Prepare(c, 0, SpellNames.VIRTUE);
+                    SpendAllBut(c, SpellNames.MAGIC_WEAPON, SpellNames.VIRTUE);
                     global::Inventory inv = c.InventoryComp != null ? c.InventoryComp.CharacterInventory : null;
                     if (inv != null)
                     {
@@ -3902,7 +3903,7 @@ namespace Tests.Scenarios
                 .Expect("The AI's first pick is Magic Weapon on the armed fighter", FactsAre(("top", SpellNames.MAGIC_WEAPON), ("fighter.armed", true), ("hook.previous", true)))
                 .Expect("Magic Weapon's cast began once and was refused: no 'cast' event, its slot unspent (nothing spent)",
                     Expect.All(FactIs("mw.begins", 1), FactIs("mw.slots", 1), CastEvents("cleric", SpellNames.MAGIC_WEAPON, 0)))
-                .Expect("The walk casts the next candidate, Light", CastEvents("cleric", SpellNames.LIGHT, 1))
+                .Expect("The walk casts the next candidate, Virtue", CastEvents("cleric", SpellNames.VIRTUE, 1))
                 .Build();
         }
 

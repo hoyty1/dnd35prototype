@@ -4181,7 +4181,7 @@ public class AIService : MonoBehaviour
     /// the same.
     /// </summary>
     /// <param name="allow">Optional filter on the candidate spells (the dragon turn's cast-first step, AI-037); null allows all.</param>
-    /// <param name="minScore">A candidate must score above this to be chosen; the default keeps the old no-floor choice.</param>
+    /// <param name="minScore">A candidate must score above this to be chosen; never below doing nothing (0, AISpellcastingStrategist.DoingNothingScore; batch 15 step 12, AI-069).</param>
     private bool TryExecuteSpellcastAction(CharacterController caster, CharacterController fallbackTarget,
         Func<SpellData, bool> allow = null, float minScore = float.NegativeInfinity)
     {
@@ -4572,7 +4572,8 @@ public class AIService : MonoBehaviour
     /// it (the spell it would cast, also to size an approach before the caster is in range), so it tests no target or
     /// range; the cast itself picks among legal (spell, target) pairs (<see cref="TryExecuteSpellcastAction"/>).
     /// <paramref name="allow"/> filters the candidates and a candidate must score above <paramref name="minScore"/>
-    /// (both used by the dragon turn's cast-first step, AI-037); the defaults keep every caller's old choice.
+    /// (both used by the dragon turn's cast-first step, AI-037); every candidate must score above doing nothing (0) in
+    /// any case (batch 15 step 12, AI-069).
     /// </summary>
     public SpellData SelectSpell(CharacterController caster, CharacterController target,
         Func<SpellData, bool> allow = null, float minScore = float.NegativeInfinity)
@@ -4585,7 +4586,10 @@ public class AIService : MonoBehaviour
     /// The castable spells the AI would consider, each with its score (the profile's ScoreSpell, else
     /// AISpellcastingStrategist.ScoreSpellComprehensive), best first; equal scores keep the spell list's order, so the
     /// first is the spell the old single pick chose. Left out: a spell <paramref name="allow"/> refuses, one scoring
-    /// <paramref name="minScore"/> or less, one with no modelled effect (SPL-135) or a choice the AI cannot give
+    /// <paramref name="minScore"/> or less or not above doing nothing (0 expected hit points, AISpellcastingStrategist.DoingNothingScore;
+    /// batch 15 step 12, AI-069: every score is in expected hit points, AttackValue's unit), one with no modelled
+    /// combat effect (AISpellcastingStrategist.HasNoModelledCombatEffect: Alter Self, placeholders, Light, Detect Magic
+    /// and the like; SPL-135, AI-069) or a choice the AI cannot give
     /// (Imbue with Spell Ability, AI-071), Dimension Door out of danger (batch 11 step 27), a summon the AI cannot place
     /// (GameManager.CheckSummonLegalityForAI; Summon Swarm, AI-071), a buff already running, one the cast core's caster tests refuse
     /// (GameManager.CheckCasterLegalityForAI: the metamagic, the casting action, Silence, the components; batch 11
@@ -4635,6 +4639,8 @@ public class AIService : MonoBehaviour
         List<CharacterController> allCombatants = _gameManager != null
             ? _gameManager.GetAllCharactersForAI()
             : new List<CharacterController>();
+        bool traceTerms = logAreaSkips && AiDecisionTrace.Enabled && AiDecisionTrace.HasOpenTurn(caster);
+        var termsBySpell = new Dictionary<SpellData, SpellScoreTerms>();
 
         // Cache StatusEffectManager for buff-already-active checks (prevents wasting spell slots).
         StatusEffectManager statusMgr = caster.StatusEffectManager;
@@ -4744,16 +4750,32 @@ public class AIService : MonoBehaviour
 
             float score;
 
-            if (spellcasterProfile != null)
+            // The score's terms, each with its value and reason, for the decision trace (batch 15 step 12): collected only
+            // in the cast walk of a turn the trace records.
+            SpellScoreTerms terms = traceTerms ? SpellScoreTerms.Begin() : null;
+            try
             {
-                score = spellcasterProfile.ScoreSpell(scoredSpell, caster, target, allCombatants, _gameManager);
+                if (spellcasterProfile != null)
+                {
+                    score = spellcasterProfile.ScoreSpell(scoredSpell, caster, target, allCombatants, _gameManager);
+                }
+                else
+                {
+                    // ── Comprehensive scoring for non-profile casters (Tiers 1–4) ──
+                    score = AISpellcastingStrategist.ScoreSpellComprehensive(
+                        scoredSpell, caster, target, allCombatants, _gameManager);
+                }
             }
-            else
+            finally
             {
-                // ── Comprehensive scoring for non-profile casters (Tiers 1–4) ──
-                score = AISpellcastingStrategist.ScoreSpellComprehensive(
-                    scoredSpell, caster, target, allCombatants, _gameManager);
+                if (terms != null)
+                    SpellScoreTerms.End();
             }
+            // Every term notes itself (the Healer, Lich and Vampire profiles their "role" term since the step 12 review); a
+            // gap between the score and its noted terms is a term someone forgot to note, shown as "untraced" so the trace
+            // reveals it instead of absorbing it.
+            if (terms != null && Mathf.Abs(score - terms.Total) > 0.001f && score > -100000f)
+                terms.Add("untraced", score - terms.Total, profile != null ? profile.GetType().Name + " term not noted" : "term not noted");
 
             // The metamagic the candidate carries, a prepared slot's or a spontaneous choice (batch 11 step 28, AI-001):
             // what it adds less what a spontaneous choice costs (AiMetamagicPlanner.Value, on the candidate as listed).
@@ -4761,12 +4783,17 @@ public class AIService : MonoBehaviour
             if (metamagicValue != 0f)
             {
                 score += metamagicValue;
+                terms?.Add("metamagic", metamagicValue, AiMetamagicPlanner.Describe(spell));
                 if (logAreaSkips)
                     Debug.Log($"[AI][Spell] {caster.Stats.CharacterName}: {AiMetamagicPlanner.Describe(spell)} scores {score:F1} (metamagic {metamagicValue:+0.0;-0.0}).");
             }
 
-            if (score > minScore)
+            // A spell must be worth more than doing nothing (batch 15 step 12, AI-069): every score is in expected hit
+            // points, and a caller's floor can only raise the bar.
+            if (score > Mathf.Max(minScore, AISpellcastingStrategist.DoingNothingScore))
                 result.Add(new AiScoredSpell(spell, score, placement, isSummon));
+            if (terms != null)
+                termsBySpell[spell] = terms;
         }
 
         // Best first; a stable sort keeps the list order among equal scores (the old pick took the first best).
@@ -4778,8 +4805,23 @@ public class AIService : MonoBehaviour
                 at--;
             ordered.Insert(at, result[i]);
         }
+
+        // The trace (batch 15 step 12): the best candidates, each one row with every term's value and reason.
+        if (traceTerms)
+        {
+            int rows = 0;
+            for (int i = 0; i < ordered.Count && rows < MaxSpellScoreRows; i++, rows++)
+            {
+                string name = AiMetamagicPlanner.Describe(ordered[i].Spell);
+                termsBySpell.TryGetValue(ordered[i].Spell, out SpellScoreTerms t);
+                AiDecisionTrace.Record(caster, "SpellScore", name, name, ordered[i].Score, t != null ? t.Describe() : null);
+            }
+        }
         return ordered;
     }
+
+    /// <summary>The ranked spell candidates a cast walk writes to the decision trace (batch 15 step 12), best first.</summary>
+    public const int MaxSpellScoreRows = 4;
 
     public AIActionType SelectBestAction(CharacterController npc, CharacterController target, bool preferAggression)
     {

@@ -147,37 +147,62 @@ namespace DND35.AI.Profiles
             GameManager gameManager)
         {
             float score = base.ScoreSpell(spell, caster, primaryTarget, allCombatants, gameManager);
+            // A Role's preference only between spells worth casting (batch 15 step 12, AI-069): a spell the base score
+            // finds worth nothing now stays below doing nothing.
+            if (score <= AISpellcastingStrategist.DoingNothingScore)
+                return score;
             if (spell == null || caster == null)
                 return score;
 
             // The turn's own priority (AIService's Healer branch): Healing only with a castable cure (batch 14 step 12, AI-063).
             HealerActionType actionType = DetermineActionPriority(caster, allCombatants, hasCastableSpells: true,
                 hasCastableCure: GetAlliesNeedingHealing(caster, allCombatants).Count == 0 || HasCastableCure(caster, gameManager));
+            float adjusted = RoleScore(spell, score, actionType);
+            SpellScoreTerms.Note("role", adjusted - score, "Healer " + actionType);
+            return adjusted;
+        }
+
+        /// <summary>The Healer turn priority's adjustment of a base <paramref name="score"/> (noted as the "role" term by ScoreSpell).</summary>
+        private static float RoleScore(SpellData spell, float score, HealerActionType actionType)
+        {
             switch (actionType)
             {
                 // The bonus goes to a spell that cures hit points (SpellDiceRules.CuresHitPoints, PHB p.32), not to every
                 // Healing-effect spell: Remove Paralysis is no answer to a wounded ally (batch 14 step 12, AI-063).
                 case HealerActionType.CriticalHealing:
-                    return SpellDiceRules.CuresHitPoints(spell) ? score + 35f : score - 40f;
+                    return SpellDiceRules.CuresHitPoints(spell) ? score + 35f : Penalize(score, 40f);
 
                 case HealerActionType.Healing:
-                    return SpellDiceRules.CuresHitPoints(spell) ? score + 25f : score - 25f;
+                    return SpellDiceRules.CuresHitPoints(spell) ? score + 25f : Penalize(score, 25f);
 
                 case HealerActionType.Buffing:
                     if (spell.EffectType == SpellEffectType.Buff) return score + 20f;
                     if (spell.EffectType == SpellEffectType.Healing) return score + 4f;
-                    return score - 18f;
+                    return Penalize(score, 18f);
 
                 case HealerActionType.OffensiveSpell:
                     if (spell.EffectType == SpellEffectType.Damage || spell.EffectType == SpellEffectType.Debuff ||
                         spell.EffectType == SpellEffectType.Control) return score + 12f;
                     if (spell.EffectType == SpellEffectType.Summon) return score + 8f;
                     if (spell.EffectType == SpellEffectType.Dispel) return score + 6f;
-                    return score - 10f;
+                    return Penalize(score, 10f);
 
                 default:
-                    return score - 30f;
+                    return Penalize(score, 30f);
             }
+        }
+
+        /// <summary>The largest share of a spell's score a Healer turn-priority penalty may take (batch 15 step 12, AI-022).</summary>
+        public const float MaxRolePenaltyShare = 0.75f;
+
+        /// <summary>
+        /// A turn-priority penalty: it orders spells worth casting (the base score is in expected hit points since batch 15
+        /// step 12) and never takes one below doing nothing, so a Healer with only an offensive spell still casts it. The
+        /// penalty is at most <see cref="MaxRolePenaltyShare"/> of the score.
+        /// </summary>
+        public static float Penalize(float score, float penalty)
+        {
+            return Mathf.Max(score - penalty, score * (1f - MaxRolePenaltyShare));
         }
 
         private List<CharacterController> GetAlliesNeedingHealing(CharacterController healer, List<CharacterController> allCombatants)

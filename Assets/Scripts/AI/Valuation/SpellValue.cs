@@ -1,0 +1,546 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using DND35e.Identifiers;
+
+namespace DND35.AI.Valuation
+{
+    /// <summary>
+    /// The AI's estimate of what a spell's effect is worth, in expected hit points: the unit of <see cref="AttackValue"/>
+    /// (batch 15 step 12, docs/designs/npc_spellcasting_batch15.md: AI-022, AI-069). Damage is the expected damage dealt;
+    /// healing the expected hit points restored that the subject has lost; a protective buff the foes' expected damage it
+    /// prevents; an offensive buff the subject's expected damage it adds; control the expected damage the affected foes do
+    /// not deal while it lasts; a summon a creature's expected damage. Each is counted over at most
+    /// <see cref="HorizonRounds"/> rounds. An estimate for choosing, never a rule: the cast core resolves the real spell.
+    /// AISpellcastingStrategist.ScoreSpellComprehensive adds it as the score's "effect" term. Its reads of other creatures
+    /// go through the [KnowledgeLegacy] choke point TargetNumbers; the long reasons (damage, buff, control, summon) are built
+    /// only while a SpellScoreTerms collector is open. Known estimate gaps (AI-096): hit-die limits (Sleep's 4 HD, Color
+    /// Spray's effects by HD, Daze's 4 HD) are not applied to the foes counted.
+    /// </summary>
+    public static class SpellValue
+    {
+        /// <summary>The rounds a lasting effect is counted for: an AI estimate of what is left of a fight at levels 1-8.</summary>
+        public const int HorizonRounds = 3;
+
+        /// <summary>The worth of one round of a foe's actions when it deals no expected damage (it still acts): 1 hit point.</summary>
+        public const float MinimumFoeRound = 1f;
+
+        /// <summary>A debuff (a penalty, not a lost turn) is counted at this share of a control effect on the same foe.</summary>
+        public const float DebuffShare = 0.5f;
+
+        /// <summary>
+        /// The worth of a buff whose bonus is not modelled here (no AC, attack, damage, save, temporary hit point or
+        /// reduction field): 1 + 1.5 per spell level hit points. Small, but above doing nothing.
+        /// </summary>
+        public static float UnmodelledBuffValue(int spellLevel) => 1f + 1.5f * Mathf.Max(0, spellLevel);
+
+        /// <summary>A summoned creature's expected damage per round, by the summon spell's level: 1.5 + 2.5 per level.</summary>
+        public static float SummonRoundDamage(int spellLevel) => 1.5f + 2.5f * Mathf.Max(0, spellLevel);
+
+        /// <summary>
+        /// Whether <see cref="Effect"/> values spells of <paramref name="type"/> (damage, healing, buffs, illusions,
+        /// control, debuffs, summons); a dispel, wall, escape, divination or utility spell is valued by its situational
+        /// terms only, so an effect of 0 says nothing about it.
+        /// </summary>
+        public static bool ValuesEffectType(SpellEffectType type)
+            => type == SpellEffectType.Damage || type == SpellEffectType.Healing || type == SpellEffectType.Buff
+               || type == SpellEffectType.Illusion || type == SpellEffectType.Control || type == SpellEffectType.Debuff
+               || type == SpellEffectType.Summon;
+
+        /// <summary>
+        /// The expected-hit-point worth of <paramref name="spell"/> cast by <paramref name="caster"/> (see the class
+        /// summary). <paramref name="target"/> is the turn's target (an enemy for a harmful spell, else the nearest enemy
+        /// is read; an ally or the caster for a helpful one, else the caster); <paramref name="placement"/>, when the spell
+        /// is an area the AI aimed, gives the number of creatures it reaches. 0 for an effect this estimate does not value
+        /// (dispel, wall, escape, divination, utility: their situational terms value them). <paramref name="reason"/> says how.
+        /// </summary>
+        public static float Effect(SpellData spell, CharacterController caster, CharacterController target,
+            List<CharacterController> allCombatants, AreaPlacement placement, out string reason)
+        {
+            reason = null;
+            if (spell == null)
+                return 0f;
+
+            switch (spell.EffectType)
+            {
+                case SpellEffectType.Damage:
+                    return DamageValue(spell, caster, target, allCombatants, placement, out reason);
+                case SpellEffectType.Healing:
+                    return HealingValue(spell, caster, target, allCombatants, out reason);
+                case SpellEffectType.Buff:
+                    return BuffValue(spell, caster, target, allCombatants, placement, out reason);
+                case SpellEffectType.Illusion:
+                    return IllusionValue(spell, caster, target, allCombatants, out reason);
+                case SpellEffectType.Control:
+                    return ControlValue(spell, caster, target, allCombatants, placement, 1f, out reason);
+                case SpellEffectType.Debuff:
+                {
+                    float control = ControlValue(spell, caster, target, allCombatants, placement, DebuffShare, out string controlReason);
+                    float damage = spell.DamageCount > 0 || spell.MissileCount > 0
+                        ? DamageValue(spell, caster, target, allCombatants, placement, out string damageReason) : 0f;
+                    reason = damage > 0f && controlReason != null ? controlReason + "; damage " + Fmt(damage) : controlReason;
+                    return control + damage;
+                }
+                case SpellEffectType.Summon:
+                {
+                    int level = Mathf.Max(1, CastingLevel(caster, spell));
+                    float v = (HorizonRounds - 1) * SummonRoundDamage(level);
+                    reason = SpellScoreTerms.Current == null ? null
+                        : "summon " + Fmt(SummonRoundDamage(level)) + "/round x " + (HorizonRounds - 1) + " rounds";
+                    return v;
+                }
+                default:
+                    reason = spell.EffectType + " valued by its situational terms";
+                    return 0f;
+            }
+        }
+
+        // ── Damage ──
+
+        /// <summary>
+        /// Expected damage: the average at the caster's caster level (<see cref="AverageDamage"/>) less the foe's energy
+        /// resistance, 0 against an immunity or a creature the energy does not harm (SpellDiceRules.Harms), times the
+        /// chance the spell gets past spell resistance and the save's share (a damage spell's save halves it, the AI's
+        /// estimate), times the foes an aimed area reaches.
+        /// </summary>
+        public static float DamageValue(SpellData spell, CharacterController caster, CharacterController target,
+            List<CharacterController> allCombatants, AreaPlacement placement, out string reason)
+        {
+            CharacterController foe = EnemyFor(caster, target, allCombatants);
+            float average = AverageDamage(spell, caster);
+            float perFoe = average;
+            string mitigation = null;
+            if (foe != null)
+            {
+                if (spell.Energy != SpellEnergy.None && !TargetNumbers.HarmedBy(spell, foe))
+                {
+                    reason = "its energy does not harm " + TargetNumbers.NameOf(foe);
+                    return 0f;
+                }
+                perFoe = Mathf.Max(0f, average - ResistanceAgainst(foe, spell, out mitigation));
+            }
+            float save = SaveShare(spell, caster, foe, halfOnSave: true);
+            float sr = SpellResistanceShare(spell, caster, foe);
+            int count = placement != null ? Mathf.Max(1, placement.EnemiesHit) : 1;
+            float value = perFoe * save * sr * count;
+            reason = SpellScoreTerms.Current == null ? null
+                : "damage " + Fmt(average) + (mitigation != null ? " " + mitigation : "")
+                  + (save < 1f ? " x save " + Fmt(save) : "") + (sr < 1f ? " x SR " + Fmt(sr) : "")
+                  + (count > 1 ? " x " + count + " foes" : "");
+            return value;
+        }
+
+        /// <summary>
+        /// Average damage at the caster's caster level (SpellDiceRules, SPL-005); a custom resolver's dice where the
+        /// spell's data dice are a placeholder (CustomSpellDice.TryDamageEstimate: Fireball's 1d6 per level); Magic
+        /// Missile counts the caster's missiles. The AI's one damage estimate (the strategist and the profile read it).
+        /// </summary>
+        public static float AverageDamage(SpellData spell, CharacterController caster)
+        {
+            if (spell == null)
+                return 0f;
+            int casterLevel = SpellDiceRules.CasterLevelFor(caster != null ? caster.Stats : null, spell);
+            SpellDice damage = CustomSpellDice.TryDamageEstimate(spell, casterLevel, out SpellDice custom) ? custom : SpellDiceRules.Damage(spell, casterLevel);
+            float diceAverage = damage.Average;
+            float missileAverage = 0f;
+            if (spell.AutoHit && spell.MissileCount > 0)
+            {
+                // The caster's own missiles (PHB p.251: 1 + 1 per two caster levels above 1st, at most 5; SpellCaster.MissileCountFor,
+                // the count the cast resolves; batch 15 step 12 review), each 1d4+1 on average 3.5.
+                int missiles = caster != null ? SpellCaster.MissileCountFor(caster, caster.Stats, spell) : spell.MissileCount;
+                missileAverage = missiles * ((spell.DamageDice + 1) / 2f + spell.BonusDamage);
+            }
+            return Mathf.Max(diceAverage, missileAverage);
+        }
+
+        /// <summary>The foe's resistance to the spell's damage type: its amount, or a large number for an immunity; 0 without one.</summary>
+        private static float ResistanceAgainst(CharacterController foe, SpellData spell, out string note)
+        {
+            note = null;
+            if (foe == null || string.IsNullOrEmpty(spell.DamageType))
+                return 0f;
+            DamageType type = DamageTextUtils.ParseSingleDamageType(spell.DamageType);
+            if (type == DamageType.Untyped || type == DamageType.Force)
+                return 0f;
+            int resistance = TargetNumbers.EnergyResistance(foe, type);
+            if (resistance < 0)
+            {
+                note = "(immune)";
+                return 10000f;
+            }
+            if (resistance > 0)
+            {
+                note = "- resist " + resistance;
+                return resistance;
+            }
+            return 0f;
+        }
+
+        // ── Healing ──
+
+        /// <summary>
+        /// Expected hit points restored: the cure's average at the caster's caster level, up to what the subject has lost
+        /// (the turn's target when it is an ally or the caster, else the most wounded ally the cure heals). 0 when no one it
+        /// heals is hurt, or for a Healing spell that restores no hit points.
+        /// </summary>
+        public static float HealingValue(SpellData spell, CharacterController caster, CharacterController target,
+            List<CharacterController> allCombatants, out string reason)
+        {
+            int casterLevel = SpellDiceRules.CasterLevelFor(caster != null ? caster.Stats : null, spell);
+            float heal = SpellDiceRules.Healing(spell, casterLevel).Average;
+            if (heal <= 0f)
+            {
+                reason = "restores no hit points";
+                return 0f;
+            }
+            CharacterController subject = IsFriend(caster, target) && Wounded(target) > 0 && TargetNumbers.HealedBy(spell, target)
+                ? target : MostWoundedFriend(caster, spell, allCombatants);
+            if (subject == null)
+            {
+                reason = "heal " + Fmt(heal) + ", nobody it heals is hurt";
+                return 0f;
+            }
+            float value = Mathf.Min(heal, Wounded(subject));
+            reason = "heal " + Fmt(heal) + " of " + Wounded(subject) + " lost by " + TargetNumbers.NameOf(subject);
+            return value;
+        }
+
+        private static int Wounded(CharacterController c) => TargetNumbers.HitPointsLost(c);
+
+        private static CharacterController MostWoundedFriend(CharacterController caster, SpellData spell, List<CharacterController> all)
+        {
+            CharacterController best = null;
+            int bestLost = 0;
+            if (caster != null && caster.Stats != null && !caster.Stats.IsDead && SpellDiceRules.Heals(spell, caster.Stats) && Wounded(caster) > bestLost)
+            {
+                best = caster;
+                bestLost = Wounded(caster);
+            }
+            if (all == null)
+                return best;
+            for (int i = 0; i < all.Count; i++)
+            {
+                CharacterController c = all[i];
+                if (c == null || c == caster || !TargetNumbers.Alive(c) || !TeamUtility.IsAlly(caster, c))
+                    continue;
+                if (!TargetNumbers.HealedBy(spell, c))
+                    continue;
+                int lost = Wounded(c);
+                if (lost > bestLost)
+                {
+                    best = c;
+                    bestLost = lost;
+                }
+            }
+            return best;
+        }
+
+        // ── Buffs and illusions ──
+
+        /// <summary>
+        /// A buff's expected worth to its subject (the turn's target when it is an ally or the caster, else the caster)
+        /// over its rounds, at most <see cref="HorizonRounds"/>:
+        /// <list type="bullet">
+        /// <item>the AC it adds, net of the subject's bonuses of the same type (PHB p.171: armor, shield, deflection and
+        /// natural armor enhancement bonuses do not stack; <see cref="TargetNumbers.ArmorClassGain"/>), and a Dexterity
+        /// buff's +1 per 2 points, as the nearest foe's expected round damage it prevents (AttackValue.ExpectedRoundDamage
+        /// at the subject's AC and at the higher AC);</item>
+        /// <item>its attack and damage bonus, and a Strength buff's +1 per 2 points to both (PHB p.8: Strength adds to
+        /// melee attack and damage), as the subject's expected round damage it adds against that foe;</item>
+        /// <item>damage reduction or resistance at half its amount a round; a bonus on every save at half a point a round,
+        /// on one save (a Dexterity, Constitution or Wisdom buff's +1 per 2 points: Reflex, Fortitude, Will, PHB p.8-9) at
+        /// a third of that;</item>
+        /// <item>temporary hit points once, and a Constitution buff's +1 hit point per 2 points per hit die once (PHB p.8);</item>
+        /// <item>Enlarge and Reduce Person (<see cref="SizeChangeShift"/>): their Strength and Dexterity changes, the new
+        /// size's attack and AC modifier and the weapon's dice one size up or down (<see cref="TargetNumbers.SizeStepHitChange"/>),
+        /// so either can be worth less than nothing on a subject it does not suit (reach is not counted);</item>
+        /// <item>an Intelligence or Charisma buff, or a buff with none of these fields, <see cref="UnmodelledBuffValue"/>
+        /// (its skill and spell-DC worth is not modelled; batch 15 step 12 review).</item>
+        /// </list>
+        /// An aimed area buff counts each ally it reaches. The reason is built only while a SpellScoreTerms collector is open.
+        /// </summary>
+        public static float BuffValue(SpellData spell, CharacterController caster, CharacterController target,
+            List<CharacterController> allCombatants, AreaPlacement placement, out string reason)
+        {
+            bool trace = SpellScoreTerms.Current != null;
+            CharacterController subject = IsFriend(caster, target) ? target : caster;
+            CharacterController foe = NearestEnemy(subject ?? caster, caster, allCombatants);
+            int rounds = LastingRounds(spell, caster);
+            float perRound = 0f;
+            float once = 0f;
+            bool modelled = false;
+            List<string> parts = trace ? new List<string>() : null;
+
+            // An ability buff's modifier change (an enhancement bonus of +4 is +2 to the modifier, PHB p.8), by ability.
+            string stat = string.IsNullOrEmpty(spell.BuffStatName) ? null : spell.BuffStatName.Trim().ToUpperInvariant();
+            int statMod = spell.BuffStatBonus > 0 && stat != null ? spell.BuffStatBonus / 2 : 0;
+            int strMod = stat == "STR" ? statMod : 0;
+            int dexMod = stat == "DEX" ? statMod : 0;
+            int conMod = stat == "CON" ? statMod : 0;
+            int wisMod = stat == "WIS" ? statMod : 0;
+
+            // Enlarge and Reduce Person (PHB p.226, p.269; StatusEffectManager's size shift): one size step, +2 or -2
+            // Strength and the opposite Dexterity change, the new size's attack and AC modifier (PHB p.134), and the
+            // weapon's dice at the new size (DMG p.28).
+            int sizeShift = SizeChangeShift(spell);
+            int sizeMod = 0;
+            float diceChange = 0f;
+            if (sizeShift != 0)
+            {
+                strMod = sizeShift;
+                dexMod = -sizeShift;
+                sizeMod = -sizeShift;
+                diceChange = TargetNumbers.SizeStepHitChange(subject, sizeShift);
+            }
+
+            int armor = spell.BuffACBonus;
+            int natural = 0;
+            if (string.Equals(spell.BuffType, SpellData.NaturalArmorBuffType, StringComparison.OrdinalIgnoreCase))
+            {
+                natural = string.Equals(spell.SpellId, SpellNames.BARKSKIN, StringComparison.Ordinal)
+                    ? GameManager.BarkskinNaturalArmorBonus(SpellDiceRules.CasterLevelFor(caster != null ? caster.Stats : null, spell))
+                    : spell.BuffACBonus;
+                armor = 0;
+            }
+            int typedAC = armor + spell.BuffShieldBonus + spell.BuffDeflectionBonus + natural;
+            if (typedAC > 0 || dexMod != 0 || sizeMod != 0)
+            {
+                modelled = true;
+                int ac = (typedAC > 0 ? TargetNumbers.ArmorClassGain(subject, armor, spell.BuffShieldBonus, spell.BuffDeflectionBonus, natural) : 0)
+                    + dexMod + sizeMod;
+                if (ac != 0 && subject != null && foe != null)
+                {
+                    // Negative for a lower AC (Enlarge Person): the extra damage the subject takes.
+                    int subjectAC = TargetNumbers.ArmorClassOf(subject);
+                    float prevented = AttackValue.ExpectedRoundDamage(foe, subjectAC, subject)
+                        - AttackValue.ExpectedRoundDamage(foe, subjectAC + ac, subject);
+                    perRound += prevented;
+                    parts?.Add(ac.ToString("+0;-0") + " AC saves " + Fmt(prevented) + "/round");
+                }
+                else
+                {
+                    parts?.Add(ac == 0 ? "its AC bonus does not stack" : "no foe");
+                }
+            }
+
+            int attack = spell.BuffAttackBonus + strMod + sizeMod;
+            int damage = spell.BuffDamageBonus + strMod;
+            if (attack != 0 || damage != 0 || diceChange != 0f)
+            {
+                modelled = true;
+                if (subject != null && foe != null)
+                {
+                    int foeAC = TargetNumbers.ArmorClassOf(foe);
+                    float now = AttackValue.ExpectedRoundDamage(subject, foeAC, foe);
+                    float withAttack = AttackValue.ExpectedRoundDamage(subject, foeAC - attack, foe);
+                    float hits = now / Mathf.Max(1f, AttackValue.AverageMeleeDamage(subject));
+                    float added = (withAttack - now) + (damage + diceChange) * hits;
+                    perRound += added;
+                    parts?.Add(attack.ToString("+0;-0") + "/" + Fmt(damage + diceChange) + " damage adds " + Fmt(added) + "/round");
+                }
+            }
+
+            int reduction = spell.BuffDamageReductionAmount + spell.BuffDamageResistanceAmount;
+            if (reduction > 0)
+            {
+                modelled = true;
+                perRound += 0.5f * reduction;
+                parts?.Add("reduction " + reduction);
+            }
+            if (spell.BuffSaveBonus > 0)
+            {
+                modelled = true;
+                perRound += 0.5f * spell.BuffSaveBonus;
+                parts?.Add("+" + spell.BuffSaveBonus + " saves");
+            }
+            int oneSave = dexMod + conMod + wisMod;
+            if (oneSave != 0)
+            {
+                modelled = true;
+                perRound += 0.5f * oneSave / 3f;
+                parts?.Add(oneSave.ToString("+0;-0") + " " + (dexMod != 0 ? "Reflex" : conMod > 0 ? "Fortitude" : "Will"));
+            }
+
+            if (spell.BuffTempHP > 0)
+            {
+                modelled = true;
+                once += spell.BuffTempHP;
+                parts?.Add(spell.BuffTempHP + " temp HP");
+            }
+            if (conMod > 0)
+            {
+                int hp = conMod * Mathf.Max(1, TargetNumbers.HitDiceOf(subject));
+                once += hp;
+                parts?.Add(hp + " hit points");
+            }
+
+            float value = perRound * rounds + once;
+            if (!modelled)
+            {
+                value = UnmodelledBuffValue(CastingLevel(caster, spell));
+                parts?.Add(statMod > 0 ? stat + " bonus not modelled" : "bonus not modelled");
+            }
+            else if (perRound > 0f)
+            {
+                parts?.Add("x " + rounds + " rounds");
+            }
+
+            int count = 1;
+            if (placement != null)
+            {
+                AreaAimPolarity polarity = AreaAimSearch.PolarityOf(spell);
+                count = Mathf.Max(1, placement.AlliesBenefited + (polarity == AreaAimPolarity.Mixed ? placement.EnemiesHit : 0));
+                if (count > 1)
+                    parts?.Add("x " + count + " creatures");
+            }
+            reason = parts != null ? string.Join(", ", parts) : null;
+            return value * count;
+        }
+
+        /// <summary>+1 for Enlarge Person (one size larger), -1 for Reduce Person (one smaller), their mass forms included; else 0.</summary>
+        public static int SizeChangeShift(SpellData spell)
+        {
+            if (spell == null)
+                return 0;
+            if (spell.SpellId == SpellNames.ENLARGE_PERSON || spell.SpellId == SpellNames.MASS_ENLARGE_PERSON)
+                return 1;
+            if (spell.SpellId == SpellNames.REDUCE_PERSON || spell.SpellId == SpellNames.MASS_REDUCE_PERSON)
+                return -1;
+            return 0;
+        }
+
+        /// <summary>
+        /// An illusion that hides or doubles its subject (Invisibility, Mirror Image, Displacement): half the nearest foe's
+        /// expected round damage against the subject, over its rounds; an illusion with no subject to protect, its
+        /// unmodelled worth.
+        /// </summary>
+        public static float IllusionValue(SpellData spell, CharacterController caster, CharacterController target,
+            List<CharacterController> allCombatants, out string reason)
+        {
+            CharacterController subject = IsFriend(caster, target) ? target : caster;
+            CharacterController foe = NearestEnemy(subject ?? caster, caster, allCombatants);
+            if (subject == null || foe == null)
+            {
+                reason = "no foe to hide from";
+                return UnmodelledBuffValue(CastingLevel(caster, spell));
+            }
+            int rounds = LastingRounds(spell, caster);
+            float perRound = 0.5f * Mathf.Max(MinimumFoeRound, AttackValue.ExpectedRoundDamage(foe, TargetNumbers.ArmorClassOf(subject), subject));
+            reason = "misses half of " + Fmt(perRound * 2f) + "/round x " + rounds + " rounds";
+            return perRound * rounds;
+        }
+
+        // ── Control and debuffs ──
+
+        /// <summary>
+        /// Control: the chance each foe is affected (past spell resistance and its save; 0 for a mind-affecting spell on
+        /// an immune foe) times the foe's expected round damage against the caster (at least <see cref="MinimumFoeRound"/>)
+        /// times the effect's rounds, at most <see cref="HorizonRounds"/>; times the foes an aimed area reaches; times
+        /// <paramref name="share"/> (a debuff counts <see cref="DebuffShare"/>).
+        /// </summary>
+        public static float ControlValue(SpellData spell, CharacterController caster, CharacterController target,
+            List<CharacterController> allCombatants, AreaPlacement placement, float share, out string reason)
+        {
+            CharacterController foe = EnemyFor(caster, target, allCombatants);
+            if (foe != null && spell.IsMindAffecting && TargetNumbers.ImmuneToMindAffecting(foe))
+            {
+                reason = TargetNumbers.NameOf(foe) + " is immune to mind-affecting effects";
+                return 0f;
+            }
+            float affected = SaveShare(spell, caster, foe, halfOnSave: false) * SpellResistanceShare(spell, caster, foe);
+            float foeRound = MinimumFoeRound;
+            if (foe != null && caster != null && caster.Stats != null)
+                foeRound = Mathf.Max(MinimumFoeRound, AttackValue.ExpectedRoundDamage(foe, caster.Stats.ArmorClass, caster));
+            int rounds = LastingRounds(spell, caster);
+            int count = placement != null ? Mathf.Max(1, placement.EnemiesHit) : 1;
+            float value = affected * foeRound * rounds * count * share;
+            reason = SpellScoreTerms.Current == null ? null
+                : (share < 1f ? "debuff " + Fmt(share) + " x " : "") + "denies " + Fmt(foeRound) + "/round x " + rounds
+                  + " rounds x affected " + Fmt(affected) + (count > 1 ? " x " + count + " foes" : "");
+            return value;
+        }
+
+        // ── Shared estimates ──
+
+        /// <summary>
+        /// The share of the spell's effect a foe takes after its save: 1 with no save; else the chance it fails (d20 + its
+        /// save bonus against the spell's DC, SpellUtilities.GetSpellSaveDC; a natural 1 fails and a 20 succeeds, PHB p.177)
+        /// plus, when <paramref name="halfOnSave"/>, half the chance it succeeds. Without a foe or a caster, an even chance.
+        /// </summary>
+        public static float SaveShare(SpellData spell, CharacterController caster, CharacterController foe, bool halfOnSave)
+        {
+            if (spell == null || !spell.AllowsSavingThrow || string.IsNullOrEmpty(spell.SavingThrowType)
+                || spell.SavingThrowType.IndexOf("None", StringComparison.OrdinalIgnoreCase) >= 0)
+                return 1f;
+            float success = 0.5f;
+            if (foe != null && caster != null && caster.Stats != null)
+            {
+                int? bonus = TargetNumbers.SaveBonusAgainst(foe, spell.SavingThrowType);
+                if (bonus == null)
+                    return 1f;
+                int dc = SpellUtilities.GetSpellSaveDC(caster, spell);
+                success = Mathf.Clamp((21f + bonus.Value - dc) / 20f, 0.05f, 0.95f);
+            }
+            return (1f - success) + (halfOnSave ? 0.5f * success : 0f);
+        }
+
+        /// <summary>The chance the spell gets past the foe's spell resistance (PHB p.177; Spell Penetration counted); 1 without it.</summary>
+        public static float SpellResistanceShare(SpellData spell, CharacterController caster, CharacterController foe)
+        {
+            int resistance = TargetNumbers.SpellResistanceOf(foe);
+            if (spell == null || !spell.SpellResistanceApplies || resistance <= 0 || caster == null || caster.Stats == null)
+                return 1f;
+            int effective = CasterLevelRules.ForCaster(caster, spell) + FeatManager.GetSpellPenetrationBonus(caster.Stats);
+            return AISpellcastingStrategist.SpellResistanceSuccessChance(effective, resistance);
+        }
+
+        /// <summary>The rounds a lasting effect is counted for: its duration at the caster's level, 1 to <see cref="HorizonRounds"/>.</summary>
+        public static int LastingRounds(SpellData spell, CharacterController caster)
+        {
+            int casterLevel = SpellDiceRules.CasterLevelFor(caster != null ? caster.Stats : null, spell);
+            int rounds = SpellDurationRules.Rounds(spell, casterLevel);
+            if (rounds == SpellDurationRules.PermanentRounds || rounds == SpellDurationRules.ConcentrationRounds)
+                return HorizonRounds;
+            return Mathf.Clamp(rounds, 1, HorizonRounds);
+        }
+
+        /// <summary>The spell's level for the caster's casting class (R5), else its listed level.</summary>
+        public static int CastingLevel(CharacterController caster, SpellData spell)
+            => caster != null && caster.Spellcasting != null ? caster.Spellcasting.GetCastingSpellLevel(spell) : spell != null ? spell.SpellLevel : 0;
+
+        private static bool IsFriend(CharacterController caster, CharacterController c)
+            => c != null && TargetNumbers.Alive(c) && (c == caster || (caster != null && TeamUtility.IsAlly(caster, c)));
+
+        /// <summary>The turn's target when it is a living enemy of the caster, else the caster's nearest enemy.</summary>
+        public static CharacterController EnemyFor(CharacterController caster, CharacterController target, List<CharacterController> all)
+        {
+            if (target != null && TargetNumbers.Alive(target) && caster != null && TeamUtility.IsEnemy(caster, target))
+                return target;
+            return NearestEnemy(caster, caster, all);
+        }
+
+        /// <summary>The living enemy of <paramref name="side"/> nearest to <paramref name="from"/>; null without one.</summary>
+        private static CharacterController NearestEnemy(CharacterController from, CharacterController side, List<CharacterController> all)
+        {
+            if (from == null || side == null || all == null)
+                return null;
+            CharacterController best = null;
+            int bestDistance = int.MaxValue;
+            for (int i = 0; i < all.Count; i++)
+            {
+                CharacterController c = all[i];
+                if (c == null || !TargetNumbers.Alive(c) || !TeamUtility.IsEnemy(side, c))
+                    continue;
+                int d = TargetNumbers.SquaresApart(from, c);
+                if (d < bestDistance)
+                {
+                    best = c;
+                    bestDistance = d;
+                }
+            }
+            return best;
+        }
+
+        internal static string Fmt(float v) => v.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+    }
+}

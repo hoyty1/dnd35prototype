@@ -80,6 +80,7 @@ namespace Tests.Scenarios
             yield return S("melee-caster-casts-first-ai", MeleeCasterCastsFirst);
             yield return S("melee-caster-casts-first-party-ai", MeleeCasterCastsFirstParty);
             yield return S("melee-caster-skips-orisons-ai", MeleeCasterSkipsOrisons);
+            yield return S("ai-no-light-in-combat", AiNoLightInCombat);
             yield return S("defensive-caster-withdraws-when-hurt-ai", DefensiveCasterWithdrawsWhenHurt);
             yield return S("ranged-behaviour-melee-only-approaches-ai", RangedBehaviourMeleeOnlyApproaches);
             yield return S("reload-provokes-ui", () => ReloadProvokes(ui: true));
@@ -1152,6 +1153,60 @@ namespace Tests.Scenarios
                     return casts.Count == 0 ? ExpectResult.Pass("no cast") : ExpectResult.Fail("cast " + casts[0].Str("spell"), casts.Select(e => e.Seq).ToArray());
                 })
                 .Expect("Round 1: it fights the orc in melee (an attack or its profile's trip)", FightsInMeleeBy("sorc", "foe", 1))
+                .Build();
+        }
+
+        /// <summary>
+        /// AI-069 on the kiter routine (batch 15 step 12, b15-ai-spell-scale): an AI-run party sorcerer 1 on the Spellcaster
+        /// profile who knows Light, Detect Magic and Prestidigitation and one combat spell, Magic Missile, an orc five squares
+        /// away. Before the step a round-1 Light outscored Magic Missile (the flat pre-buff and setup bonuses of a Buff, and
+        /// school priority x 10); now every score is in expected hit points, Light and the detections have no combat effect
+        /// (AISpellcastingStrategist.HasNoModelledCombatEffect) and a spell must score above doing nothing, so over two
+        /// rounds it casts only Magic Missile. Its cast walk writes each candidate's terms to the decision trace (a
+        /// "SpellScore" row whose reason lists every term with its value, the effect first).
+        /// </summary>
+        private static ScenarioDef AiNoLightInCombat()
+        {
+            return Rules("rules/ai-no-light-in-combat", "An AI kiter sorcerer casts Magic Missile, never Light or a detection, in combat (AI-069, AI-022)")
+                .Covers("AI-069", "AI-022", "batch 15 step 12")
+                .MaxRounds(2)
+                .Pc("sorc", ActorSource.Stats(() => StaffSorcerer("Light Sorcerer", 1)), 10, 10, Control.Ai)
+                .Profile("sorc", () => DND35.AI.AIProfile.CreateRuntime<DND35.AI.Profiles.SpellcasterAIProfile>())
+                .Npc("foe", "orc_warrior", 15, 10, Control.Idle)
+                .Tweak("sorc", c =>
+                {
+                    KnowsOnlyCantrips(c, SpellNames.LIGHT, SpellNames.DETECT_MAGIC, SpellNames.PRESTIDIGITATION);
+                    if (!c.Spellcasting.SpontaneousData.LearnSpell(SpellNames.MAGIC_MISSILE, 1))
+                        throw new InvalidOperationException("the sorcerer could not learn Magic Missile");
+                    Sturdy(c);
+                })
+                .Tweak("foe", Sturdy)
+                .Initiative("sorc", "foe")
+                .Expect("Rounds 1-2: it casts no spell without a combat effect (AI-069)", CastsOnlyCombatSpells("sorc"))
+                .Expect("Round 1: it casts Magic Missile", v =>
+                {
+                    List<TraceEvent> mm = v.Of("cast").Where(e => e.Str("by") == "sorc" && e.Str("spell") == SpellNames.MAGIC_MISSILE && e.Round == 1).ToList();
+                    List<TraceEvent> all = v.Of("cast").Where(e => e.Str("by") == "sorc").ToList();
+                    return mm.Count >= 1
+                        ? ExpectResult.Pass(mm.Count + " Magic Missile cast(s) in round 1")
+                        : ExpectResult.Fail("no round-1 Magic Missile; casts: " + string.Join(", ", all.Select(e => e.Str("spell") + " r" + e.Round)));
+                })
+                .Expect("The cast walk traced its spell scores, every term with its value (batch 15 step 12)", v =>
+                {
+                    List<global::AiDecisionTrace.Decision> rows = global::AiDecisionTrace.Ring.Concat(global::AiDecisionTrace.OpenRecords)
+                        .SelectMany(t => t.Decisions).Where(d => d.Site == "SpellScore").ToList();
+                    if (rows.Count == 0)
+                        return global::AiDecisionTrace.Enabled
+                            ? ExpectResult.Fail("no SpellScore row in the decision trace")
+                            : ExpectResult.Inconclusive("the decision trace is off");
+                    global::AiDecisionTrace.Decision mmRow = rows.FirstOrDefault(d => d.Chosen != null && d.Chosen.IndexOf("Magic Missile", StringComparison.OrdinalIgnoreCase) >= 0);
+                    bool light = rows.Any(d => d.Chosen != null && d.Chosen.IndexOf("Light", StringComparison.OrdinalIgnoreCase) >= 0);
+                    if (mmRow == null || light)
+                        return ExpectResult.Fail((mmRow == null ? "no Magic Missile row" : "a Light row") + ": " + string.Join(" | ", rows.Select(d => d.Chosen)));
+                    return mmRow.Reason != null && mmRow.Reason.StartsWith("effect +", StringComparison.Ordinal) && mmRow.Bonus > 0f
+                        ? ExpectResult.Pass("Magic Missile " + mmRow.Bonus.ToString("0.##") + " [" + mmRow.Reason + "]")
+                        : ExpectResult.Fail("the Magic Missile row lists no effect term: " + mmRow.Reason);
+                })
                 .Build();
         }
 
