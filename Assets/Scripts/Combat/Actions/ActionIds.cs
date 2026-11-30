@@ -33,6 +33,7 @@ public static class ActionIds
     public const string CastSpell = "cast-spell";
     public const string MaintainConcentration = "maintain-concentration";
     public const string DismissSummon = "dismiss-summon";
+    public const string DirectSpellEffect = "direct-spell-effect";
     public const string UseItem = "use-item";
     public const string RetrieveItem = "retrieve-item";
 

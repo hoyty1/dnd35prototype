@@ -2,7 +2,8 @@ using UnityEngine;
 
 /// <summary>
 /// Runtime state + visuals for a Flaming Sphere instance.
-/// The sphere is a token-like object the AI moves (TryControlFlamingSphereForAI): its quads are drawn on its own mirror
+/// The sphere is a token-like object its caster directs (the catalog's direct-spell-effect action, PC and AI alike; batch
+/// 15 step 14, GameManager.TryDirectSpellEffect): its quads are drawn on its own mirror
 /// view (TokenView, grouped AI turns step 3), which follows this object's position, active state and destruction.
 /// </summary>
 public class FlamingSphereEntity : MonoBehaviour

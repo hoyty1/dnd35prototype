@@ -869,6 +869,7 @@ public partial class GameManager : MonoBehaviour
         if (WindEffectManager.HasInstance)
             WindEffectManager.Instance.ClearAllWindEffects();
         ClearAllHolyAreas(); // Consecrate and Desecrate (batch 11 step 23, SPL-042)
+        ClearAllFlamingSpheres(); // no sphere outlives its encounter (batch 15 step 14)
         ClearAreaDifficultTerrain(); // the cleared areas' difficult squares (batch 11 step 25)
 
         // Despawn any lingering summoned creatures from the finished combat.
@@ -1084,6 +1085,7 @@ public partial class GameManager : MonoBehaviour
         if (WindEffectManager.HasInstance)
             WindEffectManager.Instance.ClearAllWindEffects();
         ClearAllHolyAreas(); // Consecrate and Desecrate (batch 11 step 23, SPL-042)
+        ClearAllFlamingSpheres(); // no sphere outlives its encounter (batch 15 step 14)
 
         Debug.Log($"[BattlefieldReset] Battlefield cleared | context={safeContext}");
     }

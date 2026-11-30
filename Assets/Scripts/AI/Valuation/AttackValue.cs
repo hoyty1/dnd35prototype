@@ -143,6 +143,42 @@ namespace DND35.AI.Valuation
         }
 
         /// <summary>
+        /// The expected damage of <paramref name="attacker"/>'s single attack against <paramref name="targetAC"/> (the attack
+        /// action after a move, PHB p.139; batch 15 step 14, the dragon's comparison): with a weapon in the main hand, one
+        /// attack at its full melee or ranged estimate; otherwise its best natural attack at the full melee estimate (a
+        /// creature with one attack uses its primary attack at its full bonus, MM p.312); otherwise its unarmed strike. As
+        /// <see cref="ExpectedRoundDamage"/>: no criticals, riders or feats, each hit after <paramref name="subject"/>'s
+        /// mitigation when given.
+        /// </summary>
+        public static float ExpectedSingleAttackDamage(CharacterController attacker, int targetAC, CharacterController subject = null)
+        {
+            if (attacker == null || attacker.Stats == null)
+                return 0f;
+            CharacterStats st = attacker.Stats;
+            ItemData weapon = attacker.GetEquippedMainWeapon();
+            if (weapon == null || !weapon.IsWeapon)
+            {
+                List<NaturalAttackDefinition> naturals = st.GetValidNaturalAttacks();
+                if (naturals.Count > 0)
+                {
+                    float hit = HitChance(st.GetMeleeAttackBonus(), targetAC);
+                    float best = 0f;
+                    for (int i = 0; i < naturals.Count; i++)
+                    {
+                        NaturalHitDice(st, naturals[i], out int count, out int sides, out int damageBonus);
+                        best = Mathf.Max(best, hit * TargetNumbers.HitAfterMitigation(attacker, subject, count, sides, damageBonus, null, isRangedAttack: false));
+                    }
+                    return best;
+                }
+            }
+            bool ranged = weapon != null && weapon.IsWeapon && weapon.IsRangedWeapon;
+            int bonus = ranged ? st.GetRangedAttackBonus() : st.GetMeleeAttackBonus();
+            MainHitDice(attacker, out int hitCount, out int hitSides, out int hitBonus);
+            return HitChance(bonus, targetAC) * TargetNumbers.HitAfterMitigation(attacker, subject, hitCount, hitSides, hitBonus,
+                weapon != null && weapon.IsWeapon ? weapon : null, ranged);
+        }
+
+        /// <summary>
         /// The expected damage of <paramref name="attacker"/>'s full attack against <paramref name="targetAC"/> (an AI
         /// estimate of how dangerous it is for a round; no criticals, riders or feats):
         /// <list type="bullet">

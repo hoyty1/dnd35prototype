@@ -7199,19 +7199,20 @@ namespace Tests.Scenarios
         /// <summary>
         /// AI-037 since SPL-123: an AI-run (Control.Ai) red dragon of a spellcasting age (MM p.69) faces the idle Quick
         /// Start party from 8 squares away. Once SPL-123 let the NPC cast executor accept a dragon's known spells, the
-        /// dragon turn's cast-first step (AIService.ExecuteDragonTurn) could spend every turn on a cantrip (free until
-        /// SPL-138; a caster level 1 dragon still has 5 per day), in place of its breath weapon or full attack. Since batch 15
-        /// step 9 (CRE-016) the young red (caster level 1) knows four cantrips plus Shield and Magic Missile, and the
-        /// cast-first step (kept until step 14 compares spells with the breath) has it raise Shield in round 1 and breathe in
-        /// round 2, so the young's 2-round limit has no margin left; the juvenile (caster level 3) also knows 1st-level
-        /// spells and has 4 rounds. Each must breathe within
-        /// <paramref name="rounds"/> rounds and must never cast a 0-level spell. Not a rules test (this is AI choice), so
-        /// the expectations read the trace only: the dragon's "cast" events (filtered by its actor key) and the breath weapon's log line.
+        /// dragon turn's cast-first step (AIService.ExecuteDragonTurn) could spend every turn on a cantrip, in place of its
+        /// breath weapon or full attack. Since batch 15 step 9 (CRE-016) the young red (caster level 1) knows four cantrips
+        /// plus Shield and Magic Missile and the juvenile (caster level 3) more 1st-level spells. Since batch 15 step 14
+        /// (AI-037 narrowed) the dragon weighs its best spell, its breath and its melee in expected hit points each turn
+        /// (AIService.ChooseDragonOption, traced as a DragonChoice row) in place of the cast-first guard: it casts only a spell
+        /// worth more than both others. Each must breathe within <paramref name="rounds"/> rounds, never cast a 0-level spell,
+        /// and every turn's choice must agree with its own values (a cast only in a turn that chose Spell). Not a rules test
+        /// (this is AI choice), so the expectations read the trace only: the dragon's "cast" events (filtered by its actor
+        /// key), the breath weapon's log line and the decision trace's DragonChoice rows.
         /// </summary>
         private static ScenarioDef DragonAiBreathNotCantrip(string id, string npcId, int rounds)
         {
-            return Rules(id, "An AI-run spellcasting dragon at range breathes and never spends its turn on a cantrip (AI-037, SPL-123)")
-                .Covers("AI-037", "SPL-123", "MM p.69")
+            return Rules(id, "An AI-run spellcasting dragon weighs spell, breath and melee, breathes and never spends its turn on a cantrip (AI-037, SPL-123)")
+                .Covers("AI-037", "SPL-123", "MM p.69", "batch 15 step 14")
                 .MaxRounds(rounds)
                 .Pc("fighter", ActorSource.QuickStart("Fighter"), 4, 8, Control.Idle)
                 .Pc("rogue", ActorSource.QuickStart("Rogue"), 4, 10, Control.Idle)
@@ -7230,6 +7231,35 @@ namespace Tests.Scenarios
                     if (ScenarioChecks.IsDownSnapshot(v.Final("dragon")))
                         return ExpectResult.Inconclusive("the dragon was dropped");
                     return ExpectResult.Fail("no breath in " + rounds + " rounds; " + casts + " cast(s)");
+                })
+                .Expect("Each turn's choice agrees with its spell, breath and melee values, and it casts only in a turn that chose Spell (batch 15 step 14)", v =>
+                {
+                    var rows = global::AiDecisionTrace.Ring.Concat(global::AiDecisionTrace.OpenRecords)
+                        .SelectMany(t => t.Decisions.Where(d => d.Site == "DragonChoice").Select(d => (t.Round, d))).ToList();
+                    if (rows.Count == 0)
+                        return global::AiDecisionTrace.Enabled
+                            ? ExpectResult.Fail("no DragonChoice row in the decision trace")
+                            : ExpectResult.Inconclusive("the decision trace is off");
+                    var values = new System.Text.RegularExpressions.Regex(@"^spell ([\d.]+) .*breath ([\d.]+).*melee ([\d.]+)");
+                    var parts = new List<string>();
+                    foreach (var (round, d) in rows)
+                    {
+                        System.Text.RegularExpressions.Match m = values.Match(d.Reason ?? "");
+                        if (!m.Success)
+                            return ExpectResult.Fail("round " + round + ": unreadable values [" + d.Reason + "]");
+                        float Num(int g) => float.Parse(m.Groups[g].Value, System.Globalization.CultureInfo.InvariantCulture);
+                        string want = AIService.ChooseDragonOption(Num(1), Num(2), Num(3)).ToString();
+                        // The trace rounds to 0.01: a tie after rounding may have gone either way.
+                        float top = Math.Max(Num(1), Math.Max(Num(2), Num(3)));
+                        bool tie = (Num(1) == top ? 1 : 0) + (Num(2) == top ? 1 : 0) + (Num(3) == top ? 1 : 0) >= 2;
+                        if (d.Chosen != want && !tie)
+                            return ExpectResult.Fail("round " + round + ": chose " + d.Chosen + ", its values give " + want + " [" + d.Reason + "]");
+                        parts.Add("r" + round + " " + d.Chosen + " [" + d.Reason + "]");
+                    }
+                    foreach (TraceEvent cast in v.Of("cast").Where(e => e.Str("by") == "dragon"))
+                        if (!rows.Any(r => r.Round == cast.Round && r.d.Chosen == "Spell"))
+                            return ExpectResult.Fail("round " + cast.Round + ": cast " + cast.Str("spell") + " in a turn that did not choose Spell", cast.Seq);
+                    return ExpectResult.Pass(string.Join(" | ", parts));
                 })
                 .Build();
         }

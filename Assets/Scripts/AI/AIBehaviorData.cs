@@ -50,7 +50,13 @@ namespace DND35.AI
         /// <summary>Move away from the nearest foe (the move entry, its path priced by AiBlend.AoOCost).</summary>
         KeepDistance,
         /// <summary>A prone creature that wants to move stands up with its move action instead (PHB p.141-142).</summary>
-        StandUp
+        StandUp,
+        /// <summary>
+        /// Direct its own spell effect with the move action (the direct-spell-effect entry; batch 15 step 14, R12: a Flaming
+        /// Sphere ram, PHB p.141 Table 8-2, p.232), valued by the ram's expected damage. The move action is then spent, so
+        /// AiLegal.CanMoveNow is false for the rest of the turn.
+        /// </summary>
+        DirectEffect
     }
 
     /// <summary>
@@ -81,6 +87,26 @@ namespace DND35.AI
         public CombatStyle Style;
         /// <summary>The Role is a casting profile (AIProfile.IsCastingProfile).</summary>
         public bool CastingRole;
+        /// <summary>
+        /// The expected damage of the best ram the creature's own spell effect can make with its move action now
+        /// (AIService.PlanDirectEffect, SpellValue.DirectedRamValue; batch 15 step 14): 0 when it has none to direct, the
+        /// direct-spell-effect entry refuses it (AiLegal.CanUse) or no foe is in the effect's reach. Independent of
+        /// <see cref="CanMove"/>: directing a spell moves the effect, not the creature (a prone caster may direct it).
+        /// </summary>
+        public float DirectEffectValue;
+        /// <summary>The square to direct the effect to for the ram <see cref="DirectEffectValue"/> values (the foe's square).</summary>
+        public Vector2Int DirectEffectCell;
+        /// <summary>The foe that ram hits, or null (the context of the direct-spell-effect action names it as its target).</summary>
+        public CharacterController DirectEffectTarget;
+        /// <summary>
+        /// The expected damage of the full attacks of the foes that threaten the creature (AttackValue.ExpectedRoundDamage
+        /// against it), what backing away denies them: read against <see cref="DirectEffectValue"/> when the Role would keep
+        /// its distance. Filled only when a direct effect is open and the creature is threatened.
+        /// </summary>
+        public float ThreatenedDamage;
+
+        /// <summary>DirectEffect is a choice: the creature's spell effect can ram a foe with its move action now.</summary>
+        public bool CanDirectEffect => DirectEffectValue > 0f;
 
         /// <summary>Approach is a choice: the focus is out of reach.</summary>
         public bool CanApproach => CanMove && FocusOutOfReach;

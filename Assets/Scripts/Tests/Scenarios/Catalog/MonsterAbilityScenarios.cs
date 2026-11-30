@@ -144,7 +144,8 @@ namespace Tests.Scenarios
 
         /// <summary>
         /// Spends a spontaneous caster's spells per day of 1st level and up (a young red dragon's Shield and Magic Missile
-        /// since batch 15 step 9, CRE-016), so a breath scenario tests the breath, not the cast-first step (AI-037).
+        /// since batch 15 step 9, CRE-016), so a breath scenario tests the breath, not the dragon's spell-breath-melee
+        /// comparison (AI-037, batch 15 step 14).
         /// </summary>
         private static void SpendSpellsAboveZero(CharacterController c)
         {
@@ -166,8 +167,8 @@ namespace Tests.Scenarios
         /// <summary>
         /// Two AI-run young red dragons face sturdy idle fighters 3 squares away. The first breathes in round 1 (the breath
         /// is ready and a spellcasting young red casts no cantrip first, AI-037; its 1st-level spells for the day are spent,
-        /// since batch 15 step 9 gave it Shield, which the cast-first step would raise before breathing until step 14 compares
-        /// spells with the breath) and its turn ends with its standard action spent (MM p.69, p.306; before AI-040's fix the
+        /// since batch 15 step 9 gave it Shield, which the cast-first step raised before breathing until batch 15 step 14
+        /// compared spells with the breath) and its turn ends with its standard action spent (MM p.69, p.306; before AI-040's fix the
         /// breath spent none). The second starts nauseated (only a move action,
         /// PHB p.311), so the breath entry's start gate (a standard action) keeps it from breathing.
         /// </summary>
@@ -467,7 +468,7 @@ namespace Tests.Scenarios
         /// so the best breath position needs a move. Its single action goes to the breath from where it stands: the
         /// Dragon routine takes no positioning move that would leave no standard action (review), and a refused breath
         /// would go on to its melee priorities. Before, the positioning move spent the turn and the breath was refused. Its
-        /// 1st-level spells for the day are spent, so the cast-first step (AI-037; step 14 of batch 15) does not take the
+        /// 1st-level spells for the day are spent, so no spell (the comparison of batch 15 step 14, AI-037) takes the
         /// action for the Shield batch 15 step 9 gave the young red.
         /// </summary>
         private static ScenarioDef BreathSingleActionDragonAi()

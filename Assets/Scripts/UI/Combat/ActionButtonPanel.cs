@@ -636,6 +636,7 @@ public class ActionButtonPanel : MonoBehaviour
         if (button == BardicMusicButton) return ActionIds.BardicMusic;
         if (button == CastSpellButton || button == UseImbuedSpellButton) return ActionIds.CastSpell;
         if (button == MaintainConcentrationButton) return ActionIds.MaintainConcentration;
+        if (button == ControlFlamingSphereButton) return ActionIds.DirectSpellEffect;
         if (button == ReloadButton) return ActionIds.Reload;
         if (button == PickUpItemButton) return ActionIds.PickUpItem;
         if (button == DropEquippedItemButton) return ActionIds.DropItem;

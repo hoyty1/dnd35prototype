@@ -455,7 +455,8 @@ namespace DND35.AI.Personality
         public static AfterStandardActionChoice AfterStandardAction(PersonalityProfile p, AfterStandardActionChoice roleChoice,
             in AfterStandardActionContext ctx, object actor = null)
         {
-            if (p == null || !ctx.CanMove)
+            // A direct effect is valued in expected damage (batch 15 step 14), not a movement the traits tilt: kept as chosen.
+            if (p == null || !ctx.CanMove || roleChoice == AfterStandardActionChoice.DirectEffect)
                 return roleChoice;
             using (AiDecisionTimer.Open(AiTimeBucket.Personality, actor))
             {

@@ -245,7 +245,7 @@ public static class FlamingSphereRulesTests
         if (moveMethod == null)
             return false;
 
-        object[] args = { caster, sphere, destination, true, false, false };
+        object[] args = { caster, sphere, destination, true, false, null }; // the last is the out rammed creature
         return (bool)moveMethod.Invoke(gm, args);
     }
 
@@ -279,7 +279,12 @@ public static class FlamingSphereRulesTests
                 "Sphere duration initialized from caster level",
                 $"expected={expectedDuration}, actual={(sphere != null ? sphere.RemainingRounds : -1)}");
             Assert(ctx.GameManager.HasActiveFlamingSphere(ctx.Wizard), "Wizard has active Flaming Sphere after casting");
-            Assert(ctx.GameManager.CanControlFlamingSphere(ctx.Wizard), "Control Flaming Sphere action is available immediately after cast");
+            // Created on a creature, the sphere stopped in its space for the round (PHB p.232; delegated RAW reading
+            // 2026-11-30, batch 15 step 14): no second ram until the caster's next turn.
+            Assert(!ctx.GameManager.CanControlFlamingSphere(ctx.Wizard, out string why) && why == "Already moved",
+                "A sphere created on a creature cannot be directed again that round", $"reason={why}");
+            ctx.GameManager.HandleFlamingSphereTurnStart(ctx.Wizard);
+            Assert(ctx.GameManager.CanControlFlamingSphere(ctx.Wizard), "Control Flaming Sphere action is available on the caster's next turn");
             Assert(!string.IsNullOrEmpty(castLog) && castLog.Contains("2d6") && castLog.Contains("Control Flaming Sphere"),
                 "Cast log documents 2d6 damage and control hint");
         }
@@ -396,7 +401,9 @@ public static class FlamingSphereRulesTests
         try
         {
             ctx = CreateScenario();
-            bool created = TryCreateFlamingSphere(ctx, Enemy1Start, out _);
+            // On an empty square: a sphere created on a creature stopped for the round (delegated RAW reading 2026-11-30,
+            // batch 15 step 14), so it is not left unmoved and draws no warning.
+            bool created = TryCreateFlamingSphere(ctx, new Vector2Int(WizardStart.x + 2, WizardStart.y), out _);
             FlamingSphereEntity sphere = GetSphere(ctx.GameManager, ctx.Wizard);
 
             ctx.GameManager.WarnFlamingSphereNotMovedAtTurnEnd(ctx.Wizard);

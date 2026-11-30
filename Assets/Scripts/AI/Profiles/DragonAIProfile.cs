@@ -498,6 +498,63 @@ namespace DND35.AI.Profiles
             return bestCandidate;
         }
 
+        /// <summary>
+        /// The expected damage of <paramref name="self"/>'s breath fired from <paramref name="position"/> at
+        /// <paramref name="aimTarget"/> (batch 15 step 14, AI-037: the dragon's comparison of its spell, breath and full
+        /// attack in expected hit points): over the foes in its area (the aim <see cref="FindBestBreathPosition"/> scored),
+        /// each foe's share is the breath's average damage (MM p.69: the dice by age) less its energy resistance (0 when
+        /// immune), times the chance it fails its save (on the breath's own save, MM p.69) plus half the chance it succeeds (a
+        /// damaging breath allows a save for half, MM p.69; nothing on a success when the breath's save negates it), with
+        /// Evasion and Improved Evasion against a Reflex-half breath as the resolution applies them. A breath that deals no damage (a
+        /// petrifying or sleeping gas) is worth the hit points of the foes it would take out, times their chance to fail.
+        /// The foes' numbers are read through TargetNumbers. An estimate for choosing, never a rule.
+        /// </summary>
+        public static float ExpectedBreathDamage(CharacterController self, Vector2Int position, CharacterController aimTarget,
+            List<CharacterController> allCombatants, GameManager gameManager)
+        {
+            if (self == null || aimTarget == null || allCombatants == null || gameManager == null || !self.HasBreathWeapon)
+                return 0f;
+            BreathWeaponDefinition bw = self.GetBreathWeaponDefinition();
+            if (bw == null)
+                return 0f;
+            HashSet<Vector2Int> cells = GetBreathCellsFromPosition(self, position, aimTarget, bw, Mathf.Max(1, bw.RangeFeet / 5), gameManager);
+            if (cells == null || cells.Count == 0)
+                return 0f;
+            float total = 0f;
+            for (int i = 0; i < allCombatants.Count; i++)
+            {
+                CharacterController foe = allCombatants[i];
+                if (foe == null || foe == self || foe.Stats == null || foe.Stats.IsDead || !gameManager.IsEnemyTeamForAI(self, foe))
+                    continue;
+                if (!AoESystem.IsCreatureInCells(cells, foe))
+                    continue;
+                int? saveBonus = DND35.AI.Valuation.TargetNumbers.SaveBonusAgainst(foe, bw.SaveType.ToString());
+                float success = saveBonus.HasValue ? Mathf.Clamp((21f + saveBonus.Value - bw.SaveDC) / 20f, 0.05f, 0.95f) : 0f;
+                if (bw.DamageCount <= 0)
+                {
+                    total += (1f - success) * DND35.AI.Valuation.TargetNumbers.CurrentHitPoints(foe);
+                    continue;
+                }
+                float average = DND35.AI.Valuation.AttackValue.AverageOfDice(bw.DamageCount, bw.DamageDice, bw.DamageBonus);
+                int resistance = DND35.AI.Valuation.TargetNumbers.EnergyResistance(foe, bw.DamageType);
+                float perFoe = resistance < 0 ? 0f : Mathf.Max(0f, average - resistance);
+                // The shares the breath's damage takes (GameManager's breath resolution): half on a save unless the save
+                // negates; on a Reflex-half breath, Evasion takes nothing on a save and Improved Evasion half on a failure
+                // (PHB p.50, p.41-42; SpellSaveResolver.ApplyEvasion).
+                float failShare = 1f;
+                float saveShare = bw.SaveNegates ? 0f : 0.5f;
+                if (bw.IsReflexSave && !bw.SaveNegates)
+                {
+                    if (foe.Stats.HasEvasion)
+                        saveShare = 0f;
+                    if (foe.Stats.HasImprovedEvasion)
+                        failShare = 0.5f;
+                }
+                total += perFoe * ((1f - success) * failShare + success * saveShare);
+            }
+            return total;
+        }
+
         // ── Helpers ────────────────────────────────────────────────────
 
         /// <summary>

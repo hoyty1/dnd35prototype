@@ -239,20 +239,19 @@ public static class SpontaneousCastAvailabilityTests
     }
 
     /// <summary>
-    /// AI-037 (since SPL-123): the spells an AI-run dragon's cast-first step may choose. Never a cantrip; with the
-    /// breath ready or an enemy adjacent, only a buff (AIService.IsDragonCastFirstCandidate).
+    /// AI-037 (batch 15 step 14, replacing SPL-123's cast-first filter): an AI-run dragon weighs its best spell, its breath
+    /// and its melee in expected hit points (AIService.ChooseDragonOption). The spell wins only above both others, never on
+    /// a tie; the breath wins over an equal melee; nothing worth anything closes to melee.
     /// </summary>
     private static void TestDragonCastFirstFilter()
     {
-        SpellData flare = Spell(SpellNames.FLARE), shield = Spell(SpellNames.SHIELD), missile = Spell(SpellNames.MAGIC_MISSILE);
-        Assert(flare != null && shield != null && missile != null, "Flare, Shield and Magic Missile exist in SpellDatabase");
-        if (flare == null || shield == null || missile == null)
-            return;
-        Assert(!AIService.IsDragonCastFirstCandidate(flare, false), "Dragon cast-first: a cantrip (Flare) is never chosen, breath recharging");
-        Assert(!AIService.IsDragonCastFirstCandidate(flare, true), "Dragon cast-first: a cantrip (Flare) is never chosen, breath ready");
-        Assert(AIService.IsDragonCastFirstCandidate(shield, true), "Dragon cast-first: a 1st-level buff (Shield) is allowed with the breath ready");
-        Assert(!AIService.IsDragonCastFirstCandidate(missile, true), "Dragon cast-first: an attack spell (Magic Missile) waits while the breath is ready");
-        Assert(AIService.IsDragonCastFirstCandidate(missile, false), "Dragon cast-first: an attack spell (Magic Missile) is allowed while the breath recharges");
+        Assert(AIService.ChooseDragonOption(0f, 20f, 10f) == AIService.DragonOption.Breath, "Dragon: a cantrip worth nothing never beats a breath worth 20");
+        Assert(AIService.ChooseDragonOption(30f, 20f, 10f) == AIService.DragonOption.Spell, "Dragon: a spell worth 30 beats a breath worth 20 and a melee worth 10");
+        Assert(AIService.ChooseDragonOption(20f, 20f, 10f) == AIService.DragonOption.Breath, "Dragon: a spell only ties the breath, so it breathes");
+        Assert(AIService.ChooseDragonOption(5f, 10f, 10f) == AIService.DragonOption.Breath, "Dragon: a breath equal to the melee is used");
+        Assert(AIService.ChooseDragonOption(5f, 8f, 25f) == AIService.DragonOption.Melee, "Dragon: a full attack worth 25 beats a breath worth 8");
+        Assert(AIService.ChooseDragonOption(0f, 0f, 0f) == AIService.DragonOption.Melee, "Dragon: with nothing in reach it closes to melee");
+        Assert(AIService.ChooseDragonOption(12f, 0f, 30f) == AIService.DragonOption.Melee, "Dragon: a spell below the melee waits");
     }
 
     // ========== SPL-138: 0-LEVEL SPELLS ARE SPELLS PER DAY ==========

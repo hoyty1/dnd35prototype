@@ -308,24 +308,46 @@ namespace DND35.AI
         ///   a dragon, fights in melee) keeps its distance when a foe is within the keep-away distance or threatens it and
         ///   it can still fight from range (AI-039, as the kiter's retreat);
         /// - a Melee or Mixed Role approaches a focus out of reach, as after a wild shape;
-        /// - otherwise it stays.
+        /// - otherwise it stays;
+        /// - batch 15 step 14: a creature that can direct its own spell effect into a foe (DirectEffectValue above 0) does
+        ///   that instead when it is worth more (<see cref="DirectEffectBeats"/>); it needs no move of its own (a prone or
+        ///   slowed-to-nothing creature may still direct it).
         /// A prone creature that wants to move stands up instead (<see cref="StandFirstIfProne"/>).
         /// </summary>
         public static AfterStandardActionChoice DefaultChooseAfterStandardAction(in AfterStandardActionContext ctx)
         {
-            if (!ctx.CanMove)
-                return AfterStandardActionChoice.Stay;
             AfterStandardActionChoice wish = AfterStandardActionChoice.Stay;
-            if (KeepsDistanceRole(ctx))
+            if (ctx.CanMove)
             {
-                if (ctx.CanKeepDistance && ctx.CanFightFromRange)
-                    wish = AfterStandardActionChoice.KeepDistance;
+                if (KeepsDistanceRole(ctx))
+                {
+                    if (ctx.CanKeepDistance && ctx.CanFightFromRange)
+                        wish = AfterStandardActionChoice.KeepDistance;
+                }
+                else if (ctx.CanApproach)
+                {
+                    wish = AfterStandardActionChoice.Approach;
+                }
             }
-            else if (ctx.CanApproach)
-            {
-                wish = AfterStandardActionChoice.Approach;
-            }
-            return StandFirstIfProne(wish, ctx);
+            if (DirectEffectBeats(wish, ctx))
+                return AfterStandardActionChoice.DirectEffect;
+            return ctx.CanMove ? StandFirstIfProne(wish, ctx) : AfterStandardActionChoice.Stay;
+        }
+
+        /// <summary>
+        /// Batch 15 step 14 (R12; design choice C8, game direction the owner may overrule): directing the creature's own spell
+        /// effect (a Flaming Sphere ram, worth <see cref="AfterStandardActionContext.DirectEffectValue"/> expected hit points)
+        /// takes the move action in place of <paramref name="moveWish"/> when it is open and worth more: staying or approaching
+        /// deals nothing this turn, so any ram beats them; keeping distance is worth the full attacks of the foes that
+        /// threaten the creature (<see cref="AfterStandardActionContext.ThreatenedDamage"/>), which a step away denies them.
+        /// </summary>
+        public static bool DirectEffectBeats(AfterStandardActionChoice moveWish, in AfterStandardActionContext ctx)
+        {
+            if (!ctx.CanDirectEffect)
+                return false;
+            if (moveWish == AfterStandardActionChoice.KeepDistance && ctx.Threatened)
+                return ctx.DirectEffectValue > ctx.ThreatenedDamage;
+            return true;
         }
 
         /// <summary>

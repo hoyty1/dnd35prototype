@@ -1003,8 +1003,14 @@ public class AIService : MonoBehaviour
         ctx.CanMove = ctx.Prone
             ? npc.Actions.HasMoveAction && AiLegal.CanUse(npc, ActionIds.StandUp, _gameManager)
             : AiLegal.CanMoveNow(npc, _gameManager) && !npc.Stats.MovementBlockedByCondition;
+        // Batch 15 step 14 (R12): the ram its own spell effect can make with the move action, whether or not it can move.
+        ctx.DirectEffectValue = PlanDirectEffect(npc, out ctx.DirectEffectCell, out ctx.DirectEffectTarget);
         if (!ctx.CanMove)
+        {
+            if (ctx.CanDirectEffect)
+                ctx.Threatened = ThreatSystem.IsSquareThreatened(npc.GridPosition, npc, _gameManager.GetAllCharactersForAI());
             return ctx;
+        }
 
         List<CharacterController> all = _gameManager.GetAllCharactersForAI();
         ctx.FocusOutOfReach = focus != null && focus.Stats != null && !focus.IsDead && !npc.IsTargetInCurrentWeaponRange(focus)
@@ -1029,7 +1035,60 @@ public class AIService : MonoBehaviour
         ctx.Threatened = ThreatSystem.IsSquareThreatened(npc.GridPosition, npc, all);
         if (ctx.FoeWithinKeepAway || ctx.Threatened)
             ctx.CanFightFromRange = CanFightFromRange(npc, focus != null && !focus.IsDead ? focus : nearestFoe, all);
+        if (ctx.CanDirectEffect && ctx.Threatened)
+            ctx.ThreatenedDamage = ThreatenersRoundDamage(npc, all);
         return ctx;
+    }
+
+    /// <summary>
+    /// The expected damage of the full attacks of the foes that threaten <paramref name="npc"/>'s square
+    /// (AttackValue.ExpectedRoundDamage against its AC, after its mitigation; batch 15 step 14), what backing away
+    /// denies them: AfterStandardActionContext.ThreatenedDamage.
+    /// </summary>
+    private float ThreatenersRoundDamage(CharacterController npc, List<CharacterController> all)
+    {
+        float total = 0f;
+        int ac = DND35.AI.Valuation.TargetNumbers.ArmorClassOf(npc);
+        foreach (CharacterController foe in ThreatSystem.GetThreateningEnemies(npc.GridPosition, npc, all))
+        {
+            if (foe == null || foe.Stats == null || foe.IsDead || !foe.CanTakeTurnActions())
+                continue;
+            total += DND35.AI.Valuation.AttackValue.ExpectedRoundDamage(foe, ac, npc);
+        }
+        return total;
+    }
+
+    /// <summary>
+    /// The AI's best direction of <paramref name="npc"/>'s own spell effect now (batch 15 step 14, R12; AI choice, design
+    /// choice C8): among the creatures its sphere can ram with one direction (GameManager.GetDirectSpellEffectRamsForAI, the
+    /// shared rule's reach; empty when the direct-spell-effect entry is not legal now, AiLegal.CanUse), the foe whose ram is
+    /// worth the most expected damage (SpellValue.DirectedRamValue), skipping a ram that would leave the sphere beyond the
+    /// spell's range (it would wink out, PHB p.232) and never aiming at an ally. Returns that value (0 when none) with the
+    /// square to direct the sphere to and the foe; ties keep the field's order. Pure: no dice, no log, no state change.
+    /// </summary>
+    internal float PlanDirectEffect(CharacterController npc, out Vector2Int destination, out CharacterController foe)
+    {
+        destination = default;
+        foe = null;
+        if (_gameManager == null || npc == null || npc.Stats == null || !_gameManager.HasDirectableSpellEffect(npc))
+            return 0f;
+        if (!AiLegal.CanUse(npc, ActionIds.DirectSpellEffect, _gameManager))
+            return 0f;
+        SpellData spell = _gameManager.GetDirectableEffectSpellForAI(npc);
+        float best = 0f;
+        foreach (GameManager.DirectEffectRam ram in _gameManager.GetDirectSpellEffectRamsForAI(npc))
+        {
+            if (!ram.StaysInRange || !_gameManager.IsEnemyTeamForAI(npc, ram.Target))
+                continue;
+            float v = DND35.AI.Valuation.SpellValue.DirectedRamValue(spell, npc, ram.Target);
+            if (v > best)
+            {
+                best = v;
+                destination = ram.Destination;
+                foe = ram.Target;
+            }
+        }
+        return best;
     }
 
     /// <summary>
@@ -1051,15 +1110,23 @@ public class AIService : MonoBehaviour
         if (_heldChargePlans.ContainsKey(npc))
             yield break;
 
+        // A sphere beyond the spell's range winks out before the choice (PHB p.232; the shared range rule).
+        _gameManager.EndDirectableEffectBeyondRange(npc);
         AfterStandardActionContext ctx = BuildAfterStandardActionContext(npc, focus, styleWithoutProfile, out CharacterController nearestFoe);
         AIProfile profile = GetProfile(npc);
         AfterStandardActionChoice roleChoice = profile != null
             ? profile.ChooseAfterStandardAction(npc, ctx)
             : AIProfile.DefaultChooseAfterStandardAction(ctx);
         AfterStandardActionChoice choice = DND35.AI.Personality.AiBlend.AfterStandardAction(npc, roleChoice, ctx);
+        // A ram worth something beats staying, approaching or standing up, which deal nothing this turn (batch 15 step 14
+        // review): the traits' tilt of a kept distance into Stay or Approach does not throw an open ram away. Keeping
+        // distance stays the one choice weighed against it (AIProfile.DirectEffectBeats; its 5-foot step keeps the ram open).
+        if (ctx.CanDirectEffect && choice != AfterStandardActionChoice.KeepDistance && choice != AfterStandardActionChoice.DirectEffect)
+            choice = AfterStandardActionChoice.DirectEffect;
         if (AiDecisionTrace.HasOpenTurn(npc))
             AiDecisionTrace.Record(npc, "AfterStandard", choice.ToString(), roleChoice.ToString(), 0f,
-                ctx.CanMove ? $"outOfReach={ctx.FocusOutOfReach} near={ctx.FoeWithinKeepAway} threatened={ctx.Threatened}" : "no move");
+                (ctx.CanMove ? $"outOfReach={ctx.FocusOutOfReach} near={ctx.FoeWithinKeepAway} threatened={ctx.Threatened}" : "no move")
+                + (ctx.CanDirectEffect ? $" direct={ctx.DirectEffectValue.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)} threat={ctx.ThreatenedDamage.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)}" : string.Empty));
         string name = npc.Stats.CharacterName;
         Debug.Log($"[AI][AfterStandard] {name}: {choice} (Role {roleChoice}; move={ctx.CanMove} prone={ctx.Prone} outOfReach={ctx.FocusOutOfReach} near={ctx.FoeWithinKeepAway} threatened={ctx.Threatened} ranged={ctx.CanFightFromRange})");
 
@@ -1076,6 +1143,17 @@ public class AIService : MonoBehaviour
 
         switch (choice)
         {
+            case AfterStandardActionChoice.DirectEffect:
+            {
+                // The catalog's direct-spell-effect entry (batch 15 step 14, R12): the same executor as the PC's Control
+                // Flaming Sphere button; it spends the move action, so AiLegal.CanMoveNow is false for the rest of the turn.
+                // The ram planned for the context (PlanDirectEffect), nothing having changed since.
+                if (ctx.DirectEffectTarget == null)
+                    yield break;
+                yield return RunDirectEffect(npc, ctx.DirectEffectCell, ctx.DirectEffectTarget);
+                yield break;
+            }
+
             case AfterStandardActionChoice.StandUp:
             {
                 var stand = new ActionOutcome();
@@ -1099,6 +1177,11 @@ public class AIService : MonoBehaviour
                 {
                     _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{name} takes a 5-foot step away from {from.Stats.CharacterName} to keep its distance."));
                     yield return CombatPacing.Wait(0.35f);
+                    // The step is no action (PHB p.144), so the move action is still there to direct its spell effect
+                    // (batch 15 step 14 review), planned again from the new square.
+                    if (!CombatEnded() && npc.CanTakeTurnActions()
+                        && PlanDirectEffect(npc, out Vector2Int stepCell, out CharacterController stepFoe) > 0f && stepFoe != null)
+                        yield return RunDirectEffect(npc, stepCell, stepFoe);
                     yield break;
                 }
                 SquareCell cell = approach
@@ -1119,6 +1202,22 @@ public class AIService : MonoBehaviour
                 yield break;
             }
         }
+    }
+
+    /// <summary>
+    /// Directs <paramref name="npc"/>'s spell effect at <paramref name="foe"/> in <paramref name="cell"/> through the
+    /// catalog's direct-spell-effect entry (batch 15 step 14, R12), the foe named as the context's target so the legal
+    /// set's charm bar sees it.
+    /// </summary>
+    private IEnumerator RunDirectEffect(CharacterController npc, Vector2Int cell, CharacterController foe)
+    {
+        ActionContext directCtx = ActionContext.For(ActionIds.DirectSpellEffect, npc, ActorSource.AI);
+        directCtx.Cell = cell;
+        directCtx.Target = foe;
+        var direct = new ActionOutcome();
+        yield return _gameManager.StartCoroutine(_gameManager.RunAIAction(directCtx, direct));
+        if (direct.Performed)
+            yield return CombatPacing.Wait(0.5f);
     }
 
     /// <summary>
@@ -2172,20 +2271,75 @@ public class AIService : MonoBehaviour
     /// 5. Use breath weapon when available to hit most targets
     /// 6. Full melee attack as last resort
     /// </summary>
+    /// <summary>The dragon's three options of a turn (batch 15 step 14, AI-037): its best spell, its breath, its melee.</summary>
+    internal enum DragonOption { Spell, Breath, Melee }
+
     /// <summary>
-    /// A spell the dragon's cast-first step may choose (AI-037): never a 0-level spell, and with
-    /// <paramref name="buffsOnly"/> only a self or ally buff (an Illusion such as Mirror Image counts when it targets
-    /// the caster or an ally).
+    /// The dragon's choice among its options in expected hit points (batch 15 step 14, AI-037 narrowed; AI choice, design
+    /// choice C8, game direction the owner may overrule): the spell only when it is worth more than both the breath and the
+    /// melee; else the breath when it is worth something and at least the melee; else the melee (which closes on a foe out
+    /// of reach). A spell, which spends a spell per day, never wins a tie. Pure.
     /// </summary>
-    internal static bool IsDragonCastFirstCandidate(SpellData spell, bool buffsOnly)
+    internal static DragonOption ChooseDragonOption(float spellValue, float breathValue, float meleeValue)
     {
-        if (spell == null || spell.SpellLevel < 1)
-            return false;
-        if (!buffsOnly)
-            return true;
-        if (spell.EffectType == SpellEffectType.Buff)
-            return true;
-        return spell.EffectType == SpellEffectType.Illusion && AISpellcastingStrategist.IsAllyTargetedSpell(spell);
+        if (spellValue > 0f && spellValue > breathValue && spellValue > meleeValue)
+            return DragonOption.Spell;
+        if (breathValue > 0f && breathValue >= meleeValue)
+            return DragonOption.Breath;
+        return DragonOption.Melee;
+    }
+
+    private static string FormatValue(float v) => v.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// The dragon's melee this turn in expected hit points (batch 15 step 14, AI-037): the best over its living foes of a
+    /// full attack (AttackValue.ExpectedRoundDamage) on a foe the attack guard lets it attack from where it stands, with its
+    /// full-round action left; else one attack (AttackValue.ExpectedSingleAttackDamage) on a foe it may attack now, or on
+    /// a foe within one move plus its reach (GameManager.GetCurrentMoveRangeSquares, its natural reach; the distance between
+    /// the nearest squares of the two spaces, CharacterController.GetMinimumDistanceToTarget) when it may move
+    /// (AiLegal.CanMoveNow). Each against the foe's AC, after its mitigation. 0 when no foe is within reach this turn (a
+    /// move alone deals nothing). An AI estimate: the path, a charge and the attacks of opportunity are not counted.
+    /// </summary>
+    private float DragonMeleeValue(CharacterController npc, List<CharacterController> allCombatants, out string why)
+    {
+        why = "nothing in reach";
+        if (npc == null || npc.Stats == null || allCombatants == null || !AiLegal.CanAttackNow(npc, _gameManager))
+            return 0f;
+        bool fullRound = npc.Actions != null && npc.Actions.HasFullRoundAction;
+        bool canMove = AiLegal.CanMoveNow(npc, _gameManager) && !npc.Stats.MovementBlockedByCondition;
+        int moveReach = canMove ? _gameManager.GetCurrentMoveRangeSquares(npc) + Mathf.Max(1, npc.GetCurrentNaturalReachSquares()) : 0;
+        float best = 0f;
+        for (int i = 0; i < allCombatants.Count; i++)
+        {
+            CharacterController foe = allCombatants[i];
+            if (foe == null || foe == npc || foe.Stats == null || foe.IsDead || !_gameManager.IsEnemyTeamForAI(npc, foe))
+                continue;
+            int ac = DND35.AI.Valuation.TargetNumbers.ArmorClassOf(foe);
+            float v;
+            string how;
+            if (AiAttackGuard.Passes(npc, foe, allowThrow: false))
+            {
+                v = fullRound
+                    ? DND35.AI.Valuation.AttackValue.ExpectedRoundDamage(npc, ac, foe)
+                    : DND35.AI.Valuation.AttackValue.ExpectedSingleAttackDamage(npc, ac, foe);
+                how = fullRound ? "full attack" : "one attack";
+            }
+            else if (canMove && npc.GetMinimumDistanceToTarget(foe, chebyshev: false) <= moveReach)
+            {
+                v = DND35.AI.Valuation.AttackValue.ExpectedSingleAttackDamage(npc, ac, foe);
+                how = "move and attack";
+            }
+            else
+            {
+                continue;
+            }
+            if (v > best)
+            {
+                best = v;
+                why = how + " on " + foe.Stats.CharacterName;
+            }
+        }
+        return best;
     }
 
     /// <summary>
@@ -2223,23 +2377,6 @@ public class AIService : MonoBehaviour
         return maintain && _gameManager.RunAIActionNow(ActionContext.For(ActionIds.MaintainConcentration, npc, ActorSource.AI)).Performed;
     }
 
-    private bool HasAdjacentEnemy(CharacterController npc, List<CharacterController> allCombatants)
-    {
-        if (npc == null || allCombatants == null)
-            return false;
-        for (int i = 0; i < allCombatants.Count; i++)
-        {
-            CharacterController c = allCombatants[i];
-            if (c == null || c == npc || c.Stats == null || c.Stats.IsDead)
-                continue;
-            if (!_gameManager.IsEnemyTeamForAI(npc, c))
-                continue;
-            if (SquareGridUtils.GetDistance(npc.GridPosition, c.GridPosition) <= 1)
-                return true;
-        }
-        return false;
-    }
-
     private IEnumerator ExecuteDragonTurn(CharacterController npc, CharacterController target, DragonAIProfile dragonProfile)
     {
         if (npc == null || target == null || target.Stats == null || target.Stats.IsDead)
@@ -2258,19 +2395,59 @@ public class AIService : MonoBehaviour
         dragonProfile.WantsToUseBreathWeapon = false;
         dragonProfile.BreathWeaponAimTarget = null;
 
-        // ── Priority 1 & 2: Cast buff/attack spells if not in melee ──
-        // AI-037 (partial, 2026-10-14): since SPL-123 the NPC cast executor accepts a dragon's known spells, so this
-        // step used to win every turn with a cantrip in place of the breath or a full attack (0-level spells were free
-        // until SPL-138; they now spend the dragon's 0-level spells per day, but a CL 1 dragon still has 5 of them, and
-        // no expected-value comparison exists yet). Only a spell of 1st level or higher with a positive score is considered; while the breath is
-        // ready or an enemy is adjacent (a full attack is on), only a buff not yet active (SelectSpell skips active ones).
-        if (!dragonProfile.IsTooCloseForCasting(npc, allCombatants, _gameManager))
+        // ── The comparison (batch 15 step 14, AI-037 narrowed) ──
+        // The dragon weighs its best spell, its breath and its melee in expected hit points, AttackValue's unit (AI choice,
+        // design choice C8): the breath's expected damage over the foes its best aim reaches (DragonAIProfile.
+        // ExpectedBreathDamage, from the position FindBestBreathPosition picks, a move included), the melee's (a full attack
+        // on a foe in reach, else one attack on a foe one move reaches; DragonMeleeValue) and the best castable spell's score
+        // (ScoreCastableSpells: expected hit points since batch 15 step 12). It casts only a spell that scores above both
+        // others (TryExecuteSpellcastAction's floor), breathes when the breath is worth at least the melee, and otherwise
+        // closes and attacks. This replaced the cast-first guard (IsDragonCastFirstCandidate: only spells of 1st level or
+        // higher, and only an unused buff while the breath was ready or a foe adjacent). The breath entry's start gate
+        // (ready, an actor free to act, and a standard action to spend: MM p.69, p.315; batch 13 step 18, D11, AI-040)
+        // decides whether the breath is an option at all.
+        ActionDefinition breathEntry = ActionCatalog.Get(ActionIds.BreathWeapon);
+        bool breathOpen = npc.HasBreathWeapon && npc.IsBreathWeaponReady
+            && (breathEntry == null || breathEntry.Executor == null || breathEntry.Executor.CanStart(npc).Ok);
+        DragonAIProfile.BreathPositionCandidate? breathPlan = null;
+        float breathValue = 0f;
+        if (breathOpen)
         {
-            bool buffsOnly = (npc.HasBreathWeapon && npc.IsBreathWeaponReady) || HasAdjacentEnemy(npc, allCombatants);
-            Func<SpellData, bool> dragonCastFilter = s => IsDragonCastFirstCandidate(s, buffsOnly);
-            if (npc.Stats.IsSpellcaster && TryExecuteSpellcastAction(npc, target, dragonCastFilter, 0f))
+            breathPlan = dragonProfile.FindBestBreathPosition(npc, allCombatants, _gameManager);
+            if (breathPlan.HasValue)
             {
-                Debug.Log($"[AI][Dragon] {npc.Stats.CharacterName} cast a spell (priority 1/2).");
+                DragonAIProfile.BreathPositionCandidate plan = breathPlan.Value;
+                // A position it cannot move to this turn is weighed from where it stands (the breath section's own rule).
+                Vector2Int from = plan.RequiresMove && !(AiLegal.CanMoveNow(npc, _gameManager) && !npc.Actions.SingleActionOnly)
+                    ? npc.GridPosition : plan.Position;
+                breathValue = DragonAIProfile.ExpectedBreathDamage(npc, from, plan.AimTarget, allCombatants, _gameManager);
+            }
+        }
+        float meleeValue = DragonMeleeValue(npc, allCombatants, out string meleeWhy);
+        float spellValue = 0f;
+        string spellName = "none";
+        if (npc.Stats.IsSpellcaster && !dragonProfile.IsTooCloseForCasting(npc, allCombatants, _gameManager))
+        {
+            List<AiScoredSpell> scoredSpells = ScoreCastableSpells(npc, target, null, float.NegativeInfinity);
+            if (scoredSpells.Count > 0)
+            {
+                spellValue = scoredSpells[0].Score;
+                spellName = scoredSpells[0].Spell.Name;
+            }
+        }
+        DragonOption dragonChoice = ChooseDragonOption(spellValue, breathValue, meleeValue);
+        string dragonWhy = $"spell {FormatValue(spellValue)} ({spellName}) breath {FormatValue(breathValue)}"
+            + (breathPlan.HasValue ? $" ({breathPlan.Value.EnemyHits} foes)" : breathOpen ? " (no aim)" : " (not ready)")
+            + $" melee {FormatValue(meleeValue)} ({meleeWhy})";
+        if (AiDecisionTrace.HasOpenTurn(npc))
+            AiDecisionTrace.Record(npc, "DragonChoice", dragonChoice.ToString(), dragonChoice.ToString(), 0f, dragonWhy);
+        Debug.Log($"[AI][Dragon] {npc.Stats.CharacterName} weighs {dragonWhy}: {dragonChoice}");
+
+        if (dragonChoice == DragonOption.Spell)
+        {
+            if (TryExecuteSpellcastAction(npc, target, null, Mathf.Max(breathValue, meleeValue)))
+            {
+                Debug.Log($"[AI][Dragon] {npc.Stats.CharacterName} cast a spell worth more than its breath and its melee.");
                 yield return CombatPacing.Wait(0.8f);
                 // The move action after the cast (batch 14 step 11, AI-077); a quickened cast keeps the routine going.
                 if (!KeepsRoutineAfterAbility(npc))
@@ -2282,17 +2459,14 @@ public class AIService : MonoBehaviour
         }
 
         // ── Priority 5: Tactical Breath Weapon Positioning ──
-        // When breath weapon is available, evaluate ALL reachable positions to find
-        // the optimal spot that maximizes enemy hits. Move there, then fire. The breath entry's start gate (ready, an
-        // actor free to act, and a standard action to spend: MM p.69, p.315; batch 13 step 18, D11, AI-040) decides
-        // whether to try at all.
-        ActionDefinition breathEntry = ActionCatalog.Get(ActionIds.BreathWeapon);
-        if (npc.HasBreathWeapon && npc.IsBreathWeaponReady
+        // When breath weapon is available and worth at least the melee, move to the spot that maximizes enemy hits (the
+        // plan weighed above), then fire.
+        if (breathOpen && breathValue > 0f && breathValue >= meleeValue
             && (breathEntry == null || breathEntry.Executor == null || breathEntry.Executor.CanStart(npc).Ok))
         {
             Debug.Log($"🐉 [AI][Dragon] {npc.Stats.CharacterName} — breath weapon READY, initiating tactical positioning...");
 
-            var bestBreathPos = dragonProfile.FindBestBreathPosition(npc, allCombatants, _gameManager);
+            var bestBreathPos = breathPlan;
 
             if (bestBreathPos.HasValue)
             {
@@ -4145,7 +4319,7 @@ public class AIService : MonoBehaviour
     /// (AiMetamagicPlanner; SpellData.AiChosenMetamagic), which its legality probes and its cast take with it; the cap is
     /// the same.
     /// </summary>
-    /// <param name="allow">Optional filter on the candidate spells (the dragon turn's cast-first step, AI-037); null allows all.</param>
+    /// <param name="allow">Optional filter on the candidate spells (the melee routines' cast-first gate, AIProfile.IsCastFirstCandidate; a healer's patient); null allows all.</param>
     /// <param name="minScore">A candidate must score above this to be chosen; never below doing nothing (0, AISpellcastingStrategist.DoingNothingScore; batch 15 step 12, AI-069).</param>
     private bool TryExecuteSpellcastAction(CharacterController caster, CharacterController fallbackTarget,
         Func<SpellData, bool> allow = null, float minScore = float.NegativeInfinity)
@@ -4542,7 +4716,8 @@ public class AIService : MonoBehaviour
     /// it (the spell it would cast, also to size an approach before the caster is in range), so it tests no target or
     /// range; the cast itself picks among legal (spell, target) pairs (<see cref="TryExecuteSpellcastAction"/>).
     /// <paramref name="allow"/> filters the candidates and a candidate must score above <paramref name="minScore"/>
-    /// (both used by the dragon turn's cast-first step, AI-037); every candidate must score above doing nothing (0) in
+    /// (the dragon passes the larger of its breath and melee values as the floor, batch 15 step 14, AI-037); every
+    /// candidate must score above doing nothing (0) in
     /// any case (batch 15 step 12, AI-069).
     /// </summary>
     public SpellData SelectSpell(CharacterController caster, CharacterController target,
@@ -5794,7 +5969,7 @@ public class AIService : MonoBehaviour
         bool weaker = npc.GetGrappleModifier() < opponent.GetGrappleModifier();
         if (!weaker && !pinned)
             return false;
-        // No score floor: a floor of 0 (as the dragon's cast-first step has) refused the only legal cast, Blindness/Deafness
+        // No score floor: a floor of 0 (as the melee routines' cast-first step has) refused the only legal cast, Blindness/Deafness
         // on the grappler, on every seed of rules/grappled-npc-casts-legal-only (batch 12 step 19 review), so the strategist's
         // scores are not calibrated to 0 for a grappled caster; any legal candidate replaces the grapple actions (AI stopgap).
         bool cast = TryExecuteSpellcastAction(npc, opponent ?? fallbackTarget);

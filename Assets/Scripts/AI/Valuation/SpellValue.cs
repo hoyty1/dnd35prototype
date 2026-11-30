@@ -153,6 +153,23 @@ namespace DND35.AI.Valuation
         }
 
         /// <summary>
+        /// The expected damage of one ram of a directed spell effect on <paramref name="foe"/> (batch 15 step 14, R12): a
+        /// Flaming Sphere's 2d6 fire at the cast's metamagic (<see cref="AverageDamage"/> on the sphere's cast clone), less
+        /// the foe's fire resistance, 0 against an immunity or a foe the energy does not harm, times the chance it gets past
+        /// spell resistance and the save's share by the spell's own rule (Reflex negates, PHB p.232: SpellData.SaveHalves
+        /// false). AIService.PlanDirectEffect reads it; an estimate for choosing, never a rule.
+        /// </summary>
+        public static float DirectedRamValue(SpellData spell, CharacterController caster, CharacterController foe)
+        {
+            if (spell == null || foe == null || !TargetNumbers.Alive(foe))
+                return 0f;
+            if (spell.Energy != SpellEnergy.None && !TargetNumbers.HarmedBy(spell, foe))
+                return 0f;
+            float perFoe = Mathf.Max(0f, AverageDamage(spell, caster) - ResistanceAgainst(foe, spell, out _));
+            return perFoe * SaveShare(spell, caster, foe, halfOnSave: spell.SaveHalves) * SpellResistanceShare(spell, caster, foe);
+        }
+
+        /// <summary>
         /// Average damage at the caster's caster level (SpellDiceRules, SPL-005); a custom resolver's dice where the
         /// spell's data dice are a placeholder (CustomSpellDice.TryDamageEstimate: Fireball's 1d6 per level); Magic
         /// Missile counts the caster's missiles. The AI's one damage estimate (the strategist and the profile read it).

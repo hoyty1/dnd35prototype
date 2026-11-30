@@ -20,42 +20,249 @@ public partial class GameManager
         return CanControlFlamingSphere(caster, out _);
     }
 
+    /// <summary>
+    /// The PC panel's read of the shared rule (<see cref="CheckDirectSpellEffect"/> with no destination yet): whether
+    /// <paramref name="caster"/> may direct its sphere now, and why not.
+    /// </summary>
     public bool CanControlFlamingSphere(CharacterController caster, out string reason)
     {
-        reason = string.Empty;
+        Legality legal = CheckDirectSpellEffect(caster, null);
+        reason = legal.Ok ? string.Empty : legal.Reason;
+        return legal.Ok;
+    }
 
-        FlamingSphereEntity sphere = GetPrimaryFlamingSphereForCaster(caster);
+    /// <summary>
+    /// Whether <paramref name="caster"/> has a spell effect of its own it could direct (an active Flaming Sphere), whatever
+    /// its actions this turn: the catalog's DirectSpellEffect entry's availability (ActionDefinition.IsAvailableTo). Pure.
+    /// </summary>
+    internal bool HasDirectableSpellEffect(CharacterController caster)
+        => FindPrimaryFlamingSphere(caster) != null;
+
+    /// <summary>
+    /// Whether <paramref name="caster"/> may direct its spell effect now (batch 15 step 14, R12), one rule for every
+    /// creature (the PC button and the AI reach it through the catalog's DirectSpellEffectExecutor):
+    /// - it has an active Flaming Sphere of its own (the only directable effect today);
+    /// - not by a creature that can take no actions (ConditionRules.DeniesAllActions); not while nauseated (PHB p.310
+    ///   glossary: a nauseated creature cannot concentrate on spells or do anything else requiring attention, and the
+    ///   sphere moves only while its caster actively directs it, PHB p.232; delegated RAW reading 2026-11-30); not while
+    ///   grappling (PHB p.156 lists what a grappler may do and directing a spell is not on it; delegated RAW reading
+    ///   2026-11-30, the reading the dismissal of a spell, SPL-336, and total defense apply: directing is a Table 8-2 action
+    ///   of its own, not the purely mental concentration a grappling caster may keep up);
+    /// - once a round: a sphere that already moved, or stopped in a creature's space this round (PHB p.232: it stops moving
+    ///   for the round; its creation on a creature counts, delegated RAW reading 2026-11-30), cannot move again;
+    /// - directing it is a move action that does not provoke (PHB p.141 Table 8-2, direct or redirect an active spell;
+    ///   PHB p.232): a move action left, or the standard action to convert (PHB p.141);
+    /// - the sphere within the spell's range of the caster (PHB p.232: it winks out beyond it; <see cref="TryDirectSpellEffect"/>
+    ///   ends a sphere found beyond it);
+    /// - with <paramref name="destination"/>, a 30-ft. path for the sphere to that square, or to a square beside the
+    ///   creature in it (<see cref="TryBuildFlamingSphereTravelPath"/>), and a ram of that creature the shared attack gate
+    ///   allows (<see cref="CheckRamTarget"/>: not the caster's charmer, not a creature inside a Resilient Sphere).
+    /// Pure: no log, no state change.
+    /// </summary>
+    internal Legality CheckDirectSpellEffect(CharacterController caster, Vector2Int? destination)
+    {
+        FlamingSphereEntity sphere = FindPrimaryFlamingSphere(caster);
         if (sphere == null)
-        {
-            reason = "No active sphere";
-            return false;
-        }
-
-        if (caster == null || caster.Actions == null)
-        {
-            reason = "No actor";
-            return false;
-        }
-
-        if (!(caster.Actions.HasMoveAction || caster.Actions.CanConvertStandardToMove))
-        {
-            reason = "Move used";
-            return false;
-        }
-
+            return Legality.Refused(LegalityBar.Resource, "No active sphere");
+        Legality alive = ExecutorUtil.Alive(caster);
+        if (!alive.Ok)
+            return alive;
+        if (caster.Actions == null)
+            return Legality.Refused(LegalityBar.Target, "No actor");
+        if (ConditionRules.DeniesAllActions(caster))
+            return Legality.Refused(LegalityBar.Condition, "Cannot act");
+        // Delegated RAW reading 2026-11-30 (batch 15 step 14 review): directing needs the caster's attention.
+        if (caster.HasCondition(CombatConditionType.Nauseated))
+            return Legality.Refused(LegalityBar.Condition, "Nauseated");
+        // Delegated RAW reading 2026-11-30 (batch 15 step 14): not on PHB p.156's list of a grappler's actions.
+        if (caster.IsGrappling())
+            return Legality.Refused(LegalityBar.Condition, "Grappling");
         if (sphere.MovedThisTurn)
-        {
-            reason = "Already moved";
-            return false;
-        }
-
+            return Legality.Refused(LegalityBar.Resource, "Already moved");
+        if (!ActionCosts.CanAfford(caster, ActionCostType.Move))
+            return Legality.Refused(LegalityBar.Action, "Move used");
         if (!IsFlamingSphereWithinRangeOfCaster(sphere, caster))
+            return Legality.Refused(LegalityBar.Range, "Out of range");
+        if (destination.HasValue)
         {
-            reason = "Out of range";
+            if (!TryBuildFlamingSphereTravelPath(sphere, destination.Value, out _, out CharacterController rammed))
+                return Legality.Refused(LegalityBar.Terrain, "No path for the sphere to that square within 30 ft");
+            if (rammed != null)
+            {
+                Legality ram = CheckRamTarget(caster, sphere, rammed);
+                if (!ram.Ok)
+                    return ram;
+            }
+        }
+        return Legality.Allowed();
+    }
+
+    /// <summary>
+    /// Whether <paramref name="caster"/>'s sphere may ram <paramref name="target"/> (batch 15 step 14 review): a ram puts
+    /// the spell's damaging effect on the creature, so the shared attack gate's tests for a hostile spell apply, PC or NPC
+    /// alike: a charmed caster makes no hostile spell on its charmer (PHB p.209; AttackLegality, the Charm bit), and
+    /// nothing passes a Resilient Sphere's boundary (PHB p.258), so a creature inside one cannot be rammed (the sphere rolls
+    /// outside it). A ward (Sanctuary) does not stop an effect spell and is not tested. Pure.
+    /// </summary>
+    internal Legality CheckRamTarget(CharacterController caster, FlamingSphereEntity sphere, CharacterController target)
+    {
+        if (caster == null || target == null || target == caster || sphere == null)
+            return Legality.Allowed();
+        if (ResilientSphereAreaEffect.IsCharacterInAnySphere(target))
+            return Legality.Refused(LegalityBar.Target,
+                $"{target.Stats.CharacterName} is inside a Resilient Sphere: nothing passes its boundary (PHB p.258)");
+        return AttackLegality.Check(caster, target, DirectAttackKind.Spell, AttackIntent.ForSpell(sphere.SourceSpell),
+            AttackLegalityChecks.Charm);
+    }
+
+    /// <summary>
+    /// Directs <paramref name="caster"/>'s sphere to <paramref name="destination"/> (batch 15 step 14, R12): the shared rule
+    /// (<see cref="CheckDirectSpellEffect"/>), the move action paid (ActionCosts.TryPay; no AoO), the roll and the ram of the
+    /// creature in the destination square (<see cref="TryMoveFlamingSphere"/>), the end of the caster's Invisibility after a
+    /// ram, then the combat-end check. False, with nothing else changed, when the rule refuses; a sphere found beyond the
+    /// spell's range then winks out (PHB p.232).
+    /// </summary>
+    internal bool TryDirectSpellEffect(CharacterController caster, Vector2Int destination, out Legality refusal)
+    {
+        refusal = CheckDirectSpellEffect(caster, destination);
+        if (!refusal.Ok)
+        {
+            if (refusal.Bar == LegalityBar.Range)
+                EndDirectableEffectBeyondRange(caster);
             return false;
         }
-
+        FlamingSphereEntity sphere = FindPrimaryFlamingSphere(caster);
+        SpellData spell = sphere.SourceSpell;
+        if (!TryMoveFlamingSphere(caster, sphere, destination, consumeMoveAction: true, showLog: true, out CharacterController rammed))
+        {
+            refusal = Legality.Refused(LegalityBar.Terrain, "No path for the sphere to that square within 30 ft");
+            return false;
+        }
+        // A ram puts the spell's effect on a foe, an attack for Invisibility (PHB p.245: any spell whose area or effect
+        // includes a foe; delegated RAW reading 2026-11-30, batch 15 step 14 review), as the creation impact is (the cast
+        // core's invisibility stage).
+        if (rammed != null)
+            BreakInvisibilityOnHostileSpellCast(caster, spell, rammed, null);
+        EvaluateCombatEnd("Flaming Sphere");
         return true;
+    }
+
+    /// <summary>
+    /// The range rule of a directed effect (PHB p.232: a flaming sphere winks out if it exceeds the spell's range), one for
+    /// every caster: ends <paramref name="caster"/>'s sphere when it is beyond the spell's range of it. Run when the caster
+    /// would direct it (<see cref="TryDirectSpellEffect"/>, the PC's Control Flaming Sphere button, the AI's move after a
+    /// standard action) and at the caster's turn start (<see cref="HandleFlamingSphereTurnStart"/>); a caster that walks out
+    /// of range and back within one turn without trying to direct it keeps it (SPL-348). True when a sphere winked out.
+    /// </summary>
+    internal bool EndDirectableEffectBeyondRange(CharacterController caster)
+    {
+        FlamingSphereEntity sphere = FindPrimaryFlamingSphere(caster);
+        if (sphere == null || caster == null || caster.Stats == null || IsFlamingSphereWithinRangeOfCaster(sphere, caster))
+            return false;
+        DissipateFlamingSphere(sphere, "Sphere exceeded maximum spell range.");
+        return true;
+    }
+
+    /// <summary>One creature a directed sphere could ram now (<see cref="GetDirectSpellEffectRamsForAI"/>).</summary>
+    internal readonly struct DirectEffectRam
+    {
+        public readonly CharacterController Target;
+        /// <summary>The square to direct the sphere to (the target's own square: the sphere rams it from beside it).</summary>
+        public readonly Vector2Int Destination;
+        /// <summary>The square beside the target where the sphere stops (PHB p.232).</summary>
+        public readonly Vector2Int EndCell;
+        /// <summary>The end square is within the spell's range of the caster, so the sphere does not wink out after the ram.</summary>
+        public readonly bool StaysInRange;
+
+        public DirectEffectRam(CharacterController target, Vector2Int destination, Vector2Int endCell, bool staysInRange)
+        {
+            Target = target;
+            Destination = destination;
+            EndCell = endCell;
+            StaysInRange = staysInRange;
+        }
+    }
+
+    /// <summary>
+    /// The spell of <paramref name="caster"/>'s directable effect (its sphere's cast clone, metamagic included), or null.
+    /// The AI values a ram with it (SpellValue.DirectedRamValue). Pure.
+    /// </summary>
+    internal SpellData GetDirectableEffectSpellForAI(CharacterController caster)
+    {
+        FlamingSphereEntity sphere = FindPrimaryFlamingSphere(caster);
+        return sphere != null ? sphere.SourceSpell : null;
+    }
+
+    /// <summary>
+    /// The living creatures <paramref name="caster"/>'s sphere could ram with one direction now, in the field's order:
+    /// empty when the shared rule refuses the direction (<see cref="CheckDirectSpellEffect"/>), and never a creature the
+    /// ram gate refuses (<see cref="CheckRamTarget"/>: the caster's charmer, a creature in a Resilient Sphere). Every square
+    /// of a creature's space is tried as the destination, as a PC may click any of them, and the cheapest path to a square
+    /// beside it is kept; a creature farther from the sphere than its move plus one square is skipped before any path
+    /// search. For each, the square to direct it to, where it stops and whether it stays within the spell's range there.
+    /// Which of them is worth it is the AI's choice (AIService.PlanDirectEffect). Pure: no dice, no log, no state change.
+    /// </summary>
+    internal List<DirectEffectRam> GetDirectSpellEffectRamsForAI(CharacterController caster)
+    {
+        var result = new List<DirectEffectRam>();
+        if (!CheckDirectSpellEffect(caster, null).Ok)
+            return result;
+        FlamingSphereEntity sphere = FindPrimaryFlamingSphere(caster);
+        int maxRange = Mathf.Max(1, sphere.MaxRangeSquares);
+        int reach = Mathf.Max(1, sphere.MoveRangeSquares) + 1;
+        foreach (CharacterController c in GetAllCharacters())
+        {
+            if (c == null || c == caster || c.Stats == null || c.Stats.IsDead)
+                continue;
+            List<Vector2Int> squares = c.GetOccupiedSquares();
+            if (squares == null || squares.Count == 0)
+                squares = new List<Vector2Int> { c.GridPosition };
+            int nearest = int.MaxValue;
+            for (int i = 0; i < squares.Count; i++)
+                nearest = Mathf.Min(nearest, Mathf.Max(Mathf.Abs(squares[i].x - sphere.GridPosition.x), Mathf.Abs(squares[i].y - sphere.GridPosition.y)));
+            if (nearest > reach)
+                continue;
+            if (!CheckRamTarget(caster, sphere, c).Ok)
+                continue;
+
+            bool found = false;
+            Vector2Int bestDestination = c.GridPosition;
+            Vector2Int bestEnd = c.GridPosition;
+            int bestCost = int.MaxValue;
+            for (int i = 0; i < squares.Count; i++)
+            {
+                Vector2Int square = squares[i];
+                if (GetLivingCharacterAtCell(square) != c)
+                    continue;
+                if (!TryBuildFlamingSphereTravelPath(sphere, square, out List<Vector2Int> path, out CharacterController hit) || hit != c)
+                    continue;
+                int cost = SquareGridUtils.CalculatePathCost(sphere.GridPosition, path, ignoreDifficultTerrain: true);
+                if (!found || cost < bestCost)
+                {
+                    found = true;
+                    bestCost = cost;
+                    bestDestination = square;
+                    bestEnd = path[path.Count - 1];
+                }
+            }
+            if (found)
+                result.Add(new DirectEffectRam(c, bestDestination, bestEnd, SquareGridUtils.GetDistance(caster.GridPosition, bestEnd) <= maxRange));
+        }
+        return result;
+    }
+
+    /// <summary>The caster's first active sphere, without the list cleanup (pure; <see cref="GetPrimaryFlamingSphereForCaster"/> cleans first).</summary>
+    private FlamingSphereEntity FindPrimaryFlamingSphere(CharacterController caster)
+    {
+        if (caster == null)
+            return null;
+        for (int i = 0; i < _activeFlamingSpheres.Count; i++)
+        {
+            FlamingSphereEntity sphere = _activeFlamingSpheres[i];
+            if (sphere != null && sphere.Caster == caster && sphere.RemainingRounds > 0)
+                return sphere;
+        }
+        return null;
     }
 
     public void OnControlFlamingSphereButtonPressed()
@@ -64,6 +271,7 @@ public partial class GameManager
         if (pc == null)
             return;
 
+        EndDirectableEffectBeyondRange(pc);
         if (!CanControlFlamingSphere(pc, out string reason))
         {
             if (!string.IsNullOrWhiteSpace(reason))
@@ -126,48 +334,6 @@ public partial class GameManager
         }
     }
 
-    public bool TryControlFlamingSphereForAI(CharacterController caster, CharacterController preferredTarget)
-    {
-        if (caster == null || caster.Actions == null)
-            return false;
-
-        FlamingSphereEntity sphere = GetPrimaryFlamingSphereForCaster(caster);
-        if (sphere == null)
-            return false;
-
-        if (!(caster.Actions.HasMoveAction || caster.Actions.CanConvertStandardToMove) || sphere.MovedThisTurn)
-            return false;
-
-        if (!IsFlamingSphereWithinRangeOfCaster(sphere, caster))
-        {
-            DissipateFlamingSphere(sphere, "Sphere exceeded maximum spell range.");
-            return false;
-        }
-
-        CharacterController bestTarget = preferredTarget;
-        if (bestTarget == null || bestTarget.Stats == null || bestTarget.Stats.IsDead || !TeamUtility.IsEnemy(caster, bestTarget))
-        {
-            int bestDist = int.MaxValue;
-            foreach (CharacterController c in GetAllCharacters())
-            {
-                if (c == null || c.Stats == null || c.Stats.IsDead || !TeamUtility.IsEnemy(caster, c))
-                    continue;
-
-                int dist = SquareGridUtils.GetDistance(sphere.GridPosition, c.GridPosition);
-                if (dist < bestDist)
-                {
-                    bestDist = dist;
-                    bestTarget = c;
-                }
-            }
-        }
-
-        if (bestTarget == null)
-            return false;
-
-        return TryMoveFlamingSphere(caster, sphere, bestTarget.GridPosition, consumeMoveAction: true, showLog: true, actorIsAI: true);
-    }
-
     private bool TryResolveFlamingSphereAoECast(CharacterController caster, SpellData spell, HashSet<Vector2Int> aoeCells, out string log)
     {
         log = string.Empty;
@@ -214,6 +380,10 @@ public partial class GameManager
 
         if (occupant != null)
         {
+            // A sphere that enters a creature's space stops moving for the round (PHB p.232); its creation in a creature's
+            // square, which the creation impact treats as entering it, counts (delegated RAW reading 2026-11-30, batch 15
+            // step 14): it cannot be directed again until its caster's next turn, so it never rams twice in a round.
+            sphere.MovedThisTurn = true;
             if (impactBlockedByGlobe)
                 CastStageTrace.Mark(caster, spell, CastStageTrace.Globe, "blocked " + occupant.Stats.CharacterName);
             else
@@ -341,13 +511,18 @@ public partial class GameManager
             return;
         }
 
-        bool moved = TryMoveFlamingSphere(caster, sphere, cell.Coords, consumeMoveAction: true, showLog: true, actorIsAI: false);
+        // The catalog's direct-spell-effect entry (batch 15 step 14, R12): the executor the AI runs too; the runner shows the
+        // action panel after it, or the refusal's reason.
         _selectedFlamingSphereForControl = null;
-
-        if (moved)
-            ShowActionChoices();
-        else
-            BeginFlamingSphereControlSelection(caster);
+        Grid.ClearAllHighlights();
+        _highlightedCells.Clear();
+        _pathPreview?.HidePath();
+        _hoverMarker?.Hide();
+        ActionContext direct = ActionContext.For(ActionIds.DirectSpellEffect, caster, ActorSource.Ui);
+        direct.Cell = cell.Coords;
+        // The creature in the square is the ram's target, so the legal set's charm bar sees it (PHB p.209).
+        direct.Target = GetLivingCharacterAtCell(cell.Coords);
+        RunPlayerAction(direct);
     }
 
     private void CancelFlamingSphereControlSelection(bool showCancelLog)
@@ -371,14 +546,15 @@ public partial class GameManager
         Vector2Int destination,
         bool consumeMoveAction,
         bool showLog,
-        bool actorIsAI)
+        out CharacterController rammed)
     {
+        rammed = null;
         if (caster == null || sphere == null)
             return false;
 
         if (consumeMoveAction)
         {
-            if (!(caster.Actions.HasMoveAction || caster.Actions.CanConvertStandardToMove))
+            if (!ActionCosts.CanAfford(caster, ActionCostType.Move))
                 return false;
         }
 
@@ -400,7 +576,7 @@ public partial class GameManager
         sphere.WarnedNotMovedThisTurn = false;
 
         if (consumeMoveAction)
-            ConsumeMoveAction(caster);
+            ActionCosts.TryPay(caster, ActionCostType.Move); // the move action, else the standard converted (PHB p.141)
 
         if (showLog)
         {
@@ -410,7 +586,8 @@ public partial class GameManager
 
         if (hitTarget != null)
         {
-            ResolveFlamingSphereImpactDamage(caster, sphere, hitTarget, sphere.SourceSpell, actorIsAI ? "while guided by AI" : "while moving");
+            rammed = hitTarget;
+            ResolveFlamingSphereImpactDamage(caster, sphere, hitTarget, sphere.SourceSpell, "while moving");
         }
 
         if (!IsFlamingSphereWithinRangeOfCaster(sphere, caster))
@@ -640,6 +817,24 @@ public partial class GameManager
 
         if (sphere != null)
             Destroy(sphere.gameObject);
+    }
+
+    /// <summary>
+    /// Ends every Flaming Sphere without a log (batch 15 step 14): called with the other area effects when the
+    /// battlefield is cleared and after a fight, so no sphere outlives its encounter. The creature slots are reused
+    /// (CRE-046): a sphere left over kept its caster's controller, so the slot's next creature could direct a sphere it
+    /// never cast, and the PC's sphere ticked on into the next fight.
+    /// </summary>
+    private void ClearAllFlamingSpheres()
+    {
+        for (int i = _activeFlamingSpheres.Count - 1; i >= 0; i--)
+        {
+            FlamingSphereEntity sphere = _activeFlamingSpheres[i];
+            if (sphere != null)
+                Destroy(sphere.gameObject);
+        }
+        _activeFlamingSpheres.Clear();
+        _selectedFlamingSphereForControl = null;
     }
 
     private void CleanupFlamingSpheres()
