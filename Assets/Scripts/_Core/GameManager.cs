@@ -2118,6 +2118,9 @@ public partial class GameManager : MonoBehaviour
                 // Important: an explicitly empty list means "start with no prepared spells".
                 if (data.PreparedSpellSlotIds != null)
                     spellComp.PreparedSpellSlotIds = new System.Collections.Generic.List<string>(data.PreparedSpellSlotIds);
+                // The creation picks are read by id and the slots they leave stay open (batch 15 step 6, SPL-015; PHB
+                // p.177-178); with no list at all Init fills every slot by preference.
+                spellComp.PreparationFillRule = FillRule.LeaveOpen;
                 spellComp.Init(stats);
                 Debug.Log($"[GameManager] {data.CharacterName}: Spellcasting initialized - {spellComp.GetSlotSummary()}");
             }

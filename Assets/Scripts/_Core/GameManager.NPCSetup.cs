@@ -1128,6 +1128,12 @@ public partial class GameManager
             spellComp.PreparedSpellSlotIds = def.PreparedSpellSlotIds != null && def.PreparedSpellSlotIds.Count > 0
                 ? new List<string>(def.PreparedSpellSlotIds)
                 : null;
+            // Entries win over the legacy ids, which are read by id (batch 15 step 6, SPL-015); an NPC fills the slots its
+            // list leaves by preference (FillRule.FillByPreference), a PC leaves them open.
+            spellComp.PreparedEntries = def.PreparedSpellEntries != null && def.PreparedSpellEntries.Count > 0
+                ? def.PreparedSpellEntries.Where(e => e != null).Select(e => e.Clone()).ToList()
+                : null;
+            spellComp.PreparationFillRule = FillRule.FillByPreference;
             spellComp.Init(stats);
 
             Debug.Log($"[GameManager] Initialized NPC spellcasting for {def.Name}: {spellComp.GetSlotSummary()}");
@@ -1211,7 +1217,8 @@ public partial class GameManager
         if (def == null)
             return false;
         bool hasList = (def.KnownSpellIds != null && def.KnownSpellIds.Count > 0)
-            || (def.PreparedSpellSlotIds != null && def.PreparedSpellSlotIds.Count > 0);
+            || (def.PreparedSpellSlotIds != null && def.PreparedSpellSlotIds.Count > 0)
+            || (def.PreparedSpellEntries != null && def.PreparedSpellEntries.Count > 0); // batch 15 step 6
         if (!hasList)
             return false;
         bool innate = !string.IsNullOrEmpty(def.InnateSpellcastingClass) && def.InnateCasterLevel > 0;

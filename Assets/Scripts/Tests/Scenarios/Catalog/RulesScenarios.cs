@@ -7855,20 +7855,30 @@ namespace Tests.Scenarios
             }
         }
 
-        /// <summary>Puts a clone of <paramref name="newId"/> into the first prepared slot that holds <paramref name="oldId"/> (null: the first empty slot of the spell's level).</summary>
+        /// <summary>
+        /// Puts a clone of <paramref name="newId"/> into the first prepared slot that holds <paramref name="oldId"/> (null: the
+        /// first empty slot of the spell's level, else the last regular slot of that level: since batch 15 step 6 an NPC's
+        /// slots are filled by preference, so an NPC whose list leaves slots open no longer spawns with empty ones).
+        /// </summary>
         private static void ReplacePrepared(CharacterController c, string oldId, string newId)
         {
             SpellcastingComponent sc = c.Spellcasting;
             if (sc == null || sc.SpellSlots == null)
                 return;
+            int level = SpellDatabase.GetSpell(newId).SpellLevel;
             foreach (SpellSlot slot in sc.SpellSlots)
                 if (slot != null && (oldId == null
-                        ? slot.PreparedSpell == null && slot.Level == SpellDatabase.GetSpell(newId).SpellLevel
+                        ? slot.PreparedSpell == null && slot.Level == level
                         : slot.PreparedSpell != null && slot.PreparedSpell.SpellId == oldId))
                 {
                     slot.PreparedSpell = SpellDatabase.GetSpell(newId).Clone();
                     return;
                 }
+            if (oldId != null)
+                return;
+            SpellSlot regular = sc.SpellSlots.LastOrDefault(x => x != null && x.Level == level && !x.IsDomainSlot && !x.IsSpecialistSlot);
+            if (regular != null)
+                regular.PreparedSpell = SpellDatabase.GetSpell(newId).Clone();
         }
 
         /// <summary>The fighter's Assert step of <see cref="SpellDurations"/> in round <paramref name="round"/>.</summary>
@@ -8544,7 +8554,8 @@ namespace Tests.Scenarios
         /// the handler with the cast's result): it cures 10 points per caster level exactly once (the cast itself heals
         /// nothing, HealingResolvedByHandler) and ends sickened. The acolyte casts Dancing Lights on itself through the
         /// NPC executor (the same routing as the PC pipeline).
-        /// The acolyte's slots spawn empty, so Magic Fang and Dancing Lights go into empty level-1 and level-0 slots; the
+        /// The acolyte's slots are filled by preference (batch 15 step 6), so Magic Fang and Dancing Lights replace its last
+        /// regular level-1 and level-0 spells (ReplacePrepared); the
         /// cleric and wizard get them in their first two slots of those levels, and the cleric gets Heal in its first two
         /// level-0 slots (no class or level check on prepared slots). The fighter has 200 extra hit points, so the heal
         /// is never capped by its maximum.

@@ -394,12 +394,27 @@ public class SpellcastingComponent : MonoBehaviour
     public List<string> SelectedSpellIds { get; set; }
 
     /// <summary>
-    /// Spell IDs prepared in each slot during character creation (in slot order).
-    /// If set before Init(), these will override auto-preparation for both Wizards and Clerics.
-    /// Empty strings indicate empty slots.
-    /// Order: [cantrip slots, then level 1 slots, then level 2 slots, ...]
+    /// Legacy prepared spell ids (character creation data, NPC definitions). If set before Init() and
+    /// <see cref="PreparedEntries"/> is not, they are read by id, not by position (batch 15 step 6, SPL-015:
+    /// <see cref="PreparationPlan.EntriesFromIds"/>); empty strings are dropped. The slot each spell lands in is
+    /// PreparationPlan's choice, whatever the list's order.
     /// </summary>
     public List<string> PreparedSpellSlotIds { get; set; }
+
+    /// <summary>
+    /// The spells to prepare, as entries (batch 15 step 6). Set before Init(); wins over <see cref="PreparedSpellSlotIds"/>.
+    /// </summary>
+    public List<PreparedSpellEntry> PreparedEntries { get; set; }
+
+    /// <summary>
+    /// What Init() does with the slots an explicit list (<see cref="PreparedEntries"/> or <see cref="PreparedSpellSlotIds"/>)
+    /// leaves empty: <see cref="FillRule.LeaveOpen"/> by default (PC creation, PHB p.177-178), FillByPreference for NPCs.
+    /// With no list every slot is filled by preference.
+    /// </summary>
+    public FillRule PreparationFillRule { get; set; } = FillRule.LeaveOpen;
+
+    /// <summary>The report of the last preparation Init() or an Auto-prepare ran (placed, refused with a reason, filled).</summary>
+    public PreparationReport LastPreparationReport { get; private set; }
 
     /// <summary>
     /// Cleric domain names for this character (e.g., "Good", "Healing").
@@ -467,23 +482,17 @@ public class SpellcastingComponent : MonoBehaviour
             ? _preparedCasterClasses[0]
             : string.Empty;
 
-        if (_preparedCasterClasses.Count == 1 && PreparedSpellSlotIds != null)
+        // Preparation by entry (batch 15 step 6, SPL-015): explicit entries, else the legacy id list read by id (never by
+        // index), placed by PreparationPlan's maximum matching for every prepared class; with neither, every slot is
+        // filled by preference. The fill rule of an explicit list is the caller's: LeaveOpen for PC creation (and any
+        // caller that sets none), FillByPreference for NPCs (GameManager.InitializeNPCFromDefinition).
+        LastPreparationReport = null;
+        if (_preparedCasterClasses.Count > 0)
         {
-            ApplyPreparedSpellSlotIds();
-            Debug.Log($"[Spellcasting] {stats.CharacterName}: Applied explicit preparation data ({PreparedSpellSlotIds.Count} entries). Auto-prepare skipped.");
-        }
-        else
-        {
-            for (int i = 0; i < _preparedCasterClasses.Count; i++)
-            {
-                string className = _preparedCasterClasses[i];
-                if (string.Equals(className, "Wizard", System.StringComparison.OrdinalIgnoreCase))
-                    AutoPrepareWizardSlots(className);
-                else if (string.Equals(className, "Cleric", System.StringComparison.OrdinalIgnoreCase))
-                    AutoPrepareClericSlots(className);
-                else if (string.Equals(className, "Druid", System.StringComparison.OrdinalIgnoreCase))
-                    AutoPrepareDruidSlots(className);
-            }
+            List<PreparedSpellEntry> entries = PreparedEntries
+                ?? (PreparedSpellSlotIds != null ? PreparationPlan.EntriesFromIds(PreparedSpellSlotIds) : null);
+            FillRule rule = entries != null ? PreparationFillRule : FillRule.FillByPreference;
+            LastPreparationReport = PreparationPlan.Apply(this, entries, rule);
         }
 
         ApplyNegativeLevelSlotLoss();
@@ -1149,45 +1158,6 @@ public class SpellcastingComponent : MonoBehaviour
         }
     }
 
-    private void PrepareAnyEmptySlotsAfterRefresh()
-    {
-        if (KnownSpells == null || KnownSpells.Count == 0)
-            return;
-
-        for (int level = 0; level < SlotsMax.Length; level++)
-        {
-            List<SpellData> domainSpellsAtLevel = GetAvailableDomainSpells(level);
-
-            int nextRegularSpellIndex = 0;
-            int nextDomainSpellIndex = 0;
-
-            foreach (SpellSlot slot in SpellSlots.Where(s => s != null && s.Level == level && !s.HasSpell))
-            {
-                if (slot.IsDomainSlot)
-                {
-                    if (domainSpellsAtLevel.Count == 0)
-                        continue;
-
-                    slot.Prepare(domainSpellsAtLevel[nextDomainSpellIndex % domainSpellsAtLevel.Count]);
-                    nextDomainSpellIndex++;
-                    continue;
-                }
-
-                // Each slot from its own class's spells of its level (R5) that the slot rule accepts (IsValidSpellForSlot:
-                // the class list, a specialist slot's school), so a multiclass caster's wizard slot never takes a
-                // cleric-only spell or Bestow Curse at its cleric level (batch 15 step 4 review).
-                List<SpellData> spellsAtLevel = KnownSpells
-                    .Where(s => s != null && SpellLevelForClass(s, slot.CasterClassName) == level && CanPrepareInSlot(s, slot))
-                    .ToList();
-                if (spellsAtLevel.Count == 0)
-                    continue;
-
-                slot.Prepare(spellsAtLevel[nextRegularSpellIndex % spellsAtLevel.Count]);
-                nextRegularSpellIndex++;
-            }
-        }
-    }
-
     private string GetSlotArrayDebugString(int[] slots)
     {
         if (slots == null || slots.Length == 0)
@@ -1214,196 +1184,159 @@ public class SpellcastingComponent : MonoBehaviour
     // ========== SPELL SLOT PREPARATION ==========
 
     /// <summary>
-    /// Auto-prepare wizard spells into slots. Distributes known spells across available slots.
-    /// Fills all cantrip slots first, then level 1, then level 2.
-    /// If there are more slots than unique spells at a level, the same spell fills multiple slots.
-    /// This is the default auto-preparation used at initialization.
+    /// The Auto-prepare of one class (the PC preparation screen's Auto-Prepare button; batch 15 step 6): its slots cleared
+    /// and filled by preference (<see cref="PreparationPlan.Apply"/> with no entries, <see cref="FillRule.FillByPreference"/>),
+    /// the rule an NPC's preparation uses. Each slot takes its class's spells of its level, cycling (a cleric's and a
+    /// druid's functional spells first), a domain slot its domains' spells, a specialist slot its school's.
     /// </summary>
-
-    /// <summary>
-    /// Apply prepared spell slot IDs from character creation data.
-    /// Maps spell IDs from PreparedSpellSlotIds to SpellSlots in order.
-    /// </summary>
-    private void ApplyPreparedSpellSlotIds()
-    {
-        if (PreparedSpellSlotIds == null) return;
-
-        for (int i = 0; i < SpellSlots.Count && i < PreparedSpellSlotIds.Count; i++)
-        {
-            string spellId = PreparedSpellSlotIds[i];
-            if (string.IsNullOrEmpty(spellId))
-                continue;
-
-            SpellData spell = SpellDatabase.GetSpell(spellId);
-            if (spell == null)
-                continue;
-
-            if (!PrepareSpellInSlot(i, spell))
-            {
-                Debug.LogWarning($"[Spellcasting] Ignored invalid prepared spell '{spellId}' for slot index {i}.");
-            }
-            else if (SpellSlots[i] != null && !SpellSlots[i].IsDomainSlot
-                     && SpellLevelForClass(spell, SpellSlots[i].CasterClassName) < SpellSlots[i].Level)
-            {
-                // Legal (R4, PHB p.178), but in a positional list (SPL-015) almost always a shifted entry: say so.
-                Debug.LogWarning($"[Spellcasting] Prepared spell '{spellId}' (level {SpellLevelForClass(spell, SpellSlots[i].CasterClassName)}) " +
-                                 $"sits in a level {SpellSlots[i].Level} slot (index {i}): a lower spell in a higher slot, or a shifted list (SPL-015).");
-            }
-        }
-    }
-
     public void AutoPrepareWizardSlots()
     {
         AutoPrepareWizardSlots("Wizard");
     }
 
-    public void AutoPrepareWizardSlots(string className)
-    {
-        if (Stats == null || Stats.GetClassLevel(className) <= 0) return;
+    public void AutoPrepareWizardSlots(string className) => AutoPrepareClass(className);
 
-        int[] classSlots = GetSlotsMaxForClass(className);
-        List<SpellData> classKnown = GetKnownSpellsForClass(className);
-        bool isSpecialist = Stats.IsWizardSpecialist;
-
-        for (int level = 0; level < classSlots.Length; level++)
-        {
-            var slotsAtLevel = GetSlotsForClassAtLevel(className, level);
-            var regularSlotsAtLevel = slotsAtLevel.Where(s => s != null && !s.IsSpecialistSlot).ToList();
-            var specialistSlotsAtLevel = slotsAtLevel.Where(s => s != null && s.IsSpecialistSlot).ToList();
-
-            // Each spell at its wizard level (R5; SPL-008).
-            var spellsAtLevel = classKnown.Where(s => s != null && SpellLevelForClass(s, className) == level).ToList();
-
-            // Auto-prepare regular slots
-            if (spellsAtLevel.Count == 0)
-            {
-                foreach (var slot in regularSlotsAtLevel)
-                    slot.Clear();
-            }
-            else
-            {
-                for (int i = 0; i < regularSlotsAtLevel.Count; i++)
-                    regularSlotsAtLevel[i].Prepare(spellsAtLevel[i % spellsAtLevel.Count]);
-            }
-
-            // Auto-prepare specialist slots with specialist school spells only
-            if (isSpecialist && specialistSlotsAtLevel.Count > 0)
-            {
-                List<SpellData> specialistSpells = GetAvailableSpecialistSpells(level);
-                if (specialistSpells.Count == 0)
-                {
-                    foreach (var slot in specialistSlotsAtLevel)
-                        slot.Clear();
-                }
-                else
-                {
-                    for (int i = 0; i < specialistSlotsAtLevel.Count; i++)
-                        specialistSlotsAtLevel[i].Prepare(specialistSpells[i % specialistSpells.Count]);
-                }
-            }
-
-            Debug.Log($"[Spellcasting] {Stats.CharacterName}: Auto-prepared {className} level {level} slots " +
-                      $"(regular={regularSlotsAtLevel.Count}, specialist={specialistSlotsAtLevel.Count})");
-        }
-
-        SyncSlotsRemainingFromSpellSlots();
-        Debug.Log($"[Spellcasting] {Stats.CharacterName}: Auto-prepared {className} spell slots");
-    }
-
-    /// <summary>
-    /// Auto-prepare cleric spells into slots. Fills only as many slots as available,
-    /// selecting from known spells at each level. Prioritizes functional (non-placeholder) spells.
-    /// Clerics can prepare ANY cleric spell of appropriate level from the full spell list.
-    /// If there are more slots than unique functional spells at a level, fills remaining
-    /// slots by cycling through available spells.
-    /// </summary>
     public void AutoPrepareClericSlots()
     {
         AutoPrepareClericSlots("Cleric");
     }
 
-    public void AutoPrepareClericSlots(string className)
-    {
-        if (Stats == null || Stats.GetClassLevel(className) <= 0) return;
-
-        int[] classSlots = GetSlotsMaxForClass(className);
-        List<SpellData> classKnown = GetKnownSpellsForClass(className);
-        for (int level = 0; level < classSlots.Length; level++)
-        {
-            var slotsAtLevel = GetSlotsForClassAtLevel(className, level);
-            var regularSlotsAtLevel = slotsAtLevel.Where(s => s != null && !s.IsDomainSlot).ToList();
-            var domainSlotsAtLevel = slotsAtLevel.Where(s => s != null && s.IsDomainSlot).ToList();
-
-            var spellsAtLevel = classKnown.Where(s => s != null && SpellLevelForClass(s, className) == level).ToList(); // R5
-            var functional = spellsAtLevel.Where(s => !s.IsPlaceholder).ToList();
-            var regularCandidates = functional.Count > 0 ? functional : spellsAtLevel;
-
-            if (regularCandidates.Count == 0)
-            {
-                foreach (var slot in regularSlotsAtLevel)
-                    slot.Clear();
-            }
-            else
-            {
-                for (int i = 0; i < regularSlotsAtLevel.Count; i++)
-                    regularSlotsAtLevel[i].Prepare(regularCandidates[i % regularCandidates.Count]);
-            }
-
-            List<SpellData> domainCandidates = GetAvailableDomainSpells(level);
-            if (domainCandidates.Count == 0)
-            {
-                foreach (var slot in domainSlotsAtLevel)
-                    slot.Clear();
-            }
-            else
-            {
-                for (int i = 0; i < domainSlotsAtLevel.Count; i++)
-                    domainSlotsAtLevel[i].Prepare(domainCandidates[i % domainCandidates.Count]);
-            }
-
-            Debug.Log($"[Spellcasting] {Stats.CharacterName}: Auto-prepared {className} level {level} slots " +
-                      $"(regular={regularSlotsAtLevel.Count}, domain={domainSlotsAtLevel.Count}, regularCandidates={regularCandidates.Count}, domainCandidates={domainCandidates.Count})");
-        }
-
-        SyncSlotsRemainingFromSpellSlots();
-        Debug.Log($"[Spellcasting] {Stats.CharacterName}: Auto-prepared {className} spell slots");
-    }
+    public void AutoPrepareClericSlots(string className) => AutoPrepareClass(className);
 
     public void AutoPrepareDruidSlots()
     {
         AutoPrepareDruidSlots("Druid");
     }
 
-    public void AutoPrepareDruidSlots(string className)
+    public void AutoPrepareDruidSlots(string className) => AutoPrepareClass(className);
+
+    /// <summary>The Auto-prepare of <paramref name="className"/>'s slots (see <see cref="AutoPrepareWizardSlots()"/>).</summary>
+    public PreparationReport AutoPrepareClass(string className)
     {
-        if (Stats == null || Stats.GetClassLevel(className) <= 0) return;
+        if (Stats == null || string.IsNullOrWhiteSpace(className) || Stats.GetClassLevel(className) <= 0)
+            return null;
+        LastPreparationReport = PreparationPlan.Apply(this, null, FillRule.FillByPreference, className);
+        return LastPreparationReport;
+    }
 
-        int[] classSlots = GetSlotsMaxForClass(className);
-        List<SpellData> classKnown = GetKnownSpellsForClass(className);
-        for (int level = 0; level < classSlots.Length; level++)
+    // ========== PREPARATION BY ENTRY (batch 15 step 6, SPL-015) ==========
+
+    /// <summary>
+    /// Why <paramref name="slot"/> does not take <paramref name="spell"/> (with <paramref name="metamagic"/>), or null when
+    /// it does: the one slot rule <see cref="PreparationPlan"/>, PrepareSpellInSlot, PrepareSpellInSlotWithMetamagic and
+    /// the PC preparation screen share. A plain spell: <see cref="SlotRefusal"/>. A metamagic spell (PHB p.88): no domain
+    /// or specialist slot, on the slot's class list, its adjusted level at most the slot's, the alignment ban and the key
+    /// score at the adjusted level. The domain and specialist refusal is the old metamagic-slot path's rule, kept as it
+    /// was: PHB p.32, p.57 and p.88 do not state it, so it waits on the owner (SPL-343).
+    /// </summary>
+    internal string PreparationRefusal(SpellData spell, MetamagicData metamagic, SpellSlot slot)
+    {
+        if (spell == null || slot == null)
+            return "no spell or slot";
+        if (metamagic == null || !metamagic.HasAnyMetamagic)
+            return SlotRefusal(spell, slot);
+
+        if (slot.IsDomainSlot || slot.IsSpecialistSlot)
+            return "a metamagic spell goes in no domain or specialist slot";
+        if (!string.IsNullOrWhiteSpace(slot.CasterClassName) && !IsSpellKnownByClass(slot.CasterClassName, spell))
+            return $"{spell.Name} is not in {slot.CasterClassName}'s available spell list";
+        int baseLevel = SpellLevelForClass(spell, slot.CasterClassName);
+        int effective = metamagic.GetEffectiveSpellLevel(baseLevel);
+        if (effective > slot.Level)
+            return $"{metamagic.GetDisplayName()} {spell.Name} (level {baseLevel}+{effective - baseLevel}={effective}) does not fit a level {slot.Level} slot";
+        string ban = SpellAlignmentRules.Refusal(spell, Stats, slot.CasterClassName);
+        if (ban != null)
+            return ban;
+        if (!CasterClassRegistry.KeyScoreAllows(Stats, slot.CasterClassName, effective))
+            return KeyScorePrepareRefusal(spell, slot.CasterClassName, effective);
+        return null;
+    }
+
+    /// <summary>
+    /// The level <paramref name="spell"/> is prepared as in <paramref name="slot"/>: a metamagic spell's adjusted level
+    /// (PHB p.88), a domain spell of the slot's level that level, else the spell's level for the slot's class (R5).
+    /// <see cref="PreparationPlan"/> prefers slots of this level to higher ones (R4).
+    /// </summary>
+    internal int PreparedLevelFor(SpellData spell, MetamagicData metamagic, SpellSlot slot)
+    {
+        if (spell == null)
+            return -1;
+        if (metamagic != null && metamagic.HasAnyMetamagic)
+            return metamagic.GetEffectiveSpellLevel(SpellLevelForClass(spell, slot != null ? slot.CasterClassName : null));
+        return SpellLevelInSlot(spell, slot);
+    }
+
+    /// <summary>
+    /// The preference candidates for an empty <paramref name="slot"/> (<see cref="FillRule.FillByPreference"/>; the DC1
+    /// orders of NpcSpellLoadouts come with batch 15 step 8): a domain slot its domains' spells of its level, a specialist
+    /// slot its school's spells of its level from the spellbook, any other slot its class's known spells of its level (a
+    /// cleric's and a druid's functional spells first, as the old auto-preparation had it); each one a spell the slot
+    /// takes (<see cref="CanPrepareInSlot"/>: the alignment ban and the key score included).
+    /// </summary>
+    internal List<SpellData> PreferenceCandidates(SpellSlot slot)
+    {
+        if (slot == null)
+            return new List<SpellData>();
+        string className = slot.CasterClassName;
+        List<SpellData> list;
+        if (slot.IsDomainSlot)
+            list = GetAvailableDomainSpells(slot.Level);
+        else if (slot.IsSpecialistSlot)
+            list = GetAvailableSpecialistSpells(slot.Level);
+        else
         {
-            var slotsAtLevel = GetSlotsForClassAtLevel(className, level);
-            var spellsAtLevel = classKnown.Where(s => s != null && SpellLevelForClass(s, className) == level).ToList(); // R5
-
-            if (spellsAtLevel.Count == 0)
+            list = GetKnownSpellsForClass(className)
+                .Where(s => s != null && SpellLevelForClass(s, className) == slot.Level) // R5
+                .ToList();
+            bool functionalFirst = string.Equals(className, "Cleric", System.StringComparison.OrdinalIgnoreCase)
+                || string.Equals(className, "Druid", System.StringComparison.OrdinalIgnoreCase);
+            if (functionalFirst)
             {
-                foreach (var slot in slotsAtLevel)
-                    slot.Clear();
-                continue;
+                List<SpellData> functional = list.Where(s => !s.IsPlaceholder && CanPrepareInSlot(s, slot)).ToList();
+                if (functional.Count > 0)
+                    return functional;
             }
-
-            var functional = spellsAtLevel.Where(s => !s.IsPlaceholder).ToList();
-            var candidates = functional.Count > 0 ? functional : spellsAtLevel;
-
-            for (int i = 0; i < slotsAtLevel.Count; i++)
-                slotsAtLevel[i].Prepare(candidates[i % candidates.Count]);
-
-            Debug.Log($"[Spellcasting] {Stats.CharacterName}: Auto-prepared {slotsAtLevel.Count} level-{level} {className} slots " +
-                      $"(from {spellsAtLevel.Count} known, {functional.Count} functional)");
         }
+        return list.Where(s => CanPrepareInSlot(s, slot)).ToList();
+    }
 
-        SyncSlotsRemainingFromSpellSlots();
-        Debug.Log($"[Spellcasting] {Stats.CharacterName}: Auto-prepared {className} spell slots");
+    /// <summary>Puts <paramref name="spell"/> (with <paramref name="metamagic"/>) in <paramref name="slot"/>, recording a metamagic spell's class level.</summary>
+    internal void PlaceInSlot(SpellSlot slot, SpellData spell, MetamagicData metamagic)
+    {
+        if (slot == null)
+            return;
+        if (metamagic != null && metamagic.HasAnyMetamagic)
+        {
+            slot.PrepareWithMetamagic(spell, metamagic);
+            slot.BaseSpellLevel = SpellLevelForClass(spell, slot.CasterClassName);
+        }
+        else
+        {
+            slot.Prepare(spell);
+        }
+    }
+
+    /// <summary>
+    /// The lowest level from 1 to <paramref name="maxLevel"/> at which <paramref name="spell"/> is a domain spell of one of
+    /// the cleric's domains, or -1. A domain slot takes a domain spell of its level or lower (DR5: PHB p.178 lets any
+    /// slot hold a lower spell and PHB p.32 restricts only the list; delegated RAW reading, RULES_COVERAGE 4.1).
+    /// </summary>
+    private int DomainSpellLevelFor(SpellData spell, int maxLevel)
+    {
+        for (int level = 1; level <= maxLevel; level++)
+        {
+            if (IsDomainSpellForCharacter(spell, level))
+                return level;
+        }
+        return -1;
+    }
+
+    private string KeyScorePrepareRefusal(SpellData spell, string className, int level)
+    {
+        CasterClassInfo info = CasterClassRegistry.Get(className);
+        int score = CasterClassRegistry.KeyScore(Stats, className);
+        string ability = info != null ? info.KeyAbility.ToString() : "its key ability";
+        return $"a {className} needs {ability} {10 + level} to prepare a level-{level} spell ({spell.Name}) and has {score} (PHB p.8, p.178)";
     }
 
     /// <summary>
@@ -1425,60 +1358,63 @@ public class SpellcastingComponent : MonoBehaviour
 
     private bool IsValidSpellForSlot(SpellData spell, SpellSlot slot, bool logOnFailure)
     {
+        string refusal = SlotRefusal(spell, slot);
+        if (refusal != null && logOnFailure)
+            Debug.LogWarning($"[Spellcasting] {refusal}.");
+        return refusal == null;
+    }
+
+    /// <summary>
+    /// Why <paramref name="slot"/> does not take <paramref name="spell"/> without metamagic, or null when it does (batch 15
+    /// step 6: the slot rule of <see cref="PreparationPlan"/> and of every preparation path, PC and NPC alike):
+    /// <list type="bullet">
+    /// <item>a domain slot: a spell of one of the cleric's domains (PHB p.32; it need not be on the cleric list: Wall of
+    /// Fire, Fire 4, CRE-062) at the slot's level or lower (DR5, delegated RAW reading, RULES_COVERAGE 4.1);</item>
+    /// <item>any other slot: the spell's level for the slot's class (R5) at most the slot's (R4, PHB p.178), and on that
+    /// class's list (the spellbook for a wizard); a specialist slot only its school (PHB p.57);</item>
+    /// <item>the alignment ban of a cleric or druid (R6; PHB p.32, p.35; <see cref="SpellAlignmentRules"/>, CHR-078);</item>
+    /// <item>the key score: 10 + the level the spell is prepared as (R2, PHB p.8; PHB p.178: a caster whose score fell
+    /// still has the slots but fills them with lower spells; CHR-116).</item>
+    /// </list>
+    /// The cast's level (GetCastingSpellLevel, the save DC's SpellSaveDCRules.GetClassSpellLevel) takes the cleric-list
+    /// level before the domain level, so a domain spell also on the cleric list at a lower level is cast at that level
+    /// (Resist Energy, Clr 2, from a Fire 3 slot).
+    /// </summary>
+    private string SlotRefusal(SpellData spell, SpellSlot slot)
+    {
         if (slot == null || spell == null)
-            return true;
+            return null;
 
         if (slot.IsDomainSlot)
         {
-            // The domain level, not the base SpellLevel, decides the slot (PHB p.32), exactly until batch 15 step 6 (DR5).
-            // The cast's level (GetCastingSpellLevel, the save DC's SpellSaveDCRules.GetClassSpellLevel) takes the
-            // cleric-list level before the domain level, so a domain spell also on the cleric list at a lower level is cast
-            // at that level (Resist Energy, Clr 2, from a Fire 3 slot; DR5, step 6); concentration and the log line still
-            // read SpellLevel (SPL-008).
-            if (!IsDomainSpellForCharacter(spell, slot.Level))
-            {
-                if (logOnFailure)
-                    Debug.LogWarning($"[Spellcasting] {spell.Name} is not a level {slot.Level} spell of any chosen domain for domain slot Lv{slot.Level}.");
-                return false;
-            }
+            if (DomainSpellLevelFor(spell, slot.Level) < 1)
+                return $"{spell.Name} is not a spell of any chosen domain of level {slot.Level} or lower for the domain slot Lv{slot.Level}";
         }
         else
         {
-            // The spell's level for the slot's class (R5; SPL-008), at most the slot's: a caster may always fill a higher
-            // slot with a lower-level spell (R4, PHB p.178; batch 15 step 4). A domain slot keeps its exact domain level
-            // until step 6 (DR5).
             int classLevel = SpellLevelForClass(spell, slot.CasterClassName);
             if (classLevel > slot.Level)
-            {
-                if (logOnFailure)
-                    Debug.LogWarning($"[Spellcasting] Cannot prepare level {classLevel} spell in level {slot.Level} slot!");
-                return false;
-            }
+                return $"Cannot prepare level {classLevel} spell {spell.Name} in level {slot.Level} slot";
         }
 
-        // Wizard specialist slots: can only prepare spells from the specialist school.
-        if (slot.IsSpecialistSlot)
+        if (slot.IsSpecialistSlot && !IsSpecialistSchoolSpell(spell))
         {
-            bool validSpecialistSpell = IsSpecialistSchoolSpell(spell);
-            if (!validSpecialistSpell)
-            {
-                string school = Stats != null && Stats.IsWizardSpecialist ? Stats.WizardSpecialization.specializationSchool : "?";
-                if (logOnFailure)
-                    Debug.LogWarning($"[Spellcasting] {spell.Name} ({spell.School}) is not from specialist school ({school}) for specialist slot Lv{slot.Level}.");
-                return false;
-            }
+            string school = Stats != null && Stats.IsWizardSpecialist ? Stats.WizardSpecialization.specializationSchool : "?";
+            return $"{spell.Name} ({spell.School}) is not from specialist school ({school}) for specialist slot Lv{slot.Level}";
         }
 
-        // A domain slot holds a spell of one of the cleric's domains, which need not be on the cleric list (PHB p.32:
-        // Wall of Fire, Fire domain 4), so the class-list check applies to the other slots only (CRE-062).
         if (!slot.IsDomainSlot && !string.IsNullOrWhiteSpace(slot.CasterClassName) && !IsSpellKnownByClass(slot.CasterClassName, spell))
-        {
-            if (logOnFailure)
-                Debug.LogWarning($"[Spellcasting] {spell.Name} is not available for {slot.CasterClassName} slots.");
-            return false;
-        }
+            return $"{spell.Name} is not available for {slot.CasterClassName} slots";
 
-        return true;
+        string ban = SpellAlignmentRules.Refusal(spell, Stats, slot.CasterClassName);
+        if (ban != null)
+            return ban;
+
+        int preparedAs = SpellLevelInSlot(spell, slot);
+        if (!string.IsNullOrWhiteSpace(slot.CasterClassName) && !CasterClassRegistry.KeyScoreAllows(Stats, slot.CasterClassName, preparedAs))
+            return KeyScorePrepareRefusal(spell, slot.CasterClassName, preparedAs);
+
+        return null;
     }
 
     /// <summary>
@@ -1566,29 +1502,17 @@ public class SpellcastingComponent : MonoBehaviour
             return PrepareSpellInSlot(slotIndex, spell);
         }
 
-        // Validate: the spell's level for the slot's class (R5) + the metamagic adjustment, at most the slot's level (PHB
-        // p.88; a lower spell may fill a higher slot, R4, PHB p.178; batch 15 step 4).
+        // The shared rule (PreparationRefusal, batch 15 step 6): no domain or specialist slot, the class list, the spell's
+        // level for the slot's class (R5) + the metamagic adjustment at most the slot's level (PHB p.88; a lower spell may
+        // fill a higher slot, R4, PHB p.178), the alignment ban (R6) and the key score at the adjusted level (R2).
+        string refusal = PreparationRefusal(spell, metamagic, slot);
+        if (refusal != null)
+        {
+            Debug.LogWarning($"[Spellcasting] {refusal}.");
+            return false;
+        }
         int baseLevel = SpellLevelForClass(spell, slot.CasterClassName);
         int effectiveLevel = metamagic.GetEffectiveSpellLevel(baseLevel);
-        if (effectiveLevel > slot.Level)
-        {
-            Debug.LogWarning($"[Spellcasting] Metamagic spell {spell.Name} (Lv{baseLevel}+{effectiveLevel - baseLevel}={effectiveLevel}) does not fit slot level {slot.Level}!");
-            return false;
-        }
-
-        // Domain/specialist slots should not use metamagic
-        if (slot.IsDomainSlot || slot.IsSpecialistSlot)
-        {
-            Debug.LogWarning($"[Spellcasting] Cannot prepare metamagic spells in domain/specialist slots!");
-            return false;
-        }
-
-        // Enforce class-specific availability
-        if (!string.IsNullOrWhiteSpace(slot.CasterClassName) && !IsSpellKnownByClass(slot.CasterClassName, spell))
-        {
-            Debug.LogWarning($"[Spellcasting] {spell.Name} is not in {slot.CasterClassName}'s available spell list!");
-            return false;
-        }
 
         slot.PrepareWithMetamagic(spell, metamagic);
         slot.BaseSpellLevel = baseLevel;
@@ -2550,15 +2474,25 @@ public class SpellcastingComponent : MonoBehaviour
     }
 
     /// <summary>
-    /// The level <paramref name="spell"/> has in <paramref name="slot"/>: a domain slot's spell its domain level for the
-    /// slot's class (the domain slot's own level, PHB p.32), any other slot's spell its level for the slot's class (R5).
+    /// The level <paramref name="spell"/> is prepared as in <paramref name="slot"/>: a domain slot's spell its domain level
+    /// (the slot's own level when a chosen domain grants it there, PHB p.32; else the lowest level at which a chosen domain
+    /// grants it below the slot, DR5, <see cref="DomainSpellLevelFor"/>), any other slot's spell its level for the slot's
+    /// class (R5). The key score test (R2) and PreparationPlan's placement read it, so a lower domain spell is tested at
+    /// its chosen domain's level, never at its cleric-list level or an unchosen domain's (batch 15 step 6 review). The cast's
+    /// level is GetCastingSpellLevel's (cleric list first), not this one.
     /// </summary>
     private int SpellLevelInSlot(SpellData spell, SpellSlot slot)
     {
         if (spell == null)
             return -1;
-        if (slot != null && slot.IsDomainSlot && IsDomainSpellForCharacter(spell, slot.Level))
-            return slot.Level;
+        if (slot != null && slot.IsDomainSlot)
+        {
+            if (IsDomainSpellForCharacter(spell, slot.Level))
+                return slot.Level;
+            int domainLevel = DomainSpellLevelFor(spell, slot.Level);
+            if (domainLevel >= 1)
+                return domainLevel;
+        }
         return SpellLevelForClass(spell, slot != null ? slot.CasterClassName : null);
     }
 

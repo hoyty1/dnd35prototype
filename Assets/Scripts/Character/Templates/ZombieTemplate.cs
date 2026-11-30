@@ -220,6 +220,7 @@ public static class ZombieTemplate
         // ── Spells: None ──
         zombie.KnownSpellIds = new List<string>();
         zombie.PreparedSpellSlotIds = new List<string>();
+        zombie.PreparedSpellEntries = new List<PreparedSpellEntry>();
         zombie.ClericDomains = new List<string>();
         zombie.ClericSpontaneousChoice = SpontaneousCastingType.None;
         zombie.InnateSpellcastingClass = null; // a dragon's sorcerer casting is lost too (MM p.225, p.266: no special attacks or spells)

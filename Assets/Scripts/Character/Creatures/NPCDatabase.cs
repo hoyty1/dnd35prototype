@@ -736,6 +736,13 @@ public class NPCDefinition
     public List<string> PreparedSpellSlotIds = new List<string>();
 
     /// <summary>
+    /// The spells a prepared caster prepares, as entries (batch 15 step 6, SPL-015): placed by PreparationPlan's maximum
+    /// matching, then the rest filled by preference. Wins over <see cref="PreparedSpellSlotIds"/>, which is read by id.
+    /// Cloned entry by entry (CRE-023): a spawn never shares a template's list.
+    /// </summary>
+    public List<PreparedSpellEntry> PreparedSpellEntries = new List<PreparedSpellEntry>();
+
+    /// <summary>
     /// A cleric's two domains (PHB p.32), copied to <see cref="CharacterStats.ChosenDomains"/> at spawn so the shared
     /// <c>SpellcastingComponent</c> gives the NPC its domain slots, and the stats their domain caster-level bonuses, as
     /// for a PC (CRE-062). Activated granted powers have no AI executor and the other granted powers are partial
@@ -1008,6 +1015,15 @@ public class NPCDefinition
         clone.PreparedSpellSlotIds = PreparedSpellSlotIds != null
             ? new List<string>(PreparedSpellSlotIds)
             : new List<string>();
+        clone.PreparedSpellEntries = new List<PreparedSpellEntry>();
+        if (PreparedSpellEntries != null)
+        {
+            foreach (PreparedSpellEntry entry in PreparedSpellEntries)
+            {
+                if (entry != null)
+                    clone.PreparedSpellEntries.Add(entry.Clone());
+            }
+        }
         clone.ClericDomains = ClericDomains != null
             ? new List<string>(ClericDomains)
             : new List<string>();

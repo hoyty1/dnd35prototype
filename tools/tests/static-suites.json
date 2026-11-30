@@ -1763,11 +1763,11 @@
       "needs": "play",
       "skip": "",
       "expectThrow": "",
-      "passed": 44,
+      "passed": 45,
       "failed": 0,
       "flakyFailures": 0,
       "knownFailures": [],
-      "notes": "Batch 11 step 14 (docs/designs/cast_core_batch11.md, raw-resources-caster-level; SPL-017, SPL-016): the one caster-level rule CasterLevelRules. The class caster level (PHB p.171) and the paladin's and ranger's one-half from 4th level, none before (PHB p.44, p.48), through CharacterStats.GetCasterLevel (these run in edit mode too); in Play mode, with built characters: a wizard 5, a cleric 5 with the Good domain (+1 on Bless, not on Cure Light Wounds), paladins 3, 4 and 8 and rangers 4 and 8 (their durations, generic dice and handler context following), a scroll's and a wand's own caster level whoever uses it (DMG p.237, p.245) and an item caster level ignored on a slot source, negative levels lowering the class level first (DMG p.293; delegated RAW reading 2026-10-14), a creature with no casting class at its Hit Dice less its negative levels plus a worn item's bonus (MM p.315; delegated RAW reading 2026-10-14), the paladin's and ranger's casting Concentration proxy on the class level (CHR-085), the range test to the target's nearest square, and an open scroll cast giving its caster level to CasterLevelRules.ForCaster, SpellCastingHelper.GetEffectiveCasterLevel and SpellDurationRules.CasterLevelFor until it ends. Added 2026-10-15; 44 in Play mode after the step 14 review fixes."
+      "notes": "Batch 11 step 14 (docs/designs/cast_core_batch11.md, raw-resources-caster-level; SPL-017, SPL-016): the one caster-level rule CasterLevelRules. The class caster level (PHB p.171) and the paladin's and ranger's one-half from 4th level, none before (PHB p.44, p.48), through CharacterStats.GetCasterLevel (these run in edit mode too); in Play mode, with built characters: a wizard 5, a cleric 5 with the Good domain (+1 on Protection from Evil, not on Bless or Cure Light Wounds; batch 15 step 6, SPL-191), paladins 3, 4 and 8 and rangers 4 and 8 (their durations, generic dice and handler context following), a scroll's and a wand's own caster level whoever uses it (DMG p.237, p.245) and an item caster level ignored on a slot source, negative levels lowering the class level first (DMG p.293; delegated RAW reading 2026-10-14), a creature with no casting class at its Hit Dice less its negative levels plus a worn item's bonus (MM p.315; delegated RAW reading 2026-10-14), the paladin's and ranger's casting Concentration proxy on the class level (CHR-085), the range test to the target's nearest square, and an open scroll cast giving its caster level to CasterLevelRules.ForCaster, SpellCastingHelper.GetEffectiveCasterLevel and SpellDurationRules.CasterLevelFor until it ends. Added 2026-10-15; 44 in Play mode after the step 14 review fixes."
     },
     {
       "type": "Tests.Magic.AreaDamageOneRollTests",
@@ -2379,6 +2379,17 @@
       "flakyFailures": 0,
       "knownFailures": [],
       "notes": "Batch 15 step 5 (2026-11-30, SPL-178, SPL-196, SPL-021, SPL-266, SPL-267): SleepRules, the Hit Dice pool of Sleep (a fixed 4 HD, PHB p.280) and Deep Slumber (10 HD, PHB p.217): the fewest Hit Dice first, equal Hit Dice by the count from the point of origin (not the caster), Hit Dice that cannot pay for the next creature wasted, exact ties in the area's order (delegated RAW reading, RULES_COVERAGE 4.1), less than 1 HD costs 1 (CRE-066); and Summon Monster I-IV data (not placeholders, Close range, dismissible, full-round, no save or SR, Brd/Clr/Sor/Wiz at their level, PHB p.285-286); 64/64 in edit and Play (20261130T094108Z-play). Step 5 review (2026-11-30): exact ties go by the creature's square, lower row then column, then the input order (TestExactTieBySquare, +3), and SleepRules.IsPoolCandidate (an elf, immune to sleep effects, is no candidate and costs no Hit Dice; 5 HD too many for Sleep, not for Deep Slumber; the dead are none; TestPoolCandidates, +8); 75/75."
+    },
+    {
+      "type": "Tests.Magic.PreparationPlanTests",
+      "needs": "either",
+      "skip": "",
+      "expectThrow": "",
+      "passed": 86,
+      "failed": 0,
+      "flakyFailures": 0,
+      "knownFailures": [],
+      "notes": "Batch 15 step 6 (2026-11-30, SPL-015, CHR-078 narrowed, CHR-116 narrowed): PreparationPlan's maximum matching (a two-entry trap, a chain, 400 seeded random graphs against an exhaustive search, half with preferred same-level slots); a domain-only spell listed first lands in the domain slot, also from a legacy id list read by id; five 1st-level entries for four 1st-level slots put the fifth in a 2nd-level slot (R4, PHB p.178); a 2nd-level domain slot takes a 1st-level domain spell (DR5); the alignment ban (R6, PHB p.32, p.35: Bless and Aid without an alignment descriptor and [Mind-Affecting], Flame Strike [Fire] only (SPL-191, SPL-228, SPL-107); an NG cleric refused [Evil] spells, Deathwatch included, a CE cleric's fill holds no [Good] or [Lawful] spell and it may prepare Bless and Aid, a TN cleric of no deity takes both, a TN cleric of Pelor is refused [Evil] for his deity, the druid has it, the wizard not); LeaveOpen against FillByPreference and the Auto-prepare button; an empowered Magic Missile in a 3rd-level slot, refused at level 2 and in a domain slot (PHB p.88); unknown ids and foreign classes refused with a reason; the key score at preparation after Int damage (CHR-116, PHB p.178); NPCDefinition.Clone of the entries (CRE-023) and a definition listing only entries giving spellcasting (DefinitionGivesSpells); the Quick Start cleric's and wizard's slot manifests (the cleric's Shield of Faith, lost by the positional loader, now placed). Step 6 review (2026-11-30): the two-phase matching (4 x L1 + 2 x L2 into 3 + 2 slots, by Match and by a wizard 3's Apply: both 2nd-level entries placed, the fourth 1st-level refused) and a lower domain spell prepared and key-score tested at its chosen domain's level (Wind Wall, Air 2 and Clr 3, in a 4th-level Air domain slot at Wis 12)."
     }
   ]
 }

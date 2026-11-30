@@ -86,8 +86,13 @@ public static class CasterLevelRulesTests
 
             cleric = TestHelpers.CreateCleric("CL Cleric", 5);
             cleric.Stats.ChosenDomains.Add("Good");
-            Assert(CasterLevelRules.ForCreature(cleric, bless) == 6,
-                "A cleric 5 with the Good domain casts a [Good] spell (Bless) at caster level 6", "" + CasterLevelRules.ForCreature(cleric, bless));
+            // Protection from Evil is [Good] (PHB p.266); Bless has no alignment descriptor (PHB p.205; it was listed [Good]
+            // until batch 15 step 6, SPL-191), so the Good domain's +1 does not reach it.
+            SpellData pfe = SpellDatabase.GetSpell(SpellNames.PROTECTION_FROM_EVIL);
+            Assert(CasterLevelRules.ForCreature(cleric, pfe) == 6,
+                "A cleric 5 with the Good domain casts a [Good] spell (Protection from Evil) at caster level 6", "" + CasterLevelRules.ForCreature(cleric, pfe));
+            Assert(CasterLevelRules.ForCreature(cleric, bless) == 5,
+                "A cleric 5 with the Good domain casts Bless (no alignment descriptor) at caster level 5", "" + CasterLevelRules.ForCreature(cleric, bless));
             Assert(CasterLevelRules.ForCreature(cleric, cure) == 5,
                 "A cleric 5 with the Good domain casts Cure Light Wounds at caster level 5", "" + CasterLevelRules.ForCreature(cleric, cure));
 

@@ -984,8 +984,16 @@ public class SpellPreparationUI : MonoBehaviour
         // Specialist slots only allow spells from the specialist school.
         if (isDomainSlot)
         {
-            row.AvailableSpells = _spellComp.GetAvailableDomainSpells(slot.Level)
-                .OrderBy(s => s.Name)
+            // The domains' spells of the slot's level or lower (DR5: a domain slot may hold a lower domain spell, PHB
+            // p.178 with p.32; batch 15 step 6), each one the slot's rule takes (the alignment ban included), the slot's
+            // level first.
+            var domainSpells = new List<SpellData>();
+            for (int level = slot.Level; level >= 1; level--)
+                domainSpells.AddRange(_spellComp.GetAvailableDomainSpells(level).OrderBy(s => s.Name));
+            row.AvailableSpells = domainSpells
+                .Where(s => s != null && _spellComp.CanPrepareInSlot(s, slot))
+                .GroupBy(s => s.SpellId)
+                .Select(g => g.First())
                 .ToList();
         }
         else if (isSpecialistSlot)

@@ -83,7 +83,8 @@ public class ClericClass : ICharacterClass
     ///   Level 1: 2 base + 1 domain + 1 WIS bonus = 4 slots
     ///   Level 2: 1 base + 1 domain + 1 WIS bonus = 3 slots
     ///
-    /// PreparedSpellSlotIds order: [4 orisons, 4 level-1, 3 level-2]
+    /// PreparedSpellSlotIds is read by id, not by position (batch 15 step 6, SPL-015: PreparationPlan.EntriesFromIds);
+    /// it lists 4 orisons, 4 level-1 and 3 level-2 spells, and PreparationPlan places each in a slot that takes it.
     /// </summary>
     public static CharacterCreationData GetQuickStartCharacter()
     {

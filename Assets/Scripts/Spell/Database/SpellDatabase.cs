@@ -195,7 +195,9 @@ public static partial class SpellDatabase
         }
 
         // === Pass 2: Explicit [Good] descriptor spells (PHB) ===
-        SetDescriptor(SpellNames.BLESS, SpellDescriptor.Good);
+        // Bless and Aid carry no alignment descriptor (PHB p.205, p.196: Enchantment (Compulsion) [Mind-Affecting]); they
+        // were listed [Good] until batch 15 step 6, which made a cleric's alignment ban (R6) read these passes (SPL-191,
+        // SPL-228). Their [Mind-Affecting] is in the pass below.
         SetDescriptor(SpellNames.CONSECRATE, SpellDescriptor.Good);
         SetDescriptor(SpellNames.HOLY_SMITE, SpellDescriptor.Good);
         SetDescriptor(SpellNames.PROTECTION_FROM_EVIL, SpellDescriptor.Good);
@@ -205,7 +207,6 @@ public static partial class SpellDatabase
         SetDescriptor("dispel_evil", SpellDescriptor.Good);
         SetDescriptor("holy_aura", SpellDescriptor.Good);
         SetDescriptor("holy_word", SpellDescriptor.Good);
-        SetDescriptor(SpellNames.AID, SpellDescriptor.Good);
 
         // === [Evil] descriptor spells ===
         SetDescriptor(SpellNames.DESECRATE, SpellDescriptor.Evil);
@@ -213,6 +214,7 @@ public static partial class SpellDatabase
         SetDescriptor("unholy_blight", SpellDescriptor.Evil);
         SetDescriptor(SpellNames.DEATH_KNELL, SpellDescriptor.Evil | SpellDescriptor.Death);
         SetDescriptor(SpellNames.CONTAGION, SpellDescriptor.Evil);
+        SetDescriptor(SpellNames.DEATHWATCH, SpellDescriptor.Evil); // Necromancy [Evil] (PHB p.217; batch 15 step 6)
         SetDescriptor("animate_dead", SpellDescriptor.Evil);
         SetDescriptor("create_undead", SpellDescriptor.Evil);
         SetDescriptor("unholy_aura", SpellDescriptor.Evil);
@@ -293,11 +295,14 @@ public static partial class SpellDatabase
         SetDescriptor(SpellNames.SLEEP, SpellDescriptor.MindAffecting);
         SetDescriptor(SpellNames.DAZE, SpellDescriptor.MindAffecting);
         SetDescriptor(SpellNames.DAZE_MONSTER, SpellDescriptor.MindAffecting);
+        SetDescriptor(SpellNames.BLESS, SpellDescriptor.MindAffecting); // PHB p.205 (SPL-191)
+        SetDescriptor(SpellNames.AID, SpellDescriptor.MindAffecting);   // PHB p.196 (SPL-228)
 
         // === [Light] ===
         SetDescriptor(SpellNames.CONTINUAL_FLAME, SpellDescriptor.Light);
         SetDescriptor(SpellNames.FLARE, SpellDescriptor.Light);
-        SetDescriptor(SpellNames.FLAME_STRIKE, SpellDescriptor.Good); // Flame Strike is [Good] (divine fire)
+        // Flame Strike is Evocation [Fire] only (PHB p.231; its [Fire] comes from the damage type above); it was listed
+        // [Good] until batch 15 step 6 (SPL-107).
 
         // === [Darkness] ===
         SetDescriptor(SpellNames.DARKNESS, SpellDescriptor.Darkness);

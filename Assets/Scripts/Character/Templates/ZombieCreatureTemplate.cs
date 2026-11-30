@@ -93,6 +93,7 @@ public sealed class ZombieCreatureTemplate : ICreatureTemplate
         target.TripTriggerAttackName = source.TripTriggerAttackName;
         target.KnownSpellIds = source.KnownSpellIds;
         target.PreparedSpellSlotIds = source.PreparedSpellSlotIds;
+        target.PreparedSpellEntries = source.PreparedSpellEntries;
         target.ClericDomains = source.ClericDomains;
         target.ClericSpontaneousChoice = source.ClericSpontaneousChoice;
         target.InnateSpellcastingClass = source.InnateSpellcastingClass;

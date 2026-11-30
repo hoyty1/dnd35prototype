@@ -114,6 +114,7 @@ public abstract class LycanthropeTemplateBase : ICreatureTemplate
         target.FirstHitDieMaximized = source.FirstHitDieMaximized;
 
         // Spellcasting choices the template keeps (CRE-023)
+        target.PreparedSpellEntries = source.PreparedSpellEntries;
         target.ClericSpontaneousChoice = source.ClericSpontaneousChoice;
         target.InnateSpellcastingClass = source.InnateSpellcastingClass;
         target.InnateCasterLevel = source.InnateCasterLevel;
