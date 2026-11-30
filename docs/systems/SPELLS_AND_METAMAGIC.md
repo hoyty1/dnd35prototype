@@ -10,7 +10,7 @@ Code paths are under `Assets/Scripts/`. Counts were computed at the commit above
 
 ### Totals
 
-292 registered spells in 23 files (`SpellDatabase_A.cs` to `SpellDatabase_Z.cs`, no Q/X/Y). 47 have `IsPlaceholder = true` and 245 do not. The `SpellDatabase.cs` header comment ("~140 spells", levels 0-2) is stale (SPL-083).
+292 registered spells in 23 files (`SpellDatabase_A.cs` to `SpellDatabase_Z.cs`, no Q/X/Y). 47 had `IsPlaceholder = true` at the commit above and 245 did not; 45 since batch 15 step 5 (2026-11-30) unflagged Summon Monster I and II (SPL-021). The `SpellDatabase.cs` header comment ("~140 spells", levels 0-2) is stale (SPL-083).
 
 | `SpellLevel` | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 |
 |---|---|---|---|---|---|---|---|---|---|---|
@@ -35,7 +35,7 @@ General class lists (`AvailableFor` entries without a domain), counted at the pe
 - Sorcerer equals Wizard because the legacy `ClassList` conversion mirrors the two. No spell is Sorcerer-only or Wizard-only.
 - Druid has 53 entries for 52 spells (Dispel Magic is on the Druid list at 3 and at 4); Bard has 74 entries for 73 spells (Tasha's Hideous Laughter at 1 and 2).
 - `Character/Classes/NPC/AdeptSpellList.cs` is a separate list of 60 IDs, of which 48 resolve; it has no production caller (CHR-024).
-- 37 class entries sat at a level other than the spell's `SpellLevel` at the commit above (for example Hold Person: `SpellLevel` 2, Wizard 3; Bestow Curse: 3, Wizard 4; See Invisible: 2, Bard 3). Since batch 15 step 4 (2026-11-30, R5) slots, preparation, permission to cast and the spend read the casting class's level (`SpellcastingComponent.SpellLevelForClass`, `GetCastingSpellLevel`), as the save DC already did, so these are right at runtime; only the log line and the Concentration DCs (defensive, grappled, damaged after an attack of opportunity, and those of a maintained or held spell) still read `SpellLevel` (SPL-008). Step 4 also changed the counts above: Flame Strike, Acid Fog, Plane Shift, Heal, True Seeing and Mislead moved to their PHB levels and the formerly `domain_*` spells left the Cleric list for their druid, ranger and arcane entries (see the table below); the class-and-level table predates that step.
+- 37 class entries sat at a level other than the spell's `SpellLevel` at the commit above (for example Hold Person: `SpellLevel` 2, Wizard 3; Bestow Curse: 3, Wizard 4; See Invisible: 2, Bard 3). Since batch 15 step 4 (2026-11-30, R5) slots, preparation, permission to cast and the spend read the casting class's level (`SpellcastingComponent.SpellLevelForClass`, `GetCastingSpellLevel`), as the save DC already did, so these are right at runtime; only the log line and the Concentration DCs (defensive, grappled, damaged after an attack of opportunity, and those of a maintained or held spell) still read `SpellLevel` (SPL-008). Step 4 also changed the counts above: Flame Strike, Acid Fog, Plane Shift, Heal, True Seeing and Mislead moved to their PHB levels and the formerly `domain_*` spells left the Cleric list for their druid, ranger and arcane entries (see the table below); the class-and-level table predates that step. Batch 15 step 5 (2026-11-30, SPL-021, SPL-266, SPL-267) put Summon Monster I-IV on the Bard list at 1-4 (PHB p.285-286), four Bard entries the table does not count.
 - Every casting class's slots follow its PHB or DMG table to 20th level since batch 15 step 3 (2026-11-30, `SpellSlotTables`, SPL-041), so a spell of any level the table gives can be prepared or known; the "Reachable" column predates that step.
 
 ### Implementation status
@@ -44,7 +44,7 @@ Each spell was classified by whether its ID (constant or literal, aliases resolv
 
 | Kind | Meaning | Spells | Of which placeholders |
 |---|---|---|---|
-| Bespoke | ID referenced by effect code, or a summon spell (summons are detected by ID pattern) | 215 | 2 (Summon Monster I, II; they work, SPL-021) |
+| Bespoke | ID referenced by effect code, or a summon spell (summons are detected by ID pattern) | 215 | 0 (Summon Monster I and II were unflagged in batch 15 step 5, 2026-11-30, SPL-021) |
 | Data-driven | no ID reference; dice (`SpellCaster.Cast`) or `Buff*` fields (`StatusEffectManager.AddEffect`) carry the effect | 32 | 2 (Glyph of Warding, Lesser Restoration: generic dice only, SPL-044) |
 | No effect | neither | 45 | 43 |
 
@@ -61,15 +61,15 @@ No effect, not placeholder (2): Command and Hypnotic Pattern (SPL-045).
 | Ranger | 13 | 1 | 4 |
 | Paladin | 15 | 5 | 3 |
 
-### Placeholders (47)
+### Placeholders (45)
 
 The flag does not block casting; it filters auto-prepare, the item factories, NPC templates and staff lists, and adds a UI marker (SPL-044, UI-009). Class lists as registered (Sor omitted; it mirrors Wiz).
 
 | Level | Spells |
 |---|---|
 | 0 | Arcane Mark (Wiz), Detect Magic (Brd/Clr/Drd/Wiz), Detect Poison (Clr/Drd/Wiz 0, Pal/Rgr 1), Light (Brd/Clr/Drd/Wiz), Mage Hand (Brd/Wiz), Open/Close (Wiz), Read Magic (Brd/Clr/Drd/Wiz 0, Pal/Rgr 1) |
-| 1 | Alarm (Brd/Rgr/Wiz), Comprehend Languages (Clr/Wiz), Deathwatch (Clr), Detect Secret Doors (Clr), Endure Elements (Clr/Drd/Pal/Rgr/Wiz), Erase, Feather Fall, Floating Disk, Hold Portal, Identify, Mount, Nystul's Magic Aura, Silent Image, Unseen Servant, Ventriloquism (all Wiz), Summon Monster I (Clr/Wiz, works) |
-| 2 | Arcane Lock, Darkvision, Detect Thoughts, Knock, Minor Image, Pyrotechnics, Rope Trick, Spider Climb, Whispering Wind (Wiz); Augury, Delay Poison, Enthrall, Find Traps, Gentle Repose, Lesser Restoration, Make Whole, Remove Paralysis, Status, Zone of Truth (Clr); Locate Object, Obscure Object (Wiz 2, Clr 3); Summon Monster II (Clr/Wiz, works) |
+| 1 | Alarm (Brd/Rgr/Wiz), Comprehend Languages (Clr/Wiz), Deathwatch (Clr), Detect Secret Doors (Clr), Endure Elements (Clr/Drd/Pal/Rgr/Wiz), Erase, Feather Fall, Floating Disk, Hold Portal, Identify, Mount, Nystul's Magic Aura, Silent Image, Unseen Servant, Ventriloquism (all Wiz) |
+| 2 | Arcane Lock, Darkvision, Detect Thoughts, Knock, Minor Image, Pyrotechnics, Rope Trick, Spider Climb, Whispering Wind (Wiz); Augury, Delay Poison, Enthrall, Find Traps, Gentle Repose, Lesser Restoration, Make Whole, Remove Paralysis, Status, Zone of Truth (Clr); Locate Object, Obscure Object (Wiz 2, Clr 3) |
 | 3-4 | Glyph of Warding (Clr 3; resolves as 2d8 fire, likely against its caster, SPL-044), Giant Vermin (Clr 4) |
 
 ### Database entries that deviate from the PHB
@@ -142,12 +142,12 @@ Open follow-ups from that consolidation:
 |---|---|---|---|---|---|---|---|
 | Personal | -1 | self | | | | | 39 |
 | Touch | 1 | touch | | | | | 92 |
-| Close | 5 + 1 per 2 CL | 25 ft + 5 ft/2 levels | 5 | 7 | 10 | 15 | 55 |
+| Close | 5 + 1 per 2 CL | 25 ft + 5 ft/2 levels | 5 | 7 | 10 | 15 | 57 (55 at the commit above, then Summon Monster I and II, batch 15 step 5) |
 | Medium | 20 + 2 per CL | 100 ft + 10 ft/level | 22 | 30 | 40 | 60 | 47 |
 | Long | 80 + 8 per CL | 400 ft + 40 ft/level | 88 | 120 | 160 | 240 | 14 |
 | Unlimited | 9999 (`UNLIMITED_RANGE_SQUARES`) | | | | | | 0 |
 | Custom | raw fields | | | | | | 2 (Animate Rope 10, Shield of Law 4) |
-| (none set) | raw `RangeSquares` | | | | | | 43 |
+| (none set) | raw `RangeSquares` | | | | | | 41 (43 at the commit above; Summon Monster I and II moved to Close in batch 15 step 5) |
 
 The example values match `Tests/Magic/SpellRangeCategoryTests.cs`. `SpellRanges.GetFormulaDescription` returns the UI strings ("5 sq + 1 sq/2 lv", "Self", "Touch", "Unlimited").
 
@@ -157,14 +157,14 @@ The example values match `Tests/Magic/SpellRangeCategoryTests.cs`. `SpellRanges.
 - With Custom or no category, `SpellRanges.TryDetectCategory` promotes raw values only on an exact (base, per-levels, squares) match; otherwise the raw values are used as a fixed range. A base of 0 or less is returned unchanged (self).
 - AoE placement uses `AoERangeSquares` when it is above 0, a fixed value that does not scale: Acid Fog 22, Call Lightning 22, Flame Strike 22, Fog Cloud 22, Rainbow Pattern 20, Obscuring Mist 4, Darkness 1, Daylight 1.
 
-**The 43 raw-range entries.** None sets a per-level increase, so all are fixed ranges. For cone and line spells `RangeSquares` holds the area length.
+**The 41 raw-range entries** (43 at the commit above; Summon Monster I and II have Close range since batch 15 step 5, SPL-021). None sets a per-level increase, so all are fixed ranges. For cone and line spells `RangeSquares` holds the area length.
 
 | `RangeSquares` | Spells |
 |---|---|
 | 0 | Bane, Bless, Bless Weapon, Prayer |
 | 2 | Mending, Prestidigitation, Purify Food and Drink |
 | 3 | Burning Hands, Color Spray (cones) |
-| 5 | Alarm, Create Water, Detect Poison, Erase, Feather Fall, Ghost Sound, Mage Hand, Make Whole, Mount, Open/Close, Remove Paralysis, Summon Monster I, Summon Monster II, Unseen Servant, Ventriloquism, Zone of Truth |
+| 5 | Alarm, Create Water, Detect Poison, Erase, Feather Fall, Ghost Sound, Mage Hand, Make Whole, Mount, Open/Close, Remove Paralysis, Unseen Servant, Ventriloquism, Zone of Truth |
 | 6 | Fear, Shout, Flame Jet (cones) |
 | 8 | Minor Image, Pyrotechnics, Silent Image |
 | 10 | none (Bane's 10 is its `AreaRadius`; its `RangeSquares` is 0, listed above) |
@@ -172,7 +172,7 @@ The example values match `Tests/Magic/SpellRangeCategoryTests.cs`. `SpellRanges.
 | 22 | Acid Fog, Call Lightning, Enthrall, Hold Portal, Knock, Message |
 | 24 | Lightning Bolt (line), Produce Flame |
 
-PHB Close-range spells among them (Summon Monster I/II, Ghost Sound, Mage Hand and others) therefore never grow with caster level.
+PHB Close-range spells among them (Ghost Sound, Mage Hand and others) therefore never grow with caster level.
 
 **Which caster level the range uses.** One rule since batch 11 step 14 (2026-10-15, SPL-017): `CasterLevelRules` (`Spell/Casting/Core/CasterLevelRules.cs`). `For(request)` is a scroll's or wand's own caster level (DMG p.237, p.245), else the casting class's caster level (`CharacterStats.GetCasterLevel`: the class level, one-half of it from 4th level for a paladin or ranger, PHB p.44 and p.48, after lowering the class level by the negative levels, DMG p.293) with the domain boost, or the Hit Dice of a creature with no casting class (MM p.315), at least 1; `ForCaster(caster, spell)` reads the open cast's request, so the readers with no request in hand get a scroll's or wand's caster level too; `RangeSquares` is the spell's range at that caster level.
 
@@ -262,7 +262,7 @@ Data: `Character/Religion/DomainDatabase.cs` (22 PHB domains, `DomainData` with 
 |---|---|---|---|
 | Air | Obscuring Mist / Wind Wall | turn or destroy earth creatures, rebuke or command air creatures | wrong: affects the domain's own subtype (air), turn or rebuke chosen by alignment, shares the Turn Undead pool; the Commanded condition changes no creature's behaviour; only the combat end reads it (CHR-062, CORE-038) |
 | Animal | Calm Animals / Hold Animal | Speak with Animals 1/day; Knowledge (nature) class skill | not implemented |
-| Chaos | Protection from Law / Shatter | chaos spells at +1 CL | works for spells tagged Chaotic; the Magic Circle tags use wrong IDs (SPL-035) |
+| Chaos | Protection from Law / Shatter | chaos spells at +1 CL | works for spells tagged Chaotic (Magic Circle against Law among them since batch 15 step 5, SPL-035; the four Magic Circle spells carry [Lawful], [Good], [Evil] and [Chaotic], PHB p.249-250) |
 | Death | Cause Fear / Death Knell | death touch 1/day | unreachable from the button: `OnDomainPowerButtonPressed` only sets `_pendingDomainPower`, and `ResolveDomainPowerOnTarget` (which runs the domain-power entry's Death variant since batch 13 step 16) has no caller; because the use is never spent, a cleric with Death listed first can never use the other domain's power (CHR-060); the AI makes the touch (an NPC or AI-run cleric, batch 14 step 14, 2026-11-23, `TryNPCDomainPowerForAI`; a creature under Death Ward is immune, PHB p.217) |
 | Destruction | Inflict Light Wounds / Shatter | smite: +4 attack, +cleric level damage, 1/day | +4 attack and +cleric level damage (CHR-005 fixed 2026-10-09, not verified in Play mode); melee attacks only, so a ranged attack neither gains nor uses it (PHB p.186, 2026-10-09) |
 | Earth | Magic Stone / Soften Earth and Stone | turn air, rebuke earth | wrong, as Air |

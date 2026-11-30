@@ -40,6 +40,7 @@ public static partial class SpellDatabase
         _initialized = true;
         _spells = new Dictionary<string, SpellData>();
         _legacyDurationSpellIds.Clear();
+        _unregisteredDescriptorIds.Clear();
         _spellAliases = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
 
@@ -198,7 +199,9 @@ public static partial class SpellDatabase
         SetDescriptor(SpellNames.CONSECRATE, SpellDescriptor.Good);
         SetDescriptor(SpellNames.HOLY_SMITE, SpellDescriptor.Good);
         SetDescriptor(SpellNames.PROTECTION_FROM_EVIL, SpellDescriptor.Good);
-        SetDescriptor("magic_circle_vs_evil", SpellDescriptor.Good);
+        // The Magic Circle ids are magic_circle_against_*: the old "magic_circle_vs_*" literals named no spell, so the four
+        // circles had no alignment descriptor (PHB p.249-250; SPL-035, batch 15 step 5).
+        SetDescriptor(SpellNames.MAGIC_CIRCLE_AGAINST_EVIL, SpellDescriptor.Good);
         SetDescriptor("dispel_evil", SpellDescriptor.Good);
         SetDescriptor("holy_aura", SpellDescriptor.Good);
         SetDescriptor("holy_word", SpellDescriptor.Good);
@@ -216,14 +219,14 @@ public static partial class SpellDatabase
         SetDescriptor("blasphemy", SpellDescriptor.Evil);
         // Fix: Protection from Good has [Evil] descriptor per PHB
         SetDescriptor(SpellNames.PROTECTION_FROM_GOOD, SpellDescriptor.Evil);
-        SetDescriptor("magic_circle_vs_good", SpellDescriptor.Evil);
+        SetDescriptor(SpellNames.MAGIC_CIRCLE_AGAINST_GOOD, SpellDescriptor.Evil);
         SetDescriptor("dispel_good", SpellDescriptor.Evil);
 
         // === [Lawful] descriptor spells ===
         SetDescriptor("order_wrath", SpellDescriptor.Lawful);
         SetDescriptor("orders_wrath", SpellDescriptor.Lawful);
         SetDescriptor(SpellNames.PROTECTION_FROM_CHAOS, SpellDescriptor.Lawful);
-        SetDescriptor("magic_circle_vs_chaos", SpellDescriptor.Lawful);
+        SetDescriptor(SpellNames.MAGIC_CIRCLE_AGAINST_CHAOS, SpellDescriptor.Lawful);
         SetDescriptor("dispel_chaos", SpellDescriptor.Lawful);
         SetDescriptor("shield_of_law", SpellDescriptor.Lawful);
         SetDescriptor("dictum", SpellDescriptor.Lawful);
@@ -231,7 +234,7 @@ public static partial class SpellDatabase
         // === [Chaotic] descriptor spells ===
         SetDescriptor(SpellNames.CHAOS_HAMMER, SpellDescriptor.Chaotic);
         SetDescriptor(SpellNames.PROTECTION_FROM_LAW, SpellDescriptor.Chaotic);
-        SetDescriptor("magic_circle_vs_law", SpellDescriptor.Chaotic);
+        SetDescriptor(SpellNames.MAGIC_CIRCLE_AGAINST_LAW, SpellDescriptor.Chaotic);
         SetDescriptor("dispel_law", SpellDescriptor.Chaotic);
         SetDescriptor("cloak_of_chaos", SpellDescriptor.Chaotic);
         SetDescriptor("word_of_chaos", SpellDescriptor.Chaotic);
@@ -306,15 +309,31 @@ public static partial class SpellDatabase
                 annotated++;
         }
         Debug.Log($"[SpellDatabase] Annotated {annotated} spells with descriptors.");
+        if (_unregisteredDescriptorIds.Count > 0)
+            Debug.Log($"[SpellDatabase] {_unregisteredDescriptorIds.Count} descriptor ids name no registered spell (not built yet): {string.Join(", ", _unregisteredDescriptorIds)}.");
     }
 
-    /// <summary>Add a descriptor to a spell by ID (safe — no-op if spell doesn't exist).</summary>
+    private static readonly List<string> _unregisteredDescriptorIds = new List<string>();
+
+    /// <summary>
+    /// The ids AnnotateSpellDescriptors names that no registered spell has (spells not built yet), so a misspelt id shows
+    /// here instead of being skipped silently (SPL-035: the Magic Circle literals named no spell; pinned by
+    /// Tests.Combat.MagicCircleRulesTests).
+    /// </summary>
+    internal static IReadOnlyList<string> UnregisteredDescriptorIds
+    {
+        get { Init(); return _unregisteredDescriptorIds; }
+    }
+
+    /// <summary>Add a descriptor to a spell by ID or alias; an id with no registered spell is listed in <see cref="UnregisteredDescriptorIds"/>.</summary>
     private static void SetDescriptor(string spellId, SpellDescriptor descriptor)
     {
         if (string.IsNullOrEmpty(spellId)) return;
-        if (_spells.TryGetValue(spellId, out SpellData spell))
+        if (_spells.TryGetValue(spellId, out SpellData spell)
+            || (_spellAliases.TryGetValue(spellId, out string canonical) && _spells.TryGetValue(canonical, out spell)))
             spell.Descriptors |= descriptor;
-        // Silently skip if spell doesn't exist — some may not be implemented yet
+        else if (!_unregisteredDescriptorIds.Contains(spellId))
+            _unregisteredDescriptorIds.Add(spellId);
     }
 
     /// <summary>Get a spell by ID. Returns null if not found.</summary>

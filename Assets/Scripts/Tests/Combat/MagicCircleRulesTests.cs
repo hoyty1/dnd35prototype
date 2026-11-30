@@ -209,6 +209,36 @@ public static class MagicCircleRulesTests
             "MC vs Law: Abjuration [Chaotic]", $"got {law.School}");
         if (chaos != null) Assert(chaos.School.Contains("Abjuration") && chaos.School.Contains("Lawful"),
             "MC vs Chaos: Abjuration [Lawful]", $"got {chaos.School}");
+
+        // SPL-035 (batch 15 step 5): the descriptors themselves, which the alignment domains' +1 caster level and the
+        // cleric's alignment ban read (PHB p.249-250, p.32); the old "magic_circle_vs_*" ids named no spell.
+        if (evil != null) Assert(evil.HasDescriptor(SpellDescriptor.Good) && !evil.HasDescriptor(SpellDescriptor.Evil),
+            "MC vs Evil has the [Good] descriptor", $"got {evil.Descriptors}");
+        if (good != null) Assert(good.HasDescriptor(SpellDescriptor.Evil) && !good.HasDescriptor(SpellDescriptor.Good),
+            "MC vs Good has the [Evil] descriptor", $"got {good.Descriptors}");
+        if (law != null) Assert(law.HasDescriptor(SpellDescriptor.Chaotic) && !law.HasDescriptor(SpellDescriptor.Lawful),
+            "MC vs Law has the [Chaotic] descriptor", $"got {law.Descriptors}");
+        if (chaos != null) Assert(chaos.HasDescriptor(SpellDescriptor.Lawful) && !chaos.HasDescriptor(SpellDescriptor.Chaotic),
+            "MC vs Chaos has the [Lawful] descriptor", $"got {chaos.Descriptors}");
+
+        // Every descriptor id that names no registered spell is listed, and none of them is a registered spell under any
+        // spelling the database resolves (the silent skip that hid SPL-035).
+        IReadOnlyList<string> unregistered = SpellDatabase.UnregisteredDescriptorIds;
+        bool anyResolves = false;
+        string resolving = "";
+        for (int i = 0; i < unregistered.Count; i++)
+        {
+            if (SpellDatabase.GetSpell(unregistered[i]) != null)
+            {
+                anyResolves = true;
+                resolving += unregistered[i] + " ";
+            }
+        }
+        Assert(!anyResolves, "No unregistered descriptor id resolves to a spell", resolving);
+        var listed = new List<string>(unregistered);
+        Assert(!listed.Contains(SpellNames.MAGIC_CIRCLE_AGAINST_EVIL) && !listed.Contains(SpellNames.MAGIC_CIRCLE_AGAINST_GOOD)
+               && !listed.Contains(SpellNames.MAGIC_CIRCLE_AGAINST_LAW) && !listed.Contains(SpellNames.MAGIC_CIRCLE_AGAINST_CHAOS),
+            "The Magic Circle descriptor ids name registered spells", string.Join(", ", unregistered));
     }
 
     private static void TestClassAvailability()

@@ -578,9 +578,9 @@ namespace Tests.Scenarios
         /// <summary>
         /// A Ui area cast resolved by one of the area handlers that used to show its own log and pace the turn
         /// (ResolveSleepSpell; batch 11 step 9 moved that into the cast core's FinishAreaCast). A wizard 1 (Ui) casts Sleep
-        /// (PHB p.280: 4d4 HD of creatures, those with 4 HD or less, lowest first, in a 10-ft-radius burst; Will negates)
-        /// centred on g1; g1 and g2, goblins of 1 HD, are in the burst. Every d4 is 4 (a 16 HD pool); g1 fails its Will
-        /// save and falls asleep, g2 makes it. The cast spends the 1st-level slot, logs one Sleep result, and the turn goes
+        /// (PHB p.280: 4 HD of creatures, lowest first, in a 10-ft-radius burst; Will negates; a 4d4 pool until batch 15
+        /// step 5, SPL-178) centred on g1; g1 and g2, goblins of 1 HD, are in the burst; g1 fails its Will save and falls
+        /// asleep, g2 makes it. The cast spends the 1st-level slot, logs one Sleep result, and the turn goes
         /// on (the step settles at the action menu); the fight is not over (g2 is awake). Sleep's casting time is 1 round
         /// (PHB p.280), a full-round action (PHB p.174): since batch 11 step 12 the data says so and the cast core's Cost
         /// stage charges it, so no action is left (SPL-162; the effect still comes in the casting turn, SPL-164).
@@ -596,7 +596,6 @@ namespace Tests.Scenarios
                 .Tweak("wizard", c => Prepare(c, 1, SpellNames.SLEEP))
                 .Tweak("g1", Fails).Tweak("g2", Saves)
                 .Initiative("wizard", "g1", "g2")
-                .Force(4, 4, null, -1)
                 .Turn("wizard", 1,
                     Step.Assert("record", ctx => { RecordSlots(ctx, "wizard"); return true; }),
                     Step.Cast(SpellNames.SLEEP, "g1"),
@@ -638,7 +637,6 @@ namespace Tests.Scenarios
                 .Tweak("wizard", c => AddWizardSlot(c, 5, SpellNames.SLEEP, quicken))
                 .Tweak("g1", Fails).Tweak("g2", Fails)
                 .Initiative("wizard", "g1", "g2")
-                .Force(4, 4, null, -1)
                 .Turn("wizard", 1,
                     Step.Cast(SpellNames.SLEEP, "g1", quicken))
                 .Expect("Both goblins fall asleep (PHB p.280)", Expect.All(
@@ -4820,8 +4818,8 @@ namespace Tests.Scenarios
         /// <summary>
         /// Batch 11 step 18 (SPL-122): the Sleep handler's spell resistance check is the one rule, d20 + the cast's caster
         /// level + Spell Penetration (PHB p.177, p.100), through CastContext.RollSpellResistance. A Ui wizard 1 with Spell
-        /// Penetration casts Sleep (PHB p.280; spell resistance yes) on two goblins of 1 HD that fail every save; every d4
-        /// is 4 (a 16 HD pool) and each SR d20 (label "Sleep SR check") is 10, so the check is 10 + 1 + 2 = 13. g1 has SR 13
+        /// Penetration casts Sleep (PHB p.280; spell resistance yes) on two goblins of 1 HD that fail every save (2 of the
+        /// pool's 4 HD, batch 15 step 5) and each SR d20 (label "Sleep SR check") is 10, so the check is 10 + 1 + 2 = 13. g1 has SR 13
         /// and is overcome (13 meets it), g2 has SR 14 and is not; without Spell Penetration (11) both would resist. The
         /// blocked line names the feat's +2.
         /// </summary>
@@ -4837,7 +4835,6 @@ namespace Tests.Scenarios
                 .Tweak("g1", c => { Fails(c); c.Stats.SpellResistance = 13; })
                 .Tweak("g2", c => { Fails(c); c.Stats.SpellResistance = 14; })
                 .Initiative("wizard", "g1", "g2")
-                .Force(4, 4, null, -1)
                 .Force(20, 10, "Sleep SR check", -1)
                 .Turn("wizard", 1,
                     Step.Cast(SpellNames.SLEEP, "g1"),

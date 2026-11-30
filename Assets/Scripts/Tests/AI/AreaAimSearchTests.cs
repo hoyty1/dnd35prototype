@@ -23,7 +23,10 @@ namespace Tests.AI
 /// the hero alone. No worthwhile aim: a 5-ft. burst at a hero between two allies takes an ally from every origin.</item>
 /// <item>Prayer (PHB p.264) is aimed like Bless from the caster's corners: every ally and foe in it counts.</item>
 /// <item>A beneficial burst centred on the caster (Bless's filter, allies only) counts the allies it helps, never an enemy.</item>
-/// <item>Sleep (PHB p.280) affects no creature of 5 or more Hit Dice, so a 5th-level hero is worth nothing.</item>
+/// <item>Sleep (PHB p.280) affects no creature of 5 or more Hit Dice, so a 5th-level hero is worth nothing. Its aim
+/// counts only the creatures its 4 HD pool takes (SleepRules, the cast's rule; batch 15 step 5): of a cluster of three
+/// 3 HD heroes and a pair of 1 HD heroes, the pair is worth more (2 to 1); an elf hero (immune to sleep effects) is
+/// neither counted nor charged, so a burst on it and three 1 HD heroes is worth 3.</item>
 /// <item>A spell with no judged value (a wall) has no aims; the search scores at most 200 aims.</item>
 /// <item>The AI decider cannot fill a wall's ends, a swarm's square or Grease on an object (ICastDecider.CanFill).</item>
 /// </list>
@@ -274,6 +277,41 @@ public static class AreaAimSearchTests
         CharacterController high = Make(made, "Veteran Hero", CharacterTeam.Player, 30, 12, level: 5);
         Assert(sleep != null && AreaAimSearch.WouldAffect(sleep, low) && !AreaAimSearch.WouldAffect(sleep, high),
             "Sleep affects a 1-HD hero but not a 5-HD one (PHB p.280: 4 HD or fewer)");
+        Clear(made);
+
+        // The pool decides the value: three 3 HD heroes (the pool takes one) against two 1 HD heroes (it takes both).
+        AreaAimSearch.ClearCache();
+        CharacterController wizard = Make(made, "Pool Wizard", CharacterTeam.Enemy, 20, 15);
+        var all = new List<CharacterController> { wizard };
+        all.Add(Make(made, "Tough Hero A", CharacterTeam.Player, 20, 8, level: 3));
+        all.Add(Make(made, "Tough Hero B", CharacterTeam.Player, 21, 8, level: 3));
+        all.Add(Make(made, "Tough Hero C", CharacterTeam.Player, 20, 9, level: 3));
+        CharacterController weakA = Make(made, "Weak Hero A", CharacterTeam.Player, 20, 21, level: 1);
+        CharacterController weakB = Make(made, "Weak Hero B", CharacterTeam.Player, 21, 21, level: 1);
+        all.Add(weakA);
+        all.Add(weakB);
+        AreaPlacement best = AreaAimSearch.FindBest(sleep, wizard, all, null);
+        Assert(best != null && best.EnemiesHit == 2 && AoESystem.IsCreatureInCells(best.Cells, weakA) && AoESystem.IsCreatureInCells(best.Cells, weakB),
+            "Sleep's aim counts only what its 4 HD pool takes: the two 1 HD heroes (2) over the three 3 HD heroes (1)",
+            best != null ? best.ToString() : "none");
+        Clear(made);
+
+        // An elf (immune to sleep effects, PHB p.15) is neither counted nor charged to the pool, as in the cast.
+        AreaAimSearch.ClearCache();
+        wizard = Make(made, "Elf Wizard", CharacterTeam.Enemy, 20, 15);
+        CharacterController elf = Make(made, "Elf Hero", CharacterTeam.Player, 20, 20, level: 1);
+        elf.Stats.Race = RaceDatabase.GetRace("Elf");
+        all = new List<CharacterController>
+        {
+            wizard, elf,
+            Make(made, "Plain Hero A", CharacterTeam.Player, 21, 20, level: 1),
+            Make(made, "Plain Hero B", CharacterTeam.Player, 20, 21, level: 1),
+            Make(made, "Plain Hero C", CharacterTeam.Player, 21, 21, level: 1)
+        };
+        best = AreaAimSearch.FindBest(sleep, wizard, all, null);
+        Assert(!AreaAimSearch.WouldAffect(sleep, elf) && best != null && best.EnemiesHit == 3,
+            "An elf hero in the burst is not affected and takes no Hit Dice: the three 1 HD heroes count 3",
+            best != null ? best.ToString() : "none");
         Clear(made);
     }
 

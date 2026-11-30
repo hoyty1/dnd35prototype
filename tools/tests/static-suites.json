@@ -286,11 +286,11 @@
       "needs": "play",
       "skip": "",
       "expectThrow": "",
-      "passed": 26,
+      "passed": 28,
       "failed": 0,
       "flakyFailures": 0,
       "knownFailures": [],
-      "notes": "Batch 11 step 25 (2026-10-16, npc-area-casting; AI-001 area half): the AI's area aim (AreaAimSearch) on fixed layouts with no grid: the scores of a 5-ft. burst's origins among three heroes and the caster's ally (enemies less twice the allies) and the chosen origin +(10,11), the same twice; the best 10-ft. cone takes both heroes and spares the kobold, deterministically; a 60-ft. line through two heroes; a 20-ft. burst at a hero with the ally beside it originates on the hero's far side (+(10,37)) and spares the ally, and no worthwhile 5-ft. burst at a hero between two allies (step 25 review: origins wherever the area reaches the aimed square); Prayer aimed from the caster's corners, counting allies and foes (the review routed Prayer like the PC); a beneficial self-centred burst (allies only) counts the allies it helps; Sleep's 4 HD limit (PHB p.280); no aims for a wall, at most 200 aims; the AI decider's capability (no wall ends, no swarm square, no Grease on an object). Play mode (CharacterController.Init, TST-009). Added 2026-10-16."
+      "notes": "Batch 11 step 25 (2026-10-16, npc-area-casting; AI-001 area half): the AI's area aim (AreaAimSearch) on fixed layouts with no grid: the scores of a 5-ft. burst's origins among three heroes and the caster's ally (enemies less twice the allies) and the chosen origin +(10,11), the same twice; the best 10-ft. cone takes both heroes and spares the kobold, deterministically; a 60-ft. line through two heroes; a 20-ft. burst at a hero with the ally beside it originates on the hero's far side (+(10,37)) and spares the ally, and no worthwhile 5-ft. burst at a hero between two allies (step 25 review: origins wherever the area reaches the aimed square); Prayer aimed from the caster's corners, counting allies and foes (the review routed Prayer like the PC); a beneficial self-centred burst (allies only) counts the allies it helps; Sleep's 4 HD limit (PHB p.280); no aims for a wall, at most 200 aims; the AI decider's capability (no wall ends, no swarm square, no Grease on an object). Play mode (CharacterController.Init, TST-009). Added 2026-10-16. Batch 15 step 5 review (2026-11-30): +2, Sleep's aim counts only what its 4 HD pool takes (two 1 HD heroes over three 3 HD heroes) and an elf hero is neither counted nor charged (SleepRules.IsPoolCandidate); 28."
     },
     {
       "type": "Tests.Character.BonusStackingRulesTests",
@@ -1308,7 +1308,7 @@
       "needs": "play",
       "skip": "",
       "expectThrow": "",
-      "passed": 105,
+      "passed": 111,
       "failed": 2,
       "flakyFailures": 1,
       "knownFailures": [
@@ -1317,7 +1317,7 @@
           "issue": "TST-007"
         }
       ],
-      "notes": "TST-007: the suite registers its summon on its own GameManager, but the attack asks GameManager.Instance. The 1 tolerated failure is \"MC vs Evil: summoned blocked attack is treated as miss\" (TST-031): it depends on the attack roll (failed with 54 of 67 seeds, including the baseline seed). Any other unlisted failure here is a regression, even if the verdict stays OK."
+      "notes": "TST-007: the suite registers its summon on its own GameManager, but the attack asks GameManager.Instance. The 1 tolerated failure is \"MC vs Evil: summoned blocked attack is treated as miss\" (TST-031): it depends on the attack roll (failed with 54 of 67 seeds, including the baseline seed). Any other unlisted failure here is a regression, even if the verdict stays OK. Batch 15 step 5 (2026-11-30, SPL-035): the four Magic Circle ids carry their alignment descriptors (against Chaos [Lawful], Evil [Good], Good [Evil], Law [Chaotic], PHB p.249-250) and no descriptor id that fails to register resolves to a spell; 111 passed (105 before), 111/113 (20261130T094108Z-play)."
     },
     {
       "type": "Tests.Combat.MediumConditionRulesTests",
@@ -2368,6 +2368,17 @@
       "flakyFailures": 0,
       "knownFailures": [],
       "notes": "Batch 15 step 4 (2026-11-30, SPL-008, SPL-099, SPL-100, SPL-105): a spell's level is its casting class's (R5): a bard 7 knows and casts See Invisibility at 3rd, a sorcerer 8 Bestow Curse at 4th, a wizard 7 keeps Bestow Curse and Contagion at 4th; the class levels of Flame Strike, Acid Fog, Plane Shift, Heal, True Seeing and Mislead and the SPL-105 spells' druid, ranger and arcane entries (PHB chapter 11); the cleric 5 list without them, Magic Stone kept, Blindness/Deafness at 3rd; the druid 7 list; a lower spell in a higher slot accepted and cast from it, a higher one refused (R4, PHB p.178), an extended Magic Missile in a 3rd-level slot; the Quick Start cleric's Aid and wizard's Blur (DC9); after the review a Fireball in a 4th-level slot still cast after Int falls from 14 to 13 (the key score tests the prepared-as level, PHB p.178) and a Bless in a 2nd-level slot converted at 1st level by the PC and AI tests alike (PHB p.32); 99/99 (20261130T091831Z-play)."
+    },
+    {
+      "type": "Tests.Magic.SleepRulesTests",
+      "needs": "either",
+      "skip": "",
+      "expectThrow": "",
+      "passed": 75,
+      "failed": 0,
+      "flakyFailures": 0,
+      "knownFailures": [],
+      "notes": "Batch 15 step 5 (2026-11-30, SPL-178, SPL-196, SPL-021, SPL-266, SPL-267): SleepRules, the Hit Dice pool of Sleep (a fixed 4 HD, PHB p.280) and Deep Slumber (10 HD, PHB p.217): the fewest Hit Dice first, equal Hit Dice by the count from the point of origin (not the caster), Hit Dice that cannot pay for the next creature wasted, exact ties in the area's order (delegated RAW reading, RULES_COVERAGE 4.1), less than 1 HD costs 1 (CRE-066); and Summon Monster I-IV data (not placeholders, Close range, dismissible, full-round, no save or SR, Brd/Clr/Sor/Wiz at their level, PHB p.285-286); 64/64 in edit and Play (20261130T094108Z-play). Step 5 review (2026-11-30): exact ties go by the creature's square, lower row then column, then the input order (TestExactTieBySquare, +3), and SleepRules.IsPoolCandidate (an elf, immune to sleep effects, is no candidate and costs no Hit Dice; 5 HD too many for Sleep, not for Deep Slumber; the dead are none; TestPoolCandidates, +8); 75/75."
     }
   ]
 }

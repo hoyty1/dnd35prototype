@@ -318,7 +318,7 @@ public static partial class SpellDatabase
                 {
                     SpellId = SpellNames.SLEEP,
                     Name = "Sleep",
-                    Description = "Enchantment (Compulsion) [Mind-Affecting]. A 10-ft radius burst affects creatures with lowest HD first from a 4d4 HD pool. Only creatures with 4 HD or less are affected. Will negates. Duration 1 min/level. SR: Yes. Components: V, S, M (sand/rose petals/cricket). PHB p.280",
+                    Description = "Enchantment (Compulsion) [Mind-Affecting]. A 10-ft radius burst affects 4 HD of creatures, lowest HD first, ties nearest the point of origin first; HD that cannot pay for the next creature are wasted. Will negates. Duration 1 min/level. SR: Yes. Components: V, S, M (sand/rose petals/cricket). PHB p.280",
                     SpellLevel = 1,
                     School = "Enchantment",
                     ClassList = new[] { "Wizard", "Sorcerer" },
@@ -734,50 +734,98 @@ public static partial class SpellDatabase
                     PlaceholderReason = "[PLACEHOLDER - Ally monitoring not implemented]"
                 });
 
+        // ──────────────────────────────────────────────────────────────
+        // SUMMON MONSTER I  (PHB p.285-286)
+        // Conjuration (Summoning) [see text]
+        // Level: Brd 1, Clr 1, Sor/Wiz 1
+        // Components: V, S, F/DF (a tiny bag and a small candle)
+        // Casting Time: 1 round
+        // Range: Close (25 ft. + 5 ft./2 levels)
+        // Effect: One summoned creature
+        // Duration: 1 round/level (D)
+        // Saving Throw: None
+        // Spell Resistance: No
+        // Batch 15 step 5 (SPL-021): summoning has worked since the cast core's Summon resolve (batch 11 step 10), so the
+        // stale placeholder flag is gone; the range is Close, not a fixed 5 squares, and the Bard entry is added.
+        // ──────────────────────────────────────────────────────────────
         Register(new SpellData
                 {
                     SpellId = SpellNames.SUMMON_MONSTER_1,
                     Name = "Summon Monster I",
-                    Description = "Calls a creature to fight for you. Duration 1 round/level. PHB p.285",
-                    SpellLevel = 1, School = "Conjuration",
-                    ClassList = new[] { "Wizard", "Cleric" },
+                    Description = "Conjuration (Summoning). Summons an extraplanar creature from the Summon Monster I list to fight for you. "
+                        + "Duration 1 round/level (D). Components: V, S, F/DF. PHB p.285",
+                    SpellLevel = 1,
+                    School = "Conjuration (Summoning)",
+                    AvailableFor = new List<SpellAvailability>
+                    {
+                        new SpellAvailability("Bard", 1),
+                        new SpellAvailability("Cleric", 1),
+                        new SpellAvailability("Sorcerer", 1),
+                        new SpellAvailability("Wizard", 1)
+                    },
                     TargetType = SpellTargetType.Self,
-                    RangeSquares = 5,
+                    RangeCategory = SpellRangeCategory.Close,
                     EffectType = SpellEffectType.Buff,
                     BuffDurationRounds = 3,
                     DurationType = DurationType.Rounds,
                     DurationValue = 1,
                     DurationScalesWithLevel = true, // PHB p.285: 1 round/level
+                    IsDismissible = true,
+                    AllowsSavingThrow = false,
+                    SavingThrowType = "None",
+                    SpellResistanceApplies = false,
                     ActionType = SpellActionType.FullRound,
                     ProvokesAoO = true,
-                    IsPlaceholder = true,
-                    PlaceholderReason = "[PLACEHOLDER - Summoning not implemented]"
+                    HasVerbalComponent = true,
+                    HasSomaticComponent = true,
+                    IsPlaceholder = false
                 });
 
+        // ──────────────────────────────────────────────────────────────
+        // SUMMON MONSTER II  (PHB p.286)
+        // Conjuration (Summoning) [see text for summon monster I]
+        // Level: Brd 2, Clr 2, Sor/Wiz 2
+        // As summon monster I: Close range, 1 round/level (D); one creature from the 2nd-level list, or 1d3 from the
+        // 1st-level list. Batch 15 step 5 (SPL-021): unflagged, Close range, the Bard entry added.
+        // ──────────────────────────────────────────────────────────────
         Register(new SpellData
                 {
                     SpellId = SpellNames.SUMMON_MONSTER_2,
                     Name = "Summon Monster II",
-                    Description = "Calls creature to fight for you. Duration 1 round/level. PHB p.286",
-                    SpellLevel = 2, School = "Conjuration",
-                    ClassList = new[] { "Wizard" },
+                    Description = "Conjuration (Summoning). Summons an extraplanar creature to fight for you. "
+                        + "Choose from the Summon Monster II list, or 1d3 from the SM I list. "
+                        + "Duration 1 round/level (D). Components: V, S, F/DF. PHB p.286",
+                    SpellLevel = 2,
+                    School = "Conjuration (Summoning)",
+                    AvailableFor = new List<SpellAvailability>
+                    {
+                        new SpellAvailability("Bard", 2),
+                        new SpellAvailability("Cleric", 2),
+                        new SpellAvailability("Sorcerer", 2),
+                        new SpellAvailability("Wizard", 2)
+                    },
                     TargetType = SpellTargetType.Self,
-                    RangeSquares = 5,
+                    RangeCategory = SpellRangeCategory.Close,
                     EffectType = SpellEffectType.Buff,
                     BuffDurationRounds = 3,
                     DurationType = DurationType.Rounds,
                     DurationValue = 1,
                     DurationScalesWithLevel = true, // PHB p.286: 1 round/level
+                    IsDismissible = true,
+                    AllowsSavingThrow = false,
+                    SavingThrowType = "None",
+                    SpellResistanceApplies = false,
                     ActionType = SpellActionType.FullRound,
                     ProvokesAoO = true,
-                    IsPlaceholder = true,
-                    PlaceholderReason = "[PLACEHOLDER - Summoning not implemented]"
+                    HasVerbalComponent = true,
+                    HasSomaticComponent = true,
+                    IsPlaceholder = false
                 });
 
         // ──────────────────────────────────────────────────────────────
         // SUMMON MONSTER III  (PHB p.286)
         // Conjuration (Summoning) [see text]
-        // Level: Clr 3, Sor/Wiz 3
+        // Level: Brd 3, Clr 3, Sor/Wiz 3
         // Components: V, S, F/DF (a tiny bag and a small candle)
         // Casting Time: 1 round
         // Range: Close (25 ft. + 5 ft./2 levels)
@@ -798,6 +846,7 @@ public static partial class SpellDatabase
                     School = "Conjuration (Summoning)",
                     AvailableFor = new List<SpellAvailability>
                     {
+                        new SpellAvailability("Bard", 3), // SPL-266, batch 15 step 5
                         new SpellAvailability("Cleric", 3),
                         new SpellAvailability("Sorcerer", 3),
                         new SpellAvailability("Wizard", 3)
@@ -823,7 +872,7 @@ public static partial class SpellDatabase
         // ──────────────────────────────────────────────────────────────
         // SUMMON MONSTER IV  (PHB p.286)
         // Conjuration (Summoning) [see text]
-        // Level: Clr 4, Sor/Wiz 4
+        // Level: Brd 4, Clr 4, Sor/Wiz 4
         // Components: V, S, F/DF (a tiny bag and a small candle)
         // Casting Time: 1 round
         // Range: Close (25 ft. + 5 ft./2 levels)
@@ -845,6 +894,7 @@ public static partial class SpellDatabase
                     School = "Conjuration (Summoning)",
                     AvailableFor = new List<SpellAvailability>
                     {
+                        new SpellAvailability("Bard", 4), // SPL-267, batch 15 step 5
                         new SpellAvailability("Cleric", 4),
                         new SpellAvailability("Sorcerer", 4),
                         new SpellAvailability("Wizard", 4)

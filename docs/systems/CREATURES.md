@@ -232,10 +232,10 @@ The flow, spawn pipeline and lifecycle are covered in the architecture part. In 
 
 | Spell | Data | List size (code / PHB) | Missing vs PHB list |
 |---|---|---|---|
-| Summon Monster I | `IsPlaceholder = true`, fixed range 5 squares, Wizard and Cleric, EffectType Buff | 12 / 14 | celestial porpoise, fiendish octopus (octopus exists) |
-| Summon Monster II | `IsPlaceholder = true`, range 5, ClassList Wizard only, Buff | 10 / 12 | fiendish squid, fiendish Medium shark. The code uses a Large monstrous scorpion where the PHB lists Medium (as recalled) |
-| Summon Monster III | Close range, Buff | 19 / 19 | none (Small elementals count as 4) |
-| Summon Monster IV | Close range, Buff | 21 / 22 | fiendish Large shark (large_shark exists). The 10 mephits count separately |
+| Summon Monster I | Close range, dismissible, Bard, Cleric, Sorcerer and Wizard 1 (batch 15 step 5, 2026-11-30, SPL-021), EffectType Buff | 12 / 14 | celestial porpoise, fiendish octopus (octopus exists) |
+| Summon Monster II | Close range, dismissible, Bard, Cleric, Sorcerer and Wizard 2 (batch 15 step 5), Buff | 10 / 12 | fiendish squid, fiendish Medium shark. The code uses a Large monstrous scorpion where the PHB lists Medium (as recalled) |
+| Summon Monster III | Close range, Buff; Bard 3 since batch 15 step 5 (SPL-266) | 19 / 19 | none (Small elementals count as 4) |
+| Summon Monster IV | Close range, Buff; Bard 4 since batch 15 step 5 (SPL-267) | 21 / 22 | fiendish Large shark (large_shark exists). The 10 mephits count separately |
 | Summon Monster V-IX | none | V is an empty list | everything (CRE-019) |
 | Summon Nature's Ally I | Druid 1, Ranger 1; EffectType Summon | 7 / 8 | porpoise |
 | Summon Nature's Ally II | Druid only | 11 / 13 | Medium shark, squid |

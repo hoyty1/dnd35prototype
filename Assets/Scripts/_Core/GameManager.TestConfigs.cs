@@ -1643,7 +1643,7 @@ public partial class GameManager
             spellComp.Init(PC1.Stats);
         }
 
-        CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("💤", "Sleep Spell Test: Cast Sleep on clustered enemies to validate 4d4 HD pool, lowest-HD-first, 4 HD cap, and wake conditions."));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("💤", "Sleep Spell Test: Cast Sleep on clustered enemies to validate the 4 HD pool, lowest-HD-first, ties nearest the point of origin, and wake conditions."));
         CombatUI?.ShowCombatLog(CombatLogHelper.Info("", "   Use Aid Another → Wake Sleeping Ally to test manual wake action."));
     }
 

@@ -3114,7 +3114,8 @@ public partial class GameManager
     }
 
     /// <summary>
-    /// Resolve Sleep (PHB p.280) over the area's creatures.
+    /// Resolve Sleep (PHB p.280) over the area's creatures: a pool of 4 Hit Dice (no die; SPL-178), the fewest Hit Dice
+    /// first, ties by the count from the point of origin (SPL-196), through SleepRules, the rule the AI's aim reads too.
     /// Returns the cast's log (null for no caster or spell); since batch 11 step 9 the cast core shows it, refreshes the
     /// UI, runs the combat-end check and paces the turn (FinishAreaCast), and the area handler registry calls this.
     /// </summary>
@@ -3125,42 +3126,27 @@ public partial class GameManager
 
         int casterLevel = SpellCastingHelper.GetBaseCasterLevel(caster);
         int saveDc = GetSpellSaveDC(caster, ctx.Request.Spell);
-        int hdPool = DiceService.RollMultiple(4, 4, "Sleep HD pool 4d4"); // 4d4
+        int hdPool = SleepRules.SleepHitDicePool; // PHB p.280: 4 HD (batch 15 step 5; it was 4d4 until then, SPL-178)
         int sleepRounds = SpellCastingHelper.CalculateDuration(ctx.Request.Spell, casterLevel);
 
         List<CharacterController> candidates = new List<CharacterController>();
         for (int i = 0; i < targets.Count; i++)
         {
             CharacterController target = targets[i];
-            if (target == null || target.Stats == null || target.Stats.IsDead)
-                continue;
-            if (IsImmuneToSleepEffects(target))
-                continue;
-
-            int targetHd = Mathf.Max(1, TeamUtility.GetHitDice(target));
-            if (targetHd > 4)
+            // Alive, not immune to sleep effects, and of no more Hit Dice than the whole pool (PHB p.280; SleepRules,
+            // the AI's aim reads the same test).
+            if (!SleepRules.IsPoolCandidate(target, hdPool))
                 continue;
 
             candidates.Add(target);
         }
 
-        candidates.Sort((a, b) =>
-        {
-            int aHd = TeamUtility.GetHitDice(a);
-            int bHd = TeamUtility.GetHitDice(b);
-            int hdCompare = aHd.CompareTo(bHd);
-            if (hdCompare != 0)
-                return hdCompare;
-
-            int distA = SquareGridUtils.GetDistance(caster.GridPosition, a.GridPosition);
-            int distB = SquareGridUtils.GetDistance(caster.GridPosition, b.GridPosition);
-            return distA.CompareTo(distB);
-        });
+        candidates = SleepRules.InPoolOrder(candidates, ctx.Request.Aim.AreaOrigin, caster.GridPosition);
 
         var logBuilder = new System.Text.StringBuilder();
         logBuilder.AppendLine("═══════════════════════════════════");
         logBuilder.AppendLine($"✨ {caster.Stats.CharacterName} casts Sleep! (10-ft burst)");
-        logBuilder.AppendLine($"  HD Pool: {hdPool} (4d4) | Duration: {sleepRounds} rounds | Will DC {saveDc}");
+        logBuilder.AppendLine($"  HD Pool: {hdPool} HD | Duration: {sleepRounds} rounds | Will DC {saveDc}");
         logBuilder.AppendLine($"  Candidates: {candidates.Count} in area ({aoeCells.Count} squares)");
         logBuilder.AppendLine();
 
@@ -3170,7 +3156,7 @@ public partial class GameManager
         for (int i = 0; i < candidates.Count; i++)
         {
             CharacterController target = candidates[i];
-            int targetHd = Mathf.Max(1, TeamUtility.GetHitDice(target));
+            int targetHd = SleepRules.PoolCost(target);
             if (targetHd > remainingPool)
             {
                 logBuilder.AppendLine($"  • {target.Stats.CharacterName} ({targetHd} HD) exceeds remaining pool ({remainingPool}) — skipped.");
@@ -3214,8 +3200,8 @@ public partial class GameManager
 
     /// <summary>
     /// Resolve Deep Slumber spell (PHB p.217).
-    /// As Sleep, but affects up to 10 HD of creatures (no per-creature HD cap).
-    /// Lowest HD creatures affected first; Will negates; SR applies.
+    /// As Sleep, but affects up to 10 HD of creatures (no per-creature HD cap but the pool's).
+    /// Lowest HD creatures affected first, ties by the count from the point of origin (SleepRules); Will negates; SR applies.
     /// Returns the cast's log (null for no caster or spell); since batch 11 step 9 the cast core shows it, refreshes the
     /// UI, runs the combat-end check and paces the turn (FinishAreaCast), and the area handler registry calls this.
     /// </summary>
@@ -3226,35 +3212,21 @@ public partial class GameManager
 
         int casterLevel = SpellCastingHelper.GetBaseCasterLevel(caster);
         int saveDc = GetSpellSaveDC(caster, ctx.Request.Spell);
-        int hdPool = 10; // Deep Slumber: flat 10 HD (no dice roll, unlike Sleep's 4d4)
+        int hdPool = SleepRules.DeepSlumberHitDicePool; // PHB p.217: 10 HD
         int sleepRounds = SpellCastingHelper.CalculateDuration(ctx.Request.Spell, casterLevel);
 
-        // Gather eligible candidates — Deep Slumber has no per-creature HD cap (unlike Sleep's 4 HD limit)
+        // Alive, not immune to sleep effects, and of no more Hit Dice than the whole pool (as Sleep; SleepRules).
         List<CharacterController> candidates = new List<CharacterController>();
         for (int i = 0; i < targets.Count; i++)
         {
             CharacterController target = targets[i];
-            if (target == null || target.Stats == null || target.Stats.IsDead)
+            if (!SleepRules.IsPoolCandidate(target, hdPool))
                 continue;
-            if (IsImmuneToSleepEffects(target))
-                continue;
-            // No per-creature HD cap for Deep Slumber (unlike Sleep which skips > 4 HD)
             candidates.Add(target);
         }
 
-        // Sort by HD ascending (lowest first), then by distance from caster
-        candidates.Sort((a, b) =>
-        {
-            int aHd = TeamUtility.GetHitDice(a);
-            int bHd = TeamUtility.GetHitDice(b);
-            int hdCompare = aHd.CompareTo(bHd);
-            if (hdCompare != 0)
-                return hdCompare;
-
-            int distA = SquareGridUtils.GetDistance(caster.GridPosition, a.GridPosition);
-            int distB = SquareGridUtils.GetDistance(caster.GridPosition, b.GridPosition);
-            return distA.CompareTo(distB);
-        });
+        // The fewest Hit Dice first, ties by the count from the point of origin (as Sleep, PHB p.280, p.217; SPL-196).
+        candidates = SleepRules.InPoolOrder(candidates, ctx.Request.Aim.AreaOrigin, caster.GridPosition);
 
         var logBuilder = new System.Text.StringBuilder();
         logBuilder.AppendLine("═══════════════════════════════════");
@@ -3269,7 +3241,7 @@ public partial class GameManager
         for (int i = 0; i < candidates.Count; i++)
         {
             CharacterController target = candidates[i];
-            int targetHd = Mathf.Max(1, TeamUtility.GetHitDice(target));
+            int targetHd = SleepRules.PoolCost(target);
             if (targetHd > remainingPool)
             {
                 logBuilder.AppendLine($"  • {target.Stats.CharacterName} ({targetHd} HD) exceeds remaining pool ({remainingPool}) — skipped.");
@@ -3558,12 +3530,6 @@ public partial class GameManager
 
         ApplyColorSprayStageConditions(character, data, sourceSpell);
         return true;
-    }
-
-    /// <summary>Delegates to <see cref="SpellUtilities.IsImmuneToSleepEffects"/>.</summary>
-    private bool IsImmuneToSleepEffects(CharacterController target)
-    {
-        return SpellUtilities.IsImmuneToSleepEffects(target);
     }
 
     private void ApplySleepState(CharacterController caster, CharacterController target, int sleepRounds, int wakeDc, SpellData sourceSpell)

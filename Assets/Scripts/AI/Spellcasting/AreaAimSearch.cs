@@ -508,6 +508,9 @@ public static class AreaAimSearch
     {
         AoETargetFilter filter = IsGrease(spell) ? AoETargetFilter.All : spell.AoEFilter;
         float value = 0f;
+        // Sleep and Deep Slumber take only the creatures their Hit Dice pool pays for (SleepRules, the cast's own rule:
+        // PHB p.280, p.217; batch 15 step 5), so a creature the pool cannot reach is not counted as affected.
+        HashSet<CharacterController> pooled = PoolTaken(p, spell, caster, all, filter);
         if (all != null)
         {
             for (int i = 0; i < all.Count; i++)
@@ -519,7 +522,7 @@ public static class AreaAimSearch
                     continue;
                 bool ally = c == caster || TeamUtility.IsAlly(caster, c);
                 bool enemy = !ally && TeamUtility.IsEnemy(caster, c);
-                bool affected = WouldAffect(spell, c);
+                bool affected = WouldAffect(spell, c) && (pooled == null || pooled.Contains(c));
                 if (enemy)
                 {
                     bool counts = affected && c.Stats.CurrentHP > 0; // a fallen foe is worth nothing
@@ -551,11 +554,38 @@ public static class AreaAimSearch
     }
 
     /// <summary>
+    /// For a spell with a Hit Dice pool (SleepRules.HitDicePoolFor: Sleep, Deep Slumber), the creatures in the placement
+    /// the pool would take: the creatures in its squares that its filter takes in and the spell would affect
+    /// (<see cref="WouldAffect"/>, which applies the cast's candidate test, SleepRules.IsPoolCandidate), in the pool's
+    /// order from the placement's origin (SleepRules.TakenByPool). Null for any other spell.
+    /// </summary>
+    private static HashSet<CharacterController> PoolTaken(AreaPlacement p, SpellData spell, CharacterController caster,
+        IList<CharacterController> all, AoETargetFilter filter)
+    {
+        int pool = SleepRules.HitDicePoolFor(spell);
+        if (pool <= 0 || all == null)
+            return null;
+        var candidates = new List<CharacterController>();
+        for (int i = 0; i < all.Count; i++)
+        {
+            CharacterController c = all[i];
+            if (c == null || c.Stats == null)
+                continue;
+            if (!AoESystem.IsCreatureInCells(p.Cells, c) || !AoESystem.IncludedByFilter(caster, c, filter))
+                continue;
+            if (WouldAffect(spell, c))
+                candidates.Add(c);
+        }
+        return SleepRules.TakenByPool(candidates, pool, p.Origin, caster != null ? caster.GridPosition : Vector2Int.zero);
+    }
+
+    /// <summary>
     /// Whether the spell would affect <paramref name="c"/> at all, as far as the AI can see: not inside a globe that stops
     /// it (PHB p.236), not immune to a mind-affecting spell (an undead, construct, ooze or vermin; PHB p.311-312, MM), not
     /// immune to its damage, not cured by it (an inflict area on an undead), and within the spell's own creature limits
-    /// (Sleep: 4 HD or fewer, PHB p.280; Halt Undead: undead, PHB p.239; Calm Animals: animals, PHB p.207). Saves and
-    /// spell resistance are chances, not exclusions.
+    /// (Sleep and Deep Slumber: a creature their Hit Dice pool can take, not immune to sleep effects,
+    /// SleepRules.IsPoolCandidate, PHB p.280, p.217; Halt Undead: undead, PHB p.239; Calm Animals: animals, PHB p.207).
+    /// Saves and spell resistance are chances, not exclusions.
     /// </summary>
     public static bool WouldAffect(SpellData spell, CharacterController c)
     {
@@ -576,7 +606,10 @@ public static class AreaAimSearch
                     return false;
             }
         }
-        if (spell.SpellId == SpellNames.SLEEP && c.Stats.GetHitDice() >= 5)
+        // Sleep and Deep Slumber: only a creature the Hit Dice pool can take (alive, not immune to sleep effects, an elf's
+        // racial immunity included, and of no more Hit Dice than the pool; SleepRules.IsPoolCandidate, the cast's own
+        // test; PHB p.280, p.217).
+        if (SpellCaster.IsSleepEffect(spell) && !SleepRules.IsPoolCandidate(c, SleepRules.HitDicePoolFor(spell)))
             return false;
         if (spell.SpellId == SpellNames.HALT_UNDEAD && !string.Equals(c.Stats.CreatureType, "Undead", StringComparison.OrdinalIgnoreCase))
             return false;
