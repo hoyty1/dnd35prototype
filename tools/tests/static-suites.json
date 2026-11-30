@@ -2100,11 +2100,11 @@
       "needs": "either",
       "skip": "",
       "expectThrow": "",
-      "passed": 31,
+      "passed": 30,
       "failed": 0,
       "flakyFailures": 0,
       "knownFailures": [],
-      "notes": "Batch 15 step 1 (added 2026-11-25): the soak's NPC caster columns (SoakStats.NpcColumns), append-only in soak-rows.tsv and outside the trace hash. 27 measured before the step's review fixes; 31 is that count plus the 4 asserts the review fixes added (no-effect casts, npcMaxTurns, dc3, byScenario and mixed runs), not yet measured: confirm at the next static edit pass."
+      "notes": "Batch 15 step 1 (added 2026-11-25): the soak's NPC caster columns (SoakStats.NpcColumns), append-only in soak-rows.tsv and outside the trace hash. 30 measured in the static edit pass 20261130T060211Z-edit, after the step's review fixes (27 before them)."
     },
     {
       "type": "Tests.Services.AttackCalculatorTests",
