@@ -63,59 +63,28 @@ public class AdeptClass : ICharacterClass
     // Adept Spell Progression (DMG p.107)
     // ─────────────────────────────────────────────
 
-    /// <summary>
-    /// Adept spells per day. Indexed: [level-1][spellLevel].
-    /// -1 means not accessible at that level.
-    /// </summary>
-    private static readonly int[,] SpellsPerDay = new int[20, 6]
-    {
-        // 0th  1st  2nd  3rd  4th  5th
-        {  3,   1,  -1,  -1,  -1,  -1 }, // L1
-        {  3,   1,  -1,  -1,  -1,  -1 }, // L2
-        {  3,   2,  -1,  -1,  -1,  -1 }, // L3
-        {  3,   2,   0,  -1,  -1,  -1 }, // L4
-        {  3,   2,   1,  -1,  -1,  -1 }, // L5
-        {  3,   2,   1,  -1,  -1,  -1 }, // L6
-        {  3,   3,   2,  -1,  -1,  -1 }, // L7
-        {  3,   3,   2,   0,  -1,  -1 }, // L8
-        {  3,   3,   2,   1,  -1,  -1 }, // L9
-        {  3,   3,   2,   1,  -1,  -1 }, // L10
-        {  3,   3,   3,   2,  -1,  -1 }, // L11
-        {  3,   3,   3,   2,   0,  -1 }, // L12
-        {  3,   3,   3,   2,   1,  -1 }, // L13
-        {  3,   3,   3,   2,   1,  -1 }, // L14
-        {  3,   3,   3,   3,   2,  -1 }, // L15
-        {  3,   3,   3,   3,   2,   0 }, // L16
-        {  3,   3,   3,   3,   2,   1 }, // L17
-        {  3,   3,   3,   3,   2,   1 }, // L18
-        {  3,   3,   3,   3,   3,   2 }, // L19
-        {  3,   3,   3,   3,   3,   2 }, // L20
-    };
+    // The adept's spells per day are SpellSlotTables' "Adept" table (DMG Table 4-2 p.107; batch 15 step 3), the one copy
+    // the slots read; these helpers read it (-1 there is a dash).
 
-    /// <summary>Get spells per day for a given adept level and spell level.</summary>
+    /// <summary>Get spells per day for a given adept level and spell level (0 for a dash).</summary>
     public static int GetSpellsPerDay(int adeptLevel, int spellLevel)
     {
         if (adeptLevel < 1 || adeptLevel > 20 || spellLevel < 0 || spellLevel > 5) return 0;
-        int val = SpellsPerDay[adeptLevel - 1, spellLevel];
-        return val < 0 ? 0 : val;
+        return Mathf.Max(0, SpellSlotTables.PerDay(Name_, adeptLevel, spellLevel));
     }
 
     /// <summary>Can the adept access spells of this level?</summary>
     public static bool CanCastSpellLevel(int adeptLevel, int spellLevel)
     {
         if (adeptLevel < 1 || adeptLevel > 20 || spellLevel < 0 || spellLevel > 5) return false;
-        return SpellsPerDay[adeptLevel - 1, spellLevel] >= 0;
+        return SpellSlotTables.PerDay(Name_, adeptLevel, spellLevel) >= 0;
     }
 
     /// <summary>Maximum spell level accessible at given adept level.</summary>
     public static int MaxSpellLevel(int adeptLevel)
-    {
-        for (int sl = 5; sl >= 0; sl--)
-        {
-            if (CanCastSpellLevel(adeptLevel, sl)) return sl;
-        }
-        return 0;
-    }
+        => Mathf.Max(0, SpellSlotTables.HighestSpellLevel(Name_, adeptLevel));
+
+    private const string Name_ = "Adept";
 
     /// <summary>Adept gains a familiar at level 1 (DMG p.107).</summary>
     public static bool HasFamiliar(int adeptLevel) => adeptLevel >= 1;

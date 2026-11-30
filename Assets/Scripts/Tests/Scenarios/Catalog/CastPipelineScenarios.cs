@@ -20,7 +20,7 @@ namespace Tests.Scenarios
     /// HP, no weapon, so it threatens no square) unless a rule needs another creature; saves are decided with a +-30 save
     /// tweak and damage dice are forced, so every seed gives the same numbers.
     /// </summary>
-    public static class CastPipelineScenarios
+    public static partial class CastPipelineScenarios
     {
         [ScenarioSource]
         public static IEnumerable<ScenarioDef> All()
@@ -197,21 +197,33 @@ namespace Tests.Scenarios
         }
 
         /// <summary>
-        /// Adds a wizard slot of <paramref name="level"/> holding a clone of <paramref name="spellId"/>. The prototype's
-        /// wizard table stops at 2nd-level slots from wizard 4 on (SPL-041), so a scenario that needs a wizard's 3rd-,
-        /// 4th- or 5th-level slot (PHB p.55) adds the one it casts from; the slot spend matches the spell, not the class
-        /// table. With <paramref name="metamagic"/> the slot holds the spell prepared with it (PHB p.88: a prepared caster
-        /// applies metamagic when preparing, and a metamagic cast spends only such a slot since batch 11 step 21, SPL-012).
+        /// Gives the wizard a slot of <paramref name="level"/> holding a clone of <paramref name="spellId"/> (with
+        /// <paramref name="metamagic"/>, the slot holds the spell prepared with it: PHB p.88, a prepared caster applies
+        /// metamagic when preparing, and a metamagic cast spends only such a slot since batch 11 step 21, SPL-012). The
+        /// wizard's slots follow PHB Table 3-18 since batch 15 step 3 (SpellSlotTables, SPL-041), so the helper uses an
+        /// empty regular slot of that level the table gave when there is one; otherwise (every slot of the level holds a
+        /// spell, or the level is above the class table, such as a quickened spell's 5th-level slot for a wizard 5) it adds
+        /// one and widens the class table to count it (SpellcastingComponent.Harness_WidenClassSlotTable), so the slot test
+        /// and the class counts agree. Also used by PostAttackScenarios (the wizard 7's 4th-level Fire Shield slot).
         /// </summary>
-        private static void AddWizardSlot(CharacterController c, int level, string spellId, MetamagicData metamagic = null)
+        internal static SpellSlot AddWizardSlot(CharacterController c, int level, string spellId, MetamagicData metamagic = null)
         {
             SpellcastingComponent sc = c.Spellcasting;
             if (sc == null || sc.SpellSlots == null)
                 throw new InvalidOperationException(c.Stats.CharacterName + " has no spellcasting to add a slot to");
-            var slot = new SpellSlot(level, false, "Wizard");
+            SpellSlot slot = sc.SpellSlots.FirstOrDefault(s => s != null && s.Level == level && !s.IsDomainSlot && !s.IsSpecialistSlot
+                && !s.IsUsed && !s.HasSpell && string.Equals(s.CasterClassName, "Wizard", StringComparison.OrdinalIgnoreCase));
+            bool added = slot == null;
+            if (added)
+            {
+                slot = new SpellSlot(level, false, "Wizard");
+                sc.SpellSlots.Add(slot);
+            }
             slot.PrepareWithMetamagic(SpellDatabase.GetSpell(spellId).Clone(), metamagic);
-            sc.SpellSlots.Add(slot);
+            if (added)
+                sc.Harness_WidenClassSlotTable("Wizard", level);
             sc.SyncPreparedSpellsFromSlots();
+            return slot;
         }
 
         private static void SaveTweak(CharacterController c, int value)
@@ -386,7 +398,7 @@ namespace Tests.Scenarios
         /// <summary>
         /// A Ui area cast through PerformAoESpellCast: a wizard 5 (Ui) casts Fireball (PHB p.231: 1d6 per caster level, at
         /// most 10d6, 20-ft-radius spread, Reflex half) centred on d1; d1, d2 and d3 are in the burst, the wizard 40 ft
-        /// away is not (Fireball is in an added 3rd-level slot: the wizard table stops at 2nd-level slots, SPL-041). Every d6 is forced to 6 (5d6 = 30); d1 and d3 fail their Reflex saves (-30), d2 makes it (+30)
+        /// away is not (Fireball is in one of the wizard's own 3rd-level slots, PHB Table 3-18, since batch 15 step 3; SPL-041). Every d6 is forced to 6 (5d6 = 30); d1 and d3 fail their Reflex saves (-30), d2 makes it (+30)
         /// and takes half (15). The cast spends one 3rd-level slot and the standard action (PHB p.174), leaves the move
         /// action, and the trace has one 'cast' event (ScenarioHooks.SpellCast, raised by the PC pipelines since step 3).
         /// </summary>
@@ -608,7 +620,7 @@ namespace Tests.Scenarios
 
         /// <summary>
         /// The same handler with a quickened Sleep that ends the fight. A wizard 9 with Quicken Spell (Ui) casts a quickened
-        /// Sleep from an added 5th-level slot (PHB p.98: free action, +4 levels; SPL-041 for the slot) at g1; both goblins
+        /// Sleep from an added 5th-level slot (PHB p.98: free action, +4 levels; a slot above the wizard 5's class table) at g1; both goblins
         /// fail their Will saves and fall asleep, so the hostile side is out (asleep counts as unconscious) and the cast
         /// core's area exit (FinishAreaCast, Sleep's own combat-end check) declares the victory. Sleep's log starts with the
         /// quickened line, as every area log does since batch 12 step 9 (SPL-161; before it the line was missing, pinned).
@@ -3093,8 +3105,8 @@ namespace Tests.Scenarios
         /// slot holding Dimension Door. The AI casts it, the AI decider choosing the destination as the PC's escape square
         /// (GameManager.ChooseDimensionDoorDestination: the free square farthest from the nearest foe, at least 2 squares
         /// away), and the wizard can take no other action that turn (PHB p.221). Replaces rules/cast-ai-skips-dimension-door,
-        /// which pinned step 6's selection exclusion. The slot test reads the class table, which stops at 2nd-level wizard
-        /// slots (SPL-041), so the scenario widens it through the editor-only seam, as rules/npc-cast-fireball does.
+        /// which pinned step 6's selection exclusion. The slot test reads the class table, which has no slot of the spell's level for
+        /// this wizard, so the scenario widens it through the editor-only seam, as rules/npc-cast-fireball does.
         /// </summary>
         private static ScenarioDef NpcDimensionDoor()
         {
@@ -3104,7 +3116,7 @@ namespace Tests.Scenarios
                 .Pc("wizard", ActorSource.Stats(() => Wizard("AI Wizard", 7)), 3, 10, Control.Ai)
                 .Npc("goblin", "goblin", 4, 10, Control.Scripted)
                 .Hp("wizard", 5)
-                .Tweak("wizard", c => { AddWizardSlot(c, 4, SpellNames.DIMENSION_DOOR); SpendAllBut(c, SpellNames.DIMENSION_DOOR); WidenNpcSlotTable(c, 4); })
+                .Tweak("wizard", c => { AddWizardSlot(c, 4, SpellNames.DIMENSION_DOOR); SpendAllBut(c, SpellNames.DIMENSION_DOOR); })
                 .Tweak("goblin", c => { AttackTweak(c, -30); Sturdy(c); })
                 .Initiative("wizard", "goblin")
                 .Turn("goblin", 1, Step.Assert("after the wizard's turn", ctx =>
@@ -3611,14 +3623,6 @@ namespace Tests.Scenarios
         // ── rules/npc-cast-fireball, -bless, -web, rules/ai-area-aim (batch 11 step 25, AI-001 area half) ──
 
         /// <summary>
-        /// After <see cref="AddWizardSlot"/> for an NPC wizard: the NPC path's slot test (SpellcastingComponent.CanCast) also
-        /// reads the class table, which stops at 2nd level from wizard 4 on (SPL-041), so the table is widened to the added
-        /// slot's level (SpellcastingComponent.Harness_WidenClassSlotTable; a scenario setup, as the slot itself).
-        /// </summary>
-        private static void WidenNpcSlotTable(CharacterController c, int level)
-            => c.Spellcasting.Harness_WidenClassSlotTable("Wizard", level);
-
-        /// <summary>
         /// AI-001 (area half; batch 11 step 25): an AI-run Enemy-team wizard (mist_wizard, Wizard 5, the Evoker profile)
         /// holds only Fireball (PHB p.231: 20-ft.-radius spread, Long range). Three heroes stand together at (10,10),
         /// (11,10) and (10,11); the wizard's kobold ally stands at (13,13), inside the burst of some origins that take the
@@ -3637,7 +3641,7 @@ namespace Tests.Scenarios
                 .Pc("h3", ActorSource.Stats(() => Wizard("Hero Three", 1)), 10, 11, Control.Scripted)
                 .Npc("wizard", "mist_wizard", 2, 10, Control.Ai)
                 .Npc("kobold", "kobold_warrior", 13, 13, Control.Idle)
-                .Tweak("wizard", c => { AddWizardSlot(c, 3, SpellNames.FIREBALL); SpendAllBut(c, SpellNames.FIREBALL); WidenNpcSlotTable(c, 3); })
+                .Tweak("wizard", c => { AddWizardSlot(c, 3, SpellNames.FIREBALL); SpendAllBut(c, SpellNames.FIREBALL); })
                 .Tweak("h1", Fails).Tweak("h2", Fails).Tweak("h3", Fails).Tweak("kobold", Fails)
                 .Initiative("h1", "wizard", "h2", "h3", "kobold")
                 .Force(6, 6, null, -1)
@@ -3962,7 +3966,7 @@ namespace Tests.Scenarios
         /// SPL-141 (PHB p.236: the area of a spell of 3rd level or lower does not include a lesser globe of invulnerability,
         /// and the spell fails to affect any creature inside it; Fireball, PHB p.231, is 3rd level). A Scripted wizard 7
         /// raises Lesser Globe of Invulnerability on itself in round 1 through the spell's registered handler
-        /// (Harness_RunSingleTargetHandler: the NPC path cannot spend an added 4th-level slot, SPL-041; a 10-ft-radius
+        /// (Harness_RunSingleTargetHandler: the NPC path cannot spend an added 4th-level slot above the class table; a 10-ft-radius
         /// emanation, 2 squares, 7 rounds). In round 2 the Ui wizard 5 casts Fireball centred on it (every d6 is 6: 30; every target
         /// fails its save). Two dummies 15 ft from the warded wizard are in the burst (20-ft radius) and outside the globe.
         /// The cast core's area Globe stage drops the warded wizard from the targets before Fireball's handler runs (batch
@@ -4014,7 +4018,7 @@ namespace Tests.Scenarios
         /// <summary>
         /// Raises a Lesser Globe of Invulnerability (PHB p.236: 10-ft-radius emanation, spells of 3rd level and lower) on
         /// <paramref name="key"/> through the spell's registered handler (Harness_RunSingleTargetHandler; an NPC or a low
-        /// caster cannot spend a 4th-level slot, SPL-041) and makes every globe last 10 rounds (a 1-round globe from a
+        /// caster cannot spend a 4th-level slot above its class table) and makes every globe last 10 rounds (a 1-round globe from a
         /// low caster level would be gone before the next round's cast). The globe registers and sets its squares in its
         /// Start, so it is found as a scene object here, and the cast it should stop comes in a later turn.
         /// </summary>
@@ -4251,7 +4255,7 @@ namespace Tests.Scenarios
         /// <summary>
         /// PHB p.98 (Quicken Spell: casting a quickened spell does not provoke attacks of opportunity). A Ui wizard 9 with
         /// Quicken Spell, a goblin beside it (-30 on attacks, 100 more hit points; first in initiative, so it is no longer
-        /// flat-footed and threatens, PHB p.137), casts a quickened Magic Missile (an added 5th-level slot, SPL-041; every
+        /// flat-footed and threatens, PHB p.137), casts a quickened Magic Missile (an added 5th-level slot above the class table; every
         /// d4 is 4) at the goblin. Magic Missile makes no attack roll, so the only possible provocation is the casting
         /// itself (a ray's ranged touch attack would mix in a second question). The quickened cast is a free action and
         /// leaves the turn's other actions (PHB p.98). Since batch 11 step 12 the cast core's Provocation stage lets a
@@ -4289,7 +4293,7 @@ namespace Tests.Scenarios
         /// PHB p.98 (Quicken Spell: only one quickened spell per round) and PHB p.229 (Feather Fall: a free action, like a
         /// quickened spell, that counts toward that limit), one rule for a Ui and a Scripted caster (CastActionRules, the
         /// cast core's Legality stage; batch 11 step 12). The Ui wizard 9 (Quicken Spell; two added 5th-level slots with
-        /// Magic Missile prepared quickened, SPL-041; a Feather Fall) casts a quickened Magic Missile at a distant goblin in round 1: a free
+        /// Magic Missile prepared quickened, above the class table; a Feather Fall) casts a quickened Magic Missile at a distant goblin in round 1: a free
         /// action, so every other action is left. A second quickened Magic Missile and a Feather Fall the same round are
         /// refused at the spell menu with a log line and spend nothing. The Scripted wizard 3 casts Feather Fall (two
         /// prepared) on the Ui wizard: a free action through the NPC cast path; the second the same round is refused (the
@@ -4701,7 +4705,7 @@ namespace Tests.Scenarios
 
         /// <summary>
         /// SPL-038 (PHB p.93, Empower Spell: all variable numeric effects are increased by one-half). A Ui wizard 9 with
-        /// Empower Spell casts an empowered Fireball (from an added 5th-level slot, SPL-041) at a dummy that fails its save; every d6 is 3, so
+        /// Empower Spell casts an empowered Fireball (from an added 5th-level slot above the class table) at a dummy that fails its save; every d6 is 3, so
         /// 9d6 = 27 and empowered 27 + 13 = 40 (half rounded down, PHB p.304). Fixed in batch 11 step 19: the cast's clone carries
         /// its metamagic (SpellCaster.ApplyMetamagicToSpellData) and Fireball's custom handler (TryResolveScaledAoEDamageSpell)
         /// rolls through SpellDiceRules.Roll with it; before, it rolled plain dice and the dummy lost 27.
@@ -5218,7 +5222,7 @@ namespace Tests.Scenarios
 
         /// <summary>
         /// Lets the NPC executor's availability check (SpellcastingComponent.CanCast, which first bounds the spell level by
-        /// the per-level SlotsRemaining view) see a slot <see cref="AddWizardSlot"/> added above the class table (SPL-041):
+        /// the per-level SlotsRemaining view) see a slot <see cref="AddWizardSlot"/> added above the class table:
         /// the view is widened to <paramref name="level"/> with one slot there. The spend itself reads the slots.
         /// </summary>
         private static void WidenSlotsRemaining(CharacterController c, int level)
@@ -5293,7 +5297,7 @@ namespace Tests.Scenarios
         /// Batch 11 step 4 (PHB p.230: the caster chooses warm or chill). The Fire Shield prompt re-enters the target
         /// selection (BeginPendingSpellTargeting) inside the same cast, so the Ui wizard's chill pick reaches its cast; the
         /// Scripted wizard's cast that follows has its own request, warm (AiCastDecider: no fire attack in sight).
-        /// Fire Shield is in an added 4th-level slot (SPL-041; for the Scripted wizard the NPC executor's slot view is widened
+        /// Fire Shield is in an added 4th-level slot (above a wizard 5's class table; for the Scripted wizard the NPC executor's slot view is widened
         /// to it right before its cast, <see cref="WidenSlotsRemaining"/>, which is why that cast is made from an Assert step
         /// through TryNPCPerformSpellCastForAI, the call the Scripted Cast step makes).
         /// </summary>
@@ -5685,7 +5689,7 @@ namespace Tests.Scenarios
         /// slot's metamagic; LegacyCastQuirk.NpcNullMetamagic removed), and a plain NPC cast never spends a metamagic slot
         /// (SPL-012). Every d4 at 4.
         /// - The AI-run wizard 5 (Empower Spell) whose only unspent slot is an added 3rd-level Empowered Magic Missile (PHB
-        ///   p.88; SPL-041 for the slot) casts it on its own choice at d1: three missiles of 7, 21 (PHB p.93), the 3rd-level
+        ///   p.88; one of its own 3rd-level slots since batch 15 step 3, SPL-041) casts it on its own choice at d1: three missiles of 7, 21 (PHB p.93), the 3rd-level
         ///   slot spent, a standard action.
         /// - The Scripted wizard 5 (Empower Spell) whose only Magic Missile is the same Empowered slot is refused a plain
         ///   Magic Missile (no plain slot holds it: nothing spent), then casts it with the step's Empower at d2: 21, the slot
@@ -5898,9 +5902,8 @@ namespace Tests.Scenarios
         /// <summary>Adds a 3rd-level slot with an Empowered Magic Missile (PHB p.88) and spends every other slot.</summary>
         private static void OnlyEmpoweredMissile(CharacterController c, MetamagicData empower)
         {
-            AddWizardSlot(c, 3, SpellNames.MAGIC_MISSILE, empower);
+            SpellSlot kept = AddWizardSlot(c, 3, SpellNames.MAGIC_MISSILE, empower); // the table's own 3rd-level slot since batch 15 step 3
             SpellcastingComponent sc = c.Spellcasting;
-            SpellSlot kept = sc.SpellSlots[sc.SpellSlots.Count - 1];
             foreach (SpellSlot slot in sc.SpellSlots)
                 if (slot != null && slot != kept)
                     slot.IsUsed = true;

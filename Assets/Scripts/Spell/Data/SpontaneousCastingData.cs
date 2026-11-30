@@ -58,51 +58,30 @@ public class SpontaneousCastingData
     // ============================== INITIALIZATION ==============================
 
     /// <summary>
-    /// Initialize spontaneous casting data for a character.
+    /// Initialize spontaneous casting data for a character from the class tables (SpellSlotTables) and the bonus-spell
+    /// rule of the class's key score (BonusSpellRules; batch 15 step 3): spells per day are the table's number (a bard's
+    /// 0 included, CHR-181) plus the bonus spells, spells known the known table's, and a level the key score does not
+    /// reach (10 + the level) gives neither (CHR-116).
     /// </summary>
     /// <param name="className">Class name ("Sorcerer" or "Bard").</param>
     /// <param name="classLevel">Level in the casting class.</param>
-    /// <param name="abilityModifier">Casting ability modifier (CHA mod).</param>
-    public void Initialize(string className, int classLevel, int abilityModifier)
+    /// <param name="keyAbilityScore">The class's key ability score (Charisma for both; CasterClassRegistry.KeyScore).</param>
+    public void Initialize(string className, int classLevel, int keyAbilityScore)
     {
         CasterClassName = className;
         CasterLevel = Mathf.Max(1, classLevel);
 
-        int safeLevel = Mathf.Clamp(CasterLevel, 1, 20);
-        int tableIndex = safeLevel - 1;
+        int safeLevel = Mathf.Clamp(CasterLevel, 1, SpellSlotTables.MaxClassLevel);
 
-        // Get base slots and spells known from class tables
-        int[,] slotsTable = GetSlotsPerDayTable(className);
-        int[,] knownTable = GetSpellsKnownTable(className);
-        int maxSpellLevel = GetMaxSpellLevel(className);
-
-        for (int spellLevel = 0; spellLevel <= maxSpellLevel; spellLevel++)
+        for (int spellLevel = 0; spellLevel < 10; spellLevel++)
         {
-            int baseSlots = slotsTable[tableIndex, spellLevel];
-            int maxKnown = knownTable[tableIndex, spellLevel];
-
-            // D&D 3.5e: Bonus slots from ability score (PHB p.8)
-            // A caster gets +1 bonus slot at spell level L if ability modifier >= L
-            // Never grants access to a new spell level (baseSlots must be > 0)
-            int bonusSlots = 0;
-            if (spellLevel > 0 && baseSlots > 0 && abilityModifier >= spellLevel)
-                bonusSlots = 1 + (abilityModifier - spellLevel) / 4;
-
-            SlotsMax[spellLevel] = baseSlots + bonusSlots;
+            SlotsMax[spellLevel] = BonusSpellRules.SlotsFor(className, safeLevel, spellLevel, keyAbilityScore);
             SlotsRemaining[spellLevel] = SlotsMax[spellLevel];
-            MaxSpellsKnownByLevel[spellLevel] = maxKnown;
-        }
-
-        // Clear higher spell levels
-        for (int spellLevel = maxSpellLevel + 1; spellLevel < 10; spellLevel++)
-        {
-            SlotsMax[spellLevel] = 0;
-            SlotsRemaining[spellLevel] = 0;
-            MaxSpellsKnownByLevel[spellLevel] = 0;
+            MaxSpellsKnownByLevel[spellLevel] = BonusSpellRules.KnownFor(className, safeLevel, spellLevel, keyAbilityScore);
         }
 
         IsInitialized = true;
-        Debug.Log($"[SpontaneousCasting] Initialized {className} L{CasterLevel}: " +
+        Debug.Log($"[SpontaneousCasting] Initialized {className} L{CasterLevel} (key score {keyAbilityScore}): " +
             $"Slots={FormatArray(SlotsMax)}, Known={FormatArray(MaxSpellsKnownByLevel)}");
     }
 
@@ -322,133 +301,7 @@ public class SpontaneousCastingData
     }
 
     // ============================== PROGRESSION TABLES ==============================
-
-    /// <summary>Sorcerer Spells Per Day — PHB p.52 Table 3-17.</summary>
-    private static readonly int[,] SorcererSlotsPerDay = new int[20, 10]
-    {
-        // Lvl  0  1  2  3  4  5  6  7  8  9
-        /*  1*/ {5, 3, 0, 0, 0, 0, 0, 0, 0, 0},
-        /*  2*/ {6, 4, 0, 0, 0, 0, 0, 0, 0, 0},
-        /*  3*/ {6, 5, 0, 0, 0, 0, 0, 0, 0, 0},
-        /*  4*/ {6, 6, 3, 0, 0, 0, 0, 0, 0, 0},
-        /*  5*/ {6, 6, 4, 0, 0, 0, 0, 0, 0, 0},
-        /*  6*/ {6, 6, 5, 3, 0, 0, 0, 0, 0, 0},
-        /*  7*/ {6, 6, 6, 4, 0, 0, 0, 0, 0, 0},
-        /*  8*/ {6, 6, 6, 5, 3, 0, 0, 0, 0, 0},
-        /*  9*/ {6, 6, 6, 6, 4, 0, 0, 0, 0, 0},
-        /* 10*/ {6, 6, 6, 6, 5, 3, 0, 0, 0, 0},
-        /* 11*/ {6, 6, 6, 6, 6, 4, 0, 0, 0, 0},
-        /* 12*/ {6, 6, 6, 6, 6, 5, 3, 0, 0, 0},
-        /* 13*/ {6, 6, 6, 6, 6, 6, 4, 0, 0, 0},
-        /* 14*/ {6, 6, 6, 6, 6, 6, 5, 3, 0, 0},
-        /* 15*/ {6, 6, 6, 6, 6, 6, 6, 4, 0, 0},
-        /* 16*/ {6, 6, 6, 6, 6, 6, 6, 5, 3, 0},
-        /* 17*/ {6, 6, 6, 6, 6, 6, 6, 6, 4, 0},
-        /* 18*/ {6, 6, 6, 6, 6, 6, 6, 6, 5, 3},
-        /* 19*/ {6, 6, 6, 6, 6, 6, 6, 6, 6, 4},
-        /* 20*/ {6, 6, 6, 6, 6, 6, 6, 6, 6, 6}
-    };
-
-    /// <summary>Sorcerer Spells Known — PHB p.52 Table 3-17.</summary>
-    private static readonly int[,] SorcererSpellsKnown = new int[20, 10]
-    {
-        // Lvl  0  1  2  3  4  5  6  7  8  9
-        /*  1*/ {4, 2, 0, 0, 0, 0, 0, 0, 0, 0},
-        /*  2*/ {5, 2, 0, 0, 0, 0, 0, 0, 0, 0},
-        /*  3*/ {5, 3, 0, 0, 0, 0, 0, 0, 0, 0},
-        /*  4*/ {6, 3, 1, 0, 0, 0, 0, 0, 0, 0},
-        /*  5*/ {6, 4, 2, 0, 0, 0, 0, 0, 0, 0},
-        /*  6*/ {7, 4, 2, 1, 0, 0, 0, 0, 0, 0},
-        /*  7*/ {7, 5, 3, 2, 0, 0, 0, 0, 0, 0},
-        /*  8*/ {8, 5, 3, 2, 1, 0, 0, 0, 0, 0},
-        /*  9*/ {8, 5, 4, 3, 2, 0, 0, 0, 0, 0},
-        /* 10*/ {9, 5, 4, 3, 2, 1, 0, 0, 0, 0},
-        /* 11*/ {9, 5, 5, 4, 3, 2, 0, 0, 0, 0},
-        /* 12*/ {9, 5, 5, 4, 3, 2, 1, 0, 0, 0},
-        /* 13*/ {9, 5, 5, 4, 4, 3, 2, 0, 0, 0},
-        /* 14*/ {9, 5, 5, 4, 4, 3, 2, 1, 0, 0},
-        /* 15*/ {9, 5, 5, 4, 4, 4, 3, 2, 0, 0},
-        /* 16*/ {9, 5, 5, 4, 4, 4, 3, 2, 1, 0},
-        /* 17*/ {9, 5, 5, 4, 4, 4, 3, 3, 2, 0},
-        /* 18*/ {9, 5, 5, 4, 4, 4, 3, 3, 2, 1},
-        /* 19*/ {9, 5, 5, 4, 4, 4, 3, 3, 3, 2},
-        /* 20*/ {9, 5, 5, 4, 4, 4, 3, 3, 3, 3}
-    };
-
-    /// <summary>Bard Spells Per Day — PHB p.27 Table 3-4. Max 6th level spells.</summary>
-    private static readonly int[,] BardSlotsPerDay = new int[20, 10]
-    {
-        // Lvl  0  1  2  3  4  5  6  7  8  9
-        /*  1*/ {2, 0, 0, 0, 0, 0, 0, 0, 0, 0},
-        /*  2*/ {3, 0, 0, 0, 0, 0, 0, 0, 0, 0},
-        /*  3*/ {3, 1, 0, 0, 0, 0, 0, 0, 0, 0},
-        /*  4*/ {3, 2, 0, 0, 0, 0, 0, 0, 0, 0},
-        /*  5*/ {3, 3, 1, 0, 0, 0, 0, 0, 0, 0},
-        /*  6*/ {3, 3, 2, 0, 0, 0, 0, 0, 0, 0},
-        /*  7*/ {3, 3, 2, 0, 0, 0, 0, 0, 0, 0},
-        /*  8*/ {3, 3, 3, 1, 0, 0, 0, 0, 0, 0},
-        /*  9*/ {3, 3, 3, 2, 0, 0, 0, 0, 0, 0},
-        /* 10*/ {3, 3, 3, 2, 0, 0, 0, 0, 0, 0},
-        /* 11*/ {3, 3, 3, 3, 1, 0, 0, 0, 0, 0},
-        /* 12*/ {3, 3, 3, 3, 2, 0, 0, 0, 0, 0},
-        /* 13*/ {3, 3, 3, 3, 2, 0, 0, 0, 0, 0},
-        /* 14*/ {4, 3, 3, 3, 3, 1, 0, 0, 0, 0},
-        /* 15*/ {4, 4, 3, 3, 3, 2, 0, 0, 0, 0},
-        /* 16*/ {4, 4, 4, 3, 3, 2, 0, 0, 0, 0},
-        /* 17*/ {4, 4, 4, 4, 3, 3, 1, 0, 0, 0},
-        /* 18*/ {4, 4, 4, 4, 4, 3, 2, 0, 0, 0},
-        /* 19*/ {4, 4, 4, 4, 4, 4, 3, 0, 0, 0},
-        /* 20*/ {4, 4, 4, 4, 4, 4, 4, 0, 0, 0}
-    };
-
-    /// <summary>Bard Spells Known — PHB p.27 Table 3-4.</summary>
-    private static readonly int[,] BardSpellsKnown = new int[20, 10]
-    {
-        // Lvl  0  1  2  3  4  5  6  7  8  9
-        /*  1*/ {4, 0, 0, 0, 0, 0, 0, 0, 0, 0},
-        /*  2*/ {5, 2, 0, 0, 0, 0, 0, 0, 0, 0},
-        /*  3*/ {6, 3, 0, 0, 0, 0, 0, 0, 0, 0},
-        /*  4*/ {6, 3, 2, 0, 0, 0, 0, 0, 0, 0},
-        /*  5*/ {6, 4, 3, 0, 0, 0, 0, 0, 0, 0},
-        /*  6*/ {6, 4, 3, 0, 0, 0, 0, 0, 0, 0},
-        /*  7*/ {6, 4, 4, 2, 0, 0, 0, 0, 0, 0},
-        /*  8*/ {6, 4, 4, 3, 0, 0, 0, 0, 0, 0},
-        /*  9*/ {6, 4, 4, 3, 0, 0, 0, 0, 0, 0},
-        /* 10*/ {6, 4, 4, 4, 2, 0, 0, 0, 0, 0},
-        /* 11*/ {6, 4, 4, 4, 3, 0, 0, 0, 0, 0},
-        /* 12*/ {6, 4, 4, 4, 3, 0, 0, 0, 0, 0},
-        /* 13*/ {6, 4, 4, 4, 4, 2, 0, 0, 0, 0},
-        /* 14*/ {6, 4, 4, 4, 4, 3, 0, 0, 0, 0},
-        /* 15*/ {6, 4, 4, 4, 4, 3, 0, 0, 0, 0},
-        /* 16*/ {6, 5, 4, 4, 4, 4, 2, 0, 0, 0},
-        /* 17*/ {6, 5, 5, 4, 4, 4, 3, 0, 0, 0},
-        /* 18*/ {6, 5, 5, 5, 4, 4, 3, 0, 0, 0},
-        /* 19*/ {6, 5, 5, 5, 5, 4, 4, 0, 0, 0},
-        /* 20*/ {6, 5, 5, 5, 5, 5, 4, 0, 0, 0}
-    };
-
-    // ============================== TABLE HELPERS ==============================
-
-    private static int[,] GetSlotsPerDayTable(string className)
-    {
-        if (string.Equals(className, "Bard", StringComparison.OrdinalIgnoreCase))
-            return BardSlotsPerDay;
-        return SorcererSlotsPerDay; // Default to Sorcerer
-    }
-
-    private static int[,] GetSpellsKnownTable(string className)
-    {
-        if (string.Equals(className, "Bard", StringComparison.OrdinalIgnoreCase))
-            return BardSpellsKnown;
-        return SorcererSpellsKnown;
-    }
-
-    private static int GetMaxSpellLevel(string className)
-    {
-        if (string.Equals(className, "Bard", StringComparison.OrdinalIgnoreCase))
-            return 6; // Bard maxes out at 6th level spells
-        return 9; // Sorcerer goes to 9th
-    }
+    // The sorcerer's and bard's tables are SpellSlotTables (PHB Tables 3-16, 3-17, 3-4 and 3-5; batch 15 step 3).
 
     // ============================== PUBLIC STATIC QUERIES ==============================
 
@@ -460,30 +313,25 @@ public class SpontaneousCastingData
     {
         if (classLevel < 1 || classLevel > 20) return 0;
         if (spellLevel < 0 || spellLevel > 9) return 0;
-        int[,] table = GetSlotsPerDayTable(className);
-        return table[classLevel - 1, spellLevel];
+        return Mathf.Max(0, SpellSlotTables.PerDay(className, classLevel, spellLevel)); // a dash reads 0 here
     }
 
     /// <summary>
-    /// Get max spells known for a class at a given level.
+    /// Get max spells known for a class at a given level (the known table, before the minimum score and the bard's
+    /// footnote: BonusSpellRules.KnownFor).
     /// </summary>
     public static int GetMaxSpellsKnown(string className, int classLevel, int spellLevel)
     {
         if (classLevel < 1 || classLevel > 20) return 0;
         if (spellLevel < 0 || spellLevel > 9) return 0;
-        int[,] table = GetSpellsKnownTable(className);
-        return table[classLevel - 1, spellLevel];
+        return Mathf.Max(0, SpellSlotTables.Known(className, classLevel, spellLevel));
     }
 
     /// <summary>
-    /// Check if a given class uses spontaneous casting.
+    /// Check if a given class uses spontaneous casting (CasterClassRegistry).
     /// </summary>
     public static bool IsSpontaneousCasterClass(string className)
-    {
-        if (string.IsNullOrEmpty(className)) return false;
-        return string.Equals(className, "Sorcerer", StringComparison.OrdinalIgnoreCase) ||
-               string.Equals(className, "Bard", StringComparison.OrdinalIgnoreCase);
-    }
+        => CasterClassRegistry.IsKind(className, CasterKind.Spontaneous);
 
     /// <summary>
     /// Check if a CharacterStats has any class that uses spontaneous casting.
@@ -491,7 +339,11 @@ public class SpontaneousCastingData
     public static bool IsSpontaneousCasterClass(CharacterStats stats)
     {
         if (stats == null) return false;
-        if (stats.HasClass("Sorcerer") || stats.HasClass("Bard")) return true;
+        foreach (CasterClassInfo info in CasterClassRegistry.All)
+        {
+            if (info.Kind == CasterKind.Spontaneous && stats.HasClass(info.ClassName))
+                return true;
+        }
         return false;
     }
 

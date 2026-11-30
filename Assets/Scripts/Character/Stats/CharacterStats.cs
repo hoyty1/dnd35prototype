@@ -447,16 +447,6 @@ public class CharacterStats
             CurrentHP = Mathf.Clamp(CurrentHP + delta, -10, TotalMaxHP);
     }
 
-    private static readonly HashSet<string> ArcaneSpellcastingClasses = new HashSet<string>
-    {
-        "Wizard", "Sorcerer", "Bard"
-    };
-
-    private static readonly HashSet<string> DivineSpellcastingClasses = new HashSet<string>
-    {
-        "Cleric", "Druid", "Paladin", "Ranger"
-    };
-
     public void EnsureMulticlassDataInitialized()
     {
         // Invalidate cache — this method may add/remove entries
@@ -1034,19 +1024,16 @@ public class CharacterStats
         return fighterLevel % 2 == 0;       // Even levels 4, 6, 8, 10, 12, 14, 16, 18, 20
     }
 
-    /// <summary>Returns the ability modifier used for the character's primary spellcasting ability.</summary>
-    public int GetPrimaryCastingModifier()
-    {
-        string className = (CharacterClass ?? string.Empty).Trim().ToLowerInvariant();
-        if (IsWizard)
-            return INTMod;
-        if (IsCleric || className == "druid" || className == "ranger" || className == "paladin")
-            return WISMod;
-        if (className == "sorcerer" || className == "bard")
-            return CHAMod;
-        // Default: use highest mental stat mod
-        return Mathf.Max(INTMod, Mathf.Max(WISMod, CHAMod));
-    }
+    /// <summary>
+    /// The modifier of <paramref name="className"/>'s key spellcasting ability (CasterClassRegistry: wizard INT; cleric,
+    /// druid, paladin, ranger and adept WIS; sorcerer and bard CHA), whatever the character's other classes (PHB p.59;
+    /// CHR-117: the old GetPrimaryCastingModifier read the class last advanced and is gone). 0 for a class that casts no
+    /// spells.
+    /// </summary>
+    public int GetCastingModifierFor(string className) => CasterClassRegistry.KeyModifier(this, className);
+
+    /// <summary>The key spellcasting ability score of <paramref name="className"/> (CasterClassRegistry.KeyScore), or NO_SCORE.</summary>
+    public int GetCastingScoreFor(string className) => CasterClassRegistry.KeyScore(this, className);
 
     /// <summary>Whether this character is a spellcaster. Delegates to ClassRegistry.</summary>
     public bool IsSpellcaster
@@ -1119,13 +1106,10 @@ public class CharacterStats
         if (string.IsNullOrWhiteSpace(className))
             return SpellcastingType.None;
 
-        if (DivineSpellcastingClasses.Contains(className))
-            return SpellcastingType.Divine;
-
-        if (ArcaneSpellcastingClasses.Contains(className))
-            return SpellcastingType.Arcane;
-
-        return SpellcastingType.Arcane;
+        // The class's tradition from the one casting-class list (CasterClassRegistry; the adept is divine, DMG p.108).
+        // A name the registry does not know keeps the old answer, arcane.
+        CasterClassInfo info = CasterClassRegistry.Get(className);
+        return info != null ? info.Tradition : SpellcastingType.Arcane;
     }
 
     /// <summary>

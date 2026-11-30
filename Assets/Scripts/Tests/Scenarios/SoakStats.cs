@@ -36,8 +36,10 @@ namespace Tests.Scenarios
         /// <item>npcCasts: casts begun ("cast" events, ScenarioHooks.SpellCast; scroll and wand casts included).</item>
         /// <item>npcCastsByLevel: those casts by the cast event's level ("1:2,2:1"; SpellData.SpellLevel, not yet the
         /// casting class's level, SPL-008); empty when none.</item>
-        /// <item>npcSlotsLeftAtEnd: 1st-level and higher slots still castable at the job's end: uncast prepared slots
-        /// (not disabled by a negative level or locked by Imbue) plus a spontaneous caster's slots left; counted only for a
+        /// <item>npcSlotsLeftAtEnd: 1st-level and higher slots left unspent at the job's end, not a castable count: uncast
+        /// prepared slots that hold a spell (not disabled by a negative level or locked by Imbue; the key-score test of the
+        /// cast, batch 15 step 3, is not applied) plus a spontaneous caster's spells per day left at every level, whether or
+        /// not it knows a spell of that level; counted only for a
         /// creature the spawn gave spellcasting (GameManager.HasCastableSpellForPersonality), since a reused slot keeps an
         /// earlier creature's SpellcastingComponent.</item>
         /// <item>npcFirstCastRound: the round of the first NPC cast, 0 when none.</item>
@@ -306,8 +308,9 @@ namespace Tests.Scenarios
         }
 
         /// <summary>
-        /// 1st-level and higher slots <paramref name="c"/> can still cast: uncast prepared slots that hold a spell (not
-        /// disabled by a negative level or locked by Imbue) plus a spontaneous caster's slots left. 0 without a component.
+        /// 1st-level and higher slots <paramref name="c"/> has left unspent (not a castable count): uncast prepared slots that
+        /// hold a spell (not disabled by a negative level or locked by Imbue; the cast's key-score test is not applied) plus a
+        /// spontaneous caster's spells per day left at every level, known spell or not. 0 without a component.
         /// </summary>
         public static int SlotsLeft(CharacterController c)
         {

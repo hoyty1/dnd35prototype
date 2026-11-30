@@ -44,6 +44,8 @@ namespace Tests.Magic
             TestDomainOnlySpellsAreNotClericSpells();
             TestDomainSlotUsesDomainLevel();
             TestSpellGrantingClassLevels();
+            TestLevelUpKnowsNewSpellLevels();
+            TestMulticlassSpendHonoursKeyScore();
 
             if (GameManager.Instance == null)
                 Assert(false, "The human_cleric spawn test needs Play mode with a scene GameManager");
@@ -150,12 +152,122 @@ namespace Tests.Magic
                 Assert(Slots(sc, 4, false).Count + Slots(sc, 4, true).Count == 0, "Cleric 5 has no 4th-level slot");
 
                 List<SpellData> known = sc.GetKnownSpellsForClass("Cleric");
-                foreach (string id in new[] { SpellNames.PRAYER, SpellNames.DISPEL_MAGIC, SpellNames.CURE_SERIOUS_WOUNDS, SpellNames.MAGIC_CIRCLE_AGAINST_EVIL, SpellNames.CURE_CRITICAL_WOUNDS })
+                foreach (string id in new[] { SpellNames.PRAYER, SpellNames.DISPEL_MAGIC, SpellNames.CURE_SERIOUS_WOUNDS, SpellNames.MAGIC_CIRCLE_AGAINST_EVIL })
                     Assert(known.Any(s => s.SpellId == id), $"Cleric list includes {id} (any cleric spell can be prepared, PHB p.32)");
+                // Batch 15 step 3 (SPL-041): the list holds the levels of the class table (a cleric 5 casts up to 3rd), so no
+                // 4th-level spell, which he cannot prepare (PHB p.32, Table 3-6 p.31); before the step it held the old table's
+                // 4th level too.
+                Assert(!known.Any(s => s.SpellId == SpellNames.CURE_CRITICAL_WOUNDS),
+                    "Cleric 5's list has no 4th-level spell such as cure_critical_wounds (no 4th-level slot, PHB Table 3-6 p.31)");
                 Assert(known.All(s => s.SpellLevel == s.GetSpellLevelFor("Cleric")),
                     "Every known cleric spell has its cleric level as its SpellLevel (per-class levels wait for SPL-008)",
                     string.Join(", ", known.Where(s => s.SpellLevel != s.GetSpellLevelFor("Cleric")).Select(s => s.SpellId)));
                 Assert(!known.Any(s => s.SpellId == SpellNames.WALL_OF_FIRE), "Wall of Fire (Fire domain only) is not on the cleric list");
+            }
+            finally
+            {
+                Destroy(sc);
+            }
+        }
+
+        /// <summary>
+        /// Batch 15 step 3 review: a cleric or druid knows the whole list of every level its table reaches (PHB p.32,
+        /// p.35), so a level-up that adds a spell level adds that level's spells (RefreshSpellSlots merges the rebuilt
+        /// list with the old one; a replace lost them).
+        /// </summary>
+        private static void TestLevelUpKnowsNewSpellLevels()
+        {
+            Debug.Log("--- Level-up: a cleric 1 levelled to 3 knows and prepares Hold Person; a druid 4 levelled to 5 knows Call Lightning ---");
+            SpellcastingComponent sc = null;
+            try
+            {
+                CharacterStats stats = ClericStats("ClericLevelUp", 1, 15, "Healing", "Protection");
+                sc = Create(stats);
+                Assert(!sc.GetKnownSpellsForClass("Cleric").Any(s => s.SpellId == SpellNames.HOLD_PERSON),
+                    "Cleric 1 does not know Hold Person (no 2nd-level slot, PHB Table 3-6 p.31)");
+                stats.PendingLevelUps = 2;
+                stats.ApplyPendingLevelUp("Cleric");
+                stats.ApplyPendingLevelUp("Cleric");
+                sc.RefreshSpellSlots();
+                Assert(stats.GetClassLevel("Cleric") == 3, "The cleric is now 3rd level", $"got {stats.GetClassLevel("Cleric")}");
+                Assert(sc.GetKnownSpellsForClass("Cleric").Any(s => s.SpellId == SpellNames.HOLD_PERSON),
+                    "Cleric 1 levelled to 3 knows Hold Person (the whole cleric list of every level he casts, PHB p.32)");
+                int index = sc.SpellSlots.FindIndex(s => s != null && s.Level == 2 && !s.IsDomainSlot);
+                SpellData hold = SpellDatabase.GetSpell(SpellNames.HOLD_PERSON);
+                Assert(index >= 0 && sc.PrepareSpellInSlot(index, hold),
+                    "The levelled cleric prepares Hold Person in a 2nd-level slot", $"slot index {index}");
+            }
+            finally
+            {
+                Destroy(sc);
+                sc = null;
+            }
+
+            try
+            {
+                var stats = new CharacterStats(
+                    name: "DruidLevelUp", level: 4, characterClass: "Druid",
+                    str: 10, dex: 12, con: 14, wis: 15, intelligence: 10, cha: 10,
+                    bab: 3, armorBonus: 0, shieldBonus: 0,
+                    damageDice: 6, damageCount: 1, bonusDamage: 0,
+                    baseSpeed: 6, atkRange: 1, baseHitDieHP: 32, raceName: "Human");
+                sc = Create(stats);
+                Assert(!sc.GetKnownSpellsForClass("Druid").Any(s => s.SpellId == SpellNames.CALL_LIGHTNING),
+                    "Druid 4 does not know Call Lightning (no 3rd-level slot, PHB Table 3-8 p.35)");
+                stats.PendingLevelUps = 1;
+                stats.ApplyPendingLevelUp("Druid");
+                sc.RefreshSpellSlots();
+                Assert(sc.SpellSlots.Any(s => s != null && s.Level == 3), "Druid 5 has a 3rd-level slot (PHB Table 3-8 p.35)");
+                Assert(sc.GetKnownSpellsForClass("Druid").Any(s => s.SpellId == SpellNames.CALL_LIGHTNING),
+                    "Druid 4 levelled to 5 knows Call Lightning (the druid list of every level she casts, PHB p.35)");
+            }
+            finally
+            {
+                Destroy(sc);
+            }
+        }
+
+        /// <summary>
+        /// Batch 15 step 3 review (R2, CHR-116): the spend takes the slot the cast test counted. A Cleric 3/Wizard 1 with
+        /// Resistance prepared in a wizard and a cleric 0-level slot, Intelligence damaged to 9 (a 0-level spell needs 10,
+        /// PHB p.8): the cast is allowed on the cleric slot and spends the cleric slot, never the barred wizard one.
+        /// </summary>
+        private static void TestMulticlassSpendHonoursKeyScore()
+        {
+            Debug.Log("--- Multiclass spend: Cleric 3/Wizard 1, Int damaged to 9, Resistance in both classes' slots ---");
+            SpellcastingComponent sc = null;
+            try
+            {
+                CharacterStats stats = ClericStats("ClericWizard", 3, 15, "Healing", "Protection");
+                stats.PendingLevelUps = 1;
+                stats.ApplyPendingLevelUp("Wizard");
+                sc = Create(stats);
+                SpellData resistance = SpellDatabase.GetSpell(SpellNames.RESISTANCE);
+                int wizIndex = sc.SpellSlots.FindIndex(s => s != null && s.Level == 0 && s.CasterClassName == "Wizard");
+                int clrIndex = sc.SpellSlots.FindIndex(s => s != null && s.Level == 0 && s.CasterClassName == "Cleric");
+                bool prepared = wizIndex >= 0 && clrIndex >= 0
+                    && sc.PrepareSpellInSlot(wizIndex, resistance) && sc.PrepareSpellInSlot(clrIndex, resistance);
+                Assert(prepared, "Resistance is prepared in a wizard and a cleric 0-level slot", $"wizard {wizIndex}, cleric {clrIndex}");
+                if (!prepared)
+                    return;
+                // Leave only the two Resistance slots castable at 0 level, so the test is about them.
+                for (int i = 0; i < sc.SpellSlots.Count; i++)
+                {
+                    SpellSlot slot = sc.SpellSlots[i];
+                    if (slot != null && slot.Level == 0 && i != wizIndex && i != clrIndex)
+                        slot.IsUsed = true;
+                }
+                stats.ApplyAbilityDamage(AbilityType.INT, 1);
+                Assert(stats.EffectiveINTScore == 9, "Intelligence is 9 after 1 point of damage", $"got {stats.EffectiveINTScore}");
+                Assert(sc.CanCast(resistance), "The cleric slot still allows Resistance (Wisdom 15)");
+                Assert(sc.GetPreferredCastingClassForSpell(resistance) == "Cleric",
+                    "The preferred casting class is the one whose key score reaches the slot", sc.GetPreferredCastingClassForSpell(resistance));
+                Assert(sc.CastSpellFromSlot(resistance), "Resistance is cast");
+                Assert(sc.SpellSlots[clrIndex].IsUsed && !sc.SpellSlots[wizIndex].IsUsed,
+                    "The cast spent the cleric slot, not the wizard slot Intelligence 9 bars",
+                    $"cleric used {sc.SpellSlots[clrIndex].IsUsed}, wizard used {sc.SpellSlots[wizIndex].IsUsed}");
+                Assert(!sc.CanCast(resistance) && !sc.CastSpellFromSlot(resistance),
+                    "With the cleric slot spent, the barred wizard slot is neither counted nor spent");
             }
             finally
             {

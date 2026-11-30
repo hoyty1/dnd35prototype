@@ -542,13 +542,13 @@ public static class Phase2ClassTests
     private static void TestPartialCasterInit()
     {
         var pcd = new PartialCasterData();
-        pcd.Initialize("Ranger", 4, 1); // WIS mod +1
+        pcd.Initialize("Ranger", 4, 12); // WIS 12 (mod +1)
         Assert(pcd.IsInitialized, "PartialCaster: Initialized successfully");
         Assert(pcd.ClassName == "Ranger", "PartialCaster: Class name is Ranger");
         Assert(pcd.HasSpellcasting, "PartialCaster: L4 Ranger has spellcasting");
 
         var pcdLow = new PartialCasterData();
-        pcdLow.Initialize("Ranger", 3, 1);
+        pcdLow.Initialize("Ranger", 3, 12);
         Assert(!pcdLow.HasSpellcasting, "PartialCaster: L3 Ranger does NOT have spellcasting");
     }
 
@@ -556,33 +556,33 @@ public static class Phase2ClassTests
     {
         // Ranger L4: 0 1st-level spells base (PHB p.48)
         var r4 = new PartialCasterData();
-        r4.Initialize("Ranger", 4, 0); // WIS 10, mod 0
+        r4.Initialize("Ranger", 4, 10); // WIS 10, mod 0
         Assert(PartialCasterData.GetBaseSlots(4, 1) == 0, "Ranger L4: 0 base 1st-level slots");
 
         // Ranger L5 with WIS 12 (mod +1): 0 base + 1 bonus = 1 first-level slot
         var r5 = new PartialCasterData();
-        r5.Initialize("Ranger", 5, 1);
+        r5.Initialize("Ranger", 5, 12); // WIS 12
         Assert(r5.HasAccessToSpellLevel(1), "Ranger L5: Has access to 1st-level spells");
 
         // Ranger L11 should have 1st and 2nd level spells
         var r11 = new PartialCasterData();
-        r11.Initialize("Ranger", 11, 2); // WIS 14, mod +2
+        r11.Initialize("Ranger", 11, 14); // WIS 14, mod +2
         Assert(r11.HasAccessToSpellLevel(1), "Ranger L11: Has 1st-level access");
         Assert(r11.HasAccessToSpellLevel(2), "Ranger L11: Has 2nd-level access");
 
         // Ranger L14 should have 1st, 2nd, 3rd level
         var r14 = new PartialCasterData();
-        r14.Initialize("Ranger", 14, 2);
+        r14.Initialize("Ranger", 14, 14);
         Assert(r14.HasAccessToSpellLevel(3), "Ranger L14: Has 3rd-level access");
 
         // Paladin L14 should have 1st, 2nd, 3rd level
         var p14 = new PartialCasterData();
-        p14.Initialize("Paladin", 14, 2);
+        p14.Initialize("Paladin", 14, 14);
         Assert(p14.HasAccessToSpellLevel(3), "Paladin L14: Has 3rd-level access");
 
         // Max 4th-level spells at high levels
         var r20 = new PartialCasterData();
-        r20.Initialize("Ranger", 20, 3); // WIS 16
+        r20.Initialize("Ranger", 20, 16); // WIS 16
         Assert(r20.HasAccessToSpellLevel(4), "Ranger L20: Has 4th-level access");
         Assert(r20.GetHighestSpellLevel() == 4, "Ranger L20: Highest spell level is 4");
     }
@@ -591,7 +591,7 @@ public static class Phase2ClassTests
     {
         // WIS 14 (mod +2): bonus slots at 1st and 2nd level
         var pcd = new PartialCasterData();
-        pcd.Initialize("Ranger", 11, 2); // WIS 14
+        pcd.Initialize("Ranger", 11, 14); // WIS 14
 
         // PHB bonus slot formula: bonus at spell level L if modifier >= L
         // WIS mod +2: +1 bonus 1st, +1 bonus 2nd, +0 bonus 3rd+
@@ -603,7 +603,7 @@ public static class Phase2ClassTests
     private static void TestPartialCasterCanCastAndSpend()
     {
         var pcd = new PartialCasterData();
-        pcd.Initialize("Ranger", 8, 2); // WIS 14, mod +2, has 1st-level spells
+        pcd.Initialize("Ranger", 8, 14); // WIS 14, mod +2, has 1st-level spells
 
         // Prepare a spell first
         pcd.PrepareSpell("cure_light_wounds", 1);
@@ -622,7 +622,7 @@ public static class Phase2ClassTests
     private static void TestPartialCasterPrepareSpells()
     {
         var pcd = new PartialCasterData();
-        pcd.Initialize("Ranger", 8, 2);
+        pcd.Initialize("Ranger", 8, 14);
 
         pcd.PrepareSpell("cure_light_wounds", 1);
         pcd.PrepareSpell("entangle", 1);

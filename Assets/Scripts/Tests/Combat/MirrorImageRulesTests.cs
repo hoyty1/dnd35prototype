@@ -545,7 +545,7 @@ namespace Tests.Combat
                 sem.AddEffect(SpellDatabase.GetSpell(SpellNames.BULLS_STRENGTH).Clone(), "Someone Else", 5);
                 MirrorImageRules.Grant(target, 3);
                 ScenarioHooks.RollFilter = Forced(2, 20, 1);
-                // The test wizard 5 has no 3rd-level slot (SPL-041): a clone at 2nd level, the stage under test ignores the level.
+                // A clone at 2nd level (the level this test prepares); the stage under test ignores the level.
                 SpellData dispel = SpellDatabase.GetSpell(SpellNames.DISPEL_MAGIC).Clone();
                 dispel.SpellLevel = 2;
                 CastOutcome o = CastAi(gm, sc, dispeller, target, dispel);

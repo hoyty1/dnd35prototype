@@ -511,16 +511,9 @@ namespace Tests.Scenarios
             return s;
         }
 
+        /// <summary>The wizard's slot of <paramref name="level"/> with <paramref name="spellId"/>: the shared helper (CastPipelineScenarios.AddWizardSlot).</summary>
         private static void AddWizardSlot(CharacterController c, int level, string spellId)
-        {
-            SpellcastingComponent sc = c.Spellcasting;
-            if (sc == null || sc.SpellSlots == null)
-                throw new InvalidOperationException(c.Stats.CharacterName + " has no spellcasting to add a slot to");
-            var slot = new SpellSlot(level, false, "Wizard");
-            slot.PrepareWithMetamagic(SpellDatabase.GetSpell(spellId).Clone(), null);
-            sc.SpellSlots.Add(slot);
-            sc.SyncPreparedSpellsFromSlots();
-        }
+            => CastPipelineScenarios.AddWizardSlot(c, level, spellId);
     }
 }
 #endif

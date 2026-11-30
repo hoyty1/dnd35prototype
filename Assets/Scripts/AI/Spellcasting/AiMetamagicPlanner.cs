@@ -144,7 +144,7 @@ public static class AiMetamagicPlanner
             int highest = -1;
             for (int level = top; level > spell.SpellLevel; level--)
             {
-                if (sc.SpontaneousData.GetSlotsRemaining(level) > 0)
+                if (sc.HasSlotAtLevel(level)) // a spell per day the key score reaches (R2, CHR-116)
                 {
                     highest = level;
                     break;
@@ -158,7 +158,7 @@ public static class AiMetamagicPlanner
             {
                 for (int level = Mathf.Max(spell.SpellLevel + 1, globeBlocks + 1); level < highest; level++)
                 {
-                    if (sc.SpontaneousData.GetSlotsRemaining(level) > 0)
+                    if (sc.HasSlotAtLevel(level)) // a spell per day the key score reaches (R2, CHR-116)
                     {
                         throughGlobes = level;
                         break;

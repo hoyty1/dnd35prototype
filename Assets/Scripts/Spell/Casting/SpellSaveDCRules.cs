@@ -63,20 +63,9 @@ public struct SpellSaveDCBreakdown
 /// </summary>
 public static class SpellSaveDCRules
 {
-    private enum KeyAbility { INT, WIS, CHA }
-
-    private static readonly Dictionary<string, KeyAbility> KeyAbilityByClass =
-        new Dictionary<string, KeyAbility>(StringComparer.OrdinalIgnoreCase)
-        {
-            { "Wizard", KeyAbility.INT },
-            { "Sorcerer", KeyAbility.CHA },
-            { "Bard", KeyAbility.CHA },
-            { "Cleric", KeyAbility.WIS },
-            { "Druid", KeyAbility.WIS },
-            { "Paladin", KeyAbility.WIS },
-            { "Ranger", KeyAbility.WIS },
-            { "Adept", KeyAbility.WIS },
-        };
+    // The key ability of each casting class is CasterClassRegistry's (R3 of docs/designs/npc_spellcasting_batch15.md;
+    // batch 15 step 3): the one list of casting-class facts, so the DC and the slots never read different abilities.
+    private static bool IsKeyAbilityClass(string className) => CasterClassRegistry.IsCasterClass(className);
 
     /// <summary>MM p.315: the class versions a spell-like ability duplicates, in order of preference.</summary>
     private static readonly string[] SpellLikeAbilityClassOrder = { "Sorcerer", "Wizard", "Cleric", "Druid", "Bard", "Paladin", "Ranger" };
@@ -106,7 +95,7 @@ public static class SpellSaveDCRules
         {
             SpellcastingComponent spellComp = caster.Spellcasting;
             string slotClass = spellComp != null ? spellComp.GetCastingClassForSpellDC(spell) : null;
-            if (!string.IsNullOrWhiteSpace(slotClass) && KeyAbilityByClass.ContainsKey(slotClass))
+            if (!string.IsNullOrWhiteSpace(slotClass) && IsKeyAbilityClass(slotClass))
                 castingClass = slotClass;
         }
 
@@ -164,7 +153,7 @@ public static class SpellSaveDCRules
             for (int i = 0; i < levels.Count; i++)
             {
                 ClassLevelEntry entry = levels[i];
-                if (entry == null || string.IsNullOrWhiteSpace(entry.ClassName) || !KeyAbilityByClass.ContainsKey(entry.ClassName))
+                if (entry == null || string.IsNullOrWhiteSpace(entry.ClassName) || !IsKeyAbilityClass(entry.ClassName))
                     continue;
 
                 bool onList = spell != null && GetClassListLevel(spell, entry.ClassName) >= 0;
@@ -181,7 +170,7 @@ public static class SpellSaveDCRules
             return best;
 
         string legacyClass = (caster.CharacterClass ?? string.Empty).Trim();
-        return KeyAbilityByClass.ContainsKey(legacyClass) ? legacyClass : null;
+        return IsKeyAbilityClass(legacyClass) ? legacyClass : null;
     }
 
     /// <summary>
@@ -194,12 +183,13 @@ public static class SpellSaveDCRules
         if (caster == null)
             return 0;
 
-        if (!string.IsNullOrWhiteSpace(castingClass) && KeyAbilityByClass.TryGetValue(castingClass.Trim(), out KeyAbility ability))
+        CasterClassInfo info = CasterClassRegistry.Get(castingClass);
+        if (info != null)
         {
-            switch (ability)
+            switch (info.KeyAbility)
             {
-                case KeyAbility.INT: abilityName = "INT"; return caster.INTMod;
-                case KeyAbility.CHA: abilityName = "CHA"; return caster.CHAMod;
+                case AbilityType.INT: abilityName = "INT"; return caster.INTMod;
+                case AbilityType.CHA: abilityName = "CHA"; return caster.CHAMod;
                 default: abilityName = "WIS"; return caster.WISMod;
             }
         }

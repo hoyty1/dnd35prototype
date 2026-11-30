@@ -736,7 +736,7 @@ public partial class GameManager
     /// Runs the single-target handler registered for <paramref name="spell"/> (the registry's Handlers step,
     /// RunSingleTargetHandlers) as for a landed cast, without the slot, action and targeting steps around it. Pass a
     /// clone, never a database template. Used by rules scenarios that need a handler's effect (Lesser Globe of
-    /// Invulnerability's emanation) from an actor that has no slot the cast path can spend for it (SPL-041).
+    /// Invulnerability's emanation) from an actor that has no slot the cast path can spend for it (a level above its class table).
     /// </summary>
     internal bool Harness_RunSingleTargetHandler(CharacterController caster, CharacterController target, SpellData spell)
     {

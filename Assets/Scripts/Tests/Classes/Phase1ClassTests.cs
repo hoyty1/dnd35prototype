@@ -128,7 +128,7 @@ public static class Phase1ClassTests
         var sc = new SpontaneousCastingData();
         Assert(!sc.IsInitialized, "SpontaneousCastingData not initialized before Init()");
 
-        sc.Initialize("Sorcerer", 1, 3); // Level 1, CHA mod +3
+        sc.Initialize("Sorcerer", 1, 16); // Level 1, CHA 16 (mod +3)
         Assert(sc.IsInitialized, "SpontaneousCastingData initialized after Init()");
         Assert(sc.CasterClassName == "Sorcerer", "ClassName is Sorcerer");
         Assert(sc.CasterLevel == 1, "ClassLevel is 1");
@@ -136,42 +136,53 @@ public static class Phase1ClassTests
 
     private static void TestSpontaneousCastingSpellsPerDay()
     {
-        // PHB p.52: Sorcerer spells per day (base, before bonus)
-        // Level 1: 5/3
+        // PHB p.52 Table 3-16: Sorcerer spells per day; Initialize takes the Charisma score (batch 15 step 3):
+        // bonus spells by PHB Table 1-1, and no spell of a level Cha 10 + level does not reach (CHR-116).
+        // Level 1: 5/3 (Cha 11: no bonus spell)
         var sc1 = new SpontaneousCastingData();
-        sc1.Initialize("Sorcerer", 1, 0); // No CHA bonus
+        sc1.Initialize("Sorcerer", 1, 11);
         Assert(sc1.GetMaxSlots(0) == 5, "L1 Sorcerer: 5 cantrip slots", $"Actual: {sc1.GetMaxSlots(0)}");
         Assert(sc1.GetMaxSlots(1) == 3, "L1 Sorcerer: 3 first-level slots", $"Actual: {sc1.GetMaxSlots(1)}");
         Assert(sc1.GetMaxSlots(2) == 0, "L1 Sorcerer: 0 second-level slots", $"Actual: {sc1.GetMaxSlots(2)}");
 
-        // Level 4: 6/6/3
+        // Level 4: 6/6/3 base; Cha 12 (+1) adds a 1st-level bonus spell and reaches 2nd level (10 + 2)
         var sc4 = new SpontaneousCastingData();
-        sc4.Initialize("Sorcerer", 4, 0);
+        sc4.Initialize("Sorcerer", 4, 12);
         Assert(sc4.GetMaxSlots(0) == 6, "L4 Sorcerer: 6 cantrip slots", $"Actual: {sc4.GetMaxSlots(0)}");
-        Assert(sc4.GetMaxSlots(1) == 6, "L4 Sorcerer: 6 first-level slots", $"Actual: {sc4.GetMaxSlots(1)}");
-        Assert(sc4.GetMaxSlots(2) == 3, "L4 Sorcerer: 3 second-level slots", $"Actual: {sc4.GetMaxSlots(2)}");
+        Assert(sc4.GetMaxSlots(1) == 7, "L4 Sorcerer Cha 12: 6 + 1 bonus first-level slots", $"Actual: {sc4.GetMaxSlots(1)}");
+        Assert(sc4.GetMaxSlots(2) == 3, "L4 Sorcerer Cha 12: 3 second-level slots", $"Actual: {sc4.GetMaxSlots(2)}");
 
-        // Level 20: 6/6/6/6/6/6/6/6/6/6
+        // Level 4 with Cha 11: the 2nd-level spells need Cha 12 (PHB p.54), so none, base or bonus
+        var sc4Low = new SpontaneousCastingData();
+        sc4Low.Initialize("Sorcerer", 4, 11);
+        Assert(sc4Low.GetMaxSlots(1) == 6 && sc4Low.GetMaxSlots(2) == 0, "L4 Sorcerer Cha 11: 6 first-level slots, no second-level slot",
+            $"Actual: {sc4Low.GetMaxSlots(1)}/{sc4Low.GetMaxSlots(2)}");
+
+        // Level 20: base 6 at every level; Cha 19 (+4) reaches 9th and adds one bonus spell at 1st-4th
+        for (int i = 0; i <= 9; i++)
+            Assert(SpontaneousCastingData.GetBaseSlotsPerDay("Sorcerer", 20, i) == 6, $"L20 Sorcerer: 6 base slots at level {i}",
+                $"Actual: {SpontaneousCastingData.GetBaseSlotsPerDay("Sorcerer", 20, i)}");
         var sc20 = new SpontaneousCastingData();
-        sc20.Initialize("Sorcerer", 20, 0);
+        sc20.Initialize("Sorcerer", 20, 19);
         for (int i = 0; i <= 9; i++)
         {
-            Assert(sc20.GetMaxSlots(i) == 6, $"L20 Sorcerer: 6 slots at level {i}", $"Actual: {sc20.GetMaxSlots(i)}");
+            int expected = 6 + (i >= 1 && i <= 4 ? 1 : 0);
+            Assert(sc20.GetMaxSlots(i) == expected, $"L20 Sorcerer Cha 19: {expected} slots at level {i}", $"Actual: {sc20.GetMaxSlots(i)}");
         }
     }
 
     private static void TestSpontaneousCastingSpellsKnown()
     {
-        // PHB p.52: Sorcerer spells known
+        // PHB p.54 Table 3-17: Sorcerer spells known
         // Level 1: 4 cantrips, 2 first-level
         var sc1 = new SpontaneousCastingData();
-        sc1.Initialize("Sorcerer", 1, 0);
+        sc1.Initialize("Sorcerer", 1, 11);
         Assert(sc1.MaxSpellsKnownByLevel[0] == 4, "L1 known: 4 cantrips", $"Actual: {sc1.MaxSpellsKnownByLevel[0]}");
         Assert(sc1.MaxSpellsKnownByLevel[1] == 2, "L1 known: 2 first-level", $"Actual: {sc1.MaxSpellsKnownByLevel[1]}");
 
-        // Level 20: 9 cantrips, 3 ninth-level
+        // Level 20: 9 cantrips, 3 ninth-level (Cha 19 reaches 9th level)
         var sc20 = new SpontaneousCastingData();
-        sc20.Initialize("Sorcerer", 20, 0);
+        sc20.Initialize("Sorcerer", 20, 19);
         Assert(sc20.MaxSpellsKnownByLevel[0] == 9, "L20 known: 9 cantrips", $"Actual: {sc20.MaxSpellsKnownByLevel[0]}");
         Assert(sc20.MaxSpellsKnownByLevel[9] == 3, "L20 known: 3 ninth-level", $"Actual: {sc20.MaxSpellsKnownByLevel[9]}");
     }
@@ -179,7 +190,7 @@ public static class Phase1ClassTests
     private static void TestSpontaneousCastingCanCastAndSpend()
     {
         var sc = new SpontaneousCastingData();
-        sc.Initialize("Sorcerer", 1, 3); // CHA +3
+        sc.Initialize("Sorcerer", 1, 16); // CHA 16 (+3)
         sc.LearnSpell("magic_missile", 1);
 
         Assert(sc.CanCast("magic_missile", 1), "Can cast known spell with slots");
@@ -202,7 +213,7 @@ public static class Phase1ClassTests
     {
         // CHA 17 = +3 mod: bonus slots at levels 1, 2, 3
         var sc = new SpontaneousCastingData();
-        sc.Initialize("Sorcerer", 4, 3); // Level 4, CHA mod +3
+        sc.Initialize("Sorcerer", 4, 16); // Level 4, CHA 16 (mod +3)
 
         // Base level 1: 6, +1 bonus from CHA = 7
         Assert(sc.GetMaxSlots(1) == 7, "L4 CHA+3: 7 first-level slots (6 base + 1 bonus)",
@@ -216,7 +227,7 @@ public static class Phase1ClassTests
     private static void TestSpontaneousCastingLearnForgetSwap()
     {
         var sc = new SpontaneousCastingData();
-        sc.Initialize("Sorcerer", 1, 3);
+        sc.Initialize("Sorcerer", 1, 16);
 
         Assert(sc.LearnSpell("magic_missile", 1), "Learn Magic Missile");
         Assert(sc.LearnSpell("mage_armor", 1), "Learn Mage Armor");

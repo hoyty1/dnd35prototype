@@ -1,6 +1,6 @@
 // ============================================================================
 // D&D 3.5e Partial Caster Data — Ranger & Paladin Spell Progression
-// Both use identical spell progression tables (PHB p.46/p.48).
+// Both use identical spell progression tables (PHB Table 3-12 p.43, Table 3-13 p.46; SpellSlotTables).
 // Wisdom-based prepared divine casters, 1st-4th level spells only.
 // ============================================================================
 
@@ -10,9 +10,9 @@ using UnityEngine;
 
 /// <summary>
 /// Tracks spell slots for partial casters (Ranger and Paladin).
-/// D&D 3.5e PHB: Both classes gain spellcasting at level 4, with usable
-/// slots at level 5. Max 4th-level spells. Wisdom-based, prepared (like Cleric).
-/// Bonus slots from Wisdom modifier apply per D&D 3.5e formula.
+/// D&D 3.5e PHB: Both classes gain spellcasting at level 4 (0 spells per day: bonus spells only), with a base 1st-level
+/// spell from 6th, 2nd-level spells from 8th, 3rd from 11th and 4th from 14th (CHR-129). Wisdom-based, prepared (like
+/// Cleric); a Wisdom of 10 + the spell level is needed for any slot of that level (CHR-116).
 /// </summary>
 public class PartialCasterData
 {
@@ -29,74 +29,44 @@ public class PartialCasterData
     /// <summary>Prepared spell IDs per spell level.</summary>
     public List<string>[] PreparedSpells = new List<string>[5];
 
-    // ============================== SPELL PROGRESSION TABLE ==============================
-    // PHB p.46 (Paladin) / p.48 (Ranger) — identical progression.
-    // Rows = class levels 1-20, Columns = spell levels 1-4.
-    // -1 means "not available", 0 means "available but 0 base slots" (bonus only).
+    /// <summary>The Wisdom score the slots were built from (the minimum-score test of each level, R2).</summary>
+    public int KeyScore { get; private set; }
 
-    private static readonly int[,] SpellsPerDay = new int[20, 4]
-    {
-        // L1    L2    L3    L4      ← spell levels
-        { -1,   -1,   -1,   -1 },  // Class Level 1
-        { -1,   -1,   -1,   -1 },  // Class Level 2
-        { -1,   -1,   -1,   -1 },  // Class Level 3
-        {  0,   -1,   -1,   -1 },  // Class Level 4
-        {  1,   -1,   -1,   -1 },  // Class Level 5
-        {  1,   -1,   -1,   -1 },  // Class Level 6
-        {  1,    0,   -1,   -1 },  // Class Level 7
-        {  1,    1,   -1,   -1 },  // Class Level 8
-        {  2,    1,   -1,   -1 },  // Class Level 9
-        {  2,    1,    0,   -1 },  // Class Level 10
-        {  2,    1,    1,   -1 },  // Class Level 11
-        {  2,    2,    1,   -1 },  // Class Level 12
-        {  3,    2,    1,    0 },  // Class Level 13
-        {  3,    2,    1,    1 },  // Class Level 14
-        {  3,    2,    2,    1 },  // Class Level 15
-        {  3,    3,    2,    1 },  // Class Level 16
-        {  4,    3,    2,    1 },  // Class Level 17
-        {  4,    3,    2,    2 },  // Class Level 18
-        {  4,    3,    3,    2 },  // Class Level 19
-        {  4,    4,    3,    3 },  // Class Level 20
-    };
+    // ============================== SPELL PROGRESSION TABLE ==============================
+    // PHB Table 3-12 p.43 (paladin) and Table 3-13 p.46 (ranger), the same numbers: SpellSlotTables (batch 15 step 3,
+    // CHR-129). A dash is no access; a 0 is bonus spells only (PHB p.44, p.48).
 
     /// <summary>
     /// Initialize the partial caster data for a given class and level.
     /// </summary>
     /// <param name="className">"Ranger" or "Paladin"</param>
     /// <param name="classLevel">Class level (1-20)</param>
-    /// <param name="wisMod">Wisdom modifier for bonus slots</param>
-    public void Initialize(string className, int classLevel, int wisMod)
+    /// <param name="wisScore">The Wisdom score (CasterClassRegistry.KeyScore): bonus spells (PHB Table 1-1) and the
+    /// minimum score of 10 + the spell level (PHB p.44, p.48; CHR-116)</param>
+    public void Initialize(string className, int classLevel, int wisScore)
     {
         ClassName = className;
         ClassLevel = Mathf.Clamp(classLevel, 1, 20);
+        KeyScore = wisScore;
         IsInitialized = true;
 
         for (int i = 0; i < 5; i++)
             PreparedSpells[i] = new List<string>();
 
-        // Calculate slots from table + Wisdom bonus
+        // The table's number (a 0 included) plus the Wisdom bonus spells, nothing at a dash or a level the score does
+        // not reach (BonusSpellRules.SlotsFor).
         for (int spellLevel = 1; spellLevel <= 4; spellLevel++)
         {
-            int baseSlots = SpellsPerDay[ClassLevel - 1, spellLevel - 1];
-            if (baseSlots < 0)
-            {
-                // Not available at this class level
-                SlotsMax[spellLevel] = 0;
-                SlotsRemaining[spellLevel] = 0;
-                continue;
-            }
-
-            // D&D 3.5e bonus slots: +1 per spell level where wisMod >= spellLevel
-            // But only if the class has access to that spell level (baseSlots >= 0)
-            int bonusSlots = (wisMod >= spellLevel) ? 1 + (wisMod - spellLevel) / 4 : 0;
-
-            SlotsMax[spellLevel] = baseSlots + bonusSlots;
+            SlotsMax[spellLevel] = BonusSpellRules.SlotsFor(TableClass, ClassLevel, spellLevel, wisScore);
             SlotsRemaining[spellLevel] = SlotsMax[spellLevel];
         }
 
         Debug.Log($"[PartialCaster] {className} L{ClassLevel} initialized: " +
-                  $"Slots=[{SlotsMax[1]}/{SlotsMax[2]}/{SlotsMax[3]}/{SlotsMax[4]}] WIS mod={wisMod}");
+                  $"Slots=[{SlotsMax[1]}/{SlotsMax[2]}/{SlotsMax[3]}/{SlotsMax[4]}] WIS={wisScore}");
     }
+
+    /// <summary>The class whose table is read (the ranger's and paladin's tables are the same).</summary>
+    private string TableClass => string.IsNullOrEmpty(ClassName) ? "Ranger" : ClassName;
 
     /// <summary>Whether this partial caster has any spell slots available.</summary>
     public bool HasSpellcasting => IsInitialized && ClassLevel >= 4;
@@ -105,14 +75,14 @@ public class PartialCasterData
     public bool HasAccessToSpellLevel(int spellLevel)
     {
         if (!IsInitialized || spellLevel < 1 || spellLevel > 4) return false;
-        return SpellsPerDay[ClassLevel - 1, spellLevel - 1] >= 0;
+        return BonusSpellRules.CanCastLevel(TableClass, ClassLevel, spellLevel, KeyScore);
     }
 
-    /// <summary>Get base slots (before bonus) at a spell level for a class level.</summary>
+    /// <summary>Get base slots (before bonus) at a spell level for a class level: -1 for a dash, 0 for bonus spells only.</summary>
     public static int GetBaseSlots(int classLevel, int spellLevel)
     {
         if (classLevel < 1 || classLevel > 20 || spellLevel < 1 || spellLevel > 4) return -1;
-        return SpellsPerDay[classLevel - 1, spellLevel - 1];
+        return SpellSlotTables.PerDay("Ranger", classLevel, spellLevel);
     }
 
     /// <summary>Check if a prepared spell can be cast at the given level.</summary>
@@ -184,11 +154,7 @@ public class PartialCasterData
 
     /// <summary>Whether this class uses partial caster progression.</summary>
     public static bool IsPartialCasterClass(string className)
-    {
-        if (string.IsNullOrEmpty(className)) return false;
-        return string.Equals(className, "Ranger", StringComparison.OrdinalIgnoreCase) ||
-               string.Equals(className, "Paladin", StringComparison.OrdinalIgnoreCase);
-    }
+        => CasterClassRegistry.IsKind(className, CasterKind.Partial);
 
     /// <summary>Whether a CharacterStats has a partial caster class.</summary>
     public static bool IsPartialCasterClass(CharacterStats stats)

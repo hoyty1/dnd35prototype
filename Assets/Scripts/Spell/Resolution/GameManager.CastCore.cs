@@ -389,12 +389,18 @@ public partial class GameManager
         if (spellComp == null || !spellComp.CanCastSpells)
             return new CastOutcome(CastOutcomeKind.Refused, CastStage.Legality, CastOutcome.ReasonNoSpellcasting);
         if (!HasCastResource(spellComp, req))
-            return new CastOutcome(CastOutcomeKind.Refused, CastStage.Legality, ReasonCannotCast);
+        {
+            // A key score below 10 + the level (R2; CHR-116) is told apart from a missing slot, with its own log line.
+            bool scoreRefuses = KeyScoreRefusalFor(spellComp, req) != null;
+            return new CastOutcome(CastOutcomeKind.Refused, CastStage.Legality, scoreRefuses ? ReasonKeyScoreTooLow : ReasonCannotCast);
+        }
         return null;
     }
 
     private const string ReasonTargetDead = "target-dead";
     private const string ReasonCannotCast = "cannot-cast";
+    /// <summary>The class's key score is below 10 + the spell level (PHB p.8; batch 15 step 3, CHR-116).</summary>
+    internal const string ReasonKeyScoreTooLow = "key-score-too-low";
 
     /// <summary>
     /// Whether the caster has what the Spend stage will take for <paramref name="req"/> (SpendCastSlot): for a cleric's
@@ -414,6 +420,16 @@ public partial class GameManager
         return spellComp.CanCastWithMetamagic(req.Spell, req.Metamagic);
     }
 
+    /// <summary>
+    /// The key-score refusal (R2; CHR-116) of the slots <see cref="HasCastResource"/> tests for <paramref name="req"/>:
+    /// a cleric's conversion's convertible slots, else the spell's slots with the cast's metamagic.
+    /// </summary>
+    private static string KeyScoreRefusalFor(SpellcastingComponent spellComp, SpellCastRequest req)
+    {
+        bool conversion = req.Source != null && req.Source.Kind == CastSourceKind.SpontaneousConversion;
+        return spellComp.KeyScoreRefusal(req.Spell, req.Metamagic, conversion, conversion ? req.Source.ConversionLevel : -1);
+    }
+
     /// <summary>The log line of a caster test's refusal (<see cref="CheckCastCasterLegality"/>).</summary>
     private static string DescribeCasterRefusal(SpellCastRequest req, CastOutcome refusal)
     {
@@ -428,6 +444,10 @@ public partial class GameManager
                 return $"{casterName} cannot cast spells.";
             case ReasonCannotCast:
                 return $"{casterName} has no prepared {spellName} or spell slot left for it.";
+            case ReasonKeyScoreTooLow:
+                return req.Caster.Spellcasting != null
+                    ? KeyScoreRefusalFor(req.Caster.Spellcasting, req) ?? $"{casterName} cannot cast {spellName}: its key ability score is too low (PHB p.8)."
+                    : $"{casterName} cannot cast {spellName}: its key ability score is too low (PHB p.8).";
             case HeldChargeDeliveryRules.RefusalNoAttack:
                 return $"{casterName} cannot deliver the held {spellName}: no attack left this turn (PHB p.141: a touch after the casting round is an attack).";
             case CastActionRules.RefusalNoStandardAction when req.Source != null && req.Source.Kind == CastSourceKind.HeldChargeDelivery:
