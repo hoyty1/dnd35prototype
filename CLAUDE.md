@@ -15,7 +15,7 @@ Working agreement for AI agents. It loads every session, so it stays short; dept
 ## Ground rules
 
 - **The code is the source of truth.** Docs, comments and commit messages are often wrong. Grep a member before calling or relying on it.
-- **Compile after every C# change:** `bash tools/compile_check.sh`. Keep `errors=0`; baseline 505 warnings (478 CS0618; 508 until batch 11 step 7 removed an unused local, 507 until the batch 13 step 19 review removed an obsolete call, 506 until batch 14 step 4), a jump is a regression. Needs `Library/Bee` from a prior Unity open; cannot catch player-build-only errors.
+- **Compile after every C# change:** `bash tools/compile_check.sh`. Keep `errors=0`; baseline 504 warnings (478 CS0618; 508 until batch 11 step 7 removed an unused local, 507 until the batch 13 step 19 review removed an obsolete call, 506 until batch 14 step 4, 505 until batch 15 step 17 removed an unused local), a jump is a regression. Needs `Library/Bee` from a prior Unity open; cannot catch player-build-only errors.
 - **C# 9 only** (no file-scoped namespaces, `global using`, `record struct`). With `using System;` and `Random`, add `using Random = UnityEngine.Random;` (REPO-006).
 - **Unity MCP tools may point at another project:** check that console paths exist here. No Unity batchmode without permission (writes `Library/` and `.meta` files). Restart a slow editor (reloads over about 30 s, TST-037) with `powershell -NoProfile -ExecutionPolicy Bypass -File tools/restart_unity.ps1` (owner, 2026-10-29), never while a scenario batch is queued.
 - **PCs and NPCs follow identical rules (owner, 2026-10-07).** Put mechanics in actor-agnostic code that the PC UI and the AI both call; `IsControllable` may only choose between UI input and AI choice. Never fix a rule on one side only. Divergences and the unification plan: `docs/systems/PC_NPC_PARITY.md`.
@@ -28,7 +28,7 @@ Working agreement for AI agents. It loads every session, so it stays short; dept
 
 ## Build, run, test
 
-- **Compile:** `bash tools/compile_check.sh` (about 5 s, `VERBOSE=1` lists warnings); expect `exit=0 errors=0 warnings=505`.
+- **Compile:** `bash tools/compile_check.sh` (about 5 s, `VERBOSE=1` lists warnings); expect `exit=0 errors=0 warnings=504`.
 - **Run:** open in 6000.4.0f1, open `MainScene`, Play. Through the Unity MCP you can enter and exit Play mode, run the static suites (`docs/TESTING.md` 3) and play scripted or AI-vs-AI fights with `Tests.Scenarios.ScenarioHarness` (`docs/TESTING.md` 3.4-3.5); hand play-testing of UI flows is still the owner's, so state what you did not verify.
 - **Fast party:** **Play Now!** or **Quick Start** on character creation.
 - **Dev tools:** the F12 Spell Testing Panel and `*_test` presets bypass normal rules; see `docs/TESTING.md` 4.2-4.3.

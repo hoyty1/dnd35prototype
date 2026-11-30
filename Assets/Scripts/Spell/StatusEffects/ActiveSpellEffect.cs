@@ -303,7 +303,10 @@ public struct AlignmentProtectionBenefits
     public int ResistanceSaveBonus;
     public bool BlocksMentalControl;
     public bool BlocksSummonedContact;
+    /// <summary>The ward whose bonuses apply (set only with <see cref="HasMatch"/>).</summary>
     public string SourceSpellName;
+    /// <summary>A ward on the creature whatever its alignment (the one that blocks control or contact; batch 15 step 17).</summary>
+    public string WardSpellName;
 }
 
 public static class AlignmentProtectionRules
@@ -437,32 +440,107 @@ public static class AlignmentProtectionRules
         }
     }
 
+    /// <summary>
+    /// The ward's third effect, contact by summoned creatures (PHB p.266): Protection from Evil and Magic Circle against
+    /// Evil keep out every summoned creature that is not good (good summoned creatures are immune). The three mirrored
+    /// spells name only the summoned creatures of the warded alignment: Protection from Good, Law and Chaos keep out good,
+    /// lawful and chaotic summoned creatures (PHB p.266-267), and each Magic Circle keeps out the summoned creatures its
+    /// protection spell blocks, its keep-out being "as in the third function" of that spell (PHB p.249-250). Delegated
+    /// RAW reading 2026-11-30 (batch 15 step 17, SPL-137): each mirrored entry's own clause names the summoned creatures
+    /// it blocks, and nothing in it exempts the opposite alignment.
+    /// </summary>
+    public static bool BlocksSummonedContactFrom(AlignmentProtectionType ward, Alignment summonedAlignment)
+    {
+        switch (ward)
+        {
+            case AlignmentProtectionType.Evil:
+                return !AlignmentHelper.IsGood(summonedAlignment);
+            case AlignmentProtectionType.Good:
+            case AlignmentProtectionType.Law:
+            case AlignmentProtectionType.Chaos:
+                return Matches(ward, summonedAlignment);
+            default:
+                return false;
+        }
+    }
+
+    /// <summary>
+    /// True when <paramref name="attacker"/> is a summoned creature and <paramref name="target"/>'s ward keeps out its bodily
+    /// contact (PHB p.266 third effect, p.249-250; <see cref="BlocksSummonedContactFrom"/>): the one predicate of the
+    /// resolvers' contact checks (CharacterController, SpellCaster) and of the shared attack gate
+    /// (AttackLegality.IsSummonBarredAttempt), PC or NPC (batch 15 step 17 review).
+    /// </summary>
+    public static bool BlocksSummonedContact(CharacterController attacker, CharacterController target)
+    {
+        if (attacker == null || target == null || attacker == target || attacker.Stats == null || target.Stats == null)
+            return false;
+        if (GameManager.Instance == null || !GameManager.Instance.IsSummonedCreature(attacker))
+            return false;
+        return GetBenefitsAgainst(target, attacker.Stats.CharacterAlignment).BlocksSummonedContact;
+    }
+
+    /// <summary>The refusal text of <see cref="BlocksSummonedContact(CharacterController, CharacterController)"/>.</summary>
+    public static string SummonedContactRefusal(CharacterController attacker, CharacterController target)
+    {
+        string a = attacker != null && attacker.Stats != null ? attacker.Stats.CharacterName : "the summoned creature";
+        string t = target != null && target.Stats != null ? target.Stats.CharacterName : "the target";
+        return $"{t}'s protection barrier keeps out bodily contact by the summoned {a} (PHB p.266)";
+    }
+
+    /// <summary>The alignment a ward effect in a StatusEffectManager is against (None for any other effect).</summary>
+    public static AlignmentProtectionType WardTypeOf(ActiveSpellEffect effect)
+    {
+        if (effect == null)
+            return AlignmentProtectionType.None;
+        AlignmentProtectionType against = effect.ProtectionAgainstAlignment;
+        if (against == AlignmentProtectionType.None && effect.Spell != null)
+            TryGetProtectionTypeForSpell(effect.Spell.SpellId, out against);
+        return against;
+    }
+
+    /// <summary>
+    /// The ward's three effects for <paramref name="protectedTarget"/> against a source of <paramref name="sourceAlignment"/>
+    /// (PHB p.266, p.249-250; batch 15 step 17, SPL-137): every Protection from Evil, Good, Law or Chaos on it and every
+    /// Magic Circle whose area covers it.
+    /// <list type="bullet">
+    /// <item>The +2 deflection and +2 resistance bonuses apply only against a source of the warded alignment
+    /// (<see cref="AlignmentProtectionBenefits.HasMatch"/>).</item>
+    /// <item>The block on mental control works regardless of alignment (<see cref="AlignmentProtectionBenefits.BlocksMentalControl"/>
+    /// is set by any ward; ControlWardRules suppresses the control effect).</item>
+    /// <item>The block on contact by a summoned creature follows <see cref="BlocksSummonedContactFrom"/>
+    /// (<see cref="AlignmentProtectionBenefits.BlocksSummonedContact"/>, for a summoned source of that alignment).</item>
+    /// </list>
+    /// Magic Circle does not stack with Protection from Alignment: the better bonus is taken.
+    /// </summary>
     public static AlignmentProtectionBenefits GetBenefitsAgainst(CharacterController protectedTarget, Alignment sourceAlignment)
     {
         var benefits = new AlignmentProtectionBenefits();
         if (protectedTarget == null)
             return benefits;
 
-        // ── Check direct Protection from Alignment effects on the target ──
+        // ── Direct Protection from Alignment effects on the target (and a Magic Circle cast as an effect on it) ──
         StatusEffectManager statusMgr = protectedTarget.StatusEffectManager;
-        bool hasDirectProtection = false;
-
         if (statusMgr != null && statusMgr.ActiveEffects != null && statusMgr.ActiveEffects.Count > 0)
         {
             for (int i = 0; i < statusMgr.ActiveEffects.Count; i++)
             {
                 ActiveSpellEffect effect = statusMgr.ActiveEffects[i];
-                if (effect == null)
+                AlignmentProtectionType against = WardTypeOf(effect);
+                if (against == AlignmentProtectionType.None)
                     continue;
 
-                AlignmentProtectionType against = effect.ProtectionAgainstAlignment;
-                if (against == AlignmentProtectionType.None && effect.Spell != null)
-                    TryGetProtectionTypeForSpell(effect.Spell.SpellId, out against);
+                // The second effect works regardless of alignment (PHB p.266).
+                benefits.BlocksMentalControl = true;
+                if (BlocksSummonedContactFrom(against, sourceAlignment))
+                    benefits.BlocksSummonedContact = true;
 
                 if (!Matches(against, sourceAlignment))
+                {
+                    if (string.IsNullOrEmpty(benefits.WardSpellName) && effect.Spell != null)
+                        benefits.WardSpellName = effect.Spell.Name;
                     continue;
+                }
 
-                hasDirectProtection = true;
                 int deflection = effect.ProtectionDeflectionBonus;
                 if (deflection <= 0 && effect.Spell != null)
                     deflection = Mathf.Max(effect.Spell.BuffDeflectionBonus, effect.Spell.BuffACBonus);
@@ -474,33 +552,31 @@ public static class AlignmentProtectionRules
                 benefits.HasMatch = true;
                 benefits.DeflectionAcBonus = Mathf.Max(benefits.DeflectionAcBonus, Mathf.Max(0, deflection));
                 benefits.ResistanceSaveBonus = Mathf.Max(benefits.ResistanceSaveBonus, Mathf.Max(0, resistance));
-                // Protection from alignment always grants these two ward effects.
-                benefits.BlocksMentalControl = true;
-                benefits.BlocksSummonedContact = true;
 
                 if (string.IsNullOrEmpty(benefits.SourceSpellName) && effect.Spell != null)
                     benefits.SourceSpellName = effect.Spell.Name;
             }
         }
 
-        // ── Check Magic Circle area effects (emanation from nearby creatures) ──
+        // ── Magic Circle area effects (emanation from nearby creatures) ──
         // Magic Circle does NOT stack with Protection from Alignment — take the best.
         if (GameManager.Instance != null)
         {
             AlignmentProtectionBenefits mcBenefits = EffectService.GetMagicCircleBenefitsAgainst(protectedTarget, sourceAlignment);
-            if (mcBenefits.HasMatch)
-            {
-                benefits.HasMatch = true;
-                benefits.DeflectionAcBonus = Mathf.Max(benefits.DeflectionAcBonus, mcBenefits.DeflectionAcBonus);
-                benefits.ResistanceSaveBonus = Mathf.Max(benefits.ResistanceSaveBonus, mcBenefits.ResistanceSaveBonus);
-                benefits.BlocksMentalControl = benefits.BlocksMentalControl || mcBenefits.BlocksMentalControl;
-                benefits.BlocksSummonedContact = benefits.BlocksSummonedContact || mcBenefits.BlocksSummonedContact;
+            benefits.HasMatch = benefits.HasMatch || mcBenefits.HasMatch;
+            benefits.DeflectionAcBonus = Mathf.Max(benefits.DeflectionAcBonus, mcBenefits.DeflectionAcBonus);
+            benefits.ResistanceSaveBonus = Mathf.Max(benefits.ResistanceSaveBonus, mcBenefits.ResistanceSaveBonus);
+            benefits.BlocksMentalControl = benefits.BlocksMentalControl || mcBenefits.BlocksMentalControl;
+            benefits.BlocksSummonedContact = benefits.BlocksSummonedContact || mcBenefits.BlocksSummonedContact;
 
-                if (string.IsNullOrEmpty(benefits.SourceSpellName))
-                    benefits.SourceSpellName = mcBenefits.SourceSpellName;
-            }
+            if (string.IsNullOrEmpty(benefits.SourceSpellName))
+                benefits.SourceSpellName = mcBenefits.SourceSpellName;
+            if (string.IsNullOrEmpty(benefits.WardSpellName))
+                benefits.WardSpellName = mcBenefits.WardSpellName;
         }
 
+        if (string.IsNullOrEmpty(benefits.WardSpellName))
+            benefits.WardSpellName = benefits.SourceSpellName;
         return benefits;
     }
 }

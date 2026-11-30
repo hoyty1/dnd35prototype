@@ -163,6 +163,14 @@ public static class TurnDurations
                 }
             }
 
+            // A control link (Dominate Person, Command Undead...) ticks with the durations (SPL-140).
+            CommandUndeadEffectData link = c.ActiveCommandUndeadEffect;
+            if (link != null && link.DurationAnchor == from)
+            {
+                link.DurationAnchor = to;
+                moved++;
+            }
+
             StatusEffectManager statusMgr = c.StatusEffectManager;
             if (statusMgr != null && statusMgr.ActiveEffects != null)
             {

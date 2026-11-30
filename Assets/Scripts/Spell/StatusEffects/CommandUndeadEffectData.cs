@@ -59,6 +59,14 @@ public class CommandUndeadEffectData
     /// <summary>The caster level used when casting the spell.</summary>
     public int CasterLevel;
 
+    /// <summary>
+    /// The creature at whose initiative count the duration loses a round: the count current when the link was created
+    /// (TurnDurations.CurrentAnchor), null outside a creature's count (it then ticks at the round boundary). The link ticks
+    /// with every other duration (GameManager.TickControlLinkDurations; PHB p.138, CMB-006; SPL-140, batch 15 step 17) and
+    /// passes to a neighbouring count when its anchor leaves the order (TurnDurations.Reanchor).
+    /// </summary>
+    [System.NonSerialized] public CharacterController DurationAnchor = TurnDurations.CurrentAnchor;
+
     // ======================== SOURCE TRACKING ========================
 
     /// <summary>The spell ID that created this effect.</summary>

@@ -289,8 +289,8 @@ Assets/Scripts/
     CreatureClass/ (5), Familiar/ (1), Feats/ (3), Progression/ (3), Races/ (3),
     Religion/ (4), Skills/ (2), Specialization/ (1)
   Combat/
-    Core/ (26)           AttackCalculator, AttackSequence, AttackLegality, CleaveRules, TurnDurations, WardSaveLedger, ThreatSystem, RangeCalculator, SizeCategory, TeamUtility, CombatEndRules,
-                         DamageModel, BullRushRules, PerceptionRules (turn-start Listen check, every actor, CMB-094),
+    Core/ (27)           AttackCalculator, AttackSequence, AttackLegality, CleaveRules, TurnDurations, WardSaveLedger, ThreatSystem, RangeCalculator, SizeCategory, TeamUtility, CombatEndRules,
+                         ControlWardRules (batch 15 step 17), DamageModel, BullRushRules, PerceptionRules (turn-start Listen check, every actor, CMB-094),
                          dormant CombatStateMachine/InitiativeSystem
     Actions/ (26: the action catalog, ActionCatalog, ActionIds, ActionLegality and Executors/ with 14 files, batch 13; DirectSpellEffectExecutor since batch 15 step 14), Conditions/ (12), Behaviors/ (7), Maneuvers/ (9), Special/ (8), Reactions/ (3),
     Mounts/ (4), StatusEffects/ (1), Logging/ (2), Utilities/ (2)

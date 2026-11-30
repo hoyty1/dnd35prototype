@@ -948,7 +948,8 @@ public partial class GameManager : MonoBehaviour
             pc.ClearAllConditions();
             // A hostile Dominate Person (stored as a Command Undead effect) ends with the other conditions under the
             // CORE-015 full-rest stand-in; left in place it would keep the PC out of the party side in the next fight
-            // (CombatEndRules.IsControlledByTeam, CORE-038), and its duration never counts down (SPL-140).
+            // (CombatEndRules.IsControlledByTeam, CORE-038): its 1 day per level outlasts the encounter (PHB p.224;
+            // the link's clock, SPL-140, runs only in combat rounds).
             pc.RemoveCommandUndeadEffect();
 
             pc.ClearDisguiseSelfEffect();
@@ -1118,6 +1119,8 @@ public partial class GameManager : MonoBehaviour
         // No ward save outlives its encounter (WardSaveLedger, D6), nor a pending reaction (the acid spray, D1).
         WardSaveLedger.Clear();
         ClearAttackedReactions();
+        // Nor the record of control a ward suppressed (R15): it names creatures of the fight that ended.
+        _controlSuppressedByWard.Clear();
 
         // Nor an item retrieved into a hand (D7, batch 13 step 14): the next fight starts with it stowed.
         // Nor an AI damage memory (batch 14 step 2): it names creatures of the fight that ended.
@@ -3781,6 +3784,7 @@ public partial class GameManager : MonoBehaviour
         // Spell effects and conditions tick at their duration anchor's initiative count (OnInitiativeCountReached);
         // only those with no anchor in the initiative order tick here, at the round boundary (PHB p.138, CMB-006).
         TickAllSpellDurations(TicksAtRoundBoundary, roundBoundary: true);
+        TickControlLinkDurations(TicksAtRoundBoundary); // control links with no anchor in the order (SPL-140)
         _conditionService?.OnRoundBoundary(TicksAtRoundBoundary);
         if (PoisonTiming.TickAtRoundBoundary(GetAllCharacters(), TicksAtRoundBoundary) > 0) // unanchored poison secondaries (CMB-007)
             UpdateAllStatsUI();
@@ -3819,6 +3823,7 @@ public partial class GameManager : MonoBehaviour
 
         System.Func<CharacterController, bool> atThisCount = anchor => TurnDurations.TicksAtCount(anchor, count);
         TickAllSpellDurations(atThisCount, roundBoundary: false);
+        TickControlLinkDurations(atThisCount); // Dominate Person, Command Undead... (SPL-140)
         _conditionService?.OnInitiativeCountReached(count);
         PruneTurnUndeadTrackers();
         // A round of the bard's performance passes at his count, PC or NPC, dead or alive (BardicMusicRules, CHR-069).

@@ -1045,6 +1045,17 @@
       "notes": "Edit mode: the suite sets controller.Stats without Init, so in Play mode Awake has bound ConditionManager to null stats and conditions are dropped (TST-029); edit mode uses the CharacterStats fallback path. Move to play once TST-029 is fixed."
     },
     {
+      "type": "Tests.Combat.ControlWardTests",
+      "needs": "play",
+      "skip": "",
+      "expectThrow": "",
+      "passed": 67,
+      "failed": 0,
+      "flakyFailures": 0,
+      "knownFailures": [],
+      "notes": "Batch 15 step 17 (added 2026-11-30, b15-wards-and-control; SPL-137, SPL-140, R15, DC5): wards against control and the control links. The grants-ongoing-control flag audit (Charm Person, Charm Monster, Dominate Person, Dominate Animal, Command Undead, Command Plants set; Sleep, Deep Slumber, Hold Person, Hold Monster, Hypnotism not), the wards' summoned-contact table (Protection from Evil blocks every summon that is not good, the mirrored wards only their own alignment's), the control block apart from the bonuses' alignment match, a control link suppressed by a ward and resumed when it ends (Command Plants alike), a charm suppressed and resumed, the controller refusal that keeps the team (AttackLegality's charm bit, DC5), the link's clock on its duration anchor (ticks only at its count, TurnDurations.Reanchor, expiry) the suppression note, a suppressed charm that compels no save choice (CharmRules.HasUnsuppressedCharm) and the summon barrier at the shared attack gate (AttackLegality.IsSummonBarredAttempt). Play mode for the spawned creatures and the scene GameManager. 51/51 in the Play pass (20261130T225210Z-play); 67/67 after the step review (see TESTING 3.2, batch 15 step 17)."
+    },
+    {
       "type": "Tests.Combat.CoreConditionRulesTests",
       "needs": "edit",
       "skip": "",
@@ -1336,7 +1347,7 @@
       "needs": "play",
       "skip": "",
       "expectThrow": "",
-      "passed": 111,
+      "passed": 115,
       "failed": 2,
       "flakyFailures": 1,
       "knownFailures": [
@@ -1396,7 +1407,7 @@
       "needs": "play",
       "skip": "",
       "expectThrow": "",
-      "passed": 32,
+      "passed": 35,
       "failed": 3,
       "flakyFailures": 0,
       "knownFailures": [

@@ -34,6 +34,10 @@ public sealed class CharmedBehaviorController
             ConditionService.ActiveCondition condition = active[i];
             if (condition == null || ConditionRules.Normalize(condition.Type) != CombatConditionType.Charmed)
                 continue;
+            // A ward against control suppresses the charm while it lasts: the creature acts on its own (PHB p.266; R15,
+            // batch 15 step 17).
+            if (ControlWardRules.IsSuppressed(actor, ControlWardRules.CharmSourceSpellId(condition.SourceId, condition.Data)))
+                continue;
 
             CharacterController source = condition.Source;
             CharmedConditionData data = condition.Data as CharmedConditionData;

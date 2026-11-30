@@ -4555,6 +4555,7 @@ public partial class GameManager
             }
 
             target.ApplyCommandUndeadEffect(effectData);
+            LogControlSuppressedByWard(target, spell);
 
             Debug.Log($"[GameManager] Command Undead applied: {target.Stats.CharacterName} commanded by {caster.Stats.CharacterName} " +
                       $"(intelligent={isIntelligent}, duration={effectData.DurationRemainingRounds} rounds, casterLevel={casterLevel})");
@@ -4622,6 +4623,7 @@ public partial class GameManager
             }
 
             CombatUI?.ShowCombatLog(CombatLogHelper.Buff("💞", $"{target.Stats.CharacterName} is charmed by {charmData.CasterName} for {charmRounds} round(s)!"));
+            LogControlSuppressedByWard(target, spell);
             return null;
         }
 
@@ -4666,6 +4668,7 @@ public partial class GameManager
 
             CombatUI?.ShowCombatLog(CombatLogHelper.Info("🧠", $"{caster.Stats.CharacterName} dominates {target.Stats.CharacterName}!"));
             CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"   The target is under {caster.Stats.CharacterName}'s telepathic control for {durationRounds} round(s)."));
+            LogControlSuppressedByWard(target, spell);
 
             Debug.Log($"[GameManager] Dominate Person: {target.Stats.CharacterName} controlled by {caster.Stats.CharacterName} for {durationRounds} rounds");
             return null;
@@ -5953,6 +5956,90 @@ public partial class GameManager
             default:
                 Debug.Log($"[GameManager] Unknown stat buff target: {statName}");
                 break;
+        }
+    }
+
+    /// <summary>
+    /// Logs that a control effect took hold of a warded creature only suppressed: the ward does not stop it from
+    /// targeting the creature, it suppresses it while the ward lasts (PHB p.266; R15, batch 15 step 17, SPL-137).
+    /// </summary>
+    private void LogControlSuppressedByWard(CharacterController target, SpellData spell)
+    {
+        string note = ControlWardRules.SuppressionNote(target, spell);
+        if (note == null)
+            return;
+        CombatUI?.ShowCombatLog(CombatLogHelper.Defensive("🛡", note));
+        _controlSuppressedByWard.Add(target);
+    }
+
+    /// <summary>
+    /// The creatures whose control a ward suppressed at the last look (LogControlSuppressedByWard, TickControlLinkDurations):
+    /// when one is no longer suppressed while its control lasts, however the ward ended (its duration, a dispel, a dismissal,
+    /// a Magic Circle's end or leaving its area), the return is logged once (R15, PHB p.266). Only a log: every reader of
+    /// the control asks ControlWardRules live. Cleared with the encounter (ResetCombatStateForNextEncounter).
+    /// </summary>
+    private readonly HashSet<CharacterController> _controlSuppressedByWard = new HashSet<CharacterController>();
+
+    /// <summary>
+    /// A ward against control ended on <paramref name="character"/>: each control effect it suppressed whose own duration
+    /// has not run out takes hold again, so the would-be controller can command the creature (explicit RAW, PHB p.266;
+    /// R15, batch 15 step 17). The control readers ask ControlWardRules live, so this only logs it, from
+    /// TickControlLinkDurations at the first initiative count (or round boundary) after the ward ended, however it ended.
+    /// </summary>
+    private void LogControlResumedAfterWard(CharacterController character)
+    {
+        if (character == null || character.Stats == null || ControlWardRules.IsWardedAgainstControl(character))
+            return;
+
+        CommandUndeadEffectData link = character.ActiveCommandUndeadEffect;
+        if (link != null && link.IsActive && ControlWardRules.GrantsOngoingControl(link.SourceSpellId) && link.Caster != null && link.Caster.Stats != null)
+            CombatUI?.ShowCombatLog(CombatLogHelper.Info("🧠", $"{character.Stats.CharacterName}'s ward is gone: {link.Caster.Stats.CharacterName}'s {link.SourceName} takes hold again (PHB p.266)."));
+
+        List<ConditionService.ActiveCondition> active = GetActiveConditions(character);
+        if (active == null)
+            return;
+        for (int i = 0; i < active.Count; i++)
+        {
+            ConditionService.ActiveCondition condition = active[i];
+            if (condition == null || ConditionRules.Normalize(condition.Type) != CombatConditionType.Charmed)
+                continue;
+            if (!ControlWardRules.GrantsOngoingControl(ControlWardRules.CharmSourceSpellId(condition.SourceId, condition.Data)))
+                continue;
+            CharacterController charmer = condition.Source ?? (condition.Data as CharmedConditionData)?.Caster;
+            string charmerName = charmer != null && charmer.Stats != null ? charmer.Stats.CharacterName : condition.SourceName;
+            CombatUI?.ShowCombatLog(CombatLogHelper.Info("💞", $"{character.Stats.CharacterName}'s ward is gone: the charm of {charmerName} takes hold again (PHB p.266)."));
+        }
+    }
+
+    /// <summary>
+    /// The control links (Dominate Person, Dominate Animal, Command Undead, Command Plants: CommandUndeadEffectData) lose a
+    /// round at their duration anchor's initiative count, like every other duration (Combat/Core/TurnDurations.cs, PHB
+    /// p.138, CMB-006): with <paramref name="ticksForAnchor"/> the anchors at the count reached, or at the round boundary
+    /// those with no anchor in the order. A link whose duration runs out ends (SPL-140, batch 15 step 17). A suppressed
+    /// link keeps ticking: the ward suppresses the control, not its duration (PHB p.266).
+    /// </summary>
+    private void TickControlLinkDurations(Func<CharacterController, bool> ticksForAnchor)
+    {
+        List<CharacterController> all = GetAllCharacters();
+        if (all == null)
+            return;
+        for (int i = 0; i < all.Count; i++)
+        {
+            CharacterController c = all[i];
+            CommandUndeadEffectData link = ControlWardRules.TickControlLink(c, ticksForAnchor);
+
+            // A ward that ended, however it ended, lets the control it suppressed take hold again: logged once (R15).
+            if (c != null && ControlWardRules.HasSuppressedControl(c, GetActiveConditions(c)))
+                _controlSuppressedByWard.Add(c);
+            else if (c != null && _controlSuppressedByWard.Remove(c))
+                LogControlResumedAfterWard(c);
+
+            if (link == null)
+                continue;
+
+            string controllerName = link.Caster != null && link.Caster.Stats != null ? link.Caster.Stats.CharacterName : link.CasterName;
+            if (c.Stats != null)
+                CombatUI?.ShowCombatLog(CombatLogHelper.Expired("⏱", $"{link.SourceName} expires: {c.Stats.CharacterName} is no longer under {controllerName}'s control."));
         }
     }
 

@@ -533,6 +533,16 @@ public static class MagicCircleRulesTests
             AlignmentProtectionBenefits vsEvil = AlignmentProtectionRules.GetBenefitsAgainst(target, Alignment.NeutralEvil);
             Assert(vsEvil.BlocksMentalControl, "MC vs Evil: blocks mental control from evil");
             Assert(vsEvil.BlocksSummonedContact, "MC vs Evil: blocks summoned contact from evil");
+
+            // The two blocks do not follow the bonuses' alignment match (PHB p.249, p.266; batch 15 step 17, SPL-137).
+            AlignmentProtectionBenefits vsNeutral = AlignmentProtectionRules.GetBenefitsAgainst(target, Alignment.TrueNeutral);
+            AlignmentProtectionBenefits vsGood = AlignmentProtectionRules.GetBenefitsAgainst(target, Alignment.NeutralGood);
+            Assert(vsNeutral.BlocksMentalControl && vsGood.BlocksMentalControl,
+                "MC vs Evil: blocks mental control from any source alignment");
+            Assert(vsNeutral.BlocksSummonedContact, "MC vs Evil: keeps out a neutral summoned creature (every nongood one)");
+            Assert(!vsGood.BlocksSummonedContact, "MC vs Evil: a good summoned creature is not kept out");
+            Assert(!vsNeutral.HasMatch && vsNeutral.DeflectionAcBonus == 0 && vsNeutral.ResistanceSaveBonus == 0,
+                "MC vs Evil: no bonus against a neutral source");
         }
         finally
         {

@@ -29,7 +29,7 @@ public static class ProtectionFromAlignmentTests
         TestSpellDefinitionsExistAndDurationScalePerMinutePerLevel();
         TestProtectionBenefitsOnlyApplyAgainstMatchingAlignment();
         TestProtectionAddsPlusTwoSaveVsMatchingAlignedSpells();
-        TestProtectionBlocksMindAffectingFromMatchingAlignment();
+        TestProtectionSuppressesControlFromAnySource();
         TestProtectionAddsPlusTwoDeflectionAcVsMatchingAlignedAttackers();
         TestProtectionBlocksSummonedMeleeBodilyContact();
 
@@ -148,6 +148,15 @@ public static class ProtectionFromAlignmentTests
             Assert(vsNeutral.DeflectionAcBonus == 0 && vsNeutral.ResistanceSaveBonus == 0,
                 "Protection gives no conditional bonuses when alignment does not match",
                 $"ac={vsNeutral.DeflectionAcBonus}, save={vsNeutral.ResistanceSaveBonus}");
+
+            // The two blocks do not follow the bonuses' alignment match (PHB p.266; batch 15 step 17, SPL-137).
+            AlignmentProtectionBenefits vsGood = AlignmentProtectionRules.GetBenefitsAgainst(target, Alignment.LawfulGood);
+            Assert(vsEvil.BlocksMentalControl && vsNeutral.BlocksMentalControl && vsGood.BlocksMentalControl,
+                "Protection blocks mental control from any source alignment (PHB p.266: regardless of alignment)");
+            Assert(vsEvil.BlocksSummonedContact && vsNeutral.BlocksSummonedContact,
+                "Protection from Evil keeps out evil and neutral summoned creatures (every summon that is not good)");
+            Assert(!vsGood.BlocksSummonedContact, "Good summoned creatures are immune to Protection from Evil's barrier");
+            Assert(!vsGood.HasMatch && vsGood.DeflectionAcBonus == 0, "Protection gives no bonus against a good source");
         }
         finally
         {
@@ -193,40 +202,42 @@ public static class ProtectionFromAlignmentTests
         }
     }
 
-    private static void TestProtectionBlocksMindAffectingFromMatchingAlignment()
+    /// <summary>
+    /// PHB p.266 (R15; batch 15 step 17, SPL-137): the ward does not stop a control spell from targeting the creature: the
+    /// spell takes hold (its save failed) and its control is suppressed while the ward lasts, from an evil and from a
+    /// neutral caster alike.
+    /// </summary>
+    private static void TestProtectionSuppressesControlFromAnySource()
     {
-        CharacterController caster = null;
+        CharacterController evilCaster = null;
+        CharacterController neutralCaster = null;
         CharacterController target = null;
 
         try
         {
-            caster = CreateController(BuildStats("EvilEnchanter", "Wizard", 5, Alignment.NeutralEvil, 8, 14, 12, 12, 18, 10, 2));
+            evilCaster = CreateController(BuildStats("EvilEnchanter", "Wizard", 5, Alignment.NeutralEvil, 8, 14, 12, 12, 18, 10, 2));
+            neutralCaster = CreateController(BuildStats("NeutralEnchanter", "Wizard", 5, Alignment.TrueNeutral, 8, 14, 12, 12, 18, 10, 2));
             target = CreateController(BuildStats("WardedTarget", "Wizard", 5, Alignment.TrueNeutral, 10, 12, 12, 14, 16, 10, 2));
 
             SpellData protection = SpellDatabase.GetSpell(SpellNames.PROTECTION_FROM_EVIL);
             SpellData charmPerson = SpellDatabase.GetSpell(SpellNames.CHARM_PERSON);
             target.GetComponent<StatusEffectManager>().AddEffect(protection, "AllyCaster", 5);
 
-            SpellResult result = SpellCaster.Cast(
-                charmPerson,
-                caster.Stats,
-                target.Stats,
-                metamagic: null,
-                forceFriendlyTouchNoRoll: false,
-                forceTargetToFailSave: false,
-                casterController: caster,
-                targetController: target);
+            SpellResult fromEvil = SpellCaster.Cast(charmPerson, evilCaster.Stats, target.Stats, metamagic: null,
+                forceFriendlyTouchNoRoll: false, forceTargetToFailSave: true, casterController: evilCaster, targetController: target);
+            SpellResult fromNeutral = SpellCaster.Cast(charmPerson, neutralCaster.Stats, target.Stats, metamagic: null,
+                forceFriendlyTouchNoRoll: false, forceTargetToFailSave: true, casterController: neutralCaster, targetController: target);
 
-            Assert(result.MindAffectingBlockedByProtection,
-                "Protection blocks mind-affecting spell from matching aligned source");
-            Assert(!result.Success, "Mind-affecting spell marked unsuccessful when blocked by protection");
-            Assert(!string.IsNullOrEmpty(result.NoEffectReason) && result.NoEffectReason.ToLowerInvariant().Contains("blocks mental control"),
-                "Protection block provides no-effect reason",
-                $"reason={result.NoEffectReason}");
+            Assert(fromEvil.ControlSuppressedByWard && fromNeutral.ControlSuppressedByWard,
+                "A charm on a warded creature is reported as suppressed, from an evil and from a neutral caster");
+            Assert(fromEvil.Success && fromNeutral.Success,
+                "The ward does not block the charm: it takes hold (save failed) and is suppressed instead",
+                $"evil={fromEvil.Success} ({fromEvil.NoEffectReason}), neutral={fromNeutral.Success} ({fromNeutral.NoEffectReason})");
         }
         finally
         {
-            DestroyController(caster);
+            DestroyController(evilCaster);
+            DestroyController(neutralCaster);
             DestroyController(target);
         }
     }

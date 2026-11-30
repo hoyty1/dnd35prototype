@@ -84,7 +84,8 @@ public static class DeepSlumberAndHeroismTests
         Assert(spell.DurationScalesWithLevel, "Deep Slumber duration scales with level");
         Assert(!spell.IsPlaceholder, "Deep Slumber is not a placeholder");
         Assert(spell.EffectType == SpellEffectType.Debuff, "Deep Slumber effect type is Debuff");
-        Assert(spell.BlockedByProtectionFromAlignment, "Deep Slumber blocked by Protection from Alignment");
+        Assert(!spell.BlockedByProtectionFromAlignment,
+            "Deep Slumber grants no ongoing control, so a ward against control does not touch it (PHB p.266; batch 15 step 17)");
     }
 
     private static void TestDeepSlumberClassAvailability()

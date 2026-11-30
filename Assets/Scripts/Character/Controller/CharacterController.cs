@@ -8548,7 +8548,9 @@ public class CharacterController : MonoBehaviour
 
         bool attackerIsSummoned = GameManager.Instance != null && GameManager.Instance.IsSummonedCreature(this);
         bool isMeleeContactAttack = !isRangedAttack;
-        if (isMeleeContactAttack && attackerIsSummoned && protection.HasMatch && protection.BlocksSummonedContact)
+        // The barrier keeps out bodily contact by the summoned creatures the ward blocks, whatever the bonuses' alignment
+        // (PHB p.266, p.249; AlignmentProtectionRules.BlocksSummonedContactFrom; batch 15 step 17, SPL-137).
+        if (isMeleeContactAttack && attackerIsSummoned && protection.BlocksSummonedContact)
         {
             result.TargetAC = targetAC;
             result.Hit = false;
@@ -13589,11 +13591,12 @@ public class CharacterController : MonoBehaviour
         if (target == null || target.Stats == null || Stats == null)
             return false;
 
-        if (GameManager.Instance == null || !GameManager.Instance.IsSummonedCreature(this))
+        // The shared predicate of the resolvers and the attack gate (AttackLegality.IsSummonBarredAttempt): the ward's
+        // contact block, not its bonuses' match (SPL-137).
+        if (!AlignmentProtectionRules.BlocksSummonedContact(this, target))
             return false;
-
         protection = AlignmentProtectionRules.GetBenefitsAgainst(target, Stats.CharacterAlignment);
-        return protection.HasMatch && protection.BlocksSummonedContact;
+        return true;
     }
 
     private SpecialAttackResult BuildSummonedContactBarrierResult(CharacterController target, string maneuverName)

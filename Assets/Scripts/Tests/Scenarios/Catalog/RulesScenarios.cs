@@ -5972,8 +5972,8 @@ namespace Tests.Scenarios
         /// CORE-038 review (2026-10-14): a hostile Dominate Person, which the game stores as a Command Undead effect on the
         /// PC (`CharacterController.ActiveCommandUndeadEffect`), ends with the post-combat rest like a hostile Charm
         /// (`GameManager.RestorePartyAfterCombat`, the CORE-015 full-rest stand-in); otherwise the next fight would count
-        /// the healthy PC out of the party side (`CombatEndRules.IsControlledByTeam`), since the effect's duration never
-        /// counts down (SPL-140). The hero's step dominates the hero for the orc, runs the party rest and then drops the
+        /// the healthy PC out of the party side (`CombatEndRules.IsControlledByTeam`), since the effect's 1 day per level
+        /// outlasts the encounter (its clock, SPL-140, runs only in combat rounds). The hero's step dominates the hero for the orc, runs the party rest and then drops the
         /// orc, all in one step so that no combat-end check runs in between.
         /// </summary>
         private static ScenarioDef CombatEndDominationClearedByRest()

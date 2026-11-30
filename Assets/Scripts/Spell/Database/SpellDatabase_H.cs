@@ -231,7 +231,7 @@ public static partial class SpellDatabase
                     SavingThrowType = "Will",
                     SpellResistanceApplies = true,
                     IsMindAffecting = true,
-                    BlockedByProtectionFromAlignment = true,
+                    BlockedByProtectionFromAlignment = false, // compels, grants no ongoing control: no ward against control (PHB p.266; batch 15 step 17)
                     DurationType = DurationType.Rounds,
                     DurationValue = 1,
                     DurationScalesWithLevel = true,
@@ -337,7 +337,7 @@ public static partial class SpellDatabase
                     SavingThrowType = "Will",
                     SpellResistanceApplies = true,
                     IsMindAffecting = true,
-                    BlockedByProtectionFromAlignment = true,
+                    BlockedByProtectionFromAlignment = false, // compels, grants no ongoing control: no ward against control (PHB p.266; batch 15 step 17)
                     ActionType = SpellActionType.FullRound, // Casting time 1 round (PHB p.174; SPL-162)
                     ProvokesAoO = true,
                     DurationType = DurationType.Rounds,
@@ -529,7 +529,7 @@ public static partial class SpellDatabase
                     SavingThrowType = "Will",
                     SpellResistanceApplies = true,
                     IsMindAffecting = true,
-                    BlockedByProtectionFromAlignment = true,
+                    BlockedByProtectionFromAlignment = false, // compels, grants no ongoing control: no ward against control (PHB p.266; batch 15 step 17)
                     DurationType = DurationType.Rounds,
                     DurationValue = 1,
                     DurationScalesWithLevel = true,

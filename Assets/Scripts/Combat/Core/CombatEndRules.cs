@@ -75,18 +75,21 @@ public static class CombatEndRules
     /// <summary>
     /// Whether <paramref name="c"/> is charmed by, commanded by or under the control of a creature on
     /// <paramref name="team"/> other than itself: its Command Undead or Dominate Person controller
-    /// (<see cref="CharacterController.CommandUndeadController"/>), or the source of a Charmed or Commanded condition in
+    /// (<see cref="ControlWardRules.ActiveController"/>), or the source of a Charmed or Commanded condition in
     /// <paramref name="conditions"/> (its tracked source, else the charm data's caster). A Charmed condition from Mass
     /// Suggestion does not count, on either side: suggestion is a compulsion that sets one course of activity, not a charm
     /// or ongoing control (PHB p.173, p.285; delegated RAW reading 2026-10-14, CORE-038). The game models Mass Suggestion
-    /// with the Charmed condition (SPL-139); a suggested creature that leaves the fight is out through what it does.
+    /// with the Charmed condition (SPL-139); a suggested creature that leaves the fight is out through what it does. A
+    /// control effect that a ward against control suppresses does not count while the ward lasts (PHB p.266; R15).
     /// </summary>
     public static bool IsControlledByTeam(CharacterController c, CharacterTeam team, IEnumerable<ConditionService.ActiveCondition> conditions)
     {
         if (c == null)
             return false;
 
-        CharacterController commander = c.CommandUndeadController;
+        // A control link or charm that a ward suppresses does not count while the ward lasts (PHB p.266; R15, batch 15
+        // step 17): ControlWardRules.ActiveController and the suppression test below.
+        CharacterController commander = ControlWardRules.ActiveController(c);
         if (commander != null && commander != c && commander.Team == team)
             return true;
 
@@ -101,6 +104,9 @@ public static class CombatEndRules
             if (type != CombatConditionType.Charmed && type != CombatConditionType.Commanded)
                 continue;
             if (condition.SourceId == SpellNames.MASS_SUGGESTION)
+                continue;
+            if (type == CombatConditionType.Charmed
+                && ControlWardRules.IsSuppressed(c, ControlWardRules.CharmSourceSpellId(condition.SourceId, condition.Data)))
                 continue;
             CharacterController source = condition.Source;
             if (source == null && condition.Data is CharmedConditionData charm)

@@ -525,6 +525,7 @@ public partial class GameManager
 
         CombatUI?.ShowCombatLog(CombatLogHelper.Info("🧠", $"{caster.Stats.CharacterName} dominates {target.Stats.CharacterName}!"));
         CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"   The animal is now under {caster.Stats.CharacterName}'s telepathic control for {durationRounds} rounds."));
+        LogControlSuppressedByWard(target, spell);
 
         Debug.Log($"[GameManager] Dominate Animal: {target.Stats.CharacterName} controlled by {caster.Stats.CharacterName} for {durationRounds} rounds");
         return true;
@@ -590,6 +591,7 @@ public partial class GameManager
 
         CombatUI?.ShowCombatLog(CombatLogHelper.Immune("🌿", $"{caster.Stats.CharacterName} commands {target.Stats.CharacterName}!"));
         CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"   The plant creature ({targetHD} HD) obeys for {durationRounds} rounds (~{durationRounds / 14400} days)."));
+        LogControlSuppressedByWard(target, spell);
 
         Debug.Log($"[GameManager] Command Plants: {target.Stats.CharacterName} ({targetHD} HD) controlled by {caster.Stats.CharacterName} for {durationRounds} rounds");
         return true;

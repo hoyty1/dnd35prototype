@@ -124,7 +124,9 @@ public static class SpellCaster
             && GameManager.Instance != null
             && GameManager.Instance.IsSummonedCreature(casterController);
 
-        if (usesTouchAttack && spell.IsMeleeTouchSpell() && casterIsSummoned && protection.HasMatch && protection.BlocksSummonedContact)
+        // The ward's barrier keeps out bodily contact by the summoned creatures it blocks, whatever the bonuses' alignment
+        // (PHB p.266; AlignmentProtectionRules.BlocksSummonedContactFrom; batch 15 step 17, SPL-137).
+        if (usesTouchAttack && spell.IsMeleeTouchSpell() && casterIsSummoned && protection.BlocksSummonedContact)
         {
             result.AttackHit = false;
             result.Success = false;
@@ -267,16 +269,12 @@ public static class SpellCaster
             return result;
         }
 
-        // ========== PROTECTION FROM ALIGNMENT: MENTAL CONTROL BLOCK ==========
-        if (result.AttackHit && IsBlockedByProtectionFromAlignment(targetController, casterController, spell))
-        {
-            result.MindAffectingBlockedByProtection = true;
-            result.Success = false;
-            result.TargetHPBefore = targetStats != null ? targetStats.CurrentHP : 0;
-            result.TargetHPAfter = result.TargetHPBefore;
-            result.NoEffectReason = "Protection from alignment blocks mental control from this source.";
-            return result;
-        }
+        // ========== PROTECTION FROM ALIGNMENT: MENTAL CONTROL ==========
+        // The ward does not stop a control spell from targeting the creature: the spell resolves (save and all) and, if it
+        // takes hold, its control is suppressed while the ward lasts and resumes if the ward ends first (PHB p.266; R15,
+        // batch 15 step 17, SPL-137). ControlWardRules applies the suppression; this only reports it.
+        if (result.AttackHit && ControlWardRules.WouldSuppress(targetController, spell))
+            result.ControlSuppressedByWard = true;
 
         // ========== MIND-AFFECTING IMMUNITY ==========
         if (result.AttackHit && spell.IsMindAffecting && IsImmuneToMindAffecting(targetStats))
@@ -1121,26 +1119,6 @@ public static class SpellCaster
         => casterController != null && casterController.Stats != null
             ? CasterLevelRules.ForCaster(casterController, spell)
             : CasterLevelRules.ForStats(casterStats, spell);
-
-    /// <summary>
-    /// Check if target is immune to this spell due to Protection from [Alignment].
-    /// This uses SpellData.BlockedByProtectionFromAlignment instead of the broader
-    /// SpellData.IsMindAffecting flag so only curated mental-control spells are blocked.
-    /// </summary>
-    private static bool IsBlockedByProtectionFromAlignment(
-        CharacterController target,
-        CharacterController caster,
-        SpellData spell)
-    {
-        if (spell == null || !spell.BlockedByProtectionFromAlignment)
-            return false;
-
-        if (target == null || caster == null || caster.Stats == null)
-            return false;
-
-        AlignmentProtectionBenefits protection = AlignmentProtectionRules.GetBenefitsAgainst(target, caster.Stats.CharacterAlignment);
-        return protection.HasMatch && protection.BlocksMentalControl;
-    }
 
     private static bool IsImmuneToMindAffecting(CharacterStats targetStats)
     {

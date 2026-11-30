@@ -114,7 +114,8 @@ namespace DND35.AI.Profiles
             }
 
             // ── Charmed/fascinated targets are already under control ──
-            if (target.HasCondition(CombatConditionType.Charmed)
+            // A charm a ward suppresses (PHB p.266; R15) leaves the target acting freely.
+            if (CharmRules.HasUnsuppressedCharm(target)
                 || target.HasCondition(CombatConditionType.Fascinated))
             {
                 score -= 5f; // don't waste attacks on dominated targets

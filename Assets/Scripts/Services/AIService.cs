@@ -3514,8 +3514,9 @@ public class AIService : MonoBehaviour
             if (!TeamUtility.IsEnemy(npc, candidate))
                 continue;
 
-            // The charm link (PHB p.209; batch 13 step 20, D14): the shared predicate the attack gate's Charm bit reads.
-            if (CharmRules.IsCharmedBy(npc, candidate))
+            // The charm link (PHB p.209; batch 13 step 20, D14) and the control link (DC5, batch 15 step 17): the shared
+            // predicate the attack gate's Charm bit reads.
+            if (CharmRules.RefusesToHarm(npc, candidate))
                 continue;
 
             if (ShouldExcludeTargetBecauseOfFrightenedSource(npc, candidate))
@@ -3533,6 +3534,11 @@ public class AIService : MonoBehaviour
 
             // Otiluke's Resilient Sphere (PHB p.258; CMB-092): nothing passes its boundary.
             if (ResilientSphereAreaEffect.DoesSphereBlockInteraction(npc, candidate))
+                continue;
+
+            // The protection barrier keeps a summoned creature's bodily contact out (PHB p.266): the shared gate's test
+            // (AttackLegality.IsSummonBarredAttempt; owner 2026-10-29: no attack on a target it cannot hit).
+            if (AttackLegality.IsSummonBarredAttempt(npc, candidate, DirectAttackKind.Weapon, null))
                 continue;
 
             if (CanSeeTarget(npc, candidate))

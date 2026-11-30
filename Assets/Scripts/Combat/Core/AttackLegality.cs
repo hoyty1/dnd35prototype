@@ -37,11 +37,15 @@ public enum AttackLegalityChecks
     HoldBar = 2,
     /// <summary>Reach or range for the kind (PHB p.137, p.155-158).</summary>
     Reach = 4,
-    /// <summary>Sanctuary and Hide from Undead, read only (WardSaveLedger.Predict).</summary>
+    /// <summary>
+    /// The target's wards: Sanctuary and Hide from Undead, read only (WardSaveLedger.Predict), and the protection barrier's
+    /// keep-out of summoned creatures (PHB p.266, p.249-250; <see cref="AttackLegality.IsSummonBarredAttempt"/>).
+    /// </summary>
     Ward = 8,
     /// <summary>
     /// The charm link (PHB p.209; batch 13 step 20, D14): a charmed creature makes no attack, maneuver or hostile spell on
-    /// its charmer (<see cref="CharmRules.IsCharmedBy"/>, <see cref="AttackLegality.IsCharmBarredAttempt"/>).
+    /// its charmer, nor a dominated or commanded creature on its controller (DC5, batch 15 step 17)
+    /// (<see cref="CharmRules.RefusesToHarm"/>, <see cref="AttackLegality.IsCharmBarredAttempt"/>).
     /// </summary>
     Charm = 16,
     All = Sphere | HoldBar | Reach | Ward | Charm
@@ -57,9 +61,12 @@ public enum AttackLegalityChecks
 ///    legality, <see cref="IsInManeuverReach"/>; a spell's range is the cast core's);
 /// 4. the ward ledger, read only (WardSaveLedger.Predict): a known failed save refuses, an unrolled ward gives ok with
 ///    <see cref="LegalityRisk.WardSaveUnrolled"/>. A spell meets a ward only when aimed at an opponent, and a maneuver only
-///    when it is an attack (<see cref="IsWardedAttempt"/>);
+///    when it is an attack (<see cref="IsWardedAttempt"/>). Before the ledger, the protection barrier (Protection from Evil,
+///    Good, Law or Chaos, a Magic Circle) keeps out a summoned creature's bodily contact: the attempts the resolvers fail
+///    are refused here (<see cref="IsSummonBarredAttempt"/>, <see cref="LegalityBar.Ward"/>; batch 15 step 17 review);
 /// and, between 1 and 2, the charm link (batch 13 step 20, D14, PHB p.209): a charmed creature makes no attack, maneuver
-/// or hostile spell on its charmer (<see cref="CharmRules.IsCharmedBy"/>, <see cref="IsCharmBarredAttempt"/>), refused
+/// or hostile spell on its charmer, nor a dominated or commanded creature on its controller (DC5, batch 15 step 17)
+/// (<see cref="CharmRules.RefusesToHarm"/>, <see cref="IsCharmBarredAttempt"/>), refused
 /// with <see cref="LegalityBar.Charm"/>.
 /// The executors call it before any cost and then <see cref="CommitWard"/> when the attack is attempted; the PC highlight
 /// lists and the AI's target choice call it (or <see cref="Check"/> without the tests they run themselves) and never roll.
@@ -87,8 +94,8 @@ public static class AttackLegality
         }
 
         if ((checks & AttackLegalityChecks.Charm) != 0 && IsCharmBarredAttempt(attacker, target, kind, intent)
-            && CharmRules.IsCharmedBy(attacker, target))
-            return Legality.Refused(LegalityBar.Charm, CharmRules.Refusal(attacker, target));
+            && CharmRules.RefusesToHarm(attacker, target))
+            return Legality.Refused(LegalityBar.Charm, CharmRules.RefusalFor(attacker, target));
 
         if ((checks & AttackLegalityChecks.HoldBar) != 0 && kind != DirectAttackKind.Spell)
         {
@@ -102,6 +109,9 @@ public static class AttackLegality
 
         if ((checks & AttackLegalityChecks.Reach) != 0 && !IsInReachOrRange(attacker, target, kind, intent, out string reachReason))
             return Legality.Refused(reachReason);
+
+        if ((checks & AttackLegalityChecks.Ward) != 0 && IsSummonBarredAttempt(attacker, target, kind, intent))
+            return Legality.Refused(LegalityBar.Ward, AlignmentProtectionRules.SummonedContactRefusal(attacker, target));
 
         LegalityRisk risk = LegalityRisk.None;
         if ((checks & AttackLegalityChecks.Ward) != 0 && IsWardedAttempt(attacker, target, kind, intent))
@@ -137,6 +147,55 @@ public static class AttackLegality
                 return CharacterController.IsSpecialAttackAnAttack(intent.Maneuver.Value) || intent.Maneuver.Value == SpecialAttackType.Grapple;
             default:
                 return true;
+        }
+    }
+
+    /// <summary>
+    /// True when <paramref name="attacker"/> is a summoned creature whose attempt on <paramref name="target"/> needs the
+    /// bodily contact the target's protection barrier keeps out (PHB p.266 third effect, p.249-250;
+    /// <see cref="AlignmentProtectionRules.BlocksSummonedContact(CharacterController, CharacterController)"/>). The attempts are
+    /// the ones the resolvers fail, so the gate and the resolution agree for PCs and NPCs alike: every melee attack (a natural,
+    /// touch, AoO or charge attack, a weapon attack in melee; CharacterController's summoned melee check, which also fails a
+    /// manufactured weapon in melee, SPL-351), every contact maneuver (all but a feint, aid another and waking an ally:
+    /// IsBlockedBySummonedContactBarrier) and a melee touch spell (SpellCaster's touch check). A ranged attack passes.
+    /// </summary>
+    public static bool IsSummonBarredAttempt(CharacterController attacker, CharacterController target, DirectAttackKind kind, AttackIntent intent)
+    {
+        if (!IsContactAttempt(attacker, kind, intent))
+            return false;
+        return AlignmentProtectionRules.BlocksSummonedContact(attacker, target);
+    }
+
+    private static bool IsContactAttempt(CharacterController attacker, DirectAttackKind kind, AttackIntent intent)
+    {
+        switch (kind)
+        {
+            case DirectAttackKind.Spell:
+                return intent != null && intent.Spell != null && intent.Spell.IsMeleeTouchSpell();
+            case DirectAttackKind.Maneuver:
+                if (intent == null || !intent.Maneuver.HasValue)
+                    return true;
+                switch (intent.Maneuver.Value)
+                {
+                    case SpecialAttackType.Feint:
+                    case SpecialAttackType.AidAnother:
+                    case SpecialAttackType.WakeSleepingAlly:
+                    case SpecialAttackType.TurnUndead:
+                        return false;
+                    default:
+                        return true;
+                }
+            case DirectAttackKind.Weapon:
+                AttackMode? mode = intent != null ? intent.Mode : null;
+                if (mode == AttackMode.Melee)
+                    return true;
+                if (mode.HasValue)
+                    return false; // ranged or thrown
+                // No mode: the resolver's own test of the weapon used (a ranged weapon or one with a range increment).
+                ItemData weapon = intent != null && intent.Weapon != null ? intent.Weapon : attacker.GetEquippedMainWeapon();
+                return weapon == null || (weapon.WeaponCat != WeaponCategory.Ranged && weapon.RangeIncrement <= 0);
+            default:
+                return true; // natural, touch, AoO, charge
         }
     }
 

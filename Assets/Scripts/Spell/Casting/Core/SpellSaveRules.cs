@@ -56,7 +56,8 @@ public static class SpellSaveRules
             return false;
         if (spell.EffectType == SpellEffectType.Buff)
             return true;
-        bool compelled = self.HasCondition(CombatConditionType.Charmed) || self.HasCondition(CombatConditionType.Confused);
+        // A charm a ward suppresses compels nothing (PHB p.266; R15, batch 15 step 17 review).
+        bool compelled = CharmRules.HasUnsuppressedCharm(self) || self.HasCondition(CombatConditionType.Confused);
         if (compelled)
             return false;
         switch (spell.EffectType)

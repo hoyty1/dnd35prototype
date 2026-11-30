@@ -261,6 +261,7 @@ public static partial class SpellDatabase
                     TargetType = SpellTargetType.SingleEnemy,
                     RangeCategory = SpellRangeCategory.Close,
                     EffectType = SpellEffectType.Debuff,
+                    BlockedByProtectionFromAlignment = true, // ongoing control: a ward suppresses it (PHB p.266; batch 15 step 17)
                     AllowsSavingThrow = true, // Will negates for intelligent undead; runtime skips save for nonintelligent
                     SavingThrowType = "Will",
                     SpellResistanceApplies = true,
@@ -595,6 +596,7 @@ public static partial class SpellDatabase
                     TargetType = SpellTargetType.SingleEnemy,
                     RangeCategory = SpellRangeCategory.Close,
                     EffectType = SpellEffectType.Debuff,
+                    BlockedByProtectionFromAlignment = true, // ongoing control, as Command Undead: a ward suppresses it (PHB p.211, p.266; batch 15 step 17)
                     DurationType = DurationType.Days,
                     DurationValue = 1,
                     DurationScalesWithLevel = true,

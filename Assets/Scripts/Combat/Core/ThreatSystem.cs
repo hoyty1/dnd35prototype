@@ -386,7 +386,7 @@ public static class ThreatSystem
 
         return target == null
             || (!threatener.IsBarredFromOrdinaryAttackOn(target, out _) && !WardSaveLedger.HasKnownFailure(threatener, target)
-                && !CharmRules.IsCharmedBy(threatener, target));
+                && !CharmRules.RefusesToHarm(threatener, target));
     }
 
     /// <summary>
@@ -491,7 +491,7 @@ public static class ThreatSystem
             // An Improved Grab holder makes no AoO against the creature it holds (CMB-163).
             if (character.IsBarredFromOrdinaryAttackOn(mover, out _)) continue;
             // A charmed creature makes no AoO against its charmer (PHB p.209; D14).
-            if (CharmRules.IsCharmedBy(character, mover)) continue;
+            if (CharmRules.RefusesToHarm(character, mover)) continue;
 
             enemyThreats[character] = GetThreatenedSquares(character);
             enemyAoOUsedThisMovement[character] = 0;
@@ -615,7 +615,7 @@ public static class ThreatSystem
             if (enemy.Team == mover.Team) continue;
             if (HasHadMovementOpportunity(enemy, mover)) continue;
             if (enemy.IsBarredFromOrdinaryAttackOn(mover, out _)) continue;
-            if (CharmRules.IsCharmedBy(enemy, mover)) continue; // no AoO on the charmer (PHB p.209; D14)
+            if (CharmRules.RefusesToHarm(enemy, mover)) continue; // no AoO on the charmer (PHB p.209; D14)
             if (enemy.Stats.MaxAttacksOfOpportunity - enemy.Stats.AttacksOfOpportunityUsed <= 0) continue;
             if (ResilientSphereAreaEffect.DoesSphereBlockInteraction(enemy, mover)) continue;
 
@@ -733,9 +733,9 @@ public static class ThreatSystem
 
         // A charmed creature makes no attack on its charmer, an AoO included (PHB p.209; delegated RAW reading 2026-10-29,
         // D14), so no AoO is spent.
-        if (CharmRules.IsCharmedBy(threatener, target))
+        if (CharmRules.RefusesToHarm(threatener, target))
         {
-            Debug.Log($"[ThreatSystem] {threatener.Stats.CharacterName} makes no AoO against {target.Stats.CharacterName}: it is charmed by that creature (PHB p.209, D14).");
+            Debug.Log($"[ThreatSystem] {threatener.Stats.CharacterName} makes no AoO against {target.Stats.CharacterName}: it is charmed or controlled by that creature (PHB p.209, D14; DC5).");
             return null;
         }
 

@@ -166,7 +166,10 @@ public static class EffectService
     /// <summary>
     /// Get Magic Circle protection benefits for a creature against an
     /// attacker's alignment.  Returns the best (highest) benefits found
-    /// across all active circles covering the creature.
+    /// across all active circles covering the creature: the bonuses only
+    /// against the warded alignment, the control block from any circle and
+    /// the summoned keep-out by AlignmentProtectionRules.BlocksSummonedContactFrom
+    /// (PHB p.249-250; batch 15 step 17, SPL-137).
     /// </summary>
     public static AlignmentProtectionBenefits GetMagicCircleBenefitsAgainst(
         CharacterController creature, Alignment sourceAlignment)
@@ -183,14 +186,21 @@ public static class EffectService
                 continue;
             if (!mc.IsCreatureInArea(creature))
                 continue;
+
+            // Every creature in the area gains the effects of the protection spell (PHB p.249): the block on mental
+            // control whatever the source's alignment, the keep-out of the summoned creatures that spell blocks, and the
+            // bonuses only against the warded alignment (batch 15 step 17, SPL-137).
+            benefits.BlocksMentalControl = true;
+            if (AlignmentProtectionRules.BlocksSummonedContactFrom(mc.WardedAlignment, sourceAlignment))
+                benefits.BlocksSummonedContact = true;
+            if (string.IsNullOrEmpty(benefits.WardSpellName))
+                benefits.WardSpellName = mc.GetSpellName();
             if (!mc.IsAttackerOfWardedAlignment(sourceAlignment))
                 continue;
 
             benefits.HasMatch = true;
             benefits.DeflectionAcBonus = Mathf.Max(benefits.DeflectionAcBonus, 2);
             benefits.ResistanceSaveBonus = Mathf.Max(benefits.ResistanceSaveBonus, 2);
-            benefits.BlocksMentalControl = true;
-            benefits.BlocksSummonedContact = true;
 
             if (string.IsNullOrEmpty(benefits.SourceSpellName))
                 benefits.SourceSpellName = mc.GetSpellName();

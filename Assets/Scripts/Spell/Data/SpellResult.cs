@@ -52,7 +52,12 @@ public class SpellResult
     public int SpellResistanceTotal;
     public bool SpellResistancePassed = true;
     public bool MindAffectingImmunityBlocked;
-    public bool MindAffectingBlockedByProtection;
+    /// <summary>
+    /// The spell grants ongoing control and the target is under a ward against it (Protection from Evil, Good, Law or
+    /// Chaos, or a Magic Circle): if it takes hold, its control is suppressed while the ward lasts (PHB p.266; R15,
+    /// batch 15 step 17). The spell is not blocked.
+    /// </summary>
+    public bool ControlSuppressedByWard;
     public bool SummonedContactBlockedByProtection;
     public int ProtectionAcBonus;
     public int ProtectionSaveBonus;
@@ -174,8 +179,6 @@ public class SpellResult
         if (!string.IsNullOrWhiteSpace(NoEffectReason))
         {
             sb.AppendLine($"  {NoEffectReason}");
-            if (MindAffectingBlockedByProtection)
-                sb.AppendLine("  Protection from alignment: mental control is blocked.");
             if (SummonedContactBlockedByProtection)
                 sb.AppendLine("  Protection from alignment barrier: summoned creature cannot make bodily contact.");
             sb.Append($"═══════════════════════════════════");

@@ -32,7 +32,8 @@ public sealed class ActionOption
 /// dropping an item stay legal (total defense only when it is cornered in panic), plus (in <see cref="Check"/>) a cast of
 /// an Escape spell (D15: spells may be used to flee); a frightened (not panicked) creature cornered at its turn start
 /// (TurnCompulsion.Cornered) may fight (PHB p.309), so nothing is filtered; and the charm links (PHB p.209, D14;
-/// CharmRules.IsCharmedBy, the predicate of the shared attack gate's Charm bit, with that gate's hostility test for a
+/// CharmRules.RefusesToHarm, the predicate of the shared attack gate's Charm bit: the charm and, since batch 15 step 17, a
+/// dominated or commanded creature's controller (DC5); with that gate's hostility test for a
 /// spell, AttackLegality.IsCharmBarredAttempt), which bar an attack, a hostile maneuver
 /// or a hostile spell on the charmer (<see cref="Check"/>, <see cref="LegalTargets"/>). A confused or suggested
 /// creature's turn is its controller's whole choice (the compulsion picks the action), so the set does not filter it.
@@ -138,7 +139,7 @@ public sealed class ActorActionSet
         }
         CharacterController target = ctx != null ? ctx.Target : null;
         if (target != null && IsCharmBarred(o.Definition, target, ctx))
-            return Legality.Refused(LegalityBar.Charm, Actor.Stats.CharacterName + " is charmed by " + target.Stats.CharacterName + " and makes no attack on its charmer (PHB p.209)");
+            return Legality.Refused(LegalityBar.Charm, CharmRules.RefusalFor(Actor, target));
         return Legality.Allowed();
     }
 
@@ -239,7 +240,7 @@ public sealed class ActorActionSet
     /// </summary>
     private bool IsCharmBarred(ActionDefinition d, CharacterController target, ActionContext ctx)
     {
-        if (target == null || target.Stats == null || !CharmRules.IsCharmedBy(Actor, target))
+        if (target == null || target.Stats == null || !CharmRules.RefusesToHarm(Actor, target))
             return false;
         switch (d.Id)
         {

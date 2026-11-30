@@ -879,6 +879,7 @@ public partial class GameManager
         }
 
         CombatUI?.ShowCombatLog(CombatLogHelper.Buff("💞", $"{target.Stats.CharacterName} is charmed by {spell.Name} for {charmRounds} round(s)! (No HD/type limit)"));
+        LogControlSuppressedByWard(target, spell);
         Debug.Log($"[GameManager] Charm Monster: Charmed on {target.Stats.CharacterName} for {charmRounds} rounds (CL {casterLevel})");
         return null;
     }

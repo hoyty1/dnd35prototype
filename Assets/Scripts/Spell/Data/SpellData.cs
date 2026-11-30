@@ -388,18 +388,16 @@ public class SpellData
     public bool IsMindAffecting;
 
     /// <summary>
-    /// Is this spell blocked by Protection from [Alignment] spells?
-    /// This is a subset of mind-affecting spells - specifically those that
-    /// involve mental control/compulsion that Protection spells ward against.
+    /// The spell grants its caster ongoing control over the subject (PHB p.266: charm effects and compulsions that grant
+    /// ongoing control), so a ward against control (Protection from Evil, Good, Law or Chaos, a Magic Circle) suppresses it
+    /// while the ward lasts, whatever the caster's alignment; the spell still targets the subject and takes hold, and its
+    /// control resumes if the ward ends first (ControlWardRules; R15, batch 15 step 17, SPL-137).
     ///
-    /// Per D&D 3.5e: Protection from Alignment blocks mental control, which includes
-    /// charm, compulsion, and domination effects, but not all mind-affecting spells.
-    ///
-    /// Examples:
-    ///   YES (Blocked): Charm Person, Command, Dominate Person, Suggestion
-    ///   NO (Not Blocked): Fear effects, morale bonuses, some compulsions
-    ///
-    /// This flag should be curated per spell based on D&D 3.5e rules and playtesting.
+    /// Set (audit of 2026-11-30, a delegated RAW reading, RULES_COVERAGE 4.1): Charm Person, Charm Monster, Dominate Person,
+    /// Dominate Animal, Command Undead and Command Plants (the two PHB p.211 command spells give the caster control whatever
+    /// their school, mindless subjects included).
+    /// Not set: compulsions that give no one control (Sleep, Deep Slumber, Hold Person, Hold Monster, Hypnotism, Daze,
+    /// Hideous Laughter), fear and morale effects.
     /// </summary>
     public bool BlockedByProtectionFromAlignment;
 

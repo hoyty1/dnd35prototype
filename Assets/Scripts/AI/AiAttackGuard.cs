@@ -95,6 +95,9 @@ public static class AiAttackGuard
             // The charm link keeps its own bar (PHB p.209, D14).
             if (withoutReach.Bar == LegalityBar.Charm)
                 return withoutReach;
+            // The protection barrier's keep-out of a summoned creature is a ward bar (PHB p.266; batch 15 step 17 review).
+            if (withoutReach.Bar == LegalityBar.Ward)
+                return withoutReach;
             return Legality.Refused(IsWardOrBarrier(attacker, target) ? LegalityBar.Ward : LegalityBar.Other, withoutReach.Reason);
         }
         bool melee = IsMeleeIntent(attacker, intent);
