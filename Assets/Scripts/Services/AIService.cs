@@ -607,14 +607,16 @@ public class AIService : MonoBehaviour
             {
                 List<CharacterController> allCombatants = _gameManager.GetAllCharactersForAI();
                 bool hasCastableSpells = HasCastablePreparedSpells(npc);
-                // Healing only with a castable cure (batch 14 step 12, AI-063): without one the healer fights instead.
+                // Healing only with a castable cure (batch 14 step 12, AI-063): without one the healer fights instead. An undead
+                // ally is a patient of a healer with a castable inflict spell (PHB p.244; batch 15 step 13, AI-062).
                 bool hasCastableCure = hasCastableSpells && HealerAIProfile.HasCastableCure(npc, _gameManager);
-                HealerActionType actionType = healerProfile.DetermineActionPriority(npc, allCombatants, hasCastableSpells, hasCastableCure);
+                bool hasCastableUndeadHeal = hasCastableSpells && HealerAIProfile.HasCastableUndeadHeal(npc, _gameManager);
+                HealerActionType actionType = healerProfile.DetermineActionPriority(npc, allCombatants, hasCastableSpells, hasCastableCure, hasCastableUndeadHeal);
                 // One decision-trace row (outside the hash): the priority, its legacy the one before AI-063 (no cure test).
                 if (AiDecisionTrace.HasOpenTurn(npc))
                     AiDecisionTrace.Record(npc, "HealerPriority", actionType.ToString(),
                         healerProfile.DetermineActionPriority(npc, allCombatants, hasCastableSpells, hasCastableCure: true).ToString(), 0f,
-                        $"castableSpells={hasCastableSpells} castableCure={hasCastableCure}");
+                        $"castableSpells={hasCastableSpells} castableCure={hasCastableCure} castableUndeadHeal={hasCastableUndeadHeal}");
 
                 Debug.Log($"[AI][Healer] {npc.Stats.CharacterName} action priority: {actionType}");
 
@@ -639,12 +641,14 @@ public class AIService : MonoBehaviour
 
                 if (actionType == HealerActionType.CriticalHealing || actionType == HealerActionType.Healing)
                 {
-                    CharacterController healTarget = healerProfile.GetPriorityHealTarget(npc, allCombatants);
+                    CharacterController healTarget = healerProfile.GetPriorityHealTarget(npc, allCombatants,
+                        livingPatients: hasCastableCure, undeadPatients: hasCastableUndeadHeal);
                     if (healTarget != null && healTarget.Stats != null)
                     {
                         Debug.Log($"[AI][Healer] {npc.Stats.CharacterName} targeting {healTarget.Stats.CharacterName} for healing.");
-                        // The cure first (batch 14 step 12, AI-047): a Healing-effect spell on a hurt ally in reach.
-                        bool healCasted = TryExecuteSpellcastAction(npc, healTarget, IsHealingEffectSpell);
+                        // The cure first (batch 14 step 12, AI-047): a spell that cures the patient (a cure, or an inflict
+                        // spell for an undead patient, AI-062) on a hurt ally in reach.
+                        bool healCasted = TryExecuteSpellcastAction(npc, healTarget, CuresPatient(healTarget));
                         if (!healCasted)
                         {
                             // No patient in reach: the Role's approach (AIProfile.ChooseHealerApproach, C8, Q8).
@@ -1688,7 +1692,8 @@ public class AIService : MonoBehaviour
         {
             bool hasCastableSpells = HasCastablePreparedSpells(npc);
             bool hasCastableCure = hasCastableSpells && HealerAIProfile.HasCastableCure(npc, _gameManager);
-            if (healer.DetermineActionPriority(npc, _gameManager.GetAllCharactersForAI(), hasCastableSpells, hasCastableCure) != HealerActionType.OffensiveSpell)
+            bool hasCastableUndeadHeal = hasCastableSpells && HealerAIProfile.HasCastableUndeadHeal(npc, _gameManager);
+            if (healer.DetermineActionPriority(npc, _gameManager.GetAllCharactersForAI(), hasCastableSpells, hasCastableCure, hasCastableUndeadHeal) != HealerActionType.OffensiveSpell)
                 return false;
         }
         if (focus == null || !HasCastableRangedSpell(npc, focus))
@@ -1703,6 +1708,18 @@ public class AIService : MonoBehaviour
     /// filter of the healer's first spell walk and of its cast after the approach (batch 14 step 12, AI-063).
     /// </summary>
     private static bool IsHealingEffectSpell(SpellData spell) => SpellDiceRules.CuresHitPoints(spell);
+
+    /// <summary>
+    /// The healer's spell filter for <paramref name="patient"/> (batch 15 step 13, AI-062): a spell that restores its hit
+    /// points (SpellDiceRules.RestoresHitPointsTo: a cure for a living patient, an inflict spell for an undead one, PHB
+    /// p.215, p.244); without a patient, <see cref="IsHealingEffectSpell"/>.
+    /// </summary>
+    private static Func<SpellData, bool> CuresPatient(CharacterController patient)
+    {
+        if (patient == null || patient.Stats == null)
+            return IsHealingEffectSpell;
+        return spell => SpellDiceRules.RestoresHitPointsTo(spell, patient.Stats);
+    }
 
     /// <summary>What <see cref="RunHealerApproach"/> did: whether it ended the healer's turn, or moved and left the standard action.</summary>
     private sealed class HealerApproachOutcome
@@ -1750,7 +1767,7 @@ public class AIService : MonoBehaviour
             return ctx; // in reach already: the cure's failure is not the distance
 
         List<CharacterController> all = _gameManager.GetAllCharactersForAI();
-        bool castsWhenThreatened = CanCastCureWhileThreatened(npc);
+        bool castsWhenThreatened = CanCastCureWhileThreatened(npc, patient);
         Func<Vector2Int, bool> threatened = c => ThreatSystem.IsSquareThreatened(c, npc, all);
 
         // A 5-foot step beside the patient.
@@ -1817,9 +1834,10 @@ public class AIService : MonoBehaviour
     /// square without provoking (batch 14 step 12): a quickened cure (PHB p.98; CastActionRules.IsQuickened) or one the AI
     /// casts defensively (AISpellcastingStrategist.ShouldCastDefensively, PHB p.140), as EvaluateDefensiveCasting decides.
     /// </summary>
-    private bool CanCastCureWhileThreatened(CharacterController npc)
+    private bool CanCastCureWhileThreatened(CharacterController npc, CharacterController patient)
     {
-        List<SpellData> cures = HealerAIProfile.CastableCures(npc, _gameManager);
+        // The spells that cure this patient: an undead one's are the inflict spells (batch 15 step 13, AI-062).
+        List<SpellData> cures = HealerAIProfile.CastableHealsFor(npc, _gameManager, patient);
         for (int i = 0; i < cures.Count; i++)
         {
             SpellData cure = cures[i];
@@ -1905,7 +1923,7 @@ public class AIService : MonoBehaviour
                     outcome.TurnDone = true;
                     yield break;
                 }
-                if (TryExecuteSpellcastAction(npc, patient, IsHealingEffectSpell))
+                if (TryExecuteSpellcastAction(npc, patient, CuresPatient(patient)))
                 {
                     Debug.Log($"[AI][Healer] {name} moved and healed {patientName}.");
                     yield return CombatPacing.Wait(0.5f);
@@ -3128,8 +3146,8 @@ public class AIService : MonoBehaviour
                 if (!indiscriminate && !TeamUtility.IsEnemy(swarm, victim))
                     continue;
 
-                // ── Roll swarm damage ──
-                int damage = RollSwarmDamage(traits);
+                // ── Roll swarm damage: the dice of the swarm's Hit Dice (MM p.316; SwarmRules, CRE-007) ──
+                int damage = SwarmRules.RollDamage(swarm.Stats);
                 if (damage <= 0)
                     continue;
 
@@ -3187,59 +3205,6 @@ public class AIService : MonoBehaviour
         }
 
         _gameManager.EvaluateCombatEnd("AI.SwarmDamage");
-    }
-
-    /// <summary>
-    /// Rolls swarm damage from SwarmTraits. Uses SwarmDamage as flat if > 0,
-    /// otherwise parses and rolls SwarmDamageDice (e.g. "1d6").
-    /// </summary>
-    private static int RollSwarmDamage(SwarmTraits traits)
-    {
-        // If a flat SwarmDamage value is set, use it directly (some swarms have fixed damage)
-        if (traits.SwarmDamage > 0)
-            return traits.SwarmDamage;
-
-        // Parse dice notation (e.g., "1d6", "2d6")
-        string dice = traits.SwarmDamageDice;
-        if (string.IsNullOrWhiteSpace(dice))
-            return 0;
-
-        string trimmed = dice.Trim().ToLowerInvariant();
-        int dIdx = trimmed.IndexOf('d');
-        if (dIdx <= 0)
-        {
-            // Flat number
-            if (int.TryParse(trimmed, out int flat))
-                return flat;
-            return 0;
-        }
-
-        string leftStr = trimmed.Substring(0, dIdx);
-        string rightStr = dIdx + 1 < trimmed.Length ? trimmed.Substring(dIdx + 1) : "";
-
-        // Handle bonus (e.g., "1d6+2")
-        int bonus = 0;
-        int plusIdx = rightStr.IndexOf('+');
-        int minusIdx = rightStr.IndexOf('-');
-        if (plusIdx >= 0)
-        {
-            string bonusStr = rightStr.Substring(plusIdx + 1);
-            int.TryParse(bonusStr, out bonus);
-            rightStr = rightStr.Substring(0, plusIdx);
-        }
-        else if (minusIdx >= 0)
-        {
-            string bonusStr = rightStr.Substring(minusIdx); // includes the minus
-            int.TryParse(bonusStr, out bonus);
-            rightStr = rightStr.Substring(0, minusIdx);
-        }
-
-        if (!int.TryParse(leftStr, out int count) || count <= 0)
-            return 0;
-        if (!int.TryParse(rightStr, out int sides) || sides <= 0)
-            return 0;
-
-        return DiceService.RollMultiple(count, sides, "swarm damage") + bonus;
     }
 
     private List<CharacterController> BuildSwarmTargetCandidates(CharacterController swarm, bool indiscriminate)
@@ -4351,6 +4316,11 @@ public class AIService : MonoBehaviour
             || !AISpellcastingStrategist.IsEnemyTargetedSpell(spell) || AISpellcastingStrategist.IsAllyTargetedSpell(spell))
             return null;
         if (!AiLegal.CanMoveNow(caster, _gameManager))
+            return null;
+        // An inflict spell meant for the healer's undead patient (AISpellcastingStrategist.SelectBestSpellTarget; batch 15
+        // step 13, AI-062) is not held for a foe: the healer's approach reaches the patient instead.
+        if (preferred != null && preferred.Stats != null && !TeamUtility.IsEnemy(caster, preferred)
+            && SpellDiceRules.RestoresHitPointsTo(spell, preferred.Stats))
             return null;
         // The cast must leave the move that approaches (PHB p.141: the move comes before, between or after the cast and
         // the touch): a spontaneous metamagic cast takes the full round (PHB p.88), so no hold is planned for it (batch 11

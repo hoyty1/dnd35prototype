@@ -201,7 +201,10 @@ public sealed class CharmedBehaviorController
         bool acted = false;
         int index = FindHealingConsumable(actor);
         Inventory inventory = actor.InventoryComp != null ? actor.InventoryComp.CharacterInventory : null;
-        if (index < 0 || inventory == null || actor.GetMinimumDistanceToTarget(caster, chebyshev: true) > 1)
+        // A healing potion's positive energy would harm an undead charmer and does nothing to a construct (PHB p.215; R11,
+        // batch 15 step 13): the charmed creature gives it none.
+        if (caster == null || index < 0 || inventory == null || actor.GetMinimumDistanceToTarget(caster, chebyshev: true) > 1
+            || SpellDiceRules.PositiveEnergyOutcome(caster.Stats) != SpellEnergyOutcome.Normal)
         {
             done(false);
             yield break;

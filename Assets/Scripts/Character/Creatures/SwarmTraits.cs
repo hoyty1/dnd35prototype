@@ -7,8 +7,12 @@ using System;
 public class SwarmTraits
 {
     public bool IsSwarm;
-    public int SwarmDamage;
-    public int SwarmDamageCount = 1;
+
+    /// <summary>
+    /// The swarm damage the MM stat block prints ("2d6"), kept as data for display and checked against the rule: the damage
+    /// rolled is set by the swarm's Hit Dice (SwarmRules.DamageDiceCount, MM p.316; batch 15 step 13, CRE-007), and a test
+    /// pins every template's text to that rule. The flat SwarmDamage and the unread SwarmDamageCount were removed with CRE-007.
+    /// </summary>
     public string SwarmDamageDice = "1d6";
     public int DistractionDC = 11;
     public bool HasPoison;

@@ -4,7 +4,7 @@ using System;
 /// Inert side channel for the stages of a spell cast (batch 11, docs/designs/cast_core_batch11.md step 2).
 /// Every cast pipeline marks the stage points it passes (legality, cost, distraction, failure, spend,
 /// concentration on cast, provocation, counterspell, Ring of Counterspells, invisibility break, Mirror Image,
-/// target Blink, the globes, SpellCaster.Cast, the handler that claims the cast, the buff step and combat end),
+/// target Blink, the globes, a swarm's immunity, SpellCaster.Cast, the handler that claims the cast, the buff step and combat end),
 /// so the scenario harness can line the stages of two runs up (Logs/Scenarios/&lt;runId&gt;/&lt;jobId&gt;/caststages.jsonl,
 /// Tests.Scenarios.ScenarioTraceDiff). Outside the harness <see cref="ScenarioHooks.CastStage"/> is null and
 /// <see cref="Mark"/> does nothing: no logging, no dice, no allocation. Callers pass constant strings, or check
@@ -27,6 +27,7 @@ public static class CastStageTrace
     public const string MirrorImage = "mirror-image";
     public const string TargetBlink = "target-blink";
     public const string Globe = "globe";
+    public const string SwarmImmunity = "swarm-immunity";
     public const string SpellCasterCast = "spellcaster-cast";
     public const string Handler = "handler";
     public const string Buff = "buff";

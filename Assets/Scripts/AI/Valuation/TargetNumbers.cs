@@ -163,6 +163,14 @@ namespace DND35.AI.Valuation
         public static bool HarmedBy(SpellData spell, CharacterController target)
             => target == null || target.Stats == null || SpellDiceRules.Harms(spell, target.Stats);
 
+        /// <summary>
+        /// Whether <paramref name="target"/> is a swarm immune to <paramref name="spell"/> (a spell that targets a specific
+        /// number of creatures, MM p.316; batch 15 step 13, AI-059), as an onlooker sees it (SwarmRules.LooksImmuneToSpell:
+        /// the hive mind from its visible tag, not the swarm's exact hit points); false without stats.
+        /// </summary>
+        public static bool SwarmImmuneTo(SpellData spell, CharacterController target)
+            => target != null && target.Stats != null && SwarmRules.LooksImmuneToSpell(target.Stats, spell);
+
         /// <summary>Whether <paramref name="spell"/> heals <paramref name="target"/> (SpellDiceRules.Heals); false without stats.</summary>
         public static bool HealedBy(SpellData spell, CharacterController target)
             => target != null && target.Stats != null && SpellDiceRules.Heals(spell, target.Stats);

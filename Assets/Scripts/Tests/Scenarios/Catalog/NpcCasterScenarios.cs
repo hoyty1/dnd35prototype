@@ -23,6 +23,11 @@ namespace Tests.Scenarios
     /// Wounds on the fighter beside it.</para>
     /// <para>Step 9 (R9; CRE-090, CRE-135 narrowed): rules/drider-casts and rules/dark-naga-casts: the MM monsters that cast as
     /// innate sorcerers (6th and 7th level) spawn with their printed lists and the MM's spells per day, and the AI casts.</para>
+    /// <para>Step 13 (R10; AI-059, AI-062): rules/swarm-immune-single-target-ui and -ai: a swarm is immune to a spell that
+    /// targets a specific number of creatures (MM p.316), so the PC's Magic Missile spends its slot for nothing and the AI
+    /// casts its area spell instead; rules/cleric-inflict-heals-zombie: the healer AI cures its undead ally with an inflict
+    /// spell (PHB p.244); rules/healer-cure-not-at-undead-foe: on its healing turn the healer moves to its living patient out
+    /// of touch and cures it, and does not spend the cure on the undead foe beside it.</para>
     /// </summary>
     public static class NpcCasterScenarios
     {
@@ -57,6 +62,10 @@ namespace Tests.Scenarios
             yield return ScenarioCatalog.Safe("NpcCasterScenarios rules/dark-naga-casts", () => InnateSorcererCasts("rules/dark-naga-casts", "dark_naga",
                 "The AI-run dark naga casts as a 7th-level sorcerer with its MM list (MM p.191-192; batch 15 step 9, CRE-135)", "MM p.191-192", "CRE-135",
                 NpcSpellLoadouts.DarkNagaId, 7, 9, new[] { 7, 5, 3, 2 }, new[] { 6, 7, 7, 5 }));
+            yield return ScenarioCatalog.Safe("NpcCasterScenarios rules/swarm-immune-single-target-ui", SwarmImmuneSingleTargetUi);
+            yield return ScenarioCatalog.Safe("NpcCasterScenarios rules/swarm-immune-single-target-ai", SwarmImmuneSingleTargetAi);
+            yield return ScenarioCatalog.Safe("NpcCasterScenarios rules/cleric-inflict-heals-zombie", ClericInflictHealsZombie);
+            yield return ScenarioCatalog.Safe("NpcCasterScenarios rules/healer-cure-not-at-undead-foe", HealerCureNotAtUndeadFoe);
         }
 
         private static ScenarioBuilder Rules(string id, string title) => Scenario.Define(id, title).Tags("rules");
@@ -535,6 +544,208 @@ namespace Tests.Scenarios
             Fact(ctx, "withSpells", withSpells);
             Fact(ctx, "detail", string.Join("; ", detail));
             return true;
+        }
+
+        // ── Batch 15 step 13: swarms and undead patients (R10; AI-059, AI-062) ──
+
+        private static CharacterStats SwarmWizard(string name, int level)
+        {
+            var s = new CharacterStats(
+                name: name, level: level, characterClass: "Wizard",
+                str: 10, dex: 12, con: 12, wis: 10, intelligence: 16, cha: 10,
+                bab: 0, armorBonus: 0, shieldBonus: 0,
+                damageDice: 6, damageCount: 1, bonusDamage: 0,
+                baseSpeed: 6, atkRange: 1, baseHitDieHP: 6 * level, raceName: "Human");
+            s.CharacterAlignment = Alignment.TrueNeutral;
+            s.EnsureMulticlassDataInitialized();
+            return s;
+        }
+
+        /// <summary>
+        /// Spends every slot of <paramref name="c"/>, then prepares <paramref name="spellIds"/> in its regular 1st-level slots,
+        /// one each, unused (clones, never the templates).
+        /// </summary>
+        private static void PrepareOnly(CharacterController c, params string[] spellIds)
+        {
+            SpellcastingComponent sc = c.Spellcasting;
+            if (sc == null || sc.SpellSlots == null)
+                throw new InvalidOperationException(c.Stats.CharacterName + " has no spellcasting");
+            foreach (SpellSlot slot in sc.SpellSlots)
+                if (slot != null)
+                    slot.IsUsed = true;
+            int placed = 0;
+            foreach (SpellSlot slot in sc.SpellSlots)
+            {
+                if (placed >= spellIds.Length)
+                    break;
+                if (slot == null || slot.Level != 1 || slot.IsDomainSlot)
+                    continue;
+                slot.PreparedSpell = SpellDatabase.GetSpell(spellIds[placed]).Clone();
+                slot.IsUsed = false;
+                placed++;
+            }
+            if (placed < spellIds.Length)
+                throw new InvalidOperationException(c.Stats.CharacterName + " has " + placed + " regular 1st-level slots, needs " + spellIds.Length);
+            sc.SyncPreparedSpellsFromSlots();
+        }
+
+        private static int UnusedSlots(CharacterController c, string spellId)
+        {
+            SpellcastingComponent sc = c.Spellcasting;
+            if (sc == null || sc.SpellSlots == null)
+                return -1;
+            return sc.SpellSlots.Count(slot => slot != null && !slot.IsUsed && slot.PreparedSpell != null && slot.PreparedSpell.SpellId == spellId);
+        }
+
+        private static void SetHp(CharacterController c, int max, int current)
+        {
+            c.Stats.AdjustMaxHP(max - c.Stats.TotalMaxHP);
+            c.Stats.CurrentHP = current;
+            c.SyncHPStateFromCurrentHP(emitLog: false);
+        }
+
+        /// <summary>
+        /// Batch 15 step 13 (R10, AI-059; MM p.316): a PC wizard 3 (Ui) casts Magic Missile at a locust swarm 4 squares off
+        /// (Scripted, it passes). A swarm is immune to a spell that targets a specific number of creatures: the cast core's
+        /// SwarmImmunity stage ends the cast with no effect, the slot and the action spent (the spell is cast and does
+        /// nothing). The same stage runs for an NPC's cast (SwarmImmunityStageTests).
+        /// </summary>
+        private static ScenarioDef SwarmImmuneSingleTargetUi()
+        {
+            return Rules("rules/swarm-immune-single-target-ui", "A PC's Magic Missile at a locust swarm has no effect: a swarm is immune to targeted spells (MM p.316)")
+                .Covers("AI-059", "R10", "MM p.316", "batch 15 step 13")
+                .MaxRounds(1)
+                .Pc("wizard", ActorSource.Stats(() => SwarmWizard("Swarm-struck Wizard", 3)), 6, 10, Control.Ui)
+                .Npc("swarm", "locust_swarm", 10, 10, Control.Scripted)
+                .Tweak("wizard", c => { PrepareOnly(c, SpellNames.MAGIC_MISSILE); Sturdy(c); })
+                .Initiative("wizard", "swarm")
+                .Turn("wizard", 1,
+                    Step.Assert("before", ctx =>
+                    {
+                        Fact(ctx, "slots.before", UnusedSlots(ctx.Get("wizard"), SpellNames.MAGIC_MISSILE));
+                        Fact(ctx, "swarm.hp.before", ctx.Get("swarm").Stats.CurrentHP);
+                        return true;
+                    }),
+                    Step.Cast(SpellNames.MAGIC_MISSILE, "swarm"),
+                    Step.Assert("after", ctx =>
+                    {
+                        CharacterController w = ctx.Get("wizard");
+                        Fact(ctx, "slots.after", UnusedSlots(w, SpellNames.MAGIC_MISSILE));
+                        Fact(ctx, "swarm.hp.after", ctx.Get("swarm").Stats.CurrentHP);
+                        Fact(ctx, "std.spent", w.Actions != null && !w.Actions.HasStandardAction);
+                        return true;
+                    }),
+                    Step.EndTurn())
+                .Turn("swarm", 1, Step.Pass())
+                .Expect("The swarm takes no damage", v =>
+                {
+                    string before = FactOf(v, "swarm.hp.before"), after = FactOf(v, "swarm.hp.after");
+                    if (before == null || after == null)
+                        return ExpectResult.Inconclusive("the record steps did not run");
+                    return before == after ? ExpectResult.Pass("hp " + after) : ExpectResult.Fail("hp " + before + " -> " + after);
+                })
+                .Expect("The spell is cast: the slot and the standard action are spent", v =>
+                {
+                    string before = FactOf(v, "slots.before"), after = FactOf(v, "slots.after"), spent = FactOf(v, "std.spent");
+                    string detail = "slots " + before + " -> " + after + ", standard action spent " + spent;
+                    return before == "1" && after == "0" && spent == "True" ? ExpectResult.Pass(detail) : ExpectResult.Fail(detail);
+                })
+                .Expect("The log says the swarm is immune (MM p.316)", v =>
+                {
+                    List<TraceEvent> lines = v.Log("a swarm is immune to spells that target specific creatures");
+                    return lines.Count == 1 ? ExpectResult.Pass("one line", lines[0].Seq) : ExpectResult.Fail(lines.Count + " lines");
+                })
+                .Build();
+        }
+
+        /// <summary>
+        /// Batch 15 step 13 (AI-059; MM p.316): an AI-run wizard 3 with one Magic Missile and one Burning Hands faces a locust
+        /// swarm 2 squares off (Scripted, it passes), its only foe. The AI picks no spell that targets creatures against the
+        /// swarm (AISpellcastingStrategist.IsWastedOnSwarm; SpellValue.FoeFor values it at nothing) and casts the cone, which
+        /// a swarm does not resist. Before the step it could cast Magic Missile at the swarm (AI-059).
+        /// </summary>
+        private static ScenarioDef SwarmImmuneSingleTargetAi()
+        {
+            return Rules("rules/swarm-immune-single-target-ai", "The AI casts an area spell at a swarm, never a spell that targets creatures (AI-059, MM p.316)")
+                .Covers("AI-059", "R10", "MM p.316", "batch 15 step 13")
+                .MaxRounds(1)
+                .Pc("wizard", ActorSource.Stats(() => SwarmWizard("Swarm-wise Wizard", 3)), 8, 10, Control.Ai)
+                .Npc("swarm", "locust_swarm", 10, 10, Control.Scripted)
+                .Tweak("wizard", c => { PrepareOnly(c, SpellNames.MAGIC_MISSILE, SpellNames.BURNING_HANDS); Sturdy(c); })
+                .Initiative("wizard", "swarm")
+                .Turn("swarm", 1, Step.Pass())
+                .Expect("It casts no Magic Missile at the swarm", Expect.Count("cast", e => e.Str("by") == "wizard" && e.Str("spell") == SpellNames.MAGIC_MISSILE, 0, 0))
+                .Expect("It casts Burning Hands in round 1", Expect.Count("cast", e => e.Str("by") == "wizard" && e.Round == 1 && e.Str("spell") == SpellNames.BURNING_HANDS, 1, 1))
+                .Expect("No cast meets the swarm's immunity", v =>
+                {
+                    List<TraceEvent> lines = v.Log("a swarm is immune to spells that target specific creatures");
+                    return lines.Count == 0 ? ExpectResult.Pass("no immune line") : ExpectResult.Fail(lines.Count + " immune line(s)", lines[0].Seq);
+                })
+                .Build();
+        }
+
+        /// <summary>
+        /// Batch 15 step 13 (AI-062; PHB p.244, p.215): an AI-run evil cleric 5 (human_cleric, the Healer Role) with only one
+        /// Inflict Light Wounds prepared stands beside its zombie ally (zombie_shambler, Idle) at half its hit points, a sturdy
+        /// idle fighter far off. Negative energy cures an undead: the healer takes the zombie as its patient
+        /// (HealerAIProfile.HasCastableUndeadHeal, GetPriorityHealTarget) and touches it with the inflict spell, and the zombie
+        /// gains hit points. Before the step the healer never healed an undead ally (AI-062).
+        /// </summary>
+        private static ScenarioDef ClericInflictHealsZombie()
+        {
+            return Rules("rules/cleric-inflict-heals-zombie", "An AI healer cures its zombie ally with Inflict Light Wounds (AI-062, PHB p.244)")
+                .Covers("AI-062", "PHB p.244", "PHB p.215", "batch 15 step 13")
+                .MaxRounds(1)
+                .Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter("Hero", 3)), 10, 17, Control.Idle)
+                .Npc("cleric", "human_cleric", 10, 10, Control.Ai)
+                .Npc("zombie", "zombie_shambler", 11, 10, Control.Idle)
+                .Profile("cleric", () => DND35.AI.AIProfile.CreateRuntime<DND35.AI.Profiles.HealerAIProfile>())
+                .Tweak("cleric", c => { c.Stats.CharacterAlignment = Alignment.NeutralEvil; PrepareOnly(c, SpellNames.INFLICT_LIGHT_WOUNDS); Sturdy(c); })
+                .Tweak("zombie", c => SetHp(c, 20, 10))
+                .Tweak("hero", Sturdy)
+                .Initiative("hero", "cleric", "zombie")
+                .Expect("Round 1: the cleric casts Inflict Light Wounds on the zombie", Expect.Count("cast",
+                    e => e.Str("by") == "cleric" && e.Str("target") == "zombie" && e.Round == 1 && e.Str("spell") == SpellNames.INFLICT_LIGHT_WOUNDS, 1, 1))
+                .Expect("The zombie gains hit points", v =>
+                    v.Of("hp").Any(e => e.Round == 1 && e.Str("actor") == "zombie" && e.Int("new") > e.Int("old"))
+                        ? ExpectResult.Pass("healed") : ExpectResult.Fail("no heal"))
+                .Expect("It casts nothing at the fighter", Expect.Count("cast", e => e.Str("by") == "cleric" && e.Str("target") == "hero", 0, 0))
+                .Build();
+        }
+
+        /// <summary>
+        /// Batch 15 step 13 review (AI-062 with batch 14's healer approach, AI-047): an AI-run good cleric 5 (human_cleric,
+        /// the Healer Role) with only one Cure Light Wounds and its Turn Undead attempts spent acts first; its kobold ally at 4
+        /// of 20 hit points (a critical patient) stands 3 squares off, out of the cure's touch but within one move, and an
+        /// undead foe (a sturdy idle fighter made undead, flat-footed) stands beside it. On the healing turn the cure is for
+        /// the patient: the healer moves beside the kobold and cures it (ChooseHealerApproach, MoveAndCast), and does not
+        /// spend the cure on the undead foe. A cure redirected to an undead foe whenever the patient was out of touch would
+        /// have counted as the heal and skipped the approach; the redirect applies only when no friendly patient is named.
+        /// </summary>
+        private static ScenarioDef HealerCureNotAtUndeadFoe()
+        {
+            return Rules("rules/healer-cure-not-at-undead-foe", "An AI healer keeps its cure for its patient out of touch, not the undead foe beside it (AI-062, AI-047)")
+                .Covers("AI-062", "AI-047", "PHB p.215", "batch 15 step 13")
+                .MaxRounds(1)
+                .Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter("Hero", 3)), 3, 10, Control.Idle)
+                .Npc("cleric", "human_cleric", 4, 10, Control.Ai)
+                .Npc("kobold", "kobold_warrior", 7, 10, Control.Idle)
+                .Profile("cleric", () => DND35.AI.AIProfile.CreateRuntime<DND35.AI.Profiles.HealerAIProfile>())
+                .Tweak("cleric", c =>
+                {
+                    c.Stats.CharacterAlignment = Alignment.NeutralGood;
+                    PrepareOnly(c, SpellNames.CURE_LIGHT_WOUNDS);
+                    Sturdy(c);
+                    c.Stats.TurnUndeadAttemptsUsedToday = c.Stats.MaxTurnUndeadAttemptsPerDay; // no turning: the choice is the cure's
+                })
+                .Tweak("kobold", c => SetHp(c, 20, 4))
+                .Tweak("hero", c => { Sturdy(c); c.Stats.CreatureType = "Undead"; })
+                .Initiative("cleric", "hero", "kobold")
+                .Expect("It casts no cure at the undead foe", Expect.Count("cast", e => e.Str("by") == "cleric" && e.Str("target") == "hero", 0, 0))
+                .Expect("Round 1: it casts Cure Light Wounds on its patient", Expect.Count("cast",
+                    e => e.Str("by") == "cleric" && e.Str("target") == "kobold" && e.Round == 1 && e.Str("spell") == SpellNames.CURE_LIGHT_WOUNDS, 1, 1))
+                .Expect("It moves to its patient in round 1", Expect.Count("move", e => e.Str("actor") == "cleric" && e.Round == 1, 1, 99))
+                .Build();
         }
 
         private static void Fact(ScenarioContext ctx, string key, object value)

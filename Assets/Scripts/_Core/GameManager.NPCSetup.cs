@@ -939,7 +939,6 @@ public partial class GameManager
             ? new SwarmTraits
             {
                 IsSwarm = def.SwarmTraits.IsSwarm,
-                SwarmDamage = def.SwarmTraits.SwarmDamage,
                 SwarmDamageDice = def.SwarmTraits.SwarmDamageDice,
                 DistractionDC = def.SwarmTraits.DistractionDC,
                 HasPoison = def.SwarmTraits.HasPoison,

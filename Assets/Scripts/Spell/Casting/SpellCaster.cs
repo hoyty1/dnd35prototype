@@ -56,7 +56,8 @@ public static class SpellCaster
         LesserGlobeOfInvulnerabilityAreaEffect globeAgainstTouch = null,
         AreaDamageRoll areaDamageRoll = null,
         int missilesSpentOnImages = 0,
-        int touchStepBabAdjustment = 0)
+        int touchStepBabAdjustment = 0,
+        bool swarmImmuneAgainstTouch = false)
     {
         var result = new SpellResult();
         result.Spell = spell;
@@ -230,6 +231,24 @@ public static class SpellCaster
                 ? $"The touch lands (d20 {result.AttackRoll}, total {result.AttackTotal} vs touch AC {result.TouchAC})"
                 : "The touch lands";
             result.NoEffectReason = $"{touchText}, but {LesserGlobeOfInvulnerabilityAreaEffect.DescribeBlock(globeAgainstTouch)} around {targetStats?.CharacterName} keeps the spell out: it is discharged with no effect (PHB p.236).";
+            return result;
+        }
+
+        // ========== SWARM IMMUNITY (a melee touch on a swarm the spell cannot affect) ==========
+        // The cast core ends every other spell at an immune swarm before this call (GameManager.CastStageSwarmImmunity). A
+        // melee touch, or a held charge's delivering touch, is still made: a touch that lands discharges the spell with no
+        // effect on the swarm (MM p.316, PHB p.141; delegated RAW reading 2026-11-30, batch 15 step 13). A missed touch
+        // returned above, so the charge is held or kept.
+        if (result.AttackHit && swarmImmuneAgainstTouch)
+        {
+            result.Success = false;
+            result.BlockedBySwarmImmunity = true;
+            result.TargetHPBefore = targetStats != null ? targetStats.CurrentHP : 0;
+            result.TargetHPAfter = result.TargetHPBefore;
+            string touchText = result.RequiredAttackRoll
+                ? $"The touch lands (d20 {result.AttackRoll}, total {result.AttackTotal} vs touch AC {result.TouchAC})"
+                : "The touch lands";
+            result.NoEffectReason = $"{touchText}, but {targetStats?.CharacterName} is a swarm, immune to spells that target specific creatures: the spell is discharged with no effect (MM p.316).";
             return result;
         }
 

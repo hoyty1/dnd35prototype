@@ -1000,7 +1000,6 @@ public class NPCDefinition
             ? new SwarmTraits
             {
                 IsSwarm = SwarmTraits.IsSwarm,
-                SwarmDamage = SwarmTraits.SwarmDamage,
                 SwarmDamageDice = SwarmTraits.SwarmDamageDice,
                 DistractionDC = SwarmTraits.DistractionDC,
                 HasPoison = SwarmTraits.HasPoison,

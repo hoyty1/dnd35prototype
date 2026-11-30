@@ -95,7 +95,7 @@ public static class CastCoreStageOrderTests
     {
         "Legality", "decider:fill", "Cost", "Distraction", "Failure", "Spend", "Provocation",
         "decider:provocation", "ConcentrationOnCast", "Counterspell", "InvisibilityBreak", "RingCounterspell", "MirrorImage", "TargetBlink",
-        "Globe", "Resolve", "Handlers", "Buff", "PostCast", "CombatEnd", "decider:before-combat-end",
+        "Globe", "SwarmImmunity", "Resolve", "Handlers", "Buff", "PostCast", "CombatEnd", "decider:before-combat-end",
         "decider:finished:Resolved@CombatEnd"
     };
 

@@ -373,7 +373,7 @@ public static partial class NPCDatabase
             BaseHitDieHP = 31,
             BAB = 6,
             Immunities = new CreatureImmunities { immuneToMindAffecting = true, immuneToWeaponDamage = true },
-            SwarmTraits = new SwarmTraits { SwarmDamage = 6, SwarmDamageCount = 2, SwarmDamageType = DamageType.Piercing, DistractionDC = 13 },
+            SwarmTraits = new SwarmTraits { SwarmDamageDice = "2d6", SwarmDamageType = DamageType.Piercing, DistractionDC = 13 },
             NaturalAttacks = new List<NaturalAttackDefinition>(),
             CreatureTags = new List<string> { "Vermin", "Swarm", "Darkvision60", "MM35" },
             Feats = new List<string>(),

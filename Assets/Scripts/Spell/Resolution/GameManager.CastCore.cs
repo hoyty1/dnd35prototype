@@ -8,7 +8,7 @@ using UnityEngine;
 /// The stages of the cast core (batch 11 step 7, docs/designs/cast_core_batch11.md), in the order a cast runs them
 /// today, except that ConcentrationOnCast runs after Provocation, once the provocation lets the cast proceed (batch 11
 /// step 12, SPL-152). The Globe stage runs before Resolve on the single-target and area paths (batch 11 step 11,
-/// SPL-141). Since batch 11 step 15 every cast runs Counterspell, InvisibilityBreak, then RingCounterspell (decision D4,
+/// SPL-141), and on the single-target path the SwarmImmunity stage between them (batch 15 step 13, R10). Since batch 11 step 15 every cast runs Counterspell, InvisibilityBreak, then RingCounterspell (decision D4,
 /// SPL-118).
 /// </summary>
 public enum CastStage
@@ -28,6 +28,8 @@ public enum CastStage
     MirrorImage,
     TargetBlink,
     Globe,
+    /// <summary>A swarm is immune to a spell that targets a specific number of creatures (MM p.316; batch 15 step 13, R10).</summary>
+    SwarmImmunity,
     Resolve,
     Handlers,
     Buff,
@@ -1693,7 +1695,7 @@ public partial class GameManager
             {
                 ctx.GlobeAgainstTouch = blockingGlobe;
                 CastStageTrace.Mark(caster, spell, CastStageTrace.Globe, "touch-first");
-                CastStageResolve(ctx);
+                CastStageSwarmImmunity(ctx);
                 return;
             }
 
@@ -1705,8 +1707,52 @@ public partial class GameManager
             return;
         }
 
+        CastStageSwarmImmunity(ctx);
+    }
+
+    /// <summary>
+    /// SwarmImmunity (MM p.316; batch 15 step 13, R10, AI-059): a swarm is immune to any spell that targets a specific
+    /// number of creatures, single-target spells and rays included, unless the spell is mind-affecting and the swarm has an
+    /// Intelligence score and a hive mind (SwarmRules.IsImmuneToSpell, the same test for every caster, PC or NPC, and for a
+    /// swarm on either side). The test runs before SpellCaster.Cast, so a swarm target is not attacked and takes no damage,
+    /// healing or effect, and no handler or tracked effect runs: the cast ends Failed here, its slot and action spent, as
+    /// the Globe stage ends a blocked cast (delegated RAW reading 2026-11-30, RULES_COVERAGE 4.1: the MM gives the immunity,
+    /// not the fate of the casting; a spell stopped by spell resistance is still cast, PHB p.177). A melee touch spell and a
+    /// held charge's delivery go on to Resolve instead, as at the Globe stage: the touch is still made, a touch that lands
+    /// discharges the spell with no effect (SpellCaster.Cast, <see cref="CastContext.SwarmImmuneAgainstTouch"/>), and a
+    /// missed one holds or keeps the charge (PHB p.141; the same delegated reading). A targeted Dispel Magic at a globe and
+    /// a burst cut out of a globe skip this stage (they go from the Globe stage straight to Resolve): the first is aimed at
+    /// the globe, the second is an area.
+    /// </summary>
+    private void CastStageSwarmImmunity(CastContext ctx)
+    {
+        EnterCastStage(ctx, CastStage.SwarmImmunity);
+        CharacterController caster = ctx.Request.Caster;
+        CharacterController target = ctx.Request.Aim.Target;
+        SpellData spell = ctx.Request.Spell;
+        if (target != null && target.Stats != null && SwarmRules.IsImmuneToSpell(target.Stats, spell))
+        {
+            if (spell.IsMeleeTouchSpell() || ctx.IsHeldChargeDelivery)
+            {
+                ctx.SwarmImmuneAgainstTouch = true;
+                CastStageTrace.Mark(caster, spell, CastStageTrace.SwarmImmunity, "touch-first");
+                CastStageResolve(ctx);
+                return;
+            }
+
+            CastStageTrace.Mark(caster, spell, CastStageTrace.SwarmImmunity, "immune");
+            string casterName = caster.Stats != null ? caster.Stats.CharacterName : caster.name;
+            ctx.ResultLog = ctx.LogPrefix + CombatLogHelper.Defensive("🐝",
+                $"{casterName} casts {spell.Name} (level {spell.SpellLevel}) at {target.Stats.CharacterName}, but a swarm is immune to spells that target specific creatures: the spell has no effect (MM p.316).");
+            FinishCast(ctx, new CastOutcome(CastOutcomeKind.Failed, CastStage.SwarmImmunity, ReasonSwarmImmune));
+            return;
+        }
+
         CastStageResolve(ctx);
     }
+
+    /// <summary>The reason of a cast the SwarmImmunity stage ends (<see cref="CastStageSwarmImmunity"/>).</summary>
+    internal const string ReasonSwarmImmune = "swarm-immune";
 
     /// <summary>
     /// The spells resolved on the single-target path whose handler gives a burst or emanation around the aimed creature
@@ -1751,11 +1797,14 @@ public partial class GameManager
         SpellData spell = ctx.Request.Spell;
 
         SpellResult result = SpellCaster.Cast(spell, caster.Stats, target.Stats, ctx.Request.Metamagic, ctx.SkipFriendlyTouchAttackRoll, ctx.ForgoesSingleTargetSave, caster, target, ctx.GlobeAgainstTouch,
-            missilesSpentOnImages: ctx.MissilesSpentOnImages, touchStepBabAdjustment: ctx.Request.TouchStepBabAdjustment);
+            missilesSpentOnImages: ctx.MissilesSpentOnImages, touchStepBabAdjustment: ctx.Request.TouchStepBabAdjustment,
+            swarmImmuneAgainstTouch: ctx.SwarmImmuneAgainstTouch);
         ctx.Result = result;
         CastStageTrace.Mark(caster, spell, CastStageTrace.SpellCasterCast, result.Success ? "success" : "failed");
         if (result.BlockedByGlobe)
             CastStageTrace.Mark(caster, spell, CastStageTrace.Globe, "blocked-on-touch");
+        if (result.BlockedBySwarmImmunity)
+            CastStageTrace.Mark(caster, spell, CastStageTrace.SwarmImmunity, "immune-on-touch");
 
         // The landed cast's effect step (ApplySpellBuff): every Buff, Debuff, Control, Illusion and Wall spell, and the
         // other spells ApplySpellBuff has a branch for. The same for every caster (SPL-037).

@@ -410,9 +410,9 @@ public static partial class NPCDatabase
                 new DamageResistanceEntry { Type = DamageType.Fire, Amount = 10 }
             },
             Immunities = new CreatureImmunities { immuneToWeaponDamage = true },
-            SwarmTraits = new SwarmTraits { SwarmDamage = 6, SwarmDamageCount = 3, SwarmDamageType = DamageType.Piercing, DistractionDC = 18 },
+            SwarmTraits = new SwarmTraits { SwarmDamageDice = "3d6", SwarmDamageType = DamageType.Piercing, DistractionDC = 18 },
             NaturalAttacks = new List<NaturalAttackDefinition>(),
-            CreatureTags = new List<string> { "Magical Beast", "Extraplanar", "Evil", "Swarm", "Fly40", "Darkvision60", "MM35" },
+            CreatureTags = new List<string> { "Magical Beast", "Extraplanar", "Evil", "Swarm", CharacterStats.SwarmHiveMindTag, "Fly40", "Darkvision60", "MM35" },
             Feats = new List<string>(),
             SpecialAbilities = new List<string> { "Swarm Attack: 3d6 + poison", "Poison (Ex): DC 18 Fort, 1d6 Dex/1d6 Dex", "Distraction (Ex): DC 18 Fort or nauseated", "Inhabit (Ex): can fill and animate a dead body", "Immune to weapon damage", "DR 10/magic", "Resist fire 10", "Fly 40 ft. (good)", "Hive Mind", "Darkvision 60 ft." },
             AIProfileArchetype = NPCAIProfileArchetype.IndiscriminateSwarm,

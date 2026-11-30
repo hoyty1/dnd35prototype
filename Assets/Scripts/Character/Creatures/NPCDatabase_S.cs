@@ -148,7 +148,6 @@ public static partial class NPCDatabase
             SwarmTraits = new SwarmTraits
             {
                 IsSwarm = true,
-                SwarmDamage = 6,
                 SwarmDamageDice = "1d6",
                 SwarmDamageType = DamageType.Piercing,
                 DistractionDC = 11,

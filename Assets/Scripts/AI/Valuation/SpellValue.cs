@@ -64,9 +64,26 @@ namespace DND35.AI.Valuation
             switch (spell.EffectType)
             {
                 case SpellEffectType.Damage:
+                    // An inflict spell on the healer's patient, a wounded undead ally, cures it (PHB p.244; AI-062).
+                    if (placement == null && IsFriend(caster, target) && TargetNumbers.HealedBy(spell, target))
+                        return RestoreValue(spell, caster, target, out reason);
                     return DamageValue(spell, caster, target, allCombatants, placement, out reason);
                 case SpellEffectType.Healing:
-                    return HealingValue(spell, caster, target, allCombatants, out reason);
+                {
+                    float heal = HealingValue(spell, caster, target, allCombatants, out reason);
+                    // A cure with nobody of its side to cure harms an undead foe (PHB p.215; batch 15 step 13, AI-062): the
+                    // target choice then aims it at one (AISpellcastingStrategist.SelectBestSpellTarget).
+                    if (heal <= 0f && SpellDiceRules.CuresHitPoints(spell))
+                    {
+                        float harm = HarmUndeadValue(spell, caster, target, allCombatants, out string harmReason);
+                        if (harm > 0f)
+                        {
+                            reason = harmReason;
+                            return harm;
+                        }
+                    }
+                    return heal;
+                }
                 case SpellEffectType.Buff:
                     return BuffValue(spell, caster, target, allCombatants, placement, out reason);
                 case SpellEffectType.Illusion:
@@ -106,7 +123,12 @@ namespace DND35.AI.Valuation
         public static float DamageValue(SpellData spell, CharacterController caster, CharacterController target,
             List<CharacterController> allCombatants, AreaPlacement placement, out string reason)
         {
-            CharacterController foe = EnemyFor(caster, target, allCombatants);
+            CharacterController foe = FoeFor(spell, caster, target, allCombatants, placement, out string noFoe);
+            if (noFoe != null)
+            {
+                reason = noFoe;
+                return 0f;
+            }
             float average = AverageDamage(spell, caster);
             float perFoe = average;
             string mitigation = null;
@@ -206,6 +228,57 @@ namespace DND35.AI.Valuation
         }
 
         private static int Wounded(CharacterController c) => TargetNumbers.HitPointsLost(c);
+
+        /// <summary>
+        /// An inflict spell cast to cure <paramref name="patient"/>, a wounded undead ally (PHB p.244; batch 15 step 13,
+        /// AI-062): the spell's average dice at the caster's caster level, up to what the patient has lost, as a cure is
+        /// valued (<see cref="HealingValue"/>).
+        /// </summary>
+        public static float RestoreValue(SpellData spell, CharacterController caster, CharacterController patient, out string reason)
+        {
+            int casterLevel = SpellDiceRules.CasterLevelFor(caster != null ? caster.Stats : null, spell);
+            float heal = SpellDiceRules.Damage(spell, casterLevel).Average;
+            int lost = Wounded(patient);
+            float value = Mathf.Min(heal, lost);
+            reason = "negative energy cures " + Fmt(heal) + " of " + lost + " lost by " + TargetNumbers.NameOf(patient);
+            return Mathf.Max(0f, value);
+        }
+
+        /// <summary>
+        /// A cure cast on an undead foe, which it harms (PHB p.215; batch 15 step 13, AI-062): the cure's average at the
+        /// caster's caster level, times the foe's Will save share (half on a success) and the chance to beat its spell
+        /// resistance, which applies to a cure on an undead (the cast's rule, SpellCaster.Cast). The foe is the turn's target
+        /// when the cure harms it, else the nearest foe it harms; 0 with none.
+        /// </summary>
+        public static float HarmUndeadValue(SpellData spell, CharacterController caster, CharacterController target,
+            List<CharacterController> allCombatants, out string reason)
+        {
+            reason = null;
+            CharacterController foe = target != null && TargetNumbers.Alive(target) && caster != null && TeamUtility.IsEnemy(caster, target)
+                                      && TargetNumbers.HarmedBy(spell, target) && !TargetNumbers.SwarmImmuneTo(spell, target)
+                ? target
+                : NearestEnemyWhere(caster, allCombatants, c => TargetNumbers.HarmedBy(spell, c) && !TargetNumbers.SwarmImmuneTo(spell, c));
+            if (foe == null)
+                return 0f;
+            int casterLevel = SpellDiceRules.CasterLevelFor(caster != null ? caster.Stats : null, spell);
+            float average = SpellDiceRules.Healing(spell, casterLevel).Average;
+            float save = 0.75f;
+            int? bonus = TargetNumbers.SaveBonusAgainst(foe, "Will");
+            if (bonus != null && caster != null && caster.Stats != null)
+            {
+                float success = Mathf.Clamp((21f + bonus.Value - SpellUtilities.GetSpellSaveDC(caster, spell)) / 20f, 0.05f, 0.95f);
+                save = (1f - success) + 0.5f * success;
+            }
+            float sr = 1f;
+            int resistance = TargetNumbers.SpellResistanceOf(foe);
+            if (resistance > 0 && caster != null && caster.Stats != null)
+                sr = AISpellcastingStrategist.SpellResistanceSuccessChance(
+                    CasterLevelRules.ForCaster(caster, spell) + FeatManager.GetSpellPenetrationBonus(caster.Stats), resistance);
+            float value = average * save * sr;
+            reason = SpellScoreTerms.Current == null ? null
+                : "positive energy harms " + TargetNumbers.NameOf(foe) + " " + Fmt(average) + " x Will half " + Fmt(save) + (sr < 1f ? " x SR " + Fmt(sr) : "");
+            return value;
+        }
 
         private static CharacterController MostWoundedFriend(CharacterController caster, SpellData spell, List<CharacterController> all)
         {
@@ -441,7 +514,12 @@ namespace DND35.AI.Valuation
         public static float ControlValue(SpellData spell, CharacterController caster, CharacterController target,
             List<CharacterController> allCombatants, AreaPlacement placement, float share, out string reason)
         {
-            CharacterController foe = EnemyFor(caster, target, allCombatants);
+            CharacterController foe = FoeFor(spell, caster, target, allCombatants, placement, out string noFoe);
+            if (noFoe != null)
+            {
+                reason = noFoe;
+                return 0f;
+            }
             if (foe != null && spell.IsMindAffecting && TargetNumbers.ImmuneToMindAffecting(foe))
             {
                 reason = TargetNumbers.NameOf(foe) + " is immune to mind-affecting effects";
@@ -510,6 +588,47 @@ namespace DND35.AI.Valuation
 
         private static bool IsFriend(CharacterController caster, CharacterController c)
             => c != null && TargetNumbers.Alive(c) && (c == caster || (caster != null && TeamUtility.IsAlly(caster, c)));
+
+        /// <summary>
+        /// The foe a harmful spell is valued against: <see cref="EnemyFor"/>, except that a single-target spell (no aimed
+        /// area) is never valued against a swarm it cannot affect (MM p.316; TargetNumbers.SwarmImmuneTo; batch 15 step 13,
+        /// AI-059): then the nearest foe it can affect. When every foe is such a swarm, <paramref name="noFoe"/> says so and
+        /// the spell is worth nothing; else it is null.
+        /// </summary>
+        public static CharacterController FoeFor(SpellData spell, CharacterController caster, CharacterController target,
+            List<CharacterController> all, AreaPlacement placement, out string noFoe)
+        {
+            noFoe = null;
+            CharacterController foe = EnemyFor(caster, target, all);
+            if (placement != null || foe == null || !TargetNumbers.SwarmImmuneTo(spell, foe))
+                return foe;
+            CharacterController other = NearestEnemyWhere(caster, all, c => !TargetNumbers.SwarmImmuneTo(spell, c));
+            if (other == null)
+                noFoe = TargetNumbers.NameOf(foe) + " is a swarm, immune to a spell that targets creatures";
+            return other;
+        }
+
+        /// <summary>The living enemy of <paramref name="caster"/> nearest to it that passes <paramref name="where"/>; null without one.</summary>
+        private static CharacterController NearestEnemyWhere(CharacterController caster, List<CharacterController> all, Func<CharacterController, bool> where)
+        {
+            if (caster == null || all == null)
+                return null;
+            CharacterController best = null;
+            int bestDistance = int.MaxValue;
+            for (int i = 0; i < all.Count; i++)
+            {
+                CharacterController c = all[i];
+                if (c == null || !TargetNumbers.Alive(c) || !TeamUtility.IsEnemy(caster, c) || !where(c))
+                    continue;
+                int d = TargetNumbers.SquaresApart(caster, c);
+                if (d < bestDistance)
+                {
+                    best = c;
+                    bestDistance = d;
+                }
+            }
+            return best;
+        }
 
         /// <summary>The turn's target when it is a living enemy of the caster, else the caster's nearest enemy.</summary>
         public static CharacterController EnemyFor(CharacterController caster, CharacterController target, List<CharacterController> all)

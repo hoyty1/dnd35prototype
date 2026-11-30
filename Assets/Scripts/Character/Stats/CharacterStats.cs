@@ -3086,6 +3086,13 @@ public class CharacterStats
     /// <summary>Creature tag: formian hive mind (MM p.108): if one formian in a group is not flat-footed, none are.</summary>
     public const string HiveMindTag = "HiveMind";
 
+    /// <summary>
+    /// Creature tag: a swarm's hive mind (the hellwasp swarm, MM p.238), which with an Intelligence score lets
+    /// mind-affecting effects that target creatures affect the swarm (MM p.316; SwarmRules.HasIntelligenceAndHiveMind). Not
+    /// <see cref="HiveMindTag"/>: the hellwasps' hive mind does not share the formians' awareness rule.
+    /// </summary>
+    public const string SwarmHiveMindTag = "SwarmHiveMind";
+
     /// <summary>Never flat-footed (<see cref="NeverFlatFootedTag"/>): skipped by ConditionService.ApplyCombatStartFlatFooted (CMB-028).</summary>
     public bool IsNeverFlatFooted => HasCreatureTag(NeverFlatFootedTag);
 

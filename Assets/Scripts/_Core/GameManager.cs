@@ -5514,13 +5514,51 @@ public partial class GameManager : MonoBehaviour
         int healedAmount = 0;
         int nonlethalHealedAmount = 0;
         string spellSummary = string.Empty;
+        string positiveEnergyNote = null;
+
+        // ── Wand (HealHP path): the use checks before the effect (DMG p.245; batch 15 step 13) ──
+        // A wand that fails its activation (no class list and a failed Use Magic Device check, or an unusable wand) has no
+        // effect: neither the healing nor a cure's positive energy on an undead user lands.
+        WandValidator.WandValidationResult healWandValidation = null;
+        if (currentItem.IsWand && currentItem.ConsumableEffect != ConsumableEffectType.SpellEffect)
+        {
+            healWandValidation = WandValidator.Validate(actor, currentItem);
+            if (!healWandValidation.CanUse)
+            {
+                resultMessage = $"🪄 {actor.Stats.CharacterName} cannot use {currentItem.Name}: {healWandValidation.FailureReason}";
+                return false;
+            }
+
+            if (healWandValidation.NeedsUMDCheck)
+            {
+                bool umdPassed = WandValidator.PerformUMDCheck(actor, currentItem, out string umdSummary);
+                CombatUI?.ShowCombatLog(CombatLogHelper.SpellEffect("🪄", $"{actor.Stats.CharacterName} attempts UMD on {currentItem.Name}: {umdSummary}"));
+                if (!umdPassed)
+                {
+                    resultMessage = $"🪄 {umdSummary}";
+                    return false;
+                }
+            }
+        }
 
         switch (currentItem.ConsumableEffect)
         {
             case ConsumableEffectType.HealHP:
             {
                 int healingRoll = RollHealingFromConsumable(currentItem);
-                healedAmount = drinker.Stats.HealDamage(healingRoll, out nonlethalHealedAmount);
+                // A cure item's positive energy heals a living drinker, harms an undead one and does nothing to a construct
+                // (PHB p.215; R11, batch 15 step 13). Only an item of a positive-energy spell, or a healing item with no
+                // spell (the Potion of Greater Healing); a HealHP wand of a Healing spell that is not positive energy
+                // (WandFactory marks every Healing spell HealHP, ITM-445) heals as before.
+                if (IsPositiveEnergyHealingItem(currentItem))
+                {
+                    int itemSpellLevel = currentItem.IsWand ? currentItem.WandSpellLevel : currentItem.PotionSpellLevel;
+                    healedAmount = ApplyPositiveEnergyToDrinker(drinker, healingRoll, itemSpellLevel, currentItem.Name, out nonlethalHealedAmount, out positiveEnergyNote);
+                }
+                else
+                {
+                    healedAmount = drinker.Stats.HealDamage(healingRoll, out nonlethalHealedAmount);
+                }
                 break;
             }
             case ConsumableEffectType.SpellEffect:
@@ -5584,10 +5622,15 @@ public partial class GameManager : MonoBehaviour
             case ConsumableEffectType.None:
             default:
             {
-                // Legacy fallback for older consumables defined with flat HealAmount only.
+                // Legacy fallback for older consumables defined with flat HealAmount only: a healing item, positive
+                // energy as the HealHP ones (R11, batch 15 step 13, SPL-128).
                 if (currentItem.HealAmount > 0)
                 {
-                    healedAmount = drinker.Stats.HealDamage(currentItem.HealAmount, out nonlethalHealedAmount);
+                    int itemSpellLevel = currentItem.IsWand ? currentItem.WandSpellLevel : currentItem.PotionSpellLevel;
+                    if (IsPositiveEnergyHealingItem(currentItem))
+                        healedAmount = ApplyPositiveEnergyToDrinker(drinker, currentItem.HealAmount, itemSpellLevel, currentItem.Name, out nonlethalHealedAmount, out positiveEnergyNote);
+                    else
+                        healedAmount = drinker.Stats.HealDamage(currentItem.HealAmount, out nonlethalHealedAmount);
                 }
                 else
                 {
@@ -5598,27 +5641,10 @@ public partial class GameManager : MonoBehaviour
             }
         }
 
-        // ── Wand (HealHP path): consume charge instead of removing item ──
+        // ── Wand (HealHP path): consume charge instead of removing item (checked before the effect, above) ──
         if (currentItem.IsWand)
         {
-            // Validate wand usage before consuming charge
-            var wandValidation = WandValidator.Validate(actor, currentItem);
-            if (!wandValidation.CanUse)
-            {
-                resultMessage = $"🪄 {actor.Stats.CharacterName} cannot use {currentItem.Name}: {wandValidation.FailureReason}";
-                return false;
-            }
-
-            if (wandValidation.NeedsUMDCheck)
-            {
-                bool umdPassed = WandValidator.PerformUMDCheck(actor, currentItem, out string umdSummary);
-                CombatUI?.ShowCombatLog(CombatLogHelper.SpellEffect("🪄", $"{actor.Stats.CharacterName} attempts UMD on {currentItem.Name}: {umdSummary}"));
-                if (!umdPassed)
-                {
-                    resultMessage = $"🪄 {umdSummary}";
-                    return false;
-                }
-            }
+            var wandValidation = healWandValidation ?? WandValidator.Validate(actor, currentItem);
 
             // Log Magic domain usage for healing wands
             if (wandValidation.UsedMagicDomain)
@@ -5631,9 +5657,16 @@ public partial class GameManager : MonoBehaviour
             string chargeInfo = $" ({currentItem.CurrentCharges}/{currentItem.MaxCharges} charges)";
             string depletedNote = currentItem.CurrentCharges <= 0 ? " ⚠ WAND DEPLETED — now a useless stick!" : "";
 
-            int newCurrentHP = actor.Stats.CurrentHP;
-            int newNonlethal = actor.Stats.NonlethalDamage;
+            int newCurrentHP = drinker.Stats.CurrentHP;
+            int newNonlethal = drinker.Stats.NonlethalDamage;
             int nonlethalHealed = Mathf.Max(nonlethalHealedAmount, Mathf.Max(0, oldNonlethal - newNonlethal));
+            if (positiveEnergyNote != null)
+            {
+                resultMessage = $"🪄 {usesText}: {positiveEnergyNote} ({oldHP} → {newCurrentHP}).{chargeInfo}{depletedNote}";
+                if (IsCombatEncounterRunning()) // out of combat there is no fight to end
+                    EvaluateCombatEnd("UseItem.PositiveEnergyOnUndead");
+                return true;
+            }
             resultMessage = $"🪄 {actor.Stats.CharacterName} uses {currentItem.Name}, healing {healedAmount} HP ({oldHP} → {newCurrentHP}) and removing {nonlethalHealed} nonlethal ({oldNonlethal} → {newNonlethal}).{chargeInfo}{depletedNote}";
             return true;
         }
@@ -5655,6 +5688,13 @@ public partial class GameManager : MonoBehaviour
         int newCurrentHP2 = drinker.Stats.CurrentHP;
         int newNonlethal2 = drinker.Stats.NonlethalDamage;
         int nonlethalHealed2 = Mathf.Max(nonlethalHealedAmount, Mathf.Max(0, oldNonlethal - newNonlethal2));
+        if (positiveEnergyNote != null)
+        {
+            resultMessage = $"🧪 {usesText}: {positiveEnergyNote} ({oldHP} → {newCurrentHP2}). Item consumed.{stackInfo}";
+            if (IsCombatEncounterRunning()) // out of combat there is no fight to end
+                EvaluateCombatEnd("UseItem.PositiveEnergyOnUndead");
+            return true;
+        }
         resultMessage = $"🧪 {usesText}, healing {healedAmount} HP ({oldHP} → {newCurrentHP2}) and removing {nonlethalHealed2} nonlethal ({oldNonlethal} → {newNonlethal2}). Item consumed.{stackInfo}";
         return true;
     }
@@ -5750,6 +5790,16 @@ public partial class GameManager : MonoBehaviour
             int oldHP = actor.Stats.CurrentHP;
             int oldNonlethal = actor.Stats.NonlethalDamage;
             int healingRoll = RollHealingFromSpell(consumableSpell);
+            // A cure's positive energy harms an undead drinker (PHB p.215; R11, batch 15 step 13); any other Healing spell's
+            // item heals as before.
+            if (consumableSpell.Energy == SpellEnergy.Positive && SpellDiceRules.PositiveEnergyOutcome(actor.Stats) != SpellEnergyOutcome.Normal)
+            {
+                ApplyPositiveEnergyToDrinker(actor, healingRoll, consumableSpell.SpellLevel, item.Name, out _, out string note);
+                summary = $"{note} ({oldHP} → {actor.Stats.CurrentHP}) at caster level {casterLevel}.";
+                if (IsCombatEncounterRunning()) // out of combat there is no fight to end
+                    EvaluateCombatEnd("UseItem.PositiveEnergyOnUndead");
+                return true;
+            }
             int nonlethalHealed;
             int hpHealed = actor.Stats.HealDamage(healingRoll, out nonlethalHealed);
             int newHP = actor.Stats.CurrentHP;
@@ -6648,7 +6698,20 @@ public partial class GameManager : MonoBehaviour
 
                 // Apply the spell effect using the existing consumable system
                 // Build a temporary item-like context for the spell
-                if (staffSpell.EffectType == SpellEffectType.Healing)
+                if (staffSpell.EffectType == SpellEffectType.Healing && staffSpell.Energy == SpellEnergy.Positive
+                    && SpellDiceRules.PositiveEnergyOutcome(actor.Stats) != SpellEnergyOutcome.Normal)
+                {
+                    // A staff's cure on an undead wielder harms it, Will half (PHB p.215; R11, batch 15 step 13, SPL-128),
+                    // and does nothing to a construct; the save DC uses the wielder's ability score and feats (DMG p.243).
+                    int healRoll = RollHealingFromSpell(staffSpell);
+                    int oldHP = actor.Stats.CurrentHP;
+                    ApplyPositiveEnergyToDrinker(actor, healRoll, staffSpell.SpellLevel, staffName, out _, out string note,
+                        saveDcOverride: SpellSaveDCRules.Compute(actor, staffSpell));
+                    CombatUI?.ShowCombatLog(CombatLogHelper.Damage("⚡", $"{spellEntry.SpellName}: {note} ({oldHP} → {actor.Stats.CurrentHP}) at CL {staffCL}."));
+                    if (IsCombatEncounterRunning()) // out of combat there is no fight to end
+                        EvaluateCombatEnd("UseItem.PositiveEnergyOnUndead");
+                }
+                else if (staffSpell.EffectType == SpellEffectType.Healing)
                 {
                     int healRoll = RollHealingFromSpell(staffSpell);
                     int nonlethalHealed;
@@ -6855,6 +6918,62 @@ public partial class GameManager : MonoBehaviour
             spell.BuffStatBonus = Mathf.Abs(modifier) * (spell.BuffStatBonus >= 0 ? 1 : -1);
 
         return spell;
+    }
+
+    /// <summary>
+    /// A cure item's positive energy on the creature that drinks or uses it (R11, batch 15 step 13; DMG p.229: a potion's
+    /// drinker is the effect's target): <paramref name="roll"/> heals a living drinker (returned, with the nonlethal damage
+    /// removed) and does nothing to a construct; an undead drinker takes it as positive-energy damage, half on a Will save
+    /// against the item's DC (PHB p.215; SpellSaveDCRules.ForMagicItem at <paramref name="spellLevel"/>, DMG p.214), dealt
+    /// through DealDamage. No spell resistance check: the drinker is also the effect's caster (DMG p.229; delegated RAW
+    /// reading 2026-11-30, RULES_COVERAGE 4.1). <paramref name="note"/> describes a harm or a non-effect, else is null. The
+    /// caller runs the combat-end check. The same rule for every drinker, PC or NPC.
+    /// </summary>
+    private int ApplyPositiveEnergyToDrinker(CharacterController drinker, int roll, int spellLevel, string sourceName,
+        out int nonlethalHealed, out string note, int saveDcOverride = 0)
+    {
+        nonlethalHealed = 0;
+        note = null;
+        if (drinker == null || drinker.Stats == null)
+            return 0;
+        string name = drinker.Stats.CharacterName;
+        switch (SpellDiceRules.PositiveEnergyOutcome(drinker.Stats))
+        {
+            case SpellEnergyOutcome.NoEffect:
+                note = $"positive energy has no effect on {name}, a construct (PHB p.215)";
+                return 0;
+            case SpellEnergyOutcome.HarmsUndead:
+            {
+                int dc = saveDcOverride > 0 ? saveDcOverride : SpellSaveDCRules.ForMagicItem(spellLevel);
+                SaveRoll save = SaveRollRules.Roll(drinker.Stats, "Will", dc, SaveContext.Effect(sourceName), "Positive energy save");
+                int damage = save.Succeeded ? Mathf.Max(0, roll) / 2 : Mathf.Max(0, roll);
+                DamageResolutionResult dealt = DealDamage(drinker, damage, DamagePackets.Spell(sourceName, DamageType.Positive, savedForHalf: save.Succeeded));
+                note = $"positive energy harms {name}, an undead: {dealt.FinalDamage} damage (rolled {roll}; Will {save.Total} vs DC {dc}, {(save.Succeeded ? "half" : "failed")}; PHB p.215)";
+                return 0;
+            }
+            default:
+                return drinker.Stats.HealDamage(Mathf.Max(0, roll), out nonlethalHealed);
+        }
+    }
+
+    /// <summary>
+    /// Whether a HealHP or flat-healing <paramref name="item"/> heals with positive energy (R11, batch 15 step 13): its
+    /// spell (a wand's, else the consumable spell) is a positive-energy one (the cures), or it has no spell at all (the
+    /// Potion of Greater Healing, a cure-like healing potion). A HealHP item of a Healing spell that is not positive
+    /// energy (WandFactory marks every Healing spell HealHP, ITM-445) is not.
+    /// </summary>
+    private static bool IsPositiveEnergyHealingItem(ItemData item)
+    {
+        if (item == null)
+            return false;
+        SpellData spell = null;
+        if (item.IsWand)
+            spell = item.Wand != null ? item.Wand.GetSpell() : null;
+        if (spell == null && item.IsWand && !string.IsNullOrWhiteSpace(item.WandSpellId))
+            spell = SpellDatabase.GetSpell(item.WandSpellId);
+        if (spell == null && !string.IsNullOrWhiteSpace(item.ConsumableSpellName))
+            spell = SpellDatabase.GetSpell(item.ConsumableSpellName) ?? SpellDatabase.GetSpellByName(item.ConsumableSpellName);
+        return spell == null || spell.Energy == SpellEnergy.Positive;
     }
 
     private static int RollHealingFromSpell(SpellData spell)
@@ -11042,7 +11161,7 @@ public partial class GameManager : MonoBehaviour
             }
 
             int approxAc = 10 + def.NaturalArmorBonus + CharacterStats.GetModifier(def.DEX) + def.SizeCategory.GetAttackAndAcModifier();
-            labels.Add($"{def.Name}\n  {def.HitDice} HD, {Mathf.Max(1, def.BaseHitDieHP)} HP, AC {approxAc}\n  Damage: {def.SwarmTraits?.SwarmDamageDice ?? "1d6"}\n  Special: {special}");
+            labels.Add($"{def.Name}\n  {def.HitDice} HD, {Mathf.Max(1, def.BaseHitDieHP)} HP, AC {approxAc}\n  Damage: {SwarmRules.DamageDiceText(def.HitDice)}\n  Special: {special}");
         }
 
         return labels;

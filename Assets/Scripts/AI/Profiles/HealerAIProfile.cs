@@ -81,18 +81,20 @@ namespace DND35.AI.Profiles
 
         /// <summary>
         /// The healer's turn priority: CriticalHealing or Healing when an ally (or the healer) it can cure is below
-        /// <see cref="HealingThreshold"/> and <paramref name="hasCastableCure"/> (a castable spell that cures hit points,
-        /// <see cref="HasCastableCure"/>; batch 14 step 12, AI-063: without one, a Healing turn found nothing to cast and fell
-        /// to the kiter's total defense); else Buffing when the party is healthy, OffensiveSpell with any castable spell,
-        /// else PhysicalAttack.
+        /// <see cref="HealingThreshold"/>: a living one with <paramref name="hasCastableCure"/> (a castable spell that cures
+        /// hit points, <see cref="HasCastableCure"/>; batch 14 step 12, AI-063: without one, a Healing turn found nothing to
+        /// cast and fell to the kiter's total defense), an undead one with <paramref name="hasCastableUndeadHeal"/> (a castable
+        /// inflict spell, <see cref="HasCastableUndeadHeal"/>; PHB p.244; batch 15 step 13, AI-062); else Buffing when the
+        /// party is healthy, OffensiveSpell with any castable spell, else PhysicalAttack.
         /// </summary>
-        public HealerActionType DetermineActionPriority(CharacterController healer, List<CharacterController> allCombatants, bool hasCastableSpells, bool hasCastableCure)
+        public HealerActionType DetermineActionPriority(CharacterController healer, List<CharacterController> allCombatants, bool hasCastableSpells, bool hasCastableCure,
+            bool hasCastableUndeadHeal = false)
         {
             if (healer == null || healer.Stats == null)
                 return HealerActionType.PhysicalAttack;
 
-            List<CharacterController> alliesNeedingHealing = GetAlliesNeedingHealing(healer, allCombatants);
-            if (alliesNeedingHealing.Count > 0 && hasCastableCure)
+            List<CharacterController> alliesNeedingHealing = GetAlliesNeedingHealing(healer, allCombatants, livingPatients: hasCastableCure, undeadPatients: hasCastableUndeadHeal);
+            if (alliesNeedingHealing.Count > 0)
             {
                 bool hasCritical = alliesNeedingHealing.Any(IsCriticallyWounded);
                 return hasCritical ? HealerActionType.CriticalHealing : HealerActionType.Healing;
@@ -107,9 +109,15 @@ namespace DND35.AI.Profiles
             return HealerActionType.PhysicalAttack;
         }
 
-        public CharacterController GetPriorityHealTarget(CharacterController healer, List<CharacterController> allCombatants)
+        /// <summary>
+        /// The ally to cure first: the most wounded of the patients (<see cref="GetAlliesNeedingHealing"/>), a critically
+        /// wounded one first; <paramref name="livingPatients"/> and <paramref name="undeadPatients"/> say which the healer
+        /// can cure now (a cure, an inflict spell; batch 15 step 13, AI-062). Null without one.
+        /// </summary>
+        public CharacterController GetPriorityHealTarget(CharacterController healer, List<CharacterController> allCombatants,
+            bool livingPatients = true, bool undeadPatients = false)
         {
-            List<CharacterController> alliesNeedingHealing = GetAlliesNeedingHealing(healer, allCombatants);
+            List<CharacterController> alliesNeedingHealing = GetAlliesNeedingHealing(healer, allCombatants, livingPatients, undeadPatients);
             if (alliesNeedingHealing.Count == 0)
                 return null;
 
@@ -154,26 +162,34 @@ namespace DND35.AI.Profiles
             if (spell == null || caster == null)
                 return score;
 
-            // The turn's own priority (AIService's Healer branch): Healing only with a castable cure (batch 14 step 12, AI-063).
+            // The turn's own priority (AIService's Healer branch): Healing only with a castable cure (batch 14 step 12, AI-063),
+            // or a castable inflict spell for an undead ally (batch 15 step 13, AI-062).
             HealerActionType actionType = DetermineActionPriority(caster, allCombatants, hasCastableSpells: true,
-                hasCastableCure: GetAlliesNeedingHealing(caster, allCombatants).Count == 0 || HasCastableCure(caster, gameManager));
-            float adjusted = RoleScore(spell, score, actionType);
+                hasCastableCure: GetAlliesNeedingHealing(caster, allCombatants).Count == 0 || HasCastableCure(caster, gameManager),
+                hasCastableUndeadHeal: HasCastableUndeadHeal(caster, gameManager));
+            // The turn's target is the patient on a Healing turn: a spell that cures it counts as the cure (an inflict spell
+            // for an undead patient, PHB p.244).
+            bool restoresPatient = primaryTarget != null && primaryTarget.Stats != null
+                && (primaryTarget == caster || TeamUtility.IsAlly(caster, primaryTarget))
+                && SpellDiceRules.RestoresHitPointsTo(spell, primaryTarget.Stats);
+            float adjusted = RoleScore(spell, score, actionType, restoresPatient);
             SpellScoreTerms.Note("role", adjusted - score, "Healer " + actionType);
             return adjusted;
         }
 
         /// <summary>The Healer turn priority's adjustment of a base <paramref name="score"/> (noted as the "role" term by ScoreSpell).</summary>
-        private static float RoleScore(SpellData spell, float score, HealerActionType actionType)
+        private static float RoleScore(SpellData spell, float score, HealerActionType actionType, bool restoresPatient = false)
         {
             switch (actionType)
             {
                 // The bonus goes to a spell that cures hit points (SpellDiceRules.CuresHitPoints, PHB p.32), not to every
-                // Healing-effect spell: Remove Paralysis is no answer to a wounded ally (batch 14 step 12, AI-063).
+                // Healing-effect spell: Remove Paralysis is no answer to a wounded ally (batch 14 step 12, AI-063); and to an
+                // inflict spell that cures the undead patient (restoresPatient; batch 15 step 13, AI-062).
                 case HealerActionType.CriticalHealing:
-                    return SpellDiceRules.CuresHitPoints(spell) ? score + 35f : Penalize(score, 40f);
+                    return SpellDiceRules.CuresHitPoints(spell) || restoresPatient ? score + 35f : Penalize(score, 40f);
 
                 case HealerActionType.Healing:
-                    return SpellDiceRules.CuresHitPoints(spell) ? score + 25f : Penalize(score, 25f);
+                    return SpellDiceRules.CuresHitPoints(spell) || restoresPatient ? score + 25f : Penalize(score, 25f);
 
                 case HealerActionType.Buffing:
                     if (spell.EffectType == SpellEffectType.Buff) return score + 20f;
@@ -205,7 +221,13 @@ namespace DND35.AI.Profiles
             return Mathf.Max(score - penalty, score * (1f - MaxRolePenaltyShare));
         }
 
-        private List<CharacterController> GetAlliesNeedingHealing(CharacterController healer, List<CharacterController> allCombatants)
+        /// <summary>
+        /// The healer's wounded allies below <see cref="HealingThreshold"/>, the most wounded first: the living ones when
+        /// <paramref name="livingPatients"/> (a cure heals them), the undead ones when <paramref name="undeadPatients"/> (an
+        /// inflict spell heals them, PHB p.244; batch 15 step 13, AI-062). A construct is never one (neither heals it).
+        /// </summary>
+        private List<CharacterController> GetAlliesNeedingHealing(CharacterController healer, List<CharacterController> allCombatants,
+            bool livingPatients = true, bool undeadPatients = false)
         {
             var wounded = new List<CharacterController>();
             if (healer == null || allCombatants == null)
@@ -216,9 +238,12 @@ namespace DND35.AI.Profiles
                 CharacterController candidate = allCombatants[i];
                 if (!IsAliveAlly(healer, candidate))
                     continue;
-                // A cure harms an undead and does nothing to a construct (PHB p.215; SpellDiceRules.OutcomeFor, SPL-005),
-                // so they are not cure targets. Healing an undead ally with an inflict spell is AI-062.
-                if (SpellDiceRules.IsUndead(candidate.Stats) || SpellDiceRules.IsConstruct(candidate.Stats))
+                // A cure harms an undead and does nothing to a construct (PHB p.215; SpellDiceRules.OutcomeFor, SPL-005);
+                // an inflict spell cures an undead (PHB p.244), so an undead ally is a patient of a healer that can cast one.
+                if (SpellDiceRules.IsConstruct(candidate.Stats))
+                    continue;
+                bool undead = SpellDiceRules.IsUndead(candidate.Stats);
+                if (undead ? !undeadPatients : !livingPatients)
                     continue;
 
                 float hpPct = GetHealthPercent(candidate);
@@ -320,6 +345,48 @@ namespace DND35.AI.Profiles
 
         private static bool IsCastableCure(CharacterController healer, SpellData spell, GameManager gameManager)
             => SpellDiceRules.CuresHitPoints(spell)
+               && (gameManager == null || gameManager.CheckCasterLegalityForAI(healer, spell) == null);
+
+        /// <summary>
+        /// Whether <paramref name="healer"/> can cast a spell that cures an undead now (batch 15 step 13, AI-062):
+        /// <see cref="CastableUndeadHeals"/> is not empty.
+        /// </summary>
+        public static bool HasCastableUndeadHeal(CharacterController healer, GameManager gameManager)
+            => CastableUndeadHeals(healer, gameManager).Count > 0;
+
+        /// <summary>
+        /// The spells that cure an undead (an inflict spell: negative energy, PHB p.244; SpellDiceRules.RestoresHitPointsTo)
+        /// that <paramref name="healer"/> can cast now, prepared or known, or converted from a prepared spell by an evil
+        /// cleric (PHB p.32; AiConversionPlanner), that the cast core's caster tests let through (skipped without a
+        /// GameManager), as <see cref="CastableCures"/> for the cures (batch 15 step 13, AI-062). Never null.
+        /// </summary>
+        public static List<SpellData> CastableUndeadHeals(CharacterController healer, GameManager gameManager)
+        {
+            var heals = new List<SpellData>();
+            SpellcastingComponent sc = healer != null && healer.Stats != null ? healer.Spellcasting : null;
+            if (sc == null || !sc.CanCastSpells)
+                return heals;
+            List<SpellData> castable = sc.GetCastablePreparedSpells() ?? new List<SpellData>();
+            for (int i = 0; i < castable.Count; i++)
+                if (IsCastableUndeadHeal(healer, castable[i], gameManager))
+                    heals.Add(castable[i]);
+            List<SpellData> converted = AiConversionPlanner.Candidates(healer, castable);
+            if (converted != null)
+                for (int i = 0; i < converted.Count; i++)
+                    if (IsCastableUndeadHeal(healer, converted[i], gameManager))
+                        heals.Add(converted[i]);
+            return heals;
+        }
+
+        /// <summary>
+        /// The castable spells that cure <paramref name="patient"/>: <see cref="CastableUndeadHeals"/> for an undead,
+        /// <see cref="CastableCures"/> otherwise (batch 15 step 13, AI-062). Never null.
+        /// </summary>
+        public static List<SpellData> CastableHealsFor(CharacterController healer, GameManager gameManager, CharacterController patient)
+            => patient != null && SpellDiceRules.IsUndead(patient.Stats) ? CastableUndeadHeals(healer, gameManager) : CastableCures(healer, gameManager);
+
+        private static bool IsCastableUndeadHeal(CharacterController healer, SpellData spell, GameManager gameManager)
+            => spell != null && spell.EffectType == SpellEffectType.Damage && spell.Energy == SpellEnergy.Negative
                && (gameManager == null || gameManager.CheckCasterLegalityForAI(healer, spell) == null);
 
         /// <summary>Whether <paramref name="candidate"/> is at or below <see cref="CriticalHealingThreshold"/> (Q8: a provoking path to it is priced 6 per provoker).</summary>

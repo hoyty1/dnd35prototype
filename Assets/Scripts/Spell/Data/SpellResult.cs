@@ -60,6 +60,11 @@ public class SpellResult
     public string NoEffectReason;
     /// <summary>A melee touch landed on a creature inside a globe of invulnerability that excludes the spell (PHB p.236; SPL-141).</summary>
     public bool BlockedByGlobe;
+    /// <summary>
+    /// A melee touch (or a held charge's delivering touch) landed on a swarm immune to the spell: the spell is discharged
+    /// with no effect (MM p.316, PHB p.141; batch 15 step 13, R10).
+    /// </summary>
+    public bool BlockedBySwarmImmunity;
     /// <summary>A sonic spell had no effect on a creature under a Silence (PHB p.279).</summary>
     public bool SonicBlockedBySilence;
 

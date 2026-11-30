@@ -395,6 +395,37 @@ public static class SpellDiceRules
         }
     }
 
+    /// <summary>
+    /// Whether <paramref name="spell"/> restores lost hit points to <paramref name="target"/> (batch 15 step 13, AI-062): a
+    /// cure (<see cref="CuresHitPoints"/>) on a living target, or an inflict spell on an undead (PHB p.244: the negative
+    /// energy cures it). False for a cure on an undead (it harms it, PHB p.215) and for either on a construct. The healer
+    /// AI's patients and its spell filter read it; the cast resolves the same rule (<see cref="OutcomeFor"/>).
+    /// </summary>
+    public static bool RestoresHitPointsTo(SpellData spell, CharacterStats target)
+    {
+        if (spell == null || target == null)
+            return false;
+        SpellEnergyOutcome outcome = OutcomeFor(spell, target);
+        if (outcome == SpellEnergyOutcome.HealsUndead)
+            return spell.EffectType == SpellEffectType.Damage;
+        return outcome == SpellEnergyOutcome.Normal && CuresHitPoints(spell);
+    }
+
+    /// <summary>
+    /// How positive energy that cures hit points (a cure potion, PHB p.215; DMG p.229: its drinker is the effect's target)
+    /// affects <paramref name="target"/>: it harms an undead (<see cref="SpellEnergyOutcome.HarmsUndead"/>), does nothing to
+    /// a construct (<see cref="SpellEnergyOutcome.NoEffect"/>), and cures any other creature
+    /// (<see cref="SpellEnergyOutcome.Normal"/>). The rule of <see cref="OutcomeFor"/> for an item with no spell data.
+    /// </summary>
+    public static SpellEnergyOutcome PositiveEnergyOutcome(CharacterStats target)
+    {
+        if (IsUndead(target))
+            return SpellEnergyOutcome.HarmsUndead;
+        if (IsConstruct(target))
+            return SpellEnergyOutcome.NoEffect;
+        return SpellEnergyOutcome.Normal;
+    }
+
     /// <summary>True when the spell would cure <paramref name="target"/>: a healing spell on a living target, or an inflict spell on an undead.</summary>
     public static bool Heals(SpellData spell, CharacterStats target)
     {

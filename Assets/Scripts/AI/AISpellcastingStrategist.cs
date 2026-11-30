@@ -343,14 +343,62 @@ public static class AISpellcastingStrategist
 
         // Self-targeting spells (none when a globe around the caster would stop the spell, PHB p.236)
         if (spell.TargetType == SpellTargetType.Self)
-            return IsWastedOnGlobe(spell, caster) || !IsLegalSpellTarget(gm, caster, spell, caster, int.MaxValue) ? null : caster;
+            return IsWastedOnGlobe(spell, caster) || IsWastedOnSwarm(spell, caster) || !IsLegalSpellTarget(gm, caster, spell, caster, int.MaxValue) ? null : caster;
+
+        // An inflict spell for a wounded undead ally the caller named, the healer's patient (PHB p.244: negative energy
+        // cures an undead; batch 15 step 13, AI-062): the healer turn passes its patient as the fallback. The spell is for
+        // the patient: out of reach (the healer then approaches) it has no target, rather than a foe.
+        if (IsUndeadPatient(caster, spell, fallbackTarget))
+            return IsUndeadPatientFor(caster, spell, fallbackTarget, gm) ? fallbackTarget : null;
 
         bool isAllySpell = IsAllyTargetedSpell(spell);
 
         if (isAllySpell)
-            return SelectBestAllyTarget(caster, spell, allCombatants, gm);
+        {
+            CharacterController ally = SelectBestAllyTarget(caster, spell, allCombatants, gm);
+            // A cure with no one of its side to cure harms an undead foe (PHB p.215: Will half, spell resistance; batch 15
+            // step 13, AI-062): the foe ScoreEnemyTarget lets through (only a foe the cure harms).
+            // Never when the caller named a friendly patient (the healer's turn, which approaches a patient out of reach,
+            // batch 14's ChooseHealerApproach): the cure is for that patient, not for a foe.
+            if (ally == null && SpellDiceRules.CuresHitPoints(spell)
+                && (fallbackTarget == null || TeamUtility.IsEnemy(caster, fallbackTarget)))
+                return SelectBestEnemyTarget(caster, spell, fallbackTarget, allCombatants, gm);
+            return ally;
+        }
 
         return SelectBestEnemyTarget(caster, spell, fallbackTarget, allCombatants, gm);
+    }
+
+    /// <summary>
+    /// Whether <paramref name="patient"/> is a wounded undead ally of <paramref name="caster"/> that the hostile-routed
+    /// <paramref name="spell"/> cures (an inflict spell, SpellDiceRules.RestoresHitPointsTo; PHB p.244) and that the cast may
+    /// reach: no globe or swarm immunity keeps the spell out, and the cast core's legality lets it through (batch 15 step 13,
+    /// AI-062). A cure is ally-routed already and never takes this path.
+    /// </summary>
+    public static bool IsUndeadPatientFor(CharacterController caster, SpellData spell, CharacterController patient, GameManager gm)
+    {
+        if (!IsUndeadPatient(caster, spell, patient))
+            return false;
+        if (IsWastedOnGlobe(spell, patient) || IsWastedOnSwarm(spell, patient))
+            return false;
+        int rangeSquares = Mathf.Max(1, AiMetamagicPlanner.RangeSquaresFor(caster, spell));
+        return IsLegalSpellTarget(gm, caster, spell, patient, rangeSquares);
+    }
+
+    /// <summary>
+    /// Whether <paramref name="patient"/> is a wounded undead ally of <paramref name="caster"/> (or the caster) that the
+    /// hostile-routed <paramref name="spell"/> cures (an inflict spell; SpellDiceRules.RestoresHitPointsTo, PHB p.244),
+    /// without the reach and ward tests of <see cref="IsUndeadPatientFor"/> (batch 15 step 13, AI-062).
+    /// </summary>
+    private static bool IsUndeadPatient(CharacterController caster, SpellData spell, CharacterController patient)
+    {
+        if (caster == null || spell == null || patient == null || patient.Stats == null || patient.Stats.IsDead)
+            return false;
+        if (IsAllyTargetedSpell(spell) || (patient != caster && !TeamUtility.IsAlly(caster, patient)))
+            return false;
+        if (!SpellDiceRules.IsUndead(patient.Stats) || !SpellDiceRules.RestoresHitPointsTo(spell, patient.Stats))
+            return false;
+        return patient.Stats.CurrentHP < patient.Stats.TotalMaxHP;
     }
 
     /// <summary>Select best ally target for healing/buff spells.</summary>
@@ -376,6 +424,7 @@ public static class AISpellcastingStrategist
             int distance = CasterLevelRules.DistanceToTarget(caster, candidate);
             if (distance > rangeSquares) continue;
             if (IsWastedOnGlobe(spell, candidate)) continue;
+            if (IsWastedOnSwarm(spell, candidate)) continue; // an allied swarm (MM p.316; AI-059)
             // Magic Weapon, Greater Magic Weapon and Keen Edge need a wielded weapon the spell can enchant (the AI's
             // weapon choice, AiCastDecider; SPL-113): an ally without one is no target.
             if (AiCastChoiceHeuristics.IsWeaponChoiceSpell(spell) && AiCastChoiceHeuristics.ChooseWeapon(candidate, spell, caster) == null) continue;
@@ -393,7 +442,7 @@ public static class AISpellcastingStrategist
         // wasted cure on the caster (SPL-005).
         if (bestTarget == null && spell.EffectType == SpellEffectType.Healing)
             return null;
-        if (bestTarget == null && IsWastedOnGlobe(spell, caster))
+        if (bestTarget == null && (IsWastedOnGlobe(spell, caster) || IsWastedOnSwarm(spell, caster)))
             return null;
         if (bestTarget == null && AiCastChoiceHeuristics.IsWeaponChoiceSpell(spell))
             return null;
@@ -514,6 +563,9 @@ public static class AISpellcastingStrategist
                 continue;
             if (IsWastedOnGlobe(spell, candidate))
                 continue;
+            // A swarm is immune to a spell that targets creatures (MM p.316; batch 15 step 13, AI-059): an area takes it.
+            if (IsWastedOnSwarm(spell, candidate))
+                continue;
             // The cast core's legality, read only: it refuses a target behind a Resilient Sphere or one this caster
             // already failed its Sanctuary or Hide from Undead save against (CheckCastDirectAttackLegality; CMB-092, AI-005).
             if (!IsLegalSpellTarget(gm, caster, spell, candidate, rangeSquares))
@@ -541,7 +593,11 @@ public static class AISpellcastingStrategist
         if (bestTarget == null && fallbackTarget != null && spell.EffectType == SpellEffectType.Damage
             && spell.Energy != SpellEnergy.None && !SpellDiceRules.Harms(spell, fallbackTarget.Stats))
             return null;
-        if (bestTarget == null && IsWastedOnGlobe(spell, fallbackTarget))
+        // A cure on a foe it does not harm (a living one: it would heal it) is no fallback either (AI-062).
+        if (bestTarget == null && fallbackTarget != null && spell.EffectType == SpellEffectType.Healing
+            && !SpellDiceRules.Harms(spell, fallbackTarget.Stats))
+            return null;
+        if (bestTarget == null && (IsWastedOnGlobe(spell, fallbackTarget) || IsWastedOnSwarm(spell, fallbackTarget)))
             return null;
         // The caller's fallback only when the cast at it is legal (batch 11 step 22): a refused cast spends the turn's try.
         if (bestTarget == null && fallbackTarget != null && gm != null && !IsLegalSpellTarget(gm, caster, spell, fallbackTarget, rangeSquares))
@@ -576,7 +632,7 @@ public static class AISpellcastingStrategist
     {
         if (caster == null || spell == null || target == null || target.Stats == null || target.Stats.IsDead)
             return false;
-        if (IsWastedOnGlobe(spell, target))
+        if (IsWastedOnGlobe(spell, target) || IsWastedOnSwarm(spell, target))
             return false;
         if (TeamUtility.IsEnemy(caster, target))
             return !float.IsNegativeInfinity(ScoreEnemyTarget(caster, target, spell, gm));
@@ -603,6 +659,17 @@ public static class AISpellcastingStrategist
         return LesserGlobeOfInvulnerabilityAreaEffect.DoesAnyGlobeBlockSpell(spell, target);
     }
 
+    /// <summary>
+    /// True when <paramref name="target"/> is a swarm that <paramref name="spell"/> cannot affect (MM p.316: immune to a
+    /// spell that targets a specific number of creatures, unless a mind-affecting one meets a swarm with an Intelligence
+    /// score and a hive mind), so the cast would spend its slot and action for nothing at the cast core's SwarmImmunity
+    /// stage (batch 15 step 13, AI-059). The AI picks no such target; with no other target the spell is no candidate and
+    /// an area spell, which a swarm does not resist, is left to choose. It reads the rule as an onlooker sees it
+    /// (SwarmRules.LooksImmuneToSpell: the hive mind from its visible tag, not the swarm's exact hit points).
+    /// </summary>
+    public static bool IsWastedOnSwarm(SpellData spell, CharacterController target)
+        => spell != null && target != null && target.Stats != null && SwarmRules.LooksImmuneToSpell(target.Stats, spell);
+
     /// <summary>Score an enemy as a target for offensive spells (incorporates save/resistance analysis).</summary>
     private static float ScoreEnemyTarget(CharacterController caster, CharacterController enemy, SpellData spell, GameManager gm)
     {
@@ -611,6 +678,12 @@ public static class AISpellcastingStrategist
 
         // An inflict spell would cure an undead enemy and does nothing to a construct (SpellDiceRules, SPL-005).
         if (spell.EffectType == SpellEffectType.Damage && spell.Energy != SpellEnergy.None && !SpellDiceRules.Harms(spell, enemy.Stats))
+            return float.NegativeInfinity;
+        // A cure is aimed at a foe only when it harms it: an undead (PHB p.215; batch 15 step 13, AI-062).
+        if (spell.EffectType == SpellEffectType.Healing && !SpellDiceRules.Harms(spell, enemy.Stats))
+            return float.NegativeInfinity;
+        // A swarm is immune to a spell that targets creatures (MM p.316; AI-059).
+        if (IsWastedOnSwarm(spell, enemy))
             return float.NegativeInfinity;
 
         // Base priority scoring
@@ -1674,6 +1747,8 @@ public static class AISpellcastingStrategist
     private static float GetEnemyTypeScore(CharacterController caster, CharacterController enemy, SpellData spell)
     {
         if (enemy == null || enemy.Stats == null || spell == null) return 0f;
+        // Not the healer's patient: an undead ally the inflict spell cures (AI-062) takes no undead penalty.
+        if (caster != null && !TeamUtility.IsEnemy(caster, enemy) && SpellDiceRules.RestoresHitPointsTo(spell, enemy.Stats)) return 0f;
 
         float score = 0f;
 

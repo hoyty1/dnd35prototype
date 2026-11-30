@@ -100,6 +100,14 @@ public sealed class CastContext
     /// </summary>
     internal LesserGlobeOfInvulnerabilityAreaEffect GlobeAgainstTouch;
 
+    /// <summary>
+    /// True when the target of a melee touch spell, or of a held charge's delivery, is a swarm immune to the spell: the
+    /// touch is still made, and a touch that lands discharges the spell with no effect, while a missed one holds or keeps
+    /// the charge (GameManager.CastStageSwarmImmunity, SpellCaster.Cast; delegated RAW reading 2026-11-30, as the globe's
+    /// of 2026-10-14; batch 15 step 13, R10).
+    /// </summary>
+    internal bool SwarmImmuneAgainstTouch;
+
     /// <summary>The missiles of a missile spell that the MirrorImage stage's per-missile picks spent on images (SpellCaster.Cast fires the rest).</summary>
     internal int MissilesSpentOnImages;
 
@@ -191,6 +199,7 @@ public sealed class CastContext
         CombatEnded = false;
         CombatEndChecked = false;
         GlobeAgainstTouch = null;
+        SwarmImmuneAgainstTouch = false;
         MissilesSpentOnImages = 0;
         ResultLog = null;
         ResultLogShown = false;
