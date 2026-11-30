@@ -7200,8 +7200,11 @@ namespace Tests.Scenarios
         /// AI-037 since SPL-123: an AI-run (Control.Ai) red dragon of a spellcasting age (MM p.69) faces the idle Quick
         /// Start party from 8 squares away. Once SPL-123 let the NPC cast executor accept a dragon's known spells, the
         /// dragon turn's cast-first step (AIService.ExecuteDragonTurn) could spend every turn on a cantrip (free until
-        /// SPL-138; a caster level 1 dragon still has 5 per day), in place of its breath weapon or full attack. The young red (caster level 1) knows
-        /// cantrips only; the juvenile (caster level 3) also knows 1st- and 2nd-level spells. Each must breathe within
+        /// SPL-138; a caster level 1 dragon still has 5 per day), in place of its breath weapon or full attack. Since batch 15
+        /// step 9 (CRE-016) the young red (caster level 1) knows four cantrips plus Shield and Magic Missile, and the
+        /// cast-first step (kept until step 14 compares spells with the breath) has it raise Shield in round 1 and breathe in
+        /// round 2, so the young's 2-round limit has no margin left; the juvenile (caster level 3) also knows 1st-level
+        /// spells and has 4 rounds. Each must breathe within
         /// <paramref name="rounds"/> rounds and must never cast a 0-level spell. Not a rules test (this is AI choice), so
         /// the expectations read the trace only: the dragon's "cast" events (filtered by its actor key) and the breath weapon's log line.
         /// </summary>

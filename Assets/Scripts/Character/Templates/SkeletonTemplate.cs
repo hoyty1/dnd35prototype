@@ -258,6 +258,7 @@ public static class SkeletonTemplate
         skel.ClericSpontaneousChoice = SpontaneousCastingType.None;
         skel.InnateSpellcastingClass = null; // a dragon's sorcerer casting is lost too (MM p.225, p.266: no special attacks or spells)
         skel.InnateCasterLevel = 0;
+        skel.SpellLoadoutId = null; // no spell list, so no loadout (batch 15 step 9)
 
         // ── CR ──
         skel.ChallengeRating = GetSkeletonCR(racialHD);

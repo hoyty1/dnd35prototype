@@ -342,6 +342,13 @@ public static partial class NPCDatabase
             CreatureTags = new List<string> { "Aberration", "Darkvision60", "MM35" },
             Feats = new List<string> { "Alertness", "Combat Casting", "Dodge", "Eschew Materials", "Lightning Reflexes" },
             SpecialAbilities = new List<string> { "Poison (Ex): sting, DC 16 Fort, sleep 2d4 min / 1d4 Con", "Spells: as 7th-level sorcerer", "Detect Thoughts (Su): continuous, Will DC 15", "Guarded Thoughts (Ex): immune to any mind-reading", "Immune to poison", "Darkvision 60 ft." },
+            // MM p.191-192: casts spells as a 7th-level sorcerer (Charisma-based), with the typical list known (7/5/3/2, PHB
+            // Table 3-17); a caster level only, through the innate path (GameManager.InitializeNPCFromDefinition; batch 15
+            // step 9, R9, CRE-135 narrowed).
+            InnateSpellcastingClass = "Sorcerer",
+            InnateCasterLevel = 7,
+            KnownSpellIds = NpcSpellLoadoutBuilder.InnateKnownSpells(NpcSpellLoadouts.InnateSampleFor(NpcSpellLoadouts.DarkNagaId), 7),
+            SpellLoadoutId = NpcSpellLoadouts.DarkNagaId,
             AIProfileArchetype = NPCAIProfileArchetype.Spellcaster,
             SpriteColor = new Color(0.3f, 0.25f, 0.35f, 1f),
             PanelColor = new Color(0.08f, 0.06f, 0.12f, 0.85f),
@@ -654,6 +661,13 @@ public static partial class NPCDatabase
                 new EquipmentSlotPair("dagger", EquipSlot.MainHand),
                 new EquipmentSlotPair("shortbow", EquipSlot.Ranged)
             },
+            // MM p.89-90: casts spells as a 6th-level cleric, wizard or sorcerer; the typical drider is a sorcerer (Charisma-based)
+            // with the printed list known (7/4/2/1, PHB Table 3-17). A caster level only, through the innate path
+            // (GameManager.InitializeNPCFromDefinition; batch 15 step 9, R9, CRE-090 narrowed).
+            InnateSpellcastingClass = "Sorcerer",
+            InnateCasterLevel = 6,
+            KnownSpellIds = NpcSpellLoadoutBuilder.InnateKnownSpells(NpcSpellLoadouts.InnateSampleFor(NpcSpellLoadouts.DriderId), 6),
+            SpellLoadoutId = NpcSpellLoadouts.DriderId,
             AIBehavior = NPCAIBehavior.RangedKiter,
             AIProfileArchetype = NPCAIProfileArchetype.Spellcaster,
             SpriteColor = new Color(0.35f, 0.28f, 0.4f, 1f),

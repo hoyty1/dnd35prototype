@@ -9,7 +9,7 @@ public sealed class NpcLoadoutSwap
     public readonly string FromSpellId;
     public readonly string ToSpellId;
     public readonly int Level;
-    /// <summary>"DR2 domain", "DR3 barred" or "DR4 missing".</summary>
+    /// <summary>"DR2 domain", "DR3 barred", "DR4 missing", "CRE-313 workaround" (not a RAW reading), "DR1 d fill" or "DR1 d short".</summary>
     public readonly string Rule;
     public readonly string Reason;
 
@@ -225,6 +225,113 @@ public static class NpcSpellLoadoutBuilder
             Debug.Log($"[NpcSpellLoadout] {spawnClone.Name}: {swap} (batch 15 step 8, delegated RAW reading)");
         Debug.Log($"[NpcSpellLoadout] {spawnClone.Name}: {report.Summary()}");
         return report;
+    }
+
+    /// <summary>
+    /// Batch 15 step 9 (R9; CRE-016, CRE-090, CRE-135): the spells known of an MM monster that casts as an innate sorcerer
+    /// of <paramref name="casterLevel"/> (a dragon of its age, MM p.69; the drider, MM p.89-90; the dark naga, MM p.192),
+    /// with PHB Table 3-17's spells-known count at each spell level (SpellSlotTables.Known). Delegated RAW reading DR1 c
+    /// (RULES_COVERAGE 4.1, 2026-11-30):
+    /// <list type="bullet">
+    /// <item>at the printed sample's own caster level, the sample's list, verbatim but for DR4;</item>
+    /// <item>at another caster level (a dragon colour's other ages), the sample's spells of each level, the ones earliest in
+    /// the DC1 order first when the age knows fewer, then DC1 for the rest;</item>
+    /// <item>with no sample (<paramref name="sample"/> null: the white and brass dragons), DC1 alone (DR1 d);</item>
+    /// <item>DR4: a sample spell the game lacks (not in SpellDatabase, SPL-346) gives way to the next DC1 spell of that
+    /// level not yet known (report rule "DR4 missing"). A placeholder spell stays (the sample is verbatim).</item>
+    /// <item>Not a RAW reading: a cleric spell the game's sorcerer list cannot hold (a dragon colour that casts cleric
+    /// spells as arcane spells, MM p.73-87) gets the same swap as a workaround for the missing rules path (report rule
+    /// "CRE-313 workaround"), which falls away when CRE-313 is fixed. Both are listed in
+    /// <see cref="NpcSpellLoadouts.InnateMissing"/>.</item>
+    /// <item>A sample whose printed count at its own caster level differs from Table 3-17 (none does; InnateCasterTests
+    /// pins it) and a spell level the DC1 order cannot fill (DC1 stops at spell level 3) are logged as warnings, the
+    /// second also reported as "DR1 d short".</item>
+    /// </list>
+    /// Pure data: it reads SpellDatabase and the tables and writes nothing but the returned list and the report.
+    /// </summary>
+    public static List<string> InnateKnownSpells(NpcSpellSample sample, int casterLevel, NpcLoadoutReport report = null)
+    {
+        const string cls = "Sorcerer";
+        var known = new List<string>();
+        if (report != null)
+        {
+            report.ClassName = cls;
+            report.ClassLevel = casterLevel;
+            report.LoadoutId = sample != null ? sample.Id : NpcSpellLoadouts.PreferencePrefix + "sorcerer" + casterLevel;
+        }
+        if (casterLevel <= 0)
+            return known;
+        SpellDatabase.Init();
+        bool verbatim = sample != null && sample.ClassLevel == casterLevel;
+        int highest = SpellSlotTables.HighestSpellLevel(cls, casterLevel);
+        var have = new HashSet<string>(StringComparer.Ordinal);
+        for (int level = 0; level <= highest; level++)
+        {
+            int count = SpellSlotTables.Known(cls, casterLevel, level);
+            if (count <= 0)
+                continue;
+            var printed = sample != null ? sample.Spells.Where(s => s.Level == level).Select(s => s.SpellId).Distinct().ToList() : new List<string>();
+            var usable = printed.Where(id => Preparable(id, cls, level, default, false)).ToList();
+            var unusable = printed.Where(id => !usable.Contains(id)).ToList();
+            if (verbatim && printed.Count != count)
+                Debug.LogWarning($"[NpcSpellLoadout] {sample.Id}: prints {printed.Count} level-{level} spells at its own caster level {casterLevel}, PHB Table 3-17 gives {count}");
+            List<string> picked = usable;
+            if (usable.Count > count)
+            {
+                IReadOnlyList<string> order = NpcSpellLoadouts.Preference(cls, level);
+                picked = usable
+                    .Select((id, i) => (id, rank: IndexOf(order, id), i))
+                    .OrderBy(t => t.rank).ThenBy(t => t.i)
+                    .Take(count).Select(t => t.id).ToList();
+            }
+            var atLevel = new List<string>(picked);
+            foreach (string id in picked)
+                have.Add(id);
+            int swapped = 0;
+            while (atLevel.Count < count)
+            {
+                string next = NextPreference(cls, level, default, false, have);
+                if (next == null)
+                    break;
+                atLevel.Add(next);
+                if (report != null)
+                {
+                    if (swapped < unusable.Count)
+                    {
+                        string from = unusable[swapped];
+                        SpellData data = SpellDatabase.GetSpellQuiet(from);
+                        report.Swaps.Add(data == null
+                            ? new NpcLoadoutSwap(from, next, level, "DR4 missing", "not in SpellDatabase")
+                            : new NpcLoadoutSwap(from, next, level, "CRE-313 workaround", "a cleric spell cast as arcane; not on the " + cls + " list at level " + level));
+                    }
+                    else
+                    {
+                        report.Swaps.Add(new NpcLoadoutSwap(null, next, level, "DR1 d fill", "the sample has no more spells of this level"));
+                    }
+                }
+                swapped++;
+            }
+            if (atLevel.Count < count)
+            {
+                Debug.LogWarning($"[NpcSpellLoadout] {(sample != null ? sample.Id : "sorcerer " + casterLevel)}: knows {atLevel.Count} level-{level} spells, PHB Table 3-17 gives {count} (no DC1 spell left)");
+                if (report != null)
+                    report.Swaps.Add(new NpcLoadoutSwap(null, null, level, "DR1 d short", (count - atLevel.Count) + " below PHB Table 3-17; the DC1 order has no more spells of this level"));
+            }
+            known.AddRange(atLevel);
+        }
+        if (report != null)
+            report.Applied = known.Count > 0;
+        return known;
+    }
+
+    private static int IndexOf(IReadOnlyList<string> order, string id)
+    {
+        for (int i = 0; i < order.Count; i++)
+        {
+            if (order[i] == id)
+                return i;
+        }
+        return int.MaxValue;
     }
 
     /// <summary>A sample spell of a regular slot (or a spontaneous caster's): kept, or swapped by DR3 or DR4.</summary>

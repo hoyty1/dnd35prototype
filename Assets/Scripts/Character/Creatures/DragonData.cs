@@ -1294,8 +1294,9 @@ public static class DragonData
 
     // ================================================================
     // DRAGON SPELLCASTING DATA
-    // D&D 3.5e MM: Each dragon type has unique caster level progression
-    // and thematic sorcerer spell selections.
+    // A true dragon casts as a sorcerer of its age's caster level (MM p.69; the colour's age table gives the level).
+    // Its spells known follow PHB Table 3-17 at that level, chosen from the colour's printed MM sample where one casts,
+    // else by the sorcerer's DC1 order (batch 15 step 9, R9, delegated RAW reading DR1 c; CRE-016).
     // ================================================================
 
     /// <summary>
@@ -1308,7 +1309,6 @@ public static class DragonData
         foreach (var kvp in _templates)
         {
             DragonTypeTemplate template = kvp.Value;
-            List<string> thematicSpells = GetThematicSpellsForDragonType(template.Type);
             Dictionary<DragonAgeCategory, List<string>> slasByAge = GetSpellLikeAbilitiesByAge(template.Type);
 
             foreach (var ageKvp in template.AgeStats)
@@ -1317,7 +1317,7 @@ public static class DragonData
                 DragonAgeStats stats = ageKvp.Value;
 
                 // Assign sorcerer spells based on caster level
-                stats.SorcererSpellIds = GetSpellsForCasterLevel(stats.SorcererCasterLevel, thematicSpells);
+                stats.SorcererSpellIds = GetSpellsForCasterLevel(template.Type, stats.SorcererCasterLevel);
 
                 // Assign spell-like abilities for this age
                 stats.SpellLikeAbilityIds = slasByAge.ContainsKey(age) ? slasByAge[age] : new List<string>();
@@ -1326,196 +1326,20 @@ public static class DragonData
     }
 
     /// <summary>
-    /// Returns the subset of thematic spells a dragon knows at a given caster level.
-    /// Uses D&D 3.5e Sorcerer spells-known table:
-    ///   CL 1: 4 cantrips, 2 1st-level  (6 total)
-    ///   CL 3: 5 cantrips, 3 1st, 1 2nd  (9 total)
-    ///   CL 5: 6 cantrips, 4 1st, 2 2nd, 1 3rd  (13 total)
-    ///   CL 7: 6 cantrips, 4 1st, 3 2nd, 2 3rd, 1 4th  (16 total)
-    /// The thematic spell list is pre-sorted by priority (buffs first, then dispel, disable, damage).
+    /// The spells a dragon of <paramref name="type"/> knows at <paramref name="casterLevel"/> (0: none). The count per
+    /// spell level is PHB Table 3-17's (SpellSlotTables.Known("Sorcerer", ...)): caster level 1 knows 4/2, 2nd 5/2,
+    /// 3rd 5/3, 4th 6/3/1, 5th 6/4/2, 6th 7/4/2/1 and 7th 7/5/3/2 (0/1st/2nd/3rd-level spells), so a dragon never knows a
+    /// spell above the highest level it can cast. The spells come from the colour's printed MM sample
+    /// (NpcSpellLoadouts.DragonSampleFor: black, blue, green, red, bronze, copper, gold and silver), verbatim at the
+    /// sample's own caster level and the sample's first by the DC1 order at another; the rest, and the white and brass
+    /// colours (whose samples cast nothing), from the sorcerer's DC1 order (NpcSpellLoadoutBuilder.InnateKnownSpells;
+    /// delegated RAW reading DR1 c, RULES_COVERAGE 4.1, 2026-11-30). A cleric spell of a sample is swapped (CRE-313).
     /// </summary>
-    private static List<string> GetSpellsForCasterLevel(int casterLevel, List<string> thematicSpells)
+    public static List<string> GetSpellsForCasterLevel(DragonType type, int casterLevel)
     {
-        if (casterLevel <= 0 || thematicSpells == null || thematicSpells.Count == 0)
+        if (casterLevel <= 0)
             return new List<string>();
-
-        // Number of spells known by CL (total across all levels)
-        int maxSpells;
-        if (casterLevel >= 7) maxSpells = 16;
-        else if (casterLevel >= 5) maxSpells = 13;
-        else if (casterLevel >= 3) maxSpells = 9;
-        else maxSpells = 6;
-
-        int count = Mathf.Min(maxSpells, thematicSpells.Count);
-        return new List<string>(thematicSpells.GetRange(0, count));
-    }
-
-    /// <summary>
-    /// Returns a prioritized list of thematic sorcerer spells for each dragon type.
-    /// Priority order per user requirements:
-    ///   1. Defensive/Buff (shield, mage armor, resist energy, blur, mirror image, etc.)
-    ///   2. Dispel magic
-    ///   3. Disable/Debuff (sleep, hold person, slow, etc.)
-    ///   4. Damage (magic missile, fireball, etc. - used sparingly)
-    /// Spells are listed from highest priority (taken first at low CL) to lowest.
-    /// </summary>
-    private static List<string> GetThematicSpellsForDragonType(DragonType type)
-    {
-        switch (type)
-        {
-            case DragonType.Red:
-                return new List<string>
-                {
-                    // Cantrips (Level 0) - 4-6 known
-                    "resistance", "detect_magic", "read_magic", "flare", "prestidigitation", "arcane_mark",
-                    // Level 1 - Buffs first (2-4 known)
-                    "shield", "mage_armor", "burning_hands", "magic_missile",
-                    // Level 2 - Buffs/Disable (1-3 known)
-                    "resist_energy", "mirror_image", "scorching_ray",
-                    // Level 3 - Dispel + Disable (1-2 known)
-                    "dispel_magic", "haste", "fireball",
-                    // Level 4 - Buff/Control (1 known)
-                    "fire_shield", "stoneskin", "wall_of_fire"
-                };
-
-            case DragonType.Blue:
-                return new List<string>
-                {
-                    // Cantrips
-                    "resistance", "detect_magic", "ghost_sound", "daze", "prestidigitation", "arcane_mark",
-                    // Level 1 - Buffs/Illusion
-                    "shield", "mage_armor", "ventriloquism", "disguise_self",
-                    // Level 2 - Buffs/Control
-                    "resist_energy", "mirror_image", "invisibility",
-                    // Level 3 - Dispel + Control
-                    "dispel_magic", "lightning_bolt", "displacement",
-                    // Level 4
-                    "stoneskin", "greater_invisibility", "phantasmal_killer"
-                };
-
-            case DragonType.Green:
-                return new List<string>
-                {
-                    // Cantrips
-                    "resistance", "detect_magic", "daze", "ghost_sound", "prestidigitation", "arcane_mark",
-                    // Level 1 - Buffs/Enchantment
-                    "shield", "mage_armor", "charm_person", "sleep",
-                    // Level 2 - Buffs/Control
-                    "resist_energy", "invisibility", "hold_person",
-                    // Level 3 - Dispel + Enchantment
-                    "dispel_magic", "deep_slumber", "displacement",
-                    // Level 4
-                    "stoneskin", "charm_monster", "confusion"
-                };
-
-            case DragonType.Black:
-                return new List<string>
-                {
-                    // Cantrips
-                    "resistance", "detect_magic", "touch_of_fatigue", "daze", "prestidigitation", "arcane_mark",
-                    // Level 1 - Buffs/Debuff
-                    "shield", "mage_armor", "ray_of_enfeeblement", "cause_fear",
-                    // Level 2 - Buffs/Debuff
-                    "resist_energy", "mirror_image", "blindness_deafness",
-                    // Level 3 - Dispel + Debuff
-                    "dispel_magic", "stinking_cloud", "slow",
-                    // Level 4
-                    "stoneskin", "fear", "enervation"
-                };
-
-            case DragonType.White:
-                return new List<string>
-                {
-                    // Cantrips
-                    "resistance", "detect_magic", "ray_of_frost", "daze", "prestidigitation", "arcane_mark",
-                    // Level 1 - Buffs (simple for weakest caster)
-                    "shield", "mage_armor", "expeditious_retreat", "endure_elements",
-                    // Level 2 - Buffs
-                    "resist_energy", "mirror_image", "bears_endurance",
-                    // Level 3
-                    "dispel_magic", "protection_from_energy", "sleet_storm",
-                    // Level 4
-                    "stoneskin", "ice_storm", "wall_of_ice"
-                };
-
-            case DragonType.Gold:
-                return new List<string>
-                {
-                    // Cantrips
-                    "resistance", "detect_magic", "light", "read_magic", "prestidigitation", "arcane_mark",
-                    // Level 1 - Buffs (holy/protective theme)
-                    "shield", "mage_armor", "protection_from_evil", "endure_elements",
-                    // Level 2 - Buffs/Utility
-                    "resist_energy", "mirror_image", "see_invisible",
-                    // Level 3 - Dispel + Protection
-                    "dispel_magic", "haste", "protection_from_energy",
-                    // Level 4
-                    "stoneskin", "lesser_globe_of_invulnerability", "dimensional_anchor"
-                };
-
-            case DragonType.Silver:
-                return new List<string>
-                {
-                    // Cantrips
-                    "resistance", "detect_magic", "light", "read_magic", "prestidigitation", "arcane_mark",
-                    // Level 1 - Buffs/Protection
-                    "shield", "mage_armor", "feather_fall", "protection_from_evil",
-                    // Level 2 - Buffs/Control
-                    "resist_energy", "mirror_image", "fog_cloud",
-                    // Level 3 - Dispel + Control
-                    "dispel_magic", "haste", "wind_wall",
-                    // Level 4
-                    "stoneskin", "lesser_globe_of_invulnerability", "dimension_door"
-                };
-
-            case DragonType.Bronze:
-                return new List<string>
-                {
-                    // Cantrips
-                    "resistance", "detect_magic", "light", "read_magic", "prestidigitation", "arcane_mark",
-                    // Level 1 - Buffs/Utility
-                    "shield", "mage_armor", "protection_from_evil", "obscuring_mist",
-                    // Level 2 - Buffs/Control
-                    "resist_energy", "mirror_image", "fog_cloud",
-                    // Level 3 - Dispel + Control
-                    "dispel_magic", "haste", "lightning_bolt",
-                    // Level 4
-                    "stoneskin", "lesser_globe_of_invulnerability", "resilient_sphere"
-                };
-
-            case DragonType.Copper:
-                return new List<string>
-                {
-                    // Cantrips
-                    "resistance", "detect_magic", "ghost_sound", "daze", "prestidigitation", "arcane_mark",
-                    // Level 1 - Buffs/Trickster
-                    "shield", "mage_armor", "grease", "sleep",
-                    // Level 2 - Buffs/Control
-                    "resist_energy", "mirror_image", "glitterdust",
-                    // Level 3 - Dispel + Control
-                    "dispel_magic", "slow", "stinking_cloud",
-                    // Level 4
-                    "stoneskin", "confusion", "solid_fog"
-                };
-
-            case DragonType.Brass:
-                return new List<string>
-                {
-                    // Cantrips
-                    "resistance", "detect_magic", "ghost_sound", "daze", "prestidigitation", "arcane_mark",
-                    // Level 1 - Buffs/Enchantment
-                    "shield", "mage_armor", "charm_person", "sleep",
-                    // Level 2 - Buffs/Control
-                    "resist_energy", "mirror_image", "daze_monster",
-                    // Level 3 - Dispel + Enchantment
-                    "dispel_magic", "deep_slumber", "haste",
-                    // Level 4
-                    "stoneskin", "charm_monster", "confusion"
-                };
-
-            default:
-                return new List<string>();
-        }
+        return NpcSpellLoadoutBuilder.InnateKnownSpells(NpcSpellLoadouts.DragonSampleFor(type), casterLevel);
     }
 
     /// <summary>

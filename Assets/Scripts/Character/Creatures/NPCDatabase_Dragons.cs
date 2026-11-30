@@ -96,8 +96,8 @@ public static partial class NPCDatabase
         List<DamageType> damageImmunities = new List<DamageType> { template.ElementImmunity };
 
         // --- Spells (sorcerer casting for applicable dragons) ---
-        // Dragons cast as innate sorcerers per D&D 3.5e MM.
-        // Per-age spell lists are populated by DragonData.PopulateSpellcastingData().
+        // A dragon casts as an innate sorcerer of its age's caster level (MM p.69). Its spells known (PHB Table 3-17 counts,
+        // the colour's MM sample or DC1; batch 15 step 9, CRE-016) come from DragonData.PopulateSpellcastingData().
         List<string> knownSpells = new List<string>();
         List<string> preparedSlots = new List<string>();
         bool castsAsSorcerer = stats.SorcererCasterLevel > 0 && stats.SorcererSpellIds != null && stats.SorcererSpellIds.Count > 0;
@@ -174,6 +174,10 @@ public static partial class NPCDatabase
             // The age's sorcerer caster level (MM p.68-69 age table), stored here for the spawn (CRE-016).
             InnateSpellcastingClass = castsAsSorcerer ? "Sorcerer" : null,
             InnateCasterLevel = castsAsSorcerer ? stats.SorcererCasterLevel : 0,
+            // The colour's printed MM sample, or DC1 when it has none (DR1 c, d; batch 15 step 9).
+            SpellLoadoutId = castsAsSorcerer
+                ? (NpcSpellLoadouts.DragonSampleFor(template.Type) != null ? NpcSpellLoadouts.DragonSampleId(template.Type) : NpcSpellLoadouts.PreferencePrefix + "sorcerer" + stats.SorcererCasterLevel)
+                : null,
             SpecialAbilities = specialAbilities,
             AIProfileArchetype = NPCAIProfileArchetype.Dragon,
             SpriteColor = template.SpriteColor,

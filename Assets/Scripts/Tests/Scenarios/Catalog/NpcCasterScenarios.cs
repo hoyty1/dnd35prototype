@@ -21,6 +21,8 @@ namespace Tests.Scenarios
     /// <para>Step 8 (ENC-021, DR2, DC6): rules/troglodyte-cleric-inflict-conversion: the DMG 8/89-90 row's troglodyte cleric 5
     /// has Evil and Destruction and converts into inflict spells; with only a Bless left, the AI gives it up for Inflict Light
     /// Wounds on the fighter beside it.</para>
+    /// <para>Step 9 (R9; CRE-090, CRE-135 narrowed): rules/drider-casts and rules/dark-naga-casts: the MM monsters that cast as
+    /// innate sorcerers (6th and 7th level) spawn with their printed lists and the MM's spells per day, and the AI casts.</para>
     /// </summary>
     public static class NpcCasterScenarios
     {
@@ -49,6 +51,12 @@ namespace Tests.Scenarios
             yield return ScenarioCatalog.Safe("NpcCasterScenarios rules/npc-caster-spawn-has-spells", NpcCasterSpawnHasSpells);
             yield return ScenarioCatalog.Safe("NpcCasterScenarios rules/caster-profile-melee-closes", CasterProfileMeleeCloses);
             yield return ScenarioCatalog.Safe("NpcCasterScenarios rules/troglodyte-cleric-inflict-conversion", TroglodyteClericInflictConversion);
+            yield return ScenarioCatalog.Safe("NpcCasterScenarios rules/drider-casts", () => InnateSorcererCasts("rules/drider-casts", "drider",
+                "The AI-run drider casts as a 6th-level sorcerer with its MM list (MM p.89-90; batch 15 step 9, CRE-090)", "MM p.89-90", "CRE-090",
+                NpcSpellLoadouts.DriderId, 6, 6, new[] { 7, 4, 2, 1 }, new[] { 6, 7, 6, 4 }));
+            yield return ScenarioCatalog.Safe("NpcCasterScenarios rules/dark-naga-casts", () => InnateSorcererCasts("rules/dark-naga-casts", "dark_naga",
+                "The AI-run dark naga casts as a 7th-level sorcerer with its MM list (MM p.191-192; batch 15 step 9, CRE-135)", "MM p.191-192", "CRE-135",
+                NpcSpellLoadouts.DarkNagaId, 7, 9, new[] { 7, 5, 3, 2 }, new[] { 6, 7, 7, 5 }));
         }
 
         private static ScenarioBuilder Rules(string id, string title) => Scenario.Define(id, title).Tags("rules");
@@ -220,6 +228,117 @@ namespace Tests.Scenarios
                     return left == "0" ? ExpectResult.Pass("no Bless left") : ExpectResult.Fail(left + " Bless left");
                 })
                 .Build();
+        }
+
+        /// <summary>
+        /// Batch 15 step 9 (R9; CRE-090 and CRE-135 narrowed): an MM monster that casts as an innate sorcerer (the drider, a
+        /// 6th-level sorcerer, MM p.89-90; the dark naga, a 7th-level one, MM p.191-192) spawns through the innate path
+        /// (NPCDefinition.InnateSpellcastingClass and InnateCasterLevel, GameManager.InitializeNPCFromDefinition) with its
+        /// printed list known (PHB Table 3-17) and the MM's spells per day (Charisma 16 and 17; PHB Table 3-16, Table 1-1);
+        /// the caster level adds no character level. AI-run, it stands 6 squares from a sturdy fighter (Scripted, no
+        /// actions) and casts a spell of 1st level or higher by round 2, each a spell it knows, each round-1 cast spending one
+        /// of that level's spells per day. Before step 9 both were Warriors whose spells were SpecialAbilities text, and they
+        /// cast nothing. A watcher records the facts at the start of rounds 1 and 2.
+        /// </summary>
+        private static ScenarioDef InnateSorcererCasts(string id, string npcId, string title, string page, string issue, string sampleId,
+            int casterLevel, int hitDice, int[] known, int[] perDay)
+        {
+            return Rules(id, title)
+                .Covers(issue, page, "PHB p.54", "R9", "batch 15 step 9")
+                .MaxRounds(2)
+                .Pc("watch", ActorSource.Stats(() => RulesScenarios.Fighter("Cave Watcher", 1)), 1, 18, Control.Scripted)
+                .Pc("foe", ActorSource.Stats(() => RulesScenarios.Fighter("Hero", 5)), 8, 10, Control.Scripted)
+                .Npc("caster", npcId, 14, 10, Control.Ai)
+                .Tweak("watch", Sturdy)
+                .Tweak("foe", Sturdy)
+                .Tweak("caster", Sturdy)
+                .Initiative("watch", "caster", "foe")
+                .Turn("watch", 1, Step.Assert("record the caster's spells", ctx => RecordInnate(ctx, "r1", sampleId)))
+                .Turn("watch", 2, Step.Assert("record after the caster's round-1 turn", ctx => RecordInnate(ctx, "r2", sampleId)))
+                .Expect("It casts as an innate sorcerer of caster level " + casterLevel + ", its Level still its " + hitDice + " Hit Dice", v =>
+                {
+                    string cl = FactOf(v, "r1.cl"), level = FactOf(v, "r1.level"), innate = FactOf(v, "r1.innate");
+                    if (cl == null)
+                        return ExpectResult.Inconclusive("the record step did not run");
+                    string detail = "sorcerer " + cl + ", Level " + level + ", innate " + innate;
+                    return cl == casterLevel.ToString() && level == hitDice.ToString() && innate == "Sorcerer"
+                        ? ExpectResult.Pass(detail) : ExpectResult.Fail(detail);
+                })
+                .Expect("It knows " + string.Join("/", known) + " (PHB Table 3-17), its printed list, with " + string.Join("/", perDay) + " spells per day", v =>
+                {
+                    string k = FactOf(v, "r1.known"), d = FactOf(v, "r1.perDay"), list = FactOf(v, "r1.list");
+                    if (k == null)
+                        return ExpectResult.Inconclusive("the record step did not run");
+                    string detail = "known " + k + ", per day " + d + ", list " + list;
+                    return k == string.Join("/", known) && d == string.Join("/", perDay) && list == "verbatim"
+                        ? ExpectResult.Pass(detail) : ExpectResult.Fail(detail);
+                })
+                .Expect("The AI-run caster casts a working spell (not a placeholder) of 1st level or higher by round 2", v =>
+                {
+                    // A placeholder cast (Silent Image) has no effect, so it does not count; it is listed in the detail
+                    // (the AI's placeholder filter is batch 15 step 12).
+                    List<TraceEvent> casts = v.Of("cast").Where(e => e.Str("by") == "caster" && e.Int("level") >= 1).ToList();
+                    var placeholders = casts.Where(e => SpellDatabase.GetSpellQuiet(e.Str("spell") ?? "")?.IsPlaceholder == true).ToList();
+                    int working = casts.Count - placeholders.Count;
+                    string detail = working + " working cast(s): " + string.Join(", ", casts.Except(placeholders).Select(e => e.Str("spell")))
+                        + (placeholders.Count > 0 ? "; placeholder cast(s): " + string.Join(", ", placeholders.Select(e => e.Str("spell"))) : "");
+                    return working >= 1 ? ExpectResult.Pass(detail) : ExpectResult.Fail(detail);
+                })
+                .Expect("Every spell it casts is one it knows", v =>
+                {
+                    string list = FactOf(v, "r1.ids");
+                    if (list == null)
+                        return ExpectResult.Inconclusive("the record step did not run");
+                    var ids = new HashSet<string>(list.Split(','));
+                    List<TraceEvent> casts = v.Of("cast").Where(e => e.Str("by") == "caster").ToList();
+                    TraceEvent stray = casts.FirstOrDefault(e => !ids.Contains(e.Str("spell") ?? ""));
+                    return stray == null ? ExpectResult.Pass(casts.Count + " cast(s): " + string.Join(", ", casts.Select(e => e.Str("spell"))))
+                        : ExpectResult.Fail("cast " + stray.Str("spell") + ", not known", stray.Seq);
+                })
+                .Expect("Each round-1 cast of 1st level or higher spends one of its spells per day", v =>
+                {
+                    string before = FactOf(v, "r1.left"), after = FactOf(v, "r2.left");
+                    if (before == null || after == null)
+                        return ExpectResult.Inconclusive("a record step did not run");
+                    int casts = v.Of("cast").Count(e => e.Str("by") == "caster" && e.Round == 1 && e.Int("level") >= 1);
+                    int spent = int.Parse(before) - int.Parse(after);
+                    string detail = casts + " round-1 cast(s), " + spent + " spent (" + before + " -> " + after + ")";
+                    return spent == casts ? ExpectResult.Pass(detail) : ExpectResult.Fail(detail);
+                })
+                .Build();
+        }
+
+        /// <summary>
+        /// Notes the innate caster's sorcerer level, Level, known and per-day counts, whether its known spells are the MM
+        /// sample <paramref name="sampleId"/>, and its spells per day left of 1st level and up.
+        /// </summary>
+        private static bool RecordInnate(ScenarioContext ctx, string tag, string sampleId)
+        {
+            CharacterController c = ctx.Get("caster");
+            if (c == null || c.Stats == null)
+                return false;
+            SpellcastingComponent sc = c.Spellcasting;
+            SpontaneousCastingData data = sc != null ? sc.GetSpontaneousData("Sorcerer") : null;
+            int cl = c.Stats.GetClassLevel("Sorcerer");
+            Fact(ctx, tag + ".cl", cl);
+            Fact(ctx, tag + ".level", c.Stats.Level);
+            Fact(ctx, tag + ".innate", c.Stats.InnateSpellcastingClass ?? "none");
+            if (data == null)
+                return true;
+            int top = SpellSlotTables.HighestSpellLevel("Sorcerer", cl);
+            Fact(ctx, tag + ".known", string.Join("/", Enumerable.Range(0, top + 1).Select(l => data.GetKnownSpellsAtLevel(l).Count)));
+            int[] max = data.GetSlotsMaxArray();
+            Fact(ctx, tag + ".perDay", string.Join("/", Enumerable.Range(0, top + 1).Select(l => l < max.Length ? max[l] : 0)));
+            List<string> ids = data.GetAllKnownSpellIds();
+            Fact(ctx, tag + ".ids", string.Join(",", ids));
+            NpcSpellSample sample = NpcSpellLoadouts.InnateSampleFor(sampleId);
+            bool verbatim = sample != null && new HashSet<string>(sample.Spells.Select(x => x.SpellId)).SetEquals(ids);
+            Fact(ctx, tag + ".list", verbatim ? "verbatim" : "differs");
+            int left = 0;
+            for (int l = 1; l <= top && l < data.SlotsRemaining.Length; l++)
+                left += data.SlotsRemaining[l];
+            Fact(ctx, tag + ".left", left);
+            return true;
         }
 
         /// <summary>The troglodyte cleric of rules/troglodyte-cleric-inflict-conversion: the DMG 8/89-90 row with one cleric, beside the fighter.</summary>

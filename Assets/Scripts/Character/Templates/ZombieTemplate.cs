@@ -225,6 +225,7 @@ public static class ZombieTemplate
         zombie.ClericSpontaneousChoice = SpontaneousCastingType.None;
         zombie.InnateSpellcastingClass = null; // a dragon's sorcerer casting is lost too (MM p.225, p.266: no special attacks or spells)
         zombie.InnateCasterLevel = 0;
+        zombie.SpellLoadoutId = null; // no spell list, so no loadout (batch 15 step 9)
 
         // ── CR ──
         zombie.ChallengeRating = GetZombieCR(doubledHD);

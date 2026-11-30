@@ -256,7 +256,7 @@ public static partial class NPCDatabase
             Name = "Vampire",
             ChallengeRating = "7",
             // MM p.250 sample: a 5th-level human fighter with the template, 5d12 HD (32 hp), BAB +5 and base saves
-            // +4/+1/+1 from the fighter levels (CRE-004). Ability scores, spells and Improved Grab still differ (CRE-030, CRE-047).
+            // +4/+1/+1 from the fighter levels (CRE-004). Ability scores and Improved Grab still differ (CRE-047).
             Level = 5,
             CharacterClass = "Fighter",
             CreatureType = "Undead",
@@ -295,35 +295,8 @@ public static partial class NPCDatabase
                 new NaturalAttackDefinition { Name = "Slam", DamageDice = 6, DamageCount = 1, Count = 1, BonusDamageSource = DamageBonusSource.Strength, Range = 1, IsPrimary = true, EnergyDrainOnHit = 2, EnergyDrainRemovalDC = 18 }
             },
             Immunities = new CreatureImmunities { ImmuneToCriticalHits = true, ImmuneToMindAffecting = true, ImmuneToPoison = true },
-            KnownSpellIds = new List<string>
-            {
-                SpellNames.CHARM_PERSON,
-                SpellNames.SHIELD,
-                SpellNames.MAGE_ARMOR,
-                SpellNames.CAUSE_FEAR,
-                SpellNames.MIRROR_IMAGE,
-                SpellNames.INVISIBILITY,
-                SpellNames.HOLD_PERSON,
-                SpellNames.DOMINATE_PERSON,
-                SpellNames.DISPEL_MAGIC,
-                SpellNames.HASTE,
-                SpellNames.DISPLACEMENT,
-                SpellNames.GREATER_INVISIBILITY,
-                SpellNames.CHARM_MONSTER
-            },
-            PreparedSpellSlotIds = new List<string>
-            {
-                SpellNames.SHIELD,
-                SpellNames.CHARM_PERSON,
-                SpellNames.CAUSE_FEAR,
-                SpellNames.MIRROR_IMAGE,
-                SpellNames.INVISIBILITY,
-                SpellNames.HOLD_PERSON,
-                SpellNames.DOMINATE_PERSON,
-                SpellNames.DISPLACEMENT,
-                SpellNames.GREATER_INVISIBILITY,
-                SpellNames.CHARM_MONSTER
-            },
+            // MM p.250: the sample vampire is a 5th-level human fighter with the template, and casts no spells; its old
+            // sorcerer-style lists are gone (batch 15 step 9, R9, owner question Q3's default, CRE-030).
             CreatureTags = new List<string> { "Undead", "Darkvision60", "MM35" },
             Feats = new List<string> { "Alertness", "Combat Reflexes", "Dodge", "Improved Initiative", "Lightning Reflexes", "Toughness" },
             SpecialAbilities = new List<string> { "Energy Drain (Su): slam bestows 2 negative levels, DC 18 Fort to remove", "Dominate (Su): DC 18 Will, as dominate person (CL 12)", "Blood Drain (Ex): grapple + pin, 1d4 CON drain/round", "Improved Grab (slam)", "Children of the Night (Su): 1d6+1 rat swarms or 1d4+1 bat swarms or 3d6 wolves", "Fast Healing 5", "Gaseous Form (Su): at will, as per spell", "Spider Climb (Ex): constant", "Alternate Form (Su): bat or dire bat", "DR 10/silver and magic", "Resist cold 10, electricity 10", "+4 turn resistance", "Darkvision 60 ft.", "Undead traits" },

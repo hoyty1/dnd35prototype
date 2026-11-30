@@ -149,7 +149,7 @@ public static partial class NPCDatabase
             new EncounterPreset("tier3_ghast_ambush", "💀 Tier 3: Ghast Ambush", "Ghast with stench aura + 2 ghouls. Paralysis combo with area denial (EL 5).", new List<string> { "ghast", "ghoul", "ghoul" }),
             new EncounterPreset("tier3_mummy_tomb", "🏛️ Tier 3: Mummy's Tomb", "Mummy with despair aura and mummy rot. Brute undead AI test (EL 5).", new List<string> { "mummy" }),
             new EncounterPreset("tier4_bodak_encounter", "💀 Tier 4: Bodak Encounter", "Bodak with death gaze. Save-or-die undead (EL 8).", new List<string> { "bodak" }),
-            new EncounterPreset("tier4_vampire_hunt", "🧛 Tier 4: Vampire Hunt", "Full vampire with spellcasting, energy drain, domination, and blood drain (EL 7).", new List<string> { "vampire" }),
+            new EncounterPreset("tier4_vampire_hunt", "🧛 Tier 4: Vampire Hunt", "Vampire (the MM p.250 human fighter 5, no spells) with energy drain, domination, and blood drain (EL 7).", new List<string> { "vampire" }),
             new EncounterPreset("tier4_vampire_coven", "🧛 Tier 4: Vampire Coven", "Vampire lord with 2 vampire spawn. Tests Vampire AI + tactical undead coordination (EL 9).", new List<string> { "vampire", "vampire_spawn", "vampire_spawn" }),
             new EncounterPreset("tier5_lich_sanctum", "💀 Tier 5: Lich's Sanctum", "Lich with full wizard spell arsenal, fear aura, and paralyzing touch. Boss encounter (EL 11).", new List<string> { "lich" }),
             new EncounterPreset("tier5_lich_with_minions", "💀 Tier 5: Lich & Undead Army", "Lich supported by bodak and 2 wights. Ultimate undead encounter (EL 13).", new List<string> { "lich", "bodak", "wight", "wight" }),
@@ -743,9 +743,11 @@ public class NPCDefinition
     public List<PreparedSpellEntry> PreparedSpellEntries = new List<PreparedSpellEntry>();
 
     /// <summary>
-    /// The loadout that wrote this definition's spell lists, domains and sample gear at spawn (batch 15 step 8:
-    /// <c>NpcSpellLoadoutBuilder.Apply</c> on a DMG class-levelled caster's spawn clone, e.g. "dmg:cleric5"), or null.
-    /// Set only on a spawn clone, never on a template (CRE-023: copied by Clone and every CopyDefinitionFields).
+    /// The loadout that wrote this definition's spell lists, domains and sample gear, or null: on a DMG class-levelled
+    /// caster's spawn clone, set at spawn by <c>NpcSpellLoadoutBuilder.Apply</c> (batch 15 step 8, e.g. "dmg:cleric5");
+    /// on the template of an MM innate caster, set by its definition (batch 15 step 9: "mm:drider", "mm:dark_naga",
+    /// "mm:dragon_&lt;colour&gt;" or "dc1:sorcerer&lt;caster level&gt;"). CRE-023: copied by Clone and every
+    /// CopyDefinitionFields; the skeleton and zombie templates, which drop the spells, clear it.
     /// </summary>
     public string SpellLoadoutId;
 

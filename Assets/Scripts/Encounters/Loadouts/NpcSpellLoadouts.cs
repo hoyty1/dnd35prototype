@@ -358,4 +358,144 @@ public static class NpcSpellLoadouts
 
     /// <summary>Every sample id in a stable order (for the manifest test).</summary>
     public static IEnumerable<string> SampleIds => SampleList.Select(s => s.Id);
+
+    // ── DR1 c: the MM's printed innate sorcerer lists (batch 15 step 9, R9) ──
+
+    public const string DriderId = "mm:drider";
+    public const string DarkNagaId = "mm:dark_naga";
+    /// <summary>The prefix of a true dragon colour's printed sample: "mm:dragon_" + the colour in lower case.</summary>
+    public const string DragonPrefix = "mm:dragon_";
+
+    private static readonly List<NpcSpellSample> InnateSampleList = BuildInnateSamples();
+
+    /// <summary>
+    /// The MM monsters' printed sorcerer spells known (DR1 c): the drider's typical sorcerer (MM p.89-90, caster level 6),
+    /// the dark naga's (MM p.192, caster level 7) and each true dragon colour's sample stat block that casts (MM p.72-88).
+    /// <see cref="NpcSpellSample.ClassLevel"/> is the sample's caster level; a dragon's sample is printed for one age, and
+    /// the colour's other ages pick from it (<see cref="NpcSpellLoadoutBuilder.InnateKnownSpells"/>). Only spell levels
+    /// 0-3 are kept: the game's ages (to Adult) reach caster level 7, which knows no 4th-level spell (PHB Table 3-17).
+    /// The white (a young white, MM p.78) and brass (a wyrmling, MM p.80) samples cast nothing, so those colours take DC1.
+    /// </summary>
+    public static IReadOnlyList<NpcSpellSample> InnateSamples => InnateSampleList;
+
+    /// <summary>The innate sample with <paramref name="id"/> (<see cref="DriderId"/>, <see cref="DarkNagaId"/>, a dragon's), or null.</summary>
+    public static NpcSpellSample InnateSampleFor(string id)
+    {
+        if (string.IsNullOrEmpty(id))
+            return null;
+        foreach (NpcSpellSample s in InnateSampleList)
+        {
+            if (string.Equals(s.Id, id, StringComparison.Ordinal))
+                return s;
+        }
+        return null;
+    }
+
+    /// <summary>The innate sample id of a true dragon colour (whether or not the colour has one).</summary>
+    public static string DragonSampleId(DragonType type) => DragonPrefix + type.ToString().ToLowerInvariant();
+
+    /// <summary>The printed sample of <paramref name="type"/> that casts, or null (white, brass).</summary>
+    public static NpcSpellSample DragonSampleFor(DragonType type) => InnateSampleFor(DragonSampleId(type));
+
+    private static NpcSpellSample Innate(string id, int casterLevel, string race, string source, params string[][] levels)
+    {
+        var s = new NpcSpellSample { Id = id, ClassName = "Sorcerer", ClassLevel = casterLevel, SampleRace = race, Source = source };
+        for (int level = 0; level < levels.Length; level++)
+        {
+            foreach (string spellId in levels[level])
+                s.Spells.Add(new NpcSampleSpell(spellId, level));
+        }
+        return s;
+    }
+
+    private static List<NpcSpellSample> BuildInnateSamples()
+    {
+        // Summarized from the books as ids, in the printed order; 3.0 names read as their 3.5 spells (Nystul's undetectable
+        // aura and magic aura: Nystul's magic aura; resist elements: resist energy; protection from elements: protection
+        // from energy).
+        return new List<NpcSpellSample>
+        {
+            Innate(DriderId, 6, "drider", "MM p.89-90 (typical drider sorcerer)",
+                new[] { SpellNames.DAZE, SpellNames.DETECT_MAGIC, SpellNames.GHOST_SOUND, SpellNames.MAGE_HAND, SpellNames.RAY_OF_FROST, SpellNames.READ_MAGIC, SpellNames.RESISTANCE },
+                new[] { SpellNames.MAGE_ARMOR, SpellNames.MAGIC_MISSILE, SpellNames.RAY_OF_ENFEEBLEMENT, SpellNames.SILENT_IMAGE },
+                new[] { SpellNames.INVISIBILITY, SpellNames.WEB },
+                new[] { SpellNames.LIGHTNING_BOLT }),
+            Innate(DarkNagaId, 7, "dark_naga", "MM p.192 (typical dark naga sorcerer)",
+                new[] { SpellNames.DAZE, SpellNames.DETECT_MAGIC, SpellNames.LIGHT, SpellNames.MAGE_HAND, SpellNames.OPEN_CLOSE, SpellNames.RAY_OF_FROST, SpellNames.READ_MAGIC },
+                new[] { SpellNames.EXPEDITIOUS_RETREAT, SpellNames.MAGIC_MISSILE, SpellNames.RAY_OF_ENFEEBLEMENT, SpellNames.SHIELD, SpellNames.SILENT_IMAGE },
+                new[] { SpellNames.CATS_GRACE, SpellNames.INVISIBILITY, SpellNames.SCORCHING_RAY },
+                new[] { SpellNames.DISPLACEMENT, SpellNames.LIGHTNING_BOLT }),
+            // The young adult black dragon (MM p.72), caster level 1.
+            Innate(DragonSampleId(DragonType.Black), 1, "dragon_black", "MM p.72 (young adult black dragon)",
+                new[] { SpellNames.DAZE, SpellNames.DETECT_MAGIC, SpellNames.RAY_OF_FROST, SpellNames.RESISTANCE },
+                new[] { SpellNames.MAGE_ARMOR, SpellNames.PROTECTION_FROM_GOOD }),
+            // The mature adult blue dragon (MM p.73-74), caster level 7; it casts cleric spells as arcane spells (MM p.73).
+            Innate(DragonSampleId(DragonType.Blue), 7, "dragon_blue", "MM p.73-74 (mature adult blue dragon)",
+                new[] { SpellNames.DANCING_LIGHTS, SpellNames.DETECT_MAGIC, SpellNames.GHOST_SOUND, SpellNames.MAGE_HAND, SpellNames.RAY_OF_FROST, SpellNames.READ_MAGIC, SpellNames.RESISTANCE },
+                new[] { SpellNames.ALARM, SpellNames.COMMAND, SpellNames.MAGIC_MISSILE, SpellNames.NYSTULS_MAGIC_AURA, SpellNames.SHIELD_OF_FAITH },
+                new[] { SpellNames.DARKNESS, SpellNames.INVISIBILITY, SpellNames.SHATTER },
+                new[] { SpellNames.CURE_SERIOUS_WOUNDS, SpellNames.DISPEL_MAGIC }),
+            // The adult green dragon (MM p.75), caster level 5.
+            Innate(DragonSampleId(DragonType.Green), 5, "dragon_green", "MM p.75 (adult green dragon)",
+                new[] { SpellNames.ARCANE_MARK, SpellNames.DANCING_LIGHTS, SpellNames.DETECT_MAGIC, SpellNames.GHOST_SOUND, SpellNames.READ_MAGIC, SpellNames.RESISTANCE },
+                new[] { SpellNames.EXPEDITIOUS_RETREAT, SpellNames.NYSTULS_MAGIC_AURA, SpellNames.SHIELD, SpellNames.TRUE_STRIKE },
+                new[] { SpellNames.BLUR, SpellNames.DETECT_THOUGHTS }),
+            // The very old red dragon (MM p.77), caster level 13 (MM p.76's age table; "as 13th-level sorcerer"): its
+            // 0-3rd-level spells; cleric spells as arcane (MM p.76).
+            Innate(DragonSampleId(DragonType.Red), 13,"dragon_red", "MM p.77 (very old red dragon, levels 0-3)",
+                new[] { SpellNames.ARCANE_MARK, SpellNames.DANCING_LIGHTS, SpellNames.DETECT_MAGIC, SpellNames.GHOST_SOUND, SpellNames.GUIDANCE, SpellNames.MAGE_HAND, SpellNames.PRESTIDIGITATION, SpellNames.READ_MAGIC, SpellNames.RESISTANCE },
+                new[] { SpellNames.ALARM, SpellNames.CHILL_TOUCH, SpellNames.DIVINE_FAVOR, SpellNames.MAGIC_MISSILE, SpellNames.SHIELD },
+                new[] { SpellNames.CATS_GRACE, SpellNames.CURE_MODERATE_WOUNDS, SpellNames.DARKNESS, SpellNames.DETECT_THOUGHTS, SpellNames.INVISIBILITY },
+                new[] { DeeperDarknessId, SpellNames.DISPEL_MAGIC, SpellNames.HASTE, SpellNames.PROTECTION_FROM_ENERGY }),
+            // The juvenile bronze dragon (MM p.82), caster level 3; cleric spells as arcane (MM p.81).
+            Innate(DragonSampleId(DragonType.Bronze), 3, "dragon_bronze", "MM p.82 (juvenile bronze dragon)",
+                new[] { SpellNames.DANCING_LIGHTS, SpellNames.DETECT_MAGIC, SpellNames.MAGE_HAND, SpellNames.RAY_OF_FROST, SpellNames.READ_MAGIC },
+                new[] { SpellNames.ANIMATE_ROPE, SpellNames.MAGIC_MISSILE, SpellNames.SHIELD }),
+            // The young copper dragon (MM p.83-84), caster level 1; cleric spells as arcane (MM p.83).
+            Innate(DragonSampleId(DragonType.Copper), 1, "dragon_copper", "MM p.83-84 (young copper dragon)",
+                new[] { SpellNames.DANCING_LIGHTS, SpellNames.DAZE, SpellNames.DETECT_MAGIC, SpellNames.GHOST_SOUND },
+                new[] { SpellNames.COMMAND, SpellNames.GREASE }),
+            // The adult gold dragon (MM p.85-86), caster level 7; cleric spells as arcane (MM p.85).
+            Innate(DragonSampleId(DragonType.Gold), 7, "dragon_gold", "MM p.85-86 (adult gold dragon)",
+                new[] { SpellNames.ARCANE_MARK, SpellNames.DETECT_MAGIC, SpellNames.FLARE, SpellNames.LIGHT, SpellNames.MAGE_HAND, SpellNames.PRESTIDIGITATION, SpellNames.READ_MAGIC },
+                new[] { SpellNames.CHARM_PERSON, SpellNames.MAGIC_MISSILE, SpellNames.PROTECTION_FROM_EVIL, SpellNames.SHIELD_OF_FAITH, SpellNames.TRUE_STRIKE },
+                new[] { SpellNames.CURE_MODERATE_WOUNDS, SpellNames.FOG_CLOUD, SpellNames.RESIST_ENERGY },
+                new[] { SpellNames.SEARING_LIGHT, SuggestionId }),
+            // The young adult silver dragon (MM p.87-88), caster level 5; cleric spells as arcane (MM p.87).
+            Innate(DragonSampleId(DragonType.Silver), 5, "dragon_silver", "MM p.87-88 (young adult silver dragon)",
+                new[] { SpellNames.DANCING_LIGHTS, SpellNames.DETECT_MAGIC, SpellNames.DETECT_POISON, SpellNames.MAGE_HAND, SpellNames.MENDING, SpellNames.PRESTIDIGITATION },
+                new[] { SpellNames.CHILL_TOUCH, SpellNames.DIVINE_FAVOR, SpellNames.PROTECTION_FROM_EVIL, SpellNames.UNSEEN_SERVANT },
+                new[] { SpellNames.CATS_GRACE, SpellNames.CURE_MODERATE_WOUNDS }),
+        };
+    }
+
+    /// <summary>Suggestion (PHB p.285; Sor/Wiz 3): not in SpellDatabase (SPL-346).</summary>
+    public const string SuggestionId = "suggestion";
+
+    /// <summary>Deeper darkness (PHB p.217; Clr 3): not in SpellDatabase (SPL-346).</summary>
+    public const string DeeperDarknessId = "deeper_darkness";
+
+    /// <summary>
+    /// The innate samples' spells the game cannot give as printed: a spell not in SpellDatabase (DR4, SPL-346), or a
+    /// cleric spell a dragon of that colour casts as an arcane spell (MM p.73, p.76, p.81, p.83, p.85, p.87) that the
+    /// game's sorcerer known list cannot hold (the CRE-313 workaround, not a RAW reading). Pinned by InnateCasterTests
+    /// against SpellDatabase.
+    /// </summary>
+    public static readonly IReadOnlyList<NpcMissingSampleSpell> InnateMissing = new List<NpcMissingSampleSpell>
+    {
+        new NpcMissingSampleSpell(DragonPrefix + "blue", SpellNames.COMMAND, 1, "a cleric spell the blue dragon casts as arcane (MM p.73); not on the game's sorcerer list", "CRE-313"),
+        new NpcMissingSampleSpell(DragonPrefix + "blue", SpellNames.SHIELD_OF_FAITH, 1, "a cleric spell the blue dragon casts as arcane (MM p.73); not on the game's sorcerer list", "CRE-313"),
+        new NpcMissingSampleSpell(DragonPrefix + "blue", SpellNames.CURE_SERIOUS_WOUNDS, 3, "a cleric spell the blue dragon casts as arcane (MM p.73); not on the game's sorcerer list", "CRE-313"),
+        new NpcMissingSampleSpell(DragonPrefix + "red", SpellNames.GUIDANCE, 0, "a cleric spell the red dragon casts as arcane (MM p.76); not on the game's sorcerer list", "CRE-313"),
+        new NpcMissingSampleSpell(DragonPrefix + "red", SpellNames.DIVINE_FAVOR, 1, "a cleric spell the red dragon casts as arcane (MM p.76); not on the game's sorcerer list", "CRE-313"),
+        new NpcMissingSampleSpell(DragonPrefix + "red", SpellNames.CURE_MODERATE_WOUNDS, 2, "a cleric spell the red dragon casts as arcane (MM p.76); not on the game's sorcerer list", "CRE-313"),
+        new NpcMissingSampleSpell(DragonPrefix + "red", DeeperDarknessId, 3, "not in SpellDatabase (and a cleric spell, MM p.76)", "SPL-346"),
+        new NpcMissingSampleSpell(DragonPrefix + "copper", SpellNames.COMMAND, 1, "a cleric spell the copper dragon casts as arcane (MM p.83); not on the game's sorcerer list", "CRE-313"),
+        new NpcMissingSampleSpell(DragonPrefix + "gold", SpellNames.SHIELD_OF_FAITH, 1, "a cleric spell the gold dragon casts as arcane (MM p.85); not on the game's sorcerer list", "CRE-313"),
+        new NpcMissingSampleSpell(DragonPrefix + "gold", SpellNames.CURE_MODERATE_WOUNDS, 2, "a cleric spell the gold dragon casts as arcane (MM p.85); not on the game's sorcerer list", "CRE-313"),
+        new NpcMissingSampleSpell(DragonPrefix + "gold", SpellNames.SEARING_LIGHT, 3, "a cleric spell the gold dragon casts as arcane (MM p.85); not on the game's sorcerer list", "CRE-313"),
+        new NpcMissingSampleSpell(DragonPrefix + "gold", SuggestionId, 3, "not in SpellDatabase", "SPL-346"),
+        new NpcMissingSampleSpell(DragonPrefix + "silver", SpellNames.DIVINE_FAVOR, 1, "a cleric spell the silver dragon casts as arcane (MM p.87); not on the game's sorcerer list", "CRE-313"),
+        new NpcMissingSampleSpell(DragonPrefix + "silver", SpellNames.CURE_MODERATE_WOUNDS, 2, "a cleric spell the silver dragon casts as arcane (MM p.87); not on the game's sorcerer list", "CRE-313"),
+    };
 }
