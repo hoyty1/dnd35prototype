@@ -50,17 +50,15 @@ Seven requests the owner is likely to make, each with the code to read first, wh
 
 ## 11.8.3 "Make enemies drink potions when low"
 
-- **Start here.** `GameManager.ApplyConsumableEffectAndConsume` (_Core/GameManager.cs:5431), the effect core with no PC-turn dependency found; the PC wrapper `TryUseConsumableFromInventory` (4304), which gates the PC UI and runs the use-item entry through `RunPlayerAction`, and the shared use-item core `ActionCore_UseItem` (Combat/Actions/Executors/GameManager.ItemActions.cs), which handles the AoOs and calls `ApplyConsumableEffectAndConsume`; AI/AIConsumableManager.cs. The call site would be a new step near the top of `AIService.ExecuteNPCTurnBody` (after the compulsion gates) so every routine gets it.
-- **What exists.**
-  - Seven definitions carry potions in `BackpackItemIds`: `hobgoblin_sergeant`, `human_monk_3`, `human_monk_5`, `human_monk_7`, `human_paladin_3`, `human_paladin_5`, `human_paladin_7`. `InitializeNPCFromDefinition` adds them to the inventory (NPCSetup.cs:1063-1068). DMG random-encounter spawns carry none.
-  - Potions of Cure Light Wounds are spell potions (`RegisterSpellPotion`, Equipment/Items/ItemDatabase.cs:1266) resolved by `ApplyConsumableEffectAndConsume` through the spell-consumable branch.
-  - `AIConsumableManager` has a healing threshold (`HealingPotionThreshold` 0.4), potion, scroll and wand name lists and pickers, but only tests attach it and it keeps its own lists instead of reading the inventory (AI-009).
-  - The only live NPC consumable use is a charmed NPC administering a healing potion to its unconscious charmer (`CharmedBehaviorController.AdministerHealingPotion`): it retrieves the potion (move, provokes), then gives it as a full-round action that provokes, through the catalog's retrieve-item and use-item entries (batch 13 step 14, D7; AI-042 covers the charm behaviour).
-- **What blocks it.**
-  - Nothing chooses a consumable (AI-009). The execution is done since batch 13 step 14 (D7): `RunAIAction` with `ActionIds.UseItem` (`ActionContext.Item`, `InventoryIndex`, `Target` for a scroll or wand aim) retrieves the stored item (a move action that provokes) and drinks it (a standard action that provokes, a hit forcing a Concentration check, DMG p.229), so an NPC can retrieve and drink in one turn but not also move; `ActionIds.RetrieveItem` readies it with a spare move action for the next turn.
-  - Nothing decides between drinking, withdrawing and attacking; `FleeHealthThreshold` is unread (AI-010).
-  - Wands and scrolls also need targets and Use Magic Device checks for non-casters (`WandValidator`), so start with self-targeted potions.
-- **Fix first.** AI-009 (the choice; wire `AIConsumableManager` to the real inventory or delete it).
+- **Done for healing potions (batch 15 step 15, 2026-11-30, DC4, R13, Q6 default).** `AI/Consumables/AiConsumableChooser.cs` replaced `AIConsumableManager`. `AIService.ExecuteNPCTurn` asks it after the summon branch (not while grappling) and runs `GameManager.TryNPCUseConsumableTurnForAI`, the use-item entry through `RunAIAction` (`ActionCore_UseItem`: retrieve, then drink or administer at the RAW costs, with the AoOs and the Concentration check).
+- **What it does.**
+  - Drink: at or below 40% of maximum hit points, no castable self-heal, item use allowed (`GameManager.ItemManipulationConditionRefusal`, the legal set, `CheckItemUse`) and the actions left (none for a stored potion when the creature has a single action), and the best potion's useful healing (capped at the hit points lacking plus the nonlethal damage; 0 for an undead or a construct, R11) less the AoOs at the creature's `AiBlend.AoOCost` price worth more than `AIService.AttackValueThisTurn`.
+  - Administer: to an ally beside it that is unconscious by its hit points (dying, stable, or knocked out by nonlethal damage; not one asleep by a spell), when it has no castable cure; a stored potion is retrieved on one turn, which then ends beside the patient, and given (a full-round action) on the next.
+  - The charmed creature's potion for its unconscious charmer (`CharmedBehaviorController.AdministerHealingPotion`) picks its potion through the same chooser.
+  - Potions carried: seven NPC definitions (`hobgoblin_sergeant`, `human_monk_3/5/7`, `human_paladin_3/5/7`, through `BackpackItemIds`) and the class kits of the Quick Start party (cure light wounds, shield of faith). DMG random-encounter spawns carry none.
+- **What is left.**
+  - Buff potions, scrolls and wands (AI-009; batch 15 step 16 for scrolls and wands).
+  - The trigger weighs only attacks, not spells or withdrawing, and a creature that forbids provoking never drinks while threatened (AI-098); `FleeHealthThreshold` is unread (AI-010).
 - **Rules.** PHB ch.8, Actions in Combat (drink a potion: standard action, provokes; retrieve a stored item: move action, provokes); DMG ch.7 (Potions).
 - **Test with.** `goblin_raiders` (hobgoblin_sergeant), or the Custom Encounter Builder with `human_monk_3` or `human_paladin_3`.
 

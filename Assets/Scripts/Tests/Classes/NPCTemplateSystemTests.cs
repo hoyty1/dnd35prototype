@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using DND35e.Identifiers;
 using UnityEngine;
 
 namespace Tests.Classes
@@ -18,7 +19,8 @@ namespace Tests.Classes
 /// 10. Integration (ClassRegistry 16 classes, CharacterStats NPC properties)
 /// 11. Template spell validation & filtering
 /// 12. AI behavior/profile configuration from templates
-/// 13. Consumable manager categorization
+/// 13. AI consumable chooser (batch 15 step 15; replaced AIConsumableManager). These run after the TST-008 throw, so they do
+///     not run yet; Tests.AI.AiConsumableChooserTests runs the same asserts in both passes.
 /// 14. Template spell updater
 /// 15. Source template tracking
 ///
@@ -149,10 +151,10 @@ public static class NPCTemplateSystemTests
         TestAIConfiguratorConsumables();
         TestAIConfiguratorMeleeClass();
         TestAIConfiguratorCasterClass();
-        TestConsumableManagerPotionClassification();
-        TestConsumableManagerHealingPriority();
-        TestConsumableManagerBuffDetection();
-        TestConsumableManagerWandEligibility();
+        TestConsumableChooserPotionClassification();
+        TestConsumableChooserHealingEstimate();
+        TestConsumableChooserThreshold();
+        TestConsumableChooserDrinkTest();
         TestSourceTemplateTracking();
         TestSourceTemplateCloning();
         TestSpellUpdaterSingleNPC();
@@ -1129,84 +1131,68 @@ public static class NPCTemplateSystemTests
             $"got={def.AIProfileArchetype}");
     }
 
-    private static void TestConsumableManagerPotionClassification()
+    /// <summary>
+    /// The AI consumable chooser's potion classification (batch 15 step 15; it replaced AIConsumableManager, which sorted
+    /// template item names by substring): a healing potion is a potion kind that restores hit points; a scroll, a wand,
+    /// a weapon and a buff potion are not.
+    /// </summary>
+    private static void TestConsumableChooserPotionClassification()
     {
-        var go = new GameObject("TestConsumableManager");
-        var manager = go.AddComponent<AIConsumableManager>();
-        var equipment = new List<EquipmentItem>
-        {
-            new EquipmentItem { ItemName = "Potion of Cure Serious Wounds" },
-            new EquipmentItem { ItemName = "Scroll of Fireball" },
-            new EquipmentItem { ItemName = "Wand of Magic Missile" },
-            new EquipmentItem { ItemName = "Longsword" }, // Not a consumable
-            new EquipmentItem { ItemName = "Potion of Bull's Strength" }
-        };
-
-        manager.InitFromTemplateEquipment(equipment);
-
-        Assert(manager.AvailablePotions.Count == 2, "2 potions classified",
-            $"potions={manager.AvailablePotions.Count}");
-        Assert(manager.AvailableScrolls.Count == 1, "1 scroll classified",
-            $"scrolls={manager.AvailableScrolls.Count}");
-        Assert(manager.AvailableWands.Count == 1, "1 wand classified",
-            $"wands={manager.AvailableWands.Count}");
-        Assert(manager.TotalConsumables == 4, "Total consumables = 4",
-            $"total={manager.TotalConsumables}");
-        Object.DestroyImmediate(go);
+        ItemDatabase.Init();
+        ItemData clw = ItemDatabase.CloneItem(ItemID.PotionCureLightWounds);
+        ItemData greater = GreaterHealingPotion();
+        ItemData shieldOfFaith = ItemDatabase.CloneItem(ItemID.PotionShieldOfFaith);
+        ItemData longsword = ItemDatabase.CloneItem(ItemID.WeaponLongsword);
+        Assert(clw != null && AiConsumableChooser.IsHealingPotion(clw), "Potion of Cure Light Wounds is a healing potion");
+        Assert(greater != null && AiConsumableChooser.IsHealingPotion(greater), "A Potion of Greater Healing (HealHP) is a healing potion");
+        Assert(shieldOfFaith != null && !AiConsumableChooser.IsHealingPotion(shieldOfFaith), "Potion of Shield of Faith is not a healing potion");
+        Assert(longsword != null && !AiConsumableChooser.IsHealingPotion(longsword), "A longsword is not a healing potion");
+        var scroll = new ItemData { Id = "test_scroll_clw", Name = "Scroll of Cure Light Wounds", Type = ItemType.Consumable,
+            ConsumableEffect = ConsumableEffectType.SpellEffect, ConsumableSpellName = "Cure Light Wounds", IsScroll = true };
+        Assert(!AiConsumableChooser.IsHealingPotion(scroll), "A scroll of a cure spell is not a potion (step 16 handles scrolls)");
     }
 
-    private static void TestConsumableManagerHealingPriority()
+    /// <summary>A HealHP potion as ItemDatabase's Potion of Greater Healing (4d4+4), built here (it has no ItemID).</summary>
+    private static ItemData GreaterHealingPotion() => new ItemData
     {
-        var go = new GameObject("TestHealingPriority");
-        var manager = go.AddComponent<AIConsumableManager>();
-        manager.AvailablePotions = new List<string>
-        {
-            "Potion of Cure Light Wounds",
-            "Potion of Cure Serious Wounds",
-            "Potion of Cure Moderate Wounds"
-        };
+        Id = "npc_template_test_greater_healing", Name = "Potion of Greater Healing", Type = ItemType.Consumable,
+        Slot = EquipSlot.None, ConsumableEffect = ConsumableEffectType.HealHP, HealDiceCount = 4, HealDiceSides = 4, HealBonus = 4,
+        IsPotion = true, PotionSpellLevel = 2, StackCount = 1
+    };
 
-        string best = manager.GetBestHealingPotion();
-        Assert(best != null, "Best healing potion found");
-        Assert(best.Contains("Serious"), "Best healing = Cure Serious (highest priority)",
-            $"got={best}");
-        Object.DestroyImmediate(go);
+    /// <summary>The chooser's healing estimates: CLW at caster level 1 is 1d8+1 (5.5), the Potion of Greater Healing 4d4+4 (14).</summary>
+    private static void TestConsumableChooserHealingEstimate()
+    {
+        ItemDatabase.Init();
+        CharacterStats living = new CharacterStats("Potion Tester", 3, "Fighter", 14, 12, 14, 10, 10, 10, 3, 0, 0, 8, 1, 0, 6, 1, 24, "Human");
+        living.CurrentHP = 1;
+        float clw = AiConsumableChooser.ExpectedHealing(ItemDatabase.CloneItem(ItemID.PotionCureLightWounds), living);
+        float greater = AiConsumableChooser.ExpectedHealing(GreaterHealingPotion(), living);
+        Assert(Mathf.Abs(clw - 5.5f) < 0.01f, "CLW potion expects 5.5 healing (1d8+1, DMG p.229 caster level 1)", $"got={clw}");
+        Assert(Mathf.Abs(greater - 14f) < 0.01f, "Potion of Greater Healing expects 14 (4d4+4)", $"got={greater}");
+        Assert(greater > clw, "The greater potion is worth more than CLW");
     }
 
-    private static void TestConsumableManagerBuffDetection()
+    /// <summary>The DC4 threshold is fixed at 40% of maximum hit points (Q6 default), whole-number exact.</summary>
+    private static void TestConsumableChooserThreshold()
     {
-        var go = new GameObject("TestBuffDetection");
-        var manager = go.AddComponent<AIConsumableManager>();
-        manager.AvailablePotions = new List<string>
-        {
-            "Potion of Bull's Strength",
-            "Potion of Cure Light Wounds"
-        };
-
-        string buff = manager.GetBestBuffPotion();
-        Assert(buff != null, "Buff potion found");
-        Assert(buff.Contains("Strength") || buff.Contains("Bull"), "Detected Bull's Strength as buff",
-            $"got={buff}");
-        Object.DestroyImmediate(go);
+        CharacterStats s = new CharacterStats("Threshold Tester", 1, "Fighter", 14, 12, 14, 10, 10, 10, 1, 0, 0, 8, 1, 0, 6, 1, 10, "Human");
+        int max = s.TotalMaxHP;
+        s.CurrentHP = max * 2 / 5;
+        Assert(AiConsumableChooser.AtOrBelowThreshold(s), "At 40% (rounded down) of maximum HP the drink threshold is met", $"{s.CurrentHP}/{max}");
+        s.CurrentHP = max * 2 / 5 + 1;
+        Assert(!AiConsumableChooser.AtOrBelowThreshold(s), "One point above 40% (rounded down) the threshold is not met", $"{s.CurrentHP}/{max}");
+        s.CurrentHP = max;
+        Assert(!AiConsumableChooser.AtOrBelowThreshold(s), "At full HP the threshold is not met");
     }
 
-    private static void TestConsumableManagerWandEligibility()
+    /// <summary>The drink test (DC4) on its numbers: the healing net of the attacks of opportunity must beat the best attack.</summary>
+    private static void TestConsumableChooserDrinkTest()
     {
-        // Test wand eligibility classification (without MonoBehaviour)
-        // Caster classes should be able to use wands
-        string[] wandClasses = { "Wizard", "Sorcerer", "Cleric", "Druid", "Bard", "Adept", "Ranger", "Paladin" };
-        string[] noWandClasses = { "Fighter", "Barbarian", "Warrior", "Commoner", "Rogue" };
-
-        // Since CanUseWands() requires a CharacterController, we test the logic indirectly
-        // by verifying the class → profile archetype mapping gives casters appropriate profiles
-        foreach (string cls in wandClasses)
-        {
-            var archetype = NPCTemplateAIConfigurator.GetProfileArchetypeForClass(cls);
-            Assert(archetype != NPCAIProfileArchetype.None,
-                $"{cls} has a non-None profile archetype (eligible for wands)");
-        }
-        // This is a simplified check — full wand eligibility tested at runtime
-        Assert(true, "Wand eligibility classification logic validated");
+        Assert(AiConsumableChooser.DrinkBeats(true, false, null, 5.5f, 0f, 1f, out _), "5.5 healing beats a 1-point attack");
+        Assert(!AiConsumableChooser.DrinkBeats(true, false, null, 5.5f, 0f, 6f, out _), "5.5 healing does not beat a 6-point attack");
+        Assert(!AiConsumableChooser.DrinkBeats(true, true, null, 5.5f, 0f, 0f, out _), "A castable self-heal comes first: no drink");
+        Assert(!AiConsumableChooser.DrinkBeats(false, false, null, 5.5f, 0f, 0f, out _), "Above the threshold: no drink");
     }
 
     private static void TestSourceTemplateTracking()

@@ -547,6 +547,41 @@ public class AIService : MonoBehaviour
             yield break;
         }
 
+        // A healing potion (batch 15 step 15, DC4, R13, Q6 default; AI-009 narrowed): AiConsumableChooser picks a drink (at
+        // or below 40% of its maximum hit points, no castable self-heal, item use not barred, and the potion's healing net of
+        // the attacks of opportunity worth more than its best attack this turn), else an administer to an adjacent
+        // unconscious ally when it has no castable cure; GameManager.TryNPCUseConsumableTurnForAI runs batch 13's use-item
+        // entry, the PC's Use Item rule. Its move action follows a drink, as after the other standard-action abilities. A
+        // retrieval alone (a stored potion to administer next turn) ends the turn there, so the routine cannot walk the
+        // helper away from its patient (it gives up the standard action; AI-098). Not while grappling: RAW lets a grappler
+        // drink (PHB p.156, activate a magic item), but the grapple branch above has already spent the grapple turn, and a
+        // drink in a grapple must be one of that turn's options, as TryGrappledSpellcastForAI is (an AI limit, AI-098).
+        if (!npc.IsGrappling())
+        {
+            AiConsumableChoice consumable = AiConsumableChooser.Choose(npc, _gameManager, _gameManager.GetAllCharactersForAI(), out string consumableWhy);
+            AiConsumableChooser.Trace(npc, consumable, consumableWhy);
+            if (consumable != null)
+            {
+                var used = new ActionOutcome();
+                yield return _gameManager.StartCoroutine(_gameManager.TryNPCUseConsumableTurnForAI(npc, consumable, used));
+                if (CombatEnded())
+                    yield break;
+                if (used.Performed)
+                {
+                    if (ThreatSystem.IsMoverIncapacitated(npc) || npc.Stats == null || !npc.CanTakeTurnActions())
+                        yield break;
+                    yield return CombatPacing.Wait(0.5f);
+                    if (consumable.Use == AiConsumableUse.Administer && npc.IsHoldingRetrievedItem(consumable.Item))
+                        yield break; // retrieved for next turn's administer: stay beside the patient
+                    if (!KeepsRoutineAfterAbility(npc))
+                    {
+                        yield return _gameManager.StartCoroutine(UseMoveAfterStandardAction(npc, targetPC, StyleWithoutProfile(behavior)));
+                        yield break;
+                    }
+                }
+            }
+        }
+
         // A touch charge held from an earlier turn (PHB p.141: the caster may keep making touch attacks round after round;
         // batch 11 step 27, SPL-115): move into reach if needed and touch the best target, through the delivery the PC's
         // Discharge button runs. A missed touch keeps the charge. The delivery costs what the PC's does (batch 12 step 18,
@@ -2056,7 +2091,7 @@ public class AIService : MonoBehaviour
     }
 
     /// <summary>The Role's legacy AoO avoidance (Movement.AvoidAoOs, unless the profile ignores AoOs now), as EvaluateMovementOptions reads it.</summary>
-    private static bool AvoidsAoOs(CharacterController npc, AIProfile profile)
+    internal static bool AvoidsAoOs(CharacterController npc, AIProfile profile)
         => profile != null && profile.Movement != null && profile.Movement.AvoidAoOs && !profile.ShouldIgnoreAoO(npc);
 
     /// <summary>The routine style of a creature with no profile on the top-level sites (lay on hands, turn undead, bardic music, a maintained spell).</summary>
@@ -2301,18 +2336,26 @@ public class AIService : MonoBehaviour
     /// move alone deals nothing). An AI estimate: the path, a charge and the attacks of opportunity are not counted.
     /// </summary>
     private float DragonMeleeValue(CharacterController npc, List<CharacterController> allCombatants, out string why)
+        => AttackValueThisTurn(_gameManager, npc, allCombatants, out why);
+
+    /// <summary>
+    /// The best attack <paramref name="npc"/> can make this turn in expected hit points (batch 15 step 14 for the dragon,
+    /// shared since step 15 with the potion trigger, AiConsumableChooser, DC4): the formula of <see cref="DragonMeleeValue"/>,
+    /// read by both so the AI has one value scale. 0 without a GameManager. Pure.
+    /// </summary>
+    internal static float AttackValueThisTurn(GameManager gm, CharacterController npc, List<CharacterController> allCombatants, out string why)
     {
         why = "nothing in reach";
-        if (npc == null || npc.Stats == null || allCombatants == null || !AiLegal.CanAttackNow(npc, _gameManager))
+        if (gm == null || npc == null || npc.Stats == null || allCombatants == null || !AiLegal.CanAttackNow(npc, gm))
             return 0f;
         bool fullRound = npc.Actions != null && npc.Actions.HasFullRoundAction;
-        bool canMove = AiLegal.CanMoveNow(npc, _gameManager) && !npc.Stats.MovementBlockedByCondition;
-        int moveReach = canMove ? _gameManager.GetCurrentMoveRangeSquares(npc) + Mathf.Max(1, npc.GetCurrentNaturalReachSquares()) : 0;
+        bool canMove = AiLegal.CanMoveNow(npc, gm) && !npc.Stats.MovementBlockedByCondition;
+        int moveReach = canMove ? gm.GetCurrentMoveRangeSquares(npc) + Mathf.Max(1, npc.GetCurrentNaturalReachSquares()) : 0;
         float best = 0f;
         for (int i = 0; i < allCombatants.Count; i++)
         {
             CharacterController foe = allCombatants[i];
-            if (foe == null || foe == npc || foe.Stats == null || foe.IsDead || !_gameManager.IsEnemyTeamForAI(npc, foe))
+            if (foe == null || foe == npc || foe.Stats == null || foe.IsDead || !gm.IsEnemyTeamForAI(npc, foe))
                 continue;
             int ac = DND35.AI.Valuation.TargetNumbers.ArmorClassOf(foe);
             float v;

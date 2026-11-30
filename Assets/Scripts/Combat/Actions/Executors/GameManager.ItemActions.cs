@@ -32,7 +32,7 @@ public partial class GameManager
 
     /// <summary>
     /// Why <paramref name="actor"/> cannot use an item now at all, or null: no condition bars it
-    /// (ItemManipulationConditionRefusal: pinned, wild shape), a usable item in its pack, and an action to take: a move or
+    /// (ItemManipulationConditionRefusal: pinned, wild shape, incorporeal), a usable item in its pack, and an action to take: a move or
     /// standard action (CanUseItemManipulationAction), or, with neither left, a held item whose use is a free action (a
     /// scroll of Feather Fall, PHB p.174; D7). The PC's Use Item button and the use-item and retrieve-item entries'
     /// CanStart read it.
@@ -56,6 +56,34 @@ public partial class GameManager
         if (held == null || !actor.IsHoldingRetrievedItem(held))
             return false;
         return GetItemUseCost(actor, held, administer: false) == ActionCostType.Free && CanPayItemUse(actor, ActionCostType.Free);
+    }
+
+    /// <summary>
+    /// The AI's consumable use (batch 15 step 15, DC4, R13): <paramref name="choice"/> (AiConsumableChooser) through the
+    /// catalog's use-item entry with the AI's choices (RunAIAction, UseItemActionExecutor, ActionCore_UseItem), the rule
+    /// the PC's Use Item button runs: a stored potion is retrieved first (a move action that provokes, PHB p.141), a drink
+    /// is a standard action that provokes (DMG p.229), an administer a full-round action (DMG p.229) that provokes as a
+    /// use does (delegated RAW reading 2026-10-29, D7, RULES_COVERAGE 4.1 "Using items"); a retrieval that
+    /// leaves no action for the use ends with the potion in hand. <paramref name="o"/> is the entry's outcome.
+    /// </summary>
+    internal IEnumerator TryNPCUseConsumableTurnForAI(CharacterController npc, AiConsumableChoice choice, ActionOutcome o)
+    {
+        if (o == null)
+            o = new ActionOutcome();
+        if (npc == null || npc.Stats == null || choice == null || choice.Item == null)
+        {
+            o.Refuse(Legality.Refused(LegalityBar.Other, "no consumable choice"));
+            yield break;
+        }
+        ActionContext ctx = ActionContext.For(ActionIds.UseItem, npc, ActorSource.AI,
+            choice.Use == AiConsumableUse.Administer ? choice.Recipient : null);
+        ctx.Item = choice.Item;
+        ctx.InventoryIndex = choice.InventoryIndex;
+        ctx.Variant = choice.Variant;
+        Debug.Log($"[AI][Consumable] {npc.Stats.CharacterName}: {choice.Reason}");
+        yield return RunAIAction(ctx, o);
+        if (!o.Performed && !o.Refusal.Ok)
+            Debug.Log($"[AI][Consumable] {npc.Stats.CharacterName}: the use-item entry refused {choice.Item.Name}: {o.Refusal.Reason}");
     }
 
     /// <summary>True when <paramref name="actor"/>'s pack holds a consumable (a potion, an oil, a scroll, a wand).</summary>

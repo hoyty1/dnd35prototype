@@ -161,6 +161,17 @@
       "notes": "Batch 14 step 2 (added 2026-11-23): AttackValue (AI/Valuation), the AI's hit chance and damage estimates extracted from AIProfile.HitChance and AverageWeaponDamage and ThreatSystem.EstimateAverageMeleeDamage: each member equals the formula it replaced (copied in the suite as it stood at de36b83) on a grid of modifiers and ACs and on live creatures (a longsword in either hand, a longbow, a natural bite, an unarmed strike), and the delegating members give the same values (reflection, TST-006); ExpectedRoundDamage sums the iterative steps (BAB +6: +6/+1, PHB p.143) and the natural attacks by count with the secondary -5 (MM p.312). Play mode (CharacterController.Init, TST-009). 16/16 in its first Play pass (20261123T165901Z-play). AI-091 (2026-11-23): +8, TestDamageAfterReduction (ExpectedHitAfterReduction takes a flat reduction off each roll; MainHitDice; ExpectedRoundDamage, SingleAttackDamage and TurnOptionValue.AverageHitOn with a subject: unchanged without immunity, reduction or resistance, only the rolls above DR 10/silver for a plain longsword, raw with a silvered one, 0 on a swarm's weapon immunity, DR 5/- off each roll, a claw passing DR 5/bludgeoning as the attack path's no-weapon fallback does, CMB-140, CMB-220); 24/24 in the Play pass 20261124T042054Z-play."
     },
     {
+      "type": "Tests.AI.AiConsumableChooserTests",
+      "needs": "either",
+      "skip": "",
+      "expectThrow": "",
+      "passed": 75,
+      "failed": 0,
+      "flakyFailures": 0,
+      "knownFailures": [],
+      "notes": "Batch 15 step 15 (added 2026-11-30, b15-potions; DC4, R11, R13, Q6 default; AI-009 narrowed): AiConsumableChooser, which replaced AIConsumableManager. Pure: the 40% drink threshold over maxima 1-60, the attacks of opportunity in expected hit points at batch 14's AoOCost prices, the drink and administer tests, the healing estimates (a potion of cure light wounds 5.5 at caster level 1, nothing for an undead or a construct, capped at the hit points lacking plus the nonlethal damage). Play mode only (skipped in the edit pass): spawned goblins drink at 40% and not above it, an incorporeal one is refused by the shared gate and the Use Item entry's reason and chooses no drink, a zombie drinks no cure potion, a goblin administers to an unconscious ally beside it (a stored potion with only its move action left, not a potion in hand without the full-round action), and gives one to an ally knocked out by nonlethal damage but not to a hurt one asleep by a spell; a creature limited to a single action picks no stored potion but drinks one in hand. 36/36 in the edit pass with all=true (20261130T210400Z-edit); 75/75 in the Play pass after the step's review (20261130T210435Z-play; 70 before it; see TESTING 3.2, batch 15 step 15)."
+    },
+    {
       "type": "Tests.AI.ManeuverChooserTests",
       "needs": "either",
       "skip": "",

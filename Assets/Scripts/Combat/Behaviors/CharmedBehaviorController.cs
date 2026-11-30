@@ -103,7 +103,9 @@ public sealed class CharmedBehaviorController
 
             // Then a healing potion, administered to an unconscious charmer (DMG p.229: a full-round action; ITM-070; delegated
             // RAW reading 2026-10-29: a conscious charmer drinks its own), moving next to the caster first if needed.
-            bool administers = caster.IsUnconscious && !caster.IsDead && HasHealingConsumable(actor);
+            // The chooser's potion for the charmer (batch 15 step 15): none when no potion heals it (a cure harms an undead
+            // charmer and does nothing to a construct, PHB p.215; R11), so the charmed creature does not walk over for nothing.
+            bool administers = caster.IsUnconscious && !caster.IsDead && AiConsumableChooser.BestHealingPotion(actor, caster.Stats, out _) >= 0;
             if (administers
                 && actor.GetMinimumDistanceToTarget(caster, chebyshev: true) > 1
                 && actor.Actions.HasStandardAction
@@ -192,19 +194,19 @@ public sealed class CharmedBehaviorController
     /// A charmed creature's potion for its unconscious charmer (batch 13 step 14, D7, ITM-070), through the catalog's item
     /// entries that PCs and NPCs share (RunAIAction): it retrieves the potion when it is not in hand (a move action that
     /// provokes, PHB p.141) and administers it when a full-round action is left (DMG p.229: a full-round action that
-    /// provokes; the charmer, not the charmed creature, gets the effect; one potion of the stack is used). <paramref name="done"/>
-    /// gets true when it took either action.
+    /// provokes; the charmer, not the charmed creature, gets the effect; one potion of the stack is used). The potion is
+    /// the AI consumable chooser's best for the charmer (AiConsumableChooser.BestHealingPotion, batch 15 step 15).
+    /// <paramref name="done"/> gets true when it took either action.
     /// </summary>
     private static IEnumerator AdministerHealingPotion(GameManager gameManager, CharacterController actor, CharacterController caster,
         System.Action<bool> done)
     {
         bool acted = false;
-        int index = FindHealingConsumable(actor);
-        Inventory inventory = actor.InventoryComp != null ? actor.InventoryComp.CharacterInventory : null;
         // A healing potion's positive energy would harm an undead charmer and does nothing to a construct (PHB p.215; R11,
-        // batch 15 step 13): the charmed creature gives it none.
-        if (caster == null || index < 0 || inventory == null || actor.GetMinimumDistanceToTarget(caster, chebyshev: true) > 1
-            || SpellDiceRules.PositiveEnergyOutcome(caster.Stats) != SpellEnergyOutcome.Normal)
+        // batch 15 step 13): the chooser finds no potion for it, so the charmed creature gives it none.
+        int index = caster != null ? AiConsumableChooser.BestHealingPotion(actor, caster.Stats, out _) : -1;
+        Inventory inventory = actor.InventoryComp != null ? actor.InventoryComp.CharacterInventory : null;
+        if (caster == null || index < 0 || inventory == null || actor.GetMinimumDistanceToTarget(caster, chebyshev: true) > 1)
         {
             done(false);
             yield break;
@@ -238,61 +240,6 @@ public sealed class CharmedBehaviorController
         }
 
         done(acted);
-    }
-
-    /// <summary>The pack index of <paramref name="actor"/>'s first healing potion, or -1.</summary>
-    private static int FindHealingConsumable(CharacterController actor)
-    {
-        InventoryComponent invComp = actor != null ? actor.InventoryComp : null;
-        Inventory inventory = invComp != null ? invComp.CharacterInventory : null;
-        if (inventory == null || inventory.GeneralSlots == null)
-            return -1;
-        for (int i = 0; i < inventory.GeneralSlots.Length; i++)
-            if (IsHealingConsumable(inventory.GeneralSlots[i]))
-                return i;
-        return -1;
-    }
-
-    private static bool HasHealingConsumable(CharacterController actor)
-    {
-        InventoryComponent invComp = actor != null ? actor.InventoryComp : null;
-        Inventory inventory = invComp != null ? invComp.CharacterInventory : null;
-        if (inventory == null || inventory.GeneralSlots == null)
-            return false;
-
-        for (int i = 0; i < inventory.GeneralSlots.Length; i++)
-        {
-            if (IsHealingConsumable(inventory.GeneralSlots[i]))
-                return true;
-        }
-
-        return false;
-    }
-
-    private static bool IsHealingConsumable(ItemData item)
-    {
-        if (item == null || !item.IsConsumable)
-            return false;
-
-        // A potion only: only a potion or oil can be administered to an unconscious creature (DMG p.229); a scroll, wand
-        // or staff is the user's own spell completion or spell trigger use (DMG p.213).
-        if (item.IsScroll || item.IsWand || item.IsStaff)
-            return false;
-
-        if (item.ConsumableEffect == ConsumableEffectType.HealHP)
-            return true;
-
-        if (item.HealAmount > 0 || (item.HealDiceCount > 0 && item.HealDiceSides > 0))
-            return true;
-
-        if (item.ConsumableEffect == ConsumableEffectType.SpellEffect)
-        {
-            string spellName = item.ConsumableSpellName;
-            return !string.IsNullOrWhiteSpace(spellName)
-                && spellName.ToLowerInvariant().Contains("cure");
-        }
-
-        return false;
     }
 
     private static bool TryFindCellAdjacentToCaster(GameManager gameManager, CharacterController actor, CharacterController caster, out Vector2Int destination)

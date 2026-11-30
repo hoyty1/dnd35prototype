@@ -267,9 +267,9 @@ Assets/Scripts/
   _Core/ (23)            GameManager.cs + 16 GameManager.*.cs partials (ScenarioHarness is editor-only),
                          SceneBootstrap, GameEventSystem, ScenarioHooks, GameSettings, GameConstants, PlaneType
     Commands/ (3)        dormant command pattern
-  AI/ (16)               AISpellcastingStrategist, AiAttackGuard, AiLegal, AiOutOfReach, AiRangeRules (batch 15 step 2: a fixed-range profile's preferred range, AI-038), AiWeaponFallback, LastKnownPositionTracker, SpellCategoryClassifier,
+  AI/ (15)               AISpellcastingStrategist, AiAttackGuard, AiLegal, AiOutOfReach, AiRangeRules (batch 15 step 2: a fixed-range profile's preferred range, AI-038), AiWeaponFallback, LastKnownPositionTracker, SpellCategoryClassifier,
                          AIProfile base, NaturalAttackChoice, AiManeuverChooser (batch 14 step 9: the maneuver scorer), AiDamageMemory (batch 14 step 2: who hurt a creature since its previous turn started),
-                         AIConsumableManager, AIBehaviorData,
+                         AIBehaviorData,
                          SpellcasterAIBehaviorData, NPCTemplateAIConfigurator
     Debug/ (2)           AiDecisionTimer and AiDecisionTrace (batch 14 step 1, global namespace): the decision-time measurement and decision trace, editor and development builds only, outside every trace hash
     Knowledge/ (7)       target facts for AI scoring (batch 13 step 7, namespace DND35.AI.Knowledge): KnowledgeTypes (FactKey, KnowledgeLevel, WoundBand, FactValue; batch 14 step 2 added 16 keys), KnowledgeService (ITargetView, IKnowledgeProvider, OmniscientKnowledgeProvider), KnowledgeFacts, FactQuery, AIControlFlags, CognitionTier (batch 14 step 3: Mindless to Brilliant from Intelligence), KnowledgeLegacyAttribute (batch 14 step 8: marks code that still reads a creature's true state until batch 17; documentation only)
@@ -278,6 +278,7 @@ Assets/Scripts/
     Spellcasting/ (7)    AiConversionPlanner, AiMetamagicPlanner, AreaAimSearch, AiCastDecider (the NPC cast's choices, batch 11), AiCastChoiceHeuristics (its energy, shield and weapon picks, step 22), AiSpellCandidates (the ordered retries, step 22), SpellScoreTerms (batch 15 step 12: a spell score's named terms for the decision trace)
     Profiles/ (20)       AIProfile subclasses (namespace DND35.AI.Profiles)
     Custom/ (1)          unreferenced example profile
+    Consumables/ (1)     AiConsumableChooser (batch 15 step 15, global namespace, stateless): the AI's healing-potion choice (DC4: drink at 40% or less, administer to an unconscious ally beside it), run through the use-item entry; it replaced AIConsumableManager
   Character/
     Controller/ (2)      CharacterController (16,387 lines, not partial), CharacterEquipment
     Stats/ (11)          CharacterStats, Alignment, HPState, conditions/tags

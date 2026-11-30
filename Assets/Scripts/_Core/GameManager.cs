@@ -4568,8 +4568,13 @@ public partial class GameManager : MonoBehaviour
     }
 
     /// <summary>
-    /// Why <paramref name="actor"/> cannot handle items at all now, or null: pinned (PHB p.156) or in a wild shape whose
-    /// gear is melded into the form (PHB p.197; CHR-020). No action is tested here (<see cref="CanUseItemManipulationAction"/>).
+    /// Why <paramref name="actor"/> cannot handle items at all now, or null: pinned (PHB p.156), in a wild shape whose
+    /// gear is melded into the form (PHB p.197; CHR-020), or incorporeal (batch 15 step 15: an incorporeal creature cannot
+    /// manipulate objects, DMG p.295, and cannot drink a potion or apply an oil, DMG p.229; its own gear is not exempt,
+    /// delegated RAW reading 2026-11-30, RULES_COVERAGE 4.1). The PC's Use Item button and the use-item and retrieve-item
+    /// entries (GetUseItemDisabledReason, CanUseItemManipulationAction), the draw, sheathe, ready-shield and pick-up entries,
+    /// AiWeaponFallback and the AI's consumable chooser read it; dropping an item does not (GetDropEquippedItemDisabledReason).
+    /// No action is tested here (<see cref="CanUseItemManipulationAction"/>).
     /// </summary>
     internal static string ItemManipulationConditionRefusal(CharacterController actor)
     {
@@ -4579,6 +4584,8 @@ public partial class GameManager : MonoBehaviour
             return "Pinned creatures cannot manipulate items; only grapple escape actions are allowed.";
         if (!WildShapeRules.CanManipulateItems(actor.Stats))
             return "In animal form (Wild Shape): the gear is melded into the form.";
+        if (actor.IsIncorporeal)
+            return "Incorporeal creatures cannot manipulate objects or drink potions (DMG p.229, p.295).";
         return null;
     }
 
