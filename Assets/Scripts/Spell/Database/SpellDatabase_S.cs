@@ -566,7 +566,11 @@ public static partial class SpellDatabase
                     Description = "Turns earth/stone into mud/sand creating difficult terrain. 10-ft square/level. Instantaneous. PHB p.280",
                     SpellLevel = 2,
                     School = "Transmutation",
-                    ClassList = new string[] { "Cleric" },
+                    // PHB p.280: Drd 2, Earth 2 (SPL-105) (batch 15 step 4).
+                    AvailableFor = new List<SpellAvailability>
+                    {
+                        new SpellAvailability("Druid", 2)
+                    },
                     TargetType = SpellTargetType.Area,
                     RangeCategory = SpellRangeCategory.Close,
                     AreaRadius = 3,

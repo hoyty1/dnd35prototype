@@ -47,9 +47,13 @@ public static partial class SpellDatabase
                     SpellId = SpellNames.PRODUCE_FLAME,
                     Name = "Produce Flame",
                     Description = "Conjures flame: 1d6 + min(CL,5) fire damage as melee touch or ranged touch (120 ft). Duration 1 min/level. PHB p.265",
-                    SpellLevel = 2,
+                    SpellLevel = 1,
                     School = "Evocation",
-                    ClassList = new string[] { "Cleric" },
+                    // PHB p.265: Drd 1, Fire 2 (SPL-105; the Fire domain entry comes from DomainDatabase) (batch 15 step 4).
+                    AvailableFor = new List<SpellAvailability>
+                    {
+                        new SpellAvailability("Druid", 1)
+                    },
                     TargetType = SpellTargetType.SingleEnemy,
                     RangeSquares = 24,
                     EffectType = SpellEffectType.Damage,
@@ -456,7 +460,13 @@ public static partial class SpellDatabase
                         + "Willing creatures are transported automatically. Unwilling targets get a Will save to negate. "
                         + "For combat purposes, target is removed from the battlefield. SR: Yes. PHB p.262",
                     SpellLevel = 7, School = "Conjuration",
-                    ClassList = new[] { "Cleric", "Wizard", "Sorcerer" },
+                    // PHB p.262: Clr 5, Sor/Wiz 7 (SPL-100) (batch 15 step 4).
+                    AvailableFor = new List<SpellAvailability>
+                    {
+                        new SpellAvailability("Cleric", 5),
+                        new SpellAvailability("Wizard", 7),
+                        new SpellAvailability("Sorcerer", 7)
+                    },
                     TargetType = SpellTargetType.SingleEnemy,
                     RangeCategory = SpellRangeCategory.Touch,
                     IsTouch = true,

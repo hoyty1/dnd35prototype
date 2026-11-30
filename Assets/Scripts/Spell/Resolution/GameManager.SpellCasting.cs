@@ -74,7 +74,7 @@ public partial class GameManager
             bool spentSpontaneous = !string.IsNullOrEmpty(spontaneousSacrificedSpellId)
                 ? spellComp.SpontaneousCastFromSpecificSpell(spontaneousSacrificedSpellId, hasMetamagicApplied ? slotLevelToConsume : spontaneousLevel)
                 : hasMetamagicApplied
-                    ? spellComp.SpontaneousCastFromSlot(spell.SpellLevel, metamagic)
+                    ? spellComp.SpontaneousCastFromSlot(SpellcastingComponent.SpellLevelForClass(spell, "Cleric"), metamagic) // R5
                     : spellComp.SpontaneousCastFromSlot(spontaneousLevel);
             MarkCastSpend(spellComp, spell, spentSpontaneous ? "spontaneous-slot" : "not-spent");
             return spentSpontaneous;

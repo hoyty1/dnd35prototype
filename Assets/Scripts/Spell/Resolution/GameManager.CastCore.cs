@@ -414,7 +414,7 @@ public partial class GameManager
         {
             bool withMetamagic = req.Metamagic != null && req.Metamagic.HasAnyMetamagic;
             return withMetamagic
-                ? spellComp.CanSpontaneousCast(req.Spell.SpellLevel, req.Metamagic)
+                ? spellComp.CanSpontaneousCast(SpellcastingComponent.SpellLevelForClass(req.Spell, "Cleric"), req.Metamagic) // R5
                 : spellComp.CanSpontaneousCast(req.Source.ConversionLevel);
         }
         return spellComp.CanCastWithMetamagic(req.Spell, req.Metamagic);
@@ -1043,14 +1043,18 @@ public partial class GameManager
         // converted spell spends the sacrificed spell too (PHB p.32, p.141; batch 11 step 14, SPL-154).
         bool isSpontaneous = !isDeliveringHeldCharge && sourceKind == CastSourceKind.SpontaneousConversion;
 
-        // The slot to spend; 0-level spells spend a slot too (SPL-138).
-        int slotLevelToConsume = spell.SpellLevel;
+        // The slot to spend; 0-level spells spend a slot too (SPL-138). The spell's level is its casting class's (R5;
+        // batch 15 step 4, SPL-008): a conversion's cure spell its cleric level.
+        int castingLevel = sourceKind == CastSourceKind.SpontaneousConversion
+            ? SpellcastingComponent.SpellLevelForClass(spell, "Cleric")
+            : spellComp.GetCastingSpellLevel(spell);
+        int slotLevelToConsume = castingLevel;
         bool hasMetamagicApplied = metamagic != null && metamagic.HasAnyMetamagic;
         if (hasMetamagicApplied)
         {
-            slotLevelToConsume = metamagic.GetEffectiveSpellLevel(spell.SpellLevel);
+            slotLevelToConsume = metamagic.GetEffectiveSpellLevel(castingLevel);
             Debug.Log($"[GameManager] Metamagic: consuming level {slotLevelToConsume} slot " +
-                      $"(base {spell.SpellLevel} + {slotLevelToConsume - spell.SpellLevel} metamagic)");
+                      $"(base {castingLevel} + {slotLevelToConsume - castingLevel} metamagic)");
         }
         ctx.HasMetamagicApplied = hasMetamagicApplied;
         ctx.SlotLevelToConsume = slotLevelToConsume;

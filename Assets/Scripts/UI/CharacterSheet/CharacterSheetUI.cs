@@ -1479,7 +1479,7 @@ public class CharacterSheetUI : MonoBehaviour
             foreach (var spell in spellsAtLevel)
             {
                 bool isKnown = isSpontaneous
-                    ? spellComp.SpontaneousData.IsSpellKnown(spell.SpellId, spell.SpellLevel)
+                    ? spellComp.SpontaneousData.IsSpellKnownAtAnyLevel(spell.SpellId)
                     : (spellComp.PreparedSpells != null && spellComp.PreparedSpells.Contains(spell));
                 bool canCast = spellComp.CanCastSpell(spell);
 

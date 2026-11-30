@@ -2186,7 +2186,7 @@ public class AIService : MonoBehaviour
         if (!grappling)
         {
             SpellData otherSpell = SelectSpell(npc, target);
-            otherSpellLevel = otherSpell != null ? otherSpell.SpellLevel : -1;
+            otherSpellLevel = otherSpell != null && npc.Spellcasting != null ? npc.Spellcasting.GetCastingSpellLevel(otherSpell) : otherSpell != null ? otherSpell.SpellLevel : -1; // R5
             canAttackNow = false;
             for (int i = 0; i < all.Count && !canAttackNow; i++)
             {

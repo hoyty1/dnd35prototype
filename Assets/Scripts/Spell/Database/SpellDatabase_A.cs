@@ -34,8 +34,13 @@ public static partial class SpellDatabase
                     SpellId = SpellNames.ACID_FOG,
                     Name = "Acid Fog",
                     Description = "Acidic vapors fill a 20-ft-radius spread. Creatures inside take a -2 attack penalty from obscuring fumes and corrosive air. No save. 1 round/level (prototype simplified).",
-                    SpellLevel = 2, School = "Conjuration",
-                    ClassList = new[] { "Wizard" },
+                    SpellLevel = 6, School = "Conjuration",
+                    // PHB p.196: Sor/Wiz 6 (SPL-099; Water 7 is a domain the game lacks) (batch 15 step 4).
+                    AvailableFor = new List<SpellAvailability>
+                    {
+                        new SpellAvailability("Wizard", 6),
+                        new SpellAvailability("Sorcerer", 6)
+                    },
                     TargetType = SpellTargetType.Area,
                     RangeSquares = 22,
                     AreaRadius = 4,

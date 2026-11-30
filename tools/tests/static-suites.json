@@ -2357,6 +2357,17 @@
       "flakyFailures": 0,
       "knownFailures": [],
       "notes": "Batch 15 step 3 (2026-11-30, CHR-117): CasterClassRegistry agrees with ICharacterClass.IsSpellcaster for every ClassRegistry class, gives each casting class its kind, key ability (R3), tradition, domains, specialist slots and conversion, and reads each class's own key score in a multiclass character (PHB p.59); 48/48 in the edit pass (all=true)."
+    },
+    {
+      "type": "Tests.Magic.SpellLevelForClassTests",
+      "needs": "either",
+      "skip": "",
+      "expectThrow": "",
+      "passed": 99,
+      "failed": 0,
+      "flakyFailures": 0,
+      "knownFailures": [],
+      "notes": "Batch 15 step 4 (2026-11-30, SPL-008, SPL-099, SPL-100, SPL-105): a spell's level is its casting class's (R5): a bard 7 knows and casts See Invisibility at 3rd, a sorcerer 8 Bestow Curse at 4th, a wizard 7 keeps Bestow Curse and Contagion at 4th; the class levels of Flame Strike, Acid Fog, Plane Shift, Heal, True Seeing and Mislead and the SPL-105 spells' druid, ranger and arcane entries (PHB chapter 11); the cleric 5 list without them, Magic Stone kept, Blindness/Deafness at 3rd; the druid 7 list; a lower spell in a higher slot accepted and cast from it, a higher one refused (R4, PHB p.178), an extended Magic Missile in a 3rd-level slot; the Quick Start cleric's Aid and wizard's Blur (DC9); after the review a Fireball in a 4th-level slot still cast after Int falls from 14 to 13 (the key score tests the prepared-as level, PHB p.178) and a Bless in a 2nd-level slot converted at 1st level by the PC and AI tests alike (PHB p.32); 99/99 (20261130T091831Z-play)."
     }
   ]
 }

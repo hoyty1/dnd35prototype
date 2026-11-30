@@ -151,8 +151,13 @@ public static partial class SpellDatabase
                     SpellId = SpellNames.FLAME_STRIKE,
                     Name = "Flame Strike",
                     Description = "A vertical column of divine fire deals 1d6/level damage (max 15d6). Reflex half. Damage is split between fire and divine power (prototype: fire/positive).",
-                    SpellLevel = 2, School = "Evocation",
-                    ClassList = new[] { "Cleric" },
+                    SpellLevel = 5, School = "Evocation",
+                    // PHB p.231: Clr 5, Drd 4 (SPL-099; Sun 5 and War 5 are domains the game lacks) (batch 15 step 4).
+                    AvailableFor = new List<SpellAvailability>
+                    {
+                        new SpellAvailability("Cleric", 5),
+                        new SpellAvailability("Druid", 4)
+                    },
                     TargetType = SpellTargetType.Area,
                     RangeCategory = SpellRangeCategory.Medium,
                     AreaRadius = 2,

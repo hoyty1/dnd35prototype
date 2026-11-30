@@ -159,9 +159,12 @@ namespace Tests.Magic
                 // 4th level too.
                 Assert(!known.Any(s => s.SpellId == SpellNames.CURE_CRITICAL_WOUNDS),
                     "Cleric 5's list has no 4th-level spell such as cure_critical_wounds (no 4th-level slot, PHB Table 3-6 p.31)");
-                Assert(known.All(s => s.SpellLevel == s.GetSpellLevelFor("Cleric")),
-                    "Every known cleric spell has its cleric level as its SpellLevel (per-class levels wait for SPL-008)",
-                    string.Join(", ", known.Where(s => s.SpellLevel != s.GetSpellLevelFor("Cleric")).Select(s => s.SpellId)));
+                // Batch 15 step 4 (SPL-008, R5): the list is chosen by each spell's cleric level, not SpellData.SpellLevel, so
+                // Blindness/Deafness (Clr 3, Sor/Wiz 2; PHB p.206) is a 3rd-level cleric spell the cleric 5 knows.
+                Assert(known.All(s => s.GetSpellLevelFor("Cleric") >= 0 && s.GetSpellLevelFor("Cleric") <= 3)
+                       && known.Any(s => s.SpellId == SpellNames.BLINDNESS_DEAFNESS),
+                    "Every known cleric spell is on the cleric list at 0-3rd level, Blindness/Deafness (Clr 3) included (R5, SPL-008)",
+                    string.Join(", ", known.Where(s => s.GetSpellLevelFor("Cleric") < 0 || s.GetSpellLevelFor("Cleric") > 3).Select(s => s.SpellId)));
                 Assert(!known.Any(s => s.SpellId == SpellNames.WALL_OF_FIRE), "Wall of Fire (Fire domain only) is not on the cleric list");
             }
             finally
@@ -283,7 +286,9 @@ namespace Tests.Magic
             {
                 sc = Create(ClericStats("Cleric5Auto", 5, 17, "Healing", "Protection"));
                 List<SpellSlot> third = Slots(sc, 3, false);
-                Assert(third.Count == 2 && third.All(s => s.HasSpell && s.PreparedSpell.SpellLevel == 3),
+                // Its cleric level (R5; batch 15 step 4, SPL-008): Bestow Curse (Clr 3, Sor/Wiz 4) and Blindness/Deafness
+                // (Clr 3, Sor/Wiz 2) are 3rd-level cleric spells whatever SpellData.SpellLevel says.
+                Assert(third.Count == 2 && third.All(s => s.HasSpell && s.PreparedSpell.GetSpellLevelFor("Cleric") == 3),
                     "Both regular 3rd-level slots hold a 3rd-level cleric spell",
                     string.Join(", ", third.Select(s => s.HasSpell ? s.PreparedSpell.SpellId : "empty")));
                 List<SpellSlot> domain3 = Slots(sc, 3, true);

@@ -64,16 +64,19 @@ public static class AiMetamagicPlanner
     /// strategist's readers take, as on a prepared metamagic slot's spell), with the adjusted level in
     /// EffectiveSpellLevel. Its metamagic's changes are not applied: the cast's request applies them to its own clone.
     /// </summary>
-    public static SpellData CandidateFor(SpellData spell, MetamagicData metamagic)
+    /// <param name="baseLevel">The spell's level for the caster's class (R5; batch 15 step 4, SPL-008: the level its
+    /// class knows it at); SpellData.SpellLevel when negative.</param>
+    public static SpellData CandidateFor(SpellData spell, MetamagicData metamagic, int baseLevel = -1)
     {
         if (spell == null || metamagic == null || !metamagic.HasAnyMetamagic)
             return spell;
+        int level = baseLevel >= 0 ? baseLevel : spell.SpellLevel;
         SpellData candidate = spell.Clone();
         MetamagicData chosen = metamagic.Clone();
         candidate.AiChosenMetamagic = chosen;
         candidate.MetamagicDataRef = chosen;
-        candidate.BaseSpellLevel = spell.SpellLevel;
-        candidate.EffectiveSpellLevel = chosen.GetEffectiveSpellLevel(spell.SpellLevel);
+        candidate.BaseSpellLevel = level;
+        candidate.EffectiveSpellLevel = chosen.GetEffectiveSpellLevel(level);
         candidate.AppliedMetamagics = new List<MetamagicFeatId>(chosen.AppliedMetamagic);
         return candidate;
     }
@@ -113,7 +116,7 @@ public static class AiMetamagicPlanner
                 CastSource source = SpellCastRequest.AiSourceFor(caster, spell);
                 foreach (MetamagicFeatId feat in feats)
                 {
-                    foreach (MetamagicData option in OptionsFor(feat, spell, sc))
+                    foreach (MetamagicData option in OptionsFor(feat, spell, sc, knownLevel))
                     {
                         if (MetamagicSystem.ValidateMetamagicApplication(spell, option, caster.Stats, source) != null)
                             continue;
@@ -121,7 +124,7 @@ public static class AiMetamagicPlanner
                             continue;
                         if (!CouldMatter(feat, caster, spell, option, all))
                             continue;
-                        result.Add(CandidateFor(spell, option));
+                        result.Add(CandidateFor(spell, option, knownLevel));
                         if (result.Count >= MaxSpontaneousCandidates)
                             return result;
                     }
@@ -136,13 +139,13 @@ public static class AiMetamagicPlanner
     /// with a spell per day left (the best save DC), and, with a globe on the field, the lowest level with a spell per day
     /// left that gets through every globe (PHB p.236, p.95). The levels between add only a smaller DC for the same costs.
     /// </summary>
-    private static IEnumerable<MetamagicData> OptionsFor(MetamagicFeatId feat, SpellData spell, SpellcastingComponent sc)
+    private static IEnumerable<MetamagicData> OptionsFor(MetamagicFeatId feat, SpellData spell, SpellcastingComponent sc, int baseLevel)
     {
         if (feat == MetamagicFeatId.HeightenSpell)
         {
             int top = Mathf.Min(MetamagicSystem.MaxSpellLevel, sc.SpontaneousData.GetHighestCastableLevel());
             int highest = -1;
-            for (int level = top; level > spell.SpellLevel; level--)
+            for (int level = top; level > baseLevel; level--) // the level its class knows it at (R5)
             {
                 if (sc.HasSlotAtLevel(level)) // a spell per day the key score reaches (R2, CHR-116)
                 {
@@ -154,9 +157,9 @@ public static class AiMetamagicPlanner
                 yield break;
             int throughGlobes = -1;
             int globeBlocks = HighestGlobeBlockedLevel();
-            if (globeBlocks >= spell.SpellLevel)
+            if (globeBlocks >= baseLevel)
             {
-                for (int level = Mathf.Max(spell.SpellLevel + 1, globeBlocks + 1); level < highest; level++)
+                for (int level = Mathf.Max(baseLevel + 1, globeBlocks + 1); level < highest; level++)
                 {
                     if (sc.HasSlotAtLevel(level)) // a spell per day the key score reaches (R2, CHR-116)
                     {
@@ -235,6 +238,10 @@ public static class AiMetamagicPlanner
 
         CastSource source = SpellCastRequest.AiSourceFor(caster, spell);
         int casterLevel = SpellDiceRules.CasterLevelFor(caster.Stats, spell);
+        // The spell's level for the caster's class (R5): a candidate carries it (CandidateFor), else the caster's level.
+        int baseLevel = spell.MetamagicDataRef != null && spell.BaseSpellLevel >= 0 && spell.EffectiveSpellLevel > 0
+            ? spell.BaseSpellLevel
+            : caster.Spellcasting != null ? caster.Spellcasting.GetCastingSpellLevel(spell) : spell.SpellLevel;
         float value = 0f;
 
         if (metamagic.Has(MetamagicFeatId.EmpowerSpell) || metamagic.Has(MetamagicFeatId.MaximizeSpell))
@@ -251,9 +258,9 @@ public static class AiMetamagicPlanner
             }
         }
 
-        if (metamagic.Has(MetamagicFeatId.HeightenSpell) && metamagic.HeightenToLevel > spell.SpellLevel)
+        if (metamagic.Has(MetamagicFeatId.HeightenSpell) && metamagic.HeightenToLevel > baseLevel)
         {
-            int dcGain = metamagic.HeightenToLevel - spell.SpellLevel;
+            int dcGain = metamagic.HeightenToLevel - baseLevel;
             if (spell.AllowsSavingThrow && AISpellcastingStrategist.IsEnemyTargetedSpell(spell))
                 value += HeightenDcValue * dcGain * Mathf.Max(1, Reach(spell, placement));
             if (placement == null && target != null && TeamUtility.IsEnemy(caster, target)
@@ -269,7 +276,7 @@ public static class AiMetamagicPlanner
         // that takes less. A prepared metamagic slot was paid for when it was prepared.
         if (source != null && source.IsSpontaneous)
         {
-            value -= SlotLevelCost * metamagic.GetFeatOnlyLevelAdjustment(spell.SpellLevel);
+            value -= SlotLevelCost * metamagic.GetFeatOnlyLevelAdjustment(baseLevel);
             if (CastActionRules.CastingAction(spell, metamagic, source) == CastActionCost.FullRound
                 && CastActionRules.CastingAction(spell, null, source) != CastActionCost.FullRound)
                 value -= FullRoundCost;

@@ -3151,7 +3151,8 @@ public class CombatUI : MonoBehaviour
         titleText.color = new Color(1f, 0.85f, 0.4f);
         titleText.alignment = TextAnchor.MiddleCenter;
         titleText.fontStyle = FontStyle.Bold;
-        titleText.text = $"⚡ METAMAGIC — {spell.Name} (Lv {spell.SpellLevel}) ⚡";
+        // The level the panel computes from (R5): a bard's See Invisibility is Lv 3, a conversion's cure its cleric level.
+        titleText.text = $"⚡ METAMAGIC — {spell.Name} (Lv {MetamagicPanelBaseLevel(spellComp, spell)}) ⚡";
 
         // Info text: shows current effective level and slot cost
         GameObject infoObj = new GameObject("InfoText");
@@ -3240,7 +3241,7 @@ public class CombatUI : MonoBehaviour
 
             // Check if caster has a slot at the effective level (a spell per day for a sorcerer or bard, a convertible
             // prepared spell for a cleric's conversion; batch 11 step 21, SPL-040, SPL-148)
-            int effectiveLevel = _tempMetamagic.GetEffectiveSpellLevel(capturedSpell2.SpellLevel);
+            int effectiveLevel = _tempMetamagic.GetEffectiveSpellLevel(MetamagicPanelBaseLevel(capturedComp, capturedSpell2));
             if (!MetamagicPanelHasSlot(capturedComp, effectiveLevel))
             {
                 Debug.Log($"[Metamagic] No slot available at level {effectiveLevel}!");
@@ -3301,10 +3302,11 @@ public class CombatUI : MonoBehaviour
         int maxLevel = Mathf.Min(MetamagicSystem.MaxSpellLevel, MetamagicPanelHighestSlotLevel(spellComp));
         if (!_tempMetamagic.Has(MetamagicFeatId.HeightenSpell))
         {
-            if (spell.SpellLevel + 1 > maxLevel)
+            int baseLevel = MetamagicPanelBaseLevel(spellComp, spell);
+            if (baseLevel + 1 > maxLevel)
                 return;
             _tempMetamagic.AppliedMetamagic.Add(MetamagicFeatId.HeightenSpell);
-            _tempMetamagic.HeightenToLevel = spell.SpellLevel + 1;
+            _tempMetamagic.HeightenToLevel = baseLevel + 1;
         }
         else if (_tempMetamagic.HeightenToLevel < maxLevel)
         {
@@ -3437,6 +3439,20 @@ public class CombatUI : MonoBehaviour
     /// conversion chosen with the Convert button, or a spell the shared slot rule gives a spontaneous slot
     /// (CastSource.SlotKindFor); the same source GameManager.BuildSpellMenuCastSource gives the cast (CastSource.IsSpontaneous).
     /// </summary>
+    /// <summary>
+    /// The spell's level the metamagic panel adds to (R5; batch 15 step 4, SPL-008): a cleric's conversion its cleric level,
+    /// any other cast its level for the caster's casting class (SpellcastingComponent.GetCastingSpellLevel, the level the
+    /// cast core's Cost stage spends from).
+    /// </summary>
+    private int MetamagicPanelBaseLevel(SpellcastingComponent spellComp, SpellData spell)
+    {
+        if (spell == null)
+            return 0;
+        if (_isSpontaneousCast)
+            return SpellcastingComponent.SpellLevelForClass(spell, "Cleric");
+        return spellComp != null ? spellComp.GetCastingSpellLevel(spell) : spell.SpellLevel;
+    }
+
     private bool MetamagicPanelCastIsSpontaneous(SpellcastingComponent spellComp, SpellData spell)
     {
         return _isSpontaneousCast || CastSource.SlotKindFor(spellComp, spell) == CastSourceKind.SpontaneousSlot;
@@ -3446,7 +3462,7 @@ public class CombatUI : MonoBehaviour
     {
         if (_metamagicInfoText == null) return;
 
-        int baseLvl = spell.SpellLevel;
+        int baseLvl = MetamagicPanelBaseLevel(spellComp, spell);
         int effectiveLvl = _tempMetamagic.GetEffectiveSpellLevel(baseLvl);
         bool hasSlot = MetamagicPanelHasSlot(spellComp, effectiveLvl);
         int maxSlot = MetamagicPanelHighestSlotLevel(spellComp);

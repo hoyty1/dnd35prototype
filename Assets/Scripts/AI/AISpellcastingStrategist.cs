@@ -793,7 +793,8 @@ public static class AISpellcastingStrategist
         if (spell == null || caster == null || spellcasting == null) return 0f;
 
         float score = 0f;
-        int spellLevel = spell.SpellLevel;
+        // The spell's level for the caster's casting class (R5; batch 15 step 4, SPL-008), for it and every castable spell.
+        int spellLevel = spellcasting.GetCastingSpellLevel(spell);
 
         // Count remaining slots at this level
         List<SpellData> allCastable = spellcasting.GetCastablePreparedSpells();
@@ -806,7 +807,7 @@ public static class AISpellcastingStrategist
                 if (allCastable[i] != null)
                 {
                     totalSlots++;
-                    if (allCastable[i].SpellLevel == spellLevel)
+                    if (spellcasting.GetCastingSpellLevel(allCastable[i]) == spellLevel)
                         slotsAtLevel++;
                 }
             }

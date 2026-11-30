@@ -31,7 +31,11 @@ public static partial class SpellDatabase
                     Description = "Heats metal equipment: escalating fire damage over 7 rounds (0/1d4/2d4/2d4/2d4/1d4/0). Will negates (object). PHB p.236",
                     SpellLevel = 2,
                     School = "Transmutation",
-                    ClassList = new string[] { "Cleric" },
+                    // PHB p.239: Drd 2, Sun 2 (SPL-105; the Sun domain entry comes from DomainDatabase) (batch 15 step 4).
+                    AvailableFor = new List<SpellAvailability>
+                    {
+                        new SpellAvailability("Druid", 2)
+                    },
                     TargetType = SpellTargetType.SingleEnemy,
                     RangeCategory = SpellRangeCategory.Close,
                     EffectType = SpellEffectType.Damage,
@@ -165,7 +169,12 @@ public static partial class SpellDatabase
                     Description = "Paralyzes one animal for 1 round/level. Will negates; new save each round with cumulative +2 bonus. PHB p.241",
                     SpellLevel = 2,
                     School = "Enchantment",
-                    ClassList = new string[] { "Cleric" },
+                    // PHB p.241: Animal 2, Drd 2, Rgr 2 (SPL-105) (batch 15 step 4).
+                    AvailableFor = new List<SpellAvailability>
+                    {
+                        new SpellAvailability("Druid", 2),
+                        new SpellAvailability("Ranger", 2)
+                    },
                     TargetType = SpellTargetType.SingleEnemy,
                     RangeCategory = SpellRangeCategory.Medium,
                     EffectType = SpellEffectType.Debuff,
@@ -545,7 +554,12 @@ public static partial class SpellDatabase
                     Name = "Heal",
                     Description = "Conjuration (Healing). Heals 10 HP/CL (max 150). Cures: ability damage, blinded, confused, dazed, dazzled, deafened, diseased, exhausted, fatigued, feebleminded, insanity, nauseated, sickened, stunned, poisoned. Does NOT cure negative levels. Against an undead creature it acts like harm: 10 damage/CL (max 150), Will half, and a successful save cannot take it below 1 hp. PHB p.239",
                     SpellLevel = 6, School = "Conjuration",
-                    ClassList = new[] { "Cleric", "Druid" },
+                    // PHB p.239: Clr 6, Drd 7, Healing 6 (SPL-100) (batch 15 step 4).
+                    AvailableFor = new List<SpellAvailability>
+                    {
+                        new SpellAvailability("Cleric", 6),
+                        new SpellAvailability("Druid", 7)
+                    },
                     TargetType = SpellTargetType.SingleAlly,
                     RangeCategory = SpellRangeCategory.Touch,
                     IsTouch = true,

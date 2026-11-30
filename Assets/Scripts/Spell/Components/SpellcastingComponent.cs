@@ -715,7 +715,8 @@ public class SpellcastingComponent : MonoBehaviour
             foreach (string spellId in SelectedSpellIds)
             {
                 SpellData spell = SpellDatabase.GetSpell(spellId);
-                if (spell == null || !spell.IsAvailableFor("Wizard", spell.SpellLevel))
+                // On the Sor/Wiz list at any level (R5): Bestow Curse (Sor/Wiz 4, Clr 3) is a wizard spell (SPL-008).
+                if (spell == null || !IsOnClassList(spell, "Wizard"))
                     continue;
 
                 AddKnownSpellForClass(className, spell);
@@ -768,7 +769,7 @@ public class SpellcastingComponent : MonoBehaviour
             foreach (string spellId in SelectedSpellIds)
             {
                 SpellData spell = SpellDatabase.GetSpell(spellId);
-                if (spell != null && spell.SpellLevel == 0 && spell.IsAvailableFor("Cleric", spell.SpellLevel))
+                if (spell != null && spell.IsAvailableFor("Cleric", 0))
                 {
                     AddKnownSpellForClass(className, spell);
                     loadedOrisons++;
@@ -783,14 +784,14 @@ public class SpellcastingComponent : MonoBehaviour
         }
 
         // A cleric may prepare any spell of the cleric list (PHB p.32), so the whole list of every level of the slot
-        // table is available, not only 1st and 2nd (CRE-062, SPL-041). A spell whose cleric level differs from its
-        // base SpellLevel (Blindness/Deafness, Clr 3) is left out until slots read per-class levels (SPL-008), so that
-        // it is never prepared in a slot of its base level.
+        // table is available, not only 1st and 2nd (CRE-062, SPL-041). Each spell at its cleric level (R5; batch 15
+        // step 4, SPL-008): Blindness/Deafness (Sor/Wiz 2, Clr 3) is known from the 3rd-level list and prepared in a
+        // 3rd-level slot, since slots read the cleric level.
         for (int spellLevel = 1; spellLevel < slots.Length; spellLevel++)
         {
             foreach (SpellData spell in SpellDatabase.GetSpellsForClassAtLevel("Cleric", spellLevel))
             {
-                if (spell != null && spell.SpellLevel == spellLevel)
+                if (spell != null)
                     AddKnownSpellForClass(className, spell);
             }
         }
@@ -824,14 +825,13 @@ public class SpellcastingComponent : MonoBehaviour
             foreach (SpellData spell in SpellDatabase.GetSpellsForClassAtLevel("Druid", 1)) AddKnownSpellForClass(className, spell);
             foreach (SpellData spell in SpellDatabase.GetSpellsForClassAtLevel("Druid", 2)) AddKnownSpellForClass(className, spell);
             // A druid may prepare any spell of the druid list of a level she can cast (PHB p.35), so the list of every
-            // higher level of her slot table is available too (batch 15 step 3, SPL-041; the cleric's rule since CRE-062).
-            // A spell whose druid level differs from its base SpellLevel is left out above 2nd until slots read per-class
-            // levels (SPL-008, batch 15 step 4), so it is never prepared in a slot of its base level.
+            // higher level of her slot table is available too (batch 15 step 3, SPL-041; the cleric's rule since CRE-062),
+            // each spell at its druid level (R5; batch 15 step 4, SPL-008): Flame Strike is a druid's 4th-level spell.
             for (int spellLevel = 3; spellLevel < slots.Length; spellLevel++)
             {
                 foreach (SpellData spell in SpellDatabase.GetSpellsForClassAtLevel("Druid", spellLevel))
                 {
-                    if (spell != null && spell.SpellLevel == spellLevel)
+                    if (spell != null)
                         AddKnownSpellForClass(className, spell);
                 }
             }
@@ -1156,10 +1156,6 @@ public class SpellcastingComponent : MonoBehaviour
 
         for (int level = 0; level < SlotsMax.Length; level++)
         {
-            List<SpellData> spellsAtLevel = KnownSpells
-                .Where(s => s != null && s.SpellLevel == level)
-                .ToList();
-
             List<SpellData> domainSpellsAtLevel = GetAvailableDomainSpells(level);
 
             int nextRegularSpellIndex = 0;
@@ -1177,6 +1173,12 @@ public class SpellcastingComponent : MonoBehaviour
                     continue;
                 }
 
+                // Each slot from its own class's spells of its level (R5) that the slot rule accepts (IsValidSpellForSlot:
+                // the class list, a specialist slot's school), so a multiclass caster's wizard slot never takes a
+                // cleric-only spell or Bestow Curse at its cleric level (batch 15 step 4 review).
+                List<SpellData> spellsAtLevel = KnownSpells
+                    .Where(s => s != null && SpellLevelForClass(s, slot.CasterClassName) == level && CanPrepareInSlot(s, slot))
+                    .ToList();
                 if (spellsAtLevel.Count == 0)
                     continue;
 
@@ -1240,6 +1242,13 @@ public class SpellcastingComponent : MonoBehaviour
             {
                 Debug.LogWarning($"[Spellcasting] Ignored invalid prepared spell '{spellId}' for slot index {i}.");
             }
+            else if (SpellSlots[i] != null && !SpellSlots[i].IsDomainSlot
+                     && SpellLevelForClass(spell, SpellSlots[i].CasterClassName) < SpellSlots[i].Level)
+            {
+                // Legal (R4, PHB p.178), but in a positional list (SPL-015) almost always a shifted entry: say so.
+                Debug.LogWarning($"[Spellcasting] Prepared spell '{spellId}' (level {SpellLevelForClass(spell, SpellSlots[i].CasterClassName)}) " +
+                                 $"sits in a level {SpellSlots[i].Level} slot (index {i}): a lower spell in a higher slot, or a shifted list (SPL-015).");
+            }
         }
     }
 
@@ -1262,7 +1271,8 @@ public class SpellcastingComponent : MonoBehaviour
             var regularSlotsAtLevel = slotsAtLevel.Where(s => s != null && !s.IsSpecialistSlot).ToList();
             var specialistSlotsAtLevel = slotsAtLevel.Where(s => s != null && s.IsSpecialistSlot).ToList();
 
-            var spellsAtLevel = classKnown.Where(s => s.SpellLevel == level).ToList();
+            // Each spell at its wizard level (R5; SPL-008).
+            var spellsAtLevel = classKnown.Where(s => s != null && SpellLevelForClass(s, className) == level).ToList();
 
             // Auto-prepare regular slots
             if (spellsAtLevel.Count == 0)
@@ -1324,7 +1334,7 @@ public class SpellcastingComponent : MonoBehaviour
             var regularSlotsAtLevel = slotsAtLevel.Where(s => s != null && !s.IsDomainSlot).ToList();
             var domainSlotsAtLevel = slotsAtLevel.Where(s => s != null && s.IsDomainSlot).ToList();
 
-            var spellsAtLevel = classKnown.Where(s => s != null && s.SpellLevel == level).ToList();
+            var spellsAtLevel = classKnown.Where(s => s != null && SpellLevelForClass(s, className) == level).ToList(); // R5
             var functional = spellsAtLevel.Where(s => !s.IsPlaceholder).ToList();
             var regularCandidates = functional.Count > 0 ? functional : spellsAtLevel;
 
@@ -1373,7 +1383,7 @@ public class SpellcastingComponent : MonoBehaviour
         for (int level = 0; level < classSlots.Length; level++)
         {
             var slotsAtLevel = GetSlotsForClassAtLevel(className, level);
-            var spellsAtLevel = classKnown.Where(s => s.SpellLevel == level).ToList();
+            var spellsAtLevel = classKnown.Where(s => s != null && SpellLevelForClass(s, className) == level).ToList(); // R5
 
             if (spellsAtLevel.Count == 0)
             {
@@ -1420,10 +1430,11 @@ public class SpellcastingComponent : MonoBehaviour
 
         if (slot.IsDomainSlot)
         {
-            // The domain level, not the base SpellLevel, decides the slot (PHB p.32). The cast still reads SpellLevel
-            // for concentration and the log line, and the save DC takes the cleric-list level before the domain level
-            // (SpellSaveDCRules.GetClassSpellLevel), so a domain spell prepared above its base level is cast at that
-            // lower level (SPL-008).
+            // The domain level, not the base SpellLevel, decides the slot (PHB p.32), exactly until batch 15 step 6 (DR5).
+            // The cast's level (GetCastingSpellLevel, the save DC's SpellSaveDCRules.GetClassSpellLevel) takes the
+            // cleric-list level before the domain level, so a domain spell also on the cleric list at a lower level is cast
+            // at that level (Resist Energy, Clr 2, from a Fire 3 slot; DR5, step 6); concentration and the log line still
+            // read SpellLevel (SPL-008).
             if (!IsDomainSpellForCharacter(spell, slot.Level))
             {
                 if (logOnFailure)
@@ -1431,11 +1442,18 @@ public class SpellcastingComponent : MonoBehaviour
                 return false;
             }
         }
-        else if (spell.SpellLevel != slot.Level)
+        else
         {
-            if (logOnFailure)
-                Debug.LogWarning($"[Spellcasting] Cannot prepare level {spell.SpellLevel} spell in level {slot.Level} slot!");
-            return false;
+            // The spell's level for the slot's class (R5; SPL-008), at most the slot's: a caster may always fill a higher
+            // slot with a lower-level spell (R4, PHB p.178; batch 15 step 4). A domain slot keeps its exact domain level
+            // until step 6 (DR5).
+            int classLevel = SpellLevelForClass(spell, slot.CasterClassName);
+            if (classLevel > slot.Level)
+            {
+                if (logOnFailure)
+                    Debug.LogWarning($"[Spellcasting] Cannot prepare level {classLevel} spell in level {slot.Level} slot!");
+                return false;
+            }
         }
 
         // Wizard specialist slots: can only prepare spells from the specialist school.
@@ -1491,7 +1509,7 @@ public class SpellcastingComponent : MonoBehaviour
         List<SpellData> known = GetKnownSpellsForClass("Wizard");
 
         return known
-            .Where(s => s != null && s.SpellLevel == spellLevel &&
+            .Where(s => s != null && SpellLevelForClass(s, "Wizard") == spellLevel && // R5
                         string.Equals(s.School, specSchool, System.StringComparison.OrdinalIgnoreCase))
             .OrderBy(s => s.Name)
             .ToList();
@@ -1548,11 +1566,13 @@ public class SpellcastingComponent : MonoBehaviour
             return PrepareSpellInSlot(slotIndex, spell);
         }
 
-        // Validate: base level + metamagic adjustment must equal slot level
-        int effectiveLevel = metamagic.GetEffectiveSpellLevel(spell.SpellLevel);
-        if (effectiveLevel != slot.Level)
+        // Validate: the spell's level for the slot's class (R5) + the metamagic adjustment, at most the slot's level (PHB
+        // p.88; a lower spell may fill a higher slot, R4, PHB p.178; batch 15 step 4).
+        int baseLevel = SpellLevelForClass(spell, slot.CasterClassName);
+        int effectiveLevel = metamagic.GetEffectiveSpellLevel(baseLevel);
+        if (effectiveLevel > slot.Level)
         {
-            Debug.LogWarning($"[Spellcasting] Metamagic spell {spell.Name} (Lv{spell.SpellLevel}+{effectiveLevel - spell.SpellLevel}={effectiveLevel}) doesn't match slot level {slot.Level}!");
+            Debug.LogWarning($"[Spellcasting] Metamagic spell {spell.Name} (Lv{baseLevel}+{effectiveLevel - baseLevel}={effectiveLevel}) does not fit slot level {slot.Level}!");
             return false;
         }
 
@@ -1571,9 +1591,10 @@ public class SpellcastingComponent : MonoBehaviour
         }
 
         slot.PrepareWithMetamagic(spell, metamagic);
+        slot.BaseSpellLevel = baseLevel;
         SyncSlotsRemainingFromSpellSlots();
         SyncPreparedSpellsFromSlots();
-        Debug.Log($"[Spellcasting] Prepared {metamagic.GetDisplayName()} {spell.Name} (Lv{spell.SpellLevel}→{effectiveLevel}) in slot {slotIndex}");
+        Debug.Log($"[Spellcasting] Prepared {metamagic.GetDisplayName()} {spell.Name} (Lv{baseLevel}→{effectiveLevel}) in slot {slotIndex}");
         return true;
     }
 
@@ -1633,7 +1654,7 @@ public class SpellcastingComponent : MonoBehaviour
     public List<string> GetKnownSpellsAtLevel(int spellLevel)
     {
         return KnownSpells
-            .Where(s => s != null && s.SpellLevel == spellLevel && !string.IsNullOrWhiteSpace(s.SpellId))
+            .Where(s => s != null && GetCastingSpellLevel(s) == spellLevel && !string.IsNullOrWhiteSpace(s.SpellId)) // R5
             .GroupBy(s => s.SpellId)
             .Select(g => g.First().SpellId)
             .ToList();
@@ -1675,7 +1696,7 @@ public class SpellcastingComponent : MonoBehaviour
         string targetClass = className;
         if (string.IsNullOrWhiteSpace(targetClass))
         {
-            targetClass = GetPreparedCasterClassNames().FirstOrDefault(c => spell.IsAvailableFor(c, spell.SpellLevel));
+            targetClass = GetPreparedCasterClassNames().FirstOrDefault(c => IsOnClassList(spell, c)); // R5
         }
 
         if (string.IsNullOrWhiteSpace(targetClass))
@@ -1684,7 +1705,7 @@ public class SpellcastingComponent : MonoBehaviour
             return;
         }
 
-        if (!spell.IsAvailableFor(targetClass, spell.SpellLevel))
+        if (!IsOnClassList(spell, targetClass))
         {
             Debug.LogWarning($"[Spellcasting] {spell.Name} is not on the {targetClass} spell list.");
             return;
@@ -1707,7 +1728,7 @@ public class SpellcastingComponent : MonoBehaviour
         if (!SelectedSpellIds.Contains(spell.SpellId))
             SelectedSpellIds.Add(spell.SpellId);
 
-        Debug.Log($"[Spellcasting] ✓ Added {spell.Name} (level {spell.SpellLevel}) to {targetClass} spell list");
+        Debug.Log($"[Spellcasting] ✓ Added {spell.Name} (level {SpellLevelForClass(spell, targetClass)}) to {targetClass} spell list");
 
         if (string.Equals(targetClass, "Wizard", System.StringComparison.OrdinalIgnoreCase))
             AutoPrepareNewWizardSpell(spell);
@@ -1723,7 +1744,7 @@ public class SpellcastingComponent : MonoBehaviour
         SpellSlot emptySlot = SpellSlots.FirstOrDefault(s =>
             s != null &&
             string.Equals(s.CasterClassName, "Wizard", System.StringComparison.OrdinalIgnoreCase) &&
-            s.Level == spell.SpellLevel && !s.HasSpell && !s.DisabledByNegativeLevel);
+            s.Level == SpellLevelForClass(spell, "Wizard") && !s.HasSpell && !s.DisabledByNegativeLevel); // R5
 
         if (emptySlot == null)
             return;
@@ -1766,11 +1787,7 @@ public class SpellcastingComponent : MonoBehaviour
             return;
         }
 
-        if (spell.SpellLevel != level)
-        {
-            Debug.LogWarning($"[SpellPrep] Spell level mismatch for {spell.Name}: spell is Lv{spell.SpellLevel}, slot is Lv{level}.");
-            return;
-        }
+        // The slot test (IsValidSpellForSlot, below) reads the spell's level for the slot's class, at most the slot's (R4, R5).
 
         if (!GetAllAvailableSpells().Any(s => s.SpellId == spell.SpellId))
         {
@@ -2025,7 +2042,11 @@ public class SpellcastingComponent : MonoBehaviour
         metamagicSpell.MetamagicDataRef = slot.AppliedMetamagic.Clone();
         metamagicSpell.IsPreparedMetamagicSlotSpell = true;
         metamagicSpell.BaseSpellLevel = slot.BaseSpellLevel;
-        metamagicSpell.EffectiveSpellLevel = slot.Level;
+        // The adjusted level the spell is prepared as (PHB p.88), which is the slot's level unless the spell sits in a
+        // higher slot (R4, PHB p.178; batch 15 step 4): the conversion reads it (ConversionSlotLevel).
+        metamagicSpell.EffectiveSpellLevel = slot.BaseSpellLevel >= 0 && slot.AppliedMetamagic != null
+            ? Mathf.Min(slot.Level, slot.AppliedMetamagic.GetEffectiveSpellLevel(slot.BaseSpellLevel))
+            : slot.Level;
         if (metamagicSpell.AppliedMetamagics == null)
             metamagicSpell.AppliedMetamagics = new System.Collections.Generic.List<MetamagicFeatId>();
         foreach (var feat in slot.AppliedMetamagic.AppliedMetamagic)
@@ -2091,7 +2112,7 @@ public class SpellcastingComponent : MonoBehaviour
 
         foreach (string className in candidates)
         {
-            if (spell.IsAvailableFor(className, spell.SpellLevel))
+            if (IsOnClassList(spell, className))
                 return className;
         }
 
@@ -2131,7 +2152,9 @@ public class SpellcastingComponent : MonoBehaviour
         // ── Spontaneous caster: spend a slot at the spell's level ──
         if (IsSpontaneousCaster && SpontaneousData != null)
         {
-            if (!KeyScoreAllowsSpontaneous(spell.SpellLevel) || !SpontaneousData.CanCast(spell.SpellId, spell.SpellLevel))
+            // The level the class knows the spell at (R5; SPL-008): a bard's See Invisibility spends a 3rd-level spell.
+            int knownLevel = SpontaneousLevel(spell);
+            if (!KeyScoreAllowsSpontaneous(knownLevel) || !SpontaneousData.CanCast(spell.SpellId, knownLevel))
             {
                 Debug.LogWarning($"[Spellcasting] {Stats.CharacterName} cannot cast {spell.Name} — no slots, not known or key score too low!");
                 return false;
@@ -2139,12 +2162,12 @@ public class SpellcastingComponent : MonoBehaviour
 
             // 0-level spells spend a spell per day like any other level (PHB p.52, p.27; SPL-138).
             RecordCastClass(spell.SpellId, SpontaneousData.CasterClassName);
-            SpontaneousData.SpendSlot(spell.SpellLevel);
+            SpontaneousData.SpendSlot(knownLevel);
             // Sync legacy arrays
             SlotsRemaining = SpontaneousData.GetSlotsRemainingArray();
 
-            Debug.Log($"[Spellcasting] {Stats.CharacterName} cast {spell.Name} (spontaneous Lv{spell.SpellLevel}). " +
-                      $"Remaining at Lv{spell.SpellLevel}: {SpontaneousData.GetSlotsRemaining(spell.SpellLevel)}/{SpontaneousData.GetMaxSlots(spell.SpellLevel)}");
+            Debug.Log($"[Spellcasting] {Stats.CharacterName} cast {spell.Name} (spontaneous Lv{knownLevel}). " +
+                      $"Remaining at Lv{knownLevel}: {SpontaneousData.GetSlotsRemaining(knownLevel)}/{SpontaneousData.GetMaxSlots(knownLevel)}");
             return true;
         }
 
@@ -2204,11 +2227,30 @@ public class SpellcastingComponent : MonoBehaviour
 
     /// <summary>
     /// True when this cleric has a prepared spell of <paramref name="slotLevel"/> it may give up for a spontaneous cure or
-    /// inflict spell (PHB p.32): the combat metamagic panel asks it for a conversion's adjusted level (PHB p.88).
+    /// inflict spell (PHB p.32): the combat metamagic panel asks it for a conversion's adjusted level (PHB p.88). The level
+    /// is the one the spell is prepared as (<see cref="PreparedAsLevel"/>), not its slot's: a Bless in a 2nd-level slot is
+    /// a 1st-level spell given up (delegated RAW reading, RULES_COVERAGE 4.1, 2026-11-30).
     /// </summary>
     public bool HasConvertibleSlotAtLevel(int slotLevel)
     {
-        return slotLevel >= 0 && SpellSlots.Any(s => IsConvertibleClericSlot(s) && s.Level == slotLevel);
+        return slotLevel >= 0 && SpellSlots.Any(s => IsConvertibleClericSlot(s) && PreparedAsLevel(s) == slotLevel);
+    }
+
+    /// <summary>
+    /// The convertible slot (<see cref="IsConvertibleClericSlot"/>) a conversion of <paramref name="level"/> gives up: one
+    /// whose spell is prepared as that level (<see cref="PreparedAsLevel"/>), holding <paramref name="spellId"/> when it is
+    /// given, the lowest slot first so a higher slot stays for a higher spell. Null when there is none. The PC's Convert
+    /// button and the AI's conversion spend through it (SpontaneousCastFromSlot, SpontaneousCastFromSpecificSpell).
+    /// </summary>
+    private SpellSlot ConvertibleSlotFor(int level, string spellId)
+    {
+        if (level < 0)
+            return null;
+        return SpellSlots
+            .Where(s => IsConvertibleClericSlot(s) && PreparedAsLevel(s) == level
+                        && (string.IsNullOrEmpty(spellId) || (s.PreparedSpell != null && s.PreparedSpell.SpellId == spellId)))
+            .OrderBy(s => s.Level)
+            .FirstOrDefault();
     }
 
     /// <summary>
@@ -2224,7 +2266,7 @@ public class SpellcastingComponent : MonoBehaviour
             return ids;
         foreach (SpellSlot s in SpellSlots)
         {
-            if (IsConvertibleClericSlot(s) && s.Level == slotLevel && s.PreparedSpell != null && !string.IsNullOrEmpty(s.PreparedSpell.SpellId))
+            if (IsConvertibleClericSlot(s) && PreparedAsLevel(s) == slotLevel && s.PreparedSpell != null && !string.IsNullOrEmpty(s.PreparedSpell.SpellId))
                 ids.Add(s.PreparedSpell.SpellId);
         }
         return ids;
@@ -2268,7 +2310,7 @@ public class SpellcastingComponent : MonoBehaviour
 
         // Consume a convertible slot at the (adjusted) level, an orison slot included (SPL-138).
         int slotLevel = MetamagicSlotLevel(spellLevel, metamagic);
-        var slot = SpellSlots.FirstOrDefault(s => IsConvertibleClericSlot(s) && s.Level == slotLevel);
+        var slot = ConvertibleSlotFor(slotLevel, null); // a spell prepared as that level (PreparedAsLevel)
         if (slot == null)
         {
             Debug.LogWarning($"[Spellcasting] No available slot at level {slotLevel} for spontaneous casting!");
@@ -2283,8 +2325,8 @@ public class SpellcastingComponent : MonoBehaviour
         SyncPreparedSpellsFromSlots();
 
         Debug.Log($"[Spellcasting] {Stats.CharacterName} spontaneously converted {replacedSpell} → {spontSpell2?.Name} " +
-                  $"(Lv{spellLevel}, slot Lv{slotLevel}). Remaining at Lv{slotLevel}: " +
-                  $"{GetAvailableSlotsForLevel(slotLevel).Count}/{GetSlotsForLevel(slotLevel).Count}");
+                  $"(Lv{spellLevel}, given up as Lv{slotLevel}, slot Lv{slot.Level}). Remaining at Lv{slot.Level}: " +
+                  $"{GetAvailableSlotsForLevel(slot.Level).Count}/{GetSlotsForLevel(slot.Level).Count}");
 
         return true;
     }
@@ -2293,9 +2335,11 @@ public class SpellcastingComponent : MonoBehaviour
     /// Perform a spontaneous cast by sacrificing a SPECIFIC prepared spell slot.
     /// D&D 3.5e: Clerics can convert a specific prepared spell (except domain spells)
     /// into a cure/inflict spell of the same level.
-    /// Finds a convertible slot with the given spell ID, of <paramref name="slotLevel"/> when it is 0 or more (the
-    /// conversion's level, or its adjusted level with metamagic, PHB p.88; so a cleric's Bless prepared plain and extended
-    /// gives up the slot of the level the cast needs), and consumes it.
+    /// Finds a convertible slot with the given spell ID whose spell is prepared as <paramref name="slotLevel"/> when it is
+    /// 0 or more (<see cref="PreparedAsLevel"/>: the conversion's level, or its adjusted level with metamagic, PHB p.88; so
+    /// a cleric's Bless prepared plain and extended gives up the one the cast needs, and a Bless in a 2nd-level slot is
+    /// given up as a 1st-level spell, delegated RAW reading, RULES_COVERAGE 4.1, 2026-11-30), the lowest slot first, and
+    /// consumes it.
     /// Returns true if successful.
     /// </summary>
     public bool SpontaneousCastFromSpecificSpell(string sacrificedSpellId, int slotLevel = -1)
@@ -2305,8 +2349,10 @@ public class SpellcastingComponent : MonoBehaviour
         if (string.IsNullOrEmpty(sacrificedSpellId)) return false;
 
         // Find the specific slot with this spell that is unused
-        var slot = SpellSlots.FirstOrDefault(s => IsConvertibleClericSlot(s) && s.PreparedSpell.SpellId == sacrificedSpellId
-                                                  && (slotLevel < 0 || s.Level == slotLevel));
+        var slot = slotLevel >= 0
+            ? ConvertibleSlotFor(slotLevel, sacrificedSpellId)
+            : SpellSlots.Where(s => IsConvertibleClericSlot(s) && s.PreparedSpell.SpellId == sacrificedSpellId)
+                .OrderBy(s => s.Level).FirstOrDefault();
 
         if (slot == null)
         {
@@ -2314,7 +2360,7 @@ public class SpellcastingComponent : MonoBehaviour
             return false;
         }
 
-        int spellLevel = slot.Level;
+        int spellLevel = PreparedAsLevel(slot);
 
         // The sacrificed slot is spent at every level, 0 included (SPL-138).
         SpellData spontSpell2 = GetSpontaneousSpell(spellLevel);
@@ -2325,8 +2371,8 @@ public class SpellcastingComponent : MonoBehaviour
         SyncPreparedSpellsFromSlots();
 
         Debug.Log($"[Spellcasting] {Stats.CharacterName} sacrificed {replacedSpell} → {spontSpell2?.Name} " +
-                  $"(Lv{spellLevel}). Remaining at Lv{spellLevel}: " +
-                  $"{GetAvailableSlotsForLevel(spellLevel).Count}/{GetSlotsForLevel(spellLevel).Count}");
+                  $"(Lv{spellLevel}, slot Lv{slot.Level}). Remaining at Lv{slot.Level}: " +
+                  $"{GetAvailableSlotsForLevel(slot.Level).Count}/{GetSlotsForLevel(slot.Level).Count}");
 
         return true;
     }
@@ -2334,9 +2380,11 @@ public class SpellcastingComponent : MonoBehaviour
     /// <summary>
     /// Check if a specific prepared spell can be spontaneously converted.
     /// Domain spell slots cannot be converted (D&D 3.5e cleric spontaneous casting rule).
-    /// The spell must have an available (unused) slot. The level is the slot's (<see cref="ConversionSlotLevel"/>): a
-    /// prepared metamagic slot's spell (an Extended Bless in a 2nd-level slot) gives up that slot for a cure or inflict
-    /// spell of the slot's level (PHB p.32, p.88), and a plain spell its plain slot of the spell's level.
+    /// The spell must have an available (unused) slot. The level is the one the spell is prepared as
+    /// (<see cref="ConversionSlotLevel"/>): a prepared metamagic slot's spell (an Extended Bless) gives up its slot for a
+    /// cure or inflict spell of its adjusted level (PHB p.32, p.88), and a plain spell its plain slot for one of the
+    /// spell's own level, even from a higher slot (a Bless in a 2nd-level slot converts into Cure Light Wounds; delegated
+    /// RAW reading, RULES_COVERAGE 4.1, 2026-11-30).
     /// </summary>
     public bool CanConvertSpellToSpontaneous(SpellData spell)
     {
@@ -2353,22 +2401,26 @@ public class SpellcastingComponent : MonoBehaviour
         // Domain slots cannot be converted (D&D 3.5e rule).
         // If the same spell appears in both regular and domain slots, conversion is allowed only when
         // at least one regular prepared slot exists and is unused; 0-level slots too (SPL-138).
-        return SpellSlots.Any(s =>
-            IsConvertibleClericSlot(s) && s.Level == slotLevel &&
-            s.PreparedSpell.SpellId == spell.SpellId);
+        // A slot whose spell is prepared as that level (PreparedAsLevel), whatever the slot's own level (R4): the same slot
+        // the spend gives up (ConvertibleSlotFor) and the AI's list counts (GetConvertiblePreparedSpellIds).
+        return ConvertibleSlotFor(slotLevel, spell.SpellId) != null;
     }
 
     /// <summary>
-    /// The level of the slot a spell-menu entry stands for: a prepared metamagic slot's spell
-    /// (SpellData.IsPreparedMetamagicSlotSpell) its slot's level (SpellData.EffectiveSpellLevel), any other spell its own
-    /// level. The Convert button converts and gives up a slot of this level (CombatUI.CreateSpellButtonWithConvert).
+    /// The level a spell-menu entry is prepared as: a prepared metamagic slot's spell (SpellData.IsPreparedMetamagicSlotSpell)
+    /// its adjusted level (SpellData.EffectiveSpellLevel, BuildPreparedMetamagicSlotSpell), any other spell its own cleric
+    /// level. The Convert button converts at this level and gives up a slot whose spell is prepared as it
+    /// (CombatUI.CreateSpellButtonWithConvert; PreparedAsLevel).
     /// </summary>
     public static int ConversionSlotLevel(SpellData spell)
     {
         if (spell == null) return -1;
-        return spell.IsPreparedMetamagicSlotSpell && spell.EffectiveSpellLevel > spell.SpellLevel
+        // A plain spell's level is its cleric level (R5; the conversion is the cleric's, PHB p.32; SPL-008).
+        int cleric = spell.GetSpellLevelFor("Cleric");
+        int plain = cleric >= 0 ? cleric : spell.SpellLevel;
+        return spell.IsPreparedMetamagicSlotSpell && spell.EffectiveSpellLevel > plain
             ? spell.EffectiveSpellLevel
-            : spell.SpellLevel;
+            : plain;
     }
 
     /// <summary>
@@ -2385,15 +2437,137 @@ public class SpellcastingComponent : MonoBehaviour
 
     /// <summary>
     /// R2 at the cast (PHB p.8 and each caster class; batch 15 step 3, CHR-116): the slot's class's key score is at least
-    /// 10 + the slot's level. A slot of a level the score does not reach is never built (BonusSpellRules.SlotsFor), so this
-    /// refuses only after the score drops (ability damage or drain). The slot's level is the level tested (delegated RAW
-    /// reading, RULES_COVERAGE 4.1): PHB p.88 has a metamagic spell use up a slot of its adjusted level, which a caster may
-    /// use only when the score reaches it (PHB p.8), though the spell otherwise operates at its original level (its save
-    /// DC). The cast tests and the spends both read this, so a spend takes only a slot a test counted. A slot without a
-    /// casting class is not tested.
+    /// 10 + the level its spell is prepared as (<see cref="PreparedAsLevel"/>). A slot of a level the score does not reach
+    /// is never built (BonusSpellRules.SlotsFor, CHR-192), so this refuses only after the score drops (ability damage or
+    /// drain). The level tested is the prepared spell's, not the slot's (delegated RAW reading, RULES_COVERAGE 4.1, revised
+    /// 2026-11-30 at batch 15 step 4): PHB p.178 lets a caster whose score is too low for a level still fill those slots with
+    /// lower spells, so the score bars the spell's level, and PHB p.88 has a metamagic spell prepared and cast as a spell of
+    /// its adjusted level, which the score must reach. A 3rd-level spell in a 4th-level slot still casts after Int falls to
+    /// 13. The cast tests, the conversion and the spends all read this, so a spend takes only a slot a test counted. A slot
+    /// without a casting class is not tested.
     /// </summary>
     private bool KeyScoreAllowsSlot(SpellSlot s)
+        => s != null && CasterClassRegistry.KeyScoreAllows(Stats, s.CasterClassName, PreparedAsLevel(s));
+
+    /// <summary>
+    /// R2 for a slot of <see cref="SpellSlot.Level"/> as such (HasSlotAtLevel, ConsumeSlot: a cast of that level that names
+    /// no prepared spell): the slot's class's key score reaches 10 + the slot's level.
+    /// </summary>
+    private bool KeyScoreAllowsSlotLevel(SpellSlot s)
         => s != null && CasterClassRegistry.KeyScoreAllows(Stats, s.CasterClassName, s.Level);
+
+    /// <summary>
+    /// The level the spell in <paramref name="s"/> is prepared as: a plain spell its own level for the slot's class (R5;
+    /// a lower spell in a higher slot keeps its level, R4, PHB p.178), a metamagic one its adjusted level (PHB p.88: it is
+    /// "prepared and cast as a higher-level spell"); an empty slot its own level. The key score test reads it, and so does
+    /// a cleric's conversion (PHB p.32: a cure spell of the same level as the spell given up; delegated RAW reading,
+    /// RULES_COVERAGE 4.1, 2026-11-30).
+    /// </summary>
+    private int PreparedAsLevel(SpellSlot s)
+    {
+        if (s == null)
+            return -1;
+        if (s.PreparedSpell == null)
+            return s.Level;
+        int own = SpellLevelInSlot(s.PreparedSpell, s);
+        if (own < 0)
+            return s.Level;
+        return s.HasMetamagic ? MetamagicSlotLevel(own, s.AppliedMetamagic) : own;
+    }
+
+    // ========== SPELL LEVEL BY CASTING CLASS (R5; batch 15 step 4, SPL-008) ==========
+
+    /// <summary>
+    /// <paramref name="spell"/>'s level for <paramref name="className"/> (R5; PHB p.177, "the spell level applicable to
+    /// your class"): its level on that class's list (Sor/Wiz share one), else the lowest domain level recorded for the
+    /// class (a cleric's domain-only spell), else <see cref="SpellData.SpellLevel"/> (a spell off every list of the class:
+    /// an innate caster's, or a test's). The one level slots, preparation, the cast tests and the AI's slot accounting read
+    /// (SpellSaveDCRules.GetClassSpellLevel, the level the save DC already used, SPL-001).
+    /// </summary>
+    public static int SpellLevelForClass(SpellData spell, string className)
+    {
+        if (spell == null)
+            return -1;
+        int level = string.IsNullOrWhiteSpace(className) ? -1 : SpellSaveDCRules.GetClassSpellLevel(spell, className);
+        return level >= 0 ? level : spell.SpellLevel;
+    }
+
+    /// <summary>
+    /// True when <paramref name="spell"/> is on <paramref name="className"/>'s own list (not a domain list) at some level
+    /// (Sor/Wiz share one list): what a wizard's spellbook and a prepared class's known list may hold.
+    /// </summary>
+    public static bool IsOnClassList(SpellData spell, string className)
+    {
+        if (spell == null || string.IsNullOrWhiteSpace(className))
+            return false;
+        if (spell.GetSpellLevelFor(className) >= 0)
+            return true;
+        if (string.Equals(className, "Wizard", System.StringComparison.OrdinalIgnoreCase))
+            return spell.GetSpellLevelFor("Sorcerer") >= 0;
+        if (string.Equals(className, "Sorcerer", System.StringComparison.OrdinalIgnoreCase))
+            return spell.GetSpellLevelFor("Wizard") >= 0;
+        return false;
+    }
+
+    /// <summary>
+    /// The level <paramref name="spell"/> has for this caster's cast of it (R5): for a spontaneous caster the level it
+    /// knows the spell at (SpontaneousData, learned at its class's level), else its class's level; for a prepared caster
+    /// the level for the class of an unused slot holding it (<see cref="GetPreferredCastingClassForSpell"/>); else the
+    /// level for the class the save DC would use (SpellSaveDCRules.ResolveCastingClass), else SpellData.SpellLevel. A
+    /// prepared spell in a higher slot (R4, PHB p.178) keeps its own level: the slot's level is the slot's, not the spell's.
+    /// </summary>
+    public int GetCastingSpellLevel(SpellData spell)
+    {
+        if (spell == null)
+            return -1;
+        if (IsSpontaneousCaster && SpontaneousData != null)
+            return SpontaneousLevel(spell);
+        string className = GetPreferredCastingClassForSpell(spell);
+        if (string.IsNullOrWhiteSpace(className))
+            className = SpellSaveDCRules.ResolveCastingClass(Stats, spell);
+        return SpellLevelForClass(spell, className);
+    }
+
+    /// <summary>
+    /// The level the spontaneous class knows <paramref name="spell"/> at (SpontaneousData.SpellsKnownByLevel), else the
+    /// spell's level for that class (R5).
+    /// </summary>
+    private int SpontaneousLevel(SpellData spell)
+    {
+        if (spell == null)
+            return -1;
+        if (SpontaneousData == null)
+            return spell.SpellLevel;
+        int classLevel = SpellLevelForClass(spell, SpontaneousData.CasterClassName);
+        if (SpontaneousData.IsSpellKnown(spell.SpellId, classLevel))
+            return classLevel;
+        for (int level = 0; level < 10; level++)
+        {
+            if (SpontaneousData.IsSpellKnown(spell.SpellId, level))
+                return level;
+        }
+        return classLevel;
+    }
+
+    /// <summary>
+    /// The level <paramref name="spell"/> has in <paramref name="slot"/>: a domain slot's spell its domain level for the
+    /// slot's class (the domain slot's own level, PHB p.32), any other slot's spell its level for the slot's class (R5).
+    /// </summary>
+    private int SpellLevelInSlot(SpellData spell, SpellSlot slot)
+    {
+        if (spell == null)
+            return -1;
+        if (slot != null && slot.IsDomainSlot && IsDomainSpellForCharacter(spell, slot.Level))
+            return slot.Level;
+        return SpellLevelForClass(spell, slot != null ? slot.CasterClassName : null);
+    }
+
+    /// <summary>
+    /// Whether <paramref name="spell"/> may be prepared in <paramref name="slot"/> (the PC preparation screen asks it, as
+    /// PrepareSpellInSlot does): the slot's list, at a level no higher than the slot's (R4, PHB p.178).
+    /// </summary>
+    public bool CanPrepareInSlot(SpellData spell, SpellSlot slot)
+        => spell != null && slot != null && IsValidSpellForSlot(spell, slot, logOnFailure: false);
 
     /// <summary>R2 for the spontaneous class (SpontaneousData's): its key score reaches 10 + <paramref name="spellLevel"/>.</summary>
     private bool KeyScoreAllowsSpontaneous(int spellLevel)
@@ -2421,8 +2595,9 @@ public class SpellcastingComponent : MonoBehaviour
         {
             if (SpontaneousData == null)
                 return null;
-            level = withMetamagic ? metamagic.GetEffectiveSpellLevel(spell.SpellLevel) : spell.SpellLevel;
-            if (!SpontaneousData.IsSpellKnown(spell.SpellId, spell.SpellLevel) || SpontaneousData.GetSlotsRemaining(level) <= 0)
+            int knownLevel = SpontaneousLevel(spell); // R5
+            level = withMetamagic ? metamagic.GetEffectiveSpellLevel(knownLevel) : knownLevel;
+            if (!SpontaneousData.IsSpellKnown(spell.SpellId, knownLevel) || SpontaneousData.GetSlotsRemaining(level) <= 0)
                 return null;
             className = SpontaneousData.CasterClassName;
         }
@@ -2431,14 +2606,13 @@ public class SpellcastingComponent : MonoBehaviour
             List<SpellSlot> candidates;
             if (conversion)
             {
-                int slotLevel = withMetamagic ? MetamagicSlotLevel(spell.SpellLevel, metamagic) : conversionLevel;
-                candidates = SpellSlots.Where(s => s != null && s.Level == slotLevel && s.CanCast && !s.IsDomainSlot
+                int slotLevel = withMetamagic ? MetamagicSlotLevel(SpellLevelForClass(spell, "Cleric"), metamagic) : conversionLevel;
+                candidates = SpellSlots.Where(s => s != null && PreparedAsLevel(s) == slotLevel && s.CanCast && !s.IsDomainSlot
                     && string.Equals(s.CasterClassName, "Cleric", System.StringComparison.OrdinalIgnoreCase)).ToList();
             }
             else if (withMetamagic)
             {
-                int effectiveLevel = metamagic.GetEffectiveSpellLevel(spell.SpellLevel);
-                candidates = SpellSlots.Where(s => s != null && s.Level == effectiveLevel && s.CanCast && s.PreparedSpell != null
+                candidates = SpellSlots.Where(s => s != null && s.Level >= MetamagicSlotLevel(SpellLevelInSlot(spell, s), metamagic) && s.CanCast && s.PreparedSpell != null
                     && s.PreparedSpell.SpellId == spell.SpellId && s.HasMetamagic && SameMetamagic(s.AppliedMetamagic, metamagic)).ToList();
             }
             else
@@ -2448,8 +2622,9 @@ public class SpellcastingComponent : MonoBehaviour
             }
             if (candidates.Count == 0 || candidates.Any(KeyScoreAllowsSlot))
                 return null;
+            // The level the score is tested at: the one the slot's spell is prepared as (KeyScoreAllowsSlot), not the slot's.
             className = candidates[0].CasterClassName;
-            level = candidates[0].Level;
+            level = PreparedAsLevel(candidates[0]);
         }
 
         if (CasterClassRegistry.KeyScoreAllows(Stats, className, level))
@@ -2480,14 +2655,15 @@ public class SpellcastingComponent : MonoBehaviour
         if (metamagic == null || !metamagic.HasAnyMetamagic)
             return CastWizardSpellFromSlot(spell);
 
-        int effectiveLevel = metamagic.GetEffectiveSpellLevel(spell.SpellLevel);
+        // The spell's level for this caster (R5; SPL-008) + the metamagic adjustment (PHB p.88).
+        int effectiveLevel = metamagic.GetEffectiveSpellLevel(GetCastingSpellLevel(spell));
         string metamagicKey = metamagic.GetDisplayName();
 
         // ── Spontaneous caster: a known spell, a spell per day of the adjusted level (PHB p.88, p.54) ──
         if (IsSpontaneousCaster && SpontaneousData != null)
         {
             if (!KeyScoreAllowsSpontaneous(effectiveLevel)
-                || !SpontaneousData.IsSpellKnown(spell.SpellId, spell.SpellLevel) || SpontaneousData.GetSlotsRemaining(effectiveLevel) <= 0)
+                || !SpontaneousData.IsSpellKnown(spell.SpellId, SpontaneousLevel(spell)) || SpontaneousData.GetSlotsRemaining(effectiveLevel) <= 0)
             {
                 Debug.LogWarning($"[Spellcasting] {Stats.CharacterName} cannot cast {metamagicKey} {spell.Name} — not known or no level {effectiveLevel} spell per day left!");
                 return false;
@@ -2501,10 +2677,14 @@ public class SpellcastingComponent : MonoBehaviour
         }
 
         // ── Prepared caster: the slot prepared with this spell and this metamagic ──
-        var slot = SpellSlots.FirstOrDefault(s =>
-            s.Level == effectiveLevel && s.CanCast && KeyScoreAllowsSlot(s)
+        // Of the adjusted level or higher (a lower spell in a higher slot, R4, PHB p.178), the lowest first.
+        var slot = SpellSlots.Where(s =>
+            s.CanCast && KeyScoreAllowsSlot(s)
             && s.PreparedSpell.SpellId == spell.SpellId
-            && s.HasMetamagic && SameMetamagic(s.AppliedMetamagic, metamagic));
+            && s.HasMetamagic && SameMetamagic(s.AppliedMetamagic, metamagic)
+            && s.Level >= MetamagicSlotLevel(SpellLevelInSlot(spell, s), metamagic))
+            .OrderBy(s => s.Level)
+            .FirstOrDefault();
 
         if (slot == null)
         {
@@ -2697,7 +2877,7 @@ public class SpellcastingComponent : MonoBehaviour
         {
             return GetUniqueAvailableSpells(level);
         }
-        return PreparedSpells.Where(s => s.SpellLevel == level).ToList();
+        return PreparedSpells.Where(s => GetCastingSpellLevel(s) == level).ToList();
     }
 
     /// <summary>
@@ -2751,8 +2931,8 @@ public class SpellcastingComponent : MonoBehaviour
         }
 
         if (SlotsRemaining == null) return false;
-        int level = spell.SpellLevel;
-        if (level >= SlotsRemaining.Length) return false;
+        int level = GetCastingSpellLevel(spell);
+        if (level < 0 || level >= SlotsRemaining.Length) return false;
 
         return PreparedSpells.Contains(spell) && SlotsRemaining[level] > 0;
     }
@@ -2874,8 +3054,12 @@ public class SpellcastingComponent : MonoBehaviour
         // until the first cast, so reading it refused every spell on the NPC path (SPL-123).
         // A key score below 10 + the spell level casts nothing of that level (PHB p.54, p.28; R2, CHR-116), checked here
         // too, so a score lowered after the slots were set (ability damage) also refuses the cast.
+        // The level the class knows the spell at (R5; SPL-008): a bard's See Invisibility is a 3rd-level bard spell.
         if (IsSpontaneousCaster)
-            return KeyScoreAllowsSpontaneous(spell.SpellLevel) && SpontaneousData.CanCast(spell.SpellId, spell.SpellLevel);
+        {
+            int knownLevel = SpontaneousLevel(spell);
+            return KeyScoreAllowsSpontaneous(knownLevel) && SpontaneousData.CanCast(spell.SpellId, knownLevel);
+        }
 
         // A prepared caster's slots decide, as its spend does (CastSpellFromSlot reads SpellSlots): the legacy
         // SlotsRemaining view is as long as the caster's own slot table, so a slot above it (one a test or a scenario
@@ -2886,9 +3070,10 @@ public class SpellcastingComponent : MonoBehaviour
         }
 
         if (SlotsRemaining == null) return false;
-        if (spell.SpellLevel >= SlotsRemaining.Length) return false;
+        int legacyLevel = GetCastingSpellLevel(spell);
+        if (legacyLevel < 0 || legacyLevel >= SlotsRemaining.Length) return false;
 
-        return SlotsRemaining[spell.SpellLevel] > 0;
+        return SlotsRemaining[legacyLevel] > 0;
     }
 
     /// <summary>
@@ -2903,13 +3088,19 @@ public class SpellcastingComponent : MonoBehaviour
             return CanCast(spell);
         if (IsBlockedByWildShape(spell, metamagic)) return false;
 
-        int effectiveLevel = metamagic.GetEffectiveSpellLevel(spell.SpellLevel);
+        // The spell's level for this caster (R5; SPL-008) + the adjustment; a prepared metamagic spell may sit in a higher
+        // slot (R4, PHB p.178), as CastWizardSpellWithMetamagic spends.
         if (IsSpontaneousCaster && SpontaneousData != null)
+        {
+            int knownLevel = SpontaneousLevel(spell);
+            int effectiveLevel = metamagic.GetEffectiveSpellLevel(knownLevel);
             return KeyScoreAllowsSpontaneous(effectiveLevel)
-                && SpontaneousData.IsSpellKnown(spell.SpellId, spell.SpellLevel) && SpontaneousData.GetSlotsRemaining(effectiveLevel) > 0;
+                && SpontaneousData.IsSpellKnown(spell.SpellId, knownLevel) && SpontaneousData.GetSlotsRemaining(effectiveLevel) > 0;
+        }
 
-        return SpellSlots.Any(s => s.Level == effectiveLevel && s.CanCast && KeyScoreAllowsSlot(s) && s.PreparedSpell.SpellId == spell.SpellId
-                                   && s.HasMetamagic && SameMetamagic(s.AppliedMetamagic, metamagic));
+        return SpellSlots.Any(s => s.CanCast && KeyScoreAllowsSlot(s) && s.PreparedSpell.SpellId == spell.SpellId
+                                   && s.HasMetamagic && SameMetamagic(s.AppliedMetamagic, metamagic)
+                                   && s.Level >= MetamagicSlotLevel(SpellLevelInSlot(spell, s), metamagic));
     }
 
     /// <summary>
@@ -2945,7 +3136,7 @@ public class SpellcastingComponent : MonoBehaviour
         if (IsSpontaneousCaster && SpontaneousData != null)
             return KeyScoreAllowsSpontaneous(level) && SpontaneousData.GetSlotsRemaining(level) > 0;
 
-        return SpellSlots.Any(s => s != null && s.Level == level && s.CanCast && KeyScoreAllowsSlot(s));
+        return SpellSlots.Any(s => s != null && s.Level == level && s.CanCast && KeyScoreAllowsSlotLevel(s));
     }
 
     /// <summary>
@@ -3017,7 +3208,7 @@ public class SpellcastingComponent : MonoBehaviour
         if (SpellSlots.Count > 0)
         {
             // Use slot-based system for both Wizards and Clerics
-            var slot = SpellSlots.FirstOrDefault(s => s.Level == spellLevel && s.CanCast && KeyScoreAllowsSlot(s));
+            var slot = SpellSlots.FirstOrDefault(s => s.Level == spellLevel && s.CanCast && KeyScoreAllowsSlotLevel(s));
             if (slot == null) return false;
             slot.Cast();
             SyncSlotsRemainingFromSpellSlots();
@@ -3413,8 +3604,9 @@ public class SpellcastingComponent : MonoBehaviour
     /// </summary>
     public int CalculateSpellSlotCost(SpellData spell, MetamagicData metamagic)
     {
-        if (metamagic == null || !metamagic.HasAnyMetamagic) return spell.SpellLevel;
-        return metamagic.GetEffectiveSpellLevel(spell.SpellLevel);
+        int level = GetCastingSpellLevel(spell); // R5
+        if (metamagic == null || !metamagic.HasAnyMetamagic) return level;
+        return metamagic.GetEffectiveSpellLevel(level);
     }
 
 #if UNITY_EDITOR

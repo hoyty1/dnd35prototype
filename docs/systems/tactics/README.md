@@ -323,7 +323,7 @@ PC usability before correction is 129 yes, 94 partial and 186 no. 29 Cleric- or 
 2. **Empty NPC effects:** none left for summon (SM III, SNA III) and escape since batch 11 step 27 (2026-10-16, SPL-091 closed; Summon Swarm and Imbue with Spell Ability stay out of the AI's reach, AI-071), and dispel resolves since SPL-037. Prayer and magic vestment resolve on the NPC path (2026-10-09 and batch 11 step 6, 2026-10-15), and magic weapon since the AI chooses the weapon (batch 11 step 22, 2026-10-16).
 3. **P1 placeholders or missing:** command and hypnotic pattern (placeholders), suggestion (missing). Missing at 1-2: charm animal, faerie fire, goodberry, shillelagh, speak with animals, animal trance, flame blade, spike growth, chill metal, misdirection, tongues and more. Druid and ranger 1st-2nd lists are about half missing.
 4. **3rd-5th combat gaps:** animate dead, fly, deeper darkness, polymorph, cloudkill, SM V, SNA V, mass cure light wounds, dispel chaos/evil/good/law, teleport, wall of stone, raise dead.
-5. **Data errors already filed:** SPL-099 (Flame Strike at 2nd), SPL-100 to SPL-102 and SPL-105 (class lists, domain-only spells); SPL-046 (bursts resolved as single target) was fixed in batch 11 step 23 (2026-10-16).
+5. **Data errors already filed:** SPL-101 and SPL-102 (class lists); SPL-099 (Flame Strike at 2nd), SPL-100 and SPL-105 (class levels, domain-only spells) were fixed in batch 15 step 4 (2026-11-30); SPL-046 (bursts resolved as single target) was fixed in batch 11 step 23 (2026-10-16).
 6. **SR opt-in** (SPL-057): audit every RAW SR-yes spell's database block.
 
 ---

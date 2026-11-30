@@ -137,7 +137,9 @@ public class WizardClass : ICharacterClass
         // 2nd-level spells for spellbook: includes combat staples + summon test/debug options
         data.SelectedSpellIds.AddRange(new List<string>
         {
-            SpellNames.SCORCHING_RAY, SpellNames.SUMMON_MONSTER_2, SpellNames.ACID_FOG,
+            // Blur replaced Acid Fog (Sor/Wiz 6, PHB p.196; SPL-099) in batch 15 step 4: the first 2nd-level spell of the
+            // DMG's sample 5th-level wizard (DMG p.125) this book lacked (DC9).
+            SpellNames.SCORCHING_RAY, SpellNames.SUMMON_MONSTER_2, SpellNames.BLUR,
             SpellNames.TEST_CONE_30, SpellNames.TEST_CONE_60, SpellNames.TEST_LINE_60
         });
 

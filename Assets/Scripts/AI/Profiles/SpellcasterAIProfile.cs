@@ -129,7 +129,8 @@ namespace DND35.AI.Profiles
             }
 
             // ── Profile-driven preferences ──
-            if (SpellSelection.ConserveHighLevelSpells && spell.SpellLevel >= 3)
+            if (SpellSelection.ConserveHighLevelSpells
+                && (caster != null && caster.Spellcasting != null ? caster.Spellcasting.GetCastingSpellLevel(spell) : spell.SpellLevel) >= 3) // R5
             {
                 int casterLevel = caster != null && caster.Stats != null ? caster.Stats.Level : 1;
                 bool targetIsHighThreat = primaryTarget != null && primaryTarget.Stats != null

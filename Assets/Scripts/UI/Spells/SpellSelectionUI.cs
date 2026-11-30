@@ -58,6 +58,12 @@ public class SpellSelectionUI : MonoBehaviour
     private WizardSpecialization _wizardSpecializationFilter;
 
     private List<SpellData> _availableSpells = new List<SpellData>();
+
+    /// <summary>
+    /// The spell's level on the selecting class's list (R5; batch 15 step 4, SPL-008): the level the spell is learned,
+    /// counted and shown at (SpellcastingComponent.SpellLevelForClass, the level slots and casting read).
+    /// </summary>
+    private int LevelOf(SpellData spell) => SpellcastingComponent.SpellLevelForClass(spell, _className);
     private HashSet<string> _selectedSpellIds = new HashSet<string>();
     private Dictionary<string, SpellRowUI> _spellRows = new Dictionary<string, SpellRowUI>();
 
@@ -287,7 +293,7 @@ public class SpellSelectionUI : MonoBehaviour
             .Where(s => s != null)
             .GroupBy(s => s.SpellId)
             .Select(g => g.First())
-            .OrderBy(s => s.SpellLevel)
+            .OrderBy(s => LevelOf(s))
             .ThenBy(s => s.Name)
             .ToList();
 
@@ -335,7 +341,7 @@ public class SpellSelectionUI : MonoBehaviour
         _availableSpells.AddRange(SpellDatabase.GetSpellsForClassAtLevel("Cleric", 2));
         _availableSpells.Sort((a, b) =>
         {
-            int cmp = a.SpellLevel.CompareTo(b.SpellLevel);
+            int cmp = LevelOf(a).CompareTo(LevelOf(b));
             return cmp != 0 ? cmp : string.Compare(a.Name, b.Name, StringComparison.Ordinal);
         });
 
@@ -403,7 +409,7 @@ public class SpellSelectionUI : MonoBehaviour
             .Where(s => s != null)
             .GroupBy(s => s.SpellId)
             .Select(g => g.First())
-            .OrderBy(s => s.SpellLevel)
+            .OrderBy(s => LevelOf(s))
             .ThenBy(s => s.Name)
             .ToList();
 
@@ -569,7 +575,7 @@ public class SpellSelectionUI : MonoBehaviour
             .Where(s => s != null && !IsBlockedByWizardSpecialization(s))
             .GroupBy(s => s.SpellId)
             .Select(g => g.First())
-            .OrderBy(s => s.SpellLevel)
+            .OrderBy(s => LevelOf(s))
             .ThenBy(s => s.Name)
             .ToList();
 
@@ -681,7 +687,7 @@ public class SpellSelectionUI : MonoBehaviour
             .Where(s => s != null)
             .GroupBy(s => s.SpellId)
             .Select(g => g.First())
-            .OrderBy(s => s.SpellLevel)
+            .OrderBy(s => LevelOf(s))
             .ThenBy(s => s.Name)
             .ToList();
 
@@ -807,23 +813,23 @@ public class SpellSelectionUI : MonoBehaviour
         foreach (var spell in _availableSpells)
         {
             // Filter
-            if (_currentFilterLevel >= 0 && spell.SpellLevel != _currentFilterLevel)
+            if (_currentFilterLevel >= 0 && LevelOf(spell) != _currentFilterLevel)
                 continue;
 
             // Level header
-            if (spell.SpellLevel != lastLevel)
+            if (LevelOf(spell) != lastLevel)
             {
                 if (lastLevel >= 0) yPos -= 6; // extra spacing between level groups
-                lastLevel = spell.SpellLevel;
+                lastLevel = LevelOf(spell);
                 string cantripLabel = _className == "Cleric" ? "ORISONS" : "CANTRIPS";
                 string headerLabel;
                 if (_isLevelUpMode)
                 {
-                    int knownAtLevel = _availableSpells.Count(s => s.SpellLevel == spell.SpellLevel && IsKnownInLevelUpMode(s));
-                    int totalAtLevel = _availableSpells.Count(s => s.SpellLevel == spell.SpellLevel);
-                    headerLabel = $"═══ LEVEL {spell.SpellLevel} SPELLS — Known {knownAtLevel}/{totalAtLevel} ═══";
+                    int knownAtLevel = _availableSpells.Count(s => LevelOf(s) == LevelOf(spell) && IsKnownInLevelUpMode(s));
+                    int totalAtLevel = _availableSpells.Count(s => LevelOf(s) == LevelOf(spell));
+                    headerLabel = $"═══ LEVEL {LevelOf(spell)} SPELLS — Known {knownAtLevel}/{totalAtLevel} ═══";
                 }
-                else if (spell.SpellLevel == 0)
+                else if (LevelOf(spell) == 0)
                 {
                     int selectCount = _cantripSelectionRequired ? _maxCantrips : 0;
                     headerLabel = selectCount > 0 ? $"═══ {cantripLabel} (Level 0) — Select {selectCount} ═══" :
@@ -831,10 +837,10 @@ public class SpellSelectionUI : MonoBehaviour
                 }
                 else
                 {
-                    int maxAtLevel = spell.SpellLevel == 1 ? _maxSpells1st : _maxSpells2nd;
-                    headerLabel = $"═══ LEVEL {spell.SpellLevel} SPELLS — Select {maxAtLevel} ═══";
+                    int maxAtLevel = LevelOf(spell) == 1 ? _maxSpells1st : _maxSpells2nd;
+                    headerLabel = $"═══ LEVEL {LevelOf(spell)} SPELLS — Select {maxAtLevel} ═══";
                 }
-                var headerGO = new GameObject("Header" + spell.SpellLevel);
+                var headerGO = new GameObject("Header" + LevelOf(spell));
                 headerGO.transform.SetParent(_scrollContent.transform, false);
                 var hRT = headerGO.AddComponent<RectTransform>();
                 hRT.anchorMin = new Vector2(0, 1);
@@ -879,7 +885,7 @@ public class SpellSelectionUI : MonoBehaviour
 
         // Background — acts as the row-click area to show spell details
         row.Background = row.Row.AddComponent<Image>();
-        bool isCantrip = spell.SpellLevel == 0;
+        bool isCantrip = LevelOf(spell) == 0;
         row.Background.color = isCantrip ? new Color(0.12f, 0.14f, 0.12f, 0.6f) : new Color(0.1f, 0.1f, 0.15f, 0.6f);
 
         // Row button for showing detail (on the background).
@@ -905,9 +911,9 @@ public class SpellSelectionUI : MonoBehaviour
         bool showSelect = false;
         if (_isLevelUpMode)
             showSelect = true;
-        else if (spell.SpellLevel == 0 && _cantripSelectionRequired)
+        else if (LevelOf(spell) == 0 && _cantripSelectionRequired)
             showSelect = true;
-        else if (spell.SpellLevel > 0 && (_maxSpells1st > 0 || _maxSpells2nd > 0))
+        else if (LevelOf(spell) > 0 && (_maxSpells1st > 0 || _maxSpells2nd > 0))
             showSelect = true;
 
         // Layout: [SelectBtn 48px] [8px gap] [Name/Info text fills remaining width]
@@ -952,8 +958,8 @@ public class SpellSelectionUI : MonoBehaviour
 
         // Spell name (upper portion of row)
         string placeholderTag = spell.IsPlaceholder ? " <color=#FF8800>★</color>" : "";
-        string levelTag = spell.SpellLevel == 0 ? "<color=#888888>[C]</color>" :
-                          $"<color=#AABBFF>[{spell.SpellLevel}]</color>";
+        string levelTag = LevelOf(spell) == 0 ? "<color=#888888>[C]</color>" :
+                          $"<color=#AABBFF>[{LevelOf(spell)}]</color>";
 
         row.NameText = MakeText(row.Row.transform, "Name",
             new Vector2(textCenterX, 10), new Vector2(textW, 22),
@@ -1072,7 +1078,7 @@ public class SpellSelectionUI : MonoBehaviour
         }
 
         // Clerics can only toggle cantrips/orisons (level 0), not higher-level spells
-        if (_className == "Cleric" && spell.SpellLevel > 0) return;
+        if (_className == "Cleric" && LevelOf(spell) > 0) return;
 
         if (_selectedSpellIds.Contains(spellId))
         {
@@ -1081,18 +1087,18 @@ public class SpellSelectionUI : MonoBehaviour
         else
         {
             // Check if we can select more at this level
-            int currentCount = CountSelectedAtLevel(spell.SpellLevel);
+            int currentCount = CountSelectedAtLevel(LevelOf(spell));
             int maxCount;
-            if (spell.SpellLevel == 0)
+            if (LevelOf(spell) == 0)
                 maxCount = _maxCantrips;
-            else if (spell.SpellLevel == 1)
+            else if (LevelOf(spell) == 1)
                 maxCount = _maxSpells1st;
             else
                 maxCount = _maxSpells2nd;
 
             if (currentCount >= maxCount)
             {
-                Debug.Log($"[SpellSelectionUI] Cannot select more level {spell.SpellLevel} spells (max {maxCount})");
+                Debug.Log($"[SpellSelectionUI] Cannot select more level {LevelOf(spell)} spells (max {maxCount})");
                 return;
             }
 
@@ -1108,7 +1114,7 @@ public class SpellSelectionUI : MonoBehaviour
         foreach (string id in _selectedSpellIds)
         {
             SpellData s = SpellDatabase.GetSpell(id);
-            if (s != null && s.SpellLevel == level) count++;
+            if (s != null && LevelOf(s) == level) count++;
         }
         return count;
     }
@@ -1191,7 +1197,7 @@ public class SpellSelectionUI : MonoBehaviour
         {
             var row = kvp.Value;
             bool isSelected = _selectedSpellIds.Contains(kvp.Key);
-            bool isCantrip = row.Spell.SpellLevel == 0;
+            bool isCantrip = LevelOf(row.Spell) == 0;
             bool isKnown = IsKnownInLevelUpMode(row.Spell);
             row.IsSelected = isSelected;
 
@@ -1218,7 +1224,7 @@ public class SpellSelectionUI : MonoBehaviour
                     // Disable if max reached and not selected
                     if (!isSelected)
                     {
-                        int lvl = row.Spell.SpellLevel;
+                        int lvl = LevelOf(row.Spell);
                         int max;
                         if (lvl == 0) max = _maxCantrips;
                         else if (lvl == 1) max = _maxSpells1st;
@@ -1285,7 +1291,7 @@ public class SpellSelectionUI : MonoBehaviour
         if (spell == null) return;
 
         string detail = "";
-        string levelStr = spell.SpellLevel == 0 ? "Cantrip" : $"Level {spell.SpellLevel}";
+        string levelStr = LevelOf(spell) == 0 ? "Cantrip" : $"Level {LevelOf(spell)}";
         string rangeStr = spell.RangeSquares < 0 ? "Self" :
                           spell.RangeSquares == 0 ? "Touch" :
                           (spell.RangeIncreasePerLevels > 0 && spell.RangeIncreaseSquares > 0)
@@ -1401,9 +1407,9 @@ public class SpellSelectionUI : MonoBehaviour
             {
                 SpellData s = SpellDatabase.GetSpell(id);
                 if (s == null) continue;
-                if (s.SpellLevel == 0) cantripCount++;
-                else if (s.SpellLevel == 1) spell1Count++;
-                else if (s.SpellLevel == 2) spell2Count++;
+                if (LevelOf(s) == 0) cantripCount++;
+                else if (LevelOf(s) == 1) spell1Count++;
+                else if (LevelOf(s) == 2) spell2Count++;
             }
 
             Debug.Log($"[SpellSelectionUI] Confirmed {result.Count} spells for {_className}: " +

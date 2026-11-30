@@ -105,7 +105,12 @@ public static partial class SpellDatabase
                     Description = "Plants entangle creatures in 40-ft radius. Reflex partial. Entangled: -2 attack, -4 Dex, can't move. Break free: DC 20 Str/Escape Artist. PHB p.227",
                     SpellLevel = 1,
                     School = "Transmutation",
-                    ClassList = new string[] { "Cleric" },
+                    // PHB p.227: Drd 1, Plant 1, Rgr 1 (SPL-105) (batch 15 step 4).
+                    AvailableFor = new List<SpellAvailability>
+                    {
+                        new SpellAvailability("Druid", 1),
+                        new SpellAvailability("Ranger", 1)
+                    },
                     TargetType = SpellTargetType.Area,
                     RangeCategory = SpellRangeCategory.Long,
                     AreaRadius = 8,

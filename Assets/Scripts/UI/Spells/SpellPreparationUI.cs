@@ -66,6 +66,13 @@ public class SpellPreparationUI : MonoBehaviour
     private bool _isClericCreationMode; // true when creating a cleric (affects labels)
     private List<SpellSlot> _creationSlots = new List<SpellSlot>();
     private List<SpellData> _creationKnownSpells = new List<SpellData>();
+
+    /// <summary>
+    /// The spell's level for the class being prepared (R5; batch 15 step 4, SPL-008): the creation screen's wizard or
+    /// cleric, else the open caster class (SpellcastingComponent.SpellLevelForClass, the level the slots read).
+    /// </summary>
+    private int LevelFor(SpellData spell)
+        => SpellcastingComponent.SpellLevelForClass(spell, _isCreationMode ? (_isClericCreationMode ? "Cleric" : "Wizard") : _activeCasterClassName);
     private int[] _creationSlotsMax;
 
     // Domain slot tracking for clerics
@@ -673,7 +680,7 @@ public class SpellPreparationUI : MonoBehaviour
                 {
                     SpellSlot specSlot = _creationSlots[si];
                     var specSpells = _creationKnownSpells
-                        .Where(s => s.SpellLevel == specSlot.Level &&
+                        .Where(s => LevelFor(s) == specSlot.Level &&
                                     string.Equals(s.School, _wizardSpecialistSchool, StringComparison.OrdinalIgnoreCase))
                         .OrderBy(s => s.Name)
                         .ToList();
@@ -987,9 +994,12 @@ public class SpellPreparationUI : MonoBehaviour
         }
         else
         {
+            // The slot's own rule (SpellcastingComponent.CanPrepareInSlot): the class's spells of the slot's level or lower,
+            // a caster may always fill a higher slot with a lower-level spell (R4, PHB p.178); the slot's level first.
             row.AvailableSpells = _spellComp.GetKnownSpellsForClass(_activeCasterClassName)
-                .Where(s => s != null && s.SpellLevel == slot.Level)
-                .OrderBy(s => s.Name)
+                .Where(s => s != null && _spellComp.CanPrepareInSlot(s, slot))
+                .OrderByDescending(s => LevelFor(s))
+                .ThenBy(s => s.Name)
                 .ToList();
         }
 
@@ -1205,8 +1215,8 @@ public class SpellPreparationUI : MonoBehaviour
                 // Get all known spells at lower levels
                 var allKnownSpells = _spellComp.GetKnownSpellsForClass(_activeCasterClassName);
                 var lowerLevelSpells = allKnownSpells
-                    .Where(s => s != null && s.SpellLevel < slot.Level && s.SpellLevel >= 0)
-                    .OrderBy(s => s.SpellLevel)
+                    .Where(s => s != null && LevelFor(s) < slot.Level && LevelFor(s) >= 0)
+                    .OrderBy(s => LevelFor(s))
                     .ThenBy(s => s.Name)
                     .ToList();
 
@@ -1221,7 +1231,7 @@ public class SpellPreparationUI : MonoBehaviour
 
                         int adjustment = MetamagicData.GetLevelAdjustment(featId);
                         if (adjustment <= 0) continue;
-                        if (spell.SpellLevel + adjustment != slot.Level) continue;
+                        if (LevelFor(spell) + adjustment != slot.Level) continue;
 
                         var metamagic = new MetamagicData();
                         metamagic.Toggle(featId);
@@ -1237,7 +1247,7 @@ public class SpellPreparationUI : MonoBehaviour
                     // --- Heighten Spell (variable): raise the base spell to exactly this slot level ---
                     if (knownMetamagicFeats.Contains(MetamagicFeatId.HeightenSpell)
                         && MetamagicData.IsApplicable(MetamagicFeatId.HeightenSpell, spell)
-                        && slot.Level > spell.SpellLevel)
+                        && slot.Level > LevelFor(spell))
                     {
                         var heighten = new MetamagicData();
                         heighten.Toggle(MetamagicFeatId.HeightenSpell);
@@ -1264,7 +1274,7 @@ public class SpellPreparationUI : MonoBehaviour
                         {
                             int adj1 = MetamagicData.GetLevelAdjustment(applicableFeats[i]);
                             int adj2 = MetamagicData.GetLevelAdjustment(applicableFeats[j]);
-                            if (spell.SpellLevel + adj1 + adj2 != slot.Level) continue;
+                            if (LevelFor(spell) + adj1 + adj2 != slot.Level) continue;
 
                             var metamagic = new MetamagicData();
                             metamagic.Toggle(applicableFeats[i]);
@@ -1412,16 +1422,18 @@ public class SpellPreparationUI : MonoBehaviour
         else if (isSpecialistSlotForFilter && !string.IsNullOrEmpty(_wizardSpecialistSchool))
         {
             row.AvailableSpells = _creationKnownSpells
-                .Where(s => s.SpellLevel == slot.Level &&
+                .Where(s => LevelFor(s) == slot.Level &&
                             string.Equals(s.School, _wizardSpecialistSchool, StringComparison.OrdinalIgnoreCase))
                 .OrderBy(s => s.Name)
                 .ToList();
         }
         else
         {
+            // The slot's level or lower (R4, PHB p.178), each spell at its class level (R5); the slot's level first.
             row.AvailableSpells = _creationKnownSpells
-                .Where(s => s.SpellLevel == slot.Level)
-                .OrderBy(s => s.Name)
+                .Where(s => LevelFor(s) <= slot.Level)
+                .OrderByDescending(s => LevelFor(s))
+                .ThenBy(s => s.Name)
                 .ToList();
         }
 
@@ -1669,7 +1681,7 @@ public class SpellPreparationUI : MonoBehaviour
         for (int level = 0; level < _creationSlotsMax.Length; level++)
         {
             var slotsAtLevel = _creationSlots.Where(s => s.Level == level).ToList();
-            var spellsAtLevel = _creationKnownSpells.Where(s => s.SpellLevel == level).ToList();
+            var spellsAtLevel = _creationKnownSpells.Where(s => LevelFor(s) == level).ToList();
 
             if (spellsAtLevel.Count == 0) continue;
 
@@ -1746,7 +1758,7 @@ public class SpellPreparationUI : MonoBehaviour
     /// </summary>
     private string BuildMetamagicOptionLabel(MetamagicData metamagic, SpellData spell, int slotLevel)
     {
-        int baseLevel = spell.SpellLevel;
+        int baseLevel = LevelFor(spell);
         int adjustment = slotLevel - baseLevel; // by construction the effective level equals the slot level
         return $"⚡ {metamagic.GetDisplayName()} {spell.Name}  (lvl {baseLevel} +{adjustment} → lvl {slotLevel})";
     }

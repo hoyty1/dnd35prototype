@@ -103,7 +103,12 @@ public static partial class SpellDatabase
                     Description = "Up to 3 pebbles gain +1 enhancement bonus to attack rolls and deal 1d6+1 damage. Used as sling ammunition. Counts as magic weapon. Duration 30 minutes or until discharged. PHB p.251",
                     SpellLevel = 1,
                     School = "Transmutation",
-                    ClassList = new string[] { "Cleric" },
+                    // PHB p.251: Clr 1, Drd 1, Earth 1 (SPL-105) (batch 15 step 4).
+                    AvailableFor = new List<SpellAvailability>
+                    {
+                        new SpellAvailability("Cleric", 1),
+                        new SpellAvailability("Druid", 1)
+                    },
                     TargetType = SpellTargetType.Self,
                     RangeCategory = SpellRangeCategory.Personal,
                     EffectType = SpellEffectType.Buff,
@@ -660,7 +665,13 @@ public static partial class SpellDatabase
                     Name = "Mislead",
                     Description = "Illusion (Figment/Glamer). Caster becomes invisible (as Greater Invisibility) and an illusory double appears in caster's place. Double moves as caster directs (move action). Duration: 1 round/level (concentration). PHB p.254",
                     SpellLevel = 6, School = "Illusion",
-                    ClassList = new[] { "Wizard", "Sorcerer", "Bard" },
+                    // PHB p.255: Brd 5, Luck 6, Sor/Wiz 6, Trickery 6 (SPL-100) (batch 15 step 4).
+                    AvailableFor = new List<SpellAvailability>
+                    {
+                        new SpellAvailability("Wizard", 6),
+                        new SpellAvailability("Sorcerer", 6),
+                        new SpellAvailability("Bard", 5)
+                    },
                     TargetType = SpellTargetType.Self,
                     RangeCategory = SpellRangeCategory.Personal,
                     EffectType = SpellEffectType.Illusion,

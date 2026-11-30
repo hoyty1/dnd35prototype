@@ -111,8 +111,9 @@ public class ClericClass : ICharacterClass
                 SpellNames.CURE_MINOR_WOUNDS, "detect_magic_clr", SpellNames.GUIDANCE, "light_clr",
                 // Level 1 spells (4 slots: 2 base + 1 domain + 1 WIS bonus)
                 SpellNames.CURE_LIGHT_WOUNDS, SpellNames.CURE_LIGHT_WOUNDS, SpellNames.BLESS, SpellNames.SHIELD_OF_FAITH,
-                // Level 2 spells (3 slots: 1 base + 1 domain + 1 WIS bonus)
-                SpellNames.CURE_MODERATE_WOUNDS, SpellNames.SPIRITUAL_WEAPON, SpellNames.FLAME_STRIKE
+                // Level 2 spells (3 slots: 1 base + 1 domain + 1 WIS bonus). The domain slot holds Aid (PHB p.196: Clr 2,
+                // Good 2), where Flame Strike stood until batch 15 step 4 (a 5th-level cleric spell, PHB p.231; SPL-099, DC9).
+                SpellNames.CURE_MODERATE_WOUNDS, SpellNames.SPIRITUAL_WEAPON, SpellNames.AID
             },
             ChosenAlignment = Alignment.NeutralGood,
             ChosenDeityId = "pelor",

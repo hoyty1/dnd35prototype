@@ -182,7 +182,12 @@ public static partial class SpellDatabase
                     Description = "Your base land speed increases by 10 feet (+2 squares movement). Enhancement bonus, 1 hour/level. PHB p.249",
                     SpellLevel = 1,
                     School = "Transmutation",
-                    ClassList = new string[] { "Cleric" },
+                    // PHB p.249: Drd 1, Rgr 1, Travel 1 (SPL-105) (batch 15 step 4).
+                    AvailableFor = new List<SpellAvailability>
+                    {
+                        new SpellAvailability("Druid", 1),
+                        new SpellAvailability("Ranger", 1)
+                    },
                     TargetType = SpellTargetType.Self,
                     RangeCategory = SpellRangeCategory.Personal,
                     EffectType = SpellEffectType.Buff,

@@ -376,7 +376,13 @@ public static partial class SpellDatabase
                     Description = "Reveals secret doors within 60 ft cone.",
                     SpellLevel = 1,
                     School = "Divination",
-                    ClassList = new string[] { "Cleric" },
+                    // PHB p.220: Brd 1, Knowledge 1, Sor/Wiz 1 (SPL-105) (batch 15 step 4).
+                    AvailableFor = new List<SpellAvailability>
+                    {
+                        new SpellAvailability("Bard", 1),
+                        new SpellAvailability("Wizard", 1),
+                        new SpellAvailability("Sorcerer", 1)
+                    },
                     TargetType = SpellTargetType.Self,
                     RangeCategory = SpellRangeCategory.Personal,
                     EffectType = SpellEffectType.Buff,

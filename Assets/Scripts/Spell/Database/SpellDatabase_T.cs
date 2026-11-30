@@ -118,7 +118,14 @@ public static partial class SpellDatabase
                     Name = "True Seeing",
                     Description = "Divination. Subject sees through normal and magical darkness, notices secret doors, sees invisible creatures/objects, sees through illusions, sees true form of polymorphed creatures. Range: 120 ft. Duration: 1 min/level. Material: ointment for eyes costing 250 gp. PHB p.296",
                     SpellLevel = 5, School = "Divination",
-                    ClassList = new[] { "Cleric", "Druid" },
+                    // PHB p.296: Clr 5, Drd 7, Knowledge 5, Sor/Wiz 6 (SPL-100) (batch 15 step 4).
+                    AvailableFor = new List<SpellAvailability>
+                    {
+                        new SpellAvailability("Cleric", 5),
+                        new SpellAvailability("Druid", 7),
+                        new SpellAvailability("Wizard", 6),
+                        new SpellAvailability("Sorcerer", 6)
+                    },
                     TargetType = SpellTargetType.SingleAlly,
                     RangeCategory = SpellRangeCategory.Touch,
                     IsTouch = true,

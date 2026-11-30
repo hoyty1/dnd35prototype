@@ -30,7 +30,12 @@ public static partial class SpellDatabase
                     Description = "Calms 2d4+CL HD of animals, rendering them docile and harmless. Will negates. Breaks if threatened. PHB p.207",
                     SpellLevel = 1,
                     School = "Enchantment",
-                    ClassList = new string[] { "Cleric" },
+                    // PHB p.207: Animal 1, Drd 1, Rgr 1 (SPL-105, SPL-014) (batch 15 step 4).
+                    AvailableFor = new List<SpellAvailability>
+                    {
+                        new SpellAvailability("Druid", 1),
+                        new SpellAvailability("Ranger", 1)
+                    },
                     // PHB p.207: Targets: animals within 30 ft. of each other, at Close range. Chosen here as the hostile
                     // animals in a 15-ft.-radius burst, which keeps every two of them within 30 ft. of each other (batch 11
                     // step 23, SPL-042; delegated RAW reading 2026-10-14: the caster picks the targets, so a burst of half the
