@@ -1054,7 +1054,7 @@ Then update:
   - AI-009's consumable choice;
   - AI-038 and AI-022;
   - the Flaming Sphere AI hook.
-- **Batch 16 (MM specials as data):**
+- **Batch 16 (MM specials as data; planned 2026-11-30 in [mm_specials_batch16.md](mm_specials_batch16.md), which re-scopes this list: AI-032 was already closed, the couatl, naga and lich are out of the levels 1-8 tables, and CRE-079 joined):**
   - AI-032, AI-008, spell-like abilities, stench (CRE-031), fly modes;
   - gaze (CRE-076), breath effects (CRE-077), non-dragon breath (AI-033);
   - the lich's fear aura data (AI-010 part);
