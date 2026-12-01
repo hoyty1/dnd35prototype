@@ -1,6 +1,6 @@
 # Batch 16: MM specials as data
 
-> Status (2026-11-30): plan written; nothing built. The queue `_work/queue_b16_workflow.js` is written and waits for the owner to launch it. It runs after batch 15 (closed 2026-11-30 by its follow-up regression on 6e0f9658). This was a read-only design pass on master f086a985. Five mappers covered spell-like infrastructure, spell-like creatures, gaze, aura and stench, breath, and flight. Each read the code and the MM, PHB and DMG pages it cites, and the plan was written from their reports. Nothing here was compiled, run or verified in Play mode. Anchor on member names, not line numbers. Paths are under `Assets/Scripts/` unless they start with `docs/`.
+> Status (2026-11-30): plan written; nothing built. **Revised the same day:** the owner answered Q1 with altitude, shown on the tokens ("let's add flight and elevation measurements that can be visible on a character/npc icon"), so flight became steps 2-8 and the batch has 20 steps; a sixth mapper mapped the elevation-sensitive code (F20-F26). The queue `_work/queue_b16_workflow.js` is written and waits for the owner to launch it. It runs after batch 15 (closed 2026-11-30 by its follow-up regression on 6e0f9658). This was a read-only design pass on master f086a985. Five mappers covered spell-like infrastructure, spell-like creatures, gaze, aura and stench, breath, and flight. Each read the code and the MM, PHB and DMG pages it cites, and the plan was written from their reports. Nothing here was compiled, run or verified in Play mode. Anchor on member names, not line numbers. Paths are under `Assets/Scripts/` unless they start with `docs/`.
 
 Books are cited by printed page (pdf page = printed + 1) and never quoted. Where a mapper read a page from a two-column extraction it could not trust, the plan says "verify at step"; that step re-reads the page before it builds.
 
@@ -13,19 +13,21 @@ Five results:
 1. **Breath weapons for every breather.** One executor runs every breath mode: damage, a failed-save effect (petrification, sleep, slow, paralysis, weakness, repulsion, penalties) or both. Every AI routine weighs a ready breath against its attacks on the batch 14/15 expected-hit-point scale. The gorgon, behir, digester, mephits and metallic dragons breathe (AI-033, AI-008, CRE-077, CRE-017 breath half).
 2. **Gaze, stench and sight auras with their RAW timing.** A gaze is tested at the start of each looker's own turn, through a looking test. Both sides can avert or shut their eyes, and the gazer can actively gaze as a standard action (CRE-076). Stench sickens living creatures, with 24-hour immunity after a save (CRE-031). The CRE-079 auras get their own triggers and effects.
 3. **Spell-like abilities as a cast source.** A new `CastSourceKind.SpellLike` runs through the one cast core. It has no components, no arcane spell failure, no counterspell and no slot, but it provokes, can be disrupted, and is subject to spell resistance and dispel (PHB p.180, MM p.315). The PC menu, the AI chooser and the in-scope creatures' MM lists use it, the dragons included (CRE-015, CRE-017 spell-like half, SPL-114).
-4. **Flight as a movement mode.** Fly speed and maneuverability are data, and a flier is free of difficult terrain and ground effects (PHB p.148). Minimum forward speed and hovering follow DMG p.20 on the 2D grid. There is no altitude (GRID-027; owner question Q1).
+4. **Flight with altitude (owner, 2026-11-30).** Fly speed and maneuverability are data, and a flier is free of difficult terrain and ground effects (PHB p.148). Every creature has an elevation in feet, and its token shows its flight state and elevation (DC7). Distance, reach, threat, range and areas are measured in three dimensions. Climbing, diving, hovering, stalling and falling follow DMG p.20 and p.303. A flier may hold a square above another creature, and the AI chooses its height (GRID-027, CMB-111).
 5. **A specials soak.** `soak/dmg-specials` forces the levels 4-8 rows that carry these abilities, so each step measures its own effect. Batch 15's caster soak did the same for casters.
 
 **Re-scoped from the outline:**
 - **AI-032 is closed.** Batch 12 step 6 built `CharacterController.TickTurnCooldowns`, called at every combatant's turn start (`GameManager.TurnStart.cs`), and no AI-032 entry remains.
 - **The couatl, the spirit naga and the lich are outside the levels 1-8 tables** (none is in `_work/creature_scope.json`; CR 10, 9 and 13). Their data is the last, first-to-cut step (Q2).
 - **CRE-079 is added** (the allip, cloaker, shadow mastiff, mummy and krenshar auras), as a cut-line step. Its own fix names "batch 16 or 18 with the gaze rules", and four of its creatures are in scope with two rows each.
+- **Flight grew into altitude** on the owner's answer to Q1 (2026-11-30): steps 2-8 replace the plan's first two flight steps.
 
-There are 15 steps: 13 build steps and two full regressions (steps 9 and 15).
-- **Steps 1-8 build the soak, flight, breath, gaze and stench.**
+There are 20 steps: 18 build steps and two full regressions (steps 9 and 20).
+- **Steps 1-8 build the soak and flight.** Step 3 adds the elevation and the token display. Steps 4 and 5 make reach, threat, range and areas three-dimensional while every creature is still on the ground, so they are proven hash-equal. Step 6 adds falling and the Fly spell, step 7 lets fliers climb and dive, and step 8 teaches the AI to use height.
 - **Step 9 is the midpoint regression.** It is never cut.
-- **Steps 10-12 build spell-like abilities:** the core, the AI, then the creatures.
-- **Steps 13-14 are the cut-line steps:** the CRE-079 auras, then the out-of-scope creatures.
+- **Steps 10-14 build breath, gaze and stench.**
+- **Steps 15-17 build spell-like abilities:** the core, the AI, then the creatures.
+- **Steps 18-19 are the cut-line steps:** the CRE-079 auras, then the out-of-scope creatures.
 
 **Launch prerequisites:**
 1. Batch 15 closed (done 2026-11-30).
@@ -61,7 +63,7 @@ Step 1 names them in its TESTING 3.2 row and records the specials soak's first b
   - the nine summon-only mephits and the unicorn (SNA IV);
   - the dragons (CRE-015).
 
-  Several lists differ from the MM (quasit, annis, dretch, yuan-ti pureblood). Spells missing from `SpellDatabase`: suggestion and deeper darkness (SPL-346), faerie fire, misdirection, gaseous form, speak with animals, tongues, pass without trace, water breathing, ethereal jaunt, greater teleport, create food and water, chill metal, soften earth and stone.
+  Several lists differ from the MM (quasit, annis, dretch, yuan-ti pureblood). Spells missing from `SpellDatabase`: suggestion and deeper darkness (SPL-346), faerie fire, misdirection, gaseous form, speak with animals, tongues, pass without trace, water breathing, ethereal jaunt, greater teleport, create food and water, chill metal, soften earth and stone. A `SpellNames` check after the plan (2026-11-30) adds animal trance (yuan-ti), polymorph (ogre mage, efreeti), commune (imp, quasit), major creation, permanent image, wind walk and create wine (genies), and fly (step 6 builds it).
 
 **Breath weapons**
 - **F7. Only `DragonAIProfile` creatures breathe (AI-033).** The only AI caller of `NPCExecuteBreathWeaponForAI` is `AIService.ExecuteDragonTurn`, through the catalog's `BreathWeaponActionExecutor` and `ActionCore_BreathWeapon`. The behir (Grappler), the gorgon (Brute), the digester (Animal) and, out of scope, the ankheg and the chimera (Brute) never breathe. The PC breath button works for any controllable breather (`ActionButtonPanel.ComputeMonsterAbilityState`).
@@ -115,6 +117,20 @@ Step 1 names them in its TESTING 3.2 row and records the specials soak's first b
 **Soak coverage**
 - **F19. The baseline soak sees few of these creatures.** It uses dungeon levels 1-3, where the hell hound, the brass wyrmling, ghasts, stirges, darkmantles, dire bats, the shadow and the locust swarm appear. The gazers, the non-dragon breathers, the barghests and most spell-like creatures sit on levels 4-8. The caster soak covers the troglodyte clerics' stench and the young copper dragon only. Without a specials soak, a step's behaviour change would show only in its own scenarios (batch 15's F2 lesson).
 
+**Elevation** (a sixth mapper, 2026-11-30, after the owner's answer to Q1; grep counts outside `Tests/`)
+- **F20. Positions are 2D.** `CharacterController.GridPosition` is a `Vector2Int`. No elevation, altitude or flying state exists; a comment in `CharacterController` says flying and climbing are not tracked (CMB-111). Each `SquareCell` keeps a list of occupants, but `SquareGrid.CanPlaceCreature` refuses any overlap.
+- **F21. Distance runs through a few functions.**
+  - `SquareGridUtils.GetDistance` (the 5-10-5 rule, about 120 callers), `GetChebyshevDistance` and `ChebyshevDistance` (about 28), and `IsAdjacent` (12).
+  - `CharacterController.GetMinimumDistanceToTarget` (footprint-aware, about 53 callers), and the private `CalculateDistance` behind `ThreatsWith`.
+  - Reach: `GetMeleeMaxAttackDistance`, `GetMeleeMinAttackDistance` and `CanMeleeAttackDistance` (18 callers). Threat: `ThreatSystem`, a Chebyshev ring per footprint (about 38 callers with `CombatUtils`). Flanking: `CombatUtils.IsFlanking`, a 2D dot product.
+  - Range: `RangeCalculator` takes a distance, so its callers supply it (`IsTargetInWeaponRange`, the thrown checks, `AttackLegality`, `CombatFlowService`, the AI range helpers). Spell range is `AoESystem.IsWithinCastingRange` (21 callers) and `IsOriginWithinRange`.
+  - About 20-25 rules sites compute distance by hand: `SaveRules.DistanceSquares`, `BardicMusicRules.Distance`, `TurnUndeadSystem.TurnUndeadDistance`, `GameManager.WallCellDistance`, and inline sums in `GameManager_Spells_H`, the domain powers, `EmanationEffectData`, `AlignmentDetectionEffectData`, `InsectPlagueRules`, the Flaming Sphere and `GameManager.SpellCasting`.
+- **F22. Areas are flat cell sets.** `AoESystem` has Burst, Cone, Line, Ring and Cube; cylinders, spheres and emanations are all bursts. `GetTargetsInArea` is the one place that turns cells into creatures. Persistent zones hold their own cells (`PersistentAreaEffect.IsCellInArea`). Wall of Force, Wall of Ice and Wall of Fire block line of effect in 2D and have no height. Line of sight is not a grid concept, and cover is not implemented.
+- **F23. The battle map is an open field.** `SquareGrid` is 20 by 20 identical cells with no walls, rooms, terrain types or ceiling, so nothing would limit altitude (Q4).
+- **F24. The token.** `UI/Presentation/TokenView` mirrors the model: live through `SyncFromModel`, and in held playback (the grouped AI turns) through `ApplyPicture(TokenPicture)`. Badges are children of `View.Body`: `StatusEffectIndicator`'s icons with `TextMesh` labels, and `SummonedCreatureVisual`'s "[S]". Hit points and names sit in `CombatUI` panels, not on tokens. An elevation read live would run ahead of a held move, so `TokenPicture` needs the elevation (`Capture`, `ApplyPicture`), and `CombatPresentation`'s keyframe diff must then record a height-only change.
+- **F25. No falling and no higher ground.** The only falling damage is a rider's failed Soft Fall (`MountSystem`, 1d6), and the only higher-ground term is the mounted +1 (PHB p.157). The Feather Falling ring is a flag. Levitate is in `SpellNames`; the Fly spell is missing (F17).
+- **F26. Flyby Attack** (MM p.303) appears in the MM entries of in-scope fliers, by a text search: the manticore (the specials soak's group 12), the harpy, the gauth and the dragons. Step 8 verifies each.
+
 ## Rules decisions (explicit RAW; checked by the mappers on 2026-11-30)
 
 Rules are stated in our own words. Each reading is recorded in `docs/systems/RULES_COVERAGE.md` 4.1 by the step that applies it.
@@ -149,7 +165,7 @@ Rules are stated in our own words. Each reading is recorded in `docs/systems/RUL
   - behir (MM p.25): a 20-ft line, 7d6 electricity, Reflex DC 19, once per 10 rounds;
   - digester (MM p.59): a 20-ft cone, 4d8 acid, DC 17, 1d4 rounds; its 8d8 stream is a second mode (CRE-074);
   - hell hound (MM p.151): unchanged;
-  - mephits (MM p.181-184): per kind; the recharge and the penalty effects are verified at step 4.
+  - mephits (MM p.181-184): per kind; the recharge and the penalty effects are verified at step 10.
 - **R7. Gaze** (MM p.309-310).
   - Each opponent within range saves at the start of its own turn, but only if it looks at the gazer.
   - Averting the eyes gives a 50% chance each round of needing no save, and gives the gazer concealment against that opponent.
@@ -158,7 +174,7 @@ Rules are stated in our own words. Each reading is recorded in `docs/systems/RUL
   - The gazer's allies count as averting and may be affected.
   - A creature is immune to the gaze of its own kind unless noted.
   - A blind creature is safe.
-- **R8. Stench** (ghast MM p.119; troglodyte MM p.247). Living creatures within range save (Fortitude) or are sickened: the ghast 1d6+4 minutes, the troglodyte 10 rounds. A creature that saves is immune to that bearer's stench for 24 hours. Creatures of the bearer's kind are unaffected; for the ghast, immunity or resistance to poison applies. Verify each clause at step 8.
+- **R8. Stench** (ghast MM p.119; troglodyte MM p.247). Living creatures within range save (Fortitude) or are sickened: the ghast 1d6+4 minutes, the troglodyte 10 rounds. A creature that saves is immune to that bearer's stench for 24 hours. Creatures of the bearer's kind are unaffected; for the ghast, immunity or resistance to poison applies. Verify each clause at step 14.
 - **R9. Fear auras** (MM p.309; lich MM p.167; PHB p.229 fear).
   - A fear aura is a free, mind-affecting fear effect.
   - The mummy's despair (MM p.190) paralyzes with fear for 1d4 rounds those who see it, and grants 24-hour immunity whether or not they save.
@@ -169,8 +185,21 @@ Rules are stated in our own words. Each reading is recorded in `docs/systems/RUL
   - Maneuverability is perfect, good, average, poor or clumsy.
   - Average and worse fliers have a minimum forward speed; a flier that fails it lands at the end of its move.
   - Only perfect and good fliers hover.
-  - DMG Table 2-1's turn columns are verified at step 3; the mapper's extraction was garbled.
+  - DMG Table 2-1's columns are verified at step 7; the extraction was garbled.
 - **R11. The CRE-079 creatures** follow their entries as CRE-079 states them: allip MM p.10, cloaker p.36, shadow mastiff p.222, mummy p.190, krenshar p.163.
+- **R12. Climbing, diving and turning** (DMG p.20, Table 2-1; step 7 verifies every column, because the extraction was garbled).
+  - Climbing is at half speed for all but perfect fliers; diving is at double speed.
+  - The up angle is limited for average and worse fliers, and these must fly level for a set distance after a dive before they climb.
+  - Average and worse fliers have a minimum forward speed of half their fly speed; perfect and good fliers can hover.
+  - Good and worse fliers turn through limited angles per distance and cannot always move backward or reverse.
+- **R13. Stalling and falling** (DMG p.20 and p.303).
+  - A flier that misses its minimum forward speed lands at the end of its move. If it is too high to land, it falls 150 ft that round; on its next turn it needs a DC 20 Reflex save to recover, or it falls 300 ft more, and so on.
+  - Falling deals 1d6 per 10 ft fallen, at most 20d6.
+  - A paralyzed winged flier falls (PHB p.311).
+  - When the Fly spell ends aloft, its subject descends 60 ft per round for 1d6 rounds and falls the rest if it has not landed (PHB p.232; verify at step 6).
+- **R14. Higher ground** (PHB p.151): +1 on melee attack rolls.
+- **R15. Flyby Attack** (MM p.303): a flier with the feat may take a move action and another standard action at any point during that move, but no second move action that round. Verify at step 8.
+- **R16. Walls and fliers.** A floor-to-ceiling wall blocks a flier (PHB p.148). The wall spells have heights: Wall of Fire and Wind Wall state theirs, and the caster shapes Wall of Ice and Wall of Force. Verify each at step 5.
 
 ### Delegated RAW readings
 
@@ -180,10 +209,10 @@ Each one is recorded in `docs/systems/RULES_COVERAGE.md` 4.1, dated, at the step
   - An NPC's per-day uses reset at spawn: each encounter is a new creature.
   - A PC's per-day uses reset at a full rest, as domain powers do.
   - A per-hour use is once per encounter: the game has no clock between encounters, and every encounter is shorter than an hour.
-  - Step 10.
-- **DR2. No metamagic on SLAs.** The metamagic feats change spells a caster prepares or knows; an SLA is neither. Quicken Spell-Like Ability is not a core feat. Step 10.
-- **DR3. Breath origin.** Batch 13's D5 reading for dragons (any adjacent intersection) applies to every breather. Step 4.
-- **DR4. Missing SLA spells.** An SLA whose spell `SpellDatabase` lacks is left out (an SLA "works like the spell", so without the spell there is no ability). It is logged and listed in the manifest, and the missing spells are filed. Unlike batch 15's DR4, nothing is substituted, because a substitute would change the creature's power. Q3 asks whether to build suggestion and faerie fire. Step 12.
+  - Step 15.
+- **DR2. No metamagic on SLAs.** The metamagic feats change spells a caster prepares or knows; an SLA is neither. Quicken Spell-Like Ability is not a core feat. Step 15.
+- **DR3. Breath origin.** Batch 13's D5 reading for dragons (any adjacent intersection) applies to every breather. Step 10.
+- **DR4. Missing SLA spells.** An SLA whose spell `SpellDatabase` lacks is left out (an SLA "works like the spell", so without the spell there is no ability). It is logged and listed in the manifest, and the missing spells are filed. Unlike batch 15's DR4, nothing is substituted, because a substitute would change the creature's power. Q3 asks whether to build suggestion and faerie fire. Step 17.
 - **DR5. Gaze details.**
   - Concealment is 20% and total concealment 50% with the pinpoint rule (PHB p.152).
   - The avert and shut stances are free choices on the creature's own turn and persist until changed. The save at its next turn start reads the current stance.
@@ -191,19 +220,43 @@ Each one is recorded in `docs/systems/RULES_COVERAGE.md` 4.1, dated, at the step
   - The gazer's allies roll the 50% each round.
   - "Own kind" is the same base creature id.
   - The active gaze is a standard action (supernatural default, MM p.315) that does not provoke.
-  - Steps 6-7.
-- **DR6. Stench timing.** Stench fires at the start of the bearer's acting turn, the D13 timing of every aura since batch 13 step 19. The troglodyte's "when angry or frightened" is read as always in combat. Durations in minutes are 10 rounds per minute. Step 8.
-- **DR7. Flight on the 2D grid.**
-  - A flying creature fights at the height of its foes (there is no altitude, Q1). It ignores ground effects and difficult terrain while flying, but Web, Solid Fog and walls still hinder or block it.
-  - A flier of average or worse maneuverability that moves less than half its fly speed in a turn lands at the end of its move (DMG p.20). It is then a ground creature until it next moves by flight.
-  - Perfect and good fliers may hover.
-  - Steps 2-3.
-- **DR8. Tripping a flier.** No core rule bars it: PHB p.158-159 is silent, and PHB p.15's dwarf stability clause contemplates trips against creatures off the ground. A tripped flier lands prone. Step 3 re-reads the pages before applying this.
-- **DR9. "Looks at" for the lich and the mummy** uses the gaze looking test of step 6. Steps 13-14.
+  - Steps 12-13.
+- **DR6. Stench timing.** Stench fires at the start of the bearer's acting turn, the D13 timing of every aura since batch 13 step 19. The troglodyte's "when angry or frightened" is read as always in combat. Durations in minutes are 10 rounds per minute. Step 14.
+- **DR7. Elevation and a creature's height.**
+  - A creature's elevation is the height in feet of the bottom of its space above the ground, in 5-ft steps. Its space is a cube as tall as it is wide (PHB p.149 Table 8-4), so a Medium creature on the ground fills 0-5 ft and a Large one 0-10 ft.
+  - Two creatures may share a square when their spaces do not overlap in height: the space rules describe the volume a creature fills.
+  - A flying creature at elevation 0 flies low: it is still flying, so it ignores ground effects and difficult terrain (R10), but Web, Solid Fog and walls still hinder or block it.
+  - Steps 2, 3 and 7.
+- **DR8. Tripping a flier.** No core rule bars it: PHB p.158-159 is silent, and PHB p.15's dwarf stability clause contemplates trips against creatures off the ground. A tripped flier on the ground lands prone; one above the ground falls (DR13). Step 6 re-reads the pages before applying this.
+- **DR9. "Looks at" for the lich and the mummy** uses the gaze looking test of step 12. Steps 18-19.
+- **DR10. Distance in three dimensions.** No core rule measures it, so the PHB's diagonal rule (p.147) is extended by analogy.
+  - The horizontal distance H is today's count between the nearest squares of the two spaces.
+  - The vertical distance V is 0 when the spaces overlap in height. Otherwise it is the gap in feet divided by 5, plus 1, so spaces stacked one on another are adjacent.
+  - The distance is the larger of H and V plus half the smaller, rounded down: the 5-10-5 rule again. With V = 0 it is today's distance exactly.
+  - So a Medium creature on the ground (reach 5 ft) reaches a flier at elevation 5 ft but not one at 10 ft, and a 10-ft reach weapon reaches 10 ft.
+  - Steps 3-5.
+- **DR11. Area shapes in three dimensions** (PHB p.175-176).
+  - A burst, spread or emanation is a sphere around its origin, and the origin may be in the air.
+  - A cylinder is its circle with its stated height.
+  - A cone widens to a width equal to its distance, in every direction around its axis, and the axis may point up or down.
+  - A line runs in any direction.
+  - A creature is in an area when its space meets it, measured by DR10.
+  - Step 5 re-reads the pages and records each shape's test.
+- **DR12. Ground effects and fliers.**
+  - An effect that works on the ground's surface (Grease, Entangle, Spike Growth, Soften Earth and Stone, caltrops, difficult terrain) affects only a creature standing on it, never a flier, even at elevation 0.
+  - An effect that fills a volume (Web, the fog family, Solid Fog, Stinking Cloud) affects a creature whose space meets the volume. The fogs are 20 ft high where their spells say so.
+  - Step 5 checks each spell's text.
+- **DR13. Who falls.**
+  - A flier falls when it cannot fly: when it is dead, unconscious, helpless, paralyzed (PHB p.311 says so for winged fliers), petrified or stalled (DMG p.20), or when its magical flight ends (the Fly spell has its own descent, PHB p.232).
+  - A stunned or dazed flier of perfect or good maneuverability hovers; an average or worse one stalls at the end of its turn.
+  - A grappled flier that cannot make its minimum forward move stalls.
+  - Step 6 re-reads the condition texts, records each clause, and records whether a fallen creature lands prone (DMG p.303 is silent).
+- **DR14. Higher ground for fliers.** A melee attacker the bottom of whose space is above the bottom of its target's space is on higher ground (PHB p.151) and gets the +1. Step 4.
+- **DR15. Flanking in three dimensions.** Two attackers flank when the line between the centres of their spaces passes through opposite faces of the target's space (PHB p.153, by analogy). Above and below count; two attackers on the same side do not. Step 4.
 
 ### Deferred
 
-- **Altitude** (DMG p.20 climb and dive, higher ground PHB p.151, reach to a flier, falling, dive attacks, Flyby Attack, turn arcs). Q1's default leaves it out.
+- **Cover** (PHB p.150-152) is not implemented (F22), so a line to or from a flier is not checked for cover. Batch 17 (fair sight) is its place.
 - **Fast healing as its own field** (CRE-017's last clause). `RegenerationAmount` already behaves as fast healing for mephits.
 - **The gauth's eye rays** (CRE-147). Only its stunning gaze is built.
 - **Summon (Sp)** abilities (summon mephit, summon tanar'ri, summon baatezu).
@@ -230,6 +283,18 @@ Each one is recorded in `docs/systems/RULES_COVERAGE.md` 4.1, dated, at the step
 - **DC4. The PC's gaze stance is a persistent toggle** (the `gaze-stance` catalog entry with variants Normal, Averted and Shut), not a prompt at each turn start. The trace and the combat log name the stance at each gaze save.
 - **DC5. SLA candidates per turn.** Every SLA with uses left joins the turn's spell candidates. At most 6 are scored per turn, ordered by spell level and then by uses left, with the `AiDecisionTimer` budget reported on the specials soak. A no-combat-effect SLA (detect evil, continual flame) is skipped by batch 15's `HasNoModelledCombatEffect`.
 - **DC6. One mode-aware speed accessor.** `CharacterStats.SpeedFeetFor(mode)` (land or fly) is read by every movement, charge and withdraw budget, so no caller reads `BaseSpeed` for a flier.
+- **DC7. The token display (the owner's request, 2026-11-30).**
+  - A flying creature's token shows a flight marker and its elevation in feet; a flier at the ground shows "0 ft". A creature above the ground that is not flying (falling, levitating, the Fly spell's descent) shows its elevation without the marker. A creature that walks or has landed shows nothing.
+  - The badge is a `TextMesh` child of `TokenView.Body`, in the style of the summon's "[S]" badge. Held playback reads it from `TokenPicture`, so it never runs ahead of the token's movement.
+  - Where `CombatUI` shows a creature's details (the PC panels, the hover and target texts), it adds the fly speed, the maneuverability and the elevation.
+- **DC8. Shared squares on screen.** Tokens in one square at different heights are drawn with the higher one raised and on top, each with its badge. A click on a shared square picks the highest creature the current action can target; a second click picks the next. The target lists name each creature's elevation.
+- **DC9. The PC's height controls.** In move mode, Up and Down buttons on the action panel (and two keys) set the destination's height in 5-ft steps, within the mover's limits. The path preview shows the climb and dive costs and the movement left. Area aiming uses the same control for the origin's height and for a cone's or a line's tilt. Each choice is a parameter of the same catalog action that the AI uses.
+- **DC10. The AI's choice of height (step 8).**
+  - For a flier, the move scorer adds a few candidate heights per cell: the current height, the ground, the lowest height out of every foe's melee reach, and the height that puts its best attack in reach.
+  - Each is valued in expected hit points, on the batch 14/15 scale: the foes' melee damage it avoids, minus the value its own attacks lose there. A poor flier near a stall counts the falling risk.
+  - So a melee-only flier comes down to strike, and a flier with ranged attacks, breath or spells may hold its height.
+  - A ground creature whose foe is out of its reach weighs its ranged attacks, a readied attack and moving away; the unreachable melee attack is not in its legal set.
+  - Every term is traced and timed (`AiDecisionTimer`).
 
 ## Architecture
 
@@ -242,9 +307,12 @@ Each one is recorded in `docs/systems/RULES_COVERAGE.md` 4.1, dated, at the step
 - **`AI/Valuation/BreathValue.cs`**: `ThisTurn` (the per-mode value, moved from `DragonAIProfile` and `AIService.DragonBreathValueThisTurn`) and `EffectWeight` (DC2). `AIService.ChooseBreathOption` is the general form of `ChooseDragonOption`: same logic, same `DragonChoice` trace row for dragons.
 - **`Combat/Special/GazeRules.cs`**: `IsLooking(looker, gazer)` (alive, not blinded, `CanVisuallyPerceive`, line of effect through `AoESystem.HasLineOfEffectToSpace`, range), `SaveAtTurnStart(looker)`, `ActiveGaze(gazer, target)`, `StanceMissChance`. `GazeStance { Normal, Averted, Shut }` on `CharacterController`, cleared in `ResetForNewCreature`. `AuraAbilityDefinition` gains `IsGaze`, `OwnKindImmune`, `HdCap`, `ImmuneAfterAnySave` and an effect id (petrify, confusion at a caster level, charm person, attack penalty, stun, death, paralysis, fear spell) in place of the enum mapping.
 - **`Combat/Special/StenchRules.cs`** and `StenchDefinition` (DC, range, save, condition, duration, living-only, own-kind exempt, poison immunity). The 24-hour ledger sits beside the aura ledger and is cleared in `AIService.ForgetAuraSaveImmunities`.
-- **`Grid/AerialMovementRules.cs`** (the name `FlightRules` is taken by the fear-flight file): `FlyManeuverability` and `IsFlying(mover)`, which is state, since a flier may land. Also `MinimumForwardSquares`, `CanHover` and `LandIfStalled`. `NPCDefinition` and `CharacterStats` gain `FlySpeedFeet` and `FlyManeuverability`, and `BaseSpeed` becomes the land speed.
+- **`Grid/AerialMovementRules.cs`** (the name `FlightRules` is taken by the fear-flight file): `FlyManeuverability` and `IsFlying(mover)`, which is state, since a flier may land. Also `MinimumForwardSquares`, `CanHover` and `LandIfStalled`. `NPCDefinition` and `CharacterStats` gain `FlySpeedFeet` and `FlyManeuverability`, and `BaseSpeed` becomes the land speed. From step 7 it also holds Table 2-1's climb and dive costs, the up angle, the level distance between a dive and a climb, and the turn limits with a heading (R12).
+- **`Grid/VerticalGeometry.cs`** (static): `HeightSquares(creature)` (its space, DR7), `VerticalGapSquares(a, b)`, `Distance3D(h, v)` (DR10), and the creature-to-creature distance that `CharacterController.GetMinimumDistanceToTarget` and `CalculateDistance` call. `CharacterController.ElevationFeet` has one writer, `SetElevation(feet, reason)`, which traces and notifies the presentation. `SquareGrid.CeilingFeet` holds Q4's ceiling.
+- **`Combat/Core/FallingRules.cs`**: `ShouldFall(creature)` (DR13), `Fall(creature, feet, cause)` (DMG p.303's dice through `GameManager.DealDamage` with a new `DamagePackets.Falling`: falling is not a weapon, so damage reduction does not apply) and the stall sequence (DMG p.20).
+- **`UI/Presentation/ElevationBadge.cs`** on `TokenView.Body` (DC7). `TokenPicture` gains `ElevationFeet` and `IsFlying`.
 - **Tests:**
-  - static: `SoakStatsSpecialColumnsTests`, `AerialMovementRulesTests`, `BreathModeTests`, `BreathValueTests`, `GazeRulesTests`, `StenchRulesTests`, `SpellLikeAbilityTests`, `AiSpellLikeCandidatesTests`, `SpellLikeDataTests`;
+  - static: `SoakStatsSpecialColumnsTests`, `AerialMovementRulesTests`, `BreathModeTests`, `BreathValueTests`, `GazeRulesTests`, `StenchRulesTests`, `SpellLikeAbilityTests`, `AiSpellLikeCandidatesTests`, `SpellLikeDataTests`, `VerticalGeometryTests`, `TokenPictureElevationTests`, `ReachThreat3DTests`, `DistanceLintTests`, `Area3DTests`, `FallingRulesTests`, `AerialAiTests`;
   - scenarios under `rules/` (per step) and `soak/dmg-specials`.
 
 ### Changed members
@@ -270,7 +338,15 @@ Each one is recorded in `docs/systems/RULES_COVERAGE.md` 4.1, dated, at the step
   - `GustOfWindEffect.IsFlyingTarget` (reads `IsFlying`; its size table checked against SPL-252).
   - `SkeletonTemplate` (data instead of tag stripping) and `ZombieTemplate` (MM p.266: a zombie flies clumsily).
   - Every `BaseSpeed` and `EffectiveSpeedFeet` reader that budgets movement goes through DC6.
-- **Data.** New `NPCDefinition` fields (`SpellLikeAbilities`, `BreathModes`, `FlySpeedFeet`, `FlyManeuverability`, `Stench`) go into `NPCDefinition.Clone` and every template's `CopyDefinitionFields` (CRE-023). New per-creature state (SLA uses, gaze stance, stench ledger, flying state) is cleared in `ResetForNewCreature` and `GameManager.ResetCharacterSlotForSpawn` (CRE-046).
+- **Geometry (steps 3-5).** The choke points of F21:
+  - `SquareGridUtils` stays 2D and gains 3D overloads;
+  - `GetMinimumDistanceToTarget`, and reach: `GetMeleeMaxAttackDistance`, `CanMeleeAttackDistance`, `ThreatsWith`;
+  - `ThreatSystem`: threatened squares at a height, `AnalyzePathForAoOs`, `CrawlArrivalThreateners`; `CombatUtils` flanking;
+  - the callers of `RangeCalculator`, `AoESystem.IsWithinCastingRange` and `GetTargetsInArea`;
+  - the persistent zones' `IsCellInArea`, the wall effects, and the hand-rolled sites of F21.
+- **Occupancy and paths (step 7).** `SquareGrid.CanPlaceCreature` and the cell occupants read heights. `MoveAlongPath`, `MoveToCell`, `FindPathAoOAware` and the charge path carry a height, and `MovementService.CalculateMovementRange` prices climbs and dives.
+- **Presentation (step 3).** `TokenView.SyncFromModel` and `ApplyPicture`, `TokenPicture.Capture`, and the keyframe diff in `CombatPresentation`.
+- **Data.** New `NPCDefinition` fields (`SpellLikeAbilities`, `BreathModes`, `FlySpeedFeet`, `FlyManeuverability`, `Stench`) go into `NPCDefinition.Clone` and every template's `CopyDefinitionFields` (CRE-023). New per-creature state (SLA uses, gaze stance, stench ledger, flying state, elevation, heading and stall state) is cleared in `ResetForNewCreature` and `GameManager.ResetCharacterSlotForSpawn` (CRE-046).
 
 ### Parity rule
 
@@ -279,17 +355,17 @@ Each of these is one function that the PC UI and the AI both call:
 - each breath mode;
 - the gaze save, the stance and the active gaze;
 - the stench save;
-- flight and landing.
+- flight, climbing, diving, landing and falling, and the height a creature holds.
 
-The only actor-specific inputs are the UI's picks and the AI's choice. Every behaviour step has a `Ui`-actor scenario next to its `AI`-actor scenario, unless the step says no PC rule changes. A PC gnome (step 10), a PC-controlled summoned mephit (step 4) and a PC with the Fly spell (step 3) are the PC cases.
+The only actor-specific inputs are the UI's picks and the AI's choice. Every behaviour step has a `Ui`-actor scenario next to its `AI`-actor scenario, unless the step says no PC rule changes. A PC gnome (step 15), a PC-controlled summoned mephit (step 10), a PC with the Fly spell (step 6) and a PC-controlled summoned flier (step 7) are the PC cases.
 
 ### Composition with batches 14 and 15
 
-- **`AttackValue`, `AIService.AttackValueThisTurn` and `BestSpellValueThisTurn`.** Breath (step 5), gaze stances (step 7) and SLAs (step 11) are valued in expected hit points on the same scale. The potion trigger of batch 15's DC4 then weighs SLAs through `BestSpellValueThisTurn`.
-- **`ChooseAfterStandardAction`.** A breath, an active gaze and an SLA are standard actions; the move after them is unchanged. A landing flier (step 3) uses its move or stays landed.
+- **`AttackValue`, `AIService.AttackValueThisTurn` and `BestSpellValueThisTurn`.** Breath (step 11), gaze stances (step 13) and SLAs (step 16) are valued in expected hit points on the same scale. The potion trigger of batch 15's DC4 then weighs SLAs through `BestSpellValueThisTurn`.
+- **`ChooseAfterStandardAction`.** A breath, an active gaze and an SLA are standard actions; the move after them is unchanged. A flier's move after a standard action may change its height (step 8), and a Flyby Attack splits its move around the standard action (R15).
 - **`AiLegal` and `ActorActionSet`.** Each new AI action (breath for every routine, the gaze stance, the active gaze, an SLA cast) joins the legal set in its step, so AI-080 gets no new disagreement kind. The midpoint and the final regression block on a new kind.
 - **`AiDecisionTrace` and `AiDecisionTimer`.** Every new term records its value and reason.
-  - `FindBestBreathPosition` runs a path search per cell, so step 5 gates it by `HasBreathWeapon`, `IsBreathWeaponReady` and `CanStart` before any search.
+  - `FindBestBreathPosition` runs a path search per cell, so step 11 gates it by `HasBreathWeapon`, `IsBreathWeaponReady` and `CanStart` before any search.
   - The specials soak reports `aiTiming` (p50, p95, max per fight; a warning over 50 ms, never a Fail).
 - **Grouped turns (`CombatPacing`).** No change. The gaze save at a looker's turn start happens inside that creature's turn start, and grouping never changes a rules outcome.
 
@@ -297,16 +373,20 @@ The only actor-specific inputs are the UI's picks and the AI's choice. Every beh
 
 Numbered within batch 16.
 
-- **Q1. Flight model; before step 2.**
-  - **Default: a 2D movement mode with no altitude (DR7).** It covers terrain, ground effects, charge paths, Gust of Wind, speeds, minimum forward speed and hovering.
-  - **Alternative: real altitude bands.** These add higher ground, reach to a flier, falling, dive attacks and turn arcs. That is about 10 more steps across grid, threat, line of sight, AI and UI.
-  - Under the default, a ground fighter can strike a flier, which RAW allows only within reach of the flier's height.
-- **Q2. The couatl, the spirit naga and the lich (outside the levels 1-8 tables); before step 14.**
-  - **Default:** step 14, last and first to cut, gives them their data through the paths steps 6 and 10-12 build: the couatl's and the naga's innate sorcerer samples and SLAs, the naga's charming gaze, and the lich's fear aura in place of its frightful presence.
+- **Q1. Flight model: answered by the owner on 2026-11-30.** Altitude, with flight and elevation shown on each creature's token ("let's add flight and elevation measurements that can be visible on a character/npc icon"). Steps 2-8 build it, and Q4 asks for the ceiling.
+- **Q2. The couatl, the spirit naga and the lich (outside the levels 1-8 tables); before step 19.**
+  - **Default:** step 19, last and first to cut, gives them their data through the paths steps 12 and 15-17 build: the couatl's and the naga's innate sorcerer samples and SLAs, the naga's charming gaze, and the lich's fear aura in place of its frightful presence.
   - **Answer "drop"** to leave them for the levels 9+ work.
-- **Q3. Spells missing for in-scope SLAs; before step 12.**
+- **Q3. Spells missing for in-scope SLAs; before step 17.**
   - **Default:** leave each such SLA out (DR4) and file the spells: suggestion and deeper darkness (SPL-346), faerie fire, misdirection, gaseous form, speak with animals and others.
-  - **The owner may ask step 12 to build suggestion and faerie fire first:** they are the most used (imp, mind flayer, yuan-ti, succubus, drow, the dragons' samples).
+  - **The owner may ask step 17 to build suggestion and faerie fire first:** they are the most used (imp, mind flayer, yuan-ti, succubus, drow, the dragons' samples).
+  - **The owner asked on 2026-11-30** ("what spells are missing that you need?"); the answer was given in that session, and the owner's choice is pending. The missing spells, from `SpellNames`:
+    - with a combat effect: suggestion, deeper darkness, faerie fire, chill metal, soften earth and stone, gaseous form (a fly speed, now that flight exists), animal trance and polymorph;
+    - escapes above the spell scope (7th level): greater teleport and ethereal jaunt;
+    - no combat effect (the AI would skip them, DC5): misdirection, speak with animals, tongues, pass without trace, water breathing, create food and water, commune, major creation, permanent image, wind walk and create wine.
+- **Q4. The battle map's ceiling; before step 7.** The map is an open field with no ceiling (F23), and the DMG leaves ceiling heights to the DM (DMG p.59, the dungeon's default elements).
+  - **Default: a 20-ft ceiling for the dungeon encounter tables.** The DMG's own sample chambers are 15 and 20 ft high (DMG p.10 and p.83). It is stored as `SquareGrid.CeilingFeet`, so a later outdoor map can lift it. A Medium flier can then rise to 15 ft, out of reach of Medium foes with 5-ft or 10-ft reach.
+  - **Alternative: no ceiling** (open sky). A flier with ranged attacks can then stay far out of every foe's reach.
 
 ## Steps
 
@@ -346,35 +426,41 @@ A step whose budget cannot run (Unity unavailable or attached to another project
 | # | Key | IDs | Class |
 |---|---|---|---|
 | 1 | `b16-specials-soak` | files F9's gas faults and F6's text faults | NEUTRAL |
-| 2 | `b16-flight-mode` | GRID-027 (narrowed), CRE-240, CRE-211 (speed parts), SPL-252 | Behaviour broad |
-| 3 | `b16-flight-maneuverability` | GRID-027 (closed or narrowed to altitude), Fly spell | Behaviour narrow (cut line) |
-| 4 | `b16-breath-modes` | CRE-077, CRE-282, CRE-017 (breath half), AI-008 (data half), CRE-074 (digester stream) | Behaviour narrow |
-| 5 | `b16-breath-for-every-breather` | AI-033, AI-008, AI-037 (text) | Behaviour broad |
-| 6 | `b16-gaze-rule` | CRE-076 (narrowed), CRE-174, CRE-220, CRE-112, CRE-147 (gaze parts) | Behaviour broad |
-| 7 | `b16-gaze-choices` | CRE-076 (closed but the naga) | Behaviour broad |
-| 8 | `b16-stench` | CRE-031 | Behaviour broad |
+| 2 | `b16-flight-mode` | GRID-027 (narrowed), CRE-240, CRE-211 (speed parts), SPL-252, CMB-111 (flying part) | Behaviour broad |
+| 3 | `b16-elevation-and-token` | GRID-027 (narrowed) | PURE (adds the token display) |
+| 4 | `b16-reach-and-threat-3d` | | PURE in play |
+| 5 | `b16-areas-3d` | | PURE in play |
+| 6 | `b16-falling-and-fly-spell` | the Fly spell | Behaviour narrow |
+| 7 | `b16-climb-and-dive` | GRID-027 (closed) | Behaviour broad |
+| 8 | `b16-aerial-ai` | | Behaviour broad |
+| 10 | `b16-breath-modes` | CRE-077, CRE-282, CRE-017 (breath half), AI-008 (data half), CRE-074 (digester stream) | Behaviour narrow |
+| 11 | `b16-breath-for-every-breather` | AI-033, AI-008, AI-037 (text) | Behaviour broad |
+| 12 | `b16-gaze-rule` | CRE-076 (narrowed), CRE-174, CRE-220, CRE-112, CRE-147 (gaze parts) | Behaviour broad |
+| 13 | `b16-gaze-choices` | CRE-076 (closed but the naga) | Behaviour broad |
+| 14 | `b16-stench` | CRE-031 | Behaviour broad |
 | 9 | `regression-midpoint` | | Regression |
-| 10 | `b16-spell-like-core` | SPL-114, SPL-319 (narrowed), gnome SLAs | Behaviour narrow |
-| 11 | `b16-spell-like-ai` | (AI candidates; the Caster archetype rule) | Behaviour narrow |
-| 12 | `b16-spell-like-creatures` | CRE-015, CRE-017 (closed), CRE-195, CRE-176, CRE-205 (SLA parts); Q3 default | Behaviour broad |
-| 13 | `b16-sight-and-fear-auras` | CRE-079 | Behaviour broad (cut line) |
-| 14 | `b16-out-of-scope-specials` | AI-010 (lich part), CRE-076 (naga part); Q2 default | Behaviour narrow (first to cut) |
-| 15 | `regression-final` | | Regression |
+| 15 | `b16-spell-like-core` | SPL-114, SPL-319 (narrowed), gnome SLAs | Behaviour narrow |
+| 16 | `b16-spell-like-ai` | (AI candidates; the Caster archetype rule) | Behaviour narrow |
+| 17 | `b16-spell-like-creatures` | CRE-015, CRE-017 (closed), CRE-195, CRE-176, CRE-205 (SLA parts); Q3 default | Behaviour broad |
+| 18 | `b16-sight-and-fear-auras` | CRE-079 | Behaviour broad (cut line) |
+| 19 | `b16-out-of-scope-specials` | AI-010 (lich part), CRE-076 (naga part); Q2 default | Behaviour narrow (first to cut) |
+| 20 | `regression-final` | | Regression |
 
 **Cut line, in drop order:**
-1. Step 14.
-2. Step 13.
-3. Step 3.
-4. The blood-drain half of step 8 (CRE-031 then narrows to blood drain).
+1. Step 19.
+2. Step 18.
+3. The Flyby Attack half of step 8 (filed if cut).
+4. The turn-limit half of step 7 (Table 2-1's turn, backward and reverse columns; filed if cut).
+5. The blood-drain half of step 14 (CRE-031 then narrows to blood drain).
 
-The midpoint regression and steps 1, 2, 4-8 and 10-12 are never cut.
+The midpoint regression and the rest of steps 1-17 are never cut. Steps 3-5 land before step 7: no creature leaves the ground until reach, threat, range and areas are three-dimensional.
 
 ### 1. The specials soak (`b16-specials-soak`)
 
 NEUTRAL. Files F9's gas faults (the gold gas, the bronze comment) and F6's SLA text faults where no CRE entry covers them.
 
 1. Add `soak/dmg-specials` to `SoakScenarios`, following DC1. For each group, `SoakScenarios.RequireDmgRow` checks the row exists and names its creature. If a group's row does not exist at the planned level, take the creature's nearest row and record it.
-2. Add append-only `SoakStats` columns: `npcBreaths`, `npcBreathEffects`, `gazeSaves`, `gazeAverts`, `stenchSaves`, `auraSaves`, `npcSpellLikes`, `flightMoves`. They are read from trace records the later steps add; until then they are 0. The summary hash leaves them out, and `soak-rows.tsv` gains columns only at its end.
+2. Add append-only `SoakStats` columns: `npcBreaths`, `npcBreathEffects`, `gazeSaves`, `gazeAverts`, `stenchSaves`, `auraSaves`, `npcSpellLikes`, `flightMoves`, `elevationChanges`, `falls`, `flybyAttacks`. They are read from trace records the later steps add; until then they are 0. The summary hash leaves them out, and `soak-rows.tsv` gains columns only at its end.
 3. Add `rules/specials-spawn` (one job per group): each group spawns its creature with its special configured, and its expectations are `ExpectKnown` on the issue each later step closes.
 4. **Doc-only commit, separate:** file the F9 gas data faults (CRE, next free) and any F6 SLA list fault that no CRE entry covers.
 
@@ -384,46 +470,200 @@ TEST BUDGET: `rules/specials-spawn` and `rules/npc-caster-spawn-has-spells` at s
 
 ### 2. Flight as a movement mode (`b16-flight-mode`)
 
-IDs: GRID-027 (narrowed), CRE-240, CRE-211 (speed parts), SPL-252. Behaviour, *broad*. Q1 default.
+IDs: GRID-027 (narrowed), CRE-240, CRE-211 (speed parts), SPL-252, CMB-111 (its flying part). Behaviour, *broad*. Q1 answered (altitude); every creature is still at elevation 0 in this step.
 
 1. Add `FlySpeedFeet` and `FlyManeuverability` to `NPCDefinition` (Clone and `CopyDefinitionFields`) and to `CharacterStats`, and set them from the MM for every in-scope flier (F18). Re-read each MM entry: the stored comments were never checked against it. `BaseSpeed` becomes the land speed, and a flier with no land speed gets 0.
-2. Add `AerialMovementRules.IsFlying`. A creature with a fly speed is flying unless it has landed, is prone or helpless, or carries more than a light load (R10).
-3. `MovementTerrain.IgnoresDifficultTerrain` is true for a flying mover, so every ground effect, difficult-terrain test and charge-path test frees it (DR7). Web, Solid Fog and walls still hold it.
+2. Add `AerialMovementRules.IsFlying`. A creature with a fly speed is flying unless it has landed, is prone or helpless, or carries more than a light load (R10). At elevation 0 a flier flies low (DR7).
+3. `MovementTerrain.IgnoresDifficultTerrain` is true for a flying mover, so every ground effect, difficult-terrain test and charge-path test frees it (R10, DR7). Web, Solid Fog and walls still hold it.
 4. DC6: `SpeedFeetFor(mode)` is read by every movement, charge, withdraw and run budget.
 5. `GustOfWindEffect` reads `IsFlying`; the size table is checked against SPL-252. The skeleton and zombie templates use the data (MM p.225 and p.266).
 6. Delete every `Fly`/`FlyNN` tag reader and the comment-only speed claims.
-7. Record DR7 and Q1's default in RULES_COVERAGE 4.1.
+7. CMB-111's flying part: `GetManeuverStabilityBonus` returns 0 while the creature flies (PHB p.15).
+8. Record R10 and DR7 in RULES_COVERAGE 4.1.
 
 Tests:
 - `AerialMovementRulesTests`: the data matches the MM for every in-scope flier; `IsFlying` by load and state;
 - `rules/flier-ignores-grease-ai` and its Ui twin;
 - `rules/flier-charges-over-entangle`;
-- `rules/gust-of-wind-flier`.
+- `rules/gust-of-wind-flier`;
+- `rules/stability-lost-while-flying`.
 
 TEST BUDGET:
-- scenarios at seeds 1-5: `rules/movement-*`, `rules/charge-*`, `rules/*grease*`, `rules/*web*`, `rules/*entangle*`, `rules/zone-*`, `rules/maneuver-trip*`, `rules/stability-trip*`, `rules/*wild-shape*`, `rules/alter-self-*`, `rules/breath-single-action-dragon-*`, `rules/flier-*`, `rules/gust-*`, `smoke/*`;
+- scenarios at seeds 1-5: `rules/movement-*`, `rules/charge-*`, `rules/*grease*`, `rules/*web*`, `rules/*entangle*`, `rules/zone-*`, `rules/maneuver-trip*`, `rules/stability-trip*`, `rules/*wild-shape*`, `rules/alter-self-*`, `rules/breath-single-action-dragon-*`, `rules/flier-*`, `rules/gust-*`, `rules/stability-*`, `smoke/*`;
 - static: `MovementLegalityTests`, `GustOfWindRulesTests`, `FlankingReachRulesTests`, `ActionPanelParityTests`, `NpcSlotReuseTests`, the new suite;
 - the three soaks, every moved seed classified.
 
-### 3. Maneuverability, landing and the Fly spell (`b16-flight-maneuverability`)
+### 3. Elevation and the token display (`b16-elevation-and-token`)
 
-IDs: GRID-027 (closed, or narrowed to altitude under Q1's default). Behaviour, narrow (third to cut).
+IDs: GRID-027 (narrowed). PURE, with a new display: every creature stays at elevation 0 in play, so every hash is equal; fliers' tokens gain the badge (DC7).
 
-1. Re-read DMG p.20 and Table 2-1, PHB p.15 and p.158-159, MM p.312.
-2. Minimum forward speed and landing (DR7): an average, poor or clumsy flier that moves less than half its fly speed lands at the end of its move. Taking off is part of its next fly move. Perfect and good fliers may hover.
-3. DR8: a tripped flier lands prone.
-4. The Fly spell (PHB p.232): a SpellId registry handler gives the target a fly speed of 60 ft (40 ft in medium or heavy armor or load), good maneuverability, for 1 minute per level. It follows the "Add a spell" recipe: a handler, a manifest row and a routing entry. When it ends, a flier that cannot fly descends safely. That is the PHB's descent: there is no altitude, so it simply lands.
-5. The AI: a flier of average or worse maneuverability that wants to full-attack weighs the landing (its ground exposure) through `ChooseAfterStandardAction` and the move scoring. It is traced.
+1. `CharacterController.ElevationFeet`, written only by `SetElevation(feet, reason)`, which traces the change and notifies the presentation. It is cleared in `ResetForNewCreature` and `GameManager.ResetCharacterSlotForSpawn` (CRE-046). `SquareGrid.CeilingFeet` (Q4) is added here and read from step 7 on.
+2. `Grid/VerticalGeometry` (DR7, DR10): heights from the space, the vertical gap and the 3D distance. `GetMinimumDistanceToTarget` and `CalculateDistance` add the vertical term, which is 0 when both creatures are on the ground.
+3. The badge (DC7): `ElevationBadge` on `TokenView.Body`, in the style of the summon's "[S]" badge. `TokenPicture` gains `ElevationFeet` and `IsFlying`, set in `Capture` and shown by `ApplyPicture`, and `CombatPresentation`'s keyframe diff records a height-only change. Live and held playback show the same values. The `CombatUI` texts that show a creature's details add its fly speed, maneuverability and elevation.
+4. A scenario seam places a creature at a height (`ScenarioBuilder` and `Tweak`; `ScenarioHooks` stays null outside the harness), for the tests of steps 4-6.
+5. Record DR7 and DR10 in RULES_COVERAGE 4.1.
 
 Tests:
-- `AerialMovementRulesTests` (extended);
-- `rules/flier-lands-when-stalled` (AI and Ui);
+- `VerticalGeometryTests`: heights by size; the gap; DR10's table; with both creatures on the ground, equal to today's distance for every pair of squares on a 10-by-10 board;
+- `TokenPictureElevationTests`: the capture and apply round trip; a height-only change makes a keyframe;
+- `rules/elevation-badge-flier` (Ui and AI actors): the token picture shows the flight marker and "0 ft" for a lantern archon, and a placed height for a scripted flier.
+
+TEST BUDGET:
+- scenarios at seeds 1-5: `rules/flier-*`, `rules/slot-reuse-*`, `rules/summon-*`, `rules/combat-end-*`, `rules/elevation-*`, `smoke/*`, and `smoke/*` again with the option `group=pair` (grouping on and off stay equal in hash and presentation);
+- static: `NpcSlotReuseTests`, the presentation suites (find them by grepping `Assets/Scripts/Tests` for `TokenView` and `CombatPresentation`), the new suites;
+- the three soaks, hash-equal.
+
+### 4. Reach, threat and range in three dimensions (`b16-reach-and-threat-3d`)
+
+IDs: none closed (part of GRID-027's altitude). PURE in play: every creature is still on the ground, so every hash is equal; the new behaviour shows only for creatures that scenarios place at a height.
+
+1. Reach and threat by DR10. `GetMeleeMaxAttackDistance`, `CanMeleeAttackDistance` and `ThreatsWith` read the 3D creature distance. `ThreatSystem` threatens a square at a height (`GetThreatenedSquares`, `IsSquareThreatened`, `GetThreateningEnemies`), and `AnalyzePathForAoOs` and `CrawlArrivalThreateners` read the mover's heights along its path. `CombatUtils` flanking follows DR15.
+2. Higher ground (R14, DR14): one term in `CharacterController.BuildAttackBonus` (CMB-043), traced.
+3. Range by DR10:
+   - weapon range and range increments: `IsTargetInWeaponRange`, `IsTargetInThrownWeaponRange`, `AttackLegality`, `CombatFlowService` and the off-hand thrown path;
+   - spell range to a creature: `AoESystem.IsWithinCastingRange` gains a creature overload;
+   - auras and emanations measured by distance: the aura of courage, bardic music, turn undead, `EmanationEffectData` and the domain powers.
+4. Every hand-rolled rules site of F21 moves onto the primitives. `DistanceLintTests`, modelled on `OmniscienceLintTests`, fails on new hand-rolled distance math in rules code.
+5. Charge: the end square must put the target in reach in 3D. The line rule is unchanged until step 7 lets the charger change height.
+6. The AI reads the same functions, so an AI-run attacker never declares a melee attack on a creature out of its reach in 3D (owner rule, 2026-10-29), and the legal set agrees (AI-080: no new disagreement kind).
+7. Record R14, DR14 and DR15 in RULES_COVERAGE 4.1.
+
+Tests:
+- `ReachThreat3DTests`: reach 5 and 10 ft against heights 0-20 ft; threatened squares at a height; flanking from above and below; higher ground;
+- `DistanceLintTests`;
+- `rules/reach-flier-above-ui` and `-ai` (a flier placed at 10 ft: a Medium foe's sword cannot reach it, a longspear can);
+- `rules/aoo-flier-passes-over`;
+- `rules/higher-ground-plus-one`.
+
+TEST BUDGET:
+- scenarios at seeds 1-5: `rules/movement-aoo*`, `rules/aoo-*`, `rules/reach-*`, `rules/*flank*`, `rules/charge-*`, `rules/ranged-*`, `rules/thrown-*`, `rules/rapid-shot*`, `rules/reload-*`, `rules/bard-*`, `rules/turn-undead*`, `rules/aura-*`, `rules/aid-another*`, `rules/ai-*`, `rules/shared-square*`, `rules/elevation-*`, `smoke/*`;
+- static: `FlankingReachRulesTests`, `AttackValueTests`, `ActionPanelParityTests`, `OmniscienceLintTests`, step 3's suites, the new suites;
+- the three soaks, hash-equal.
+
+### 5. Areas in three dimensions (`b16-areas-3d`)
+
+IDs: none closed. PURE in play, as step 4.
+
+1. Re-read PHB p.175-176 (areas) and each wall and fog spell's text (R16, DR11, DR12), and record each shape's test.
+2. `AoESystem.GetTargetsInArea` keeps a creature when its space meets the area in 3D (DR11):
+   - bursts, spreads and emanations are spheres;
+   - cylinders take a height from new `SpellData` data, set for every in-scope cylinder and height-capped spread;
+   - cones and lines take a tilt.
+
+   An area's origin has a height: the ground by default, a creature-centred effect at the creature's height.
+3. Aiming: PC area aiming gets DC9's height control for the origin and the tilt. The AI's `AreaAimSearch` also tries the heights its targets occupy, bounded and timed.
+4. Ground effects (DR12): Grease, Entangle, Spike Growth, Soften Earth and Stone, caltrops and difficult terrain test whether a creature stands on the ground, not only its cell. Persistent zones (`PersistentAreaEffect.IsCellInArea`) take a height: the fogs' 20 ft, Web's volume, Solid Fog and Stinking Cloud.
+5. Walls (R16): each wall spell has a height (Wall of Fire and Wind Wall as their texts state; Wall of Ice and Wall of Force as shaped, the ceiling by default), and line of effect between two points at heights reads it.
+6. Breath cones and lines and frightful presence measure by DR10 and DR11; so do the gaze and stench ranges when steps 12 and 14 build them.
+
+Tests:
+- `Area3DTests`: each shape against creatures at heights;
+- `rules/fireball-flier-above-radius-ui`;
+- `rules/grease-flier-unaffected` (a flier at 0 ft, flying);
+- `rules/breath-cone-hits-flier-above`;
+- `rules/wall-of-fire-flier-over`.
+
+TEST BUDGET:
+- scenarios at seeds 1-5: `rules/area-*`, `rules/aoe-*`, `rules/sphere-*`, `rules/*breath*`, `rules/*grease*`, `rules/*web*`, `rules/*entangle*`, `rules/*fog*`, `rules/*wall*`, `rules/zone-*`, `rules/insect-plague*`, `rules/cast-*`, `rules/npc-cast-*`, `rules/frightful-presence-*`, `rules/elevation-*`, `smoke/*`;
+- static: `AreaOriginTests`, `SpellRoutingGoldenTests`, `SpellHandlerRegistryTests`, the `AreaAimSearch` suites (by grep), `DistanceLintTests`, the new suite;
+- the three soaks, hash-equal.
+
+### 6. Falling and the Fly spell (`b16-falling-and-fly-spell`)
+
+IDs: the Fly spell (F17, F25). Behaviour, narrow: Fly users, and the creatures that fall, which in play are only Fly users until step 7.
+
+1. Re-read DMG p.20 and p.303, PHB p.232 (fly), p.248 (levitate), p.311 (the conditions), p.15 and p.158-159 (DR8). Record whether a fallen creature lands prone (DMG p.303 does not say).
+2. `FallingRules` (R13, DR13):
+   - `ShouldFall` is checked after any change of condition, hit points or flight;
+   - the fall deals DMG p.303's dice through `GameManager.DealDamage` with a new `DamagePackets.Falling` (not a weapon, so damage reduction does not apply), then `GameManager.EvaluateCombatEnd`;
+   - the stall sequence: 150 ft, then a DC 20 Reflex save on each of the creature's turns or 300 ft more.
+3. DR8: a tripped flier on the ground lands prone; one above the ground falls.
+4. The Fly spell (PHB p.232), through the "Add a spell" recipe (handler, manifest row, routing entry): fly speed 60 ft (40 ft in medium or heavy armor or with a medium or heavy load), good maneuverability, 1 minute per level. When it ends aloft, the subject descends 60 ft per round for 1d6 rounds and falls the rest. If Levitate has a handler, its subject moves up or down 20 ft as a move action (PHB p.248); if not, file it.
+5. Check whether a batch 15 NPC spell loadout can now take Fly, and classify the caster soak's moves.
+6. Record R13, DR8 and DR13 in RULES_COVERAGE 4.1.
+
+Tests:
+- `FallingRulesTests`: the dice by height, the 20d6 cap, no damage reduction, the stall sequence, who falls;
+- `rules/paralyzed-flier-falls` (placed at 20 ft; Ui and AI);
 - `rules/fly-spell-pc-crosses-grease-ui`;
+- `rules/fly-spell-ends-aloft-descends`;
 - `rules/trip-flier-lands-prone`.
 
-TEST BUDGET: step 2's filters and `rules/spell-buff-dispatch`, `rules/cast-ui-*` at seeds 1-5; `SpellHandlerRegistryTests`, `SpellRoutingGoldenTests`, the step 2 suite; the baseline and specials soaks.
+TEST BUDGET:
+- scenarios at seeds 1-5: step 2's globs, `rules/spell-buff-dispatch`, `rules/cast-ui-*`, `rules/*paraly*`, `rules/hold-*`, `rules/*sleep*`, `rules/combat-end-*`, `rules/elevation-*`, `smoke/*`;
+- static: `SpellHandlerRegistryTests`, `SpellRoutingGoldenTests`, `DamagePacketRulesTests`, `NpcSpellLoadoutTests`, the new suite;
+- the three soaks, every moved seed classified.
 
-### 4. Breath modes and failed-save effects (`b16-breath-modes`)
+### 7. Climbing, diving and shared squares (`b16-climb-and-dive`)
+
+IDs: GRID-027 (closed). Behaviour, *broad*: every flier's landing and minimum forward speed, and the height of PC-controlled fliers.
+
+1. Re-read DMG p.20 and Table 2-1 column by column (R12), and record each value by maneuverability.
+2. Fly moves in three dimensions (R12):
+   - a climb costs double for all but perfect fliers, and a dive half;
+   - the up angle limits the climb per square of forward travel;
+   - average and worse fliers fly level for Table 2-1's distance after a dive before they climb.
+
+   A path stays a 2D route with heights along it (DC9). `MoveAlongPath`, `MoveToCell`, `FindPathAoOAware`, `MovementService.CalculateMovementRange` and the charge path carry the height and price it.
+3. Minimum forward speed (R12, R13): an average or worse flier that moves less than half its fly speed lands at the end of its move if it can reach the ground; otherwise it stalls (step 6). Perfect and good fliers hover. Taking off is part of a fly move. The ceiling (Q4) caps the height.
+4. Shared squares (DR7, DC8): `SquareGrid.CanPlaceCreature` and the occupant lists read heights, so a flier may end its move above another creature. A click picks by DC8.
+5. The PC (DC9): Up and Down controls in move mode, and the path preview shows the cost; area aiming already has step 5's height control.
+6. The AI: its fliers keep their current height in this step (step 8 chooses heights), but obey minimum forward speed, landing and stalls.
+7. Second half, on the cut line: the turn limits (Table 2-1's turn, turn-in-place, maximum-turn, backward and reverse columns), with a heading per flier set by its last move and applied in the path search for good and worse fliers. If cut, file it.
+
+Tests:
+- `AerialMovementRulesTests` extended: Table 2-1's costs and limits by maneuverability;
+- `rules/flier-lands-when-stalled` (AI and Ui);
+- `rules/flier-climbs-out-of-reach-ui`;
+- `rules/flier-holds-square-above-ui` and `rules/shared-square-flier-above-ai`;
+- `rules/ceiling-caps-climb`;
+- `rules/flier-turn-limit`, if the second half is built.
+
+TEST BUDGET:
+- scenarios at seeds 1-5: step 2's globs, the new scenarios of steps 4-6, `rules/shared-square*`, `rules/restricted-withdraw*`, `rules/ai-kiter*`, `rules/ai-*`, `rules/summon-*`, `rules/elevation-*`, `smoke/*`, and `smoke/*` with `group=pair`;
+- static: `MovementLegalityTests`, `AerialMovementRulesTests`, `ActionPanelParityTests`, `NpcSlotReuseTests`, `VerticalGeometryTests`;
+- the three soaks, every moved seed classified.
+
+### 8. The AI's use of height, and Flyby Attack (`b16-aerial-ai`)
+
+IDs: none closed (Flyby Attack has no entry; file it if the second half is cut). Behaviour, *broad*: every AI flier, and every AI creature facing one.
+
+1. DC10: the move scorer's candidate heights for a flier, valued in expected hit points, traced and timed. `ChooseAfterStandardAction` may change height.
+2. A ground creature whose foes are out of its reach weighs its ranged attacks, a readied attack and moving away. Unreachable melee attacks are not in its legal set (AI-080: no new disagreement kind).
+3. Breath, spells and ranged attacks from a height reuse the geometry of steps 4 and 5; `FindBestBreathPosition` and `AreaAimSearch` stay within the timer.
+4. Second half, on the cut line: Flyby Attack (R15) as a catalog option for both sides. The PC splits its move around the standard action; the AI scores it as a move, an attack and the rest of the move. If cut, file it.
+
+Tests:
+- `AerialAiTests`: the height scores for a melee flier, a ranged flier and a breather;
+- `rules/manticore-spikes-from-height-ai`;
+- `rules/stirge-dives-to-attach-ai`;
+- `rules/fighter-readies-vs-flier-ai`;
+- `rules/flyby-attack-ui` and `-ai`, if built.
+
+TEST BUDGET:
+- scenarios at seeds 1-5: `rules/ai-*`, `rules/*breath*`, `rules/dragon-*`, `rules/ranged-*`, `rules/charge-*`, `rules/flier-*`, `rules/elevation-*`, `rules/npc-dimension-door`, `rules/*potion*`, `smoke/*`;
+- static: `AIProfileFrameworkTests`, `AttackValueTests`, `OmniscienceLintTests`, the new suite;
+- the three soaks, every moved seed classified; the specials soak's `aiTiming` against the batch 14 step 1 baseline, and each soak's Stalemate count against step 7.
+
+### 9. Midpoint full regression (`regression-midpoint`)
+
+Kind: regression. Run through the Unity MCP:
+1. the static runner in edit mode, then the Play pass in its own Play session; both verdicts OK;
+2. `QueueFresh("rules/*,smoke/*", "1-5", "")`;
+3. `QueueFresh("soak/dmg-random-encounters", "1-50", "perSession=10")`, `QueueFresh("soak/dmg-casters", "1-49", "perSession=10")` and `QueueFresh("soak/dmg-specials", "1-48", "perSession=10")`, as separate batches.
+4. `QueueFresh("smoke/*", "1-5", "group=pair")`: grouping on and off stay equal with the new height state.
+
+Record in TESTING 3.2:
+- the figures;
+- the special columns against step 1's specials baseline, the flight columns (`flightMoves`, `elevationChanges`, `falls`, `flybyAttacks`) among them;
+- each soak's Stalemate count against step 1 (fliers out of reach can stall fights);
+- the caster columns against batch 15's follow-up;
+- the AI-080 disagreement counts;
+- the decision time.
+
+A new Fail, or a new kind of AI-080 disagreement, blocks step 10. Change no game code; file any regression as a new issue.
+
+### 10. Breath modes and failed-save effects (`b16-breath-modes`)
 
 IDs: CRE-077, CRE-282, CRE-017 (breath half), AI-008 (data half), CRE-074 (the digester's stream). Behaviour, narrow.
 
@@ -449,9 +689,9 @@ Tests:
 TEST BUDGET:
 - scenarios at seeds 1-5: `rules/*breath*`, `rules/dragon-*`, `rules/area-origin-*`, `rules/*charge*`, `rules/slot-reuse-*`, `smoke/*`;
 - static: `ActionCatalogTests`, `ActionPanelParityTests`, `AttackValueTests`, `SpontaneousCastAvailabilityTests`, `AreaOriginTests`, `DamagePacketRulesTests`, `NpcSlotReuseTests`, `NpcFeatDataTests`, the new suite;
-- the three soaks. They are expected hash-equal: no AI uses a new mode before step 5. Classify any move.
+- the three soaks. They are expected hash-equal: no AI uses a new mode before step 11. Classify any move.
 
-### 5. Breath for every breather (`b16-breath-for-every-breather`)
+### 11. Breath for every breather (`b16-breath-for-every-breather`)
 
 IDs: AI-033, AI-008, AI-037 (its text). Behaviour, *broad*.
 
@@ -467,10 +707,10 @@ Tests:
 
 TEST BUDGET:
 - scenarios at seeds 1-5: `rules/*breath*`, `rules/dragon-*`, `rules/area-origin-*`, `rules/*charge*`, `rules/ai-*`, `rules/*grapple*`, `rules/npc-dimension-door`, `rules/*potion*`, `smoke/*`;
-- static: step 4's suites, `AIProfileFrameworkTests` and `AttackValueTests`;
+- static: step 10's suites, `AIProfileFrameworkTests` and `AttackValueTests`;
 - the three soaks, every moved seed classified. The baseline soak moves where the brass wyrmling or a summoned mephit breathes; the specials soak moves for groups 6-9; the caster soak moves for the copper dragon.
 
-### 6. The gaze rule (`b16-gaze-rule`)
+### 12. The gaze rule (`b16-gaze-rule`)
 
 IDs: CRE-076 (narrowed to the stances, the active gaze and the naga), CRE-174, CRE-220, CRE-112 and CRE-147 (their gaze parts). Behaviour, *broad*.
 
@@ -498,9 +738,9 @@ TEST BUDGET:
 - static: `ActionCatalogTests`, `NpcSlotReuseTests`, `SaveBonusRulesTests`, `AIProfileFrameworkTests`, `CombatLogHelperTests`, the new suite;
 - the three soaks, every moved seed classified. The specials soak's groups 1-3 move.
 
-### 7. Gaze stances and the active gaze (`b16-gaze-choices`)
+### 13. Gaze stances and the active gaze (`b16-gaze-choices`)
 
-IDs: CRE-076 (closed but for the naga's data, step 14). Behaviour, *broad*.
+IDs: CRE-076 (closed but for the naga's data, step 19). Behaviour, *broad*.
 
 1. Add `GazeStance` and the catalog entry `gaze-stance` (a free choice on the creature's own turn, variants Normal, Averted and Shut, DR5, DC4).
    - The PC panel shows it while a gazer is in sight.
@@ -516,17 +756,17 @@ Tests:
 - `rules/gaze-active-standard-action-ai`.
 
 TEST BUDGET:
-- scenarios at seeds 1-5: step 6's filters, `rules/total-defense-*`, `rules/*conceal*`, `rules/ai-*`, `smoke/*`;
-- static: step 6's suites and `ActionPanelParityTests`;
+- scenarios at seeds 1-5: step 12's filters, `rules/total-defense-*`, `rules/*conceal*`, `rules/ai-*`, `smoke/*`;
+- static: step 12's suites and `ActionPanelParityTests`;
 - the three soaks, every moved seed classified.
 
-### 8. Stench, and blood drain (`b16-stench`)
+### 14. Stench, and blood drain (`b16-stench`)
 
 IDs: CRE-031. Behaviour, *broad*.
 
 1. Add `StenchDefinition` and `StenchRules`, read at the bearer's acting turn start (DR6) for living creatures in range.
    - The bearer's kind is exempt; for the ghast, poison immunity applies (R8; verify each clause in MM p.119 and p.247).
-   - Data: the ghast is sickened 1d6+4 minutes, the troglodyte 10 rounds. The nightmare's entry is corrected at step 14 or filed: MM gives it smoke, not stench.
+   - Data: the ghast is sickened 1d6+4 minutes, the troglodyte 10 rounds. The nightmare's entry is corrected at step 19 or filed: MM gives it smoke, not stench.
    - The 24-hour ledger is cleared with the aura ledger.
 2. Blood drain (cut-line half): the grapple blood drain of the vampire (MM p.251) and of the other in-scope `BloodDrainDefinition` users. It is applied in the shared grapple maintenance as each MM entry states (verify at step).
 
@@ -540,23 +780,7 @@ TEST BUDGET:
 - static: `GhoulTouchRulesTests`, `NpcSlotReuseTests`, `SaveBonusRulesTests`, the new suite;
 - the three soaks. The baseline soak moves where ghasts fight; the caster soak moves for group 3 (the troglodyte clerics).
 
-### 9. Midpoint full regression (`regression-midpoint`)
-
-Kind: regression. Run through the Unity MCP:
-1. the static runner in edit mode, then the Play pass in its own Play session; both verdicts OK;
-2. `QueueFresh("rules/*,smoke/*", "1-5", "")`;
-3. `QueueFresh("soak/dmg-random-encounters", "1-50", "perSession=10")`, `QueueFresh("soak/dmg-casters", "1-49", "perSession=10")` and `QueueFresh("soak/dmg-specials", "1-48", "perSession=10")`, as separate batches.
-
-Record in TESTING 3.2:
-- the figures;
-- the special columns against step 1's specials baseline;
-- the caster columns against batch 15's follow-up;
-- the AI-080 disagreement counts;
-- the decision time.
-
-A new Fail, or a new kind of AI-080 disagreement, blocks step 10. Change no game code; file any regression as a new issue.
-
-### 10. The spell-like ability core (`b16-spell-like-core`)
+### 15. The spell-like ability core (`b16-spell-like-core`)
 
 IDs: SPL-114, SPL-319 (narrowed: the gnome's SLAs are the PC case; the bard's and the Animal domain's SLAs stay), the gnome's SLAs (R3). Behaviour, narrow.
 
@@ -585,9 +809,9 @@ TEST BUDGET:
 - static: `CastCoreStageOrderTests`, `SpellHandlerRegistryTests`, `SpellRoutingGoldenTests`, `SpellSaveDCRulesTests`, `CasterLevelRulesTests`, `SpellComponentRulesTests`, `AiItemCastTests`, `MetamagicSystemTests`, `ConcentrationServiceTests`, `CounterspellRulesTests`, `CastRequestContextTests`, `MulticlassCastingTests`, `NpcSlotReuseTests`, the racial trait suite, the new suite;
 - the baseline and caster soaks. Both are expected hash-equal unless the Quick Start party has a gnome.
 
-### 11. SLAs in the AI (`b16-spell-like-ai`)
+### 16. SLAs in the AI (`b16-spell-like-ai`)
 
-Behaviour, narrow (the fixture only, until step 12 gives creatures their lists).
+Behaviour, narrow (the fixture only, until step 17 gives creatures their lists).
 
 1. Add `AiSpellLikeCandidates` (DC5), joining `ScoreCastableSpells` after the item candidates. `ScoreCastableSpells` and `TryExecuteSpellcastAction` accept an SLA-only caster (F3).
 2. `DefinitionGivesSpells` counts SLAs, so a Caster archetype with SLAs gets `SpellcasterAIProfile`. Batch 13's rule otherwise stands.
@@ -604,9 +828,9 @@ TEST BUDGET:
 - static: `AiItemCastTests`, `AiSpellScaleTests`, `AiConsumableChooserTests`, `AIProfileFrameworkTests`, `InnateCasterTests`, the new suite;
 - the three soaks. They are expected hash-equal: no spawned creature has SLAs yet. Classify any move.
 
-### 12. The creatures' SLAs (`b16-spell-like-creatures`)
+### 17. The creatures' SLAs (`b16-spell-like-creatures`)
 
-IDs: CRE-015, CRE-017 (closed with step 4), the SLA parts of CRE-195 (quasit), CRE-176 (ogre mage) and CRE-205 (mind flayer); Q3 default. Behaviour, *broad*.
+IDs: CRE-015, CRE-017 (closed with step 10), the SLA parts of CRE-195 (quasit), CRE-176 (ogre mage) and CRE-205 (mind flayer); Q3 default. Behaviour, *broad*.
 
 1. `NPCDefinition.SpellLikeAbilities` gets data from the MM, in F6's order, for every in-scope creature. Each spell must exist; a missing one is left out by DR4.
    - The lantern archon, hound archon, barghest and greater barghest.
@@ -626,14 +850,14 @@ Tests:
 
 TEST BUDGET:
 - scenarios at seeds 1-5: `rules/sla-*`, `rules/ai-*`, `rules/npc-*`, `rules/caster-*`, `rules/dragon-*`, `rules/breath-*`, `rules/npc-dimension-door`, `rules/*potion*`, `smoke/*`;
-- static: `InnateCasterTests`, `NpcSpellLoadoutTests`, step 11's suite, the new suite;
+- static: `InnateCasterTests`, `NpcSpellLoadoutTests`, step 16's suite, the new suite;
 - the three soaks, every moved seed classified. The baseline soak moves for the SLA creatures of levels 1-3 (lantern archons, imps, quasits, dretches, the drow and the brass wyrmling); the specials soak moves for groups 9-11.
 
-### 13. Sight and fear auras (`b16-sight-and-fear-auras`)
+### 18. Sight and fear auras (`b16-sight-and-fear-auras`)
 
 IDs: CRE-079. Behaviour, *broad* (second to cut).
 
-1. Rebuild each creature as CRE-079 states it (R11), on step 6's effect ids and looking test:
+1. Rebuild each creature as CRE-079 states it (R11), on step 12's effect ids and looking test:
    - **The mummy's despair** is a sight-triggered aura (DR9): paralyzed with fear for 1d4 rounds, with immunity whether or not the creature saves.
    - **The shadow mastiff's bay** affects all creatures but evil outsiders: panicked for 2d4 rounds, immune after any save.
    - **The allip's babble**: hypnotism for 2d4 rounds on all sane creatures.
@@ -651,12 +875,12 @@ TEST BUDGET:
 - static: `ActionCatalogTests`, `NpcSlotReuseTests`, `GazeRulesTests`, the new suite;
 - the three soaks, every moved seed classified.
 
-### 14. The out-of-scope creatures the outline named (`b16-out-of-scope-specials`)
+### 19. The out-of-scope creatures the outline named (`b16-out-of-scope-specials`)
 
 IDs: AI-010 (the lich part), CRE-076 (the naga part); Q2 default. Behaviour, narrow (first to cut).
 
 1. **The couatl** (MM p.37) and **the spirit naga** (MM p.193) become innate sorcerers through batch 15's `NpcSpellLoadouts.InnateSamples`. Their cleric-list spells take the CRE-313 workaround, and gaseous form is left out (DR4).
-   - The couatl's at-will psionics are SLAs (step 10).
+   - The couatl's at-will psionics are SLAs (step 15).
    - The naga's gaze charms (charm person, Will DC 19).
    - Both leave Brute, so `rules/caster-archetype-without-spells-fights-ai` moves to another spell-less Caster or uses `Tweak`, and `AIProfileFrameworkTests` changes.
 2. **The lich's fear aura** (R9, DR9) replaces its frightful presence. AI-010 narrows to its flee thresholds.
@@ -669,7 +893,7 @@ TEST BUDGET:
 - static: `AIProfileFrameworkTests`, `InnateCasterTests`, `NpcSpellLoadoutTests`, `GazeRulesTests`;
 - no soak: none of the three spawns in a soak. The final regression runs them.
 
-### 15. Final full regression (`regression-final`)
+### 20. Final full regression (`regression-final`)
 
 Kind: regression. Run the same set as step 9 on a clean tree. Then:
 - **Specials.** Record the special columns against the midpoint and step 1's specials baseline, and the caster columns against the midpoint.
@@ -686,17 +910,22 @@ Batch 16 closes when there are 0 Fail, the static verdicts are OK, and every mov
 |---|---|---|---|---|
 | 1 | nobody | equal | equal | baseline |
 | 2 | fliers over ground effects; speed budgets | moves (stirges, bats, archons) | small moves | moves |
-| 3 | stalled fliers; Fly users | small moves | equal | moves (manticore, archons) |
-| 4 | PC-controlled breathers only | equal | equal | equal expected |
-| 5 | every AI breather | moves (brass wyrmling, hell hound, summoned mephits) | moves (copper dragon) | moves (groups 6-9) |
-| 6 | lookers at gazers | equal expected | equal | moves (groups 1-3) |
-| 7 | gaze stances, active gaze | equal expected | equal | moves (groups 1-3) |
-| 8 | stench in range; blood drain | moves (ghasts) | moves (troglodytes) | moves (group 4) |
-| 10 | gnome PCs, the fixture | equal expected | equal | equal |
-| 11 | the fixture | equal | equal | equal |
-| 12 | every SLA creature, dragons | moves | moves (dragon, drider) | moves (groups 9-11) |
-| 13 | the CRE-079 creatures | moves (krenshar) | equal | moves (group 5) |
-| 14 | couatl, spirit naga, lich | equal | equal | equal |
+| 3 | nobody (the token display only) | equal | equal | equal |
+| 4 | nobody in play (placed heights only) | equal | equal | equal |
+| 5 | nobody in play (placed heights only) | equal | equal | equal |
+| 6 | Fly users; falling creatures | equal expected | moves if a loadout takes Fly | equal expected |
+| 7 | fliers' landing and stalls; PC-controlled heights | moves (stirges, bats, archons) | small moves | moves (manticore, archons) |
+| 8 | every AI flier and its foes | moves | moves (dragon) | moves (groups 8, 11, 12) |
+| 10 | PC-controlled breathers only | equal | equal | equal expected |
+| 11 | every AI breather | moves (brass wyrmling, hell hound, summoned mephits) | moves (copper dragon) | moves (groups 6-9) |
+| 12 | lookers at gazers | equal expected | equal | moves (groups 1-3) |
+| 13 | gaze stances, active gaze | equal expected | equal | moves (groups 1-3) |
+| 14 | stench in range; blood drain | moves (ghasts) | moves (troglodytes) | moves (group 4) |
+| 15 | gnome PCs, the fixture | equal expected | equal | equal |
+| 16 | the fixture | equal | equal | equal |
+| 17 | every SLA creature, dragons | moves | moves (dragon, drider) | moves (groups 9-11) |
+| 18 | the CRE-079 creatures | moves (krenshar) | equal | moves (group 5) |
+| 19 | couatl, spirit naga, lich | equal | equal | equal |
 
 ### Issue ledger
 
@@ -705,11 +934,12 @@ Batch 16 closes when there are 0 Fail, the static verdicts are OK, and every mov
   - CRE: CRE-077, CRE-282, CRE-017, CRE-015, CRE-031 (or narrowed to blood drain), CRE-076, CRE-079 (if built).
   - AI: AI-008, AI-033.
   - SPL: SPL-114, SPL-252 (if step 2 settles it).
-  - GRID: GRID-027 (or narrowed to altitude).
+  - GRID: GRID-027.
 - **Narrowed:**
   - CRE-074 and the stat-block entries whose gaze or SLA parts are fixed: CRE-112, CRE-147, CRE-174, CRE-176, CRE-195, CRE-205, CRE-211, CRE-220, CRE-240.
-  - SPL-319 and AI-037 (its text); AI-010 (if step 14 is built).
-- **Filed:** F9's gas faults and F6's text faults (step 1); the missing SLA spells (steps 10 and 12); any stat faults step 14 finds. Each takes the next free ID at filing.
+  - SPL-319 and AI-037 (its text); AI-010 (if step 19 is built).
+  - CMB-111, to climbing (its flying part is fixed in step 2).
+- **Filed:** F9's gas faults and F6's text faults (step 1); the missing SLA spells (steps 15 and 17); any stat faults step 19 finds; the turn limits and Flyby Attack if their halves are cut; Levitate's vertical move if it has no handler (step 6). Each takes the next free ID at filing.
 
 ## Risks
 
@@ -717,10 +947,16 @@ Batch 16 closes when there are 0 Fail, the static verdicts are OK, and every mov
   - one speed accessor (DC6);
   - MM-checked data per flier;
   - the three soaks with every moved seed classified.
+- **Three-dimensional geometry touches every distance (steps 3-5).** Mitigations:
+  - the vertical term is 0 for creatures on the ground, so steps 3-5 must be hash-equal on every scenario and soak (PURE);
+  - the hand-rolled sites move onto the primitives, and `DistanceLintTests` fails on new hand-rolled distance math.
+- **Shared squares (step 7).** The grid and the UI assume one creature per square. Mitigations: the existing `rules/shared-square*` scenarios, new stacked-square scenarios for Ui and AI actors, and DC8's click order.
+- **Height candidates can slow AI turns (step 8).** Mitigations: at most four heights per cell (DC10), the timer, and the specials soak's `aiTiming` against the batch 14 step 1 baseline.
+- **Fliers out of reach can stall fights.** A ranged flier facing a melee-only party may never come down. Mitigations: each soak's Stalemate count, compared at steps 7, 8 and the midpoint; Q4's ceiling.
 - **Breath for every routine can slow AI turns.** The per-cell path search is costly. Mitigations: the cheap gates before any search, and the specials soak's `aiTiming` against the batch 14 step 1 baseline.
 - **The batch 15 dragon fixes (AI-102) can regress.** Mitigations:
   - `ChooseBreathOption` keeps `ChooseDragonOption`'s logic and trace row;
-  - steps 4 and 5 run every `rules/*breath*`, `rules/dragon-*` and `rules/*charge*` scenario at seeds 1-5;
+  - steps 10 and 11 run every `rules/*breath*`, `rules/dragon-*` and `rules/*charge*` scenario at seeds 1-5;
   - `rules/npc-dimension-door` and `rules/*potion*` run wherever the spell value changes (AI-101).
 - **Gaze saves at every turn start touch every creature's turn.** Mitigations: the save runs only when a gazer is in range; PC saves stay automatic, with no prompt (DC4).
 - **Basilisk and medusa fights can end in a round.** Petrified has no immunity path (CRE-274), and the specials soak may end early. Mitigation: DC1's fallback.
@@ -733,25 +969,31 @@ Batch 16 closes when there are 0 Fail, the static verdicts are OK, and every mov
 ### Not verified
 
 - **Mapper extractions to re-read at their steps:**
-  - the mephit breath recharges and penalties (step 4);
-  - DMG Table 2-1's turn columns (step 3);
-  - the trip pages (step 3);
-  - the stench clauses (step 8);
-  - the blood drain entries (step 8);
-  - the red and blue slaadi's SLAs (step 12; the mapper could not read them).
+  - the mephit breath recharges and penalties (step 10);
+  - DMG Table 2-1's columns (step 7; the extraction is garbled);
+  - the trip pages and the conditions' flying clauses (step 6);
+  - whether a fallen creature lands prone (step 6; DMG p.303 is silent);
+  - the wall spells' and the fogs' heights (step 5);
+  - the in-scope Flyby Attack users (step 8; found by a text search);
+  - the elevation mapper's call-site counts (grep counts, 2026-11-30);
+  - the stench clauses (step 14);
+  - the blood drain entries (step 14);
+  - the red and blue slaadi's SLAs (step 17; the mapper could not read them).
 - **The DMG rows of DC1's groups** (step 1).
 - **Every count and rows figure** comes from `_work/creature_scope.json` (2026-10) and the mappers' greps. It was not re-run in Unity.
 - **Hand play-testing in Play mode.** Nothing in this plan was run.
 
 ## Not in scope
 
-- Altitude, dive attacks, Flyby Attack and turn arcs (Q1).
+- Climbing creatures and CMB-111's climbing part: the map has no walls to climb.
+- Swimming, burrowing and mounted flight (`MountData.CanFly`; mounts are unreachable in play, CMB-031).
+- Cover (PHB p.150-152), for fliers or anyone.
 - Summon (Sp) abilities.
 - The gauth's eye rays; the beholder's antimagic cone (CRE-012).
 - Fast healing as its own field.
-- The nightmare's smoke (filed at step 14 or 8).
+- The nightmare's smoke (filed at step 19 or 14).
 - Building the spells that SLAs lack (Q3), and the bard's and the Animal domain's SLAs (SPL-319's rest).
 - Imbue with Spell Ability on the SLA source (SPL-203).
 - Antimagic fields.
-- Levels 9-20 content beyond step 14's data.
+- Levels 9-20 content beyond step 19's data.
 - Batch 17 (fair sight) and batch 18 (stances: run, withdraw, AI-010's flee thresholds, AI-044, AI-047).
