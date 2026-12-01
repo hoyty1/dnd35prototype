@@ -37,10 +37,10 @@ Entries per section:
 | [Creatures, templates and summoning](issues/CRE.md) | CRE | 0 | 228 | 66 | 294 | CRE-318 |
 | [Encounters](issues/ENC.md) | ENC | 0 | 17 | 18 | 35 | ENC-038 |
 | [Items, store, crafting and treasure](issues/ITM.md) | ITM | 0 | 175 | 196 | 371 | ITM-450 |
-| [AI](issues/AI.md) | AI | 0 | 9 | 48 | 57 | AI-101 |
+| [AI](issues/AI.md) | AI | 0 | 11 | 48 | 59 | AI-103 |
 | [UI](issues/UI.md) | UI | 0 | 12 | 45 | 57 | UI-060 |
 | [Tests](issues/TST.md) | TST | 0 | 8 | 31 | 39 | TST-054 |
-| **All** | | 1 | 790 | 736 | 1527 | |
+| **All** | | 1 | 792 | 736 | 1529 | |
 
 ## Top issues
 
@@ -49,3 +49,5 @@ The most impactful entries, mainly High, plus any regression from the latest bat
 | ID | Severity | Area | Summary | Player-visible |
 |---|---|---|---|---|
 | [CHR-020](issues/CHR.md) | High | CHR | The animal companion and wild empathy have no rules path; a few druid, ranger and bard features have nothing in play to act on | Yes |
+| [AI-101](issues/AI.md) | Med | AI | Regression (batch 15 step 15, found by the batch 15 final regression): an AI caster in danger drinks a healing potion where it would cast Dimension Door; `rules/npc-dimension-door` fails on every seed | Yes |
+| [AI-102](issues/AI.md) | Med | AI | Regression (batch 15 step 14, found by the batch 15 final regression): a single-action AI dragon values its breath from the wrong aim and walks where it should breathe; `rules/breath-single-action-dragon-ai` fails on every seed | Yes |
