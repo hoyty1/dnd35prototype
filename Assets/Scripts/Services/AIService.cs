@@ -2342,31 +2342,87 @@ public class AIService : MonoBehaviour
     private static string FormatValue(float v) => v.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
 
     /// <summary>
-    /// The dragon's melee this turn in expected hit points (batch 15 step 14, AI-037): the best over its living foes of a
-    /// full attack (AttackValue.ExpectedRoundDamage) on a foe the attack guard lets it attack from where it stands, with its
-    /// full-round action left; else one attack (AttackValue.ExpectedSingleAttackDamage) on a foe it may attack now, or on
-    /// a foe within one move plus its reach (GameManager.GetCurrentMoveRangeSquares, its natural reach; the distance between
-    /// the nearest squares of the two spaces, CharacterController.GetMinimumDistanceToTarget) when it may move
-    /// (AiLegal.CanMoveNow). Each against the foe's AC, after its mitigation. 0 when no foe is within reach this turn (a
-    /// move alone deals nothing). An AI estimate: the path, a charge and the attacks of opportunity are not counted.
+    /// Whether <paramref name="npc"/> can make a breath plan's move and still breathe this turn: a move it may start now
+    /// (AiLegal.CanMoveNow) and a turn not limited to a single action (ActionEconomy.SingleActionOnly: disabled, staggered,
+    /// slowed, a zombie's single actions), where the move would spend the one action the breath needs (MM p.69: the breath
+    /// is a standard action; batch 13 step 18 review, AI-102).
     /// </summary>
-    private float DragonMeleeValue(CharacterController npc, List<CharacterController> allCombatants, out string why)
-        => AttackValueThisTurn(_gameManager, npc, allCombatants, out why);
+    internal static bool CanMoveBeforeBreath(GameManager gm, CharacterController npc)
+        => npc != null && npc.Actions != null && !npc.Actions.SingleActionOnly && AiLegal.CanMoveNow(npc, gm);
 
     /// <summary>
-    /// The best attack <paramref name="npc"/> can make this turn in expected hit points (batch 15 step 14 for the dragon,
-    /// shared since step 15 with the potion trigger, AiConsumableChooser, DC4): the formula of <see cref="DragonMeleeValue"/>,
-    /// read by both so the AI has one value scale. 0 without a GameManager. Pure.
+    /// The dragon's breath this turn in expected hit points (batch 15 step 14, AI-037; AI-102), and the plan it would
+    /// carry out: the best breath position (DragonAIProfile.FindBestBreathPosition, a move included) when the dragon can
+    /// make that move and still breathe (<see cref="CanMoveBeforeBreath"/>); otherwise, and whenever the best plan stays
+    /// put, the best aim from the square it stands on (DragonAIProfile.FindBestStandStillBreath, the search the breath
+    /// section fires from), never the moved plan's aim fired from where it stands. Valued by DragonAIProfile.ExpectedBreathDamage at the plan's position and aim.
+    /// 0 and no plan when no aim reaches a foe. An AI estimate, no rule. Pure.
+    /// </summary>
+    internal static float DragonBreathValueThisTurn(GameManager gm, CharacterController npc, DragonAIProfile dragonProfile,
+        List<CharacterController> allCombatants, out DragonAIProfile.BreathPositionCandidate? plan)
+    {
+        plan = null;
+        if (gm == null || npc == null || dragonProfile == null || allCombatants == null)
+            return 0f;
+        plan = dragonProfile.FindBestBreathPosition(npc, allCombatants, gm);
+        // A plan that stays put, or one whose move it cannot make, is the stand-still search's aim: the aim
+        // EvaluateBreathWeapon fires (FindBestBreathPosition keeps the last of tying stand-still aims, the stand-still search
+        // the first; AI-102 review).
+        if (plan.HasValue && (!plan.Value.RequiresMove || !CanMoveBeforeBreath(gm, npc)))
+            plan = dragonProfile.FindBestStandStillBreath(npc, allCombatants, gm);
+        if (!plan.HasValue)
+            return 0f;
+        return DragonAIProfile.ExpectedBreathDamage(npc, plan.Value.Position, plan.Value.AimTarget, allCombatants, gm);
+    }
+
+    /// <summary>
+    /// The best attack <paramref name="npc"/> can make this turn in expected hit points (batch 15 step 14 for the dragon's
+    /// melee, shared since step 15 with the potion trigger, AiConsumableChooser, DC4, so the AI has one value scale): the
+    /// best over its living foes of a full attack (AttackValue.ExpectedRoundDamage) on a foe the attack guard lets it
+    /// attack from where it stands, with its full-round action left; else one attack (AttackValue.ExpectedSingleAttackDamage)
+    /// on a foe it may attack now, or on a foe within one move plus its reach (GameManager.GetCurrentMoveRangeSquares, its
+    /// natural reach; the distance between the nearest squares of the two spaces, CharacterController.GetMinimumDistanceToTarget)
+    /// when it may move (AiLegal.CanMoveNow). A creature limited to a single action (ActionEconomy.SingleActionOnly) cannot
+    /// move and then attack, since the move spends its only action (PHB p.141); it may still make a partial charge, a
+    /// standard action that moves up to its speed (PHB p.154), so when no foe passes the attack guard from where it stands a
+    /// foe is valued only when the charge core's legality allows that charge (GameManager.CanChargeTarget, ChargeCore's
+    /// CanCharge), as one attack with the charge's +2 (an AC two lower); when a foe does pass the guard only the foes it
+    /// already threatens count, since a charge away would provoke from them and cost it 2 AC, neither counted (AI-102). Each
+    /// against the foe's
+    /// AC, after its mitigation. 0 when no foe is within reach this turn (a move alone deals nothing), or without a
+    /// GameManager. An AI estimate: the path and the attacks of opportunity are not counted. Pure.
     /// </summary>
     internal static float AttackValueThisTurn(GameManager gm, CharacterController npc, List<CharacterController> allCombatants, out string why)
+        => AttackValueThisTurn(gm, npc, allCombatants, out why, out _, out _);
+
+    /// <summary>
+    /// <see cref="AttackValueThisTurn(GameManager, CharacterController, List{CharacterController}, out string)"/>, with the
+    /// foe of the best value and whether that value is a partial charge (the dragon turn makes that charge, AI-102).
+    /// </summary>
+    internal static float AttackValueThisTurn(GameManager gm, CharacterController npc, List<CharacterController> allCombatants,
+        out string why, out CharacterController bestFoe, out bool partialCharge)
     {
         why = "nothing in reach";
+        bestFoe = null;
+        partialCharge = false;
         if (gm == null || npc == null || npc.Stats == null || allCombatants == null || !AiLegal.CanAttackNow(npc, gm))
             return 0f;
         bool fullRound = npc.Actions != null && npc.Actions.HasFullRoundAction;
-        bool canMove = AiLegal.CanMoveNow(npc, gm) && !npc.Stats.MovementBlockedByCondition;
+        bool singleAction = npc.Actions != null && npc.Actions.SingleActionOnly;
+        bool canMove = !singleAction && AiLegal.CanMoveNow(npc, gm) && !npc.Stats.MovementBlockedByCondition;
         int moveReach = canMove ? gm.GetCurrentMoveRangeSquares(npc) + Mathf.Max(1, npc.GetCurrentNaturalReachSquares()) : 0;
         float best = 0f;
+        // A single-action creature values a partial charge only when it threatens no foe it may attack (AI-102 review).
+        bool threatensFoe = false;
+        if (singleAction)
+        {
+            for (int i = 0; i < allCombatants.Count && !threatensFoe; i++)
+            {
+                CharacterController foe = allCombatants[i];
+                threatensFoe = foe != null && foe != npc && foe.Stats != null && !foe.IsDead && gm.IsEnemyTeamForAI(npc, foe)
+                    && AiAttackGuard.Passes(npc, foe, allowThrow: false);
+            }
+        }
         for (int i = 0; i < allCombatants.Count; i++)
         {
             CharacterController foe = allCombatants[i];
@@ -2375,6 +2431,7 @@ public class AIService : MonoBehaviour
             int ac = DND35.AI.Valuation.TargetNumbers.ArmorClassOf(foe);
             float v;
             string how;
+            bool charge = false;
             if (AiAttackGuard.Passes(npc, foe, allowThrow: false))
             {
                 v = fullRound
@@ -2387,6 +2444,12 @@ public class AIService : MonoBehaviour
                 v = DND35.AI.Valuation.AttackValue.ExpectedSingleAttackDamage(npc, ac, foe);
                 how = "move and attack";
             }
+            else if (singleAction && !threatensFoe && gm.CanChargeTarget(npc, foe, logFailures: false))
+            {
+                v = DND35.AI.Valuation.AttackValue.ExpectedSingleAttackDamage(npc, ac - 2, foe);
+                how = "partial charge";
+                charge = true;
+            }
             else
             {
                 continue;
@@ -2395,6 +2458,8 @@ public class AIService : MonoBehaviour
             {
                 best = v;
                 why = how + " on " + foe.Stats.CharacterName;
+                bestFoe = foe;
+                partialCharge = charge;
             }
         }
         return best;
@@ -2456,8 +2521,10 @@ public class AIService : MonoBehaviour
         // ── The comparison (batch 15 step 14, AI-037 narrowed) ──
         // The dragon weighs its best spell, its breath and its melee in expected hit points, AttackValue's unit (AI choice,
         // design choice C8): the breath's expected damage over the foes its best aim reaches (DragonAIProfile.
-        // ExpectedBreathDamage, from the position FindBestBreathPosition picks, a move included), the melee's (a full attack
-        // on a foe in reach, else one attack on a foe one move reaches; DragonMeleeValue) and the best castable spell's score
+        // ExpectedBreathDamage, from the position FindBestBreathPosition picks, a move included, or, when it cannot move and
+        // still breathe, at the best aim from where it stands; DragonBreathValueThisTurn, AI-102), the melee's (a full attack
+        // on a foe in reach, else one attack on a foe one move reaches, or a partial charge for a creature limited to a
+        // single action; AttackValueThisTurn) and the best castable spell's score
         // (ScoreCastableSpells: expected hit points since batch 15 step 12). It casts only a spell that scores above both
         // others (TryExecuteSpellcastAction's floor), breathes when the breath is worth at least the melee, and otherwise
         // closes and attacks. This replaced the cast-first guard (IsDragonCastFirstCandidate: only spells of 1st level or
@@ -2470,18 +2537,9 @@ public class AIService : MonoBehaviour
         DragonAIProfile.BreathPositionCandidate? breathPlan = null;
         float breathValue = 0f;
         if (breathOpen)
-        {
-            breathPlan = dragonProfile.FindBestBreathPosition(npc, allCombatants, _gameManager);
-            if (breathPlan.HasValue)
-            {
-                DragonAIProfile.BreathPositionCandidate plan = breathPlan.Value;
-                // A position it cannot move to this turn is weighed from where it stands (the breath section's own rule).
-                Vector2Int from = plan.RequiresMove && !(AiLegal.CanMoveNow(npc, _gameManager) && !npc.Actions.SingleActionOnly)
-                    ? npc.GridPosition : plan.Position;
-                breathValue = DragonAIProfile.ExpectedBreathDamage(npc, from, plan.AimTarget, allCombatants, _gameManager);
-            }
-        }
-        float meleeValue = DragonMeleeValue(npc, allCombatants, out string meleeWhy);
+            breathValue = DragonBreathValueThisTurn(_gameManager, npc, dragonProfile, allCombatants, out breathPlan);
+        float meleeValue = AttackValueThisTurn(_gameManager, npc, allCombatants, out string meleeWhy,
+            out CharacterController meleeFoe, out bool meleeIsPartialCharge);
         float spellValue = 0f;
         string spellName = "none";
         if (npc.Stats.IsSpellcaster && !dragonProfile.IsTooCloseForCasting(npc, allCombatants, _gameManager))
@@ -2533,8 +2591,9 @@ public class AIService : MonoBehaviour
                 // ── Step 1: Move to optimal position if needed ──
                 // Only when the standard action is left after the move: a creature limited to a single action (disabled,
                 // staggered, slowed; ActionEconomy.SingleActionOnly) would spend its turn on the move and could not
-                // breathe (batch 13 step 18 review), so it weighs the breath from where it stands.
-                if (bp.RequiresMove && AiLegal.CanMoveNow(npc, _gameManager) && !npc.Actions.SingleActionOnly)
+                // breathe (batch 13 step 18 review), so it weighs the breath from where it stands: the plan weighed above is
+                // then already the stand-still one (DragonBreathValueThisTurn, AI-102).
+                if (bp.RequiresMove && CanMoveBeforeBreath(_gameManager, npc))
                 {
                     Debug.Log($"🐉 [AI][DragonBreath] {npc.Stats.CharacterName} moving from {npc.GridPosition} → {bp.Position} " +
                               $"for breath weapon ({bp.EnemyHits} targets)");
@@ -2563,14 +2622,13 @@ public class AIService : MonoBehaviour
                         yield return CombatPacing.Wait(0.4f);
                     }
                 }
-                else if (bp.RequiresMove)
-                {
-                    // Can't move and still breathe — fall back to evaluating breath from current position only
-                    Debug.Log($"🐉 [AI][DragonBreath] {npc.Stats.CharacterName} wants to reposition but has no move action to spare — using current position");
-                }
+                // A plan needing a move it cannot make before breathing never gets here: DragonBreathValueThisTurn has
+                // already replaced it with the stand-still plan (AI-102).
 
                 // ── Step 2: Fire breath weapon ──
-                // Re-evaluate from actual current position (may have moved or stayed)
+                // Re-evaluate from actual current position (may have moved or stayed). When the plan was to stay, this is the
+                // stand-still search (DragonAIProfile.FindBestStandStillBreath) that valued it, so the aim weighed is the aim
+                // fired (AI-102); after a refused move it is the best aim from where it stands.
                 bool breathReady = dragonProfile.EvaluateBreathWeapon(npc, allCombatants, _gameManager);
                 if (breathReady && dragonProfile.BreathWeaponAimTarget != null)
                 {
@@ -2675,6 +2733,24 @@ public class AIService : MonoBehaviour
         }
 
         // ── Priority 3 & 4 & 6: Movement + melee attack ──
+        // A creature limited to a single action whose melee was valued as a partial charge (AttackValueThisTurn; PHB
+        // p.154) makes that charge: a plain move would spend its only action and leave no attack (AI-102). The charge
+        // core checks it again (CanCharge) and refuses it at no cost.
+        if (meleeIsPartialCharge && meleeFoe != null && !meleeFoe.IsDead && npc.Actions != null && npc.Actions.SingleActionOnly
+            && _gameManager.CanChargeTarget(npc, meleeFoe, logFailures: false))
+        {
+            yield return _gameManager.StartCoroutine(_gameManager.NPCExecuteChargeForAI(npc, meleeFoe, false));
+            yield break;
+        }
+        // One whose melee was valued as one attack on a foe it threatens attacks that foe from where it stands: a charge at
+        // or a move toward the turn's other target would spend its only action elsewhere (AI-102 review).
+        if (!meleeIsPartialCharge && meleeFoe != null && !meleeFoe.IsDead && npc.Actions != null && npc.Actions.SingleActionOnly
+            && AiAttackGuard.Passes(npc, meleeFoe, allowThrow: false))
+        {
+            yield return _gameManager.StartCoroutine(PerformMeleeAttackActionWithManeuvers(npc, meleeFoe, dragonProfile));
+            yield break;
+        }
+
         // Check for charge opportunity first
         AIActionType action = SelectBestAction(npc, target, preferAggression: true);
         if (action == AIActionType.Charge)

@@ -48,6 +48,7 @@ public static class AttackValueTests
             TestDamageOnCreatures(made);
             TestExpectedRoundDamage(made);
             TestDamageAfterReduction(made);
+            TestDragonSingleActionValuation();
         }
         finally
         {
@@ -299,6 +300,158 @@ public static class AttackValueTests
         Assert(AttackValue.ExpectedRoundDamage(null, ac) == 0f, "no creature deals no damage");
         Assert(AttackValue.ExpectedRoundDamage(fighter, 40) < AttackValue.ExpectedRoundDamage(fighter, 10),
             "a higher AC lowers the expected damage");
+    }
+
+    /// <summary>
+    /// AI-102 (batch 15 follow-up, a regression of step 14): the dragon's breath and melee values for a creature limited
+    /// to a single action (ActionEconomy.SingleActionOnly; Stats.IsSingleActionsOnly here). A Large breather at (14,4)
+    /// with a 40-ft cone, Hero at (9,4) inside its cone, and two fighters at (14,15) and (15,15) beyond it, whom a move of
+    /// about six squares south brings into one cone: the best breath plan (DragonAIProfile.FindBestBreathPosition) needs
+    /// that move. A single-action dragon cannot move and still breathe (MM p.69: a standard action), so its breath is
+    /// valued at the best aim from where it stands (FindBestStandStillBreath, the aim EvaluateBreathWeapon fires), not at
+    /// the moved plan's aim fired from its square (worth 0); with both actions the moved plan stays. Its melee on a foe it
+    /// does not threaten is only the partial charge the charge core allows (PHB p.154: a creature that can take only a
+    /// standard action may charge up to its speed; GameManager.CanChargeTarget), never a move and an attack; fatigued (no
+    /// charge) it is worth only the foes it threatens. AIService.DragonBreathValueThisTurn and AttackValueThisTurn. Play
+    /// mode only (the scene grid and CharacterController.Init); skipped in edit mode.
+    /// </summary>
+    private static void TestDragonSingleActionValuation()
+    {
+        GameManager gm = GameManager.Instance;
+        if (!Application.isPlaying || gm == null || gm.Grid == null)
+        {
+            Debug.Log("  [SKIP] AI-102 dragon valuation: needs Play mode (GameManager and grid)");
+            return;
+        }
+
+        var made = new List<CharacterController>();
+        DND35.AI.Profiles.DragonAIProfile profile = null;
+        try
+        {
+            CharacterController dragon = MakeActor(gm, made, "AI102 Slow Dragon", CharacterTeam.Enemy, new Vector2Int(14, 4), SizeCategory.Large);
+            dragon.ConfigureBreathWeapon(new BreathWeaponDefinition
+            {
+                Shape = BreathWeaponShape.Cone, RangeFeet = 40, DamageCount = 6, DamageDice = 10,
+                DamageType = global::DamageType.Fire, SaveDC = 17, SaveType = SavingThrowType.Reflex
+            });
+            CharacterController hero = MakeActor(gm, made, "AI102 Hero", CharacterTeam.Player, new Vector2Int(9, 4), SizeCategory.Medium);
+            CharacterController far1 = MakeActor(gm, made, "AI102 Far1", CharacterTeam.Player, new Vector2Int(14, 15), SizeCategory.Medium);
+            CharacterController far2 = MakeActor(gm, made, "AI102 Far2", CharacterTeam.Player, new Vector2Int(15, 15), SizeCategory.Medium);
+            var all = new List<CharacterController> { dragon, hero, far1, far2 };
+            profile = DND35.AI.AIProfile.CreateRuntime<DND35.AI.Profiles.DragonAIProfile>();
+
+            bool placed = dragon.GridPosition == new Vector2Int(14, 4) && hero.GridPosition == new Vector2Int(9, 4)
+                && far1.GridPosition == new Vector2Int(14, 15) && far2.GridPosition == new Vector2Int(15, 15)
+                && dragon.GetVisualSquaresOccupied() == 2;
+            Assert(placed, "AI-102 setup: the Large dragon at (14,4), Hero at (9,4), the two far fighters at (14,15) and (15,15)");
+            if (!placed)
+                return;
+
+            SetSingleAction(dragon, true);
+            Assert(dragon.Actions.SingleActionOnly && !AIService.CanMoveBeforeBreath(gm, dragon),
+                "AI-102: a single-action dragon cannot move and still breathe");
+
+            DND35.AI.Profiles.DragonAIProfile.BreathPositionCandidate? moved = profile.FindBestBreathPosition(dragon, all, gm);
+            Assert(moved.HasValue && moved.Value.RequiresMove && moved.Value.EnemyHits == 2 && moved.Value.AimTarget != hero,
+                "AI-102 setup: the best breath plan moves to catch the two far fighters",
+                moved.HasValue ? $"(move={moved.Value.RequiresMove}, hits={moved.Value.EnemyHits}, aim={moved.Value.AimTarget?.Stats?.CharacterName})" : "(none)");
+            if (moved.HasValue)
+                Assert(DND35.AI.Profiles.DragonAIProfile.ExpectedBreathDamage(dragon, dragon.GridPosition, moved.Value.AimTarget, all, gm) == 0f,
+                    "AI-102: the moved plan's aim fired from where it stands reaches no foe (the old value, 0)");
+
+            float breath = AIService.DragonBreathValueThisTurn(gm, dragon, profile, all, out DND35.AI.Profiles.DragonAIProfile.BreathPositionCandidate? plan);
+            float standStill = DND35.AI.Profiles.DragonAIProfile.ExpectedBreathDamage(dragon, dragon.GridPosition, hero, all, gm);
+            Assert(plan.HasValue && !plan.Value.RequiresMove && plan.Value.Position == dragon.GridPosition && plan.Value.AimTarget == hero && plan.Value.EnemyHits == 1,
+                "AI-102: a single-action dragon's breath plan is the stand-still aim at Hero",
+                plan.HasValue ? $"(move={plan.Value.RequiresMove}, at {plan.Value.Position}, aim={plan.Value.AimTarget?.Stats?.CharacterName}, hits={plan.Value.EnemyHits})" : "(none)");
+            Assert(breath > 0f && Mathf.Approximately(breath, standStill),
+                "AI-102: its breath is worth the stand-still breath on Hero", $"(value {breath}, stand-still {standStill})");
+            Assert(profile.EvaluateBreathWeapon(dragon, all, gm) && profile.BreathWeaponAimTarget == hero,
+                "AI-102: the breath it fires from where it stands is aimed where it was valued (Hero)");
+
+            float melee = AIService.AttackValueThisTurn(gm, dragon, all, out string why, out CharacterController foe, out bool partialCharge);
+            bool canCharge = gm.CanChargeTarget(dragon, hero, logFailures: false);
+            Assert(canCharge, "AI-102 setup: the single-action dragon may make a partial charge on Hero (PHB p.154)");
+            int heroAc = DND35.AI.Valuation.TargetNumbers.ArmorClassOf(hero);
+            Assert(partialCharge && foe == hero && why.StartsWith("partial charge")
+                && Mathf.Approximately(melee, DND35.AI.Valuation.AttackValue.ExpectedSingleAttackDamage(dragon, heroAc - 2, hero)),
+                "AI-102: a single-action creature's melee on a foe it does not threaten is the partial charge (one attack at +2)", $"({why}: {melee})");
+            Assert(AIService.ChooseDragonOption(0f, breath, melee) == AIService.DragonOption.Breath,
+                "AI-102: the single-action dragon breathes from where it stands rather than charge", $"(breath {breath}, melee {melee})");
+
+            dragon.Stats.IsFatigued = true;
+            float noCharge = AIService.AttackValueThisTurn(gm, dragon, all, out string whyFatigued, out _, out bool chargeFatigued);
+            Assert(!gm.CanChargeTarget(dragon, hero, logFailures: false) && noCharge == 0f && !chargeFatigued && !whyFatigued.Contains("move and attack"),
+                "AI-102: a fatigued single-action creature (no charge) threatening no foe has no melee value, never a move and attack", $"({whyFatigued}: {noCharge})");
+            dragon.Stats.IsFatigued = false;
+
+            SetSingleAction(dragon, false);
+            Assert(AIService.CanMoveBeforeBreath(gm, dragon), "AI-102 control: with both actions the dragon can move and still breathe");
+            float movedValue = AIService.DragonBreathValueThisTurn(gm, dragon, profile, all, out DND35.AI.Profiles.DragonAIProfile.BreathPositionCandidate? movedPlan);
+            Assert(movedPlan.HasValue && movedPlan.Value.RequiresMove && movedPlan.Value.EnemyHits == 2
+                && Mathf.Approximately(movedValue, DND35.AI.Profiles.DragonAIProfile.ExpectedBreathDamage(dragon, movedPlan.Value.Position, movedPlan.Value.AimTarget, all, gm))
+                && movedValue > breath,
+                "AI-102 control: with both actions the moved plan is valued from its square (two foes, more than the stand-still breath)", $"({movedValue} against {breath})");
+            AIService.AttackValueThisTurn(gm, dragon, all, out string whyBoth, out _, out bool chargeBoth);
+            Assert(!chargeBoth && whyBoth.StartsWith("move and attack"),
+                "AI-102 control: with both actions a foe one move away is a move and an attack", $"({whyBoth})");
+
+            SetSingleAction(dragon, true);
+            hero.MoveToCell(gm.Grid.GetCell(new Vector2Int(13, 4)), markAsMoved: false);
+            float adjacent = AIService.AttackValueThisTurn(gm, dragon, all, out string whyAdjacent, out CharacterController adjacentFoe, out bool chargeAdjacent);
+            Assert(hero.GridPosition == new Vector2Int(13, 4) && !chargeAdjacent && adjacentFoe == hero && whyAdjacent.StartsWith("one attack")
+                && Mathf.Approximately(adjacent, DND35.AI.Valuation.AttackValue.ExpectedSingleAttackDamage(dragon, heroAc, hero)),
+                "AI-102: a single-action creature's melee on a foe it threatens is one attack from where it stands", $"({whyAdjacent}: {adjacent})");
+
+            // AI-102 review: a foe it could partial-charge does not outrank the foe it threatens (the charge away would
+            // provoke and cost it 2 AC, neither counted), even at the same AC, where the charge's +2 alone would win.
+            far1.MoveToCell(gm.Grid.GetCell(new Vector2Int(14, 9)), markAsMoved: false);
+            bool chargeable = far1.GridPosition == new Vector2Int(14, 9) && gm.CanChargeTarget(dragon, far1, logFailures: false)
+                && !AiAttackGuard.Passes(dragon, far1, allowThrow: false)
+                && DND35.AI.Valuation.TargetNumbers.ArmorClassOf(far1) == heroAc;
+            Assert(chargeable, "AI-102 setup: a second foe of Hero's AC within partial-charge range, not threatened");
+            float threatenedFirst = AIService.AttackValueThisTurn(gm, dragon, all, out string whyBoth2, out CharacterController foeBoth2, out bool chargeBoth2);
+            Assert(!chargeBoth2 && foeBoth2 == hero && whyBoth2.StartsWith("one attack") && Mathf.Approximately(threatenedFirst, adjacent),
+                "AI-102: a single-action creature that threatens a foe values one attack on it, not a partial charge on another", $"({whyBoth2}: {threatenedFirst})");
+        }
+        catch (System.Exception ex)
+        {
+            Assert(false, "AI-102 dragon valuation threw", ex.GetType().Name + ": " + ex.Message);
+        }
+        finally
+        {
+            for (int i = 0; i < made.Count; i++)
+            {
+                if (made[i] == null)
+                    continue;
+                gm.Grid.ClearCreatureOccupancy(made[i]);
+                Object.DestroyImmediate(made[i].gameObject);
+            }
+            if (profile != null)
+                Object.DestroyImmediate(profile);
+        }
+    }
+
+    private static CharacterController MakeActor(GameManager gm, List<CharacterController> made, string name, CharacterTeam team, Vector2Int anchor, SizeCategory size)
+    {
+        CharacterController actor = Tests.Utilities.TestHelpers.CreateWarrior(name, 5);
+        made.Add(actor);
+        actor.ConfigureTeamControl(team, false);
+        actor.Stats.SetBaseSizeCategory(size);
+        actor.Stats.AdjustMaxHP(200);
+        actor.Stats.CurrentHP += 200;
+        SquareCell cell = gm.Grid.GetCell(anchor);
+        if (cell != null)
+            actor.MoveToCell(cell, markAsMoved: false);
+        actor.Actions.Reset();
+        return actor;
+    }
+
+    private static void SetSingleAction(CharacterController actor, bool on)
+    {
+        actor.Stats.IsSingleActionsOnly = on;
+        actor.Actions.Reset();
+        actor.RefreshActionLimits();
     }
 }
 }

@@ -44,6 +44,8 @@ namespace Tests.Scenarios
             yield return S("engulf-ui", EngulfUi);
             yield return S("spittle-nauseated-ai", SpittleNauseatedAi);
             yield return S("breath-single-action-dragon-ai", BreathSingleActionDragonAi);
+            yield return S("breath-single-action-dragon-charges-ai", BreathSingleActionDragonChargesAi);
+            yield return S("breath-single-action-dragon-attacks-adjacent-ai", BreathSingleActionDragonAttacksAdjacentAi);
             yield return S("engulf-large-adjacent", EngulfLargeAdjacent);
             yield return S("spittle-ends-combat-ui", SpittleEndsCombatUi);
             yield return S("frightful-presence-on-aoo-ai", FrightfulPresenceOnAoOAi);
@@ -489,6 +491,75 @@ namespace Tests.Scenarios
                 .Expect("The single-action dragon breathes in round 1", LogCount(@"Slow Dragon unleashes a \d+-ft (cone|line) of", 1, 1))
                 .Expect("It takes no positioning move that would cost its only action", Expect.None("move", e => e.Str("by") == "dragon" || e.Str("actor") == "dragon"))
                 .Expect("Its breath turn ends with its standard action spent (MM p.69; AI-040)", StandardSpent("dragon", 1, true))
+                .Build();
+        }
+
+        /// <summary>
+        /// AI-102 (batch 15 follow-up): the same single-action young red dragon at (14, 4), its 1st-level spells spent, with
+        /// one foe, Hero at (10, 4), immune to fire, so its fire breath is worth nothing (DragonAIProfile.ExpectedBreathDamage)
+        /// and its melee wins the comparison (AIService.ChooseDragonOption). Its melee on a foe it does not threaten is the
+        /// partial charge the charge core allows (PHB p.154: a creature that can take only a standard action may charge up to
+        /// its speed; AIService.AttackValueThisTurn), and it makes that charge: before, the value counted a move and an
+        /// attack, and the routine (no charge while the breath is ready, DragonAIProfile.ShouldPreferCharge) took a plain
+        /// move that spent its only action, so it never attacked.
+        /// </summary>
+        private static ScenarioDef BreathSingleActionDragonChargesAi()
+        {
+            return Rules("rules/breath-single-action-dragon-charges-ai", "An AI dragon limited to a single action whose breath is worth nothing makes a partial charge, not a plain move (PHB p.154; MM p.69; AI-102)")
+                .Covers("AI-102", "PHB p.154", "MM p.69")
+                .MaxRounds(1)
+                .Npc("dragon", "dragon_red_young", 14, 4, Control.Ai)
+                .Tweak("dragon", c => { SturdyNamed("Slow Dragon")(c); c.Stats.IsSingleActionsOnly = true; SpendSpellsAboveZero(c); })
+                .Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter("Hero", 5)), 10, 4, Control.Idle)
+                .Tweak("hero", c => { SturdyNamed(null)(c); c.Stats.AddDamageImmunity(DamageType.Fire); })
+                .Initiative("dragon", "hero")
+                .Expect("The dragon's turn is an AI turn", Expect.Controller("dragon", "ai"))
+                .Expect("It does not breathe fire on a foe immune to fire", LogCount(@"Slow Dragon unleashes a \d+-ft (cone|line) of", 1, 0))
+                .Expect("The single-action dragon makes a partial charge at Hero (PHB p.154)", LogCount("Slow Dragon makes a partial charge at Hero", 1, 1))
+                .Expect("The charge ends in one attack on Hero", v =>
+                {
+                    List<TraceEvent> attacks = v.Attacks("dragon", "hero", false, 1);
+                    return attacks.Count == 1 ? ExpectResult.Pass("one attack", attacks[0].Seq) : ExpectResult.Fail(attacks.Count + " attack(s)");
+                })
+                .Expect("Its turn ends with its standard action spent", StandardSpent("dragon", 1, true))
+                .Build();
+        }
+
+        /// <summary>
+        /// AI-102 review (batch 15 follow-up): the same single-action young red dragon at (14, 4) (Large: the space
+        /// (14..15, 4..5)), its 1st-level spells spent, with two fighters of the same AC, both immune to fire so its breath is
+        /// worth nothing: Hero at (13, 4), beside it, and Hero2 at (14, 9), not threatened but within a partial charge (PHB
+        /// p.154). A creature limited to a single action that threatens a foe values one attack on it from where it stands
+        /// (AIService.AttackValueThisTurn), not a partial charge on another foe, which would provoke from Hero and cost it 2 AC
+        /// (neither counted), and the dragon turn makes that attack on Hero, whatever its turn's target: no charge, no move.
+        /// </summary>
+        private static ScenarioDef BreathSingleActionDragonAttacksAdjacentAi()
+        {
+            return Rules("rules/breath-single-action-dragon-attacks-adjacent-ai", "An AI dragon limited to a single action attacks the foe beside it rather than charge another (PHB p.154; MM p.69; AI-102)")
+                .Covers("AI-102", "PHB p.154", "MM p.69")
+                .MaxRounds(1)
+                .Npc("dragon", "dragon_red_young", 14, 4, Control.Ai)
+                .Tweak("dragon", c => { SturdyNamed("Slow Dragon")(c); c.Stats.IsSingleActionsOnly = true; SpendSpellsAboveZero(c); })
+                .Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter("Hero", 5)), 13, 4, Control.Idle)
+                .Tweak("hero", c => { SturdyNamed(null)(c); c.Stats.AddDamageImmunity(DamageType.Fire); })
+                .Pc("hero2", ActorSource.Stats(() => RulesScenarios.Fighter("Hero2", 5)), 14, 9, Control.Idle)
+                .Tweak("hero2", c => { SturdyNamed(null)(c); c.Stats.AddDamageImmunity(DamageType.Fire); })
+                .Initiative("dragon", "hero", "hero2")
+                .Expect("The dragon's turn is an AI turn", Expect.Controller("dragon", "ai"))
+                .Expect("It does not breathe fire on foes immune to fire", LogCount(@"Slow Dragon unleashes a \d+-ft (cone|line) of", 1, 0))
+                .Expect("It makes no partial charge", LogCount("Slow Dragon makes a partial charge", 1, 0))
+                .Expect("It takes no move that would cost its only action", Expect.None("move", e => e.Str("by") == "dragon" || e.Str("actor") == "dragon"))
+                .Expect("It makes one attack on Hero, beside it", v =>
+                {
+                    List<TraceEvent> attacks = v.Attacks("dragon", "hero", false, 1);
+                    return attacks.Count == 1 ? ExpectResult.Pass("one attack", attacks[0].Seq) : ExpectResult.Fail(attacks.Count + " attack(s)");
+                })
+                .Expect("It makes no attack on Hero2", v =>
+                {
+                    List<TraceEvent> attacks = v.Attacks("dragon", "hero2", false, 1);
+                    return attacks.Count == 0 ? ExpectResult.Pass("none") : ExpectResult.Fail(attacks.Count + " attack(s)", attacks[0].Seq);
+                })
+                .Expect("Its turn ends with its standard action spent", StandardSpent("dragon", 1, true))
                 .Build();
         }
 

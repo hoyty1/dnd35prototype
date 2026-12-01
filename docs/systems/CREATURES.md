@@ -220,7 +220,7 @@ DragonData.cs defines 10 types x 6 ages. The `DragonAgeCategory` enum runs Wyrml
 - Add ages Mature Adult (7) through Great Wyrm (12).
 - Add the missing Ex/Su abilities. This list comes from an older audit and has not been re-checked against the MM: water breathing (green, black, gold, bronze), alternate form (gold, silver, bronze), cloudwalking (silver), icewalking (white), sound imitation (blue), luck bonus and fire aura (gold), speak with animals (bronze, brass), create food and water (bronze), spider climb and stone shape (copper).
 - SpellDatabase has no `suggestion`, `speak_with_animals`, `water_breathing`, `stone_shape` or `create_food_and_water`.
-- Tests cover the dragon's sorcerer caster level (`Tests/Character/CreatureProgressionTests.cs`: the stored caster level; Level stays the Hit Dice) and its turn's spell, breath and melee comparison (batch 15 step 14, AI-037: `AIService.ChooseDragonOption`, `SpontaneousCastAvailabilityTests.TestDragonCastFirstFilter`; `rules/dragon-ai-breath-young`, `rules/dragon-ai-breath-juvenile`). None cover the spell lists or the SLA data.
+- Tests cover the dragon's sorcerer caster level (`Tests/Character/CreatureProgressionTests.cs`: the stored caster level; Level stays the Hit Dice) and its turn's spell, breath and melee comparison (batch 15 step 14, AI-037: `AIService.ChooseDragonOption`, `SpontaneousCastAvailabilityTests.TestDragonCastFirstFilter`; `rules/dragon-ai-breath-young`, `rules/dragon-ai-breath-juvenile`; since the AI-102 fix, 2026-11-30, `AttackValueTests.TestDragonSingleActionValuation` and `rules/breath-single-action-dragon-ai`, `-charges-ai` and `-attacks-adjacent-ai` for a dragon limited to a single action). None cover the spell lists or the SLA data.
 
 ## 6. Summoning
 

@@ -127,7 +127,7 @@ namespace DND35.AI.Profiles
         /// <summary>
         /// Evaluates breath weapon usage. Returns true if the dragon should use its
         /// breath weapon this turn, and sets <see cref="BreathWeaponAimTarget"/> to
-        /// the best direction anchor.
+        /// the best direction anchor: the aim <see cref="FindBestStandStillBreath"/> finds from where it stands.
         /// </summary>
         public bool EvaluateBreathWeapon(
             CharacterController self,
@@ -138,12 +138,39 @@ namespace DND35.AI.Profiles
             BreathWeaponAimTarget = null;
             BreathWeaponExpectedHits = 0;
 
-            if (self == null || !self.HasBreathWeapon || !self.IsBreathWeaponReady)
+            BreathPositionCandidate? best = FindBestStandStillBreath(self, allCombatants, gameManager);
+            if (!best.HasValue)
                 return false;
+
+            WantsToUseBreathWeapon = true;
+            BreathWeaponAimTarget = best.Value.AimTarget;
+            BreathWeaponExpectedHits = best.Value.EnemyHits;
+
+            Debug.Log($"[AI][Dragon] {self.Stats.CharacterName} plans breath weapon aimed at {best.Value.AimTarget.Stats.CharacterName} " +
+                      $"(expected hits: {best.Value.EnemyHits} enemies, {best.Value.AllyHits} allies)");
+
+            return true;
+        }
+
+        /// <summary>
+        /// The breath section's stand-still search: the best aim of <paramref name="self"/>'s breath from the square it
+        /// stands on (most foes in the area, then fewest allies, the first such foe on a tie; no configuration with more
+        /// than <see cref="MaxAcceptableAllyHits"/> allies; at least <see cref="MinEnemiesForBreath"/> foes), as a candidate
+        /// with <c>RequiresMove</c> false. <see cref="EvaluateBreathWeapon"/> fires this aim, and the dragon turn values it
+        /// when the best plan needs a move the dragon cannot make before it breathes (AI-102). Null when no aim qualifies.
+        /// Pure: it sets no field.
+        /// </summary>
+        public BreathPositionCandidate? FindBestStandStillBreath(
+            CharacterController self,
+            List<CharacterController> allCombatants,
+            GameManager gameManager)
+        {
+            if (self == null || !self.HasBreathWeapon || !self.IsBreathWeaponReady || allCombatants == null || gameManager == null)
+                return null;
 
             BreathWeaponDefinition bw = self.GetBreathWeaponDefinition();
             if (bw == null)
-                return false;
+                return null;
 
             int rangeSquares = Mathf.Max(1, bw.RangeFeet / 5);
 
@@ -163,7 +190,7 @@ namespace DND35.AI.Profiles
             }
 
             if (enemies.Count == 0)
-                return false;
+                return null;
 
             // For each enemy, simulate aiming the breath weapon at them and count hits.
             CharacterController bestTarget = null;
@@ -209,16 +236,16 @@ namespace DND35.AI.Profiles
             }
 
             if (bestTarget == null || bestEnemyHits < MinEnemiesForBreath)
-                return false;
+                return null;
 
-            WantsToUseBreathWeapon = true;
-            BreathWeaponAimTarget = bestTarget;
-            BreathWeaponExpectedHits = bestEnemyHits;
-
-            Debug.Log($"[AI][Dragon] {self.Stats.CharacterName} plans breath weapon aimed at {bestTarget.Stats.CharacterName} " +
-                      $"(expected hits: {bestEnemyHits} enemies, {bestAllyHits} allies)");
-
-            return true;
+            return new BreathPositionCandidate
+            {
+                Position = self.GridPosition,
+                AimTarget = bestTarget,
+                EnemyHits = bestEnemyHits,
+                AllyHits = bestAllyHits,
+                RequiresMove = false
+            };
         }
 
         // ── Secondary Breath Weapon Evaluation (Metallic Dragons) ─────
