@@ -49,6 +49,58 @@ public sealed class SpellScoreTerms
         return 0f;
     }
 
+    /// <summary>
+    /// The terms that state a preference rather than an outcome (batch 15 follow-up, AI-101): the profile's school, single,
+    /// buildup, counter, conserve and utility terms (SpellcasterAIProfile.ScoreSpell), a profile's role adjustment (the
+    /// Healer, Lich and Vampire profiles), and the strategist's domain, components, bard and druid terms
+    /// (AISpellcastingStrategist.ScoreSpellComprehensive). They rank one spell against another for a caster; they are no
+    /// hit points gained or avoided, so a choice that weighs a spell against something that is not a spell (a potion's
+    /// healing; AiConsumableChooser) leaves them out (<see cref="OutcomeValue"/>). Every other term (effect, allies,
+    /// finish, selfheal, prebuff, threatened, item, resource, dispel, summon, plan, combo, area, casualties, escape,
+    /// enemytype, noeffect, metamagic, untraced) is an outcome.
+    /// </summary>
+    public static bool IsPreference(string name)
+    {
+        switch (name)
+        {
+            case "school":
+            case "single":
+            case "buildup":
+            case "counter":
+            case "conserve":
+            case "utility":
+            case "role":
+            case "domain":
+            case "components":
+            case "bard":
+            case "druid":
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    /// <summary>The sum of the preference terms (<see cref="IsPreference"/>).</summary>
+    public float PreferenceTotal
+    {
+        get
+        {
+            float sum = 0f;
+            for (int i = 0; i < _terms.Count; i++)
+                if (IsPreference(_terms[i].Name))
+                    sum += _terms[i].Value;
+            return sum;
+        }
+    }
+
+    /// <summary>
+    /// A spell's value in expected hit points without its preference terms: <paramref name="score"/> (the full score, every
+    /// term) less <paramref name="terms"/>' <see cref="PreferenceTotal"/>; the full score when no terms were collected.
+    /// Weighs a spell against a choice that is not a spell (batch 15 follow-up, AI-101: AIService.BestSpellValueThisTurn).
+    /// </summary>
+    public static float OutcomeValue(float score, SpellScoreTerms terms)
+        => terms == null ? score : score - terms.PreferenceTotal;
+
     /// <summary>Whether a term named <paramref name="name"/> was noted.</summary>
     public bool Has(string name)
     {

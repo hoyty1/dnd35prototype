@@ -58,7 +58,7 @@ Seven requests the owner is likely to make, each with the code to read first, wh
   - Potions carried: seven NPC definitions (`hobgoblin_sergeant`, `human_monk_3/5/7`, `human_paladin_3/5/7`, through `BackpackItemIds`) and the class kits of the Quick Start party (cure light wounds, shield of faith). DMG random-encounter spawns carry none.
 - **What is left.**
   - Buff potions and summon or wall scrolls and wands (AI-009; other scrolls and wands since batch 15 step 16, with the gaps of AI-099: no defensive reading, no Use Magic Device, no cure item for a healer out of cure slots).
-  - The trigger weighs only attacks, not spells or withdrawing, and a creature that forbids provoking never drinks while threatened (AI-098); `FleeHealthThreshold` is unread (AI-010).
+  - The trigger weighs attacks and, since the batch 15 follow-up (AI-101), the best castable spell, not withdrawing, and a creature that forbids provoking never drinks while threatened (AI-098); `FleeHealthThreshold` is unread (AI-010).
 - **Rules.** PHB ch.8, Actions in Combat (drink a potion: standard action, provokes; retrieve a stored item: move action, provokes); DMG ch.7 (Potions).
 - **Test with.** `goblin_raiders` (hobgoblin_sergeant), or the Custom Encounter Builder with `human_monk_3` or `human_paladin_3`.
 

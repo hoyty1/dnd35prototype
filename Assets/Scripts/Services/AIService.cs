@@ -561,8 +561,10 @@ public class AIService : MonoBehaviour
 
         // A healing potion (batch 15 step 15, DC4, R13, Q6 default; AI-009 narrowed): AiConsumableChooser picks a drink (at
         // or below 40% of its maximum hit points, no castable self-heal, item use not barred, and the potion's healing net of
-        // the attacks of opportunity worth more than its best attack this turn), else an administer to an adjacent
-        // unconscious ally when it has no castable cure; GameManager.TryNPCUseConsumableTurnForAI runs batch 13's use-item
+        // the attacks of opportunity worth more than its best attack and its best castable spell this turn, BestSpellValueThisTurn,
+        // scored only when the drink beats the attack, valued by its outcome terms; batch 15 follow-up, AI-101), else an
+        // administer to an adjacent unconscious ally when it has no castable cure (and worth more than the spell that kept
+        // it from drinking, when one did); GameManager.TryNPCUseConsumableTurnForAI runs batch 13's use-item
         // entry, the PC's Use Item rule. Its move action follows a drink, as after the other standard-action abilities. A
         // retrieval alone (a stored potion to administer next turn) ends the turn there, so the routine cannot walk the
         // helper away from its patient (it gives up the standard action; AI-098). Not while grappling: RAW lets a grappler
@@ -570,7 +572,8 @@ public class AIService : MonoBehaviour
         // drink in a grapple must be one of that turn's options, as TryGrappledSpellcastForAI is (an AI limit, AI-098).
         if (!npc.IsGrappling())
         {
-            AiConsumableChoice consumable = AiConsumableChooser.Choose(npc, _gameManager, _gameManager.GetAllCharactersForAI(), out string consumableWhy);
+            AiConsumableChoice consumable = AiConsumableChooser.Choose(npc, _gameManager, _gameManager.GetAllCharactersForAI(), out string consumableWhy,
+                (CharacterController self, out string spellName) => BestSpellValueThisTurn(self, targetPC, out spellName));
             AiConsumableChooser.Trace(npc, consumable, consumableWhy);
             if (consumable != null)
             {
@@ -4832,6 +4835,52 @@ public class AIService : MonoBehaviour
     }
 
     /// <summary>
+    /// The value of <paramref name="caster"/>'s best castable spell this turn in expected hit points, aimed by default at
+    /// <paramref name="target"/>, and its name; 0 and null when it has no standard action, no castable spell with a legal
+    /// target or aim, or none worth more than doing nothing. The spell is the first candidate of the cast walk
+    /// (<see cref="RankedSpellCandidates"/> over <see cref="ScoreCastableSpells"/>, ranked by the full score as the walk
+    /// ranks it), among those every routine's cast step takes (AIProfile.IsCastFirstCandidate: no Utility, Divination or
+    /// out-of-combat spell, the melee routines' gate, which the ranged and caster routines' wider walk includes). Its value
+    /// is its outcome terms only (SpellScoreTerms.OutcomeValue: the effect, finish, escape, threatened and the other
+    /// hit-point terms, without the profile's and the strategist's preference terms such as school and single), so it is
+    /// on the same footing as a potion's healing. The potion trigger weighs its drink against it
+    /// (AiConsumableChooser.ChooseDrink, batch 15 follow-up, AI-101: the wizard in danger casts Dimension Door, valued by
+    /// AISpellcastingStrategist.GetEscapeScore, rather than drink; a 1d3 Ray of Frost does not outweigh a potion).
+    /// <para>The probe approximates the routine's cast step; it does not run the routine. A dragon too close to cast
+    /// (DragonAIProfile.IsTooCloseForCasting) has no spell here, as in ExecuteDragonTurn. Known gaps (AI-098): the branches
+    /// that run between the potion branch and the cast step (a held charge's delivery, bardic music, maintaining
+    /// concentration, wild shape), the defensive melee routine's withdrawal below 30% before its cast step, a ranged
+    /// routine whose target is not visible, and a routine that aims at another foe than <paramref name="target"/> can still
+    /// leave a creature that declined the drink without the spell. An AI choice, no rule.</para>
+    /// </summary>
+    internal float BestSpellValueThisTurn(CharacterController caster, CharacterController target, out string spellName)
+    {
+        spellName = null;
+        if (_gameManager == null || caster == null || caster.Stats == null || !caster.Stats.IsSpellcaster
+            || caster.Actions == null || !caster.Actions.HasStandardAction)
+            return 0f;
+        List<CharacterController> allCombatants = _gameManager.GetAllCharactersForAI();
+        // The dragon routine casts nothing while too close (ExecuteDragonTurn's gate), so no spell outweighs its drink then.
+        if (GetProfile(caster) is DragonAIProfile dragon && dragon.IsTooCloseForCasting(caster, allCombatants, _gameManager))
+            return 0f;
+        var terms = new Dictionary<SpellData, SpellScoreTerms>();
+        List<AiScoredSpell> scored = ScoreCastableSpells(caster, target, AIProfile.IsCastFirstCandidate, 0f, false, terms);
+        if (scored.Count == 0)
+            return 0f;
+        // The first candidate the cast walk would try (RankedSpellCandidates: a legal target, an aim, a summon or a held
+        // charge, and not too risky to cast while threatened), so a spell with nobody to cast it at outweighs nothing.
+        foreach (AiSpellCandidate candidate in RankedSpellCandidates(caster, target, scored))
+        {
+            if (candidate.Spell == null)
+                continue;
+            spellName = candidate.Spell.Name;
+            terms.TryGetValue(candidate.Spell, out SpellScoreTerms t);
+            return SpellScoreTerms.OutcomeValue(candidate.Score, t);
+        }
+        return 0f;
+    }
+
+    /// <summary>
     /// The castable spells the AI would consider, each with its score (the profile's ScoreSpell, else
     /// AISpellcastingStrategist.ScoreSpellComprehensive), best first; equal scores keep the spell list's order, so the
     /// first is the spell the old single pick chose. Left out: a spell <paramref name="allow"/> refuses, one scoring
@@ -4852,7 +4901,7 @@ public class AIService : MonoBehaviour
     /// <paramref name="logAreaSkips"/>: log why an area spell is no candidate (the cast's walk only).
     /// </summary>
     private List<AiScoredSpell> ScoreCastableSpells(CharacterController caster, CharacterController target,
-        Func<SpellData, bool> allow, float minScore, bool logAreaSkips = false)
+        Func<SpellData, bool> allow, float minScore, bool logAreaSkips = false, Dictionary<SpellData, SpellScoreTerms> collectTerms = null)
     {
         using AiDecisionTimer.Scope timing = AiDecisionTimer.Open(AiTimeBucket.Spell, caster);
         var result = new List<AiScoredSpell>();
@@ -4995,7 +5044,8 @@ public class AIService : MonoBehaviour
 
             // The score's terms, each with its value and reason, for the decision trace (batch 15 step 12): collected only
             // in the cast walk of a turn the trace records.
-            SpellScoreTerms terms = traceTerms ? SpellScoreTerms.Begin() : null;
+            // collectTerms (BestSpellValueThisTurn, AI-101) collects them too, to value a candidate without its preferences.
+            SpellScoreTerms terms = traceTerms || collectTerms != null ? SpellScoreTerms.Begin() : null;
             try
             {
                 if (spellcasterProfile != null)
@@ -5037,7 +5087,11 @@ public class AIService : MonoBehaviour
             if (score > Mathf.Max(minScore, AISpellcastingStrategist.DoingNothingScore))
                 result.Add(new AiScoredSpell(spell, score, placement, isSummon));
             if (terms != null)
+            {
                 termsBySpell[spell] = terms;
+                if (collectTerms != null)
+                    collectTerms[spell] = terms;
+            }
         }
 
         // Best first; a stable sort keeps the list order among equal scores (the old pick took the first best).

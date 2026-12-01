@@ -31,6 +31,14 @@ public sealed class AiConsumableChoice
     public float AoOCost;
     /// <summary>The best attack the user gives up this turn (AIService.AttackValueThisTurn); 0 for an administer.</summary>
     public float AttackValue;
+    /// <summary>
+    /// The best castable spell the use was weighed against, in expected hit points (AIService.BestSpellValueThisTurn: the
+    /// spell's outcome terms on batch 15 step 12's scale, without the profile's preference terms; batch 15 follow-up,
+    /// AI-101), and its name; 0 and null when no spell was weighed (none castable, or the drink had already lost to the
+    /// attack). An administer carries the spell that kept the user from drinking, when one did.
+    /// </summary>
+    public float SpellValue;
+    public string SpellName;
     public string Reason;
 
     /// <summary>The healing net of the attacks of opportunity.</summary>
@@ -50,16 +58,26 @@ public sealed class AiConsumableChoice
 /// handle items at all (GameManager.ItemManipulationConditionRefusal: not pinned, not in a wild shape, not incorporeal,
 /// DMG p.229, p.295), the use-item entry is legal now, and its best healing potion's expected healing, net of the
 /// attacks of opportunity the drink provokes (<see cref="AoOHitPointCost"/>), is worth more than the best attack it can
-/// make this turn (AIService.AttackValueThisTurn).</para>
+/// make this turn (AIService.AttackValueThisTurn) and more than its best castable spell this turn
+/// (AIService.BestSpellValueThisTurn: the spell the routine's cast step would try first, valued by its outcome terms on
+/// batch 15 step 12's expected-hit-point scale, SpellScoreTerms.OutcomeValue; batch 15 follow-up, AI-101: a caster in
+/// danger casts its escape rather than drink). The spell list is scored only when the drink beats the attack.</para>
 /// <para>Administer (DC4): only to an unconscious, not dead ally beside the user, only when the user has no castable cure,
-/// and only when the potion's healing net of the attacks of opportunity is above 0. A stored potion is retrieved first
-/// (a move action), so the full-round administer follows on a later turn.</para>
+/// and only when the potion's healing net of the attacks of opportunity is above 0, and above the spell that kept the
+/// user from drinking this turn when one did (AI-101 review). A stored potion is retrieved first (a move action), so the
+/// full-round administer follows on a later turn.</para>
 /// <para>A potion that would harm or not help its recipient (a cure on an undead or a construct, PHB p.215; R11) is no
 /// candidate. Scrolls and wands are step 16's (AI-009). No per-creature state is kept: every answer is read from the
 /// creature and the field now. Pure: no dice, no log, no state change.</para>
 /// </summary>
 public static class AiConsumableChooser
 {
+    /// <summary>
+    /// The value of <paramref name="self"/>'s best castable spell this turn in expected hit points (0 with none) and its
+    /// name (null with none): the probe AIService.ExecuteNPCTurnBody passes (AIService.BestSpellValueThisTurn; AI-101).
+    /// </summary>
+    public delegate float BestSpellProbe(CharacterController self, out string spellName);
+
     /// <summary>DC4 and Q6 (default 2026-11-16): the hit-point fraction at or below which a creature drinks.</summary>
     public const float DrinkThresholdFraction = 0.4f;
 
@@ -180,13 +198,20 @@ public static class AiConsumableChooser
         return total * price / AiBlend.AoOForCeiling;
     }
 
-    /// <summary>
-    /// DC4's drink test on its numbers: at or below the threshold, no castable self-heal, nothing bars item use, and the
-    /// healing net of the attacks of opportunity above the best attack this turn. <paramref name="why"/> names the first
-    /// failed condition, or the comparison. Pure.
-    /// </summary>
+    /// <summary>DC4's drink test with no spell weighed (the overload below with no spell name).</summary>
     public static bool DrinkBeats(bool atThreshold, bool hasCastableSelfHeal, string itemRefusal, float usefulHealing, float aooCost,
         float attackValue, out string why)
+        => DrinkBeats(atThreshold, hasCastableSelfHeal, itemRefusal, usefulHealing, aooCost, attackValue, 0f, null, out why);
+
+    /// <summary>
+    /// DC4's drink test on its numbers: at or below the threshold, no castable self-heal, nothing bars item use, and the
+    /// healing net of the attacks of opportunity above the best attack this turn and, when <paramref name="spellName"/> is
+    /// not null, above the best castable spell this turn (<paramref name="spellValue"/>; batch 15 follow-up, AI-101). A tie
+    /// keeps the attack or the spell. <paramref name="why"/> names the first failed condition, or the comparison with the
+    /// spell it was weighed against. Pure.
+    /// </summary>
+    public static bool DrinkBeats(bool atThreshold, bool hasCastableSelfHeal, string itemRefusal, float usefulHealing, float aooCost,
+        float attackValue, float spellValue, string spellName, out string why)
     {
         if (!atThreshold)
         {
@@ -210,7 +235,9 @@ public static class AiConsumableChooser
         }
         float net = usefulHealing - aooCost;
         why = "heal " + F(usefulHealing) + " - AoO " + F(aooCost) + " = " + F(net) + (net > attackValue ? " > " : " <= ") + "attack " + F(attackValue);
-        return net > attackValue;
+        if (spellName != null)
+            why += (net > spellValue ? ", > " : ", <= ") + "spell " + spellName + " " + F(spellValue);
+        return net > attackValue && (spellName == null || net > spellValue);
     }
 
     /// <summary>
@@ -219,6 +246,17 @@ public static class AiConsumableChooser
     /// </summary>
     public static bool AdministerAllowed(bool patientUnconsciousAndAdjacent, bool hasCastableCure, string itemRefusal, float usefulHealing,
         float aooCost, out string why)
+        => AdministerAllowed(patientUnconsciousAndAdjacent, hasCastableCure, itemRefusal, usefulHealing, aooCost, 0f, null, out why);
+
+    /// <summary>
+    /// DC4's administer test with a spell to beat: as the overload above, and when <paramref name="spellName"/> is not null
+    /// the healing net of the attacks of opportunity must also be above <paramref name="spellValue"/>, the best castable
+    /// spell that already kept the user from drinking this turn (batch 15 follow-up, AI-101: a creature that judged its
+    /// spell worth more than its own drink does not spend the turn on a weaker administer instead). A tie keeps the spell.
+    /// Pure.
+    /// </summary>
+    public static bool AdministerAllowed(bool patientUnconsciousAndAdjacent, bool hasCastableCure, string itemRefusal, float usefulHealing,
+        float aooCost, float spellValue, string spellName, out string why)
     {
         if (!patientUnconsciousAndAdjacent)
         {
@@ -237,7 +275,9 @@ public static class AiConsumableChooser
         }
         float net = usefulHealing - aooCost;
         why = "heal " + F(usefulHealing) + " - AoO " + F(aooCost) + " = " + F(net);
-        return usefulHealing > 0f && net > 0f;
+        if (spellName != null)
+            why += (net > spellValue ? " > " : " <= ") + "spell " + spellName + " " + F(spellValue);
+        return usefulHealing > 0f && net > 0f && (spellName == null || net > spellValue);
     }
 
     // ── The creature's choice ───────────────────────────────────────────
@@ -245,9 +285,11 @@ public static class AiConsumableChooser
     /// <summary>
     /// The AI's consumable this turn for <paramref name="self"/>, or null: a drink first (DC4), else an administer to an
     /// adjacent unconscious ally. <paramref name="all"/> is the field (GameManager.GetAllCharactersForAI).
-    /// <paramref name="why"/> says why nothing was chosen, or what was. Pure.
+    /// <paramref name="bestSpell"/> values its best castable spell this turn (AIService.BestSpellValueThisTurn; null weighs
+    /// no spell). <paramref name="why"/> says why nothing was chosen, or what was. Pure (the probe only scores).
     /// </summary>
-    public static AiConsumableChoice Choose(CharacterController self, GameManager gm, List<CharacterController> all, out string why)
+    public static AiConsumableChoice Choose(CharacterController self, GameManager gm, List<CharacterController> all, out string why,
+        BestSpellProbe bestSpell = null)
     {
         why = "no creature";
         if (self == null || self.Stats == null || gm == null || self.IsDead)
@@ -256,22 +298,41 @@ public static class AiConsumableChooser
             all = gm.GetAllCharactersForAI();
         using (AiDecisionTimer.Open(AiTimeBucket.Action, self))
         {
-            AiConsumableChoice drink = ChooseDrink(self, gm, all, out string drinkWhy);
+            AiConsumableChoice drink = ChooseDrink(self, gm, all, out string drinkWhy, bestSpell, out float spellValue, out string spellName);
             if (drink != null)
             {
                 why = drink.Reason;
                 return drink;
             }
-            AiConsumableChoice give = ChooseAdminister(self, gm, all, out string giveWhy);
+            // A spell that beat the drink must beat the administer too (AI-101 review): the creature does not trade the
+            // spell it judged worth more than its own healing for a weaker potion to an ally. spellName is null when no
+            // spell was weighed (the drink failed earlier, or no spell is castable), and the administer is then weighed as
+            // before (AI-098: against nothing).
+            AiConsumableChoice give = ChooseAdminister(self, gm, all, out string giveWhy, spellValue, spellName);
             why = give != null ? give.Reason : "drink: " + drinkWhy + "; administer: " + giveWhy;
             return give;
         }
     }
 
-    /// <summary>DC4's drink for <paramref name="self"/>, or null with <paramref name="why"/>.</summary>
-    public static AiConsumableChoice ChooseDrink(CharacterController self, GameManager gm, List<CharacterController> all, out string why)
+    /// <summary>
+    /// DC4's drink for <paramref name="self"/>, or null with <paramref name="why"/>. The best castable spell
+    /// (<paramref name="bestSpell"/>) is valued only when the drink beats the best attack, so the spell list is scored only
+    /// for a creature that would otherwise drink (AiDecisionTimer budget; AI-101).
+    /// </summary>
+    public static AiConsumableChoice ChooseDrink(CharacterController self, GameManager gm, List<CharacterController> all, out string why,
+        BestSpellProbe bestSpell = null)
+        => ChooseDrink(self, gm, all, out why, bestSpell, out _, out _);
+
+    /// <summary>
+    /// As the overload above; <paramref name="beatBySpellValue"/> and <paramref name="beatBySpellName"/> give the spell that
+    /// kept the creature from drinking (0 and null when the drink was chosen or failed for another reason).
+    /// </summary>
+    public static AiConsumableChoice ChooseDrink(CharacterController self, GameManager gm, List<CharacterController> all, out string why,
+        BestSpellProbe bestSpell, out float beatBySpellValue, out string beatBySpellName)
     {
         why = "no creature";
+        beatBySpellValue = 0f;
+        beatBySpellName = null;
         if (self == null || self.Stats == null || gm == null)
             return null;
         bool atThreshold = AtOrBelowThreshold(self.Stats);
@@ -293,15 +354,34 @@ public static class AiConsumableChooser
         float attack = refusal == null && !selfHeal ? AIService.AttackValueThisTurn(gm, self, all, out _) : 0f;
         if (!DrinkBeats(true, selfHeal, refusal, useful, aoo, attack, out why))
             return null;
+        // The drink beats the attack: weigh it against the best castable spell too (AI-101), on step 12's scale.
+        float spell = 0f;
+        string spellName = null;
+        if (bestSpell != null)
+        {
+            spell = bestSpell(self, out spellName);
+            if (spellName != null && !DrinkBeats(true, false, null, useful, aoo, attack, spell, spellName, out why))
+            {
+                beatBySpellValue = spell;
+                beatBySpellName = spellName;
+                return null;
+            }
+        }
         return new AiConsumableChoice
         {
             Use = AiConsumableUse.Drink, Item = potion, InventoryIndex = index, Recipient = self,
-            Healing = useful, AoOCost = aoo, AttackValue = attack, Reason = "drink " + potion.Name + ": " + why
+            Healing = useful, AoOCost = aoo, AttackValue = attack, SpellValue = spellName != null ? spell : 0f, SpellName = spellName,
+            Reason = "drink " + potion.Name + ": " + why
         };
     }
 
-    /// <summary>DC4's administer for <paramref name="self"/>: the first unconscious ally beside it that a potion helps most, or null.</summary>
-    public static AiConsumableChoice ChooseAdminister(CharacterController self, GameManager gm, List<CharacterController> all, out string why)
+    /// <summary>
+    /// DC4's administer for <paramref name="self"/>: the first unconscious ally beside it that a potion helps most, or null.
+    /// With <paramref name="spellName"/> (the spell that already kept it from drinking this turn) the administer's healing
+    /// net of the attacks of opportunity must also be above <paramref name="spellValue"/> (AdministerAllowed; AI-101 review).
+    /// </summary>
+    public static AiConsumableChoice ChooseAdminister(CharacterController self, GameManager gm, List<CharacterController> all, out string why,
+        float spellValue = 0f, string spellName = null)
     {
         why = "no unconscious ally beside it";
         if (self == null || self.Stats == null || gm == null || all == null)
@@ -330,7 +410,7 @@ public static class AiConsumableChooser
             string refusal = UseRefusal(self, gm, index, potion, ally, ItemUseRules.VariantAdminister);
             if (aoo < 0f && refusal == null && !castableCure)
                 aoo = ProvocationCost(self, all);
-            if (!AdministerAllowed(true, castableCure, refusal, useful, Mathf.Max(0f, aoo), out string allyWhy))
+            if (!AdministerAllowed(true, castableCure, refusal, useful, Mathf.Max(0f, aoo), spellValue, spellName, out string allyWhy))
             {
                 why = ally.Stats.CharacterName + ": " + allyWhy;
                 continue;
@@ -339,7 +419,8 @@ public static class AiConsumableChooser
                 best = new AiConsumableChoice
                 {
                     Use = AiConsumableUse.Administer, Item = potion, InventoryIndex = index, Recipient = ally,
-                    Healing = useful, AoOCost = Mathf.Max(0f, aoo), Reason = "administer " + potion.Name + " to " + ally.Stats.CharacterName + ": " + allyWhy
+                    Healing = useful, AoOCost = Mathf.Max(0f, aoo), SpellValue = spellName != null ? spellValue : 0f, SpellName = spellName,
+                    Reason = "administer " + potion.Name + " to " + ally.Stats.CharacterName + ": " + allyWhy
                 };
         }
         return best;
@@ -443,7 +524,7 @@ public static class AiConsumableChooser
         string chosen = choice == null ? "None"
             : choice.Use == AiConsumableUse.Drink ? "Drink"
             : "Administer";
-        float bonus = choice == null ? 0f : choice.Net - choice.AttackValue;
+        float bonus = choice == null ? 0f : choice.Net - Mathf.Max(choice.AttackValue, choice.SpellName != null ? choice.SpellValue : 0f);
         AiDecisionTrace.Record(self, "Consumable", chosen, "None", bonus, why ?? string.Empty);
     }
 

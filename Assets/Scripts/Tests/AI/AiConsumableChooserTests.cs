@@ -42,6 +42,7 @@ public static class AiConsumableChooserTests
         TestAoOCost();
         TestDrinkTest();
         TestAdministerTest();
+        TestSpellOutcomeValue();
         TestHealingEstimates();
 
         if (GameManager.Instance != null)
@@ -50,6 +51,7 @@ public static class AiConsumableChooserTests
             TestIncorporeal(GameManager.Instance);
             TestUndeadDrinker(GameManager.Instance);
             TestAdministerChoice(GameManager.Instance);
+            TestAdministerUnderSpell(GameManager.Instance);
         }
         else
         {
@@ -141,6 +143,19 @@ public static class AiConsumableChooserTests
         Assert(!AiConsumableChooser.DrinkBeats(true, false, "Incorporeal creatures cannot manipulate objects", 5.5f, 0f, 0f, out why)
                && why.StartsWith("Incorporeal"), "An item refusal (incorporeal) bars the drink", why);
         Assert(!AiConsumableChooser.DrinkBeats(true, false, null, 0f, 0f, 0f, out why), "No healing: no drink", why);
+
+        // The best castable spell (batch 15 follow-up, AI-101): the drink must beat it too, on the same scale.
+        Assert(!AiConsumableChooser.DrinkBeats(true, false, null, 5.5f, 0f, 1.75f, 26f, "Dimension Door", out why)
+               && why.Contains("<= spell Dimension Door 26"),
+            "AI-101: a castable spell worth more than the drink (Dimension Door 26 against 5.5) keeps the caster from drinking, and the reason names it", why);
+        Assert(AiConsumableChooser.DrinkBeats(true, false, null, 5.5f, 0f, 1.75f, 2f, "Ray of Frost", out why)
+               && why.Contains("> spell Ray of Frost 2"),
+            "AI-101: a weaker spell (2 against 5.5) still drinks, and the reason names the spell", why);
+        Assert(!AiConsumableChooser.DrinkBeats(true, false, null, 5.5f, 0f, 1f, 5.5f, "Tie Spell", out why), "A tie keeps the spell", why);
+        Assert(AiConsumableChooser.DrinkBeats(true, false, null, 5.5f, 0f, 1f, 0f, null, out why) && !why.Contains("spell"),
+            "No castable spell (no name): only the attack is weighed", why);
+        Assert(!AiConsumableChooser.DrinkBeats(true, false, null, 5.5f, 0f, 6f, 1f, "Ray of Frost", out why),
+            "A drink that loses to the attack loses whatever the spell", why);
     }
 
     private static void TestAdministerTest()
@@ -152,6 +167,49 @@ public static class AiConsumableChooserTests
         Assert(!AiConsumableChooser.AdministerAllowed(true, false, "Pinned", 5.5f, 0f, out why), "An item refusal bars it", why);
         Assert(!AiConsumableChooser.AdministerAllowed(true, false, null, 5.5f, 6f, out why), "AoOs above the healing bar it", why);
         Assert(!AiConsumableChooser.AdministerAllowed(true, false, null, 0f, 0f, out why), "No healing: no administer", why);
+
+        // The spell that already kept the user from drinking (AI-101 review): the administer must beat it too.
+        Assert(!AiConsumableChooser.AdministerAllowed(true, false, null, 5.5f, 0f, 20f, "Dimension Door", out why)
+               && why.Contains("<= spell Dimension Door 20"),
+            "AI-101 review: a spell worth more than the administer (20 against 5.5) keeps it from administering, and the reason names it", why);
+        Assert(AiConsumableChooser.AdministerAllowed(true, false, null, 5.5f, 0f, 2f, "Ray of Frost", out why)
+               && why.Contains("> spell Ray of Frost 2"),
+            "AI-101 review: an administer worth more than the spell is still given", why);
+        Assert(!AiConsumableChooser.AdministerAllowed(true, false, null, 5.5f, 0f, 5.5f, "Tie Spell", out why), "A tie keeps the spell", why);
+    }
+
+    /// <summary>
+    /// A spell's value against a potion (batch 15 follow-up, AI-101 review): its outcome terms only
+    /// (SpellScoreTerms.OutcomeValue), without the preference terms that rank one spell against another.
+    /// </summary>
+    private static void TestSpellOutcomeValue()
+    {
+        foreach (string pref in new[] { "school", "single", "buildup", "counter", "conserve", "utility", "role", "domain", "components", "bard", "druid" })
+            Assert(SpellScoreTerms.IsPreference(pref), pref + " is a preference term");
+        foreach (string outcome in new[] { "effect", "finish", "selfheal", "escape", "threatened", "item", "summon", "metamagic", "noeffect", "untraced" })
+            Assert(!SpellScoreTerms.IsPreference(outcome), outcome + " is an outcome term");
+
+        // A profiled wizard's Ray of Frost (1d3 on a ranged touch): about 1.75 of effect and 12.25 of preferences (an
+        // Evocation school term and the single-target term) score 14, the scenario's figure; against a potion it is 1.75.
+        var ray = new SpellScoreTerms();
+        ray.Add("effect", 1.75f, "1d3 x hit");
+        ray.Add("school", 8.25f, "Evocation");
+        ray.Add("single", 4f, "prefers single targets");
+        float rayValue = SpellScoreTerms.OutcomeValue(ray.Total, ray);
+        Assert(Mathf.Approximately(ray.Total, 14f) && Mathf.Approximately(rayValue, 1.75f),
+            "AI-101 review: Ray of Frost scoring 14 is worth its effect, 1.75, against a potion", ray.Describe() + " -> " + rayValue);
+        Assert(AiConsumableChooser.DrinkBeats(true, false, null, 5.5f, 0f, 1f, rayValue, "Ray of Frost", out string why),
+            "AI-101 review: a potion of cure light wounds (5.5) beats that Ray of Frost", why);
+
+        // Dimension Door in danger: the escape term (30 at 25% of its hit points) is an outcome and stays.
+        var door = new SpellScoreTerms();
+        door.Add("escape", 30f, "danger");
+        door.Add("school", 3.2f, "Conjuration");
+        float doorValue = SpellScoreTerms.OutcomeValue(door.Total, door);
+        Assert(Mathf.Approximately(doorValue, 30f), "Dimension Door's escape term is kept (30)", door.Describe() + " -> " + doorValue);
+        Assert(!AiConsumableChooser.DrinkBeats(true, false, null, 18.5f, 0f, 1f, doorValue, "Dimension Door", out why),
+            "AI-101: even a potion of cure serious wounds (18.5) loses to the escape", why);
+        Assert(Mathf.Approximately(SpellScoreTerms.OutcomeValue(9f, null), 9f), "No collected terms: the full score");
     }
 
     private static void TestHealingEstimates()
@@ -220,6 +278,27 @@ public static class AiConsumableChooserTests
             Assert(choice != null && choice.Use == AiConsumableUse.Drink && choice.Recipient == gob && choice.InventoryIndex == index
                    && choice.Variant == null && choice.AttackValue == 0f && choice.AoOCost == 0f,
                 "A goblin at 40% with no foe in reach drinks its potion (no AoO, no attack given up)", why);
+
+            // The best castable spell's probe (batch 15 follow-up, AI-101; AIService.BestSpellValueThisTurn in play).
+            int probes = 0;
+            AiConsumableChooser.BestSpellProbe strong = (CharacterController c, out string n) => { probes++; n = "Strong Spell"; return 20f; };
+            AiConsumableChooser.BestSpellProbe weak = (CharacterController c, out string n) => { probes++; n = "Weak Spell"; return 1f; };
+            AiConsumableChooser.BestSpellProbe none = (CharacterController c, out string n) => { probes++; n = null; return 0f; };
+            choice = AiConsumableChooser.Choose(gob, gm, all, out why, strong);
+            Assert(choice == null && why.Contains("<= spell Strong Spell 20"),
+                "AI-101: a castable spell worth more than the drink keeps it from drinking; the reason names the spell", why);
+            choice = AiConsumableChooser.Choose(gob, gm, all, out why, weak);
+            Assert(choice != null && choice.Use == AiConsumableUse.Drink && choice.SpellName == "Weak Spell"
+                   && Mathf.Approximately(choice.SpellValue, 1f) && why.Contains("> spell Weak Spell 1"),
+                "AI-101: a weaker spell still drinks; the choice carries the spell it was weighed against", why);
+            choice = AiConsumableChooser.Choose(gob, gm, all, out why, none);
+            Assert(choice != null && choice.SpellName == null && choice.SpellValue == 0f, "AI-101: no castable spell still drinks", why);
+            SetHp(gob, max);
+            probes = 0;
+            AiConsumableChooser.Choose(gob, gm, all, out why, strong);
+            Assert(probes == 0, "Above the threshold the spell list is not scored (the probe runs only when the drink beats the attack)",
+                probes + " probes");
+            SetHp(gob, Mathf.Max(1, max * 2 / 5));
 
             // Two potions: the more useful one, then the smaller on a tie.
             int big = AddItem(gob, HealHpPotion(4, 4, 4));
@@ -365,6 +444,41 @@ public static class AiConsumableChooserTests
             Cleanup(gm, helper);
             Cleanup(gm, patient);
             Cleanup(gm, far);
+        }
+    }
+
+    /// <summary>
+    /// AI-101 review: a helper at or below 40% whose spell kept it from drinking does not administer a weaker potion to an
+    /// unconscious ally beside it instead; with a weaker spell it drinks itself first.
+    /// </summary>
+    private static void TestAdministerUnderSpell(GameManager gm)
+    {
+        CharacterController helper = Spawn(gm, "goblin", new Vector2Int(-40, -64));
+        CharacterController patient = Spawn(gm, "goblin", new Vector2Int(-39, -64));
+        try
+        {
+            if (helper == null || patient == null)
+                return;
+            AddItem(helper, ItemDatabase.CloneItem(ItemID.PotionCureLightWounds));
+            var all = new List<CharacterController> { helper, patient };
+            SetHp(helper, Mathf.Max(1, helper.Stats.TotalMaxHP * 2 / 5));
+            SetHp(patient, -3);
+            AiConsumableChooser.BestSpellProbe strong = (CharacterController c, out string n) => { n = "Strong Spell"; return 20f; };
+            AiConsumableChooser.BestSpellProbe weak = (CharacterController c, out string n) => { n = "Weak Spell"; return 1f; };
+
+            AiConsumableChoice choice = AiConsumableChooser.Choose(helper, gm, all, out string why, strong);
+            Assert(choice == null && why.Contains("administer:") && why.Contains("<= spell Strong Spell 20"),
+                "AI-101 review: a spell worth more than the drink keeps the helper from administering to an adjacent unconscious ally too", why);
+            choice = AiConsumableChooser.Choose(helper, gm, all, out why, weak);
+            Assert(choice != null && choice.Use == AiConsumableUse.Drink && choice.Recipient == helper,
+                "With a weaker spell the hurt helper drinks first", why);
+            choice = AiConsumableChooser.Choose(helper, gm, all, out why);
+            Assert(choice != null && choice.Use == AiConsumableUse.Drink, "With no probe the hurt helper drinks first", why);
+        }
+        finally
+        {
+            Cleanup(gm, helper);
+            Cleanup(gm, patient);
         }
     }
 

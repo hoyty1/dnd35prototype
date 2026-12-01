@@ -15,6 +15,9 @@ namespace Tests.Scenarios
     /// opportunity above the best attack this turn), the one a point above it does not.</para>
     /// <para>rules/npc-administers-potion: an AI goblin beside an unconscious goblin ally retrieves its potion (a move
     /// action) and administers it the next round (a full-round action; DMG p.229).</para>
+    /// <para>rules/npc-caster-potion-over-weak-spell (batch 15 follow-up, AI-101): an AI wizard in danger whose only spell
+    /// (Ray of Frost) is worth less than its potion of cure light wounds drinks it; the drink is weighed against the best
+    /// castable spell's outcome terms, not its preference terms.</para>
     /// <para>rules/incorporeal-cannot-drink-ui and -ai: an incorporeal creature cannot drink a potion (DMG p.229: it must
     /// swallow; DMG p.295: it cannot manipulate objects); the PC's Use Item is refused and the AI chooses no drink.</para>
     /// </summary>
@@ -28,6 +31,7 @@ namespace Tests.Scenarios
         {
             yield return ScenarioCatalog.Safe("PotionScenarios rules/npc-drinks-potion", NpcDrinksPotion);
             yield return ScenarioCatalog.Safe("PotionScenarios rules/npc-administers-potion", NpcAdministersPotion);
+            yield return ScenarioCatalog.Safe("PotionScenarios rules/npc-caster-potion-over-weak-spell", NpcCasterPotionOverWeakSpell);
             yield return ScenarioCatalog.Safe("PotionScenarios rules/incorporeal-cannot-drink-ui", IncorporealCannotDrinkUi);
             yield return ScenarioCatalog.Safe("PotionScenarios rules/incorporeal-cannot-drink-ai", IncorporealCannotDrinkAi);
         }
@@ -128,6 +132,67 @@ namespace Tests.Scenarios
                     v.Log("administers Potion of Cure Light Wounds to").Count == 1
                         ? ExpectResult.Pass("administered once")
                         : ExpectResult.Fail(v.Log("administers").Count + " administer lines"))
+                .Build();
+        }
+
+        /// <summary>
+        /// Batch 15 follow-up (AI-101, AI-098 narrowed): the drink is weighed against the caster's best castable spell this
+        /// turn as well as its best attack (AIService.BestSpellValueThisTurn), and a weaker spell still loses to the drink.
+        /// The spell is valued by its outcome terms on step 12's expected-hit-point scale (SpellScoreTerms.OutcomeValue),
+        /// not by its full score: the wizard profile's school and single-target preferences lift a 1d3 Ray of Frost to about
+        /// 14, which would outweigh every small potion, while its effect is about 2 (AI-101 review). An AI-run wizard 7 at 5
+        /// hit points with only a potion of cure light wounds (1d8+1, 5.5 expected, DMG p.229) and one unspent slot, Ray of
+        /// Frost (1d3 cold, a ranged touch attack, PHB p.269), with a sturdy Scripted goblin 6 squares away (in the ray's
+        /// close range, not threatening it). The ray is worth less than the drink, so the wizard retrieves the potion (a
+        /// move action) and drinks it (a standard action): the potion is used, its hit points rise, it casts nothing, and
+        /// the decision trace's Consumable row chose Drink and names Ray of Frost as the spell it was weighed against. Its
+        /// twin, the spell worth more than the drink, is rules/npc-dimension-door (the wizard in danger casts its escape,
+        /// AI-101).
+        /// </summary>
+        private static ScenarioDef NpcCasterPotionOverWeakSpell()
+        {
+            return Rules("rules/npc-caster-potion-over-weak-spell", "An AI wizard in danger drinks its potion rather than cast a weaker spell (DC4; AI-101)")
+                .Covers("DC4", "AI-101", "AI-098", "DMG p.229", "batch 15 step 12")
+                .MaxRounds(1)
+                .Pc("wizard", ActorSource.Stats(() => Wizard("Hurt Wizard", 7)), 3, 10, Control.Ai)
+                .Npc("goblin", "goblin", 9, 10, Control.Scripted)
+                .Hp("wizard", 5)
+                .Tweak("wizard", c =>
+                {
+                    EmptyPack(c);
+                    GivePotion(c);
+                    CastPipelineScenarios.AddWizardSlot(c, 0, SpellNames.RAY_OF_FROST);
+                    SpendAllBut(c, SpellNames.RAY_OF_FROST);
+                })
+                .Tweak("goblin", Sturdy)
+                .Initiative("wizard", "goblin")
+                .Turn("goblin", 1,
+                    Step.Assert("after the wizard's turn", ctx =>
+                    {
+                        CharacterController w = ctx.Get("wizard");
+                        Fact(ctx, "count", CountPotions(w));
+                        Fact(ctx, "healed", w.Stats.CurrentHP > 5);
+                        Fact(ctx, "ray.left", w.Spellcasting != null && w.Spellcasting.GetCastablePreparedSpells().Any(s => s != null && s.SpellId == SpellNames.RAY_OF_FROST));
+                        return true;
+                    }),
+                    Step.EndTurn())
+                .Expect("The record step ran", Expect.AssertsPass())
+                .Expect("The wizard drinks the potion of cure light wounds and is healed (DMG p.229)", FactsAre(("count", 0), ("healed", true)))
+                .Expect("It casts nothing: Ray of Frost is still prepared", FactIs("ray.left", true))
+                .Expect("No cast in round 1", Expect.None("cast", e => e.Str("by") == "wizard" && e.Round == 1))
+                .Expect("The decision trace's Consumable row chose Drink and names Ray of Frost as the spell it was weighed against", v =>
+                {
+                    List<global::AiDecisionTrace.Decision> rows = global::AiDecisionTrace.Ring.Concat(global::AiDecisionTrace.OpenRecords)
+                        .Where(t => t.Round == 1).SelectMany(t => t.Decisions).Where(d => d.Site == "Consumable").ToList();
+                    if (rows.Count == 0)
+                        return global::AiDecisionTrace.Enabled
+                            ? ExpectResult.Fail("no Consumable row in round 1")
+                            : ExpectResult.Inconclusive("the decision trace is off");
+                    string all = string.Join(" | ", rows.Select(d => d.Chosen + " [" + d.Reason + "]"));
+                    return rows.Any(d => d.Chosen == "Drink" && (d.Reason ?? "").Contains("> spell Ray of Frost"))
+                        ? ExpectResult.Pass(all)
+                        : ExpectResult.Fail(all);
+                })
                 .Build();
         }
 
@@ -251,6 +316,29 @@ namespace Tests.Scenarios
             global::Inventory inv = c.InventoryComp != null ? c.InventoryComp.CharacterInventory : null;
             if (inv == null || !inv.AddItem(item))
                 throw new InvalidOperationException(c.Stats.CharacterName + " cannot carry " + PotionId);
+        }
+
+        /// <summary>Spends every prepared slot of <paramref name="c"/> except one holding <paramref name="keepSpellId"/>.</summary>
+        private static void SpendAllBut(CharacterController c, string keepSpellId)
+        {
+            SpellcastingComponent sc = c.Spellcasting;
+            if (sc == null || sc.SpellSlots == null)
+                throw new InvalidOperationException(c.Stats.CharacterName + " has no spell slots");
+            bool kept = false;
+            foreach (SpellSlot slot in sc.SpellSlots)
+            {
+                if (slot == null || slot.IsUsed)
+                    continue;
+                if (!kept && slot.PreparedSpell != null && slot.PreparedSpell.SpellId == keepSpellId)
+                {
+                    kept = true;
+                    continue;
+                }
+                slot.IsUsed = true;
+            }
+            if (!kept)
+                throw new InvalidOperationException(c.Stats.CharacterName + " has no unspent slot holding " + keepSpellId);
+            sc.SyncPreparedSpellsFromSlots();
         }
 
         private static int CountPotions(CharacterController c)
