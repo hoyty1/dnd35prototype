@@ -803,6 +803,12 @@ public class CharacterStats
     /// </summary>
     [NonSerialized] public WildShapeState ActiveWildShape;
 
+    /// <summary>
+    /// The Alter Self form in effect (what the creature was before it took the form), or null in its own form
+    /// (AlterSelfRules, PHB p.197; SPL-135). A new spawn has a new CharacterStats, so it starts null.
+    /// </summary>
+    [NonSerialized] public AlterSelfState ActiveAlterSelf;
+
     /// <summary>Wild shapes taken today (WildShapeRules.UsesLeft); the post-combat rest resets it.</summary>
     public int WildShapeUsesToday;
 

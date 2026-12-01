@@ -355,7 +355,7 @@ PC usability before correction is 129 yes, 94 partial and 186 no. 29 Cleric- or 
 - **Spells:**
   - Summon Instrument, Animal Messenger, Animate Rope and Calm Animals (untrained-animal save clause)
   - Goodberry eating action (no PHB ruling; any choice is an owner interpretation of a RAW silence: ask the owner, RULES_COVERAGE 4.1)
-  - Alter Self form list, Soften Earth and Stone, SM II and SNA II lists, Charm Monster
+  - Soften Earth and Stone, SM II and SNA II lists, Charm Monster
   - Meld into Stone expulsion damage, Phantom Steed table, Plant Growth speeds, Poison, Quench
   - Giant Vermin CL table, Imbue with Spell Ability recipient rule, Lesser Planar Ally payment
   - Polymorph (types, healing, gear), Restoration casting time, Shadow Conjuration (casting time, mindless creatures), Mirage Arcana range

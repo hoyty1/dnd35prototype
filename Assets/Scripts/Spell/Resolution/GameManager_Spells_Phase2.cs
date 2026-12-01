@@ -829,10 +829,17 @@ public partial class GameManager
 
     // ================================================================
     //  ALTER SELF — PHB p.197
-    //  Transmutation. Change form; you keep your own ability scores.
-    //  +10 Disguise as a disguise. Duration: 10 min/level (D).
+    //  Transmutation. The caster takes the chosen form's physical qualities and keeps its own ability scores
+    //  (AlterSelfRules; batch 15 step 19, SPL-135). Duration: 10 min/level (D).
     // ================================================================
 
+    /// <summary>
+    /// Alter Self's effect, for every caster (PHB p.197; SPL-135): the tracked effect, then the form the cast's caster
+    /// named on CastChoices.AlterSelfFormId (the PC's list, the AI decider's AlterSelfRules.ChooseFormForAI) through
+    /// AlterSelfRules.Apply; the spell's end reverts it (StatusEffectManager, AlterSelfRules.End). No form named, or one
+    /// the Legality stage would refuse (outside a cast): the caster keeps its own form. It reads the caster it is given
+    /// and its cast's request, never who controls the caster.
+    /// </summary>
     private ActiveSpellEffect ApplyAlterSelfEffect(
         CharacterController caster,
         CharacterController target,
@@ -844,28 +851,40 @@ public partial class GameManager
         target = caster; // Self-only
         string casterName = caster.Stats.CharacterName;
         int casterLevel = SpellCastingHelper.GetEffectiveCasterLevel(caster, spell);
+        int formCasterLevel = CasterLevelRules.ForCaster(caster, spell);
 
         StatusEffectManager statusMgr = target.StatusEffectManager;
         if (statusMgr == null)
             statusMgr = target.gameObject.AddComponent<StatusEffectManager>();
         statusMgr.Init(target.Stats); // always rebind to the current stats, as the generic branch does
 
+        // A second casting replaces the first (delegated RAW reading 2026-11-30, RULES_COVERAGE 4.1): the old effect is
+        // removed first, which reverts its form (StatusEffectManager, AlterSelfRules.End), so AddEffect's keep-the-stronger
+        // rule never keeps the old form over the caster's new choice.
+        statusMgr.RemoveEffectsBySpellId(SpellNames.ALTER_SELF);
         ActiveSpellEffect effect = statusMgr.AddEffect(spell, casterName, casterLevel);
 
         var sb = new StringBuilder();
         sb.AppendLine("═══════════════════════════════════");
         sb.AppendLine($"🎭 {casterName} casts Alter Self!");
         sb.AppendLine($"  School: Transmutation | Level: 2 | Self");
-        // PHB p.197: the caster keeps its own ability scores (no +2 Str; owner ruling 2026-10-11, SPL-037). The form's
-        // natural armor, natural weapons, movement and size are not modelled yet (SPL-135), so the effect is tracked only.
-        sb.AppendLine($"  Keeps own ability scores; the new form's traits are not modelled (SPL-135)");
         int dur = ActiveSpellEffect.CalculateDurationRounds(spell, casterLevel);
         sb.AppendLine($"  Duration: {dur} rounds ({SpellDurationRules.DescribeRounds(dur)})");
 
         if (effect != null)
-            sb.AppendLine($"  ✦ {target.Stats.CharacterName}: altered form");
+        {
+            string formId = _pendingAlterSelfFormId;
+            string refusal = AlterSelfRules.Refusal(target, formCasterLevel, formId, out string detail);
+            NPCDefinition form = string.IsNullOrEmpty(formId) || refusal != null ? null : NPCDatabase.Get(formId);
+            if (form != null)
+                sb.AppendLine("  ✦ " + AlterSelfRules.Apply(target, form));
+            else
+                sb.AppendLine($"  ✦ {target.Stats.CharacterName} keeps its own form" + (detail != null ? $" ({detail})" : string.Empty));
+        }
         else
+        {
             sb.AppendLine($"  ✦ Effect already active (stacking prevented)");
+        }
 
         sb.Append("═══════════════════════════════════");
         CombatUI?.ShowCombatLog(sb.ToString());

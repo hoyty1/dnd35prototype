@@ -479,7 +479,7 @@ public static class StaffDatabase
             MarketPrice = 82000,
             AllowedClasses = new[] { "Wizard", "Sorcerer" },
             Status = StaffImplementationStatus.Partial,
-            ImplementationNotes = "2/6 spells work (Expeditious Retreat, Blink). Alter Self placeholder; Polymorph, Baleful Polymorph, Disintegrate not registered.",
+            ImplementationNotes = "2/6 spells work (Expeditious Retreat, Blink). Alter Self adds only its tracked effect: no form, staff spells skip the cast core (ITM-087); Polymorph, Baleful Polymorph, Disintegrate not registered.",
             Spells = new List<StaffSpellEntry>
             {
                 Spell(SpellNames.EXPEDITIOUS_RETREAT, "Expeditious Retreat", 1, 1),

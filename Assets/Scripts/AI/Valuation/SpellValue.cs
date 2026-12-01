@@ -352,6 +352,8 @@ namespace DND35.AI.Valuation
         public static float BuffValue(SpellData spell, CharacterController caster, CharacterController target,
             List<CharacterController> allCombatants, AreaPlacement placement, out string reason)
         {
+            if (spell.SpellId == SpellNames.ALTER_SELF)
+                return AlterSelfValue(spell, caster, allCombatants, out reason);
             bool trace = SpellScoreTerms.Current != null;
             CharacterController subject = IsFriend(caster, target) ? target : caster;
             CharacterController foe = NearestEnemy(subject ?? caster, caster, allCombatants);
@@ -485,6 +487,49 @@ namespace DND35.AI.Valuation
             }
             reason = parts != null ? string.Join(", ", parts) : null;
             return value * count;
+        }
+
+        /// <summary>
+        /// Alter Self's worth (PHB p.197; batch 15 step 19, SPL-135, DC7) for the form the AI decider would take
+        /// (AlterSelfRules.ChooseFormForAI against the nearest foe), over its rounds: the natural weapons' expected round
+        /// damage above the caster's present attack (only with no weapon in hand: the natural sequence runs only then,
+        /// CMB-195), plus the nearest foe's expected round damage the form's natural armor and size change prevent (less
+        /// when the form lowers the caster's AC). Never below 0; 0 when the caster has no form or no foe is near.
+        /// </summary>
+        public static float AlterSelfValue(SpellData spell, CharacterController caster, List<CharacterController> allCombatants, out string reason)
+        {
+            reason = null;
+            if (caster == null || caster.Stats == null)
+                return 0f;
+            CharacterController foe = NearestEnemy(caster, caster, allCombatants);
+            // The form pool at the cast's caster level: a scroll's or wand's own for an item candidate (DMG p.238, p.245), as
+            // AiCastDecider.FillAiChoices and the Legality stage read it from the request (CasterLevelRules.For).
+            int casterLevel = AiItemCastCandidates.CasterLevelFor(caster, spell);
+            NPCDefinition form = AlterSelfRules.ChooseFormForAI(caster, casterLevel, foe, out float formAttack);
+            if (form == null || foe == null)
+            {
+                reason = form == null ? "no form to take" : "no foe";
+                return 0f;
+            }
+            CharacterStats st = caster.Stats;
+            int foeAC = TargetNumbers.ArmorClassOf(foe);
+            float perRound = 0f;
+            float attackGain = 0f;
+            if (caster.GetEquippedMainWeapon() == null)
+                attackGain = Mathf.Max(0f, formAttack - AttackValue.ExpectedRoundDamage(caster, foeAC, foe));
+            perRound += attackGain;
+            int ac = (form.NaturalArmorBonus - st.NaturalArmorBonus) + (form.SizeCategory.GetAttackAndAcModifier() - st.BaseSizeCategory.GetAttackAndAcModifier());
+            float prevented = 0f;
+            if (ac != 0)
+            {
+                int subjectAC = TargetNumbers.ArmorClassOf(caster);
+                prevented = AttackValue.ExpectedRoundDamage(foe, subjectAC, caster) - AttackValue.ExpectedRoundDamage(foe, subjectAC + ac, caster);
+                perRound += prevented;
+            }
+            int rounds = LastingRounds(spell, caster);
+            if (SpellScoreTerms.Current != null)
+                reason = form.Name + ": attacks +" + Fmt(attackGain) + "/round, " + ac.ToString("+0;-0") + " AC saves " + Fmt(prevented) + "/round x " + rounds + " rounds";
+            return Mathf.Max(0f, perRound) * rounds;
         }
 
         /// <summary>+1 for Enlarge Person (one size larger), -1 for Reduce Person (one smaller), their mass forms included; else 0.</summary>

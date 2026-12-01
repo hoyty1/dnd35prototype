@@ -250,17 +250,18 @@ public static class AISpellcastingStrategist
 
     /// <summary>
     /// A spell whose cast in a fight spends an action for nothing, so the AI never takes it as a candidate (an AI choice,
-    /// not a rule: a PC can still cast them): Alter Self (PHB p.197) until its form traits exist (SPL-135); a spell flagged
+    /// not a rule: a PC can still cast them): a spell flagged
     /// <see cref="SpellData.IsPlaceholder"/> (its effect is not built: Arcane Lock; a DMG sample may keep one prepared, DR4);
     /// and the spells with no combat effect in this build (<see cref="NoCombatEffectSpellIds"/>: Light, Detect Magic,
-    /// Prestidigitation, Read Magic and the like). Batch 15 step 12 (AI-069) widened it from Alter Self alone; the melee
+    /// Prestidigitation, Read Magic and the like). Batch 15 step 12 (AI-069) widened it from Alter Self alone, and step 19
+    /// took Alter Self off once its form became real (SPL-135; SpellValue.AlterSelfValue weighs it); the melee
     /// routines' cast-first gate (AIProfile.IsCastFirstCandidate) reads it too.
     /// </summary>
     public static bool HasNoModelledCombatEffect(SpellData spell)
     {
         if (spell == null)
             return false;
-        if (spell.SpellId == SpellNames.ALTER_SELF || spell.IsPlaceholder)
+        if (spell.IsPlaceholder)
             return true;
         return !string.IsNullOrEmpty(spell.SpellId) && NoCombatEffectSpellIds.Contains(spell.SpellId);
     }

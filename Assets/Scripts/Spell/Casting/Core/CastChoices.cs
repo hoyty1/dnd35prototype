@@ -85,6 +85,13 @@ public sealed class CastChoices
     public Vector2Int? Destination;
 
     /// <summary>
+    /// The bestiary entry (NPCDatabase id) whose form Alter Self gives its caster (PHB p.197; batch 15 step 19, SPL-135,
+    /// DC7). The PC picks it from the list of legal forms (GameManager.ShowAlterSelfFormSelection); the AI decider takes
+    /// AlterSelfRules.ChooseFormForAI. Null or empty: the caster's own form (PHB p.197 allows it), no change.
+    /// </summary>
+    public string AlterSelfFormId;
+
+    /// <summary>
     /// A shallow copy (the chosen items are shared references, as on the request): a held touch charge keeps the choices
     /// of its hold, and each delivery starts from a copy of them (batch 11 step 15).
     /// </summary>

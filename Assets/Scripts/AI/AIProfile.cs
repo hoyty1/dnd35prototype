@@ -246,7 +246,7 @@ namespace DND35.AI
         /// <summary>
         /// AI choice, not a rule (batch 13 step 8, AI-002): whether a melee routine's cast-first step may cast
         /// <paramref name="spell"/> instead of fighting. False for a spell with no combat effect: one the AI never casts
-        /// (<see cref="AISpellcastingStrategist.HasNoModelledCombatEffect"/>: Alter Self, placeholders and the out-of-combat
+        /// (<see cref="AISpellcastingStrategist.HasNoModelledCombatEffect"/>: placeholders and the out-of-combat
         /// spells such as Light, Prestidigitation and Read Magic; AI-069, whose list moved there in batch 15 step 12, when
         /// every routine's scoring started to skip them), and a Utility or Divination spell by
         /// <see cref="SpellCategoryClassifier.ClassifySpell"/>.

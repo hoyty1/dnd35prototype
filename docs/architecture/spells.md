@@ -97,6 +97,7 @@ Multiclass casting (batch 15 step 7, 2026-11-30; SPL-011, SPL-159 fixed; PHB p.5
 Resilient Sphere block, grapple restrictions
 Grease area / Grease armor mode -> EnterGreaseAreaTargetingMode / EnterGreaseArmorTargetingMode
 Disguise Self race dialog -> PerformSpellCast(caster, caster) directly
+Alter Self form list (ShowAlterSelfFormSelection: the AlterSelfRules forms) -> PerformSpellCast(caster, caster) directly
 choice dialogs (Resist/Protection from Energy type, Fire Shield, Wall of Fire/Ice mode);
   each re-enters BeginPendingSpellTargeting (an energy dialog at a hold resumes the hold: ResumeCastAfterChoiceDialog)
 IsSummonMonsterSpell   -> ShowSummonCreatureSelectionMenu -> placement click -> PerformSummonMonsterCast
@@ -238,7 +239,7 @@ Turn start: OnTurnStarted -> TickDomainPowerDurations
                           -> HandleFlamingSphereTurnStart, ApplyMelfsAcidArrowTurnStartDamage (DealDamage)
 ```
 
-**Side-state cleanup lists.** Many spells keep state outside `StatusEffectManager`: `CharacterStats` flags and counters (Death Ward, Divine Power, Silence, Prayer, Death Knell, Align Weapon, Spiritual Weapon) or `CharacterController` `*EffectData` objects (Haste, Slow, Invisibility, Glitterdust, Stoneskin, Protection from Arrows, Dimensional Anchor, Disguise Self and others). Each removal route keeps its own list of spells. A spell missing from one list leaks state on that route; for example, a dispelled Dimensional Anchor stays in force until combat ends. When you add a spell with side state, update every row:
+**Side-state cleanup lists.** Many spells keep state outside `StatusEffectManager`: `CharacterStats` flags and counters (Death Ward, Divine Power, Silence, Prayer, Death Knell, Align Weapon, Spiritual Weapon) or `CharacterController` `*EffectData` objects (Haste, Slow, Invisibility, Glitterdust, Stoneskin, Protection from Arrows, Dimensional Anchor, Disguise Self and others), or `CharacterStats.ActiveAlterSelf` (Alter Self's form, batch 15 step 19, which `ApplySpellSpecificAdjustments(applying: false)` reverts on any removal, `AlterSelfRules.End`). Each removal route keeps its own list of spells. A spell missing from one list leaks state on that route; for example, a dispelled Dimensional Anchor stays in force until combat ends. When you add a spell with side state, update every row:
 
 | Route | Code |
 |---|---|

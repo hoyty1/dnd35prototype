@@ -246,9 +246,10 @@ public static class AiItemCastTests
             Clear(mage);
 
             // The chooser's cheap tests run before the cap (review): a scroll with no modelled combat effect is no candidate.
-            // The first of these the item database has a scroll of (cantrip scrolls are not generated).
+            // The first of these the item database has a scroll of (cantrip scrolls and placeholder spells are not generated;
+            // Alter Self left the list in batch 15 step 19, SPL-135, once its form became a modelled effect).
             ItemData idle = null;
-            foreach (string id in new[] { SpellNames.ALTER_SELF, SpellNames.DETECT_MAGIC, SpellNames.READ_MAGIC, SpellNames.LIGHT })
+            foreach (string id in new[] { SpellNames.DISGUISE_SELF, SpellNames.DETECT_MAGIC, SpellNames.READ_MAGIC, SpellNames.LIGHT })
                 if (idle == null)
                     idle = Scroll(id);
             Assert(idle != null, "The item database has a scroll of a spell with no modelled combat effect");

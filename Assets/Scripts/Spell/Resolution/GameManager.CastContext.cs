@@ -239,6 +239,9 @@ public partial class GameManager
 
     private string _pendingDisguiseSelfRace => CurrentCast?.Request.Choices.DisguiseRace;
 
+    /// <summary>The form the current Alter Self cast gives its caster (CastChoices.AlterSelfFormId; SPL-135).</summary>
+    private string _pendingAlterSelfFormId => CurrentCast?.Request.Choices.AlterSelfFormId;
+
     private SummonMonsterOption _pendingSummonSelection => CurrentCast?.Request.Choices.SummonSelection;
 
     private int _pendingSummonListLevel => CurrentCast != null ? CurrentCast.Request.Choices.SummonListLevel : 0;

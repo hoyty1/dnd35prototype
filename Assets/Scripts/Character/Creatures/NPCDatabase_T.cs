@@ -53,6 +53,8 @@ public static partial class NPCDatabase
             StenchAuraRange = 30,
             CreatureTags = new List<string> { "Humanoid", "Reptilian", "MM35" },
             Feats = new List<string> { "Multiattack", "Weapon Focus (javelin)" },
+            // MM p.246: Multiattack is a racial bonus feat (B), a physical quality an Alter Self caster in troglodyte form gains (PHB p.197; AlterSelfRules.Apply).
+            BonusFeats = new List<string> { "Multiattack" },
             SpecialAbilities = new List<string> { "Stench (DC 13 Fort, sickened 10 rounds, 30 ft.)", "Darkvision 90 ft." },
             AIProfileArchetype = NPCAIProfileArchetype.Humanoid,
             SpriteColor = new Color(0.42f, 0.55f, 0.35f, 1f),

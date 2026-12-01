@@ -2553,6 +2553,9 @@ public class CharacterController : MonoBehaviour
         // In a wild shape the sheet keeps showing the form (WildShapeRules; CHR-020).
         if (WildShapeRules.IsWildShaped(Stats))
             SetDisplayedRace(Stats.ActiveWildShape.FormName);
+        // In an Alter Self form likewise (AlterSelfRules; SPL-135).
+        else if (AlterSelfRules.IsAltered(Stats))
+            SetDisplayedRace(Stats.ActiveAlterSelf.FormName);
         else
             ResetDisplayedRaceToActual();
     }

@@ -986,7 +986,7 @@ public class StatusEffectManager : MonoBehaviour
         SpellNames.GLOBE_OF_INVULNERABILITY, SpellNames.FALSE_LIFE, SpellNames.RAGE, SpellNames.DISGUISE_SELF,
         SpellNames.EXPEDITIOUS_RETREAT, SpellNames.INVISIBILITY, SpellNames.INVISIBILITY_SPHERE, SpellNames.GLITTERDUST,
         SpellNames.ENLARGE_PERSON, SpellNames.REDUCE_PERSON, SpellNames.MASS_ENLARGE_PERSON, SpellNames.MASS_REDUCE_PERSON,
-        SpellNames.HASTE, SpellNames.PRAYER, SpellNames.BLINDNESS_DEAFNESS, SpellNames.DIVINE_POWER
+        SpellNames.HASTE, SpellNames.PRAYER, SpellNames.BLINDNESS_DEAFNESS, SpellNames.DIVINE_POWER, SpellNames.ALTER_SELF
     };
 
     /// <summary>
@@ -1053,6 +1053,15 @@ public class StatusEffectManager : MonoBehaviour
             {
                 _stats.SpellRageACPenalty = 0;
             }
+            return;
+        }
+
+        // Alter Self (PHB p.197; SPL-135): the form ends with the spell (expiry, dispel, the rest), restoring the caster's
+        // own physical qualities. The handler applies the form (GameManager.ApplyAlterSelfEffect, AlterSelfRules.Apply).
+        if (spellId == SpellNames.ALTER_SELF)
+        {
+            if (!applying)
+                AlterSelfRules.End(_controller != null ? _controller : GetComponent<CharacterController>());
             return;
         }
 

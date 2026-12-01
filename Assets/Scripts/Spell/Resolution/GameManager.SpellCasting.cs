@@ -877,6 +877,13 @@ public partial class GameManager
             return;
         }
 
+        // Alter Self (PHB p.197; SPL-135): the player picks the form, then the spell is cast on the caster.
+        if (string.Equals(_pendingSpell.SpellId, SpellNames.ALTER_SELF, StringComparison.Ordinal))
+        {
+            ShowAlterSelfFormSelection(caster);
+            return;
+        }
+
         if (string.Equals(_pendingSpell.SpellId, SpellNames.RESIST_ENERGY, StringComparison.Ordinal) && !_pendingResistEnergyType.HasValue)
         {
             ShowResistEnergyTypeSelection(caster);
@@ -990,6 +997,70 @@ public partial class GameManager
                 EndPendingCast();
                 ShowActionChoices();
             });
+    }
+
+    /// <summary>
+    /// The PC's Alter Self form choice (PHB p.197; batch 15 step 19, SPL-135, DC7): the forms of
+    /// AlterSelfRules.GetAvailableForms(actor, caster level) at the cast's caster level (the forms the cast core's Legality
+    /// stage would let this caster take where it stands, the AI's set too), labelled "Name (N HD, size, NA +n, attacks)"; the pick
+    /// goes on the cast's CastChoices.AlterSelfFormId and the spell is cast on the caster. No form: the cast is cancelled.
+    /// </summary>
+    private void ShowAlterSelfFormSelection(CharacterController caster)
+    {
+        if (caster == null || caster.Stats == null || CombatUI == null)
+        {
+            ShowActionChoices();
+            return;
+        }
+
+        int casterLevel = CasterLevelRules.ForCaster(caster, _pendingSpell);
+        List<NPCDefinition> forms = AlterSelfRules.GetAvailableForms(caster, casterLevel);
+        if (forms.Count == 0)
+        {
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"No {caster.Stats.CreatureType} form of at most {AlterSelfRules.MaxFormHitDice(casterLevel)} HD within one size that {caster.Stats.CharacterName} can take here. Alter Self cancelled."));
+            EndPendingCast();
+            ShowActionChoices();
+            return;
+        }
+
+        var labels = new List<string>(forms.Count);
+        for (int i = 0; i < forms.Count; i++)
+            labels.Add(DescribeAlterSelfForm(forms[i]));
+
+        CurrentSubPhase = PlayerSubPhase.ChoosingAction;
+        CombatUI.SetActionButtonsVisible(false);
+        CombatUI.ShowPickUpItemSelection(
+            actorName: caster.Stats.CharacterName,
+            itemOptions: labels,
+            onSelect: index =>
+            {
+                if (index < 0 || index >= forms.Count)
+                {
+                    EndPendingCast();
+                    ShowActionChoices();
+                    return;
+                }
+                UiCastChoicesForAnswer.AlterSelfFormId = forms[index].Id;
+                PerformSpellCast(caster, caster);
+            },
+            onCancel: () =>
+            {
+                CombatUI?.ShowCombatLog(CombatLogHelper.Info("↩", "Alter Self cancelled."));
+                EndPendingCast();
+                ShowActionChoices();
+            },
+            titleOverride: "ALTER SELF",
+            bodyOverride: $"{caster.Stats.CharacterName}: choose a {caster.Stats.CreatureType} form (up to {AlterSelfRules.MaxFormHitDice(casterLevel)} HD, within one size):");
+    }
+
+    /// <summary>The form list's label: "Name (N HD, size, NA +n, speed, attacks)"; the harness matches its "Name (" prefix.</summary>
+    internal static string DescribeAlterSelfForm(NPCDefinition form)
+    {
+        var parts = new List<string>();
+        foreach (NaturalAttackDefinition a in AlterSelfRules.NaturalWeaponsOf(form))
+            parts.Add((a.Count > 1 ? a.Count + " " : string.Empty) + a.Name.ToLowerInvariant() + " " + a.DamageCount + "d" + a.DamageDice);
+        string attacks = parts.Count > 0 ? string.Join(", ", parts) : "no natural weapons";
+        return $"{form.Name} ({form.ResolveTotalHitDice()} HD, {form.SizeCategory}, NA +{form.NaturalArmorBonus}, {AlterSelfRules.FormLandSpeedSquares(form) * 5} ft, {attacks})";
     }
 
     /// <summary>

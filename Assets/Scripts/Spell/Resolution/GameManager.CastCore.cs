@@ -580,6 +580,22 @@ public partial class GameManager
     }
 
     /// <summary>
+    /// Alter Self's chosen form (PHB p.197; batch 15 step 19, SPL-135): null for any other request, for no form chosen
+    /// (the caster's own form) or for a legal one; else a refusal, "alter-self-form" (not of the caster's type, more than
+    /// one size from its normal size, more Hit Dice than the cast's caster level or 5, not a kind of the bestiary, or the
+    /// caster is in a wild shape) or "alter-self-no-room", with the reason in <see cref="CastOutcome.Detail"/>
+    /// (AlterSelfRules.Refusal). Tested once the decider has chosen. No side effect.
+    /// </summary>
+    private static CastOutcome CheckAlterSelfFormLegality(SpellCastRequest req)
+    {
+        if (req == null || req.Spell == null || req.Caster == null || req.Choices == null
+            || req.Spell.SpellId != SpellNames.ALTER_SELF || string.IsNullOrEmpty(req.Choices.AlterSelfFormId))
+            return null;
+        string reason = AlterSelfRules.Refusal(req.Caster, CasterLevelRules.For(req), req.Choices.AlterSelfFormId, out string detail);
+        return reason == null ? null : new CastOutcome(CastOutcomeKind.Refused, CastStage.Legality, reason) { Detail = detail };
+    }
+
+    /// <summary>
     /// The square a summon places its creature on (batch 11 step 27), the same test for every caster and path (the PC's
     /// click, the AI's square, a Scripted CastAt square): within the spell's range of the caster at the cast's caster
     /// level (CasterLevelRules.RangeSquares, the PC highlight's measure), with room for the chosen creature's space
@@ -953,6 +969,17 @@ public partial class GameManager
         if (fill == CastChoiceFill.Refused)
         {
             FinishCast(ctx, new CastOutcome(CastOutcomeKind.Refused, CastStage.Legality, "choice-refused"));
+            return;
+        }
+
+        // Alter Self's form, once chosen (batch 15 step 19, SPL-135): a legal form of the caster's type, size and Hit Dice
+        // that fits where the caster stands, the same for every caster; refused before anything is spent.
+        refusal = CheckAlterSelfFormLegality(req);
+        if (refusal != null)
+        {
+            CastStageTrace.Mark(caster, spell, CastStageTrace.Legality, refusal.Reason);
+            CombatUI?.ShowCombatLog(CombatLogHelper.Failure("", $"Cannot take that form: {refusal.Detail}."));
+            FinishCast(ctx, refusal);
             return;
         }
 

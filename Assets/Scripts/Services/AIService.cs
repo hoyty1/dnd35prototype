@@ -4837,7 +4837,7 @@ public class AIService : MonoBehaviour
     /// first is the spell the old single pick chose. Left out: a spell <paramref name="allow"/> refuses, one scoring
     /// <paramref name="minScore"/> or less or not above doing nothing (0 expected hit points, AISpellcastingStrategist.DoingNothingScore;
     /// batch 15 step 12, AI-069: every score is in expected hit points, AttackValue's unit), one with no modelled
-    /// combat effect (AISpellcastingStrategist.HasNoModelledCombatEffect: Alter Self, placeholders, Light, Detect Magic
+    /// combat effect (AISpellcastingStrategist.HasNoModelledCombatEffect: placeholders, Light, Detect Magic
     /// and the like; SPL-135, AI-069) or a choice the AI cannot give
     /// (Imbue with Spell Ability, AI-071), Dimension Door out of danger (batch 11 step 27), a summon the AI cannot place
     /// (GameManager.CheckSummonLegalityForAI; Summon Swarm, AI-071), a buff already running, one the cast core's caster tests refuse
@@ -4917,7 +4917,7 @@ public class AIService : MonoBehaviour
             if (allow != null && !allow(spell))
                 continue; // AI-037
 
-            // A cast with no modelled effect wastes the action (Alter Self, SPL-135).
+            // A cast with no modelled effect wastes the action (a placeholder, Light; AI-069).
             if (AISpellcastingStrategist.HasNoModelledCombatEffect(spell))
                 continue;
 

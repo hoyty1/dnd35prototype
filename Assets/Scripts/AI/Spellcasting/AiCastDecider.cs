@@ -122,7 +122,7 @@ public sealed class AiCastDecider : ICastDecider
     /// guard against the energy of the visible enemies' attacks (else the energy the recipient or caster last took, else
     /// fire); Fire Shield (PHB p.230) is chill against fire and warm otherwise; Magic Weapon (PHB p.251), Greater Magic
     /// Weapon (PHB p.241) and Keen Edge (PHB p.246, piercing or slashing only) enchant the recipient's wielded primary
-    /// weapon, and refuse the cast when there is none or the spell would add nothing to it (AiCastChoiceHeuristics.AddsNothing); Disguise Self (PHB p.222) keeps the caster's own race.
+    /// weapon, and refuse the cast when there is none or the spell would add nothing to it (AiCastChoiceHeuristics.AddsNothing); Disguise Self (PHB p.222) keeps the caster's own race; Alter Self (PHB p.197) takes the form AlterSelfRules.ChooseFormForAI picks against the nearest foe (DC7, SPL-135), and refuses the cast when the caster has no legal form.
     /// </summary>
     internal CastChoiceFill FillAiChoices(SpellCastRequest request, System.Collections.Generic.IList<CharacterController> all)
     {
@@ -141,6 +141,17 @@ public sealed class AiCastDecider : ICastDecider
             choices.FireShieldWarm = AiCastChoiceHeuristics.ChooseFireShieldWarm(caster, all);
         else if (id == SpellNames.DISGUISE_SELF && choices.DisguiseRace == null && caster != null && caster.Stats != null)
             choices.DisguiseRace = caster.ActualRace;
+        else if (id == SpellNames.ALTER_SELF && string.IsNullOrEmpty(choices.AlterSelfFormId) && caster != null && caster.Stats != null)
+        {
+            // DC7 (batch 15 step 19, SPL-135): the form whose natural weapons are worth the most against the nearest foe
+            // (the AI's turn target), ties by natural armor. No legal form: refused, nothing spent.
+            System.Collections.Generic.List<CharacterController> list = all != null ? new System.Collections.Generic.List<CharacterController>(all) : null;
+            CharacterController foe = DND35.AI.Valuation.SpellValue.EnemyFor(caster, null, list);
+            NPCDefinition form = AlterSelfRules.ChooseFormForAI(caster, CasterLevelRules.For(request), foe, out _);
+            if (form == null)
+                return CastChoiceFill.Refused;
+            choices.AlterSelfFormId = form.Id;
+        }
         else if (id == SpellNames.MAGIC_WEAPON && choices.MagicWeaponItem == null)
         {
             choices.MagicWeaponItem = AiCastChoiceHeuristics.ChooseWeapon(recipient, spell, caster);

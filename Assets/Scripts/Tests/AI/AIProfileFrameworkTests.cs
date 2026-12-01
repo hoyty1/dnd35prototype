@@ -336,19 +336,19 @@ namespace Tests.AI
         /// <summary>
         /// AI-002's cast-first gate and its cast use one predicate (AIProfile.IsCastFirstCandidate, AI-069): a combat spell
         /// counts; a Utility or Divination spell, an out-of-combat orison the classifier files as Buff (Light,
-        /// Prestidigitation, Read Magic) and Alter Self (no modelled effect, SPL-135) do not. A sorcerer who knows Magic
+        /// Prestidigitation, Read Magic) do not; Alter Self counts since its form is modelled (batch 15 step 19, SPL-135). A sorcerer who knows Magic
         /// Missile tries a spell before melee; one who knows only such cantrips does not.
         /// </summary>
         private static void TestCastFirstCandidates()
         {
             SpellDatabase.Init();
-            foreach (string id in new[] { SpellNames.MAGIC_MISSILE, SpellNames.BLESS, SpellNames.CURE_LIGHT_WOUNDS, SpellNames.SHIELD_OF_FAITH })
+            foreach (string id in new[] { SpellNames.MAGIC_MISSILE, SpellNames.BLESS, SpellNames.CURE_LIGHT_WOUNDS, SpellNames.SHIELD_OF_FAITH, SpellNames.ALTER_SELF })
             {
                 SpellData spell = SpellDatabase.GetSpell(id);
                 Assert(spell != null && AIProfile.IsCastFirstCandidate(spell), "AI-002: " + id + " is a cast-first candidate");
             }
             foreach (string id in new[] { SpellNames.LIGHT, SpellNames.DETECT_MAGIC, SpellNames.PRESTIDIGITATION, SpellNames.READ_MAGIC,
-                         SpellNames.MENDING, SpellNames.IDENTIFY, SpellNames.ALTER_SELF })
+                         SpellNames.MENDING, SpellNames.IDENTIFY })
             {
                 SpellData spell = SpellDatabase.GetSpell(id);
                 Assert(spell == null || !AIProfile.IsCastFirstCandidate(spell), "AI-002/AI-069: " + id + " is no cast-first candidate");

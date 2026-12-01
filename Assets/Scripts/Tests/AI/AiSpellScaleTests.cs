@@ -168,11 +168,13 @@ public static class AiSpellScaleTests
     private static void TestNoCombatEffectSpells()
     {
         foreach (string id in new[] { SpellNames.LIGHT, SpellNames.DETECT_MAGIC, SpellNames.PRESTIDIGITATION, SpellNames.READ_MAGIC,
-                     SpellNames.IDENTIFY, SpellNames.ALTER_SELF, SpellNames.GHOST_SOUND, SpellNames.DISGUISE_SELF })
+                     SpellNames.IDENTIFY, SpellNames.GHOST_SOUND, SpellNames.DISGUISE_SELF })
         {
             SpellData spell = SpellDatabase.GetSpell(id);
             Assert(spell != null && AISpellcastingStrategist.HasNoModelledCombatEffect(spell), "AI-069: the AI skips " + id);
         }
+        // Batch 15 step 19 (SPL-135): Alter Self's form is modelled now, so the AI weighs it (SpellValue.AlterSelfValue).
+        Assert(!AISpellcastingStrategist.HasNoModelledCombatEffect(SpellDatabase.GetSpell(SpellNames.ALTER_SELF)), "SPL-135: the AI weighs alter_self");
 
         SpellData placeholder = null;
         foreach (SpellData s in SpellDatabase.GetAllSpells())

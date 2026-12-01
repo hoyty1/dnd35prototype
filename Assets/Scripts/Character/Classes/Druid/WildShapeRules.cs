@@ -241,6 +241,12 @@ public static class WildShapeRules
             reason = "No uses left today";
             return false;
         }
+        // Alter Self and a wild shape do not combine (delegated RAW reading 2026-11-30, AlterSelfRules, SPL-135).
+        if (AlterSelfRules.IsAltered(actor.Stats))
+        {
+            reason = "In an Alter Self form";
+            return false;
+        }
         if (actor.Stats.IsDead)
         {
             reason = "Dead";
