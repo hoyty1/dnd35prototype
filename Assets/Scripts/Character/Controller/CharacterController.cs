@@ -382,6 +382,13 @@ public class CharacterController : MonoBehaviour
     public AerialFallState AerialFall { get; } = new AerialFallState();
 
     /// <summary>
+    /// The creature's flight between its moves (batch 16 step 7, DMG p.20): whether it has landed, the forward flight of
+    /// this turn (the minimum forward speed) and the level flight owed after a dive. Cleared by
+    /// <see cref="ResetForNewCreature"/> and the encounter reset (CRE-046).
+    /// </summary>
+    public AerialFlightState AerialFlight { get; } = new AerialFlightState();
+
+    /// <summary>
     /// The one writer of <see cref="ElevationFeet"/> (batch 16 step 3): stores <paramref name="feet"/> as DR7 stores an
     /// elevation (<see cref="VerticalGeometry.NormalizeElevationFeet"/>), marks the change for the scenario harness
     /// (<see cref="SpecialTrace.ElevationChange"/>, outside the hashed trace) and refreshes the token's elevation badge
@@ -4531,9 +4538,14 @@ public class CharacterController : MonoBehaviour
     /// (SquareGridUtils.IsStepBlockedByBarrier: sphere boundaries, wall squares and corners; GRID-013) and runs the
     /// movement step hooks (MovementService.RunBeforeStepHooks before it, RunAfterStepHooks after it: Grease, the Wall of
     /// Ice breach, zone entry; batch 12 step 23, GRID-018) with <paramref name="kind"/>.
+    /// <paramref name="elevationsFeet"/> (batch 16 step 7, DC9): the height of the bottom of the mover's space on arriving at
+    /// each square of <paramref name="path"/> (index-parallel; a <see cref="FlightPlan"/>'s heights); null keeps its current
+    /// height along the whole path (level flight, or a walk). Each square's occupancy is checked at its height (DR7: a
+    /// flier passes over or ends above a creature whose space it does not meet), and a flier's step counts toward its
+    /// minimum forward speed and takes it off if it had landed (<see cref="TrackFlightStep"/>).
     /// </summary>
     public IEnumerator MoveAlongPath(List<Vector2Int> path, float secondsPerStep = DefaultMoveSecondsPerStep, bool markAsMoved = true, bool lastStepIsDestination = true,
-        bool allowThroughEnemies = false, MoveKind kind = MoveKind.Move)
+        bool allowThroughEnemies = false, MoveKind kind = MoveKind.Move, IList<int> elevationsFeet = null)
     {
         if (path == null || path.Count == 0)
             yield break;
@@ -4568,6 +4580,7 @@ public class CharacterController : MonoBehaviour
 
             bool isDestinationStep = lastStepIsDestination && (i == path.Count - 1);
             bool allowEnemyOverlap = Stats != null && Stats.IsSwarm;
+            int stepFeet = elevationsFeet != null && i < elevationsFeet.Count ? elevationsFeet[i] : ElevationFeet;
             if (grid != null && !grid.CanTraversePathNode(
                     nextCell.Coords,
                     GetVisualSquaresOccupied(),
@@ -4575,7 +4588,8 @@ public class CharacterController : MonoBehaviour
                     isDestinationStep,
                     allowThroughAllies: true,
                     allowThroughEnemies: allowEnemyOverlap || allowThroughEnemies,
-                    allowDestinationEnemyOverlap: allowEnemyOverlap))
+                    allowDestinationEnemyOverlap: allowEnemyOverlap,
+                    moverBottomFeet: stepFeet))
                 break;
 
             // A barrier, or a step hook that refuses the step (the mover is held or down, Grease's Balance check, PHB
@@ -4609,6 +4623,12 @@ public class CharacterController : MonoBehaviour
             }
 
             transform.position = endPos;
+
+            // The flier's height on arriving (batch 16 step 7, DC9) and its forward flight this turn (DMG p.20).
+            int fromFeet = ElevationFeet;
+            TrackFlightStep(fromCell, nextCell.Coords, fromFeet, stepFeet);
+            if (stepFeet != fromFeet)
+                SetElevation(stepFeet, stepFeet > fromFeet ? "climbs" : "dives");
 
             // ── The step hooks after the step: the Wall of Ice breach's cold damage, zone entry (Spike Stones, Entangle...) ──
             bool stopHere = MovementService.RunAfterStepHooks(this, fromCell, nextCell.Coords, kind);
@@ -4645,6 +4665,49 @@ public class CharacterController : MonoBehaviour
             SpecialTrace.Mark(SpecialTrace.FlightMove, this, markAsMoved ? "path-move" : "path-reposition");
 
     }
+    /// <summary>
+    /// One step of <paramref name="from"/> to <paramref name="to"/> (or a climb or dive in place, from == to) by a creature
+    /// that moves by flying (batch 16 step 7, DMG p.20; <see cref="AerialMovementRules.MovesByFlying(CharacterController)"/>):
+    /// it takes off if it had landed, the step's horizontal 5-10-5 count is added to its forward flight this turn (the
+    /// minimum forward speed), and a descent sets the level flight it owes before it climbs again ("between down and up";
+    /// a level step flies part of it off, a climb has paid it). A walker's step changes nothing. No dice, no log.
+    /// </summary>
+    public void TrackFlightStep(Vector2Int from, Vector2Int to, int fromFeet, int toFeet)
+    {
+        if (Stats == null || !AerialMovementRules.MovesByFlying(this))
+            return;
+        AerialFlightState flight = AerialFlight;
+        if (flight.Landed)
+            AerialMovementRules.TakeOff(this); // taking off is part of a fly move (DMG p.20)
+        // A later flight step spends the movement an earlier move left (the move executor records it after its walk).
+        flight.UnspentMoveSquares = 0;
+        int cost = from == to ? 0 : SquareGridUtils.StepCost(from, to, ref flight.ForwardDiagonalsThisTurn, false);
+        flight.ForwardSquaresThisTurn += cost;
+        AerialMovementRules.ManeuverabilityRow row = AerialMovementRules.Table21(AerialMovementRules.EffectiveManeuverability(Stats));
+        if (toFeet < fromFeet)
+            flight.LevelFeetOwedBeforeClimb = row.BetweenDownAndUpFeet;
+        else if (toFeet > fromFeet)
+            flight.LevelFeetOwedBeforeClimb = 0;
+        else
+            flight.LevelFeetOwedBeforeClimb = Mathf.Max(0, flight.LevelFeetOwedBeforeClimb - cost * VerticalGeometry.FeetPerSquare);
+    }
+
+    /// <summary>
+    /// A climb or dive in place to <paramref name="toFeet"/> (batch 16 step 7; the move executor checked it with
+    /// AerialMovementRules.PlanFlight and resolved its attacks of opportunity): the flight step is tracked
+    /// (<see cref="TrackFlightStep"/>: it covers no forward distance), the height is set and the move counts as movement
+    /// (no 5-foot step after it, PHB p.144).
+    /// </summary>
+    public void FlyInPlace(int toFeet)
+    {
+        int fromFeet = ElevationFeet;
+        TrackFlightStep(GridPosition, GridPosition, fromFeet, toFeet);
+        SetElevation(toFeet, toFeet > fromFeet ? "climbs in place" : "dives in place");
+        HasMovedThisTurn = true;
+        if (ScenarioHooks.Special != null)
+            SpecialTrace.Mark(SpecialTrace.FlightMove, this, "in-place " + fromFeet + "->" + ElevationFeet + " ft");
+    }
+
     /// <summary>
     /// Returns a snapshot list of currently active combat conditions on this character.
     /// </summary>
@@ -5148,6 +5211,7 @@ public class CharacterController : MonoBehaviour
         CurrentTurnStart.Clear();
         WasSummoned = false;
         SetElevation(0, reason); // batch 16 step 3: the slot's next creature starts on the ground (CRE-046)
+        AerialFlight.Clear(); // batch 16 step 7: nor has it landed, flown or dived (CRE-046)
 
         // Spell-effect records kept on the controller (their stat changes went to the old stats).
         MirrorImageFigures = null;
@@ -16560,6 +16624,27 @@ public class CharacterController : MonoBehaviour
     // ========== 5-FOOT STEP ==========
 
     /// <summary>
+    /// Whether <paramref name="cell"/> holds a living occupant other than this creature whose space meets this creature's in
+    /// height (batch 16 step 7, DR7; SquareGrid.SpacesMeetInHeight): the rule SquareGrid.CanPlaceCreature applies, so a
+    /// creature may step onto a body (dead creatures do not block, PHB p.148) and into a square of its own space (GRID-036).
+    /// </summary>
+    private bool IsCellOccupiedAtMyHeight(SquareCell cell)
+    {
+        if (cell == null || !cell.IsOccupied)
+            return false;
+        IReadOnlyList<CharacterController> occupants = cell.Occupants;
+        for (int i = 0; i < occupants.Count; i++)
+        {
+            CharacterController o = occupants[i];
+            if (o == null || o == this || (o.Stats != null && o.Stats.IsDead))
+                continue;
+            if (SquareGrid.SpacesMeetInHeight(this, null, o))
+                return true;
+        }
+        return false;
+    }
+
+    /// <summary>
     /// Perform a 5-foot step (1 square move that does NOT provoke AoOs).
     /// D&D 3.5: 5-foot step can be taken if no other movement this turn.
     /// </summary>
@@ -16568,6 +16653,16 @@ public class CharacterController : MonoBehaviour
     public bool FiveFootStep(SquareCell targetCell)
     {
         if (targetCell == null) return false;
+        // A landed flier's 5-foot step is a fly move: it takes off first (batch 16 step 7), back down if the step is refused.
+        bool tookOff = AerialMovementRules.TakeOff(this);
+        bool stepped = FiveFootStepChecked(targetCell);
+        if (!stepped)
+            AerialMovementRules.Reland(this, tookOff);
+        return stepped;
+    }
+
+    private bool FiveFootStepChecked(SquareCell targetCell)
+    {
 
         // Must be adjacent (1 square away)
         if (!SquareGridUtils.IsAdjacent(GridPosition, targetCell.Coords))
@@ -16596,7 +16691,10 @@ public class CharacterController : MonoBehaviour
             return false;
         }
 
-        if (targetCell.IsOccupied)
+        // Any other living occupant whose space meets the stepper's in height (batch 16 step 7, DR7: a flier may step above
+        // another creature). The stepper itself is not one: a creature of more than one square may step to an anchor inside
+        // its own space (PHB p.144; GRID-036, which the old IsOccupied test refused).
+        if (IsCellOccupiedAtMyHeight(targetCell))
         {
             Debug.Log($"[5ftStep] {Stats.CharacterName}: Target cell occupied, cannot 5-foot step");
             return false;
@@ -16632,6 +16730,7 @@ public class CharacterController : MonoBehaviour
         if (GridPosition != targetCell.Coords)
             return false;
         HasTakenFiveFootStep = true;
+        TrackFlightStep(fromCell, targetCell.Coords, ElevationFeet, ElevationFeet); // a flier's step is flight (batch 16 step 7)
         MovementService.RunAfterStepHooks(this, fromCell, targetCell.Coords, MoveKind.FiveFootStep);
         return true;
     }

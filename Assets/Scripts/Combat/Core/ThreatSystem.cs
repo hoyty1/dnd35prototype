@@ -574,8 +574,12 @@ public static class ThreatSystem
 
             // A step moves out of only the squares it vacates: the previous footprint minus the new one. A
             // multi-square mover that shifts one square still occupies the rest (PHB p.137-138, DMG p.29;
-            // delegated RAW reading 2026-10-14, GRID-023).
-            var stillOccupied = new HashSet<Vector2Int>(mover.GetOccupiedSquaresAt(currentBaseSquare));
+            // delegated RAW reading 2026-10-14, GRID-023). A step that changes height (batch 16 step 7, a climb or dive,
+            // in place too) leaves every square of its space at the old height (DR7: a space is a cube, PHB p.137).
+            int arrivalElevationFeet = pathElevationsFeet != null && i < pathElevationsFeet.Count ? pathElevationsFeet[i] : previousElevationFeet;
+            var stillOccupied = arrivalElevationFeet != previousElevationFeet
+                ? new HashSet<Vector2Int>()
+                : new HashSet<Vector2Int>(mover.GetOccupiedSquaresAt(currentBaseSquare));
             var vacatedSquares = new List<Vector2Int>(previousOccupiedSquares.Count);
             for (int s = 0; s < previousOccupiedSquares.Count; s++)
             {

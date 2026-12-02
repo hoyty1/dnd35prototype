@@ -42,6 +42,8 @@ public static class MovementTerrain
     /// <summary>
     /// Whether difficult terrain does not hamper <paramref name="mover"/> (PHB p.148: flying and incorporeal creatures are
     /// not hampered by difficult terrain): an incorporeal creature, or a flying one (<see cref="AerialMovementRules.IsFlying"/>;
+    /// a flier that has landed stands on the ground until its next fly move takes it off, AerialMovementRules.TakeOff, batch 16 step 7,
+    /// though its own move is priced as a flier's, <see cref="MovesFreeOfDifficultTerrain"/>;
     /// batch 16 step 2, R10 and delegated RAW reading DR7: at elevation 0 a flier flies low, so the ground effects free it too,
     /// DR12). A Web still holds a flier (<see cref="ZoneHindersMovement"/> asks <see cref="PassesSolidObjects"/> for it), Solid
     /// Fog any creature, and walls block it (<see cref="IsCellBlockedByWall"/>). A null mover (an object such as the Flaming
@@ -49,6 +51,19 @@ public static class MovementTerrain
     /// </summary>
     public static bool IgnoresDifficultTerrain(CharacterController mover)
         => mover != null && (mover.IsIncorporeal || AerialMovementRules.IsFlying(mover));
+
+    /// <summary>
+    /// Whether difficult terrain does not hamper <paramref name="mover"/>'s own movement: the movement-cost form of
+    /// <see cref="IgnoresDifficultTerrain"/>, which reads the mode it moves in (<see cref="AerialMovementRules.MovesByFlying(CharacterController)"/>)
+    /// rather than whether it is flying now, because taking off is part of a fly move (batch 16 step 7 review, DMG p.20): a
+    /// flier that has landed prices its path, its 5-foot step and its charge line as a flier, as the move executor walks
+    /// them once it has taken off. The movement questions ask it (<see cref="IsDifficultTerrain"/>, so the A*, the path
+    /// cost, the move highlight, the 5-foot step and <see cref="Classify"/>); the standing questions (a zone's effect on a
+    /// creature in it: Grease's fall save, Entangle's and Web's hold, Spike Stones' damage) keep <see cref="IgnoresDifficultTerrain"/>,
+    /// so a landed flier stands in the grease.
+    /// </summary>
+    public static bool MovesFreeOfDifficultTerrain(CharacterController mover)
+        => mover != null && (mover.IsIncorporeal || AerialMovementRules.MovesByFlying(mover));
 
     /// <summary>
     /// Whether <paramref name="mover"/> moves through solid objects: an incorporeal creature, which passes through solid
@@ -139,7 +154,7 @@ public static class MovementTerrain
         if (gm == null || !gm.IsDifficultTerrain(cell))
             return false;
         if (!AreaEffectManager.HasInstance)
-            return !IgnoresDifficultTerrain(mover);
+            return !MovesFreeOfDifficultTerrain(mover);
 
         // A zone that marks the square at any height makes it zone terrain; only a zone that reaches the mover's height
         // hinders it (batch 16 step 5 review: a creature above a Web or Entangle is not in it, and the square is not
@@ -152,10 +167,10 @@ public static class MovementTerrain
             if (area == null || !MarksDifficultTerrain(area) || !area.IsCellInArea(cell))
                 continue;
             anyZone = true;
-            if (area.IsCellInArea(cell, mover) && ZoneHindersMovement(mover, area))
+            if (area.IsCellInArea(cell, mover) && ZoneHindersMovement(mover, area, forMove: true))
                 return true;
         }
-        return !anyZone && !IgnoresDifficultTerrain(mover);
+        return !anyZone && !MovesFreeOfDifficultTerrain(mover);
     }
 
     /// <summary>Whether any square of <paramref name="mover"/>'s space at <paramref name="anchor"/> is difficult terrain for it.</summary>
@@ -202,8 +217,10 @@ public static class MovementTerrain
     /// <item>Solid Fog hinders every other mover, an incorporeal one too (PHB p.281, "any creature").</item>
     /// </list>
     /// A zone that is none of these (a Wall of Fire, a Fog Cloud) is not a movement hindrance and returns false.
+    /// <paramref name="forMove"/>: the question is the cost of the mover's own move (<see cref="MovesFreeOfDifficultTerrain"/>:
+    /// a landed flier moves as a flier), not the zone's effect on a creature standing in it (batch 16 step 7 review).
     /// </summary>
-    public static bool ZoneHindersMovement(CharacterController mover, PersistentAreaEffect zone)
+    public static bool ZoneHindersMovement(CharacterController mover, PersistentAreaEffect zone, bool forMove = false)
     {
         if (zone == null)
             return false;
@@ -216,7 +233,7 @@ public static class MovementTerrain
             return !PassesSolidObjects(mover);
         if (zone is SolidFogAreaEffect)
             return true;
-        return !IgnoresDifficultTerrain(mover);
+        return forMove ? !MovesFreeOfDifficultTerrain(mover) : !IgnoresDifficultTerrain(mover);
     }
 
     /// <summary>The zones that write the movement grid's difficult-terrain set (GameManager.SetAreaDifficultTerrain).</summary>
@@ -244,7 +261,7 @@ public static class MovementTerrain
             PersistentAreaEffect area = areas[i];
             if (area == null || !(area is SolidFogAreaEffect || area is SleetStormAreaEffect) || !area.IsCellInArea(cell, mover))
                 continue;
-            if (ZoneHindersMovement(mover, area))
+            if (ZoneHindersMovement(mover, area, forMove: true))
                 return area is SolidFogAreaEffect ? "solid fog" : "a sleet storm's icy ground";
         }
         return null;

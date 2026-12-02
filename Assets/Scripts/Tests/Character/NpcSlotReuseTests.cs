@@ -57,6 +57,8 @@ public static class NpcSlotReuseTests
             TestPersonalityClearedOnRespawn();
             TestElevationClearedOnRespawn();
             TestElevationClearedAtEncounterReset();
+            TestFlightStateClearedOnRespawn();
+            TestFlightStateClearedAtEncounterReset();
         }
 
         Debug.Log($"========== RESULTS: {_passed} passed, {_failed} failed ==========");
@@ -689,6 +691,51 @@ public static class NpcSlotReuseTests
         string body = Tests.Combat.CombatPacingTests.MethodBody(src, "ResetCombatStateForNextEncounter") ?? "";
         Assert(body.Contains("PCs[i].SetElevation(0,"),
             "batch 16 step 3: ResetCombatStateForNextEncounter grounds every continuing party member (SetElevation(0, ...))");
+    }
+
+    /// <summary>
+    /// Batch 16 step 7 (CRE-046, DMG p.20): a creature's flight state belongs to it. A gargoyle (average flier) that landed,
+    /// flew this turn, owes level flight after a dive and has movement left leaves the slot's next creature with none of it
+    /// (ResetForNewCreature through GameManager.ResetCharacterSlotForSpawn clears AerialFlightState).
+    /// </summary>
+    private static void TestFlightStateClearedOnRespawn()
+    {
+        CharacterController slot = NewController("CRE046_FlightSlot");
+        try
+        {
+            Spawn(slot, Def("gargoyle"), SlotPos);
+            slot.AerialFlight.Landed = true;
+            slot.AerialFlight.ForwardSquaresThisTurn = 3;
+            slot.AerialFlight.LevelFeetOwedBeforeClimb = 5;
+            slot.AerialFlight.UnspentMoveSquares = 4;
+            Spawn(slot, Def("gargoyle"), SlotPos);
+            AerialFlightState f = slot.AerialFlight;
+            Assert(!f.Landed && f.ForwardSquaresThisTurn == 0 && f.LevelFeetOwedBeforeClimb == 0 && f.UnspentMoveSquares == 0,
+                "CRE-046, batch 16 step 7: the slot's next gargoyle has not landed, flown, dived or kept movement");
+        }
+        finally
+        {
+            Cleanup(slot);
+        }
+    }
+
+    /// <summary>
+    /// Batch 16 step 7 (CRE-046): a continuing party member is never slot-reused, so the encounter reset clears its flight
+    /// state (GameManager.ResetCombatStateForNextEncounter calls AerialFlight.Clear() for each party member). A source
+    /// check, as for the elevation: the reset needs a whole encounter loop to run.
+    /// </summary>
+    private static void TestFlightStateClearedAtEncounterReset()
+    {
+        string path = System.IO.Path.Combine(Application.dataPath, "Scripts", "_Core/GameManager.cs");
+        string src = System.IO.File.Exists(path) ? Tests.Combat.CombatPacingTests.StripComments(path) : "";
+        string body = Tests.Combat.CombatPacingTests.MethodBody(src, "ResetCombatStateForNextEncounter") ?? "";
+        Assert(body.Contains("PCs[i].AerialFlight.Clear()"),
+            "batch 16 step 7: ResetCombatStateForNextEncounter clears every continuing party member's flight state (AerialFlight.Clear())");
+        var state = new AerialFlightState { Landed = true, ForwardSquaresThisTurn = 2, ForwardDiagonalsThisTurn = 1, LevelFeetOwedBeforeClimb = 10, RecoveringThisTurn = true, UnspentMoveSquares = 3 };
+        state.Clear();
+        Assert(!state.Landed && state.ForwardSquaresThisTurn == 0 && state.ForwardDiagonalsThisTurn == 0 && state.LevelFeetOwedBeforeClimb == 0
+               && !state.RecoveringThisTurn && state.UnspentMoveSquares == 0,
+            "batch 16 step 7: AerialFlightState.Clear() clears the landing, the turn's flight, the level flight owed and the movement left");
     }
 
     /// <summary>

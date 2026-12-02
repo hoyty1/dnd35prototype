@@ -156,7 +156,16 @@ public class MovementService : MonoBehaviour
 
     // ========== MOVEMENT RANGE / COST ==========
 
-    public List<SquareCell> CalculateMovementRange(CharacterController mover, int maxRangeOverride = -1)
+    /// <summary>
+    /// The squares <paramref name="mover"/> may end a move in within <paramref name="maxRangeOverride"/> squares (its move
+    /// range when negative): the PC's move highlight. With <paramref name="destinationElevationFeet"/> (batch 16 step 7,
+    /// DC9: the height the PC chose with Up and Down) a square is kept when the move's estimated flight cost
+    /// (<see cref="AerialMovementRules.FlightCostSquares"/> on the straight 5-10-5 count, the up or down angle over it,
+    /// <see cref="AerialMovementRules.PlanFlight"/>'s rules) fits the budget and the mover's space fits there at that height
+    /// (DR7: above or below another creature); the mover's own square too, for a climb or dive in place. The click plans the
+    /// real route (<see cref="FindFlightPath"/>).
+    /// </summary>
+    public List<SquareCell> CalculateMovementRange(CharacterController mover, int maxRangeOverride = -1, int? destinationElevationFeet = null)
     {
         var reachable = new List<SquareCell>();
         if (_grid == null || mover == null || mover.Stats == null)
@@ -164,6 +173,47 @@ public class MovementService : MonoBehaviour
 
         int movementRange = maxRangeOverride >= 0 ? maxRangeOverride : mover.Stats.MoveRange;
         movementRange = Mathf.Max(0, movementRange);
+        bool flight = destinationElevationFeet.HasValue && destinationElevationFeet.Value != mover.ElevationFeet;
+        if (flight)
+        {
+            int endFeet = destinationElevationFeet.Value;
+            AerialMovementRules.ManeuverabilityRow row = AerialMovementRules.Table21(AerialMovementRules.EffectiveManeuverability(mover.Stats));
+            int verticalSquares = Mathf.Abs(endFeet - mover.ElevationFeet) / VerticalGeometry.FeetPerSquare;
+            bool climb = endFeet > mover.ElevationFeet;
+            if (!AerialMovementRules.CanFly(mover.Stats) || (climb && endFeet > AerialMovementRules.MaxElevationFeet(mover)))
+                return reachable;
+            // A climb or dive in place (an up or down angle of "any").
+            FlightPlan inPlace = AerialMovementRules.PlanFlight(mover, mover.GridPosition, null, mover.ElevationFeet, endFeet);
+            if (inPlace.Ok && inPlace.CostSquares <= movementRange && IsValidMoveDestination(mover, mover.GridPosition, endFeet))
+            {
+                SquareCell own = _grid.GetCell(mover.GridPosition);
+                if (own != null)
+                    reachable.Add(own);
+            }
+            int owed = climb ? Mathf.CeilToInt(mover.AerialFlight.LevelFeetOwedBeforeClimb / (float)VerticalGeometry.FeetPerSquare - 1e-4f) : 0;
+            List<SquareCell> flightCells = _grid.GetCellsInRange(mover.GridPosition, movementRange);
+            for (int i = 0; i < flightCells.Count; i++)
+            {
+                SquareCell cell = flightCells[i];
+                if (cell == null || cell.Coords == mover.GridPosition)
+                    continue;
+                int h = SquareGridUtils.GetDistance(mover.GridPosition, cell.Coords);
+                bool angleOk = climb
+                    ? AerialMovementRules.MaxClimbSquaresAfter(row, h - owed) >= verticalSquares && h > owed
+                    : AerialMovementRules.MaxDiveSquaresOver(row, h) >= verticalSquares;
+                if (!angleOk)
+                    continue;
+                if (AerialMovementRules.FlightCostSquares(row, h, climb ? verticalSquares : 0, climb ? 0 : verticalSquares) > movementRange)
+                    continue;
+                if (!IsValidMoveDestination(mover, cell.Coords, endFeet))
+                    continue;
+                if (SquareGridUtils.IsCellBlockedByWall(mover, cell.Coords))
+                    continue;
+                reachable.Add(cell);
+            }
+            return reachable;
+        }
+
         List<SquareCell> cells = _grid.GetCellsInRange(mover.GridPosition, movementRange);
         for (int i = 0; i < cells.Count; i++)
         {
@@ -200,11 +250,12 @@ public class MovementService : MonoBehaviour
     /// an enemy's square (MM p.316). The same rule <see cref="FindPath(CharacterController, Vector2Int, bool, int?, bool, bool, bool)"/>
     /// applies to the path's last node, so the PC highlight and click check agree with the AI's paths (GRID-001).
     /// </summary>
-    public bool IsValidMoveDestination(CharacterController mover, Vector2Int destination)
+    public bool IsValidMoveDestination(CharacterController mover, Vector2Int destination, int? destinationElevationFeet = null)
     {
         if (_grid == null || mover == null || mover.Stats == null)
             return false;
 
+        // A destination square at the mover's own height, or at the height it chose (batch 16 step 7, DR7).
         bool moverIsSwarm = mover.Stats.IsSwarm;
         return _grid.CanTraversePathNode(
             destination,
@@ -213,7 +264,89 @@ public class MovementService : MonoBehaviour
             isDestinationNode: true,
             allowThroughAllies: true,
             allowThroughEnemies: moverIsSwarm,
-            allowDestinationEnemyOverlap: moverIsSwarm);
+            allowDestinationEnemyOverlap: moverIsSwarm,
+            moverBottomFeet: destinationElevationFeet);
+    }
+
+    /// <summary>
+    /// The route and the heights of a move of <paramref name="mover"/> to <paramref name="destination"/> ending with the bottom
+    /// of its space at <paramref name="destinationFeet"/> (batch 16 step 7, R12, DC9; one rule for the PC's click, the AI and
+    /// a scripted move). The route is the A* route (at the higher of the start and end heights over the way, the end at
+    /// its own; <see cref="SquareGrid.FindPathAoOAware"/>), the heights are <see cref="AerialMovementRules.PlanFlight"/>'s,
+    /// every square of the route is checked at its planned height (DR7), and the move must fit
+    /// <paramref name="maxRange"/> at the flight's cost. The destination may be the mover's own square: a climb or dive in
+    /// place (an empty route). The attacks of opportunity are those of the route at its heights (a climb or dive leaves the
+    /// squares it held at the old height: <see cref="ThreatSystem.AnalyzePathForAoOs"/>). Null result path: refused, with
+    /// <paramref name="plan"/>'s <see cref="FlightPlan.Refusal"/> (or "no valid path").
+    /// </summary>
+    public AoOPathResult FindFlightPath(CharacterController mover, Vector2Int destination, int destinationFeet, int maxRange, bool avoidThreats,
+        bool suppressFirstSquareAoO, out FlightPlan plan)
+    {
+        plan = null;
+        var result = new AoOPathResult();
+        if (_grid == null || mover == null || mover.Stats == null)
+            return result;
+        int startFeet = mover.ElevationFeet;
+        Vector2Int start = mover.GridPosition;
+        List<CharacterController> all = _allCharactersProvider != null ? _allCharactersProvider.Invoke() : new List<CharacterController>();
+
+        if (destination == start)
+        {
+            plan = AerialMovementRules.PlanFlight(mover, start, null, startFeet, destinationFeet);
+            if (!plan.Ok)
+                return result;
+            if (plan.CostSquares > maxRange)
+                return Refused(plan, result, "the climb or dive costs " + plan.CostSquares * 5 + " ft., more than the " + maxRange * 5 + " ft. this move allows");
+            if (!IsValidMoveDestination(mover, start, destinationFeet))
+                return Refused(plan, result, "another creature's space is there at " + destinationFeet + " ft.");
+            var inPlace = new List<Vector2Int> { start };
+            result.Path = new List<Vector2Int>();
+            result.ProvokedAoOs = ThreatSystem.AnalyzePathForAoOs(mover, inPlace, all, suppressFirstSquareAoO, null, plan.ElevationsFeet.Count > 0 ? plan.ElevationsFeet : new List<int> { destinationFeet });
+            return result;
+        }
+
+        HashSet<Vector2Int> threatened = avoidThreats ? ThreatSystem.GetSquaresThreatenedByEnemies(mover, all) : null;
+        bool swarm = mover.Stats.IsSwarm;
+        int routeFeet = Mathf.Max(startFeet, destinationFeet);
+        AoOPathResult route = _grid.FindPathAoOAware(start, destination, threatened, Mathf.Max(1, maxRange), mover.GetVisualSquaresOccupied(), mover,
+            allowThroughAllies: true, allowThroughEnemies: swarm, allowDestinationEnemyOverlap: swarm,
+            moverBottomFeet: routeFeet, destinationBottomFeet: destinationFeet);
+        if (threatened != null && threatened.Count > 0 && !EndsAt(route, destination))
+        {
+            AoOPathResult direct = _grid.FindPathAoOAware(start, destination, null, Mathf.Max(1, maxRange), mover.GetVisualSquaresOccupied(), mover,
+                allowThroughAllies: true, allowThroughEnemies: swarm, allowDestinationEnemyOverlap: swarm,
+                moverBottomFeet: routeFeet, destinationBottomFeet: destinationFeet);
+            if (EndsAt(direct, destination))
+                route = direct;
+        }
+        if (route == null || !EndsAt(route, destination))
+        {
+            plan = new FlightPlan { StartFeet = startFeet, EndFeet = destinationFeet }.Refuse("no valid path");
+            return result;
+        }
+
+        plan = AerialMovementRules.PlanFlight(mover, start, route.Path, startFeet, destinationFeet);
+        if (!plan.Ok)
+            return result;
+        if (plan.CostSquares > maxRange)
+            return Refused(plan, result, "the flight costs " + plan.CostSquares * 5 + " ft., more than the " + maxRange * 5 + " ft. this move allows");
+        for (int i = 0; i < route.Path.Count; i++)
+        {
+            bool last = i == route.Path.Count - 1;
+            if (!_grid.CanTraversePathNode(route.Path[i], mover.GetVisualSquaresOccupied(), mover, last, true, swarm, swarm, plan.ElevationsFeet[i]))
+                return Refused(plan, result, "another creature's space is in the way at " + plan.ElevationsFeet[i] + " ft.");
+        }
+
+        result.Path = route.Path;
+        result.ProvokedAoOs = ThreatSystem.AnalyzePathForAoOs(mover, route.Path, all, suppressFirstSquareAoO, null, plan.ElevationsFeet);
+        return result;
+    }
+
+    private static AoOPathResult Refused(FlightPlan plan, AoOPathResult result, string reason)
+    {
+        plan.Refuse(reason);
+        result.Path = null;
+        return result;
     }
 
     // ========== PATHFINDING ==========
@@ -355,12 +488,12 @@ public class MovementService : MonoBehaviour
     /// (through MoveAlongPath) and the charge past a helpless opponent (PHB p.154; GameManager.ExecuteCharge, CMB-199) set it.
     /// </summary>
     public IEnumerator ExecuteMovement(CharacterController mover, List<Vector2Int> path, float secondsPerStep, bool markAsMoved = true, bool lastStepIsDestination = true,
-        MoveKind kind = MoveKind.Move, bool allowThroughEnemies = false)
+        MoveKind kind = MoveKind.Move, bool allowThroughEnemies = false, IList<int> elevationsFeet = null)
     {
         if (mover == null || path == null || path.Count == 0)
             yield break;
 
-        yield return mover.MoveAlongPath(path, secondsPerStep, markAsMoved, lastStepIsDestination, allowThroughEnemies, kind);
+        yield return mover.MoveAlongPath(path, secondsPerStep, markAsMoved, lastStepIsDestination, allowThroughEnemies, kind, elevationsFeet);
     }
 
     // ========== MOVEMENT STEP HOOKS (batch 12 step 23; GRID-018) ==========

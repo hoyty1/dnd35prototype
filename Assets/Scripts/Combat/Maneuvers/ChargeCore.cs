@@ -366,6 +366,9 @@ public partial class GameManager
         }
         o.Started = true;
         o.Partial = req.Partial;
+        // A landed flier's charge is a fly move: it takes off (batch 16 step 7, DMG p.20). The charge keeps the charger's
+        // height (a diving charge is not built; GRID-034).
+        AerialMovementRules.TakeOff(charger);
 
         string charges = req.Partial ? "makes a partial charge" : "charges";
         CombatUI?.ShowCombatLog(CombatLogHelper.Warning("", req.BullRush

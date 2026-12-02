@@ -26,6 +26,8 @@ namespace Tests.Scenarios
             yield return S("movement-step-action-converts-standard-ui", StepActionMoveConvertsStandardUi);
             yield return S("ai-move-no-path-keeps-action-ai", NoPathKeepsMoveActionAi);
             yield return S("ai-move-spent-when-aoo-stops-it-ai", MoveSpentWhenAoOStopsItAi);
+            yield return S("five-foot-step-large-own-space-ai", () => FiveFootStepLargeOwnSpace(ui: false));
+            yield return S("five-foot-step-large-own-space-ui", () => FiveFootStepLargeOwnSpace(ui: true));
         }
 
         private static ScenarioDef S(string name, Func<ScenarioDef> build) => ScenarioCatalog.Safe("MovementLegalityScenarios rules/" + name, build);
@@ -108,6 +110,60 @@ namespace Tests.Scenarios
                 {
                     Vector2Int? p = Pos(v.Final("orc"));
                     return p == new Vector2Int(13, 10) ? ExpectResult.Pass("at (13,10)") : ExpectResult.Fail("at " + p);
+                })
+                .Expect("The checks pass", Expect.AssertsPass())
+                .Build();
+        }
+
+        // ── GRID-036: a Large creature's 5-foot step into its own space ──
+
+        /// <summary>
+        /// GRID-036 (PHB p.144: any creature may take a 5-foot step; batch 16 step 7 review): a Large creature at (10,10)
+        /// holds (10,10)-(11,11); a 5-foot step east puts its anchor at (11,10), a square of its own space. The step is
+        /// legal (the whole new space is free, MovementService.IsValidAdjacentStepDestination), and the stepper does not
+        /// block its own step. Before the fix CharacterController.FiveFootStep refused it with the square's IsOccupied, which
+        /// counted the stepper. AI path: a Scripted ogre (MM p.199); Ui: a fighter 2 under Enlarge Person (PHB p.226) through
+        /// the 5-Foot Step button. A far-off idle creature keeps the fight going.
+        /// </summary>
+        private static ScenarioDef FiveFootStepLargeOwnSpace(bool ui)
+        {
+            string key = ui ? "hero" : "ogre";
+            ScenarioBuilder b = Rules(ui ? "rules/five-foot-step-large-own-space-ui" : "rules/five-foot-step-large-own-space-ai",
+                    "A Large " + (ui ? "Ui fighter" : "AI-path ogre") + " takes a 5-foot step whose new anchor lies in its own space (PHB p.144; GRID-036)")
+                .Covers("GRID-036", "PHB p.144")
+                .MaxRounds(1);
+            if (ui)
+                b.Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter("Hero", 2)), 10, 10, Control.Ui)
+                 .Npc("far", "orc_warrior", 18, 18, Control.Idle)
+                 .Tweak("hero", c =>
+                 {
+                     SpellDatabase.Init();
+                     SpellData spell = SpellDatabase.GetSpell(DND35e.Identifiers.SpellNames.ENLARGE_PERSON);
+                     if (spell != null && c.StatusEffectManager != null)
+                         c.StatusEffectManager.AddEffect(spell.Clone(), "ScenarioHarness", 1);
+                     Sturdy(c);
+                 })
+                 .Tweak("far", Sturdy)
+                 .Initiative("hero", "far");
+            else
+                b.Npc("ogre", "ogre", 10, 10, Control.Scripted)
+                 .Pc("far", ActorSource.Stats(() => RulesScenarios.Fighter("Far", 2)), 18, 18, Control.Idle)
+                 .Tweak("ogre", Sturdy)
+                 .Initiative("ogre", "far");
+            return b.Turn(key, 1,
+                    Step.Assert("fixture: the stepper is Large, holds four squares, and (11,10) is one of them", ctx =>
+                    {
+                        CharacterController c = ctx.Get(key);
+                        List<Vector2Int> space = c.GetOccupiedSquares();
+                        return space.Count == 4 && space.Contains(new Vector2Int(11, 10));
+                    }),
+                    Step.FiveFootStep(11, 10))
+                .Expect(ui ? "The hero's turn is a Ui turn" : "The ogre's turn is scripted", Expect.Controller(key, ui ? "ui" : "scripted"))
+                .Expect("The 5-foot step is done", Expect.StepStatus(key, 1, "FiveFootStep", 0, "done"))
+                .Expect("It ends at (11,10)", v =>
+                {
+                    Vector2Int? p = Pos(v.Final(key));
+                    return p == new Vector2Int(11, 10) ? ExpectResult.Pass("at (11,10)") : ExpectResult.Fail("at " + p);
                 })
                 .Expect("The checks pass", Expect.AssertsPass())
                 .Build();

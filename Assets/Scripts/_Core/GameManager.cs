@@ -1071,6 +1071,7 @@ public partial class GameManager : MonoBehaviour
         ClearAoEPreviewHighlights();
         _isAoETargeting = false;
         _uiAreaAimHeightFeet = null; // the PC aim's height (batch 16 step 5 review)
+        _uiMoveElevationFeet = null; // the PC move's height (batch 16 step 7, DC9)
         _currentAoECells = null;
         _lastAoEHoverPos = new Vector2Int(-1, -1);
         _lastLineHoverKey = new Vector2Int(int.MinValue, int.MinValue);
@@ -1200,6 +1201,7 @@ public partial class GameManager : MonoBehaviour
                     // So does its height (batch 16 step 3, DR7): a continuing party member starts the next encounter on
                     // the ground, as a new creature in a reused slot does (ResetForNewCreature, CRE-046).
                     PCs[i].SetElevation(0, "encounter reset");
+                    PCs[i].AerialFlight.Clear(); // batch 16 step 7: nor has it landed, flown or dived
                     // So do its remembered squares, pinpoints and auto-miss counts (AI-021): the tracker held creatures of
                     // the last fight, and a reused enemy slot is a different creature.
                     PCs[i].GetComponent<LastKnownPositionTracker>()?.ClearAllPositions();
@@ -2272,6 +2274,9 @@ public partial class GameManager : MonoBehaviour
         }
 
         UpdateCharacterHoverTooltip();
+
+        // PageUp, PageDown in move mode: the height the PC's move ends at (batch 16 step 7, DC9).
+        HandleUiMoveHeightKeys();
 
         // Update path preview during movement phase (runs every frame, not just on click)
         UpdatePathPreview();
@@ -7055,10 +7060,11 @@ public partial class GameManager : MonoBehaviour
 
         EndAttackSequence();
         _isSelectingWithdraw = false;
+        _uiMoveElevationFeet = null; // a move starts level (batch 16 step 7, DC9)
         CurrentSubPhase = PlayerSubPhase.Moving;
         ShowMovementRange(pc);
         CombatUI.SetActionButtonsVisible(false);
-        CombatUI.SetTurnIndicator($"{pc.Stats.CharacterName} - Click a tile to move (right-click/ESC or own tile to cancel)");
+        CombatUI.SetTurnIndicator(MoveIndicatorText(pc));
     }
 
     /// <summary>
@@ -7119,10 +7125,11 @@ public partial class GameManager : MonoBehaviour
 
         EndAttackSequence();
         _isSelectingWithdraw = true;
+        _uiMoveElevationFeet = null; // a withdraw starts level (batch 16 step 7, DC9)
         CurrentSubPhase = PlayerSubPhase.Moving;
         ShowMovementRange(pc, maxRangeOverride: GetWithdrawMoveRangeSquares(pc));
         CombatUI.SetActionButtonsVisible(false);
-        CombatUI.SetTurnIndicator($"{pc.Stats.CharacterName} - {WithdrawIndicator(pc)}");
+        CombatUI.SetTurnIndicator(MoveIndicatorText(pc));
         bool restricted = MovementService.WithdrawKindFor(pc) == MoveKind.RestrictedWithdraw;
         CombatUI?.ShowCombatLog(CombatLogHelper.Info("↩", $"{pc.Stats.CharacterName} begins {(restricted ? "a Restricted Withdraw (standard action" : "Withdraw (full-round")}, up to {GetWithdrawMoveRangeSquares(pc) * 5} ft). Leaving your starting space (every square you start in) provokes no attack of opportunity from enemies you can see (PHB p.143-144, DMG p.29)."));
     }
@@ -8365,6 +8372,30 @@ public partial class GameManager : MonoBehaviour
         ShowOffHandAttackTargets(attacker, _currentOffHandWeapon, _isSelectingOffHandThrownTarget);
     }
 
+    /// <summary>
+    /// Whether <paramref name="candidate"/> is a target of the PC's off-hand attack with <paramref name="offHandWeapon"/>: a
+    /// living enemy in the weapon's melee reach, or in its thrown range when <paramref name="useThrownRange"/>. The highlight
+    /// and the click share it (DC8: of creatures stacked in one square, the click picks the highest it can target; batch 16
+    /// step 7 review).
+    /// </summary>
+    private static bool IsOffHandTargetInRange(CharacterController attacker, CharacterController candidate, ItemData offHandWeapon, bool useThrownRange)
+    {
+        if (attacker == null || candidate == null || candidate.Stats == null || candidate.Stats.IsDead)
+            return false;
+        if (!TeamUtility.IsEnemy(attacker, candidate))
+            return false;
+        if (useThrownRange)
+        {
+            if (offHandWeapon == null || !offHandWeapon.IsThrown || offHandWeapon.RangeIncrement <= 0)
+                return false;
+            int sqDist = attacker.GetMinimumDistanceToTarget(candidate, chebyshev: false);
+            RangeInfo rangeInfo = RangeCalculator.GetRangeInfo(sqDist, offHandWeapon.RangeIncrement, true);
+            return rangeInfo != null && rangeInfo.IsInRange;
+        }
+        int distance = attacker.GetMinimumDistanceToTarget(candidate, chebyshev: true);
+        return attacker.CanMeleeAttackDistance(distance, offHandWeapon);
+    }
+
     private void ShowOffHandAttackTargets(CharacterController attacker, ItemData offHandWeapon, bool useThrownRange)
     {
         Grid.ClearAllHighlights();
@@ -8388,28 +8419,7 @@ public partial class GameManager : MonoBehaviour
 
         foreach (CharacterController candidate in allCombatants)
         {
-            if (candidate == null || candidate == attacker || candidate.Stats == null || candidate.Stats.IsDead)
-                continue;
-            if (!TeamUtility.IsEnemy(attacker, candidate))
-                continue;
-
-            bool inRange;
-            if (useThrownRange)
-            {
-                if (!hasValidThrownWeapon)
-                    continue;
-
-                int sqDist = attacker.GetMinimumDistanceToTarget(candidate, chebyshev: false);
-                RangeInfo rangeInfo = RangeCalculator.GetRangeInfo(sqDist, offHandWeapon.RangeIncrement, true);
-                inRange = rangeInfo != null && rangeInfo.IsInRange;
-            }
-            else
-            {
-                int distance = attacker.GetMinimumDistanceToTarget(candidate, chebyshev: true);
-                inRange = attacker.CanMeleeAttackDistance(distance, offHandWeapon);
-            }
-
-            if (!inRange)
+            if (candidate == attacker || !IsOffHandTargetInRange(attacker, candidate, offHandWeapon, useThrownRange))
                 continue;
 
             SquareCell targetCell = Grid.GetCell(candidate.GridPosition);
@@ -11351,7 +11361,9 @@ public partial class GameManager : MonoBehaviour
             return;
 
         int resolvedMaxRange = maxRangeOverride >= 0 ? maxRangeOverride : GetCurrentMoveRangeSquares(pc);
-        List<SquareCell> moveCells = _movementService.CalculateMovementRange(pc, resolvedMaxRange);
+        // With a height chosen (DC9, batch 16 step 7) the squares a flight at that height reaches, the own square too.
+        List<SquareCell> moveCells = _movementService.CalculateMovementRange(pc, resolvedMaxRange,
+            UiMoveChangesHeight(pc) ? _uiMoveElevationFeet : null);
         for (int i = 0; i < moveCells.Count; i++)
         {
             SquareCell cell = moveCells[i];
@@ -11752,6 +11764,7 @@ public partial class GameManager : MonoBehaviour
 
         Grid.ClearAllHighlights();
         _highlightedCells.Clear();
+        _uiMoveElevationFeet = null; // the move's height goes with the move mode (batch 16 step 7, DC9)
 
         _waitingForAoOConfirmation = false;
         _pendingAoOAction = null;
@@ -11914,6 +11927,12 @@ public partial class GameManager : MonoBehaviour
         }
 
         CharacterController pc = ActivePC;
+        // A flight that changes height (DC9, batch 16 step 7): the route at its heights and the cost on the turn indicator.
+        if (pc != null && IsOrdinaryMoveSelection && UiMoveChangesHeight(pc))
+        {
+            UpdateFlightPathPreview(pc, gridCoord);
+            return;
+        }
         if (pc == null || gridCoord == pc.GridPosition)
         {
             _pathPreview.HidePath();
@@ -11977,6 +11996,52 @@ public partial class GameManager : MonoBehaviour
         {
             _pathPreview.HidePath();
         }
+    }
+
+    /// <summary>
+    /// The PC's flight preview (DC9, batch 16 step 7): the route MovementService.FindFlightPath finds to
+    /// <paramref name="gridCoord"/> at the chosen height, its threatened segments, and on the turn indicator the climb or
+    /// dive, its cost and the movement this action allows (FlightPlan.Describe), or why the flight is refused.
+    /// </summary>
+    private void UpdateFlightPathPreview(CharacterController pc, Vector2Int gridCoord)
+    {
+        int budget = _isSelectingWithdraw ? GetWithdrawMoveRangeSquares(pc) : GetCurrentMoveRangeSquares(pc);
+        FlightPlan plan = null;
+        AoOPathResult flight = _movementService != null
+            ? _movementService.FindFlightPath(pc, gridCoord, UiMoveElevationFeet(pc), budget, avoidThreats: true,
+                suppressFirstSquareAoO: _isSelectingWithdraw, out plan)
+            : null;
+        if (flight == null || flight.Path == null || plan == null || !plan.Ok)
+        {
+            _pathPreview.HidePath();
+            _pathPreview.HasCoordChanged(gridCoord); // not planned again until the pointer moves or the height changes
+            string why = plan != null && !string.IsNullOrEmpty(plan.Refusal) ? plan.Refusal : "no valid path";
+            CombatUI?.SetTurnIndicator($"{MoveIndicatorText(pc)} | ({gridCoord.x},{gridCoord.y}): {why}");
+            return;
+        }
+        CombatUI?.SetTurnIndicator($"{MoveIndicatorText(pc)} | ({gridCoord.x},{gridCoord.y}): {plan.Describe(budget)}");
+        if (flight.Path.Count == 0)
+        {
+            _pathPreview.HidePath();
+            _pathPreview.HasCoordChanged(gridCoord); // keep the in-place line until the pointer moves
+            return;
+        }
+        var threatenedStarts = new HashSet<Vector2Int>();
+        if (flight.ProvokedAoOs != null)
+        {
+            // A segment is drawn as dangerous when an attack of opportunity is provoked on leaving its start.
+            foreach (AoOThreatInfo aoo in flight.ProvokedAoOs)
+                if (aoo != null)
+                    threatenedStarts.Add(aoo.ProvokedAtSquare);
+        }
+        var segmentThreatened = new List<bool>();
+        Vector2Int prev = pc.GridPosition;
+        foreach (Vector2Int step in flight.Path)
+        {
+            segmentThreatened.Add(threatenedStarts.Contains(prev));
+            prev = step;
+        }
+        _pathPreview.ShowPath(pc.GridPosition, flight.Path, segmentThreatened);
     }
 
     // ========== HOVER MARKER ==========

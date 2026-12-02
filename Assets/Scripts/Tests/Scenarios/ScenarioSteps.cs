@@ -79,9 +79,18 @@ namespace Tests.Scenarios
         /// <summary>The grapple actions a Ui step can press (GrappleSystem buttons).</summary>
         public static readonly string[] GrappleKinds = { "Pin", "ReleasePin", "Damage", "Escape", "Attack", "Move", "EscapeArtist" };
 
+        /// <summary>The height in feet a <see cref="Fly"/> step's move ends at (null for every other step).</summary>
+        public int? ElevationFeet { get; private set; }
+
         private Step(StepKind kind) { Kind = kind; }
 
         public static Step Move(int x, int y) => new Step(StepKind.Move) { Cell = new Vector2Int(x, y) };
+        /// <summary>
+        /// A move that ends at <paramref name="feet"/> above the ground (batch 16 step 7, DC9; its own square climbs or dives
+        /// in place). Scripted: the catalog's move with MoveRequest.AtElevation, through RunAIAction. Ui: the Move button,
+        /// the PC's Up or Down control (GameManager.AdjustUiMoveElevation) to the height, then the square.
+        /// </summary>
+        public static Step Fly(int x, int y, int feet) => new Step(StepKind.Move) { Cell = new Vector2Int(x, y), ElevationFeet = feet };
         /// <summary>Withdraw (full-round double move; vacating the starting space provokes no AoO from the visible creatures threatening it, PHB p.143, GRID-021).</summary>
         public static Step Withdraw(int x, int y) => new Step(StepKind.Withdraw) { Cell = new Vector2Int(x, y) };
         public static Step FiveFootStep(int x, int y) => new Step(StepKind.FiveFootStep) { Cell = new Vector2Int(x, y) };
@@ -435,6 +444,8 @@ namespace Tests.Scenarios
                 case StepKind.Withdraw:
                 case StepKind.FiveFootStep:
                 case StepKind.Crawl:
+                    if (ElevationFeet.HasValue)
+                        return "Fly(" + Cell.x + "," + Cell.y + "," + ElevationFeet.Value + "ft)";
                     return Kind + "(" + Cell.x + "," + Cell.y + ")";
                 case StepKind.Attack:
                 case StepKind.AttackAgain:
@@ -788,8 +799,10 @@ namespace Tests.Scenarios
                         // spends the move action (or converts the standard action) before the first step, as every move
                         // (D3, batch 13 step 10); no path refuses the move with nothing spent.
                         var moveAttempt = new MoveAttempt();
+                        // A Fly step names the height the move ends at (batch 16 step 7, DC9).
                         yield return gm.MoveCharacterAlongComputedPathForAI(
-                            MoveRequest.ForAI(a, s.Cell, gm.GetPlayerMoveSecondsPerStepForAI(), MoveSpend.MoveAction, moveAttempt).ConvertingStandard());
+                            MoveRequest.ForAI(a, s.Cell, gm.GetPlayerMoveSecondsPerStepForAI(), MoveSpend.MoveAction, moveAttempt).ConvertingStandard()
+                                .AtElevation(s.ElevationFeet));
                         if (moveAttempt.Refused) { ok = false; note = moveAttempt.NoPath ? "no path" : moveAttempt.Reason; break; }
                         if (!moveAttempt.Started) { ok = false; note = "no path"; break; }
                         break;
@@ -1523,6 +1536,16 @@ namespace Tests.Scenarios
             {
                 case StepKind.Move:
                     gm.OnMoveButtonPressed();
+                    if (s.ElevationFeet.HasValue && gm.CurrentSubPhase == GameManager.PlayerSubPhase.Moving)
+                    {
+                        // The PC's Up or Down control (DC9), one 5-ft step per press, until the height or a limit.
+                        for (int press = 0; press < 64 && gm.UiMoveElevationFeet(_actor) != s.ElevationFeet.Value; press++)
+                        {
+                            int dir = s.ElevationFeet.Value > gm.UiMoveElevationFeet(_actor) ? VerticalGeometry.FeetPerSquare : -VerticalGeometry.FeetPerSquare;
+                            if (!gm.AdjustUiMoveElevation(dir))
+                                break;
+                        }
+                    }
                     ClickIf(gm, GameManager.PlayerSubPhase.Moving, s.Cell);
                     break;
                 case StepKind.Withdraw:

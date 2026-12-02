@@ -125,12 +125,21 @@ public class SquareGrid : MonoBehaviour
         return occupied;
     }
 
+    /// <summary>
+    /// Whether a creature of <paramref name="sizeSquares"/> may stand with its footprint based at
+    /// <paramref name="basePosition"/>: on the grid, and sharing no square with a living occupant whose space meets its own
+    /// in height (batch 16 step 7, DR7: two creatures may share a square when their spaces do not overlap in height, so a
+    /// flier may hold a square above another creature). The creature placed is <paramref name="ignoreOccupant"/> (every
+    /// caller names it), at <paramref name="bottomFeet"/> or its current elevation; with no creature named every living
+    /// occupant blocks, as before step 7.
+    /// </summary>
     public bool CanPlaceCreature(
         Vector2Int basePosition,
         int sizeSquares,
         CharacterController ignoreOccupant = null,
         bool ignoreOtherOccupants = false,
-        IList<CharacterController> additionalIgnoredOccupants = null)
+        IList<CharacterController> additionalIgnoredOccupants = null,
+        int? bottomFeet = null)
     {
         var occupiedSquares = GetOccupiedSquares(basePosition, sizeSquares);
 
@@ -169,11 +178,28 @@ public class SquareGrid : MonoBehaviour
                 if (occupant.Stats != null && occupant.Stats.IsDead)
                     continue;
 
+                // A space above or below the placed creature's does not block it (batch 16 step 7, DR7).
+                if (!SpacesMeetInHeight(ignoreOccupant, bottomFeet, occupant))
+                    continue;
+
                 return false;
             }
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="mover"/>'s space, its bottom at <paramref name="moverBottomFeet"/> (its current elevation when
+    /// null), meets <paramref name="occupant"/>'s in height (DR7: VerticalGeometry.VerticalGapSquares is 0). True with no
+    /// mover, so a placement that names no creature keeps the flat rule.
+    /// </summary>
+    public static bool SpacesMeetInHeight(CharacterController mover, int? moverBottomFeet, CharacterController occupant)
+    {
+        if (mover == null || occupant == null)
+            return true;
+        int bottom = moverBottomFeet ?? mover.ElevationFeet;
+        return VerticalGeometry.VerticalGapSquares(bottom, VerticalGeometry.HeightFeet(mover), occupant.ElevationFeet, VerticalGeometry.HeightFeet(occupant)) == 0;
     }
 
     public void ClearCreatureOccupancy(CharacterController character)
@@ -247,8 +273,13 @@ public class SquareGrid : MonoBehaviour
     public AoOPathResult FindPathAoOAware(Vector2Int start, Vector2Int destination,
         HashSet<Vector2Int> threatenedSquares, int maxRange, int moverSizeSquares = 1, CharacterController mover = null,
         bool allowThroughAllies = true, bool allowThroughEnemies = false, bool allowDestinationEnemyOverlap = false,
-        bool ignoreDifficultTerrain = false)
+        bool ignoreDifficultTerrain = false, int? moverBottomFeet = null, int? destinationBottomFeet = null)
     {
+        // Heights (batch 16 step 7, DR7, DC9): the route's squares are checked with the mover's space at moverBottomFeet
+        // (its current elevation when null; a flight that changes height passes the higher of its start and end, which it
+        // holds over most of the route, and the flight plan checks each square at its own height after), the destination
+        // at destinationBottomFeet (moverBottomFeet when null).
+        int? destinationFeet = destinationBottomFeet ?? moverBottomFeet;
         // ignoreDifficultTerrain: a mover that is not a creature walking the ground (the Flaming Sphere, which rolls 30 ft a
         // round whatever the footing, PHB p.232) keeps the barrier rule but pays no difficult-terrain cost.
         var result = new AoOPathResult();
@@ -324,7 +355,8 @@ public class SquareGrid : MonoBehaviour
                     {
                         pathCost = SquareGridUtils.CalculatePathCost(mover, start, path, ignoreDifficultTerrain);
                         if (pathCost <= maxRange
-                            && CanTraversePathNode(path[path.Count - 1], moverSizeSquares, mover, true, allowThroughAllies, allowThroughEnemies, allowDestinationEnemyOverlap))
+                            && CanTraversePathNode(path[path.Count - 1], moverSizeSquares, mover, true, allowThroughAllies, allowThroughEnemies, allowDestinationEnemyOverlap,
+                                path[path.Count - 1] == destination ? destinationFeet : moverBottomFeet))
                             break;
                         path.RemoveAt(path.Count - 1);
                     }
@@ -350,7 +382,8 @@ public class SquareGrid : MonoBehaviour
                 if (cell == null) continue;
 
                 bool isDestinationNode = neighbor == destination;
-                bool canTraverseHere = CanTraversePathNode(neighbor, moverSizeSquares, mover, isDestinationNode, allowThroughAllies, allowThroughEnemies, allowDestinationEnemyOverlap);
+                bool canTraverseHere = CanTraversePathNode(neighbor, moverSizeSquares, mover, isDestinationNode, allowThroughAllies, allowThroughEnemies, allowDestinationEnemyOverlap,
+                    isDestinationNode ? destinationFeet : moverBottomFeet);
 
                 if (!canTraverseHere) continue;
 
@@ -400,7 +433,8 @@ public class SquareGrid : MonoBehaviour
         {
             Vector2Int step = result.Path[i];
             bool isDestinationStep = step == destination;
-            bool canTraverse = CanTraversePathNode(step, moverSizeSquares, mover, isDestinationStep, allowThroughAllies, allowThroughEnemies, allowDestinationEnemyOverlap);
+            bool canTraverse = CanTraversePathNode(step, moverSizeSquares, mover, isDestinationStep, allowThroughAllies, allowThroughEnemies, allowDestinationEnemyOverlap,
+                isDestinationStep ? destinationFeet : moverBottomFeet);
             if (!canTraverse)
             {
                 firstInvalidIndex = i;
@@ -436,9 +470,12 @@ public class SquareGrid : MonoBehaviour
     /// - Intermediate path nodes may be occupied by allies (you can move through allies).
     /// - Intermediate path nodes may optionally be occupied by enemies (for maneuvers like overrun).
     /// - Destination node must be fully unoccupied by anyone except the mover itself.
+    /// - An occupant whose space does not meet the mover's in height (the mover's space at moverBottomFeet, its current
+    ///   elevation when null) neither blocks nor counts (batch 16 step 7, DR7): a flier passes over or ends above a
+    ///   creature, and a creature walks under a flier.
     /// </summary>
     public bool CanTraversePathNode(Vector2Int basePosition, int moverSizeSquares, CharacterController mover, bool isDestinationNode,
-        bool allowThroughAllies = true, bool allowThroughEnemies = false, bool allowDestinationEnemyOverlap = false)
+        bool allowThroughAllies = true, bool allowThroughEnemies = false, bool allowDestinationEnemyOverlap = false, int? moverBottomFeet = null)
     {
         // Validate footprint bounds/cell existence first while ignoring occupancy.
         if (!CanPlaceCreature(basePosition, moverSizeSquares, mover, ignoreOtherOccupants: true))
@@ -467,6 +504,10 @@ public class SquareGrid : MonoBehaviour
                 // dies on a breached section, other creatures must still be able
                 // to path through (and take pass-through cold damage).
                 if (occupant.Stats != null && occupant.Stats.IsDead)
+                    continue;
+
+                // Above or below the mover's space: no contact (batch 16 step 7, DR7).
+                if (!SpacesMeetInHeight(mover, moverBottomFeet, occupant))
                     continue;
 
                 bool isAllyOccupant = mover != null && occupant.Team == mover.Team;

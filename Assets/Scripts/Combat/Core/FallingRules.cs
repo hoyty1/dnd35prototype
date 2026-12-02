@@ -61,10 +61,16 @@ public sealed class AerialFallState
 /// (AerialMovementRules.CanFly: no fly speed, more than its flight's load, prone, helpless, paralyzed, petrified,
 /// asleep, unconscious or dead), unless it levitates (PHB p.248) or floats down from a fly spell (PHB p.232). PHB p.311
 /// says a paralyzed winged flier falls; DR13 reads helplessness of any kind as the end of every flight.</item>
-/// <item>Stalling (DMG p.20): an average or worse flier that is stunned, dazed or grappling at the end of its turn has not
-/// kept its minimum forward speed (<see cref="StallsAtTurnEnd"/>, DR13; perfect and good fliers hover); it falls
-/// 150 ft. that round and, if still aloft, recovers on its next turn with a DC 20 Reflex save or falls 300 ft. more, and so
-/// on; it takes the falling damage of the whole fall when it reaches the ground.</item>
+/// <item>Stalling (DMG p.20): an average or worse flier that is stunned, dazed or grappling at the end of its turn, or that
+/// flew less than half its fly speed forward this turn (batch 16 step 7), has not kept its minimum forward speed
+/// (<see cref="StallsAtTurnEnd"/>, DR13; perfect and good fliers hover). It lands at the end of its movement when it can
+/// (<see cref="LandsAtTurnEnd"/>, AerialFlightState.Landed; it flies again with its next fly move): at elevation 0 always,
+/// and above the ground when a dive to the ground in its square fits the movement its last move left unspent
+/// (AerialFlightState.UnspentMoveSquares, AerialMovementRules.PlanFlight's down angle and cost, and its space fits there).
+/// Otherwise it is too high to land: it falls 150 ft. that round and, if still aloft, recovers on its next turn with a DC 20
+/// Reflex save or falls 300 ft. more, and so on; it takes the falling damage of the whole fall when it reaches the ground.</item>
+/// <item>A creature that comes down into a square another living creature's space holds at the ground settles in the
+/// nearest square where its space fits (<see cref="SettleAfterLanding"/>, GRID-033; delegated RAW reading 2026-12-02).</item>
 /// <item>A fly spell that ends aloft (PHB p.232; expiry or dispel): the subject floats down 60 ft. per round for 1d6 rounds
 /// (the first at once, the others at its turn starts) and falls the rest if it has not landed. The 1d6 is rolled only
 /// when the first 60 ft. do not bring it down.</item>
@@ -125,8 +131,10 @@ public static class FallingRules
 
     /// <summary>
     /// DR13 (DMG p.20): whether <paramref name="c"/> stalls at the end of its turn: it is aloft and flying, average or worse
-    /// (perfect and good fliers hover), not already stalled or descending, and stunned, dazed or grappling, so it could not
-    /// keep its minimum forward speed. Step 7 adds the minimum forward move itself. Pure.
+    /// (perfect and good fliers hover), not already stalled or descending, and either stunned, dazed or grappling, or it flew
+    /// less than half its fly speed forward this turn (batch 16 step 7, AerialMovementRules.MissesMinimumForwardSpeed), so it
+    /// did not keep its minimum forward speed, and it is too high above the ground to land (<see cref="LandsAtTurnEnd"/> is
+    /// false). Pure.
     /// </summary>
     public static bool StallsAtTurnEnd(CharacterController c)
     {
@@ -137,7 +145,50 @@ public static class FallingRules
         FlyManeuverability m = AerialMovementRules.EffectiveManeuverability(c.Stats);
         if (m == FlyManeuverability.Perfect || m == FlyManeuverability.Good)
             return false;
-        return c.HasCondition(CombatConditionType.Stunned) || c.HasCondition(CombatConditionType.Dazed) || c.IsGrappling();
+        return MissedMinimum(c) && !LandsAtTurnEnd(c);
+    }
+
+    /// <summary>Whether <paramref name="c"/> did not keep its minimum forward speed this turn: stunned, dazed or grappling, or it flew too little (DMG p.20).</summary>
+    private static bool MissedMinimum(CharacterController c)
+        => c.HasCondition(CombatConditionType.Stunned) || c.HasCondition(CombatConditionType.Dazed) || c.IsGrappling()
+           || AerialMovementRules.MissesMinimumForwardSpeed(c);
+
+    /// <summary>
+    /// DMG p.20 (batch 16 step 7): whether <paramref name="c"/> lands at the end of its turn: it is flying, an average or
+    /// worse flier, and flew less than half its fly speed forward this turn (AerialMovementRules.MissesMinimumForwardSpeed;
+    /// a stunned, dazed or grappling one flew none), so it must land at the end of its movement, and it can: at elevation 0
+    /// (flying low, DR7) always; above the ground when it is neither stalled, descending nor levitating, can still move (no
+    /// condition that prevents movement, not grappling), its down angle allows a dive in place (DMG p.20 Table 2-1: perfect,
+    /// good and average; poor and clumsy fliers cannot), the dive's cost (<see cref="AerialMovementRules.FlightCostSquares"/>,
+    /// half for a dive) fits the movement its last move this turn left unspent (AerialFlightState.UnspentMoveSquares: a turn
+    /// with no move, a full attack or a charge, leaves none), and its space fits on the ground there. Delegated RAW reading
+    /// 2026-12-02 (batch 16 step 7 review): "too high above the ground to land" is a height its movement left cannot cover.
+    /// Pure.
+    /// </summary>
+    public static bool LandsAtTurnEnd(CharacterController c)
+    {
+        if (c == null || c.Stats == null || c.ElevationFeet < 0 || c.IsRemovedFromPlay || c.IsDead)
+            return false;
+        if (c.AerialFlight.Landed || !AerialMovementRules.IsFlying(c))
+            return false;
+        if (c.ElevationFeet == 0)
+            return AerialMovementRules.MissesMinimumForwardSpeed(c);
+        if (c.AerialFall.Active || IsLevitating(c))
+            return false;
+        FlyManeuverability m = AerialMovementRules.EffectiveManeuverability(c.Stats);
+        if (m == FlyManeuverability.Perfect || m == FlyManeuverability.Good)
+            return false;
+        if (!MissedMinimum(c) || c.Stats.MovementBlockedByCondition || c.IsGrappling())
+            return false;
+        AerialMovementRules.ManeuverabilityRow row = AerialMovementRules.Table21(m);
+        if (row.DownAngleDegrees < 90)
+            return false;
+        int diveSquares = c.ElevationFeet / VerticalGeometry.FeetPerSquare;
+        if (AerialMovementRules.FlightCostSquares(row, 0, 0, diveSquares) > c.AerialFlight.UnspentMoveSquares)
+            return false;
+        GameManager gm = GameManager.Instance;
+        SquareGrid grid = gm != null ? gm.Grid : null;
+        return grid == null || grid.CanPlaceCreature(c.GridPosition, c.GetVisualSquaresOccupied(), c, bottomFeet: 0);
     }
 
     /// <summary>
@@ -194,6 +245,21 @@ public static class FallingRules
             reason = "no move action left";
             return false;
         }
+        // Its space may not meet another creature's at any height it passes through (PHB p.148; batch 16 step 7 review:
+        // since step 7 a creature may stand under a levitating one).
+        SquareGrid grid = gm != null ? gm.Grid : null;
+        if (grid != null)
+        {
+            int stepFeet = deltaFeet > 0 ? VerticalGeometry.FeetPerSquare : -VerticalGeometry.FeetPerSquare;
+            for (int h = c.ElevationFeet + stepFeet; deltaFeet > 0 ? h <= to : h >= to; h += stepFeet)
+            {
+                if (!grid.CanPlaceCreature(c.GridPosition, c.GetVisualSquaresOccupied(), c, bottomFeet: h))
+                {
+                    reason = "another creature's space is there at " + h + " ft.";
+                    return false;
+                }
+            }
+        }
         return true;
     }
 
@@ -244,7 +310,10 @@ public static class FallingRules
     public static void AtTurnStart(CharacterController c)
     {
         if (c != null)
+        {
             c.AerialFall.LevitateFeetThisTurn = 0;
+            c.AerialFlight.ResetTurn(); // the minimum forward speed counts this turn's flight (batch 16 step 7)
+        }
         if (c == null || c.Stats == null || c.ElevationFeet <= 0 || c.IsRemovedFromPlay)
             return;
         AerialFallState state = c.AerialFall;
@@ -252,7 +321,9 @@ public static class FallingRules
         {
             if (!AerialMovementRules.CanFly(c.Stats) || c.IsDead)
                 return; // ShouldFall takes it down at the next check.
-            // DMG p.20: a stalled creature still aloft must spend its next turn recovering, whatever the save gives.
+            // DMG p.20: a stalled creature still aloft must spend its next turn recovering, whatever the save gives; that turn
+            // is not held to the minimum forward speed (AerialFlightState.RecoveringThisTurn, batch 16 step 7).
+            c.AerialFlight.RecoveringThisTurn = true;
             SpendTurnRecovering(c);
             SaveRoll save = SaveRollRules.Roll(c.Stats, SavingThrowType.Reflex, StallRecoveryDC, SaveContext.Effect("stall"), StallSaveDiceContext);
             if (save.Succeeded)
@@ -286,9 +357,31 @@ public static class FallingRules
         }
     }
 
-    /// <summary>The end of <paramref name="c"/>'s turn: an average or worse flier that could not keep moving stalls (<see cref="StallsAtTurnEnd"/>).</summary>
+    /// <summary>
+    /// The end of <paramref name="c"/>'s turn: an average or worse flier that did not keep its minimum forward speed stalls
+    /// above the ground (<see cref="StallsAtTurnEnd"/>) or lands on it (<see cref="LandsAtTurnEnd"/>; batch 16 step 7).
+    /// </summary>
     public static void AtTurnEnd(CharacterController c)
     {
+        if (LandsAtTurnEnd(c))
+        {
+            int fromFeet = c.ElevationFeet;
+            if (fromFeet > 0)
+            {
+                // The landing dive in its own square ends its movement (delegated RAW reading 2026-12-02: like the stall's
+                // fall it is the minimum forward speed's consequence, so it provokes nothing).
+                c.SetElevation(0, "lands");
+                Log(CombatLogHelper.Info("🪽", $"{c.Stats.CharacterName} dives {fromFeet} ft. to the ground with the movement it has left."));
+            }
+            c.AerialFlight.Landed = true;
+            c.AerialFlight.UnspentMoveSquares = 0;
+            if (ScenarioHooks.Special != null)
+                SpecialTrace.Mark(SpecialTrace.ElevationChange, c, "lands (minimum forward speed)");
+            Log(CombatLogHelper.Info("🪽", $"{c.Stats.CharacterName} lands: it flew {c.AerialFlight.ForwardSquaresThisTurn * VerticalGeometry.FeetPerSquare} ft., less than its minimum forward speed of {Mathf.CeilToInt(AerialMovementRules.MinimumForwardFeet(c.Stats))} ft. ({AerialMovementRules.EffectiveManeuverability(c.Stats).ToString().ToLowerInvariant()} flier, DMG p.20)."));
+            if (c.View != null)
+                c.View.RefreshElevationBadge();
+            return;
+        }
         if (!StallsAtTurnEnd(c))
             return;
         c.AerialFall.Stalled = true;
@@ -330,6 +423,8 @@ public static class FallingRules
         if (to <= 0)
             c.AerialFall.Clear();
         c.SetElevation(to, "falls");
+        if (to <= 0)
+            SettleAfterLanding(c);
         if (ScenarioHooks.Special != null)
             SpecialTrace.Mark(SpecialTrace.Fall, c, fallen + " ft (" + (cause ?? "falls") + ")");
 
@@ -401,6 +496,7 @@ public static class FallingRules
         {
             c.AerialFall.Clear();
             c.SetElevation(0, "fly descent");
+            SettleAfterLanding(c);
             Log(CombatLogHelper.Info("🪶", $"{c.Stats.CharacterName} floats to the ground and lands safely."));
             return;
         }
@@ -439,6 +535,69 @@ public static class FallingRules
         if (ScenarioHooks.Special != null)
             SpecialTrace.Mark(SpecialTrace.Fall, c, drop + " ft (stalled)");
         Log(CombatLogHelper.Warning("🪽", $"{c.Stats.CharacterName} falls {drop} ft. in the stall, to {c.ElevationFeet} ft."));
+    }
+
+    /// <summary>
+    /// GRID-033 (batch 16 step 7): a living creature that came down to the ground in a square whose living occupant's space
+    /// meets its own (it fell or floated down onto a creature) settles in the nearest square where its space fits at the
+    /// ground (fewest squares away, then the lowest row, then the lowest column; forced, so it provokes nothing). Delegated
+    /// RAW reading 2026-12-02: DMG p.303 is silent on a fall onto a creature, and two creatures may not share a space
+    /// (PHB p.148), so it ends beside the occupant. A body may lie under a creature (dead creatures do not block, PHB p.148).
+    /// </summary>
+    public static void SettleAfterLanding(CharacterController c)
+    {
+        if (c == null || c.Stats == null || c.IsDead || c.Stats.IsDead || c.IsRemovedFromPlay)
+            return;
+        GameManager gm = GameManager.Instance;
+        SquareGrid grid = gm != null ? gm.Grid : null;
+        if (grid == null)
+            return;
+        int size = c.GetVisualSquaresOccupied();
+        if (grid.CanPlaceCreature(c.GridPosition, size, c, bottomFeet: 0))
+            return;
+        Vector2Int origin = c.GridPosition;
+        for (int ring = 1; ring <= 10; ring++)
+        {
+            for (int y = origin.y - ring; y <= origin.y + ring; y++)
+            {
+                for (int x = origin.x - ring; x <= origin.x + ring; x++)
+                {
+                    if (Mathf.Max(Mathf.Abs(x - origin.x), Mathf.Abs(y - origin.y)) != ring)
+                        continue;
+                    var p = new Vector2Int(x, y);
+                    if (!grid.CanPlaceCreature(p, size, c, bottomFeet: 0) || !SettleSpaceIsOpen(c, origin, p, size))
+                        continue;
+                    SquareCell cell = grid.GetCell(p);
+                    if (cell == null)
+                        continue;
+                    c.MoveToCell(cell, markAsMoved: false, forced: true);
+                    Log(CombatLogHelper.Info("⬇", $"{c.Stats.CharacterName} lands beside the creature below, at ({p.x},{p.y})."));
+                    return;
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Whether <paramref name="c"/>'s space at <paramref name="p"/> is free of walls and on the same side of every Resilient
+    /// Sphere as <paramref name="origin"/> (batch 16 step 7 review, GRID-033): a creature that came down onto another is not
+    /// put inside a wall square or across a force barrier.
+    /// </summary>
+    private static bool SettleSpaceIsOpen(CharacterController c, Vector2Int origin, Vector2Int p, int size)
+    {
+        ResilientSphereAreaEffect originSphere = ResilientSphereAreaEffect.GetSphereContainingCell(origin);
+        for (int dx = 0; dx < size; dx++)
+        {
+            for (int dy = 0; dy < size; dy++)
+            {
+                var square = new Vector2Int(p.x + dx, p.y + dy);
+                if (SquareGridUtils.IsCellBlockedByWall(c, square))
+                    return false;
+                if (ResilientSphereAreaEffect.GetSphereContainingCell(square) != originSphere)
+                    return false;
+            }
+        }
+        return true;
     }
 
     private static void Log(string message)

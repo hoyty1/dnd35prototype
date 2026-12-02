@@ -18,7 +18,11 @@ namespace Tests.Grid
 /// - the one speed accessor (CharacterStats.SpeedFeetFor, EffectiveSpeedFeet, MoveRange): Haste adds to the fly speed
 ///   (PHB p.239), Longstrider-type land enhancements do not, medium armor slows a fly speed (MM p.116 janni);
 /// - a flier loses the stability bonus (PHB p.15; CMB-111) and ignores difficult terrain (PHB p.148);
-/// - a spawned flier gets its definition's fly speed (GameManager.InitializeNPCFromDefinition).
+/// - a spawned flier gets its definition's fly speed (GameManager.InitializeNPCFromDefinition);
+/// - batch 16 step 7 (R12, R13, DC9): DMG p.20 Table 2-1 as data (every column by maneuverability, re-read 2026-12-02),
+///   the flight cost (a climb counts double but a perfect flier's once, a dive half, DR10's combination), the up and down
+///   angles, the climb in place, the level flight owed after a dive, the ceiling (Q4), the minimum forward speed with its
+///   landing on the ground and stall above it, taking off and settling back, and the spaces that share a square by height.
 /// The data checks run in either mode; the controller checks need Play mode (CharacterController.Init needs Awake, TST-009).
 /// </summary>
 public static class AerialMovementRulesTests
@@ -116,6 +120,8 @@ public static class AerialMovementRulesTests
             TestDragonTables();
             TestTemplates();
             TestDescribe();
+            TestTable21();
+            TestFlightCostAndAngles();
             if (Application.isPlaying && GameManager.Instance != null)
             {
                 TestIsFlyingByLoadAndState();
@@ -123,6 +129,12 @@ public static class AerialMovementRulesTests
                 TestSpeedAccessor();
                 TestStabilityAndTerrain();
                 TestSpawnedFlier();
+                TestPlanFlight();
+                TestMinimumForwardSpeedAndLanding();
+                TestLandingFromHeight();
+                TestConditionsDoNotLiftMinimum();
+                TestLandedFlierMovesAsFlier();
+                TestSpacesShareSquareByHeight();
             }
             else
             {
@@ -285,6 +297,69 @@ public static class AerialMovementRulesTests
             "A form whose flight is not winged gives no fly speed (PHB p.197: flight with wings)");
     }
 
+    // ── DMG p.20 Table 2-1 (batch 16 step 7) ─────────────────────────────────────────────────────────────────────
+
+    private static void TestTable21()
+    {
+        int any = AerialMovementRules.AnyDegrees;
+        AerialMovementRules.ManeuverabilityRow p = AerialMovementRules.Table21(FlyManeuverability.Perfect);
+        AerialMovementRules.ManeuverabilityRow g = AerialMovementRules.Table21(FlyManeuverability.Good);
+        AerialMovementRules.ManeuverabilityRow a = AerialMovementRules.Table21(FlyManeuverability.Average);
+        AerialMovementRules.ManeuverabilityRow o = AerialMovementRules.Table21(FlyManeuverability.Poor);
+        AerialMovementRules.ManeuverabilityRow c = AerialMovementRules.Table21(FlyManeuverability.Clumsy);
+
+        Assert(!p.HasMinimumForwardSpeed && !g.HasMinimumForwardSpeed && a.HasMinimumForwardSpeed && o.HasMinimumForwardSpeed && c.HasMinimumForwardSpeed,
+            "Table 2-1 minimum forward speed: none for perfect and good, half for average, poor and clumsy");
+        Assert(p.CanHover && g.CanHover && !a.CanHover && !o.CanHover && !c.CanHover
+               && AerialMovementRules.CanHover(FlyManeuverability.Good) && !AerialMovementRules.CanHover(FlyManeuverability.Average),
+            "Table 2-1 hover: perfect and good only");
+        Assert(p.CanMoveBackward && g.CanMoveBackward && !a.CanMoveBackward && !o.CanMoveBackward && !c.CanMoveBackward
+               && p.ReverseCostFeet == 0 && g.ReverseCostFeet == 5 && a.ReverseCostFeet < 0 && o.ReverseCostFeet < 0 && c.ReverseCostFeet < 0,
+            "Table 2-1 move backward and reverse: perfect free, good -5 ft., the others no");
+        Assert(p.TurnDegrees == any && g.TurnDegrees == 90 && g.TurnPerFeet == 5 && a.TurnDegrees == 45 && a.TurnPerFeet == 5
+               && o.TurnDegrees == 45 && o.TurnPerFeet == 5 && c.TurnDegrees == 45 && c.TurnPerFeet == 10,
+            "Table 2-1 turn: any, 90/5 ft., 45/5 ft., 45/5 ft., 45/10 ft.");
+        Assert(p.TurnInPlaceDegrees == any && g.TurnInPlaceDegrees == 90 && g.TurnInPlaceCostFeet == 5 && a.TurnInPlaceDegrees == 45
+               && a.TurnInPlaceCostFeet == 5 && o.TurnInPlaceDegrees == 0 && c.TurnInPlaceDegrees == 0,
+            "Table 2-1 turn in place: any, +90/-5 ft., +45/-5 ft., no, no");
+        Assert(p.MaxTurnDegrees == any && g.MaxTurnDegrees == any && a.MaxTurnDegrees == 90 && o.MaxTurnDegrees == 45 && c.MaxTurnDegrees == 45,
+            "Table 2-1 maximum turn: any, any, 90, 45, 45");
+        Assert(p.UpAngleDegrees == any && g.UpAngleDegrees == any && a.UpAngleDegrees == 60 && o.UpAngleDegrees == 45 && c.UpAngleDegrees == 45,
+            "Table 2-1 up angle: any, any, 60, 45, 45");
+        Assert(!p.UpSpeedHalf && g.UpSpeedHalf && a.UpSpeedHalf && o.UpSpeedHalf && c.UpSpeedHalf,
+            "Table 2-1 up speed: full for perfect, half for the others");
+        Assert(p.DownAngleDegrees == any && g.DownAngleDegrees == any && a.DownAngleDegrees == any && o.DownAngleDegrees == 45 && c.DownAngleDegrees == 45,
+            "Table 2-1 down angle: any, any, any, 45, 45");
+        Assert(p.DownSpeedDouble && g.DownSpeedDouble && a.DownSpeedDouble && o.DownSpeedDouble && c.DownSpeedDouble,
+            "Table 2-1 down speed: double for every maneuverability");
+        Assert(p.BetweenDownAndUpFeet == 0 && g.BetweenDownAndUpFeet == 0 && a.BetweenDownAndUpFeet == 5 && o.BetweenDownAndUpFeet == 10 && c.BetweenDownAndUpFeet == 20,
+            "Table 2-1 between down and up: 0, 0, 5 ft., 10 ft., 20 ft.");
+    }
+
+    private static void TestFlightCostAndAngles()
+    {
+        AerialMovementRules.ManeuverabilityRow p = AerialMovementRules.Table21(FlyManeuverability.Perfect);
+        AerialMovementRules.ManeuverabilityRow a = AerialMovementRules.Table21(FlyManeuverability.Average);
+        AerialMovementRules.ManeuverabilityRow o = AerialMovementRules.Table21(FlyManeuverability.Poor);
+
+        Assert(AerialMovementRules.FlightCostSquares(a, 4, 0, 0) == 4, "A level flight costs its horizontal count");
+        Assert(AerialMovementRules.FlightCostSquares(a, 0, 1, 0) == 2 && AerialMovementRules.FlightCostSquares(p, 0, 1, 0) == 1,
+            "A straight climb of 5 ft. costs 10 ft. at half up speed, 5 ft. for a perfect flier (full up speed)");
+        Assert(AerialMovementRules.FlightCostSquares(a, 0, 0, 2) == 1, "A straight dive of 10 ft. costs 5 ft. (double down speed)");
+        Assert(AerialMovementRules.FlightCostSquares(o, 1, 1, 0) == 3,
+            $"A 45-degree climb of 5 ft. over 5 ft. costs 15 ft.: the climb counts 10 ft., the larger plus half the smaller, rounded up (never cheaper than the climb alone) ({AerialMovementRules.FlightCostSquares(o, 1, 1, 0)})");
+        Assert(AerialMovementRules.FlightCostSquares(a, 3, 2, 0) == 6 && AerialMovementRules.FlightCostSquares(a, 3, 0, 3) == 4,
+            "Three squares forward with a 10-ft. climb cost 30 ft.; with a 15-ft. dive 20 ft.");
+
+        Assert(AerialMovementRules.MaxClimbSquaresAfter(a, 1) == 1 && AerialMovementRules.MaxClimbSquaresAfter(a, 2) == 3
+               && AerialMovementRules.MaxClimbSquaresAfter(a, 0) == 0,
+            "An average flier's 60-degree up angle: 5 ft. up after 5 ft. forward, 15 ft. after 10 ft., none in place");
+        Assert(AerialMovementRules.MaxClimbSquaresAfter(o, 2) == 2 && AerialMovementRules.MaxDiveSquaresOver(o, 2) == 2,
+            "A poor flier's 45-degree angles: as far up or down as forward");
+        Assert(AerialMovementRules.MaxClimbSquaresAfter(p, 0) > 100 && AerialMovementRules.MaxDiveSquaresOver(a, 0) > 100,
+            "An angle of any: a straight climb or dive");
+    }
+
     // ── The rule (Play mode) ──────────────────────────────────────────────────────────────────────────────────────
 
     /// <summary>A level 2 fighter (speed 30 ft, 6 squares) at the start of its turn, made a flier when asked.</summary>
@@ -418,6 +493,256 @@ public static class AerialMovementRulesTests
         CharacterController flier = Create("AM_Terrain", 0, 60, FlyManeuverability.Perfect);
         Assert(MovementTerrain.IgnoresDifficultTerrain(flier) && !MovementTerrain.PassesSolidObjects(flier),
             "A flier ignores difficult terrain (PHB p.148) but does not pass solid objects");
+    }
+
+    private static List<Vector2Int> East(Vector2Int start, int squares)
+    {
+        var path = new List<Vector2Int>();
+        for (int i = 1; i <= squares; i++)
+            path.Add(new Vector2Int(start.x + i, start.y));
+        return path;
+    }
+
+    private static string Heights(FlightPlan plan) => plan == null ? "null" : string.Join(",", plan.ElevationsFeet);
+
+    private static void TestPlanFlight()
+    {
+        var start = new Vector2Int(3, 3);
+        CharacterController average = Create("AM_PlanAverage", 2, 60, FlyManeuverability.Average);
+        FlightPlan climb = AerialMovementRules.PlanFlight(average, start, East(start, 3), 0, 10);
+        Assert(climb.Ok && Heights(climb) == "5,10,10" && climb.CostSquares == 6 && climb.ClimbSquares == 2,
+            $"An average flier climbs 10 ft. over 15 ft.: as early as its 60-degree angle allows (5, 10, 10 ft.), 30 ft. of movement ({Heights(climb)}; {climb.CostSquares * 5} ft.; {climb.Refusal})");
+        Assert(climb.Describe(12) == "climb 10 ft. to 10 ft., 30 of 60 ft.", $"The preview's text names the climb and the cost ({climb.Describe(12)})");
+
+        FlightPlan inPlace = AerialMovementRules.PlanFlight(average, start, null, 0, 5);
+        Assert(!inPlace.Ok, $"An average flier cannot climb in place (60-degree up angle) ({inPlace.Refusal})");
+        CharacterController good = Create("AM_PlanGood", 2, 60, FlyManeuverability.Good);
+        FlightPlan goodInPlace = AerialMovementRules.PlanFlight(good, start, null, 0, 5);
+        Assert(goodInPlace.Ok && goodInPlace.CostSquares == 2, $"A good flier climbs 5 ft. in place for 10 ft. of movement ({goodInPlace.CostSquares * 5} ft.)");
+
+        average.SetElevation(15, "test");
+        FlightPlan dive = AerialMovementRules.PlanFlight(average, start, East(start, 3), 15, 0);
+        Assert(dive.Ok && Heights(dive) == "15,15,0" && dive.CostSquares == 4,
+            $"An average flier dives 15 ft. over 15 ft. as late as it can (15, 15, 0 ft.) for 20 ft. of movement ({Heights(dive)}; {dive.CostSquares * 5} ft.)");
+        average.SetElevation(0, "test");
+
+        CharacterController poor = Create("AM_PlanPoor", 2, 60, FlyManeuverability.Poor);
+        poor.SetElevation(15, "test");
+        FlightPlan steep = AerialMovementRules.PlanFlight(poor, start, East(start, 2), 15, 0);
+        Assert(!steep.Ok, $"A poor flier cannot dive 15 ft. over 10 ft. (45-degree down angle) ({steep.Refusal})");
+        poor.SetElevation(0, "test");
+        poor.AerialFlight.LevelFeetOwedBeforeClimb = 10;
+        FlightPlan owed = AerialMovementRules.PlanFlight(poor, start, East(start, 2), 0, 5);
+        Assert(!owed.Ok, $"A poor flier flies 10 ft. level after a dive before it climbs (DMG p.20) ({owed.Refusal})");
+        FlightPlan paid = AerialMovementRules.PlanFlight(poor, start, East(start, 3), 0, 5);
+        Assert(paid.Ok && Heights(paid) == "0,0,5", $"After the 10 ft. owed it climbs ({Heights(paid)}; {paid.Refusal})");
+        poor.AerialFlight.LevelFeetOwedBeforeClimb = 0;
+
+        int ceiling = GameManager.Instance.Grid != null ? GameManager.Instance.Grid.CeilingFeet : SquareGrid.DefaultDungeonCeilingFeet;
+        int max = AerialMovementRules.MaxElevationFeet(good);
+        Assert(max == Mathf.Max(0, ceiling - 5), $"A Medium flier's highest elevation is the ceiling less its 5-ft. space ({max} ft. under {ceiling} ft.)");
+        FlightPlan tooHigh = AerialMovementRules.PlanFlight(good, start, East(start, 4), 0, max + 5);
+        Assert(!tooHigh.Ok, $"No climb above the ceiling (Q4) ({tooHigh.Refusal})");
+
+        CharacterController walker = Create("AM_PlanWalker", 6, 0, FlyManeuverability.None);
+        FlightPlan walk = AerialMovementRules.PlanFlight(walker, start, East(start, 2), 0, 5);
+        Assert(!walk.Ok, $"A creature that cannot fly does not leave the ground ({walk.Refusal})");
+    }
+
+    private static void TestMinimumForwardSpeedAndLanding()
+    {
+        CharacterController average = Create("AM_MinAverage", 2, 60, FlyManeuverability.Average);
+        Assert(Mathf.Approximately(AerialMovementRules.MinimumForwardFeet(average.Stats), 30f),
+            "An average flier with fly 60 ft. must fly 30 ft. forward each turn (DMG p.20: half its speed)");
+        average.AerialFlight.ForwardSquaresThisTurn = 6;
+        Assert(!AerialMovementRules.MissesMinimumForwardSpeed(average), "30 ft. forward keeps the minimum");
+        average.AerialFlight.ForwardSquaresThisTurn = 5;
+        Assert(AerialMovementRules.MissesMinimumForwardSpeed(average) && FallingRules.LandsAtTurnEnd(average) && !FallingRules.StallsAtTurnEnd(average),
+            "25 ft. forward misses it: on the ground the flier lands, it does not stall");
+
+        FallingRules.AtTurnEnd(average);
+        Assert(average.AerialFlight.Landed && !AerialMovementRules.IsFlying(average) && AerialMovementRules.MovesByFlying(average),
+            "At the turn's end it has landed: not flying (it stands on the ground), but its next move is a fly move");
+        Assert(AerialMovementRules.TakeOff(average) && AerialMovementRules.IsFlying(average), "Taking off is part of its next fly move");
+        AerialMovementRules.Reland(average, true);
+        Assert(average.AerialFlight.Landed, "A move refused before its first step puts it back down");
+        average.AerialFlight.ResetTurn();
+        average.TrackFlightStep(new Vector2Int(3, 3), new Vector2Int(4, 3), 0, 0);
+        Assert(!average.AerialFlight.Landed && average.AerialFlight.ForwardSquaresThisTurn == 1,
+            "A flight step takes off and counts forward");
+
+        FallingRules.AtTurnStart(average);
+        Assert(average.AerialFlight.ForwardSquaresThisTurn == 0, "The forward count starts again each turn");
+        average.SetElevation(10, "test");
+        Assert(FallingRules.StallsAtTurnEnd(average) && !FallingRules.LandsAtTurnEnd(average),
+            "Above the ground a flier that misses its minimum forward speed is too high to land: it stalls (DMG p.20)");
+        average.SetElevation(0, "test");
+
+        CharacterController good = Create("AM_MinGood", 2, 60, FlyManeuverability.Good);
+        good.SetElevation(10, "test");
+        Assert(!AerialMovementRules.MissesMinimumForwardSpeed(good) && !FallingRules.StallsAtTurnEnd(good),
+            "A good flier hovers: no minimum forward speed");
+        good.SetElevation(0, "test");
+
+        average.AerialFlight.Landed = true;
+        average.ResetForNewCreature();
+        Assert(!average.AerialFlight.Landed && average.AerialFlight.ForwardSquaresThisTurn == 0,
+            "A reused slot starts with no landing and no flight this turn (CRE-046)");
+    }
+
+    /// <summary>Puts <paramref name="c"/> on a free square of the battle map at the ground (a forced placement), or returns false.</summary>
+    private static bool PlaceOnFreeSquare(CharacterController c)
+    {
+        GameManager gm = GameManager.Instance;
+        if (gm == null || gm.Grid == null)
+            return false;
+        for (int y = 1; y < gm.Grid.Height - 1; y++)
+        {
+            for (int x = 1; x < gm.Grid.Width - 1; x++)
+            {
+                var p = new Vector2Int(x, y);
+                SquareCell cell = gm.Grid.GetCell(p);
+                if (cell == null || cell.IsOccupied || gm.IsDifficultTerrain(p) || !gm.Grid.CanPlaceCreature(p, 1, c, bottomFeet: 0))
+                    continue;
+                c.MoveToCell(cell, markAsMoved: false, forced: true);
+                return c.GridPosition == p;
+            }
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// DMG p.20 (batch 16 step 7 review): an average or worse flier aloft that missed its minimum forward speed must land at
+    /// the end of its movement; it is too high to land, and stalls, only when the movement its last move left cannot cover a
+    /// dive to the ground in its square (AerialFlightState.UnspentMoveSquares; delegated RAW reading 2026-12-02).
+    /// </summary>
+    private static void TestLandingFromHeight()
+    {
+        CharacterController eagle = Create("AM_LandEagle", 2, 80, FlyManeuverability.Average);
+        if (!PlaceOnFreeSquare(eagle))
+        {
+            Assert(false, "a free square for the landing checks");
+            return;
+        }
+        eagle.SetElevation(10, "test");
+        eagle.AerialFlight.ForwardSquaresThisTurn = 2;
+        eagle.AerialFlight.UnspentMoveSquares = 14;
+        int hp = eagle.Stats.CurrentHP;
+        Assert(FallingRules.LandsAtTurnEnd(eagle) && !FallingRules.StallsAtTurnEnd(eagle),
+            "An average eagle 10 ft. up that flew 10 ft. with 70 ft. of movement left can dive to the ground: it lands, it does not stall");
+        FallingRules.AtTurnEnd(eagle);
+        Assert(eagle.ElevationFeet == 0 && eagle.AerialFlight.Landed && !eagle.AerialFall.Active && eagle.Stats.CurrentHP == hp,
+            $"At its turn's end it dives to the ground and lands, with no fall and no damage ({eagle.ElevationFeet} ft., {eagle.Stats.CurrentHP}/{hp} hp)");
+
+        CharacterController fullAttacker = Create("AM_LandFullAttack", 2, 80, FlyManeuverability.Average);
+        if (PlaceOnFreeSquare(fullAttacker))
+        {
+            fullAttacker.SetElevation(10, "test");
+            fullAttacker.AerialFlight.UnspentMoveSquares = 0;
+            Assert(!FallingRules.LandsAtTurnEnd(fullAttacker) && FallingRules.StallsAtTurnEnd(fullAttacker),
+                "One that made no move this turn (a full attack) has no movement left to land with: it stalls");
+        }
+
+        CharacterController poor = Create("AM_LandPoor", 2, 60, FlyManeuverability.Poor);
+        if (PlaceOnFreeSquare(poor))
+        {
+            poor.SetElevation(10, "test");
+            poor.AerialFlight.UnspentMoveSquares = 12;
+            Assert(!FallingRules.LandsAtTurnEnd(poor) && FallingRules.StallsAtTurnEnd(poor),
+                "A poor flier cannot dive in place (45-degree down angle): with movement left it is still too high to land, and stalls");
+        }
+
+        CharacterController high = Create("AM_LandHigh", 2, 60, FlyManeuverability.Average);
+        if (PlaceOnFreeSquare(high))
+        {
+            high.SetElevation(15, "test");
+            high.AerialFlight.UnspentMoveSquares = 1;
+            Assert(!FallingRules.LandsAtTurnEnd(high) && FallingRules.StallsAtTurnEnd(high),
+                "A 15-ft. dive costs 10 ft. (two squares at double down speed): 5 ft. of movement left is too little, so it stalls");
+            high.AerialFlight.UnspentMoveSquares = 2;
+            Assert(FallingRules.LandsAtTurnEnd(high), "With 10 ft. of movement left the 15-ft. dive fits: it lands");
+            high.SetElevation(0, "test");
+        }
+    }
+
+    /// <summary>
+    /// DMG p.20 (batch 16 step 7 review): the minimum forward speed is half the flier's own fly speed, so a condition that
+    /// stops it moving (dazed, fascinated) makes it miss the minimum rather than lifting it (delegated RAW reading 2026-12-02).
+    /// </summary>
+    private static void TestConditionsDoNotLiftMinimum()
+    {
+        CharacterController dazed = Create("AM_MinDazed", 2, 60, FlyManeuverability.Average);
+        dazed.ApplyCondition(CombatConditionType.Dazed, 10, "test");
+        Assert(Mathf.Approximately(AerialMovementRules.MinimumForwardFeet(dazed.Stats), 30f) && dazed.Stats.SpeedFeetFor(MovementMode.Fly) == 0,
+            $"A dazed average flier (fly speed 0 now) still owes 30 ft. forward ({AerialMovementRules.MinimumForwardFeet(dazed.Stats)} ft.)");
+        Assert(AerialMovementRules.MissesMinimumForwardSpeed(dazed) && FallingRules.LandsAtTurnEnd(dazed),
+            "On the ground it flew nowhere: it misses the minimum and lands");
+        if (PlaceOnFreeSquare(dazed))
+        {
+            dazed.SetElevation(10, "test");
+            dazed.AerialFlight.UnspentMoveSquares = 12;
+            Assert(!FallingRules.LandsAtTurnEnd(dazed) && FallingRules.StallsAtTurnEnd(dazed),
+                "10 ft. up, dazed, it cannot dive to land: it stalls");
+            dazed.SetElevation(0, "test");
+        }
+
+        CharacterController fascinated = Create("AM_MinFascinated", 2, 60, FlyManeuverability.Average);
+        fascinated.ApplyCondition(CombatConditionType.Fascinated, 10, "test");
+        Assert(AerialMovementRules.MissesMinimumForwardSpeed(fascinated) && FallingRules.LandsAtTurnEnd(fascinated),
+            "A fascinated average flier on the ground misses the minimum and lands (it cannot hover)");
+        if (PlaceOnFreeSquare(fascinated))
+        {
+            fascinated.SetElevation(10, "test");
+            Assert(FallingRules.StallsAtTurnEnd(fascinated), "10 ft. up, fascinated, it stalls");
+            fascinated.SetElevation(0, "test");
+        }
+    }
+
+    /// <summary>
+    /// PHB p.148, DMG p.20 (batch 16 step 7 review): taking off is part of a fly move, so a landed flier's own move is priced
+    /// as a flier's (MovementTerrain.MovesFreeOfDifficultTerrain): difficult terrain neither slows its path nor bars its
+    /// 5-foot step out of it, while it still stands in the zone (IgnoresDifficultTerrain, the standing question, is false).
+    /// </summary>
+    private static void TestLandedFlierMovesAsFlier()
+    {
+        GameManager gm = GameManager.Instance;
+        CharacterController landed = Create("AM_LandedTerrain", 2, 60, FlyManeuverability.Average);
+        CharacterController walker = Create("AM_WalkerTerrain", 6, 0, FlyManeuverability.None);
+        if (!PlaceOnFreeSquare(landed))
+        {
+            Assert(false, "a free square for the landed flier");
+            return;
+        }
+        landed.AerialFlight.Landed = true;
+        Vector2Int here = landed.GridPosition;
+        var next = new Vector2Int(here.x + 1, here.y);
+        var cells = new List<Vector2Int> { here, next };
+        gm.SetAreaDifficultTerrain(cells, true);
+        try
+        {
+            Assert(!AerialMovementRules.IsFlying(landed) && !MovementTerrain.IgnoresDifficultTerrain(landed)
+                   && MovementTerrain.MovesFreeOfDifficultTerrain(landed),
+                "A landed flier stands on the ground (the zones' standing effects reach it) but moves as a flier");
+            Assert(!SquareGridUtils.IsDifficultTerrainForMovement(landed, next) && !MovementTerrain.OccupiesDifficultTerrainAt(landed, here)
+                   && SquareGridUtils.IsDifficultTerrainForMovement(walker, next),
+                "Difficult terrain neither slows a landed flier's step nor holds it in its square (a walker's step is slowed)");
+            FlightPlan plan = AerialMovementRules.PlanFlight(landed, here, new List<Vector2Int> { next }, 0, 0);
+            Assert(plan.Ok && plan.CostSquares == 1, $"Its plan prices the step into difficult terrain as a flier's, 5 ft. ({plan.CostSquares * 5} ft.)");
+        }
+        finally
+        {
+            gm.SetAreaDifficultTerrain(cells, false);
+            landed.AerialFlight.Landed = false;
+        }
+    }
+
+    private static void TestSpacesShareSquareByHeight()
+    {
+        CharacterController low = Create("AM_ShareLow", 6, 0, FlyManeuverability.None);
+        CharacterController high = Create("AM_ShareHigh", 2, 60, FlyManeuverability.Good);
+        Assert(SquareGrid.SpacesMeetInHeight(high, 0, low), "Two Medium spaces on the ground meet");
+        Assert(!SquareGrid.SpacesMeetInHeight(high, 5, low), "A Medium space 5 ft. up is above a Medium creature's: they share the square (DR7)");
+        Assert(SquareGrid.SpacesMeetInHeight(null, 5, low), "No mover named: the flat rule");
     }
 
     private static void TestSpawnedFlier()

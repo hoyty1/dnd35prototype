@@ -39,9 +39,13 @@ public class SquareCell : MonoBehaviour
     /// creature), and a creature may attack into its own square (PHB p.149, CMB-131), so a click on one's own square
     /// picks the square-mate, and a click on a square shared by an ally and an enemy picks the enemy whatever the
     /// order in which they entered it. Two hostile creatures in one square: the first that passes the filter (no chooser).
+    /// Creatures stacked at different heights (batch 16 step 7, DC8): within each of those three groups the highest one is
+    /// picked (the greatest elevation; equal heights keep the order of entry, so a square on the ground picks as before).
+    /// DC8's second click for the next creature is not built (UI-061).
     /// </summary>
     public CharacterController GetOccupantOtherThan(CharacterController self, System.Func<CharacterController, bool> isValid = null)
     {
+        CharacterController enemy = null;
         CharacterController firstLiving = null;
         CharacterController fallback = null;
         for (int i = 0; i < _occupants.Count; i++)
@@ -52,15 +56,19 @@ public class SquareCell : MonoBehaviour
             if (isValid != null && !isValid(occupant))
                 continue;
             bool living = occupant.Stats != null && !occupant.Stats.IsDead;
-            if (living && self != null && TeamUtility.IsEnemy(self, occupant))
-                return occupant;
-            if (living && firstLiving == null)
+            if (living && self != null && TeamUtility.IsEnemy(self, occupant) && IsHigher(occupant, enemy))
+                enemy = occupant;
+            if (living && IsHigher(occupant, firstLiving))
                 firstLiving = occupant;
-            if (fallback == null)
+            if (IsHigher(occupant, fallback))
                 fallback = occupant;
         }
-        return firstLiving ?? fallback;
+        return enemy ?? firstLiving ?? fallback;
     }
+
+    /// <summary>Whether <paramref name="candidate"/> is picked over <paramref name="current"/> (none yet, or strictly higher; DC8).</summary>
+    private static bool IsHigher(CharacterController candidate, CharacterController current)
+        => current == null || candidate.ElevationFeet > current.ElevationFeet;
 
     public bool ContainsOccupant(CharacterController occupant)
     {

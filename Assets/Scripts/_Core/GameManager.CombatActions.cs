@@ -627,6 +627,76 @@ public partial class GameManager
     private const float PlayerMoveSecondsPerStep = 0.08f;
     private const float NpcChargeMoveSecondsPerStep = 0.06f;
 
+    // ========================================================================
+    // THE PC'S FLIGHT HEIGHT (batch 16 step 7, DC9)
+    // ========================================================================
+
+    /// <summary>The height in feet the PC's move ends at (DC9; null: the mover's current height). Cleared when a move mode
+    /// starts or ends and at the battlefield reset.</summary>
+    private int? _uiMoveElevationFeet;
+
+    /// <summary>The height the PC's move ends at (<see cref="_uiMoveElevationFeet"/>, else the mover's own).</summary>
+    public int UiMoveElevationFeet(CharacterController pc) => _uiMoveElevationFeet ?? (pc != null ? pc.ElevationFeet : 0);
+
+    /// <summary>Whether the PC's move changes height (a climb or a dive, DC9).</summary>
+    private bool UiMoveChangesHeight(CharacterController pc)
+        => pc != null && _uiMoveElevationFeet.HasValue && _uiMoveElevationFeet.Value != pc.ElevationFeet;
+
+    /// <summary>Whether the open move mode is the ordinary move or withdraw (not an overrun's, a grapple's or an escape's).</summary>
+    private bool IsOrdinaryMoveSelection
+        => CurrentSubPhase == PlayerSubPhase.Moving && !_isSelectingOverrunDestination && !_isGrappleMoveSelection && !_isFreeAdjacentGrappleMoveSelection;
+
+    /// <summary>
+    /// DC9 (batch 16 step 7): the PC's Up (<paramref name="stepFeet"/> &gt; 0) or Down control in move mode sets the height its
+    /// move ends at, in 5-ft steps, from the ground to the ceiling less its own height (AerialMovementRules.MaxElevationFeet).
+    /// Only a creature that moves by flying has it. The highlight and the preview follow the new height; the move itself is
+    /// the catalog's move with <see cref="MoveRequest.AtElevation"/>, as the scenario's fly step and the AI give it. PageUp
+    /// and PageDown call it; the harness's Ui fly step too. True when the height changed.
+    /// </summary>
+    public bool AdjustUiMoveElevation(int stepFeet)
+    {
+        CharacterController pc = ActivePC;
+        if (pc == null || stepFeet == 0 || !IsOrdinaryMoveSelection)
+            return false;
+        if (!AerialMovementRules.MovesByFlying(pc))
+        {
+            CombatUI?.SetTurnIndicator($"{pc.Stats.CharacterName} cannot fly: no height to choose. Click a tile to move (right-click/ESC or own tile to cancel)");
+            return false;
+        }
+        int max = Mathf.Max(0, AerialMovementRules.MaxElevationFeet(pc));
+        int before = UiMoveElevationFeet(pc);
+        int now = Mathf.Clamp(before + (stepFeet > 0 ? VerticalGeometry.FeetPerSquare : -VerticalGeometry.FeetPerSquare), 0, max);
+        if (now == before)
+            return false;
+        _uiMoveElevationFeet = now;
+        ShowMovementRange(pc, _isSelectingWithdraw ? GetWithdrawMoveRangeSquares(pc) : -1);
+        if (_pathPreview != null) _pathPreview.HidePath();
+        CombatUI?.SetTurnIndicator(MoveIndicatorText(pc));
+        return true;
+    }
+
+    /// <summary>The move mode's turn-indicator text; a flier's names the height its move ends at and the keys (DC9).</summary>
+    private string MoveIndicatorText(CharacterController pc)
+    {
+        string head = _isSelectingWithdraw ? $"{pc.Stats.CharacterName} - {WithdrawIndicator(pc)}" : $"{pc.Stats.CharacterName} - Click a tile to move (right-click/ESC or own tile to cancel)";
+        if (!AerialMovementRules.MovesByFlying(pc))
+            return head;
+        int feet = UiMoveElevationFeet(pc);
+        string height = feet == pc.ElevationFeet ? $"level at {feet} ft." : $"{(feet > pc.ElevationFeet ? "climb" : "dive")} to {feet} ft.{(UiMoveChangesHeight(pc) ? " (own tile: in place)" : string.Empty)}";
+        return $"{head} | Flight: {height} (PageUp/PageDown)";
+    }
+
+    /// <summary>PageUp and PageDown in move mode (DC9): <see cref="AdjustUiMoveElevation"/>.</summary>
+    private void HandleUiMoveHeightKeys()
+    {
+        if (!IsOrdinaryMoveSelection)
+            return;
+        if (Input.GetKeyDown(KeyCode.PageUp))
+            AdjustUiMoveElevation(VerticalGeometry.FeetPerSquare);
+        else if (Input.GetKeyDown(KeyCode.PageDown))
+            AdjustUiMoveElevation(-VerticalGeometry.FeetPerSquare);
+    }
+
     private void HandleMovementClick(CharacterController pc, SquareCell cell)
     {
         if (_waitingForAoOConfirmation) return;
@@ -646,6 +716,14 @@ public partial class GameManager
         if (_isGrappleMoveSelection)
         {
             HandleGrappleMovementClick(pc, cell);
+            return;
+        }
+
+        // A climb or dive (DC9, batch 16 step 7): the flight's route, heights and cost (MovementService.FindFlightPath, R12);
+        // the own tile is a climb or dive in place.
+        if (UiMoveChangesHeight(pc))
+        {
+            HandleFlightMovementClick(pc, cell);
             return;
         }
 
@@ -720,6 +798,61 @@ public partial class GameManager
                     : (_isSelectingWithdraw
                         ? $"{pc.Stats.CharacterName} - {WithdrawIndicator(pc)}"
                         : $"{pc.Stats.CharacterName} - Click a tile to move (right-click/ESC or own tile to cancel)"));
+            }
+        });
+    }
+
+    /// <summary>
+    /// The PC's click in move mode with a height chosen (DC9, batch 16 step 7): the flight's route, its heights and its cost
+    /// from MovementService.FindFlightPath (the rule the AI's and the harness's fly moves run through ExecuteMoveAction), a
+    /// refusal named in the log; the own tile climbs or dives in place. A route that provokes asks first, as any move does.
+    /// </summary>
+    private void HandleFlightMovementClick(CharacterController pc, SquareCell cell)
+    {
+        if (!_highlightedCells.Contains(cell) || _movementService == null)
+            return;
+        int movementRange = _isSelectingWithdraw ? GetWithdrawMoveRangeSquares(pc) : GetCurrentMoveRangeSquares(pc);
+        if (movementRange <= 0)
+            return;
+        int destinationFeet = UiMoveElevationFeet(pc);
+        AoOPathResult flight = _movementService.FindFlightPath(pc, cell.Coords, destinationFeet, movementRange, avoidThreats: true,
+            suppressFirstSquareAoO: _isSelectingWithdraw, out FlightPlan plan);
+        if (flight == null || flight.Path == null || plan == null || !plan.Ok)
+        {
+            string why = plan != null && !string.IsNullOrEmpty(plan.Refusal) ? plan.Refusal : "no valid path";
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{pc.Stats.CharacterName} cannot fly there: {why}."));
+            return;
+        }
+
+        bool withdraw = _isSelectingWithdraw;
+        if (flight.ProvokedAoOs == null || flight.ProvokedAoOs.Count == 0)
+        {
+            StartCoroutine(ExecuteMovement(pc, new List<Vector2Int>(flight.Path), withdraw, null, plan, destinationFeet));
+            return;
+        }
+
+        var uniqueThreateners = new List<CharacterController>();
+        var seen = new HashSet<CharacterController>();
+        foreach (var aooInfo in flight.ProvokedAoOs)
+        {
+            CharacterController threatener = aooInfo != null ? aooInfo.Threatener : null;
+            if (threatener != null && seen.Add(threatener))
+                uniqueThreateners.Add(threatener);
+        }
+        ShowAoOActionConfirmation(new AoOProvokingActionInfo
+        {
+            ActionType = AoOProvokingAction.Movement,
+            ActionName = "MOVE",
+            ActionDescription = $"Fly to ({cell.Coords.x},{cell.Coords.y}) at {destinationFeet} ft.",
+            Actor = pc,
+            ThreateningEnemies = uniqueThreateners,
+            OnProceed = () => StartCoroutine(ExecuteMovement(pc, new List<Vector2Int>(flight.Path), withdraw, flight.ProvokedAoOs, plan, destinationFeet)),
+            OnCancel = () =>
+            {
+                CurrentSubPhase = PlayerSubPhase.Moving;
+                ShowMovementRange(pc, _isSelectingWithdraw ? GetWithdrawMoveRangeSquares(pc) : -1);
+                CombatUI.SetActionButtonsVisible(false);
+                CombatUI.SetTurnIndicator(MoveIndicatorText(pc));
             }
         });
     }
@@ -849,7 +982,8 @@ public partial class GameManager
         float secondsPerStep,
         string aooLogLabel,
         MovementAoOStepOutcome outcome,
-        MoveKind kind = MoveKind.Move)
+        MoveKind kind = MoveKind.Move,
+        List<int> elevationsFeet = null)
     {
         outcome.Reset();
         if (mover == null || mover.Stats == null || path == null || path.Count == 0)
@@ -869,10 +1003,12 @@ public partial class GameManager
             if (pathIndex > segmentStart)
             {
                 List<Vector2Int> segment = path.GetRange(segmentStart, pathIndex - segmentStart);
+                // The flight's heights for this segment (batch 16 step 7); null: level.
+                List<int> segmentFeet = elevationsFeet != null && elevationsFeet.Count >= pathIndex ? elevationsFeet.GetRange(segmentStart, pathIndex - segmentStart) : null;
                 if (_movementService != null)
-                    yield return StartCoroutine(_movementService.ExecuteMovement(mover, segment, secondsPerStep, markAsMoved: true, lastStepIsDestination: atEnd, kind: kind));
+                    yield return StartCoroutine(_movementService.ExecuteMovement(mover, segment, secondsPerStep, markAsMoved: true, lastStepIsDestination: atEnd, kind: kind, elevationsFeet: segmentFeet));
                 else
-                    yield return StartCoroutine(mover.MoveAlongPath(segment, secondsPerStep, markAsMoved: true, lastStepIsDestination: atEnd, kind: kind));
+                    yield return StartCoroutine(mover.MoveAlongPath(segment, secondsPerStep, markAsMoved: true, lastStepIsDestination: atEnd, kind: kind, elevationsFeet: segmentFeet));
 
                 if (ThreatSystem.IsMoverIncapacitated(mover))
                 {
@@ -1070,10 +1206,14 @@ public partial class GameManager
     /// PC was dropped on the way (after the combat-end check). The runner, the executor and the walk are inlined, so the
     /// walk's yields are this coroutine's own.
     /// </summary>
-    private IEnumerator ExecuteMovement(CharacterController pc, List<Vector2Int> path, bool isWithdraw = false, List<AoOThreatInfo> provokedAoOs = null)
+    private IEnumerator ExecuteMovement(CharacterController pc, List<Vector2Int> path, bool isWithdraw = false, List<AoOThreatInfo> provokedAoOs = null,
+        FlightPlan flightPlan = null, int? destinationFeet = null)
     {
-        if (pc == null || pc.Stats == null || path == null || path.Count == 0)
+        // A climb or dive in place (DC9, batch 16 step 7) has an empty route.
+        bool inPlace = flightPlan != null && destinationFeet.HasValue && path != null && path.Count == 0;
+        if (pc == null || pc.Stats == null || path == null || (path.Count == 0 && !inPlace))
             yield break;
+        _uiMoveElevationFeet = null;
 
         CurrentSubPhase = PlayerSubPhase.Animating;
 
@@ -1082,8 +1222,14 @@ public partial class GameManager
         if (_hoverMarker != null) _hoverMarker.Hide();
 
         ActionContext ctx = ActionContext.For(isWithdraw ? ActionIds.Withdraw : ActionIds.Move, pc, ActorSource.Ui);
-        ctx.Cell = path[path.Count - 1];
-        ctx.CoreRequest = MoveRequest.ForUi(pc, path, provokedAoOs, isWithdraw, PlayerMoveSecondsPerStep);
+        ctx.Cell = inPlace ? pc.GridPosition : path[path.Count - 1];
+        MoveRequest request = MoveRequest.ForUi(pc, path, provokedAoOs, isWithdraw, PlayerMoveSecondsPerStep);
+        if (destinationFeet.HasValue && destinationFeet.Value != pc.ElevationFeet)
+        {
+            request.AtElevation(destinationFeet);
+            request.Plan = flightPlan;
+        }
+        ctx.CoreRequest = request;
         IEnumerator run = RunPlayerActionInline(ctx, new ActionOutcome());
         while (run.MoveNext())
             yield return run.Current;
@@ -1301,8 +1447,10 @@ public partial class GameManager
             return;
         }
 
-        // As ShowOffHandAttackTargets highlights: an enemy (own square: the square-mate, CMB-131).
-        CharacterController clicked = cell.GetOccupantOtherThan(attacker, o => TeamUtility.IsEnemy(attacker, o)) ?? cell.GetOccupantOtherThan(attacker);
+        // As ShowOffHandAttackTargets highlights: an enemy in the off-hand weapon's reach or range (own square: the
+        // square-mate, CMB-131); of creatures stacked at different heights, the highest it can target (DC8, batch 16 step 7 review).
+        CharacterController clicked = cell.GetOccupantOtherThan(attacker, o => IsOffHandTargetInRange(attacker, o, _currentOffHandWeapon, _isSelectingOffHandThrownTarget))
+                                      ?? cell.GetOccupantOtherThan(attacker, o => TeamUtility.IsEnemy(attacker, o)) ?? cell.GetOccupantOtherThan(attacker);
         if (clicked == null || clicked.Stats == null || clicked.Stats.IsDead || !_highlightedCells.Contains(cell))
         {
             Debug.Log($"[OffHand] Invalid target click. occupied={cell.IsOccupied} occupant={(clicked != null && clicked.Stats != null ? clicked.Stats.CharacterName : "none")} highlighted={_highlightedCells.Contains(cell)}");
@@ -1436,32 +1584,10 @@ public partial class GameManager
 
         foreach (var c in allCells)
         {
-            // An enemy first, so a square shared by an ally and an enemy offers the enemy (CMB-131).
-            CharacterController occupant = c.GetOccupantOtherThan(attacker);
-            if (occupant == null || occupant.Stats == null || occupant.Stats.IsDead) continue;
-            if (!TeamUtility.IsEnemy(attacker, occupant)) continue;
-
-            int distance = attacker.GetMinimumDistanceToTarget(occupant, chebyshev: true);
-            // Feint and coup de grace need a foe adjacent or in the attacker's own square (PHB p.149, CMB-131); coup de
-            // grace through the one test the button, the AI and the resolver share. Bull rush enters the defender's
-            // space, so it needs an adjacent target (PHB p.154; a square-mate is refused, owner interpretation 2026-10-11, CMB-154).
-            bool inRange = type == SpecialAttackType.CoupDeGrace
-                ? attacker.IsInCoupDeGraceReach(occupant)
-                : type == SpecialAttackType.Feint
-                ? distance <= 1
-                : type == SpecialAttackType.BullRushAttack
-                    ? distance == 1
-                    // Trip and grapple are unarmed melee touch attacks, so natural reach whatever the weapon (a longspear
-                    // trips an adjacent foe), and a trip weapon trips at its own reach (PHB p.115-122); disarm and sunder
-                    // the reach of the weapon in the hand chosen: the shared maneuver reach rule (AttackLegality, CMB-104).
-                    // Trip legality itself grays the target below.
-                    : type == SpecialAttackType.Trip
-                        ? AttackLegality.IsInTripReach(attacker, distance)
-                        : type == SpecialAttackType.Grapple
-                            ? distance <= AttackLegality.UnarmedReachSquares(attacker)
-                            : AttackLegality.IsInManeuverReach(attacker, occupant, type, PcManeuverIntent(attacker, type), out _);
-
-            if (!inRange)
+            // A living enemy in reach of this maneuver, so a square shared by an ally and an enemy offers the enemy (CMB-131),
+            // and of creatures stacked at different heights the highest this maneuver reaches (DC8, batch 16 step 7 review).
+            CharacterController occupant = c.GetOccupantOtherThan(attacker, o => IsSpecialAttackCandidate(attacker, o, type));
+            if (occupant == null)
                 continue;
 
             // A creature holding this target with one body part may not trip, disarm, sunder or coup de grace it (MM
@@ -1570,10 +1696,43 @@ public partial class GameManager
         }
     }
 
+    /// <summary>
+    /// Whether <paramref name="occupant"/> is a creature the PC's <paramref name="type"/> maneuver offers as a target: a
+    /// living enemy in its reach (the highlight's test; DC8: the pick in a shared square is the highest creature the
+    /// maneuver can target, batch 16 step 7 review). Feint and coup de grace need a foe adjacent or in the attacker's own
+    /// square (PHB p.149, CMB-131); coup de grace through the one test the button, the AI and the resolver share. Bull rush
+    /// enters the defender's space, so it needs an adjacent target (PHB p.154; a square-mate is refused, owner
+    /// interpretation 2026-10-11, CMB-154). Trip and grapple are unarmed melee touch attacks, so natural reach whatever the
+    /// weapon (a longspear trips an adjacent foe), and a trip weapon trips at its own reach (PHB p.115-122); disarm and
+    /// sunder the reach of the weapon in the hand chosen: the shared maneuver reach rule (AttackLegality, CMB-104). Trip
+    /// legality itself grays the target in the highlight.
+    /// </summary>
+    private bool IsSpecialAttackCandidate(CharacterController attacker, CharacterController occupant, SpecialAttackType type)
+    {
+        if (attacker == null || occupant == null || occupant.Stats == null || occupant.Stats.IsDead)
+            return false;
+        if (!TeamUtility.IsEnemy(attacker, occupant))
+            return false;
+        int distance = attacker.GetMinimumDistanceToTarget(occupant, chebyshev: true);
+        return type == SpecialAttackType.CoupDeGrace
+            ? attacker.IsInCoupDeGraceReach(occupant)
+            : type == SpecialAttackType.Feint
+            ? distance <= 1
+            : type == SpecialAttackType.BullRushAttack
+                ? distance == 1
+                : type == SpecialAttackType.Trip
+                    ? AttackLegality.IsInTripReach(attacker, distance)
+                    : type == SpecialAttackType.Grapple
+                        ? distance <= AttackLegality.UnarmedReachSquares(attacker)
+                        : AttackLegality.IsInManeuverReach(attacker, occupant, type, PcManeuverIntent(attacker, type), out _);
+    }
+
     private void HandleSpecialAttackTargetClick(CharacterController attacker, SquareCell cell)
     {
-        // A click on the attacker's own square picks a creature sharing it, an enemy first, as highlighted (PHB p.149, CMB-131).
-        CharacterController target = cell.GetOccupantOtherThan(attacker);
+        // A click on the attacker's own square picks a creature sharing it, an enemy first, as highlighted (PHB p.149, CMB-131);
+        // of creatures stacked at different heights, the highest the maneuver can target (DC8, batch 16 step 7 review).
+        CharacterController target = cell.GetOccupantOtherThan(attacker, o => IsSpecialAttackCandidate(attacker, o, _pendingSpecialAttackType))
+                                     ?? cell.GetOccupantOtherThan(attacker);
         if (!_highlightedCells.Contains(cell) || target == null)
         {
             ShowActionChoices();

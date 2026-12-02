@@ -44,9 +44,12 @@ public partial class GameManager
         bool withdraw = req.IsWithdraw;
         string what = withdraw ? "withdraw" : "move";
         bool searchPath = req.Path == null;
+        // A move that changes height (batch 16 step 7, DC9): the PC's Up and Down, a scripted fly step. Its own square is
+        // somewhere to go then (a climb or dive in place).
+        bool changesHeight = req.ChangesHeight;
 
         // An AI move to nowhere (no grid, no destination, its own square) moves nothing: refused, nothing spent (D3).
-        if (searchPath && (Grid == null || !req.Destination.HasValue || req.Destination.Value == mover.GridPosition))
+        if (searchPath && (Grid == null || !req.Destination.HasValue || (req.Destination.Value == mover.GridPosition && !changesHeight)))
         {
             RecordNoPath(mover, what, "nowhere to go", attempt);
             yield break;
@@ -63,10 +66,37 @@ public partial class GameManager
             yield break;
         }
 
+        // A landed flier takes off as part of its fly move (batch 16 step 7, DMG p.20), before its route is found; put back
+        // down if the move is refused before its first step.
+        bool tookOff = AerialMovementRules.TakeOff(mover);
+
         // 2. The path. The budget is read before anything is spent: a Restricted Withdraw spends the single action.
         int budget = withdraw ? GetWithdrawMoveRangeSquares(mover) : GetCurrentMoveRangeSquares(mover);
         List<Vector2Int> path = req.Path;
         List<AoOThreatInfo> provokedAoOs = req.ProvokedAoOs;
+        FlightPlan plan = req.Plan;
+        if (changesHeight && (searchPath || plan == null))
+        {
+            // The flight's route, heights and cost (MovementService.FindFlightPath; R12): refused with nothing spent when
+            // the height cannot be reached, the flight costs more than the budget or a space is in the way at its height.
+            Vector2Int flightDestination = searchPath ? req.Destination.Value : (path != null && path.Count > 0 ? path[path.Count - 1] : mover.GridPosition);
+            AoOPathResult flight = _movementService != null && budget > 0
+                ? _movementService.FindFlightPath(mover, flightDestination, req.DestinationElevationFeet.Value, budget, avoidThreats: false, suppressFirstSquareAoO: withdraw, out plan)
+                : null;
+            if (flight == null || flight.Path == null || plan == null || !plan.Ok)
+            {
+                string flightReason = plan != null && !string.IsNullOrEmpty(plan.Refusal) ? plan.Refusal : (budget > 0 ? "no valid path" : "no movement left this action");
+                if (flightReason == "no valid path" || budget <= 0)
+                    RecordNoPath(mover, what, flightReason, attempt);
+                else
+                    RecordRefusedMovement(mover, what, flightReason, attempt);
+                AerialMovementRules.Reland(mover, tookOff);
+                yield break;
+            }
+            path = flight.Path;
+            provokedAoOs = flight.ProvokedAoOs;
+            searchPath = false;
+        }
         if (searchPath)
         {
             path = null;
@@ -96,19 +126,23 @@ public partial class GameManager
             }
         }
 
-        if (path == null || path.Count == 0)
+        // A climb or dive in place has an empty route (batch 16 step 7).
+        bool inPlace = changesHeight && plan != null && plan.Ok && path != null && path.Count == 0;
+        if ((path == null || path.Count == 0) && !inPlace)
         {
             // Refused before the first step (D3): nothing spent; the caller goes on to its next choice.
             RecordNoPath(mover, what, budget > 0 ? "no valid path" : "no movement left this action", attempt);
+            AerialMovementRules.Reland(mover, tookOff);
             yield break;
         }
 
         // 2b. A chosen flight (D15, batch 13 step 20; FlightRules.DestinationRefusal): every move ends farther from every
         // source of the fear or the turning. Refused before the spend, so nothing is spent.
-        string flightRefusal = FlightRules.DestinationRefusal(mover, path[path.Count - 1]);
+        string flightRefusal = FlightRules.DestinationRefusal(mover, inPlace ? mover.GridPosition : path[path.Count - 1]);
         if (flightRefusal != null)
         {
             RecordRefusedMovement(mover, what, flightRefusal, attempt);
+            AerialMovementRules.Reland(mover, tookOff);
             yield break;
         }
 
@@ -120,6 +154,7 @@ public partial class GameManager
             {
                 RecordRefusedMovement(mover, what, withdrawRefusal, attempt,
                     req.PcRefusalText ? $"{mover.Stats.CharacterName} cannot complete Withdraw: {withdrawRefusal}." : null);
+                AerialMovementRules.Reland(mover, tookOff);
                 yield break;
             }
         }
@@ -129,6 +164,7 @@ public partial class GameManager
             {
                 RecordRefusedMovement(mover, what, "no action available for movement", attempt,
                     req.PcRefusalText ? $"{mover.Stats.CharacterName} has no action available for movement." : null);
+                AerialMovementRules.Reland(mover, tookOff);
                 yield break;
             }
         }
@@ -140,11 +176,33 @@ public partial class GameManager
             CombatUI?.ShowCombatLog(req.StartLogLine);
 
         // 4. The walk.
+        Vector2Int walkStart = mover.GridPosition;
+        if (inPlace)
+        {
+            // A climb or dive in place (batch 16 step 7): the attacks of opportunity for leaving the squares it held at the
+            // old height resolve first (PHB p.137; ThreatSystem.AnalyzePathForAoOs), then it changes height.
+            var inPlaceOutcome = new MovementAoOStepOutcome();
+            yield return StartCoroutine(ResolveMovementAoOsBeforeStep(mover, provokedAoOs, 0, req.Label, 0.5f, inPlaceOutcome));
+            if (inPlaceOutcome.StopMovement)
+            {
+                attempt.Incapacitated = inPlaceOutcome.Incapacitated;
+                CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⛔", $"{mover.Stats.CharacterName}'s movement stops ({inPlaceOutcome.Reason}) after an attack of opportunity."));
+                if (attempt.Incapacitated && !string.IsNullOrEmpty(req.CombatEndContext))
+                    EvaluateCombatEnd(req.CombatEndContext);
+                yield break;
+            }
+            mover.FlyInPlace(plan.EndFeet);
+            RecordUnspentFlight(mover, walkStart, path, plan, budget, inPlace: true);
+            CombatUI?.ShowCombatLog(CombatLogHelper.Info("🪽", $"{mover.Stats.CharacterName} {(plan.ClimbSquares > 0 ? "climbs" : "dives")} to {plan.EndFeet} ft. ({plan.CostSquares * 5} ft. of movement)."));
+            UpdateAllStatsUI();
+            InvalidatePreviewThreats();
+            yield break;
+        }
         if (req.Has(MoveQuirk.AiSegmentLoop))
         {
             var moveOutcome = new MovementAoOStepOutcome();
             yield return StartCoroutine(ExecutePathWithMovementAoOs(mover, path, provokedAoOs, req.SecondsPerStep, req.Label, moveOutcome,
-                withdraw ? MovementService.WithdrawKindFor(mover) : MoveKind.Move));
+                withdraw ? MovementService.WithdrawKindFor(mover) : MoveKind.Move, plan != null && plan.ChangesHeight ? plan.ElevationsFeet : null));
             attempt.Incapacitated = moveOutcome.Incapacitated;
 
             CheckTurnUndeadProximityBreakingForMover(mover);
@@ -152,10 +210,36 @@ public partial class GameManager
         }
         else
         {
-            IEnumerator walk = ExecuteMovement(req, path, provokedAoOs, budget, attempt);
+            IEnumerator walk = ExecuteMovement(req, path, provokedAoOs, budget, attempt, plan != null && plan.ChangesHeight ? plan : null);
             while (walk.MoveNext())
                 yield return walk.Current;
         }
+        RecordUnspentFlight(mover, walkStart, path, plan != null && plan.ChangesHeight ? plan : null, budget, inPlace: false);
+    }
+
+    /// <summary>
+    /// After a flier's move (batch 16 step 7 review, DMG p.20): the movement in squares the move left unspent
+    /// (AerialFlightState.UnspentMoveSquares), the budget less the cost of the route up to where the mover stands (the
+    /// plan's cost for a flight that changed height, the route's 5-10-5 cost otherwise). FallingRules.LandsAtTurnEnd reads
+    /// it: an average or worse flier aloft that missed its minimum forward speed lands when its dive to the ground fits it.
+    /// A walker, or a mover no longer flying, records nothing.
+    /// </summary>
+    private static void RecordUnspentFlight(CharacterController mover, Vector2Int start, List<Vector2Int> path, FlightPlan plan, int budget, bool inPlace)
+    {
+        if (mover == null || mover.Stats == null || !AerialMovementRules.MovesByFlying(mover))
+            return;
+        int spent = 0;
+        if (inPlace)
+            spent = plan != null ? plan.CostSquares : 0;
+        else if (path != null)
+        {
+            int reached = path.LastIndexOf(mover.GridPosition);
+            if (reached >= 0 && plan != null && reached < plan.CumulativeCostSquares.Count)
+                spent = plan.CumulativeCostSquares[reached];
+            else if (reached >= 0)
+                spent = SquareGridUtils.CalculatePathCost(mover, start, path.GetRange(0, reached + 1));
+        }
+        mover.AerialFlight.UnspentMoveSquares = Mathf.Max(0, budget - spent);
     }
 
     /// <summary>A move refused before its first step for want of a path (or of anywhere to go): recorded on
@@ -202,7 +286,8 @@ public partial class GameManager
     /// ExecuteMovement, as the PC's move was before step 9, so the scenario trace's caller frames of a combat ended by a PC
     /// dropped on its own move stay [..., EvaluateCombatEnd, ExecuteMovement] (ScenarioTrace.CallerFrames).
     /// </summary>
-    private IEnumerator ExecuteMovement(MoveRequest req, List<Vector2Int> path, List<AoOThreatInfo> provokedAoOs, int movementBudgetSquares, MoveAttempt attempt)
+    private IEnumerator ExecuteMovement(MoveRequest req, List<Vector2Int> path, List<AoOThreatInfo> provokedAoOs, int movementBudgetSquares, MoveAttempt attempt,
+        FlightPlan plan = null)
     {
         CharacterController pc = req.Mover;
         bool isWithdraw = req.IsWithdraw;
@@ -221,6 +306,9 @@ public partial class GameManager
             // the cost the path search trimmed the path by. The diagonal count is committed only once the step is taken.
             int nextDiagonalCount = diagonalCount;
             int stepCost = SquareGridUtils.StepCost(previousCell, step, ref nextDiagonalCount, SquareGridUtils.IsDifficultTerrainForMovement(pc, step));
+            // A flight that changes height (batch 16 step 7): the plan's cost to this square, climbs double and dives half (R12).
+            if (plan != null && pathIndex < plan.CumulativeCostSquares.Count)
+                stepCost = plan.CumulativeCostSquares[pathIndex] - movementCostConsumed;
             if (movementCostConsumed + stepCost > movementBudgetSquares)
             {
                 CombatUI?.ShowCombatLog(CombatLogHelper.Warning("🛢", $"{pc.Stats.CharacterName} cannot move farther this action (difficult terrain slows movement)."));
@@ -252,10 +340,11 @@ public partial class GameManager
             // Only the path's last square is the destination: an ally's square the path passes through is
             // a legal intermediate step (PHB p.148), as in ExecutePathWithMovementAoOs for the segment walker.
             bool stepIsDestination = pathIndex == path.Count - 1;
+            List<int> stepFeet = plan != null && pathIndex < plan.ElevationsFeet.Count ? new List<int> { plan.ElevationsFeet[pathIndex] } : null;
             if (_movementService != null)
-                yield return StartCoroutine(_movementService.ExecuteMovement(pc, stepPath, req.SecondsPerStep, markAsMoved: false, lastStepIsDestination: stepIsDestination, kind: stepKind));
+                yield return StartCoroutine(_movementService.ExecuteMovement(pc, stepPath, req.SecondsPerStep, markAsMoved: false, lastStepIsDestination: stepIsDestination, kind: stepKind, elevationsFeet: stepFeet));
             else
-                yield return StartCoroutine(pc.MoveAlongPath(stepPath, req.SecondsPerStep, markAsMoved: false, lastStepIsDestination: stepIsDestination, kind: stepKind));
+                yield return StartCoroutine(pc.MoveAlongPath(stepPath, req.SecondsPerStep, markAsMoved: false, lastStepIsDestination: stepIsDestination, kind: stepKind, elevationsFeet: stepFeet));
 
             // Blocked (MoveAlongPath refused the square: a barrier, an occupant, a movement step rule such as Grease's
             // Balance check, PHB p.237, D12): stop here rather than jump to the next square.

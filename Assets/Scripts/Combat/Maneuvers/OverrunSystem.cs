@@ -844,8 +844,13 @@ public partial class GameManager
         if (mover == null || Grid == null || mover.GridPosition == square)
             return;
         SquareCell cell = Grid.GetCell(square);
+        Vector2Int from = mover.GridPosition;
         if (cell != null)
             mover.MoveToCell(cell, markAsMoved: true);
+        // The return is the mover's own movement: a flier's step counts toward its minimum forward speed (DMG p.20; batch 16
+        // step 7 review). TrackFlightStep prices one step, so a return of more than one square counts its first step only.
+        if (mover.GridPosition == square)
+            mover.TrackFlightStep(from, square, mover.ElevationFeet, mover.ElevationFeet);
     }
 
     // ── The defender's choice (D11) ─────────────────────────────────────────────────────────────────────

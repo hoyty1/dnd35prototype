@@ -288,6 +288,7 @@ public partial class GameManager
         {
             Harness_AreaAimHeightFeet = null;
             _uiAreaAimHeightFeet = null;
+            _uiMoveElevationFeet = null; // the PC move's height (batch 16 step 7, DC9)
             if (Grid != null)
                 Grid.CeilingFeet = SquareGrid.DefaultDungeonCeilingFeet;
         });

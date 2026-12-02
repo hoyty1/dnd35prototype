@@ -398,10 +398,12 @@ namespace Tests.Scenarios
                     // Grapplers share a square (PHB p.156), and two creatures whose grapple a pin release ended
                     // stay in that square until one moves out (PHB p.157, CMB-089, CMB-122). A creature may end its
                     // move in a helpless creature's square (PHB p.148, Ending Your Movement). A swarm can occupy the
-                    // same space as a creature of any size (MM p.237 and p.316, the swarm subtype).
+                    // same space as a creature of any size (MM p.237 and p.316, the swarm subtype). Two creatures whose
+                    // spaces do not meet in height share the square (batch 16 step 7, DR7: a flier above another creature).
                     bool allowed = SafeGrappling(c) || SafeGrappling(other) || InSquareLeftByGrapple(c, other)
                         || IsHelpless(c) || IsHelpless(other)
-                        || (c.Stats != null && c.Stats.IsSwarm) || (other.Stats != null && other.Stats.IsSwarm);
+                        || (c.Stats != null && c.Stats.IsSwarm) || (other.Stats != null && other.Stats.IsSwarm)
+                        || VerticalGeometry.VerticalGapSquares(c, other) > 0;
                     if (!allowed)
                         Violation(GridInv, when + ": " + key + " and " + _job.Trace.KeyOf(other) + " share " + c.GridPosition, c);
                 }

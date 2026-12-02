@@ -1379,8 +1379,13 @@ public partial class GameManager
             if (attackerMoves)
             {
                 SquareCell attackerCell = Grid.GetCell(attackerNext);
+                Vector2Int attackerFrom = attacker.GridPosition;
                 if (attackerCell != null)
                     attacker.MoveToCell(attackerCell);
+                // The follow is the attacker's own movement: a flier's counts toward its minimum forward speed and takes it
+                // off if it had landed (DMG p.20; batch 16 step 7 review).
+                if (attacker.GridPosition == attackerNext)
+                    attacker.TrackFlightStep(attackerFrom, attackerNext, attacker.ElevationFeet, attacker.ElevationFeet);
                 if (attacker.GridPosition != attackerNext)
                 {
                     followStopReason = "blocked path";
@@ -1520,10 +1525,12 @@ public partial class GameManager
             if (!CanBullRushMoverEnter(attacker, next))
                 break;
             SquareCell cell = Grid.GetCell(next);
+            Vector2Int from = attacker.GridPosition;
             if (cell != null)
                 attacker.MoveToCell(cell);
             if (attacker.GridPosition != next)
                 break;
+            attacker.TrackFlightStep(from, next, attacker.ElevationFeet, attacker.ElevationFeet); // a flier's own movement (DMG p.20)
             followed++;
         }
 

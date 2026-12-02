@@ -70,6 +70,25 @@ public sealed class MoveRequest
     /// movement.", "X cannot complete Withdraw: reason."); set by <see cref="ForUi"/>. A legality refusal reads "X cannot
     /// move: reason." for every mover.</summary>
     public bool PcRefusalText;
+    /// <summary>
+    /// The height in feet of the bottom of the mover's space at the end of the move (batch 16 step 7, DC9: the PC's Up and
+    /// Down, a scripted fly step); null keeps its current height (level flight or a walk, every AI move until step 8). With
+    /// it the executor plans the flight (MovementService.FindFlightPath) unless <see cref="Plan"/> is given, and the
+    /// destination may be the mover's own square (a climb or dive in place).
+    /// </summary>
+    public int? DestinationElevationFeet;
+    /// <summary>The heights and cost of <see cref="Path"/> (the PC's click planned them, AerialMovementRules.PlanFlight); null: level.</summary>
+    public FlightPlan Plan;
+
+    /// <summary>The move ends at <paramref name="feet"/> (<see cref="DestinationElevationFeet"/>).</summary>
+    public MoveRequest AtElevation(int? feet)
+    {
+        DestinationElevationFeet = feet;
+        return this;
+    }
+
+    /// <summary>True when the move changes the mover's height (or is a climb or dive in place).</summary>
+    public bool ChangesHeight => Mover != null && DestinationElevationFeet.HasValue && DestinationElevationFeet.Value != Mover.ElevationFeet;
 
     public bool IsWithdraw => Kind == MoveKind.Withdraw || Kind == MoveKind.RestrictedWithdraw;
 

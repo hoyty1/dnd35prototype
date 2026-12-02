@@ -1182,7 +1182,7 @@ public partial class GameManager
 
             if (blocker != null)
             {
-                if (!haveBlocked || IsBetterChargeEndpoint(endpoint, blockedEndpoint, targetPos))
+                if (!haveBlocked || IsBetterChargeEndpoint(charger, target, endpoint, blockedEndpoint, targetPos))
                 {
                     haveBlocked = true;
                     blockedEndpoint = endpoint;
@@ -1191,7 +1191,7 @@ public partial class GameManager
                 continue;
             }
 
-            if (bestPath != null && !IsBetterChargeEndpoint(endpoint, bestEndpoint, targetPos))
+            if (bestPath != null && !IsBetterChargeEndpoint(charger, target, endpoint, bestEndpoint, targetPos))
                 continue;
 
             bestPath = candidatePath;
@@ -1227,7 +1227,9 @@ public partial class GameManager
                 return $"{hindrance} is in the closest space";
         }
 
-        if (Grid.CanTraversePathNode(endpoint, moverSizeSquares, charger, isDestinationNode: true, allowThroughAllies: true))
+        // The end space is at the charger's height (batch 16 step 7, DR7): a creature above or below it does not hold it.
+        if (Grid.CanTraversePathNode(endpoint, moverSizeSquares, charger, isDestinationNode: true, allowThroughAllies: true,
+                moverBottomFeet: charger.ElevationFeet))
             return null;
 
         for (int i = 0; i < footprint.Count; i++)
@@ -1240,6 +1242,8 @@ public partial class GameManager
             {
                 CharacterController occupant = occupants[o];
                 if (occupant == null || occupant == charger || (occupant.Stats != null && occupant.Stats.IsDead))
+                    continue;
+                if (!SquareGrid.SpacesMeetInHeight(charger, null, occupant))
                     continue;
                 return $"{DescribeChargeBlockingCreature(charger, occupant)} occupies the closest space";
             }
@@ -1299,6 +1303,10 @@ public partial class GameManager
             CharacterController occupant = occupants[i];
             if (occupant == null || occupant == charger)
                 continue;
+            // The charge line keeps the charger's height (batch 16 step 7, DR7): a creature whose space is above or below
+            // it, the target's included, is not on the line.
+            if (!SquareGrid.SpacesMeetInHeight(charger, null, occupant))
+                continue;
             if (occupant != target && ChargeRules.LetsChargePass(occupant))
                 continue;
             return $"{DescribeChargeBlockingCreature(charger, occupant)} is in the way";
@@ -1329,6 +1337,7 @@ public partial class GameManager
             yield break;
 
         List<Vector2Int> targetSquares = target.GetOccupiedSquares();
+        bool meetsTargetInHeight = VerticalGeometry.VerticalGapSquares(charger, target) == 0;
 
         foreach (var kvp in Grid.Cells)
         {
@@ -1350,9 +1359,14 @@ public partial class GameManager
             if (!Grid.CanPlaceCreature(endpoint, moverSizeSquares, charger, ignoreOtherOccupants: true))
                 continue;
 
+            // The end space overlaps the target's only when the two spaces also meet in height (batch 16 step 7, DR7: the
+            // charge keeps the charger's height, so a flier above the target may end its charge over it).
             bool overlapsTarget = false;
-            for (int i = 0; i < footprint.Count && !overlapsTarget; i++)
-                overlapsTarget = targetSquares.Contains(footprint[i]);
+            if (meetsTargetInHeight)
+            {
+                for (int i = 0; i < footprint.Count && !overlapsTarget; i++)
+                    overlapsTarget = targetSquares.Contains(footprint[i]);
+            }
             if (overlapsTarget)
                 continue;
 
@@ -1360,8 +1374,23 @@ public partial class GameManager
         }
     }
 
-    private static bool IsBetterChargeEndpoint(Vector2Int candidate, Vector2Int currentBest, Vector2Int targetPos)
+    /// <summary>
+    /// The preferred of two equally close charge end spaces (PHB p.154): when the charger and the target are at different
+    /// heights, the one whose space is nearer the target's space in three dimensions (CharacterController.GetMinimumDistanceToTargetFrom
+    /// at the charger's kept height, DR10; batch 16 step 7); then, and alone on one level (so a fight on the ground orders its
+    /// end spaces as before step 7, batch 16 step 7 review), the nearer by the anchors' Chebyshev count, then the lower row and column.
+    /// </summary>
+    private static bool IsBetterChargeEndpoint(CharacterController charger, CharacterController target, Vector2Int candidate,
+        Vector2Int currentBest, Vector2Int targetPos)
     {
+        if (charger != null && target != null && charger.ElevationFeet != target.ElevationFeet)
+        {
+            int candidate3D = charger.GetMinimumDistanceToTargetFrom(candidate, target, chebyshev: true);
+            int current3D = charger.GetMinimumDistanceToTargetFrom(currentBest, target, chebyshev: true);
+            if (candidate3D != current3D)
+                return candidate3D < current3D;
+        }
+
         int candidateChebyshev = SquareGridUtils.GetChebyshevDistance(candidate, targetPos);
         int currentChebyshev = SquareGridUtils.GetChebyshevDistance(currentBest, targetPos);
 
