@@ -88,7 +88,7 @@ public static partial class NPCDatabase
     /// </summary>
     private static NPCDefinition MephitBase(string id, string name,
         int str, int dex, int con, int wis, int intel, int cha,
-        int naturalArmor, int speed,
+        int naturalArmor, int speed, int flySpeedFeet, FlyManeuverability flyManeuverability,
         string breathDesc, string spellLikeDesc, string fastHealingDesc,
         List<DamageType> immunities, CreatureImmunities creatureImmunities,
         List<DamageResistanceEntry> resistances,
@@ -96,7 +96,7 @@ public static partial class NPCDatabase
         Color spriteColor, Color panelColor, Color nameColor,
         string description)
     {
-        var tags = new List<string> { "Outsider", "Extraplanar", "MM35", "Fly", "SummonBase" };
+        var tags = new List<string> { "Outsider", "Extraplanar", "MM35", "SummonBase" };
         tags.AddRange(subTypeTags);
 
         var abilities = new List<string>
@@ -105,7 +105,6 @@ public static partial class NPCDatabase
             spellLikeDesc,
             fastHealingDesc,
             "Summon Mephit (1/day, 25% chance, summons 1 mephit of same type)",
-            "Fly (average)",
             "Darkvision 60 ft.",
             "DR 5/magic",
             "Alignment: True Neutral"
@@ -132,6 +131,9 @@ public static partial class NPCDatabase
                 new NaturalAttackDefinition { Name = "Claw", DamageDice = 3, DamageCount = 1, Count = 2, BonusDamageSource = DamageBonusSource.Strength, Range = 1, IsPrimary = true }
             },
             BaseSpeed = speed,
+            // Each kind's fly speed and maneuverability (MM p.181-185; batch 16 step 2, GRID-027).
+            FlySpeedFeet = flySpeedFeet,
+            FlyManeuverability = flyManeuverability,
             // MM p.181-185: 3d8 (13 hp); the Toughness mephits (earth, ooze, salt, water) 3d8+6 (19 hp): CON +1 per die and
             // Toughness +3, which the total counts (CRE-041).
             BaseHitDieHP = id == "earth_mephit" || id == "ooze_mephit" || id == "salt_mephit" || id == "water_mephit" ? 19 : 13,
@@ -161,7 +163,7 @@ public static partial class NPCDatabase
         Register(MephitBase(
             "air_mephit", "Air Mephit",
             str: 10, dex: 17, con: 10, wis: 11, intel: 6, cha: 15,
-            naturalArmor: 4, speed: 6, // 30 ft. land, fly 60 ft. (perfect)
+            naturalArmor: 4, speed: 6, flySpeedFeet: 60, flyManeuverability: FlyManeuverability.Perfect, // MM p.181: 30 ft., fly 60 ft. (perfect)
             breathDesc: "Breath Weapon (15-ft. cone of grit/dust, 1d8 damage, Ref DC 12 half, usable every 1d4 rds)",
             spellLikeDesc: "Spell-like: Blur 1/hr (self), Gust of Wind 1/day (DC 14)",
             fastHealingDesc: "Fast Healing 2 (in moving air/windy conditions)",
@@ -182,7 +184,7 @@ public static partial class NPCDatabase
         Register(MephitBase(
             "dust_mephit", "Dust Mephit",
             str: 10, dex: 17, con: 10, wis: 11, intel: 6, cha: 15,
-            naturalArmor: 4, speed: 6,
+            naturalArmor: 4, speed: 6, flySpeedFeet: 50, flyManeuverability: FlyManeuverability.Perfect, // MM p.181: 30 ft., fly 50 ft. (perfect)
             breathDesc: "Breath Weapon (10-ft. cone of irritating particles, 1d4 damage + living targets blinded 1d4 rds, Ref DC 12 negates blindness)",
             spellLikeDesc: "Spell-like: Blur 1/hr (self), Wind Wall 1/day",
             fastHealingDesc: "Fast Healing 2 (in arid/dusty environment)",
@@ -203,7 +205,7 @@ public static partial class NPCDatabase
         Register(MephitBase(
             "earth_mephit", "Earth Mephit",
             str: 17, dex: 8, con: 13, wis: 11, intel: 6, cha: 15,
-            naturalArmor: 7, speed: 6,
+            naturalArmor: 7, speed: 6, flySpeedFeet: 40, flyManeuverability: FlyManeuverability.Average, // MM p.182: 30 ft., fly 40 ft. (average)
             breathDesc: "Breath Weapon (15-ft. cone of rock shards/gravel, 1d8 damage, Ref DC 13 half, usable every 1d4 rds)",
             spellLikeDesc: "Spell-like: Soften Earth and Stone 1/day, Enlarge Person 1/hr (on self or ally)",
             fastHealingDesc: "Fast Healing 2 (while underground or on bare earth/stone)",
@@ -224,7 +226,7 @@ public static partial class NPCDatabase
         Register(MephitBase(
             "fire_mephit", "Fire Mephit",
             str: 10, dex: 13, con: 10, wis: 11, intel: 6, cha: 15,
-            naturalArmor: 4, speed: 6,
+            naturalArmor: 4, speed: 6, flySpeedFeet: 50, flyManeuverability: FlyManeuverability.Average, // MM p.182: 30 ft., fly 50 ft. (average)
             breathDesc: "Breath Weapon (15-ft. cone of fire, 1d8 fire damage, Ref DC 12 half, usable every 1d4 rds)",
             spellLikeDesc: "Spell-like: Scorching Ray 1/hr (ranged touch +3, 1d4 fire), Heat Metal 1/day (DC 14)",
             fastHealingDesc: "Fast Healing 2 (in contact with fire or in hot environment)",
@@ -245,7 +247,7 @@ public static partial class NPCDatabase
         Register(MephitBase(
             "ice_mephit", "Ice Mephit",
             str: 10, dex: 17, con: 10, wis: 11, intel: 6, cha: 15,
-            naturalArmor: 4, speed: 6,
+            naturalArmor: 4, speed: 6, flySpeedFeet: 50, flyManeuverability: FlyManeuverability.Perfect, // MM p.182: 30 ft., fly 50 ft. (perfect)
             breathDesc: "Breath Weapon (10-ft. cone of ice shards, 1d4 cold damage + targets slowed (as Slow) for 3 rds, Ref DC 12 negates slow)",
             spellLikeDesc: "Spell-like: Magic Missile 1/hr (CL 3, 2 missiles), Chill Metal 1/day (DC 14)",
             fastHealingDesc: "Fast Healing 2 (in icy or cold environment)",
@@ -266,7 +268,7 @@ public static partial class NPCDatabase
         Register(MephitBase(
             "magma_mephit", "Magma Mephit",
             str: 17, dex: 8, con: 13, wis: 11, intel: 6, cha: 15,
-            naturalArmor: 7, speed: 6,
+            naturalArmor: 7, speed: 6, flySpeedFeet: 50, flyManeuverability: FlyManeuverability.Average, // MM p.183: 30 ft., fly 50 ft. (average)
             breathDesc: "Breath Weapon (10-ft. cone of magma, 1d4 fire damage, Ref DC 13 half; molten blob that deals 1d4 fire for 1 additional round)",
             spellLikeDesc: "Spell-like: Pyrotechnics 1/day (DC 14), Heat Metal 1/hr",
             fastHealingDesc: "Fast Healing 2 (in contact with magma/lava or fire)",
@@ -274,7 +276,7 @@ public static partial class NPCDatabase
             creatureImmunities: new CreatureImmunities { immuneToFire = true },
             resistances: null,
             subTypeTags: new List<string> { "Fire", "Earth" },
-            extraAbilities: new List<string> { "Fly 40 ft. (average)", "Immune to fire", "Vulnerability to cold" },
+            extraAbilities: new List<string> { "Fly 50 ft. (average)", "Immune to fire", "Vulnerability to cold" },
             spriteColor: new Color(0.9f, 0.4f, 0.15f, 1f),
             panelColor: new Color(0.3f, 0.1f, 0.05f, 0.85f),
             nameColor: new Color(1f, 0.7f, 0.4f),
@@ -287,7 +289,7 @@ public static partial class NPCDatabase
         Register(MephitBase(
             "ooze_mephit", "Ooze Mephit",
             str: 14, dex: 10, con: 13, wis: 11, intel: 6, cha: 15,
-            naturalArmor: 5, speed: 6,
+            naturalArmor: 5, speed: 6, flySpeedFeet: 40, flyManeuverability: FlyManeuverability.Average, // MM p.183: 30 ft., fly 40 ft. (average)
             breathDesc: "Breath Weapon (10-ft. cone of caustic liquid, 1d4 acid damage, Ref DC 13 half; affects all in cone)",
             spellLikeDesc: "Spell-like: Acid Arrow 1/day (ranged touch, 2d4 acid/round for 1 round), Stinking Cloud 1/hr (DC 15)",
             fastHealingDesc: "Fast Healing 2 (in wet/muddy/swampy environment)",
@@ -308,7 +310,7 @@ public static partial class NPCDatabase
         Register(MephitBase(
             "salt_mephit", "Salt Mephit",
             str: 17, dex: 8, con: 13, wis: 11, intel: 6, cha: 15,
-            naturalArmor: 7, speed: 6,
+            naturalArmor: 7, speed: 6, flySpeedFeet: 40, flyManeuverability: FlyManeuverability.Average, // MM p.184: 30 ft., fly 40 ft. (average)
             breathDesc: "Breath Weapon (10-ft. cone of salt crystals, 1d4 damage, Ref DC 13 half; target also dehydrated for -1 on all checks for 1 minute)",
             spellLikeDesc: "Spell-like: Glitterdust 1/hr (DC 14), Draw Moisture 1/day (2d8 desiccation damage, Fort DC 14 half)",
             fastHealingDesc: "Fast Healing 2 (in arid/dry environment)",
@@ -329,7 +331,7 @@ public static partial class NPCDatabase
         Register(MephitBase(
             "steam_mephit", "Steam Mephit",
             str: 10, dex: 17, con: 10, wis: 11, intel: 6, cha: 15,
-            naturalArmor: 4, speed: 6,
+            naturalArmor: 4, speed: 6, flySpeedFeet: 50, flyManeuverability: FlyManeuverability.Average, // MM p.184: 30 ft., fly 50 ft. (average)
             breathDesc: "Breath Weapon (10-ft. cone of scalding steam, 1d4 fire damage, Ref DC 12 half; also -4 to AC from drenching for 3 rounds)",
             spellLikeDesc: "Spell-like: Blur 1/hr (self), Rainstorm 1/day (drench fires, create difficult terrain in 20-ft. radius)",
             fastHealingDesc: "Fast Healing 2 (in boiling water or steam)",
@@ -350,7 +352,7 @@ public static partial class NPCDatabase
         Register(MephitBase(
             "water_mephit", "Water Mephit",
             str: 14, dex: 10, con: 13, wis: 11, intel: 6, cha: 15,
-            naturalArmor: 5, speed: 6,
+            naturalArmor: 5, speed: 6, flySpeedFeet: 40, flyManeuverability: FlyManeuverability.Average, // MM p.185: 30 ft., fly 40 ft. (average)
             breathDesc: "Breath Weapon (15-ft. cone of caustic liquid, 1d8 acid damage, Ref DC 13 half, usable every 1d4 rds)",
             spellLikeDesc: "Spell-like: Acid Arrow 1/hr (ranged touch, 2d4 acid), Stinking Cloud 1/day (DC 15)",
             fastHealingDesc: "Fast Healing 2 (in contact with water or in rainy conditions)",
@@ -480,7 +482,9 @@ public static partial class NPCDatabase
             IsTallCreature = true,
             STR = 20, DEX = 15, CON = 19, WIS = 12, INT = 7, CHA = 9,
             NaturalArmorBonus = 6,
-            BaseSpeed = 6, // 30 ft, fly 50 ft (clumsy)
+            BaseSpeed = 6, // MM p.179: 30 ft., fly 50 ft. (clumsy)
+            FlySpeedFeet = 50,
+            FlyManeuverability = FlyManeuverability.Clumsy,
             BaseHitDieHP = 57,
             BAB = 6,
             HasScent = true,
@@ -489,7 +493,7 @@ public static partial class NPCDatabase
                 new NaturalAttackDefinition { Name = "Claw", DamageDice = 4, DamageCount = 2, Count = 2, BonusDamageSource = DamageBonusSource.Strength, Range = 2, IsPrimary = true },
                 new NaturalAttackDefinition { Name = "Bite", DamageDice = 8, DamageCount = 1, Count = 1, BonusDamageSource = DamageBonusSource.StrengthHalf, Range = 2, IsPrimary = false }
             },
-            CreatureTags = new List<string> { "Magical Beast", "Fly50", "Darkvision60", "MM35" },
+            CreatureTags = new List<string> { "Magical Beast", "Darkvision60", "MM35" },
             Feats = new List<string> { "Flyby Attack", "Multiattack", "Track", "Weapon Focus (spikes)" },
             SpecialAbilities = new List<string> { "Spikes (Ex): 6 spikes, 180 ft. ranged, 1d8+2 each (24 spikes, regrow 1d4/day)", "Flight: 50 ft. (clumsy)", "Scent", "Darkvision 60 ft.", "Low-light vision" },
             AIBehavior = NPCAIBehavior.RangedKiter,

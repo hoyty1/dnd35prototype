@@ -89,9 +89,11 @@ public static partial class NPCDatabase
             {
                 new NaturalAttackDefinition { Name = "Claws", DamageDice = 2, DamageCount = 1, Count = 1, BonusDamageSource = DamageBonusSource.Strength, Range = 1, IsPrimary = true }
             },
-            BaseSpeed = 2,
+            BaseSpeed = 2, // MM p.278: 10 ft., fly 40 ft. (average)
+            FlySpeedFeet = 40,
+            FlyManeuverability = FlyManeuverability.Average,
             BaseHitDieHP = 1,
-            CreatureTags = new List<string> { "Animal", "MM35", "Fly" },
+            CreatureTags = new List<string> { "Animal", "MM35" },
             Feats = new List<string> { "Alertness", "Weapon Finesse" }, // MM p.278: Alertness, Weapon Finesse (bonus)
             SpecialAbilities = new List<string> { "Low-light vision", "Fly 40 ft (average)", "Skills: Listen +5, Spot +7" },
             AIProfileArchetype = NPCAIProfileArchetype.Animal,

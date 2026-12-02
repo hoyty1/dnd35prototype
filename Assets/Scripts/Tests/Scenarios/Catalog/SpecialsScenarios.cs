@@ -29,12 +29,14 @@ namespace Tests.Scenarios
     /// <item>brass wyrmling (AI-008; steps 10-11): no AI routine uses its sleep gas.</item>
     /// <item>fire mephits (CRE-017; step 10): no breath weapon configured.</item>
     /// <item>barghest (CRE-017; step 17): nothing to cast, its spell-like abilities are text.</item>
-    /// <item>lantern archons, manticore (GRID-027; step 2): no fly speed exists.</item>
+    /// <item>lantern archons, manticore (GRID-027): no fly speed existed until step 2, which turned both pins by hand into
+    /// plain expectations of the MM's fly speed and maneuverability (60 ft. perfect with no land speed; 50 ft. clumsy beside
+    /// 30 ft. on land), of the flight rule (AerialMovementRules.IsFlying) and of the movement budget in the fly mode. The
+    /// group still names GRID-027, which stays open for elevation (steps 3-8).</item>
     /// </list>
-    /// <para>Three pins watch a member the plan names and no code has yet (reflection, by name): the gorgon's reads the
-    /// public members of BreathWeaponDefinition for one whose name contains "Effect" (plan: FailedSaveEffect), and the two
-    /// fliers' read CharacterStats for "FlySpeedFeet". A step that names its member differently flips the pin by hand
-    /// (the plan's steps 2 and 10 say so). The behir's and the wyrmling's pins find a breath by the combat log line
+    /// <para>One pin watches a member the plan names and no code has yet (reflection, by name): the gorgon's reads the
+    /// public members of BreathWeaponDefinition for one whose name contains "Effect" (plan: FailedSaveEffect). A step that
+    /// names its member differently flips the pin by hand (the plan's step 10 says so). The behir's and the wyrmling's pins find a breath by the combat log line
     /// (<see cref="BreathLine"/>), which a reworded line would hide, so every pin also requires that the job holds no
     /// special mark of its ability's kind (TraceView.Specials; SpecialTrace.Mark): the step that builds the ability adds
     /// its marks for the soak's columns, and the pin then fails whatever the member or the log line is called.</para>
@@ -46,9 +48,6 @@ namespace Tests.Scenarios
     {
         /// <summary>The breath weapon line of the combat log (GameManager.NPCExecuteBreathWeaponForAI), any breather.</summary>
         private const string BreathLine = @"unleashes a \d+-ft (cone|line) of";
-
-        /// <summary>The member a fly speed is planned under (docs/designs/mm_specials_batch16.md, DC6 and step 2).</summary>
-        private const string FlySpeedMember = "FlySpeedFeet";
 
         /// <summary>What a job generated: the spawn id of each actor key (the spawn ids are per job) and the generated info the facts go into.</summary>
         private sealed class JobData
@@ -81,6 +80,8 @@ namespace Tests.Scenarios
             public Func<TraceView, ExpectResult> Configured;
             public string KnownName;
             public Func<TraceView, ExpectResult> Known;
+            /// <summary>The step that closed the group's behaviour turned its pin into a plain expectation of the rule.</summary>
+            public bool KnownIsRule;
             /// <summary>The party is immune to fire (the brass wyrmling's fire line is then worth nothing).</summary>
             public bool FireImmuneParty;
         }
@@ -135,7 +136,7 @@ namespace Tests.Scenarios
                 string detail = "alive " + alive + ", " + acted + " took a turn";
                 return alive == count + " of " + count && v.TurnsOf("e1").Count > 0 ? ExpectResult.Pass(detail) : ExpectResult.Fail(detail);
             });
-            return b.ExpectKnown(g.Issue, pin.KnownName, pin.Known).Build();
+            return (pin.KnownIsRule ? b.Expect(pin.KnownName, pin.Known) : b.ExpectKnown(g.Issue, pin.KnownName, pin.Known)).Build();
         }
 
         // ── The groups' pins ────────────────────────────────────────────────────────────────────────────
@@ -239,8 +240,10 @@ namespace Tests.Scenarios
                         MinCount = 1, MaxCount = 3, RulesRef = "MM p.16-17",
                         ConfiguredName = "The row spawns lantern archons, whose entry names the 60-ft. perfect flight (MM p.16)",
                         Configured = v => FactIs(v, "flyText", FactOf(v, "count") + " of " + FactOf(v, "count")),
-                        KnownName = "Today flight is not modelled: the archon's 60-ft. fly speed is its walking speed (12 squares) and no fly speed exists (GRID-027)",
-                        Known = v => FactIs(v, "baseSpeed", "12").And(FactIs(v, "flySpeedMember", "none")).And(NoMarks(v, SpecialTrace.FlightMove)),
+                        KnownIsRule = true,
+                        KnownName = "Every archon flies at 60 ft. (perfect) with no land speed, so it moves 12 squares in the fly mode, and keeps no Fly tag (MM p.16; batch 16 step 2)",
+                        Known = v => FactIs(v, "baseSpeed", "0").And(FactIs(v, "flySpeed", "60|Perfect")).And(FactIs(v, "flying", FactOf(v, "count") + " of " + FactOf(v, "count")))
+                            .And(FactIs(v, "moveRange", "12")).And(FactIs(v, "flyTag", "none")),
                     };
                 case "manticore":
                     return new Pin
@@ -248,9 +251,10 @@ namespace Tests.Scenarios
                         RulesRef = "MM p.179",
                         ConfiguredName = "The manticore has Flyby Attack and its entry names the 50-ft. clumsy flight (MM p.179)",
                         Configured = v => FactIs(v, "flyby", "1 of 1").And(FactIs(v, "flyText", "1 of 1")),
-                        KnownName = "Today flight is not modelled: the manticore has its land speed (6 squares) only, a 'Fly50' tag nothing reads, and no fly speed exists (GRID-027)",
-                        Known = v => FactIs(v, "baseSpeed", "6").And(FactIs(v, "flyTag", "Fly50")).And(FactIs(v, "flySpeedMember", "none"))
-                            .And(NoMarks(v, SpecialTrace.FlightMove)),
+                        KnownIsRule = true,
+                        KnownName = "The manticore walks 30 ft. and flies 50 ft. (clumsy); it moves in its faster mode, flying 10 squares (MM p.179; DR7, batch 16 step 2)",
+                        Known = v => FactIs(v, "baseSpeed", "6").And(FactIs(v, "flySpeed", "50|Clumsy")).And(FactIs(v, "flying", "1 of 1"))
+                            .And(FactIs(v, "moveRange", "10")).And(FactIs(v, "flyTag", "none")),
                     };
                 default:
                     throw new ArgumentException("no pin for specials group '" + g.Slug + "'");
@@ -372,8 +376,9 @@ namespace Tests.Scenarios
         /// The scenario's OnSetup (after the spawn and the tweaks, before the trace and the fight): writes what the spawn
         /// configured on every generated creature into the job's generated info as "facts", which the trace's "generated"
         /// event then carries: ids, how many are alive and the first one's hit points, the first creature's aura, breath and
-        /// secondary breath, how many have a stench, a breath weapon, a castable spell, the feat Flyby Attack, their speed
-        /// and Fly tag, the entry's text lines, and whether the planned members exist.
+        /// secondary breath, how many have a stench, a breath weapon, a castable spell, the feat Flyby Attack, their land
+        /// speed, Fly tag, fly speed and maneuverability, how many fly and their movement budget (batch 16 step 2), the
+        /// entry's text lines, and whether the planned member exists.
         /// </summary>
         private static void RecordFacts(ScenarioContext ctx)
         {
@@ -383,8 +388,8 @@ namespace Tests.Scenarios
             job.Info.Set("facts", facts);
             Dictionary<string, string> keyToSpawn = job.KeyToSpawn;
             var ids = new List<string>();
-            int count = 0, alive = 0, stench = 0, withBreath = 0, castable = 0, flyby = 0, breathText = 0, flyText = 0, spLines = 0;
-            string stenchData = null, baseSpeed = null, flyTag = null;
+            int count = 0, alive = 0, stench = 0, withBreath = 0, castable = 0, flyby = 0, breathText = 0, flyText = 0, spLines = 0, flying = 0;
+            string stenchData = null, baseSpeed = null, flyTag = null, flySpeed = null, moveRange = null;
             foreach (KeyValuePair<string, string> kv in keyToSpawn.OrderBy(kv => kv.Key.Length).ThenBy(kv => kv.Key, StringComparer.Ordinal))
             {
                 CharacterController c = ctx.Get(kv.Key);
@@ -415,7 +420,13 @@ namespace Tests.Scenarios
                 string speed = c.Stats.BaseSpeed.ToString();
                 baseSpeed = baseSpeed == null || baseSpeed == speed ? speed : "mixed";
                 string tag = c.Stats.CreatureTags != null ? c.Stats.CreatureTags.FirstOrDefault(t => t.StartsWith("Fly", StringComparison.Ordinal)) : null;
-                flyTag = flyTag ?? tag ?? "none";
+                flyTag = flyTag == null || flyTag == "none" ? tag ?? "none" : flyTag;
+                string fly = c.Stats.FlySpeedFeet + "|" + c.Stats.FlyManeuverability;
+                flySpeed = flySpeed == null || flySpeed == fly ? fly : "mixed";
+                string range = c.Stats.MoveRange.ToString();
+                moveRange = moveRange == null || moveRange == range ? range : "mixed";
+                if (AerialMovementRules.IsFlying(c))
+                    flying++;
 
                 if (count > 1)
                     continue;
@@ -446,9 +457,12 @@ namespace Tests.Scenarios
             Fact(facts, "spLines", spLines);
             Fact(facts, "baseSpeed", baseSpeed ?? "none");
             Fact(facts, "flyTag", flyTag ?? "none");
-            // The members the plan names and no code has yet (the gorgon's and the fliers' pins).
+            // The fly speed and maneuverability, how many fly and the movement budget (batch 16 step 2).
+            Fact(facts, "flySpeed", flySpeed ?? "none");
+            Fact(facts, "flying", flying + " of " + count);
+            Fact(facts, "moveRange", moveRange ?? "none");
+            // The member the plan names and no code has yet (the gorgon's pin).
             Fact(facts, "breathEffectMember", MemberNamed(typeof(BreathWeaponDefinition), n => n.Contains("Effect")));
-            Fact(facts, "flySpeedMember", MemberNamed(typeof(CharacterStats), n => n == FlySpeedMember));
         }
 
         /// <summary>The first public instance field or property of <paramref name="type"/> whose name passes <paramref name="test"/>, or "none".</summary>

@@ -78,11 +78,14 @@ public static partial class NPCDatabase
                     IsPrimary = true
                 }
             },
-            BaseSpeed = 4, // 20 ft (fly 60 ft tracked via tag)
+            BaseSpeed = 4, // MM p.114: 20 ft., fly 60 ft. (perfect)
+            FlySpeedFeet = 60,
+            FlyManeuverability = FlyManeuverability.Perfect,
+            FliesWithoutWings = true,
             BaseHitDieHP = 45,
             BAB = 7,
             SpellResistance = 0,
-            CreatureTags = new List<string> { "Outsider", "Air", "Extraplanar", "Summoned", "Fly60", "Darkvision60", "MM35" },
+            CreatureTags = new List<string> { "Outsider", "Air", "Extraplanar", "Summoned", "Darkvision60", "MM35" },
             Feats = new List<string> { "Combat Casting", "Combat Reflexes", "Dodge", "Improved Initiative" },
             SpecialAbilities = new List<string>
             {
@@ -136,7 +139,9 @@ public static partial class NPCDatabase
                 new NaturalAttackDefinition { Name = "Bite", DamageDice = 6, DamageCount = 1, Count = 1, BonusDamageSource = DamageBonusSource.StrengthHalf, Range = 1, IsPrimary = false },
                 new NaturalAttackDefinition { Name = "Gore", DamageDice = 6, DamageCount = 1, Count = 1, BonusDamageSource = DamageBonusSource.StrengthHalf, Range = 1, IsPrimary = false }
             },
-            BaseSpeed = 8, // 40 ft, fly 60 ft (average)
+            BaseSpeed = 8, // MM p.113: 40 ft., fly 60 ft. (average)
+            FlySpeedFeet = 60,
+            FlyManeuverability = FlyManeuverability.Average,
             BaseHitDieHP = 37,
             DamageReductionAmount = 10,
             DamageReductionBypass = DamageBypassTag.Magic,
@@ -399,9 +404,11 @@ public static partial class NPCDatabase
                 new NaturalAttackDefinition { Name = "Claw", DamageDice = 6, DamageCount = 1, Count = 2, BonusDamageSource = DamageBonusSource.Strength, Range = 1, IsPrimary = true },
                 new NaturalAttackDefinition { Name = "Bite", DamageDice = 6, DamageCount = 1, Count = 1, BonusDamageSource = DamageBonusSource.StrengthHalf, Range = 1, IsPrimary = false }
             },
-            BaseSpeed = 2, // 10 ft. land, fly 70 ft. (average)
+            BaseSpeed = 2, // MM p.205: 10 ft., fly 70 ft. (average)
+            FlySpeedFeet = 70,
+            FlyManeuverability = FlyManeuverability.Average,
             BaseHitDieHP = 26, // 4d10+4
-            CreatureTags = new List<string> { "Magical Beast", "MM35", "Fly" },
+            CreatureTags = new List<string> { "Magical Beast", "MM35" },
             Feats = new List<string> { "Alertness", "Wingover" },
             SpecialAbilities = new List<string>
             {
@@ -446,11 +453,13 @@ public static partial class NPCDatabase
             {
                 new NaturalAttackDefinition { Name = "Sting", DamageDice = 6, DamageCount = 1, Count = 1, BonusDamageSource = DamageBonusSource.StrengthOneAndHalf, Range = 1, IsPrimary = true, PoisonOnHitId = "giant_wasp_poison" }
             },
-            BaseSpeed = 4, // 20 ft., fly 60 ft. (good)
+            BaseSpeed = 4, // MM p.285: 20 ft., fly 60 ft. (good)
+            FlySpeedFeet = 60,
+            FlyManeuverability = FlyManeuverability.Good,
             BaseHitDieHP = 32, // 5d8+10
             IsMindless = true,
             Immunities = ImmunityPresets.MindlessImmunities(),
-            CreatureTags = new List<string> { "Vermin", "MM35", "Fly" },
+            CreatureTags = new List<string> { "Vermin", "MM35" },
             SpecialAbilities = new List<string>
             {
                 "Poison (Fort DC 18; initial 1d6 Dex; secondary 1d6 Dex)",
@@ -494,13 +503,15 @@ public static partial class NPCDatabase
                 new NaturalAttackDefinition { Name = "Claws", DamageDice = 8, DamageCount = 1, Count = 2, BonusDamageSource = DamageBonusSource.Strength, Range = 1, IsPrimary = true },
                 new NaturalAttackDefinition { Name = "Bite", DamageDice = 6, DamageCount = 1, Count = 1, BonusDamageSource = DamageBonusSource.StrengthHalf, Range = 1, IsPrimary = false }
             },
-            BaseSpeed = 4, // 20 ft., fly 40 ft. (poor)
+            BaseSpeed = 4, // MM p.285: 20 ft., fly 40 ft. (poor)
+            FlySpeedFeet = 40,
+            FlyManeuverability = FlyManeuverability.Poor,
             BaseHitDieHP = 30, // 4d8+12
             IsMindless = true,
             HasImprovedGrab = true,
             ImprovedGrabTriggerAttackName = "Claws",
             Immunities = ImmunityPresets.MindlessImmunities(),
-            CreatureTags = new List<string> { "Vermin", "MM35", "Fly" },
+            CreatureTags = new List<string> { "Vermin", "MM35" },
             SpecialAbilities = new List<string>
             {
                 "Improved Grab (claw attacks)",
@@ -947,7 +958,10 @@ public static partial class NPCDatabase
             STR = CharacterStats.NO_SCORE, DEX = 16, CON = CharacterStats.NO_SCORE, WIS = 12, INT = 6, CHA = 14,
             NaturalArmorBonus = 0,
             IsIncorporeal = true,
-            BaseSpeed = 8, // Fly 40 ft (good)
+            BaseSpeed = 0, // MM p.221: no land speed, fly 40 ft. (good)
+            FlySpeedFeet = 40,
+            FlyManeuverability = FlyManeuverability.Good,
+            FliesWithoutWings = true,
             BaseHitDieHP = 58,
             BAB = 4,
             NaturalAttacks = new List<NaturalAttackDefinition>
@@ -1147,14 +1161,17 @@ public static partial class NPCDatabase
             IsTallCreature = true,
             STR = 10, DEX = 14, CON = 16, WIS = 15, INT = 15, CHA = 13,
             NaturalArmorBonus = 7,
-            BaseSpeed = 1, // 5 ft, fly 20 ft (good)
+            BaseSpeed = 1, // MM p.26: 5 ft., fly 20 ft. (good)
+            FlySpeedFeet = 20,
+            FlyManeuverability = FlyManeuverability.Good,
+            FliesWithoutWings = true,
             BaseHitDieHP = 45,
             BAB = 4,
             NaturalAttacks = new List<NaturalAttackDefinition>
             {
                 new NaturalAttackDefinition { Name = "Bite", DamageDice = 6, DamageCount = 1, Count = 1, BonusDamageSource = DamageBonusSource.Strength, Range = 1, IsPrimary = true }
             },
-            CreatureTags = new List<string> { "Aberration", "Fly", "MM35" },
+            CreatureTags = new List<string> { "Aberration", "MM35" },
             Feats = new List<string> { "Alertness", "Flyby Attack", "Iron Will" },
             SpecialAbilities = new List<string> { "Eye Rays (Su): 6 eye stalks—sleep, inflict moderate wounds, dispel magic, scorching ray, paralysis, exhaustion", "Stunning Gaze (Su): 30 ft, DC 16 Will or stunned 1 round", "All-Around Vision: +4 Spot, cannot be flanked", "Fly 20 ft (good)", "Darkvision 60 ft." },
             AIBehavior = NPCAIBehavior.Ranged,
@@ -1282,7 +1299,10 @@ public static partial class NPCDatabase
             IsTallCreature = true,
             STR = 16, DEX = 14, CON = CharacterStats.NO_SCORE, WIS = 14, INT = 12, CHA = 16,
             NaturalArmorBonus = 0,
-            BaseSpeed = 6, // Fly 30 ft (perfect)
+            BaseSpeed = 6, // MM p.117: 30 ft., fly 30 ft. (perfect)
+            FlySpeedFeet = 30,
+            FlyManeuverability = FlyManeuverability.Perfect,
+            FliesWithoutWings = true,
             BaseHitDieHP = 32,
             BAB = 5,
             NaturalAttacks = new List<NaturalAttackDefinition>

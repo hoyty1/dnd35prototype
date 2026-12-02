@@ -16,6 +16,8 @@ public sealed class AlterSelfState
     public List<NaturalAttackDefinition> NaturalAttacks;
     public SizeCategory BaseSize;
     public int BaseSpeed;
+    public int FlySpeedFeet;
+    public FlyManeuverability FlyManeuverability;
     public bool IsTallCreature;
     public bool IsQuadruped;
     public bool IsExceptionallyStable;
@@ -360,6 +362,8 @@ public static class AlterSelfRules
             NaturalAttacks = CloneAttacks(stats.NaturalAttacks),
             BaseSize = stats.BaseSizeCategory,
             BaseSpeed = stats.BaseSpeed,
+            FlySpeedFeet = stats.FlySpeedFeet,
+            FlyManeuverability = stats.FlyManeuverability,
             IsTallCreature = stats.IsTallCreature,
             IsQuadruped = stats.IsQuadruped,
             IsExceptionallyStable = stats.IsExceptionallyStable
@@ -368,6 +372,9 @@ public static class AlterSelfRules
         stats.NaturalArmorBonus = form.NaturalArmorBonus;
         stats.SetNaturalAttacks(NaturalWeaponsOf(form));
         stats.BaseSpeed = FormLandSpeedSquares(form);
+        // Flight with wings, at most 120 ft. (PHB p.197; batch 16 step 2): the form's fly speed and maneuverability.
+        stats.FlySpeedFeet = AerialMovementRules.FormFlySpeedFeet(form);
+        stats.FlyManeuverability = stats.FlySpeedFeet > 0 ? form.FlyManeuverability : FlyManeuverability.None;
         stats.IsTallCreature = form.IsTallCreature;
         stats.IsQuadruped = form.IsQuadruped;
         stats.IsExceptionallyStable = form.IsExceptionallyStable;
@@ -403,6 +410,8 @@ public static class AlterSelfRules
         stats.NaturalArmorBonus = state.NaturalArmorBonus;
         stats.SetNaturalAttacks(state.NaturalAttacks);
         stats.BaseSpeed = state.BaseSpeed;
+        stats.FlySpeedFeet = state.FlySpeedFeet;
+        stats.FlyManeuverability = state.FlyManeuverability;
         stats.IsTallCreature = state.IsTallCreature;
         stats.IsQuadruped = state.IsQuadruped;
         stats.IsExceptionallyStable = state.IsExceptionallyStable;
@@ -454,6 +463,8 @@ public static class AlterSelfRules
         CharacterStats stats = actor.Stats;
         var sb = new StringBuilder();
         sb.Append($"{stats.CharacterName} takes the form of a {state.FormName}: {stats.CurrentSizeCategory}, natural armor +{stats.NaturalArmorBonus}, AC {stats.ArmorClass}, speed {stats.BaseSpeed * 5} ft");
+        if (stats.FlySpeedFeet > 0)
+            sb.Append(", " + AerialMovementRules.Describe(stats.FlySpeedFeet, stats.FlyManeuverability));
         if (stats.NaturalAttacks != null && stats.NaturalAttacks.Count > 0)
         {
             var names = new List<string>();

@@ -117,12 +117,12 @@ public static class ZombieTemplate
 
         // ── Speed: reduce by 10 ft (minimum 20 ft / 4 squares) ──
         // Zombies are slow. If base speed was in squares (5ft each), subtract 2 squares.
-        zombie.BaseSpeed = Mathf.Max(4, baseCreature.BaseSpeed - 2);
+        zombie.BaseSpeed = baseCreature.BaseSpeed <= 0 ? 0 : Mathf.Max(4, baseCreature.BaseSpeed - 2); // no land speed stays none (MM p.265)
 
-        // ── Flight: becomes clumsy ──
-        // If creature had flight, it's reduced to clumsy maneuverability.
-        // For the prototype, we'll note this in tags but keep flight capability.
-        // (The prototype doesn't track flight maneuverability in detail.)
+        // ── Flight: a zombie of a flier keeps its fly speed, its maneuverability drops to clumsy (MM p.265; batch 16
+        // step 2, GRID-027) ──
+        if (zombie.FlySpeedFeet > 0)
+            zombie.FlyManeuverability = FlyManeuverability.Clumsy;
 
         // ── Natural Attacks ──
         // Keep existing natural weapons but strip all on-hit special effects

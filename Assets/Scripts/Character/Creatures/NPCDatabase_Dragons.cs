@@ -129,6 +129,8 @@ public static partial class NPCDatabase
         if (frightfulPresence != null)
             description += $" Frightful Presence DC {frightfulPresence.SaveDC}.";
 
+        int flySpeedFeet = DragonData.GetFlySpeedFeet(template.Type, age, out FlyManeuverability flyManeuverability);
+
         // --- Build the NPCDefinition ---
         NPCDefinition def = new NPCDefinition
         {
@@ -156,7 +158,10 @@ public static partial class NPCDatabase
             WIS = stats.WIS,
             CHA = stats.CHA,
             BAB = stats.BAB,
-            BaseSpeed = stats.BaseSpeed,
+            // The colour's land speed and the colour and age's fly speed (MM p.70-87; batch 16 step 2, GRID-027).
+            BaseSpeed = DragonData.GetLandSpeedSquares(template.Type),
+            FlySpeedFeet = flySpeedFeet,
+            FlyManeuverability = flyManeuverability,
             BaseHitDieHP = stats.BaseHP,
             NaturalAttacks = attacks,
             BreathWeapon = breathWeapon,

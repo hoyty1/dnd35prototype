@@ -324,7 +324,9 @@ public static partial class NPCDatabase
             IsTallCreature = false,
             STR = 10, DEX = 13, CON = 12, WIS = 12, INT = 5, CHA = 8,
             NaturalArmorBonus = 0,
-            BaseSpeed = 6, // Fly 30 ft (good) — no land speed
+            BaseSpeed = 0, // MM p.254: no land speed, fly 30 ft. (good)
+            FlySpeedFeet = 30,
+            FlyManeuverability = FlyManeuverability.Good,
             BaseHitDieHP = 5,
             BAB = 1,
             AuraAbility = new AuraAbilityDefinition
@@ -340,7 +342,7 @@ public static partial class NPCDatabase
             {
                 new NaturalAttackDefinition { Name = "Bite", DamageDice = 4, DamageCount = 1, Count = 1, BonusDamageSource = DamageBonusSource.None, Range = 1, IsPrimary = true }
             },
-            CreatureTags = new List<string> { "Outsider", "Evil", "Extraplanar", "Fly30", "Darkvision60", "MM35" },
+            CreatureTags = new List<string> { "Outsider", "Evil", "Extraplanar", "Darkvision60", "MM35" },
             Feats = new List<string> { "Weapon Finesse" },
             SpecialAbilities = new List<string> { "Shriek (Su): 60 ft., Fort DC 12 or paralyzed 2d4 rounds", "Kiss (Su): transforms paralyzed victim into vargouille over 1d6 hours (remove disease stops)", "Poison (Ex): bite, DC 12 Fort, 1d2 Str/1d2 Str", "Flight only (no land speed)", "Darkvision 60 ft." },
             AIProfileArchetype = NPCAIProfileArchetype.Animal,

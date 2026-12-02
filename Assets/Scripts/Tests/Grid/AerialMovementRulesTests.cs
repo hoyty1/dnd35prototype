@@ -1,0 +1,440 @@
+using System.Collections.Generic;
+using System.Text.RegularExpressions;
+using DND35e.Identifiers;
+using UnityEngine;
+
+namespace Tests.Grid
+{
+/// <summary>
+/// Flight as a movement mode (batch 16 step 2, docs/designs/mm_specials_batch16.md: rule R10, delegated RAW reading DR7,
+/// design choice DC6; GRID-027, CRE-240, CRE-211, CMB-111):
+/// - the data: every flier's land speed, fly speed and maneuverability match its MM entry (F18's in-scope fliers, the
+///   summoned birds, bats, wasps, archons and air elementals, the mephits and the young dragons by colour and age); no
+///   definition keeps a "Fly"/"FlyNN" tag; a fly speed always has a maneuverability and none without one;
+/// - the templates: a winged skeleton loses its fly speed (MM p.225), a zombie flies clumsy (MM p.265), and a
+///   celestial or fiendish summon keeps its base creature's flight;
+/// - the rule (AerialMovementRules): a creature with a fly speed flies while it carries a light load (MM p.312) and is
+///   neither prone nor helpless, and moves in its faster mode, flight on a tie (DR7); the janni walks;
+/// - the one speed accessor (CharacterStats.SpeedFeetFor, EffectiveSpeedFeet, MoveRange): Haste adds to the fly speed
+///   (PHB p.239), Longstrider-type land enhancements do not, medium armor slows a fly speed (MM p.116 janni);
+/// - a flier loses the stability bonus (PHB p.15; CMB-111) and ignores difficult terrain (PHB p.148);
+/// - a spawned flier gets its definition's fly speed (GameManager.InitializeNPCFromDefinition).
+/// The data checks run in either mode; the controller checks need Play mode (CharacterController.Init needs Awake, TST-009).
+/// </summary>
+public static class AerialMovementRulesTests
+{
+    private static int _passed;
+    private static int _failed;
+    private static readonly List<CharacterController> _created = new List<CharacterController>();
+    private static readonly Vector2Int SpawnPos = new Vector2Int(-72, -72);
+
+    /// <summary>id: land squares, fly feet, maneuverability, MM page (printed). Re-read from the MM on 2026-12-02.</summary>
+    private static readonly (string id, int land, int fly, FlyManeuverability man, int page)[] MonsterManualFliers =
+    {
+        ("allip", 0, 30, FlyManeuverability.Perfect, 10),
+        ("arrowhawk_juvenile", 0, 60, FlyManeuverability.Perfect, 19),
+        ("bat_swarm", 1, 40, FlyManeuverability.Good, 237),
+        ("giant_bee", 4, 80, FlyManeuverability.Good, 284),
+        ("bralani", 8, 100, FlyManeuverability.Perfect, 93),
+        ("beholder", 1, 20, FlyManeuverability.Good, 26),
+        ("cloaker", 2, 40, FlyManeuverability.Average, 36),
+        ("cockatrice", 4, 60, FlyManeuverability.Poor, 37),
+        ("chimera", 6, 50, FlyManeuverability.Poor, 34),
+        ("dire_bat", 4, 40, FlyManeuverability.Good, 62),
+        ("djinni", 4, 60, FlyManeuverability.Perfect, 114),
+        ("darkmantle", 4, 30, FlyManeuverability.Poor, 38),
+        ("eagle", 2, 80, FlyManeuverability.Average, 272),
+        ("giant_eagle", 2, 80, FlyManeuverability.Average, 93),
+        ("small_air_elemental", 0, 100, FlyManeuverability.Perfect, 96),
+        ("medium_air_elemental", 0, 100, FlyManeuverability.Perfect, 96),
+        ("efreeti", 4, 40, FlyManeuverability.Perfect, 115),
+        ("erinyes", 6, 50, FlyManeuverability.Good, 54),
+        ("noble_djinni", 4, 60, FlyManeuverability.Perfect, 114),
+        ("gargoyle", 8, 60, FlyManeuverability.Average, 113),
+        ("giant_owl", 2, 70, FlyManeuverability.Average, 205),
+        ("giant_wasp", 4, 60, FlyManeuverability.Good, 285),
+        ("giant_praying_mantis", 4, 40, FlyManeuverability.Poor, 285),
+        ("greater_shadow", 0, 40, FlyManeuverability.Good, 221),
+        ("gauth", 1, 20, FlyManeuverability.Good, 26),
+        ("ghost", 6, 30, FlyManeuverability.Perfect, 117),
+        ("hawk", 2, 60, FlyManeuverability.Average, 273),
+        ("hippogriff", 10, 100, FlyManeuverability.Average, 152),
+        ("harpy", 4, 80, FlyManeuverability.Average, 151),
+        ("hellwasp_swarm", 1, 40, FlyManeuverability.Good, 238),
+        ("imp", 4, 50, FlyManeuverability.Perfect, 56),
+        ("invisible_stalker", 6, 30, FlyManeuverability.Perfect, 160),
+        ("janni", 6, 20, FlyManeuverability.Perfect, 116),
+        ("lantern_archon", 0, 60, FlyManeuverability.Perfect, 16),
+        ("locust_swarm", 2, 30, FlyManeuverability.Poor, 239),
+        ("manticore", 6, 50, FlyManeuverability.Clumsy, 179),
+        ("owl", 2, 40, FlyManeuverability.Average, 277),
+        ("ogre_mage", 8, 40, FlyManeuverability.Good, 200),
+        ("quasit", 4, 50, FlyManeuverability.Perfect, 46),
+        ("raven", 2, 40, FlyManeuverability.Average, 278),
+        ("shadow", 0, 40, FlyManeuverability.Good, 221),
+        ("stirge", 2, 40, FlyManeuverability.Average, 236),
+        ("spectre", 8, 80, FlyManeuverability.Perfect, 232),
+        ("succubus", 6, 50, FlyManeuverability.Average, 47),
+        ("vargouille", 0, 30, FlyManeuverability.Good, 254),
+        ("wraith", 0, 60, FlyManeuverability.Good, 258),
+        ("will_o_wisp", 0, 50, FlyManeuverability.Perfect, 255),
+        ("wyvern", 4, 60, FlyManeuverability.Poor, 259),
+        ("yeth_hound", 8, 60, FlyManeuverability.Good, 260),
+        ("nightmare", 8, 90, FlyManeuverability.Good, 194),
+        ("air_mephit", 6, 60, FlyManeuverability.Perfect, 181),
+        ("dust_mephit", 6, 50, FlyManeuverability.Perfect, 181),
+        ("earth_mephit", 6, 40, FlyManeuverability.Average, 182),
+        ("fire_mephit", 6, 50, FlyManeuverability.Average, 182),
+        ("ice_mephit", 6, 50, FlyManeuverability.Perfect, 182),
+        ("magma_mephit", 6, 50, FlyManeuverability.Average, 183),
+        ("ooze_mephit", 6, 40, FlyManeuverability.Average, 183),
+        ("salt_mephit", 6, 40, FlyManeuverability.Average, 184),
+        ("steam_mephit", 6, 50, FlyManeuverability.Average, 184),
+        ("water_mephit", 6, 40, FlyManeuverability.Average, 185),
+        // The young dragons (MM p.70-87 age tables; CRE-261, CRE-263 speed parts).
+        ("dragon_brass_wyrmling", 12, 150, FlyManeuverability.Average, 80),
+        ("dragon_white_young", 12, 200, FlyManeuverability.Poor, 78),
+        ("dragon_copper_young", 8, 150, FlyManeuverability.Poor, 83),
+        ("dragon_green_wyrmling", 8, 100, FlyManeuverability.Average, 74),
+        ("dragon_red_wyrmling", 8, 150, FlyManeuverability.Poor, 76),
+        ("dragon_gold_adult", 12, 200, FlyManeuverability.Poor, 85),
+        ("dragon_black_very_young", 12, 100, FlyManeuverability.Average, 71),
+        ("dragon_black_young", 12, 150, FlyManeuverability.Poor, 71),
+    };
+
+    public static void RunAll()
+    {
+        _passed = 0;
+        _failed = 0;
+
+        Debug.Log("========== AERIAL MOVEMENT RULES TESTS ==========");
+
+        try
+        {
+            TestMonsterManualData();
+            TestNoFlyTagsAndConsistentData();
+            TestDragonTables();
+            TestTemplates();
+            TestDescribe();
+            if (Application.isPlaying && GameManager.Instance != null)
+            {
+                TestIsFlyingByLoadAndState();
+                TestFasterModeAndTie();
+                TestSpeedAccessor();
+                TestStabilityAndTerrain();
+                TestSpawnedFlier();
+            }
+            else
+            {
+                Debug.Log("  [SKIP] The controller checks need Play mode with a scene GameManager (TST-009).");
+            }
+        }
+        finally
+        {
+            foreach (CharacterController c in _created)
+            {
+                if (c == null)
+                    continue;
+                GameManager gm = GameManager.Instance;
+                if (gm != null && gm.Grid != null)
+                    gm.Grid.ClearCreatureOccupancy(c);
+                Object.DestroyImmediate(c.gameObject);
+            }
+            _created.Clear();
+        }
+
+        Debug.Log($"========== Aerial Movement Rules Results: {_passed} passed, {_failed} failed ==========");
+    }
+
+    private static void Assert(bool condition, string testName)
+    {
+        if (condition)
+        {
+            _passed++;
+            Debug.Log($"  [PASS] {testName}");
+        }
+        else
+        {
+            _failed++;
+            Debug.LogError($"  [FAIL] {testName}");
+        }
+    }
+
+    // ── Data ──────────────────────────────────────────────────────────────────────────────────────────────────────
+
+    private static void TestMonsterManualData()
+    {
+        foreach (var row in MonsterManualFliers)
+        {
+            NPCDefinition def = NPCDatabase.Get(row.id);
+            if (def == null)
+            {
+                Assert(false, $"{row.id} exists in NPCDatabase");
+                continue;
+            }
+            Assert(def.BaseSpeed == row.land && def.FlySpeedFeet == row.fly && def.FlyManeuverability == row.man,
+                $"{row.id}: land {row.land * 5} ft., fly {row.fly} ft. ({row.man}) as MM p.{row.page} "
+                + $"(has land {def.BaseSpeed * 5} ft., {AerialMovementRules.Describe(def.FlySpeedFeet, def.FlyManeuverability)})");
+        }
+    }
+
+    private static void TestNoFlyTagsAndConsistentData()
+    {
+        var flyTag = new Regex("^Fly\\d*$");
+        var tagged = new List<string>();
+        var inconsistent = new List<string>();
+        int fliers = 0;
+        foreach (NPCDefinition def in NPCDatabase.AllNPCs)
+        {
+            if (def == null)
+                continue;
+            if (def.CreatureTags != null)
+                foreach (string tag in def.CreatureTags)
+                    if (tag != null && flyTag.IsMatch(tag))
+                        tagged.Add(def.Id + ":" + tag);
+            if (def.FlySpeedFeet > 0)
+                fliers++;
+            if ((def.FlySpeedFeet > 0) != (def.FlyManeuverability != FlyManeuverability.None) || def.FlySpeedFeet < 0 || def.BaseSpeed < 0)
+                inconsistent.Add(def.Id);
+        }
+        Assert(tagged.Count == 0, $"No definition keeps a Fly/FlyNN tag: flight is data (GRID-027) [{string.Join(", ", tagged)}]");
+        Assert(inconsistent.Count == 0, $"A fly speed always has a maneuverability, and none without one [{string.Join(", ", inconsistent)}]");
+        Assert(fliers >= MonsterManualFliers.Length, $"Every listed flier has a fly speed ({fliers} definitions fly)");
+    }
+
+    private static void TestDragonTables()
+    {
+        Assert(DragonData.GetLandSpeedSquares(DragonType.Brass) == 12 && DragonData.GetLandSpeedSquares(DragonType.Red) == 8,
+            "A brass dragon walks 60 ft., a red one 40 ft. (MM p.80, p.76)");
+        int redAdult = DragonData.GetFlySpeedFeet(DragonType.Red, DragonAgeCategory.Adult, out FlyManeuverability redMan);
+        int silverWyrmling = DragonData.GetFlySpeedFeet(DragonType.Silver, DragonAgeCategory.Wyrmling, out FlyManeuverability silverMan);
+        int bronzeVeryYoung = DragonData.GetFlySpeedFeet(DragonType.Bronze, DragonAgeCategory.VeryYoung, out FlyManeuverability bronzeMan);
+        Assert(redAdult == 150 && redMan == FlyManeuverability.Poor && silverWyrmling == 100 && silverMan == FlyManeuverability.Average
+               && bronzeVeryYoung == 150 && bronzeMan == FlyManeuverability.Poor,
+            $"The age tables: adult red 150 poor, silver wyrmling 100 average, very young bronze 150 poor ({redAdult} {redMan}, {silverWyrmling} {silverMan}, {bronzeVeryYoung} {bronzeMan})");
+        foreach (DragonType type in DragonData.AllTypes())
+            foreach (DragonAgeCategory age in DragonData.AllAges())
+            {
+                NPCDefinition def = NPCDatabase.Get(DragonData.GetNPCId(type, age));
+                if (def == null)
+                    continue;
+                int fly = DragonData.GetFlySpeedFeet(type, age, out FlyManeuverability man);
+                if (def.FlySpeedFeet != fly || def.FlyManeuverability != man || def.BaseSpeed != DragonData.GetLandSpeedSquares(type))
+                    Assert(false, $"{def.Id} takes its colour and age's speeds (land {def.BaseSpeed}, fly {def.FlySpeedFeet} {def.FlyManeuverability})");
+            }
+        Assert(true, "Every registered dragon takes its colour and age's land and fly speeds");
+    }
+
+    private static void TestTemplates()
+    {
+        NPCDefinition wingedSkeleton = SkeletonFactory.CreateFromRegistered("dire_bat", hasWings: true);
+        NPCDefinition unflaggedSkeleton = SkeletonFactory.CreateFromRegistered("dire_bat", hasWings: false);
+        Assert(wingedSkeleton != null && wingedSkeleton.FlySpeedFeet == 0 && wingedSkeleton.FlyManeuverability == FlyManeuverability.None
+               && wingedSkeleton.BaseSpeed == 4,
+            "A winged skeleton cannot fly with its wings and keeps its land speed (MM p.225)");
+        Assert(unflaggedSkeleton != null && unflaggedSkeleton.FlySpeedFeet == 0,
+            "The data decides, not the caller's hasWings flag: a dire bat skeleton never flies (MM p.225)");
+
+        NPCDefinition registryBat = NPCDatabase.Get("dire_bat")?.Clone();
+        if (registryBat != null)
+            new SkeletonCreatureTemplate().ApplyToDefinition(registryBat);
+        Assert(registryBat != null && registryBat.FlySpeedFeet == 0 && registryBat.FlyManeuverability == FlyManeuverability.None,
+            "The template registry's path (SkeletonCreatureTemplate, the encounter spawner's) drops a winged fly speed too (MM p.225)");
+
+        NPCDefinition magicFlier = NPCDatabase.Get("dire_bat")?.Clone();
+        if (magicFlier != null)
+            magicFlier.FliesWithoutWings = true;
+        NPCDefinition magicSkeleton = magicFlier != null ? SkeletonTemplate.Apply(magicFlier, "test_magic_flier_skeleton", "Test Skeleton", hasHands: false) : null;
+        Assert(magicSkeleton != null && magicSkeleton.FlySpeedFeet == 40 && magicSkeleton.FliesWithoutWings,
+            "A skeleton whose base creature flew without wings keeps its fly speed (MM p.225)");
+        NPCDefinition archon = NPCDatabase.Get("lantern_archon");
+        NPCDefinition janniDef = NPCDatabase.Get("janni");
+        NPCDefinition owlDef = NPCDatabase.Get("owl");
+        Assert(archon != null && archon.FliesWithoutWings && janniDef != null && janniDef.FliesWithoutWings && owlDef != null && !owlDef.FliesWithoutWings,
+            "The MM's wingless fliers are marked (lantern archon, janni) and a winged one is not (owl)");
+
+        NPCDefinition arrowhawk = NPCDatabase.Get("arrowhawk_juvenile");
+        NPCDefinition hawkZombie = arrowhawk != null ? ZombieTemplate.Apply(arrowhawk) : null;
+        Assert(hawkZombie != null && hawkZombie.BaseSpeed == 0 && hawkZombie.FlySpeedFeet == 60,
+            $"A zombie of a creature with no land speed gains none (MM p.265) (land {(hawkZombie != null ? hawkZombie.BaseSpeed : -1)})");
+
+        NPCDefinition zombie = ZombieFactory.CreateFromRegistered("dire_bat");
+        Assert(zombie != null && zombie.FlySpeedFeet == 40 && zombie.FlyManeuverability == FlyManeuverability.Clumsy,
+            "A zombie keeps its fly speed and flies clumsy (MM p.265)");
+        NPCDefinition bat = NPCDatabase.Get("dire_bat");
+        Assert(bat != null && bat.FlyManeuverability == FlyManeuverability.Good && bat.FlySpeedFeet == 40,
+            "Applying a template never mutates the database entry");
+
+        NPCDefinition owl = NPCDatabase.Get("owl");
+        NPCDefinition clone = owl != null ? owl.Clone() : null;
+        Assert(clone != null && clone.FlySpeedFeet == 40 && clone.FlyManeuverability == FlyManeuverability.Average,
+            "A cloned definition (every summon's template copy) keeps the fly speed (CRE-023)");
+    }
+
+    private static void TestDescribe()
+    {
+        Assert(AerialMovementRules.Describe(60, FlyManeuverability.Perfect) == "fly 60 ft. (perfect)"
+               && AerialMovementRules.Describe(0, FlyManeuverability.None) == string.Empty,
+            "Describe writes the MM's notation");
+        var form = new NPCDefinition { FlySpeedFeet = 200 };
+        Assert(AerialMovementRules.FormFlySpeedFeet(form) == AerialMovementRules.MaxFormFlySpeedFeet
+               && AerialMovementRules.FormFlySpeedFeet(null) == 0,
+            "A polymorph-type form gives at most 120 ft. of flight (PHB p.197, p.263)");
+        var wingless = new NPCDefinition { FlySpeedFeet = 60, FliesWithoutWings = true };
+        Assert(AerialMovementRules.FormFlySpeedFeet(wingless) == 0,
+            "A form whose flight is not winged gives no fly speed (PHB p.197: flight with wings)");
+    }
+
+    // ── The rule (Play mode) ──────────────────────────────────────────────────────────────────────────────────────
+
+    /// <summary>A level 2 fighter (speed 30 ft, 6 squares) at the start of its turn, made a flier when asked.</summary>
+    private static CharacterController Create(string name, int landSquares, int flyFeet, FlyManeuverability man)
+    {
+        var go = new GameObject($"{name}_GO");
+        var controller = go.AddComponent<CharacterController>();
+        var stats = new CharacterStats(name, 2, "Fighter", 14, 12, 12, 10, 10, 10, 2, 0, 0, 8, 1, 0, 6, 1, 12);
+        controller.Init(stats, new Vector2Int(40, 40), null, null);
+        controller.SetTeam(CharacterTeam.Player);
+        _created.Add(controller);
+        stats.BaseSpeed = landSquares;
+        stats.FlySpeedFeet = flyFeet;
+        stats.FlyManeuverability = man;
+        controller.StartNewTurn();
+        return controller;
+    }
+
+    private static void TestIsFlyingByLoadAndState()
+    {
+        CharacterController archon = Create("AM_Archon", 0, 60, FlyManeuverability.Perfect);
+        Assert(AerialMovementRules.IsFlying(archon) && archon.Stats.EffectiveSpeedFeet == 60 && archon.Stats.MoveRange == 12,
+            $"A creature with a fly speed flies, at its fly speed ({archon.Stats.EffectiveSpeedFeet} ft., {archon.Stats.MoveRange} squares)");
+
+        archon.Stats.CurrentEncumbrance = EncumbranceLevel.Medium;
+        Assert(!AerialMovementRules.IsFlying(archon) && archon.Stats.SpeedFeetFor(MovementMode.Fly) == 0 && archon.Stats.EffectiveSpeedFeet == 0,
+            "A medium load grounds a flier (MM p.312), and one with no land speed cannot move");
+        archon.Stats.CurrentEncumbrance = EncumbranceLevel.Heavy;
+        Assert(!AerialMovementRules.IsFlying(archon), "So does a heavy load");
+        archon.Stats.CurrentEncumbrance = EncumbranceLevel.Light;
+        Assert(AerialMovementRules.IsFlying(archon), "A light load again: it flies");
+
+        CharacterController prone = Create("AM_Prone", 0, 60, FlyManeuverability.Perfect);
+        prone.ApplyCondition(CombatConditionType.Prone, 10, "test");
+        Assert(!AerialMovementRules.IsFlying(prone) && !AerialMovementRules.CanFly(prone.Stats), "A prone creature does not fly");
+
+        CharacterController asleep = Create("AM_Asleep", 0, 60, FlyManeuverability.Perfect);
+        asleep.ApplyCondition(CombatConditionType.Asleep, 10, "test");
+        Assert(!AerialMovementRules.IsFlying(asleep), "A helpless (sleeping) creature does not fly");
+
+        CharacterController paralyzed = Create("AM_Paralyzed", 0, 60, FlyManeuverability.Perfect);
+        paralyzed.ApplyCondition(CombatConditionType.Paralyzed, 10, "test");
+        Assert(!AerialMovementRules.IsFlying(paralyzed), "A paralyzed creature does not fly");
+
+        CharacterController walker = Create("AM_Walker", 6, 0, FlyManeuverability.None);
+        Assert(!AerialMovementRules.IsFlying(walker) && !AerialMovementRules.HasFlySpeed(walker) && walker.Stats.EffectiveSpeedFeet == 30,
+            "A creature without a fly speed walks at its land speed");
+        Assert(!AerialMovementRules.IsFlying((CharacterController)null) && !AerialMovementRules.IsFlying((CharacterStats)null),
+            "No creature: not flying");
+    }
+
+    private static void TestFasterModeAndTie()
+    {
+        CharacterController janni = Create("AM_Janni", 6, 20, FlyManeuverability.Perfect);
+        Assert(AerialMovementRules.CanFly(janni.Stats) && !AerialMovementRules.IsFlying(janni) && janni.Stats.EffectiveSpeedFeet == 30,
+            "DR7: a creature whose fly speed is lower than its land speed walks (the janni, 30 ft. against fly 20 ft.)");
+
+        CharacterController tie = Create("AM_Tie", 8, 40, FlyManeuverability.Good);
+        Assert(AerialMovementRules.IsFlying(tie) && AerialMovementRules.CurrentMode(tie.Stats) == MovementMode.Fly,
+            "DR7: on a tie the creature flies");
+
+        CharacterController gargoyle = Create("AM_Gargoyle", 8, 60, FlyManeuverability.Average);
+        Assert(AerialMovementRules.IsFlying(gargoyle) && gargoyle.Stats.EffectiveSpeedFeet == 60 && gargoyle.Stats.SpeedFeetFor(MovementMode.Land) == 40,
+            "A gargoyle flies at 60 ft.; its land speed stays 40 ft.");
+
+        // The mode comes from the modes' own speeds, before the condition, Slow and Solid Fog multipliers (review of step 2).
+        CharacterController dazedJanni = Create("AM_DazedJanni", 6, 20, FlyManeuverability.Perfect);
+        dazedJanni.ApplyCondition(CombatConditionType.Dazed, 10, "test");
+        Assert(!AerialMovementRules.IsFlying(dazedJanni) && dazedJanni.Stats.EffectiveSpeedFeet == 0,
+            "A dazed janni (both speeds 0) still walks: a condition never switches the mode");
+        CharacterController pinnedJanni = Create("AM_PinnedJanni", 6, 20, FlyManeuverability.Perfect);
+        pinnedJanni.Stats.IsExceptionallyStable = true;
+        pinnedJanni.ApplyCondition(CombatConditionType.Pinned, 10, "test");
+        Assert(!AerialMovementRules.IsFlying(pinnedJanni) && pinnedJanni.GetManeuverStabilityBonus() == 4,
+            "A pinned (stable) janni still walks and keeps its stability");
+        CharacterController slowed = Create("AM_Slowed", 5, 20, FlyManeuverability.Good);
+        slowed.Stats.SlowSpeedMultiplier = 0.5f;
+        Assert(!AerialMovementRules.IsFlying(slowed) && slowed.Stats.EffectiveSpeedFeet == 10,
+            $"A slowed land-25/fly-20 creature still walks, at half its land speed rounded down ({slowed.Stats.EffectiveSpeedFeet} ft.)");
+        slowed.Stats.SlowSpeedMultiplier = 1f;
+    }
+
+    private static void TestSpeedAccessor()
+    {
+        CharacterController hasted = Create("AM_Haste", 2, 60, FlyManeuverability.Average);
+        var owner = new object();
+        hasted.Stats.Bonuses.Add(owner, BonusTarget.LandSpeedFeet, BonusType.Enhancement, 30, SpellNames.HASTE, "Haste");
+        Assert(hasted.Stats.SpeedFeetFor(MovementMode.Fly) == 90,
+            $"Haste's +30 ft. counts on the fly speed too (PHB p.239: every mode of movement) ({hasted.Stats.SpeedFeetFor(MovementMode.Fly)})");
+        hasted.Stats.Bonuses.RemoveOwner(owner);
+
+        // The land speed's own cap at twice the speed is SPL-282 (open); the fly speed's is applied here.
+        CharacterController slowFlier = Create("AM_HasteCap", 2, 20, FlyManeuverability.Perfect);
+        var owner3 = new object();
+        slowFlier.Stats.Bonuses.Add(owner3, BonusTarget.LandSpeedFeet, BonusType.Enhancement, 30, SpellNames.HASTE, "Haste");
+        Assert(slowFlier.Stats.SpeedFeetFor(MovementMode.Fly) == 40,
+            $"Haste never raises a fly speed above twice its normal value (PHB p.239): fly 20 ft. to 40 ft. ({slowFlier.Stats.SpeedFeetFor(MovementMode.Fly)})");
+        slowFlier.Stats.Bonuses.RemoveOwner(owner3);
+
+        CharacterController longstrider = Create("AM_Longstrider", 2, 60, FlyManeuverability.Average);
+        var owner2 = new object();
+        longstrider.Stats.Bonuses.Add(owner2, BonusTarget.LandSpeedFeet, BonusType.Enhancement, 10, SpellNames.LONGSTRIDER, "Longstrider");
+        Assert(longstrider.Stats.SpeedFeetFor(MovementMode.Fly) == 60 && longstrider.Stats.SpeedFeetFor(MovementMode.Land) == 20,
+            "Longstrider raises the land speed only (PHB p.249)");
+        longstrider.Stats.Bonuses.RemoveOwner(owner2);
+
+        CharacterController armored = Create("AM_Armored", 6, 20, FlyManeuverability.Perfect);
+        armored.Stats.EquippedArmorItem = ItemDatabase.CloneItem(ItemID.ArmorChainMail);
+        Assert(armored.Stats.ArmorReducesSpeed && armored.Stats.SpeedFeetFor(MovementMode.Fly) == 15
+               && armored.Stats.SpeedFeetFor(MovementMode.Land) == 20,
+            $"Medium armor slows a fly speed as a land speed: the janni's fly 20 ft. to 15 ft., 30 ft. to 20 ft. (MM p.116) ({armored.Stats.SpeedFeetFor(MovementMode.Fly)}, {armored.Stats.SpeedFeetFor(MovementMode.Land)})");
+        armored.Stats.EquippedArmorItem = null;
+
+        CharacterController eagleForm = Create("AM_EagleForm", 2, 80, FlyManeuverability.Average);
+        Assert(AerialMovementRules.IsFlying(eagleForm) && eagleForm.Stats.SpeedInFeet == 80 && eagleForm.Stats.JumpSpeedModifier == -12,
+            $"A jump uses the land speed (PHB p.77): land 10 ft., fly 80 ft. gives -12, not a bonus from the fly speed ({eagleForm.Stats.JumpSpeedModifier})");
+    }
+
+    private static void TestStabilityAndTerrain()
+    {
+        CharacterController stable = Create("AM_Stable", 8, 0, FlyManeuverability.None);
+        stable.Stats.IsExceptionallyStable = true;
+        CharacterController stableFlier = Create("AM_StableFlier", 8, 150, FlyManeuverability.Average);
+        stableFlier.Stats.IsExceptionallyStable = true;
+        Assert(stable.GetManeuverStabilityBonus() == 4 && stableFlier.GetManeuverStabilityBonus() == 0,
+            "A flying creature is not standing firmly on the ground and loses the stability bonus (PHB p.15; CMB-111)");
+        stableFlier.Stats.CurrentEncumbrance = EncumbranceLevel.Medium;
+        Assert(stableFlier.GetManeuverStabilityBonus() == 4, "A flier grounded by a medium load stands on the ground and has it again");
+        stableFlier.Stats.CurrentEncumbrance = EncumbranceLevel.Light;
+
+        CharacterController flier = Create("AM_Terrain", 0, 60, FlyManeuverability.Perfect);
+        Assert(MovementTerrain.IgnoresDifficultTerrain(flier) && !MovementTerrain.PassesSolidObjects(flier),
+            "A flier ignores difficult terrain (PHB p.148) but does not pass solid objects");
+    }
+
+    private static void TestSpawnedFlier()
+    {
+        NPCDefinition template = NPCDatabase.Get("lantern_archon");
+        if (template == null)
+        {
+            Assert(false, "lantern_archon exists in NPCDatabase");
+            return;
+        }
+        var go = new GameObject("AerialTest_lantern_archon");
+        CharacterController cc = go.AddComponent<CharacterController>();
+        _created.Add(cc);
+        GameManager.Instance.InitializeNPCFromDefinition(cc, template.Clone(), SpawnPos, null, null);
+        Assert(cc.Stats != null && cc.Stats.FlySpeedFeet == 60 && cc.Stats.FlyManeuverability == FlyManeuverability.Perfect
+               && cc.Stats.BaseSpeed == 0 && AerialMovementRules.IsFlying(cc) && cc.Stats.EffectiveSpeedFeet == 60,
+            $"A spawned lantern archon flies at 60 ft. (perfect) with no land speed (MM p.16) ({(cc.Stats != null ? cc.Stats.EffectiveSpeedFeet : -1)} ft.)");
+    }
+}
+}

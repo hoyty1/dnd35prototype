@@ -32,7 +32,10 @@ public static partial class NPCDatabase
             IsTallCreature = true,
             STR = 18, DEX = 15, CON = 16, WIS = 13, INT = 13, CHA = 12,
             NaturalArmorBonus = 4,
-            BaseSpeed = 8, // 40 ft.
+            BaseSpeed = 8, // MM p.194: 40 ft., fly 90 ft. (good)
+            FlySpeedFeet = 90,
+            FlyManeuverability = FlyManeuverability.Good,
+            FliesWithoutWings = true,
             BaseHitDieHP = 45,
             BAB = 6,
             NaturalAttacks = new List<NaturalAttackDefinition>

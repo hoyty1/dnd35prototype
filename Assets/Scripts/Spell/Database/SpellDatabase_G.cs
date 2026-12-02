@@ -236,6 +236,7 @@ public static partial class SpellDatabase
                     Name = "Gust of Wind",
                     Description = "Evocation [Air]. Line-shaped blast of severe wind in a 60-ft line. Fortitude negates size-based effects; also disperses fog, mist, and similar vapors in its path. PHB p.238",
                     SpellLevel = 2, School = "Evocation",
+                    Descriptors = SpellDescriptor.Air, // Evocation [Air] (PHB p.238; SPL-252)
                     ClassList = new[] { "Wizard", "Sorcerer", "Druid" },
                     TargetType = SpellTargetType.Area,
                     RangeSquares = 12,

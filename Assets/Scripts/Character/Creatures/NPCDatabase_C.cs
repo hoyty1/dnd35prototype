@@ -52,7 +52,9 @@ public static partial class NPCDatabase
                 new NaturalAttackDefinition { Name = "Tail Slap", DamageDice = 6, DamageCount = 1, Count = 1, BonusDamageSource = DamageBonusSource.Strength, Range = 2, IsPrimary = true },
                 new NaturalAttackDefinition { Name = "Bite", DamageDice = 4, DamageCount = 1, Count = 1, BonusDamageSource = DamageBonusSource.StrengthHalf, Range = 1, IsPrimary = false }
             },
-            BaseSpeed = 2, // 10 ft, fly 40 ft (average)
+            BaseSpeed = 2, // MM p.36: 10 ft., fly 40 ft. (average)
+            FlySpeedFeet = 40,
+            FlyManeuverability = FlyManeuverability.Average,
             BaseHitDieHP = 45,
             Engulf = new EngulfDefinition
             {
@@ -114,7 +116,9 @@ public static partial class NPCDatabase
                     PetrificationOnHitDC = 12
                 }
             },
-            BaseSpeed = 4, // 20 ft, fly 60 ft (poor)
+            BaseSpeed = 4, // MM p.37: 20 ft., fly 60 ft. (poor)
+            FlySpeedFeet = 60,
+            FlyManeuverability = FlyManeuverability.Poor,
             BaseHitDieHP = 27,
             CreatureTags = new List<string> { "Magical Beast", "Darkvision60", "MM35" },
             Feats = new List<string> { "Alertness", "Dodge", "Weapon Finesse" },
@@ -618,7 +622,9 @@ public static partial class NPCDatabase
             IsTallCreature = true,
             STR = 19, DEX = 13, CON = 17, WIS = 13, INT = 4, CHA = 10,
             NaturalArmorBonus = 6,
-            BaseSpeed = 6, // 30 ft (also fly 50 ft poor)
+            BaseSpeed = 6, // MM p.34: 30 ft., fly 50 ft. (poor)
+            FlySpeedFeet = 50,
+            FlyManeuverability = FlyManeuverability.Poor,
             BaseHitDieHP = 76,
             BAB = 9,
             BreathWeapon = new BreathWeaponDefinition

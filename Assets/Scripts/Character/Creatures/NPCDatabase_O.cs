@@ -92,9 +92,11 @@ public static partial class NPCDatabase
             {
                 new NaturalAttackDefinition { Name = "Talons", DamageDice = 4, DamageCount = 1, Count = 1, BonusDamageSource = DamageBonusSource.Strength, Range = 1, IsPrimary = true }
             },
-            BaseSpeed = 2,
+            BaseSpeed = 2, // MM p.277: 10 ft., fly 40 ft. (average)
+            FlySpeedFeet = 40,
+            FlyManeuverability = FlyManeuverability.Average,
             BaseHitDieHP = 4,
-            CreatureTags = new List<string> { "Animal", "MM35", "Fly" },
+            CreatureTags = new List<string> { "Animal", "MM35" },
             Feats = new List<string> { "Alertness", "Weapon Finesse" }, // MM p.277: Alertness, Weapon Finesse (bonus)
             SpecialAbilities = new List<string> { "Low-light vision", "Fly 40 ft (average)", "Skills: Listen +16, Move Silently +17, Spot +8 (+16 in shadowy illumination)" },
             AIProfileArchetype = NPCAIProfileArchetype.Animal,
@@ -197,11 +199,14 @@ public static partial class NPCDatabase
             NaturalArmorBonus = 5,
             SpellResistance = 19,
             RegenerationAmount = 5,
-            BaseSpeed = 6, // 30 ft (also fly 40 ft)
+            BaseSpeed = 8, // MM p.200: 40 ft., fly 40 ft. (good)
+            FlySpeedFeet = 40,
+            FlyManeuverability = FlyManeuverability.Good,
+            FliesWithoutWings = true,
             BaseHitDieHP = 37,
             BAB = 5,
             NaturalAttacks = new List<NaturalAttackDefinition>(),
-            CreatureTags = new List<string> { "Giant", "Shapechanger", "Fly40", "Darkvision90", "MM35" },
+            CreatureTags = new List<string> { "Giant", "Shapechanger", "Darkvision90", "MM35" },
             Feats = new List<string> { "Combat Expertise", "Improved Initiative" },
             SpecialAbilities = new List<string> { "Regeneration 5 (fire/acid)", "SR 19", "Flight (Su) 40 ft. (good)", "Darkvision 90 ft.", "Low-light vision", "Darkness (Sp) at will", "Invisibility (Sp) at will", "Charm Person (Sp) 1/day DC 14", "Cone of Cold (Sp) 1/day DC 18", "Gaseous Form (Sp) 1/day", "Polymorph (Sp) 1/day", "Sleep (Sp) 1/day DC 14" },
             EquipmentIds = new List<EquipmentSlotPair>

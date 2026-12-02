@@ -379,6 +379,23 @@ public sealed class BonusLedger
         return best;
     }
 
+    /// <summary>
+    /// The highest bonus of <paramref name="type"/> for <paramref name="target"/> whose source is
+    /// <paramref name="source"/> (ordinal match), 0 when none; a scan without allocation (Haste on every mode of movement,
+    /// CharacterStats.AllModesSpeedEnhancementFeet).
+    /// </summary>
+    public int BestOfTypeFromSource(BonusTarget target, BonusType type, string source)
+    {
+        int best = 0;
+        for (int i = 0; i < _entries.Count; i++)
+        {
+            Entry e = _entries[i];
+            if (e.Target == target && e.Bonus.Type == type && e.Bonus.Value > best && string.Equals(e.Bonus.Source, source))
+                best = e.Bonus.Value;
+        }
+        return best;
+    }
+
     /// <summary>The modifiers for <paramref name="target"/> (and <paramref name="alsoTarget"/>) that count after stacking.</summary>
     public List<TypedBonus> AppliedModifiers(BonusTarget target, string detail = null, BonusTarget? alsoTarget = null)
     {

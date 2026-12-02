@@ -632,7 +632,22 @@ public class NPCDefinition
     public NaturalAttackDefinition RakeAttack;
     public int STR, DEX, CON, WIS, INT, CHA;
     public int BAB;
+    /// <summary>The MM entry's land speed in 5-ft squares; 0 for a creature with none (batch 16 step 2, GRID-027).</summary>
     public int BaseSpeed;
+    /// <summary>
+    /// The MM entry's fly speed in feet (0: none) and its maneuverability (MM p.312). Value fields, so
+    /// <see cref="Clone"/>'s member copy carries them; every template's CopyDefinitionFields copies them (CRE-023).
+    /// Batch 16 step 2 (GRID-027): read by AerialMovementRules through CharacterStats.FlySpeedFeet.
+    /// </summary>
+    public int FlySpeedFeet;
+    public FlyManeuverability FlyManeuverability;
+    /// <summary>
+    /// True when the creature's flight does not come from wings (MM text: a genie, archon, eladrin, air elemental,
+    /// incorporeal undead, will-o'-wisp, invisible stalker, nightmare, ogre mage, yeth hound, beholder or gauth). A skeleton
+    /// keeps such a fly speed and loses a winged one (MM p.225); a polymorph-type form gives only winged flight (PHB p.197).
+    /// Batch 16 step 2 review (GRID-027). Copied by <see cref="Clone"/> and every CopyDefinitionFields (CRE-023).
+    /// </summary>
+    public bool FliesWithoutWings;
 
     // Optional natural attacks used when no manufactured weapon is equipped
     public List<NaturalAttackDefinition> NaturalAttacks = new List<NaturalAttackDefinition>();

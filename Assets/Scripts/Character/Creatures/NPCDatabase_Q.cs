@@ -26,7 +26,9 @@ public static partial class NPCDatabase
             NaturalArmorBonus = 3,
             DamageReductionAmount = 5,
             DamageReductionBypass = DamageBypassTag.ColdIron | DamageBypassTag.Good,
-            BaseSpeed = 4, // 20 ft, fly 50 ft (perfect)
+            BaseSpeed = 4, // MM p.46: 20 ft., fly 50 ft. (perfect)
+            FlySpeedFeet = 50,
+            FlyManeuverability = FlyManeuverability.Perfect,
             BaseHitDieHP = 13,
             BAB = 3,
             Immunities = new CreatureImmunities { immuneToPoison = true },
@@ -39,7 +41,7 @@ public static partial class NPCDatabase
                 new NaturalAttackDefinition { Name = "Claw", DamageDice = 3, DamageCount = 1, Count = 2, BonusDamageSource = DamageBonusSource.Strength, Range = 1, IsPrimary = true },
                 new NaturalAttackDefinition { Name = "Bite", DamageDice = 4, DamageCount = 1, Count = 1, BonusDamageSource = DamageBonusSource.StrengthHalf, Range = 1, IsPrimary = false }
             },
-            CreatureTags = new List<string> { "Outsider", "Chaotic", "Evil", "Extraplanar", "Fly50", "Darkvision60", "MM35" },
+            CreatureTags = new List<string> { "Outsider", "Chaotic", "Evil", "Extraplanar", "Darkvision60", "MM35" },
             Feats = new List<string> { "Improved Initiative", "Weapon Finesse" },
             SpecialAbilities = new List<string> { "Poison (Ex): claw, DC 13 Fort, 1d4 Dex/1d4 Dex", "Alternate Form (Su): bat, Small centipede, toad, or wolf", "Invisibility (Su): at will, self only", "Cause Fear (Sp): at will, 30 ft., DC 11 Will", "Detect Good/Magic (Sp): at will", "DR 5/cold iron or good", "Immune to poison", "Resist fire 10", "Fast healing 2", "Darkvision 60 ft." },
             AIProfileArchetype = NPCAIProfileArchetype.Humanoid,

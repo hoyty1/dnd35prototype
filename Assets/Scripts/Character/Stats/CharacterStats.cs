@@ -3286,7 +3286,19 @@ public class CharacterStats
     public int BaseDamageCount; // Number of damage dice (usually 1)
     public int BonusDamage;     // Extra flat damage (magic weapon, etc.)
     public int AttackRange;     // Square tiles for attack reach (1 = melee)
-    public int BaseSpeed;       // Base movement speed in squares
+    /// <summary>
+    /// The land speed in 5-ft squares: the race's for a PC, the MM entry's land speed for an NPC, 0 for a creature that has
+    /// none (a lantern archon, a shadow; batch 16 step 2, GRID-027). A fly speed is <see cref="FlySpeedFeet"/>. Movement
+    /// budgets read <see cref="EffectiveSpeedFeet"/>, which takes the mode the creature moves in (DC6).
+    /// </summary>
+    public int BaseSpeed;
+    /// <summary>
+    /// The fly speed in feet (0: none; MM p.312): the MM entry's for an NPC (<see cref="NPCDefinition.FlySpeedFeet"/>), a
+    /// wild shape or Alter Self form's (AerialMovementRules.FormFlySpeedFeet). Batch 16 step 2, GRID-027.
+    /// </summary>
+    public int FlySpeedFeet;
+    /// <summary>The fly speed's maneuverability (MM p.312; <see cref="FlyManeuverability.None"/> without a fly speed).</summary>
+    public FlyManeuverability FlyManeuverability;
     /// <summary>
     /// Enhancement bonus to land speed in feet from effects (<see cref="Bonuses"/>): Longstrider, Expeditious Retreat,
     /// Haste. Enhancement bonuses do not stack, so the best applies (PHB p.171).
@@ -4412,46 +4424,91 @@ public class CharacterStats
     }
 
     /// <summary>
-    /// Effective movement in feet after class bonuses, the armor or load reduction (<see cref="ReducedSpeedFeet"/>), and condition multipliers.
-    /// Rounded down to 5-ft increments per D&D movement granularity.
+    /// Effective movement in feet in the mode the creature moves in now (<see cref="AerialMovementRules.CurrentMode"/>:
+    /// its fly speed while it flies, else its land speed; design choice DC6, batch 16 step 2), after class bonuses, the
+    /// armor or load reduction, and condition multipliers. Every movement, charge, withdraw and run budget reads this (or
+    /// <see cref="MoveRange"/>), so no caller reads <see cref="BaseSpeed"/> for a flier. Rounded down to 5-ft increments.
     /// </summary>
-    public int EffectiveSpeedFeet
+    public int EffectiveSpeedFeet => SpeedFeetFor(AerialMovementRules.CurrentMode(this));
+
+    /// <summary>
+    /// The creature's speed in feet in <paramref name="mode"/> (DC6), whatever mode it moves in now:
+    /// <list type="bullet">
+    /// <item>Land: <see cref="BaseSpeed"/> with the barbarian's fast movement and the best land speed enhancement (PHB p.25,
+    /// p.41, p.171), then the armor or load reduction (PHB p.123, p.162).</item>
+    /// <item>Fly: <see cref="FlySpeedFeet"/>, 0 without one or under more than a light load (MM p.312). Haste's
+    /// enhancement bonus is on every mode of movement, at most the mode's own speed again (PHB p.239); Longstrider,
+    /// Expeditious Retreat, boots of striding and springing and the barbarian's and monk's fast movement are land speed
+    /// only. Medium or heavy armor slows a fly speed as it slows a land speed (the MM's armored fliers: the janni's
+    /// 20 ft. to 15 ft. in chainmail, MM p.116; the zelekhut's 60 ft. to 40 ft. in barding, MM p.160).</item>
+    /// </list>
+    /// Both then take the condition multipliers, Slow (PHB p.280) and Solid Fog (PHB p.281).
+    /// </summary>
+    public int SpeedFeetFor(MovementMode mode)
     {
-        get
+        if (MovementBlockedByCondition) return 0;
+
+        float speed = ModeSpeedBeforeMultipliersFeet(mode);
+        if (speed <= 0f) return 0;
+
+        speed *= ConditionMovementMultiplier;
+
+        // Slow spell halves speed (PHB p.280)
+        if (SlowSpeedMultiplier < 1f)
+            speed *= SlowSpeedMultiplier;
+
+        // Solid Fog halves speed (PHB p.281)
+        if (OwnerCharacter != null)
         {
-            if (MovementBlockedByCondition) return 0;
-            if (CurrentEncumbrance == EncumbranceLevel.Overloaded) return 0;
-
-            // BaseSpeed is the race's speed for a PC (set by the constructor) and the MM entry's speed for an NPC, whose
-            // RaceData is attached without changing its speed (CRE-038).
-            // The barbarian's fast movement comes before the armor or load reduction (PHB p.25), as do the enhancement
-            // bonuses, which raise the creature's speed itself.
-            int baseFeet = BaseSpeed * 5
-                           + BarbarianFastMovementBonus * 5
-                           + Mathf.Max(0, LandSpeedEnhancementWithItemsFeet);
-
-            // Medium or heavy armor, or a medium or heavy load, the worse of the two only (PHB p.123, p.162; ITM-010):
-            // the speed for a creature whose base speed is the full total above, a dwarf excepted (PHB p.14).
-            float speed = SpeedReducedByArmorOrLoad ? ReducedSpeedFeet(baseFeet) : baseFeet;
-
-            speed *= ConditionMovementMultiplier;
-
-            // Slow spell halves speed (PHB p.280)
-            if (SlowSpeedMultiplier < 1f)
-                speed *= SlowSpeedMultiplier;
-
-            // Solid Fog halves speed (PHB p.281)
-            if (OwnerCharacter != null)
-            {
-                float solidFogMult = SolidFogAreaEffect.GetSpeedMultiplierFor(OwnerCharacter);
-                if (solidFogMult < 1f)
-                    speed *= solidFogMult;
-            }
-
-            int roundedToFive = Mathf.FloorToInt(Mathf.Max(0f, speed) / 5f) * 5;
-            return Mathf.Max(0, roundedToFive);
+            float solidFogMult = SolidFogAreaEffect.GetSpeedMultiplierFor(OwnerCharacter);
+            if (solidFogMult < 1f)
+                speed *= solidFogMult;
         }
+
+        int roundedToFive = Mathf.FloorToInt(Mathf.Max(0f, speed) / 5f) * 5;
+        return Mathf.Max(0, roundedToFive);
     }
+
+    /// <summary>
+    /// The creature's speed in feet in <paramref name="mode"/> before the condition, Slow and Solid Fog multipliers
+    /// (<see cref="SpeedFeetFor"/> applies them): the mode's own speed with its enhancement and fast movement, and the
+    /// armor or load reduction. The mode a creature moves in is chosen from these (AerialMovementRules.IsFlying), so a
+    /// condition that halves or stops movement never switches it between walking and flying.
+    /// </summary>
+    public int ModeSpeedBeforeConditionsFeet(MovementMode mode) => Mathf.FloorToInt(ModeSpeedBeforeMultipliersFeet(mode));
+
+    private float ModeSpeedBeforeMultipliersFeet(MovementMode mode)
+    {
+        if (CurrentEncumbrance == EncumbranceLevel.Overloaded) return 0f;
+
+        if (mode == MovementMode.Fly)
+        {
+            if (FlySpeedFeet <= 0 || CurrentEncumbrance != EncumbranceLevel.Light)
+                return 0f;
+            int flyFeet = FlySpeedFeet + Mathf.Clamp(AllModesSpeedEnhancementFeet, 0, FlySpeedFeet);
+            return ArmorReducesSpeed && !SpeedNotReducedByArmor ? ReducedSpeedFeet(flyFeet) : flyFeet;
+        }
+
+        // BaseSpeed is the race's speed for a PC (set by the constructor) and the MM entry's land speed for an NPC,
+        // whose RaceData is attached without changing its speed (CRE-038).
+        // The barbarian's fast movement comes before the armor or load reduction (PHB p.25), as do the enhancement
+        // bonuses, which raise the creature's speed itself.
+        int baseFeet = BaseSpeed * 5
+                       + BarbarianFastMovementBonus * 5
+                       + Mathf.Max(0, LandSpeedEnhancementWithItemsFeet);
+
+        // Medium or heavy armor, or a medium or heavy load, the worse of the two only (PHB p.123, p.162; ITM-010):
+        // the speed for a creature whose base speed is the full total above, a dwarf excepted (PHB p.14).
+        return SpeedReducedByArmorOrLoad ? ReducedSpeedFeet(baseFeet) : baseFeet;
+    }
+
+    /// <summary>
+    /// The enhancement bonus in feet that applies to every mode of movement: Haste's (PHB p.239, "all of the subject's
+    /// modes of movement"), read from its land speed entry in <see cref="Bonuses"/> without allocating (movement and AI
+    /// loops read the speed often). 0 without Haste.
+    /// </summary>
+    public int AllModesSpeedEnhancementFeet
+        => Bonuses.BestOfTypeFromSource(BonusTarget.LandSpeedFeet, BonusType.Enhancement, SpellNames.HASTE);
 
     /// <summary>
     /// Truly dead (D&D 3.5): dead at -10 HP or lower.
@@ -6905,13 +6962,14 @@ public class CharacterStats
 
     /// <summary>
     /// D&D 3.5e Jump speed modifier: +4 per 10 ft above 30 ft, -6 per 10 ft below 30 ft.
-    /// Speeds not crossing a full 10-ft increment from 30 ft give no modifier.
+    /// Speeds not crossing a full 10-ft increment from 30 ft give no modifier. A jump is made on land, so this reads the
+    /// land speed (PHB p.77), never a fly speed (<see cref="SpeedInFeet"/> is the fly speed while a creature flies, DC6).
     /// </summary>
     public int JumpSpeedModifier
     {
         get
         {
-            int speedDelta = SpeedInFeet - 30;
+            int speedDelta = SpeedFeetFor(MovementMode.Land) - 30;
             if (speedDelta >= 0)
                 return (speedDelta / 10) * 4;
 

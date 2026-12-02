@@ -40,14 +40,15 @@ public static class MovementTerrain
     // ── Exemptions: the movement abilities that bypass a hindrance ──────────────────────────────────────────────────
 
     /// <summary>
-    /// Whether difficult terrain does not hamper <paramref name="mover"/>: an incorporeal creature (PHB p.148: flying and
-    /// incorporeal creatures are not hampered by difficult terrain). Flight is not modelled (no fly movement mode; GRID-027):
-    /// a fly mode joins here (a Web still holds a flyer: <see cref="ZoneHindersMovement"/> asks <see cref="PassesSolidObjects"/>
-    /// for it, and Solid Fog any creature). A null mover (an object such as the Flaming Sphere, or a test with no creature) has no
-    /// exemption.
+    /// Whether difficult terrain does not hamper <paramref name="mover"/> (PHB p.148: flying and incorporeal creatures are
+    /// not hampered by difficult terrain): an incorporeal creature, or a flying one (<see cref="AerialMovementRules.IsFlying"/>;
+    /// batch 16 step 2, R10 and delegated RAW reading DR7: at elevation 0 a flier flies low, so the ground effects free it too,
+    /// DR12). A Web still holds a flier (<see cref="ZoneHindersMovement"/> asks <see cref="PassesSolidObjects"/> for it), Solid
+    /// Fog any creature, and walls block it (<see cref="IsCellBlockedByWall"/>). A null mover (an object such as the Flaming
+    /// Sphere, or a test with no creature) has no exemption.
     /// </summary>
     public static bool IgnoresDifficultTerrain(CharacterController mover)
-        => mover != null && mover.IsIncorporeal;
+        => mover != null && (mover.IsIncorporeal || AerialMovementRules.IsFlying(mover));
 
     /// <summary>
     /// Whether <paramref name="mover"/> moves through solid objects: an incorporeal creature, which passes through solid
@@ -190,11 +191,11 @@ public static class MovementTerrain
     /// movement (PHB p.233, "such as" Solid Fog and Web): Grease, Web, Entangle, Spike Stones, Solid Fog and Sleet Storm.
     /// Plant Growth's overgrowth and Soften Earth's mud are instantaneous spells whose result is ordinary terrain
     /// (PHB p.262, p.280), so they still hinder.</item>
-    /// <item>A mover that difficult terrain does not hamper (<see cref="IgnoresDifficultTerrain"/>: incorporeal; PHB p.148)
-    /// is not hindered by a zone on the ground: Grease, Entangle, Spike Stones, Plant Growth, Soften Earth and Sleet Storm's
+    /// <item>A mover that difficult terrain does not hamper (<see cref="IgnoresDifficultTerrain"/>: incorporeal or flying;
+    /// PHB p.148) is not hindered by a zone on the ground: Grease, Entangle, Spike Stones, Plant Growth, Soften Earth and Sleet Storm's
     /// icy ground.</item>
     /// <item>A Web's strands hold every mover but one that passes solid objects (an incorporeal creature, which is not
-    /// subject to physical actions that move or manipulate it, MM p.311).</item>
+    /// subject to physical actions that move or manipulate it, MM p.311); a flier is held (DR12: the web fills a volume).</item>
     /// <item>Solid Fog hinders every other mover, an incorporeal one too (PHB p.281, "any creature").</item>
     /// </list>
     /// A zone that is none of these (a Wall of Fire, a Fog Cloud) is not a movement hindrance and returns false.

@@ -43,7 +43,8 @@ public class SpikeStoneAreaEffect : PersistentAreaEffect
         // The spikes hurt only a creature "moving on foot" (PHB p.283): an incorporeal creature does not (it has no weight
         // and does not trigger traps set off by weight, MM p.311; difficult terrain does not hamper it, PHB p.148).
         // Delegated RAW reading 2026-10-29, docs/systems/RULES_COVERAGE.md 4.1; MovementTerrain.IgnoresDifficultTerrain, the
-        // exemption the charge planner asks too (a fly mode joins there, GRID-027). Freedom of Movement lifts the half speed
+        // exemption the charge planner asks too; it covers incorporeal and flying movers (AerialMovementRules.IsFlying, batch 16
+        // step 2: a flier does not move on foot, delegated RAW reading DR7). Freedom of Movement lifts the half speed
         // only (MovementTerrain.ZoneHindersMovement), not the damage: the spikes still pierce a creature that walks on them.
         if (MovementTerrain.IgnoresDifficultTerrain(character))
             return;

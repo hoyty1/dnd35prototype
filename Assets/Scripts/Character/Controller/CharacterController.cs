@@ -4603,6 +4603,12 @@ public class CharacterController : MonoBehaviour
         if (oldPosition != GridPosition)
             GameManager.Instance?.NotifyCharacterMovement(this, oldPosition, GridPosition, markAsMoved ? "path-move" : "path-reposition");
 
+        // A move the creature made by flying (batch 16 step 2; SpecialTrace, outside the hashed trace). This is the one
+        // step executor of a creature's own movement (the PC Move, the AI movers, the charge, the overrun's move), whatever
+        // its caller passes as markAsMoved; forced movement goes through MoveToCell and is never marked.
+        if (ScenarioHooks.Special != null && oldPosition != GridPosition && AerialMovementRules.IsFlying(this))
+            SpecialTrace.Mark(SpecialTrace.FlightMove, this, markAsMoved ? "path-move" : "path-reposition");
+
     }
     /// <summary>
     /// Returns a snapshot list of currently active combat conditions on this character.
@@ -13636,7 +13642,11 @@ public class CharacterController : MonoBehaviour
     /// bonus is a single +4, never doubled. No bonus for a rider: dwarf stability needs the creature
     /// on the ground (PHB p.15), and a rider is not standing on its own feet, so no creature gets
     /// stability while riding (the mount keeps its own). Mounting is unreachable in play (CMB-031).
-    /// Flying and climbing are not tracked (CMB-111).
+    /// No bonus while flying either (<see cref="AerialMovementRules.IsFlying(CharacterController)"/>, batch 16 step 2,
+    /// CMB-111's flying part): RAW for a dwarf (PHB p.15: not when climbing, flying, riding or otherwise not standing firmly
+    /// on the ground); for a creature stable from its legs or build (PHB p.154, p.158, which name no ground condition) it is
+    /// a delegated RAW reading (2026-12-02, RULES_COVERAGE 4.1): legs give no footing in the air, and p.15 is the only text
+    /// that says when stability applies. Climbing is not tracked (CMB-111).
     /// </summary>
     public int GetManeuverStabilityBonus()
     {
@@ -13649,6 +13659,9 @@ public class CharacterController : MonoBehaviour
             return 0;
 
         if (MountSystem.IsMounted(this))
+            return 0;
+
+        if (AerialMovementRules.IsFlying(this))
             return 0;
 
         return 4;

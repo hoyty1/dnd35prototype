@@ -39,7 +39,9 @@ public static class SkeletonTemplate
     /// <param name="overrideId">Optional ID override. If null, generates "skeleton_[baseid]".</param>
     /// <param name="overrideName">Optional name override. If null, generates "[BaseName] Skeleton".</param>
     /// <param name="hasHands">Whether the creature has hands for claw attacks (true for humanoids/bipeds).</param>
-    /// <param name="hasWings">Whether the creature had wings (loses flight).</param>
+    /// <param name="hasWings">Not read since batch 16 step 2's review: the data decides whether the skeleton keeps a fly
+    /// speed (<see cref="NPCDefinition.FliesWithoutWings"/>, MM p.225), on every path (the factories and the template
+    /// registry alike). Kept so existing callers compile.</param>
     /// <returns>A new skeleton NPCDefinition.</returns>
     public static NPCDefinition Apply(
         NPCDefinition baseCreature,
@@ -122,12 +124,13 @@ public static class SkeletonTemplate
         // ── Natural Armor by size ──
         skel.NaturalArmorBonus = GetSkeletonNaturalArmor(skel.SizeCategory);
 
-        // ── Speed: keep base speed, remove flight from wings ──
-        if (hasWings)
+        // ── Speed: keep the base speed; a winged skeleton cannot fly with its wings (MM p.225: one whose base creature
+        // flew magically still can, so only a fly speed that does not come from wings stays; batch 16 step 2, GRID-027).
+        // Read from the data, not from hasWings, so the template registry's path (SkeletonCreatureTemplate) agrees. ──
+        if (skel.FlySpeedFeet > 0 && !skel.FliesWithoutWings)
         {
-            // Remove flight tags - skeleton wings don't work
-            skel.CreatureTags.RemoveAll(t =>
-                t.StartsWith("Fly", StringComparison.OrdinalIgnoreCase));
+            skel.FlySpeedFeet = 0;
+            skel.FlyManeuverability = FlyManeuverability.None;
         }
 
         // ── Natural Attacks ──

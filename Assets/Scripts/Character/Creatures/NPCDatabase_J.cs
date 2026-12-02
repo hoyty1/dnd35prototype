@@ -28,11 +28,14 @@ public static partial class NPCDatabase
             {
                 new DamageResistanceEntry { Type = DamageType.Fire, Amount = 10 }
             },
-            BaseSpeed = 6, // 30 ft base, fly 20 ft (perfect); chainmail slows it to 20 ft (MM p.116, PHB p.123, ITM-010)
+            BaseSpeed = 6, // MM p.116: 30 ft., fly 20 ft. (perfect); the chainmail slows it to 20 ft. and fly 15 ft. (PHB p.123, ITM-010)
+            FlySpeedFeet = 20,
+            FlyManeuverability = FlyManeuverability.Perfect,
+            FliesWithoutWings = true,
             BaseHitDieHP = 33,
             BAB = 6,
             NaturalAttacks = new List<NaturalAttackDefinition>(),
-            CreatureTags = new List<string> { "Outsider", "Native", "Fly20", "Telepathy100", "Darkvision60", "MM35" },
+            CreatureTags = new List<string> { "Outsider", "Native", "Telepathy100", "Darkvision60", "MM35" },
             Feats = new List<string> { "Dodge", "Improved Initiative", "Mobility" },
             SpecialAbilities = new List<string> { "Elemental Endurance (Ex): survive on Elemental Planes", "Change Size (Sp): 2/day, enlarge/reduce", "Invisibility (Sp): 3/day", "Speak with Animals (Sp): 3/day", "Create Food and Water (Sp): 1/day", "Ethereal Jaunt (Sp): 1/day", "Resist fire 10", "Telepathy 100 ft.", "Plane Shift (Sp): at will", "Darkvision 60 ft." },
             EquipmentIds = new List<EquipmentSlotPair>

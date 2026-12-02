@@ -77,6 +77,9 @@ public abstract class LycanthropeTemplateBase : ICreatureTemplate
         target.NaturalArmorBonus = source.NaturalArmorBonus;
         target.SizeCategory = source.SizeCategory;
         target.BaseSpeed = source.BaseSpeed;
+        target.FlySpeedFeet = source.FlySpeedFeet;
+        target.FlyManeuverability = source.FlyManeuverability;
+        target.FliesWithoutWings = source.FliesWithoutWings;
 
         // Alignment
         target.CharacterAlignment = source.CharacterAlignment;

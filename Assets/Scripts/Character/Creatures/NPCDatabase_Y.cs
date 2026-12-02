@@ -42,7 +42,10 @@ public static partial class NPCDatabase
             {
                 new NaturalAttackDefinition { Name = "Bite", DamageDice = 6, DamageCount = 1, Count = 1, BonusDamageSource = DamageBonusSource.StrengthOneAndHalf, Range = 1, IsPrimary = true }
             },
-            BaseSpeed = 8, // 40 ft., fly 60 ft. (good)
+            BaseSpeed = 8, // MM p.260: 40 ft., fly 60 ft. (good)
+            FlySpeedFeet = 60,
+            FlyManeuverability = FlyManeuverability.Good,
+            FliesWithoutWings = true,
             BaseHitDieHP = 19, // 3d8+6
             DamageReductionAmount = 5,
             DamageReductionBypass = DamageBypassTag.Silver,
@@ -50,7 +53,7 @@ public static partial class NPCDatabase
             TripAttackCheckBonus = 3, // Str +3 trip modifier
             TripTriggerAttackName = "Bite", // MM p.262: a bite hit trips (CMB-125)
             HasScent = true,
-            CreatureTags = new List<string> { "Outsider", "Evil", "Extraplanar", "MM35", "Fly" },
+            CreatureTags = new List<string> { "Outsider", "Evil", "Extraplanar", "MM35" },
             Feats = new List<string> { "Improved Initiative", "Track" },
             SpecialAbilities = new List<string>
             {

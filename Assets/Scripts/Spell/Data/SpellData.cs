@@ -787,6 +787,7 @@ public enum SpellDescriptor
     Death       = 1 << 15,
     Force       = 1 << 16,
     LanguageDependent = 1 << 17, // [Language-Dependent] (PHB p.174): countersong works against it (PHB p.29)
+    Air         = 1 << 18,   // [Air] (PHB p.172): Gust of Wind (SPL-252); no rule reads it yet
 }
 
 /// <summary>Who or what the spell targets.</summary>

@@ -46,7 +46,10 @@ public static partial class NPCDatabase
                     EnergyDrainOnHit = 1, EnergyDrainRemovalDC = 14
                 }
             },
-            BaseSpeed = 6, // Fly 60 ft (good)
+            BaseSpeed = 0, // MM p.258: no land speed, fly 60 ft. (good)
+            FlySpeedFeet = 60,
+            FlyManeuverability = FlyManeuverability.Good,
+            FliesWithoutWings = true,
             BaseHitDieHP = 32,
             IsIncorporeal = true,
             CreatureTags = new List<string> { "Undead", "Incorporeal", "MM35" },
@@ -112,7 +115,10 @@ public static partial class NPCDatabase
             IsTallCreature = false,
             STR = 1, DEX = 29, CON = 10, WIS = 16, INT = 15, CHA = 12,
             NaturalArmorBonus = 0,
-            BaseSpeed = 10, // Fly 50 ft (perfect)
+            BaseSpeed = 0, // MM p.255: no land speed, fly 50 ft. (perfect)
+            FlySpeedFeet = 50,
+            FlyManeuverability = FlyManeuverability.Perfect,
+            FliesWithoutWings = true,
             BaseHitDieHP = 40,
             BAB = 6,
             Immunities = new CreatureImmunities { immuneToElectricity = true },
@@ -120,7 +126,7 @@ public static partial class NPCDatabase
             {
                 new NaturalAttackDefinition { Name = "Shock", DamageDice = 8, DamageCount = 2, Count = 1, BonusDamageSource = DamageBonusSource.None, Range = 1, IsPrimary = true }
             },
-            CreatureTags = new List<string> { "Aberration", "Air", "NaturalInvisibility", "Fly50", "Darkvision60", "MM35" },
+            CreatureTags = new List<string> { "Aberration", "Air", "NaturalInvisibility", "Darkvision60", "MM35" },
             Feats = new List<string> { "Alertness", "Blind-Fight", "Dodge", "Improved Initiative", "Weapon Finesse" },
             SpecialAbilities = new List<string> { "Immunity to Magic (Ex): immune to all spells except magic missile, maze, protection from evil", "Natural Invisibility (Ex): can suppress/resume as free action", "Immune to electricity", "Fly 50 ft. (perfect)", "Darkvision 60 ft." },
             AIProfileArchetype = NPCAIProfileArchetype.Humanoid,
@@ -231,7 +237,9 @@ public static partial class NPCDatabase
             IsTallCreature = true,
             STR = 19, DEX = 12, CON = 15, WIS = 12, INT = 6, CHA = 9,
             NaturalArmorBonus = 5,
-            BaseSpeed = 4, // 20 ft (fly 60 ft poor)
+            BaseSpeed = 4, // MM p.259: 20 ft., fly 60 ft. (poor)
+            FlySpeedFeet = 60,
+            FlyManeuverability = FlyManeuverability.Poor,
             BaseHitDieHP = 59,
             BAB = 7,
             NaturalAttacks = new List<NaturalAttackDefinition>

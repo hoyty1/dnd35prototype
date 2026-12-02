@@ -179,7 +179,9 @@ public static partial class NPCDatabase
             {
                 new NaturalAttackDefinition { Name = "Bite", DamageDice = 8, DamageCount = 1, Count = 1, BonusDamageSource = DamageBonusSource.StrengthOneAndHalf, Range = 1, IsPrimary = true }
             },
-            BaseSpeed = 4, // 20 ft. land, fly 40 ft. (good)
+            BaseSpeed = 4, // MM p.62: 20 ft., fly 40 ft. (good)
+            FlySpeedFeet = 40,
+            FlyManeuverability = FlyManeuverability.Good,
             BaseHitDieHP = 30,
             CreatureTags = new List<string> { "Animal", "SummonBase" },
             SpecialAbilities = new List<string> { "Blindsense 40 ft." },
@@ -529,7 +531,10 @@ public static partial class NPCDatabase
             IsTallCreature = true,
             STR = 18, DEX = 17, CON = 14, WIS = 15, INT = 14, CHA = 15,
             NaturalArmorBonus = 4,
-            BaseSpeed = 4, // 20 ft, fly 60 ft (perfect)
+            BaseSpeed = 4, // MM p.114: 20 ft., fly 60 ft. (perfect)
+            FlySpeedFeet = 60,
+            FlyManeuverability = FlyManeuverability.Perfect,
+            FliesWithoutWings = true,
             BaseHitDieHP = 45,
             BAB = 7,
             Immunities = new CreatureImmunities { immuneToAcid = true },
@@ -537,7 +542,7 @@ public static partial class NPCDatabase
             {
                 new NaturalAttackDefinition { Name = "Slam", DamageDice = 8, DamageCount = 1, Count = 2, BonusDamageSource = DamageBonusSource.Strength, Range = 2, IsPrimary = true }
             },
-            CreatureTags = new List<string> { "Outsider", "Air", "Extraplanar", "Fly60", "Telepathy100", "Darkvision60", "MM35" },
+            CreatureTags = new List<string> { "Outsider", "Air", "Extraplanar", "Telepathy100", "Darkvision60", "MM35" },
             Feats = new List<string> { "Combat Casting", "Combat Reflexes", "Dodge", "Improved Initiative" },
             SpecialAbilities = new List<string> { "Air Mastery (Ex): +1 attack/damage vs airborne, -4 vs grounded", "Whirlwind (Su): 10-70 ft., 2d6+4, Ref DC 18", "Invisibility (Sp): at will, self", "Create Food/Water (Sp): 1/day", "Major Creation (Sp): 1/day", "Persistent Image (Sp): 1/day, DC 17", "Wind Walk (Sp): 1/day", "Gaseous Form (Sp): 1/day", "Plane Shift (Sp): at will", "Immune to acid", "Telepathy 100 ft.", "Darkvision 60 ft." },
             AIProfileArchetype = NPCAIProfileArchetype.Brute,
@@ -858,7 +863,9 @@ public static partial class NPCDatabase
             IsTallCreature = false,
             STR = 16, DEX = 12, CON = 13, WIS = 10, INT = 2, CHA = 10,
             NaturalArmorBonus = 4,
-            BaseSpeed = 4, // 20 ft, fly 30 ft
+            BaseSpeed = 4, // MM p.38: 20 ft., fly 30 ft. (poor)
+            FlySpeedFeet = 30,
+            FlyManeuverability = FlyManeuverability.Poor,
             BaseHitDieHP = 6,
             BAB = 1,
             HasImprovedGrab = true,
@@ -868,7 +875,7 @@ public static partial class NPCDatabase
             {
                 new NaturalAttackDefinition { Name = "Slam", DamageDice = 4, DamageCount = 1, Count = 1, BonusDamageSource = DamageBonusSource.StrengthOneAndHalf, Range = 1, IsPrimary = true }
             },
-            CreatureTags = new List<string> { "Magical Beast", "Fly", "MM35" },
+            CreatureTags = new List<string> { "Magical Beast", "MM35" },
             Feats = new List<string> { "Improved Initiative" },
             SpecialAbilities = new List<string> { "Darkness (Su): 60 ft radius, 10 min/day", "Improved Grab", "Constrict 1d4+4", "Blindsight 90 ft", "Fly 30 ft (poor)" },
             AIProfileArchetype = NPCAIProfileArchetype.Grappler,

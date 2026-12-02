@@ -86,9 +86,11 @@ public static partial class NPCDatabase
             IsTallCreature = false,
             STR = 3, DEX = 15, CON = 10, WIS = 12, INT = 2, CHA = 4,
             NaturalArmorBonus = 0, // AC 16 = 10 +4 size +2 Dex
-            BaseSpeed = 1, // 5 ft
+            BaseSpeed = 1, // MM p.237: 5 ft., fly 40 ft. (good)
+            FlySpeedFeet = 40,
+            FlyManeuverability = FlyManeuverability.Good,
             BaseHitDieHP = 13,
-            CreatureTags = new List<string> { "Animal", "Swarm", "MM35", "Fly" },
+            CreatureTags = new List<string> { "Animal", "Swarm", "MM35" },
             IsSwarm = true,
             CanMakeAttacksOfOpportunity = false,
             Immunities = ImmunityPresets.SwarmImmunities(),
@@ -194,11 +196,13 @@ public static partial class NPCDatabase
                     PoisonOnHitId = "giant_bee_poison"
                 }
             },
-            BaseSpeed = 4, // 20 ft., fly 80 ft. (good)
+            BaseSpeed = 4, // MM p.284: 20 ft., fly 80 ft. (good)
+            FlySpeedFeet = 80,
+            FlyManeuverability = FlyManeuverability.Good,
             BaseHitDieHP = 13, // 3d8
             IsMindless = true,
             Immunities = ImmunityPresets.MindlessImmunities(),
-            CreatureTags = new List<string> { "Vermin", "MM35", "Fly" },
+            CreatureTags = new List<string> { "Vermin", "MM35" },
             SpecialAbilities = new List<string>
             {
                 "Poison (Fort DC 11; initial 1d4 Con; secondary 1d4 Con)",
@@ -759,7 +763,10 @@ public static partial class NPCDatabase
             DamageReductionAmount = 10,
             DamageReductionBypass = DamageBypassTag.ColdIron | DamageBypassTag.Evil,
             SpellResistance = 17,
-            BaseSpeed = 8, // 40 ft, fly 100 ft (perfect in whirlwind)
+            BaseSpeed = 8, // MM p.93: 40 ft., fly 100 ft. (perfect)
+            FlySpeedFeet = 100,
+            FlyManeuverability = FlyManeuverability.Perfect,
+            FliesWithoutWings = true,
             BaseHitDieHP = 45,
             BAB = 6,
             Immunities = new CreatureImmunities { immuneToElectricity = true },
@@ -769,7 +776,7 @@ public static partial class NPCDatabase
                 new DamageResistanceEntry { Type = DamageType.Fire, Amount = 10 }
             },
             NaturalAttacks = new List<NaturalAttackDefinition>(),
-            CreatureTags = new List<string> { "Outsider", "Chaotic", "Good", "Extraplanar", "Eladrin", "Fly100", "Darkvision60", "MM35" },
+            CreatureTags = new List<string> { "Outsider", "Chaotic", "Good", "Extraplanar", "Eladrin", "Darkvision60", "MM35" },
             Feats = new List<string> { "Alertness", "Blind-Fight", "Improved Initiative" },
             SpecialAbilities = new List<string> { "Whirlwind Form (Su): 10-ft. radius, 3d6+3 damage", "Alternate Form: whirlwind or humanoid", "Tongues (Su): constant", "DR 10/cold iron or evil", "SR 17", "Immune to electricity/petrification", "Resist cold 10, fire 10", "Blur (Sp): at will", "Charm Person (Sp): at will, DC 13", "Gust of Wind (Sp): at will, DC 14", "Mirror Image (Sp): at will", "Wind Wall (Sp): at will", "Lightning Bolt (Sp): 2/day, DC 15", "Cure Serious Wounds (Sp): 2/day", "Darkvision 60 ft., Low-light vision" },
             EquipmentIds = new List<EquipmentSlotPair>
@@ -851,7 +858,10 @@ public static partial class NPCDatabase
             IsTallCreature = false,
             STR = 14, DEX = 14, CON = 18, WIS = 15, INT = 17, CHA = 15,
             NaturalArmorBonus = 14,
-            BaseSpeed = 1, // 5 ft (hover, fly 20 ft good)
+            BaseSpeed = 1, // MM p.26: 5 ft., fly 20 ft. (good)
+            FlySpeedFeet = 20,
+            FlyManeuverability = FlyManeuverability.Good,
+            FliesWithoutWings = true,
             BaseHitDieHP = 93,
             BAB = 8,
             SpellResistance = 28,

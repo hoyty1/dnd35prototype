@@ -52,9 +52,11 @@ public static partial class NPCDatabase
             {
                 new NaturalAttackDefinition { Name = "Talons", DamageDice = 4, DamageCount = 1, Count = 1, BonusDamageSource = DamageBonusSource.Strength, Range = 1, IsPrimary = true }
             },
-            BaseSpeed = 2,
+            BaseSpeed = 2, // MM p.272: 10 ft., fly 80 ft. (average)
+            FlySpeedFeet = 80,
+            FlyManeuverability = FlyManeuverability.Average,
             BaseHitDieHP = 5,
-            CreatureTags = new List<string> { "Animal", "MM35", "Fly", "SummonBase" },
+            CreatureTags = new List<string> { "Animal", "MM35", "SummonBase" },
             Feats = new List<string> { "Weapon Finesse" },
             BonusFeats = new List<string> { "Weapon Finesse" }, // MM p.272: Weapon Finesse is a racial bonus feat (B)
             SpecialAbilities = new List<string> { "Low-light vision", "Fly 80 ft (average)", "Size bonus +1 AC/+1 attack" },
@@ -93,9 +95,11 @@ public static partial class NPCDatabase
                 new NaturalAttackDefinition { Name = "Claw", DamageDice = 6, DamageCount = 1, Count = 2, BonusDamageSource = DamageBonusSource.Strength, Range = 1, IsPrimary = true },
                 new NaturalAttackDefinition { Name = "Bite", DamageDice = 6, DamageCount = 1, Count = 1, BonusDamageSource = DamageBonusSource.StrengthHalf, Range = 1, IsPrimary = false }
             },
-            BaseSpeed = 2, // 10 ft. land, fly 80 ft. (average)
+            BaseSpeed = 2, // MM p.93: 10 ft., fly 80 ft. (average)
+            FlySpeedFeet = 80,
+            FlyManeuverability = FlyManeuverability.Average,
             BaseHitDieHP = 26, // 4d10+4
-            CreatureTags = new List<string> { "Magical Beast", "MM35", "Fly" },
+            CreatureTags = new List<string> { "Magical Beast", "MM35" },
             Feats = new List<string> { "Alertness", "Flyby Attack" },
             SpecialAbilities = new List<string>
             {
@@ -136,7 +140,10 @@ public static partial class NPCDatabase
             {
                 new NaturalAttackDefinition { Name = "Slam", DamageDice = 4, DamageCount = 1, Count = 1, BonusDamageSource = DamageBonusSource.Strength, Range = 1, IsPrimary = true }
             },
-            BaseSpeed = 20, // Fly 100 ft. (perfect)
+            BaseSpeed = 0, // MM p.96: no land speed, fly 100 ft. (perfect)
+            FlySpeedFeet = 100,
+            FlyManeuverability = FlyManeuverability.Perfect,
+            FliesWithoutWings = true,
             BaseHitDieHP = 9,
             Immunities = new CreatureImmunities
             {
@@ -311,7 +318,10 @@ public static partial class NPCDatabase
                 // Slam +8 melee (1d6+1): BAB 3 + Dex 5 (Weapon Finesse) = +8; dmg 1d6 + Str 1
                 new NaturalAttackDefinition { Name = "Slam", DamageDice = 6, DamageCount = 1, Count = 1, BonusDamageSource = DamageBonusSource.Strength, Range = 1, IsPrimary = true }
             },
-            BaseSpeed = 20, // Fly 100 ft. (perfect) = 20 squares
+            BaseSpeed = 0, // MM p.96: no land speed, fly 100 ft. (perfect)
+            FlySpeedFeet = 100,
+            FlyManeuverability = FlyManeuverability.Perfect,
+            FliesWithoutWings = true,
             BaseHitDieHP = 26, // 4d8+8
             Immunities = new CreatureImmunities
             {
@@ -490,7 +500,10 @@ public static partial class NPCDatabase
             IsTallCreature = true,
             STR = 23, DEX = 17, CON = 14, WIS = 15, INT = 12, CHA = 15,
             NaturalArmorBonus = 6,
-            BaseSpeed = 4, // 20 ft, fly 40 ft (perfect)
+            BaseSpeed = 4, // MM p.115: 20 ft., fly 40 ft. (perfect)
+            FlySpeedFeet = 40,
+            FlyManeuverability = FlyManeuverability.Perfect,
+            FliesWithoutWings = true,
             BaseHitDieHP = 65,
             BAB = 10,
             Immunities = new CreatureImmunities { immuneToFire = true },
@@ -498,7 +511,7 @@ public static partial class NPCDatabase
             {
                 new NaturalAttackDefinition { Name = "Slam", DamageDice = 8, DamageCount = 1, Count = 2, BonusDamageSource = DamageBonusSource.Strength, Range = 2, IsPrimary = true, BonusElementalDamageDice = 6, BonusElementalDamageCount = 1, BonusElementalDamageType = DamageType.Fire }
             },
-            CreatureTags = new List<string> { "Outsider", "Fire", "Extraplanar", "Fly40", "Telepathy100", "Darkvision60", "MM35" },
+            CreatureTags = new List<string> { "Outsider", "Fire", "Extraplanar", "Telepathy100", "Darkvision60", "MM35" },
             Feats = new List<string> { "Combat Casting", "Combat Reflexes", "Dodge", "Improved Initiative", "Quicken Spell-Like Ability" },
             SpecialAbilities = new List<string> { "Heat (Ex): +1d6 fire on melee attacks", "Change Size (Sp): 2/day, reduce/enlarge", "Gaseous Form (Sp): at will", "Invisibility (Sp): at will", "Permanent Image (Sp): at will, DC 17", "Polymorph (Sp): 3/day, self, up to 1 hr", "Scorching Ray (Sp): 3/day", "Wall of Fire (Sp): 1/day, DC 16", "Grant up to 3 Wishes (Sp): to non-genies, 1/day", "Plane Shift (Sp): at will", "Immune to fire", "Vulnerable to cold", "Telepathy 100 ft.", "Darkvision 60 ft." },
             AIProfileArchetype = NPCAIProfileArchetype.Spellcaster,
@@ -567,7 +580,9 @@ public static partial class NPCDatabase
             DamageReductionAmount = 5,
             DamageReductionBypass = DamageBypassTag.Good,
             SpellResistance = 20,
-            BaseSpeed = 6, // 30 ft, fly 50 ft (good)
+            BaseSpeed = 6, // MM p.54: 30 ft., fly 50 ft. (good)
+            FlySpeedFeet = 50,
+            FlyManeuverability = FlyManeuverability.Good,
             BaseHitDieHP = 85,
             BAB = 9,
             Immunities = new CreatureImmunities { immuneToFire = true, immuneToPoison = true },
@@ -577,7 +592,7 @@ public static partial class NPCDatabase
                 new DamageResistanceEntry { Type = DamageType.Cold, Amount = 10 }
             },
             NaturalAttacks = new List<NaturalAttackDefinition>(),
-            CreatureTags = new List<string> { "Outsider", "Evil", "Lawful", "Extraplanar", "Baatezu", "Fly50", "Darkvision60", "MM35" },
+            CreatureTags = new List<string> { "Outsider", "Evil", "Lawful", "Extraplanar", "Baatezu", "Darkvision60", "MM35" },
             Feats = new List<string> { "Dodge", "Mobility", "Point Blank Shot", "Rapid Shot", "Shot on the Run" },
             SpecialAbilities = new List<string> { "True Seeing (Su): constant", "Charm Monster (Sp): at will, DC 19", "Minor Image (Sp): at will", "Unholy Blight (Sp): at will, DC 19", "Teleport Greater (Sp): at will, self + 50 lb.", "DR 5/good", "SR 20", "Immune to fire/poison", "Resist acid 10, cold 10", "See in Darkness (Su)", "Telepathy 100 ft.", "Fly 50 ft. (good)" },
             EquipmentIds = new List<EquipmentSlotPair>

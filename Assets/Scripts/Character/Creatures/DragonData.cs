@@ -74,7 +74,7 @@ public class DragonAgeStats
     public int STR, DEX, CON, INT, WIS, CHA;
     public int ChallengeRating;
     public int BAB;
-    public int BaseSpeed;        // In grid squares (1 sq = 5 ft)
+    public int BaseSpeed;        // Not read: the land speed is DragonData.GetLandSpeedSquares, the fly speed GetFlySpeedFeet (MM p.70-87)
 
     // Breath weapon
     public int BreathDamageDice;   // Die size (d6, d8, d10)
@@ -303,6 +303,57 @@ public static class DragonData
             default: ageName = age.ToString().ToLower(); break;
         }
         return $"dragon_{typeName}_{ageName}";
+    }
+
+    // ================================================================
+    // Land and fly speeds by colour and age (MM p.70-87 age tables; batch 16 step 2, GRID-027)
+    // ================================================================
+
+    /// <summary>The colour's land speed in squares (MM p.70-87: 60 ft. for black, white, brass and gold, else 40 ft.).</summary>
+    public static int GetLandSpeedSquares(DragonType type)
+    {
+        switch (type)
+        {
+            case DragonType.Black:
+            case DragonType.White:
+            case DragonType.Brass:
+            case DragonType.Gold:
+                return 12;
+            default:
+                return 8;
+        }
+    }
+
+    /// <summary>
+    /// The colour and age's fly speed in feet and maneuverability (MM p.70-87 age tables, wyrmling to adult): a young dragon
+    /// flies average, an older one faster but poor.
+    /// </summary>
+    public static int GetFlySpeedFeet(DragonType type, DragonAgeCategory age, out FlyManeuverability maneuverability)
+    {
+        int a = (int)age;
+        int averageUpTo; // the last age that flies average (0: none)
+        int averageFeet, poorFeet;
+        switch (type)
+        {
+            case DragonType.Black: averageUpTo = 2; averageFeet = 100; poorFeet = 150; break;
+            case DragonType.Blue: averageUpTo = 1; averageFeet = 100; poorFeet = 150; break;
+            case DragonType.Green: averageUpTo = 1; averageFeet = 100; poorFeet = 150; break;
+            case DragonType.Red: averageUpTo = 0; averageFeet = 0; poorFeet = 150; break;
+            case DragonType.White: averageUpTo = 2; averageFeet = 150; poorFeet = 200; break;
+            case DragonType.Brass: averageUpTo = 2; averageFeet = 150; poorFeet = 200; break;
+            case DragonType.Bronze: averageUpTo = 1; averageFeet = 100; poorFeet = 150; break;
+            case DragonType.Copper: averageUpTo = 2; averageFeet = 100; poorFeet = 150; break;
+            case DragonType.Gold: averageUpTo = 0; averageFeet = 0; poorFeet = 200; break;
+            case DragonType.Silver: averageUpTo = 1; averageFeet = 100; poorFeet = 150; break;
+            default: averageUpTo = 0; averageFeet = 0; poorFeet = 150; break;
+        }
+        if (a <= averageUpTo)
+        {
+            maneuverability = FlyManeuverability.Average;
+            return averageFeet;
+        }
+        maneuverability = FlyManeuverability.Poor;
+        return poorFeet;
     }
 
     /// <summary>

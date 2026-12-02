@@ -50,7 +50,10 @@ public static partial class NPCDatabase
                 // Light rays — 2 ranged touch attacks, 1d6 damage each, range 30 ft.
                 new NaturalAttackDefinition { Name = "Light Ray", DamageDice = 6, DamageCount = 1, Count = 2, BonusDamageSource = DamageBonusSource.None, Range = 6, IsPrimary = true }
             },
-            BaseSpeed = 12, // Fly 60 ft. (perfect) — no land speed
+            BaseSpeed = 0, // MM p.16: no land speed, fly 60 ft. (perfect)
+            FlySpeedFeet = 60,
+            FlyManeuverability = FlyManeuverability.Perfect,
+            FliesWithoutWings = true,
             BaseHitDieHP = 6, // 1d8+1
             DamageReductionAmount = 10,
             DamageReductionBypass = DamageBypassTag.Evil,
@@ -60,7 +63,7 @@ public static partial class NPCDatabase
             {
                 immuneToElectricity = true
             },
-            CreatureTags = new List<string> { "Outsider", "Archon", "Extraplanar", "Good", "Lawful", "MM35", "Fly", "SummonBase" },
+            CreatureTags = new List<string> { "Outsider", "Archon", "Extraplanar", "Good", "Lawful", "MM35", "SummonBase" },
             SpecialAbilities = new List<string>
             {
                 "Light rays (2 ranged touch +1, 1d6 each, 30 ft.)",
@@ -532,13 +535,15 @@ public static partial class NPCDatabase
             NaturalArmorBonus = 0,
             IsMindless = true,
             IsSwarm = true,
-            BaseSpeed = 2, // 10 ft, fly 30 ft (poor)
+            BaseSpeed = 2, // MM p.239: 10 ft., fly 30 ft. (poor)
+            FlySpeedFeet = 30,
+            FlyManeuverability = FlyManeuverability.Poor,
             BaseHitDieHP = 21,
             BAB = 4,
             Immunities = new CreatureImmunities { immuneToMindAffecting = true, immuneToWeaponDamage = true },
             SwarmTraits = new SwarmTraits { SwarmDamageDice = "2d6", SwarmDamageType = DamageType.Piercing, DistractionDC = 12 },
             NaturalAttacks = new List<NaturalAttackDefinition>(),
-            CreatureTags = new List<string> { "Vermin", "Swarm", "Fly30", "Darkvision60", "MM35" },
+            CreatureTags = new List<string> { "Vermin", "Swarm", "Darkvision60", "MM35" },
             Feats = new List<string>(),
             SpecialAbilities = new List<string> { "Swarm Attack: 2d6 to creatures in space", "Distraction (Ex): DC 12 Fort or nauseated 1 round", "Immune to weapon damage", "Vermin traits (mindless)", "Fly 30 ft.", "Darkvision 60 ft." },
             AIProfileArchetype = NPCAIProfileArchetype.IndiscriminateSwarm,

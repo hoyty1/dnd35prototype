@@ -245,16 +245,30 @@ public class GustOfWindEffect
         bool flying = IsFlyingTarget(target);
         if (flying)
         {
-            // The gust's dice take the cast's Empower and Maximize (PHB p.93, p.97; SpellDiceRules, batch 11 step 19)
-            int pushDistanceFeet = SpellDiceRules.RollFor(spell, SpellDice.Of(2, 6)) * 10; // 2d6 x 10
+            // A flying creature is blown back by its size (PHB p.238; SPL-252, batch 16 step 2): Tiny or smaller 2d6 x 10 ft.
+            // and 2d6 nonlethal, Small 1d6 x 10 ft., Medium 1d6 x 5 ft., Large or larger moves normally. The gust's dice
+            // take the cast's Empower and Maximize (PHB p.93, p.97; SpellDiceRules, batch 11 step 19).
+            SizeCategory flierSize = target.Stats.CurrentSizeCategory;
+            if (!FlyingBlowback(flierSize, out SpellDice pushDice, out int feetPerPoint, out bool battered))
+            {
+                log.AppendLine("    Large or larger flier: flies on through the wind.");
+                return;
+            }
+            int pushDistanceFeet = SpellDiceRules.RollFor(spell, pushDice) * feetPerPoint;
             int requestedSquares = Mathf.Max(0, pushDistanceFeet / 5);
             int movedSquares = PushTargetAlongWind(target, requestedSquares);
             int movedFeet = movedSquares * 5;
 
-            int nonlethalDamage = SpellDiceRules.RollFor(spell, SpellDice.Of(2, 6)); // 2d6
-            int appliedDamage = ApplySpellNonlethalDamage(target, nonlethalDamage, "Gust of Wind (flying)");
-
-            log.AppendLine($"    Flying target is blown back {Mathf.Max(0, movedFeet)} ft (rolled {pushDistanceFeet} ft). Takes {appliedDamage} nonlethal damage.");
+            if (battered)
+            {
+                int nonlethalDamage = SpellDiceRules.RollFor(spell, SpellDice.Of(2, 6)); // 2d6
+                int appliedDamage = ApplySpellNonlethalDamage(target, nonlethalDamage, "Gust of Wind (flying)");
+                log.AppendLine($"    Flying target is blown back {Mathf.Max(0, movedFeet)} ft (rolled {pushDistanceFeet} ft). Takes {appliedDamage} nonlethal damage.");
+            }
+            else
+            {
+                log.AppendLine($"    Flying target is blown back {Mathf.Max(0, movedFeet)} ft (rolled {pushDistanceFeet} ft).");
+            }
             return;
         }
 
@@ -293,29 +307,41 @@ public class GustOfWindEffect
         log.AppendLine("    Large or larger: unaffected by ground wind force.");
     }
 
-    private bool IsFlyingTarget(CharacterController target)
+    /// <summary>
+    /// Whether the gust treats <paramref name="target"/> as flying: the one flight rule (AerialMovementRules.IsFlying; batch
+    /// 16 step 2, GRID-027). At elevation 0 a flier flies low and is still blown back (DR7).
+    /// </summary>
+    private static bool IsFlyingTarget(CharacterController target) => AerialMovementRules.IsFlying(target);
+
+    /// <summary>
+    /// What a gust does to a flier of <paramref name="size"/> that fails its save (PHB p.238; SPL-252): false for Large or
+    /// larger (it moves normally); else the push dice, the feet per point rolled, and whether it also takes 2d6 nonlethal
+    /// damage from the buffeting. Tiny or smaller: 2d6 x 10 ft. and 2d6 nonlethal; Small: 1d6 x 10 ft.; Medium: 1d6 x 5 ft.
+    /// </summary>
+    public static bool FlyingBlowback(SizeCategory size, out SpellDice pushDice, out int feetPerPoint, out bool battered)
     {
-        if (target == null || target.Stats == null)
-            return false;
-
-        if (target.Tags != null)
+        battered = false;
+        if (size <= SizeCategory.Tiny)
         {
-            if (target.Tags.HasTag("Fly") || target.Tags.HasTag("Flying") || target.Tags.HasTag("Airborne"))
-                return true;
+            pushDice = SpellDice.Of(2, 6);
+            feetPerPoint = 10;
+            battered = true;
+            return true;
         }
-
-        if (target.Stats.CreatureTags != null)
+        if (size == SizeCategory.Small)
         {
-            for (int i = 0; i < target.Stats.CreatureTags.Count; i++)
-            {
-                string tag = target.Stats.CreatureTags[i];
-                if (string.Equals(tag, "Fly", StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(tag, "Flying", StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(tag, "Airborne", StringComparison.OrdinalIgnoreCase))
-                    return true;
-            }
+            pushDice = SpellDice.Of(1, 6);
+            feetPerPoint = 10;
+            return true;
         }
-
+        if (size == SizeCategory.Medium)
+        {
+            pushDice = SpellDice.Of(1, 6);
+            feetPerPoint = 5;
+            return true;
+        }
+        pushDice = SpellDice.Of(0, 6);
+        feetPerPoint = 0;
         return false;
     }
 

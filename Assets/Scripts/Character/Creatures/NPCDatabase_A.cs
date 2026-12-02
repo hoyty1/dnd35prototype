@@ -47,7 +47,10 @@ public static partial class NPCDatabase
                     AbilityDrainType = AbilityType.WIS, AbilityDrainAmount = 1
                 }
             },
-            BaseSpeed = 6, // Fly 30 ft (perfect)
+            BaseSpeed = 0, // MM p.10: no land speed, fly 30 ft. (perfect)
+            FlySpeedFeet = 30,
+            FlyManeuverability = FlyManeuverability.Perfect,
+            FliesWithoutWings = true,
             BaseHitDieHP = 26,
             IsIncorporeal = true,
             IsMindless = false,
@@ -315,7 +318,9 @@ public static partial class NPCDatabase
             STR = 12, DEX = 21, CON = 12, WIS = 13, INT = 10, CHA = 13,
             BAB = 3,
             NaturalArmorBonus = 4,
-            BaseSpeed = 12, // fly 60 ft. (perfect), no land speed
+            BaseSpeed = 0, // MM p.19: no land speed, fly 60 ft. (perfect)
+            FlySpeedFeet = 60,
+            FlyManeuverability = FlyManeuverability.Perfect,
             BaseHitDieHP = 16, // 3d8+3 = 3*4.5+3 = 16.5 → 16
             Immunities = new CreatureImmunities
             {
@@ -333,7 +338,7 @@ public static partial class NPCDatabase
             {
                 new NaturalAttackDefinition { Name = "Bite", DamageDice = 6, DamageCount = 1, Count = 1, BonusDamageSource = DamageBonusSource.Strength, Range = 1, IsPrimary = true }
             },
-            CreatureTags = new List<string> { "Outsider", "Air", "Extraplanar", "Fly", "MM35", "SummonBase" },
+            CreatureTags = new List<string> { "Outsider", "Air", "Extraplanar", "MM35", "SummonBase" },
             Feats = new List<string> { "Dodge", "Weapon Finesse" },
             SpecialAbilities = new List<string>
             {

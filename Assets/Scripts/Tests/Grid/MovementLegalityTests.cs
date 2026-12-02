@@ -24,7 +24,7 @@ namespace Tests.Grid
 ///   passes through (their convex hull; an edge or corner touch is not a crossing), the straight steps inside it, and which
 ///   creatures a charge may pass (helpless or dead ones only; ChargeRules.LetsChargePass);
 /// - the per-mover square question (MovementTerrain; owner interpretation 2026-10-29): difficult terrain slows every mover
-///   but an incorporeal one, for a plain move's path cost as for a charge line; Freedom of Movement ignores only a Web's;
+///   but an incorporeal one or a flier (batch 16 step 2), for a plain move's path cost as for a charge line; Freedom of Movement ignores only a Web's;
 /// - the one move executor's requests (batch 13 step 9, GameManager.ExecuteMoveAction): MoveRequest.ForUi sets no quirk bit
 ///   and converts the standard action; MoveRequest.ForAI sets only AiSegmentLoop; the builders' modifiers (LoggingOnStart
 ///   included); a pathless move is refused with MoveAttempt.NoPath and spends nothing, and the spend precedes the first step
@@ -384,12 +384,16 @@ public static class MovementLegalityTests
         free.Stats.FreedomOfMovementActive = true;
         CharacterController traveler = Create("MT_Travel");
         traveler.Stats.TravelDomainFreedomRounds = 3;
+        CharacterController flier = Create("MT_Flier");
+        flier.Stats.BaseSpeed = 0;
+        flier.Stats.FlySpeedFeet = 60;
+        flier.Stats.FlyManeuverability = FlyManeuverability.Perfect;
 
         Assert(!MovementTerrain.IgnoresDifficultTerrain(fighter) && MovementTerrain.IgnoresDifficultTerrain(ghost)
-               && !MovementTerrain.IgnoresDifficultTerrain(null),
-            "Only the incorporeal creature ignores difficult terrain (PHB p.148; no fly mode, GRID-027)");
-        Assert(!MovementTerrain.PassesSolidObjects(fighter) && MovementTerrain.PassesSolidObjects(ghost),
-            "Only the incorporeal creature passes solid objects (MM p.310-311)");
+               && MovementTerrain.IgnoresDifficultTerrain(flier) && !MovementTerrain.IgnoresDifficultTerrain(null),
+            "The incorporeal creature and the flier ignore difficult terrain (PHB p.148; a flier flies low at elevation 0, DR7, batch 16 step 2)");
+        Assert(!MovementTerrain.PassesSolidObjects(fighter) && MovementTerrain.PassesSolidObjects(ghost) && !MovementTerrain.PassesSolidObjects(flier),
+            "Only the incorporeal creature passes solid objects (MM p.310-311); a flier does not");
         Assert(!MovementTerrain.IgnoresMagicalImpediment(fighter) && MovementTerrain.IgnoresMagicalImpediment(free)
                && MovementTerrain.IgnoresMagicalImpediment(traveler),
             "Freedom of Movement (the spell or ring flag, or the Travel domain power) ignores magical impediments (PHB p.233)");
@@ -411,15 +415,18 @@ public static class MovementLegalityTests
                 "A difficult-terrain square slows a fighter and bars its charge line (PHB p.148, p.154)");
             Assert(!MovementTerrain.IsDifficultTerrain(ghost, cell) && MovementTerrain.Classify(ghost, cell, out _) == SquareHindrance.None,
                 "The same square does not hamper an incorporeal creature (PHB p.148)");
+            Assert(!MovementTerrain.IsDifficultTerrain(flier, cell) && MovementTerrain.Classify(flier, cell, out _) == SquareHindrance.None,
+                "Nor a flier (PHB p.148, batch 16 step 2)");
             Assert(MovementTerrain.IsDifficultTerrain(free, cell),
                 "Freedom of Movement does not lift difficult terrain that no Web makes (PHB p.233 names magic, not terrain)");
 
             var path = new List<Vector2Int> { new Vector2Int(1, 0), cell, new Vector2Int(1, 2) };
             int fighterCost = SquareGridUtils.CalculatePathCost(fighter, new Vector2Int(1, -1), path);
             int ghostCost = SquareGridUtils.CalculatePathCost(ghost, new Vector2Int(1, -1), path);
+            int flierCost = SquareGridUtils.CalculatePathCost(flier, new Vector2Int(1, -1), path);
             int noMoverCost = SquareGridUtils.CalculatePathCost(new Vector2Int(1, -1), path);
-            Assert(fighterCost == 4 && noMoverCost == 4 && ghostCost == 3,
-                $"A plain move's path cost reads the same question: 4 for the fighter and for no mover, 3 for the incorporeal one ({fighterCost}, {noMoverCost}, {ghostCost})");
+            Assert(fighterCost == 4 && noMoverCost == 4 && ghostCost == 3 && flierCost == 3,
+                $"A plain move's path cost reads the same question: 4 for the fighter and for no mover, 3 for the incorporeal one and the flier ({fighterCost}, {noMoverCost}, {ghostCost}, {flierCost})");
         }
         finally
         {

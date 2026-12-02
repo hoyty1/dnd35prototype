@@ -26,6 +26,7 @@ namespace Tests.Combat
             TestSpellDefinition();
             TestCheckedConditionRepresentsBlockedMovement();
             TestLineTargetingUsesClickedEndpoint();
+            TestFlyingBlowbackBySize();
 
             Debug.Log($"====== Gust of Wind Rules Results: {_passed} passed, {_failed} failed ======");
         }
@@ -61,6 +62,8 @@ namespace Tests.Combat
             Assert(spell.AllowsSavingThrow && string.Equals(spell.SavingThrowType, "Fortitude", StringComparison.OrdinalIgnoreCase),
                 "Gust of Wind uses Fortitude save");
             Assert(spell.SpellResistanceApplies, "Gust of Wind allows spell resistance");
+            Assert((spell.Descriptors & SpellDescriptor.Air) != 0, "Gust of Wind is Evocation [Air] (PHB p.238; SPL-252)",
+                $"descriptors={spell.Descriptors}");
 
             var classes = new HashSet<string>(spell.ClassList ?? Array.Empty<string>(), StringComparer.OrdinalIgnoreCase);
             Assert(classes.Contains("Wizard") && classes.Contains("Sorcerer") && classes.Contains("Druid"),
@@ -141,6 +144,31 @@ namespace Tests.Combat
                 if (gridObj != null)
                     UnityEngine.Object.DestroyImmediate(gridObj);
             }
+        }
+
+        /// <summary>
+        /// A flier that fails its save is blown back by its size (PHB p.238; SPL-252, batch 16 step 2): Tiny or smaller
+        /// 2d6 x 10 ft. and 2d6 nonlethal, Small 1d6 x 10 ft., Medium 1d6 x 5 ft., Large or larger moves normally.
+        /// </summary>
+        private static void TestFlyingBlowbackBySize()
+        {
+            bool tiny = GustOfWindEffect.FlyingBlowback(SizeCategory.Tiny, out SpellDice tinyDice, out int tinyFeet, out bool tinyBattered);
+            Assert(tiny && tinyDice.Count == 2 && tinyDice.Sides == 6 && tinyFeet == 10 && tinyBattered,
+                "A Tiny flier is blown back 2d6 x 10 ft. and battered for 2d6 nonlethal",
+                $"{tinyDice.Count}d{tinyDice.Sides} x{tinyFeet} battered={tinyBattered}");
+            bool fine = GustOfWindEffect.FlyingBlowback(SizeCategory.Fine, out SpellDice fineDice, out int fineFeet, out bool fineBattered);
+            Assert(fine && fineDice.Count == 2 && fineFeet == 10 && fineBattered, "A Fine flier counts as Tiny or smaller");
+            bool small = GustOfWindEffect.FlyingBlowback(SizeCategory.Small, out SpellDice smallDice, out int smallFeet, out bool smallBattered);
+            Assert(small && smallDice.Count == 1 && smallDice.Sides == 6 && smallFeet == 10 && !smallBattered,
+                "A Small flier is blown back 1d6 x 10 ft. and takes no damage",
+                $"{smallDice.Count}d{smallDice.Sides} x{smallFeet} battered={smallBattered}");
+            bool medium = GustOfWindEffect.FlyingBlowback(SizeCategory.Medium, out SpellDice mediumDice, out int mediumFeet, out bool mediumBattered);
+            Assert(medium && mediumDice.Count == 1 && mediumDice.Sides == 6 && mediumFeet == 5 && !mediumBattered,
+                "A Medium flier is blown back 1d6 x 5 ft. and takes no damage",
+                $"{mediumDice.Count}d{mediumDice.Sides} x{mediumFeet} battered={mediumBattered}");
+            Assert(!GustOfWindEffect.FlyingBlowback(SizeCategory.Large, out _, out _, out _)
+                   && !GustOfWindEffect.FlyingBlowback(SizeCategory.Huge, out _, out _, out _),
+                "A Large or larger flier moves normally");
         }
     }
 }

@@ -27,7 +27,9 @@ public static partial class NPCDatabase
             NaturalArmorBonus = 5,
             DamageReductionAmount = 5,
             DamageReductionBypass = DamageBypassTag.Good | DamageBypassTag.Silver,
-            BaseSpeed = 4, // 20 ft, fly 50 ft (perfect)
+            BaseSpeed = 4, // MM p.56: 20 ft., fly 50 ft. (perfect)
+            FlySpeedFeet = 50,
+            FlyManeuverability = FlyManeuverability.Perfect,
             BaseHitDieHP = 13,
             BAB = 3,
             Immunities = new CreatureImmunities { immuneToPoison = true },
@@ -39,7 +41,7 @@ public static partial class NPCDatabase
             {
                 new NaturalAttackDefinition { Name = "Sting", DamageDice = 4, DamageCount = 1, Count = 1, BonusDamageSource = DamageBonusSource.None, Range = 1, IsPrimary = true }
             },
-            CreatureTags = new List<string> { "Outsider", "Evil", "Lawful", "Extraplanar", "Fly50", "Darkvision60", "MM35" },
+            CreatureTags = new List<string> { "Outsider", "Evil", "Lawful", "Extraplanar", "Darkvision60", "MM35" },
             Feats = new List<string> { "Dodge", "Weapon Finesse" },
             SpecialAbilities = new List<string> { "Poison (Ex): sting, DC 13 Fort, 1d4 Dex/2d4 Dex", "Alternate Form (Su): boar, giant spider, rat, or raven", "Invisibility (Su): at will, self only", "Suggestion (Sp): 1/day, DC 15", "Detect Good/Magic (Sp): at will", "DR 5/good or silver", "Immune to poison", "Resist fire 5", "Fast healing 2", "Darkvision 60 ft." },
             AIProfileArchetype = NPCAIProfileArchetype.Humanoid,
@@ -66,14 +68,17 @@ public static partial class NPCDatabase
             IsTallCreature = true,
             STR = 18, DEX = 19, CON = 14, WIS = 15, INT = 14, CHA = 11,
             NaturalArmorBonus = 4,
-            BaseSpeed = 6, // 30 ft, fly 30 ft (perfect)
+            BaseSpeed = 6, // MM p.160: 30 ft., fly 30 ft. (perfect)
+            FlySpeedFeet = 30,
+            FlyManeuverability = FlyManeuverability.Perfect,
+            FliesWithoutWings = true,
             BaseHitDieHP = 52,
             BAB = 8,
             NaturalAttacks = new List<NaturalAttackDefinition>
             {
                 new NaturalAttackDefinition { Name = "Slam", DamageDice = 6, DamageCount = 2, Count = 2, BonusDamageSource = DamageBonusSource.Strength, Range = 2, IsPrimary = true }
             },
-            CreatureTags = new List<string> { "Outsider", "Air", "Extraplanar", "NaturalInvisibility", "Fly30", "Darkvision60", "MM35" },
+            CreatureTags = new List<string> { "Outsider", "Air", "Extraplanar", "NaturalInvisibility", "Darkvision60", "MM35" },
             Feats = new List<string> { "Combat Reflexes", "Improved Initiative", "Weapon Focus (slam)" },
             SpecialAbilities = new List<string> { "Natural Invisibility (Su): constant, even when attacking", "Improved Tracking (Ex): can track creatures through air", "Fly 30 ft. (perfect)", "Darkvision 60 ft.", "Elemental traits (immune to poison, sleep, paralysis, stun, crits, flanking)" },
             Immunities = new CreatureImmunities { immuneToPoison = true, immuneToCriticalHits = true },

@@ -56,7 +56,10 @@ public static partial class NPCDatabase
                     AbilityDrainType = AbilityType.STR, AbilityDrainAmount = 1
                 }
             },
-            BaseSpeed = 6, // Fly 40 ft (good)
+            BaseSpeed = 0, // MM p.221: no land speed, fly 40 ft. (good)
+            FlySpeedFeet = 40,
+            FlyManeuverability = FlyManeuverability.Good,
+            FliesWithoutWings = true,
             BaseHitDieHP = 19,
             IsIncorporeal = true,
             IsMindless = false,
@@ -103,7 +106,9 @@ public static partial class NPCDatabase
                     HasBloodDrain = true, BloodDrainConDamagePerRound = 1
                 }
             },
-            BaseSpeed = 2, // 10 ft, fly 40 ft (average)
+            BaseSpeed = 2, // MM p.236: 10 ft., fly 40 ft. (average)
+            FlySpeedFeet = 40,
+            FlyManeuverability = FlyManeuverability.Average,
             BaseHitDieHP = 5,
             HasImprovedGrab = true,
             ImprovedGrabMaxTargetSize = SizeCategory.Colossal, // MM p.237: Attach, modelled as Improved Grab, has no size limit
@@ -536,7 +541,10 @@ public static partial class NPCDatabase
             STR = CharacterStats.NO_SCORE, DEX = 16, CON = CharacterStats.NO_SCORE, WIS = 14, INT = 14, CHA = 15,
             NaturalArmorBonus = 0,
             IsIncorporeal = true,
-            BaseSpeed = 8, // Fly 40 ft (perfect)
+            BaseSpeed = 8, // MM p.232: 40 ft., fly 80 ft. (perfect)
+            FlySpeedFeet = 80,
+            FlyManeuverability = FlyManeuverability.Perfect,
+            FliesWithoutWings = true,
             BaseHitDieHP = 45,
             BAB = 3,
             NaturalAttacks = new List<NaturalAttackDefinition>
@@ -545,7 +553,7 @@ public static partial class NPCDatabase
             },
             CreatureTags = new List<string> { "Undead", "Incorporeal", "Darkvision60", "MM35" },
             Feats = new List<string> { "Alertness", "Blind-Fight", "Improved Initiative" },
-            SpecialAbilities = new List<string> { "Energy Drain (Su): 2 negative levels per touch, DC 15 Fort", "Create Spawn: humanoids slain become spectres in 1d4 rounds", "Incorporeal", "Sunlight Powerlessness", "Unnatural Aura: 30 ft., animals panicked", "+2 turn resistance", "Darkvision 60 ft.", "Fly 40 ft. (perfect)" },
+            SpecialAbilities = new List<string> { "Energy Drain (Su): 2 negative levels per touch, DC 15 Fort", "Create Spawn: humanoids slain become spectres in 1d4 rounds", "Incorporeal", "Sunlight Powerlessness", "Unnatural Aura: 30 ft., animals panicked", "+2 turn resistance", "Darkvision 60 ft.", "Fly 80 ft. (perfect)" }, // MM p.232 (CRE-240)
             AIProfileArchetype = NPCAIProfileArchetype.Humanoid,
             SpriteColor = new Color(0.3f, 0.35f, 0.5f, 0.5f),
             PanelColor = new Color(0.08f, 0.1f, 0.2f, 0.85f),
@@ -609,7 +617,9 @@ public static partial class NPCDatabase
             DamageReductionAmount = 10,
             DamageReductionBypass = DamageBypassTag.ColdIron | DamageBypassTag.Good,
             SpellResistance = 18,
-            BaseSpeed = 6, // 30 ft, fly 50 ft (average)
+            BaseSpeed = 6, // MM p.47: 30 ft., fly 50 ft. (average)
+            FlySpeedFeet = 50,
+            FlyManeuverability = FlyManeuverability.Average,
             BaseHitDieHP = 33,
             BAB = 6,
             Immunities = new CreatureImmunities { immuneToElectricity = true, immuneToPoison = true },
@@ -623,7 +633,7 @@ public static partial class NPCDatabase
             {
                 new NaturalAttackDefinition { Name = "Claw", DamageDice = 3, DamageCount = 1, Count = 2, BonusDamageSource = DamageBonusSource.Strength, Range = 1, IsPrimary = true }
             },
-            CreatureTags = new List<string> { "Outsider", "Chaotic", "Evil", "Extraplanar", "Tanarri", "Fly50", "Telepathy100", "Darkvision60", "MM35" },
+            CreatureTags = new List<string> { "Outsider", "Chaotic", "Evil", "Extraplanar", "Tanarri", "Telepathy100", "Darkvision60", "MM35" },
             Feats = new List<string> { "Dodge", "Mobility", "Persuasive" },
             SpecialAbilities = new List<string> { "Energy Drain (Su): kiss, 1 negative level, Will DC 21 to resist", "Charm Monster (Sp): at will, DC 22", "Detect Good/Evil/Thoughts (Sp): at will", "Ethereal Jaunt (Sp): at will", "Suggestion (Sp): at will, DC 21", "Greater Teleport (Sp): at will, self + 50 lb.", "Polymorph (Sp): at will, humanoid form", "Tongues (Su): constant", "DR 10/cold iron or good", "SR 18", "Immune to electricity/poison", "Resist acid 10, cold 10, fire 10", "Darkvision 60 ft.", "Fly 50 ft." },
             AIProfileArchetype = NPCAIProfileArchetype.Spellcaster,

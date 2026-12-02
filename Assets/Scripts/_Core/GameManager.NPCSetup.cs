@@ -852,6 +852,9 @@ public partial class GameManager
         stats.CurrentHP = stats.MaxHP;
 
         stats.SetNaturalAttacks(def.NaturalAttacks);
+        // The MM entry's fly speed and maneuverability (MM p.312; batch 16 step 2, GRID-027); BaseSpeed is its land speed.
+        stats.FlySpeedFeet = Mathf.Max(0, def.FlySpeedFeet);
+        stats.FlyManeuverability = def.FlySpeedFeet > 0 ? def.FlyManeuverability : FlyManeuverability.None;
 
         stats.HitDice = hitDice;
         CreatureTypeProgressionDatabase.ApplyToStats(stats, def);

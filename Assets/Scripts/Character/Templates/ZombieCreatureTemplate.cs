@@ -62,6 +62,10 @@ public sealed class ZombieCreatureTemplate : ICreatureTemplate
         target.CharacterAlignment = source.CharacterAlignment; // always neutral evil (CRE-002)
         target.NaturalArmorBonus = source.NaturalArmorBonus;
         target.IsExceptionallyStable = source.IsExceptionallyStable;
+        // The template's flight (skeleton: winged flight lost, MM p.225; zombie: clumsy, MM p.265; batch 16 step 2)
+        target.FlySpeedFeet = source.FlySpeedFeet;
+        target.FlyManeuverability = source.FlyManeuverability;
+        target.FliesWithoutWings = source.FliesWithoutWings;
         target.Beheading = source.Beheading;
 
         // Proficiency data (CHR-072; CreatureProficiency.ApplyFromDefinition)

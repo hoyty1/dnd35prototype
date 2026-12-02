@@ -52,9 +52,11 @@ public static partial class NPCDatabase
             {
                 new NaturalAttackDefinition { Name = "Talons", DamageDice = 4, DamageCount = 1, Count = 1, BonusDamageSource = DamageBonusSource.Strength, Range = 1, IsPrimary = true }
             },
-            BaseSpeed = 2,
+            BaseSpeed = 2, // MM p.273: 10 ft., fly 60 ft. (average)
+            FlySpeedFeet = 60,
+            FlyManeuverability = FlyManeuverability.Average,
             BaseHitDieHP = 4,
-            CreatureTags = new List<string> { "Animal", "MM35", "Fly" },
+            CreatureTags = new List<string> { "Animal", "MM35" },
             Feats = new List<string> { "Alertness", "Weapon Finesse" },
             SpecialAbilities = new List<string> { "Low-light vision", "Fly 60 ft (average)", "Skills: Listen +4, Spot +16" },
             AIProfileArchetype = NPCAIProfileArchetype.Animal,
@@ -187,7 +189,9 @@ public static partial class NPCDatabase
                 new NaturalAttackDefinition { Name = "Claw", DamageDice = 4, DamageCount = 1, Count = 2, BonusDamageSource = DamageBonusSource.Strength, Range = 1, IsPrimary = true },
                 new NaturalAttackDefinition { Name = "Bite", DamageDice = 8, DamageCount = 1, Count = 1, BonusDamageSource = DamageBonusSource.StrengthHalf, Range = 1, IsPrimary = false }
             },
-            BaseSpeed = 10, // 50 ft., fly 100 ft. (average)
+            BaseSpeed = 10, // MM p.152: 50 ft., fly 100 ft. (average)
+            FlySpeedFeet = 100,
+            FlyManeuverability = FlyManeuverability.Average,
             BaseHitDieHP = 25,
             CreatureTags = new List<string> { "Magical Beast", "SummonBase" },
             HasScent = true,
@@ -293,7 +297,9 @@ public static partial class NPCDatabase
             IsTallCreature = true,
             STR = 10, DEX = 13, CON = 10, WIS = 10, INT = 7, CHA = 17,
             NaturalArmorBonus = 2,
-            BaseSpeed = 4, // 20 ft, fly 80 ft (average)
+            BaseSpeed = 4, // MM p.151: 20 ft., fly 80 ft. (average)
+            FlySpeedFeet = 80,
+            FlyManeuverability = FlyManeuverability.Average,
             BaseHitDieHP = 31,
             BAB = 7,
             AuraAbility = new AuraAbilityDefinition
@@ -318,7 +324,7 @@ public static partial class NPCDatabase
             {
                 new NaturalAttackDefinition { Name = "Claw", DamageDice = 3, DamageCount = 1, Count = 2, BonusDamageSource = DamageBonusSource.Strength, Range = 1, IsPrimary = true }
             },
-            CreatureTags = new List<string> { "Monstrous Humanoid", "Fly80", "Darkvision60", "MM35" },
+            CreatureTags = new List<string> { "Monstrous Humanoid", "Darkvision60", "MM35" },
             Feats = new List<string> { "Dodge", "Flyby Attack", "Persuasive" },
             SpecialAbilities = new List<string> { "Captivating Song (Su): 300 ft., Will DC 16 or captivated (approach, no new save while singing)", "Flight: 80 ft. (average)", "Darkvision 60 ft." },
             EquipmentIds = new List<EquipmentSlotPair>
@@ -402,7 +408,9 @@ public static partial class NPCDatabase
             IsSwarm = true,
             DamageReductionAmount = 10,
             DamageReductionBypass = DamageBypassTag.Magic,
-            BaseSpeed = 1, // 5 ft, fly 40 ft (good)
+            BaseSpeed = 1, // MM p.238: 5 ft., fly 40 ft. (good)
+            FlySpeedFeet = 40,
+            FlyManeuverability = FlyManeuverability.Good,
             BaseHitDieHP = 93,
             BAB = 12,
             DamageResistances = new List<DamageResistanceEntry>
@@ -412,7 +420,7 @@ public static partial class NPCDatabase
             Immunities = new CreatureImmunities { immuneToWeaponDamage = true },
             SwarmTraits = new SwarmTraits { SwarmDamageDice = "3d6", SwarmDamageType = DamageType.Piercing, DistractionDC = 18 },
             NaturalAttacks = new List<NaturalAttackDefinition>(),
-            CreatureTags = new List<string> { "Magical Beast", "Extraplanar", "Evil", "Swarm", CharacterStats.SwarmHiveMindTag, "Fly40", "Darkvision60", "MM35" },
+            CreatureTags = new List<string> { "Magical Beast", "Extraplanar", "Evil", "Swarm", CharacterStats.SwarmHiveMindTag, "Darkvision60", "MM35" },
             Feats = new List<string>(),
             SpecialAbilities = new List<string> { "Swarm Attack: 3d6 + poison", "Poison (Ex): DC 18 Fort, 1d6 Dex/1d6 Dex", "Distraction (Ex): DC 18 Fort or nauseated", "Inhabit (Ex): can fill and animate a dead body", "Immune to weapon damage", "DR 10/magic", "Resist fire 10", "Fly 40 ft. (good)", "Hive Mind", "Darkvision 60 ft." },
             AIProfileArchetype = NPCAIProfileArchetype.IndiscriminateSwarm,
