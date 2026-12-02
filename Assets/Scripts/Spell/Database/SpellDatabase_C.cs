@@ -722,6 +722,7 @@ public static partial class SpellDatabase
                     AreaRadius = 0,             // Single 5-ft square target
                     AoEShapeType = AoEShape.Burst,
                     AoESizeSquares = 0,         // 0 = single square
+                    AreaHeightFeet = 30, // PHB p.207: a vertical bolt 30 ft. long (batch 16 step 5)
                     AoERangeSquares = 22,       // Can place bolt at medium range
                     AoEFilter = AoETargetFilter.All,
                     EffectType = SpellEffectType.Damage,

@@ -1464,8 +1464,9 @@ public partial class GameManager
             CharacterController c = allChars[i];
             if (c == null || c.Stats == null || c.Stats.IsDead || c == npc)
                 continue;
-            // Any square of its space, as BestDirectedAimAt counted it (batch 11 step 24 review).
-            if (AoESystem.IsCreatureInCells(cells, c))
+            // Any square of its space at its height, as BestDirectedAimAt counted it (batch 11 step 24 review; batch 16
+            // step 5, DR11: the aim's volume).
+            if (AoESystem.IsCreatureInArea(cells, breathAim.Volume, c))
                 targets.Add(c);
         }
 

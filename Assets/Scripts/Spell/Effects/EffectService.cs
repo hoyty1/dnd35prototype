@@ -890,7 +890,7 @@ public static class EffectService
                 WebAreaEffect web = activeWebs[j];
                 if (web == null || web == sourceArea)
                     continue;
-                if (web.IsCellInArea(character.GridPosition))
+                if (web.IsCellInArea(character.GridPosition, character)) // at its height (batch 16 step 5 review)
                 {
                     stillCoveredByAnyWeb = true;
                     break;

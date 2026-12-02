@@ -46,6 +46,7 @@ public static partial class SpellDatabase
                     AreaRadius = 4,
                     AoEShapeType = AoEShape.Burst,
                     AoESizeSquares = 4, // 20-ft radius
+                    AreaHeightFeet = 20, // PHB p.196: a spread 20 ft. high, as fog cloud (batch 16 step 5)
                     AoERangeSquares = 22,
                     AoEFilter = AoETargetFilter.EnemiesOnly,
                     EffectType = SpellEffectType.Debuff,

@@ -35,6 +35,19 @@ public partial class GameManager
     private CastSource CurrentCastSource => CurrentCast?.Request.Source;
 
     /// <summary>
+    /// The spell id and the area volume (CastAim.Volume) of the cast on top of the stack, read by a persistent zone made
+    /// while it resolves (PersistentAreaEffect.CreatingCastVolume, batch 16 step 5 review). False with no open cast or no
+    /// volume.
+    /// </summary>
+    public bool TryGetCurrentCastArea(out string spellId, out AreaVolume volume)
+    {
+        CastContext top = CurrentCast;
+        spellId = top?.Request?.Spell?.SpellId;
+        volume = top?.Request?.Aim?.Volume;
+        return spellId != null && volume != null;
+    }
+
+    /// <summary>
     /// The newest open cast of <paramref name="spell"/> (by SpellId) by <paramref name="caster"/>, or null.
     /// CasterLevelRules.ForCaster reads it, so the cast's own caster level (a scroll's or wand's, DMG p.237, p.245)
     /// reaches the readers that have no request in hand: durations, handlers, SpellCaster.Cast (batch 11 step 14;

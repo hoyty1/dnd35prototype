@@ -271,7 +271,7 @@ namespace DND35.AI.Profiles
                     continue;
                 if (c != caster && !TeamUtility.IsAlly(caster, c))
                     continue;
-                if (!AoESystem.IsCreatureInCells(aim.Cells, c) || !AoESystem.IncludedByFilter(caster, c, filter))
+                if (!AoESystem.IsCreatureInArea(aim.Cells, aim.Volume, c) || !AoESystem.IncludedByFilter(caster, c, filter))
                     continue;
                 if (!AreaAimSearch.WouldAffect(spell, c))
                     continue;

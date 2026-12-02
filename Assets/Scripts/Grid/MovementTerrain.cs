@@ -141,6 +141,9 @@ public static class MovementTerrain
         if (!AreaEffectManager.HasInstance)
             return !IgnoresDifficultTerrain(mover);
 
+        // A zone that marks the square at any height makes it zone terrain; only a zone that reaches the mover's height
+        // hinders it (batch 16 step 5 review: a creature above a Web or Entangle is not in it, and the square is not
+        // zoneless terrain for it either).
         bool anyZone = false;
         List<PersistentAreaEffect> areas = AreaEffectManager.Instance.GetAllAreaEffects();
         for (int i = 0; i < areas.Count; i++)
@@ -149,7 +152,7 @@ public static class MovementTerrain
             if (area == null || !MarksDifficultTerrain(area) || !area.IsCellInArea(cell))
                 continue;
             anyZone = true;
-            if (ZoneHindersMovement(mover, area))
+            if (area.IsCellInArea(cell, mover) && ZoneHindersMovement(mover, area))
                 return true;
         }
         return !anyZone && !IgnoresDifficultTerrain(mover);
@@ -239,7 +242,7 @@ public static class MovementTerrain
         for (int i = 0; i < areas.Count; i++)
         {
             PersistentAreaEffect area = areas[i];
-            if (area == null || !(area is SolidFogAreaEffect || area is SleetStormAreaEffect) || !area.IsCellInArea(cell))
+            if (area == null || !(area is SolidFogAreaEffect || area is SleetStormAreaEffect) || !area.IsCellInArea(cell, mover))
                 continue;
             if (ZoneHindersMovement(mover, area))
                 return area is SolidFogAreaEffect ? "solid fog" : "a sleet storm's icy ground";

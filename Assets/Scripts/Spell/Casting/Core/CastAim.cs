@@ -23,6 +23,15 @@ public sealed class CastAim
     /// </summary>
     public GridIntersection? AreaOrigin;
 
+    /// <summary>
+    /// The area in three dimensions (batch 16 step 5, DR11, DR12): its origin's height, a cone's tilt, a line's aim point, a
+    /// cylinder's height, a surface effect. Set by the builder that aimed it (the PC's aim with its height control, the AI's
+    /// aim search, the breath); when null the Legality stage gives the spell's default (AreaVolume.DefaultForCast: the
+    /// ground, level at the caster's height). The Legality stage drops the creatures of <see cref="AreaTargets"/> it does
+    /// not meet.
+    /// </summary>
+    public AreaVolume Volume;
+
     /// <summary>The square a Summon Monster or Summon Swarm cast places its creature on (SpellCastRequest.ForUiSummon).</summary>
     public Vector2Int? Destination;
 

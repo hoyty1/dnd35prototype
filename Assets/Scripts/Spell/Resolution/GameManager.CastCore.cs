@@ -280,24 +280,32 @@ public partial class GameManager
     {
         bool grease = AreaAimSearch.IsGrease(spell);
         HashSet<Vector2Int> cells = placement != null ? new HashSet<Vector2Int>(placement.Cells) : null;
+        // The placement's volume (batch 16 step 5, DR11, DR12): the creatures the area meets at their heights.
+        AreaVolume volume = placement != null ? placement.Volume : null;
         List<CharacterController> targets = cells != null && Grid != null
-            ? AoESystem.GetTargetsInArea(cells, caster, grease ? AoETargetFilter.All : spell.AoEFilter, Grid)
+            ? AoESystem.GetTargetsInArea(cells, caster, grease ? AoETargetFilter.All : spell.AoEFilter, Grid, volume)
             : new List<CharacterController>();
         GridIntersection? origin = placement != null ? placement.Origin : null;
+        SpellCastRequest request;
         if (itemSource != null)
         {
-            SpellCastRequest itemRequest = SpellCastRequest.ForAIArea(caster, spell, cells, targets, origin, metamagic, itemSource);
+            request = SpellCastRequest.ForAIArea(caster, spell, cells, targets, origin, metamagic, itemSource);
             if (grease)
             {
-                itemRequest.ResolveKind = CastResolveKind.Grease;
-                itemRequest.Choices.GreaseMode = GreaseCastMode.Area;
-                itemRequest.Aim.ObjectHolder = null;
+                request.ResolveKind = CastResolveKind.Grease;
+                request.Choices.GreaseMode = GreaseCastMode.Area;
+                request.Aim.ObjectHolder = null;
             }
-            return itemRequest;
         }
-        return grease
-            ? SpellCastRequest.ForAIGrease(caster, spell, cells, targets, origin, metamagic)
-            : SpellCastRequest.ForAIArea(caster, spell, cells, targets, origin, metamagic);
+        else
+        {
+            request = grease
+                ? SpellCastRequest.ForAIGrease(caster, spell, cells, targets, origin, metamagic)
+                : SpellCastRequest.ForAIArea(caster, spell, cells, targets, origin, metamagic);
+        }
+        if (request != null && request.Aim != null)
+            request.Aim.Volume = volume;
+        return request;
     }
 
     /// <summary>
@@ -552,7 +560,7 @@ public partial class GameManager
             int squareRange = spell.AoERangeSquares > 0 ? spell.AoERangeSquares : CasterLevelRules.RangeSquares(req);
             if (req.Aim != null && req.Aim.Cells != null)
                 foreach (Vector2Int square in req.Aim.Cells)
-                    if (!AoESystem.IsWithinCastingRange(casterBase, square, squareRange))
+                    if (!AoESystem.IsSquareWithinCastingRange(req.Caster, casterBase, square, squareRange))
                         return new CastOutcome(CastOutcomeKind.Refused, CastStage.Legality, "origin-out-of-range");
             return null;
         }
@@ -562,7 +570,7 @@ public partial class GameManager
         {
             int greaseRange = Mathf.Max(1, CasterLevelRules.RangeSquares(req));
             var anchor = new Vector2Int(origin.Value.X - 1, origin.Value.Y - 1); // GridIntersection.NorthEastCornerOf(anchor)
-            if (!AoESystem.IsWithinCastingRange(casterBase, anchor, greaseRange))
+            if (!AoESystem.IsSquareWithinCastingRange(req.Caster, casterBase, anchor, greaseRange))
                 return new CastOutcome(CastOutcomeKind.Refused, CastStage.Legality, "origin-out-of-range");
             return AoESystem.HasLineOfEffectToOrigin(casterBase, casterSize, origin.Value)
                 ? null
@@ -573,10 +581,15 @@ public partial class GameManager
         int range = spell.AoERangeSquares > 0 ? spell.AoERangeSquares : CasterLevelRules.RangeSquares(req);
         if (range <= 0)
             return null;
-        if (!AoESystem.IsOriginWithinRange(casterBase, casterSize, origin.Value, range))
+        // The point of origin at its height (batch 16 step 5, DR10, DR11): range counted in three dimensions from the
+        // caster's space, for every height and every caster (on the ground the flat count); a true cylinder's point is its top.
+        int originFeet = AreaVolume.PointOfOriginFeet(EnsureAreaAimVolume(req));
+        if (!AoESystem.IsOriginWithinRange(casterBase, casterSize, req.Caster, origin.Value, originFeet, range))
             return new CastOutcome(CastOutcomeKind.Refused, CastStage.Legality, "origin-out-of-range");
         if (!AoESystem.HasLineOfEffectToOrigin(casterBase, casterSize, origin.Value))
             return new CastOutcome(CastOutcomeKind.Refused, CastStage.Legality, "origin-no-line-of-effect");
+        if (originFeet > 0 && AreaVolume.CurrentCeilingFeet() > 0 && originFeet > AreaVolume.CurrentCeilingFeet())
+            return new CastOutcome(CastOutcomeKind.Refused, CastStage.Legality, "origin-above-ceiling");
         return null;
     }
 
@@ -2114,8 +2127,12 @@ public partial class GameManager
 
         if (origin.HasValue)
         {
+            // The volume first (its origin's height; the cells' middle before line of effect cuts them, for a default cone).
+            AreaVolume aimed = EnsureAreaAimVolume(req);
             AoESystem.FilterCellsByLineOfEffect(aoeCells, origin.Value);
-            AoESystem.FilterTargetsByLineOfEffect(req.Aim.AreaTargets, origin.Value);
+            int originFeet = aimed != null && aimed.Kind != AreaVolumeKind.Ground && aimed.Kind != AreaVolumeKind.Column ? aimed.OriginFeet : 0;
+            AoESystem.FilterTargetsByLineOfEffect(req.Aim.AreaTargets, origin.Value, originFeet);
+            FilterAreaAimByVolume(req);
             return;
         }
 
@@ -2131,6 +2148,63 @@ public partial class GameManager
         }
         AoESystem.FilterCellsByLineOfEffect(aoeCells, loeOrigin);
         AoESystem.FilterTargetsByLineOfEffect(req.Aim.AreaTargets, loeOrigin);
+        FilterAreaAimByVolume(req);
+    }
+
+    /// <summary>
+    /// The area in three dimensions (batch 16 step 5, DR11, DR12): the aim's volume (the builder's, else the spell's default,
+    /// AreaVolume.DefaultForCast, recorded on the aim) drops from <see cref="CastAim.AreaTargets"/> each creature whose space
+    /// it does not meet at its height: a flier above a fireball's sphere or a fog's 20 ft., a flier over Entangle's plants.
+    /// A creature on the ground under a volume level on the ground is kept as the squares kept it (the flat rule, so play on
+    /// the ground is unchanged). One rule for the PC's and the AI's casts.
+    /// </summary>
+    /// <summary>
+    /// The aim's volume (batch 16 step 5): the builder's, else the spell's default (AreaVolume.DefaultForCast: the ground
+    /// for a surface effect, an area centred on the caster at its height, a placed area's origin on the ground or a true
+    /// cylinder's default top, a cone or line level at the caster's height), recorded on the aim. Set before the origin's
+    /// range is counted (Legality) and before line of effect is traced (its origin's height), so both read the volume the
+    /// cast resolves with, for a PC's and an NPC's cast alike (batch 16 step 5 review).
+    /// </summary>
+    private static AreaVolume EnsureAreaAimVolume(SpellCastRequest req)
+    {
+        if (req == null || req.Aim == null || req.Spell == null)
+            return null;
+        if (req.Aim.Volume != null)
+            return req.Aim.Volume;
+        SpellData spell = req.Spell;
+        bool centred = spell.AoEShapeType == AoEShape.Burst && req.Caster != null
+                       && (spell.AoERangeSquares > 0 ? spell.AoERangeSquares : CasterLevelRules.RangeSquares(req.Caster, spell)) <= 0;
+        // The range the Legality stage counts (CheckAreaOriginLegality): a true cylinder's default top is kept within it.
+        int range = req.Caster != null ? (spell.AoERangeSquares > 0 ? spell.AoERangeSquares : CasterLevelRules.RangeSquares(req)) : 0;
+        req.Aim.Volume = AreaVolume.DefaultForCast(spell, req.Caster, req.Aim.AreaOrigin, req.Aim.Cells, centred, range);
+        return req.Aim.Volume;
+    }
+
+    private static void FilterAreaAimByVolume(SpellCastRequest req)
+    {
+        List<CharacterController> targets = req.Aim.AreaTargets;
+        SpellData spell = req.Spell;
+        if (spell == null)
+            return;
+        AreaVolume volume = EnsureAreaAimVolume(req);
+        if (volume == null || targets == null || targets.Count == 0)
+            return;
+        for (int i = targets.Count - 1; i >= 0; i--)
+        {
+            CharacterController t = targets[i];
+            if (t == null)
+                continue;
+            if (volume.Kind == AreaVolumeKind.Ground)
+            {
+                if (!AreaVolume.StandsOnGround(t))
+                    targets.RemoveAt(i);
+                continue;
+            }
+            if (t.ElevationFeet == 0 && volume.IsLevelOnGround)
+                continue;
+            if (!volume.MeetsSpace(t, req.Aim.Cells))
+                targets.RemoveAt(i);
+        }
     }
 
     /// <summary>

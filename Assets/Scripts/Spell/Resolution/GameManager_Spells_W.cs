@@ -956,6 +956,10 @@ public partial class GameManager
         sphereEffect.CasterLevel = casterLevel;
         sphereEffect.Caster = caster;
         sphereEffect.SaveDC = saveDC;
+        // In height (batch 16 step 5 review, DR11): the sphere encloses its subject, a band its diameter tall (the squares
+        // Start gives it, at least 5 ft.) from the bottom of the subject's space.
+        sphereEffect.Vertical = AreaVolume.Column(target.ElevationFeet,
+            Mathf.Max(1, Mathf.Max(1, casterLevel) / 5) * VerticalGeometry.FeetPerSquare);
 
         string casterName = caster.Stats.CharacterName ?? "Unknown";
         string targetName = target.Stats.CharacterName ?? "Unknown";

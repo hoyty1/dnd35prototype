@@ -1643,6 +1643,7 @@ public partial class GameManager
         }
 
         _isAoETargeting = true;
+        _uiAreaAimHeightFeet = null; // a new aim starts at its default height (batch 16 step 5 review)
         _currentAoECells = null;
         _lastAoEHoverPos = new Vector2Int(-1, -1);
         _lastLineHoverKey = new Vector2Int(int.MinValue, int.MinValue);
@@ -1829,7 +1830,9 @@ public partial class GameManager
         _pendingSelfAoEOrigin = origin;
         _pendingSelfAoECells = aoeCells;
         // The creatures in it, relative to the caster's side (SPL-119).
-        _pendingSelfAoETargets = AoESystem.GetTargetsInArea(aoeCells, caster, spell.AoEFilter, Grid);
+        // At the caster's height, the caster inside (batch 16 step 5, DR11; the cast core's default volume is the same).
+        _pendingSelfAoETargets = AoESystem.GetTargetsInArea(aoeCells, caster, spell.AoEFilter, Grid,
+            AreaVolume.ForPlacedSpell(spell, origin, caster.ElevationFeet, caster));
     }
 
     /// <summary>
@@ -1857,24 +1860,41 @@ public partial class GameManager
     /// True when the placement range highlight of a placed area (a burst or cube) covers <paramref name="square"/>: one of
     /// its four corners is a point of origin within <paramref name="range"/> of the caster's space, the test the aim rule
     /// makes (AoESystem.IsOriginWithinRange, TryBuildUiAreaAim); for a one-square effect the square itself is within range
-    /// (batch 11 step 24 review).
+    /// (batch 11 step 24 review). Counted in three dimensions to the aim's point of origin at its height
+    /// (<see cref="IsUiPlacedOriginInRange"/>; batch 16 step 5 review).
     /// </summary>
-    private static bool IsAreaPlacementSquareInRange(CharacterController caster, SpellData spell, Vector2Int square, int range)
+    private bool IsAreaPlacementSquareInRange(CharacterController caster, SpellData spell, Vector2Int square, int range)
     {
         if (caster == null)
             return false;
         if (AoESystem.IsSingleSquarePlacement(spell))
-            return AoESystem.IsWithinCastingRange(caster.GridPosition, square, range);
-        int size = caster.GetCurrentSpaceSquares();
+            return AoESystem.IsSquareWithinCastingRange(caster, caster.GridPosition, square, range);
         for (int dx = 0; dx <= 1; dx++)
         {
             for (int dy = 0; dy <= 1; dy++)
             {
-                if (AoESystem.IsOriginWithinRange(caster.GridPosition, size, new GridIntersection(square.x + dx, square.y + dy), range))
+                if (IsUiPlacedOriginInRange(caster, spell, new GridIntersection(square.x + dx, square.y + dy), range))
                     return true;
             }
         }
         return false;
+    }
+
+    /// <summary>
+    /// Whether the PC's placed area (a burst, cube or cylinder) may have its point of origin at <paramref name="point"/>
+    /// at the aim's height (batch 16 step 5 review, DR10): within <paramref name="range"/> of the caster's space counted in
+    /// three dimensions (AoESystem.IsOriginWithinRange), the count the cast core's Legality stage and the AI's aim search
+    /// make. A true cylinder with no height chosen takes its default top within range (AreaVolume.TryDefaultCylinderTop).
+    /// On the ground with no height chosen, the flat count.
+    /// </summary>
+    private bool IsUiPlacedOriginInRange(CharacterController caster, SpellData spell, GridIntersection point, int range)
+    {
+        if (caster == null)
+            return false;
+        int size = caster.GetCurrentSpaceSquares();
+        if (AreaVolume.IsTrueCylinder(spell) && !UiAreaAimHeightChosen)
+            return AreaVolume.TryDefaultCylinderTop(spell, caster, caster.GridPosition, size, point, range, out _);
+        return AoESystem.IsOriginWithinRange(caster.GridPosition, size, caster, point, UiAreaAimHeightFeet(caster, spell), range);
     }
 
     /// <summary>The cursor's position in grid units (a square's centre is its coordinates).</summary>
@@ -1916,7 +1936,7 @@ public partial class GameManager
         if (AoESystem.IsSingleSquarePlacement(spell))
         {
             Vector2Int square = SquareGridUtils.WorldToGrid(gridPoint * SquareGridUtils.CellSize);
-            if (Grid.GetCell(square) == null || !AoESystem.IsWithinCastingRange(caster.GridPosition, square, range))
+            if (Grid.GetCell(square) == null || !AoESystem.IsSquareWithinCastingRange(caster, caster.GridPosition, square, range))
                 return false;
             cells = new HashSet<Vector2Int> { square };
             return true;
@@ -1925,7 +1945,7 @@ public partial class GameManager
         if (AoESystem.IsPlacedShape(spell.AoEShapeType))
         {
             GridIntersection point = GridIntersection.NearestToGridPoint(gridPoint);
-            if (!AoESystem.IsOriginWithinRange(caster.GridPosition, size, point, range)
+            if (!IsUiPlacedOriginInRange(caster, spell, point, range)
                 || !AoESystem.HasLineOfEffectToOrigin(caster.GridPosition, size, point))
                 return false;
             cells = AoESystem.GetPlacedAreaCells(spell, point, Grid);
@@ -1950,6 +1970,154 @@ public partial class GameManager
         }
 
         return false;
+    }
+
+    // ── The aim's height (batch 16 step 5, DC9, DR11) ───────────────────────────────────────────────────────
+
+    /// <summary>The height the PC has picked for the area's aim (PageUp, PageDown); null: the default (<see cref="UiAreaAimHeightFeet"/>).</summary>
+    private int? _uiAreaAimHeightFeet;
+
+    /// <summary>
+    /// The height in feet of the PC's area aim (DC9): a placed burst's, cube's or cylinder's point of origin (the ground by
+    /// default), or the height a cone or line is aimed at (the caster's own level by default: a cone tilts 45 degrees up or
+    /// down toward a height above or below it, a line rises or falls to pass through it). PageUp and PageDown change it in
+    /// 5-ft. steps from the ground to the ceiling while the area is aimed; it is forgotten when the aim ends.
+    /// </summary>
+    private int UiAreaAimHeightFeet(CharacterController caster, SpellData spell)
+    {
+#if UNITY_EDITOR
+        if (Harness_AreaAimHeightFeet.HasValue)
+            return Harness_AreaAimHeightFeet.Value;
+#endif
+        if (_uiAreaAimHeightFeet.HasValue)
+            return _uiAreaAimHeightFeet.Value;
+        if (AreaVolume.IsTrueCylinder(spell))
+            return AreaVolume.DefaultCylinderTopFeet(spell.AreaHeightFeet); // a cylinder's height is its top (PHB p.175)
+        bool directed = spell != null && (spell.AoEShapeType == AoEShape.Cone || spell.AoEShapeType == AoEShape.Line);
+        return directed && caster != null ? caster.ElevationFeet : 0;
+    }
+
+    /// <summary>Whether the PC (or the harness seam) has picked the aim's height; otherwise each shape takes its default.</summary>
+    private bool UiAreaAimHeightChosen
+    {
+        get
+        {
+#if UNITY_EDITOR
+            if (Harness_AreaAimHeightFeet.HasValue)
+                return true;
+#endif
+            return _uiAreaAimHeightFeet.HasValue;
+        }
+    }
+
+    /// <summary>
+    /// PageUp and PageDown during an area's aim: raise or lower its height by 5 ft. (DC9), shown on the turn indicator. True
+    /// when it changed. Not for a wall, a surface effect or a one-square effect (their heights are fixed); a true
+    /// cylinder's height is its top, from 5 ft. up (it shoots down from there, PHB p.175).
+    /// </summary>
+    private bool HandleUiAreaAimHeightKeys(CharacterController caster, SpellData spell)
+    {
+        int step = 0;
+        if (Input.GetKeyDown(KeyCode.PageUp)) step = VerticalGeometry.FeetPerSquare;
+        else if (Input.GetKeyDown(KeyCode.PageDown)) step = -VerticalGeometry.FeetPerSquare;
+        if (step == 0 || spell == null || caster == null || AoESystem.IsSingleSquarePlacement(spell) || spell.AreaOnGround
+            || spell.SpellId == SpellNames.GREASE || AreaVolume.ForWallSpell(spell.SpellId, AreaVolume.CurrentCeilingFeet()) != null)
+            return false;
+        int ceiling = AreaVolume.CurrentCeilingFeet();
+        int lowest = AreaVolume.IsTrueCylinder(spell) ? VerticalGeometry.FeetPerSquare : 0;
+        int now = UiAreaAimHeightFeet(caster, spell) + step;
+        now = Mathf.Max(lowest, ceiling > 0 ? Mathf.Min(ceiling, now) : now);
+        _uiAreaAimHeightFeet = now;
+        CombatUI?.SetTurnIndicator($"✦ {spell.Name}: aimed at {now} ft. (PageUp/PageDown) | Right-click to cancel");
+        return true;
+    }
+
+    /// <summary>
+    /// The PC area aim's volume at <see cref="UiAreaAimHeightFeet"/> (batch 16 step 5, DR11, DR12), the rule the AI's aims
+    /// follow too: a surface effect the ground; a one-square effect its column; a placed burst, cube or cylinder at its
+    /// origin raised to the height (false when that point is out of range counted in three dimensions, or above the
+    /// ceiling); a cone level, or tilted 45 degrees toward a height above or below the caster (its squares then the tilted
+    /// cone's footprint); a line through <paramref name="aimPoint"/> at the height (level at the caster's height, else
+    /// through the middle of the 5 ft. above the height; its squares then the line's footprint). A tilted cone or line that
+    /// would cover the caster's space is refused, as the flat one is. Null volume (true): a wall or no origin.
+    /// </summary>
+    private bool TryBuildUiAreaVolume(CharacterController caster, SpellData spell, GridIntersection? origin, Vector2 aimPoint,
+        ref HashSet<Vector2Int> cells, out AreaVolume volume)
+    {
+        volume = null;
+        if (caster == null || spell == null)
+            return true;
+        AreaVolume wall = AreaVolume.ForWallSpell(spell.SpellId, AreaVolume.CurrentCeilingFeet());
+        if (wall != null)
+        {
+            volume = wall;
+            return true;
+        }
+        if (spell.AreaOnGround || spell.SpellId == SpellNames.GREASE)
+        {
+            volume = AreaVolume.GroundSurface();
+            return true;
+        }
+        if (AoESystem.IsSingleSquarePlacement(spell))
+        {
+            volume = AreaVolume.ForPlacedSpell(spell, default, 0);
+            return true;
+        }
+        if (!origin.HasValue)
+            return true;
+        int casterFeet = caster.ElevationFeet;
+        int height = UiAreaAimHeightFeet(caster, spell);
+        int size = Mathf.Max(1, spell.AoESizeSquares);
+        if (AoESystem.IsPlacedShape(spell.AoEShapeType))
+        {
+            // The point of origin at its height, its range counted in three dimensions at every height (on the ground the
+            // flat count), the count the AI's search and the Legality stage make (batch 16 step 5 review). A true cylinder
+            // with no height chosen takes its default top within range.
+            int range = spell.AoERangeSquares > 0 ? spell.AoERangeSquares : CasterLevelRules.RangeSquares(caster, spell);
+            int ceiling = AreaVolume.CurrentCeilingFeet();
+            int pointFeet = height;
+            if (AreaVolume.IsTrueCylinder(spell) && !UiAreaAimHeightChosen
+                && !AreaVolume.TryDefaultCylinderTop(spell, caster, caster.GridPosition, caster.GetCurrentSpaceSquares(), origin.Value, range, out pointFeet))
+                return false;
+            volume = AreaVolume.ForPlacedSpell(spell, origin.Value, pointFeet);
+            int originFeet = AreaVolume.PointOfOriginFeet(volume);
+            if ((ceiling > 0 && originFeet > ceiling)
+                || (range > 0 && !AoESystem.IsOriginWithinRange(caster, origin.Value, originFeet, range)))
+            {
+                volume = null;
+                return false;
+            }
+            return true;
+        }
+        int topLayer = casterFeet / VerticalGeometry.FeetPerSquare + size + 1;
+        if (spell.AoEShapeType == AoEShape.Cone)
+        {
+            Vector2 v = aimPoint - origin.Value.GridPoint;
+            if (v.sqrMagnitude < 1e-6f)
+                return false;
+            int tilt = AreaVolume.ConeTiltToward(height, casterFeet);
+            volume = AreaVolume.Cone(origin.Value, casterFeet, AoESystem.GetClosestDirectionIndex(v), size, tilt);
+            if (tilt != 0)
+            {
+                cells = volume.Footprint(Grid, topLayer);
+                if (cells.Count == 0 || !AoESystem.IsClearOfSpace(cells, caster.GridPosition, caster.GetCurrentSpaceSquares()))
+                    return false;
+            }
+            return true;
+        }
+        if (spell.AoEShapeType == AoEShape.Line)
+        {
+            float aimFeet = height == casterFeet ? casterFeet : height + VerticalGeometry.FeetPerSquare * 0.5f;
+            volume = AreaVolume.Line(origin.Value, casterFeet, aimPoint, aimFeet, size);
+            if (Mathf.Abs(aimFeet - casterFeet) > 1e-4f)
+            {
+                cells = volume.Footprint(Grid, topLayer);
+                if (cells.Count == 0 || !AoESystem.IsClearOfSpace(cells, caster.GridPosition, caster.GetCurrentSpaceSquares()))
+                    return false;
+            }
+            return true;
+        }
+        return true;
     }
 
     /// <summary>
@@ -1990,8 +2158,18 @@ public partial class GameManager
         if (TryUpdateGreaseAreaPreview(pc, worldPoint))
             return;
 
+        // PageUp, PageDown: the aim's height (batch 16 step 5, DC9); the preview is rebuilt at the new height.
+        if (HandleUiAreaAimHeightKeys(pc, _pendingSpell))
+        {
+            _lastAoEHoverPos = new Vector2Int(-1, -1);
+            _lastConeHoverKey = new Vector2Int(int.MinValue, int.MinValue);
+            _lastLineHoverKey = new Vector2Int(int.MinValue, int.MinValue);
+            ClearAoEPreviewHighlights();
+        }
+
         HashSet<Vector2Int> aoeCells = null;
         GridIntersection? aimOrigin = null;
+        Vector2 previewAimPoint = worldPoint / SquareGridUtils.CellSize;
 
         // ===== LINE SPELLS: click endpoint targeting =====
         // Player picks an endpoint cell within range; preview draws the line
@@ -2195,6 +2373,7 @@ public partial class GameManager
 
                 if (!TryBuildUiAreaAim(pc, _pendingSpell, new Vector2(gridPos.x, gridPos.y), out aoeCells, out aimOrigin))
                     return;
+                previewAimPoint = new Vector2(gridPos.x, gridPos.y);
             }
         }
         else
@@ -2244,6 +2423,11 @@ public partial class GameManager
             }
         }
 
+        if (aoeCells == null || aoeCells.Count == 0) return;
+
+        // The aim's height (batch 16 step 5): a tilted cone or a rising line shows its own squares.
+        if (aimOrigin.HasValue && !TryBuildUiAreaVolume(pc, _pendingSpell, aimOrigin, previewAimPoint, ref aoeCells, out _))
+            return;
         if (aoeCells == null || aoeCells.Count == 0) return;
 
         // ── Line-of-effect filtering for the PREVIEW ──
@@ -2604,10 +2788,18 @@ public partial class GameManager
             Debug.Log($"[AoE] No legal area at ({targetPos.x},{targetPos.y}) (out of range, or a cone or line that would cover the caster)");
             return; // Don't cancel, just ignore the click
         }
-        Debug.Log($"[AoE] {_pendingSpell.Name} aimed from {(aimOrigin.HasValue ? aimOrigin.Value.ToString() : "its square")} → {aoeCells.Count} cells");
+        // The aim's height (batch 16 step 5, DC9, DR11): the volume, and a tilted cone's or rising line's own squares.
+        if (!TryBuildUiAreaVolume(caster, _pendingSpell, aimOrigin, aimPoint, ref aoeCells, out AreaVolume aimVolume)
+            || aoeCells == null || aoeCells.Count == 0)
+        {
+            Debug.Log($"[AoE] No legal area at ({targetPos.x},{targetPos.y}) at {UiAreaAimHeightFeet(caster, _pendingSpell)} ft. (out of range, above the ceiling, or covering the caster)");
+            CombatUI?.SetTurnIndicator($"✦ {_pendingSpell.Name}: no legal area at {UiAreaAimHeightFeet(caster, _pendingSpell)} ft. there (out of range, above the ceiling, or covering you) | PageUp/PageDown, Right-click to cancel");
+            return;
+        }
+        Debug.Log($"[AoE] {_pendingSpell.Name} aimed from {(aimOrigin.HasValue ? aimOrigin.Value.ToString() : "its square")} → {aoeCells.Count} cells{(aimVolume != null ? ", " + aimVolume : "")}");
 
-        // Get all valid targets in the AoE (relative to the caster's side, SPL-119)
-        List<CharacterController> targets = AoESystem.GetTargetsInArea(aoeCells, caster, _pendingSpell.AoEFilter, Grid);
+        // Get all valid targets in the AoE (relative to the caster's side, SPL-119), at their heights (batch 16 step 5)
+        List<CharacterController> targets = AoESystem.GetTargetsInArea(aoeCells, caster, _pendingSpell.AoEFilter, Grid, aimVolume);
 
         Debug.Log($"[AoE] {_pendingSpell.Name}: {aoeCells.Count} cells, {targets.Count} targets");
 
@@ -2619,7 +2811,8 @@ public partial class GameManager
         _lastLineHoverKey = new Vector2Int(int.MinValue, int.MinValue);
 
         // Execute the AoE spell
-        PerformAoESpellCast(caster, targets, aoeCells, aimOrigin);
+        _uiAreaAimHeightFeet = null;
+        PerformAoESpellCast(caster, targets, aoeCells, aimOrigin, aimVolume);
     }
 
     /// <summary>
@@ -2628,6 +2821,7 @@ public partial class GameManager
     private void CancelAoETargeting()
     {
         _isAoETargeting = false;
+        _uiAreaAimHeightFeet = null;
         _currentAoECells = null;
         _lastAoEHoverPos = new Vector2Int(-1, -1);
         _lastLineHoverKey = new Vector2Int(int.MinValue, int.MinValue);
@@ -2773,7 +2967,7 @@ public partial class GameManager
     /// keep the caster's square.
     /// </summary>
     private void PerformAoESpellCast(CharacterController caster, List<CharacterController> targets, HashSet<Vector2Int> aoeCells,
-        GridIntersection? origin = null)
+        GridIntersection? origin = null, AreaVolume volume = null)
     {
         // A cast whose run waits for the AoO prompt's answer is not re-entered: its aim and run state stay.
         if (RejectCastReentry(CurrentCast, nameof(PerformAoESpellCast)))
@@ -2802,6 +2996,8 @@ public partial class GameManager
             req.Caster = caster;
         }
         SpellCastRequest.ForUiArea(req, targets, aoeCells, origin);
+        if (req.Aim != null)
+            req.Aim.Volume = volume; // the aim's height (batch 16 step 5); null: the Legality stage's default
 
         ExecuteCast(ctx, null);
     }

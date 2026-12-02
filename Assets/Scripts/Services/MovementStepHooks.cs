@@ -96,10 +96,10 @@ public sealed class GreaseStepHook : IMovementStepHook
         // The area the step moves into, else the one it moves within or out of.
         GreaseAreaEffect area = null;
         for (int i = 0; i < greases.Count && area == null; i++)
-            if (greases[i] != null && greases[i].IsCellInArea(to))
+            if (greases[i] != null && greases[i].IsCellInArea(to, actor))
                 area = greases[i];
         for (int i = 0; i < greases.Count && area == null; i++)
-            if (greases[i] != null && greases[i].IsCellInArea(from))
+            if (greases[i] != null && greases[i].IsCellInArea(from, actor))
                 area = greases[i];
 
         if (area != null)

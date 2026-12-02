@@ -849,6 +849,17 @@
       "notes": "Batch 16 step 4 (b16-reach-and-threat-3d, 2026-12-02; GRID-027, DR10, DR14, DR15, R14): melee reach of a 5-ft and a 10-ft weapon against heights 0-20 ft (straight above included), the threatened squares at a height (by vertical gap, a Large space, a longspear's ring, a threatener aloft), the ground threat sets unchanged, AnalyzePathForAoOs by the mover's heights, flanking by DR15's opposite faces (above and below, above-and-west with east, straight above with beside, the same side, a Large flanker), GRID-008's vertical half, higher ground (+1 melee only), weapon and spell range by height, the new primitives equal to the old counts on the ground, and a Large creature's anchor measures (a Magic Circle's membership) unchanged on the ground (SPL-355). Play only (CharacterController.Init needs Awake, TST-009). 70/70 in its first Play pass (20261202T125441Z-play), 81/81 after the review."
     },
     {
+      "type": "Tests.Magic.Area3DTests",
+      "needs": "either",
+      "skip": "",
+      "expectThrow": "",
+      "passed": 70,
+      "failed": 0,
+      "flakyFailures": 0,
+      "knownFailures": [],
+      "notes": "Batch 16 step 5 (b16-areas-3d, 2026-12-02; GRID-027, DR11, DR12, R16): areas in three dimensions. The geometry (either mode): every shape's ground layer at an origin on the ground equals the flat area (bursts, cylinders, cubes, the 8 cone directions, a fan of lines), the sphere by DR10's count (a 20-ft. burst reaches the 15-20 ft. layer beside its origin, not 20-25 ft.; a raised origin), the cylinder and column bands, the level and tilted cone (the quarter circle), the rising line, the ground, the spell data (AreaHeightFeet, AreaOnGround) and the default volumes. With creatures (Play only, TST-009): GetTargetsInArea by a sphere and by the ground (a flier flying low at 0 ft. is off the ground, DR12), the 3D origin range, the breath's tilted aim (BestDirectedAimAt, GetDirectedAimsAt3D), the cast core's volume filter, the PC aim's height (Harness_BuildUiAreaVolume) and AreaAimSearch's raised origins. 52/52 in its first Play pass (20261202T142509Z-play; the edit pass skips it with no scene GameManager). 70/70 after the step's review (20261202T151424Z-play: true cylinders from their top, PHB p.175, the facing-square line of effect, the 3D range of a raised origin for the PC aim, Legality and the AI)."
+    },
+    {
       "type": "Tests.Grid.MovementLegalityTests",
       "needs": "play",
       "skip": "",

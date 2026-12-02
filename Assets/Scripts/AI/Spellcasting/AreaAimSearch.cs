@@ -41,6 +41,15 @@ public sealed class AreaPlacement
     /// <summary>The squares the area covers, after line of effect from its origin (the Legality stage's filter).</summary>
     public HashSet<Vector2Int> Cells = new HashSet<Vector2Int>();
 
+    /// <summary>
+    /// The aim in three dimensions (batch 16 step 5, DR11, DR12): the origin's height, a cone's tilt, a line's aim point,
+    /// a cylinder's height, a surface effect; the cast's request carries it (CastAim.Volume). Null: flat.
+    /// </summary>
+    public AreaVolume Volume;
+
+    /// <summary>A line's aim point (grid units: the centre of the square it was aimed through); null otherwise.</summary>
+    public Vector2? Toward;
+
     /// <summary>The enemies in the area that the spell would affect (standing, not immune, not behind a globe).</summary>
     public int EnemiesHit;
 
@@ -169,6 +178,7 @@ public static class AreaAimSearch
             void Mix(long v) { h = (h ^ v) * 1099511628211L; }
             Mix(caster != null ? System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(caster) : 0);
             Mix(caster != null ? caster.GridPosition.x * 7919 + caster.GridPosition.y : 0);
+            Mix(caster != null ? caster.ElevationFeet : 0); // heights change the aims (batch 16 step 5)
             Mix(spell.SpellId != null ? spell.SpellId.GetHashCode() : 0);
             Mix(spell.AoESizeSquares * 131 + spell.AoERangeSquares);
             // A Widened or Enlarged clone (its AreaRadius and range doubled, SpellCaster.ApplyMetamagicToSpellData) is
@@ -189,6 +199,7 @@ public static class AreaAimSearch
                         continue;
                     Mix(System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(c));
                     Mix(c.GridPosition.x * 7919 + c.GridPosition.y);
+                    Mix(c.ElevationFeet);
                     Mix(c.Stats.CurrentHP);
                     Mix((int)c.Team);
                 }
@@ -227,10 +238,22 @@ public static class AreaAimSearch
         {
             foreach (AreaPlacement p in Candidates(spell, caster, all, grid, polarity))
             {
+                p.Volume = LevelVolume(p, spell, caster);
                 p.Order = result.Count;
                 ScorePlacement(p, spell, caster, all, polarity, allyWeight);
                 result.Add(p);
                 if (result.Count >= MaxCandidates)
+                    break;
+            }
+            // The heights its targets occupy (batch 16 step 5, DR11): bounded, after the level aims.
+            int flatCount = result.Count;
+            int extra = 0;
+            foreach (AreaPlacement p in HeightCandidates(spell, caster, all, grid, polarity, result, flatCount))
+            {
+                p.Order = result.Count;
+                ScorePlacement(p, spell, caster, all, polarity, allyWeight);
+                result.Add(p);
+                if (++extra >= MaxHeightCandidates)
                     break;
             }
         }
@@ -322,7 +345,7 @@ public static class AreaAimSearch
             anchors.Sort((a, b) => CompareByDistance(casterBase, a, b));
             foreach (Vector2Int anchor in anchors)
             {
-                if (!AoESystem.IsWithinCastingRange(casterBase, anchor, range))
+                if (!AoESystem.IsSquareWithinCastingRange(caster, casterBase, anchor, range))
                     continue;
                 GridIntersection origin = GridIntersection.NorthEastCornerOf(anchor);
                 if (!AoESystem.HasLineOfEffectToOrigin(casterBase, casterSize, origin))
@@ -348,7 +371,7 @@ public static class AreaAimSearch
             squares.Sort((a, b) => CompareByDistance(casterBase, a, b));
             foreach (Vector2Int sq in squares)
             {
-                if ((grid != null && grid.GetCell(sq) == null) || !AoESystem.IsWithinCastingRange(casterBase, sq, placeRange))
+                if ((grid != null && grid.GetCell(sq) == null) || !AoESystem.IsSquareWithinCastingRange(caster, casterBase, sq, placeRange))
                     continue;
                 yield return new AreaPlacement { Cells = new HashSet<Vector2Int> { sq } };
             }
@@ -405,9 +428,12 @@ public static class AreaAimSearch
                 if (a.Y != b.Y) return a.Y.CompareTo(b.Y);
                 return a.X.CompareTo(b.X);
             });
+            // Range counted in three dimensions to the level aim's point of origin (the ground, a true cylinder's default
+            // top in range), the count the cast core's Legality stage makes (batch 16 step 5 review).
             foreach (GridIntersection origin in origins)
             {
-                if (!AoESystem.IsOriginWithinRange(casterBase, casterSize, origin, placeRange)
+                int levelPointFeet = AreaVolume.DefaultPlacedPointFeet(spell, caster, casterBase, casterSize, origin, placeRange);
+                if (!AoESystem.IsOriginWithinRange(casterBase, casterSize, caster, origin, levelPointFeet, placeRange)
                     || !AoESystem.HasLineOfEffectToOrigin(casterBase, casterSize, origin))
                     continue;
                 HashSet<Vector2Int> cells = AoESystem.GetPlacedAreaCells(spell, origin, grid);
@@ -451,8 +477,182 @@ public static class AreaAimSearch
                         continue;
                     AoESystem.RemoveCellsWithoutLineOfEffect(cells, start);
                     if (cells.Count > 0)
-                        yield return new AreaPlacement { Origin = start, Cells = cells };
+                        yield return new AreaPlacement { Origin = start, Cells = cells, Toward = new Vector2(sq.x, sq.y) };
                 }
+            }
+        }
+    }
+
+    /// <summary>At most this many aims at heights are added after the level ones (batch 16 step 5).</summary>
+    public const int MaxHeightCandidates = 60;
+
+    /// <summary>At most this many heights other than the ground are tried for a placed area's origin (batch 16 step 5).</summary>
+    public const int MaxOriginHeights = 3;
+
+    /// <summary>
+    /// The volume of a level aim (batch 16 step 5): Grease and a surface effect the ground (DR12); a one-square effect its
+    /// column (Call Lightning) or none; an area centred on the caster a sphere or cylinder at the caster's elevation with the
+    /// caster inside; a placed burst or cube on the ground; a cone level at the caster's elevation; a line level at it.
+    /// </summary>
+    private static AreaVolume LevelVolume(AreaPlacement p, SpellData spell, CharacterController caster)
+    {
+        if (p.Kind == CastResolveKind.Grease || IsGrease(spell))
+            return AreaVolume.GroundSurface();
+        int casterFeet = caster != null ? caster.ElevationFeet : 0;
+        int size = Mathf.Max(1, spell.AoESizeSquares);
+        if (!p.Origin.HasValue)
+            return AreaVolume.ForPlacedSpell(spell, default, 0);
+        if (spell.AoEShapeType == AoEShape.Cone)
+            return AreaVolume.Cone(p.Origin.Value, casterFeet, p.DirIndex, size, 0);
+        if (spell.AoEShapeType == AoEShape.Line)
+            return p.Toward.HasValue ? AreaVolume.Line(p.Origin.Value, casterFeet, p.Toward.Value, casterFeet, size) : null;
+        int placeRange = PlacementRange(caster, spell);
+        bool centred = spell.AoEShapeType == AoEShape.Burst && placeRange <= 0;
+        if (centred)
+            return AreaVolume.ForPlacedSpell(spell, p.Origin.Value, casterFeet, caster);
+        // The ground, or a true cylinder's default top within range (the point the candidate's range was counted to).
+        int pointFeet = caster != null
+            ? AreaVolume.DefaultPlacedPointFeet(spell, caster, caster.GridPosition, caster.GetCurrentSpaceSquares(), p.Origin.Value, placeRange)
+            : 0;
+        return AreaVolume.ForPlacedSpell(spell, p.Origin.Value, pointFeet);
+    }
+
+    /// <summary>
+    /// The aims at the heights the creatures it aims at occupy (batch 16 step 5, DR11). A placed burst, cube or capped
+    /// spread (not a surface effect or one centred on the caster), whose level aims have their origin on the ground: the
+    /// same origins raised to the elevation of each such creature above the ground, whatever the caster's own height (at
+    /// most <see cref="MaxOriginHeights"/>, lowest first, under the ceiling, within range counted in three dimensions). A
+    /// true cylinder, which shoots down from its top (PHB p.175): the same origins with their top at the top of the lowest
+    /// 5 ft. of each such creature above its default top, highest first (it reaches down from there). A cone or line,
+    /// which starts at the caster's height: when a creature is off the caster's level, a cone tilted up or down toward it,
+    /// or a line aimed through the creature in its square at that creature's height. Each kept when it covers a square; in
+    /// the level aims' order. Nothing when every creature is on the ground and level with the caster, so play on the
+    /// ground is unchanged (batch 16 step 5 review: a caster aloft among foes at its own height now raises a burst too).
+    /// </summary>
+    private static IEnumerable<AreaPlacement> HeightCandidates(SpellData spell, CharacterController caster, IList<CharacterController> all,
+        SquareGrid grid, AreaAimPolarity polarity, List<AreaPlacement> level, int levelCount)
+    {
+        if (spell == null || caster == null || all == null || IsGrease(spell) || spell.AreaOnGround)
+            yield break;
+        int casterFeet = caster.ElevationFeet;
+        int ceiling = AreaVolume.CurrentCeilingFeet();
+        bool trueCylinder = AreaVolume.IsTrueCylinder(spell);
+        int defaultTop = trueCylinder ? AreaVolume.DefaultCylinderTopFeet(spell.AreaHeightFeet) : 0;
+        var heights = new List<int>();       // a cone's or line's: the elevations off the caster's level
+        var placedHeights = new List<int>(); // a placed area's: the elevations above the ground (a true cylinder's: tops)
+        var aimedAt = new Dictionary<Vector2Int, CharacterController>();
+        for (int i = 0; i < all.Count; i++)
+        {
+            CharacterController c = all[i];
+            if (c == null || c.Stats == null || c.Stats.IsDead || c == caster)
+                continue;
+            bool wanted = polarity == AreaAimPolarity.Beneficial ? TeamUtility.IsAlly(caster, c) : TeamUtility.IsEnemy(caster, c);
+            if (!wanted)
+                continue;
+            foreach (Vector2Int sq in c.GetOccupiedSquares())
+                if (!aimedAt.ContainsKey(sq))
+                    aimedAt[sq] = c;
+            if (c.ElevationFeet != casterFeet && c.ElevationFeet != 0 && !heights.Contains(c.ElevationFeet))
+                heights.Add(c.ElevationFeet);
+            else if (c.ElevationFeet != casterFeet && c.ElevationFeet == 0 && casterFeet != 0 && !heights.Contains(0))
+                heights.Add(0);
+            if (c.ElevationFeet > 0)
+            {
+                int h = trueCylinder ? c.ElevationFeet + VerticalGeometry.FeetPerSquare : c.ElevationFeet;
+                if (ceiling > 0 && h > ceiling)
+                    continue;
+                if (trueCylinder && h <= defaultTop)
+                    continue; // the default top already reaches it
+                if (!placedHeights.Contains(h))
+                    placedHeights.Add(h);
+            }
+        }
+        int size = Mathf.Max(1, spell.AoESizeSquares);
+        Vector2Int casterBase = caster.GridPosition;
+        int casterSize = caster.GetCurrentSpaceSquares();
+
+        if (AoESystem.IsPlacedShape(spell.AoEShapeType) && !AoESystem.IsSingleSquarePlacement(spell)
+            && !(spell.AoEShapeType == AoEShape.Burst && PlacementRange(caster, spell) <= 0))
+        {
+            if (placedHeights.Count == 0)
+                yield break;
+            placedHeights.Sort();
+            if (trueCylinder)
+                placedHeights.Reverse(); // the highest top first: it reaches down over the lower ones
+            if (placedHeights.Count > MaxOriginHeights)
+                placedHeights.RemoveRange(MaxOriginHeights, placedHeights.Count - MaxOriginHeights);
+            int placeRange = PlacementRange(caster, spell);
+            foreach (int h in placedHeights)
+            {
+                if (h <= 0 || (ceiling > 0 && h > ceiling))
+                    continue;
+                for (int i = 0; i < levelCount; i++)
+                {
+                    AreaPlacement flat = level[i];
+                    if (!flat.Origin.HasValue)
+                        continue;
+                    if (!AoESystem.IsOriginWithinRange(caster, flat.Origin.Value, h, placeRange))
+                        continue;
+                    AreaVolume raised = AreaVolume.ForPlacedSpell(spell, flat.Origin.Value, h);
+                    if (raised == null)
+                        continue;
+                    yield return new AreaPlacement { Origin = flat.Origin, Cells = new HashSet<Vector2Int>(flat.Cells), Volume = raised };
+                }
+            }
+            yield break;
+        }
+
+        if (heights.Count == 0)
+            yield break;
+
+        if (spell.AoEShapeType == AoEShape.Cone)
+        {
+            var tilts = new List<int>();
+            foreach (int h in heights)
+            {
+                int t = AreaVolume.ConeTiltToward(h, casterFeet);
+                if (t != 0 && !tilts.Contains(t))
+                    tilts.Add(t);
+            }
+            int topLayer = casterFeet / VerticalGeometry.FeetPerSquare + size + 1;
+            foreach (int tilt in tilts)
+            {
+                for (int i = 0; i < levelCount; i++)
+                {
+                    AreaPlacement flat = level[i];
+                    if (!flat.Origin.HasValue || flat.DirIndex < 0)
+                        continue;
+                    AreaVolume tilted = AreaVolume.Cone(flat.Origin.Value, casterFeet, flat.DirIndex, size, tilt);
+                    HashSet<Vector2Int> cells = tilted.Footprint(grid, topLayer);
+                    if (cells.Count == 0 || !AoESystem.IsClearOfSpace(cells, casterBase, casterSize))
+                        continue;
+                    AoESystem.RemoveCellsWithoutLineOfEffect(cells, flat.Origin.Value);
+                    if (cells.Count > 0)
+                        yield return new AreaPlacement { Origin = flat.Origin, DirIndex = flat.DirIndex, Cells = cells, Volume = tilted };
+                }
+            }
+            yield break;
+        }
+
+        if (spell.AoEShapeType == AoEShape.Line)
+        {
+            int topLayer = casterFeet / VerticalGeometry.FeetPerSquare + size + 1;
+            for (int i = 0; i < levelCount; i++)
+            {
+                AreaPlacement flat = level[i];
+                if (!flat.Origin.HasValue || !flat.Toward.HasValue)
+                    continue;
+                var sq = new Vector2Int(Mathf.RoundToInt(flat.Toward.Value.x), Mathf.RoundToInt(flat.Toward.Value.y));
+                if (!aimedAt.TryGetValue(sq, out CharacterController target) || target.ElevationFeet == casterFeet)
+                    continue;
+                AreaVolume aimed = AreaVolume.Line(flat.Origin.Value, casterFeet, flat.Toward.Value,
+                    AreaVolume.LineAimFeetAt(target, casterFeet), size);
+                HashSet<Vector2Int> cells = aimed.Footprint(grid, topLayer);
+                if (cells.Count == 0 || !AoESystem.IsClearOfSpace(cells, casterBase, casterSize))
+                    continue;
+                AoESystem.RemoveCellsWithoutLineOfEffect(cells, flat.Origin.Value);
+                if (cells.Count > 0)
+                    yield return new AreaPlacement { Origin = flat.Origin, Cells = cells, Volume = aimed, Toward = flat.Toward };
             }
         }
     }
@@ -521,7 +721,7 @@ public static class AreaAimSearch
                 CharacterController c = all[i];
                 if (c == null || c.Stats == null || c.Stats.IsDead)
                     continue;
-                if (!AoESystem.IsCreatureInCells(p.Cells, c) || !AoESystem.IncludedByFilter(caster, c, filter))
+                if (!AoESystem.IsCreatureInArea(p.Cells, p.Volume, c) || !AoESystem.IncludedByFilter(caster, c, filter))
                     continue;
                 bool ally = c == caster || TeamUtility.IsAlly(caster, c);
                 bool enemy = !ally && TeamUtility.IsEnemy(caster, c);
@@ -574,7 +774,7 @@ public static class AreaAimSearch
             CharacterController c = all[i];
             if (c == null || c.Stats == null)
                 continue;
-            if (!AoESystem.IsCreatureInCells(p.Cells, c) || !AoESystem.IncludedByFilter(caster, c, filter))
+            if (!AoESystem.IsCreatureInArea(p.Cells, p.Volume, c) || !AoESystem.IncludedByFilter(caster, c, filter))
                 continue;
             if (WouldAffect(spell, c))
                 candidates.Add(c);

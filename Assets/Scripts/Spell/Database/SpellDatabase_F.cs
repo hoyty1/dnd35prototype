@@ -163,6 +163,8 @@ public static partial class SpellDatabase
                     AreaRadius = 2,
                     AoEShapeType = AoEShape.Burst,
                     AoESizeSquares = 2, // 10-ft radius
+                    AreaHeightFeet = 40, // PHB p.231: a cylinder 40 ft. high (batch 16 step 5)
+                    AreaIsCylinder = true, // shoots down from its top circle (PHB p.175)
                     AoERangeSquares = 22,
                     AoEFilter = AoETargetFilter.EnemiesOnly,
                     EffectType = SpellEffectType.Damage,
@@ -270,6 +272,7 @@ public static partial class SpellDatabase
                     AreaRadius = 4,
                     AoEShapeType = AoEShape.Burst,
                     AoESizeSquares = 4,
+                    AreaHeightFeet = 20, // PHB p.232: a spread 20 ft. high (batch 16 step 5)
                     AoERangeSquares = 22,
                     AoEFilter = AoETargetFilter.All,
                     EffectType = SpellEffectType.Buff,

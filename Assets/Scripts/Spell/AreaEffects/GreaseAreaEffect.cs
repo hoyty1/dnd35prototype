@@ -150,6 +150,9 @@ public class GreaseAreaEffect : PersistentAreaEffect
     {
         if (character == null || character.Stats == null || character.Stats.IsDead)
             return;
+        // A flier (aloft, or flying low at 0 ft.) is not on the greased surface (DR12, batch 16 step 5).
+        if (!AreaVolume.StandsOnGround(character))
+            return;
 
         if (_balanceByCreature.TryGetValue(character, out BalanceState state) && state.Round == round)
         {

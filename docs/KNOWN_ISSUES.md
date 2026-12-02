@@ -31,16 +31,16 @@ Entries per section:
 | [Build, repo and tooling](issues/REPO.md) | REPO | 0 | 4 | 8 | 12 | REPO-019 |
 | [Runtime loop and core](issues/CORE.md) | CORE | 0 | 17 | 14 | 31 | CORE-041 |
 | [Combat](issues/CMB.md) | CMB | 0 | 104 | 97 | 201 | CMB-309 |
-| [Grid and movement](issues/GRID.md) | GRID | 0 | 11 | 12 | 23 | GRID-032 |
-| [Spells and metamagic](issues/SPL.md) | SPL | 0 | 121 | 140 | 261 | SPL-356 |
+| [Grid and movement](issues/GRID.md) | GRID | 0 | 11 | 13 | 24 | GRID-033 |
+| [Spells and metamagic](issues/SPL.md) | SPL | 0 | 121 | 143 | 264 | SPL-359 |
 | [Characters, feats and classes](issues/CHR.md) | CHR | 1 | 83 | 61 | 145 | CHR-194 |
 | [Creatures, templates and summoning](issues/CRE.md) | CRE | 0 | 228 | 70 | 298 | CRE-324 |
 | [Encounters](issues/ENC.md) | ENC | 0 | 17 | 18 | 35 | ENC-038 |
 | [Items, store, crafting and treasure](issues/ITM.md) | ITM | 0 | 175 | 197 | 372 | ITM-451 |
 | [AI](issues/AI.md) | AI | 0 | 9 | 49 | 58 | AI-104 |
-| [UI](issues/UI.md) | UI | 0 | 12 | 45 | 57 | UI-060 |
+| [UI](issues/UI.md) | UI | 0 | 12 | 46 | 58 | UI-061 |
 | [Tests](issues/TST.md) | TST | 0 | 8 | 31 | 39 | TST-055 |
-| **All** | | 1 | 789 | 742 | 1532 | |
+| **All** | | 1 | 789 | 747 | 1537 | |
 
 ## Top issues
 

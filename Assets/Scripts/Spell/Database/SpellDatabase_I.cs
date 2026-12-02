@@ -291,6 +291,8 @@ public static partial class SpellDatabase
                     RangeCategory = SpellRangeCategory.Long,
                     AoEShapeType = AoEShape.Burst,
                     AoESizeSquares = 4, // 20-ft radius = 4 squares
+                    AreaHeightFeet = 40, // PHB p.243: a cylinder 40 ft. high (batch 16 step 5)
+                    AreaIsCylinder = true, // shoots down from its top circle (PHB p.175)
                     AoERangeSquares = 0, // use Long range profile
                     AoEFilter = AoETargetFilter.All,
                     AreaRadius = 4,

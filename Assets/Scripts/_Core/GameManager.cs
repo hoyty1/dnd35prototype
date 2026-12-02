@@ -1070,6 +1070,7 @@ public partial class GameManager : MonoBehaviour
 
         ClearAoEPreviewHighlights();
         _isAoETargeting = false;
+        _uiAreaAimHeightFeet = null; // the PC aim's height (batch 16 step 5 review)
         _currentAoECells = null;
         _lastAoEHoverPos = new Vector2Int(-1, -1);
         _lastLineHoverKey = new Vector2Int(int.MinValue, int.MinValue);

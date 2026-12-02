@@ -390,6 +390,7 @@ public partial class GameManager
 
         // Re-enable AoE targeting so UpdateAoEPreview runs and clicks route to HandleAoETargetClick
         _isAoETargeting = true;
+        _uiAreaAimHeightFeet = null; // a new aim starts at its default height (batch 16 step 5 review)
 
         // CRITICAL: Restore SubPhase to SelectingAoETarget so the Update loop
         // calls UpdateAoEPreview() and routes clicks to HandleAoETargetClick().
@@ -593,6 +594,7 @@ public partial class GameManager
 
         // Keep AoE targeting active so UpdateAoEPreview can show heat wave preview
         _isAoETargeting = true;
+        _uiAreaAimHeightFeet = null; // a new aim starts at its default height (batch 16 step 5 review)
 
         // Highlight the wall cells
         if (wallCells != null)

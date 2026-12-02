@@ -374,6 +374,8 @@ public static partial class SpellDatabase
                     RangeCategory = SpellRangeCategory.Long,
                     AoEShapeType = AoEShape.Burst,
                     AoESizeSquares = 8, // 40-ft radius = 8 squares
+                    AreaHeightFeet = 20, // PHB p.280: a cylinder 20 ft. high (batch 16 step 5)
+                    AreaIsCylinder = true, // shoots down from its top circle (PHB p.175)
                     AoERangeSquares = 0, // use Long range profile
                     AoEFilter = AoETargetFilter.All,
                     AreaRadius = 8, // 40-ft radius
@@ -424,6 +426,7 @@ public static partial class SpellDatabase
                     RangeCategory = SpellRangeCategory.Medium,
                     AoEShapeType = AoEShape.Burst,
                     AoESizeSquares = 4, // 20-ft radius = 4 squares
+                    AreaHeightFeet = 20, // PHB p.281: a spread 20 ft. high (batch 16 step 5)
                     AoERangeSquares = 0, // use Medium range profile
                     AoEFilter = AoETargetFilter.All,
                     AreaRadius = 4, // 20-ft radius
@@ -529,6 +532,7 @@ public static partial class SpellDatabase
                     RangeCategory = SpellRangeCategory.Medium,
                     AoEShapeType = AoEShape.Burst,
                     AoESizeSquares = 4, // 20-ft radius = 4 squares
+                    AreaHeightFeet = 20, // PHB p.284: a spread 20 ft. high, as fog cloud (batch 16 step 5)
                     AoERangeSquares = 0, // use Medium range profile
                     AoEFilter = AoETargetFilter.All,
                     AreaRadius = 4, // 20-ft radius
@@ -576,6 +580,7 @@ public static partial class SpellDatabase
                     AreaRadius = 3,
                     AoEShapeType = AoEShape.Burst,
                     AoESizeSquares = 3,
+                    AreaOnGround = true, // PHB p.280: the ground softens (DR12, batch 16 step 5)
                     EffectType = SpellEffectType.Debuff,
                     DurationType = DurationType.Instantaneous,
                     ActionType = SpellActionType.Standard,
@@ -1153,6 +1158,7 @@ public static partial class SpellDatabase
                     AreaRadius = 4,
                     AoEShapeType = AoEShape.Burst,
                     AoESizeSquares = 4,
+                    AreaOnGround = true, // PHB p.283: spikes in the rock (DR12, batch 16 step 5)
                     EffectType = SpellEffectType.Damage,
                     DamageType = "piercing",
                     DurationType = DurationType.Hours,

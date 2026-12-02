@@ -116,6 +116,7 @@ public static partial class SpellDatabase
                     AreaRadius = 8,
                     AoEShapeType = AoEShape.Burst,
                     AoESizeSquares = 8,
+                    AreaOnGround = true, // PHB p.227: the plants on the ground; a flier is not entangled (DR12, batch 16 step 5)
                     EffectType = SpellEffectType.Debuff,
                     DurationType = DurationType.Minutes,
                     DurationValue = 1,
@@ -281,6 +282,7 @@ public static partial class SpellDatabase
                     AreaRadius = 4,                     // 20-ft radius = 4 squares
                     AoEShapeType = AoEShape.Burst,
                     AoESizeSquares = 4,                 // 20-ft radius
+                    AreaHeightFeet = 10, // PHB p.228: tentacles 10 ft. long (delegated RAW reading, batch 16 step 5)
                     AoEFilter = AoETargetFilter.All,
                     EffectType = SpellEffectType.Debuff,
                     DurationType = DurationType.Rounds,

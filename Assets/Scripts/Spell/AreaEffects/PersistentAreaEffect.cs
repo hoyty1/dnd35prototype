@@ -1,3 +1,4 @@
+using DND35e.Identifiers;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -174,6 +175,11 @@ public abstract class PersistentAreaEffect : MonoBehaviour
         gameManager = GameManager.Instance != null ? GameManager.Instance : FindObjectOfType<GameManager>();
         AffectedCells = new HashSet<Vector2Int>();
         CharactersInArea = new HashSet<CharacterController>();
+        // The open cast's area in three dimensions, read while the cast's handler makes this zone (AddComponent runs Awake
+        // at once; batch 16 step 5 review): DefaultVerticalFor gives a fog its cast's band (Widen's doubled height, a
+        // caster-centred cloud at its caster's height) and a sphere its cast's real origin.
+        if (gameManager != null)
+            gameManager.TryGetCurrentCastArea(out _creatingCastSpellId, out _creatingCastVolume);
     }
 
     protected virtual void Start()
@@ -184,6 +190,7 @@ public abstract class PersistentAreaEffect : MonoBehaviour
         transform.position = CenterPosition;
 
         CalculateAffectedCells();
+        RebuildDefaultVertical(); // the default extent reads the zone's squares, so it is built once they exist
 
         if (ShowVisual && !UseGridHighlighting)
             CreateVisualIndicator();
@@ -456,12 +463,164 @@ public abstract class PersistentAreaEffect : MonoBehaviour
         return AffectedCells.Contains(cell);
     }
 
+    /// <summary>
+    /// Whether the zone holds <paramref name="cell"/> at the heights of a space from <paramref name="bottomFeet"/> up
+    /// through <paramref name="heightFeet"/> (batch 16 step 5): the square is the zone's and its <see cref="VerticalExtent"/>
+    /// meets that band (a surface zone only the ground, a fog its 20 ft., a wall its height).
+    /// </summary>
+    public bool IsCellInArea(Vector2Int cell, int bottomFeet, float heightFeet)
+    {
+        if (!AffectedCells.Contains(cell))
+            return false;
+        AreaVolume v = VerticalExtent;
+        return v == null || v.MeetsBandAt(cell, bottomFeet, heightFeet);
+    }
+
+    /// <summary>
+    /// Whether <paramref name="character"/> on <paramref name="cell"/> is in the zone: the square is the zone's and the
+    /// zone reaches the creature's height (<see cref="MeetsHeightOf"/>).
+    /// </summary>
+    public bool IsCellInArea(Vector2Int cell, CharacterController character)
+        => AffectedCells.Contains(cell) && MeetsHeightOf(character, cell);
+
     public bool IsCharacterInArea(CharacterController character)
     {
         if (character == null)
             return false;
 
-        return AffectedCells.Contains(character.GridPosition);
+        return AffectedCells.Contains(character.GridPosition) && MeetsHeightOf(character, character.GridPosition);
+    }
+
+    /// <summary>
+    /// The zone's extent in height (batch 16 step 5, DR11, DR12, R16): set by the code that made the zone, else the
+    /// default by spell (<see cref="DefaultVerticalFor"/>). Null: every height (the pre-step-5 rule).
+    /// </summary>
+    public AreaVolume Vertical { get; set; }
+
+    private AreaVolume _defaultVertical;
+
+    /// <summary>The spell id and area volume of the cast that was open when this zone was made (Awake); null when none.</summary>
+    private string _creatingCastSpellId;
+    private AreaVolume _creatingCastVolume;
+
+    /// <summary>
+    /// The area volume of the cast that made this zone (batch 16 step 5 review): the volume of the cast open when the zone
+    /// was made, when that cast is of the zone's own spell; null otherwise (a zone made outside a cast, or by another
+    /// spell's cast).
+    /// </summary>
+    public AreaVolume CreatingCastVolume
+        => _creatingCastVolume != null && !string.IsNullOrEmpty(SpellId) && _creatingCastSpellId == SpellId ? _creatingCastVolume : null;
+
+    /// <summary>
+    /// <see cref="Vertical"/>, else the spell's default extent (<see cref="DefaultVerticalFor"/>), built when the zone's
+    /// squares exist (Start) or on first use; a default that cannot be built yet (no squares) is not kept, so a read
+    /// before Start does not fix the zone at every height (batch 16 step 5 review).
+    /// </summary>
+    public AreaVolume VerticalExtent
+    {
+        get
+        {
+            if (Vertical != null)
+                return Vertical;
+            if (_defaultVertical == null)
+                _defaultVertical = DefaultVerticalFor(this);
+            return _defaultVertical;
+        }
+    }
+
+    /// <summary>Builds the default extent again from the zone's squares (after <see cref="CalculateAffectedCells"/>).</summary>
+    protected void RebuildDefaultVertical()
+    {
+        _defaultVertical = null;
+        _defaultVertical = DefaultVerticalFor(this);
+    }
+
+    /// <summary>
+    /// Whether the zone reaches the height of <paramref name="character"/> over <paramref name="square"/>: a surface zone
+    /// a creature standing on the ground (DR12), any other zone a creature some layer of whose space at the square is in
+    /// its extent (a creature on the ground in a zone whose extent stands on the ground always is).
+    /// </summary>
+    public bool MeetsHeightOf(CharacterController character, Vector2Int square)
+    {
+        AreaVolume v = VerticalExtent;
+        if (v == null || character == null)
+            return true;
+        if (v.Kind == AreaVolumeKind.Ground)
+            return AreaVolume.StandsOnGround(character);
+        return v.MeetsBandAt(square, character.ElevationFeet, VerticalGeometry.HeightFeet(character));
+    }
+
+    /// <summary>
+    /// The default extent in height of a zone (batch 16 step 5; the readings in docs/systems/RULES_COVERAGE.md 4.1): the
+    /// surface effects (Grease, Entangle, Spike Stones, Soften Earth and Stone, Plant Growth) the ground; the fogs and
+    /// clouds (Fog Cloud, Obscuring Mist, Solid Fog, Stinking Cloud, Acid Fog, Mind Fog) and Sleet Storm the band of the
+    /// cast that made them (<see cref="CreatingCastVolume"/>: its base or a true cylinder's top and its height, Widen's
+    /// doubled height included), else their stated 20 ft. from the ground; Evard's Black Tentacles likewise, else its
+    /// tentacles' 10 ft.; Web, Darkness, Daylight and Glitterdust the cast's sphere at its own point of origin, else a sphere
+    /// of the zone's radius on the ground at the intersection nearest the middle of its squares; Wall of Fire its 20 ft.;
+    /// Wall of Ice and Wall of Force from the ground to the ceiling (SquareGrid.CeilingFeet; 0: no top); Wind Wall its
+    /// height. A Lesser Globe or Globe of Invulnerability and a Resilient Sphere get theirs where they are made
+    /// (<see cref="Vertical"/>: a sphere at their bearer's height, batch 16 step 5 review). Anything else: null (every height).
+    /// </summary>
+    public static AreaVolume DefaultVerticalFor(PersistentAreaEffect zone)
+    {
+        if (zone == null)
+            return null;
+        if (zone is GreaseAreaEffect || zone is EntangleAreaEffect || zone is SpikeStoneAreaEffect
+            || zone is SoftenEarthAreaEffect || zone is PlantGrowthAreaEffect)
+            return AreaVolume.GroundSurface();
+        if (zone is WindWallAreaEffect windWall)
+            return AreaVolume.Column(0, windWall.HeightSquares * VerticalGeometry.FeetPerSquare);
+        string id = zone.SpellId ?? string.Empty;
+        AreaVolume cast = zone.CreatingCastVolume;
+        switch (id)
+        {
+            case SpellNames.FOG_CLOUD:
+            case SpellNames.OBSCURING_MIST:
+            case SpellNames.SOLID_FOG:
+            case SpellNames.STINKING_CLOUD:
+            case SpellNames.ACID_FOG:
+            case SpellNames.MIND_FOG:
+            case SpellNames.SLEET_STORM:
+                return BandOfCast(cast) ?? AreaVolume.Column(0, 20);
+            case SpellNames.EVARDS_BLACK_TENTACLES:
+                return BandOfCast(cast) ?? AreaVolume.Column(0, 10);
+            case SpellNames.WALL_OF_FIRE:
+            case SpellNames.WALL_OF_ICE:
+            case SpellNames.WALL_OF_FORCE:
+                return AreaVolume.ForWallSpell(id, AreaVolume.CurrentCeilingFeet());
+            case SpellNames.WEB:
+            case SpellNames.DARKNESS:
+            case SpellNames.DAYLIGHT:
+            case SpellNames.GLITTERDUST:
+            {
+                if (cast != null && cast.Kind == AreaVolumeKind.Sphere)
+                    return AreaVolume.Sphere(cast.Origin, cast.OriginFeet, cast.SizeSquares);
+                HashSet<Vector2Int> cells = zone.CastFootprint != null && zone.CastFootprint.Count > 0 ? zone.CastFootprint : zone.AffectedCells;
+                if (cells == null || cells.Count == 0 || zone.Radius <= 0f)
+                    return null;
+                float sx = 0f, sy = 0f;
+                foreach (Vector2Int c in cells)
+                {
+                    sx += c.x;
+                    sy += c.y;
+                }
+                GridIntersection origin = GridIntersection.NearestToGridPoint(new Vector2(sx / cells.Count, sy / cells.Count));
+                return AreaVolume.Sphere(origin, 0, Mathf.Max(1, Mathf.RoundToInt(zone.Radius)));
+            }
+            default:
+                return null;
+        }
+    }
+
+    /// <summary>The band of heights of a cast's cylinder (a capped spread's base up, a true cylinder's top down) as a column; null for any other volume.</summary>
+    private static AreaVolume BandOfCast(AreaVolume cast)
+    {
+        if (cast == null || cast.Kind != AreaVolumeKind.Cylinder)
+            return null;
+        int bottom = cast.BandBottomFeet;
+        int top = cast.FromTop ? cast.OriginFeet : cast.OriginFeet + cast.HeightFeet;
+        return AreaVolume.Column(bottom, Mathf.Max(VerticalGeometry.FeetPerSquare, top - bottom));
     }
 
     /// <summary>

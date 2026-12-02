@@ -87,11 +87,24 @@ public sealed class AreaAim
     public readonly int DirIndex;
     public readonly HashSet<Vector2Int> Cells;
 
+    /// <summary>
+    /// The aim's shape in three dimensions (batch 16 step 5, DR11): who among the creatures over <see cref="Cells"/> the
+    /// area meets at their heights (<see cref="AoESystem.IsCreatureInArea(AreaAim, CharacterController)"/>). Null: flat
+    /// (every creature over the squares, the pre-step-5 rule).
+    /// </summary>
+    public AreaVolume Volume { get; set; }
+
     public AreaAim(GridIntersection origin, int dirIndex, HashSet<Vector2Int> cells)
     {
         Origin = origin;
         DirIndex = dirIndex;
         Cells = cells ?? new HashSet<Vector2Int>();
+    }
+
+    public AreaAim(GridIntersection origin, int dirIndex, HashSet<Vector2Int> cells, AreaVolume volume)
+        : this(origin, dirIndex, cells)
+    {
+        Volume = volume;
     }
 }
 
@@ -402,19 +415,41 @@ public static class AoESystem
         Vector2 start, Vector2 end, Vector2Int excludedCell, SquareGrid grid)
     {
         var cells = new HashSet<Vector2Int>();
+        foreach (LineSegment seg in TraceLineSegments(start, end))
+        {
+            if (seg.cell != excludedCell && (grid == null || grid.GetCell(seg.cell) != null))
+                cells.Add(seg.cell);
+        }
+        return cells;
+    }
+
+    /// <summary>One stretch of a traced line inside one square: the square and the line parameters (0 at the start, 1 at the end) where it enters and leaves it.</summary>
+    public struct LineSegment
+    {
+        public Vector2Int cell;
+        public float t0;
+        public float t1;
+    }
+
+    /// <summary>
+    /// Trace a line segment from start to end through the grid: each stretch inside one square, in order, with the
+    /// parameters where it enters and leaves (a boundary-crossing walk: the t-values where the line crosses x = n+0.5 or
+    /// y = m+0.5, each stretch's square found at its midpoint). Off-grid squares are included; a stretch shorter than
+    /// 1e-5 (a corner crossing) is merged. Shared by the flat line (TraceLineThroughGrid) and the 3D line (AreaVolume).
+    /// </summary>
+    public static List<LineSegment> TraceLineSegments(Vector2 start, Vector2 end)
+    {
+        var result = new List<LineSegment>();
 
         float dx = end.x - start.x;
         float dy = end.y - start.y;
 
-        if (Mathf.Abs(dx) < 1e-6f && Mathf.Abs(dy) < 1e-6f) return cells;
+        if (Mathf.Abs(dx) < 1e-6f && Mathf.Abs(dy) < 1e-6f) return result;
 
-        // Collect all t-values where the line crosses grid boundaries.
-        // Cell (cx, cy) occupies [cx-0.5, cx+0.5] × [cy-0.5, cy+0.5],
-        // so boundaries are at x = n+0.5 and y = m+0.5 for integer n, m.
+        // Cell (cx, cy) occupies [cx-0.5, cx+0.5] x [cy-0.5, cy+0.5], so boundaries are at x = n+0.5 and y = m+0.5.
         var tList = new List<float>();
         tList.Add(0f);
 
-        // Vertical boundaries: x = n + 0.5
         if (Mathf.Abs(dx) > 1e-6f)
         {
             float xLo = Mathf.Min(start.x, end.x);
@@ -429,7 +464,6 @@ public static class AoESystem
             }
         }
 
-        // Horizontal boundaries: y = m + 0.5
         if (Mathf.Abs(dy) > 1e-6f)
         {
             float yLo = Mathf.Min(start.y, end.y);
@@ -447,8 +481,7 @@ public static class AoESystem
         tList.Add(1f);
         tList.Sort();
 
-        // Remove near-duplicate t-values (occurs when line passes through a
-        // grid intersection, where vertical and horizontal crossings coincide)
+        // Remove near-duplicate t-values (a crossing through a grid intersection).
         var segments = new List<float> { tList[0] };
         for (int i = 1; i < tList.Count; i++)
         {
@@ -456,25 +489,18 @@ public static class AoESystem
                 segments.Add(tList[i]);
         }
 
-        // Sample the midpoint of each segment to determine which cell
-        // the line is passing through during that interval
         for (int i = 0; i < segments.Count - 1; i++)
         {
             float midT = (segments[i] + segments[i + 1]) / 2f;
             float mx = start.x + midT * dx;
             float my = start.y + midT * dy;
-
-            // Cell (cx, cy) contains point (mx, my) when
-            // cx - 0.5 <= mx < cx + 0.5, so cx = Floor(mx + 0.5)
+            // Cell (cx, cy) contains point (mx, my) when cx - 0.5 <= mx < cx + 0.5.
             int cx = Mathf.FloorToInt(mx + 0.5f);
             int cy = Mathf.FloorToInt(my + 0.5f);
-            Vector2Int cellPos = new Vector2Int(cx, cy);
-
-            if (cellPos != excludedCell && (grid == null || grid.GetCell(cellPos) != null))
-                cells.Add(cellPos);
+            result.Add(new LineSegment { cell = new Vector2Int(cx, cy), t0 = segments[i], t1 = segments[i + 1] });
         }
 
-        return cells;
+        return result;
     }
 
     // ========== ORIGINS AND AIMS (batch 11 step 24, decision D5) ==========
@@ -625,11 +651,30 @@ public static class AoESystem
         return false;
     }
 
-    /// <summary>True when any square of <paramref name="creature"/>'s space is in a burst of <paramref name="radiusSquares"/> from <paramref name="origin"/>.</summary>
-    public static bool IsCreatureInBurst(GridIntersection origin, int radiusSquares, CharacterController creature)
+    /// <summary>
+    /// True when the area's squares hold a square of <paramref name="creature"/>'s space (<see cref="IsCreatureInCells"/>)
+    /// and, with a <paramref name="volume"/>, the area meets its space at its height (<see cref="AreaVolume.MeetsSpace"/>,
+    /// batch 16 step 5, DR11, DR12). The one membership test of the cast core's area filter, the AI's scoring and the
+    /// breath weapons, for PCs and NPCs alike.
+    /// </summary>
+    public static bool IsCreatureInArea(HashSet<Vector2Int> cells, AreaVolume volume, CharacterController creature)
+        => IsCreatureInCells(cells, creature) && (volume == null || volume.MeetsSpace(creature, cells));
+
+    /// <summary><see cref="IsCreatureInArea(HashSet{Vector2Int}, AreaVolume, CharacterController)"/> for an aim.</summary>
+    public static bool IsCreatureInArea(AreaAim aim, CharacterController creature)
+        => aim != null && IsCreatureInArea(aim.Cells, aim.Volume, creature);
+
+    /// <summary>
+    /// True when any square of <paramref name="creature"/>'s space is in a burst of <paramref name="radiusSquares"/> from
+    /// <paramref name="origin"/>, the burst's origin at <paramref name="originFeet"/> (batch 16 step 5: a sphere, DR11; the
+    /// flat test when the origin and the creature are both on the ground).
+    /// </summary>
+    public static bool IsCreatureInBurst(GridIntersection origin, int radiusSquares, CharacterController creature, int originFeet = 0)
     {
         if (creature == null)
             return false;
+        if (originFeet != 0 || creature.ElevationFeet != 0)
+            return AreaVolume.Sphere(origin, originFeet, radiusSquares).MeetsSpace(creature, null);
         foreach (Vector2Int square in creature.GetOccupiedSquares())
         {
             if (IsSquareWithinRadius(origin, radiusSquares, square))
@@ -707,6 +752,59 @@ public static class AoESystem
     /// </summary>
     public static bool IsOriginWithinRange(Vector2Int casterBase, int casterSize, GridIntersection point, int rangeSquares)
         => rangeSquares < 0 || CountFromSpace(casterBase, casterSize, point) <= rangeSquares;
+
+    /// <summary>
+    /// <see cref="IsOriginWithinRange(Vector2Int, int, GridIntersection, int)"/> for a point of origin at
+    /// <paramref name="pointFeet"/> (batch 16 step 5, DR10, DR11): the flat count from the caster's space combined with
+    /// the vertical count from the caster's space (<paramref name="caster"/>'s elevation through its height) to the point
+    /// (0 when the point is level with the space; the count to a point is gap / 5 rounded up). On the ground the flat test.
+    /// </summary>
+    public static bool IsOriginWithinRange(CharacterController caster, GridIntersection point, int pointFeet, int rangeSquares)
+    {
+        if (caster == null)
+            return false;
+        return IsOriginWithinRange(caster.GridPosition, caster.GetCurrentSpaceSquares(), caster, point, pointFeet, rangeSquares);
+    }
+
+    /// <summary>
+    /// <see cref="IsOriginWithinRange(CharacterController, GridIntersection, int, int)"/> from a space at
+    /// <paramref name="casterBase"/> of <paramref name="casterSize"/> squares (the caster's own, or one its aim search
+    /// gives), its heights <paramref name="caster"/>'s. The one range count of a placed area's point of origin: the PC's
+    /// aim and range highlight, the AI's aim search and the cast core's Legality stage (batch 16 step 5 review). With the
+    /// caster's space touching the point's height (a caster on the ground, a point on the ground) the flat count exactly.
+    /// </summary>
+    public static bool IsOriginWithinRange(Vector2Int casterBase, int casterSize, CharacterController caster, GridIntersection point,
+        int pointFeet, int rangeSquares)
+    {
+        if (rangeSquares < 0)
+            return true;
+        int flat = CountFromSpace(casterBase, casterSize, point);
+        return VerticalGeometry.Distance3D(flat, VerticalCountToPoint(caster, pointFeet)) <= rangeSquares;
+    }
+
+    /// <summary>
+    /// <see cref="IsWithinCastingRange(Vector2Int, Vector2Int, int)"/> from <paramref name="caster"/> at
+    /// <paramref name="casterPos"/> to a square on the ground (a Grease square's anchor, a one-square effect's square;
+    /// batch 16 step 5 review, DR10): the flat count combined with the vertical count from the caster's space down to the
+    /// ground. A caster on the ground: the flat count exactly.
+    /// </summary>
+    public static bool IsSquareWithinCastingRange(CharacterController caster, Vector2Int casterPos, Vector2Int square, int rangeSquares)
+    {
+        if (rangeSquares < 0) return true;
+        int dist = SquareGridUtils.GetDistance(casterPos, square);
+        return VerticalGeometry.Distance3D(dist, VerticalCountToPoint(caster, 0f)) <= rangeSquares;
+    }
+
+    /// <summary>The vertical count in squares from <paramref name="creature"/>'s space to a point at <paramref name="pointFeet"/>: 0 within its height, else the gap in 5-ft. steps rounded up.</summary>
+    public static int VerticalCountToPoint(CharacterController creature, float pointFeet)
+    {
+        if (creature == null)
+            return 0;
+        float bottom = creature.ElevationFeet;
+        float top = bottom + VerticalGeometry.HeightFeet(creature);
+        float gap = pointFeet < bottom ? bottom - pointFeet : (pointFeet > top ? pointFeet - top : 0f);
+        return gap <= 0f ? 0 : Mathf.CeilToInt(gap / VerticalGeometry.FeetPerSquare - 1e-4f);
+    }
 
     /// <summary>
     /// The cone the caster aims toward <paramref name="gridPoint"/> (grid units; the cursor or the target's centre): it
@@ -810,6 +908,55 @@ public static class AoESystem
     }
 
     /// <summary>
+    /// The directed aims (a cone or a line) of <paramref name="source"/> standing at <paramref name="sourceBase"/> at
+    /// <paramref name="target"/> in three dimensions (batch 16 step 5, DR11): each flat aim of <see cref="GetCandidateAimsAt"/>
+    /// level at the source's elevation (its start's height: the bottom of the source's space, a delegated RAW reading), kept
+    /// when it meets the target's space; and, when the target's space is above or below the source's level, the same start
+    /// with the cone tilted 45 degrees toward it or the line aimed through it (<see cref="AreaVolume.ConeTiltToward"/>,
+    /// <see cref="AreaVolume.LineAimFeetAt"/>), its squares the volume's footprint, clear of the source's space and cut to
+    /// line of effect from the start, kept when it meets the target. Level first, then tilted, each in the flat order. On
+    /// the ground (source and target at elevation 0) this is the flat aims exactly, each with its level volume.
+    /// </summary>
+    public static List<AreaAim> GetDirectedAimsAt3D(AoEShape shape, int lengthSquares, CharacterController source, Vector2Int sourceBase,
+        CharacterController target, SquareGrid grid)
+    {
+        var result = new List<AreaAim>();
+        if (source == null || target == null || (shape != AoEShape.Cone && shape != AoEShape.Line))
+            return result;
+        int sourceSize = source.GetCurrentSpaceSquares();
+        int sourceFeet = source.ElevationFeet;
+        int targetSize = target.GetCurrentSpaceSquares();
+        List<AreaAim> flat = GetCandidateAimsAt(shape, lengthSquares, sourceBase, sourceSize, target.GridPosition, targetSize, -1, grid);
+        Vector2 targetCentre = SpaceCentre(target.GridPosition, Mathf.Max(1, targetSize));
+        foreach (AreaAim aim in flat)
+        {
+            AreaVolume level = shape == AoEShape.Cone
+                ? AreaVolume.Cone(aim.Origin, sourceFeet, aim.DirIndex, lengthSquares, 0)
+                : AreaVolume.Line(aim.Origin, sourceFeet, targetCentre, sourceFeet, lengthSquares);
+            aim.Volume = level;
+            if (level.MeetsSpace(target, aim.Cells))
+                result.Add(aim);
+        }
+        if (target.ElevationFeet == sourceFeet)
+            return result;
+        int topLayer = sourceFeet / VerticalGeometry.FeetPerSquare + lengthSquares + 1;
+        foreach (AreaAim aim in flat)
+        {
+            AreaVolume raised = shape == AoEShape.Cone
+                ? AreaVolume.Cone(aim.Origin, sourceFeet, aim.DirIndex, lengthSquares, AreaVolume.ConeTiltToward(target.ElevationFeet, sourceFeet))
+                : AreaVolume.Line(aim.Origin, sourceFeet, targetCentre, AreaVolume.LineAimFeetAt(target, sourceFeet), lengthSquares);
+            HashSet<Vector2Int> cells = raised.Footprint(grid, topLayer);
+            if (cells.Count == 0 || !IsClearOfSpace(cells, sourceBase, sourceSize))
+                continue;
+            RemoveCellsWithoutLineOfEffect(cells, aim.Origin);
+            var tilted = new AreaAim(aim.Origin, aim.DirIndex, cells, raised);
+            if (raised.MeetsSpace(target, cells))
+                result.Add(tilted);
+        }
+        return result;
+    }
+
+    /// <summary>
     /// The best directed aim (a cone or a line, <see cref="GetCandidateAimsAt"/>) of <paramref name="source"/> standing at
     /// <paramref name="sourceBase"/> at <paramref name="aimTarget"/>: the one that covers the most of the source's enemies
     /// less its allies (TeamUtility, relative to the source, which is never counted), the first on a tie; null when none
@@ -821,14 +968,13 @@ public static class AoESystem
     {
         if (source == null || aimTarget == null || grid == null)
             return null;
-        List<AreaAim> aims = GetCandidateAimsAt(shape, lengthSquares, sourceBase, source.GetCurrentSpaceSquares(),
-            aimTarget.GridPosition, aimTarget.GetCurrentSpaceSquares(), -1, grid);
+        List<AreaAim> aims = GetDirectedAimsAt3D(shape, lengthSquares, source, sourceBase, aimTarget, grid);
         AreaAim best = null;
         int bestScore = int.MinValue;
         foreach (AreaAim aim in aims)
         {
             int score = 0;
-            foreach (CharacterController c in GetTargetsInArea(aim.Cells, source, AoETargetFilter.All, grid))
+            foreach (CharacterController c in GetTargetsInArea(aim.Cells, source, AoETargetFilter.All, grid, aim.Volume))
             {
                 if (c == source)
                     continue;
@@ -875,6 +1021,51 @@ public static class AoESystem
             CharacterController occupant = cell.Occupant;
             if (IncludedByFilter(caster, occupant, filter) && seenTargets.Add(occupant))
                 targets.Add(occupant);
+        }
+
+        return targets;
+    }
+
+    /// <summary>
+    /// <see cref="GetTargetsInArea(HashSet{Vector2Int}, CharacterController, AoETargetFilter, SquareGrid)"/> in three
+    /// dimensions (batch 16 step 5, DR11, DR12): a creature over the squares is kept when <paramref name="volume"/> meets its
+    /// space at its height (<see cref="AreaVolume.MeetsSpace"/>); a creature sharing a square at another height (DR7) is
+    /// looked at too. A creature sharing a square at the same height as its first occupant is left to the flat rule (only
+    /// the first, as before). Null <paramref name="volume"/>: the flat rule. Same order as the flat rule.
+    /// </summary>
+    public static List<CharacterController> GetTargetsInArea(
+        HashSet<Vector2Int> cellPositions,
+        CharacterController caster,
+        AoETargetFilter filter,
+        SquareGrid grid,
+        AreaVolume volume)
+    {
+        if (volume == null)
+            return GetTargetsInArea(cellPositions, caster, filter, grid);
+        var targets = new List<CharacterController>();
+        var seen = new HashSet<CharacterController>();
+        if (cellPositions == null || grid == null)
+            return targets;
+
+        foreach (Vector2Int pos in cellPositions)
+        {
+            SquareCell cell = grid.GetCell(pos);
+            if (cell == null || !cell.IsOccupied)
+                continue;
+            CharacterController primary = cell.Occupant;
+            IReadOnlyList<CharacterController> occupants = cell.Occupants;
+            for (int i = 0; i < occupants.Count; i++)
+            {
+                CharacterController occupant = occupants[i];
+                if (occupant == null || occupant.Stats == null || occupant.Stats.IsDead)
+                    continue;
+                if (occupant != primary && VerticalGeometry.VerticalGapSquares(primary, occupant) == 0)
+                    continue;
+                if (!seen.Add(occupant))
+                    continue;
+                if (IncludedByFilter(caster, occupant, filter) && volume.MeetsSpace(occupant, cellPositions))
+                    targets.Add(occupant);
+            }
         }
 
         return targets;
@@ -1174,6 +1365,33 @@ public static class AoESystem
     }
 
     /// <summary>
+    /// <see cref="IsLineOfEffectBlocked(GridIntersection, Vector2Int, HashSet{Vector2Int})"/> from an origin at
+    /// <paramref name="originFeet"/> to a point over <paramref name="square"/> at <paramref name="toFeet"/> (R16, batch 16
+    /// step 5): a wall with a top that the line clears does not block it (LineOfEffectService.IsBlocked with heights). The
+    /// square facing the target is tested here as the flat test does (the blockers skip the square a line starts in): when
+    /// it is a blocker's square, the line is blocked unless it clears that blocker's top over it
+    /// (LineOfEffectService.ClearsBlockersAt; a floor-to-ceiling wall is never cleared; batch 16 step 5 review).
+    /// </summary>
+    public static bool IsLineOfEffectBlockedAtHeights(GridIntersection origin, int originFeet, Vector2Int square, float toFeet,
+        HashSet<Vector2Int> blockerCells)
+    {
+        Vector2Int from = origin.SquareFacing(square);
+        if (from == square)
+            return false;
+        if (blockerCells != null && blockerCells.Contains(from))
+        {
+            // The line's lowest height over the facing square: from the origin's height to its height where it leaves the
+            // square (at most a square's diagonal from the origin, which is on the square's corner).
+            Vector2 d = new Vector2(square.x, square.y) - origin.GridPoint;
+            float len = d.magnitude;
+            float exitFeet = len > 1e-4f ? originFeet + (toFeet - originFeet) * Mathf.Min(1f, 1.41421356f / len) : toFeet;
+            if (!LineOfEffectService.ClearsBlockersAt(from, Mathf.Min(originFeet, exitFeet)))
+                return true;
+        }
+        return LineOfEffectService.IsBlocked(from, square, originFeet, toFeet);
+    }
+
+    /// <summary>
     /// <see cref="IsLineOfEffectBlocked(GridIntersection, Vector2Int)"/> with the blockers' own squares,
     /// <paramref name="blockerCells"/>, already gathered. When the square facing the target is itself a blocker's square
     /// (an origin on the face of a wall, the target beyond it), the line enters the blocker first and is blocked: the
@@ -1294,7 +1512,7 @@ public static class AoESystem
     /// <paramref name="origin"/> has no line of effect to (<see cref="IsLineOfEffectBlocked"/>); a creature standing on a
     /// blocker's square is kept. Returns the number removed.
     /// </summary>
-    public static int FilterTargetsByLineOfEffect(List<CharacterController> targets, GridIntersection origin)
+    public static int FilterTargetsByLineOfEffect(List<CharacterController> targets, GridIntersection origin, int originFeet = 0)
     {
         if (targets == null || targets.Count == 0 || !LineOfEffectService.HasBlockers)
             return 0;
@@ -1309,7 +1527,10 @@ public static class AoESystem
             Vector2Int targetPos = target.GridPosition;
             if (blockerCells.Contains(targetPos))
                 continue;
-            if (IsLineOfEffectBlocked(origin, targetPos, blockerCells))
+            bool blocked = originFeet == 0 && target.ElevationFeet == 0
+                ? IsLineOfEffectBlocked(origin, targetPos, blockerCells)
+                : IsLineOfEffectBlockedAtHeights(origin, originFeet, targetPos, target.ElevationFeet + VerticalGeometry.HeightFeet(target) * 0.5f, blockerCells);
+            if (blocked)
             {
                 Debug.Log($"[AoE/LoE] Target {target.Stats?.CharacterName} at ({targetPos.x},{targetPos.y}) blocked by LoE from origin {origin}");
                 targets.RemoveAt(i);

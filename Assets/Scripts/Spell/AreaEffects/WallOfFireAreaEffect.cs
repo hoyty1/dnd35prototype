@@ -224,7 +224,7 @@ public class WallOfFireAreaEffect : PersistentAreaEffect
         // SAFETY CHECK: Verify creature is actually in a wall cell (AffectedCells).
         // This guards against edge cases where the base class tracking might fire
         // before AffectedCells has been narrowed to ring-perimeter-only cells.
-        if (!AffectedCells.Contains(character.GridPosition))
+        if (!IsCharacterInArea(character)) // the wall's squares at its 20 ft. (batch 16 step 5, R16)
         {
             Debug.Log($"[WallOfFire][PassThrough] BLOCKED OnCreatureEntersArea for {character.Stats.CharacterName} "
                 + $"at ({character.GridPosition.x},{character.GridPosition.y}) — NOT in AffectedCells (wall cells). "
@@ -254,7 +254,7 @@ public class WallOfFireAreaEffect : PersistentAreaEffect
             return;
 
         // SAFETY CHECK: Verify creature is actually in a wall cell
-        if (!AffectedCells.Contains(character.GridPosition))
+        if (!IsCharacterInArea(character)) // the wall's squares at its 20 ft. (batch 16 step 5, R16)
         {
             Debug.Log($"[WallOfFire][PassThrough] BLOCKED OnCreatureInAreaAtRoundStart for {character.Stats.CharacterName} "
                 + $"at ({character.GridPosition.x},{character.GridPosition.y}) — NOT in AffectedCells (wall cells).");
@@ -767,6 +767,10 @@ public class WallOfFireAreaEffect : PersistentAreaEffect
     private int GetCreatureHeatWaveBand(CharacterController character)
     {
         List<Vector2Int> occupied = character.GetOccupiedSquares();
+        AreaVolume wallBand = VerticalExtent;
+        int heatGap = wallBand != null && wallBand.Kind == AreaVolumeKind.Column
+            ? VerticalGeometry.VerticalGapSquares(character.ElevationFeet, VerticalGeometry.HeightFeet(character), wallBand.OriginFeet, wallBand.HeightFeet)
+            : 0;
         int bestBand = 0; // 0 = not in any band
         int closestDist = int.MaxValue;
         bool anyInRange = false;
@@ -782,7 +786,9 @@ public class WallOfFireAreaEffect : PersistentAreaEffect
                 if (_extinguishedCells.Contains(wallCell))
                     continue;
 
-                int dist = SquareGridUtils.GetDistance(creatureCell, wallCell);
+                // In three dimensions (batch 16 step 5, DR10, R16): the flat count combined with the vertical gap
+                // between the creature's space and the wall's 20 ft. (0 on the ground).
+                int dist = VerticalGeometry.Distance3D(SquareGridUtils.GetDistance(creatureCell, wallCell), heatGap);
                 if (dist > HeatWaveBand2MaxSquares)
                     continue;
 

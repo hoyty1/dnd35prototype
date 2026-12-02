@@ -282,6 +282,15 @@ public partial class GameManager
         Step("AISpellcastingStrategist.ResetCombatState", AISpellcastingStrategist.ResetCombatState);
         Step("ClearAllMirrorImageEffects", () => ClearAllMirrorImageEffects(context));
         Step("ClearAllActiveGreaseEffects", ClearAllActiveGreaseEffects);
+        // A scenario's test seams for heights (batch 16 step 5 review): the PC aim's height and the room's ceiling go back
+        // to their defaults, so a scenario that ends early leaves none behind for the next job of the session.
+        Step("ResetAreaAimHeight", () =>
+        {
+            Harness_AreaAimHeightFeet = null;
+            _uiAreaAimHeightFeet = null;
+            if (Grid != null)
+                Grid.CeilingFeet = SquareGrid.DefaultDungeonCeilingFeet;
+        });
 
         var summons = new List<CharacterController>();
         Step("CollectSummons", () =>
@@ -530,6 +539,20 @@ public partial class GameManager
     internal Vector2? Harness_AimPoint;
 
     /// <summary>
+    /// The height in feet a scenario gives the PC's area aim (UiAreaAimHeightFeet: a placed area's origin, the height a
+    /// cone or line is aimed at; batch 16 step 5, DC9), in place of PageUp and PageDown; null in play. Writes no game state.
+    /// </summary>
+    internal int? Harness_AreaAimHeightFeet;
+
+    /// <summary>
+    /// The PC area aim's volume rule (TryBuildUiAreaVolume, batch 16 step 5) at <see cref="Harness_AreaAimHeightFeet"/>, for
+    /// the static tests. Writes no game state but <paramref name="cells"/>.
+    /// </summary>
+    internal bool Harness_BuildUiAreaVolume(CharacterController caster, SpellData spell, GridIntersection? origin, Vector2 aimPoint,
+        ref HashSet<Vector2Int> cells, out AreaVolume volume)
+        => TryBuildUiAreaVolume(caster, spell, origin, aimPoint, ref cells, out volume);
+
+    /// <summary>
     /// The PC area aim rule (TryBuildUiAreaAim, the rule the cursor's preview and the click share; batch 11 step 24) for
     /// <paramref name="caster"/> casting <paramref name="spell"/> at <paramref name="gridPoint"/> (grid units), for the
     /// static tests. Writes no game state.
@@ -544,6 +567,13 @@ public partial class GameManager
     /// step 24, SPL-006). Changes only the request.
     /// </summary>
     internal static void Harness_FilterAreaAimByLineOfEffect(SpellCastRequest req) => FilterAreaAimByLineOfEffect(req);
+
+    /// <summary>
+    /// The Legality stage's point-of-origin test (CheckAreaOriginLegality: range counted in three dimensions, line of
+    /// effect, the ceiling) on <paramref name="req"/>, for the static tests (batch 16 step 5 review). Null when legal; may
+    /// record the aim's default volume on the request.
+    /// </summary>
+    internal static CastOutcome Harness_CheckAreaOriginLegality(SpellCastRequest req) => CheckAreaOriginLegality(req);
 
     /// <summary>The spell menu callback, as if the player picked <paramref name="spell"/> with <paramref name="metamagic"/>.</summary>
     internal void Harness_SelectSpell(SpellData spell, MetamagicData metamagic)

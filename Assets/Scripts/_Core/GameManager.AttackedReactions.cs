@@ -251,7 +251,7 @@ public partial class GameManager
             CharacterController c = everyone[i];
             if (c == null || c == beetle || c.Stats == null || c.Stats.IsDead)
                 continue;
-            if (AoESystem.IsCreatureInCells(aim.Cells, c) && !victims.Contains(c))
+            if (AoESystem.IsCreatureInArea(aim, c) && !victims.Contains(c))
                 victims.Add(c);
         }
         return victims;

@@ -926,6 +926,12 @@ public static class SpellCaster
                 spell.AoESizeSquares *= 2;
                 Debug.Log($"[Metamagic] Widen Spell: AoESizeSquares doubled to {spell.AoESizeSquares} sq");
             }
+            // A cylinder's or capped spread's height is a measurement of its area too (batch 16 step 5).
+            if (spell.AreaHeightFeet > 0)
+            {
+                spell.AreaHeightFeet *= 2;
+                Debug.Log($"[Metamagic] Widen Spell: AreaHeightFeet doubled to {spell.AreaHeightFeet} ft");
+            }
         }
 
         // Quicken Spell: change action type to free

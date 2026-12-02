@@ -200,8 +200,8 @@ namespace DND35.AI.Profiles
             for (int e = 0; e < enemies.Count; e++)
             {
                 CharacterController aimTarget = enemies[e];
-                HashSet<Vector2Int> cells = GetBreathCells(self, aimTarget, bw, rangeSquares, gameManager);
-                if (cells == null || cells.Count == 0)
+                AreaAim cells = GetBreathCells(self, aimTarget, bw, rangeSquares, gameManager);
+                if (cells == null || cells.Cells.Count == 0)
                     continue;
 
                 int enemyHits = 0;
@@ -209,13 +209,13 @@ namespace DND35.AI.Profiles
 
                 for (int i = 0; i < enemies.Count; i++)
                 {
-                    if (AoESystem.IsCreatureInCells(cells, enemies[i]))
+                    if (AoESystem.IsCreatureInArea(cells, enemies[i]))
                         enemyHits++;
                 }
 
                 for (int i = 0; i < allies.Count; i++)
                 {
-                    if (AoESystem.IsCreatureInCells(cells, allies[i]))
+                    if (AoESystem.IsCreatureInArea(cells, allies[i]))
                         allyHits++;
                 }
 
@@ -458,10 +458,10 @@ namespace DND35.AI.Profiles
                 for (int e = 0; e < enemies.Count; e++)
                 {
                     CharacterController aimTarget = enemies[e];
-                    HashSet<Vector2Int> cells = GetBreathCellsFromPosition(
+                    AreaAim cells = GetBreathCellsFromPosition(
                         self, candidatePos, aimTarget, bw, rangeSquares, gameManager);
 
-                    if (cells == null || cells.Count == 0)
+                    if (cells == null || cells.Cells.Count == 0)
                         continue;
 
                     int enemyHits = 0;
@@ -469,13 +469,13 @@ namespace DND35.AI.Profiles
 
                     for (int i = 0; i < enemies.Count; i++)
                     {
-                        if (AoESystem.IsCreatureInCells(cells, enemies[i]))
+                        if (AoESystem.IsCreatureInArea(cells, enemies[i]))
                             enemyHits++;
                     }
 
                     for (int i = 0; i < allies.Count; i++)
                     {
-                        if (AoESystem.IsCreatureInCells(cells, allies[i]))
+                        if (AoESystem.IsCreatureInArea(cells, allies[i]))
                             allyHits++;
                     }
 
@@ -544,8 +544,8 @@ namespace DND35.AI.Profiles
             BreathWeaponDefinition bw = self.GetBreathWeaponDefinition();
             if (bw == null)
                 return 0f;
-            HashSet<Vector2Int> cells = GetBreathCellsFromPosition(self, position, aimTarget, bw, Mathf.Max(1, bw.RangeFeet / 5), gameManager);
-            if (cells == null || cells.Count == 0)
+            AreaAim cells = GetBreathCellsFromPosition(self, position, aimTarget, bw, Mathf.Max(1, bw.RangeFeet / 5), gameManager);
+            if (cells == null || cells.Cells.Count == 0)
                 return 0f;
             float total = 0f;
             for (int i = 0; i < allCombatants.Count; i++)
@@ -553,7 +553,7 @@ namespace DND35.AI.Profiles
                 CharacterController foe = allCombatants[i];
                 if (foe == null || foe == self || foe.Stats == null || foe.Stats.IsDead || !gameManager.IsEnemyTeamForAI(self, foe))
                     continue;
-                if (!AoESystem.IsCreatureInCells(cells, foe))
+                if (!AoESystem.IsCreatureInArea(cells, foe))
                     continue;
                 int? saveBonus = DND35.AI.Valuation.TargetNumbers.SaveBonusAgainst(foe, bw.SaveType.ToString());
                 float success = saveBonus.HasValue ? Mathf.Clamp((21f + saveBonus.Value - bw.SaveDC) / 20f, 0.05f, 0.95f) : 0f;
@@ -589,9 +589,11 @@ namespace DND35.AI.Profiles
         /// square it could move to) at <paramref name="aimTarget"/>: the best of the cones or lines that start at an
         /// intersection on the edge of its space and cover the target (AoESystem.BestDirectedAimAt; MM p.69: a breath starts
         /// at an intersection adjacent to the creature; batch 11 step 24, decision D5). NPCExecuteBreathWeaponForAI fires
-        /// the same aim, so the breath the AI scores is the breath it uses. Null when no aim covers the target.
+        /// the same aim, so the breath the AI scores is the breath it uses. Null when no aim covers the target. The aim
+        /// carries its volume (batch 16 step 5, DR11: level at the breather's height, or tilted toward a target above or
+        /// below), so a creature is counted when the breath meets its space at its height (AoESystem.IsCreatureInArea).
         /// </summary>
-        private static HashSet<Vector2Int> GetBreathCellsFromPosition(
+        private static AreaAim GetBreathCellsFromPosition(
             CharacterController self,
             Vector2Int basePosition,
             CharacterController aimTarget,
@@ -608,11 +610,10 @@ namespace DND35.AI.Profiles
             if (shape == AoEShape.None)
                 return null;
 
-            AreaAim aim = AoESystem.BestDirectedAimAt(self, basePosition, shape, rangeSquares, aimTarget, gameManager.Grid);
-            return aim != null ? aim.Cells : null;
+            return AoESystem.BestDirectedAimAt(self, basePosition, shape, rangeSquares, aimTarget, gameManager.Grid);
         }
 
-        private static HashSet<Vector2Int> GetBreathCells(
+        private static AreaAim GetBreathCells(
             CharacterController self,
             CharacterController aimTarget,
             BreathWeaponDefinition bw,

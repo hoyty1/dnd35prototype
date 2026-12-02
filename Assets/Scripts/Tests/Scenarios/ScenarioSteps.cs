@@ -1194,7 +1194,7 @@ namespace Tests.Scenarios
             SpellData searched = gm.BuildAiAreaRequest(caster, spell, null, metamagic).Spell;
             AreaPlacement best = null;
             foreach (AreaPlacement p in AreaAimSearch.Search(searched, caster, gm.GetAllCharactersForAI(), gm.Grid))
-                if (AoESystem.IsCreatureInCells(p.Cells, target) && (best == null || AreaAimSearch.IsBetter(p, best)))
+                if (AoESystem.IsCreatureInArea(p.Cells, p.Volume, target) && (best == null || AreaAimSearch.IsBetter(p, best)))
                     best = p;
             return best;
         }

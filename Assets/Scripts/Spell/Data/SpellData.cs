@@ -346,6 +346,24 @@ public class SpellData
     public AoEShape AoEShapeType;
     /// <summary>Size of the AoE in grid squares. For Burst: radius. For Cone: length.</summary>
     public int AoESizeSquares;
+    /// <summary>
+    /// The height in feet of a cylinder (Flame Strike, Ice Storm 40; Sleet Storm 20), of a spread the text caps at a height
+    /// (the fogs and clouds, "20 ft. high") or of a one-square vertical effect (Call Lightning's 30-ft. bolt); 0 for none
+    /// (a burst is then a sphere). Read by AreaVolume.ForPlacedSpell (batch 16 step 5, DR11); Widen Spell doubles it.
+    /// </summary>
+    public int AreaHeightFeet;
+    /// <summary>
+    /// True for a cylinder-shaped spell (Flame Strike, Ice Storm, Sleet Storm): its point of origin is the centre of the
+    /// circle at its top and the spell shoots down from it through <see cref="AreaHeightFeet"/> (PHB p.175). False for a
+    /// spread capped at a height (the fogs and clouds, Black Tentacles), which fills up from its point of origin. Read by
+    /// AreaVolume.ForPlacedSpell (batch 16 step 5 review).
+    /// </summary>
+    public bool AreaIsCylinder;
+    /// <summary>
+    /// True for an effect on the ground's surface (Entangle's plants, Spike Stones, Soften Earth and Stone, Plant Growth;
+    /// Grease is its own path): it affects only a creature standing on the ground, never a flier (DR12, batch 16 step 5).
+    /// </summary>
+    public bool AreaOnGround;
     /// <summary>How far the AoE origin can be placed from the caster (in squares). For cones, this is 0 (originates from caster).</summary>
     public int AoERangeSquares;
     /// <summary>Who is affected by the AoE (All, AlliesOnly, EnemiesOnly).</summary>

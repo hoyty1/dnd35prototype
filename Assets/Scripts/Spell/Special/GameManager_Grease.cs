@@ -86,6 +86,7 @@ public partial class GameManager
         }
 
         _isAoETargeting = true;
+        _uiAreaAimHeightFeet = null; // a new aim starts at its default height (batch 16 step 5 review)
         _currentAoECells = null;
         _lastAoEHoverPos = new Vector2Int(-1, -1);
         _pendingAttackMode = PendingAttackMode.CastSpell;
@@ -154,7 +155,7 @@ public partial class GameManager
         int range = CasterLevelRules.RangeSquares(caster, _pendingSpell);
         if (range <= 0) range = 1;
 
-        if (!AoESystem.IsWithinCastingRange(caster.GridPosition, anchor, range))
+        if (!AoESystem.IsSquareWithinCastingRange(caster, caster.GridPosition, anchor, range))
             return true;
 
         // The preview shows what the cast takes: an origin (the 10-ft. square's centre) in the caster's line of effect, and
@@ -198,7 +199,7 @@ public partial class GameManager
         int range = CasterLevelRules.RangeSquares(caster, _pendingSpell);
         if (range <= 0) range = 1;
 
-        if (!AoESystem.IsWithinCastingRange(caster.GridPosition, anchor, range))
+        if (!AoESystem.IsSquareWithinCastingRange(caster, caster.GridPosition, anchor, range))
             return true;
 
         // The caster needs line of effect to the area's origin, the 10-ft. square's centre (PHB p.176; the Legality stage
@@ -209,7 +210,8 @@ public partial class GameManager
         if (greaseCells.Count == 0)
             return true;
 
-        List<CharacterController> targets = AoESystem.GetTargetsInArea(greaseCells, caster, AoETargetFilter.All, Grid);
+        // Only a creature standing on the ground (DR12, batch 16 step 5).
+        List<CharacterController> targets = AoESystem.GetTargetsInArea(greaseCells, caster, AoETargetFilter.All, Grid, AreaVolume.GroundSurface());
 
         _isAoETargeting = false;
         _currentAoECells = null;

@@ -355,6 +355,7 @@ public static partial class SpellDatabase
                     AreaRadius = 20,
                     AoEShapeType = AoEShape.Burst,
                     AoESizeSquares = 20,
+                    AreaOnGround = true, // PHB p.262: the plants on the ground (DR12, batch 16 step 5)
                     EffectType = SpellEffectType.Debuff,
                     DurationType = DurationType.Instantaneous,
                     ActionType = SpellActionType.Standard,

@@ -43,6 +43,7 @@ public static partial class SpellDatabase
                     AreaRadius = 4,
                     AoEShapeType = AoEShape.Burst,
                     AoESizeSquares = 4,
+                    AreaHeightFeet = 20, // PHB p.258: a spread 20 ft. high (batch 16 step 5)
                     AoERangeSquares = 4,
                     AoEFilter = AoETargetFilter.All,
                     EffectType = SpellEffectType.Buff,

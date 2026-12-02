@@ -590,7 +590,7 @@ public partial class GameManager
             {
                 for (int j = 0; j < areas.Count; j++)
                 {
-                    if (areas[j] != null && areas[j].IsCellInArea(footprint[i]))
+                    if (areas[j] != null && areas[j].IsCellInArea(footprint[i], charger))
                     {
                         tier = 1;
                         break;

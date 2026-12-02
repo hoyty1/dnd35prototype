@@ -56,6 +56,7 @@ public partial class GameManager
         globeEffect.CasterLevel = casterLevel;
         globeEffect.Caster = caster;
         globeEffect.MaxBlockedSpellLevel = 3; // Lesser Globe blocks ≤ 3rd level
+        globeEffect.Vertical = LesserGlobeOfInvulnerabilityAreaEffect.SphereAround(caster, 2); // a 10-ft. sphere at the caster's height (batch 16 step 5 review)
 
         string casterName = caster.Stats.CharacterName ?? "Unknown";
 

@@ -578,7 +578,7 @@ public partial class GameManager
             if (ch == null || ch.Stats == null || ch.Stats.IsDead) continue;
             if (ch == caster) continue;
 
-            if (!AoESystem.IsCreatureInBurst(origin, radiusSquares, ch)) continue;
+            if (!AoESystem.IsCreatureInBurst(origin, radiusSquares, ch, caster.ElevationFeet)) continue; // a sphere at the caster's height (batch 16 step 5)
 
             // The emanation does not include a globe of invulnerability that excludes the purge (PHB p.236): a creature
             // inside one keeps its invisibility (batch 11 step 11, SPL-141; later entries are SPL-141's open part).

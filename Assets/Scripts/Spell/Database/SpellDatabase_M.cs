@@ -579,6 +579,7 @@ public static partial class SpellDatabase
                     RangeCategory = SpellRangeCategory.Medium,
                     AoEShapeType = AoEShape.Burst,
                     AoESizeSquares = 4, // 20-ft radius
+                    AreaHeightFeet = 20, // PHB p.253: a spread 20 ft. high (batch 16 step 5)
                     AoERangeSquares = 0,
                     AoEFilter = AoETargetFilter.EnemiesOnly,
                     AreaRadius = 4,

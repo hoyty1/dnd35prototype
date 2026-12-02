@@ -108,7 +108,7 @@ public partial class GameManager
             if (ch == null || ch.Stats == null || ch.Stats.IsDead) continue;
 
             // In the burst: the caster always, anyone else with a square of its space in it.
-            if (ch != caster && !AoESystem.IsCreatureInBurst(origin, radiusSquares, ch)) continue;
+            if (ch != caster && !AoESystem.IsCreatureInBurst(origin, radiusSquares, ch, caster.ElevationFeet)) continue; // at the caster's height (batch 16 step 5)
 
             // The burst does not include a globe of invulnerability that excludes Prayer (PHB p.236): a creature inside one,
             // the caster included, gets neither the bonus nor the penalty (batch 11 step 11, SPL-141).

@@ -993,6 +993,7 @@ public partial class GameManager
         globe.RoundsRemaining = durationRounds;
         globe.Caster = caster;
         globe.CenterPosition = LesserGlobeOfInvulnerabilityAreaEffect.CasterCenter(caster); // the caster's space on the grid when cast (grouped AI turns step 4); immobile after that (PHB p.236, SPL-335)
+        globe.Vertical = LesserGlobeOfInvulnerabilityAreaEffect.SphereAround(caster, 2); // a 10-ft. sphere at the caster's height (batch 16 step 5 review)
 
         if (AreaEffectManager.HasInstance)
             AreaEffectManager.Instance.RegisterAreaEffect(globe);
