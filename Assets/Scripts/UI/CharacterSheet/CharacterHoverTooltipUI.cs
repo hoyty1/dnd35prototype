@@ -283,6 +283,10 @@ public class CharacterHoverTooltipUI : MonoBehaviour
         if (statuses.Count > 0)
             sb.Append("\nStatus: ").Append(string.Join(", ", statuses));
 
+        string flight = ElevationBadge.DetailText(character); // batch 16 step 3 (DC7): fly speed, maneuverability, elevation
+        if (!string.IsNullOrEmpty(flight))
+            sb.Append("\nMovement: ").Append(flight);
+
         string specialAbilities = character.Stats.GetSpecialAbilitiesSummary();
         if (!string.IsNullOrEmpty(specialAbilities))
             sb.Append("\nTraits: ").Append(specialAbilities);

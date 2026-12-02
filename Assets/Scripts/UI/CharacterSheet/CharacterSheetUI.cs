@@ -754,7 +754,9 @@ public class CharacterSheetUI : MonoBehaviour
         if (stats.TempHP > 0)
             AddLine(content, $"  Temp HP: {stats.TempHP}", 11, new Color(0.4f, 0.7f, 1f), FontStyle.Normal, 14);
 
-        AddLine(content, $"\u2694 Initiative: {FormatMod(stats.InitiativeModifier)}     \u27a1 Speed: {stats.SpeedInFeet} ft ({stats.MoveRange} sq)", 11, LightText, FontStyle.Normal, 14);
+        string sheetFlight = ElevationBadge.DetailText(selectedPC); // batch 16 step 3 (DC7): fly speed, maneuverability, elevation
+        AddLine(content, $"\u2694 Initiative: {FormatMod(stats.InitiativeModifier)}     \u27a1 Speed: {stats.SpeedInFeet} ft ({stats.MoveRange} sq)"
+            + (string.IsNullOrEmpty(sheetFlight) ? "" : " | " + sheetFlight), 11, LightText, FontStyle.Normal, 14);
         AddLine(content, $"⚖ Load: {stats.EncumbranceSummary}", 10, DimText, FontStyle.Normal, 13);
         AddLine(content, $"📏 Size: {stats.SizeCategoryName}    Reach: {stats.NaturalReachFeet} ft ({stats.NaturalReachSquares} sq)    Space: {stats.SpaceSquares} sq", 10, DimText, FontStyle.Normal, 13);
         AddLine(content, $"🧬 Creature Type: {stats.CreatureType}    Natural Armor: {stats.NaturalArmorBonus}", 10, DimText, FontStyle.Normal, 13);

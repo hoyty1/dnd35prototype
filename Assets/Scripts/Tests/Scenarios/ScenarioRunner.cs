@@ -1532,6 +1532,8 @@ namespace Tests.Scenarios
                 if (spec.PersonalitySet)
                     ApplyPersonality(job, spec, c);
                 spec.Tweak?.Invoke(c);
+                if (spec.ElevationFeet.HasValue)
+                    c.SetElevation(spec.ElevationFeet.Value, "scenario"); // batch 16 step 3: the scenario seam for heights
             }
             def.OnSetup?.Invoke(job.Ctx);
 

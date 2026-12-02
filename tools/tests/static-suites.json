@@ -473,11 +473,11 @@
       "needs": "play",
       "skip": "",
       "expectThrow": "",
-      "passed": 72,
+      "passed": 78,
       "failed": 0,
       "flakyFailures": 0,
       "knownFailures": [],
-      "notes": "CRE-046: a reused NPC or party controller keeps nothing of its earlier character (CMB-094: it keeps one cleared LastKnownPositionTracker); needs a scene GameManager. Batch 13 step 2 (2026-10-29, AI-017): a spawn gets a tracked runtime profile with its defaults and name, and a respawn destroys the old one. Batch 13 step 4 (2026-10-29, CMB-179): a respawned slot keeps no total defense; 57/57 (20261029T190209Z-play). Batch 13 step 7 (2026-10-29): +2, the adept's slot has the MagicMissileOnly AIControl flag and an orc warrior spawned into it has none (CRE-046). Batch 13 step 19 (5dafdd2, 2026-10-30): +4 unrecorded until batch 14 step 2, TestFrightfulPresenceImmunityForgottenWithSource (4 new asserts and one replaced). Batch 14 step 2 (2026-11-23): +3, the AI damage memory cleared on respawn and at the turn start (CRE-046); 68/68 (20261123T165901Z-play). Review rework (2026-11-23): +1, the turn start rolls the memory over (still known after one turn start, forgotten after the second); 69 is computed from the asserts, not yet measured (the Unity MCP call failed). Batch 14 step 4 (2026-11-23): +3, TestPersonalityClearedOnRespawn: an orc sadist's personality (Sadistic .7, Berserker .3) is gone when the slot gets a plain orc warrior and is built anew for the next orc sadist (CRE-046); 72/72 in the Play pass 20261123T190204Z-play."
+      "notes": "CRE-046: a reused NPC or party controller keeps nothing of its earlier character (CMB-094: it keeps one cleared LastKnownPositionTracker); needs a scene GameManager. Batch 13 step 2 (2026-10-29, AI-017): a spawn gets a tracked runtime profile with its defaults and name, and a respawn destroys the old one. Batch 13 step 4 (2026-10-29, CMB-179): a respawned slot keeps no total defense; 57/57 (20261029T190209Z-play). Batch 13 step 7 (2026-10-29): +2, the adept's slot has the MagicMissileOnly AIControl flag and an orc warrior spawned into it has none (CRE-046). Batch 13 step 19 (5dafdd2, 2026-10-30): +4 unrecorded until batch 14 step 2, TestFrightfulPresenceImmunityForgottenWithSource (4 new asserts and one replaced). Batch 14 step 2 (2026-11-23): +3, the AI damage memory cleared on respawn and at the turn start (CRE-046); 68/68 (20261123T165901Z-play). Review rework (2026-11-23): +1, the turn start rolls the memory over (still known after one turn start, forgotten after the second); 69 is computed from the asserts, not yet measured (the Unity MCP call failed). Batch 14 step 4 (2026-11-23): +3, TestPersonalityClearedOnRespawn: an orc sadist's personality (Sadistic .7, Berserker .3) is gone when the slot gets a plain orc warrior and is built anew for the next orc sadist (CRE-046); 72/72 in the Play pass 20261123T190204Z-play. Batch 16 step 3 (2026-12-02): +5, TestElevationClearedOnRespawn: a lantern archon raised to 15 ft leaves the slot's next creature at elevation 0, its token picture a flier at 0 ft, and an orc warrior in the slot on the ground with no badge (CRE-046); 77/77 in the Play pass 20261202T115333Z-play. Review (2026-12-02): +1, TestElevationClearedAtEncounterReset (a source check that ResetCombatStateForNextEncounter grounds every continuing party member); 78/78 (20261202T122722Z-play)."
     },
     {
       "type": "Tests.Character.NpcProficiencyTests",
@@ -814,6 +814,17 @@
       "flakyFailures": 0,
       "knownFailures": [],
       "notes": "Batch 16 step 2 (b16-flight-mode, 2026-12-02; GRID-027, CRE-240, CRE-211, CMB-111): the fly speed and maneuverability of every listed flier match its MM entry (re-read 2026-12-02; the mephits and the young dragons by colour and age included), no definition keeps a Fly/FlyNN tag, the templates (a winged skeleton loses flight, MM p.225; a zombie flies clumsy, MM p.265; a clone keeps it), AerialMovementRules.IsFlying by load (MM p.312), prone, helpless and the faster mode with flight on a tie (DR7), the one speed accessor (Haste on the fly speed up to twice it, PHB p.239; Longstrider land only; medium armor slows a fly speed, MM p.116), the lost stability bonus (PHB p.15) and a spawned lantern archon. Since the step's review the mode is chosen before the condition, Slow and Solid Fog multipliers (a dazed or pinned janni walks), a jump reads the land speed (PHB p.77), the skeleton template's registry path drops a winged fly speed and keeps a wingless one (NPCDefinition.FliesWithoutWings, MM p.225), a wingless form gives no fly speed (PHB p.197), a zombie of a creature with no land speed has none, and a flier grounded by a medium load regains its stability. Play only for the controller checks (CharacterController.Init needs Awake, TST-009); the data checks run in either mode. 101/101 in its first Play pass (20261202T102835Z-play); 110/110 after the review (20261202T111947Z-play)."
+    },
+    {
+      "type": "Tests.Grid.VerticalGeometryTests",
+      "needs": "play",
+      "skip": "",
+      "expectThrow": "",
+      "passed": 294,
+      "failed": 0,
+      "flakyFailures": 0,
+      "knownFailures": [],
+      "notes": "Batch 16 step 3 (b16-elevation-and-token, 2026-12-02; GRID-027, DR7, DR10): a space as tall as it is wide by size (PHB p.149 Table 8-4), elevations in 5-ft steps and never below 0, DR10's vertical gap (0 when the spaces overlap in height, else the gap / 5 + 1), the 5-10-5 combination and the Chebyshev count against the grid's diagonal rule, the plan's reach examples; in Play mode CharacterController.GetMinimumDistanceToTarget equal to the old footprint distance for every pair of squares on a 10-by-10 board (both metrics, Medium-Medium and Medium-Large), a placed height adding the vertical term, SetElevation normalized, marked (SpecialTrace.ElevationChange) and idempotent. The math runs in either mode; the controller checks need Play mode (CharacterController.Init needs Awake, TST-009). 294/294 in its first Play pass (20261202T115333Z-play)."
     },
     {
       "type": "Tests.Grid.MovementLegalityTests",
@@ -2451,6 +2462,17 @@
       "flakyFailures": 0,
       "knownFailures": [],
       "notes": "Grouped AI turns step 9 (gt-run-ahead; added 2026-11-25): what a held group keeps from the player. Source sites: CanProcessWorldInput and OnEndTurnButtonPressed refuse first and the I, K and C toggles wait while CombatPresentation.BlocksInput, IsPlayerTurn does not read the presentation, a group open closes the sheet, skills and inventory windows (C6), a prompt while holding or behind closes the group and catches up before it shows, the loot window opens through WhenDrained (S4), every reset clears the presentation. Play: world input and End Turn refused while a group holds and while its beats play; a held view keeps its picture until a later boundary keyframe applies, then follows its model once released; a view created inside a group is hidden until its Spawned beat; a model destroyed inside a group leaves its view drawn until its Removed beat. Play only. 30/30 in its first Play pass (20261125T152508Z-play); 33/33 after the review fixes (MoveAlongPath reads the step time per step; TokenView.Release holds and records the last picture before it marks the view released, and the released view is held until its Removed beat; run 20261125T154538Z-play)."
+    },
+    {
+      "type": "Tests.UI.TokenPictureElevationTests",
+      "needs": "play",
+      "skip": "",
+      "expectThrow": "",
+      "passed": 49,
+      "failed": 0,
+      "flakyFailures": 0,
+      "knownFailures": [],
+      "notes": "Batch 16 step 3 (b16-elevation-and-token, 2026-12-02; DC7, GRID-027): the flight and elevation badge's text (FLY n ft for a flier, n ft off the ground, nothing for a walker) and the CombatUI detail text; TokenPicture and TokenKeyframe capture the elevation and the flight state, a height-only picture is not SameAs and not a position-only settle; ApplyPicture's round trip on a held view; the live badge after LateUpdate and SetElevation's refresh; in a held group a height-only change records exactly one Keyframe beat, not shown until it applies. Needs Play mode (Awake creates the view). 43/43 in its first Play pass (20261202T115333Z-play). Review (2026-12-02): +6, the detail's effective fly speed with the base (a hasted flier, 'fly 90 ft. (good; base 60)') and TestSlowFlierAloftFlies (a creature with land 30 ft. and fly 20 ft. walks at the ground and flies at 10 ft, DR7 amended); 49/49 (20261202T122722Z-play)."
     },
     {
       "type": "Tests.Magic.SummonDespawnTimingTests",

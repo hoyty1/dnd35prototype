@@ -159,6 +159,11 @@ namespace Tests.Scenarios
         public string Personality;
         public bool PersonalitySet;
         public Action<CharacterController> Tweak;
+        /// <summary>
+        /// Batch 16 step 3: the actor's elevation in feet, set through CharacterController.SetElevation (reason
+        /// "scenario") after its <see cref="Tweak"/>; null leaves it on the ground.
+        /// </summary>
+        public int? ElevationFeet;
     }
 
     /// <summary>
@@ -625,6 +630,12 @@ namespace Tests.Scenarios
 
         public ScenarioBuilder Hp(string key, int hp) => With(key, a => a.Hp = hp);
         public ScenarioBuilder Tweak(string key, Action<CharacterController> tweak) => With(key, a => a.Tweak = tweak);
+        /// <summary>
+        /// Places actor <paramref name="key"/> at <paramref name="feet"/> above the ground (batch 16 step 3, the scenario
+        /// seam for heights: CharacterController.SetElevation after the Tweak; DR7's 5-ft steps). A Tweak may call
+        /// SetElevation itself instead.
+        /// </summary>
+        public ScenarioBuilder Elevation(string key, int feet) => With(key, a => a.ElevationFeet = feet);
         /// <summary>
         /// Gives actor <paramref name="key"/> the personality <paramref name="spec"/> (batch 14 step 4; validated as a
         /// definition's); an empty spec removes the definition's (a "-plain" twin). Applied just before the Tweak.

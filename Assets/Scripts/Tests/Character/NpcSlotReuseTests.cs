@@ -55,6 +55,8 @@ public static class NpcSlotReuseTests
             TestRetrievedItemClearedOnRespawn();
             TestDamageMemoryClearedOnRespawn();
             TestPersonalityClearedOnRespawn();
+            TestElevationClearedOnRespawn();
+            TestElevationClearedAtEncounterReset();
         }
 
         Debug.Log($"========== RESULTS: {_passed} passed, {_failed} failed ==========");
@@ -641,6 +643,52 @@ public static class NpcSlotReuseTests
         {
             Cleanup(slot);
         }
+    }
+
+    /// <summary>
+    /// Batch 16 step 3 (CRE-046, DR7): a creature's elevation belongs to it. A lantern archon raised to 15 ft leaves the
+    /// slot's next creature on the ground (ResetForNewCreature through GameManager.ResetCharacterSlotForSpawn), and the
+    /// token's badge shows the new creature (a flier at the ground, then a walker with no badge).
+    /// </summary>
+    private static void TestElevationClearedOnRespawn()
+    {
+        CharacterController slot = NewController("CRE046_ElevationSlot");
+        try
+        {
+            Spawn(slot, Def("lantern_archon"), SlotPos);
+            slot.SetElevation(15, "test");
+            Assert(slot.ElevationFeet == 15 && AerialMovementRules.IsFlying(slot), "batch 16 step 3 control: the lantern archon flies at 15 ft");
+
+            Spawn(slot, Def("lantern_archon"), SlotPos);
+            Assert(slot.ElevationFeet == 0, "CRE-046, batch 16 step 3: the slot's next lantern archon starts on the ground (elevation 0)");
+            TokenPicture pic = TokenPicture.Capture(slot.View);
+            Assert(pic != null && pic.ElevationFeet == 0 && pic.IsFlying, "batch 16 step 3: its token picture shows a flier at 0 ft");
+
+            slot.SetElevation(10, "test");
+            Spawn(slot, Def("orc_warrior"), SlotPos);
+            Assert(slot.ElevationFeet == 0 && !AerialMovementRules.IsFlying(slot), "CRE-046, batch 16 step 3: an orc warrior in the slot walks on the ground");
+            slot.View?.SyncFromModel();
+            Assert(slot.View == null || slot.View.ElevationBadge == null || !slot.View.ElevationBadge.IsShown,
+                "batch 16 step 3: the orc's token shows no flight or elevation badge");
+        }
+        finally
+        {
+            Cleanup(slot);
+        }
+    }
+
+    /// <summary>
+    /// Batch 16 step 3 (DR7): a continuing party member is never slot-reused, so the encounter reset grounds it
+    /// (GameManager.ResetCombatStateForNextEncounter calls SetElevation(0, ...) for each party member) and it starts the
+    /// next encounter on the ground. A source check: the reset needs a whole encounter loop to run.
+    /// </summary>
+    private static void TestElevationClearedAtEncounterReset()
+    {
+        string path = System.IO.Path.Combine(Application.dataPath, "Scripts", "_Core/GameManager.cs");
+        string src = System.IO.File.Exists(path) ? Tests.Combat.CombatPacingTests.StripComments(path) : "";
+        string body = Tests.Combat.CombatPacingTests.MethodBody(src, "ResetCombatStateForNextEncounter") ?? "";
+        Assert(body.Contains("PCs[i].SetElevation(0,"),
+            "batch 16 step 3: ResetCombatStateForNextEncounter grounds every continuing party member (SetElevation(0, ...))");
     }
 
     /// <summary>

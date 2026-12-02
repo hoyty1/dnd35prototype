@@ -15,6 +15,19 @@ public class SquareGrid : MonoBehaviour
     public int Width = 20;
     public int Height = 20;
 
+    /// <summary>
+    /// The default ceiling of the battle map in feet: a dungeon room 20 ft high (batch 16 owner question Q4's default,
+    /// docs/designs/mm_specials_batch16.md; DMG p.10 and p.83 give 15- and 20-ft chambers, and DMG p.59 leaves ceiling
+    /// heights to the DM).
+    /// </summary>
+    public const int DefaultDungeonCeilingFeet = 20;
+
+    /// <summary>
+    /// The height in feet of the map's ceiling (Q4; batch 16 step 3): no creature's space rises above it. Added at step 3
+    /// and read from step 7 (climbing caps the height); a later outdoor map can lift it.
+    /// </summary>
+    public int CeilingFeet { get; set; } = DefaultDungeonCeilingFeet;
+
     [Header("References")]
     public Sprite cellSprite; // Assign a white square sprite (generated at runtime if null)
 

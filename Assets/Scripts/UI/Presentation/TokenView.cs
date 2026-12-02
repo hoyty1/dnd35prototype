@@ -23,7 +23,9 @@ using UnityEngine;
 /// the presentation queues (a summon) is held and draws nothing until its Spawned beat; a model destroyed while it queues
 /// leaves its view showing its last keyframe until its Removed beat (a despawn plays its fade there). When the queue
 /// drains with no group open, every held view goes back to Live mode and copies its model at once
-/// (<see cref="ReleaseAllHolds"/>, from CombatPresentation's drain and Clear). The blur pulse and the grapple blink do
+/// (<see cref="ReleaseAllHolds"/>, from CombatPresentation's drain and Clear). The flight and elevation badge (batch 16
+/// step 3, DC7: <see cref="ElevationBadge"/> on <see cref="Body"/>) follows the same two modes: the model's values live,
+/// the keyframe's while held. The blur pulse and the grapple blink do
 /// not play while held (a held grappling token stays drawn; cosmetic).
 ///
 /// Presentation only: the view never draws from UnityEngine.Random, never writes rules state, and never calls SetActive
@@ -40,6 +42,8 @@ public sealed class TokenView : MonoBehaviour
     private SpriteRenderer _renderer;
     private Transform _body;
     private SummonedCreatureVisual _summonVisual;
+    private CharacterController _controller;
+    private ElevationBadge _elevationBadge;
     private bool _released;
     private bool _held;
     private bool _hiddenUntilSpawn;
@@ -85,6 +89,12 @@ public sealed class TokenView : MonoBehaviour
     /// <summary>The summon aura, duration bar and badge hosted on this view, or null.</summary>
     public SummonedCreatureVisual SummonVisual => _summonVisual;
 
+    /// <summary>
+    /// The flight and elevation badge on this view (batch 16 step 3, DC7), or null while the token has never had one to
+    /// show (a creature that never flew or left the ground).
+    /// </summary>
+    public ElevationBadge ElevationBadge => _elevationBadge;
+
     /// <summary>Every view not yet released (for CleanCheck and the tests); destroyed entries are dropped first.</summary>
     public static IReadOnlyList<TokenView> Live
     {
@@ -121,6 +131,7 @@ public sealed class TokenView : MonoBehaviour
         view._model = model;
         view._modelTransform = model.transform;
         view._modelRenderer = modelRenderer;
+        view._controller = model.GetComponent<CharacterController>();
         if (modelRenderer != null)
             view._renderer = body.AddComponent<SpriteRenderer>();
 
@@ -172,6 +183,8 @@ public sealed class TokenView : MonoBehaviour
         if (_body.localScale != scale)
             _body.localScale = scale;
 
+        SyncElevationBadgeFromModel();
+
         if (_renderer == null)
             return;
 
@@ -183,6 +196,43 @@ public sealed class TokenView : MonoBehaviour
         }
 
         CopyRenderer(_modelRenderer, _renderer);
+    }
+
+    // -- The flight and elevation badge (batch 16 step 3, DC7) --
+
+    /// <summary>
+    /// The model's elevation changed (CharacterController.SetElevation): a live view shows it at once; a held view shows
+    /// it from the keyframe of the next boundary (it never runs ahead of the token's movement).
+    /// </summary>
+    public void RefreshElevationBadge()
+    {
+        if (_released || _held || _model == null || _body == null)
+            return;
+        SyncElevationBadgeFromModel();
+    }
+
+    private void SyncElevationBadgeFromModel()
+    {
+        if (_controller == null)
+            return;
+        int elevation = _controller.ElevationFeet;
+        bool flying = AerialMovementRules.HasFlySpeed(_controller) && AerialMovementRules.IsFlying(_controller);
+        ShowElevationBadge(elevation, flying);
+    }
+
+    private void ShowElevationBadge(int elevationFeet, bool flying)
+    {
+        if (_body == null)
+            return;
+        if (_elevationBadge == null)
+        {
+            if (!ElevationBadge.Shows(elevationFeet, flying))
+                return;
+            _elevationBadge = _body.gameObject.AddComponent<ElevationBadge>();
+        }
+        _elevationBadge.Show(elevationFeet, flying);
+        if (_hiddenUntilSpawn && _elevationBadge.Renderer != null)
+            _elevationBadge.Renderer.forceRenderingOff = true;
     }
 
     private static void CopyRenderer(SpriteRenderer from, SpriteRenderer to)
@@ -345,6 +395,7 @@ public sealed class TokenView : MonoBehaviour
                 if (p.DrawMode != SpriteDrawMode.Simple && _renderer.size != p.Size) _renderer.size = p.Size;
             }
         }
+        ShowElevationBadge(p.ElevationFeet, p.IsFlying);
         if (_heldIndicator == null)
             HoldIndicator();
         if (_heldIndicator != null && p.Icons != null)

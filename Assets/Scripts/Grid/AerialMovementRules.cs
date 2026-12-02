@@ -81,15 +81,21 @@ public static class AerialMovementRules
     }
 
     /// <summary>
-    /// Whether <paramref name="stats"/> is flying: it can fly (<see cref="CanFly"/>) and its fly speed is at least its land
-    /// speed (DR7: it moves in its faster mode, flight on a tie). At elevation 0 a flier flies low. The speeds compared are
-    /// the modes' own, before the condition, Slow and Solid Fog multipliers
+    /// Whether <paramref name="stats"/> is flying: it can fly (<see cref="CanFly"/>) and either it is above the ground
+    /// (its owner's <see cref="CharacterController.ElevationFeet"/> is above 0: a creature aloft that can fly is flying,
+    /// DMG p.20, MM p.311-312; one aloft that cannot fly is falling, DR13) or, at the ground, its fly speed is at least its
+    /// land speed (DR7: on the ground it moves in its faster mode, flight on a tie; at elevation 0 a flier flies low;
+    /// amended 2026-12-02 by batch 16 step 3 so that the faster-mode choice applies at elevation 0 only). The speeds
+    /// compared are the modes' own, before the condition, Slow and Solid Fog multipliers
     /// (<see cref="CharacterStats.ModeSpeedBeforeConditionsFeet"/>), so a dazed, pinned or slowed creature keeps its mode.
     /// </summary>
     public static bool IsFlying(CharacterStats stats)
     {
         if (!CanFly(stats))
             return false;
+        CharacterController owner = stats.OwnerCharacter;
+        if (owner != null && owner.ElevationFeet > 0)
+            return true;
         int fly = stats.ModeSpeedBeforeConditionsFeet(MovementMode.Fly);
         return fly > 0 && fly >= stats.ModeSpeedBeforeConditionsFeet(MovementMode.Land);
     }

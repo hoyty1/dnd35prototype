@@ -1196,6 +1196,9 @@ public partial class GameManager : MonoBehaviour
                 {
                     PCs[i].Stats.LastEnergyDamageTaken = null;
                     PCs[i].EndTotalDefense();
+                    // So does its height (batch 16 step 3, DR7): a continuing party member starts the next encounter on
+                    // the ground, as a new creature in a reused slot does (ResetForNewCreature, CRE-046).
+                    PCs[i].SetElevation(0, "encounter reset");
                     // So do its remembered squares, pinpoints and auto-miss counts (AI-021): the tracker held creatures of
                     // the last fight, and a reused enemy slot is a different creature.
                     PCs[i].GetComponent<LastKnownPositionTracker>()?.ClearAllPositions();

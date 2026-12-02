@@ -283,6 +283,9 @@ public class CharacterInfoPanel : MonoBehaviour
                 speedExtra += $" | ER +{s.LandSpeedEnhancementBonusFeet} ft";
             if (s.SpeedNotReducedByArmor)
                 speedExtra += " (no armor speed reduction)";
+            string flight = ElevationBadge.DetailText(ch); // batch 16 step 3 (DC7): fly speed, maneuverability, elevation
+            if (!string.IsNullOrEmpty(flight))
+                speedExtra += " | " + flight;
             row.Speed = $"Speed: {s.MoveRange} sq ({s.SpeedInFeet} ft){speedExtra}";
         }
 

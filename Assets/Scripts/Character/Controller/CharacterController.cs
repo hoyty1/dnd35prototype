@@ -368,6 +368,32 @@ public class CharacterController : MonoBehaviour
     [HideInInspector] public CharacterStats Stats;
     [HideInInspector] public Vector2Int GridPosition;
 
+    /// <summary>
+    /// The height in feet of the bottom of this creature's space above the ground (batch 16 step 3, delegated RAW reading
+    /// DR7: 5-ft steps, never below 0; <see cref="VerticalGeometry"/>). Written only by <see cref="SetElevation"/>; 0 for
+    /// every creature in play until step 7 lets a flier climb. Cleared by <see cref="ResetForNewCreature"/> (CRE-046).
+    /// </summary>
+    public int ElevationFeet { get; private set; }
+
+    /// <summary>
+    /// The one writer of <see cref="ElevationFeet"/> (batch 16 step 3): stores <paramref name="feet"/> as DR7 stores an
+    /// elevation (<see cref="VerticalGeometry.NormalizeElevationFeet"/>), marks the change for the scenario harness
+    /// (<see cref="SpecialTrace.ElevationChange"/>, outside the hashed trace) and refreshes the token's elevation badge
+    /// at once when its view is live (a held view shows it from the next keyframe, DC7). No dice, no log line.
+    /// </summary>
+    public void SetElevation(int feet, string reason)
+    {
+        int value = VerticalGeometry.NormalizeElevationFeet(feet);
+        if (value == ElevationFeet)
+            return;
+        int from = ElevationFeet;
+        ElevationFeet = value;
+        if (ScenarioHooks.Special != null)
+            SpecialTrace.Mark(SpecialTrace.ElevationChange, this, from + "->" + value + " ft" + (string.IsNullOrEmpty(reason) ? "" : " (" + reason + ")"));
+        if (_view != null)
+            _view.RefreshElevationBadge();
+    }
+
     private string _displayedRace;
     public DisguiseSelfEffectData ActiveDisguiseSelfEffect { get; private set; }
     public ExpeditiousRetreatEffectData ActiveExpeditiousRetreatEffect { get; private set; }
@@ -5112,6 +5138,7 @@ public class CharacterController : MonoBehaviour
         _turnsStartedCount = 0;
         CurrentTurnStart.Clear();
         WasSummoned = false;
+        SetElevation(0, reason); // batch 16 step 3: the slot's next creature starts on the ground (CRE-046)
 
         // Spell-effect records kept on the controller (their stat changes went to the old stats).
         MirrorImageFigures = null;
@@ -9990,7 +10017,9 @@ public class CharacterController : MonoBehaviour
             }
         }
 
-        return minDist == int.MaxValue ? 0 : minDist;
+        int horizontal = minDist == int.MaxValue ? 0 : minDist;
+        // Batch 16 step 3 (DR10): the vertical term, 0 when both creatures are on the ground.
+        return VerticalGeometry.CreatureDistanceSquares(this, target, horizontal, chebyshev);
     }
 
     private bool IsTargetInWeaponRange(CharacterController target, ItemData weapon, bool useThrownRange)

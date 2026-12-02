@@ -194,6 +194,10 @@ public struct TokenKeyframe
     public string Icons;
     public bool Blur;
     public string GrapplePartner;
+    /// <summary>The creature's elevation in feet (batch 16 step 3, DC7).</summary>
+    public int ElevationFeet;
+    /// <summary>True while the creature flies (AerialMovementRules.IsFlying).</summary>
+    public bool IsFlying;
 
     /// <summary>The keyframe of <paramref name="view"/>'s model (default when the model is gone).</summary>
     public static TokenKeyframe Capture(TokenView view)
@@ -226,6 +230,8 @@ public struct TokenKeyframe
                 kf.GrapplePartner = partner.Stats != null ? partner.Stats.CharacterName : partner.name;
             StatusEffectIndicator icons = model.GetComponent<StatusEffectIndicator>();
             kf.Icons = icons != null ? icons.CaptureIconSignature() : "";
+            kf.ElevationFeet = c.ElevationFeet;
+            kf.IsFlying = AerialMovementRules.HasFlySpeed(c) && AerialMovementRules.IsFlying(c);
         }
         return kf;
     }
@@ -248,6 +254,8 @@ public struct TokenKeyframe
             sb.Append("|gr=").Append(GrapplePartner);
         if (!string.IsNullOrEmpty(Icons))
             sb.Append("|ic=").Append(Icons);
+        if (ElevationBadge.Shows(ElevationFeet, IsFlying))
+            sb.Append("|el=").Append(IsFlying ? "fly" : "").Append(ElevationFeet);
         return sb.ToString();
     }
 }
@@ -277,6 +285,10 @@ public sealed class TokenPicture
     public Vector2 Size;
     public List<StatusEffectIndicator.IconData> Icons;
     public string IconSignature;
+    /// <summary>The creature's elevation in feet at the boundary (batch 16 step 3, DC7: the badge's value while held).</summary>
+    public int ElevationFeet;
+    /// <summary>True when the creature flew at the boundary (the badge's flight marker while held).</summary>
+    public bool IsFlying;
 
     /// <summary>The picture of <paramref name="view"/>'s model, or null when the model is gone.</summary>
     public static TokenPicture Capture(TokenView view)
@@ -313,6 +325,11 @@ public sealed class TokenPicture
             p.Icons = icons.CaptureIcons();
             p.IconSignature = icons.SignatureOf(p.Icons);
         }
+        if (c != null)
+        {
+            p.ElevationFeet = c.ElevationFeet;
+            p.IsFlying = AerialMovementRules.HasFlySpeed(c) && AerialMovementRules.IsFlying(c);
+        }
         return p;
     }
 
@@ -328,10 +345,14 @@ public sealed class TokenPicture
                && HasRenderer == other.HasRenderer && Sprite == other.Sprite && Color == other.Color && Enabled == other.Enabled
                && FlipX == other.FlipX && FlipY == other.FlipY && SortingLayerId == other.SortingLayerId
                && SortingOrder == other.SortingOrder && Material == other.Material && DrawMode == other.DrawMode
-               && Size == other.Size && string.Equals(IconSignature, other.IconSignature, StringComparison.Ordinal);
+               && Size == other.Size && string.Equals(IconSignature, other.IconSignature, StringComparison.Ordinal)
+               && ElevationFeet == other.ElevationFeet && IsFlying == other.IsFlying;
     }
 
-    /// <summary>True when <paramref name="other"/> draws the same picture.</summary>
+    /// <summary>
+    /// True when <paramref name="other"/> draws the same picture. The elevation and the flight state are part of it
+    /// (batch 16 step 3): a height-only change records a keyframe.
+    /// </summary>
     public bool SameAs(TokenPicture other)
     {
         if (other == null)
@@ -340,7 +361,8 @@ public sealed class TokenPicture
                && HasRenderer == other.HasRenderer && Sprite == other.Sprite && Color == other.Color && Enabled == other.Enabled
                && FlipX == other.FlipX && FlipY == other.FlipY && SortingLayerId == other.SortingLayerId
                && SortingOrder == other.SortingOrder && Material == other.Material && DrawMode == other.DrawMode
-               && Size == other.Size && string.Equals(IconSignature, other.IconSignature, StringComparison.Ordinal);
+               && Size == other.Size && string.Equals(IconSignature, other.IconSignature, StringComparison.Ordinal)
+               && ElevationFeet == other.ElevationFeet && IsFlying == other.IsFlying;
     }
 }
 
