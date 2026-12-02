@@ -2223,6 +2223,17 @@
       "notes": "Batch 15 step 1 (added 2026-11-25): the soak's NPC caster columns (SoakStats.NpcColumns), append-only in soak-rows.tsv and outside the trace hash. 30 measured in the static edit pass 20261130T060211Z-edit, after the step's review fixes (27 before them)."
     },
     {
+      "type": "Tests.Scenarios.SoakStatsSpecialColumnsTests",
+      "needs": "either",
+      "skip": "",
+      "expectThrow": "",
+      "passed": 74,
+      "failed": 0,
+      "flakyFailures": 0,
+      "knownFailures": [],
+      "notes": "Batch 16 step 1 (added 2026-12-01): the soak's special-ability and flight columns (SoakStats.SpecialColumns, fed by SpecialTrace.Mark through ScenarioHooks.Special), append-only in soak-rows.tsv and outside the trace hash; npcMaxTurns as the row's last column and the merged dc3 (TST-051); the marks as data (special-marks.jsonl, TraceView.Specials, SoakStats.SpecialMarkNote); the specials soak's twelve groups (SoakScenarios.SpecialGroups); every rules/specials-spawn-* pin names an open issue (reads docs/issues). 74 measured after the step's review fixes (56 before them)."
+    },
+    {
       "type": "Tests.Services.AttackCalculatorTests",
       "needs": "either",
       "skip": "",

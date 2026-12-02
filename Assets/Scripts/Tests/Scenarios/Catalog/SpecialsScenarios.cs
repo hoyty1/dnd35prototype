@@ -1,0 +1,528 @@
+#if UNITY_EDITOR
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using UnityEngine;
+
+namespace Tests.Scenarios
+{
+    /// <summary>
+    /// Batch 16 (docs/designs/mm_specials_batch16.md): Monster Manual special abilities as data.
+    /// <para>Step 1 (the specials soak, NEUTRAL): rules/specials-spawn-&lt;slug&gt;, one scenario per group of the specials
+    /// soak (SoakScenarios.SpecialGroups): the group's DMG row, spawned through DungeonEncounterSpawner.PrepareEncounter
+    /// (the soak's path), stands beside four sturdy idle fighters for one round. The spawn's facts are read from the live
+    /// creatures in the scenario's OnSetup (after the spawn, before the fight) and written into the job's generated info,
+    /// so they are in the trace even when no turn is ever taken. A plain expectation checks that the row gives the
+    /// creature with its special ability configured; a known-behaviour pin (ScenarioBuilder.ExpectKnown) states what the
+    /// game does with it today, which the group's issue describes, so each job is Known until the batch 16 step that
+    /// closes the issue turns its pin into an expectation of the rule:</para>
+    /// <list type="bullet">
+    /// <item>basilisk, medusa, umber hulk (CRE-076; steps 12-13): the gaze fires as a generic aura at the start of the
+    /// gazer's own turn.</item>
+    /// <item>ghasts (CRE-031; step 14): the stench is configured and never read. The ghasts spawn dead (their CON 0 is
+    /// read as Constitution drained to 0, CRE-044, a second pin), so the fight ends before any turn.</item>
+    /// <item>mummy (CRE-079; step 18): the despair is the generic aura and frightens. The mummy spawns dead too
+    /// (CRE-044, a second pin).</item>
+    /// <item>behir (AI-033; step 11): the AI-run behir does not breathe.</item>
+    /// <item>gorgon (CRE-077; step 10): its breath has no damage and the breath definition no failed-save effect.</item>
+    /// <item>brass wyrmling (AI-008; steps 10-11): no AI routine uses its sleep gas.</item>
+    /// <item>fire mephits (CRE-017; step 10): no breath weapon configured.</item>
+    /// <item>barghest (CRE-017; step 17): nothing to cast, its spell-like abilities are text.</item>
+    /// <item>lantern archons, manticore (GRID-027; step 2): no fly speed exists.</item>
+    /// </list>
+    /// <para>Three pins watch a member the plan names and no code has yet (reflection, by name): the gorgon's reads the
+    /// public members of BreathWeaponDefinition for one whose name contains "Effect" (plan: FailedSaveEffect), and the two
+    /// fliers' read CharacterStats for "FlySpeedFeet". A step that names its member differently flips the pin by hand
+    /// (the plan's steps 2 and 10 say so). The behir's and the wyrmling's pins find a breath by the combat log line
+    /// (<see cref="BreathLine"/>), which a reworded line would hide, so every pin also requires that the job holds no
+    /// special mark of its ability's kind (TraceView.Specials; SpecialTrace.Mark): the step that builds the ability adds
+    /// its marks for the soak's columns, and the pin then fails whatever the member or the log line is called.</para>
+    /// <para>A pin that still names an issue must find the issue open: SoakStatsSpecialColumnsTests checks that every
+    /// known-behaviour pin here names an entry of docs/issues/&lt;PREFIX&gt;.md, so deleting a fixed issue with its pin still
+    /// in place fails the static pass.</para>
+    /// </summary>
+    public static class SpecialsScenarios
+    {
+        /// <summary>The breath weapon line of the combat log (GameManager.NPCExecuteBreathWeaponForAI), any breather.</summary>
+        private const string BreathLine = @"unleashes a \d+-ft (cone|line) of";
+
+        /// <summary>The member a fly speed is planned under (docs/designs/mm_specials_batch16.md, DC6 and step 2).</summary>
+        private const string FlySpeedMember = "FlySpeedFeet";
+
+        /// <summary>What a job generated: the spawn id of each actor key (the spawn ids are per job) and the generated info the facts go into.</summary>
+        private sealed class JobData
+        {
+            public readonly Dictionary<string, string> KeyToSpawn = new Dictionary<string, string>(StringComparer.Ordinal);
+            public JsonObj Info;
+        }
+
+        private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ScenarioContext, JobData> _jobs
+            = new System.Runtime.CompilerServices.ConditionalWeakTable<ScenarioContext, JobData>();
+
+        [ScenarioSource]
+        public static IEnumerable<ScenarioDef> All()
+        {
+            foreach (SoakScenarios.SpecialGroup g in SoakScenarios.SpecialGroups)
+            {
+                SoakScenarios.SpecialGroup group = g;
+                yield return ScenarioCatalog.Safe("SpecialsScenarios " + IdOf(group), () => SpecialsSpawn(group));
+            }
+        }
+
+        public static string IdOf(SoakScenarios.SpecialGroup g) => "rules/specials-spawn-" + g.Slug;
+
+        /// <summary>What one group's scenario expects: the row's count, what is configured, and today's known behaviour.</summary>
+        private sealed class Pin
+        {
+            public int MinCount = 1, MaxCount = 1;
+            public string RulesRef;
+            public string ConfiguredName;
+            public Func<TraceView, ExpectResult> Configured;
+            public string KnownName;
+            public Func<TraceView, ExpectResult> Known;
+            /// <summary>The party is immune to fire (the brass wyrmling's fire line is then worth nothing).</summary>
+            public bool FireImmuneParty;
+            /// <summary>
+            /// The creature spawns dead today (an undead stored with CON 0, CRE-044): the scenario pins that instead of
+            /// expecting the creature's turn.
+            /// </summary>
+            public bool SpawnsDead;
+        }
+
+        private static ScenarioDef SpecialsSpawn(SoakScenarios.SpecialGroup g)
+        {
+            Pin pin = PinFor(g);
+            Action<CharacterController> hero = c =>
+            {
+                c.Stats.AdjustMaxHP(300);
+                c.Stats.CurrentHP += 300;
+                if (pin.FireImmuneParty)
+                    c.Stats.AddDamageImmunity(DamageType.Fire);
+            };
+            ScenarioBuilder b = Scenario.Define(IdOf(g), "The DMG row " + g.Row + " (" + g.Label + ") spawns with its " + g.Special + " configured; today's use of it is pinned (" + g.Issue + ")")
+                .Tags("rules")
+                .Covers(pin.SpawnsDead
+                    ? new[] { g.Issue, "CRE-044", "DMG p.78 Random Dungeon Encounters", pin.RulesRef, "batch 16 step 1" }
+                    : new[] { g.Issue, "DMG p.78 Random Dungeon Encounters", pin.RulesRef, "batch 16 step 1" })
+                .MaxRounds(1)
+                // Four sturdy fighters in a row west of the first creature's square (12, 9): all within 20 ft of it, in one
+                // line and one cone from it. None acts.
+                .Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter("Hero", 3)), 11, 9, Control.Idle)
+                .Pc("hero2", ActorSource.Stats(() => RulesScenarios.Fighter("Hero2", 3)), 10, 9, Control.Idle)
+                .Pc("hero3", ActorSource.Stats(() => RulesScenarios.Fighter("Hero3", 3)), 9, 9, Control.Idle)
+                .Pc("hero4", ActorSource.Stats(() => RulesScenarios.Fighter("Hero4", 3)), 8, 9, Control.Idle)
+                .Tweak("hero", hero)
+                .Tweak("hero2", hero)
+                .Tweak("hero3", hero)
+                .Tweak("hero4", hero)
+                .GenerateActors(ctx => GenerateGroup(ctx, g))
+                .OnSetup(RecordFacts)
+                .Initiative("hero", "hero2", "hero3", "hero4")
+                .Expect("The row spawned its creature: " + (pin.MinCount == pin.MaxCount ? pin.MinCount.ToString() : pin.MinCount + "-" + pin.MaxCount)
+                        + " " + g.CreatureId, v =>
+                {
+                    string count = FactOf(v, "count"), ids = FactOf(v, "ids");
+                    if (count == null)
+                        return ExpectResult.Inconclusive("no facts in the generated info");
+                    int n = int.TryParse(count, out int parsed) ? parsed : -1;
+                    bool sameKind = (ids ?? "").Split(',').All(id => id == g.CreatureId || id.StartsWith(g.CreatureId + "_", StringComparison.Ordinal));
+                    string detail = n + " spawned (" + ids + ")";
+                    return n >= pin.MinCount && n <= pin.MaxCount && sameKind ? ExpectResult.Pass(detail) : ExpectResult.Fail(detail);
+                })
+                .Expect(pin.ConfiguredName, pin.Configured);
+            if (pin.SpawnsDead)
+            {
+                b = b.ExpectKnown("CRE-044", "Today the " + g.CreatureId + " spawns dead: its CON 0 is read as Constitution drained to 0, so it starts at -10 hp and the fight ends as a Victory before any turn (CRE-044)", v =>
+                {
+                    string alive = FactOf(v, "alive"), hp = FactOf(v, "hp"), count = FactOf(v, "count");
+                    if (alive == null)
+                        return ExpectResult.Inconclusive("no facts in the generated info");
+                    int turns = v.Of("turn_start").Count(e => (e.Str("actor") ?? "").StartsWith("e", StringComparison.Ordinal));
+                    string detail = "alive " + alive + ", first at " + hp + " hp, " + turns + " enemy turn(s), outcome " + v.Outcome;
+                    return alive == "0 of " + count && hp == "-10" && turns == 0 && v.Outcome == Outcome.Victory ? ExpectResult.Pass(detail) : ExpectResult.Fail(detail);
+                });
+            }
+            else
+            {
+                b = b.Expect("Every spawned creature is alive and the first takes its turn in round 1", v =>
+                {
+                    string alive = FactOf(v, "alive"), count = FactOf(v, "count");
+                    if (alive == null)
+                        return ExpectResult.Inconclusive("no facts in the generated info");
+                    int n = int.TryParse(count, out int parsed) ? parsed : 0;
+                    int acted = Enumerable.Range(1, Math.Max(0, n)).Count(i => v.TurnsOf("e" + i).Count > 0);
+                    string detail = "alive " + alive + ", " + acted + " took a turn";
+                    return alive == count + " of " + count && v.TurnsOf("e1").Count > 0 ? ExpectResult.Pass(detail) : ExpectResult.Fail(detail);
+                });
+            }
+            return b.ExpectKnown(g.Issue, pin.KnownName, pin.Known).Build();
+        }
+
+        // ── The groups' pins ────────────────────────────────────────────────────────────────────────────
+
+        private static Pin PinFor(SoakScenarios.SpecialGroup g)
+        {
+            switch (g.Slug)
+            {
+                case "basilisk":
+                    return GazePin("MM p.23-24", "Petrifying Gaze", "Petrifying Gaze|Fort|13|30|Petrified");
+                case "medusa":
+                    return GazePin("MM p.180", "Petrifying Gaze", "Petrifying Gaze|Fort|15|30|Petrified");
+                case "umber-hulk":
+                    return GazePin("MM p.248-249", "Confusing Gaze", "Confusing Gaze|Will|15|30|Confused");
+                case "ghasts":
+                    return new Pin
+                    {
+                        MinCount = 2, MaxCount = 4, RulesRef = "MM p.119", SpawnsDead = true,
+                        ConfiguredName = "Every ghast has its stench configured (10 ft., Fortitude DC 15; MM p.119)",
+                        Configured = v => FactIs(v, "stench", FactOf(v, "count") + " of " + FactOf(v, "count") + "|15|10"),
+                        KnownName = "Today the stench is configured and never read: nobody saves against it or is sickened (CRE-031; while the ghasts spawn dead, CRE-044, nothing could)",
+                        Known = v =>
+                        {
+                            if (FactOf(v, "count") == null)
+                                return ExpectResult.Inconclusive("no facts in the generated info");
+                            int lines = v.Log("(?i)stench").Count;
+                            int sickened = v.Conds(null, CombatConditionType.Sickened).Count(e => e.Bool("added"));
+                            string detail = lines + " stench line(s), " + sickened + " sickened";
+                            return lines == 0 && sickened == 0 ? ExpectResult.Pass(detail).And(NoMarks(v, SpecialTrace.StenchSave)) : ExpectResult.Fail(detail);
+                        },
+                    };
+                case "mummy":
+                    return new Pin
+                    {
+                        RulesRef = "MM p.190", SpawnsDead = true,
+                        ConfiguredName = "The mummy has its despair configured (30 ft., Will DC 16; MM p.190)",
+                        Configured = v => FactStartsWith(v, "aura", "Despair|Will|16|30|"),
+                        KnownName = "Today the despair is a generic turn-start aura that frightens for 4 rounds, where MM p.190 paralyzes with fear for 1d4 rounds (CRE-079)",
+                        Known = v => FactIs(v, "aura", "Despair|Will|16|30|Frightened|4").And(NoMarks(v, SpecialTrace.AuraSave)),
+                    };
+                case "behir":
+                    return new Pin
+                    {
+                        RulesRef = "MM p.25",
+                        ConfiguredName = "The behir has its breath configured and ready (a 20-ft. line, 7d6 electricity, Reflex DC 19; MM p.25)",
+                        Configured = v => FactIs(v, "breath", "Line|20|7d6|Electricity|Reflex|19|ready"),
+                        KnownName = "Today only the Dragon routine breathes: the AI-run behir, its breath ready and four foes in its line, does not breathe in round 1 (AI-033)",
+                        Known = NoBreathInRoundOne,
+                    };
+                case "gorgon":
+                    return new Pin
+                    {
+                        RulesRef = "MM p.137-138",
+                        ConfiguredName = "The gorgon has its breath configured and ready (a 60-ft. cone, Fortitude DC 19, five times per day; MM p.138)",
+                        Configured = v => FactIs(v, "breath", "Cone|60|0d0|Fortitude|19|ready").And(FactIs(v, "breathUsesPerDay", "5")),
+                        KnownName = "Today a breath can only deal damage: the gorgon's has no damage dice and the breath definition no failed-save effect, so a use does nothing (CRE-077)",
+                        Known = v => FactIs(v, "breath", "Cone|60|0d0|Fortitude|19|ready").And(FactIs(v, "breathEffectMember", "none"))
+                            .And(NoMarks(v, SpecialTrace.BreathEffect)),
+                    };
+                case "brass-wyrmling":
+                    return new Pin
+                    {
+                        RulesRef = "MM p.80", FireImmuneParty = true,
+                        ConfiguredName = "The brass wyrmling has its fire line and its sleep gas configured (MM p.80: Will negates the gas)",
+                        Configured = v => FactStartsWith(v, "breath", "Line|").And(FactContains(v, "breath", "|Fire|")).And(FactStartsWith(v, "secondary", "SleepGas|Will|")),
+                        KnownName = "Today no AI routine uses a secondary breath: against four fire-immune foes its sleep gas could reach, the AI-run wyrmling does not breathe in round 1 (AI-008)",
+                        Known = NoBreathInRoundOne,
+                    };
+                case "fire-mephits":
+                    return new Pin
+                    {
+                        MinCount = 2, MaxCount = 4, RulesRef = "MM p.181-182",
+                        ConfiguredName = "The row's mephits are fire mephits whose entry names the breath weapon (a 15-ft. cone of fire; MM p.182)",
+                        Configured = v => FactIs(v, "breathText", FactOf(v, "count") + " of " + FactOf(v, "count")),
+                        KnownName = "Today a mephit's breath weapon is text only: no spawned fire mephit has a breath weapon configured (CRE-017)",
+                        Known = v => FactIs(v, "withBreath", "0").And(NoMarks(v, SpecialTrace.Breath)),
+                    };
+                case "barghest":
+                    return new Pin
+                    {
+                        RulesRef = "MM p.22-23",
+                        ConfiguredName = "The barghest's entry has its six (Sp) lines (blink, levitate, misdirection, charm monster, crushing despair, dimension door; MM p.22-23 gives seven: rage is missing, CRE-320)",
+                        Configured = v =>
+                        {
+                            string sp = FactOf(v, "spLines");
+                            if (sp == null)
+                                return ExpectResult.Inconclusive("no facts in the generated info");
+                            return int.TryParse(sp, out int n) && n >= 6 ? ExpectResult.Pass(n + " (Sp) lines") : ExpectResult.Fail(sp + " (Sp) lines");
+                        },
+                        KnownName = "Today its spell-like abilities are text only: the spawn gives the barghest nothing to cast, and it casts nothing in round 1 (CRE-017)",
+                        Known = v =>
+                        {
+                            ExpectResult castable = FactIs(v, "castable", "0");
+                            int casts = v.Of("cast").Count(e => (e.Str("by") ?? "").StartsWith("e", StringComparison.Ordinal));
+                            return casts == 0 ? castable.And(NoMarks(v, SpecialTrace.SpellLike)) : ExpectResult.Fail(casts + " cast(s) by the barghest");
+                        },
+                    };
+                case "lantern-archons":
+                    return new Pin
+                    {
+                        MinCount = 1, MaxCount = 3, RulesRef = "MM p.16-17",
+                        ConfiguredName = "The row spawns lantern archons, whose entry names the 60-ft. perfect flight (MM p.16)",
+                        Configured = v => FactIs(v, "flyText", FactOf(v, "count") + " of " + FactOf(v, "count")),
+                        KnownName = "Today flight is not modelled: the archon's 60-ft. fly speed is its walking speed (12 squares) and no fly speed exists (GRID-027)",
+                        Known = v => FactIs(v, "baseSpeed", "12").And(FactIs(v, "flySpeedMember", "none")).And(NoMarks(v, SpecialTrace.FlightMove)),
+                    };
+                case "manticore":
+                    return new Pin
+                    {
+                        RulesRef = "MM p.179",
+                        ConfiguredName = "The manticore has Flyby Attack and its entry names the 50-ft. clumsy flight (MM p.179)",
+                        Configured = v => FactIs(v, "flyby", "1 of 1").And(FactIs(v, "flyText", "1 of 1")),
+                        KnownName = "Today flight is not modelled: the manticore has its land speed (6 squares) only, a 'Fly50' tag nothing reads, and no fly speed exists (GRID-027)",
+                        Known = v => FactIs(v, "baseSpeed", "6").And(FactIs(v, "flyTag", "Fly50")).And(FactIs(v, "flySpeedMember", "none"))
+                            .And(NoMarks(v, SpecialTrace.FlightMove)),
+                    };
+                default:
+                    throw new ArgumentException("no pin for specials group '" + g.Slug + "'");
+            }
+        }
+
+        private static Pin GazePin(string rulesRef, string gazeName, string aura)
+        {
+            return new Pin
+            {
+                RulesRef = rulesRef,
+                ConfiguredName = "Its gaze is configured: " + aura.Replace("|", ", ") + " (" + rulesRef + ")",
+                Configured = v => FactStartsWith(v, "aura", aura + "|"),
+                KnownName = "Today the gaze fires as a generic aura at the start of the gazer's own turn, for every foe in range, with no looking test (CRE-076)",
+                Known = v =>
+                {
+                    if (FactOf(v, "count") == null)
+                        return ExpectResult.Inconclusive("no facts in the generated info");
+                    // GameManager.ProcessTurnStartAura's line, once per bearer turn.
+                    List<TraceEvent> echo = v.Log("'s " + gazeName + " echoes across the battlefield");
+                    TraceEvent gazerTurn = v.TurnsOf("e1").FirstOrDefault();
+                    if (echo.Count != 1 || gazerTurn == null)
+                        return ExpectResult.Fail(echo.Count + " aura line(s) in the job" + (gazerTurn == null ? ", no gazer turn" : ""));
+                    // The aura runs in BeginActingTurn: its line follows the gazer's turn_start event and precedes the
+                    // gazer's "turn begins" log line, so the last turn to start before it is the gazer's own, never a
+                    // looker's (the rule, MM p.309, has each looker save at the start of its own turn: step 12).
+                    TraceEvent turnBefore = v.Of("turn_start").LastOrDefault(e => e.Seq < echo[0].Seq);
+                    string turnOf = turnBefore != null ? turnBefore.Str("actor") : "none";
+                    int heroTurns = v.Of("turn_start").Count(e => (e.Str("actor") ?? "").StartsWith("hero", StringComparison.Ordinal) && e.Seq < echo[0].Seq);
+                    string detail = "one aura line, in the turn of " + turnOf + ", after " + heroTurns + " looker turn(s) began";
+                    return turnOf == "e1"
+                        ? ExpectResult.Pass(detail, echo[0].Seq).And(NoMarks(v, SpecialTrace.GazeSave))
+                        : ExpectResult.Fail("the aura line is not in the gazer's turn: " + detail, echo[0].Seq);
+                },
+            };
+        }
+
+        /// <summary>
+        /// No breath in round 1, by the combat log line and by the special marks (SpecialTrace.Breath, which the breath
+        /// steps add: a reworded log line cannot hide a breath from the pin), and the breather (e1) took its turn.
+        /// </summary>
+        private static ExpectResult NoBreathInRoundOne(TraceView v)
+        {
+            if (FactOf(v, "count") == null)
+                return ExpectResult.Inconclusive("no facts in the generated info");
+            if (v.TurnsOf("e1").Count == 0)
+                return ExpectResult.Inconclusive("the breather took no turn");
+            List<TraceEvent> breaths = v.Log(BreathLine);
+            return breaths.Count == 0 ? ExpectResult.Pass("no breath in round 1; its attacks: " + v.Attacks("e1").Count).And(NoMarks(v, SpecialTrace.Breath))
+                : ExpectResult.Fail(breaths.Count + " breath(s)", breaths[0].Seq);
+        }
+
+        /// <summary>
+        /// The job holds no special mark of <paramref name="kind"/> (TraceView.Specials). True of every job today: no rules
+        /// code marks anything before the batch 16 step that builds the ability, and that step's marks then fail the pin.
+        /// </summary>
+        private static ExpectResult NoMarks(TraceView v, string kind)
+        {
+            List<ScenarioTrace.SpecialRecord> marks = v.Specials(kind);
+            return marks.Count == 0 ? ExpectResult.Pass("no " + kind + " mark")
+                : ExpectResult.Fail(marks.Count + " " + kind + " mark(s), the first by " + (marks[0].By ?? "nobody") + " after seq " + marks[0].AfterSeq, marks[0].AfterSeq);
+        }
+
+        // ── Generation and the record step ──────────────────────────────────────────────────────────────
+
+        /// <summary>
+        /// The group's DMG row through SoakScenarios.PrepareSpecialGroup (the specials soak's path), placed on fixed squares:
+        /// the first creature's anchor at (12, 9), beside the first fighter, the others in a block east and south of it with
+        /// one free square between them. AI-run, as in the soak.
+        /// </summary>
+        private static GeneratedActors GenerateGroup(ScenarioContext ctx, SoakScenarios.SpecialGroup g)
+        {
+            DungeonEncounterSpawner.SpawnResult spawn = SoakScenarios.PrepareSpecialGroup(g, out EncounterDefinition encounter);
+            var gen = new GeneratedActors();
+            gen.Cleanup = () => DungeonEncounterSpawner.CleanupSpawnEntries(spawn);
+            try
+            {
+                JobData job = _jobs.GetOrCreateValue(ctx);
+                Dictionary<string, string> keyToSpawn = job.KeyToSpawn;
+                keyToSpawn.Clear();
+                job.Info = gen.Info;
+                int width = 1;
+                for (int i = 0; i < spawn.Count; i++)
+                {
+                    NPCDefinition def = i < spawn.Definitions.Count ? spawn.Definitions[i] : null;
+                    width = Math.Max(width, def != null ? Math.Max(1, def.SizeCategory.GetSpaceWidthSquares()) : 1);
+                }
+                int pitch = width + 1;
+                for (int i = 0; i < spawn.Count; i++)
+                {
+                    // Columns of three, top to bottom: (12, 9), (12, 9 + pitch), (12, 9 - pitch), then the next column east.
+                    int column = i / 3, slot = i % 3;
+                    var pos = new Vector2Int(12 + column * pitch, 9 + (slot == 1 ? pitch : slot == 2 ? -pitch : 0));
+                    if (pos.x + width > ScenarioLimits.GridWidth || pos.y < 0 || pos.y + width > ScenarioLimits.GridHeight)
+                        throw new InvalidOperationException("no room on the grid for creature " + (i + 1) + " of " + encounter.Name);
+                    string key = "e" + (i + 1);
+                    keyToSpawn[key] = spawn.EnemyIds[i];
+                    gen.Actors.Add(new ActorSpec
+                    {
+                        Key = key,
+                        Team = CharacterTeam.Enemy,
+                        Source = ActorSource.Npc(spawn.EnemyIds[i], "dmg:" + SoakScenarios.Label(spawn.EnemyIds[i])),
+                        Pos = pos,
+                        Control = Control.Ai
+                    });
+                }
+                gen.Info.Set("name", encounter.Name).Set("specialGroup", g.Group).Set("row", g.Row).Set("count", spawn.Count)
+                        .Set("warnings", spawn.Warnings.Count > 0 ? spawn.Warnings : null);
+                return gen;
+            }
+            catch
+            {
+                DungeonEncounterSpawner.CleanupSpawnEntries(spawn);
+                throw;
+            }
+        }
+
+        /// <summary>
+        /// The scenario's OnSetup (after the spawn and the tweaks, before the trace and the fight): writes what the spawn
+        /// configured on every generated creature into the job's generated info as "facts", which the trace's "generated"
+        /// event then carries: ids, how many are alive and the first one's hit points, the first creature's aura, breath and
+        /// secondary breath, how many have a stench, a breath weapon, a castable spell, the feat Flyby Attack, their speed
+        /// and Fly tag, the entry's text lines, and whether the planned members exist.
+        /// </summary>
+        private static void RecordFacts(ScenarioContext ctx)
+        {
+            if (!_jobs.TryGetValue(ctx, out JobData job) || job.Info == null)
+                return;
+            var facts = new JsonObj();
+            job.Info.Set("facts", facts);
+            Dictionary<string, string> keyToSpawn = job.KeyToSpawn;
+            var ids = new List<string>();
+            int count = 0, alive = 0, stench = 0, withBreath = 0, castable = 0, flyby = 0, breathText = 0, flyText = 0, spLines = 0;
+            string stenchData = null, baseSpeed = null, flyTag = null;
+            foreach (KeyValuePair<string, string> kv in keyToSpawn.OrderBy(kv => kv.Key.Length).ThenBy(kv => kv.Key, StringComparer.Ordinal))
+            {
+                CharacterController c = ctx.Get(kv.Key);
+                if (c == null || c.Stats == null)
+                    continue;
+                count++;
+                if (c.Stats.CurrentHP > 0 && !c.Stats.IsDead)
+                    alive++;
+                NPCDefinition def = NPCDatabase.Get(kv.Value);
+                ids.Add(SoakScenarios.Label(kv.Value));
+                if (c.HasStenchAura)
+                {
+                    stench++;
+                    stenchData = (def != null ? def.StenchAuraDC : 0) + "|" + (def != null ? def.StenchAuraRange : 0);
+                }
+                if (c.HasBreathWeapon)
+                    withBreath++;
+                if (def != null && GameManager.HasCastableSpellForPersonality(def, c))
+                    castable++;
+                if (c.Stats.HasFeat("Flyby Attack"))
+                    flyby++;
+                List<string> text = def != null && def.SpecialAbilities != null ? def.SpecialAbilities : new List<string>();
+                if (text.Any(t => t.IndexOf("Breath Weapon", StringComparison.OrdinalIgnoreCase) >= 0))
+                    breathText++;
+                if (text.Any(t => t.StartsWith("Fly ", StringComparison.OrdinalIgnoreCase) || t.StartsWith("Flight", StringComparison.OrdinalIgnoreCase)))
+                    flyText++;
+                spLines = Math.Max(spLines, text.Count(t => t.Contains("(Sp)")));
+                string speed = c.Stats.BaseSpeed.ToString();
+                baseSpeed = baseSpeed == null || baseSpeed == speed ? speed : "mixed";
+                string tag = c.Stats.CreatureTags != null ? c.Stats.CreatureTags.FirstOrDefault(t => t.StartsWith("Fly", StringComparison.Ordinal)) : null;
+                flyTag = flyTag ?? tag ?? "none";
+
+                if (count > 1)
+                    continue;
+                // The first creature's own abilities.
+                Fact(facts, "hp", c.Stats.CurrentHP);
+                AuraAbilityDefinition aura = c.HasAuraAbility ? c.GetAuraAbilityDefinition() : null;
+                Fact(facts, "aura", aura == null ? "none"
+                    : aura.Name + "|" + (aura.IsWillSave ? "Will" : "Fort") + "|" + aura.SaveDC + "|" + aura.RangeFeet + "|"
+                      + AIService.AuraEffectToCondition(aura.Effect) + "|" + (aura.DurationDice > 0 ? "1d" + aura.DurationDice : aura.DurationRounds.ToString()));
+                BreathWeaponDefinition bw = c.HasBreathWeapon ? c.GetBreathWeaponDefinition() : null;
+                bool damaging = bw != null && bw.DamageCount > 0 && bw.DamageDice > 0;
+                Fact(facts, "breath", bw == null ? "none"
+                    : bw.Shape + "|" + bw.RangeFeet + "|" + bw.DamageCount + "d" + bw.DamageDice + "|" + (damaging ? bw.DamageType + "|" : "")
+                      + bw.SaveType + "|" + bw.SaveDC + "|" + (c.IsBreathWeaponReady ? "ready" : "not ready"));
+                Fact(facts, "breathUsesPerDay", bw != null ? bw.UsesPerDay : 0);
+                SecondaryBreathWeaponDefinition sbw = c.HasSecondaryBreathWeapon ? c.GetSecondaryBreathWeaponDefinition() : null;
+                Fact(facts, "secondary", sbw == null ? "none" : sbw.EffectType + "|" + (sbw.IsWillSave ? "Will" : "Fort") + "|" + sbw.SaveDC + "|" + sbw.Shape + "|" + sbw.RangeFeet);
+            }
+            Fact(facts, "count", count);
+            Fact(facts, "alive", alive + " of " + count);
+            Fact(facts, "ids", string.Join(",", ids));
+            Fact(facts, "stench", stench + " of " + count + "|" + (stenchData ?? "0|0"));
+            Fact(facts, "withBreath", withBreath);
+            Fact(facts, "castable", castable);
+            Fact(facts, "flyby", flyby + " of " + count);
+            Fact(facts, "breathText", breathText + " of " + count);
+            Fact(facts, "flyText", flyText + " of " + count);
+            Fact(facts, "spLines", spLines);
+            Fact(facts, "baseSpeed", baseSpeed ?? "none");
+            Fact(facts, "flyTag", flyTag ?? "none");
+            // The members the plan names and no code has yet (the gorgon's and the fliers' pins).
+            Fact(facts, "breathEffectMember", MemberNamed(typeof(BreathWeaponDefinition), n => n.Contains("Effect")));
+            Fact(facts, "flySpeedMember", MemberNamed(typeof(CharacterStats), n => n == FlySpeedMember));
+        }
+
+        /// <summary>The first public instance field or property of <paramref name="type"/> whose name passes <paramref name="test"/>, or "none".</summary>
+        private static string MemberNamed(Type type, Func<string, bool> test)
+        {
+            const BindingFlags flags = BindingFlags.Public | BindingFlags.Instance;
+            foreach (FieldInfo f in type.GetFields(flags))
+                if (test(f.Name))
+                    return f.Name;
+            foreach (PropertyInfo p in type.GetProperties(flags))
+                if (test(p.Name))
+                    return p.Name;
+            return "none";
+        }
+
+        // ── Facts ───────────────────────────────────────────────────────────────────────────────────────
+
+        private static void Fact(JsonObj facts, string key, object value)
+            => facts.Set(key, Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture));
+
+        /// <summary>The fact <paramref name="key"/> of the job's generated info (the trace's "generated" event), or null.</summary>
+        private static string FactOf(TraceView v, string key)
+        {
+            TraceEvent generated = v.Of("generated").FirstOrDefault();
+            JsonObj facts = (generated?.Get("info") as JsonObj)?.Get("facts") as JsonObj;
+            return facts?.Get(key) as string;
+        }
+
+        private static ExpectResult FactTest(TraceView v, string key, Func<string, bool> test, string want)
+        {
+            string got = FactOf(v, key);
+            if (got == null)
+                return ExpectResult.Inconclusive("no fact " + key + " in the generated info");
+            return test(got) ? ExpectResult.Pass(key + "=" + got) : ExpectResult.Fail(key + "=" + got + ", expected " + want);
+        }
+
+        private static ExpectResult FactIs(TraceView v, string key, string want) => FactTest(v, key, got => got == want, want);
+
+        private static ExpectResult FactStartsWith(TraceView v, string key, string prefix)
+            => FactTest(v, key, got => got.StartsWith(prefix, StringComparison.Ordinal), prefix + "...");
+
+        private static ExpectResult FactContains(TraceView v, string key, string part)
+            => FactTest(v, key, got => got.Contains(part), "..." + part + "...");
+
+        /// <summary>Both results: the first that is not a pass, else a pass with both details and both results' seqs.</summary>
+        private static ExpectResult And(this ExpectResult a, ExpectResult b)
+        {
+            if (!a.IsPass)
+                return a;
+            if (!b.IsPass)
+                return b;
+            return ExpectResult.Pass(a.Detail + "; " + b.Detail, (a.Seqs ?? new int[0]).Concat(b.Seqs ?? new int[0]).ToArray());
+        }
+    }
+}
+#endif

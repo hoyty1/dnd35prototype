@@ -33,11 +33,38 @@ namespace Tests.Scenarios
         public string OutcomeReason { get; private set; }
         public IReadOnlyList<TraceEvent> Events => _events;
 
+        private readonly IReadOnlyList<ScenarioTrace.SpecialRecord> _specials;
+
         public TraceView(IReadOnlyList<TraceEvent> events, Outcome outcome, string reason)
         {
             _events = events;
             Outcome = outcome;
             OutcomeReason = reason;
+        }
+
+        /// <summary>A view that also holds the job's special marks (ScenarioTrace is internal, so this constructor and <see cref="Specials"/> are too).</summary>
+        internal TraceView(IReadOnlyList<TraceEvent> events, Outcome outcome, string reason, IReadOnlyList<ScenarioTrace.SpecialRecord> specials)
+            : this(events, outcome, reason)
+        {
+            _specials = specials;
+        }
+
+        /// <summary>
+        /// The job's special-ability and flight marks (SpecialTrace.Mark; batch 16 step 1) of <paramref name="kind"/> (a
+        /// SpecialTrace constant; null: any) by <paramref name="by"/> (an actor key, or "name:..." for a creature the trace
+        /// has not keyed; null: any), in the order they were marked. The marks are outside the trace and its hash; each
+        /// carries AfterSeq, the Seq of the last trace event before it. Empty until the batch 16 step that builds an ability
+        /// adds its marks.
+        /// </summary>
+        internal List<ScenarioTrace.SpecialRecord> Specials(string kind = null, string by = null)
+        {
+            var list = new List<ScenarioTrace.SpecialRecord>();
+            if (_specials == null)
+                return list;
+            foreach (ScenarioTrace.SpecialRecord r in _specials)
+                if ((kind == null || r.Kind == kind) && (by == null || r.By == by))
+                    list.Add(r);
+            return list;
         }
 
         public IEnumerable<TraceEvent> Of(string ev) => _events.Where(e => e.Ev == ev);

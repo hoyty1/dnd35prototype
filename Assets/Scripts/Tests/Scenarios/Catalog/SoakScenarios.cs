@@ -22,11 +22,20 @@ namespace Tests.Scenarios
     /// against the same AI-run Quick Start party (design choice DC3). It measures what the casters do (the NPC columns of
     /// <see cref="SoakStats.NpcColumns"/>), not who wins.
     /// </para>
+    /// <para>
+    /// The specials soak <see cref="SpecialsId"/> (batch 16 step 1, docs/designs/mm_specials_batch16.md, finding F19 and
+    /// design choice DC1): the gazers, the non-dragon breathers, the stench and aura bearers, the spell-like creatures and
+    /// most fliers sit on dungeon levels 4-8, which neither other soak reaches, so this soak forces, by seed, one of twelve
+    /// DMG rows of levels 3-8 (<see cref="SpecialGroups"/>) through the same DungeonEncounterSpawner path, against the same
+    /// AI-run Quick Start party. It measures whether the special abilities fire (<see cref="SoakStats.SpecialColumns"/>),
+    /// not who wins.
+    /// </para>
     /// </summary>
     public static class SoakScenarios
     {
         public const string DmgId = "soak/dmg-random-encounters";
         public const string CastersId = "soak/dmg-casters";
+        public const string SpecialsId = "soak/dmg-specials";
         public const int MaxGenerationAttempts = 5;
         /// <summary>The Quick Start characters' level (only logged by the encounter generator).</summary>
         public const int QuickStartLevel = 3;
@@ -36,6 +45,7 @@ namespace Tests.Scenarios
         {
             yield return ScenarioCatalog.Safe("SoakScenarios " + DmgId, DmgRandomEncounters);
             yield return ScenarioCatalog.Safe("SoakScenarios " + CastersId, DmgCasters);
+            yield return ScenarioCatalog.Safe("SoakScenarios " + SpecialsId, DmgSpecials);
         }
 
         /// <summary>
@@ -208,6 +218,168 @@ namespace Tests.Scenarios
             }
         }
 
+        // ── The specials soak (batch 16 step 1) ─────────────────────────────────────────────────────────
+
+        /// <summary>
+        /// One group of the specials soak: a DMG dungeon table row (level and the first d% roll of its range, as in
+        /// Assets/StreamingAssets/dungeon_encounters.csv) whose creature carries a special ability batch 16 builds.
+        /// </summary>
+        public sealed class SpecialGroup
+        {
+            public int Group;
+            /// <summary>"level/roll range" of the DMG row.</summary>
+            public string Row;
+            public int DungeonLevel;
+            public int Roll;
+            public string Label;
+            /// <summary>A fragment the DMG row's description must contain (case-insensitive; <see cref="RequireDmgRow"/>).</summary>
+            public string ExpectName;
+            /// <summary>The NPCDatabase id the row's creature resolves to (rules/specials-spawn-* checks it).</summary>
+            public string CreatureId;
+            /// <summary>The group's short name: rules/specials-spawn-&lt;slug&gt;.</summary>
+            public string Slug;
+            /// <summary>The special ability the group is in the soak for.</summary>
+            public string Special;
+            /// <summary>The issue a later batch 16 step closes for this ability (the known-behaviour pin of rules/specials-spawn-&lt;slug&gt;).</summary>
+            public string Issue;
+        }
+
+        /// <summary>
+        /// The twelve specials soak groups (plan step 1, DC1), each the creature's own DMG row: three gazers (basilisk,
+        /// medusa, umber hulk), the ghasts' stench, the mummy's despair, the behir's and the gorgon's breath, the brass
+        /// wyrmling's two breaths, the fire mephits' breath and spell-like abilities, the barghest's spell-like abilities,
+        /// and two fliers (lantern archons, which also have spell-like abilities, and the manticore with Flyby Attack).
+        /// Where a creature has several rows the plan's "levels 4-8" one with the creature alone is taken: the ghasts'
+        /// 6/43-45 (not 3/36-38, a single ghast, or 8/43-44, ghasts with ghouls), the barghest's 4/11-12 (not the pack of
+        /// 8/13-14), the lantern archons' 4/13-14 (1d3; not the single one of 2/11-12 or the 1d4+2 of 6/11-12) and the
+        /// manticore's 5/50-51 (not the 1d3 of 7/52-53). The brass wyrmling's only row is on level 3 (3/22-23), and the
+        /// mephits' only row is 6/64-65 ("mephits (mixed types)", which the table manager maps to fire mephits).
+        /// </summary>
+        public static readonly SpecialGroup[] SpecialGroups =
+        {
+            new SpecialGroup { Group = 1, Row = "5/11-12", DungeonLevel = 5, Roll = 11, Label = "basilisk", ExpectName = "basilisk",
+                CreatureId = "basilisk", Slug = "basilisk", Special = "petrifying gaze", Issue = "CRE-076" },
+            new SpecialGroup { Group = 2, Row = "7/54-56", DungeonLevel = 7, Roll = 54, Label = "medusa", ExpectName = "medusa",
+                CreatureId = "medusa", Slug = "medusa", Special = "petrifying gaze", Issue = "CRE-076" },
+            new SpecialGroup { Group = 3, Row = "7/77-80", DungeonLevel = 7, Roll = 77, Label = "umber hulk", ExpectName = "umber hulk",
+                CreatureId = "umber_hulk", Slug = "umber-hulk", Special = "confusing gaze", Issue = "CRE-076" },
+            new SpecialGroup { Group = 4, Row = "6/43-45", DungeonLevel = 6, Roll = 43, Label = "1d3+1 ghasts", ExpectName = "ghasts",
+                CreatureId = "ghast", Slug = "ghasts", Special = "stench", Issue = "CRE-031" },
+            new SpecialGroup { Group = 5, Row = "5/52-53", DungeonLevel = 5, Roll = 52, Label = "mummy", ExpectName = "mummy",
+                CreatureId = "mummy", Slug = "mummy", Special = "despair", Issue = "CRE-079" },
+            new SpecialGroup { Group = 6, Row = "8/15-17", DungeonLevel = 8, Roll = 15, Label = "behir", ExpectName = "behir",
+                CreatureId = "behir", Slug = "behir", Special = "breath weapon (a non-dragon AI routine)", Issue = "AI-033" },
+            new SpecialGroup { Group = 7, Row = "8/47-48", DungeonLevel = 8, Roll = 47, Label = "gorgon", ExpectName = "gorgon",
+                CreatureId = "gorgon", Slug = "gorgon", Special = "petrifying breath", Issue = "CRE-077" },
+            new SpecialGroup { Group = 8, Row = "3/22-23", DungeonLevel = 3, Roll = 22, Label = "wyrmling brass dragon", ExpectName = "wyrmling brass dragon",
+                CreatureId = "dragon_brass_wyrmling", Slug = "brass-wyrmling", Special = "fire line and sleep gas", Issue = "AI-008" },
+            new SpecialGroup { Group = 9, Row = "6/64-65", DungeonLevel = 6, Roll = 64, Label = "1d3+1 fire mephits", ExpectName = "mephits",
+                CreatureId = "fire_mephit", Slug = "fire-mephits", Special = "breath weapon and spell-like abilities", Issue = "CRE-017" },
+            new SpecialGroup { Group = 10, Row = "4/11-12", DungeonLevel = 4, Roll = 11, Label = "barghest", ExpectName = "1 barghest",
+                CreatureId = "barghest", Slug = "barghest", Special = "spell-like abilities", Issue = "CRE-017" },
+            new SpecialGroup { Group = 11, Row = "4/13-14", DungeonLevel = 4, Roll = 13, Label = "1d3 lantern archons", ExpectName = "lantern archons",
+                CreatureId = "lantern_archon", Slug = "lantern-archons", Special = "flight (perfect) and spell-like abilities", Issue = "GRID-027" },
+            new SpecialGroup { Group = 12, Row = "5/50-51", DungeonLevel = 5, Roll = 50, Label = "manticore", ExpectName = "1 manticore",
+                CreatureId = "manticore", Slug = "manticore", Special = "flight (clumsy) and Flyby Attack", Issue = "GRID-027" },
+        };
+
+        /// <summary>The specials soak group a seed uses: ((seed - 1) mod 12) + 1, so seeds 1-48 run every group four times.</summary>
+        public static int SpecialGroupForSeed(int seed)
+        {
+            int n = SpecialGroups.Length;
+            return 1 + (((seed - 1) % n) + n) % n;
+        }
+
+        /// <summary>
+        /// <paramref name="g"/>'s DMG row, checked (<see cref="RequireDmgRow"/>) and prepared through
+        /// DungeonEncounterSpawner.PrepareEncounter (the seeded RNG rolls a 1d3 count the same every run). The caller owns
+        /// the spawn: it unregisters the per-job "spawn_..." ids with DungeonEncounterSpawner.CleanupSpawnEntries. Throws
+        /// InvalidOperationException (a setup error) when the row is another one, resolves no creature, needs a stand-in
+        /// for a missing base creature, or spawns anything but the group's creature (<see cref="SpecialGroup.CreatureId"/>,
+        /// or that id with a "_n" suffix): RequireDmgRow matches a name fragment only, and group 9 relies on the table
+        /// manager mapping "mephits (mixed types)" to fire mephits, so the soak checks what it measures.
+        /// </summary>
+        public static DungeonEncounterSpawner.SpawnResult PrepareSpecialGroup(SpecialGroup g, out EncounterDefinition encounter)
+        {
+            if (!DungeonEncounterTableManager.IsLoaded)
+                DungeonEncounterTableManager.LoadTables();
+            string what = "specials group " + g.Group + " (" + g.Row + ", " + g.Label + ")";
+            encounter = RequireDmgRow(g.DungeonLevel, g.Roll, g.ExpectName, what);
+            List<string> standIns = ApplyMissingBaseStandIns(encounter);
+            if (standIns.Count > 0)
+                throw new InvalidOperationException(what + ": '" + encounter.Name + "' needs a stand-in (" + string.Join("; ", standIns)
+                    + "), so the row would not spawn its own creature");
+            DungeonEncounterSpawner.SpawnResult spawn = DungeonEncounterSpawner.PrepareEncounter(encounter);
+            if (spawn.Count == 0)
+            {
+                DungeonEncounterSpawner.CleanupSpawnEntries(spawn);
+                throw new InvalidOperationException(what + ": '" + encounter.Name + "' resolved no creature (" + string.Join("; ", spawn.Warnings) + ")");
+            }
+            var others = new List<string>();
+            for (int i = 0; i < spawn.Count; i++)
+            {
+                string label = Label(i < spawn.EnemyIds.Count ? spawn.EnemyIds[i] : null);
+                if (label != g.CreatureId && !label.StartsWith(g.CreatureId + "_", StringComparison.Ordinal))
+                    others.Add(label);
+            }
+            if (others.Count > 0)
+            {
+                DungeonEncounterSpawner.CleanupSpawnEntries(spawn);
+                throw new InvalidOperationException(what + ": '" + encounter.Name + "' spawned " + string.Join(", ", others)
+                    + ", not only " + g.CreatureId);
+            }
+            return spawn;
+        }
+
+        private static ScenarioDef DmgSpecials()
+        {
+            return Scenario.Define(SpecialsId, "AI-vs-AI specials soak: the AI-run Quick Start party against a DMG row of levels 3-8 whose creature has a gaze, a breath, a stench or an aura, spell-like abilities or flight (group by seed)")
+                .Tags(SoakStats.Tag)
+                .Covers("DMG p.78 Random Dungeon Encounters", "CRE-076", "CRE-077", "AI-033", "AI-008", "CRE-031", "CRE-079", "CRE-017", "GRID-027",
+                    "batch 16 specials baseline")
+                .MaxRounds(30)
+                .WallCap(600f)
+                .Pc("fighter", ActorSource.QuickStart("Fighter"), 6, 9)
+                .Pc("rogue", ActorSource.QuickStart("Rogue"), 6, 11)
+                .Pc("cleric", ActorSource.QuickStart("Cleric"), 4, 9)
+                .Pc("wizard", ActorSource.QuickStart("Wizard"), 4, 11)
+                .GenerateActors(GenerateSpecialsEncounter)
+                .Expect("The fight runs to an end the game declares itself, or to the round cap (CORE-011, CORE-037)",
+                    Expect.Outcome(Outcome.Victory, Outcome.Defeat, Outcome.Stalemate))
+                .Expect("The generated encounter is on the field and somebody acts", v =>
+                {
+                    int enemies = v.Of("actor").Count(e => e.Str("source") != null && e.Str("source").StartsWith("npc:dmg:", StringComparison.Ordinal));
+                    if (enemies == 0)
+                        return ExpectResult.Fail("no generated enemy in the trace");
+                    int turns = v.Of("turn_start").Count();
+                    return turns > 0 ? ExpectResult.Pass(enemies + " enemies, " + turns + " turns") : ExpectResult.Fail("no turn started");
+                })
+                .Build();
+        }
+
+        /// <summary>
+        /// The specials soak's encounter for the job's seed (the RNG is already seeded): the group's DMG row
+        /// (<see cref="PrepareSpecialGroup"/>), placed as the baseline soak places its creatures.
+        /// </summary>
+        public static GeneratedActors GenerateSpecialsEncounter(ScenarioContext ctx)
+        {
+            SpecialGroup g = SpecialGroups[SpecialGroupForSeed(ctx.Seed) - 1];
+            DungeonEncounterSpawner.SpawnResult spawn = PrepareSpecialGroup(g, out EncounterDefinition encounter);
+            var gen = new GeneratedActors();
+            gen.Cleanup = () => DungeonEncounterSpawner.CleanupSpawnEntries(spawn);
+            try
+            {
+                Place(gen, encounter, spawn, g.DungeonLevel, new List<string>());
+                gen.Info.Set("specialGroup", g.Group).Set("row", g.Row).Set("special", g.Special);
+                return gen;
+            }
+            catch
+            {
+                DungeonEncounterSpawner.CleanupSpawnEntries(spawn);
+                throw;
+            }
+        }
+
         private static ScenarioDef DmgRandomEncounters()
         {
             return Scenario.Define(DmgId, "AI-vs-AI soak: the AI-run Quick Start party against a DMG dungeon random encounter (dungeon level 1-3 by seed)")
@@ -327,7 +499,7 @@ namespace Tests.Scenarios
         }
 
         /// <summary>"spawn_kobold_sorcerer_2_17" becomes "kobold_sorcerer_2" (the session counter is dropped).</summary>
-        private static string Label(string spawnId)
+        internal static string Label(string spawnId)
         {
             string id = spawnId ?? "unknown";
             if (id.StartsWith("spawn_", StringComparison.Ordinal))

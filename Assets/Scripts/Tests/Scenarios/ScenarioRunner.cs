@@ -901,6 +901,7 @@ namespace Tests.Scenarios
                     job.Trace.WriteJsonl(path);
                     r.Path = path.Replace('\\', '/');
                     WriteCastStages(job, Path.GetFileNameWithoutExtension(path), r.Notes);
+                    WriteSpecialMarks(job, Path.GetFileNameWithoutExtension(path), r.Notes);
                     WritePresentation(Path.GetFileNameWithoutExtension(path), r.Notes);
                     r.Events = job.Trace.Events.Count;
                 }
@@ -1794,7 +1795,7 @@ namespace Tests.Scenarios
             trace.Emit("end").Set("outcome", job.Outcome).Set("reason", job.OutcomeReason).Set("final", trace.SnapshotAll())
                  .Set("wallSec", Time.realtimeSinceStartup - job.StartRealtime);
 
-            var view = new TraceView(trace.Events, job.Outcome, job.OutcomeReason);
+            var view = new TraceView(trace.Events, job.Outcome, job.OutcomeReason, trace.SpecialRecords);
             foreach (Expectation e in job.Def.Expectations)
             {
                 ExpectResult r;
@@ -1849,7 +1850,7 @@ namespace Tests.Scenarios
                 SoakStats.NpcLive live = null;
                 try { live = SoakNpcLive(job); }
                 catch (Exception ex) { result.Notes.Add("npc columns (end): " + ex.GetType().Name + ": " + ex.Message); }
-                result.Soak = SoakStats.ForJob(trace.Events, job.Outcome, result.Rounds, trace.CastStageRecords, live);
+                result.Soak = SoakStats.ForJob(trace.Events, job.Outcome, result.Rounds, trace.CastStageRecords, live, trace.SpecialRecords);
             }
             List<string> lines = trace.HashLines();
             result.Hash = ScenarioTrace.Hash(lines);
@@ -1878,6 +1879,7 @@ namespace Tests.Scenarios
             List<string> presentation = new List<string>(global::PresentationTrace.Lines);
             // The sidecars' notes go on the result: job.Notes was copied into it above.
             WriteCastStages(job, slug, result.Notes);
+            WriteSpecialMarks(job, slug, result.Notes);
             WritePresentation(slug, result.Notes);
 
             string repKey = job.Def.Id + "|" + job.Seed;
@@ -2061,6 +2063,31 @@ namespace Tests.Scenarios
             {
                 notes.Add("caststages write: " + ex.Message);
             }
+        }
+
+        /// <summary>
+        /// Writes the job's special-ability and flight marks (SpecialTrace.Mark, batch 16 step 1) to
+        /// &lt;RunDir&gt;/&lt;jobId&gt;/special-marks.jsonl, beside caststages.jsonl. Only jobs that recorded a mark get the file
+        /// (none before the batch 16 step that builds an ability adds its marks); it is not hashed, and a failed write is a
+        /// note, never a verdict change. Also notes the marks no soak column can count as intended
+        /// (<see cref="SoakStats.SpecialMarkNote"/>): a kind without a column, or a mark of an "npc" column's kind whose
+        /// actor the trace had not keyed.
+        /// </summary>
+        private void WriteSpecialMarks(ScenarioJob job, string jobId, List<string> notes)
+        {
+            if (job.Trace == null || job.Trace.SpecialRecords.Count == 0)
+                return;
+            try
+            {
+                job.Trace.WriteSpecialMarks(Path.Combine(RunDir, jobId, SpecialMarksFileName));
+            }
+            catch (Exception ex)
+            {
+                notes.Add("special-marks write: " + ex.Message);
+            }
+            string note = SoakStats.SpecialMarkNote(job.Trace.SpecialRecords);
+            if (note != null)
+                notes.Add(note);
         }
 
         /// <summary>
@@ -2255,6 +2282,9 @@ namespace Tests.Scenarios
 
         /// <summary>The per-job cast-stage side file (Logs/Scenarios/&lt;runId&gt;/&lt;jobId&gt;/caststages.jsonl).</summary>
         public const string CastStagesFileName = "caststages.jsonl";
+
+        /// <summary>The per-job special-mark side file (Logs/Scenarios/&lt;runId&gt;/&lt;jobId&gt;/special-marks.jsonl; batch 16 step 1; unhashed).</summary>
+        public const string SpecialMarksFileName = "special-marks.jsonl";
 
         /// <summary>The job's presentation trace sidecar (grouped AI turns step 8; unhashed).</summary>
         public const string PresentationFileName = "presentation.jsonl";

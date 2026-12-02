@@ -67,6 +67,14 @@ public static class ScenarioHooks
     /// </summary>
     public static Action<string> CastStackViolation;
 
+    /// <summary>
+    /// A monster special ability or a flight event was resolved (SpecialTrace.Mark; batch 16 step 1): kind (a SpecialTrace
+    /// constant), the acting creature, detail (may be null). The scenario harness keeps the marks as data outside the
+    /// hashed trace (the soak's special columns); handlers must not register actors or emit trace events. No rules code
+    /// raises it yet: each later batch 16 step adds the marks of the ability it builds.
+    /// </summary>
+    public static Action<string, CharacterController, string> Special;
+
     /// <summary>A position change: mover, from, to, movement type ("move", "path-move", "teleport", ...).</summary>
     public static Action<CharacterController, Vector2Int, Vector2Int, string> Moved;
 
@@ -232,6 +240,7 @@ public static class ScenarioHooks
         if (SpellCast != null) set.Add(nameof(SpellCast));
         if (CastStage != null) set.Add(nameof(CastStage));
         if (CastStackViolation != null) set.Add(nameof(CastStackViolation));
+        if (Special != null) set.Add(nameof(Special));
         if (Moved != null) set.Add(nameof(Moved));
         if (ConditionChanged != null) set.Add(nameof(ConditionChanged));
         if (CombatLog != null) set.Add(nameof(CombatLog));
@@ -254,6 +263,7 @@ public static class ScenarioHooks
         SpellCast = null;
         CastStage = null;
         CastStackViolation = null;
+        Special = null;
         Moved = null;
         ConditionChanged = null;
         CombatLog = null;

@@ -226,6 +226,7 @@ namespace Tests.Scenarios
         private readonly Dictionary<CharacterController, JsonObj> _turnStartSnap = new Dictionary<CharacterController, JsonObj>();
         private readonly List<string> _castStages = new List<string>();
         private readonly List<CastStageRecord> _castStageRecords = new List<CastStageRecord>();
+        private readonly List<SpecialRecord> _specialRecords = new List<SpecialRecord>();
         private static readonly Regex TagRegex = new Regex("<[^>]*>", RegexOptions.CultureInvariant);
 
         private Action<TurnStartedEvent> _onTurnStarted;
@@ -269,6 +270,38 @@ namespace Tests.Scenarios
         /// SoakStats; batch 15 step 1). Outside the hashed trace.
         /// </summary>
         public IReadOnlyList<CastStageRecord> CastStageRecords => _castStageRecords;
+
+        /// <summary>
+        /// One special-ability or flight mark as data (batch 16 step 1; SpecialTrace.Mark): its kind (a SpecialTrace
+        /// constant), the acting creature's key (or "name:..." for a creature the trace has not keyed), the detail, the round,
+        /// and AfterSeq: the Seq of the last trace event emitted before the mark (the trace's event count then, 0 before any
+        /// event), which ties the mark to the trace as a cast stage's afterSeq does. Every field is written to the job's
+        /// side file (<see cref="WriteSpecialMarks"/>) and read by TraceView.Specials.
+        /// </summary>
+        public readonly struct SpecialRecord
+        {
+            public readonly string Kind;
+            public readonly string By;
+            public readonly string Detail;
+            public readonly int AfterSeq;
+            public readonly int Round;
+
+            public SpecialRecord(string kind, string by, string detail, int afterSeq = 0, int round = 0)
+            {
+                Kind = kind;
+                By = by;
+                Detail = detail;
+                AfterSeq = afterSeq;
+                Round = round;
+            }
+        }
+
+        /// <summary>
+        /// The special-ability and flight marks recorded so far (<see cref="ScenarioHooks.Special"/>; the soak's special
+        /// columns, SoakStats.SpecialColumns; a rules scenario's TraceView.Specials; the side file special-marks.jsonl).
+        /// Outside the hashed trace.
+        /// </summary>
+        public IReadOnlyList<SpecialRecord> SpecialRecords => _specialRecords;
 
         public ScenarioTrace(ScenarioJob job, GameManager gm)
         {
@@ -460,6 +493,7 @@ namespace Tests.Scenarios
             ScenarioHooks.SpellCast = ScenarioHooks.Safe<CharacterController, CharacterController, SpellData>("Trace.SpellCast", OnSpellCast);
             ScenarioHooks.CastStage = ScenarioHooks.Safe<CharacterController, SpellData, string, string>("Trace.CastStage", OnCastStage);
             ScenarioHooks.CastStackViolation = ScenarioHooks.Safe<string>("Trace.CastStack", OnCastStackViolation);
+            ScenarioHooks.Special = ScenarioHooks.Safe<string, CharacterController, string>("Trace.Special", (kind, actor, detail) => RecordSpecial(kind, actor, detail));
             ScenarioHooks.Moved = ScenarioHooks.Safe<CharacterController, Vector2Int, Vector2Int, string>("Trace.Moved", OnMoved);
             ScenarioHooks.ConditionChanged = ScenarioHooks.Safe<CharacterController, CombatConditionType, bool, int, string>("Trace.Condition", OnCondition);
             ScenarioHooks.CombatLog = ScenarioHooks.Safe<string>("Trace.Log", OnLog);
@@ -766,6 +800,20 @@ namespace Tests.Scenarios
             _castStageRecords.Add(new CastStageRecord(o.Get("by") as string, spell != null ? spell.SpellId : null, stage, detail));
         }
 
+        /// <summary>
+        /// A special-ability or flight mark (SpecialTrace.Mark; batch 16 step 1). Kept as data for the soak's special columns,
+        /// TraceView.Specials and the side file special-marks.jsonl, never written to the trace: like a cast stage it emits
+        /// no event, never registers an actor (an unknown creature is named, not keyed) and leaves the progress clock alone,
+        /// so the trace and its hash are the same with or without it.
+        /// </summary>
+        public void RecordSpecial(string kind, CharacterController actor, string detail = null)
+        {
+            if (Closed || string.IsNullOrEmpty(kind))
+                return;
+            string by = TryKeyOf(actor) ?? (actor != null && actor.Stats != null ? "name:" + actor.Stats.CharacterName : null);
+            _specialRecords.Add(new SpecialRecord(kind, by, detail, _events.Count, _gm != null ? _gm.CurrentRound : 0));
+        }
+
         /// <summary>The per-cast context stack went wrong (GameManager.BeginCast, EndCast): a 'cast-stack' violation.</summary>
         private void OnCastStackViolation(string detail)
         {
@@ -911,6 +959,27 @@ namespace Tests.Scenarios
             var sb = new StringBuilder();
             foreach (string line in _castStages)
                 sb.Append(line).Append('\n');
+            Json.WriteFileAtomic(path, sb.ToString());
+            return true;
+        }
+
+        /// <summary>
+        /// Writes the special marks to <paramref name="path"/> (JSONL, one mark per line: i, afterSeq, r, kind, by, detail)
+        /// when there are any; returns whether it wrote. Like the cast-stage file it is outside the hashed trace
+        /// (<see cref="HashLines"/>). No rules code marks anything before the batch 16 step that builds its ability, so no
+        /// job writes the file until then.
+        /// </summary>
+        public bool WriteSpecialMarks(string path)
+        {
+            if (_specialRecords.Count == 0)
+                return false;
+            var sb = new StringBuilder();
+            for (int i = 0; i < _specialRecords.Count; i++)
+            {
+                SpecialRecord r = _specialRecords[i];
+                sb.Append(Json.Serialize(new JsonObj().Set("i", i + 1).Set("afterSeq", r.AfterSeq).Set("r", r.Round)
+                    .Set("kind", r.Kind).Set("by", r.By).Set("detail", r.Detail))).Append('\n');
+            }
             Json.WriteFileAtomic(path, sb.ToString());
             return true;
         }

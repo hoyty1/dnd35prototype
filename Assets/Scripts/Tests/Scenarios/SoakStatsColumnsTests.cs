@@ -20,8 +20,10 @@ namespace Tests.Scenarios
 /// <item>The old per-side counters and turns are the same with and without the NPC inputs.</item>
 /// <item>The hash is untouched: building the soak record adds no hashed trace line and changes no trace hash, and no NPC
 /// column name reaches the hashed lines.</item>
-/// <item>soak-rows.tsv gains the eight columns only at its end: the first 12 columns are the old layout, an old 12-column
-/// row still reads (without "npc"), a new row reads its NPC columns back, and the aggregate counts the old row apart.</item>
+/// <item>soak-rows.tsv gains the eight columns only after the old ones: the first 12 columns are the old layout, an old
+/// 12-column row still reads (without "npc"), a new row reads its NPC columns back, and the aggregate counts the old row
+/// apart. Since batch 16 step 1 the special columns (SoakStats.SpecialColumns) and npcMaxTurns
+/// (SoakStats.NpcMaxTurnsColumn) follow the NPC columns (SoakStatsSpecialColumnsTests).</item>
 /// </list>
 /// Either mode (static state only; a temporary directory for the rows file).
 /// </summary>
@@ -185,12 +187,13 @@ public static class SoakStatsColumnsTests
             SoakStats.WriteRows(dir, new[] { result });
             string[] lines = File.ReadAllLines(Path.Combine(dir, SoakStats.RowsFile));
             string[] f = lines.Length == 1 ? lines[0].Split('\t') : new string[0];
-            Assert(f.Length == SoakStats.BaseRowColumns + SoakStats.NpcColumns.Length, "Rows: one line of 12 + 8 columns", f.Length.ToString());
+            Assert(f.Length == SoakStats.BaseRowColumns + SoakStats.NpcColumns.Length + SoakStats.SpecialColumns.Length + 1,
+                "Rows: one line of 12 + 8 columns, then the special columns and npcMaxTurns (batch 16 step 1)", f.Length.ToString());
             Assert(f.Length >= 12 && f[0] == "soak/test" && f[1] == "7" && f[3] == "Victory" && f[5] == "3" && f[6] == "2" && f[7] == "1.25"
                    && f[8] == "kobold sorcerer" && f[9] == "5" && f[10] == "1" && f[11].StartsWith("Enemy=actors:2", StringComparison.Ordinal),
                 "Rows: the first 12 columns keep the old layout", string.Join(" | ", f.Take(12)));
-            Assert(f.Length == 20 && string.Join("|", f.Skip(12)) == "3|1:2,2:1|4|2|2|1|1|1",
-                "Rows: the NPC columns come last, in NpcColumns order", string.Join("|", f.Skip(12)));
+            Assert(f.Length >= 20 && string.Join("|", f.Skip(12).Take(8)) == "3|1:2,2:1|4|2|2|1|1|1",
+                "Rows: the NPC columns follow the 12 original ones, in NpcColumns order", string.Join("|", f.Skip(12).Take(8)));
 
             MethodInfo fromRow = typeof(SoakStats).GetMethod("FromRow", BindingFlags.NonPublic | BindingFlags.Static);
             Assert(fromRow != null, "Rows: SoakStats.FromRow exists");

@@ -17,7 +17,8 @@ namespace Tests.Scenarios
     /// <see cref="MergeRuns"/> reads back to aggregate a soak split over several fresh Play sessions.
     /// Since batch 14 step 1 it also holds the AI decision-time rows and summaries (<see cref="TimingRow"/>,
     /// <see cref="TimingSummary"/>; ai-timing.tsv, a separate file beside soak-rows.tsv), for every run, soak or not.
-    /// soak-rows.tsv holds the 12 original columns plus <see cref="NpcColumns"/> (append-only since batch 15 step 1).
+    /// soak-rows.tsv holds the 12 original columns plus <see cref="NpcColumns"/> (append-only since batch 15 step 1) plus
+    /// <see cref="SpecialColumns"/> and <see cref="NpcMaxTurnsColumn"/> (appended by batch 16 step 1).
     /// The aggregate names the scenario ids it covers ("byScenario") and each per-seed row its id, so a run that mixes
     /// the two soaks (a "soak/*" filter) shows it; compare a baseline only with a run of the same id.
     /// </summary>
@@ -72,6 +73,61 @@ namespace Tests.Scenarios
         /// <summary>The number of columns soak-rows.tsv had before the NPC columns (MergeRuns reads older rows too).</summary>
         public const int BaseRowColumns = 12;
 
+        /// <summary>
+        /// The special-ability and flight columns (batch 16 step 1, docs/designs/mm_specials_batch16.md, design choice DC1),
+        /// in their soak-rows.tsv order after <see cref="NpcColumns"/> (append-only: MergeRuns reads by index). Each counts the
+        /// job's special records of one kind (<see cref="ScenarioTrace.SpecialRecords"/>, fed by SpecialTrace.Mark through
+        /// ScenarioHooks.Special; <see cref="SpecialKindOf"/>). A record is not a trace event, so no trace hash moves, and no
+        /// rules code marks one before the batch 16 step that builds its ability: until then the column reads 0.
+        /// <list type="bullet">
+        /// <item>npcBreaths: breath weapon uses by an Enemy-team actor (any mode).</item>
+        /// <item>npcBreathEffects: creatures an Enemy actor's breath gave its failed-save effect (petrified, asleep, slowed...).</item>
+        /// <item>gazeSaves: saves rolled against a gaze, by any creature.</item>
+        /// <item>gazeAverts: gaze saves not needed because the looker averted or shut its eyes.</item>
+        /// <item>stenchSaves: saves rolled against a stench.</item>
+        /// <item>auraSaves: saves rolled against another aura (despair, babble, moan, bay, scare, a fear aura).</item>
+        /// <item>npcSpellLikes: spell-like abilities cast by an Enemy-team actor.</item>
+        /// <item>flightMoves: moves made flying, by any creature.</item>
+        /// <item>elevationChanges: changes of a creature's elevation.</item>
+        /// <item>falls: falls.</item>
+        /// <item>flybyAttacks: Flyby Attacks (MM p.303).</item>
+        /// </list>
+        /// The three "npc" columns count a record whose actor is on the Enemy team (its trace key, or "name:&lt;name&gt;" for a
+        /// creature the trace has not keyed yet when the name is an Enemy actor's alone); the others count every record.
+        /// </summary>
+        public static readonly string[] SpecialColumns =
+        {
+            "npcBreaths", "npcBreathEffects", "gazeSaves", "gazeAverts", "stenchSaves", "auraSaves",
+            "npcSpellLikes", "flightMoves", "elevationChanges", "falls", "flybyAttacks"
+        };
+
+        /// <summary>
+        /// The soak-rows.tsv column after <see cref="SpecialColumns"/> (batch 16 step 1; column 32): the job's npcMaxTurns,
+        /// the most turns any Enemy actor started. It is the measure of the caster soak's DC3 and the specials soak's DC1
+        /// fallback ("the fight ended before an enemy's second turn"), which a merged report could not give before (TST-051).
+        /// The row layout is read by index, so the eleven special columns are fixed: a later column goes after this one.
+        /// </summary>
+        public const string NpcMaxTurnsColumn = "npcMaxTurns";
+
+        /// <summary>The SpecialTrace kind each of <see cref="SpecialColumns"/> counts, in the same order.</summary>
+        private static readonly string[] SpecialKinds =
+        {
+            SpecialTrace.Breath, SpecialTrace.BreathEffect, SpecialTrace.GazeSave, SpecialTrace.GazeAvert, SpecialTrace.StenchSave,
+            SpecialTrace.AuraSave, SpecialTrace.SpellLike, SpecialTrace.FlightMove, SpecialTrace.ElevationChange, SpecialTrace.Fall,
+            SpecialTrace.FlybyAttack
+        };
+
+        /// <summary>The SpecialTrace kind <paramref name="column"/> (one of <see cref="SpecialColumns"/>) counts, or null.</summary>
+        public static string SpecialKindOf(string column)
+        {
+            int i = Array.IndexOf(SpecialColumns, column);
+            return i >= 0 ? SpecialKinds[i] : null;
+        }
+
+        /// <summary>True for the special columns that count only an Enemy-team actor's records (the "npc" ones).</summary>
+        public static bool IsNpcOnlySpecialColumn(string column)
+            => column != null && column.StartsWith("npc", StringComparison.Ordinal);
+
         /// <summary>What a soak job's NPC columns read from the live game at its start and end (not from the trace).</summary>
         public sealed class NpcLive
         {
@@ -81,7 +137,8 @@ namespace Tests.Scenarios
 
         /// <summary>The soak record of one job from its trace.</summary>
         internal static JsonObj ForJob(IReadOnlyList<TraceEvent> events, Outcome outcome, int rounds,
-            IReadOnlyList<ScenarioTrace.CastStageRecord> castStages = null, NpcLive live = null)
+            IReadOnlyList<ScenarioTrace.CastStageRecord> castStages = null, NpcLive live = null,
+            IReadOnlyList<ScenarioTrace.SpecialRecord> specials = null)
         {
             var team = new Dictionary<string, string>();
             foreach (TraceEvent e in events)
@@ -175,14 +232,105 @@ namespace Tests.Scenarios
             }
             o.Set("sides", bySide);
             o.Set("npc", NpcRecord(events, team, castStages, live));
-            // The DC3 measure (batch 15 step 1): the most turns any Enemy actor started. Summary only: not a soak-rows.tsv
-            // column, so a merged report (MergeRuns) does not carry it; each run's summary.json does.
+            // The DC3 measure (batch 15 step 1): the most turns any Enemy actor started. Since batch 16 step 1 it is also
+            // the row file's column after the special columns (NpcMaxTurnsColumn), so a merged report carries it.
             var npcTurns = new Dictionary<string, int>(StringComparer.Ordinal);
             foreach (TraceEvent e in events)
                 if (e.Ev == "turn_start" && e.Str("actor") != null && team.TryGetValue(e.Str("actor"), out string tt) && tt == NpcTeam)
                     npcTurns[e.Str("actor")] = npcTurns.TryGetValue(e.Str("actor"), out int k) ? k + 1 : 1;
-            o.Set("npcMaxTurns", npcTurns.Count > 0 ? npcTurns.Values.Max() : 0);
+            o.Set(NpcMaxTurnsColumn, npcTurns.Count > 0 ? npcTurns.Values.Max() : 0);
+            // Batch 16 step 1: the special-ability and flight columns, after everything the record already held.
+            o.Set("specials", SpecialRecordOf(events, team, specials));
             return o;
+        }
+
+        /// <summary>
+        /// The Enemy-team test of the NPC and special columns: an actor key on the Enemy team, or "name:&lt;name&gt;" (a
+        /// creature the trace has not keyed yet) when the name is an Enemy actor's and no other actor's.
+        /// <paramref name="names"/> gets those Enemy-only names.
+        /// </summary>
+        private static Func<string, bool> NpcTest(IReadOnlyList<TraceEvent> events, IReadOnlyDictionary<string, string> team,
+            out HashSet<string> names)
+        {
+            bool IsNpcKey(string key) => key != null && team != null && team.TryGetValue(key, out string t) && t == NpcTeam;
+            // The Enemy team's names, less any name a non-Enemy actor also has (so a party move is never counted as an NPC's).
+            var enemyNames = new HashSet<string>(StringComparer.Ordinal);
+            var otherNames = new HashSet<string>(StringComparer.Ordinal);
+            foreach (TraceEvent e in events)
+            {
+                if (e.Ev != "actor" || string.IsNullOrEmpty(e.Str("name")))
+                    continue;
+                if (IsNpcKey(e.Str("key")))
+                    enemyNames.Add(e.Str("name"));
+                else
+                    otherNames.Add(e.Str("name"));
+            }
+            enemyNames.ExceptWith(otherNames);
+            names = enemyNames;
+            return key => IsNpcKey(key)
+                || (key != null && key.StartsWith("name:", StringComparison.Ordinal) && enemyNames.Contains(key.Substring("name:".Length)));
+        }
+
+        /// <summary>
+        /// The special columns of one job (<see cref="SpecialColumns"/>) from its special records: one count per column, 0
+        /// without records.
+        /// </summary>
+        internal static JsonObj SpecialRecordOf(IReadOnlyList<TraceEvent> events, IReadOnlyDictionary<string, string> team,
+            IReadOnlyList<ScenarioTrace.SpecialRecord> specials)
+        {
+            var counts = new int[SpecialColumns.Length];
+            if (specials != null && specials.Count > 0)
+            {
+                Func<string, bool> isNpc = NpcTest(events, team, out _);
+                foreach (ScenarioTrace.SpecialRecord r in specials)
+                {
+                    int i = Array.IndexOf(SpecialKinds, r.Kind);
+                    if (i < 0)
+                        continue;
+                    if (IsNpcOnlySpecialColumn(SpecialColumns[i]) && !isNpc(r.By))
+                        continue;
+                    counts[i]++;
+                }
+            }
+            var o = new JsonObj();
+            for (int i = 0; i < SpecialColumns.Length; i++)
+                o.Set(SpecialColumns[i], counts[i]);
+            return o;
+        }
+
+        /// <summary>
+        /// What a job's special marks hold that no soak column counts as its author meant, as one note for the job's
+        /// "notes", or null: marks of a kind without a column (a typo or a kind added without its column: skipped by
+        /// <see cref="SpecialRecordOf"/>), and marks of an "npc" column's kind whose actor the trace had not keyed (null or
+        /// "name:...": counted only when the name is an Enemy actor's alone, so an Enemy creature that shares its name
+        /// with a party one is left out). The job's special-marks.jsonl lists every mark.
+        /// </summary>
+        internal static string SpecialMarkNote(IReadOnlyList<ScenarioTrace.SpecialRecord> specials)
+        {
+            if (specials == null || specials.Count == 0)
+                return null;
+            var unknown = new SortedDictionary<string, int>(StringComparer.Ordinal);
+            int unkeyed = 0;
+            foreach (ScenarioTrace.SpecialRecord r in specials)
+            {
+                int i = Array.IndexOf(SpecialKinds, r.Kind);
+                if (i < 0)
+                {
+                    string kind = r.Kind ?? "(null)";
+                    unknown[kind] = (unknown.TryGetValue(kind, out int n) ? n : 0) + 1;
+                }
+                else if (IsNpcOnlySpecialColumn(SpecialColumns[i]) && (r.By == null || r.By.StartsWith("name:", StringComparison.Ordinal)))
+                    unkeyed++;
+            }
+            if (unknown.Count == 0 && unkeyed == 0)
+                return null;
+            var parts = new List<string>();
+            if (unknown.Count > 0)
+                parts.Add(unknown.Values.Sum() + " of a kind no soak column counts ("
+                          + string.Join(", ", unknown.Select(kv => kv.Key + " x" + kv.Value.ToString(CultureInfo.InvariantCulture))) + ")");
+            if (unkeyed > 0)
+                parts.Add(unkeyed + " of an npc column's kind by a creature the trace had not keyed (counted only when its name is an Enemy actor's alone)");
+            return "special marks: " + string.Join("; ", parts);
         }
 
         /// <summary>The NPC columns of one job (<see cref="NpcColumns"/>), from its trace, its cast stages and its live counts.</summary>
@@ -190,22 +338,9 @@ namespace Tests.Scenarios
             IReadOnlyList<ScenarioTrace.CastStageRecord> castStages, NpcLive live)
         {
             bool IsNpcKey(string key) => key != null && team != null && team.TryGetValue(key, out string t) && t == NpcTeam;
-            // The Enemy team's names, less any name a non-Enemy actor also has (so a party move is never counted as an NPC's).
-            var names = new HashSet<string>(StringComparer.Ordinal);
-            var otherNames = new HashSet<string>(StringComparer.Ordinal);
-            foreach (TraceEvent e in events)
-            {
-                if (e.Ev != "actor" || string.IsNullOrEmpty(e.Str("name")))
-                    continue;
-                if (IsNpcKey(e.Str("key")))
-                    names.Add(e.Str("name"));
-                else
-                    otherNames.Add(e.Str("name"));
-            }
-            names.ExceptWith(otherNames);
-            // A cast stage names a caster the trace has not keyed yet (a summon before its first cast event) "name:<name>".
-            bool IsNpc(string key) => IsNpcKey(key)
-                || (key != null && key.StartsWith("name:", StringComparison.Ordinal) && names.Contains(key.Substring("name:".Length)));
+            // A cast stage names a caster the trace has not keyed yet (a summon before its first cast event) "name:<name>";
+            // names: the Enemy team's names, less any name a non-Enemy actor also has.
+            Func<string, bool> IsNpc = NpcTest(events, team, out HashSet<string> names);
 
             int casts = 0, firstRound = 0, direct = 0;
             var byLevel = new SortedDictionary<int, int>();
@@ -423,6 +558,7 @@ namespace Tests.Scenarios
             }
             o.Set("sides", bySide);
             o.Set("npc", NpcAggregate(results));
+            o.Set("specials", SpecialAggregate(results));
 
             // One compact row per job (seed order).
             var rows = new List<JsonObj>();
@@ -451,9 +587,13 @@ namespace Tests.Scenarios
                                    + Int(npc, "npcSlotsLeftAtEnd") + " slots left / first r" + Int(npc, "npcFirstCastRound") + " / "
                                    + Int(npc, "npcRefusedPicks") + " refused / " + Int(npc, "npcNoEffectCasts") + " no effect / "
                                    + Int(npc, "npcItemUses") + " items / " + Int(npc, "npcDirectEffects") + " directed");
+                // Batch 16 step 1: the special columns that are not 0 ("npcBreaths:2,gazeSaves:5"), empty when all are.
+                if (r.Soak.Get("specials") is JsonObj sp)
+                    row.Set("specials", string.Join(",", SpecialColumns.Where(c => Int(sp, c) != 0)
+                        .Select(c => c + ":" + Int(sp, c).ToString(CultureInfo.InvariantCulture))));
                 rows.Add(row);
             }
-            o.Set("legend", "sides: attacks a / AoOs o / maneuvers m / casts c / moves mv, down at end / actors; npc: casts c [by level] / slots left at the end / first cast round / refused picks / no-effect casts / item uses / directed effects");
+            o.Set("legend", "sides: attacks a / AoOs o / maneuvers m / casts c / moves mv, down at end / actors; npc: casts c [by level] / slots left at the end / first cast round / refused picks / no-effect casts / item uses / directed effects; specials: the special columns that are not 0 (column:count)");
             o.Set("perSeed", rows);
             return o;
         }
@@ -471,16 +611,18 @@ namespace Tests.Scenarios
                 if (c != "npcCastsByLevel" && c != "npcFirstCastRound")
                     sums[c] = 0;
             var byLevel = new SortedDictionary<int, int>();
-            int jobs = 0, without = 0, withCast = 0, turnsMeasured = 0, beforeSecondTurn = 0;
+            int jobs = 0, without = 0, withCast = 0, turnsMeasured = 0, turnsNotMeasured = 0, beforeSecondTurn = 0;
             long firstRounds = 0;
             foreach (JobResult r in results)
             {
-                if (r.Soak?.Get("npcMaxTurns") is int maxTurns)
+                if (r.Soak?.Get(NpcMaxTurnsColumn) is int maxTurns)
                 {
                     turnsMeasured++;
                     if (maxTurns < 2)
                         beforeSecondTurn++;
                 }
+                else
+                    turnsNotMeasured++;
                 if (!(r.Soak?.Get("npc") is JsonObj npc))
                 {
                     without++;
@@ -508,9 +650,56 @@ namespace Tests.Scenarios
             o.Set("npcCastsByLevel", FormatByLevel(byLevel));
             o.Set("jobsWithNpcCast", withCast);
             o.Set("meanFirstCastRound", withCast > 0 ? Math.Round((double)firstRounds / withCast, 3) : 0.0);
-            // DC3 (docs/designs/npc_spellcasting_batch15.md): jobs in which no Enemy actor started a second turn, over the
-            // jobs that carry npcMaxTurns (a per-run summary only: a merged report from soak-rows.tsv has none).
-            o.Set("dc3", new JsonObj().Set("jobsMeasured", turnsMeasured).Set("endedBeforeNpcSecondTurn", beforeSecondTurn));
+            // DC3 (docs/designs/npc_spellcasting_batch15.md; the specials soak's DC1 fallback, batch 16): jobs in which no
+            // Enemy actor started a second turn, over the jobs that carry npcMaxTurns: every job of a run, and a merged
+            // row since batch 16 step 1 (NpcMaxTurnsColumn). A row from before it has none and is counted apart as
+            // "jobsNotMeasured", so a 0 here is never read as "no fight ended early" (TST-051).
+            var dc3 = new JsonObj().Set("jobsMeasured", turnsMeasured).Set("endedBeforeNpcSecondTurn", beforeSecondTurn);
+            if (turnsNotMeasured > 0)
+                dc3.Set("jobsNotMeasured", turnsNotMeasured);
+            o.Set("dc3", dc3);
+            return o;
+        }
+
+        /// <summary>
+        /// The run's special column totals (<see cref="SpecialColumns"/>) over the jobs whose record has them, and for each
+        /// column the number of jobs in which it is above 0 ("jobsWith": does the ability fire at all?). A merged row from
+        /// before batch 16 step 1 has no special columns and is counted apart ("jobsWithoutSpecialColumns").
+        /// </summary>
+        public static JsonObj SpecialAggregate(IList<JobResult> results)
+        {
+            var sums = new long[SpecialColumns.Length];
+            var jobsWith = new int[SpecialColumns.Length];
+            int jobs = 0, without = 0;
+            foreach (JobResult r in results)
+            {
+                if (!(r.Soak?.Get("specials") is JsonObj sp))
+                {
+                    without++;
+                    continue;
+                }
+                jobs++;
+                for (int i = 0; i < SpecialColumns.Length; i++)
+                {
+                    int v = Int(sp, SpecialColumns[i]);
+                    sums[i] += v;
+                    if (v > 0)
+                        jobsWith[i]++;
+                }
+            }
+            var o = new JsonObj();
+            o.Set("jobs", jobs);
+            if (without > 0)
+                o.Set("jobsWithoutSpecialColumns", without);
+            var tot = new JsonObj();
+            var with = new JsonObj();
+            for (int i = 0; i < SpecialColumns.Length; i++)
+            {
+                tot.Set(SpecialColumns[i], sums[i]);
+                with.Set(SpecialColumns[i], jobsWith[i]);
+            }
+            o.Set("totals", tot);
+            o.Set("jobsWith", with);
             return o;
         }
 
@@ -541,6 +730,12 @@ namespace Tests.Scenarios
                 JsonObj npc = r.Soak.Get("npc") as JsonObj;
                 foreach (string c in NpcColumns)
                     fields.Add(c == "npcCastsByLevel" ? Clean(npc?.Get(c) as string ?? "") : Clean(Int(npc, c)));
+                // Batch 16 step 1: the special columns, appended after the NPC columns (MergeRuns reads by index).
+                JsonObj sp = r.Soak.Get("specials") as JsonObj;
+                foreach (string c in SpecialColumns)
+                    fields.Add(Clean(Int(sp, c)));
+                // Batch 16 step 1: npcMaxTurns last (the DC3 and DC1 measure, so a merged report has it too; TST-051).
+                fields.Add(r.Soak.Get(NpcMaxTurnsColumn) is int maxTurns ? Clean(maxTurns) : "");
                 sb.Append(string.Join("\t", fields)).Append('\n');
             }
             if (sb.Length > 0)
@@ -699,7 +894,8 @@ namespace Tests.Scenarios
         /// <summary>
         /// Writes &lt;runDir&gt;/ai-timing.tsv: a "#" header, then one tab-separated line per AI turn (id, seed, rep, warm-up,
         /// round, actor, unclosed, total ms, ms per bucket). A separate file: soak-rows.tsv keeps its own layout (the 12
-        /// original columns plus <see cref="NpcColumns"/>; MergeRuns reads it by column index).
+        /// original columns plus <see cref="NpcColumns"/> plus <see cref="SpecialColumns"/> plus <see cref="NpcMaxTurnsColumn"/>;
+        /// MergeRuns reads it by column index).
         /// </summary>
         public static void WriteTimingRows(string runDir, IEnumerable<TimingRow> rows)
         {
@@ -788,7 +984,7 @@ namespace Tests.Scenarios
             }
             r.Soak = new JsonObj();
             r.Soak.Set("outcome", r.Outcome).Set("rounds", r.Rounds).Set("turns", I(f[6])).Set("sides", sides);
-            // npcMaxTurns (the DC3 measure) is not a column: a merged row has none.
+            // npcMaxTurns (the DC3 measure) is the last column since batch 16 step 1 (below): an older row has none.
             // A row from before batch 15 step 1 has only the 12 original columns: no "npc" record.
             if (f.Length >= BaseRowColumns + NpcColumns.Length)
             {
@@ -803,6 +999,19 @@ namespace Tests.Scenarios
                 }
                 r.Soak.Set("npc", npc);
             }
+            // A row from before batch 16 step 1 ends with the NPC columns: no "specials" record.
+            int specialStart = BaseRowColumns + NpcColumns.Length;
+            if (f.Length >= specialStart + SpecialColumns.Length)
+            {
+                var sp = new JsonObj();
+                for (int i = 0; i < SpecialColumns.Length; i++)
+                    sp.Set(SpecialColumns[i], I(f[specialStart + i]));
+                r.Soak.Set("specials", sp);
+            }
+            // npcMaxTurns follows the special columns (batch 16 step 1); an empty field or a shorter row: not measured.
+            int maxTurnsAt = specialStart + SpecialColumns.Length;
+            if (f.Length > maxTurnsAt && int.TryParse(f[maxTurnsAt], NumberStyles.Integer, CultureInfo.InvariantCulture, out int maxTurns))
+                r.Soak.Set(NpcMaxTurnsColumn, maxTurns);
             return r;
         }
 

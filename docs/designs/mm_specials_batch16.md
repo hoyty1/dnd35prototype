@@ -1,6 +1,6 @@
 # Batch 16: MM specials as data
 
-> Status (2026-11-30): plan written; nothing built. **Revised the same day:** the owner answered Q1 with altitude, shown on the tokens ("let's add flight and elevation measurements that can be visible on a character/npc icon"), so flight became steps 2-8 and the batch has 20 steps; a sixth mapper mapped the elevation-sensitive code (F20-F26). The queue `_work/queue_b16_workflow.js` is written and waits for the owner to launch it. It runs after batch 15 (closed 2026-11-30 by its follow-up regression on 6e0f9658). This was a read-only design pass on master f086a985. Five mappers covered spell-like infrastructure, spell-like creatures, gaze, aura and stench, breath, and flight. Each read the code and the MM, PHB and DMG pages it cites, and the plan was written from their reports. Nothing here was compiled, run or verified in Play mode. Anchor on member names, not line numbers. Paths are under `Assets/Scripts/` unless they start with `docs/`.
+> Status (2026-12-01): launched by the owner (the queue `_work/queue_b16_workflow.js`); **step 1 is built** and verified through the scenario harness (the specials soak, the soak's special columns, `rules/specials-spawn-*`; TESTING 3.2), and it found that the plan's undead spawn dead (finding F27, CRE-044). Steps 2-20 are not built: nothing of them was compiled, run or verified in Play mode. Before that (2026-11-30): plan written as a read-only design pass on master f086a985, after batch 15 (closed 2026-11-30 by its follow-up regression on 6e0f9658). **Revised the same day:** the owner answered Q1 with altitude, shown on the tokens ("let's add flight and elevation measurements that can be visible on a character/npc icon"), so flight became steps 2-8 and the batch has 20 steps; a sixth mapper mapped the elevation-sensitive code (F20-F26). Five mappers covered spell-like infrastructure, spell-like creatures, gaze, aura and stench, breath, and flight. Each read the code and the MM, PHB and DMG pages it cites, and the plan was written from their reports. Anchor on member names, not line numbers. Paths are under `Assets/Scripts/` unless they start with `docs/`.
 
 Books are cited by printed page (pdf page = printed + 1) and never quoted. Where a mapper read a page from a two-column extraction it could not trust, the plan says "verify at step"; that step re-reads the page before it builds.
 
@@ -130,6 +130,13 @@ Step 1 names them in its TESTING 3.2 row and records the specials soak's first b
 - **F24. The token.** `UI/Presentation/TokenView` mirrors the model: live through `SyncFromModel`, and in held playback (the grouped AI turns) through `ApplyPicture(TokenPicture)`. Badges are children of `View.Body`: `StatusEffectIndicator`'s icons with `TextMesh` labels, and `SummonedCreatureVisual`'s "[S]". Hit points and names sit in `CombatUI` panels, not on tokens. An elevation read live would run ahead of a held move, so `TokenPicture` needs the elevation (`Capture`, `ApplyPicture`), and `CombatPresentation`'s keyframe diff must then record a height-only change.
 - **F25. No falling and no higher ground.** The only falling damage is a rider's failed Soft Fall (`MountSystem`, 1d6), and the only higher-ground term is the mounted +1 (PHB p.157). The Feather Falling ring is a flag. Levitate is in `SpellNames`; the Fly spell is missing (F17).
 - **F26. Flyby Attack** (MM p.303) appears in the MM entries of in-scope fliers, by a text search: the manticore (the specials soak's group 12), the harpy, the gauth and the dragons. Step 8 verifies each.
+
+**Found at step 1** (2026-12-01, in Play mode)
+- **F27. The plan's undead spawn dead (CRE-044).** The ghast and the mummy are stored with `CON = 0`, which `CharacterController.Init` reads as Constitution drained to 0: they start at -10 hp, and the fight ends as a Victory before any turn (`rules/specials-spawn-ghasts` and `-mummy`, run 20261201-230854; the specials soak's groups 4 and 5 on every seed).
+  - CRE-044 lists 15 such definitions: allip, bodak, flesh golem, ghast, ghoul, greater shadow, ghost, lich, mohrg, mummy, shadow, spectre, vampire spawn, vampire and wraith. The six incorporeal ones also store `STR = 0` and spawn Helpless.
+  - So F19's ghasts and shadow never act in the baseline soak, and four parts of this plan have no live creature to run on: step 14's ghast stench, step 18's mummy despair and allip babble, step 19's lich, and the incorporeal fliers of steps 2-8 (the shadow, F18).
+  - The living bearers are not affected: the troglodyte (stench), the krenshar, the shadow mastiff and the cloaker (CRE-079).
+  - CRE-044 is in no step of this plan. Its fix (those scores to `CharacterStats.NO_SCORE`) is behaviour broad: every soak fight with undead changes. It needs its own step before step 14, or steps 14 and 18 are built and measured on the living bearers only. Until then `rules/specials-spawn-ghasts` and `-mummy` hold a second pin on CRE-044.
 
 ## Rules decisions (explicit RAW; checked by the mappers on 2026-11-30)
 
@@ -268,6 +275,8 @@ Each one is recorded in `docs/systems/RULES_COVERAGE.md` 4.1, dated, at the step
   - The groups are basilisk, medusa, umber hulk, ghasts, mummy, behir, gorgon, brass wyrmling, fire mephit, barghest, lantern archons and manticore. Each is the creature's own DMG row of levels 2-8, forced by seed and spawned through `DungeonEncounterSpawner` as in the caster soak.
   - The party is the AI-run 3rd-level Quick Start party: the soak measures whether the specials fire, not who wins.
   - Fallback: if more than a third of the jobs end before the monster's second turn, step 1 records the limit, as the caster soak's DC3 did.
+  - **Built at step 1 (2026-12-01).** The rows (`SoakScenarios.SpecialGroups`): basilisk 5/11-12, medusa 7/54-56, umber hulk 7/77-80, 1d3+1 ghasts 6/43-45, mummy 5/52-53, behir 8/15-17, gorgon 8/47-48, brass wyrmling 3/22-23 (its only row, so the soak spans levels 3-8), 1d3+1 mephits 6/64-65 ("mixed types", mapped to fire mephits), barghest 4/11-12, 1d3 lantern archons 4/13-14, manticore 5/50-51. Where a creature has several rows, the one with the creature alone on levels 4-8 was taken.
+  - **The fallback measure at step 1:** 12 of 48 jobs ended before an Enemy actor's second turn, below a third (16), so no limit is recorded. Eight of them are the ghast and mummy jobs, which never fight (F27).
 - **DC2. The AI's value for a breath effect.** The value is the foe's current hit points times its chance to fail the save, times an effect weight:
   - 1.0 for death, petrification and paralysis;
   - 0.8 for sleep;
@@ -300,6 +309,7 @@ Each one is recorded in `docs/systems/RULES_COVERAGE.md` 4.1, dated, at the step
 
 ### New types (static or plain C# 9 classes; Unity generates the metas)
 
+- **`Combat/Special/SpecialTrace.cs`** (built at step 1): `Mark(kind, actor, detail)` with the kinds `Breath`, `BreathEffect`, `GazeSave`, `GazeAvert`, `StenchSave`, `AuraSave`, `SpellLike`, `FlightMove`, `ElevationChange`, `Fall` and `FlybyAttack`. It raises the inert hook `ScenarioHooks.Special`; the harness keeps each mark outside the hashed trace (`ScenarioTrace.SpecialRecords`), the soak's special columns count them (`SoakStats.SpecialColumns`), a job that has marks writes them to `Logs/Scenarios/<runId>/<jobId>/special-marks.jsonl` (kind, actor, detail, the seq of the trace event before it, round), and a rules scenario reads them with `TraceView.Specials(kind, by)`, so a step can expect that its mark fired once for the right actor. **Each step marks the ability it builds**, one constant-string call at the point the rule resolves: breath and its failed-save effects (steps 10-11), gaze saves and averted saves (12-13), stench saves (14), spell-like casts (15-17), the other aura saves (18), flying moves, elevation changes, falls and Flyby Attacks (steps 2-8). Until a step adds its marks, its columns read 0.
 - **`Character/Creatures/SpellLike/SpellLikeAbility.cs`**: `SpellId`, `UsesPerDay` (0 = at will), `PerHour`, `CasterLevel` (0 = Hit Dice), `SelfOnly`, `MinCharisma` (the gnome's 10), `Notes`. `SpellLikeAbilityState` on `CharacterStats` holds uses left by spell id, with `Grant`, `CanUse`, `Spend`, `Refund` and `ResetForRest`.
 - **`Spell/Casting/Core/CastSource.cs`**: `CastSourceKind.SpellLike`, `CastSource.SpellLikeId`, `SpellLikeCasterLevel` and `IsSpellLike`. Request builders `SpellCastRequest.ForUiSpellLike` and an `AiSpellLikeSource` tag on the cloned `SpellData`, cleared by `Clone` as `AiItemSource` is.
 - **`AI/Spellcasting/AiSpellLikeCandidates.cs`**, modelled on `AiItemCastCandidates`: stateless, capped by DC5.
@@ -415,7 +425,8 @@ House rules for every step:
 1. the new and changed scenarios;
 2. **every existing scenario of each subsystem the step touches**, by the globs its TEST BUDGET names;
 3. the static suites covering the touched code;
-4. the soaks the step names, each as its own batch with `perSession=10`.
+4. the soaks the step names, each as its own batch with `perSession=10`;
+5. `rules/specials-spawn-*` (added at step 1: 60 jobs at seeds 1-5, about 8 s). Each of its twelve scenarios holds a known-behaviour pin on an issue this batch closes (CRE-076, CRE-077, AI-033, AI-008, CRE-031, CRE-079, CRE-017, GRID-027; the ghast and mummy ones also CRE-044). The step that closes a pinned issue turns that pin into an expectation of the rule (each such step's Tests list names its pin and what the pin watches); a pin that fails at another step is a regression. The filter needs its `-*`: the bare id `rules/specials-spawn` matches no scenario (`ScenarioCatalog.Find` anchors the id), and `QueueFresh` then refuses the whole call with "no scenario matches", so nothing is queued. The queue script's task text (`_work/queue_b16_workflow.js`, which a step may not edit) names the bare id for step 1 and does not carry this item in its shared TEST BUDGET text: follow this rule, not that text, until the owner or the orchestrator corrects the script. A pin cannot outlive its issue unseen: `SoakStatsSpecialColumnsTests` fails the static pass when a pin names an issue that has no entry in `docs/issues/<PREFIX>.md`.
 
 The soaks are `soak/dmg-random-encounters` 1-50, `soak/dmg-casters` 1-49 and `soak/dmg-specials` 1-48. Never use `soak/*` (it matches all three) or `soak/dmg-*`.
 
@@ -461,12 +472,26 @@ NEUTRAL. Files F9's gas faults (the gold gas, the bronze comment) and F6's SLA t
 
 1. Add `soak/dmg-specials` to `SoakScenarios`, following DC1. For each group, `SoakScenarios.RequireDmgRow` checks the row exists and names its creature. If a group's row does not exist at the planned level, take the creature's nearest row and record it.
 2. Add append-only `SoakStats` columns: `npcBreaths`, `npcBreathEffects`, `gazeSaves`, `gazeAverts`, `stenchSaves`, `auraSaves`, `npcSpellLikes`, `flightMoves`, `elevationChanges`, `falls`, `flybyAttacks`. They are read from trace records the later steps add; until then they are 0. The summary hash leaves them out, and `soak-rows.tsv` gains columns only at its end.
-3. Add `rules/specials-spawn` (one job per group): each group spawns its creature with its special configured, and its expectations are `ExpectKnown` on the issue each later step closes.
-4. **Doc-only commit, separate:** file the F9 gas data faults (CRE, next free) and any F6 SLA list fault that no CRE entry covers.
+3. Add `rules/specials-spawn-<slug>` (one scenario per group, so one job per group and seed; filter `rules/specials-spawn-*`): each group spawns its creature with its special configured, and its expectations are `ExpectKnown` on the issue each later step closes.
+4. File the F9 gas data faults (CRE, next free) and any F6 SLA list fault that no CRE entry covers. (The plan asked for a separate doc-only commit; the queue commits once per step, so they are in the step's commit.)
+
+**Built 2026-12-01** (TESTING 3.2 and 3.5; not committed at writing).
+- **The soak and its columns** are as items 1-2 say. The columns count marks (`SpecialTrace.Mark`, Architecture), and no rules code marks one yet.
+- **The scenarios** are in `Tests/Scenarios/Catalog/SpecialsScenarios.cs`. The spawn's facts are read in `OnSetup` and carried by the trace's `generated` event, so they exist even when no turn is taken.
+- **The pins and the step that flips each:** basilisk, medusa and umber hulk, CRE-076 (the gaze's line comes from the generic aura at the gazer's own turn; step 12); ghasts, CRE-031 (no stench save; step 14) and CRE-044; mummy, CRE-079 (Frightened for 4 rounds; step 18) and CRE-044; behir, AI-033 (does not breathe; step 11); gorgon, CRE-077 (no damage and no failed-save effect; step 10); brass wyrmling, AI-008 (does not breathe against fire-immune foes; step 11); fire mephits, CRE-017 (no breath weapon; step 10); barghest, CRE-017 (nothing to cast; step 17); lantern archons and manticore, GRID-027 (no fly speed; step 2).
+- **Three pins watch a member by the name this plan gives it,** because no such member exists yet: the gorgon's fails when `BreathWeaponDefinition` gains a public member whose name contains "Effect" (`FailedSaveEffect`), and the two fliers' fail when `CharacterStats` gains `FlySpeedFeet`. A step that names its member differently flips the pin by hand.
+- **Filed:** CRE-318 (the gold weakening gas data), CRE-319 (the `SecondaryBreathType` comments) and CRE-320 (the spell-like ability text of the quasit, the yuan-ti pureblood, the barghest, the lantern archon and the fire mephit; the annis and the dretch were already covered by CRE-154 and CRE-089). The other F6 creatures' texts were not re-read; step 17 re-reads each MM entry.
+- **Found:** F27 (the undead spawn dead, CRE-044).
+- **Added by the step's review (2026-12-01):**
+  - The marks are data a step can read, not only counts: a job with marks writes `special-marks.jsonl` beside `caststages.jsonl`, `TraceView.Specials(kind, by)` gives them to expectations, and a mark no column counts as meant (an unknown kind, or an "npc" kind by a creature the trace had not keyed) is a note on the job (`SoakStats.SpecialMarkNote`).
+  - Every pin also requires that the job holds no mark of its ability's kind, so the step that adds the marks fails the pin whatever its member or log line is called. The gazers' pin now asserts that the aura line falls in the gazer's own turn (the last `turn_start` before it is `e1`).
+  - `SoakScenarios.PrepareSpecialGroup` fails setup when the row needs a stand-in or spawns anything but the group's creature, so the soak cannot measure another creature unseen.
+  - `soak-rows.tsv` gains `npcMaxTurns` after the special columns (column 32), so a merged report's `npc.dc3` gives the DC1 fallback measure; a row from before it is counted as `jobsNotMeasured` (TST-051 fixed). The eleven special columns are fixed by index: a later column goes after `npcMaxTurns`.
+  - `SoakStatsSpecialColumnsTests` checks that every pin names an open issue.
 
 Tests: `SoakStatsSpecialColumnsTests` (the hash ignores the new columns); the new scenario; the specials soak recorded as the batch's specials baseline.
 
-TEST BUDGET: `rules/specials-spawn` and `rules/npc-caster-spawn-has-spells` at seeds 1-5; `SoakStatsColumnsTests` and the new suite; `soak/dmg-random-encounters` 1-50 and `soak/dmg-casters` 1-49 (both hash-equal with the hash baseline); `soak/dmg-specials` 1-48 recorded.
+TEST BUDGET: `rules/specials-spawn-*` and `rules/npc-caster-spawn-has-spells` at seeds 1-5; `SoakStatsColumnsTests` and the new suite; `soak/dmg-random-encounters` 1-50 and `soak/dmg-casters` 1-49 (both hash-equal with the hash baseline); `soak/dmg-specials` 1-48 recorded.
 
 ### 2. Flight as a movement mode (`b16-flight-mode`)
 
@@ -487,6 +512,7 @@ Tests:
 - `rules/flier-charges-over-entangle`;
 - `rules/gust-of-wind-flier`;
 - `rules/stability-lost-while-flying`.
+- **Pins to turn** (step 1, TEST BUDGET rule item 5): `rules/specials-spawn-lantern-archons` and `-manticore` (GRID-027). Each pins the land `BaseSpeed` (12 and 6 squares), the manticore's unread `Fly50` tag, that `CharacterStats` has no public member named `FlySpeedFeet` (read by reflection) and that the job holds no `SpecialTrace.FlightMove` mark. If the fly speed gets another name or sits on another type, the reflection half does not fail by itself, and a flier that does not move in round 1 marks nothing: turn both pins by hand into expectations of the fly speed and maneuverability (60 ft. perfect, 50 ft. clumsy).
 
 TEST BUDGET:
 - scenarios at seeds 1-5: `rules/movement-*`, `rules/charge-*`, `rules/*grease*`, `rules/*web*`, `rules/*entangle*`, `rules/zone-*`, `rules/maneuver-trip*`, `rules/stability-trip*`, `rules/*wild-shape*`, `rules/alter-self-*`, `rules/breath-single-action-dragon-*`, `rules/flier-*`, `rules/gust-*`, `rules/stability-*`, `smoke/*`;
@@ -685,6 +711,7 @@ Tests:
 - `rules/breath-gorgon-petrifies-ui` (a PC-controlled gorgon);
 - `rules/breath-brass-sleep-gas-ui`;
 - `rules/breath-mephit-summoned-ui`.
+- **Pins to turn** (step 1, TEST BUDGET rule item 5): `rules/specials-spawn-gorgon` (CRE-077) pins a breath of `0d0` damage, no public member of `BreathWeaponDefinition` whose name contains "Effect" (read by reflection) and no `SpecialTrace.BreathEffect` mark. The AI-run gorgon does not breathe before step 11, so nothing in that job fails by behaviour: if the failed-save effect is not a public `*Effect*` member of `BreathWeaponDefinition` (a breath-mode type, say), turn the pin by hand into an expectation of the gorgon's petrifying mode. `rules/specials-spawn-fire-mephits` (CRE-017) pins that no spawned mephit has a breath weapon and that the job holds no `SpecialTrace.Breath` mark; it fails when the mephits get theirs. CRE-017 stays open for the spell-like half (step 17), so rewrite the pin for what is still text.
 
 TEST BUDGET:
 - scenarios at seeds 1-5: `rules/*breath*`, `rules/dragon-*`, `rules/area-origin-*`, `rules/*charge*`, `rules/slot-reuse-*`, `smoke/*`;
@@ -704,6 +731,7 @@ IDs: AI-033, AI-008, AI-037 (its text). Behaviour, *broad*.
 Tests:
 - `BreathValueTests`: an effect mode's value; mode choice; a non-dragon breath against its full attack; the single-action cases of AI-102;
 - `rules/behir-breathes-ai`, `rules/gorgon-breathes-ai`, `rules/copper-dragon-slow-gas-ai`, `rules/mephit-breathes-ai`.
+- **Pins to turn** (step 1, TEST BUDGET rule item 5): `rules/specials-spawn-behir` (AI-033) and `-brass-wyrmling` (AI-008) pin "no breath in round 1" twice: no combat log line matching `unleashes a N-ft (cone|line) of` (`SpecialsScenarios.BreathLine`, the line of `GameManager.NPCExecuteBreathWeaponForAI`) and no `SpecialTrace.Breath` mark. A reworded breath line hides a breath from the first half only, so step 10's `Breath` mark must be in place; turn both pins into expectations that the creature breathes (the wyrmling its sleep gas at the fire-immune party), and add the gorgon's and the mephits' breath to their scenarios.
 
 TEST BUDGET:
 - scenarios at seeds 1-5: `rules/*breath*`, `rules/dragon-*`, `rules/area-origin-*`, `rules/*charge*`, `rules/ai-*`, `rules/*grapple*`, `rules/npc-dimension-door`, `rules/*potion*`, `smoke/*`;
@@ -732,6 +760,7 @@ Tests:
 - `rules/gaze-saves-at-looker-turn` (Ui and AI);
 - `rules/gaze-blind-looker-safe`;
 - `rules/gaze-own-kind-immune`.
+- **Pins to turn** (step 1, TEST BUDGET rule item 5): `rules/specials-spawn-basilisk`, `-medusa` and `-umber-hulk` (CRE-076) pin the generic aura's line ("'s <gaze name> echoes across the battlefield", `GameManager.ProcessTurnStartAura`) exactly once, in the gazer's own turn (the last `turn_start` before it is `e1`), and no `SpecialTrace.GazeSave` mark. Turn them into expectations of a save at the start of each looker's turn.
 
 TEST BUDGET:
 - scenarios at seeds 1-5: `rules/aura-*`, `rules/gibbering-*`, `rules/frightful-presence-*`, `rules/slot-reuse-*`, `rules/save-bonuses`, `rules/blinded-*`, `rules/*confus*`, `rules/gaze-*`, `smoke/*`;
@@ -764,6 +793,8 @@ TEST BUDGET:
 
 IDs: CRE-031. Behaviour, *broad*.
 
+**Prerequisite (F27, found at step 1):** the ghast spawns dead (CRE-044). Unless CRE-044 is fixed first, build and measure the stench on the troglodyte, and say in the step's record that the ghast's stench was not run on a live ghast.
+
 1. Add `StenchDefinition` and `StenchRules`, read at the bearer's acting turn start (DR6) for living creatures in range.
    - The bearer's kind is exempt; for the ghast, poison immunity applies (R8; verify each clause in MM p.119 and p.247).
    - Data: the ghast is sickened 1d6+4 minutes, the troglodyte 10 rounds. The nightmare's entry is corrected at step 19 or filed: MM gives it smoke, not stench.
@@ -774,6 +805,7 @@ Tests:
 - `StenchRulesTests`;
 - `rules/stench-ghast-sickens` (Ui and AI), `rules/stench-immune-after-save`, `rules/stench-troglodyte-own-kind`;
 - `rules/blood-drain-pin` (if built).
+- **Pin to turn** (step 1, TEST BUDGET rule item 5): `rules/specials-spawn-ghasts` (CRE-031) pins no log line containing "stench", nobody Sickened and no `SpecialTrace.StenchSave` mark. It passes trivially while the ghasts spawn dead (its second pin, CRE-044, finding F27), so it will not fail by itself when the stench is built: turn it by hand, into an expectation of the stench save once the ghasts live, or into a pin that names CRE-044 alone while they do not.
 
 TEST BUDGET:
 - scenarios at seeds 1-5: `rules/*nause*`, `rules/*sicken*`, `rules/troglodyte-*`, `rules/npc-caster-spawn-has-spells`, `rules/aura-*`, `rules/slot-reuse-*`, `rules/save-bonuses`, `rules/*grapple*`, `rules/ai-nauseated-*`, `rules/stench-*`, `smoke/*`;
@@ -847,6 +879,7 @@ IDs: CRE-015, CRE-017 (closed with step 10), the SLA parts of CRE-195 (quasit), 
 Tests:
 - `SpellLikeDataTests`: every in-scope creature's list against the MM, with the left-out ones listed; the template unchanged after a spawn; the pool reset;
 - `rules/lantern-archon-aids-ai`, `rules/barghest-sla-ai`, `rules/imp-invisible-ai`, `rules/dragon-sla-ai`.
+- **Pins to turn** (step 1, TEST BUDGET rule item 5): `rules/specials-spawn-barghest` (CRE-017) pins that the spawn gives the barghest nothing to cast (`GameManager.HasCastableSpellForPersonality` false), no `cast` event by it in round 1 and no `SpecialTrace.SpellLike` mark; its plain expectation counts six "(Sp)" text lines (the MM gives seven, CRE-320). Turn it into an expectation of the barghest's list, and give `rules/specials-spawn-fire-mephits` and `-lantern-archons` their spell-like halves.
 
 TEST BUDGET:
 - scenarios at seeds 1-5: `rules/sla-*`, `rules/ai-*`, `rules/npc-*`, `rules/caster-*`, `rules/dragon-*`, `rules/breath-*`, `rules/npc-dimension-door`, `rules/*potion*`, `smoke/*`;
@@ -856,6 +889,8 @@ TEST BUDGET:
 ### 18. Sight and fear auras (`b16-sight-and-fear-auras`)
 
 IDs: CRE-079. Behaviour, *broad* (second to cut).
+
+**Prerequisite (F27, found at step 1):** the mummy and the allip spawn dead (CRE-044). Unless CRE-044 is fixed first, only the krenshar, the shadow mastiff and the cloaker can be run on a live creature.
 
 1. Rebuild each creature as CRE-079 states it (R11), on step 12's effect ids and looking test:
    - **The mummy's despair** is a sight-triggered aura (DR9): paralyzed with fear for 1d4 rounds, with immunity whether or not the creature saves.
@@ -869,6 +904,7 @@ Tests:
 - `rules/mummy-despair-sight` (Ui and AI);
 - `rules/krenshar-scare-standard-action-ai`;
 - `rules/shadow-mastiff-bay`.
+- **Pin to turn** (step 1, TEST BUDGET rule item 5): `rules/specials-spawn-mummy` (CRE-079) pins the despair's data as the spawn configures it (`Despair|Will|16|30|Frightened|4`: a Will DC 16 aura of 30 ft. that frightens for 4 rounds) and no `SpecialTrace.AuraSave` mark. The mummy spawns dead (its second pin, CRE-044, finding F27), so only the data half can fail: turn it when the despair becomes paralysis for 1d4 rounds on sight.
 
 TEST BUDGET:
 - scenarios at seeds 1-5: `rules/aura-*`, `rules/frightened-*`, `rules/panicked-*`, `rules/*fear*`, `rules/*frighten*`, `rules/*fascinat*`, `rules/slot-reuse-*`, `rules/total-defense-cornered-*`, `rules/gaze-*`, `smoke/*`;
@@ -878,6 +914,8 @@ TEST BUDGET:
 ### 19. The out-of-scope creatures the outline named (`b16-out-of-scope-specials`)
 
 IDs: AI-010 (the lich part), CRE-076 (the naga part); Q2 default. Behaviour, narrow (first to cut).
+
+**Prerequisite (F27, found at step 1):** the lich spawns dead (CRE-044).
 
 1. **The couatl** (MM p.37) and **the spirit naga** (MM p.193) become innate sorcerers through batch 15's `NpcSpellLoadouts.InnateSamples`. Their cleric-list spells take the CRE-313 workaround, and gaseous form is left out (DR4).
    - The couatl's at-will psionics are SLAs (step 15).
@@ -927,6 +965,8 @@ Batch 16 closes when there are 0 Fail, the static verdicts are OK, and every mov
 | 18 | the CRE-079 creatures | moves (krenshar) | equal | moves (group 5) |
 | 19 | couatl, spirit naga, lich | equal | equal | equal |
 
+Since step 1's finding F27: the ghasts of the baseline soak and groups 4 and 5 of the specials soak (ghasts, mummy) are dead at spawn (CRE-044), so step 14's ghast rows and step 18's group 5 do not move until CRE-044 is fixed.
+
 ### Issue ledger
 
 - **Closed by the plan's re-scope:** AI-032 (closed by batch 12 step 6; no entry).
@@ -935,11 +975,12 @@ Batch 16 closes when there are 0 Fail, the static verdicts are OK, and every mov
   - AI: AI-008, AI-033.
   - SPL: SPL-114, SPL-252 (if step 2 settles it).
   - GRID: GRID-027.
+  - TST: TST-051 (closed at step 1: `npcMaxTurns` is a `soak-rows.tsv` column, so a merged soak report measures `npc.dc3`).
 - **Narrowed:**
   - CRE-074 and the stat-block entries whose gaze or SLA parts are fixed: CRE-112, CRE-147, CRE-174, CRE-176, CRE-195, CRE-205, CRE-211, CRE-220, CRE-240.
   - SPL-319 and AI-037 (its text); AI-010 (if step 19 is built).
   - CMB-111, to climbing (its flying part is fixed in step 2).
-- **Filed:** F9's gas faults and F6's text faults (step 1); the missing SLA spells (steps 15 and 17); any stat faults step 19 finds; the turn limits and Flyby Attack if their halves are cut; Levitate's vertical move if it has no handler (step 6). Each takes the next free ID at filing.
+- **Filed:** F9's gas faults and F6's text faults (step 1: CRE-318, CRE-319, CRE-320); the missing SLA spells (steps 15 and 17); any stat faults step 19 finds; the turn limits and Flyby Attack if their halves are cut; Levitate's vertical move if it has no handler (step 6). Each takes the next free ID at filing.
 
 ## Risks
 
@@ -979,7 +1020,7 @@ Batch 16 closes when there are 0 Fail, the static verdicts are OK, and every mov
   - the stench clauses (step 14);
   - the blood drain entries (step 14);
   - the red and blue slaadi's SLAs (step 17; the mapper could not read them).
-- **The DMG rows of DC1's groups** (step 1).
+- **The DMG rows of DC1's groups:** verified at step 1 (DC1 lists them).
 - **Every count and rows figure** comes from `_work/creature_scope.json` (2026-10) and the mappers' greps. It was not re-run in Unity.
 - **Hand play-testing in Play mode.** Nothing in this plan was run.
 
