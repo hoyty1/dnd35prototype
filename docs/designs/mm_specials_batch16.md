@@ -1,6 +1,6 @@
 # Batch 16: MM specials as data
 
-> Status (2026-12-01): launched by the owner (the queue `_work/queue_b16_workflow.js`); **step 1 is built** and verified through the scenario harness (the specials soak, the soak's special columns, `rules/specials-spawn-*`; TESTING 3.2), and it found that the plan's undead spawn dead (finding F27, CRE-044). Steps 2-20 are not built: nothing of them was compiled, run or verified in Play mode. Before that (2026-11-30): plan written as a read-only design pass on master f086a985, after batch 15 (closed 2026-11-30 by its follow-up regression on 6e0f9658). **Revised the same day:** the owner answered Q1 with altitude, shown on the tokens ("let's add flight and elevation measurements that can be visible on a character/npc icon"), so flight became steps 2-8 and the batch has 20 steps; a sixth mapper mapped the elevation-sensitive code (F20-F26). Five mappers covered spell-like infrastructure, spell-like creatures, gaze, aura and stench, breath, and flight. Each read the code and the MM, PHB and DMG pages it cites, and the plan was written from their reports. Anchor on member names, not line numbers. Paths are under `Assets/Scripts/` unless they start with `docs/`.
+> Status (2026-12-02): step 1b added for finding F27 (CRE-044; not built), and the missing-spell list of F6 and Q3 corrected. The owner chose Opus for the steps after step 1 (step 1 was built by Fable). Before that (2026-12-01): launched by the owner (the queue `_work/queue_b16_workflow.js`); **step 1 is built** and verified through the scenario harness (the specials soak, the soak's special columns, `rules/specials-spawn-*`; TESTING 3.2), and it found that the plan's undead spawn dead (finding F27, CRE-044). Steps 2-20 are not built: nothing of them was compiled, run or verified in Play mode. Before that (2026-11-30): plan written as a read-only design pass on master f086a985, after batch 15 (closed 2026-11-30 by its follow-up regression on 6e0f9658). **Revised the same day:** the owner answered Q1 with altitude, shown on the tokens ("let's add flight and elevation measurements that can be visible on a character/npc icon"), so flight became steps 2-8 and the batch has 20 steps; a sixth mapper mapped the elevation-sensitive code (F20-F26). Five mappers covered spell-like infrastructure, spell-like creatures, gaze, aura and stench, breath, and flight. Each read the code and the MM, PHB and DMG pages it cites, and the plan was written from their reports. Anchor on member names, not line numbers. Paths are under `Assets/Scripts/` unless they start with `docs/`.
 
 Books are cited by printed page (pdf page = printed + 1) and never quoted. Where a mapper read a page from a two-column extraction it could not trust, the plan says "verify at step"; that step re-reads the page before it builds.
 
@@ -22,7 +22,7 @@ Five results:
 - **CRE-079 is added** (the allip, cloaker, shadow mastiff, mummy and krenshar auras), as a cut-line step. Its own fix names "batch 16 or 18 with the gaze rules", and four of its creatures are in scope with two rows each.
 - **Flight grew into altitude** on the owner's answer to Q1 (2026-11-30): steps 2-8 replace the plan's first two flight steps.
 
-There are 20 steps: 18 build steps and two full regressions (steps 9 and 20).
+There are 21 steps: 19 build steps and two full regressions (steps 9 and 20). Step 1b was added on 2026-12-02: step 1 found that the plan's undead spawn dead (F27, CRE-044), and steps 14 and 18 need them alive.
 - **Steps 1-8 build the soak and flight.** Step 3 adds the elevation and the token display. Steps 4 and 5 make reach, threat, range and areas three-dimensional while every creature is still on the ground, so they are proven hash-equal. Step 6 adds falling and the Fly spell, step 7 lets fliers climb and dive, and step 8 teaches the AI to use height.
 - **Step 9 is the midpoint regression.** It is never cut.
 - **Steps 10-14 build breath, gaze and stench.**
@@ -63,7 +63,7 @@ Step 1 names them in its TESTING 3.2 row and records the specials soak's first b
   - the nine summon-only mephits and the unicorn (SNA IV);
   - the dragons (CRE-015).
 
-  Several lists differ from the MM (quasit, annis, dretch, yuan-ti pureblood). Spells missing from `SpellDatabase`: suggestion and deeper darkness (SPL-346), faerie fire, misdirection, gaseous form, speak with animals, tongues, pass without trace, water breathing, ethereal jaunt, greater teleport, create food and water, chill metal, soften earth and stone. A `SpellNames` check after the plan (2026-11-30) adds animal trance (yuan-ti), polymorph (ogre mage, efreeti), commune (imp, quasit), major creation, permanent image, wind walk and create wine (genies), and fly (step 6 builds it).
+  Several lists differ from the MM (quasit, annis, dretch, yuan-ti pureblood). Spells missing from `SpellDatabase`: suggestion and deeper darkness (SPL-346), faerie fire, misdirection, gaseous form, speak with animals, tongues, pass without trace, water breathing, ethereal jaunt, greater teleport, create food and water, chill metal. **Corrected 2026-12-02:** soften earth and stone is not missing (`SpellNames.SOFTEN_EARTH`, `SoftenEarthAreaEffect`; its RAW gaps are SPL-207 and SPL-296), and polymorph is not needed, because the MM gives no in-scope creature polymorph as a spell-like ability (the ogre mage, the efreeti and the succubus have Change Shape, a supernatural ability; verify at step 17). A `SpellNames` check after the plan (2026-11-30) adds animal trance (yuan-ti), commune (imp, quasit), major creation, permanent image, wind walk and create wine (genies), and fly (step 6 builds it).
 
 **Breath weapons**
 - **F7. Only `DragonAIProfile` creatures breathe (AI-033).** The only AI caller of `NPCExecuteBreathWeaponForAI` is `AIService.ExecuteDragonTurn`, through the catalog's `BreathWeaponActionExecutor` and `ActionCore_BreathWeapon`. The behir (Grappler), the gorgon (Brute), the digester (Animal) and, out of scope, the ankheg and the chimera (Brute) never breathe. The PC breath button works for any controllable breather (`ActionButtonPanel.ComputeMonsterAbilityState`).
@@ -391,9 +391,15 @@ Numbered within batch 16.
   - **Default:** leave each such SLA out (DR4) and file the spells: suggestion and deeper darkness (SPL-346), faerie fire, misdirection, gaseous form, speak with animals and others.
   - **The owner may ask step 17 to build suggestion and faerie fire first:** they are the most used (imp, mind flayer, yuan-ti, succubus, drow, the dragons' samples).
   - **The owner asked on 2026-11-30** ("what spells are missing that you need?"); the answer was given in that session, and the owner's choice is pending. The missing spells, from `SpellNames`:
-    - with a combat effect: suggestion, deeper darkness, faerie fire, chill metal, soften earth and stone, gaseous form (a fly speed, now that flight exists), animal trance and polymorph;
+    - with a combat effect: suggestion, deeper darkness, faerie fire, chill metal, gaseous form (a fly speed, now that flight exists) and animal trance;
     - escapes above the spell scope (7th level): greater teleport and ethereal jaunt;
     - no combat effect (the AI would skip them, DC5): misdirection, speak with animals, tongues, pass without trace, water breathing, create food and water, commune, major creation, permanent image, wind walk and create wine.
+  - **Corrected and sized on 2026-12-02** (one read-only research pass per spell, in the code and the books; nothing built, and the owner's choice is still pending):
+    - soften earth and stone is already in the game, and polymorph is not needed (F6);
+    - small: faerie fire (modelled on Glitterdust) and deeper darkness (modelled on Darkness; how Daylight and magical darkness overlap is an owner decision);
+    - medium: suggestion (on the bard's `Suggested` condition; needs the language-dependent gate, SPL-334), animal trance (needs concentration on several subjects, SPL-028; only the yuan-ti have it) and chill metal (built with Heat Metal, which deals no damage today, SPL-109; the full rule lacks metal flags and creature weights);
+    - large: gaseous form (needs the flight of steps 2-8 and a gate on supernatural abilities) and ethereal jaunt (the game has no ethereal state);
+    - greater teleport is small to medium as a reposition; as an escape it is blocked, because no creature but a summon can leave an encounter, and the XP for a foe that escapes needs the owner's ruling.
 - **Q4. The battle map's ceiling; before step 7.** The map is an open field with no ceiling (F23), and the DMG leaves ceiling heights to the DM (DMG p.59, the dungeon's default elements).
   - **Default: a 20-ft ceiling for the dungeon encounter tables.** The DMG's own sample chambers are 15 and 20 ft high (DMG p.10 and p.83). It is stored as `SquareGrid.CeilingFeet`, so a later outdoor map can lift it. A Medium flier can then rise to 15 ft, out of reach of Medium foes with 5-ft or 10-ft reach.
   - **Alternative: no ceiling** (open sky). A flier with ranged attacks can then stay far out of every foe's reach.
@@ -437,6 +443,7 @@ A step whose budget cannot run (Unity unavailable or attached to another project
 | # | Key | IDs | Class |
 |---|---|---|---|
 | 1 | `b16-specials-soak` | files F9's gas faults and F6's text faults | NEUTRAL |
+| 1b | `b16-nonabilities` | CRE-044 (finding F27; added 2026-12-02) | Behaviour broad |
 | 2 | `b16-flight-mode` | GRID-027 (narrowed), CRE-240, CRE-211 (speed parts), SPL-252, CMB-111 (flying part) | Behaviour broad |
 | 3 | `b16-elevation-and-token` | GRID-027 (narrowed) | PURE (adds the token display) |
 | 4 | `b16-reach-and-threat-3d` | | PURE in play |
@@ -464,7 +471,7 @@ A step whose budget cannot run (Unity unavailable or attached to another project
 4. The turn-limit half of step 7 (Table 2-1's turn, backward and reverse columns; filed if cut).
 5. The blood-drain half of step 14 (CRE-031 then narrows to blood drain).
 
-The midpoint regression and the rest of steps 1-17 are never cut. Steps 3-5 land before step 7: no creature leaves the ground until reach, threat, range and areas are three-dimensional.
+The midpoint regression and the rest of steps 1-17, step 1b included, are never cut. Steps 3-5 land before step 7: no creature leaves the ground until reach, threat, range and areas are three-dimensional.
 
 ### 1. The specials soak (`b16-specials-soak`)
 
@@ -492,6 +499,29 @@ NEUTRAL. Files F9's gas faults (the gold gas, the bronze comment) and F6's SLA t
 Tests: `SoakStatsSpecialColumnsTests` (the hash ignores the new columns); the new scenario; the specials soak recorded as the batch's specials baseline.
 
 TEST BUDGET: `rules/specials-spawn-*` and `rules/npc-caster-spawn-has-spells` at seeds 1-5; `SoakStatsColumnsTests` and the new suite; `soak/dmg-random-encounters` 1-50 and `soak/dmg-casters` 1-49 (both hash-equal with the hash baseline); `soak/dmg-specials` 1-48 recorded.
+
+### 1b. Creatures without a Constitution or Strength score (`b16-nonabilities`)
+
+Added 2026-12-02 after step 1's finding F27. IDs: CRE-044. Behaviour, *broad*: fifteen undead and constructs that spawned dead now live and fight. Never cut: steps 14 and 18 need a live ghast, mummy and allip.
+
+1. Re-read the MM's rule for a missing ability score before building: the glossary entry on nonabilities, the undead type (p.317), the construct type (p.307) and the incorporeal subtype (p.311). Record in RULES_COVERAGE what a creature with no Constitution and one with no Strength has by RAW: the modifier that applies, the immunities the book gives with it, and which modifier an incorporeal creature with no Strength adds to its attacks.
+2. Store the missing scores as `CharacterStats.NO_SCORE` in the fifteen definitions CRE-044 lists: CON for all of them, and STR for the six incorporeal ones. Grep `CON = 0` and `STR = 0` in the `NPCDatabase_*` files for any other creature whose MM entry prints a dash. Check `NPCDefinition.Clone`, the templates' `CopyDefinitionFields` and the summoned copies.
+3. One reading of "no score" for every reader, for PCs and NPCs alike:
+   - `CharacterStats.GetModifier` and `IsAbilityReducedToZero`, and `CharacterController.CheckAbilityScoreZeroEffects`: a missing score is not a score of 0, so nothing dies or falls helpless from it;
+   - ability damage, drain and penalties aimed at a missing score do nothing;
+   - grep every reader of CON and STR that could misread `NO_SCORE`: Fortitude saves, Concentration, the hit point formula (`ClassProgression.HitPointConstitutionModifier` already treats it, CHR-001), carrying capacity and load, the grapple, trip and bull rush modifiers, and the melee attack and damage of an incorporeal creature.
+4. Turn the CRE-044 half of the pins `rules/specials-spawn-ghasts` and `rules/specials-spawn-mummy` into an expectation that the creature is alive at its first turn. Their CRE-031 and CRE-079 halves stay as pins for steps 14 and 18.
+5. Re-record the specials soak: groups 4 and 5 now fight, so their rows become the baseline for the later steps, and step 1's fallback measure (12 of 48 jobs ended before an Enemy actor's second turn) is measured again.
+6. Delete CRE-044 and update the entries that name it (the incorporeal deflection entry says the fault hides its gap). File, do not fix, the other faults that show once these creatures live (CRE-051, undead and constructs at 0 hit points, is the known one).
+
+Tests:
+- `NonabilityRulesTests`: each of the fifteen definitions spawns alive, not helpless, with the MM's hit points and a Fortitude save computed without a Constitution penalty; a missing score takes no ability damage or drain;
+- `rules/undead-spawns-alive-ghast`, `-mummy`, `-allip` and `-wraith`, each fighting at least one full round.
+
+TEST BUDGET:
+- scenarios at seeds 1-5: `rules/specials-spawn-*`, `rules/*undead*`, `rules/*turn*`, `rules/*incorporeal*`, `rules/*drain*`, `rules/*ability-damage*`, `rules/*poison*`, `smoke/*`, and the new scenarios;
+- static: the new suite, `NpcSlotReuseTests`, and the suites that read NPC ability scores;
+- the three soaks, every moved seed classified. The undead rows of the baseline soak fought nothing before this step, so their outcomes are new: record the Victory, Defeat and Stalemate counts beside step 1's.
 
 ### 2. Flight as a movement mode (`b16-flight-mode`)
 
@@ -947,6 +977,7 @@ Batch 16 closes when there are 0 Fail, the static verdicts are OK, and every mov
 | Step | Who changes | baseline soak | caster soak | specials soak |
 |---|---|---|---|---|
 | 1 | nobody | equal | equal | baseline |
+| 1b | the fifteen undead and constructs stored with CON 0 (they now live and fight) | moves (ghoul, ghast, shadow, wraith, allip, mummy and vampire spawn rows) | moves where a row has one | groups 4 and 5 move (re-recorded as their baseline) |
 | 2 | fliers over ground effects; speed budgets | moves (stirges, bats, archons) | small moves | moves |
 | 3 | nobody (the token display only) | equal | equal | equal |
 | 4 | nobody in play (placed heights only) | equal | equal | equal |
