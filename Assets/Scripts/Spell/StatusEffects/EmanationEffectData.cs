@@ -102,12 +102,10 @@ public abstract class EmanationEffectData
         if (!center.HasValue)
             return false;
 
-        Vector2Int creaturePos = creature.GridPosition;
-        int dx = Mathf.Abs(center.Value.x - creaturePos.x);
-        int dy = Mathf.Abs(center.Value.y - creaturePos.y);
-
-        // Chebyshev distance for grid-based radius
-        int distance = Mathf.Max(dx, dy);
+        // Chebyshev distance for grid-based radius, from the center square (at the center creature's elevation) to the
+        // creature's anchor square, as before on the ground, with DR10's vertical term across heights (batch 16 step 4;
+        // the anchor and the count are SPL-355).
+        int distance = VerticalGeometry.AnchorToCellDistanceSquares(creature, center.Value, CenterCreature != null ? CenterCreature.ElevationFeet : 0, chebyshev: true);
         return distance <= RadiusSquares;
     }
 

@@ -6413,7 +6413,7 @@ public class CharacterController : MonoBehaviour
     /// per-attack terms (BaseAttackBonus step, SequenceModifier, AidAnotherBonus, MagicStoneBonus). The flurry of blows
     /// penalty (FlurryPenalty) is set here for every attack while the creature flurries (PHB p.40; CHR-003).
     /// Rules applied: ability is DEX for ranged attacks and Weapon Finesse, else STR (PHB p.134, p.102);
-    /// size (p.134); shooting into melee (p.140); prone (p.151); flanking (p.153); range increments (p.134);
+    /// size (p.134); shooting into melee (p.140); prone (p.151); higher ground (p.151, DR14); flanking (p.153); range increments (p.134);
     /// mounted ranged (applied whenever mounted; RAW p.157 only while the mount double-moves or runs, CMB-031);
     /// feats; morale and condition modifiers; non-proficiency.
     /// </summary>
@@ -6460,6 +6460,8 @@ public class CharacterController : MonoBehaviour
             DamageModePenalty = ResolveDamageModeAttackProfile(weapon).AttackPenalty,
             SolidFogPenalty = isMelee ? Stats.SolidFogMeleeAttackPenalty : 0,
             MagicStoneBonus = GetMagicStoneAttackBonus(weapon, isRanged),
+            // Higher ground (PHB p.151, R14; delegated RAW reading DR14, batch 16 step 4): 0 for two creatures on the ground.
+            HigherGroundBonus = isMelee ? VerticalGeometry.MeleeHigherGroundBonus(this, target) : 0,
             CritThreatMin = feats.CritThreatMin,
             CritMultiplier = critMultiplier
         };
@@ -10000,26 +10002,46 @@ public class CharacterController : MonoBehaviour
     {
         if (target == null) return int.MaxValue;
 
-        List<Vector2Int> mySquares = GetOccupiedSquares();
-        List<Vector2Int> targetSquares = target.GetOccupiedSquares();
-        int minDist = int.MaxValue;
-
-        for (int i = 0; i < mySquares.Count; i++)
-        {
-            for (int j = 0; j < targetSquares.Count; j++)
-            {
-                int distance = chebyshev
-                    ? SquareGridUtils.GetChebyshevDistance(mySquares[i], targetSquares[j])
-                    : SquareGridUtils.GetDistance(mySquares[i], targetSquares[j]);
-
-                if (distance < minDist)
-                    minDist = distance;
-            }
-        }
-
+        int minDist = SquareGridUtils.MinDistanceBetween(GetOccupiedSquares(), target.GetOccupiedSquares(), chebyshev);
         int horizontal = minDist == int.MaxValue ? 0 : minDist;
         // Batch 16 step 3 (DR10): the vertical term, 0 when both creatures are on the ground.
         return VerticalGeometry.CreatureDistanceSquares(this, target, horizontal, chebyshev);
+    }
+
+    /// <summary>
+    /// <see cref="GetMinimumDistanceToTarget"/> as if this creature stood with its anchor at <paramref name="anchor"/> (at its
+    /// current elevation): the nearest squares of the two spaces with DR10's vertical term (batch 16 step 4). The one
+    /// measure for a hypothetical position: a charge's end space, a 5-foot step, an approach square, the flanking test
+    /// (CombatUtils). With both creatures on the ground it is the old footprint count.
+    /// </summary>
+    public int GetMinimumDistanceToTargetFrom(Vector2Int anchor, CharacterController target, bool chebyshev = true)
+    {
+        if (target == null) return int.MaxValue;
+        int minDist = SquareGridUtils.MinDistanceBetween(GetOccupiedSquaresAt(anchor), target.GetOccupiedSquares(), chebyshev);
+        int horizontal = minDist == int.MaxValue ? 0 : minDist;
+        return VerticalGeometry.CreatureDistanceSquares(this, target, horizontal, chebyshev);
+    }
+
+    /// <summary>
+    /// The distance in squares from this creature's space to the one square <paramref name="cell"/> taken as a 5-ft cube whose
+    /// bottom is at <paramref name="cellElevationFeet"/> (an area's origin square, an object on the ground): the nearest
+    /// square's horizontal count with DR10's vertical term (batch 16 step 4). On the ground, the old footprint count.
+    /// </summary>
+    public int GetMinimumDistanceToCell(Vector2Int cell, int cellElevationFeet = 0, bool chebyshev = true)
+    {
+        return VerticalGeometry.SpaceDistanceSquares(GetOccupiedSquares(), ElevationFeet, VerticalGeometry.HeightFeet(this),
+            new[] { cell }, cellElevationFeet, VerticalGeometry.FeetPerSquare, chebyshev);
+    }
+
+    /// <summary>
+    /// The horizontal distance in squares from this creature's space to <paramref name="cell"/>, with no vertical term: for a
+    /// thing that fills its square from the floor to the ceiling (a wall square, PHB p.148 and R16 until batch 16 step 5
+    /// gives the wall spells their heights).
+    /// </summary>
+    public int GetMinimumHorizontalDistanceToCell(Vector2Int cell, bool chebyshev = true)
+    {
+        int d = SquareGridUtils.MinDistanceBetween(GetOccupiedSquares(), new[] { cell }, chebyshev);
+        return d == int.MaxValue ? (chebyshev ? SquareGridUtils.GetChebyshevDistance(GridPosition, cell) : SquareGridUtils.GetDistance(GridPosition, cell)) : d;
     }
 
     private bool IsTargetInWeaponRange(CharacterController target, ItemData weapon, bool useThrownRange)

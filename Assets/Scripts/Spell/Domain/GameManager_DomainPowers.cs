@@ -830,8 +830,9 @@ public partial class GameManager
             if (!IsPlantCreature(character))
                 continue;
 
-            int dist = Mathf.Max(Mathf.Abs(character.GridPosition.x - turnerPos.x),
-                                 Mathf.Abs(character.GridPosition.y - turnerPos.y));
+            // The turner's square to the creature's anchor square (Chebyshev, as before on the ground), with DR10's vertical
+            // term across heights (batch 16 step 4; the anchor and the count are SPL-355).
+            int dist = VerticalGeometry.AnchorToCellDistanceSquares(character, turnerPos, turner.ElevationFeet, chebyshev: true);
             if (dist <= rangeSquares)
                 result.Add(character);
         }
@@ -1021,8 +1022,9 @@ public partial class GameManager
             if (!IsElementalOfSubtype(character, elementalSubtype))
                 continue;
 
-            int dist = Mathf.Max(Mathf.Abs(character.GridPosition.x - turnerPos.x),
-                                 Mathf.Abs(character.GridPosition.y - turnerPos.y));
+            // The turner's square to the creature's anchor square (Chebyshev, as before on the ground), with DR10's vertical
+            // term across heights (batch 16 step 4; the anchor and the count are SPL-355).
+            int dist = VerticalGeometry.AnchorToCellDistanceSquares(character, turnerPos, turner.ElevationFeet, chebyshev: true);
             if (dist <= rangeSquares)
                 result.Add(character);
         }

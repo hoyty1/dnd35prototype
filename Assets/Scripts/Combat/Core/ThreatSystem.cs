@@ -77,8 +77,10 @@ public static class ThreatSystem
     // ========================================================================
 
     /// <summary>
-    /// Get all squares threatened by a character based on their reach.
-    /// Default reach for Medium creatures = 1 square = 8 adjacent squares.
+    /// Get all squares threatened by a character based on their reach, for a Medium space on the ground (the band a
+    /// walker stands in; batch 16 step 4: a threatener on the ground threatens exactly the squares it always did, one in
+    /// the air the squares it reaches down to). Callers that know who stands in the square ask
+    /// <see cref="GetThreatenedSquaresAgainst"/>.
     /// </summary>
     /// <param name="character">The threatening character.</param>
     /// <returns>Set of grid coordinates that this character threatens.</returns>
@@ -91,6 +93,41 @@ public static class ThreatSystem
     /// candidate target on every decision, and a Console line each time would cost decision time.
     /// </summary>
     public static HashSet<Vector2Int> GetThreatenedSquares(CharacterController character, bool log)
+        => GetThreatenedSquaresAtGap(character, VerticalGeometry.VerticalGapToBandSquares(character, 0, VerticalGeometry.GroundBandHeightFeet), log);
+
+    /// <summary>
+    /// The squares <paramref name="character"/> threatens for a creature of <paramref name="mover"/>'s size at
+    /// <paramref name="mover"/>'s elevation (batch 16 step 4, DR10): threat at the mover's height. Every query that names the
+    /// creature in the square reads this one (<see cref="IsSquareThreatened"/>, <see cref="GetThreateningEnemies"/>,
+    /// <see cref="GetSquaresThreatenedByEnemies"/>, <see cref="CrawlArrivalThreateners"/>, the knowledge facts), so a flier
+    /// above a ground creature's reach is not threatened by it, for PCs and NPCs alike. Both on the ground, it is
+    /// <see cref="GetThreatenedSquares(CharacterController, bool)"/>.
+    /// </summary>
+    public static HashSet<Vector2Int> GetThreatenedSquaresAgainst(CharacterController character, CharacterController mover, bool log = false)
+    {
+        if (mover == null)
+            return GetThreatenedSquares(character, log);
+        return GetThreatenedSquaresAtGap(character, VerticalGeometry.VerticalGapSquares(character, mover), log);
+    }
+
+    /// <summary>
+    /// The squares <paramref name="character"/> threatens for a space <paramref name="heightFeet"/> tall whose bottom is at
+    /// <paramref name="bottomFeet"/> (a mover's height along its path, batch 16 step 4).
+    /// </summary>
+    public static HashSet<Vector2Int> GetThreatenedSquaresAt(CharacterController character, int bottomFeet, float heightFeet, bool log = false)
+        => GetThreatenedSquaresAtGap(character, VerticalGeometry.VerticalGapToBandSquares(character, bottomFeet, heightFeet), log);
+
+    /// <summary>
+    /// The threat core: the squares <paramref name="character"/> threatens for a space whose vertical distance from its own
+    /// is <paramref name="verticalGapSquares"/> (DR10's V; 0 when they overlap in height). A square is threatened when the
+    /// three-dimensional count from a square of the threatener's space (<see cref="VerticalGeometry.Combine"/>: the larger of
+    /// the horizontal count and V up to 2 squares, the 5-10-5 count beyond across a height; delegated RAW reading DR10, GRID-008's
+    /// vertical half fixed in batch 16 step 4, its horizontal half open) lies in
+    /// its melee reach band (<see cref="CharacterController.GetMeleeMinAttackDistance"/> to
+    /// <see cref="CharacterController.GetMeleeMaxAttackDistance"/>), the band <see cref="CharacterController.CanMeleeAttackDistance"/>
+    /// tests for an attack. With V = 0 the rings and the own-square rule are exactly the ground rules.
+    /// </summary>
+    public static HashSet<Vector2Int> GetThreatenedSquaresAtGap(CharacterController character, int verticalGapSquares, bool log)
     {
         var threatened = new HashSet<Vector2Int>();
         if (character == null || character.Stats == null || character.Stats.IsDead) return threatened;
@@ -124,9 +161,15 @@ public static class ThreatSystem
         int minThreatDistance = character.GetMeleeMinAttackDistance();
         int maxThreatDistance = character.GetMeleeMaxAttackDistance();
         List<Vector2Int> occupiedSquares = character.GetOccupiedSquares();
+        int v = Mathf.Max(0, verticalGapSquares);
+        if (v > maxThreatDistance)
+        {
+            if (log) Debug.Log($"[ThreatSystem] {character.Stats.CharacterName} threatens 0 squares at a vertical distance of {v} (reach {maxThreatDistance})");
+            return threatened;
+        }
 
         // Threat ring(s) are measured with Chebyshev distance (diagonals = 1)
-        // from every square occupied by the creature footprint.
+        // from every square occupied by the creature footprint; across heights the count is DR10's (batch 16 step 4).
         for (int i = 0; i < occupiedSquares.Count; i++)
         {
             Vector2Int origin = occupiedSquares[i];
@@ -135,7 +178,7 @@ public static class ThreatSystem
                 for (int dy = -maxThreatDistance; dy <= maxThreatDistance; dy++)
                 {
                     Vector2Int target = new Vector2Int(origin.x + dx, origin.y + dy);
-                    int distance = SquareGridUtils.GetChebyshevDistance(origin, target);
+                    int distance = VerticalGeometry.Combine(SquareGridUtils.GetChebyshevDistance(origin, target), v, chebyshev: true);
                     if (distance >= minThreatDistance && distance <= maxThreatDistance)
                         threatened.Add(target);
                 }
@@ -147,8 +190,11 @@ public static class ThreatSystem
         // CMB-089) is threatened, and leaving it provokes. Owner ruling 2026-10-08 (CMB-131). The same test as
         // CharacterController.CanMeleeAttackDistance(0): only with a weapon that can attack an adjacent foe, not
         // a reach weapon (PHB p.113). A swarm does not threaten creatures in its square (MM p.316; its other
-        // threat is CMB-123).
-        bool threatensOwnSquares = minThreatDistance <= 1 && !character.Stats.IsSwarm;
+        // threat is CMB-123). Above or below the threatener's space (V > 0), its own squares are at distance V like
+        // any other square (batch 16 step 4, DR10).
+        bool threatensOwnSquares = v == 0
+            ? minThreatDistance <= 1 && !character.Stats.IsSwarm
+            : v >= minThreatDistance && v <= maxThreatDistance && !character.Stats.IsSwarm;
         for (int i = 0; i < occupiedSquares.Count; i++)
         {
             if (threatensOwnSquares)
@@ -158,7 +204,8 @@ public static class ThreatSystem
         }
 
         Vector2Int basePos = character.GridPosition;
-        if (log) Debug.Log($"[ThreatSystem] {character.Stats.CharacterName} threatens {threatened.Count} squares from footprint base ({basePos.x},{basePos.y}) at Chebyshev distances {minThreatDistance}-{maxThreatDistance} (melee weapon equipped)");
+        if (log) Debug.Log($"[ThreatSystem] {character.Stats.CharacterName} threatens {threatened.Count} squares from footprint base ({basePos.x},{basePos.y}) at Chebyshev distances {minThreatDistance}-{maxThreatDistance} (melee weapon equipped)"
+            + (v > 0 ? $" at a vertical distance of {v}" : string.Empty));
         return threatened;
     }
 
@@ -186,7 +233,8 @@ public static class ThreatSystem
             if (character.Stats == null || character.Stats.IsDead) continue;
             if (character.Team == mover.Team) continue; // Same team
 
-            if (GetThreatenedSquares(character).Contains(square))
+            // Threat at the mover's height (batch 16 step 4, DR10).
+            if (GetThreatenedSquaresAgainst(character, mover, log: true).Contains(square))
                 return true;
         }
         return false;
@@ -219,7 +267,8 @@ public static class ThreatSystem
             if (character.Stats == null || character.Stats.IsDead) continue;
             if (character.Team == mover.Team) continue;
 
-            if (GetThreatenedSquares(character).Contains(square) && seenThreateners.Add(character))
+            // Threat at the mover's height (batch 16 step 4, DR10).
+            if (GetThreatenedSquaresAgainst(character, mover, log: true).Contains(square) && seenThreateners.Add(character))
             {
                 // Resilient Sphere blocks threat across the barrier
                 if (ResilientSphereAreaEffect.DoesSphereBlockInteraction(character, mover))
@@ -424,7 +473,7 @@ public static class ThreatSystem
             if (character.Stats.IsDead) continue;
             if (character.Team == mover.Team) continue;
 
-            threatened.UnionWith(GetThreatenedSquares(character));
+            threatened.UnionWith(GetThreatenedSquaresAgainst(character, mover, log: true));
         }
 
         return threatened;
@@ -461,13 +510,18 @@ public static class ThreatSystem
     /// <paramref name="excludedThreateners"/> get no AoO from this movement: the creatures in the same grapple as a
     /// grappler that moves with the grapple, or the former grapple opponent of an escaper moving away (owner
     /// interpretation 2026-10-11, CMB-152).
+    /// Heights (batch 16 step 4, DR10): a vacated square provokes only from an enemy that threatens it at the height the
+    /// mover held there (<see cref="GetThreatenedSquaresAt"/>). <paramref name="pathElevationsFeet"/> gives the mover's
+    /// elevation at each path square (index-parallel to <paramref name="path"/>); null means the mover keeps its current
+    /// elevation along the whole path (every move until batch 16 step 7 lets a mover climb or dive). The starting square
+    /// is at the mover's current elevation.
     /// </summary>
     /// <param name="mover">The character moving.</param>
     /// <param name="path">The movement path (list of squares, NOT including the starting square).</param>
     /// <param name="allCharacters">All characters in combat.</param>
     /// <returns>List of AoOs that would be provoked.</returns>
     public static List<AoOThreatInfo> AnalyzePathForAoOs(CharacterController mover, List<Vector2Int> path, List<CharacterController> allCharacters, bool suppressFirstSquareAoO = false,
-        ICollection<CharacterController> excludedThreateners = null)
+        ICollection<CharacterController> excludedThreateners = null, IList<int> pathElevationsFeet = null)
     {
         var provokedAoOs = new List<AoOThreatInfo>();
         if (mover == null || mover.Stats == null) return provokedAoOs;
@@ -477,8 +531,9 @@ public static class ThreatSystem
         // Enemies already listed on this path (one opportunity each, PHB p.138).
         var enemyAoOUsedThisMovement = new Dictionary<CharacterController, int>();
 
-        // Build threatened squares for each enemy
-        var enemyThreats = new Dictionary<CharacterController, HashSet<Vector2Int>>();
+        // Each enemy, with its threatened squares by the mover's vertical distance from it (batch 16 step 4, DR10).
+        var enemyThreats = new Dictionary<CharacterController, Dictionary<int, HashSet<Vector2Int>>>();
+        float moverHeightFeet = VerticalGeometry.HeightFeet(mover);
         foreach (var character in allCharacters)
         {
             if (character == mover) continue;
@@ -493,12 +548,13 @@ public static class ThreatSystem
             // A charmed creature makes no AoO against its charmer (PHB p.209; D14).
             if (CharmRules.RefusesToHarm(character, mover)) continue;
 
-            enemyThreats[character] = GetThreatenedSquares(character);
+            enemyThreats[character] = new Dictionary<int, HashSet<Vector2Int>>();
             enemyAoOUsedThisMovement[character] = 0;
         }
 
-        // The mover starts at their current base position.
+        // The mover starts at their current base position and elevation.
         Vector2Int previousBaseSquare = mover.GridPosition;
+        int previousElevationFeet = mover.ElevationFeet;
 
         // Withdraw (PHB p.143, DMG p.29): the whole starting space is "the square you start out in". It is not
         // threatened by any opponent the mover can see, for the whole withdraw, so vacating any of its squares at
@@ -531,7 +587,13 @@ public static class ThreatSystem
             foreach (var kvp in enemyThreats)
             {
                 var enemy = kvp.Key;
-                var threatenedSquares = kvp.Value;
+                // The squares it threatens at the height the mover held in the squares it leaves.
+                int gap = VerticalGeometry.VerticalGapToBandSquares(enemy, previousElevationFeet, moverHeightFeet);
+                if (!kvp.Value.TryGetValue(gap, out HashSet<Vector2Int> threatenedSquares))
+                {
+                    threatenedSquares = GetThreatenedSquaresAtGap(enemy, gap, log: true);
+                    kvp.Value[gap] = threatenedSquares;
+                }
 
                 bool exemptStartSpace = false;
                 if (withdrawStartSpace != null)
@@ -580,6 +642,8 @@ public static class ThreatSystem
             }
 
             previousBaseSquare = currentBaseSquare;
+            if (pathElevationsFeet != null && i < pathElevationsFeet.Count)
+                previousElevationFeet = pathElevationsFeet[i];
         }
 
         if (provokedAoOs.Count > 0)
@@ -619,7 +683,8 @@ public static class ThreatSystem
             if (enemy.Stats.MaxAttacksOfOpportunity - enemy.Stats.AttacksOfOpportunityUsed <= 0) continue;
             if (ResilientSphereAreaEffect.DoesSphereBlockInteraction(enemy, mover)) continue;
 
-            HashSet<Vector2Int> threatened = GetThreatenedSquares(enemy);
+            // At the crawler's height (batch 16 step 4, DR10).
+            HashSet<Vector2Int> threatened = GetThreatenedSquaresAgainst(enemy, mover, log: true);
             for (int s = 0; s < occupied.Count; s++)
             {
                 if (threatened.Contains(occupied[s]))

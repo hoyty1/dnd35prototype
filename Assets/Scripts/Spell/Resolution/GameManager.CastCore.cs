@@ -499,7 +499,8 @@ public partial class GameManager
     /// The range test, one rule for every caster and path (batch 11 step 14, SPL-017): a single-target cast whose target
     /// lies beyond the spell's range at the cast's caster level (CasterLevelRules.InRange: a scroll's or wand's own
     /// caster level, else the casting class's, half for a paladin or ranger; at least 1 square; measured to the target's
-    /// nearest square, as the PC targeting highlight measures it) is refused. Null when the request passes. (An area's
+    /// nearest square with DR10's vertical term across heights, CasterLevelRules.DistanceToTarget, which the PC targeting
+    /// highlight also reads for a creature since batch 16 step 4) is refused. Null when the request passes. (An area's
     /// point of origin meets its own range test, <see cref="CheckAreaOriginLegality"/>.)
     /// </summary>
     private static CastOutcome CheckCastRangeLegality(SpellCastRequest req)

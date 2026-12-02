@@ -17,7 +17,8 @@ namespace Tests.Scenarios
     /// and "0 ft"; a Scripted eagle placed at 15 ft shows "FLY 15 ft"; an orc placed at 10 ft, which cannot fly, shows
     /// "10 ft"; a fighter on the ground shows nothing; an idle janni (MM p.116, land 30 ft., fly 20 ft.) placed at 10 ft
     /// shows "FLY 10 ft" (DR7 as amended 2026-12-02: aloft, a creature that can fly is flying, whatever its faster mode); the eagle measures DR10's three-dimensional distance to the fighter
-    /// (H 4, V 3: 4 by the Chebyshev count, 5 by the 5-10-5 rule).</item>
+    /// (H 4, V 3: 5 squares in both metrics; batch 16 step 4's review fixed GRID-008's vertical half, so the Chebyshev
+    /// metric takes the larger count across a height only up to 2 squares and the 5-10-5 count beyond).</item>
     /// <item>rules/elevation-badge-flier-ui: a Ui fighter given a fly speed of 60 ft. (good) and placed at 10 ft shows
     /// "FLY 10 ft"; in its turn it is raised to 15 ft through SetElevation, which marks the change
     /// (SpecialTrace.ElevationChange) and refreshes its live token at once; the PC panel's speed line names the fly speed,
@@ -212,7 +213,7 @@ namespace Tests.Scenarios
                     .Expect("The fighter on the ground shows nothing (DC7)", FactIs("hero", ""))
                     .Expect("DR7 amended: the janni (land 30 ft., fly 20 ft.) placed at 10 ft flies, FLY 10 ft (DMG p.20, MM p.116)", FactIs("janni", "FLY 10 ft"))
                     .Expect("DR10: V = 3 (a 5-ft gap is 2, a 10-ft gap 3)", FactIs("gap", 3))
-                    .Expect("DR10: 4 squares by the Chebyshev count, 5 by the 5-10-5 rule (H 4, V 3)", FactIs("distance", "4|5"));
+                    .Expect("DR10: 5 squares in both metrics (H 4, V 3; the Chebyshev metric beyond 2 squares across a height is 5-10-5, GRID-008)", FactIs("distance", "5|5"));
             }
 
             return b

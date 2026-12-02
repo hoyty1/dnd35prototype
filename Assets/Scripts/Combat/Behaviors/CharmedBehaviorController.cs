@@ -352,7 +352,8 @@ public sealed class CharmedBehaviorController
             if (!gameManager.IsEnemyTeamForAI(caster, candidate))
                 continue;
 
-            int distance = SquareGridUtils.GetDistance(actor.GridPosition, candidate.GridPosition);
+            // Anchor to anchor, with DR10's vertical term across heights (batch 16 step 4; 0 on the ground).
+            int distance = VerticalGeometry.AnchorDistanceSquares(actor, candidate);
             if (distance < bestDistance)
             {
                 bestDistance = distance;

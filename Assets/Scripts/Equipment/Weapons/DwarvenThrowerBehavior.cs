@@ -149,6 +149,8 @@ public class DwarvenThrowerBehavior : SpecificItemBehavior
     private bool IsTargetAdjacent(CharacterController target)
     {
         if (Wielder == null || target == null) return true; // Assume melee if unknown
-        return SquareGridUtils.IsAdjacent(Wielder.GridPosition, target.GridPosition);
+        // Adjacent across heights too (batch 16 step 4, DR10: a vertical gap of at most 1; 0 on the ground).
+        return SquareGridUtils.IsAdjacent(Wielder.GridPosition, target.GridPosition)
+            && VerticalGeometry.VerticalGapSquares(Wielder, target) <= 1;
     }
 }

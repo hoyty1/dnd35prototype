@@ -214,12 +214,12 @@ public partial class GameManager
         {
             if (c == null || c == caster || c.Stats == null || c.Stats.IsDead)
                 continue;
+            // The sphere rolls on the ground (PHB p.232): its square to the creature's nearest square, across heights
+            // (batch 16 step 4, DR10).
+            int nearest = c.GetMinimumDistanceToCell(sphere.GridPosition, 0, chebyshev: true);
             List<Vector2Int> squares = c.GetOccupiedSquares();
             if (squares == null || squares.Count == 0)
                 squares = new List<Vector2Int> { c.GridPosition };
-            int nearest = int.MaxValue;
-            for (int i = 0; i < squares.Count; i++)
-                nearest = Mathf.Min(nearest, Mathf.Max(Mathf.Abs(squares[i].x - sphere.GridPosition.x), Mathf.Abs(squares[i].y - sphere.GridPosition.y)));
             if (nearest > reach)
                 continue;
             if (!CheckRamTarget(caster, sphere, c).Ok)
@@ -788,7 +788,8 @@ public partial class GameManager
             return false;
 
         int maxRange = Mathf.Max(1, sphere.MaxRangeSquares);
-        int distance = SquareGridUtils.GetDistance(caster.GridPosition, sphere.GridPosition);
+        // The caster's square to the sphere's, on the ground (PHB p.232), across heights (batch 16 step 4, DR10).
+        int distance = VerticalGeometry.AnchorToCellDistanceSquares(caster, sphere.GridPosition, 0);
         return distance <= maxRange;
     }
 

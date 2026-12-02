@@ -1442,6 +1442,10 @@ public partial class GameManager
 
             int sqDist = SquareGridUtils.GetDistance(caster.GridPosition, cell.Coords);
             if (sqDist > range) continue;
+            // The cast core's own range test to the creature (CasterLevelRules.DistanceToTarget: its nearest square, with
+            // DR10's vertical term; batch 16 step 4), so a flier out of range above a square in range is not offered. On the
+            // ground it always holds here (the occupant's square is in range).
+            if (CasterLevelRules.DistanceToTarget(caster, cell.Occupant) > range) continue;
 
             bool validTarget = IsValidTargetForSpell(caster, cell.Occupant, spell);
 
@@ -3074,8 +3078,9 @@ public partial class GameManager
             if (hdCompare != 0)
                 return hdCompare;
 
-            int distA = SquareGridUtils.GetDistance(caster.GridPosition, a.GridPosition);
-            int distB = SquareGridUtils.GetDistance(caster.GridPosition, b.GridPosition);
+            // Anchor to anchor, with DR10's vertical term across heights (batch 16 step 4; 0 on the ground).
+            int distA = VerticalGeometry.AnchorDistanceSquares(caster, a);
+            int distB = VerticalGeometry.AnchorDistanceSquares(caster, b);
             return distA.CompareTo(distB);
         });
 
@@ -3917,10 +3922,9 @@ public partial class GameManager
                 continue;
             }
 
-            // Check distance (10 ft = 2 squares)
-            int distance = Mathf.Max(
-                Mathf.Abs(creature.GridPosition.x - paralyzedTarget.GridPosition.x),
-                Mathf.Abs(creature.GridPosition.y - paralyzedTarget.GridPosition.y));
+            // Check distance (10 ft = 2 squares): anchor to anchor (Chebyshev, as before on the ground), with DR10's vertical
+            // term across heights (batch 16 step 4; the anchor and the count are SPL-355).
+            int distance = VerticalGeometry.AnchorDistanceSquares(creature, paralyzedTarget, chebyshev: true);
 
             if (distance > ghoulEffect.StenchRadiusSquares) continue;
 

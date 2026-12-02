@@ -480,16 +480,14 @@ public partial class GameManager
     internal AttackIntent WallAttackIntent(CharacterController actor, ActorSource source)
         => source == ActorSource.Ui ? AttackIntent.ForUi(this, actor) : AttackIntent.ForAI(this, actor, null);
 
-    /// <summary>The distance in squares (Chebyshev) from the nearest square of <paramref name="actor"/>'s space to <paramref name="cell"/>, so a Large creature measures from its whole footprint.</summary>
+    /// <summary>
+    /// The distance in squares (Chebyshev) from the nearest square of <paramref name="actor"/>'s space to <paramref name="cell"/>, so a
+    /// Large creature measures from its whole footprint. Horizontal only: a wall square fills its square from the floor to the
+    /// ceiling (PHB p.148; R16) until batch 16 step 5 gives the wall spells their heights
+    /// (CharacterController.GetMinimumHorizontalDistanceToCell).
+    /// </summary>
     internal static int WallCellDistance(CharacterController actor, Vector2Int cell)
-    {
-        int best = int.MaxValue;
-        List<Vector2Int> squares = actor.GetOccupiedSquares();
-        if (squares != null)
-            foreach (Vector2Int sq in squares)
-                best = Mathf.Min(best, SquareGridUtils.ChebyshevDistance(sq, cell));
-        return best == int.MaxValue ? SquareGridUtils.ChebyshevDistance(actor.GridPosition, cell) : best;
-    }
+        => actor.GetMinimumHorizontalDistanceToCell(cell, chebyshev: true);
 
     /// <summary>
     /// Whether a weapon attack by <paramref name="actor"/> with <paramref name="weapon"/> (null: unarmed or natural) and

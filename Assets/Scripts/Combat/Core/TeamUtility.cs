@@ -130,7 +130,8 @@ public static class TeamUtility
             if (!IsEnemy(source, candidate))
                 continue;
 
-            int dist = SquareGridUtils.GetDistance(source.GridPosition, candidate.GridPosition);
+            // Anchor to anchor, with DR10's vertical term across heights (batch 16 step 4; 0 on the ground).
+            int dist = VerticalGeometry.AnchorDistanceSquares(source, candidate);
             if (dist < closestDist)
             {
                 closestDist = dist;

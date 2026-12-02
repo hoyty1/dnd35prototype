@@ -826,7 +826,10 @@ public partial class GameManager
                 if (ignoreUnconscious && candidate.IsUnconscious)
                     continue;
 
-                int distance = SquareGridUtils.GetDistance(stepCell, candidate.GridPosition);
+                // With DR10's vertical term across heights (batch 16 step 4; 0 on the ground), so the AI never steps to
+                // attack a creature above its reach (owner rule 2026-10-29).
+                int distance = VerticalGeometry.CreatureDistanceSquares(attacker, candidate,
+                    SquareGridUtils.GetDistance(stepCell, candidate.GridPosition), chebyshev: false);
                 if (!attacker.CanMeleeAttackDistance(distance, attacker.GetEquippedMainWeapon()))
                     continue;
 

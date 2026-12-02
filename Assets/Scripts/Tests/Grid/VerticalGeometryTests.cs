@@ -237,8 +237,10 @@ public static class VerticalGeometryTests
             Assert(ground.GetMinimumDistanceToTarget(flier, true) == 3 && ground.GetMinimumDistanceToTarget(flier, false) == 3,
                 "DR10: an adjacent flier at 15 ft is 3 squares away in both metrics (H 1, V 3)");
             flier.GridPosition = new Vector2Int(6, 5); // H: Chebyshev 3, 5-10-5 4
-            Assert(ground.GetMinimumDistanceToTarget(flier, true) == 3 && ground.GetMinimumDistanceToTarget(flier, false) == 5,
-                "DR10: H 3 by Chebyshev and 4 by 5-10-5, V 3: Chebyshev max(3, 3) = 3, 5-10-5 4 + 3/2 = 5");
+            // Batch 16 step 4 (GRID-008's vertical half): across a height the Chebyshev metric takes the larger count only up
+            // to 2 squares (the 10-ft reach exception, PHB p.137, p.149) and the 5-10-5 count beyond: 3 + 3/2 = 4.
+            Assert(ground.GetMinimumDistanceToTarget(flier, true) == 4 && ground.GetMinimumDistanceToTarget(flier, false) == 5,
+                "DR10: H 3 by Chebyshev and 4 by 5-10-5, V 3: the Chebyshev metric beyond 2 squares is 5-10-5 of (3, 3) = 4 (GRID-008), 5-10-5 4 + 3/2 = 5");
             flier.SetElevation(0, "test");
             Assert(ground.GetMinimumDistanceToTarget(flier, true) == 3 && ground.GetMinimumDistanceToTarget(flier, false) == 4,
                 "Back on the ground, the distance is the horizontal one again (3 and 4)");

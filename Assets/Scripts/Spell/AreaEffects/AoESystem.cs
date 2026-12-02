@@ -912,6 +912,19 @@ public static class AoESystem
         return dist <= rangeSquares;
     }
 
+    /// <summary>
+    /// <see cref="IsWithinCastingRange(Vector2Int, Vector2Int, int)"/> for a creature target (batch 16 step 4, DR10): the
+    /// caster's square to the target's nearest square, with the vertical term across heights
+    /// (<see cref="CasterLevelRules.DistanceToTarget"/>, the measure the cast core's range test uses). Two creatures on the
+    /// ground measure as the square overload does to the nearest square.
+    /// </summary>
+    public static bool IsWithinCastingRange(CharacterController caster, CharacterController target, int rangeSquares)
+    {
+        if (rangeSquares < 0) return true; // Self-range, always valid
+        if (caster == null || target == null) return false;
+        return CasterLevelRules.DistanceToTarget(caster, target) <= rangeSquares;
+    }
+
     // ================================================================
     //  Wall of Fire — arbitrary-origin line and ring cell computation
     //  (D&D 3.5e PHB p.298)

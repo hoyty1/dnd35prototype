@@ -150,8 +150,9 @@ public class AlignmentDetectionEffectData
             if (creature == null)
                 continue;
 
-            Vector2Int pos = creature.GridPosition;
-            int dist = Mathf.Max(Mathf.Abs(pos.x - casterPos.x), Mathf.Abs(pos.y - casterPos.y));
+            // The caster's square to the creature's anchor square (Chebyshev, as before on the ground), with DR10's vertical
+            // term across heights (batch 16 step 4; the anchor and the count are SPL-355).
+            int dist = VerticalGeometry.AnchorToCellDistanceSquares(creature, casterPos, Caster != null ? Caster.ElevationFeet : 0, chebyshev: true);
 
             if (dist > detectionRangeSquares)
                 continue;
@@ -166,7 +167,7 @@ public class AlignmentDetectionEffectData
                 CreatureName = creature.Stats.CharacterName,
                 AuraStrength = DetectedCreatureInfo.CalculateAuraStrength(hd),
                 HitDice = hd,
-                GridPosition = pos
+                GridPosition = creature.GridPosition
             });
         }
     }

@@ -199,20 +199,33 @@ public static class CasterLevelRules
 
     /// <summary>
     /// The distance in squares from <paramref name="caster"/>'s square to the nearest square <paramref name="target"/>
-    /// occupies: a spell reaches a creature when any of its squares is in range, the measure the PC targeting
-    /// highlight has always used (it lights every square of a large creature in range), now the NPC range test's too.
+    /// occupies: a spell reaches a creature when any of its squares is in range (the PC targeting highlight lights every
+    /// square of a large creature in range), the NPC range test's measure too. Across heights the vertical term of DR10 is
+    /// added (batch 16 step 4, VerticalGeometry.SpaceDistanceSquares; 0 for two creatures on the ground), so a spell's range
+    /// to a flier is its three-dimensional distance; the PC highlight (GameManager.SpellCasting's target pass) reads this
+    /// measure for each occupant, so it never offers a flier this test refuses.
     /// </summary>
     public static int DistanceToTarget(CharacterController caster, CharacterController target)
     {
         if (caster == null || target == null)
             return int.MaxValue;
+        return DistanceToTargetFrom(caster, caster.GridPosition, target);
+    }
+
+    /// <summary>
+    /// <see cref="DistanceToTarget"/> as if <paramref name="caster"/> stood at <paramref name="casterSquare"/> (at its current
+    /// elevation): the approach square of a touch spell (GameManager.CastDeciders), so the square the AI moves to is one
+    /// from which the range test passes, a flier's height included (batch 16 step 4).
+    /// </summary>
+    public static int DistanceToTargetFrom(CharacterController caster, Vector2Int casterSquare, CharacterController target)
+    {
+        if (caster == null || target == null)
+            return int.MaxValue;
         List<Vector2Int> squares = target.GetOccupiedSquares();
         if (squares == null || squares.Count == 0)
-            return SquareGridUtils.GetDistance(caster.GridPosition, target.GridPosition);
-        int best = int.MaxValue;
-        for (int i = 0; i < squares.Count; i++)
-            best = Mathf.Min(best, SquareGridUtils.GetDistance(caster.GridPosition, squares[i]));
-        return best;
+            squares = new List<Vector2Int> { target.GridPosition };
+        return VerticalGeometry.SpaceDistanceSquares(new[] { casterSquare }, caster.ElevationFeet, VerticalGeometry.HeightFeet(caster),
+            squares, target.ElevationFeet, VerticalGeometry.HeightFeet(target), chebyshev: false);
     }
 
     /// <summary>

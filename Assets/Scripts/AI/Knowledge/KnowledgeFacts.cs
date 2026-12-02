@@ -145,12 +145,15 @@ namespace DND35.AI.Knowledge
             => c != null && c.Stats != null && !ThreatSystem.IsMoverIncapacitated(c) && c.CanTakeActions() && c.CanAttack()
                && !c.IsHelplessLikeConditionState();
 
-        /// <summary>True when <paramref name="threatener"/> threatens a square of <paramref name="other"/>'s space (a Resilient Sphere between them blocks it).</summary>
+        /// <summary>
+        /// True when <paramref name="threatener"/> threatens a square of <paramref name="other"/>'s space at <paramref name="other"/>'s
+        /// height (ThreatSystem.GetThreatenedSquaresAgainst, batch 16 step 4; a Resilient Sphere between them blocks it).
+        /// </summary>
         public static bool ThreatensSpaceOf(CharacterController threatener, CharacterController other)
         {
             if (threatener == null || other == null || threatener == other || threatener.Stats == null || threatener.Stats.IsDead)
                 return false;
-            HashSet<Vector2Int> threatened = ThreatSystem.GetThreatenedSquares(threatener, log: false);
+            HashSet<Vector2Int> threatened = ThreatSystem.GetThreatenedSquaresAgainst(threatener, other, log: false);
             return ThreatensAnySquare(threatened, other) && !ResilientSphereAreaEffect.DoesSphereBlockInteraction(threatener, other);
         }
 
@@ -173,7 +176,9 @@ namespace DND35.AI.Knowledge
         {
             if (observer == null || subject == null || roster == null || subject.Stats == null || subject.Stats.IsDead)
                 return false;
-            HashSet<Vector2Int> threatened = null;
+            // The subject's threatened squares by the ally's vertical distance from it (batch 16 step 4, DR10): one set for
+            // every ally at the same distance, so allies on the ground share one.
+            Dictionary<int, HashSet<Vector2Int>> threatenedByGap = null;
             for (int i = 0; i < roster.Count; i++)
             {
                 CharacterController ally = roster[i];
@@ -181,8 +186,13 @@ namespace DND35.AI.Knowledge
                     continue;
                 if (!TeamUtility.IsAlly(observer, ally) || ally.Stats.CurrentHP * 10 >= ally.Stats.TotalMaxHP * 7)
                     continue;
-                if (threatened == null)
-                    threatened = ThreatSystem.GetThreatenedSquares(subject, log: false);
+                threatenedByGap ??= new Dictionary<int, HashSet<Vector2Int>>();
+                int gap = VerticalGeometry.VerticalGapSquares(subject, ally);
+                if (!threatenedByGap.TryGetValue(gap, out HashSet<Vector2Int> threatened))
+                {
+                    threatened = ThreatSystem.GetThreatenedSquaresAtGap(subject, gap, log: false);
+                    threatenedByGap[gap] = threatened;
+                }
                 if (ThreatensAnySquare(threatened, ally) && !ResilientSphereAreaEffect.DoesSphereBlockInteraction(subject, ally))
                     return true;
             }

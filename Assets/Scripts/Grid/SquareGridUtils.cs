@@ -176,6 +176,29 @@ public static class SquareGridUtils
     }
 
     /// <summary>
+    /// The horizontal distance in squares between the nearest squares of two sets (two creatures' spaces, or a space and
+    /// one square): the Chebyshev count when <paramref name="chebyshev"/> (adjacency, reach, threat), else the 5-10-5 count
+    /// (PHB p.147). <see cref="int.MaxValue"/> when either set is empty. One of the grid's distance primitives (batch 16
+    /// step 4; the 3D creature distance adds <see cref="VerticalGeometry"/>'s term to it).
+    /// </summary>
+    public static int MinDistanceBetween(System.Collections.Generic.IList<Vector2Int> a, System.Collections.Generic.IList<Vector2Int> b, bool chebyshev)
+    {
+        int best = int.MaxValue;
+        if (a == null || b == null)
+            return best;
+        for (int i = 0; i < a.Count; i++)
+        {
+            for (int j = 0; j < b.Count; j++)
+            {
+                int d = chebyshev ? GetChebyshevDistance(a[i], b[j]) : GetDistance(a[i], b[j]);
+                if (d < best)
+                    best = d;
+            }
+        }
+        return best;
+    }
+
+    /// <summary>
     /// Get the direction vector from one cell to an adjacent cell.
     /// Returns Vector2Int.zero if not adjacent.
     /// </summary>

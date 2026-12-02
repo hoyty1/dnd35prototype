@@ -433,7 +433,8 @@ public static class SpellTargetingService
     public static int GetDistanceSquares(CharacterController a, CharacterController b)
     {
         if (a == null || b == null) return int.MaxValue;
-        return SquareGridUtils.GetDistance(a.GridPosition, b.GridPosition);
+        // Anchor to anchor, with DR10's vertical term across heights (batch 16 step 4; 0 on the ground).
+        return VerticalGeometry.AnchorDistanceSquares(a, b);
     }
 
     /// <summary>

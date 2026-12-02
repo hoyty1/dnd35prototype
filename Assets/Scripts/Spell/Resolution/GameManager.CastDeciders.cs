@@ -277,7 +277,6 @@ public partial class GameManager
         if (moveRange <= 0)
             return null;
         int size = caster.GetVisualSquaresOccupied();
-        List<Vector2Int> targetSquares = target.GetOccupiedSquares();
         Vector2Int? best = null;
         float bestCost = float.MaxValue;
         int bestAoOs = int.MaxValue;
@@ -286,16 +285,9 @@ public partial class GameManager
         {
             if (cell == null || cell.Coords == caster.GridPosition)
                 continue;
-            int reach = int.MaxValue;
-            if (targetSquares != null && targetSquares.Count > 0)
-            {
-                for (int i = 0; i < targetSquares.Count; i++)
-                    reach = Mathf.Min(reach, SquareGridUtils.GetDistance(cell.Coords, targetSquares[i]));
-            }
-            else
-            {
-                reach = SquareGridUtils.GetDistance(cell.Coords, target.GridPosition);
-            }
+            // The cast core's own range measure from the square (the target's nearest square, with DR10's vertical term
+            // across heights; batch 16 step 4), so the AI never walks to a square from which the touch is refused.
+            int reach = CasterLevelRules.DistanceToTargetFrom(caster, cell.Coords, target);
             if (reach > 1)
                 continue;
             if (!Grid.CanPlaceCreature(cell.Coords, size, caster))

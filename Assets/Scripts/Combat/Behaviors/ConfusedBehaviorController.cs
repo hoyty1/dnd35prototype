@@ -290,7 +290,8 @@ public sealed class ConfusedBehaviorController
             if (excludeSelf && candidate == actor)
                 continue;
 
-            int dist = SquareGridUtils.GetDistance(actor.GridPosition, candidate.GridPosition);
+            // Anchor to anchor (GRID-030), with DR10's vertical term across heights (batch 16 step 4; 0 on the ground).
+            int dist = VerticalGeometry.AnchorDistanceSquares(actor, candidate);
             if (dist < bestDistance)
             {
                 bestDistance = dist;

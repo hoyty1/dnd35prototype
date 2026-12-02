@@ -213,8 +213,14 @@ namespace DND35.AI.Valuation
                 if (!CanAttack || subject == null || subject == Foe || !TargetNumbers.Alive(subject))
                     return ReachKind.None;
                 List<Vector2Int> squares = subject.GetOccupiedSquares();
+                // At the subject's height (batch 16 step 4, DR10): the ground set when the subject is as far above or below
+                // the foe as the ground is.
+                HashSet<Vector2Int> threatened = VerticalGeometry.VerticalGapSquares(Foe, subject)
+                        == VerticalGeometry.VerticalGapToBandSquares(Foe, 0, VerticalGeometry.GroundBandHeightFeet)
+                    ? _threatened
+                    : ThreatSystem.GetThreatenedSquaresAgainst(Foe, subject, log: false);
                 for (int i = 0; i < squares.Count; i++)
-                    if (ThreatensSquare(squares[i]))
+                    if (threatened != null && threatened.Contains(squares[i]))
                         return ReachKind.Threatens;
                 int distance = Foe.GetMinimumDistanceToTarget(subject, chebyshev: false);
                 if (_rangedSquares > 0 && distance <= _rangedSquares)

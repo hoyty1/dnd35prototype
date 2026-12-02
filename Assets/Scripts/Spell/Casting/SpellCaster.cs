@@ -1057,7 +1057,8 @@ public static class SpellCaster
             && casterController != null
             && targetController != null)
         {
-            int distanceSquares = SquareGridUtils.GetDistance(casterController.GridPosition, targetController.GridPosition);
+            // Anchor to anchor, with DR10's vertical term across heights (batch 16 step 4; 0 on the ground).
+            int distanceSquares = VerticalGeometry.AnchorDistanceSquares(casterController, targetController);
             int distanceFeet = Mathf.Max(0, distanceSquares * 5);
             terms.RangeIncrement = Mathf.Max(1, Mathf.CeilToInt(distanceFeet / 10f));
             if (terms.RangeIncrement > 5)

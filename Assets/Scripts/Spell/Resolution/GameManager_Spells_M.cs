@@ -62,7 +62,8 @@ public partial class GameManager
             // Must be within 30 ft (6 squares) of the primary target
             if (primaryTarget != null)
             {
-                int distSquares = SquareGridUtils.GetDistance(candidate.GridPosition, primaryTarget.GridPosition);
+                // Anchor to anchor, with DR10's vertical term across heights (batch 16 step 4; 0 on the ground).
+                int distSquares = VerticalGeometry.AnchorDistanceSquares(candidate, primaryTarget);
                 if (distSquares > 6) continue; // > 30 ft
             }
 

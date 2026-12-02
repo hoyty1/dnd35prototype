@@ -1338,10 +1338,12 @@ public partial class GameManager
             if (forBullRush)
             {
                 // A bull rush enters the defender's space, so the charge ends adjacent to it
-                // (PHB p.154), whatever the charger's reach.
-                if (!IsFootprintAdjacentToSquares(footprint, targetSquares))
+                // (PHB p.154), whatever the charger's reach; adjacent across heights too (batch 16 step 4, DR10).
+                if (charger.GetMinimumDistanceToTargetFrom(endpoint, target, chebyshev: true) != 1)
                     continue;
             }
+            // The end space must put the target in the charger's melee reach, measured in three dimensions from the end
+            // space at the charger's elevation (batch 16 step 4, DR10; the charge line keeps its height until step 7).
             else if (!CombatUtils.CanThreatenTargetFromPosition(charger, endpoint, target))
                 continue;
 
@@ -1356,26 +1358,6 @@ public partial class GameManager
 
             yield return endpoint;
         }
-    }
-
-    /// <summary>True when the nearest pair of squares is exactly one square apart (Chebyshev).</summary>
-    private static bool IsFootprintAdjacentToSquares(List<Vector2Int> moverSquares, List<Vector2Int> targetSquares)
-    {
-        if (moverSquares == null || targetSquares == null)
-            return false;
-
-        int minDistance = int.MaxValue;
-        for (int i = 0; i < moverSquares.Count; i++)
-        {
-            for (int j = 0; j < targetSquares.Count; j++)
-            {
-                int distance = SquareGridUtils.GetChebyshevDistance(moverSquares[i], targetSquares[j]);
-                if (distance < minDistance)
-                    minDistance = distance;
-            }
-        }
-
-        return minDistance == 1;
     }
 
     private static bool IsBetterChargeEndpoint(Vector2Int candidate, Vector2Int currentBest, Vector2Int targetPos)

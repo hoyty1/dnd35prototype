@@ -475,22 +475,11 @@ public static class SaveRules
                 continue;
             if (!TeamUtility.IsAlly(saver, paladin))
                 continue;
-            if (DistanceSquares(saver, paladin) <= 2) // 10 ft, diagonals counted 5-10-5 (PHB p.147)
+            // 10 ft, diagonals counted 5-10-5 (PHB p.147), between the nearest squares, across heights (batch 16 step 4, DR10).
+            if (saver.GetMinimumDistanceToTarget(paladin, chebyshev: false) <= 2)
                 return 4;
         }
         return 0;
-    }
-
-    /// <summary>The shortest grid distance in squares between any square of <paramref name="a"/> and of <paramref name="b"/>.</summary>
-    private static int DistanceSquares(CharacterController a, CharacterController b)
-    {
-        List<Vector2Int> aSquares = a.GetOccupiedSquares();
-        List<Vector2Int> bSquares = b.GetOccupiedSquares();
-        int best = int.MaxValue;
-        for (int i = 0; i < aSquares.Count; i++)
-            for (int j = 0; j < bSquares.Count; j++)
-                best = Mathf.Min(best, SquareGridUtils.GetDistance(aSquares[i], bSquares[j]));
-        return best;
     }
 
     private static void Add(ref int total, System.Text.StringBuilder parts, int bonus, string label)

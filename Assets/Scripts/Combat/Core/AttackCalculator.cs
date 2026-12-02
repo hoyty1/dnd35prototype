@@ -55,6 +55,11 @@ public struct AttackBonusBreakdown
     public int SolidFogPenalty;
     public int WondrousBowAttackBonus;
     public int MagicStoneBonus;
+    /// <summary>
+    /// +1 on a melee attack from higher ground (PHB p.151, R14): the bottom of the attacker's space is above the bottom of
+    /// its target's (delegated RAW reading DR14, batch 16 step 4; <see cref="VerticalGeometry.MeleeHigherGroundBonus"/>).
+    /// </summary>
+    public int HigherGroundBonus;
     /// <summary>A bonus for this one attack only, such as a template smite's attack bonus; listed under <see cref="SituationalLabel"/>.</summary>
     public int SituationalBonus;
     public string SituationalLabel;
@@ -69,7 +74,7 @@ public struct AttackBonusBreakdown
         + PronePenalty + FightingDefensivelyPenalty + ShootingIntoMeleePenalty
         + WeaponNonProficiencyPenalty + ArmorNonProficiencyPenalty + MoraleBonus + ConditionModifier
         + AidAnotherBonus + DamageModePenalty + SolidFogPenalty + WondrousBowAttackBonus + MagicStoneBonus
-        + SituationalBonus;
+        + HigherGroundBonus + SituationalBonus;
 
     /// <summary>BAB step + ability + size + sequence and flurry penalties: the figure shown in attack labels such as "Attack 2 (+6)".</summary>
     public int LabelBonus => BaseAttackBonus + SequenceModifier + FlurryPenalty + AbilityMod + SizeModifier;
@@ -122,6 +127,7 @@ public struct AttackBonusBreakdown
         result.AddAttackBuffDebuffModifier("Solid Fog", SolidFogPenalty);
         result.AddAttackBuffDebuffModifier("Bracers of Archery", WondrousBowAttackBonus);
         result.AddAttackBuffDebuffModifier("Magic Stone", MagicStoneBonus);
+        result.AddAttackBuffDebuffModifier("higher ground", HigherGroundBonus);
         if (SituationalBonus != 0)
             result.AddAttackBuffDebuffModifier(string.IsNullOrWhiteSpace(SituationalLabel) ? "situational" : SituationalLabel, SituationalBonus);
     }

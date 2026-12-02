@@ -109,12 +109,12 @@ public partial class GameManager
             }
         }
 
-        // Cap to 3, choose closest to caster (per PHB targeting rules)
-        Vector2Int casterCell = caster.GridPosition;
+        // Cap to 3, choose closest to caster (per PHB targeting rules): anchor to anchor (Chebyshev, as before on the
+        // ground), with DR10's vertical term across heights (batch 16 step 4; the anchor and the count are SPL-355).
         undeadCandidates.Sort((a, b) =>
         {
-            int da = Mathf.Max(Mathf.Abs(a.GridPosition.x - casterCell.x), Mathf.Abs(a.GridPosition.y - casterCell.y));
-            int db = Mathf.Max(Mathf.Abs(b.GridPosition.x - casterCell.x), Mathf.Abs(b.GridPosition.y - casterCell.y));
+            int da = VerticalGeometry.AnchorDistanceSquares(caster, a, chebyshev: true);
+            int db = VerticalGeometry.AnchorDistanceSquares(caster, b, chebyshev: true);
             return da.CompareTo(db);
         });
         int affectedCount = Mathf.Min(3, undeadCandidates.Count);
@@ -150,9 +150,8 @@ public partial class GameManager
             bool withinRange = true;
             for (int j = 0; j < chosen.Count; j++)
             {
-                int dist = Mathf.Max(
-                    Mathf.Abs(cand.GridPosition.x - chosen[j].GridPosition.x),
-                    Mathf.Abs(cand.GridPosition.y - chosen[j].GridPosition.y));
+                // Anchor to anchor (Chebyshev, as before on the ground), with DR10's vertical term (batch 16 step 4; SPL-355).
+                int dist = VerticalGeometry.AnchorDistanceSquares(cand, chosen[j], chebyshev: true);
                 if (dist > 6) // 30 ft = 6 squares
                 {
                     withinRange = false;

@@ -706,6 +706,9 @@ public class CombatFlowService : MonoBehaviour
             if (candidate.Stats == null || candidate.Stats.IsDead) continue;
             if (candidate.Team == attacker.Team) continue;
             if (!SquareGridUtils.IsAdjacent(attacker.GridPosition, candidate.GridPosition)) continue;
+            // Adjacent across heights too (batch 16 step 4, DR10: a vertical gap of at most 1; 0 on the ground), so a flier
+            // above the attacker's reach is not a Whirlwind target.
+            if (VerticalGeometry.VerticalGapSquares(attacker, candidate) > 1) continue;
             result.Add(candidate);
         }
         return result;

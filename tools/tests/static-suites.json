@@ -827,6 +827,28 @@
       "notes": "Batch 16 step 3 (b16-elevation-and-token, 2026-12-02; GRID-027, DR7, DR10): a space as tall as it is wide by size (PHB p.149 Table 8-4), elevations in 5-ft steps and never below 0, DR10's vertical gap (0 when the spaces overlap in height, else the gap / 5 + 1), the 5-10-5 combination and the Chebyshev count against the grid's diagonal rule, the plan's reach examples; in Play mode CharacterController.GetMinimumDistanceToTarget equal to the old footprint distance for every pair of squares on a 10-by-10 board (both metrics, Medium-Medium and Medium-Large), a placed height adding the vertical term, SetElevation normalized, marked (SpecialTrace.ElevationChange) and idempotent. The math runs in either mode; the controller checks need Play mode (CharacterController.Init needs Awake, TST-009). 294/294 in its first Play pass (20261202T115333Z-play)."
     },
     {
+      "type": "Tests.Grid.DistanceLintTests",
+      "needs": "either",
+      "skip": "",
+      "expectThrow": "",
+      "passed": 37,
+      "failed": 0,
+      "flakyFailures": 0,
+      "knownFailures": [],
+      "notes": "Batch 16 step 4 (b16-reach-and-threat-3d, 2026-12-02; finding F21, DR10): no hand-rolled distance math in rules code (Mathf.Abs(a.x - b.x), or a GetDistance/GetChebyshevDistance/IsAdjacent/Vector2(Int).Distance with a creature's GridPosition among its arguments, widened by the step's review) outside the grid's primitives, Tests/, UI/ and Editor/; the sites left (the AI's own estimates until step 8, the compulsion moves' 2D choices, moves and placements on the ground, cell targets and areas, the 2D adjacency prefilters followed by a height test, the spawn layout) are counted per file in DistanceLintTests.Allowed (76 sites in 37 files), a ratchet on textual forms that fails over or under the count. Reads the source files, so either mode. 23/23 in its first Play pass (20261202T125441Z-play), 37/37 after the review."
+    },
+    {
+      "type": "Tests.Grid.ReachThreat3DTests",
+      "needs": "play",
+      "skip": "",
+      "expectThrow": "",
+      "passed": 81,
+      "failed": 0,
+      "flakyFailures": 0,
+      "knownFailures": [],
+      "notes": "Batch 16 step 4 (b16-reach-and-threat-3d, 2026-12-02; GRID-027, DR10, DR14, DR15, R14): melee reach of a 5-ft and a 10-ft weapon against heights 0-20 ft (straight above included), the threatened squares at a height (by vertical gap, a Large space, a longspear's ring, a threatener aloft), the ground threat sets unchanged, AnalyzePathForAoOs by the mover's heights, flanking by DR15's opposite faces (above and below, above-and-west with east, straight above with beside, the same side, a Large flanker), GRID-008's vertical half, higher ground (+1 melee only), weapon and spell range by height, the new primitives equal to the old counts on the ground, and a Large creature's anchor measures (a Magic Circle's membership) unchanged on the ground (SPL-355). Play only (CharacterController.Init needs Awake, TST-009). 70/70 in its first Play pass (20261202T125441Z-play), 81/81 after the review."
+    },
+    {
       "type": "Tests.Grid.MovementLegalityTests",
       "needs": "play",
       "skip": "",

@@ -152,19 +152,15 @@ public partial class GameManager
     {
         if (turner == null || _activeTurnUndeadTrackers.Count == 0)
             return false;
-        List<Vector2Int> mine = turner.GetOccupiedSquares();
-        Vector2Int shift = cell - turner.GridPosition;
         foreach (var kvp in _activeTurnUndeadTrackers)
         {
             CharacterController undead = kvp.Key;
             if (undead == null || undead.Stats == null || undead.Stats.IsDead || kvp.Value == null || kvp.Value.Turner != turner
                 || !undead.HasCondition(CombatConditionType.Turned))
                 continue;
-            List<Vector2Int> theirs = undead.GetOccupiedSquares();
-            for (int i = 0; i < mine.Count; i++)
-                for (int j = 0; j < theirs.Count; j++)
-                    if (SquareGridUtils.GetChebyshevDistance(mine[i] + shift, theirs[j]) <= TurnUndeadFearBreakDistanceSquares)
-                        return true;
+            // The turner's space at the cell (its current elevation) to the undead's, across heights (batch 16 step 4, DR10).
+            if (turner.GetMinimumDistanceToTargetFrom(cell, undead, chebyshev: true) <= TurnUndeadFearBreakDistanceSquares)
+                return true;
         }
         return false;
     }

@@ -35,6 +35,105 @@ public static class CombatUtils
     }
 
     /// <summary>
+    /// Flanking across heights (batch 16 step 4; delegated RAW reading DR15, docs/systems/RULES_COVERAGE.md 4.1): PHB
+    /// p.153's line between the two flankers' centres must pass through opposite borders of the target's space, corners of
+    /// those borders included, read by analogy in three dimensions: each space is a box (its squares, its bottom at its
+    /// elevation, as tall as it is wide, DR7), and the line must enter the target's box through one face and leave it
+    /// through the opposite face (an edge or a corner counts for each face it lies on). A flanker of more than one square
+    /// flanks when any square it occupies counts (PHB p.153), here any 5-ft cube of its space. Applied literally, not with
+    /// the 2D test's 120-degree tolerance (CMB-231): a flier above and to the west of a target does not flank with an ally
+    /// to the east (the line enters through the top and leaves through the east face), one straight above flanks with one
+    /// straight below. Used only when a flanker's space is above or below the target's (IsAttackerFlankingFromPosition),
+    /// so on the ground the 2D test stands. Feet in, squares of 5 ft throughout.
+    /// </summary>
+    public static bool IsFlankingAcrossHeights(
+        IList<Vector2Int> flanker1Squares, float flanker1BottomFeet, float flanker1HeightFeet,
+        IList<Vector2Int> flanker2Squares, float flanker2BottomFeet, float flanker2HeightFeet,
+        IList<Vector2Int> targetSquares, float targetBottomFeet, float targetHeightFeet)
+    {
+        if (flanker1Squares == null || flanker2Squares == null || targetSquares == null || targetSquares.Count == 0
+            || flanker1Squares.Count == 0 || flanker2Squares.Count == 0)
+            return false;
+
+        const float sq = VerticalGeometry.FeetPerSquare;
+        Vector3 boxMin = new Vector3(float.MaxValue, float.MaxValue, targetBottomFeet / sq);
+        Vector3 boxMax = new Vector3(float.MinValue, float.MinValue, (targetBottomFeet + Mathf.Max(0f, targetHeightFeet)) / sq);
+        for (int i = 0; i < targetSquares.Count; i++)
+        {
+            boxMin.x = Mathf.Min(boxMin.x, targetSquares[i].x);
+            boxMin.y = Mathf.Min(boxMin.y, targetSquares[i].y);
+            boxMax.x = Mathf.Max(boxMax.x, targetSquares[i].x + 1);
+            boxMax.y = Mathf.Max(boxMax.y, targetSquares[i].y + 1);
+        }
+
+        List<Vector3> centres1 = CubeCentres(flanker1Squares, flanker1BottomFeet, flanker1HeightFeet);
+        List<Vector3> centres2 = CubeCentres(flanker2Squares, flanker2BottomFeet, flanker2HeightFeet);
+        for (int i = 0; i < centres1.Count; i++)
+            for (int j = 0; j < centres2.Count; j++)
+                if (LinePassesOppositeFaces(centres1[i], centres2[j], boxMin, boxMax))
+                    return true;
+        return false;
+    }
+
+    /// <summary>The centres, in squares, of the 5-ft cubes of a space (its height split into whole layers, at least one).</summary>
+    private static List<Vector3> CubeCentres(IList<Vector2Int> squares, float bottomFeet, float heightFeet)
+    {
+        const float sq = VerticalGeometry.FeetPerSquare;
+        float height = Mathf.Max(0.01f, heightFeet);
+        int layers = Mathf.Max(1, Mathf.CeilToInt(height / sq - 1e-4f));
+        float layerHeight = height / layers;
+        var centres = new List<Vector3>(squares.Count * layers);
+        for (int i = 0; i < squares.Count; i++)
+            for (int k = 0; k < layers; k++)
+                centres.Add(new Vector3(squares[i].x + 0.5f, squares[i].y + 0.5f, (bottomFeet + layerHeight * (k + 0.5f)) / sq));
+        return centres;
+    }
+
+    /// <summary>
+    /// Whether the segment from <paramref name="a"/> to <paramref name="b"/> enters the box through one face and leaves it
+    /// through the opposite face (slab clipping; a face whose plane the segment crosses exactly at the entry or exit point
+    /// counts, so an edge or a corner counts for each face it lies on, PHB p.153). Both ends must be outside the box.
+    /// </summary>
+    private static bool LinePassesOppositeFaces(Vector3 a, Vector3 b, Vector3 boxMin, Vector3 boxMax)
+    {
+        const float eps = 1e-4f;
+        Vector3 d = b - a;
+        float tEnter = 0f, tExit = 1f;
+        float[] near = new float[3];
+        float[] far = new float[3];
+        bool[] crosses = new bool[3];
+        for (int axis = 0; axis < 3; axis++)
+        {
+            float origin = a[axis], dir = d[axis], lo = boxMin[axis], hi = boxMax[axis];
+            if (Mathf.Abs(dir) < eps)
+            {
+                if (origin < lo - eps || origin > hi + eps)
+                    return false; // parallel to this slab and outside it: the line misses the box
+                continue;
+            }
+            float t1 = (lo - origin) / dir;
+            float t2 = (hi - origin) / dir;
+            near[axis] = Mathf.Min(t1, t2);
+            far[axis] = Mathf.Max(t1, t2);
+            crosses[axis] = true;
+            tEnter = Mathf.Max(tEnter, near[axis]);
+            tExit = Mathf.Min(tExit, far[axis]);
+        }
+        // Both centres outside the box, and the segment meets it.
+        if (tEnter <= eps || tExit >= 1f - eps || tEnter > tExit + eps)
+            return false;
+        for (int axis = 0; axis < 3; axis++)
+        {
+            if (!crosses[axis])
+                continue;
+            // The entry face and the exit face on the same axis are on opposite sides of the box.
+            if (Mathf.Abs(near[axis] - tEnter) <= eps && Mathf.Abs(far[axis] - tExit) <= eps)
+                return true;
+        }
+        return false;
+    }
+
+    /// <summary>
     /// True if attacker and ally are on the same team.
     /// </summary>
     public static bool AreAllies(CharacterController attacker, CharacterController ally)
@@ -62,20 +161,9 @@ public static class CombatUtils
         // D&D 3.5: ranged-only wielders do not threaten for flanking/AoO.
         if (!attacker.HasMeleeWeaponEquipped()) return false;
 
-        List<Vector2Int> attackerSquares = attacker.GetOccupiedSquaresAt(attackerPos);
-        List<Vector2Int> targetSquares = target.GetOccupiedSquares();
-
-        int minDistance = int.MaxValue;
-        for (int i = 0; i < attackerSquares.Count; i++)
-        {
-            for (int j = 0; j < targetSquares.Count; j++)
-            {
-                int distance = SquareGridUtils.GetChebyshevDistance(attackerSquares[i], targetSquares[j]);
-                if (distance < minDistance)
-                    minDistance = distance;
-            }
-        }
-
+        // The nearest squares of the two spaces with the vertical term (batch 16 step 4, DR10): from the given square at
+        // the attacker's current elevation.
+        int minDistance = attacker.GetMinimumDistanceToTargetFrom(attackerPos, target, chebyshev: true);
         if (minDistance == int.MaxValue)
             return false;
 
@@ -120,8 +208,11 @@ public static class CombatUtils
 
         // A creature inside the target's space threatens it (PHB p.149, CMB-131) but cannot flank it: the line
         // between the flankers' centers must pass through opposite borders of the target's space (PHB p.153).
+        // Above or below the target's space (batch 16 step 4), a creature in the same squares is outside that space.
         List<Vector2Int> targetSquares = target.GetOccupiedSquares();
-        if (SharesAnySquare(attacker.GetOccupiedSquaresAt(attackerPosition), targetSquares))
+        List<Vector2Int> attackerSquares = attacker.GetOccupiedSquaresAt(attackerPosition);
+        int attackerUp = VerticalGeometry.VerticalGapSquares(attacker, target);
+        if (attackerUp == 0 && SharesAnySquare(attackerSquares, targetSquares))
             return false;
 
         foreach (var ally in potentialAllies)
@@ -130,9 +221,18 @@ public static class CombatUtils
             if (ally == attacker || ally == target) continue;
             if (!AreAllies(attacker, ally)) continue;
             if (!IsThreateningTarget(ally, target)) continue;
-            if (SharesAnySquare(ally.GetOccupiedSquares(), targetSquares)) continue;
+            int allyUp = VerticalGeometry.VerticalGapSquares(ally, target);
+            if (allyUp == 0 && SharesAnySquare(ally.GetOccupiedSquares(), targetSquares)) continue;
 
-            if (IsFlanking(attackerPosition, ally.GridPosition, target.GridPosition))
+            // Both at the target's height: the 2D test (CMB-231's tolerance stays a ground matter). Either one above or
+            // below the target's space: DR15's opposite faces, literally (batch 16 step 4).
+            bool flanks = attackerUp == 0 && allyUp == 0
+                ? IsFlanking(attackerPosition, ally.GridPosition, target.GridPosition)
+                : IsFlankingAcrossHeights(
+                    attackerSquares, attacker.ElevationFeet, VerticalGeometry.HeightFeet(attacker),
+                    ally.GetOccupiedSquares(), ally.ElevationFeet, VerticalGeometry.HeightFeet(ally),
+                    targetSquares, target.ElevationFeet, VerticalGeometry.HeightFeet(target));
+            if (flanks)
             {
                 flankingPartner = ally;
                 return true;

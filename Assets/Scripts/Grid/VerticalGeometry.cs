@@ -14,9 +14,10 @@ using UnityEngine;
 /// count between the nearest squares of the two spaces; V is 0 when the spaces overlap in height, else the gap in feet
 /// divided by 5 (rounded down) plus 1, so spaces stacked one on another are adjacent; the distance is the larger of H and
 /// V plus half the smaller, rounded down (the 5-10-5 rule again). The Chebyshev count (adjacency and melee reach) takes
-/// the larger of H and V. RAW backs that count only for reach up to 10 ft (2 squares: the reach exception of PHB p.137,
-/// Reach Weapons, and p.149, Big and Little Creatures); for reach of 3 or more squares it over-reaches vertically as the
-/// grid's count does horizontally (GRID-008, to be fixed with batch 16 step 4's reach work). With V = 0 both are today's
+/// the larger of H and V only up to 2 squares, the reach exception of PHB p.137 (Reach Weapons) and p.149 (Big and Little
+/// Creatures) that RAW gives 10-ft reach alone; beyond 2 squares across a height it is the 5-10-5 count (batch 16 step 4,
+/// <see cref="Combine"/>: GRID-008's vertical half). The horizontal count H itself still over-reaches on a diagonal for
+/// reach of 3 or more squares (GRID-008, left for a step that may change play on the ground). With V = 0 both are today's
 /// distance exactly, so a creature on the ground measures as before.</item>
 /// <item>Long creatures (PHB p.149 Table 8-4's horse, bulette) are cubes too (DR7; the alternative, one size category
 /// shorter, was weighed and rejected, RULES_COVERAGE 4.1).</item>
@@ -93,6 +94,85 @@ public static class VerticalGeometry
         return VerticalGapSquares(a.ElevationFeet, HeightFeet(a), b.ElevationFeet, HeightFeet(b));
     }
 
+    /// <summary>The height in feet of a Medium space (PHB p.149), the band a square on the ground is threatened in when no mover is named.</summary>
+    public const float GroundBandHeightFeet = 5f;
+
+    /// <summary>
+    /// DR10's V between <paramref name="creature"/>'s space and a space <paramref name="heightFeet"/> tall whose bottom is at
+    /// <paramref name="bottomFeet"/> (0 when the creature is missing).
+    /// </summary>
+    public static int VerticalGapToBandSquares(CharacterController creature, int bottomFeet, float heightFeet)
+    {
+        if (creature == null)
+            return 0;
+        return VerticalGapSquares(creature.ElevationFeet, HeightFeet(creature), bottomFeet, heightFeet);
+    }
+
+    /// <summary>
+    /// The distance in squares between a space (<paramref name="squares"/>, its bottom at <paramref name="bottomFeet"/>,
+    /// <paramref name="heightFeet"/> tall) and another (<paramref name="otherSquares"/>, <paramref name="otherBottomFeet"/>,
+    /// <paramref name="otherHeightFeet"/>): the nearest squares' horizontal count (<see cref="SquareGridUtils.MinDistanceBetween"/>)
+    /// with DR10's vertical term, in the caller's metric. The one space-to-space primitive (batch 16 step 4) for a creature
+    /// at a position it does not hold and for a cell (an area origin, a point at a height): with both bottoms at 0 it is the
+    /// horizontal count unchanged.
+    /// </summary>
+    public static int SpaceDistanceSquares(System.Collections.Generic.IList<Vector2Int> squares, int bottomFeet, float heightFeet,
+        System.Collections.Generic.IList<Vector2Int> otherSquares, int otherBottomFeet, float otherHeightFeet, bool chebyshev)
+    {
+        int horizontal = SquareGridUtils.MinDistanceBetween(squares, otherSquares, chebyshev);
+        if (horizontal == int.MaxValue)
+            horizontal = 0;
+        if (bottomFeet == 0 && otherBottomFeet == 0)
+            return horizontal;
+        return Combine(horizontal, VerticalGapSquares(bottomFeet, heightFeet, otherBottomFeet, otherHeightFeet), chebyshev);
+    }
+
+    /// <summary>
+    /// The distance in squares from <paramref name="a"/>'s anchor square to <paramref name="b"/>'s, with DR10's vertical term
+    /// between their spaces (batch 16 step 4). The primitive for the older rules sites that measure anchor to anchor (a
+    /// counterspeller's range, a mass spell's 30 ft, the nearest enemy): on the ground it is
+    /// <see cref="SquareGridUtils.GetDistance"/> (or the Chebyshev count) of the two anchors, unchanged. A site that should
+    /// measure between the nearest squares of two spaces reads CharacterController.GetMinimumDistanceToTarget instead.
+    /// </summary>
+    public static int AnchorDistanceSquares(CharacterController a, CharacterController b, bool chebyshev = false)
+    {
+        if (a == null || b == null)
+            return int.MaxValue;
+        int horizontal = chebyshev ? SquareGridUtils.GetChebyshevDistance(a.GridPosition, b.GridPosition) : SquareGridUtils.GetDistance(a.GridPosition, b.GridPosition);
+        return CreatureDistanceSquares(a, b, horizontal, chebyshev);
+    }
+
+    /// <summary>
+    /// The distance in squares from <paramref name="a"/>'s anchor square to <paramref name="cell"/> taken as a 5-ft cube whose
+    /// bottom is at <paramref name="cellElevationFeet"/> (an object on the ground, an effect's square), with DR10's vertical
+    /// term (batch 16 step 4); on the ground, the anchor's count unchanged.
+    /// </summary>
+    public static int AnchorToCellDistanceSquares(CharacterController a, Vector2Int cell, int cellElevationFeet = 0, bool chebyshev = false)
+    {
+        if (a == null)
+            return int.MaxValue;
+        return SpaceDistanceSquares(new[] { a.GridPosition }, a.ElevationFeet, HeightFeet(a), new[] { cell }, cellElevationFeet, FeetPerSquare, chebyshev);
+    }
+
+    /// <summary>The higher-ground bonus on melee attack rolls (PHB p.151, R14).</summary>
+    public const int HigherGroundMeleeBonus = 1;
+
+    /// <summary>
+    /// Delegated RAW reading DR14 (batch 16 step 4, docs/systems/RULES_COVERAGE.md 4.1): <paramref name="attacker"/> is on
+    /// higher ground against <paramref name="target"/> when the bottom of its space is above the bottom of the target's.
+    /// The PHB gives +1 on melee attack rolls on higher ground (p.151) without defining it; a flier above its target is
+    /// the case the game can measure (no terrain heights exist, F23). Two creatures on the ground: false.
+    /// </summary>
+    public static bool IsOnHigherGround(CharacterController attacker, CharacterController target)
+        => attacker != null && target != null && attacker.ElevationFeet > target.ElevationFeet;
+
+    /// <summary>
+    /// The melee attack term of <see cref="IsOnHigherGround"/>: +1 (PHB p.151), else 0. Read by
+    /// CharacterController.BuildAttackBonus (CMB-043) for every melee attack, PC and NPC alike.
+    /// </summary>
+    public static int MeleeHigherGroundBonus(CharacterController attacker, CharacterController target)
+        => IsOnHigherGround(attacker, target) ? HigherGroundMeleeBonus : 0;
+
     /// <summary>DR10: the larger of <paramref name="h"/> and <paramref name="v"/> plus half the smaller, rounded down (5-10-5).</summary>
     public static int Distance3D(int h, int v)
     {
@@ -102,13 +182,27 @@ public static class VerticalGeometry
     }
 
     /// <summary>
-    /// The Chebyshev count in three dimensions (adjacency and melee reach): the larger of <paramref name="h"/> and
-    /// <paramref name="v"/>. RAW-backed for reach up to 2 squares only; it over-reaches beyond (GRID-008).
+    /// The plain Chebyshev count in three dimensions: the larger of <paramref name="h"/> and <paramref name="v"/>. RAW-backed
+    /// for reach up to 2 squares only (PHB p.137, p.149); <see cref="Combine"/> uses it only there (GRID-008).
     /// </summary>
     public static int Chebyshev3D(int h, int v) => Mathf.Max(Mathf.Max(0, h), Mathf.Max(0, v));
 
-    /// <summary>The horizontal count <paramref name="h"/> combined with <paramref name="v"/> in the metric the caller asked for.</summary>
-    public static int Combine(int h, int v, bool chebyshev) => v <= 0 ? h : (chebyshev ? Chebyshev3D(h, v) : Distance3D(h, v));
+    /// <summary>
+    /// The horizontal count <paramref name="h"/> combined with <paramref name="v"/> in the metric the caller asked for. With
+    /// <paramref name="chebyshev"/> (adjacency, melee reach and threat) across a height (V above 0) it is
+    /// <see cref="Chebyshev3D"/> while that is at most 2 squares (the 10-ft reach exception, PHB p.137 Reach Weapons and
+    /// p.149 Big and Little Creatures) and the 5-10-5 count (<see cref="Distance3D"/>) beyond, so a 15-ft reach does not
+    /// reach H 3, V 3 (20 ft); batch 16 step 4, GRID-008's vertical half. With V = 0 it is <paramref name="h"/> unchanged.
+    /// </summary>
+    public static int Combine(int h, int v, bool chebyshev)
+    {
+        if (v <= 0)
+            return h;
+        if (!chebyshev)
+            return Distance3D(h, v);
+        int cheb = Chebyshev3D(h, v);
+        return cheb <= 2 ? cheb : Distance3D(h, v);
+    }
 
     /// <summary>
     /// The creature-to-creature distance in squares: <paramref name="horizontal"/> (the nearest squares of the two

@@ -687,7 +687,8 @@ public class DispelMagicService : MonoBehaviour
 
             // Check range: counterspeller must be able to see the caster
             // Simplified: check if within a reasonable distance (120 ft / 24 squares for most spells)
-            int distance = SquareGridUtils.GetDistance(c.GridPosition, caster.GridPosition);
+            // Anchor to anchor, with DR10's vertical term across heights (batch 16 step 4; 0 on the ground).
+            int distance = VerticalGeometry.AnchorDistanceSquares(c, caster);
 
             // For range check, we use the maximum of:
             // - The range of any spell the counterspeller could use to counter
