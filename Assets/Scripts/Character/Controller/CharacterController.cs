@@ -376,6 +376,12 @@ public class CharacterController : MonoBehaviour
     public int ElevationFeet { get; private set; }
 
     /// <summary>
+    /// The creature's stall or fly spell descent while it is aloft (batch 16 step 6, <see cref="FallingRules"/>; DMG p.20,
+    /// PHB p.232). Cleared whenever it reaches the ground (<see cref="SetElevation"/> to 0), so a reused slot starts clear.
+    /// </summary>
+    public AerialFallState AerialFall { get; } = new AerialFallState();
+
+    /// <summary>
     /// The one writer of <see cref="ElevationFeet"/> (batch 16 step 3): stores <paramref name="feet"/> as DR7 stores an
     /// elevation (<see cref="VerticalGeometry.NormalizeElevationFeet"/>), marks the change for the scenario harness
     /// (<see cref="SpecialTrace.ElevationChange"/>, outside the hashed trace) and refreshes the token's elevation badge
@@ -384,6 +390,9 @@ public class CharacterController : MonoBehaviour
     public void SetElevation(int feet, string reason)
     {
         int value = VerticalGeometry.NormalizeElevationFeet(feet);
+        // On the ground no stall or descent goes on (batch 16 step 6, FallingRules; CRE-046 through ResetForNewCreature).
+        if (value == 0)
+            AerialFall.Clear();
         if (value == ElevationFeet)
             return;
         int from = ElevationFeet;

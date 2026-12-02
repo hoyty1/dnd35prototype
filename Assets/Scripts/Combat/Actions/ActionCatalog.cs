@@ -336,6 +336,12 @@ public static class ActionCatalog
         l.Add(Def(ActionIds.DropProne, "Drop Prone", P, ActionCostType.Free, ProvokeRule.No, ActionTargetKind.Self, ActionRoles.Posture | ActionRoles.Defend,
                 "PHB p.141 Table 8-2 (drop to the floor: free, D5), p.311 (prone)", ImplStatus.Extracted)
             .Run(new DropProneActionExecutor(), ActionUiAfter.ShowChoices));
+        l.Add(Def(ActionIds.LevitateMove, "Levitate Up or Down", Mv, ActionCostType.Move, ProvokeRule.ByMovement, ActionTargetKind.Self, ActionRoles.Approach | ActionRoles.Retreat,
+                "PHB p.248 (Levitate: the subject moves up or down as much as 20 ft. each round as a move action), p.137 (leaving a threatened square provokes); batch 16 step 6",
+                ImplStatus.New)
+            .Run(new LevitateMoveActionExecutor(), ActionUiAfter.ShowChoices)
+            // Only a levitating creature has the action (FallingRules.IsLevitating).
+            .For(c => FallingRules.IsLevitating(c)));
 
         // ── Class abilities ──
         l.Add(Def(ActionIds.Smite, "Smite", C, ActionCostType.Free, ProvokeRule.No, ActionTargetKind.Self, ActionRoles.Attack,

@@ -166,7 +166,7 @@ public static class SpellSaveAndResistanceRulesTests
     /// The spells, among those that allow a save, whose save an own-side target gives up under
     /// SpellSaveRules.IsHarmlessOrBeneficialTo (any runtime EffectType but Damage, Debuff, Control and Wall). Each is one
     /// a creature of the caster's side accepts: the save line is marked harmless or the subject is a willing recipient
-    /// (the stat and defence buffs, Haste, Heroism, Stoneskin, the magic circles, Blur, Displacement, Invisibility,
+    /// (the stat and defence buffs, Haste, Heroism, Fly (PHB p.232, batch 16 step 6), Stoneskin, the magic circles, Blur, Displacement, Invisibility,
     /// Remove Curse and the weapon buffs); the size spells, whose save line is a plain Fortitude negates but whose
     /// subject wants the change; Sanctuary, whose save belongs to whoever attacks the warded creature; the figments and
     /// sound illusions the caster's side knows to be false (PHB p.173: proof that an illusion is not real needs no
@@ -177,7 +177,7 @@ public static class SpellSaveAndResistanceRulesTests
     private static readonly HashSet<string> AcceptedFromOwnSide = new HashSet<string>(StringComparer.Ordinal)
     {
         "align_weapon", "bears_endurance", "blur", "bulls_strength", "cats_grace", "eagles_splendor", "foxs_cunning",
-        "owls_wisdom", "greater_magic_weapon", "keen_edge", "heroism", "haste", "imbue_with_spell_ability", "levitate",
+        "owls_wisdom", "greater_magic_weapon", "keen_edge", "heroism", "haste", "imbue_with_spell_ability", "levitate", "fly",
         "magic_circle_against_evil", "magic_circle_against_good", "magic_circle_against_law", "magic_circle_against_chaos",
         "protection_from_energy", "remove_curse", "stoneskin", "displacement", "invisibility", "invisibility_sphere",
         "enlarge_person", "reduce_person", "mass_enlarge_person", "mass_reduce_person",

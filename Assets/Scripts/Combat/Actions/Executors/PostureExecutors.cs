@@ -248,3 +248,53 @@ public sealed class DropProneActionExecutor : IActionExecutor
         yield break;
     }
 }
+
+/// <summary>
+/// Levitate's vertical move (status New; batch 16 step 6, PHB p.248): the subject moves up or down by the context's
+/// <see cref="ActionContext.Variant"/> ("+20", "-5": 5 to 20 ft. in 5-ft. steps) as a move action, through
+/// GameManager.ActionCore_LevitateMove. CanStart: a living levitating creature with a move action left; CanExecute adds the
+/// height (FallingRules.CanLevitateMove: not below the ground, the space under the ceiling). Leaving a threatened space
+/// provokes as movement does (PHB p.137; delegated RAW reading 2026-12-02). The harness's Step.LevitateMove runs it for a
+/// Ui or an AI-run actor alike; the PC panel's control and the AI's choice of height come with steps 7 and 8 (UI-060).
+/// </summary>
+public sealed class LevitateMoveActionExecutor : IActionExecutor
+{
+    /// <summary>The height change a variant names ("+20", "-10", "20"), or 0 when it names none.</summary>
+    public static int DeltaOf(string variant)
+        => int.TryParse(variant, System.Globalization.NumberStyles.AllowLeadingSign, System.Globalization.CultureInfo.InvariantCulture, out int d) ? d : 0;
+
+    public Legality CanStart(CharacterController actor)
+    {
+        Legality alive = ExecutorUtil.Alive(actor);
+        if (!alive.Ok)
+            return alive;
+        if (!FallingRules.IsLevitating(actor))
+            return Legality.Refused(LegalityBar.Condition, "not levitating");
+        if (!actor.Actions.HasMoveAction)
+            return Legality.Refused(LegalityBar.Action, "no move action left");
+        return Legality.Allowed();
+    }
+
+    public Legality CanExecute(ActionContext ctx)
+    {
+        if (ctx == null)
+            return Legality.Refused(LegalityBar.Other, "no context");
+        Legality start = CanStart(ctx.Actor);
+        if (!start.Ok)
+            return start;
+        return FallingRules.CanLevitateMove(ctx.Actor, DeltaOf(ctx.Variant), out string reason)
+            ? Legality.Allowed()
+            : Legality.Refused(LegalityBar.Terrain, reason);
+    }
+
+    public IEnumerator Execute(ActionContext ctx, ActionOutcome o)
+    {
+        GameManager gm = ExecutorUtil.Gm;
+        if (gm == null || ctx == null)
+        {
+            o.Refuse(Legality.Refused(LegalityBar.Other, "no game"));
+            yield break;
+        }
+        yield return gm.ActionCore_LevitateMove(ctx.Actor, DeltaOf(ctx.Variant), ctx.Source, ctx.Decider ?? ActionDeciders.For(ctx.Actor, ctx.Source), o);
+    }
+}

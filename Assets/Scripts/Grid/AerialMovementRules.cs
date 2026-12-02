@@ -47,21 +47,117 @@ public static class AerialMovementRules
     /// <summary>The largest fly speed a polymorph-type form gives (PHB p.197 Alter Self, p.263 Polymorph: flight with wings, at most 120 ft).</summary>
     public const int MaxFormFlySpeedFeet = 120;
 
-    /// <summary>True when <paramref name="stats"/> has a fly speed (MM p.312).</summary>
-    public static bool HasFlySpeed(CharacterStats stats) => stats != null && stats.FlySpeedFeet > 0;
+    /// <summary>A fly spell's fly speed in feet (PHB p.232).</summary>
+    public const int FlySpellFeet = 60;
+
+    /// <summary>A fly spell's fly speed in medium or heavy armor or under a medium or heavy load (PHB p.232).</summary>
+    public const int FlySpellEncumberedFeet = 40;
+
+    /// <summary>
+    /// True when <paramref name="stats"/> has a fly speed (MM p.312): its own (<see cref="CharacterStats.FlySpeedFeet"/>)
+    /// or a fly spell's (<see cref="CharacterStats.FlySpellActive"/>, PHB p.232; batch 16 step 6).
+    /// </summary>
+    public static bool HasFlySpeed(CharacterStats stats) => stats != null && (stats.FlySpeedFeet > 0 || stats.FlySpellActive);
+
+    /// <summary>
+    /// The fly spell's speed on <paramref name="stats"/> before Haste and the condition multipliers (PHB p.232): 60 ft., or
+    /// 40 ft. when it wears medium or heavy armor or carries a medium or heavy load (the spell states its own speeds, so the
+    /// armor table and a dwarf's unhampered land speed do not apply to it); 0 without the spell or when overloaded (it
+    /// cannot carry aloft more than its maximum load).
+    /// </summary>
+    public static int FlySpellSpeedFeet(CharacterStats stats)
+    {
+        if (stats == null || !stats.FlySpellActive || stats.CurrentEncumbrance == EncumbranceLevel.Overloaded)
+            return 0;
+        bool encumbered = stats.ArmorReducesSpeed
+                          || stats.CurrentEncumbrance == EncumbranceLevel.Medium
+                          || stats.CurrentEncumbrance == EncumbranceLevel.Heavy;
+        return encumbered ? FlySpellEncumberedFeet : FlySpellFeet;
+    }
+
+    /// <summary>
+    /// The creature's own flight's usable speed on <paramref name="stats"/> before the condition multipliers: its
+    /// <see cref="CharacterStats.FlySpeedFeet"/> under no more than a light load (MM p.312; 0 otherwise), plus Haste's
+    /// enhancement (at most the speed again, PHB p.239), then the medium or heavy armor reduction (PHB p.123; not for a
+    /// creature whose speed armor does not reduce). The one figure that both the fly speed
+    /// (<see cref="CharacterStats.ModeSpeedBeforeMultipliersFeet"/>) and the flight choice (<see cref="FliesByFlySpell"/>)
+    /// compare (batch 16 step 6 review).
+    /// </summary>
+    public static int OwnFlySpeedUsableFeet(CharacterStats stats)
+    {
+        if (stats == null || stats.FlySpeedFeet <= 0 || stats.CurrentEncumbrance != EncumbranceLevel.Light)
+            return 0;
+        int flyFeet = stats.FlySpeedFeet + Mathf.Clamp(stats.AllModesSpeedEnhancementFeet, 0, stats.FlySpeedFeet);
+        return stats.ArmorReducesSpeed && !stats.SpeedNotReducedByArmor ? CharacterStats.ReducedSpeedFeet(flyFeet) : flyFeet;
+    }
+
+    /// <summary>
+    /// The fly spell's usable speed on <paramref name="stats"/> before the condition multipliers: <see cref="FlySpellSpeedFeet"/>
+    /// plus Haste's enhancement (at most the speed again, PHB p.239); 0 without the spell.
+    /// </summary>
+    public static int FlySpellUsableFeet(CharacterStats stats)
+    {
+        int spellFeet = FlySpellSpeedFeet(stats);
+        if (spellFeet <= 0)
+            return 0;
+        return spellFeet + Mathf.Clamp(stats.AllModesSpeedEnhancementFeet, 0, spellFeet);
+    }
+
+    /// <summary>
+    /// Whether <paramref name="stats"/> flies by its fly spell rather than by its own flight: the spell's usable speed is the
+    /// faster, or on a tie its good maneuverability is the better (a tie with an own good or better flight keeps the own
+    /// flight, which has no limit on running). Delegated RAW reading 2026-12-02 (batch 16 step 6): two fly speeds are two
+    /// ways of flying, and the creature flies in the better one. Both speeds are <see cref="OwnFlySpeedUsableFeet"/> and
+    /// <see cref="FlySpellUsableFeet"/>, as <see cref="CharacterStats.ModeSpeedBeforeMultipliersFeet"/> compares them.
+    /// </summary>
+    public static bool FliesByFlySpell(CharacterStats stats)
+    {
+        int spellFeet = FlySpellUsableFeet(stats);
+        if (spellFeet <= 0)
+            return false;
+        int ownFeet = OwnFlySpeedUsableFeet(stats);
+        if (ownFeet != spellFeet)
+            return spellFeet > ownFeet;
+        return stats.FlyManeuverability < FlyManeuverability.Good;
+    }
+
+    /// <summary>
+    /// The maneuverability <paramref name="stats"/> flies with now (DMG p.20 Table 2-1): the fly spell's good (PHB p.232)
+    /// when it flies by the spell (<see cref="FliesByFlySpell"/>), else its own flight's
+    /// (<see cref="CharacterStats.FlyManeuverability"/>); <see cref="FlyManeuverability.None"/> when it has no fly speed.
+    /// </summary>
+    public static FlyManeuverability EffectiveManeuverability(CharacterStats stats)
+    {
+        if (stats == null)
+            return FlyManeuverability.None;
+        if (FliesByFlySpell(stats))
+            return FlyManeuverability.Good;
+        return stats.FlySpeedFeet > 0 ? stats.FlyManeuverability : FlyManeuverability.None;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="creature"/> may run in the mode it moves in now: the subject of a fly spell can charge but
+    /// not run (PHB p.232), so a creature flying by the spell (<see cref="FliesByFlySpell"/>) cannot; one that walks, or
+    /// flies by its own faster flight, can (the other limits on running are MovementService's).
+    /// </summary>
+    public static bool CanRunInCurrentMode(CharacterController creature)
+        => creature == null || creature.Stats == null || !IsFlying(creature) || !FliesByFlySpell(creature.Stats);
 
     /// <summary>True when <paramref name="creature"/> has a fly speed.</summary>
     public static bool HasFlySpeed(CharacterController creature) => creature != null && HasFlySpeed(creature.Stats);
 
     /// <summary>
-    /// Whether <paramref name="stats"/> is able to fly now: it has a fly speed, carries no more than a light load (MM p.312),
-    /// and is neither prone nor helpless (nor unconscious or dead).
+    /// Whether <paramref name="stats"/> is able to fly now: it has a fly speed, carries no more than a light load (MM p.312;
+    /// a fly spell's flight carries up to the maximum load, PHB p.232), and is neither prone nor helpless (nor unconscious
+    /// or dead). A creature aloft that cannot fly falls (FallingRules.ShouldFall, DR13).
     /// </summary>
     public static bool CanFly(CharacterStats stats)
     {
         if (!HasFlySpeed(stats))
             return false;
-        if (stats.CurrentEncumbrance != EncumbranceLevel.Light)
+        // Its own flight holds up to a light load (MM p.312); a fly spell carries up to the maximum load (PHB p.232).
+        bool ownFlight = stats.FlySpeedFeet > 0 && stats.CurrentEncumbrance == EncumbranceLevel.Light;
+        if (!ownFlight && FlySpellSpeedFeet(stats) <= 0)
             return false;
         if (stats.IsDead)
             return false;

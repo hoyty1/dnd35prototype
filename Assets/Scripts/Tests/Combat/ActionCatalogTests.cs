@@ -726,6 +726,7 @@ public static class ActionCatalogTests
         new object[] { ActionIds.Crawl, ActionCostType.Move, ProvokeRule.Yes, ImplStatus.Extracted, "" },
         new object[] { ActionIds.StandUp, ActionCostType.Move, ProvokeRule.Yes, ImplStatus.Delegating, "" },
         new object[] { ActionIds.DropProne, ActionCostType.Free, ProvokeRule.No, ImplStatus.Extracted, "" },
+        new object[] { ActionIds.LevitateMove, ActionCostType.Move, ProvokeRule.ByMovement, ImplStatus.New, "" },
         new object[] { ActionIds.Smite, ActionCostType.Free, ProvokeRule.No, ImplStatus.Delegating, "" },
         new object[] { ActionIds.LayOnHands, ActionCostType.Standard, ProvokeRule.No, ImplStatus.Delegating, "" },
         new object[] { ActionIds.WildShape, ActionCostType.Standard, ProvokeRule.No, ImplStatus.Delegating, "" },

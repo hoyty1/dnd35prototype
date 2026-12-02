@@ -348,6 +348,21 @@ public static class DamagePackets
         };
 
     /// <summary>
+    /// Falling damage (DMG p.303; batch 16 step 6, FallingRules): untyped, not a weapon or natural attack, so damage
+    /// reduction does not apply (MM p.307 names the attacks it reduces) and no energy resistance matches it.
+    /// </summary>
+    public static DamagePacket Falling(string cause = null)
+        => new DamagePacket
+        {
+            Types = new HashSet<DamageType> { DamageType.Untyped },
+            AttackTags = DamageBypassTag.None,
+            IsRanged = false,
+            IsNonlethal = false,
+            Source = AttackSource.Other,
+            SourceName = string.IsNullOrEmpty(cause) ? "Falling" : "Falling (" + cause + ")",
+        };
+
+    /// <summary>
     /// Damage from a creature's own nonmagical attack that is not a weapon roll (a swarm attack, spittle): physical
     /// damage counts as a natural attack, so damage reduction applies unless the damage type bypasses it (MM p.316);
     /// energy damage ignores damage reduction (MM p.307).

@@ -14,6 +14,49 @@ using UnityEngine;
 public partial class GameManager
 {
     // ================================================================
+    //  FLY  (PHB p.232; batch 16 step 6)
+    // ================================================================
+    // Touch. 1 min/level. The subject gains a fly speed of 60 ft. (40 ft. in medium or heavy armor or under a medium or
+    // heavy load) with good maneuverability. The flight itself is the tracked effect's state: StatusEffectManager sets
+    // CharacterStats.FlySpellActive when the effect is applied (so a potion, scroll or wand's direct application gives it
+    // too) and clears it when the effect ends, which starts the slow descent of a subject left aloft (FallingRules).
+
+    private bool TryResolveFlySpellEffect(
+        CharacterController caster, CharacterController target,
+        SpellData spell, SpellResult result)
+    {
+        if (spell == null || spell.SpellId != SpellNames.FLY) return false;
+        if (caster == null || caster.Stats == null) return false;
+        CastStageTrace.Mark(caster, spell, CastStageTrace.Handler, nameof(TryResolveFlySpellEffect));
+        CharacterController subject = target ?? caster;
+        if (subject == null || subject.Stats == null) return true;
+
+        StatusEffectManager statusMgr = subject.StatusEffectManager;
+        if (statusMgr == null)
+            statusMgr = subject.gameObject.AddComponent<StatusEffectManager>();
+        statusMgr.Init(subject.Stats);
+
+        string casterName = caster.Stats.CharacterName ?? "Unknown";
+        int casterLevel = SpellCastingHelper.GetEffectiveCasterLevel(caster, spell);
+        ActiveSpellEffect effect = statusMgr.AddEffect(spell, casterName, casterLevel);
+        if (effect == null)
+            return true;
+        SpellcastingComponent subjectSpellComp = subject.Spellcasting;
+        if (subjectSpellComp != null)
+            subjectSpellComp.ActiveBuffs[spell.SpellId] = effect.RemainingRounds;
+
+        int speed = subject.Stats.SpeedFeetFor(MovementMode.Fly);
+        string subjectName = subject.Stats.CharacterName ?? "Unknown";
+        string who = subject == caster ? "self" : subjectName;
+        CombatUI?.ShowCombatLog(CombatLogHelper.Buff("🪽", $"{casterName} casts Fly on {who}: fly {speed} ft. (good) for {effect.RemainingRounds} rounds (CL {casterLevel})."));
+        Debug.Log($"[Fly] {casterName} -> {subjectName}: fly {speed} ft., {effect.RemainingRounds} rounds");
+
+        result.BuffApplied = true;
+        result.BuffDescription = $"Fly ({effect.RemainingRounds} rounds)";
+        return true;
+    }
+
+    // ================================================================
     //  FREEDOM OF MOVEMENT  (PHB p.233)
     // ================================================================
     // Touch. 10 min/level. Immune to paralysis, entanglement,

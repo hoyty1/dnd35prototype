@@ -4000,6 +4000,9 @@ public partial class GameManager : MonoBehaviour
         // so a creature that drops to -1 here starts its dying rolls next turn; the combat-end check below sees it.
         // An act that decided the fight was settled by EvaluateCombatEnd already.
         SettleStrenuousDamage(endingCharacter);
+        // An average or worse flier that could not keep its minimum forward speed this turn (stunned, dazed or grappling)
+        // stalls (DMG p.20, DR13; batch 16 step 6, FallingRules). Nothing for a creature on the ground.
+        FallingRules.AtTurnEnd(endingCharacter);
 
         // Every turn boundary checks the combat end (CORE-011): whatever dropped a creature during this turn, on
         // any path, the combat ends here at the latest. Checked before TurnEndedEvent so its subscribers see the end.
@@ -7315,6 +7318,11 @@ public partial class GameManager : MonoBehaviour
 
         if (character.HasCondition(CombatConditionType.Grappled))
             return "Cannot drop prone while grappled";
+
+        // Prone is lying on the ground (PHB p.311): a creature above it has no ground to drop to (batch 16 step 6 review;
+        // a prone flier aloft would fall, DR13).
+        if (character.ElevationFeet > 0)
+            return "Cannot drop prone while above the ground";
 
         return string.Empty;
     }

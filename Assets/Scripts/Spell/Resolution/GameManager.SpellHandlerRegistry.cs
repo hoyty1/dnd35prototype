@@ -227,6 +227,9 @@ public partial class GameManager
         Add(nameof(TryResolveDominateAnimalSpellEffect), OkKept, (c, t, s, r) => gm.TryResolveDominateAnimalSpellEffect(c, t, s, r), SpellNames.DOMINATE_ANIMAL);
         Add(nameof(TryResolveCommandPlantsSpellEffect), OkKept, (c, t, s, r) => gm.TryResolveCommandPlantsSpellEffect(c, t, s, r), SpellNames.COMMAND_PLANTS);
 
+        // Batch 16 step 6: Fly (PHB p.232), a tracked effect whose flight StatusEffectManager applies and ends.
+        Add(nameof(TryResolveFlySpellEffect), OkKept, (c, t, s, r) => gm.TryResolveFlySpellEffect(c, t, s, r), SpellNames.FLY);
+
         return list;
     }
 

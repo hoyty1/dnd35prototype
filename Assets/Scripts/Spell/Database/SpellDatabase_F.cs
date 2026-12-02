@@ -195,6 +195,38 @@ public static partial class SpellDatabase
                     ProvokesAoO = true
                 });
 
+        // ──────────────────────────────────────────────────────────────
+        // FLY  (PHB p.232; batch 16 step 6)
+        // Transmutation. Level: Sor/Wiz 3, Travel 3 (DomainDatabase)
+        // Components: V, S, F/DF (SpellComponentLines). Casting Time: 1 standard action. Range: Touch.
+        // Target: creature touched. Duration: 1 min./level. Saving Throw: Will negates (harmless). SR: Yes (harmless).
+        // The subject gains its own fly speed (60 ft., 40 ft. in medium or heavy armor or under a medium or heavy load) with
+        // good maneuverability (CharacterStats.FlySpellActive, AerialMovementRules.FlySpellSpeedFeet); when the spell ends
+        // aloft the subject floats down 60 ft. per round for 1d6 rounds and falls the rest (FallingRules).
+        // Handler: GameManager.TryResolveFlySpellEffect (the SpellId registry).
+        // ──────────────────────────────────────────────────────────────
+        Register(new SpellData
+                {
+                    SpellId = SpellNames.FLY,
+                    Name = "Fly",
+                    Description = "Subject flies at speed 60 ft. (40 ft. in medium or heavy armor or with a medium or heavy load), good maneuverability, 1 min./level. When it ends aloft the subject floats down 60 ft. per round for 1d6 rounds, then falls the rest. PHB p.232",
+                    SpellLevel = 3, School = "Transmutation",
+                    ClassList = new[] { "Wizard", "Sorcerer" },
+                    TargetType = SpellTargetType.SingleAlly,
+                    RangeCategory = SpellRangeCategory.Touch,
+                    EffectType = SpellEffectType.Buff,
+                    DurationType = DurationType.Minutes,
+                    DurationValue = 1, // 1 min./level
+                    DurationScalesWithLevel = true,
+                    AllowsSavingThrow = true, // Will negates (harmless)
+                    SavingThrowType = "Will",
+                    SpellResistanceApplies = true, // Yes (harmless)
+                    HasVerbalComponent = true,
+                    HasSomaticComponent = true,
+                    ActionType = SpellActionType.Standard,
+                    ProvokesAoO = true
+                });
+
         Register(new SpellData
                 {
                     SpellId = SpellNames.FLAMING_SPHERE,

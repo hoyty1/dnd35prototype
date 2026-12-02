@@ -3300,6 +3300,13 @@ public class CharacterStats
     /// <summary>The fly speed's maneuverability (MM p.312; <see cref="FlyManeuverability.None"/> without a fly speed).</summary>
     public FlyManeuverability FlyManeuverability;
     /// <summary>
+    /// True while a fly spell is on this creature (PHB p.232; batch 16 step 6): its own fly speed of 60 ft. (40 ft. in
+    /// medium or heavy armor or under a medium or heavy load) with good maneuverability, beside the creature's own
+    /// <see cref="FlySpeedFeet"/> (AerialMovementRules.FlySpellSpeedFeet). Written only by StatusEffectManager when the
+    /// spell's tracked effect is applied and removed; the stats of a new creature start without it.
+    /// </summary>
+    public bool FlySpellActive;
+    /// <summary>
     /// Enhancement bonus to land speed in feet from effects (<see cref="Bonuses"/>): Longstrider, Expeditious Retreat,
     /// Haste. Enhancement bonuses do not stack, so the best applies (PHB p.171).
     /// </summary>
@@ -4436,7 +4443,8 @@ public class CharacterStats
     /// <list type="bullet">
     /// <item>Land: <see cref="BaseSpeed"/> with the barbarian's fast movement and the best land speed enhancement (PHB p.25,
     /// p.41, p.171), then the armor or load reduction (PHB p.123, p.162).</item>
-    /// <item>Fly: <see cref="FlySpeedFeet"/>, 0 without one or under more than a light load (MM p.312). Haste's
+    /// <item>Fly: <see cref="FlySpeedFeet"/>, 0 without one or under more than a light load (MM p.312), or a fly spell's
+    /// 60 ft. (40 ft. in medium or heavy armor or under a medium or heavy load, PHB p.232) when that is better. Haste's
     /// enhancement bonus is on every mode of movement, at most the mode's own speed again (PHB p.239); Longstrider,
     /// Expeditious Retreat, boots of striding and springing and the barbarian's and monk's fast movement are land speed
     /// only. Medium or heavy armor slows a fly speed as it slows a land speed (the MM's armored fliers: the janni's
@@ -4483,10 +4491,11 @@ public class CharacterStats
 
         if (mode == MovementMode.Fly)
         {
-            if (FlySpeedFeet <= 0 || CurrentEncumbrance != EncumbranceLevel.Light)
-                return 0f;
-            int flyFeet = FlySpeedFeet + Mathf.Clamp(AllModesSpeedEnhancementFeet, 0, FlySpeedFeet);
-            return ArmorReducesSpeed && !SpeedNotReducedByArmor ? ReducedSpeedFeet(flyFeet) : flyFeet;
+            // The creature's own flight (MM p.312: up to a light load) and a fly spell's (PHB p.232: 60 ft., 40 ft. in
+            // medium or heavy armor or under a medium or heavy load) are two fly speeds; it flies at the better one
+            // (AerialMovementRules.FlySpellSpeedFeet; batch 16 step 6). Both figures come from the helpers that
+            // AerialMovementRules.FliesByFlySpell compares, so the speed and the maneuverability agree (step 6 review).
+            return Mathf.Max(AerialMovementRules.OwnFlySpeedUsableFeet(this), AerialMovementRules.FlySpellUsableFeet(this));
         }
 
         // BaseSpeed is the race's speed for a PC (set by the constructor) and the MM entry's land speed for an NPC,

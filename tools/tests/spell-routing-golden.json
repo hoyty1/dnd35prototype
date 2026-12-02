@@ -1,7 +1,7 @@
 {
   "version": 1,
   "generator": "Tests.Magic.SpellRoutingGoldenTests.WriteGolden",
-  "count": 292,
+  "count": 293,
   "spells": [
     {"id":"acid_arrow","effectType":"Damage","targetType":"SingleEnemy","aoeShape":"None","reachesApplySpellBuff":false,"pcBranch":"single","npcRefuses":false},
     {"id":"acid_fog","effectType":"Debuff","targetType":"Area","aoeShape":"Burst","reachesApplySpellBuff":true,"pcBranch":"aoe","npcRefuses":true},
@@ -111,6 +111,7 @@
     {"id":"flare","effectType":"Debuff","targetType":"SingleEnemy","aoeShape":"None","reachesApplySpellBuff":true,"pcBranch":"single","npcRefuses":false},
     {"id":"flesh_to_stone","effectType":"Debuff","targetType":"SingleEnemy","aoeShape":"None","reachesApplySpellBuff":true,"pcBranch":"single","npcRefuses":false},
     {"id":"floating_disk","effectType":"Buff","targetType":"Self","aoeShape":"None","reachesApplySpellBuff":true,"pcBranch":"self","npcRefuses":false},
+    {"id":"fly","effectType":"Buff","targetType":"SingleAlly","aoeShape":"None","reachesApplySpellBuff":true,"pcBranch":"single","npcRefuses":false},
     {"id":"fog_cloud","effectType":"Wall","targetType":"Area","aoeShape":"Burst","reachesApplySpellBuff":true,"pcBranch":"aoe","npcRefuses":true},
     {"id":"foxs_cunning","effectType":"Buff","targetType":"SingleAlly","aoeShape":"None","reachesApplySpellBuff":true,"pcBranch":"single","npcRefuses":false},
     {"id":"freedom_of_movement","effectType":"Buff","targetType":"SingleAlly","aoeShape":"None","reachesApplySpellBuff":true,"pcBranch":"single","npcRefuses":false},

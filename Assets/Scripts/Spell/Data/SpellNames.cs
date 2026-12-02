@@ -350,6 +350,9 @@ namespace DND35e.Identifiers
         /// <summary>Flesh to Stone (spell id: flesh_to_stone)</summary>
         public const string FLESH_TO_STONE = "flesh_to_stone";
 
+        /// <summary>Fly (spell id: fly; PHB p.232, batch 16 step 6)</summary>
+        public const string FLY = "fly";
+
         /// <summary>Floating Disk (spell id: floating_disk)</summary>
         public const string FLOATING_DISK = "floating_disk";
 

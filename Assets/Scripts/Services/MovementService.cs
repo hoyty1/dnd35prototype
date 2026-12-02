@@ -513,7 +513,7 @@ public class MovementService : MonoBehaviour
 
         // A disabled creature whose strenuous act will leave it dying takes nothing further this turn (PHB p.145).
         if (actions.NoFurtherActions)
-            return Legality.Refused("Acting while disabled has spent this turn");
+            return Legality.Refused(actions.NoFurtherActionsReason ?? "Acting while disabled has spent this turn");
 
         if (actor.HasCondition(CombatConditionType.Prone))
             return Legality.Refused(step ? "Cannot 5-foot step while prone" : "Stand up first");
@@ -536,6 +536,12 @@ public class MovementService : MonoBehaviour
         // A failed Balance check in grease: the creature cannot move that round (PHB p.237, D12), so no action is spent.
         if (GreaseAreaEffect.FailedBalanceInAnyGreaseThisRound(actor))
             return Legality.Refused("Failed a Balance check in grease: cannot move this round");
+
+        // A creature above the ground that is not flying moves only up or down: Levitate gives no movement across the
+        // ground (PHB p.248; its clamber along a wall or ceiling is SPL-360), and one that can neither fly nor levitate
+        // falls first (FallingRules, DR13). Batch 16 step 6 review.
+        if (actor.ElevationFeet > 0 && !AerialMovementRules.IsFlying(actor))
+            return Legality.Refused("Above the ground without flying: only up or down (Levitate, PHB p.248)");
 
         int speed = SingleMoveBudgetSquares(actor);
         if (speed <= 0)
@@ -579,6 +585,9 @@ public class MovementService : MonoBehaviour
                 // Entangled (PHB p.309), fatigued (p.308) or exhausted creatures cannot run; the charge refuses them too.
                 if (kind == MoveKind.Run && actor.Stats.CannotRunOrCharge)
                     return Legality.Refused(RunOrChargeRefusal(actor, "run"));
+                // The subject of a fly spell can charge but not run (PHB p.232) while it moves by the spell's flight.
+                if (kind == MoveKind.Run && !AerialMovementRules.CanRunInCurrentMode(actor))
+                    return Legality.Refused("A fly spell's subject cannot run (PHB p.232)");
                 budget = kind == MoveKind.Run ? speed * RunMultiplier(actor) : speed * 2;
                 break;
             }

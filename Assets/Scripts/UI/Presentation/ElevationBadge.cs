@@ -55,11 +55,15 @@ public sealed class ElevationBadge : MonoBehaviour
             return string.Empty;
         CharacterStats s = creature.Stats;
         int elevation = creature.ElevationFeet;
-        if (s.FlySpeedFeet <= 0)
+        if (!AerialMovementRules.HasFlySpeed(s))
             return elevation > 0 ? "elevation " + elevation + " ft" : string.Empty;
         int effective = s.SpeedFeetFor(MovementMode.Fly);
-        string fly = "fly " + effective + " ft. (" + s.FlyManeuverability.ToString().ToLowerInvariant()
-                     + (effective != s.FlySpeedFeet ? "; base " + s.FlySpeedFeet : string.Empty) + ")";
+        // The base is the creature's own fly speed, or the fly spell's 60 ft. (PHB p.232) when only the spell gives one;
+        // the maneuverability is the faster flight's (AerialMovementRules.EffectiveManeuverability; batch 16 step 6).
+        int baseFeet = s.FlySpeedFeet > 0 ? Mathf.Max(s.FlySpeedFeet, s.FlySpellActive ? AerialMovementRules.FlySpellFeet : 0) : AerialMovementRules.FlySpellFeet;
+        string fly = "fly " + effective + " ft. (" + AerialMovementRules.EffectiveManeuverability(s).ToString().ToLowerInvariant()
+                     + (effective != baseFeet ? "; base " + baseFeet : string.Empty)
+                     + (s.FlySpellActive ? "; fly spell" : string.Empty) + ")";
         string state = AerialMovementRules.IsFlying(creature) ? ", flying" : (elevation == 0 ? ", on the ground" : string.Empty);
         return fly + state + ", elevation " + elevation + " ft";
     }

@@ -45,6 +45,8 @@ public static class ActionIds
     public const string Crawl = "crawl";
     public const string StandUp = "stand-up";
     public const string DropProne = "drop-prone";
+    /// <summary>Levitate's vertical move: up or down 5-20 ft. as a move action (PHB p.248; batch 16 step 6). Variant "+20", "-10".</summary>
+    public const string LevitateMove = "levitate-move";
 
     // Class abilities
     public const string Smite = "smite";

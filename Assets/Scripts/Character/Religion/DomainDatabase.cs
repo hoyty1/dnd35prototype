@@ -18,8 +18,8 @@ public static class DomainDatabase
 
         // Core domains from PHB (p.185-189). Domain spells of levels 1-4 (the scope of levels 1-8, CRE-062, SPL-041);
         // a level is left out where the spell is not in SpellDatabase yet: Air 3-4 (gaseous form, air walk), Death 3
-        // (animate dead), Earth 3 (stone shape), Knowledge 3-4 (clairaudience/clairvoyance, divination), Travel 3
-        // (fly), Trickery 3 (nondetection), Water 3-4 (water breathing, control water). Such a domain slot stays empty.
+        // (animate dead), Earth 3 (stone shape), Knowledge 3-4 (clairaudience/clairvoyance, divination),
+        // Trickery 3 (nondetection), Water 3-4 (water breathing, control water). Such a domain slot stays empty.
         // Note: domain spells reference canonical spell IDs when available.
         Register(new DomainData("Good",
             "Cast good spells at +1 caster level.",
@@ -108,7 +108,7 @@ public static class DomainDatabase
 
         Register(new DomainData("Travel",
             "For a total time per day of 1 round per cleric level, you can act normally regardless of magical effects that impede movement. Survival is a class skill.",
-            new Dictionary<int, string> { { 1, SpellNames.LONGSTRIDER }, { 2, SpellNames.LOCATE_OBJECT }, { 4, SpellNames.DIMENSION_DOOR } }));
+            new Dictionary<int, string> { { 1, SpellNames.LONGSTRIDER }, { 2, SpellNames.LOCATE_OBJECT }, { 3, SpellNames.FLY }, { 4, SpellNames.DIMENSION_DOOR } }));
 
         Debug.Log($"[DomainDatabase] Initialized {_domains.Count} domains.");
     }

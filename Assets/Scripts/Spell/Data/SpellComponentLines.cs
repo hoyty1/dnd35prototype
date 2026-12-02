@@ -124,6 +124,7 @@ public static class SpellComponentLines
         { SpellNames.FLARE, "V" },
         { SpellNames.FLESH_TO_STONE, "V, S, M" },
         { SpellNames.FLOATING_DISK, "V, S, M" },
+        { SpellNames.FLY, "V, S, F/DF" },
         { SpellNames.FOG_CLOUD, "V, S" },
         { SpellNames.FOXS_CUNNING, "V, S, M/DF" },
         { SpellNames.FREEDOM_OF_MOVEMENT, "V, S, M, DF" },

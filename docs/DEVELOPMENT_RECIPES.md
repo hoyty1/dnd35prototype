@@ -62,7 +62,7 @@ Pitfalls:
 - `RegisterClassSpellAlias` only works if the canonical spell is already registered (else a warning at `SpellDatabase.cs:121`). Letter files run A to Z, so put the alias in the canonical spell's file or a later one.
 - Aliases resolve only through `SpellDatabase.GetSpell`; code comparing `spell.SpellId == SpellNames.X` sees the canonical id.
 - Check class lists and levels against the PHB; 5b98444 and 88043b2 had to fix wrong ones.
-- The `SpellDatabase.cs` header comment ("~140 spells, Wizard/Cleric 0-2") is stale: there are 292 registered spells (`Register(new SpellData ...)` calls), about 133 class aliases, 25 plain aliases and 47 placeholders.
+- The `SpellDatabase.cs` header comment ("~140 spells, Wizard/Cleric 0-2") is stale: there are 293 registered spells (Fly added by batch 16 step 6, 2026-12-02) (`Register(new SpellData ...)` calls), about 133 class aliases, 25 plain aliases and 47 placeholders.
 
 ## Implement a single-target, touch or self spell effect
 
@@ -97,6 +97,7 @@ Pitfalls:
 - Two `SaveResult` structs exist: global `SaveResult` (`SpellSaveResolver.cs:42`, has `Saved`) and `SavingThrowResolver.SaveResult`. f706ac6 and 615b1df fixed handlers that used non-existent members.
 - Scroll and wand casts through the pipeline work at the item's caster level (`CastSource.ItemCasterLevel`, read by `CasterLevelRules.For`); the direct uses that resolve outside the cast core (a self spell, or a use outside an encounter) still use the reader's (SPL-016).
 - A comment in `StatusEffectManager.cs` (the Invisibility Sphere note) still names `GameManager_NewSpells.cs`, which no longer exists (split by 3037628).
+- A spell that gives a movement mode sets a stats flag from `StatusEffectManager.ApplySpellSpecificAdjustments` when its tracked effect is added and removed (Fly: `CharacterStats.FlySpellActive`, read by `AerialMovementRules.FlySpellSpeedFeet`, batch 16 step 6), and lists itself in `SingleCopySpellIds` when a recast replaces it, so the removal and re-add of a recast do not look like the spell ending. Never change a creature's height or deal falling damage by hand: raise or lower it with `CharacterController.SetElevation` and let `FallingRules` decide at the next shared check (`GameManager.EvaluateCombatEnd`, the turn start, the turn end) whether it falls, stalls or floats down; a fall goes through `FallingRules.Fall` (DMG p.303's dice, `DamagePackets.Falling`, no damage reduction). A spell that ends a flight aloft calls `FallingRules.OnFlySpellEnded` if it has its own descent (PHB p.232), else the creature simply falls.
 
 ## Implement an area spell
 

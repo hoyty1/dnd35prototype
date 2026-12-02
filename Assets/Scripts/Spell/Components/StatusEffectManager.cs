@@ -1001,7 +1001,8 @@ public class StatusEffectManager : MonoBehaviour
         SpellNames.GLOBE_OF_INVULNERABILITY, SpellNames.FALSE_LIFE, SpellNames.RAGE, SpellNames.DISGUISE_SELF,
         SpellNames.EXPEDITIOUS_RETREAT, SpellNames.INVISIBILITY, SpellNames.INVISIBILITY_SPHERE, SpellNames.GLITTERDUST,
         SpellNames.ENLARGE_PERSON, SpellNames.REDUCE_PERSON, SpellNames.MASS_ENLARGE_PERSON, SpellNames.MASS_REDUCE_PERSON,
-        SpellNames.HASTE, SpellNames.PRAYER, SpellNames.BLINDNESS_DEAFNESS, SpellNames.DIVINE_POWER, SpellNames.ALTER_SELF
+        SpellNames.HASTE, SpellNames.PRAYER, SpellNames.BLINDNESS_DEAFNESS, SpellNames.DIVINE_POWER, SpellNames.ALTER_SELF,
+        SpellNames.FLY
     };
 
     /// <summary>
@@ -1068,6 +1069,24 @@ public class StatusEffectManager : MonoBehaviour
             {
                 _stats.SpellRageACPenalty = 0;
             }
+            return;
+        }
+
+        // Fly (PHB p.232; batch 16 step 6): the subject's own fly speed of 60 ft. (good) while the effect lasts, applied
+        // and ended here so every path that adds or removes the effect (the cast's handler, a potion or scroll, expiry,
+        // dispel, the rest) agrees. Ended aloft, the subject floats down (FallingRules.OnFlySpellEnded): the descent starts
+        // at the next check, so a recast that replaces this copy starts none.
+        if (spellId == SpellNames.FLY)
+        {
+            _stats.FlySpellActive = applying; // one copy at a time (SingleCopySpellIds)
+            CharacterController flySubject = _controller != null ? _controller : GetComponent<CharacterController>();
+            if (applying)
+            {
+                if (flySubject != null)
+                    flySubject.AerialFall.ClearDescent(); // a new fly spell holds a descending subject up again (step 6 review)
+            }
+            else
+                FallingRules.OnFlySpellEnded(flySubject);
             return;
         }
 

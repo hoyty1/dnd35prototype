@@ -14,7 +14,8 @@ namespace Tests.Scenarios
     /// scenario seam (ScenarioBuilder.Elevation).
     /// <list type="bullet">
     /// <item>rules/elevation-badge-flier: an AI-run lantern archon (MM p.16, fly 60 ft. perfect) shows the flight marker
-    /// and "0 ft"; a Scripted eagle placed at 15 ft shows "FLY 15 ft"; an orc placed at 10 ft, which cannot fly, shows
+    /// and "0 ft"; a Scripted eagle placed at 15 ft shows "FLY 15 ft"; an orc placed at 10 ft, which cannot fly and
+    /// levitates (since batch 16 step 6 a creature aloft that cannot fly falls, R13, DR13, unless it levitates), shows
     /// "10 ft"; a fighter on the ground shows nothing; an idle janni (MM p.116, land 30 ft., fly 20 ft.) placed at 10 ft
     /// shows "FLY 10 ft" (DR7 as amended 2026-12-02: aloft, a creature that can fly is flying, whatever its faster mode); the eagle measures DR10's three-dimensional distance to the fighter
     /// (H 4, V 3: 5 squares in both metrics; batch 16 step 4's review fixed GRID-008's vertical half, so the Chebyshev
@@ -105,6 +106,14 @@ namespace Tests.Scenarios
             Sturdy(c);
         }
 
+        /// <summary>Puts Levitate (PHB p.248) on <paramref name="c"/>, so it stays at a placed height without flying (batch 16 step 6).</summary>
+        private static void Levitating(CharacterController c)
+        {
+            StatusEffectManager m = c.StatusEffectManager != null ? c.StatusEffectManager : c.gameObject.AddComponent<StatusEffectManager>();
+            m.Init(c.Stats);
+            m.AddEffect(SpellDatabase.GetSpell(DND35e.Identifiers.SpellNames.LEVITATE), "Scenario", 5);
+        }
+
         // -- rules/elevation-badge-flier, -ui --
 
         /// <summary>
@@ -187,6 +196,7 @@ namespace Tests.Scenarios
                     .Npc("janni", "janni", 16, 4, Control.Idle)
                     .Tweak("hero", Sturdy)
                     .Elevation("eagle", 15)
+                    .Tweak("orc", Levitating)
                     .Elevation("orc", 10)
                     .Elevation("janni", 10)
                     .Initiative("eagle", "archon", "hero", "orc", "janni")
@@ -209,7 +219,7 @@ namespace Tests.Scenarios
                             && LiveBadgeMatches(ctx, "janni")))
                     .Expect("The eagle's turn is a scripted turn", Expect.Controller("eagle", "scripted"))
                     .Expect("The placed eagle shows the flight marker and 15 ft (DC7)", FactIs("eagle", "FLY 15 ft"))
-                    .Expect("The orc, placed at 10 ft without a fly speed, shows 10 ft without the marker (DC7)", FactIs("orc", "10 ft"))
+                    .Expect("The orc, levitating at 10 ft without a fly speed, shows 10 ft without the marker (DC7)", FactIs("orc", "10 ft"))
                     .Expect("The fighter on the ground shows nothing (DC7)", FactIs("hero", ""))
                     .Expect("DR7 amended: the janni (land 30 ft., fly 20 ft.) placed at 10 ft flies, FLY 10 ft (DMG p.20, MM p.116)", FactIs("janni", "FLY 10 ft"))
                     .Expect("DR10: V = 3 (a 5-ft gap is 2, a 10-ft gap 3)", FactIs("gap", 3))

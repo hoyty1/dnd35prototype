@@ -39,6 +39,10 @@ public partial class GameManager
         if (CurrentPhase == TurnPhase.CombatOver)
             return true;
 
+        // A creature aloft that can no longer fly falls, and a fly spell that ended aloft starts its descent, before the
+        // fight is decided (batch 16 step 6, FallingRules, DR13): every creature on the ground is skipped at once.
+        FallingRules.ResolveAll(GetAllCharacters());
+
         CombatEndRules.SideCounts sides = GetCombatEndSides();
         // The act that put a side out is complete, so a disabled creature's strenuous 1 hp for it is dealt before the
         // fight is decided (PHB p.145): a disabled last PC that drops the last foe is then at -1 and dying, and both

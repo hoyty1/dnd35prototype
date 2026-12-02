@@ -65,6 +65,48 @@ public partial class GameManager
         o.CoreOutcome = standUp.StoodUp;
     }
 
+    /// <summary>
+    /// Levitate's vertical move (PHB p.248; batch 16 step 6): refused with nothing spent unless
+    /// FallingRules.CanLevitateMove allows <paramref name="deltaFeet"/>; else, once <paramref name="decider"/> goes on (the
+    /// UI's prompt when foes threaten the creature's space; a cancel spends nothing), the move action is paid, each foe
+    /// that threatens the space it leaves takes its attack of opportunity (PHB p.137: leaving a threatened square provokes;
+    /// delegated RAW reading 2026-12-02), and the creature rises or sinks unless an attack dropped it. Performed when it moved.
+    /// </summary>
+    internal IEnumerator ActionCore_LevitateMove(CharacterController actor, int deltaFeet, ActorSource source, IActionDecider decider, ActionOutcome o)
+    {
+        if (actor == null || actor.Stats == null)
+        {
+            o.Refuse(Legality.Refused(LegalityBar.Target, "no actor"));
+            yield break;
+        }
+        if (!FallingRules.CanLevitateMove(actor, deltaFeet, out string reason))
+        {
+            o.Refuse(Legality.Refused(LegalityBar.Terrain, reason));
+            yield break;
+        }
+
+        bool PayMove()
+        {
+            if (source == ActorSource.Ui)
+                CurrentSubPhase = PlayerSubPhase.Animating;
+            return ActionCosts.TryPay(actor, ActionCostType.Move);
+        }
+        yield return ResolveActionProvocation(actor, AoOProvokingAction.Movement, decider, o, "levitate", PayMove);
+        if (o.Cancelled || o.CombatEnded || !o.Refusal.Ok)
+            yield break;
+        if (CombatEndRules.IsOutOfFight(actor))
+        {
+            o.ActorDown = true;
+            yield break;
+        }
+
+        int from = actor.ElevationFeet;
+        actor.AerialFall.LevitateFeetThisTurn += Mathf.Abs(deltaFeet);
+        actor.SetElevation(from + deltaFeet, "levitate");
+        CombatUI?.ShowCombatLog(CombatLogHelper.Info("🪶", $"{actor.Stats.CharacterName} levitates {(deltaFeet > 0 ? "up" : "down")} {Mathf.Abs(deltaFeet)} ft., to {actor.ElevationFeet} ft. (move action)."));
+        o.Performed = true;
+    }
+
     // ── Posture and reload (batch 13 step 12, D4, D5): the Extracted executors' cores, moved from the PC-bound button
     // code (the old PC-only ExecuteReload and ExecuteCrawl and OnDropProneButtonPressed's body, removed with step 12). No UI follow-up here: the PC
     // runner's UiAfter does it. ──

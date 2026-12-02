@@ -70,6 +70,10 @@ public partial class GameManager
         // NPC (batch 12 step 7; before, only the AI branch released it, and the gate made that branch unreachable).
         ReleaseFascinationWithoutSource(actor);
 
+        // A stalled flier's recovery save and a fly spell's descent go on at the start of the creature's turn, also on a
+        // skipped turn (DMG p.20, PHB p.232; batch 16 step 6, FallingRules). Nothing for a creature on the ground.
+        FallingRules.AtTurnStart(actor);
+
         // Ongoing damage at the start of the turn can drop the last creature of a side: one check for both sides (CORE-003).
         return EvaluateCombatEnd("TurnStart");
     }

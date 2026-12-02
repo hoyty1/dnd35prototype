@@ -31,8 +31,12 @@ public class ActionEconomy
     // A disabled creature finished a strenuous act this turn that will leave it dying once its 1 damage is dealt
     // (PHB p.145: after the act it is "now" at -1 and dying), so it takes no further action, 5-ft step or swift or
     // quickened casting this turn. Set by CharacterController.MarkStrenuousAction (not for Diehard or temporary hit
-    // points, which keep it disabled); cleared by Reset and by a refunded cast's snapshot.
+    // points, which keep it disabled); cleared by Reset and by a refunded cast's snapshot. Also set at the turn start of a
+    // stalled flier that spends its turn recovering (DMG p.20; FallingRules.AtTurnStart, batch 16 step 6).
     public bool NoFurtherActions;
+
+    // Why NoFurtherActions holds, for the refusal text; null for the disabled creature's strenuous act. Cleared by Reset.
+    public string NoFurtherActionsReason;
 
     // The free weapon draws earned by regular moves this turn (PHB p.142, Table 8-2 note 4; batch 13 step 15, D8): one per
     // move action spent moving (GameManager.SpendMoveForMovement), not by a 5-foot step, a charge or a withdraw (delegated
@@ -181,6 +185,7 @@ public class ActionEconomy
         SingleActionOnly = false;
         MoveActionOnly = false;
         NoFurtherActions = false;
+        NoFurtherActionsReason = null;
         HasMoved5Ft = false;
         FreeDrawsWithMove = 0;
         ClearPairedDraw();
