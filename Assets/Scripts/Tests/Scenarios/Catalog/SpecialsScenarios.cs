@@ -20,10 +20,10 @@ namespace Tests.Scenarios
     /// <list type="bullet">
     /// <item>basilisk, medusa, umber hulk (CRE-076; steps 12-13): the gaze fires as a generic aura at the start of the
     /// gazer's own turn.</item>
-    /// <item>ghasts (CRE-031; step 14): the stench is configured and never read. The ghasts spawn dead (their CON 0 is
-    /// read as Constitution drained to 0, CRE-044, a second pin), so the fight ends before any turn.</item>
-    /// <item>mummy (CRE-079; step 18): the despair is the generic aura and frightens. The mummy spawns dead too
-    /// (CRE-044, a second pin).</item>
+    /// <item>ghasts (CRE-031; step 14): the stench is configured and never read. Until step 1b (CRE-044) the ghasts
+    /// spawned dead; that second pin is now the plain expectation that every creature is alive and takes its turn.</item>
+    /// <item>mummy (CRE-079; step 18): the despair is the generic aura and frightens. The mummy lives since step 1b
+    /// (CRE-044) as well.</item>
     /// <item>behir (AI-033; step 11): the AI-run behir does not breathe.</item>
     /// <item>gorgon (CRE-077; step 10): its breath has no damage and the breath definition no failed-save effect.</item>
     /// <item>brass wyrmling (AI-008; steps 10-11): no AI routine uses its sleep gas.</item>
@@ -83,11 +83,6 @@ namespace Tests.Scenarios
             public Func<TraceView, ExpectResult> Known;
             /// <summary>The party is immune to fire (the brass wyrmling's fire line is then worth nothing).</summary>
             public bool FireImmuneParty;
-            /// <summary>
-            /// The creature spawns dead today (an undead stored with CON 0, CRE-044): the scenario pins that instead of
-            /// expecting the creature's turn.
-            /// </summary>
-            public bool SpawnsDead;
         }
 
         private static ScenarioDef SpecialsSpawn(SoakScenarios.SpecialGroup g)
@@ -102,9 +97,7 @@ namespace Tests.Scenarios
             };
             ScenarioBuilder b = Scenario.Define(IdOf(g), "The DMG row " + g.Row + " (" + g.Label + ") spawns with its " + g.Special + " configured; today's use of it is pinned (" + g.Issue + ")")
                 .Tags("rules")
-                .Covers(pin.SpawnsDead
-                    ? new[] { g.Issue, "CRE-044", "DMG p.78 Random Dungeon Encounters", pin.RulesRef, "batch 16 step 1" }
-                    : new[] { g.Issue, "DMG p.78 Random Dungeon Encounters", pin.RulesRef, "batch 16 step 1" })
+                .Covers(g.Issue, "DMG p.78 Random Dungeon Encounters", pin.RulesRef, "batch 16 step 1")
                 .MaxRounds(1)
                 // Four sturdy fighters in a row west of the first creature's square (12, 9): all within 20 ft of it, in one
                 // line and one cone from it. None acts.
@@ -131,31 +124,17 @@ namespace Tests.Scenarios
                     return n >= pin.MinCount && n <= pin.MaxCount && sameKind ? ExpectResult.Pass(detail) : ExpectResult.Fail(detail);
                 })
                 .Expect(pin.ConfiguredName, pin.Configured);
-            if (pin.SpawnsDead)
+            // Every spawned creature lives and acts: the undead groups too since step 1b (MM p.312 nonabilities; CRE-044).
+            b = b.Expect("Every spawned creature is alive and the first takes its turn in round 1", v =>
             {
-                b = b.ExpectKnown("CRE-044", "Today the " + g.CreatureId + " spawns dead: its CON 0 is read as Constitution drained to 0, so it starts at -10 hp and the fight ends as a Victory before any turn (CRE-044)", v =>
-                {
-                    string alive = FactOf(v, "alive"), hp = FactOf(v, "hp"), count = FactOf(v, "count");
-                    if (alive == null)
-                        return ExpectResult.Inconclusive("no facts in the generated info");
-                    int turns = v.Of("turn_start").Count(e => (e.Str("actor") ?? "").StartsWith("e", StringComparison.Ordinal));
-                    string detail = "alive " + alive + ", first at " + hp + " hp, " + turns + " enemy turn(s), outcome " + v.Outcome;
-                    return alive == "0 of " + count && hp == "-10" && turns == 0 && v.Outcome == Outcome.Victory ? ExpectResult.Pass(detail) : ExpectResult.Fail(detail);
-                });
-            }
-            else
-            {
-                b = b.Expect("Every spawned creature is alive and the first takes its turn in round 1", v =>
-                {
-                    string alive = FactOf(v, "alive"), count = FactOf(v, "count");
-                    if (alive == null)
-                        return ExpectResult.Inconclusive("no facts in the generated info");
-                    int n = int.TryParse(count, out int parsed) ? parsed : 0;
-                    int acted = Enumerable.Range(1, Math.Max(0, n)).Count(i => v.TurnsOf("e" + i).Count > 0);
-                    string detail = "alive " + alive + ", " + acted + " took a turn";
-                    return alive == count + " of " + count && v.TurnsOf("e1").Count > 0 ? ExpectResult.Pass(detail) : ExpectResult.Fail(detail);
-                });
-            }
+                string alive = FactOf(v, "alive"), count = FactOf(v, "count");
+                if (alive == null)
+                    return ExpectResult.Inconclusive("no facts in the generated info");
+                int n = int.TryParse(count, out int parsed) ? parsed : 0;
+                int acted = Enumerable.Range(1, Math.Max(0, n)).Count(i => v.TurnsOf("e" + i).Count > 0);
+                string detail = "alive " + alive + ", " + acted + " took a turn";
+                return alive == count + " of " + count && v.TurnsOf("e1").Count > 0 ? ExpectResult.Pass(detail) : ExpectResult.Fail(detail);
+            });
             return b.ExpectKnown(g.Issue, pin.KnownName, pin.Known).Build();
         }
 
@@ -174,10 +153,10 @@ namespace Tests.Scenarios
                 case "ghasts":
                     return new Pin
                     {
-                        MinCount = 2, MaxCount = 4, RulesRef = "MM p.119", SpawnsDead = true,
+                        MinCount = 2, MaxCount = 4, RulesRef = "MM p.119",
                         ConfiguredName = "Every ghast has its stench configured (10 ft., Fortitude DC 15; MM p.119)",
                         Configured = v => FactIs(v, "stench", FactOf(v, "count") + " of " + FactOf(v, "count") + "|15|10"),
-                        KnownName = "Today the stench is configured and never read: nobody saves against it or is sickened (CRE-031; while the ghasts spawn dead, CRE-044, nothing could)",
+                        KnownName = "Today the stench is configured and never read: nobody saves against it or is sickened (CRE-031)",
                         Known = v =>
                         {
                             if (FactOf(v, "count") == null)
@@ -191,7 +170,7 @@ namespace Tests.Scenarios
                 case "mummy":
                     return new Pin
                     {
-                        RulesRef = "MM p.190", SpawnsDead = true,
+                        RulesRef = "MM p.190",
                         ConfiguredName = "The mummy has its despair configured (30 ft., Will DC 16; MM p.190)",
                         Configured = v => FactStartsWith(v, "aura", "Despair|Will|16|30|"),
                         KnownName = "Today the despair is a generic turn-start aura that frightens for 4 rounds, where MM p.190 paralyzes with fear for 1d4 rounds (CRE-079)",

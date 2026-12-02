@@ -148,7 +148,7 @@ public static partial class NPCDatabase
             HitDice = 9,
             SizeCategory = SizeCategory.Large,
             IsTallCreature = true,
-            STR = 21, DEX = 9, CON = 0, WIS = 11, INT = 0, CHA = 1,
+            STR = 21, DEX = 9, CON = CharacterStats.NO_SCORE, WIS = 11, INT = 0, CHA = 1,
             NaturalArmorBonus = 10,
             DamageReductionAmount = 5,
             DamageReductionBypass = DamageBypassTag.Adamantine,

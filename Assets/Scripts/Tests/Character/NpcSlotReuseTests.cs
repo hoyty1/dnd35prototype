@@ -168,8 +168,8 @@ public static class NpcSlotReuseTests
     /// The gibbering mouther (gibbering aura, engulf, spittle, ground manipulation, blood drain) with every other
     /// conditional trait copied in from database clones: the allip's incorporeality and Babble aura, the hell hound's
     /// breath weapon, a dragon's secondary breath weapon and frightful presence, the ghast's stench and the troll's
-    /// regeneration. The base is a living creature because the allip spawns dead (CRE-044) and a grapple with a dead
-    /// creature ends at once. Templates are never mutated: every source is a Clone.
+    /// regeneration. The base is the mouther, a living grappler (the allip spawned dead until CRE-044's fix, and a grapple
+    /// with a dead creature ends at once). Templates are never mutated: every source is a Clone.
     /// </summary>
     private static NPCDefinition KitchenSink(out string missing)
     {

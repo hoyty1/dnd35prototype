@@ -551,8 +551,9 @@ public static class AttackCalculator
         }
         else
         {
-            abilityMod = stats.STRMod;
-            abilityName = "STR";
+            // Strength, or Dexterity for a creature without a Strength score (MM p.312, p.311; CRE-044).
+            abilityMod = stats.MeleeAttackAbilityModifier;
+            abilityName = stats.MeleeAttackAbilityName;
         }
     }
 

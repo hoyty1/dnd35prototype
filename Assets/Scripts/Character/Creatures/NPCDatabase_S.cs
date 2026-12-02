@@ -45,7 +45,7 @@ public static partial class NPCDatabase
             HitDice = 3,
             SizeCategory = SizeCategory.Medium,
             IsTallCreature = true,
-            STR = 0, DEX = 14, CON = 0, WIS = 12, INT = 6, CHA = 13,
+            STR = CharacterStats.NO_SCORE, DEX = 14, CON = CharacterStats.NO_SCORE, WIS = 12, INT = 6, CHA = 13,
             NaturalArmorBonus = 0, // Incorporeal — uses deflection from CHA
             NaturalAttacks = new List<NaturalAttackDefinition>
             {
@@ -533,7 +533,7 @@ public static partial class NPCDatabase
             HitDice = 7,
             SizeCategory = SizeCategory.Medium,
             IsTallCreature = true,
-            STR = 0, DEX = 16, CON = 0, WIS = 14, INT = 14, CHA = 15,
+            STR = CharacterStats.NO_SCORE, DEX = 16, CON = CharacterStats.NO_SCORE, WIS = 14, INT = 14, CHA = 15,
             NaturalArmorBonus = 0,
             IsIncorporeal = true,
             BaseSpeed = 8, // Fly 40 ft (perfect)

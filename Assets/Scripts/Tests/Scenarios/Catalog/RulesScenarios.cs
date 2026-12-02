@@ -77,7 +77,7 @@ namespace Tests.Scenarios
     /// rules/slot-reuse-traits and rules/slot-reuse-plain are not rules checks either: run in that order in one Play
     /// session (filter rules/slot-reuse-*), they fight two encounters in the same enemy pool slots, the first with
     /// trait creatures and the second with plain orc warriors, and check that no orc keeps a trait (CRE-046). Data
-    /// checked in the NPC database files on 2026-10-08: allip (incorporeal, Babble aura; spawns dead, CRE-044),
+    /// checked in the NPC database files on 2026-10-08: allip (incorporeal, Babble aura; spawned dead until CRE-044's fix),
     /// hell_hound (breath weapon), ghast (stench), gibbering_mouther (gibbering aura, spittle, ground manipulation,
     /// blood drain, engulf), troll (regeneration, Large), orc_warrior (Warrior, greataxe, no special trait).
     /// Improved Grab size (CMB-126; MM p.310): unless the creature's entry names another maximum, the free grapple works
@@ -6656,8 +6656,8 @@ namespace Tests.Scenarios
 
         /// <summary>
         /// NPC max HP counts CON once (CHR-001) and Toughness once (CRE-041): an MM total is final (ogre 4d8+11 = 29 with
-        /// Toughness, MM p.199: MaxHP 26 and TotalMaxHP, which adds feat hit points, 29), a CON 0 undead adds nothing (ghoul
-        /// 2d12 = 13, MM p.119; it still spawns dead, CRE-044), an orc warrior given barbarian 2 through CreatureClassEngine
+        /// Toughness, MM p.199: MaxHP 26 and TotalMaxHP, which adds feat hit points, 29), an undead without a CON score adds nothing
+        /// (ghoul 2d12 = 13, MM p.119; stored as NO_SCORE and alive since CRE-044's fix), an orc warrior given barbarian 2 through CreatureClassEngine
         /// spawns with its definition total, the maximum then an averaged d12 (the orc's Hit Die is exchanged for the class,
         /// MM p.290, CRE-004), without CON again per level, and an ogre given barbarian 1 spawns with its 29 raised to 33 by
         /// the elite array's CON 17 (MM p.294, CRE-058) + an averaged d12 pooled with its 4d8 (6) + CON 3 = 42, not a
@@ -6667,7 +6667,7 @@ namespace Tests.Scenarios
         {
             bool ok = ProgressionCheck(ctx, "ogre TotalMaxHP = MM total 29 (Toughness counted once)", ctx.Get("ogre").Stats.TotalMaxHP, 29);
             ok &= ProgressionCheck(ctx, "ogre MaxHP = 29 less Toughness 3", ctx.Get("ogre").Stats.MaxHP, 26);
-            ok &= ProgressionCheck(ctx, "ghoul (CON 0) MaxHP = MM total 13", ctx.Get("ghoul").Stats.MaxHP, 13);
+            ok &= ProgressionCheck(ctx, "ghoul (no CON score) MaxHP = MM total 13", ctx.Get("ghoul").Stats.MaxHP, 13);
             ok &= ProgressionCheck(ctx, "ghoul TotalMaxHP = MM total 13", ctx.Get("ghoul").Stats.TotalMaxHP, 13);
 
             NPCDefinition template = NPCDatabase.Get("orc_warrior");

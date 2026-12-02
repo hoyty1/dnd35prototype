@@ -6001,6 +6001,10 @@ public partial class GameManager
     /// </summary>
     private void ApplyStatBuff(CharacterController target, string statName, int bonus)
     {
+        // A bonus to a nonability does nothing (MM p.312; CRE-044).
+        AbilityType namedAbility = StatusEffectManager.AbilityScoreFromName(statName);
+        if (namedAbility != AbilityType.None && !target.Stats.HasAbilityScore(namedAbility))
+            return;
         switch (statName.ToUpper())
         {
             case "STR":

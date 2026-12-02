@@ -315,7 +315,7 @@ public static class CreatureClassEngine
         int racialHitDice = replaces ? 0 : def.ResolveTotalHitDice();
 
         // The ability modifier (rounds down), not a truncating (CON - 10) / 2; 0 without a CON score, including the
-        // CON 0 that some undead data uses (ClassProgression.HitPointConstitutionModifier).
+        // CON 0 a living creature cannot keep (ClassProgression.HitPointConstitutionModifier).
         int oldConMod = ClassProgression.HitPointConstitutionModifier(def.CON);
         bool oldHasCon = def.CON > 0;
         // A PrintedSample row whose base is not the sample is built by the MM p.294 rule the sample follows, the same

@@ -712,7 +712,7 @@ public static partial class NPCDatabase
             HitDice = 9,
             SizeCategory = SizeCategory.Medium,
             IsTallCreature = true,
-            STR = 13, DEX = 15, CON = 0, WIS = 12, INT = 6, CHA = 12,
+            STR = 13, DEX = 15, CON = CharacterStats.NO_SCORE, WIS = 12, INT = 6, CHA = 12,
             NaturalArmorBonus = 8,
             DamageReductionAmount = 10,
             DamageReductionBypass = DamageBypassTag.ColdIron,

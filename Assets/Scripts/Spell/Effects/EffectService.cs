@@ -491,10 +491,11 @@ public static class EffectService
         }
 
         stats.DeathKnellActive = true;
-        stats.DeathKnellStrBonus = 2;
+        // No Strength score, no Strength bonus (MM p.312; CRE-044): the bonus recorded is the one added, so its end removes it.
+        stats.DeathKnellStrBonus = stats.HasStrength() ? 2 : 0;
         stats.DeathKnellCLBonus = 1;
         stats.DeathKnellRoundsRemaining = buffRounds;
-        stats.STR += 2;
+        stats.STR += stats.DeathKnellStrBonus;
 
         if (statusMgr != null && spell != null)
         {

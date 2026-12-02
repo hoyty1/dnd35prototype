@@ -273,7 +273,7 @@ public class CharacterInfoPanel : MonoBehaviour
         if (atkText != null)
         {
             string sizeAtkStr = s.SizeModifier != 0 ? $" {CharacterStats.FormatMod(s.SizeModifier)} Size" : "";
-            row.Atk = $"Atk: {CharacterStats.FormatMod(s.AttackBonus)} (BAB {CharacterStats.FormatMod(s.BaseAttackBonus)} {CharacterStats.FormatMod(s.STRMod)} STR{sizeAtkStr})";
+            row.Atk = $"Atk: {CharacterStats.FormatMod(s.AttackBonus)} (BAB {CharacterStats.FormatMod(s.BaseAttackBonus)} {CharacterStats.FormatMod(s.MeleeAttackAbilityModifier)} {s.MeleeAttackAbilityName}{sizeAtkStr})";
         }
 
         if (speedText != null)

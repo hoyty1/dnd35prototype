@@ -47,7 +47,7 @@ public static class CombatCalculationService
     public static int MeleeTouchAttackBonus(CharacterStats stats)
     {
         if (stats == null) return 0;
-        return stats.BaseAttackBonus + stats.STRMod + stats.SizeModifier;
+        return stats.BaseAttackBonus + stats.MeleeAttackAbilityModifier + stats.SizeModifier; // Dex without Str (MM p.312; CRE-044)
     }
 
     /// <summary>

@@ -161,7 +161,7 @@ public static partial class NPCDatabase
             HitDice = 11,
             SizeCategory = SizeCategory.Medium,
             IsTallCreature = true,
-            STR = 10, DEX = 14, CON = 0, WIS = 18, INT = 22, CHA = 18,
+            STR = 10, DEX = 14, CON = CharacterStats.NO_SCORE, WIS = 18, INT = 22, CHA = 18,
             NaturalArmorBonus = 5,
             DamageReductionAmount = 15,
             DamageReductionBypass = DamageBypassTag.Bludgeoning | DamageBypassTag.Magic,

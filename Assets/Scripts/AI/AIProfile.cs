@@ -881,7 +881,8 @@ namespace DND35.AI
             if (stats == null)
                 return 0f;
             int bab = stats.BaseAttackBonus;
-            int bonus = bab + stats.STRMod + stats.SizeModifier;
+            // The attack adds Dexterity without a Strength score (MM p.312; CRE-044); the damage keeps Strength.
+            int bonus = bab + stats.MeleeAttackAbilityModifier + stats.SizeModifier;
             float average = Mathf.Max(1f, Mathf.Max(1, stats.BaseDamageCount) * (stats.BaseDamageDice + 1) / 2f + stats.STRMod + stats.BonusDamage);
             float total = 0f;
             for (int step = 0; step == 0 || bab - 5 * step >= 1; step++)

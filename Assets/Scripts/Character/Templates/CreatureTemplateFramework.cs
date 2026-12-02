@@ -201,9 +201,10 @@ public abstract class OutsiderTemplateBase : ICreatureTemplate
             : 2;
         int chaBonus = hd >= 5 ? 2 : 1;
 
-        definition.STR += strBonus;
+        // A nonability stays one (MM p.312; CRE-044): an incorporeal base keeps no Strength score.
+        if (definition.STR != CharacterStats.NO_SCORE) definition.STR += strBonus;
         definition.CHA += chaBonus;
-        definition.CON += conBonus;
+        if (definition.CON != CharacterStats.NO_SCORE) definition.CON += conBonus;
 
         bool animalLike = string.Equals(definition.CreatureType, "Animal", StringComparison.OrdinalIgnoreCase)
             || string.Equals(definition.CreatureType, "Magical Beast", StringComparison.OrdinalIgnoreCase);

@@ -1,6 +1,6 @@
 # Batch 16: MM specials as data
 
-> Status (2026-12-02): step 1b added for finding F27 (CRE-044; not built), and the missing-spell list of F6 and Q3 corrected. The owner chose Opus for the steps after step 1 (step 1 was built by Fable). Before that (2026-12-01): launched by the owner (the queue `_work/queue_b16_workflow.js`); **step 1 is built** and verified through the scenario harness (the specials soak, the soak's special columns, `rules/specials-spawn-*`; TESTING 3.2), and it found that the plan's undead spawn dead (finding F27, CRE-044). Steps 2-20 are not built: nothing of them was compiled, run or verified in Play mode. Before that (2026-11-30): plan written as a read-only design pass on master f086a985, after batch 15 (closed 2026-11-30 by its follow-up regression on 6e0f9658). **Revised the same day:** the owner answered Q1 with altitude, shown on the tokens ("let's add flight and elevation measurements that can be visible on a character/npc icon"), so flight became steps 2-8 and the batch has 20 steps; a sixth mapper mapped the elevation-sensitive code (F20-F26). Five mappers covered spell-like infrastructure, spell-like creatures, gaze, aura and stench, breath, and flight. Each read the code and the MM, PHB and DMG pages it cites, and the plan was written from their reports. Anchor on member names, not line numbers. Paths are under `Assets/Scripts/` unless they start with `docs/`.
+> Status (2026-12-02): **step 1b is built** (CRE-044 fixed: the undead, constructs and incorporeal creatures have no score where the MM prints a dash, and live and fight; verified through the scenario harness and the static suites, TESTING 3.2; not committed by its run). Earlier the same day: step 1b added for finding F27 (CRE-044), and the missing-spell list of F6 and Q3 corrected. The owner chose Opus for the steps after step 1 (step 1 was built by Fable). Before that (2026-12-01): launched by the owner (the queue `_work/queue_b16_workflow.js`); **step 1 is built** and verified through the scenario harness (the specials soak, the soak's special columns, `rules/specials-spawn-*`; TESTING 3.2), and it found that the plan's undead spawn dead (finding F27, CRE-044). Steps 2-20 are not built: nothing of them was compiled, run or verified in Play mode. Before that (2026-11-30): plan written as a read-only design pass on master f086a985, after batch 15 (closed 2026-11-30 by its follow-up regression on 6e0f9658). **Revised the same day:** the owner answered Q1 with altitude, shown on the tokens ("let's add flight and elevation measurements that can be visible on a character/npc icon"), so flight became steps 2-8 and the batch has 20 steps; a sixth mapper mapped the elevation-sensitive code (F20-F26). Five mappers covered spell-like infrastructure, spell-like creatures, gaze, aura and stench, breath, and flight. Each read the code and the MM, PHB and DMG pages it cites, and the plan was written from their reports. Anchor on member names, not line numbers. Paths are under `Assets/Scripts/` unless they start with `docs/`.
 
 Books are cited by printed page (pdf page = printed + 1) and never quoted. Where a mapper read a page from a two-column extraction it could not trust, the plan says "verify at step"; that step re-reads the page before it builds.
 
@@ -137,6 +137,7 @@ Step 1 names them in its TESTING 3.2 row and records the specials soak's first b
   - So F19's ghasts and shadow never act in the baseline soak, and four parts of this plan have no live creature to run on: step 14's ghast stench, step 18's mummy despair and allip babble, step 19's lich, and the incorporeal fliers of steps 2-8 (the shadow, F18).
   - The living bearers are not affected: the troglodyte (stench), the krenshar, the shadow mastiff and the cloaker (CRE-079).
   - CRE-044 is in no step of this plan. Its fix (those scores to `CharacterStats.NO_SCORE`) is behaviour broad: every soak fight with undead changes. It needs its own step before step 14, or steps 14 and 18 are built and measured on the living bearers only. Until then `rules/specials-spawn-ghasts` and `-mummy` hold a second pin on CRE-044.
+  - **Resolved by step 1b (2026-12-02):** CRE-044 is fixed; the ghasts, the mummy, the allip, the shadow and the lich spawn alive, and the two pins' CRE-044 half is an expectation that every spawned creature lives and acts.
 
 ## Rules decisions (explicit RAW; checked by the mappers on 2026-11-30)
 
@@ -432,7 +433,7 @@ House rules for every step:
 2. **every existing scenario of each subsystem the step touches**, by the globs its TEST BUDGET names;
 3. the static suites covering the touched code;
 4. the soaks the step names, each as its own batch with `perSession=10`;
-5. `rules/specials-spawn-*` (added at step 1: 60 jobs at seeds 1-5, about 8 s). Each of its twelve scenarios holds a known-behaviour pin on an issue this batch closes (CRE-076, CRE-077, AI-033, AI-008, CRE-031, CRE-079, CRE-017, GRID-027; the ghast and mummy ones also CRE-044). The step that closes a pinned issue turns that pin into an expectation of the rule (each such step's Tests list names its pin and what the pin watches); a pin that fails at another step is a regression. The filter needs its `-*`: the bare id `rules/specials-spawn` matches no scenario (`ScenarioCatalog.Find` anchors the id), and `QueueFresh` then refuses the whole call with "no scenario matches", so nothing is queued. The queue script's task text (`_work/queue_b16_workflow.js`, which a step may not edit) names the bare id for step 1 and does not carry this item in its shared TEST BUDGET text: follow this rule, not that text, until the owner or the orchestrator corrects the script. A pin cannot outlive its issue unseen: `SoakStatsSpecialColumnsTests` fails the static pass when a pin names an issue that has no entry in `docs/issues/<PREFIX>.md`.
+5. `rules/specials-spawn-*` (added at step 1: 60 jobs at seeds 1-5, about 8 s). Each of its twelve scenarios holds a known-behaviour pin on an issue this batch closes (CRE-076, CRE-077, AI-033, AI-008, CRE-031, CRE-079, CRE-017, GRID-027; the ghast and mummy ones also pinned CRE-044 until step 1b turned that half into an expectation that every spawned creature lives and the first acts in round 1). The step that closes a pinned issue turns that pin into an expectation of the rule (each such step's Tests list names its pin and what the pin watches); a pin that fails at another step is a regression. The filter needs its `-*`: the bare id `rules/specials-spawn` matches no scenario (`ScenarioCatalog.Find` anchors the id), and `QueueFresh` then refuses the whole call with "no scenario matches", so nothing is queued. The queue script's task text (`_work/queue_b16_workflow.js`, which a step may not edit) names the bare id for step 1 and does not carry this item in its shared TEST BUDGET text: follow this rule, not that text, until the owner or the orchestrator corrects the script. A pin cannot outlive its issue unseen: `SoakStatsSpecialColumnsTests` fails the static pass when a pin names an issue that has no entry in `docs/issues/<PREFIX>.md`.
 
 The soaks are `soak/dmg-random-encounters` 1-50, `soak/dmg-casters` 1-49 and `soak/dmg-specials` 1-48. Never use `soak/*` (it matches all three) or `soak/dmg-*`.
 
@@ -443,7 +444,7 @@ A step whose budget cannot run (Unity unavailable or attached to another project
 | # | Key | IDs | Class |
 |---|---|---|---|
 | 1 | `b16-specials-soak` | files F9's gas faults and F6's text faults | NEUTRAL |
-| 1b | `b16-nonabilities` | CRE-044 (finding F27; added 2026-12-02) | Behaviour broad |
+| 1b | `b16-nonabilities` | CRE-044 (finding F27; added 2026-12-02; built 2026-12-02) | Behaviour broad |
 | 2 | `b16-flight-mode` | GRID-027 (narrowed), CRE-240, CRE-211 (speed parts), SPL-252, CMB-111 (flying part) | Behaviour broad |
 | 3 | `b16-elevation-and-token` | GRID-027 (narrowed) | PURE (adds the token display) |
 | 4 | `b16-reach-and-threat-3d` | | PURE in play |
@@ -522,6 +523,14 @@ TEST BUDGET:
 - scenarios at seeds 1-5: `rules/specials-spawn-*`, `rules/*undead*`, `rules/*turn*`, `rules/*incorporeal*`, `rules/*drain*`, `rules/*ability-damage*`, `rules/*poison*`, `smoke/*`, and the new scenarios;
 - static: the new suite, `NpcSlotReuseTests`, and the suites that read NPC ability scores;
 - the three soaks, every moved seed classified. The undead rows of the baseline soak fought nothing before this step, so their outcomes are new: record the Victory, Defeat and Stalemate counts beside step 1's.
+
+**Built 2026-12-02** (TESTING 3.2 and 3.5, RULES_COVERAGE 4.1; not committed at writing).
+- **Rules:** MM p.312, p.317, p.307 and p.311 re-read and recorded in RULES_COVERAGE 4.1 ("Nonabilities"): a missing score is not a score of 0, its modifier is +0, and a creature without Strength adds its Dexterity modifier to its melee attacks. Delegated RAW readings: the ghost keeps the base creature's Strength (MM p.117: the sample's 16, so the ghost is not one of the "six incorporeal" STR rows; its touch is CMB-218); the wight and the four custom undead (`skeleton_warrior`, `skeleton_archer`, `zombie_shambler`, `wight_dreadwalker`), which stored Constitution 10, have none either; a bonus or penalty to a missing score is not applied at all.
+- **Data:** CON `NO_SCORE` in the fifteen entries and the five above; STR `NO_SCORE` in the allip, greater shadow, shadow, spectre and wraith. No definition stores a Strength or Constitution of 0. `NPCDefinition.Clone` and `CopyDefinitionFields` copy the fields as they are; `CreatureTemplateFramework.ApplyStatAdjustments` leaves a missing score missing.
+- **Readers:** `CharacterStats.SyncAbilityScoreWithBonuses`, `NaturalAbilityScore`, `GrantInherentBonus` and `SetEnfeeblementStrengthPenalty` leave a missing score alone; `StatusEffectManager.ApplyStatBonus` and `GameManager.ApplyStatBuff` skip a buff to one; Death Knell's +2 and Divine Power's +6 Strength need a Strength score; the new `CharacterStats.MeleeAttackAbilityModifier` (Strength, or Dexterity without one) feeds `AttackCalculator.GetAttackAbilityModifier`, the melee touch attacks (`CombatCalculationService.MeleeTouchAttackBonus`, `SpellcastingComponent.GetMeleeTouchAttackBonus`, the touch spell attack) and `GetManeuverMeleeTouchAttackModifier`; since the step's review the attack estimates and labels read it too (`CharacterStats.AttackBonus`, `GetMeleeAttackBonus`, `GetNaturalAttackBonus`, `AIProfile.ExpectedWeaponDamage`'s attack term, `CharacterInfoPanel`). Hit points (`ClassProgression.HitPointConstitutionModifier`), the Fortitude save, ability damage and drain (`CharacterController.ApplyAbilityDamage`/`ApplyAbilityDrain`) and `IsAbilityReducedToZero` already read `NO_SCORE` as no score.
+- **Tests:** `NonabilityRulesTests` (148 assertions since the review, Play mode); `rules/undead-spawns-alive-ghast`, `-mummy`, `-allip`, `-wraith` and the Ui twin `-ghast-ui` (`Tests/Scenarios/Catalog/NonabilityScenarios.cs`, 25 Pass at seeds 1-5); `rules/specials-spawn-ghasts` and `-mummy` expect every spawned creature alive with the first acting in round 1, their CRE-031 and CRE-079 pins kept.
+- **Soaks:** the baseline soak's seeds 24 and 36 (allip) and the specials soak's groups 4 and 5 moved, each first at the undead's spawn (CRE-044); the caster soak is hash-equal. The specials baseline is now 30 Victory, 14 Defeat, 4 Stalemate (step 1: 35, 9, 4), groups 4 and 5 fight, and DC1's fallback measure is 4 of 48 (step 1: 12). The baseline soak is 47 Victory, 3 Stalemate (49, 1).
+- **Found:** CRE-321 filed (no immunity to Fortitude-save effects or energy drain without a Constitution score; widened by the review to ability damage and drain to the scores the creature has); the review filed CRE-322 (a nonability's automatic check and Reflex failures; the shrieker keeps Str 1 and Dex 1, a delegated RAW reading) and CRE-323 (an undead's Charisma for Concentration); CMB-078 seen (the AI party never targets the allip: two baseline soak Stalemates; relevant to step 18's allip babble), CRE-051 seen (a ghast at -3 hp is Dying, not destroyed), CRE-079 seen (the despair and the babble fire again every turn). The task's `rules/*drain*` and `rules/*ability-damage*` match no scenario.
 
 ### 2. Flight as a movement mode (`b16-flight-mode`)
 
@@ -823,7 +832,7 @@ TEST BUDGET:
 
 IDs: CRE-031. Behaviour, *broad*.
 
-**Prerequisite (F27, found at step 1):** the ghast spawns dead (CRE-044). Unless CRE-044 is fixed first, build and measure the stench on the troglodyte, and say in the step's record that the ghast's stench was not run on a live ghast.
+**Prerequisite (F27, found at step 1):** the ghast spawned dead (CRE-044). Met by step 1b (2026-12-02): the ghasts live and fight, so the stench is built and measured on the ghast and the troglodyte.
 
 1. Add `StenchDefinition` and `StenchRules`, read at the bearer's acting turn start (DR6) for living creatures in range.
    - The bearer's kind is exempt; for the ghast, poison immunity applies (R8; verify each clause in MM p.119 and p.247).
@@ -835,7 +844,7 @@ Tests:
 - `StenchRulesTests`;
 - `rules/stench-ghast-sickens` (Ui and AI), `rules/stench-immune-after-save`, `rules/stench-troglodyte-own-kind`;
 - `rules/blood-drain-pin` (if built).
-- **Pin to turn** (step 1, TEST BUDGET rule item 5): `rules/specials-spawn-ghasts` (CRE-031) pins no log line containing "stench", nobody Sickened and no `SpecialTrace.StenchSave` mark. It passes trivially while the ghasts spawn dead (its second pin, CRE-044, finding F27), so it will not fail by itself when the stench is built: turn it by hand, into an expectation of the stench save once the ghasts live, or into a pin that names CRE-044 alone while they do not.
+- **Pin to turn** (step 1, TEST BUDGET rule item 5): `rules/specials-spawn-ghasts` (CRE-031) pins no log line containing "stench", nobody Sickened and no `SpecialTrace.StenchSave` mark. It passed trivially while the ghasts spawned dead (CRE-044, finding F27); since step 1b the ghasts live and take turns (run 20261202-042041) and it still passes, so it fails when the stench is built: turn it into an expectation of the stench save.
 
 TEST BUDGET:
 - scenarios at seeds 1-5: `rules/*nause*`, `rules/*sicken*`, `rules/troglodyte-*`, `rules/npc-caster-spawn-has-spells`, `rules/aura-*`, `rules/slot-reuse-*`, `rules/save-bonuses`, `rules/*grapple*`, `rules/ai-nauseated-*`, `rules/stench-*`, `smoke/*`;
@@ -920,7 +929,7 @@ TEST BUDGET:
 
 IDs: CRE-079. Behaviour, *broad* (second to cut).
 
-**Prerequisite (F27, found at step 1):** the mummy and the allip spawn dead (CRE-044). Unless CRE-044 is fixed first, only the krenshar, the shadow mastiff and the cloaker can be run on a live creature.
+**Prerequisite (F27, found at step 1):** the mummy and the allip spawned dead (CRE-044). Met by step 1b (2026-12-02): both live and fight, so all five bearers can be run on a live creature. Note for this step: the AI cannot target an incorporeal creature (CMB-078), so an allip fight against the AI-run party is a Stalemate at the cap (baseline soak seeds 24 and 36 since step 1b).
 
 1. Rebuild each creature as CRE-079 states it (R11), on step 12's effect ids and looking test:
    - **The mummy's despair** is a sight-triggered aura (DR9): paralyzed with fear for 1d4 rounds, with immunity whether or not the creature saves.
@@ -934,7 +943,7 @@ Tests:
 - `rules/mummy-despair-sight` (Ui and AI);
 - `rules/krenshar-scare-standard-action-ai`;
 - `rules/shadow-mastiff-bay`.
-- **Pin to turn** (step 1, TEST BUDGET rule item 5): `rules/specials-spawn-mummy` (CRE-079) pins the despair's data as the spawn configures it (`Despair|Will|16|30|Frightened|4`: a Will DC 16 aura of 30 ft. that frightens for 4 rounds) and no `SpecialTrace.AuraSave` mark. The mummy spawns dead (its second pin, CRE-044, finding F27), so only the data half can fail: turn it when the despair becomes paralysis for 1d4 rounds on sight.
+- **Pin to turn** (step 1, TEST BUDGET rule item 5): `rules/specials-spawn-mummy` (CRE-079) pins the despair's data as the spawn configures it (`Despair|Will|16|30|Frightened|4`: a Will DC 16 aura of 30 ft. that frightens for 4 rounds) and no `SpecialTrace.AuraSave` mark. The mummy spawned dead until step 1b (CRE-044, finding F27); it now lives and acts, so both halves can fail: turn it when the despair becomes paralysis for 1d4 rounds on sight.
 
 TEST BUDGET:
 - scenarios at seeds 1-5: `rules/aura-*`, `rules/frightened-*`, `rules/panicked-*`, `rules/*fear*`, `rules/*frighten*`, `rules/*fascinat*`, `rules/slot-reuse-*`, `rules/total-defense-cornered-*`, `rules/gaze-*`, `smoke/*`;
@@ -945,7 +954,7 @@ TEST BUDGET:
 
 IDs: AI-010 (the lich part), CRE-076 (the naga part); Q2 default. Behaviour, narrow (first to cut).
 
-**Prerequisite (F27, found at step 1):** the lich spawns dead (CRE-044).
+**Prerequisite (F27, found at step 1):** the lich spawned dead (CRE-044); met by step 1b (2026-12-02), the lich spawns alive (`NonabilityRulesTests`).
 
 1. **The couatl** (MM p.37) and **the spirit naga** (MM p.193) become innate sorcerers through batch 15's `NpcSpellLoadouts.InnateSamples`. Their cleric-list spells take the CRE-313 workaround, and gaseous form is left out (DR4).
    - The couatl's at-will psionics are SLAs (step 15).
@@ -996,7 +1005,7 @@ Batch 16 closes when there are 0 Fail, the static verdicts are OK, and every mov
 | 18 | the CRE-079 creatures | moves (krenshar) | equal | moves (group 5) |
 | 19 | couatl, spirit naga, lich | equal | equal | equal |
 
-Since step 1's finding F27: the ghasts of the baseline soak and groups 4 and 5 of the specials soak (ghasts, mummy) are dead at spawn (CRE-044), so step 14's ghast rows and step 18's group 5 do not move until CRE-044 is fixed.
+Since step 1b (2026-12-02, CRE-044 fixed) the undead of the baseline soak and groups 4 and 5 of the specials soak (ghasts, mummy) live and fight, so step 14's ghast rows and step 18's group 5 move with those steps; the specials soak recorded at step 1b is their baseline.
 
 ### Issue ledger
 

@@ -138,9 +138,9 @@ public static class ClassProgressionTests
         Assert(Build("Wizard", 2, 3, 4).MaxHP == 2, "CON 3: at least 1 per Hit Die", $"got {Build("Wizard", 2, 3, 4).MaxHP}");
         CharacterStats noCon = Build("Fighter", 2, CharacterStats.NO_SCORE, 13, race: null);
         Assert(noCon.MaxHP == 13, "No CON score adds nothing (was +1 per level)", $"got {noCon.MaxHP}");
-        // 15 MM undead and construct entries store the missing CON score as 0 (CRE-044); it must not count as -5.
+        // A score of 0 must not count as -5 either (the MM entries store a missing CON as NO_SCORE since CRE-044's fix).
         CharacterStats conZero = Build("Warrior", 2, 0, 13, race: null);
-        Assert(conZero.MaxHP == 13, "CON 0 (undead data) adds nothing, not -5 per Hit Die", $"got {conZero.MaxHP}");
+        Assert(conZero.MaxHP == 13, "CON 0 adds nothing, not -5 per Hit Die", $"got {conZero.MaxHP}");
         Assert(ClassProgression.HitPointConstitutionModifier(0) == 0 && ClassProgression.HitPointConstitutionModifier(CharacterStats.NO_SCORE) == 0
             && ClassProgression.HitPointConstitutionModifier(15) == 2 && ClassProgression.HitPointConstitutionModifier(7) == -2,
             "Hit point CON modifier: 0 for no score or 0, the ability modifier otherwise");

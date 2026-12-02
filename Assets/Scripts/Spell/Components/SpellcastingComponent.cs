@@ -3707,7 +3707,7 @@ public class SpellcastingComponent : MonoBehaviour
     /// </summary>
     public int GetMeleeTouchAttackBonus()
     {
-        return Stats.BaseAttackBonus + Stats.STRMod + Stats.SizeModifier;
+        return Stats.BaseAttackBonus + Stats.MeleeAttackAbilityModifier + Stats.SizeModifier; // Dex without Str (MM p.312; CRE-044)
     }
 
     /// <summary>

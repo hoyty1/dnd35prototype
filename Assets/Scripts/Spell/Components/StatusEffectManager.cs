@@ -892,6 +892,21 @@ public class StatusEffectManager : MonoBehaviour
         }
     }
 
+    /// <summary>The ability a stat name ("STR".."CHA", any case) names; <see cref="AbilityType.None"/> for anything else.</summary>
+    internal static AbilityType AbilityScoreFromName(string statName)
+    {
+        switch ((statName ?? string.Empty).ToUpperInvariant())
+        {
+            case "STR": return AbilityType.STR;
+            case "DEX": return AbilityType.DEX;
+            case "CON": return AbilityType.CON;
+            case "INT": return AbilityType.INT;
+            case "WIS": return AbilityType.WIS;
+            case "CHA": return AbilityType.CHA;
+            default: return AbilityType.None;
+        }
+    }
+
     private static AbilityType ToAbilityType(BonusTarget target)
     {
         switch (target)
@@ -1187,6 +1202,9 @@ public class StatusEffectManager : MonoBehaviour
     private void ApplyStatBonus(string statName, int bonus, string sourceSpellId = null)
     {
         if (_stats == null) return;
+        // A bonus or penalty to a nonability does nothing (MM p.312; CRE-044).
+        AbilityType namedAbility = AbilityScoreFromName(statName);
+        if (namedAbility != AbilityType.None && !_stats.HasAbilityScore(namedAbility)) return;
 
         switch (statName.ToUpper())
         {

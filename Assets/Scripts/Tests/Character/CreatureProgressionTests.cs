@@ -439,7 +439,7 @@ public static class CreatureProgressionTests
         SpawnTemplateAndCheck("human_monk_5", "human monk 5 (PHB p.40)", 5, 3, 4, 4, 4);
         SpawnTemplateAndCheck("human_cleric", "human cleric 5 (PHB p.31)", 5, 3, 4, 1, 4);
         SpawnTemplateAndCheck("lich", "lich wizard 11 (MM p.166: class BAB and saves under the template)", 11, 5, 3, 3, 7);
-        // Undead have no Constitution; these entries store CON 0 (CRE-044), so only the base values are compared.
+        // Undead have no Constitution (NO_SCORE since CRE-044's fix), so the saves are the base values.
         SpawnTemplateAndCheck("vampire", "vampire, human fighter 5 (MM p.250)", 5, 5, 4, 1, 1);
         SpawnTemplateAndCheck("ghost", "ghost, human fighter 5 (MM p.117)", 5, 5, 4, 1, 1);
         NPCDefinition vampire = Template("vampire");
@@ -841,9 +841,8 @@ public static class CreatureProgressionTests
             CharacterController cc = Spawn(template.Clone(), entry.Key);
             try
             {
-                // An undead stored with CON 0 dies at spawn (CRE-044), so only its maximum is checked.
-                bool currentChecked = cc.Stats.CON != 0;
-                Assert(cc.Stats.TotalMaxHP == entry.Value && (!currentChecked || cc.Stats.CurrentHP == entry.Value),
+                // Every entry spawns alive at its total, the undead too (CRE-044 fixed 2026-12-02).
+                Assert(cc.Stats.TotalMaxHP == entry.Value && cc.Stats.CurrentHP == entry.Value,
                     $"{entry.Key} spawns with {entry.Value} hp", $"got max {cc.Stats.TotalMaxHP}, current {cc.Stats.CurrentHP}");
             }
             finally

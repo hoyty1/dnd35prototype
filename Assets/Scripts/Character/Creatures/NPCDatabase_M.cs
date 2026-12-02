@@ -682,7 +682,7 @@ public static partial class NPCDatabase
             HitDice = 14,
             SizeCategory = SizeCategory.Medium,
             IsTallCreature = true,
-            STR = 21, DEX = 19, CON = 0, WIS = 10, INT = 11, CHA = 10,
+            STR = 21, DEX = 19, CON = CharacterStats.NO_SCORE, WIS = 10, INT = 11, CHA = 10,
             NaturalArmorBonus = 9,
             BaseSpeed = 6,
             BaseHitDieHP = 91,
@@ -756,7 +756,7 @@ public static partial class NPCDatabase
             HitDice = 8,
             SizeCategory = SizeCategory.Medium,
             IsTallCreature = true,
-            STR = 24, DEX = 10, CON = 0, WIS = 14, INT = 6, CHA = 15,
+            STR = 24, DEX = 10, CON = CharacterStats.NO_SCORE, WIS = 14, INT = 6, CHA = 15,
             NaturalArmorBonus = 10,
             DamageReductionAmount = 5,
             DamageReductionBypass = DamageBypassTag.None, // DR 5/— (overcome by nothing)

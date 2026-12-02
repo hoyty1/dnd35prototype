@@ -74,7 +74,7 @@ public partial class GameManager
         int durationRounds = SpellCastingHelper.CalculateDuration(spell, casterLevel); // SpellDurationRules (SPL-002)
 
         // +6 enhancement to STR
-        int strBonus = 6;
+        int strBonus = target.Stats.HasStrength() ? 6 : 0; // no Strength score, no bonus (MM p.312; CRE-044)
         target.Stats.DivinePowerActive = true;
         target.Stats.DivinePowerRoundsRemaining = durationRounds;
         target.Stats.DivinePowerStrBonus = strBonus;

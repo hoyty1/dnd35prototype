@@ -349,7 +349,7 @@ Ordered by impact on "fights play like 3.5e".
    - Stench and grapple blood drain (CRE-031).
    - `BonusElementalDamage*`.
    - Swarm poison (CRE-014); swarm AoOs (CMB-123); the +50% damage from areas (CRE-314). The damage dice and the targeted-spell immunity are built (batch 15 step 13).
-   - Undead and constructs stored with CON 0 (allip, wraith, ghoul and 12 more) spawn dead (CRE-044).
+   - Immunity of creatures without a Constitution score to Fortitude-save effects and energy drain (CRE-321, MM p.312). The missing scores themselves are built since batch 16 step 1b (2026-12-02): stored as `CharacterStats.NO_SCORE`, the undead and constructs spawn alive, and an incorporeal creature adds Dexterity to its melee attacks (CRE-044 fixed).
    - Destroy undead and constructs at 0 HP instead of making them disabled, dying or stable (CRE-051, MM p.307, p.317).
    - Engulf (CMB-024).
    - Terrain manipulation, which needs movement cost first (CRE-013).

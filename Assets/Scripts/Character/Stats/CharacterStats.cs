@@ -1658,7 +1658,8 @@ public class CharacterStats
 
     public void SetEnfeeblementStrengthPenalty(int totalPenalty)
     {
-        EnfeeblementStrengthPenalty = Mathf.Max(0, totalPenalty);
+        // A penalty to a missing Strength score does nothing (MM p.312 "Nonabilities"; CRE-044).
+        EnfeeblementStrengthPenalty = HasStrength() ? Mathf.Max(0, totalPenalty) : 0;
     }
 
     /// <summary>Aggregate attack modifier from active conditions.</summary>
@@ -3215,6 +3216,8 @@ public class CharacterStats
     /// </summary>
     public int GrantInherentBonus(AbilityType ability, int amount = 1)
     {
+        if (!HasAbilityScore(ability))
+            return -1; // a nonability cannot be raised (MM p.312; CRE-044)
         int current = GetInherentBonus(ability);
         int newValue = Mathf.Min(5, current + amount);
         if (newValue <= current)
@@ -3657,13 +3660,16 @@ public class CharacterStats
     /// (STR..CHA), so every reader of the field sees the spell bonuses that count by the PHB stacking rules: bull's
     /// strength and another enhancement bonus to Strength give the better one, enlarge person's size bonus adds to
     /// them. Returns the change made to the field. StatusEffectManager calls it whenever an effect with an ability bonus
-    /// begins or ends.
+    /// begins or ends. A creature without the score (<see cref="NO_SCORE"/>) gets nothing: a bonus or penalty to a
+    /// nonability does nothing (MM p.312 "Nonabilities"; CRE-044), and its field stays NO_SCORE.
     /// </summary>
     public int SyncAbilityScoreWithBonuses(AbilityType ability)
     {
         _abilityBonusesApplied ??= new int[7];
         int index = (int)ability;
         if (index <= 0 || index >= _abilityBonusesApplied.Length)
+            return 0;
+        if (!HasAbilityScore(ability))
             return 0;
         int total = Bonuses.Total(AbilityBonusTarget(ability));
         int delta = total - _abilityBonusesApplied[index];
@@ -3693,6 +3699,8 @@ public class CharacterStats
     /// </summary>
     public int NaturalAbilityScore(AbilityType ability)
     {
+        if (!HasAbilityScore(ability))
+            return NO_SCORE; // a nonability has no temporary bonuses in its field (CRE-044)
         int index = (int)ability;
         int applied = _abilityBonusesApplied != null && index > 0 && index < _abilityBonusesApplied.Length ? _abilityBonusesApplied[index] : 0;
         if (IsRaging && (ability == AbilityType.STR || ability == AbilityType.CON))
@@ -3734,6 +3742,17 @@ public class CharacterStats
     public int WISMod => GetAbilityModifier(EffectiveWISScore);
     public int INTMod => GetAbilityModifier(EffectiveINTScore);
     public int CHAMod => GetAbilityModifier(EffectiveCHAScore);
+
+    /// <summary>
+    /// The ability modifier a melee attack roll adds when no finesse applies: Strength, or Dexterity for a creature with
+    /// no Strength score (MM p.312 "Nonabilities": it applies its Dexterity modifier to its base attack bonus; MM p.311:
+    /// an incorporeal creature, which has none, adds Dexterity to its melee attacks; CRE-044). Damage adds no Strength
+    /// for it: a nonability's modifier is +0 (<see cref="STRMod"/>).
+    /// </summary>
+    public int MeleeAttackAbilityModifier => HasStrength() ? STRMod : DEXMod;
+
+    /// <summary>The label of <see cref="MeleeAttackAbilityModifier"/>: "STR", or "DEX(no Str)".</summary>
+    public string MeleeAttackAbilityName => HasStrength() ? "STR" : "DEX(no Str)";
 
     /// <summary>Max HP = Base hit die HP + (CON modifier × level).</summary>
     public int MaxHP { get; private set; }
@@ -4348,8 +4367,8 @@ public class CharacterStats
         }
     }
 
-    /// <summary>Total attack bonus = BAB + STR modifier (melee) + size modifier + morale bonus + condition penalties.</summary>
-    public int AttackBonus => BaseAttackBonus + STRMod + SizeModifier + EffectAttackBonus + ConditionAttackPenalty;
+    /// <summary>Total melee attack bonus = BAB + STR modifier (DEX without a Strength score, MM p.312; CRE-044) + size modifier + morale bonus + condition penalties.</summary>
+    public int AttackBonus => BaseAttackBonus + MeleeAttackAbilityModifier + SizeModifier + EffectAttackBonus + ConditionAttackPenalty;
 
     /// <summary>
     /// Convenience wrapper for AC comparisons used by AI profiles.
@@ -4370,7 +4389,8 @@ public class CharacterStats
     /// </summary>
     public int GetMeleeAttackBonus()
     {
-        return BaseAttackBonus + STRMod + SizeModifier + EffectAttackBonus + ConditionAttackPenalty;
+        // Strength, or Dexterity without a Strength score, as the roll adds it (MM p.312; CRE-044).
+        return BaseAttackBonus + MeleeAttackAbilityModifier + SizeModifier + EffectAttackBonus + ConditionAttackPenalty;
     }
 
     /// <summary>
@@ -4569,7 +4589,7 @@ public class CharacterStats
         CurrentEncumbrance = EncumbranceLevel.Light;
 
         // MaxHP: the CON-free hit-die total plus the CON modifier once per Hit Die, negative too and 0 without a CON
-        // score (NO_SCORE or the CON 0 some undead data uses), minimum 1 HP per die (PHB p.9, p.23, p.59; CHR-001).
+        // score (NO_SCORE; a score of 0 adds nothing either), minimum 1 HP per die (PHB p.9, p.23, p.59; CHR-001).
         // Uses final CON (racial modifier applied). A creature spawned from an NPCDefinition has its MaxHP replaced by
         // the definition total afterwards (GameManager.InitializeNPCFromDefinition, ClassProgression.CreatureMaxHitPoints).
         MaxHP = ClassProgression.ApplyConstitution(baseHitDieHP, Mathf.Max(1, level), ClassProgression.HitPointConstitutionModifier(CON));
@@ -4880,10 +4900,11 @@ public class CharacterStats
 
     public int GetNaturalAttackBonus(NaturalAttackDefinition attack)
     {
+        // Strength, or Dexterity without a Strength score, as the roll adds it (MM p.312; CRE-044).
         if (!IsValidNaturalAttack(attack))
-            return BaseAttackBonus + STRMod + SizeModifier;
+            return BaseAttackBonus + MeleeAttackAbilityModifier + SizeModifier;
 
-        return BaseAttackBonus + GetNaturalAttackSequencePenalty(attack) + STRMod + SizeModifier;
+        return BaseAttackBonus + GetNaturalAttackSequencePenalty(attack) + MeleeAttackAbilityModifier + SizeModifier;
     }
 
     /// <summary>

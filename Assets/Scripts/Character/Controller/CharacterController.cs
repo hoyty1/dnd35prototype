@@ -11523,7 +11523,7 @@ public class CharacterController : MonoBehaviour
         }
 
         int enfeeblementPenalty = Stats.EnfeeblementStrengthPenalty;
-        if (enfeeblementPenalty > 0)
+        if (enfeeblementPenalty > 0 && Stats.HasStrength())
         {
             int strengthWithoutEnfeeblement = Mathf.Max(1, Stats.EffectiveSTRScore - Stats.StrengthConditionPenalty);
             int modWithoutEnfeeblement = CharacterStats.GetModifier(strengthWithoutEnfeeblement);
@@ -13691,7 +13691,8 @@ public class CharacterController : MonoBehaviour
             return 0;
 
         int bab = baseAttackBonusOverride ?? Stats.BaseAttackBonus;
-        return bab + Stats.STRMod + Stats.SizeModifier + Stats.ConditionAttackPenalty + FlurryAttackRollPenalty;
+        // Strength, or Dexterity without a Strength score (MM p.312; CRE-044).
+        return bab + Stats.MeleeAttackAbilityModifier + Stats.SizeModifier + Stats.ConditionAttackPenalty + FlurryAttackRollPenalty;
     }
 
     /// <summary>
@@ -14631,7 +14632,7 @@ public class CharacterController : MonoBehaviour
 
         int touchRoll = DiceService.D20("Touch attack");
         int attackBab = iterativeAttackBonusOverride ?? Stats.BaseAttackBonus;
-        int touchStr = Stats.STRMod;
+        int touchStr = Stats.MeleeAttackAbilityModifier; // Dex without a Strength score (MM p.312; CRE-044)
         int touchSize = Stats.SizeModifier;
         int touchCondition = Stats.ConditionAttackPenalty;
         // The touch attack is an attack roll: racial bonuses against the target's kind apply, and so does the target's
@@ -14646,7 +14647,7 @@ public class CharacterController : MonoBehaviour
         touchBuilder.AppendLine("Touch attack:");
         touchBuilder.AppendLine($"  Base roll: 1d20 = {touchRoll}");
         touchBuilder.AppendLine($"  BAB: {attackBab:+0;-#;+0}");
-        touchBuilder.AppendLine($"  STR modifier: {touchStr:+0;-#;+0}");
+        touchBuilder.AppendLine($"  {Stats.MeleeAttackAbilityName} modifier: {touchStr:+0;-#;+0}");
         touchBuilder.AppendLine($"  Size modifier: {touchSize:+0;-#;+0}");
         if (touchCondition != 0)
             touchBuilder.AppendLine($"  Condition modifiers: {touchCondition:+0;-#;+0}");

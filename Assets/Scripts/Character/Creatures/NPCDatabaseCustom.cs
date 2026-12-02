@@ -149,7 +149,7 @@ public static partial class NPCDatabase
             SizeCategory = SizeCategory.Medium,
             NaturalArmorBonus = 2,
             // Skeleton: mindless undead with no Intelligence score in D&D 3.5e.
-            STR = 13, DEX = 15, CON = 10, WIS = 10, INT = CharacterStats.NO_SCORE, CHA = 1,
+            STR = 13, DEX = 15, CON = CharacterStats.NO_SCORE, WIS = 10, INT = CharacterStats.NO_SCORE, CHA = 1,
             BAB = 0,
             BaseSpeed = 6,    // 30 ft (Medium undead)
             BaseHitDieHP = 8, // 1 HD undead, fragile
@@ -191,7 +191,7 @@ public static partial class NPCDatabase
             SizeCategory = SizeCategory.Medium,
             NaturalArmorBonus = 2,
             BaseAttackBonusOverride = 4,
-            STR = 15, DEX = 13, CON = 10, WIS = 10, INT = CharacterStats.NO_SCORE, CHA = 1,
+            STR = 15, DEX = 13, CON = CharacterStats.NO_SCORE, WIS = 10, INT = CharacterStats.NO_SCORE, CHA = 1,
             BAB = 4,
             BaseSpeed = 6,
             BaseHitDieHP = 24,
@@ -232,7 +232,7 @@ public static partial class NPCDatabase
             HitDice = 4,
             SizeCategory = SizeCategory.Medium,
             NaturalArmorBonus = 4,
-            STR = 12, DEX = 12, CON = 10, WIS = 13, INT = 11, CHA = 15,
+            STR = 12, DEX = 12, CON = CharacterStats.NO_SCORE, WIS = 13, INT = 11, CHA = 15,
             BAB = 3,
             NaturalAttacks = new List<NaturalAttackDefinition>
             {
@@ -274,7 +274,7 @@ public static partial class NPCDatabase
             HitDice = 2,
             SizeCategory = SizeCategory.Medium,
             NaturalArmorBonus = 3,
-            STR = 17, DEX = 6, CON = 10, WIS = 10, INT = CharacterStats.NO_SCORE, CHA = 1,
+            STR = 17, DEX = 6, CON = CharacterStats.NO_SCORE, WIS = 10, INT = CharacterStats.NO_SCORE, CHA = 1,
             BAB = 1,
             BaseSpeed = 4,
             BaseHitDieHP = 22,

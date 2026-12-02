@@ -177,8 +177,8 @@ public static class ClassProgression
 
     /// <summary>
     /// The CON modifier that hit points use: 0 for a creature with no Constitution score. Undead and constructs have
-    /// none (MM p.307, p.317); the NPC data stores that as <see cref="CharacterStats.NO_SCORE"/> or as CON 0 (15 MM
-    /// entries, CRE-044), and a living creature at CON 0 is dead anyway, so a score of 0 or less adds nothing.
+    /// none (MM p.307, p.317), stored as <see cref="CharacterStats.NO_SCORE"/> (every MM entry since CRE-044's fix,
+    /// 2026-12-02); a living creature at CON 0 is dead anyway, so a score of 0 or less adds nothing.
     /// </summary>
     public static int HitPointConstitutionModifier(int conScore)
     {

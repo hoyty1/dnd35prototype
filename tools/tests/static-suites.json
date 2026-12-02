@@ -458,6 +458,17 @@
       "notes": ""
     },
     {
+      "type": "Tests.Character.NonabilityRulesTests",
+      "needs": "play",
+      "skip": "",
+      "expectThrow": "",
+      "passed": 148,
+      "failed": 0,
+      "flakyFailures": 0,
+      "knownFailures": [],
+      "notes": "CRE-044 (batch 16 step 1b, 2026-12-02): a missing ability score is NO_SCORE, not 0 (MM p.312 nonabilities): the fifteen MM undead and construct entries CRE-044 listed, the wight and the custom undead store no Con (the six incorporeal ones but the ghost no Str; the ghost keeps the MM sample's Str 16), and no definition stores a Str or Con of 0; GetModifier(NO_SCORE) is +0 and a missing score is not a score reduced to 0; bonuses (the ledger sync, an inherent bonus), penalties (ray of enfeeblement) and ability damage or drain to a missing score do nothing; a creature without Strength adds Dex to melee attack rolls, melee touch attacks and the attack estimates GetMeleeAttackBonus, AttackBonus and GetNaturalAttackBonus (MM p.311-312; 148 since the step 1b review). In Play mode only (a scene GameManager): each entry spawns alive, not helpless or unconscious, at its MM hit point total, with its MM Fortitude save (no Con term), the incorporeal touches at Dex; the lich and vampire samples alive with no Con penalty; the shadow and the mummy take no ability damage or drain to a missing score."
+    },
+    {
       "type": "Tests.Character.NpcSlotReuseTests",
       "needs": "play",
       "skip": "",

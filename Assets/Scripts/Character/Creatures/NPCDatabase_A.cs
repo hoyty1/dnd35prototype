@@ -36,7 +36,7 @@ public static partial class NPCDatabase
             HitDice = 4,
             SizeCategory = SizeCategory.Medium,
             IsTallCreature = true,
-            STR = 0, DEX = 12, CON = 0, WIS = 11, INT = 11, CHA = 18,
+            STR = CharacterStats.NO_SCORE, DEX = 12, CON = CharacterStats.NO_SCORE, WIS = 11, INT = 11, CHA = 18,
             NaturalArmorBonus = 0,
             NaturalAttacks = new List<NaturalAttackDefinition>
             {

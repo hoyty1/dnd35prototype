@@ -271,8 +271,8 @@ namespace Tests.Scenarios
         /// p.310-311): a grease band at x 10-11, y 8-12 lies across the line from (8,10) to a sturdy target at (14,10);
         /// sturdy dummies at (13,9) and (13,11) hold the diagonal end spaces, so the charge runs along row 10 to (13,10). A
         /// corporeal charger would be refused (difficult terrain on the line). A fighter made incorporeal charges a dummy:
-        /// Scripted (the NPC path, CanChargeTargetForAI and NPCExecuteChargeForAI) or Ui (the Charge button); the MM's
-        /// incorporeal entries spawn dead and helpless today (CRE-044). Either way the charge is legal, crosses both greased squares with no Balance check
+        /// Scripted (the NPC path, CanChargeTargetForAI and NPCExecuteChargeForAI) or Ui (the Charge button); the charger is a
+        /// fighter made incorporeal (written while the MM's incorporeal entries spawned dead, CRE-044, fixed 2026-12-02). Either way the charge is legal, crosses both greased squares with no Balance check
         /// (the grease's step hook asks the same exemption; delegated RAW reading 2026-10-29), ends at (13,10) and makes its
         /// attack. Before the fix the planner refused every charge over grease, incorporeal or not.
         /// </summary>
@@ -290,9 +290,8 @@ namespace Tests.Scenarios
                 .Tweak("south", SturdyNoAoO)
                 .Force(20, 19, null, -1);
 
-            // The MM's incorporeal entries (shadow, allip, wraith) store their missing Strength and Constitution as 0 and spawn
-            // dead and helpless (CRE-044), so the charger is a fighter made incorporeal: Ui through the Charge button, or a
-            // Scripted party member, which takes the NPC turn path.
+            // The charger is a fighter made incorporeal (the MM's incorporeal entries spawned dead and helpless until CRE-044's
+            // fix): Ui through the Charge button, or a Scripted party member, which takes the NPC turn path.
             const string charger = "hero";
             const string target = "dummy";
             b = b.Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter("Hero", 4)), 8, 10, ui ? Control.Ui : Control.Scripted)
