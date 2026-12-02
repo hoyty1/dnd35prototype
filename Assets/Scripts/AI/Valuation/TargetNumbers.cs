@@ -260,6 +260,75 @@ namespace DND35.AI.Valuation
         public static int SpellResistanceOf(CharacterController target)
             => target != null && target.Stats != null ? target.Stats.SpellResistance : 0;
 
+        /// <summary>
+        /// The miss chance <paramref name="attacker"/> faces against <paramref name="target"/> (CharacterController.GetMissChance:
+        /// its concealment, read true; batch 16 step 8b, ConcealmentValue). 0 without a target.
+        /// </summary>
+        public static int MissChanceAgainst(CharacterController attacker, CharacterController target, bool ranged)
+            => target != null && target.Stats != null ? target.GetMissChance(attacker, ranged) : 0;
+
+        /// <summary>
+        /// The miss chance <paramref name="attacker"/> would face against <paramref name="target"/> if a Faerie Fire outline
+        /// were on it (CharacterController.GetMissChanceIfOutlined; batch 16 step 8b). 0 without a target.
+        /// </summary>
+        public static int MissChanceIfOutlinedAgainst(CharacterController attacker, CharacterController target, bool ranged)
+            => target != null && target.Stats != null ? target.GetMissChanceIfOutlined(attacker, ranged) : 0;
+
+        /// <summary>
+        /// The miss chance <paramref name="attacker"/> would face against <paramref name="target"/> with no magical darkness
+        /// in play (CharacterController.GetMissChanceWithoutMagicalDarkness: its other concealment, read true; batch 16 step
+        /// 8b review, ConcealmentValue.ZoneValue). 0 without a target.
+        /// </summary>
+        public static int MissChanceWithoutMagicalDarknessAgainst(CharacterController attacker, CharacterController target, bool ranged)
+            => target != null && target.Stats != null ? target.GetMissChanceWithoutMagicalDarkness(attacker, ranged) : 0;
+
+        /// <summary>
+        /// The square <paramref name="observer"/> believes <paramref name="target"/> is in (batch 16 step 8b, Faerie Fire's
+        /// aim): its true square when the observer can see it (CharacterController.CanVisuallyPerceive) or it is on the
+        /// observer's side; else the observer's last-known square of it (LastKnownPositionTracker: where it was last seen or
+        /// pinpointed); null when the observer has no idea where it is.
+        /// </summary>
+        public static UnityEngine.Vector2Int? BelievedSquareOf(CharacterController observer, CharacterController target)
+        {
+            if (target == null || target.Stats == null)
+                return null;
+            if (LocatesTruly(observer, target))
+                return target.GridPosition;
+            LastKnownPositionTracker tracker = observer.GetComponent<LastKnownPositionTracker>();
+            return tracker != null ? tracker.GetLastKnownPosition(target) : null;
+        }
+
+        /// <summary>
+        /// Whether <paramref name="observer"/> knows where <paramref name="target"/> truly is: itself, on its side, or seen
+        /// (CharacterController.CanVisuallyPerceive), the test <see cref="BelievedSquareOf"/> uses before the last-known square.
+        /// </summary>
+        public static bool LocatesTruly(CharacterController observer, CharacterController target)
+            => target != null && target.Stats != null
+               && (observer == null || observer == target || TeamUtility.IsAlly(observer, target) || observer.CanVisuallyPerceive(target));
+
+        /// <summary>
+        /// The elevation in feet <paramref name="observer"/> believes <paramref name="target"/> has (batch 16 step 8b review,
+        /// with <see cref="BelievedSquareOf"/>): its true elevation when <see cref="LocatesTruly"/>, else the one recorded with
+        /// the observer's last-known square of it (LastKnownPositionTracker.GetLastKnownElevation); null when it has no idea.
+        /// </summary>
+        public static int? BelievedElevationOf(CharacterController observer, CharacterController target)
+        {
+            if (target == null || target.Stats == null)
+                return null;
+            if (LocatesTruly(observer, target))
+                return target.ElevationFeet;
+            LastKnownPositionTracker tracker = observer.GetComponent<LastKnownPositionTracker>();
+            return tracker != null ? tracker.GetLastKnownElevation(target) : null;
+        }
+
+        /// <summary>Whether <paramref name="target"/> has Blind-Fight (FeatManager.HasBlindFight; PHB p.89), read true.</summary>
+        public static bool HasBlindFight(CharacterController target)
+            => target != null && target.Stats != null && FeatManager.HasBlindFight(target.Stats);
+
+        /// <summary>Whether <paramref name="target"/> holds only ranged weapons (CharacterController.IsRangedOnlyCombatLoadout), read true.</summary>
+        public static bool FightsAtRangeOnly(CharacterController target)
+            => target != null && target.IsRangedOnlyCombatLoadout();
+
         /// <summary>The squares between <paramref name="from"/> and <paramref name="target"/> (SquareGridUtils.GetDistance); int.MaxValue without both.</summary>
         public static int SquaresApart(CharacterController from, CharacterController target)
             => from != null && target != null ? SquareGridUtils.GetDistance(from.GridPosition, target.GridPosition) : int.MaxValue;

@@ -489,7 +489,7 @@ public static class NpcSpellLoadouts
                 new[] { SpellNames.ARCANE_MARK, SpellNames.DANCING_LIGHTS, SpellNames.DETECT_MAGIC, SpellNames.GHOST_SOUND, SpellNames.GUIDANCE, SpellNames.MAGE_HAND, SpellNames.PRESTIDIGITATION, SpellNames.READ_MAGIC, SpellNames.RESISTANCE },
                 new[] { SpellNames.ALARM, SpellNames.CHILL_TOUCH, SpellNames.DIVINE_FAVOR, SpellNames.MAGIC_MISSILE, SpellNames.SHIELD },
                 new[] { SpellNames.CATS_GRACE, SpellNames.CURE_MODERATE_WOUNDS, SpellNames.DARKNESS, SpellNames.DETECT_THOUGHTS, SpellNames.INVISIBILITY },
-                new[] { DeeperDarknessId, SpellNames.DISPEL_MAGIC, SpellNames.HASTE, SpellNames.PROTECTION_FROM_ENERGY }),
+                new[] { SpellNames.DEEPER_DARKNESS, SpellNames.DISPEL_MAGIC, SpellNames.HASTE, SpellNames.PROTECTION_FROM_ENERGY }),
             // The juvenile bronze dragon (MM p.82), caster level 3; cleric spells as arcane (MM p.81).
             Innate(DragonSampleId(DragonType.Bronze), 3, "dragon_bronze", "MM p.82 (juvenile bronze dragon)",
                 new[] { SpellNames.DANCING_LIGHTS, SpellNames.DETECT_MAGIC, SpellNames.MAGE_HAND, SpellNames.RAY_OF_FROST, SpellNames.READ_MAGIC },
@@ -515,9 +515,6 @@ public static class NpcSpellLoadouts
     /// <summary>Suggestion (PHB p.285; Sor/Wiz 3): not in SpellDatabase (SPL-346).</summary>
     public const string SuggestionId = "suggestion";
 
-    /// <summary>Deeper darkness (PHB p.217; Clr 3): not in SpellDatabase (SPL-346).</summary>
-    public const string DeeperDarknessId = "deeper_darkness";
-
     /// <summary>
     /// The innate samples' spells the game cannot give as printed: a spell not in SpellDatabase (DR4, SPL-346), or a
     /// cleric spell a dragon of that colour casts as an arcane spell (MM p.73, p.76, p.81, p.83, p.85, p.87) that the
@@ -532,7 +529,7 @@ public static class NpcSpellLoadouts
         new NpcMissingSampleSpell(DragonPrefix + "red", SpellNames.GUIDANCE, 0, "a cleric spell the red dragon casts as arcane (MM p.76); not on the game's sorcerer list", "CRE-313"),
         new NpcMissingSampleSpell(DragonPrefix + "red", SpellNames.DIVINE_FAVOR, 1, "a cleric spell the red dragon casts as arcane (MM p.76); not on the game's sorcerer list", "CRE-313"),
         new NpcMissingSampleSpell(DragonPrefix + "red", SpellNames.CURE_MODERATE_WOUNDS, 2, "a cleric spell the red dragon casts as arcane (MM p.76); not on the game's sorcerer list", "CRE-313"),
-        new NpcMissingSampleSpell(DragonPrefix + "red", DeeperDarknessId, 3, "not in SpellDatabase (and a cleric spell, MM p.76)", "SPL-346"),
+        new NpcMissingSampleSpell(DragonPrefix + "red", SpellNames.DEEPER_DARKNESS, 3, "a cleric spell the red dragon casts as arcane (MM p.76); not on the game's sorcerer list (in SpellDatabase since batch 16 step 8b)", "CRE-313"),
         new NpcMissingSampleSpell(DragonPrefix + "copper", SpellNames.COMMAND, 1, "a cleric spell the copper dragon casts as arcane (MM p.83); not on the game's sorcerer list", "CRE-313"),
         new NpcMissingSampleSpell(DragonPrefix + "gold", SpellNames.SHIELD_OF_FAITH, 1, "a cleric spell the gold dragon casts as arcane (MM p.85); not on the game's sorcerer list", "CRE-313"),
         new NpcMissingSampleSpell(DragonPrefix + "gold", SpellNames.CURE_MODERATE_WOUNDS, 2, "a cleric spell the gold dragon casts as arcane (MM p.85); not on the game's sorcerer list", "CRE-313"),

@@ -22,6 +22,8 @@ public class LastKnownPositionTracker : MonoBehaviour
     private const int MaxConsecutiveLastKnownAutoMisses = 3;
 
     private readonly Dictionary<CharacterController, Vector2Int> _lastKnownGridPositions = new Dictionary<CharacterController, Vector2Int>();
+    /// <summary>The elevation in feet each last-known square was seen or pinpointed at (batch 16 step 8b review: Faerie Fire's believed aim in three dimensions).</summary>
+    private readonly Dictionary<CharacterController, int> _lastKnownElevations = new Dictionary<CharacterController, int>();
     /// <summary>The creatures pinpointed by this turn's check, each with the square it was pinpointed in.</summary>
     private readonly Dictionary<CharacterController, Vector2Int> _pinpointedThisRound = new Dictionary<CharacterController, Vector2Int>();
     private readonly Dictionary<CharacterController, int> _consecutiveLastKnownAutoMisses = new Dictionary<CharacterController, int>();
@@ -63,6 +65,7 @@ public class LastKnownPositionTracker : MonoBehaviour
             return;
 
         _lastKnownGridPositions[character] = character.GridPosition;
+        _lastKnownElevations[character] = character.ElevationFeet;
         _consecutiveLastKnownAutoMisses[character] = 0;
     }
 
@@ -112,6 +115,19 @@ public class LastKnownPositionTracker : MonoBehaviour
     }
 
     /// <summary>
+    /// The elevation in feet <paramref name="character"/> had where this creature last saw or pinpointed it (with
+    /// <see cref="GetLastKnownPosition"/>); null when it has no last-known square of it.
+    /// </summary>
+    public int? GetLastKnownElevation(CharacterController character)
+    {
+        if (character == null)
+            return null;
+        if (_lastKnownElevations.TryGetValue(character, out int feet))
+            return feet;
+        return null;
+    }
+
+    /// <summary>
     /// True while <paramref name="character"/> stands in the square this creature's last check pinpointed it in. A pinpoint
     /// lapses once the creature moves out of that square (DMG p.295), even before the observer's next check.
     /// </summary>
@@ -134,6 +150,7 @@ public class LastKnownPositionTracker : MonoBehaviour
 
         _pinpointedThisRound[character] = character.GridPosition;
         _lastKnownGridPositions[character] = character.GridPosition;
+        _lastKnownElevations[character] = character.ElevationFeet;
         _consecutiveLastKnownAutoMisses[character] = 0;
     }
 
@@ -177,6 +194,7 @@ public class LastKnownPositionTracker : MonoBehaviour
 
         // Remove stale tracking data only.
         _lastKnownGridPositions.Remove(character);
+        _lastKnownElevations.Remove(character);
         _pinpointedThisRound.Remove(character);
         _consecutiveLastKnownAutoMisses.Remove(character);
     }
@@ -359,6 +377,7 @@ public class LastKnownPositionTracker : MonoBehaviour
     public void ClearAllPositions()
     {
         _lastKnownGridPositions.Clear();
+        _lastKnownElevations.Clear();
         _pinpointedThisRound.Clear();
         _consecutiveLastKnownAutoMisses.Clear();
     }

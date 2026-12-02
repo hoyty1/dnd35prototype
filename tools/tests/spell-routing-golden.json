@@ -1,7 +1,7 @@
 {
   "version": 1,
   "generator": "Tests.Magic.SpellRoutingGoldenTests.WriteGolden",
-  "count": 293,
+  "count": 295,
   "spells": [
     {"id":"acid_arrow","effectType":"Damage","targetType":"SingleEnemy","aoeShape":"None","reachesApplySpellBuff":false,"pcBranch":"single","npcRefuses":false},
     {"id":"acid_fog","effectType":"Debuff","targetType":"Area","aoeShape":"Burst","reachesApplySpellBuff":true,"pcBranch":"aoe","npcRefuses":true},
@@ -64,6 +64,7 @@
     {"id":"death_ward","effectType":"Buff","targetType":"SingleAlly","aoeShape":"None","reachesApplySpellBuff":true,"pcBranch":"single","npcRefuses":false},
     {"id":"deathwatch","effectType":"Buff","targetType":"Self","aoeShape":"None","reachesApplySpellBuff":true,"pcBranch":"self","npcRefuses":false},
     {"id":"deep_slumber","effectType":"Control","targetType":"Area","aoeShape":"Burst","reachesApplySpellBuff":true,"pcBranch":"aoe","npcRefuses":true},
+    {"id":"deeper_darkness","effectType":"Buff","targetType":"Area","aoeShape":"Burst","reachesApplySpellBuff":true,"pcBranch":"aoe","npcRefuses":true},
     {"id":"delay_poison","effectType":"Buff","targetType":"SingleAlly","aoeShape":"None","reachesApplySpellBuff":true,"pcBranch":"single","npcRefuses":false},
     {"id":"desecrate","effectType":"Debuff","targetType":"Area","aoeShape":"Burst","reachesApplySpellBuff":true,"pcBranch":"aoe","npcRefuses":true},
     {"id":"detect_chaos","effectType":"Buff","targetType":"Self","aoeShape":"None","reachesApplySpellBuff":true,"pcBranch":"self","npcRefuses":false},
@@ -99,6 +100,7 @@
     {"id":"erase","effectType":"Buff","targetType":"Self","aoeShape":"None","reachesApplySpellBuff":true,"pcBranch":"self","npcRefuses":false},
     {"id":"evards_black_tentacles","effectType":"Debuff","targetType":"Area","aoeShape":"Burst","reachesApplySpellBuff":true,"pcBranch":"aoe","npcRefuses":true},
     {"id":"expeditious_retreat","effectType":"Buff","targetType":"Self","aoeShape":"None","reachesApplySpellBuff":true,"pcBranch":"self","npcRefuses":false},
+    {"id":"faerie_fire","effectType":"Debuff","targetType":"Area","aoeShape":"Burst","reachesApplySpellBuff":true,"pcBranch":"aoe","npcRefuses":true},
     {"id":"false_life","effectType":"Buff","targetType":"Self","aoeShape":"None","reachesApplySpellBuff":true,"pcBranch":"self","npcRefuses":false},
     {"id":"fear","effectType":"Control","targetType":"Area","aoeShape":"Cone","reachesApplySpellBuff":true,"pcBranch":"aoe","npcRefuses":true},
     {"id":"feather_fall","effectType":"Buff","targetType":"SingleAlly","aoeShape":"None","reachesApplySpellBuff":true,"pcBranch":"single","npcRefuses":false},

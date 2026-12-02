@@ -30,6 +30,11 @@ public static class ConcealmentRulesTests
         TestAttackMissesWhenDefenderHasGuaranteedConcealment();
         TestTotalConcealmentPreventsAttackOfOpportunity();
         TestObscuringMistAppliesConcealmentToTargetsInsideWhenAttackerOutside();
+        TestDeeperDarknessDefinitionAndZone();
+        TestLightAgainstDarknessRule();
+        TestDaylightMeetsDarknessBothOrders(typeof(DarknessAreaEffect), "Darkness");
+        TestDaylightMeetsDarknessBothOrders(typeof(DeeperDarknessAreaEffect), "Deeper Darkness");
+        TestHeightenedDarknessOutranksDaylight();
 
         Debug.Log($"====== Concealment Rules Results: {_passed} passed, {_failed} failed ======");
     }
@@ -243,6 +248,213 @@ public static class ConcealmentRulesTests
             {
                 AreaEffectManager.Instance.UnregisterAreaEffect(darknessArea);
                 Object.DestroyImmediate(darknessArea.gameObject);
+            }
+        }
+    }
+
+    // -- Deeper Darkness and light against darkness (batch 16 step 8b) --
+
+    private static void TestDeeperDarknessDefinitionAndZone()
+    {
+        SpellData deeper = SpellDatabase.GetSpell(SpellNames.DEEPER_DARKNESS);
+        Assert(deeper != null, "Deeper Darkness definition exists (batch 16 step 8b)");
+        if (deeper == null)
+            return;
+        Assert(deeper.GetSpellLevelFor("Cleric") == 3 && deeper.GetSpellLevelFor("Adept") == 3, "Deeper Darkness is Clr 3 and Adept 3 (PHB p.217, DMG p.108)");
+        Assert((deeper.Descriptors & SpellDescriptor.Darkness) != 0 && deeper.School != null && deeper.School.StartsWith("Evocation"),
+            "Deeper Darkness is Evocation [Darkness] (PHB p.217)");
+        Assert(deeper.TargetType == SpellTargetType.Area && deeper.RangeCategory == SpellRangeCategory.Touch
+               && deeper.AoEShapeType == AoEShape.Burst && deeper.AoESizeSquares == 12,
+            "Deeper Darkness is a 60-ft. radius from an object touched (PHB p.217)", $"size={deeper.AoESizeSquares}");
+        Assert(deeper.DurationType == DurationType.Days && deeper.DurationValue == 1 && deeper.DurationScalesWithLevel && deeper.IsDismissible,
+            "Deeper Darkness lasts one day per level (D) (PHB p.217)");
+        Assert(SpellDurationRules.Rounds(deeper, 5) == 5 * 14400, "Deeper Darkness at caster level 5 lasts 5 days (72,000 rounds)",
+            "rounds " + SpellDurationRules.Rounds(deeper, 5));
+        Assert(!deeper.AllowsSavingThrow && !deeper.SpellResistanceApplies, "Deeper Darkness has no save and no spell resistance (PHB p.217)");
+        SpellData daylight = SpellDatabase.GetSpell(SpellNames.DAYLIGHT);
+        Assert(daylight != null && (daylight.Descriptors & SpellDescriptor.Light) != 0, "Daylight has its Light descriptor (PHB p.216; SPL-213)");
+
+        DeeperDarknessAreaEffect zone = null;
+        CharacterController attacker = null;
+        CharacterController target = null;
+        try
+        {
+            zone = new GameObject("ConcealmentTest_DeeperDarkness").AddComponent<DeeperDarknessAreaEffect>();
+            Assert(zone.SpellId == SpellNames.DEEPER_DARKNESS && Mathf.Approximately(zone.Radius, 12f) && zone.EffectName == "Deeper Darkness",
+                "The Deeper Darkness zone is a 12-square (60-ft.) radius darkness zone of its own name and id");
+            Assert(zone is DarknessAreaEffect, "The Deeper Darkness zone is a Darkness zone, read wherever Darkness is");
+            attacker = CreateController(BuildStats("DeeperAttacker", "Fighter", 5, Alignment.TrueNeutral, 16, 12, 14, 10, 10, 10, 5));
+            target = CreateController(BuildStats("DeeperTarget", "Rogue", 5, Alignment.TrueNeutral, 12, 16, 12, 10, 10, 10, 3));
+            attacker.GridPosition = new Vector2Int(0, 0);
+            target.GridPosition = new Vector2Int(10, 0);
+            zone.AffectedCells.Add(target.GridPosition);
+            AreaEffectManager.Instance.RegisterAreaEffect(zone);
+            DarknessAreaEffect.InvalidateVisionCache();
+            Assert(DarknessAreaEffect.GetAttackConcealmentMissChance(attacker, target) == 20 && zone.GetConcealmentMissChance(attacker, target) == 20,
+                "A target in Deeper Darkness has the 20% concealment of Darkness (PHB p.217)");
+        }
+        finally
+        {
+            if (zone != null)
+            {
+                AreaEffectManager.Instance.UnregisterAreaEffect(zone);
+                Object.DestroyImmediate(zone.gameObject);
+            }
+            DarknessAreaEffect.InvalidateVisionCache();
+            DestroyController(attacker);
+            DestroyController(target);
+        }
+    }
+
+    private static void TestLightAgainstDarknessRule()
+    {
+        Assert(LightAgainstDarkness.LevelOf(SpellNames.DARKNESS) == 2 && LightAgainstDarkness.LevelOf(SpellNames.DEEPER_DARKNESS) == 3
+               && LightAgainstDarkness.LevelOf(SpellNames.DAYLIGHT) == 3,
+            "Light against darkness: Darkness 2nd, Deeper Darkness and Daylight 3rd");
+        Assert(LightAgainstDarkness.LightSuppresses(3, 2) && LightAgainstDarkness.LightSuppresses(3, 3) && !LightAgainstDarkness.LightSuppresses(2, 3),
+            "A light of an equal or higher level suppresses a darkness where they overlap; a lower one does not (delegated RAW reading 2026-12-02)");
+        var dark = new System.Collections.Generic.HashSet<Vector2Int> { new Vector2Int(0, 0), new Vector2Int(1, 0), new Vector2Int(2, 0) };
+        var lit = new System.Collections.Generic.HashSet<Vector2Int> { new Vector2Int(2, 0), new Vector2Int(3, 0) };
+        var darkness = new System.Collections.Generic.List<LightAgainstDarkness.Zone> { new LightAgainstDarkness.Zone(dark, 2) };
+        var light = new System.Collections.Generic.List<LightAgainstDarkness.Zone> { new LightAgainstDarkness.Zone(lit, 3) };
+        var cells = LightAgainstDarkness.DarkCells(darkness, light);
+        Assert(cells.Count == 2 && cells.Contains(new Vector2Int(0, 0)) && !cells.Contains(new Vector2Int(2, 0)) && !cells.Contains(new Vector2Int(3, 0)),
+            "DarkCells: the shared square is not dark, the rest of the darkness is, the light's own squares are not");
+        Assert(LightAgainstDarkness.AttackInvolvesDarkness(new Vector2Int(-3, 0), new Vector2Int(5, 0), cells)
+               && !LightAgainstDarkness.AttackInvolvesDarkness(new Vector2Int(2, 0), new Vector2Int(3, 0), cells),
+            "AttackInvolvesDarkness: a line through a dark square is concealed; one in the lit overlap is not");
+    }
+
+    /// <summary>
+    /// A zone's level is its cast's (batch 16 step 8b review; PHB p.95: a heightened spell is a higher-level spell): a
+    /// Darkness heightened to 4th outranks a 3rd-level Daylight, so its shared square stays dark (PHB p.216: lower-level
+    /// light spells cannot brighten magical darkness); a plain cast's zone reads its listed level.
+    /// </summary>
+    private static void TestHeightenedDarknessOutranksDaylight()
+    {
+        SpellData darknessSpell = SpellDatabase.GetSpell(SpellNames.DARKNESS);
+        SpellData heightened = darknessSpell != null ? darknessSpell.Clone() : null;
+        if (heightened != null)
+        {
+            var heighten = new MetamagicData();
+            heighten.AppliedMetamagic.Add(MetamagicFeatId.HeightenSpell);
+            heighten.HeightenToLevel = 4;
+            heightened.MetamagicDataRef = heighten;
+        }
+        Assert(heightened != null && LightAgainstDarkness.CastLevelOf(heightened) == 4 && LightAgainstDarkness.CastLevelOf(darknessSpell) == 2,
+            "A cast's zone level: Darkness heightened to 4th is 4th, a plain Darkness 2nd (PHB p.95)");
+
+        DarknessAreaEffect darkness = null;
+        DaylightAreaEffect daylight = null;
+        CharacterController attacker = null;
+        CharacterController inOverlap = null;
+        try
+        {
+            attacker = CreateController(BuildStats("HeightenAttacker", "Fighter", 5, Alignment.TrueNeutral, 16, 12, 14, 10, 10, 10, 5));
+            inOverlap = CreateController(BuildStats("HeightenTarget", "Rogue", 5, Alignment.TrueNeutral, 12, 16, 12, 10, 10, 10, 3));
+            attacker.GridPosition = new Vector2Int(3, 5);
+            inOverlap.GridPosition = new Vector2Int(3, 0);
+            darkness = new GameObject("ConcealmentTest_HeightenedDarkness").AddComponent<DarknessAreaEffect>();
+            for (int x = 0; x <= 3; x++)
+                darkness.AffectedCells.Add(new Vector2Int(x, 0));
+            darkness.CastSpellLevel = 4;
+            AreaEffectManager.Instance.RegisterAreaEffect(darkness);
+            daylight = new GameObject("ConcealmentTest_HeightenedDaylight").AddComponent<DaylightAreaEffect>();
+            for (int x = 3; x <= 6; x++)
+                daylight.AffectedCells.Add(new Vector2Int(x, 0));
+            AreaEffectManager.Instance.RegisterAreaEffect(daylight);
+            Assert(LightAgainstDarkness.LevelOf(darkness) == 4 && LightAgainstDarkness.LevelOf(daylight) == 3,
+                "LevelOf reads the zone's cast level (4) and falls back to the listed level (Daylight 3)");
+            int miss = DarknessAreaEffect.GetAttackConcealmentMissChance(attacker, inOverlap);
+            Assert(miss == 20 && darkness.GetConcealmentMissChance(attacker, inOverlap) == 20,
+                "A Darkness heightened to 4th is not suppressed by a 3rd-level Daylight where they overlap", "miss " + miss);
+        }
+        finally
+        {
+            if (darkness != null)
+            {
+                AreaEffectManager.Instance.UnregisterAreaEffect(darkness);
+                Object.DestroyImmediate(darkness.gameObject);
+            }
+            if (daylight != null)
+            {
+                AreaEffectManager.Instance.UnregisterAreaEffect(daylight);
+                Object.DestroyImmediate(daylight.gameObject);
+            }
+            DarknessAreaEffect.InvalidateVisionCache();
+            DestroyController(attacker);
+            DestroyController(inOverlap);
+        }
+    }
+
+    /// <summary>
+    /// Daylight meets a darkness zone in both orders (darkness first, then daylight; daylight first, then darkness): the
+    /// shared squares give no darkness concealment, the darkness's other squares still do, and both zones stay
+    /// (LightAgainstDarkness; until batch 16 step 8b Daylight ended the whole Darkness zone).
+    /// </summary>
+    private static void TestDaylightMeetsDarknessBothOrders(System.Type darknessType, string label)
+    {
+        for (int order = 0; order < 2; order++)
+        {
+            string orderText = order == 0 ? label + " first, then Daylight" : "Daylight first, then " + label;
+            DarknessAreaEffect darkness = null;
+            DaylightAreaEffect daylight = null;
+            CharacterController attacker = null;
+            CharacterController inOverlap = null;
+            CharacterController inDarkOnly = null;
+            try
+            {
+                attacker = CreateController(BuildStats("OverlapAttacker", "Fighter", 5, Alignment.TrueNeutral, 16, 12, 14, 10, 10, 10, 5));
+                inOverlap = CreateController(BuildStats("OverlapTarget", "Rogue", 5, Alignment.TrueNeutral, 12, 16, 12, 10, 10, 10, 3));
+                inDarkOnly = CreateController(BuildStats("DarkTarget", "Rogue", 5, Alignment.TrueNeutral, 12, 16, 12, 10, 10, 10, 3));
+                attacker.GridPosition = new Vector2Int(3, 5);
+                inOverlap.GridPosition = new Vector2Int(3, 0);
+                inDarkOnly.GridPosition = new Vector2Int(0, 0);
+
+                System.Action addDarkness = () =>
+                {
+                    darkness = (DarknessAreaEffect)new GameObject("ConcealmentTest_OverlapDarkness").AddComponent(darknessType);
+                    for (int x = 0; x <= 3; x++)
+                        darkness.AffectedCells.Add(new Vector2Int(x, 0));
+                    AreaEffectManager.Instance.RegisterAreaEffect(darkness);
+                    DarknessAreaEffect.InvalidateVisionCache();
+                };
+                System.Action addDaylight = () =>
+                {
+                    daylight = new GameObject("ConcealmentTest_OverlapDaylight").AddComponent<DaylightAreaEffect>();
+                    for (int x = 3; x <= 6; x++)
+                        daylight.AffectedCells.Add(new Vector2Int(x, 0));
+                    AreaEffectManager.Instance.RegisterAreaEffect(daylight);
+                    DarknessAreaEffect.InvalidateVisionCache();
+                };
+                if (order == 0) { addDarkness(); addDaylight(); }
+                else { addDaylight(); addDarkness(); }
+
+                int overlapMiss = DarknessAreaEffect.GetAttackConcealmentMissChance(attacker, inOverlap);
+                int overlapInstance = darkness.GetConcealmentMissChance(attacker, inOverlap);
+                int darkMiss = DarknessAreaEffect.GetAttackConcealmentMissChance(attacker, inDarkOnly);
+                Assert(overlapMiss == 0 && overlapInstance == 0, orderText + ": no darkness concealment in the shared square",
+                    $"static={overlapMiss} instance={overlapInstance}");
+                Assert(darkMiss == 20, orderText + ": the darkness's own squares still conceal", "miss " + darkMiss);
+                var zones = AreaEffectManager.Instance.GetEffectsOfType<DarknessAreaEffect>();
+                Assert(zones != null && zones.Contains(darkness), orderText + ": both zones stay (the Daylight does not end the darkness)");
+            }
+            finally
+            {
+                if (darkness != null)
+                {
+                    AreaEffectManager.Instance.UnregisterAreaEffect(darkness);
+                    Object.DestroyImmediate(darkness.gameObject);
+                }
+                if (daylight != null)
+                {
+                    AreaEffectManager.Instance.UnregisterAreaEffect(daylight);
+                    Object.DestroyImmediate(daylight.gameObject);
+                }
+                DarknessAreaEffect.InvalidateVisionCache();
+                DestroyController(attacker);
+                DestroyController(inOverlap);
+                DestroyController(inDarkOnly);
             }
         }
     }

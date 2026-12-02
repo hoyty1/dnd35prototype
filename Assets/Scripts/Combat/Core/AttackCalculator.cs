@@ -650,8 +650,9 @@ public static class AttackCalculator
         if (attacker != null && attacker.HasActiveBlinkEffect && attacker.BlinkDeniesDexToAC(target))
             return true;
 
-        // Invisible attacker denies DEX (unless target can see invisible)
-        if (attacker != null && attacker.HasActiveInvisibilityEffect && !target.CanSeeInvisible())
+        // Invisible attacker denies DEX (unless target can see invisible, or a Glitterdust or Faerie Fire outline shows
+        // where the attacker is: CharacterController.IsVisiblyOutlined, batch 16 step 8b)
+        if (attacker != null && attacker.HasActiveInvisibilityEffect && !attacker.IsVisiblyOutlined && !target.CanSeeInvisible())
             return true;
 
         return false;

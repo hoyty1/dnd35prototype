@@ -214,6 +214,7 @@ public static class AreaRoutingTests
             (SpellNames.CALM_ANIMALS, AoEShape.Burst, 3, AoETargetFilter.EnemiesOnly, SpellRangeCategory.Close, "PHB p.207: animals within 30 ft. of each other, Close"),
             (SpellNames.WALL_OF_THORNS, AoEShape.Cube, 2, AoETargetFilter.All, SpellRangeCategory.Medium, "PHB p.300: one 10-ft. cube, Medium"),
             (SpellNames.PERSISTENT_IMAGE, AoEShape.Cube, 4, AoETargetFilter.All, SpellRangeCategory.Long, "PHB p.260: a 20-ft. cube, Long"),
+            (SpellNames.FAERIE_FIRE, AoEShape.Burst, 1, AoETargetFilter.All, SpellRangeCategory.Long, "PHB p.229: 5-ft.-radius burst, Long"),
         };
         foreach (var row in expected)
         {

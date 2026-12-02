@@ -18,7 +18,8 @@ public partial class GameManager
 
         bool isObscuringMist = spell.SpellId == SpellNames.OBSCURING_MIST;
         bool isFogCloud = spell.SpellId == SpellNames.FOG_CLOUD;
-        bool isDarkness = spell.SpellId == SpellNames.DARKNESS;
+        bool isDeeperDarkness = spell.SpellId == SpellNames.DEEPER_DARKNESS;
+        bool isDarkness = spell.SpellId == SpellNames.DARKNESS || isDeeperDarkness;
         bool isGustOfWind = spell.SpellId == SpellNames.GUST_OF_WIND;
         bool isSleetStorm = spell.SpellId == SpellNames.SLEET_STORM;
         bool isStinkingCloud = spell.SpellId == SpellNames.STINKING_CLOUD;
@@ -170,14 +171,18 @@ public partial class GameManager
             CreateObscuringMistArea(centerPosition, durationRounds, casterLevel, caster, footprint: aoeCells);
         else if (isFogCloud)
             CreateFogCloudArea(centerPosition, durationRounds, casterLevel, caster, footprint: aoeCells);
+        else if (isDeeperDarkness)
+            CreateDeeperDarknessArea(centerPosition, durationRounds, casterLevel, caster, footprint: aoeCells,
+                spellLevel: LightAgainstDarkness.CastLevelOf(spell));
         else
-            CreateDarknessArea(centerPosition, durationRounds, casterLevel, caster, footprint: aoeCells);
+            CreateDarknessArea(centerPosition, durationRounds, casterLevel, caster, footprint: aoeCells,
+                spellLevel: LightAgainstDarkness.CastLevelOf(spell));
 
         var sb = new StringBuilder();
-        string spellName = isObscuringMist ? "Obscuring Mist" : (isFogCloud ? "Fog Cloud" : "Darkness");
+        string spellName = isObscuringMist ? "Obscuring Mist" : (isFogCloud ? "Fog Cloud" : (isDeeperDarkness ? "Deeper Darkness" : "Darkness"));
         sb.AppendLine("═══════════════════════════════════");
         sb.AppendLine($"✨ {caster.Stats.CharacterName} casts {spellName}!");
-        sb.AppendLine($"  Area: 20-ft radius spread ({aoeCells.Count} squares)");
+        sb.AppendLine($"  Area: {(isDeeperDarkness ? "60" : "20")}-ft radius spread ({aoeCells.Count} squares)");
         sb.AppendLine($"  Duration: {durationRounds} rounds");
         if (usedFallbackDuration)
             sb.AppendLine("  ⚠ Duration fallback was used (definition returned non-positive duration).");
@@ -238,7 +243,12 @@ public partial class GameManager
         fog.Caster = caster;
     }
 
-    public void CreateDarknessArea(Vector3 centerPosition, int durationRounds, int casterLevel, CharacterController caster, HashSet<Vector2Int> footprint = null)
+    /// <summary>
+    /// Darkness's zone (PHB p.216). <paramref name="spellLevel"/> is the cast's level (a Heightened cast's higher level,
+    /// LightAgainstDarkness.CastLevelOf); 0 reads as the listed level.
+    /// </summary>
+    public void CreateDarknessArea(Vector3 centerPosition, int durationRounds, int casterLevel, CharacterController caster, HashSet<Vector2Int> footprint = null,
+        int spellLevel = 0)
     {
         GameObject darknessObject = new GameObject("Darkness_Area");
         darknessObject.transform.position = centerPosition;
@@ -249,6 +259,27 @@ public partial class GameManager
         darkness.RoundsRemaining = Mathf.Max(1, durationRounds);
         darkness.CasterLevel = Mathf.Max(1, casterLevel);
         darkness.Caster = caster;
+        darkness.CastSpellLevel = Mathf.Max(0, spellLevel);
+    }
+
+    /// <summary>
+    /// Deeper Darkness's zone (PHB p.217; batch 16 step 8b): a <see cref="DeeperDarknessAreaEffect"/>, Darkness's rules at a
+    /// 60-ft. radius for one day per level. Like Darkness it is a zone of squares centred where it was cast, not an object
+    /// that carries it (SPL-361).
+    /// </summary>
+    public void CreateDeeperDarknessArea(Vector3 centerPosition, int durationRounds, int casterLevel, CharacterController caster, HashSet<Vector2Int> footprint = null,
+        int spellLevel = 0)
+    {
+        GameObject darknessObject = new GameObject("DeeperDarkness_Area");
+        darknessObject.transform.position = centerPosition;
+
+        DeeperDarknessAreaEffect darkness = darknessObject.AddComponent<DeeperDarknessAreaEffect>();
+        darkness.CenterPosition = centerPosition;
+        darkness.CastFootprint = footprint != null ? new HashSet<Vector2Int>(footprint) : null;
+        darkness.RoundsRemaining = Mathf.Max(1, durationRounds);
+        darkness.CasterLevel = Mathf.Max(1, casterLevel);
+        darkness.Caster = caster;
+        darkness.CastSpellLevel = Mathf.Max(0, spellLevel);
     }
 
     private Vector3 GetAreaCenterWorldPosition(HashSet<Vector2Int> cells, Vector2Int fallbackCell)
@@ -424,6 +455,78 @@ public partial class GameManager
         glitter.RoundsRemaining = Mathf.Max(1, durationRounds);
         glitter.CasterLevel = Mathf.Max(1, casterLevel);
         glitter.Caster = caster;
+    }
+
+    /// <summary>
+    /// Faerie Fire (PHB p.229; batch 16 step 8b): every creature in the 5-ft.-radius burst, friend or foe, is outlined for
+    /// 1 minute per level unless its spell resistance stops the spell (no save). The outline is the creature's own tracked
+    /// effect (StatusEffectManager.AddEffect), read by CharacterController.IsOutlinedByFaerieFire: it ends on expiry, on a
+    /// dispel and on slot reuse with the effect. The burst leaves no zone (it outlines the creatures caught in it, and the
+    /// glow goes with them). Returns the log only; the cast core shows it and paces the turn (FinishAreaCast).
+    /// </summary>
+    private bool TryResolveFaerieFireSpell(CastContext ctx, out string log)
+    {
+        log = string.Empty;
+        CharacterController caster = ctx?.Request?.Caster;
+        SpellData spell = ctx?.Request?.Spell;
+        if (caster == null || caster.Stats == null || spell == null || !string.Equals(spell.SpellId, SpellNames.FAERIE_FIRE, System.StringComparison.Ordinal))
+            return false;
+
+        int casterLevel = CasterLevelRules.For(ctx.Request);
+        int durationRounds = SpellCastingHelper.CalculateDuration(spell, casterLevel);
+        List<CharacterController> targets = ctx.Request.Aim.AreaTargets;
+
+        var sb = new StringBuilder();
+        sb.AppendLine("═══════════════════════════════════");
+        sb.AppendLine($"✨ {caster.Stats.CharacterName} casts Faerie Fire! (5-ft. radius burst)");
+        sb.AppendLine($"  Duration: {durationRounds} rounds | No save | Spell resistance applies");
+        sb.AppendLine("  Outlined creatures lose the concealment of invisibility, blur and displacement (magical darkness still conceals).");
+        sb.AppendLine();
+
+        int outlined = 0;
+        if (targets != null)
+        {
+            for (int i = 0; i < targets.Count; i++)
+            {
+                CharacterController target = targets[i];
+                if (target == null || target.Stats == null || target.IsDead)
+                    continue;
+
+                if (spell.SpellResistanceApplies)
+                {
+                    SRResult sr = ctx.RollSpellResistance(target, "Faerie Fire SR check");
+                    if (!sr.Overcame)
+                    {
+                        sb.AppendLine($"  • {target.Stats.CharacterName}: SR blocks the outline ({FormatAreaSpellResistanceCheck(sr)}).");
+                        continue;
+                    }
+                }
+
+                StatusEffectManager statusMgr = target.StatusEffectManager;
+                if (statusMgr == null)
+                    statusMgr = target.gameObject.AddComponent<StatusEffectManager>();
+                statusMgr.Init(target.Stats);
+                statusMgr.AddEffect(spell, caster.Stats.CharacterName, casterLevel);
+                outlined++;
+
+                var lost = new List<string>();
+                if (target.HasActiveInvisibilityEffect) lost.Add("invisibility");
+                if (target.HasActiveBlurEffect) lost.Add("blur");
+                if (target.HasActiveDisplacementEffect) lost.Add("displacement");
+                if (target.Stats.DisplacementMissChance > 0) lost.Add("cloak of displacement");
+                sb.AppendLine($"  • {target.Stats.CharacterName}: outlined in pale light"
+                    + (lost.Count > 0 ? $"; its {string.Join(", ", lost)} no longer conceals it." : "."));
+                target.RefreshInvisibilityVisualForObserver(null);
+            }
+        }
+
+        if (outlined == 0 && (targets == null || targets.Count == 0))
+            sb.AppendLine("  No creatures in area.");
+        sb.AppendLine();
+        sb.AppendLine($"  Result: {outlined} outlined.");
+        sb.Append("═══════════════════════════════════");
+        log = sb.ToString();
+        return true;
     }
 
     private bool TryResolveWebSpell(CharacterController caster, SpellData spell, List<CharacterController> targets, HashSet<Vector2Int> aoeCells, out string log)

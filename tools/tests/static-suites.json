@@ -315,15 +315,26 @@
       "notes": "Batch 14 step 3 (added 2026-11-23; the plan's 'Considerations'): the 16 target considerations on fixed views (StubView): 0 for an Unknown fact, every value in [0, 1]; WoundSeverity bands (a standing creature at 0 hp 1, a downed one 0), Softness by armor (another category .5), KillChance (clamp01(damage / hp) x 1 for a caster or healer, .6 otherwise, 0 when Down), Proximity (12 - d) / 11, Clustered min(FoesNear, 3) / 3, LooksDangerous by size, armor and a melee weapon, the flag considerations. No creature. 58/58 in its first Play pass (20261123T173503Z-play)."
     },
     {
+      "type": "Tests.AI.ConcealmentValueTests",
+      "needs": "play",
+      "skip": "",
+      "expectThrow": "",
+      "passed": 23,
+      "failed": 0,
+      "flakyFailures": 0,
+      "knownFailures": [],
+      "notes": "Batch 16 step 8b (2026-12-02): the AI's worth of the concealment spells (ConcealmentValue): MissShare with Blind-Fight's melee reroll; the Zone polarity of Darkness, Deeper Darkness and Daylight and Faerie Fire's Harmful one; Faerie Fire's value (0 with nothing negated, a blurred foe's attacker's expected round damage x 20% x 3 rounds, an outlined ally a cost, 0 under magical darkness); the darkness value (the foe's lost damage less the caster's, 0 where darkness already is); Daylight's value (for the side the darkness hurts, against the other, 0 with no darkness); Faerie Fire aimed only at an unseen foe's last-known square (LastKnownPositionTracker). Play only (TestHelpers.CreateCharacter). 16/16 in the Play pass 20261202T223843Z-play. Review (2026-12-02): +7, an invisible foe the caster never located does not change the Darkness value (believed squares, TargetNumbers.BelievedSquareOf); a blurred knight's Daylight is worth its own gain only (the Blur's 20% stays, TargetNumbers.MissChanceWithoutMagicalDarknessAgainst); an unseen flier is believed at the height it was last seen at (LastKnownPositionTracker.GetLastKnownElevation, TargetNumbers.BelievedElevationOf); 23/23 in the Play pass 20261202T225820Z-play."
+    },
+    {
       "type": "Tests.AI.OmniscienceLintTests",
       "needs": "either",
       "skip": "",
       "expectThrow": "",
-      "passed": 14,
+      "passed": 16,
       "failed": 0,
       "flakyFailures": 0,
       "knownFailures": [],
-      "notes": "Batch 14 step 3 (added 2026-11-23; the plan's 'New facts', design 8): no file under Assets/Scripts/AI/Personality or AI/Valuation dereferences a target or a view's Subject into .Stats, .GridPosition, .HasCondition or .Is* (SelfFacts.cs and TargetNumbers.cs skipped; comments and strings ignored); the matcher checked on sample lines first. Reads the source files. 11/11 in its first Play pass (20261123T173503Z-play; 8 files). Review rework (2026-11-23): any other read of a view's Subject is flagged too (an alias such as var s = view.Subject, Subject.Team, Subject passed on), except Subject.name and a null comparison; the matcher samples grew, the count did not; 11/11 (20261123T175045Z-play). Batch 14 step 8 (2026-11-23): +1, the new AI/Valuation/ManeuverOdds.cs is scanned and passes (TargetNumbers.cs, the [KnowledgeLegacy] choke point, stays skipped); 12/12 (20261123T214238Z-play). Batch 14 step 14 (2026-11-23): +1, the new AI/Valuation/DomainPowerValue.cs passes; TurnOptionValue.cs (step 13, 2a570b38) fails (AI-089), 13/14 in both passes (20261124T022908Z-edit, 20261124T023009Z-play); after the step's review the failure is not entered as known (a batch regression is not baselined), so the runner reports this suite as REGRESSION until AI-089 is fixed, and batch 14's final regression must see it fixed. It did not (13/14, 20261124T025950Z-play). AI-089 fixed (2026-11-23, after step 15): TurnOptionValue.FoeReach reads its foe and subject through TargetNumbers (Alive, MoveSquares, ChargeConditionsMet, SingleActionOnly); 14/14 in both passes (20261124T033444Z-edit, 20261124T033502Z-play), verdict OK."
+      "notes": "Batch 14 step 3 (added 2026-11-23; the plan's 'New facts', design 8): no file under Assets/Scripts/AI/Personality or AI/Valuation dereferences a target or a view's Subject into .Stats, .GridPosition, .HasCondition or .Is* (SelfFacts.cs and TargetNumbers.cs skipped; comments and strings ignored); the matcher checked on sample lines first. Reads the source files. 11/11 in its first Play pass (20261123T173503Z-play; 8 files). Review rework (2026-11-23): any other read of a view's Subject is flagged too (an alias such as var s = view.Subject, Subject.Team, Subject passed on), except Subject.name and a null comparison; the matcher samples grew, the count did not; 11/11 (20261123T175045Z-play). Batch 14 step 8 (2026-11-23): +1, the new AI/Valuation/ManeuverOdds.cs is scanned and passes (TargetNumbers.cs, the [KnowledgeLegacy] choke point, stays skipped); 12/12 (20261123T214238Z-play). Batch 14 step 14 (2026-11-23): +1, the new AI/Valuation/DomainPowerValue.cs passes; TurnOptionValue.cs (step 13, 2a570b38) fails (AI-089), 13/14 in both passes (20261124T022908Z-edit, 20261124T023009Z-play); after the step's review the failure is not entered as known (a batch regression is not baselined), so the runner reports this suite as REGRESSION until AI-089 is fixed, and batch 14's final regression must see it fixed. It did not (13/14, 20261124T025950Z-play). AI-089 fixed (2026-11-23, after step 15): TurnOptionValue.FoeReach reads its foe and subject through TargetNumbers (Alive, MoveSquares, ChargeConditionsMet, SingleActionOnly); 14/14 in both passes (20261124T033444Z-edit, 20261124T033502Z-play), verdict OK. Batch 16 step 8b (2026-12-02): +2, the lint reads the new AI/Valuation/ConcealmentValue.cs (its reads of other creatures go through TargetNumbers: MissChanceAgainst, MissChanceIfOutlinedAgainst, SquareOf, BelievedSquareOf, HasBlindFight, FightsAtRangeOnly); 16/16 in the Play pass 20261202T223843Z-play."
     },
     {
       "type": "Tests.AI.AreaAimSearchTests",
@@ -484,11 +495,11 @@
       "needs": "play",
       "skip": "",
       "expectThrow": "",
-      "passed": 78,
+      "passed": 81,
       "failed": 0,
       "flakyFailures": 0,
       "knownFailures": [],
-      "notes": "CRE-046: a reused NPC or party controller keeps nothing of its earlier character (CMB-094: it keeps one cleared LastKnownPositionTracker); needs a scene GameManager. Batch 13 step 2 (2026-10-29, AI-017): a spawn gets a tracked runtime profile with its defaults and name, and a respawn destroys the old one. Batch 13 step 4 (2026-10-29, CMB-179): a respawned slot keeps no total defense; 57/57 (20261029T190209Z-play). Batch 13 step 7 (2026-10-29): +2, the adept's slot has the MagicMissileOnly AIControl flag and an orc warrior spawned into it has none (CRE-046). Batch 13 step 19 (5dafdd2, 2026-10-30): +4 unrecorded until batch 14 step 2, TestFrightfulPresenceImmunityForgottenWithSource (4 new asserts and one replaced). Batch 14 step 2 (2026-11-23): +3, the AI damage memory cleared on respawn and at the turn start (CRE-046); 68/68 (20261123T165901Z-play). Review rework (2026-11-23): +1, the turn start rolls the memory over (still known after one turn start, forgotten after the second); 69 is computed from the asserts, not yet measured (the Unity MCP call failed). Batch 14 step 4 (2026-11-23): +3, TestPersonalityClearedOnRespawn: an orc sadist's personality (Sadistic .7, Berserker .3) is gone when the slot gets a plain orc warrior and is built anew for the next orc sadist (CRE-046); 72/72 in the Play pass 20261123T190204Z-play. Batch 16 step 3 (2026-12-02): +5, TestElevationClearedOnRespawn: a lantern archon raised to 15 ft leaves the slot's next creature at elevation 0, its token picture a flier at 0 ft, and an orc warrior in the slot on the ground with no badge (CRE-046); 77/77 in the Play pass 20261202T115333Z-play. Review (2026-12-02): +1, TestElevationClearedAtEncounterReset (a source check that ResetCombatStateForNextEncounter grounds every continuing party member); 78/78 (20261202T122722Z-play)."
+      "notes": "CRE-046: a reused NPC or party controller keeps nothing of its earlier character (CMB-094: it keeps one cleared LastKnownPositionTracker); needs a scene GameManager. Batch 13 step 2 (2026-10-29, AI-017): a spawn gets a tracked runtime profile with its defaults and name, and a respawn destroys the old one. Batch 13 step 4 (2026-10-29, CMB-179): a respawned slot keeps no total defense; 57/57 (20261029T190209Z-play). Batch 13 step 7 (2026-10-29): +2, the adept's slot has the MagicMissileOnly AIControl flag and an orc warrior spawned into it has none (CRE-046). Batch 13 step 19 (5dafdd2, 2026-10-30): +4 unrecorded until batch 14 step 2, TestFrightfulPresenceImmunityForgottenWithSource (4 new asserts and one replaced). Batch 14 step 2 (2026-11-23): +3, the AI damage memory cleared on respawn and at the turn start (CRE-046); 68/68 (20261123T165901Z-play). Review rework (2026-11-23): +1, the turn start rolls the memory over (still known after one turn start, forgotten after the second); 69 is computed from the asserts, not yet measured (the Unity MCP call failed). Batch 14 step 4 (2026-11-23): +3, TestPersonalityClearedOnRespawn: an orc sadist's personality (Sadistic .7, Berserker .3) is gone when the slot gets a plain orc warrior and is built anew for the next orc sadist (CRE-046); 72/72 in the Play pass 20261123T190204Z-play. Batch 16 step 3 (2026-12-02): +5, TestElevationClearedOnRespawn: a lantern archon raised to 15 ft leaves the slot's next creature at elevation 0, its token picture a flier at 0 ft, and an orc warrior in the slot on the ground with no badge (CRE-046); 77/77 in the Play pass 20261202T115333Z-play. Review (2026-12-02): +1, TestElevationClearedAtEncounterReset (a source check that ResetCombatStateForNextEncounter grounds every continuing party member); 78/78 (20261202T122722Z-play). 81/81 in the batch 16 step 8b Play pass 20261202T223843Z-play (the 3 added since 78 are batch 16 steps 7 and 8's flight-state checks)."
     },
     {
       "type": "Tests.Character.NpcProficiencyTests",
@@ -879,7 +890,7 @@
       "failed": 0,
       "flakyFailures": 0,
       "knownFailures": [],
-      "notes": "Batch 16 step 6 (b16-falling-and-fly-spell, 2026-12-02; GRID-027, R13, DR8, DR13): FallingRules. The dice of a fall (DMG p.303: 1d6 per full 10 ft., none under 10 ft., at most 20d6), the fly spell's descent math (PHB p.232: 60 ft. a round), the falling packet (untyped, not a weapon, so damage reduction does not apply, MM p.307); in Play mode who falls (DR13: never on the ground; paralyzed, prone, asleep or dead fliers aloft; a creature with no fly speed placed aloft; not a dazed flier at once; not a levitating creature), the fall (to the ground, the damage in its dice range, none for a body, a 5-ft. drop or a ring of feather falling, damage reduction ignored, no prone), the fly spell's speed (60 ft. good, 40 ft. under a medium load, the better of two fly speeds), its end on the ground and aloft (a short descent lands safely, a recast starts none, a long one floats then falls the rest), the stall (DMG p.20: a dazed average flier drops 150 ft., a good one hovers; the DC 20 Reflex recovery or 300 ft. more with the damage of the whole fall) and Levitate's move (PHB p.248: 5 to 20 ft. in 5-ft. steps, the ceiling, the move action). The pure checks run in either mode; the controller checks need Play mode (CharacterController.Init needs Awake, TST-009). 68/68 in its first Play pass (20261202T155403Z-play); 70/70 with the 20 ft. a round cap on Levitate's move (20261202T162505Z-play). 86/86 after the step's review (20261202T172008Z-play: the stall's recovery turn spent, one comparison for the fly speed and the maneuverability, no run under the fly spell, no drop prone and no lateral move aloft without flying, the whole fall's damage for a stalled creature that cannot fly, a fly spell ends a descent)."
+      "notes": "Batch 16 step 6 (b16-falling-and-fly-spell, 2026-12-02; GRID-027, R13, DR8, DR13): FallingRules. The dice of a fall (DMG p.303: 1d6 per full 10 ft., none under 10 ft., at most 20d6), the fly spell's descent math (PHB p.232: 60 ft. a round), the falling packet (untyped, not a weapon, so damage reduction does not apply, MM p.307); in Play mode who falls (DR13: never on the ground; paralyzed, prone, asleep or dead fliers aloft; a creature with no fly speed placed aloft; not a dazed flier at once; not a levitating creature), the fall (to the ground, the damage in its dice range, none for a body, a 5-ft. drop or a ring of feather falling, damage reduction ignored, no prone), the fly spell's speed (60 ft. good, 40 ft. under a medium load, the better of two fly speeds), its end on the ground and aloft (a short descent lands safely, a recast starts none, a long one floats then falls the rest), the stall (DMG p.20: a dazed average flier drops 150 ft., a good one hovers; the DC 20 Reflex recovery or 300 ft. more with the damage of the whole fall) and Levitate's move (PHB p.248: 5 to 20 ft. in 5-ft. steps, the ceiling, the move action). The pure checks run in either mode; the controller checks need Play mode (CharacterController.Init needs Awake, TST-009). 68/68 in its first Play pass (20261202T155403Z-play); 70/70 with the 20 ft. a round cap on Levitate's move (20261202T162505Z-play). 86/86 after the step's review (20261202T172008Z-play: the stall's recovery turn spent, one comparison for the fly speed and the maneuverability, no run under the fly spell, no drop prone and no lateral move aloft without flying, the whole fall's damage for a stalled creature that cannot fly, a fly spell ends a descent). TST-055 (batch 16 step 8b, 2026-12-02): 79/86 since batch 16 step 7 (c11c213b) changed the minimum forward speed and the levitate space test the fixtures assume. Fixed by the step 8b review (2026-12-02, test only): the 'can act' flier has flown its minimum forward speed this turn, and the levitating fixture stands on a free square of the map (every fixture is made off the map, where step 7's space test refuses any levitate move; the game rule is right); 86/86 in the Play pass 20261202T225820Z-play, no known failure."
     },
     {
       "type": "Tests.Grid.MovementLegalityTests",
@@ -1115,11 +1126,22 @@
       "needs": "play",
       "skip": "",
       "expectThrow": "",
-      "passed": 31,
+      "passed": 61,
       "failed": 0,
       "flakyFailures": 0,
       "knownFailures": [],
-      "notes": "Play only: CharacterController.Init throws NullReferenceException in edit mode because Awake never ran (TST-009). The attack checks put attacker and defender in the same square, which is in melee reach since CMB-131 (2026-10-08), so they resolve (before, Attack returned early, TST-029)."
+      "notes": "Play only: CharacterController.Init throws NullReferenceException in edit mode because Awake never ran (TST-009). The attack checks put attacker and defender in the same square, which is in melee reach since CMB-131 (2026-10-08), so they resolve (before, Attack returned early, TST-029). Batch 16 step 8b (2026-12-02): Deeper Darkness (its data and a 60-ft. Darkness zone of its own name), the light-against-darkness rule (LightAgainstDarkness: levels, DarkCells, AttackInvolvesDarkness) and Daylight meeting Darkness and Deeper Darkness in both orders (no darkness concealment in the shared square, the rest still dark, both zones stay); 58 assertions. Review (2026-12-02): +3, a zone's level is its cast's (Darkness heightened to 4th, PHB p.95, is not suppressed by a 3rd-level Daylight; LightAgainstDarkness.CastLevelOf, PersistentAreaEffect.CastSpellLevel); 61/61 in the Play pass 20261202T225820Z-play."
+    },
+    {
+      "type": "Tests.Combat.FaerieFireRulesTests",
+      "needs": "play",
+      "skip": "",
+      "expectThrow": "",
+      "passed": 28,
+      "failed": 0,
+      "flakyFailures": 0,
+      "knownFailures": [],
+      "notes": "Batch 16 step 8b (2026-12-02): Faerie Fire (PHB p.229): its data; one check per concealment source on an outlined creature (GetMissChance and GetMissChanceIfOutlined): Invisibility, Greater Invisibility, Invisibility Sphere, Blur, Displacement and a cloak of displacement lose theirs; Blink, Obscuring Mist, Entropic Shield, Darkness and Deeper Darkness keep theirs; the outline is IsVisiblyOutlined and an outlined invisible creature is seen; the outline ends on expiry, on a dispel and on slot reuse (ResetForNewCreature). Play only, like ConcealmentRulesTests. 28/28 in the Play pass 20261202T223843Z-play."
     },
     {
       "type": "Tests.Combat.ConditionSourceAgnosticTests",
@@ -1890,18 +1912,18 @@
       "needs": "either",
       "skip": "",
       "expectThrow": "",
-      "passed": 295,
+      "passed": 297,
       "failed": 0,
       "flakyFailures": 0,
       "knownFailures": [],
-      "notes": "Batch 11 step 2 (docs/designs/cast_core_batch11.md): for every SpellDatabase spell, the EffectType after SpellCategoryClassifier.ReclassifyAll, TargetType, AoEShapeType, SpellEffectRouting.ReachesApplySpellBuff, the GameManager.BeginPendingSpellTargeting branch of a PC cast (aoe, summon, swarm, wish, self, single, grease) and the single-target data refusal (Area target type; the NPC-only refusal until batch 11 step 25, every caster's area-needs-aim since), computed from data without casting and compared with tools/tests/spell-routing-golden.json (292 spells, generated 2026-10-15); a changed, added or removed spell is one failure naming it. Regenerate with WriteGolden() only for a deliberate routing change and list the changed spells in the commit body. Added 2026-10-15. Batch 11 step 23 (2026-10-16): routing by AoESystem.RoutesToArea (an Area target type or a shape, the summons first); the golden file regenerated with 12 changed rows (bane, sound_burst, chaos_hammer, holy_smite, orders_wrath, unholy_blight, consecrate, desecrate, calm_animals, wall_of_thorns, persistent_image, passwall). Batch 11 step 27 (2026-10-16, SPL-091): a single-target request of a summon spell is refused for every caster (summon-needs-placement), so npcRefuses is true for summon_monster_1-4 and summon_natures_ally_1-4 (8 changed rows, edited in the golden file). Batch 16 step 6 (2026-12-02): the golden regenerated with Fly (293 spells; Buff, SingleAlly, single); 295/295 (20261202T155403Z-play)."
+      "notes": "Batch 11 step 2 (docs/designs/cast_core_batch11.md): for every SpellDatabase spell, the EffectType after SpellCategoryClassifier.ReclassifyAll, TargetType, AoEShapeType, SpellEffectRouting.ReachesApplySpellBuff, the GameManager.BeginPendingSpellTargeting branch of a PC cast (aoe, summon, swarm, wish, self, single, grease) and the single-target data refusal (Area target type; the NPC-only refusal until batch 11 step 25, every caster's area-needs-aim since), computed from data without casting and compared with tools/tests/spell-routing-golden.json (292 spells, generated 2026-10-15); a changed, added or removed spell is one failure naming it. Regenerate with WriteGolden() only for a deliberate routing change and list the changed spells in the commit body. Added 2026-10-15. Batch 11 step 23 (2026-10-16): routing by AoESystem.RoutesToArea (an Area target type or a shape, the summons first); the golden file regenerated with 12 changed rows (bane, sound_burst, chaos_hammer, holy_smite, orders_wrath, unholy_blight, consecrate, desecrate, calm_animals, wall_of_thorns, persistent_image, passwall). Batch 11 step 27 (2026-10-16, SPL-091): a single-target request of a summon spell is refused for every caster (summon-needs-placement), so npcRefuses is true for summon_monster_1-4 and summon_natures_ally_1-4 (8 changed rows, edited in the golden file). Batch 16 step 6 (2026-12-02): the golden regenerated with Fly (293 spells; Buff, SingleAlly, single); 295/295 (20261202T155403Z-play). Batch 16 step 8b (2026-12-02): Faerie Fire and Deeper Darkness added (297 rows)."
     },
     {
       "type": "Tests.Magic.SpellHandlerRegistryTests",
       "needs": "either",
       "skip": "",
       "expectThrow": "",
-      "passed": 889,
+      "passed": 899,
       "failed": 0,
       "flakyFailures": 0,
       "knownFailures": [],
@@ -1956,7 +1978,7 @@
       "needs": "play",
       "skip": "",
       "expectThrow": "",
-      "passed": 125,
+      "passed": 129,
       "failed": 0,
       "flakyFailures": 0,
       "knownFailures": [],
@@ -2000,7 +2022,7 @@
       "needs": "either",
       "skip": "",
       "expectThrow": "",
-      "passed": 65,
+      "passed": 67,
       "failed": 0,
       "flakyFailures": 0,
       "knownFailures": [],
@@ -2578,7 +2600,7 @@
       "needs": "either",
       "skip": "",
       "expectThrow": "",
-      "passed": 99,
+      "passed": 102,
       "failed": 0,
       "flakyFailures": 0,
       "knownFailures": [],

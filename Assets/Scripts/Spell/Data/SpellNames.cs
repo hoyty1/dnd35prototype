@@ -171,6 +171,9 @@ namespace DND35e.Identifiers
         /// <summary>Death Ward (spell id: death_ward)</summary>
         public const string DEATH_WARD = "death_ward";
 
+        /// <summary>Deeper Darkness (spell id: deeper_darkness; PHB p.217, batch 16 step 8b)</summary>
+        public const string DEEPER_DARKNESS = "deeper_darkness";
+
         /// <summary>Delay Poison (spell id: delay_poison)</summary>
         public const string DELAY_POISON = "delay_poison";
 
@@ -328,6 +331,9 @@ namespace DND35e.Identifiers
 
         /// <summary>Expeditious Retreat (spell id: expeditious_retreat)</summary>
         public const string EXPEDITIOUS_RETREAT = "expeditious_retreat";
+
+        /// <summary>Faerie Fire (spell id: faerie_fire; PHB p.229, batch 16 step 8b)</summary>
+        public const string FAERIE_FIRE = "faerie_fire";
 
         /// <summary>False Life (spell id: false_life)</summary>
         public const string FALSE_LIFE = "false_life";

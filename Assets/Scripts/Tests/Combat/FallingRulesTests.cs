@@ -140,6 +140,27 @@ public static class FallingRulesTests
         return controller;
     }
 
+    /// <summary>Puts <paramref name="c"/> on a free square of the battle map at the ground (a forced placement), or returns false.</summary>
+    private static bool PlaceOnFreeSquare(CharacterController c)
+    {
+        GameManager gm = GameManager.Instance;
+        if (gm == null || gm.Grid == null)
+            return false;
+        for (int y = 1; y < gm.Grid.Height - 1; y++)
+        {
+            for (int x = 1; x < gm.Grid.Width - 1; x++)
+            {
+                var p = new Vector2Int(x, y);
+                SquareCell cell = gm.Grid.GetCell(p);
+                if (cell == null || cell.IsOccupied || gm.IsDifficultTerrain(p) || !gm.Grid.CanPlaceCreature(p, 1, c, bottomFeet: 0))
+                    continue;
+                c.MoveToCell(cell, markAsMoved: false, forced: true);
+                return c.GridPosition == p;
+            }
+        }
+        return false;
+    }
+
     private static StatusEffectManager Effects(CharacterController c)
     {
         StatusEffectManager m = c.StatusEffectManager;
@@ -312,6 +333,8 @@ public static class FallingRulesTests
         Assert(!FallingRules.StallsAtTurnEnd(good), "A good flier that is dazed hovers and does not stall (DR13)");
 
         CharacterController ok = Create("FR_AverageFine", 60, FlyManeuverability.Average, 400);
+        // It flew its minimum forward speed this turn (half its 60 ft., DMG p.20; batch 16 step 7's rule, TST-055).
+        ok.AerialFlight.ForwardSquaresThisTurn = 6;
         Assert(!FallingRules.StallsAtTurnEnd(ok), "An average flier that can act does not stall");
 
         CharacterController c = Create("FR_Stall", 60, FlyManeuverability.Average, 400);
@@ -339,6 +362,13 @@ public static class FallingRulesTests
     {
         GameManager.Instance.Grid.CeilingFeet = SquareGrid.DefaultDungeonCeilingFeet;
         CharacterController c = Create("FR_Levitate", 0, FlyManeuverability.None, 0);
+        // Levitate's move tests the creature's space on the map (batch 16 step 7): the fixture stands on a free square,
+        // not off the map where every fixture is made (TST-055).
+        if (!PlaceOnFreeSquare(c))
+        {
+            Assert(false, "a free square for the levitate checks");
+            return;
+        }
         Assert(!FallingRules.CanLevitateMove(c, 5, out _), "Without Levitate there is no levitate move");
         ActionDefinition entry = ActionCatalog.Get(ActionIds.LevitateMove);
         Assert(entry != null && !entry.Executor.CanStart(c).Ok, "The levitate move entry is refused to a creature not levitating");

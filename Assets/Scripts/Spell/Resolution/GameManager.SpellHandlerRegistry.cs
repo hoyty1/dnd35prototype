@@ -362,8 +362,8 @@ public partial class GameManager
 
         Add(nameof(TryHandleConcealmentAreaSpellCast), null,
             ctx => Claim(gm.TryHandleConcealmentAreaSpellCast(ctx.Request.Caster, ctx.Request.Spell, ctx.Request.Aim.Cells, ctx.Request.Aim.AreaTargets, out string log), log),
-            SpellNames.OBSCURING_MIST, SpellNames.FOG_CLOUD, SpellNames.DARKNESS, SpellNames.GUST_OF_WIND, SpellNames.SLEET_STORM,
-            SpellNames.STINKING_CLOUD, SpellNames.SOLID_FOG);
+            SpellNames.OBSCURING_MIST, SpellNames.FOG_CLOUD, SpellNames.DARKNESS, SpellNames.DEEPER_DARKNESS, SpellNames.GUST_OF_WIND,
+            SpellNames.SLEET_STORM, SpellNames.STINKING_CLOUD, SpellNames.SOLID_FOG);
         Add(nameof(TryResolveConsecrateAreaEffect), null,
             ctx => Claim(gm.TryResolveConsecrateAreaEffect(ctx.Request.Caster, ctx.Request.Spell, ctx.Request.Aim.Cells, ctx.Request.Aim.AreaTargets, out string log), log),
             SpellNames.CONSECRATE);
@@ -390,6 +390,9 @@ public partial class GameManager
         Add(nameof(TryResolveGlitterdustSpell), null,
             ctx => Claim(gm.TryResolveGlitterdustSpell(ctx.Request.Caster, ctx.Request.Spell, ctx.Request.Aim.AreaTargets, ctx.Request.Aim.Cells, out string log), log),
             SpellNames.GLITTERDUST);
+        Add(nameof(TryResolveFaerieFireSpell), null,
+            ctx => Claim(gm.TryResolveFaerieFireSpell(ctx, out string log), log),
+            SpellNames.FAERIE_FIRE);
         Add(nameof(TryResolveWebSpell), null,
             ctx => Claim(gm.TryResolveWebSpell(ctx.Request.Caster, ctx.Request.Spell, ctx.Request.Aim.AreaTargets, ctx.Request.Aim.Cells, out string log), log),
             SpellNames.WEB);

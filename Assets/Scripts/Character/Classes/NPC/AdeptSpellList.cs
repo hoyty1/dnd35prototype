@@ -87,7 +87,7 @@ public static class AdeptSpellList
             SpellNames.CONTINUAL_FLAME,
             SpellNames.CURE_SERIOUS_WOUNDS,
             SpellNames.DAYLIGHT,
-            "deeper_darkness",
+            SpellNames.DEEPER_DARKNESS,
             SpellNames.LIGHTNING_BOLT,
             SpellNames.NEUTRALIZE_POISON,
             SpellNames.REMOVE_CURSE,

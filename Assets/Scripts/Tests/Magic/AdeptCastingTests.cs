@@ -38,7 +38,7 @@ public static class AdeptCastingTests
     /// <summary>The DMG p.108 adept spells the game lacks (SPL-347), in list order.</summary>
     private static readonly string[] ExpectedMissing =
     {
-        "animal_trance", "animate_dead", "deeper_darkness", "tongues", "minor_creation", "polymorph",
+        "animal_trance", "animate_dead", "tongues", "minor_creation", "polymorph",
         "baleful_polymorph", "commune", "major_creation", "raise_dead", "wall_of_stone"
     };
 

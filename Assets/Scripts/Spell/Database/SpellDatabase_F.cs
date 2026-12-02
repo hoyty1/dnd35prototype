@@ -10,6 +10,43 @@ public static partial class SpellDatabase
 {
     private static void RegisterSpellsF()
     {
+        // ──────────────────────────────────────────────────────────────
+        // FAERIE FIRE  (PHB p.229; batch 16 step 8b, the owner's answer to Q3)
+        // Evocation [Light]; Drd 1; V, S, DF; 1 standard action; long range; creatures and objects within a
+        // 5-ft.-radius burst; 1 min./level (D); no save; spell resistance applies. The outline is the creature's own
+        // tracked effect (CharacterController.IsOutlinedByFaerieFire), read by the concealment rules
+        // (GetMissChance: no concealment from invisibility, Blur, Displacement or a cloak of displacement; magical
+        // darkness of 2nd level or higher still conceals). The candle light it sheds has nothing to act on: the game
+        // has no illumination model.
+        // ──────────────────────────────────────────────────────────────
+        Register(new SpellData
+                {
+                    SpellId = SpellNames.FAERIE_FIRE,
+                    Name = "Faerie Fire",
+                    Description = "Evocation [Light]. A pale glow outlines every creature in a 5-ft.-radius burst (no save; spell resistance applies). "
+                        + "Outlined creatures gain no concealment from invisibility, blur, displacement or similar effects; magical darkness of 2nd level or higher still conceals them. "
+                        + "Duration 1 min/level (D). Components: V, S, DF. PHB p.229",
+                    SpellLevel = 1,
+                    School = "Evocation [Light]",
+                    ClassList = new[] { "Druid" },
+                    TargetType = SpellTargetType.Area,
+                    RangeCategory = SpellRangeCategory.Long,
+                    AoEShapeType = AoEShape.Burst,
+                    AoESizeSquares = 1, // 5-ft. radius from a grid intersection: four squares (PHB p.175)
+                    AoERangeSquares = 0,
+                    AreaRadius = 1,
+                    AoEFilter = AoETargetFilter.All,
+                    EffectType = SpellEffectType.Debuff,
+                    AllowsSavingThrow = false,
+                    SpellResistanceApplies = true,
+                    DurationType = DurationType.Minutes,
+                    DurationValue = 1,
+                    DurationScalesWithLevel = true,
+                    IsDismissible = true,
+                    ActionType = SpellActionType.Standard,
+                    ProvokesAoO = true
+                });
+
         Register(new SpellData
                 {
                     SpellId = SpellNames.FALSE_LIFE,

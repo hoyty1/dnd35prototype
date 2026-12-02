@@ -4,10 +4,13 @@ using UnityEngine;
 using DND35e.Identifiers;
 
 /// <summary>
-/// Darkness (PHB 3.5e): 20-ft radius magical darkness.
+/// Darkness (PHB 3.5e): 20-ft radius magical darkness. Deeper Darkness (PHB p.217) is its subclass
+/// (<see cref="DeeperDarknessAreaEffect"/>), so every reader of this type reads both.
 /// - Darkness does NOT block line of sight or targeting.
 /// - Attacks involving darkness squares have concealment (20% miss chance).
 /// - Darkvision/low-light do not negate this spell's concealment.
+/// - Where a light zone of an equal or higher level overlaps it (Daylight), its squares give no concealment, and both
+///   zones stay (LightAgainstDarkness, a delegated RAW reading, batch 16 step 8b).
 /// Visual uses black semi-transparent grid-cell shading.
 /// </summary>
 public class DarknessAreaEffect : PersistentAreaEffect
@@ -34,10 +37,13 @@ public class DarknessAreaEffect : PersistentAreaEffect
         ShowVisual = false;
     }
 
+    /// <summary>The radius in the zone's log lines ("20-ft"; Deeper Darkness "60-ft").</summary>
+    protected virtual string RadiusText => "20-ft";
+
     protected override void OnAreaCreated()
     {
         MarkVisionCacheDirty();
-        LogEffect("20-ft radius fills with magical darkness.");
+        LogEffect($"{RadiusText} radius fills with magical darkness.");
         LogEffect("Darkness does not block vision or targeting.");
         LogEffect("Attacks involving darkness squares have concealment (20% miss chance).");
     }
@@ -96,7 +102,7 @@ public class DarknessAreaEffect : PersistentAreaEffect
         }
 
         RemoveGridHighlight();
-        LogEffect("Darkness spell expires.");
+        LogEffect($"{EffectName ?? "Darkness"} spell expires.");
         LogEffect("Magical darkness dissipates.");
 
         if (gameManager != null)
@@ -176,8 +182,9 @@ public class DarknessAreaEffect : PersistentAreaEffect
         if (attacker == null || target == null)
             return 0;
 
-        bool attackerInDarkness = IsCharacterInArea(attacker);
-        bool targetInDarkness = IsCharacterInArea(target);
+        // A square a light zone of an equal or higher level also covers is not dark (LightAgainstDarkness).
+        bool attackerInDarkness = IsCharacterInArea(attacker) && !LightAgainstDarkness.IsSuppressedAt(this, attacker.GridPosition);
+        bool targetInDarkness = IsCharacterInArea(target) && !LightAgainstDarkness.IsSuppressedAt(this, target.GridPosition);
         bool pathCrossesDarkness = false;
 
         if (!attackerInDarkness && !targetInDarkness)
@@ -187,7 +194,7 @@ public class DarknessAreaEffect : PersistentAreaEffect
                 if (cell == attacker.GridPosition || cell == target.GridPosition)
                     continue;
 
-                if (AffectedCells != null && AffectedCells.Contains(cell))
+                if (AffectedCells != null && AffectedCells.Contains(cell) && !LightAgainstDarkness.IsSuppressedAt(this, cell))
                 {
                     pathCrossesDarkness = true;
                     break;
@@ -285,25 +292,18 @@ public class DarknessAreaEffect : PersistentAreaEffect
 
         CachedDarknessCells.Clear();
 
-        if (AreaEffectManager.HasInstance)
-        {
-            List<DarknessAreaEffect> darknessAreas = AreaEffectManager.Instance.GetEffectsOfType<DarknessAreaEffect>();
-            if (darknessAreas != null)
-            {
-                for (int i = 0; i < darknessAreas.Count; i++)
-                {
-                    DarknessAreaEffect area = darknessAreas[i];
-                    if (area == null || area.AffectedCells == null)
-                        continue;
-
-                    foreach (Vector2Int cell in area.AffectedCells)
-                        CachedDarknessCells.Add(cell);
-                }
-            }
-        }
+        // The dark squares: every darkness zone's squares less those a light zone of an equal or higher level also
+        // covers (LightAgainstDarkness; batch 16 step 8b). A light zone's creation and end mark the cache dirty.
+        var darkness = new List<LightAgainstDarkness.Zone>();
+        var light = new List<LightAgainstDarkness.Zone>();
+        LightAgainstDarkness.CurrentZones(darkness, light);
+        CachedDarknessCells.UnionWith(LightAgainstDarkness.DarkCells(darkness, light));
 
         DarknessCellCacheDirty = false;
     }
+
+    /// <summary>The squares of the straight line from <paramref name="start"/> to <paramref name="end"/>, both included (the darkness line test).</summary>
+    public static IEnumerable<Vector2Int> LineCells(Vector2Int start, Vector2Int end) => EnumerateLineCells(start, end);
 
     private static IEnumerable<Vector2Int> EnumerateLineCells(Vector2Int start, Vector2Int end)
     {

@@ -178,7 +178,9 @@ public partial class GameManager
 
     /// <summary>
     /// Resolves Daylight spell: creates a DaylightAreaEffect that provides
-    /// 60-ft radius bright illumination and counters/dispels darkness effects.
+    /// 60-ft radius bright illumination; where it overlaps magical darkness the
+    /// shared squares give no darkness concealment and both zones stay
+    /// (LightAgainstDarkness).
     /// </summary>
     private bool TryResolveDaylightSpell(
         CharacterController caster,
@@ -198,7 +200,8 @@ public partial class GameManager
         int durationRounds = SpellCastingHelper.CalculateDuration(spell, casterLevel);
 
         Vector3 centerPosition = GetAreaCenterWorldPosition(aoeCells, caster.GridPosition);
-        CreateDaylightArea(centerPosition, durationRounds, casterLevel, caster, footprint: aoeCells);
+        CreateDaylightArea(centerPosition, durationRounds, casterLevel, caster, footprint: aoeCells,
+            spellLevel: LightAgainstDarkness.CastLevelOf(spell));
 
         var sb = new StringBuilder();
         sb.AppendLine("═══════════════════════════════════");
@@ -206,7 +209,7 @@ public partial class GameManager
         sb.AppendLine($"  Area: 60-ft radius bright illumination ({(aoeCells != null ? aoeCells.Count : 0)} squares)");
         sb.AppendLine($"  Duration: {durationRounds} rounds ({durationRounds / 10} minutes)");
         sb.AppendLine("  • Bright light in 60-ft radius");
-        sb.AppendLine("  • Counters/dispels Darkness spells of 3rd level or lower");
+        sb.AppendLine("  • Where it overlaps magical darkness of 3rd level or lower, the shared squares keep the normal light; both zones stay");
         sb.AppendLine("  • No save, no SR");
 
         if (targets != null && targets.Count > 0)
@@ -226,9 +229,11 @@ public partial class GameManager
     }
 
     /// <summary>
-    /// Creates a DaylightAreaEffect at the specified position.
+    /// Creates a DaylightAreaEffect at the specified position. <paramref name="spellLevel"/> is the cast's level (a
+    /// Heightened cast's higher level, LightAgainstDarkness.CastLevelOf); 0 reads as the listed level.
     /// </summary>
-    public void CreateDaylightArea(Vector3 centerPosition, int durationRounds, int casterLevel, CharacterController caster, HashSet<Vector2Int> footprint = null)
+    public void CreateDaylightArea(Vector3 centerPosition, int durationRounds, int casterLevel, CharacterController caster, HashSet<Vector2Int> footprint = null,
+        int spellLevel = 0)
     {
         GameObject daylightObject = new GameObject("Daylight_Area");
         daylightObject.transform.position = centerPosition;
@@ -239,6 +244,7 @@ public partial class GameManager
         daylight.RoundsRemaining = Mathf.Max(1, durationRounds);
         daylight.CasterLevel = Mathf.Max(1, casterLevel);
         daylight.Caster = caster;
+        daylight.CastSpellLevel = Mathf.Max(0, spellLevel);
     }
 
 

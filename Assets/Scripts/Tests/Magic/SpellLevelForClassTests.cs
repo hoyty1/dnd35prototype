@@ -121,6 +121,8 @@ namespace Tests.Magic
                 (SpellNames.LONGSTRIDER, "Druid", 1, "PHB p.249"), (SpellNames.LONGSTRIDER, "Ranger", 1, "PHB p.249"),
                 (SpellNames.ENTANGLE, "Druid", 1, "PHB p.227"), (SpellNames.ENTANGLE, "Ranger", 1, "PHB p.227"),
                 (SpellNames.SOFTEN_EARTH, "Druid", 2, "PHB p.280"),
+                (SpellNames.FAERIE_FIRE, "Druid", 1, "PHB p.229"), (SpellNames.DEEPER_DARKNESS, "Cleric", 3, "PHB p.217"),
+                (SpellNames.DEEPER_DARKNESS, "Adept", 3, "DMG p.108"),
             };
             foreach (var row in rows)
             {

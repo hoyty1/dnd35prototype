@@ -2767,6 +2767,29 @@ public class CharacterController : MonoBehaviour
     }
     public bool IsOutlinedByGlitterdust => HasActiveGlitterdustEffect;
 
+    /// <summary>
+    /// True while a Faerie Fire outline is on this creature (PHB p.229; batch 16 step 8b): its own tracked effect, so the
+    /// outline ends with it on expiry, on a dispel (DispelMagicService removes the effect) and on slot reuse (the
+    /// spell-effect manager is destroyed with the old creature, ResetForNewCreature, CRE-046). The concealment it strips
+    /// is decided in <see cref="GetMissChance(CharacterController, bool)"/> (<see cref="FaerieFireNegatesConcealment"/>).
+    /// </summary>
+    public bool IsOutlinedByFaerieFire
+    {
+        get
+        {
+            StatusEffectManager statusMgr = StatusEffectManager;
+            return statusMgr != null && statusMgr.HasEffect(SpellNames.FAERIE_FIRE) && statusMgr.GetRemainingRounds(SpellNames.FAERIE_FIRE) != 0;
+        }
+    }
+
+    /// <summary>
+    /// The one outline question for invisibility (batch 16 step 8b): a Glitterdust or Faerie Fire outline shows where the
+    /// creature is, so its invisibility gives no concealment, no attack bonus, no denial of its target's Dexterity bonus
+    /// and no Hide bonus (PHB p.236, p.229; the last three a delegated RAW reading, 2026-12-02: an outlined creature is not
+    /// "visually undetectable", PHB p.309). Glitterdust's -40 Hide penalty stays its own (<see cref="GetGlitterdustHidePenalty"/>).
+    /// </summary>
+    public bool IsVisiblyOutlined => IsOutlinedByGlitterdust || IsOutlinedByFaerieFire;
+
     public int GetBlurRemainingRounds()
     {
         StatusEffectManager statusMgr = StatusEffectManager;
@@ -3067,7 +3090,7 @@ public class CharacterController : MonoBehaviour
 
     public int GetInvisibilityHideBonus()
     {
-        if (!HasActiveInvisibilityEffect || IsOutlinedByGlitterdust)
+        if (!HasActiveInvisibilityEffect || IsVisiblyOutlined)
             return 0;
 
         return ActiveInvisibilityEffect.GetCurrentHideBonus();
@@ -3075,7 +3098,7 @@ public class CharacterController : MonoBehaviour
 
     public int GetInvisibilityHideBonusAgainst(CharacterController observer)
     {
-        if (!HasActiveInvisibilityEffect || IsOutlinedByGlitterdust)
+        if (!HasActiveInvisibilityEffect || IsVisiblyOutlined)
             return 0;
 
         if (observer != null && observer != this && observer.CanSeeInvisible(this))
@@ -3086,7 +3109,7 @@ public class CharacterController : MonoBehaviour
 
     public int GetInvisibilityArmorClassBonusAgainst(CharacterController attacker)
     {
-        if (!HasActiveInvisibilityEffect || IsOutlinedByGlitterdust)
+        if (!HasActiveInvisibilityEffect || IsVisiblyOutlined)
             return 0;
 
         if (attacker != null && attacker.CanSeeInvisible(this))
@@ -3189,7 +3212,7 @@ public class CharacterController : MonoBehaviour
     /// </summary>
     public int GetInvisibleAttackerBonus(CharacterController target)
     {
-        if (!HasActiveInvisibilityEffect || IsOutlinedByGlitterdust)
+        if (!HasActiveInvisibilityEffect || IsVisiblyOutlined)
             return 0;
 
         // If the target can see invisible creatures, no bonus
@@ -3206,7 +3229,7 @@ public class CharacterController : MonoBehaviour
     /// </summary>
     public bool ShouldDenyTargetDexToAC(CharacterController target)
     {
-        if (!HasActiveInvisibilityEffect || IsOutlinedByGlitterdust)
+        if (!HasActiveInvisibilityEffect || IsVisiblyOutlined)
             return false;
 
         // If the target can see invisible creatures, they keep Dex
@@ -3936,7 +3959,7 @@ public class CharacterController : MonoBehaviour
         if (HasActiveInvisibilityEffect)
         {
             bool observerCanSeeInvisible = observer != null && observer != this && observer.CanSeeInvisible(this);
-            alpha = (observerCanSeeInvisible || IsOutlinedByGlitterdust) ? 0.92f : 0.45f;
+            alpha = (observerCanSeeInvisible || IsVisiblyOutlined) ? 0.92f : 0.45f;
         }
 
         Color c = _sr.color;
@@ -8624,7 +8647,7 @@ public class CharacterController : MonoBehaviour
                 : $"{result.SpecialAttackNote} {note}";
         }
 
-        bool targetIsInvisibleToRules = target != null && target.HasActiveInvisibilityEffect && !target.IsOutlinedByGlitterdust;
+        bool targetIsInvisibleToRules = target != null && target.HasActiveInvisibilityEffect && !target.IsVisiblyOutlined;
         int invisibilityAcBonus = targetIsInvisibleToRules ? target.GetInvisibilityArmorClassBonusAgainst(this) : 0;
         if (targetIsInvisibleToRules)
         {
@@ -11230,7 +11253,10 @@ public class CharacterController : MonoBehaviour
             return false;
 
         string spellId = effect.Spell.SpellId;
+        // Invisibility Sphere (PHB p.245) is an invisibility effect too (batch 16 step 8b: See Invisibility and the
+        // Glitterdust and Faerie Fire outlines missed its recipient's tracked effect until then).
         return string.Equals(spellId, SpellNames.INVISIBILITY, StringComparison.Ordinal)
+               || string.Equals(spellId, SpellNames.INVISIBILITY_SPHERE, StringComparison.Ordinal)
                || string.Equals(spellId, "greater_invisibility", StringComparison.Ordinal)
                || string.Equals(spellId, "improved_invisibility", StringComparison.Ordinal);
     }
@@ -11257,6 +11283,47 @@ public class CharacterController : MonoBehaviour
     }
 
     public int GetMissChance(CharacterController attacker, bool incomingIsRangedAttack = false)
+        => GetMissChanceCore(attacker, incomingIsRangedAttack, IsOutlinedByFaerieFire);
+
+    /// <summary>
+    /// The miss chance <paramref name="attacker"/> would face if this creature were outlined by Faerie Fire (PHB p.229):
+    /// <see cref="GetMissChance(CharacterController, bool)"/> with the outline's negations applied. The AI's Faerie Fire
+    /// value reads it (AI/Valuation/ConcealmentValue, through TargetNumbers); an estimate input, never a rule outcome.
+    /// </summary>
+    public int GetMissChanceIfOutlined(CharacterController attacker, bool incomingIsRangedAttack = false)
+        => GetMissChanceCore(attacker, incomingIsRangedAttack, true);
+
+    /// <summary>
+    /// The miss chance <paramref name="attacker"/> would face with no magical darkness in play (Darkness and Deeper
+    /// Darkness, PHB p.216-217): <see cref="GetMissChance(CharacterController, bool)"/> without them, so the AI's light
+    /// and darkness values know what concealment stays when a light suppresses a darkness (ConcealmentValue.ZoneValue,
+    /// through TargetNumbers; batch 16 step 8b review). An estimate input, never a rule outcome.
+    /// </summary>
+    public int GetMissChanceWithoutMagicalDarkness(CharacterController attacker, bool incomingIsRangedAttack = false)
+        => GetMissChanceCore(attacker, incomingIsRangedAttack, IsOutlinedByFaerieFire, includeMagicalDarkness: false);
+
+    /// <summary>
+    /// Whether a Faerie Fire outline takes away the concealment of <paramref name="effect"/> (PHB p.229; batch 16 step
+    /// 8b): every invisibility effect (Invisibility, Greater Invisibility, Invisibility Sphere), Blur and Displacement (the
+    /// spell's named effects; a cloak of displacement, which works as the spell, DMG p.253, is read in GetMissChanceCore).
+    /// Kept (delegated RAW readings, 2026-12-02): magical darkness of 2nd level or higher (the spell's own exception; every
+    /// magical darkness in the game is: Darkness 2nd, Deeper Darkness 3rd), fog and mist (they block sight physically, the
+    /// glow included, unlike the listed effects), Blink (ethereal, not concealment, PHB p.206), Entropic Shield and the
+    /// other non-visual miss chances.
+    /// </summary>
+    public static bool FaerieFireNegatesConcealment(ActiveSpellEffect effect)
+    {
+        if (effect == null || effect.Spell == null)
+            return false;
+        if (IsInvisibilityConcealmentEffect(effect))
+            return true;
+        string id = effect.Spell.SpellId;
+        return string.Equals(id, SpellNames.BLUR, StringComparison.Ordinal)
+               || string.Equals(id, SpellNames.DISPLACEMENT, StringComparison.Ordinal);
+    }
+
+    private int GetMissChanceCore(CharacterController attacker, bool incomingIsRangedAttack, bool outlinedByFaerieFire,
+        bool includeMagicalDarkness = true)
     {
         int bestMissChance = 0;
 
@@ -11269,13 +11336,27 @@ public class CharacterController : MonoBehaviour
                 if (effect == null || effect.MissChance <= 0)
                     continue;
 
+                // A darkness zone's concealment on a creature inside it (DarknessAreaEffect's own effect) or a Darkness
+                // effect: skipped when asked for the concealment without magical darkness.
+                if (!includeMagicalDarkness
+                    && (effect.SourceAreaEffect is DarknessAreaEffect
+                        || (effect.Spell != null
+                            && (string.Equals(effect.Spell.SpellId, SpellNames.DARKNESS, StringComparison.Ordinal)
+                                || string.Equals(effect.Spell.SpellId, SpellNames.DEEPER_DARKNESS, StringComparison.Ordinal)))))
+                    continue;
+
                 if (IsInvisibilityConcealmentEffect(effect)
-                    && ((attacker != null && attacker.CanSeeInvisible(this)) || IsOutlinedByGlitterdust))
+                    && ((attacker != null && attacker.CanSeeInvisible(this)) || IsOutlinedByGlitterdust || outlinedByFaerieFire))
                 {
-                    // See Invisible and Glitterdust both ignore concealment granted by Invisibility only.
-                    // Other concealment sources (fog, darkness, blur, etc.) still apply normally.
+                    // See Invisible and the Glitterdust and Faerie Fire outlines ignore concealment granted by invisibility.
+                    // Other concealment sources (fog, darkness, etc.) still apply normally.
                     continue;
                 }
+
+                // Faerie Fire (PHB p.229): no concealment from Blur or Displacement either; fog, mist, Blink and magical
+                // darkness of 2nd level or higher keep theirs (FaerieFireNegatesConcealment).
+                if (outlinedByFaerieFire && FaerieFireNegatesConcealment(effect))
+                    continue;
 
                 int normalized = EvaluateEffectMissChanceAgainstAttacker(effect, attacker, incomingIsRangedAttack);
                 if (normalized > bestMissChance)
@@ -11288,7 +11369,7 @@ public class CharacterController : MonoBehaviour
             bestMissChance = Mathf.Max(bestMissChance, 20);
 
         // Darkness does not block LOS, but attacks involving darkness squares still have 20% miss chance.
-        if (attacker != null)
+        if (attacker != null && includeMagicalDarkness)
             bestMissChance = Mathf.Max(bestMissChance, DarknessAreaEffect.GetAttackConcealmentMissChance(attacker, this));
 
         // Wall of Fire is opaque (PHB p.298) — attacks through active wall cells have 20% miss chance.
@@ -11304,7 +11385,8 @@ public class CharacterController : MonoBehaviour
 
         // Cloak of Displacement: wondrous item-based miss chance (DMG p.253).
         // Minor = 20%, Major = 50%. Does not stack with concealment; uses highest.
-        if (Stats != null && Stats.DisplacementMissChance > 0)
+        // A Faerie Fire outline takes it away: the cloak works as the displacement spell (DMG p.253), which the spell names.
+        if (Stats != null && Stats.DisplacementMissChance > 0 && !outlinedByFaerieFire)
             bestMissChance = Mathf.Max(bestMissChance, Stats.DisplacementMissChance);
 
         // Hide from Undead (PHB p.241): an undead that has not seen through this creature's ward cannot see, hear or smell
@@ -11370,7 +11452,7 @@ public class CharacterController : MonoBehaviour
         if (WardSaveLedger.IsHiddenFromUndead(this, target))
             return false;
 
-        bool invisibilityPierced = CanSeeInvisible(target) || target.IsOutlinedByGlitterdust;
+        bool invisibilityPierced = CanSeeInvisible(target) || target.IsVisiblyOutlined;
         if (target.HasActiveInvisibilityEffect && !invisibilityPierced)
             return false;
 
@@ -11420,6 +11502,7 @@ public class CharacterController : MonoBehaviour
 
     public string GetConcealmentDescription(CharacterController attacker, bool incomingIsRangedAttack = false)
     {
+        bool outlinedByFaerieFire = IsOutlinedByFaerieFire;
         int missChance = GetMissChance(attacker, incomingIsRangedAttack);
         if (missChance <= 0)
             return "No concealment";
@@ -11454,10 +11537,12 @@ public class CharacterController : MonoBehaviour
                     continue;
 
                 if (IsInvisibilityConcealmentEffect(effect)
-                    && ((attacker != null && attacker.CanSeeInvisible(this)) || IsOutlinedByGlitterdust))
+                    && ((attacker != null && attacker.CanSeeInvisible(this)) || IsVisiblyOutlined))
                 {
                     continue;
                 }
+                if (outlinedByFaerieFire && FaerieFireNegatesConcealment(effect))
+                    continue;
 
                 int normalized = EvaluateEffectMissChanceAgainstAttacker(effect, attacker, incomingIsRangedAttack);
                 if (normalized == missChance)
@@ -11473,7 +11558,7 @@ public class CharacterController : MonoBehaviour
             return "Entropic Shield (20% miss chance vs ranged attacks)";
 
         // Cloak of Displacement: identify as miss chance source (DMG p.253)
-        if (Stats != null && Stats.DisplacementMissChance > 0 && sourceEffect == null && missChance == Stats.DisplacementMissChance)
+        if (Stats != null && Stats.DisplacementMissChance > 0 && !outlinedByFaerieFire && sourceEffect == null && missChance == Stats.DisplacementMissChance)
         {
             string tier = Stats.DisplacementMissChance >= 50 ? "Major" : "Minor";
             return $"Cloak of Displacement, {tier} ({Stats.DisplacementMissChance}% miss chance)";

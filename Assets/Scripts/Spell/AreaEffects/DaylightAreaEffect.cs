@@ -5,9 +5,10 @@ using DND35e.Identifiers;
 /// <summary>
 /// Daylight (PHB 3.5e p.216): 60-ft radius bright illumination.
 /// - Object touched sheds bright light in a 60-ft radius.
-/// - Counters and dispels any darkness spell of 3rd level or lower.
-/// - If Daylight overlaps with a Darkness effect, both are temporarily negated
-///   in the overlapping area.
+/// - Where it overlaps a magical darkness zone, both are negated in the shared squares and the otherwise prevailing light
+///   holds there: the darkness gives no concealment in them, and both zones stay (LightAgainstDarkness, a delegated RAW
+///   reading, batch 16 step 8b). Its "counters or dispels" use is the counterspell or a cast on the darkness's object,
+///   which the engine cannot target (SPL-361); until batch 16 step 8b any overlap ended the whole Darkness zone.
 /// - Duration 10 min/level (D).
 /// - No save, no SR.
 /// Visual uses warm golden semi-transparent grid-cell shading.
@@ -34,8 +35,9 @@ public class DaylightAreaEffect : PersistentAreaEffect
     {
         LogEffect("60-ft radius fills with bright daylight.");
 
-        // Counter/dispel overlapping Darkness effects of 3rd level or lower
-        DispelOverlappingDarkness();
+        // The dark squares change where this light overlaps a darkness zone (LightAgainstDarkness).
+        DarknessAreaEffect.InvalidateVisionCache();
+        LogOverlappingDarkness();
     }
 
     private void Update()
@@ -79,61 +81,47 @@ public class DaylightAreaEffect : PersistentAreaEffect
 
     protected override void OnAreaExpires()
     {
+        DarknessAreaEffect.InvalidateVisionCache();
         RemoveGridHighlight();
         LogEffect("Daylight spell expires.");
         LogEffect("The bright illumination fades away.");
     }
 
-    /// <summary>
-    /// Counters and dispels any Darkness area effects of 3rd level or lower
-    /// that overlap with this Daylight effect.
-    /// Per PHB p.216: "Daylight counters or dispels any darkness spell of
-    /// equal or lower level, such as darkness."
-    /// </summary>
-    private void DispelOverlappingDarkness()
+    protected override void OnDestroy()
     {
-        if (!AreaEffectManager.HasInstance)
+        DarknessAreaEffect.InvalidateVisionCache();
+        base.OnDestroy();
+    }
+
+    /// <summary>
+    /// Logs each magical darkness zone this light overlaps and what the overlap does (PHB p.216-217; LightAgainstDarkness):
+    /// the shared squares keep the otherwise prevailing light, and both zones stay.
+    /// </summary>
+    private void LogOverlappingDarkness()
+    {
+        if (!AreaEffectManager.HasInstance || AffectedCells == null)
             return;
 
         List<DarknessAreaEffect> darknessAreas = AreaEffectManager.Instance.GetEffectsOfType<DarknessAreaEffect>();
-        if (darknessAreas == null || darknessAreas.Count == 0)
+        if (darknessAreas == null)
             return;
 
-        // Daylight is a 3rd-level spell, so it counters/dispels darkness spells of 3rd level or lower.
-        // The Darkness spell is 2nd level, so it's always dispelled.
-        for (int i = darknessAreas.Count - 1; i >= 0; i--)
+        int lightLevel = LightAgainstDarkness.LevelOf(this);
+        for (int i = 0; i < darknessAreas.Count; i++)
         {
             DarknessAreaEffect darkness = darknessAreas[i];
-            if (darkness == null)
+            if (darkness == null || darkness.AffectedCells == null)
                 continue;
-
-            // Check if the Darkness spell level is <= 3 (Daylight's level)
-            SpellData darknessSpell = SpellDatabase.GetSpell(darkness.SpellId);
-            int darknessSpellLevel = darknessSpell != null ? darknessSpell.SpellLevel : 2; // Darkness is 2nd level
-
-            if (darknessSpellLevel > 3)
-                continue; // Higher-level darkness spells are not dispelled
-
-            // Check if areas overlap
-            if (AffectedCells == null || darkness.AffectedCells == null)
-                continue;
-
-            bool overlaps = false;
+            int shared = 0;
             foreach (Vector2Int cell in AffectedCells)
-            {
                 if (darkness.AffectedCells.Contains(cell))
-                {
-                    overlaps = true;
-                    break;
-                }
-            }
-
-            if (overlaps)
-            {
-                string darknessName = darkness.EffectName ?? "Darkness";
-                LogEffect($"☀ Daylight dispels {darknessName}!");
-                darkness.ExpireEffect();
-            }
+                    shared++;
+            if (shared == 0)
+                continue;
+            string darknessName = darkness.EffectName ?? "Darkness";
+            LogEffect(LightAgainstDarkness.LightSuppresses(lightLevel, LightAgainstDarkness.LevelOf(darkness))
+                ? $"☀ Daylight and {darknessName} negate each other in {shared} shared squares; both remain elsewhere."
+                : $"☀ {darknessName} overpowers Daylight in {shared} shared squares.");
         }
     }
 

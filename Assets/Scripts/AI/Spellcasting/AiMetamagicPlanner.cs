@@ -382,6 +382,9 @@ public static class AiMetamagicPlanner
             return placement.AlliesBenefited;
         if (polarity == AreaAimPolarity.Mixed)
             return placement.AlliesBenefited + placement.EnemiesHit;
+        // A light or darkness zone's worth is its whole value, counted once (ConcealmentValue.ZoneValue; batch 16 step 8b).
+        if (polarity == AreaAimPolarity.Zone)
+            return 1;
         return placement.EnemiesHit - placement.AlliesHarmed;
     }
 

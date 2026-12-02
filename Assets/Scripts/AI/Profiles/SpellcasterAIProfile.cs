@@ -131,6 +131,12 @@ namespace DND35.AI.Profiles
                     if (aoeEval.Placement == null)
                         score += SpellScoreTerms.Note("area", -1000f, "no aim reaches an ally");
                 }
+                else if (polarity == AreaAimPolarity.Zone)
+                {
+                    // A light or darkness zone (batch 16 step 8b): cast only where it is worth something (ConcealmentValue).
+                    if (aoeEval.Placement == null)
+                        score += SpellScoreTerms.Note("area", -1000f, "no aim changes concealment for the better");
+                }
                 else
                 {
                     score += SpellScoreTerms.Note("casualties", -aoeEval.EffectiveAllyCasualties * 10f, "expected ally casualties");
@@ -217,6 +223,8 @@ namespace DND35.AI.Profiles
                     continue;
                 if (polarity == AreaAimPolarity.Mixed && aim.AlliesBenefited + aim.EnemiesHit == 0)
                     continue;
+                if (polarity == AreaAimPolarity.Zone && aim.Score <= 0f)
+                    continue;
                 float casualties = GetPlacementCasualties(spell, caster, aim, allCombatants);
                 bool safe = IsSafeCasualties(casualties);
                 if (best == null || (safe && !bestSafe) || (safe == bestSafe && AreaAimSearch.IsBetter(aim, best)))
@@ -253,12 +261,15 @@ namespace DND35.AI.Profiles
 
         /// <summary>
         /// The allies' expected casualties from <paramref name="aim"/> (GetAllyCasualtyWeight per ally the spell's filter
-        /// takes in), for a harmful spell when the profile avoids hitting allies; 0 otherwise.
+        /// takes in), for a harmful spell when the profile avoids hitting allies; 0 otherwise. Faerie Fire harms no one: what
+        /// an outlined ally loses is already a cost in its value (ConcealmentValue.OutlineValue; batch 16 step 8b), so it
+        /// has no casualties.
         /// </summary>
         private float GetPlacementCasualties(SpellData spell, CharacterController caster, AreaPlacement aim, List<CharacterController> allCombatants)
         {
             if (aim == null || allCombatants == null || !AOECasting.AvoidHittingAllies
-                || AreaAimSearch.PolarityOf(spell) != AreaAimPolarity.Harmful)
+                || AreaAimSearch.PolarityOf(spell) != AreaAimPolarity.Harmful
+                || DND35.AI.Valuation.ConcealmentValue.ValuesOutline(spell))
                 return 0f;
             int estimatedDamage = EstimateAverageDamage(spell, caster);
             DamageType damageType = DamageTextUtils.ParseSingleDamageType(spell.DamageType);

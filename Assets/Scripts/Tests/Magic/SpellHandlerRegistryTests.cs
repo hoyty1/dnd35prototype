@@ -108,7 +108,7 @@ public static class SpellHandlerRegistryTests
     /// </summary>
     private static readonly (string name, string combatEnd, bool async, string mark, string[] ids)[] AreaManifest =
     {
-        ("TryHandleConcealmentAreaSpellCast", null, false, "after", new[] { SpellNames.OBSCURING_MIST, SpellNames.FOG_CLOUD, SpellNames.DARKNESS, SpellNames.GUST_OF_WIND, SpellNames.SLEET_STORM, SpellNames.STINKING_CLOUD, SpellNames.SOLID_FOG }),
+        ("TryHandleConcealmentAreaSpellCast", null, false, "after", new[] { SpellNames.OBSCURING_MIST, SpellNames.FOG_CLOUD, SpellNames.DARKNESS, SpellNames.DEEPER_DARKNESS, SpellNames.GUST_OF_WIND, SpellNames.SLEET_STORM, SpellNames.STINKING_CLOUD, SpellNames.SOLID_FOG }),
         ("TryResolveConsecrateAreaEffect", null, false, "after", new[] { SpellNames.CONSECRATE }),
         ("TryResolveDesecrateAreaEffect", null, false, "after", new[] { SpellNames.DESECRATE }),
         ("TryResolveScaledAoEDamageSpell", "ResolveScaledAoEDamageSpell", false, "after", new[] { SpellNames.FIREBALL, SpellNames.LIGHTNING_BOLT, SpellNames.CALL_LIGHTNING }),
@@ -121,6 +121,7 @@ public static class SpellHandlerRegistryTests
         ("ResolveColorSpraySpell", "ResolveColorSpraySpell", false, "before", new[] { SpellNames.COLOR_SPRAY }),
         ("ResolveFearSpell", "ResolveFearSpell", false, "before", new[] { SpellNames.FEAR }),
         ("TryResolveGlitterdustSpell", null, false, "after", new[] { SpellNames.GLITTERDUST }),
+        ("TryResolveFaerieFireSpell", null, false, "after", new[] { SpellNames.FAERIE_FIRE }),
         ("TryResolveWebSpell", null, false, "after", new[] { SpellNames.WEB }),
         ("TryResolveRainbowPatternAoE", null, false, "after", new[] { SpellNames.RAINBOW_PATTERN }),
         ("TryResolveIceStormAoE", "IceStorm", false, "after", new[] { SpellNames.ICE_STORM }),

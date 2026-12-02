@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using DND35e.Identifiers;
 using UnityEngine;
+using DND35.AI.Valuation;
 
 /// <summary>What an area spell does to the creatures it takes in, for the AI's aim (<see cref="AreaAimSearch.PolarityOf"/>).</summary>
 public enum AreaAimPolarity
@@ -19,7 +20,14 @@ public enum AreaAimPolarity
     /// Prayer (PHB p.264): a bonus for allies and a penalty for foes, so every creature in it that is not already under it
     /// counts for the caster.
     /// </summary>
-    Mixed
+    Mixed,
+
+    /// <summary>
+    /// A zone of light or magical darkness (Darkness, Deeper Darkness, Daylight; batch 16 step 8b): worth the change in
+    /// the expected damage of every creature's attacks whose concealment it changes (ConcealmentValue.ZoneValue), in
+    /// expected hit points; cast only above 0.
+    /// </summary>
+    Zone
 }
 
 /// <summary>
@@ -70,6 +78,12 @@ public sealed class AreaPlacement
 
     /// <summary>The aim's place in the search order (the first of equals wins).</summary>
     public int Order;
+
+    /// <summary>
+    /// For a spell whose aim is scored in expected hit points (a zone, Faerie Fire's outline; batch 16 step 8b): how
+    /// <see cref="Value"/> was reached, for the score's trace. Null otherwise.
+    /// </summary>
+    public string ValueReason;
 
     public override string ToString()
         => (Origin.HasValue ? Origin.Value.ToString() : "square") + (DirIndex >= 0 ? " dir " + DirIndex : "")
@@ -140,6 +154,9 @@ public static class AreaAimSearch
     {
         if (spell == null)
             return AreaAimPolarity.None;
+        // Darkness, Deeper Darkness and Daylight change concealment (batch 16 step 8b): valued in expected hit points.
+        if (ConcealmentValue.ValuesZone(spell))
+            return AreaAimPolarity.Zone;
         if (spell.SpellId == SpellNames.PRAYER)
             return AreaAimPolarity.Mixed;
         switch (spell.EffectType)
@@ -298,6 +315,7 @@ public static class AreaAimSearch
             case AreaAimPolarity.Beneficial:
                 return p.AlliesBenefited > 0 && p.Score > 0f;
             case AreaAimPolarity.Mixed:
+            case AreaAimPolarity.Zone:
                 return p.Score > 0f;
             default:
                 return false;
@@ -325,7 +343,7 @@ public static class AreaAimSearch
     {
         Vector2Int casterBase = caster.GridPosition;
         int casterSize = caster.GetCurrentSpaceSquares();
-        List<Vector2Int> aimSquares = AimSquares(caster, all, polarity);
+        List<Vector2Int> aimSquares = AimSquares(caster, all, polarity, spell);
 
         if (IsGrease(spell))
         {
@@ -534,6 +552,11 @@ public static class AreaAimSearch
     {
         if (spell == null || caster == null || all == null || IsGrease(spell) || spell.AreaOnGround)
             yield break;
+        // A light or darkness zone darkens squares, not heights (the dark-square test is two-dimensional), and Faerie Fire
+        // is aimed at believed squares (batch 16 step 8b): the level aims only. Faerie Fire at a believed height is not
+        // tried yet (AI-105): a flier aloft is counted only when the level aim's volume reaches it (BelievedInArea).
+        if (polarity == AreaAimPolarity.Zone || ConcealmentValue.ValuesOutline(spell))
+            yield break;
         int casterFeet = caster.ElevationFeet;
         int ceiling = AreaVolume.CurrentCeilingFeet();
         bool trueCylinder = AreaVolume.IsTrueCylinder(spell);
@@ -672,13 +695,39 @@ public static class AreaAimSearch
         return AoESystem.IsSquareWithinRadius(origin, reach, square);
     }
 
-    /// <summary>The squares the spell is aimed at: the occupied squares of the living enemies (harmful, Prayer) or of the caster and its allies (beneficial).</summary>
-    private static List<Vector2Int> AimSquares(CharacterController caster, IList<CharacterController> all, AreaAimPolarity polarity)
+    /// <summary>
+    /// The squares the spell is aimed at: the occupied squares of the living enemies (harmful, Prayer) or of the caster and
+    /// its allies (beneficial); a light or darkness zone's, the caster's own (every such spell is touch range, so its
+    /// origin is beside the caster; batch 16 step 8b). Faerie Fire's are the squares the caster believes its enemies are
+    /// in (<see cref="BelievedSquare"/>): an unseen foe's last-known square, none for one never located.
+    /// </summary>
+    private static List<Vector2Int> AimSquares(CharacterController caster, IList<CharacterController> all, AreaAimPolarity polarity,
+        SpellData spell = null)
     {
         var squares = new List<Vector2Int>();
         var seen = new HashSet<Vector2Int>();
+        if (polarity == AreaAimPolarity.Zone)
+        {
+            foreach (Vector2Int sq in caster.GetOccupiedSquares())
+                if (seen.Add(sq))
+                    squares.Add(sq);
+            return squares;
+        }
         if (all == null)
             return squares;
+        if (ConcealmentValue.ValuesOutline(spell))
+        {
+            for (int i = 0; i < all.Count; i++)
+            {
+                CharacterController c = all[i];
+                if (c == null || c.Stats == null || c.Stats.IsDead || c == caster || !TeamUtility.IsEnemy(caster, c))
+                    continue;
+                Vector2Int? believed = BelievedSquare(caster, c);
+                if (believed.HasValue && seen.Add(believed.Value))
+                    squares.Add(believed.Value);
+            }
+            return squares;
+        }
         for (int i = 0; i < all.Count; i++)
         {
             CharacterController c = all[i];
@@ -706,9 +755,82 @@ public static class AreaAimSearch
 
     // ── Scoring ───────────────────────────────────────────────────────────────────────────────────────────
 
+    /// <summary>
+    /// The square <paramref name="caster"/> believes <paramref name="c"/> is in (TargetNumbers.BelievedSquareOf: its own
+    /// square when seen or an ally, else the caster's last-known square of it; null when never located).
+    /// </summary>
+    private static Vector2Int? BelievedSquare(CharacterController caster, CharacterController c)
+        => TargetNumbers.BelievedSquareOf(caster, c);
+
+    /// <summary>
+    /// Whether the caster believes Faerie Fire's burst <paramref name="p"/> takes in <paramref name="c"/>: a creature it
+    /// sees (or an ally) when its space is in the area (in three dimensions, AoESystem.IsCreatureInArea), else when its
+    /// believed square is in the area at its believed elevation (TargetNumbers.BelievedElevationOf: the height it was last
+    /// seen or pinpointed at; batch 16 step 8b and its review), so a flier last seen aloft is not counted under a burst
+    /// on the ground that cannot reach it.
+    /// </summary>
+    private static bool BelievedInArea(AreaPlacement p, CharacterController caster, CharacterController c)
+    {
+        if (TargetNumbers.LocatesTruly(caster, c))
+            return AoESystem.IsCreatureInArea(p.Cells, p.Volume, c);
+        Vector2Int? believed = BelievedSquare(caster, c);
+        if (!believed.HasValue || p.Cells == null || !p.Cells.Contains(believed.Value))
+            return false;
+        int feet = TargetNumbers.BelievedElevationOf(caster, c) ?? 0;
+        return p.Volume == null || p.Volume.MeetsBandAt(believed.Value, feet, VerticalGeometry.HeightFeet(c));
+    }
+
+    /// <summary>
+    /// Scores a light or darkness zone or Faerie Fire's outline in expected hit points (batch 16 step 8b,
+    /// ConcealmentValue): the zone by the attacks whose concealment it changes; the outline by the creatures the caster
+    /// believes it takes in. EnemiesHit and AlliesHit count the creatures in the area (believed, for the outline); no ally
+    /// is "harmed" (the value already counts what an outlined ally loses).
+    /// </summary>
+    private static void ScoreConcealmentPlacement(AreaPlacement p, SpellData spell, CharacterController caster, IList<CharacterController> all,
+        AreaAimPolarity polarity)
+    {
+        int rounds = SpellValue.LastingRounds(spell, caster);
+        bool outline = polarity != AreaAimPolarity.Zone;
+        var outlined = outline ? new List<CharacterController>() : null;
+        for (int i = 0; all != null && i < all.Count; i++)
+        {
+            CharacterController c = all[i];
+            if (c == null || c.Stats == null || c.Stats.IsDead)
+                continue;
+            bool inArea = outline ? BelievedInArea(p, caster, c) : AoESystem.IsCreatureInArea(p.Cells, p.Volume, c);
+            if (!inArea)
+                continue;
+            if (c == caster || TeamUtility.IsAlly(caster, c))
+                p.AlliesHit++;
+            else if (TeamUtility.IsEnemy(caster, c))
+                p.EnemiesHit++;
+            if (outline)
+                outlined.Add(c);
+        }
+        float value;
+        string reason;
+        if (outline)
+            value = ConcealmentValue.OutlineValue(spell, caster, outlined, all, rounds, out reason);
+        else
+        {
+            var darkness = new List<LightAgainstDarkness.Zone>();
+            var light = new List<LightAgainstDarkness.Zone>();
+            LightAgainstDarkness.CurrentZones(darkness, light);
+            value = ConcealmentValue.ZoneValue(spell, caster, all, p.Cells, darkness, light, rounds, out reason);
+        }
+        p.Value = value;
+        p.Score = value;
+        p.ValueReason = reason;
+    }
+
     private static void ScorePlacement(AreaPlacement p, SpellData spell, CharacterController caster, IList<CharacterController> all,
         AreaAimPolarity polarity, float allyWeight)
     {
+        if (polarity == AreaAimPolarity.Zone || ConcealmentValue.ValuesOutline(spell))
+        {
+            ScoreConcealmentPlacement(p, spell, caster, all, polarity);
+            return;
+        }
         AoETargetFilter filter = IsGrease(spell) ? AoETargetFilter.All : spell.AoEFilter;
         float value = 0f;
         // Sleep and Deep Slumber take only the creatures their Hit Dice pool pays for (SleepRules, the cast's own rule:

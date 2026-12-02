@@ -34,7 +34,8 @@ public class AreaEffectManager : MonoBehaviour
 
         activeEffects.Add(effect);
 
-        if (effect is DarknessAreaEffect)
+        // A darkness or a light zone changes the dark squares (LightAgainstDarkness; batch 16 step 8b review).
+        if (effect is DarknessAreaEffect || effect is DaylightAreaEffect)
             DarknessAreaEffect.InvalidateVisionCache();
 
         Debug.Log($"[AreaEffectManager] Registered: {effect.EffectName}");
@@ -47,7 +48,7 @@ public class AreaEffectManager : MonoBehaviour
 
         activeEffects.Remove(effect);
 
-        if (effect is DarknessAreaEffect)
+        if (effect is DarknessAreaEffect || effect is DaylightAreaEffect)
             DarknessAreaEffect.InvalidateVisionCache();
 
         Debug.Log($"[AreaEffectManager] Unregistered: {effect.EffectName}");

@@ -155,7 +155,7 @@ The example values match `Tests/Magic/SpellRangeCategoryTests.cs`. `SpellRanges.
 - The database idiom is the object initializer `RangeCategory = SpellRangeCategory.Medium`. `SpellData.CreateWithRange`, `SetRange`, `SetRangeClose/Medium/Long` exist but only tests call them.
 - The `RangeCategory` setter has a side effect: a non-Custom value calls `SpellRanges.Configure`, which overwrites `RangeSquares`, `RangeIncreasePerLevels` and `RangeIncreaseSquares`. A later `RangeSquares = N` in the same initializer changes the raw field, but range math ignores it, because `GetRangeSquaresForCasterLevel` uses the category profile for any non-Custom category.
 - With Custom or no category, `SpellRanges.TryDetectCategory` promotes raw values only on an exact (base, per-levels, squares) match; otherwise the raw values are used as a fixed range. A base of 0 or less is returned unchanged (self).
-- AoE placement uses `AoERangeSquares` when it is above 0, a fixed value that does not scale: Acid Fog 22, Call Lightning 22, Flame Strike 22, Fog Cloud 22, Rainbow Pattern 20, Obscuring Mist 4, Darkness 1, Daylight 1.
+- AoE placement uses `AoERangeSquares` when it is above 0, a fixed value that does not scale: Acid Fog 22, Call Lightning 22, Flame Strike 22, Fog Cloud 22, Rainbow Pattern 20, Obscuring Mist 4, Darkness 1, Deeper Darkness 1, Daylight 1.
 
 **The 41 raw-range entries** (43 at the commit above; Summon Monster I and II have Close range since batch 15 step 5, SPL-021). None sets a per-level increase, so all are fixed ranges. For cone and line spells `RangeSquares` holds the area length.
 

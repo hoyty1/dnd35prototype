@@ -58,6 +58,47 @@ public static partial class SpellDatabase
                     BonusTypeExplicitlySet = true
                 });
 
+        // ──────────────────────────────────────────────────────────────
+        // DEEPER DARKNESS  (PHB p.217; batch 16 step 8b, the owner's answer to Q3)
+        // Evocation [Darkness]; Clr 3 (the Adept's entry comes from AdeptSpellList, DMG p.108); V, M/DF (no somatic
+        // component); touch; works as Darkness (PHB p.216) with a 60-ft. radius; one day/level (D); no save, no SR.
+        // Its zone is a DeeperDarknessAreaEffect; Daylight and it suppress each other only where they overlap
+        // (LightAgainstDarkness, a delegated RAW reading).
+        // ──────────────────────────────────────────────────────────────
+        Register(new SpellData
+                {
+                    SpellId = SpellNames.DEEPER_DARKNESS,
+                    Name = "Deeper Darkness",
+                    Description = "Evocation [Darkness]. As Darkness, but shadowy illumination in a 60-ft. radius: attacks involving its squares have concealment (20% miss chance), even against darkvision. "
+                        + "Where it overlaps Daylight, both are suppressed and the light that would otherwise prevail holds. Duration one day/level (D). No save, no SR. PHB p.217",
+                    SpellLevel = 3,
+                    School = "Evocation [Darkness]",
+                    AvailableFor = new List<SpellAvailability>
+                    {
+                        new SpellAvailability("Cleric", 3)
+                    },
+                    TargetType = SpellTargetType.Area,
+                    RangeCategory = SpellRangeCategory.Touch,
+                    AoEShapeType = AoEShape.Burst,
+                    AoESizeSquares = 12, // 60-ft radius = 12 squares
+                    AoERangeSquares = 1, // touch-placed, as Darkness and Daylight
+                    AreaRadius = 12,
+                    AoEFilter = AoETargetFilter.All,
+                    EffectType = SpellEffectType.Buff,
+                    DurationType = DurationType.Days,
+                    DurationValue = 1,
+                    DurationScalesWithLevel = true,
+                    IsDismissible = true,
+                    ActionType = SpellActionType.Standard,
+                    ProvokesAoO = true,
+                    HasVerbalComponent = true,
+                    HasSomaticComponent = false, // V, M/DF (PHB p.216-217)
+                    AllowsSavingThrow = false,
+                    SpellResistanceApplies = false,
+                    BuffBonusType = BonusType.Concealment,
+                    BonusTypeExplicitlySet = true
+                });
+
         Register(new SpellData
                 {
                     SpellId = SpellNames.DARKVISION,
@@ -671,24 +712,21 @@ public static partial class SpellDatabase
         // Saving Throw: None
         // Spell Resistance: No
         //
-        // The object touched sheds light as bright as full daylight
-        // in a 60-foot radius, and dim light for an additional 60 feet
-        // beyond that. Creatures that take penalties in bright light
-        // take them while within the 60-foot radius of this magical light.
-        //
-        // Daylight brought into an area of magical darkness (or vice versa)
-        // is temporarily negated, so that the otherwise prevailing light
-        // conditions exist in the overlapping areas of effect.
-        //
-        // Daylight counters or dispels any darkness spell of equal or
-        // lower level, such as darkness.
+        // Summary: the touched object gives bright light in a 60-ft. radius
+        // (and dim light 60 ft. beyond); creatures hurt by bright light are
+        // hurt inside it. Where it overlaps magical darkness, both are
+        // negated in the shared squares, which keep the light that would
+        // otherwise prevail, and both zones stay (LightAgainstDarkness, a
+        // delegated RAW reading, batch 16 step 8b). Its counter/dispel use
+        // against darkness of its level or lower (the counterspell, or a
+        // cast on the darkness's object) is not built (SPL-361, SPL-047).
         // ──────────────────────────────────────────────────────────────
         Register(new SpellData
                 {
                     SpellId = SpellNames.DAYLIGHT,
                     Name = "Daylight",
                     Description = "Evocation [Light]. Object touched sheds bright light in a 60-ft radius (12 squares). "
-                        + "Counters and dispels Darkness spells of 3rd level or lower. "
+                        + "Where it overlaps magical darkness of 3rd level or lower, neither works in the shared squares (the light that would otherwise prevail holds there) and both zones remain. "
                         + "Duration 10 min/level (D). No save. No SR. PHB p.216",
                     SpellLevel = 3,
                     School = "Evocation [Light]",

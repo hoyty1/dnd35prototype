@@ -1002,7 +1002,7 @@ public class StatusEffectManager : MonoBehaviour
         SpellNames.EXPEDITIOUS_RETREAT, SpellNames.INVISIBILITY, SpellNames.INVISIBILITY_SPHERE, SpellNames.GLITTERDUST,
         SpellNames.ENLARGE_PERSON, SpellNames.REDUCE_PERSON, SpellNames.MASS_ENLARGE_PERSON, SpellNames.MASS_REDUCE_PERSON,
         SpellNames.HASTE, SpellNames.PRAYER, SpellNames.BLINDNESS_DEAFNESS, SpellNames.DIVINE_POWER, SpellNames.ALTER_SELF,
-        SpellNames.FLY
+        SpellNames.FLY, SpellNames.FAERIE_FIRE
     };
 
     /// <summary>

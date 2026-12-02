@@ -61,6 +61,19 @@ namespace DND35.AI.Valuation
             if (spell == null)
                 return 0f;
 
+            // Darkness, Deeper Darkness, Daylight and Faerie Fire change concealment (batch 16 step 8b): their worth is the
+            // aim's, scored in expected hit points by ConcealmentValue (AreaAimSearch); none without an aim worth casting.
+            if (ConcealmentValue.ValuesZone(spell) || ConcealmentValue.ValuesOutline(spell))
+            {
+                if (placement == null)
+                {
+                    reason = "no aim changes concealment for the better";
+                    return 0f;
+                }
+                reason = placement.ValueReason;
+                return placement.Value;
+            }
+
             switch (spell.EffectType)
             {
                 case SpellEffectType.Damage:

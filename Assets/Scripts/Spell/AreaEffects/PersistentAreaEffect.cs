@@ -53,6 +53,13 @@ public abstract class PersistentAreaEffect : MonoBehaviour
     public int CasterLevel { get; set; }
 
     /// <summary>
+    /// The level of the cast that created the area, raised by Heighten Spell (PHB p.95; SpellSaveDCRules.
+    /// GetEffectiveSpellLevel on the cast's spell clone): the level a light and a darkness compare where they meet
+    /// (LightAgainstDarkness; batch 16 step 8b review). 0 when not recorded, read as the spell's listed level.
+    /// </summary>
+    public int CastSpellLevel { get; set; }
+
+    /// <summary>
     /// The metamagic of the cast that created the area (the spell clone's MetamagicDataRef): Empower and Maximize change
     /// the dice the area rolls later (a wall's fire, the tentacles' crush, a burning web, the lingering nausea; PHB p.93,
     /// p.97; SpellDiceRules.Roll, batch 11 step 19, SPL-038). Null for a plain cast.
@@ -591,6 +598,7 @@ public abstract class PersistentAreaEffect : MonoBehaviour
                 return AreaVolume.ForWallSpell(id, AreaVolume.CurrentCeilingFeet());
             case SpellNames.WEB:
             case SpellNames.DARKNESS:
+            case SpellNames.DEEPER_DARKNESS:
             case SpellNames.DAYLIGHT:
             case SpellNames.GLITTERDUST:
             {

@@ -170,6 +170,12 @@ public static class SpellComponentRulesTests
         Assert(!deathKnell.HasDivineFocus && !deathKnell.HasMaterialComponent, "Death Knell is V, S (PHB p.217)");
         SpellData consecrate = Spell(SpellNames.CONSECRATE);
         Assert(consecrate.HasMaterialComponent && consecrate.HasDivineFocus && !consecrate.MaterialOrDivineFocus, "Consecrate is V, S, M, DF: both (PHB p.212)");
+        SpellData deeper = Spell(SpellNames.DEEPER_DARKNESS);
+        Assert(deeper.HasVerbalComponent && !deeper.HasSomaticComponent && deeper.HasMaterialComponent && deeper.HasDivineFocus && deeper.MaterialOrDivineFocus,
+            "Deeper Darkness is V, M/DF with no somatic component (PHB p.217; batch 16 step 8b)");
+        SpellData faerieFire = Spell(SpellNames.FAERIE_FIRE);
+        Assert(faerieFire.HasVerbalComponent && faerieFire.HasSomaticComponent && faerieFire.HasDivineFocus && !faerieFire.HasMaterialComponent,
+            "Faerie Fire is V, S, DF (PHB p.229; batch 16 step 8b)");
     }
 
     // ── The pure rule ───────────────────────────────────────────────────

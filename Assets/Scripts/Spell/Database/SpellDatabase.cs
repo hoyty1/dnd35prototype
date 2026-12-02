@@ -307,11 +307,14 @@ public static partial class SpellDatabase
         // === [Light] ===
         SetDescriptor(SpellNames.CONTINUAL_FLAME, SpellDescriptor.Light);
         SetDescriptor(SpellNames.FLARE, SpellDescriptor.Light);
+        SetDescriptor(SpellNames.DAYLIGHT, SpellDescriptor.Light);    // PHB p.216 (SPL-213; batch 16 step 8b)
+        SetDescriptor(SpellNames.FAERIE_FIRE, SpellDescriptor.Light); // PHB p.229 (batch 16 step 8b)
         // Flame Strike is Evocation [Fire] only (PHB p.231; its [Fire] comes from the damage type above); it was listed
         // [Good] until batch 15 step 6 (SPL-107).
 
         // === [Darkness] ===
         SetDescriptor(SpellNames.DARKNESS, SpellDescriptor.Darkness);
+        SetDescriptor(SpellNames.DEEPER_DARKNESS, SpellDescriptor.Darkness); // PHB p.217 (batch 16 step 8b)
 
         int annotated = 0;
         foreach (var spell in _spells.Values)
