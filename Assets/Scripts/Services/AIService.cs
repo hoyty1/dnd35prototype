@@ -172,6 +172,9 @@ public class AIService : MonoBehaviour
         if (npc != null)
         {
             _heldChargePlans.Remove(npc);
+            // A height plan lives only within the AI turn that made it (batch 16 step 8 review).
+            _heightPlans.Remove(npc);
+            _heightLogOnce.Clear();
             BeginDecisionRecords(npc);
         }
 
@@ -188,6 +191,7 @@ public class AIService : MonoBehaviour
 
         if (!ReferenceEquals(npc, null))
         {
+            _heightPlans.Remove(npc);
             AiDecisionTimer.EndTurn(npc);
             AiDecisionTrace.EndTurn(npc);
         }
@@ -871,6 +875,7 @@ public class AIService : MonoBehaviour
                     continue;
 
                 SquareCell candidateCell = EvaluateMovementOptions(npc, knownPosition.Value, retreat: false, candidate, profile);
+                // A search moves toward a known position: a climb or dive in its own square finds no one (batch 16 step 8).
                 if (candidateCell == null || candidateCell.Coords == npc.GridPosition)
                     continue;
 
@@ -1191,6 +1196,14 @@ public class AIService : MonoBehaviour
             yield break;
         }
 
+        // Batch 16 step 8 (DC10): a flier that stays may still change its height in its square with the move left, when a
+        // height there is worth more (the foes' melee damage it avoids) and the climb or dive provokes nothing.
+        if (choice == AfterStandardActionChoice.Stay && ctx.CanMove && !ctx.Prone)
+        {
+            yield return TryHeightOnlyMove(npc);
+            yield break;
+        }
+
         switch (choice)
         {
             case AfterStandardActionChoice.DirectEffect:
@@ -1237,7 +1250,7 @@ public class AIService : MonoBehaviour
                 SquareCell cell = approach
                     ? EvaluateMovementOptions(npc, from.GridPosition, retreat: false, from, profile, AiOutOfReach.ApproachRangeSquares(npc), breaksTurning)
                     : EvaluateMovementOptions(npc, from.GridPosition, retreat: true, profile: profile, rejectCell: breaksTurning);
-                if (cell == null || cell.Coords == npc.GridPosition)
+                if (IsNoMove(npc, cell))
                     yield break;
                 ActionContext moveCtx = ActionContext.For(ActionIds.Move, npc, ActorSource.AI);
                 moveCtx.Cell = cell.Coords;
@@ -1253,6 +1266,49 @@ public class AIService : MonoBehaviour
             }
         }
     }
+
+    /// <summary>
+    /// The move left after a standard action spent on a climb or dive in the flier's own square (batch 16 step 8, DC10;
+    /// AIProfile.ChooseAfterStandardAction answered Stay): the heights of AiHeightChoice in its square with no focus (the
+    /// foes' melee damage avoided, the falling risk), taken through the catalog's move entry when the best beats staying at
+    /// its height by more than <see cref="HeightOnlyMargin"/> and the executor's flight search finds it provoking nothing.
+    /// </summary>
+    private IEnumerator TryHeightOnlyMove(CharacterController npc)
+    {
+        if (!AiHeightChoice.ConsidersHeight(npc) || !AiLegal.CanMoveNow(npc, _gameManager) || npc.Stats.MovementBlockedByCondition)
+            yield break;
+        AiHeightOption best;
+        List<AiHeightOption> options;
+        int budget = _gameManager.GetCurrentMoveRangeSquares(npc);
+        using (AiDecisionTimer.Open(AiTimeBucket.Movement, npc))
+        {
+            var heights = new AiHeightChoice(npc, null, _gameManager.GetAllCharactersForAI(), true, budget);
+            options = heights.Options(npc.GridPosition, null);
+            best = heights.Best(options);
+            if (best.Feet == npc.ElevationFeet || best.Value <= options[0].Value + HeightOnlyMargin)
+                yield break;
+            MovementService movement = _gameManager.GetComponent<MovementService>();
+            AoOPathResult flight = movement != null
+                ? movement.FindFlightPath(npc, npc.GridPosition, best.Feet, budget, avoidThreats: false, suppressFirstSquareAoO: false, out FlightPlan plan)
+                : null;
+            if (flight == null || flight.Path == null || flight.ProvokesAoOs)
+                yield break;
+            if (AiDecisionTrace.HasOpenTurn(npc))
+                AiDecisionTrace.Record(npc, "Height", best.Feet.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    npc.ElevationFeet.ToString(System.Globalization.CultureInfo.InvariantCulture), best.Value - options[0].Value,
+                    "after standard: " + AiHeightChoice.Describe(options));
+        }
+        ActionContext moveCtx = ActionContext.For(ActionIds.Move, npc, ActorSource.AI);
+        moveCtx.Cell = npc.GridPosition;
+        moveCtx.CoreRequest = MoveRequest.ForAI(npc, npc.GridPosition, _gameManager.GetPlayerMoveSecondsPerStepForAI(), MoveSpend.MoveAction).AtElevation(best.Feet);
+        var move = new ActionOutcome();
+        yield return _gameManager.StartCoroutine(_gameManager.RunAIAction(moveCtx, move));
+        if (!CombatEnded() && move.Performed)
+            yield return CombatPacing.Wait(0.35f);
+    }
+
+    /// <summary>The expected hit points a height-only move after a standard action must gain over staying (DC10; starter constant).</summary>
+    internal const float HeightOnlyMargin = 0.5f;
 
     /// <summary>
     /// Directs <paramref name="npc"/>'s spell effect at <paramref name="foe"/> in <paramref name="cell"/> through the
@@ -2198,7 +2254,7 @@ public class AIService : MonoBehaviour
 
         // Moving needs the move action (AI-034): after a search move the NPC does not move again.
         bool triedApproach = false;
-        if (!npc.IsTargetInCurrentWeaponRange(target) && AiLegal.CanMoveNow(npc, _gameManager))
+        if (!npc.IsTargetInCurrentWeaponRange(target) && AiLegal.CanMoveNow(npc, _gameManager) && !ApproachCannotReach(npc, target))
         {
             triedApproach = true;
             SquareCell bestCell = EvaluateMovementOptions(npc, target.GridPosition, retreat: false, target, profile);
@@ -2655,7 +2711,7 @@ public class AIService : MonoBehaviour
                             if (dist <= 1)
                             {
                                 SquareCell retreatCell = EvaluateMovementOptions(npc, closestEnemy.GridPosition, retreat: true, profile: dragonProfile);
-                                if (retreatCell != null && retreatCell.Coords != npc.GridPosition)
+                                if (!IsNoMove(npc, retreatCell))
                                 {
                                     var repositionMove = new MoveAttempt();
                                     yield return _gameManager.StartCoroutine(
@@ -2707,7 +2763,7 @@ public class AIService : MonoBehaviour
                             if (dist <= 1)
                             {
                                 SquareCell retreatCell = EvaluateMovementOptions(npc, closestEnemy.GridPosition, retreat: true, profile: dragonProfile);
-                                if (retreatCell != null && retreatCell.Coords != npc.GridPosition)
+                                if (!IsNoMove(npc, retreatCell))
                                 {
                                     var repositionMove = new MoveAttempt();
                                     yield return _gameManager.StartCoroutine(
@@ -2857,6 +2913,7 @@ public class AIService : MonoBehaviour
             if (npc.Actions.HasMoveAction && MovementService.CanStartMovement(npc, MoveKind.Move).Ok)
             {
                 SquareCell blindSearchCell = EvaluateMovementOptions(npc, closestPC.GridPosition, retreat: false, closestPC, profile);
+                // A search moves toward a known position: a climb or dive in its own square finds no one (batch 16 step 8 review).
                 if (blindSearchCell != null && blindSearchCell.Coords != npc.GridPosition)
                 {
                     var blindMove = new MoveAttempt();
@@ -3275,7 +3332,7 @@ public class AIService : MonoBehaviour
 
         // Moving needs the move action (AI-034).
         bool triedApproach = false;
-        if (!npc.IsTargetInCurrentWeaponRange(target) && AiLegal.CanMoveNow(npc, _gameManager))
+        if (!npc.IsTargetInCurrentWeaponRange(target) && AiLegal.CanMoveNow(npc, _gameManager) && !ApproachCannotReach(npc, target))
         {
             triedApproach = true;
             SquareCell bestCell = EvaluateMovementOptions(npc, target.GridPosition, retreat: false, target, profile);
@@ -3657,6 +3714,10 @@ public class AIService : MonoBehaviour
             }
         }
 
+        // Batch 16 step 8 (DC10): a creature with no attack that works from below prefers a foe its melee can reach to a flier
+        // held above its reach from every square, when it has one.
+        PreferReachableTargets(npc, visibleTargets);
+
         // D&D 3.5e priority: visible enemies first, concealed enemies second (only if tracked).
         // Note: forgotten targets are not permanently excluded. If they are visible now,
         // they are added to visibleTargets and immediately tracked again above.
@@ -3686,6 +3747,41 @@ public class AIService : MonoBehaviour
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Batch 16 step 8 (design choice DC10, an AI choice): drops from <paramref name="candidates"/> each flier
+    /// <paramref name="npc"/>'s melee can reach from no square (AiHeightChoice.CanEverReachInMelee) when the creature has no
+    /// attack that works from below (<see cref="HasHeightIndependentAttack"/>) and at least one candidate stays. Nothing
+    /// changes while every candidate is within its reach (every fight on the ground).
+    /// </summary>
+    private void PreferReachableTargets(CharacterController npc, List<CharacterController> candidates)
+    {
+        if (npc == null || candidates == null || candidates.Count < 2)
+            return;
+        int unreachable = 0;
+        for (int i = 0; i < candidates.Count; i++)
+            if (!AiHeightChoice.CanEverReachInMelee(npc, candidates[i]))
+                unreachable++;
+        if (unreachable == 0 || unreachable == candidates.Count || HasHeightIndependentAttack(npc, null))
+            return;
+        candidates.RemoveAll(c => !AiHeightChoice.CanEverReachInMelee(npc, c));
+        LogHeightOnce(npc, null, "prefer:" + unreachable, $"[AI][Height] {npc.Stats.CharacterName} leaves {unreachable} flier(s) out of its reach for the foes it can reach.");
+    }
+
+    /// <summary>
+    /// Whether an approach by <paramref name="npc"/> toward <paramref name="target"/> cannot help (batch 16 step 8, DC10):
+    /// the target is a flier its melee reaches from no square, and it has no attack that works from below. The routines
+    /// then go to their out-of-reach alternatives instead of walking under the flier.
+    /// </summary>
+    internal bool ApproachCannotReach(CharacterController npc, CharacterController target)
+    {
+        if (npc == null || target == null || target.ElevationFeet == 0 || AiHeightChoice.CanEverReachInMelee(npc, target))
+            return false;
+        if (HasHeightIndependentAttack(npc, target))
+            return false;
+        LogHeightOnce(npc, target, "approach", $"[AI][Height] {npc.Stats.CharacterName} does not approach {target.Stats.CharacterName}: {target.ElevationFeet} ft. up, out of its reach from every square.");
+        return true;
     }
 
     /// <summary>
@@ -4197,18 +4293,52 @@ public class AIService : MonoBehaviour
             avoidAoOs ? DND35.AI.Personality.AiBlend.AoOForbidPrice : DND35.AI.Personality.AiBlend.AoOForCeiling);
         bool seekFlanking = profile == null || profile.Movement == null || profile.Movement.SeekFlanking;
 
+        // Batch 16 step 8 (DC10): a creature that can fly weighs up to four heights in each square, valued in expected hit
+        // points (AiHeightChoice); the best one is planned for the move that follows (ApplyPlannedHeight).
+        _heightPlans.Remove(mover);
+        AiHeightChoice heights = AiHeightChoice.ConsidersHeight(mover)
+            ? new AiHeightChoice(mover, retreat ? null : targetCharacter, allCombatants ?? _gameManager.GetAllCharactersForAI(),
+                HasHeightIndependentAttack(mover, targetCharacter), moverMoveRange)
+            : null;
+        AiHeightOption bestHeight = default;
+        List<AiHeightOption> bestHeightOptions = null;
+        // Its own square is somewhere to go when a height there is worth more (a climb or dive in place).
+        if (heights != null && (rejectCell == null || !rejectCell(mover.GridPosition))
+            && !moveCells.Exists(c => c != null && c.Coords == mover.GridPosition))
+        {
+            SquareCell own = _gameManager.Grid.GetCell(mover.GridPosition);
+            if (own != null)
+                moveCells.Add(own);
+        }
+
         for (int i = 0; i < moveCells.Count; i++)
         {
             SquareCell cell = moveCells[i];
             if (cell == null)
                 continue;
 
-            if (!_gameManager.Grid.CanPlaceCreature(cell.Coords, mover.GetVisualSquaresOccupied(), mover))
+            bool ownSquare = cell.Coords == mover.GridPosition;
+            if (!(ownSquare && heights != null) && !_gameManager.Grid.CanPlaceCreature(cell.Coords, mover.GetVisualSquaresOccupied(), mover))
                 continue;
             if (rejectCell != null && rejectCell(cell.Coords))
                 continue;
 
-            AoOPathResult pathResult = _gameManager.FindPath(mover, cell.Coords, avoidThreats: false, maxRangeOverride: moverMoveRange);
+            AiHeightOption cellHeight = default;
+            List<AiHeightOption> cellOptions = null;
+            AoOPathResult pathResult;
+            if (ownSquare && heights != null)
+            {
+                // Its own square counts only as a height change (GetCellsInRange leaves it out otherwise), priced by the move
+                // executor's own flight search: a climb or dive in place leaves the squares it held at its old height, so
+                // the creatures that threatened it there provoke (ThreatSystem.AnalyzePathForAoOs; batch 16 step 8 review).
+                cellOptions = heights.Options(cell.Coords, new List<Vector2Int>());
+                cellHeight = heights.Best(cellOptions);
+                if (cellHeight.Feet == mover.ElevationFeet)
+                    continue;
+                pathResult = InPlaceFlight(mover, cellHeight.Feet, moverMoveRange);
+            }
+            else
+                pathResult = _gameManager.FindPath(mover, cell.Coords, avoidThreats: false, maxRangeOverride: moverMoveRange);
             if (pathResult == null || pathResult.Path == null)
                 continue;
             if (rejectProvokingPaths && pathResult.ProvokesAoOs)
@@ -4250,14 +4380,193 @@ public class AIService : MonoBehaviour
             if (pathResult.ProvokesAoOs)
                 score -= DND35.AI.Personality.AiBlend.AoOPenalty(aooPrice, pathResult.ProvokedAoOs.Count);
 
+            if (heights != null)
+            {
+                if (!ownSquare)
+                {
+                    cellOptions = heights.Options(cell.Coords, pathResult.Path);
+                    cellHeight = heights.Best(cellOptions);
+                }
+                // The square's score with the height it allows (HeightAdjustedScore). A height that would make the square the
+                // best is checked against the move executor's flight search first (batch 16 step 8 review): a square never
+                // wins on a height its move cannot reach, or reaches only by provoking more than its scored path; it is then
+                // scored at its current height.
+                float aooPenalty = pathResult.ProvokesAoOs ? DND35.AI.Personality.AiBlend.AoOPenalty(aooPrice, pathResult.ProvokedAoOs.Count) : 0f;
+                bool strikeGain = !retreat && targetCharacter != null && !canThreatenFromCell;
+                float withHeight = HeightAdjustedScore(score, retreat, heights, cellHeight, cellOptions[0], aooPenalty, strikeGain);
+                if (!ownSquare && withHeight > bestScore && cellHeight.Feet != mover.ElevationFeet
+                    && !FlightReachable(mover, cell.Coords, cellHeight.Feet, moverMoveRange, pathResult.ProvokesAoOs ? pathResult.ProvokedAoOs.Count : 0))
+                {
+                    cellHeight = cellOptions[0];
+                    withHeight = HeightAdjustedScore(score, retreat, heights, cellHeight, cellOptions[0], aooPenalty, strikeGain);
+                }
+                score = withHeight;
+            }
+
             if (score > bestScore)
             {
                 bestScore = score;
                 bestCell = cell;
+                bestHeight = cellHeight;
+                bestHeightOptions = cellOptions;
             }
         }
 
+        if (heights != null && bestCell != null && bestHeightOptions != null)
+            PlanHeight(mover, bestCell.Coords, bestHeight, bestHeightOptions, heights);
+
         return bestCell;
+    }
+
+    /// <summary>The expected hit points a retreating flier gives up per square of flight (DC10 tie-break; starter constant).</summary>
+    internal const float RetreatFlightCostWeight = 0.05f;
+
+    /// <summary>
+    /// The height plan of an AI move (batch 16 step 8, DC10): made by EvaluateMovementOptions, read once by the move. A plan
+    /// lives only within the AI turn that made it (batch 16 step 8 review): ExecuteNPCTurn drops the actor's plan when its
+    /// turn starts and ends, ClearHeightPlans drops every plan at the encounter reset, and ApplyPlannedHeight reads only a
+    /// plan of the current round.
+    /// </summary>
+    private sealed class HeightPlan
+    {
+        public Vector2Int From;
+        public int FromFeet;
+        public Vector2Int Cell;
+        public int Feet;
+        public int Round;
+    }
+
+    private readonly Dictionary<CharacterController, HeightPlan> _heightPlans = new Dictionary<CharacterController, HeightPlan>();
+
+    /// <summary>The (actor, other creature, kind) keys of the "[AI][Height]" target lines already logged this turn (once per turn).</summary>
+    private readonly HashSet<(CharacterController, CharacterController, string)> _heightLogOnce = new HashSet<(CharacterController, CharacterController, string)>();
+
+    /// <summary>Drops every height plan (the encounter reset; the pooled controllers are reused, CRE-046).</summary>
+    internal void ClearHeightPlans()
+    {
+        _heightPlans.Clear();
+        _heightLogOnce.Clear();
+    }
+
+    /// <summary>Logs a "[AI][Height]" line once per actor and turn (the target choices run many times a turn).</summary>
+    private void LogHeightOnce(CharacterController npc, CharacterController other, string kind, string message)
+    {
+        if (npc == null || !_heightLogOnce.Add((npc, other, kind)))
+            return;
+        Debug.Log(message);
+    }
+
+    /// <summary>
+    /// The square's move score with the height <paramref name="h"/> it allows (DC10): a retreating flier with a ranged attack
+    /// and a height out of every foe's reach values the square by that height's value less its flight's cost and the path's
+    /// attacks of opportunity (<paramref name="aooPenalty"/>); a flier that attacks from any height and a retreating one add
+    /// the height's gain over the current one (<paramref name="current"/>); a melee-only flier approaching chooses the square
+    /// as before and gains the threat bonus when it strikes from a height it changes to (<paramref name="strikeGain"/>: it
+    /// threatens its focus from the square at no height it holds now).
+    /// </summary>
+    private static float HeightAdjustedScore(float score, bool retreat, AiHeightChoice heights, AiHeightOption h, AiHeightOption current, float aooPenalty, bool strikeGain)
+    {
+        if (retreat && !heights.MeleeOnly && heights.OutOfReachFeet >= 0)
+            return h.Value - RetreatFlightCostWeight * h.CostSquares - aooPenalty;
+        if (retreat || !heights.MeleeOnly)
+            score += Mathf.Max(0f, h.Value - current.Value);
+        if (strikeGain && h.AttackInReach && h.Feet != current.Feet)
+            score += 2f;
+        return score;
+    }
+
+    /// <summary>
+    /// The move executor's own flight search for a climb or dive in <paramref name="mover"/>'s square to <paramref name="feet"/>
+    /// (MovementService.FindFlightPath, batch 16 step 8 review): its empty path and the attacks of opportunity it provokes
+    /// (leaving the squares it held at its old height), or null when the height cannot be reached within
+    /// <paramref name="budget"/>.
+    /// </summary>
+    private AoOPathResult InPlaceFlight(CharacterController mover, int feet, int budget)
+    {
+        MovementService movement = _gameManager != null ? _gameManager.GetComponent<MovementService>() : null;
+        if (movement == null || budget <= 0)
+            return null;
+        AoOPathResult flight = movement.FindFlightPath(mover, mover.GridPosition, feet, budget, avoidThreats: false, suppressFirstSquareAoO: false, out FlightPlan plan);
+        return flight != null && flight.Path != null && plan != null && plan.Ok ? flight : null;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="npc"/> has an attack that works from a height its melee cannot strike from (DC10): a ranged
+    /// weapon it can use or a castable ranged spell (<see cref="HasRangedMeans"/>), a ready breath weapon or a ready ranged
+    /// special attack.
+    /// </summary>
+    private bool HasHeightIndependentAttack(CharacterController npc, CharacterController target)
+        => npc != null && ((npc.HasBreathWeapon && npc.IsBreathWeaponReady)
+                           || (npc.HasRangedSpecialAttack && npc.IsRangedSpecialAttackReady)
+                           || HasRangedMeans(npc, target));
+
+    /// <summary>
+    /// Records the height <paramref name="mover"/>'s move to <paramref name="cell"/> ends at (DC10), traced as a "Height" row
+    /// (AiDecisionTrace, outside the hashed trace): <paramref name="chosen"/>, which the move scorer has already checked
+    /// against the move executor's own flight search (FlightReachable, or InPlaceFlight for its own square); nothing is
+    /// planned when that is the current height.
+    /// </summary>
+    private void PlanHeight(CharacterController mover, Vector2Int cell, AiHeightOption chosen, List<AiHeightOption> options, AiHeightChoice heights)
+    {
+        int current = mover.ElevationFeet;
+        if (AiDecisionTrace.HasOpenTurn(mover))
+            AiDecisionTrace.Record(mover, "Height", chosen.Feet.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                current.ToString(System.Globalization.CultureInfo.InvariantCulture), chosen.Value - options[0].Value,
+                "(" + cell.x + "," + cell.y + ") " + AiHeightChoice.Describe(options)
+                + (heights.MeleeOnly ? " melee-only" : string.Empty) + (heights.OutOfReachFeet >= 0 ? " clear=" + heights.OutOfReachFeet : string.Empty));
+        if (chosen.Feet == current)
+            return;
+        _heightPlans[mover] = new HeightPlan { From = mover.GridPosition, FromFeet = current, Cell = cell, Feet = chosen.Feet, Round = _gameManager != null ? _gameManager.CurrentRound : 0 };
+        Debug.Log($"[AI][Height] {mover.Stats.CharacterName} plans to end its move at ({cell.x},{cell.y}) {chosen.Feet} ft. ({chosen.Kind}; from {current} ft.): {AiHeightChoice.Describe(options)}");
+    }
+
+    /// <summary>
+    /// Whether the move executor's flight search reaches <paramref name="cell"/> at <paramref name="feet"/> within
+    /// <paramref name="budget"/>, provoking no more attacks of opportunity than the path the square was scored by
+    /// (<paramref name="maxAoOs"/>): a climb into a foe's reach on the way is not priced by that path, so it is not taken.
+    /// </summary>
+    private bool FlightReachable(CharacterController mover, Vector2Int cell, int feet, int budget, int maxAoOs)
+    {
+        MovementService movement = _gameManager != null ? _gameManager.GetComponent<MovementService>() : null;
+        if (movement == null)
+            return false;
+        AoOPathResult flight = movement.FindFlightPath(mover, cell, feet, budget, avoidThreats: false, suppressFirstSquareAoO: false, out FlightPlan plan);
+        return flight != null && flight.Path != null && plan != null && plan.Ok
+            && (!flight.ProvokesAoOs || flight.ProvokedAoOs.Count <= maxAoOs);
+    }
+
+    /// <summary>
+    /// Sets the height an AI move ends at from the plan its move choice made (batch 16 step 8, DC10): only for a move of the
+    /// mover that made the plan, from where it stood then, to the square it chose, with no height of its own. The plan is
+    /// read once. The PC's moves never come here (the AI move wrappers call it).
+    /// </summary>
+    internal void ApplyPlannedHeight(MoveRequest request)
+    {
+        if (request == null || request.Mover == null || request.DestinationElevationFeet.HasValue || !request.Destination.HasValue
+            || request.IsWithdraw)
+            return;
+        if (!_heightPlans.TryGetValue(request.Mover, out HeightPlan plan))
+            return;
+        _heightPlans.Remove(request.Mover);
+        if (_gameManager != null && plan.Round != _gameManager.CurrentRound)
+            return;
+        if (plan.From != request.Mover.GridPosition || plan.FromFeet != request.Mover.ElevationFeet || plan.Cell != request.Destination.Value)
+            return;
+        request.AtElevation(plan.Feet);
+    }
+
+    /// <summary>
+    /// Whether a move of <paramref name="npc"/> to <paramref name="cell"/> is no move: no square, or its own square with no
+    /// height change planned (a climb or dive in place is a move, batch 16 step 8).
+    /// </summary>
+    internal bool IsNoMove(CharacterController npc, SquareCell cell)
+    {
+        if (cell == null || npc == null)
+            return true;
+        if (cell.Coords != npc.GridPosition)
+            return false;
+        return !(_heightPlans.TryGetValue(npc, out HeightPlan plan) && plan.Cell == cell.Coords && plan.From == npc.GridPosition
+                 && plan.FromFeet == npc.ElevationFeet && plan.Feet != npc.ElevationFeet);
     }
 
     internal SquareCell EvaluateWithdrawRetreatDestination(CharacterController mover, Vector2Int dangerSource)

@@ -646,7 +646,9 @@ public static class MovementLegalityTests
         // file, executor-paid moves, caller-paid moves, the move routines' own move spends left
         var expected = new (string File, int Paid, int CallerPays, int OwnSpends)[]
         {
-            ("Services/AIService.cs", 12, 0, 0),
+            // 13 since batch 16 step 8: TryHeightOnlyMove, a flier's climb or dive in place after its standard action
+            // through the catalog's move entry, paid before its first step (D3).
+            ("Services/AIService.cs", 13, 0, 0),
             ("_Core/GameManager.NPCTurns.cs", 3, 0, 0),
             ("Combat/Behaviors/CharmedBehaviorController.cs", 1, 0, 0),
             ("Combat/Behaviors/ConfusedBehaviorController.cs", 1, 0, 0),

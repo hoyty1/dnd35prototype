@@ -493,9 +493,16 @@ public sealed class MoveActionExecutor : IActionExecutor
     /// <summary>The request the catalog's own AI pick runs (no MoveRequest on the context): a move spent before its first
     /// step, as every move is (D3); or the AI withdraw.</summary>
     internal static MoveRequest DefaultAiRequest(bool withdraw, CharacterController mover, Vector2Int destination, float secondsPerStep)
-        => withdraw
-            ? MoveRequest.ForAIWithdraw(mover, destination, secondsPerStep)
-            : MoveRequest.ForAI(mover, destination, secondsPerStep, MoveSpend.MoveAction);
+    {
+        if (withdraw)
+            return MoveRequest.ForAIWithdraw(mover, destination, secondsPerStep);
+        MoveRequest request = MoveRequest.ForAI(mover, destination, secondsPerStep, MoveSpend.MoveAction);
+        // The height the AI's move choice planned for this move (batch 16 step 8, DC10).
+        GameManager gm = GameManager.Instance;
+        if (gm != null)
+            gm.ApplyAiPlannedHeight(request);
+        return request;
+    }
 
     /// <summary>
     /// The request a PC's catalog move with no MoveRequest runs (a Ui context: the harness's Step.Action), the PC's own

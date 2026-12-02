@@ -642,6 +642,11 @@ public partial class GameManager
                 CharacterController occupant = occupants[o];
                 if (occupant == null || occupant == charger)
                     continue;
+                // The charge line keeps the charger's height (batch 16 step 7, DR7), as the planner's FindChargeLineBlocker
+                // reads it: a creature whose space is above or below the charger's does not stop the step (batch 16 step 8:
+                // a charge passing under a flier stopped there).
+                if (!SquareGrid.SpacesMeetInHeight(charger, null, occupant))
+                    continue;
                 if (occupant == target || !ChargeRules.LetsChargePass(occupant))
                     return false;
             }

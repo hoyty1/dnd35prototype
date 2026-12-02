@@ -1123,6 +1123,8 @@ public partial class GameManager : MonoBehaviour
         ClearAttackedReactions();
         // Nor the record of control a ward suppressed (R15): it names creatures of the fight that ended.
         _controlSuppressedByWard.Clear();
+        // Nor an AI height plan (batch 16 step 8 review): the pooled controllers are reused (CRE-046).
+        _aiService?.ClearHeightPlans();
 
         // Nor an item retrieved into a hand (D7, batch 13 step 14): the next fight starts with it stowed.
         // Nor an AI damage memory (batch 14 step 2): it names creatures of the fight that ended.
@@ -11555,7 +11557,20 @@ public partial class GameManager : MonoBehaviour
     /// whether it started and why not (no path, or the shared movement legality: refused, nothing spent).
     /// </summary>
     public IEnumerator MoveCharacterAlongComputedPathForAI(MoveRequest request)
-        => RunAIActionInline(AiMoveContext(ActionIds.Move, request), new ActionOutcome());
+    {
+        ApplyAiPlannedHeight(request);
+        return RunAIActionInline(AiMoveContext(ActionIds.Move, request), new ActionOutcome());
+    }
+
+    /// <summary>
+    /// The height an AI move ends at, from the plan the AI's move choice made for it (batch 16 step 8, DC10;
+    /// AIService.ApplyPlannedHeight): the AI move wrappers and the catalog's AI move request call it, the PC's moves never.
+    /// </summary>
+    internal void ApplyAiPlannedHeight(MoveRequest request)
+    {
+        if (_aiService != null)
+            _aiService.ApplyPlannedHeight(request);
+    }
 
     /// <summary>
     /// The catalog context of an AI move or withdraw (batch 13 steps 6 and 9): the move entry with the caller's request,

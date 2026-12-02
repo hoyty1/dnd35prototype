@@ -110,7 +110,7 @@ public partial class GameManager
         if (lowHP && _aiService != null && AiLegal.CanMoveNow(summon, this))
         {
             SquareCell retreat = _aiService.EvaluateMovementOptions(summon, target.GridPosition, retreat: true);
-            if (retreat != null && retreat.Coords != summon.GridPosition)
+            if (!_aiService.IsNoMove(summon, retreat))
             {
                 var retreatMove = new MoveAttempt();
                 // The executor spends the move before the first step (D3); a refused move spends nothing.
@@ -1275,6 +1275,7 @@ public partial class GameManager
             ? _aiService.EvaluateMovementOptions(npc, destinationHint, retreat: false, target, profile)
             : null;
 
+        // A search moves toward a known position: a climb or dive in its own square finds no one (batch 16 step 8 review).
         if (searchCell == null || searchCell.Coords == npc.GridPosition)
             yield break;
 

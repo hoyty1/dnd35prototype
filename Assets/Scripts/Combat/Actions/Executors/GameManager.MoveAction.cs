@@ -66,6 +66,15 @@ public partial class GameManager
             yield break;
         }
 
+        // A height change needs a creature that moves by flying (AerialMovementRules.MovesByFlying, the predicate the PC's Up
+        // and Down and the AI's height choice read; batch 16 step 8 review): on the ground a flier whose land speed is the
+        // faster moves on land (DR7), so its move budget is its land speed and it has no height to choose.
+        if (changesHeight && AerialMovementRules.CanFly(mover.Stats) && !AerialMovementRules.MovesByFlying(mover))
+        {
+            RecordRefusedMovement(mover, what, "it moves on land here (its land speed is the faster, DR7): no height to choose", attempt);
+            yield break;
+        }
+
         // A landed flier takes off as part of its fly move (batch 16 step 7, DMG p.20), before its route is found; put back
         // down if the move is refused before its first step.
         bool tookOff = AerialMovementRules.TakeOff(mover);

@@ -123,10 +123,13 @@ public static class AiOutOfReach
                         break;
                     if (alternative == OutOfReachAlternative.PreferredRange && !hasRangedMeans)
                         break;
+                    // A flier held above its reach from every square (batch 16 step 8, DC10): closing in cannot help.
+                    if (alternative == OutOfReachAlternative.Approach && ai.ApproachCannotReach(npc, focus))
+                        break;
                     SquareCell cell = alternative == OutOfReachAlternative.PreferredRange
                         ? ai.EvaluateMovementOptions(npc, focus.GridPosition, retreat: false, profile: profile)
                         : ai.EvaluateMovementOptions(npc, focus.GridPosition, retreat: false, focus, profile, ApproachRangeSquares(npc, allowThrow));
-                    if (cell == null || cell.Coords == npc.GridPosition)
+                    if (ai.IsNoMove(npc, cell))
                         break;
 
                     ActionContext moveCtx = ActionContext.For(ActionIds.Move, npc, ActorSource.AI);

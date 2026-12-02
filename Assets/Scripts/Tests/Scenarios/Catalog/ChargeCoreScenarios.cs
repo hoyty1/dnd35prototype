@@ -33,6 +33,9 @@ namespace Tests.Scenarios
             yield return S("charge-past-helpless", ChargePastHelplessUi);
             yield return S("charge-past-helpless-ai", ChargePastHelplessAi);
             yield return S("charge-closest-space-taken", ChargeClosestSpaceTaken);
+            yield return S("charge-under-flier-ui", ChargeUnderFlierUi);
+            yield return S("charge-under-flier-ai", ChargeUnderFlierAi);
+            yield return S("charge-blocked-by-low-flier-ui", ChargeBlockedByLowFlierUi);
         }
 
         private static ScenarioDef S(string name, Func<ScenarioDef> build) => ScenarioCatalog.Safe("ChargeCoreScenarios rules/" + name, build);
@@ -339,6 +342,169 @@ namespace Tests.Scenarios
 
         private static bool MovedInto(TraceView v, string key, int round, Vector2Int square)
             => v.Moves(key, round).Any(e => e.Get("to") is Vector2Int t && t == square);
+
+        /// <summary>A good flier with a fly speed of 60 ft. (batch 16 step 8 review's charge scenarios).</summary>
+        private static void GoodFlier(CharacterController c)
+        {
+            c.Stats.FlySpeedFeet = 60;
+            c.Stats.FlyManeuverability = FlyManeuverability.Good;
+        }
+
+        /// <summary>
+        /// Batch 16 step 8 review (DR7: the charge line keeps the charger's height; PHB p.154): a Ui fighter 4 at (8,10)
+        /// charges a sturdy dummy at (13,10) along row 10, under an idle ally given a fly speed of 60 ft. (good) 15 ft. above
+        /// (10,10), whose space does not meet the hero's. Dummies at (12,9) and (12,11) hold the diagonal end spaces, so the
+        /// line is the row. The planner lets the line pass under the flier (step 7, FindChargeLineBlocker), and the executed
+        /// charge now does too (ChargeCore.ChargeStepCanPass reads SquareGrid.SpacesMeetInHeight): it steps through (10,10),
+        /// ends at (12,10) and makes its one charge attack (every d20 a 19). Before the fix it stopped under the flier
+        /// ("stopped on the way"). The PC side of the shared charge core; -ai is the AI side.
+        /// </summary>
+        private static ScenarioDef ChargeUnderFlierUi()
+        {
+            return Rules("rules/charge-under-flier-ui", "A Ui PC's charge passes under an ally flying 15 ft. up and hits (PHB p.154; DR7; batch 16 step 8 review)")
+                .Covers("PHB p.154", "DR7", "batch 16 step 8")
+                .MaxRounds(1)
+                .Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter("Hero", 4)), 8, 10, Control.Ui)
+                .Pc("ally", ActorSource.Stats(() => RulesScenarios.Fighter("Ally", 1)), 10, 10, Control.Idle)
+                .Elevation("ally", 15)
+                .Npc("dummy", "target_dummy", 13, 10, Control.Idle)
+                .Npc("north", "target_dummy", 12, 9, Control.Idle)
+                .Npc("south", "target_dummy", 12, 11, Control.Idle)
+                .Tweak("hero", RulesScenarios.StripOffHand)
+                .Tweak("ally", c => { GoodFlier(c); SturdyNoAoO(c); })
+                .Tweak("dummy", SturdyNoAoO)
+                .Tweak("north", SturdyNoAoO)
+                .Tweak("south", SturdyNoAoO)
+                .Force(20, 19, null, -1)
+                .Initiative("hero", "ally", "dummy", "north", "south")
+                .Turn("hero", 1,
+                    Step.Assert("the ally's space 15 ft. up does not meet the hero's, and the charge under it is legal", ctx =>
+                        !SquareGrid.SpacesMeetInHeight(ctx.Get("hero"), null, ctx.Get("ally"))
+                        && ctx.Gm.CanChargeTargetForAI(ctx.Get("hero"), ctx.Get("dummy"))),
+                    Step.Assert("the charge path runs along the row under the ally to (12,10)", ctx =>
+                    {
+                        List<Vector2Int> path = ctx.Gm.GetChargePath(ctx.Get("hero"), ctx.Get("dummy"));
+                        return path.Count == 4 && path.Contains(new Vector2Int(10, 10)) && path[3] == new Vector2Int(12, 10);
+                    }),
+                    Step.Charge("dummy"))
+                .Expect("The hero's turn is a Ui turn", Expect.Controller("hero", "ui"))
+                .Expect("The Charge step is done", Expect.StepStatus("hero", 1, "Charge", 0, "done"))
+                .Expect("The charge passes under the ally and is not interrupted", v =>
+                    MovedInto(v, "hero", 1, new Vector2Int(10, 10)) && v.Log("charge is interrupted").Count == 0
+                        ? ExpectResult.Pass("passed (10,10)")
+                        : ExpectResult.Fail("under the flier " + MovedInto(v, "hero", 1, new Vector2Int(10, 10)) + ", interrupted " + v.Log("charge is interrupted").Count))
+                .Expect("The charge ends at (12,10)", v =>
+                {
+                    Vector2Int? p = Pos(v.Final("hero"));
+                    return p == new Vector2Int(12, 10) ? ExpectResult.Pass("at (12,10)") : ExpectResult.Fail("at " + p);
+                })
+                .Expect("One charge attack on the dummy, a hit", v =>
+                {
+                    List<TraceEvent> attacks = v.Attacks("hero", "dummy", false, 1);
+                    return attacks.Count == 1 && attacks[0].Bool("hit")
+                        ? ExpectResult.Pass("one hit, mod " + attacks[0].Int("mod"), attacks[0].Seq)
+                        : ExpectResult.Fail(attacks.Count + " attack(s)");
+                })
+                .Expect("The checks pass", Expect.AssertsPass())
+                .Build();
+        }
+
+        /// <summary>
+        /// Batch 16 step 8 review (DR7, PHB p.154): the AI side of rules/charge-under-flier-ui. An AI orc warrior at (8,10)
+        /// charges an idle hero at (13,10) along row 10, under an idle goblin of its own side given a fly speed of 60 ft.
+        /// (good) 15 ft. above (10,10); idle goblins at (12,9) and (12,11) hold the diagonal end spaces. The orc steps through
+        /// (10,10) under the flier, ends at (12,10) and hits (every d20 a 19).
+        /// </summary>
+        private static ScenarioDef ChargeUnderFlierAi()
+        {
+            return Rules("rules/charge-under-flier-ai", "An AI creature's charge passes under an ally flying 15 ft. up and hits (PHB p.154; DR7; batch 16 step 8 review)")
+                .Covers("PHB p.154", "DR7", "batch 16 step 8")
+                .MaxRounds(1)
+                .Npc("orc", "orc_warrior", 8, 10, Control.Ai)
+                .Npc("flyer", "goblin", 10, 10, Control.Idle)
+                .Elevation("flyer", 15)
+                .Npc("north", "goblin", 12, 9, Control.Idle)
+                .Npc("south", "goblin", 12, 11, Control.Idle)
+                .Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter("Hero", 4)), 13, 10, Control.Idle)
+                .Tweak("orc", Sturdy)
+                .Tweak("flyer", c => { GoodFlier(c); Sturdy(c); })
+                .Tweak("north", Sturdy)
+                .Tweak("south", Sturdy)
+                .Tweak("hero", c => { RulesScenarios.StripOffHand(c); SturdyNoAoO(c); })
+                .Force(20, 19, null, -1)
+                .Initiative("orc", "flyer", "north", "south", "hero")
+                .Expect("The orc's turn is an AI turn", Expect.Controller("orc", "ai"))
+                .Expect("The orc charges the hero (log)", v =>
+                    v.Log("Orc Warrior charges Hero!").Count == 1 ? ExpectResult.Pass("logged") : ExpectResult.Fail(v.Log("Orc Warrior charges Hero!").Count + " charge line(s)"))
+                .Expect("The charge passes under the flier and is not interrupted", v =>
+                    MovedInto(v, "orc", 1, new Vector2Int(10, 10)) && v.Log("charge is interrupted").Count == 0
+                        ? ExpectResult.Pass("passed (10,10)")
+                        : ExpectResult.Fail("under the flier " + MovedInto(v, "orc", 1, new Vector2Int(10, 10)) + ", interrupted " + v.Log("charge is interrupted").Count))
+                .Expect("The charge ends at (12,10)", v =>
+                {
+                    Vector2Int? p = Pos(v.Final("orc"));
+                    return p == new Vector2Int(12, 10) ? ExpectResult.Pass("at (12,10)") : ExpectResult.Fail("at " + p);
+                })
+                .Expect("One charge attack on the hero, a hit", v =>
+                {
+                    List<TraceEvent> attacks = v.Attacks("orc", "hero", false, 1);
+                    return attacks.Count == 1 && attacks[0].Bool("hit")
+                        ? ExpectResult.Pass("one hit, mod " + attacks[0].Int("mod"), attacks[0].Seq)
+                        : ExpectResult.Fail(attacks.Count + " attack(s)");
+                })
+                .Build();
+        }
+
+        /// <summary>
+        /// Batch 16 step 8 review (DR7: a flier at 0 ft. flies low, and its space meets a creature's on the ground; PHB
+        /// p.154): rules/charge-blocked-by-ally with the ally given a fly speed of 60 ft. (good) at 0 ft. at (11,10). Its
+        /// space meets the hero's, so every line still passes through it: the planner refuses the charge, naming the ally,
+        /// the Charge step is refused with nothing spent, and the hero moves and attacks.
+        /// </summary>
+        private static ScenarioDef ChargeBlockedByLowFlierUi()
+        {
+            return Rules("rules/charge-blocked-by-low-flier-ui", "A Ui PC cannot charge through an ally flying low at 0 ft.: refused with nothing spent (PHB p.154; DR7; batch 16 step 8 review)")
+                .Covers("PHB p.154", "DR7", "batch 16 step 8", "CMB-132")
+                .MaxRounds(1)
+                .Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter("Hero", 4)), 10, 10, Control.Ui)
+                .Pc("ally", ActorSource.Stats(() => RulesScenarios.Fighter("Ally", 1)), 11, 10, Control.Idle)
+                .Npc("dummy", "target_dummy", 13, 10, Control.Idle)
+                .Tweak("hero", RulesScenarios.StripOffHand)
+                .Tweak("ally", GoodFlier)
+                .Tweak("dummy", SturdyNoAoO)
+                .Force(20, 19, null, -1)
+                .Initiative("hero", "ally", "dummy")
+                .Turn("hero", 1,
+                    Step.Assert("the ally flies low (0 ft.): its space meets the hero's, so the charge is refused naming it", ctx =>
+                    {
+                        CharacterController ally = ctx.Get("ally");
+                        Legality l = ctx.Gm.CanCharge(ctx.Gm.ChargeRequestForUi(ctx.Get("hero"), ctx.Get("dummy"), false));
+                        return AerialMovementRules.IsFlying(ally) && ally.ElevationFeet == 0
+                            && SquareGrid.SpacesMeetInHeight(ctx.Get("hero"), null, ally)
+                            && !ctx.Gm.CanChargeTargetForAI(ctx.Get("hero"), ctx.Get("dummy"))
+                            && !l.Ok && l.Reason.Contains("Ally is in the way");
+                    }),
+                    Step.Charge("dummy"),
+                    Step.Assert("nothing was spent: the full-round action is left and the hero has not moved", ctx =>
+                        ctx.Get("hero").Actions.HasFullRoundAction && ctx.Get("hero").GridPosition == new Vector2Int(10, 10)),
+                    Step.Move(12, 9),
+                    Step.Attack("dummy"))
+                .Expect("The hero's turn is a Ui turn", Expect.Controller("hero", "ui"))
+                .Expect("The Charge step is refused", Expect.StepStatus("hero", 1, "Charge", 0, "refused"))
+                .Expect("No charge is made or interrupted", v =>
+                    v.Log("Hero charges").Count == 0 && v.Log("charge is interrupted").Count == 0
+                        ? ExpectResult.Pass("no charge")
+                        : ExpectResult.Fail(v.Log("Hero charges").Count + " charge line(s), " + v.Log("charge is interrupted").Count + " interrupted"))
+                .Expect("The hero moves and then attacks the dummy", v =>
+                {
+                    List<TraceEvent> attacks = v.Attacks("hero", "dummy", false, 1);
+                    return attacks.Count == 1 && MovedInto(v, "hero", 1, new Vector2Int(12, 9))
+                        ? ExpectResult.Pass("moved to (12,9), one attack", attacks[0].Seq)
+                        : ExpectResult.Fail(attacks.Count + " attack(s), moves " + v.Moves("hero", 1).Count);
+                })
+                .Expect("The checks pass", Expect.AssertsPass())
+                .Build();
+        }
 
         /// <summary>
         /// CMB-132, CMB-199 (PHB p.154): a Ui fighter 4 at (10,10) and a sturdy dummy at (13,10) with an idle ally at

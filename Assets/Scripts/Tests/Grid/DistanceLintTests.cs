@@ -75,10 +75,12 @@ public static class DistanceLintTests
         { "Combat/Behaviors/FrightenedBehaviorController.cs", 1 },
         { "Combat/Behaviors/SuggestedBehaviorController.cs", 1 },
         // Moves on the ground (heights in movement are batch 16 step 7): the grapple move's preferred direction (its
-        // tie-break) and destination, the 5-foot step's adjacency, a turned creature's flight squares within 60 ft.
+        // tie-break) and destination, the 5-foot step's adjacency, a turned creature's flight squares within 60 ft.; and
+        // the fly move's forward squares (MovementService.FindFlightPath: DMG p.20 Table 2-1's angles are taken over the
+        // horizontal travel, batch 16 step 7; counted at step 8).
         { "Character/Controller/CharacterController.cs", 3 },
         { "Combat/Maneuvers/GrappleSystem.cs", 1 },
-        { "Services/MovementService.cs", 1 },
+        { "Services/MovementService.cs", 2 },
         { "Combat/Special/TurnUndeadSystem.cs", 1 },
         // A cell on the ground, not a creature: a summon's placement square, the Flaming Sphere's moves, the PC highlight's
         // range shading (its creature test reads CasterLevelRules.DistanceToTarget), an area origin's range, a noise's origin,
