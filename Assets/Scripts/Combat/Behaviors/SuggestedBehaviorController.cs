@@ -84,7 +84,7 @@ public sealed class SuggestedBehaviorController
                         gameManager.ExecuteWithdrawMovementForAI(actor, withdrawCell.Coords, gameManager.GetPlayerMoveSecondsPerStepForAI(), withdrawAttempt));
                     if (withdrawAttempt.Started)
                     {
-                        gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Info("💬", $"{actorName} follows {suggester.Stats.CharacterName}'s suggestion and withdraws from the fight."));
+                        gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Info("💬", $"{actorName} {Follows(decision, suggester)} and withdraws from the fight."));
                         yield return CombatPacing.Wait(0.3f);
                         yield break;
                     }
@@ -106,7 +106,7 @@ public sealed class SuggestedBehaviorController
                     // The executor spent the move action (or converted the standard action) before the first step (D3).
                     if (!moveAttempt.Refused) // a refused move spends nothing and falls through
                     {
-                        gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Info("💬", $"{actorName} follows {suggester.Stats.CharacterName}'s suggestion and moves away from the fight."));
+                        gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Info("💬", $"{actorName} {Follows(decision, suggester)} and moves away from the fight."));
                         yield return CombatPacing.Wait(0.3f);
                         yield break;
                     }
@@ -114,8 +114,20 @@ public sealed class SuggestedBehaviorController
             }
         }
 
-        gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Info("💬", $"{actorName} follows {suggester.Stats.CharacterName}'s suggestion and stays out of the fight."));
+        gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Info("💬", $"{actorName} {Follows(decision, suggester)} and stays out of the fight."));
         yield return CombatPacing.Wait(0.25f);
+    }
+
+    /// <summary>
+    /// The log's verb phrase: "follows X's suggestion" (the text every suggestion logged before), or "is compelled away
+    /// from X" for the bronze dragon's repulsion gas (<see cref="SuggestedCourse.CompelledAway"/>; batch 16 step 10).
+    /// </summary>
+    private static string Follows(SuggestedTurnDecision decision, CharacterController suggester)
+    {
+        string name = suggester != null && suggester.Stats != null ? suggester.Stats.CharacterName : "its compulsion";
+        if (decision != null && decision.Data != null && decision.Data.Course == SuggestedCourse.CompelledAway)
+            return "is compelled away from " + name;
+        return "follows " + name + "'s suggestion";
     }
 
     /// <summary>The reachable cell farthest from <paramref name="from"/> (fewest attacks of opportunity on a tie), or null.</summary>

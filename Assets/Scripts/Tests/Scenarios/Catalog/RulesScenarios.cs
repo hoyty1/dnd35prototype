@@ -5333,7 +5333,7 @@ namespace Tests.Scenarios
             if (c.IsIncorporeal) t.Add("incorporeal");
             if (c.HasAuraAbility) t.Add("aura");
             if (c.HasBreathWeapon) t.Add("breath");
-            if (c.HasSecondaryBreathWeapon) t.Add("secondary-breath");
+            if (c.BreathModeCount > 1) t.Add("secondary-breath");
             if (c.HasFrightfulPresence) t.Add("frightful-presence");
             if (c.HasEngulf) t.Add("engulf");
             if (c.HasRangedSpecialAttack) t.Add("ranged-special");

@@ -202,7 +202,6 @@ public static class SkeletonTemplate
 
         // ── Remove ALL special attacks ──
         skel.BreathWeapon = null;
-        skel.SecondaryBreathWeapon = null;
         skel.FrightfulPresence = null;
         skel.Engulf = null;
         skel.AuraAbility = null;

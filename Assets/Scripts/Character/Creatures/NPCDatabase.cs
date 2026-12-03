@@ -300,11 +300,17 @@ public static partial class NPCDatabase
 // Support classes for monster special abilities (Tiers 1-3)
 // ======================================================================
 
-public enum BreathWeaponShape { Cone, Line }
+/// <summary>
+/// A breath's shape: a cone or a line from an intersection adjacent to the breather (MM p.69, p.306), or a stream at one
+/// target within <see cref="BreathWeaponDefinition.RangeFeet"/> (the digester's concentrated acid, MM p.59; batch 16 step 10, CRE-074).
+/// </summary>
+public enum BreathWeaponShape { Cone, Line, Stream }
 
 /// <summary>
-/// Breath weapon definition (dragons, behir, chimera, digester, the bombardier beetle's acid spray, etc.).
-/// Every field is a value type or an immutable string, so <see cref="Clone"/> (MemberwiseClone) copies them all.
+/// One breath mode (dragons, behir, chimera, digester, gorgon, mephits, the bombardier beetle's acid spray, etc.): a
+/// creature's modes are <see cref="NPCDefinition.BreathModes"/>, the primary at index 0, and share one recharge (MM p.69;
+/// batch 16 step 10). Every field but <see cref="FailedSaveEffect"/> is a value type or an immutable string; <see cref="Clone"/>
+/// copies the effect too.
 /// </summary>
 [System.Serializable]
 public class BreathWeaponDefinition
@@ -344,10 +350,36 @@ public class BreathWeaponDefinition
     /// is a reaction to being attacked or disturbed (GameManager.AttackedReactions.cs, D1), never the generic breath executor.
     /// </summary>
     public bool OncePerRound;
+    /// <summary>
+    /// The mode's name in the PC's Monster Abilities list and the log ("sleep gas", "acid stream"); null for a creature's
+    /// only or primary damaging breath, named by its shape and energy.
+    /// </summary>
+    public string ModeName;
+    /// <summary>
+    /// What a creature that fails its save suffers besides the damage (batch 16 step 10, CRE-077): petrification, a
+    /// condition, slow, ability damage, repulsion or the mephits' penalties; null for damage only. A mode with no damage
+    /// dice saves to negate it (<see cref="SaveNegates"/>), a damaging one keeps its save for half and applies the effect
+    /// on a failed save (MM p.306).
+    /// </summary>
+    public BreathEffect FailedSaveEffect;
+
+    /// <summary>True when the mode rolls damage.</summary>
+    public bool DealsDamage => DamageCount > 0 && DamageDice > 0;
+
+    /// <summary>The mode's label: its name, else "N-ft cone of fire".</summary>
+    public string Label()
+    {
+        if (!string.IsNullOrEmpty(ModeName))
+            return ModeName;
+        string shape = Shape == BreathWeaponShape.Cone ? "cone" : Shape == BreathWeaponShape.Line ? "line" : "stream";
+        return RangeFeet + "-ft " + shape + " of " + DamageType;
+    }
 
     public BreathWeaponDefinition Clone()
     {
-        return (BreathWeaponDefinition)MemberwiseClone();
+        var clone = (BreathWeaponDefinition)MemberwiseClone();
+        clone.FailedSaveEffect = FailedSaveEffect?.Clone();
+        return clone;
     }
 }
 
@@ -687,11 +719,42 @@ public class NPCDefinition
     public bool IsIncorporeal;
 
     // --- Breath weapon ---
-    public BreathWeaponDefinition BreathWeapon;
+    /// <summary>
+    /// The creature's breath modes (batch 16 step 10, R4): the primary at index 0, then any other (a metallic dragon's gas,
+    /// the digester's acid stream). Every mode shares one recharge, rolled from mode 0's dice (MM p.69: a creature with
+    /// more than one breath still breathes once per recharge). Null or empty: no breath. Cloned by <see cref="Clone"/>
+    /// and the templates' CopyDefinitionFields (<see cref="CloneBreathModes"/>, CRE-023).
+    /// </summary>
+    public List<BreathWeaponDefinition> BreathModes;
 
-    // --- Secondary breath weapon (metallic dragons) ---
-    /// <summary>Secondary (non-damaging) breath weapon for metallic dragons (paralysis gas, sleep gas, etc.).</summary>
-    public SecondaryBreathWeaponDefinition SecondaryBreathWeapon;
+    /// <summary>
+    /// The primary breath (<see cref="BreathModes"/>[0]), or null. Setting it replaces mode 0 (a new list when there is
+    /// none); setting null removes every mode.
+    /// </summary>
+    public BreathWeaponDefinition BreathWeapon
+    {
+        get => BreathModes != null && BreathModes.Count > 0 ? BreathModes[0] : null;
+        set
+        {
+            if (value == null)
+                BreathModes = null;
+            else if (BreathModes == null || BreathModes.Count == 0)
+                BreathModes = new List<BreathWeaponDefinition> { value };
+            else
+                BreathModes[0] = value;
+        }
+    }
+
+    /// <summary>A deep copy of a breath mode list (null stays null; CRE-023).</summary>
+    public static List<BreathWeaponDefinition> CloneBreathModes(List<BreathWeaponDefinition> source)
+    {
+        if (source == null)
+            return null;
+        var copy = new List<BreathWeaponDefinition>(source.Count);
+        for (int i = 0; i < source.Count; i++)
+            copy.Add(source[i]?.Clone());
+        return copy;
+    }
 
     // --- Frightful Presence (Young Adult+ dragons) ---
     /// <summary>Frightful presence aura triggered when the dragon attacks. Will save or Shaken/Panicked.</summary>
@@ -1101,8 +1164,7 @@ public class NPCDefinition
         clone.FirstHitDieMaximized = FirstHitDieMaximized;
 
         // Deep-clone monster special ability definitions
-        clone.BreathWeapon = BreathWeapon?.Clone();
-        clone.SecondaryBreathWeapon = SecondaryBreathWeapon?.Clone();
+        clone.BreathModes = CloneBreathModes(BreathModes);
         clone.FrightfulPresence = FrightfulPresence?.Clone();
         clone.Engulf = Engulf?.Clone();
         clone.AuraAbility = AuraAbility?.Clone();

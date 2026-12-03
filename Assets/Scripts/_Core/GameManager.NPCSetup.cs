@@ -999,8 +999,7 @@ public partial class GameManager
         // Monster special abilities (Tiers 1-3). Each call takes the definition's value, so a trait the definition
         // lacks is set to none (null, false or 0) on a reused pool slot as well (CRE-046).
         npc.ConfigureIncorporeal(def.IsIncorporeal);
-        npc.ConfigureBreathWeapon(def.BreathWeapon);
-        npc.ConfigureSecondaryBreathWeapon(def.SecondaryBreathWeapon);
+        npc.ConfigureBreathModes(def.BreathModes);
         npc.ConfigureFrightfulPresence(def.FrightfulPresence);
         npc.ConfigureEngulf(def.Engulf);
         npc.ConfigureRangedSpecialAttack(def.RangedSpecialAttack);

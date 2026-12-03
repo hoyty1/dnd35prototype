@@ -167,7 +167,6 @@ public static class ZombieTemplate
 
         // ── Remove ALL special attacks ──
         zombie.BreathWeapon = null;
-        zombie.SecondaryBreathWeapon = null;
         zombie.FrightfulPresence = null;
         zombie.Engulf = null;
         zombie.AuraAbility = null;

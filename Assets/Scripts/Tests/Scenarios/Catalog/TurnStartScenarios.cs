@@ -191,6 +191,7 @@ namespace Tests.Scenarios
                         Fact("audit.hell_hound", "2d4"),
                         Fact("audit.giant_bombardier_beetle", "once per round"),
                         Fact("audit.dragons", "all 1d4"),
+                        Fact("audit.mephits", "all 1d4"),
                         Fact("audit.unaudited", "none"),
                         Fact("audit.ranged.gibbering_mouther", "free action, no recharge")))
                 .Build();
@@ -224,6 +225,9 @@ namespace Tests.Scenarios
             var known = new HashSet<string> { "ankheg", "behir", "chimera", "digester", "gorgon", "hell_hound", "giant_bombardier_beetle" };
             var unaudited = new List<string>();
             var dragonsOff = new List<string>();
+            // The ten mephits' breaths (batch 16 step 10, CRE-017): once every 1d4 rounds (MM p.181-184).
+            var mephitsOff = new List<string>();
+            int mephits = 0;
             foreach (NPCDefinition def in NPCDatabase.AllNPCs)
             {
                 if (def == null)
@@ -237,6 +241,12 @@ namespace Tests.Scenarios
                     {
                         if (r != "1d4")
                             dragonsOff.Add(def.Id + ":" + r);
+                    }
+                    else if (def.Id != null && def.Id.EndsWith("_mephit", StringComparison.Ordinal))
+                    {
+                        mephits++;
+                        if (r != "1d4")
+                            mephitsOff.Add(def.Id + ":" + r);
                     }
                     else
                         unaudited.Add(def.Id + ":" + r);
@@ -254,6 +264,7 @@ namespace Tests.Scenarios
                 }
             }
             ctx.Note(NotePrefix + "audit.dragons=" + (dragonsOff.Count == 0 ? "all 1d4" : string.Join(" ", dragonsOff)));
+            ctx.Note(NotePrefix + "audit.mephits=" + (mephits == 0 ? "none" : mephitsOff.Count == 0 ? "all 1d4" : string.Join(" ", mephitsOff)));
             ctx.Note(NotePrefix + "audit.unaudited=" + (unaudited.Count == 0 ? "none" : string.Join(" ", unaudited)));
         }
 

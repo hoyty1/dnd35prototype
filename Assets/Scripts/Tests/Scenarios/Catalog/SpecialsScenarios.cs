@@ -25,18 +25,20 @@ namespace Tests.Scenarios
     /// <item>mummy (CRE-079; step 18): the despair is the generic aura and frightens. The mummy lives since step 1b
     /// (CRE-044) as well.</item>
     /// <item>behir (AI-033; step 11): the AI-run behir does not breathe.</item>
-    /// <item>gorgon (CRE-077; step 10): its breath has no damage and the breath definition no failed-save effect.</item>
-    /// <item>brass wyrmling (AI-008; steps 10-11): no AI routine uses its sleep gas.</item>
-    /// <item>fire mephits (CRE-017; step 10): no breath weapon configured.</item>
+    /// <item>gorgon (CRE-077): step 10 turned the pin into a plain expectation of the rule: its breath (mode 0) turns a
+    /// creature that fails its Fortitude save to stone (BreathWeaponDefinition.FailedSaveEffect, Fortitude negates). The
+    /// AI-run gorgon does not breathe before step 11 (AI-033); rules/breath-gorgon-petrifies-ui plays the breath.</item>
+    /// <item>brass wyrmling (AI-008; step 11): no AI routine uses its sleep gas, which step 10 made breath mode 1 (a 15-ft.
+    /// cone, Will negates, asleep 1d6+1 rounds; MM p.69, p.80).</item>
+    /// <item>fire mephits (CRE-017; step 17): step 10 configured the breath (a 15-ft. cone of fire, 1d8, Reflex DC 12 half;
+    /// MM p.182); what is still text is the spell-like half: the spawn gives a mephit nothing to cast.</item>
     /// <item>barghest (CRE-017; step 17): nothing to cast, its spell-like abilities are text.</item>
     /// <item>lantern archons, manticore (GRID-027): no fly speed existed until step 2, which turned both pins by hand into
     /// plain expectations of the MM's fly speed and maneuverability (60 ft. perfect with no land speed; 50 ft. clumsy beside
     /// 30 ft. on land), of the flight rule (AerialMovementRules.IsFlying) and of the movement budget in the fly mode. The
     /// group still names GRID-027, which stays open for elevation (steps 3-8).</item>
     /// </list>
-    /// <para>One pin watches a member the plan names and no code has yet (reflection, by name): the gorgon's reads the
-    /// public members of BreathWeaponDefinition for one whose name contains "Effect" (plan: FailedSaveEffect). A step that
-    /// names its member differently flips the pin by hand (the plan's step 10 says so). The behir's and the wyrmling's pins find a breath by the combat log line
+    /// <para>The behir's and the wyrmling's pins find a breath by the combat log line
     /// (<see cref="BreathLine"/>), which a reworded line would hide, so every pin also requires that the job holds no
     /// special mark of its ability's kind (TraceView.Specials; SpecialTrace.Mark): the step that builds the ability adds
     /// its marks for the soak's columns, and the pin then fails whatever the member or the log line is called.</para>
@@ -47,7 +49,7 @@ namespace Tests.Scenarios
     public static class SpecialsScenarios
     {
         /// <summary>The breath weapon line of the combat log (GameManager.NPCExecuteBreathWeaponForAI), any breather.</summary>
-        private const string BreathLine = @"unleashes a \d+-ft (cone|line) of";
+        private const string BreathLine = @"unleashes a \d+-ft (cone|line|stream) of";
 
         /// <summary>What a job generated: the spawn id of each actor key (the spawn ids are per job) and the generated info the facts go into.</summary>
         private sealed class JobData
@@ -192,16 +194,17 @@ namespace Tests.Scenarios
                         RulesRef = "MM p.137-138",
                         ConfiguredName = "The gorgon has its breath configured and ready (a 60-ft. cone, Fortitude DC 19, five times per day; MM p.138)",
                         Configured = v => FactIs(v, "breath", "Cone|60|0d0|Fortitude|19|ready").And(FactIs(v, "breathUsesPerDay", "5")),
-                        KnownName = "Today a breath can only deal damage: the gorgon's has no damage dice and the breath definition no failed-save effect, so a use does nothing (CRE-077)",
-                        Known = v => FactIs(v, "breath", "Cone|60|0d0|Fortitude|19|ready").And(FactIs(v, "breathEffectMember", "none"))
-                            .And(NoMarks(v, SpecialTrace.BreathEffect)),
+                        KnownIsRule = true,
+                        KnownName = "The gorgon's breath turns a creature that fails its Fortitude save to stone, permanently; the save negates (MM p.138; batch 16 step 10, CRE-077)",
+                        Known = v => FactIs(v, "breathEffect", "Petrify|permanent|negates").And(FactIs(v, "breathModes", "1")),
                     };
                 case "brass-wyrmling":
                     return new Pin
                     {
                         RulesRef = "MM p.80", FireImmuneParty = true,
                         ConfiguredName = "The brass wyrmling has its fire line and its sleep gas configured (MM p.80: Will negates the gas)",
-                        Configured = v => FactStartsWith(v, "breath", "Line|").And(FactContains(v, "breath", "|Fire|")).And(FactStartsWith(v, "secondary", "SleepGas|Will|")),
+                        Configured = v => FactStartsWith(v, "breath", "Line|").And(FactContains(v, "breath", "|Fire|")).And(FactIs(v, "breathModes", "2"))
+                            .And(FactStartsWith(v, "gas", "Cone|15|Will|")).And(FactContains(v, "gas", "|Condition:Asleep|1d6+1 rounds|negates")),
                         KnownName = "Today no AI routine uses a secondary breath: against four fire-immune foes its sleep gas could reach, the AI-run wyrmling does not breathe in round 1 (AI-008)",
                         Known = NoBreathInRoundOne,
                     };
@@ -209,10 +212,11 @@ namespace Tests.Scenarios
                     return new Pin
                     {
                         MinCount = 2, MaxCount = 4, RulesRef = "MM p.181-182",
-                        ConfiguredName = "The row's mephits are fire mephits whose entry names the breath weapon (a 15-ft. cone of fire; MM p.182)",
-                        Configured = v => FactIs(v, "breathText", FactOf(v, "count") + " of " + FactOf(v, "count")),
-                        KnownName = "Today a mephit's breath weapon is text only: no spawned fire mephit has a breath weapon configured (CRE-017)",
-                        Known = v => FactIs(v, "withBreath", "0").And(NoMarks(v, SpecialTrace.Breath)),
+                        ConfiguredName = "The row's mephits are fire mephits whose entry names the breath weapon, and every one has it configured and ready (a 15-ft. cone of fire, 1d8, Reflex DC 12 half, recharge 1d4 rounds; MM p.182; batch 16 step 10)",
+                        Configured = v => FactIs(v, "breathText", FactOf(v, "count") + " of " + FactOf(v, "count"))
+                            .And(FactIs(v, "withBreath", FactOf(v, "count"))).And(FactIs(v, "breath", "Cone|15|1d8|Fire|Reflex|12|ready")),
+                        KnownName = "Today a mephit's spell-like abilities are text only: the spawn gives a fire mephit nothing to cast (scorching ray, heat metal; MM p.182; CRE-017)",
+                        Known = v => FactIs(v, "castable", "0").And(NoMarks(v, SpecialTrace.SpellLike)),
                     };
                 case "barghest":
                     return new Pin
@@ -442,8 +446,16 @@ namespace Tests.Scenarios
                     : bw.Shape + "|" + bw.RangeFeet + "|" + bw.DamageCount + "d" + bw.DamageDice + "|" + (damaging ? bw.DamageType + "|" : "")
                       + bw.SaveType + "|" + bw.SaveDC + "|" + (c.IsBreathWeaponReady ? "ready" : "not ready"));
                 Fact(facts, "breathUsesPerDay", bw != null ? bw.UsesPerDay : 0);
-                SecondaryBreathWeaponDefinition sbw = c.HasSecondaryBreathWeapon ? c.GetSecondaryBreathWeaponDefinition() : null;
-                Fact(facts, "secondary", sbw == null ? "none" : sbw.EffectType + "|" + (sbw.IsWillSave ? "Will" : "Fort") + "|" + sbw.SaveDC + "|" + sbw.Shape + "|" + sbw.RangeFeet);
+                // The breath modes (batch 16 step 10): how many, mode 0's failed-save effect, and mode 1 (a metallic gas, the
+                // digester's stream).
+                Fact(facts, "breathModes", c.BreathModeCount);
+                Fact(facts, "breathEffect", bw == null || bw.FailedSaveEffect == null ? "none"
+                    : bw.FailedSaveEffect.Kind + "|" + bw.FailedSaveEffect.DurationText() + "|" + (bw.SaveNegates ? "negates" : "half"));
+                BreathWeaponDefinition gas = c.GetBreathMode(1);
+                Fact(facts, "gas", gas == null ? "none"
+                    : gas.Shape + "|" + gas.RangeFeet + "|" + gas.SaveType + "|" + gas.SaveDC + "|"
+                      + (gas.FailedSaveEffect == null ? "none" : gas.FailedSaveEffect.Kind + ":" + gas.FailedSaveEffect.Condition + "|" + gas.FailedSaveEffect.DurationText())
+                      + "|" + (gas.SaveNegates ? "negates" : "half"));
             }
             Fact(facts, "count", count);
             Fact(facts, "alive", alive + " of " + count);
@@ -461,21 +473,6 @@ namespace Tests.Scenarios
             Fact(facts, "flySpeed", flySpeed ?? "none");
             Fact(facts, "flying", flying + " of " + count);
             Fact(facts, "moveRange", moveRange ?? "none");
-            // The member the plan names and no code has yet (the gorgon's pin).
-            Fact(facts, "breathEffectMember", MemberNamed(typeof(BreathWeaponDefinition), n => n.Contains("Effect")));
-        }
-
-        /// <summary>The first public instance field or property of <paramref name="type"/> whose name passes <paramref name="test"/>, or "none".</summary>
-        private static string MemberNamed(Type type, Func<string, bool> test)
-        {
-            const BindingFlags flags = BindingFlags.Public | BindingFlags.Instance;
-            foreach (FieldInfo f in type.GetFields(flags))
-                if (test(f.Name))
-                    return f.Name;
-            foreach (PropertyInfo p in type.GetProperties(flags))
-                if (test(p.Name))
-                    return p.Name;
-            return "none";
         }
 
         // ── Facts ───────────────────────────────────────────────────────────────────────────────────────

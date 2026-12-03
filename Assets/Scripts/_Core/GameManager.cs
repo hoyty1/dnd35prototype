@@ -9626,14 +9626,28 @@ public partial class GameManager : MonoBehaviour
             return;
 
         var usable = new List<ActionDefinition>();
+        var modes = new List<int>();
+        var labels = new List<string>();
         string refusals = null;
         foreach (ActionDefinition d in MonsterAbilityEntries(pc))
         {
             Legality start = d.Executor.CanStart(pc);
-            if (start.Ok)
-                usable.Add(d);
-            else
+            if (!start.Ok)
+            {
                 refusals = (refusals == null ? "" : refusals + "; ") + d.Name + ": " + start.Reason;
+                continue;
+            }
+            // One entry for every breath mode (batch 16 step 10, AI-008): "Breath Weapon (Std)" for a creature with one
+            // breath, "Breath Weapon: sleep gas (Std)" and the like when it has more; the same executor runs each.
+            int modeCount = d.Id == ActionIds.BreathWeapon ? Mathf.Max(1, pc.BreathModeCount) : 1;
+            for (int m = 0; m < modeCount; m++)
+            {
+                if (d.Id == ActionIds.BreathWeapon && !BreathWeaponActionExecutor.ModeRefusal(pc, m).Ok)
+                    continue;
+                usable.Add(d);
+                modes.Add(m);
+                labels.Add(MonsterAbilityLabel(pc, d, m, modeCount));
+            }
         }
         if (usable.Count == 0)
         {
@@ -9642,9 +9656,6 @@ public partial class GameManager : MonoBehaviour
             return;
         }
 
-        var labels = new List<string>(usable.Count);
-        foreach (ActionDefinition d in usable)
-            labels.Add(d.Name + " (" + MonsterAbilityCostLabel(d.Cost) + ")");
         CombatUI?.ShowPickUpItemSelection(
             actorName: pc.Stats.CharacterName,
             itemOptions: labels,
@@ -9655,11 +9666,25 @@ public partial class GameManager : MonoBehaviour
                     ShowActionChoices();
                     return;
                 }
-                ChooseMonsterAbilityTarget(pc, usable[index]);
+                ChooseMonsterAbilityTarget(pc, usable[index], modes[index]);
             },
             onCancel: ShowActionChoices,
             titleOverride: "Monster Abilities",
             bodyOverride: "Choose an ability:");
+    }
+
+    /// <summary>
+    /// The Monster Abilities list's label of <paramref name="def"/> (for a breath, mode <paramref name="mode"/> of
+    /// <paramref name="modeCount"/>): "Breath Weapon (Std)", or "Breath Weapon: sleep gas (Std)" when the creature has more
+    /// than one breath mode (batch 16 step 10). The scenario harness picks an entry by this label's prefix.
+    /// </summary>
+    internal static string MonsterAbilityLabel(CharacterController pc, ActionDefinition def, int mode, int modeCount)
+    {
+        string cost = " (" + MonsterAbilityCostLabel(def.Cost) + ")";
+        if (def.Id != ActionIds.BreathWeapon || modeCount <= 1 || pc == null)
+            return def.Name + cost;
+        BreathWeaponDefinition bw = pc.GetBreathMode(mode);
+        return def.Name + ": " + (bw != null ? bw.Label() : "mode " + mode) + cost;
     }
 
     private static string MonsterAbilityCostLabel(ActionCostType cost)
@@ -9674,8 +9699,11 @@ public partial class GameManager : MonoBehaviour
         }
     }
 
-    /// <summary>The creatures <paramref name="def"/> can be aimed at by <paramref name="pc"/> now (its executor's CanExecute), then the chosen one's RunPlayerAction.</summary>
-    private void ChooseMonsterAbilityTarget(CharacterController pc, ActionDefinition def)
+    /// <summary>
+    /// The creatures <paramref name="def"/> (a breath: its mode <paramref name="breathMode"/>) can be aimed at by
+    /// <paramref name="pc"/> now (its executor's CanExecute), then the chosen one's RunPlayerAction.
+    /// </summary>
+    private void ChooseMonsterAbilityTarget(CharacterController pc, ActionDefinition def, int breathMode = 0)
     {
         var targets = new List<CharacterController>();
         var allies = new List<CharacterController>();
@@ -9683,7 +9711,9 @@ public partial class GameManager : MonoBehaviour
         {
             if (c == null || c == pc || c.Stats == null || c.Stats.IsDead)
                 continue;
-            if (!def.Executor.CanExecute(ActionContext.For(def.Id, pc, ActorSource.Ui, c)).Ok)
+            ActionContext probe = ActionContext.For(def.Id, pc, ActorSource.Ui, c);
+            probe.BreathMode = breathMode;
+            if (!def.Executor.CanExecute(probe).Ok)
                 continue;
             // Foes first, then the rest (an aim through an ally is the player's call).
             if (TeamUtility.IsEnemy(pc, c))
@@ -9701,9 +9731,17 @@ public partial class GameManager : MonoBehaviour
 
         CombatUI?.ShowCharacterSelectionUI(
             title: def.Name,
-            body: def.Id == ActionIds.BreathWeapon ? "Aim the breath at (the cone or line that takes the most foes):" : "Choose a target:",
+            body: def.Id == ActionIds.BreathWeapon
+                ? (pc.GetBreathMode(breathMode) != null && pc.GetBreathMode(breathMode).Shape == BreathWeaponShape.Stream
+                    ? "Aim the stream at:" : "Aim the breath at (the cone or line that takes the most foes):")
+                : "Choose a target:",
             characters: targets,
-            onSelect: target => RunPlayerAction(ActionContext.For(def.Id, pc, ActorSource.Ui, target)),
+            onSelect: target =>
+            {
+                ActionContext ctx = ActionContext.For(def.Id, pc, ActorSource.Ui, target);
+                ctx.BreathMode = breathMode;
+                RunPlayerAction(ctx);
+            },
             onCancel: ShowActionChoices);
     }
 

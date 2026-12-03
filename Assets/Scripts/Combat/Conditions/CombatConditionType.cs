@@ -65,5 +65,8 @@ public enum CombatConditionType
     LostShieldAC,
 
     // A suggestion's course of activity (the bard's Suggestion, PHB p.29 and p.285; SuggestedConditionData, CHR-026)
-    Suggested
+    Suggested,
+
+    // A mephit's tormenting breath: -4 AC and -2 on attack rolls for 3 rounds (MM p.181-184; batch 16 step 10)
+    Tormented
 }

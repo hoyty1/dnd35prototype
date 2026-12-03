@@ -16,7 +16,8 @@ namespace Tests.AI
 ///   ground, and lands when it can;
 /// - at most four heights per square; a creature that cannot fly weighs none;
 /// - a breath weapon or a ranged weapon is an attack that works from any height, a melee weapon alone is not
-///   (AIService.HasHeightIndependentAttack, read by reflection);
+///   (AIService.HasHeightIndependentAttack, read by reflection); a breath counts only for a creature whose routine
+///   breathes (the Dragon routine; batch 16 step 10 gate until step 11, AI-033);
 /// - a ground creature reaches a flier from beneath only within its reach (AiHeightChoice.CanEverReachInMelee);
 /// - (step 8 review) a flier whose land speed is the faster weighs no height on the ground (AerialMovementRules.MovesByFlying,
 ///   the predicate of the PC's Up and Down, DR7), and does once aloft;
@@ -258,7 +259,15 @@ public static class AerialAiTests
         breather.ConfigureBreathWeapon(new BreathWeaponDefinition());
         Assert(!(bool)m.Invoke(ai, new object[] { swordsman, null }), "A longsword alone is no attack from a height");
         Assert((bool)m.Invoke(ai, new object[] { archer, null }), "A longbow with arrows is an attack from any height");
-        Assert((bool)m.Invoke(ai, new object[] { breather, null }), "A ready breath weapon is an attack from any height (so a breather may hold its height)");
+        DND35.AI.AIProfile oldProfile = breather.aiProfile;
+        breather.aiProfile = null;
+        Assert(!(bool)m.Invoke(ai, new object[] { breather, null }),
+            "A ready breath the AI never uses (no Dragon routine, a mephit's) is no attack from a height until batch 16 step 11 (AI-033)");
+        var dragonRoutine = ScriptableObject.CreateInstance<DND35.AI.Profiles.DragonAIProfile>();
+        breather.aiProfile = dragonRoutine;
+        Assert((bool)m.Invoke(ai, new object[] { breather, null }), "A ready breath weapon the Dragon routine uses is an attack from any height (so a breather may hold its height)");
+        breather.aiProfile = oldProfile;
+        Object.DestroyImmediate(dragonRoutine);
     }
 
     private static void TestGroundReach()

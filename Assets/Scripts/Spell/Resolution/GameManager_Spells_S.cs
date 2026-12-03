@@ -239,6 +239,36 @@ public partial class GameManager
             }
         }
 
+        int durationRounds = SpellCastingHelper.CalculateDuration(spell, casterLevel);
+
+        ActiveSpellEffect effect = ApplySlowedState(caster, target, spell, casterName, casterLevel, durationRounds, effectRounds: null);
+
+        if (effect != null)
+        {
+            CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"  {target.Stats.CharacterName} is Slowed!"));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"   -1 attack, -1 AC, -1 Reflex, half speed, no full-round actions"));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"   Duration: {durationRounds} rounds (CL {casterLevel})"));
+        }
+
+        UpdateAllStatsUI();
+        return effect;
+    }
+
+    /// <summary>
+    /// The slowed state itself (PHB p.280: -1 on attack rolls, AC and Reflex saves, half speed, one move or standard action
+    /// a turn; it dispels Haste), shared by the Slow spell (<see cref="ApplySlowDebuff"/>) and the copper dragon's slow gas
+    /// (MM p.83, the breath core; batch 16 step 10). It is the Slow spell's effect on the target's StatusEffectManager (the
+    /// spell's id, so its expiry clears the penalties as the spell's does) for <paramref name="slowRounds"/> rounds;
+    /// <paramref name="effectRounds"/> overrides the effect's own count (null: the spell's duration at
+    /// <paramref name="casterLevel"/>). <paramref name="slowSpell"/> is a clone (never the database template, CRE-023)
+    /// or the cast's own spell. Returns the effect, or null when it did not take.
+    /// </summary>
+    internal ActiveSpellEffect ApplySlowedState(CharacterController source, CharacterController target, SpellData slowSpell,
+        string sourceName, int casterLevel, int slowRounds, int? effectRounds)
+    {
+        if (target == null || target.Stats == null || slowSpell == null)
+            return null;
+
         // If target has Haste, Slow dispels it
         StatusEffectManager targetStatusMgr = target.StatusEffectManager;
         if (targetStatusMgr == null)
@@ -257,12 +287,11 @@ public partial class GameManager
             CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"  🐌 Slow dispels Haste on {target.Stats.CharacterName}!"));
         }
 
-        int durationRounds = SpellCastingHelper.CalculateDuration(spell, casterLevel);
-
         ActiveSpellEffect effect = targetStatusMgr.AddEffect(
-            spell,
-            casterName,
-            casterLevel);
+            slowSpell,
+            sourceName,
+            casterLevel,
+            effectRounds);
 
         if (effect != null)
         {
@@ -273,18 +302,13 @@ public partial class GameManager
             target.Stats.SlowSpeedMultiplier = 0.5f;
 
             // Apply custom effect data
-            target.ApplySlowEffect(durationRounds, caster);
+            target.ApplySlowEffect(slowRounds, source);
 
             SpellcastingComponent targetSpellComp = target.Spellcasting;
             if (targetSpellComp != null)
-                targetSpellComp.ActiveBuffs[spell.SpellId] = effect.RemainingRounds;
-
-            CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"  {target.Stats.CharacterName} is Slowed!"));
-            CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"   -1 attack, -1 AC, -1 Reflex, half speed, no full-round actions"));
-            CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"   Duration: {durationRounds} rounds (CL {casterLevel})"));
+                targetSpellComp.ActiveBuffs[slowSpell.SpellId] = effect.RemainingRounds;
         }
 
-        UpdateAllStatsUI();
         return effect;
     }
 

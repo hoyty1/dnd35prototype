@@ -145,8 +145,7 @@ public abstract class LycanthropeTemplateBase : ICreatureTemplate
 
         // Breath weapons, frightful presence and engulf (every BreathWeaponDefinition field included: damage bonus, save type, recharge dice, once per round;
         // CRE-023, CRE-040): the template result's own, which the factory clears (the hybrid form has none of the base creature's breath).
-        target.BreathWeapon = source.BreathWeapon?.Clone();
-        target.SecondaryBreathWeapon = source.SecondaryBreathWeapon?.Clone();
+        target.BreathModes = NPCDefinition.CloneBreathModes(source.BreathModes);
         target.FrightfulPresence = source.FrightfulPresence?.Clone();
         target.Engulf = source.Engulf?.Clone();
     }

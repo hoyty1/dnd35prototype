@@ -59,13 +59,16 @@ public static partial class NPCDatabase
             RechargeDice = "1d4" // MM p.69: once a dragon breathes, it can't breathe again until 1d4 rounds later
         };
 
-        // --- Secondary breath weapon (metallic dragons only) ---
-        SecondaryBreathWeaponDefinition secondaryBreath = null;
+        // --- The metallic dragons' gas: breath mode 1, sharing the primary's 1d4-round recharge (MM p.69; batch 16 step 10) ---
+        BreathWeaponDefinition gasMode = null;
         if (template.IsMetallic && template.SecondaryBreath != SecondaryBreathType.None
             && stats.SecondaryBreathUsesPerDay > 0)
         {
-            secondaryBreath = BuildSecondaryBreathWeapon(template, stats, size, age);
+            gasMode = BuildMetallicGasMode(template, stats, size, age);
         }
+        var breathModes = new List<BreathWeaponDefinition> { breathWeapon };
+        if (gasMode != null)
+            breathModes.Add(gasMode);
 
         // --- Frightful Presence (Young Adult+ only) ---
         FrightfulPresenceDefinition frightfulPresence = null;
@@ -124,8 +127,8 @@ public static partial class NPCDatabase
         string description = $"{displayName} (CR {crStr}). {stats.HitDice}d12 HD, {stats.BaseHP} HP. " +
             $"Breath: {stats.BreathRangeFeet}-ft. {breathDesc} {stats.BreathDamageCount}d{stats.BreathDamageDice} {template.BreathDamageType}, DC {stats.BreathSaveDC}. " +
             $"Immune to {template.ElementImmunity}, sleep, paralysis.";
-        if (template.IsMetallic && secondaryBreath != null)
-            description += $" Secondary: {template.SecondaryBreath}.";
+        if (gasMode != null)
+            description += $" Or a {gasMode.RangeFeet}-ft. cone of {gasMode.ModeName}.";
         if (frightfulPresence != null)
             description += $" Frightful Presence DC {frightfulPresence.SaveDC}.";
 
@@ -164,8 +167,7 @@ public static partial class NPCDatabase
             FlyManeuverability = flyManeuverability,
             BaseHitDieHP = stats.BaseHP,
             NaturalAttacks = attacks,
-            BreathWeapon = breathWeapon,
-            SecondaryBreathWeapon = secondaryBreath,
+            BreathModes = breathModes,
             FrightfulPresence = frightfulPresence,
             DamageReductionAmount = stats.DamageReduction,
             DamageReductionBypass = stats.DRBypass,
@@ -265,83 +267,64 @@ public static partial class NPCDatabase
     }
 
     /// <summary>
-    /// Build secondary breath weapon definition for metallic dragons.
-    /// Duration scales with age category: 1d6 + age (Wyrmling=1 ... Adult=6).
-    /// Gold weakening gas STR damage scales by age: 1/2/3/4/6/12.
-    /// Bronze repulsion gas uses Will save (mind-affecting compulsion).
+    /// A metallic dragon's gas (MM p.80-91, each entry; batch 16 step 10, R5): always a cone of the dragon's size (MM p.69
+    /// table, <see cref="DragonData.BreathConeFeet"/>; CRE-282), at the breath's DC (MM p.69: saves against nondamaging
+    /// breath weapons use the same DC), no damage, a save to negate its failed-save effect:
+    /// brass sleep (Will, asleep 1d6 rounds + the age category, regardless of HD, MM p.80);
+    /// bronze repulsion (Will, compelled to do nothing but move away for 1d6 rounds + the age category, MM p.82);
+    /// copper slow (Fortitude, slowed 1d6 rounds + the age category, MM p.83);
+    /// gold weakening (Fortitude, 1 point of Strength damage per age category and no duration, MM p.85; CRE-318);
+    /// silver paralysis (Fortitude, paralyzed 1d6 rounds + the age category, MM p.87).
+    /// The age category is 1 for a wyrmling to 6 for an adult (<see cref="DragonAgeCategory"/>).
     /// </summary>
-    private static SecondaryBreathWeaponDefinition BuildSecondaryBreathWeapon(
+    private static BreathWeaponDefinition BuildMetallicGasMode(
         DragonTypeTemplate template, DragonAgeStats stats, SizeCategory size, DragonAgeCategory age)
     {
         int ageValue = (int)age; // Wyrmling=1, VeryYoung=2, Young=3, Juvenile=4, YoungAdult=5, Adult=6
-
-        // Secondary breath uses the same shape/range as primary
-        var sbw = new SecondaryBreathWeaponDefinition
+        var gas = new BreathWeaponDefinition
         {
-            EffectType = template.SecondaryBreath,
-            Shape = template.BreathShape,
-            RangeFeet = stats.BreathRangeFeet,
-            SaveDC = stats.SecondaryBreathSaveDC,
-            UsesPerDay = stats.SecondaryBreathUsesPerDay,
-            UsesRemaining = stats.SecondaryBreathUsesPerDay
+            Shape = BreathWeaponShape.Cone,
+            RangeFeet = DragonData.BreathConeFeet(size),
+            DamageCount = 0,
+            DamageDice = 0,
+            DamageType = DamageType.Untyped,
+            SaveDC = stats.SecondaryBreathSaveDC > 0 ? stats.SecondaryBreathSaveDC : stats.BreathSaveDC,
+            SaveNegates = true,
+            RechargeDice = "1d4" // read from mode 0 only: every mode shares the primary's recharge (MM p.69)
         };
 
-        // Configure save type and effect-specific parameters per MM 3.5e
         switch (template.SecondaryBreath)
         {
             case SecondaryBreathType.WeakeningGas:
-                // Gold: STR damage (Fort negates), duration 2d4 rounds
-                // STR damage scales by age: 1/2/3/4/6/12
-                sbw.IsWillSave = false; // Fort save
-                sbw.AbilityDamageAmount = GetGoldWeakeningDamage(age);
-                sbw.DurationDice = 4;   // 2d4 rounds (DurationDice=die size)
-                sbw.DurationBonus = 2;  // number of dice (repurposed: 2d4 = roll 2 × d4)
+                gas.SaveType = SavingThrowType.Fortitude;
+                gas.ModeName = "weakening gas";
+                gas.FailedSaveEffect = BreathEffect.Weakening("weakening gas", AbilityType.STR, ageValue);
                 break;
             case SecondaryBreathType.ParalysisGas:
-                // Silver: paralyzed 1d6+age rounds, Fort negates
-                sbw.IsWillSave = false; // Fort save
-                sbw.DurationDice = 6;
-                sbw.DurationBonus = ageValue;
+                gas.SaveType = SavingThrowType.Fortitude;
+                gas.ModeName = "paralyzing gas";
+                gas.FailedSaveEffect = BreathEffect.ConditionFor(CombatConditionType.Paralyzed, "paralyzing gas", 1, 6, ageValue);
                 break;
             case SecondaryBreathType.RepulsionGas:
-                // Bronze: compelled to leave 1d6+age rounds, Will negates (mind-affecting)
-                sbw.IsWillSave = true; // Will save — mind-affecting compulsion per MM
-                sbw.DurationDice = 6;
-                sbw.DurationBonus = ageValue;
+                gas.SaveType = SavingThrowType.Will;
+                gas.ModeName = "repulsion gas";
+                gas.FailedSaveEffect = BreathEffect.Repulsion("repulsion gas", 1, 6, ageValue);
                 break;
             case SecondaryBreathType.SlowGas:
-                // Copper: slowed 1d6+age rounds, Fort negates
-                sbw.IsWillSave = false; // Fort save
-                sbw.DurationDice = 6;
-                sbw.DurationBonus = ageValue;
+                gas.SaveType = SavingThrowType.Fortitude;
+                gas.ModeName = "slow gas";
+                gas.FailedSaveEffect = BreathEffect.Slow("slow gas", 1, 6, ageValue);
                 break;
             case SecondaryBreathType.SleepGas:
-                // Brass: sleep 1d6+age rounds, Will negates
-                sbw.IsWillSave = true; // Will save
-                sbw.DurationDice = 6;
-                sbw.DurationBonus = ageValue;
+                gas.SaveType = SavingThrowType.Will;
+                gas.ModeName = "sleep gas";
+                gas.FailedSaveEffect = BreathEffect.ConditionFor(CombatConditionType.Asleep, "sleep gas", 1, 6, ageValue);
                 break;
+            default:
+                return null;
         }
 
-        return sbw;
-    }
-
-    /// <summary>
-    /// Gold Dragon weakening gas STR damage by age category.
-    /// Scales: Wyrmling=1, Very Young=2, Young=3, Juvenile=4, Young Adult=6, Adult=12.
-    /// </summary>
-    private static int GetGoldWeakeningDamage(DragonAgeCategory age)
-    {
-        switch (age)
-        {
-            case DragonAgeCategory.Wyrmling:   return 1;
-            case DragonAgeCategory.VeryYoung:  return 2;
-            case DragonAgeCategory.Young:      return 3;
-            case DragonAgeCategory.Juvenile:   return 4;
-            case DragonAgeCategory.YoungAdult: return 6;
-            case DragonAgeCategory.Adult:      return 12;
-            default:                           return 3;
-        }
+        return gas;
     }
 
     /// <summary>
@@ -358,22 +341,14 @@ public static partial class NPCDatabase
             $"{stats.BreathDamageCount}d{stats.BreathDamageDice} {template.BreathDamageType}, " +
             $"Reflex DC {stats.BreathSaveDC} half, 1d4 rds recharge)");
 
-        // Secondary breath
+        // The gas, from the same data as breath mode 1 (BuildMetallicGasMode; batch 16 step 10, CRE-318, CRE-319)
         if (template.IsMetallic && template.SecondaryBreath != SecondaryBreathType.None
             && stats.SecondaryBreathUsesPerDay > 0)
         {
-            int ageVal = (int)age;
-            string effectName;
-            switch (template.SecondaryBreath)
-            {
-                case SecondaryBreathType.WeakeningGas: effectName = $"Weakening Gas ({GetGoldWeakeningDamage(age)} Str, 2d4 rds, Fort negates)"; break;
-                case SecondaryBreathType.ParalysisGas: effectName = $"Paralysis Gas (1d6+{ageVal} rds, Fort negates)"; break;
-                case SecondaryBreathType.RepulsionGas: effectName = $"Repulsion Gas (1d6+{ageVal} rds, Will negates)"; break;
-                case SecondaryBreathType.SlowGas: effectName = $"Slow Gas (1d6+{ageVal} rds, Fort negates)"; break;
-                case SecondaryBreathType.SleepGas: effectName = $"Sleep Gas (1d6+{ageVal} rds, Will negates)"; break;
-                default: effectName = template.SecondaryBreath.ToString(); break;
-            }
-            abilities.Add($"Secondary Breath: {effectName}, DC {stats.SecondaryBreathSaveDC}, shares the 1d4 rds recharge");
+            BreathWeaponDefinition gas = BuildMetallicGasMode(template, stats, size, age);
+            if (gas != null)
+                abilities.Add($"Breath Weapon ({gas.RangeFeet}-ft. cone of {gas.ModeName}: {gas.FailedSaveEffect.Describe()}, " +
+                    $"{gas.SaveType} DC {gas.SaveDC} negates; shares the 1d4 rds recharge)");
         }
 
         // Frightful Presence

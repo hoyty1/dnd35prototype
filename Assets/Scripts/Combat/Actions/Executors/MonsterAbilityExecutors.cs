@@ -59,7 +59,11 @@ public sealed class BreathWeaponActionExecutor : IActionExecutor
             : Legality.Refused(LegalityBar.Action, "a breath weapon is a standard action (MM p.69, p.315)");
     }
 
-    /// <summary>The start gate, a living aim target, and a cone or line of the breath that reaches it from here (GameManager.AimBreathWeapon).</summary>
+    /// <summary>
+    /// The start gate, the context's breath mode (<see cref="ActionContext.BreathMode"/>: one the actor has, never a
+    /// once-per-round reaction; batch 16 step 10), a living aim target, and a cone, line or stream of that mode that reaches
+    /// it from here (GameManager.AimBreathWeapon).
+    /// </summary>
     public Legality CanExecute(ActionContext ctx)
     {
         if (ctx == null)
@@ -67,11 +71,29 @@ public sealed class BreathWeaponActionExecutor : IActionExecutor
         Legality start = CanStart(ctx.Actor);
         if (!start.Ok)
             return start;
-        return TargetRefusal(ctx.Actor, ctx.Target);
+        Legality mode = ModeRefusal(ctx.Actor, ctx.BreathMode);
+        if (!mode.Ok)
+            return mode;
+        return TargetRefusal(ctx.Actor, ctx.Target, ctx.BreathMode);
     }
 
-    /// <summary>Whether <paramref name="actor"/>'s breath can be aimed at <paramref name="target"/> from where it stands (pure).</summary>
+    /// <summary>Whether <paramref name="actor"/> has breath mode <paramref name="mode"/> to use (pure; batch 16 step 10).</summary>
+    public static Legality ModeRefusal(CharacterController actor, int mode)
+    {
+        BreathWeaponDefinition bw = actor != null ? actor.GetBreathMode(mode) : null;
+        if (bw == null)
+            return Legality.Refused(LegalityBar.Resource, "no breath mode " + mode);
+        if (bw.OncePerRound)
+            return Legality.Refused(LegalityBar.Resource, "a once-per-round spray is a reaction (MM p.285)");
+        return Legality.Allowed();
+    }
+
+    /// <summary>Whether <paramref name="actor"/>'s primary breath can be aimed at <paramref name="target"/> from where it stands (pure).</summary>
     public static Legality TargetRefusal(CharacterController actor, CharacterController target)
+        => TargetRefusal(actor, target, 0);
+
+    /// <summary>Whether <paramref name="actor"/>'s breath mode <paramref name="mode"/> can be aimed at <paramref name="target"/> from where it stands (pure).</summary>
+    public static Legality TargetRefusal(CharacterController actor, CharacterController target, int mode)
     {
         Legality live = ExecutorUtil.LiveTarget(target);
         if (!live.Ok)
@@ -79,15 +101,19 @@ public sealed class BreathWeaponActionExecutor : IActionExecutor
         if (target == actor)
             return Legality.Refused(LegalityBar.Target, "a creature does not breathe on itself");
         GameManager gm = ExecutorUtil.Gm;
-        if (gm == null || gm.AimBreathWeapon(actor, target) == null)
-            return Legality.Refused(LegalityBar.Range, "no cone or line of the breath reaches " + target.Stats.CharacterName + " from here");
+        if (gm == null || gm.AimBreathWeapon(actor, target, mode) == null)
+        {
+            BreathWeaponDefinition bw = actor != null ? actor.GetBreathMode(mode) : null;
+            string shape = bw != null && bw.Shape == BreathWeaponShape.Stream ? "stream" : "cone or line";
+            return Legality.Refused(LegalityBar.Range, "no " + shape + " of the breath reaches " + target.Stats.CharacterName + " from here");
+        }
         return Legality.Allowed();
     }
 
     /// <summary>
-    /// The breath core aimed at the context's target (ActionCore_BreathWeapon): the standard action first, then Frightful
-    /// Presence, the recharge and one damage roll for every creature in the area (batch 11 D6). Performed when a use of
-    /// the breath was spent.
+    /// The breath core aimed at the context's target with the context's mode (ActionCore_BreathWeapon): the standard action
+    /// first, then Frightful Presence, the shared recharge, one damage roll and one effect duration for every creature in
+    /// the area (batch 11 D6; batch 16 step 10). Performed when a use of the breath was spent (the core's returned flag).
     /// </summary>
     public IEnumerator Execute(ActionContext ctx, ActionOutcome o)
     {
@@ -97,9 +123,9 @@ public sealed class BreathWeaponActionExecutor : IActionExecutor
             o.Refuse(Legality.Refused(LegalityBar.Target, "no breath aim"));
             yield break;
         }
-        int usesBefore = ctx.Actor.BreathWeaponUsesToday;
-        yield return gm.ActionCore_BreathWeapon(ctx.Actor, ctx.Target);
-        o.Performed = ctx.Actor.BreathWeaponUsesToday > usesBefore;
+        var core = new ActionOutcome();
+        yield return gm.ActionCore_BreathWeapon(ctx.Actor, ctx.Target, ctx.BreathMode, core);
+        o.Performed = core.Performed;
         if (!o.Performed)
             o.Refuse(Legality.Refused(LegalityBar.Other, "the breath weapon was not used"));
     }

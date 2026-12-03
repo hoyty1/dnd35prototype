@@ -646,33 +646,33 @@ public class CharacterController : MonoBehaviour
     [SerializeField] private bool _isIncorporeal;
     public bool IsIncorporeal => _isIncorporeal;
 
-    // Breath weapon tracking
-    [SerializeField] private BreathWeaponDefinition _breathWeapon;
+    // Breath weapon tracking. A creature's breath modes (batch 16 step 10, AI-008, CRE-282): mode 0 is the primary breath,
+    // later modes the alternatives (a metallic dragon's gas, the digester's stream). Every mode shares one recharge,
+    // rolled from mode 0's dice, and mode 0's daily limit (MM p.69: "a dragon can use its breath weapon only once every
+    // 1d4 rounds", whichever breath it uses).
+    [SerializeField] private List<BreathWeaponDefinition> _breathModes;
     [SerializeField] private int _breathWeaponCooldownRemaining;
     /// <summary>Breath weapon uses spent by this creature (the gorgon's five per day, MM p.138); cleared with the breath.</summary>
     [SerializeField] private int _breathWeaponUsesToday;
-    public bool HasBreathWeapon => _breathWeapon != null;
+    private BreathWeaponDefinition PrimaryBreath => _breathModes != null && _breathModes.Count > 0 ? _breathModes[0] : null;
+    public bool HasBreathWeapon => PrimaryBreath != null;
+    /// <summary>The number of breath modes (0: no breath weapon).</summary>
+    public int BreathModeCount => _breathModes != null ? _breathModes.Count : 0;
     /// <summary>True when the generic breath path (NPCExecuteBreathWeaponForAI, DragonAIProfile) may use the breath now. A
     /// once-per-round use (the bombardier beetle's acid spray, MM p.285) is never ready here: it is a reaction to being
-    /// attacked or disturbed (GameManager.AttackedReactions.cs, D1), which reads <see cref="AcidSprayUsedThisRound"/>.</summary>
-    public bool IsBreathWeaponReady => _breathWeapon != null && !_breathWeapon.OncePerRound && _breathWeaponCooldownRemaining <= 0
-        && (_breathWeapon.UsesPerDay <= 0 || _breathWeaponUsesToday < _breathWeapon.UsesPerDay);
+    /// attacked or disturbed (GameManager.AttackedReactions.cs, D1), which reads <see cref="AcidSprayUsedThisRound"/>.
+    /// Every mode shares this readiness (one recharge, MM p.69).</summary>
+    public bool IsBreathWeaponReady => PrimaryBreath != null && !PrimaryBreath.OncePerRound && _breathWeaponCooldownRemaining <= 0
+        && (PrimaryBreath.UsesPerDay <= 0 || _breathWeaponUsesToday < PrimaryBreath.UsesPerDay);
     /// <summary>Rounds until the breath weapon recharges (0: ready, if a daily limit leaves a use).</summary>
     public int BreathWeaponCooldownRemaining => _breathWeaponCooldownRemaining;
     /// <summary>Breath weapon uses spent so far (against <see cref="BreathWeaponDefinition.UsesPerDay"/>).</summary>
     public int BreathWeaponUsesToday => _breathWeaponUsesToday;
-    /// <summary>Read-only access to breath weapon definition (does NOT consume/trigger cooldown).</summary>
-    public BreathWeaponDefinition GetBreathWeaponDefinition() => _breathWeapon;
-
-    // Secondary breath weapon (metallic dragons)
-    [SerializeField] private SecondaryBreathWeaponDefinition _secondaryBreathWeapon;
-    public bool HasSecondaryBreathWeapon => _secondaryBreathWeapon != null;
-    /// <summary>
-    /// A dragon with more than one breath weapon still breathes only once every 1d4 rounds (MM p.69): the secondary breath
-    /// shares the primary breath's recharge and has no daily count (CRE-073).
-    /// </summary>
-    public bool IsSecondaryBreathWeaponReady => _secondaryBreathWeapon != null && _breathWeaponCooldownRemaining <= 0;
-    public SecondaryBreathWeaponDefinition GetSecondaryBreathWeaponDefinition() => _secondaryBreathWeapon;
+    /// <summary>Read-only access to the primary breath (mode 0; does NOT consume/trigger cooldown).</summary>
+    public BreathWeaponDefinition GetBreathWeaponDefinition() => PrimaryBreath;
+    /// <summary>Read-only access to breath mode <paramref name="mode"/> (0 is the primary), or null when out of range.</summary>
+    public BreathWeaponDefinition GetBreathMode(int mode)
+        => _breathModes != null && mode >= 0 && mode < _breathModes.Count ? _breathModes[mode] : null;
 
     // Frightful Presence (young adult and older dragons, MM p.69; any bearer, MM p.309). It fires on each attack sequence,
     // charge and breath through GameManager.TriggerFrightfulPresence (batch 13 step 19, D12); the per-bearer immunities
@@ -4900,6 +4900,22 @@ public class CharacterController : MonoBehaviour
         SetProne(false);
     }
 
+    /// <summary>
+    /// Turns this creature to stone (the petrified condition, "permanently" as 999 rounds): the one applier of the
+    /// cockatrice's touch (MM p.37) and the gorgon's breath (MM p.138, the breath core; batch 16 step 10). Through
+    /// GameManager.ApplyCondition, so the condition records its source creature, category and id as every other source's
+    /// does (batch 16 step 10 review); the condition manager directly only when there is no GameManager.
+    /// </summary>
+    public void ApplyPetrification(CharacterController source, string sourceName, string sourceCategory, string sourceId)
+    {
+        GameManager gm = GameManager.Instance;
+        if (gm != null)
+            gm.ApplyCondition(this, CombatConditionType.Petrified, 999, source: source, sourceNameOverride: sourceName,
+                sourceCategory: sourceCategory, sourceId: sourceId);
+        else
+            Conditions.ApplyCondition(CombatConditionType.Petrified, 999, sourceName);
+    }
+
     public void ApplyAbilityDamage(AbilityType ability, int amount, string source = "")
     {
         if (Stats == null || amount <= 0)
@@ -5075,37 +5091,28 @@ public class CharacterController : MonoBehaviour
         _isIncorporeal = isIncorporeal;
     }
 
-    /// <summary>Configure breath weapon (Hell Hound, dragons).</summary>
+    /// <summary>Configure a single breath weapon (Hell Hound; one mode), or none.</summary>
     public void ConfigureBreathWeapon(BreathWeaponDefinition bw)
     {
-        _breathWeapon = bw?.Clone();
-        _breathWeaponCooldownRemaining = 0;
-        _breathWeaponUsesToday = 0;
+        ConfigureBreathModes(bw != null ? new List<BreathWeaponDefinition> { bw } : null);
     }
 
-    /// <summary>Configure secondary breath weapon (metallic dragons: paralysis gas, sleep gas, etc.).</summary>
-    public void ConfigureSecondaryBreathWeapon(SecondaryBreathWeaponDefinition sbw)
+    /// <summary>
+    /// Configure every breath mode (mode 0 the primary; a metallic dragon's gas, the digester's stream after it; batch 16
+    /// step 10). Each mode is cloned (the definition's list is a shared template, CRE-023); the shared recharge and the
+    /// daily count start fresh.
+    /// </summary>
+    public void ConfigureBreathModes(List<BreathWeaponDefinition> modes)
     {
-        _secondaryBreathWeapon = sbw?.Clone();
+        _breathModes = NPCDefinition.CloneBreathModes(modes);
+        _breathWeaponCooldownRemaining = 0;
+        _breathWeaponUsesToday = 0;
     }
 
     /// <summary>Configure frightful presence (Young Adult+ dragons).</summary>
     public void ConfigureFrightfulPresence(FrightfulPresenceDefinition fp)
     {
         _frightfulPresence = fp?.Clone();
-    }
-
-    /// <summary>
-    /// Use the secondary breath weapon: it starts the one recharge both breaths share (MM p.69: 1d4 rounds; CRE-073).
-    /// Returns the definition for resolution.
-    /// </summary>
-    public SecondaryBreathWeaponDefinition UseSecondaryBreathWeapon()
-    {
-        if (!IsSecondaryBreathWeaponReady)
-            return null;
-        _breathWeaponCooldownRemaining = RollRechargeRounds(_breathWeapon != null ? _breathWeapon.RechargeDice : "1d4",
-            _breathWeapon != null ? _breathWeapon.RechargeRounds : 0, $"{Stats?.CharacterName} breath weapon recharge");
-        return _secondaryBreathWeapon;
     }
 
     /// <summary>Configure engulf ability (Gelatinous Cube, Cloaker).</summary>
@@ -5293,7 +5300,6 @@ public class CharacterController : MonoBehaviour
         ConfigureRegeneration(0, DamageBypassTag.None);
         ConfigureIncorporeal(false);
         ConfigureBreathWeapon(null);
-        ConfigureSecondaryBreathWeapon(null);
         ConfigureFrightfulPresence(null);
         ConfigureEngulf(null);
         ConfigureStenchAura(0, 0);
@@ -5425,21 +5431,25 @@ public class CharacterController : MonoBehaviour
     }
 
     /// <summary>
-    /// Use the breath weapon: it recharges after its MM recharge, rolled (<see cref="BreathWeaponDefinition.RechargeDice"/>,
-    /// "1d4" rounds) or fixed (<see cref="BreathWeaponDefinition.RechargeRounds"/>), and spends one use of a daily limit
-    /// (D14, CRE-073). Its rounds pass at this creature's turn start (<see cref="TickTurnCooldowns"/>), so a breath that
-    /// recharges in 1 round is ready on the next turn. Returns the definition for resolution, or null when not ready.
+    /// Use breath mode <paramref name="mode"/> (0, the primary, by default): every mode starts the one recharge they share,
+    /// rolled from mode 0's dice (<see cref="BreathWeaponDefinition.RechargeDice"/>, "1d4" rounds) or fixed
+    /// (<see cref="BreathWeaponDefinition.RechargeRounds"/>), and spends one use of mode 0's daily limit (MM p.69; D14,
+    /// CRE-073; batch 16 step 10). Its rounds pass at this creature's turn start (<see cref="TickTurnCooldowns"/>), so a
+    /// breath that recharges in 1 round is ready on the next turn. Returns the used mode's definition for resolution, or
+    /// null when not ready or the mode does not exist.
     /// </summary>
-    public BreathWeaponDefinition UseBreathWeapon()
+    public BreathWeaponDefinition UseBreathWeapon(int mode = 0)
     {
-        if (_breathWeapon == null || _breathWeaponCooldownRemaining > 0)
+        BreathWeaponDefinition primary = PrimaryBreath;
+        BreathWeaponDefinition used = GetBreathMode(mode);
+        if (primary == null || used == null || _breathWeaponCooldownRemaining > 0)
             return null;
-        if (_breathWeapon.UsesPerDay > 0 && _breathWeaponUsesToday >= _breathWeapon.UsesPerDay)
+        if (primary.UsesPerDay > 0 && _breathWeaponUsesToday >= primary.UsesPerDay)
             return null;
-        _breathWeaponCooldownRemaining = RollRechargeRounds(_breathWeapon.RechargeDice, _breathWeapon.RechargeRounds,
+        _breathWeaponCooldownRemaining = RollRechargeRounds(primary.RechargeDice, primary.RechargeRounds,
             $"{Stats?.CharacterName} breath weapon recharge");
         _breathWeaponUsesToday++;
-        return _breathWeapon;
+        return used;
     }
 
     public void ApplyRegenerationAtTurnStart()
@@ -6397,7 +6407,7 @@ public class CharacterController : MonoBehaviour
                 SaveContext.CreatureAbility("petrification", this), null);
             if (!save.Succeeded)
             {
-                target.Conditions.ApplyCondition(CombatConditionType.Petrified, 999, Stats?.CharacterName ?? "Petrification");
+                target.ApplyPetrification(this, Stats?.CharacterName ?? "Petrification", "Touch", "touch:petrification");
                 Debug.Log($"[OnHit] {target.Stats.CharacterName} PETRIFIED (Fort d20({save.Roll})+{save.Modifier}={save.Total} vs DC {naturalAttack.PetrificationOnHitDC}: failed{save.NaturalSuffix})");
             }
             else

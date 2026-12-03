@@ -805,6 +805,22 @@ public static class ConditionRules
             MovementMultiplier = 1f
         });
 
+        // A mephit's tormenting breath (dust, ice, magma, ooze, salt and steam mephits, MM p.181-184): a living creature that
+        // fails its save takes -4 to AC and -2 on attack rolls for 3 rounds (batch 16 step 10, the breath core's
+        // BreathEffectKind.AttackAcPenalty). A second breath restarts the 3 rounds; the penalties do not stack with
+        // themselves (PHB p.172, same effect).
+        Add(new ConditionDefinition
+        {
+            Type = CombatConditionType.Tormented,
+            DisplayName = "Tormented",
+            ShortLabel = "TM",
+            Description = "A mephit's breath: -4 AC and -2 on attack rolls.",
+            StackingRule = ConditionStackingRule.Refresh,
+            AttackModifier = -2,
+            ArmorClassModifier = -4,
+            MovementMultiplier = 1f
+        });
+
         // Bestow Curse conditions
         Add(new ConditionDefinition
         {

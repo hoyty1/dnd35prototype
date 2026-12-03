@@ -786,9 +786,12 @@ public partial class GameManager
         return cell != null && ExecuteFiveFootStep(actor, cell, returnToActionChoices: false);
     }
 
-    /// <summary>The breath weapon aimed at <paramref name="aimTarget"/> (the core overload of NPCExecuteBreathWeaponForAI; MM p.69, p.306).</summary>
-    internal IEnumerator ActionCore_BreathWeapon(CharacterController actor, CharacterController aimTarget)
-        => NPCExecuteBreathWeaponForAI(actor, aimTarget, catalogCore: true);
+    /// <summary>
+    /// Breath mode <paramref name="mode"/> aimed at <paramref name="aimTarget"/> (the core overload of
+    /// NPCExecuteBreathWeaponForAI; MM p.69, p.306; batch 16 step 10): <paramref name="result"/>.Performed once a use is spent.
+    /// </summary>
+    internal IEnumerator ActionCore_BreathWeapon(CharacterController actor, CharacterController aimTarget, int mode, ActionOutcome result)
+        => NPCExecuteBreathWeaponForAI(actor, aimTarget, mode, result);
 
     /// <summary>A ranged special attack or spittle (AIService.ExecuteRangedSpecialAttackCore; MM p.315).</summary>
     internal bool ActionCore_RangedSpecial(CharacterController actor, CharacterController target)

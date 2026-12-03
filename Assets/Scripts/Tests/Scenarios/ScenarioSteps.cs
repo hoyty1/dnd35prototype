@@ -75,6 +75,11 @@ namespace Tests.Scenarios
         public string Variant { get; private set; }
         /// <summary>The opponent an aid another aids against (<see cref="AidAnother"/>, <see cref="ActionAgainst"/>; ActionContext.Opponent).</summary>
         public string Opponent { get; private set; }
+        /// <summary>
+        /// The breath mode a <see cref="MonsterAbility"/> breath step uses (ActionContext.BreathMode; batch 16 step 10), or -1
+        /// when the step names none (mode 0, the step's text unchanged).
+        /// </summary>
+        public int BreathMode { get; private set; } = -1;
 
         /// <summary>The grapple actions a Ui step can press (GrappleSystem buttons).</summary>
         public static readonly string[] GrappleKinds = { "Pin", "ReleasePin", "Damage", "Escape", "Attack", "Move", "EscapeArtist" };
@@ -260,6 +265,15 @@ namespace Tests.Scenarios
         /// </summary>
         public static Step MonsterAbility(string actionId, string target)
             => new Step(StepKind.MonsterAbility) { ActionId = actionId, Target = target };
+
+        /// <summary>
+        /// A breath weapon in mode <paramref name="breathMode"/> (0 the primary, 1 a metallic dragon's gas or the digester's
+        /// stream; batch 16 step 10). Scripted: the breath entry with ActionContext.BreathMode through RunAIAction. Ui: the
+        /// Monster Abilities button, the mode's entry (GameManager.MonsterAbilityLabel: "Breath Weapon: sleep gas (Std)"),
+        /// then the target.
+        /// </summary>
+        public static Step MonsterAbility(string actionId, string target, int breathMode)
+            => new Step(StepKind.MonsterAbility) { ActionId = actionId, Target = target, BreathMode = breathMode };
 
         /// <summary>
         /// Attack the Wall of Ice square (<paramref name="x"/>, <paramref name="y"/>) (PHB p.165-166, p.299; batch 13 step 13
@@ -505,7 +519,7 @@ namespace Tests.Scenarios
                 case StepKind.TurnUndead:
                     return "TurnUndead(" + Variant + ")";
                 case StepKind.MonsterAbility:
-                    return "MonsterAbility(" + ActionId + "," + Target + ")";
+                    return "MonsterAbility(" + ActionId + "," + Target + (BreathMode >= 0 ? ",mode=" + BreathMode : "") + ")";
                 case StepKind.AttackWall:
                     return "AttackWall(" + Cell.x + "," + Cell.y + "," + Variant + ")";
                 case StepKind.Action:
@@ -959,7 +973,9 @@ namespace Tests.Scenarios
                     {
                         // The catalog's monster-ability entries (batch 13 step 18, D11), as the AI runs them.
                         var monsterOutcome = new ActionOutcome();
-                        yield return gm.RunAIAction(ActionContext.For(s.ActionId, a, global::ActorSource.AI, target), monsterOutcome);
+                        ActionContext monsterCtx = ActionContext.For(s.ActionId, a, global::ActorSource.AI, target);
+                        monsterCtx.BreathMode = Mathf.Max(0, s.BreathMode);
+                        yield return gm.RunAIAction(monsterCtx, monsterOutcome);
                         ok = monsterOutcome.Performed;
                         if (!monsterOutcome.Performed) note = monsterOutcome.Refusal.Reason;
                         break;
@@ -1675,9 +1691,14 @@ namespace Tests.Scenarios
                     if (target == null) { _awaitNote = "no target"; break; }
                     ActionDefinition monsterEntry = ActionCatalog.Get(s.ActionId);
                     gm.OnMonsterAbilityButtonPressed();
-                    if (!gm.Harness_ChooseSelectionOption(monsterEntry.Name + " ("))
+                    // A breather with more than one mode lists each by its label (batch 16 step 10).
+                    int modes = s.ActionId == ActionIds.BreathWeapon ? _actor.BreathModeCount : 1;
+                    string entryLabel = modes > 1
+                        ? GameManager.MonsterAbilityLabel(_actor, monsterEntry, Mathf.Max(0, s.BreathMode), modes)
+                        : monsterEntry.Name + " (";
+                    if (!gm.Harness_ChooseSelectionOption(entryLabel))
                     {
-                        _awaitNote = "the Monster Abilities list did not offer " + monsterEntry.Name;
+                        _awaitNote = "the Monster Abilities list did not offer " + (modes > 1 ? entryLabel : monsterEntry.Name);
                         gm.CombatUI?.HidePickUpItemSelection();
                         break;
                     }

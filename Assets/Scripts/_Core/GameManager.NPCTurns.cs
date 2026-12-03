@@ -1392,37 +1392,71 @@ public partial class GameManager
     /// The cone or line <paramref name="npc"/>'s breath weapon would fill aimed at <paramref name="aimTarget"/> from where it
     /// stands: the best directed aim for its side that covers the target (AoESystem.BestDirectedAimAt; MM p.69, PHB p.175;
     /// batch 11 step 24, D5), or null when no cone or line of its breath reaches the target. Pure: the breath executor's
-    /// CanExecute, the PC's target list and the breath core read it.
+    /// CanExecute, the PC's target list and the breath core read it. The primary breath (mode 0).
     /// </summary>
     internal AreaAim AimBreathWeapon(CharacterController npc, CharacterController aimTarget)
+        => AimBreathWeapon(npc, aimTarget, 0);
+
+    /// <summary>
+    /// <see cref="AimBreathWeapon(CharacterController, CharacterController)"/> for breath mode <paramref name="mode"/>
+    /// (batch 16 step 10): a cone or line as above, or a stream (the digester's acid stream, MM p.59: a stream at a single
+    /// target up to 5 feet away), which fills the target's own squares when the target is within the stream's
+    /// <see cref="BreathWeaponDefinition.RangeFeet"/> (the creature distance with its vertical term, DR10) and the breather
+    /// has line of effect to its space (AoESystem.HasLineOfEffectToSpace, PHB p.176), else null.
+    /// </summary>
+    internal AreaAim AimBreathWeapon(CharacterController npc, CharacterController aimTarget, int mode)
     {
-        BreathWeaponDefinition bw = npc != null ? npc.GetBreathWeaponDefinition() : null;
+        BreathWeaponDefinition bw = npc != null ? npc.GetBreathMode(mode) : null;
         if (bw == null || aimTarget == null || aimTarget == npc || Grid == null)
             return null;
+        if (bw.Shape == BreathWeaponShape.Stream)
+        {
+            if (aimTarget.Stats == null || npc.GetMinimumDistanceToTarget(aimTarget, chebyshev: false) * 5 > Mathf.Max(5, bw.RangeFeet))
+                return null;
+            // The stream needs line of effect to the target's space (PHB p.176), as a cone or line's squares do
+            // (BestDirectedAimAt); a wall between them stops it (batch 16 step 10 review).
+            if (!AoESystem.HasLineOfEffectToSpace(npc.GridPosition, Mathf.Max(1, npc.GetCurrentSpaceSquares()),
+                    aimTarget.GridPosition, Mathf.Max(1, aimTarget.GetCurrentSpaceSquares())))
+                return null;
+            return new AreaAim(default(GridIntersection), 0, new HashSet<Vector2Int>(aimTarget.GetOccupiedSquares()));
+        }
         int rangeSquares = Mathf.Max(1, bw.RangeFeet / 5);
         return AoESystem.BestDirectedAimAt(npc, npc.GridPosition,
             bw.Shape == BreathWeaponShape.Cone ? AoEShape.Cone : AoEShape.Line, rangeSquares, aimTarget, Grid);
     }
 
     /// <summary>
-    /// The breath weapon core (the catalog's breath executor, ActionCore_BreathWeapon). It keeps the wrapper's name as an
-    /// overload on purpose: the scenario trace records the GameManager methods that end a combat by name
-    /// (ScenarioTrace.CallerFrames), so a renamed core would move every trace where a breath ends the fight.
+    /// The breath weapon core (the catalog's breath executor, ActionCore_BreathWeapon), for breath mode
+    /// <paramref name="mode"/> (0 the primary; batch 16 step 10). It keeps the wrapper's name as an overload on purpose: the
+    /// scenario trace records the GameManager methods that end a combat by name (ScenarioTrace.CallerFrames), so a renamed
+    /// core would move every trace where a breath ends the fight. <paramref name="result"/>.Performed is set once a use of
+    /// the breath is spent (the shared recharge started).
+    /// <para>
+    /// One core for every mode: a damaging mode rolls its damage once and saves for half (Evasion only on a Reflex half,
+    /// PHB p.50), a mode without damage saves to negate; a creature that fails its save then suffers the mode's
+    /// <see cref="BreathWeaponDefinition.FailedSaveEffect"/> in the same loop and log, through the shared appliers
+    /// (<see cref="ApplyBreathEffect"/>), unless <see cref="BreathEffectRules.Immunity"/> names a reason.
+    /// </para>
     /// </summary>
-    private IEnumerator NPCExecuteBreathWeaponForAI(CharacterController npc, CharacterController aimTarget, bool catalogCore)
+    private IEnumerator NPCExecuteBreathWeaponForAI(CharacterController npc, CharacterController aimTarget, int mode, ActionOutcome result)
     {
         if (npc == null || aimTarget == null || !npc.HasBreathWeapon || !npc.IsBreathWeaponReady)
             yield break;
 
+        BreathWeaponDefinition chosen = npc.GetBreathMode(mode);
+        if (chosen == null)
+            yield break;
+
         // A once-per-round use (the bombardier beetle's acid spray, MM p.285) is a reaction (GameManager.AttackedReactions.cs);
         // IsBreathWeaponReady is already false for it, and this guard runs before Frightful Presence so nothing is spent.
-        if (npc.GetBreathWeaponDefinition().OncePerRound)
+        if (npc.GetBreathWeaponDefinition().OncePerRound || chosen.OncePerRound)
             yield break;
 
         // The affected cells first (pure), so a breath that cannot reach its aim target spends nothing: the cone or line
         // starts at an intersection on the edge of the creature's space (MM p.69, PHB p.175) and covers the aim target,
         // the best such aim for its side, the one DragonAIProfile scored (AimBreathWeapon; batch 11 step 24, decision D5).
-        AreaAim breathAim = AimBreathWeapon(npc, aimTarget);
+        // A stream fills its one target's squares (the digester, MM p.59).
+        AreaAim breathAim = AimBreathWeapon(npc, aimTarget, mode);
         HashSet<Vector2Int> cells = breathAim != null ? breathAim.Cells : null;
 
         if (cells == null || cells.Count == 0)
@@ -1444,39 +1478,66 @@ public partial class GameManager
         // 2026-10-29, D12; batch 13 step 19).
         TriggerFrightfulPresence(npc, "breathes");
 
-        BreathWeaponDefinition bw = npc.UseBreathWeapon(); // consumes use, starts cooldown
+        BreathWeaponDefinition bw = npc.UseBreathWeapon(mode); // consumes a use, starts the shared cooldown (MM p.69)
         if (bw == null)
             yield break;
+        if (result != null)
+            result.Performed = true;
+        SpecialTrace.Mark(SpecialTrace.Breath, npc, ScenarioHooks.Special != null ? "mode " + mode + ": " + bw.Label() : null);
 
-        string shapeName = bw.Shape == BreathWeaponShape.Cone ? "cone" : "line";
+        string shapeName = bw.Shape == BreathWeaponShape.Cone ? "cone" : bw.Shape == BreathWeaponShape.Line ? "line" : "stream";
+        BreathEffect effect = bw.FailedSaveEffect != null && bw.FailedSaveEffect.Kind != BreathEffectKind.None ? bw.FailedSaveEffect : null;
 
         // Roll damage: DamageCount × d(DamageDice), once for the whole breath; every creature in the area takes this one
         // total before its own save (decision D6 of the batch 11 design, batch 11 step 20, SPL-180).
-        // A breath with no damage dice (the gorgon's petrifying breath) deals none.
-        int totalDamage = (bw.DamageCount > 0 && bw.DamageDice > 0)
+        // A breath with no damage dice (the gorgon's petrifying breath, a metallic dragon's gas) deals none.
+        int totalDamage = bw.DealsDamage
             ? DiceService.RollMultiple(bw.DamageCount, bw.DamageDice, "Breath weapon damage") + bw.DamageBonus
             : 0;
+        // The effect's duration, rolled once for the breath as its damage is (delegated RAW reading 2026-12-02, the D6
+        // analogy): every creature that fails its save suffers the same rounds.
+        int effectRounds = effect != null ? BreathEffectRules.RollDurationRounds(effect) : 0;
 
         // Gather targets in the area
-        List<CharacterController> allChars = GetAllCharacters();
         var targets = new List<CharacterController>();
-        for (int i = 0; i < allChars.Count; i++)
+        if (bw.Shape == BreathWeaponShape.Stream)
         {
-            CharacterController c = allChars[i];
-            if (c == null || c.Stats == null || c.Stats.IsDead || c == npc)
-                continue;
-            // Any square of its space at its height, as BestDirectedAimAt counted it (batch 11 step 24 review; batch 16
-            // step 5, DR11: the aim's volume).
-            if (AoESystem.IsCreatureInArea(cells, breathAim.Volume, c))
-                targets.Add(c);
+            // A stream strikes its one target (MM p.59).
+            if (aimTarget.Stats != null && !aimTarget.Stats.IsDead)
+                targets.Add(aimTarget);
+        }
+        else
+        {
+            List<CharacterController> allChars = GetAllCharacters();
+            for (int i = 0; i < allChars.Count; i++)
+            {
+                CharacterController c = allChars[i];
+                if (c == null || c.Stats == null || c.Stats.IsDead || c == npc)
+                    continue;
+                // Any square of its space at its height, as BestDirectedAimAt counted it (batch 11 step 24 review; batch 16
+                // step 5, DR11: the aim's volume).
+                if (AoESystem.IsCreatureInArea(cells, breathAim.Volume, c))
+                    targets.Add(c);
+            }
         }
 
-        // Build combat log
+        string saveName = bw.SaveType.ToString();
+
+        // Build combat log (a damaging breath's lines are unchanged since batch 11; an effect adds its own lines)
         var log = new System.Text.StringBuilder();
         log.AppendLine("═══════════════════════════════════");
-        log.AppendLine($"🔥 {npc.Stats.CharacterName} unleashes a {bw.RangeFeet}-ft {shapeName} of {bw.DamageType}!");
-        log.AppendLine($"  Damage: {bw.DamageCount}d{bw.DamageDice}{(bw.DamageBonus != 0 ? (bw.DamageBonus > 0 ? "+" : "") + bw.DamageBonus : "")} = {totalDamage}");
-        log.AppendLine($"  Save DC {bw.SaveDC} ({(bw.IsReflexSave ? "Reflex" : "Fortitude")}) {(bw.SaveNegates ? "negates" : "for half damage")}");
+        if (bw.DealsDamage)
+        {
+            log.AppendLine($"🔥 {npc.Stats.CharacterName} unleashes a {bw.RangeFeet}-ft {shapeName} of {bw.DamageType}!");
+            log.AppendLine($"  Damage: {bw.DamageCount}d{bw.DamageDice}{(bw.DamageBonus != 0 ? (bw.DamageBonus > 0 ? "+" : "") + bw.DamageBonus : "")} = {totalDamage}");
+        }
+        else
+        {
+            log.AppendLine($"🔥 {npc.Stats.CharacterName} unleashes a {bw.RangeFeet}-ft {shapeName} of {bw.Label()}!");
+        }
+        if (effect != null)
+            log.AppendLine($"  Effect on a failed save: {effect.Describe()}{(effect.IsPermanent || effect.Kind == BreathEffectKind.AbilityDamage ? "" : " = " + effectRounds + " rounds")}");
+        log.AppendLine($"  Save DC {bw.SaveDC} ({saveName}) {(bw.SaveNegates ? "negates" : "for half damage")}");
         log.AppendLine($"  Targets: {targets.Count} creature(s) in {cells.Count} squares");
         log.AppendLine();
 
@@ -1491,10 +1552,10 @@ public partial class GameManager
                 log.AppendLine($"  --- {target.Stats.CharacterName} ---");
 
                 // The one save roll (SaveRollRules, D13): the Luck reroll, natural 1 and 20 (PHB p.177), and the bonuses that
-                // depend on the breathing creature (SaveContext.CreatureAbility: an alignment ward; SPL-018).
-                SaveRoll breathSave = SaveRollRules.Roll(target.Stats,
-                    bw.IsReflexSave ? SavingThrowType.Reflex : SavingThrowType.Fortitude, bw.SaveDC,
-                    SaveContext.CreatureAbility(npc.Stats.CharacterName + "'s breath weapon", npc), BreathWeaponSaveContext);
+                // depend on the breathing creature (SaveContext.CreatureAbility: an alignment ward; SPL-018), and those against
+                // enchantments when the mode's effect is one (the bronze repulsion gas, MM p.82; BreathEffectRules.SaveContextFor).
+                SaveRoll breathSave = SaveRollRules.Roll(target.Stats, bw.SaveType, bw.SaveDC,
+                    BreathEffectRules.SaveContextFor(bw, npc), BreathWeaponSaveContext);
                 int saveBonus = breathSave.Modifier;
                 int saveRoll = breathSave.Roll;
                 int saveTotal = breathSave.Total;
@@ -1504,17 +1565,18 @@ public partial class GameManager
 
                 // Evasion and Improved Evasion on a Reflex-half breath (PHB p.50, p.41-42; SpellSaveResolver.ApplyEvasion, SPL-090).
                 string evasionNote = null;
-                if (bw.IsReflexSave && !bw.SaveNegates)
+                if (bw.IsReflexSave && !bw.SaveNegates && bw.DealsDamage)
                     damageRolled = SpellSaveResolver.ApplyEvasion(damageRolled, target.Stats, saved, out evasionNote);
 
                 string saveResult = saved ? "SAVED" : "FAILED";
-                log.AppendLine($"  {(bw.IsReflexSave ? "Reflex" : "Fortitude")} save DC {bw.SaveDC}: d20={saveRoll}+{saveBonus}={saveTotal} - {saveResult}{breathSave.NaturalSuffix}!");
+                log.AppendLine($"  {saveName} save DC {bw.SaveDC}: d20={saveRoll}+{saveBonus}={saveTotal} - {saveResult}{breathSave.NaturalSuffix}!");
                 if (evasionNote != null)
                     log.AppendLine($"  {evasionNote}");
 
                 // A breath weapon is a supernatural ability: immunity, Protection from Energy, resistance and Fire Shield
                 // apply by its energy type, damage reduction does not (MM p.307); then the concentration and death checks
                 // (SPL-004). The combat-end check runs once after every target.
+                bool energyHarmedIt = !bw.DealsDamage;
                 if (damageRolled > 0)
                 {
                     int hpBefore = target.Stats.CurrentHP;
@@ -1522,9 +1584,24 @@ public partial class GameManager
                     breathPacket.SourceCreature = npc;
                     DamageResolutionResult dealt = DealDamage(target, damageRolled, breathPacket);
                     int hpAfter = target.Stats.CurrentHP;
+                    energyHarmedIt = dealt.FinalDamage > 0;
 
                     log.AppendLine($"  Damage: {dealt.FinalDamage} {bw.DamageType}{(saved && !bw.SaveNegates ? " (half)" : "")}{DescribeMitigation(dealt)}");
                     log.AppendLine($"  {target.Stats.CharacterName}: {hpBefore} → {hpAfter} HP");
+                }
+
+                // The failed-save effect (batch 16 step 10, CRE-077, R4-R6): after the damage, on a creature that failed
+                // its save and still lives, unless it is immune.
+                if (effect != null && !saved && !target.Stats.IsDead)
+                {
+                    string immune = BreathEffectRules.Immunity(effect, bw, npc, target, energyHarmedIt);
+                    if (immune != null)
+                        log.AppendLine($"  {target.Stats.CharacterName} is unaffected by the {effect.Name ?? "breath"}: {immune}.");
+                    else
+                    {
+                        log.AppendLine($"  {ApplyBreathEffect(npc, target, bw, effect, effectRounds)}");
+                        SpecialTrace.Mark(SpecialTrace.BreathEffect, npc, ScenarioHooks.Special != null ? effect.Kind + " -> " + target.Stats.CharacterName : null);
+                    }
                 }
 
                 // A threatening act on every creature in the area: it ends a charm the breather or its apparent allies
@@ -1555,6 +1632,74 @@ public partial class GameManager
         EvaluateCombatEnd("NPCBreathWeapon");
 
         yield return CombatPacing.Wait(1.0f);
+    }
+
+    /// <summary>The source id a breath effect's conditions carry ("breath:sleep gas").</summary>
+    internal static string BreathEffectSourceId(BreathEffect effect) => "breath:" + (effect != null ? effect.Name ?? effect.Kind.ToString() : "effect");
+
+    /// <summary>
+    /// Applies <paramref name="effect"/> to <paramref name="target"/>, which failed its save against <paramref name="breather"/>'s
+    /// breath mode <paramref name="bw"/> and is not immune (batch 16 step 10), through the appliers every other source uses,
+    /// for <paramref name="rounds"/> rounds (the breath's one roll), and returns the log line:
+    /// - petrification: Petrified, as the cockatrice's touch applies it (CharacterController.ApplyPetrification; MM p.138);
+    /// - asleep: the Sleep spell's asleep state (ApplySleepState; the brass gas, MM p.80);
+    /// - another condition (paralyzed): GameManager.ApplyCondition with Helpless, as Hold Person (the silver gas, MM p.87);
+    /// - slowed: the Slow spell's effect (ApplySlowedState with a clone of the spell; the copper gas, MM p.83);
+    /// - ability damage: CharacterController.ApplyAbilityDamage (the gold gas, MM p.85);
+    /// - repulsion: the Suggested condition's leave-the-fight course away from the breather (SuggestedCourse.CompelledAway;
+    ///   the bronze gas, MM p.82; delegated RAW reading 2026-12-02);
+    /// - the mephits' torment: the Tormented condition, -4 AC and -2 on attack rolls (MM p.181-184).
+    /// </summary>
+    internal string ApplyBreathEffect(CharacterController breather, CharacterController target, BreathWeaponDefinition bw, BreathEffect effect, int rounds)
+    {
+        string who = target.Stats.CharacterName;
+        string from = breather != null && breather.Stats != null ? breather.Stats.CharacterName : "the breath";
+        string name = effect.Name ?? "breath";
+        string sourceId = BreathEffectSourceId(effect);
+        switch (effect.Kind)
+        {
+            case BreathEffectKind.Petrify:
+                target.ApplyPetrification(breather, from, "Breath", sourceId);
+                return $"🗿 {who} is turned to stone!";
+            case BreathEffectKind.Condition:
+                if (effect.Condition == CombatConditionType.Asleep)
+                {
+                    ApplySleepState(breather, target, rounds, bw != null ? bw.SaveDC : 1, name, sourceId, "Breath");
+                    return $"💤 {who} falls asleep for {rounds} round(s)!";
+                }
+                ApplyCondition(target, effect.Condition, rounds, source: breather, sourceNameOverride: name, sourceCategory: "Breath", sourceId: sourceId);
+                if (effect.Condition == CombatConditionType.Paralyzed)
+                    ApplyCondition(target, CombatConditionType.Helpless, rounds, source: breather, sourceNameOverride: name, sourceCategory: "Breath", sourceId: sourceId);
+                return $"⛓ {who} is {effect.Condition.ToString().ToLowerInvariant()} for {rounds} round(s)!";
+            case BreathEffectKind.Slowed:
+            {
+                SpellData slow = SpellDatabase.GetSpell(SpellNames.SLOW)?.Clone(); // a clone: never the template (CRE-023)
+                int hd = breather != null && breather.Stats != null ? Mathf.Max(1, breather.Stats.GetHitDice()) : 1;
+                ActiveSpellEffect applied = ApplySlowedState(breather, target, slow, from + "'s " + name, hd, rounds, rounds);
+                return applied != null ? $"🐌 {who} is slowed for {rounds} round(s)!" : $"{who} is not slowed (a stronger slow already holds).";
+            }
+            case BreathEffectKind.AbilityDamage:
+                target.ApplyAbilityDamage(effect.Ability, effect.Amount, from + "'s " + name);
+                return $"💪 {who} takes {effect.Amount} point(s) of {effect.Ability} damage!";
+            case BreathEffectKind.Repel:
+            {
+                var data = new SuggestedConditionData
+                {
+                    Caster = breather,
+                    CasterName = from,
+                    Course = SuggestedCourse.CompelledAway,
+                    SaveDC = 0, // neither sonic nor language-dependent: no countersong save (PHB p.29)
+                    SourceEffectName = name
+                };
+                ApplyCondition(target, CombatConditionType.Suggested, rounds, source: breather, data: data, sourceNameOverride: name, sourceCategory: "Breath", sourceId: sourceId);
+                return $"💨 {who} is compelled to move away from {from} for {rounds} round(s)!";
+            }
+            case BreathEffectKind.AttackAcPenalty:
+                ApplyCondition(target, CombatConditionType.Tormented, rounds, source: breather, sourceNameOverride: name, sourceCategory: "Breath", sourceId: sourceId);
+                return $"😖 {who} is tormented: -4 AC and -2 on attack rolls for {rounds} round(s)!";
+            default:
+                return $"{who} is unaffected.";
+        }
     }
 
     /// <summary>

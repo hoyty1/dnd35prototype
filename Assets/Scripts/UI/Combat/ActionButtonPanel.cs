@@ -1018,8 +1018,13 @@ public class ActionButtonPanel : MonoBehaviour
         foreach (ActionDefinition d in entries)
         {
             Legality start = d.Executor.CanStart(pc);
-            if (start.Ok)
-                usable.Add(d.Name);
+            if (!start.Ok)
+                continue;
+            // One entry for every breath mode, as the Monster Abilities list offers them (batch 16 step 10).
+            int modeCount = d.Id == ActionIds.BreathWeapon ? Mathf.Max(1, pc.BreathModeCount) : 1;
+            for (int m = 0; m < modeCount; m++)
+                if (d.Id != ActionIds.BreathWeapon || BreathWeaponActionExecutor.ModeRefusal(pc, m).Ok)
+                    usable.Add(modeCount <= 1 ? d.Name : d.Name + ": " + pc.GetBreathMode(m).Label());
         }
         string label;
         if (usable.Count == 1)

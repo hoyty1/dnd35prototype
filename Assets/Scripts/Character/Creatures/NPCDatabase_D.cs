@@ -453,16 +453,34 @@ public static partial class NPCDatabase
             BaseHitDieHP = 68,
             BAB = 8,
             HasScent = true,
-            BreathWeapon = new BreathWeaponDefinition
+            // MM p.59 Acid Spray (Ex): a 20-ft. cone of 4d8 acid, or a stream at one target up to 5 ft. away for 8d8, Reflex
+            // DC 17 half either way; once used, again 1d4 rounds later (one recharge for both modes; batch 16 step 10,
+            // CRE-074's stream half).
+            BreathModes = new List<BreathWeaponDefinition>
             {
-                Shape = BreathWeaponShape.Cone,
-                RangeFeet = 20,
-                DamageDice = 8,
-                DamageCount = 4,
-                DamageType = DamageType.Acid,
-                SaveDC = 17,
-                IsReflexSave = true,
-                RechargeDice = "1d4" // MM p.59: again 1d4 rounds later
+                new BreathWeaponDefinition
+                {
+                    Shape = BreathWeaponShape.Cone,
+                    RangeFeet = 20,
+                    DamageDice = 8,
+                    DamageCount = 4,
+                    DamageType = DamageType.Acid,
+                    SaveDC = 17,
+                    IsReflexSave = true,
+                    RechargeDice = "1d4" // MM p.59: again 1d4 rounds later
+                },
+                new BreathWeaponDefinition
+                {
+                    Shape = BreathWeaponShape.Stream,
+                    RangeFeet = 5,
+                    DamageDice = 8,
+                    DamageCount = 8,
+                    DamageType = DamageType.Acid,
+                    SaveDC = 17,
+                    IsReflexSave = true,
+                    ModeName = "acid stream",
+                    RechargeDice = "1d4" // the shared recharge is read from mode 0
+                }
             },
             NaturalAttacks = new List<NaturalAttackDefinition>
             {
@@ -470,7 +488,7 @@ public static partial class NPCDatabase
             },
             CreatureTags = new List<string> { "Magical Beast", "Darkvision60", "MM35" },
             Feats = new List<string> { "Alertness", "Improved Initiative", "Track" },
-            SpecialAbilities = new List<string> { "Acid Spray (Ex): 20 ft. cone, 4d8 acid, Ref DC 17 half", "Scent", "Darkvision 60 ft., Low-light vision" },
+            SpecialAbilities = new List<string> { "Acid Spray (Ex): 20 ft. cone, 4d8 acid, or a stream at one target within 5 ft., 8d8 acid; Ref DC 17 half; again 1d4 rounds later", "Scent", "Darkvision 60 ft., Low-light vision" },
             AIProfileArchetype = NPCAIProfileArchetype.Animal,
             SpriteColor = new Color(0.55f, 0.5f, 0.35f, 1f),
             PanelColor = new Color(0.2f, 0.18f, 0.1f, 0.85f),

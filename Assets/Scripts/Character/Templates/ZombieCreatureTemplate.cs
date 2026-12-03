@@ -127,8 +127,7 @@ public sealed class ZombieCreatureTemplate : ICreatureTemplate
 
         // Breath weapons, frightful presence and engulf (every BreathWeaponDefinition field included: damage bonus, save type, recharge dice, once per round;
         // CRE-023, CRE-040): the template result's own, which the factory clears (a zombie loses the base creature's special attacks, MM p.266).
-        target.BreathWeapon = source.BreathWeapon?.Clone();
-        target.SecondaryBreathWeapon = source.SecondaryBreathWeapon?.Clone();
+        target.BreathModes = NPCDefinition.CloneBreathModes(source.BreathModes);
         target.FrightfulPresence = source.FrightfulPresence?.Clone();
         target.Engulf = source.Engulf?.Clone();
     }

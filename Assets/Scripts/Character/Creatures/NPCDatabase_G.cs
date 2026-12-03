@@ -875,11 +875,14 @@ public static partial class NPCDatabase
             {
                 Shape = BreathWeaponShape.Cone,
                 RangeFeet = 60,
-                DamageDice = 0, // No damage — petrification
+                DamageDice = 0, // No damage: the breath petrifies (FailedSaveEffect)
                 DamageCount = 0,
-                DamageType = DamageType.Force, // Closest type for petrification
+                DamageType = DamageType.Force, // unused: no damage dice
                 SaveDC = 19,
                 IsReflexSave = false, // Fort save
+                SaveNegates = true,   // MM p.138: Fortitude DC 19 or be turned to stone permanently
+                ModeName = "petrifying breath",
+                FailedSaveEffect = BreathEffect.Petrification(), // batch 16 step 10, CRE-077
                 RechargeDice = "1d4", // MM p.138: once every 1d4 rounds,
                 UsesPerDay = 5        // but no more than five times per day
             },

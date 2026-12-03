@@ -329,7 +329,6 @@ public static class LycanthropeTemplate
 
         // Clear breath weapons and other non-applicable attacks
         lycan.BreathWeapon = null;
-        lycan.SecondaryBreathWeapon = null;
         lycan.FrightfulPresence = null;
         lycan.Engulf = null;
         lycan.AuraAbility = null;

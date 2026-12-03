@@ -256,7 +256,8 @@ namespace DND35.AI.Profiles
         /// if the secondary breath is available and tactically preferable.
         /// Both breaths share one 1d4-round recharge (MM p.69, CRE-073), so on a
         /// ready turn this only chooses between primary and secondary; the old
-        /// "primary on cooldown" case cannot occur. Still uncalled (AI-008).
+        /// "primary on cooldown" case cannot occur. Still uncalled: the gas is breath mode 1 since
+        /// batch 16 step 10 (CharacterController.GetBreathMode); the AI picks a mode from step 11 (AI-008).
         /// </summary>
         public bool EvaluateSecondaryBreathWeapon(
             CharacterController self,
@@ -265,7 +266,7 @@ namespace DND35.AI.Profiles
         {
             WantsToUseSecondaryBreath = false;
 
-            if (self == null || !self.HasSecondaryBreathWeapon || !self.IsSecondaryBreathWeaponReady)
+            if (self == null || self.BreathModeCount < 2 || !self.IsBreathWeaponReady)
                 return false;
 
             // The breaths share one recharge (MM p.69), so primaryAvailable is true whenever the secondary is

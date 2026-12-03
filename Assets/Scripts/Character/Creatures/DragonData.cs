@@ -49,16 +49,18 @@ public enum DragonAgeCategory
 public enum DragonSizeClass { Lesser, Ordinary, Greater }
 
 /// <summary>
-/// Type of secondary (non-damaging) breath weapon for metallic dragons.
+/// A metallic dragon's second breath, a cone of gas (MM p.80-91; built as breath mode 1 by
+/// NPCDatabase.BuildMetallicGasMode, batch 16 step 10, R5, CRE-319). Each gas uses the dragon's breath DC (MM p.69) and the
+/// cone of its size (MM p.69 table).
 /// </summary>
 public enum SecondaryBreathType
 {
     None,
-    WeakeningGas,   // Gold: 1d6 Str damage, Fort negates
-    ParalysisGas,   // Silver: paralyzed 1d6+3 rounds, Fort negates
-    RepulsionGas,   // Bronze: knocked back, Fort negates
-    SlowGas,        // Copper: slowed 1d6+3 rounds, Fort negates
-    SleepGas         // Brass: sleep 1d6+3 rounds, Will negates
+    WeakeningGas,   // Gold (MM p.85): Fortitude negates, or 1 point of Strength damage per age category
+    ParalysisGas,   // Silver (MM p.87): Fortitude negates, or paralyzed 1d6 rounds + 1 per age category
+    RepulsionGas,   // Bronze (MM p.82): Will negates, or compelled to do nothing but move away 1d6 rounds + 1 per age category (mind-affecting compulsion)
+    SlowGas,        // Copper (MM p.83): Fortitude negates, or slowed 1d6 rounds + 1 per age category
+    SleepGas        // Brass (MM p.80): Will negates, or asleep 1d6 rounds + 1 per age category, regardless of Hit Dice
 }
 
 /// <summary>
@@ -82,10 +84,11 @@ public class DragonAgeStats
     public int BreathRangeFeet;    // Range in feet
     public int BreathSaveDC;
 
-    // Secondary breath (metallic only, 0 = not available at this age)
+    // Secondary breath (metallic only, 0 = not available at this age). The gas uses the breath's DC (MM p.69: saves
+    // against nondamaging breath weapons use the same DC), as every row here does.
     public int SecondaryBreathSaveDC;
-    // Only marks that the secondary breath exists (> 0). Not a RAW daily limit and not enforced:
-    // MM p.69 gives both breaths one shared 1d4-round recharge (CRE-073, batch 12 step 6).
+    // Only marks that the gas exists (> 0). Not a RAW daily limit and not enforced: MM p.69 gives both breaths one
+    // shared 1d4-round recharge (CRE-073, batch 12 step 6; batch 16 step 10's breath modes).
     public int SecondaryBreathUsesPerDay;
 
     // Damage reduction (Young Adult+)
@@ -156,33 +159,6 @@ public class DragonTypeTemplate
 
     // Per-age stats
     public Dictionary<DragonAgeCategory, DragonAgeStats> AgeStats;
-}
-
-/// <summary>
-/// Secondary breath weapon definition for metallic dragons.
-/// Stored alongside primary BreathWeaponDefinition.
-/// </summary>
-[System.Serializable]
-public class SecondaryBreathWeaponDefinition
-{
-    public SecondaryBreathType EffectType;
-    public BreathWeaponShape Shape;
-    public int RangeFeet;
-    public int SaveDC;
-    public bool IsWillSave;            // true = Will save, false = Fort save
-    // UsesPerDay and UsesRemaining are unused since batch 12 step 6: MM p.69 gives no daily limit; both
-    // breaths share the primary breath's 1d4-round recharge (CharacterController.UseSecondaryBreathWeapon, CRE-073).
-    public int UsesPerDay = 3;
-    public int UsesRemaining;
-    public int DurationDice = 6;       // Die size for duration (d6 for most, d4 for Gold weakening gas)
-    public int DurationBonus = 3;      // Bonus added to 1d(DurationDice) roll; for most = age category (1-6)
-                                       // For Gold weakening gas: repurposed as number of dice (2 for 2d4)
-    public int AbilityDamageAmount = 6; // Gold weakening gas: flat STR damage (scaled by age: 1/2/3/4/6/12)
-
-    public SecondaryBreathWeaponDefinition Clone()
-    {
-        return (SecondaryBreathWeaponDefinition)MemberwiseClone();
-    }
 }
 
 /// <summary>
@@ -395,6 +371,27 @@ public static class DragonData
                 return SizeCategory.Huge;
             default:
                 return SizeCategory.Large;
+        }
+    }
+
+    /// <summary>
+    /// The length of a dragon's breath cone by its size (MM p.69, Dragon Breath Weapons: Tiny 15 ft., Small 20, Medium 30,
+    /// Large 40, Huge 50, Gargantuan 60, Colossal 70; half the line's length). A metallic dragon's gas is always such a
+    /// cone (batch 16 step 10, CRE-282).
+    /// </summary>
+    public static int BreathConeFeet(SizeCategory size)
+    {
+        switch (size)
+        {
+            case SizeCategory.Fine:
+            case SizeCategory.Diminutive:
+            case SizeCategory.Tiny: return 15;
+            case SizeCategory.Small: return 20;
+            case SizeCategory.Medium: return 30;
+            case SizeCategory.Large: return 40;
+            case SizeCategory.Huge: return 50;
+            case SizeCategory.Gargantuan: return 60;
+            default: return 70;
         }
     }
 

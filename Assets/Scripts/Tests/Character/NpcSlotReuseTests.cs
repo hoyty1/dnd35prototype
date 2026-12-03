@@ -191,8 +191,9 @@ public static class NpcSlotReuseTests
         NPCDefinition hound = Def("hell_hound");
         if (hound?.BreathWeapon != null) def.BreathWeapon = hound.BreathWeapon; else gaps.Add("hell_hound breath");
 
-        NPCDefinition secondary = NPCDatabase.AllNPCs.FirstOrDefault(d => d != null && d.SecondaryBreathWeapon != null)?.Clone();
-        if (secondary != null) def.SecondaryBreathWeapon = secondary.SecondaryBreathWeapon; else gaps.Add("secondary breath");
+        // A second breath mode (a metallic dragon's gas; batch 16 step 10): the hound's breath stays mode 0.
+        NPCDefinition secondary = NPCDatabase.AllNPCs.FirstOrDefault(d => d != null && d.BreathModes != null && d.BreathModes.Count > 1)?.Clone();
+        if (secondary != null && def.BreathModes != null) def.BreathModes.Add(secondary.BreathModes[1]); else gaps.Add("secondary breath");
 
         NPCDefinition fearsome = NPCDatabase.AllNPCs.FirstOrDefault(d => d != null && d.FrightfulPresence != null)?.Clone();
         if (fearsome != null) def.FrightfulPresence = fearsome.FrightfulPresence; else gaps.Add("frightful presence");
@@ -231,7 +232,7 @@ public static class NpcSlotReuseTests
         if (cc.IsIncorporeal) t.Add("incorporeal");
         if (cc.HasAuraAbility) t.Add("aura");
         if (cc.HasBreathWeapon) t.Add("breath");
-        if (cc.HasSecondaryBreathWeapon) t.Add("secondary breath");
+        if (cc.BreathModeCount > 1) t.Add("secondary breath");
         if (cc.HasFrightfulPresence) t.Add("frightful presence");
         if (cc.HasEngulf) t.Add("engulf");
         if (cc.HasRangedSpecialAttack) t.Add("ranged special");

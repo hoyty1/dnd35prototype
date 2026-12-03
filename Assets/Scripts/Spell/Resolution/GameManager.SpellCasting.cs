@@ -3819,15 +3819,29 @@ public partial class GameManager
     {
         if (target == null || target.Stats == null || sourceSpell == null)
             return;
+        ApplySleepState(caster, target, sleepRounds, wakeDc, sourceSpell.Name, sourceSpell.SpellId, "Spell");
+    }
+
+    /// <summary>
+    /// The asleep state itself (Asleep and Unconscious with its <see cref="AsleepConditionData"/>, as the Sleep spell puts a
+    /// creature to sleep, PHB p.280), shared by the sleep spells and the brass dragon's sleep gas (MM p.80, the breath core;
+    /// batch 16 step 10): <paramref name="sourceName"/> and <paramref name="sourceId"/> name the effect, and
+    /// <paramref name="sourceCategory"/> its kind ("Spell", "Breath").
+    /// </summary>
+    internal void ApplySleepState(CharacterController caster, CharacterController target, int sleepRounds, int wakeDc,
+        string sourceName, string sourceId, string sourceCategory)
+    {
+        if (target == null || target.Stats == null)
+            return;
 
         var asleepData = new AsleepConditionData
         {
             Caster = caster,
-            CasterName = caster != null && caster.Stats != null ? caster.Stats.CharacterName : sourceSpell.Name,
+            CasterName = caster != null && caster.Stats != null ? caster.Stats.CharacterName : sourceName,
             RemainingRounds = sleepRounds,
             WakeDC = Mathf.Max(1, wakeDc),
-            SourceSpellId = sourceSpell.SpellId,
-            SourceEffectName = sourceSpell.Name
+            SourceSpellId = sourceId,
+            SourceEffectName = sourceName
         };
 
         if (_conditionService != null)
@@ -3838,22 +3852,22 @@ public partial class GameManager
                 sleepRounds,
                 source: caster,
                 data: asleepData,
-                sourceNameOverride: sourceSpell.Name,
-                sourceCategory: "Spell",
-                sourceId: sourceSpell.SpellId);
+                sourceNameOverride: sourceName,
+                sourceCategory: sourceCategory,
+                sourceId: sourceId);
 
             _conditionService.ApplyCondition(
                 target,
                 CombatConditionType.Unconscious,
                 sleepRounds,
                 source: caster,
-                sourceNameOverride: sourceSpell.Name,
-                sourceCategory: "Spell",
-                sourceId: sourceSpell.SpellId);
+                sourceNameOverride: sourceName,
+                sourceCategory: sourceCategory,
+                sourceId: sourceId);
         }
         else
         {
-            string fallbackSource = caster != null && caster.Stats != null ? caster.Stats.CharacterName : sourceSpell.Name;
+            string fallbackSource = caster != null && caster.Stats != null ? caster.Stats.CharacterName : sourceName;
             target.ApplyCondition(CombatConditionType.Asleep, sleepRounds, fallbackSource);
             target.ApplyCondition(CombatConditionType.Unconscious, sleepRounds, fallbackSource);
             target.ApplyCondition(CombatConditionType.Helpless, sleepRounds, fallbackSource);

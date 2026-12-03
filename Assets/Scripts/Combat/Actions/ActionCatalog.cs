@@ -404,7 +404,8 @@ public static class ActionCatalog
                 ImplStatus.Extracted)
             .Run(new BreathWeaponActionExecutor(), ActionUiAfter.AttackDelay, 0.9f)
             // A breath taken as an action: not a once-per-round reaction (the bombardier beetle's acid spray, D1 of batch
-            // 12), nor a secondary breath, which no executor uses yet (AI-008).
+            // 12). One entry for every breath mode: ActionContext.BreathMode picks the mode (a metallic dragon's gas, the
+            // digester's stream; batch 16 step 10), the PC list offers each; the AI picks a mode from step 11 (AI-008).
             .For(c => c.HasBreathWeapon && c.GetBreathWeaponDefinition() != null && !c.GetBreathWeaponDefinition().OncePerRound));
         l.Add(Def(ActionIds.Spittle, "Spittle", Mo, ActionCostType.Free, ProvokeRule.No, ActionTargetKind.Creature, ActionRoles.Attack,
                 "MM p.126 (Ex: a free action every round at one opponent within 30 ft: a ranged touch attack); PHB p.141 Table 8-2 (using an extraordinary ability: no AoO); D11", ImplStatus.Extracted)

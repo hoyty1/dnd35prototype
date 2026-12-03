@@ -33,6 +33,12 @@ public sealed class ActionContext
     public string Variant;
 
     /// <summary>
+    /// The breath entry's mode (CharacterController.GetBreathMode: 0 the primary breath, 1 a metallic dragon's gas or the
+    /// digester's stream; batch 16 step 10, AI-008). Every mode shares one recharge (MM p.69).
+    /// </summary>
+    public int BreathMode;
+
+    /// <summary>
     /// The wrapped core's own request, when the caller built it. An attack entry's AttackSequenceRequest means the caller
     /// already ran the attack prelude (the direct-attack gate, the ward break); the executor then runs only the sequence.
     /// The use-item entry reads an AreaPlacement here: the aim of an AI scroll or wand cast of an area spell (batch 15 step 16).

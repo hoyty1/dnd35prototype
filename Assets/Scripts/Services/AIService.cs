@@ -4492,11 +4492,13 @@ public class AIService : MonoBehaviour
 
     /// <summary>
     /// Whether <paramref name="npc"/> has an attack that works from a height its melee cannot strike from (DC10): a ranged
-    /// weapon it can use or a castable ranged spell (<see cref="HasRangedMeans"/>), a ready breath weapon or a ready ranged
-    /// special attack.
+    /// weapon it can use or a castable ranged spell (<see cref="HasRangedMeans"/>), a ready breath weapon the AI uses or a
+    /// ready ranged special attack. A breath counts only for a creature whose routine breathes (the Dragon routine,
+    /// DragonAIProfile; AI-033): a breather the AI never lets breathe (a mephit, configured by batch 16 step 10) would
+    /// otherwise hold its height with an attack it never makes. Step 11 gives every breather the routine and drops the gate.
     /// </summary>
     private bool HasHeightIndependentAttack(CharacterController npc, CharacterController target)
-        => npc != null && ((npc.HasBreathWeapon && npc.IsBreathWeaponReady)
+        => npc != null && ((npc.HasBreathWeapon && npc.IsBreathWeaponReady && npc.aiProfile is DragonAIProfile)
                            || (npc.HasRangedSpecialAttack && npc.IsRangedSpecialAttackReady)
                            || HasRangedMeans(npc, target));
 
