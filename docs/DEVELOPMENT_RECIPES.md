@@ -62,7 +62,7 @@ Pitfalls:
 - `RegisterClassSpellAlias` only works if the canonical spell is already registered (else a warning at `SpellDatabase.cs:121`). Letter files run A to Z, so put the alias in the canonical spell's file or a later one.
 - Aliases resolve only through `SpellDatabase.GetSpell`; code comparing `spell.SpellId == SpellNames.X` sees the canonical id.
 - Check class lists and levels against the PHB; 5b98444 and 88043b2 had to fix wrong ones.
-- The `SpellDatabase.cs` header comment ("~140 spells, Wizard/Cleric 0-2") is stale: there are 295 registered spells (Fly added by batch 16 step 6, Faerie Fire and Deeper Darkness by batch 16 step 8b, 2026-12-02) (`Register(new SpellData ...)` calls), about 133 class aliases, 25 plain aliases and 47 placeholders.
+- The `SpellDatabase.cs` header comment ("~140 spells, Wizard/Cleric 0-2") is stale: there are 296 registered spells (Fly added by batch 16 step 6, Faerie Fire and Deeper Darkness by batch 16 step 8b, Suggestion by step 8c, 2026-12-02) (`Register(new SpellData ...)` calls), about 133 class aliases, 25 plain aliases and 47 placeholders.
 
 ## Implement a single-target, touch or self spell effect
 

@@ -400,8 +400,11 @@ public static class BardicMusicRules
             return "Not fascinated by this bard";
         if (IsSuggestedBy(target, bard))
             return "Already following this bard's suggestion";
-        if (target.Stats.INT < 3)
-            return "Cannot understand the suggestion (language-dependent; Int 2 or less)";
+        // Language-dependent (PHB p.29, p.174): the one rule of every language-dependent effect (LanguageDependentRules;
+        // batch 16 step 8c, SPL-334): Int 2 or less (the CHR-026 reading), deafened, or a Silence on either.
+        string language = LanguageDependentRules.Problem(bard, target);
+        if (language != null)
+            return "Cannot understand the suggestion: " + language;
         string problem = PerformProblem(bard);
         if (problem != null)
             return problem;
@@ -441,6 +444,29 @@ public static class BardicMusicRules
             if (c == null || ConditionRules.Normalize(c.Type) != CombatConditionType.Suggested)
                 continue;
             if (c.Source == bard || (c.Data is SuggestedConditionData sd && sd.Caster == bard))
+                return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="target"/> already follows a suggestion (any Suggested condition: a bard's, the Suggestion
+    /// spell's, a wand's or a spell-like ability's) whose suggester is <paramref name="caster"/> or an ally of it. A new
+    /// Suggestion from the same side only replaces that one (the Suggested condition refreshes: ConditionService keeps one,
+    /// with the newest source, DC and duration), so the AI does not spend a slot on it (batch 16 step 8c review).
+    /// </summary>
+    public static bool IsSuggestedBySideOf(CharacterController target, CharacterController caster)
+    {
+        if (target == null || caster == null || !target.HasCondition(CombatConditionType.Suggested))
+            return false;
+        foreach (ConditionService.ActiveCondition c in ConditionsOf(target))
+        {
+            if (c == null || ConditionRules.Normalize(c.Type) != CombatConditionType.Suggested)
+                continue;
+            CharacterController suggester = c.Data is SuggestedConditionData sd && sd.Caster != null ? sd.Caster : c.Source;
+            if (suggester == null)
+                continue;
+            if (suggester == caster || TeamUtility.IsAlly(caster, suggester))
                 return true;
         }
         return false;
@@ -851,10 +877,17 @@ public static class BardicMusicRules
         return log.ToString();
     }
 
-    /// <summary>The save DC of an ongoing sonic or language-dependent magical effect (a spell's or a bard's suggestion), else 0.</summary>
-    private static int OngoingSonicOrLanguageEffectDC(ConditionService.ActiveCondition cond)
+    /// <summary>
+    /// The save DC of an ongoing sonic or language-dependent magical effect (a spell's or a bard's suggestion), else 0.
+    /// Any Suggested condition (the bard's, the Suggestion spell's from a slot, a wand or a spell-like ability) keeps the
+    /// DC it was saved against, and the countersong's new save uses that (batch 16 step 8c); other spells' effects use
+    /// their source's DC.
+    /// </summary>
+    internal static int OngoingSonicOrLanguageEffectDC(ConditionService.ActiveCondition cond)
     {
-        if (cond.SourceId == SuggestionSourceId && cond.Data is SuggestedConditionData sd)
+        if (cond == null)
+            return 0;
+        if (ConditionRules.Normalize(cond.Type) == CombatConditionType.Suggested && cond.Data is SuggestedConditionData sd && sd.SaveDC > 0)
             return sd.SaveDC;
         if (string.IsNullOrEmpty(cond.SourceId) || cond.Source == null || cond.Source.Stats == null)
             return 0;

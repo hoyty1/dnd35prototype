@@ -395,12 +395,14 @@ public static class StaffDatabase
             MarketPrice = 82000,
             AllowedClasses = new[] { "Wizard", "Sorcerer", "Bard" },
             Status = StaffImplementationStatus.Partial,
-            ImplementationNotes = "2/6 spells work (Sleep, Hideous Laughter). Suggestion, Crushing Despair, Mind Fog, Mass Suggestion not registered.",
+            ImplementationNotes = "Suggestion is a stub: the staff path aims no spell at a target (ITM-087). The other spells resolve on the wielder by the staff path, not the cast core (ITM-087).",
             Spells = new List<StaffSpellEntry>
             {
                 Spell(SpellNames.SLEEP, "Sleep", 1, 1),
                 Spell(SpellNames.HIDEOUS_LAUGHTER, "Tasha's Hideous Laughter", 2, 1),
-                StubSpell("suggestion", "Suggestion", 3, 1, "Target follows reasonable suggestion, Will negates"),
+                // Suggestion is in SpellDatabase since batch 16 step 8c, but the staff path applies a Debuff or Control spell to
+                // its wielder and aims at no target (ITM-087), so the entry stays a stub until staff casts run through the cast core.
+                StubSpell(SpellNames.SUGGESTION, "Suggestion", 3, 1, "Target follows reasonable suggestion, Will negates (the staff path cannot aim it at a target yet, ITM-087)"),
                 Spell(SpellNames.CRUSHING_DESPAIR, "Crushing Despair", 4, 2),
                 Spell(SpellNames.MIND_FOG, "Mind Fog", 5, 2),
                 Spell(SpellNames.MASS_SUGGESTION, "Mass Suggestion", 6, 3)

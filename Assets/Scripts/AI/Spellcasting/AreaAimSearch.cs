@@ -847,7 +847,7 @@ public static class AreaAimSearch
                     continue;
                 bool ally = c == caster || TeamUtility.IsAlly(caster, c);
                 bool enemy = !ally && TeamUtility.IsEnemy(caster, c);
-                bool affected = WouldAffect(spell, c) && (pooled == null || pooled.Contains(c));
+                bool affected = WouldAffect(spell, c, caster) && (pooled == null || pooled.Contains(c));
                 if (enemy)
                 {
                     bool counts = affected && c.Stats.CurrentHP > 0; // a fallen foe is worth nothing
@@ -898,7 +898,7 @@ public static class AreaAimSearch
                 continue;
             if (!AoESystem.IsCreatureInArea(p.Cells, p.Volume, c) || !AoESystem.IncludedByFilter(caster, c, filter))
                 continue;
-            if (WouldAffect(spell, c))
+            if (WouldAffect(spell, c, caster))
                 candidates.Add(c);
         }
         return SleepRules.TakenByPool(candidates, pool, p.Origin, caster != null ? caster.GridPosition : Vector2Int.zero);
@@ -910,15 +910,22 @@ public static class AreaAimSearch
     /// immune to its damage, not cured by it (an inflict area on an undead), and within the spell's own creature limits
     /// (Sleep and Deep Slumber: a creature their Hit Dice pool can take, not immune to sleep effects,
     /// SleepRules.IsPoolCandidate, PHB p.280, p.217; Halt Undead: undead, PHB p.239; Calm Animals: animals, PHB p.207).
-    /// Saves and spell resistance are chances, not exclusions.
+    /// Saves and spell resistance are chances, not exclusions. A language-dependent spell (Mass Suggestion) also needs a
+    /// creature that understands <paramref name="caster"/> (LanguageDependentRules: the listener's side, and the caster's
+    /// own Silence when the caster is given, as the cast reads it).
     /// </summary>
-    public static bool WouldAffect(SpellData spell, CharacterController c)
+    public static bool WouldAffect(SpellData spell, CharacterController c, CharacterController caster = null)
     {
         if (spell == null || c == null || c.Stats == null)
             return false;
         if (AISpellcastingStrategist.IsWastedOnGlobe(spell, c))
             return false;
         if (spell.IsMindAffecting && SpellUtilities.IsImmuneToMindAffecting(c))
+            return false;
+        // A language-dependent spell (Mass Suggestion) does nothing to a creature that cannot understand its caster (PHB
+        // p.174; batch 16 step 8c): Int 2 or less, deafened, in a Silence, or a caster in a Silence (the same call as the
+        // Mass Suggestion handler's).
+        if (LanguageDependentRules.SpellProblem(spell, caster, c) != null)
             return false;
         if (spell.EffectType == SpellEffectType.Damage)
         {

@@ -600,6 +600,8 @@ namespace DND35.AI.Valuation
                 reason = TargetNumbers.NameOf(foe) + " is immune to mind-affecting effects";
                 return 0f;
             }
+            // A foe that cannot understand a language-dependent spell (PHB p.174) or already follows a suggestion from this
+            // caster's side is never the foe valued: FoeFor takes the nearest other one, or none (batch 16 step 8c).
             float affected = SaveShare(spell, caster, foe, halfOnSave: false) * SpellResistanceShare(spell, caster, foe);
             float foeRound = MinimumFoeRound;
             if (foe != null && caster != null && caster.Stats != null)
@@ -669,21 +671,43 @@ namespace DND35.AI.Valuation
 
         /// <summary>
         /// The foe a harmful spell is valued against: <see cref="EnemyFor"/>, except that a single-target spell (no aimed
-        /// area) is never valued against a swarm it cannot affect (MM p.316; TargetNumbers.SwarmImmuneTo; batch 15 step 13,
-        /// AI-059): then the nearest foe it can affect. When every foe is such a swarm, <paramref name="noFoe"/> says so and
-        /// the spell is worth nothing; else it is null.
+        /// area) is never valued against a foe the aim (AISpellcastingStrategist.SelectBestEnemyTarget) refuses: a swarm it
+        /// cannot affect (MM p.316; TargetNumbers.SwarmImmuneTo; batch 15 step 13, AI-059), a foe that cannot understand a
+        /// language-dependent spell (PHB p.174; TargetNumbers.LanguageProblem) or one already following a suggestion from
+        /// the caster's side (TargetNumbers.SuggestedBySide; batch 16 step 8c review): then the nearest foe it can affect.
+        /// When every foe is refused, <paramref name="noFoe"/> says why for the first and the spell is worth nothing; else
+        /// it is null.
         /// </summary>
         public static CharacterController FoeFor(SpellData spell, CharacterController caster, CharacterController target,
             List<CharacterController> all, AreaPlacement placement, out string noFoe)
         {
             noFoe = null;
             CharacterController foe = EnemyFor(caster, target, all);
-            if (placement != null || foe == null || !TargetNumbers.SwarmImmuneTo(spell, foe))
+            if (placement != null || foe == null)
                 return foe;
-            CharacterController other = NearestEnemyWhere(caster, all, c => !TargetNumbers.SwarmImmuneTo(spell, c));
+            string refusal = SingleTargetRefusal(spell, caster, foe);
+            if (refusal == null)
+                return foe;
+            CharacterController other = NearestEnemyWhere(caster, all, c => SingleTargetRefusal(spell, caster, c) == null);
             if (other == null)
-                noFoe = TargetNumbers.NameOf(foe) + " is a swarm, immune to a spell that targets creatures";
+                noFoe = TargetNumbers.NameOf(foe) + " " + refusal;
             return other;
+        }
+
+        /// <summary>
+        /// Why a single-target <paramref name="spell"/> would do nothing to <paramref name="foe"/> (see <see cref="FoeFor"/>),
+        /// or null.
+        /// </summary>
+        private static string SingleTargetRefusal(SpellData spell, CharacterController caster, CharacterController foe)
+        {
+            if (TargetNumbers.SwarmImmuneTo(spell, foe))
+                return "is a swarm, immune to a spell that targets creatures";
+            string language = TargetNumbers.LanguageProblem(spell, caster, foe);
+            if (language != null)
+                return language;
+            if (spell != null && spell.SpellId == SpellNames.SUGGESTION && TargetNumbers.SuggestedBySide(foe, caster))
+                return "already follows a suggestion from this caster's side";
+            return null;
         }
 
         /// <summary>The living enemy of <paramref name="caster"/> nearest to it that passes <paramref name="where"/>; null without one.</summary>

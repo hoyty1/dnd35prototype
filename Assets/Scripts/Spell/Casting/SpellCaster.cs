@@ -287,6 +287,24 @@ public static class SpellCaster
             return result;
         }
 
+        // ========== LANGUAGE-DEPENDENT ==========
+        // PHB p.174: a language-dependent spell (Command, Enthrall, Suggestion, Mass Suggestion) fails on a target that
+        // cannot understand the caster: one with no language (Int 2 or less, the CHR-026 reading), a deafened one, or one
+        // cut off by a Silence (LanguageDependentRules; batch 16 step 8c, SPL-334). It fails before spell resistance and
+        // the save, which are never rolled.
+        string languageProblem = result.AttackHit
+            ? LanguageDependentRules.SpellProblem(spell, casterStats, targetStats, casterController, targetController)
+            : null;
+        if (languageProblem != null)
+        {
+            result.Success = false;
+            result.LanguageNotUnderstood = true;
+            result.TargetHPBefore = targetStats.CurrentHP;
+            result.TargetHPAfter = targetStats.CurrentHP;
+            result.NoEffectReason = $"{targetStats.CharacterName} {languageProblem}: {spell.Name} has no effect (PHB p.174).";
+            return result;
+        }
+
         // ========== SPELL-SPECIFIC TARGET RESTRICTIONS ==========
         if (result.AttackHit && energyOutcome == SpellEnergyOutcome.NoEffect)
         {

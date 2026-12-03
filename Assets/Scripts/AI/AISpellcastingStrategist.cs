@@ -620,6 +620,10 @@ public static class AISpellcastingStrategist
             return null;
         if (bestTarget == null && (IsWastedOnGlobe(spell, fallbackTarget) || IsWastedOnSwarm(spell, fallbackTarget)))
             return null;
+        // Nor a foe that cannot understand a language-dependent spell, or one already following a suggestion from this
+        // caster's side (batch 16 step 8c review; ScoreEnemyTarget's refusals).
+        if (bestTarget == null && fallbackTarget != null && IsRefusedLanguageOrSuggestionTarget(spell, caster, fallbackTarget))
+            return null;
         // The caller's fallback only when the cast at it is legal (batch 11 step 22): a refused cast spends the turn's try.
         if (bestTarget == null && fallbackTarget != null && gm != null && !IsLegalSpellTarget(gm, caster, spell, fallbackTarget, rangeSquares))
             return null;
@@ -691,6 +695,21 @@ public static class AISpellcastingStrategist
     public static bool IsWastedOnSwarm(SpellData spell, CharacterController target)
         => spell != null && target != null && target.Stats != null && SwarmRules.LooksImmuneToSpell(target.Stats, spell);
 
+    /// <summary>
+    /// True when <paramref name="spell"/> would do nothing to <paramref name="target"/>: a language-dependent spell at a
+    /// creature that cannot understand <paramref name="caster"/> (LanguageDependentRules.SpellProblem; PHB p.174), or
+    /// Suggestion at one already following a suggestion from the caster or an ally (BardicMusicRules.IsSuggestedBySideOf;
+    /// a new one would only replace it). Batch 16 step 8c.
+    /// </summary>
+    public static bool IsRefusedLanguageOrSuggestionTarget(SpellData spell, CharacterController caster, CharacterController target)
+    {
+        if (spell == null || target == null)
+            return false;
+        if (LanguageDependentRules.SpellProblem(spell, caster, target) != null)
+            return true;
+        return spell.SpellId == SpellNames.SUGGESTION && BardicMusicRules.IsSuggestedBySideOf(target, caster);
+    }
+
     /// <summary>Score an enemy as a target for offensive spells (incorporates save/resistance analysis).</summary>
     private static float ScoreEnemyTarget(CharacterController caster, CharacterController enemy, SpellData spell, GameManager gm)
     {
@@ -705,6 +724,11 @@ public static class AISpellcastingStrategist
             return float.NegativeInfinity;
         // A swarm is immune to a spell that targets creatures (MM p.316; AI-059).
         if (IsWastedOnSwarm(spell, enemy))
+            return float.NegativeInfinity;
+        // A language-dependent spell does nothing to a foe that cannot understand the caster (Int 2 or less, deafened, a
+        // Silence; PHB p.174; LanguageDependentRules, batch 16 step 8c, SPL-334), and a second suggestion to a foe that already
+        // follows one from this caster or an ally only replaces it: the AI picks neither.
+        if (IsRefusedLanguageOrSuggestionTarget(spell, caster, enemy))
             return float.NegativeInfinity;
 
         // Base priority scoring

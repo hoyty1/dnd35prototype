@@ -1,7 +1,7 @@
 {
   "version": 1,
   "generator": "Tests.Magic.SpellRoutingGoldenTests.WriteGolden",
-  "count": 295,
+  "count": 296,
   "spells": [
     {"id":"acid_arrow","effectType":"Damage","targetType":"SingleEnemy","aoeShape":"None","reachesApplySpellBuff":false,"pcBranch":"single","npcRefuses":false},
     {"id":"acid_fog","effectType":"Debuff","targetType":"Area","aoeShape":"Burst","reachesApplySpellBuff":true,"pcBranch":"aoe","npcRefuses":true},
@@ -265,6 +265,7 @@
     {"id":"stinking_cloud","effectType":"Control","targetType":"Area","aoeShape":"Burst","reachesApplySpellBuff":true,"pcBranch":"aoe","npcRefuses":true},
     {"id":"stone_to_flesh","effectType":"Healing","targetType":"SingleAlly","aoeShape":"None","reachesApplySpellBuff":true,"pcBranch":"single","npcRefuses":false},
     {"id":"stoneskin","effectType":"Buff","targetType":"SingleAlly","aoeShape":"None","reachesApplySpellBuff":true,"pcBranch":"single","npcRefuses":false},
+    {"id":"suggestion","effectType":"Control","targetType":"SingleEnemy","aoeShape":"None","reachesApplySpellBuff":true,"pcBranch":"single","npcRefuses":false},
     {"id":"summon_monster_1","effectType":"Summon","targetType":"Self","aoeShape":"None","reachesApplySpellBuff":false,"pcBranch":"summon","npcRefuses":true},
     {"id":"summon_monster_2","effectType":"Summon","targetType":"Self","aoeShape":"None","reachesApplySpellBuff":false,"pcBranch":"summon","npcRefuses":true},
     {"id":"summon_monster_3","effectType":"Summon","targetType":"Self","aoeShape":"None","reachesApplySpellBuff":false,"pcBranch":"summon","npcRefuses":true},

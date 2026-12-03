@@ -14,6 +14,58 @@ public partial class GameManager
 {
 
     // ================================================================
+    //  SUGGESTION  (PHB p.285; batch 16 step 8c, SPL-346)
+    // ================================================================
+    // Enchantment (Compulsion) [Language-Dependent, Mind-Affecting]; one living creature; Will negates; SR applies. The cast
+    // core has already refused a target that is not living (IsValidTargetForSpell), rolled spell resistance and the save,
+    // and stopped at mind-affecting immunity and the language-dependent rule (SpellCaster.Cast, LanguageDependentRules), so
+    // this runs only on a landed, unsaved cast (HandlerGate.SuccessNotNegated). It applies the Suggested condition the
+    // bard's Suggestion applies (PHB p.29): the one course the game models, leave the fight (SPL-139), with the cast's save
+    // DC (a countersong's new save reads it, PHB p.29) and the spell's duration, 1 hour per caster level. The compulsion pass
+    // runs it the same for every subject: a PC's forced turn (TryRunCompulsionTurn) and an NPC's AI turn
+    // (TurnCompulsion.Suggested, SuggestedBehaviorController).
+
+    private bool TryResolveSuggestionSpellEffect(CharacterController caster, CharacterController target, SpellData spell, SpellResult result)
+    {
+        if (spell == null || !string.Equals(spell.SpellId, SpellNames.SUGGESTION, StringComparison.Ordinal))
+            return false;
+
+        CastStageTrace.Mark(caster, spell, CastStageTrace.Handler, nameof(TryResolveSuggestionSpellEffect));
+
+        if (target == null || target.Stats == null || target.Stats.IsDead)
+            return true;
+
+        int casterLevel = CasterLevelRules.ForCaster(caster, spell);
+        int rounds = SpellCastingHelper.CalculateDuration(spell, casterLevel);
+        int saveDc = result != null && result.SaveDC > 0 ? result.SaveDC : SpellUtilities.GetSpellSaveDC(caster, spell);
+        string casterName = caster != null && caster.Stats != null ? caster.Stats.CharacterName : spell.Name;
+
+        var data = new SuggestedConditionData
+        {
+            Caster = caster,
+            CasterName = casterName,
+            Course = SuggestedCourse.LeaveTheFight,
+            SaveDC = saveDc,
+            SourceEffectName = spell.Name
+        };
+
+        if (_conditionService != null)
+        {
+            _conditionService.ApplyCondition(target, CombatConditionType.Suggested, rounds, source: caster, data: data,
+                sourceNameOverride: spell.Name, sourceCategory: "Spell", sourceId: spell.SpellId);
+        }
+        else
+        {
+            target.ApplyCondition(CombatConditionType.Suggested, rounds, casterName);
+        }
+
+        CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("💬",
+            $"{target.Stats.CharacterName} follows {casterName}'s suggestion: it stops fighting and moves away, taking no hostile action, for {rounds} rounds (Will DC {saveDc}; PHB p.285)."));
+        Debug.Log($"[Suggestion] {casterName} -> {target.Stats.CharacterName}: Suggested for {rounds} rounds (CL {casterLevel}, DC {saveDc})");
+        return true;
+    }
+
+    // ================================================================
     //  SEARING LIGHT  (PHB p.275)
     // ================================================================
     // Ranged touch attack dealing divine/light damage that varies by creature type:

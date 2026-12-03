@@ -925,6 +925,9 @@ namespace DND35e.Identifiers
         /// <summary>Mass Suggestion (spell id: mass_suggestion)</summary>
         public const string MASS_SUGGESTION = "mass_suggestion";
 
+        /// <summary>Suggestion (spell id: suggestion; PHB p.285; batch 16 step 8c)</summary>
+        public const string SUGGESTION = "suggestion";
+
         /// <summary>Circle of Death (spell id: circle_of_death)</summary>
         public const string CIRCLE_OF_DEATH = "circle_of_death";
 

@@ -276,7 +276,8 @@ public static partial class SpellDatabase
         SetDescriptor(SpellNames.CAUSE_FEAR, SpellDescriptor.Fear | SpellDescriptor.MindAffecting);
 
         // === [Sonic] and [Language-Dependent] (PHB spell headers): a bard's countersong covers saves against them
-        // (PHB p.29; CHR-026). Sound Burst also gets [Sonic] from its damage type above.
+        // (PHB p.29; CHR-026). Sound Burst also gets [Sonic] from its damage type above. A [Language-Dependent] spell has
+        // no effect on a target that cannot understand the caster (PHB p.174; LanguageDependentRules, SPL-334).
         SetDescriptor(SpellNames.SOUND_BURST, SpellDescriptor.Sonic);
         SetDescriptor(SpellNames.SHOUT, SpellDescriptor.Sonic);
         SetDescriptor(SpellNames.SHATTER, SpellDescriptor.Sonic);
@@ -288,6 +289,7 @@ public static partial class SpellDatabase
         SetDescriptor(SpellNames.ENTHRALL, SpellDescriptor.Sonic | SpellDescriptor.LanguageDependent | SpellDescriptor.MindAffecting);
         SetDescriptor(SpellNames.COMMAND, SpellDescriptor.LanguageDependent);
         SetDescriptor(SpellNames.MASS_SUGGESTION, SpellDescriptor.LanguageDependent | SpellDescriptor.MindAffecting);
+        SetDescriptor(SpellNames.SUGGESTION, SpellDescriptor.LanguageDependent | SpellDescriptor.MindAffecting); // PHB p.285 (batch 16 step 8c)
 
         // === [Fear] / [Mind-Affecting] ===
         SetDescriptor(SpellNames.DOOM, SpellDescriptor.Fear | SpellDescriptor.MindAffecting);

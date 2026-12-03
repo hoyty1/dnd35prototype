@@ -196,6 +196,22 @@ namespace DND35.AI.Valuation
             => target != null && SpellUtilities.IsImmuneToMindAffecting(target);
 
         /// <summary>
+        /// Why <paramref name="target"/> cannot understand <paramref name="caster"/>'s language-dependent
+        /// <paramref name="spell"/> (LanguageDependentRules.SpellProblem: Int 2 or less, deafened, a Silence; PHB p.174;
+        /// batch 16 step 8c), read true; null when it can, when the spell is not language-dependent, or without a creature.
+        /// </summary>
+        public static string LanguageProblem(SpellData spell, CharacterController caster, CharacterController target)
+            => target == null ? null : LanguageDependentRules.SpellProblem(spell, caster, target);
+
+        /// <summary>
+        /// <paramref name="target"/> already follows a suggestion from <paramref name="caster"/> or one of its allies (any
+        /// Suggested condition whose suggester is on the caster's side; BardicMusicRules.IsSuggestedBySideOf), read true;
+        /// false without either.
+        /// </summary>
+        public static bool SuggestedBySide(CharacterController target, CharacterController caster)
+            => target != null && caster != null && BardicMusicRules.IsSuggestedBySideOf(target, caster);
+
+        /// <summary>
         /// The change in the average of one hit of <paramref name="target"/>'s main attack's dice when it grows
         /// (<paramref name="sizeShift"/> +1) or shrinks (-1) one size category (DMG p.28, WeaponDamageScaler; the dice from
         /// AttackValue.MainHitDice at its current size, CharacterStats.CurrentSizeCategory); 0 without a creature or a step.

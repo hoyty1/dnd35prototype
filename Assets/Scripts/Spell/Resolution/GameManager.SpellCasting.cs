@@ -1327,6 +1327,12 @@ public partial class GameManager
             return SpellTargetingService.IsValidMindAffectingTarget(target);
         }
 
+        // Suggestion — "one living creature" (PHB p.285; batch 16 step 8c): an undead or a construct is no legal target. No
+        // early return, so the enemy sight test below still applies. A target that is immune to mind-affecting effects or
+        // cannot understand the caster is legal and resolves with no effect (SpellCaster.Cast, LanguageDependentRules).
+        if (spell.SpellId == SpellNames.SUGGESTION && !SpellTargetingService.IsValidLivingTarget(target))
+            return false;
+
         if (spell.SpellId == SpellNames.TOUCH_OF_IDIOCY)
         {
             // TARGETING OVERRIDE: Removed enemy-only restriction. Still requires living creature.

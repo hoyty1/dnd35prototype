@@ -72,6 +72,11 @@ public class SpellResult
     public bool BlockedBySwarmImmunity;
     /// <summary>A sonic spell had no effect on a creature under a Silence (PHB p.279).</summary>
     public bool SonicBlockedBySilence;
+    /// <summary>
+    /// A language-dependent spell had no effect: the target cannot understand the caster (Int 2 or less, deafened, or a
+    /// Silence on either; PHB p.174; LanguageDependentRules, batch 16 step 8c, SPL-334). No spell resistance or save is rolled.
+    /// </summary>
+    public bool LanguageNotUnderstood;
 
     // ========== DAMAGE ==========
     public int DamageDealt;             // Final damage applied after save and mitigation

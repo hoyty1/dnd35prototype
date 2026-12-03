@@ -230,6 +230,9 @@ public partial class GameManager
         // Batch 16 step 6: Fly (PHB p.232), a tracked effect whose flight StatusEffectManager applies and ends.
         Add(nameof(TryResolveFlySpellEffect), OkKept, (c, t, s, r) => gm.TryResolveFlySpellEffect(c, t, s, r), SpellNames.FLY);
 
+        // Batch 16 step 8c: Suggestion (PHB p.285), the bard's Suggested condition on a landed, unsaved cast.
+        Add(nameof(TryResolveSuggestionSpellEffect), OkKept, (c, t, s, r) => gm.TryResolveSuggestionSpellEffect(c, t, s, r), SpellNames.SUGGESTION);
+
         return list;
     }
 

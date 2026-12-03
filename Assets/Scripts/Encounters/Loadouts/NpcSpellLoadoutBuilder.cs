@@ -238,7 +238,7 @@ public static class NpcSpellLoadoutBuilder
     /// <item>at another caster level (a dragon colour's other ages), the sample's spells of each level, the ones earliest in
     /// the DC1 order first when the age knows fewer, then DC1 for the rest;</item>
     /// <item>with no sample (<paramref name="sample"/> null: the white and brass dragons), DC1 alone (DR1 d);</item>
-    /// <item>DR4: a sample spell the game lacks (not in SpellDatabase, SPL-346) gives way to the next DC1 spell of that
+    /// <item>DR4: a sample spell the game lacks (not in SpellDatabase; DR4, RULES_COVERAGE 4.1; no MM sample needs it since batch 16 step 8c) gives way to the next DC1 spell of that
     /// level not yet known (report rule "DR4 missing"). A placeholder spell stays (the sample is verbatim).</item>
     /// <item>Not a RAW reading: a cleric spell the game's sorcerer list cannot hold (a dragon colour that casts cleric
     /// spells as arcane spells, MM p.73-87) gets the same swap as a workaround for the missing rules path (report rule

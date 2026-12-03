@@ -123,6 +123,8 @@ namespace Tests.Magic
                 (SpellNames.SOFTEN_EARTH, "Druid", 2, "PHB p.280"),
                 (SpellNames.FAERIE_FIRE, "Druid", 1, "PHB p.229"), (SpellNames.DEEPER_DARKNESS, "Cleric", 3, "PHB p.217"),
                 (SpellNames.DEEPER_DARKNESS, "Adept", 3, "DMG p.108"),
+                (SpellNames.SUGGESTION, "Bard", 2, "PHB p.285"), (SpellNames.SUGGESTION, "Sorcerer", 3, "PHB p.285"),
+                (SpellNames.SUGGESTION, "Wizard", 3, "PHB p.285"),
             };
             foreach (var row in rows)
             {

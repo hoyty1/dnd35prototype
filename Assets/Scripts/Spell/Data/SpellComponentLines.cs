@@ -279,6 +279,7 @@ public static class SpellComponentLines
         { SpellNames.STINKING_CLOUD, "V, S, M" },
         { SpellNames.STONESKIN, "V, S, M" },
         { SpellNames.STONE_TO_FLESH, "V, S, M" },
+        { SpellNames.SUGGESTION, "V, M" },
         { SpellNames.SUMMON_MONSTER_1, "V, S, F/DF" },
         { SpellNames.SUMMON_MONSTER_2, "V, S, F/DF" },
         { SpellNames.SUMMON_MONSTER_3, "V, S, F/DF" },

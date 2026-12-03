@@ -551,6 +551,56 @@ public static partial class SpellDatabase
                 });
 
         // ──────────────────────────────────────────────────────────────
+        // SUGGESTION  (PHB p.285; batch 16 step 8c, SPL-346)
+        // Enchantment (Compulsion) [Language-Dependent, Mind-Affecting] (the descriptors: SpellDatabase.AssignDescriptors)
+        // Level: Brd 2, Sor/Wiz 3
+        // Components: V, M (no somatic component)
+        // Casting Time: 1 standard action
+        // Range: Close (25 ft. + 5 ft./2 levels)
+        // Target: One living creature (GameManager.IsValidTargetForSpell)
+        // Duration: 1 hour/level or until completed
+        // Saving Throw: Will negates; Spell Resistance: Yes
+        //
+        // The subject follows one reasonable course of activity. The game models one course, the PHB's own example in a
+        // fight: stop fighting and go elsewhere (SuggestedCourse.LeaveTheFight; the other courses are SPL-139's owner
+        // question). Not a control a ward suppresses: it gives the caster no ongoing control (PHB p.266; the 2026-10-14
+        // reading of CORE-038). The handler is GameManager.TryResolveSuggestionSpellEffect.
+        // ──────────────────────────────────────────────────────────────
+        Register(new SpellData
+                {
+                    SpellId = SpellNames.SUGGESTION,
+                    Name = "Suggestion",
+                    Description = "Enchantment (Compulsion) [Language-Dependent, Mind-Affecting]. One living creature follows a "
+                        + "reasonable course of activity you suggest: it stops fighting, moves away from you and takes no hostile "
+                        + "action. No effect on a creature that cannot understand you (Int 2 or less, deafened or silenced). "
+                        + "Will negates. SR: Yes. Duration 1 hour/level or until completed. V, M. PHB p.285",
+                    SpellLevel = 3,
+                    School = "Enchantment",
+                    AvailableFor = new List<SpellAvailability>
+                    {
+                        new SpellAvailability("Bard", 2),
+                        new SpellAvailability("Sorcerer", 3),
+                        new SpellAvailability("Wizard", 3)
+                    },
+                    TargetType = SpellTargetType.SingleEnemy,
+                    RangeCategory = SpellRangeCategory.Close,
+                    EffectType = SpellEffectType.Control,
+                    IsMindAffecting = true,
+                    BlockedByProtectionFromAlignment = false,
+                    AllowsSavingThrow = true,
+                    SavingThrowType = "Will",
+                    SpellResistanceApplies = true,
+                    DurationType = DurationType.Hours,
+                    DurationValue = 1,
+                    DurationScalesWithLevel = true,
+                    ActionType = SpellActionType.Standard,
+                    ProvokesAoO = true,
+                    HasVerbalComponent = true,
+                    HasSomaticComponent = false, // PHB p.285: V, M
+                    IsPlaceholder = false
+                });
+
+        // ──────────────────────────────────────────────────────────────
         // SOFTEN EARTH AND STONE  (PHB p.280)
         // Transmutation [Earth]
         // Level: Druid 2, Earth 2

@@ -284,7 +284,7 @@ namespace DND35.AI.Profiles
                     continue;
                 if (!AoESystem.IsCreatureInArea(aim.Cells, aim.Volume, c) || !AoESystem.IncludedByFilter(caster, c, filter))
                     continue;
-                if (!AreaAimSearch.WouldAffect(spell, c))
+                if (!AreaAimSearch.WouldAffect(spell, c, caster))
                     continue;
                 casualties += GetAllyCasualtyWeight(c, damageType, estimatedDamage);
             }

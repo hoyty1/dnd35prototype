@@ -14,7 +14,8 @@ namespace Tests.Character
     /// <item>The manifest: every printed MM sample in NpcSpellLoadouts.InnateSamples lists PHB Table 3-17's spells-known
     /// count at its caster level for each spell level it covers (the drider 7/4/2/1 at 6th, MM p.89-90; the dark naga
     /// 7/5/3/2 at 7th, MM p.192; the dragon samples, MM p.72-88), and the InnateMissing list is exactly the sample spells
-    /// the game cannot give as printed (DR4 for SPL-346; the CRE-313 workaround, not a RAW reading).</item>
+    /// the game cannot give as printed (today only the CRE-313 workaround, not a RAW reading; SPL-346's Suggestion is in
+    /// the game since batch 16 step 8c).</item>
     /// <item>The definitions: the drider and the dark naga carry the innate path's class and caster level (Sorcerer 6 and 7)
     /// and their printed lists verbatim; the vampire (MM p.250: a fighter 5 with no spells) lists none.</item>
     /// <item>Every dragon definition: the spells known per level equal PHB Table 3-17 at its age's caster level, none above
@@ -135,7 +136,7 @@ namespace Tests.Character
             Assert(computed.OrderBy(x => x).SequenceEqual(listed.OrderBy(x => x)),
                 "InnateMissing is exactly the MM sample spells the game cannot give a sorcerer as printed",
                 "computed [" + string.Join(", ", computed) + "], listed [" + string.Join(", ", listed) + "]");
-            Assert(NpcSpellLoadouts.InnateMissing.All(m => m.Issue == "CRE-313" || m.Issue == "SPL-346"), "Every InnateMissing entry names CRE-313 or SPL-346");
+            Assert(NpcSpellLoadouts.InnateMissing.All(m => m.Issue == "CRE-313"), "Every InnateMissing entry names CRE-313 (Suggestion, SPL-346, is in the game since batch 16 step 8c)");
         }
 
         // ── Definitions ──
@@ -278,11 +279,12 @@ namespace Tests.Character
                    && report.Swaps[0].Rule == "CRE-313 workaround",
                 "Report: the one swap is the CRE-313 workaround (not a RAW reading), Command (a cleric spell the copper casts as arcane, MM p.83) to Cause Fear", report.Summary());
             var gold = new NpcLoadoutReport();
-            NpcSpellLoadoutBuilder.InnateKnownSpells(NpcSpellLoadouts.DragonSampleFor(DragonType.Gold), 7, gold);
-            Assert(gold.Swaps.Count == 4 && gold.Swaps.All(s => s.ToSpellId != null)
+            List<string> goldKnown = NpcSpellLoadoutBuilder.InnateKnownSpells(NpcSpellLoadouts.DragonSampleFor(DragonType.Gold), 7, gold);
+            Assert(gold.Swaps.Count == 3 && gold.Swaps.All(s => s.ToSpellId != null)
                    && gold.Swaps.Count(s => s.Rule == "CRE-313 workaround") == 3
-                   && gold.Swaps.Count(s => s.Rule == "DR4 missing" && s.FromSpellId == NpcSpellLoadouts.SuggestionId) == 1,
-                "Report: the adult gold's four unavailable sample spells are swapped: Suggestion by DR4 (SPL-346), Shield of Faith, Cure Moderate Wounds and Searing Light by the CRE-313 workaround",
+                   && gold.Swaps.Count(s => s.Rule == "DR4 missing") == 0
+                   && goldKnown.Contains(SpellNames.SUGGESTION),
+                "Report: the adult gold knows Suggestion as printed (batch 16 step 8c, SPL-346); its three unavailable sample spells, Shield of Faith, Cure Moderate Wounds and Searing Light, are swapped by the CRE-313 workaround",
                 gold.Summary());
         }
 

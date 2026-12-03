@@ -97,6 +97,7 @@ public static class SpellHandlerRegistryTests
         ("TryResolveDominateAnimalSpellEffect", OkKept, false, SpellNames.DOMINATE_ANIMAL),
         ("TryResolveCommandPlantsSpellEffect", OkKept, false, SpellNames.COMMAND_PLANTS),
         ("TryResolveFlySpellEffect", OkKept, false, SpellNames.FLY),
+        ("TryResolveSuggestionSpellEffect", OkKept, false, SpellNames.SUGGESTION),
     };
 
     /// <summary>

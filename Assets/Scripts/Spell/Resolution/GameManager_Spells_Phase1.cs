@@ -528,6 +528,16 @@ public partial class GameManager
                     continue;
                 }
 
+                // Language-dependent (PHB p.174; batch 16 step 8c, SPL-334): no effect on a creature that cannot
+                // understand the caster; no spell resistance or save is rolled.
+                string languageProblem = LanguageDependentRules.SpellProblem(spell, caster, target);
+                if (languageProblem != null)
+                {
+                    sb.AppendLine($"  {target.Stats.CharacterName} {languageProblem}: no effect.");
+                    sb.AppendLine();
+                    continue;
+                }
+
                 // SR check + Will save
                 var srResult = SpellSaveResolver.RollSpellResistance(caster, target, casterLevel);
                 srResult.AppendToLog(sb);

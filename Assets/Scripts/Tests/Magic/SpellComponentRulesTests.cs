@@ -176,6 +176,10 @@ public static class SpellComponentRulesTests
         SpellData faerieFire = Spell(SpellNames.FAERIE_FIRE);
         Assert(faerieFire.HasVerbalComponent && faerieFire.HasSomaticComponent && faerieFire.HasDivineFocus && !faerieFire.HasMaterialComponent,
             "Faerie Fire is V, S, DF (PHB p.229; batch 16 step 8b)");
+        SpellData suggestion = Spell(SpellNames.SUGGESTION);
+        Assert(suggestion.HasVerbalComponent && !suggestion.HasSomaticComponent && suggestion.HasMaterialComponent
+               && !suggestion.HasDivineFocus && !suggestion.HasFocusComponent,
+            "Suggestion is V, M with no somatic component (PHB p.285; batch 16 step 8c)");
     }
 
     // ── The pure rule ───────────────────────────────────────────────────

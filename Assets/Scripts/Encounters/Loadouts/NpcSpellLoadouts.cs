@@ -503,7 +503,7 @@ public static class NpcSpellLoadouts
                 new[] { SpellNames.ARCANE_MARK, SpellNames.DETECT_MAGIC, SpellNames.FLARE, SpellNames.LIGHT, SpellNames.MAGE_HAND, SpellNames.PRESTIDIGITATION, SpellNames.READ_MAGIC },
                 new[] { SpellNames.CHARM_PERSON, SpellNames.MAGIC_MISSILE, SpellNames.PROTECTION_FROM_EVIL, SpellNames.SHIELD_OF_FAITH, SpellNames.TRUE_STRIKE },
                 new[] { SpellNames.CURE_MODERATE_WOUNDS, SpellNames.FOG_CLOUD, SpellNames.RESIST_ENERGY },
-                new[] { SpellNames.SEARING_LIGHT, SuggestionId }),
+                new[] { SpellNames.SEARING_LIGHT, SpellNames.SUGGESTION }),
             // The young adult silver dragon (MM p.87-88), caster level 5; cleric spells as arcane (MM p.87).
             Innate(DragonSampleId(DragonType.Silver), 5, "dragon_silver", "MM p.87-88 (young adult silver dragon)",
                 new[] { SpellNames.DANCING_LIGHTS, SpellNames.DETECT_MAGIC, SpellNames.DETECT_POISON, SpellNames.MAGE_HAND, SpellNames.MENDING, SpellNames.PRESTIDIGITATION },
@@ -512,11 +512,9 @@ public static class NpcSpellLoadouts
         };
     }
 
-    /// <summary>Suggestion (PHB p.285; Sor/Wiz 3): not in SpellDatabase (SPL-346).</summary>
-    public const string SuggestionId = "suggestion";
-
     /// <summary>
-    /// The innate samples' spells the game cannot give as printed: a spell not in SpellDatabase (DR4, SPL-346), or a
+    /// The innate samples' spells the game cannot give as printed: a spell not in SpellDatabase (DR4; none since batch 16
+    /// step 8c added Suggestion, the adult gold's, SPL-346), or a
     /// cleric spell a dragon of that colour casts as an arcane spell (MM p.73, p.76, p.81, p.83, p.85, p.87) that the
     /// game's sorcerer known list cannot hold (the CRE-313 workaround, not a RAW reading). Pinned by InnateCasterTests
     /// against SpellDatabase.
@@ -534,7 +532,6 @@ public static class NpcSpellLoadouts
         new NpcMissingSampleSpell(DragonPrefix + "gold", SpellNames.SHIELD_OF_FAITH, 1, "a cleric spell the gold dragon casts as arcane (MM p.85); not on the game's sorcerer list", "CRE-313"),
         new NpcMissingSampleSpell(DragonPrefix + "gold", SpellNames.CURE_MODERATE_WOUNDS, 2, "a cleric spell the gold dragon casts as arcane (MM p.85); not on the game's sorcerer list", "CRE-313"),
         new NpcMissingSampleSpell(DragonPrefix + "gold", SpellNames.SEARING_LIGHT, 3, "a cleric spell the gold dragon casts as arcane (MM p.85); not on the game's sorcerer list", "CRE-313"),
-        new NpcMissingSampleSpell(DragonPrefix + "gold", SuggestionId, 3, "not in SpellDatabase", "SPL-346"),
         new NpcMissingSampleSpell(DragonPrefix + "silver", SpellNames.DIVINE_FAVOR, 1, "a cleric spell the silver dragon casts as arcane (MM p.87); not on the game's sorcerer list", "CRE-313"),
         new NpcMissingSampleSpell(DragonPrefix + "silver", SpellNames.CURE_MODERATE_WOUNDS, 2, "a cleric spell the silver dragon casts as arcane (MM p.87); not on the game's sorcerer list", "CRE-313"),
     };
