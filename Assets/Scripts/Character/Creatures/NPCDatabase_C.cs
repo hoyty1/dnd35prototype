@@ -424,8 +424,12 @@ public static partial class NPCDatabase
                 SaveDC = 15,
                 IsWillSave = true,
                 RangeFeet = 30,
-                Effect = AuraEffectType.Sickened,
-                DurationRounds = 10
+                // MM p.54: a -2 penalty on attack rolls for 1d3 rounds (the Unnerved condition); a gaze (batch 16 step 12,
+                // CRE-174's gaze part). The entry names no descriptor, so it is not mind-affecting (delegated RAW reading).
+                Effect = AuraEffectType.AttackPenalty,
+                DurationDice = 3,
+                DurationRounds = 1,
+                IsGaze = true
             },
             NaturalAttacks = new List<NaturalAttackDefinition>
             {
@@ -433,7 +437,7 @@ public static partial class NPCDatabase
             },
             CreatureTags = new List<string> { "Outsider", "Evil", "Lawful", "Extraplanar", "Baatezu", "Darkvision60", "MM35" },
             Feats = new List<string> { "Alertness", "Improved Initiative", "Iron Will", "Weapon Focus (chain)" },
-            SpecialAbilities = new List<string> { "Dancing Chains (Su): animate up to 4 chains within 20 ft.", "Unnerving Gaze (Su): 30 ft., Will DC 15 or sickened 1d3 rounds", "Regeneration 2 (silver or good weapons deal lethal)", "DR 5/silver or good", "SR 18", "Immune to fire", "Resist cold 10", "See in Darkness (Su)", "Darkvision 60 ft." },
+            SpecialAbilities = new List<string> { "Dancing Chains (Su): animate up to 4 chains within 20 ft.", "Unnerving Gaze (Su): 30 ft., Will DC 15 or -2 on attack rolls for 1d3 rounds", "Regeneration 2 (silver or good weapons deal lethal)", "DR 5/silver or good", "SR 18", "Immune to fire", "Resist cold 10", "See in Darkness (Su)", "Darkvision 60 ft." },
             AIProfileArchetype = NPCAIProfileArchetype.Humanoid,
             SpriteColor = new Color(0.4f, 0.35f, 0.35f, 1f),
             PanelColor = new Color(0.12f, 0.1f, 0.1f, 0.85f),

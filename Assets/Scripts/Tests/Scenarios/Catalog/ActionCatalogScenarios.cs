@@ -1267,7 +1267,9 @@ namespace Tests.Scenarios
         /// AI-003 for a creature with no ranged means: the gauth's behaviour is Ranged, but its eye rays are text only
         /// (CRE-017) and it has only its bite, so "prefers ranged attacks" gives it nothing to shoot; it keeps the aggressive
         /// melee routine (AIService.RunsRangedRoutine), closes on the fighter two squares away and fights it in melee (its bite,
-        /// or the profile-less trip, AI-035). It takes no total defense.
+        /// or the profile-less trip, AI-035). It takes no total defense. Since batch 16 step 12 the gauth's stunning gaze is
+        /// data (MM p.26, GazeRules): the idle fighter makes a Will DC 14 save at the start of each of its turns and may be
+        /// stunned for a round; the gauth's own choice is unchanged.
         /// </summary>
         private static ScenarioDef RangedBehaviourMeleeOnlyApproaches()
         {

@@ -38,7 +38,9 @@ TurnService.StartTurnAtCurrentIndex -> OnTurnStarted
     BeginCombatantTurn(actor), every creature (_Core/GameManager.TurnStart.cs; batch 12 step 6, D3):
                            Flaming Sphere, Melf's Acid Arrow, regeneration, TickTurnCooldowns,
                            once-per-round flags, Aid Another expiry, StartNewTurn,
-                           combat-end check (ended -> stop)
+                           the gaze saves (GazeRules.SaveAtTurnStart, batch 16 step 12, MM p.309:
+                           also for a creature that cannot act; the skip gate then takes the turn
+                           of a looker the gaze disabled), combat-end check (ended -> stop)
     non-PC branch: StartCoroutine(SingleNPCTurnFromInitiative)  _Core/GameManager.NPCTurns.cs:35
       ShouldSkipTurnDueToHPState (ConditionRules.DeniesAllActions, D4) -> NextInitiativeTurn, stop
                            (a disabled NPC acts, PHB p.145; nauseated, pinned, panicked, turned act)

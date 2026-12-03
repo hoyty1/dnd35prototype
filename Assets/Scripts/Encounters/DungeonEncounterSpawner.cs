@@ -115,6 +115,8 @@ public static class DungeonEncounterSpawner
 
                 // Register with a unique temporary ID so SetupEnemyEncounter can find it
                 string spawnId = GenerateSpawnId(entry, spawnIdx);
+                // The base creature's id survives the spawn id: a creature's own kind for the gaze rule (MM p.310; batch 16 step 12).
+                spawnDef.BaseCreatureId = string.IsNullOrEmpty(baseDef.BaseCreatureId) ? baseDef.Id : baseDef.BaseCreatureId;
                 spawnDef.Id = spawnId;
 
                 // Give a descriptive name

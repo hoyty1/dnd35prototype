@@ -578,7 +578,8 @@ public static partial class NPCDatabase
                 IsWillSave = false, // Fort save
                 RangeFeet = 30,
                 Effect = AuraEffectType.Petrified,
-                DurationRounds = 999
+                DurationRounds = 999,
+                IsGaze = true // MM p.180, p.309: each looker saves at its own turn start (GazeRules, batch 16 step 12)
             },
             NaturalAttacks = new List<NaturalAttackDefinition>
             {

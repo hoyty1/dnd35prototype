@@ -34,8 +34,14 @@ public static partial class NPCDatabase
                 SaveDC = 15,
                 IsWillSave = true,
                 RangeFeet = 30,
+                // MM p.249: confusion as the spell, caster level 8th, so 8 rounds (PHB p.212: 1 round/level), a mind-affecting
+                // enchantment (compulsion); a gaze (batch 16 step 12, CRE-220).
                 Effect = AuraEffectType.Confused,
-                DurationRounds = 1
+                EffectCasterLevel = 8,
+                DurationRounds = 8,
+                IsMindAffecting = true,
+                IsEnchantment = true,
+                IsGaze = true
             },
             NaturalAttacks = new List<NaturalAttackDefinition>
             {
@@ -44,7 +50,7 @@ public static partial class NPCDatabase
             },
             CreatureTags = new List<string> { "Aberration", "Tremorsense60", "Darkvision60", "MM35" },
             Feats = new List<string> { "Great Fortitude", "Multiattack", "Toughness" }, // MM p.249: bite 2 below the claws
-            SpecialAbilities = new List<string> { "Confusing Gaze (Su): 30 ft., Will DC 15 or confused 1 round", "Tremorsense 60 ft.", "Burrow 20 ft.", "Darkvision 60 ft." },
+            SpecialAbilities = new List<string> { "Confusing Gaze (Su): 30 ft., Will DC 15 or confused as the spell (caster level 8th)", "Tremorsense 60 ft.", "Burrow 20 ft.", "Darkvision 60 ft." },
             AIProfileArchetype = NPCAIProfileArchetype.Brute,
             SpriteColor = new Color(0.45f, 0.35f, 0.25f, 1f),
             PanelColor = new Color(0.15f, 0.1f, 0.05f, 0.85f),

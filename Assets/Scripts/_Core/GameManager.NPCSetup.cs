@@ -879,6 +879,7 @@ public partial class GameManager
         ClassProgression.ExcludeCountedFeatHitPoints(stats, def.BaseHitDieHP);
         FeatManager.ApplyPassiveFeats(stats);
         stats.SourceNpcDefinitionId = def.Id;
+        stats.BaseCreatureId = string.IsNullOrEmpty(def.BaseCreatureId) ? def.Id : def.BaseCreatureId; // the gaze rule's own kind (batch 16 step 12)
         stats.ChallengeRating = def.ChallengeRating;
         stats.CompanionOfNpc = def.CompanionOfNpc; // an NPC's companion: no XP of its own (batch 15 step 8, DC8)
         stats.CreatureType = string.IsNullOrEmpty(def.CreatureType) ? "Humanoid" : def.CreatureType;

@@ -304,6 +304,13 @@ public class CharacterStats
     public string SourceNpcDefinitionId;
 
     /// <summary>
+    /// The base creature id of an NPC (NPCDefinition.BaseCreatureId, else its definition id; null for a PC): a creature's
+    /// "kind" for the gaze rule's own-kind immunity (MM p.310; GazeRules, batch 16 step 12). Set with
+    /// <see cref="SourceNpcDefinitionId"/> by GameManager's NPC setup.
+    /// </summary>
+    public string BaseCreatureId;
+
+    /// <summary>
     /// D&D 3.5e Challenge Rating for monsters/NPCs (fractional values stored as strings, e.g. "1/3").
     /// Null/empty for PCs and custom non-CR-tagged entries.
     /// </summary>

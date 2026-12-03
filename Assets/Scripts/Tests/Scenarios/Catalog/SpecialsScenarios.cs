@@ -18,8 +18,10 @@ namespace Tests.Scenarios
     /// game does with it today, which the group's issue describes, so each job is Known until the batch 16 step that
     /// closes the issue turns its pin into an expectation of the rule:</para>
     /// <list type="bullet">
-    /// <item>basilisk, medusa, umber hulk (CRE-076; steps 12-13): the gaze fires as a generic aura at the start of the
-    /// gazer's own turn.</item>
+    /// <item>basilisk, medusa, umber hulk (CRE-076): step 12 turned the pin into a plain expectation of the gaze rule: each
+    /// fighter in range that looks at the gaze saves against it at the start of its own turn (MM p.309;
+    /// GazeRules.SaveAtTurnStart), and the gazer's turn fires no aura. The gaze saves are forced to a natural 20 so the
+    /// gazer still takes its turn. The averted and shut-eyes stances and the active gaze are step 13.</item>
     /// <item>ghasts (CRE-031; step 14): the stench is configured and never read. Until step 1b (CRE-044) the ghasts
     /// spawned dead; that second pin is now the plain expectation that every creature is alive and takes its turn.</item>
     /// <item>mummy (CRE-079; step 18): the despair is the generic aura and frightens. The mummy lives since step 1b
@@ -93,6 +95,8 @@ namespace Tests.Scenarios
             /// <summary>A further plain expectation of the group (null: none), as the gorgon's and the mephits' breath (step 11).</summary>
             public string ExtraName;
             public Func<TraceView, ExpectResult> Extra;
+            /// <summary>Every gaze save is forced to a natural 20 (batch 16 step 12), so no fighter is turned to stone, confused or slain before the gazer's turn.</summary>
+            public bool GazeSavesSucceed;
         }
 
         private static ScenarioDef SpecialsSpawn(SoakScenarios.SpecialGroup g)
@@ -134,6 +138,8 @@ namespace Tests.Scenarios
                     return n >= pin.MinCount && n <= pin.MaxCount && sameKind ? ExpectResult.Pass(detail) : ExpectResult.Fail(detail);
                 })
                 .Expect(pin.ConfiguredName, pin.Configured);
+            if (pin.GazeSavesSucceed)
+                b = b.Force(20, 20, GazeRules.SaveDiceContext, -1);
             // Every spawned creature lives and acts: the undead groups too since step 1b (MM p.312 nonabilities; CRE-044).
             b = b.Expect("Every spawned creature is alive and the first takes its turn in round 1", v =>
             {
@@ -286,30 +292,52 @@ namespace Tests.Scenarios
             return new Pin
             {
                 RulesRef = rulesRef,
+                GazeSavesSucceed = true,
                 ConfiguredName = "Its gaze is configured: " + aura.Replace("|", ", ") + " (" + rulesRef + ")",
                 Configured = v => FactStartsWith(v, "aura", aura + "|"),
-                KnownName = "Today the gaze fires as a generic aura at the start of the gazer's own turn, for every foe in range, with no looking test (CRE-076)",
-                Known = v =>
-                {
-                    if (FactOf(v, "count") == null)
-                        return ExpectResult.Inconclusive("no facts in the generated info");
-                    // GameManager.ProcessTurnStartAura's line, once per bearer turn.
-                    List<TraceEvent> echo = v.Log("'s " + gazeName + " echoes across the battlefield");
-                    TraceEvent gazerTurn = v.TurnsOf("e1").FirstOrDefault();
-                    if (echo.Count != 1 || gazerTurn == null)
-                        return ExpectResult.Fail(echo.Count + " aura line(s) in the job" + (gazerTurn == null ? ", no gazer turn" : ""));
-                    // The aura runs in BeginActingTurn: its line follows the gazer's turn_start event and precedes the
-                    // gazer's "turn begins" log line, so the last turn to start before it is the gazer's own, never a
-                    // looker's (the rule, MM p.309, has each looker save at the start of its own turn: step 12).
-                    TraceEvent turnBefore = v.Of("turn_start").LastOrDefault(e => e.Seq < echo[0].Seq);
-                    string turnOf = turnBefore != null ? turnBefore.Str("actor") : "none";
-                    int heroTurns = v.Of("turn_start").Count(e => (e.Str("actor") ?? "").StartsWith("hero", StringComparison.Ordinal) && e.Seq < echo[0].Seq);
-                    string detail = "one aura line, in the turn of " + turnOf + ", after " + heroTurns + " looker turn(s) began";
-                    return turnOf == "e1"
-                        ? ExpectResult.Pass(detail, echo[0].Seq).And(NoMarks(v, SpecialTrace.GazeSave))
-                        : ExpectResult.Fail("the aura line is not in the gazer's turn: " + detail, echo[0].Seq);
-                },
+                KnownIsRule = true,
+                KnownName = "Each fighter in range that looks at the gaze saves against it at the start of its own turn, once, and the gazer's turn fires no aura (MM p.309; batch 16 step 12, CRE-076)",
+                Known = v => GazeSavedAtEachLookerTurn(v, gazeName, new[] { "hero", "hero2", "hero3", "hero4" }),
             };
+        }
+
+        /// <summary>
+        /// The gaze rule (MM p.309; batch 16 step 12, GazeRules.SaveAtTurnStart): each of <paramref name="lookers"/> has
+        /// exactly one gaze-save mark (SpecialTrace.GazeSave, outside the hash) and it falls inside its own turn (after its
+        /// turn_start event, before the next one); no spawned creature (e*) saves against its own gaze; and the gazer's turn
+        /// fires no aura (GameManager.ProcessTurnStartAura's "echoes across the battlefield" line) for the gaze
+        /// <paramref name="gazeName"/>. Shared by the gaze groups of the specials spawn and the gaze scenarios.
+        /// </summary>
+        internal static ExpectResult GazeSavedAtEachLookerTurn(TraceView v, string gazeName, string[] lookers)
+        {
+            List<TraceEvent> echo = v.Log("'s " + gazeName + " echoes across the battlefield");
+            if (echo.Count > 0)
+                return ExpectResult.Fail(echo.Count + " aura line(s): the gaze still fires as the gazer's aura", echo[0].Seq);
+            List<TraceEvent> starts = v.Of("turn_start").OrderBy(e => e.Seq).ToList();
+            List<ScenarioTrace.SpecialRecord> marks = v.Specials(SpecialTrace.GazeSave);
+            var parts = new List<string>();
+            foreach (string key in lookers)
+            {
+                List<TraceEvent> own = starts.Where(e => e.Str("actor") == key).ToList();
+                if (own.Count == 0)
+                    return ExpectResult.Fail(key + " took no turn");
+                foreach (TraceEvent t in own)
+                {
+                    TraceEvent next = starts.FirstOrDefault(e => e.Seq > t.Seq);
+                    int end = next != null ? next.Seq : int.MaxValue;
+                    int inTurn = marks.Count(r => r.By == key && r.AfterSeq >= t.Seq && r.AfterSeq < end);
+                    if (inTurn != 1)
+                        return ExpectResult.Fail(key + ": " + inTurn + " gaze save(s) in its turn starting at seq " + t.Seq, t.Seq);
+                }
+                int all = marks.Count(r => r.By == key);
+                if (all != own.Count)
+                    return ExpectResult.Fail(key + ": " + all + " gaze save(s) in " + own.Count + " turn(s)");
+                parts.Add(key + " " + all);
+            }
+            ScenarioTrace.SpecialRecord bySpawn = marks.FirstOrDefault(r => (r.By ?? "").StartsWith("e", StringComparison.Ordinal));
+            if (bySpawn.Kind != null)
+                return ExpectResult.Fail("a gaze save by the spawned creature " + bySpawn.By + " (" + bySpawn.Detail + ")", bySpawn.AfterSeq);
+            return ExpectResult.Pass("one gaze save in each looker turn: " + string.Join(", ", parts) + "; no aura line");
         }
 
         /// <summary>
@@ -464,7 +492,7 @@ namespace Tests.Scenarios
                 AuraAbilityDefinition aura = c.HasAuraAbility ? c.GetAuraAbilityDefinition() : null;
                 Fact(facts, "aura", aura == null ? "none"
                     : aura.Name + "|" + (aura.IsWillSave ? "Will" : "Fort") + "|" + aura.SaveDC + "|" + aura.RangeFeet + "|"
-                      + AIService.AuraEffectToCondition(aura.Effect) + "|" + (aura.DurationDice > 0 ? "1d" + aura.DurationDice : aura.DurationRounds.ToString()));
+                      + (AuraEffectRules.ConditionFor(aura.Effect)?.ToString() ?? aura.Effect.ToString()) + "|" + (aura.DurationDice > 0 ? "1d" + aura.DurationDice : aura.DurationRounds.ToString()));
                 BreathWeaponDefinition bw = c.HasBreathWeapon ? c.GetBreathWeaponDefinition() : null;
                 bool damaging = bw != null && bw.DamageCount > 0 && bw.DamageDice > 0;
                 Fact(facts, "breath", bw == null ? "none"

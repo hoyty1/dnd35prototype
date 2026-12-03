@@ -821,6 +821,20 @@ public static class ConditionRules
             MovementMultiplier = 1f
         });
 
+        // A chain devil's unnerving gaze (MM p.54): a creature that fails its Will save takes a -2 penalty on attack rolls for
+        // 1d3 rounds (batch 16 step 12, the gaze rule's AuraEffectType.AttackPenalty). A second failed save replaces the
+        // duration (Refresh); the penalty does not stack with itself (PHB p.172, same effect).
+        Add(new ConditionDefinition
+        {
+            Type = CombatConditionType.Unnerved,
+            DisplayName = "Unnerved",
+            ShortLabel = "UN",
+            Description = "A chain devil's gaze: -2 on attack rolls.",
+            StackingRule = ConditionStackingRule.Refresh,
+            AttackModifier = -2,
+            MovementMultiplier = 1f
+        });
+
         // Bestow Curse conditions
         Add(new ConditionDefinition
         {

@@ -499,7 +499,8 @@ public static partial class NPCDatabase
                 IsWillSave = false, // Fort save
                 RangeFeet = 30,
                 Effect = AuraEffectType.Petrified,
-                DurationRounds = 999 // Permanent
+                DurationRounds = 999, // Permanent
+                IsGaze = true // MM p.24, p.309: each looker saves at its own turn start (GazeRules, batch 16 step 12)
             },
             CreatureTags = new List<string> { "Magical Beast", "Darkvision60", "MM35" },
             Feats = new List<string> { "Alertness", "Blind-Fight", "Great Fortitude" },
@@ -733,9 +734,22 @@ public static partial class NPCDatabase
             {
                 new NaturalAttackDefinition { Name = "Slam", DamageDice = 8, DamageCount = 1, Count = 1, BonusDamageSource = DamageBonusSource.Strength, Range = 1, IsPrimary = true }
             },
+            // Death Gaze (Su): death, 30 ft., Fortitude DC 15 negates, a death effect (MM p.28); each creature that looks at the
+            // bodak saves at the start of its own turn (GazeRules, MM p.309; batch 16 step 12, CRE-112). A humanoid slain by it
+            // rising as a bodak 24 hours later is outside the encounter.
+            AuraAbility = new AuraAbilityDefinition
+            {
+                Name = "Death Gaze",
+                SaveDC = 15,
+                IsWillSave = false, // Fortitude
+                RangeFeet = 30,
+                Effect = AuraEffectType.Death,
+                DurationRounds = 0,
+                IsGaze = true
+            },
             CreatureTags = new List<string> { "Undead", "Extraplanar", "Darkvision60", "MM35" },
             Feats = new List<string> { "Dodge", "Improved Initiative", "Toughness" },
-            SpecialAbilities = new List<string> { "Death Gaze (Su): 30 ft., DC 15 Fort or die; save = 1 negative level", "DR 10/cold iron", "Resist acid 10, fire 10", "Immune to electricity", "Vulnerable to sunlight (1 HP damage/round)", "Flashback (Ex): creatures seeing bodak, DC 15 Fort or stunned 1 round", "Darkvision 60 ft.", "Undead traits" },
+            SpecialAbilities = new List<string> { "Death Gaze (Su): 30 ft., Fort DC 15 negates or die; humanoids slain rise as bodaks in 24 hours", "DR 10/cold iron", "Resist acid 10, fire 10", "Immune to electricity", "Vulnerable to sunlight (1 HP damage/round)", "Darkvision 60 ft.", "Undead traits" },
             AIProfileArchetype = NPCAIProfileArchetype.UndeadBrute,
             SpriteColor = new Color(0.25f, 0.2f, 0.3f, 1f),
             PanelColor = new Color(0.08f, 0.06f, 0.12f, 0.85f),

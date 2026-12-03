@@ -2662,6 +2662,17 @@
       "notes": "Batch 15 step 18 review (2026-11-30, SPL-136, R16): InsectPlagueRules with synthetic open and held predicates. SwarmCount (one per three caster levels, at least one, at most six, PHB p.244); IsStationarySwarmSpell; SwarmSquares on an open field (the aimed square, then the nearest by row then column; six distinct contiguous squares), with a square of the caster's side skipped while others are open and taken last when nothing else is, a refused aimed square (none), too few open squares (fewer), an open square apart from the cluster (never taken) and a diagonal chain; AreContiguous of one, two apart and none."
     },
     {
+      "type": "Tests.Combat.GazeRulesTests",
+      "needs": "play",
+      "skip": "",
+      "expectThrow": "",
+      "passed": 57,
+      "failed": 0,
+      "flakyFailures": 0,
+      "knownFailures": [],
+      "notes": "Batch 16 step 12 (b16-gaze-rule, added 2026-12-03; CRE-076, CRE-112, CRE-174, CRE-220): the gaze rule (MM p.309-310, GazeRules) and the effect ids (AuraEffectRules). Data: the basilisk's and the medusa's petrifying gazes (MM p.24, p.180), the umber hulk's confusion as the spell at caster level 8 (MM p.249), the chain devil's -2 on attack rolls for 1d3 rounds (MM p.54), the gauth's stun at Will DC 14 (MM p.26), the bodak's death gaze (MM p.28) and its corrected text, the spirit naga's gaze flag, the grimlock's gaze immunity (MM p.140), the turn-start auras not gazes, each effect id's condition and the Unnerved condition, the durations and Clone carrying the new fields and BaseCreatureId. Play (a scene GameManager): the looking test (range, blinded, an ooze and a grimlock sightless, line of effect, a gazer out of the fight), the immunities (own kind, no Constitution, mind-affecting, death and stun by type, death ward, the Hit Dice cap, the ledger), GameManager.ApplyAuraEffect for each effect, and SaveAtTurnStart with forced dice (save, failure, an ally's d% of 50 and 51, the marks). The data checks also run in edit mode (27 assertions); the baseline is the Play pass. 57/57 in the Play pass 20261203T061039Z-play."
+    },
+    {
       "type": "Tests.Combat.BreathModeTests",
       "needs": "play",
       "skip": "",

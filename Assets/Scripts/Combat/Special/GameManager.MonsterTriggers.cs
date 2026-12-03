@@ -47,8 +47,10 @@ public static class FrightfulPresenceLedger
 /// - <see cref="TriggerFrightfulPresence"/>: frightful presence (MM p.69, p.309), fired by the attack-sequence executor
 ///   (<c>RunAttackSequence</c>, attacks of opportunity included), a charge's declaration (<c>ExecuteCharge</c>) and a
 ///   breath (the breath core).
-/// - <see cref="ProcessTurnStartAura"/>: a supernatural aura (gibbering, babble, moan and the gaze-like auras), fired once
-///   per round at the start of the bearer's acting turn (<c>BeginActingTurn</c>), compelled turns included.
+/// - <see cref="ProcessTurnStartAura"/>: a supernatural aura (gibbering, babble, moan), fired once per round at the start
+///   of the bearer's acting turn (<c>BeginActingTurn</c>), compelled turns included. A gaze is not an aura here since
+///   batch 16 step 12: each looker saves at its own turn start (<see cref="GazeRules.SaveAtTurnStart"/>, MM p.309).
+/// - <see cref="ApplyAuraEffect"/>: the one applier of an aura's or a gaze's effect on a creature that failed its save.
 /// </summary>
 public partial class GameManager
 {
@@ -205,7 +207,12 @@ public partial class GameManager
     /// condition is not asked again, nor one that saved against this bearer's aura when the aura grants immunity on a save
     /// (24 hours, MM; kept for the encounter, AIService's aura ledger). An aura that affects all creatures
     /// (<see cref="AuraAbilityDefinition.AffectsAllCreatures"/>: gibbering, MM p.126) spares only the creatures with an aura
-    /// of the same name (the other mouthers), allies included; any other aura affects opponents only. Returns true when it
+    /// of the same name (the other mouthers), allies included; any other aura affects opponents only. Since batch 16 step 12
+    /// a gaze (<see cref="AuraAbilityDefinition.IsGaze"/>) is skipped: its lookers save at their own turn start
+    /// (<see cref="GazeRules.SaveAtTurnStart"/>, MM p.309); the immunities that go with the aura's effect id are the ones a
+    /// gaze reads (<see cref="AuraEffectRules.Immunity"/>: the Hit Dice cap and the immunity after any save, which no
+    /// in-scope aura sets yet, step 18; no Constitution against a Fortitude save; the mind-affecting, death, stun and
+    /// paralysis immunities), and the bearer is the save's source (an alignment ward applies). Returns true when it
     /// affected any creature.
     /// </summary>
     internal bool ProcessTurnStartAura(CharacterController bearer)
@@ -214,14 +221,15 @@ public partial class GameManager
             return false;
 
         AuraAbilityDefinition aura = bearer.GetAuraAbilityDefinition();
-        if (aura == null)
+        if (aura == null || aura.IsGaze)
             return false;
 
         string bearerName = bearer.Stats.CharacterName;
         int rangeSquares = aura.RangeFeet / 5;
         SaveType saveType = aura.IsWillSave ? SaveType.Will : SaveType.Fortitude;
         string saveTypeName = aura.IsWillSave ? "Will" : "Fort";
-        CombatConditionType conditionType = AIService.AuraEffectToCondition(aura.Effect);
+        CombatConditionType? effectCondition = AuraEffectRules.ConditionFor(aura.Effect);
+        CombatConditionType conditionType = effectCondition ?? CombatConditionType.Confused; // the save context's fear flag
 
         Debug.Log($"[Aura] {bearerName} activating {aura.Name} (DC {aura.SaveDC}, {saveTypeName}, range {aura.RangeFeet} ft, effect {aura.Effect}, mind-affecting={aura.IsMindAffecting}, all creatures={aura.AffectsAllCreatures})");
 
@@ -247,35 +255,37 @@ public partial class GameManager
                 continue;
             }
 
-            // The full mind-affecting immunity (PHB p.309: undead, constructs, oozes, plants, vermin and mindless creatures,
-            // plus a recorded immunity), the same test as the frightful presence's.
-            if (aura.IsMindAffecting && SpellUtilities.IsImmuneToMindAffecting(candidate))
-            {
-                Debug.Log($"[Aura] {candidate.Stats.CharacterName} is immune to mind-affecting effects: skipping {aura.Name}");
-                continue;
-            }
-
             // In range, measured from the bearer's space (PHB p.147 count), as for the frightful presence.
             if (bearer.GetMinimumDistanceToTarget(candidate, chebyshev: false) > rangeSquares)
                 continue;
 
-            if (candidate.HasCondition(conditionType))
+            // The immunities every aura and gaze share (AuraEffectRules.Immunity, batch 16 step 12 review): the Hit Dice
+            // cap (the lich's aura, MM p.167; none in scope yet), no Constitution score against a Fortitude save (MM p.312),
+            // the full mind-affecting immunity (PHB p.309, the same test as the frightful presence's), the death, stun and
+            // paralysis immunities by type and death ward, and the 24-hour immunity after a save.
+            string immune = AuraEffectRules.Immunity(candidate, bearer, aura);
+            if (immune != null)
+            {
+                Debug.Log($"[Aura] {candidate.Stats.CharacterName}: no save against {bearerName}'s {aura.Name}, {immune}");
+                continue;
+            }
+
+            if (effectCondition.HasValue && candidate.HasCondition(effectCondition.Value))
             {
                 Debug.Log($"[Aura] {candidate.Stats.CharacterName} already has {conditionType}, skipping");
                 continue;
             }
 
-            if (aura.GrantsImmunityOnSave && AIService.HasAuraSaveImmunity(candidate, bearer, aura.Name))
-            {
-                Debug.Log($"[Aura] {candidate.Stats.CharacterName} is immune to {bearerName}'s {aura.Name}: skipping");
-                continue;
-            }
-
-            SaveResult saveResult = SpellSaveResolver.RollSave(candidate, saveType, aura.SaveDC, AIService.AuraSaveContext(aura, conditionType), AuraSaveDiceContext);
+            // The bearer is the save's source, as for a gaze: an alignment ward's bonus applies against an evil bearer
+            // (protection from evil, PHB p.266; batch 16 step 12 review).
+            SaveResult saveResult = SpellSaveResolver.RollSave(candidate, saveType, aura.SaveDC, AIService.AuraSaveContext(aura, conditionType, bearer), AuraSaveDiceContext);
+            // Immune after any save, whether or not it succeeds (the mummy's despair, MM p.190; none in scope yet).
+            if (aura.ImmuneAfterAnySave)
+                AIService.GrantAuraSaveImmunity(candidate, bearer, aura.Name);
             if (saveResult.Saved)
             {
                 CombatUI?.ShowCombatLog(CombatLogHelper.Success("💪", $"{candidate.Stats.CharacterName} resists {aura.Name} ({saveTypeName} {saveResult.Total} vs DC {aura.SaveDC})."));
-                if (aura.GrantsImmunityOnSave)
+                if (aura.GrantsImmunityOnSave && !aura.ImmuneAfterAnySave)
                 {
                     AIService.GrantAuraSaveImmunity(candidate, bearer, aura.Name);
                     CombatUI?.ShowCombatLog(CombatLogHelper.Info("🛡", $"{candidate.Stats.CharacterName} is now immune to {bearerName}'s {aura.Name} for 24 hours."));
@@ -283,12 +293,9 @@ public partial class GameManager
                 continue;
             }
 
-            int duration = aura.DurationDice > 0
-                ? DiceService.Roll(1, aura.DurationDice, AuraDurationContext) // 1d(DurationDice)
-                : aura.DurationRounds;
-            // Through the one condition entry, with the bearer as the source (CORE-017: no lookup by name).
-            ApplyCondition(candidate, conditionType, duration, source: bearer, sourceNameOverride: bearerName,
-                sourceCategory: "Aura", sourceId: aura.Name);
+            int duration = AuraEffectRules.RollDurationRounds(aura, AuraDurationContext); // 1d(DurationDice), else DurationRounds
+            // Through the one applier (the condition entry, with the bearer as the source; CORE-017: no lookup by name).
+            ApplyAuraEffect(bearer, candidate, aura, duration, "Aura");
             CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("🌀", $"{candidate.Stats.CharacterName} succumbs to {aura.Name}! ({saveTypeName} {saveResult.Total} vs DC {aura.SaveDC}) — {aura.Effect} for {duration} round(s)!"));
             affected++;
         }
@@ -299,5 +306,64 @@ public partial class GameManager
             UpdateAllStatsUI();
         }
         return affected > 0;
+    }
+    /// <summary>
+    /// Applies <paramref name="aura"/>'s effect (its effect id, <see cref="AuraEffectType"/>) to <paramref name="target"/>,
+    /// which failed its save against <paramref name="bearer"/>'s aura or gaze, for <paramref name="rounds"/> rounds, and
+    /// returns the log line's text (the turn-start aura keeps its own line). One applier for the aura
+    /// (<see cref="ProcessTurnStartAura"/>, <paramref name="sourceCategory"/> "Aura") and the gaze
+    /// (<see cref="GazeRules.SaveAtTurnStart"/>, "Gaze"), PC or NPC (batch 16 step 12):
+    /// - petrified: <see cref="CharacterController.ApplyPetrification"/>, permanently (the basilisk and the medusa, MM p.24,
+    ///   p.180), the applier of the cockatrice and the gorgon;
+    /// - death: <see cref="SlayByDeathEffect"/> (the bodak, MM p.28);
+    /// - paralyzed: the Paralyzed condition with Helpless, as Hold Person and the paralyzing breath;
+    /// - any other: its condition (<see cref="AuraEffectRules.ConditionFor"/>) through <see cref="ApplyCondition"/>, with
+    ///   the bearer as the source and the aura's name as the source id (confused as the spell, the Unnerved -2 on attack
+    ///   rolls, stunned; and the aura conditions).
+    /// The caller refreshes the stats panels once its pass is over (UpdateAllStatsUI also refreshes the flanked badges).
+    /// </summary>
+    internal string ApplyAuraEffect(CharacterController bearer, CharacterController target, AuraAbilityDefinition aura, int rounds, string sourceCategory)
+    {
+        if (target == null || target.Stats == null || aura == null)
+            return null;
+        string who = target.Stats.CharacterName;
+        string bearerName = bearer != null && bearer.Stats != null ? bearer.Stats.CharacterName : aura.Name;
+        switch (aura.Effect)
+        {
+            case AuraEffectType.Petrified:
+                target.ApplyPetrification(bearer, bearerName, sourceCategory, aura.Name);
+                return $"🗿 {who} is turned to stone!";
+            case AuraEffectType.Death:
+                SlayByDeathEffect(target);
+                return $"💀 {who} dies!";
+            case AuraEffectType.Paralyzed:
+                ApplyCondition(target, CombatConditionType.Paralyzed, rounds, source: bearer, sourceNameOverride: bearerName, sourceCategory: sourceCategory, sourceId: aura.Name);
+                ApplyCondition(target, CombatConditionType.Helpless, rounds, source: bearer, sourceNameOverride: bearerName, sourceCategory: sourceCategory, sourceId: aura.Name);
+                return $"⛓ {who} is paralyzed for {rounds} round(s)!";
+        }
+
+        CombatConditionType condition = AuraEffectRules.ConditionFor(aura.Effect) ?? CombatConditionType.Confused;
+        ApplyCondition(target, condition, rounds, source: bearer, sourceNameOverride: bearerName, sourceCategory: sourceCategory, sourceId: aura.Name);
+        string what = aura.Effect == AuraEffectType.AttackPenalty ? "unnerved: -2 on attack rolls"
+            : aura.Effect == AuraEffectType.Confused && aura.EffectCasterLevel > 0 ? "confused (as the spell, caster level " + aura.EffectCasterLevel + ")"
+            : condition.ToString().ToLowerInvariant();
+        return $"{who} is {what} for {rounds} round(s)!";
+    }
+
+    /// <summary>
+    /// A death effect slays <paramref name="target"/> outright (the bodak's death gaze, MM p.28; batch 16 step 12): its hit
+    /// points drop to -10 (PHB p.145, dead), as a vorpal beheading's and a failed coup de grace's do, and the death runs its
+    /// cleanup (OnDeath, the conditions, a summon's removal). The caller has checked the immunities (undead and constructs,
+    /// death ward); the combat-end check and the stats panels' refresh are the caller's.
+    /// </summary>
+    internal void SlayByDeathEffect(CharacterController target)
+    {
+        if (target == null || target.Stats == null || target.Stats.IsDead)
+            return;
+        target.Stats.CurrentHP = Mathf.Min(target.Stats.CurrentHP, -10);
+        target.SyncHPStateFromCurrentHP(emitLog: false);
+        target.OnDeath();
+        _conditionService?.CleanupOnDeath(target);
+        HandleSummonDeathCleanup(target);
     }
 }

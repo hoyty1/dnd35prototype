@@ -8,10 +8,11 @@ using UnityEngine;
 /// Two routines hold the rules work of a turn start, the same for a PC and an NPC:
 /// - <see cref="BeginCombatantTurn"/> runs once per turn from <c>OnTurnStarted</c>, before the turn routine's turn-skip
 ///   gate (<c>ShouldSkipTurnDueToHPState</c>), whether or not the creature can act: the ongoing effects, the cooldowns,
-///   the per-turn resets and the turn-start combat-end check (decision D3).
+///   the per-turn resets, the creature's saves against the gazes it looks at (<see cref="GazeRules.SaveAtTurnStart"/>,
+///   batch 16 step 12, MM p.309; CRE-326) and the turn-start combat-end check (decision D3).
 /// - <see cref="BeginActingTurn"/> runs after the gate, only for a creature that acts: the perception check
-///   (<see cref="PerceptionRules.ProcessTurnStart"/>, batch 12 step 8), the Turn Undead proximity check, the bearer's
-///   aura (<see cref="ProcessTurnStartAura"/>, batch 13 step 19, D13) and the compulsion pass
+///   (<see cref="PerceptionRules.ProcessTurnStart"/>, batch 12 step 8), the Turn Undead proximity check, the
+///   bearer's aura (<see cref="ProcessTurnStartAura"/>, batch 13 step 19, D13) and the compulsion pass
 ///   (<see cref="TryRunCompulsionTurn"/>, batch 12 step 7), which stores the turn's compulsions on
 ///   <c>CurrentTurnStart</c> for both sides and starts a PC's forced turn.
 ///
@@ -74,7 +75,13 @@ public partial class GameManager
         // skipped turn (DMG p.20, PHB p.232; batch 16 step 6, FallingRules). Nothing for a creature on the ground.
         FallingRules.AtTurnStart(actor);
 
-        // Ongoing damage at the start of the turn can drop the last creature of a side: one check for both sides (CORE-003).
+        // The gazes this creature looks at (MM p.309: each opponent in range saves at the beginning of its turn, whatever it
+        // can do on that turn): PC or NPC, before the skip gate (batch 16 step 12; CRE-326). The gate below then takes the
+        // turn of a creature the gaze petrified, stunned or slew, and a gaze that ends the fight ends it in the check below.
+        if (GazeRules.SaveAtTurnStart(actor, GetAllCharacters(), this))
+            UpdateAllStatsUI();
+
+        // Ongoing damage or a gaze at the start of the turn can drop the last creature of a side: one check for both sides (CORE-003).
         return EvaluateCombatEnd("TurnStart");
     }
 
@@ -87,7 +94,8 @@ public partial class GameManager
     /// AI-053, CRE-039), then the compulsion pass (<see cref="TryRunCompulsionTurn"/>).
     /// Returns true when a compulsion took a PC's turn over as a forced turn, or when the aura ended the combat (the caller
     /// then starts nothing). The PC path calls it once the turn's phase and sub-phase are set; its UI resets (off-hand and
-    /// dual-wield fields, the attack sequence, the logs) stay in <c>StartPCTurn</c>.
+    /// dual-wield fields, the attack sequence, the logs) stay in <c>StartPCTurn</c>. The gaze saves run before the skip
+    /// gate, in <see cref="BeginCombatantTurn"/> (batch 16 step 12; CRE-326).
     /// </summary>
     private bool BeginActingTurn(CharacterController actor)
     {

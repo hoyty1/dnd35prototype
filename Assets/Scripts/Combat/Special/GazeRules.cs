@@ -1,0 +1,340 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+/// <summary>
+/// The effect ids of the auras and gazes (<see cref="AuraEffectType"/>, batch 16 step 12): the condition an effect
+/// applies and its duration. Replaces AIService.AuraEffectToCondition; read by the aura (GameManager.ProcessTurnStartAura),
+/// the gaze rule (<see cref="GazeRules"/>) and the shared applier (GameManager.ApplyAuraEffect). Pure.
+/// </summary>
+public static class AuraEffectRules
+{
+    /// <summary>
+    /// The condition <paramref name="effect"/> applies, or null for an effect that is no condition (death). Fear is
+    /// frightened (the spirit naga's gaze until step 19, CRE-076), the attack penalty the Unnerved condition (MM p.54), and
+    /// Wisdom_Drain, which no creature uses, keeps the old mapping's fallback, confused.
+    /// </summary>
+    public static CombatConditionType? ConditionFor(AuraEffectType effect)
+    {
+        switch (effect)
+        {
+            case AuraEffectType.Confused: return CombatConditionType.Confused;
+            case AuraEffectType.Frightened: return CombatConditionType.Frightened;
+            case AuraEffectType.Sickened: return CombatConditionType.Sickened;
+            case AuraEffectType.Fascinated: return CombatConditionType.Fascinated;
+            case AuraEffectType.Fear: return CombatConditionType.Frightened;
+            case AuraEffectType.Petrified: return CombatConditionType.Petrified;
+            case AuraEffectType.AttackPenalty: return CombatConditionType.Unnerved;
+            case AuraEffectType.Stunned: return CombatConditionType.Stunned;
+            case AuraEffectType.Paralyzed: return CombatConditionType.Paralyzed;
+            case AuraEffectType.Death: return null;
+            default: return CombatConditionType.Confused;
+        }
+    }
+
+    /// <summary>
+    /// The rounds <paramref name="aura"/>'s effect lasts on one creature: confusion as the spell at a caster level, 1 round
+    /// per level (PHB p.212; the umber hulk, MM p.249); else 1d(DurationDice) rolled under <paramref name="diceContext"/>
+    /// when the aura names a die; else the fixed DurationRounds. Petrification and death take no duration.
+    /// </summary>
+    public static int RollDurationRounds(AuraAbilityDefinition aura, string diceContext)
+    {
+        if (aura == null)
+            return 0;
+        if (aura.Effect == AuraEffectType.Confused && aura.EffectCasterLevel > 0)
+            return aura.EffectCasterLevel;
+        return aura.DurationDice > 0 ? DiceService.Roll(1, aura.DurationDice, diceContext) : aura.DurationRounds;
+    }
+
+    /// <summary>The save type of <paramref name="aura"/> (Will or Fortitude).</summary>
+    public static SaveType SaveTypeOf(AuraAbilityDefinition aura)
+        => aura != null && aura.IsWillSave ? SaveType.Will : SaveType.Fortitude;
+
+    /// <summary>
+    /// Why <paramref name="target"/> makes no save against <paramref name="bearer"/>'s aura or gaze <paramref name="aura"/>,
+    /// or null when it saves: the immunities that go with the effect id, the same for an aura
+    /// (GameManager.ProcessTurnStartAura) and a gaze (<see cref="GazeRules.Immunity"/>, which adds only the own-kind test;
+    /// batch 16 step 12 review). In order: the Hit Dice cap (only creatures of fewer Hit Dice); no Constitution score
+    /// against a Fortitude save (MM p.312); the mind-affecting immunity for a mind-affecting effect (PHB p.309); the death
+    /// immunity of undead and constructs and death ward against a death effect (MM p.307, p.317; PHB p.217); the stun and
+    /// paralysis immunities of the type traits (construct, elemental, ooze, plant, undead; dragons against paralysis, MM
+    /// p.70); and the 24-hour immunity after a save where the entry grants one (the aura ledger, kept for the encounter).
+    /// Pure.
+    /// </summary>
+    public static string Immunity(CharacterController target, CharacterController bearer, AuraAbilityDefinition aura)
+    {
+        if (target == null || target.Stats == null || aura == null)
+            return "no effect";
+        CharacterStats s = target.Stats;
+        if (aura.HdCap > 0 && s.GetHitDice() >= aura.HdCap)
+            return s.GetHitDice() + " HD: only creatures of fewer than " + aura.HdCap + " HD are affected";
+        if (!aura.IsWillSave && !s.HasConstitution())
+            return "no Constitution score: immune to effects that require a Fortitude save (MM p.312)";
+        if (aura.IsMindAffecting && SpellUtilities.IsImmuneToMindAffecting(target))
+            return "immune to mind-affecting effects (PHB p.309)";
+
+        string type = s.CreatureType ?? string.Empty;
+        switch (aura.Effect)
+        {
+            case AuraEffectType.Death:
+                if (IsType(type, "Undead") || IsType(type, "Construct"))
+                    return type.ToLowerInvariant() + " traits: immune to death effects (MM p.307, p.317)";
+                if (s.DeathWardActive)
+                    return "death ward: immune to death effects (PHB p.217)";
+                break;
+            case AuraEffectType.Stunned:
+                if (ImmuneToStunAndParalysisByType(type))
+                    return type.ToLowerInvariant() + " traits: immune to stunning (MM p.307-317)";
+                break;
+            case AuraEffectType.Paralyzed:
+                if (ImmuneToStunAndParalysisByType(type))
+                    return type.ToLowerInvariant() + " traits: immune to paralysis (MM p.307-317)";
+                if (IsType(type, "Dragon"))
+                    return "dragons are immune to paralysis (MM p.70)";
+                break;
+        }
+
+        if ((aura.GrantsImmunityOnSave || aura.ImmuneAfterAnySave) && AIService.HasAuraSaveImmunity(target, bearer, aura.Name))
+            return "immune to this creature's " + aura.Name + " for 24 hours";
+        return null;
+    }
+
+    internal static bool IsType(string type, string name)
+        => string.Equals((type ?? string.Empty).Trim(), name, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The types whose traits give immunity to stunning and paralysis (MM p.307 construct, p.309 elemental, p.313 ooze and plant, p.317 undead).</summary>
+    private static bool ImmuneToStunAndParalysisByType(string type)
+        => IsType(type, "Construct") || IsType(type, "Elemental") || IsType(type, "Ooze") || IsType(type, "Plant") || IsType(type, "Undead");
+}
+
+/// <summary>
+/// The gaze rule (MM p.309-310; batch 16 step 12, docs/designs/mm_specials_batch16.md R7 and DR5; CRE-076, CRE-112,
+/// CRE-174, CRE-220, CRE-147's gaze part). A gaze is an <see cref="AuraAbilityDefinition"/> with
+/// <see cref="AuraAbilityDefinition.IsGaze"/>; its bearer's turn start no longer fires it
+/// (GameManager.ProcessTurnStartAura skips it). Instead, at the start of each creature's turn, whether or not it can act
+/// (GameManager.BeginCombatantTurn, before the turn-skip gate and the IsControllable fork, so PCs and NPCs alike; MM
+/// p.309: every opponent in range saves at the beginning of its turn, CRE-326), the creature saves against every gaze it
+/// is looking at (<see cref="SaveAtTurnStart"/>):
+/// <list type="bullet">
+/// <item>looking (<see cref="LookingTest"/>): the gazer is in the fight (a dead, unconscious, asleep or petrified gazer's
+/// eyes are shut), the looker is in the fight, within the gaze's range of the gazer's space (the 3D creature distance),
+/// can see (not blinded, DMG p.300; not a creature immune to gaze attacks, the grimlock MM p.140, the destrachan MM p.49
+/// and the blind oozes MM p.313), perceives the gazer (<see cref="CharacterController.CanVisuallyPerceive"/>: not invisible to it, not hidden
+/// by fog or darkness) and has line of effect between their spaces (<see cref="AoESystem.HasLineOfEffectToSpace"/>);</item>
+/// <item>immune (<see cref="Immunity"/>): its own kind (the same base creature id, MM p.310, DR5), then the immunities
+/// every aura and gaze share (<see cref="AuraEffectRules.Immunity"/>: the Hit Dice cap, no Constitution score against a
+/// Fortitude save, MM p.312, the mind-affecting immunity, the death, stun and paralysis immunities of the type traits and
+/// death ward, and a 24-hour immunity after a save where the entry grants one);</item>
+/// <item>the gazer's allies count as averting their eyes (MM p.310): each round, 50% of the time they need no save
+/// (delegated RAW reading DR5: rolled each round);</item>
+/// <item>the save goes through the one save roll (SpellSaveResolver.RollSave, SaveRollRules), and a failure applies the
+/// gaze's effect (GameManager.ApplyAuraEffect: petrified, confused as the spell at the caster level, the Unnerved -2 on
+/// attack rolls, stunned, death).</item>
+/// </list>
+/// Every save is marked (<see cref="SpecialTrace.GazeSave"/>, with the looking test's result and the save; an ally that
+/// averts, <see cref="SpecialTrace.GazeAvert"/>) and logged. The averted and shut-eyes stances of opponents and the
+/// active gaze are step 13 (CRE-076). Line of effect is tested on the grid's flat squares (a flier above a low wall is
+/// still behind it; the walls' heights are not read here: GRID-037).
+/// </summary>
+public static class GazeRules
+{
+    /// <summary>The dice context of a looker's save against a gaze (SaveRollRules; a test can force it by this label).</summary>
+    public const string SaveDiceContext = "Gaze save";
+
+    /// <summary>The dice context of an ally's d% to avert its eyes (DiceService; a test can force it by this label).</summary>
+    public const string AvertDiceContext = "Gaze avert";
+
+    /// <summary>The dice context of a gaze effect's random duration (DiceService).</summary>
+    public const string DurationDiceContext = "Gaze duration";
+
+    /// <summary>The source category a gaze's condition records (ConditionService).</summary>
+    public const string SourceCategory = "Gaze";
+
+    /// <summary>The chance in percent that a gazer's ally needs no save this round (MM p.310).</summary>
+    public const int AllyAvertChancePercent = 50;
+
+    /// <summary>The looking test's answer and why (for the trace and the tests).</summary>
+    public struct Look
+    {
+        public bool Looking;
+        public string Reason;
+
+        public static Look No(string reason) => new Look { Looking = false, Reason = reason };
+        public static Look Yes(string reason) => new Look { Looking = true, Reason = reason };
+    }
+
+    /// <summary><paramref name="c"/>'s gaze, or null when it has none.</summary>
+    public static AuraAbilityDefinition GazeOf(CharacterController c)
+    {
+        if (c == null || !c.HasAuraAbility)
+            return null;
+        AuraAbilityDefinition aura = c.GetAuraAbilityDefinition();
+        return aura != null && aura.IsGaze ? aura : null;
+    }
+
+    /// <summary>The creature's kind for the own-kind immunity: its base creature id (CharacterStats.BaseCreatureId), or null.</summary>
+    public static string KindOf(CharacterController c)
+    {
+        if (c == null || c.Stats == null)
+            return null;
+        return !string.IsNullOrEmpty(c.Stats.BaseCreatureId) ? c.Stats.BaseCreatureId : null;
+    }
+
+    /// <summary>Whether <paramref name="a"/> and <paramref name="b"/> are creatures of the same kind (DR5: the same base creature id).</summary>
+    public static bool SameKind(CharacterController a, CharacterController b)
+    {
+        string ka = KindOf(a), kb = KindOf(b);
+        return ka != null && kb != null && string.Equals(ka, kb, StringComparison.Ordinal);
+    }
+
+    /// <summary>Whether <paramref name="looker"/> is looking at <paramref name="gazer"/>'s gaze now (<see cref="LookingTest"/>).</summary>
+    public static bool IsLooking(CharacterController looker, CharacterController gazer) => LookingTest(looker, gazer).Looking;
+
+    /// <summary>
+    /// Whether <paramref name="looker"/> meets <paramref name="gazer"/>'s gaze now, and why (see the class summary). Pure:
+    /// rolls nothing.
+    /// </summary>
+    public static Look LookingTest(CharacterController looker, CharacterController gazer)
+    {
+        AuraAbilityDefinition gaze = GazeOf(gazer);
+        if (gaze == null)
+            return Look.No("no gaze");
+        if (looker == null || looker.Stats == null)
+            return Look.No("no looker");
+        if (looker == gazer)
+            return Look.No("its own gaze");
+        if (CombatEndRules.IsOutOfFight(gazer))
+            return Look.No("the gazer is out of the fight");
+        if (CombatEndRules.IsOutOfFight(looker))
+            return Look.No("out of the fight");
+
+        int rangeSquares = Mathf.Max(1, gaze.RangeFeet / 5);
+        int distance = gazer.GetMinimumDistanceToTarget(looker, chebyshev: false);
+        if (distance > rangeSquares)
+            return Look.No("out of range (" + distance + " sq > " + rangeSquares + ")");
+
+        if (IsSightless(looker))
+            return Look.No("immune to gaze attacks: it does not see (MM p.140, p.313)");
+        if (looker.HasCondition(CombatConditionType.Blinded))
+            return Look.No("blinded: safe from gaze attacks (MM p.310)");
+        if (!looker.CanVisuallyPerceive(gazer))
+            return Look.No("cannot see the gazer");
+        if (!AoESystem.HasLineOfEffectToSpace(gazer.GridPosition, Mathf.Max(1, gazer.GetCurrentSpaceSquares()),
+                looker.GridPosition, Mathf.Max(1, looker.GetCurrentSpaceSquares())))
+            return Look.No("no line of effect");
+
+        return Look.Yes("looking (" + distance + " sq, line of effect)");
+    }
+
+    /// <summary>
+    /// A creature that cannot meet a gaze at all: one immune to gaze attacks by its entry (CreatureImmunities.immuneToGaze:
+    /// the grimlock, MM p.140, and the destrachan, MM p.49), one tagged blind (<see cref="MirrorImageRules.SightlessTag"/>,
+    /// the same two, so the two markers cannot drift apart) or an ooze, blind by its type (MM p.313).
+    /// </summary>
+    public static bool IsSightless(CharacterController c)
+    {
+        if (c == null || c.Stats == null)
+            return false;
+        if (c.Stats.Immunities != null && c.Stats.Immunities.immuneToGaze)
+            return true;
+        if (c.Stats.HasCreatureTag(MirrorImageRules.SightlessTag))
+            return true;
+        return AuraEffectRules.IsType(c.Stats.CreatureType, "Ooze");
+    }
+
+    /// <summary>
+    /// Why <paramref name="looker"/>, looking at <paramref name="gazer"/>'s gaze <paramref name="gaze"/>, makes no save
+    /// (see the class summary), or null when it saves: its own kind (MM p.310), then the immunities every aura and gaze
+    /// share (<see cref="AuraEffectRules.Immunity"/>). Pure.
+    /// </summary>
+    public static string Immunity(CharacterController looker, CharacterController gazer, AuraAbilityDefinition gaze)
+    {
+        if (looker == null || looker.Stats == null || gaze == null)
+            return "no effect";
+        if (gaze.OwnKindImmune && SameKind(looker, gazer))
+            return "immune to the gaze of its own kind (MM p.310)";
+        return AuraEffectRules.Immunity(looker, gazer, gaze);
+    }
+
+    /// <summary>
+    /// The gaze saves of <paramref name="looker"/> at the start of its turn, whether or not it can act (MM p.309: each
+    /// opponent in range saves at the beginning of its turn; see the class summary): for each gazer among
+    /// <paramref name="all"/> that it is looking at and not immune to, an ally of the gazer first rolls its 50% to avert its
+    /// eyes, then the creature saves; a failure applies the gaze's effect. The same for every creature, PC or NPC. Returns
+    /// true when any effect was applied (the caller refreshes the panels; the turn-skip gate that follows takes the turn of
+    /// a creature the gaze petrified, stunned or slew).
+    /// </summary>
+    public static bool SaveAtTurnStart(CharacterController looker, IList<CharacterController> all, GameManager gm)
+    {
+        if (looker == null || looker.Stats == null || all == null || gm == null || gm.CurrentPhase == GameManager.TurnPhase.CombatOver)
+            return false;
+
+        bool affected = false;
+        for (int i = 0; i < all.Count; i++)
+        {
+            CharacterController gazer = all[i];
+            AuraAbilityDefinition gaze = GazeOf(gazer);
+            if (gaze == null || gazer == looker)
+                continue;
+            if (CombatEndRules.IsOutOfFight(looker) || gm.CurrentPhase == GameManager.TurnPhase.CombatOver)
+                break;
+
+            string lookerName = looker.Stats.CharacterName;
+            string gazerName = gazer.Stats != null ? gazer.Stats.CharacterName : "a creature";
+            Look look = LookingTest(looker, gazer);
+            if (!look.Looking)
+            {
+                Debug.Log($"[Gaze] {lookerName} vs {gazerName}'s {gaze.Name}: no save, {look.Reason}");
+                continue;
+            }
+
+            string immune = Immunity(looker, gazer, gaze);
+            if (immune != null)
+            {
+                Debug.Log($"[Gaze] {lookerName} vs {gazerName}'s {gaze.Name}: no save, {immune}");
+                continue;
+            }
+
+            // The gazer's allies count as averting their eyes: 50% of the time no save this round (MM p.310, DR5).
+            bool ally = !TeamUtility.IsEnemy(gazer, looker);
+            if (ally)
+            {
+                int d = DiceService.Roll(1, 100, AvertDiceContext);
+                if (d <= AllyAvertChancePercent)
+                {
+                    if (ScenarioHooks.Special != null)
+                        SpecialTrace.Mark(SpecialTrace.GazeAvert, looker, gazerName + "|" + gaze.Name + "|ally|d% " + d);
+                    gm.CombatUI?.ShowCombatLog(CombatLogHelper.Info("👁", $"{lookerName} keeps its eyes from its ally {gazerName}'s {gaze.Name} (d% {d}): no save this round."));
+                    continue;
+                }
+            }
+
+            SaveType saveType = AuraEffectRules.SaveTypeOf(gaze);
+            CombatConditionType? condition = AuraEffectRules.ConditionFor(gaze.Effect);
+            SaveContext ctx = AIService.AuraSaveContext(gaze, condition ?? CombatConditionType.Confused, gazer);
+            SaveResult save = SpellSaveResolver.RollSave(looker, saveType, gaze.SaveDC, ctx, SaveDiceContext);
+            string roll = $"{save.TypeName} {save.Roll}+{save.Modifier}={save.Total} vs DC {gaze.SaveDC}{save.NaturalSuffix}";
+            if (ScenarioHooks.Special != null)
+                SpecialTrace.Mark(SpecialTrace.GazeSave, looker, gazerName + "|" + gaze.Name + "|" + look.Reason
+                    + (ally ? "|ally, did not avert" : "|opponent") + "|" + roll + "|" + (save.Saved ? "saved" : "failed"));
+
+            if (gaze.ImmuneAfterAnySave || (gaze.GrantsImmunityOnSave && save.Saved))
+                AIService.GrantAuraSaveImmunity(looker, gazer, gaze.Name);
+
+            if (save.Saved)
+            {
+                gm.CombatUI?.ShowCombatLog(CombatLogHelper.Success("👁", $"{lookerName} meets {gazerName}'s {gaze.Name} and resists ({roll})."));
+                continue;
+            }
+
+            int rounds = AuraEffectRules.RollDurationRounds(gaze, DurationDiceContext);
+            gm.CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("👁", $"{lookerName} meets {gazerName}'s {gaze.Name} and fails its save ({roll})!"));
+            string what = gm.ApplyAuraEffect(gazer, looker, gaze, rounds, SourceCategory);
+            if (!string.IsNullOrEmpty(what))
+                gm.CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("👁", "  " + what));
+            affected = true;
+        }
+        return affected;
+    }
+
+}

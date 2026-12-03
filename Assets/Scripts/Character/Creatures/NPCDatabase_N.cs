@@ -106,7 +106,9 @@ public static partial class NPCDatabase
                 Range = 30,
                 EffectType = AuraEffectType.Fear,
                 SaveDC = 17,
-                SaveType = SavingThrowType.Will
+                SaveType = SavingThrowType.Will,
+                // A gaze (MM p.309; batch 16 step 12); its effect (charm person, Will DC 19, MM p.193) is step 19's (CRE-076).
+                IsGaze = true
             },
             CreatureTags = new List<string> { "Aberration", "Darkvision60", "MM35" },
             Feats = new List<string> { "Ability Focus (charming gaze)", "Alertness", "Combat Casting", "Eschew Materials", "Lightning Reflexes" },

@@ -68,5 +68,8 @@ public enum CombatConditionType
     Suggested,
 
     // A mephit's tormenting breath: -4 AC and -2 on attack rolls for 3 rounds (MM p.181-184; batch 16 step 10)
-    Tormented
+    Tormented,
+
+    // A chain devil's unnerving gaze: -2 on attack rolls for 1d3 rounds (MM p.54; batch 16 step 12)
+    Unnerved
 }

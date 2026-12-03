@@ -402,7 +402,15 @@ public class EngulfDefinition
     }
 }
 
-public enum AuraEffectType { Sickened, Frightened, Fascinated, Confused, Wisdom_Drain, Petrified, Fear }
+/// <summary>
+/// The effect of an aura or a gaze on a creature that fails its save, the effect id (batch 16 step 12; read through
+/// <see cref="AuraEffectRules"/>, which replaced AIService.AuraEffectToCondition): a condition for the first seven, and
+/// for the gazes of the levels 1-8 tables (MM p.309) a -2 penalty on attack rolls (the chain devil, MM p.54: the Unnerved
+/// condition), a stun (the gauth, MM p.26), death (the bodak, MM p.28, a death effect) and paralysis. Confused with
+/// <see cref="AuraAbilityDefinition.EffectCasterLevel"/> is confusion as the spell at that caster level (the umber hulk,
+/// MM p.249: 1 round per level, PHB p.212). New values go at the end.
+/// </summary>
+public enum AuraEffectType { Sickened, Frightened, Fascinated, Confused, Wisdom_Drain, Petrified, Fear, AttackPenalty, Stunned, Death, Paralyzed }
 
 /// <summary>
 /// Saving throw type for creature ability definitions (maps to D&D 3.5e save categories).
@@ -461,6 +469,40 @@ public class AuraAbilityDefinition
 
     /// <summary>A charm effect (the harpy's song): Inspire Courage's morale bonus applies (PHB p.29).</summary>
     public bool IsCharm = false;
+
+    /// <summary>
+    /// A gaze attack (MM p.309-310; batch 16 step 12, CRE-076): it is not fired by its bearer's turn start
+    /// (<c>GameManager.ProcessTurnStartAura</c> skips it); each creature in range that looks at the gazer saves at the
+    /// start of its own turn (<see cref="GazeRules.SaveAtTurnStart"/>), the gazer's allies after their 50% chance to avert
+    /// their eyes.
+    /// </summary>
+    public bool IsGaze = false;
+
+    /// <summary>
+    /// A creature of the bearer's own kind (the same base creature id, <see cref="CharacterStats.BaseCreatureId"/>) is
+    /// immune (MM p.310: a creature is immune to the gaze of others of its kind unless otherwise noted; delegated RAW
+    /// reading DR5). Read by the gaze rule only; true by default, as the MM's default.
+    /// </summary>
+    public bool OwnKindImmune = true;
+
+    /// <summary>
+    /// Only creatures with fewer Hit Dice than this are affected (0: no cap), e.g. the lich's fear aura (MM p.167, fewer
+    /// than 5 HD). Read by the gaze rule and <c>ProcessTurnStartAura</c> (batch 16 step 12; no in-scope creature sets it yet).
+    /// </summary>
+    public int HdCap = 0;
+
+    /// <summary>
+    /// A creature that rolls a save against the effect, whether or not it succeeds, is immune to this bearer's effect for
+    /// 24 hours (the mummy's despair, MM p.190; the encounter, as every aura immunity). Read by the gaze rule and
+    /// <c>ProcessTurnStartAura</c> (batch 16 step 12; no in-scope creature sets it yet).
+    /// </summary>
+    public bool ImmuneAfterAnySave = false;
+
+    /// <summary>
+    /// The caster level of an effect that works "as the spell" (0: none): Confused with a caster level is confusion as the
+    /// spell, 1 round per level (the umber hulk's gaze, caster level 8, MM p.249; PHB p.212).
+    /// </summary>
+    public int EffectCasterLevel = 0;
 
     /// <summary>Alias for RangeFeet — allows initializer shorthand.</summary>
     public int Range { get { return RangeFeet; } set { RangeFeet = value; } }
@@ -610,6 +652,16 @@ public enum BeheadingResult
 public class NPCDefinition
 {
     public string Id;
+
+    /// <summary>
+    /// The base creature's id when <see cref="Id"/> is a spawn's own id (DungeonEncounterSpawner registers each spawn as
+    /// "spawn_&lt;id&gt;_&lt;n&gt;"); null or empty means <see cref="Id"/> is the base id. Identity, like <see cref="Id"/>: the
+    /// in-place templates keep the target's own (their CopyDefinitionFields preserve the identity fields); <see cref="Clone"/>'s
+    /// member copy carries it. Written to <see cref="CharacterStats.BaseCreatureId"/>, the "own kind" of the gaze rule (MM
+    /// p.310, DR5; batch 16 step 12).
+    /// </summary>
+    public string BaseCreatureId;
+
     public string Name;
     public string Description;
 

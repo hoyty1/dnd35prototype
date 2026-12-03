@@ -25,10 +25,17 @@ public sealed class CreatureImmunities
     public bool immuneToSneakAttack;
     public bool immuneToWeaponDamage;
 
+    /// <summary>
+    /// Immune to gaze attacks (MM p.309-310): a creature with no sight to meet a gaze, as the grimlock (MM p.140: immune to
+    /// gaze attacks, visual effects, illusions and other attacks that rely on sight). Read by GazeRules (batch 16 step 12).
+    /// </summary>
+    public bool immuneToGaze;
+
     // PascalCase aliases for object initializer convenience
     public bool ImmuneToPoison { get { return immuneToPoison; } set { immuneToPoison = value; } }
     public bool ImmuneToMindAffecting { get { return immuneToMindAffecting; } set { immuneToMindAffecting = value; } }
     public bool ImmuneToCriticalHits { get { return immuneToCriticalHits; } set { immuneToCriticalHits = value; } }
+    public bool ImmuneToGaze { get { return immuneToGaze; } set { immuneToGaze = value; } }
 
     public bool IsImmuneTo(DamageType damageType)
     {
@@ -94,6 +101,7 @@ public sealed class CreatureImmunities
         immuneToCriticalHits |= other.immuneToCriticalHits;
         immuneToSneakAttack |= other.immuneToSneakAttack;
         immuneToWeaponDamage |= other.immuneToWeaponDamage;
+        immuneToGaze |= other.immuneToGaze;
     }
 
     public CreatureImmunities Clone()
@@ -113,7 +121,8 @@ public sealed class CreatureImmunities
             immuneToMindAffecting = immuneToMindAffecting,
             immuneToCriticalHits = immuneToCriticalHits,
             immuneToSneakAttack = immuneToSneakAttack,
-            immuneToWeaponDamage = immuneToWeaponDamage
+            immuneToWeaponDamage = immuneToWeaponDamage,
+            immuneToGaze = immuneToGaze
         };
     }
 
@@ -134,6 +143,7 @@ public sealed class CreatureImmunities
         if (immuneToCriticalHits) yield return "Immunity to critical hits";
         if (immuneToSneakAttack) yield return "Immunity to sneak attack";
         if (immuneToWeaponDamage) yield return "Immunity to weapon damage";
+        if (immuneToGaze) yield return "Immunity to gaze attacks";
     }
 }
 

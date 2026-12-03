@@ -1086,6 +1086,7 @@ public static partial class NPCDatabase
             BaseHitDieHP = 11,
             BAB = 2,
             HasScent = true,
+            Immunities = new CreatureImmunities { immuneToGaze = true }, // MM p.140: immune to gaze attacks (GazeRules, batch 16 step 12)
             NaturalAttacks = new List<NaturalAttackDefinition>(),
             CreatureTags = new List<string> { "Monstrous Humanoid", "Blindsight40", "Sightless", "MM35" }, // blind (MM p.140): Mirror Image cannot fool it (MirrorImageRules.SightlessTag)
             Feats = new List<string> { "Alertness", "Track" },
@@ -1176,7 +1177,19 @@ public static partial class NPCDatabase
             },
             CreatureTags = new List<string> { "Aberration", "MM35" },
             Feats = new List<string> { "Alertness", "Flyby Attack", "Iron Will" },
-            SpecialAbilities = new List<string> { "Eye Rays (Su): 6 eye stalks—sleep, inflict moderate wounds, dispel magic, scorching ray, paralysis, exhaustion", "Stunning Gaze (Su): 30 ft, DC 16 Will or stunned 1 round", "All-Around Vision: +4 Spot, cannot be flanked", "Fly 20 ft (good)", "Darkvision 60 ft." },
+            // Stunning Gaze (Su): stun 1 round, 30 ft., Will DC 14 negates (MM p.26; batch 16 step 12, CRE-147's gaze part):
+            // each creature that looks at the gauth saves at the start of its own turn (GazeRules, MM p.309).
+            AuraAbility = new AuraAbilityDefinition
+            {
+                Name = "Stunning Gaze",
+                SaveDC = 14,
+                IsWillSave = true,
+                RangeFeet = 30,
+                Effect = AuraEffectType.Stunned,
+                DurationRounds = 1,
+                IsGaze = true
+            },
+            SpecialAbilities = new List<string> { "Eye Rays (Su): 6 eye stalks—sleep, inflict moderate wounds, dispel magic, scorching ray, paralysis, exhaustion", "Stunning Gaze (Su): 30 ft, DC 14 Will or stunned 1 round", "All-Around Vision: +4 Spot, cannot be flanked", "Fly 20 ft (good)", "Darkvision 60 ft." },
             AIBehavior = NPCAIBehavior.Ranged,
             AIProfileArchetype = NPCAIProfileArchetype.None,
             SpriteColor = new Color(0.6f, 0.5f, 0.65f, 1f),

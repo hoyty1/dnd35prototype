@@ -106,12 +106,14 @@ public class AIService : MonoBehaviour
     /// charm gets Inspire Courage's bonus; a sonic aura (a harpy's song, a gibbering mouther's gibbering) can be met with
     /// a bard's countersong (PHB p.29; BardicMusicRules.ApplyCountersong, CHR-026).
     /// </summary>
-    public static SaveContext AuraSaveContext(AuraAbilityDefinition aura, CombatConditionType conditionType)
+    public static SaveContext AuraSaveContext(AuraAbilityDefinition aura, CombatConditionType conditionType, CharacterController source = null)
     {
         if (aura == null)
             return SaveContext.None;
+        // The bearer (an aura's bearer or a gaze's gazer, batch 16 step 12) as the source: the bonuses that depend on the
+        // creature that made the effect apply (an alignment ward, PHB p.266).
         return new SaveContext(enchantment: aura.IsEnchantment || aura.IsCharm, fear: conditionType == CombatConditionType.Frightened,
-            label: aura.Name, charm: aura.IsCharm, sonicOrLanguageDependent: aura.IsSonic);
+            label: aura.Name, charm: aura.IsCharm, sonicOrLanguageDependent: aura.IsSonic, sourceCaster: source);
     }
 
     /// <summary>
@@ -6413,7 +6415,8 @@ public class AIService : MonoBehaviour
     }
 
     // ── Aura Save Immunity Tracking ──
-    // Per MM rules (e.g., Gibbering, MM p.126): successful save = 24-hour immunity (GameManager.ProcessTurnStartAura).
+    // Per MM rules (e.g., Gibbering, MM p.126): successful save = 24-hour immunity (GameManager.ProcessTurnStartAura, and
+    // the gaze rule, GazeRules.SaveAtTurnStart, since batch 16 step 12).
     // Frightful presence keeps its own ledger (FrightfulPresenceLedger, batch 13 step 19).
     // Key format: "AuraImmunity_{targetInstanceId}_{sourceInstanceId}_{auraName}"
     // We track this as a simple HashSet since combat encounters don't last 24 hours;
@@ -6462,23 +6465,6 @@ public class AIService : MonoBehaviour
             string[] parts = key.Split('_');
             return parts.Length >= 3 && (parts[1] == id || parts[2] == id);
         });
-    }
-
-    /// <summary>
-    /// Map an AuraEffectType to the corresponding CombatConditionType.
-    /// </summary>
-    internal static CombatConditionType AuraEffectToCondition(AuraEffectType effect)
-    {
-        return effect switch
-        {
-            AuraEffectType.Confused    => CombatConditionType.Confused,
-            AuraEffectType.Frightened  => CombatConditionType.Frightened,
-            AuraEffectType.Sickened    => CombatConditionType.Sickened,
-            AuraEffectType.Fascinated  => CombatConditionType.Fascinated,
-            AuraEffectType.Fear        => CombatConditionType.Frightened,
-            AuraEffectType.Petrified   => CombatConditionType.Petrified,
-            _                          => CombatConditionType.Confused,
-        };
     }
 
     /// <summary>The d20 context of a monster's ranged special attack roll (the scenario harness forces it by this label).</summary>

@@ -11,9 +11,9 @@ using System;
 /// <c>ScenarioHooks.Special != null</c> before building a detail string. Rules code never reads anything back.
 /// The marks are outside the hashed trace, so adding one moves no scenario hash.
 /// <para>
-/// No rules code marks anything yet: batch 16 step 1 only defines the channel. Each later step adds the marks of the
-/// ability it builds (breath: steps 10-11; gaze: 12-13; stench: 14; spell-like abilities: 15-17; auras: 18; flight,
-/// elevation, falling and Flyby Attack: steps 2-8).
+/// Batch 16 step 1 defined the channel; each later step adds the marks of the ability it builds (breath: steps 10-11;
+/// gaze: 12-13, the saves and the allies' averted eyes since step 12, GazeRules.SaveAtTurnStart; stench: 14; spell-like
+/// abilities: 15-17; auras: 18; flight, elevation, falling and Flyby Attack: steps 2-8).
 /// </para>
 /// </summary>
 public static class SpecialTrace
@@ -26,7 +26,7 @@ public static class SpecialTrace
     public const string BreathEffect = "breath-effect";
     /// <summary>A save against a gaze was rolled: the creature that saved (the looker).</summary>
     public const string GazeSave = "gaze-save";
-    /// <summary>A gaze save was not needed because the looker averted or shut its eyes: the looker.</summary>
+    /// <summary>A gaze save was not needed because the looker averted or shut its eyes (a gazer's ally's 50%, MM p.310): the looker.</summary>
     public const string GazeAvert = "gaze-avert";
     /// <summary>A save against a stench was rolled: the creature that saved.</summary>
     public const string StenchSave = "stench-save";
