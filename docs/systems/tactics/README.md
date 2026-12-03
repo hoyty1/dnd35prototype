@@ -243,7 +243,7 @@ The order is frequency (creatures or entries affected) × AI value × size of th
 | 9 | Poison and disease riders: missing poison ids (Dex poisons, 14), swarm poison (real-time secondary timing fixed 2026-11-24, CMB-007; the ingested secondary delay at the RAW 10 rounds since 2026-11-25, CMB-307) | 25+14+5 | Med | Med | CRE-014 |
 | 10 | Fast healing as its own field (not regeneration) | 22 | Low (AI: n/a) | Med | CRE-017 |
 | 11 | Smite (template and paladin): one executor; target alignment; the summon-AI formula (done 2026-10-14: `SmiteRules`, CHR-020, CMB-021, AI-056) | 22+8+11+4+3 | Med | Med | - |
-| 12 | Breath weapons: action cost, saves, recharge, mephits, metallic secondaries | 19 (+2 secondary) | High | Med | AI-008, CRE-017 (AI-040 fixed in batch 13 step 18) |
+| 12 | Breath weapons: action cost, saves, recharge, mephits, metallic secondaries | 19 (+2 secondary) | High | Med | CRE-017 (AI-040 fixed in batch 13 step 18; AI-033 and AI-008 in batch 16 step 11) |
 | 13 | Senses for fair sight: scent (47, partial), tremorsense 15, blindsense 6, blindsight 5, all-around vision 5 | 78 | Med (knowledge increment 2) | High | AI-051 |
 | 14 | Template defences: SR HD+5 at all HD; DR bypass combos; energy riders on natural attacks (data-only); trample | 14+53+4+2 | Low | Med | CRE-008, CRE-018, CRE-037 |
 | 15 | Feat modes for NPCs: Power Attack (profile flag unread); Rapid Shot and TWF (the AI chooses them since batch 12 step 18, AI-055 closed; since batch 13 step 6 through the attack entries' interim `AiModeValuation`, which batch 22's evaluator replaces); Cleave; natural attacks plus weapon | many humanoids | Med | Med | AI-026, CMB-077 (Cleave works for NPCs since batch 12 step 15) |

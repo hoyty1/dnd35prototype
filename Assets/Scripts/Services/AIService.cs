@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using DND35.AI;
 using DND35.AI.Profiles;
+using DND35.AI.Valuation;
 using DND35.Magic;
 using UnityEngine;
 using DND35e.Identifiers;
@@ -2230,6 +2231,15 @@ public class AIService : MonoBehaviour
             }
         }
 
+        // A ready breath weapon weighed against the melee (batch 16 step 11, AI-033): every breather breathes when its
+        // breath is worth at least its attacks (TryBreathOptionTurn); its move action follows the breath.
+        var breathTurn = new BreathTurnOutcome();
+        yield return _gameManager.StartCoroutine(TryBreathOptionTurn(npc, target, CombatStyle.Melee, breathTurn));
+        if (breathTurn.TurnDone || CombatEnded() || !npc.CanTakeTurnActions())
+            yield break;
+        if (breathTurn.Breathed && !npc.Actions.HasStandardAction)
+            yield break;
+
         // An overrun is a move through the target's space (PHB p.157; batch 12 step 20, D11), planned before the move and
         // made through the one overrun the PC uses; the attack follows when the standard action is left (an avoided overrun
         // costs none). An AI stopgap (AIProfile.ShouldOverrun) until the batch 13 catalog.
@@ -2369,30 +2379,26 @@ public class AIService : MonoBehaviour
     // ══════════════════════════════════════════════════════════════════
 
     /// <summary>
-    /// Executes a full dragon tactical turn following the priority:
-    /// 1. Cast buff spells (if not in melee)
-    /// 2. Cast attack spells (if not in melee)
-    /// 3. Avoid AoOs
-    /// 4. Prioritize healers/mages (unless closer target)
-    /// 5. Use breath weapon when available to hit most targets
-    /// 6. Full melee attack as last resort
+    /// A breather's three options of a turn (batch 15 step 14, AI-037, for the dragon; every AI breather since batch 16 step
+    /// 11, AI-033): its best spell, its breath, its melee. Was DragonOption.
     /// </summary>
-    /// <summary>The dragon's three options of a turn (batch 15 step 14, AI-037): its best spell, its breath, its melee.</summary>
-    internal enum DragonOption { Spell, Breath, Melee }
+    internal enum BreathOption { Spell, Breath, Melee }
 
     /// <summary>
-    /// The dragon's choice among its options in expected hit points (batch 15 step 14, AI-037 narrowed; AI choice, design
+    /// A breather's choice among its options in expected hit points (batch 15 step 14, AI-037 narrowed, for the dragon;
+    /// generalised by batch 16 step 11 for every AI routine that breathes, AI-033; was ChooseDragonOption; AI choice, design
     /// choice C8, game direction the owner may overrule): the spell only when it is worth more than both the breath and the
     /// melee; else the breath when it is worth something and at least the melee; else the melee (which closes on a foe out
-    /// of reach). A spell, which spends a spell per day, never wins a tie. Pure.
+    /// of reach). A spell, which spends a spell per day, never wins a tie. A routine without the dragon's spell comparison
+    /// passes 0 for the spell. Pure.
     /// </summary>
-    internal static DragonOption ChooseDragonOption(float spellValue, float breathValue, float meleeValue)
+    internal static BreathOption ChooseBreathOption(float spellValue, float breathValue, float meleeValue)
     {
         if (spellValue > 0f && spellValue > breathValue && spellValue > meleeValue)
-            return DragonOption.Spell;
+            return BreathOption.Spell;
         if (breathValue > 0f && breathValue >= meleeValue)
-            return DragonOption.Breath;
-        return DragonOption.Melee;
+            return BreathOption.Breath;
+        return BreathOption.Melee;
     }
 
     private static string FormatValue(float v) => v.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
@@ -2407,28 +2413,130 @@ public class AIService : MonoBehaviour
         => npc != null && npc.Actions != null && !npc.Actions.SingleActionOnly && AiLegal.CanMoveNow(npc, gm);
 
     /// <summary>
-    /// The dragon's breath this turn in expected hit points (batch 15 step 14, AI-037; AI-102), and the plan it would
-    /// carry out: the best breath position (DragonAIProfile.FindBestBreathPosition, a move included) when the dragon can
-    /// make that move and still breathe (<see cref="CanMoveBeforeBreath"/>); otherwise, and whenever the best plan stays
-    /// put, the best aim from the square it stands on (DragonAIProfile.FindBestStandStillBreath, the search the breath
-    /// section fires from), never the moved plan's aim fired from where it stands. Valued by DragonAIProfile.ExpectedBreathDamage at the plan's position and aim.
-    /// 0 and no plan when no aim reaches a foe. An AI estimate, no rule. Pure.
+    /// The trace note of a breath plan's mode: empty for a creature with one breath (the DragonChoice row as before batch
+    /// 16 step 11), else ", mode N (label)".
     /// </summary>
-    internal static float DragonBreathValueThisTurn(GameManager gm, CharacterController npc, DragonAIProfile dragonProfile,
-        List<CharacterController> allCombatants, out DragonAIProfile.BreathPositionCandidate? plan)
+    private static string BreathModeNote(CharacterController npc, int mode)
     {
-        plan = null;
-        if (gm == null || npc == null || dragonProfile == null || allCombatants == null)
-            return 0f;
-        plan = dragonProfile.FindBestBreathPosition(npc, allCombatants, gm);
-        // A plan that stays put, or one whose move it cannot make, is the stand-still search's aim: the aim
-        // EvaluateBreathWeapon fires (FindBestBreathPosition keeps the last of tying stand-still aims, the stand-still search
-        // the first; AI-102 review).
-        if (plan.HasValue && (!plan.Value.RequiresMove || !CanMoveBeforeBreath(gm, npc)))
-            plan = dragonProfile.FindBestStandStillBreath(npc, allCombatants, gm);
-        if (!plan.HasValue)
-            return 0f;
-        return DragonAIProfile.ExpectedBreathDamage(npc, plan.Value.Position, plan.Value.AimTarget, allCombatants, gm);
+        if (npc == null || npc.BreathModeCount <= 1)
+            return string.Empty;
+        BreathWeaponDefinition bw = npc.GetBreathMode(mode);
+        return $", mode {mode} ({(bw != null ? bw.Label() : "?")})";
+    }
+
+    /// <summary>What <see cref="TryBreathOptionTurn"/> did (batch 16 step 11).</summary>
+    internal sealed class BreathTurnOutcome
+    {
+        /// <summary>A use of the breath was spent.</summary>
+        public bool Breathed;
+        /// <summary>The routine stops here: it breathed and ran the move after it, the combat ended, or the creature dropped.</summary>
+        public bool TurnDone;
+    }
+
+    /// <summary>
+    /// The breath option of every AI routine but the Dragon's (batch 16 step 11, AI-033; the Dragon routine weighs its
+    /// spell too, ExecuteDragonTurn): the aggressive and defensive melee routines (the Grappler, Brute and Animal profiles
+    /// run them), the ranged routine and a summoned creature's routine ask it before their melee branch (a summoned
+    /// Dragon-profile creature, the Summon Monster III hell hound, too: a summon never runs ExecuteDragonTurn). Gated first,
+    /// before any path search, by a ready breath (HasBreathWeapon, IsBreathWeaponReady) and the legal set
+    /// (AiLegal.CanUse: the breath entry's CanStart, a standard action and an actor free to act, MM p.69, then the turn's
+    /// compulsion filter). Then it weighs the breath (BreathValue.ThisTurn at BreathThresholds.Default, or a Dragon
+    /// profile's thresholds: every mode, DC2)
+    /// against its best attack this turn (AttackValueThisTurn) with <see cref="ChooseBreathOption"/> (no spell: the
+    /// routine's own cast-first ran before), traced as a BreathChoice row; when the breath wins, moves to the plan's square
+    /// when it can still breathe after the move (CanMoveBeforeBreath, AI-102), breathes the plan's mode at the best aim
+    /// from where it stands (BreathValue.FindBestStandStill) through the catalog's breath entry, and spends its move
+    /// action after the breath (<see cref="UseMoveAfterStandardAction"/>, with <paramref name="styleAfter"/> for a
+    /// creature with no profile). A refused breath spends nothing and the routine goes on. AI choice, design choice C8.
+    /// </summary>
+    internal IEnumerator TryBreathOptionTurn(CharacterController npc, CharacterController focus, CombatStyle styleAfter, BreathTurnOutcome outcome)
+    {
+        if (outcome == null)
+            outcome = new BreathTurnOutcome();
+        if (npc == null || npc.Stats == null || !npc.HasBreathWeapon || !npc.IsBreathWeaponReady)
+            yield break;
+        if (CombatEnded() || !npc.CanTakeTurnActions() || !AiLegal.CanUse(npc, ActionIds.BreathWeapon, _gameManager))
+            yield break;
+
+        List<CharacterController> all = _gameManager.GetAllCharactersForAI();
+        // A Dragon-profile creature reaches this only as a summon (the hell hound, Summon Monster III: a summon takes the
+        // summoned creature's routine, never ExecuteDragonTurn): it keeps its profile's thresholds (batch 16 step 11 review).
+        BreathThresholds limits = npc.aiProfile is DragonAIProfile dragonLimits ? dragonLimits.BreathThresholds : BreathThresholds.Default;
+        BreathPlan? plan;
+        string modeWhy;
+        float breathValue;
+        float meleeValue = 0f;
+        string meleeWhy = "not weighed";
+        using (AiDecisionTimer.Open(AiTimeBucket.Action, npc))
+        {
+            breathValue = BreathValue.ThisTurn(_gameManager, npc, limits, all, out plan, out modeWhy);
+            if (breathValue > 0f)
+                meleeValue = AttackValueThisTurn(_gameManager, npc, all, out meleeWhy, out CharacterController _, out bool _);
+        }
+        BreathOption choice = ChooseBreathOption(0f, breathValue, meleeValue);
+        string why = $"breath {FormatValue(breathValue)}"
+            + (plan.HasValue ? $" ({plan.Value.EnemyHits} foes{BreathModeNote(npc, plan.Value.Mode)})" : " (no aim)")
+            + $" melee {FormatValue(meleeValue)} ({meleeWhy}); {modeWhy}";
+        if (AiDecisionTrace.HasOpenTurn(npc))
+            AiDecisionTrace.Record(npc, "BreathChoice", choice.ToString(), "Melee", breathValue, why);
+        Debug.Log($"[AI][Breath] {npc.Stats.CharacterName} weighs {why}: {choice}");
+        if (choice != BreathOption.Breath || !plan.HasValue)
+            yield break;
+
+        BreathPlan bp = plan.Value;
+        if (bp.RequiresMove && CanMoveBeforeBreath(_gameManager, npc))
+        {
+            var breathMove = new MoveAttempt();
+            yield return _gameManager.StartCoroutine(
+                _gameManager.MoveCharacterAlongComputedPathForAI(MoveRequest.ForAI(npc, bp.Position, _gameManager.GetPlayerMoveSecondsPerStepForAI(), MoveSpend.MoveAction, breathMove)));
+            if (CombatEnded() || !npc.CanTakeTurnActions())
+            {
+                outcome.TurnDone = true; // victory or defeat declared (CORE-011), or dropped while moving (CMB-073)
+                yield break;
+            }
+            if (breathMove.Refused)
+                Debug.Log($"[AI][Breath] {npc.Stats.CharacterName} cannot reach its breath position ({breathMove.Reason}) — breathing from where it stands");
+            else
+            {
+                _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Info("🔥",
+                    $"{npc.Stats.CharacterName} moves into position to use its breath weapon!"));
+                yield return CombatPacing.Wait(0.4f);
+            }
+        }
+
+        BreathPlan? fire = BreathValue.FindBestStandStill(npc, bp.Mode, limits, all, _gameManager);
+        if (!fire.HasValue || fire.Value.AimTarget == null)
+        {
+            Debug.Log($"[AI][Breath] {npc.Stats.CharacterName} has no breath aim from {npc.GridPosition} (mode {bp.Mode}) — the routine goes on");
+            yield break;
+        }
+        // Asked again after the move: an attack of opportunity on the way can leave it disabled (one action, PHB p.145), so
+        // the move spent the breath's standard action; the pick stays inside the legal set (AI-080).
+        if (!AiLegal.CanUse(npc, ActionIds.BreathWeapon, _gameManager))
+        {
+            Debug.Log($"[AI][Breath] {npc.Stats.CharacterName} may no longer breathe after its move — the routine goes on");
+            yield break;
+        }
+        var breathOutcome = new ActionOutcome();
+        yield return _gameManager.StartCoroutine(
+            _gameManager.NPCExecuteBreathWeaponForAI(npc, fire.Value.AimTarget, breathOutcome, bp.Mode));
+        outcome.Breathed = breathOutcome.Performed;
+        if (CombatEnded() || npc.Stats == null || !npc.CanTakeTurnActions())
+        {
+            outcome.TurnDone = true;
+            yield break;
+        }
+        if (!outcome.Breathed)
+        {
+            Debug.Log($"[AI][Breath] {npc.Stats.CharacterName}'s breath was refused ({breathOutcome.Refusal.Reason}) — the routine goes on");
+            yield break;
+        }
+        yield return CombatPacing.Wait(0.8f);
+        if (!KeepsRoutineAfterAbility(npc))
+        {
+            yield return _gameManager.StartCoroutine(UseMoveAfterStandardAction(npc, focus, styleAfter));
+            outcome.TurnDone = true;
+        }
     }
 
     /// <summary>
@@ -2556,6 +2664,12 @@ public class AIService : MonoBehaviour
         return maintain && _gameManager.RunAIActionNow(ActionContext.For(ActionIds.MaintainConcentration, npc, ActorSource.AI)).Performed;
     }
 
+    /// <summary>
+    /// Executes a full dragon tactical turn (the Dragon profile: dragons and the hell hound): it weighs its best spell, its
+    /// breath (every mode, BreathValue.ThisTurn at the profile's thresholds) and its melee in expected hit points
+    /// (<see cref="ChooseBreathOption"/>, traced as a DragonChoice row), then casts, moves to its breath position and
+    /// breathes the chosen mode, or closes and attacks.
+    /// </summary>
     private IEnumerator ExecuteDragonTurn(CharacterController npc, CharacterController target, DragonAIProfile dragonProfile)
     {
         if (npc == null || target == null || target.Stats == null || target.Stats.IsDead)
@@ -2570,30 +2684,26 @@ public class AIService : MonoBehaviour
 
         List<CharacterController> allCombatants = _gameManager.GetAllCharactersForAI();
 
-        // Reset breath weapon decision state
-        dragonProfile.WantsToUseBreathWeapon = false;
-        dragonProfile.BreathWeaponAimTarget = null;
-
-        // ── The comparison (batch 15 step 14, AI-037 narrowed) ──
+        // ── The comparison (batch 15 step 14, AI-037 narrowed; every breath mode since batch 16 step 11, AI-008) ──
         // The dragon weighs its best spell, its breath and its melee in expected hit points, AttackValue's unit (AI choice,
-        // design choice C8): the breath's expected damage over the foes its best aim reaches (DragonAIProfile.
-        // ExpectedBreathDamage, from the position FindBestBreathPosition picks, a move included, or, when it cannot move and
-        // still breathe, at the best aim from where it stands; DragonBreathValueThisTurn, AI-102), the melee's (a full attack
-        // on a foe in reach, else one attack on a foe one move reaches, or a partial charge for a creature limited to a
-        // single action; AttackValueThisTurn) and the best castable spell's score
+        // design choice C8): the breath's value over the foes its best aim reaches, mode by mode (BreathValue.ThisTurn at the
+        // profile's thresholds: from the position FindBestPosition picks, a move included, or, when it cannot move and still
+        // breathe, at the best aim from where it stands, AI-102; damage and DC2's effect weights; the mode worth the most),
+        // the melee's (a full attack on a foe in reach, else one attack on a foe one move reaches, or a partial charge for a
+        // creature limited to a single action; AttackValueThisTurn) and the best castable spell's score
         // (ScoreCastableSpells: expected hit points since batch 15 step 12). It casts only a spell that scores above both
         // others (TryExecuteSpellcastAction's floor), breathes when the breath is worth at least the melee, and otherwise
-        // closes and attacks. This replaced the cast-first guard (IsDragonCastFirstCandidate: only spells of 1st level or
-        // higher, and only an unused buff while the breath was ready or a foe adjacent). The breath entry's start gate
-        // (ready, an actor free to act, and a standard action to spend: MM p.69, p.315; batch 13 step 18, D11, AI-040)
-        // decides whether the breath is an option at all.
-        ActionDefinition breathEntry = ActionCatalog.Get(ActionIds.BreathWeapon);
-        bool breathOpen = npc.HasBreathWeapon && npc.IsBreathWeaponReady
-            && (breathEntry == null || breathEntry.Executor == null || breathEntry.Executor.CanStart(npc).Ok);
-        DragonAIProfile.BreathPositionCandidate? breathPlan = null;
+        // closes and attacks. The breath entry's start gate (ready, an actor free to act, and a standard action to spend:
+        // MM p.69, p.315; batch 13 step 18, D11, AI-040) decides whether the breath is an option at all.
+        // The same gate as every other routine's breath (TryBreathOptionTurn; batch 16 step 11 review): the catalog entry's
+        // start gate and the turn's compulsion filter (AiLegal.CanUse), so a breath the dragon may not take is never weighed.
+        bool breathOpen = npc.HasBreathWeapon && npc.IsBreathWeaponReady && AiLegal.CanUse(npc, ActionIds.BreathWeapon, _gameManager);
+        BreathThresholds breathLimits = dragonProfile.BreathThresholds;
+        BreathPlan? breathPlan = null;
         float breathValue = 0f;
+        string modeWhy = null;
         if (breathOpen)
-            breathValue = DragonBreathValueThisTurn(_gameManager, npc, dragonProfile, allCombatants, out breathPlan);
+            breathValue = BreathValue.ThisTurn(_gameManager, npc, breathLimits, allCombatants, out breathPlan, out modeWhy);
         float meleeValue = AttackValueThisTurn(_gameManager, npc, allCombatants, out string meleeWhy,
             out CharacterController meleeFoe, out bool meleeIsPartialCharge);
         float spellValue = 0f;
@@ -2607,15 +2717,20 @@ public class AIService : MonoBehaviour
                 spellName = scoredSpells[0].Spell.Name;
             }
         }
-        DragonOption dragonChoice = ChooseDragonOption(spellValue, breathValue, meleeValue);
+        BreathOption dragonChoice = ChooseBreathOption(spellValue, breathValue, meleeValue);
         string dragonWhy = $"spell {FormatValue(spellValue)} ({spellName}) breath {FormatValue(breathValue)}"
-            + (breathPlan.HasValue ? $" ({breathPlan.Value.EnemyHits} foes)" : breathOpen ? " (no aim)" : " (not ready)")
+            + (breathPlan.HasValue ? $" ({breathPlan.Value.EnemyHits} foes{BreathModeNote(npc, breathPlan.Value.Mode)})" : breathOpen ? " (no aim)" : " (not ready)")
             + $" melee {FormatValue(meleeValue)} ({meleeWhy})";
         if (AiDecisionTrace.HasOpenTurn(npc))
+        {
             AiDecisionTrace.Record(npc, "DragonChoice", dragonChoice.ToString(), dragonChoice.ToString(), 0f, dragonWhy);
+            if (breathOpen && npc.BreathModeCount > 1)
+                AiDecisionTrace.Record(npc, "BreathMode", breathPlan.HasValue ? "mode " + breathPlan.Value.Mode : "none",
+                    breathPlan.HasValue ? "mode " + breathPlan.Value.Mode : "none", breathValue, modeWhy);
+        }
         Debug.Log($"[AI][Dragon] {npc.Stats.CharacterName} weighs {dragonWhy}: {dragonChoice}");
 
-        if (dragonChoice == DragonOption.Spell)
+        if (dragonChoice == BreathOption.Spell)
         {
             if (TryExecuteSpellcastAction(npc, target, null, Mathf.Max(breathValue, meleeValue)))
             {
@@ -2632,157 +2747,113 @@ public class AIService : MonoBehaviour
 
         // ── Priority 5: Tactical Breath Weapon Positioning ──
         // When breath weapon is available and worth at least the melee, move to the spot that maximizes enemy hits (the
-        // plan weighed above), then fire.
-        if (breathOpen && breathValue > 0f && breathValue >= meleeValue
-            && (breathEntry == null || breathEntry.Executor == null || breathEntry.Executor.CanStart(npc).Ok))
+        // plan weighed above), then fire the plan's mode. A breath worth more than 0 always has a plan (BreathValue.ThisTurn).
+        if (breathOpen && breathValue > 0f && breathValue >= meleeValue && breathPlan.HasValue
+            && AiLegal.CanUse(npc, ActionIds.BreathWeapon, _gameManager))
         {
             Debug.Log($"🐉 [AI][Dragon] {npc.Stats.CharacterName} — breath weapon READY, initiating tactical positioning...");
 
-            var bestBreathPos = breathPlan;
+            BreathPlan bp = breathPlan.Value;
 
-            if (bestBreathPos.HasValue)
+            // ── Step 1: Move to optimal position if needed ──
+            // Only when the standard action is left after the move: a creature limited to a single action (disabled,
+            // staggered, slowed; ActionEconomy.SingleActionOnly) would spend its turn on the move and could not
+            // breathe (batch 13 step 18 review), so it weighs the breath from where it stands: the plan weighed above is
+            // then already the stand-still one (BreathValue.ModeThisTurn, AI-102).
+            if (bp.RequiresMove && CanMoveBeforeBreath(_gameManager, npc))
             {
-                var bp = bestBreathPos.Value;
+                Debug.Log($"🐉 [AI][DragonBreath] {npc.Stats.CharacterName} moving from {npc.GridPosition} → {bp.Position} " +
+                          $"for breath weapon ({bp.EnemyHits} targets)");
 
-                // ── Step 1: Move to optimal position if needed ──
-                // Only when the standard action is left after the move: a creature limited to a single action (disabled,
-                // staggered, slowed; ActionEconomy.SingleActionOnly) would spend its turn on the move and could not
-                // breathe (batch 13 step 18 review), so it weighs the breath from where it stands: the plan weighed above is
-                // then already the stand-still one (DragonBreathValueThisTurn, AI-102).
-                if (bp.RequiresMove && CanMoveBeforeBreath(_gameManager, npc))
+                var breathMove = new MoveAttempt();
+                yield return _gameManager.StartCoroutine(
+                    _gameManager.MoveCharacterAlongComputedPathForAI(MoveRequest.ForAI(npc, bp.Position, _gameManager.GetPlayerMoveSecondsPerStepForAI(), MoveSpend.MoveAction, breathMove)));
+
+                if (CombatEnded()) yield break; // victory or defeat already declared (CORE-011)
+                if (!npc.CanTakeTurnActions())
                 {
-                    Debug.Log($"🐉 [AI][DragonBreath] {npc.Stats.CharacterName} moving from {npc.GridPosition} → {bp.Position} " +
-                              $"for breath weapon ({bp.EnemyHits} targets)");
-
-                    var breathMove = new MoveAttempt();
-                    yield return _gameManager.StartCoroutine(
-                        _gameManager.MoveCharacterAlongComputedPathForAI(MoveRequest.ForAI(npc, bp.Position, _gameManager.GetPlayerMoveSecondsPerStepForAI(), MoveSpend.MoveAction, breathMove)));
-
-                    if (CombatEnded()) yield break; // victory or defeat already declared (CORE-011)
-                    if (!npc.CanTakeTurnActions())
-                    {
-                        Debug.Log($"🔥 [AI][Dragon] {npc.Stats.CharacterName} killed during breath positioning move — turn ended");
-                        yield break;
-                    }
-                    if (breathMove.Refused)
-                    {
-                        // Refused before the first step (no path, or the shared legality): nothing spent (D3); the breath
-                        // is weighed again from where it stands, as with no move action.
-                        Debug.Log($"🐉 [AI][DragonBreath] {npc.Stats.CharacterName} cannot reach the breath position ({breathMove.Reason}) — using current position");
-                    }
-                    else
-                    {
-                        // The executor spent the move action before the first step.
-                        _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Info("🐉",
-                            $"{npc.Stats.CharacterName} maneuvers into optimal breath weapon position!"));
-                        yield return CombatPacing.Wait(0.4f);
-                    }
+                    Debug.Log($"🔥 [AI][Dragon] {npc.Stats.CharacterName} killed during breath positioning move — turn ended");
+                    yield break;
                 }
-                // A plan needing a move it cannot make before breathing never gets here: DragonBreathValueThisTurn has
-                // already replaced it with the stand-still plan (AI-102).
-
-                // ── Step 2: Fire breath weapon ──
-                // Re-evaluate from actual current position (may have moved or stayed). When the plan was to stay, this is the
-                // stand-still search (DragonAIProfile.FindBestStandStillBreath) that valued it, so the aim weighed is the aim
-                // fired (AI-102); after a refused move it is the best aim from where it stands.
-                bool breathReady = dragonProfile.EvaluateBreathWeapon(npc, allCombatants, _gameManager);
-                if (breathReady && dragonProfile.BreathWeaponAimTarget != null)
+                if (breathMove.Refused)
                 {
-                    Debug.Log($"🐉 [AI][Dragon] {npc.Stats.CharacterName} FIRES breath weapon from {npc.GridPosition} " +
-                              $"aimed at {dragonProfile.BreathWeaponAimTarget.Stats.CharacterName} " +
-                              $"(hits {dragonProfile.BreathWeaponExpectedHits} enemies)!");
-
-                    var breathOutcome = new ActionOutcome();
-                    yield return _gameManager.StartCoroutine(
-                        _gameManager.NPCExecuteBreathWeaponForAI(npc, dragonProfile.BreathWeaponAimTarget, breathOutcome));
-                    if (CombatEnded()) yield break; // the breath ran the combat-end check
-                    // A refused breath spends nothing: the turn goes on to the melee priorities (batch 13 step 18 review).
-                    bool breathed = breathOutcome.Performed;
-                    if (!breathed)
-                        Debug.Log($"🐉 [AI][DragonBreath] {npc.Stats.CharacterName}'s breath was refused ({breathOutcome.Refusal.Reason}) — proceeding to melee");
-
-                    // After breath weapon, dragon may still have move action for repositioning
-                    if (breathed && npc.CanTakeTurnActions() && npc.Actions.HasMoveAction)
-                    {
-                        CharacterController closestEnemy = SelectBestTarget(npc, allCombatants);
-                        if (closestEnemy != null)
-                        {
-                            int dist = SquareGridUtils.GetDistance(npc.GridPosition, closestEnemy.GridPosition);
-                            if (dist <= 1)
-                            {
-                                SquareCell retreatCell = EvaluateMovementOptions(npc, closestEnemy.GridPosition, retreat: true, profile: dragonProfile);
-                                if (!IsNoMove(npc, retreatCell))
-                                {
-                                    var repositionMove = new MoveAttempt();
-                                    yield return _gameManager.StartCoroutine(
-                                        _gameManager.MoveCharacterAlongComputedPathForAI(MoveRequest.ForAI(npc, retreatCell.Coords, _gameManager.GetPlayerMoveSecondsPerStepForAI(), MoveSpend.MoveAction, repositionMove)));
-                                    if (CombatEnded()) yield break; // victory or defeat already declared (CORE-011)
-                                    if (!npc.CanTakeTurnActions() || repositionMove.Refused)
-                                        yield break; // dropped while moving (CMB-073), or refused before the first step: nothing spent (D3)
-                                    // The executor spent the move action before the first step.
-                                    _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Info("🐉",
-                                        $"{npc.Stats.CharacterName} repositions after breath weapon."));
-                                    yield return CombatPacing.Wait(0.3f);
-                                }
-                            }
-                        }
-                    }
-
-                    if (breathed)
-                        yield break;
+                    // Refused before the first step (no path, or the shared legality): nothing spent (D3); the breath
+                    // is weighed again from where it stands, as with no move action.
+                    Debug.Log($"🐉 [AI][DragonBreath] {npc.Stats.CharacterName} cannot reach the breath position ({breathMove.Reason}) — using current position");
                 }
                 else
                 {
-                    Debug.Log($"🐉 [AI][DragonBreath] {npc.Stats.CharacterName} — breath evaluation failed after move " +
-                              $"(breathReady={breathReady}, aimTarget={dragonProfile.BreathWeaponAimTarget?.Stats?.CharacterName ?? "null"})");
-                    // Fall through to melee — the move was already used for positioning
+                    // The executor spent the move action before the first step.
+                    _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Info("🐉",
+                        $"{npc.Stats.CharacterName} maneuvers into optimal breath weapon position!"));
+                    yield return CombatPacing.Wait(0.4f);
                 }
             }
-            else
-            {
-                // No viable breath position found — try from current position as fallback
-                bool breathReady = dragonProfile.EvaluateBreathWeapon(npc, allCombatants, _gameManager);
-                if (breathReady && dragonProfile.BreathWeaponAimTarget != null)
-                {
-                    Debug.Log($"🐉 [AI][Dragon] {npc.Stats.CharacterName} uses breath weapon from current position " +
-                              $"(hits {dragonProfile.BreathWeaponExpectedHits} enemies)!");
-                    var fallbackBreathOutcome = new ActionOutcome();
-                    yield return _gameManager.StartCoroutine(
-                        _gameManager.NPCExecuteBreathWeaponForAI(npc, dragonProfile.BreathWeaponAimTarget, fallbackBreathOutcome));
-                    if (CombatEnded()) yield break; // the breath ran the combat-end check
-                    bool fallbackBreathed = fallbackBreathOutcome.Performed;
-                    if (!fallbackBreathed)
-                        Debug.Log($"🐉 [AI][DragonBreath] {npc.Stats.CharacterName}'s breath was refused ({fallbackBreathOutcome.Refusal.Reason}) — proceeding to melee");
+            // A plan needing a move it cannot make before breathing never gets here: BreathValue.ModeThisTurn has already
+            // replaced it with the stand-still plan (AI-102).
 
-                    if (fallbackBreathed && npc.CanTakeTurnActions() && npc.Actions.HasMoveAction)
+            // ── Step 2: Fire breath weapon ──
+            // Re-evaluate from actual current position (may have moved or stayed). When the plan was to stay, this is the
+            // stand-still search (BreathValue.FindBestStandStill) that valued it, so the aim weighed is the aim fired
+            // (AI-102); after a refused move it is the best aim from where it stands. The mode is the plan's.
+            BreathPlan? fire = BreathValue.FindBestStandStill(npc, bp.Mode, breathLimits, allCombatants, _gameManager);
+            // Asked again after the move (an attack of opportunity can leave it disabled, PHB p.145): the pick stays inside
+            // the legal set (AI-080); otherwise the turn goes on to the melee priorities, as after a refused breath.
+            if (fire.HasValue && fire.Value.AimTarget != null && !AiLegal.CanUse(npc, ActionIds.BreathWeapon, _gameManager))
+            {
+                Debug.Log($"🐉 [AI][DragonBreath] {npc.Stats.CharacterName} may no longer breathe after its move — proceeding to melee");
+                fire = null;
+            }
+            if (fire.HasValue && fire.Value.AimTarget != null)
+            {
+                Debug.Log($"🐉 [AI][Dragon] {npc.Stats.CharacterName} FIRES breath weapon (mode {bp.Mode}) from {npc.GridPosition} " +
+                          $"aimed at {fire.Value.AimTarget.Stats.CharacterName} " +
+                          $"(hits {fire.Value.EnemyHits} enemies)!");
+
+                var breathOutcome = new ActionOutcome();
+                yield return _gameManager.StartCoroutine(
+                    _gameManager.NPCExecuteBreathWeaponForAI(npc, fire.Value.AimTarget, breathOutcome, bp.Mode));
+                if (CombatEnded()) yield break; // the breath ran the combat-end check
+                // A refused breath spends nothing: the turn goes on to the melee priorities (batch 13 step 18 review).
+                bool breathed = breathOutcome.Performed;
+                if (!breathed)
+                    Debug.Log($"🐉 [AI][DragonBreath] {npc.Stats.CharacterName}'s breath was refused ({breathOutcome.Refusal.Reason}) — proceeding to melee");
+
+                // After breath weapon, dragon may still have move action for repositioning
+                if (breathed && npc.CanTakeTurnActions() && npc.Actions.HasMoveAction)
+                {
+                    CharacterController closestEnemy = SelectBestTarget(npc, allCombatants);
+                    if (closestEnemy != null)
                     {
-                        CharacterController closestEnemy = SelectBestTarget(npc, allCombatants);
-                        if (closestEnemy != null)
+                        int dist = SquareGridUtils.GetDistance(npc.GridPosition, closestEnemy.GridPosition);
+                        if (dist <= 1)
                         {
-                            int dist = SquareGridUtils.GetDistance(npc.GridPosition, closestEnemy.GridPosition);
-                            if (dist <= 1)
+                            SquareCell retreatCell = EvaluateMovementOptions(npc, closestEnemy.GridPosition, retreat: true, profile: dragonProfile);
+                            if (!IsNoMove(npc, retreatCell))
                             {
-                                SquareCell retreatCell = EvaluateMovementOptions(npc, closestEnemy.GridPosition, retreat: true, profile: dragonProfile);
-                                if (!IsNoMove(npc, retreatCell))
-                                {
-                                    var repositionMove = new MoveAttempt();
-                                    yield return _gameManager.StartCoroutine(
-                                        _gameManager.MoveCharacterAlongComputedPathForAI(MoveRequest.ForAI(npc, retreatCell.Coords, _gameManager.GetPlayerMoveSecondsPerStepForAI(), MoveSpend.MoveAction, repositionMove)));
-                                    if (CombatEnded()) yield break; // victory or defeat already declared (CORE-011)
-                                    if (!npc.CanTakeTurnActions() || repositionMove.Refused)
-                                        yield break; // dropped while moving (CMB-073), or refused before the first step: nothing spent (D3)
-                                    // The executor spent the move action before the first step.
-                                    _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Info("🐉",
-                                        $"{npc.Stats.CharacterName} repositions after breath weapon."));
-                                    yield return CombatPacing.Wait(0.3f);
-                                }
+                                var repositionMove = new MoveAttempt();
+                                yield return _gameManager.StartCoroutine(
+                                    _gameManager.MoveCharacterAlongComputedPathForAI(MoveRequest.ForAI(npc, retreatCell.Coords, _gameManager.GetPlayerMoveSecondsPerStepForAI(), MoveSpend.MoveAction, repositionMove)));
+                                if (CombatEnded()) yield break; // victory or defeat already declared (CORE-011)
+                                if (!npc.CanTakeTurnActions() || repositionMove.Refused)
+                                    yield break; // dropped while moving (CMB-073), or refused before the first step: nothing spent (D3)
+                                // The executor spent the move action before the first step.
+                                _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Info("🐉",
+                                    $"{npc.Stats.CharacterName} repositions after breath weapon."));
+                                yield return CombatPacing.Wait(0.3f);
                             }
                         }
                     }
-
-                    if (fallbackBreathed)
-                        yield break;
                 }
+
+                if (breathed)
+                    yield break;
+            }
+            else
+            {
+                Debug.Log($"🐉 [AI][DragonBreath] {npc.Stats.CharacterName} — breath evaluation failed after move " +
+                          $"(mode {bp.Mode}, no aim from {npc.GridPosition})");
+                // Fall through to melee — the move was already used for positioning
             }
 
             Debug.Log($"🐉 [AI][Dragon] {npc.Stats.CharacterName} — breath weapon available but no viable targets. Proceeding to melee.");
@@ -2942,6 +3013,15 @@ public class AIService : MonoBehaviour
                 yield break;
             }
         }
+
+        // A ready breath weapon weighed against the attacks (batch 16 step 11, AI-033, TryBreathOptionTurn); the move
+        // action follows the breath.
+        var breathTurn = new BreathTurnOutcome();
+        yield return _gameManager.StartCoroutine(TryBreathOptionTurn(npc, closestPC, CombatStyle.Ranged, breathTurn));
+        if (breathTurn.TurnDone || CombatEnded() || !npc.CanTakeTurnActions())
+            yield break;
+        if (breathTurn.Breathed && !npc.Actions.HasStandardAction)
+            yield break;
 
         // A ranged weapon that cannot shoot (no ammunition, a crossbow it cannot reload in time; the attack guard, D1) fires
         // nothing that could provoke, so no tactical step for it (AI-039, AI-073).
@@ -3283,6 +3363,20 @@ public class AIService : MonoBehaviour
             }
         }
 
+        // A ready breath weapon weighed against the melee (batch 16 step 11, AI-033, TryBreathOptionTurn), after the
+        // cast-first step and, like it, after a withdraw that did not start when the creature is badly hurt.
+        bool breathTried = false;
+        if (!withdrawLegality.Ok)
+        {
+            breathTried = true;
+            var breathTurn = new BreathTurnOutcome();
+            yield return _gameManager.StartCoroutine(TryBreathOptionTurn(npc, target, CombatStyle.Melee, breathTurn));
+            if (breathTurn.TurnDone || CombatEnded() || !npc.CanTakeTurnActions())
+                yield break;
+            if (breathTurn.Breathed && !npc.Actions.HasStandardAction)
+                yield break;
+        }
+
         AIActionType action = SelectBestAction(npc, target, preferAggression: false);
         if (action == AIActionType.Charge)
         {
@@ -3328,6 +3422,15 @@ public class AIService : MonoBehaviour
                 yield return _gameManager.StartCoroutine(UseMoveAfterStandardAction(npc, target, CombatStyle.Melee));
                 yield break;
             }
+        }
+        if (!breathTried)
+        {
+            var breathTurn = new BreathTurnOutcome();
+            yield return _gameManager.StartCoroutine(TryBreathOptionTurn(npc, target, CombatStyle.Melee, breathTurn));
+            if (breathTurn.TurnDone || CombatEnded() || !npc.CanTakeTurnActions())
+                yield break;
+            if (breathTurn.Breathed && !npc.Actions.HasStandardAction)
+                yield break;
         }
 
         // Moving needs the move action (AI-034).
@@ -4493,12 +4596,11 @@ public class AIService : MonoBehaviour
     /// <summary>
     /// Whether <paramref name="npc"/> has an attack that works from a height its melee cannot strike from (DC10): a ranged
     /// weapon it can use or a castable ranged spell (<see cref="HasRangedMeans"/>), a ready breath weapon the AI uses or a
-    /// ready ranged special attack. A breath counts only for a creature whose routine breathes (the Dragon routine,
-    /// DragonAIProfile; AI-033): a breather the AI never lets breathe (a mephit, configured by batch 16 step 10) would
-    /// otherwise hold its height with an attack it never makes. Step 11 gives every breather the routine and drops the gate.
+    /// ready ranged special attack. Every ready breath counts: since batch 16 step 11 (AI-033) every AI routine weighs it
+    /// (the Dragon routine, and TryBreathOptionTurn in the others).
     /// </summary>
     private bool HasHeightIndependentAttack(CharacterController npc, CharacterController target)
-        => npc != null && ((npc.HasBreathWeapon && npc.IsBreathWeaponReady && npc.aiProfile is DragonAIProfile)
+        => npc != null && ((npc.HasBreathWeapon && npc.IsBreathWeaponReady)
                            || (npc.HasRangedSpecialAttack && npc.IsRangedSpecialAttackReady)
                            || HasRangedMeans(npc, target));
 

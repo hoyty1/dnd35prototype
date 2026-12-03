@@ -24,24 +24,28 @@ namespace Tests.Scenarios
     /// spawned dead; that second pin is now the plain expectation that every creature is alive and takes its turn.</item>
     /// <item>mummy (CRE-079; step 18): the despair is the generic aura and frightens. The mummy lives since step 1b
     /// (CRE-044) as well.</item>
-    /// <item>behir (AI-033; step 11): the AI-run behir does not breathe.</item>
+    /// <item>behir (AI-033): step 11 turned the pin into a plain expectation: every AI routine weighs a ready breath
+    /// (AIService.TryBreathOptionTurn), so the AI-run behir breathes its line at the four foes in round 1.</item>
     /// <item>gorgon (CRE-077): step 10 turned the pin into a plain expectation of the rule: its breath (mode 0) turns a
-    /// creature that fails its Fortitude save to stone (BreathWeaponDefinition.FailedSaveEffect, Fortitude negates). The
-    /// AI-run gorgon does not breathe before step 11 (AI-033); rules/breath-gorgon-petrifies-ui plays the breath.</item>
-    /// <item>brass wyrmling (AI-008; step 11): no AI routine uses its sleep gas, which step 10 made breath mode 1 (a 15-ft.
-    /// cone, Will negates, asleep 1d6+1 rounds; MM p.69, p.80).</item>
+    /// creature that fails its Fortitude save to stone (BreathWeaponDefinition.FailedSaveEffect, Fortitude negates); since
+    /// step 11 (AI-033) the AI-run gorgon also breathes in round 1.</item>
+    /// <item>brass wyrmling (AI-008): step 11 turned the pin into a plain expectation: the AI values every breath mode
+    /// (BreathValue.ThisTurn), so against four fire-immune foes the AI-run wyrmling breathes its sleep gas (breath mode 1,
+    /// a 15-ft. cone, Will negates; MM p.69, p.80) in round 1.</item>
     /// <item>fire mephits (CRE-017; step 17): step 10 configured the breath (a 15-ft. cone of fire, 1d8, Reflex DC 12 half;
-    /// MM p.182); what is still text is the spell-like half: the spawn gives a mephit nothing to cast.</item>
+    /// MM p.182) and since step 11 a mephit breathes it (AI-033); what is still text is the spell-like half: the spawn
+    /// gives a mephit nothing to cast.</item>
     /// <item>barghest (CRE-017; step 17): nothing to cast, its spell-like abilities are text.</item>
     /// <item>lantern archons, manticore (GRID-027): no fly speed existed until step 2, which turned both pins by hand into
     /// plain expectations of the MM's fly speed and maneuverability (60 ft. perfect with no land speed; 50 ft. clumsy beside
     /// 30 ft. on land), of the flight rule (AerialMovementRules.IsFlying) and of the movement budget in the fly mode. The
     /// group still names GRID-027, which stays open for elevation (steps 3-8).</item>
     /// </list>
-    /// <para>The behir's and the wyrmling's pins find a breath by the combat log line
-    /// (<see cref="BreathLine"/>), which a reworded line would hide, so every pin also requires that the job holds no
-    /// special mark of its ability's kind (TraceView.Specials; SpecialTrace.Mark): the step that builds the ability adds
-    /// its marks for the soak's columns, and the pin then fails whatever the member or the log line is called.</para>
+    /// <para>The breath expectations (behir, gorgon, brass wyrmling, fire mephits; step 11) find a breath both by the
+    /// combat log line (<see cref="BreathLine"/>) and by a breath mark of a spawned creature (TraceView.Specials;
+    /// SpecialTrace.Breath, with the mode in its detail), so a reworded line cannot fake or hide one. A known-behaviour pin
+    /// requires that the job holds no special mark of its ability's kind: the step that builds the ability adds its marks
+    /// for the soak's columns, and the pin then fails whatever the member or the log line is called.</para>
     /// <para>A pin that still names an issue must find the issue open: SoakStatsSpecialColumnsTests checks that every
     /// known-behaviour pin here names an entry of docs/issues/&lt;PREFIX&gt;.md, so deleting a fixed issue with its pin still
     /// in place fails the static pass.</para>
@@ -86,6 +90,9 @@ namespace Tests.Scenarios
             public bool KnownIsRule;
             /// <summary>The party is immune to fire (the brass wyrmling's fire line is then worth nothing).</summary>
             public bool FireImmuneParty;
+            /// <summary>A further plain expectation of the group (null: none), as the gorgon's and the mephits' breath (step 11).</summary>
+            public string ExtraName;
+            public Func<TraceView, ExpectResult> Extra;
         }
 
         private static ScenarioDef SpecialsSpawn(SoakScenarios.SpecialGroup g)
@@ -138,6 +145,8 @@ namespace Tests.Scenarios
                 string detail = "alive " + alive + ", " + acted + " took a turn";
                 return alive == count + " of " + count && v.TurnsOf("e1").Count > 0 ? ExpectResult.Pass(detail) : ExpectResult.Fail(detail);
             });
+            if (pin.Extra != null)
+                b = b.Expect(pin.ExtraName, pin.Extra);
             return (pin.KnownIsRule ? b.Expect(pin.KnownName, pin.Known) : b.ExpectKnown(g.Issue, pin.KnownName, pin.Known)).Build();
         }
 
@@ -185,8 +194,9 @@ namespace Tests.Scenarios
                         RulesRef = "MM p.25",
                         ConfiguredName = "The behir has its breath configured and ready (a 20-ft. line, 7d6 electricity, Reflex DC 19; MM p.25)",
                         Configured = v => FactIs(v, "breath", "Line|20|7d6|Electricity|Reflex|19|ready"),
-                        KnownName = "Today only the Dragon routine breathes: the AI-run behir, its breath ready and four foes in its line, does not breathe in round 1 (AI-033)",
-                        Known = NoBreathInRoundOne,
+                        KnownIsRule = true,
+                        KnownName = "Every AI routine weighs a ready breath: the AI-run behir, its breath ready and four foes in its line, breathes in round 1 (batch 16 step 11, AI-033)",
+                        Known = v => BreathesInRoundOne(v, @"unleashes a 20-ft line of", "mode 0"),
                     };
                 case "gorgon":
                     return new Pin
@@ -197,6 +207,8 @@ namespace Tests.Scenarios
                         KnownIsRule = true,
                         KnownName = "The gorgon's breath turns a creature that fails its Fortitude save to stone, permanently; the save negates (MM p.138; batch 16 step 10, CRE-077)",
                         Known = v => FactIs(v, "breathEffect", "Petrify|permanent|negates").And(FactIs(v, "breathModes", "1")),
+                        ExtraName = "The AI-run gorgon, its breath ready and four foes in its cone, breathes its petrifying breath in round 1 (batch 16 step 11, AI-033)",
+                        Extra = v => BreathesInRoundOne(v, @"Gorgon unleashes a 60-ft cone of petrifying breath", "mode 0"),
                     };
                 case "brass-wyrmling":
                     return new Pin
@@ -205,8 +217,10 @@ namespace Tests.Scenarios
                         ConfiguredName = "The brass wyrmling has its fire line and its sleep gas configured (MM p.80: Will negates the gas)",
                         Configured = v => FactStartsWith(v, "breath", "Line|").And(FactContains(v, "breath", "|Fire|")).And(FactIs(v, "breathModes", "2"))
                             .And(FactStartsWith(v, "gas", "Cone|15|Will|")).And(FactContains(v, "gas", "|Condition:Asleep|1d6+1 rounds|negates")),
-                        KnownName = "Today no AI routine uses a secondary breath: against four fire-immune foes its sleep gas could reach, the AI-run wyrmling does not breathe in round 1 (AI-008)",
-                        Known = NoBreathInRoundOne,
+                        KnownIsRule = true,
+                        KnownName = "The AI values every breath mode: against four fire-immune foes the AI-run wyrmling breathes its sleep gas (mode 1), not its fire line, in round 1 (batch 16 step 11, AI-008)",
+                        Known = v => BreathesInRoundOne(v, @"unleashes a 15-ft cone of sleep gas", "mode 1")
+                            .And(v.Log(@"unleashes a \d+-ft line of Fire").Count == 0 ? ExpectResult.Pass("no fire line") : ExpectResult.Fail("a fire line at fire-immune foes")),
                     };
                 case "fire-mephits":
                     return new Pin
@@ -217,6 +231,8 @@ namespace Tests.Scenarios
                             .And(FactIs(v, "withBreath", FactOf(v, "count"))).And(FactIs(v, "breath", "Cone|15|1d8|Fire|Reflex|12|ready")),
                         KnownName = "Today a mephit's spell-like abilities are text only: the spawn gives a fire mephit nothing to cast (scorching ray, heat metal; MM p.182; CRE-017)",
                         Known = v => FactIs(v, "castable", "0").And(NoMarks(v, SpecialTrace.SpellLike)),
+                        ExtraName = "An AI-run fire mephit breathes its cone of fire in round 1 (batch 16 step 11, AI-033)",
+                        Extra = v => BreathesInRoundOne(v, @"unleashes a 15-ft cone of Fire", "mode 0"),
                     };
                 case "barghest":
                     return new Pin
@@ -297,18 +313,27 @@ namespace Tests.Scenarios
         }
 
         /// <summary>
-        /// No breath in round 1, by the combat log line and by the special marks (SpecialTrace.Breath, which the breath
-        /// steps add: a reworded log line cannot hide a breath from the pin), and the breather (e1) took its turn.
+        /// A spawned creature breathes in round 1 (batch 16 step 11, AI-033, AI-008: every AI routine weighs a ready breath,
+        /// every mode): a breath line of the combat log matching <paramref name="line"/> (within <see cref="BreathLine"/>)
+        /// and a breath mark (SpecialTrace.Breath, outside the hash) by a spawned creature whose detail starts with
+        /// <paramref name="mode"/> ("mode N"), so a reworded line cannot fake a breath. The job's only round is round 1.
         /// </summary>
-        private static ExpectResult NoBreathInRoundOne(TraceView v)
+        private static ExpectResult BreathesInRoundOne(TraceView v, string line, string mode)
         {
             if (FactOf(v, "count") == null)
                 return ExpectResult.Inconclusive("no facts in the generated info");
             if (v.TurnsOf("e1").Count == 0)
                 return ExpectResult.Inconclusive("the breather took no turn");
-            List<TraceEvent> breaths = v.Log(BreathLine);
-            return breaths.Count == 0 ? ExpectResult.Pass("no breath in round 1; its attacks: " + v.Attacks("e1").Count).And(NoMarks(v, SpecialTrace.Breath))
-                : ExpectResult.Fail(breaths.Count + " breath(s)", breaths[0].Seq);
+            List<TraceEvent> all = v.Log(BreathLine);
+            List<TraceEvent> lines = v.Log(line);
+            List<ScenarioTrace.SpecialRecord> marks = v.Specials(SpecialTrace.Breath)
+                .Where(r => (r.By ?? "").StartsWith("e", StringComparison.Ordinal) && (mode == null || (r.Detail ?? "").StartsWith(mode, StringComparison.Ordinal)))
+                .ToList();
+            string detail = lines.Count + " matching breath line(s) of " + all.Count + ", " + marks.Count + " " + (mode ?? "breath") + " mark(s)"
+                + (marks.Count > 0 ? " (the first by " + marks[0].By + ": " + marks[0].Detail + ")" : string.Empty);
+            return lines.Count >= 1 && marks.Count >= 1
+                ? ExpectResult.Pass(detail, lines[0].Seq)
+                : ExpectResult.Fail(detail, all.Count > 0 ? all[0].Seq : 0);
         }
 
         /// <summary>

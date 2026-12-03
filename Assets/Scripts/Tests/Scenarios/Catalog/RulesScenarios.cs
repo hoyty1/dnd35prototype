@@ -7203,7 +7203,7 @@ namespace Tests.Scenarios
         /// breath weapon or full attack. Since batch 15 step 9 (CRE-016) the young red (caster level 1) knows four cantrips
         /// plus Shield and Magic Missile and the juvenile (caster level 3) more 1st-level spells. Since batch 15 step 14
         /// (AI-037 narrowed) the dragon weighs its best spell, its breath and its melee in expected hit points each turn
-        /// (AIService.ChooseDragonOption, traced as a DragonChoice row) in place of the cast-first guard: it casts only a spell
+        /// (AIService.ChooseBreathOption, traced as a DragonChoice row) in place of the cast-first guard: it casts only a spell
         /// worth more than both others. Each must breathe within <paramref name="rounds"/> rounds, never cast a 0-level spell,
         /// and every turn's choice must agree with its own values (a cast only in a turn that chose Spell). Not a rules test
         /// (this is AI choice), so the expectations read the trace only: the dragon's "cast" events (filtered by its actor
@@ -7248,7 +7248,7 @@ namespace Tests.Scenarios
                         if (!m.Success)
                             return ExpectResult.Fail("round " + round + ": unreadable values [" + d.Reason + "]");
                         float Num(int g) => float.Parse(m.Groups[g].Value, System.Globalization.CultureInfo.InvariantCulture);
-                        string want = AIService.ChooseDragonOption(Num(1), Num(2), Num(3)).ToString();
+                        string want = AIService.ChooseBreathOption(Num(1), Num(2), Num(3)).ToString();
                         // The trace rounds to 0.01: a tie after rounding may have gone either way.
                         float top = Math.Max(Num(1), Math.Max(Num(2), Num(3)));
                         bool tie = (Num(1) == top ? 1 : 0) + (Num(2) == top ? 1 : 0) + (Num(3) == top ? 1 : 0) >= 2;

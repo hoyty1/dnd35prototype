@@ -44,6 +44,28 @@ namespace DND35.AI.Valuation
         public static bool Alive(CharacterController target)
             => target != null && target.Stats != null && !target.Stats.IsDead;
 
+        // ── A breath's value (BreathValue, batch 16 step 11 review) ──
+
+        /// <summary><paramref name="target"/> has <paramref name="condition"/> (CharacterController.HasCondition), read true; false without stats.</summary>
+        public static bool Suffers(CharacterController target, CombatConditionType condition)
+            => target != null && target.Stats != null && target.HasCondition(condition);
+
+        /// <summary><paramref name="target"/>'s attack penalty from a slow effect (CharacterStats.SlowAttackPenalty: below 0 while slowed), read true; 0 without stats.</summary>
+        public static int SlowAttackPenaltyOf(CharacterController target)
+            => target != null && target.Stats != null ? target.Stats.SlowAttackPenalty : 0;
+
+        /// <summary><paramref name="target"/> has Evasion (CharacterStats.HasEvasion; PHB p.50), read true.</summary>
+        public static bool HasEvasion(CharacterController target)
+            => target != null && target.Stats != null && target.Stats.HasEvasion;
+
+        /// <summary><paramref name="target"/> has Improved Evasion (CharacterStats.HasImprovedEvasion; PHB p.41-42), read true.</summary>
+        public static bool HasImprovedEvasion(CharacterController target)
+            => target != null && target.Stats != null && target.Stats.HasImprovedEvasion;
+
+        /// <summary><paramref name="target"/>'s anchor square (its true square, as AoESystem.IsCreatureInArea reads it); (0,0) without a creature.</summary>
+        public static UnityEngine.Vector2Int SquareOf(CharacterController target)
+            => target != null ? target.GridPosition : default(UnityEngine.Vector2Int);
+
         /// <summary>
         /// The expected damage of one hit of <paramref name="attacker"/> with <paramref name="weapon"/> (null: a natural
         /// attack or the unarmed strike), <paramref name="count"/>d<paramref name="sides"/> + <paramref name="bonus"/>

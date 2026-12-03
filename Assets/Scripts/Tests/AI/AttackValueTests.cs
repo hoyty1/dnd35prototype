@@ -306,13 +306,13 @@ public static class AttackValueTests
     /// AI-102 (batch 15 follow-up, a regression of step 14): the dragon's breath and melee values for a creature limited
     /// to a single action (ActionEconomy.SingleActionOnly; Stats.IsSingleActionsOnly here). A Large breather at (14,4)
     /// with a 40-ft cone, Hero at (9,4) inside its cone, and two fighters at (14,15) and (15,15) beyond it, whom a move of
-    /// about six squares south brings into one cone: the best breath plan (DragonAIProfile.FindBestBreathPosition) needs
+    /// about six squares south brings into one cone: the best breath plan (BreathValue.FindBestPosition) needs
     /// that move. A single-action dragon cannot move and still breathe (MM p.69: a standard action), so its breath is
-    /// valued at the best aim from where it stands (FindBestStandStillBreath, the aim EvaluateBreathWeapon fires), not at
+    /// valued at the best aim from where it stands (BreathValue.FindBestStandStill, the aim the routine fires), not at
     /// the moved plan's aim fired from its square (worth 0); with both actions the moved plan stays. Its melee on a foe it
     /// does not threaten is only the partial charge the charge core allows (PHB p.154: a creature that can take only a
     /// standard action may charge up to its speed; GameManager.CanChargeTarget), never a move and an attack; fatigued (no
-    /// charge) it is worth only the foes it threatens. AIService.DragonBreathValueThisTurn and AttackValueThisTurn. Play
+    /// charge) it is worth only the foes it threatens. BreathValue.ModeThisTurn (was AIService.DragonBreathValueThisTurn) and AttackValueThisTurn. Play
     /// mode only (the scene grid and CharacterController.Init); skipped in edit mode.
     /// </summary>
     private static void TestDragonSingleActionValuation()
@@ -351,22 +351,22 @@ public static class AttackValueTests
             Assert(dragon.Actions.SingleActionOnly && !AIService.CanMoveBeforeBreath(gm, dragon),
                 "AI-102: a single-action dragon cannot move and still breathe");
 
-            DND35.AI.Profiles.DragonAIProfile.BreathPositionCandidate? moved = profile.FindBestBreathPosition(dragon, all, gm);
+            DND35.AI.Valuation.BreathPlan? moved = DND35.AI.Valuation.BreathValue.FindBestPosition(dragon, 0, profile.BreathThresholds, all, gm);
             Assert(moved.HasValue && moved.Value.RequiresMove && moved.Value.EnemyHits == 2 && moved.Value.AimTarget != hero,
                 "AI-102 setup: the best breath plan moves to catch the two far fighters",
                 moved.HasValue ? $"(move={moved.Value.RequiresMove}, hits={moved.Value.EnemyHits}, aim={moved.Value.AimTarget?.Stats?.CharacterName})" : "(none)");
             if (moved.HasValue)
-                Assert(DND35.AI.Profiles.DragonAIProfile.ExpectedBreathDamage(dragon, dragon.GridPosition, moved.Value.AimTarget, all, gm) == 0f,
+                Assert(DND35.AI.Valuation.BreathValue.ExpectedValue(dragon, 0, dragon.GridPosition, moved.Value.AimTarget, all, gm) == 0f,
                     "AI-102: the moved plan's aim fired from where it stands reaches no foe (the old value, 0)");
 
-            float breath = AIService.DragonBreathValueThisTurn(gm, dragon, profile, all, out DND35.AI.Profiles.DragonAIProfile.BreathPositionCandidate? plan);
-            float standStill = DND35.AI.Profiles.DragonAIProfile.ExpectedBreathDamage(dragon, dragon.GridPosition, hero, all, gm);
+            float breath = DND35.AI.Valuation.BreathValue.ModeThisTurn(gm, dragon, 0, profile.BreathThresholds, all, out DND35.AI.Valuation.BreathPlan? plan);
+            float standStill = DND35.AI.Valuation.BreathValue.ExpectedValue(dragon, 0, dragon.GridPosition, hero, all, gm);
             Assert(plan.HasValue && !plan.Value.RequiresMove && plan.Value.Position == dragon.GridPosition && plan.Value.AimTarget == hero && plan.Value.EnemyHits == 1,
                 "AI-102: a single-action dragon's breath plan is the stand-still aim at Hero",
                 plan.HasValue ? $"(move={plan.Value.RequiresMove}, at {plan.Value.Position}, aim={plan.Value.AimTarget?.Stats?.CharacterName}, hits={plan.Value.EnemyHits})" : "(none)");
             Assert(breath > 0f && Mathf.Approximately(breath, standStill),
                 "AI-102: its breath is worth the stand-still breath on Hero", $"(value {breath}, stand-still {standStill})");
-            Assert(profile.EvaluateBreathWeapon(dragon, all, gm) && profile.BreathWeaponAimTarget == hero,
+            Assert(DND35.AI.Valuation.BreathValue.FindBestStandStill(dragon, 0, profile.BreathThresholds, all, gm)?.AimTarget == hero,
                 "AI-102: the breath it fires from where it stands is aimed where it was valued (Hero)");
 
             float melee = AIService.AttackValueThisTurn(gm, dragon, all, out string why, out CharacterController foe, out bool partialCharge);
@@ -376,7 +376,7 @@ public static class AttackValueTests
             Assert(partialCharge && foe == hero && why.StartsWith("partial charge")
                 && Mathf.Approximately(melee, DND35.AI.Valuation.AttackValue.ExpectedSingleAttackDamage(dragon, heroAc - 2, hero)),
                 "AI-102: a single-action creature's melee on a foe it does not threaten is the partial charge (one attack at +2)", $"({why}: {melee})");
-            Assert(AIService.ChooseDragonOption(0f, breath, melee) == AIService.DragonOption.Breath,
+            Assert(AIService.ChooseBreathOption(0f, breath, melee) == AIService.BreathOption.Breath,
                 "AI-102: the single-action dragon breathes from where it stands rather than charge", $"(breath {breath}, melee {melee})");
 
             dragon.Stats.IsFatigued = true;
@@ -387,9 +387,9 @@ public static class AttackValueTests
 
             SetSingleAction(dragon, false);
             Assert(AIService.CanMoveBeforeBreath(gm, dragon), "AI-102 control: with both actions the dragon can move and still breathe");
-            float movedValue = AIService.DragonBreathValueThisTurn(gm, dragon, profile, all, out DND35.AI.Profiles.DragonAIProfile.BreathPositionCandidate? movedPlan);
+            float movedValue = DND35.AI.Valuation.BreathValue.ModeThisTurn(gm, dragon, 0, profile.BreathThresholds, all, out DND35.AI.Valuation.BreathPlan? movedPlan);
             Assert(movedPlan.HasValue && movedPlan.Value.RequiresMove && movedPlan.Value.EnemyHits == 2
-                && Mathf.Approximately(movedValue, DND35.AI.Profiles.DragonAIProfile.ExpectedBreathDamage(dragon, movedPlan.Value.Position, movedPlan.Value.AimTarget, all, gm))
+                && Mathf.Approximately(movedValue, DND35.AI.Valuation.BreathValue.ExpectedValue(dragon, 0, movedPlan.Value.Position, movedPlan.Value.AimTarget, all, gm))
                 && movedValue > breath,
                 "AI-102 control: with both actions the moved plan is valued from its square (two foes, more than the stand-still breath)", $"({movedValue} against {breath})");
             AIService.AttackValueThisTurn(gm, dragon, all, out string whyBoth, out _, out bool chargeBoth);

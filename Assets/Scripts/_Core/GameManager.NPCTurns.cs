@@ -132,6 +132,19 @@ public partial class GameManager
             }
         }
 
+        // A ready breath weapon weighed against the attacks (batch 16 step 11, AI-033): a summoned breather (the hell hound,
+        // Summon Monster III; a mephit, Summon Monster IV) breathes as every AI breather does (AIService.TryBreathOptionTurn);
+        // its move action follows the breath.
+        if (_aiService != null)
+        {
+            var breathTurn = new AIService.BreathTurnOutcome();
+            yield return StartCoroutine(_aiService.TryBreathOptionTurn(summon, target, DND35.AI.CombatStyle.Melee, breathTurn));
+            if (breathTurn.TurnDone || CurrentPhase == TurnPhase.CombatOver || !summon.CanTakeTurnActions())
+                yield break;
+            if (breathTurn.Breathed && !summon.Actions.HasStandardAction)
+                yield break;
+        }
+
         if (!summon.IsTargetInCurrentWeaponRange(target) && AiLegal.CanMoveNow(summon, this) && _aiService != null)
         {
             SquareCell bestCell = _aiService.EvaluateMovementOptions(summon, target.GridPosition, retreat: false, target);
@@ -1382,9 +1395,18 @@ public partial class GameManager
     /// Dragon routine goes on to its melee priorities (batch 13 step 18 review).
     /// </summary>
     public IEnumerator NPCExecuteBreathWeaponForAI(CharacterController npc, CharacterController aimTarget, ActionOutcome outcome)
+        => NPCExecuteBreathWeaponForAI(npc, aimTarget, outcome, 0);
+
+    /// <summary>
+    /// <see cref="NPCExecuteBreathWeaponForAI(CharacterController, CharacterController, ActionOutcome)"/> with the breath
+    /// mode <paramref name="mode"/> (batch 16 step 11, AI-008: the AI fires the mode BreathValue.ThisTurn valued highest),
+    /// through the catalog's breath entry with ActionContext.BreathMode, as the PC's breath-mode button does.
+    /// </summary>
+    public IEnumerator NPCExecuteBreathWeaponForAI(CharacterController npc, CharacterController aimTarget, ActionOutcome outcome, int mode)
     {
         // Through the catalog's breath entry (batch 13 step 6), which runs the core overload below.
         ActionContext ctx = ActionContext.For(ActionIds.BreathWeapon, npc, ActorSource.AI, aimTarget);
+        ctx.BreathMode = mode;
         return RunAIActionInline(ctx, outcome ?? new ActionOutcome());
     }
 

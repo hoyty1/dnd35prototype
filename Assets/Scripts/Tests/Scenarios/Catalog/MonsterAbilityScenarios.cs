@@ -496,8 +496,8 @@ namespace Tests.Scenarios
 
         /// <summary>
         /// AI-102 (batch 15 follow-up): the same single-action young red dragon at (14, 4), its 1st-level spells spent, with
-        /// one foe, Hero at (10, 4), immune to fire, so its fire breath is worth nothing (DragonAIProfile.ExpectedBreathDamage)
-        /// and its melee wins the comparison (AIService.ChooseDragonOption). Its melee on a foe it does not threaten is the
+        /// one foe, Hero at (10, 4), immune to fire, so its fire breath is worth nothing (DND35.AI.Valuation.BreathValue.ExpectedValue)
+        /// and its melee wins the comparison (AIService.ChooseBreathOption). Its melee on a foe it does not threaten is the
         /// partial charge the charge core allows (PHB p.154: a creature that can take only a standard action may charge up to
         /// its speed; AIService.AttackValueThisTurn), and it makes that charge: before, the value counted a move and an
         /// attack, and the routine (no charge while the breath is ready, DragonAIProfile.ShouldPreferCharge) took a plain
