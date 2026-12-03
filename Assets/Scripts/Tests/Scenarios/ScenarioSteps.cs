@@ -16,7 +16,7 @@ namespace Tests.Scenarios
         AnswerAoO, Pass, EndTurn, Assert, Wait, NaturalAttack, AnswerImprovedGrab, AnswerCleave, Flurry, Smite, LayOnHands,
         WildShape, RevertWildShape, BardicMusic, BardicConcentrate, BardicSuggestion, BardicStop,
         UseItem, CastHeld, DeliverHeld, MaintainConcentration, Convert, DualWield, Overrun, TotalDefense, Action,
-        AidAnother, WakeAlly, AttackWall, TurnUndead, Rage, FightDefensively, MonsterAbility
+        AidAnother, WakeAlly, AttackWall, TurnUndead, Rage, FightDefensively, MonsterAbility, GazeStance
     }
 
     /// <summary>An answer to the PC's AoO confirmation (the panel's three buttons).</summary>
@@ -197,6 +197,13 @@ namespace Tests.Scenarios
         /// action through GameManager.RunAIAction, as the cornered panicked creature does.
         /// </summary>
         public static Step TotalDefense() => new Step(StepKind.TotalDefense);
+
+        /// <summary>
+        /// The gaze stance (batch 16 step 13, MM p.310, DR5, DC4): <paramref name="variant"/> is "normal", "averted" or
+        /// "shut" (GazeRules.NormalVariant and the like). The Ui path presses the Gaze Stance button and picks the stance
+        /// from its list; the AI path runs the catalog's gaze-stance entry through GameManager.RunAIAction.
+        /// </summary>
+        public static Step GazeStance(string variant) => new Step(StepKind.GazeStance) { Variant = variant };
 
         /// <summary>
         /// Takes the catalog entry <paramref name="actionId"/> (an ActionIds constant; batch 13 step 6) through the one
@@ -518,6 +525,8 @@ namespace Tests.Scenarios
                     return "WakeAlly(" + Target + ")";
                 case StepKind.TurnUndead:
                     return "TurnUndead(" + Variant + ")";
+                case StepKind.GazeStance:
+                    return "GazeStance(" + Variant + ")";
                 case StepKind.MonsterAbility:
                     return "MonsterAbility(" + ActionId + "," + Target + (BreathMode >= 0 ? ",mode=" + BreathMode : "") + ")";
                 case StepKind.AttackWall:
@@ -573,6 +582,8 @@ namespace Tests.Scenarios
                 if (string.IsNullOrEmpty(Target) || def.Find(Target) == null)
                     return Describe() + ": target '" + Target + "' is not an actor";
             }
+            if (Kind == StepKind.GazeStance && !GazeRules.TryParseStance(Variant, out global::GazeStance _))
+                return Describe() + ": no stance named (normal, averted or shut)";
             if (Kind == StepKind.WildShape && (string.IsNullOrEmpty(FormId) || NPCDatabase.Get(FormId) == null))
                 return Describe() + ": no bestiary entry '" + FormId + "'";
             if (Kind == StepKind.AnswerCleave && Target != null && def.Find(Target) == null)
@@ -673,6 +684,8 @@ namespace Tests.Scenarios
                 sb.Append('|').Append(BardicMusicRules.ActiveAbility(a.Stats)).Append(BardicMusicRules.UsesLeft(a.Stats));
                 // A spittle costs no action (MM p.126; batch 13 step 18): its once-per-round mark shows the change.
                 sb.Append('|').Append(a.FreeRangedSpecialUsedThisRound);
+                // A gaze stance costs no action (batch 16 step 13): the stance shows the change.
+                sb.Append('|').Append(a.GazeStance);
                 // A free draw or drop costs no action either (Quick Draw, a draw with a move, a drop; batch 13 step 15): the
                 // items in hand show the change.
                 global::Inventory held = a.InventoryComp != null ? a.InventoryComp.CharacterInventory : null;
@@ -1027,6 +1040,18 @@ namespace Tests.Scenarios
                         yield return gm.RunAIAction(ActionContext.For(ActionIds.DeliverHeldCharge, a, global::ActorSource.AI, target), delivery);
                         ok = delivery.Performed;
                         if (!delivery.Performed) note = delivery.Refusal.Reason;
+                        break;
+                    }
+
+                    case StepKind.GazeStance:
+                    {
+                        // The catalog's gaze-stance entry (batch 16 step 13), as the AI's turn-start choice runs it.
+                        ActionContext stanceCtx = ActionContext.For(ActionIds.GazeStance, a, global::ActorSource.AI);
+                        stanceCtx.Variant = s.Variant;
+                        var stanceOutcome = new ActionOutcome();
+                        yield return gm.RunAIAction(stanceCtx, stanceOutcome);
+                        ok = stanceOutcome.Performed;
+                        if (!stanceOutcome.Performed) note = stanceOutcome.Refusal.Reason;
                         break;
                     }
 
@@ -1685,6 +1710,15 @@ namespace Tests.Scenarios
                 case StepKind.Rage:
                     gm.OnRageButtonPressed();
                     break;
+                case StepKind.GazeStance:
+                {
+                    // The Gaze Stance button, then the stance by its label's prefix (batch 16 step 13).
+                    GazeRules.TryParseStance(s.Variant, out global::GazeStance wanted);
+                    string stanceOption = wanted == global::GazeStance.Averted ? "Avert" : wanted == global::GazeStance.Shut ? "Shut" : "Normal";
+                    gm.OnGazeStanceButtonPressed();
+                    if (!gm.Harness_ChooseSelectionOption(stanceOption)) { _awaitNote = "the Gaze Stance list did not offer " + stanceOption; gm.CombatUI?.HidePickUpItemSelection(); }
+                    break;
+                }
                 case StepKind.MonsterAbility:
                 {
                     // The Monster Abilities button, the ability, then the target (batch 13 step 18).

@@ -287,3 +287,76 @@ public sealed class EngulfActionExecutor : IActionExecutor
         yield break;
     }
 }
+
+/// <summary>
+/// The active gaze (status New; batch 16 step 13, MM p.310, DR5; CRE-076): a standard action that does not provoke (a
+/// supernatural ability, MM p.315; PHB p.141), aimed at one opponent within the gaze's range, who saves against the gaze
+/// now, besides its save at its own turn start, and may avoid it as it may any gaze (GazeRules.ActiveGaze: averted eyes
+/// 50%, shut eyes or blind no save, its immunities). Any creature with a gaze has it; the PC's Monster Abilities list and
+/// the AI routines (AIService.TryActiveGazeOptionTurn, DC3) run it.
+/// </summary>
+public sealed class ActiveGazeActionExecutor : IActionExecutor
+{
+    public Legality CanStart(CharacterController actor)
+    {
+        Legality alive = ExecutorUtil.Alive(actor);
+        if (!alive.Ok)
+            return alive;
+        if (GazeRules.GazeOf(actor) == null)
+            return Legality.Refused(LegalityBar.Resource, "no gaze");
+        if (actor.GazeStance == GazeStance.Shut)
+            return Legality.Refused(LegalityBar.Condition, "its eyes are shut");
+        Legality? barred = MonsterAbilityRules.ActorRefusal(actor, "Gaze");
+        if (barred.HasValue)
+            return barred.Value;
+        return ActionCosts.CanAfford(actor, ActionCostType.Standard)
+            ? Legality.Allowed()
+            : Legality.Refused(LegalityBar.Action, "an active gaze is a standard action (MM p.310, p.315; DR5)");
+    }
+
+    public Legality CanExecute(ActionContext ctx)
+    {
+        if (ctx == null)
+            return Legality.Refused(LegalityBar.Other, "no context");
+        Legality start = CanStart(ctx.Actor);
+        if (!start.Ok)
+            return start;
+        return TargetRefusal(ctx.Actor, ctx.Target);
+    }
+
+    /// <summary>Whether <paramref name="actor"/> may actively gaze at <paramref name="target"/> from where it stands (pure; GazeRules.ActiveGazeRefusal).</summary>
+    public static Legality TargetRefusal(CharacterController actor, CharacterController target)
+    {
+        Legality live = ExecutorUtil.LiveTarget(target);
+        if (!live.Ok)
+            return live;
+        string refusal = GazeRules.ActiveGazeRefusal(actor, target);
+        if (refusal == null)
+            return Legality.Allowed();
+        LegalityBar bar = refusal.StartsWith("no line of effect", System.StringComparison.Ordinal) || refusal.Contains(" is beyond the ")
+            ? LegalityBar.Range : LegalityBar.Target;
+        return Legality.Refused(bar, refusal);
+    }
+
+    public IEnumerator Execute(ActionContext ctx, ActionOutcome o)
+    {
+        GameManager gm = ExecutorUtil.Gm;
+        Legality legal = CanExecute(ctx);
+        if (gm == null || !legal.Ok)
+        {
+            o.Refuse(gm == null ? Legality.Refused(LegalityBar.Other, "no game") : legal);
+            yield break;
+        }
+        if (!ActionCosts.TryPay(ctx.Actor, ActionCostType.Standard))
+        {
+            o.Refuse(Legality.Refused(LegalityBar.Action, "an active gaze is a standard action (DR5)"));
+            yield break;
+        }
+        o.Performed = true;
+        // The target's save is marked SpecialTrace.GazeSave (or GazeAvert) with "|active" (GazeRules.ResolveGazeSave).
+        bool affected = GazeRules.ActiveGaze(ctx.Actor, ctx.Target, gm);
+        gm.Combat_UpdateAllStatsUI();
+        if (affected)
+            gm.EvaluateCombatEnd("active gaze");
+    }
+}

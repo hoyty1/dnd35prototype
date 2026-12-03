@@ -3,6 +3,20 @@ using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
+/// A creature's stance against gaze attacks (MM p.310; batch 16 step 13, delegated RAW reading DR5): looking normally,
+/// averting its eyes (50% each round of needing no save; every gazer gains concealment, 20%, against its attacks) or with
+/// its eyes shut (no save: it is treated as blinded, DMG p.300, and every gazer has total concealment, 50%, against it). A
+/// free choice on the creature's own turn that persists until changed (the gaze-stance catalog entry,
+/// GazeStanceActionExecutor); the save at its next turn start reads it. Kept on <see cref="CharacterController.GazeStance"/>.
+/// </summary>
+public enum GazeStance
+{
+    Normal,
+    Averted,
+    Shut,
+}
+
+/// <summary>
 /// The effect ids of the auras and gazes (<see cref="AuraEffectType"/>, batch 16 step 12): the condition an effect
 /// applies and its duration. Replaces AIService.AuraEffectToCondition; read by the aura (GameManager.ProcessTurnStartAura),
 /// the gaze rule (<see cref="GazeRules"/>) and the shared applier (GameManager.ApplyAuraEffect). Pure.
@@ -131,9 +145,13 @@ public static class AuraEffectRules
 /// gaze's effect (GameManager.ApplyAuraEffect: petrified, confused as the spell at the caster level, the Unnerved -2 on
 /// attack rolls, stunned, death).</item>
 /// </list>
-/// Every save is marked (<see cref="SpecialTrace.GazeSave"/>, with the looking test's result and the save; an ally that
-/// averts, <see cref="SpecialTrace.GazeAvert"/>) and logged. The averted and shut-eyes stances of opponents and the
-/// active gaze are step 13 (CRE-076). Line of effect is tested on the grid's flat squares (a flier above a low wall is
+/// Every save is marked (<see cref="SpecialTrace.GazeSave"/>, with the looking test's result, the stance and the save;
+/// a creature that averts, <see cref="SpecialTrace.GazeAvert"/>) and logged. Since batch 16 step 13 (CRE-076): the
+/// stances (<see cref="GazeStance"/>, a free choice on the creature's own turn, DR5): averted eyes need no save 50% of
+/// the time and give every gazer concealment against the creature's attacks (<see cref="StanceMissChance"/>, 20%); shut
+/// eyes make no save and treat the creature as blinded (<see cref="SetStance"/>, total concealment, 50%); and the
+/// active gaze (<see cref="ActiveGaze"/>, a standard action that does not provoke, DR5), a second save in the round
+/// that the target may avoid the same ways. Line of effect is tested on the grid's flat squares (a flier above a low wall is
 /// still behind it; the walls' heights are not read here: GRID-037).
 /// </summary>
 public static class GazeRules
@@ -205,6 +223,8 @@ public static class GazeRules
             return Look.No("its own gaze");
         if (CombatEndRules.IsOutOfFight(gazer))
             return Look.No("the gazer is out of the fight");
+        if (gazer.GazeStance == GazeStance.Shut)
+            return Look.No("the gazer's eyes are shut");
         if (CombatEndRules.IsOutOfFight(looker))
             return Look.No("out of the fight");
 
@@ -213,6 +233,8 @@ public static class GazeRules
         if (distance > rangeSquares)
             return Look.No("out of range (" + distance + " sq > " + rangeSquares + ")");
 
+        if (looker.GazeStance == GazeStance.Shut)
+            return Look.No("eyes shut: no save (MM p.310)");
         if (IsSightless(looker))
             return Look.No("immune to gaze attacks: it does not see (MM p.140, p.313)");
         if (looker.HasCondition(CombatConditionType.Blinded))
@@ -259,10 +281,12 @@ public static class GazeRules
     /// <summary>
     /// The gaze saves of <paramref name="looker"/> at the start of its turn, whether or not it can act (MM p.309: each
     /// opponent in range saves at the beginning of its turn; see the class summary): for each gazer among
-    /// <paramref name="all"/> that it is looking at and not immune to, an ally of the gazer first rolls its 50% to avert its
-    /// eyes, then the creature saves; a failure applies the gaze's effect. The same for every creature, PC or NPC. Returns
-    /// true when any effect was applied (the caller refreshes the panels; the turn-skip gate that follows takes the turn of
-    /// a creature the gaze petrified, stunned or slew).
+    /// <paramref name="all"/> that it is looking at and not immune to, a creature averting its eyes (an ally of the gazer,
+    /// or one in the <see cref="GazeStance.Averted"/> stance; batch 16 step 13) first rolls its 50% to need no save, then
+    /// the creature saves; a failure applies the gaze's effect. A creature whose eyes are shut does not look
+    /// (<see cref="LookingTest"/>). The same for every creature, PC or NPC. Returns true when any effect was applied (the
+    /// caller refreshes the panels; the turn-skip gate that follows takes the turn of a creature the gaze petrified,
+    /// stunned or slew).
     /// </summary>
     public static bool SaveAtTurnStart(CharacterController looker, IList<CharacterController> all, GameManager gm)
     {
@@ -278,63 +302,307 @@ public static class GazeRules
                 continue;
             if (CombatEndRules.IsOutOfFight(looker) || gm.CurrentPhase == GameManager.TurnPhase.CombatOver)
                 break;
-
-            string lookerName = looker.Stats.CharacterName;
-            string gazerName = gazer.Stats != null ? gazer.Stats.CharacterName : "a creature";
-            Look look = LookingTest(looker, gazer);
-            if (!look.Looking)
-            {
-                Debug.Log($"[Gaze] {lookerName} vs {gazerName}'s {gaze.Name}: no save, {look.Reason}");
-                continue;
-            }
-
-            string immune = Immunity(looker, gazer, gaze);
-            if (immune != null)
-            {
-                Debug.Log($"[Gaze] {lookerName} vs {gazerName}'s {gaze.Name}: no save, {immune}");
-                continue;
-            }
-
-            // The gazer's allies count as averting their eyes: 50% of the time no save this round (MM p.310, DR5).
-            bool ally = !TeamUtility.IsEnemy(gazer, looker);
-            if (ally)
-            {
-                int d = DiceService.Roll(1, 100, AvertDiceContext);
-                if (d <= AllyAvertChancePercent)
-                {
-                    if (ScenarioHooks.Special != null)
-                        SpecialTrace.Mark(SpecialTrace.GazeAvert, looker, gazerName + "|" + gaze.Name + "|ally|d% " + d);
-                    gm.CombatUI?.ShowCombatLog(CombatLogHelper.Info("👁", $"{lookerName} keeps its eyes from its ally {gazerName}'s {gaze.Name} (d% {d}): no save this round."));
-                    continue;
-                }
-            }
-
-            SaveType saveType = AuraEffectRules.SaveTypeOf(gaze);
-            CombatConditionType? condition = AuraEffectRules.ConditionFor(gaze.Effect);
-            SaveContext ctx = AIService.AuraSaveContext(gaze, condition ?? CombatConditionType.Confused, gazer);
-            SaveResult save = SpellSaveResolver.RollSave(looker, saveType, gaze.SaveDC, ctx, SaveDiceContext);
-            string roll = $"{save.TypeName} {save.Roll}+{save.Modifier}={save.Total} vs DC {gaze.SaveDC}{save.NaturalSuffix}";
-            if (ScenarioHooks.Special != null)
-                SpecialTrace.Mark(SpecialTrace.GazeSave, looker, gazerName + "|" + gaze.Name + "|" + look.Reason
-                    + (ally ? "|ally, did not avert" : "|opponent") + "|" + roll + "|" + (save.Saved ? "saved" : "failed"));
-
-            if (gaze.ImmuneAfterAnySave || (gaze.GrantsImmunityOnSave && save.Saved))
-                AIService.GrantAuraSaveImmunity(looker, gazer, gaze.Name);
-
-            if (save.Saved)
-            {
-                gm.CombatUI?.ShowCombatLog(CombatLogHelper.Success("👁", $"{lookerName} meets {gazerName}'s {gaze.Name} and resists ({roll})."));
-                continue;
-            }
-
-            int rounds = AuraEffectRules.RollDurationRounds(gaze, DurationDiceContext);
-            gm.CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("👁", $"{lookerName} meets {gazerName}'s {gaze.Name} and fails its save ({roll})!"));
-            string what = gm.ApplyAuraEffect(gazer, looker, gaze, rounds, SourceCategory);
-            if (!string.IsNullOrEmpty(what))
-                gm.CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("👁", "  " + what));
-            affected = true;
+            if (ResolveGazeSave(looker, gazer, gaze, gm, active: false))
+                affected = true;
         }
         return affected;
     }
 
+    /// <summary>
+    /// One creature's meeting with one gaze (the turn-start save, <see cref="SaveAtTurnStart"/>, or an active gaze,
+    /// <see cref="ActiveGaze"/>): the looking test, the immunities, the 50% of a creature averting its eyes (an ally of
+    /// the gazer, MM p.310; a creature in the Averted stance), the save through the one save roll, the 24-hour ledger
+    /// and the effect. Every save is marked (<see cref="SpecialTrace.GazeSave"/>: the gazer, the gaze, the looking test's
+    /// result, the looker's side, "active" for an active gaze, its stance, the roll and the result) and logged; an
+    /// averted save is marked <see cref="SpecialTrace.GazeAvert"/>. True when the effect was applied.
+    /// </summary>
+    private static bool ResolveGazeSave(CharacterController looker, CharacterController gazer, AuraAbilityDefinition gaze, GameManager gm, bool active)
+    {
+        string lookerName = looker.Stats.CharacterName;
+        string gazerName = gazer.Stats != null ? gazer.Stats.CharacterName : "a creature";
+        Look look = LookingTest(looker, gazer);
+        if (!look.Looking)
+        {
+            Debug.Log($"[Gaze] {lookerName} vs {gazerName}'s {gaze.Name}{(active ? " (active)" : "")}: no save, {look.Reason}");
+            if (active)
+                gm.CombatUI?.ShowCombatLog(CombatLogHelper.Info("👁", $"{lookerName} does not meet {gazerName}'s {gaze.Name}: {look.Reason}."));
+            return false;
+        }
+
+        string immune = Immunity(looker, gazer, gaze);
+        if (immune != null)
+        {
+            Debug.Log($"[Gaze] {lookerName} vs {gazerName}'s {gaze.Name}{(active ? " (active)" : "")}: no save, {immune}");
+            if (active)
+                gm.CombatUI?.ShowCombatLog(CombatLogHelper.Info("👁", $"{lookerName} is unaffected by {gazerName}'s {gaze.Name}: {immune}."));
+            return false;
+        }
+
+        // A creature averting its eyes needs no save 50% of the time, rolled each round: the gazer's allies (MM p.310, DR5)
+        // and a creature in the Averted stance (MM p.310; batch 16 step 13).
+        bool ally = !TeamUtility.IsEnemy(gazer, looker);
+        GazeStance stance = looker.GazeStance;
+        bool averted = stance == GazeStance.Averted;
+        string activeTag = active ? "|active" : string.Empty;
+        string avertNote = string.Empty;
+        if (ally || averted)
+        {
+            int d = DiceService.Roll(1, 100, AvertDiceContext);
+            if (d <= AllyAvertChancePercent)
+            {
+                if (ScenarioHooks.Special != null)
+                    SpecialTrace.Mark(SpecialTrace.GazeAvert, looker, gazerName + "|" + gaze.Name + "|" + (ally ? "ally" : "averted") + "|d% " + d + activeTag);
+                gm.CombatUI?.ShowCombatLog(CombatLogHelper.Info("👁", ally
+                    ? $"{lookerName} keeps its eyes from its ally {gazerName}'s {gaze.Name} (d% {d}): no save this round."
+                    : $"{lookerName} averts its eyes from {gazerName}'s {gaze.Name} (d% {d}): no save{(active ? "" : " this round")}."));
+                return false;
+            }
+            if (!ally)
+                avertNote = $" despite averting its eyes (d% {d})";
+        }
+
+        SaveType saveType = AuraEffectRules.SaveTypeOf(gaze);
+        CombatConditionType? condition = AuraEffectRules.ConditionFor(gaze.Effect);
+        SaveContext ctx = AIService.AuraSaveContext(gaze, condition ?? CombatConditionType.Confused, gazer);
+        SaveResult save = SpellSaveResolver.RollSave(looker, saveType, gaze.SaveDC, ctx, SaveDiceContext);
+        string roll = $"{save.TypeName} {save.Roll}+{save.Modifier}={save.Total} vs DC {gaze.SaveDC}{save.NaturalSuffix}";
+        if (ScenarioHooks.Special != null)
+            SpecialTrace.Mark(SpecialTrace.GazeSave, looker, gazerName + "|" + gaze.Name + "|" + look.Reason
+                + (ally ? "|ally, did not avert" : averted ? "|opponent, averted, did not avert" : "|opponent") + activeTag
+                + "|stance " + StanceLabel(stance) + "|" + roll + "|" + (save.Saved ? "saved" : "failed"));
+
+        if (gaze.ImmuneAfterAnySave || (gaze.GrantsImmunityOnSave && save.Saved))
+            AIService.GrantAuraSaveImmunity(looker, gazer, gaze.Name);
+
+        if (save.Saved)
+        {
+            gm.CombatUI?.ShowCombatLog(CombatLogHelper.Success("👁", $"{lookerName} meets {gazerName}'s {gaze.Name}{avertNote} and resists ({roll})."));
+            return false;
+        }
+
+        int rounds = AuraEffectRules.RollDurationRounds(gaze, DurationDiceContext);
+        gm.CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("👁", $"{lookerName} meets {gazerName}'s {gaze.Name}{avertNote} and fails its save ({roll})!"));
+        string what = gm.ApplyAuraEffect(gazer, looker, gaze, rounds, SourceCategory);
+        if (!string.IsNullOrEmpty(what))
+            gm.CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("👁", "  " + what));
+        return true;
+    }
+
+    // ── The stances (batch 16 step 13, MM p.310, DR5, DC3, DC4) ────────────────────────────────────────────────────
+
+    /// <summary>The catalog variant of the normal stance (the gaze-stance entry's <see cref="ActionContext.Variant"/>).</summary>
+    public const string NormalVariant = "normal";
+
+    /// <summary>The catalog variant of averted eyes.</summary>
+    public const string AvertedVariant = "averted";
+
+    /// <summary>The catalog variant of shut eyes.</summary>
+    public const string ShutVariant = "shut";
+
+    /// <summary>The source name of the blindness that shut eyes impose (DR5: treated as blinded, DMG p.300).</summary>
+    public const string ShutEyesSource = "Eyes shut against a gaze";
+
+    /// <summary>The concealment a gazer has against a creature averting its eyes (MM p.310; PHB p.152: 20%).</summary>
+    public const int AvertedMissChancePercent = 20;
+
+    /// <summary>The total concealment a gazer has against a creature with its eyes shut (MM p.310; PHB p.152: 50%).</summary>
+    public const int ShutMissChancePercent = 50;
+
+    /// <summary>The stance a variant names ("normal", "averted", "shut"), or false for any other text.</summary>
+    public static bool TryParseStance(string variant, out GazeStance stance)
+    {
+        switch ((variant ?? string.Empty).Trim().ToLowerInvariant())
+        {
+            case NormalVariant: stance = GazeStance.Normal; return true;
+            case AvertedVariant: stance = GazeStance.Averted; return true;
+            case ShutVariant: stance = GazeStance.Shut; return true;
+            default: stance = GazeStance.Normal; return false;
+        }
+    }
+
+    /// <summary>The variant of <paramref name="stance"/> (the inverse of <see cref="TryParseStance"/>).</summary>
+    public static string VariantOf(GazeStance stance)
+        => stance == GazeStance.Averted ? AvertedVariant : stance == GazeStance.Shut ? ShutVariant : NormalVariant;
+
+    /// <summary>The stance's words for the log, the trace and the PC panel: "normal", "eyes averted", "eyes shut".</summary>
+    public static string StanceLabel(GazeStance stance)
+        => stance == GazeStance.Averted ? "eyes averted" : stance == GazeStance.Shut ? "eyes shut" : "normal";
+
+    /// <summary>
+    /// Whether <paramref name="c"/> has a gazer in sight (the PC panel shows the stance control then, DC4): a creature in
+    /// the fight, not itself, with a gaze, that it perceives (<see cref="CharacterController.CanVisuallyPerceive"/>). Pure.
+    /// </summary>
+    public static bool GazerInSight(CharacterController c, IList<CharacterController> all)
+    {
+        if (c == null || c.Stats == null || all == null)
+            return false;
+        for (int i = 0; i < all.Count; i++)
+        {
+            CharacterController g = all[i];
+            if (g == null || g == c || GazeOf(g) == null || CombatEndRules.IsOutOfFight(g))
+                continue;
+            if (c.CanVisuallyPerceive(g))
+                return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// The miss chance a gazer has against <paramref name="attacker"/>'s attacks for the attacker's stance (MM p.310:
+    /// concealment against a creature averting its eyes, total concealment against one with its eyes shut; DR5: 20% and
+    /// 50%, PHB p.152): 0 unless <paramref name="target"/> has a gaze. Read by CharacterController.GetMissChance, so the
+    /// attack roll, the concealment text and the AI's values see it alike. Pure.
+    /// </summary>
+    public static int StanceMissChance(CharacterController attacker, CharacterController target)
+    {
+        if (attacker == null || target == null || attacker == target || attacker.GazeStance == GazeStance.Normal || GazeOf(target) == null)
+            return 0;
+        return attacker.GazeStance == GazeStance.Shut ? ShutMissChancePercent : AvertedMissChancePercent;
+    }
+
+    /// <summary>
+    /// Sets <paramref name="c"/>'s stance (the one writer, called by GazeStanceActionExecutor and the resets). Shut eyes
+    /// treat the creature as blinded (DR5, DMG p.300): the Blinded condition with no end, sourced
+    /// <see cref="ShutEyesSource"/>, unless it is blinded already. The stance is the authority for that blindness (batch
+    /// 16 step 13 review): another source's blindness takes the place of the shut eyes' for its own rounds, and while the
+    /// eyes stay shut a blindness that ends or is cured gives way to the shut eyes' again (ConditionManager; and
+    /// <see cref="EnsureShutEyesBlindness"/> at each turn start). Opening them removes that blindness only (another
+    /// source's stays with its rounds). A gazer that shuts its eyes veils them (MM p.310): it has no gaze while they are
+    /// shut, and it is blinded as any creature with shut eyes (delegated RAW reading 2026-12-03). Returns the log line, or
+    /// null when the stance did not change.
+    /// </summary>
+    public static string SetStance(CharacterController c, GazeStance stance, GameManager gm)
+    {
+        if (c == null || c.Stats == null)
+            return null;
+        GazeStance old = c.GazeStance;
+        if (old == stance)
+            return null;
+        c.GazeStance = stance;
+        if (stance == GazeStance.Shut)
+        {
+            EnsureShutEyesBlindness(c, gm);
+        }
+        else if (old == GazeStance.Shut)
+        {
+            RemoveShutEyesBlindness(c, gm);
+        }
+        string name = c.Stats.CharacterName;
+        if (stance == GazeStance.Shut && GazeOf(c) != null)
+            return $"{name} veils its eyes (MM p.310: its gaze is negated; it is blinded until it opens them).";
+        switch (stance)
+        {
+            case GazeStance.Averted: return $"{name} averts its eyes from gazes (MM p.310: 50% each round to need no save; 20% miss chance on its attacks at a gazer).";
+            case GazeStance.Shut: return $"{name} shuts its eyes against gazes (MM p.310: no save; it is blinded until it opens them).";
+            default: return $"{name} looks normally again{(old == GazeStance.Shut ? ", opening its eyes" : "")}.";
+        }
+    }
+
+    /// <summary>
+    /// Back to the normal stance with no log (a new encounter or a reused slot; CRE-046): shut eyes open, their blindness
+    /// removed.
+    /// </summary>
+    public static void ClearStance(CharacterController c, GameManager gm)
+    {
+        if (c == null)
+            return;
+        bool wasShut = c.GazeStance == GazeStance.Shut;
+        // The stance first, so the condition hook does not put the blindness back (ConditionManager).
+        c.GazeStance = GazeStance.Normal;
+        if (wasShut && c.Stats != null)
+            RemoveShutEyesBlindness(c, gm);
+    }
+
+    /// <summary>
+    /// The blindness of shut eyes while <paramref name="c"/>'s stance is Shut (DR5, DMG p.300): applied, with no end and
+    /// sourced <see cref="ShutEyesSource"/>, when the creature is not blinded by anything (a blindness from another source
+    /// stands in for it while it lasts). Called by <see cref="SetStance"/> and at the start of each turn, before the gaze
+    /// saves (GameManager.BeginCombatantTurn), so no cure or expiry leaves a creature with shut eyes that sees. True when
+    /// it applied the blindness.
+    /// </summary>
+    public static bool EnsureShutEyesBlindness(CharacterController c, GameManager gm)
+    {
+        if (c == null || c.Stats == null || c.GazeStance != GazeStance.Shut || c.Stats.IsDead || c.HasCondition(CombatConditionType.Blinded))
+            return false;
+        if (gm != null)
+            gm.ApplyCondition(c, CombatConditionType.Blinded, -1, c, null, false, false, ShutEyesSource, "Gaze stance");
+        else
+            c.ApplyCondition(CombatConditionType.Blinded, -1, ShutEyesSource);
+        return true;
+    }
+
+    private static void RemoveShutEyesBlindness(CharacterController c, GameManager gm)
+    {
+        List<StatusEffect> conditions = c.Stats != null ? c.Stats.ActiveConditions : null;
+        if (conditions == null)
+            return;
+        bool ours = false;
+        for (int i = 0; i < conditions.Count; i++)
+        {
+            StatusEffect e = conditions[i];
+            if (e != null && ConditionRules.Normalize(e.Type) == CombatConditionType.Blinded && e.SourceName == ShutEyesSource)
+            {
+                ours = true;
+                break;
+            }
+        }
+        if (!ours)
+            return;
+        if (gm != null)
+            gm.RemoveCondition(c, CombatConditionType.Blinded);
+        else
+            c.RemoveCondition(CombatConditionType.Blinded);
+    }
+
+    // ── The active gaze (batch 16 step 13, MM p.310, DR5) ──────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// Whether <paramref name="gazer"/> may actively gaze at <paramref name="target"/> now, with no dice (the active gaze
+    /// executor's target gate; MM p.310: the gazer chooses a target within range): a gazer whose eyes are open, a living
+    /// opponent that it sees (<see cref="CharacterController.CanVisuallyPerceive"/>: it chooses its target, so an
+    /// invisible or unseen foe, or any foe of a blinded gazer, is no choice; batch 16 step 13 review), within the gaze's
+    /// range of its space (the 3D creature distance) and in line of effect. Whether the target looks, averts or is immune
+    /// is the save's (<see cref="ActiveGaze"/>). Null when allowed, else the reason.
+    /// </summary>
+    public static string ActiveGazeRefusal(CharacterController gazer, CharacterController target)
+    {
+        AuraAbilityDefinition gaze = GazeOf(gazer);
+        if (gaze == null)
+            return "no gaze";
+        if (gazer.GazeStance == GazeStance.Shut)
+            return "its eyes are shut";
+        if (target == null || target.Stats == null || CombatEndRules.IsOutOfFight(target))
+            return "no target in the fight";
+        if (target == gazer)
+            return "a creature does not gaze at itself";
+        if (!TeamUtility.IsEnemy(gazer, target))
+            return "an active gaze is aimed at an opponent (MM p.310)";
+        if (!gazer.CanVisuallyPerceive(target))
+            return "cannot see " + target.Stats.CharacterName + " to choose it (MM p.310)";
+        int rangeSquares = Mathf.Max(1, gaze.RangeFeet / 5);
+        int distance = gazer.GetMinimumDistanceToTarget(target, chebyshev: false);
+        if (distance > rangeSquares)
+            return target.Stats.CharacterName + " is beyond the " + gaze.RangeFeet + " ft. of the " + gaze.Name;
+        if (!AoESystem.HasLineOfEffectToSpace(gazer.GridPosition, Mathf.Max(1, gazer.GetCurrentSpaceSquares()),
+                target.GridPosition, Mathf.Max(1, target.GetCurrentSpaceSquares())))
+            return "no line of effect to " + target.Stats.CharacterName;
+        return null;
+    }
+
+    /// <summary>
+    /// An active gaze (MM p.310: the gazer chooses a target within range as an attack action; DR5: a standard action that
+    /// does not provoke, run by ActiveGazeActionExecutor, which pays the action): the target saves now, besides its save at
+    /// its own turn start, and may avoid it as it may any gaze (averted eyes: 50%; shut eyes or blind: no save), through
+    /// the same resolution as the turn-start save (<see cref="ResolveGazeSave"/>; marked "active"). True when the effect
+    /// was applied.
+    /// </summary>
+    public static bool ActiveGaze(CharacterController gazer, CharacterController target, GameManager gm)
+    {
+        AuraAbilityDefinition gaze = GazeOf(gazer);
+        if (gaze == null || target == null || target.Stats == null || gm == null || gm.CurrentPhase == GameManager.TurnPhase.CombatOver)
+            return false;
+        string gazerName = gazer.Stats != null ? gazer.Stats.CharacterName : "a creature";
+        gm.CombatUI?.ShowCombatLog(CombatLogHelper.Info("👁", $"{gazerName} fixes {target.Stats.CharacterName} with its {gaze.Name}!"));
+        return ResolveGazeSave(target, gazer, gaze, gm, active: true);
+    }
 }

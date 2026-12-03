@@ -1128,10 +1128,12 @@ public partial class GameManager : MonoBehaviour
 
         // Nor an item retrieved into a hand (D7, batch 13 step 14): the next fight starts with it stowed.
         // Nor an AI damage memory (batch 14 step 2): it names creatures of the fight that ended.
+        // Nor a gaze stance (batch 16 step 13): the next fight starts looking normally, shut eyes opened.
         foreach (CharacterController c in GetAllCharacters())
         {
             c?.ClearRetrievedItem();
             c?.DamageMemory.Clear();
+            GazeRules.ClearStance(c, this);
         }
 
         StopAllCoroutines();
@@ -9671,6 +9673,63 @@ public partial class GameManager : MonoBehaviour
             onCancel: ShowActionChoices,
             titleOverride: "Monster Abilities",
             bodyOverride: "Choose an ability:");
+    }
+
+    /// <summary>
+    /// The PC's Gaze Stance button (batch 16 step 13, MM p.310, DR5, DC4; CRE-076): a list of the other two stances
+    /// (normal, eyes averted, eyes shut), then the catalog's gaze-stance entry through RunPlayerAction, the executor the AI's
+    /// turn-start choice runs (GazeStanceActionExecutor). The stance persists until changed; the save at the creature's
+    /// next turn start reads it. The scenario harness picks an option by its label's first word ("Normal", "Avert", "Shut").
+    /// </summary>
+    public void OnGazeStanceButtonPressed()
+    {
+        CharacterController pc = ActivePC;
+        if (pc == null || pc.Stats == null)
+            return;
+        ActionDefinition def = ActionCatalog.Get(ActionIds.GazeStance);
+        Legality start = def != null && def.Executor != null ? def.Executor.CanStart(pc) : Legality.Refused(LegalityBar.Other, "no executor");
+        if (!start.Ok)
+        {
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{pc.Stats.CharacterName} cannot change its gaze stance now ({start.Reason})."));
+            ShowActionChoices();
+            return;
+        }
+
+        var variants = new List<string>();
+        var labels = new List<string>();
+        if (pc.GazeStance != GazeStance.Normal)
+        {
+            variants.Add(GazeRules.NormalVariant);
+            labels.Add(pc.GazeStance == GazeStance.Shut ? "Normal: open the eyes and look" : "Normal: look at the gazers");
+        }
+        if (pc.GazeStance != GazeStance.Averted)
+        {
+            variants.Add(GazeRules.AvertedVariant);
+            labels.Add("Avert the eyes: 50% each round to need no save; 20% miss chance at a gazer");
+        }
+        if (pc.GazeStance != GazeStance.Shut)
+        {
+            variants.Add(GazeRules.ShutVariant);
+            labels.Add("Shut the eyes: no save, but blinded until they open");
+        }
+
+        CombatUI?.ShowPickUpItemSelection(
+            actorName: pc.Stats.CharacterName,
+            itemOptions: labels,
+            onSelect: index =>
+            {
+                if (index < 0 || index >= variants.Count)
+                {
+                    ShowActionChoices();
+                    return;
+                }
+                ActionContext ctx = ActionContext.For(ActionIds.GazeStance, pc, ActorSource.Ui);
+                ctx.Variant = variants[index];
+                RunPlayerAction(ctx);
+            },
+            onCancel: ShowActionChoices,
+            titleOverride: "Gaze Stance",
+            bodyOverride: "Now: " + GazeRules.StanceLabel(pc.GazeStance) + ". Choose a stance (it lasts until changed):");
     }
 
     /// <summary>

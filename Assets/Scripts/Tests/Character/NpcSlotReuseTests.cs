@@ -243,6 +243,7 @@ public static class NpcSlotReuseTests
         if (!cc.HasBombardierAcidSprayReady) t.Add("acid spray used this round");
         if (cc.CleaveUsedThisRound) t.Add("cleave used this round");
         if (cc.FreeRangedSpecialUsedThisRound) t.Add("spittle used this round");
+        if (cc.GazeStance != GazeStance.Normal) t.Add("gaze stance");
         return t;
     }
 
@@ -311,6 +312,7 @@ public static class NpcSlotReuseTests
             slot.SetAcidSprayUsedThisRound(true);
             slot.SetCleaveUsedThisRound(true);
             slot.SetFreeRangedSpecialUsedThisRound(true);
+            GazeRules.SetStance(slot, GazeStance.Averted, null); // batch 16 step 13: the stance is per-creature state (CRE-046)
             FrightfulPresenceLedger.GrantImmunity(partner, slot);
             FrightfulPresenceLedger.GrantImmunity(slot, partner);
             slot.PriorityTargetName = "Someone";

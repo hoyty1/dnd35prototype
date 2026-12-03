@@ -18,6 +18,11 @@ namespace Tests.Combat
 ///   AuraEffectRules.Immunity, batch 16 step 12 review); the shared applier (GameManager.ApplyAuraEffect: petrified, death, stunned, the
 ///   Unnerved -2 on attack rolls, confusion for 8 rounds); SaveAtTurnStart with forced dice (a failed save applies the
 ///   effect, a saved one does not; an ally averts on a d% of 50 or less and saves above; every save and avert marked).
+/// - Batch 16 step 13 (DR5, DC3, DC4): the stance names and the catalog entries (gaze-stance: free, self; gaze: a standard
+///   action, no AoO, a creature target), GazeValue's weights and fail chance (edit mode); in Play mode the stances (an
+///   averting opponent rolls the 50%, shut eyes: blinded, no save, opening them removes only that blindness, the 20% and
+///   50% miss chance at a gazer in GetMissChance), the stance executor's own-turn gate, the active gaze (its refusals,
+///   a forced failed and saved active save marked "active", the executor's shut-eyes refusal) and the AI's values.
 /// The data checks run in edit and Play mode; the controller checks need Play mode with a scene GameManager.
 /// </summary>
 public static class GazeRulesTests
@@ -38,6 +43,8 @@ public static class GazeRulesTests
         TestEffectIds();
         TestDurations();
         TestCloneCarriesFields();
+        TestStanceNamesAndCatalog();
+        TestGazeValueTable();
 
         if (Application.isPlaying && GameManager.Instance != null)
         {
@@ -50,6 +57,11 @@ public static class GazeRulesTests
                 TestImmunities();
                 TestAppliedEffects();
                 TestSaveAtTurnStart();
+                TestStances();
+                TestShutEyesBlindnessAuthority();
+                TestActiveGaze();
+                TestAvertedRogueNoSneakAttack();
+                TestGazeValues();
             }
             finally
             {
@@ -213,13 +225,13 @@ public static class GazeRulesTests
 
     // ── Play: controllers ───────────────────────────────────────────────────────────────────────────
 
-    private static CharacterController Create(string name, Vector2Int pos, CharacterTeam team, string creatureType = "Humanoid", int con = 12, string kind = null)
+    private static CharacterController Create(string name, Vector2Int pos, CharacterTeam team, string creatureType = "Humanoid", int con = 12, string kind = null, string className = "Fighter")
     {
         var go = new GameObject($"{name}_GO");
         go.AddComponent<SpriteRenderer>();
         var controller = go.AddComponent<CharacterController>();
         var inventory = go.AddComponent<InventoryComponent>();
-        var stats = new CharacterStats(name, 3, "Fighter", 14, 12, 12, 10, 10, 10, 3, 0, 0, 8, 1, 0, 6, 1, 18);
+        var stats = new CharacterStats(name, 3, className, 14, 12, 12, 10, 10, 10, 3, 0, 0, 8, 1, 0, 6, 1, 18);
         if (con != 12)
             stats.CON = con;
         controller.Init(stats, pos, null, null);
@@ -436,6 +448,283 @@ public static class GazeRulesTests
             "A natural 1: the looker fails and is turned to stone", string.Join(" / ", marks));
         marks.Clear();
         Assert(!GazeRules.SaveAtTurnStart(looker, all, gm) && marks.Count == 0, "A petrified creature looks at nothing");
+    }
+    // ── Batch 16 step 13: stances and the active gaze ──
+
+    private static void TestStanceNamesAndCatalog()
+    {
+        bool parsed = GazeRules.TryParseStance("averted", out GazeStance a) && a == GazeStance.Averted
+                      && GazeRules.TryParseStance("SHUT", out GazeStance sh) && sh == GazeStance.Shut
+                      && GazeRules.TryParseStance("normal", out GazeStance n) && n == GazeStance.Normal
+                      && !GazeRules.TryParseStance("squint", out GazeStance _);
+        Assert(parsed, "The stance variants parse (normal, averted, shut) and nothing else does");
+        Assert(GazeRules.VariantOf(GazeStance.Shut) == GazeRules.ShutVariant && GazeRules.VariantOf(GazeStance.Averted) == GazeRules.AvertedVariant
+               && GazeRules.StanceLabel(GazeStance.Averted) == "eyes averted" && GazeRules.StanceLabel(GazeStance.Normal) == "normal",
+            "Each stance has its variant and its label");
+        Assert(GazeRules.AvertedMissChancePercent == 20 && GazeRules.ShutMissChancePercent == 50,
+            "Averting gives the gazer 20% concealment, shut eyes 50% (MM p.310, PHB p.152)");
+
+        ActionDefinition stance = ActionCatalog.Get(ActionIds.GazeStance);
+        Assert(stance != null && stance.Cost == ActionCostType.Free && stance.Provokes == ProvokeRule.No && stance.Target == ActionTargetKind.Self
+               && stance.Status == ImplStatus.New && stance.Executor is GazeStanceActionExecutor,
+            "gaze-stance: a free action on the creature itself, run by its executor (DR5, DC4)");
+        ActionDefinition gaze = ActionCatalog.Get(ActionIds.Gaze);
+        Assert(gaze != null && gaze.Cost == ActionCostType.Standard && gaze.Provokes == ProvokeRule.No && gaze.Target == ActionTargetKind.Creature
+               && gaze.Status == ImplStatus.New && gaze.Executor is ActiveGazeActionExecutor,
+            "gaze: the active gaze is a standard action with no AoO at a creature (MM p.310, p.315; PHB p.141)");
+    }
+
+    private static void TestGazeValueTable()
+    {
+        Assert(Mathf.Approximately(DND35.AI.Valuation.GazeValue.EffectWeight(AuraOf("basilisk")), 1f)
+               && Mathf.Approximately(DND35.AI.Valuation.GazeValue.EffectWeight(AuraOf("bodak")), 1f)
+               && Mathf.Approximately(DND35.AI.Valuation.GazeValue.EffectWeight(AuraOf("umber_hulk")), 0.5f)
+               && Mathf.Approximately(DND35.AI.Valuation.GazeValue.EffectWeight(AuraOf("gauth")), 0.5f)
+               && Mathf.Approximately(DND35.AI.Valuation.GazeValue.EffectWeight(AuraOf("chain_devil")), 0.2f),
+            "The gaze effect weights: petrify and death 1, confusion and stun 0.5, the -2 on attacks 0.2 (DC2, DC3)");
+        Assert(Mathf.Abs(DND35.AI.Valuation.GazeValue.FailChance(4, 13) - 0.4f) < 0.001f
+               && Mathf.Abs(DND35.AI.Valuation.GazeValue.FailChance(20, 5) - 0.05f) < 0.001f
+               && Mathf.Abs(DND35.AI.Valuation.GazeValue.FailChance(-5, 30) - 0.95f) < 0.001f
+               && DND35.AI.Valuation.GazeValue.FailChance(null, 13) == 0f,
+            "The fail chance: +4 against DC 13 fails 40%; a natural 20 saves and a natural 1 fails");
+    }
+
+    private static void TestStances()
+    {
+        GameManager gm = GameManager.Instance;
+        var marks = new List<string>();
+        ScenarioHooks.Special = (kind, actor, detail) => marks.Add(kind + ":" + (actor != null && actor.Stats != null ? actor.Stats.CharacterName : "?") + ":" + detail);
+        CharacterController bas = Gazer("GZ_Basilisk6", new Vector2Int(-40, -30), "basilisk");
+        CharacterController looker = Create("GZ_Averter", new Vector2Int(-38, -30), CharacterTeam.Player);
+        CharacterController plain = Create("GZ_Plain", new Vector2Int(-38, -28), CharacterTeam.Enemy);
+        var all = new List<CharacterController> { bas, looker };
+
+        Assert(GazeRules.GazerInSight(looker, all) && !GazeRules.GazerInSight(bas, new List<CharacterController> { bas, looker }),
+            "A gazer in sight: the looker sees the basilisk; the basilisk sees no other gazer");
+
+        string line = GazeRules.SetStance(looker, GazeStance.Averted, gm);
+        Assert(looker.GazeStance == GazeStance.Averted && (line ?? "").Contains("averts its eyes") && !looker.HasCondition(CombatConditionType.Blinded),
+            "Averting the eyes is a stance, not blindness", line);
+        Assert(GazeRules.StanceMissChance(looker, bas) == 20 && GazeRules.StanceMissChance(looker, plain) == 0 && bas.GetMissChance(looker) >= 20,
+            "Averted: the gazer has 20% concealment against its attacks, a creature with no gaze none",
+            bas.GetMissChance(looker) + "%");
+
+        marks.Clear();
+        ScenarioHooks.RollFilter = (sides, ctx, natural) =>
+            sides == 100 && (ctx ?? "").Contains(GazeRules.AvertDiceContext) ? 50
+            : sides == 20 && (ctx ?? "").Contains(GazeRules.SaveDiceContext) ? 1 : natural;
+        bool affected = GazeRules.SaveAtTurnStart(looker, all, gm);
+        Assert(!affected && marks.Count == 1 && marks[0].StartsWith(SpecialTrace.GazeAvert + ":GZ_Averter:") && marks[0].Contains("|averted|"),
+            "An averting opponent rolls the 50% (MM p.310): on 50 it needs no save", string.Join(" / ", marks));
+
+        marks.Clear();
+        ScenarioHooks.RollFilter = (sides, ctx, natural) =>
+            sides == 100 && (ctx ?? "").Contains(GazeRules.AvertDiceContext) ? 51
+            : sides == 20 && (ctx ?? "").Contains(GazeRules.SaveDiceContext) ? 20 : natural;
+        affected = GazeRules.SaveAtTurnStart(looker, all, gm);
+        Assert(!affected && marks.Count == 1 && marks[0].StartsWith(SpecialTrace.GazeSave + ":GZ_Averter:")
+               && marks[0].Contains("|opponent, averted, did not avert|") && marks[0].Contains("|stance eyes averted|") && marks[0].EndsWith("|saved"),
+            "On 51 the averting opponent saves as usual, its stance in the mark", string.Join(" / ", marks));
+
+        line = GazeRules.SetStance(looker, GazeStance.Shut, gm);
+        Assert(looker.GazeStance == GazeStance.Shut && looker.HasCondition(CombatConditionType.Blinded) && (line ?? "").Contains("shuts its eyes"),
+            "Shut eyes: the creature is blinded (DR5, DMG p.300)", line);
+        Assert(GazeRules.StanceMissChance(looker, bas) == 50 && bas.GetMissChance(looker) >= 50,
+            "Shut: the gazer has total concealment, 50% (MM p.310)", bas.GetMissChance(looker) + "%");
+        marks.Clear();
+        GazeRules.Look look = GazeRules.LookingTest(looker, bas);
+        Assert(!look.Looking && look.Reason.Contains("eyes shut") && !GazeRules.SaveAtTurnStart(looker, all, gm) && marks.Count == 0,
+            "Shut eyes meet no gaze: no save, no mark", look.Reason);
+        Assert(GazeRules.SetStance(looker, GazeStance.Shut, gm) == null, "The same stance again changes nothing");
+        GazeRules.SetStance(looker, GazeStance.Normal, gm);
+        Assert(looker.GazeStance == GazeStance.Normal && !looker.HasCondition(CombatConditionType.Blinded) && GazeRules.StanceMissChance(looker, bas) == 0,
+            "Opening the eyes ends the blindness the stance imposed");
+
+        CharacterController blinded = Create("GZ_BlindShut", new Vector2Int(-38, -26), CharacterTeam.Player);
+        gm.ApplyCondition(blinded, CombatConditionType.Blinded, 10);
+        GazeRules.SetStance(blinded, GazeStance.Shut, gm);
+        GazeRules.SetStance(blinded, GazeStance.Normal, gm);
+        Assert(blinded.HasCondition(CombatConditionType.Blinded), "Opening the eyes keeps a blindness from another source");
+
+        GazeRules.SetStance(looker, GazeStance.Shut, gm);
+        GazeRules.ClearStance(looker, gm);
+        Assert(looker.GazeStance == GazeStance.Normal && !looker.HasCondition(CombatConditionType.Blinded), "ClearStance opens the eyes (a new encounter, a reused slot)");
+
+        // The start gate (GazeStanceActionExecutor.StartGate, pure): the fight's creatures and whose turn it is passed in.
+        Legality notMyTurn = GazeStanceActionExecutor.StartGate(looker, all, plain);
+        Assert(!notMyTurn.Ok && notMyTurn.Bar == LegalityBar.Action,
+            "With a gazer in sight, the stance is refused off the creature's own turn (DR5)", notMyTurn.ToString());
+        Legality myTurn = GazeStanceActionExecutor.StartGate(looker, all, looker);
+        Assert(myTurn.Ok, "With a gazer in sight, the stance is allowed on its own turn", myTurn.ToString());
+        Legality noGazer = GazeStanceActionExecutor.StartGate(plain, new List<CharacterController> { plain, looker }, plain);
+        Assert(!noGazer.Ok && noGazer.Bar == LegalityBar.Other, "With no gazer in sight, a creature looking normally has no stance to take", noGazer.ToString());
+        Legality veil = GazeStanceActionExecutor.StartGate(bas, new List<CharacterController> { bas }, bas);
+        Assert(veil.Ok, "A gazer may veil its eyes with no other gazer in sight (MM p.310)", veil.ToString());
+        string veiled = GazeRules.SetStance(bas, GazeStance.Shut, gm);
+        marks.Clear();
+        ScenarioHooks.RollFilter = (sides, ctx, natural) => natural;
+        Assert((veiled ?? "").Contains("veils its eyes") && bas.HasCondition(CombatConditionType.Blinded)
+               && !GazeRules.SaveAtTurnStart(looker, all, gm) && marks.Count == 0,
+            "A veiled gazer has no gaze: its foe makes no turn-start save; the veil blinds it (delegated RAW reading 2026-12-03)",
+            veiled + " / " + string.Join(" / ", marks));
+        GazeRules.SetStance(bas, GazeStance.Normal, gm);
+        Assert(!bas.HasCondition(CombatConditionType.Blinded), "Lifting the veil ends its blindness");
+    }
+
+    /// <summary>
+    /// The stance is the authority for the blindness of shut eyes (batch 16 step 13 review; Blinded keeps one entry per
+    /// creature, ConditionStackingRule.Refresh): another source's blindness runs for its own rounds while the eyes are shut
+    /// and stays when they open; the shut eyes' blindness returns when another blindness ends or is cured while they are
+    /// still shut; and the turn-start check puts it back if something swept it away.
+    /// </summary>
+    private static void TestShutEyesBlindnessAuthority()
+    {
+        GameManager gm = GameManager.Instance;
+        CharacterController c = Create("GZ_ShutAuthority", new Vector2Int(-36, -30), CharacterTeam.Player);
+
+        // Shut, then glitterdusted for 3 rounds, then opened: the glitterdust's rounds remain.
+        GazeRules.SetStance(c, GazeStance.Shut, gm);
+        gm.ApplyCondition(c, CombatConditionType.Blinded, 3, null, null, false, false, "Glitterdust");
+        StatusEffect blind = c.Stats.ActiveConditions.FirstOrDefault(e => e.Type == CombatConditionType.Blinded);
+        Assert(blind != null && blind.SourceName == "Glitterdust" && blind.RemainingRounds == 3
+               && c.Stats.ActiveConditions.Count(e => e.Type == CombatConditionType.Blinded) == 1,
+            "Shut, then glitterdusted: one blindness, the glitterdust's, for its 3 rounds", blind != null ? blind.SourceName + " " + blind.RemainingRounds : "none");
+        GazeRules.SetStance(c, GazeStance.Normal, gm);
+        blind = c.Stats.ActiveConditions.FirstOrDefault(e => e.Type == CombatConditionType.Blinded);
+        Assert(blind != null && blind.SourceName == "Glitterdust" && blind.RemainingRounds == 3,
+            "Opening the eyes leaves the glitterdust's blindness and its rounds", blind != null ? blind.SourceName + " " + blind.RemainingRounds : "none");
+        gm.RemoveCondition(c, CombatConditionType.Blinded);
+
+        // Blinded for 1 round, then shut: when that round ends, the shut eyes keep it blind.
+        gm.ApplyCondition(c, CombatConditionType.Blinded, 1, null, null, false, false, "Color Spray");
+        GazeRules.SetStance(c, GazeStance.Shut, gm);
+        blind = c.Stats.ActiveConditions.FirstOrDefault(e => e.Type == CombatConditionType.Blinded);
+        Assert(blind != null && blind.SourceName == "Color Spray", "Shut while blinded: the other source's blindness stands for it");
+        c.TickConditionsDirect();
+        c.TickConditionsDirect();
+        blind = c.Stats.ActiveConditions.FirstOrDefault(e => e.Type == CombatConditionType.Blinded);
+        Assert(c.GazeStance == GazeStance.Shut && blind != null && blind.SourceName == GazeRules.ShutEyesSource && blind.RemainingRounds < 0,
+            "When the other blindness expires, the shut eyes' blindness follows, with no end (DR5)", blind != null ? blind.SourceName + " " + blind.RemainingRounds : "none");
+
+        // Remove Blindness/Deafness while shut: the eyes are still shut.
+        gm.RemoveCondition(c, CombatConditionType.Blinded);
+        Assert(c.HasCondition(CombatConditionType.Blinded), "A cure of blindness does not open shut eyes: still blinded");
+
+        // Something sweeps the entry away without the condition hook: the turn-start check puts it back.
+        c.Stats.ActiveConditions.RemoveAll(e => e.Type == CombatConditionType.Blinded);
+        bool put = GazeRules.EnsureShutEyesBlindness(c, gm);
+        Assert(put && c.HasCondition(CombatConditionType.Blinded) && !GazeRules.EnsureShutEyesBlindness(c, gm),
+            "EnsureShutEyesBlindness restores the shut eyes' blindness once, and does nothing while it holds");
+
+        GazeRules.SetStance(c, GazeStance.Normal, gm);
+        Assert(!c.HasCondition(CombatConditionType.Blinded), "Opening the eyes then ends it");
+    }
+
+    /// <summary>
+    /// PHB p.50: no sneak attack on a creature with concealment; MM p.310: a gazer has concealment against a creature
+    /// averting its eyes (batch 16 step 13 review). A flanking rogue's hit on a basilisk: no sneak attack while it averts,
+    /// sneak attack while it looks normally.
+    /// </summary>
+    private static void TestAvertedRogueNoSneakAttack()
+    {
+        GameManager gm = GameManager.Instance;
+        CharacterController bas = Gazer("GZ_BasiliskSneak", new Vector2Int(-26, -34), "basilisk");
+        CharacterController rogue = Create("GZ_Rogue", new Vector2Int(-25, -34), CharacterTeam.Player, className: "Rogue");
+        System.Func<int, string, int, int> saved = ScenarioHooks.RollFilter;
+        try
+        {
+            // A natural 19 hits; the concealment d% of 100 does not miss.
+            ScenarioHooks.RollFilter = (sides, ctx, natural) => sides == 20 ? 19 : sides == 100 ? 100 : natural;
+            GazeRules.SetStance(rogue, GazeStance.Averted, gm);
+            CombatResult averted = rogue.Attack(bas, true, 2, "Partner");
+            Assert(averted != null && averted.Hit && !averted.SneakAttackApplied && averted.SneakAttackTriggerReason == "target has concealment",
+                "An averting rogue flanking a basilisk deals no sneak attack (MM p.310, PHB p.50)",
+                averted != null ? $"hit {averted.Hit}, sneak {averted.SneakAttackApplied} ({averted.SneakAttackTriggerReason})" : "no result");
+            GazeRules.SetStance(rogue, GazeStance.Normal, gm);
+            CombatResult looking = rogue.Attack(bas, true, 2, "Partner");
+            Assert(looking != null && looking.Hit && looking.SneakAttackApplied,
+                "Looking normally, the flanking rogue's hit is a sneak attack",
+                looking != null ? $"hit {looking.Hit}, sneak {looking.SneakAttackApplied} ({looking.SneakAttackTriggerReason})" : "no result");
+        }
+        finally
+        {
+            ScenarioHooks.RollFilter = saved;
+            GazeRules.ClearStance(rogue, gm);
+        }
+    }
+
+    private static void TestActiveGaze()
+    {
+        GameManager gm = GameManager.Instance;
+        var marks = new List<string>();
+        ScenarioHooks.Special = (kind, actor, detail) => marks.Add(kind + ":" + (actor != null && actor.Stats != null ? actor.Stats.CharacterName : "?") + ":" + detail);
+        CharacterController bas = Gazer("GZ_Basilisk7", new Vector2Int(-30, -30), "basilisk");
+        CharacterController foe = Create("GZ_Target", new Vector2Int(-28, -30), CharacterTeam.Player);
+        CharacterController far = Create("GZ_TargetFar", new Vector2Int(-30, -22), CharacterTeam.Player);
+        CharacterController friend = Create("GZ_Friend", new Vector2Int(-31, -30), CharacterTeam.Enemy);
+
+        Assert(GazeRules.ActiveGazeRefusal(bas, foe) == null, "An opponent within 30 ft. may be gazed at (MM p.310)");
+        Assert(GazeRules.ActiveGazeRefusal(bas, far) != null && GazeRules.ActiveGazeRefusal(bas, far).Contains("beyond"),
+            "An opponent beyond the gaze's range may not", GazeRules.ActiveGazeRefusal(bas, far));
+        Assert(GazeRules.ActiveGazeRefusal(bas, friend) != null && GazeRules.ActiveGazeRefusal(bas, bas) != null && GazeRules.ActiveGazeRefusal(foe, bas) == "no gaze",
+            "No active gaze at an ally, at itself, or by a creature with no gaze");
+        // The gazer chooses its target (MM p.310): one it cannot see is no choice (batch 16 step 13 review).
+        gm.ApplyCondition(bas, CombatConditionType.Blinded, 2, null, null, false, false, "Glitterdust");
+        string blindRefusal = GazeRules.ActiveGazeRefusal(bas, foe);
+        Legality blindBar = ActiveGazeActionExecutor.TargetRefusal(bas, foe);
+        Assert(blindRefusal != null && blindRefusal.StartsWith("cannot see") && !blindBar.Ok && blindBar.Bar == LegalityBar.Target,
+            "A blinded gazer cannot choose a target for its active gaze (a Target refusal)", blindRefusal + " / " + blindBar);
+        gm.RemoveCondition(bas, CombatConditionType.Blinded);
+        Assert(GazeRules.ActiveGazeRefusal(bas, foe) == null, "Seeing again, it may gaze at the foe");
+
+        marks.Clear();
+        ScenarioHooks.RollFilter = (sides, ctx, natural) => sides == 20 && (ctx ?? "").Contains(GazeRules.SaveDiceContext) ? 20 : natural;
+        bool affected = GazeRules.ActiveGaze(bas, foe, gm);
+        Assert(!affected && marks.Count == 1 && marks[0].StartsWith(SpecialTrace.GazeSave + ":GZ_Target:") && marks[0].Contains("|active") && marks[0].EndsWith("|saved"),
+            "An active gaze: the target saves now, marked active", string.Join(" / ", marks));
+
+        GazeRules.SetStance(foe, GazeStance.Shut, gm);
+        marks.Clear();
+        ScenarioHooks.RollFilter = (sides, ctx, natural) => sides == 20 && (ctx ?? "").Contains(GazeRules.SaveDiceContext) ? 1 : natural;
+        affected = GazeRules.ActiveGaze(bas, foe, gm);
+        Assert(!affected && !foe.HasCondition(CombatConditionType.Petrified) && !marks.Any(m => m.StartsWith(SpecialTrace.GazeSave + ":")),
+            "Shut eyes avoid an active gaze too: no save (MM p.310)", string.Join(" / ", marks));
+        GazeRules.SetStance(foe, GazeStance.Normal, gm);
+
+        GazeRules.SetStance(bas, GazeStance.Shut, gm);
+        Legality shutGazer = new ActiveGazeActionExecutor().CanStart(bas);
+        Assert(!shutGazer.Ok && GazeRules.ActiveGazeRefusal(bas, foe) == "its eyes are shut" && !GazeRules.LookingTest(foe, bas).Looking,
+            "A gazer with its eyes shut has no gaze, active or passive", shutGazer.ToString());
+        GazeRules.SetStance(bas, GazeStance.Normal, gm);
+        Assert(new ActiveGazeActionExecutor().CanStart(bas).Ok && !new ActiveGazeActionExecutor().CanStart(foe).Ok,
+            "The active gaze can start for the gazer with its standard action, not for a creature with no gaze");
+
+        marks.Clear();
+        ScenarioHooks.RollFilter = (sides, ctx, natural) => sides == 20 && (ctx ?? "").Contains(GazeRules.SaveDiceContext) ? 1 : natural;
+        affected = GazeRules.ActiveGaze(bas, foe, gm);
+        Assert(affected && foe.HasCondition(CombatConditionType.Petrified) && marks.Count == 1 && marks[0].Contains("|active") && marks[0].EndsWith("|failed"),
+            "A failed save against the active gaze turns the target to stone (MM p.24)", string.Join(" / ", marks));
+    }
+
+    private static void TestGazeValues()
+    {
+        GameManager gm = GameManager.Instance;
+        CharacterController bas = Gazer("GZ_Basilisk8", new Vector2Int(-20, -30), "basilisk");
+        CharacterController foe = Create("GZ_Valued", new Vector2Int(-18, -30), CharacterTeam.Player);
+        CharacterController kin = Gazer("GZ_Kin", new Vector2Int(-18, -28), "basilisk", CharacterTeam.Player);
+
+        float open = DND35.AI.Valuation.GazeValue.ActiveValue(bas, foe);
+        Assert(open > 0f, "The active gaze is worth something against a looking foe", open.ToString("0.00"));
+        GazeRules.SetStance(foe, GazeStance.Averted, gm);
+        float averted = DND35.AI.Valuation.GazeValue.ActiveValue(bas, foe);
+        Assert(Mathf.Abs(averted - open * 0.5f) < 0.01f, "Against an averting foe it is worth half (50% to need no save)", averted.ToString("0.00"));
+        GazeRules.SetStance(foe, GazeStance.Shut, gm);
+        Assert(DND35.AI.Valuation.GazeValue.ActiveValue(bas, foe) == 0f, "Against shut eyes it is worth nothing");
+        GazeRules.SetStance(foe, GazeStance.Normal, gm);
+        Assert(DND35.AI.Valuation.GazeValue.ActiveValue(bas, kin) == 0f && DND35.AI.Valuation.GazeValue.SelfLossPerSave(kin, bas) == 0f,
+            "Its own kind is immune: no value, no loss");
+        float loss = DND35.AI.Valuation.GazeValue.SelfLossPerSave(foe, bas);
+        Assert(loss > 0f && loss <= foe.Stats.CurrentHP, "One save against a petrifying gaze costs the looker part of its hit points (DC3)", loss.ToString("0.00"));
     }
 }
 }

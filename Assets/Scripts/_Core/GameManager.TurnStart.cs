@@ -78,6 +78,9 @@ public partial class GameManager
         // The gazes this creature looks at (MM p.309: each opponent in range saves at the beginning of its turn, whatever it
         // can do on that turn): PC or NPC, before the skip gate (batch 16 step 12; CRE-326). The gate below then takes the
         // turn of a creature the gaze petrified, stunned or slew, and a gaze that ends the fight ends it in the check below.
+        // Shut eyes stay blind while the stance holds, whatever cure or expiry ended a blindness (batch 16 step 13 review).
+        if (GazeRules.EnsureShutEyesBlindness(actor, this))
+            UpdateAllStatsUI();
         if (GazeRules.SaveAtTurnStart(actor, GetAllCharacters(), this))
             UpdateAllStatsUI();
 

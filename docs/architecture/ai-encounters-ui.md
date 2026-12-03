@@ -76,6 +76,8 @@ Routing, checked in this order (`AIService.ExecuteNPCTurnBody`, from the swarm t
 
 `CombatStyle.Mixed` (Abjurer, Dragon) counts as melee for routing.
 
+Before the routing, after the prone handling and before the flight branches and the rage check (so a frightened or turned creature may avert as it flees; a panicked one keeps its stance), every AI turn sets its gaze stance (`AIService.TryChooseGazeStanceForAI`, batch 16 step 13, DC3; silent with no opposing gazer near), and the routines that weigh a ready breath (`TryBreathOptionTurn`: the aggressive and defensive melee, ranged and summoned routines) first let a gazer weigh its active gaze against its attacks (`TryActiveGazeOptionTurn`, `AI/Valuation/GazeValue.cs`); a gaze or a breath that took the standard action ends the routine's attack branch (`BreathTurnOutcome.UsedAbility`).
+
 Conventions for this code:
 
 - **The `*ForAI` wrappers.** AIService reaches GameManager only through public members: mainly the 40 `*ForAI` wrappers (locations and the add-a-wrapper rule under [Cross-cutting conventions](../ARCHITECTURE.md#cross-cutting-conventions)), plus `CombatUI` and `StartCoroutine`. GameManager performs the actions: `NPCPerformAttack` (GameManager.NPCTurns.cs:1034), `TryNPCPerformSpellCast` (GameManager.NPCTurns.cs; the shared cast core through `RunCastSync` since batch 11 step 8), `NPCExecuteBreathWeaponForAI` (GameManager.NPCTurns.cs:1368), and `NPCExecuteCharge` (Combat/Maneuvers/SupportActions.cs:1736).

@@ -76,6 +76,7 @@ public class ActionButtonPanel : MonoBehaviour
     private Button FullAttackDefensivelyButton => _combatUI != null ? _combatUI.FullAttackDefensivelyButton : null;
     private Button TotalDefenseButton => _combatUI != null ? _combatUI.TotalDefenseButton : null;
     private Button MonsterAbilityButton => _combatUI != null ? _combatUI.MonsterAbilityButton : null;
+    private Button GazeStanceButton => _combatUI != null ? _combatUI.GazeStanceButton : null;
 
     private sealed class ActionButtonState
     {
@@ -626,6 +627,7 @@ public class ActionButtonPanel : MonoBehaviour
         if (button == OverrunButton) return ActionIds.Overrun;
         if (button == AidAnotherButton) return ActionIds.AidAnother;
         if (button == TotalDefenseButton) return ActionIds.TotalDefense;
+        if (button == GazeStanceButton) return ActionIds.GazeStance;
         if (button == TurnUndeadButton) return ActionIds.TurnUndead;
         if (button == DomainPowerButton) return ActionIds.DomainPower;
         if (button == SmiteButton) return ActionIds.Smite;
@@ -820,6 +822,19 @@ public class ActionButtonPanel : MonoBehaviour
         else if (totalDefenseStart.Bar == LegalityBar.Action && !context.Actions.HasStandardAction) totalDefenseLabel = "Total Defense (Std) [Used]";
         else totalDefenseLabel = "Total Defense (Std) [Unavailable]";
         states.Set(TotalDefenseButton, new ActionButtonState(true, canTotalDefense, totalDefenseLabel));
+
+        // The gaze stance (MM p.310; batch 16 step 13, DC4): shown while a gazer is in sight, the eyes are averted or
+        // shut, or to a gazer itself (its veil) (the executor's CanStart, the gate the AI's runner checks too); the label
+        // names the current stance.
+        ActionDefinition gazeStance = ActionCatalog.Get(ActionIds.GazeStance);
+        Legality gazeStanceStart = gazeStance != null && gazeStance.Executor != null
+            ? gazeStance.Executor.CanStart(pc)
+            : Legality.Refused(LegalityBar.Other, "no executor");
+        bool showGazeStance = gazeStanceStart.Ok || pc.GazeStance != GazeStance.Normal
+            || (gazeStanceStart.Bar == LegalityBar.Action && (GazeRules.GazeOf(pc) != null
+                || (context.Gm != null && GazeRules.GazerInSight(pc, context.Gm.GetAllCharactersForAI()))));
+        states.Set(GazeStanceButton, new ActionButtonState(showGazeStance, gazeStanceStart.Ok,
+            "Gaze: " + GazeRules.StanceLabel(pc.GazeStance) + " (Free)"));
 
         // A full-round action, or a partial charge (a standard action) for a creature limited to one action (PHB p.154, D2; CMB-108).
         bool hasChargeAction = ChargeRules.HasChargeAction(pc, out bool partialCharge, out _);
@@ -1576,6 +1591,7 @@ public class ActionButtonPanel : MonoBehaviour
         // A grappling creature takes only the grapple actions (PHB p.156): no total defense.
         if (TotalDefenseButton != null) TotalDefenseButton.gameObject.SetActive(false);
         if (MonsterAbilityButton != null) MonsterAbilityButton.gameObject.SetActive(false);
+        // The gaze stance stays: a free choice that is no grapple action is legal while grappling (batch 16 step 13).
         if (SpecialAttackButton != null) SpecialAttackButton.gameObject.SetActive(false);
         if (SmiteButton != null) SmiteButton.gameObject.SetActive(false);
         if (LayOnHandsButton != null) LayOnHandsButton.gameObject.SetActive(false);
@@ -1667,5 +1683,6 @@ public class ActionButtonPanel : MonoBehaviour
         if (FullAttackDefensivelyButton != null) FullAttackDefensivelyButton.gameObject.SetActive(false);
         if (TotalDefenseButton != null) TotalDefenseButton.gameObject.SetActive(false);
         if (MonsterAbilityButton != null) MonsterAbilityButton.gameObject.SetActive(false);
+        if (GazeStanceButton != null) GazeStanceButton.gameObject.SetActive(false);
     }
 }

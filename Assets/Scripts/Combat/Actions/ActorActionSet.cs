@@ -185,7 +185,8 @@ public sealed class ActorActionSet
 
     /// <summary>
     /// The turn's compulsion (CurrentTurnStart.Compulsion, D15): a frightened, panicked or turned creature flees, so only
-    /// the entries that flee or free it stay legal: Retreat or Escape roles, standing up and dropping an item. Total
+    /// the entries that flee or free it stay legal: Retreat or Escape roles, standing up, dropping an item and, unless it
+    /// is panicked, a gaze stance (batch 16 step 13). Total
     /// defense stays legal only to a panicked creature cornered in its flight (TurnStartState.CorneredInPanic: it cowers,
     /// typically using total defense, PHB p.311); it is no flight, so a frightened or turned one has it only when cornered
     /// at its turn start (below). A frightened (not panicked, not turned) creature cornered at its turn start
@@ -208,6 +209,10 @@ public sealed class ActorActionSet
         if ((d.Roles & (ActionRoles.Retreat | ActionRoles.Escape)) != 0)
             return Legality.Allowed();
         if (d.Id == ActionIds.StandUp || d.Id == ActionIds.DropItem)
+            return Legality.Allowed();
+        // A gaze stance is no attack and no move: a frightened or turned creature in flight may still avert or shut its
+        // eyes (MM p.310; batch 16 step 13); a panicked one takes no other action (PHB p.311), so it keeps its stance.
+        if (d.Id == ActionIds.GazeStance && !actor.HasCondition(CombatConditionType.Panicked))
             return Legality.Allowed();
         if (d.Id == ActionIds.TotalDefense && start.CorneredInPanic && actor.HasCondition(CombatConditionType.Panicked))
             return Legality.Allowed();

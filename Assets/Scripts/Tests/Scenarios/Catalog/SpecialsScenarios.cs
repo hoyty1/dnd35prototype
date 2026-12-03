@@ -304,7 +304,8 @@ namespace Tests.Scenarios
         /// <summary>
         /// The gaze rule (MM p.309; batch 16 step 12, GazeRules.SaveAtTurnStart): each of <paramref name="lookers"/> has
         /// exactly one gaze-save mark (SpecialTrace.GazeSave, outside the hash) and it falls inside its own turn (after its
-        /// turn_start event, before the next one); no spawned creature (e*) saves against its own gaze; and the gazer's turn
+        /// turn_start event, before the next one; an active gaze's save, marked "|active" since batch 16 step 13, is not
+        /// counted); no spawned creature (e*) saves against its own gaze; and the gazer's turn
         /// fires no aura (GameManager.ProcessTurnStartAura's "echoes across the battlefield" line) for the gaze
         /// <paramref name="gazeName"/>. Shared by the gaze groups of the specials spawn and the gaze scenarios.
         /// </summary>
@@ -314,7 +315,8 @@ namespace Tests.Scenarios
             if (echo.Count > 0)
                 return ExpectResult.Fail(echo.Count + " aura line(s): the gaze still fires as the gazer's aura", echo[0].Seq);
             List<TraceEvent> starts = v.Of("turn_start").OrderBy(e => e.Seq).ToList();
-            List<ScenarioTrace.SpecialRecord> marks = v.Specials(SpecialTrace.GazeSave);
+            // An active gaze's save (batch 16 step 13, "|active" in the mark) falls in the gazer's turn, not the looker's.
+            List<ScenarioTrace.SpecialRecord> marks = v.Specials(SpecialTrace.GazeSave).Where(r => !(r.Detail ?? "").Contains("|active")).ToList();
             var parts = new List<string>();
             foreach (string key in lookers)
             {

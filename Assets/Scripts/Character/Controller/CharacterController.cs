@@ -729,6 +729,15 @@ public class CharacterController : MonoBehaviour
 
     /// <summary>Marks the once-per-round free-action ranged special (spittle) as fired (true) or available (false) this round.</summary>
     public void SetFreeRangedSpecialUsedThisRound(bool used) => _freeRangedSpecialUsedThisRound = used;
+
+    /// <summary>
+    /// This creature's stance against gaze attacks (MM p.310; batch 16 step 13, DR5): normal, eyes averted or eyes shut. A
+    /// free choice on its own turn that persists until changed; written only by GazeRules.SetStance and ClearStance (shut
+    /// eyes also impose the Blinded condition). Read by the gaze save (GazeRules), the miss chance against a gazer
+    /// (GetMissChance through GazeRules.StanceMissChance) and the AI. Cleared in ResetForNewCreature (CRE-046) and at a
+    /// new encounter.
+    /// </summary>
+    public GazeStance GazeStance { get; internal set; }
     public bool HasRegeneration => _regenerationAmountPerRound > 0;
 
     // Tracks attackers that currently have an active feint window against this defender.
@@ -5297,6 +5306,7 @@ public class CharacterController : MonoBehaviour
         SetAcidSprayUsedThisRound(false);
         SetCleaveUsedThisRound(false);
         SetFreeRangedSpecialUsedThisRound(false);
+        GazeStance = GazeStance.Normal; // batch 16 step 13: the slot's next creature looks normally (CRE-046)
         ConfigureRegeneration(0, DamageBypassTag.None);
         ConfigureIncorporeal(false);
         ConfigureBreathWeapon(null);
@@ -9112,7 +9122,11 @@ public class CharacterController : MonoBehaviour
             bool deniedDexForSneak = IsTargetDeniedDexForSneakAttack(target, !isRangedAttack, feintWindowConsumed, out string dexDeniedReason);
             bool sneakAttackEligible = Stats.IsRogue && (isFlanking || deniedDexForSneak);
 
-            if (sneakAttackEligible && target.HasConcealment(isRangedAttack))
+            // A gazer has concealment against an attacker averting its eyes or with them shut (MM p.310; PHB p.50: no sneak
+            // attack on a creature with concealment; batch 16 step 13 review). The gate's other concealment is still read
+            // without the attacker, so the attacker-specific sources (darkness squares, Wall of Fire, Hide from Undead) do
+            // not yet bar it (CMB-311).
+            if (sneakAttackEligible && (target.HasConcealment(isRangedAttack) || GazeRules.StanceMissChance(this, target) > 0))
             {
                 result.SneakAttackTriggerReason = "target has concealment";
                 Debug.Log($"[Sneak Attack] {Stats.CharacterName} cannot sneak attack {target.Stats.CharacterName}: target has concealment.");
@@ -11404,6 +11418,11 @@ public class CharacterController : MonoBehaviour
         if (attacker != null && WardSaveLedger.IsHiddenFromUndead(attacker, this))
             bestMissChance = Mathf.Max(bestMissChance, 50);
 
+        // A gazer against an attacker averting its eyes (concealment, 20%) or with its eyes shut (total concealment, 50%)
+        // (MM p.310; batch 16 step 13, DR5; GazeRules.StanceMissChance).
+        if (attacker != null)
+            bestMissChance = Mathf.Max(bestMissChance, GazeRules.StanceMissChance(attacker, this));
+
         return bestMissChance;
     }
 
@@ -11562,6 +11581,13 @@ public class CharacterController : MonoBehaviour
                 }
             }
         }
+
+        // A gaze stance (MM p.310; batch 16 step 13): the attacker averts its eyes from this gazer or has them shut.
+        int stanceMissChance = GazeRules.StanceMissChance(attacker, this);
+        if (sourceEffect == null && stanceMissChance > 0 && stanceMissChance == missChance)
+            return attacker.GazeStance == GazeStance.Shut
+                ? $"Attacker's eyes are shut against the gaze ({stanceMissChance}% miss chance, MM p.310)"
+                : $"Attacker averts its eyes from the gaze ({stanceMissChance}% miss chance, MM p.310)";
 
         // D&D 3.5e Entropic Shield: identify as concealment source for ranged attacks
         if (incomingIsRangedAttack && Stats != null && Stats.EntropicShieldActive && sourceEffect == null && missChance == 20)

@@ -100,6 +100,22 @@ public class ConditionManager : MonoBehaviour
             _stats.ActiveConditions.Add(created);
             OnConditionApplied(created);
         }
+        else if (IsShutEyesBlindness(existing) && sourceName != GazeRules.ShutEyesSource)
+        {
+            // The blindness of shut eyes (GazeRules.SetStance; batch 16 step 13 review) gives way to another source's, which
+            // runs for its own rounds; the shut eyes' blindness returns when that ends while the eyes are still shut
+            // (OnConditionRemoved), and opening the eyes leaves the other source's rounds (delegated RAW reading 2026-12-03).
+            var created = new StatusEffect(normalized, sourceName, rounds);
+            _stats.ActiveConditions.Add(created);
+            OnConditionApplied(created);
+            _stats.ActiveConditions.Remove(existing);
+            OnConditionRemoved(existing);
+        }
+        else if (sourceName == GazeRules.ShutEyesSource && existing.SourceName != sourceName)
+        {
+            // Shutting the eyes while blinded by another source keeps that source's rounds; the shut eyes' blindness
+            // follows when they end (OnConditionRemoved).
+        }
         else
         {
             existing.SourceName = sourceName;
@@ -313,6 +329,9 @@ public class ConditionManager : MonoBehaviour
 
         switch (ConditionRules.Normalize(condition.Type))
         {
+            case CombatConditionType.Blinded:
+                ReassertShutEyesBlindness();
+                break;
             case CombatConditionType.Nauseated:
                 Owner?.RefreshActionLimits(); // never gives back an action already spent
                 Debug.Log($"[ConditionManager] {_stats.CharacterName}: {condition.Type} removed (move-only limit lifted)");
@@ -331,6 +350,27 @@ public class ConditionManager : MonoBehaviour
                 Debug.Log($"[ConditionManager] {_stats.CharacterName}: Petrified removed (stone visual reset).");
                 break;
         }
+    }
+
+    private static bool IsShutEyesBlindness(StatusEffect e)
+        => e != null && ConditionRules.Normalize(e.Type) == CombatConditionType.Blinded && e.SourceName == GazeRules.ShutEyesSource;
+
+    /// <summary>
+    /// The stance is the authority for the blindness of shut eyes (DR5, DMG p.300; batch 16 step 13 review): while the
+    /// creature's <see cref="CharacterController.GazeStance"/> is Shut, a blindness that ends (another source's expiry, a
+    /// Remove Blindness/Deafness, the stance's own entry swept by a cure) is replaced by the shut eyes' blindness, with no
+    /// end. GazeRules.SetStance sets the stance to its new value before it removes that blindness, so opening the eyes
+    /// does not bring it back.
+    /// </summary>
+    private void ReassertShutEyesBlindness()
+    {
+        CharacterController owner = Owner;
+        if (owner == null || owner.GazeStance != GazeStance.Shut || _stats == null || _stats.IsDead || HasCondition(CombatConditionType.Blinded))
+            return;
+        var created = new StatusEffect(CombatConditionType.Blinded, GazeRules.ShutEyesSource, -1);
+        _stats.ActiveConditions.Add(created);
+        OnConditionApplied(created);
+        Debug.Log($"[Gaze] {_stats.CharacterName}: its eyes are still shut, so it stays blinded");
     }
 
     private void ApplyPetrifiedVisual()

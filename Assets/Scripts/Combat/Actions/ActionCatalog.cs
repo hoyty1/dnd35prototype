@@ -282,6 +282,11 @@ public static class ActionCatalog
                 ImplStatus.New)
             .Run(new TotalDefenseActionExecutor(), ActionUiAfter.ShowChoices));
 
+        l.Add(Def(ActionIds.GazeStance, "Gaze Stance", D, ActionCostType.Free, ProvokeRule.No, ActionTargetKind.Self, ActionRoles.Defend,
+                "MM p.310 (averting the eyes: 50% each round to need no save, the gazer has concealment; shutting them: no save, the gazer has total concealment); DMG p.300 (blinded); PHB p.152 (20%, 50%); DR5 (a free choice on the creature's own turn that persists)",
+                ImplStatus.New)
+            .Run(new GazeStanceActionExecutor(), ActionUiAfter.ShowChoices));
+
         // ── Magic and items ──
         l.Add(Def(ActionIds.CastSpell, "Cast a Spell", Mg, ActionCostType.Standard, ProvokeRule.Yes, ActionTargetKind.Creature,
                 ActionRoles.Attack | ActionRoles.Heal | ActionRoles.Support | ActionRoles.Defend,
@@ -419,8 +424,13 @@ public static class ActionCatalog
                 "MM p.315 (Su: a standard action unless noted; Ex: per the entry); PHB p.141 Table 8-2 (using a supernatural or extraordinary ability: no AoO); D11", ImplStatus.Extracted)
             .Run(new RangedSpecialActionExecutor(false), ActionUiAfter.AttackDelay, 0.9f)
             .For(c => c.HasRangedSpecialAttack && c.GetRangedSpecialAttackDefinition() != null && !c.GetRangedSpecialAttackDefinition().IsFreeAction));
-        l.Add(Def(ActionIds.Gaze, "Gaze", Mo, ActionCostType.Free, ProvokeRule.No, ActionTargetKind.Creature, ActionRoles.Attack,
-                "MM p.309 (Gaze: automatic each turn; an active gaze is a standard action)", ImplStatus.OutOfScope, "CRE-076"));
+        l.Add(Def(ActionIds.Gaze, "Gaze", Mo, ActionCostType.Standard, ProvokeRule.No, ActionTargetKind.Creature, ActionRoles.Attack,
+                "MM p.310 (an active gaze: an attack action at one opponent within range, who saves or avoids it as any gaze), p.315 (Su: a standard action unless noted); PHB p.141 Table 8-2 (use a supernatural ability: no AoO); DR5",
+                ImplStatus.New)
+            .Run(new ActiveGazeActionExecutor(), ActionUiAfter.AttackDelay, 0.9f)
+            // The gaze itself works at each looker's turn start (GazeRules.SaveAtTurnStart, batch 16 step 12); this entry is
+            // the active gaze (batch 16 step 13, CRE-076), for any creature with a gaze.
+            .For(c => GazeRules.GazeOf(c) != null));
 
         // ── Turn order ──
         l.Add(Def(ActionIds.Ready, "Ready", T, ActionCostType.Standard, ProvokeRule.No, ActionTargetKind.None, ActionRoles.Attack | ActionRoles.Defend,

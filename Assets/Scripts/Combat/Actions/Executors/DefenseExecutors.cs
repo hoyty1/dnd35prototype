@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Generic;
 
 /// <summary>
 /// The total defense rule (PHB p.142; CMB-179, batch 13 step 4, decision D2, docs/systems/RULES_COVERAGE.md 4.1), one rule
@@ -98,6 +99,76 @@ public sealed class TotalDefenseActionExecutor : IActionExecutor
         if (gm != null)
         {
             gm.CombatUI?.ShowCombatLog(CombatLogHelper.TotalDefense(actor.Stats.CharacterName, bonus));
+            gm.Combat_UpdateAllStatsUI();
+        }
+    }
+}
+
+/// <summary>
+/// The gaze stance (status New; batch 16 step 13, MM p.310, DR5, DC4; CRE-076): a free choice on the creature's own turn
+/// that persists until changed, its <see cref="ActionContext.Variant"/> "normal", "averted" or "shut" (GazeRules.TryParseStance).
+/// Any creature has it; it may take it while a gazer is in sight (GazeRules.GazerInSight) or to open its eyes or look
+/// normally again, and a gazer may always take it (MM p.310: it can veil its eyes, negating its gaze; batch 16 step 13
+/// review). The PC's Gaze Stance button and the AI's turn-start choice (AIService.TryChooseGazeStanceForAI, DC3) both run
+/// it; GazeRules.SetStance applies the stance (shut eyes: the Blinded condition, DMG p.300).
+/// </summary>
+public sealed class GazeStanceActionExecutor : IActionExecutor
+{
+    public Legality CanStart(CharacterController actor)
+    {
+        Legality alive = ExecutorUtil.Alive(actor);
+        if (!alive.Ok)
+            return alive;
+        GameManager gm = ExecutorUtil.Gm;
+        if (gm == null)
+            return Legality.Refused(LegalityBar.Other, "no game");
+        return StartGate(actor, gm.GetAllCharactersForAI(), gm.CurrentCharacter);
+    }
+
+    /// <summary>
+    /// The stance's start gate for a living <paramref name="actor"/>, pure (the executor passes the fight's creatures and
+    /// the creature whose turn it is): from the normal stance only with a gazer in sight or as a gazer itself (its veil),
+    /// else <see cref="LegalityBar.Other"/>; only on its own turn, else <see cref="LegalityBar.Action"/> (DR5).
+    /// </summary>
+    public static Legality StartGate(CharacterController actor, IList<CharacterController> all, CharacterController current)
+    {
+        if (actor.GazeStance == GazeStance.Normal && GazeRules.GazeOf(actor) == null && !GazeRules.GazerInSight(actor, all))
+            return Legality.Refused(LegalityBar.Other, "no gazer in sight");
+        if (current != actor)
+            return Legality.Refused(LegalityBar.Action, "only on its own turn (DR5)");
+        return Legality.Allowed();
+    }
+
+    public Legality CanExecute(ActionContext ctx)
+    {
+        if (ctx == null)
+            return Legality.Refused(LegalityBar.Other, "no context");
+        Legality start = CanStart(ctx.Actor);
+        if (!start.Ok)
+            return start;
+        if (!GazeRules.TryParseStance(ctx.Variant, out GazeStance stance))
+            return Legality.Refused(LegalityBar.Other, "no stance named ('" + ctx.Variant + "'): normal, averted or shut");
+        if (stance == ctx.Actor.GazeStance)
+            return Legality.Refused(LegalityBar.Other, "already " + GazeRules.StanceLabel(stance));
+        return Legality.Allowed();
+    }
+
+    public IEnumerator Execute(ActionContext ctx, ActionOutcome o)
+    {
+        Legality legal = CanExecute(ctx);
+        if (!legal.Ok)
+        {
+            o.Refuse(legal);
+            yield break;
+        }
+        GazeRules.TryParseStance(ctx.Variant, out GazeStance stance);
+        GameManager gm = ExecutorUtil.Gm;
+        string line = GazeRules.SetStance(ctx.Actor, stance, gm);
+        o.Performed = true;
+        if (gm != null)
+        {
+            if (!string.IsNullOrEmpty(line))
+                gm.CombatUI?.ShowCombatLog(CombatLogHelper.Info("👁", line));
             gm.Combat_UpdateAllStatsUI();
         }
     }

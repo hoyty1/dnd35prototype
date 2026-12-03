@@ -26,6 +26,16 @@ namespace Tests.Scenarios
     /// <item>rules/gaze-own-kind-immune: two basilisks make no save against each other's gaze (MM p.310: own kind, DR5:
     /// the same base creature id); their goblin ally counts as averting its eyes (MM p.310), 50% each round: its d% is
     /// forced to 60 against the first gaze (no avert, it saves) and to 10 against the second (it averts, no save).</item>
+    /// <item>Batch 16 step 13 (DR5, DC3, DC4): rules/gaze-avert-50-ui: two Ui fighters avert their eyes in round 1 (the
+    /// Gaze Stance button); in round 2 each rolls the 50% at its turn start: d% 50 needs no save, d% 51 saves as usual;
+    /// the basilisk has 20% concealment against an averting fighter's attacks. rules/gaze-avert-50-ai: an AI-run fighter
+    /// next to the basilisk averts its eyes at its turn start (DC3) and rolls the 50% in round 2.
+    /// rules/gaze-shut-eyes-ui: a Ui fighter shuts its eyes (blinded, no save in round 2, the basilisk has 50% against it)
+    /// and opens them again. rules/gaze-active-standard-action-ai: an AI basilisk fixes a fighter 10 ft. away with its gaze
+    /// (MM p.310): the fighter saves at once, besides its own turn-start save; no AoO, no bite, the standard action
+    /// spent. rules/gaze-active-standard-action-ui (batch 16 step 13 review): a controllable fighter with the basilisk's
+    /// gaze picks Gaze (Std) from the Monster Abilities list against a goblin 10 ft. away: the goblin saves at once,
+    /// marked active, no AoO, the standard action spent; an ally and a goblin 35 ft. away are refused as targets.</item>
     /// </list>
     /// Saves are forced through the gaze save's dice context (<see cref="GazeRules.SaveDiceContext"/>), the allies' d% through
     /// <see cref="GazeRules.AvertDiceContext"/>. The looking test's answers are noted from a Ui turn's Assert step.
@@ -43,6 +53,11 @@ namespace Tests.Scenarios
             yield return S("gaze-disabled-looker-saves-ai", DisabledLookerSavesAi);
             yield return S("gaze-blind-looker-safe", BlindLookerSafe);
             yield return S("gaze-own-kind-immune", OwnKindImmune);
+            yield return S("gaze-avert-50-ui", Avert50Ui);
+            yield return S("gaze-avert-50-ai", Avert50Ai);
+            yield return S("gaze-shut-eyes-ui", ShutEyesUi);
+            yield return S("gaze-active-standard-action-ai", ActiveStandardActionAi);
+            yield return S("gaze-active-standard-action-ui", ActiveStandardActionUi);
         }
 
         private static ScenarioDef S(string name, Func<ScenarioDef> build) => ScenarioCatalog.Safe("GazeScenarios rules/" + name, build);
@@ -140,6 +155,8 @@ namespace Tests.Scenarios
                 .Tweak("watcher", Sturdy(null))
                 .Initiative("looker", "watcher", "bas")
                 .Force(20, 20, GazeRules.SaveDiceContext, -1)
+                // The AI-run looker may avert its eyes since batch 16 step 13 (DC3): its 50% always fails here, so it saves.
+                .Force(100, 100, GazeRules.AvertDiceContext, -1)
                 .Expect("The looker's turns are AI turns", Expect.Controller("looker", "ai"))
                 .Expect("The looker saves once at the start of each of its turns, rounds 1 and 2 (MM p.309)",
                     Expect.All(v => SpecialsScenarios.GazeSavedAtEachLookerTurn(v, "Petrifying Gaze", new[] { "looker" }), Turns("looker", 2)))
@@ -331,6 +348,229 @@ namespace Tests.Scenarios
                 .Expect("The goblin, an ally, rolls its 50% against each gaze: once it does not avert and saves, once it averts (MM p.310, DR5)",
                     Expect.All(MarksBy(SpecialTrace.GazeSave, "gob", 1, "|ally, did not avert|"), MarksBy(SpecialTrace.GazeAvert, "gob", 1, "|ally|d% 10")))
                 .Expect("The hero, 50 ft. away, makes no save", NoGazeMarks("hero"))
+                .Build();
+        }
+        // ── Stances and the active gaze (batch 16 step 13) ────────────────────────────────────────────────────────
+
+        private static ScenarioBuilder Step13(string id, string title)
+            => Rules(id, title).Covers("DR5", "DC3", "DC4", "batch 16 step 13");
+
+        private static ScenarioDef Avert50Ui()
+        {
+            return Step13("rules/gaze-avert-50-ui", "Two controllable fighters avert their eyes from a basilisk: at the next turn start each needs no save on a d% of 50 or less (MM p.310, DR5)")
+                .MaxRounds(2)
+                .Npc("bas", "basilisk", 12, 9, Control.Idle)
+                .Tweak("bas", Sturdy(null))
+                .Pc("lucky", ActorSource.Stats(() => RulesScenarios.Fighter("Lucky", 3)), 9, 9, Control.Ui)
+                .Tweak("lucky", Sturdy(null))
+                .Pc("plain", ActorSource.Stats(() => RulesScenarios.Fighter("Plain", 3)), 9, 11, Control.Ui)
+                .Tweak("plain", Sturdy(null))
+                .Initiative("lucky", "plain", "bas")
+                .Force(20, 20, GazeRules.SaveDiceContext, -1)
+                // Round 2: Lucky's d% is 50 (no save), Plain's 51 (it saves).
+                .Force(100, 50, GazeRules.AvertDiceContext, 1)
+                .Force(100, 51, GazeRules.AvertDiceContext, -1)
+                .Turn("lucky", 1, Step.GazeStance(GazeRules.AvertedVariant), Step.Assert("the averted stance", ctx =>
+                {
+                    CharacterController lucky = ctx.Get("lucky"), bas = ctx.Get("bas");
+                    Note(ctx, "lucky.stance", lucky.GazeStance);
+                    Note(ctx, "lucky.miss", bas.GetMissChance(lucky));
+                    Note(ctx, "lucky.blind", lucky.HasCondition(CombatConditionType.Blinded));
+                    return true;
+                }))
+                .Turn("plain", 1, Step.GazeStance(GazeRules.AvertedVariant))
+                .Turn("lucky", 2, Step.Assert("still averted", ctx => { Note(ctx, "lucky.stance2", ctx.Get("lucky").GazeStance); return true; }))
+                .Expect("Both fighters' turns are Ui turns", Expect.All(Expect.Controller("lucky", "ui"), Expect.Controller("plain", "ui")))
+                .Expect("The Gaze Stance steps ran", Expect.All(Expect.StepStatus("lucky", 1, "GazeStance", 0, "done"), Expect.StepStatus("plain", 1, "GazeStance", 0, "done")))
+                .Expect("Averted: not blinded, the basilisk has 20% concealment against its attacks, the stance holds (MM p.310, DR5)",
+                    Expect.All(Fact("lucky.stance", "Averted"), Fact("lucky.miss", "20"), Fact("lucky.blind", "False"), Fact("lucky.stance2", "Averted")))
+                .Expect("Round 1: each saves normally (it had not averted yet)",
+                    Expect.All(v => SpecialsScenarios.GazeSavedAtEachLookerTurn(v, "Petrifying Gaze", new[] { "plain" }),
+                        MarksBy(SpecialTrace.GazeSave, "lucky", 1, "|stance normal|")))
+                .Expect("Round 2: Lucky rolls d% 50 and needs no save", MarksBy(SpecialTrace.GazeAvert, "lucky", 1, "|averted|d% 50"))
+                .Expect("Round 2: Plain rolls d% 51 and saves as usual", Expect.All(MarksBy(SpecialTrace.GazeAvert, "plain", 0),
+                    v =>
+                    {
+                        List<ScenarioTrace.SpecialRecord> m = v.Specials(SpecialTrace.GazeSave, "plain");
+                        return m.Count == 2 && m[1].Detail.Contains("|opponent, averted, did not avert|") && m[1].Detail.Contains("|stance eyes averted|")
+                            ? ExpectResult.Pass(m[1].Detail) : ExpectResult.Fail("plain's saves: " + string.Join(", ", m.Select(r => r.Detail)));
+                    }))
+                .Expect("The basilisk makes no save", NoGazeMarks("bas"))
+                .Build();
+        }
+
+        private static ScenarioDef Avert50Ai()
+        {
+            return Step13("rules/gaze-avert-50-ai", "An AI-run fighter averts its eyes from a basilisk at its turn start and rolls the 50% at the next (MM p.310, DC3)")
+                .MaxRounds(2)
+                .Npc("bas", "basilisk", 12, 9, Control.Idle)
+                .Tweak("bas", Sturdy(null))
+                .Pc("averter", ActorSource.Stats(() => RulesScenarios.Fighter("Averter", 3)), 9, 9, Control.Ai)
+                .Tweak("averter", Sturdy(null))
+                .Pc("watcher", ActorSource.Stats(() => RulesScenarios.Fighter("Watcher", 3)), 2, 9, Control.Ui)
+                .Tweak("watcher", Sturdy(null))
+                .Initiative("averter", "watcher", "bas")
+                .Force(20, 20, GazeRules.SaveDiceContext, -1)
+                .Force(100, 50, GazeRules.AvertDiceContext, -1)
+                .Turn("watcher", 1, Step.Assert("the AI's stance", ctx =>
+                {
+                    CharacterController a = ctx.Get("averter"), bas = ctx.Get("bas");
+                    Note(ctx, "averter.stance", a.GazeStance);
+                    Note(ctx, "averter.miss", bas.GetMissChance(a));
+                    return true;
+                }))
+                .Expect("The averter's turns are AI turns", Expect.Controller("averter", "ai"))
+                .Expect("It averts its eyes on its first turn (DC3: half the expected loss of a petrifying save is worth more than 20% of its attacks)",
+                    Expect.All(Fact("averter.stance", "Averted"), Fact("averter.miss", "20")))
+                .Expect("Round 1: it saves before it averts; round 2: d% 50, no save",
+                    Expect.All(MarksBy(SpecialTrace.GazeSave, "averter", 1, "|stance normal|"), MarksBy(SpecialTrace.GazeAvert, "averter", 1, "|averted|d% 50")))
+                .Expect("The stance change is in the combat log", LogCount("Averter averts its eyes from gazes", 1))
+                .Expect("The watcher, 50 ft. away, sees no gazer within its range and makes no save", NoGazeMarks("watcher", "bas"))
+                .Build();
+        }
+
+        private static ScenarioDef ShutEyesUi()
+        {
+            return Step13("rules/gaze-shut-eyes-ui", "A controllable fighter shuts its eyes against a basilisk: blinded, no save, total concealment for the basilisk; it opens them again (MM p.310, DR5, DMG p.300)")
+                .Covers("DMG p.300")
+                .MaxRounds(2)
+                .Npc("bas", "basilisk", 12, 9, Control.Idle)
+                .Tweak("bas", Sturdy(null))
+                .Pc("shut", ActorSource.Stats(() => RulesScenarios.Fighter("Shut Eyes", 3)), 9, 9, Control.Ui)
+                .Tweak("shut", Sturdy(null))
+                .Initiative("shut", "bas")
+                .Force(20, 20, GazeRules.SaveDiceContext, -1)
+                .Turn("shut", 1, Step.GazeStance(GazeRules.ShutVariant), Step.Assert("shut eyes", ctx =>
+                {
+                    CharacterController c = ctx.Get("shut"), bas = ctx.Get("bas");
+                    Note(ctx, "r1.stance", c.GazeStance);
+                    Note(ctx, "r1.blind", c.HasCondition(CombatConditionType.Blinded));
+                    Note(ctx, "r1.miss", bas.GetMissChance(c));
+                    Note(ctx, "r1.look", LookAt(ctx, "shut", "bas"));
+                    return true;
+                }))
+                .Turn("shut", 2, Step.Assert("still shut", ctx =>
+                {
+                    CharacterController c = ctx.Get("shut");
+                    Note(ctx, "r2.stance", c.GazeStance);
+                    Note(ctx, "r2.blind", c.HasCondition(CombatConditionType.Blinded));
+                    return true;
+                }), Step.GazeStance(GazeRules.NormalVariant), Step.Assert("open again", ctx =>
+                {
+                    CharacterController c = ctx.Get("shut");
+                    Note(ctx, "r2b.stance", c.GazeStance);
+                    Note(ctx, "r2b.blind", c.HasCondition(CombatConditionType.Blinded));
+                    Note(ctx, "r2b.look", LookAt(ctx, "shut", "bas"));
+                    return true;
+                }))
+                .Expect("The fighter's turns are Ui turns", Expect.Controller("shut", "ui"))
+                .Expect("Both stance steps ran", Expect.All(Expect.StepStatus("shut", 1, "GazeStance", 0, "done"), Expect.StepStatus("shut", 2, "GazeStance", 0, "done")))
+                .Expect("Shut: blinded, total concealment (50%) for the basilisk, no looking (DR5, DMG p.300)",
+                    Expect.All(Fact("r1.stance", "Shut"), Fact("r1.blind", "True"), Fact("r1.miss", "50"), FactStarts("r1.look", "eyes shut")))
+                .Expect("The stance persists to the next turn", Expect.All(Fact("r2.stance", "Shut"), Fact("r2.blind", "True")))
+                .Expect("Opened: no longer blinded, looking again", Expect.All(Fact("r2b.stance", "Normal"), Fact("r2b.blind", "False"), FactStarts("r2b.look", "looking (")))
+                .Expect("One save only, in round 1 before it shut its eyes; none in round 2 (MM p.310)",
+                    Expect.All(MarksBy(SpecialTrace.GazeSave, "shut", 1, "|stance normal|"), MarksBy(SpecialTrace.GazeAvert, "shut", 0)))
+                .Build();
+        }
+
+        private static ScenarioDef ActiveStandardActionAi()
+        {
+            return Step13("rules/gaze-active-standard-action-ai", "An AI basilisk uses its gaze actively: a standard action at an opponent in range that does not provoke; the target saves at once (MM p.310, p.315, DR5)")
+                .Covers("MM p.315", "PHB p.141")
+                .MaxRounds(1)
+                .Npc("bas", "basilisk", 12, 9, Control.Ai)
+                .Tweak("bas", Sturdy(null))
+                .Pc("target", ActorSource.Stats(() => RulesScenarios.Fighter("Target", 3)), 10, 9, Control.Idle)
+                .Tweak("target", Sturdy(null))
+                .Initiative("bas", "target")
+                .Force(20, 20, GazeRules.SaveDiceContext, -1)
+                .Expect("The basilisk's turn is an AI turn", Expect.Controller("bas", "ai"))
+                .Expect("The basilisk fixes the target with its gaze (the log line)", LogCount("fixes Target with its Petrifying Gaze", 1))
+                .Expect("The target saves against the active gaze in the basilisk's turn and again at its own turn start (MM p.310)",
+                    v =>
+                    {
+                        List<ScenarioTrace.SpecialRecord> m = v.Specials(SpecialTrace.GazeSave, "target");
+                        List<ScenarioTrace.SpecialRecord> active = m.Where(r => (r.Detail ?? "").Contains("|active")).ToList();
+                        TraceEvent basTurn = v.TurnsOf("bas").FirstOrDefault();
+                        TraceEvent targetTurn = v.TurnsOf("target").FirstOrDefault();
+                        if (basTurn == null || targetTurn == null)
+                            return ExpectResult.Inconclusive("a turn is missing");
+                        if (m.Count != 2 || active.Count != 1)
+                            return ExpectResult.Fail("the target's saves: " + string.Join(", ", m.Select(r => r.Detail)));
+                        return active[0].AfterSeq >= basTurn.Seq && active[0].AfterSeq < targetTurn.Seq
+                            ? ExpectResult.Pass("active save in the basilisk's turn: " + active[0].Detail)
+                            : ExpectResult.Fail("the active save is outside the basilisk's turn", active[0].AfterSeq);
+                    })
+                .Expect("The gaze provokes no attack of opportunity", Expect.None("aoo", e => true))
+                .Expect("The basilisk makes no attack: its standard action went to the gaze", v =>
+                    v.Attacks("bas").Count == 0 ? ExpectResult.Pass("no attack by the basilisk") : ExpectResult.Fail(v.Attacks("bas").Count + " attack(s) by the basilisk"))
+                .Expect("Nobody is petrified (saves forced to 20)", LogCount("is turned to stone", 0))
+                .Build();
+        }
+
+        private static ScenarioDef ActiveStandardActionUi()
+        {
+            return Step13("rules/gaze-active-standard-action-ui", "A controllable creature with a gaze uses it actively from the Monster Abilities list: a standard action at an opponent in range that does not provoke; the target saves at once (MM p.310, p.315, DR5)")
+                .Covers("MM p.315", "PHB p.141")
+                .MaxRounds(1)
+                .Pc("gazer", ActorSource.Stats(() => RulesScenarios.Fighter("Gazer", 5)), 12, 9, Control.Ui)
+                .Tweak("gazer", c =>
+                {
+                    Sturdy(null)(c);
+                    NPCDefinition def = NPCDatabase.Get("basilisk");
+                    c.ConfigureAuraAbility(def != null ? def.AuraAbility : null);
+                })
+                .Pc("ally", ActorSource.Stats(() => RulesScenarios.Fighter("Ally", 3)), 12, 11, Control.Idle)
+                .Tweak("ally", Sturdy(null))
+                .Npc("foe", "goblin_warrior", 10, 9, Control.Idle)
+                .Tweak("foe", Sturdy("Near Goblin"))
+                .Npc("far", "goblin_warrior", 19, 9, Control.Idle)
+                .Tweak("far", Sturdy("Far Goblin"))
+                .Initiative("gazer", "foe", "far", "ally")
+                .Force(20, 20, GazeRules.SaveDiceContext, -1)
+                .Turn("gazer", 1,
+                    Step.Assert("before the gaze", ctx =>
+                    {
+                        CharacterController g = ctx.Get("gazer");
+                        Note(ctx, "pre.std", g.Actions.HasStandardAction);
+                        Note(ctx, "ally.bar", ActiveGazeActionExecutor.TargetRefusal(g, ctx.Get("ally")).Bar);
+                        Note(ctx, "far.bar", ActiveGazeActionExecutor.TargetRefusal(g, ctx.Get("far")).Bar);
+                        Note(ctx, "foe.ok", ActiveGazeActionExecutor.TargetRefusal(g, ctx.Get("foe")).Ok);
+                        return true;
+                    }),
+                    Step.MonsterAbility(ActionIds.Gaze, "foe"),
+                    Step.Assert("after the gaze", ctx =>
+                    {
+                        Note(ctx, "post.std", ctx.Get("gazer").Actions.HasStandardAction);
+                        return true;
+                    }))
+                .Expect("The gazer's turn is a Ui turn", Expect.Controller("gazer", "ui"))
+                .Expect("The Monster Abilities gaze step is done", Expect.StepStatus("gazer", 1, "MonsterAbility", 0, "done"))
+                .Expect("An ally is no target (an opponent only) and a goblin 35 ft. away is out of the gaze's 30 ft.; the near goblin is a target",
+                    Expect.All(Fact("ally.bar", "Target"), Fact("far.bar", "Range"), Fact("foe.ok", "True")))
+                .Expect("The gaze took the standard action", Expect.All(Fact("pre.std", "True"), Fact("post.std", "False")))
+                .Expect("The gazer fixes the near goblin with its gaze (the log line)", LogCount("fixes Near Goblin with its Petrifying Gaze", 1))
+                .Expect("The near goblin saves against the active gaze in the gazer's turn (MM p.310)",
+                    v =>
+                    {
+                        List<ScenarioTrace.SpecialRecord> active = v.Specials(SpecialTrace.GazeSave, "foe").Where(r => (r.Detail ?? "").Contains("|active")).ToList();
+                        TraceEvent gazerTurn = v.TurnsOf("gazer").FirstOrDefault();
+                        TraceEvent foeTurn = v.TurnsOf("foe").FirstOrDefault();
+                        if (gazerTurn == null || foeTurn == null)
+                            return ExpectResult.Inconclusive("a turn is missing");
+                        if (active.Count != 1)
+                            return ExpectResult.Fail(active.Count + " active save(s) by the near goblin");
+                        return active[0].AfterSeq >= gazerTurn.Seq && active[0].AfterSeq < foeTurn.Seq
+                            ? ExpectResult.Pass("active save in the gazer's turn: " + active[0].Detail)
+                            : ExpectResult.Fail("the active save is outside the gazer's turn", active[0].AfterSeq);
+                    })
+                .Expect("The far goblin is never gazed at actively", v =>
+                    v.Specials(SpecialTrace.GazeSave, "far").Any(r => (r.Detail ?? "").Contains("|active"))
+                        ? ExpectResult.Fail("an active save by the far goblin") : ExpectResult.Pass("none"))
+                .Expect("The gaze provokes no attack of opportunity", Expect.None("aoo", e => true))
+                .Expect("The gazer makes no attack", v =>
+                    v.Attacks("gazer").Count == 0 ? ExpectResult.Pass("no attack by the gazer") : ExpectResult.Fail(v.Attacks("gazer").Count + " attack(s) by the gazer"))
                 .Build();
         }
     }

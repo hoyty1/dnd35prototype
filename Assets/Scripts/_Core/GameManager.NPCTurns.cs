@@ -141,7 +141,7 @@ public partial class GameManager
             yield return StartCoroutine(_aiService.TryBreathOptionTurn(summon, target, DND35.AI.CombatStyle.Melee, breathTurn));
             if (breathTurn.TurnDone || CurrentPhase == TurnPhase.CombatOver || !summon.CanTakeTurnActions())
                 yield break;
-            if (breathTurn.Breathed && !summon.Actions.HasStandardAction)
+            if (breathTurn.UsedAbility && !summon.Actions.HasStandardAction)
                 yield break;
         }
 

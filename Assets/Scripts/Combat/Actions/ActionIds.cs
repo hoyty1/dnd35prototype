@@ -72,6 +72,9 @@ public static class ActionIds
     public const string RangedSpecial = "ranged-special";
     public const string Gaze = "gaze";
 
+    // Gaze stances (MM p.310; batch 16 step 13): any creature, against a gazer
+    public const string GazeStance = "gaze-stance";
+
     // Turn order (PHB p.160)
     public const string Ready = "ready";
     public const string Delay = "delay";

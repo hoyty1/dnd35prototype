@@ -382,6 +382,12 @@ public class AIService : MonoBehaviour
             }
         }
 
+        // The gaze stance (MM p.310, DR5, DC3; batch 16 step 13): a free choice on its own turn that holds until changed,
+        // taken through the catalog's gaze-stance entry the PC's Gaze Stance button runs. Silent without a gazer near.
+        // Before the flight branches, so a frightened or turned creature may avert its eyes as it flees (the compulsion
+        // filter allows the stance to all but a panicked one, PHB p.311; batch 16 step 13 review).
+        TryChooseGazeStanceForAI(npc);
+
         // A frightened or panicked creature flees from the fear's source (PHB glossary p.310, p.311); the same controller
         // runs a PC's forced flight (GameManager.TryRunCompulsionTurn, owner decision 2026-10-23, Q1).
         if (compulsion.Fear != null)
@@ -2239,7 +2245,7 @@ public class AIService : MonoBehaviour
         yield return _gameManager.StartCoroutine(TryBreathOptionTurn(npc, target, CombatStyle.Melee, breathTurn));
         if (breathTurn.TurnDone || CombatEnded() || !npc.CanTakeTurnActions())
             yield break;
-        if (breathTurn.Breathed && !npc.Actions.HasStandardAction)
+        if (breathTurn.UsedAbility && !npc.Actions.HasStandardAction)
             yield break;
 
         // An overrun is a move through the target's space (PHB p.157; batch 12 step 20, D11), planned before the move and
@@ -2426,11 +2432,15 @@ public class AIService : MonoBehaviour
         return $", mode {mode} ({(bw != null ? bw.Label() : "?")})";
     }
 
-    /// <summary>What <see cref="TryBreathOptionTurn"/> did (batch 16 step 11).</summary>
+    /// <summary>What <see cref="TryBreathOptionTurn"/> did (batch 16 step 11; the active gaze, step 13).</summary>
     internal sealed class BreathTurnOutcome
     {
         /// <summary>A use of the breath was spent.</summary>
         public bool Breathed;
+        /// <summary>The creature used its active gaze (its standard action; batch 16 step 13).</summary>
+        public bool Gazed;
+        /// <summary>The breath or the active gaze took the standard action.</summary>
+        public bool UsedAbility => Breathed || Gazed;
         /// <summary>The routine stops here: it breathed and ran the move after it, the combat ended, or the creature dropped.</summary>
         public bool TurnDone;
     }
@@ -2455,6 +2465,13 @@ public class AIService : MonoBehaviour
     {
         if (outcome == null)
             outcome = new BreathTurnOutcome();
+        // A gazer's active gaze first (batch 16 step 13, DC3): weighed against the same attacks.
+        if (npc != null && GazeRules.GazeOf(npc) != null)
+        {
+            yield return _gameManager.StartCoroutine(TryActiveGazeOptionTurn(npc, focus, styleAfter, outcome));
+            if (outcome.Gazed || outcome.TurnDone)
+                yield break;
+        }
         if (npc == null || npc.Stats == null || !npc.HasBreathWeapon || !npc.IsBreathWeaponReady)
             yield break;
         if (CombatEnded() || !npc.CanTakeTurnActions() || !AiLegal.CanUse(npc, ActionIds.BreathWeapon, _gameManager))
@@ -2539,6 +2556,162 @@ public class AIService : MonoBehaviour
             yield return _gameManager.StartCoroutine(UseMoveAfterStandardAction(npc, focus, styleAfter));
             outcome.TurnDone = true;
         }
+    }
+
+    /// <summary>
+    /// The active gaze option (batch 16 step 13, MM p.310, DR5, DC3; asked first by <see cref="TryBreathOptionTurn"/>, so
+    /// every routine that asks the breath asks it): a gazer whose eyes are open and whose gaze entry is in the legal set
+    /// (AiLegal.CanUse: the entry's CanStart, a standard action, the turn's compulsion filter) values the gaze at each foe
+    /// it could fix from where it stands (GazeRules.ActiveGazeRefusal: an opponent in range with line of effect) as
+    /// GazeValue.ActiveValue, and uses it on the best foe when that beats its best attack this turn (AttackValueThisTurn),
+    /// traced as a GazeChoice row. The gaze runs through the catalog's gaze entry; the move action follows it
+    /// (<see cref="UseMoveAfterStandardAction"/>). No move toward a foe first: an AI simplification, recorded with DC3.
+    /// </summary>
+    internal IEnumerator TryActiveGazeOptionTurn(CharacterController npc, CharacterController focus, CombatStyle styleAfter, BreathTurnOutcome outcome)
+    {
+        if (npc == null || npc.Stats == null || GazeRules.GazeOf(npc) == null || npc.GazeStance == GazeStance.Shut)
+            yield break;
+        if (CombatEnded() || !npc.CanTakeTurnActions() || !AiLegal.CanUse(npc, ActionIds.Gaze, _gameManager))
+            yield break;
+
+        List<CharacterController> all = _gameManager.GetAllCharactersForAI();
+        CharacterController bestTarget = null;
+        float gazeValue = 0f;
+        float attackValue = 0f;
+        string attackWhy = "not weighed";
+        using (AiDecisionTimer.Open(AiTimeBucket.Action, npc))
+        {
+            for (int i = 0; i < all.Count; i++)
+            {
+                CharacterController foe = all[i];
+                if (foe == null || foe == npc || GazeRules.ActiveGazeRefusal(npc, foe) != null)
+                    continue;
+                float v = GazeValue.ActiveValue(npc, foe);
+                if (v > gazeValue)
+                {
+                    gazeValue = v;
+                    bestTarget = foe;
+                }
+            }
+            if (gazeValue > 0f)
+                attackValue = AttackValueThisTurn(_gameManager, npc, all, out attackWhy, out CharacterController _, out bool _);
+        }
+        if (bestTarget == null)
+            yield break;
+        bool gaze = gazeValue > attackValue;
+        string why = $"gaze {FormatValue(gazeValue)} at {bestTarget.Stats.CharacterName} attack {FormatValue(attackValue)} ({attackWhy})";
+        if (AiDecisionTrace.HasOpenTurn(npc))
+            AiDecisionTrace.Record(npc, "GazeChoice", gaze ? "Gaze" : "Attack", "Attack", gazeValue, why);
+        Debug.Log($"[AI][Gaze] {npc.Stats.CharacterName} weighs {why}: {(gaze ? "gaze" : "attack")}");
+        if (!gaze)
+            yield break;
+
+        var gazeOutcome = new ActionOutcome();
+        yield return _gameManager.StartCoroutine(
+            _gameManager.RunAIAction(ActionContext.For(ActionIds.Gaze, npc, ActorSource.AI, bestTarget), gazeOutcome));
+        outcome.Gazed = gazeOutcome.Performed;
+        if (CombatEnded() || npc.Stats == null || !npc.CanTakeTurnActions())
+        {
+            outcome.TurnDone = true;
+            yield break;
+        }
+        if (!outcome.Gazed)
+        {
+            Debug.Log($"[AI][Gaze] {npc.Stats.CharacterName}'s gaze was refused ({gazeOutcome.Refusal.Reason}) — the routine goes on");
+            yield break;
+        }
+        yield return CombatPacing.Wait(0.8f);
+        if (!KeepsRoutineAfterAbility(npc))
+        {
+            yield return _gameManager.StartCoroutine(UseMoveAfterStandardAction(npc, focus, styleAfter));
+            outcome.TurnDone = true;
+        }
+    }
+
+    /// <summary>
+    /// The AI's gaze stance at its turn start (batch 16 step 13, MM p.310, DR5, DC3; AI choices the owner may overrule):
+    /// the expected loss of one save against each opposing gazer it sees within the gaze's range plus the gazer's move
+    /// (GazeValue.SelfLossPerSave: its fail chance times DC2's effect weight, against its current hit points) is weighed
+    /// against the stance's cost. Averting halves the loss (50% to need no save) and costs 20% of its best attack this turn
+    /// when that attack is at a gazer (AttackValueThisTurn's best foe); it averts when the half it saves is greater. It shuts
+    /// its eyes only when it needs no sight this turn: no attack in reach, no move (blind, it moves at half speed and
+    /// cannot see where to go) and no spells (a caster aims at others, a healer at allies). The stance is taken through
+    /// the catalog's gaze-stance entry (RunAIActionNow) and traced as a GazeStance row; nothing is traced or logged while
+    /// no gazer is near and the stance stays normal, so fights without a gazer keep their hashes.
+    /// </summary>
+    internal void TryChooseGazeStanceForAI(CharacterController npc)
+    {
+        if (npc == null || npc.Stats == null || npc.IsDead || !npc.CanTakeTurnActions())
+            return;
+        List<CharacterController> all = _gameManager.GetAllCharactersForAI();
+        if (all == null)
+            return;
+        GazeStance current = npc.GazeStance;
+        bool shut = current == GazeStance.Shut;
+        // Blinded by anything else, it meets no gaze: nothing to weigh.
+        bool blindOtherwise = !shut && npc.HasCondition(CombatConditionType.Blinded);
+        float loss = 0f;
+        var gazers = new List<string>();
+        if (!blindOtherwise)
+        {
+            for (int i = 0; i < all.Count; i++)
+            {
+                CharacterController g = all[i];
+                AuraAbilityDefinition gaze = GazeRules.GazeOf(g);
+                if (gaze == null || g == npc || g.Stats == null || CombatEndRules.IsOutOfFight(g) || !TeamUtility.IsEnemy(g, npc))
+                    continue;
+                if (g.GazeStance == GazeStance.Shut)
+                    continue;
+                if (!shut && !npc.CanVisuallyPerceive(g))
+                    continue;
+                int reach = Mathf.Max(1, gaze.RangeFeet / 5) + Mathf.Max(0, g.Stats.MoveRange);
+                if (g.GetMinimumDistanceToTarget(npc, chebyshev: false) > reach)
+                    continue;
+                float l = GazeValue.SelfLossPerSave(npc, g);
+                if (l <= 0f)
+                    continue;
+                loss += l;
+                gazers.Add(g.Stats.CharacterName);
+            }
+        }
+        if (loss <= 0f && current == GazeStance.Normal)
+            return;
+
+        GazeStance want = GazeStance.Normal;
+        float attackValue = 0f;
+        string attackWhy = "not weighed";
+        float cost = 0f;
+        using (AiDecisionTimer.Open(AiTimeBucket.Action, npc))
+        {
+            if (loss > 0f)
+            {
+                attackValue = AttackValueThisTurn(_gameManager, npc, all, out attackWhy, out CharacterController bestFoe, out bool _);
+                cost = bestFoe != null && GazeRules.GazeOf(bestFoe) != null ? GazeRules.AvertedMissChancePercent / 100f * attackValue : 0f;
+                float avertSaves = loss * (GazeRules.AllyAvertChancePercent / 100f);
+                bool needsNoSight = attackValue <= 0f && !AiLegal.CanMoveNow(npc, _gameManager) && npc.Spellcasting == null;
+                if (needsNoSight)
+                    want = GazeStance.Shut;
+                else if (avertSaves > cost)
+                    want = GazeStance.Averted;
+            }
+        }
+        string why = $"gaze loss {FormatValue(loss)} ({(gazers.Count > 0 ? string.Join(", ", gazers) : "no gazer near")}),"
+            + $" averting saves {FormatValue(loss * GazeRules.AllyAvertChancePercent / 100f)}, costs {FormatValue(cost)} (attack {FormatValue(attackValue)}: {attackWhy})";
+        if (AiDecisionTrace.HasOpenTurn(npc))
+            AiDecisionTrace.Record(npc, "GazeStance", GazeRules.VariantOf(want), GazeRules.VariantOf(current), loss, why);
+        Debug.Log($"[AI][Gaze] {npc.Stats.CharacterName} stance {GazeRules.VariantOf(current)} -> {GazeRules.VariantOf(want)}: {why}");
+        if (want == current)
+            return;
+        ActionContext ctx = ActionContext.For(ActionIds.GazeStance, npc, ActorSource.AI);
+        ctx.Variant = GazeRules.VariantOf(want);
+        if (!AiLegal.CanUse(npc, ActionIds.GazeStance, _gameManager))
+        {
+            Debug.Log($"[AI][Gaze] {npc.Stats.CharacterName} may not change its gaze stance now");
+            return;
+        }
+        ActionOutcome o = _gameManager.RunAIActionNow(ctx);
+        if (o != null && !o.Performed)
+            Debug.Log($"[AI][Gaze] {npc.Stats.CharacterName}'s stance change was refused ({o.Refusal.Reason})");
     }
 
     /// <summary>
@@ -3022,7 +3195,7 @@ public class AIService : MonoBehaviour
         yield return _gameManager.StartCoroutine(TryBreathOptionTurn(npc, closestPC, CombatStyle.Ranged, breathTurn));
         if (breathTurn.TurnDone || CombatEnded() || !npc.CanTakeTurnActions())
             yield break;
-        if (breathTurn.Breathed && !npc.Actions.HasStandardAction)
+        if (breathTurn.UsedAbility && !npc.Actions.HasStandardAction)
             yield break;
 
         // A ranged weapon that cannot shoot (no ammunition, a crossbow it cannot reload in time; the attack guard, D1) fires
@@ -3375,7 +3548,7 @@ public class AIService : MonoBehaviour
             yield return _gameManager.StartCoroutine(TryBreathOptionTurn(npc, target, CombatStyle.Melee, breathTurn));
             if (breathTurn.TurnDone || CombatEnded() || !npc.CanTakeTurnActions())
                 yield break;
-            if (breathTurn.Breathed && !npc.Actions.HasStandardAction)
+            if (breathTurn.UsedAbility && !npc.Actions.HasStandardAction)
                 yield break;
         }
 
@@ -3431,7 +3604,7 @@ public class AIService : MonoBehaviour
             yield return _gameManager.StartCoroutine(TryBreathOptionTurn(npc, target, CombatStyle.Melee, breathTurn));
             if (breathTurn.TurnDone || CombatEnded() || !npc.CanTakeTurnActions())
                 yield break;
-            if (breathTurn.Breathed && !npc.Actions.HasStandardAction)
+            if (breathTurn.UsedAbility && !npc.Actions.HasStandardAction)
                 yield break;
         }
 

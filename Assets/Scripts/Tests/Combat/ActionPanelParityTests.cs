@@ -44,6 +44,7 @@ public static class ActionPanelParityTests
         { "AttackButton", ActionIds.Attack },
         { "ChargeButton", ActionIds.Charge },
         { "TotalDefenseButton", ActionIds.TotalDefense },
+        { "GazeStanceButton", ActionIds.GazeStance },
         { "TurnUndeadButton", ActionIds.TurnUndead },
         { "DomainPowerButton", ActionIds.DomainPower },
         { "SmiteButton", ActionIds.Smite },
@@ -322,7 +323,7 @@ public static class ActionPanelParityTests
         bool SetAllowsAny(CharacterController c)
         {
             ActorActionSet set = ActorActionSet.Build(GameManager.Instance, c, ActorSource.Ui);
-            return set.Allows(ActionIds.BreathWeapon) || set.Allows(ActionIds.Spittle) || set.Allows(ActionIds.Engulf) || set.Allows(ActionIds.RangedSpecial);
+            return set.Allows(ActionIds.BreathWeapon) || set.Allows(ActionIds.Spittle) || set.Allows(ActionIds.Engulf) || set.Allows(ActionIds.RangedSpecial) || set.Allows(ActionIds.Gaze);
         }
 
         CharacterController plain = Fighter("APP_PlainFighter");

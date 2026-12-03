@@ -44,6 +44,24 @@ namespace DND35.AI.Valuation
         public static bool Alive(CharacterController target)
             => target != null && target.Stats != null && !target.Stats.IsDead;
 
+        // ── A gaze's value (GazeValue, batch 16 step 13) ──
+
+        /// <summary><paramref name="target"/>'s gaze stance (CharacterController.GazeStance; MM p.310), read true; Normal without a creature.</summary>
+        public static GazeStance GazeStanceOf(CharacterController target)
+            => target != null && target.Stats != null ? target.GazeStance : GazeStance.Normal;
+
+        /// <summary>
+        /// Whether <paramref name="target"/> would save against <paramref name="gazer"/>'s gaze now: it looks
+        /// (GazeRules.LookingTest: range, sight, line of effect, its eyes open) and is not immune (GazeRules.Immunity), read
+        /// true. The averting 50% is the caller's (<see cref="GazeStanceOf"/>).
+        /// </summary>
+        public static bool MeetsGaze(CharacterController target, CharacterController gazer)
+        {
+            AuraAbilityDefinition gaze = GazeRules.GazeOf(gazer);
+            return gaze != null && target != null && target.Stats != null
+                   && GazeRules.LookingTest(target, gazer).Looking && GazeRules.Immunity(target, gazer, gaze) == null;
+        }
+
         // ── A breath's value (BreathValue, batch 16 step 11 review) ──
 
         /// <summary><paramref name="target"/> has <paramref name="condition"/> (CharacterController.HasCondition), read true; false without stats.</summary>
