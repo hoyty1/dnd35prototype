@@ -104,6 +104,8 @@ public static class MetamagicSystem
     public const string RefusalAboveNinth = "metamagic-above-9th";
     public const string RefusalHeightenNoRaise = "metamagic-heighten-no-raise";
     public const string RefusalNotApplicable = "metamagic-not-applicable";
+    /// <summary>A spell-like ability takes no metamagic (delegated RAW reading DR2, batch 16 step 15).</summary>
+    public const string RefusalSpellLike = "metamagic-spell-like";
 
     /// <summary>True when <paramref name="metamagic"/> quickens the cast (a held charge's delivery is not a casting, PHB p.141).</summary>
     public static bool IsQuickened(MetamagicData metamagic, CastSource source)
@@ -126,6 +128,10 @@ public static class MetamagicSystem
             return null;
         if (source != null && (source.IsItem || source.Kind == CastSourceKind.HeldChargeDelivery))
             return null;
+        // DR2 (batch 16 step 15): the metamagic feats change a spell a caster prepares or knows (PHB p.88); a spell-like
+        // ability is neither, and Quicken Spell-Like Ability is not a core feat.
+        if (source != null && source.IsSpellLike)
+            return RefusalSpellLike;
 
         if (IsQuickened(metamagic, source) && source != null && source.IsSpontaneous)
             return RefusalQuickenSpontaneous;
@@ -232,6 +238,8 @@ public static class MetamagicSystem
                 return $"{casterName} cannot heighten {spellName} without raising its level (PHB p.95).";
             case RefusalAboveNinth:
                 return $"{casterName} cannot cast {spellName} with {feats}: its adjusted level would be above 9th (PHB p.88).";
+            case RefusalSpellLike:
+                return $"{casterName} cannot use {spellName} with {feats}: a spell-like ability takes no metamagic (PHB p.88, MM p.315).";
             default:
                 return null;
         }

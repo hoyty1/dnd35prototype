@@ -23,6 +23,8 @@ using UnityEngine;
 ///   (spell trigger) needs a single spoken word and no gestures (DMG p.213), so Silence, which lets no sound issue
 ///   (PHB p.279), stops it, while deafness (a spell's verbal component) and arcane spell failure (gestures) do not apply;
 ///   the delivery of a held charge is no casting (PHB p.141), so none of these apply to it.
+/// - PHB p.180, MM p.315 (batch 16 step 15): a spell-like ability has no verbal or somatic component and armor never
+///   affects it, so Silence, deafness and arcane spell failure do not apply to it (<see cref="IsSpellLike"/>).
 /// </summary>
 public static class CastComponentRules
 {
@@ -52,6 +54,13 @@ public static class CastComponentRules
     private static bool IsWand(CastSource source) => source != null && source.Kind == CastSourceKind.Wand;
 
     /// <summary>
+    /// True for a spell-like ability's use (batch 16 step 15): it has no verbal or somatic component and armor never
+    /// affects it (PHB p.180, MM p.315), so Silence, deafness and arcane spell failure do not apply to it; it is still a
+    /// casting for the distraction checks (PHB p.180: it can be disrupted just as a spell can).
+    /// </summary>
+    public static bool IsSpellLike(CastSource source) => source != null && source.Kind == CastSourceKind.SpellLike;
+
+    /// <summary>
     /// True for a spell trigger use (a wand; a staff uses the same activation, DMG p.213, but runs outside the cast core,
     /// <see cref="SilenceBlocksSpellTrigger"/>): no casting, only a spoken word (DMG p.213).
     /// </summary>
@@ -73,7 +82,7 @@ public static class CastComponentRules
     /// </summary>
     public static bool SilenceBlocks(CharacterController caster, SpellData spell, MetamagicData metamagic, CastSource source)
     {
-        if (caster == null || caster.Stats == null || spell == null || !caster.Stats.SilenceActive || IsDelivery(source))
+        if (caster == null || caster.Stats == null || spell == null || !caster.Stats.SilenceActive || IsDelivery(source) || IsSpellLike(source))
             return false;
         return IsWand(source) || HasVerbalComponent(spell, metamagic);
     }
@@ -108,7 +117,7 @@ public static class CastComponentRules
     /// </summary>
     public static int DeafenedFailureChance(CharacterController caster, SpellData spell, MetamagicData metamagic, CastSource source)
     {
-        if (caster == null || spell == null || IsDelivery(source) || IsWand(source) || !HasVerbalComponent(spell, metamagic))
+        if (caster == null || spell == null || IsDelivery(source) || IsWand(source) || IsSpellLike(source) || !HasVerbalComponent(spell, metamagic))
             return 0;
         return Mathf.Clamp(caster.GetDeafnessSpellFailureChance(), 0, 100);
     }
@@ -140,7 +149,7 @@ public static class CastComponentRules
     /// </summary>
     public static bool ArcaneFailureApplies(CharacterController caster, SpellData spell, MetamagicData metamagic, CastSource source)
     {
-        if (caster == null || caster.Stats == null || spell == null || IsDelivery(source) || IsWand(source))
+        if (caster == null || caster.Stats == null || spell == null || IsDelivery(source) || IsWand(source) || IsSpellLike(source))
             return false;
         if (source != null && source.HasBypass(TestPanelBypass.ArcaneFailure))
             return false;

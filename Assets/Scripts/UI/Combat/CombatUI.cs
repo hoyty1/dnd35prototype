@@ -2359,6 +2359,7 @@ public class CombatUI : MonoBehaviour
     private System.Action<SpellData> _onSpellSelected;
     private System.Action _onSpellCancelled;
     private SpellcastingComponent _currentSpellComp;
+    private CharacterController _currentSpellCaster;
 
     /// <summary>Current metamagic data being configured for the next spell cast.</summary>
     public MetamagicData PendingMetamagic { get; private set; }
@@ -2374,10 +2375,23 @@ public class CombatUI : MonoBehaviour
         System.Action<SpellData, MetamagicData> onSelect, System.Action onCancel)
     {
         CombatPresentation.CatchUpBeforePrompt(nameof(ShowSpellSelection)); // S3 fallback (grouped AI turns step 10)
+        ShowSpellSelection(spellComp != null ? spellComp.GetComponent<CharacterController>() : null, spellComp, onSelect, onCancel);
+    }
+
+    /// <summary>
+    /// The spell menu of <paramref name="caster"/>: its spells (<paramref name="spellComp"/>, null for a creature with no
+    /// casting class) and its "Spell-like abilities" block with the uses left (batch 16 step 15: a gnome's SLAs; the same
+    /// SpellLikeAbilityRules the AI and the cast core read).
+    /// </summary>
+    public void ShowSpellSelection(CharacterController caster, SpellcastingComponent spellComp,
+        System.Action<SpellData, MetamagicData> onSelect, System.Action onCancel)
+    {
+        CombatPresentation.CatchUpBeforePrompt(nameof(ShowSpellSelection)); // S3 fallback (grouped AI turns step 10)
         _onSpellSelectedWithMetamagic = onSelect;
         _onSpellSelected = null;
         _onSpellCancelled = onCancel;
         _currentSpellComp = spellComp;
+        _currentSpellCaster = caster;
         PendingMetamagic = new MetamagicData();
         ClearSpontaneousCastState();
 
@@ -2385,7 +2399,8 @@ public class CombatUI : MonoBehaviour
             Destroy(_spellSelectionPanel);
 
         BuildSpellSelectionPanel(spellComp);
-        _spellSelectionPanel.SetActive(true);
+        if (_spellSelectionPanel != null)
+            _spellSelectionPanel.SetActive(true);
     }
 
     /// <summary>
@@ -2399,6 +2414,7 @@ public class CombatUI : MonoBehaviour
         _onSpellSelectedWithMetamagic = null;
         _onSpellCancelled = onCancel;
         _currentSpellComp = spellComp;
+        _currentSpellCaster = spellComp != null ? spellComp.GetComponent<CharacterController>() : null;
         PendingMetamagic = new MetamagicData();
         ClearSpontaneousCastState();
 
@@ -2476,14 +2492,16 @@ public class CombatUI : MonoBehaviour
 
         // D&D 3.5e PHB p.88: Only spontaneous casters choose metamagic at cast time.
         // Prepared casters apply metamagic during preparation, not during combat.
-        bool isSpontaneousCaster = spellComp.IsSpontaneousCaster && spellComp.SpontaneousData != null;
+        // A creature with only spell-like abilities (a gnome fighter) has no SpellcastingComponent (batch 16 step 15).
+        bool isSpontaneousCaster = spellComp != null && spellComp.IsSpontaneousCaster && spellComp.SpontaneousData != null;
         bool hasMetamagic = isSpontaneousCaster && spellComp.HasAnyMetamagicFeat();
         string mmNote = hasMetamagic ? " | ⚡ Metamagic Available" : "";
-        int asfChance = (spellComp.Stats != null && spellComp.Stats.IsAffectedByArcaneSpellFailure)
+        int asfChance = (spellComp != null && spellComp.Stats != null && spellComp.Stats.IsAffectedByArcaneSpellFailure)
             ? Mathf.Clamp(spellComp.Stats.ArcaneSpellFailure, 0, 100)
             : 0;
         string asfNote = asfChance > 0 ? $" | ⚠ ASF {asfChance}%" : "";
-        titleText.text = $"✦ CAST SPELL ✦ — {spellComp.GetSlotSummary()}{mmNote}{asfNote}";
+        string slotSummary = spellComp != null ? spellComp.GetSlotSummary() : "spell-like abilities";
+        titleText.text = $"✦ CAST SPELL ✦ — {slotSummary}{mmNote}{asfNote}";
 
         // Cancel button — anchored to bottom of dialog
         GameObject cancelObj = new GameObject("CancelBtn");
@@ -2579,9 +2597,13 @@ public class CombatUI : MonoBehaviour
         // per source: its prepared slots, then each spontaneous class's known spells, each entry naming the class it is
         // cast as (PHB p.59: the player tracks which class a spell is cast as; batch 15 step 7, SPL-011, SPL-159). Any
         // other caster gets the one list as before.
-        bool multiclassMenu = spellComp.IsSpontaneousCaster && spellComp.SpontaneousData != null
+        bool multiclassMenu = spellComp != null && spellComp.IsSpontaneousCaster && spellComp.SpontaneousData != null
             && (spellComp.HasPreparedSlots || spellComp.SpontaneousClasses.Count > 1);
-        if (!multiclassMenu)
+        if (spellComp == null)
+        {
+            // No casting class: the spell-like block below is the whole menu.
+        }
+        else if (!multiclassMenu)
         {
             bool isSpontaneousOnly = spellComp.IsSpontaneousCaster && spellComp.SpontaneousData != null;
             BuildSpellMenuLevels(content, spellComp, isSpontaneousOnly ? spellComp.SpontaneousData : null, null,
@@ -2606,6 +2628,10 @@ public class CombatUI : MonoBehaviour
                     ref yOffset, headerHeight, buttonHeight, spacing);
             }
         }
+
+        // The spell-like abilities (batch 16 step 15): each with its uses left, cast through the one cast core as a
+        // CastSourceKind.SpellLike use (no slot, no component, no metamagic; MM p.315, PHB p.180).
+        BuildSpellLikeMenuBlock(content, _currentSpellCaster, ref yOffset, headerHeight, buttonHeight, spacing);
 
         // Set content height based on total spell list size
         contentRT.sizeDelta = new Vector2(0, yOffset + spacing);
@@ -2732,6 +2758,87 @@ public class CombatUI : MonoBehaviour
                 }
             }
         }
+    }
+
+    /// <summary>
+    /// The menu's "Spell-like abilities" block (batch 16 step 15): one button per ability whose Charisma gate the caster
+    /// meets (SpellLikeAbilityRules.Listed), named with "(Sp)" and its uses left; a spent ability is shown disabled. A
+    /// press marks the pick as a spell-like use (<see cref="BeginSpellLikeCast"/>; GameManager.BuildSpellMenuCastSource
+    /// reads and clears it) and hands the spell to the menu's callback, as a spell button does.
+    /// </summary>
+    private void BuildSpellLikeMenuBlock(GameObject content, CharacterController caster, ref float yOffset,
+        float headerHeight, float buttonHeight, float spacing)
+    {
+        List<SpellLikeAbility> abilities = SpellLikeAbilityRules.Listed(caster);
+        if (abilities.Count == 0)
+            return;
+        CreateSpellSectionLabel(content, "══ Spell-like abilities ══", yOffset, headerHeight, new Color(0.85f, 0.8f, 1f));
+        yOffset += headerHeight + spacing;
+        for (int i = 0; i < abilities.Count; i++)
+        {
+            SpellLikeAbility ability = abilities[i];
+            SpellData spell = SpellDatabase.GetSpell(ability.SpellId);
+            if (spell == null)
+                continue;
+            bool usable = SpellLikeAbilityRules.Refusal(caster, ability.SpellId) == null;
+            CreateSpellLikeButton(content, caster, spell, ability, usable, yOffset, buttonHeight);
+            yOffset += buttonHeight + spacing;
+        }
+    }
+
+    private void CreateSpellLikeButton(GameObject parent, CharacterController caster, SpellData spell, SpellLikeAbility ability,
+        bool usable, float yOffset, float height)
+    {
+        Color btnColor = usable ? new Color(0.35f, 0.25f, 0.5f, 1f) : new Color(0.25f, 0.2f, 0.25f, 1f);
+        GameObject btnObj = new GameObject("SpellLike_" + spell.SpellId);
+        btnObj.transform.SetParent(parent.transform, false);
+        RectTransform btnRT = btnObj.AddComponent<RectTransform>();
+        btnRT.anchorMin = new Vector2(0, 1);
+        btnRT.anchorMax = new Vector2(1, 1);
+        btnRT.pivot = new Vector2(0.5f, 1);
+        btnRT.anchoredPosition = new Vector2(0, -yOffset);
+        btnRT.sizeDelta = new Vector2(-16, height);
+
+        Image btnImg = btnObj.AddComponent<Image>();
+        btnImg.color = btnColor;
+        Button btn = btnObj.AddComponent<Button>();
+        UIFactory.ApplyEnhancedCombatButtonStyle(btn, btnColor);
+        btn.interactable = usable;
+
+        // The range at the ability's caster level (the open cast's rule, CasterLevelRules; MM p.315).
+        int casterLevel = SpellLikeAbilityRules.CasterLevel(caster != null ? caster.Stats : null, ability);
+        int rangeSquares = spell.GetRangeSquaresForCasterLevel(casterLevel);
+        string rangeStr = rangeSquares == 0 ? "Touch" : rangeSquares < 0 ? "Self" : $"{rangeSquares} sq";
+
+        GameObject txtObj = new GameObject("Text");
+        txtObj.transform.SetParent(btnObj.transform, false);
+        RectTransform txtRT = txtObj.AddComponent<RectTransform>();
+        txtRT.anchorMin = Vector2.zero;
+        txtRT.anchorMax = Vector2.one;
+        txtRT.offsetMin = new Vector2(8, 2);
+        txtRT.offsetMax = new Vector2(-8, -2);
+        Text txt = txtObj.AddComponent<Text>();
+        txt.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        if (txt.font == null) txt.font = Font.CreateDynamicFontFromOSFont("Arial", 14);
+        txt.fontSize = 14;
+        txt.color = usable ? Color.white : new Color(0.6f, 0.6f, 0.6f);
+        txt.alignment = TextAnchor.MiddleCenter;
+        txt.fontStyle = FontStyle.Bold;
+        txt.text = $"{spell.Name} (Sp) — {SpellLikeAbilityRules.DescribeUses(caster, ability)} | CL {casterLevel} ({rangeStr})";
+
+        if (!usable)
+            return;
+        SpellData capturedSpell = spell;
+        string capturedId = ability.SpellId;
+        btn.onClick.AddListener(() =>
+        {
+            BeginSpellLikeCast(capturedId);
+            HideSpellSelection();
+            if (_onSpellSelectedWithMetamagic != null)
+                _onSpellSelectedWithMetamagic.Invoke(capturedSpell, null);
+            else
+                _onSpellSelected?.Invoke(capturedSpell);
+        });
     }
 
     /// <summary>
@@ -3161,7 +3268,23 @@ public class CombatUI : MonoBehaviour
     public void BeginClassCast(string className)
     {
         _selectedCastingClass = className;
+        _selectedSpellLikeId = null; // a spell entry is never a spell-like use (batch 16 step 15)
     }
+
+    /// <summary>
+    /// Marks the next spell selection as a use of the spell-like ability <paramref name="spellId"/> (the menu's
+    /// "Spell-like abilities" block; batch 16 step 15): GameManager.BuildSpellMenuCastSource reads and clears it. The
+    /// scenario harness calls it as the button does.
+    /// </summary>
+    public void BeginSpellLikeCast(string spellId)
+    {
+        ClearSpontaneousCastState();
+        _selectedSpellLikeId = spellId;
+    }
+
+    /// <summary>The spell-like ability the last spell menu entry named (<see cref="BeginSpellLikeCast"/>), or null.</summary>
+    public string SelectedSpellLikeId => _selectedSpellLikeId;
+    private string _selectedSpellLikeId;
 
     /// <summary>The casting class the last spell menu entry named (<see cref="BeginClassCast"/>), or null.</summary>
     public string SelectedCastingClass => _selectedCastingClass;
@@ -3191,6 +3314,7 @@ public class CombatUI : MonoBehaviour
         _spontaneousSacrificedSpellId = null;
         _spontaneousConversionClass = null;
         _selectedCastingClass = null;
+        _selectedSpellLikeId = null;
     }
 
     // ========================================================================

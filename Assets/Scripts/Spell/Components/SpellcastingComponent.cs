@@ -91,6 +91,13 @@ public class SpellcastingComponent : MonoBehaviour
     /// </summary>
     public CastChoices HeldTouchChoices { get; private set; }
 
+    /// <summary>
+    /// The caster level of a held charge from a spell-like ability (MM p.315: the stated level or the Hit Dice; batch 16
+    /// step 15), which its delivery keeps (CastSource.SpellLikeCasterLevel on the HeldChargeDelivery source, read by
+    /// CasterLevelRules.For); null for a spell's charge, whose delivery takes the caster's own caster level.
+    /// </summary>
+    public int? HeldTouchSpellLikeCasterLevel { get; private set; }
+
     /// <summary>Whether this character is currently holding a melee touch spell charge.</summary>
     public bool HasHeldTouchCharge => HeldTouchSpell != null;
 
@@ -3843,10 +3850,12 @@ public class SpellcastingComponent : MonoBehaviour
     /// <paramref name="castingRoundTurn"/> is the caster's turn whose casting's touch is still to come (a Discharge Later
     /// hold), or -1 (the casting's touch was made and missed, or the charge is not from a casting this turn).
     /// </summary>
-    public void SetHeldTouchCharge(SpellData spell, MetamagicData metamagic, CastChoices choices = null, int castingRoundTurn = -1)
+    public void SetHeldTouchCharge(SpellData spell, MetamagicData metamagic, CastChoices choices = null, int castingRoundTurn = -1,
+        int? spellLikeCasterLevel = null)
     {
         HeldTouchSpell = spell;
         HeldTouchMetamagic = metamagic;
+        HeldTouchSpellLikeCasterLevel = spell != null ? spellLikeCasterLevel : null;
         HeldTouchChoices = spell != null && choices != null ? choices.Clone() : null;
         HeldTouchCastingRoundTurn = spell != null ? castingRoundTurn : -1;
 
@@ -3868,6 +3877,7 @@ public class SpellcastingComponent : MonoBehaviour
         HeldTouchSpell = null;
         HeldTouchMetamagic = null;
         HeldTouchChoices = null;
+        HeldTouchSpellLikeCasterLevel = null;
         HeldTouchCastingRoundTurn = -1;
     }
 

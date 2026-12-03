@@ -132,6 +132,7 @@ public sealed class ZombieCreatureTemplate : ICreatureTemplate
         target.Engulf = source.Engulf?.Clone();
         // The stench and the grapple blood drain (batch 16 step 14, CRE-031, CRE-023): the template result's own.
         target.Stench = source.Stench?.Clone();
+        target.SpellLikeAbilities = SpellLikeAbility.CloneList(source.SpellLikeAbilities);
         target.BloodDrain = source.BloodDrain?.Clone();
     }
 }

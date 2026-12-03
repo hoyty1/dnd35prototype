@@ -357,6 +357,12 @@ public partial class GameManager
         if (CastActionRules.CastingAction(spell, metamagic, source) == CastActionCost.FullRound)
             return $"{caster.Stats.CharacterName} cannot cast {spell.Name} while {conditionLabel}: a spontaneous metamagic casting takes a full-round action (PHB p.88), more than 1 standard action.";
 
+        // A spell-like ability has no verbal or somatic component (PHB p.180, MM p.315; batch 16 step 15): in a grapple
+        // or a pin only its casting time limits it, and its Concentration check is the Distraction stage's (delegated RAW
+        // reading 2026-12-03, RULES_COVERAGE 4.1).
+        if (source != null && source.IsSpellLike)
+            return null;
+
         bool isPinned = caster.HasCondition(CombatConditionType.Pinned);
         if (isPinned && spell.HasVerbalComponent)
             return "Cannot cast - pinned (no verbal components)";

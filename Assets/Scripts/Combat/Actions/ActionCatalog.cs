@@ -292,7 +292,7 @@ public static class ActionCatalog
                 ActionRoles.Attack | ActionRoles.Heal | ActionRoles.Support | ActionRoles.Defend,
                 "PHB p.140-141, p.174 (casting time), p.98 (Quicken Spell: free, no AoO), Table 8-2", ImplStatus.Delegating)
             .Run(new CastActionExecutor(), ActionUiAfter.None)
-            .For(c => c.Spellcasting != null)
+            .For(c => c.Spellcasting != null || SpellLikeAbilityRules.HasAny(c)) // a spell-like ability is cast too (batch 16 step 15)
             .Costs(CastCostFor));
         l.Add(Def(ActionIds.MaintainConcentration, "Maintain Concentration", Mg, ActionCostType.Standard, ProvokeRule.No, ActionTargetKind.Self, ActionRoles.Support,
                 "PHB p.176 (concentration), Table 8-2", ImplStatus.Delegating)

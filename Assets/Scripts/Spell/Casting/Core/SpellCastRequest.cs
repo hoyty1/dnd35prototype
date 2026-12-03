@@ -117,6 +117,20 @@ public sealed class SpellCastRequest
     }
 
     /// <summary>
+    /// A PC's use of its spell-like ability <paramref name="spellId"/> (batch 16 step 15; the spell menu's "Spell-like
+    /// abilities" block): the ability's spell with its spell-like DC preset (SpellLikeAbilityRules.BuildSpell), no
+    /// metamagic (DR2), and a <see cref="CastSourceKind.SpellLike"/> source with the ability's caster level
+    /// (SpellLikeAbilityRules.SourceFor). The cast core spends a use, not a slot. Null for an unknown spell.
+    /// </summary>
+    public static SpellCastRequest ForUiSpellLike(CharacterController caster, string spellId)
+    {
+        SpellData spell = SpellLikeAbilityRules.BuildSpell(caster, spellId);
+        if (spell == null)
+            return null;
+        return ForUiPrebuilt(caster, spell, null, SpellLikeAbilityRules.SourceFor(caster, spellId));
+    }
+
+    /// <summary>
     /// An AI-run cast whose spell the source has already built (a scroll's or wand's clone with its caster level,
     /// metamagic and DC; batch 13 step 14): <paramref name="spell"/> is used as it is, aimed at <paramref name="target"/>,
     /// with the AI decider (run synchronously, GameManager.RunCastSync).
@@ -243,6 +257,9 @@ public sealed class SpellCastRequest
         // A scroll or wand candidate (batch 15 step 16, AI-009): the item's own source, as the use-item entry's cast builds it.
         if (spell != null && spell.AiItemSource != null)
             return CopyItemSource(spell.AiItemSource);
+        // A spell-like ability candidate (batch 16 step 15): the ability's own source, as the PC menu builds it.
+        if (spell != null && spell.AiSpellLikeSource != null)
+            return CopySpellLikeSource(spell.AiSpellLikeSource);
         if (spell != null && spell.AiConversionLevel >= 0)
         {
             return new CastSource
@@ -271,6 +288,9 @@ public sealed class SpellCastRequest
     public static MetamagicData AiMetamagicFor(SpellData spell)
     {
         if (spell == null)
+            return null;
+        // A spell-like ability takes no metamagic (DR2; batch 16 step 15).
+        if (spell.AiSpellLikeSource != null)
             return null;
         // A scroll or wand candidate casts with its item's metamagic, already applied to the candidate clone (batch 15 step 16).
         if (spell.AiItemSource != null)
@@ -301,6 +321,10 @@ public sealed class SpellCastRequest
             MetamagicData itemMetamagic = spell.AiItemMetamagic != null && spell.AiItemMetamagic.HasAnyMetamagic ? spell.AiItemMetamagic.Clone() : null;
             return ForAIPrebuilt(caster, target, CloneForCast(spell), itemMetamagic, CopyItemSource(spell.AiItemSource));
         }
+        // A spell-like ability candidate (batch 16 step 15; SpellData.AiSpellLikeSource): its clone carries the spell-like DC,
+        // so it is used as it is with the ability's source and no metamagic (DR2), and the cast spends a use.
+        if (spell != null && spell.AiSpellLikeSource != null)
+            return ForAIPrebuilt(caster, target, CloneForCast(spell), null, CopySpellLikeSource(spell.AiSpellLikeSource));
         MetamagicData castMetamagic = metamagic != null && metamagic.HasAnyMetamagic ? metamagic : AiMetamagicFor(spell);
         bool hasMetamagic = castMetamagic != null;
         var request = new SpellCastRequest
@@ -360,6 +384,19 @@ public sealed class SpellCastRequest
     }
 
     /// <summary>A copy of an item's cast source (its kind, item, slot, caster level and DC), so a probe never shares the candidate's.</summary>
+    /// <summary>A fresh copy of a spell-like ability's source (its kind, ability id and caster level).</summary>
+    internal static CastSource CopySpellLikeSource(CastSource source)
+    {
+        if (source == null)
+            return null;
+        return new CastSource
+        {
+            Kind = CastSourceKind.SpellLike,
+            SpellLikeId = source.SpellLikeId,
+            SpellLikeCasterLevel = source.SpellLikeCasterLevel
+        };
+    }
+
     internal static CastSource CopyItemSource(CastSource source)
     {
         if (source == null)
@@ -423,7 +460,7 @@ public sealed class SpellCastRequest
             Caster = caster,
             Spell = CloneForCast(spellComp.HeldTouchSpell),
             Metamagic = spellComp.HeldTouchMetamagic,
-            Source = new CastSource { Kind = CastSourceKind.HeldChargeDelivery },
+            Source = new CastSource { Kind = CastSourceKind.HeldChargeDelivery, SpellLikeCasterLevel = spellComp.HeldTouchSpellLikeCasterLevel },
             Decider = AiCastDecider.Instance
         };
         if (spellComp.HeldTouchChoices != null)

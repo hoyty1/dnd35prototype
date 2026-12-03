@@ -176,7 +176,9 @@ public sealed class CastActionExecutor : IActionExecutor
         Legality alive = ExecutorUtil.Alive(actor);
         if (!alive.Ok)
             return alive;
-        return actor.Spellcasting != null
+        // A spellcaster, or a creature with a spell-like ability (batch 16 step 15, F3, F4: the gnome, an SLA-only
+        // creature); the cast core's Legality stage tests the slot or the use.
+        return actor.Spellcasting != null || SpellLikeAbilityRules.HasAny(actor)
             ? Legality.Allowed()
             : Legality.Refused(LegalityBar.Resource, "no spellcasting");
     }

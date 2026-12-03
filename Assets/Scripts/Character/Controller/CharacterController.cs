@@ -4288,6 +4288,8 @@ public class CharacterController : MonoBehaviour
             Stats.OwnerCharacter = this;
             Stats.CurrentHPChanged += OnCurrentHPChanged;
             Stats.NonlethalDamageChanged += OnNonlethalDamageChanged;
+            // The race's spell-like abilities with their full uses (the gnome's, PHB p.17; batch 16 step 15, DR1).
+            RacialTraitRules.GrantSpellLikeAbilities(Stats);
         }
 
         if (_conditionManager == null)
@@ -5221,6 +5223,8 @@ public class CharacterController : MonoBehaviour
         WardSaveLedger.ForgetAttacker(this);
         if (Stats != null)
             WardSaveLedger.ForgetWard(Stats);
+        // The old creature's spell-like abilities and uses (batch 16 step 15, CRE-046).
+        Stats?.SpellLikeAbilities?.Clear();
         _isPinningOpponent = false;
         _pinnedOpponent = null;
         _pinnedBy = null;

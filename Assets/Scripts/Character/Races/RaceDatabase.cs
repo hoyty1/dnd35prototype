@@ -320,13 +320,32 @@ public static class RaceDatabase
                 { "Craft_Alchemy", 2 }
             },
 
-            ThrownAndSlingAttackBonus = 0
-            // Note for future: Spell-like abilities (1/day): speak with animals (burrowing mammals),
-            // dancing lights, ghost sound, prestidigitation (if CHA >= 10)
+            ThrownAndSlingAttackBonus = 0,
+
+            // Spell-like abilities (PHB p.17; batch 16 step 15, R3): with Charisma 10 or more, 1/day each of dancing lights,
+            // ghost sound and prestidigitation, caster level 1st, save DC 10 + the gnome's Charisma modifier + the spell's
+            // level. Every gnome also has speak with animals (burrowing mammals only, 1 minute) 1/day, but SpellDatabase has
+            // no speak with animals, so it is left out (delegated RAW reading DR4; filed as SPL-363).
+            SpellLikeAbilities = new List<SpellLikeAbility>
+            {
+                GnomeSla(SpellNames.DANCING_LIGHTS),
+                GnomeSla(SpellNames.GHOST_SOUND),
+                GnomeSla(SpellNames.PRESTIDIGITATION)
+            }
         };
 
         _races["gnome"] = gnome;
     }
+
+    /// <summary>A gnome's Charisma-gated 1/day spell-like ability at caster level 1 (PHB p.17).</summary>
+    private static SpellLikeAbility GnomeSla(string spellId) => new SpellLikeAbility
+    {
+        SpellId = spellId,
+        UsesPerDay = 1,
+        CasterLevel = 1,
+        MinCharisma = 10,
+        Source = SpellLikeAbility.SourceRace
+    };
 
     // ========== HALF-ELF ==========
     private static void RegisterHalfElf()
@@ -645,6 +664,8 @@ public static class RaceDatabase
         svirf.DodgeACBonusAllCreatures = 4;
         svirf.RacialSkillBonuses["Hide"] = 2; // +4 underground; the grid has no underground flag
         svirf.FavoredClass = "Rogue";
+        // MM p.132: the svirfneblin's spell-like abilities replace the rock gnome's (its own come with batch 16 step 17).
+        svirf.SpellLikeAbilities = new List<SpellLikeAbility>();
         _races["svirfneblin"] = svirf;
     }
 }

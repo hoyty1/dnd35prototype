@@ -11,6 +11,8 @@ using UnityEngine;
 ///
 /// RAW applied:
 /// - A scroll's or wand's spell works at the item's caster level, whoever uses it (DMG p.237, p.245; SPL-016).
+/// - A spell-like ability works at its stated caster level, else the creature's Hit Dice (MM p.315; batch 16 step 15,
+///   CastSource.SpellLikeCasterLevel, SpellLikeAbilityRules.CasterLevel).
 /// - A class's caster level is its class level (PHB p.171), except the paladin's and the ranger's: none through 3rd
 ///   level, then one-half the class level (PHB p.44, p.48). <see cref="ClassCasterLevel"/>, which
 ///   CharacterStats.GetCasterLevel uses for every class, so every reader of a caster level gets it.
@@ -66,6 +68,15 @@ public static class CasterLevelRules
         int? itemCasterLevel = ItemCasterLevel(req.Source);
         if (itemCasterLevel.HasValue)
             return itemCasterLevel.Value;
+        // A spell-like ability's own caster level: the stated one, else the creature's Hit Dice (MM p.315; batch 16 step 15).
+        if (req.Source != null && req.Source.IsSpellLike)
+            return req.Source.SpellLikeCasterLevel.HasValue
+                ? Mathf.Max(1, req.Source.SpellLikeCasterLevel.Value)
+                : HitDiceCasterLevel(req.Caster != null ? req.Caster.Stats : null);
+        // The delivery of a held spell-like charge keeps the ability's caster level (SpellcastingComponent
+        // .HeldTouchSpellLikeCasterLevel), not the class level of a creature that also casts spells (batch 16 step 15).
+        if (req.Source != null && req.Source.Kind == CastSourceKind.HeldChargeDelivery && req.Source.SpellLikeCasterLevel.HasValue)
+            return Mathf.Max(1, req.Source.SpellLikeCasterLevel.Value);
         // The class the cast is cast as, when its source names it (PHB p.59: the effect follows the casting class's level;
         // batch 15 step 7, SPL-011, SPL-159), so the range and the effect agree before and after the Spend stage.
         string requestClass = RequestCastingClass(req);
@@ -84,7 +95,7 @@ public static class CasterLevelRules
     /// </summary>
     public static string RequestCastingClass(SpellCastRequest req)
     {
-        if (req == null || req.Source == null || req.Source.IsItem || req.Caster == null || req.Caster.Stats == null)
+        if (req == null || req.Source == null || req.Source.IsItem || req.Source.IsSpellLike || req.Caster == null || req.Caster.Stats == null)
             return null;
         string cls = req.Source.CastingClass;
         if (string.IsNullOrWhiteSpace(cls) && req.Source.Kind == CastSourceKind.SpontaneousConversion && req.Caster.Spellcasting != null)

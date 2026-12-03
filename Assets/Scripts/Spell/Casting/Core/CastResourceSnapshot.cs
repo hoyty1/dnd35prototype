@@ -57,4 +57,10 @@ internal sealed class CastResourceSnapshot
     public List<KeyValuePair<int, ItemData>> ComponentItemsSpent;
     /// <summary>The CharacterStats.ComponentGold the spend paid.</summary>
     public int ComponentGoldSpent;
+
+    /// <summary>
+    /// The caster's spell-like ability uses left by spell id before a spell-like use (batch 16 step 15), so a use cancelled
+    /// at the AoO prompt, or one whose spend failed, gives its use back; null for any other source.
+    /// </summary>
+    public Dictionary<string, int> SpellLikeUses;
 }

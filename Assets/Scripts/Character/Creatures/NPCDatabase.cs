@@ -895,6 +895,15 @@ public class NPCDefinition
     /// </summary>
     public StenchDefinition Stench;
 
+    // --- Spell-like abilities ---
+    /// <summary>
+    /// The creature's spell-like abilities (Sp, MM p.315; batch 16 step 15): each the spell it works like, its uses and
+    /// its caster level (0 = Hit Dice). Granted with full uses at spawn (SpellLikeAbilityRules.GrantAll, DR1) and used
+    /// through the one cast core as <see cref="CastSourceKind.SpellLike"/>. Null or empty: none. Cloned entry by entry by
+    /// <see cref="Clone"/> and every template's CopyDefinitionFields (CRE-023); the skeleton and zombie templates clear it.
+    /// </summary>
+    public List<SpellLikeAbility> SpellLikeAbilities;
+
     // --- Moan/Babble aura ---
     /// <summary>Supernatural aura (Allip babble, Cloaker moan). Will save or affected.</summary>
     public AuraAbilityDefinition AuraAbility;
@@ -1283,6 +1292,7 @@ public class NPCDefinition
         clone.Engulf = Engulf?.Clone();
         clone.AuraAbility = AuraAbility?.Clone();
         clone.Stench = Stench?.Clone();
+        clone.SpellLikeAbilities = SpellLikeAbility.CloneList(SpellLikeAbilities);
         clone.BloodDrain = BloodDrain?.Clone();
 
         return clone;

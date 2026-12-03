@@ -22,7 +22,14 @@ public enum CastSourceKind
     /// <summary>The delivery of a held touch charge (the Discharge button).</summary>
     HeldChargeDelivery,
     /// <summary>The F12 Spell Testing Panel (a developer tool, not play): its privileges are <see cref="TestPanelBypass"/>.</summary>
-    TestPanel
+    TestPanel,
+    /// <summary>
+    /// A spell-like ability (batch 16 step 15; MM p.315, PHB p.180): a use of <see cref="CastSource.SpellLikeId"/> from the
+    /// caster's <see cref="SpellLikeAbilityState"/>, no slot, no components, no arcane spell failure, no counterspell and no
+    /// metamagic, at <see cref="CastSource.SpellLikeCasterLevel"/>; it provokes, can be disrupted and meets spell resistance
+    /// and dispel as a spell does (SpellLikeAbilityRules).
+    /// </summary>
+    SpellLike
 }
 
 /// <summary>The F12 test panel's explicit privileges on its cast (cast_core_batch11.md: every F12 privilege is a flag).</summary>
@@ -80,7 +87,19 @@ public sealed class CastSource
     /// </summary>
     public bool HeldFromSpontaneousSlot;
 
+    /// <summary>The spell id of the spell-like ability the cast uses (<see cref="CastSourceKind.SpellLike"/>); null otherwise.</summary>
+    public string SpellLikeId;
+
+    /// <summary>
+    /// The caster level of a spell-like ability's use (<see cref="CastSourceKind.SpellLike"/>): the ability's stated level,
+    /// else the creature's Hit Dice (MM p.315; SpellLikeAbilityRules.CasterLevel). CasterLevelRules.For gives it to the cast.
+    /// </summary>
+    public int? SpellLikeCasterLevel;
+
     public bool IsItem => Kind == CastSourceKind.Scroll || Kind == CastSourceKind.Wand;
+
+    /// <summary>True for a spell-like ability's use (MM p.315): no slot, components, arcane failure, counterspell or metamagic.</summary>
+    public bool IsSpellLike => Kind == CastSourceKind.SpellLike;
 
     /// <summary>
     /// True when the spell is cast spontaneously (PHB p.88 and p.98): a spontaneous caster's spell per day, a cleric's

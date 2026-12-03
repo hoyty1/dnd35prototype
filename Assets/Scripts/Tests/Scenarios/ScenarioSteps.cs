@@ -69,6 +69,11 @@ namespace Tests.Scenarios
         /// a spontaneous class's "(spontaneous)" block; batch 15 step 7, SPL-011). Null for every other step.
         /// </summary>
         public string CastingClass { get; private set; }
+        /// <summary>
+        /// True for a <see cref="CastSpellLike"/> step: the cast is a use of the actor's spell-like ability, not a slot
+        /// (batch 16 step 15). False for every other step.
+        /// </summary>
+        public bool SpellLike { get; private set; }
         /// <summary>The catalog entry an <see cref="Action"/> step takes (an ActionIds constant).</summary>
         public string ActionId { get; private set; }
         /// <summary>An <see cref="Action"/> step's sub-choice (ActionContext.Variant: a wild shape form, a bardic music variant).</summary>
@@ -393,6 +398,15 @@ namespace Tests.Scenarios
         /// prepared block or a spontaneous class's block, CombatUI.BeginClassCast; PHB p.59, batch 15 step 7, SPL-011,
         /// SPL-159), with <paramref name="metamagic"/> as the menu passes it.
         /// </summary>
+        /// <summary>
+        /// Uses the actor's spell-like ability <paramref name="spellId"/> on <paramref name="target"/> (batch 16 step 15, MM
+        /// p.315): Ui, the spell menu's "Spell-like abilities" button (GameManager.Harness_SelectSpellLike) and the target
+        /// square; Scripted, TryNPCPerformSpellCastForAI with the ability's AI candidate (SpellLikeAbilityRules.AiCandidate:
+        /// the spell-like DC preset and the source tag, never cloned away). A single-target or self spell only on the NPC
+        /// path.
+        /// </summary>
+        public static Step CastSpellLike(string spellId, string target)
+            => new Step(StepKind.Cast) { SpellId = spellId, Target = target, SpellLike = true };
         public static Step CastAs(string spellId, string target, string className, MetamagicData metamagic = null)
             => new Step(StepKind.Cast) { SpellId = spellId, Target = target, Metamagic = metamagic, CastingClass = className };
         /// <summary>
@@ -490,6 +504,8 @@ namespace Tests.Scenarios
                     return "AnswerCleave(" + (Target ?? "none") + ")";
                 case StepKind.DualWield:
                     return "DualWield(" + Target + ")";
+                case StepKind.Cast when SpellLike:
+                    return "CastSpellLike(" + SpellId + "," + Target + ")";
                 case StepKind.Cast:
                     return "Cast(" + SpellId + "," + (HasCell ? Cell.x + "," + Cell.y : Target) + (Metamagic != null && Metamagic.HasAnyMetamagic ? ",metamagic" : "")
                         + (Choices != null ? ",choose=" + string.Join("|", Choices) : "") + (CastingClass != null ? ",as=" + CastingClass : "") + ")";
@@ -623,6 +639,8 @@ namespace Tests.Scenarios
                     return Describe() + ": selection-list choices are Ui only (the NPC path makes its own)";
                 if (Kind == StepKind.Cast && CastingClass != null)
                     return Describe() + ": the spell menu's class block is Ui only (the NPC path's class is SpellcastingComponent.CastingClassFor)";
+                if (Kind == StepKind.Cast && SpellLike && AreaAimSearch.IsAreaCastForAI(SpellDatabase.GetSpell(SpellId)))
+                    return Describe() + ": a Scripted spell-like area use has no step yet (the AI's area candidates are batch 16 step 16)";
 
                 if ((Kind == StepKind.FullAttack || Kind == StepKind.Charge) && !string.IsNullOrEmpty(NaturalAttackName))
                     return Describe() + ": the Haste pick is Ui only (the AI path picks with NaturalAttackChoice)";
@@ -1091,6 +1109,19 @@ namespace Tests.Scenarios
                         for (int w = 0; w < UiSettleFrames && gm.IsAwaitingCounterTripChoice; w++)
                             yield return null;
                         break;
+
+                    case StepKind.Cast when s.SpellLike:
+                    {
+                        // A spell-like use (batch 16 step 15): the ability's AI candidate, passed as built (a Clone would
+                        // drop its source tag and the cast would look for a slot).
+                        SpellData candidate = SpellLikeAbilityRules.AiCandidate(a, s.SpellId);
+                        if (candidate == null || target == null) { ok = false; note = candidate == null ? "unknown spell" : "no target"; break; }
+                        string preL = Preconditions(a, null);
+                        ok = gm.TryNPCPerformSpellCastForAI(a, target, candidate, null);
+                        if (ok == false) note = "spell-like executor returned false (" + preL + ")";
+                        yield return null;
+                        break;
+                    }
 
                     case StepKind.Cast:
                     {
@@ -1840,6 +1871,12 @@ namespace Tests.Scenarios
                             _awaitNote = "no convertible prepared " + s.SpellId + " of level " + s.ConvertLevel;
                             break;
                         }
+                    }
+                    else if (s.SpellLike)
+                    {
+                        // The menu's "Spell-like abilities" button (batch 16 step 15).
+                        gm.OnCastSpellButtonPressed();
+                        gm.Harness_SelectSpellLike(s.SpellId);
                     }
                     else if (s.CastingClass != null)
                     {

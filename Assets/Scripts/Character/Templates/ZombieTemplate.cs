@@ -171,6 +171,7 @@ public static class ZombieTemplate
         zombie.Engulf = null;
         zombie.AuraAbility = null;
         zombie.Stench = null;
+        zombie.SpellLikeAbilities = null; // a zombie loses its spell-like abilities (MM p.266)
         zombie.BloodDrain = null; // a zombie loses every special attack (MM p.266)
         zombie.HasTripAttack = false;
         zombie.HasImprovedGrab = false;

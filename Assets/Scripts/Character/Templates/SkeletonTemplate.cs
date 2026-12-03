@@ -206,6 +206,7 @@ public static class SkeletonTemplate
         skel.Engulf = null;
         skel.AuraAbility = null;
         skel.Stench = null;
+        skel.SpellLikeAbilities = null; // a skeleton loses its spell-like abilities (MM p.226)
         skel.BloodDrain = null; // a skeleton loses every special attack (MM p.226)
         skel.HasTripAttack = false;
         skel.HasImprovedGrab = false;

@@ -60,12 +60,16 @@ public static class SpellComponentRules
 
     private static readonly string[] HollyIds = { ItemIDs.HOLLY_AND_MISTLETOE };
 
-    /// <summary>True for a cast that makes no component test: a held-charge delivery, a scroll or wand, the F12 bypass.</summary>
+    /// <summary>
+    /// True for a cast that makes no component test: a held-charge delivery, a scroll or wand, the F12 bypass, and a
+    /// spell-like ability (no material component, focus or XP cost; PHB p.180, MM p.315; batch 16 step 15).
+    /// </summary>
     public static bool IsExempt(CastSource source)
     {
         if (source == null)
             return false;
-        return CastComponentRules.IsHeldChargeDelivery(source) || source.IsItem || source.HasBypass(TestPanelBypass.Components);
+        return CastComponentRules.IsHeldChargeDelivery(source) || source.IsItem || source.IsSpellLike
+               || source.HasBypass(TestPanelBypass.Components);
     }
 
     /// <summary>

@@ -983,6 +983,10 @@ public partial class GameManager : MonoBehaviour
             stats.Bonuses.RemoveOwner(CharacterStats.InspireCourageBonusSource);
             stats.Bonuses.RemoveOwner(BardicMusicRules.CompetenceBonusSource);
             stats.Bonuses.RemoveOwner(CharacterStats.ChargeBonusSource);
+            // The race's spell-like abilities are granted again and every spell-like ability gets its day's uses back
+            // (a full rest; batch 16 step 15, DR1).
+            RacialTraitRules.GrantSpellLikeAbilities(stats);
+            SpellLikeAbilityRules.ResetForRest(stats);
             // Reset domain power daily uses
             stats.StrengthDomainUsesToday = 0;
             stats.DestructionDomainUsesToday = 0;
@@ -5937,7 +5941,7 @@ public partial class GameManager : MonoBehaviour
 
         // Reading a scroll is casting its spell (DMG p.213), so it first ends the reader's concentration, with no roll,
         // before any check can lose the spell (decision D1, PHB p.176), as the cast core's ConcentrationOnCast step does;
-        // a wand use does not (an open delegated question, SPL-114).
+        // a wand use does not (delegated RAW reading 2026-10-14, ConcentrationRules.CastEndsConcentration).
         if (kind == CastSourceKind.Scroll)
         {
             HandleConcentrationOnCasting(actor, spell, source);
@@ -9830,7 +9834,10 @@ public partial class GameManager : MonoBehaviour
     public void OnCastSpellButtonPressed()
     {
         CharacterController pc = ActivePC;
-        if (pc == null || !pc.Stats.IsSpellcaster || !pc.Actions.HasStandardAction) return;
+        // A creature with a spell-like ability it may use opens the menu too, with or without a casting class (a gnome
+        // fighter's ghost sound; batch 16 step 15, SpellLikeAbilityRules, the rule the AI and the cast core read).
+        bool hasSpellLike = pc != null && SpellLikeAbilityRules.HasUsable(pc);
+        if (pc == null || (!pc.Stats.IsSpellcaster && !hasSpellLike) || !pc.Actions.HasStandardAction) return;
 
         if (IsActionBlockedByFlight(pc, ActionIds.CastSpell, "spellcasting"))
         {
@@ -9839,12 +9846,12 @@ public partial class GameManager : MonoBehaviour
         }
 
         var spellComp = pc.Spellcasting;
-        if (spellComp == null) return;
+        if (spellComp == null && !hasSpellLike) return;
 
-        // Casting can only begin if there is a castable prepared spell.
+        // Casting can only begin if there is a castable prepared spell or a spell-like ability with a use left.
         // Held charges are delivered via the dedicated Discharge button.
         // The components are tested when a spell is picked (OnSpellSelectedWithMetamagic), which logs the refusal.
-        if (!spellComp.HasAnySpellWithSlotLeft())
+        if ((spellComp == null || !spellComp.HasAnySpellWithSlotLeft()) && !hasSpellLike)
         {
             Debug.Log($"[GameManager] {pc.Stats.CharacterName}: No prepared spells with available slots to cast.");
             CombatUI?.ShowCombatLog(CombatLogHelper.Failure("❌", $"{pc.Stats.CharacterName} has no spell left to cast."));
@@ -9855,7 +9862,7 @@ public partial class GameManager : MonoBehaviour
             CombatUI?.ShowCombatLog(CombatLogHelper.Warning("🪢", "Grappled casting: you must satisfy component restrictions and pass a concentration check (DC 20 + spell level)."));
         // Show spell selection panel with metamagic support (only prepared spells shown)
         CombatUI.SetActionButtonsVisible(false);
-        CombatUI.ShowSpellSelection(spellComp, OnSpellSelectedWithMetamagic, OnSpellSelectionCancelled);
+        CombatUI.ShowSpellSelection(pc, spellComp, OnSpellSelectedWithMetamagic, OnSpellSelectionCancelled);
     }
 
     /// <summary>
@@ -9898,7 +9905,7 @@ public partial class GameManager : MonoBehaviour
         if (caster == null || spellComp == null || spellComp.HeldTouchSpell == null)
             return null;
         SpellCastRequest delivery = SpellCastRequest.ForUiPrebuilt(caster, SpellCastRequest.CloneForCast(spellComp.HeldTouchSpell), spellComp.HeldTouchMetamagic,
-            new CastSource { Kind = CastSourceKind.HeldChargeDelivery });
+            new CastSource { Kind = CastSourceKind.HeldChargeDelivery, SpellLikeCasterLevel = spellComp.HeldTouchSpellLikeCasterLevel });
         if (spellComp.HeldTouchChoices != null)
             delivery.Choices = spellComp.HeldTouchChoices.Clone();
         return delivery;
@@ -10096,6 +10103,19 @@ public partial class GameManager : MonoBehaviour
         // left open, as the old reset list here overwrote its fields.
         CastSource menuSource = BuildSpellMenuCastSource(pc, spell, metamagic);
 
+        // A spell-like ability with no use left (or one it may not use) is refused before any targeting, as a spent slot is
+        // never offered; the cast core's Legality stage tests the same rule (SpellLikeAbilityRules.Refusal, batch 16 step 15).
+        if (menuSource.IsSpellLike)
+        {
+            string spellLikeRefusal = SpellLikeAbilityRules.Refusal(pc, menuSource.SpellLikeId);
+            if (spellLikeRefusal != null)
+            {
+                CombatUI?.ShowCombatLog(CombatLogHelper.Failure("❌", SpellLikeAbilityRules.DescribeRefusal(spellLikeRefusal, pc.Stats?.CharacterName, spell != null ? spell.Name : menuSource.SpellLikeId)));
+                ShowActionChoices();
+                return;
+            }
+        }
+
         // The metamagic's and the casting action's rules before any targeting or placement (the cast core's Legality stage
         // tests them again; CastActionRules.Refusal, batch 11 steps 12 and 21): no Quicken on a spontaneous cast, only a
         // metamagic feat the PC has, a Heighten that raises the level, at most 9th level (MetamagicSystem); one quickened spell
@@ -10141,7 +10161,11 @@ public partial class GameManager : MonoBehaviour
         if (heldChargeWarning != null)
             CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", heldChargeWarning));
 
-        BeginCast(SpellCastRequest.ForUi(pc, spell, metamagic, menuSource));
+        // A spell-like use casts the ability's own clone (its spell-like save DC preset, no metamagic; batch 16 step 15).
+        if (menuSource.IsSpellLike)
+            BeginCast(SpellCastRequest.ForUiSpellLike(pc, menuSource.SpellLikeId));
+        else
+            BeginCast(SpellCastRequest.ForUi(pc, spell, metamagic, menuSource));
         if (metamagic != null && metamagic.HasAnyMetamagic)
             Debug.Log($"[GameManager] Metamagic applied: {metamagic.GetSummary(spell.SpellLevel)}");
 
@@ -10198,7 +10222,14 @@ public partial class GameManager : MonoBehaviour
     {
         var source = new CastSource();
         string menuClass = CombatUI != null ? CombatUI.SelectedCastingClass : null;
-        if (CombatUI != null && CombatUI.IsSpontaneousCast)
+        string spellLikeId = CombatUI != null ? CombatUI.SelectedSpellLikeId : null;
+        if (!string.IsNullOrEmpty(spellLikeId))
+        {
+            // The menu's "Spell-like abilities" block (batch 16 step 15): a use of the ability, never a slot.
+            source = SpellLikeAbilityRules.SourceFor(caster, spellLikeId);
+            CombatUI.ClearSpontaneousCastState();
+        }
+        else if (CombatUI != null && CombatUI.IsSpontaneousCast)
         {
             source.Kind = CastSourceKind.SpontaneousConversion;
             source.ConversionLevel = CombatUI.SpontaneousCastLevel;

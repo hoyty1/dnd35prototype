@@ -19,7 +19,8 @@ using UnityEngine;
 /// </list>
 /// Saves are in <see cref="SaveRules"/> (CHR-018), sleep immunity in <c>SpellUtilities.IsImmuneToSleepEffects</c>,
 /// stability in <c>CharacterController.GetManeuverStabilityBonus</c>, the illusion DC in <c>SpellSaveDCRules</c>,
-/// racial skill bonuses in <see cref="CharacterStats.GetSkillBonus"/>.
+/// racial skill bonuses in <see cref="CharacterStats.GetSkillBonus"/>, racial spell-like abilities in
+/// <see cref="GrantSpellLikeAbilities"/> (batch 16 step 15).
 /// </summary>
 public static class RacialTraitRules
 {
@@ -171,5 +172,22 @@ public static class RacialTraitRules
         if (stats == null)
             return;
         stats.Race = ResolveNpcRace(def);
+    }
+
+    /// <summary>
+    /// Grants <paramref name="stats"/> its race's spell-like abilities (<see cref="RaceData.SpellLikeAbilities"/>: the
+    /// gnome's dancing lights, ghost sound and prestidigitation 1/day at caster level 1, PHB p.17; batch 16 step 15, R3)
+    /// with their full uses, replacing the race's earlier grants (a race without any removes them). Every creature of the
+    /// race gets the list, PC or NPC; a Charisma gate (the gnome's 10) is tested at each use
+    /// (SpellLikeAbilityRules.MeetsCharismaGate), so a Charisma that changes later counts. Called by
+    /// CharacterController.Init (a new character or spawn) and the full rest (DR1). An entry whose spell SpellDatabase
+    /// lacks is left out and logged (DR4).
+    /// </summary>
+    public static int GrantSpellLikeAbilities(CharacterStats stats)
+    {
+        if (stats == null)
+            return 0;
+        RaceData race = stats.Race;
+        return SpellLikeAbilityRules.GrantAll(stats, race != null ? race.SpellLikeAbilities : null, SpellLikeAbility.SourceRace);
     }
 }

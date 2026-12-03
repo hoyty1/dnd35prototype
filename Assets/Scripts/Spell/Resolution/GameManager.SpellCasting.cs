@@ -41,13 +41,23 @@ public partial class GameManager
         int spontaneousLevel,
         string spontaneousSacrificedSpellId)
     {
-        if (spellComp == null || spell == null) return false;
-
         // What the cast spends is its own source (batch 11 step 4): the cast on top of the cast stack, which is this
         // cast (every cast core run, PC or NPC, and every other pipeline opens its own context before it reaches here),
         // so a scroll or wand cast of another caster, or a cancelled one, can never be spent here.
         CastContext cast = CurrentCast;
         CastSourceKind sourceKind = cast != null ? cast.Request.Source.Kind : CastSourceKind.PreparedSlot;
+
+        // A spell-like ability spends a use, not a slot, and needs no SpellcastingComponent (MM p.315; batch 16 step 15).
+        if (sourceKind == CastSourceKind.SpellLike && spell != null)
+        {
+            CharacterController slaCaster = cast.Request.Caster;
+            bool used = SpellLikeAbilityRules.Spend(slaCaster, cast.Request.Source.SpellLikeId ?? spell.SpellId);
+            if (ScenarioHooks.CastStage != null)
+                CastStageTrace.Mark(slaCaster, spell, CastStageTrace.Spend, used ? "spell-like-use" : "not-spent");
+            return used;
+        }
+
+        if (spellComp == null || spell == null) return false;
         // The class the cast is cast as (PHB p.59; batch 15 step 7, SPL-011, SPL-159): the source's, else the spend picks it.
         string castingClass = cast != null ? cast.Request.Source.CastingClass : null;
 
@@ -6706,8 +6716,13 @@ public partial class GameManager
         if (caster != null)
         {
             SpellcastingComponent spellComp = caster.Spellcasting;
+            SpellCastRequest openRequest = Instance != null ? Instance.OpenCastRequestFor(caster, spell) : null;
+            // A spell-like use has no casting class: its level is the spell-like level (the sorcerer/wizard version's
+            // first, MM p.315), never a class list's the creature also casts from (batch 16 step 15; reading 12 of 4.1).
+            if (openRequest != null && openRequest.Source != null && openRequest.Source.IsSpellLike)
+                return SpellSaveDCRules.GetSpellLikeAbilityLevel(spell);
             // The open cast's class first (PHB p.59; batch 15 step 7), as the save DC reads it.
-            string requestClass = Instance != null ? CasterLevelRules.RequestCastingClass(Instance.OpenCastRequestFor(caster, spell)) : null;
+            string requestClass = CasterLevelRules.RequestCastingClass(openRequest);
             string slotClass = !string.IsNullOrWhiteSpace(requestClass) ? requestClass
                 : spellComp != null ? spellComp.GetCastingClassForSpellDC(spell) : null;
             castingClass = !string.IsNullOrWhiteSpace(slotClass) ? slotClass : SpellSaveDCRules.ResolveCastingClass(caster.Stats, spell);
@@ -7008,6 +7023,10 @@ public partial class GameManager
                 : null;
         }
 
+        // A spell-like ability's uses (batch 16 step 15), so a cancelled use gives its use back.
+        if (source != null && source.IsSpellLike && caster.Stats != null && caster.Stats.SpellLikeAbilities != null)
+            snapshot.SpellLikeUses = caster.Stats.SpellLikeAbilities.SnapshotUses();
+
         if (source != null && source.IsItem && source.Item != null)
         {
             snapshot.ItemSource = source;
@@ -7127,6 +7146,8 @@ public partial class GameManager
             RestoreSlotCounters(_pendingSpellcastSnapshot.PartialSlotsRemaining, spellComp.PartialData?.SlotsRemaining);
         }
 
+        if (_pendingSpellcastSnapshot.SpellLikeUses != null && caster.Stats != null && caster.Stats.SpellLikeAbilities != null)
+            caster.Stats.SpellLikeAbilities.RestoreUses(_pendingSpellcastSnapshot.SpellLikeUses);
         RestoreSnapshotItem(_pendingSpellcastSnapshot, caster);
         caster.SetRetrievedItem(_pendingSpellcastSnapshot.RetrievedItem);
         SpellComponentRules.RefundCostlyComponents(caster, _pendingSpellcastSnapshot.ComponentItemsSpent, _pendingSpellcastSnapshot.ComponentGoldSpent);
@@ -7288,7 +7309,7 @@ public partial class GameManager
     /// concentrating on another, so casting any spell (any casting time, a quickened one included; a scroll, DMG p.213)
     /// first ends the maintained spell, a free action with no roll; a "+N rounds" spell then runs its tail
     /// (ConcentrationRules.TailRounds), its summons included. The delivery of a held charge is not a casting, and a wand
-    /// use is an open delegated question that does not end it yet (ConcentrationRules.CastEndsConcentration, SPL-114).
+    /// use is not a casting (delegated RAW reading 2026-10-14; ConcentrationRules.CastEndsConcentration); a spell-like use is.
     /// The same for every caster. Returns true (the cast always proceeds).
     /// </summary>
     private bool HandleConcentrationOnCasting(CharacterController caster, SpellData newSpell, CastSource source)

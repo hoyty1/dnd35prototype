@@ -1134,7 +1134,10 @@ public class ActionButtonPanel : MonoBehaviour
 
         bool isSpellcaster = pc.Stats.IsSpellcaster;
         SpellcastingComponent spellComp = pc.Spellcasting;
-        bool hasCastableSpells = isSpellcaster && spellComp != null && spellComp.HasAnySpellWithSlotLeft();
+        // A spell-like ability opens the same menu (batch 16 step 15): shown while the PC has one, usable with a use left.
+        bool hasSpellLike = SpellLikeAbilityRules.HasAny(pc);
+        bool hasCastableSpells = (isSpellcaster && spellComp != null && spellComp.HasAnySpellWithSlotLeft())
+            || SpellLikeAbilityRules.HasUsable(pc);
         // A turned PC's casting is the flight filter's (ApplyFlightFilter: an Escape spell only, D15), not a blanket bar.
         bool canCast = context.Actions.HasStandardAction && hasCastableSpells;
         string castBaseLabel;
@@ -1157,7 +1160,7 @@ public class ActionButtonPanel : MonoBehaviour
         if (canCast && concentrating)
             castSpellLabel += $"\n⚠ Ends {concentration.ConcentrationSpellName}";
 
-        states.Set(CastSpellButton, new ActionButtonState(hasCastableSpells, canCast, castSpellLabel));
+        states.Set(CastSpellButton, new ActionButtonState(hasCastableSpells || hasSpellLike, canCast, castSpellLabel));
 
         // ── Maintain a concentration spell (PHB p.176): the standard action owed on each turn after the casting; a turn
         // that ends without it ends the spell (ConcentrationRules, decision D2, SPL-153) ──

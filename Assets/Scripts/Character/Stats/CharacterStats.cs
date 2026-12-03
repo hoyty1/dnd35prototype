@@ -2817,6 +2817,13 @@ public class CharacterStats
     /// <summary>The character's race data (Dwarf, Elf, Human, etc.).</summary>
     public RaceData Race;
 
+    /// <summary>
+    /// The creature's spell-like abilities and their uses left (batch 16 step 15; MM p.315): its race's
+    /// (RacialTraitRules.GrantSpellLikeAbilities, the gnome's PHB p.17 list) and its entry's (NPCDefinition.SpellLikeAbilities).
+    /// Cast through CastSourceKind.SpellLike by SpellLikeAbilityRules, for PCs and NPCs alike.
+    /// </summary>
+    public SpellLikeAbilityState SpellLikeAbilities = new SpellLikeAbilityState();
+
     /// <summary>Racial darkvision range in feet (from Race.DarkvisionRange). 0 if none.</summary>
     public int RacialDarkvisionRange => (Race != null && Race.Vision == RaceData.VisionType.Darkvision) ? Race.DarkvisionRange : 0;
 

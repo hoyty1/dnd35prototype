@@ -666,6 +666,15 @@ public class SpellData
     public MetamagicData AiItemMetamagic;
 
     /// <summary>
+    /// The spell-like ability the AI would use this spell as (batch 16 step 15; MM p.315): set only on an AI candidate
+    /// clone built by SpellLikeAbilityRules.AiCandidate (its DC already preset), never on a database template, so the AI's
+    /// legality probes and its cast read a <see cref="CastSourceKind.SpellLike"/> source (SpellCastRequest.AiSourceFor,
+    /// ForAI) and spend a use, not a slot. The rules code never reads it. <see cref="Clone"/> clears it.
+    /// </summary>
+    [NonSerialized]
+    public CastSource AiSpellLikeSource;
+
+    /// <summary>
     /// The duration line is "Instantaneous/..." with a timed part after the instantaneous effect (Death Knell, PHB p.217:
     /// Instantaneous/10 minutes per HD of subject): Extend Spell doubles that timed part (SpellDurationRules.IsExtendable;
     /// delegated RAW reading 2026-10-14).
@@ -703,6 +712,7 @@ public class SpellData
         clone.AiCastingClass = null;
         clone.AiItemSource = null;
         clone.AiItemMetamagic = null;
+        clone.AiSpellLikeSource = null;
         return clone;
     }
 

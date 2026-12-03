@@ -128,6 +128,13 @@ public class RaceData
     public int IllusionSpellDCBonus;
 
     /// <summary>
+    /// The race's spell-like abilities (the gnome's, PHB p.17), granted to every creature of the race by
+    /// <see cref="RacialTraitRules.GrantSpellLikeAbilities"/> at spawn and at a full rest (batch 16 step 15). An entry
+    /// whose spell SpellDatabase lacks is left out (delegated RAW reading DR4). Never mutate a registered race's list.
+    /// </summary>
+    public List<SpellLikeAbility> SpellLikeAbilities = new List<SpellLikeAbility>();
+
+    /// <summary>
     /// A Monster Manual subrace (drow, duergar, svirfneblin) given to NPCs only: it is not offered at character creation
     /// and not listed among the forms of Disguise Self or Alter Self (<see cref="RaceDatabase.GetRaceNamesBySizeCategory"/>).
     /// </summary>
@@ -295,6 +302,16 @@ public class RaceData
         if (ExtraFeatAtFirstLevel) lines.Add("Extra feat at 1st level");
         if (ExtraSkillPointsPerLevel > 0) lines.Add($"+{ExtraSkillPointsPerLevel} skill points per level");
         if (!string.IsNullOrEmpty(CountsAsRace)) lines.Add($"Counts as {CountsAsRace} for prerequisites");
+        if (SpellLikeAbilities != null)
+        {
+            foreach (SpellLikeAbility sla in SpellLikeAbilities)
+            {
+                if (sla == null) continue;
+                SpellData spell = SpellDatabase.GetSpell(sla.SpellId);
+                string name = spell != null ? spell.Name : sla.SpellId;
+                lines.Add($"Spell-like: {name} {sla.DescribeFrequency()}" + (sla.MinCharisma > 0 ? $" (Cha {sla.MinCharisma}+)" : ""));
+            }
+        }
 
         return string.Join("\n", lines);
     }
@@ -320,6 +337,7 @@ public class RaceData
         c.RacialAttackBonuses = new Dictionary<string, int>(RacialAttackBonuses ?? new Dictionary<string, int>());
         c.RacialACBonuses = new Dictionary<string, int>(RacialACBonuses ?? new Dictionary<string, int>());
         c.RacialSkillBonuses = new Dictionary<string, int>(RacialSkillBonuses ?? new Dictionary<string, int>());
+        c.SpellLikeAbilities = SpellLikeAbility.CloneList(SpellLikeAbilities) ?? new List<SpellLikeAbility>();
         return c;
     }
 }

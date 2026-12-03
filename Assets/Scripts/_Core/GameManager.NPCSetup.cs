@@ -1007,6 +1007,9 @@ public partial class GameManager
         npc.ConfigureBloodDrain(def.BloodDrain);
         npc.ConfigureTerrainManipulation(def.TerrainManipulation);
         npc.ConfigureStench(def.Stench); // StenchRules (batch 16 step 14, CRE-031)
+        // The entry's spell-like abilities with full uses (MM p.315; batch 16 step 15, DR1: a spawn is a new creature).
+        // Init granted the race's (RacialTraitRules.GrantSpellLikeAbilities).
+        SpellLikeAbilityRules.GrantAll(stats, def.SpellLikeAbilities, SpellLikeAbility.SourceCreature);
         npc.ConfigureAuraAbility(def.AuraAbility);
 
         CharacterTeam npcTeam = def.IsAlly ? CharacterTeam.Player : CharacterTeam.Enemy;

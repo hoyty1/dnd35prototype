@@ -22,9 +22,9 @@ using UnityEngine;
 /// Concentration check while maintaining is SPL-172), and so may a paralyzed one, since concentrating is a purely mental
 /// action (PHB p.311); the turn-skip gate skips a paralyzed creature's turn (decision D4), so its spell is kept up on that
 /// skipped turn, while a pinned caster gets its turn and maintains with its standard action on that turn (batch 12
-/// step 7) (<see cref="MaintainOnSkippedTurn"/>). Open (SPL-114): whether a wand or a spell-like ability counts as casting; until it
-/// is decided a wand use does not end the concentration at once (<see cref="CastEndsConcentration"/>), and the wand's
-/// standard action leaves none to maintain the spell, so it lapses at the end of the turn.
+/// step 7) (<see cref="MaintainOnSkippedTurn"/>). A wand use is not casting (delegated RAW reading 2026-10-14), so it does
+/// not end the concentration at once (<see cref="CastEndsConcentration"/>), but the wand's standard action leaves none to
+/// maintain the spell, so it lapses at the end of the turn; a spell-like use is casting (PHB p.180; batch 16 step 15).
 /// </summary>
 public static class ConcentrationRules
 {

@@ -584,6 +584,16 @@ public partial class GameManager
     }
 
     /// <summary>
+    /// The spell menu's "Spell-like abilities" button for <paramref name="spellId"/> (CombatUI.BeginSpellLikeCast; batch 16
+    /// step 15), as if the player pressed it: the menu's callback with the database spell and no metamagic.
+    /// </summary>
+    internal void Harness_SelectSpellLike(string spellId)
+    {
+        CombatUI?.BeginSpellLikeCast(spellId);
+        OnSpellSelectedWithMetamagic(SpellDatabase.GetSpell(spellId), null);
+    }
+
+    /// <summary>
     /// The spell menu callback for the entry of <paramref name="className"/>'s block (a multiclass caster's "Prepared" or
     /// "Sorcerer (spontaneous)" entry, CombatUI.BeginClassCast; batch 15 step 7, SPL-011, SPL-159), as if the player picked
     /// <paramref name="spell"/> there with <paramref name="metamagic"/>.

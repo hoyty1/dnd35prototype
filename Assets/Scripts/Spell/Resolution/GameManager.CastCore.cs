@@ -338,6 +338,11 @@ public partial class GameManager
         if (!req.Spell.CanHoldCharge())
             return new CastOutcome(CastOutcomeKind.Refused, CastStage.Legality, "cannot-hold-charge")
                 { Detail = $"{req.Spell.Name}'s charge cannot be held: it touches every target in the round it is cast (PHB p.176)." };
+        // A held charge is stored on the caster's SpellcastingComponent: a creature whose only magic is a spell-like ability
+        // has none yet, so it cannot hold the charge of a touch ability (batch 16 step 15; SPL-362).
+        if (req.Source != null && req.Source.IsSpellLike && req.Caster.Spellcasting == null)
+            return new CastOutcome(CastOutcomeKind.Refused, CastStage.Legality, "cannot-hold-charge")
+                { Detail = $"{req.Caster.Stats?.CharacterName ?? "The caster"} cannot hold the charge of {req.Spell.Name}: the game stores a held charge only for a spellcaster (SPL-362)." };
         return null;
     }
 
@@ -416,6 +421,13 @@ public partial class GameManager
         if (kind == CastSourceKind.TestPanel
             || kind == CastSourceKind.Scroll || kind == CastSourceKind.Wand)
             return null;
+        if (kind == CastSourceKind.SpellLike)
+        {
+            // A spell-like ability needs a use left, not a slot or spellcasting of its own (MM p.315; batch 16 step 15, F3):
+            // granted, its Charisma gate met (the gnome's, PHB p.17), its spell in the game, a use left today.
+            string slaRefusal = SpellLikeAbilityRules.Refusal(caster, req.Source.SpellLikeId ?? req.Spell.SpellId);
+            return slaRefusal == null ? null : new CastOutcome(CastOutcomeKind.Refused, CastStage.Legality, slaRefusal);
+        }
         SpellcastingComponent spellComp = caster.Spellcasting;
         if (spellComp == null || !spellComp.CanCastSpells)
             return new CastOutcome(CastOutcomeKind.Refused, CastStage.Legality, CastOutcome.ReasonNoSpellcasting);
@@ -496,6 +508,11 @@ public partial class GameManager
                     : $"{casterName} cannot cast {spellName}: its key ability score is too low (PHB p.8).";
             case HeldChargeDeliveryRules.RefusalNoAttack:
                 return $"{casterName} cannot deliver the held {spellName}: no attack left this turn (PHB p.141: a touch after the casting round is an attack).";
+            case SpellLikeAbilityRules.RefusalNotGranted:
+            case SpellLikeAbilityRules.RefusalNoUsesLeft:
+            case SpellLikeAbilityRules.RefusalCharisma:
+            case SpellLikeAbilityRules.RefusalUnknownSpell:
+                return SpellLikeAbilityRules.DescribeRefusal(refusal.Reason, casterName, spellName);
             case CastActionRules.RefusalNoStandardAction when req.Source != null && req.Source.Kind == CastSourceKind.HeldChargeDelivery:
                 return $"{casterName} cannot deliver the held {spellName} to a friend: no standard action left this round (PHB p.141).";
             default:
@@ -1131,6 +1148,21 @@ public partial class GameManager
         // ward save was never cast.
 
         SpellcastingComponent spellComp = caster.Spellcasting;
+        if (sourceKind == CastSourceKind.SpellLike)
+        {
+            // A spell-like ability needs no SpellcastingComponent (batch 16 step 15, F3): it spends a use of the ability, with
+            // no metamagic (DR2). Its checks read the clone's level, which SpellLikeAbilityRules.BuildSpell set to the
+            // spell-like level (the sorcerer/wizard level first, MM p.315); SlotLevelToConsume only names it in the logs.
+            ctx.SpellComp = spellComp;
+            ctx.HasMetamagicApplied = false;
+            ctx.SlotLevelToConsume = SpellSaveDCRules.GetSpellLikeAbilityLevel(spell);
+            ctx.IsSpontaneousConversion = false;
+            ctx.SpontaneousLevel = -1;
+            ctx.SpontaneousSacrificedSpellId = null;
+            ctx.LogPrefix = "";
+            CastStageWard(ctx);
+            return;
+        }
         if (spellComp == null)
         {
             RefundAfterFailedSpend(ctx);
@@ -1269,6 +1301,12 @@ public partial class GameManager
         CastStageFailure(ctx);
     }
 
+    /// <summary>What a cast spends, for its error logs: a use of a spell-like ability (MM p.315) or a spell slot of its level.</summary>
+    private static string SpentResourceLabel(CastContext ctx)
+        => ctx.Request.Source != null && ctx.Request.Source.IsSpellLike
+            ? $"a use of the spell-like ability {ctx.Request.Source.SpellLikeId}"
+            : $"level {ctx.SlotLevelToConsume} spell slot";
+
     /// <summary>
     /// A spell lost to a failed casting Concentration check at the Distraction stage (entangled, grappled or pinned): its
     /// slot (or scroll, converted spell) is spent and the loss is logged, the casting-while-concentrating step runs, and
@@ -1283,12 +1321,14 @@ public partial class GameManager
         if (!SpendCastSlot(ctx))
         {
             RefundAfterFailedSpend(ctx);
-            Debug.LogError($"[GameManager] {errorLabel} concentration failure path: could not consume level {ctx.SlotLevelToConsume} slot for {spell.Name}");
+            Debug.LogError($"[GameManager] {errorLabel} concentration failure path: could not consume {SpentResourceLabel(ctx)} for {spell.Name}");
             FinishCast(ctx, new CastOutcome(CastOutcomeKind.Failed, CastStage.Distraction, CastOutcome.ReasonSlotNotSpent));
             return;
         }
 
-        CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{caster.Stats.CharacterName} fails the DC {dc} concentration check while {conditionLabel}. {spell.Name} is lost and the spell slot is spent."));
+        // A spell-like use spends a use of the ability, not a slot (MM p.315; batch 16 step 15).
+        string spent = ctx.Request.Source != null && ctx.Request.Source.IsSpellLike ? "its use is spent (MM p.315)" : "the spell slot is spent";
+        CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{caster.Stats.CharacterName} fails the DC {dc} concentration check while {conditionLabel}. {spell.Name} is lost and {spent}."));
         CheckConcentrationOnLostCast(ctx);
         ClearSpellcastResourceSnapshot();
         FinishCast(ctx, LostCastOutcome(CastOutcomeKind.Interrupted, CastStage.Distraction, reason));
@@ -1386,11 +1426,13 @@ public partial class GameManager
             if (!SpendCastSlot(ctx))
             {
                 RefundAfterFailedSpend(ctx);
-                Debug.LogError($"[GameManager] {(IsAreaCast(ctx) ? "AoE: " : "")}Failed to consume level {ctx.SlotLevelToConsume} spell slot!");
+                Debug.LogError($"[GameManager] {(IsAreaCast(ctx) ? "AoE: " : "")}Failed to consume {SpentResourceLabel(ctx)}!");
                 FinishCast(ctx, new CastOutcome(CastOutcomeKind.Failed, CastStage.Spend, CastOutcome.ReasonSlotNotSpent));
                 return;
             }
 
+            if (ctx.Request.Source != null && ctx.Request.Source.IsSpellLike)
+                SpecialTrace.Mark(SpecialTrace.SpellLike, caster, spell.SpellId);
             if (ctx.IsSpontaneousConversion && !string.IsNullOrEmpty(ctx.SpontaneousSacrificedSpellId))
                 Debug.Log($"[GameManager] Spontaneous cast: {caster.Stats.CharacterName} sacrificed '{ctx.SpontaneousSacrificedSpellId}' → {spell.Name}");
             else if (ctx.IsSpontaneousConversion)
@@ -1542,9 +1584,12 @@ public partial class GameManager
         {
             CharacterController caster = ctx.Request.Caster;
             SpellData spell = ctx.Request.Spell;
-            CounterspellResult counterspellResult = TryResolveCounterspell(caster, spell);
+            // A spell-like ability cannot be counterspelled (PHB p.180, MM p.315; batch 16 step 15): no readied counterspell
+            // triggers on it (DispelMagicService.TryResolveCounterspell's isSpellLikeAbility).
+            bool spellLike = ctx.Request.Source != null && ctx.Request.Source.IsSpellLike;
+            CounterspellResult counterspellResult = TryResolveCounterspell(caster, spell, spellLike);
             CastStageTrace.Mark(caster, spell, CastStageTrace.Counterspell,
-                counterspellResult == null ? "none" : counterspellResult.Success ? "countered" : "not-countered");
+                counterspellResult == null ? (spellLike ? "spell-like" : "none") : counterspellResult.Success ? "countered" : "not-countered");
             if (counterspellResult != null && counterspellResult.Success)
             {
                 Debug.Log($"[Counterspell] {spell.Name} was countered! No spell effect.");
@@ -1571,7 +1616,10 @@ public partial class GameManager
     private void CastStageRingCounterspell(CastContext ctx)
     {
         EnterCastStage(ctx, CastStage.RingCounterspell);
-        if (ctx.Request.ResolveKind == CastResolveKind.Single && RingMeetsSingleCast(ctx.Request.Spell))
+        // A Ring of Counterspells counters as a counterspell does (DMG p.230), and a spell-like ability cannot be
+        // counterspelled (PHB p.180): the ring does not stop it (delegated RAW reading 2026-12-03; batch 16 step 15).
+        bool spellLikeUse = ctx.Request.Source != null && ctx.Request.Source.IsSpellLike;
+        if (!spellLikeUse && ctx.Request.ResolveKind == CastResolveKind.Single && RingMeetsSingleCast(ctx.Request.Spell))
         {
             CharacterController caster = ctx.Request.Caster;
             CharacterController target = ctx.Request.Aim.Target;
@@ -2028,6 +2076,17 @@ public partial class GameManager
     }
 
     /// <summary>
+    /// The caster level a held charge keeps for its delivery: a spell-like use's own (MM p.315, CasterLevelRules.For), or
+    /// null for a spell (its delivery takes the caster's caster level then). A held spell-like charge's delivery of a
+    /// creature that also has a casting class so keeps the ability's caster level, as its DC (preset on the clone) and
+    /// its dice (fixed at BuildSpell) do (batch 16 step 15 review).
+    /// </summary>
+    private static int? HeldSpellLikeCasterLevel(SpellCastRequest req)
+        => req != null && req.Source != null && (req.Source.IsSpellLike || req.Source.Kind == CastSourceKind.HeldChargeDelivery && req.Source.SpellLikeCasterLevel.HasValue)
+            ? CasterLevelRules.For(req)
+            : (int?)null;
+
+    /// <summary>
     /// Holds the charge of a cast whose touch missed in its casting round (<see cref="MissedTouchHoldsCharge"/>, and a
     /// missed touch at a Mirror Image figment): the spell as cast, its metamagic and its choices, as a hold stores them
     /// (SpellcastingComponent.SetHeldTouchCharge), and the result log says the caster keeps the charge.
@@ -2036,7 +2095,7 @@ public partial class GameManager
     {
         if (ctx == null || ctx.SpellComp == null)
             return;
-        ctx.SpellComp.SetHeldTouchCharge(ctx.Request.Spell, ctx.Request.Metamagic, ctx.Request.Choices);
+        ctx.SpellComp.SetHeldTouchCharge(ctx.Request.Spell, ctx.Request.Metamagic, ctx.Request.Choices, -1, HeldSpellLikeCasterLevel(ctx.Request));
         ctx.RetainedHeldChargeOnMiss = true;
         CastStageTrace.Mark(ctx.Request.Caster, ctx.Request.Spell, CastStageTrace.Handler, "held-charge-kept");
     }
@@ -2372,7 +2431,7 @@ public partial class GameManager
         CharacterController caster = ctx.Request.Caster;
         SpellData spell = ctx.Request.Spell;
         // The casting's own touch is still to come this turn (PHB p.140-141; SPL-156): a delivery now costs no action.
-        ctx.SpellComp.SetHeldTouchCharge(spell, ctx.Request.Metamagic, ctx.Request.Choices, caster.TurnsStartedCount);
+        ctx.SpellComp.SetHeldTouchCharge(spell, ctx.Request.Metamagic, ctx.Request.Choices, caster.TurnsStartedCount, HeldSpellLikeCasterLevel(ctx.Request));
         CastStageTrace.Mark(caster, spell, CastStageTrace.Handler, "hold-charge");
         CombatUI?.ShowCombatLog(CombatLogHelper.SpellEffect("", $"✋ {caster.Stats.CharacterName} chooses Discharge Later and holds the charge of {spell.Name}."));
         FinishEffectCast(ctx, "held");
