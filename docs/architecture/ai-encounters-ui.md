@@ -45,7 +45,8 @@ TurnService.StartTurnAtCurrentIndex -> OnTurnStarted
       ShouldSkipTurnDueToHPState (ConditionRules.DeniesAllActions, D4) -> NextInitiativeTurn, stop
                            (a disabled NPC acts, PHB p.145; nauseated, pinned, panicked, turned act)
       BeginActingTurn(npc): perception (PerceptionRules.ProcessTurnStart, every actor, batch 12
-                           step 8), Turn Undead proximity, the bearer's aura (ProcessTurnStartAura, batch 13 step 19), compulsion pass (TryRunCompulsionTurn ->
+                           step 8), Turn Undead proximity, the bearer's aura (ProcessTurnStartAura, batch 13 step 19), its stench
+                           (StenchRules.SaveAtBearerTurnStart, batch 16 step 14), compulsion pass (TryRunCompulsionTurn ->
                            npc.CurrentTurnStart.Compulsion; batch 12 step 7)
       behavior = GetNPCBehaviorForAI(npc)                  _Core/GameManager.cs
       yield AIService.ExecuteNPCTurn(npc, behavior)        Services/AIService.cs

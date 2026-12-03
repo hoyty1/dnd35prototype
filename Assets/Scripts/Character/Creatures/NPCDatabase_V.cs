@@ -220,6 +220,16 @@ public static partial class NPCDatabase
             BaseSpeed = 6,
             BaseHitDieHP = 29,
             BAB = 2,
+            // Blood Drain (Ex), MM p.253: a pinned living victim takes 1d4 Constitution drain each round; the spawn gains 5
+            // temporary hit points each time (BloodDrainRules.ApplyOnPin; batch 16 step 14, CRE-031).
+            BloodDrain = new BloodDrainDefinition
+            {
+                AbilityDrainAmount = 1,
+                AbilityType = "Constitution",
+                AbilityDrainDice = 4,
+                OnPin = true,
+                TempHitPoints = 5
+            },
             NaturalAttacks = new List<NaturalAttackDefinition>
             {
                 new NaturalAttackDefinition { Name = "Slam", DamageDice = 6, DamageCount = 1, Count = 1, BonusDamageSource = DamageBonusSource.StrengthOneAndHalf, Range = 1, IsPrimary = true, EnergyDrainOnHit = 1, EnergyDrainRemovalDC = 14 }
@@ -283,12 +293,16 @@ public static partial class NPCDatabase
             BAB = 5,
             HasImprovedGrab = true,
             ImprovedGrabTriggerAttackName = "Slam",
+            // Blood Drain (Ex), MM p.251: a pinned living victim takes 1d4 Constitution drain each round the pin is kept; the
+            // vampire gains 5 temporary hit points each time (BloodDrainRules.ApplyOnPin; batch 16 step 14, CRE-031).
             BloodDrain = new BloodDrainDefinition
             {
                 AbilityDrainAmount = 1,
                 AbilityType = "Constitution",
                 DamagePerRound = 0,
-                AbilityDrainDice = 4
+                AbilityDrainDice = 4,
+                OnPin = true,
+                TempHitPoints = 5
             },
             NaturalAttacks = new List<NaturalAttackDefinition>
             {

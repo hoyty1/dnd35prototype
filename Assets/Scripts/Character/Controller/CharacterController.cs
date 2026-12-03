@@ -686,10 +686,10 @@ public class CharacterController : MonoBehaviour
     public bool HasEngulf => _engulf != null;
     public EngulfDefinition GetEngulfDefinition() => _engulf;
 
-    // Stench aura
-    [SerializeField] private int _stenchAuraDC;
-    [SerializeField] private int _stenchAuraRange;
-    public bool HasStenchAura => _stenchAuraDC > 0;
+    // Stench (the ghast, the troglodyte; StenchRules, batch 16 step 14, CRE-031)
+    [SerializeField] private StenchDefinition _stench;
+    public bool HasStenchAura => _stench != null && _stench.SaveDC > 0 && _stench.RangeFeet > 0;
+    public StenchDefinition GetStenchDefinition() => HasStenchAura ? _stench : null;
 
     // Supernatural aura (babble, moan)
     [SerializeField] private AuraAbilityDefinition _auraAbility;
@@ -5130,11 +5130,10 @@ public class CharacterController : MonoBehaviour
         _engulf = engulf?.Clone();
     }
 
-    /// <summary>Configure stench aura (Troglodyte).</summary>
-    public void ConfigureStenchAura(int dc, int rangeFeet)
+    /// <summary>Configure the stench (the ghast, the troglodyte; StenchRules), or none with null. Stores a copy (CRE-023).</summary>
+    public void ConfigureStench(StenchDefinition stench)
     {
-        _stenchAuraDC = dc;
-        _stenchAuraRange = rangeFeet;
+        _stench = stench?.Clone();
     }
 
     /// <summary>Configure supernatural aura (Allip babble, Cloaker moan).</summary>
@@ -5312,7 +5311,7 @@ public class CharacterController : MonoBehaviour
         ConfigureBreathWeapon(null);
         ConfigureFrightfulPresence(null);
         ConfigureEngulf(null);
-        ConfigureStenchAura(0, 0);
+        ConfigureStench(null);
         ConfigureAuraAbility(null);
         ConfigureRangedSpecialAttack(null);
         ConfigureBloodDrain(null);
@@ -12457,11 +12456,17 @@ public class CharacterController : MonoBehaviour
                 GrappleCheckResult oppCheck = opponent.RollGrappleCheck(context: GrappleCheckContext.ResistPin);
 
                 bool success = DoesAttackerWinGrappleCheck(myCheck, oppCheck);
+                CharacterController bloodDrainVictim = null;
                 if (success && hasLink)
                 {
                     // A renewal restarts the 1-round duration (SetPinnedState).
                     SetPinnedState(link, opponent, this);
                     RemoveConditionIfPresent(this, CombatConditionType.Pinned);
+                    // The vampire's and the vampire spawn's blood drain: on the pin and each round it is kept (MM p.251,
+                    // p.253; BloodDrainRules, batch 16 step 14, CRE-031), for every pinner. It is drunk once the pin's log
+                    // is shown (BloodDrainRules.ResolvePending, from the PC grapple flow and the AI grapple turn alike).
+                    if (BloodDrainRules.Refusal(this, opponent) == null)
+                        bloodDrainVictim = opponent;
                 }
 
                 string outcomeLine;
@@ -12492,7 +12497,8 @@ public class CharacterController : MonoBehaviour
                     CheckTotal = myCheck.Total,
                     OpposedRoll = oppCheck.BaseRoll,
                     OpposedTotal = oppCheck.Total,
-                    Log = log
+                    Log = log,
+                    BloodDrainVictim = bloodDrainVictim
                 };
             }
             case GrappleActionType.MoveHalfSpeed:

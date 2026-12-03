@@ -6617,6 +6617,7 @@ public class AIService : MonoBehaviour
     public static void ClearAuraSaveImmunities()
     {
         _auraSaveImmunities.Clear();
+        StenchRules.ClearAll(); // the stench's per-bearer sickness ledger (batch 16 step 14, CRE-031)
     }
 
     /// <summary>
@@ -6626,6 +6627,7 @@ public class AIService : MonoBehaviour
     /// </summary>
     public static void ForgetAuraSaveImmunities(CharacterController character)
     {
+        StenchRules.Forget(character); // the stench's per-bearer sickness ledger (batch 16 step 14, CRE-031, CRE-046)
         if (character == null || _auraSaveImmunities.Count == 0)
             return;
 

@@ -1006,10 +1006,7 @@ public partial class GameManager
         npc.ConfigureRangedSpecialAttack(def.RangedSpecialAttack);
         npc.ConfigureBloodDrain(def.BloodDrain);
         npc.ConfigureTerrainManipulation(def.TerrainManipulation);
-        if (def.StenchAuraDC > 0)
-            npc.ConfigureStenchAura(def.StenchAuraDC, def.StenchAuraRange);
-        else
-            npc.ConfigureStenchAura(0, 0);
+        npc.ConfigureStench(def.Stench); // StenchRules (batch 16 step 14, CRE-031)
         npc.ConfigureAuraAbility(def.AuraAbility);
 
         CharacterTeam npcTeam = def.IsAlly ? CharacterTeam.Player : CharacterTeam.Enemy;

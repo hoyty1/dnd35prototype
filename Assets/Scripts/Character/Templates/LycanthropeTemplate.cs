@@ -332,8 +332,7 @@ public static class LycanthropeTemplate
         lycan.FrightfulPresence = null;
         lycan.Engulf = null;
         lycan.AuraAbility = null;
-        lycan.StenchAuraDC = 0;
-        lycan.StenchAuraRange = 0;
+        lycan.Stench = null;
 
         // ── DR: 5/silver (afflicted) or 10/silver (natural) ──
         lycan.DamageReductionAmount = isNatural ? 10 : 5;

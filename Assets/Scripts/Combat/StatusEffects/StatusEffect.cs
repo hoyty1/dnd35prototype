@@ -1016,6 +1016,13 @@ public class SpecialAttackResult
     public bool ProvokedAoO;
     public bool TargetKilled;
 
+    /// <summary>
+    /// A pin (a first pin or a kept one) by a creature with a pin-triggered blood drain: the victim whose blood it drinks, set by
+    /// the Pin Opponent resolution and spent by <see cref="BloodDrainRules.ResolvePending"/> once the pin's log is shown (the PC
+    /// grapple flow and the AI grapple turn alike; batch 16 step 14, CRE-031). Null: no drain.
+    /// </summary>
+    public CharacterController BloodDrainVictim;
+
     /// <summary>The maneuver spent the attacker's action (false for a counter-trip, a reaction).</summary>
     public bool AttackerActionConsumed = true;
 

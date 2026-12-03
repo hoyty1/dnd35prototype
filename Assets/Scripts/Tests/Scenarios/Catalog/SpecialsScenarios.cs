@@ -22,8 +22,10 @@ namespace Tests.Scenarios
     /// fighter in range that looks at the gaze saves against it at the start of its own turn (MM p.309;
     /// GazeRules.SaveAtTurnStart), and the gazer's turn fires no aura. The gaze saves are forced to a natural 20 so the
     /// gazer still takes its turn. The averted and shut-eyes stances and the active gaze are step 13.</item>
-    /// <item>ghasts (CRE-031; step 14): the stench is configured and never read. Until step 1b (CRE-044) the ghasts
-    /// spawned dead; that second pin is now the plain expectation that every creature is alive and takes its turn.</item>
+    /// <item>ghasts (CRE-031): step 14 turned the pin into a plain expectation of the stench rule: each fighter within 10
+    /// ft. of a ghast at the start of the ghast's turn saves (StenchRules.SaveAtBearerTurnStart), no ghast saves, and the
+    /// fighters that fail are sickened. Until step 1b (CRE-044) the ghasts spawned dead; that second pin is now the plain
+    /// expectation that every creature is alive and takes its turn.</item>
     /// <item>mummy (CRE-079; step 18): the despair is the generic aura and frightens. The mummy lives since step 1b
     /// (CRE-044) as well.</item>
     /// <item>behir (AI-033): step 11 turned the pin into a plain expectation: every AI routine weighs a ready breath
@@ -174,16 +176,12 @@ namespace Tests.Scenarios
                         MinCount = 2, MaxCount = 4, RulesRef = "MM p.119",
                         ConfiguredName = "Every ghast has its stench configured (10 ft., Fortitude DC 15; MM p.119)",
                         Configured = v => FactIs(v, "stench", FactOf(v, "count") + " of " + FactOf(v, "count") + "|15|10"),
-                        KnownName = "Today the stench is configured and never read: nobody saves against it or is sickened (CRE-031)",
-                        Known = v =>
-                        {
-                            if (FactOf(v, "count") == null)
-                                return ExpectResult.Inconclusive("no facts in the generated info");
-                            int lines = v.Log("(?i)stench").Count;
-                            int sickened = v.Conds(null, CombatConditionType.Sickened).Count(e => e.Bool("added"));
-                            string detail = lines + " stench line(s), " + sickened + " sickened";
-                            return lines == 0 && sickened == 0 ? ExpectResult.Pass(detail).And(NoMarks(v, SpecialTrace.StenchSave)) : ExpectResult.Fail(detail);
-                        },
+                        // Batch 16 step 14 (CRE-031) turned the pin into the rule (StenchRules.SaveAtBearerTurnStart).
+                        KnownIsRule = true,
+                        KnownName = "Each fighter within 10 ft. of a ghast at the start of the ghast's turn saves against its stench, no ghast saves, and exactly the fighters that fail are sickened (MM p.119; batch 16 step 14, CRE-031)",
+                        Known = v => FactOf(v, "count") == null
+                            ? ExpectResult.Inconclusive("no facts in the generated info")
+                            : StenchSavedAtBearerTurns(v, "Stench", new[] { "hero", "hero2", "hero3", "hero4" }, mustSave: "hero"),
                     };
                 case "mummy":
                     return new Pin
@@ -343,6 +341,46 @@ namespace Tests.Scenarios
         }
 
         /// <summary>
+        /// The stench rule (MM p.119, p.247; batch 16 step 14, StenchRules.SaveAtBearerTurnStart): every stench save mark
+        /// (SpecialTrace.StenchSave, outside the hash) names the stench <paramref name="stenchName"/> and falls inside a
+        /// bearer's turn (between its turn_start and the next turn_start; the bearers are <paramref name="bearers"/>, or the
+        /// spawned creatures e* when null); no bearer saves (the ghasts are undead, the troglodytes their own kind);
+        /// <paramref name="mustSave"/>, the fighter beside the first creature, saves at least once; and of
+        /// <paramref name="victims"/> exactly those with a failed save gain the Sickened condition. Shared by the ghasts'
+        /// spawn and the stench scenarios.
+        /// </summary>
+        internal static ExpectResult StenchSavedAtBearerTurns(TraceView v, string stenchName, string[] victims, string mustSave, string[] bearers = null)
+        {
+            Func<string, bool> isBearer = k => bearers != null ? bearers.Contains(k) : (k ?? "").StartsWith("e", StringComparison.Ordinal);
+            List<ScenarioTrace.SpecialRecord> marks = v.Specials(SpecialTrace.StenchSave);
+            List<TraceEvent> starts = v.Of("turn_start").OrderBy(e => e.Seq).ToList();
+            foreach (ScenarioTrace.SpecialRecord r in marks)
+            {
+                if (isBearer(r.By))
+                    return ExpectResult.Fail("a stench save by the bearer " + r.By + " (" + r.Detail + ")", r.AfterSeq);
+                string[] parts = (r.Detail ?? "").Split('|');
+                if (parts.Length < 2 || parts[1] != stenchName)
+                    return ExpectResult.Fail(r.By + ": the mark '" + r.Detail + "' does not name " + stenchName, r.AfterSeq);
+                TraceEvent start = starts.LastOrDefault(e => e.Seq <= r.AfterSeq);
+                if (start == null || !isBearer(start.Str("actor")))
+                    return ExpectResult.Fail(r.By + "'s stench save falls in " + (start != null ? start.Str("actor") : "no") + "'s turn, not a bearer's", r.AfterSeq);
+            }
+            if (mustSave != null && !marks.Any(r => r.By == mustSave))
+                return ExpectResult.Fail(mustSave + " made no stench save (" + marks.Count + " mark(s) in all)");
+            var parts2 = new List<string>();
+            foreach (string key in victims)
+            {
+                int failed = marks.Count(r => r.By == key && (r.Detail ?? "").EndsWith("|failed", StringComparison.Ordinal));
+                int saved = marks.Count(r => r.By == key && (r.Detail ?? "").EndsWith("|saved", StringComparison.Ordinal));
+                bool sick = v.Conds(key, CombatConditionType.Sickened).Any(e => e.Bool("added"));
+                if (sick != (failed > 0))
+                    return ExpectResult.Fail(key + ": " + failed + " failed stench save(s) but " + (sick ? "sickened" : "never sickened"));
+                parts2.Add(key + " " + saved + "s/" + failed + "f");
+            }
+            return ExpectResult.Pass(marks.Count + " stench save(s) in the bearers' turns: " + string.Join(", ", parts2));
+        }
+
+        /// <summary>
         /// A spawned creature breathes in round 1 (batch 16 step 11, AI-033, AI-008: every AI routine weighs a ready breath,
         /// every mode): a breath line of the combat log matching <paramref name="line"/> (within <see cref="BreathLine"/>)
         /// and a breath mark (SpecialTrace.Breath, outside the hash) by a spawned creature whose detail starts with
@@ -462,7 +500,8 @@ namespace Tests.Scenarios
                 if (c.HasStenchAura)
                 {
                     stench++;
-                    stenchData = (def != null ? def.StenchAuraDC : 0) + "|" + (def != null ? def.StenchAuraRange : 0);
+                    StenchDefinition sd = c.GetStenchDefinition(); // batch 16 step 14: the definition replaced StenchAuraDC/Range; same text
+                    stenchData = (sd != null ? sd.SaveDC : 0) + "|" + (sd != null ? sd.RangeFeet : 0);
                 }
                 if (c.HasBreathWeapon)
                     withBreath++;

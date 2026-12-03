@@ -170,8 +170,8 @@ public static class ZombieTemplate
         zombie.FrightfulPresence = null;
         zombie.Engulf = null;
         zombie.AuraAbility = null;
-        zombie.StenchAuraDC = 0;
-        zombie.StenchAuraRange = 0;
+        zombie.Stench = null;
+        zombie.BloodDrain = null; // a zombie loses every special attack (MM p.266)
         zombie.HasTripAttack = false;
         zombie.HasImprovedGrab = false;
         zombie.HasPounce = false;

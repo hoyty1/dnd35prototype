@@ -205,8 +205,8 @@ public static class SkeletonTemplate
         skel.FrightfulPresence = null;
         skel.Engulf = null;
         skel.AuraAbility = null;
-        skel.StenchAuraDC = 0;
-        skel.StenchAuraRange = 0;
+        skel.Stench = null;
+        skel.BloodDrain = null; // a skeleton loses every special attack (MM p.226)
         skel.HasTripAttack = false;
         skel.HasImprovedGrab = false;
         skel.HasPounce = false;

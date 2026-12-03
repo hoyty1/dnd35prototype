@@ -207,10 +207,9 @@ public static class NpcSlotReuseTests
         else gaps.Add("allip incorporeality and aura");
 
         NPCDefinition ghast = Def("ghast");
-        if (ghast != null && ghast.StenchAuraDC > 0)
+        if (ghast != null && ghast.Stench != null && ghast.Stench.SaveDC > 0)
         {
-            def.StenchAuraDC = ghast.StenchAuraDC;
-            def.StenchAuraRange = ghast.StenchAuraRange;
+            def.Stench = ghast.Stench.Clone(); // never the template itself (CRE-023)
         }
         else gaps.Add("ghast stench");
 

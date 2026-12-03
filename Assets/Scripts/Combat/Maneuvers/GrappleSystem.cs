@@ -2154,6 +2154,16 @@ public partial class GameManager
             CombatUI?.ShowCombatLog(CombatLogHelper.Warning("", $"{grappleHeader}: {result.Log}"));
         }
 
+        // A pin's blood drain follows the pin's log (MM p.251, p.253; the AI grapple turn does the same; CRE-031). A drain
+        // that kills (Constitution 0) ends a summon and may end the battle, as the AI grapple turn's kill does.
+        CharacterController drained = result.BloodDrainVictim;
+        if (BloodDrainRules.ResolvePending(actor, result, this) && result.TargetKilled)
+        {
+            HandleSummonDeathCleanup(drained);
+            if (EvaluateCombatEnd("PCGrapple.BloodDrain"))
+                return;
+        }
+
         UpdateAllStatsUI();
 
         // A won Move check (PHB p.156): the grapple moves where the mover's decider says (CMB-103).
@@ -2461,6 +2471,9 @@ public partial class GameManager
             {
                 CombatUI?.ShowCombatLog(CombatLogHelper.Warning("", $"{npcGrappleHeader}: {result.Log}"));
             }
+            // A pin's blood drain follows the pin's log; a drain that kills sets TargetKilled (MM p.251, p.253; the PC
+            // grapple flow does the same; CRE-031).
+            BloodDrainRules.ResolvePending(npc, result, this);
             UpdateAllStatsUI();
 
             // A won Move check takes the grapple where the AI decider says (PHB p.156; CMB-103), provoking from third parties

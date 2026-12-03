@@ -133,5 +133,8 @@ public sealed class SkeletonCreatureTemplate : ICreatureTemplate
         target.BreathModes = NPCDefinition.CloneBreathModes(source.BreathModes);
         target.FrightfulPresence = source.FrightfulPresence?.Clone();
         target.Engulf = source.Engulf?.Clone();
+        // The stench and the grapple blood drain (batch 16 step 14, CRE-031, CRE-023): the template result's own.
+        target.Stench = source.Stench?.Clone();
+        target.BloodDrain = source.BloodDrain?.Clone();
     }
 }

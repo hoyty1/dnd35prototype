@@ -12,7 +12,8 @@ using UnityEngine;
 ///   batch 16 step 12, MM p.309; CRE-326) and the turn-start combat-end check (decision D3).
 /// - <see cref="BeginActingTurn"/> runs after the gate, only for a creature that acts: the perception check
 ///   (<see cref="PerceptionRules.ProcessTurnStart"/>, batch 12 step 8), the Turn Undead proximity check, the
-///   bearer's aura (<see cref="ProcessTurnStartAura"/>, batch 13 step 19, D13) and the compulsion pass
+///   bearer's aura (<see cref="ProcessTurnStartAura"/>, batch 13 step 19, D13), its stench
+///   (<see cref="StenchRules.SaveAtBearerTurnStart"/>, batch 16 step 14, DR6) and the compulsion pass
 ///   (<see cref="TryRunCompulsionTurn"/>, batch 12 step 7), which stores the turn's compulsions on
 ///   <c>CurrentTurnStart</c> for both sides and starts a PC's forced turn.
 ///
@@ -94,7 +95,8 @@ public partial class GameManager
     /// Listen check to pinpoint the unseen ones it tracks, DMG p.295; CMB-094, batch 12 step 8), the Turn Undead tracker
     /// prune and proximity check, the bearer's supernatural aura (<see cref="ProcessTurnStartAura"/>: once per round, for
     /// every bearer, AI-run, controllable or compelled; batch 13 step 19, delegated RAW reading 2026-10-29, decision D13;
-    /// AI-053, CRE-039), then the compulsion pass (<see cref="TryRunCompulsionTurn"/>).
+    /// AI-053, CRE-039), the bearer's stench (<see cref="StenchRules.SaveAtBearerTurnStart"/>, batch 16 step 14, DR6),
+    /// then the compulsion pass (<see cref="TryRunCompulsionTurn"/>).
     /// Returns true when a compulsion took a PC's turn over as a forced turn, or when the aura ended the combat (the caller
     /// then starts nothing). The PC path calls it once the turn's phase and sub-phase are set; its UI resets (off-hand and
     /// dual-wield fields, the attack sequence, the logs) stay in <c>StartPCTurn</c>. The gaze saves run before the skip
@@ -112,6 +114,11 @@ public partial class GameManager
         // An aura that takes the last creature of a side out of the fight (a petrifying gaze) ends the combat here.
         if (actor.HasAuraAbility && ProcessTurnStartAura(actor) && EvaluateCombatEnd("TurnStart.Aura"))
             return true;
+
+        // The bearer's stench, once per round at the start of its acting turn, for every bearer, PC or NPC (StenchRules;
+        // batch 16 step 14, delegated RAW reading DR6, CRE-031). Sickened takes nobody out of the fight.
+        if (actor.HasStenchAura && StenchRules.SaveAtBearerTurnStart(actor, GetAllCharacters(), this))
+            UpdateAllStatsUI();
 
         return TryRunCompulsionTurn(actor);
     }

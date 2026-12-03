@@ -62,7 +62,7 @@ public static class DistanceLintTests
         { "AI/Profiles/UndeadTacticalAIProfile.cs", 2 },
         { "AI/Profiles/VampireAIProfile.cs", 1 },
         { "AI/Valuation/TargetNumbers.cs", 1 },
-        { "Services/AIService.cs", 15 },
+        { "Services/AIService.cs", 14 },
         // The AI's Dimension Door escape (the nearest foe and a destination next to none, on the ground).
         { "Spell/Resolution/GameManager_Spells_D.cs", 2 },
         // The NPC 5-foot step's reach estimate (anchor, 5-10-5 count; AI-103), checked again by the 3D legality.

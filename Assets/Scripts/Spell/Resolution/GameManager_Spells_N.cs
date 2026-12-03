@@ -37,6 +37,9 @@ public partial class GameManager
         bool wasPoisoned = target.HasCondition(CombatConditionType.Poisoned);
         if (wasPoisoned)
             target.RemoveCondition(CombatConditionType.Poisoned);
+        // A ghast's or troglodyte's stench sickness ends too (MM p.119, p.247; StenchRules, batch 16 step 14).
+        if (StenchRules.RemoveStenchSickness(target, this))
+            CombatUI?.ShowCombatLog(CombatLogHelper.Success("🌿", $"The stench's sickness on {targetName} ends."));
 
         // Grant immunity
         target.Stats.NeutralizePoisonImmunityActive = true;

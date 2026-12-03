@@ -548,8 +548,9 @@ public static partial class NPCDatabase
             BaseSpeed = 6,
             BaseHitDieHP = 29,
             BAB = 2,
-            StenchAuraDC = 15,
-            StenchAuraRange = 10,
+            // Stench (Ex), MM p.119: living creatures within 10 ft., Fortitude DC 15 (Cha-based) or sickened 1d6+4 minutes;
+            // a save gives 24-hour immunity to this ghast's stench; poison immunity and resistance apply (batch 16 step 14).
+            Stench = new StenchDefinition { SaveDC = 15, DcAbility = AbilityType.CHA, RangeFeet = 10, DurationDiceCount = 1, DurationDieSides = 6, DurationBonus = 4, RoundsPerUnit = 10 },
             NaturalAttacks = new List<NaturalAttackDefinition>
             {
                 new NaturalAttackDefinition { Name = "Bite", DamageDice = 8, DamageCount = 1, Count = 1, BonusDamageSource = DamageBonusSource.Strength, Range = 1, IsPrimary = true, ParalysisOnHitDC = 15, ParalysisOnHitDurationRounds = 4, HasDiseaseOnHit = true, DiseaseOnHitType = DiseaseType.GhoulFever },
@@ -799,13 +800,15 @@ public static partial class NPCDatabase
             },
             
             // ── Blood Drain (Ex) — MM p.126 ──
-            // Swallowed opponents only. 1d4 Constitution damage each round (AUTOMATIC).
+            // Swallowed opponents only: 1d4 points of Constitution damage each round (automatic). Not triggered by a pin
+            // (OnPin false): swallow whole is not built (CRE-328; batch 16 step 14).
             BloodDrain = new BloodDrainDefinition
             {
                 Name = "Blood Drain",
                 AbilityDrainAmount = 1,     // Fallback; overridden by AbilityDrainDice
-                AbilityDrainDice = 4,       // 1d4 CON drain per MM
-                AbilityType = "Constitution"
+                AbilityDrainDice = 4,       // 1d4 CON per MM
+                AbilityType = "Constitution",
+                IsAbilityDamage = true      // MM p.126: Constitution damage, not drain
             },
             
             // ── Engulf (Ex) — MM p.126 ──

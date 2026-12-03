@@ -49,8 +49,10 @@ public static partial class NPCDatabase
             },
             BaseSpeed = 6,
             BaseHitDieHP = 13,
-            StenchAuraDC = 13,
-            StenchAuraRange = 30,
+            // Stench (Ex), MM p.247: living creatures but troglodytes within 30 ft., Fortitude DC 13 (Con-based) or sickened
+            // 10 rounds; a save gives 24-hour immunity to this troglodyte's stench; poison immunity and resistance apply
+            // ("when angry or frightened": always in combat, delegated RAW reading DR6; batch 16 step 14).
+            Stench = new StenchDefinition { SaveDC = 13, DcAbility = AbilityType.CON, RangeFeet = 30, DurationBonus = 10, RoundsPerUnit = 1, OwnKindExempt = true },
             CreatureTags = new List<string> { "Humanoid", "Reptilian", "MM35" },
             Feats = new List<string> { "Multiattack", "Weapon Focus (javelin)" },
             // MM p.246: Multiattack is a racial bonus feat (B), a physical quality an Alter Self caster in troglodyte form gains (PHB p.197; AlterSelfRules.Apply).

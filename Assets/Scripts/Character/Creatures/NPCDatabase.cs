@@ -576,6 +576,51 @@ public class RangedSpecialAttackDefinition
 }
 
 /// <summary>
+/// A stench (Ex): the ghast (MM p.119) and the troglodyte (MM p.247); batch 16 step 14, CRE-031, rule R8 and delegated RAW
+/// reading DR6. Read by <see cref="StenchRules"/> at the start of the bearer's acting turn: every living creature within
+/// <see cref="RangeFeet"/> of the bearer (allies too: both entries say "living creatures") makes a save
+/// (<see cref="Save"/>, Fortitude in both entries) against its DC (<see cref="DcAbility"/>, <see cref="SaveDC"/>) or gains <see cref="Condition"/>
+/// (sickened) for the duration below; a creature that saves cannot be affected by the same bearer's stench for 24 hours.
+/// Both entries: creatures immune to poison are unaffected and creatures resistant to poison add their bonus
+/// (<see cref="PoisonEffect"/>), and a neutralize poison (or delay poison) spell removes the effect.
+/// The duration is (<see cref="DurationDiceCount"/>d<see cref="DurationDieSides"/> + <see cref="DurationBonus"/>) units of
+/// <see cref="RoundsPerUnit"/> rounds: the ghast's 1d6+4 minutes is 1, 6, 4 and 10 (DR6: 10 rounds per minute), the
+/// troglodyte's 10 rounds is 0, 0, 10 and 1. Cloned by <see cref="NPCDefinition.Clone"/> and every template's
+/// CopyDefinitionFields (CRE-023).
+/// </summary>
+[System.Serializable]
+public class StenchDefinition
+{
+    public string Name = "Stench";
+    /// <summary>The entry's printed DC: the DC of a bearer without <see cref="DcAbility"/>'s score, and the data's record. A bearer's DC is
+    /// figured at read time (<see cref="StenchRules.SaveDC"/>).</summary>
+    public int SaveDC;
+    /// <summary>The ability the DC is based on (the ghast's Charisma, MM p.119; the troglodyte's Constitution, MM p.247): the DC is
+    /// 10 + half the bearer's racial Hit Dice + that ability's modifier (MM p.7), so a changed score (a class-levelled troglodyte's
+    /// array) changes it. <see cref="AbilityType.None"/>: <see cref="SaveDC"/> stands.</summary>
+    public AbilityType DcAbility = AbilityType.None;
+    public int RangeFeet;
+    public SavingThrowType Save = SavingThrowType.Fortitude;
+    public CombatConditionType Condition = CombatConditionType.Sickened;
+    public int DurationDiceCount;
+    public int DurationDieSides;
+    public int DurationBonus;
+    /// <summary>Rounds per unit of the duration: 1 for rounds, 10 for minutes (PHB p.304: a minute is 10 rounds).</summary>
+    public int RoundsPerUnit = 1;
+    /// <summary>Only living creatures are affected (undead and constructs are not alive: MM p.317, p.307). Both entries.</summary>
+    public bool LivingOnly = true;
+    /// <summary>Creatures of the bearer's kind (the same base creature id) are unaffected: the troglodyte (MM p.247).</summary>
+    public bool OwnKindExempt;
+    /// <summary>A poison effect for its immunities and bonuses (both entries: poison immunity, poison resistance, neutralize poison).</summary>
+    public bool PoisonEffect = true;
+
+    public StenchDefinition Clone()
+    {
+        return (StenchDefinition)MemberwiseClone();
+    }
+}
+
+/// <summary>
 /// Passive ongoing ability triggered while grappling (Blood Drain, Constrict drain, etc.).
 /// </summary>
 [System.Serializable]
@@ -593,7 +638,21 @@ public class BloodDrainDefinition
     /// MM p.126: Gibbering mouther drains 1d4 CON per round from swallowed opponents.
     /// </summary>
     public int AbilityDrainDice = 0;
-    
+
+    /// <summary>
+    /// The drain fires when its bearer pins a grapple opponent and again each round it keeps the pin (a successful pin
+    /// renewal): the vampire (MM p.251) and the vampire spawn (MM p.253). Read by <see cref="BloodDrainRules.ApplyOnPin"/>
+    /// from the shared grapple resolution (batch 16 step 14, CRE-031). False: another trigger (the gibbering mouther's
+    /// swallowed opponent, MM p.126, whose swallow whole is not built: CRE-328).
+    /// </summary>
+    public bool OnPin = false;
+
+    /// <summary>Temporary hit points the bearer gains on each drain (the vampire and the vampire spawn: 5, MM p.251, p.253).</summary>
+    public int TempHitPoints = 0;
+
+    /// <summary>The loss is ability damage, not drain (the gibbering mouther's Constitution damage, MM p.126).</summary>
+    public bool IsAbilityDamage = false;
+
     public BloodDrainDefinition Clone()
     {
         return (BloodDrainDefinition)MemberwiseClone();
@@ -828,10 +887,13 @@ public class NPCDefinition
     /// <summary>Ability to create difficult/hazardous terrain (Ground Manipulation bog, Caltrops, Spike Growth).</summary>
     public TerrainManipulationDefinition TerrainManipulation;
 
-    // --- Stench/Aura ---
-    /// <summary>Stench aura (Troglodyte). Fort save or sickened.</summary>
-    public int StenchAuraDC;
-    public int StenchAuraRange;
+    // --- Stench ---
+    /// <summary>
+    /// Stench (Ex) (the ghast MM p.119, the troglodyte MM p.247): a save at the start of the bearer's acting turn or
+    /// sickened (<see cref="StenchRules"/>; batch 16 step 14, CRE-031). Null: none. Cloned by <see cref="Clone"/> and every
+    /// template's CopyDefinitionFields (CRE-023).
+    /// </summary>
+    public StenchDefinition Stench;
 
     // --- Moan/Babble aura ---
     /// <summary>Supernatural aura (Allip babble, Cloaker moan). Will save or affected.</summary>
@@ -1220,6 +1282,8 @@ public class NPCDefinition
         clone.FrightfulPresence = FrightfulPresence?.Clone();
         clone.Engulf = Engulf?.Clone();
         clone.AuraAbility = AuraAbility?.Clone();
+        clone.Stench = Stench?.Clone();
+        clone.BloodDrain = BloodDrain?.Clone();
 
         return clone;
     }

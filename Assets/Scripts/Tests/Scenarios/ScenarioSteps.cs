@@ -606,8 +606,9 @@ namespace Tests.Scenarios
                 return Describe() + ": a Ui overrun names its square (OverrunTo(x, y)); the AI plan is Overrun(target) on the AI path";
             if (control != Control.Ui)
             {
-                // A grapple escape or move has the AI-path executor (GameManager.RunGrappleActionForAI, batch 12 step 19).
-                bool aiGrapple = Kind == StepKind.GrappleAction && (GrappleKind == "Escape" || GrappleKind == "Move" || GrappleKind == "EscapeArtist") && !HasCell;
+                // A grapple escape, move or pin has the AI-path executor (GameManager.RunGrappleActionForAI, batch 12 step 19;
+                // the pin since batch 16 step 14, for the blood drain's AI scenario).
+                bool aiGrapple = Kind == StepKind.GrappleAction && (GrappleKind == "Escape" || GrappleKind == "Move" || GrappleKind == "EscapeArtist" || GrappleKind == "Pin") && !HasCell;
                 // Holding a touch charge and delivering it have shared executors since batch 13 step 6 (the cast entry with
                 // the AI hold request, TryNPCHoldTouchChargeForAI; the deliver-held-charge entry), so they run on both paths.
                 if ((Kind == StepKind.GrappleAction && !aiGrapple) || Kind == StepKind.NaturalAttack
@@ -1067,9 +1068,11 @@ namespace Tests.Scenarios
                     case StepKind.GrappleAction:
                     {
                         // The AI grapple turn's own executor with the action given (batch 12 step 19): an escape through the
-                        // grappler's opposition choice (D10) and the escape square, or a grapple move (CMB-103).
+                        // grappler's opposition choice (D10) and the escape square, a grapple move (CMB-103), or a pin or its
+                        // renewal (PHB p.156; batch 16 step 14).
                         GrappleActionType action = s.GrappleKind == "Escape" ? GrappleActionType.OpposedGrappleEscape
                             : s.GrappleKind == "EscapeArtist" ? GrappleActionType.EscapeArtist
+                            : s.GrappleKind == "Pin" ? GrappleActionType.PinOpponent
                             : GrappleActionType.MoveHalfSpeed;
                         if (!a.IsGrappling()) { ok = false; note = "not grappling"; break; }
                         yield return gm.StartCoroutine(gm.RunGrappleActionForAI(a, action));
