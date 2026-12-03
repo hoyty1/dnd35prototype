@@ -106,7 +106,8 @@ public static class AiRangeRules
     /// (AIService.HasRangedMeans, AI-003): a ranged weapon in hand that can shoot or a throwable melee weapon
     /// (<see cref="AIProfile.HasUsableRangedWeapon"/>), or a castable spell with a combat effect
     /// (<see cref="AIProfile.IsCastFirstCandidate"/>) whose range is beyond touch (over 1 square,
-    /// CasterLevelRules.RangeSquares). Touch and personal spells do not count.
+    /// CasterLevelRules.RangeSquares), a usable spell-like ability's too (at its caster level; batch 16 step 16). Touch and
+    /// personal spells do not count.
     /// </summary>
     public static bool HasRangedMeans(CharacterController actor)
     {
@@ -114,6 +115,16 @@ public static class AiRangeRules
             return false;
         if (AIProfile.HasUsableRangedWeapon(actor))
             return true;
+        // A spell-like ability with a combat effect and a range beyond touch, at the ability's caster level (batch 16 step 16).
+        if (actor.Stats.SpellLikeAbilities != null && actor.Stats.SpellLikeAbilities.Count > 0)
+        {
+            List<SpellData> abilities = AiSpellLikeCandidates.Candidates(actor, false, out _);
+            for (int i = 0; i < abilities.Count; i++)
+            {
+                if (AIProfile.IsCastFirstCandidate(abilities[i]) && AiItemCastCandidates.RangeSquaresFor(actor, abilities[i]) > 1)
+                    return true;
+            }
+        }
         if (!actor.Stats.IsSpellcaster)
             return false;
         SpellcastingComponent spellcasting = actor.Spellcasting;

@@ -191,7 +191,7 @@ namespace DND35.AI.Valuation
         {
             if (spell == null)
                 return 0f;
-            int casterLevel = SpellDiceRules.CasterLevelFor(caster != null ? caster.Stats : null, spell);
+            int casterLevel = DiceCasterLevel(caster, spell);
             SpellDice damage = CustomSpellDice.TryDamageEstimate(spell, casterLevel, out SpellDice custom) ? custom : SpellDiceRules.Damage(spell, casterLevel);
             float diceAverage = damage.Average;
             float missileAverage = 0f;
@@ -199,11 +199,27 @@ namespace DND35.AI.Valuation
             {
                 // The caster's own missiles (PHB p.251: 1 + 1 per two caster levels above 1st, at most 5; SpellCaster.MissileCountFor,
                 // the count the cast resolves; batch 15 step 12 review), each 1d4+1 on average 3.5.
-                int missiles = caster != null ? SpellCaster.MissileCountFor(caster, caster.Stats, spell) : spell.MissileCount;
+                // A spell-like candidate's at its ability's caster level (MM p.315), as the cast core's open request gives it
+                // (batch 16 step 16 review): MissileCountFor reads the class level or Hit Dice while no cast is open.
+                int missiles = AiSpellLikeCandidates.IsSpellLikeCandidate(spell)
+                    ? Mathf.Clamp(1 + (casterLevel - 1) / 2, 1, 5)
+                    : caster != null ? SpellCaster.MissileCountFor(caster, caster.Stats, spell) : spell.MissileCount;
                 missileAverage = missiles * ((spell.DamageDice + 1) / 2f + spell.BonusDamage);
             }
             return Mathf.Max(diceAverage, missileAverage);
         }
+
+        /// <summary>
+        /// The caster level the AI sizes a spell's dice and caster-level terms at: a spell-like candidate's ability caster
+        /// level (MM p.315: the stated one, else the Hit Dice; AiItemCastCandidates.CasterLevelFor), which the cast core reads
+        /// from the request (batch 16 step 16 review), else SpellDiceRules.CasterLevelFor (the class level or Hit Dice). A
+        /// scroll's or wand's plain dice are baked at its caster level (BakeForCasterLevel); its custom dice and missile count
+        /// are not yet valued at it (AI-107).
+        /// </summary>
+        private static int DiceCasterLevel(CharacterController caster, SpellData spell)
+            => AiSpellLikeCandidates.IsSpellLikeCandidate(spell)
+                ? AiItemCastCandidates.CasterLevelFor(caster, spell)
+                : SpellDiceRules.CasterLevelFor(caster != null ? caster.Stats : null, spell);
 
         /// <summary>The foe's resistance to the spell's damage type: its amount, or a large number for an immunity; 0 without one.</summary>
         private static float ResistanceAgainst(CharacterController foe, SpellData spell, out string note)
@@ -238,7 +254,7 @@ namespace DND35.AI.Valuation
         public static float HealingValue(SpellData spell, CharacterController caster, CharacterController target,
             List<CharacterController> allCombatants, out string reason)
         {
-            int casterLevel = SpellDiceRules.CasterLevelFor(caster != null ? caster.Stats : null, spell);
+            int casterLevel = DiceCasterLevel(caster, spell);
             float heal = SpellDiceRules.Healing(spell, casterLevel).Average;
             if (heal <= 0f)
             {
@@ -266,7 +282,7 @@ namespace DND35.AI.Valuation
         /// </summary>
         public static float RestoreValue(SpellData spell, CharacterController caster, CharacterController patient, out string reason)
         {
-            int casterLevel = SpellDiceRules.CasterLevelFor(caster != null ? caster.Stats : null, spell);
+            int casterLevel = DiceCasterLevel(caster, spell);
             float heal = SpellDiceRules.Damage(spell, casterLevel).Average;
             int lost = Wounded(patient);
             float value = Mathf.Min(heal, lost);
@@ -290,7 +306,7 @@ namespace DND35.AI.Valuation
                 : NearestEnemyWhere(caster, allCombatants, c => TargetNumbers.HarmedBy(spell, c) && !TargetNumbers.SwarmImmuneTo(spell, c));
             if (foe == null)
                 return 0f;
-            int casterLevel = SpellDiceRules.CasterLevelFor(caster != null ? caster.Stats : null, spell);
+            int casterLevel = DiceCasterLevel(caster, spell);
             float average = SpellDiceRules.Healing(spell, casterLevel).Average;
             float save = 0.75f;
             int? bonus = TargetNumbers.SaveBonusAgainst(foe, "Will");
@@ -403,7 +419,7 @@ namespace DND35.AI.Valuation
             if (string.Equals(spell.BuffType, SpellData.NaturalArmorBuffType, StringComparison.OrdinalIgnoreCase))
             {
                 natural = string.Equals(spell.SpellId, SpellNames.BARKSKIN, StringComparison.Ordinal)
-                    ? GameManager.BarkskinNaturalArmorBonus(SpellDiceRules.CasterLevelFor(caster != null ? caster.Stats : null, spell))
+                    ? GameManager.BarkskinNaturalArmorBonus(DiceCasterLevel(caster, spell))
                     : spell.BuffACBonus;
                 armor = 0;
             }
@@ -653,9 +669,10 @@ namespace DND35.AI.Valuation
         public static int LastingRounds(SpellData spell, CharacterController caster)
         {
             // A scroll or wand candidate lasts by its item's caster level (DMG p.238, p.245; batch 15 step 16).
-            int casterLevel = AiItemCastCandidates.IsItemCandidate(spell)
+            // A spell-like candidate by its ability's caster level (MM p.315; batch 16 step 16).
+            int casterLevel = AiItemCastCandidates.IsItemCandidate(spell) || AiSpellLikeCandidates.IsSpellLikeCandidate(spell)
                 ? AiItemCastCandidates.CasterLevelFor(caster, spell)
-                : SpellDiceRules.CasterLevelFor(caster != null ? caster.Stats : null, spell);
+                : DiceCasterLevel(caster, spell);
             int rounds = SpellDurationRules.Rounds(spell, casterLevel);
             if (rounds == SpellDurationRules.PermanentRounds || rounds == SpellDurationRules.ConcentrationRounds)
                 return HorizonRounds;
@@ -664,7 +681,9 @@ namespace DND35.AI.Valuation
 
         /// <summary>The spell's level for the caster's casting class (R5), else its listed level.</summary>
         public static int CastingLevel(CharacterController caster, SpellData spell)
-            => caster != null && caster.Spellcasting != null ? caster.Spellcasting.GetCastingSpellLevel(spell) : spell != null ? spell.SpellLevel : 0;
+            // A spell-like candidate's clone carries the MM p.315 level (SpellLikeAbilityRules.BuildSpell; batch 16 step 16).
+            => AiSpellLikeCandidates.IsSpellLikeCandidate(spell) ? spell.SpellLevel
+                : caster != null && caster.Spellcasting != null ? caster.Spellcasting.GetCastingSpellLevel(spell) : spell != null ? spell.SpellLevel : 0;
 
         private static bool IsFriend(CharacterController caster, CharacterController c)
             => c != null && TargetNumbers.Alive(c) && (c == caster || (caster != null && TeamUtility.IsAlly(caster, c)));

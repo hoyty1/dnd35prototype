@@ -206,6 +206,10 @@ public static class AreaAimSearch
             // A scroll's or wand's candidate reaches by its item's caster level (AiItemCastCandidates.RangeSquaresFor;
             // batch 15 step 16): another search than the slot's spell of the same id.
             Mix(spell.AiItemSource != null ? 1000 + (spell.AiItemSource.ItemCasterLevel ?? 0) : 0);
+            // A spell-like candidate reaches by its ability's caster level (batch 16 step 16); mixed only for one, so every
+            // other key is unchanged.
+            if (spell.AiSpellLikeSource != null)
+                Mix(2000 + (spell.AiSpellLikeSource.SpellLikeCasterLevel ?? 0));
             Mix((long)(allyWeight * 1000f));
             if (all != null)
             {

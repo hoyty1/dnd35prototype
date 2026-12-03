@@ -632,10 +632,10 @@ namespace Tests.Magic
             entriesOnly.PreparedSpellSlotIds = null;
             entriesOnly.PreparedSpellEntries = new List<PreparedSpellEntry> { new PreparedSpellEntry(SpellNames.BLESS) };
             CharacterStats clericStats = Stats("EntriesOnly", "Cleric", 1, wis: 14);
-            Assert(GameManager.DefinitionGivesSpells(entriesOnly, clericStats),
+            Assert(GameManager.DefinitionGivesSpellList(entriesOnly, clericStats),
                 "A definition that lists only PreparedSpellEntries gives its cleric spellcasting at spawn");
             entriesOnly.PreparedSpellEntries.Clear();
-            Assert(!GameManager.DefinitionGivesSpells(entriesOnly, clericStats), "With no list at all it does not");
+            Assert(!GameManager.DefinitionGivesSpellList(entriesOnly, clericStats), "With no list at all it does not");
         }
 
         // ── Quick Start manifest ─────────────────────────────────────────────────────

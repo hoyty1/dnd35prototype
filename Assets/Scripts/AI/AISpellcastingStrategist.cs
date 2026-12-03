@@ -1163,6 +1163,12 @@ public static class AISpellcastingStrategist
             reason = "from " + (spell.AiItemSource.Item != null ? spell.AiItemSource.Item.Name : "an item") + ": no slot spent";
             return 0f;
         }
+        // A spell-like ability spends a use, not a slot (MM p.315; batch 16 step 16): no slot reserve applies.
+        if (AiSpellLikeCandidates.IsSpellLikeCandidate(spell))
+        {
+            reason = "spell-like: a use, no slot spent";
+            return 0f;
+        }
 
         float worth = Mathf.Max(0f, effectValue);
         float score = 0f;

@@ -10179,8 +10179,11 @@ public partial class GameManager : MonoBehaviour
 
         // A melee touch spell: the cast's decider chooses to cast now, hold the charge or back out (the UI's touch
         // prompt, UiCastDecider.ChooseTouchDelivery; batch 11 step 10). It answers inside the selection's own cast.
+        // A "self only" spell-like ability is cast on its user at once (SpellLikeAbilityRules.TargetRefusal, SPL-364): no
+        // charge to hold for another creature.
         CastContext touchCast = CurrentCast;
-        if (ShouldShowTouchSpellPrompt(_pendingSpell) && touchCast != null)
+        if (ShouldShowTouchSpellPrompt(_pendingSpell) && touchCast != null
+            && !SpellLikeAbilityRules.IsSelfOnlyUse(pc, touchCast.Request.Source))
         {
             touchCast.Request.Decider.ChooseTouchDelivery(this, touchCast, delivery => OnTouchDeliveryChosen(pc, delivery));
             return;

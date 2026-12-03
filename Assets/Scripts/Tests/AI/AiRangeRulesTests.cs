@@ -174,7 +174,10 @@ public static class AiRangeRulesTests
         Type t = GameManager.RuntimeAIProfileTypeFor(def, null);
         Assert(t == typeof(SpellcasterAIProfile) && def.AIBehavior == NPCAIBehavior.AggressiveMelee && def.CharacterClass == "Warrior",
             "the ogre mage is a Warrior with SpellcasterAIProfile and the aggressive melee behaviour", (t != null ? t.Name : "null") + ", " + def.AIBehavior);
-        Assert(!GameManager.DefinitionGivesSpells(def, null), "the ogre mage spawns without spells (its spell-like abilities are text, MM p.200)");
+        // The spawn's spell-list test (batch 16 step 16 split it from the profile test, DefinitionGivesSpells).
+        Assert(!GameManager.DefinitionGivesSpellList(def, null), "the ogre mage spawns without a spell list (MM p.200: its magic is spell-like)");
+        Assert(!GameManager.DefinitionGivesSpells(def, null),
+            "the ogre mage has no spell-like list yet (the profile test; step 17 gives it its MM list, CRE-176, and flips this)");
 
         CharacterController ogre = TestHelpers.CreateCharacter(name: "Range_OgreMage", characterClass: "Warrior", level: 5, str: 19, bab: 5);
         made.Add(ogre);

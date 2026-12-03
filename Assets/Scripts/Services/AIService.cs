@@ -2688,7 +2688,8 @@ public class AIService : MonoBehaviour
                 attackValue = AttackValueThisTurn(_gameManager, npc, all, out attackWhy, out CharacterController bestFoe, out bool _);
                 cost = bestFoe != null && GazeRules.GazeOf(bestFoe) != null ? GazeRules.AvertedMissChancePercent / 100f * attackValue : 0f;
                 float avertSaves = loss * (GazeRules.AllyAvertChancePercent / 100f);
-                bool needsNoSight = attackValue <= 0f && !AiLegal.CanMoveNow(npc, _gameManager) && npc.Spellcasting == null;
+                bool needsNoSight = attackValue <= 0f && !AiLegal.CanMoveNow(npc, _gameManager) && npc.Spellcasting == null
+                                    && !AiSpellLikeCandidates.HasUsableCombatAbility(npc); // an SLA-only caster still needs sight (batch 16 step 16 review)
                 if (needsNoSight)
                     want = GazeStance.Shut;
                 else if (avertSaves > cost)
@@ -2820,7 +2821,7 @@ public class AIService : MonoBehaviour
         if (!grappling)
         {
             SpellData otherSpell = SelectSpell(npc, target);
-            otherSpellLevel = otherSpell != null && npc.Spellcasting != null ? npc.Spellcasting.GetCastingSpellLevel(otherSpell) : otherSpell != null ? otherSpell.SpellLevel : -1; // R5
+            otherSpellLevel = otherSpell != null ? DND35.AI.Valuation.SpellValue.CastingLevel(npc, otherSpell) : -1; // R5; a spell-like candidate's MM p.315 level (batch 16 step 16)
             canAttackNow = false;
             for (int i = 0; i < all.Count && !canAttackNow; i++)
             {
@@ -2883,7 +2884,7 @@ public class AIService : MonoBehaviour
             out CharacterController meleeFoe, out bool meleeIsPartialCharge);
         float spellValue = 0f;
         string spellName = "none";
-        if (npc.Stats.IsSpellcaster && !dragonProfile.IsTooCloseForCasting(npc, allCombatants, _gameManager))
+        if (AiSpellLikeCandidates.CanCastAnything(npc) && !dragonProfile.IsTooCloseForCasting(npc, allCombatants, _gameManager))
         {
             List<AiScoredSpell> scoredSpells = ScoreCastableSpells(npc, target, null, float.NegativeInfinity);
             if (scoredSpells.Count > 0)
@@ -3355,7 +3356,7 @@ public class AIService : MonoBehaviour
     }
 
     private bool HasCastableRangedSpell(CharacterController npc, CharacterController target)
-        => npc.Stats != null && npc.Stats.IsSpellcaster && GetBestAvailableSpellRangeInSquares(npc, target) > 1;
+        => npc.Stats != null && AiSpellLikeCandidates.CanCastAnything(npc) && GetBestAvailableSpellRangeInSquares(npc, target) > 1;
 
     private struct RangedAoORiskAssessment
     {
@@ -5071,7 +5072,8 @@ public class AIService : MonoBehaviour
         if (!caster.Actions.HasStandardAction)
             return false;
 
-        if (!caster.Stats.IsSpellcaster)
+        // A casting class or a usable spell-like ability (batch 16 step 16, F3).
+        if (!AiSpellLikeCandidates.CanCastAnything(caster))
             return false;
 
         SpellcastingComponent spellcasting = caster.Spellcasting;
@@ -5154,6 +5156,8 @@ public class AIService : MonoBehaviour
             }
 
             CharacterController spellTarget = candidate.Target;
+            if (AiSpellLikeCandidates.IsSpellLikeCandidate(spell))
+                Debug.Log($"[AI][Spell] {caster.Stats.CharacterName} weighs its spell-like ability {AiSpellLikeCandidates.Describe(caster, spell)}");
             int targetDistance = CasterLevelRules.DistanceToTarget(caster, spellTarget);
             int spellRange = Mathf.Max(1, AiMetamagicPlanner.RangeSquaresFor(caster, spell));
             bool isAllyTargeted = AISpellcastingStrategist.IsAllyTargetedSpell(spell);
@@ -5214,7 +5218,17 @@ public class AIService : MonoBehaviour
                 continue;
             }
 
-            CharacterController spellTarget = SelectBestSpellTarget(caster, spell, fallbackTarget);
+            // A spell-like ability that affects only its user ("self only") is aimed at the user alone: the cast core refuses
+            // any other target for every caster (SpellLikeAbilityRules.TargetRefusal, SPL-364), so the AI only chooses inside
+            // that rule; when the core refuses the self-cast too it is no candidate this turn (batch 16 step 16).
+            CharacterController spellTarget = AiSpellLikeCandidates.IsSelfOnly(caster, spell)
+                ? (_gameManager.CheckLegalityForAI(caster, caster, spell).Kind != CastOutcomeKind.Refused ? caster : null)
+                : SelectBestSpellTarget(caster, spell, fallbackTarget);
+            if (spellTarget == null && AiSpellLikeCandidates.IsSelfOnly(caster, spell))
+            {
+                Debug.Log($"[AI][Spell] {caster.Stats.CharacterName} selected its self-only {spell.Name} but cannot cast it on itself now.");
+                continue;
+            }
             if (spellTarget == null && AiItemCastCandidates.IsItemCandidate(spell))
             {
                 // An item's spell is cast at a target in reach now; its charge is not held (batch 15 step 16).
@@ -5457,6 +5471,10 @@ public class AIService : MonoBehaviour
             castSpell.AiItemSource = spell.AiItemSource;
             castSpell.AiItemMetamagic = spell.AiItemMetamagic;
         }
+        // A spell-like ability's area (batch 16 step 16): the probe's clone keeps the ability's source, so the search, the
+        // scoring and the aim's range read its caster level.
+        if (castSpell != null && AiSpellLikeCandidates.IsSpellLikeCandidate(spell))
+            castSpell.AiSpellLikeSource = spell.AiSpellLikeSource;
         if (probe.Decider != null && !probe.Decider.CanFill(probe))
         {
             if (log)
@@ -5520,7 +5538,8 @@ public class AIService : MonoBehaviour
     internal float BestSpellValueThisTurn(CharacterController caster, CharacterController target, out string spellName)
     {
         spellName = null;
-        if (_gameManager == null || caster == null || caster.Stats == null || !caster.Stats.IsSpellcaster
+        // A casting class or a usable spell-like ability (batch 16 step 16): the potion trigger weighs an SLA too.
+        if (_gameManager == null || caster == null || caster.Stats == null || !AiSpellLikeCandidates.CanCastAnything(caster)
             || caster.Actions == null || !caster.Actions.HasStandardAction)
             return 0f;
         List<CharacterController> allCombatants = _gameManager.GetAllCharactersForAI();
@@ -5572,15 +5591,18 @@ public class AIService : MonoBehaviour
         if (caster == null || caster.Stats == null)
             return result;
 
+        // A creature with no spellcasting may still use its spell-like abilities (batch 16 step 16, F3: an SLA-only creature
+        // such as an imp has no SpellcastingComponent); the slots' and the items' candidates need a caster that can cast.
         SpellcastingComponent spellcasting = caster.Spellcasting;
-        if (spellcasting == null || !spellcasting.CanCastSpells)
+        bool slotsUsable = spellcasting != null && spellcasting.CanCastSpells;
+        if (!slotsUsable && !SpellLikeAbilityRules.HasUsable(caster))
             return result;
 
         // No plain spell left can still leave a spontaneous metamagic one (a 1st-level spell known, only 3rd-level spells
         // per day left: an empowered cast spends one, PHB p.88), so an empty list does not end the choice here.
-        List<SpellData> castable = spellcasting.GetCastablePreparedSpells() ?? new List<SpellData>();
+        List<SpellData> castable = slotsUsable ? spellcasting.GetCastablePreparedSpells() ?? new List<SpellData>() : new List<SpellData>();
 
-        if (IsMagicMissileOnlyCaster(caster))
+        if (slotsUsable && IsMagicMissileOnlyCaster(caster))
         {
             for (int i = 0; i < castable.Count; i++)
             {
@@ -5617,8 +5639,13 @@ public class AIService : MonoBehaviour
         // item's caster level carrying the item's source (SpellData.AiItemSource), at most AiItemCastCandidates.MaxItemCandidates,
         // after the slots' candidates, so an equal score keeps the slot's spell first. They pass the same tests below; the
         // legality probes test the item cast (SpellCastRequest.ForAI), and the cast is the use-item entry's.
-        if (_gameManager != null)
+        if (_gameManager != null && slotsUsable)
             candidates.AddRange(AiItemCastCandidates.Candidates(caster, _gameManager, allCombatants, logAreaSkips, out _));
+        // The spell-like abilities it may use now (batch 16 step 16, DC5): each the ability's clone carrying its source
+        // (SpellData.AiSpellLikeSource; the MM p.315 DC, level and caster level), at most
+        // AiSpellLikeCandidates.MaxSpellLikeCandidates, after the slots' and the items' candidates, so an equal score keeps
+        // the slot's spell first. They pass the same tests below; the legality probes and the cast spend a use, not a slot.
+        candidates.AddRange(AiSpellLikeCandidates.Candidates(caster, logAreaSkips, out _));
         if (candidates.Count == 0)
             return result;
 
@@ -5704,6 +5731,21 @@ public class AIService : MonoBehaviour
                 continue;
             }
 
+            // A "self only" spell-like ability can be cast only on its user (SpellLikeAbilityRules.TargetRefusal, SPL-364):
+            // scored on the caster, the target it will be cast on (RankedSpellCandidatesBody), and no candidate when the cast
+            // core refuses that self-cast (batch 16 step 16 review).
+            CharacterController scoreTarget = target;
+            if (AiSpellLikeCandidates.IsSelfOnly(caster, spell))
+            {
+                if (_gameManager != null && _gameManager.CheckLegalityForAI(caster, caster, spell).Kind == CastOutcomeKind.Refused)
+                {
+                    if (logAreaSkips)
+                        Debug.Log($"[AI][Spell] {caster.Stats.CharacterName}: skips its self-only {spell.Name}, which it cannot cast on itself now.");
+                    continue;
+                }
+                scoreTarget = caster;
+            }
+
             float score;
 
             // The score's terms, each with its value and reason, for the decision trace (batch 15 step 12): collected only
@@ -5714,13 +5756,13 @@ public class AIService : MonoBehaviour
             {
                 if (spellcasterProfile != null)
                 {
-                    score = spellcasterProfile.ScoreSpell(scoredSpell, caster, target, allCombatants, _gameManager);
+                    score = spellcasterProfile.ScoreSpell(scoredSpell, caster, scoreTarget, allCombatants, _gameManager);
                 }
                 else
                 {
                     // ── Comprehensive scoring for non-profile casters (Tiers 1–4) ──
                     score = AISpellcastingStrategist.ScoreSpellComprehensive(
-                        scoredSpell, caster, target, allCombatants, _gameManager);
+                        scoredSpell, caster, scoreTarget, allCombatants, _gameManager);
                 }
             }
             finally
@@ -5737,7 +5779,9 @@ public class AIService : MonoBehaviour
             // The metamagic the candidate carries, a prepared slot's or a spontaneous choice (batch 11 step 28, AI-001):
             // what it adds less what a spontaneous choice costs (AiMetamagicPlanner.Value, on the candidate as listed).
             // An item's own metamagic is already in its clone's effect (batch 15 step 16): no planner value for it.
-            float metamagicValue = AiItemCastCandidates.IsItemCandidate(spell) ? 0f : AiMetamagicPlanner.Value(caster, spell, target, allCombatants, placement);
+            float metamagicValue = AiItemCastCandidates.IsItemCandidate(spell) || AiSpellLikeCandidates.IsSpellLikeCandidate(spell)
+                ? 0f // an item's metamagic is in its clone; a spell-like ability takes none (DR2)
+                : AiMetamagicPlanner.Value(caster, spell, target, allCombatants, placement);
             if (metamagicValue != 0f)
             {
                 score += metamagicValue;
@@ -5774,7 +5818,8 @@ public class AIService : MonoBehaviour
             int rows = 0;
             for (int i = 0; i < ordered.Count && rows < MaxSpellScoreRows; i++, rows++)
             {
-                string name = AiMetamagicPlanner.Describe(ordered[i].Spell);
+                // A spell-like candidate's row names its use count and caster level (batch 16 step 16).
+                string name = AiSpellLikeCandidates.Describe(caster, ordered[i].Spell);
                 termsBySpell.TryGetValue(ordered[i].Spell, out SpellScoreTerms t);
                 AiDecisionTrace.Record(caster, "SpellScore", name, name, ordered[i].Score, t != null ? t.Describe() : null);
             }
@@ -6765,7 +6810,10 @@ public class AIService : MonoBehaviour
     /// </summary>
     private bool TryGrappledSpellcastForAI(CharacterController npc, CharacterController fallbackTarget)
     {
-        if (npc == null || npc.Stats == null || !npc.Stats.IsSpellcaster || npc.Spellcasting == null)
+        // A spellcaster, or a creature with a usable spell-like ability with a combat effect (no somatic component, so a
+        // grappler may use it; PHB p.156, p.180; batch 16 step 16).
+        if (npc == null || npc.Stats == null
+            || !((npc.Stats.IsSpellcaster && npc.Spellcasting != null) || AiSpellLikeCandidates.HasUsableCombatAbility(npc)))
             return false;
         if (!npc.TryGetGrappleState(out CharacterController opponent, out _, out bool pinned, out _) || opponent == null)
             return false;

@@ -1123,7 +1123,9 @@ public partial class GameManager
 
         // The same test that picked a Caster creature's profile above (DefinitionGivesSpells, AI-004, AI-038), so the two
         // cannot drift apart; the innate class entry is in place now, so IsSpellcaster covers innate casting.
-        bool shouldInitSpellcasting = stats.IsSpellcaster && DefinitionGivesSpells(def, stats);
+        // Since batch 16 step 16 the profile test also counts spell-like abilities (DefinitionGivesSpells); a
+        // SpellcastingComponent comes only from a spell list (DefinitionGivesSpellList): an SLA is cast without one (F3).
+        bool shouldInitSpellcasting = stats.IsSpellcaster && DefinitionGivesSpellList(def, stats);
 
         if (!shouldInitSpellcasting && NpcClassGrantsSpells(stats))
             Debug.LogWarning($"[GameManager] {def.Name} ({def.Id}) has a spellcasting class level that grants spells but its definition lists none, so it spawns without spellcasting (CRE-062, ENC-021).");
@@ -1217,13 +1219,24 @@ public partial class GameManager
     }
 
     /// <summary>
+    /// Whether the creature this definition spawns has something to cast: its spell list
+    /// (<see cref="DefinitionGivesSpellList"/>) or a spell-like ability the AI casts (an entry whose spell is in the game
+    /// and has a modelled combat effect, AiSpellLikeCandidates.DefinitionHasCombatAbility; batch 16 step 16, DC5). Picks a
+    /// Caster creature's profile (<see cref="BuildRuntimeAIProfile"/>, AI-004): a Caster archetype with such an ability
+    /// gets SpellcasterAIProfile, one with none keeps the Brute fallback (batch 13's rule, AI-038). The personality's
+    /// spells check reads it too (<see cref="HasCastableSpellForPersonality"/>).
+    /// </summary>
+    internal static bool DefinitionGivesSpells(NPCDefinition def, CharacterStats stats)
+        => DefinitionGivesSpellList(def, stats) || AiSpellLikeCandidates.DefinitionHasCombatAbility(def);
+
+    /// <summary>
     /// Whether the creature this definition spawns has spells: a spell list (known spells or prepared slots) and a way
     /// to cast them, a spellcasting class level or the innate spellcasting a true dragon has (it can be read before the
     /// innate class entry is added). A class level that grants spells with no spell list gives none (the spawn warns,
-    /// CRE-062, ENC-021), so it does not count. Used to pick a Caster creature's profile (<see cref="BuildRuntimeAIProfile"/>,
-    /// AI-004) and, with the caster test, by the spawn to give the creature its spellcasting, so the two agree.
+    /// CRE-062, ENC-021), so it does not count. The spawn gives the creature its SpellcastingComponent by it, with the
+    /// caster test; the profile test (<see cref="DefinitionGivesSpells"/>) is it or a spell-like ability.
     /// </summary>
-    internal static bool DefinitionGivesSpells(NPCDefinition def, CharacterStats stats)
+    internal static bool DefinitionGivesSpellList(NPCDefinition def, CharacterStats stats)
     {
         if (def == null)
             return false;
@@ -1247,10 +1260,17 @@ public partial class GameManager
     internal static bool HasCastableSpellForPersonality(NPCDefinition def, CharacterController c)
     {
         CharacterStats stats = c != null ? c.Stats : null;
-        if (stats == null || !stats.IsSpellcaster)
+        if (stats == null)
             return false;
+        // A definition's spell list with a casting class, or a spell-like ability the AI casts (batch 16 step 16).
         if (def != null)
-            return DefinitionGivesSpells(def, stats);
+            return (stats.IsSpellcaster && DefinitionGivesSpellList(def, stats)) || AiSpellLikeCandidates.DefinitionHasCombatAbility(def);
+        // No definition (a Stats-built actor: a party member, a scenario fixture): its granted abilities, the runtime twin
+        // of the definition's test (batch 16 step 16 review), so both branches count a spell-like ability alike.
+        if (AiSpellLikeCandidates.HasUsableCombatAbility(c))
+            return true;
+        if (!stats.IsSpellcaster)
+            return false;
         SpellcastingComponent spells = c.Spellcasting;
         return spells != null && (spells.KnownSpells.Count > 0 || spells.PreparedSpells.Count > 0);
     }
@@ -1269,7 +1289,7 @@ public partial class GameManager
     /// The AI profile type of a spawned creature, by its definition's archetype (an Animal-type definition without one is
     /// an Animal). Batch 13 step 8 (AI-004; owner question Q4's default, 2026-10-29, a design default the owner may
     /// overrule): Brute gets the plain <see cref="BruteAIProfile"/>; Caster gets <see cref="SpellcasterAIProfile"/>
-    /// only when the creature has spells (<see cref="DefinitionGivesSpells"/>), else BruteAIProfile, chosen because a
+    /// only when the creature has spells or a combat spell-like ability (<see cref="DefinitionGivesSpells"/>; batch 16 step 16), else BruteAIProfile, chosen because a
     /// casting profile without spells then held at its casting distance and never fought (AI-038, fixed by batch 15 step
     /// 2: AiRangeRules now reports its reach on a melee routine); the Brute fallback stays as the batch 13 Q4 default. Only
     /// None gives no profile.

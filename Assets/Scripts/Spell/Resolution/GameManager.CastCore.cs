@@ -338,6 +338,12 @@ public partial class GameManager
         if (!req.Spell.CanHoldCharge())
             return new CastOutcome(CastOutcomeKind.Refused, CastStage.Legality, "cannot-hold-charge")
                 { Detail = $"{req.Spell.Name}'s charge cannot be held: it touches every target in the round it is cast (PHB p.176)." };
+        // A "self only" ability affects only its user (SpellLikeAbilityRules.TargetRefusal): it has no charge to carry to
+        // another creature, and the delivery's own legality does not see the ability, so the hold itself is refused for
+        // every caster (batch 16 step 16 review; the user is touched at once, nothing is lost).
+        if (SpellLikeAbilityRules.IsSelfOnlyUse(req.Caster, req.Source))
+            return new CastOutcome(CastOutcomeKind.Refused, CastStage.Legality, SpellLikeAbilityRules.RefusalSelfOnlyTarget)
+                { Detail = $"{req.Caster.Stats?.CharacterName ?? "The caster"} cannot hold the charge of {req.Spell.Name}: the ability is self only, so it is used on its user at once." };
         // A held charge is stored on the caster's SpellcastingComponent: a creature whose only magic is a spell-like ability
         // has none yet, so it cannot hold the charge of a touch ability (batch 16 step 15; SPL-362).
         if (req.Source != null && req.Source.IsSpellLike && req.Caster.Spellcasting == null)
@@ -425,7 +431,10 @@ public partial class GameManager
         {
             // A spell-like ability needs a use left, not a slot or spellcasting of its own (MM p.315; batch 16 step 15, F3):
             // granted, its Charisma gate met (the gnome's, PHB p.17), its spell in the game, a use left today.
-            string slaRefusal = SpellLikeAbilityRules.Refusal(caster, req.Source.SpellLikeId ?? req.Spell.SpellId);
+            // A "self only" ability may target only its user (batch 16 step 16 review, SPL-364): one rule for the PC aim,
+            // a scripted caster and the AI's probes.
+            string slaId = req.Source.SpellLikeId ?? req.Spell.SpellId;
+            string slaRefusal = SpellLikeAbilityRules.Refusal(caster, slaId) ?? SpellLikeAbilityRules.TargetRefusal(caster, slaId, target);
             return slaRefusal == null ? null : new CastOutcome(CastOutcomeKind.Refused, CastStage.Legality, slaRefusal);
         }
         SpellcastingComponent spellComp = caster.Spellcasting;
@@ -512,6 +521,7 @@ public partial class GameManager
             case SpellLikeAbilityRules.RefusalNoUsesLeft:
             case SpellLikeAbilityRules.RefusalCharisma:
             case SpellLikeAbilityRules.RefusalUnknownSpell:
+            case SpellLikeAbilityRules.RefusalSelfOnlyTarget:
                 return SpellLikeAbilityRules.DescribeRefusal(refusal.Reason, casterName, spellName);
             case CastActionRules.RefusalNoStandardAction when req.Source != null && req.Source.Kind == CastSourceKind.HeldChargeDelivery:
                 return $"{casterName} cannot deliver the held {spellName} to a friend: no standard action left this round (PHB p.141).";

@@ -957,8 +957,11 @@ public partial class GameManager
             return;
         }
 
-        // Determine targeting based on spell type
-        if (_pendingSpell.TargetType == SpellTargetType.Self)
+        // Determine targeting based on spell type. A "self only" spell-like ability (an MM entry's qualifier) targets its
+        // user alone, as a Self spell does: the cast core refuses another target for every caster
+        // (SpellLikeAbilityRules.TargetRefusal; batch 16 step 16 review, SPL-364), so the PC aim offers no other.
+        if (_pendingSpell.TargetType == SpellTargetType.Self
+            || SpellLikeAbilityRules.IsSelfOnlyUse(caster, CurrentCast != null ? CurrentCast.Request.Source : null))
         {
             // Self-targeting spells cast immediately
             Debug.Log($"[SpellCasting] Self-targeting spell → PerformSpellCast immediately");

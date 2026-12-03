@@ -238,24 +238,26 @@ public static class AiItemCastCandidates
     /// <summary>
     /// The caster level the AI values <paramref name="spell"/> at: an item candidate's own caster level (a scroll's or
     /// wand's spell works at the item's, DMG p.238, p.245; the cast core reads it from the request's source,
-    /// CasterLevelRules.For), else <see cref="CasterLevelRules.ForCaster"/>. Tactics only: the rules code reads the request.
+    /// CasterLevelRules.For), a spell-like candidate's ability caster level (MM p.315; AiSpellLikeCandidates.CasterLevelFor,
+    /// batch 16 step 16), else <see cref="CasterLevelRules.ForCaster"/>. Tactics only: the rules code reads the request.
     /// </summary>
     public static int CasterLevelFor(CharacterController caster, SpellData spell)
     {
         int? item = IsItemCandidate(spell) ? CasterLevelRules.ItemCasterLevel(spell.AiItemSource) : null;
-        return item ?? CasterLevelRules.ForCaster(caster, spell);
+        // A spell-like candidate works at its ability's caster level (MM p.315; batch 16 step 16, AiSpellLikeCandidates).
+        return item ?? AiSpellLikeCandidates.CasterLevelFor(caster, spell) ?? CasterLevelRules.ForCaster(caster, spell);
     }
 
     /// <summary>
-    /// The range in squares the AI measures <paramref name="spell"/> at: an item candidate's at its item's caster level
-    /// (<see cref="CasterLevelFor"/>), as the cast core's CasterLevelRules.RangeSquares(request) gives it; else
+    /// The range in squares the AI measures <paramref name="spell"/> at: an item or spell-like candidate's at its own caster
+    /// level (<see cref="CasterLevelFor"/>), as the cast core's CasterLevelRules.RangeSquares(request) gives it; else
     /// CasterLevelRules.RangeSquares(caster, spell).
     /// </summary>
     public static int RangeSquaresFor(CharacterController caster, SpellData spell)
     {
         if (spell == null)
             return 0;
-        return IsItemCandidate(spell)
+        return IsItemCandidate(spell) || AiSpellLikeCandidates.IsSpellLikeCandidate(spell)
             ? spell.GetRangeSquaresForCasterLevel(CasterLevelFor(caster, spell))
             : CasterLevelRules.RangeSquares(caster, spell);
     }

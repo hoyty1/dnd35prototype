@@ -229,7 +229,13 @@ namespace DND35.AI
         /// </summary>
         public static bool DefaultShouldTryCastBeforeMelee(CharacterController self)
         {
-            if (self == null || self.Stats == null || !self.Stats.IsSpellcaster)
+            if (self == null || self.Stats == null)
+                return false;
+            // A spell-like ability it may use now counts too (batch 16 step 16; AiSpellLikeCandidates, the same tests as
+            // the spell chooser's candidates).
+            if (HasCastFirstSpellLikeAbility(self))
+                return true;
+            if (!self.Stats.IsSpellcaster)
                 return false;
             SpellcastingComponent spellcasting = self.Spellcasting;
             List<SpellData> castable = spellcasting != null ? spellcasting.GetCastablePreparedSpells() : null;
@@ -238,6 +244,23 @@ namespace DND35.AI
             for (int i = 0; i < castable.Count; i++)
             {
                 if (IsCastFirstCandidate(castable[i]))
+                    return true;
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// Whether <paramref name="self"/> has a spell-like ability the AI's spell chooser would take as a candidate now
+        /// (AiSpellLikeCandidates.Candidates) that <see cref="IsCastFirstCandidate"/> accepts (batch 16 step 16).
+        /// </summary>
+        public static bool HasCastFirstSpellLikeAbility(CharacterController self)
+        {
+            if (self == null || self.Stats == null || self.Stats.SpellLikeAbilities == null || self.Stats.SpellLikeAbilities.Count == 0)
+                return false;
+            List<SpellData> candidates = AiSpellLikeCandidates.Candidates(self, false, out _);
+            for (int i = 0; i < candidates.Count; i++)
+            {
+                if (IsCastFirstCandidate(candidates[i]))
                     return true;
             }
             return false;

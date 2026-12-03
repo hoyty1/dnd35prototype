@@ -161,7 +161,7 @@ namespace Tests.Character
             Assert(def.KnownSpellIds != null && def.KnownSpellIds.SequenceEqual(expected),
                 id + ": knows its printed list verbatim (" + sample.Source + ")", def.KnownSpellIds == null ? "null" : string.Join(",", def.KnownSpellIds));
             Assert(def.SpellLoadoutId == sampleId, id + ": SpellLoadoutId names its MM sample", def.SpellLoadoutId ?? "null");
-            Assert(GameManager.DefinitionGivesSpells(def, null), id + ": DefinitionGivesSpells (the innate path) gives it spellcasting");
+            Assert(GameManager.DefinitionGivesSpellList(def, null), id + ": DefinitionGivesSpellList (the innate path) gives it spellcasting");
         }
 
         private static void TestVampireHasNoSpells()
@@ -173,7 +173,7 @@ namespace Tests.Character
             Assert((v.KnownSpellIds == null || v.KnownSpellIds.Count == 0) && (v.PreparedSpellSlotIds == null || v.PreparedSpellSlotIds.Count == 0)
                    && (v.PreparedSpellEntries == null || v.PreparedSpellEntries.Count == 0) && string.IsNullOrEmpty(v.InnateSpellcastingClass),
                 "CRE-030: the vampire (MM p.250, a fighter 5) lists no spells (Q3)");
-            Assert(!GameManager.DefinitionGivesSpells(v, null), "CRE-030: DefinitionGivesSpells is false for the vampire");
+            Assert(!GameManager.DefinitionGivesSpellList(v, null), "CRE-030: DefinitionGivesSpellList is false for the vampire");
         }
 
         // ── Dragons ──

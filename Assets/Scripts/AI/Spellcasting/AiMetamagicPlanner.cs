@@ -440,7 +440,8 @@ public static class AiMetamagicPlanner
     {
         // A scroll or wand candidate: its clone already carries the item's metamagic, at the item's caster level
         // (batch 15 step 16; AiItemCastCandidates.RangeSquaresFor), so the metamagic is not applied twice.
-        if (AiItemCastCandidates.IsItemCandidate(spell))
+        // A spell-like candidate (batch 16 step 16) has no metamagic (DR2) and reaches by its ability's caster level.
+        if (AiItemCastCandidates.IsItemCandidate(spell) || AiSpellLikeCandidates.IsSpellLikeCandidate(spell))
             return AiItemCastCandidates.RangeSquaresFor(caster, spell);
         MetamagicData metamagic = SpellCastRequest.AiMetamagicFor(spell);
         if (spell == null || metamagic == null || !metamagic.Has(MetamagicFeatId.EnlargeSpell) || spell.RangeSquares <= 0)

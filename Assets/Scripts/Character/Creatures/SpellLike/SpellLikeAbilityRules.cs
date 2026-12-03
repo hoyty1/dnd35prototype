@@ -27,6 +27,7 @@ public static class SpellLikeAbilityRules
     public const string RefusalNoUsesLeft = "spell-like-no-uses";
     public const string RefusalCharisma = "spell-like-charisma";
     public const string RefusalUnknownSpell = "spell-like-unknown-spell";
+    public const string RefusalSelfOnlyTarget = "spell-like-self-only";
 
     /// <summary>The creature's ability state, or null.</summary>
     public static SpellLikeAbilityState StateOf(CharacterController creature)
@@ -106,11 +107,42 @@ public static class SpellLikeAbilityRules
         return null;
     }
 
-    /// <summary>The log line of a <see cref="Refusal"/> code.</summary>
+    /// <summary>
+    /// True when <paramref name="caster"/>'s ability <paramref name="spellId"/> affects only its user (an MM entry's "self
+    /// only", <see cref="SpellLikeAbility.SelfOnly"/>; delegated RAW reading 2026-12-03, RULES_COVERAGE 4.1).
+    /// </summary>
+    public static bool IsSelfOnly(CharacterController caster, string spellId)
+    {
+        SpellLikeAbilityState state = StateOf(caster);
+        SpellLikeAbility ability = state != null ? state.Get(spellId) : null;
+        return ability != null && ability.SelfOnly;
+    }
+
+    /// <summary>True when <paramref name="source"/> is a use of a "self only" ability of <paramref name="caster"/> (<see cref="IsSelfOnly"/>).</summary>
+    public static bool IsSelfOnlyUse(CharacterController caster, CastSource source)
+        => source != null && source.IsSpellLike && IsSelfOnly(caster, source.SpellLikeId);
+
+    /// <summary>
+    /// The target test of a use of <paramref name="spellId"/> (batch 16 step 16 review, SPL-364): a "self only" ability may
+    /// target only its user, so another creature is refused (<see cref="RefusalSelfOnlyTarget"/>). Null when the use may
+    /// target <paramref name="target"/> (or names none: an area's aim). The cast core's Legality stage runs it for every
+    /// caster, PC or NPC; the PC aim casts such an ability on its user (GameManager.BeginPendingSpellTargeting) and the AI
+    /// aims it there (AIService), both only choosing inside this rule.
+    /// </summary>
+    public static string TargetRefusal(CharacterController caster, string spellId, CharacterController target)
+    {
+        if (target == null || target == caster)
+            return null;
+        return IsSelfOnly(caster, spellId) ? RefusalSelfOnlyTarget : null;
+    }
+
+    /// <summary>The log line of a <see cref="Refusal"/> or <see cref="TargetRefusal"/> code.</summary>
     public static string DescribeRefusal(string refusal, string casterName, string spellName)
     {
         switch (refusal)
         {
+            case RefusalSelfOnlyTarget:
+                return $"{casterName} can use {spellName} only on itself: the ability is self only.";
             case RefusalNotGranted:
                 return $"{casterName} has no spell-like ability {spellName}.";
             case RefusalCharisma:

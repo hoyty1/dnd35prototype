@@ -155,8 +155,11 @@ namespace DND35.AI.Profiles
             }
 
             // ── Profile-driven preferences ──
-            if (SpellSelection.ConserveHighLevelSpells
-                && (caster != null && caster.Spellcasting != null ? caster.Spellcasting.GetCastingSpellLevel(spell) : spell.SpellLevel) >= 3) // R5
+            // A spell-like ability spends a use, not a slot (MM p.315): no slot to conserve, so no term (batch 16 step 16
+            // review; its resource term says why, AISpellcastingStrategist.GetResourceManagementScore). The level is the
+            // casting class's (R5) through SpellValue.CastingLevel, which reads a spell-like clone's MM p.315 level.
+            if (SpellSelection.ConserveHighLevelSpells && !AiSpellLikeCandidates.IsSpellLikeCandidate(spell)
+                && DND35.AI.Valuation.SpellValue.CastingLevel(caster, spell) >= 3) // R5
             {
                 int casterLevel = caster != null && caster.Stats != null ? caster.Stats.Level : 1;
                 bool targetIsHighThreat = primaryTarget != null && primaryTarget.Stats != null
