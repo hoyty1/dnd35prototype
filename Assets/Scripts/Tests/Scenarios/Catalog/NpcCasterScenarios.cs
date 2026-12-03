@@ -127,7 +127,9 @@ namespace Tests.Scenarios
         /// stopped with its anchor 6 squares from the fighter's, its old fixed range (SquareGridUtils.GetDistance), distance 4
         /// by the scenario's r2.distance fact (GetMinimumDistanceToTarget from its Large 2x2 footprint), with no attack. The fighter
         /// (Scripted, no actions) records the ogre mage's ranges at the start of rounds 1 and 2. Not the drider: it is a
-        /// RangedKiter with a shortbow and gains spells at step 9.
+        /// RangedKiter with a shortbow and gains spells at step 9. Since batch 16 step 17 the ogre mage has its MM p.200
+        /// spell-like abilities (darkness and invisibility at will, cone of cold and the others 1/day), so the scenario takes
+        /// them away: the rule under test is a casting profile with nothing to cast (run 20261203-074056 failed on them).
         /// </summary>
         private static ScenarioDef CasterProfileMeleeCloses()
         {
@@ -136,7 +138,12 @@ namespace Tests.Scenarios
                 .MaxRounds(2)
                 .Pc("foe", ActorSource.Stats(() => RulesScenarios.Fighter("Hero", 3)), 18, 10, Control.Scripted)
                 .Npc("mage", "ogre_mage", 10, 10, Control.Ai)
-                .Tweak("mage", c => { Sturdy(c); c.ApplyCondition(CombatConditionType.Fatigued, 100, "scenario"); })
+                .Tweak("mage", c =>
+                {
+                    Sturdy(c);
+                    c.ApplyCondition(CombatConditionType.Fatigued, 100, "scenario");
+                    c.Stats.SpellLikeAbilities.RemoveFromSource(SpellLikeAbility.SourceCreature);
+                })
                 .Tweak("foe", Sturdy)
                 .Initiative("foe", "mage")
                 .Turn("foe", 1, Step.Assert("record the ogre mage's ranges", ctx => RecordRanges(ctx, "r1")))

@@ -43,7 +43,9 @@ public static partial class NPCDatabase
             },
             CreatureTags = new List<string> { "Outsider", "Chaotic", "Evil", "Extraplanar", "Darkvision60", "MM35" },
             Feats = new List<string> { "Improved Initiative", "Weapon Finesse" },
-            SpecialAbilities = new List<string> { "Poison (Ex): claw, DC 13 Fort, 1d4 Dex/1d4 Dex", "Alternate Form (Su): bat, Small centipede, toad, or wolf", "Invisibility (Su): at will, self only", "Cause Fear (Sp): at will, 30 ft., DC 11 Will", "Detect Good/Magic (Sp): at will", "DR 5/cold iron or good", "Immune to poison", "Resist fire 10", "Fast healing 2", "Darkvision 60 ft." },
+            SpecialAbilities = new List<string> { "Poison (Ex): claw, DC 13 Fort, 1d4 Dex/1d4 Dex", "Alternate Form (Su): bat, Small centipede, toad, or wolf", MonsterSpellLikeData.Text("quasit"), "DR 5/cold iron or good", "Immune to poison", "Resist fire 10", "Fast healing 2", "Darkvision 60 ft." },
+            // The MM's spell-like abilities as data (MonsterSpellLikeData; batch 16 step 17), printed by the line above.
+            SpellLikeAbilities = MonsterSpellLikeData.For("quasit"),
             AIProfileArchetype = NPCAIProfileArchetype.Humanoid,
             SpriteColor = new Color(0.45f, 0.35f, 0.5f, 1f),
             PanelColor = new Color(0.15f, 0.1f, 0.2f, 0.85f),

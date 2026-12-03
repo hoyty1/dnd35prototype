@@ -224,7 +224,9 @@ public static partial class NPCDatabase
             },
             CreatureTags = new List<string> { "Monstrous Humanoid", "MM35" },
             Feats = new List<string> { "Alertness", "Blind-Fight", "Great Fortitude" },
-            SpecialAbilities = new List<string> { "Improved Grab (Ex): claw hit starts grapple", "Rend (Ex): both claws hit → +2d6+10 damage", "Spell-Like Abilities: at will—disguise self, fog cloud; 3/day—alter self", "DR 2/bludgeoning", "SR 17", "Darkvision 60 ft." },
+            SpecialAbilities = new List<string> { "Improved Grab (Ex): claw hit starts grapple", "Rend (Ex): both claws hit → +2d6+10 damage", MonsterSpellLikeData.Text("annis"), "DR 2/bludgeoning", "SR 17", "Darkvision 60 ft." },
+            // The MM's spell-like abilities as data (MonsterSpellLikeData; batch 16 step 17), printed by the line above.
+            SpellLikeAbilities = MonsterSpellLikeData.For("annis"),
             AIProfileArchetype = NPCAIProfileArchetype.Grappler,
             SpriteColor = new Color(0.45f, 0.35f, 0.5f, 1f),
             PanelColor = new Color(0.15f, 0.1f, 0.2f, 0.85f),

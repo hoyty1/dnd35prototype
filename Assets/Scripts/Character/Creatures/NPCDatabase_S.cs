@@ -635,7 +635,9 @@ public static partial class NPCDatabase
             },
             CreatureTags = new List<string> { "Outsider", "Chaotic", "Evil", "Extraplanar", "Tanarri", "Telepathy100", "Darkvision60", "MM35" },
             Feats = new List<string> { "Dodge", "Mobility", "Persuasive" },
-            SpecialAbilities = new List<string> { "Energy Drain (Su): kiss, 1 negative level, Will DC 21 to resist", "Charm Monster (Sp): at will, DC 22", "Detect Good/Evil/Thoughts (Sp): at will", "Ethereal Jaunt (Sp): at will", "Suggestion (Sp): at will, DC 21", "Greater Teleport (Sp): at will, self + 50 lb.", "Polymorph (Sp): at will, humanoid form", "Tongues (Su): constant", "DR 10/cold iron or good", "SR 18", "Immune to electricity/poison", "Resist acid 10, cold 10, fire 10", "Darkvision 60 ft.", "Fly 50 ft." },
+            SpecialAbilities = new List<string> { "Energy Drain (Su): kiss, 1 negative level, Will DC 21 to resist", MonsterSpellLikeData.Text("succubus"), "Change Shape (Su): any Small or Medium humanoid", "Tongues (Su): constant", "DR 10/cold iron or good", "SR 18", "Immune to electricity/poison", "Resist acid 10, cold 10, fire 10", "Darkvision 60 ft.", "Fly 50 ft." },
+            // The MM's spell-like abilities as data (MonsterSpellLikeData; batch 16 step 17), printed by the line above.
+            SpellLikeAbilities = MonsterSpellLikeData.For("succubus"),
             AIProfileArchetype = NPCAIProfileArchetype.Spellcaster,
             SpriteColor = new Color(0.6f, 0.3f, 0.4f, 1f),
             PanelColor = new Color(0.25f, 0.08f, 0.12f, 0.85f),
@@ -668,7 +670,9 @@ public static partial class NPCDatabase
             NaturalAttacks = new List<NaturalAttackDefinition>(),
             CreatureTags = new List<string> { "Humanoid", "Gnome", "Svirfneblin", "MM35" },
             Feats = new List<string> { "Toughness" },
-            SpecialAbilities = new List<string> { "Darkvision 120 ft.", "SR 12", "Nondetection (constant)", "Stonecunning", "+2 saves vs. illusions", "Blindsight 60 ft. (via exceptional hearing)", "Blur (Sp) 1/day", "Disguise Self (Sp) 1/day" },
+            SpecialAbilities = new List<string> { "Darkvision 120 ft.", "SR 12", "Nondetection (constant)", "Stonecunning", "+2 saves vs. illusions", "Blindsight 60 ft. (via exceptional hearing)", MonsterSpellLikeData.Text("svirfneblin") },
+            // The MM's spell-like abilities as data (MonsterSpellLikeData; batch 16 step 17), printed by the line above.
+            SpellLikeAbilities = MonsterSpellLikeData.For("svirfneblin"),
             EquipmentIds = new List<EquipmentSlotPair>
             {
                 new EquipmentSlotPair("heavy_pick", EquipSlot.MainHand),

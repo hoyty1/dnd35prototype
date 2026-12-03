@@ -675,6 +675,15 @@ public class SpellData
     public CastSource AiSpellLikeSource;
 
     /// <summary>
+    /// True on a spell-like use's clone (SpellLikeAbilityRules.BuildSpell) when its user is telepathic (batch 16 step 17):
+    /// its language-dependent effect needs no sound, so deafness and Silence do not stop it, though the listener still
+    /// needs a language (LanguageDependentRules.SpellProblem; delegated RAW reading 2026-12-02, MM p.187). Never set on a
+    /// database template; <see cref="Clone"/> keeps it, because a clone of that use is still that use.
+    /// </summary>
+    [NonSerialized]
+    public bool SpellLikeTelepathic;
+
+    /// <summary>
     /// The duration line is "Instantaneous/..." with a timed part after the instantaneous effect (Death Knell, PHB p.217:
     /// Instantaneous/10 minutes per HD of subject): Extend Spell doubles that timed part (SpellDurationRules.IsExtendable;
     /// delegated RAW reading 2026-10-14).

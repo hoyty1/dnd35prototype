@@ -420,7 +420,9 @@ public static partial class NPCDatabase
             },
             CreatureTags = new List<string> { "Outsider", "Chaotic", "Evil", "Extraplanar", "Tanarri", "Telepathy100", "Darkvision60", "MM35" },
             Feats = new List<string> { "Cleave", "Improved Initiative", "Multiattack", "Power Attack" },
-            SpecialAbilities = new List<string> { "Protective Slime (Su): 1d8 acid to melee attackers/weapons", "Sneak Attack +2d6", "DR 10/cold iron or good", "SR 14", "Immune to electricity/poison", "Resist acid 10, cold 10, fire 10", "Darkness (Sp): at will", "Dispel Magic (Sp): at will", "See Invisibility (Sp): at will", "Greater Teleport (Sp): at will, self + 50 lb.", "Telepathy 100 ft.", "Darkvision 60 ft." },
+            SpecialAbilities = new List<string> { "Protective Slime (Su): 1d8 acid to melee attackers/weapons", "Sneak Attack +2d6", "DR 10/cold iron or good", "SR 14", "Immune to electricity/poison", "Resist acid 10, cold 10, fire 10", MonsterSpellLikeData.Text("babau"), "Telepathy 100 ft.", "Darkvision 60 ft." },
+            // The MM's spell-like abilities as data (MonsterSpellLikeData; batch 16 step 17), printed by the line above.
+            SpellLikeAbilities = MonsterSpellLikeData.For("babau"),
             AIProfileArchetype = NPCAIProfileArchetype.Humanoid,
             SpriteColor = new Color(0.35f, 0.25f, 0.3f, 1f),
             PanelColor = new Color(0.12f, 0.06f, 0.08f, 0.85f),
@@ -459,7 +461,9 @@ public static partial class NPCDatabase
             },
             CreatureTags = new List<string> { "Outsider", "Evil", "Lawful", "Extraplanar", "Shapechanger", "Darkvision60", "MM35" },
             Feats = new List<string> { "Combat Reflexes", "Improved Initiative" },
-            SpecialAbilities = new List<string> { "Feed (Su): devour corpse of HD 0-3 creature, gains growth", "Change Shape (Su): goblin or wolf form", "DR 5/magic", "Blink (Sp): at will", "Levitate (Sp): at will", "Misdirection (Sp): at will", "Charm Monster (Sp): 1/day, DC 16", "Crushing Despair (Sp): 1/day, DC 16", "Dimension Door (Sp): 1/day", "Scent", "Darkvision 60 ft." },
+            SpecialAbilities = new List<string> { "Feed (Su): devour corpse of HD 0-3 creature, gains growth", "Change Shape (Su): goblin or wolf form", "DR 5/magic", MonsterSpellLikeData.Text("barghest"), "Scent", "Darkvision 60 ft." },
+            // The MM's spell-like abilities as data (MonsterSpellLikeData; batch 16 step 17), printed by the line above.
+            SpellLikeAbilities = MonsterSpellLikeData.For("barghest"),
             AIProfileArchetype = NPCAIProfileArchetype.Humanoid,
             SpriteColor = new Color(0.35f, 0.3f, 0.25f, 1f),
             PanelColor = new Color(0.1f, 0.08f, 0.06f, 0.85f),
@@ -837,7 +841,9 @@ public static partial class NPCDatabase
             },
             CreatureTags = new List<string> { "Outsider", "Evil", "Lawful", "Extraplanar", "Shapechanger", "Darkvision60", "MM35" },
             Feats = new List<string> { "Combat Casting", "Combat Reflexes", "Improved Initiative" },
-            SpecialAbilities = new List<string> { "Feed (Su): as barghest but HD 0-8", "Change Shape (Su): goblin or dire wolf form", "DR 10/magic", "Blink/Levitate/Misdirection (Sp): at will", "Charm Monster (Sp): at will, DC 18", "Crushing Despair (Sp): at will, DC 18", "Dimension Door (Sp): at will", "Mass Bull's Strength (Sp): 1/day", "Mass Enlarge (Sp): 1/day", "Scent", "Darkvision 60 ft." },
+            SpecialAbilities = new List<string> { "Feed (Su): as barghest but HD 0-8", "Change Shape (Su): goblin or dire wolf form", "DR 10/magic", MonsterSpellLikeData.Text("greater_barghest"), "Scent", "Darkvision 60 ft." },
+            // The MM's spell-like abilities as data (MonsterSpellLikeData; batch 16 step 17), printed by the line above.
+            SpellLikeAbilities = MonsterSpellLikeData.For("greater_barghest"),
             AIProfileArchetype = NPCAIProfileArchetype.Brute,
             SpriteColor = new Color(0.3f, 0.25f, 0.2f, 1f),
             PanelColor = new Color(0.08f, 0.06f, 0.04f, 0.85f),

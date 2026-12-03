@@ -513,7 +513,9 @@ public static partial class NPCDatabase
             },
             CreatureTags = new List<string> { "Outsider", "Fire", "Extraplanar", "Telepathy100", "Darkvision60", "MM35" },
             Feats = new List<string> { "Combat Casting", "Combat Reflexes", "Dodge", "Improved Initiative", "Quicken Spell-Like Ability" },
-            SpecialAbilities = new List<string> { "Heat (Ex): +1d6 fire on melee attacks", "Change Size (Sp): 2/day, reduce/enlarge", "Gaseous Form (Sp): at will", "Invisibility (Sp): at will", "Permanent Image (Sp): at will, DC 17", "Polymorph (Sp): 3/day, self, up to 1 hr", "Scorching Ray (Sp): 3/day", "Wall of Fire (Sp): 1/day, DC 16", "Grant up to 3 Wishes (Sp): to non-genies, 1/day", "Plane Shift (Sp): at will", "Immune to fire", "Vulnerable to cold", "Telepathy 100 ft.", "Darkvision 60 ft." },
+            SpecialAbilities = new List<string> { "Heat (Ex): +1d6 fire on melee attacks", MonsterSpellLikeData.Text("efreeti"), "Change Shape (Su): any Small, Medium or Large humanoid or giant", "Immune to fire", "Vulnerable to cold", "Telepathy 100 ft.", "Darkvision 60 ft." },
+            // The MM's spell-like abilities as data (MonsterSpellLikeData; batch 16 step 17), printed by the line above.
+            SpellLikeAbilities = MonsterSpellLikeData.For("efreeti"),
             AIProfileArchetype = NPCAIProfileArchetype.Spellcaster,
             SpriteColor = new Color(0.8f, 0.45f, 0.2f, 1f),
             PanelColor = new Color(0.3f, 0.15f, 0.05f, 0.85f),
@@ -594,7 +596,9 @@ public static partial class NPCDatabase
             NaturalAttacks = new List<NaturalAttackDefinition>(),
             CreatureTags = new List<string> { "Outsider", "Evil", "Lawful", "Extraplanar", "Baatezu", "Darkvision60", "MM35" },
             Feats = new List<string> { "Dodge", "Mobility", "Point Blank Shot", "Rapid Shot", "Shot on the Run" },
-            SpecialAbilities = new List<string> { "True Seeing (Su): constant", "Charm Monster (Sp): at will, DC 19", "Minor Image (Sp): at will", "Unholy Blight (Sp): at will, DC 19", "Teleport Greater (Sp): at will, self + 50 lb.", "DR 5/good", "SR 20", "Immune to fire/poison", "Resist acid 10, cold 10", "See in Darkness (Su)", "Telepathy 100 ft.", "Fly 50 ft. (good)" },
+            SpecialAbilities = new List<string> { "True Seeing (Su): constant", MonsterSpellLikeData.Text("erinyes"), "DR 5/good", "SR 20", "Immune to fire/poison", "Resist acid 10, cold 10", "See in Darkness (Su)", "Telepathy 100 ft.", "Fly 50 ft. (good)" },
+            // The MM's spell-like abilities as data (MonsterSpellLikeData; batch 16 step 17), printed by the line above.
+            SpellLikeAbilities = MonsterSpellLikeData.For("erinyes"),
             EquipmentIds = new List<EquipmentSlotPair>
             {
                 new EquipmentSlotPair("longsword", EquipSlot.MainHand),

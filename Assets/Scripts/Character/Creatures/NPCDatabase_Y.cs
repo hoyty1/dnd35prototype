@@ -104,7 +104,9 @@ public static partial class NPCDatabase
             },
             CreatureTags = new List<string> { "Monstrous Humanoid", "Reptilian", "Darkvision60", "MM35" },
             Feats = new List<string> { "Alertness", "Blind-Fight", "Dodge", "Expertise", "Improved Initiative" },
-            SpecialAbilities = new List<string> { "Poison (Ex): bite, DC 16 Fort, 1d6 Con/1d6 Con", "Improved Grab → Constrict 1d6+4", "SR 18", "Produce Acid (Sp): at will", "All halfblood SLAs at will", "Aversion (Sp): 1/day, DC 18 Will or shaken", "Blasphemy (Sp): 1/day", "Alternate Form: viper/hybrid", "Immune to poison", "Chameleon Power", "Detect Poison (at will)", "Darkvision 60 ft.", "Scent" },
+            SpecialAbilities = new List<string> { "Poison (Ex): bite, DC 16 Fort, 1d6 Con/1d6 Con", "Improved Grab → Constrict 1d6+4", "SR 18", MonsterSpellLikeData.Text("yuan_ti_abomination"), "Immune to poison", "Darkvision 60 ft.", "Scent" },
+            // The MM's spell-like abilities as data (MonsterSpellLikeData; batch 16 step 17), printed by the line above.
+            SpellLikeAbilities = MonsterSpellLikeData.For("yuan_ti_abomination"),
             HasScent = true,
             EquipmentIds = new List<EquipmentSlotPair>
             {
@@ -146,7 +148,9 @@ public static partial class NPCDatabase
             },
             CreatureTags = new List<string> { "Monstrous Humanoid", "Reptilian", "Darkvision60", "MM35" },
             Feats = new List<string> { "Alertness", "Blind-Fight", "Dodge", "Expertise" },
-            SpecialAbilities = new List<string> { "Poison (Ex): bite, DC 15 Fort, 1d6 Con/1d6 Con", "SR 16", "Produce Acid (Sp): at will (pureblood SLAs + more)", "Animal Trance (Sp): at will", "Entangle (Sp): at will", "Suggestion (Sp): at will, DC 14", "Darkness (Sp): 3/day", "Fear (Sp): 3/day, DC 15", "Baleful Polymorph (Sp): 1/day, DC 16", "Alternate Form: viper", "Immune to poison", "Darkvision 60 ft." },
+            SpecialAbilities = new List<string> { "Poison (Ex): bite, DC 15 Fort, 1d6 Con/1d6 Con", "SR 16", MonsterSpellLikeData.Text("yuan_ti_halfblood"), "Immune to poison", "Darkvision 60 ft." },
+            // The MM's spell-like abilities as data (MonsterSpellLikeData; batch 16 step 17), printed by the line above.
+            SpellLikeAbilities = MonsterSpellLikeData.For("yuan_ti_halfblood"),
             EquipmentIds = new List<EquipmentSlotPair>
             {
                 new EquipmentSlotPair("scimitar", EquipSlot.MainHand),
@@ -184,7 +188,9 @@ public static partial class NPCDatabase
             NaturalAttacks = new List<NaturalAttackDefinition>(),
             CreatureTags = new List<string> { "Monstrous Humanoid", "Reptilian", "Darkvision60", "MM35" },
             Feats = new List<string> { "Alertness", "Blind-Fight" },
-            SpecialAbilities = new List<string> { "SR 14", "Detect Poison (Sp): at will", "Animal Trance (Sp): 1/day, DC 13", "Entangle (Sp): 1/day, DC 13", "Suggestion (Sp): 1/day, DC 14", "Cause Fear (Sp): 1/day, DC 12", "Alternate Form: viper", "Immune to poison", "Chameleon Power: +8 Hide", "Darkvision 60 ft." },
+            SpecialAbilities = new List<string> { "SR 14", MonsterSpellLikeData.Text("yuan_ti_pureblood"), "Immune to poison", "Chameleon Power: +8 Hide", "Darkvision 60 ft." },
+            // The MM's spell-like abilities as data (MonsterSpellLikeData; batch 16 step 17), printed by the line above.
+            SpellLikeAbilities = MonsterSpellLikeData.For("yuan_ti_pureblood"),
             EquipmentIds = new List<EquipmentSlotPair>
             {
                 new EquipmentSlotPair("scimitar", EquipSlot.MainHand),

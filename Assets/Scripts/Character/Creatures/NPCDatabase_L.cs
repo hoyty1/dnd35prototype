@@ -67,10 +67,10 @@ public static partial class NPCDatabase
             SpecialAbilities = new List<string>
             {
                 "Light rays (2 ranged touch +1, 1d6 each, 30 ft.)",
-                "Aura of Menace (Will DC 13 or -2 attacks/AC/saves for 24 hrs)",
+                "Aura of Menace (Will DC 12 or -2 attacks/AC/saves for 24 hrs; MM p.16)",
                 "Magic Circle Against Evil (continuous)",
                 "Teleport (at will, self + 50 lbs)",
-                "Spell-like: Aid (at will)",
+                MonsterSpellLikeData.Text("lantern_archon"),
                 "DR 10/evil",
                 "SR 12",
                 "Immunity to electricity and petrification",
@@ -81,6 +81,8 @@ public static partial class NPCDatabase
                 "Tongues (continuous)",
                 "Alignment: Lawful Good"
             },
+            // The MM's spell-like abilities as data (MonsterSpellLikeData; batch 16 step 17), printed in the list above.
+            SpellLikeAbilities = MonsterSpellLikeData.For("lantern_archon"),
             AIBehavior = NPCAIBehavior.RangedKiter,
             AIProfileArchetype = NPCAIProfileArchetype.Ranged,
             SpriteColor = new Color(1f, 0.98f, 0.7f, 1f),

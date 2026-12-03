@@ -37,7 +37,9 @@ public static partial class NPCDatabase
             NaturalAttacks = new List<NaturalAttackDefinition>(),
             CreatureTags = new List<string> { "Outsider", "Native", "Telepathy100", "Darkvision60", "MM35" },
             Feats = new List<string> { "Dodge", "Improved Initiative", "Mobility" },
-            SpecialAbilities = new List<string> { "Elemental Endurance (Ex): survive on Elemental Planes", "Change Size (Sp): 2/day, enlarge/reduce", "Invisibility (Sp): 3/day", "Speak with Animals (Sp): 3/day", "Create Food and Water (Sp): 1/day", "Ethereal Jaunt (Sp): 1/day", "Resist fire 10", "Telepathy 100 ft.", "Plane Shift (Sp): at will", "Darkvision 60 ft." },
+            SpecialAbilities = new List<string> { "Elemental Endurance (Ex): survive on Elemental Planes", MonsterSpellLikeData.Text("janni"), "Resist fire 10", "Telepathy 100 ft.", "Darkvision 60 ft." },
+            // The MM's spell-like abilities as data (MonsterSpellLikeData; batch 16 step 17), printed by the line above.
+            SpellLikeAbilities = MonsterSpellLikeData.For("janni"),
             EquipmentIds = new List<EquipmentSlotPair>
             {
                 new EquipmentSlotPair("scimitar", EquipSlot.MainHand),

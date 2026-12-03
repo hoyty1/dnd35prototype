@@ -283,8 +283,9 @@ Assets/Scripts/
     Controller/ (2)      CharacterController (16,387 lines, not partial), CharacterEquipment
     Stats/ (11)          CharacterStats, Alignment, HPState, conditions/tags
     Classes/ (10) + Bard, Druid, NPC, Paladin, Ranger, Shared   class definitions
-    Creatures/ (36)      NPCDatabase + NPCDatabase_* partials (letters plus Dragons, Lycanthropes,
-                         Skeletons, Zombies) and a few creature-data helpers
+    Creatures/ (37)      NPCDatabase + NPCDatabase_* partials (letters plus Dragons, Lycanthropes,
+                         Skeletons, Zombies) and a few creature-data helpers; SpellLike/ (3): SpellLikeAbility,
+                         SpellLikeAbilityRules (batch 16 step 15), MonsterSpellLikeData (the MM lists, step 17)
     Templates/ (14)      creature templates (skeleton, zombie, lycanthrope, NPC templates)
     CreatureClass/ (5), Familiar/ (1), Feats/ (3), Progression/ (3), Races/ (3),
     Religion/ (4), Skills/ (2), Specialization/ (1)

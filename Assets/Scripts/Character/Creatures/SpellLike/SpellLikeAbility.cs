@@ -31,6 +31,12 @@ public sealed class SpellLikeAbility
     /// <summary>The Charisma score the ability needs (the gnome's 10, PHB p.17); 0 = none.</summary>
     public int MinCharisma;
 
+    /// <summary>
+    /// A racial modifier the entry adds to the ability's save DC (the svirfneblin's +4, MM p.132); 0 for most. Added to the
+    /// MM p.315 DC by <see cref="SpellLikeAbilityRules.BuildSpell"/> (batch 16 step 17).
+    /// </summary>
+    public int DcBonus;
+
     /// <summary>A free note from the entry (e.g. "burrowing mammals only").</summary>
     public string Notes;
 

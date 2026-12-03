@@ -1137,7 +1137,9 @@ public static partial class NPCDatabase
             },
             CreatureTags = new List<string> { "Monstrous Humanoid", "MM35" },
             Feats = new List<string> { "Alertness", "Blind-Fight", "Combat Casting", "Great Fortitude" },
-            SpecialAbilities = new List<string> { "Spell-Like Abilities: at will—dancing lights, disguise self, ghost sound, invisibility, pass without trace, tongues, water breathing", "Weakness (Su): 30 ft ray, DC 16 Fort or 2d4 Str damage", "Mimicry (Ex): imitate animal sounds or humanoid voices", "Darkvision 90 ft.", "SR 18" },
+            SpecialAbilities = new List<string> { MonsterSpellLikeData.Text("green_hag"), "Weakness (Su): 30 ft ray, DC 16 Fort or 2d4 Str damage", "Mimicry (Ex): imitate animal sounds or humanoid voices", "Darkvision 90 ft.", "SR 18" },
+            // The MM's spell-like abilities as data (MonsterSpellLikeData; batch 16 step 17), printed by the line above.
+            SpellLikeAbilities = MonsterSpellLikeData.For("green_hag"),
             AIProfileArchetype = NPCAIProfileArchetype.Humanoid,
             SpriteColor = new Color(0.35f, 0.55f, 0.3f, 1f),
             PanelColor = new Color(0.1f, 0.22f, 0.08f, 0.85f),

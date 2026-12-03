@@ -664,7 +664,8 @@ public static class RaceDatabase
         svirf.DodgeACBonusAllCreatures = 4;
         svirf.RacialSkillBonuses["Hide"] = 2; // +4 underground; the grid has no underground flag
         svirf.FavoredClass = "Rogue";
-        // MM p.132: the svirfneblin's spell-like abilities replace the rock gnome's (its own come with batch 16 step 17).
+        // MM p.132: the svirfneblin's spell-like abilities replace the rock gnome's; its own come from the NPC entry
+        // (MonsterSpellLikeData, batch 16 step 17), like every monster subrace's.
         svirf.SpellLikeAbilities = new List<SpellLikeAbility>();
         _races["svirfneblin"] = svirf;
     }

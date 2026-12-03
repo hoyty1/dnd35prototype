@@ -108,8 +108,9 @@ public class DragonAgeStats
     // Per-age sorcerer spells known (populated from DragonData templates)
     public List<string> SorcererSpellIds;
 
-    // Per-age spell-like abilities (populated from DragonData templates)
-    public List<string> SpellLikeAbilityIds;
+    // Per-age spell-like abilities with their uses and caster level (MonsterSpellLikeData.ForDragon, MM p.68-91;
+    // populated by DragonData.PopulateSpellcastingData; batch 16 step 17, CRE-015)
+    public List<SpellLikeAbility> SpellLikeAbilities;
 
     // Natural attack damage dice by attack type
     public int BiteDamageDice;     // e.g., 6 for 1d6, 8 for 1d8
@@ -148,9 +149,6 @@ public class DragonTypeTemplate
 
     // Sorcerer spells known (by caster level tier)
     public List<string> SorcererSpellIds;
-
-    // Spell-like abilities (by age)
-    public List<string> SpellLikeAbilityIds;
 
     // Visual colors
     public Color SpriteColor;
@@ -435,7 +433,6 @@ public static class DragonData
             SecondaryBreath = SecondaryBreathType.None,
             ElementImmunity = DamageType.Fire,
             SorcererSpellIds = new List<string>(),
-            SpellLikeAbilityIds = new List<string>(),
             SpriteColor = new Color(0.85f, 0.15f, 0.08f, 1f),
             PanelColor = new Color(0.35f, 0.05f, 0.02f, 0.85f),
             NameColor = new Color(1f, 0.45f, 0.3f),
@@ -525,7 +522,6 @@ public static class DragonData
             SecondaryBreath = SecondaryBreathType.None,
             ElementImmunity = DamageType.Electricity,
             SorcererSpellIds = new List<string> { "mage_armor", "shield" },
-            SpellLikeAbilityIds = new List<string>(),
             SpriteColor = new Color(0.2f, 0.35f, 0.85f, 1f),
             PanelColor = new Color(0.05f, 0.1f, 0.35f, 0.85f),
             NameColor = new Color(0.5f, 0.7f, 1f),
@@ -615,7 +611,6 @@ public static class DragonData
             SecondaryBreath = SecondaryBreathType.None,
             ElementImmunity = DamageType.Acid,
             SorcererSpellIds = new List<string>(),
-            SpellLikeAbilityIds = new List<string>(),
             SpriteColor = new Color(0.15f, 0.65f, 0.2f, 1f),
             PanelColor = new Color(0.04f, 0.25f, 0.06f, 0.85f),
             NameColor = new Color(0.5f, 1f, 0.55f),
@@ -702,7 +697,6 @@ public static class DragonData
             SecondaryBreath = SecondaryBreathType.None,
             ElementImmunity = DamageType.Acid,
             SorcererSpellIds = new List<string>(),
-            SpellLikeAbilityIds = new List<string>(),
             SpriteColor = new Color(0.15f, 0.12f, 0.18f, 1f),
             PanelColor = new Color(0.08f, 0.06f, 0.1f, 0.85f),
             NameColor = new Color(0.6f, 0.55f, 0.7f),
@@ -788,7 +782,6 @@ public static class DragonData
             SecondaryBreath = SecondaryBreathType.None,
             ElementImmunity = DamageType.Cold,
             SorcererSpellIds = new List<string>(),
-            SpellLikeAbilityIds = new List<string>(),
             SpriteColor = new Color(0.92f, 0.95f, 0.98f, 1f),
             PanelColor = new Color(0.3f, 0.33f, 0.38f, 0.85f),
             NameColor = new Color(0.85f, 0.9f, 1f),
@@ -877,7 +870,6 @@ public static class DragonData
             SecondaryBreath = SecondaryBreathType.WeakeningGas,
             ElementImmunity = DamageType.Fire,
             SorcererSpellIds = new List<string>(),
-            SpellLikeAbilityIds = new List<string>(),
             SpriteColor = new Color(0.95f, 0.82f, 0.2f, 1f),
             PanelColor = new Color(0.4f, 0.32f, 0.05f, 0.85f),
             NameColor = new Color(1f, 0.95f, 0.5f),
@@ -973,7 +965,6 @@ public static class DragonData
             SecondaryBreath = SecondaryBreathType.ParalysisGas,
             ElementImmunity = DamageType.Cold,
             SorcererSpellIds = new List<string> { "mage_armor", "shield" },
-            SpellLikeAbilityIds = new List<string>(),
             SpriteColor = new Color(0.78f, 0.82f, 0.9f, 1f),
             PanelColor = new Color(0.25f, 0.28f, 0.35f, 0.85f),
             NameColor = new Color(0.9f, 0.92f, 1f),
@@ -1069,7 +1060,6 @@ public static class DragonData
             SecondaryBreath = SecondaryBreathType.RepulsionGas,
             ElementImmunity = DamageType.Electricity,
             SorcererSpellIds = new List<string>(),
-            SpellLikeAbilityIds = new List<string>(),
             SpriteColor = new Color(0.72f, 0.55f, 0.3f, 1f),
             PanelColor = new Color(0.3f, 0.2f, 0.1f, 0.85f),
             NameColor = new Color(0.9f, 0.78f, 0.5f),
@@ -1165,7 +1155,6 @@ public static class DragonData
             SecondaryBreath = SecondaryBreathType.SlowGas,
             ElementImmunity = DamageType.Acid,
             SorcererSpellIds = new List<string>(),
-            SpellLikeAbilityIds = new List<string>(),
             SpriteColor = new Color(0.72f, 0.45f, 0.2f, 1f),
             PanelColor = new Color(0.3f, 0.18f, 0.08f, 0.85f),
             NameColor = new Color(0.9f, 0.7f, 0.4f),
@@ -1259,7 +1248,6 @@ public static class DragonData
             SecondaryBreath = SecondaryBreathType.SleepGas,
             ElementImmunity = DamageType.Fire,
             SorcererSpellIds = new List<string>(),
-            SpellLikeAbilityIds = new List<string>(),
             SpriteColor = new Color(0.82f, 0.72f, 0.35f, 1f),
             PanelColor = new Color(0.35f, 0.28f, 0.1f, 0.85f),
             NameColor = new Color(0.95f, 0.88f, 0.5f),
@@ -1348,7 +1336,7 @@ public static class DragonData
     // ================================================================
 
     /// <summary>
-    /// Post-initialization: populate per-age SorcererSpellIds and SpellLikeAbilityIds
+    /// Post-initialization: populate per-age SorcererSpellIds and SpellLikeAbilities
     /// for all dragon templates based on their SorcererCasterLevel.
     /// Called at the end of EnsureInitialized().
     /// </summary>
@@ -1357,8 +1345,6 @@ public static class DragonData
         foreach (var kvp in _templates)
         {
             DragonTypeTemplate template = kvp.Value;
-            Dictionary<DragonAgeCategory, List<string>> slasByAge = GetSpellLikeAbilitiesByAge(template.Type);
-
             foreach (var ageKvp in template.AgeStats)
             {
                 DragonAgeCategory age = ageKvp.Key;
@@ -1367,8 +1353,8 @@ public static class DragonData
                 // Assign sorcerer spells based on caster level
                 stats.SorcererSpellIds = GetSpellsForCasterLevel(template.Type, stats.SorcererCasterLevel);
 
-                // Assign spell-like abilities for this age
-                stats.SpellLikeAbilityIds = slasByAge.ContainsKey(age) ? slasByAge[age] : new List<string>();
+                // The age's spell-like abilities with uses and caster level (MM p.68-91; batch 16 step 17, CRE-015)
+                stats.SpellLikeAbilities = MonsterSpellLikeData.ForDragon(template.Type, age, stats.SorcererCasterLevel);
             }
         }
     }
@@ -1390,85 +1376,5 @@ public static class DragonData
         return NpcSpellLoadoutBuilder.InnateKnownSpells(NpcSpellLoadouts.DragonSampleFor(type), casterLevel);
     }
 
-    /// <summary>
-    /// Returns spell-like abilities for each dragon type, organized by the age at which they become available.
-    /// SLAs gained at a given age persist through all later ages.
-    /// Uses cumulative lists: each age includes all SLAs from earlier ages plus new ones.
-    /// </summary>
-    private static Dictionary<DragonAgeCategory, List<string>> GetSpellLikeAbilitiesByAge(DragonType type)
-    {
-        var result = new Dictionary<DragonAgeCategory, List<string>>();
-
-        switch (type)
-        {
-            case DragonType.Red:
-                // Juvenile+: Locate Object
-                result[DragonAgeCategory.Juvenile] = new List<string> { "locate_object" };
-                result[DragonAgeCategory.YoungAdult] = new List<string> { "locate_object" };
-                result[DragonAgeCategory.Adult] = new List<string> { "locate_object" };
-                break;
-
-            case DragonType.Blue:
-                // All ages: Create/Destroy Water; Adult+: Ventriloquism
-                result[DragonAgeCategory.Wyrmling] = new List<string> { "create_water" };
-                result[DragonAgeCategory.VeryYoung] = new List<string> { "create_water" };
-                result[DragonAgeCategory.Young] = new List<string> { "create_water" };
-                result[DragonAgeCategory.Juvenile] = new List<string> { "create_water" };
-                result[DragonAgeCategory.YoungAdult] = new List<string> { "create_water" };
-                result[DragonAgeCategory.Adult] = new List<string> { "create_water", "ventriloquism" };
-                break;
-
-            case DragonType.Green:
-                // Adult+: Suggestion
-                result[DragonAgeCategory.Adult] = new List<string> { "charm_person" }; // Suggestion approximated
-                break;
-
-            case DragonType.Black:
-                // Juvenile+: Darkness; Adult+: Corrupt Water (approximated as create_water)
-                result[DragonAgeCategory.Juvenile] = new List<string> { "darkness" };
-                result[DragonAgeCategory.YoungAdult] = new List<string> { "darkness" };
-                result[DragonAgeCategory.Adult] = new List<string> { "darkness", "create_water" };
-                break;
-
-            case DragonType.White:
-                // Juvenile+: Fog Cloud; Adult+: Gust of Wind
-                result[DragonAgeCategory.Juvenile] = new List<string> { "fog_cloud" };
-                result[DragonAgeCategory.YoungAdult] = new List<string> { "fog_cloud" };
-                result[DragonAgeCategory.Adult] = new List<string> { "fog_cloud", "gust_of_wind" };
-                break;
-
-            case DragonType.Gold:
-                // Juvenile+: Bless
-                result[DragonAgeCategory.Juvenile] = new List<string> { "bless" };
-                result[DragonAgeCategory.YoungAdult] = new List<string> { "bless" };
-                result[DragonAgeCategory.Adult] = new List<string> { "bless" };
-                break;
-
-            case DragonType.Silver:
-                // Juvenile+: Feather Fall; Adult+: Fog Cloud
-                result[DragonAgeCategory.Juvenile] = new List<string> { "feather_fall" };
-                result[DragonAgeCategory.YoungAdult] = new List<string> { "feather_fall" };
-                result[DragonAgeCategory.Adult] = new List<string> { "feather_fall", "fog_cloud" };
-                break;
-
-            case DragonType.Bronze:
-                // Adult+: Create Food and Water (approximated), Fog Cloud
-                result[DragonAgeCategory.Adult] = new List<string> { "fog_cloud" };
-                break;
-
-            case DragonType.Copper:
-                // Adult+: Stone Shape (not in spell DB, skip)
-                break;
-
-            case DragonType.Brass:
-                // Juvenile+: Endure Elements; Adult+: Suggestion (approximated as charm_person)
-                result[DragonAgeCategory.Juvenile] = new List<string> { "endure_elements" };
-                result[DragonAgeCategory.YoungAdult] = new List<string> { "endure_elements" };
-                result[DragonAgeCategory.Adult] = new List<string> { "endure_elements", "charm_person" };
-                break;
-        }
-
-        return result;
-    }
 
 }

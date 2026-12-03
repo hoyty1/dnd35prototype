@@ -2715,6 +2715,17 @@
       "flakyFailures": 0,
       "knownFailures": [],
       "notes": "Batch 16 step 15 (b16-spell-like-core, added 2026-12-03; SPL-114, SPL-319 narrowed): the spell-like ability core (SpellLikeAbility, SpellLikeAbilityState, SpellLikeAbilityRules, CastSourceKind.SpellLike). Edit and Play: the state (grant as a copy, uses, spend, the cancel snapshot, refund capped, at will, the rest reset DR1, removal by source, clear), the gnome's three PHB p.17 abilities (1/day, caster level 1, Charisma 10; speak with animals left out, DR4, SPL-363), RaceData.Clone and NPCDefinition.Clone copying the lists, the svirfneblin without the gnome's list, the source rules (no components, concentration ends, DR2 no metamagic, Clone dropping the AI tag). Play (a scene GameManager): a Cha 12 gnome fighter granted its list at Init, a Cha 8 gnome and a human with none usable, the catalog's cast entry, the DC 11 preset on a clone, caster level 1, the UI and AI requests, silence, deafness and arcane failure not applying, no counterspell, the spend and the refusal, the rest, the slot reuse (CRE-046), a fixture's Hit Dice and stated caster levels and its missing-spell entry left out. 55/55 in the Play pass 20261203T094102Z-play. The step 15 review added the spell-like level on the clone (hold person 3 for a cleric 5: defensive DC 18, grappled DC 23, the entangled level 3 in an open SLA cast and 2 in the cleric's own), the dice fixed at the stated caster level (burning hands 5d4 for 1 HD), a worn item's caster level bonus on a stated and a Hit Dice level, a held spell-like charge's delivery at the ability's caster level (UI and AI builders), the grapple and pin rule not refusing an SLA, the skeleton and zombie templates dropping the list, and the spawn grant of an NPC entry's list: 71/71 in 20261203T102615Z-play."
+    },
+    {
+      "type": "Tests.Magic.SpellLikeDataTests",
+      "needs": "play",
+      "skip": "",
+      "expectThrow": "",
+      "passed": 52,
+      "failed": 0,
+      "flakyFailures": 0,
+      "knownFailures": [],
+      "notes": "Batch 16 step 17 (2026-12-03): every in-scope creature's MM spell-like list (MonsterSpellLikeData), the left-out missing spells (SPL-365), the printed text, the dragons by age, the PHB p.286 summon refusal; Play adds the barghest spawn from the template and the slot reset (48 in edit mode with all=true)."
     }
   ]
 }

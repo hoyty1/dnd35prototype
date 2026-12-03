@@ -89,7 +89,7 @@ public static partial class NPCDatabase
     private static NPCDefinition MephitBase(string id, string name,
         int str, int dex, int con, int wis, int intel, int cha,
         int naturalArmor, int speed, int flySpeedFeet, FlyManeuverability flyManeuverability,
-        string spellLikeDesc, string fastHealingDesc,
+        string fastHealingDesc,
         List<DamageType> immunities, CreatureImmunities creatureImmunities,
         List<DamageResistanceEntry> resistances,
         List<string> subTypeTags, List<string> extraAbilities,
@@ -103,9 +103,8 @@ public static partial class NPCDatabase
         var abilities = new List<string>
         {
             MephitBreathText(breath),
-            spellLikeDesc,
+            MonsterSpellLikeData.Text(id), // the MM's list, printed from its data (batch 16 step 17); it names summon mephit
             fastHealingDesc,
-            "Summon Mephit (1/day, 25% chance, summons 1 mephit of same type)",
             "Darkvision 60 ft.",
             "DR 5/magic",
             "Alignment: True Neutral"
@@ -153,6 +152,8 @@ public static partial class NPCDatabase
                 ? new List<string> { "Power Attack", "Toughness" }
                 : new List<string> { "Dodge", "Improved Initiative" },
             SpecialAbilities = abilities,
+            // The MM's spell-like abilities as data (MonsterSpellLikeData; batch 16 step 17, CRE-017's spell-like half).
+            SpellLikeAbilities = MonsterSpellLikeData.For(id),
             AIProfileArchetype = NPCAIProfileArchetype.Animal,
             SpriteColor = spriteColor,
             PanelColor = panelColor,
@@ -221,7 +222,6 @@ public static partial class NPCDatabase
             "air_mephit", "Air Mephit",
             str: 10, dex: 17, con: 10, wis: 11, intel: 6, cha: 15,
             naturalArmor: 4, speed: 6, flySpeedFeet: 60, flyManeuverability: FlyManeuverability.Perfect, // MM p.181: 30 ft., fly 60 ft. (perfect)
-            spellLikeDesc: "Spell-like: Blur 1/hr (self), Gust of Wind 1/day (DC 14)",
             fastHealingDesc: "Fast Healing 2 (in moving air/windy conditions)",
             immunities: null,
             creatureImmunities: null,
@@ -241,7 +241,6 @@ public static partial class NPCDatabase
             "dust_mephit", "Dust Mephit",
             str: 10, dex: 17, con: 10, wis: 11, intel: 6, cha: 15,
             naturalArmor: 4, speed: 6, flySpeedFeet: 50, flyManeuverability: FlyManeuverability.Perfect, // MM p.181: 30 ft., fly 50 ft. (perfect)
-            spellLikeDesc: "Spell-like: Blur 1/hr (self), Wind Wall 1/day",
             fastHealingDesc: "Fast Healing 2 (in arid/dusty environment)",
             immunities: null,
             creatureImmunities: null,
@@ -261,13 +260,12 @@ public static partial class NPCDatabase
             "earth_mephit", "Earth Mephit",
             str: 17, dex: 8, con: 13, wis: 11, intel: 6, cha: 15,
             naturalArmor: 7, speed: 6, flySpeedFeet: 40, flyManeuverability: FlyManeuverability.Average, // MM p.182: 30 ft., fly 40 ft. (average)
-            spellLikeDesc: "Spell-like: Soften Earth and Stone 1/day, Enlarge Person 1/hr (on self or ally)",
             fastHealingDesc: "Fast Healing 2 (while underground or on bare earth/stone)",
             immunities: null,
             creatureImmunities: null,
             resistances: null,
             subTypeTags: new List<string> { "Earth" },
-            extraAbilities: new List<string> { "Fly 40 ft. (average)", "Change Size (1/hr, as Enlarge Person on self)" },
+            extraAbilities: new List<string> { "Fly 40 ft. (average)" },
             spriteColor: new Color(0.58f, 0.48f, 0.32f, 1f),
             panelColor: new Color(0.22f, 0.18f, 0.1f, 0.85f),
             nameColor: new Color(0.92f, 0.84f, 0.68f),
@@ -281,7 +279,6 @@ public static partial class NPCDatabase
             "fire_mephit", "Fire Mephit",
             str: 10, dex: 13, con: 10, wis: 11, intel: 6, cha: 15,
             naturalArmor: 4, speed: 6, flySpeedFeet: 50, flyManeuverability: FlyManeuverability.Average, // MM p.182: 30 ft., fly 50 ft. (average)
-            spellLikeDesc: "Spell-like: Scorching Ray 1/hr (ranged touch +3, 1d4 fire), Heat Metal 1/day (DC 14)",
             fastHealingDesc: "Fast Healing 2 (in contact with fire or in hot environment)",
             immunities: new List<DamageType> { DamageType.Fire },
             creatureImmunities: new CreatureImmunities { immuneToFire = true },
@@ -301,7 +298,6 @@ public static partial class NPCDatabase
             "ice_mephit", "Ice Mephit",
             str: 10, dex: 17, con: 10, wis: 11, intel: 6, cha: 15,
             naturalArmor: 4, speed: 6, flySpeedFeet: 50, flyManeuverability: FlyManeuverability.Perfect, // MM p.182: 30 ft., fly 50 ft. (perfect)
-            spellLikeDesc: "Spell-like: Magic Missile 1/hr (CL 3, 2 missiles), Chill Metal 1/day (DC 14)",
             fastHealingDesc: "Fast Healing 2 (in icy or cold environment)",
             immunities: new List<DamageType> { DamageType.Cold },
             creatureImmunities: new CreatureImmunities { immuneToCold = true },
@@ -321,7 +317,6 @@ public static partial class NPCDatabase
             "magma_mephit", "Magma Mephit",
             str: 17, dex: 8, con: 13, wis: 11, intel: 6, cha: 15,
             naturalArmor: 7, speed: 6, flySpeedFeet: 50, flyManeuverability: FlyManeuverability.Average, // MM p.183: 30 ft., fly 50 ft. (average)
-            spellLikeDesc: "Spell-like: Pyrotechnics 1/day (DC 14), Heat Metal 1/hr",
             fastHealingDesc: "Fast Healing 2 (in contact with magma/lava or fire)",
             immunities: new List<DamageType> { DamageType.Fire },
             creatureImmunities: new CreatureImmunities { immuneToFire = true },
@@ -341,7 +336,6 @@ public static partial class NPCDatabase
             "ooze_mephit", "Ooze Mephit",
             str: 14, dex: 10, con: 13, wis: 11, intel: 6, cha: 15,
             naturalArmor: 5, speed: 6, flySpeedFeet: 40, flyManeuverability: FlyManeuverability.Average, // MM p.183: 30 ft., fly 40 ft. (average)
-            spellLikeDesc: "Spell-like: Acid Arrow 1/day (ranged touch, 2d4 acid/round for 1 round), Stinking Cloud 1/hr (DC 15)",
             fastHealingDesc: "Fast Healing 2 (in wet/muddy/swampy environment)",
             immunities: null,
             creatureImmunities: null,
@@ -361,7 +355,6 @@ public static partial class NPCDatabase
             "salt_mephit", "Salt Mephit",
             str: 17, dex: 8, con: 13, wis: 11, intel: 6, cha: 15,
             naturalArmor: 7, speed: 6, flySpeedFeet: 40, flyManeuverability: FlyManeuverability.Average, // MM p.184: 30 ft., fly 40 ft. (average)
-            spellLikeDesc: "Spell-like: Glitterdust 1/hr (DC 14), Draw Moisture 1/day (2d8 desiccation damage, Fort DC 14 half)",
             fastHealingDesc: "Fast Healing 2 (in arid/dry environment)",
             immunities: null,
             creatureImmunities: null,
@@ -381,7 +374,6 @@ public static partial class NPCDatabase
             "steam_mephit", "Steam Mephit",
             str: 10, dex: 17, con: 10, wis: 11, intel: 6, cha: 15,
             naturalArmor: 4, speed: 6, flySpeedFeet: 50, flyManeuverability: FlyManeuverability.Average, // MM p.184: 30 ft., fly 50 ft. (average)
-            spellLikeDesc: "Spell-like: Blur 1/hr (self), Rainstorm 1/day (drench fires, create difficult terrain in 20-ft. radius)",
             fastHealingDesc: "Fast Healing 2 (in boiling water or steam)",
             immunities: new List<DamageType> { DamageType.Fire },
             creatureImmunities: new CreatureImmunities { immuneToFire = true },
@@ -401,7 +393,6 @@ public static partial class NPCDatabase
             "water_mephit", "Water Mephit",
             str: 14, dex: 10, con: 13, wis: 11, intel: 6, cha: 15,
             naturalArmor: 5, speed: 6, flySpeedFeet: 40, flyManeuverability: FlyManeuverability.Average, // MM p.185: 30 ft., fly 40 ft. (average)
-            spellLikeDesc: "Spell-like: Acid Arrow 1/hr (ranged touch, 2d4 acid), Stinking Cloud 1/day (DC 15)",
             fastHealingDesc: "Fast Healing 2 (in contact with water or in rainy conditions)",
             immunities: null,
             creatureImmunities: null,
@@ -671,7 +662,9 @@ public static partial class NPCDatabase
             },
             CreatureTags = new List<string> { "Aberration", "Telepathy100", "Darkvision60", "MM35" },
             Feats = new List<string> { "Combat Casting", "Improved Initiative", "Weapon Finesse" },
-            SpecialAbilities = new List<string> { "Mind Blast (Sp): 60 ft. cone, Will DC 17 or stunned 3d4 rounds", "Extract Brain (Ex): coup de grace on grappled target, instant death", "Improved Grab: tentacle → grapple → extract brain", "SR 25", "Telepathy 100 ft.", "Psionics: Suggestion 3/day, Charm Monster 3/day, Detect Thoughts (at will), Levitate (at will), Plane Shift (at will)" },
+            SpecialAbilities = new List<string> { "Mind Blast (Sp): 60 ft. cone, Will DC 17 or stunned 3d4 rounds", "Extract Brain (Ex): coup de grace on grappled target, instant death", "Improved Grab: tentacle → grapple → extract brain", "SR 25", "Telepathy 100 ft.", MonsterSpellLikeData.Text("mind_flayer") },
+            // The MM's spell-like abilities as data (MonsterSpellLikeData; batch 16 step 17), printed by the line above.
+            SpellLikeAbilities = MonsterSpellLikeData.For("mind_flayer"),
             AIProfileArchetype = NPCAIProfileArchetype.Spellcaster,
             SpriteColor = new Color(0.5f, 0.35f, 0.55f, 1f),
             PanelColor = new Color(0.18f, 0.1f, 0.22f, 0.85f),

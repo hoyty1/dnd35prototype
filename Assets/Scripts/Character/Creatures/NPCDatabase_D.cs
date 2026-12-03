@@ -307,7 +307,9 @@ public static partial class NPCDatabase
                 new DamageResistanceEntry { Type = DamageType.Fire, Amount = 10 }
             },
             CreatureTags = new List<string> { "Outsider", "Chaotic", "Demon", "Extraplanar", "Evil", "SummonBase" },
-            SpecialAbilities = new List<string> { "DR 5/cold iron or good", "SR 5", "Immune: electricity, poison", "Resist: acid 10, cold 10, fire 10", "Spell-like: 1/day scare (DC 12), stinking cloud (DC 13)", "Summon demon (35% chance, 1 dretch)", "Telepathy 100 ft.", "Darkvision 60 ft." },
+            SpecialAbilities = new List<string> { "DR 5/cold iron or good", "SR 5", "Immune: electricity, poison", "Resist: acid 10, cold 10, fire 10", MonsterSpellLikeData.Text("dretch"), "Summon demon (35% chance, 1 dretch)", "Telepathy 100 ft.", "Darkvision 60 ft." },
+            // The MM's spell-like abilities as data (MonsterSpellLikeData; batch 16 step 17), printed by the line above.
+            SpellLikeAbilities = MonsterSpellLikeData.For("dretch"),
             AIProfileArchetype = NPCAIProfileArchetype.Animal,
             SpriteColor = new Color(0.45f, 0.35f, 0.5f, 1f),
             PanelColor = new Color(0.18f, 0.12f, 0.22f, 0.85f),
@@ -383,7 +385,9 @@ public static partial class NPCDatabase
             NaturalAttacks = new List<NaturalAttackDefinition>(),
             CreatureTags = new List<string> { "Monstrous Humanoid", "MM35" },
             Feats = new List<string> { "Blind-Fight", "Exotic Weapon Proficiency (repeating crossbow)" },
-            SpecialAbilities = new List<string> { "Madness: immune to confusion/insanity, uses CHA for Will saves", "SR 15", "Vulnerability to sunlight (dazzled)", "Darkness (Sp) at will", "Ghost Sound (Sp) at will", "Daze (Sp) 1/day, DC 13", "Sound Burst (Sp) 1/day, DC 15", "Poison Use" },
+            SpecialAbilities = new List<string> { "Madness: immune to confusion/insanity, uses CHA for Will saves", "SR 15", "Vulnerability to sunlight (dazzled)", MonsterSpellLikeData.Text("derro"), "Poison Use" },
+            // The MM's spell-like abilities as data (MonsterSpellLikeData; batch 16 step 17), printed by the line above.
+            SpellLikeAbilities = MonsterSpellLikeData.For("derro"),
             EquipmentIds = new List<EquipmentSlotPair>
             {
                 new EquipmentSlotPair("short_sword", EquipSlot.MainHand),
@@ -562,7 +566,9 @@ public static partial class NPCDatabase
             },
             CreatureTags = new List<string> { "Outsider", "Air", "Extraplanar", "Telepathy100", "Darkvision60", "MM35" },
             Feats = new List<string> { "Combat Casting", "Combat Reflexes", "Dodge", "Improved Initiative" },
-            SpecialAbilities = new List<string> { "Air Mastery (Ex): +1 attack/damage vs airborne, -4 vs grounded", "Whirlwind (Su): 10-70 ft., 2d6+4, Ref DC 18", "Invisibility (Sp): at will, self", "Create Food/Water (Sp): 1/day", "Major Creation (Sp): 1/day", "Persistent Image (Sp): 1/day, DC 17", "Wind Walk (Sp): 1/day", "Gaseous Form (Sp): 1/day", "Plane Shift (Sp): at will", "Immune to acid", "Telepathy 100 ft.", "Darkvision 60 ft." },
+            SpecialAbilities = new List<string> { "Air Mastery (Ex): +1 attack/damage vs airborne, -4 vs grounded", "Whirlwind (Su): 10-70 ft., 2d6+4, Ref DC 18", MonsterSpellLikeData.Text("djinni"), "Immune to acid", "Telepathy 100 ft.", "Darkvision 60 ft." },
+            // The MM's spell-like abilities as data (MonsterSpellLikeData; batch 16 step 17), printed by the line above.
+            SpellLikeAbilities = MonsterSpellLikeData.For("djinni"),
             AIProfileArchetype = NPCAIProfileArchetype.Brute,
             SpriteColor = new Color(0.55f, 0.7f, 0.85f, 1f),
             PanelColor = new Color(0.15f, 0.22f, 0.32f, 0.85f),
@@ -641,7 +647,9 @@ public static partial class NPCDatabase
             },
             CreatureTags = new List<string> { "Outsider", "Chaotic", "Evil", "Extraplanar", "Tanarri", "Telepathy100", "Darkvision60", "MM35" },
             Feats = new List<string> { "Multiattack" },
-            SpecialAbilities = new List<string> { "Stinking Cloud (Sp): 1/day, DC 13 Fort", "Summon Demon: 35% chance to summon 1 dretch", "DR 5/cold iron or good", "Immune to electricity/poison", "Resist acid 10, cold 10, fire 10", "Telepathy 100 ft.", "Darkvision 60 ft." },
+            SpecialAbilities = new List<string> { MonsterSpellLikeData.Text("dretch"), "Summon Demon: 35% chance to summon 1 dretch", "DR 5/cold iron or good", "Immune to electricity/poison", "Resist acid 10, cold 10, fire 10", "Telepathy 100 ft.", "Darkvision 60 ft." },
+            // The MM's spell-like abilities as data (MonsterSpellLikeData; batch 16 step 17), printed by the line above.
+            SpellLikeAbilities = MonsterSpellLikeData.For("dretch"),
             AIProfileArchetype = NPCAIProfileArchetype.Humanoid,
             SpriteColor = new Color(0.5f, 0.35f, 0.3f, 1f),
             PanelColor = new Color(0.2f, 0.1f, 0.08f, 0.85f),
@@ -678,7 +686,9 @@ public static partial class NPCDatabase
             },
             CreatureTags = new List<string> { "Aberration", "Darkvision60", "MM35" },
             Feats = new List<string> { "Combat Casting", "Two-Weapon Fighting", "Weapon Focus (bite)" },
-            SpecialAbilities = new List<string> { "Spells: as 6th-level cleric or wizard (sorcerer)", "Poison (Ex): bite, DC 16 Fort, 1d6 Str/1d6 Str", "SR 17", "Spell-Like: Dancing Lights, Clairaudience/Clairvoyance, Darkness, Detect Good/Law/Magic, Dispel Magic, Faerie Fire, Levitate, Suggestion (1/day each)", "Darkvision 60 ft., Climb 15 ft." },
+            SpecialAbilities = new List<string> { "Spells: as 6th-level cleric or wizard (sorcerer)", "Poison (Ex): bite, DC 16 Fort, 1d6 Str/1d6 Str", "SR 17", MonsterSpellLikeData.Text("drider"), "Darkvision 60 ft., Climb 15 ft." },
+            // The MM's spell-like abilities as data (MonsterSpellLikeData; batch 16 step 17), printed by the line above.
+            SpellLikeAbilities = MonsterSpellLikeData.For("drider"),
             EquipmentIds = new List<EquipmentSlotPair>
             {
                 new EquipmentSlotPair("dagger", EquipSlot.MainHand),
@@ -724,7 +734,9 @@ public static partial class NPCDatabase
             NaturalAttacks = new List<NaturalAttackDefinition>(),
             CreatureTags = new List<string> { "Humanoid", "Elf", "Drow", "MM35" },
             Feats = new List<string> { "Weapon Focus (rapier)" },
-            SpecialAbilities = new List<string> { "Darkvision 120 ft.", "SR 12", "Light blindness", "Immune to sleep", "+2 saves vs. enchantment", "Dancing Lights (Sp) 1/day", "Darkness (Sp) 1/day", "Faerie Fire (Sp) 1/day", "Poison Use (no risk of self-poisoning)" },
+            SpecialAbilities = new List<string> { "Darkvision 120 ft.", "SR 12", "Light blindness", "Immune to sleep", "+2 saves vs. enchantment", MonsterSpellLikeData.Text("drow"), "Poison Use (no risk of self-poisoning)" },
+            // The MM's spell-like abilities as data (MonsterSpellLikeData; batch 16 step 17), printed by the line above.
+            SpellLikeAbilities = MonsterSpellLikeData.For("drow"),
             EquipmentIds = new List<EquipmentSlotPair>
             {
                 new EquipmentSlotPair("rapier", EquipSlot.MainHand),
@@ -764,7 +776,9 @@ public static partial class NPCDatabase
             NaturalAttacks = new List<NaturalAttackDefinition>(),
             CreatureTags = new List<string> { "Humanoid", "Dwarf", "Duergar", "MM35" },
             Feats = new List<string> { "Toughness" },
-            SpecialAbilities = new List<string> { "Darkvision 120 ft.", "Immune to paralysis/phantasms/poison", "Light sensitivity", "+2 saves vs. spells", "Stability", "Enlarge Person (Sp) 1/day (self)", "Invisibility (Sp) 1/day (self)", "+1 attack vs. orcs/goblinoids", "+4 dodge AC vs. giants" },
+            SpecialAbilities = new List<string> { "Darkvision 120 ft.", "Immune to paralysis/phantasms/poison", "Light sensitivity", "+2 saves vs. spells", "Stability", MonsterSpellLikeData.Text("duergar"), "+1 attack vs. orcs/goblinoids", "+4 dodge AC vs. giants" },
+            // The MM's spell-like abilities as data (MonsterSpellLikeData; batch 16 step 17), printed by the line above.
+            SpellLikeAbilities = MonsterSpellLikeData.For("duergar"),
             EquipmentIds = new List<EquipmentSlotPair>
             {
                 new EquipmentSlotPair("warhammer", EquipSlot.MainHand),

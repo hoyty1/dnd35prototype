@@ -143,6 +143,16 @@ public partial class GameManager
                 yield break;
             if (breathTurn.UsedAbility && !summon.Actions.HasStandardAction)
                 yield break;
+
+            // Its spell-like abilities (batch 16 step 17, AI-108): weighed as a melee routine's cast-first step, so an AI-run
+            // summon has the options a Ui summon has in its spell menu (the lantern archon's aid, a mephit's scorching ray).
+            // A summon's summoning, teleportation and planar travel abilities are refused by the rules (PHB p.286).
+            var slaTurn = new AIService.BreathTurnOutcome();
+            yield return StartCoroutine(_aiService.TrySummonSpellLikeTurn(summon, target, slaTurn));
+            if (slaTurn.TurnDone || CurrentPhase == TurnPhase.CombatOver || !summon.CanTakeTurnActions())
+                yield break;
+            if (slaTurn.UsedAbility && !summon.Actions.HasStandardAction)
+                yield break;
         }
 
         if (!summon.IsTargetInCurrentWeaponRange(target) && AiLegal.CanMoveNow(summon, this) && _aiService != null)

@@ -186,6 +186,8 @@ public static partial class NPCDatabase
                 ? (NpcSpellLoadouts.DragonSampleFor(template.Type) != null ? NpcSpellLoadouts.DragonSampleId(template.Type) : NpcSpellLoadouts.PreferencePrefix + "sorcerer" + stats.SorcererCasterLevel)
                 : null,
             SpecialAbilities = specialAbilities,
+            // The age's spell-like abilities (MM p.68-91; MonsterSpellLikeData.ForDragon; batch 16 step 17, CRE-015).
+            SpellLikeAbilities = SpellLikeAbility.CloneList(stats.SpellLikeAbilities),
             AIProfileArchetype = NPCAIProfileArchetype.Dragon,
             SpriteColor = template.SpriteColor,
             PanelColor = template.PanelColor,
@@ -374,6 +376,12 @@ public static partial class NPCDatabase
         {
             abilities.Add($"Casts as {GetOrdinal(stats.SorcererCasterLevel)}-level Sorcerer");
         }
+
+        // Spell-like abilities, printed from the same data the spawn grants (MM p.69: the caster level is the age category
+        // or the sorcerer caster level, whichever is higher; batch 16 step 17, CRE-015)
+        if (stats.SpellLikeAbilities != null && stats.SpellLikeAbilities.Count > 0)
+            abilities.Add(MonsterSpellLikeData.Describe(stats.SpellLikeAbilities,
+                GetOrdinal(System.Math.Max((int)age, stats.SorcererCasterLevel)), "MM p.68-91"));
 
         // Standard dragon qualities
         abilities.Add($"Immunity to {template.ElementImmunity}, sleep, paralysis");

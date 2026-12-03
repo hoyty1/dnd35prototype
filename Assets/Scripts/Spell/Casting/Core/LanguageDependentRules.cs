@@ -16,8 +16,9 @@ using DND35e.Identifiers;
 /// Silence is centred on is known to be under it (<see cref="CharacterStats.SilenceActive"/>; SPL-166).</item>
 /// <item>A telepathic speaker (<paramref name="telepathic"/>) needs no sound, so deafness and Silence do not stop it, but
 /// the listener still needs a language (delegated RAW reading 2026-12-02 for batch 16 step 17: MM p.187, telepathy
-/// reaches any creature that has a language; the mind flayer and the succubus). No caller passes it yet: step 17 gives
-/// the telepathic creatures their spell-like abilities.</item>
+/// reaches any creature that has a language; the mind flayer and the succubus). Step 17 gives the telepathic creatures
+/// their spell-like abilities: <see cref="SpellProblem(SpellData, CharacterStats, CharacterStats, CharacterController, CharacterController)"/>
+/// passes it for a spell-like use by a telepathic creature (SpellData.SpellLikeTelepathic).</item>
 /// </list>
 /// </summary>
 public static class LanguageDependentRules
@@ -81,7 +82,9 @@ public static class LanguageDependentRules
         bool deafened = targetController != null
             ? targetController.HasCondition(CombatConditionType.Deafened)
             : HasDeafenedCondition(targetStats);
-        return Problem(casterStats, targetStats, deafened);
+        // A telepathic creature's spell-like use (SpellData.SpellLikeTelepathic, set by SpellLikeAbilityRules.BuildSpell;
+        // batch 16 step 17): no sound needed.
+        return Problem(casterStats, targetStats, deafened, spell.SpellLikeTelepathic);
     }
 
     /// <summary>The controller form of <see cref="SpellProblem(SpellData, CharacterStats, CharacterStats, CharacterController, CharacterController)"/>.</summary>

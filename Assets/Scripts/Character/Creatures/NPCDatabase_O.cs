@@ -208,7 +208,9 @@ public static partial class NPCDatabase
             NaturalAttacks = new List<NaturalAttackDefinition>(),
             CreatureTags = new List<string> { "Giant", "Shapechanger", "Darkvision90", "MM35" },
             Feats = new List<string> { "Combat Expertise", "Improved Initiative" },
-            SpecialAbilities = new List<string> { "Regeneration 5 (fire/acid)", "SR 19", "Flight (Su) 40 ft. (good)", "Darkvision 90 ft.", "Low-light vision", "Darkness (Sp) at will", "Invisibility (Sp) at will", "Charm Person (Sp) 1/day DC 14", "Cone of Cold (Sp) 1/day DC 18", "Gaseous Form (Sp) 1/day", "Polymorph (Sp) 1/day", "Sleep (Sp) 1/day DC 14" },
+            SpecialAbilities = new List<string> { "Regeneration 5 (fire/acid)", "SR 19", "Flight (Su) 40 ft. (good)", "Darkvision 90 ft.", "Low-light vision", MonsterSpellLikeData.Text("ogre_mage"), "Change Shape (Su): any Small, Medium or Large humanoid or giant" },
+            // The MM's spell-like abilities as data (MonsterSpellLikeData; batch 16 step 17), printed by the line above.
+            SpellLikeAbilities = MonsterSpellLikeData.For("ogre_mage"),
             EquipmentIds = new List<EquipmentSlotPair>
             {
                 new EquipmentSlotPair("greatsword", EquipSlot.MainHand),

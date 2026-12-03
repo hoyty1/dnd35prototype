@@ -104,9 +104,11 @@ public static partial class NPCDatabase
                 "Magic circle against evil (always active, 10 ft. radius)",
                 "Immunity to poison, charm, compulsion",
                 "Wild empathy +13",
-                "Spell-like abilities: detect evil at will, cure light wounds 3/day, cure moderate wounds 1/day, greater teleport (self + rider only, 1/day)",
+                MonsterSpellLikeData.Text("unicorn"),
                 "Darkvision 60 ft., low-light vision, scent"
             },
+            // The MM's spell-like abilities as data (MonsterSpellLikeData; batch 16 step 17), printed in the list above.
+            SpellLikeAbilities = MonsterSpellLikeData.For("unicorn"),
             AIProfileArchetype = NPCAIProfileArchetype.Animal,
             SpriteColor = new Color(1f, 1f, 1f, 1f),
             PanelColor = new Color(0.3f, 0.3f, 0.35f, 0.85f),

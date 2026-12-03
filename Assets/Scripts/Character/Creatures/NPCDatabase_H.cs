@@ -535,7 +535,9 @@ public static partial class NPCDatabase
             },
             CreatureTags = new List<string> { "Outsider", "Archon", "Good", "Lawful", "Extraplanar", "Darkvision60", "MM35" },
             Feats = new List<string> { "Improved Initiative", "Power Attack" },
-            SpecialAbilities = new List<string> { "Change Shape (Su): any canine form", "Detect Evil (Su): at will", "DR 10/evil", "SR 16", "Aura of Menace (Su): 20 ft., Will DC 16 or -2 attacks/AC/saves", "Aid (Sp): at will, Continual Flame (at will), Message (at will)", "Immune to electricity/petrification", "Magic Circle Against Evil (constant)", "+4 saves vs. poison", "Scent", "Darkvision 60 ft., Low-light vision" },
+            SpecialAbilities = new List<string> { "Change Shape (Su): any canine form", MonsterSpellLikeData.Text("hound_archon"), "DR 10/evil", "SR 16", "Aura of Menace (Su): 20 ft., Will DC 16 or -2 attacks/AC/saves", "Immune to electricity/petrification", "Magic Circle Against Evil (constant)", "+4 saves vs. poison", "Scent", "Darkvision 60 ft., Low-light vision" },
+            // The MM's spell-like abilities as data (MonsterSpellLikeData; batch 16 step 17), printed by the line above.
+            SpellLikeAbilities = MonsterSpellLikeData.For("hound_archon"),
             Immunities = new CreatureImmunities { immuneToElectricity = true },
             EquipmentIds = new List<EquipmentSlotPair>
             {

@@ -2439,8 +2439,10 @@ public class AIService : MonoBehaviour
         public bool Breathed;
         /// <summary>The creature used its active gaze (its standard action; batch 16 step 13).</summary>
         public bool Gazed;
-        /// <summary>The breath or the active gaze took the standard action.</summary>
-        public bool UsedAbility => Breathed || Gazed;
+        /// <summary>A summoned creature used a spell-like ability (<see cref="TrySummonSpellLikeTurn"/>; batch 16 step 17).</summary>
+        public bool CastSpellLike;
+        /// <summary>The breath, the active gaze or a summon's spell-like ability took the standard action.</summary>
+        public bool UsedAbility => Breathed || Gazed || CastSpellLike;
         /// <summary>The routine stops here: it breathed and ran the move after it, the combat ended, or the creature dropped.</summary>
         public bool TurnDone;
     }
@@ -2554,6 +2556,41 @@ public class AIService : MonoBehaviour
         if (!KeepsRoutineAfterAbility(npc))
         {
             yield return _gameManager.StartCoroutine(UseMoveAfterStandardAction(npc, focus, styleAfter));
+            outcome.TurnDone = true;
+        }
+    }
+
+    /// <summary>
+    /// An AI-run summoned creature's spell-like abilities (batch 16 step 17, AI-108; asked by
+    /// GameManager.AI_SummonedCreature after its breath option): a summon with a usable ability that has a modelled combat
+    /// effect (<see cref="AiSpellLikeCandidates.HasUsableCombatAbility"/>) weighs its abilities as the melee routines'
+    /// cast-first step does (<see cref="TryExecuteSpellcastAction"/> with <see cref="AIProfile.IsCastFirstCandidate"/>, a
+    /// candidate scoring above doing nothing), so the same creature has the option set a Ui summon has in its spell menu.
+    /// A summon's summoning, conjuring, teleportation and planar travel abilities are refused by the rules
+    /// (SpellLikeAbilityRules.Refusal, PHB p.286) and never become candidates. After a cast the move action follows
+    /// (<see cref="UseMoveAfterStandardAction"/>, melee style), unless the standard action is still left. True in
+    /// <see cref="BreathTurnOutcome.CastSpellLike"/> when it cast; nothing spent otherwise. AI choice, design choice C8.
+    /// </summary>
+    internal IEnumerator TrySummonSpellLikeTurn(CharacterController summon, CharacterController focus, BreathTurnOutcome outcome)
+    {
+        if (outcome == null)
+            outcome = new BreathTurnOutcome();
+        if (CombatEnded() || summon == null || summon.Stats == null || summon.Actions == null || !summon.CanTakeTurnActions()
+            || !summon.Actions.HasStandardAction || !AiSpellLikeCandidates.HasUsableCombatAbility(summon))
+            yield break;
+        Debug.Log($"[AI][Spell] {summon.Stats.CharacterName} (summoned) weighs its spell-like abilities (AI-108)");
+        if (!TryExecuteSpellcastAction(summon, focus, AIProfile.IsCastFirstCandidate, minScore: 0f))
+            yield break;
+        outcome.CastSpellLike = true;
+        if (CombatEnded() || summon.Stats == null || !summon.CanTakeTurnActions())
+        {
+            outcome.TurnDone = true;
+            yield break;
+        }
+        yield return CombatPacing.Wait(0.8f);
+        if (!KeepsRoutineAfterAbility(summon))
+        {
+            yield return _gameManager.StartCoroutine(UseMoveAfterStandardAction(summon, focus, CombatStyle.Melee));
             outcome.TurnDone = true;
         }
     }

@@ -28,6 +28,7 @@ public static class SpellLikeAbilityRules
     public const string RefusalCharisma = "spell-like-charisma";
     public const string RefusalUnknownSpell = "spell-like-unknown-spell";
     public const string RefusalSelfOnlyTarget = "spell-like-self-only";
+    public const string RefusalSummonedTravel = "spell-like-summoned-travel";
 
     /// <summary>The creature's ability state, or null.</summary>
     public static SpellLikeAbilityState StateOf(CharacterController creature)
@@ -104,7 +105,59 @@ public static class SpellLikeAbilityRules
             return RefusalUnknownSpell;
         if (!state.CanUse(spellId))
             return RefusalNoUsesLeft;
+        if (IsSummonedTravelOrConjuring(caster, spellId))
+            return RefusalSummonedTravel;
         return null;
+    }
+
+    /// <summary>
+    /// The spells a summoned monster may not use (PHB p.286, Summon Monster I: it cannot summon or otherwise conjure
+    /// another creature, nor use any teleportation or planar travel ability; batch 16 step 17, AI-108): the summoning
+    /// spells, Insect Plague (a Conjuration (Summoning) that brings locust swarms, PHB p.244), Mount (a conjured steed),
+    /// the teleportation spells (Dimension Door) and the planar travel spells (Plane Shift; Blink, which shifts its user
+    /// back and forth between the Material and the Ethereal Plane, PHB p.206, as Ethereal Jaunt moves it to the Ethereal
+    /// Plane); the game's missing greater teleport and ethereal jaunt join by id when they are built (delegated RAW
+    /// reading 2026-12-03, RULES_COVERAGE 4.1). Only the spell-like path (<see cref="Refusal"/>) asks this: a summon's
+    /// slot and item casts are not gated (SPL-366; no Summon Monster or Summon Nature's Ally I-IV creature casts spells).
+    /// </summary>
+    public static readonly HashSet<string> SummonForbiddenSpellIds = new HashSet<string>(System.StringComparer.Ordinal)
+    {
+        DND35e.Identifiers.SpellNames.SUMMON_MONSTER_1, DND35e.Identifiers.SpellNames.SUMMON_MONSTER_2,
+        DND35e.Identifiers.SpellNames.SUMMON_MONSTER_3, DND35e.Identifiers.SpellNames.SUMMON_MONSTER_4,
+        DND35e.Identifiers.SpellNames.SUMMON_NATURES_ALLY_1, DND35e.Identifiers.SpellNames.SUMMON_NATURES_ALLY_2,
+        DND35e.Identifiers.SpellNames.SUMMON_NATURES_ALLY_3, DND35e.Identifiers.SpellNames.SUMMON_NATURES_ALLY_4,
+        DND35e.Identifiers.SpellNames.SUMMON_SWARM, DND35e.Identifiers.SpellNames.INSECT_PLAGUE, DND35e.Identifiers.SpellNames.MOUNT,
+        DND35e.Identifiers.SpellNames.DIMENSION_DOOR, DND35e.Identifiers.SpellNames.PLANE_SHIFT, DND35e.Identifiers.SpellNames.BLINK,
+        MonsterSpellLikeData.GreaterTeleport, MonsterSpellLikeData.EtherealJaunt
+    };
+
+    /// <summary>
+    /// True when <paramref name="caster"/> is a summoned creature (GameManager.IsSummonedCreature, a PC's or an NPC's
+    /// summon alike) and <paramref name="spellId"/> is one of <see cref="SummonForbiddenSpellIds"/> (PHB p.286).
+    /// </summary>
+    public static bool IsSummonedTravelOrConjuring(CharacterController caster, string spellId)
+    {
+        if (caster == null || spellId == null || !SummonForbiddenSpellIds.Contains(spellId))
+            return false;
+        GameManager gm = GameManager.Instance;
+        return gm != null && gm.IsSummonedCreature(caster);
+    }
+
+    /// <summary>
+    /// True when <paramref name="stats"/> has telepathy (the MM's "telepathy 100 ft.": a creature tag that starts with
+    /// "Telepathy", as the mind flayer's and the succubus's "Telepathy100").
+    /// </summary>
+    public static bool IsTelepathic(CharacterStats stats)
+    {
+        if (stats == null || stats.CreatureTags == null)
+            return false;
+        for (int i = 0; i < stats.CreatureTags.Count; i++)
+        {
+            string tag = stats.CreatureTags[i];
+            if (tag != null && tag.StartsWith("Telepathy", System.StringComparison.Ordinal))
+                return true;
+        }
+        return false;
     }
 
     /// <summary>
@@ -151,6 +204,8 @@ public static class SpellLikeAbilityRules
                 return $"{casterName} cannot use {spellName}: the spell it works like is not in the game.";
             case RefusalNoUsesLeft:
                 return $"{casterName} has no use of {spellName} left today (MM p.315).";
+            case RefusalSummonedTravel:
+                return $"{casterName} cannot use {spellName}: a summoned creature cannot summon, conjure, teleport or travel to another plane (PHB p.286).";
             default:
                 return null;
         }
@@ -208,7 +263,14 @@ public static class SpellLikeAbilityRules
         if (template == null)
             return null;
         SpellData spell = SpellCastRequest.CloneForCast(template);
-        spell.SaveDC = SpellSaveDCRules.ExplainSpellLikeAbility(caster != null ? caster.Stats : null, template).Total;
+        SpellLikeAbilityState state = StateOf(caster);
+        SpellLikeAbility ability = state != null ? state.Get(spellId) : null;
+        // The MM p.315 DC, plus an entry's racial modifier (the svirfneblin's +4, MM p.132; batch 16 step 17).
+        spell.SaveDC = SpellSaveDCRules.ExplainSpellLikeAbility(caster != null ? caster.Stats : null, template).Total
+            + (ability != null ? ability.DcBonus : 0);
+        // A telepathic user's language-dependent ability needs no sound (delegated RAW reading 2026-12-02 for step 17, MM
+        // p.187; LanguageDependentRules.SpellProblem reads it).
+        spell.SpellLikeTelepathic = IsTelepathic(caster != null ? caster.Stats : null);
         spell.SpellLevel = SpellSaveDCRules.GetSpellLikeAbilityLevel(template);
         SpellDiceRules.BakeForCasterLevel(spell, SourceFor(caster, spellId).SpellLikeCasterLevel ?? CasterLevelRules.HitDiceCasterLevel(caster != null ? caster.Stats : null));
         return spell;

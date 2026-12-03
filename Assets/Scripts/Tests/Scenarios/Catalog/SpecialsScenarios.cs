@@ -37,9 +37,12 @@ namespace Tests.Scenarios
     /// (BreathValue.ThisTurn), so against four fire-immune foes the AI-run wyrmling breathes its sleep gas (breath mode 1,
     /// a 15-ft. cone, Will negates; MM p.69, p.80) in round 1.</item>
     /// <item>fire mephits (CRE-017; step 17): step 10 configured the breath (a 15-ft. cone of fire, 1d8, Reflex DC 12 half;
-    /// MM p.182) and since step 11 a mephit breathes it (AI-033); what is still text is the spell-like half: the spawn
-    /// gives a mephit nothing to cast.</item>
-    /// <item>barghest (CRE-017; step 17): nothing to cast, its spell-like abilities are text.</item>
+    /// MM p.182) and since step 11 a mephit breathes it (AI-033); step 17 turned the spell-like half into a plain
+    /// expectation of the data: every mephit is granted scorching ray 1/hour and heat metal 1/day, printed by its
+    /// entry.</item>
+    /// <item>barghest (CRE-017): step 17 turned the pin into a plain expectation of the data: the spawn grants its spell-like
+    /// abilities (misdirection left out, DR4) and its entry prints them; the lantern archons' group gained the same check
+    /// for aid, detect evil and continual flame.</item>
     /// <item>lantern archons, manticore (GRID-027): no fly speed existed until step 2, which turned both pins by hand into
     /// plain expectations of the MM's fly speed and maneuverability (60 ft. perfect with no land speed; 50 ft. clumsy beside
     /// 30 ft. on land), of the flight rule (AerialMovementRules.IsFlying) and of the movement budget in the fly mode. The
@@ -233,8 +236,13 @@ namespace Tests.Scenarios
                         ConfiguredName = "The row's mephits are fire mephits whose entry names the breath weapon, and every one has it configured and ready (a 15-ft. cone of fire, 1d8, Reflex DC 12 half, recharge 1d4 rounds; MM p.182; batch 16 step 10)",
                         Configured = v => FactIs(v, "breathText", FactOf(v, "count") + " of " + FactOf(v, "count"))
                             .And(FactIs(v, "withBreath", FactOf(v, "count"))).And(FactIs(v, "breath", "Cone|15|1d8|Fire|Reflex|12|ready")),
-                        KnownName = "Today a mephit's spell-like abilities are text only: the spawn gives a fire mephit nothing to cast (scorching ray, heat metal; MM p.182; CRE-017)",
-                        Known = v => FactIs(v, "castable", "0").And(NoMarks(v, SpecialTrace.SpellLike)),
+                        // Batch 16 step 17 (CRE-017's spell-like half) turned the pin into the data rule.
+                        KnownIsRule = true,
+                        KnownName = "Every fire mephit is granted its spell-like abilities, printed by its entry: scorching ray 1/hour as a 3rd-level sorcerer and heat metal 1/day at caster level 6th (MM p.182; batch 16 step 17, CRE-017)",
+                        Known = v => FactIs(v, "withSla", FactOf(v, "count") + " of " + FactOf(v, "count"))
+                            .And(FactIs(v, "slaText", FactOf(v, "count") + " of " + FactOf(v, "count")))
+                            .And(FactIs(v, "sla", "scorching_ray 1/hour CL3,heat_metal 1/day CL6"))
+                            .And(FactIs(v, "castable", FactOf(v, "count"))),
                         ExtraName = "An AI-run fire mephit breathes its cone of fire in round 1 (batch 16 step 11, AI-033)",
                         Extra = v => BreathesInRoundOne(v, @"unleashes a 15-ft cone of Fire", "mode 0"),
                     };
@@ -242,21 +250,13 @@ namespace Tests.Scenarios
                     return new Pin
                     {
                         RulesRef = "MM p.22-23",
-                        ConfiguredName = "The barghest's entry has its six (Sp) lines (blink, levitate, misdirection, charm monster, crushing despair, dimension door; MM p.22-23 gives seven: rage is missing, CRE-320)",
-                        Configured = v =>
-                        {
-                            string sp = FactOf(v, "spLines");
-                            if (sp == null)
-                                return ExpectResult.Inconclusive("no facts in the generated info");
-                            return int.TryParse(sp, out int n) && n >= 6 ? ExpectResult.Pass(n + " (Sp) lines") : ExpectResult.Fail(sp + " (Sp) lines");
-                        },
-                        KnownName = "Today its spell-like abilities are text only: the spawn gives the barghest nothing to cast, and it casts nothing in round 1 (CRE-017)",
-                        Known = v =>
-                        {
-                            ExpectResult castable = FactIs(v, "castable", "0");
-                            int casts = v.Of("cast").Count(e => (e.Str("by") ?? "").StartsWith("e", StringComparison.Ordinal));
-                            return casts == 0 ? castable.And(NoMarks(v, SpecialTrace.SpellLike)) : ExpectResult.Fail(casts + " cast(s) by the barghest");
-                        },
+                        ConfiguredName = "The barghest's entry prints its seven spell-like abilities from the data in one line (blink, levitate, misdirection, rage, charm monster, crushing despair, dimension door; MM p.22-23; batch 16 step 17, CRE-320)",
+                        Configured = v => FactIs(v, "slaText", "1 of 1"),
+                        // Batch 16 step 17 (CRE-017) turned the pin into the data rule.
+                        KnownIsRule = true,
+                        KnownName = "The spawn grants the barghest its spell-like abilities at its Hit Dice, misdirection left out (not in the game, DR4), and it may cast them (MM p.22; batch 16 step 17, CRE-017)",
+                        Known = v => FactIs(v, "sla", "blink at will,levitate at will,rage at will,charm_monster 1/day,crushing_despair 1/day,dimension_door 1/day")
+                            .And(FactIs(v, "withSla", "1 of 1")).And(FactIs(v, "castable", "1")),
                     };
                 case "lantern-archons":
                     return new Pin
@@ -268,6 +268,11 @@ namespace Tests.Scenarios
                         KnownName = "Every archon flies at 60 ft. (perfect) with no land speed, so it moves 12 squares in the fly mode, and keeps no Fly tag (MM p.16; batch 16 step 2)",
                         Known = v => FactIs(v, "baseSpeed", "0").And(FactIs(v, "flySpeed", "60|Perfect")).And(FactIs(v, "flying", FactOf(v, "count") + " of " + FactOf(v, "count")))
                             .And(FactIs(v, "moveRange", "12")).And(FactIs(v, "flyTag", "none")),
+                        // Its spell-like half (batch 16 step 17): the data, printed by the entry.
+                        ExtraName = "Every archon is granted aid, detect evil and continual flame at will at caster level 3rd, printed by its entry (MM p.16; batch 16 step 17)",
+                        Extra = v => FactIs(v, "withSla", FactOf(v, "count") + " of " + FactOf(v, "count"))
+                            .And(FactIs(v, "slaText", FactOf(v, "count") + " of " + FactOf(v, "count")))
+                            .And(FactIs(v, "sla", "aid at will CL3,detect_evil at will CL3,continual_flame at will CL3")),
                     };
                 case "manticore":
                     return new Pin
@@ -487,6 +492,8 @@ namespace Tests.Scenarios
             var ids = new List<string>();
             int count = 0, alive = 0, stench = 0, withBreath = 0, castable = 0, flyby = 0, breathText = 0, flyText = 0, spLines = 0, flying = 0;
             string stenchData = null, baseSpeed = null, flyTag = null, flySpeed = null, moveRange = null;
+            int withSla = 0, slaText = 0;
+            string slaList = null;
             foreach (KeyValuePair<string, string> kv in keyToSpawn.OrderBy(kv => kv.Key.Length).ThenBy(kv => kv.Key, StringComparer.Ordinal))
             {
                 CharacterController c = ctx.Get(kv.Key);
@@ -515,6 +522,16 @@ namespace Tests.Scenarios
                 if (text.Any(t => t.StartsWith("Fly ", StringComparison.OrdinalIgnoreCase) || t.StartsWith("Flight", StringComparison.OrdinalIgnoreCase)))
                     flyText++;
                 spLines = Math.Max(spLines, text.Count(t => t.Contains("(Sp)")));
+                // The spell-like abilities the spawn granted and the entry's printed line (batch 16 step 17, CRE-017).
+                SpellLikeAbilityState slaState = SpellLikeAbilityRules.StateOf(c);
+                if (slaState != null && slaState.Count > 0)
+                    withSla++;
+                if (text.Any(t => t.StartsWith("Spell-Like Abilities (Sp):", StringComparison.Ordinal)))
+                    slaText++;
+                if (count == 1)
+                    slaList = slaState == null ? "none"
+                        : string.Join(",", slaState.Abilities.Select(a => a.SpellId + " " + a.DescribeFrequency()
+                            + (a.CasterLevel > 0 ? " CL" + a.CasterLevel : "")));
                 string speed = c.Stats.BaseSpeed.ToString();
                 baseSpeed = baseSpeed == null || baseSpeed == speed ? speed : "mixed";
                 string tag = c.Stats.CreatureTags != null ? c.Stats.CreatureTags.FirstOrDefault(t => t.StartsWith("Fly", StringComparison.Ordinal)) : null;
@@ -561,6 +578,11 @@ namespace Tests.Scenarios
             Fact(facts, "breathText", breathText + " of " + count);
             Fact(facts, "flyText", flyText + " of " + count);
             Fact(facts, "spLines", spLines);
+            // Spell-like abilities (batch 16 step 17): how many were granted any, how many entries print the data's line, and
+            // the first creature's list ("<spell id> <frequency>[ CL<n>]", comma-separated, in the MM's order).
+            Fact(facts, "withSla", withSla + " of " + count);
+            Fact(facts, "slaText", slaText + " of " + count);
+            Fact(facts, "sla", slaList ?? "none");
             Fact(facts, "baseSpeed", baseSpeed ?? "none");
             Fact(facts, "flyTag", flyTag ?? "none");
             // The fly speed and maneuverability, how many fly and the movement budget (batch 16 step 2).
