@@ -60,8 +60,15 @@ public static partial class NPCDatabase
                 SaveDC = 16,
                 IsWillSave = true,
                 RangeFeet = 60,
+                // MM p.10 (batch 16 step 18, CRE-079): the allip constantly mutters (a turn-start aura); all sane creatures
+                // within 60 ft. save or are affected as by hypnotism (fascinated, PHB p.242) for 2d4 rounds; a creature that
+                // saves is immune to this allip's babble for 24 hours. Every creature in play is sane, so "all sane
+                // creatures" is every creature, allies included, but other allips (delegated RAW reading 2026-12-03).
                 Effect = AuraEffectType.Fascinated,
-                DurationRounds = 3,
+                DurationDice = 4,
+                DurationDiceCount = 2,
+                GrantsImmunityOnSave = true,
+                AffectsAllCreatures = true,
                 // MM p.10: a sonic mind-affecting compulsion effect
                 IsMindAffecting = true,
                 IsSonic = true,

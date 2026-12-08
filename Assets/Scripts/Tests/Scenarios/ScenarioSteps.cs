@@ -288,6 +288,16 @@ namespace Tests.Scenarios
             => new Step(StepKind.MonsterAbility) { ActionId = actionId, Target = target, BreathMode = breathMode };
 
         /// <summary>
+        /// A sonic attack (batch 16 step 18, CRE-079: the krenshar's scare, the cloaker's moan, the shadow mastiff's bay):
+        /// the effect <paramref name="variant"/> (a moan's ModeLabel: unnerve, fear, nausea, stupor; null for an ability with
+        /// one effect) aimed at <paramref name="target"/> (null for a spread). Scripted: the sonic-attack entry with
+        /// ActionContext.Variant through RunAIAction. Ui: the Monster Abilities button, the effect's entry
+        /// (GameManager.MonsterAbilityLabel: "Moan: fear (Std)", "Scare (Std)"), then the target when the effect is aimed.
+        /// </summary>
+        public static Step SonicAttack(string target, string variant = null)
+            => new Step(StepKind.MonsterAbility) { ActionId = ActionIds.SonicAttack, Target = target, Variant = variant };
+
+        /// <summary>
         /// Attack the Wall of Ice square (<paramref name="x"/>, <paramref name="y"/>) (PHB p.165-166, p.299; batch 13 step 13
         /// review): with the weapon, or with <paramref name="strength"/> a Strength check to break through. Scripted: the
         /// attack-wall entry through RunAIAction (Variant weapon or strength). Ui: the Attack button, then the square (the
@@ -544,7 +554,7 @@ namespace Tests.Scenarios
                 case StepKind.GazeStance:
                     return "GazeStance(" + Variant + ")";
                 case StepKind.MonsterAbility:
-                    return "MonsterAbility(" + ActionId + "," + Target + (BreathMode >= 0 ? ",mode=" + BreathMode : "") + ")";
+                    return "MonsterAbility(" + ActionId + "," + Target + (BreathMode >= 0 ? ",mode=" + BreathMode : "") + (Variant != null ? ",variant=" + Variant : "") + ")";
                 case StepKind.AttackWall:
                     return "AttackWall(" + Cell.x + "," + Cell.y + "," + Variant + ")";
                 case StepKind.Action:
@@ -595,7 +605,9 @@ namespace Tests.Scenarios
                 ActionDefinition monsterEntry = ActionCatalog.Get(ActionId);
                 if (monsterEntry == null || monsterEntry.Category != ActionCategory.MonsterAbility)
                     return Describe() + ": '" + ActionId + "' is not a monster-ability entry";
-                if (string.IsNullOrEmpty(Target) || def.Find(Target) == null)
+                // A sonic attack's spread needs no target (batch 16 step 18).
+                bool targetOptional = ActionId == ActionIds.SonicAttack && string.IsNullOrEmpty(Target);
+                if (!targetOptional && (string.IsNullOrEmpty(Target) || def.Find(Target) == null))
                     return Describe() + ": target '" + Target + "' is not an actor";
             }
             if (Kind == StepKind.GazeStance && !GazeRules.TryParseStance(Variant, out global::GazeStance _))
@@ -1007,6 +1019,7 @@ namespace Tests.Scenarios
                         var monsterOutcome = new ActionOutcome();
                         ActionContext monsterCtx = ActionContext.For(s.ActionId, a, global::ActorSource.AI, target);
                         monsterCtx.BreathMode = Mathf.Max(0, s.BreathMode);
+                        monsterCtx.Variant = s.Variant; // a sonic attack's effect (batch 16 step 18)
                         yield return gm.RunAIAction(monsterCtx, monsterOutcome);
                         ok = monsterOutcome.Performed;
                         if (!monsterOutcome.Performed) note = monsterOutcome.Refusal.Reason;
@@ -1756,20 +1769,35 @@ namespace Tests.Scenarios
                 case StepKind.MonsterAbility:
                 {
                     // The Monster Abilities button, the ability, then the target (batch 13 step 18).
-                    if (target == null) { _awaitNote = "no target"; break; }
+                    bool sonic = s.ActionId == ActionIds.SonicAttack;
+                    AuraAbilityDefinition sonicMode = sonic ? AuraTriggerRules.ModeOf(_actor, s.Variant) : null;
+                    bool needsTarget = !sonic || AuraTriggerRules.NeedsTarget(sonicMode);
+                    if (needsTarget && target == null) { _awaitNote = "no target"; break; }
                     ActionDefinition monsterEntry = ActionCatalog.Get(s.ActionId);
                     gm.OnMonsterAbilityButtonPressed();
-                    // A breather with more than one mode lists each by its label (batch 16 step 10).
+                    // A breather with more than one mode lists each by its label (batch 16 step 10); a sonic attack each
+                    // effect by its own (batch 16 step 18: "Moan: fear (Std)", "Scare (Std)").
                     int modes = s.ActionId == ActionIds.BreathWeapon ? _actor.BreathModeCount : 1;
-                    string entryLabel = modes > 1
-                        ? GameManager.MonsterAbilityLabel(_actor, monsterEntry, Mathf.Max(0, s.BreathMode), modes)
-                        : monsterEntry.Name + " (";
+                    string entryLabel;
+                    if (sonic)
+                    {
+                        List<AuraAbilityDefinition> sonicModes = AuraTriggerRules.ModesOf(AuraTriggerRules.ActionAuraOf(_actor));
+                        entryLabel = GameManager.MonsterAbilityLabel(_actor, monsterEntry, Mathf.Max(0, sonicModes.IndexOf(sonicMode)), sonicModes.Count);
+                    }
+                    else
+                    {
+                        entryLabel = modes > 1
+                            ? GameManager.MonsterAbilityLabel(_actor, monsterEntry, Mathf.Max(0, s.BreathMode), modes)
+                            : monsterEntry.Name + " (";
+                    }
                     if (!gm.Harness_ChooseSelectionOption(entryLabel))
                     {
-                        _awaitNote = "the Monster Abilities list did not offer " + (modes > 1 ? entryLabel : monsterEntry.Name);
+                        _awaitNote = "the Monster Abilities list did not offer " + (modes > 1 || sonic ? entryLabel : monsterEntry.Name);
                         gm.CombatUI?.HidePickUpItemSelection();
                         break;
                     }
+                    if (!needsTarget)
+                        break;
                     if (!gm.Harness_ChooseSelectionOption(target.Stats.CharacterName))
                     {
                         _awaitNote = "the target list did not offer " + target.Stats.CharacterName;

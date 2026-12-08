@@ -504,9 +504,9 @@ public static class ActionCatalogTests
         for (int at = monsterSrc.IndexOf("MonsterAbilityRules.ActorRefusal(actor", StringComparison.Ordinal); at >= 0;
              at = monsterSrc.IndexOf("MonsterAbilityRules.ActorRefusal(actor", at + 1, StringComparison.Ordinal))
             bars++;
-        // Four since batch 16 step 13: the active gaze's start gate shares the bars.
-        Assert(bars == 4 && monsterSrc.Contains("GameManager.GetSupportActionGrappleRefusal(actor)"),
-            "The breath, ranged special, engulf and active gaze start gates refuse a grappling or pinned actor (GetSupportActionGrappleRefusal; PHB p.156)", bars + " start gates");
+        // Four since batch 16 step 13: the active gaze's start gate shares the bars; five since step 18, the sonic attack's.
+        Assert(bars == 5 && monsterSrc.Contains("GameManager.GetSupportActionGrappleRefusal(actor)"),
+            "The breath, ranged special, engulf, active gaze and sonic attack start gates refuse a grappling or pinned actor (GetSupportActionGrappleRefusal; PHB p.156)", bars + " start gates");
     }
 
     /// <summary>A bare living controller for the monster-ability target tests.</summary>
@@ -747,6 +747,7 @@ public static class ActionCatalogTests
         new object[] { ActionIds.Engulf, ActionCostType.Standard, ProvokeRule.Varies, ImplStatus.Extracted, "" },
         new object[] { ActionIds.RangedSpecial, ActionCostType.Standard, ProvokeRule.No, ImplStatus.Extracted, "" },
         new object[] { ActionIds.Gaze, ActionCostType.Standard, ProvokeRule.No, ImplStatus.New, "" },
+        new object[] { ActionIds.SonicAttack, ActionCostType.Standard, ProvokeRule.No, ImplStatus.New, "" },
         new object[] { ActionIds.Ready, ActionCostType.Standard, ProvokeRule.No, ImplStatus.Missing, "CMB-029" },
         new object[] { ActionIds.Delay, ActionCostType.NotAnAction, ProvokeRule.No, ImplStatus.Missing, "CMB-029" },
     };

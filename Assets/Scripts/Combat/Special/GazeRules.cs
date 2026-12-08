@@ -41,6 +41,12 @@ public static class AuraEffectRules
             case AuraEffectType.AttackPenalty: return CombatConditionType.Unnerved;
             case AuraEffectType.Stunned: return CombatConditionType.Stunned;
             case AuraEffectType.Paralyzed: return CombatConditionType.Paralyzed;
+            // Batch 16 step 18 (CRE-079): the bay's and the fear moan's panic, the nausea moan, the scare's partial
+            // effect, and the unnerve moan's -2 on attack and damage rolls (MM p.222, p.36; PHB p.274).
+            case AuraEffectType.Panicked: return CombatConditionType.Panicked;
+            case AuraEffectType.Nauseated: return CombatConditionType.Nauseated;
+            case AuraEffectType.Shaken: return CombatConditionType.Shaken;
+            case AuraEffectType.AttackDamagePenalty: return CombatConditionType.UnnervedByMoan;
             case AuraEffectType.Death: return null;
             default: return CombatConditionType.Confused;
         }
@@ -48,8 +54,9 @@ public static class AuraEffectRules
 
     /// <summary>
     /// The rounds <paramref name="aura"/>'s effect lasts on one creature: confusion as the spell at a caster level, 1 round
-    /// per level (PHB p.212; the umber hulk, MM p.249); else 1d(DurationDice) rolled under <paramref name="diceContext"/>
-    /// when the aura names a die; else the fixed DurationRounds. Petrification and death take no duration.
+    /// per level (PHB p.212; the umber hulk, MM p.249); else NdS + bonus rolled under <paramref name="diceContext"/> when
+    /// the aura names a die (DurationDiceCount, 1 by default: 1d(DurationDice); 2d4 for the babble and the bay, 1d4+1 for
+    /// the nausea moan, batch 16 step 18); else the fixed DurationRounds. Petrification and death take no duration.
     /// </summary>
     public static int RollDurationRounds(AuraAbilityDefinition aura, string diceContext)
     {
@@ -57,7 +64,23 @@ public static class AuraEffectRules
             return 0;
         if (aura.Effect == AuraEffectType.Confused && aura.EffectCasterLevel > 0)
             return aura.EffectCasterLevel;
-        return aura.DurationDice > 0 ? DiceService.Roll(1, aura.DurationDice, diceContext) : aura.DurationRounds;
+        if (aura.DurationDice <= 0)
+            return aura.DurationRounds;
+        // One die keeps the single roll it always made, so the dice of the older auras and gazes are unchanged.
+        int count = Mathf.Max(1, aura.DurationDiceCount);
+        int rolled = count == 1 ? DiceService.Roll(1, aura.DurationDice, diceContext) : DiceService.RollMultiple(count, aura.DurationDice, diceContext);
+        return Mathf.Max(1, rolled + aura.DurationBonus);
+    }
+
+    /// <summary>The duration's dice as text ("2d4", "1d4+1", "4"), for the logs and the soak's facts.</summary>
+    public static string DescribeDuration(AuraAbilityDefinition aura)
+    {
+        if (aura == null)
+            return "0";
+        if (aura.DurationDice <= 0)
+            return aura.DurationRounds.ToString();
+        string dice = Mathf.Max(1, aura.DurationDiceCount) + "d" + aura.DurationDice;
+        return aura.DurationBonus > 0 ? dice + "+" + aura.DurationBonus : aura.DurationBonus < 0 ? dice + aura.DurationBonus : dice;
     }
 
     /// <summary>The save type of <paramref name="aura"/> (Will or Fortitude).</summary>
@@ -72,8 +95,9 @@ public static class AuraEffectRules
     /// against a Fortitude save (MM p.312); the mind-affecting immunity for a mind-affecting effect (PHB p.309); the death
     /// immunity of undead and constructs and death ward against a death effect (MM p.307, p.317; PHB p.217); the stun and
     /// paralysis immunities of the type traits (construct, elemental, ooze, plant, undead; dragons against paralysis, MM
-    /// p.70); and the 24-hour immunity after a save where the entry grants one (the aura ledger, kept for the encounter).
-    /// Pure.
+    /// p.70), and freedom of movement against paralysis (PHB p.233); a sonic effect that is not heard
+    /// (<see cref="SonicRefusal"/>, batch 16 step 18 review); and the 24-hour immunity after a save where the entry grants
+    /// one (the aura ledger, kept for the encounter). Pure.
     /// </summary>
     public static string Immunity(CharacterController target, CharacterController bearer, AuraAbilityDefinition aura)
     {
@@ -86,6 +110,15 @@ public static class AuraEffectRules
             return "no Constitution score: immune to effects that require a Fortitude save (MM p.312)";
         if (aura.IsMindAffecting && SpellUtilities.IsImmuneToMindAffecting(target))
             return "immune to mind-affecting effects (PHB p.309)";
+        // Batch 16 step 18 (CRE-079): a fear aura spares a creature immune to fear (MM p.309; a paladin's aura of courage,
+        // PHB p.44), and the krenshar's scare, as the scare spell, only living creatures (PHB p.274).
+        if (aura.IsFear && s.IsImmuneToFear)
+            return "immune to fear (PHB p.44)";
+        if (aura.LivingOnly && !SpellTargetingService.IsLivingCreature(target))
+            return "not a living creature (PHB p.274)";
+        string unheard = SonicRefusal(target, bearer, aura);
+        if (unheard != null)
+            return unheard;
 
         string type = s.CreatureType ?? string.Empty;
         switch (aura.Effect)
@@ -105,11 +138,64 @@ public static class AuraEffectRules
                     return type.ToLowerInvariant() + " traits: immune to paralysis (MM p.307-317)";
                 if (IsType(type, "Dragon"))
                     return "dragons are immune to paralysis (MM p.70)";
+                // The despair is supernatural, so magic (MM p.315), as a paralyzing breath; the stupor moan acts as hold
+                // monster does and is treated alike (delegated RAW reading 2026-12-08).
+                if (MovementTerrain.IgnoresMagicalImpediment(target))
+                    return BreathEffectRules.FreedomOfMovementReason;
                 break;
         }
 
-        if ((aura.GrantsImmunityOnSave || aura.ImmuneAfterAnySave) && AIService.HasAuraSaveImmunity(target, bearer, aura.Name))
-            return "immune to this creature's " + aura.Name + " for 24 hours";
+        // The ledger's key is the full name: one moan effect's immunity is not another's (MM p.36; batch 16 step 18). It is
+        // the plain name for every ability with one effect.
+        if ((aura.GrantsImmunityOnSave || aura.ImmuneAfterAnySave) && AIService.HasAuraSaveImmunity(target, bearer, aura.FullName))
+            return "immune to this creature's " + aura.FullName + " for 24 hours";
+        return null;
+    }
+
+    /// <summary>
+    /// Why the sonic aura <paramref name="aura"/> of <paramref name="bearer"/> is not heard by <paramref name="target"/>
+    /// (batch 16 step 18 review), or null when it is heard or the aura is not sonic: no sound issues from or enters a
+    /// silenced area, a defense against sonic attacks (PHB p.279; only the creature a Silence is centred on is known to be
+    /// under it, CharacterStats.SilenceActive, SPL-166); and stopped ears avoid a mind-affecting sonic attack (MM p.315),
+    /// so a deafened creature does too (delegated RAW reading 2026-12-08). Deafness after the effect took hold does not end
+    /// it (MM p.315): this is asked only when the effect would start. Pure.
+    /// </summary>
+    public static string SonicRefusal(CharacterController target, CharacterController bearer, AuraAbilityDefinition aura)
+    {
+        if (aura == null || !aura.IsSonic)
+            return null;
+        if (IsSilenced(bearer))
+            return "its source is silenced: no sound issues from it (PHB p.279)";
+        if (IsSilenced(target))
+            return "silenced: no sound reaches it (PHB p.279)";
+        if (aura.IsMindAffecting && target != null && target.HasCondition(CombatConditionType.Deafened))
+            return "deafened: it does not hear the mind-affecting sound (MM p.315)";
+        return null;
+    }
+
+    /// <summary>Whether a Silence is centred on <paramref name="c"/> (PHB p.279; SPL-166).</summary>
+    public static bool IsSilenced(CharacterController c) => c != null && c.Stats != null && c.Stats.SilenceActive;
+
+    /// <summary>
+    /// Why <paramref name="c"/> is outside the scope of <paramref name="bearer"/>'s aura <paramref name="aura"/> (batch 16
+    /// step 18, CRE-079), or null when it is in scope: the bearer itself; an ally when the aura affects opponents only
+    /// (<see cref="AuraAbilityDefinition.AffectsAllCreatures"/> false, the code's default, D13); an evil outsider for the
+    /// bay (MM p.222); a creature of the bearer's own kind when <see cref="AuraAbilityDefinition.OwnKindImmune"/> (the
+    /// cloakers are immune to the moan, MM p.36; the shriek does not affect other krenshars, MM p.163). Read by the sight
+    /// trigger and the standard-action uses (AuraTriggerRules); the turn-start aura keeps its own scope test (D13). Pure.
+    /// </summary>
+    public static string ScopeRefusal(CharacterController bearer, CharacterController c, AuraAbilityDefinition aura)
+    {
+        if (c == null || c.Stats == null || aura == null)
+            return "no creature";
+        if (c == bearer)
+            return "the bearer itself";
+        if (!aura.AffectsAllCreatures && !TeamUtility.IsEnemy(bearer, c))
+            return "not an opponent";
+        if (aura.ExemptEvilOutsiders && IsType(c.Stats.CreatureType, "Outsider") && SpellTargetingService.IsEvilAligned(c))
+            return "an evil outsider (MM p.222)";
+        if (aura.OwnKindImmune && GazeRules.SameKind(bearer, c))
+            return "its own kind is immune";
         return null;
     }
 
@@ -246,6 +332,41 @@ public static class GazeRules
             return Look.No("no line of effect");
 
         return Look.Yes("looking (" + distance + " sq, line of effect)");
+    }
+
+    /// <summary>
+    /// Whether <paramref name="viewer"/> sees <paramref name="bearer"/> now, and why (batch 16 step 18, DR9: "the mere
+    /// sight" of the mummy, MM p.190, uses the looking test of the gaze rule): both in the fight, the bearer within
+    /// <paramref name="rangeFeet"/> of the viewer (0: any distance at which it is seen; the 3D creature distance), the
+    /// viewer's eyes open (MM p.310's shut eyes), not sightless and not blinded (DMG p.300), perceiving the bearer
+    /// (<see cref="CharacterController.CanVisuallyPerceive"/>) with line of effect between their spaces. Averted eyes do not
+    /// help: the viewer still sees the creature (MM p.310 averts a gaze, not a sight). Pure: rolls nothing.
+    /// </summary>
+    public static Look SightTest(CharacterController viewer, CharacterController bearer, int rangeFeet)
+    {
+        if (viewer == null || viewer.Stats == null || bearer == null || bearer.Stats == null)
+            return Look.No("no viewer");
+        if (viewer == bearer)
+            return Look.No("itself");
+        if (CombatEndRules.IsOutOfFight(bearer))
+            return Look.No("the creature is out of the fight");
+        if (CombatEndRules.IsOutOfFight(viewer))
+            return Look.No("out of the fight");
+        int distance = bearer.GetMinimumDistanceToTarget(viewer, chebyshev: false);
+        if (rangeFeet > 0 && distance > Mathf.Max(1, rangeFeet / 5))
+            return Look.No("out of range (" + distance + " sq > " + Mathf.Max(1, rangeFeet / 5) + ")");
+        if (viewer.GazeStance == GazeStance.Shut)
+            return Look.No("eyes shut: it sees nothing (MM p.310)");
+        if (IsSightless(viewer))
+            return Look.No("it does not see (MM p.140, p.313)");
+        if (viewer.HasCondition(CombatConditionType.Blinded))
+            return Look.No("blinded (DMG p.300)");
+        if (!viewer.CanVisuallyPerceive(bearer))
+            return Look.No("cannot see the creature");
+        if (!AoESystem.HasLineOfEffectToSpace(bearer.GridPosition, Mathf.Max(1, bearer.GetCurrentSpaceSquares()),
+                viewer.GridPosition, Mathf.Max(1, viewer.GetCurrentSpaceSquares())))
+            return Look.No("no line of effect");
+        return Look.Yes("sees it (" + distance + " sq, line of effect)");
     }
 
     /// <summary>

@@ -63,26 +63,50 @@ public static partial class NPCDatabase
                 DamageType = DamageType.Bludgeoning,
                 EscapeDC = 17
             },
+            // MM p.36 (batch 16 step 18, CRE-079): the moan is an extraordinary sonic, mind-affecting attack used as a standard
+            // action (the sonic-attack catalog entry, AuraTriggerRules.Use), with four effects; cloakers are immune; a creature
+            // that saves against an effect is immune to that effect of this cloaker for 24 hours, but the stupor. The DCs are
+            // Charisma-based (15). The unnerve trance after more than 6 consecutive rounds is not built (CRE-330).
             AuraAbility = new AuraAbilityDefinition
             {
                 Name = "Moan",
                 SaveDC = 15,
                 IsWillSave = true,
                 RangeFeet = 60,
-                Effect = AuraEffectType.Frightened,
-                DurationRounds = 2,
-                // MM p.36: sonic, mind-affecting
+                Trigger = AuraTrigger.StandardAction,
+                AffectsAllCreatures = true,
                 IsMindAffecting = true,
-                IsSonic = true
+                IsSonic = true,
+                Modes = new List<AuraAbilityDefinition>
+                {
+                    // Unnerve: anyone within a 60-ft. spread takes -2 on attack and damage rolls, no save. The moan lasts
+                    // until the cloaker's next turn, renewed each time it moans (delegated RAW reading 2026-12-03).
+                    new AuraAbilityDefinition { Name = "Moan", ModeLabel = "unnerve", Trigger = AuraTrigger.StandardAction, Area = AuraArea.Spread,
+                        RangeFeet = 60, NoSave = true, SaveDC = 15, Effect = AuraEffectType.AttackDamagePenalty, DurationRounds = 1,
+                        AffectsAllCreatures = true, IsMindAffecting = true, IsSonic = true },
+                    // Fear: anyone within a 30-ft. spread, Will DC 15 or panicked for 2 rounds.
+                    new AuraAbilityDefinition { Name = "Moan", ModeLabel = "fear", Trigger = AuraTrigger.StandardAction, Area = AuraArea.Spread,
+                        RangeFeet = 30, SaveDC = 15, IsWillSave = true, Effect = AuraEffectType.Panicked, DurationRounds = 2, IsFear = true,
+                        GrantsImmunityOnSave = true, AffectsAllCreatures = true, IsMindAffecting = true, IsSonic = true },
+                    // Nausea: anyone in a 30-ft. cone, Fortitude DC 15 or falls prone and is nauseated for 1d4+1 rounds.
+                    new AuraAbilityDefinition { Name = "Moan", ModeLabel = "nausea", Trigger = AuraTrigger.StandardAction, Area = AuraArea.Cone,
+                        RangeFeet = 30, SaveDC = 15, IsWillSave = false, Effect = AuraEffectType.Nauseated, DurationDice = 4, DurationBonus = 1,
+                        KnocksProne = true, GrantsImmunityOnSave = true, AffectsAllCreatures = true, IsMindAffecting = true, IsSonic = true },
+                    // Stupor: one creature within 30 ft., Fortitude DC 15 or as by hold monster for 5 rounds; a save gives no
+                    // immunity.
+                    new AuraAbilityDefinition { Name = "Moan", ModeLabel = "stupor", Trigger = AuraTrigger.StandardAction, Area = AuraArea.Single,
+                        RangeFeet = 30, SaveDC = 15, IsWillSave = false, Effect = AuraEffectType.Paralyzed, DurationRounds = 5,
+                        AffectsAllCreatures = true, IsMindAffecting = true, IsSonic = true },
+                }
             },
             CreatureTags = new List<string> { "Aberration", "MM35" },
             Feats = new List<string> { "Alertness", "Combat Reflexes", "Improved Initiative" },
-            SpecialAbilities = new List<string> { "Engulf (wrap + bite)", "Moan (DC 15 Will, various effects, 60 ft.)", "Shadow shift (blur, mirror image, silent image)", "Darkvision 60 ft.", "Fly 40 ft. (average)" },
+            SpecialAbilities = new List<string> { "Engulf (wrap + bite)", "Moan (Ex, standard action): unnerve (60-ft. spread, -2 attack and damage), fear (30-ft. spread, Will DC 15, panicked 2 rounds), nausea (30-ft. cone, Fort DC 15, prone and nauseated 1d4+1 rounds), stupor (one creature within 30 ft., Fort DC 15, held 5 rounds)", "Shadow shift (blur, mirror image, silent image)", "Darkvision 60 ft.", "Fly 40 ft. (average)" },
             AIProfileArchetype = NPCAIProfileArchetype.Humanoid,
             SpriteColor = new Color(0.25f, 0.22f, 0.3f, 1f),
             PanelColor = new Color(0.1f, 0.08f, 0.15f, 0.85f),
             NameColor = new Color(0.55f, 0.5f, 0.7f),
-            Description = "Cloaker (CR 5). Aberration. Tail slap, engulf wrap + bite, moan aura (fear/nausea/hold). MM 3.5e p.36."
+            Description = "Cloaker (CR 5). Aberration. Tail slap, engulf wrap + bite, moan (unnerve, fear, nausea, stupor). MM 3.5e p.36."
         });
     }
 

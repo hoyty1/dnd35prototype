@@ -811,11 +811,21 @@ public static partial class NPCDatabase
             AuraAbility = new AuraAbilityDefinition
             {
                 Name = "Despair",
+                // MM p.190 (batch 16 step 18, CRE-079): at the mere sight of the mummy the viewer saves (Will DC 16) or is
+                // paralyzed with fear for 1d4 rounds, and is immune to this mummy's despair for 24 hours whether or not it
+                // saves. Each creature that sees the mummy saves at its own turn start (AuraTriggerRules.SightSaveAtTurnStart,
+                // DR9); the entry gives no range but sight (RangeFeet 0) and spares no viewer, allies included (delegated RAW
+                // reading 2026-12-03). A supernatural fear effect: mind-affecting (MM p.309).
                 SaveDC = 16,
                 IsWillSave = true,
-                RangeFeet = 30,
-                Effect = AuraEffectType.Frightened,
-                DurationRounds = 4
+                RangeFeet = 0,
+                Trigger = AuraTrigger.Sight,
+                Effect = AuraEffectType.Paralyzed,
+                DurationDice = 4,
+                ImmuneAfterAnySave = true,
+                AffectsAllCreatures = true,
+                IsFear = true,
+                IsMindAffecting = true
             },
             NaturalAttacks = new List<NaturalAttackDefinition>
             {
@@ -823,7 +833,7 @@ public static partial class NPCDatabase
             },
             CreatureTags = new List<string> { "Undead", "Darkvision60", "MM35" },
             Feats = new List<string> { "Alertness", "Great Fortitude", "Toughness" },
-            SpecialAbilities = new List<string> { "Despair (Su): 30 ft., Will DC 16 or paralyzed with fear 1d4 rounds", "Mummy Rot (Su): supernatural disease, 1d6 CON", "DR 5/—", "Vulnerable to fire (×1.5 damage)", "Darkvision 60 ft.", "Undead traits" },
+            SpecialAbilities = new List<string> { "Despair (Su): at the sight of the mummy, Will DC 16 or paralyzed with fear 1d4 rounds; immune 24 hours either way", "Mummy Rot (Su): supernatural disease, 1d6 CON", "DR 5/—", "Vulnerable to fire (×1.5 damage)", "Darkvision 60 ft.", "Undead traits" },
             AIProfileArchetype = NPCAIProfileArchetype.UndeadBrute,
             SpriteColor = new Color(0.6f, 0.55f, 0.4f, 1f),
             PanelColor = new Color(0.22f, 0.2f, 0.12f, 0.85f),

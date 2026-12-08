@@ -163,7 +163,9 @@ public static class GazeRulesTests
             AuraAbilityDefinition a = AuraOf(id);
             if (a == null)
                 continue;
-            Assert(!a.IsGaze, id + "'s " + a.Name + " is a turn-start aura, not a gaze", Describe(a));
+            // Not a gaze: a turn-start aura (the mouther's gibbering, the allip's babble), a sight-triggered one (the mummy's
+            // despair) or a standard action (the cloaker's moan) since batch 16 step 18 (AuraTriggerTests).
+            Assert(!a.IsGaze, id + "'s " + a.Name + " is not a gaze (" + a.Trigger + ")", Describe(a));
         }
         Assert(!new AuraAbilityDefinition().IsGaze && new AuraAbilityDefinition().OwnKindImmune && new AuraAbilityDefinition().HdCap == 0
                && !new AuraAbilityDefinition().ImmuneAfterAnySave && new AuraAbilityDefinition().EffectCasterLevel == 0,

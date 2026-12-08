@@ -360,3 +360,84 @@ public sealed class ActiveGazeActionExecutor : IActionExecutor
             gm.EvaluateCombatEnd("active gaze");
     }
 }
+
+/// <summary>
+/// A sonic attack or fear ability used as a standard action (batch 16 step 18, CRE-079; MM p.315): the krenshar's scare
+/// (MM p.163), the cloaker's moan with its four effects (MM p.36; <see cref="ActionContext.Variant"/> names the effect, a
+/// mode's ModeLabel) and the shadow mastiff's bay (MM p.222). One rule for every creature with such an ability
+/// (<see cref="AuraTriggerRules.Use"/>), a controllable one through its Monster Abilities button, an AI-run one through
+/// AIService.TrySonicAttackOptionTurn. It provokes no attack of opportunity (PHB p.141 Table 8-2). A spread needs no
+/// target; a cone or a single-target effect is aimed at <see cref="ActionContext.Target"/> (AuraTriggerRules.AimRefusal).
+/// </summary>
+public sealed class SonicAttackActionExecutor : IActionExecutor
+{
+    public Legality CanStart(CharacterController actor)
+    {
+        Legality alive = ExecutorUtil.Alive(actor);
+        if (!alive.Ok)
+            return alive;
+        AuraAbilityDefinition aura = AuraTriggerRules.ActionAuraOf(actor);
+        if (aura == null)
+            return Legality.Refused(LegalityBar.Resource, "no sonic attack");
+        if (aura.IsSonic && AuraEffectRules.IsSilenced(actor))
+            return Legality.Refused(LegalityBar.Condition, "silenced: no sound issues from it (PHB p.279)");
+        Legality? barred = MonsterAbilityRules.ActorRefusal(actor, aura.Name);
+        if (barred.HasValue)
+            return barred.Value;
+        return ActionCosts.CanAfford(actor, ActionCostType.Standard)
+            ? Legality.Allowed()
+            : Legality.Refused(LegalityBar.Action, aura.Name + " is a standard action (MM p.315)");
+    }
+
+    public Legality CanExecute(ActionContext ctx)
+    {
+        if (ctx == null)
+            return Legality.Refused(LegalityBar.Other, "no context");
+        Legality start = CanStart(ctx.Actor);
+        if (!start.Ok)
+            return start;
+        AuraAbilityDefinition mode = AuraTriggerRules.ModeOf(ctx.Actor, ctx.Variant);
+        if (mode == null)
+            return Legality.Refused(LegalityBar.Other, "no such effect: " + ctx.Variant);
+        return TargetRefusal(ctx.Actor, mode, ctx.Target);
+    }
+
+    /// <summary>Whether <paramref name="actor"/> may aim its effect <paramref name="mode"/> at <paramref name="target"/> from where it stands (pure; AuraTriggerRules.AimRefusal).</summary>
+    public static Legality TargetRefusal(CharacterController actor, AuraAbilityDefinition mode, CharacterController target)
+    {
+        if (!AuraTriggerRules.NeedsTarget(mode))
+            return Legality.Allowed();
+        Legality live = ExecutorUtil.LiveTarget(target);
+        if (!live.Ok)
+            return live;
+        string refusal = AuraTriggerRules.AimRefusal(actor, mode, target, ExecutorUtil.Gm);
+        if (refusal == null)
+            return Legality.Allowed();
+        LegalityBar bar = refusal.StartsWith("no line of effect", System.StringComparison.Ordinal) || refusal.Contains(" is beyond the ")
+            || refusal.Contains(" cone of the ") ? LegalityBar.Range : LegalityBar.Target;
+        return Legality.Refused(bar, refusal);
+    }
+
+    public IEnumerator Execute(ActionContext ctx, ActionOutcome o)
+    {
+        GameManager gm = ExecutorUtil.Gm;
+        Legality legal = CanExecute(ctx);
+        if (gm == null || !legal.Ok)
+        {
+            o.Refuse(gm == null ? Legality.Refused(LegalityBar.Other, "no game") : legal);
+            yield break;
+        }
+        if (!ActionCosts.TryPay(ctx.Actor, ActionCostType.Standard))
+        {
+            o.Refuse(Legality.Refused(LegalityBar.Action, "a sonic attack is a standard action (MM p.315)"));
+            yield break;
+        }
+        o.Performed = true;
+        AuraAbilityDefinition mode = AuraTriggerRules.ModeOf(ctx.Actor, ctx.Variant);
+        // Each subject's save is marked SpecialTrace.AuraSave with "|action|" (AuraTriggerRules.Use).
+        bool affected = AuraTriggerRules.Use(ctx.Actor, mode, AuraTriggerRules.NeedsTarget(mode) ? ctx.Target : null, gm.GetAllCharactersForAI(), gm);
+        gm.Combat_UpdateAllStatsUI();
+        if (affected)
+            gm.EvaluateCombatEnd("sonic attack");
+    }
+}

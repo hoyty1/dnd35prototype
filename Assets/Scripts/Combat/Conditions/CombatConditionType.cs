@@ -71,5 +71,8 @@ public enum CombatConditionType
     Tormented,
 
     // A chain devil's unnerving gaze: -2 on attack rolls for 1d3 rounds (MM p.54; batch 16 step 12)
-    Unnerved
+    Unnerved,
+
+    // A cloaker's unnerve moan: -2 on attack and damage rolls while the moan lasts (MM p.36; batch 16 step 18, CRE-079)
+    UnnervedByMoan
 }

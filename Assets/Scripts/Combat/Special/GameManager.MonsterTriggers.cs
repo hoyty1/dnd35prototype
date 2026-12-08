@@ -210,10 +210,12 @@ public partial class GameManager
     /// of the same name (the other mouthers), allies included; any other aura affects opponents only. Since batch 16 step 12
     /// a gaze (<see cref="AuraAbilityDefinition.IsGaze"/>) is skipped: its lookers save at their own turn start
     /// (<see cref="GazeRules.SaveAtTurnStart"/>, MM p.309); the immunities that go with the aura's effect id are the ones a
-    /// gaze reads (<see cref="AuraEffectRules.Immunity"/>: the Hit Dice cap and the immunity after any save, which no
-    /// in-scope aura sets yet, step 18; no Constitution against a Fortitude save; the mind-affecting, death, stun and
-    /// paralysis immunities), and the bearer is the save's source (an alignment ward applies). Returns true when it
-    /// affected any creature.
+    /// gaze reads (<see cref="AuraEffectRules.Immunity"/>: no Constitution against a Fortitude save; the mind-affecting,
+    /// death, stun and paralysis immunities; a sonic aura that is not heard; the Hit Dice cap and the immunity after any
+    /// save, which no turn-start aura sets: the scare, the despair and the bay do, resolved in AuraTriggerRules), and the
+    /// bearer is the save's source (an alignment ward applies). A silenced bearer's sonic aura makes no sound (PHB p.279),
+    /// and a sonic aura spreads round a wall or is stopped by a sealed barrier (MM p.315; AuraTriggerRules.SpreadSquares).
+    /// Returns true when it affected any creature.
     /// </summary>
     internal bool ProcessTurnStartAura(CharacterController bearer)
     {
@@ -221,10 +223,19 @@ public partial class GameManager
             return false;
 
         AuraAbilityDefinition aura = bearer.GetAuraAbilityDefinition();
-        if (aura == null || aura.IsGaze)
+        // A gaze has its own rule (GazeRules), and since batch 16 step 18 (CRE-079) a sight-triggered aura (the mummy's
+        // despair: each viewer saves at its own turn start, AuraTriggerRules.SightSaveAtTurnStart) and an ability used as a
+        // standard action (the krenshar's scare, the cloaker's moan, the shadow mastiff's bay: the sonic-attack entry) do
+        // not fire here.
+        if (aura == null || aura.IsGaze || aura.Trigger != AuraTrigger.BearerTurnStart)
             return false;
 
         string bearerName = bearer.Stats.CharacterName;
+        if (aura.IsSonic && AuraEffectRules.IsSilenced(bearer))
+        {
+            Debug.Log($"[Aura] {bearerName} is silenced: its {aura.Name} makes no sound (PHB p.279)");
+            return false;
+        }
         int rangeSquares = aura.RangeFeet / 5;
         SaveType saveType = aura.IsWillSave ? SaveType.Will : SaveType.Fortitude;
         string saveTypeName = aura.IsWillSave ? "Will" : "Fort";
@@ -236,6 +247,7 @@ public partial class GameManager
         CombatUI?.ShowCombatLog(CombatLogHelper.Special("🔊", $"{bearerName}'s {aura.Name} echoes across the battlefield!"));
 
         List<CharacterController> all = GetAllCharacters();
+        HashSet<Vector2Int> spread = aura.IsSonic ? AuraTriggerRules.SpreadSquares(bearer, rangeSquares) : null;
         int affected = 0;
         for (int i = 0; i < all.Count; i++)
         {
@@ -256,11 +268,12 @@ public partial class GameManager
             }
 
             // In range, measured from the bearer's space (PHB p.147 count), as for the frightful presence.
-            if (bearer.GetMinimumDistanceToTarget(candidate, chebyshev: false) > rangeSquares)
+            if (bearer.GetMinimumDistanceToTarget(candidate, chebyshev: false) > rangeSquares
+                || !AuraTriggerRules.SpreadReaches(spread, bearer, candidate))
                 continue;
 
             // The immunities every aura and gaze share (AuraEffectRules.Immunity, batch 16 step 12 review): the Hit Dice
-            // cap (the lich's aura, MM p.167; none in scope yet), no Constitution score against a Fortitude save (MM p.312),
+            // cap (the lich's aura, MM p.167; no turn-start aura in scope), no Constitution score against a Fortitude save (MM p.312),
             // the full mind-affecting immunity (PHB p.309, the same test as the frightful presence's), the death, stun and
             // paralysis immunities by type and death ward, and the 24-hour immunity after a save.
             string immune = AuraEffectRules.Immunity(candidate, bearer, aura);
@@ -279,21 +292,26 @@ public partial class GameManager
             // The bearer is the save's source, as for a gaze: an alignment ward's bonus applies against an evil bearer
             // (protection from evil, PHB p.266; batch 16 step 12 review).
             SaveResult saveResult = SpellSaveResolver.RollSave(candidate, saveType, aura.SaveDC, AIService.AuraSaveContext(aura, conditionType, bearer), AuraSaveDiceContext);
-            // Immune after any save, whether or not it succeeds (the mummy's despair, MM p.190; none in scope yet).
+            // Every aura save is marked (outside the hashed trace; batch 16 step 18): the bearer, the aura, the trigger.
+            if (ScenarioHooks.Special != null)
+                SpecialTrace.Mark(SpecialTrace.AuraSave, candidate, bearerName + "|" + aura.FullName + "|turn start|"
+                    + saveTypeName + " " + saveResult.Total + " vs DC " + aura.SaveDC + "|" + (saveResult.Saved ? "saved" : "failed"));
+            // Immune after any save, whether or not it succeeds: no turn-start aura sets it (the mummy's despair and the
+            // shadow mastiff's bay do, resolved in AuraTriggerRules).
             if (aura.ImmuneAfterAnySave)
-                AIService.GrantAuraSaveImmunity(candidate, bearer, aura.Name);
+                AIService.GrantAuraSaveImmunity(candidate, bearer, aura.FullName);
             if (saveResult.Saved)
             {
                 CombatUI?.ShowCombatLog(CombatLogHelper.Success("💪", $"{candidate.Stats.CharacterName} resists {aura.Name} ({saveTypeName} {saveResult.Total} vs DC {aura.SaveDC})."));
                 if (aura.GrantsImmunityOnSave && !aura.ImmuneAfterAnySave)
                 {
-                    AIService.GrantAuraSaveImmunity(candidate, bearer, aura.Name);
+                    AIService.GrantAuraSaveImmunity(candidate, bearer, aura.FullName);
                     CombatUI?.ShowCombatLog(CombatLogHelper.Info("🛡", $"{candidate.Stats.CharacterName} is now immune to {bearerName}'s {aura.Name} for 24 hours."));
                 }
                 continue;
             }
 
-            int duration = AuraEffectRules.RollDurationRounds(aura, AuraDurationContext); // 1d(DurationDice), else DurationRounds
+            int duration = AuraEffectRules.RollDurationRounds(aura, AuraDurationContext); // NdS + bonus (the babble's 2d4), else DurationRounds
             // Through the one applier (the condition entry, with the bearer as the source; CORE-017: no lookup by name).
             ApplyAuraEffect(bearer, candidate, aura, duration, "Aura");
             CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("🌀", $"{candidate.Stats.CharacterName} succumbs to {aura.Name}! ({saveTypeName} {saveResult.Total} vs DC {aura.SaveDC}) — {aura.Effect} for {duration} round(s)!"));
@@ -337,14 +355,15 @@ public partial class GameManager
                 SlayByDeathEffect(target);
                 return $"💀 {who} dies!";
             case AuraEffectType.Paralyzed:
-                ApplyCondition(target, CombatConditionType.Paralyzed, rounds, source: bearer, sourceNameOverride: bearerName, sourceCategory: sourceCategory, sourceId: aura.Name);
-                ApplyCondition(target, CombatConditionType.Helpless, rounds, source: bearer, sourceNameOverride: bearerName, sourceCategory: sourceCategory, sourceId: aura.Name);
+                ApplyCondition(target, CombatConditionType.Paralyzed, rounds, source: bearer, sourceNameOverride: bearerName, sourceCategory: sourceCategory, sourceId: aura.FullName);
+                ApplyCondition(target, CombatConditionType.Helpless, rounds, source: bearer, sourceNameOverride: bearerName, sourceCategory: sourceCategory, sourceId: aura.FullName);
                 return $"⛓ {who} is paralyzed for {rounds} round(s)!";
         }
 
         CombatConditionType condition = AuraEffectRules.ConditionFor(aura.Effect) ?? CombatConditionType.Confused;
-        ApplyCondition(target, condition, rounds, source: bearer, sourceNameOverride: bearerName, sourceCategory: sourceCategory, sourceId: aura.Name);
+        ApplyCondition(target, condition, rounds, source: bearer, sourceNameOverride: bearerName, sourceCategory: sourceCategory, sourceId: aura.FullName);
         string what = aura.Effect == AuraEffectType.AttackPenalty ? "unnerved: -2 on attack rolls"
+            : aura.Effect == AuraEffectType.AttackDamagePenalty ? "unnerved by the moan: -2 on attack and damage rolls"
             : aura.Effect == AuraEffectType.Confused && aura.EffectCasterLevel > 0 ? "confused (as the spell, caster level " + aura.EffectCasterLevel + ")"
             : condition.ToString().ToLowerInvariant();
         return $"{who} is {what} for {rounds} round(s)!";

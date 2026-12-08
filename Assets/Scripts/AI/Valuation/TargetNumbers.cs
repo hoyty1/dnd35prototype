@@ -62,6 +62,16 @@ namespace DND35.AI.Valuation
                    && GazeRules.LookingTest(target, gazer).Looking && GazeRules.Immunity(target, gazer, gaze) == null;
         }
 
+        // ── A sonic attack's value (SonicAttackValue, batch 16 step 18) ──
+
+        /// <summary>
+        /// The creatures <paramref name="self"/>'s effect <paramref name="mode"/> aimed at <paramref name="aim"/> would call
+        /// on to save now (AuraTriggerRules.Subjects: in the area, in scope, not immune), read true.
+        /// </summary>
+        public static List<CharacterController> SonicAttackSubjects(CharacterController self, AuraAbilityDefinition mode, CharacterController aim,
+            IList<CharacterController> all, GameManager gm)
+            => AuraTriggerRules.Subjects(self, mode, aim, all, gm);
+
         // ── A breath's value (BreathValue, batch 16 step 11 review) ──
 
         /// <summary><paramref name="target"/> has <paramref name="condition"/> (CharacterController.HasCondition), read true; false without stats.</summary>

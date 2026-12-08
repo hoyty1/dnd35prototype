@@ -408,9 +408,35 @@ public class EngulfDefinition
 /// for the gazes of the levels 1-8 tables (MM p.309) a -2 penalty on attack rolls (the chain devil, MM p.54: the Unnerved
 /// condition), a stun (the gauth, MM p.26), death (the bodak, MM p.28, a death effect) and paralysis. Confused with
 /// <see cref="AuraAbilityDefinition.EffectCasterLevel"/> is confusion as the spell at that caster level (the umber hulk,
-/// MM p.249: 1 round per level, PHB p.212). New values go at the end.
+/// MM p.249: 1 round per level, PHB p.212). New values go at the end. Since batch 16 step 18 (CRE-079): panicked (the
+/// shadow mastiff's bay and the cloaker's fear moan, MM p.222, p.36), nauseated (the nausea moan, MM p.36), shaken (the
+/// krenshar's scare on a successful save, as the scare spell, PHB p.274, p.208) and a -2 penalty on attack and damage
+/// rolls (the unnerve moan, MM p.36: the UnnervedByMoan condition).
 /// </summary>
-public enum AuraEffectType { Sickened, Frightened, Fascinated, Confused, Wisdom_Drain, Petrified, Fear, AttackPenalty, Stunned, Death, Paralyzed }
+public enum AuraEffectType { Sickened, Frightened, Fascinated, Confused, Wisdom_Drain, Petrified, Fear, AttackPenalty, Stunned, Death, Paralyzed, Panicked, Nauseated, Shaken, AttackDamagePenalty }
+
+/// <summary>
+/// When an aura's effect happens (batch 16 step 18, CRE-079; docs/designs/mm_specials_batch16.md R9, R11, DR9):
+/// <list type="bullet">
+/// <item><see cref="BearerTurnStart"/>: at the start of the bearer's acting turn, once per round (GameManager.ProcessTurnStartAura,
+/// batch 13 step 19, D13): the gibbering, the harpy's song, the allip's babble (MM p.10: it mutters constantly).</item>
+/// <item><see cref="Sight"/>: a viewer that sees the bearer saves at the start of its own turn, through the gaze rule's
+/// sight test (the mummy's despair, MM p.190, "at the mere sight": DR9; AuraTriggerRules.SightSaveAtTurnStart).</item>
+/// <item><see cref="StandardAction"/>: the bearer uses it as a standard action through the catalog's sonic-attack entry,
+/// PC or AI (the krenshar's scare, MM p.163; the cloaker's moan, MM p.36; the shadow mastiff's bay, MM p.222, a
+/// supernatural ability with no action named, so a standard action, MM p.315).</item>
+/// </list>
+/// A gaze (<see cref="AuraAbilityDefinition.IsGaze"/>) has its own rule (GazeRules) whatever this says.
+/// </summary>
+public enum AuraTrigger { BearerTurnStart, Sight, StandardAction }
+
+/// <summary>
+/// The area of an aura used as a standard action (batch 16 step 18): a spread from the user's space of
+/// <see cref="AuraAbilityDefinition.RangeFeet"/> (MM p.315: a sonic attack follows the spread rules, measured from the
+/// creature), a cone of that length aimed at a creature (the nausea moan, MM p.36), or one creature within that range (the
+/// stupor moan, MM p.36; the krenshar's scare, as the scare spell at caster level 3: one target, PHB p.274).
+/// </summary>
+public enum AuraArea { Spread, Cone, Single }
 
 /// <summary>
 /// Saving throw type for creature ability definitions (maps to D&D 3.5e save categories).
@@ -481,20 +507,22 @@ public class AuraAbilityDefinition
     /// <summary>
     /// A creature of the bearer's own kind (the same base creature id, <see cref="CharacterStats.BaseCreatureId"/>) is
     /// immune (MM p.310: a creature is immune to the gaze of others of its kind unless otherwise noted; delegated RAW
-    /// reading DR5). Read by the gaze rule only; true by default, as the MM's default.
+    /// reading DR5). Read by the gaze rule and, since batch 16 step 18, by the sight trigger and the standard-action uses
+    /// (AuraEffectRules.ScopeRefusal: the moan, MM p.36, the scare, MM p.163); true by default, as the MM's default.
     /// </summary>
     public bool OwnKindImmune = true;
 
     /// <summary>
     /// Only creatures with fewer Hit Dice than this are affected (0: no cap), e.g. the lich's fear aura (MM p.167, fewer
-    /// than 5 HD). Read by the gaze rule and <c>ProcessTurnStartAura</c> (batch 16 step 12; no in-scope creature sets it yet).
+    /// than 5 HD). Read by every aura and gaze (AuraEffectRules.Immunity, batch 16 step 12); the krenshar's scare sets it
+    /// (fewer than 6 HD, as the scare spell, PHB p.274; step 18).
     /// </summary>
     public int HdCap = 0;
 
     /// <summary>
     /// A creature that rolls a save against the effect, whether or not it succeeds, is immune to this bearer's effect for
-    /// 24 hours (the mummy's despair, MM p.190; the encounter, as every aura immunity). Read by the gaze rule and
-    /// <c>ProcessTurnStartAura</c> (batch 16 step 12; no in-scope creature sets it yet).
+    /// 24 hours (the encounter, as every aura immunity). Set by the mummy's despair (MM p.190) and the shadow mastiff's bay
+    /// (MM p.222), resolved in AuraTriggerRules since batch 16 step 18; the gaze rule and <c>ProcessTurnStartAura</c> read it too.
     /// </summary>
     public bool ImmuneAfterAnySave = false;
 
@@ -503,6 +531,68 @@ public class AuraAbilityDefinition
     /// spell, 1 round per level (the umber hulk's gaze, caster level 8, MM p.249; PHB p.212).
     /// </summary>
     public int EffectCasterLevel = 0;
+
+    // ── Batch 16 step 18 (CRE-079; R9, R11, DR9): the triggers, the areas and the effects of the sight and fear auras ──
+
+    /// <summary>When the effect happens (<see cref="AuraTrigger"/>): the bearer's turn start by default.</summary>
+    public AuraTrigger Trigger = AuraTrigger.BearerTurnStart;
+
+    /// <summary>The area of a standard-action use (<see cref="AuraArea"/>); a spread by default.</summary>
+    public AuraArea Area = AuraArea.Spread;
+
+    /// <summary>
+    /// The effects a standard-action ability chooses among (the cloaker's moan: unnerve, fear, nausea, stupor; MM p.36),
+    /// each its own definition with its <see cref="ModeLabel"/>, area, save and effect; null for an ability with one effect.
+    /// Not serialized by Unity (a list of its own type would pass the serializer's depth limit); every spawn sets it from
+    /// the database through <see cref="Clone"/>.
+    /// </summary>
+    [System.NonSerialized]
+    public List<AuraAbilityDefinition> Modes;
+
+    /// <summary>The name of one of <see cref="Modes"/> ("fear"), the catalog variant that picks it; null otherwise.</summary>
+    public string ModeLabel;
+
+    /// <summary>
+    /// A fear effect (MM p.309: all fear attacks are mind-affecting fear effects): the save's fear bonuses apply and a
+    /// creature immune to fear is unaffected (a paladin's aura of courage, PHB p.44).
+    /// </summary>
+    public bool IsFear = false;
+
+    /// <summary>Evil outsiders are unaffected (the shadow mastiff's bay, MM p.222).</summary>
+    public bool ExemptEvilOutsiders = false;
+
+    /// <summary>Only living creatures are affected (the krenshar's scare, as the scare spell: one living creature, PHB p.274).</summary>
+    public bool LivingOnly = false;
+
+    /// <summary>No save: everyone in the area takes the effect (the unnerve moan, MM p.36: automatically).</summary>
+    public bool NoSave = false;
+
+    /// <summary>The number of <see cref="DurationDice"/> rolled for the duration (2 for 2d4 rounds); 1 by default.</summary>
+    public int DurationDiceCount = 1;
+
+    /// <summary>Rounds added to a rolled duration (the nausea moan's 1d4+1, MM p.36).</summary>
+    public int DurationBonus = 0;
+
+    /// <summary>
+    /// A partial effect on a successful save (the krenshar's scare, Will partial as the scare spell: shaken for 1 round,
+    /// PHB p.274, p.208): <see cref="PartialEffect"/> for <see cref="PartialRounds"/> rounds.
+    /// </summary>
+    public bool HasPartialEffect = false;
+
+    /// <summary>The partial effect (<see cref="HasPartialEffect"/>).</summary>
+    public AuraEffectType PartialEffect = AuraEffectType.Shaken;
+
+    /// <summary>The partial effect's rounds (<see cref="HasPartialEffect"/>).</summary>
+    public int PartialRounds = 1;
+
+    /// <summary>A creature that fails its save also falls prone (the nausea moan, MM p.36).</summary>
+    public bool KnocksProne = false;
+
+    /// <summary>
+    /// The ability's name with its effect ("Moan (fear)"), or the name alone for an ability with one effect: the log's
+    /// name and the 24-hour immunity's key (MM p.36: immune to the same moan effect from the same cloaker).
+    /// </summary>
+    public string FullName => string.IsNullOrEmpty(ModeLabel) ? Name : Name + " (" + ModeLabel + ")";
 
     /// <summary>Alias for RangeFeet — allows initializer shorthand.</summary>
     public int Range { get { return RangeFeet; } set { RangeFeet = value; } }
@@ -519,7 +609,15 @@ public class AuraAbilityDefinition
 
     public AuraAbilityDefinition Clone()
     {
-        return (AuraAbilityDefinition)MemberwiseClone();
+        var copy = (AuraAbilityDefinition)MemberwiseClone();
+        // The moan's effects are definitions of their own: a deep copy, so no spawn writes a template's (CRE-023).
+        if (Modes != null)
+        {
+            copy.Modes = new List<AuraAbilityDefinition>(Modes.Count);
+            for (int i = 0; i < Modes.Count; i++)
+                copy.Modes.Add(Modes[i] != null ? Modes[i].Clone() : null);
+        }
+        return copy;
     }
 }
 

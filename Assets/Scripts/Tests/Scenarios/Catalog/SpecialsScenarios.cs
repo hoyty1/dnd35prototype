@@ -26,8 +26,9 @@ namespace Tests.Scenarios
     /// ft. of a ghast at the start of the ghast's turn saves (StenchRules.SaveAtBearerTurnStart), no ghast saves, and the
     /// fighters that fail are sickened. Until step 1b (CRE-044) the ghasts spawned dead; that second pin is now the plain
     /// expectation that every creature is alive and takes its turn.</item>
-    /// <item>mummy (CRE-079; step 18): the despair is the generic aura and frightens. The mummy lives since step 1b
-    /// (CRE-044) as well.</item>
+    /// <item>mummy (CRE-079): step 18 turned the pin into a plain expectation of the sight trigger: each fighter that sees
+    /// the mummy saves against its despair at the start of its own turn, once, and exactly the fighters that fail are
+    /// paralyzed (MM p.190; AuraTriggerRules.SightSaveAtTurnStart). The mummy lives since step 1b (CRE-044) as well.</item>
     /// <item>behir (AI-033): step 11 turned the pin into a plain expectation: every AI routine weighs a ready breath
     /// (AIService.TryBreathOptionTurn), so the AI-run behir breathes its line at the four foes in round 1.</item>
     /// <item>gorgon (CRE-077): step 10 turned the pin into a plain expectation of the rule: its breath (mode 0) turns a
@@ -190,10 +191,14 @@ namespace Tests.Scenarios
                     return new Pin
                     {
                         RulesRef = "MM p.190",
-                        ConfiguredName = "The mummy has its despair configured (30 ft., Will DC 16; MM p.190)",
-                        Configured = v => FactStartsWith(v, "aura", "Despair|Will|16|30|"),
-                        KnownName = "Today the despair is a generic turn-start aura that frightens for 4 rounds, where MM p.190 paralyzes with fear for 1d4 rounds (CRE-079)",
-                        Known = v => FactIs(v, "aura", "Despair|Will|16|30|Frightened|4").And(NoMarks(v, SpecialTrace.AuraSave)),
+                        ConfiguredName = "The mummy has its despair configured (at sight, Will DC 16, paralyzed with fear 1d4 rounds; MM p.190)",
+                        Configured = v => FactIs(v, "aura", "Despair|Will|16|0|Paralyzed|1d4"),
+                        // Batch 16 step 18 (CRE-079) turned the pin into the rule (AuraTriggerRules.SightSaveAtTurnStart).
+                        KnownIsRule = true,
+                        KnownName = "Each fighter that sees the mummy saves against its despair at the start of its own turn, once (immune for 24 hours either way), no turn-start aura fires, and exactly the fighters that fail are paralyzed (MM p.190; batch 16 step 18, CRE-079)",
+                        Known = v => FactOf(v, "count") == null
+                            ? ExpectResult.Inconclusive("no facts in the generated info")
+                            : SightSavedAtEachViewerTurn(v, "Despair", new[] { "hero", "hero2", "hero3", "hero4" }, CombatConditionType.Paralyzed),
                     };
                 case "behir":
                     return new Pin
@@ -343,6 +348,47 @@ namespace Tests.Scenarios
             if (bySpawn.Kind != null)
                 return ExpectResult.Fail("a gaze save by the spawned creature " + bySpawn.By + " (" + bySpawn.Detail + ")", bySpawn.AfterSeq);
             return ExpectResult.Pass("one gaze save in each looker turn: " + string.Join(", ", parts) + "; no aura line");
+        }
+
+        /// <summary>
+        /// The sight trigger (MM p.190; batch 16 step 18, AuraTriggerRules.SightSaveAtTurnStart): each of
+        /// <paramref name="viewers"/> has exactly one aura-save mark (SpecialTrace.AuraSave, outside the hash) naming
+        /// <paramref name="auraName"/> and "|sight|", made inside its first turn (between its turn_start and the next one),
+        /// and none later (immune for 24 hours whether or not it saves); no spawned creature (e*) saves; the bearer's turn
+        /// fires no aura ("echoes across the battlefield"); and exactly the viewers that fail gain <paramref name="effect"/>.
+        /// Shared by the mummy's spawn and the sight scenarios.
+        /// </summary>
+        internal static ExpectResult SightSavedAtEachViewerTurn(TraceView v, string auraName, string[] viewers, CombatConditionType effect)
+        {
+            List<TraceEvent> echo = v.Log("'s " + auraName + " echoes across the battlefield");
+            if (echo.Count > 0)
+                return ExpectResult.Fail(echo.Count + " aura line(s): the " + auraName + " still fires as the bearer's turn-start aura", echo[0].Seq);
+            List<TraceEvent> starts = v.Of("turn_start").OrderBy(e => e.Seq).ToList();
+            List<ScenarioTrace.SpecialRecord> marks = v.Specials(SpecialTrace.AuraSave)
+                .Where(r => (r.Detail ?? "").Contains("|" + auraName + "|sight|")).ToList();
+            var parts = new List<string>();
+            foreach (string key in viewers)
+            {
+                TraceEvent first = starts.FirstOrDefault(e => e.Str("actor") == key);
+                if (first == null)
+                    return ExpectResult.Fail(key + " took no turn");
+                TraceEvent next = starts.FirstOrDefault(e => e.Seq > first.Seq);
+                int end = next != null ? next.Seq : int.MaxValue;
+                List<ScenarioTrace.SpecialRecord> own = marks.Where(r => r.By == key).ToList();
+                if (own.Count != 1)
+                    return ExpectResult.Fail(key + ": " + own.Count + " sight save(s) against the " + auraName + " (one, then 24 hours immune)");
+                if (own[0].AfterSeq < first.Seq || own[0].AfterSeq >= end)
+                    return ExpectResult.Fail(key + "'s sight save falls outside its first turn (seq " + own[0].AfterSeq + ")", own[0].AfterSeq);
+                bool failed = (own[0].Detail ?? "").EndsWith("|failed", StringComparison.Ordinal);
+                bool affected = v.Conds(key, effect).Any(e => e.Bool("added"));
+                if (affected != failed)
+                    return ExpectResult.Fail(key + ": " + (failed ? "failed" : "saved") + " but " + (affected ? "gained " : "never gained ") + effect, own[0].AfterSeq);
+                parts.Add(key + " " + (failed ? "failed" : "saved"));
+            }
+            ScenarioTrace.SpecialRecord bySpawn = marks.FirstOrDefault(r => (r.By ?? "").StartsWith("e", StringComparison.Ordinal));
+            if (bySpawn.Kind != null)
+                return ExpectResult.Fail("a sight save by the spawned creature " + bySpawn.By + " (" + bySpawn.Detail + ")", bySpawn.AfterSeq);
+            return ExpectResult.Pass("one sight save in each viewer's first turn: " + string.Join(", ", parts) + "; no aura line");
         }
 
         /// <summary>
@@ -550,7 +596,7 @@ namespace Tests.Scenarios
                 AuraAbilityDefinition aura = c.HasAuraAbility ? c.GetAuraAbilityDefinition() : null;
                 Fact(facts, "aura", aura == null ? "none"
                     : aura.Name + "|" + (aura.IsWillSave ? "Will" : "Fort") + "|" + aura.SaveDC + "|" + aura.RangeFeet + "|"
-                      + (AuraEffectRules.ConditionFor(aura.Effect)?.ToString() ?? aura.Effect.ToString()) + "|" + (aura.DurationDice > 0 ? "1d" + aura.DurationDice : aura.DurationRounds.ToString()));
+                      + (AuraEffectRules.ConditionFor(aura.Effect)?.ToString() ?? aura.Effect.ToString()) + "|" + AuraEffectRules.DescribeDuration(aura));
                 BreathWeaponDefinition bw = c.HasBreathWeapon ? c.GetBreathWeaponDefinition() : null;
                 bool damaging = bw != null && bw.DamageCount > 0 && bw.DamageDice > 0;
                 Fact(facts, "breath", bw == null ? "none"

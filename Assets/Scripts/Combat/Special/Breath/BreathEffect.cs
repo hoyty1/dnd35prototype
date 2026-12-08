@@ -195,7 +195,7 @@ public static class BreathEffectRules
         }
     }
 
-    private const string FreedomOfMovementReason = "freedom of movement: magic that impedes movement has no effect (PHB p.233)";
+    internal const string FreedomOfMovementReason = "freedom of movement: magic that impedes movement has no effect (PHB p.233)";
 
     /// <summary>
     /// The context of a save against <paramref name="breather"/>'s breath mode <paramref name="mode"/>: a creature's

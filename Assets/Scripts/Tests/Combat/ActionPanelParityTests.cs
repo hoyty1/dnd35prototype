@@ -323,7 +323,7 @@ public static class ActionPanelParityTests
         bool SetAllowsAny(CharacterController c)
         {
             ActorActionSet set = ActorActionSet.Build(GameManager.Instance, c, ActorSource.Ui);
-            return set.Allows(ActionIds.BreathWeapon) || set.Allows(ActionIds.Spittle) || set.Allows(ActionIds.Engulf) || set.Allows(ActionIds.RangedSpecial) || set.Allows(ActionIds.Gaze);
+            return set.Allows(ActionIds.BreathWeapon) || set.Allows(ActionIds.Spittle) || set.Allows(ActionIds.Engulf) || set.Allows(ActionIds.RangedSpecial) || set.Allows(ActionIds.Gaze) || set.Allows(ActionIds.SonicAttack);
         }
 
         CharacterController plain = Fighter("APP_PlainFighter");

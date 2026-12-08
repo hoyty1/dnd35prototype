@@ -34,11 +34,30 @@ public static partial class NPCDatabase
             AuraAbility = new AuraAbilityDefinition
             {
                 Name = "Scare",
-                SaveDC = 12,
+                // MM p.163 (batch 16 step 18, CRE-079, CRE-161): the face display with a screech, a standard action, works as
+                // the scare spell from a 3rd-level caster (PHB p.274: one living creature of fewer than 6 HD within medium
+                // range, 100 + 10 x 3 = 130 ft.; frightened 3 rounds, Will DC 13 partial: shaken 1 round). A creature that
+                // saves is immune to this krenshar's scare for 24 hours; other krenshars are not affected. A supernatural,
+                // sonic, mind-affecting fear effect (Charisma-based DC: 10 + 1 + 1 = 12, plus the scare spell's level, 2,
+                // read as the MM's 13).
+                SaveDC = 13,
                 IsWillSave = true,
-                RangeFeet = 30,
+                RangeFeet = 130,
+                Trigger = AuraTrigger.StandardAction,
+                Area = AuraArea.Single,
                 Effect = AuraEffectType.Frightened,
-                DurationRounds = 4
+                DurationRounds = 3,
+                HasPartialEffect = true,
+                PartialEffect = AuraEffectType.Shaken,
+                PartialRounds = 1,
+                LivingOnly = true,
+                HdCap = 6,
+                EffectCasterLevel = 3,
+                GrantsImmunityOnSave = true,
+                AffectsAllCreatures = true,
+                IsFear = true,
+                IsMindAffecting = true,
+                IsSonic = true
             },
             NaturalAttacks = new List<NaturalAttackDefinition>
             {
@@ -47,7 +66,7 @@ public static partial class NPCDatabase
             },
             CreatureTags = new List<string> { "Magical Beast", "Darkvision60", "MM35" },
             Feats = new List<string> { "Multiattack", "Track" },
-            SpecialAbilities = new List<string> { "Scare (Ex/Sp): retract face skin, Will DC 12 or panicked 1d4 rounds (1+ HD), shaken if 6+ HD", "Scent", "Darkvision 60 ft.", "Low-light vision" },
+            SpecialAbilities = new List<string> { "Scare (Su, standard action): face display and screech as the scare spell (CL 3), one living creature of fewer than 6 HD within 130 ft., Will DC 13 or frightened 3 rounds (shaken 1 round on a save)", "Scent", "Darkvision 60 ft.", "Low-light vision" },
             AIProfileArchetype = NPCAIProfileArchetype.Animal,
             SpriteColor = new Color(0.6f, 0.5f, 0.4f, 1f),
             PanelColor = new Color(0.22f, 0.18f, 0.12f, 0.85f),

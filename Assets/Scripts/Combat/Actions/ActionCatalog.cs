@@ -431,6 +431,14 @@ public static class ActionCatalog
             // The gaze itself works at each looker's turn start (GazeRules.SaveAtTurnStart, batch 16 step 12); this entry is
             // the active gaze (batch 16 step 13, CRE-076), for any creature with a gaze.
             .For(c => GazeRules.GazeOf(c) != null));
+        l.Add(Def(ActionIds.SonicAttack, "Sonic Attack", Mo, ActionCostType.Standard, ProvokeRule.No, ActionTargetKind.Creature, ActionRoles.Attack,
+                "MM p.315 (sonic attacks: a spread from the creature; Su: a standard action unless noted), p.36 (cloaker moan, Ex, a standard action, four effects), p.163 (krenshar scare, as the scare spell), p.222 (shadow mastiff bay, a 300-ft. spread); PHB p.141 Table 8-2 (use an Ex or Su ability: no AoO)",
+                ImplStatus.New)
+            .Run(new SonicAttackActionExecutor(), ActionUiAfter.AttackDelay, 0.9f)
+            // Batch 16 step 18 (CRE-079): any creature whose aura ability is used as a standard action
+            // (AuraTrigger.StandardAction); ActionContext.Variant names the effect (the moan's ModeLabel), the target
+            // aims a cone or a single-target effect and is ignored for a spread.
+            .For(c => AuraTriggerRules.ActionAuraOf(c) != null));
 
         // ── Turn order ──
         l.Add(Def(ActionIds.Ready, "Ready", T, ActionCostType.Standard, ProvokeRule.No, ActionTargetKind.None, ActionRoles.Attack | ActionRoles.Defend,

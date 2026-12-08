@@ -112,7 +112,9 @@ public class AIService : MonoBehaviour
             return SaveContext.None;
         // The bearer (an aura's bearer or a gaze's gazer, batch 16 step 12) as the source: the bonuses that depend on the
         // creature that made the effect apply (an alignment ward, PHB p.266).
-        return new SaveContext(enchantment: aura.IsEnchantment || aura.IsCharm, fear: conditionType == CombatConditionType.Frightened,
+        // A fear aura (MM p.309: every fear attack is a mind-affecting fear effect; batch 16 step 18) is a fear effect
+        // whatever its condition (the bay's and the moan's panic, the despair's paralysis), so the bonuses against fear apply.
+        return new SaveContext(enchantment: aura.IsEnchantment || aura.IsCharm, fear: aura.IsFear || conditionType == CombatConditionType.Frightened,
             label: aura.Name, charm: aura.IsCharm, sonicOrLanguageDependent: aura.IsSonic, sourceCaster: source);
     }
 
@@ -2441,8 +2443,10 @@ public class AIService : MonoBehaviour
         public bool Gazed;
         /// <summary>A summoned creature used a spell-like ability (<see cref="TrySummonSpellLikeTurn"/>; batch 16 step 17).</summary>
         public bool CastSpellLike;
-        /// <summary>The breath, the active gaze or a summon's spell-like ability took the standard action.</summary>
-        public bool UsedAbility => Breathed || Gazed || CastSpellLike;
+        /// <summary>The creature used its sonic attack (the scare, the moan, the bay; its standard action; batch 16 step 18).</summary>
+        public bool UsedSonic;
+        /// <summary>The breath, the active gaze, the sonic attack or a summon's spell-like ability took the standard action.</summary>
+        public bool UsedAbility => Breathed || Gazed || CastSpellLike || UsedSonic;
         /// <summary>The routine stops here: it breathed and ran the move after it, the combat ended, or the creature dropped.</summary>
         public bool TurnDone;
     }
@@ -2472,6 +2476,13 @@ public class AIService : MonoBehaviour
         {
             yield return _gameManager.StartCoroutine(TryActiveGazeOptionTurn(npc, focus, styleAfter, outcome));
             if (outcome.Gazed || outcome.TurnDone)
+                yield break;
+        }
+        // A sonic attack next (batch 16 step 18, CRE-079): the krenshar's scare, the cloaker's moan, the shadow mastiff's bay.
+        if (npc != null && AuraTriggerRules.ActionAuraOf(npc) != null)
+        {
+            yield return _gameManager.StartCoroutine(TrySonicAttackOptionTurn(npc, focus, styleAfter, outcome));
+            if (outcome.UsedSonic || outcome.TurnDone)
                 yield break;
         }
         if (npc == null || npc.Stats == null || !npc.HasBreathWeapon || !npc.IsBreathWeaponReady)
@@ -2655,6 +2666,69 @@ public class AIService : MonoBehaviour
         if (!outcome.Gazed)
         {
             Debug.Log($"[AI][Gaze] {npc.Stats.CharacterName}'s gaze was refused ({gazeOutcome.Refusal.Reason}) — the routine goes on");
+            yield break;
+        }
+        yield return CombatPacing.Wait(0.8f);
+        if (!KeepsRoutineAfterAbility(npc))
+        {
+            yield return _gameManager.StartCoroutine(UseMoveAfterStandardAction(npc, focus, styleAfter));
+            outcome.TurnDone = true;
+        }
+    }
+
+    /// <summary>
+    /// The sonic attack option (batch 16 step 18, CRE-079; asked by <see cref="TryBreathOptionTurn"/> after the active
+    /// gaze, so every routine that asks the breath asks it): a creature whose ability is used as a standard action
+    /// (AuraTriggerRules.ActionAuraOf: the krenshar's scare, the cloaker's moan, the shadow mastiff's bay) and whose
+    /// sonic-attack entry is in the legal set (AiLegal.CanUse: the entry's CanStart, a standard action, the turn's
+    /// compulsion filter) values each effect and aim from where it stands (SonicAttackValue.Best: foes in the area add,
+    /// allies subtract) and uses the best when it beats its best attack this turn (AttackValueThisTurn), traced as a
+    /// SonicChoice row. It runs through the catalog's sonic-attack entry (RunAIAction, ActionContext.Variant the effect);
+    /// the move action follows it (<see cref="UseMoveAfterStandardAction"/>). No move into a better aim first: an AI
+    /// simplification, as the active gaze's (DC3). A creature without the ability is never asked, so its trace is unchanged.
+    /// </summary>
+    internal IEnumerator TrySonicAttackOptionTurn(CharacterController npc, CharacterController focus, CombatStyle styleAfter, BreathTurnOutcome outcome)
+    {
+        if (npc == null || npc.Stats == null || AuraTriggerRules.ActionAuraOf(npc) == null)
+            yield break;
+        if (CombatEnded() || !npc.CanTakeTurnActions() || !AiLegal.CanUse(npc, ActionIds.SonicAttack, _gameManager))
+            yield break;
+
+        List<CharacterController> all = _gameManager.GetAllCharactersForAI();
+        SonicAttackPlan? plan;
+        float attackValue = 0f;
+        string attackWhy = "not weighed";
+        using (AiDecisionTimer.Open(AiTimeBucket.Action, npc))
+        {
+            plan = SonicAttackValue.Best(_gameManager, npc, all);
+            if (plan.HasValue)
+                attackValue = AttackValueThisTurn(_gameManager, npc, all, out attackWhy, out CharacterController _, out bool _);
+        }
+        if (!plan.HasValue)
+            yield break;
+        SonicAttackPlan p = plan.Value;
+        bool use = p.Value > attackValue;
+        string what = p.Mode.FullName + (p.Aim != null && p.Aim.Stats != null ? " at " + p.Aim.Stats.CharacterName : string.Empty);
+        string why = $"{what} {FormatValue(p.Value)} ({p.Foes} foes, {p.Allies} others) attack {FormatValue(attackValue)} ({attackWhy})";
+        if (AiDecisionTrace.HasOpenTurn(npc))
+            AiDecisionTrace.Record(npc, "SonicChoice", use ? "Sonic" : "Attack", "Attack", p.Value, why);
+        Debug.Log($"[AI][Sonic] {npc.Stats.CharacterName} weighs {why}: {(use ? "sonic attack" : "attack")}");
+        if (!use)
+            yield break;
+
+        ActionContext ctx = ActionContext.For(ActionIds.SonicAttack, npc, ActorSource.AI, p.Aim);
+        ctx.Variant = p.Variant;
+        var sonicOutcome = new ActionOutcome();
+        yield return _gameManager.StartCoroutine(_gameManager.RunAIAction(ctx, sonicOutcome));
+        outcome.UsedSonic = sonicOutcome.Performed;
+        if (CombatEnded() || npc.Stats == null || !npc.CanTakeTurnActions())
+        {
+            outcome.TurnDone = true;
+            yield break;
+        }
+        if (!outcome.UsedSonic)
+        {
+            Debug.Log($"[AI][Sonic] {npc.Stats.CharacterName}'s sonic attack was refused ({sonicOutcome.Refusal.Reason}) — the routine goes on");
             yield break;
         }
         yield return CombatPacing.Wait(0.8f);

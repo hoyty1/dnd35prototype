@@ -9640,12 +9640,15 @@ public partial class GameManager : MonoBehaviour
             Legality start = d.Executor.CanStart(pc);
             if (!start.Ok)
             {
-                refusals = (refusals == null ? "" : refusals + "; ") + d.Name + ": " + start.Reason;
+                // A sonic attack by its own name ("Moan", batch 16 step 18).
+                AuraAbilityDefinition sonic = d.Id == ActionIds.SonicAttack ? AuraTriggerRules.ActionAuraOf(pc) : null;
+                refusals = (refusals == null ? "" : refusals + "; ") + (sonic != null ? sonic.Name : d.Name) + ": " + start.Reason;
                 continue;
             }
             // One entry for every breath mode (batch 16 step 10, AI-008): "Breath Weapon (Std)" for a creature with one
-            // breath, "Breath Weapon: sleep gas (Std)" and the like when it has more; the same executor runs each.
-            int modeCount = d.Id == ActionIds.BreathWeapon ? Mathf.Max(1, pc.BreathModeCount) : 1;
+            // breath, "Breath Weapon: sleep gas (Std)" and the like when it has more; the same executor runs each. One
+            // for every effect of a sonic attack (batch 16 step 18): "Moan: fear (Std)", "Scare (Std)", "Bay (Std)".
+            int modeCount = MonsterAbilityModeCount(pc, d);
             for (int m = 0; m < modeCount; m++)
             {
                 if (d.Id == ActionIds.BreathWeapon && !BreathWeaponActionExecutor.ModeRefusal(pc, m).Ok)
@@ -9743,11 +9746,46 @@ public partial class GameManager : MonoBehaviour
     /// </summary>
     internal static string MonsterAbilityLabel(CharacterController pc, ActionDefinition def, int mode, int modeCount)
     {
-        string cost = " (" + MonsterAbilityCostLabel(def.Cost) + ")";
+        return MonsterAbilityName(pc, def, mode, modeCount) + " (" + MonsterAbilityCostLabel(def.Cost) + ")";
+    }
+
+    /// <summary>
+    /// The Monster Abilities list's name of <paramref name="def"/>'s mode <paramref name="mode"/> (no cost): "Breath
+    /// Weapon", "Breath Weapon: sleep gas" when the creature has more than one breath mode; for a sonic attack (batch 16
+    /// step 18) the ability's own name and effect, "Scare", "Bay", "Moan: fear".
+    /// </summary>
+    internal static string MonsterAbilityName(CharacterController pc, ActionDefinition def, int mode, int modeCount)
+    {
+        if (pc != null && def.Id == ActionIds.SonicAttack)
+        {
+            AuraAbilityDefinition m = SonicAttackMode(pc, mode);
+            if (m == null)
+                return def.Name;
+            return string.IsNullOrEmpty(m.ModeLabel) ? m.Name : m.Name + ": " + m.ModeLabel;
+        }
         if (def.Id != ActionIds.BreathWeapon || modeCount <= 1 || pc == null)
-            return def.Name + cost;
+            return def.Name;
         BreathWeaponDefinition bw = pc.GetBreathMode(mode);
-        return def.Name + ": " + (bw != null ? bw.Label() : "mode " + mode) + cost;
+        return def.Name + ": " + (bw != null ? bw.Label() : "mode " + mode);
+    }
+
+    /// <summary>The entries of <paramref name="def"/> the Monster Abilities list offers <paramref name="pc"/>: one per breath mode, one per sonic-attack effect, else one.</summary>
+    internal static int MonsterAbilityModeCount(CharacterController pc, ActionDefinition def)
+    {
+        if (pc == null || def == null)
+            return 1;
+        if (def.Id == ActionIds.BreathWeapon)
+            return Mathf.Max(1, pc.BreathModeCount);
+        if (def.Id == ActionIds.SonicAttack)
+            return Mathf.Max(1, AuraTriggerRules.ModesOf(AuraTriggerRules.ActionAuraOf(pc)).Count);
+        return 1;
+    }
+
+    /// <summary>Effect <paramref name="mode"/> of <paramref name="pc"/>'s sonic attack (batch 16 step 18), or null.</summary>
+    private static AuraAbilityDefinition SonicAttackMode(CharacterController pc, int mode)
+    {
+        List<AuraAbilityDefinition> modes = AuraTriggerRules.ModesOf(AuraTriggerRules.ActionAuraOf(pc));
+        return mode >= 0 && mode < modes.Count ? modes[mode] : null;
     }
 
     private static string MonsterAbilityCostLabel(ActionCostType cost)
@@ -9768,6 +9806,21 @@ public partial class GameManager : MonoBehaviour
     /// </summary>
     private void ChooseMonsterAbilityTarget(CharacterController pc, ActionDefinition def, int breathMode = 0)
     {
+        // A sonic attack (batch 16 step 18): the mode index names the effect (ActionContext.Variant); a spread from the
+        // creature needs no target and runs at once.
+        string variant = null;
+        if (def.Id == ActionIds.SonicAttack)
+        {
+            AuraAbilityDefinition mode = SonicAttackMode(pc, breathMode);
+            variant = mode != null ? mode.ModeLabel : null;
+            if (!AuraTriggerRules.NeedsTarget(mode))
+            {
+                ActionContext spread = ActionContext.For(def.Id, pc, ActorSource.Ui);
+                spread.Variant = variant;
+                RunPlayerAction(spread);
+                return;
+            }
+        }
         var targets = new List<CharacterController>();
         var allies = new List<CharacterController>();
         foreach (CharacterController c in GetAllCharacters())
@@ -9776,6 +9829,7 @@ public partial class GameManager : MonoBehaviour
                 continue;
             ActionContext probe = ActionContext.For(def.Id, pc, ActorSource.Ui, c);
             probe.BreathMode = breathMode;
+            probe.Variant = variant;
             if (!def.Executor.CanExecute(probe).Ok)
                 continue;
             // Foes first, then the rest (an aim through an ally is the player's call).
@@ -9785,15 +9839,17 @@ public partial class GameManager : MonoBehaviour
                 allies.Add(c);
         }
         targets.AddRange(allies);
+        // The list entry's name: the breath mode or the moan's effect being aimed, "Moan: stupor" (batch 16 step 18).
+        string abilityName = MonsterAbilityName(pc, def, breathMode, MonsterAbilityModeCount(pc, def));
         if (targets.Count == 0)
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{pc.Stats.CharacterName} has no creature in range for {def.Name}."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{pc.Stats.CharacterName} has no creature in range for {abilityName}."));
             ShowActionChoices();
             return;
         }
 
         CombatUI?.ShowCharacterSelectionUI(
-            title: def.Name,
+            title: abilityName,
             body: def.Id == ActionIds.BreathWeapon
                 ? (pc.GetBreathMode(breathMode) != null && pc.GetBreathMode(breathMode).Shape == BreathWeaponShape.Stream
                     ? "Aim the stream at:" : "Aim the breath at (the cone or line that takes the most foes):")
@@ -9803,6 +9859,7 @@ public partial class GameManager : MonoBehaviour
             {
                 ActionContext ctx = ActionContext.For(def.Id, pc, ActorSource.Ui, target);
                 ctx.BreathMode = breathMode;
+                ctx.Variant = variant;
                 RunPlayerAction(ctx);
             },
             onCancel: ShowActionChoices);

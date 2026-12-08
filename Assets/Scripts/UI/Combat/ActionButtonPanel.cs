@@ -1035,11 +1035,12 @@ public class ActionButtonPanel : MonoBehaviour
             Legality start = d.Executor.CanStart(pc);
             if (!start.Ok)
                 continue;
-            // One entry for every breath mode, as the Monster Abilities list offers them (batch 16 step 10).
-            int modeCount = d.Id == ActionIds.BreathWeapon ? Mathf.Max(1, pc.BreathModeCount) : 1;
+            // One entry for every breath mode and every sonic-attack effect, as the Monster Abilities list offers them
+            // (batch 16 steps 10 and 18).
+            int modeCount = GameManager.MonsterAbilityModeCount(pc, d);
             for (int m = 0; m < modeCount; m++)
                 if (d.Id != ActionIds.BreathWeapon || BreathWeaponActionExecutor.ModeRefusal(pc, m).Ok)
-                    usable.Add(modeCount <= 1 ? d.Name : d.Name + ": " + pc.GetBreathMode(m).Label());
+                    usable.Add(GameManager.MonsterAbilityName(pc, d, m, modeCount));
         }
         string label;
         if (usable.Count == 1)

@@ -14,8 +14,8 @@ namespace DND35.AI.Valuation
         /// <summary>
         /// The weight of a gaze's failed-save effect (DC2's table, batch 16 step 11, extended at step 13): 1.0 for
         /// petrification, death and paralysis; 0.5 for confusion, stunning, fear, fascination and charm (a turn or more
-        /// lost or turned against its side, like DC2's slow); 0.2 for a penalty (the chain devil's -2 on attack rolls) and
-        /// sickness. 0 for none.
+        /// lost or turned against its side, like DC2's slow); 0.2 for a penalty (the chain devil's -2 on attack rolls; the
+        /// cloaker's unnerve and the shaken of a scare's save, batch 16 step 18) and sickness. 0 for none.
         /// </summary>
         public static float EffectWeight(AuraAbilityDefinition gaze)
         {
@@ -28,6 +28,8 @@ namespace DND35.AI.Valuation
                 case AuraEffectType.Paralyzed:
                     return 1f;
                 case AuraEffectType.AttackPenalty:
+                case AuraEffectType.AttackDamagePenalty:
+                case AuraEffectType.Shaken:
                 case AuraEffectType.Sickened:
                     return 0.2f;
                 default:

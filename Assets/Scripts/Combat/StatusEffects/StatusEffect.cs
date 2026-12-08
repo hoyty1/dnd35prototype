@@ -835,6 +835,21 @@ public static class ConditionRules
             MovementMultiplier = 1f
         });
 
+        // A cloaker's unnerve moan (MM p.36): everyone in its 60-ft. spread takes a -2 penalty on attack and damage rolls,
+        // with no save, while the moan lasts (batch 16 step 18, CRE-079: one round per moan, AuraTriggerRules). A second
+        // moan replaces the duration (Refresh); the penalty does not stack with itself (PHB p.172, same effect).
+        Add(new ConditionDefinition
+        {
+            Type = CombatConditionType.UnnervedByMoan,
+            DisplayName = "Unnerved (moan)",
+            ShortLabel = "UM",
+            Description = "A cloaker's unnerve moan: -2 on attack and damage rolls.",
+            StackingRule = ConditionStackingRule.Refresh,
+            AttackModifier = -2,
+            WeaponDamageModifier = -2,
+            MovementMultiplier = 1f
+        });
+
         // Bestow Curse conditions
         Add(new ConditionDefinition
         {

@@ -84,6 +84,10 @@ public partial class GameManager
             UpdateAllStatsUI();
         if (GazeRules.SaveAtTurnStart(actor, GetAllCharacters(), this))
             UpdateAllStatsUI();
+        // The sight-triggered auras (the mummy's despair, MM p.190): the creature saves against each bearer it sees, as a
+        // gaze's looker (batch 16 step 18, DR9, CRE-079).
+        if (AuraTriggerRules.SightSaveAtTurnStart(actor, GetAllCharacters(), this))
+            UpdateAllStatsUI();
 
         // Ongoing damage or a gaze at the start of the turn can drop the last creature of a side: one check for both sides (CORE-003).
         return EvaluateCombatEnd("TurnStart");

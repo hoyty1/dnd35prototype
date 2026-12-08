@@ -386,8 +386,19 @@ public static partial class NPCDatabase
                 SaveDC = 13,
                 IsWillSave = true,
                 RangeFeet = 300,
-                Effect = AuraEffectType.Frightened,
-                DurationRounds = 6,
+                // MM p.222 (batch 16 step 18, CRE-079): when the mastiff howls or barks, all creatures but evil outsiders
+                // within a 300-ft. spread save or are panicked for 2d4 rounds, and are immune to this mastiff's bay for 24
+                // hours whether or not they save. The entry names no action: a supernatural ability is a standard action
+                // unless noted (MM p.315), so the bay is the sonic-attack catalog entry (delegated RAW reading 2026-12-03).
+                Trigger = AuraTrigger.StandardAction,
+                Area = AuraArea.Spread,
+                Effect = AuraEffectType.Panicked,
+                DurationDice = 4,
+                DurationDiceCount = 2,
+                ImmuneAfterAnySave = true,
+                AffectsAllCreatures = true,
+                ExemptEvilOutsiders = true,
+                IsFear = true,
                 // MM p.222: a sonic mind-affecting fear effect
                 IsMindAffecting = true,
                 IsSonic = true

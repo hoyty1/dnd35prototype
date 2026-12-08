@@ -71,6 +71,9 @@ public static class ActionIds
     public const string Engulf = "engulf";
     public const string RangedSpecial = "ranged-special";
     public const string Gaze = "gaze";
+    // A sonic attack or fear ability used as a standard action (MM p.315; batch 16 step 18): the krenshar's scare, the
+    // cloaker's moan (ActionContext.Variant picks its effect), the shadow mastiff's bay
+    public const string SonicAttack = "sonic-attack";
 
     // Gaze stances (MM p.310; batch 16 step 13): any creature, against a gazer
     public const string GazeStance = "gaze-stance";
