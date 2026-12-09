@@ -8,7 +8,7 @@ using UnityEngine;
 /// turn start (GameManager.ProcessTurnStartAura skips them), resolved here the same for every bearer and every creature,
 /// PC or NPC:
 /// <list type="bullet">
-/// <item><b>Sight</b> (<see cref="SightSaveAtTurnStart"/>; the mummy's despair, MM p.190): at the start of each creature's
+/// <item><b>Sight</b> (<see cref="SightSaveAtTurnStart"/>; the mummy's despair, MM p.190; the lich's fear aura, MM p.167): at the start of each creature's
 /// turn, whether or not it can act (GameManager.BeginCombatantTurn, beside the gaze saves, before the turn-skip gate and the
 /// IsControllable fork), the creature saves against each such bearer it sees (DR9: the gaze rule's sight test,
 /// GazeRules.SightTest: eyes open, not blinded, perceiving the bearer, line of effect; no range but sight: the entry names
@@ -45,7 +45,7 @@ public static class AuraTriggerRules
 
     // ── Lookups ────────────────────────────────────────────────────────────────────────────────────────────────────
 
-    /// <summary><paramref name="c"/>'s sight-triggered aura (the mummy's despair), or null.</summary>
+    /// <summary><paramref name="c"/>'s sight-triggered aura (the mummy's despair, the lich's fear aura), or null.</summary>
     public static AuraAbilityDefinition SightAuraOf(CharacterController c)
     {
         AuraAbilityDefinition aura = c != null && c.HasAuraAbility ? c.GetAuraAbilityDefinition() : null;
@@ -149,6 +149,13 @@ public static class AuraTriggerRules
         if (immune != null)
         {
             Debug.Log($"[SightAura] {viewerName} vs {bearerName}'s {aura.FullName}: no save, {immune}");
+            return false;
+        }
+
+        // Where only a success grants immunity (the lich), a creature its aura already holds makes no new save.
+        if (!aura.ImmuneAfterAnySave && AuraEffectRules.AlreadyHeldBy(viewer, bearer, aura))
+        {
+            Debug.Log($"[SightAura] {viewerName} vs {bearerName}'s {aura.FullName}: no save, already affected by it");
             return false;
         }
 

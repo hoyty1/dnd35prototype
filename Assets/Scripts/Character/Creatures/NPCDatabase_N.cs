@@ -70,7 +70,7 @@ public static partial class NPCDatabase
 
     /// <summary>
     /// Spirit Naga (CR 9) — Large aberration.
-    /// MM 3.5e p.192. Serpentine creature with charming gaze, poison bite, and sorcerer spells.
+    /// MM 3.5e p.192-193. Serpentine creature with charming gaze, poison bite, and sorcerer spells.
     /// </summary>
     private static void RegisterSpiritNaga()
     {
@@ -105,21 +105,33 @@ public static partial class NPCDatabase
             {
                 Name = "Charming Gaze",
                 Range = 30,
-                EffectType = AuraEffectType.Fear,
-                SaveDC = 17,
+                // MM p.193: a gaze (MM p.309) that works as charm person (PHB p.209), Will DC 19 negates (Ability Focus
+                // included). The entry gives no caster level, so it is the naga's 9 Hit Dice. Batch 16 step 19.
+                EffectType = AuraEffectType.CharmPerson,
+                EffectCasterLevel = 9,
+                SaveDC = 19,
                 SaveType = SavingThrowType.Will,
-                // A gaze (MM p.309; batch 16 step 12); its effect (charm person, Will DC 19, MM p.193) is step 19's (CRE-076).
+                IsMindAffecting = true,
+                IsEnchantment = true,
+                IsCharm = true,
                 IsGaze = true
             },
             CreatureTags = new List<string> { "Aberration", "Darkvision60", "MM35" },
             Feats = new List<string> { "Ability Focus (charming gaze)", "Alertness", "Combat Casting", "Eschew Materials", "Lightning Reflexes" },
             SpecialAbilities = new List<string>
             {
-                "Charming Gaze (Su): 30 ft., Will DC 17 or charmed as charm person (CL 9th)",
+                "Charming Gaze (Su): 30 ft., Will DC 19 or charmed as charm person (CL 9th)",
                 "Poison (Ex): bite, Fort DC 17, 1d8 Con/1d8 Con",
                 "Spells: casts as 7th-level sorcerer",
                 "Darkvision 60 ft."
             },
+            // MM p.193: casts spells as a 7th-level sorcerer (Charisma-based), with the typical list known (7/5/3/2, PHB Table
+            // 3-17) but for the cleric spells the game cannot give a sorcerer (NpcSpellLoadouts.InnateMissing, CRE-313); a
+            // caster level only, through the innate path (batch 16 step 19, R9 of batch 15).
+            InnateSpellcastingClass = "Sorcerer",
+            InnateCasterLevel = 7,
+            KnownSpellIds = NpcSpellLoadoutBuilder.InnateKnownSpells(NpcSpellLoadouts.InnateSampleFor(NpcSpellLoadouts.SpiritNagaId), 7),
+            SpellLoadoutId = NpcSpellLoadouts.SpiritNagaId,
             AIProfileArchetype = NPCAIProfileArchetype.Caster,
             SpriteColor = new Color(0.4f, 0.55f, 0.3f, 1f),
             PanelColor = new Color(0.12f, 0.2f, 0.08f, 0.85f),

@@ -714,7 +714,7 @@ public static partial class NPCDatabase
 
     /// <summary>
     /// Couatl (CR 10) — Large outsider (native).
-    /// MM 3.5e p.37. Winged serpent with constriction, poison, and divine spells.
+    /// MM 3.5e p.37-38. Winged serpent with constriction, poison, psionics (Sp) and sorcerer spells.
     /// </summary>
     private static void RegisterCouatl()
     {
@@ -755,17 +755,26 @@ public static partial class NPCDatabase
                 "Improved Grab (Ex): bite triggers grapple, then constrict",
                 "Poison (Ex): bite, Fort DC 16, 2d4 Str/4d4 Str",
                 "Spells: casts as 9th-level sorcerer",
-                "Spell-Like: detect chaos/evil/good/law, detect thoughts, invisibility, plane shift",
+                MonsterSpellLikeData.Text("couatl"),
                 "Telepathy 90 ft.",
-                "Ethereal Jaunt (Su): at will, as spell",
+                "Ethereal Jaunt (Su): as the spell, caster level 16th (not modelled, CRE-331)",
+                "Change Shape (Su): any Small or Medium humanoid (not modelled, CRE-331)",
                 "Fly 60 ft. (good)",
                 "Darkvision 60 ft."
             },
+            // MM p.37-38: at-will psionics (Sp), caster level 9th, and spells as a 9th-level sorcerer (Charisma-based), with
+            // the typical list known (8/5/4/3/2, PHB Table 3-17) but for the spells the game cannot give a sorcerer
+            // (NpcSpellLoadouts.InnateMissing); a caster level only, through the innate path (batch 16 step 19, R9 of batch 15).
+            SpellLikeAbilities = MonsterSpellLikeData.For("couatl"),
+            InnateSpellcastingClass = "Sorcerer",
+            InnateCasterLevel = 9,
+            KnownSpellIds = NpcSpellLoadoutBuilder.InnateKnownSpells(NpcSpellLoadouts.InnateSampleFor(NpcSpellLoadouts.CouatlId), 9),
+            SpellLoadoutId = NpcSpellLoadouts.CouatlId,
             AIProfileArchetype = NPCAIProfileArchetype.Caster,
             SpriteColor = new Color(0.3f, 0.7f, 0.9f, 1f),
             PanelColor = new Color(0.08f, 0.25f, 0.4f, 0.85f),
             NameColor = new Color(0.5f, 0.9f, 1f),
-            Description = "Couatl (CR 10). Winged serpent outsider. Constricts, poisons, and casts divine spells. Telepathic. MM 3.5e p.37."
+            Description = "Couatl (CR 10). Winged serpent outsider. Constricts, poisons, and casts sorcerer and cleric spells as arcane spells. Telepathic. MM 3.5e p.37."
         });
     }
 

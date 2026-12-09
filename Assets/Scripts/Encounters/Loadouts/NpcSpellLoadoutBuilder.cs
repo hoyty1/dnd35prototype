@@ -230,7 +230,8 @@ public static class NpcSpellLoadoutBuilder
 
     /// <summary>
     /// Batch 15 step 9 (R9; CRE-016, CRE-090, CRE-135): the spells known of an MM monster that casts as an innate sorcerer
-    /// of <paramref name="casterLevel"/> (a dragon of its age, MM p.69; the drider, MM p.89-90; the dark naga, MM p.192),
+    /// of <paramref name="casterLevel"/> (a dragon of its age, MM p.69; the drider, MM p.89-90; the dark naga, MM p.192; since
+    /// batch 16 step 19 the spirit naga, MM p.193, and the couatl, MM p.38),
     /// with PHB Table 3-17's spells-known count at each spell level (SpellSlotTables.Known). Delegated RAW reading DR1 c
     /// (RULES_COVERAGE 4.1, 2026-11-30):
     /// <list type="bullet">
@@ -238,15 +239,16 @@ public static class NpcSpellLoadoutBuilder
     /// <item>at another caster level (a dragon colour's other ages), the sample's spells of each level, the ones earliest in
     /// the DC1 order first when the age knows fewer, then DC1 for the rest;</item>
     /// <item>with no sample (<paramref name="sample"/> null: the white and brass dragons), DC1 alone (DR1 d);</item>
-    /// <item>DR4: a sample spell the game lacks (not in SpellDatabase; DR4, RULES_COVERAGE 4.1; no MM sample needs it since batch 16 step 8c) gives way to the next DC1 spell of that
-    /// level not yet known (report rule "DR4 missing"). A placeholder spell stays (the sample is verbatim).</item>
+    /// <item>DR4: a sample spell the game lacks (not in SpellDatabase; DR4, RULES_COVERAGE 4.1: the couatl's gaseous form) gives way to the next DC1 spell of that
+    /// level not yet known (report rule "DR4 missing"), and so does a sorcerer spell printed at a level it does not have (rule
+    /// "MM level": the couatl's obscuring mist and wind wall). A placeholder spell stays (the sample is verbatim).</item>
     /// <item>Not a RAW reading: a cleric spell the game's sorcerer list cannot hold (a dragon colour that casts cleric
     /// spells as arcane spells, MM p.73-87) gets the same swap as a workaround for the missing rules path (report rule
     /// "CRE-313 workaround"), which falls away when CRE-313 is fixed. Both are listed in
     /// <see cref="NpcSpellLoadouts.InnateMissing"/>.</item>
     /// <item>A sample whose printed count at its own caster level differs from Table 3-17 (none does; InnateCasterTests
     /// pins it) and a spell level the DC1 order cannot fill (DC1 stops at spell level 3) are logged as warnings, the
-    /// second also reported as "DR1 d short".</item>
+    /// second also reported as "DR1 d short" (the couatl's 4th-level freedom of movement: it knows charm monster alone).</item>
     /// </list>
     /// Pure data: it reads SpellDatabase and the tables and writes nothing but the returned list and the report.
     /// </summary>
@@ -303,6 +305,8 @@ public static class NpcSpellLoadoutBuilder
                         SpellData data = SpellDatabase.GetSpellQuiet(from);
                         report.Swaps.Add(data == null
                             ? new NpcLoadoutSwap(from, next, level, "DR4 missing", "not in SpellDatabase")
+                            : SpellcastingComponent.IsOnClassList(data, cls)
+                            ? new NpcLoadoutSwap(from, next, level, "MM level", "printed at level " + level + ", a level-" + SpellcastingComponent.SpellLevelForClass(data, cls) + " " + cls + " spell")
                             : new NpcLoadoutSwap(from, next, level, "CRE-313 workaround", "a cleric spell cast as arcane; not on the " + cls + " list at level " + level));
                     }
                     else

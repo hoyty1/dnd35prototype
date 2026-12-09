@@ -4897,36 +4897,9 @@ public partial class GameManager
         {
             int casterLevel = CasterLevelRules.ForCaster(caster, spell);
             int charmRounds = SpellCastingHelper.CalculateDuration(spell, casterLevel);
-            string sourceName = spell.Name;
+            string charmerName = ApplyCharmPersonCondition(caster, target, spell, charmRounds, spell.Name, "Spell");
 
-            var charmData = new CharmedConditionData
-            {
-                Caster = caster,
-                CasterName = caster != null && caster.Stats != null ? caster.Stats.CharacterName : sourceName,
-                RemainingRounds = charmRounds,
-                SourceSpellId = spell.SpellId,
-                SourceEffectName = spell.Name
-            };
-
-            if (_conditionService != null)
-            {
-                _conditionService.ApplyCondition(
-                    target,
-                    CombatConditionType.Charmed,
-                    charmRounds,
-                    source: caster,
-                    data: charmData,
-                    sourceNameOverride: sourceName,
-                    sourceCategory: "Spell",
-                    sourceId: spell.SpellId);
-            }
-            else
-            {
-                string fallbackSource = caster != null && caster.Stats != null ? caster.Stats.CharacterName : sourceName;
-                target.ApplyCondition(CombatConditionType.Charmed, charmRounds, fallbackSource);
-            }
-
-            CombatUI?.ShowCombatLog(CombatLogHelper.Buff("💞", $"{target.Stats.CharacterName} is charmed by {charmData.CasterName} for {charmRounds} round(s)!"));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Buff("💞", $"{target.Stats.CharacterName} is charmed by {charmerName} for {charmRounds} round(s)!"));
             LogControlSuppressedByWard(target, spell);
             return null;
         }
@@ -6265,6 +6238,43 @@ public partial class GameManager
                 Debug.Log($"[GameManager] Unknown stat buff target: {statName}");
                 break;
         }
+    }
+
+    /// <summary>
+    /// The Charmed condition of charm person (PHB p.209) on <paramref name="target"/> for <paramref name="rounds"/>, with
+    /// <paramref name="charmer"/> as its source and <paramref name="spell"/> as its source spell: the spell's own effect and,
+    /// since batch 16 step 19, the spirit naga's gaze (MM p.193, as charm person). Returns the charmer's name; the caller logs.
+    /// </summary>
+    private string ApplyCharmPersonCondition(CharacterController charmer, CharacterController target, SpellData spell, int rounds,
+        string effectName, string sourceCategory)
+    {
+        string charmerName = charmer != null && charmer.Stats != null ? charmer.Stats.CharacterName : effectName;
+        var charmData = new CharmedConditionData
+        {
+            Caster = charmer,
+            CasterName = charmerName,
+            RemainingRounds = rounds,
+            SourceSpellId = spell.SpellId,
+            SourceEffectName = effectName
+        };
+
+        if (_conditionService != null)
+        {
+            _conditionService.ApplyCondition(
+                target,
+                CombatConditionType.Charmed,
+                rounds,
+                source: charmer,
+                data: charmData,
+                sourceNameOverride: effectName,
+                sourceCategory: sourceCategory,
+                sourceId: spell.SpellId);
+        }
+        else
+        {
+            target.ApplyCondition(CombatConditionType.Charmed, rounds, charmerName);
+        }
+        return charmerName;
     }
 
     /// <summary>

@@ -406,6 +406,8 @@ public static class NpcSpellLoadouts
 
     public const string DriderId = "mm:drider";
     public const string DarkNagaId = "mm:dark_naga";
+    public const string SpiritNagaId = "mm:spirit_naga";
+    public const string CouatlId = "mm:couatl";
     /// <summary>The prefix of a true dragon colour's printed sample: "mm:dragon_" + the colour in lower case.</summary>
     public const string DragonPrefix = "mm:dragon_";
 
@@ -413,9 +415,10 @@ public static class NpcSpellLoadouts
 
     /// <summary>
     /// The MM monsters' printed sorcerer spells known (DR1 c): the drider's typical sorcerer (MM p.89-90, caster level 6),
-    /// the dark naga's (MM p.192, caster level 7) and each true dragon colour's sample stat block that casts (MM p.72-88).
+    /// the dark naga's (MM p.192, caster level 7), the spirit naga's (MM p.193, caster level 7) and the couatl's (MM p.38,
+    /// caster level 9; both batch 16 step 19) and each true dragon colour's sample stat block that casts (MM p.72-88).
     /// <see cref="NpcSpellSample.ClassLevel"/> is the sample's caster level; a dragon's sample is printed for one age, and
-    /// the colour's other ages pick from it (<see cref="NpcSpellLoadoutBuilder.InnateKnownSpells"/>). Only spell levels
+    /// the colour's other ages pick from it (<see cref="NpcSpellLoadoutBuilder.InnateKnownSpells"/>). Only a dragon's spell levels
     /// 0-3 are kept: the game's ages (to Adult) reach caster level 7, which knows no 4th-level spell (PHB Table 3-17).
     /// The white (a young white, MM p.78) and brass (a wyrmling, MM p.80) samples cast nothing, so those colours take DC1.
     /// </summary>
@@ -468,6 +471,20 @@ public static class NpcSpellLoadouts
                 new[] { SpellNames.EXPEDITIOUS_RETREAT, SpellNames.MAGIC_MISSILE, SpellNames.RAY_OF_ENFEEBLEMENT, SpellNames.SHIELD, SpellNames.SILENT_IMAGE },
                 new[] { SpellNames.CATS_GRACE, SpellNames.INVISIBILITY, SpellNames.SCORCHING_RAY },
                 new[] { SpellNames.DISPLACEMENT, SpellNames.LIGHTNING_BOLT }),
+            // The spirit naga (MM p.193), caster level 7; cleric, Chaos and Evil domain spells as arcane spells.
+            Innate(SpiritNagaId, 7, "spirit_naga", "MM p.193 (typical spirit naga sorcerer)",
+                new[] { SpellNames.CURE_MINOR_WOUNDS, SpellNames.DAZE, SpellNames.DETECT_MAGIC, SpellNames.MAGE_HAND, SpellNames.OPEN_CLOSE, SpellNames.RAY_OF_FROST, SpellNames.READ_MAGIC },
+                new[] { SpellNames.CHARM_PERSON, SpellNames.CURE_LIGHT_WOUNDS, SpellNames.DIVINE_FAVOR, SpellNames.MAGIC_MISSILE, SpellNames.SHIELD_OF_FAITH },
+                new[] { SpellNames.CATS_GRACE, SpellNames.INVISIBILITY, SpellNames.SUMMON_SWARM },
+                new[] { SpellNames.DISPLACEMENT, SpellNames.FIREBALL }),
+            // The couatl (MM p.38), caster level 9; cleric, Air, Good and Law domain spells as arcane spells. The MM prints
+            // obscuring mist at 0 level and wind wall at 1st, levels neither has on any list (PHB p.258, p.302).
+            Innate(CouatlId, 9, "couatl", "MM p.38 (typical couatl)",
+                new[] { SpellNames.CURE_MINOR_WOUNDS, SpellNames.DAZE, SpellNames.DISRUPT_UNDEAD, SpellNames.LIGHT, SpellNames.OBSCURING_MIST, SpellNames.RAY_OF_FROST, SpellNames.READ_MAGIC, SpellNames.RESISTANCE },
+                new[] { SpellNames.ENDURE_ELEMENTS, SpellNames.MAGE_ARMOR, SpellNames.PROTECTION_FROM_CHAOS, SpellNames.TRUE_STRIKE, SpellNames.WIND_WALL },
+                new[] { SpellNames.CURE_MODERATE_WOUNDS, SpellNames.EAGLES_SPLENDOR, SpellNames.SCORCHING_RAY, SpellNames.SILENCE },
+                new[] { MonsterSpellLikeData.GaseousForm, SpellNames.MAGIC_CIRCLE_AGAINST_EVIL, SpellNames.SUMMON_MONSTER_3 },
+                new[] { SpellNames.CHARM_MONSTER, SpellNames.FREEDOM_OF_MOVEMENT }),
             // The young adult black dragon (MM p.72), caster level 1.
             Innate(DragonSampleId(DragonType.Black), 1, "dragon_black", "MM p.72 (young adult black dragon)",
                 new[] { SpellNames.DAZE, SpellNames.DETECT_MAGIC, SpellNames.RAY_OF_FROST, SpellNames.RESISTANCE },
@@ -513,9 +530,11 @@ public static class NpcSpellLoadouts
     }
 
     /// <summary>
-    /// The innate samples' spells the game cannot give as printed: a spell not in SpellDatabase (DR4; none since batch 16
-    /// step 8c added Suggestion, the adult gold's, SPL-346), or a
-    /// cleric spell a dragon of that colour casts as an arcane spell (MM p.73, p.76, p.81, p.83, p.85, p.87) that the
+    /// The innate samples' spells the game cannot give as printed: a spell not in SpellDatabase (DR4: the couatl's gaseous
+    /// form, SPL-365); a sorcerer spell the MM prints at a level it does not have (the couatl's obscuring mist and wind wall,
+    /// delegated RAW reading 2026-12-08: the spell lists set the level); or a
+    /// cleric spell a dragon of that colour (MM p.73, p.76, p.81, p.83, p.85, p.87), the spirit naga (MM p.193) or the couatl
+    /// (MM p.38) casts as an arcane spell that the
     /// game's sorcerer known list cannot hold (the CRE-313 workaround, not a RAW reading). Pinned by InnateCasterTests
     /// against SpellDatabase.
     /// </summary>
@@ -534,5 +553,16 @@ public static class NpcSpellLoadouts
         new NpcMissingSampleSpell(DragonPrefix + "gold", SpellNames.SEARING_LIGHT, 3, "a cleric spell the gold dragon casts as arcane (MM p.85); not on the game's sorcerer list", "CRE-313"),
         new NpcMissingSampleSpell(DragonPrefix + "silver", SpellNames.DIVINE_FAVOR, 1, "a cleric spell the silver dragon casts as arcane (MM p.87); not on the game's sorcerer list", "CRE-313"),
         new NpcMissingSampleSpell(DragonPrefix + "silver", SpellNames.CURE_MODERATE_WOUNDS, 2, "a cleric spell the silver dragon casts as arcane (MM p.87); not on the game's sorcerer list", "CRE-313"),
+        new NpcMissingSampleSpell(SpiritNagaId, SpellNames.CURE_MINOR_WOUNDS, 0, "a cleric spell the spirit naga casts as arcane (MM p.193); not on the game's sorcerer list", "CRE-313"),
+        new NpcMissingSampleSpell(SpiritNagaId, SpellNames.CURE_LIGHT_WOUNDS, 1, "a cleric spell the spirit naga casts as arcane (MM p.193); not on the game's sorcerer list", "CRE-313"),
+        new NpcMissingSampleSpell(SpiritNagaId, SpellNames.DIVINE_FAVOR, 1, "a cleric spell the spirit naga casts as arcane (MM p.193); not on the game's sorcerer list", "CRE-313"),
+        new NpcMissingSampleSpell(SpiritNagaId, SpellNames.SHIELD_OF_FAITH, 1, "a cleric spell the spirit naga casts as arcane (MM p.193); not on the game's sorcerer list", "CRE-313"),
+        new NpcMissingSampleSpell(CouatlId, SpellNames.CURE_MINOR_WOUNDS, 0, "a cleric spell the couatl casts as arcane (MM p.38); not on the game's sorcerer list", "CRE-313"),
+        new NpcMissingSampleSpell(CouatlId, SpellNames.CURE_MODERATE_WOUNDS, 2, "a cleric spell the couatl casts as arcane (MM p.38); not on the game's sorcerer list", "CRE-313"),
+        new NpcMissingSampleSpell(CouatlId, SpellNames.SILENCE, 2, "a cleric spell the couatl casts as arcane (MM p.38); not on the game's sorcerer list", "CRE-313"),
+        new NpcMissingSampleSpell(CouatlId, SpellNames.FREEDOM_OF_MOVEMENT, 4, "a cleric spell the couatl casts as arcane (MM p.38); not on the game's sorcerer list", "CRE-313"),
+        new NpcMissingSampleSpell(CouatlId, SpellNames.OBSCURING_MIST, 0, "printed at 0 level (MM p.38), a 1st-level spell on every list (PHB p.258)", "MM level"),
+        new NpcMissingSampleSpell(CouatlId, SpellNames.WIND_WALL, 1, "printed at 1st level (MM p.38), a 3rd-level sorcerer and cleric and 2nd-level Air domain spell (PHB p.302)", "MM level"),
+        new NpcMissingSampleSpell(CouatlId, MonsterSpellLikeData.GaseousForm, 3, "not in SpellDatabase (DR4)", "SPL-365"),
     };
 }

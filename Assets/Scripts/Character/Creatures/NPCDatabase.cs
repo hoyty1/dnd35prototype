@@ -411,9 +411,10 @@ public class EngulfDefinition
 /// MM p.249: 1 round per level, PHB p.212). New values go at the end. Since batch 16 step 18 (CRE-079): panicked (the
 /// shadow mastiff's bay and the cloaker's fear moan, MM p.222, p.36), nauseated (the nausea moan, MM p.36), shaken (the
 /// krenshar's scare on a successful save, as the scare spell, PHB p.274, p.208) and a -2 penalty on attack and damage
-/// rolls (the unnerve moan, MM p.36: the UnnervedByMoan condition).
+/// rolls (the unnerve moan, MM p.36: the UnnervedByMoan condition). Since batch 16 step 19: charmed as charm person (the spirit
+/// naga's gaze, MM p.193), and Panicked with a caster level is fear as the spell, 1 round per level (the lich, MM p.167).
 /// </summary>
-public enum AuraEffectType { Sickened, Frightened, Fascinated, Confused, Wisdom_Drain, Petrified, Fear, AttackPenalty, Stunned, Death, Paralyzed, Panicked, Nauseated, Shaken, AttackDamagePenalty }
+public enum AuraEffectType { Sickened, Frightened, Fascinated, Confused, Wisdom_Drain, Petrified, Fear, AttackPenalty, Stunned, Death, Paralyzed, Panicked, Nauseated, Shaken, AttackDamagePenalty, CharmPerson }
 
 /// <summary>
 /// When an aura's effect happens (batch 16 step 18, CRE-079; docs/designs/mm_specials_batch16.md R9, R11, DR9):
@@ -421,7 +422,8 @@ public enum AuraEffectType { Sickened, Frightened, Fascinated, Confused, Wisdom_
 /// <item><see cref="BearerTurnStart"/>: at the start of the bearer's acting turn, once per round (GameManager.ProcessTurnStartAura,
 /// batch 13 step 19, D13): the gibbering, the harpy's song, the allip's babble (MM p.10: it mutters constantly).</item>
 /// <item><see cref="Sight"/>: a viewer that sees the bearer saves at the start of its own turn, through the gaze rule's
-/// sight test (the mummy's despair, MM p.190, "at the mere sight": DR9; AuraTriggerRules.SightSaveAtTurnStart).</item>
+/// sight test (the mummy's despair, MM p.190, "at the mere sight"; the lich's fear aura, MM p.167, creatures that look at
+/// it: DR9; AuraTriggerRules.SightSaveAtTurnStart).</item>
 /// <item><see cref="StandardAction"/>: the bearer uses it as a standard action through the catalog's sonic-attack entry,
 /// PC or AI (the krenshar's scare, MM p.163; the cloaker's moan, MM p.36; the shadow mastiff's bay, MM p.222, a
 /// supernatural ability with no action named, so a standard action, MM p.315).</item>
@@ -528,7 +530,9 @@ public class AuraAbilityDefinition
 
     /// <summary>
     /// The caster level of an effect that works "as the spell" (0: none): Confused with a caster level is confusion as the
-    /// spell, 1 round per level (the umber hulk's gaze, caster level 8, MM p.249; PHB p.212).
+    /// spell, 1 round per level (the umber hulk's gaze, caster level 8, MM p.249; PHB p.212); Panicked is fear as the spell,
+    /// 1 round per level (the lich's aura, MM p.167; PHB p.229); CharmPerson is charm person, 1 hour per level (the spirit
+    /// naga's gaze, MM p.193; PHB p.209).
     /// </summary>
     public int EffectCasterLevel = 0;
 

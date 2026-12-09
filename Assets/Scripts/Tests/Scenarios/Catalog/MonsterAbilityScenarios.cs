@@ -798,19 +798,27 @@ namespace Tests.Scenarios
         }
 
         /// <summary>
-        /// D12 with the lich's own data (NPCDatabase_L: 11 HD, DC 19, 60 ft, panicked at 5 HD or less, 2d6 rounds; AI-010,
-        /// its true fear aura waits for batches 16 and 18): a Scripted lich touches Novice. Every frightful-presence save is
-        /// forced to a natural 1. Only opponents with fewer HD than the lich are affected (MM p.309): Novice (5 HD) is
-        /// panicked, Veteran (8 HD) shaken, and Peer (11 HD) and Master (12 HD) are never asked.
+        /// D12 with a frightful presence given to a lich (11 HD; DC 19, 60 ft, and the dragon's MM p.69 split: panicked at
+        /// 4 HD or less, shaken at 5 HD or more, 4d6 rounds; since batch 16 step 19 the lich's own fear is its MM p.167 aura,
+        /// so the scenario gives it the presence): a Scripted lich touches Novice. Every frightful-presence save is forced to
+        /// a natural 1. Only opponents with fewer HD than the lich are affected (MM p.309): Novice (4 HD) is panicked,
+        /// Veteran (8 HD) shaken, and Peer (11 HD) and Master (12 HD) are never asked.
         /// </summary>
         private static ScenarioDef FrightfulPresenceHdLimit()
         {
             return Rules("rules/frightful-presence-hd-limit", "Frightful presence affects only opponents with fewer HD than the bearer, panicking the weakest (MM p.309, p.69; D12, AI-041)")
-                .Covers("AI-041", "AI-010", "D12", "MM p.309", "MM p.69", "PC_NPC_PARITY")
+                .Covers("AI-041", "D12", "MM p.309", "MM p.69", "PC_NPC_PARITY")
                 .MaxRounds(1)
                 .Npc("lich", "lich", 10, 10, Control.Scripted)
-                .Tweak("lich", SturdyNamed("Lich"))
-                .Pc("novice", ActorSource.Stats(() => RulesScenarios.Fighter("Novice", 5)), 11, 10, Control.Idle)
+                .Tweak("lich", c =>
+                {
+                    SturdyNamed("Lich")(c);
+                    c.ConfigureFrightfulPresence(new FrightfulPresenceDefinition
+                    {
+                        SaveDC = 19, RangeFeet = 60, HDThresholdForPanic = 4, DurationDice = 4, DurationDieSides = 6
+                    });
+                })
+                .Pc("novice", ActorSource.Stats(() => RulesScenarios.Fighter("Novice", 4)), 11, 10, Control.Idle)
                 .Tweak("novice", SturdyNamed(null))
                 .Pc("veteran", ActorSource.Stats(() => RulesScenarios.Fighter("Veteran", 8)), 10, 13, Control.Idle)
                 .Tweak("veteran", SturdyNamed(null))
@@ -832,10 +840,10 @@ namespace Tests.Scenarios
                         return true;
                     }),
                     Step.Attack("novice"))
-                .Expect("The lich has 11 HD and its presence is DC 19, 60 ft, panic at 5 HD or less; the heroes have 5/8/11/12 HD",
-                    Expect.All(Fact19("lich.hd", "11"), Fact19("lich.fp", "19/60/5"), Fact19("hd", "5/8/11/12")))
+                .Expect("The lich has 11 HD and its presence is DC 19, 60 ft, panic at 4 HD or less; the heroes have 4/8/11/12 HD",
+                    Expect.All(Fact19("lich.hd", "11"), Fact19("lich.fp", "19/60/4"), Fact19("hd", "4/8/11/12")))
                 .Expect("The lich's attack fires its presence once", PresenceLineCount("Lich", "attacks", 1, 1))
-                .Expect("Novice (5 HD) is panicked and Veteran (8 HD) shaken",
+                .Expect("Novice (4 HD) is panicked and Veteran (8 HD) shaken",
                     Expect.All(CondAdded("novice", CombatConditionType.Panicked, true), CondAdded("veteran", CombatConditionType.Shaken, true),
                         CondAdded("veteran", CombatConditionType.Panicked, false)))
                 .Expect("Peer (11 HD, not fewer) and Master (12 HD) are never asked (MM p.309)",

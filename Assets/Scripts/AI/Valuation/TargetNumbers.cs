@@ -82,6 +82,20 @@ namespace DND35.AI.Valuation
         public static int SlowAttackPenaltyOf(CharacterController target)
             => target != null && target.Stats != null ? target.Stats.SlowAttackPenalty : 0;
 
+        /// <summary>
+        /// Charm person's +5 on <paramref name="target"/>'s save against <paramref name="charmer"/> (SaveRules.SituationalBonus,
+        /// SpellCaster.IsBeingThreatenedBy; PHB p.209), read true; 0 when it does not apply.
+        /// </summary>
+        public static int CharmThreatBonus(CharacterController target, CharacterController charmer)
+            => SpellCaster.IsBeingThreatenedBy(target, charmer) ? 5 : 0;
+
+        /// <summary>
+        /// <paramref name="bearer"/>'s <paramref name="aura"/> already holds <paramref name="target"/>, so it makes no new save
+        /// (AuraEffectRules.AlreadyHeldBy, the rule's own test; batch 16 step 19), read true.
+        /// </summary>
+        public static bool HeldByAura(CharacterController target, CharacterController bearer, AuraAbilityDefinition aura)
+            => AuraEffectRules.AlreadyHeldBy(target, bearer, aura);
+
         /// <summary><paramref name="target"/> has Evasion (CharacterStats.HasEvasion; PHB p.50), read true.</summary>
         public static bool HasEvasion(CharacterController target)
             => target != null && target.Stats != null && target.Stats.HasEvasion;

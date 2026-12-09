@@ -25,7 +25,7 @@ public static class AuraEffectRules
 {
     /// <summary>
     /// The condition <paramref name="effect"/> applies, or null for an effect that is no condition (death). Fear is
-    /// frightened (the spirit naga's gaze until step 19, CRE-076), the attack penalty the Unnerved condition (MM p.54), and
+    /// frightened (no creature uses it since batch 16 step 19), the attack penalty the Unnerved condition (MM p.54), and
     /// Wisdom_Drain, which no creature uses, keeps the old mapping's fallback, confused.
     /// </summary>
     public static CombatConditionType? ConditionFor(AuraEffectType effect)
@@ -47,6 +47,8 @@ public static class AuraEffectRules
             case AuraEffectType.Nauseated: return CombatConditionType.Nauseated;
             case AuraEffectType.Shaken: return CombatConditionType.Shaken;
             case AuraEffectType.AttackDamagePenalty: return CombatConditionType.UnnervedByMoan;
+            // Batch 16 step 19: charmed as charm person (the spirit naga's gaze, MM p.193).
+            case AuraEffectType.CharmPerson: return CombatConditionType.Charmed;
             case AuraEffectType.Death: return null;
             default: return CombatConditionType.Confused;
         }
@@ -54,7 +56,8 @@ public static class AuraEffectRules
 
     /// <summary>
     /// The rounds <paramref name="aura"/>'s effect lasts on one creature: confusion as the spell at a caster level, 1 round
-    /// per level (PHB p.212; the umber hulk, MM p.249); else NdS + bonus rolled under <paramref name="diceContext"/> when
+    /// per level (PHB p.212; the umber hulk, MM p.249), fear as the spell likewise (PHB p.229; the lich, MM p.167) and charm
+    /// person at a caster level (PHB p.209; the spirit naga, MM p.193); else NdS + bonus rolled under <paramref name="diceContext"/> when
     /// the aura names a die (DurationDiceCount, 1 by default: 1d(DurationDice); 2d4 for the babble and the bay, 1d4+1 for
     /// the nausea moan, batch 16 step 18); else the fixed DurationRounds. Petrification and death take no duration.
     /// </summary>
@@ -62,14 +65,51 @@ public static class AuraEffectRules
     {
         if (aura == null)
             return 0;
-        if (aura.Effect == AuraEffectType.Confused && aura.EffectCasterLevel > 0)
+        if ((aura.Effect == AuraEffectType.Confused || aura.Effect == AuraEffectType.Panicked) && aura.EffectCasterLevel > 0)
             return aura.EffectCasterLevel;
+        if (aura.Effect == AuraEffectType.CharmPerson)
+            return SpellCastingHelper.CalculateDuration(CharmPersonSpell, aura.EffectCasterLevel);
         if (aura.DurationDice <= 0)
             return aura.DurationRounds;
         // One die keeps the single roll it always made, so the dice of the older auras and gazes are unchanged.
         int count = Mathf.Max(1, aura.DurationDiceCount);
         int rolled = count == 1 ? DiceService.Roll(1, aura.DurationDice, diceContext) : DiceService.RollMultiple(count, aura.DurationDice, diceContext);
         return Mathf.Max(1, rolled + aura.DurationBonus);
+    }
+
+    /// <summary>The charm person spell (a shared template, read only), which the CharmPerson effect works as.</summary>
+    internal static SpellData CharmPersonSpell
+    {
+        get
+        {
+            SpellDatabase.Init();
+            return SpellDatabase.GetSpell(DND35e.Identifiers.SpellNames.CHARM_PERSON);
+        }
+    }
+
+    /// <summary>
+    /// Whether <paramref name="bearer"/>'s <paramref name="aura"/> already holds <paramref name="target"/>: its condition is
+    /// on the target with the bearer as its source (a charm: from the gaze or the bearer's own charm person). Such a
+    /// creature makes no new save while it lasts against an aura or gaze that asks this (the lich's fear aura, the spirit
+    /// naga's charm; delegated RAW reading 2026-12-08: a second save could neither end nor deepen the effect). Reads the
+    /// GameManager's condition records (GameManager.GetActiveConditions); false without a GameManager.
+    /// </summary>
+    public static bool AlreadyHeldBy(CharacterController target, CharacterController bearer, AuraAbilityDefinition aura)
+    {
+        CombatConditionType? type = aura != null ? ConditionFor(aura.Effect) : null;
+        GameManager gm = GameManager.Instance;
+        if (!type.HasValue || target == null || bearer == null || gm == null || !target.HasCondition(type.Value))
+            return false;
+        string sourceId = aura.Effect == AuraEffectType.CharmPerson ? DND35e.Identifiers.SpellNames.CHARM_PERSON : aura.FullName;
+        List<ConditionService.ActiveCondition> active = gm.GetActiveConditions(target);
+        for (int i = 0; active != null && i < active.Count; i++)
+        {
+            ConditionService.ActiveCondition c = active[i];
+            if (c != null && ConditionRules.Normalize(c.Type) == ConditionRules.Normalize(type.Value) && c.Source == bearer
+                && string.Equals(c.SourceId, sourceId, StringComparison.Ordinal))
+                return true;
+        }
+        return false;
     }
 
     /// <summary>The duration's dice as text ("2d4", "1d4+1", "4"), for the logs and the soak's facts.</summary>
@@ -111,11 +151,11 @@ public static class AuraEffectRules
         if (aura.IsMindAffecting && SpellUtilities.IsImmuneToMindAffecting(target))
             return "immune to mind-affecting effects (PHB p.309)";
         // Batch 16 step 18 (CRE-079): a fear aura spares a creature immune to fear (MM p.309; a paladin's aura of courage,
-        // PHB p.44), and the krenshar's scare, as the scare spell, only living creatures (PHB p.274).
+        // PHB p.44), and the krenshar's scare and the lich's fear, as their spells, only living creatures (PHB p.274, p.229).
         if (aura.IsFear && s.IsImmuneToFear)
             return "immune to fear (PHB p.44)";
         if (aura.LivingOnly && !SpellTargetingService.IsLivingCreature(target))
-            return "not a living creature (PHB p.274)";
+            return "not a living creature (PHB p.229, p.274)";
         string unheard = SonicRefusal(target, bearer, aura);
         if (unheard != null)
             return unheard;
@@ -128,6 +168,10 @@ public static class AuraEffectRules
                     return type.ToLowerInvariant() + " traits: immune to death effects (MM p.307, p.317)";
                 if (s.DeathWardActive)
                     return "death ward: immune to death effects (PHB p.217)";
+                break;
+            case AuraEffectType.CharmPerson:
+                if (!SpellTargetingService.IsHumanoid(target))
+                    return "not a humanoid: charm person affects one humanoid creature (PHB p.209)";
                 break;
             case AuraEffectType.Stunned:
                 if (ImmuneToStunAndParalysisByType(type))
@@ -229,7 +273,7 @@ public static class AuraEffectRules
 /// (delegated RAW reading DR5: rolled each round);</item>
 /// <item>the save goes through the one save roll (SpellSaveResolver.RollSave, SaveRollRules), and a failure applies the
 /// gaze's effect (GameManager.ApplyAuraEffect: petrified, confused as the spell at the caster level, the Unnerved -2 on
-/// attack rolls, stunned, death).</item>
+/// attack rolls, stunned, death, charmed as charm person).</item>
 /// </list>
 /// Every save is marked (<see cref="SpecialTrace.GazeSave"/>, with the looking test's result, the stance and the save;
 /// a creature that averts, <see cref="SpecialTrace.GazeAvert"/>) and logged. Since batch 16 step 13 (CRE-076): the
@@ -456,6 +500,14 @@ public static class GazeRules
             Debug.Log($"[Gaze] {lookerName} vs {gazerName}'s {gaze.Name}{(active ? " (active)" : "")}: no save, {immune}");
             if (active)
                 gm.CombatUI?.ShowCombatLog(CombatLogHelper.Info("👁", $"{lookerName} is unaffected by {gazerName}'s {gaze.Name}: {immune}."));
+            return false;
+        }
+
+        if (gaze.Effect == AuraEffectType.CharmPerson && AuraEffectRules.AlreadyHeldBy(looker, gazer, gaze))
+        {
+            Debug.Log($"[Gaze] {lookerName} vs {gazerName}'s {gaze.Name}{(active ? " (active)" : "")}: no save, already charmed by it");
+            if (active)
+                gm.CombatUI?.ShowCombatLog(CombatLogHelper.Info("👁", $"{lookerName} is already charmed by {gazerName}."));
             return false;
         }
 

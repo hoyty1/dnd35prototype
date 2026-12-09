@@ -51,6 +51,12 @@ public sealed class CharmedBehaviorController
             if (source == null && !string.IsNullOrWhiteSpace(condition.SourceName))
                 source = FindCharacterByName(gameManager, condition.SourceName);
 
+            // A charm from the creature's own side changes nothing it would do (PHB p.209: the subject treats the charmer
+            // as a trusted friend, which it already is): it runs its normal turn, CharmRules.RefusesToHarm still sparing the
+            // charmer. Reachable since batch 16 step 19, the spirit naga's charming gaze meeting a humanoid ally's eyes.
+            if (source != null && TeamUtility.IsAlly(actor, source))
+                continue;
+
             decision = new CharmedTurnDecision
             {
                 CasterSource = source,

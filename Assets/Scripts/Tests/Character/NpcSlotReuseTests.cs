@@ -773,7 +773,7 @@ public static class NpcSlotReuseTests
 
     /// <summary>
     /// The frightful-presence twin (batch 13 step 19, D12): a creature that saved against a slot's frightful presence is
-    /// immune to that creature's presence only (MM p.309: 24 hours against the same creature); a new lich in the slot is a
+    /// immune to that creature's presence only (MM p.309: 24 hours against the same creature); a new dragon in the slot is a
     /// new creature, so the immunity is gone, and so is the one the slot's old creature held against the target's presence.
     /// The GameManager's spawn reset forgets it (ResetCharacterSlotForSpawn, FrightfulPresenceLedger.Forget).
     /// </summary>
@@ -784,16 +784,16 @@ public static class NpcSlotReuseTests
         try
         {
             Spawn(target, Def("orc_warrior"), PartnerPos);
-            Spawn(slot, Def("lich"), SlotPos);
-            Assert(slot.HasFrightfulPresence, "D12 control: the lich carries a frightful presence");
+            Spawn(slot, Def("dragon_white_young_adult"), SlotPos);
+            Assert(slot.HasFrightfulPresence, "D12 control: the young adult white dragon carries a frightful presence (MM p.69)");
             FrightfulPresenceLedger.GrantImmunity(target, slot);
             FrightfulPresenceLedger.GrantImmunity(slot, target);
             Assert(FrightfulPresenceLedger.IsImmune(target, slot) && FrightfulPresenceLedger.IsImmune(slot, target),
-                "CRE-046 control: the orc is immune to this lich's frightful presence (and the reverse is recorded)");
+                "CRE-046 control: the orc is immune to this dragon's frightful presence (and the reverse is recorded)");
 
-            Spawn(slot, Def("lich"), SlotPos);
+            Spawn(slot, Def("dragon_white_young_adult"), SlotPos);
             Assert(!FrightfulPresenceLedger.IsImmune(target, slot),
-                "CRE-046: a new lich in the same slot is a new creature, so the old frightful-presence immunity does not apply");
+                "CRE-046: a new dragon in the same slot is a new creature, so the old frightful-presence immunity does not apply");
             Assert(!FrightfulPresenceLedger.IsImmune(slot, target),
                 "CRE-046: the slot's old creature's immunity against another bearer is gone too");
         }

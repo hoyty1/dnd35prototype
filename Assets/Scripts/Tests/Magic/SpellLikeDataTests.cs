@@ -22,14 +22,14 @@ public static class SpellLikeDataTests
     private static int _passed;
     private static int _failed;
 
-    /// <summary>Every in-scope creature of the plan's F6 list (batch 16 step 17) and the ten mephits.</summary>
+    /// <summary>Every in-scope creature of the plan's F6 list (batch 16 step 17) and the ten mephits, and the couatl (step 19).</summary>
     private static readonly string[] InScope =
     {
         "lantern_archon", "hound_archon", "barghest", "greater_barghest", "drow", "derro", "svirfneblin", "duergar", "imp",
         "quasit", "dretch", "green_hag", "annis", "mind_flayer", "ogre_mage", "yuan_ti_pureblood", "yuan_ti_halfblood",
         "yuan_ti_abomination", "janni", "succubus", "erinyes", "babau", "djinni", "efreeti", "unicorn", "drider",
         "air_mephit", "dust_mephit", "earth_mephit", "fire_mephit", "ice_mephit", "magma_mephit", "ooze_mephit",
-        "salt_mephit", "steam_mephit", "water_mephit"
+        "salt_mephit", "steam_mephit", "water_mephit", "couatl"
     };
 
     /// <summary>The spells each entry names that the game lacks (DR4; SPL-365), by creature.</summary>
@@ -151,6 +151,8 @@ public static class SpellLikeDataTests
             "ten abilities 1/day, CL 6 (MM p.90)");
         Is("unicorn", "detect_evil at will,cure_light_wounds 3/day CL5,cure_moderate_wounds 1/day CL5,neutralize_poison 1/day CL8,greater_teleport 1/day self",
             "detect evil at will; cures CL 5; neutralize poison CL 8; greater teleport within its forest (MM p.250)");
+        Is("couatl", "detect_chaos at will CL9,detect_evil at will CL9,detect_good at will CL9,detect_law at will CL9,detect_thoughts at will CL9,invisibility at will CL9,plane_shift at will CL9",
+            "its psionics at will, CL 9 (MM p.37; step 19)");
         MonsterSpellLikeData.Entry fire = MonsterSpellLikeData.Get("fire_mephit");
         Assert(fire != null && fire.Abilities[0].PerHour && !fire.Abilities[1].PerHour, "A mephit's 1/hour ability is per hour (DR1: once per encounter)");
         MonsterSpellLikeData.Entry dretch = MonsterSpellLikeData.Get("dretch");

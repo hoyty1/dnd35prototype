@@ -249,7 +249,7 @@ namespace Tests.AI
         /// Batch 13 step 8 (AI-004; Q4's default): every archetype but None maps to a concrete profile type
         /// (GameManager.RuntimeAIProfileTypeFor, the spawn's map), Brute to BruteAIProfile, and Caster to
         /// SpellcasterAIProfile only when the creature has spells, else BruteAIProfile: the couatl and the spirit naga have
-        /// none and get Brute. CreateRuntime(Type) gives the same tuning as CreateRuntime of T.
+        /// theirs since batch 16 step 19 (innate sorcerers, MM p.37-38, p.193) and get it. CreateRuntime(Type) gives the same tuning as CreateRuntime of T.
         /// </summary>
         private static void TestEveryArchetypeMapsToAProfile()
         {
@@ -287,8 +287,8 @@ namespace Tests.AI
             {
                 NPCDefinition def = NPCDatabase.Get(id);
                 Type t = def != null ? GameManager.RuntimeAIProfileTypeFor(def, null) : null;
-                Assert(def != null && def.AIProfileArchetype == NPCAIProfileArchetype.Caster && t == typeof(BruteAIProfile),
-                    "AI-004: the spell-less Caster " + id + " gets BruteAIProfile", def == null ? "(missing)" : "(" + def.AIProfileArchetype + " -> " + (t != null ? t.Name : "null") + ")");
+                Assert(def != null && def.AIProfileArchetype == NPCAIProfileArchetype.Caster && t == typeof(SpellcasterAIProfile),
+                    "AI-004: the Caster " + id + " casts as an innate sorcerer (batch 16 step 19) and gets SpellcasterAIProfile", def == null ? "(missing)" : "(" + def.AIProfileArchetype + " -> " + (t != null ? t.Name : "null") + ")");
             }
 
             AIProfile byType = AIProfile.CreateRuntime(typeof(BerserkAIProfile));

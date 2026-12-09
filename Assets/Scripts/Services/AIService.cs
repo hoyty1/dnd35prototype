@@ -115,7 +115,10 @@ public class AIService : MonoBehaviour
         // A fear aura (MM p.309: every fear attack is a mind-affecting fear effect; batch 16 step 18) is a fear effect
         // whatever its condition (the bay's and the moan's panic, the despair's paralysis), so the bonuses against fear apply.
         return new SaveContext(enchantment: aura.IsEnchantment || aura.IsCharm, fear: aura.IsFear || conditionType == CombatConditionType.Frightened,
-            label: aura.Name, charm: aura.IsCharm, sonicOrLanguageDependent: aura.IsSonic, sourceCaster: source);
+            label: aura.Name, charm: aura.IsCharm, sonicOrLanguageDependent: aura.IsSonic,
+            // A gaze that works as charm person (the spirit naga, MM p.193; batch 16 step 19) gives the spell's +5 to a
+            // creature its side threatens or attacks (PHB p.209); it is supernatural, so it is no spell for other bonuses.
+            sourceSpell: aura.Effect == AuraEffectType.CharmPerson ? AuraEffectRules.CharmPersonSpell : null, sourceCaster: source);
     }
 
     /// <summary>

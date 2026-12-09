@@ -18,6 +18,9 @@ namespace Tests.Character
     /// the game since batch 16 step 8c).</item>
     /// <item>The definitions: the drider and the dark naga carry the innate path's class and caster level (Sorcerer 6 and 7)
     /// and their printed lists verbatim; the vampire (MM p.250: a fighter 5 with no spells) lists none.</item>
+    /// <item>Batch 16 step 19: the spirit naga (caster level 7, MM p.193) and the couatl (caster level 9, MM p.38) know their
+    /// printed lists but for InnateMissing (CRE-313, SPL-365 and two spells the MM prints at a wrong level); the couatl's 4th
+    /// level is one spell short (charm monster alone).</item>
     /// <item>Every dragon definition: the spells known per level equal PHB Table 3-17 at its age's caster level, none above
     /// the highest level it casts, every one on the sorcerer list at that level (CRE-016: the old flat first-N slice gave a
     /// caster level 1 dragon six cantrips and one of caster level 7 a 4th-level spell); the young copper, young adult black,
@@ -52,7 +55,7 @@ namespace Tests.Character
             NPCDatabase.Init();
 
             var snapshots = new Dictionary<string, string>();
-            foreach (string id in new[] { "drider", "dark_naga", "vampire", "dragon_copper_young" })
+            foreach (string id in new[] { "drider", "dark_naga", "spirit_naga", "couatl", "vampire", "dragon_copper_young" })
                 snapshots[id] = Snapshot(NPCDatabase.Get(id));
 
             TestSampleManifest();
@@ -99,7 +102,7 @@ namespace Tests.Character
 
         private static void TestSampleManifest()
         {
-            Assert(NpcSpellLoadouts.InnateSamples.Count == 10, "Manifest: ten printed MM samples (drider, dark naga, eight dragon colours)",
+            Assert(NpcSpellLoadouts.InnateSamples.Count == 12, "Manifest: twelve printed MM samples (drider, dark naga, spirit naga, couatl, eight dragon colours)",
                 NpcSpellLoadouts.InnateSamples.Count.ToString());
             foreach (NpcSpellSample s in NpcSpellLoadouts.InnateSamples)
             {
@@ -136,7 +139,12 @@ namespace Tests.Character
             Assert(computed.OrderBy(x => x).SequenceEqual(listed.OrderBy(x => x)),
                 "InnateMissing is exactly the MM sample spells the game cannot give a sorcerer as printed",
                 "computed [" + string.Join(", ", computed) + "], listed [" + string.Join(", ", listed) + "]");
-            Assert(NpcSpellLoadouts.InnateMissing.All(m => m.Issue == "CRE-313"), "Every InnateMissing entry names CRE-313 (Suggestion, SPL-346, is in the game since batch 16 step 8c)");
+            Assert(NpcSpellLoadouts.InnateMissing.Where(m => m.SampleId != NpcSpellLoadouts.CouatlId).All(m => m.Issue == "CRE-313"),
+                "Every InnateMissing entry but the couatl's names CRE-313 (Suggestion, SPL-346, is in the game since batch 16 step 8c)");
+            string couatl = string.Join(",", NpcSpellLoadouts.InnateMissing.Where(m => m.SampleId == NpcSpellLoadouts.CouatlId && m.Issue != "CRE-313")
+                .Select(m => m.SpellId + "=" + m.Issue).OrderBy(x => x, StringComparer.Ordinal));
+            Assert(couatl == "gaseous_form=SPL-365,obscuring_mist=MM level,wind_wall=MM level",
+                "The couatl's others: gaseous form is not in the game (SPL-365); obscuring mist and wind wall are printed at levels they do not have (MM p.38)", couatl);
         }
 
         // ── Definitions ──
@@ -145,9 +153,17 @@ namespace Tests.Character
         {
             CheckMonster("drider", NpcSpellLoadouts.DriderId, 6, 6);
             CheckMonster("dark_naga", NpcSpellLoadouts.DarkNagaId, 7, 9);
+            // Batch 16 step 19 (Q2's default): the printed list but for the InnateMissing spells.
+            CheckMonster("spirit_naga", NpcSpellLoadouts.SpiritNagaId, 7, 9, new[] { 7, 5, 3, 2 });
+            CheckMonster("couatl", NpcSpellLoadouts.CouatlId, 9, 9, new[] { 8, 5, 4, 3, 1 });
+            var report = new NpcLoadoutReport();
+            NpcSpellLoadoutBuilder.InnateKnownSpells(NpcSpellLoadouts.InnateSampleFor(NpcSpellLoadouts.CouatlId), 9, report);
+            Assert(report.Swaps.Count(s => s.Rule == "MM level") == 2 && report.Swaps.Count(s => s.Rule == "DR4 missing" && s.FromSpellId == MonsterSpellLikeData.GaseousForm) == 1,
+                "Report: the couatl's obscuring mist and wind wall are 'MM level' swaps and its gaseous form a DR4 one", report.Summary());
         }
 
-        private static void CheckMonster(string id, string sampleId, int casterLevel, int hitDice)
+        /// <summary><paramref name="known"/> null: the printed list verbatim; else these counts per spell level, with every printed spell the game can give.</summary>
+        private static void CheckMonster(string id, string sampleId, int casterLevel, int hitDice, int[] known = null)
         {
             NPCDefinition def = NPCDatabase.Get(id);
             NpcSpellSample sample = NpcSpellLoadouts.InnateSampleFor(sampleId);
@@ -158,8 +174,21 @@ namespace Tests.Character
                 id + ": casts as an innate sorcerer of caster level " + casterLevel + " (R9)", (def.InnateSpellcastingClass ?? "null") + " " + def.InnateCasterLevel);
             Assert(def.HitDice == hitDice, id + ": its Hit Dice stay " + hitDice, def.HitDice.ToString());
             List<string> expected = sample.Spells.Select(x => x.SpellId).ToList();
-            Assert(def.KnownSpellIds != null && def.KnownSpellIds.SequenceEqual(expected),
-                id + ": knows its printed list verbatim (" + sample.Source + ")", def.KnownSpellIds == null ? "null" : string.Join(",", def.KnownSpellIds));
+            if (known == null)
+            {
+                Assert(def.KnownSpellIds != null && def.KnownSpellIds.SequenceEqual(expected),
+                    id + ": knows its printed list verbatim (" + sample.Source + ")", def.KnownSpellIds == null ? "null" : string.Join(",", def.KnownSpellIds));
+            }
+            else
+            {
+                List<string> ids = def.KnownSpellIds ?? new List<string>();
+                var missing = new HashSet<string>(NpcSpellLoadouts.InnateMissing.Where(m => m.SampleId == sampleId).Select(m => m.SpellId));
+                string counts = string.Join("/", Enumerable.Range(0, known.Length).Select(l => ids.Count(x => SpellDatabase.GetSpellQuiet(x) != null
+                    && NpcSpellLoadoutBuilder.OnClassListAt(SpellDatabase.GetSpellQuiet(x), "Sorcerer", l))));
+                Assert(counts == string.Join("/", known) && ids.Count == known.Sum() && ids.Distinct().Count() == ids.Count
+                       && expected.Where(x => !missing.Contains(x)).All(ids.Contains),
+                    id + ": knows " + string.Join("/", known) + " sorcerer spells, every printed one the game can give (" + sample.Source + ")", counts + " [" + string.Join(",", ids) + "]");
+            }
             Assert(def.SpellLoadoutId == sampleId, id + ": SpellLoadoutId names its MM sample", def.SpellLoadoutId ?? "null");
             Assert(GameManager.DefinitionGivesSpellList(def, null), id + ": DefinitionGivesSpellList (the innate path) gives it spellcasting");
         }
@@ -298,6 +327,12 @@ namespace Tests.Character
                 CheckSpawn(made, "drider", 6, 6, new[] { 7, 4, 2, 1 }, new[] { 6, 7, 6, 4 });
                 CharacterController naga = CheckSpawn(made, "dark_naga", 7, 9, new[] { 7, 5, 3, 2 }, new[] { 6, 7, 7, 5 });
 
+                CheckSpawn(made, "spirit_naga", 7, 9, new[] { 7, 5, 3, 2 }, new[] { 6, 7, 7, 5 }, SpellNames.FIREBALL);
+                // MM p.38 prints 8/5/4/3/2 known; the 4th-level freedom of movement has no stand-in (CRE-313).
+                CharacterController couatl = CheckSpawn(made, "couatl", 9, 9, new[] { 8, 5, 4, 3, 1 }, new[] { 6, 7, 7, 7, 4 }, SpellNames.SCORCHING_RAY);
+                Assert(couatl != null && couatl.Stats.SpellLikeAbilities.Count == 7, "Spawn: the couatl has its seven at-will psionics (MM p.37)",
+                    couatl != null ? couatl.Stats.SpellLikeAbilities.Count.ToString() : "null");
+
                 NPCDefinition vampire = NPCDatabase.Get("vampire");
                 if (vampire != null)
                 {
@@ -329,7 +364,7 @@ namespace Tests.Character
             }
         }
 
-        private static CharacterController CheckSpawn(List<CharacterController> made, string id, int casterLevel, int hitDice, int[] known, int[] perDay)
+        private static CharacterController CheckSpawn(List<CharacterController> made, string id, int casterLevel, int hitDice, int[] known, int[] perDay, string castable = SpellNames.LIGHTNING_BOLT)
         {
             NPCDefinition def = NPCDatabase.Get(id);
             Assert(def != null, id + ": the template exists");
@@ -349,7 +384,7 @@ namespace Tests.Character
             Assert(c.Stats.GetClassLevel("Sorcerer") == casterLevel && c.Stats.Level == hitDice && c.Stats.GetHitDice() == hitDice,
                 "Spawn: " + id + "'s sorcerer caster level is " + casterLevel + " and its Level stays its " + hitDice + " Hit Dice",
                 "sorcerer " + c.Stats.GetClassLevel("Sorcerer") + ", Level " + c.Stats.Level + ", HD " + c.Stats.GetHitDice());
-            Assert(sc.GetCastablePreparedSpells().Any(s => s.SpellId == SpellNames.LIGHTNING_BOLT), "Spawn: " + id + " can cast Lightning Bolt");
+            Assert(sc.GetCastablePreparedSpells().Any(s => s.SpellId == castable), "Spawn: " + id + " can cast " + castable);
             return c;
         }
 

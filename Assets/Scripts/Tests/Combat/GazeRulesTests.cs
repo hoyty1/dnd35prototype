@@ -57,6 +57,7 @@ public static class GazeRulesTests
                 TestImmunities();
                 TestAppliedEffects();
                 TestSaveAtTurnStart();
+                TestCharmingGaze();
                 TestStances();
                 TestShutEyesBlindnessAuthority();
                 TestActiveGaze();
@@ -146,7 +147,9 @@ public static class GazeRulesTests
         Assert(bodak != null && bodak.SpecialAbilities != null && !bodak.SpecialAbilities.Any(t => t.Contains("negative level") || t.Contains("Flashback")),
             "The bodak's text has no negative level on a save and no Flashback (neither is in MM p.28)");
         AuraAbilityDefinition n = AuraOf("spirit_naga");
-        Assert(n != null && n.IsGaze, "The spirit naga's charming gaze is a gaze (its charm is step 19, CRE-076)", Describe(n));
+        Assert(n != null && n.IsGaze && n.IsWillSave && n.SaveDC == 19 && n.RangeFeet == 30 && n.Effect == AuraEffectType.CharmPerson && n.EffectCasterLevel == 9
+               && n.IsMindAffecting && n.IsCharm && n.IsEnchantment,
+            "The spirit naga's charming gaze: 30 ft., Will DC 19 or charmed as charm person (MM p.193; batch 16 step 19)", Describe(n));
         NPCDefinition grim = NPCDatabase.Get("grimlock");
         Assert(grim != null && grim.Immunities != null && grim.Immunities.immuneToGaze, "The grimlock is immune to gaze attacks (MM p.140)");
         NPCDefinition destrachan = NPCDatabase.Get("destrachan");
@@ -183,6 +186,7 @@ public static class GazeRulesTests
                && AuraEffectRules.ConditionFor(AuraEffectType.Frightened) == CombatConditionType.Frightened
                && AuraEffectRules.ConditionFor(AuraEffectType.Sickened) == CombatConditionType.Sickened
                && AuraEffectRules.ConditionFor(AuraEffectType.Fascinated) == CombatConditionType.Fascinated
+               && AuraEffectRules.ConditionFor(AuraEffectType.CharmPerson) == CombatConditionType.Charmed
                && AuraEffectRules.ConditionFor(AuraEffectType.Death) == null,
             "Each effect id's condition (death is none)");
         ConditionDefinition unnerved = ConditionRules.GetDefinition(CombatConditionType.Unnerved);
@@ -196,6 +200,8 @@ public static class GazeRulesTests
     {
         AuraAbilityDefinition u = AuraOf("umber_hulk");
         Assert(AuraEffectRules.RollDurationRounds(u, "test") == 8, "Confusion as the spell at caster level 8 lasts 8 rounds (PHB p.212)");
+        int charmRounds = AuraEffectRules.RollDurationRounds(AuraOf("spirit_naga"), "test");
+        Assert(charmRounds == 5400, "Charm person at caster level 9 lasts 9 hours, 5400 rounds (PHB p.209)", charmRounds.ToString());
         AuraAbilityDefinition c = AuraOf("chain_devil");
         bool inRange = true;
         for (int i = 0; i < 40; i++)
@@ -451,6 +457,69 @@ public static class GazeRulesTests
         marks.Clear();
         Assert(!GazeRules.SaveAtTurnStart(looker, all, gm) && marks.Count == 0, "A petrified creature looks at nothing");
     }
+
+    /// <summary>Batch 16 step 19: the spirit naga's gaze charms as charm person (MM p.193; PHB p.209).</summary>
+    private static void TestCharmingGaze()
+    {
+        GameManager gm = GameManager.Instance;
+        var marks = new List<string>();
+        ScenarioHooks.Special = (kind, actor, detail) => marks.Add(kind + ":" + (actor != null && actor.Stats != null ? actor.Stats.CharacterName : "?") + ":" + detail);
+        CharacterController naga = Gazer("GZ_Naga", new Vector2Int(-80, -40), "spirit_naga");
+        CharacterController looker = Create("GZ_Charmed", new Vector2Int(-76, -40), CharacterTeam.Player);
+        looker.Stats.HitDice = 12;
+        CharacterController wounded = Create("GZ_Wounded", new Vector2Int(-76, -38), CharacterTeam.Player);
+        CharacterController beast = Create("GZ_Beast", new Vector2Int(-76, -42), CharacterTeam.Player, "Magical Beast");
+        var all = new List<CharacterController> { naga, looker, wounded, beast };
+        AuraAbilityDefinition gaze = GazeRules.GazeOf(naga);
+
+        SaveContext ctx = AIService.AuraSaveContext(gaze, CombatConditionType.Charmed, naga);
+        bool threatened = SpellCaster.IsBeingThreatenedBy(wounded, naga);
+        int withNaga = SaveRules.Modifier(wounded.Stats, "Will", ctx);
+        int without = SaveRules.Modifier(wounded.Stats, "Will", AIService.AuraSaveContext(gaze, CombatConditionType.Charmed, null));
+        Assert(withNaga - without == (threatened ? 5 : 0), "The gaze's save gives charm person's +5 exactly when the naga's side threatens or attacks the looker (PHB p.209)",
+            without + " / " + withNaga + " threatened " + threatened);
+        wounded.Stats.CurrentHP -= 1;
+        Assert(SpellCaster.IsBeingThreatenedBy(wounded, naga) && SaveRules.Modifier(wounded.Stats, "Will", ctx) == without + 5
+               && DND35.AI.Valuation.TargetNumbers.CharmThreatBonus(wounded, naga) == 5,
+            "A creature already under attack gets the +5, and the AI's value reads it", SaveRules.Modifier(wounded.Stats, "Will", ctx).ToString());
+
+        ScenarioHooks.RollFilter = (sides, c, natural) => sides == 20 && (c ?? "").Contains(GazeRules.SaveDiceContext) ? 1 : natural;
+        Assert(!GazeRules.SaveAtTurnStart(beast, all, gm) && marks.Count == 0 && (GazeRules.Immunity(beast, naga, gaze) ?? "").Contains("humanoid"),
+            "A magical beast makes no save: charm person affects a humanoid only (PHB p.209)", string.Join(" / ", marks));
+        bool affected = GazeRules.SaveAtTurnStart(looker, all, gm);
+        Assert(affected && looker.HasCondition(CombatConditionType.Charmed) && CharmRules.RefusesToHarm(looker, naga) && marks.Count == 1 && marks[0].EndsWith("|failed"),
+            "A natural 1: the 12 HD looker is charmed (the gaze has no Hit Dice cap) and will not harm the naga", string.Join(" / ", marks));
+        marks.Clear();
+        Assert(!GazeRules.SaveAtTurnStart(looker, all, gm) && marks.Count == 0 && DND35.AI.Valuation.GazeValue.SelfLossPerSave(looker, naga) == 0f,
+            "A creature the naga already charmed makes no new save", string.Join(" / ", marks));
+
+        // An ally of the naga meets its gaze too (it fails to avert 50% of the time, MM p.310): charmed, it keeps its own
+        // turn, since a charm from its own side changes nothing it would do (PHB p.209; CharmedBehaviorController).
+        CharacterController friend = Create("GZ_NagaFriend", new Vector2Int(-82, -40), CharacterTeam.Enemy);
+        all.Add(friend);
+        marks.Clear();
+        ScenarioHooks.RollFilter = (sides, c, natural) =>
+            sides == 100 && (c ?? "").Contains(GazeRules.AvertDiceContext) ? 51
+            : sides == 20 && (c ?? "").Contains(GazeRules.SaveDiceContext) ? 1 : natural;
+        bool friendCharmed = GazeRules.SaveAtTurnStart(friend, all, gm);
+        bool friendDecision = gm.TryGetCharmedTurnDecisionForAI(friend, out CharmedBehaviorController.CharmedTurnDecision _);
+        bool lookerDecision = gm.TryGetCharmedTurnDecisionForAI(looker, out CharmedBehaviorController.CharmedTurnDecision _);
+        Assert(friendCharmed && friend.HasCondition(CombatConditionType.Charmed) && !friendDecision && lookerDecision
+               && CharmRules.RefusesToHarm(friend, naga),
+            "An ally that fails (d% 51, natural 1) is charmed but keeps its normal turn; the charmed foe's turn is the charm's",
+            "charmed " + friendCharmed + " allyDecision " + friendDecision + " foeDecision " + lookerDecision + " / " + string.Join(" / ", marks));
+
+        // The AI's value of the active gaze asks the rule's own test: a foe the naga holds is worth nothing, one charmed by
+        // another creature still makes the save and keeps its value.
+        gm.ApplyCondition(wounded, CombatConditionType.Charmed, 10, friend, null, false, false, null, "Spell", DND35e.Identifiers.SpellNames.CHARM_PERSON);
+        float heldValue = DND35.AI.Valuation.GazeValue.ActiveValue(naga, looker);
+        float otherValue = DND35.AI.Valuation.GazeValue.ActiveValue(naga, wounded);
+        Assert(DND35.AI.Valuation.TargetNumbers.HeldByAura(looker, naga, gaze) && !DND35.AI.Valuation.TargetNumbers.HeldByAura(wounded, naga, gaze)
+               && heldValue == 0f && otherValue > 0f,
+            "The active charm gaze is worth nothing against a foe the naga holds and something against one another creature charmed",
+            heldValue + " / " + otherValue);
+    }
+
     // ── Batch 16 step 13: stances and the active gaze ──
 
     private static void TestStanceNamesAndCatalog()

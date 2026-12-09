@@ -51,6 +51,7 @@ public static class AuraTriggerTests
             {
                 ItemDatabase.Init();
                 TestSightTrigger();
+                TestLichFearAura();
                 TestScare();
                 TestBay();
                 TestMoan();
@@ -124,6 +125,14 @@ public static class AuraTriggerTests
                && d.Effect == AuraEffectType.Paralyzed && d.DurationDice == 4 && d.DurationDiceCount == 1 && d.ImmuneAfterAnySave
                && d.AffectsAllCreatures && d.IsFear && d.IsMindAffecting,
             "The mummy's despair: at sight, Will DC 16 or paralyzed with fear 1d4 rounds, immune either way (MM p.190)", Describe(d));
+
+        // Batch 16 step 19: the lich's fear aura, no frightful presence.
+        AuraAbilityDefinition l = AuraOf("lich");
+        Assert(l != null && l.Name == "Fear Aura" && l.Trigger == AuraTrigger.Sight && !l.IsGaze && l.IsWillSave && l.SaveDC == 19 && l.RangeFeet == 60 && l.HdCap == 5
+               && l.Effect == AuraEffectType.Panicked && l.EffectCasterLevel == 11 && l.GrantsImmunityOnSave && !l.ImmuneAfterAnySave && l.AffectsAllCreatures
+               && l.LivingOnly && l.IsFear && l.IsMindAffecting && NPCDatabase.Get("lich").FrightfulPresence == null,
+            "The lich's fear aura: fewer than 5 HD within 60 ft. at sight, Will or panicked as fear at caster level 11, immune after a save; no frightful presence (MM p.167)", Describe(l));
+        Assert(AuraEffectRules.RollDurationRounds(l, "test") == 11, "Fear at caster level 11 panics for 11 rounds (PHB p.229)");
 
         AuraAbilityDefinition b = AuraOf("allip");
         Assert(b != null && b.Name == "Babble" && b.Trigger == AuraTrigger.BearerTurnStart && b.RangeFeet == 60 && b.SaveDC == 16 && b.IsWillSave
@@ -317,6 +326,42 @@ public static class AuraTriggerTests
         Assert(AuraTriggerRules.SightSaveAtTurnStart(ally, all, gm) && ally.HasCondition(CombatConditionType.Paralyzed),
             "The mummy's ally that sees it saves too, and a failure paralyzes it (every viewer; delegated RAW reading 2026-12-03)", string.Join(" / ", marks));
         Assert(!AuraTriggerRules.SightSaveAtTurnStart(mummy, all, gm), "The mummy makes no save against its own despair");
+    }
+
+    /// <summary>Batch 16 step 19: the lich's fear aura (MM p.167).</summary>
+    private static void TestLichFearAura()
+    {
+        GameManager gm = GameManager.Instance;
+        List<string> marks = CaptureMarks();
+        CharacterController lich = Bearer("AT_Lich", new Vector2Int(-320, -320), "lich", CharacterTeam.Enemy, "Undead");
+        CharacterController weak = Create("AT_Weak", new Vector2Int(-316, -320), CharacterTeam.Player, level: 4);
+        CharacterController saver = Create("AT_LichSaver", new Vector2Int(-316, -318), CharacterTeam.Player, level: 4);
+        CharacterController strong = Create("AT_Strong", new Vector2Int(-316, -322), CharacterTeam.Player, level: 5);
+        CharacterController far = Create("AT_FarWeak", new Vector2Int(-307, -320), CharacterTeam.Player, level: 4);
+        CharacterController zombie = Create("AT_LichZombie", new Vector2Int(-322, -320), CharacterTeam.Enemy, "Undead");
+        CharacterController ally = Create("AT_LichAlly", new Vector2Int(-322, -318), CharacterTeam.Enemy);
+        var all = new List<CharacterController> { lich, weak, saver, strong, far, zombie, ally };
+
+        ForceD20(1, AuraTriggerRules.SightSaveDiceContext);
+        Assert(AuraTriggerRules.SightSaveAtTurnStart(weak, all, gm) && weak.HasCondition(CombatConditionType.Panicked) && marks.Count == 1 && marks[0].EndsWith("|failed"),
+            "A 4 HD viewer that fails is panicked", string.Join(" / ", marks));
+        marks.Clear();
+        Assert(!AuraTriggerRules.SightSaveAtTurnStart(weak, all, gm) && marks.Count == 0, "Still panicked by this lich, it makes no new save", string.Join(" / ", marks));
+        gm.RemoveCondition(weak, CombatConditionType.Panicked);
+        Assert(AuraTriggerRules.SightSaveAtTurnStart(weak, all, gm) && marks.Count == 1, "Once the panic is gone it saves again: only a success gives immunity (MM p.167)", string.Join(" / ", marks));
+        marks.Clear();
+        Assert(!AuraTriggerRules.SightSaveAtTurnStart(strong, all, gm) && !AuraTriggerRules.SightSaveAtTurnStart(far, all, gm)
+               && !AuraTriggerRules.SightSaveAtTurnStart(zombie, all, gm) && marks.Count == 0,
+            "A 5 HD viewer, one 65 ft. away and an undead make no save", string.Join(" / ", marks));
+        Assert(AuraTriggerRules.SightSaveAtTurnStart(ally, all, gm) && ally.HasCondition(CombatConditionType.Panicked),
+            "The lich's living ally of 3 HD saves too (no creature is spared; delegated RAW reading 2026-12-08)");
+        marks.Clear();
+        ForceD20(20, AuraTriggerRules.SightSaveDiceContext);
+        Assert(!AuraTriggerRules.SightSaveAtTurnStart(saver, all, gm) && marks.Count == 1 && !saver.HasCondition(CombatConditionType.Shaken),
+            "A save negates: no shaken round (delegated RAW reading 2026-12-08)", string.Join(" / ", marks));
+        marks.Clear();
+        ForceD20(1, AuraTriggerRules.SightSaveDiceContext);
+        Assert(!AuraTriggerRules.SightSaveAtTurnStart(saver, all, gm) && marks.Count == 0, "After a successful save it is immune to this lich for 24 hours", string.Join(" / ", marks));
     }
 
     // ── Play: the krenshar's scare ───────────────────────────────────────────────────────────────────

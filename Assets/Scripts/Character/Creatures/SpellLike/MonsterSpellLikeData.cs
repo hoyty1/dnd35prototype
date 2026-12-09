@@ -4,7 +4,7 @@ using System.Text;
 using DND35e.Identifiers;
 
 /// <summary>
-/// The Monster Manual's spell-like ability lists (Sp) of the in-scope creatures, as data (batch 16 step 17,
+/// The Monster Manual's spell-like ability lists (Sp) of the in-scope creatures and the couatl (step 19), as data (batch 16 step 17,
 /// docs/designs/mm_specials_batch16.md, finding F6; CRE-015, CRE-017, CRE-320; MM p.315). Each entry is the MM's list in
 /// the MM's order, re-read in the MM on 2026-12-03: the uses (at will, per day or per hour), the stated caster level (0 =
 /// the Hit Dice, MM p.315), "self only" and the entry's notes. <see cref="For"/> gives an NPC entry a fresh copy for
@@ -386,6 +386,13 @@ public static class MonsterSpellLikeData
             PerDay(1, SpellNames.DETECT_GOOD, 6), PerDay(1, SpellNames.DETECT_LAW, 6), PerDay(1, SpellNames.DETECT_MAGIC, 6),
             PerDay(1, SpellNames.DISPEL_MAGIC, 6), PerDay(1, SpellNames.FAERIE_FIRE, 6), PerDay(1, SpellNames.LEVITATE, 6),
             PerDay(1, SpellNames.SUGGESTION, 6));
+        // Couatl (MM p.37), psionics (Sp), batch 16 step 19 (outside the levels 1-8 tables, owner question Q2's default): at
+        // will detect chaos, evil, good, law, detect thoughts (DC 15), invisibility, plane shift (DC 20); effective caster
+        // level 9th. Its ethereal jaunt is supernatural, so not here.
+        Add("couatl", "MM p.37", "9th",
+            AtWill(SpellNames.DETECT_CHAOS, 9), AtWill(SpellNames.DETECT_EVIL, 9), AtWill(SpellNames.DETECT_GOOD, 9),
+            AtWill(SpellNames.DETECT_LAW, 9), AtWill(SpellNames.DETECT_THOUGHTS, 9), AtWill(SpellNames.INVISIBILITY, 9),
+            AtWill(SpellNames.PLANE_SHIFT, 9));
     }
 
     private static SpellLikeAbility[] BarghestList() => new[]

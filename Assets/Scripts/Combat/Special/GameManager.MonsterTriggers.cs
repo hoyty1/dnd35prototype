@@ -273,7 +273,7 @@ public partial class GameManager
                 continue;
 
             // The immunities every aura and gaze share (AuraEffectRules.Immunity, batch 16 step 12 review): the Hit Dice
-            // cap (the lich's aura, MM p.167; no turn-start aura in scope), no Constitution score against a Fortitude save (MM p.312),
+            // cap (no turn-start aura sets it; the lich's aura, MM p.167, is sight-triggered), no Constitution score against a Fortitude save (MM p.312),
             // the full mind-affecting immunity (PHB p.309, the same test as the frightful presence's), the death, stun and
             // paralysis immunities by type and death ward, and the 24-hour immunity after a save.
             string immune = AuraEffectRules.Immunity(candidate, bearer, aura);
@@ -335,6 +335,8 @@ public partial class GameManager
     ///   p.180), the applier of the cockatrice and the gorgon;
     /// - death: <see cref="SlayByDeathEffect"/> (the bodak, MM p.28);
     /// - paralyzed: the Paralyzed condition with Helpless, as Hold Person and the paralyzing breath;
+    /// - charm person (the spirit naga's gaze, MM p.193; batch 16 step 19): the spell's own Charmed condition
+    ///   (<see cref="ApplyCharmPersonCondition"/>), logged here with a ward's suppression note, so null is returned;
     /// - any other: its condition (<see cref="AuraEffectRules.ConditionFor"/>) through <see cref="ApplyCondition"/>, with
     ///   the bearer as the source and the aura's name as the source id (confused as the spell, the Unnerved -2 on attack
     ///   rolls, stunned; and the aura conditions).
@@ -358,6 +360,12 @@ public partial class GameManager
                 ApplyCondition(target, CombatConditionType.Paralyzed, rounds, source: bearer, sourceNameOverride: bearerName, sourceCategory: sourceCategory, sourceId: aura.FullName);
                 ApplyCondition(target, CombatConditionType.Helpless, rounds, source: bearer, sourceNameOverride: bearerName, sourceCategory: sourceCategory, sourceId: aura.FullName);
                 return $"⛓ {who} is paralyzed for {rounds} round(s)!";
+            case AuraEffectType.CharmPerson:
+                SpellData charm = AuraEffectRules.CharmPersonSpell;
+                ApplyCharmPersonCondition(bearer, target, charm, rounds, aura.Name, sourceCategory);
+                CombatUI?.ShowCombatLog(CombatLogHelper.Buff("💞", $"{who} is charmed by {bearerName} for {rounds} round(s)!"));
+                LogControlSuppressedByWard(target, charm);
+                return null;
         }
 
         CombatConditionType condition = AuraEffectRules.ConditionFor(aura.Effect) ?? CombatConditionType.Confused;
@@ -365,6 +373,7 @@ public partial class GameManager
         string what = aura.Effect == AuraEffectType.AttackPenalty ? "unnerved: -2 on attack rolls"
             : aura.Effect == AuraEffectType.AttackDamagePenalty ? "unnerved by the moan: -2 on attack and damage rolls"
             : aura.Effect == AuraEffectType.Confused && aura.EffectCasterLevel > 0 ? "confused (as the spell, caster level " + aura.EffectCasterLevel + ")"
+            : aura.Effect == AuraEffectType.Panicked && aura.EffectCasterLevel > 0 ? "panicked (as the fear spell, caster level " + aura.EffectCasterLevel + ")"
             : condition.ToString().ToLowerInvariant();
         return $"{who} is {what} for {rounds} round(s)!";
     }

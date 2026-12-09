@@ -977,8 +977,8 @@ namespace Tests.Scenarios
         }
 
         /// <summary>
-        /// AI-004: the couatl is a Caster definition, but this build gives it no spells (its sorcerer casting and spell-likes
-        /// wait for batch 16). It gets BruteAIProfile, chosen because SpellcasterAIProfile without spells then held at its
+        /// AI-004: a couatl whose spells and spell-like abilities are taken away (a cloned definition registered for this job:
+        /// the profile is chosen at the spawn from the definition; no Caster entry is spell-less since batch 16 step 19) gets BruteAIProfile, chosen because SpellcasterAIProfile without spells then held at its
         /// 6-square casting distance and never fought (AI-038, fixed by batch 15 step 2: AiRangeRules now reports its reach
         /// on a melee routine); the Brute fallback stays as the batch 13 Q4 default. It closes in to attack the fighter.
         /// </summary>
@@ -987,14 +987,32 @@ namespace Tests.Scenarios
             return Rules("rules/caster-archetype-without-spells-fights-ai", "A Caster creature without spells gets the Brute profile and fights (AI-004; AI-038)")
                 .Covers("AI-004", "AI-038", "Q4", "batch 13 step 8")
                 .MaxRounds(2)
-                .Npc("couatl", "couatl", 10, 10, Control.Ai)
+                .GenerateActors(GenerateSpelllessCouatl)
                 .Pc("foe", ActorSource.Stats(() => RulesScenarios.Fighter("Hero", 3)), 15, 10, Control.Idle)
-                .Tweak("couatl", Sturdy)
                 .Tweak("foe", Sturdy)
-                .Initiative("couatl", "foe")
+                .Initiative("foe")
                 .Expect("The couatl has the Brute profile", ProfileIs("couatl", "BruteAIProfile"))
                 .Expect("By round 2 it attacks the fighter", AttacksBy("couatl", "foe", 2))
                 .Build();
+        }
+
+        private static GeneratedActors GenerateSpelllessCouatl(ScenarioContext ctx)
+        {
+            NPCDefinition def = NPCDatabase.Get("couatl").Clone();
+            def.Id = "scenario_couatl_spellless";
+            def.InnateSpellcastingClass = null;
+            def.InnateCasterLevel = 0;
+            def.KnownSpellIds = new List<string>();
+            def.SpellLoadoutId = null;
+            def.SpellLikeAbilities = new List<SpellLikeAbility>();
+            NPCDatabase.RegisterExternal(def);
+            var gen = new GeneratedActors { Cleanup = () => NPCDatabase.Unregister(def.Id) };
+            gen.Actors.Add(new ActorSpec
+            {
+                Key = "couatl", Team = CharacterTeam.Enemy, Source = ActorSource.Npc(def.Id), Pos = new UnityEngine.Vector2Int(10, 10),
+                Control = Control.Ai, Tweak = Sturdy,
+            });
+            return gen;
         }
 
         /// <summary>

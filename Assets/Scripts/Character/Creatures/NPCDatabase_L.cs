@@ -182,13 +182,27 @@ public static partial class NPCDatabase
             BaseSpeed = 6,
             BaseHitDieHP = 74, // MM p.166: 11d12+3 (74 hp), Toughness included (CRE-041)
             BAB = 5,
-            FrightfulPresence = new FrightfulPresenceDefinition
+            AuraAbility = new AuraAbilityDefinition
             {
+                Name = "Fear Aura",
+                // MM p.167 (batch 16 step 19, R9, DR9): a creature of fewer than 5 HD within 60 ft. that looks at the lich saves
+                // at its own turn start (AuraTriggerRules.SightSaveAtTurnStart) or is affected as by the fear spell (PHB
+                // p.229: a living creature, panicked 1 round per level) from a sorcerer of the lich's level, 11. A save
+                // negates (the entry's "must succeed or be affected", so no shaken round) and gives 24-hour immunity;
+                // the entry spares no creature, so allies save too (delegated RAW readings 2026-12-08). The DC is 10 +
+                // 1/2 HD + Cha (MM p.167) at this entry's Charisma 18 (the MM sample's is 13, DC 16: CRE-333).
                 SaveDC = 19,
+                IsWillSave = true,
                 RangeFeet = 60,
-                HDThresholdForPanic = 5,
-                DurationDice = 2,
-                DurationDieSides = 6
+                Trigger = AuraTrigger.Sight,
+                Effect = AuraEffectType.Panicked,
+                EffectCasterLevel = 11,
+                HdCap = 5,
+                GrantsImmunityOnSave = true,
+                AffectsAllCreatures = true,
+                LivingOnly = true,
+                IsFear = true,
+                IsMindAffecting = true
             },
             NaturalAttacks = new List<NaturalAttackDefinition>
             {
@@ -277,7 +291,7 @@ public static partial class NPCDatabase
             Feats = new List<string> { "Combat Casting", "Craft Wondrous Item", "Improved Initiative", "Scribe Scroll", "Spell Focus", "Greater Spell Focus", "Toughness" },
             SpecialAbilities = new List<string>
             {
-                "Fear Aura (Su): 60 ft., Will DC 19 or flee for 2d6 rounds (< 5 HD panic, others shaken)",
+                "Fear Aura (Su): creatures of fewer than 5 HD within 60 ft. that look at the lich, Will DC 19 or panicked 11 rounds (as fear, CL 11th); immune 24 hours after a save",
                 "Paralyzing Touch (Su): DC 19 Fort or paralyzed permanently (remove paralysis/break enchantment)",
                 "DR 15/bludgeoning and magic",
                 "Immune to cold, electricity, polymorph, mind-affecting",
