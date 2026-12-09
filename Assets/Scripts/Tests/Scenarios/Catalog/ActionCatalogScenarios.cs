@@ -1282,12 +1282,15 @@ namespace Tests.Scenarios
         }
 
         /// <summary>
-        /// AI-003 for a creature with no ranged means: the gauth's behaviour is Ranged, but its eye rays are text only
-        /// (CRE-017) and it has only its bite, so "prefers ranged attacks" gives it nothing to shoot; it keeps the aggressive
-        /// melee routine (AIService.RunsRangedRoutine), closes on the fighter two squares away and fights it in melee (its bite,
-        /// or the profile-less trip, AI-035). It takes no total defense. Since batch 16 step 12 the gauth's stunning gaze is
-        /// data (MM p.26, GazeRules): the idle fighter makes a Will DC 14 save at the start of each of its turns and may be
-        /// stunned for a round; the gauth's own choice is unchanged.
+        /// AI-003 for a creature with no ranged means: the gauth's behaviour is Ranged, but its eye rays are text only and it
+        /// has only its bite, so "prefers ranged attacks" gives it nothing to shoot; it keeps the aggressive melee routine
+        /// (AIService.RunsRangedRoutine, AIService.HasRangedMeans), closes on the fighter two squares away and fights it in
+        /// melee (its bite, or the profile-less trip, AI-035). It takes no total defense. Its stunning gaze (MM p.26; data
+        /// since batch 16 step 12) is taken away in its Tweak (ConfigureAuraAbility(null)), so it has no active gaze, breath,
+        /// sonic attack or spell-like ability: since step 13 the melee routine offers the active gaze first
+        /// (AIService.TryBreathOptionTurn, a legal standard action, MM p.309) and the gauth may gaze every round instead of
+        /// biting, which is not this scenario's subject (TST-056). The AI's active gaze is pinned by
+        /// rules/gaze-active-standard-action-ai (GazeScenarios).
         /// </summary>
         private static ScenarioDef RangedBehaviourMeleeOnlyApproaches()
         {
@@ -1296,7 +1299,7 @@ namespace Tests.Scenarios
                 .MaxRounds(3)
                 .Npc("gauth", "gauth", 10, 10, Control.Ai)
                 .Pc("foe", ActorSource.Stats(() => RulesScenarios.Fighter("Hero", 3)), 12, 10, Control.Idle)
-                .Tweak("gauth", Sturdy)
+                .Tweak("gauth", c => { Sturdy(c); c.ConfigureAuraAbility(null); })
                 .Tweak("foe", Sturdy)
                 .Initiative("gauth", "foe")
                 .Expect("By round 2 it closes and fights the fighter in melee (an attack or the profile-less trip, AI-035)", FightsInMeleeBy("gauth", "foe", 2))
