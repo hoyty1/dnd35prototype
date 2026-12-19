@@ -528,11 +528,11 @@
       "needs": "play",
       "skip": "",
       "expectThrow": "",
-      "passed": 73,
+      "passed": 80,
       "failed": 0,
       "flakyFailures": 0,
       "knownFailures": [],
-      "notes": "CHR-072: NPC class (DMG p.108-109) and creature-type (MM p.305-317) weapon and armor proficiency through the PC checks; spawns through InitializeNPCFromDefinition, so needs a scene GameManager; the main weapon must come from the spawn, MainHand entries included (ITM-004); requires the MM's BAB for every checked weapon (CRE-004); a missing item id fails a check Combat basics step 4 (2026-12-19, CHR-008): the MM's feat term is required (no allowance for inert parameter feats); 73/73 in the Play pass 20261219T163200Z-play."
+      "notes": "CHR-072: NPC class (DMG p.108-109) and creature-type (MM p.305-317) weapon and armor proficiency through the PC checks; spawns through InitializeNPCFromDefinition, so needs a scene GameManager; the main weapon must come from the spawn, MainHand entries included (ITM-004); requires the MM's BAB for every checked weapon (CRE-004); a missing item id fails a check Combat basics step 4 (2026-12-19, CHR-008): the MM's feat term is required (no allowance for inert parameter feats); 73/73 in the Play pass 20261219T163200Z-play. Combat basics step 5 (2026-12-19, CHR-022): the proficiency feats in an NPC entry (an orc warrior clone's Exotic Weapon Proficiency (spiked chain), a commoner clone's armor, shield and simple weapon feats) and the derro's parsed Exotic Weapon Proficiency (repeating crossbow); 80/80 in the Play pass 20261219T174327Z-play."
     },
     {
       "type": "Tests.Character.NpcAlignmentGearTests",
@@ -594,11 +594,11 @@
       "needs": "either",
       "skip": "",
       "expectThrow": "",
-      "passed": 22,
+      "passed": 65,
       "failed": 0,
       "flakyFailures": 0,
       "knownFailures": [],
-      "notes": ""
+      "notes": "Combat basics step 5 (2026-12-19, CHR-022): the proficiency feats of PHB p.89-102 (Simple, Martial and Exotic Weapon, Armor light, medium and heavy, Shield, Tower Shield), their prerequisites, and the picker's options; the step's review added the shield bash by kind (PHB Table 7-5) and a parameter with its own parentheses; 65/65 in the Play pass 20261219T180024Z-play."
     },
     {
       "type": "Tests.Character.RacialTraitRulesTests",

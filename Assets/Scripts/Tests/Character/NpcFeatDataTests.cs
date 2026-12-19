@@ -367,7 +367,6 @@ public static class NpcFeatDataTests
         {
             case "Ability Focus":
             case "Awesome Blow":
-            case "Exotic Weapon Proficiency":
             case "Flyby Attack":
             case "Hover":
             case "Improved Natural Armor":

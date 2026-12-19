@@ -71,7 +71,11 @@ public static class FeatNameParser
             return true;
         }
 
-        int open = text.LastIndexOf(" (", StringComparison.Ordinal);
+        // The parameter is the trailing "(...)" group, matched by its parentheses, so a parameter may hold its own:
+        // "Martial Weapon Proficiency (Shield, Heavy Steel (Spiked))" names the spiked shield (combat basics step 5).
+        int open = text.EndsWith(")", StringComparison.Ordinal) ? MatchingOpenParen(text) - 1 : -1;
+        if (open <= 0 || text[open] != ' ')
+            open = text.LastIndexOf(" (", StringComparison.Ordinal);
         if (open > 0 && text.EndsWith(")", StringComparison.Ordinal))
         {
             string head = text.Substring(0, open).Trim();
@@ -86,6 +90,18 @@ public static class FeatNameParser
 
         name = Canonical(text);
         return true;
+    }
+
+    /// <summary>The index of the "(" that the text's final ")" closes, or -1 when they do not balance.</summary>
+    private static int MatchingOpenParen(string text)
+    {
+        int depth = 0;
+        for (int i = text.Length - 1; i >= 0; i--)
+        {
+            if (text[i] == ')') depth++;
+            else if (text[i] == '(' && --depth == 0) return i;
+        }
+        return -1;
     }
 
     /// <summary>The feat's name with the 3.0 aliases mapped (<see cref="Aliases"/>).</summary>

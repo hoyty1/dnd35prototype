@@ -43,7 +43,11 @@ public static class FeatDefinitions
         return _feats.ContainsKey(name) ? _feats[name] : null;
     }
 
-    /// <summary>Get all feats a character qualifies for (excluding already owned).</summary>
+    /// <summary>
+    /// Get all feats a character qualifies for (excluding already owned, a proficiency feat whose proficiency it already
+    /// has from any source, <see cref="FeatManager.AlreadyHasProficiencyOf"/>, and a feat that names a choice with none
+    /// left, <see cref="FeatManager.GetFeatChoiceOptions"/>; combat basics step 5, CHR-022).
+    /// </summary>
     public static List<FeatDefinition> GetAvailableFeats(CharacterStats stats, bool fighterBonusOnly = false)
     {
         if (!_initialized) Init();
@@ -52,6 +56,10 @@ public static class FeatDefinitions
         {
             if (fighterBonusOnly && !feat.IsFighterBonus) continue;
             if (!feat.CanTakeMultiple && stats.HasOwnFeat(feat.FeatName)) continue;
+            if (FeatManager.AlreadyHasProficiencyOf(stats, feat.FeatName)) continue;
+            // A feat that names a weapon, skill or school needs one left to name (an Exotic Weapon Proficiency with every
+            // exotic weapon already held cannot be taken).
+            if (FeatManager.RequiresFeatChoice(feat) && FeatManager.GetFeatChoiceOptions(stats, feat.FeatName).Count == 0) continue;
             if (feat.MeetsPrerequisites(stats))
                 available.Add(feat);
         }
@@ -132,6 +140,8 @@ public static class FeatDefinitions
         DefineSkillFeats();
         // ==================== GENERAL FEATS ====================
         DefineGeneralFeats();
+        // ==================== PROFICIENCY FEATS ====================
+        DefineProficiencyFeats();
         // ==================== METAMAGIC FEATS ====================
         DefineMetamagicFeats();
         // ==================== ITEM CREATION FEATS (PLACEHOLDERS) ====================
@@ -1094,6 +1104,99 @@ public static class FeatDefinitions
         greaterSpellPenetration.Benefit.Description = "+2 to caster level checks vs spell resistance (stacks with Spell Penetration)";
         Add(greaterSpellPenetration);
     }
+
+    // ========================================================================
+    // PROFICIENCY FEATS (PHB p.89-102; combat basics step 5, CHR-022)
+    // ========================================================================
+    // Read by the CharacterStats proficiency checks for PCs and NPCs alike (HasSimpleWeaponProficiency,
+    // HasLightArmorProficiency through HasTowerShieldProficiency, IsProficientWithWeapon). A class that "automatically has"
+    // one of them as a bonus feat (PHB p.89-102 Special lines) keeps it through its class table, and that counts for the
+    // prerequisites (PrerequisiteType.Proficiency, not Feat), so a fighter may take Tower Shield Proficiency's dependants.
+    // Martial and Exotic Weapon Proficiency name one weapon per taking ("Martial Weapon Proficiency (longbow)"), the
+    // CharacterStats.AddFeat parameter of step 4 (FeatManager.ProficiencyChoiceFeats).
+    private static void DefineProficiencyFeats()
+    {
+        // --- Armor Proficiency (light), (medium), (heavy) (PHB p.89) ---
+        var armorLight = new FeatDefinition(ArmorProficiencyLight,
+            "You are proficient with light armor: its armor check penalty applies only to the skills that take one, not to your attack rolls.",
+            FeatType.General);
+        armorLight.Benefit.Description = "Light armor: its check penalty applies only to the armor check skills, not to attack rolls";
+        Add(armorLight);
+
+        var armorMedium = new FeatDefinition(ArmorProficiencyMedium,
+            "You are proficient with medium armor: its armor check penalty applies only to the skills that take one, not to your attack rolls.",
+            FeatType.General);
+        armorMedium.Prerequisites.Add(new FeatPrerequisite(PrerequisiteType.Proficiency, "light armor", 0));
+        armorMedium.Benefit.Description = "Medium armor: its check penalty applies only to the armor check skills, not to attack rolls";
+        Add(armorMedium);
+
+        var armorHeavy = new FeatDefinition(ArmorProficiencyHeavy,
+            "You are proficient with heavy armor: its armor check penalty applies only to the skills that take one, not to your attack rolls.",
+            FeatType.General);
+        armorHeavy.Prerequisites.Add(new FeatPrerequisite(PrerequisiteType.Proficiency, "light armor", 0));
+        armorHeavy.Prerequisites.Add(new FeatPrerequisite(PrerequisiteType.Proficiency, "medium armor", 0));
+        armorHeavy.Benefit.Description = "Heavy armor: its check penalty applies only to the armor check skills, not to attack rolls";
+        Add(armorHeavy);
+
+        // --- Shield Proficiency, Tower Shield Proficiency (PHB p.100, p.101) ---
+        var shieldProf = new FeatDefinition(ShieldProficiency,
+            "You are proficient with bucklers, light shields and heavy shields: you take only the standard penalties.",
+            FeatType.General);
+        shieldProf.Benefit.Description = "Bucklers, light and heavy shields: their check penalty applies only to the armor check skills, not to attack rolls";
+        Add(shieldProf);
+
+        var towerShieldProf = new FeatDefinition(TowerShieldProficiency,
+            "You are proficient with tower shields: you take only the standard penalties.",
+            FeatType.General);
+        towerShieldProf.Prerequisites.Add(new FeatPrerequisite(PrerequisiteType.Proficiency, "Shield", 0));
+        towerShieldProf.Benefit.Description = "Tower shields: the check penalty applies only to the armor check skills, not to attack rolls";
+        Add(towerShieldProf);
+
+        // --- Simple Weapon Proficiency (PHB p.100) ---
+        var simpleProf = new FeatDefinition(SimpleWeaponProficiency,
+            "You make attack rolls with all simple weapons normally.",
+            FeatType.General);
+        simpleProf.Benefit.Description = "All simple weapons: no -4 nonproficiency penalty";
+        Add(simpleProf);
+
+        // --- Martial Weapon Proficiency (PHB p.97): one martial weapon per taking ---
+        var martialProf = new FeatDefinition(MartialWeaponProficiency,
+            "Choose a type of martial weapon. You make attack rolls with the selected weapon normally.",
+            FeatType.General)
+        {
+            RequiresChoice = true,
+            CanTakeMultiple = true
+        };
+        martialProf.Benefit.RequiresWeaponChoice = true;
+        martialProf.Benefit.Description = "One martial weapon: no -4 nonproficiency penalty (take again for another)";
+        Add(martialProf);
+
+        // --- Exotic Weapon Proficiency (PHB p.94): one exotic weapon per taking; a fighter bonus feat ---
+        // The extra Str 13 for a bastard sword or dwarven waraxe is checked against the weapon named
+        // (FeatManager.GetProficiencyChoiceOptions); neither weapon is in ItemDatabase yet (ITM-125).
+        var exoticProf = new FeatDefinition(ExoticWeaponProficiency,
+            "Choose a type of exotic weapon. You make attack rolls with the selected weapon normally.",
+            FeatType.General)
+        {
+            IsFighterBonus = true,
+            RequiresChoice = true,
+            CanTakeMultiple = true
+        };
+        exoticProf.Prerequisites.Add(new FeatPrerequisite(PrerequisiteType.BAB, "", 1));
+        exoticProf.Benefit.RequiresWeaponChoice = true;
+        exoticProf.Benefit.Description = "One exotic weapon: no -4 nonproficiency penalty (Str 13 for bastard sword or dwarven waraxe)";
+        Add(exoticProf);
+    }
+
+    /// <summary>The proficiency feats' names as the PHB prints them (p.89-102; combat basics step 5, CHR-022).</summary>
+    public const string ArmorProficiencyLight = "Armor Proficiency (light)";
+    public const string ArmorProficiencyMedium = "Armor Proficiency (medium)";
+    public const string ArmorProficiencyHeavy = "Armor Proficiency (heavy)";
+    public const string ShieldProficiency = "Shield Proficiency";
+    public const string TowerShieldProficiency = "Tower Shield Proficiency";
+    public const string SimpleWeaponProficiency = "Simple Weapon Proficiency";
+    public const string MartialWeaponProficiency = "Martial Weapon Proficiency";
+    public const string ExoticWeaponProficiency = "Exotic Weapon Proficiency";
 
     // ========================================================================
     // HELPER

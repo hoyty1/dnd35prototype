@@ -56,6 +56,7 @@ public static class NpcProficiencyTests
             TestClassedHumanoidGetsNoCarriedWeapons();
             TestRacialHitDiceKeptBesideClass();
             TestShapechangerSubtype();
+            TestNpcProficiencyFeats();
         }
 
         Debug.Log($"====== Results: {_passed} passed, {_failed} failed ======");
@@ -458,6 +459,78 @@ public static class NpcProficiencyTests
         {
             Cleanup(cc);
         }
+    }
+
+    /// <summary>
+    /// The proficiency feats in an NPC entry (combat basics step 5, CHR-022; PHB p.89-102): the spawn path adds them with
+    /// CharacterStats.AddFeat, and the same CharacterStats checks a PC uses read them. A test-only clone of the orc warrior
+    /// (warrior 1: simple and martial weapons, DMG p.109) given "Exotic Weapon Proficiency (spiked chain)" is proficient
+    /// with the spiked chain and not the whip; a commoner clone (no armor, one simple weapon, DMG p.109) given the armor,
+    /// shield and simple weapon feats is proficient with leather armor, a light shield, chain shirt (light) and a spear,
+    /// not a breastplate (medium) or a tower shield. The derro's "Exotic Weapon Proficiency (repeating crossbow)" (MM p.49)
+    /// parses to its feat and weapon (the repeating crossbow itself is not an item yet, CRE-052, ITM-125).
+    /// </summary>
+    private static void TestNpcProficiencyFeats()
+    {
+        NPCDefinition orcDef = NPCDatabase.Get("orc_warrior");
+        if (orcDef == null) { Assert(false, "orc_warrior exists"); return; }
+        NPCDefinition orc = orcDef.Clone();
+        orc.Feats = new System.Collections.Generic.List<string>(orc.Feats ?? new System.Collections.Generic.List<string>())
+        {
+            "Exotic Weapon Proficiency (spiked chain)"
+        };
+        Assert(orcDef.Feats == null || !orcDef.Feats.Contains("Exotic Weapon Proficiency (spiked chain)"),
+            "the orc_warrior template keeps its own feat list (CRE-023)");
+        CharacterController cc = Spawn(orc, "orc_exotic");
+        try
+        {
+            CharacterStats s = cc.Stats;
+            Assert(s.HasFeat(FeatDefinitions.ExoticWeaponProficiency)
+                   && s.FindFeatInstance(FeatDefinitions.ExoticWeaponProficiency, "spiked chain") != null,
+                "orc warrior clone: 'Exotic Weapon Proficiency (spiked chain)' is a feat with its weapon (CHR-008, CHR-022)");
+            Assert(ProfWeapon(s, ItemIDs.SPIKED_CHAIN) && NotProfWeapon(s, ItemIDs.WHIP),
+                "orc warrior clone: proficient with the spiked chain it names, not the whip (PHB p.94)");
+        }
+        finally
+        {
+            Cleanup(cc);
+        }
+
+        NPCDefinition commonerDef = NPCDatabase.Get("human_commoner");
+        if (commonerDef == null) { Assert(false, "human_commoner exists"); return; }
+        NPCDefinition commoner = commonerDef.Clone();
+        commoner.Feats = new System.Collections.Generic.List<string>(commoner.Feats ?? new System.Collections.Generic.List<string>())
+        {
+            FeatDefinitions.ArmorProficiencyLight, FeatDefinitions.ShieldProficiency, FeatDefinitions.SimpleWeaponProficiency
+        };
+        cc = Spawn(commoner, "commoner_feats");
+        try
+        {
+            CharacterStats s = cc.Stats;
+            Assert(ProfArmor(s, ItemIDs.LEATHER_ARMOR) && ProfArmor(s, ItemIDs.CHAIN_SHIRT) && NotProfArmor(s, ItemIDs.BREASTPLATE),
+                "commoner clone with Armor Proficiency (light): light armor only (PHB p.89)");
+            Assert(ProfArmor(s, ItemIDs.SHIELD_LIGHT_STEEL) && NotProfArmor(s, ItemIDs.TOWER_SHIELD),
+                "commoner clone with Shield Proficiency: shields, not the tower shield (PHB p.100-101)");
+            Assert(ProfWeapon(s, ItemIDs.SPEAR) && ProfWeapon(s, "dagger") && NotProfWeapon(s, "longsword"),
+                "commoner clone with Simple Weapon Proficiency: every simple weapon, no martial one (PHB p.100)");
+        }
+        finally
+        {
+            Cleanup(cc);
+        }
+
+        NPCDefinition derro = NPCDatabase.Get("derro");
+        bool derroFeat = false;
+        if (derro != null && derro.Feats != null)
+        {
+            foreach (string raw in derro.Feats)
+            {
+                if (FeatNameParser.TryParse(raw, out string name, out string parameter)
+                    && name == FeatDefinitions.ExoticWeaponProficiency && parameter == "repeating crossbow")
+                    derroFeat = true;
+            }
+        }
+        Assert(derroFeat, "derro: 'Exotic Weapon Proficiency (repeating crossbow)' parses to the feat and its weapon (MM p.49)");
     }
 }
 

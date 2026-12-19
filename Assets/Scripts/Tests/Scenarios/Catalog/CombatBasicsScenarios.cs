@@ -61,6 +61,12 @@ namespace Tests.Scenarios
     /// <item>rules/cb-natural-full-attack-weapon-focus(-ui): a black bear's full attack with Weapon Focus (claw): claws +7,
     /// bite +1 (PHB p.102; MM p.269).</item>
     /// </list>
+    /// Step 5 (proficiency feats; CHR-022):
+    /// <list type="bullet">
+    /// <item>rules/cb-exotic-proficiency-spiked-chain(-ui): a fighter's spiked chain attack takes -4 without Exotic Weapon
+    /// Proficiency (spiked chain) and none with it (PHB p.94, p.113). The plan named a bastard sword; the game has none yet
+    /// (ITM-125), so the spiked chain, an exotic weapon in ItemDatabase, stands in.</item>
+    /// </list>
     /// </summary>
     public static class CombatBasicsScenarios
     {
@@ -104,6 +110,8 @@ namespace Tests.Scenarios
             yield return S("cb-wolf-weapon-focus-bite-ui", () => WolfWeaponFocusBite(ui: true));
             yield return S("cb-natural-full-attack-weapon-focus", () => NaturalFullAttackWeaponFocus(ui: false));
             yield return S("cb-natural-full-attack-weapon-focus-ui", () => NaturalFullAttackWeaponFocus(ui: true));
+            yield return S("cb-exotic-proficiency-spiked-chain", () => ExoticProficiencySpikedChain(ui: false));
+            yield return S("cb-exotic-proficiency-spiked-chain-ui", () => ExoticProficiencySpikedChain(ui: true));
         }
 
         private static ScenarioDef S(string name, Func<ScenarioDef> build) => ScenarioCatalog.Safe("CombatBasicsScenarios rules/" + name, build);
@@ -1493,6 +1501,89 @@ namespace Tests.Scenarios
                         : ExpectResult.Fail(detail + ", expected +7, +7, +1", hits.Select(e => e.Seq).ToArray());
                 })
                 .Build();
+        }
+
+        // -- rules/cb-exotic-proficiency-spiked-chain, -ui (CHR-022) --
+
+        /// <summary>
+        /// A fighter 4 (simple and martial weapons, not exotic ones, PHB p.37) wields a spiked chain (exotic, two-handed,
+        /// reach that also hits adjacent foes, PHB p.118) and attacks an adjacent sturdy orc warrior with every d20 forced
+        /// to 15: in round 1 without Exotic Weapon Proficiency (spiked chain), so its breakdown carries the -4 (PHB p.113),
+        /// in round 2 after the feat is added (CharacterStats.AddFeat, the path an NPC entry and the PC picker share), with
+        /// no penalty: the round-2 modifier is 4 higher. AI: "brute", a Scripted fighter (the NPC turn path). Ui: the Ui hero
+        /// (the PC Attack button). Before the fix the feat did not exist, and the "Name (weapon)" entry did nothing.
+        /// </summary>
+        private static ScenarioDef ExoticProficiencySpikedChain(bool ui)
+        {
+            string id = ui ? "rules/cb-exotic-proficiency-spiked-chain-ui" : "rules/cb-exotic-proficiency-spiked-chain";
+            string attacker = ui ? "hero" : "brute";
+            ScenarioBuilder b = Scenario.Define(id, (ui ? "A Ui fighter's" : "A Scripted fighter's") + " spiked chain: -4 without Exotic Weapon Proficiency (spiked chain), none with it (PHB p.94; CHR-022)")
+                .Tags("rules", "feats", "proficiency", "combat-basics")
+                .Covers("CHR-022", "combat basics step 5", "PHB p.94", "PHB p.113", "PC_NPC_PARITY")
+                .MaxRounds(2)
+                .Pc(attacker, ActorSource.Stats(() => RulesScenarios.Fighter(ui ? "Hero" : "Brute", 4)), 10, 10, ui ? Control.Ui : Control.Scripted)
+                .Npc("orc", "orc_warrior", 11, 10, Control.Idle)
+                .Npc("watcher", "orc_warrior", 18, 18, Control.Idle)
+                .Tweak(attacker, c => { Sturdy(c); WieldSpikedChain(c); })
+                .Tweak("orc", Sturdy)
+                .Force(20, 15, null, -1)
+                .Initiative(attacker, "orc", "watcher")
+                .Turn(attacker, 1,
+                    Step.Assert("a spiked chain in hand, no Exotic Weapon Proficiency: -4", ctx =>
+                    {
+                        CharacterController c = ctx.Get(attacker);
+                        ItemData chain = c.GetEquippedMainWeapon();
+                        int penalty = c.Stats.GetWeaponNonProficiencyPenalty(chain);
+                        Fact(ctx, "chain", chain != null ? chain.Id : "none");
+                        Fact(ctx, "penaltyBefore", penalty);
+                        return chain != null && chain.Id == ItemIDs.SPIKED_CHAIN && penalty == -4;
+                    }),
+                    Step.Attack("orc"))
+                .Turn(attacker, 2,
+                    Step.Assert("Exotic Weapon Proficiency (spiked chain) taken: no penalty", ctx =>
+                    {
+                        CharacterController c = ctx.Get(attacker);
+                        c.Stats.AddFeat("Exotic Weapon Proficiency (spiked chain)");
+                        int penalty = c.Stats.GetWeaponNonProficiencyPenalty(c.GetEquippedMainWeapon());
+                        Fact(ctx, "penaltyAfter", penalty);
+                        return penalty == 0;
+                    }),
+                    Step.Attack("orc"));
+            if (ui)
+                b = b.Expect("The hero's turns are Ui turns", Expect.Controller("hero", "ui"));
+            return b
+                .Expect("The spiked chain is wielded; -4 without the feat, 0 with it (PHB p.94, p.113)",
+                    Expect.All(FactIs("chain", ItemIDs.SPIKED_CHAIN), FactIs("penaltyBefore", -4), FactIs("penaltyAfter", 0)))
+                .Expect("The round-2 attack's modifier is 4 higher than round 1's (CHR-022)", v =>
+                {
+                    TraceEvent r1 = FirstAttack(v, attacker, "orc", 1), r2 = FirstAttack(v, attacker, "orc", 2);
+                    if (r1 == null || r2 == null) return ExpectResult.Fail("missing attack (round 1 " + (r1 != null) + ", round 2 " + (r2 != null) + ")");
+                    bool weapons = (r1.Str("weapon") ?? "").IndexOf("Spiked Chain", StringComparison.OrdinalIgnoreCase) >= 0
+                        && (r2.Str("weapon") ?? "").IndexOf("Spiked Chain", StringComparison.OrdinalIgnoreCase) >= 0;
+                    if (!weapons) return ExpectResult.Fail("weapons " + r1.Str("weapon") + " / " + r2.Str("weapon"), r1.Seq, r2.Seq);
+                    int gap = r2.Int("mod") - r1.Int("mod");
+                    return gap == 4 ? ExpectResult.Pass("mods " + r1.Int("mod") + " / " + r2.Int("mod"), r1.Seq, r2.Seq)
+                        : ExpectResult.Fail("mods " + r1.Int("mod") + " / " + r2.Int("mod") + ": gap " + gap + ", expected 4", r1.Seq, r2.Seq);
+                })
+                .Build();
+        }
+
+        /// <summary>Puts a spiked chain (two-handed) in the main hand with nothing in the off hand and no other weapon in the pack.</summary>
+        private static void WieldSpikedChain(CharacterController c)
+        {
+            global::Inventory inv = Inv(c);
+            if (inv == null)
+                return;
+            if (inv.GeneralSlots != null)
+                for (int i = 0; i < inv.GeneralSlots.Length; i++)
+                    if (inv.GeneralSlots[i] != null && (inv.GeneralSlots[i].IsWeapon || inv.GeneralSlots[i].IsAmmunition))
+                        inv.GeneralSlots[i] = null;
+#pragma warning disable CS0618 // the spiked chain has no ItemID
+            inv.RightHandSlot = ItemDatabase.CloneItem(ItemIDs.SPIKED_CHAIN);
+#pragma warning restore CS0618
+            inv.LeftHandSlot = null;
+            inv.HandsSlot = null;
+            inv.RecalculateStats();
         }
     }
 }

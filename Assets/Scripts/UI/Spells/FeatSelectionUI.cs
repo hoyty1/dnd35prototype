@@ -611,8 +611,11 @@ public class FeatSelectionUI : MonoBehaviour
         // Other modes evaluate against current character feats + currently selected feats
         // so chained picks (e.g., Power Attack -> Improved Overrun) unlock correctly.
         bool meetsPrereqs = _isMonkBonus ? true : MeetsPrerequisitesWithSelectedFeats(feat);
-        bool alreadyHas = !feat.CanTakeMultiple && _stats.HasOwnFeat(feat.FeatName);
         bool isSelected = _selectedFeats.Contains(feat.FeatName);
+        // A proficiency feat whose proficiency the creature already has (a fighter's Armor Proficiency (heavy)) reads
+        // "Has": its class "need not select it" (PHB p.89-101; combat basics step 5, CHR-022).
+        bool alreadyHas = (!feat.CanTakeMultiple && _stats.HasOwnFeat(feat.FeatName))
+            || (!isSelected && FeatManager.AlreadyHasProficiencyOf(_stats, feat.FeatName));
 
         // For CanTakeMultiple weapon-choice feats (Weapon Focus, etc.):
         // "isSelected" is true if at least one instance is selected, but the feat can still be

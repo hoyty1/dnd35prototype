@@ -33,6 +33,11 @@ public static class ProficiencyAndAcpTests
         TestShieldDoesNotCapDexWhenUnarmored();
         TestWeaponProficiencyLookupByName();
         TestPhbPaladinAndRangerLists();
+        FeatDefinitions.Init();
+        TestWeaponProficiencyFeats();
+        TestArmorAndShieldProficiencyFeats();
+        TestProficiencyFeatPrerequisites();
+        TestProficiencyFeatPicker();
 
         Debug.Log($"====== Results: {_passed} passed, {_failed} failed ======");
     }
@@ -74,6 +79,217 @@ public static class ProficiencyAndAcpTests
         var breastplate = ItemDatabase.GetItem(ItemIDs.BREASTPLATE);
         Assert(breastplate != null && !ranger.IsProficientWithArmor(breastplate),
             "Ranger is not proficient with a breastplate (medium armor, PHB p.47)");
+    }
+
+    // ---- Proficiency feats (combat basics step 5, CHR-022; PHB p.89-102) ----
+
+    /// <summary>
+    /// Simple Weapon Proficiency gives every simple weapon (PHB p.100); Martial and Exotic Weapon Proficiency name one
+    /// weapon of their kind each (PHB p.97, p.94), a masterwork or +1 copy of it included; a martial feat naming an exotic
+    /// weapon gives nothing.
+    /// </summary>
+    private static void TestWeaponProficiencyFeats()
+    {
+        var spear = ItemDatabase.GetItem(ItemIDs.SPEAR);
+        var longsword = ItemDatabase.GetItem(ItemIDs.LONGSWORD);
+        var battleaxe = ItemDatabase.GetItem(ItemIDs.BATTLEAXE);
+        var chain = ItemDatabase.GetItem(ItemIDs.SPIKED_CHAIN);
+        var whip = ItemDatabase.GetItem(ItemIDs.WHIP);
+
+        var wizard = MakeChar("Wizard");
+        Assert(wizard.GetWeaponNonProficiencyPenalty(spear) == -4, "Wizard: a spear is not on the wizard's list (-4, PHB p.57)");
+        wizard.AddFeat(FeatDefinitions.SimpleWeaponProficiency);
+        Assert(wizard.HasSimpleWeaponProficiency() && wizard.GetWeaponNonProficiencyPenalty(spear) == 0,
+            "Wizard with Simple Weapon Proficiency: the spear at no penalty (PHB p.100)");
+        Assert(wizard.GetWeaponNonProficiencyPenalty(longsword) == -4, "Simple Weapon Proficiency gives no martial weapon");
+
+        wizard.AddFeat("Martial Weapon Proficiency (longsword)");
+        Assert(wizard.GetWeaponNonProficiencyPenalty(longsword) == 0 && wizard.GetWeaponNonProficiencyPenalty(battleaxe) == -4,
+            "Martial Weapon Proficiency (longsword): the longsword only, not the battleaxe (PHB p.97)");
+        Assert(!wizard.HasMartialWeaponProficiency(), "Martial Weapon Proficiency is not proficiency with all martial weapons");
+        var magicSword = ItemDatabase.CloneItem(ItemID.WeaponLongsword);
+        magicSword.Name = "+1 Longsword";
+        magicSword.Id = "longsword_plus1_test";
+        Assert(wizard.IsProficientWithWeapon(magicSword), "Martial Weapon Proficiency (longsword) covers a +1 longsword");
+        wizard.AddFeat("Martial Weapon Proficiency (spiked chain)");
+        Assert(!wizard.IsProficientWithWeapon(chain), "A martial feat naming an exotic weapon gives nothing (PHB p.97)");
+
+        var fighter = MakeChar("Fighter");
+        Assert(fighter.GetWeaponNonProficiencyPenalty(chain) == -4, "Fighter: the spiked chain is exotic (-4, PHB p.37)");
+        fighter.AddFeat("Exotic Weapon Proficiency (spiked chain)");
+        Assert(fighter.GetWeaponNonProficiencyPenalty(chain) == 0 && fighter.GetWeaponNonProficiencyPenalty(whip) == -4,
+            "Exotic Weapon Proficiency (spiked chain): the spiked chain only, not the whip (PHB p.94)");
+        Assert(fighter.IsProficientWithWeaponByName("Spiked Chain"), "The by-name lookup (feat prerequisites) reads the feat too");
+
+        // A shield bash is a martial weapon (PHB Table 7-5), named by its kind, wood or steel alike.
+        var lightWooden = ItemDatabase.GetItem(ItemIDs.SHIELD_LIGHT_WOODEN);
+        var lightSteel = ItemDatabase.GetItem(ItemIDs.SHIELD_LIGHT_STEEL);
+        var heavySteel = ItemDatabase.GetItem(ItemIDs.SHIELD_HEAVY_STEEL);
+        var heavySpiked = ItemDatabase.GetItem(ItemIDs.SHIELD_HEAVY_STEEL_SPIKED);
+        var cleric = MakeChar("Cleric");
+        Assert(cleric.GetWeaponNonProficiencyPenalty(lightSteel) == -4, "Cleric: a light shield bash is martial (-4, PHB p.32, Table 7-5)");
+        cleric.AddFeat("Martial Weapon Proficiency (light shield)");
+        Assert(cleric.GetWeaponNonProficiencyPenalty(lightSteel) == 0 && cleric.GetWeaponNonProficiencyPenalty(lightWooden) == 0
+               && cleric.GetWeaponNonProficiencyPenalty(heavySteel) == -4,
+            "Martial Weapon Proficiency (light shield): every light shield's bash, not a heavy shield's (PHB Table 7-5)");
+        var druid = MakeChar("Druid");
+        druid.AddFeat("Martial Weapon Proficiency (Shield, Heavy Steel (Spiked))");
+        Assert(druid.GetWeaponNonProficiencyPenalty(heavySpiked) == 0,
+            "An entry naming the item 'Shield, Heavy Steel (Spiked)' keeps its own parentheses and covers the spiked shield",
+            "params: " + string.Join(", ", druid.GetFeatParameters(FeatDefinitions.MartialWeaponProficiency)));
+    }
+
+    /// <summary>
+    /// Armor Proficiency (light, medium, heavy), Shield Proficiency and Tower Shield Proficiency take the armor check
+    /// penalty off attack rolls and leave it, once, on the armor check skills (PHB p.89, p.100-101). The wearer's skill
+    /// penalty before the feat is not asserted: the game doubles a nonproficient wearer's skill penalty, the CHR-153
+    /// deviation (PHB p.89 and p.122 apply it once).
+    /// </summary>
+    private static void TestArmorAndShieldProficiencyFeats()
+    {
+        var wizard = MakeChar("Wizard");
+        var chainShirt = ItemDatabase.GetItem(ItemIDs.CHAIN_SHIRT); // light, ACP -2
+        wizard.EquippedArmorItem = chainShirt;
+        int before = wizard.GetArmorNonProficiencyAttackPenalty();
+        int climbBefore = wizard.GetArmorCheckPenaltyForSkill("Climb");
+        wizard.AddFeat(FeatDefinitions.ArmorProficiencyLight);
+        Assert(before == -2 && wizard.GetArmorNonProficiencyAttackPenalty() == 0,
+            "Wizard with Armor Proficiency (light): no chain shirt penalty on attacks (PHB p.89)",
+            "before " + before + ", after " + wizard.GetArmorNonProficiencyAttackPenalty());
+        Assert(wizard.GetArmorCheckPenaltyForSkill("Climb") == -2,
+            "Armor Proficiency (light): the chain shirt's check penalty on Climb is its own -2 (PHB p.89)",
+            "before " + climbBefore + " (CHR-153 doubling), after " + wizard.GetArmorCheckPenaltyForSkill("Climb"));
+        Assert(!wizard.HasMediumArmorProficiency(), "Armor Proficiency (light) gives no medium armor");
+
+        var rogue = MakeChar("Rogue");
+        var fullPlate = ItemDatabase.GetItem(ItemIDs.FULL_PLATE);
+        var breastplate = ItemDatabase.GetItem(ItemIDs.BREASTPLATE);
+        rogue.AddFeat(FeatDefinitions.ArmorProficiencyMedium);
+        Assert(rogue.IsProficientWithArmor(breastplate) && !rogue.IsProficientWithArmor(fullPlate),
+            "Rogue with Armor Proficiency (medium): a breastplate, not full plate (PHB p.89)");
+        rogue.AddFeat(FeatDefinitions.ArmorProficiencyHeavy);
+        rogue.EquippedArmorItem = fullPlate;
+        Assert(rogue.GetArmorNonProficiencyAttackPenalty() == 0, "Rogue with Armor Proficiency (heavy): full plate at no attack penalty",
+            "got " + rogue.GetArmorNonProficiencyAttackPenalty());
+
+        var shieldRogue = MakeChar("Rogue");
+        var heavySteel = ItemDatabase.GetItem(ItemIDs.SHIELD_HEAVY_STEEL);
+        var tower = ItemDatabase.GetItem(ItemIDs.TOWER_SHIELD);
+        shieldRogue.AddFeat(FeatDefinitions.ShieldProficiency);
+        shieldRogue.EquippedShieldItem = heavySteel;
+        Assert(shieldRogue.GetArmorNonProficiencyAttackPenalty() == 0 && shieldRogue.GetArmorCheckPenaltyForSkill("Climb") == -2,
+            "Rogue with Shield Proficiency: a heavy steel shield at no attack penalty and its own -2 on Climb (PHB p.100)");
+        shieldRogue.EquippedShieldItem = tower;
+        Assert(shieldRogue.GetArmorNonProficiencyAttackPenalty() == -10, "Shield Proficiency gives no tower shield (PHB p.101)",
+            "got " + shieldRogue.GetArmorNonProficiencyAttackPenalty());
+        shieldRogue.AddFeat(FeatDefinitions.TowerShieldProficiency);
+        Assert(shieldRogue.GetArmorNonProficiencyAttackPenalty() == 0, "Rogue with Tower Shield Proficiency: the tower shield at no attack penalty",
+            "got " + shieldRogue.GetArmorNonProficiencyAttackPenalty());
+    }
+
+    /// <summary>
+    /// Prerequisites (PHB p.89, p.94, p.101): medium armor needs light, heavy needs light and medium, the tower shield needs
+    /// shields, exotic weapons need base attack bonus +1. A class that has the proficiency "automatically has" the feat, so
+    /// it meets the prerequisite.
+    /// </summary>
+    private static void TestProficiencyFeatPrerequisites()
+    {
+        FeatDefinition medium = FeatDefinitions.GetFeat(FeatDefinitions.ArmorProficiencyMedium);
+        FeatDefinition heavy = FeatDefinitions.GetFeat(FeatDefinitions.ArmorProficiencyHeavy);
+        FeatDefinition towerFeat = FeatDefinitions.GetFeat(FeatDefinitions.TowerShieldProficiency);
+        FeatDefinition exotic = FeatDefinitions.GetFeat(FeatDefinitions.ExoticWeaponProficiency);
+        Assert(medium != null && heavy != null && towerFeat != null && exotic != null
+               && FeatDefinitions.GetFeat(FeatDefinitions.ArmorProficiencyLight) != null
+               && FeatDefinitions.GetFeat(FeatDefinitions.ShieldProficiency) != null
+               && FeatDefinitions.GetFeat(FeatDefinitions.SimpleWeaponProficiency) != null
+               && FeatDefinitions.GetFeat(FeatDefinitions.MartialWeaponProficiency) != null,
+            "The eight proficiency feats are defined (PHB p.89-102)");
+        if (medium == null || heavy == null || towerFeat == null || exotic == null)
+            return;
+
+        var wizard = MakeChar("Wizard");
+        Assert(!medium.MeetsPrerequisites(wizard), "Wizard: Armor Proficiency (medium) needs light armor first (PHB p.89)");
+        wizard.AddFeat(FeatDefinitions.ArmorProficiencyLight);
+        Assert(medium.MeetsPrerequisites(wizard) && !heavy.MeetsPrerequisites(wizard),
+            "Wizard with light armor: medium is open, heavy still needs medium (PHB p.89)");
+        Assert(!towerFeat.MeetsPrerequisites(wizard), "Wizard: Tower Shield Proficiency needs Shield Proficiency (PHB p.101)");
+
+        var ranger = MakeChar("Ranger");
+        Assert(medium.MeetsPrerequisites(ranger) && towerFeat.MeetsPrerequisites(ranger),
+            "Ranger: its class's light armor and shields meet the medium armor and tower shield prerequisites (PHB p.47)");
+
+        var novice = new CharacterStats("Novice", 1, "Wizard", 10, 14, 12, 10, 14, 10, 0, 0, 0, 4, 1, 0, 6, 1, 4, "Human");
+        novice.BaseAttackBonusOverride = 0;
+        Assert(!exotic.MeetsPrerequisites(novice) && exotic.MeetsPrerequisites(MakeChar("Fighter")),
+            "Exotic Weapon Proficiency needs base attack bonus +1 (PHB p.94)");
+        Assert(exotic.IsFighterBonus, "Exotic Weapon Proficiency is a fighter bonus feat (PHB p.94)");
+
+        Assert(FeatNameParser.TryParse(FeatDefinitions.ArmorProficiencyLight, out string n1, out string p1)
+               && n1 == FeatDefinitions.ArmorProficiencyLight && string.IsNullOrEmpty(p1),
+            "'Armor Proficiency (light)' is a whole defined feat name", n1 + " / " + p1);
+        Assert(FeatNameParser.TryParse("Exotic Weapon Proficiency (repeating crossbow)", out string n2, out string p2)
+               && n2 == FeatDefinitions.ExoticWeaponProficiency && p2 == "repeating crossbow",
+            "'Exotic Weapon Proficiency (repeating crossbow)' -> the feat and its weapon", n2 + " / " + p2);
+        Assert(FeatNameParser.TryParse("Weapon Focus (Composite Longbow (+2))", out string n3, out string p3)
+               && n3 == "Weapon Focus" && p3 == "Composite Longbow (+2)",
+            "A parameter keeps its own parentheses", n3 + " / " + p3);
+    }
+
+    /// <summary>
+    /// The creation and level-up picker: Martial and Exotic Weapon Proficiency ask for a weapon of their kind not yet held;
+    /// a proficiency the creature already has is not offered (PHB p.89-101: its class "need not select it"); Weapon Focus
+    /// may name a weapon whose proficiency feat was picked in the same session (PHB p.87).
+    /// </summary>
+    private static void TestProficiencyFeatPicker()
+    {
+        Assert(FeatManager.RequiresFeatChoice(FeatDefinitions.GetFeat(FeatDefinitions.MartialWeaponProficiency))
+               && FeatManager.RequiresFeatChoice(FeatDefinitions.GetFeat(FeatDefinitions.ExoticWeaponProficiency))
+               && !FeatManager.RequiresFeatChoice(FeatDefinitions.GetFeat(FeatDefinitions.SimpleWeaponProficiency)),
+            "Martial and Exotic Weapon Proficiency name a weapon; Simple Weapon Proficiency does not");
+
+        var wizard = MakeChar("Wizard");
+        var martial = FeatManager.GetFeatChoiceOptions(wizard, FeatDefinitions.MartialWeaponProficiency);
+        Assert(martial.Contains("Longsword") && !martial.Contains("Dagger") && !martial.Contains("Spiked Chain"),
+            "Wizard: Martial Weapon Proficiency offers martial weapons only", string.Join(", ", martial));
+        Assert(martial.Contains("Light Shield") && martial.Contains("Heavy Spiked Shield") && !martial.Contains("Shield, Light Steel"),
+            "Wizard: Martial Weapon Proficiency offers the shield bashes by kind (PHB Table 7-5)", string.Join(", ", martial));
+        var clericOptions = FeatManager.GetFeatChoiceOptions(MakeChar("Cleric"), FeatDefinitions.MartialWeaponProficiency);
+        Assert(clericOptions.Contains("Light Shield") && clericOptions.Contains("Heavy Shield"),
+            "Cleric (shield-proficient, no martial weapons): the shield bashes are offered", string.Join(", ", clericOptions));
+        wizard.AddFeat("Martial Weapon Proficiency (Longsword)");
+        Assert(!FeatManager.GetFeatChoiceOptions(wizard, FeatDefinitions.MartialWeaponProficiency).Contains("Longsword"),
+            "A martial weapon already named is not offered again");
+
+        var fighter = MakeChar("Fighter");
+        Assert(FeatManager.GetFeatChoiceOptions(fighter, FeatDefinitions.MartialWeaponProficiency).Count == 0,
+            "Fighter: no martial weapon left to name (PHB p.97)");
+        var exotic = FeatManager.GetFeatChoiceOptions(fighter, FeatDefinitions.ExoticWeaponProficiency);
+        Assert(exotic.Contains("Spiked Chain") && exotic.Contains("Whip") && !exotic.Contains("Longsword"),
+            "Fighter: Exotic Weapon Proficiency offers the exotic weapons", string.Join(", ", exotic));
+        var session = new System.Collections.Generic.Dictionary<string, System.Collections.Generic.List<string>>
+        {
+            { FeatDefinitions.ExoticWeaponProficiency, new System.Collections.Generic.List<string> { "Spiked Chain" } }
+        };
+        Assert(!FeatManager.GetFeatChoiceOptions(fighter, FeatDefinitions.ExoticWeaponProficiency, session).Contains("Spiked Chain"),
+            "A weapon picked in this session is not offered again");
+        Assert(!FeatManager.GetFeatChoiceOptions(fighter, "Weapon Focus").Contains("Spiked Chain")
+               && FeatManager.GetFeatChoiceOptions(fighter, "Weapon Focus", session).Contains("Spiked Chain"),
+            "Weapon Focus names the spiked chain once its Exotic Weapon Proficiency is picked in the same session (PHB p.87)");
+
+        var available = FeatDefinitions.GetAvailableFeats(fighter);
+        Assert(!available.Exists(f => f.FeatName == FeatDefinitions.ArmorProficiencyHeavy || f.FeatName == FeatDefinitions.ShieldProficiency
+                                      || f.FeatName == FeatDefinitions.TowerShieldProficiency || f.FeatName == FeatDefinitions.SimpleWeaponProficiency)
+               && !available.Exists(f => f.FeatName == FeatDefinitions.MartialWeaponProficiency)
+               && available.Exists(f => f.FeatName == FeatDefinitions.ExoticWeaponProficiency),
+            "Fighter: the proficiencies it has (every martial weapon included) are not offered; Exotic Weapon Proficiency is");
+        var wizardAvailable = FeatDefinitions.GetAvailableFeats(MakeChar("Wizard"));
+        Assert(wizardAvailable.Exists(f => f.FeatName == FeatDefinitions.ArmorProficiencyLight)
+               && wizardAvailable.Exists(f => f.FeatName == FeatDefinitions.SimpleWeaponProficiency)
+               && !wizardAvailable.Exists(f => f.FeatName == FeatDefinitions.ArmorProficiencyMedium),
+            "Wizard: light armor and simple weapons are offered, medium armor is not (its prerequisite)");
+        Assert(FeatManager.AlreadyHasProficiencyOf(fighter, FeatDefinitions.ArmorProficiencyHeavy)
+               && !FeatManager.AlreadyHasProficiencyOf(MakeChar("Wizard"), FeatDefinitions.ArmorProficiencyLight),
+            "AlreadyHasProficiencyOf: the fighter has heavy armor, the wizard no light armor");
     }
 
     private static CharacterStats MakeChar(string className)

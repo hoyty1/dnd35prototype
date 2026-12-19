@@ -6795,51 +6795,86 @@ public class CharacterStats
         return HasClass(className);
     }
 
-    /// <summary>Whether this character has broad simple weapon proficiency (all simple weapons): class or creature type.</summary>
+    /// <summary>
+    /// Whether this character has broad simple weapon proficiency (all simple weapons): class, creature type or the Simple
+    /// Weapon Proficiency feat (PHB p.100; combat basics step 5, CHR-022).
+    /// </summary>
     public bool HasSimpleWeaponProficiency()
     {
-        return CreatureTypeSimpleWeaponProficiency || HasAnyClass(SimpleWeaponClasses);
+        return CreatureTypeSimpleWeaponProficiency || HasAnyClass(SimpleWeaponClasses)
+            || HasFeat(FeatDefinitions.SimpleWeaponProficiency);
     }
 
-    /// <summary>Whether this character has broad martial weapon proficiency (all martial weapons): class or creature type.</summary>
+    /// <summary>
+    /// Whether this character has broad martial weapon proficiency (all martial weapons): class or creature type. The
+    /// Martial Weapon Proficiency feat names one weapon per taking (PHB p.97), so it is read per weapon by
+    /// <see cref="IsProficientWithWeapon"/> (<see cref="HasWeaponProficiencyFeatFor"/>), not here.
+    /// </summary>
     public bool HasMartialWeaponProficiency()
     {
         return CreatureTypeMartialWeaponProficiency || HasAnyClass(MartialWeaponClasses);
     }
 
-    /// <summary>Armor proficiency: light armor (class, or creature type and worn armor).</summary>
+    /// <summary>Armor proficiency: light armor (class, creature type and worn armor, or Armor Proficiency (light), PHB p.89).</summary>
     public bool HasLightArmorProficiency()
     {
         return CreatureArmorProficiency >= ArmorCategory.Light && CreatureArmorProficiency <= ArmorCategory.Heavy
-            || HasAnyClass(LightArmorClasses);
+            || HasAnyClass(LightArmorClasses)
+            || HasFeat(FeatDefinitions.ArmorProficiencyLight);
     }
 
-    /// <summary>Armor proficiency: medium armor (class, or creature type and worn armor).</summary>
+    /// <summary>Armor proficiency: medium armor (class, creature type and worn armor, or Armor Proficiency (medium), PHB p.89).</summary>
     public bool HasMediumArmorProficiency()
     {
         return CreatureArmorProficiency == ArmorCategory.Medium || CreatureArmorProficiency == ArmorCategory.Heavy
-            || HasAnyClass(MediumArmorClasses);
+            || HasAnyClass(MediumArmorClasses)
+            || HasFeat(FeatDefinitions.ArmorProficiencyMedium);
     }
 
-    /// <summary>Armor proficiency: heavy armor (class, or creature type and worn armor).</summary>
+    /// <summary>Armor proficiency: heavy armor (class, creature type and worn armor, or Armor Proficiency (heavy), PHB p.89).</summary>
     public bool HasHeavyArmorProficiency()
     {
-        return CreatureArmorProficiency == ArmorCategory.Heavy || HasAnyClass(HeavyArmorClasses);
+        return CreatureArmorProficiency == ArmorCategory.Heavy || HasAnyClass(HeavyArmorClasses)
+            || HasFeat(FeatDefinitions.ArmorProficiencyHeavy);
     }
 
-    /// <summary>Armor proficiency: shields (excluding tower shield): class, or creature type.</summary>
+    /// <summary>Armor proficiency: shields, tower shield excluded (class, creature type, or Shield Proficiency, PHB p.100).</summary>
     public bool HasShieldProficiency()
     {
-        return CreatureShieldProficiency || HasAnyClass(ShieldClasses);
+        return CreatureShieldProficiency || HasAnyClass(ShieldClasses)
+            || HasFeat(FeatDefinitions.ShieldProficiency);
     }
 
     /// <summary>
-    /// Armor proficiency: tower shield, from a class that names it (the fighter, PHB p.38). An NPC class's or creature
-    /// type's "shields" does not include it (owner interpretation 2026-10-11, CHR-072; PHB p.101).
+    /// Armor proficiency: tower shield, from a class that names it (the fighter, PHB p.38) or the Tower Shield Proficiency
+    /// feat (PHB p.101). An NPC class's or creature type's "shields" does not include it (owner interpretation 2026-10-11,
+    /// CHR-072; PHB p.101).
     /// </summary>
     public bool HasTowerShieldProficiency()
     {
-        return HasAnyClass(TowerShieldClasses);
+        return HasAnyClass(TowerShieldClasses) || HasFeat(FeatDefinitions.TowerShieldProficiency);
+    }
+
+    /// <summary>
+    /// Whether a Martial or Exotic Weapon Proficiency taking (<paramref name="featName"/>) names <paramref name="weapon"/>
+    /// (PHB p.94, p.97; combat basics step 5, CHR-022): its parameter matched to the weapon's name or id as the weapon feats
+    /// match it (<see cref="FeatManager.WeaponNamesMatch"/>), so "Exotic Weapon Proficiency (spiked chain)" covers a
+    /// masterwork or +1 spiked chain too.
+    /// </summary>
+    public bool HasWeaponProficiencyFeatFor(string featName, ItemData weapon)
+    {
+        if (weapon == null || string.IsNullOrEmpty(featName) || !HasFeat(featName))
+            return false;
+        List<string> choices = GetFeatParameters(featName);
+        // A shield's bash is also named by its PHB Table 7-5 kind ("light shield"), wood or steel alike.
+        string shieldKind = FeatManager.ShieldBashWeaponName(weapon);
+        for (int i = 0; i < choices.Count; i++)
+        {
+            if (FeatManager.WeaponNamesMatch(choices[i], weapon.Name) || FeatManager.WeaponNamesMatch(choices[i], weapon.Id)
+                || (shieldKind != null && FeatManager.WeaponNamesMatch(choices[i], shieldKind)))
+                return true;
+        }
+        return false;
     }
 
     /// <summary>
@@ -6874,22 +6909,27 @@ public class CharacterStats
             }
         }
 
+        // A shield bash is a martial weapon (PHB Table 7-5), named per shield kind by Martial Weapon Proficiency.
         if (weapon.Type == ItemType.Shield && weapon.Proficiency == WeaponProficiency.None)
-            return HasMartialWeaponProficiency();
+            return HasMartialWeaponProficiency() || HasWeaponProficiencyFeatFor(FeatDefinitions.MartialWeaponProficiency, weapon);
 
         if (weapon.Proficiency == WeaponProficiency.Simple)
             return HasSimpleWeaponProficiency();
 
         if (weapon.Proficiency == WeaponProficiency.Martial)
-            return HasMartialWeaponProficiency();
+            return HasMartialWeaponProficiency() || HasWeaponProficiencyFeatFor(FeatDefinitions.MartialWeaponProficiency, weapon);
 
         if (weapon.Proficiency == WeaponProficiency.Exotic)
         {
-            // Weapon familiarity lets some races treat specific exotic weapons as martial.
+            // Exotic Weapon Proficiency names one exotic weapon per taking (PHB p.94; combat basics step 5, CHR-022).
+            if (HasWeaponProficiencyFeatFor(FeatDefinitions.ExoticWeaponProficiency, weapon))
+                return true;
+            // Weapon familiarity lets some races treat specific exotic weapons as martial (PHB p.15), so a Martial Weapon
+            // Proficiency naming it counts too.
             bool hasFamiliarity = Race != null && Race.WeaponFamiliarity != null
                 && Race.WeaponFamiliarity.Contains(weaponId);
             if (hasFamiliarity)
-                return HasMartialWeaponProficiency();
+                return HasMartialWeaponProficiency() || HasWeaponProficiencyFeatFor(FeatDefinitions.MartialWeaponProficiency, weapon);
         }
 
         return false;
@@ -7054,6 +7094,15 @@ public class CharacterStats
 
         if (key == ItemIDs.TOWER_SHIELD || key == "tower_shield_proficiency")
             return HasTowerShieldProficiency();
+
+        // The armor proficiency feats' prerequisites (PHB p.89; combat basics step 5, CHR-022): a class that has the
+        // proficiency "automatically has" the feat, so the check reads the proficiency, not the feat name.
+        if (key == "light_armor" || key == "armor_proficiency_light")
+            return HasLightArmorProficiency();
+        if (key == "medium_armor" || key == "armor_proficiency_medium")
+            return HasMediumArmorProficiency();
+        if (key == "heavy_armor" || key == "armor_proficiency_heavy")
+            return HasHeavyArmorProficiency();
 
         ItemDatabase.Init();
 

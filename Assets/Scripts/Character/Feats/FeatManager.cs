@@ -273,7 +273,10 @@ public static class FeatManager
                 ItemDatabase.Init();
                 foreach (ItemData item in ItemDatabase.AllItems)
                 {
-                    if (item != null && item.Type == ItemType.Weapon && stats.IsProficientWithWeapon(item))
+                    // Proficient already, or through a Martial or Exotic Weapon Proficiency picked in this session (a
+                    // feat gained at the same level meets another's prerequisite, PHB p.87; combat basics step 5).
+                    if (item != null && item.Type == ItemType.Weapon
+                        && (stats.IsProficientWithWeapon(item) || SessionNamesProficiency(sessionChoices, item)))
                         candidates.Add(item.Name);
                 }
                 break;
@@ -313,13 +316,155 @@ public static class FeatManager
         return options;
     }
 
+    // ----- Proficiency feats (combat basics step 5, CHR-022; PHB p.89-102) -----
+
+    /// <summary>Martial and Exotic Weapon Proficiency: one weapon of that kind per taking (PHB p.94, p.97).</summary>
+    public static readonly string[] ProficiencyChoiceFeats =
+    {
+        FeatDefinitions.MartialWeaponProficiency, FeatDefinitions.ExoticWeaponProficiency
+    };
+
+    /// <summary>
+    /// Whether a weapon picked for Martial or Exotic Weapon Proficiency in this picker session (<paramref name="sessionChoices"/>,
+    /// not yet on the creature) names <paramref name="weapon"/>, so Weapon Focus and Improved Critical may name it in the
+    /// same session (PHB p.87: a feat gained at the same level counts as a prerequisite).
+    /// </summary>
+    private static bool SessionNamesProficiency(IDictionary<string, List<string>> sessionChoices, ItemData weapon)
+    {
+        if (sessionChoices == null || weapon == null)
+            return false;
+        for (int f = 0; f < ProficiencyChoiceFeats.Length; f++)
+        {
+            if (!sessionChoices.TryGetValue(ProficiencyChoiceFeats[f], out List<string> picked) || picked == null)
+                continue;
+            for (int i = 0; i < picked.Count; i++)
+            {
+                if (WeaponNamesMatch(picked[i], weapon.Name) || WeaponNamesMatch(picked[i], weapon.Id))
+                    return true;
+            }
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// The weapons a creature may name when it takes Martial or Exotic Weapon Proficiency, for the picker: each weapon of
+    /// that kind (PHB Table 7-5) it is not yet proficient with, a weapon picked in this session excluded; a dwarf's or
+    /// gnome's familiarity weapon counts as martial (PHB p.15, p.17), and Martial Weapon Proficiency also offers the shield
+    /// kinds whose bash it lacks (<see cref="ShieldBashWeaponName"/>). Exotic Weapon Proficiency with a bastard sword or a
+    /// dwarven waraxe needs Str 13 (PHB p.94); neither weapon is in ItemDatabase yet (ITM-125). Sorted by name.
+    /// </summary>
+    public static List<string> GetProficiencyChoiceOptions(CharacterStats stats, string featName,
+        IDictionary<string, List<string>> sessionChoices = null)
+    {
+        var options = new List<string>();
+        if (stats == null || System.Array.IndexOf(ProficiencyChoiceFeats, featName) < 0)
+            return options;
+
+        bool exotic = featName == FeatDefinitions.ExoticWeaponProficiency;
+        List<string> picked = null;
+        if (sessionChoices != null)
+            sessionChoices.TryGetValue(featName, out picked);
+
+        ItemDatabase.Init();
+        foreach (ItemData item in ItemDatabase.AllItems)
+        {
+            if (item == null || item.Type != ItemType.Weapon || string.IsNullOrWhiteSpace(item.Name))
+                continue;
+            if (item.IsMasterwork || item.Enchantment != null || item.IsSpecificItem)
+                continue; // the base weapon names the type; a masterwork or magic copy is the same weapon (PHB p.94, p.97)
+            bool familiar = stats.Race != null && stats.Race.WeaponFamiliarity != null
+                && stats.Race.WeaponFamiliarity.Contains(item.Id);
+            bool kind = exotic
+                ? item.Proficiency == WeaponProficiency.Exotic && !familiar
+                : item.Proficiency == WeaponProficiency.Martial || (item.Proficiency == WeaponProficiency.Exotic && familiar);
+            if (!kind || stats.IsProficientWithWeapon(item))
+                continue;
+            if (exotic && stats.STR < 13 && NeedsStrength13ForExoticProficiency(item))
+                continue;
+            if ((picked != null && picked.Exists(p => WeaponNamesMatch(p, item.Name)))
+                || options.Exists(o => WeaponNamesMatch(o, item.Name)))
+                continue;
+            options.Add(item.Name);
+        }
+
+        // A shield bash is a martial weapon (PHB Table 7-5: light and heavy shields and their spiked versions), so a
+        // shield-proficient cleric or druid may take Martial Weapon Proficiency with its shield. The option names the kind
+        // the table lists ("Light Shield"), wood or steel alike (ShieldBashWeaponName).
+        if (!exotic)
+        {
+            foreach (ItemData item in ItemDatabase.AllItems)
+            {
+                string kindName = ShieldBashWeaponName(item);
+                if (kindName == null || item.IsMasterwork || item.Enchantment != null || item.IsSpecificItem)
+                    continue;
+                if (stats.IsProficientWithWeapon(item))
+                    continue;
+                if ((picked != null && picked.Exists(p => WeaponNamesMatch(p, kindName)))
+                    || options.Exists(o => WeaponNamesMatch(o, kindName)))
+                    continue;
+                options.Add(kindName);
+            }
+        }
+        options.Sort(System.StringComparer.OrdinalIgnoreCase);
+        return options;
+    }
+
+    /// <summary>
+    /// The martial weapon a shield is when it bashes, by PHB Table 7-5's rows: "Light Shield", "Heavy Shield", "Light
+    /// Spiked Shield" or "Heavy Spiked Shield", wood or steel alike, so "Martial Weapon Proficiency (light shield)" covers
+    /// every light shield's bash. Null for an item that is not a shield with a bash (a buckler, a tower shield) (combat
+    /// basics step 5, CHR-022).
+    /// </summary>
+    public static string ShieldBashWeaponName(ItemData item)
+    {
+        if (item == null || item.Type != ItemType.Shield || item.DamageDice <= 0 || item.DamageCount <= 0)
+            return null;
+        string text = ((item.Id ?? string.Empty) + " " + (item.Name ?? string.Empty)).ToLowerInvariant();
+        bool light = item.WeaponSize == WeaponSizeCategory.Light || item.IsLightWeapon;
+        return (light ? "Light" : "Heavy") + (text.Contains("spiked") ? " Spiked Shield" : " Shield");
+    }
+
+    /// <summary>The bastard sword and the dwarven waraxe: Exotic Weapon Proficiency with them needs Str 13 (PHB p.94).</summary>
+    public static bool NeedsStrength13ForExoticProficiency(ItemData weapon)
+    {
+        if (weapon == null)
+            return false;
+        string text = ((weapon.Id ?? string.Empty) + " " + (weapon.Name ?? string.Empty)).ToLowerInvariant().Replace('_', ' ');
+        return text.Contains("bastard") || text.Contains("waraxe");
+    }
+
+    /// <summary>
+    /// Whether the creature already has what a proficiency feat gives (PHB p.89-101 Special lines: a class that has it
+    /// "need not select it"; PHB p.89: a feat taken twice is the same as once): Simple Weapon Proficiency, Armor
+    /// Proficiency (light, medium, heavy), Shield Proficiency and Tower Shield Proficiency, from any source, and Martial
+    /// Weapon Proficiency when the creature has every martial weapon (a fighter: no weapon is left to name). The creation
+    /// and level-up picker shows such a feat as held (combat basics step 5, CHR-022).
+    /// </summary>
+    public static bool AlreadyHasProficiencyOf(CharacterStats stats, string featName)
+    {
+        if (stats == null || string.IsNullOrEmpty(featName))
+            return false;
+        switch (featName)
+        {
+            case FeatDefinitions.MartialWeaponProficiency: return stats.HasMartialWeaponProficiency();
+            case FeatDefinitions.SimpleWeaponProficiency: return stats.HasSimpleWeaponProficiency();
+            case FeatDefinitions.ArmorProficiencyLight: return stats.HasLightArmorProficiency();
+            case FeatDefinitions.ArmorProficiencyMedium: return stats.HasMediumArmorProficiency();
+            case FeatDefinitions.ArmorProficiencyHeavy: return stats.HasHeavyArmorProficiency();
+            case FeatDefinitions.ShieldProficiency: return stats.HasShieldProficiency();
+            case FeatDefinitions.TowerShieldProficiency: return stats.HasTowerShieldProficiency();
+            default: return false;
+        }
+    }
+
     /// <summary>Spell Focus and Greater Spell Focus name a school of magic per taking (PHB p.94, p.100).</summary>
     public static bool IsSchoolChoiceFeat(string featName)
         => featName == "Spell Focus" || featName == "Greater Spell Focus";
 
     /// <summary>
     /// Whether the feat names a choice at each taking, so the creation and level-up picker asks for it: a weapon
-    /// (<see cref="WeaponChoiceFeats"/>), a skill (Skill Focus, PHB p.100) or a school (<see cref="IsSchoolChoiceFeat"/>).
+    /// (<see cref="WeaponChoiceFeats"/>, and Martial and Exotic Weapon Proficiency, <see cref="ProficiencyChoiceFeats"/>), a
+    /// skill (Skill Focus, PHB p.100) or a school (<see cref="IsSchoolChoiceFeat"/>).
     /// The picker's output ("Spell Focus (Evocation)") is the stat-block form an NPC entry uses, so PCs and NPCs feed the
     /// same <see cref="CharacterStats.AddFeat"/> and the same rules (combat basics step 4, CHR-008).
     /// </summary>
@@ -330,7 +475,8 @@ public static class FeatManager
 
     /// <summary>
     /// The choices a creature may name when it takes <paramref name="featName"/>, for the picker
-    /// (<see cref="RequiresFeatChoice"/>): the weapon feats' lists (<see cref="GetWeaponChoiceOptions"/>); Skill Focus, any
+    /// (<see cref="RequiresFeatChoice"/>): the weapon feats' lists (<see cref="GetWeaponChoiceOptions"/>); Martial and Exotic
+    /// Weapon Proficiency, a weapon of that kind not yet held (<see cref="GetProficiencyChoiceOptions"/>); Skill Focus, any
     /// skill (PHB p.100); Spell Focus, any school of magic, universal excepted (universal spells belong to no school, PHB
     /// p.172); Greater Spell Focus, a school it has Spell Focus in (PHB p.94). A choice the feat already names, on the
     /// creature or among <paramref name="sessionChoices"/>, is left out; a session pick of Spell Focus counts for Greater
@@ -341,6 +487,8 @@ public static class FeatManager
     {
         if (System.Array.IndexOf(WeaponChoiceFeats, featName) >= 0)
             return GetWeaponChoiceOptions(stats, featName, sessionChoices);
+        if (System.Array.IndexOf(ProficiencyChoiceFeats, featName) >= 0)
+            return GetProficiencyChoiceOptions(stats, featName, sessionChoices);
 
         var options = new List<string>();
         if (stats == null || string.IsNullOrEmpty(featName))
