@@ -111,6 +111,14 @@ public sealed class CastContext
     /// <summary>The missiles of a missile spell that the MirrorImage stage's per-missile picks spent on images (SpellCaster.Cast fires the rest).</summary>
     internal int MissilesSpentOnImages;
 
+    /// <summary>
+    /// Whether the target could not see the caster just before the InvisibilityBreak stage ended its invisibility (the
+    /// +2 and the target's lost Dexterity bonus of an unseen attacker, PHB p.151 Table 8-5): the touch or ray attack the
+    /// spell then makes is made unseen (SpellCaster.Cast, the MirrorImage stage, Produce Flame's handler; combat basics
+    /// step 7, CMB-235). Null for a cast that did not reach the stage with a single target.
+    /// </summary>
+    internal UnseenAttacker? UnseenAttackerAtBreak;
+
     /// <summary>The cast's result log (with <see cref="LogPrefix"/>), shown once (GameManager.FlushCastLog).</summary>
     internal string ResultLog;
     internal bool ResultLogShown;
@@ -201,6 +209,7 @@ public sealed class CastContext
         GlobeAgainstTouch = null;
         SwarmImmuneAgainstTouch = false;
         MissilesSpentOnImages = 0;
+        UnseenAttackerAtBreak = null;
         ResultLog = null;
         ResultLogShown = false;
         ConsoleLogLabel = "[Spell] ";

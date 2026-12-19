@@ -213,18 +213,26 @@ public static class LayOnHandsRules
             return result;
         }
 
-        // Undead: a melee touch attack that provokes nothing (PHB p.44), with the racial attack bonus against the
-        // target's kind and its racial dodge against giants (CHR-019), as the other touch attacks.
+        // Undead: a melee touch attack that provokes nothing (PHB p.44): the one touch attack roll (TouchAttackRules; combat
+        // basics step 7, CMB-172): the shared attack terms (bless, flanking, the helpless target, higher ground, an unseen
+        // paladin...) against the one per-attacker touch AC, then the concealment miss chance (PHB p.152). Harming an
+        // undead is an attack, so it ends the paladin's invisibility (PHB p.245), after the touch's unseen state is read.
+        UnseenAttacker unseen = UnseenAttacker.Capture(actor, target);
+        actor.BreakInvisibility("attack action", target);
         int roll = DiceService.D20(TouchAttackRollContext);
-        int modifier = actor.GetManeuverMeleeTouchAttackModifier() + RacialTraitRules.AttackBonusAgainst(actor.Stats, target.Stats);
+        int modifier = TouchAttackRules.Attack(actor, actor.Stats, target, target.Stats, isRanged: false, unseen: unseen).Total;
         int total = roll + modifier;
-        int touchAC = target.Stats.TouchArmorClass + RacialTraitRules.KindDodgeACBonusAgainst(target.Stats, actor.Stats);
+        int touchAC = TouchAttackRules.ArmorClass(target, target.Stats, actor, actor.Stats, isRanged: false, unseen).Total;
         bool hit = CharacterController.IsManeuverTouchAttackHit(roll, total, touchAC);
+        // Concealment, then a blinking paladin's own 20% (PHB p.152, p.206; a supernatural ability, not a spell).
+        string concealment = string.Empty;
+        if (hit && TouchAttackRules.NonspellTouchMissesAfterHit(actor, target, false, out concealment))
+            hit = false;
         result.TouchRoll = roll;
         result.TouchTotal = total;
         result.TouchArmorClass = touchAC;
         result.TouchHit = hit;
-        string touchLine = $"melee touch d20 {roll} {CharacterStats.FormatMod(modifier)} = {total} vs touch AC {touchAC}";
+        string touchLine = $"melee touch d20 {roll} {CharacterStats.FormatMod(modifier)} = {total} vs touch AC {touchAC}{concealment}";
         if (!hit)
         {
             result.PoolRemaining = pool.RemainingPool;

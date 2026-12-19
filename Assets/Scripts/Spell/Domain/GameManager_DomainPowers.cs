@@ -314,22 +314,28 @@ public partial class GameManager
         // Consume the ability
         cleric.Stats.DeathDomainUsesToday++;
 
-        // Invisibility ends when the subject attacks any creature (PHB p.245; greater invisibility does not).
+        // Invisibility ends when the subject attacks any creature (PHB p.245; greater invisibility does not); the touch is
+        // still made unseen if the target could not see the cleric just before (PHB p.151 Table 8-5; combat basics step 7).
+        UnseenAttacker unseen = UnseenAttacker.Capture(cleric, target);
         cleric.BreakInvisibility("attack action", target);
 
         int clericLevel = cleric.Stats.GetClassLevel("Cleric");
         int numDice = Mathf.Max(1, clericLevel); // 1d6 per cleric level, no cap
 
-        // Melee touch attack
+        // Melee touch attack: the one touch attack roll (TouchAttackRules), then the concealment miss chance (PHB p.152) and
+        // a blinking cleric's own 20% (PHB p.206; a supernatural ability, not a spell).
         int attackRoll = DiceRoller.D20();
-        int attackMod = DeathTouchAttackModifier(cleric, target);
+        int attackMod = DeathTouchAttackModifier(cleric, target, unseen);
         int attackTotal = attackRoll + attackMod;
-        int targetTouchAC = DeathTouchArmorClass(cleric, target);
+        int targetTouchAC = DeathTouchArmorClass(cleric, target, unseen);
         bool hit = CombatCalculationService.IsHit(attackRoll, attackTotal, targetTouchAC);
+        string concealment = string.Empty;
+        if (hit && TouchAttackRules.NonspellTouchMissesAfterHit(cleric, target, false, out concealment))
+            hit = false;
 
         var sb = new StringBuilder();
         sb.AppendLine($"<color=#8B008B>💀 {cleric.Stats.CharacterName} reaches out with Death Touch against {target.Stats.CharacterName}!</color>");
-        sb.AppendLine($"   Melee Touch: d20({attackRoll})+{attackMod}={attackTotal} vs Touch AC {targetTouchAC} → {(hit ? "HIT" : "MISS")}");
+        sb.AppendLine($"   Melee Touch: d20({attackRoll})+{attackMod}={attackTotal} vs Touch AC {targetTouchAC} → {(hit ? "HIT" : string.IsNullOrEmpty(concealment) ? "MISS" : "HIT" + concealment)}");
 
         if (!hit)
         {
@@ -408,17 +414,23 @@ public partial class GameManager
 
     /// <summary>
     /// The death touch's melee touch attack modifier on <paramref name="target"/> (PHB p.186, "using the rules for touch
-    /// spells"): the shared melee touch modifier (BAB, Strength, size and the attacker's condition penalties such as
-    /// shaken's -2, PHB p.311) and the racial bonus against its kind (CHR-019),
-    /// CharacterController.GetManeuverTouchAttackModifierAgainst, the trip's and grapple's touch formula. The one formula
-    /// of the core and of the AI's estimate (TargetNumbers.TouchAttackModifier).
+    /// spells"): the shared melee touch modifier (TouchAttackRules.Attack, CharacterController.GetManeuverTouchAttackModifierAgainst,
+    /// the trip's and grapple's touch formula; combat basics step 7, CMB-172, CMB-081: BAB, Strength, size, the racial
+    /// bonus against its kind, the typed attack bonuses, the condition terms such as shaken's -2 (PHB p.311), the prone
+    /// attacker, higher ground, flanking, the helpless target and the unseen attacker). <paramref name="unseen"/>: the
+    /// cleric's unseen state captured before the touch broke its invisibility (null reads it now). The one formula of the
+    /// core and of the AI's estimate (TargetNumbers.TouchAttackModifier).
     /// </summary>
-    public static int DeathTouchAttackModifier(CharacterController cleric, CharacterController target)
-        => cleric != null ? cleric.GetManeuverTouchAttackModifierAgainst(target) : 0;
+    public static int DeathTouchAttackModifier(CharacterController cleric, CharacterController target, UnseenAttacker? unseen = null)
+        => cleric != null && cleric.Stats != null
+            ? TouchAttackRules.Attack(cleric, cleric.Stats, target, target != null ? target.Stats : null, isRanged: false, unseen: unseen).Total
+            : 0;
 
-    /// <summary><paramref name="target"/>'s touch AC against <paramref name="cleric"/>'s death touch (CharacterController.GetManeuverTouchArmorClassAgainst: its full touch AC and its dodge bonus against the cleric's kind, CHR-019).</summary>
-    public static int DeathTouchArmorClass(CharacterController cleric, CharacterController target)
-        => target != null ? target.GetManeuverTouchArmorClassAgainst(cleric) : 0;
+    /// <summary><paramref name="target"/>'s touch AC against <paramref name="cleric"/>'s death touch: the one per-attacker touch AC (TouchAttackRules.ArmorClass, CharacterController.GetManeuverTouchArmorClassAgainst; combat basics step 7, CMB-172).</summary>
+    public static int DeathTouchArmorClass(CharacterController cleric, CharacterController target, UnseenAttacker? unseen = null)
+        => target != null && target.Stats != null
+            ? TouchAttackRules.ArmorClass(target, target.Stats, cleric, cleric != null ? cleric.Stats : null, isRanged: false, unseen).Total
+            : 0;
 
     // ==================== AI CHOICE (batch 14 step 14) ====================
 

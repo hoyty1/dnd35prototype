@@ -1701,7 +1701,8 @@ public class AIService : MonoBehaviour
                         continue;
                     float touch = DND35.AI.Valuation.AttackValue.HitChance(
                         DND35.AI.Valuation.TargetNumbers.TouchAttackModifier(npc, foe, null),
-                        DND35.AI.Valuation.TargetNumbers.TouchArmorClass(npc, foe));
+                        DND35.AI.Valuation.TargetNumbers.TouchArmorClass(npc, foe))
+                        * DND35.AI.Valuation.TargetNumbers.TouchNotConcealedChance(npc, foe, false); // the touch meets concealment (combat basics step 7)
                     float value = DND35.AI.Valuation.DomainPowerValue.DeathTouch(touch, clericLevel,
                         DND35.AI.Valuation.TargetNumbers.CurrentHitPoints(foe));
                     if (ctx.DeathTarget == null || value > ctx.DeathTouchValue)
@@ -6812,10 +6813,10 @@ public class AIService : MonoBehaviour
 
     /// <summary>
     /// A monster's ranged touch attack (spittle, MM p.126) with the terms of a spell's ranged touch attack (AI-006):
-    /// SpellCaster.SpellTouchAttack's bonus (BAB + Dex + size, the racial bonus against the target's kind, fighting
-    /// defensively, shooting into melee, PHB p.140), SpellCaster.TouchAttackAC (touch AC, fighting defensively, the
-    /// dwarf's and gnome's dodge bonus, a protection ward), a natural 20 always hits and a natural 1 always misses
-    /// (PHB p.134), then the target's concealment miss chance (PHB p.152). Returns true if the attack hits.
+    /// SpellCaster.SpellTouchAttack's bonus (the shared touch attack terms, TouchAttackRules.Attack, combat basics step 7),
+    /// SpellCaster.TouchAttackAC (the one per-attacker touch AC, TouchAttackRules.ArmorClass: a prone target's +4 against
+    /// a ranged touch included), a natural 20 always hits and a natural 1 always misses (PHB p.134), then the target's
+    /// concealment miss chance (PHB p.152) and a blinking attacker's own 20% (PHB p.206). Returns true if the attack hits.
     /// </summary>
     private bool RollRangedTouchAttack(CharacterController attacker, CharacterController target)
     {
@@ -6825,7 +6826,7 @@ public class AIService : MonoBehaviour
         SpellCaster.SpellTouchAttackTerms terms = SpellCaster.SpellTouchAttack(null, attacker, attacker.Stats, target, target.Stats,
             isRanged: true, againstImage: false);
         AlignmentProtectionBenefits protection = AlignmentProtectionRules.GetBenefitsAgainst(target, attacker.Stats.CharacterAlignment);
-        int targetAC = SpellCaster.TouchAttackAC(target, target.Stats, attacker.Stats, protection, out _);
+        int targetAC = SpellCaster.TouchAttackAC(target, target.Stats, attacker, attacker.Stats, true, protection, out _, out _);
 
         int roll = DiceService.D20(SpecialRangedTouchContext); // DiceService, so the scenario harness can force it
         int total = roll + terms.Total;
@@ -6838,6 +6839,13 @@ public class AIService : MonoBehaviour
         {
             Debug.Log($"[AI] Ranged touch attack misses due to concealment ({missRoll} ≤ {missChance}).");
             _gameManager?.CombatUI?.ShowCombatLog(CombatLogHelper.Failure("🌫", $"{attacker.Stats.CharacterName}'s ranged touch attack misses {target.Stats.CharacterName} due to concealment ({missRoll} ≤ {missChance}%)."));
+            return false;
+        }
+
+        // A blinking monster's own 20% (PHB p.206; a natural attack, not a spell; combat basics step 7 review).
+        if (hit && TouchAttackRules.MissesByAttackerBlink(attacker, out int blinkRoll, out int blinkChance))
+        {
+            _gameManager?.CombatUI?.ShowCombatLog(CombatLogHelper.Failure("🌀", $"{attacker.Stats.CharacterName}'s ranged touch attack hits {target.Stats.CharacterName}{TouchAttackRules.BlinkMissNote(blinkRoll, blinkChance)}."));
             return false;
         }
 

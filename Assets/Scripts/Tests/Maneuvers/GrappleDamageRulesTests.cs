@@ -4420,7 +4420,7 @@ public static class GrappleDamageRulesTests
             SpecialAttackResult secondGrab = holder.ResolveImprovedGrabFreeAttempt(second, bite, holdWithBodyPart: false);
             SpecialAttackResult secondHold = holder.ResolveImprovedGrabFreeAttempt(second, bite, holdWithBodyPart: true);
             MethodInfo resolveGrapple = typeof(CharacterController).GetMethod("ResolveGrapple", BindingFlags.Instance | BindingFlags.NonPublic);
-            var plainGrapple = resolveGrapple != null ? resolveGrapple.Invoke(holder, new object[] { second, null }) as SpecialAttackResult : null;
+            var plainGrapple = resolveGrapple != null ? resolveGrapple.Invoke(holder, new object[] { second, null, null }) as SpecialAttackResult : null;
             Assert(hold != null && hold.Success && secondGrab != null && !secondGrab.Success && secondHold != null && !secondHold.Success
                 && plainGrapple != null && !plainGrapple.Success && secondGrab.Log.Contains("already in a grapple")
                 && !second.IsGrappling() && holder.TryGetImprovedGrabHold(out CharacterController stillHeld, out _) && stillHeld == held

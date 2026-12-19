@@ -31,6 +31,10 @@ public class SpellResult
     public string SituationalAttackBonusSource;
     public int RangeIncrementNumber;
     public int RangeIncrementPenalty;
+    /// <summary>The situational terms inside <see cref="AttackBonus"/> (TouchAttackTerms.DescribeSituational: flanking, morale, prone...), or empty.</summary>
+    public string AttackTermsNote;
+    /// <summary>The per-attacker terms inside <see cref="TouchAC"/> (TouchArmorClassTerms.DescribeSituational: prone, DEX denied...), or empty.</summary>
+    public string TouchACTermsNote;
 
     // ========== SAVING THROW ==========
     public bool RequiredSave;
@@ -211,7 +215,7 @@ public class SpellResult
             sb.AppendLine($"  {touchType}:");
             sb.AppendLine($"    Roll: d20 = {AttackRoll}");
             if (AttackBonus != 0)
-                sb.AppendLine($"    {FormatModLine(AttackBonus, "attack modifier")}");
+                sb.AppendLine($"    {FormatModLine(AttackBonus, string.IsNullOrEmpty(AttackTermsNote) ? "attack modifier" : $"attack modifier, incl. {AttackTermsNote}")}");
             if (FightingDefensivelyAttackPenalty != 0)
                 sb.AppendLine($"    {FormatModLine(FightingDefensivelyAttackPenalty, "Fighting Defensively")}");
             if (ShootingIntoMeleePenalty != 0)
@@ -242,6 +246,8 @@ public class SpellResult
                 string source = string.IsNullOrEmpty(ProtectionSourceName) ? "Protection from Alignment" : ProtectionSourceName;
                 sb.AppendLine($"    Defender ward: +{ProtectionAcBonus} Touch AC ({source})");
             }
+            if (!string.IsNullOrEmpty(TouchACTermsNote))
+                sb.AppendLine($"    Defender: Touch AC incl. {TouchACTermsNote}");
             string hitMiss = AttackHit ? "HIT!" : "MISS!";
             string natNote = AttackRoll == 20 ? " (NATURAL 20!)" : AttackRoll == 1 ? " (NATURAL 1!)" : "";
             sb.AppendLine($"    = {AttackTotal} vs Touch AC {TouchAC} - {hitMiss}{natNote}");

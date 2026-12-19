@@ -8160,6 +8160,13 @@ public class CharacterController : MonoBehaviour
         return targetAC;
     }
 
+    /// <summary>
+    /// The Dexterity bonus <paramref name="target"/> now adds to its AC (0 when a condition denies it, capped by its armor's
+    /// maximum): what an attack that alone denies it (an unseen attacker, a grapple) takes away. Read by the touch attack
+    /// rule (TouchAttackRules.ArmorClass, combat basics step 7) as the weapon core reads it.
+    /// </summary>
+    public static int DexBonusAppliedToArmorClass(CharacterController target) => GetDexBonusAppliedToArmorClass(target);
+
     private static int GetDexBonusAppliedToArmorClass(CharacterController target)
     {
         if (target == null || target.Stats == null)
@@ -14294,14 +14301,17 @@ public class CharacterController : MonoBehaviour
                                  || type == SpecialAttackType.Overrun
                                  || type == SpecialAttackType.CoupDeGrace;
 
+        // The trip's and grapple's touch attack is made unseen if the target could not see this creature just before the
+        // attack ended its invisibility (PHB p.151 Table 8-5, p.245; combat basics step 7, CMB-172).
+        UnseenAttacker unseen = UnseenAttacker.Capture(this, target);
         if (breaksInvisibility && target != null && target.Team != Team)
             BreakInvisibility("attack action", target);
 
         switch (type)
         {
-            case SpecialAttackType.Trip: return ResolveTrip(target, tripAttackBonusOverride);
+            case SpecialAttackType.Trip: return ResolveTrip(target, tripAttackBonusOverride, unseen: unseen);
             case SpecialAttackType.Disarm: return ResolveDisarm(target, disarmTargetSlot, disarmAttackBonusOverride, disarmAttackerWeaponOverride, disarmUsedOffHand, disarmDualWieldPenaltyForLog);
-            case SpecialAttackType.Grapple: return ResolveGrapple(target, grappleAttackBonusOverride);
+            case SpecialAttackType.Grapple: return ResolveGrapple(target, grappleAttackBonusOverride, unseen);
             case SpecialAttackType.Sunder: return ResolveSunder(target, sunderTargetSlot, sunderAttackBonusOverride, sunderAttackerWeaponOverride, sunderUsedOffHand, sunderDualWieldPenaltyForLog);
             // Bull rush is an opposed Strength check; BAB does not enter it (PHB p.154, CMB-014).
             case SpecialAttackType.BullRushAttack:
@@ -14433,52 +14443,63 @@ public class CharacterController : MonoBehaviour
             + (Stats.HasFeat("Improved Overrun") ? 4 : 0);
     }
 
-    /// <summary>Melee touch attack modifier used to start a trip or a grapple.</summary>
+    /// <summary>
+    /// The melee touch attack modifier of this creature with no target: the terms of the shared touch attack rule that do
+    /// not depend on the target (TouchAttackRules.Attack with no target: BAB, Strength or Dexterity without a Strength
+    /// score, size, the flurry penalty, the typed attack bonuses, the condition terms, the prone attacker, fighting
+    /// defensively, armor nonproficiency, Solid Fog; combat basics step 7, CMB-172).
+    /// </summary>
     public int GetManeuverMeleeTouchAttackModifier(int? baseAttackBonusOverride = null)
     {
         if (Stats == null)
             return 0;
-
-        int bab = baseAttackBonusOverride ?? Stats.BaseAttackBonus;
-        // Strength, or Dexterity without a Strength score (MM p.312; CRE-044).
-        return bab + Stats.MeleeAttackAbilityModifier + Stats.SizeModifier + Stats.ConditionAttackPenalty + FlurryAttackRollPenalty;
+        return TouchAttackRules.Attack(this, Stats, null, null, isRanged: false, baseAttackBonusOverride).Total;
     }
 
     /// <summary>
-    /// The whole modifier of the melee touch attack that starts a trip or a grapple against <paramref name="target"/>
-    /// (PHB p.155-156, p.158): <see cref="GetManeuverMeleeTouchAttackModifier"/> plus this creature's racial attack bonus
-    /// against the target's kind (PHB p.15, p.17; CHR-019) and +4 against a helpless target, as on any melee attack (DMG
-    /// p.301; PHB p.153; CMB-249). The one formula ResolveTrip, ResolveGrapple and the AI's odds
-    /// (DND35.AI.Valuation.ManeuverOdds, batch 14 step 8) read.
+    /// The whole modifier of a melee touch attack by this creature against <paramref name="target"/>: the trip and grapple
+    /// touch attacks (PHB p.155-156, p.158), the Death domain's touch and Lay on Hands on an undead (the shared touch
+    /// attack rule, TouchAttackRules.Attack; combat basics step 7, CMB-172, CMB-081, CMB-249): the target-free terms of
+    /// <see cref="GetManeuverMeleeTouchAttackModifier"/> plus the racial attack bonus against the target's kind (CHR-019),
+    /// higher ground (DR14), flanking (PHB p.153), +4 against a helpless target (DMG p.301) and the unseen attacker's +2
+    /// (PHB p.151; read now: the resolvers pass the state captured before their invisibility break). The one formula the
+    /// resolvers and the AI's odds (DND35.AI.Valuation.ManeuverOdds, TargetNumbers) read.
     /// </summary>
     public int GetManeuverTouchAttackModifierAgainst(CharacterController target, int? baseAttackBonusOverride = null)
     {
         if (Stats == null)
             return 0;
-        return GetManeuverMeleeTouchAttackModifier(baseAttackBonusOverride)
-            + (target != null && target.Stats != null ? RacialTraitRules.AttackBonusAgainst(Stats, target.Stats) : 0)
-            + HelplessMeleeAttackBonusAgainst(target);
+        return TouchAttackRules.Attack(this, Stats, target, target != null ? target.Stats : null, isRanged: false, baseAttackBonusOverride).Total;
     }
 
     /// <summary>
     /// +4 on a melee attack against a helpless target (DMG p.301; PHB p.153 gives it as -4 AC against melee), 0 otherwise:
-    /// the weapon attack (PerformSingleAttackWithCritCore) and the maneuver touch attacks
-    /// (<see cref="GetManeuverTouchAttackModifierAgainst"/>) add it (CMB-249).
+    /// the weapon attack (PerformSingleAttackWithCritCore) and every melee touch attack (TouchAttackRules.Attack) add it
+    /// (CMB-249).
     /// </summary>
     public static int HelplessMeleeAttackBonusAgainst(CharacterController target)
         => target != null && target.IsHelplessForCoupDeGrace() ? 4 : 0;
 
     /// <summary>
-    /// This creature's touch AC against a maneuver's touch attack by <paramref name="attacker"/>: its full touch AC
-    /// (deflection, dodge, conditions; CMB-014) plus its racial dodge bonus against the attacker's kind (PHB p.15, p.17;
-    /// CHR-019). Shared by ResolveTrip, ResolveGrapple and the AI's odds (batch 14 step 8).
+    /// This creature's touch AC against a melee touch attack by <paramref name="attacker"/>: the one per-attacker touch AC
+    /// (TouchAttackRules.ArmorClass; combat basics step 7, CMB-172): its touch AC (deflection, dodge, conditions; CMB-014),
+    /// fighting defensively, its racial dodge against the attacker's kind (CHR-019), -4 while prone (PHB p.151 Table 8-6),
+    /// the Dexterity and dodge bonuses it loses to an unseen attacker or, while grappled, to anyone but its opponent
+    /// (PHB p.156), and a protection ward's excess deflection (PHB p.266). Shared by ResolveTrip, ResolveGrapple, the death
+    /// touch, Lay on Hands and the AI's odds (batch 14 step 8).
     /// </summary>
     public int GetManeuverTouchArmorClassAgainst(CharacterController attacker)
     {
         if (Stats == null)
             return 0;
-        return Stats.TouchArmorClass
-            + (attacker != null && attacker.Stats != null ? RacialTraitRules.KindDodgeACBonusAgainst(Stats, attacker.Stats) : 0);
+        return TouchAttackRules.ArmorClass(this, Stats, attacker, attacker != null ? attacker.Stats : null, isRanged: false).Total;
+    }
+
+    /// <summary>One "  Label: +n" line of a touch attack's breakdown, only when <paramref name="value"/> is not 0.</summary>
+    private static void AppendTouchTerm(StringBuilder sb, string label, int value)
+    {
+        if (value != 0)
+            sb.AppendLine($"  {label}: {value:+0;-#;+0}");
     }
 
     /// <summary>A natural 20 always hits and a natural 1 always misses (PHB p.134).</summary>
@@ -15091,7 +15112,8 @@ public class CharacterController : MonoBehaviour
         return -1;
     }
 
-    private SpecialAttackResult ResolveTrip(CharacterController target, int? attackBonusOverride = null, bool freeTripAfterHit = false)
+    private SpecialAttackResult ResolveTrip(CharacterController target, int? attackBonusOverride = null, bool freeTripAfterHit = false,
+        UnseenAttacker? unseen = null)
     {
         // Shared legality (size, swarm, incorporeal; PHB p.158). Callers check it before any cost;
         // this keeps a free trip and any direct call inside the rule too.
@@ -15114,14 +15136,21 @@ public class CharacterController : MonoBehaviour
         if (!freeTripAfterHit)
         {
             int touchRoll = DiceService.D20("Trip touch attack");
-            // Racial attack bonus against the target's kind and its racial dodge against giants apply (CHR-019).
-            int touchModifier = GetManeuverTouchAttackModifierAgainst(target, attackBonusOverride);
+            // The one touch attack roll (combat basics step 7, CMB-172): the shared attack terms (racial, bless, flanking,
+            // prone, the helpless target, higher ground, an unseen attacker...) against the one per-attacker touch AC
+            // (the target's racial dodge, prone, the Dexterity it loses...), then the concealment miss chance.
+            TouchAttackTerms touchTerms = TouchAttackRules.Attack(this, Stats, target, target.Stats, isRanged: false, attackBonusOverride, unseen);
+            TouchArmorClassTerms touchAcTerms = TouchAttackRules.ArmorClass(target, target.Stats, this, Stats, isRanged: false, unseen);
+            int touchModifier = touchTerms.Total;
             int touchTotal = touchRoll + touchModifier;
-            int touchAC = target.GetManeuverTouchArmorClassAgainst(this);
+            int touchAC = touchAcTerms.Total;
             bool touchHit = IsManeuverTouchAttackHit(touchRoll, touchTotal, touchAC);
+            string concealmentMiss = string.Empty;
+            if (touchHit && TouchAttackRules.NonspellTouchMissesAfterHit(this, target, false, out concealmentMiss))
+                touchHit = false;
             touchLine = $"Touch attack: d20 {touchRoll} {CharacterStats.FormatMod(touchModifier)} = {touchTotal} vs touch AC {touchAC}"
                 + (touchRoll >= 20 ? " (natural 20)" : touchRoll <= 1 ? " (natural 1)" : string.Empty)
-                + (touchHit ? " → hit." : " → miss.");
+                + (touchHit ? " → hit." : string.IsNullOrEmpty(concealmentMiss) ? " → miss." : $" → hit{concealmentMiss}.");
 
             if (!touchHit)
             {
@@ -15356,7 +15385,7 @@ public class CharacterController : MonoBehaviour
         return Mathf.Max(touchAttackBab, Mathf.Min(touchAttackBab - secondaryPenalty, Stats.BaseAttackBonus));
     }
 
-    private SpecialAttackResult ResolveGrapple(CharacterController target, int? iterativeAttackBonusOverride = null)
+    private SpecialAttackResult ResolveGrapple(CharacterController target, int? iterativeAttackBonusOverride = null, UnseenAttacker? unseen = null)
     {
         if (target == null || target.Stats == null || Stats == null)
         {
@@ -15424,36 +15453,53 @@ public class CharacterController : MonoBehaviour
 
         int touchRoll = DiceService.D20("Touch attack");
         int attackBab = iterativeAttackBonusOverride ?? Stats.BaseAttackBonus;
-        int touchStr = Stats.MeleeAttackAbilityModifier; // Dex without a Strength score (MM p.312; CRE-044)
-        int touchSize = Stats.SizeModifier;
-        int touchCondition = Stats.ConditionAttackPenalty;
-        // The touch attack is an attack roll: racial bonuses against the target's kind apply, and so does the target's
-        // racial dodge against giants (PHB p.15, p.17; CHR-019).
-        int touchRacial = RacialTraitRules.AttackBonusAgainst(Stats, target.Stats);
-        int touchTotal = touchRoll + GetManeuverTouchAttackModifierAgainst(target, attackBab);
-        // Full touch AC (deflection, dodge, conditions...) and natural 20/1 (CMB-014).
-        int touchAC = target.GetManeuverTouchArmorClassAgainst(this);
+        // The one touch attack roll (combat basics step 7, CMB-172): the shared attack terms against the one per-attacker
+        // touch AC, natural 20 and 1 (CMB-014), then the concealment miss chance (PHB p.152).
+        TouchAttackTerms touch = TouchAttackRules.Attack(this, Stats, target, target.Stats, isRanged: false, attackBab, unseen);
+        TouchArmorClassTerms touchAcTerms = TouchAttackRules.ArmorClass(target, target.Stats, this, Stats, isRanged: false, unseen);
+        int touchTotal = touchRoll + touch.Total;
+        int touchAC = touchAcTerms.Total;
         bool touchHit = IsManeuverTouchAttackHit(touchRoll, touchTotal, touchAC);
+        // Concealment, then a blinking grappler's own 20% (PHB p.152, p.206).
+        string missAfterHitNote = string.Empty;
+        bool missAfterHit = touchHit && TouchAttackRules.NonspellTouchMissesAfterHit(this, target, false, out missAfterHitNote);
+        if (missAfterHit)
+            touchHit = false;
 
         var touchBuilder = new StringBuilder();
         touchBuilder.AppendLine("Touch attack:");
         touchBuilder.AppendLine($"  Base roll: 1d20 = {touchRoll}");
         touchBuilder.AppendLine($"  BAB: {attackBab:+0;-#;+0}");
-        touchBuilder.AppendLine($"  {Stats.MeleeAttackAbilityName} modifier: {touchStr:+0;-#;+0}");
-        touchBuilder.AppendLine($"  Size modifier: {touchSize:+0;-#;+0}");
-        if (touchCondition != 0)
-            touchBuilder.AppendLine($"  Condition modifiers: {touchCondition:+0;-#;+0}");
-        if (touchRacial != 0)
-            touchBuilder.AppendLine($"  Racial: {touchRacial:+0;-#;+0}");
-        int touchHelpless = HelplessMeleeAttackBonusAgainst(target);
-        if (touchHelpless != 0)
-            touchBuilder.AppendLine($"  Helpless target: {touchHelpless:+0;-#;+0}");
+        touchBuilder.AppendLine($"  {touch.AbilityName} modifier: {touch.AbilityModifier:+0;-#;+0}");
+        touchBuilder.AppendLine($"  Size modifier: {touch.SizeModifier:+0;-#;+0}");
+        if (touch.ConditionModifier != 0)
+            touchBuilder.AppendLine($"  Condition modifiers: {touch.ConditionModifier:+0;-#;+0}");
+        AppendTouchTerm(touchBuilder, "Flurry of blows", touch.FlurryPenalty);
+        if (touch.RacialBonus != 0)
+            touchBuilder.AppendLine($"  Racial: {touch.RacialBonus:+0;-#;+0}");
+        if (touch.HelplessBonus != 0)
+            touchBuilder.AppendLine($"  Helpless target: {touch.HelplessBonus:+0;-#;+0}");
+        // The terms the grapple's touch attack gained in combat basics step 7 (CMB-172), each shown only when it applies.
+        AppendTouchTerm(touchBuilder, "Typed bonuses", touch.TypedBonus);
+        AppendTouchTerm(touchBuilder, "Prone attacker", touch.PronePenalty);
+        AppendTouchTerm(touchBuilder, "Fighting defensively", touch.FightingDefensivelyPenalty);
+        AppendTouchTerm(touchBuilder, "Armor nonproficiency", touch.ArmorNonProficiencyPenalty);
+        AppendTouchTerm(touchBuilder, "Solid fog", touch.SolidFogPenalty);
+        AppendTouchTerm(touchBuilder, "Power Attack", touch.PowerAttackPenalty);
+        AppendTouchTerm(touchBuilder, "Higher ground", touch.HigherGroundBonus);
+        AppendTouchTerm(touchBuilder, "Flanking", touch.FlankingBonus);
+        AppendTouchTerm(touchBuilder, "Unseen attacker", touch.UnseenAttackerBonus);
         touchBuilder.AppendLine($"  Total: {touchTotal}");
         touchBuilder.AppendLine($"  Target touch AC: {touchAC}");
+        string touchAcNote = touchAcTerms.DescribeSituational();
+        if (!string.IsNullOrEmpty(touchAcNote))
+            touchBuilder.AppendLine($"  Touch AC includes: {touchAcNote}");
         if (touchRoll >= 20)
             touchBuilder.AppendLine("  Natural 20: automatic hit");
         else if (touchRoll <= 1)
             touchBuilder.AppendLine("  Natural 1: automatic miss");
+        if (missAfterHit)
+            touchBuilder.AppendLine($"  Hit{missAfterHitNote}");
 
         if (!touchHit)
         {

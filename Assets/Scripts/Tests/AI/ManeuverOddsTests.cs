@@ -55,6 +55,7 @@ public static class ManeuverOddsTests
             TestNaturalSecondaryGrappleIdentity(made);
             TestAoOCancelsDisarm(made);
             TestStepBab(made);
+            TestTripTouchUnseenAndMissChances(made);
         }
         finally
         {
@@ -115,6 +116,105 @@ public static class ManeuverOddsTests
     }
 
     private static readonly List<CharacterController> NoOne = new List<CharacterController>();
+
+    /// <summary>A concealment-style spell effect as StatusEffectManager records it (MissChance), or Blink with no miss chance.</summary>
+    private static void AddEffect(CharacterController c, string spellId, string name, int missChance)
+    {
+        StatusEffectManager statusMgr = c.GetComponent<StatusEffectManager>();
+        if (statusMgr == null)
+        {
+            statusMgr = c.gameObject.AddComponent<StatusEffectManager>();
+            statusMgr.Init(c.Stats);
+        }
+        statusMgr.ActiveEffects.Add(new ActiveSpellEffect
+        {
+            Spell = new SpellData { SpellId = spellId, Name = name },
+            CasterName = "UnitTest",
+            CasterLevel = 5,
+            RemainingRounds = 5,
+            DurationType = DurationType.Rounds,
+            AffectedCharacterName = c.Stats.CharacterName,
+            IsApplied = true,
+            MissChance = missChance,
+            BonusTypeLegacy = missChance > 0 ? "Concealment" : null,
+            BonusTypeEnum = missChance > 0 ? BonusType.Concealment : default,
+            ConcealmentSource = missChance > 0 ? name : null
+        });
+    }
+
+    private static void RemoveEffect(CharacterController c, string spellId)
+    {
+        StatusEffectManager statusMgr = c.GetComponent<StatusEffectManager>();
+        if (statusMgr != null)
+            statusMgr.ActiveEffects.RemoveAll(e => e != null && e.Spell != null && e.Spell.SpellId == spellId);
+    }
+
+    /// <summary>
+    /// Combat basics step 7 review (CMB-172): the trip's touch attack through ExecuteSpecialAttack. An invisible tripper's
+    /// touch keeps the unseen attacker's +2 and the target's lost Dexterity bonus, both captured before the attack ends the
+    /// invisibility (PHB p.151 Table 8-5, p.245), and the invisibility ends. A hit on a target under Blur is lost on a d100
+    /// of 5 (PHB p.152), and a blinking tripper's hit on a d100 of 20 (PHB p.206); the odds multiply the touch chance by
+    /// the chance the hit is not lost (TargetNumbers.TouchNotConcealedChance).
+    /// </summary>
+    private static void TestTripTouchUnseenAndMissChances(List<CharacterController> made)
+    {
+        const int bab = 3;
+        CharacterController tripper = Make(made, "MO Unseen Tripper", str: 14, bab: bab, team: CharacterTeam.Enemy, x: 30, y: 30);
+        CharacterController target = Make(made, "MO Unseen Target", str: 10, dex: 14, bab: bab, team: CharacterTeam.Player, x: 31, y: 30);
+        int plainMod = tripper.GetManeuverTouchAttackModifierAgainst(target, bab);
+        int plainAc = target.GetManeuverTouchArmorClassAgainst(tripper);
+        int dex = CharacterController.DexBonusAppliedToArmorClass(target);
+        System.Func<int, string, int, int> savedFilter = ScenarioHooks.RollFilter;
+        try
+        {
+            int touchDie = 10;
+            int percentile = 100;
+            ScenarioHooks.RollFilter = (sides, ctx, natural) =>
+                ctx == "Trip touch attack" ? touchDie
+                : ctx == "Trip Strength check" ? 20
+                : ctx == "Trip defense check" ? 1
+                : sides == 100 ? percentile
+                : natural;
+
+            tripper.ApplyInvisibilityEffect(10, tripper);
+            bool wasInvisible = tripper.HasActiveInvisibilityEffect;
+            SpecialAttackResult unseen = tripper.ExecuteSpecialAttack(SpecialAttackType.Trip, target, tripAttackBonusOverride: bab);
+            string want = "Touch attack: d20 10 " + CharacterStats.FormatMod(plainMod + 2) + " = " + (10 + plainMod + 2) + " vs touch AC " + (plainAc - dex);
+            Assert(wasInvisible && dex > 0 && unseen != null && unseen.Log != null && unseen.Log.Contains(want) && !tripper.HasActiveInvisibilityEffect,
+                "an invisible tripper's touch gets +2 and the target loses its Dexterity bonus, read before the trip ends the invisibility (PHB p.151, p.245)",
+                "want '" + want + "' in '" + (unseen != null ? unseen.Log : "null") + "', dex " + dex + ", invisible after " + tripper.HasActiveInvisibilityEffect);
+            target.RemoveCondition(CombatConditionType.Prone);
+
+            AddEffect(target, SpellNames.BLUR, "Blur", 20);
+            touchDie = 20;
+            percentile = 5;
+            SpecialAttackResult blurred = tripper.ExecuteSpecialAttack(SpecialAttackType.Trip, target, tripAttackBonusOverride: bab);
+            Assert(blurred != null && !blurred.Success && blurred.Log != null && blurred.Log.Contains("misses due to concealment (5 ≤ 20%)"),
+                "a trip touch that hits a target under Blur is lost on a d100 of 5 (PHB p.152)", blurred != null ? blurred.Log : "null");
+            ManeuverOddsEstimate blurOdds = ManeuverOdds.Estimate(tripper, target, SpecialAttackType.Trip, bab, null, NoOne);
+            float blurExpected = ManeuverOdds.TouchHitChance(tripper.GetManeuverTouchAttackModifierAgainst(target, bab), target.GetManeuverTouchArmorClassAgainst(tripper)) * 0.8f;
+            Assert(Mathf.Approximately(blurOdds.TouchChance, blurExpected),
+                "the trip odds take Blur's 20% off the touch chance", "odds " + blurOdds.TouchChance + ", expected " + blurExpected);
+            RemoveEffect(target, SpellNames.BLUR);
+
+            AddEffect(tripper, SpellNames.BLINK, "Blink", 0);
+            percentile = 20;
+            SpecialAttackResult blinked = tripper.ExecuteSpecialAttack(SpecialAttackType.Trip, target, tripAttackBonusOverride: bab);
+            Assert(tripper.HasActiveBlinkEffect && blinked != null && !blinked.Success && blinked.Log != null
+                    && blinked.Log.Contains("the blinking attacker was ethereal as it struck (20 ≤ 20%)"),
+                "a blinking tripper's touch that hits is lost on a d100 of 20, its own 20% (PHB p.206)", blinked != null ? blinked.Log : "null");
+            ManeuverOddsEstimate blinkOdds = ManeuverOdds.Estimate(tripper, target, SpecialAttackType.Trip, bab, null, NoOne);
+            float blinkExpected = ManeuverOdds.TouchHitChance(tripper.GetManeuverTouchAttackModifierAgainst(target, bab), target.GetManeuverTouchArmorClassAgainst(tripper)) * 0.8f;
+            Assert(Mathf.Approximately(blinkOdds.TouchChance, blinkExpected),
+                "the trip odds take the blinking tripper's own 20% off the touch chance", "odds " + blinkOdds.TouchChance + ", expected " + blinkExpected);
+            RemoveEffect(tripper, SpellNames.BLINK);
+        }
+        finally
+        {
+            ScenarioHooks.RollFilter = savedFilter;
+            target.RemoveCondition(CombatConditionType.Prone);
+        }
+    }
 
     private static void TestExactHelpers()
     {

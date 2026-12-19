@@ -57,7 +57,8 @@ public static class SpellCaster
         AreaDamageRoll areaDamageRoll = null,
         int missilesSpentOnImages = 0,
         int touchStepBabAdjustment = 0,
-        bool swarmImmuneAgainstTouch = false)
+        bool swarmImmuneAgainstTouch = false,
+        UnseenAttacker? unseenAttacker = null)
     {
         var result = new SpellResult();
         result.Spell = spell;
@@ -151,7 +152,7 @@ public static class SpellCaster
             result.IsRangedTouch = isRanged;
 
             // The touch attack's modifier: one rule with the Mirror Image stage's roll against an image (SpellTouchAttack).
-            SpellTouchAttackTerms terms = SpellTouchAttack(spell, casterController, casterStats, targetController, targetStats, isRanged, againstImage: false, touchStepBabAdjustment);
+            SpellTouchAttackTerms terms = SpellTouchAttack(spell, casterController, casterStats, targetController, targetStats, isRanged, againstImage: false, touchStepBabAdjustment, unseenAttacker);
             int atkBonus = terms.AttackBonus;
             int situationalSpellAttackBonus = terms.SituationalBonus;
             string situationalSpellAttackSource = terms.SituationalSource;
@@ -159,9 +160,13 @@ public static class SpellCaster
             bool preciseShotNegated = terms.PreciseShotNegated;
             int shootingIntoMeleePenalty = terms.ShootingIntoMeleePenalty;
 
-            int touchAC = TouchAttackAC(targetController, targetStats, casterStats, protection, out int protectionDeflection);
+            // The one per-attacker touch AC (TouchAttackRules.ArmorClass; combat basics step 7, CMB-235).
+            int touchAC = TouchAttackAC(targetController, targetStats, casterController, casterStats, isRanged, protection,
+                out int protectionDeflection, out TouchArmorClassTerms touchAcTerms, unseenAttacker);
             if (protectionDeflection > 0)
                 result.ProtectionAcBonus = protectionDeflection;
+            result.AttackTermsNote = terms.Shared.DescribeSituational();
+            result.TouchACTermsNote = touchAcTerms.DescribeSituational();
 
             int animateRopeRangePenalty = terms.RangeIncrementPenalty;
             int animateRopeIncrement = terms.RangeIncrement;
@@ -825,6 +830,14 @@ public static class SpellCaster
         return allChars;
     }
 
+    /// <summary>
+    /// -4 on a ranged touch attack at a target engaged in melee with the attacker's allies, 0 with Precise Shot
+    /// (<paramref name="preciseShotNegated"/>) or when it is not engaged (PHB p.140). Read by the touch attack rule
+    /// (TouchAttackRules.Attack, combat basics step 7).
+    /// </summary>
+    public static int ShootingIntoMeleePenalty(CharacterController caster, CharacterController target, out bool preciseShotNegated)
+        => GetShootingIntoMeleePenalty(caster, target, out preciseShotNegated);
+
     private static int GetShootingIntoMeleePenalty(CharacterController caster, CharacterController target, out bool preciseShotNegated)
     {
         preciseShotNegated = false;
@@ -1026,7 +1039,13 @@ public static class SpellCaster
     /// <summary>The terms of a spell's touch or ray attack roll (<see cref="SpellTouchAttack"/>).</summary>
     public struct SpellTouchAttackTerms
     {
-        /// <summary>The touch attack bonus (BAB + Str or Dex + size) and the racial bonus against the target's kind.</summary>
+        /// <summary>The shared touch attack terms (TouchAttackRules.Attack; combat basics step 7).</summary>
+        public TouchAttackTerms Shared;
+        /// <summary>
+        /// The shared terms less fighting defensively and shooting into melee, which have their own fields: BAB, Str or
+        /// Dex, size, the racial bonus, the situational terms (TouchAttackTerms.SituationalTotal) and a held charge's
+        /// iterative step.
+        /// </summary>
         public int AttackBonus;
         /// <summary>Shocking Grasp's +3 against metal (PHB p.279).</summary>
         public int SituationalBonus;
@@ -1045,35 +1064,39 @@ public static class SpellCaster
 
     /// <summary>
     /// The modifier of a spell's touch or ray attack, one rule for <see cref="Cast"/>'s roll against the target and the
-    /// Mirror Image stage's roll against one of its images (PHB p.254; batch 11 step 26): the caster's touch attack bonus
-    /// (BAB + Str or Dex + size) and its racial bonus against the target's kind (PHB p.15, p.17; CHR-019), Shocking
-    /// Grasp's +3 against metal, fighting defensively, and for a ray, shooting into melee and Animate Rope's range
-    /// increments. <paramref name="againstImage"/>: the roll is against a figment, which wears no metal (PHB p.173), so
-    /// Shocking Grasp's bonus does not apply (delegated RAW reading 2026-10-14, RULES_COVERAGE 4.1).
+    /// Mirror Image stage's roll against one of its images (PHB p.254; batch 11 step 26): the shared touch attack terms
+    /// (TouchAttackRules.Attack, combat basics step 7, CMB-235, CMB-081: BAB, Str or Dex, size, the racial bonus against
+    /// the target's kind, the typed attack bonuses, the condition terms, the prone attacker, fighting defensively, and
+    /// for a melee touch higher ground, flanking and the helpless target, for a ray shooting into melee, and the unseen
+    /// attacker), Shocking Grasp's +3 against metal, and for a ray Animate Rope's range increments.
+    /// <paramref name="againstImage"/>: the roll is against a figment, which wears no metal (PHB p.173), so Shocking
+    /// Grasp's bonus does not apply (delegated RAW reading 2026-10-14, RULES_COVERAGE 4.1), and is never helpless.
     /// <paramref name="stepBabAdjustment"/>: a held charge's touch made in place of a later attack of a full attack rolls
     /// at that attack's iterative BAB (PHB p.141, p.143; SpellCastRequest.DeliveryStepBab, batch 12 step 18), 0 or less.
+    /// <paramref name="unseen"/>: the caster's unseen state captured before the cast broke its invisibility
+    /// (CastContext.UnseenAttackerAtBreak; null reads it now).
     /// </summary>
     public static SpellTouchAttackTerms SpellTouchAttack(SpellData spell, CharacterController casterController, CharacterStats casterStats,
-        CharacterController targetController, CharacterStats targetStats, bool isRanged, bool againstImage, int stepBabAdjustment = 0)
+        CharacterController targetController, CharacterStats targetStats, bool isRanged, bool againstImage, int stepBabAdjustment = 0,
+        UnseenAttacker? unseen = null)
     {
         var terms = new SpellTouchAttackTerms { SituationalSource = string.Empty };
         if (casterStats == null)
             return terms;
 
-        // A touch attack is an attack roll: the racial bonus against the target's kind applies (PHB p.15, p.17; CHR-019).
-        terms.AttackBonus = CombatCalculationService.TouchAttackBonus(casterStats, isRanged)
-            + RacialTraitRules.AttackBonusAgainst(casterStats, targetStats)
-            + Mathf.Min(0, stepBabAdjustment);
+        // A touch attack is an attack roll: every attack-roll term but the weapon's applies (PHB p.141, p.151).
+        terms.Shared = TouchAttackRules.Attack(casterController, casterStats, targetController, targetStats, isRanged,
+            casterStats.BaseAttackBonus + Mathf.Min(0, stepBabAdjustment), unseen, againstImage);
+        terms.FightingDefensivelyPenalty = terms.Shared.FightingDefensivelyPenalty;
+        terms.ShootingIntoMeleePenalty = terms.Shared.ShootingIntoMeleePenalty;
+        terms.PreciseShotNegated = terms.Shared.PreciseShotNegated;
+        terms.AttackBonus = terms.Shared.Total - terms.FightingDefensivelyPenalty - terms.ShootingIntoMeleePenalty;
 
         if (!againstImage && ShouldApplyShockingGraspMetalBonus(spell, targetController, targetStats, out string shockingGraspBonusSource))
         {
             terms.SituationalBonus += 3;
             terms.SituationalSource = shockingGraspBonusSource;
         }
-
-        terms.FightingDefensivelyPenalty = (casterController != null && casterController.IsFightingDefensively) ? CombatCalculationService.FightingDefensivelyAttackPenalty : 0;
-        if (isRanged)
-            terms.ShootingIntoMeleePenalty = GetShootingIntoMeleePenalty(casterController, targetController, out terms.PreciseShotNegated);
 
         if (isRanged
             && spell != null
@@ -1097,45 +1120,28 @@ public static class SpellCaster
     }
 
     /// <summary>
-    /// The touch AC a touch attack (a spell's touch or ray, a monster's ranged touch attack) is rolled against: the
-    /// target's touch AC (PHB p.136), +4 while it fights defensively (PHB p.140), the dwarf's and gnome's dodge bonus
-    /// against the attacker's kind (PHB p.15, p.17; CHR-019), and the excess of a protection ward's deflection over the
-    /// target's own against the attacker's alignment (PHB p.266; <paramref name="protectionDeflection"/>).
+    /// The touch AC a spell's touch or ray, or a monster's ranged touch attack, is rolled against: the one per-attacker
+    /// touch AC (TouchAttackRules.ArmorClass, combat basics step 7, CMB-235): the target's touch AC (PHB p.136), +2 while
+    /// it fights defensively (PHB p.140), the dwarf's and gnome's dodge bonus against the attacker's kind (CHR-019), the
+    /// prone target's -4 against a melee touch or +4 against a ray (PHB p.151 Table 8-6), the Dexterity and dodge bonuses
+    /// it loses to an unseen attacker or, while grappled, to anyone but its opponent, and the excess of a protection
+    /// ward's deflection over the target's own against the attacker's alignment (PHB p.266;
+    /// <paramref name="protectionDeflection"/>). <paramref name="terms"/>: the whole breakdown.
     /// </summary>
-    public static int TouchAttackAC(CharacterController targetController, CharacterStats targetStats, CharacterStats attackerStats,
-        AlignmentProtectionBenefits protection, out int protectionDeflection)
+    public static int TouchAttackAC(CharacterController targetController, CharacterStats targetStats,
+        CharacterController attackerController, CharacterStats attackerStats, bool isRanged,
+        AlignmentProtectionBenefits protection, out int protectionDeflection, out TouchArmorClassTerms terms,
+        UnseenAttacker? unseen = null)
     {
-        int touchAC = SpellcastingComponent.GetTouchAC(targetStats)
-            + ((targetController != null && targetController.IsFightingDefensively) ? CombatCalculationService.FightingDefensivelyACBonus : 0)
-            + RacialTraitRules.KindDodgeACBonusAgainst(targetStats, attackerStats); // dwarf and gnome vs giants (CHR-019)
-
-        // The ward's deflection does not stack with the target's own deflection: only the excess applies.
-        protectionDeflection = AlignmentProtectionRules.DeflectionAcIncrease(protection, targetStats);
-        if (protectionDeflection > 0)
-            touchAC += protectionDeflection;
-        return touchAC;
+        terms = TouchAttackRules.ArmorClass(targetController, targetStats, attackerController, attackerStats, isRanged, unseen, protection);
+        protectionDeflection = terms.ProtectionDeflection;
+        return terms.Total;
     }
 
-    /// <summary>
-    /// The miss chance of a touch attack that hit (PHB p.152): the target's concealment against the attacker, or 50% for a
-    /// blinded attacker, whichever is higher, rolled once on d100 (<paramref name="roll"/>; no roll and false when there
-    /// is no miss chance or either creature is unknown). True when the attack misses.
-    /// </summary>
+    /// <summary>The miss chance of a touch attack that hit (TouchAttackRules.MissesByConcealment, PHB p.152). True when it misses.</summary>
     public static bool TouchAttackMissesByConcealment(CharacterController attacker, CharacterController target, bool isRanged,
         out int roll, out int missChance)
-    {
-        roll = 0;
-        missChance = 0;
-        if (attacker == null || target == null)
-            return false;
-        int targetMissChance = target.GetMissChance(attacker, isRanged);
-        int blindedAttackerMissChance = attacker.HasCondition(CombatConditionType.Blinded) ? CombatCalculationService.BlindedAttackerMissChance : 0;
-        missChance = Mathf.Max(targetMissChance, blindedAttackerMissChance);
-        if (missChance <= 0)
-            return false;
-        roll = DiceRoller.D100();
-        return CombatCalculationService.ConcealmentMiss(roll, missChance);
-    }
+        => TouchAttackRules.MissesByConcealment(attacker, target, isRanged, out roll, out missChance);
 
     /// <summary>
     /// The cast's caster level (CasterLevelRules, batch 11 step 14, SPL-016, SPL-017): the open cast's when the caster's

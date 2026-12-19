@@ -682,11 +682,11 @@
       "needs": "play",
       "skip": "",
       "expectThrow": "",
-      "passed": 74,
+      "passed": 79,
       "failed": 0,
       "flakyFailures": 0,
       "knownFailures": [],
-      "notes": "CHR-020 (2026-10-14): the paladin's class features on one PC/NPC core (PHB p.42-45): Smite Evil through SmiteRules (declared, used up by the next melee attack hit or miss, +Cha attack and +level damage only against an evil creature, kept by a ranged attack, lapsing at turn end, daily uses, full rest), the template smites on the same core (+HD up to +20, no attack bonus; MM p.31, p.107; CMB-021, AI-056), the AI smite choice, Lay on Hands through LayOnHandsRules (from 2nd level, level x Cha bonus, standard action, touch, heals itself or a creature within touch, not a construct, damages undead after a melee touch attack, refusals, the AI target choice), Divine Health and turning by class level (paladin level - 3, added to cleric levels, 3 + Cha uses with no minimum). Play only (CharacterController.Init, TST-009; GameManager for the AI declaration and DealDamage). 68/68 in a fresh Play session with the baseline seed on 2026-10-14."
+      "notes": "CHR-020 (2026-10-14): the paladin's class features on one PC/NPC core (PHB p.42-45): Smite Evil through SmiteRules (declared, used up by the next melee attack hit or miss, +Cha attack and +level damage only against an evil creature, kept by a ranged attack, lapsing at turn end, daily uses, full rest), the template smites on the same core (+HD up to +20, no attack bonus; MM p.31, p.107; CMB-021, AI-056), the AI smite choice, Lay on Hands through LayOnHandsRules (from 2nd level, level x Cha bonus, standard action, touch, heals itself or a creature within touch, not a construct, damages undead after a melee touch attack, refusals, the AI target choice), Divine Health and turning by class level (paladin level - 3, added to cleric levels, 3 + Cha uses with no minimum). Play only (CharacterController.Init, TST-009; GameManager for the AI declaration and DealDamage). 68/68 in a fresh Play session with the baseline seed on 2026-10-14. Combat basics step 7 (2026-12-19, CMB-172): +5, TestLayOnHandsTouchTerms (Lay on Hands' undead touch through the shared touch terms: bless +1, a prone undead's touch AC -4, +4 against a helpless one); 79/79 (20261219T194610Z-play)."
     },
     {
       "type": "Tests.Classes.RangerClassRulesTests",
@@ -1705,11 +1705,11 @@
       "needs": "play",
       "skip": "",
       "expectThrow": "",
-      "passed": 6,
+      "passed": 14,
       "failed": 0,
       "flakyFailures": 0,
       "knownFailures": [],
-      "notes": "Play only: CharacterController.Init throws NullReferenceException in edit mode because Awake never ran (TST-009)."
+      "notes": "Play only: CharacterController.Init throws NullReferenceException in edit mode because Awake never ran (TST-009). Combat basics step 7 (2026-12-19, CMB-235, CMB-249): +8, TestTouchAttackUsesSharedTerms (bless, shaken, a prone caster, a prone and a helpless target, the cast's note); 14/14 (20261219T194610Z-play)."
     },
     {
       "type": "Tests.Combat.SizeDamageScalingTests",

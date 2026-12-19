@@ -251,7 +251,7 @@ namespace DND35.AI.Valuation
         {
             if (attacker == null || attacker.Stats == null)
                 return 0f;
-            if (subject != null && subject.Stats != null && attacker.IsTargetInCurrentWeaponRange(subject) && !attacker.IsTargetInUnarmedReach(subject))
+            if (subject != null && attacker.IsTargetInCurrentWeaponRange(subject) && !attacker.IsTargetInUnarmedReach(subject))
                 return 0f;
             CharacterStats st = attacker.Stats;
             List<int> indices = attacker.GetNaturalAttackIndicesBesideWeapon();

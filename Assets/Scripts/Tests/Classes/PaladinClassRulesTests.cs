@@ -44,6 +44,8 @@ public static class PaladinClassRulesTests
         TestAiSmiteChoice();
         TestLayOnHandsHeals();
         TestLayOnHandsHarmsUndead();
+        TestLayOnHandsTouchTerms();
+        TestLayOnHandsUnseenPowerAttackAndWard();
         TestLayOnHandsRefusals();
         TestAiLayOnHandsChoice();
         TestDivineHealth();
@@ -401,6 +403,119 @@ public static class PaladinClassRulesTests
         {
             ScenarioHooks.RollFilter = saved;
             Cleanup(p, undead);
+        }
+    }
+
+    /// <summary>
+    /// Combat basics step 7 (CMB-172): Lay on Hands' melee touch on an undead takes the shared attack terms (bless's +1
+    /// morale bonus, PHB p.205; the +4 against a helpless target, DMG p.301) and is rolled against the one per-attacker
+    /// touch AC (a prone undead's -4 against a melee touch, PHB p.151 Table 8-6). Each touch is forced to a natural 1, so
+    /// it misses and spends no points; the totals are read from the result.
+    /// </summary>
+    private static void TestLayOnHandsTouchTerms()
+    {
+        CharacterController p = null, undead = null;
+        System.Func<int, string, int, int> saved = ScenarioHooks.RollFilter;
+        try
+        {
+            p = Create("TermsPaladin", 6, new Vector2Int(-80, -110), cha: 16);
+            undead = Create("TermsZombie", 2, new Vector2Int(-79, -110), "Fighter");
+            undead.Stats.CreatureType = "Undead";
+            undead.Stats.CharacterAlignment = Alignment.NeutralEvil;
+            undead.SetTeam(CharacterTeam.Enemy);
+            ScenarioHooks.RollFilter = ForceD20(10, touch: 1);
+
+            LayOnHandsResult plain = LayOnHandsRules.Resolve(p, undead);
+            int plainMod = plain.TouchTotal - plain.TouchRoll;
+            Assert(plain.HarmsUndead && plainMod == p.GetManeuverTouchAttackModifierAgainst(undead)
+                && plain.TouchArmorClass == undead.GetManeuverTouchArmorClassAgainst(p) && plain.TouchArmorClass == undead.Stats.TouchArmorClass,
+                "Lay on Hands' undead touch is the shared melee touch roll against the shared touch AC",
+                $"mod {plainMod}, touch AC {plain.TouchArmorClass}");
+
+            p.StartNewTurn();
+            p.Stats.Bonuses.Set("cb7_bless", BonusTarget.AttackRoll, BonusType.Morale, 1, "Bless");
+            undead.ApplyConditionDirect(CombatConditionType.Prone, -1, "cb7 test");
+            LayOnHandsResult blessed = LayOnHandsRules.Resolve(p, undead);
+            AssertEq(blessed.TouchTotal - blessed.TouchRoll, plainMod + 1, "A blessed paladin's Lay on Hands touch gets bless's +1 (PHB p.205; CMB-172)");
+            AssertEq(blessed.TouchArmorClass, plain.TouchArmorClass - 4, "A prone undead's touch AC is -4 against the melee touch (PHB p.151 Table 8-6)");
+
+            p.StartNewTurn();
+            undead.ApplyConditionDirect(CombatConditionType.Paralyzed, 3, "cb7 test");
+            LayOnHandsResult helpless = LayOnHandsRules.Resolve(p, undead);
+            AssertEq(helpless.TouchTotal - helpless.TouchRoll, plainMod + 1 + 4, "The touch on a helpless undead gets +4 (DMG p.301; CMB-249)");
+            Assert(!helpless.TouchHit && helpless.PointsSpent == 0, "A natural 1 still misses", helpless.Log);
+        }
+        finally
+        {
+            ScenarioHooks.RollFilter = saved;
+            Cleanup(p, undead);
+        }
+    }
+
+    /// <summary>
+    /// Combat basics step 7 review (CMB-172): an invisible paladin's Lay on Hands touch on an undead keeps the unseen
+    /// attacker's +2 and the undead's lost Dexterity bonus, read before harming the undead (an attack) ends the
+    /// invisibility (PHB p.151 Table 8-5, p.245); a declared Power Attack number comes off the melee touch (PHB p.98: every
+    /// melee attack roll), the trip and grapple touch modifier included; and the per-attacker touch AC takes a protection
+    /// ward's +2 deflection against an attacker of the warded alignment only (PHB p.266), the maneuver touch AC included.
+    /// Each touch is forced to a natural 1, so it misses and spends no points.
+    /// </summary>
+    private static void TestLayOnHandsUnseenPowerAttackAndWard()
+    {
+        CharacterController p = null, undead = null, evil = null, warded = null;
+        System.Func<int, string, int, int> saved = ScenarioHooks.RollFilter;
+        try
+        {
+            p = Create("UnseenPaladin", 6, new Vector2Int(-84, -110), cha: 16);
+            undead = Create("UnseenZombie", 2, new Vector2Int(-83, -110), "Fighter");
+            undead.Stats.CreatureType = "Undead";
+            undead.Stats.CharacterAlignment = Alignment.NeutralEvil;
+            undead.SetTeam(CharacterTeam.Enemy);
+            ScenarioHooks.RollFilter = ForceD20(10, touch: 1);
+
+            LayOnHandsResult plain = LayOnHandsRules.Resolve(p, undead);
+            int plainMod = plain.TouchTotal - plain.TouchRoll;
+            int dex = CharacterController.DexBonusAppliedToArmorClass(undead);
+
+            p.StartNewTurn();
+            p.ApplyInvisibilityEffect(10, p);
+            bool wasInvisible = p.HasActiveInvisibilityEffect;
+            LayOnHandsResult unseen = LayOnHandsRules.Resolve(p, undead);
+            AssertEq(unseen.TouchTotal - unseen.TouchRoll, plainMod + 2, "An invisible paladin's Lay on Hands touch gets the unseen attacker's +2 (PHB p.151 Table 8-5)");
+            Assert(wasInvisible && dex > 0 && unseen.TouchArmorClass == plain.TouchArmorClass - dex,
+                "The undead loses its Dexterity bonus to the invisible paladin's touch", $"touch AC {unseen.TouchArmorClass}, plain {plain.TouchArmorClass}, dex {dex}");
+            Assert(!p.HasActiveInvisibilityEffect, "Harming an undead with Lay on Hands ends the paladin's invisibility (PHB p.245)");
+
+            p.StartNewTurn();
+            if (!p.Stats.HasFeat("Power Attack"))
+                p.Stats.Feats.Add("Power Attack");
+            p.SetPowerAttack(2);
+            LayOnHandsResult powered = LayOnHandsRules.Resolve(p, undead);
+            AssertEq(powered.TouchTotal - powered.TouchRoll, plainMod - 2, "A declared Power Attack -2 comes off the Lay on Hands melee touch (PHB p.98)");
+            AssertEq(p.GetManeuverTouchAttackModifierAgainst(undead), plainMod - 2, "and off the trip and grapple touch modifier");
+            p.SetPowerAttack(0);
+
+            evil = Create("WardEvilTripper", 3, new Vector2Int(-84, -112), "Fighter", 10);
+            evil.Stats.CharacterAlignment = Alignment.NeutralEvil;
+            warded = CreateTarget("WardedTarget", new Vector2Int(-83, -112), Alignment.LawfulGood);
+            int vsEvil = warded.GetManeuverTouchArmorClassAgainst(evil);
+            int vsGood = warded.GetManeuverTouchArmorClassAgainst(p);
+            StatusEffectManager sem = warded.GetComponent<StatusEffectManager>();
+            if (sem == null)
+            {
+                sem = warded.gameObject.AddComponent<StatusEffectManager>();
+                sem.Init(warded.Stats);
+            }
+            sem.AddEffect(SpellDatabase.GetSpell(DND35e.Identifiers.SpellNames.PROTECTION_FROM_EVIL).Clone(), "Tester", 5);
+            AssertEq(warded.GetManeuverTouchArmorClassAgainst(evil), vsEvil + 2, "Protection from Evil adds +2 deflection to the touch AC against an evil tripper (PHB p.266)");
+            AssertEq(warded.GetManeuverTouchArmorClassAgainst(p), vsGood, "and nothing against a lawful good one");
+        }
+        finally
+        {
+            ScenarioHooks.RollFilter = saved;
+            if (p != null)
+                p.SetPowerAttack(0);
+            Cleanup(p, undead, evil, warded);
         }
     }
 

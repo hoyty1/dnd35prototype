@@ -29,6 +29,23 @@ namespace DND35.AI.Valuation
             => target != null ? target.GetManeuverTouchArmorClassAgainst(self) : 0;
 
         /// <summary>
+        /// The share of <paramref name="self"/>'s nonspell touch attacks on <paramref name="target"/> (a trip or grapple
+        /// touch, the death touch) that hit and are not lost after the hit: 1 minus the miss chance the touch meets (the
+        /// target's concealment, or 50% for a blinded attacker; TouchAttackRules.MissesByConcealment, PHB p.152), times 1
+        /// minus a blinking attacker's own 20% (TouchAttackRules.MissesByAttackerBlink, PHB p.206; combat basics step 7).
+        /// </summary>
+        public static float TouchNotConcealedChance(CharacterController self, CharacterController target, bool ranged)
+        {
+            if (self == null || target == null || target.Stats == null)
+                return 1f;
+            int miss = target.GetMissChance(self, ranged);
+            if (self.HasCondition(CombatConditionType.Blinded))
+                miss = UnityEngine.Mathf.Max(miss, CombatCalculationService.BlindedAttackerMissChance);
+            float notConcealed = 1f - UnityEngine.Mathf.Clamp01(miss / 100f);
+            return notConcealed * (1f - UnityEngine.Mathf.Clamp01(self.GetBlinkAttackerMissChance() / 100f));
+        }
+
+        /// <summary>
         /// <paramref name="target"/>'s current hit points, read true (0 without a creature): the death touch's value needs
         /// the number its 1d6 per cleric level must reach (PHB p.186; batch 14 step 14). The knowledge facade has only the
         /// WoundBand, so batch 17 decides what an observer may know of the exact number (the plan's HpCurrent).

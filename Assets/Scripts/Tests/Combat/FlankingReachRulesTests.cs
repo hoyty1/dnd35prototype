@@ -55,6 +55,8 @@ public class FlankingReachRulesTests : MonoBehaviour
         TestFlankedTagAloneGivesNonFlankerNothing(ref passed, ref failed);
         TestThreatPreventingConditionsDenyFlanking(CharacterTeam.Player, ref passed, ref failed);
         TestThreatPreventingConditionsDenyFlanking(CharacterTeam.Enemy, ref passed, ref failed);
+        TestTouchAttackerFlanks(CharacterTeam.Player, ref passed, ref failed);
+        TestTouchAttackerFlanks(CharacterTeam.Enemy, ref passed, ref failed);
 
         // Shared AoO rules: movement and maneuvers provoke the same way for PCs and NPCs.
         TestPathAoOsOncePerOpponent(CharacterTeam.Enemy, ref passed, ref failed);
@@ -204,6 +206,61 @@ public class FlankingReachRulesTests : MonoBehaviour
             attacker.ApplyCondition(CombatConditionType.Paralyzed, 3, "FlankTest");
             Assert(!CombatUtils.IsAttackerFlanking(attacker, target, all, out _),
                 $"{side}: a paralyzed attacker flanks with no one", ref passed, ref failed);
+        }
+        finally
+        {
+            TestHelpers.Cleanup(attacker != null ? attacker.gameObject : null, partner != null ? partner.gameObject : null,
+                target != null ? target.gameObject : null);
+        }
+    }
+
+    /// <summary>
+    /// Combat basics step 7 (CMB-081; PHB p.141, p.153; the delegated RAW reading of 2026-12-19): a melee touch attack arms
+    /// its attacker for its own side of the flank (CombatUtils.IsTouchAttackerFlanking), so an attacker holding only a bow
+    /// (which threatens nothing, PHB p.137) flanks by its touch but not by the weapon test; a paralyzed attacker flanks by
+    /// neither; and the partner must still threaten (a partner holding only a bow gives no flank). For both sides.
+    /// </summary>
+    private static void TestTouchAttackerFlanks(CharacterTeam side, ref int passed, ref int failed)
+    {
+        CharacterController attacker = null, partner = null, target = null;
+        try
+        {
+            attacker = TestHelpers.CreateCharacter(name: "TouchFlankAttacker");
+            partner = TestHelpers.CreateCharacter(name: "TouchFlankPartner");
+            target = TestHelpers.CreateCharacter(name: "TouchFlankTarget");
+            attacker.SetTeam(side);
+            partner.SetTeam(side);
+            target.SetTeam(side == CharacterTeam.Player ? CharacterTeam.Enemy : CharacterTeam.Player);
+            TestHelpers.SetGridPosition(attacker, 4, 5);
+            TestHelpers.SetGridPosition(target, 5, 5);
+            TestHelpers.SetGridPosition(partner, 6, 5);
+            var all = new List<CharacterController> { attacker, partner, target };
+
+            global::Inventory attackerInv = attacker.GetComponent<InventoryComponent>().CharacterInventory;
+            attackerInv.RightHandSlot = ItemDatabase.CloneItem(ItemID.WeaponShortbow);
+            attackerInv.LeftHandSlot = null;
+            attackerInv.RecalculateStats();
+            bool weaponThreatens = ThreatSystem.CanThreatenAnything(attacker);
+            bool weaponFlanks = CombatUtils.IsAttackerFlanking(attacker, target, all, out _);
+            bool touchFlanks = CombatUtils.IsTouchAttackerFlanking(attacker, target, all, out CharacterController touchPartner);
+            Assert(!weaponThreatens && !weaponFlanks && touchFlanks && touchPartner == partner,
+                $"{side}: an attacker holding only a bow flanks by its touch, not by the weapon test (threatens {weaponThreatens}, weapon flank {weaponFlanks}, touch flank {touchFlanks})",
+                ref passed, ref failed);
+
+            attacker.ApplyCondition(CombatConditionType.Paralyzed, 3, "TouchFlankTest");
+            bool paralyzedTouch = CombatUtils.IsTouchAttackerFlanking(attacker, target, all, out _);
+            bool paralyzedWeapon = CombatUtils.IsAttackerFlanking(attacker, target, all, out _);
+            attacker.RemoveCondition(CombatConditionType.Paralyzed);
+            attacker.RemoveCondition(CombatConditionType.Helpless);
+            Assert(!paralyzedTouch && !paralyzedWeapon,
+                $"{side}: a paralyzed attacker flanks by neither test (touch {paralyzedTouch}, weapon {paralyzedWeapon})", ref passed, ref failed);
+
+            global::Inventory partnerInv = partner.GetComponent<InventoryComponent>().CharacterInventory;
+            partnerInv.RightHandSlot = ItemDatabase.CloneItem(ItemID.WeaponShortbow);
+            partnerInv.LeftHandSlot = null;
+            partnerInv.RecalculateStats();
+            Assert(!CombatUtils.IsTouchAttackerFlanking(attacker, target, all, out _),
+                $"{side}: a partner holding only a bow threatens nothing, so the touch gives no flank", ref passed, ref failed);
         }
         finally
         {

@@ -79,6 +79,19 @@ namespace Tests.Scenarios
     /// <item>rules/cb-xill-swords-claws: a xill's short swords, then both claws and the bite beside them, a claw's Improved
     /// Grab allowed to end the sequence (MM p.259, p.310-312).</item>
     /// </list>
+    /// Step 7 (the touch attack terms; CMB-235, CMB-172, CMB-081):
+    /// <list type="bullet">
+    /// <item>rules/cb-ray-while-shaken(-ui): a shaken wizard's Ray of Enfeeblement rolls at -2 (DMG p.301; PHB p.151: the
+    /// attack modifiers apply to every attack roll, a ray's included).</item>
+    /// <item>rules/cb-trip-touch-with-bless(-ui): a blessed fighter's trip touch attack gets bless's +1 morale bonus
+    /// (PHB p.205, p.158).</item>
+    /// <item>rules/cb-touch-spell-flanking(-ui): a wizard holding only a light crossbow (which threatens nothing, so the
+    /// weapon flank test fails) delivering Shocking Grasp to a dummy across from an ally flanks it, +2 (PHB p.153; the
+    /// caster is armed by its touch, PHB p.141).</item>
+    /// <item>rules/cb-invisible-touch-spell(-ui): an invisible wizard's Shocking Grasp at a goblin keeps the unseen
+    /// attacker's +2 and the goblin's lost Dexterity bonus, both read before the cast ends the invisibility (PHB p.151
+    /// Table 8-5, p.245; CastContext.UnseenAttackerAtBreak), and the invisibility ends.</item>
+    /// </list>
     /// </summary>
     public static class CombatBasicsScenarios
     {
@@ -131,6 +144,14 @@ namespace Tests.Scenarios
             yield return S("cb-club-claw-troglodyte", () => ClubClawTroglodyte(ui: false));
             yield return S("cb-club-claw-troglodyte-ui", () => ClubClawTroglodyte(ui: true));
             yield return S("cb-xill-swords-claws", XillSwordsClaws);
+            yield return S("cb-ray-while-shaken", () => RayWhileShaken(ui: false));
+            yield return S("cb-ray-while-shaken-ui", () => RayWhileShaken(ui: true));
+            yield return S("cb-trip-touch-with-bless", () => TripTouchWithBless(ui: false));
+            yield return S("cb-trip-touch-with-bless-ui", () => TripTouchWithBless(ui: true));
+            yield return S("cb-touch-spell-flanking", () => TouchSpellFlanking(ui: false));
+            yield return S("cb-touch-spell-flanking-ui", () => TouchSpellFlanking(ui: true));
+            yield return S("cb-invisible-touch-spell", () => InvisibleTouchSpell(ui: false));
+            yield return S("cb-invisible-touch-spell-ui", () => InvisibleTouchSpell(ui: true));
         }
 
         private static ScenarioDef S(string name, Func<ScenarioDef> build) => ScenarioCatalog.Safe("CombatBasicsScenarios rules/" + name, build);
@@ -1841,6 +1862,287 @@ namespace Tests.Scenarios
                     return ok ? ExpectResult.Pass(detail + (grabbed ? " (grabbed)" : string.Empty), hits.Select(e => e.Seq).ToArray())
                         : ExpectResult.Fail(detail + (grabbed ? " (grabbed)" : string.Empty) + ", expected the swords, then claw +5 (+1), claw, bite (1d3), or a grab after a claw", hits.Select(e => e.Seq).ToArray());
                 })
+                .Build();
+        }
+
+        // -- Step 7 helpers --
+
+        /// <summary>A Human wizard: STR 10, DEX 12, CON 12, INT 16; BAB from the class table; Wizard kit.</summary>
+        private static CharacterStats Wizard(string name, int level)
+        {
+            var s = new CharacterStats(
+                name: name, level: level, characterClass: "Wizard",
+                str: 10, dex: 12, con: 12, wis: 10, intelligence: 16, cha: 10,
+                bab: 0, armorBonus: 0, shieldBonus: 0,
+                damageDice: 6, damageCount: 1, bonusDamage: 0,
+                baseSpeed: 6, atkRange: 1, baseHitDieHP: 6 * level, raceName: "Human");
+            s.CharacterAlignment = Alignment.TrueNeutral;
+            s.EnsureMulticlassDataInitialized();
+            return s;
+        }
+
+        /// <summary>Puts a clone of <paramref name="spellId"/> into the first unused regular slot of <paramref name="level"/>; throws when there is none.</summary>
+        private static void Prepare(CharacterController c, int level, string spellId)
+        {
+            SpellcastingComponent sc = c.Spellcasting;
+            if (sc == null || sc.SpellSlots == null)
+                throw new InvalidOperationException(c.Stats.CharacterName + " has no spellcasting to prepare " + spellId + " in");
+            SpellSlot slot = sc.SpellSlots.FirstOrDefault(x => x != null && x.Level == level && !x.IsDomainSlot && !x.IsUsed);
+            if (slot == null)
+                throw new InvalidOperationException(c.Stats.CharacterName + " has no regular level-" + level + " slot for " + spellId);
+            slot.PreparedSpell = SpellDatabase.GetSpell(spellId).Clone();
+            sc.SyncPreparedSpellsFromSlots();
+        }
+
+        /// <summary>Gives <paramref name="c"/> the effect of <paramref name="spellId"/> as if cast on it (5 rounds).</summary>
+        private static void GiveSpellEffect(CharacterController c, string spellId)
+        {
+            StatusEffectManager sem = c.StatusEffectManager;
+            if (sem == null)
+            {
+                sem = c.gameObject.AddComponent<StatusEffectManager>();
+                sem.Init(c.Stats);
+            }
+            sem.AddEffect(SpellDatabase.GetSpell(spellId).Clone(), "Scenario", 5);
+        }
+
+        /// <summary>Every combat log text of the run, joined by new lines.</summary>
+        private static string AllLog(TraceView v) => string.Join("\n", v.Of("log").Select(e => e.Str("text") ?? string.Empty));
+
+        /// <summary>
+        /// The spell's touch attack in the log: "Roll: d20 = <paramref name="die"/>", the modifier line naming
+        /// <paramref name="note"/>, and the total (the die plus the noted fact <paramref name="modFact"/>).
+        /// </summary>
+        private static Func<TraceView, ExpectResult> SpellTouchLogShows(string header, int die, string modFact, string note)
+            => v =>
+            {
+                int mod = FactInt(v, modFact);
+                if (mod == int.MinValue)
+                    return ExpectResult.Inconclusive("no fact " + modFact);
+                string log = AllLog(v);
+                string total = "= " + (die + mod) + " vs Touch AC";
+                bool ok = log.Contains(header) && log.Contains("Roll: d20 = " + die) && log.Contains(note) && log.Contains(total);
+                return ok ? ExpectResult.Pass(header + ": '" + note + "', " + total)
+                    : ExpectResult.Fail("expected '" + header + "', 'Roll: d20 = " + die + "', '" + note + "' and '" + total + "' in the log");
+            };
+
+        // -- rules/cb-ray-while-shaken, -ui (CMB-235) --
+
+        /// <summary>
+        /// A shaken wizard 5 (Scripted: the NPC turn path; Ui: the PC callbacks) at (5,10) casts Ray of Enfeeblement at a
+        /// sturdy target dummy at (8,10); the touch d20 is forced to 10. Before the cast the step notes the ray's modifier
+        /// from the shared rule and the calm one (BAB + Dex + size); the shaken one is 2 lower (DMG p.301), and the log's
+        /// ranged touch attack shows "conditions -2" and the total 10 + that modifier (PHB p.151).
+        /// </summary>
+        private static ScenarioDef RayWhileShaken(bool ui)
+        {
+            string id = ui ? "rules/cb-ray-while-shaken-ui" : "rules/cb-ray-while-shaken";
+            ScenarioBuilder b = Scenario.Define(id, (ui ? "A shaken Ui wizard's" : "A shaken Scripted wizard's") + " Ray of Enfeeblement rolls at -2 (DMG p.301, PHB p.151; CMB-235)")
+                .Tags("rules", "touch", "cast-pipeline", "combat-basics")
+                .Covers("CMB-235", "combat basics step 7", "DMG p.301", "PHB p.151", "PHB p.269", "PC_NPC_PARITY")
+                .MaxRounds(1)
+                .Pc("wizard", ActorSource.Stats(() => Wizard("Shaken Wizard", 5)), 5, 10, ui ? Control.Ui : Control.Scripted)
+                .Npc("dummy", "target_dummy", 8, 10, Control.Idle)
+                .Tweak("wizard", c => { Sturdy(c); Prepare(c, 1, SpellNames.RAY_OF_ENFEEBLEMENT); })
+                .Tweak("dummy", Sturdy)
+                .StartCondition("wizard", CombatConditionType.Shaken, -1)
+                .Force(20, 10, SpellCaster.TouchAttackContext, 1)
+                .Initiative("wizard", "dummy")
+                .Turn("wizard", 1,
+                    Step.Assert("the shaken ray's modifier is the calm one less 2", ctx =>
+                    {
+                        CharacterController w = ctx.Get("wizard"), d = ctx.Get("dummy");
+                        SpellData ray = SpellDatabase.GetSpell(SpellNames.RAY_OF_ENFEEBLEMENT);
+                        int shaken = SpellCaster.SpellTouchAttack(ray, w, w.Stats, d, d.Stats, true, false).Total;
+                        int calm = w.Stats.BaseAttackBonus + w.Stats.DEXMod + w.Stats.SizeModifier;
+                        Fact(ctx, "shakenMod", shaken);
+                        Fact(ctx, "gap", calm - shaken);
+                        return calm - shaken == 2;
+                    }),
+                    Step.Cast(SpellNames.RAY_OF_ENFEEBLEMENT, "dummy"));
+            if (ui)
+                b = b.Expect("The wizard's turn is a Ui turn", Expect.Controller("wizard", "ui"));
+            return b
+                .Expect("The shaken wizard casts the ray once", Expect.Count("cast", e => e.Str("by") == "wizard" && e.Str("spell") == SpellNames.RAY_OF_ENFEEBLEMENT, 1, 1))
+                .Expect("The ray's modifier is 2 below the calm one (DMG p.301; CMB-235)", FactIs("gap", 2))
+                .Expect("The ranged touch attack rolls with the -2 and names it (PHB p.151)",
+                    SpellTouchLogShows("Ranged Touch Attack", 10, "shakenMod", "conditions -2"))
+                .Build();
+        }
+
+        // -- rules/cb-trip-touch-with-bless, -ui (CMB-172) --
+
+        /// <summary>
+        /// A fighter 6 (Scripted or Ui) at (10,10) trips a sturdy orc berserker at (11,10), which acts first and passes so
+        /// it can make its attack of opportunity (the Ui hero answers Proceed). At the start of the fighter's turn the step
+        /// notes its trip touch modifier against the orc, gives it Bless (+1 morale on attack rolls, PHB p.205) and notes
+        /// it again: 1 higher. The forced touch d20 of 10 is logged with the blessed modifier (PHB p.158: the trip's touch
+        /// attack is an attack roll).
+        /// </summary>
+        private static ScenarioDef TripTouchWithBless(bool ui)
+        {
+            string id = ui ? "rules/cb-trip-touch-with-bless-ui" : "rules/cb-trip-touch-with-bless";
+            ScenarioBuilder b = Scenario.Define(id, (ui ? "A blessed Ui fighter's" : "A blessed Scripted fighter's") + " trip touch attack gets bless's +1 (PHB p.205, p.158; CMB-172)")
+                .Tags("rules", "touch", "maneuver", "combat-basics")
+                .Covers("CMB-172", "combat basics step 7", "PHB p.158", "PHB p.205", "PC_NPC_PARITY")
+                .MaxRounds(1)
+                .Pc("fighter", ActorSource.Stats(() => RulesScenarios.Fighter("Bless Fighter", 6)), 10, 10, ui ? Control.Ui : Control.Scripted)
+                .Npc("orc", "orc_berserker", 11, 10, Control.Scripted)
+                .Tweak("fighter", Ready)
+                .Tweak("orc", Sturdy)
+                .Initiative("orc", "fighter") // the orc acts first, so it is not flat-footed and can make its AoO (PHB p.137)
+                .Force(20, 10, "Trip touch attack")
+                .Force(20, 18, "Trip Strength check")
+                .Force(20, 2, "Trip defense check")
+                .Turn("orc", 1, Step.Pass());
+            Step bless = Step.Assert("bless raises the trip touch modifier by 1", ctx =>
+            {
+                CharacterController f = ctx.Get("fighter"), o = ctx.Get("orc");
+                int calm = f.GetManeuverTouchAttackModifierAgainst(o);
+                GiveSpellEffect(f, SpellNames.BLESS);
+                int blessed = f.GetManeuverTouchAttackModifierAgainst(o);
+                Fact(ctx, "blessedMod", blessed);
+                Fact(ctx, "gain", blessed - calm);
+                return blessed - calm == 1;
+            });
+            b = ui
+                ? b.Turn("fighter", 1, bless, Step.Maneuver(SpecialAttackType.Trip, "orc"), Step.AnswerAoO(AoOAnswer.Proceed))
+                    .Expect("The fighter's turn is a Ui turn", Expect.Controller("fighter", "ui"))
+                : b.Turn("fighter", 1, bless, Step.Maneuver(SpecialAttackType.Trip, "orc"));
+            return b
+                .Expect("Bless adds 1 to the trip touch modifier (PHB p.205; CMB-172)", FactIs("gain", 1))
+                .Expect("The trip's touch attack rolls d20 10 with the blessed modifier", v =>
+                {
+                    int mod = FactInt(v, "blessedMod");
+                    if (mod == int.MinValue) return ExpectResult.Inconclusive("no fact blessedMod");
+                    string want = "Touch attack: d20 10 " + CharacterStats.FormatMod(mod) + " = " + (10 + mod) + " vs touch AC";
+                    return AllLog(v).Contains(want) ? ExpectResult.Pass(want) : ExpectResult.Fail("no '" + want + "' in the log");
+                })
+                .Expect("The trip lands and the orc is prone", v =>
+                {
+                    TraceEvent m = v.Maneuvers("fighter", SpecialAttackType.Trip).FirstOrDefault();
+                    if (m == null) return ExpectResult.Fail("no trip");
+                    return m.Bool("success") ? ExpectResult.Pass("trip succeeded", m.Seq) : ExpectResult.Fail("trip failed", m.Seq);
+                })
+                .Build();
+        }
+
+        // -- rules/cb-touch-spell-flanking, -ui (CMB-081) --
+
+        /// <summary>
+        /// A wizard 5 (Scripted or Ui) at (10,10) holding only a light crossbow (a ranged weapon threatens nothing, PHB
+        /// p.137, so it neither threatens nor flanks by the weapon test; its kit's quarterstaff and dagger are taken away)
+        /// casts Shocking Grasp at a sturdy target dummy at (11,10); an idle fighter ally at (12,10) threatens the dummy from
+        /// across it. The touch d20 is forced to 10. Before the cast the step notes that the wizard does not threaten and
+        /// does not flank by the weapon test, but flanks with its touch (PHB p.153; armed by the touch spell, PHB p.141: the
+        /// delegated RAW reading of 2026-12-19), and that the melee touch modifier is BAB + Str + size + 2; the log's melee
+        /// touch attack names "flanking with Flank Ally +2" and totals 10 + that modifier.
+        /// </summary>
+        private static ScenarioDef TouchSpellFlanking(bool ui)
+        {
+            string id = ui ? "rules/cb-touch-spell-flanking-ui" : "rules/cb-touch-spell-flanking";
+            ScenarioBuilder b = Scenario.Define(id, (ui ? "A Ui wizard's" : "A Scripted wizard's") + " Shocking Grasp flanks with an ally across the target, +2 (PHB p.153, p.141; CMB-081)")
+                .Tags("rules", "touch", "flanking", "cast-pipeline", "combat-basics")
+                .Covers("CMB-081", "combat basics step 7", "PHB p.141", "PHB p.153", "PHB p.279", "PC_NPC_PARITY")
+                .MaxRounds(1)
+                .Pc("wizard", ActorSource.Stats(() => Wizard("Flank Wizard", 5)), 10, 10, ui ? Control.Ui : Control.Scripted)
+                .Pc("ally", ActorSource.Stats(() => RulesScenarios.Fighter("Flank Ally", 2)), 12, 10, Control.Idle)
+                .Npc("dummy", "target_dummy", 11, 10, Control.Idle)
+                .Tweak("wizard", c => { Sturdy(c); Wield(c, ItemID.WeaponCrossbowLight, ItemID.AmmoBolt, 10); Prepare(c, 1, SpellNames.SHOCKING_GRASP); })
+                .Tweak("ally", Ready)
+                .Tweak("dummy", Sturdy)
+                .Force(20, 10, SpellCaster.TouchAttackContext, 1)
+                .Initiative("wizard", "ally", "dummy")
+                .Turn("wizard", 1,
+                    Step.Assert("the wizard flanks the dummy with its touch, +2", ctx =>
+                    {
+                        CharacterController w = ctx.Get("wizard"), d = ctx.Get("dummy");
+                        SpellData grasp = SpellDatabase.GetSpell(SpellNames.SHOCKING_GRASP);
+                        List<CharacterController> all = GameManager.Instance.GetAllCharactersForAI();
+                        // The weapon test alone would give no flank: the crossbow threatens nothing (PHB p.137).
+                        bool weaponThreatens = ThreatSystem.CanThreatenAnything(w);
+                        bool weaponFlanks = CombatUtils.IsAttackerFlanking(w, d, all, out _);
+                        bool flanks = CombatUtils.IsTouchAttackerFlanking(w, d, all, out CharacterController partner);
+                        int mod = SpellCaster.SpellTouchAttack(grasp, w, w.Stats, d, d.Stats, false, false).Total;
+                        int plain = w.Stats.BaseAttackBonus + w.Stats.STRMod + w.Stats.SizeModifier;
+                        Fact(ctx, "weaponTestFails", !weaponThreatens && !weaponFlanks);
+                        Fact(ctx, "flanks", flanks && partner == ctx.Get("ally"));
+                        Fact(ctx, "touchMod", mod);
+                        Fact(ctx, "gain", mod - plain);
+                        return !weaponThreatens && !weaponFlanks && flanks && mod - plain == 2;
+                    }),
+                    Step.Cast(SpellNames.SHOCKING_GRASP, "dummy"));
+            if (ui)
+                b = b.Expect("The wizard's turn is a Ui turn", Expect.Controller("wizard", "ui"));
+            return b
+                .Expect("The wizard casts Shocking Grasp once", Expect.Count("cast", e => e.Str("by") == "wizard" && e.Str("spell") == SpellNames.SHOCKING_GRASP, 1, 1))
+                .Expect("The crossbow wizard neither threatens nor flanks by the weapon test (PHB p.137)", FactIs("weaponTestFails", true))
+                .Expect("The wizard flanks the dummy with the ally across it by its touch (PHB p.153, p.141; CMB-081)", FactIs("flanks", true))
+                .Expect("The melee touch modifier is 2 higher for the flank", FactIs("gain", 2))
+                .Expect("The melee touch attack rolls with the +2 and names the flank",
+                    SpellTouchLogShows("Melee Touch Attack", 10, "touchMod", "flanking with Flank Ally +2"))
+                .Build();
+        }
+
+        // -- rules/cb-invisible-touch-spell, -ui (CMB-235; the cast core's unseen capture) --
+
+        /// <summary>
+        /// An invisible wizard 5 (Scripted or Ui) at (10,10) casts Shocking Grasp at a sturdy goblin at (11,10) (Dex 13, +1 to
+        /// AC), which acts first and passes, so it is not flat-footed (PHB p.137); the goblin holds only a shortbow, so it
+        /// threatens nothing and the wizard need not cast defensively. The touch d20 is forced to 10. Before the cast the step notes the touch modifier (2 above BAB + Str +
+        /// size: the unseen attacker, PHB p.151 Table 8-5) and the touch AC's lost Dexterity bonus (-1, Table 8-5 note 2).
+        /// The cast ends the invisibility (PHB p.245) at the cast core's InvisibilityBreak stage, which first keeps the state
+        /// on CastContext.UnseenAttackerAtBreak, so the log's melee touch attack still names "unseen attacker +2" and
+        /// "DEX denied -1" and totals 10 + the noted modifier; after the cast the wizard is visible.
+        /// </summary>
+        private static ScenarioDef InvisibleTouchSpell(bool ui)
+        {
+            string id = ui ? "rules/cb-invisible-touch-spell-ui" : "rules/cb-invisible-touch-spell";
+            ScenarioBuilder b = Scenario.Define(id, (ui ? "An invisible Ui wizard's" : "An invisible Scripted wizard's") + " Shocking Grasp keeps the unseen +2 and the target's lost Dexterity bonus (PHB p.151, p.245; CMB-235)")
+                .Tags("rules", "touch", "invisibility", "cast-pipeline", "combat-basics")
+                .Covers("CMB-235", "combat basics step 7", "PHB p.151", "PHB p.245", "PHB p.279", "PC_NPC_PARITY")
+                .MaxRounds(1)
+                .Pc("wizard", ActorSource.Stats(() => Wizard("Unseen Wizard", 5)), 10, 10, ui ? Control.Ui : Control.Scripted)
+                .Npc("goblin", "goblin", 11, 10, Control.Scripted)
+                .Tweak("wizard", c => { Sturdy(c); Prepare(c, 1, SpellNames.SHOCKING_GRASP); c.ApplyInvisibilityEffect(10, c); })
+                .Tweak("goblin", c => { Sturdy(c); Wield(c, ItemID.WeaponShortbow, ItemID.AmmoArrow, 10); })
+                .Force(20, 10, SpellCaster.TouchAttackContext, 1)
+                .Initiative("goblin", "wizard") // the goblin acts first, so it is not flat-footed and has a Dexterity bonus to lose
+                .Turn("goblin", 1, Step.Pass())
+                .Turn("wizard", 1,
+                    Step.Assert("the invisible wizard's touch has +2 and the goblin loses its Dexterity bonus", ctx =>
+                    {
+                        CharacterController w = ctx.Get("wizard"), g = ctx.Get("goblin");
+                        SpellData grasp = SpellDatabase.GetSpell(SpellNames.SHOCKING_GRASP);
+                        int mod = SpellCaster.SpellTouchAttack(grasp, w, w.Stats, g, g.Stats, false, false).Total;
+                        int plain = w.Stats.BaseAttackBonus + w.Stats.STRMod + w.Stats.SizeModifier;
+                        SpellCaster.TouchAttackAC(g, g.Stats, w, w.Stats, false, default, out _, out TouchArmorClassTerms ac);
+                        Fact(ctx, "invisible", w.HasActiveInvisibilityEffect);
+                        Fact(ctx, "touchMod", mod);
+                        Fact(ctx, "gain", mod - plain);
+                        Fact(ctx, "dexDenied", ac.DexDenied);
+                        return w.HasActiveInvisibilityEffect && mod - plain == 2 && ac.DexDenied == -1;
+                    }),
+                    Step.Cast(SpellNames.SHOCKING_GRASP, "goblin"),
+                    Step.Assert("the cast ended the invisibility", ctx =>
+                    {
+                        bool visible = !ctx.Get("wizard").HasActiveInvisibilityEffect;
+                        Fact(ctx, "visibleAfter", visible);
+                        return visible;
+                    }));
+            if (ui)
+                b = b.Expect("The wizard's turn is a Ui turn", Expect.Controller("wizard", "ui"));
+            return b
+                .Expect("The wizard casts Shocking Grasp once", Expect.Count("cast", e => e.Str("by") == "wizard" && e.Str("spell") == SpellNames.SHOCKING_GRASP, 1, 1))
+                .Expect("The wizard is invisible before the cast", FactIs("invisible", true))
+                .Expect("The unseen touch is 2 higher (PHB p.151 Table 8-5)", FactIs("gain", 2))
+                .Expect("The goblin loses its +1 Dexterity bonus to the touch (Table 8-5 note 2)", FactIs("dexDenied", -1))
+                .Expect("The melee touch attack keeps the +2 captured before the break and names it",
+                    SpellTouchLogShows("Melee Touch Attack", 10, "touchMod", "unseen attacker +2"))
+                .Expect("The touch AC line names the lost Dexterity bonus", v =>
+                    AllLog(v).Contains("Touch AC incl. DEX denied -1") ? ExpectResult.Pass("'Touch AC incl. DEX denied -1' in the log")
+                        : ExpectResult.Fail("no 'Touch AC incl. DEX denied -1' in the log"))
+                .Expect("The cast ends the wizard's invisibility (PHB p.245)", FactIs("visibleAfter", true))
                 .Build();
         }
 

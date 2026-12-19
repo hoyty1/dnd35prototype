@@ -332,8 +332,13 @@ public partial class GameManager
         int casterLevel = SpellCastingHelper.GetEffectiveCasterLevel(caster, spell);
         int bonusDamage = Mathf.Min(casterLevel, 5); // +1 per CL, max +5
 
-        // Ranged touch attack
-        int attackMod = CombatCalculationService.RangedTouchAttackBonus(caster.Stats) + RacialTraitRules.AttackBonusAgainst(caster.Stats, target.Stats);
+        // Ranged touch attack: the one touch attack roll (TouchAttackRules; combat basics step 7, CMB-172, CMB-235): the
+        // shared attack terms (typed bonuses, conditions, shooting into melee, the unseen caster captured before the cast
+        // core's InvisibilityBreak stage...) against the one per-attacker touch AC (a prone target's +4 against a ranged
+        // touch), then the concealment miss chance (PHB p.152).
+        UnseenAttacker? unseen = CurrentCast != null ? CurrentCast.UnseenAttackerAtBreak : null;
+        TouchAttackTerms touchTerms = TouchAttackRules.Attack(caster, caster.Stats, target, target.Stats, isRanged: true, unseen: unseen);
+        int attackMod = touchTerms.Total;
 
         // Mirror Image (PHB p.254; decision D7 (2), batch 11 step 26): the flame's attack picks a figure; an image is rolled
         // against 10 + size + Dex and vanishes on a hit, and the caster takes nothing.
@@ -346,13 +351,19 @@ public partial class GameManager
 
         int attackRoll = DiceRoller.D20();
         int attackTotal = attackRoll + attackMod;
-        int targetTouchAC = target.Stats.TouchArmorClass + RacialTraitRules.KindDodgeACBonusAgainst(target.Stats, caster.Stats); // CHR-019
+        int targetTouchAC = TouchAttackRules.ArmorClass(target, target.Stats, caster, caster.Stats, isRanged: true, unseen).Total;
         bool hit = CombatCalculationService.IsHit(attackRoll, attackTotal, targetTouchAC);
+        string concealment = string.Empty;
+        if (hit && TouchAttackRules.MissesByConcealment(caster, target, true, out int missRoll, out int missChance))
+        {
+            hit = false;
+            concealment = TouchAttackRules.ConcealmentNote(missRoll, missChance);
+        }
 
         string casterName = caster.Stats.CharacterName;
         var sb = new StringBuilder();
         sb.AppendLine($"<color=#FF6600>🔥 {casterName} hurls Produce Flame at {target.Stats.CharacterName}!</color>");
-        sb.AppendLine($"<color=#FFCC66>  Ranged Touch: d20({attackRoll})+{attackMod}={attackTotal} vs Touch AC {targetTouchAC} → {(hit ? "HIT" : "MISS")}</color>");
+        sb.AppendLine($"<color=#FFCC66>  Ranged Touch: d20({attackRoll})+{attackMod}={attackTotal} vs Touch AC {targetTouchAC} → {(hit ? "HIT" : string.IsNullOrEmpty(concealment) ? "MISS" : "HIT" + concealment)}</color>");
 
         if (hit)
         {

@@ -148,6 +148,16 @@ public static class CombatUtils
     /// Uses melee threat rings (including reach dead zones) instead of simple adjacency.
     /// </summary>
     public static bool CanThreatenTargetFromPosition(CharacterController attacker, Vector2Int attackerPos, CharacterController target)
+        => CanThreatenTargetFromPosition(attacker, attackerPos, target, armedByTouch: false);
+
+    /// <summary>
+    /// <see cref="CanThreatenTargetFromPosition(CharacterController, Vector2Int, CharacterController)"/>; with
+    /// <paramref name="armedByTouch"/> the attacker is making a melee touch attack on the target, which arms it for this
+    /// test whatever it holds (PHB p.141: a creature delivering a touch spell is armed; PHB p.153 gives the flank to any
+    /// melee attack), and its touch reaches the target within its natural reach (or its melee weapon's reach, for a trip
+    /// with the weapon). A condition that prevents threatening still does (combat basics step 7, CMB-081).
+    /// </summary>
+    public static bool CanThreatenTargetFromPosition(CharacterController attacker, Vector2Int attackerPos, CharacterController target, bool armedByTouch)
     {
         if (attacker == null || target == null) return false;
         if (attacker == target) return false;
@@ -161,7 +171,7 @@ public static class CombatUtils
         // The one "can threaten at all" predicate with the threatened squares (CMB-082): a melee weapon, and no condition
         // that prevents threatening (helpless, paralyzed, grappled, stunned, ...), so such a creature neither flanks nor
         // gives its partner a flank (PHB p.137, p.153).
-        if (!ThreatSystem.CanThreatenAnything(attacker)) return false;
+        if (armedByTouch ? ThreatSystem.ConditionsPreventThreatening(attacker) : !ThreatSystem.CanThreatenAnything(attacker)) return false;
 
         // The nearest squares of the two spaces with the vertical term (batch 16 step 4, DR10): from the given square at
         // the attacker's current elevation.
@@ -169,6 +179,8 @@ public static class CombatUtils
         if (minDistance == int.MaxValue)
             return false;
 
+        if (armedByTouch && minDistance <= Mathf.Max(1, attacker.Stats.NaturalReachSquares))
+            return true;
         return attacker.CanMeleeAttackDistance(minDistance);
     }
 
@@ -199,10 +211,19 @@ public static class CombatUtils
         CharacterController target,
         List<CharacterController> potentialAllies,
         out CharacterController flankingPartner)
+        => IsAttackerFlankingFromPosition(attacker, attackerPosition, target, potentialAllies, out flankingPartner, attackerArmedByTouch: false);
+
+    private static bool IsAttackerFlankingFromPosition(
+        CharacterController attacker,
+        Vector2Int attackerPosition,
+        CharacterController target,
+        List<CharacterController> potentialAllies,
+        out CharacterController flankingPartner,
+        bool attackerArmedByTouch)
     {
         flankingPartner = null;
 
-        if (!CanThreatenTargetFromPosition(attacker, attackerPosition, target))
+        if (!CanThreatenTargetFromPosition(attacker, attackerPosition, target, attackerArmedByTouch))
             return false;
 
         if (potentialAllies == null || potentialAllies.Count == 0)
@@ -262,6 +283,19 @@ public static class CombatUtils
     {
         return IsAttackerFlankingFromPosition(attacker, attacker != null ? attacker.GridPosition : Vector2Int.zero,
             target, potentialAllies, out flankingPartner);
+    }
+
+    /// <summary>
+    /// <see cref="IsAttackerFlanking"/> for a melee touch attack (a touch spell or a held charge, the Death domain's touch,
+    /// a trip or grapple touch, Lay on Hands): the attacker counts as armed by its touch for its own side of the test
+    /// (<see cref="CanThreatenTargetFromPosition(CharacterController, Vector2Int, CharacterController, bool)"/>); the partner
+    /// must still threaten the target (PHB p.153; combat basics step 7, CMB-081; who threatens in general is step 8's).
+    /// </summary>
+    public static bool IsTouchAttackerFlanking(CharacterController attacker, CharacterController target,
+        List<CharacterController> potentialAllies, out CharacterController flankingPartner)
+    {
+        return IsAttackerFlankingFromPosition(attacker, attacker != null ? attacker.GridPosition : Vector2Int.zero,
+            target, potentialAllies, out flankingPartner, attackerArmedByTouch: true);
     }
 
     /// <summary>

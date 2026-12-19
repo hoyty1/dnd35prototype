@@ -28,6 +28,7 @@ public static class ShockingGraspMetalBonusTests
         TestBonusDoesNotApplyAgainstLeatherArmor();
         TestBonusAppliesAgainstMetalBody();
         TestBonusDoesNotApplyAgainstFleshBody();
+        TestTouchAttackUsesSharedTerms();
 
         Debug.Log($"====== Shocking Grasp Results: {_passed} passed, {_failed} failed ======");
     }
@@ -92,6 +93,70 @@ public static class ShockingGraspMetalBonusTests
             forceTargetToFailSave: false,
             casterController: caster,
             targetController: target);
+    }
+
+    /// <summary>
+    /// Combat basics step 7 (CMB-235, CMB-249): a spell's touch or ray attack takes the shared attack terms (a typed bonus,
+    /// the condition terms, the prone attacker's -4 in melee, the +4 against a helpless target in melee) and is rolled
+    /// against the one per-attacker touch AC (a prone target's -4 against a melee touch, +4 against a ray), PHB p.151
+    /// Tables 8-5 and 8-6, DMG p.301. Two controllers, destroyed after.
+    /// </summary>
+    private static void TestTouchAttackUsesSharedTerms()
+    {
+        CharacterController caster = null;
+        CharacterController target = null;
+        try
+        {
+            caster = CreateWizardController("SharedTermsCaster");
+            target = CreateWizardController("SharedTermsTarget");
+            caster.GridPosition = new Vector2Int(-70, -120);
+            target.GridPosition = new Vector2Int(-69, -120);
+            SpellData grasp = SpellDatabase.GetSpell(SpellNames.SHOCKING_GRASP);
+            SpellData ray = SpellDatabase.GetSpell(SpellNames.RAY_OF_ENFEEBLEMENT);
+
+            int Melee() => SpellCaster.SpellTouchAttack(grasp, caster, caster.Stats, target, target.Stats, false, false).Total;
+            int Ranged() => SpellCaster.SpellTouchAttack(ray, caster, caster.Stats, target, target.Stats, true, false).Total;
+            int MeleeAc() => SpellCaster.TouchAttackAC(target, target.Stats, caster, caster.Stats, false, default, out _, out _);
+            int RangedAc() => SpellCaster.TouchAttackAC(target, target.Stats, caster, caster.Stats, true, default, out _, out _);
+
+            int melee0 = Melee(), ranged0 = Ranged(), meleeAc0 = MeleeAc(), rangedAc0 = RangedAc();
+            Assert(melee0 == caster.Stats.BaseAttackBonus + caster.Stats.STRMod + caster.Stats.SizeModifier
+                && ranged0 == caster.Stats.BaseAttackBonus + caster.Stats.DEXMod + caster.Stats.SizeModifier,
+                "An unmodified touch is BAB + Str (melee) or Dex (ray) + size", $"melee {melee0}, ray {ranged0}");
+            Assert(meleeAc0 == target.Stats.TouchArmorClass && rangedAc0 == target.Stats.TouchArmorClass,
+                "An unmodified touch AC is the target's touch AC", $"melee {meleeAc0}, ray {rangedAc0}, touch {target.Stats.TouchArmorClass}");
+
+            caster.Stats.Bonuses.Set("cb7_bless", BonusTarget.AttackRoll, BonusType.Morale, 1, "Bless");
+            Assert(Melee() == melee0 + 1 && Ranged() == ranged0 + 1, "Bless's +1 morale bonus reaches the touch and the ray (PHB p.205)",
+                $"melee {Melee()}, ray {Ranged()}");
+            caster.ApplyConditionDirect(CombatConditionType.Shaken, 3, "cb7 test");
+            Assert(Melee() == melee0 - 1 && Ranged() == ranged0 - 1, "A shaken caster's touch and ray take -2 (DMG p.301; CMB-235)",
+                $"melee {Melee()}, ray {Ranged()}");
+            caster.ApplyConditionDirect(CombatConditionType.Prone, -1, "cb7 test");
+            Assert(Melee() == melee0 - 5 && Ranged() == ranged0 - 1, "A prone caster's melee touch takes -4, its ray does not (PHB p.151)",
+                $"melee {Melee()}, ray {Ranged()}");
+
+            SpellResult cast = SpellCaster.Cast(grasp, caster.Stats, target.Stats, null, false, false, caster, target);
+            Assert(cast.RequiredAttackRoll && cast.AttackTotal - cast.AttackRoll == melee0 - 5
+                && !string.IsNullOrEmpty(cast.AttackTermsNote) && cast.AttackTermsNote.Contains("typed bonuses +1")
+                && cast.AttackTermsNote.Contains("conditions -2") && cast.AttackTermsNote.Contains("prone -4"),
+                "SpellCaster.Cast rolls with the shared terms and names them", $"mod {cast.AttackTotal - cast.AttackRoll}, note '{cast.AttackTermsNote}'");
+
+            target.ApplyConditionDirect(CombatConditionType.Prone, -1, "cb7 test");
+            Assert(MeleeAc() == meleeAc0 - 4 && RangedAc() == rangedAc0 + 4,
+                "A prone target's touch AC is -4 against a melee touch and +4 against a ray (PHB p.151 Table 8-6)",
+                $"melee {MeleeAc()}, ray {RangedAc()}");
+
+            target.ApplyConditionDirect(CombatConditionType.Paralyzed, 3, "cb7 test");
+            Assert(target.IsHelplessForCoupDeGrace() && Melee() == melee0 - 1 && Ranged() == ranged0 - 1,
+                "A melee touch on a helpless target gets +4, a ray does not (DMG p.301; CMB-249)",
+                $"melee {Melee()}, ray {Ranged()}");
+        }
+        finally
+        {
+            DestroyController(caster);
+            DestroyController(target);
+        }
     }
 
     private static void TestBonusAppliesAgainstMetalArmor()

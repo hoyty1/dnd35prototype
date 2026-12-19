@@ -113,7 +113,8 @@ namespace DND35.AI.Valuation
                     odds.Supported = true;
                     odds.CanSucceed = true;
                     odds.HasTouchAttack = true;
-                    odds.TouchChance = TouchHitChance(TargetNumbers.TouchAttackModifier(self, target, stepBab), TargetNumbers.TouchArmorClass(self, target));
+                    odds.TouchChance = TouchHitChance(TargetNumbers.TouchAttackModifier(self, target, stepBab), TargetNumbers.TouchArmorClass(self, target))
+                        * TargetNumbers.TouchNotConcealedChance(self, target, false); // the concealment miss chance (combat basics step 7)
                     odds.CheckChance = CharacterController.EstimateOpposedCheckWinChance(self.GetTripAttackerCheckModifier(), TargetNumbers.TripResistModifier(target));
                     odds.CounterPossible = TargetNumbers.CanCounterTrip(self, target);
                     if (odds.CounterPossible)
@@ -124,7 +125,8 @@ namespace DND35.AI.Valuation
                     odds.Supported = true;
                     odds.HasTouchAttack = true;
                     odds.CanSucceed = !TargetNumbers.GrappleHoldFailsBySize(self, target);
-                    odds.TouchChance = TouchHitChance(TargetNumbers.TouchAttackModifier(self, target, stepBab), TargetNumbers.TouchArmorClass(self, target));
+                    odds.TouchChance = TouchHitChance(TargetNumbers.TouchAttackModifier(self, target, stepBab), TargetNumbers.TouchArmorClass(self, target))
+                        * TargetNumbers.TouchNotConcealedChance(self, target, false); // the concealment miss chance (combat basics step 7)
                     // The grapple check keeps the step's BAB but not a secondary natural attack's penalty (CMB-102): the
                     // penalty of the natural attack the step would give up, not the last one recorded.
                     int checkBab = GameManager.Instance != null
