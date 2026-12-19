@@ -521,8 +521,8 @@ namespace DND35.AI.Valuation
         /// <summary>
         /// Alter Self's worth (PHB p.197; batch 15 step 19, SPL-135, DC7) for the form the AI decider would take
         /// (AlterSelfRules.ChooseFormForAI against the nearest foe), over its rounds: the natural weapons' expected round
-        /// damage above the caster's present attack (only with no weapon in hand: the natural sequence runs only then,
-        /// CMB-195), plus the nearest foe's expected round damage the form's natural armor and size change prevent (less
+        /// damage above the caster's present attack (only with no weapon in hand; beside a held weapon the form's natural
+        /// attacks join the full attack, combat basics step 6, but this value does not count them yet, AI-109), plus the nearest foe's expected round damage the form's natural armor and size change prevent (less
         /// when the form lowers the caster's AC). Never below 0; 0 when the caster has no form or no foe is near.
         /// </summary>
         public static float AlterSelfValue(SpellData spell, CharacterController caster, List<CharacterController> allCombatants, out string reason)

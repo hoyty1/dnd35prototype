@@ -19,12 +19,14 @@ namespace Tests.AI
 /// grid of modifiers and ACs and on live creatures (a longsword, a longbow, a natural attack, an unarmed strike), and
 /// the old members, which now delegate, give the same values (reflection, TST-006).</item>
 /// <item>ExpectedRoundDamage sums the iterative steps (BAB +6: two steps), the natural attacks by count with the
-/// secondary penalty, and gives 0 without a creature.</item>
+/// secondary penalty, and gives 0 without a creature; a greataxe wielder adds its gore beside the weapon as a secondary
+/// attack (-5, half Strength) and no claw (combat basics step 6, CMB-077; MM p.311-312).</item>
 /// <item>AI-091: ExpectedHitAfterReduction takes a flat reduction off each roll of the hit's dice (1d6+3 never passes 10,
 /// 1d8+3 passes it only on an 8); with a subject, each hit is taken after the subject's immunity, damage reduction and
 /// resistance through TargetNumbers.HitAfterMitigation (the damage pipeline's own rules): a plain longsword keeps only its
 /// rolls above DR 10/silver, a silvered one passes it, a swarm's weapon immunity leaves nothing, DR 5/- comes off each
-/// roll, a claw passes DR 5/bludgeoning as the attack path's no-weapon fallback does (CMB-140, CMB-220);
+/// roll, a claw passes DR 5/slashing and not DR 5/bludgeoning, its own damage types as on the attack path (combat basics
+/// step 6, CMB-140; natural weapons still never count as magic or aligned, CMB-220);
 /// TurnOptionValue.AverageHitOn and SingleAttackDamage agree; no subject or nothing that applies gives the raw value.</item>
 /// </list>
 /// Play mode (CharacterController.Init, TST-009).
@@ -268,13 +270,26 @@ public static class AttackValueTests
             "got " + AttackValue.ExpectedRoundDamage(fighter, ac, wolf) + " expected " + expected);
         wolf.Stats.RemoveDamageReduction(5, DamageBypassTag.None);
 
-        // CMB-140 and CMB-220: the attack path gives a hit with no weapon bludgeoning and nothing else, not the natural
-        // weapon's own types; the estimate mirrors the attack path on purpose, so this pins that gap, not the rule.
-        wolf.Stats.AddDamageReduction(5, DamageBypassTag.Bludgeoning);
+        // CMB-140 (combat basics step 6): a natural attack deals its own damage types, as the attack path's packet does
+        // (MM p.312: a claw is piercing and slashing): it gets past DR 5/slashing and not DR 5/bludgeoning. Natural weapons
+        // still never count as magic or aligned (CMB-220).
         float clawRaw = AttackValue.ExpectedRoundDamage(beast, ac);
+        wolf.Stats.AddDamageReduction(5, DamageBypassTag.Slashing);
         Assert(clawRaw > 0f && AttackValue.ExpectedRoundDamage(beast, ac, wolf) == clawRaw,
-            "AI-091: a claw passes DR 5/bludgeoning as the attack path's bludgeoning fallback does (CMB-140, CMB-220)",
-            clawRaw + " / " + AttackValue.ExpectedRoundDamage(beast, ac, wolf));
+            "CMB-140: a claw passes DR 5/slashing (MM p.312: piercing and slashing)", clawRaw + " / " + AttackValue.ExpectedRoundDamage(beast, ac, wolf));
+        wolf.Stats.RemoveDamageReduction(5, DamageBypassTag.Slashing);
+        wolf.Stats.AddDamageReduction(5, DamageBypassTag.Bludgeoning);
+        float clawOnBludgeoning = AttackValue.ExpectedRoundDamage(beast, ac, wolf);
+        Assert(clawRaw > 0f && clawOnBludgeoning < clawRaw,
+            "CMB-140: a claw does not pass DR 5/bludgeoning (it is no longer the old bludgeoning fallback)", clawRaw + " / " + clawOnBludgeoning);
+        DamagePacket clawPacket = beast.BuildWeaponHitPacket(null, false, false, 5, "Claw",
+            beast.Stats.GetPrimaryNaturalAttack().GetPhysicalDamageTypes());
+        DamagePacket unarmedPacket = beast.BuildWeaponHitPacket(null, false, false, 5, "unarmed strike");
+        Assert(clawPacket.Types.Contains(DamageType.Piercing) && clawPacket.Types.Contains(DamageType.Slashing)
+               && !clawPacket.Types.Contains(DamageType.Bludgeoning)
+               && (clawPacket.AttackTags & DamageBypassTag.Bludgeoning) == 0
+               && unarmedPacket.Types.Count == 1 && unarmedPacket.Types.Contains(DamageType.Bludgeoning),
+            "CMB-140: the hit packet of a claw is piercing and slashing; an unarmed strike's stays bludgeoning (PHB p.121)");
         wolf.Stats.RemoveDamageReduction(5, DamageBypassTag.Bludgeoning);
     }
 
@@ -308,6 +323,28 @@ public static class AttackValueTests
         Assert(naturals.Count == 2 && Mathf.Approximately(natGot, natExpected),
             "a claw/claw/bite round counts each claw and the secondary bite at -5 (MM p.312)", "got " + natGot + " expected " + natExpected);
         Assert(AttackValue.ExpectedRoundDamage(null, ac) == 0f, "no creature deals no damage");
+
+        // CMB-077 (combat basics step 6): a greataxe wielder with a gore adds it to the round as a secondary attack at -5
+        // with half Strength (MM p.311-312: the minotaur's greataxe +9/+4 and gore +4); a claw needs a hand the two-handed
+        // greataxe leaves none of, so it adds nothing.
+        CharacterController horned = TestHelpers.CreateCharacter(name: "AV Horned", level: 6, str: 18, bab: 6);
+        made.Add(horned);
+#pragma warning disable CS0618 // the greataxe's string id
+        Equip(horned, ItemDatabase.CloneItem(ItemIDs.GREATAXE));
+#pragma warning restore CS0618
+        float axeOnly = AttackValue.ExpectedRoundDamage(horned, ac);
+        horned.Stats.NaturalAttacks.Add(new NaturalAttackDefinition { Name = "Claw", DamageDice = 4, DamageCount = 1, Count = 2, IsPrimary = true,
+            BonusDamageSource = DamageBonusSource.Strength });
+        float withClaws = AttackValue.ExpectedRoundDamage(horned, ac);
+        horned.Stats.NaturalAttacks.Add(new NaturalAttackDefinition { Name = "Gore", DamageDice = 8, DamageCount = 1, Count = 1, IsPrimary = true,
+            BonusDamageSource = DamageBonusSource.Strength });
+        float withGore = AttackValue.ExpectedRoundDamage(horned, ac);
+        int hornedMelee = horned.Stats.GetMeleeAttackBonus();
+        float goreHit = AttackValue.HitChance(hornedMelee - 5, ac) * AttackValue.AverageOfDice(1, 8, horned.Stats.STRMod / 2);
+        List<int> beside = horned.GetNaturalAttackIndicesBesideWeapon();
+        Assert(Mathf.Approximately(withClaws, axeOnly) && Mathf.Approximately(withGore, axeOnly + goreHit) && beside.Count == 1,
+            "CMB-077: the round adds the gore beside the greataxe (-5, half STR) and no claw (both hands on the greataxe)",
+            "axe " + axeOnly + " claws " + withClaws + " gore " + withGore + " expected " + (axeOnly + goreHit) + " beside " + beside.Count);
         Assert(AttackValue.ExpectedRoundDamage(fighter, 40) < AttackValue.ExpectedRoundDamage(fighter, 10),
             "a higher AC lowers the expected damage");
     }

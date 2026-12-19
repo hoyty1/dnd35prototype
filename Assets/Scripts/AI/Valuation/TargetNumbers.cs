@@ -117,16 +117,19 @@ namespace DND35.AI.Valuation
         /// (CharacterStats.IsDamageNegatedByImmunity, FlatMitigationAgainst: GetResistanceAgainst, PickDamageReduction; MM
         /// p.307, p.314), the reduction taken off each roll (AttackValue.ExpectedHitAfterReduction). Read true, so batch 17
         /// can gate what an observer knows of the subject's defenses. The raw average (AttackValue.AverageOfDice) without a
-        /// subject or when nothing of the subject's applies.
+        /// subject or when nothing of the subject's applies. With no weapon, <paramref name="natural"/> is the natural attack
+        /// whose own damage types the hit deals (NaturalAttackDefinition.GetPhysicalDamageTypes, MM p.312; combat basics step 6,
+        /// CMB-140); null for an unarmed strike (bludgeoning).
         /// </summary>
         public static float HitAfterMitigation(CharacterController attacker, CharacterController subject, int count, int sides,
-            int bonus, ItemData weapon, bool isRangedAttack)
+            int bonus, ItemData weapon, bool isRangedAttack, NaturalAttackDefinition natural = null)
         {
             float raw = AttackValue.AverageOfDice(count, sides, bonus);
             if (attacker == null || subject == null || subject.Stats == null || !subject.Stats.HasDamageMitigation)
                 return raw;
             DamagePacket packet = attacker.BuildWeaponHitPacket(weapon, isRangedAttack, nonlethal: false,
-                rawDamage: UnityEngine.Mathf.RoundToInt(raw), sourceName: "estimate");
+                rawDamage: UnityEngine.Mathf.RoundToInt(raw), sourceName: "estimate",
+                naturalDamageTypes: weapon == null && natural != null ? natural.GetPhysicalDamageTypes() : DamageBypassTag.None);
             if (subject.Stats.IsDamageNegatedByImmunity(packet))
                 return 0f;
             int reduction = subject.Stats.FlatMitigationAgainst(packet);

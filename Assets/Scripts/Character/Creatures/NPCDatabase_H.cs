@@ -322,7 +322,9 @@ public static partial class NPCDatabase
             },
             NaturalAttacks = new List<NaturalAttackDefinition>
             {
-                new NaturalAttackDefinition { Name = "Claw", DamageDice = 3, DamageCount = 1, Count = 2, BonusDamageSource = DamageBonusSource.Strength, Range = 1, IsPrimary = true }
+                // The harpy's claws are its feet's talons (MM p.151: its full attack is the club and both claws), so the club leaves
+                // them free (combat basics step 6, CMB-077).
+                new NaturalAttackDefinition { Name = "Claw", DamageDice = 3, DamageCount = 1, Count = 2, BonusDamageSource = DamageBonusSource.Strength, Range = 1, IsPrimary = true, UsesHand = false }
             },
             CreatureTags = new List<string> { "Monstrous Humanoid", "Darkvision60", "MM35" },
             Feats = new List<string> { "Dodge", "Flyby Attack", "Persuasive" },

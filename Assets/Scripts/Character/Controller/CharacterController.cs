@@ -1424,6 +1424,21 @@ public class CharacterController : MonoBehaviour
                 return false;
             }
         }
+        else if (kind == AttackStepKind.NaturalBesideWeapon)
+        {
+            // A natural attack beside a manufactured weapon is added to the weapon's attacks of a full attack (MM p.311;
+            // combat basics step 6, CMB-077): after a weapon step, one per natural attack the weapon leaves free.
+            if (ProgressiveAttackPool.MainHandStepsUsed == 0)
+            {
+                reason = "a natural attack beside a weapon follows the weapon's attacks of a full attack (delegated RAW reading 2026-12-19; MM p.311 makes the weapon primary)";
+                return false;
+            }
+            if (NextNaturalAttackBesideWeaponIndex() < 0)
+            {
+                reason = "no natural attack left beside the weapon this turn (MM p.311)";
+                return false;
+            }
+        }
         else if (kind == AttackStepKind.OffHand && IsUsingFlurryOfBlows)
         {
             // A flurry's attacks are its own steps, with unarmed strikes and monk weapons interchangeably; there is no
@@ -1616,6 +1631,185 @@ public class CharacterController : MonoBehaviour
 
     /// <summary>The step kind a maneuver that replaces an attack commits (see the rule above).</summary>
     public AttackStepKind GetManeuverSubstituteStepKind() => GetMeleeAttackStepKind();
+
+    // ----- Natural attacks beside a manufactured weapon (MM p.311-312; combat basics step 6, CMB-077) -----
+    // One rule for PCs and NPCs: a creature with natural attacks that fights with a manufactured melee weapon adds the
+    // natural attacks the weapon leaves free to a melee full attack, each as a secondary attack (-5 on the attack roll, -2
+    // with Multiattack, half the Strength bonus on damage) even when it is normally the primary one. The weapon's attacks
+    // come first (the iterative ladder, and the off hand's in a two-weapon attack); each natural attack is then one more
+    // AttackStepKind.NaturalBesideWeapon step of the same attack sequence (GameManager.RunAttackSequence), so the second
+    // attack of the turn still makes it a full attack (PHB p.143) and a creature limited to the attack action makes none.
+    // A natural attack made with a hand (a claw or a slam, NaturalAttackDefinition.UsesWeaponHand) needs a hand free of
+    // the weapon, a shield or a held item; a two-handed weapon takes both, and a creature with such an attack holds a
+    // one-handed weapon in one hand, not in both (R6 does not apply; the troglodyte's club and claw, MM p.246).
+    // The order (the weapon's steps first) is delegated RAW reading (2) of 2026-12-19; MM p.311 only makes the weapon primary.
+    // Not with a ranged weapon in hand, in a flurry of blows (PHB p.40: unarmed strikes and monk weapons only), an
+    // attack of opportunity, a charge or a held-charge touch (one attack each).
+
+    /// <summary>
+    /// Sequence indices (<see cref="CharacterStats.GetNaturalAttackAtSequenceIndex"/>) of the natural attacks this creature
+    /// can add beside the manufactured melee weapon it holds (see the rule above): every valid natural attack but an
+    /// "Unarmed Strike" entry, the ones made with a hand only while a hand is free (<see cref="FreeHandsBesideWeapon"/>),
+    /// in sequence order. Empty with no manufactured melee weapon in hand, without natural attacks or in a flurry.
+    /// Read true by the executor, the PC buttons and the AI's estimate (AttackValue.ExpectedRoundDamage).
+    /// </summary>
+    public List<int> GetNaturalAttackIndicesBesideWeapon()
+    {
+        var indices = new List<int>();
+        if (Stats == null || !Stats.HasNaturalAttacks || IsUsingFlurryOfBlows)
+            return indices;
+        ItemData main = GetEquippedMainWeapon();
+        if (main == null || !main.IsWeapon || main.WeaponCat != WeaponCategory.Melee)
+            return indices;
+
+        int freeHands = FreeHandsBesideWeapon(main);
+        int count = Stats.GetTotalNaturalAttackCount();
+        for (int i = 0; i < count; i++)
+        {
+            NaturalAttackDefinition natural = Stats.GetNaturalAttackAtSequenceIndex(i);
+            if (natural == null || natural.IsUnarmedStrike)
+                continue;
+            if (natural.UsesWeaponHand)
+            {
+                if (freeHands <= 0)
+                    continue;
+                freeHands--;
+            }
+            indices.Add(i);
+        }
+        return indices;
+    }
+
+    /// <summary>
+    /// The hands left free beside <paramref name="mainWeapon"/> for natural attacks made with a hand: none with a two-handed
+    /// weapon, else two less one for each hand slot holding something (the weapon, a shield, an off-hand weapon or another
+    /// item), and less one for a spiked gauntlet worn as the weapon in the Hands slot. An empty off hand beside a one-handed
+    /// weapon is free: a creature with such a natural attack does not take step 2's R6 grip
+    /// (<see cref="HoldsOneHandedWeaponInTwoHands"/>, <see cref="HasHandNaturalAttack"/>; MM p.246).
+    /// </summary>
+    private int FreeHandsBesideWeapon(ItemData mainWeapon)
+    {
+        if (mainWeapon == null)
+            return 2;
+        if (IsWeaponTwoHanded(mainWeapon) || mainWeapon.WeaponSize == WeaponSizeCategory.TwoHanded)
+            return 0;
+        Inventory inv = GetInventoryData();
+        if (inv == null)
+            return 1;
+        int used = 0;
+        if (inv.RightHandSlot != null) used++;
+        if (inv.LeftHandSlot != null) used++;
+        if (!ReferenceEquals(inv.RightHandSlot, mainWeapon) && !ReferenceEquals(inv.LeftHandSlot, mainWeapon))
+            used++;
+        return Mathf.Max(0, 2 - used);
+    }
+
+    /// <summary>The sequence index of the next natural attack beside the weapon not yet made this turn, or -1.</summary>
+    public int NextNaturalAttackBesideWeaponIndex()
+    {
+        List<int> indices = GetNaturalAttackIndicesBesideWeapon();
+        for (int i = 0; i < indices.Count; i++)
+            if (!ProgressiveAttackPool.IsNaturalAttackUsed(indices[i]))
+                return indices[i];
+        return -1;
+    }
+
+    /// <summary>
+    /// The base attack bonus a PC prompt shows for the next step when that step is a natural attack beside the weapon (the
+    /// weapon's steps spent, and the off hand's in a two-weapon turn, <paramref name="twoWeaponTurn"/>): the full BAB with
+    /// the secondary penalty (-5, -2 with Multiattack; MM p.312), as <see cref="ResolveNaturalAttackBesideWeaponStep"/>
+    /// rolls it. False when the next step is not one. Display only (the turn indicator and the attack prompt).
+    /// </summary>
+    public bool TryGetNextNaturalAttackBesideWeaponBab(bool twoWeaponTurn, out int bab)
+    {
+        bab = 0;
+        if (Stats == null || CanCommitAttack(AttackStepKind.MainHand, out _))
+            return false;
+        if (twoWeaponTurn && CanCommitAttack(AttackStepKind.OffHand, out _))
+            return false;
+        if (!CanCommitAttack(AttackStepKind.NaturalBesideWeapon, out _))
+            return false;
+        NaturalAttackDefinition natural = GetNaturalAttackBesideWeapon(NextNaturalAttackBesideWeaponIndex());
+        if (natural == null)
+            return false;
+        bab = Stats.BaseAttackBonus + Stats.GetNaturalAttackSequencePenalty(natural);
+        return true;
+    }
+
+    /// <summary>The natural attacks beside the weapon not yet made this turn (those a full attack would still add).</summary>
+    public int GetRemainingNaturalAttacksBesideWeapon()
+    {
+        List<int> indices = GetNaturalAttackIndicesBesideWeapon();
+        int left = 0;
+        for (int i = 0; i < indices.Count; i++)
+            if (!ProgressiveAttackPool.IsNaturalAttackUsed(indices[i]))
+                left++;
+        return left;
+    }
+
+    /// <summary>
+    /// The natural attack at <paramref name="sequenceIndex"/> as made beside a weapon: a secondary copy
+    /// (<see cref="NaturalAttackDefinition.AsSecondaryBesideWeapon"/>; MM p.311-312), or null.
+    /// </summary>
+    public NaturalAttackDefinition GetNaturalAttackBesideWeapon(int sequenceIndex)
+    {
+        NaturalAttackDefinition natural = Stats != null ? Stats.GetNaturalAttackAtSequenceIndex(sequenceIndex) : null;
+        return natural != null ? natural.AsSecondaryBesideWeapon() : null;
+    }
+
+    /// <summary>
+    /// Resolve one already-committed AttackStepKind.NaturalBesideWeapon step (see the rule above): the natural attack at
+    /// <paramref name="sequenceIndex"/> as a secondary attack at the full BAB with the secondary penalty (-5, -2 with
+    /// Multiattack; MM p.311-312), half the Strength bonus on damage, its own damage types against damage reduction
+    /// (CMB-140), its weapon-choice feats (Weapon Focus (gore)) and its on-hit effects (poison, Improved Grab's trigger
+    /// name). The natural attack is marked used for the turn, unless <paramref name="markUsed"/> is false (the Improved
+    /// Trip attack, which spends no step of the sequence). Null when nothing was resolved.
+    /// </summary>
+    public CombatResult ResolveNaturalAttackBesideWeaponStep(CharacterController target, int sequenceIndex, bool isFlanking,
+        int flankingBonus, string flankingPartnerName, RangeInfo rangeInfo, out string stepLabel, bool markUsed = true)
+    {
+        stepLabel = null;
+        if (target == null || target.Stats == null || Stats == null)
+            return null;
+        NaturalAttackDefinition natural = GetNaturalAttackBesideWeapon(sequenceIndex);
+        if (natural == null)
+            return null;
+        ItemData main = GetEquippedMainWeapon();
+
+        AttackBonusBreakdown atkBonus = BuildAttackBonus(target, null, false, rangeInfo, isFlanking, flankingBonus,
+            Stats.BaseAttackBonus, false, false, natural);
+        atkBonus.SequenceModifier = Stats.GetNaturalAttackSequencePenalty(natural);
+        atkBonus.SequenceLabel = "secondary natural attack beside a weapon";
+        atkBonus.AidAnotherBonus = ConsumeAidAnotherAttackBonus(target);
+        int aidAnotherTargetAcBonus = ConsumeAidAnotherAcBonus(target);
+        DamageModeAttackProfile damageMode = ResolveDamageModeAttackProfileCore(null, unarmedStrike: false);
+
+        int hpBefore = target.Stats.CurrentHP;
+        WeaponDamageBreakdown damage = BuildWeaponDamageBonus(null, isRanged: false, isOffHand: false, atkBonus.Feats, naturalAttack: natural);
+        Stats.GetScaledNaturalAttackDamage(natural, out int damageCount, out int damageDice);
+
+        CombatResult atk = PerformSingleAttackWithCrit(target, atkBonus.Total, isFlanking, flankingBonus, flankingPartnerName,
+            damageDice, damageCount, damage, atkBonus.CritThreatMin, atkBonus.CritMultiplier, null, aidAnotherTargetAcBonus,
+            damageMode.DealNonlethalDamage, damageMode.AttackPenalty, damageMode.PenaltySource);
+
+        atkBonus.ApplyToResult(atk, rangeInfo);
+        atk.AidAnotherTargetAcBonus = aidAnotherTargetAcBonus;
+        atk.FightingDefensivelyACBonus = target.IsFightingDefensively ? 2 : 0;
+        atk.WeaponName = string.IsNullOrWhiteSpace(natural.Name) ? "Natural attack" : natural.Name;
+        atk.BaseDamageDiceStr = $"{damageCount}d{damageDice}";
+        atk.DefenderHPBefore = hpBefore;
+        atk.DefenderHPAfter = target.Stats.CurrentHP;
+
+        // The definition itself, so the on-hit effects read the creature's own entry (its poison, its paralysis).
+        TryApplyNaturalAttackOnHitEffects(target, atk, Stats.GetNaturalAttackAtSequenceIndex(sequenceIndex));
+        if (markUsed)
+            ProgressiveAttackPool.MarkNaturalAttackUsed(sequenceIndex);
+        HasAttackedThisTurn = true;
+
+        string naturalLabel = string.IsNullOrWhiteSpace(natural.Name) ? "Natural" : natural.Name;
+        stepLabel = $"{naturalLabel} (Secondary {CharacterStats.FormatMod(atkBonus.LabelBonus)}, beside {(main != null ? main.Name : "the weapon")})";
+        return atk;
+    }
 
     /// <summary>
     /// Sunder is a melee attack with a slashing or bludgeoning weapon (PHB p.158). The one legality check
@@ -1971,14 +2165,26 @@ public class CharacterController : MonoBehaviour
     /// same sequence penalty (a secondary natural attack, two-weapon fighting, the off hand) and the same one-attack bonus
     /// (the charge's +2). What depends on the new target is the new target's: flanking (<paramref name="isFlanking"/>), its
     /// AC, concealment and the like (delegated RAW reading 2026-10-28, docs/systems/RULES_COVERAGE.md 4.1). It is an extra
-    /// attack: it uses no step of the attack ladder and no natural attack. Returns null when nothing was resolved.
+    /// attack: it uses no step of the attack ladder and no natural attack. A natural attack made beside a held weapon
+    /// (<paramref name="besideWeaponIndex"/>, its sequence index; combat basics step 6, CMB-195) repeats as the same
+    /// secondary natural attack (<see cref="ResolveNaturalAttackBesideWeaponStep"/>, not marked used). Returns null when
+    /// nothing was resolved.
     /// </summary>
     public CombatResult ResolveCleaveAttack(CharacterController target, CombatResult dropping, ItemData weapon,
-        NaturalAttackDefinition natural, bool isFlanking, int flankBonus, string partnerName, out string label)
+        NaturalAttackDefinition natural, bool isFlanking, int flankBonus, string partnerName, out string label,
+        int besideWeaponIndex = -1)
     {
         label = null;
         if (target == null || target.Stats == null || dropping == null || Stats == null)
             return null;
+
+        if (natural != null && besideWeaponIndex >= 0)
+        {
+            CombatResult beside = ResolveNaturalAttackBesideWeaponStep(target, besideWeaponIndex, isFlanking, flankBonus, partnerName,
+                null, out string besideLabel, markUsed: false);
+            label = besideLabel ?? natural.Name;
+            return beside;
+        }
 
         if (natural != null)
         {
@@ -2040,11 +2246,30 @@ public class CharacterController : MonoBehaviour
 
     /// <summary>
     /// The natural-sequence step a Cleave attack with <paramref name="natural"/> runs as, or -1 when it cannot be resolved:
-    /// the natural sequence runs only without a held weapon (FullAttack, as the natural steps of every path), so a creature
-    /// that holds a weapon cannot cleave with a natural attack yet (CMB-195).
+    /// the natural sequence runs only without a held weapon (FullAttack, as the natural steps of every path). A natural
+    /// attack that dropped a foe beside a held weapon cleaves through <see cref="NaturalAttackBesideWeaponIndexOf"/> instead.
     /// </summary>
     public int CleaveNaturalStepIndex(NaturalAttackDefinition natural)
         => natural != null && GetEquippedMainWeapon() == null ? NaturalSequenceIndexOf(natural) : -1;
+
+    /// <summary>
+    /// The sequence index of <paramref name="natural"/> among the natural attacks beside the held weapon
+    /// (<see cref="GetNaturalAttackIndicesBesideWeapon"/>; by reference or name), or -1. Read by the Cleave attack after a
+    /// natural attack beside a weapon dropped a foe (GameManager.RunPostAttackCleave; CMB-195).
+    /// </summary>
+    public int NaturalAttackBesideWeaponIndexOf(NaturalAttackDefinition natural)
+    {
+        if (natural == null || Stats == null)
+            return -1;
+        List<int> indices = GetNaturalAttackIndicesBesideWeapon();
+        for (int i = 0; i < indices.Count; i++)
+        {
+            NaturalAttackDefinition a = Stats.GetNaturalAttackAtSequenceIndex(indices[i]);
+            if (a == natural || (a != null && string.Equals(a.Name, natural.Name, StringComparison.OrdinalIgnoreCase)))
+                return indices[i];
+        }
+        return -1;
+    }
 
     /// <summary>The natural-sequence index of <paramref name="natural"/>'s first attack (FullAttack's step order), or -1.</summary>
     private int NaturalSequenceIndexOf(NaturalAttackDefinition natural)
@@ -2331,7 +2556,10 @@ public class CharacterController : MonoBehaviour
     /// the grip itself, so neither the 1-1/2 times Strength nor the doubled Power Attack applies (delegated RAW reading
     /// 2026-12-19, RULES_COVERAGE 4.1). In a turn the creature fights with two weapons (<paramref name="twoWeaponTurn"/>, or
     /// while a main-hand step of a two-weapon attack resolves) the off hand is busy with its own attacks, even a spiked
-    /// gauntlet's from the Hands slot, so the main weapon is in one hand (PHB p.160; CMB-312). Read by the shared attack and
+    /// gauntlet's from the Hands slot, so the main weapon is in one hand (PHB p.160; CMB-312). A creature with a natural
+    /// attack made with a hand (a claw or a slam, <see cref="HasHandNaturalAttack"/>) fights with the weapon in one hand and
+    /// that hand free for the natural attack, as the MM's stat blocks show (the troglodyte's club +1 and claw -1 and bite -1,
+    /// MM p.246; delegated RAW reading (3) of combat basics step 6, revised 2026-12-19). Read by the shared attack and
     /// damage builders and the AI's damage estimate.
     /// </summary>
     public bool HoldsOneHandedWeaponInTwoHands(ItemData weapon, bool twoWeaponTurn = false)
@@ -2344,6 +2572,8 @@ public class CharacterController : MonoBehaviour
             return false;
         if (IsRapier(weapon))
             return false;
+        if (HasHandNaturalAttack())
+            return false;
         Inventory inv = GetInventoryData();
         if (inv == null)
             return false;
@@ -2351,6 +2581,26 @@ public class CharacterController : MonoBehaviour
             return inv.LeftHandSlot == null;
         if (ReferenceEquals(inv.LeftHandSlot, weapon))
             return inv.RightHandSlot == null;
+        return false;
+    }
+
+    /// <summary>
+    /// True when this creature has a valid natural attack made with a hand (<see cref="NaturalAttackDefinition.UsesWeaponHand"/>:
+    /// a claw or a slam), not counting an "Unarmed Strike" entry. Such a creature keeps its off hand free for that attack
+    /// rather than gripping a one-handed weapon in both hands (<see cref="HoldsOneHandedWeaponInTwoHands"/>; MM p.246, the
+    /// troglodyte's club and claw; combat basics step 6). One rule for PCs and NPCs (an Alter Self form's claws included).
+    /// </summary>
+    public bool HasHandNaturalAttack()
+    {
+        if (Stats == null || !Stats.HasNaturalAttacks)
+            return false;
+        List<NaturalAttackDefinition> attacks = Stats.GetValidNaturalAttacks();
+        for (int i = 0; i < attacks.Count; i++)
+        {
+            NaturalAttackDefinition natural = attacks[i];
+            if (natural != null && !natural.IsUnarmedStrike && natural.UsesWeaponHand)
+                return true;
+        }
         return false;
     }
 
@@ -6740,6 +6990,8 @@ public class CharacterController : MonoBehaviour
         {
             d.StrengthBonus = Stats.GetNaturalAttackDamageBonus(naturalAttack);
             d.StrengthLabel = DescribeNaturalAttackStrength(naturalAttack.BonusDamageSource, Stats.STRMod);
+            // Its own damage types against damage reduction (MM p.312; combat basics step 6, CMB-140).
+            d.NaturalDamageTypes = naturalAttack.GetPhysicalDamageTypes();
         }
         else if (WeaponDisablesStrengthDamageBonuses(weapon))
         {
@@ -8544,22 +8796,22 @@ public class CharacterController : MonoBehaviour
     /// The damage packet of one weapon attack hit by this creature with <paramref name="weapon"/>: the weapon's damage
     /// types, what it counts as against damage reduction (<see cref="GetWeaponAttackBypassTags"/>, with the ranged tag only
     /// for a ranged attack: a shot or a throw, never a dagger or spear swung in melee, CMB-105) and
-    /// <paramref name="isRangedAttack"/> for ranged-only reduction. With no weapon (a
-    /// natural attack or the unarmed strike) the hit is bludgeoning and counts as nothing else; that is the attack path's
-    /// known gap, not the rule (CMB-140: a natural weapon's own damage types; CMB-220: natural weapons that count as magic
-    /// or aligned), and the AI's estimate mirrors it on purpose. The attack path (PerformSingleAttackWithCritCore) and the
-    /// AI's estimate of a hit after the target's immunity, resistance and reduction (TargetNumbers.HitAfterMitigation,
-    /// AI-091) build it here; the coup de grace (ResolveCoupDeGrace's packet) still builds its own copy, never with the
-    /// ranged tag. Pure.
+    /// <paramref name="isRangedAttack"/> for ranged-only reduction. With no weapon, a natural attack deals its own damage
+    /// types, <paramref name="naturalDamageTypes"/> (NaturalAttackDefinition.GetPhysicalDamageTypes, MM p.312: a claw
+    /// gets past DR 5/slashing, a gore does not get past DR 5/bludgeoning; MM p.307-308: any listed type overcomes it;
+    /// combat basics step 6, CMB-140), and an unarmed strike, or a natural attack with no physical type, is bludgeoning;
+    /// natural weapons never count as magic or aligned yet (CMB-220). The attack path (PerformSingleAttackWithCritCore)
+    /// and the AI's estimate of a hit after the target's immunity, resistance and reduction (TargetNumbers.HitAfterMitigation,
+    /// AI-091) build it here; the coup de grace (ResolveCoupDeGrace's packet) builds its own copy with the same types
+    /// (<see cref="WeaponHitDamageTypes"/>), never with the ranged tag. Pure.
     /// </summary>
-    public DamagePacket BuildWeaponHitPacket(ItemData weapon, bool isRangedAttack, bool nonlethal, int rawDamage, string sourceName)
+    public DamagePacket BuildWeaponHitPacket(ItemData weapon, bool isRangedAttack, bool nonlethal, int rawDamage, string sourceName,
+        DamageBypassTag naturalDamageTypes = DamageBypassTag.None)
     {
-        var damageTypes = weapon != null
-            ? weapon.GetDamageTypes()
-            : new System.Collections.Generic.HashSet<DamageType> { DamageType.Bludgeoning };
+        var damageTypes = WeaponHitDamageTypes(weapon, naturalDamageTypes);
 
         // The attack's own mode, not the weapon's range increment (CMB-105, combat basics step 2).
-        DamageBypassTag attackTags = GetWeaponAttackBypassTags(weapon, isRangedAttack);
+        DamageBypassTag attackTags = GetWeaponAttackBypassTags(weapon, isRangedAttack, naturalDamageTypes);
 
         return new DamagePacket
         {
@@ -8578,9 +8830,10 @@ public class CharacterController : MonoBehaviour
     /// attack is ranged (<paramref name="isRangedAttack"/>, the attack's mode; ItemData.GetBypassTags never adds it, CMB-105),
     /// the enchantment tags (holy counts as good, unholy as evil, ...) and Magic Stone on a sling (PHB p.251).
     /// </summary>
-    private DamageBypassTag GetWeaponAttackBypassTags(ItemData weapon, bool isRangedAttack)
+    private DamageBypassTag GetWeaponAttackBypassTags(ItemData weapon, bool isRangedAttack,
+        DamageBypassTag naturalDamageTypes = DamageBypassTag.None)
     {
-        DamageBypassTag attackTags = weapon != null ? weapon.GetBypassTags() : DamageBypassTag.Bludgeoning;
+        DamageBypassTag attackTags = weapon != null ? weapon.GetBypassTags() : NaturalOrUnarmedTypeTags(naturalDamageTypes);
         if (isRangedAttack)
             attackTags |= DamageBypassTag.Ranged;
 
@@ -8594,6 +8847,33 @@ public class CharacterController : MonoBehaviour
             attackTags |= DamageBypassTag.Magic;
 
         return attackTags;
+    }
+
+    /// <summary>
+    /// The physical type tags of a hit with no weapon: a natural attack's own (<paramref name="naturalDamageTypes"/>, MM
+    /// p.312; CMB-140), else bludgeoning (an unarmed strike, PHB p.121).
+    /// </summary>
+    private static DamageBypassTag NaturalOrUnarmedTypeTags(DamageBypassTag naturalDamageTypes)
+    {
+        DamageBypassTag physical = naturalDamageTypes & (DamageBypassTag.Bludgeoning | DamageBypassTag.Piercing | DamageBypassTag.Slashing);
+        return physical != DamageBypassTag.None ? physical : DamageBypassTag.Bludgeoning;
+    }
+
+    /// <summary>
+    /// The damage types of a hit with <paramref name="weapon"/>: the weapon's, or with no weapon the natural attack's own
+    /// physical types (<see cref="NaturalOrUnarmedTypeTags"/>; CMB-140). Read by the hit packet and the coup de grace.
+    /// </summary>
+    public static HashSet<DamageType> WeaponHitDamageTypes(ItemData weapon, DamageBypassTag naturalDamageTypes = DamageBypassTag.None)
+    {
+        if (weapon != null)
+            return weapon.GetDamageTypes();
+
+        DamageBypassTag tags = NaturalOrUnarmedTypeTags(naturalDamageTypes);
+        var types = new HashSet<DamageType>();
+        if ((tags & DamageBypassTag.Bludgeoning) != 0) types.Add(DamageType.Bludgeoning);
+        if ((tags & DamageBypassTag.Piercing) != 0) types.Add(DamageType.Piercing);
+        if ((tags & DamageBypassTag.Slashing) != 0) types.Add(DamageType.Slashing);
+        return types;
     }
 
     private static void AppendSpecialAttackNotes(CombatResult result, List<string> notes)
@@ -9403,8 +9683,9 @@ public class CharacterController : MonoBehaviour
             result.RawTotalDamage = rawTotalDamage;
 
             // Build damage packet for DR/resistance/immunity resolution (the AI's estimate builds the same one, AI-091)
+            // With no weapon a natural attack deals its own damage types (damageBonus.NaturalDamageTypes, CMB-140).
             DamagePacket packet = BuildWeaponHitPacket(weapon, result.IsRangedAttack, dealNonlethalDamage, rawTotalDamage,
-                string.IsNullOrEmpty(result.WeaponName) ? "attack" : result.WeaponName);
+                string.IsNullOrEmpty(result.WeaponName) ? "attack" : result.WeaponName, damageBonus.NaturalDamageTypes);
             var damageTypes = packet.Types;
 
             DamageResolutionResult mitigation = target.Stats.ApplyIncomingDamage(rawTotalDamage, packet);
@@ -14513,6 +14794,11 @@ public class CharacterController : MonoBehaviour
         MainWeapon,
         /// <summary>The off-hand weapon (a left-hand weapon, a shield bash or a spiked gauntlet), when the main weapon cannot attack.</summary>
         OffHandWeapon,
+        /// <summary>
+        /// A natural attack the held weapon leaves free (MM p.311; combat basics step 6, CMB-077), in its natural reach, when
+        /// neither held weapon can attack: a secondary natural attack, before an unarmed strike.
+        /// </summary>
+        NaturalBesideWeapon,
         /// <summary>An unarmed strike: the attacker holds no weapon, or none it holds can attack the opponent.</summary>
         UnarmedStrike
     }
@@ -14524,8 +14810,10 @@ public class CharacterController : MonoBehaviour
     /// attacks uses the natural attack the trip gave up, in its natural reach. Otherwise the main weapon when it can
     /// attack the opponent (a melee weapon that reaches it and can be used now); else another weapon this creature has
     /// that reaches it: the off-hand weapon (<see cref="GetOffHandAttackWeapon"/>), then an unarmed strike in natural
-    /// reach. A natural attack beside a held weapon is not modelled (CMB-077) and the game has no armor spikes, so
-    /// those are never chosen. A worn spiked gauntlet is chosen only as the off-hand weapon, so not while this creature
+    /// reach. Before the unarmed strike, a natural attack the held weapon leaves free (MM p.311) that reaches the opponent,
+    /// made as a secondary natural attack (delegated RAW reading 2026-12-19, combat basics step 6, CMB-077: a creature that
+    /// fights with a weapon and natural weapons attacks with the natural weapon it has, as a natural-attack creature does);
+    /// the game has no armor spikes, so those are never chosen. A worn spiked gauntlet is chosen only as the off-hand weapon, so not while this creature
     /// two-hands its main weapon (<see cref="GetOffHandAttackWeapon"/> offers no off-hand weapon then); that case falls
     /// to the unarmed strike. When nothing reaches, no attack is made. A conscious tripper at 0 HP or below (disabled,
     /// or Diehard) still makes the attack: the feat grants it at once as part of the trip, as the counter-trip is
@@ -14572,11 +14860,26 @@ public class CharacterController : MonoBehaviour
             }
         }
 
+        if (main != null && NaturalAttackBesideWeaponForImprovedTrip(target) >= 0)
+            return ImprovedTripAttackSource.NaturalBesideWeapon;
+
         if (IsTargetInUnarmedReach(target) && CanAttackWithWeapon(null, out _))
             return ImprovedTripAttackSource.UnarmedStrike;
 
         note = $"Improved Trip: {selfName} has no weapon that can attack {target.Stats.CharacterName}, so no follow-up attack.";
         return ImprovedTripAttackSource.None;
+    }
+
+    /// <summary>
+    /// The sequence index of the first natural attack beside the held weapon (<see cref="GetNaturalAttackIndicesBesideWeapon"/>)
+    /// that can attack <paramref name="target"/> now (natural reach, legal while grappled), used this turn or not, or -1.
+    /// </summary>
+    private int NaturalAttackBesideWeaponForImprovedTrip(CharacterController target)
+    {
+        if (target == null || !IsTargetInUnarmedReach(target) || !CanAttackWithWeapon(null, out _))
+            return -1;
+        List<int> indices = GetNaturalAttackIndicesBesideWeapon();
+        return indices.Count > 0 ? indices[0] : -1;
     }
 
     /// <summary>A held melee weapon that reaches <paramref name="target"/> and can be used now (loaded, legal while grappled).</summary>
@@ -14687,8 +14990,8 @@ public class CharacterController : MonoBehaviour
     /// melee reactions (and after the target's AoO when the attack is an unarmed strike that provokes, PHB p.139), so
     /// a tripper those dropped makes no attack. The weapon is <see cref="SelectImprovedTripAttack"/>'s choice (owner
     /// ruling 2026-10-08, CMB-136): the main weapon when it can attack the tripped opponent, else the off-hand weapon
-    /// (made as an off-hand attack, so a shield bash drops the shield's AC bonus, PHB p.125), else an unarmed strike,
-    /// else none. A weapon or unarmed attack is one Attack at the recorded bonus (the bonus of
+    /// (made as an off-hand attack, so a shield bash drops the shield's AC bonus, PHB p.125), else a natural attack the
+    /// weapon leaves free (a secondary natural attack; CMB-077), else an unarmed strike, else none. A weapon or unarmed attack is one Attack at the recorded bonus (the bonus of
     /// the attack the trip replaced) with that weapon's own modifiers; a natural step is the natural attack the trip
     /// gave up, at its own bonus. After a free trip the attack that hit is made again: the same natural attack, or a
     /// weapon attack at that hit's BAB. The attack spends no step of the attack sequence. The attack goes in
@@ -14734,6 +15037,17 @@ public class CharacterController : MonoBehaviour
                     ? naturalAttack.AttackLabels[0]
                     : "Natural attack";
             }
+        }
+        else if (source == ImprovedTripAttackSource.NaturalBesideWeapon)
+        {
+            // A natural attack the weapon leaves free (CMB-077): its own secondary bonus; it spends no step of the sequence.
+            int besideIndex = NaturalAttackBesideWeaponForImprovedTrip(target);
+            if (besideIndex < 0)
+                return;
+            attack = ResolveNaturalAttackBesideWeaponStep(target, besideIndex, isFlanking, flankBonus, partnerName, null,
+                out string besideLabel, markUsed: false);
+            ItemData heldMain = GetEquippedMainWeapon();
+            label = heldMain != null ? $"{besideLabel}; {heldMain.Name} cannot attack {target.Stats.CharacterName}" : besideLabel;
         }
         else
         {
@@ -16225,11 +16539,10 @@ public class CharacterController : MonoBehaviour
             ref rawCriticalDamage, cdgNotes);
         weaponDamage += specificDelta;
 
-        var damageTypes = weapon != null
-            ? weapon.GetDamageTypes()
-            : new HashSet<DamageType> { DamageType.Bludgeoning };
+        // A natural attack's own damage types (MM p.312; CMB-140), an unarmed strike bludgeoning.
+        var damageTypes = WeaponHitDamageTypes(weapon, cdgDamage.NaturalDamageTypes);
 
-        DamageBypassTag attackTags = GetWeaponAttackBypassTags(weapon, isRangedAttack: cdgRanged);
+        DamageBypassTag attackTags = GetWeaponAttackBypassTags(weapon, isRangedAttack: cdgRanged, cdgDamage.NaturalDamageTypes);
 
         var packet = new DamagePacket
         {

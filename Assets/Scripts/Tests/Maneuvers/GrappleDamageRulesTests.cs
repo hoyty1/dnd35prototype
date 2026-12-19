@@ -5081,9 +5081,15 @@ public static class GrappleDamageRulesTests
             mixed.IsControllable = false;
             mixed.GridPosition = new Vector2Int(22, 14);
             FullAttackResult mixedSequence = RunNpcMeleeSequence(gm, mixed, target, null, out _);
-            Assert(mixedSequence.Attacks.Count == 2 && mixedSequence.Attacks.TrueForAll(a => a.WeaponName != "Bite" && a.WeaponName != "Claw")
-                && mixedSequence.Attacks[1].BreakdownBAB == 4,
-                "NPC with a weapon and natural attacks, hasted, BAB +4: one weapon attack plus the Haste weapon attack at +4, no natural attack");
+            // Combat basics step 6 (CMB-077; MM p.311): after the weapon's steps, the natural attacks the weapon leaves free as
+            // secondary attacks: a creature with claws holds the longsword in one hand (R6 does not apply; the troglodyte's club
+            // and claw, MM p.246), so the bite and one claw from the empty hand.
+            Assert(mixedSequence.Attacks.Count == 4 && mixedSequence.Attacks[0].WeaponName != "Bite" && mixedSequence.Attacks[1].WeaponName != "Bite"
+                && mixedSequence.Attacks[1].BreakdownBAB == 4 && mixedSequence.Attacks[2].WeaponName == "Bite"
+                && mixedSequence.Attacks[3].WeaponName == "Claw"
+                && mixedSequence.AttackLabels[2].Contains("beside") && mixedSequence.AttackLabels[3].Contains("beside")
+                && !mixed.HoldsOneHandedWeaponInTwoHands(mixed.GetEquippedMainWeapon()),
+                "NPC with a weapon and natural attacks, hasted, BAB +4: one weapon attack plus the Haste weapon attack at +4, then the bite and one claw beside the one-handed longsword (MM p.246, p.311; CMB-077)");
 
             // A trip replaces the Haste step: the evaluation is offered before every step and trips at the 4th.
             ScenarioHooks.RollFilter = (sides, ctx, natural) => ctx == "Trip touch attack" ? 1 : natural;

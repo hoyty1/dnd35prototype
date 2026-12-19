@@ -123,7 +123,9 @@ public static partial class NPCDatabase
             ImprovedGrabTriggerAttackName = "Claw",
             NaturalAttacks = new List<NaturalAttackDefinition>
             {
-                new NaturalAttackDefinition { Name = "Claw", DamageDice = 4, DamageCount = 1, Count = 2, BonusDamageSource = DamageBonusSource.Strength, Range = 1, IsPrimary = true },
+                // The xill's second pair of arms (MM p.259: 2 short swords and 2 claws), so the swords leave them free (combat
+                // basics step 6, CMB-077).
+                new NaturalAttackDefinition { Name = "Claw", DamageDice = 4, DamageCount = 1, Count = 2, BonusDamageSource = DamageBonusSource.Strength, Range = 1, IsPrimary = true, UsesHand = false },
                 new NaturalAttackDefinition { Name = "Bite", DamageDice = 3, DamageCount = 1, Count = 1, BonusDamageSource = DamageBonusSource.StrengthHalf, Range = 1, IsPrimary = false }
             },
             CreatureTags = new List<string> { "Outsider", "Extraplanar", "Darkvision60", "MM35" },

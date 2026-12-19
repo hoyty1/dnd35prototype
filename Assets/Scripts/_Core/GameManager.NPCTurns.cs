@@ -650,6 +650,12 @@ public partial class GameManager
         AttackIntent probe = intent != null ? intent.CloneForStep() : null;
         if (probe != null)
             probe.Weapon = weapon;
+        // A natural attack beside the weapon (MM p.311; CMB-077): the step's own intent, no weapon and the natural reach.
+        if (probe != null && kind == AttackStepKind.NaturalBesideWeapon)
+        {
+            probe.Weapon = null;
+            probe.Hand = kind;
+        }
         // The attack guard's target test (batch 13 step 5, D1; AiAttackGuard.CheckTarget): the shared direct-attack legality
         // (sphere, hold bar, a known failed ward) with the reach or range of this step's mode, and the executor's own stage-3
         // reach test (IsTargetInStepRange), so the chooser never keeps or picks a target the sequence then refuses. The

@@ -280,6 +280,28 @@ public partial class GameManager
     }
 
     /// <summary>
+    /// The targets of a natural attack beside the weapon (combat basics step 6): every enemy in the attacker's natural reach
+    /// that passes the direct-attack gate, whatever the weapon's reach (a reach weapon's wielder bites the adjacent foe the
+    /// longspear cannot reach), as the AI's step chooser probes it (ChooseNextAttackStepForAI, IsTargetInStepRange).
+    /// </summary>
+    private List<CharacterController> GetValidNaturalBesideWeaponTargets(CharacterController attacker)
+    {
+        var valid = new List<CharacterController>();
+        if (attacker == null)
+            return valid;
+        foreach (CharacterController candidate in GetAllCharacters())
+        {
+            if (candidate == null || candidate == attacker || candidate.Stats == null || candidate.Stats.IsDead)
+                continue;
+            if (!TeamUtility.IsEnemy(attacker, candidate))
+                continue;
+            if (attacker.IsTargetInUnarmedReach(candidate) && IsDirectlyAttackableNoReach(attacker, candidate))
+                valid.Add(candidate);
+        }
+        return valid;
+    }
+
+    /// <summary>
     /// The direct-attack gate without its reach test (the caller runs its own for the attack mode): the hold bar, the
     /// Resilient Sphere and a known failed ward save (AttackLegality.Check; batch 12 step 12). Never rolls.
     /// </summary>
@@ -363,7 +385,14 @@ public partial class GameManager
         return false;
     }
 
-    private IEnumerator WaitForFullAttackRetargetSelection(CharacterController attacker, int remainingAttacks)
+    /// <summary>
+    /// The targets a full attack's retarget click may pick when the next step has its own reach (a natural attack beside the
+    /// weapon, combat basics step 6), or null for the weapon's targets (ShowAttackTargets' highlight).
+    /// </summary>
+    private List<CharacterController> _retargetStepTargets;
+
+    private IEnumerator WaitForFullAttackRetargetSelection(CharacterController attacker, int remainingAttacks,
+        List<CharacterController> stepTargets = null)
     {
         bool rangedMode = attacker != null && attacker.IsEquippedWeaponRanged();
         string modeLabel = rangedMode ? "ranged" : "melee";
@@ -373,14 +402,50 @@ public partial class GameManager
         _selectedRangedRetarget = null;
 
         CurrentSubPhase = PlayerSubPhase.SelectingAttackTarget;
-        ShowAttackTargets(attacker);
+        _retargetStepTargets = stepTargets;
+        if (stepTargets == null)
+            ShowAttackTargets(attacker);
+        else
+        {
+            // Only the step's own targets (natural reach), so the highlight and the accepted click match the executor's stage 3
+            // (not ShowAttackTargets, which reads the weapon's reach).
+            Grid.ClearAllHighlights();
+            _highlightedCells.Clear();
+            CombatUI?.SetActionButtonsVisible(false);
+            foreach (CharacterController t in stepTargets)
+            {
+                if (t == null)
+                    continue;
+                foreach (Vector2Int square in t.GetOccupiedSquares())
+                {
+                    SquareCell cell = Grid.GetCell(square);
+                    if (cell == null || _highlightedCells.Contains(cell))
+                        continue;
+                    cell.SetHighlight(HighlightType.AttackRange);
+                    _highlightedCells.Add(cell);
+                }
+            }
+            HighlightCharacterFootprint(attacker, HighlightType.Selected);
+        }
         CombatUI?.ShowCombatLog(CombatLogHelper.Info("🎯", $"Select a new {modeLabel} target for {remainingAttacks} remaining attack(s), or right-click/ESC to cancel."));
         CombatUI?.SetTurnIndicator($"TARGET SWITCH: Select {modeLabel} target ({remainingAttacks} attack(s) remain) | Right-click/ESC to cancel");
 
         while (_isAwaitingRangedRetargetSelection)
             yield return null;
 
+        _retargetStepTargets = null;
         CurrentSubPhase = PlayerSubPhase.Animating;
+    }
+
+    /// <summary>The step target (<see cref="_retargetStepTargets"/>) standing in <paramref name="cell"/>, or null.</summary>
+    private CharacterController GetRetargetStepTargetInCell(SquareCell cell)
+    {
+        if (cell == null || _retargetStepTargets == null)
+            return null;
+        foreach (CharacterController t in _retargetStepTargets)
+            if (t != null && t.Stats != null && !t.Stats.IsDead && t.GetOccupiedSquares().Contains(cell.Coords))
+                return t;
+        return null;
     }
 
     private void ShowFullAttackFiveFootStepOptions(CharacterController pc)
@@ -1344,7 +1409,8 @@ public partial class GameManager
         // ===== NORMAL ATTACK MODE =====
         if (_isAwaitingRangedRetargetSelection)
         {
-            CharacterController retarget = GetAttackTargetInCell(pc, cell); // as highlighted (CMB-131)
+            // As highlighted (CMB-131); a natural step beside the weapon, its own natural-reach targets (combat basics step 6).
+            CharacterController retarget = _retargetStepTargets != null ? GetRetargetStepTargetInCell(cell) : GetAttackTargetInCell(pc, cell);
             Legality retargetLegality = retarget != null
                 ? AttackLegality.Check(pc, retarget, DirectAttackKind.Weapon, null, AttackLegalityChecks.Sphere | AttackLegalityChecks.HoldBar | AttackLegalityChecks.Ward | AttackLegalityChecks.Charm)
                 : Legality.Allowed();
@@ -2234,6 +2300,12 @@ public partial class GameManager
             budget += attacker.GetOffHandAttackCount();
             left += Mathf.Max(0, attacker.GetOffHandAttackCount() - attacker.ProgressiveAttackPool.OffHandStepsUsed);
         }
+        // The natural attacks beside the weapon (MM p.311; CMB-077).
+        if (!rangedMode)
+        {
+            budget += attacker.GetNaturalAttackIndicesBesideWeapon().Count;
+            left += attacker.GetRemainingNaturalAttacksBesideWeapon();
+        }
         if (outcome.AttacksMade == 0 && !string.IsNullOrEmpty(outcome.StopReason) && !outcome.AttackerOutOfFight && !outcome.StartedGrapple)
             CombatUI?.ShowCombatLog(CombatLogHelper.Info("↩", $"{attacker.Stats.CharacterName} makes no attack ({outcome.StopReason})."));
         else if (outcome.StartedGrapple && left > 0)
@@ -2316,10 +2388,12 @@ public partial class GameManager
             yield break;
         }
 
+        // A natural attack beside the weapon reaches as far as the natural reach (MM p.311; CMB-077): the step's own test.
+        bool naturalBesideStep = !rangedMode && NextStepKind(req, attacker, false) == AttackStepKind.NaturalBesideWeapon;
         bool needsRetarget = currentTarget == null
             || currentTarget.Stats == null
             || currentTarget.Stats.IsDead
-            || !IsTargetInCurrentWeaponRange(attacker, currentTarget, intent)
+            || (naturalBesideStep ? !attacker.IsTargetInUnarmedReach(currentTarget) : !IsTargetInCurrentWeaponRange(attacker, currentTarget, intent))
             // A creature holding with one body part attacks only other opponents (MM p.310, CMB-163); nothing passes a
             // Resilient Sphere (CMB-092); a failed ward save bars the target (D6): the shared gate.
             || !IsDirectlyAttackableNoReach(attacker, currentTarget);
@@ -2335,7 +2409,10 @@ public partial class GameManager
                     : $"{currentTarget.Stats.CharacterName} is no longer in {modeLabel} reach."));
             }
 
-            List<CharacterController> validTargets = GetValidTargetsForCurrentWeapon(attacker, intent);
+            // A natural step's targets are those in natural reach, not the weapon's (a longspear's wielder bites the adjacent foe).
+            List<CharacterController> validTargets = naturalBesideStep
+                ? GetValidNaturalBesideWeaponTargets(attacker)
+                : GetValidTargetsForCurrentWeapon(attacker, intent);
 
             if (validTargets.Count == 0 && CanTakeFiveFootStep(attacker))
             {
@@ -2353,7 +2430,9 @@ public partial class GameManager
                     yield break;
                 }
 
-                validTargets = GetValidTargetsForCurrentWeapon(attacker, intent);
+                validTargets = naturalBesideStep
+                    ? GetValidNaturalBesideWeaponTargets(attacker)
+                    : GetValidTargetsForCurrentWeapon(attacker, intent);
             }
 
             if (validTargets.Count == 0)
@@ -2363,7 +2442,8 @@ public partial class GameManager
                 yield break;
             }
 
-            yield return StartCoroutine(WaitForFullAttackRetargetSelection(attacker, remaining));
+            // A natural step highlights and accepts only its own targets (natural reach).
+            yield return StartCoroutine(WaitForFullAttackRetargetSelection(attacker, remaining, naturalBesideStep ? validTargets : null));
 
             if (_rangedRetargetSelectionCancelled || _selectedRangedRetarget == null)
             {

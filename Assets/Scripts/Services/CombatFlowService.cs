@@ -443,6 +443,11 @@ public class CombatFlowService : MonoBehaviour
                 string naturalLabel = !string.IsNullOrEmpty(step.Label) ? step.Label : "Natural attack";
                 modeLog = $"↻ Attack #{attackNumber}/{_gameManager.Combat_GetTotalAttackBudget()} (Melee{strengthPenaltySuffix}) {naturalLabel}";
             }
+            else if (step.Kind == AttackStepKind.NaturalBesideWeapon)
+            {
+                // A natural attack beside the weapon (MM p.311; CMB-077): its own label, no iterative number.
+                modeLog = $"↻ Natural attack beside the weapon (Melee{strengthPenaltySuffix}) {step.Label}";
+            }
             else
             {
                 string modeLabel = step.IsRanged
@@ -536,6 +541,10 @@ public class CombatFlowService : MonoBehaviour
             {
                 nextBab += _gameManager.Combat_GetMainHandPenalty();
             }
+            // The next step is a natural attack beside the weapon (MM p.311-312; combat basics step 6): its own BAB.
+            if (attackType == GameManager.AttackType.Melee
+                && attacker.TryGetNextNaturalAttackBesideWeaponBab(_gameManager.Combat_IsDualWielding(), out int naturalBesideBab))
+                nextBab = naturalBesideBab;
 
             _gameManager.Combat_SetCurrentAttackBAB(nextBab);
         }

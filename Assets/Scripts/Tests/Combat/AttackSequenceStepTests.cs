@@ -50,6 +50,7 @@ public static class AttackSequenceStepTests
         TestDefensiveRoundKeptAfterWardLostStep(gm);
         TestTwoWeaponStepsAndOffHandCap(gm);
         TestProneShooterRule(gm);
+        TestNaturalAttacksBesideWeapon(gm);
 
         Debug.Log($"========== ATTACK SEQUENCE STEP TESTS: {_passed} passed, {_failed} failed ==========");
     }
@@ -514,6 +515,105 @@ public static class AttackSequenceStepTests
         finally
         {
             Cleanup(archer, crossbowman, target);
+        }
+    }
+
+    /// <summary>
+    /// Combat basics step 6 (CMB-077; MM p.311-312): a BAB +6 creature with a greataxe, a gore and two claws makes its two
+    /// greataxe steps (+6, +1), then the gore as a secondary attack (full BAB, -5) beside the weapon; the claws need a hand
+    /// the two-handed greataxe leaves none of. A short sword with the off hand empty leaves one hand: one claw and the bite;
+    /// so does a club, which a creature with claws holds in one hand (1x Strength; the troglodyte, MM p.246). A Cleave
+    /// attack after the gore repeats it at the same bonus (CMB-195). A longsword and a shield leave none. A creature that has spent its move action makes one weapon attack and no natural
+    /// attack (the second attack would make it a full attack, PHB p.143).
+    /// </summary>
+    private static void TestNaturalAttacksBesideWeapon(GameManager gm)
+    {
+        CharacterController minotaur = null, target = null, swordsman = null, shielded = null, moved = null, clubber = null;
+        try
+        {
+            minotaur = CreateCombatant("SeqBesideAxe", 6, Vector2Int.zero, ItemID.WeaponGreataxe);
+            minotaur.Stats.NaturalAttacks.Add(new NaturalAttackDefinition { Name = "Claw", DamageDice = 4, DamageCount = 1, Count = 2, IsPrimary = true, BonusDamageSource = DamageBonusSource.Strength });
+            minotaur.Stats.NaturalAttacks.Add(new NaturalAttackDefinition { Name = "Gore", DamageDice = 8, DamageCount = 1, Count = 1, IsPrimary = true, BonusDamageSource = DamageBonusSource.Strength });
+            target = CreateCombatant("SeqBesideTarget", 4, Vector2Int.right, null);
+            target.Stats.CurrentHP = 500;
+            List<int> beside = minotaur.GetNaturalAttackIndicesBesideWeapon();
+            Assert(beside.Count == 1 && beside[0] == 2, "A greataxe leaves the gore (index 2) and no claw (CMB-077)", string.Join(",", beside));
+            AttackSequenceRequest req = AttackSequenceRequest.ForAI(gm, minotaur, target, null, null);
+            req.CallerCanWait = false;
+            var o = new AttackSequenceOutcome();
+            gm.RunAttackSequenceSync(req, o);
+            string labels = string.Join(" | ", o.Aggregate.AttackLabels);
+            bool gore = o.AttacksMade == 3 && o.Aggregate.Attacks.Count == 3
+                && o.Aggregate.Attacks[0].BreakdownBAB == 6 && o.Aggregate.Attacks[1].BreakdownBAB == 1
+                && o.Aggregate.Attacks[2].WeaponName == "Gore" && o.Aggregate.Attacks[2].BreakdownBAB == 6
+                && o.Aggregate.AttackLabels[2].Contains("Secondary") && o.Aggregate.AttackLabels[2].Contains("beside");
+            Assert(gore, "The full attack: greataxe +6, greataxe +1, then the gore as a secondary attack beside it (MM p.311)", labels);
+            int axeMod = o.Aggregate.Attacks.Count > 0 ? o.Aggregate.Attacks[0].TotalRoll - o.Aggregate.Attacks[0].DieRoll : 0;
+            int goreMod = o.Aggregate.Attacks.Count > 2 ? o.Aggregate.Attacks[2].TotalRoll - o.Aggregate.Attacks[2].DieRoll : 0;
+            Assert(o.Aggregate.Attacks.Count > 2 && goreMod == axeMod - 5,
+                "The gore is at the greataxe's first-step modifier -5 (full BAB, secondary; MM p.312)", "axe " + axeMod + " gore " + goreMod);
+            Assert(minotaur.ProgressiveAttackPool.IsNaturalAttackUsed(2) && minotaur.ProgressiveAttackPool.MainHandStepsUsed == 2
+                && minotaur.GetRemainingNaturalAttacksBesideWeapon() == 0 && !minotaur.CanCommitAttack(AttackStepKind.NaturalBesideWeapon, out _),
+                "The gore is used for the turn; the main-hand cursor stays at the ladder's two steps");
+
+            swordsman = CreateCombatant("SeqBesideShort", 4, new Vector2Int(0, 3), ItemID.WeaponShortsword);
+            swordsman.Stats.NaturalAttacks.Add(new NaturalAttackDefinition { Name = "Claw", DamageDice = 4, DamageCount = 1, Count = 2, IsPrimary = true });
+            swordsman.Stats.NaturalAttacks.Add(new NaturalAttackDefinition { Name = "Bite", DamageDice = 6, DamageCount = 1, Count = 1, IsPrimary = false });
+            List<int> shortBeside = swordsman.GetNaturalAttackIndicesBesideWeapon();
+            Assert(shortBeside.Count == 2 && shortBeside[0] == 0 && shortBeside[1] == 2,
+                "A light short sword with the off hand empty leaves one hand: one claw and the bite", string.Join(",", shortBeside));
+
+            // The troglodyte's line (MM p.246: club +1, claw -1, bite -1): a one-handed club with the off hand empty is held in
+            // one hand by a creature with claws (R6 does not apply), so club, one claw at -5 and the bite, the club at 1x Strength.
+            clubber = CreateCombatant("SeqBesideClub", 4, new Vector2Int(3, 3), ItemID.WeaponClub);
+            clubber.Stats.NaturalAttacks.Add(new NaturalAttackDefinition { Name = "Claw", DamageDice = 4, DamageCount = 1, Count = 2, IsPrimary = true, BonusDamageSource = DamageBonusSource.Strength });
+            clubber.Stats.NaturalAttacks.Add(new NaturalAttackDefinition { Name = "Bite", DamageDice = 4, DamageCount = 1, Count = 1, IsPrimary = false, BonusDamageSource = DamageBonusSource.StrengthHalf });
+            ItemData club = clubber.GetEquippedMainWeapon();
+            List<int> clubBeside = clubber.GetNaturalAttackIndicesBesideWeapon();
+            WeaponDamageBreakdown clubDamage = clubber.BuildWeaponDamageBonus(club, false, false, default(AttackCalculator.FeatModifiers));
+            Assert(clubBeside.Count == 2 && clubBeside[0] == 0 && clubBeside[1] == 2 && club != null
+                && !clubber.HoldsOneHandedWeaponInTwoHands(club) && !clubber.WieldsInTwoHands(club) && clubDamage.StrengthBonus == clubber.Stats.STRMod,
+                "A club with the off hand empty and claws: one-handed (1x Strength), one claw and the bite beside it (MM p.246)",
+                string.Join(",", clubBeside) + " str " + clubDamage.StrengthBonus);
+            NaturalAttackDefinition clubClaw = clubber.GetNaturalAttackBesideWeapon(0);
+            Assert(clubClaw != null && !clubClaw.IsPrimary && clubber.Stats.GetNaturalAttackSequencePenalty(clubClaw) == -5,
+                "The claw beside the club is a secondary attack at -5 (MM p.311-312)");
+
+            // Cleave after the gore dropped a foe beside the greataxe (CMB-195): the same secondary gore, no natural attack used up.
+            NaturalAttackDefinition goreDef = minotaur.Stats.GetNaturalAttackAtSequenceIndex(2);
+            int goreIndex = minotaur.NaturalAttackBesideWeaponIndexOf(goreDef);
+            int committedBefore = minotaur.ProgressiveAttackPool.AttacksCommitted;
+            CombatResult cleave = o.Aggregate.Attacks.Count > 2
+                ? minotaur.ResolveCleaveAttack(target, o.Aggregate.Attacks[2], null, goreDef, false, 0, null, out string cleaveLabel, goreIndex)
+                : null;
+            Assert(goreIndex == 2 && cleave != null && cleave.WeaponName == "Gore" && cleave.TotalRoll - cleave.DieRoll == goreMod
+                && minotaur.ProgressiveAttackPool.AttacksCommitted == committedBefore,
+                "A Cleave attack repeats the gore beside the greataxe at the same secondary bonus, spending no step (PHB p.92; CMB-195)",
+                cleave != null ? "mod " + (cleave.TotalRoll - cleave.DieRoll) + " gore " + goreMod : "no cleave");
+
+            shielded = CreateCombatant("SeqBesideShield", 4, new Vector2Int(0, 6), ItemID.WeaponLongsword);
+            shielded.InventoryComp.CharacterInventory.DirectEquip(ItemDatabase.CloneItem(ItemID.ShieldLightWooden), EquipSlot.LeftHand);
+            shielded.InventoryComp.CharacterInventory.RecalculateStats();
+            shielded.Stats.NaturalAttacks.Add(new NaturalAttackDefinition { Name = "Claw", DamageDice = 4, DamageCount = 1, Count = 2, IsPrimary = true });
+            shielded.Stats.NaturalAttacks.Add(new NaturalAttackDefinition { Name = "Bite", DamageDice = 6, DamageCount = 1, Count = 1, IsPrimary = false });
+            List<int> shieldBeside = shielded.GetNaturalAttackIndicesBesideWeapon();
+            Assert(shieldBeside.Count == 1 && shieldBeside[0] == 2, "A longsword and a shield leave no hand: the bite only (MM p.169, the lizardfolk)",
+                string.Join(",", shieldBeside));
+
+            moved = CreateCombatant("SeqBesideMoved", 4, new Vector2Int(3, 0), ItemID.WeaponGreataxe);
+            moved.Stats.NaturalAttacks.Add(new NaturalAttackDefinition { Name = "Gore", DamageDice = 8, DamageCount = 1, Count = 1, IsPrimary = true });
+            moved.Actions.UseMoveAction();
+            moved.GridPosition = new Vector2Int(2, 0);
+            AttackSequenceRequest single = AttackSequenceRequest.ForAI(gm, moved, target, null, null);
+            single.CallerCanWait = false;
+            var s = new AttackSequenceOutcome();
+            gm.RunAttackSequenceSync(single, s);
+            Assert(s.AttacksMade == 1 && !moved.ProgressiveAttackPool.IsNaturalAttackUsed(0),
+                "After a move the attack action makes one greataxe attack and no gore (PHB p.143)", "attacks " + s.AttacksMade + " stop " + s.StopReason);
+        }
+        finally
+        {
+            Cleanup(minotaur, target, swordsman, shielded, moved, clubber);
         }
     }
 

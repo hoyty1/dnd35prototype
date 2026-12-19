@@ -212,6 +212,13 @@ public struct WeaponDamageBreakdown
     public string SituationalLabel;
     /// <summary>The attack is a ranged attack (the path's own reading, not the weapon's range increment): no Solid Fog penalty, no Destruction smite (PHB p.186: a melee attack).</summary>
     public bool IsRangedAttack;
+    /// <summary>
+    /// A natural attack's physical damage types (NaturalAttackDefinition.GetPhysicalDamageTypes, MM p.312: a bite is
+    /// bludgeoning, piercing and slashing, a claw piercing and slashing, a gore or sting piercing, a slam bludgeoning), set
+    /// by CharacterController.BuildWeaponDamageBonus for a natural attack; None for a weapon or an unarmed strike. The hit's
+    /// damage packet reads it (CharacterController.BuildWeaponHitPacket; combat basics step 6, CMB-140). Not a damage term.
+    /// </summary>
+    public DamageBypassTag NaturalDamageTypes;
 
     /// <summary>Power Attack, Point Blank Shot and Weapon Specialization.</summary>
     public int FeatBonus => PowerAttackBonus + PointBlankShotBonus + WeaponSpecializationBonus;

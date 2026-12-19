@@ -67,6 +67,18 @@ namespace Tests.Scenarios
     /// Proficiency (spiked chain) and none with it (PHB p.94, p.113). The plan named a bastard sword; the game has none yet
     /// (ITM-125), so the spiked chain, an exotic weapon in ItemDatabase, stands in.</item>
     /// </list>
+    /// Step 6 (natural attacks; CMB-077, CMB-140):
+    /// <list type="bullet">
+    /// <item>rules/cb-gore-with-greataxe(-ui): a minotaur's full attack is greataxe +9, greataxe +4, then its gore +4 as a
+    /// secondary attack beside the weapon with half Strength (MM p.188-189, p.311-312).</item>
+    /// <item>rules/cb-claw-vs-zombie-dr(-ui): a black bear's claws and bite get past a zombie's DR 5/slashing (MM p.312: a
+    /// claw is piercing and slashing, a bite bludgeoning, piercing and slashing; MM p.266), so every hit deals its full
+    /// damage.</item>
+    /// <item>rules/cb-club-claw-troglodyte(-ui): a troglodyte's club in one hand (1x Strength), then a claw and the bite
+    /// beside it (MM p.246, p.311-312; the step's review).</item>
+    /// <item>rules/cb-xill-swords-claws: a xill's short swords, then both claws and the bite beside them, a claw's Improved
+    /// Grab allowed to end the sequence (MM p.259, p.310-312).</item>
+    /// </list>
     /// </summary>
     public static class CombatBasicsScenarios
     {
@@ -112,6 +124,13 @@ namespace Tests.Scenarios
             yield return S("cb-natural-full-attack-weapon-focus-ui", () => NaturalFullAttackWeaponFocus(ui: true));
             yield return S("cb-exotic-proficiency-spiked-chain", () => ExoticProficiencySpikedChain(ui: false));
             yield return S("cb-exotic-proficiency-spiked-chain-ui", () => ExoticProficiencySpikedChain(ui: true));
+            yield return S("cb-gore-with-greataxe", () => GoreWithGreataxe(ui: false));
+            yield return S("cb-gore-with-greataxe-ui", () => GoreWithGreataxe(ui: true));
+            yield return S("cb-claw-vs-zombie-dr", () => ClawVsZombieDr(ui: false));
+            yield return S("cb-claw-vs-zombie-dr-ui", () => ClawVsZombieDr(ui: true));
+            yield return S("cb-club-claw-troglodyte", () => ClubClawTroglodyte(ui: false));
+            yield return S("cb-club-claw-troglodyte-ui", () => ClubClawTroglodyte(ui: true));
+            yield return S("cb-xill-swords-claws", XillSwordsClaws);
         }
 
         private static ScenarioDef S(string name, Func<ScenarioDef> build) => ScenarioCatalog.Safe("CombatBasicsScenarios rules/" + name, build);
@@ -1564,6 +1583,263 @@ namespace Tests.Scenarios
                     int gap = r2.Int("mod") - r1.Int("mod");
                     return gap == 4 ? ExpectResult.Pass("mods " + r1.Int("mod") + " / " + r2.Int("mod"), r1.Seq, r2.Seq)
                         : ExpectResult.Fail("mods " + r1.Int("mod") + " / " + r2.Int("mod") + ": gap " + gap + ", expected 4", r1.Seq, r2.Seq);
+                })
+                .Build();
+        }
+
+        // -- rules/cb-gore-with-greataxe, -ui (CMB-077) --
+
+        /// <summary>
+        /// A minotaur (MM p.188: BAB +6, Str 19, Large; greataxe +9/+4 and gore +4) full attacks an adjacent sturdy foe with
+        /// every d20 forced to 15: the two greataxe steps (+9, +4), then the gore as a secondary natural attack beside the
+        /// weapon at +4 (full BAB -5) with half Strength (MM p.311-312). It is handed a plain greataxe (the spawn may roll a
+        /// masterwork one) and its Power Attack feat is taken away (a test stand-in) so no Power Attack choice moves the modifiers. AI: the minotaur is a Scripted enemy (the NPC turn path) against the
+        /// fighter. Ui: a Ui minotaur on the party's side (the PC Full Attack button) against an orc warrior. Before the fix a
+        /// creature holding a weapon never used its natural attacks, so it made two attacks. The trace names a natural attack
+        /// "Unarmed strike" (TST-053), so the gore is read by its 1d8.
+        /// </summary>
+        private static ScenarioDef GoreWithGreataxe(bool ui)
+        {
+            string id = ui ? "rules/cb-gore-with-greataxe-ui" : "rules/cb-gore-with-greataxe";
+            string target = ui ? "orc" : "hero";
+            ScenarioBuilder b = Scenario.Define(id, (ui ? "A Ui minotaur's" : "A Scripted minotaur's") + " full attack: greataxe +9/+4, then its gore +4 beside the weapon (MM p.311; CMB-077)")
+                .Tags("rules", "natural-attack", "full-attack", "combat-basics")
+                .Covers("CMB-077", "combat basics step 6", "MM p.188", "MM p.311", "MM p.312", "PC_NPC_PARITY")
+                .MaxRounds(1);
+            if (ui)
+            {
+                b = b.Npc("minotaur", "minotaur", 10, 10, Control.Ui, CharacterTeam.Player)
+                    .Npc("orc", "orc_warrior", 12, 10, Control.Idle)
+                    .Tweak("orc", Sturdy);
+            }
+            else
+            {
+                b = b.Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter("Hero", 2)), 12, 10, Control.Idle)
+                    .Npc("minotaur", "minotaur", 10, 10, Control.Scripted)
+                    .Tweak("hero", Ready);
+            }
+            b = b.Tweak("minotaur", c =>
+                {
+                    Sturdy(c);
+                    WieldMelee(c, ItemID.WeaponGreataxe); // a plain greataxe: the spawn may roll a masterwork one
+                    c.Stats.Feats.Remove("Power Attack"); // test stand-in: no Power Attack choice moves the modifiers
+                    c.SetPowerAttack(0);
+                })
+                .Force(20, 15, null, -1)
+                .Initiative("minotaur", target)
+                .Turn("minotaur", 1,
+                    Step.Assert("a greataxe in hand and the gore beside it", ctx =>
+                    {
+                        CharacterController c = ctx.Get("minotaur");
+                        ItemData axe = c.GetEquippedMainWeapon();
+                        List<int> beside = c.GetNaturalAttackIndicesBesideWeapon();
+                        Fact(ctx, "weapon", axe != null ? axe.Id : "none");
+                        Fact(ctx, "beside", beside.Count);
+                        return axe != null && beside.Count == 1;
+                    }),
+                    Step.FullAttack(target));
+            if (ui)
+                b = b.Expect("The minotaur's turn is a Ui turn", Expect.Controller("minotaur", "ui"));
+            return b
+                .Expect("The minotaur holds its greataxe, and one natural attack (the gore) is beside it",
+                    Expect.All(FactIs("weapon", ItemIDs.GREATAXE), FactIs("beside", 1)))
+                .Expect("Greataxe +9, greataxe +4, gore (1d8) +4 with half STR: the MM full attack (MM p.188, p.311-312; CMB-077)", v =>
+                {
+                    List<TraceEvent> hits = v.Attacks("minotaur", target, false, 1);
+                    string detail = string.Join("; ", hits.Select(e => "mod " + NetMod(e) + " " + e.Str("dice") + " dmgMod " + e.Int("dmgMod")));
+                    if (hits.Count != 3)
+                        return ExpectResult.Fail(hits.Count + " attacks: " + (detail.Length > 0 ? detail : "none"));
+                    bool ok = NetMod(hits[0]) == 9 && NetMod(hits[1]) == 4 && NetMod(hits[2]) == 4
+                        && hits[2].Str("dice") == "1d8" && hits[0].Str("dice") != "1d8" && hits[2].Int("dmgMod") == 2;
+                    return ok ? ExpectResult.Pass(detail, hits.Select(e => e.Seq).ToArray())
+                        : ExpectResult.Fail(detail + ", expected +9, +4, then 1d8 at +4 with +2 damage", hits.Select(e => e.Seq).ToArray());
+                })
+                .Build();
+        }
+
+        // -- rules/cb-claw-vs-zombie-dr, -ui (CMB-140) --
+
+        /// <summary>
+        /// A black bear (MM p.269: 2 claws 1d4+4, bite 1d6+2) full attacks a sturdy human zombie (DR 5/slashing, MM p.266)
+        /// with every d20 forced to 15, so every attack hits: a claw is piercing and slashing and a bite bludgeoning, piercing
+        /// and slashing (MM p.312), so each hit's damage gets past the reduction whole (the trace's dmg equals its weaponDmg).
+        /// Before the fix every natural attack hit was bludgeoning only, and each lost 5 to the reduction. AI: the bear is a
+        /// Scripted enemy (the NPC turn path) against a zombie on the party's side. Ui: a Ui bear on the party's side (the PC
+        /// Full Attack button) against an enemy zombie.
+        /// </summary>
+        private static ScenarioDef ClawVsZombieDr(bool ui)
+        {
+            string id = ui ? "rules/cb-claw-vs-zombie-dr-ui" : "rules/cb-claw-vs-zombie-dr";
+            ScenarioBuilder b = Scenario.Define(id, (ui ? "A Ui black bear's" : "A Scripted black bear's") + " claws and bite get past a zombie's DR 5/slashing (MM p.312; CMB-140)")
+                .Tags("rules", "natural-attack", "damage-reduction", "full-attack", "combat-basics")
+                .Covers("CMB-140", "combat basics step 6", "MM p.269", "MM p.312", "MM p.307", "PC_NPC_PARITY")
+                .MaxRounds(1);
+            b = ui
+                ? b.Npc("bear", "black_bear", 10, 10, Control.Ui, CharacterTeam.Player)
+                    .Npc("zombie", "zombie_shambler", 11, 10, Control.Idle)
+                : b.Npc("bear", "black_bear", 10, 10, Control.Scripted)
+                    .Npc("zombie", "zombie_shambler", 11, 10, Control.Idle, CharacterTeam.Player);
+            b = b.Tweak("bear", Sturdy)
+                .Tweak("zombie", Sturdy)
+                .Force(20, 15, null, -1)
+                .Initiative("bear", "zombie")
+                .Turn("bear", 1,
+                    Step.Assert("the zombie's DR 5/slashing", ctx =>
+                    {
+                        CharacterController z = ctx.Get("zombie");
+                        bool dr = z.Stats.DamageReductions.Any(e => e != null && e.Amount == 5 && e.BypassAnyTag == DamageBypassTag.Slashing);
+                        Fact(ctx, "zombieDr", dr);
+                        return dr;
+                    }),
+                    Step.FullAttack("zombie"));
+            if (ui)
+                b = b.Expect("The bear's turn is a Ui turn", Expect.Controller("bear", "ui"));
+            return b
+                .Expect("The zombie has DR 5/slashing (MM p.266)", FactIs("zombieDr", true))
+                .Expect("Claw, claw and bite all hit, each for its full damage through DR 5/slashing (MM p.312; CMB-140)", v =>
+                {
+                    List<TraceEvent> hits = v.Attacks("bear", "zombie", false, 1);
+                    string detail = string.Join("; ", hits.Select(e => e.Str("dice") + " hit " + e.Bool("hit") + " dmg " + e.Int("dmg") + "/" + e.Int("weaponDmg")));
+                    if (hits.Count != 3)
+                        return ExpectResult.Fail(hits.Count + " attacks: " + (detail.Length > 0 ? detail : "none"));
+                    bool ok = hits.All(e => e.Bool("hit") && e.Int("weaponDmg") > 0 && e.Int("dmg") == e.Int("weaponDmg"));
+                    return ok ? ExpectResult.Pass(detail, hits.Select(e => e.Seq).ToArray())
+                        : ExpectResult.Fail(detail + ", expected every hit's damage whole", hits.Select(e => e.Seq).ToArray());
+                })
+                .Build();
+        }
+
+        // -- rules/cb-club-claw-troglodyte, -ui (CMB-077; the step 6 review) --
+
+        /// <summary>
+        /// A troglodyte (MM p.246: BAB +1, Multiattack; club +1, claw -1, bite -1) handed a plain club with its off hand empty,
+        /// its Str raised to 14 (a test stand-in, so the Strength shares show), full attacks an adjacent sturdy foe with every
+        /// d20 forced to 15: club +3 with 1x Strength (+2: a creature with claws holds a one-handed weapon in one hand, not
+        /// with step 2's R6 grip), then one claw +1 (1d4, half Strength +1) from the free hand and the bite +1 (1d4, +1) as
+        /// secondary attacks beside the club (MM p.311-312). Before the review the club took the R6 grip (+3 damage) and only
+        /// the bite joined. AI: a Scripted troglodyte (the NPC turn path) against the fighter. Ui: a Ui troglodyte on the
+        /// party's side (the PC Full Attack button) against an orc warrior.
+        /// </summary>
+        private static ScenarioDef ClubClawTroglodyte(bool ui)
+        {
+            string id = ui ? "rules/cb-club-claw-troglodyte-ui" : "rules/cb-club-claw-troglodyte";
+            string target = ui ? "orc" : "hero";
+            ScenarioBuilder b = Scenario.Define(id, (ui ? "A Ui troglodyte's" : "A Scripted troglodyte's") + " full attack: club in one hand, then a claw and the bite beside it (MM p.246, p.311)")
+                .Tags("rules", "natural-attack", "full-attack", "combat-basics")
+                .Covers("CMB-077", "combat basics step 6", "MM p.246", "MM p.311", "MM p.312", "PC_NPC_PARITY")
+                .MaxRounds(1);
+            if (ui)
+            {
+                b = b.Npc("trog", "troglodyte", 10, 10, Control.Ui, CharacterTeam.Player)
+                    .Npc("orc", "orc_warrior", 11, 10, Control.Idle)
+                    .Tweak("orc", Sturdy);
+            }
+            else
+            {
+                b = b.Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter("Hero", 2)), 11, 10, Control.Idle)
+                    .Npc("trog", "troglodyte", 10, 10, Control.Scripted)
+                    .Tweak("hero", Ready);
+            }
+            b = b.Tweak("trog", c =>
+                {
+                    Sturdy(c);
+                    c.Stats.STR = 14; // test stand-in: the Strength shares show (MM: Str 10)
+                    WieldMelee(c, ItemID.WeaponClub);
+                })
+                .Force(20, 15, null, -1)
+                .Initiative("trog", target)
+                .Turn("trog", 1,
+                    Step.Assert("a club in one hand, a claw and the bite beside it", ctx =>
+                    {
+                        CharacterController c = ctx.Get("trog");
+                        ItemData club = c.GetEquippedMainWeapon();
+                        List<int> beside = c.GetNaturalAttackIndicesBesideWeapon();
+                        Fact(ctx, "weapon", club != null ? club.Id : "none");
+                        Fact(ctx, "beside", beside.Count);
+                        Fact(ctx, "twoHands", club != null && c.HoldsOneHandedWeaponInTwoHands(club));
+                        return club != null && beside.Count == 2;
+                    }),
+                    Step.FullAttack(target));
+            if (ui)
+                b = b.Expect("The troglodyte's turn is a Ui turn", Expect.Controller("trog", "ui"));
+            return b
+                .Expect("The troglodyte holds its club in one hand, with one claw and the bite beside it",
+                    Expect.All(FactIs("weapon", ItemIDs.CLUB), FactIs("beside", 2), FactIs("twoHands", false)))
+                .Expect("Club +3 (1d6, +2), claw +1 (1d4, +1), bite +1 (1d4, +1): the MM's club, claw and bite (MM p.246, p.311-312)", v =>
+                {
+                    List<TraceEvent> hits = v.Attacks("trog", target, false, 1);
+                    string detail = string.Join("; ", hits.Select(e => "mod " + NetMod(e) + " " + e.Str("dice") + " dmgMod " + e.Int("dmgMod")));
+                    if (hits.Count != 3)
+                        return ExpectResult.Fail(hits.Count + " attacks: " + (detail.Length > 0 ? detail : "none"));
+                    bool ok = NetMod(hits[0]) == 3 && hits[0].Str("dice") == "1d6" && hits[0].Int("dmgMod") == 2
+                        && NetMod(hits[1]) == 1 && hits[1].Str("dice") == "1d4" && hits[1].Int("dmgMod") == 1
+                        && NetMod(hits[2]) == 1 && hits[2].Str("dice") == "1d4" && hits[2].Int("dmgMod") == 1;
+                    return ok ? ExpectResult.Pass(detail, hits.Select(e => e.Seq).ToArray())
+                        : ExpectResult.Fail(detail + ", expected club +3 (1d6, +2), then 1d4 at +1 (+1) twice", hits.Select(e => e.Seq).ToArray());
+                })
+                .Build();
+        }
+
+        // -- rules/cb-xill-swords-claws (CMB-077; the step 6 review) --
+
+        /// <summary>
+        /// A xill (MM p.259: BAB +5, Str 14, Multiattack, Improved Grab on a claw; two short swords in its weapon hands, its
+        /// claws on its second pair of arms, `UsesHand = false`) full attacks an adjacent sturdy fighter with every d20 forced
+        /// to 15: its short-sword steps first, then its claws (+5: full BAB +7 less the -2 of Multiattack; half Strength +1) and
+        /// the bite (1d3) beside the swords. A claw hit may start Improved Grab's grapple (MM p.310), which ends the sequence
+        /// (PHB p.156): so either every natural attack is made, or the xill grapples or holds after its last one. The xill's
+        /// data bite is not the MM's (CRE-254). Scripted xill (the NPC turn path); no PC rule beyond the pair above, so no
+        /// -ui pair.
+        /// </summary>
+        private static ScenarioDef XillSwordsClaws()
+        {
+            return Scenario.Define("rules/cb-xill-swords-claws", "A Scripted xill's full attack: short swords, then claws and the bite beside them, Improved Grab on a claw (MM p.259, p.311)")
+                .Tags("rules", "natural-attack", "full-attack", "improved-grab", "combat-basics")
+                .Covers("CMB-077", "combat basics step 6", "MM p.259", "MM p.310", "MM p.311", "MM p.312")
+                .MaxRounds(1)
+                .Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter("Hero", 2)), 11, 10, Control.Idle)
+                .Npc("xill", "xill", 10, 10, Control.Scripted)
+                .Tweak("hero", Ready)
+                .Tweak("xill", Sturdy)
+                .Force(20, 15, null, -1)
+                .Initiative("xill", "hero")
+                .Turn("xill", 1,
+                    Step.Assert("two short swords in hand, both claws and the bite beside them", ctx =>
+                    {
+                        CharacterController c = ctx.Get("xill");
+                        ItemData main = c.GetEquippedMainWeapon();
+                        List<int> beside = c.GetNaturalAttackIndicesBesideWeapon();
+                        // A plain or masterwork short sword (the spawn may roll a masterwork one).
+                        bool shortSword = main != null && main.Id != null && main.Id.Contains(ItemIDs.SHORT_SWORD);
+                        Fact(ctx, "shortSword", shortSword);
+                        Fact(ctx, "beside", beside.Count);
+                        return shortSword && beside.Count == 3;
+                    }),
+                    Step.FullAttack("hero"),
+                    Step.Assert("after", ctx =>
+                    {
+                        CharacterController c = ctx.Get("xill");
+                        Fact(ctx, "grabbed", c.IsGrappling() || c.IsHoldingWithImprovedGrab());
+                        return true;
+                    }))
+                .Expect("The xill holds a short sword, and both claws and the bite are beside its weapons",
+                    Expect.All(FactIs("shortSword", true), FactIs("beside", 3)))
+                .Expect("The swords' steps, then the claws at +5 (+1 damage) and the bite; a claw's grab may end the sequence (MM p.259, p.310-312)", v =>
+                {
+                    List<TraceEvent> hits = v.Attacks("xill", "hero", false, 1);
+                    string detail = string.Join("; ", hits.Select(e => "mod " + NetMod(e) + " " + e.Str("dice") + " dmgMod " + e.Int("dmgMod")));
+                    int firstNatural = hits.FindIndex(e => e.Str("dice") != "1d6");
+                    if (firstNatural < 1)
+                        return ExpectResult.Fail("no sword step before a natural attack: " + (detail.Length > 0 ? detail : "none"));
+                    List<TraceEvent> naturals = hits.Skip(firstNatural).ToList();
+                    bool grabbed = FactOf(v, "grabbed") == "True";
+                    bool ok = naturals.All(e => e.Str("dice") != "1d6")
+                        && naturals[0].Str("dice") == "1d4" && NetMod(naturals[0]) == 5 && naturals[0].Int("dmgMod") == 1
+                        && naturals.Count <= 3 && (naturals.Count == 3 || grabbed)
+                        && (naturals.Count < 2 || naturals[1].Str("dice") == "1d4")
+                        && (naturals.Count < 3 || naturals[2].Str("dice") == "1d3");
+                    return ok ? ExpectResult.Pass(detail + (grabbed ? " (grabbed)" : string.Empty), hits.Select(e => e.Seq).ToArray())
+                        : ExpectResult.Fail(detail + (grabbed ? " (grabbed)" : string.Empty) + ", expected the swords, then claw +5 (+1), claw, bite (1d3), or a grab after a claw", hits.Select(e => e.Seq).ToArray());
                 })
                 .Build();
         }

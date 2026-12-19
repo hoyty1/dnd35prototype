@@ -403,22 +403,26 @@ public partial class GameManager
             ? attacker.GetOffHandAttackWeapon()
             : (res.Intent != null ? res.Intent.Weapon : attacker.GetEquippedMainWeapon());
         NaturalAttackDefinition natural = null;
-        if (weapon == null || (res.Intent != null && res.Intent.Hand == AttackStepKind.NaturalSequence))
+        bool besideWeaponStep = !dropping.IsOffHandAttack && res.Intent != null && res.Intent.Hand == AttackStepKind.NaturalBesideWeapon;
+        if (weapon == null || besideWeaponStep || (res.Intent != null && res.Intent.Hand == AttackStepKind.NaturalSequence))
             natural = attacker.GetNaturalAttackForAttackResult(dropping);
         if (natural != null)
             weapon = null;
+        // A natural attack beside a held weapon repeats as the same secondary natural attack (combat basics step 6, CMB-195).
+        int besideWeaponIndex = besideWeaponStep && natural != null ? attacker.NaturalAttackBesideWeaponIndexOf(natural) : -1;
 
-        // A natural attack the cleave cannot resolve (a creature holding a weapon, CMB-195) costs nothing and logs nothing.
-        if (natural != null && attacker.CleaveNaturalStepIndex(natural) < 0)
+        // A natural attack the cleave cannot resolve (a held weapon with no such natural attack beside it) costs nothing and logs nothing.
+        if (natural != null && besideWeaponIndex < 0 && attacker.CleaveNaturalStepIndex(natural) < 0)
         {
-            Debug.Log($"[Cleave] {attacker.Stats.CharacterName} dropped {target.Stats.CharacterName} with {natural.Name}, but a natural Cleave attack while holding a weapon is not supported (CMB-195).");
+            Debug.Log($"[Cleave] {attacker.Stats.CharacterName} dropped {target.Stats.CharacterName} with {natural.Name}, but no natural Cleave attack can be resolved while holding a weapon.");
             yield break;
         }
         var cleaveIntent = new AttackIntent
         {
             Mode = AttackMode.Melee,
             Weapon = weapon,
-            Hand = natural != null ? AttackStepKind.NaturalSequence : (dropping.IsOffHandAttack ? AttackStepKind.OffHand : AttackStepKind.MainHand),
+            Hand = besideWeaponIndex >= 0 ? AttackStepKind.NaturalBesideWeapon
+                : natural != null ? AttackStepKind.NaturalSequence : (dropping.IsOffHandAttack ? AttackStepKind.OffHand : AttackStepKind.MainHand),
             Flurry = res.Intent != null && res.Intent.Flurry,
             FightDefensively = res.Intent != null && res.Intent.FightDefensively,
         };
@@ -453,7 +457,8 @@ public partial class GameManager
         bool flanking = CombatUtils.IsAttackerFlanking(attacker, chosen, GetAllCharacters(), out CharacterController partner);
         int flankBonus = flanking ? CombatUtils.FlankingAttackBonus : 0;
         string partnerName = partner != null && partner.Stats != null ? partner.Stats.CharacterName : null;
-        CombatResult cleaveResult = attacker.ResolveCleaveAttack(chosen, dropping, weapon, natural, flanking, flankBonus, partnerName, out string label);
+        CombatResult cleaveResult = attacker.ResolveCleaveAttack(chosen, dropping, weapon, natural, flanking, flankBonus, partnerName, out string label,
+            besideWeaponIndex);
         if (cleaveResult == null)
             yield break;
 

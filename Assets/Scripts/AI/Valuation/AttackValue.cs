@@ -170,7 +170,7 @@ namespace DND35.AI.Valuation
                     for (int i = 0; i < naturals.Count; i++)
                     {
                         NaturalHitDice(st, naturals[i], out int count, out int sides, out int damageBonus);
-                        best = Mathf.Max(best, hit * TargetNumbers.HitAfterMitigation(attacker, subject, count, sides, damageBonus, null, isRangedAttack: false));
+                        best = Mathf.Max(best, hit * TargetNumbers.HitAfterMitigation(attacker, subject, count, sides, damageBonus, null, isRangedAttack: false, naturals[i]));
                     }
                     return best;
                 }
@@ -188,9 +188,10 @@ namespace DND35.AI.Valuation
         /// <list type="bullet">
         /// <item>with a weapon in the main hand, its iterative steps (CharacterCombatStats.GetBaseAttackLadder) at the
         /// creature's melee or ranged attack estimate (CharacterStats.GetMeleeAttackBonus, GetRangedAttackBonus), each
-        /// hit worth <see cref="AverageMeleeDamage"/>;</item>
+        /// hit worth <see cref="AverageMeleeDamage"/>, and with a melee weapon the natural attacks it leaves free
+        /// (<see cref="ExpectedNaturalAttacksBesideWeapon"/>: secondary attacks, MM p.311; combat basics step 6, CMB-077);</item>
         /// <item>otherwise its natural attacks, each repeated by its count, at the melee estimate plus the secondary
-        /// attack penalty (MM p.312), each hit worth its own average;</item>
+        /// attack penalty (MM p.312), each hit worth its own average against its own damage types (CMB-140);</item>
         /// <item>otherwise its unarmed strike on the iterative steps.</item>
         /// </list>
         /// With <paramref name="subject"/>, each hit is taken after the subject's immunity, resistance and damage reduction
@@ -217,7 +218,7 @@ namespace DND35.AI.Valuation
                         float hit = HitChance(melee + st.GetNaturalAttackSequencePenalty(a), targetAC);
                         NaturalHitDice(st, a, out int count, out int sides, out int damageBonus);
                         natTotal += Mathf.Max(1, a.Count) * hit
-                            * TargetNumbers.HitAfterMitigation(attacker, subject, count, sides, damageBonus, null, isRangedAttack: false);
+                            * TargetNumbers.HitAfterMitigation(attacker, subject, count, sides, damageBonus, null, isRangedAttack: false, a);
                     }
                     return natTotal;
                 }
@@ -232,6 +233,41 @@ namespace DND35.AI.Valuation
             List<int> ladder = CharacterCombatStats.GetBaseAttackLadder(bab);
             for (int i = 0; i < ladder.Count; i++)
                 total += HitChance(bonus + (ladder[i] - bab), targetAC) * perHit;
+            if (!ranged)
+                total += ExpectedNaturalAttacksBesideWeapon(attacker, targetAC, subject);
+            return total;
+        }
+
+        /// <summary>
+        /// The expected damage of the natural attacks <paramref name="attacker"/> adds beside its manufactured melee weapon to a
+        /// full attack (CharacterController.GetNaturalAttackIndicesBesideWeapon; MM p.311-312; combat basics step 6, CMB-077):
+        /// each a secondary attack at the melee estimate -5 (-2 with Multiattack) with half the Strength bonus, each hit after
+        /// <paramref name="subject"/>'s mitigation against its own damage types (CMB-140). 0 when it has none, and 0 against a
+        /// <paramref name="subject"/> the weapon reaches from here but the natural reach does not (a reach weapon's foe at
+        /// 10 ft.: the executor's natural step refuses it, CharacterController.IsTargetInUnarmedReach). A subject neither
+        /// reaches yet is valued as the weapon's steps are, as if the attacker closes in.
+        /// </summary>
+        public static float ExpectedNaturalAttacksBesideWeapon(CharacterController attacker, int targetAC, CharacterController subject = null)
+        {
+            if (attacker == null || attacker.Stats == null)
+                return 0f;
+            if (subject != null && subject.Stats != null && attacker.IsTargetInCurrentWeaponRange(subject) && !attacker.IsTargetInUnarmedReach(subject))
+                return 0f;
+            CharacterStats st = attacker.Stats;
+            List<int> indices = attacker.GetNaturalAttackIndicesBesideWeapon();
+            if (indices.Count == 0)
+                return 0f;
+            int melee = st.GetMeleeAttackBonus();
+            float total = 0f;
+            for (int i = 0; i < indices.Count; i++)
+            {
+                NaturalAttackDefinition a = attacker.GetNaturalAttackBesideWeapon(indices[i]);
+                if (a == null)
+                    continue;
+                float hit = HitChance(melee + st.GetNaturalAttackSequencePenalty(a), targetAC);
+                NaturalHitDice(st, a, out int count, out int sides, out int damageBonus);
+                total += hit * TargetNumbers.HitAfterMitigation(attacker, subject, count, sides, damageBonus, null, isRangedAttack: false, a);
+            }
             return total;
         }
     }

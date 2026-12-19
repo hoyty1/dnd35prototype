@@ -22,7 +22,15 @@ public enum AttackStepKind
     /// An off-hand attack (two-weapon fighting, PHB p.160): counts toward commitment but does not move the main-hand cursor;
     /// it moves the off-hand one (AttackPool.OffHandStepsUsed). A step of the shared executor since batch 12 step 18.
     /// </summary>
-    OffHand
+    OffHand,
+    /// <summary>
+    /// A natural attack added beside a manufactured melee weapon to a full attack (MM p.311-312; combat basics step 6,
+    /// CMB-077): a secondary attack made after a weapon step (CharacterController.CanCommitAttack), one per natural attack
+    /// the weapon leaves free (CharacterController.GetNaturalAttackIndicesBesideWeapon). It counts toward commitment (the
+    /// second attack of the turn makes it a full attack, PHB p.143) and moves neither cursor: the natural attack it makes
+    /// is marked used (AttackPool.MarkNaturalAttackUsed).
+    /// </summary>
+    NaturalBesideWeapon
 }
 
 /// <summary>
@@ -215,7 +223,7 @@ public sealed class AttackPool
         PendingStepPaid = true;
     }
 
-    /// <summary>Record one attack. Returns the main-hand step index, or -1 for an off-hand attack.</summary>
+    /// <summary>Record one attack. Returns the main-hand step index, or -1 for an off-hand attack or a natural attack beside a weapon.</summary>
     internal int RegisterAttack(AttackStepKind kind)
     {
         AttacksCommitted++;
@@ -227,6 +235,9 @@ public sealed class AttackPool
 
         if (kind == AttackStepKind.MainHand || kind == AttackStepKind.NaturalSequence)
             return MainHandStepsUsed++;
+        // A natural attack beside a weapon moves no cursor (its natural attack is marked used instead; CMB-077).
+        if (kind == AttackStepKind.NaturalBesideWeapon)
+            return -1;
 
         OffHandStepsUsed++;
         return -1;

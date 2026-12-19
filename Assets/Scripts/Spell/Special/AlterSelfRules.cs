@@ -111,7 +111,7 @@ public static class AlterSelfRules
 
     /// <summary>
     /// A new natural attack with only <paramref name="attack"/>'s physical weapon: its name, dice, count, Strength share,
-    /// reach, primary or secondary place and damage types. No on-hit poison, paralysis, energy or ability drain, disease,
+    /// reach, primary or secondary place, damage types and body part (UsesHand). No on-hit poison, paralysis, energy or ability drain, disease,
     /// petrification, bonus energy dice or blood drain (special attacks, not gained by Alter Self, PHB p.197).
     /// </summary>
     public static NaturalAttackDefinition PhysicalWeaponOf(NaturalAttackDefinition attack)
@@ -127,7 +127,9 @@ public static class AlterSelfRules
             BonusDamageSource = attack.BonusDamageSource,
             Range = Mathf.Max(1, attack.Range),
             IsPrimary = attack.IsPrimary,
-            PhysicalDamageTypes = attack.PhysicalDamageTypes
+            PhysicalDamageTypes = attack.PhysicalDamageTypes,
+            // The body part it is made with (a hand or not; combat basics step 6, CMB-077).
+            UsesHand = attack.UsesHand
         };
     }
 
@@ -307,7 +309,7 @@ public static class AlterSelfRules
             }
             int bonus = a.GetDamageBonus(st.STRMod) + a.BonusDamage;
             total += Mathf.Max(1, a.Count) * hit
-                * DND35.AI.Valuation.TargetNumbers.HitAfterMitigation(caster, foe, count, sides, bonus, null, isRangedAttack: false);
+                * DND35.AI.Valuation.TargetNumbers.HitAfterMitigation(caster, foe, count, sides, bonus, null, isRangedAttack: false, a);
         }
         return total;
     }

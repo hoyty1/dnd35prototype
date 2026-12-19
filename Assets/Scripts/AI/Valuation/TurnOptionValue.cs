@@ -118,8 +118,10 @@ namespace DND35.AI.Valuation
         {
             if (!AttackValue.MainHitDice(attacker, out int count, out int sides, out int bonus))
                 return 0f;
+            bool weaponHit = weapon != null && weapon.IsWeapon;
+            // With no weapon, the primary natural attack's own damage types (MainHitDice's dice; CMB-140).
             return TargetNumbers.HitAfterMitigation(attacker, subject, count, sides, bonus,
-                weapon != null && weapon.IsWeapon ? weapon : null, ranged);
+                weaponHit ? weapon : null, ranged, weaponHit ? null : attacker.Stats.GetPrimaryNaturalAttack());
         }
 
         /// <summary>How a foe can attack a creature next round.</summary>

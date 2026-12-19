@@ -75,7 +75,8 @@ public partial class GameManager
         // Safety cap; the attack sequence itself ends the loop (CanCommitAttack). Sized so maneuvers and retargets (iterations
         // that commit no attack) cannot crowd out a many-headed creature's last steps.
         int cap = aoo || heldTouch ? 1
-            : attacker.GetMainHandAttackBudget(AttackStepKind.NaturalSequence) + attacker.GetIterativeAttackCount() + attacker.GetOffHandAttackCount() + 8;
+            : attacker.GetMainHandAttackBudget(AttackStepKind.NaturalSequence) + attacker.GetIterativeAttackCount() + attacker.GetOffHandAttackCount()
+                + attacker.GetNaturalAttackIndicesBesideWeapon().Count + 8;
         int iteration;
         for (iteration = 0; iteration < cap; iteration++)
         {
@@ -151,6 +152,14 @@ public partial class GameManager
                 }
                 ranged = IsAttackModeRanged(attacker, intent.Weapon, intent);
                 kind = offHandStep ? AttackStepKind.OffHand : ranged ? AttackStepKind.MainHand : attacker.GetMeleeAttackStepKind();
+                // Once the weapon's attacks are spent, a natural attack the weapon leaves free (MM p.311; combat basics step 6,
+                // CMB-077): no weapon in the step's intent, the natural attack's own reach (stage 3).
+                if (kind == AttackStepKind.MainHand && !ranged && UsesNaturalAttackBesideWeaponNext(req, attacker))
+                {
+                    kind = AttackStepKind.NaturalBesideWeapon;
+                    intent.Weapon = null;
+                    intent.Mode = AttackMode.Melee;
+                }
             }
             if (state.ThrownSequence && kind != AttackStepKind.OffHand && !intent.IsThrowOf(intent.Weapon))
             {
@@ -187,6 +196,7 @@ public partial class GameManager
             // The step's intent goes with the maneuver (its two-weapon state: the main-hand penalty, PHB p.160; batch 12 step 19).
             bool stepManeuvered = false;
             if (req.TryStepManeuver != null && !ranged && !aoo && !heldTouch && !charge && kind != AttackStepKind.OffHand
+                && kind != AttackStepKind.NaturalBesideWeapon
                 && !(naturalSubstituteUsed && kind == AttackStepKind.NaturalSequence)
                 && attacker.Stats.DeclaredSmite == SmiteSource.None)
             {
@@ -268,14 +278,18 @@ public partial class GameManager
                 Stage(req, o, AttackSequenceStage.WardCommit);
             if (!heldTouch && !charge && AttackLegality.CommitWard(attacker, target, aoo ? DirectAttackKind.AoO : DirectAttackKind.Weapon, intent) == WardVerdict.Failed)
             {
-                if (!aoo && attacker.TryCommitAttack(kind, out _, out _) && kind == AttackStepKind.NaturalSequence)
+                int lostBeside = kind == AttackStepKind.NaturalBesideWeapon ? attacker.NextNaturalAttackBesideWeaponIndex() : -1;
+                if (!aoo && attacker.TryCommitAttack(kind, out _, out _))
                 {
+                    // A natural attack beside a weapon lost to the ward is used up (CMB-077).
+                    if (kind == AttackStepKind.NaturalBesideWeapon)
+                        attacker.ProgressiveAttackPool.MarkNaturalAttackUsed(lostBeside);
                     // The picked natural attack is the one lost (CMB-200); else the next one in the executor's order.
-                    if (chosenNatural && req.ChosenNaturalAttackIsHasteExtra)
+                    else if (kind == AttackStepKind.NaturalSequence && chosenNatural && req.ChosenNaturalAttackIsHasteExtra)
                         attacker.MarkHasteExtraNaturalAttackUsed();
-                    else if (chosenNatural)
+                    else if (kind == AttackStepKind.NaturalSequence && chosenNatural)
                         attacker.ProgressiveAttackPool.MarkNaturalAttackUsed(req.ChosenNaturalAttackIndex);
-                    else
+                    else if (kind == AttackStepKind.NaturalSequence)
                         LoseNextNaturalAttack(attacker);
                 }
                 state.StepsTaken++;
@@ -315,6 +329,11 @@ public partial class GameManager
                 else if (kind == AttackStepKind.NaturalSequence && !ResolveNextNaturalAttack(attacker, out naturalIndex, out hasteNaturalStep))
                 {
                     o.StopReason = "no natural attack left";
+                    break;
+                }
+                else if (kind == AttackStepKind.NaturalBesideWeapon && (naturalIndex = attacker.NextNaturalAttackBesideWeaponIndex()) < 0)
+                {
+                    o.StopReason = "no natural attack left beside the weapon";
                     break;
                 }
                 if (!attacker.TryCommitAttack(kind, out stepIndex, out string payReason))
@@ -443,7 +462,9 @@ public partial class GameManager
                         }
                     }
                 }
-                result = kind == AttackStepKind.OffHand
+                result = kind == AttackStepKind.NaturalBesideWeapon
+                    ? attacker.ResolveNaturalAttackBesideWeaponStep(target, naturalIndex, isFlanking, flankBonus, partnerName, rangeInfo, out label)
+                    : kind == AttackStepKind.OffHand
                     ? attacker.ResolveOffHandAttackStep(target, offHandIndex, isFlanking, flankBonus, partnerName, rangeInfo, intent.Weapon, out label,
                         twoWeaponPenalty: !loneOffHandAttack)
                     : attacker.ResolveAttackSequenceStep(target, kind, resolveIndex, isFlanking, flankBonus, partnerName, rangeInfo,
@@ -620,9 +641,38 @@ public partial class GameManager
             return AttackStepKind.OffHand;
         if (ranged)
             return AttackStepKind.MainHand;
-        if (req != null && req.InterleaveOffHand)
-            return TwoWeaponStepKind(attacker);
-        return attacker != null ? attacker.GetMeleeAttackStepKind() : AttackStepKind.MainHand;
+        AttackStepKind kind = req != null && req.InterleaveOffHand
+            ? TwoWeaponStepKind(attacker)
+            : attacker != null ? attacker.GetMeleeAttackStepKind() : AttackStepKind.MainHand;
+        // The weapon's attacks spent: a natural attack beside it (MM p.311; CMB-077).
+        if (kind == AttackStepKind.MainHand && UsesNaturalAttackBesideWeaponNext(req, attacker))
+            return AttackStepKind.NaturalBesideWeapon;
+        return kind;
+    }
+
+    /// <summary>
+    /// True when the next melee step of <paramref name="req"/> is a natural attack beside the manufactured weapon in hand
+    /// (MM p.311-312; combat basics step 6, CMB-077; CharacterController.GetNaturalAttackIndicesBesideWeapon): the request
+    /// is an attack or full attack (the PC Attack and Full Attack buttons, the AI's sequence; not an Off-Hand button, an
+    /// attack of opportunity, a charge or a held-charge touch), the weapon's steps are spent (the main-hand ladder, and the
+    /// off hand's in a two-weapon attack) and one natural attack the weapon leaves free can still be committed (it pays the
+    /// full attack's move action as any second attack, PHB p.143). One rule for PCs and NPCs.
+    /// </summary>
+    internal static bool UsesNaturalAttackBesideWeaponNext(AttackSequenceRequest req, CharacterController attacker)
+    {
+        if (req == null || attacker == null || attacker.Stats == null)
+            return false;
+        if (req.Kind != AttackSequenceKind.AI && req.Kind != AttackSequenceKind.UiAttack && req.Kind != AttackSequenceKind.UiFullAttack)
+            return false;
+        AttackIntent intent = req.Intent;
+        if (intent != null && (intent.Hand == AttackStepKind.OffHand || intent.HeldChargeTouch || intent.IsAoO || intent.IsCharge
+                || intent.Mode != AttackMode.Melee))
+            return false;
+        if (attacker.CanCommitAttack(AttackStepKind.MainHand, out _))
+            return false;
+        if (req.InterleaveOffHand && attacker.CanCommitAttack(AttackStepKind.OffHand, out _))
+            return false;
+        return attacker.CanCommitAttack(AttackStepKind.NaturalBesideWeapon, out _);
     }
 
     /// <summary>
@@ -638,12 +688,16 @@ public partial class GameManager
         AttackStepKind kind = ranged ? AttackStepKind.MainHand : attacker.GetMeleeAttackStepKind();
         int left = attacker.GetRemainingMainHandAttackSteps(kind);
         if (req != null && req.InterleaveOffHand && !ranged)
-        {
             left += attacker.GetRemainingOffHandAttackSteps();
-            // A turn that cannot become a full attack has one attack, whichever hand makes it (PHB p.143).
-            if (!attacker.CanStillReachFullAttack())
-                left = Mathf.Min(left, 1);
-        }
+        // The natural attacks the weapon leaves free, after its steps (MM p.311; CMB-077): only in a turn that can still be a
+        // full attack, so never more than the full attack makes.
+        if (!ranged && kind == AttackStepKind.MainHand && req != null && attacker.CanStillReachFullAttack()
+            && (req.Kind == AttackSequenceKind.AI || req.Kind == AttackSequenceKind.UiAttack || req.Kind == AttackSequenceKind.UiFullAttack)
+            && (req.Intent == null || (!req.Intent.HeldChargeTouch && !req.Intent.IsCharge && !req.Intent.IsAoO)))
+            left += attacker.GetRemainingNaturalAttacksBesideWeapon();
+        // A turn that cannot become a full attack has one attack, whichever hand makes it (PHB p.143).
+        if (!ranged && !attacker.CanStillReachFullAttack())
+            left = Mathf.Min(left, 1);
         return left;
     }
 
@@ -652,6 +706,9 @@ public partial class GameManager
     {
         if (attacker == null || target == null || target.Stats == null || target.Stats.IsDead)
             return false;
+        // A natural attack beside a weapon reaches as far as the creature's natural reach (PHB p.137; CMB-077), whatever the weapon's.
+        if (intent != null && intent.Hand == AttackStepKind.NaturalBesideWeapon)
+            return attacker.IsTargetInUnarmedReach(target);
         if (IsUsingThrownAttackMode(attacker, intent != null ? intent.Weapon : null, intent))
             return attacker.IsTargetInThrownWeaponRange(target, intent.Weapon);
         return attacker.IsTargetInCurrentWeaponRange(target);

@@ -304,7 +304,10 @@ public static class AttackLegality
 
             default:
                 AttackMode? mode = intent != null ? intent.Mode : null;
-                if (mode == AttackMode.Thrown)
+                // A natural attack beside a weapon (MM p.311; combat basics step 6, CMB-077): the natural reach.
+                if (intent != null && intent.Hand == AttackStepKind.NaturalBesideWeapon)
+                    ok = distance <= UnarmedReachSquares(attacker);
+                else if (mode == AttackMode.Thrown)
                     ok = attacker.IsTargetInThrownWeaponRange(target, intent.Weapon);
                 else if (mode == AttackMode.Melee)
                     // A swarm attacks only creatures in its own squares (MM p.316): the weapon-range rule the sequence's

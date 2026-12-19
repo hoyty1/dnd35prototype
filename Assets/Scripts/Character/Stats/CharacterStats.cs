@@ -54,10 +54,52 @@ public class NaturalAttackDefinition
     /// Physical damage types this natural attack deals, as the Bludgeoning, Piercing and Slashing flags
     /// of <see cref="DamageBypassTag"/>. None (the default) means "by the attack's name", per the MM p.312
     /// list (<see cref="GetDefaultPhysicalDamageTypes"/>); set it for an attack that list does not name.
-    /// Read through <see cref="GetPhysicalDamageTypes"/> by sunder (CMB-102) and the Improved Grab grapple damage
-    /// packet (CMB-148); the attack path still deals bludgeoning (CMB-140).
+    /// Read through <see cref="GetPhysicalDamageTypes"/> by sunder (CMB-102), the Improved Grab grapple damage packet
+    /// (CMB-148) and, since combat basics step 6 (CMB-140), every natural attack hit's damage packet
+    /// (CharacterController.BuildWeaponHitPacket through WeaponDamageBreakdown.NaturalDamageTypes) and the AI's estimate.
     /// </summary>
     public DamageBypassTag PhysicalDamageTypes = DamageBypassTag.None;
+
+    /// <summary>
+    /// Whether this natural attack is made with a hand that could hold a weapon or a shield (combat basics step 6, CMB-077;
+    /// MM p.311: a creature that combines a manufactured weapon with natural attacks uses only the natural weapons the
+    /// weapon leaves free). Null (the default) reads the name (<see cref="DefaultUsesHand"/>); set it for a creature whose
+    /// claws are not its weapon hands (the harpy's talons, MM p.151; the xill's second pair of arms, MM p.259).
+    /// </summary>
+    public bool? UsesHand;
+
+    /// <summary>True when this attack needs a hand a held item could occupy: <see cref="UsesHand"/>, else by name.</summary>
+    public bool UsesWeaponHand => UsesHand ?? DefaultUsesHand(Name);
+
+    /// <summary>
+    /// Delegated RAW reading (combat basics step 6, 2026-12-19): a claw or a slam is made with an arm's hand, so a held
+    /// weapon or shield in that hand leaves it unusable (MM p.312 lists a claw as a sharp appendage and a slam as an
+    /// appendage; the MM entries that combine both drop the claws a held weapon uses: the lizardfolk's club, shield and
+    /// bite, MM p.169; the bearded devil's glaive or its claws, MM p.52; the hound archon's greatsword and bite, MM p.17).
+    /// A tail slap, bite, gore, sting, tentacle, talon, wing, hoof, rake and the medusa's snakes use no hand.
+    /// </summary>
+    public static bool DefaultUsesHand(string attackName)
+    {
+        string name = GetBaseAttackName(attackName);
+        if (name.Length == 0 || name.Contains("tail"))
+            return false;
+        return name.Contains("claw") || name.Contains("slam") || name == "slap";
+    }
+
+    /// <summary>
+    /// A copy of this attack made as a secondary natural attack beside a manufactured weapon (MM p.311): secondary
+    /// (-5 on the attack roll, -2 with Multiattack, <see cref="CharacterStats.GetNaturalAttackSequencePenalty"/>) even
+    /// when it is normally the primary one, and half the Strength bonus on damage (MM p.312); an attack that adds no
+    /// Strength keeps none.
+    /// </summary>
+    public NaturalAttackDefinition AsSecondaryBesideWeapon()
+    {
+        NaturalAttackDefinition copy = Clone();
+        copy.IsPrimary = false;
+        if (copy.BonusDamageSource != DamageBonusSource.None)
+            copy.BonusDamageSource = DamageBonusSource.StrengthHalf;
+        return copy;
+    }
 
     // --- On-hit special effects (Tiers 1-3 monsters) ---
     /// <summary>Fort save DC for paralysis on hit (0 = no paralysis). Duration in rounds.</summary>
@@ -204,6 +246,7 @@ public class NaturalAttackDefinition
             IsPrimary = IsPrimary,
             PoisonOnHitId = PoisonOnHitId,
             PhysicalDamageTypes = PhysicalDamageTypes,
+            UsesHand = UsesHand,
             ParalysisOnHitDC = ParalysisOnHitDC,
             ParalysisOnHitDurationRounds = ParalysisOnHitDurationRounds,
             EnergyDrainOnHit = EnergyDrainOnHit,

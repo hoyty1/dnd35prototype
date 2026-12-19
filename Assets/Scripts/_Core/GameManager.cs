@@ -1179,6 +1179,7 @@ public partial class GameManager : MonoBehaviour
         _isAwaitingRangedRetargetSelection = false;
         _rangedRetargetSelectionCancelled = false;
         _selectedRangedRetarget = null;
+        _retargetStepTargets = null;
         _isAwaitingFullAttackFiveFootStepSelection = false;
         _fullAttackFiveFootStepSelectionCancelled = false;
         _fullAttackFiveFootStepWasTaken = false;
@@ -4298,11 +4299,19 @@ public partial class GameManager : MonoBehaviour
                     AttackType uiAttackType = AttackIntent.ForUi(this, pc).UiAttackType;
                     int attacksRemaining = pc.GetRemainingMainHandAttackSteps(
                         UsesInnateNaturalAttackSequence(pc, uiAttackType, pc.GetEquippedMainWeapon()) ? AttackStepKind.NaturalSequence : AttackStepKind.MainHand);
+                    // With the natural attacks beside the weapon (MM p.311; CMB-077).
+                    if (uiAttackType == AttackType.Melee && pc.CanStillReachFullAttack())
+                        attacksRemaining += pc.GetRemainingNaturalAttacksBesideWeapon();
                     // From the creature's own sequence, so a maneuver step taken mid-sequence is counted.
                     int nextStepBab = GetAttackSequenceBaseAttackBonus(pc, uiAttackType, pc.ProgressiveAttackPool.MainHandStepsUsed);
                     if (_isDualWielding && (uiAttackType == AttackType.Melee || uiAttackType == AttackType.Thrown))
                         nextStepBab += _mainHandPenalty;
-                    CombatUI.SetTurnIndicator($"{pcName}'s Turn - Iterative attacks remaining: {attacksRemaining} (next BAB {CharacterStats.FormatMod(nextStepBab)}). Use Attack (Melee - Full Round) or Attack (Thrown - Full Round), or End Turn.");
+                    // A natural attack beside the weapon next (MM p.311-312; combat basics step 6): its own BAB.
+                    int naturalBesideBab = 0;
+                    bool naturalBesideNext = uiAttackType == AttackType.Melee && pc.TryGetNextNaturalAttackBesideWeaponBab(_isDualWielding, out naturalBesideBab);
+                    if (naturalBesideNext)
+                        nextStepBab = naturalBesideBab;
+                    CombatUI.SetTurnIndicator($"{pcName}'s Turn - Iterative attacks remaining: {attacksRemaining} (next {(naturalBesideNext ? "natural attack " : string.Empty)}BAB {CharacterStats.FormatMod(nextStepBab)}). Use Attack (Melee - Full Round) or Attack (Thrown - Full Round), or End Turn.");
                 }
                 else
                 {
@@ -8630,7 +8639,9 @@ public partial class GameManager : MonoBehaviour
         AttackStepKind stepKind = UsesInnateNaturalAttackSequence(actor, AttackType.Melee, actor.GetEquippedMainWeapon())
             ? AttackStepKind.NaturalSequence
             : AttackStepKind.MainHand;
-        return actor.CanCommitAttack(stepKind, out _);
+        // After the weapon's attacks, a natural attack the weapon leaves free (MM p.311; CMB-077).
+        return actor.CanCommitAttack(stepKind, out _)
+            || (stepKind == AttackStepKind.MainHand && actor.CanCommitAttack(AttackStepKind.NaturalBesideWeapon, out _));
     }
 
     public bool CanUsePrimaryAttackOption(CharacterController actor)
@@ -9055,7 +9066,10 @@ public partial class GameManager : MonoBehaviour
             return false;
 
         AttackPool pool = _attackingCharacter.ProgressiveAttackPool;
-        bool hasMore = pool.MainHandStepsUsed < pool.MainHandBudget;
+        bool hasMore = pool.MainHandStepsUsed < pool.MainHandBudget
+            // A natural attack beside the weapon after the weapon's attacks of a melee sequence (MM p.311; CMB-077).
+            || (_currentAttackType == AttackType.Melee && pool.MainHandStepsUsed > 0
+                && _attackingCharacter.GetRemainingNaturalAttacksBesideWeapon() > 0);
         Debug.Log($"[Attack][Sequence] Attacks used: {pool.MainHandStepsUsed}/{pool.MainHandBudget}, hasMore: {hasMore}");
         return hasMore;
     }
