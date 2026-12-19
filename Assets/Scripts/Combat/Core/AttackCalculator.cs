@@ -439,30 +439,58 @@ public static class AttackCalculator
     // ========================================================================
 
     /// <summary>
-    /// Calculate Power Attack modifiers for a melee attack.
-    /// D&amp;D 3.5e PHB p.98: Subtract from melee attack, add to melee damage.
-    /// Two-handed weapons get 2x damage bonus.
+    /// Calculate Power Attack modifiers for a melee attack (PHB p.98; combat basics step 2): subtract the number from the
+    /// melee attack roll and add it to melee damage. The number may not exceed the base attack bonus, so 0 at +0 (CHR-127);
+    /// a light weapon gets no damage (unarmed strikes and natural weapons excepted: <paramref name="weapon"/> null), and a
+    /// two-handed weapon or a one-handed weapon wielded in two hands (<paramref name="isTwoHanded"/>, the attacker's grip:
+    /// CharacterController.WieldsInTwoHands) gets twice the number (CMB-088).
     /// </summary>
     /// <param name="stats">Character's stats (must have Power Attack feat).</param>
-    /// <param name="powerAttackValue">Current Power Attack setting (1 to BAB).</param>
+    /// <param name="powerAttackValue">Current Power Attack setting (0 to BAB; a larger stored value is capped here).</param>
     /// <param name="isMelee">Whether this is a melee attack.</param>
-    /// <param name="isTwoHanded">Whether the weapon is wielded two-handed.</param>
+    /// <param name="isTwoHanded">Whether the weapon is wielded in two hands (a two-handed weapon, or a one-handed one with
+    /// the off hand empty, PHB p.98, p.113).</param>
     /// <param name="weaponDisablesStrDmg">Whether the weapon prevents STR damage (e.g. ray).</param>
     /// <param name="penalty">Output: attack penalty (negative).</param>
     /// <param name="damageBonus">Output: damage bonus (positive).</param>
+    /// <param name="weapon">The weapon used (null: an unarmed strike or a natural attack, which keep the damage).</param>
     public static void CalculatePowerAttack(
         CharacterStats stats, int powerAttackValue,
         bool isMelee, bool isTwoHanded, bool weaponDisablesStrDmg,
-        out int penalty, out int damageBonus)
+        out int penalty, out int damageBonus, ItemData weapon = null)
     {
         penalty = 0;
         damageBonus = 0;
 
-        if (!isMelee || !stats.HasFeat("Power Attack") || powerAttackValue <= 0 || weaponDisablesStrDmg)
+        if (!isMelee || stats == null || !stats.HasFeat("Power Attack") || weaponDisablesStrDmg)
             return;
 
-        penalty = -powerAttackValue;
-        damageBonus = isTwoHanded ? powerAttackValue * 2 : powerAttackValue;
+        int value = Mathf.Min(powerAttackValue, MaxPowerAttack(stats));
+        if (value <= 0)
+            return;
+
+        penalty = -value;
+        damageBonus = PowerAttackDamageBonus(value, weapon, isTwoHanded);
+    }
+
+    /// <summary>The largest number Power Attack may take: the base attack bonus, never below 0 (PHB p.98; CHR-127).</summary>
+    public static int MaxPowerAttack(CharacterStats stats)
+        => stats != null ? Mathf.Max(0, stats.BaseAttackBonus) : 0;
+
+    /// <summary>
+    /// Power Attack's damage for the number <paramref name="value"/> (PHB p.98): 0 with a light weapon (the attack penalty
+    /// still applies), except an unarmed strike or a natural weapon (<paramref name="weapon"/> null, or the unarmed strike
+    /// item); twice the number with two hands (<paramref name="twoHands"/>); else the number (CMB-088). The attack path
+    /// and the PC's Power Attack label read it.
+    /// </summary>
+    public static int PowerAttackDamageBonus(int value, ItemData weapon, bool twoHands)
+    {
+        if (value <= 0)
+            return 0;
+        bool unarmedItem = weapon != null && string.Equals(weapon.Id, DND35e.Identifiers.ItemIDs.UNARMED_STRIKE, System.StringComparison.OrdinalIgnoreCase);
+        if (weapon != null && weapon.IsLightWeapon && !unarmedItem)
+            return 0;
+        return twoHands ? value * 2 : value;
     }
 
     // ========================================================================
@@ -694,9 +722,9 @@ public static class AttackCalculator
     {
         var result = new FeatModifiers();
 
-        // Power Attack
+        // Power Attack (PHB p.98: capped at BAB, none with a light weapon, doubled with two hands; CMB-088, CHR-127)
         CalculatePowerAttack(stats, powerAttackValue, isMelee, isTwoHanded, weaponDisablesStrDmg,
-            out result.PowerAttackPenalty, out result.PowerAttackDamageBonus);
+            out result.PowerAttackPenalty, out result.PowerAttackDamageBonus, weapon);
 
         // Point Blank Shot
         CalculatePointBlankShot(stats, isRanged, distanceFeet,

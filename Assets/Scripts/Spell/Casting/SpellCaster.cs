@@ -1084,11 +1084,13 @@ public static class SpellCaster
             // Anchor to anchor, with DR10's vertical term across heights (batch 16 step 4; 0 on the ground).
             int distanceSquares = VerticalGeometry.AnchorDistanceSquares(casterController, targetController);
             int distanceFeet = Mathf.Max(0, distanceSquares * 5);
-            terms.RangeIncrement = Mathf.Max(1, Mathf.CeilToInt(distanceFeet / 10f));
-            if (terms.RangeIncrement > 5)
-                terms.BeyondMaximumRange = true;
+            // The rope is a thrown object with a 10-ft range increment (PHB p.199): the one range rule, -2 per full
+            // increment out to five (PHB p.114, p.134; CMB-298), so -2 at exactly 10 ft and -10 at exactly 50 ft.
+            if (RangeCalculator.TryGetRangePenalty(distanceFeet, 10, true, out int ropePenalty, out int ropeBand))
+                terms.RangeIncrementPenalty = ropePenalty;
             else
-                terms.RangeIncrementPenalty = -2 * Mathf.Max(0, terms.RangeIncrement - 1);
+                terms.BeyondMaximumRange = true;
+            terms.RangeIncrement = ropeBand;
         }
 
         return terms;

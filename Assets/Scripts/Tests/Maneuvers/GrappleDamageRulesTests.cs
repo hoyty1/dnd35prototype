@@ -3932,11 +3932,12 @@ public static class GrappleDamageRulesTests
             Assert(weaponPowerAttack == weaponBuffed - 2,
                 $"CMB-087: Power Attack's penalty applies to the grapple weapon attack ({weaponBuffed} -> {weaponPowerAttack})");
 
-            // Both grapple weapon attacks take their damage feat terms through this filter (PHB p.98: a light weapon takes
-            // the Power Attack penalty but gets no damage bonus; an unarmed strike, null, keeps it).
-            var paFeats = new AttackCalculator.FeatModifiers { PowerAttackPenalty = -2, PowerAttackDamageBonus = 2 };
-            AttackCalculator.FeatModifiers daggerFeats = CharacterController.WithoutLightWeaponPowerAttackDamage(paFeats, dagger);
-            AttackCalculator.FeatModifiers unarmedFeats = CharacterController.WithoutLightWeaponPowerAttackDamage(paFeats, null);
+            // Both grapple weapon attacks take their damage feat terms from the shared builder, whose Power Attack rule drops
+            // the damage with a light weapon (PHB p.98: the penalty stays; an unarmed strike, null, keeps it; CMB-088, combat
+            // basics step 2, which removed the grapple-only filter).
+            int bab = fighter.Stats.BaseAttackBonus;
+            AttackCalculator.FeatModifiers daggerFeats = fighter.BuildAttackBonus(defender, dagger, false, null, false, 0, bab, false).Feats;
+            AttackCalculator.FeatModifiers unarmedFeats = fighter.BuildAttackBonus(defender, null, false, null, false, 0, bab, false).Feats;
             Assert(dagger != null && dagger.IsLightWeapon && daggerFeats.PowerAttackDamageBonus == 0 && daggerFeats.PowerAttackPenalty == -2,
                 $"PHB p.98: the dagger grapple attack keeps Power Attack's -2 but adds no damage (damage {daggerFeats.PowerAttackDamageBonus}, penalty {daggerFeats.PowerAttackPenalty})");
             Assert(unarmedFeats.PowerAttackDamageBonus == 2,

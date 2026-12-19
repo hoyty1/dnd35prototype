@@ -21,12 +21,16 @@ namespace DND35.AI.Valuation
 
         /// <summary>
         /// The average damage of one hit with <paramref name="weapon"/>: its dice at the wielder's size, the wielder's
-        /// Strength share for that hand, and the weapon's flat bonus; at least 1 (PHB p.134). An AI estimate.
+        /// Strength share for that hand (the attack path's own share, CharacterController.WeaponStrengthDamageShare: 1-1/2
+        /// times for a one-handed melee weapon held with the off hand empty, PHB p.113; CMB-272; not in a two-weapon turn,
+        /// <paramref name="twoWeaponTurn"/>, PHB p.160, CMB-312), and the weapon's flat bonus; at least 1 (PHB p.134). An AI
+        /// estimate.
         /// </summary>
-        public static float AverageWeaponDamage(CharacterController self, ItemData weapon, bool offHand)
+        public static float AverageWeaponDamage(CharacterController self, ItemData weapon, bool offHand, bool twoWeaponTurn = false)
         {
             self.GetScaledWeaponDamageDice(weapon, out int count, out int dice);
-            float average = Mathf.Max(1, count) * (dice + 1) / 2f + self.Stats.GetWeaponDamageModifier(weapon, offHand) + weapon.BonusDamage;
+            bool ranged = weapon.WeaponCat == WeaponCategory.Ranged;
+            float average = Mathf.Max(1, count) * (dice + 1) / 2f + self.WeaponStrengthDamageShare(weapon, ranged, offHand, out _, twoWeaponTurn) + weapon.BonusDamage;
             return Mathf.Max(1f, average);
         }
 

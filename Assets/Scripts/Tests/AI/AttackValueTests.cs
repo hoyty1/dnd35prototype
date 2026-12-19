@@ -172,6 +172,16 @@ public static class AttackValueTests
         Equip(archer, bow);
         beast.Stats.NaturalAttacks.Add(new NaturalAttackDefinition { Name = "Bite", DamageDice = 6, DamageCount = 1, Count = 1, IsPrimary = true });
 
+        // With the off hand empty the longsword is held in two hands: 1-1/2 x STR on the main hand (PHB p.113; R6, CMB-272,
+        // combat basics step 2), +4 at STR 16 where the old formula said +3; the off-hand share is unchanged.
+        float twoHands = AttackValue.AverageWeaponDamage(swordsman, sword, false);
+        Assert(Mathf.Approximately(twoHands, 4.5f + 4f), "AverageWeaponDamage of a longsword in two hands adds 1-1/2 x STR (1d8 + 4 = 8.5)",
+            "got " + twoHands);
+        // A shield in the off hand: one-handed, so the old formula holds for both hands.
+        InventoryComponent swordsmanInv = swordsman.GetComponent<InventoryComponent>();
+        swordsmanInv.CharacterInventory.DirectEquip(ItemDatabase.CloneItem(DND35e.Identifiers.ItemID.ShieldLightWooden), EquipSlot.LeftHand);
+        swordsmanInv.CharacterInventory.RecalculateStats();
+
         foreach (bool offHand in new[] { false, true })
         {
             float v = AttackValue.AverageWeaponDamage(swordsman, sword, offHand);

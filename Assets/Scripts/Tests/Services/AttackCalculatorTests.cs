@@ -27,6 +27,8 @@ public static class AttackCalculatorTests
         TestPowerAttackTwoHanded();
         TestPowerAttackRangedIgnored();
         TestPowerAttackNoFeat();
+        TestPowerAttackLightWeapon();
+        TestPowerAttackCappedAtBab();
         TestPointBlankShot();
         TestPointBlankShotOutOfRange();
         TestPointBlankShotNoFeat();
@@ -118,6 +120,46 @@ public static class AttackCalculatorTests
 
         Assert(penalty == 0, "No Power Attack feat: penalty=0", $"got {penalty}");
         Assert(dmgBonus == 0, "No Power Attack feat: dmg=0", $"got {dmgBonus}");
+    }
+
+    // CMB-088 (combat basics step 2): a light weapon takes the penalty but gets no Power Attack damage; an unarmed strike
+    // (null) keeps it; a one-handed weapon in two hands doubles it (PHB p.98).
+    private static void TestPowerAttackLightWeapon()
+    {
+        var stats = MakeStats("PA_Light", feats: new[] { "Power Attack" });
+        ItemData dagger = ItemDatabase.CloneItem(DND35e.Identifiers.ItemID.WeaponDagger);
+        ItemData longsword = ItemDatabase.CloneItem(DND35e.Identifiers.ItemID.WeaponLongsword);
+
+        AttackCalculator.CalculatePowerAttack(stats, 3, isMelee: true, isTwoHanded: false, weaponDisablesStrDmg: false,
+            out int penalty, out int dmgBonus, dagger);
+        Assert(penalty == -3, "Power Attack with a dagger: penalty = -3", $"got {penalty}");
+        Assert(dmgBonus == 0, "Power Attack with a dagger: no damage (PHB p.98; CMB-088)", $"got {dmgBonus}");
+
+        AttackCalculator.CalculatePowerAttack(stats, 3, isMelee: true, isTwoHanded: false, weaponDisablesStrDmg: false,
+            out int unarmedPenalty, out int unarmedDamage, null);
+        Assert(unarmedPenalty == -3 && unarmedDamage == 3, "Power Attack unarmed keeps its damage (PHB p.98)", $"got {unarmedPenalty}/{unarmedDamage}");
+
+        AttackCalculator.CalculatePowerAttack(stats, 3, isMelee: true, isTwoHanded: true, weaponDisablesStrDmg: false,
+            out int twoPenalty, out int twoDamage, longsword);
+        Assert(twoPenalty == -3 && twoDamage == 6, "Power Attack with a longsword in two hands: +6 (PHB p.98)", $"got {twoPenalty}/{twoDamage}");
+        Assert(AttackCalculator.PowerAttackDamageBonus(3, dagger, true) == 0, "A light weapon in two hands still gets no Power Attack damage");
+    }
+
+    // CHR-127 (combat basics step 2): the number may not exceed the base attack bonus, so none at BAB +0 (PHB p.98).
+    private static void TestPowerAttackCappedAtBab()
+    {
+        var zero = MakeStats("PA_Bab0", bab: 0, feats: new[] { "Power Attack" });
+        zero.BaseAttackBonusOverride = 0; // the positional bab is not the BAB (CHR-068)
+        AttackCalculator.CalculatePowerAttack(zero, 1, isMelee: true, isTwoHanded: false, weaponDisablesStrDmg: false,
+            out int penalty, out int dmgBonus);
+        Assert(penalty == 0 && dmgBonus == 0, "Power Attack at BAB +0: nothing (CHR-127)", $"got {penalty}/{dmgBonus}");
+        Assert(AttackCalculator.MaxPowerAttack(zero) == 0, "Power Attack maximum at BAB +0 is 0", $"got {AttackCalculator.MaxPowerAttack(zero)}");
+
+        var two = MakeStats("PA_Bab2", bab: 2, feats: new[] { "Power Attack" });
+        two.BaseAttackBonusOverride = 2;
+        AttackCalculator.CalculatePowerAttack(two, 5, isMelee: true, isTwoHanded: false, weaponDisablesStrDmg: false,
+            out int capPenalty, out int capDamage);
+        Assert(capPenalty == -2 && capDamage == 2, "Power Attack 5 at BAB +2 is capped at 2", $"got {capPenalty}/{capDamage}");
     }
 
     // ===== POINT BLANK SHOT =====

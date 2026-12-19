@@ -32,6 +32,12 @@ public static class WeaponDamageModifierTests
 
         TestOneHandedStrengthAndMorale();
         TestTwoHandedStrengthAndPowerAttack();
+        TestOneHandedWeaponInTwoHands();
+        TestLightWeaponPowerAttack();
+        TestPowerAttackCappedAtBab();
+        TestTwoWeaponTurnIsOneHanded();
+        TestThrownSpearStrengthOnce();
+        TestMeleeDaggerPacketNotRanged();
         TestOffHandHalfStrength();
         TestWeaponSpecializationAndSickened();
         TestNaturalAttackStrengthShare();
@@ -118,7 +124,7 @@ public static class WeaponDamageModifierTests
         return false;
     }
 
-    // STR 16 (+3) with a longsword in one hand: +3; Inspire Courage +1 is a morale term (PHB p.29, p.134).
+    // STR 16 (+3) with a longsword in one hand (a shield in the other): +3; Inspire Courage +1 is a morale term (PHB p.29, p.134).
     private static void TestOneHandedStrengthAndMorale()
     {
         CharacterController a = null;
@@ -126,6 +132,7 @@ public static class WeaponDamageModifierTests
         {
             a = Create("Inspired", 16, new Vector2Int(0, 0));
             ItemData sword = Equip(a, ItemID.WeaponLongsword, EquipSlot.RightHand);
+            Equip(a, ItemID.ShieldLightWooden, EquipSlot.LeftHand);
             a.Stats.ApplyInspireCourage(1);
             WeaponDamageBreakdown d = a.BuildWeaponDamageBonus(sword, false, false, default(AttackCalculator.FeatModifiers));
             Assert(d.StrengthBonus == 3 && d.StrengthLabel == "STR", "One-handed longsword adds STR x1 (PHB p.134)", $"got {d.StrengthBonus} '{d.StrengthLabel}'");
@@ -153,6 +160,190 @@ public static class WeaponDamageModifierTests
             Assert(d.Total == 8, "Greatsword STR 16 with Power Attack 2 = +8", d.Describe());
         }
         finally { Cleanup(a, t); }
+    }
+
+    // CMB-272, CHR-127 (combat basics step 2; R6): STR 16 with a longsword and nothing in the off hand is wielded in two
+    // hands: 1-1/2 x STR (+4, PHB p.113, p.134) and Power Attack 2 adds 4 (PHB p.98); a thrown or off-hand use is not
+    // two-handed; a shield in the off hand makes it one-handed again.
+    private static void TestOneHandedWeaponInTwoHands()
+    {
+        CharacterController a = null, t = null;
+        try
+        {
+            a = Create("TwoHandLongsword", 16, new Vector2Int(0, 0));
+            t = CreateDefender(new Vector2Int(1, 0));
+            a.Stats.Feats.Add("Power Attack");
+            ItemData sword = Equip(a, ItemID.WeaponLongsword, EquipSlot.RightHand);
+            a.SetPowerAttack(2);
+            Assert(a.HoldsOneHandedWeaponInTwoHands(sword) && a.WieldsInTwoHands(sword),
+                "A longsword with the off hand empty is wielded in two hands (R6)");
+            AttackBonusBreakdown atk = a.BuildAttackBonus(t, sword, false, null, false, 0, 3, CharacterController.IsWeaponTwoHanded(sword));
+            WeaponDamageBreakdown d = a.BuildWeaponDamageBonus(sword, false, false, atk.Feats);
+            Assert(d.StrengthBonus == 4 && d.StrengthLabel == "1.5× STR (two hands)",
+                "A longsword in two hands adds 1-1/2 x STR, +4 at STR 16 (PHB p.113, p.134; CMB-272)", $"got {d.StrengthBonus} '{d.StrengthLabel}'");
+            Assert(atk.Feats.PowerAttackPenalty == -2 && d.PowerAttackBonus == 4,
+                "Power Attack 2 adds 4 damage with a one-handed weapon in two hands (PHB p.98; CHR-127)", d.Describe());
+            WeaponDamageBreakdown thrown = a.BuildWeaponDamageBonus(sword, true, false, default(AttackCalculator.FeatModifiers));
+            Assert(thrown.StrengthBonus == 3, "A ranged use adds STR x1: the 1-1/2 is for melee (PHB p.113)", thrown.Describe());
+            float estimate = DND35.AI.Valuation.AttackValue.AverageWeaponDamage(a, sword, offHand: false);
+            Assert(Mathf.Approximately(estimate, 4.5f + 4f), "The AI's average hit counts the same 1-1/2 x STR (1d8 + 4 = 8.5)", $"got {estimate}");
+
+            ItemData rapier = Equip(a, ItemID.WeaponRapier, EquipSlot.RightHand);
+            WeaponDamageBreakdown rapierDamage = a.BuildWeaponDamageBonus(rapier, false, false, default(AttackCalculator.FeatModifiers));
+            Assert(!a.HoldsOneHandedWeaponInTwoHands(rapier) && rapierDamage.StrengthBonus == 3,
+                "A rapier with the off hand empty still adds STR x1: it can't be wielded in two hands for 1-1/2 (PHB p.120)", rapierDamage.Describe());
+            Equip(a, ItemID.WeaponLongsword, EquipSlot.RightHand);
+            sword = a.GetEquippedMainWeapon();
+
+            Equip(a, ItemID.ShieldLightWooden, EquipSlot.LeftHand);
+            AttackBonusBreakdown atkShield = a.BuildAttackBonus(t, sword, false, null, false, 0, 3, CharacterController.IsWeaponTwoHanded(sword));
+            WeaponDamageBreakdown shield = a.BuildWeaponDamageBonus(sword, false, false, atkShield.Feats);
+            Assert(!a.HoldsOneHandedWeaponInTwoHands(sword) && shield.StrengthBonus == 3 && shield.PowerAttackBonus == 2,
+                "With a shield in the off hand the longsword is one-handed: STR x1 and Power Attack x1", shield.Describe());
+        }
+        finally
+        {
+            if (a != null) a.SetPowerAttack(0);
+            Cleanup(a, t);
+        }
+    }
+
+    // CMB-088 (combat basics step 2): Power Attack with a light weapon keeps its penalty but adds no damage (PHB p.98); an
+    // unarmed strike keeps the damage; a light weapon in two hands gains nothing (PHB p.113).
+    private static void TestLightWeaponPowerAttack()
+    {
+        CharacterController a = null, t = null;
+        try
+        {
+            a = Create("DaggerPowerAttack", 16, new Vector2Int(0, 0));
+            t = CreateDefender(new Vector2Int(1, 0));
+            a.Stats.Feats.Add("Power Attack");
+            ItemData dagger = Equip(a, ItemID.WeaponDagger, EquipSlot.RightHand);
+            a.SetPowerAttack(2);
+            AttackBonusBreakdown atk = a.BuildAttackBonus(t, dagger, false, null, false, 0, 3, CharacterController.IsWeaponTwoHanded(dagger));
+            WeaponDamageBreakdown d = a.BuildWeaponDamageBonus(dagger, false, false, atk.Feats);
+            Assert(atk.Feats.PowerAttackPenalty == -2 && d.PowerAttackBonus == 0,
+                "A dagger takes Power Attack's -2 but adds no damage (PHB p.98; CMB-088)", $"penalty {atk.Feats.PowerAttackPenalty}, {d.Describe()}");
+            Assert(d.StrengthBonus == 3 && !a.HoldsOneHandedWeaponInTwoHands(dagger),
+                "A light weapon in two hands adds STR x1 only (PHB p.113)", d.Describe());
+            AttackBonusBreakdown unarmed = a.BuildAttackBonus(t, null, false, null, false, 0, 3, false);
+            Assert(unarmed.Feats.PowerAttackPenalty == -2 && unarmed.Feats.PowerAttackDamageBonus == 2,
+                "An unarmed strike keeps Power Attack's damage (PHB p.98)", $"damage {unarmed.Feats.PowerAttackDamageBonus}");
+        }
+        finally
+        {
+            if (a != null) a.SetPowerAttack(0);
+            Cleanup(a, t);
+        }
+    }
+
+    // CHR-127 (combat basics step 2): the Power Attack number may not exceed the base attack bonus, so 0 at BAB +0 (PHB p.98).
+    private static void TestPowerAttackCappedAtBab()
+    {
+        CharacterController a = null, t = null;
+        try
+        {
+            a = Create("ZeroBab", 16, new Vector2Int(0, 0), "Wizard");
+            t = CreateDefender(new Vector2Int(1, 0));
+            a.Stats.BaseAttackBonusOverride = 0;
+            a.Stats.Feats.Add("Power Attack");
+            ItemData sword = Equip(a, ItemID.WeaponLongsword, EquipSlot.RightHand);
+            a.SetPowerAttack(1);
+            Assert(a.PowerAttackValue == 0 && AttackCalculator.MaxPowerAttack(a.Stats) == 0,
+                "At BAB +0 Power Attack can take nothing (PHB p.98; CHR-127)", $"value {a.PowerAttackValue}");
+            AttackCalculator.CalculatePowerAttack(a.Stats, 1, true, false, false, out int penalty, out int damage, sword);
+            Assert(penalty == 0 && damage == 0, "A stored number above BAB +0 applies nothing", $"penalty {penalty}, damage {damage}");
+            a.Stats.BaseAttackBonusOverride = 2;
+            a.SetPowerAttack(5);
+            Assert(a.PowerAttackValue == 2, "At BAB +2 the number is capped at 2", $"value {a.PowerAttackValue}");
+        }
+        finally
+        {
+            if (a != null) a.SetPowerAttack(0);
+            Cleanup(a, t);
+        }
+    }
+
+    // CMB-312 (combat basics step 2): a longsword with the off hand empty and a spiked gauntlet in the Hands slot counts as
+    // two hands outside a two-weapon turn (R6), but a main-hand step of a two-weapon attack is one-handed, the off hand being
+    // busy with the gauntlet (PHB p.160): STR x1 and Power Attack x1; the AI's estimate for that turn agrees.
+    private static void TestTwoWeaponTurnIsOneHanded()
+    {
+        CharacterController a = null, t = null;
+        try
+        {
+            a = Create("GauntletTwin", 16, new Vector2Int(0, 0));
+            t = CreateDefender(new Vector2Int(1, 0));
+            a.Stats.Feats.Add("Power Attack");
+            a.Stats.Feats.Add("Two-Weapon Fighting");
+            ItemData sword = Equip(a, ItemID.WeaponLongsword, EquipSlot.RightHand);
+#pragma warning disable CS0618 // no ItemID for the spiked gauntlet
+            InventoryComponent inv = a.GetComponent<InventoryComponent>();
+            inv.CharacterInventory.DirectEquip(ItemDatabase.CloneItem(ItemIDs.SPIKED_GAUNTLET), EquipSlot.Hands);
+            inv.CharacterInventory.RecalculateStats();
+#pragma warning restore CS0618
+            a.SetPowerAttack(2);
+            Assert(a.CanDualWield() && a.HoldsOneHandedWeaponInTwoHands(sword) && !a.HoldsOneHandedWeaponInTwoHands(sword, twoWeaponTurn: true),
+                "A longsword with a spiked gauntlet: two hands outside a two-weapon turn, one hand in it (R6; PHB p.160)");
+            int share = a.WeaponStrengthDamageShare(sword, false, false, out string label, twoWeaponTurn: true);
+            Assert(share == 3 && label == "STR", "In a two-weapon turn the longsword adds STR x1 (CMB-312)", $"got {share} '{label}'");
+            float estimate = DND35.AI.Valuation.AttackValue.AverageWeaponDamage(a, sword, offHand: false, twoWeaponTurn: true);
+            Assert(Mathf.Approximately(estimate, 4.5f + 3f), "The AI's two-weapon estimate counts STR x1 (1d8 + 3 = 7.5)", $"got {estimate}");
+
+            int mainPenalty = a.GetDualWieldPenalties().mainPenalty;
+            CombatResult main = a.ResolveAttackSequenceStep(t, AttackStepKind.MainHand, 0, false, 0, null, null, sword, mainPenalty,
+                out _, twoWeaponSequence: true);
+            Assert(main != null && main.HasWeaponDamageBonus && main.WeaponDamageBonus.StrengthBonus == 3
+                   && main.WeaponDamageBonus.PowerAttackBonus == 2 && main.IsTwoWeaponMainHandAttack,
+                "A two-weapon main-hand step adds STR x1 and Power Attack x1 (PHB p.160, p.98; CMB-312)",
+                main != null && main.HasWeaponDamageBonus ? main.WeaponDamageBonus.Describe() : "no result");
+            CombatResult single = a.ResolveAttackSequenceStep(t, AttackStepKind.MainHand, 0, false, 0, null, null, sword, 0, out _);
+            Assert(single != null && single.HasWeaponDamageBonus && single.WeaponDamageBonus.StrengthBonus == 4
+                   && single.WeaponDamageBonus.PowerAttackBonus == 4 && !single.IsTwoWeaponMainHandAttack,
+                "Outside a two-weapon attack the same longsword is two-handed: 1-1/2 x STR and Power Attack x2 (R6)",
+                single != null && single.HasWeaponDamageBonus ? single.WeaponDamageBonus.Describe() : "no result");
+        }
+        finally
+        {
+            if (a != null) a.SetPowerAttack(0);
+            Cleanup(a, t);
+        }
+    }
+
+    // A spear (two-handed, thrown 20 ft) at STR 16: swung in melee 1-1/2 x STR (+4), thrown STR x1 (+3): the 1-1/2 times is
+    // for melee attacks with a two-handed weapon, a thrown weapon adds the Strength modifier (PHB p.113).
+    private static void TestThrownSpearStrengthOnce()
+    {
+        CharacterController a = null;
+        try
+        {
+            a = Create("Spearman", 16, new Vector2Int(0, 0));
+            ItemData spear = Equip(a, ItemID.WeaponSpear, EquipSlot.RightHand);
+            WeaponDamageBreakdown melee = a.BuildWeaponDamageBonus(spear, false, false, default(AttackCalculator.FeatModifiers));
+            WeaponDamageBreakdown thrown = a.BuildWeaponDamageBonus(spear, true, false, default(AttackCalculator.FeatModifiers));
+            Assert(melee.StrengthBonus == 4, "A spear in melee adds 1-1/2 x STR, +4 at STR 16 (PHB p.113)", melee.Describe());
+            Assert(thrown.StrengthBonus == 3 && thrown.StrengthLabel == "thrown, STR",
+                "A thrown spear adds STR x1, +3 (PHB p.113 Thrown Weapons)", $"got {thrown.StrengthBonus} '{thrown.StrengthLabel}'");
+        }
+        finally { Cleanup(a); }
+    }
+
+    // CMB-105: the damage packet's ranged tag follows the attack's mode: a dagger swung in melee carries none, a thrown one does.
+    private static void TestMeleeDaggerPacketNotRanged()
+    {
+        CharacterController a = null;
+        try
+        {
+            a = Create("DaggerPacket", 16, new Vector2Int(0, 0));
+            ItemData dagger = Equip(a, ItemID.WeaponDagger, EquipSlot.RightHand);
+            DamagePacket melee = a.BuildWeaponHitPacket(dagger, false, false, 5, "Dagger");
+            DamagePacket thrown = a.BuildWeaponHitPacket(dagger, true, false, 5, "Dagger");
+            Assert(!melee.IsRanged && (melee.AttackTags & DamageBypassTag.Ranged) == 0,
+                "A dagger swung in melee carries no ranged tag (CMB-105)", melee.AttackTags.ToString());
+            Assert(thrown.IsRanged && (thrown.AttackTags & DamageBypassTag.Ranged) != 0,
+                "A thrown dagger carries the ranged tag", thrown.AttackTags.ToString());
+        }
+        finally { Cleanup(a); }
     }
 
     // CMB-008: an off-hand attack through Attack(isOffHandAttack: true) adds half the Strength bonus (PHB p.134).
@@ -194,6 +385,7 @@ public static class WeaponDamageModifierTests
             a.Stats.Feats.Add("Weapon Specialization");
             a.Stats.WeaponFocusWeapons.Add("Longsword");
             ItemData sword = Equip(a, ItemID.WeaponLongsword, EquipSlot.RightHand);
+            Equip(a, ItemID.ShieldLightWooden, EquipSlot.LeftHand); // one-handed (R6: an empty off hand is two hands)
             a.ApplyCondition(CombatConditionType.Sickened, 5, "Test");
             AttackBonusBreakdown atk = a.BuildAttackBonus(null, sword, false, null, false, 0, 3, false);
             WeaponDamageBreakdown d = a.BuildWeaponDamageBonus(sword, false, false, atk.Feats);
@@ -291,6 +483,7 @@ public static class WeaponDamageModifierTests
             a = Create("Hitter", 16, new Vector2Int(0, 0));
             t = CreateDefender(new Vector2Int(1, 0));
             Equip(a, ItemID.WeaponLongsword, EquipSlot.RightHand);
+            Equip(a, ItemID.ShieldLightWooden, EquipSlot.LeftHand); // one-handed (R6: an empty off hand is two hands)
             a.Stats.ApplyInspireCourage(2);
             int hits = 0;
             bool allAddUp = true;

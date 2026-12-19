@@ -24,6 +24,21 @@ namespace Tests.Scenarios
     /// <item>rules/cb-coup-de-grace-adjacent-bow(-ui): a coup de grace with a longbow on an adjacent helpless foe is allowed
     /// (PHB p.153: a bow or crossbow if adjacent) and spends one arrow.</item>
     /// </list>
+    /// Step 2 (the weapon terms; CMB-088, CMB-105, CMB-272, CMB-275, CMB-298, CHR-127):
+    /// <list type="bullet">
+    /// <item>rules/cb-range-exact-increment(-ui): a shortbow shot at exactly 60 ft (one full increment) takes -2, one at 55
+    /// ft none (PHB p.114, p.134; CMB-298).</item>
+    /// <item>rules/cb-dagger-melee-not-ranged(-ui): a dagger swung at an adjacent foe is a melee attack, not a ranged one
+    /// (the mode comes from the attack, not the weapon's range increment; CMB-105).</item>
+    /// <item>rules/cb-power-attack-light-weapon(-ui): Power Attack 2 with a dagger takes -2 on the attack and adds no
+    /// damage (PHB p.98; CMB-088).</item>
+    /// <item>rules/cb-longsword-two-hands(-ui): a longsword with the off hand empty is wielded in two hands: 1-1/2 x STR
+    /// and Power Attack doubled; with a shield in the off hand, STR x1 and Power Attack x1 (PHB p.98, p.113; R6, CMB-272,
+    /// CHR-127).</item>
+    /// <item>rules/cb-gauntlet-two-weapon-one-hand(-ui): a longsword with the off hand empty and a spiked gauntlet in the
+    /// Hands slot, in a two-weapon full attack: the main hand adds STR x1 and Power Attack x1, the gauntlet half STR and no
+    /// Power Attack damage (PHB p.160, p.98, p.134; CMB-312).</item>
+    /// </list>
     /// </summary>
     public static class CombatBasicsScenarios
     {
@@ -40,6 +55,16 @@ namespace Tests.Scenarios
             yield return S("cb-fatigued-single-penalty-ui", () => FatiguedSinglePenalty(ui: true));
             yield return S("cb-coup-de-grace-adjacent-bow", () => CoupDeGraceAdjacentBow(ui: false));
             yield return S("cb-coup-de-grace-adjacent-bow-ui", () => CoupDeGraceAdjacentBow(ui: true));
+            yield return S("cb-range-exact-increment", () => RangeExactIncrement(ui: false));
+            yield return S("cb-range-exact-increment-ui", () => RangeExactIncrement(ui: true));
+            yield return S("cb-dagger-melee-not-ranged", () => DaggerMeleeNotRanged(ui: false));
+            yield return S("cb-dagger-melee-not-ranged-ui", () => DaggerMeleeNotRanged(ui: true));
+            yield return S("cb-power-attack-light-weapon", () => PowerAttackLightWeapon(ui: false));
+            yield return S("cb-power-attack-light-weapon-ui", () => PowerAttackLightWeapon(ui: true));
+            yield return S("cb-longsword-two-hands", () => LongswordTwoHands(ui: false));
+            yield return S("cb-longsword-two-hands-ui", () => LongswordTwoHands(ui: true));
+            yield return S("cb-gauntlet-two-weapon-one-hand", () => GauntletTwoWeaponOneHand(ui: false));
+            yield return S("cb-gauntlet-two-weapon-one-hand-ui", () => GauntletTwoWeaponOneHand(ui: true));
         }
 
         private static ScenarioDef S(string name, Func<ScenarioDef> build) => ScenarioCatalog.Safe("CombatBasicsScenarios rules/" + name, build);
@@ -107,6 +132,30 @@ namespace Tests.Scenarios
             inv.AddItem(pieces);
             inv.RecalculateStats();
         }
+
+        /// <summary>Puts <paramref name="weapon"/> in the main hand with nothing in the off hand and no other weapon in the pack.</summary>
+        private static void WieldMelee(CharacterController c, ItemID weapon)
+        {
+            global::Inventory inv = Inv(c);
+            if (inv == null)
+                return;
+            if (inv.GeneralSlots != null)
+                for (int i = 0; i < inv.GeneralSlots.Length; i++)
+                    if (inv.GeneralSlots[i] != null && (inv.GeneralSlots[i].IsWeapon || inv.GeneralSlots[i].IsAmmunition))
+                        inv.GeneralSlots[i] = null;
+            inv.RightHandSlot = ItemDatabase.CloneItem(weapon);
+            inv.LeftHandSlot = null;
+            inv.HandsSlot = null;
+            inv.RecalculateStats();
+        }
+
+        /// <summary>True when the "; "-joined damage terms of <paramref name="atk"/> list <paramref name="term"/> ("label:value").</summary>
+        private static bool HasDamageTerm(TraceEvent atk, string term)
+            => (atk.Str("dmgTerms") ?? string.Empty).Split(new[] { "; " }, StringSplitOptions.RemoveEmptyEntries).Contains(term);
+
+        /// <summary>True when any damage term of <paramref name="atk"/> starts with <paramref name="label"/>.</summary>
+        private static bool HasDamageLabel(TraceEvent atk, string label)
+            => (atk.Str("dmgTerms") ?? string.Empty).Split(new[] { "; " }, StringSplitOptions.RemoveEmptyEntries).Any(t => t.StartsWith(label + ":", StringComparison.Ordinal));
 
         private static int Arrows(CharacterController c)
         {
@@ -515,6 +564,378 @@ namespace Tests.Scenarios
                 .Expect("It spends one arrow", FactIs("arrowsAfter", 19))
                 .Expect("No refusal for a missing melee weapon", Expect.None("log", e => (e.Str("text") ?? "").IndexOf("melee weapon", StringComparison.OrdinalIgnoreCase) >= 0
                     && (e.Str("text") ?? "").IndexOf("Coup de Grace", StringComparison.OrdinalIgnoreCase) >= 0))
+                .Build();
+        }
+
+        // -- rules/cb-range-exact-increment, -ui (CMB-298) --
+
+        /// <summary>
+        /// A shortbow (60-ft increment). AI: two Scripted orc warriors with shortbows and 20 arrows shoot the sturdy idle hero
+        /// (a fighter 2) at (15,10): "nearArcher" from (4,10), 11 squares (55 ft, closer than one increment: no penalty), and
+        /// "farArcher" from (3,11), 12 squares (exactly 60 ft, one full increment: -2). Ui: the Ui hero with a shortbow at
+        /// (3,10) shoots "nearOrc" at (14,9) (11 squares) in round 1 and "farOrc" at (15,11) (12 squares) in round 2. The shot
+        /// at 60 ft has a modifier 2 lower (PHB p.114, p.134: -2 per full increment; CMB-298). Before the fix it had none.
+        /// </summary>
+        private static ScenarioDef RangeExactIncrement(bool ui)
+        {
+            string id = ui ? "rules/cb-range-exact-increment-ui" : "rules/cb-range-exact-increment";
+            ScenarioBuilder b = Scenario.Define(id, (ui ? "A Ui fighter's" : "A Scripted orc's") + " shortbow shot at exactly 60 ft takes -2, at 55 ft none (PHB p.114, p.134; CMB-298)")
+                .Tags("rules", "ranged", "combat-basics")
+                .Covers("CMB-298", "combat basics step 2", "PHB p.114", "PHB p.134", "PC_NPC_PARITY")
+                .MaxRounds(ui ? 2 : 1)
+                .Npc("watcher", "orc_warrior", 18, 18, Control.Idle);
+            string nearShooter, farShooter, nearTarget, farTarget;
+            if (ui)
+            {
+                nearShooter = farShooter = "hero";
+                nearTarget = "nearOrc";
+                farTarget = "farOrc";
+                b = b.Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter("Hero", 2)), 3, 10, Control.Ui)
+                    .Npc("nearOrc", "orc_warrior", 14, 9, Control.Idle)
+                    .Npc("farOrc", "orc_warrior", 15, 11, Control.Idle)
+                    .Tweak("hero", c => { Sturdy(c); Wield(c, ItemID.WeaponShortbow, ItemID.AmmoArrow, 20); })
+                    .Tweak("nearOrc", Sturdy)
+                    .Tweak("farOrc", Sturdy)
+                    .Initiative("hero", "nearOrc", "farOrc", "watcher")
+                    .Turn("hero", 1, Step.Assert("the near orc is 11 squares away", ctx => NoteDistance(ctx, "hero", "nearOrc", "nearDist", 11)), Step.Attack("nearOrc"))
+                    .Turn("hero", 2, Step.Assert("the far orc is 12 squares away", ctx => NoteDistance(ctx, "hero", "farOrc", "farDist", 12)), Step.Attack("farOrc"))
+                    .Expect("The hero's turns are Ui turns", Expect.Controller("hero", "ui"));
+            }
+            else
+            {
+                nearShooter = "nearArcher";
+                farShooter = "farArcher";
+                nearTarget = farTarget = "hero";
+                b = b.Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter("Hero", 2)), 15, 10, Control.Idle)
+                    .Npc("nearArcher", "orc_warrior", 4, 10, Control.Scripted)
+                    .Npc("farArcher", "orc_warrior", 3, 11, Control.Scripted)
+                    .Tweak("hero", Ready)
+                    .Tweak("nearArcher", c => { Sturdy(c); Wield(c, ItemID.WeaponShortbow, ItemID.AmmoArrow, 20); })
+                    .Tweak("farArcher", c => { Sturdy(c); Wield(c, ItemID.WeaponShortbow, ItemID.AmmoArrow, 20); })
+                    .Initiative("nearArcher", "farArcher", "hero", "watcher")
+                    .Turn("nearArcher", 1, Step.Assert("the hero is 11 squares from the near archer", ctx => NoteDistance(ctx, "nearArcher", "hero", "nearDist", 11)), Step.Attack("hero"))
+                    .Turn("farArcher", 1, Step.Assert("the hero is 12 squares from the far archer", ctx => NoteDistance(ctx, "farArcher", "hero", "farDist", 12)), Step.Attack("hero"));
+            }
+            string ns = nearShooter, fs = farShooter, nt = nearTarget, ft = farTarget;
+            return b
+                .Expect("The near target is 11 squares (55 ft) away", FactIs("nearDist", 11))
+                .Expect("The far target is 12 squares (60 ft) away", FactIs("farDist", 12))
+                .Expect("Both are ranged shortbow attacks", v =>
+                {
+                    TraceEvent n = FirstAttack(v, ns, nt), f = FirstAttack(v, fs, ft);
+                    if (n == null || f == null) return ExpectResult.Fail("missing shot (near " + (n != null) + ", far " + (f != null) + ")");
+                    return n.Bool("ranged") && f.Bool("ranged") ? ExpectResult.Pass("two ranged shots", n.Seq, f.Seq) : ExpectResult.Fail("ranged " + n.Bool("ranged") + "/" + f.Bool("ranged"), n.Seq, f.Seq);
+                })
+                .Expect("The shot at exactly one increment is 2 lower: -2 per full increment (PHB p.134; CMB-298)", v =>
+                {
+                    TraceEvent n = FirstAttack(v, ns, nt), f = FirstAttack(v, fs, ft);
+                    if (n == null || f == null) return ExpectResult.Fail("missing shot");
+                    int gap = n.Int("mod") - f.Int("mod");
+                    return gap == 2 ? ExpectResult.Pass("55 ft mod " + n.Int("mod") + ", 60 ft mod " + f.Int("mod"), n.Seq, f.Seq)
+                        : ExpectResult.Fail("55 ft mod " + n.Int("mod") + ", 60 ft mod " + f.Int("mod") + ": gap " + gap + ", expected 2", n.Seq, f.Seq);
+                })
+                .Build();
+        }
+
+        private static bool NoteDistance(ScenarioContext ctx, string from, string to, string key, int want)
+        {
+            int d = ctx.Get(from).GetMinimumDistanceToTarget(ctx.Get(to), chebyshev: false);
+            Fact(ctx, key, d);
+            return d == want;
+        }
+
+        // -- rules/cb-dagger-melee-not-ranged, -ui (CMB-105) --
+
+        /// <summary>
+        /// A dagger has a range increment, but swung at an adjacent foe it is a melee attack: the attack's mode, not the
+        /// weapon's range increment, says melee or ranged (CMB-105). AI: a Scripted orc warrior holding only a dagger at
+        /// (11,10) attacks the sturdy idle hero (a fighter 2) at (10,10). Ui: the Ui hero holding only a dagger at (10,10)
+        /// attacks an adjacent sturdy orc at (11,10). The attack is not ranged and adds the Strength modifier; the dagger stays
+        /// in the hand (it was not thrown). Before the fix the hit was resolved and logged as a ranged attack.
+        /// </summary>
+        private static ScenarioDef DaggerMeleeNotRanged(bool ui)
+        {
+            string id = ui ? "rules/cb-dagger-melee-not-ranged-ui" : "rules/cb-dagger-melee-not-ranged";
+            string attacker = ui ? "hero" : "orc", target = ui ? "orc" : "hero";
+            ScenarioBuilder b = Scenario.Define(id, (ui ? "A Ui fighter's" : "A Scripted orc's") + " dagger swung at an adjacent foe is a melee attack (CMB-105)")
+                .Tags("rules", "melee", "thrown", "combat-basics")
+                .Covers("CMB-105", "combat basics step 2", "PHB p.113", "PHB p.134", "PC_NPC_PARITY")
+                .MaxRounds(1)
+                .Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter("Hero", 2)), 10, 10, ui ? Control.Ui : Control.Idle)
+                .Pc("reserve", ActorSource.Stats(() => RulesScenarios.Fighter("Reserve", 2)), 2, 2, Control.Idle)
+                .Npc("orc", "orc_warrior", 11, 10, ui ? Control.Idle : Control.Scripted)
+                .Npc("watcher", "orc_warrior", 18, 18, Control.Idle)
+                .Tweak("hero", c => { Sturdy(c); if (ui) WieldMelee(c, ItemID.WeaponDagger); else RulesScenarios.StripOffHand(c); })
+                .Tweak("orc", c => { Sturdy(c); if (!ui) WieldMelee(c, ItemID.WeaponDagger); })
+                .Force(20, 15, null, -1)
+                .Initiative(attacker, target, "reserve", "watcher")
+                .Turn(attacker, 1,
+                    Step.Attack(target),
+                    Step.Assert("the dagger is still in the attacker's hand", ctx =>
+                    {
+                        ItemData w = ctx.Get(attacker).GetEquippedMainWeapon();
+                        Fact(ctx, "hand", w != null ? w.Name : "none");
+                        return true;
+                    }));
+            if (ui)
+                b = b.Expect("The hero's turn is a Ui turn", Expect.Controller("hero", "ui"));
+            return b
+                .Expect("The dagger attack is a melee attack, not ranged (CMB-105)", v =>
+                {
+                    TraceEvent a = FirstAttack(v, attacker, target, 1);
+                    if (a == null) return ExpectResult.Fail("no attack by " + attacker);
+                    bool dagger = (a.Str("weapon") ?? "").IndexOf("Dagger", StringComparison.OrdinalIgnoreCase) >= 0;
+                    return dagger && !a.Bool("ranged") ? ExpectResult.Pass(a.Str("weapon") + " in melee", a.Seq)
+                        : ExpectResult.Fail("weapon " + a.Str("weapon") + ", ranged " + a.Bool("ranged"), a.Seq);
+                })
+                .Expect("It hits and adds the Strength modifier as a melee weapon (PHB p.134)", v =>
+                {
+                    TraceEvent a = FirstAttack(v, attacker, target, 1);
+                    if (a == null) return ExpectResult.Fail("no attack by " + attacker);
+                    return a.Bool("hit") && HasDamageLabel(a, "STR") ? ExpectResult.Pass("terms " + a.Str("dmgTerms"), a.Seq)
+                        : ExpectResult.Fail("hit " + a.Bool("hit") + ", terms " + a.Str("dmgTerms"), a.Seq);
+                })
+                .Expect("The dagger was not thrown: it stays in the hand", FactIs("hand", "Dagger"))
+                .Build();
+        }
+
+        // -- rules/cb-power-attack-light-weapon, -ui (CMB-088) --
+
+        /// <summary>
+        /// A fighter 4 with Power Attack holding only a dagger (a light weapon) attacks an adjacent sturdy orc warrior with
+        /// every d20 forced to 15: Power Attack 2 in round 1, 0 in round 2. AI: "brute" is a Scripted fighter (the NPC turn
+        /// path). Ui: the Ui hero (the PC Attack button). The round-1 attack's modifier is 2 lower than round 2's (the penalty
+        /// applies) and its damage lists no Power Attack term (PHB p.98: no extra damage with a light weapon; CMB-088). Before
+        /// the fix the PC and NPC attack paths added +2 damage.
+        /// </summary>
+        private static ScenarioDef PowerAttackLightWeapon(bool ui)
+        {
+            string id = ui ? "rules/cb-power-attack-light-weapon-ui" : "rules/cb-power-attack-light-weapon";
+            string attacker = ui ? "hero" : "brute";
+            ScenarioBuilder b = Scenario.Define(id, (ui ? "A Ui fighter's" : "A Scripted fighter's") + " Power Attack with a dagger takes the penalty but adds no damage (PHB p.98; CMB-088)")
+                .Tags("rules", "feats", "power-attack", "combat-basics")
+                .Covers("CMB-088", "combat basics step 2", "PHB p.98", "PC_NPC_PARITY")
+                .MaxRounds(2)
+                .Pc(attacker, ActorSource.Stats(() => RulesScenarios.Fighter(ui ? "Hero" : "Brute", 4, "Power Attack")), 10, 10, ui ? Control.Ui : Control.Scripted)
+                .Npc("orc", "orc_warrior", 11, 10, Control.Idle)
+                .Npc("watcher", "orc_warrior", 18, 18, Control.Idle)
+                .Tweak(attacker, c => { Sturdy(c); WieldMelee(c, ItemID.WeaponDagger); })
+                .Tweak("orc", Sturdy)
+                .Force(20, 15, null, -1)
+                .Initiative(attacker, "orc", "watcher")
+                .Turn(attacker, 1,
+                    Step.Assert("Power Attack 2 with a dagger", ctx =>
+                    {
+                        CharacterController c = ctx.Get(attacker);
+                        c.SetPowerAttack(2);
+                        Fact(ctx, "pa1", c.PowerAttackValue);
+                        return c.PowerAttackValue == 2;
+                    }),
+                    Step.Attack("orc"))
+                .Turn(attacker, 2,
+                    Step.Assert("Power Attack off", ctx =>
+                    {
+                        CharacterController c = ctx.Get(attacker);
+                        c.SetPowerAttack(0);
+                        Fact(ctx, "pa2", c.PowerAttackValue);
+                        return c.PowerAttackValue == 0;
+                    }),
+                    Step.Attack("orc"));
+            if (ui)
+                b = b.Expect("The hero's turns are Ui turns", Expect.Controller("hero", "ui"));
+            return b
+                .Expect("Power Attack is 2 in round 1 and 0 in round 2", Expect.All(FactIs("pa1", 2), FactIs("pa2", 0)))
+                .Expect("The Power Attack penalty applies with a dagger: round 1's modifier is 2 lower (PHB p.98)", v =>
+                {
+                    TraceEvent r1 = FirstAttack(v, attacker, "orc", 1), r2 = FirstAttack(v, attacker, "orc", 2);
+                    if (r1 == null || r2 == null) return ExpectResult.Fail("missing attack (round 1 " + (r1 != null) + ", round 2 " + (r2 != null) + ")");
+                    int gap = r2.Int("mod") - r1.Int("mod");
+                    return gap == 2 ? ExpectResult.Pass("mods " + r1.Int("mod") + " / " + r2.Int("mod"), r1.Seq, r2.Seq)
+                        : ExpectResult.Fail("mods " + r1.Int("mod") + " / " + r2.Int("mod") + ": gap " + gap + ", expected 2", r1.Seq, r2.Seq);
+                })
+                .Expect("No Power Attack damage with a light weapon: same damage modifier, no Power Attack term (PHB p.98; CMB-088)", v =>
+                {
+                    TraceEvent r1 = FirstAttack(v, attacker, "orc", 1), r2 = FirstAttack(v, attacker, "orc", 2);
+                    if (r1 == null || r2 == null) return ExpectResult.Fail("missing attack");
+                    if (!r1.Bool("hit")) return ExpectResult.Inconclusive("round 1 missed");
+                    bool ok = !HasDamageLabel(r1, "Power Attack") && HasDamageTerm(r1, "STR:3") && r1.Int("dmgMod") == r2.Int("dmgMod");
+                    return ok ? ExpectResult.Pass("terms " + r1.Str("dmgTerms"), r1.Seq)
+                        : ExpectResult.Fail("round 1 dmgMod " + r1.Int("dmgMod") + " [" + r1.Str("dmgTerms") + "], round 2 dmgMod " + r2.Int("dmgMod"), r1.Seq, r2.Seq);
+                })
+                .Build();
+        }
+
+        // -- rules/cb-longsword-two-hands, -ui (CMB-272, CHR-127) --
+
+        /// <summary>
+        /// A fighter 4 (STR 16) with Power Attack 2 and a longsword attacks an adjacent sturdy orc warrior with every d20
+        /// forced to 15. Round 1: the off hand is empty, so the longsword is wielded in two hands (R6, delegated RAW reading
+        /// 2026-12-19): 1-1/2 x STR (+4, PHB p.113) and Power Attack doubled (+4, PHB p.98). Round 2: a tower shield goes on
+        /// the off hand first (a tower shield cannot bash, so the PC Attack button offers no two-weapon prompt), so it is
+        /// one-handed: STR +3 and Power Attack +2. AI: "brute", a Scripted fighter (the
+        /// NPC turn path). Ui: the Ui hero (the PC Attack button). Before the fix round 1 added STR x1 and Power Attack x1.
+        /// </summary>
+        private static ScenarioDef LongswordTwoHands(bool ui)
+        {
+            string id = ui ? "rules/cb-longsword-two-hands-ui" : "rules/cb-longsword-two-hands";
+            string attacker = ui ? "hero" : "brute";
+            ScenarioBuilder b = Scenario.Define(id, (ui ? "A Ui fighter's" : "A Scripted fighter's") + " longsword in two hands adds 1-1/2 x STR and double Power Attack; with a shield, x1 (PHB p.98, p.113; CMB-272, CHR-127)")
+                .Tags("rules", "melee", "power-attack", "combat-basics")
+                .Covers("CMB-272", "CHR-127", "combat basics step 2", "R6", "PHB p.98", "PHB p.113", "PC_NPC_PARITY")
+                .MaxRounds(2)
+                .Pc(attacker, ActorSource.Stats(() => RulesScenarios.Fighter(ui ? "Hero" : "Brute", 4, "Power Attack")), 10, 10, ui ? Control.Ui : Control.Scripted)
+                .Npc("orc", "orc_warrior", 11, 10, Control.Idle)
+                .Npc("watcher", "orc_warrior", 18, 18, Control.Idle)
+                .Tweak(attacker, c => { Sturdy(c); WieldMelee(c, ItemID.WeaponLongsword); })
+                .Tweak("orc", Sturdy)
+                .Force(20, 15, null, -1)
+                .Initiative(attacker, "orc", "watcher")
+                .Turn(attacker, 1,
+                    Step.Assert("Power Attack 2; a longsword with the off hand empty", ctx =>
+                    {
+                        CharacterController c = ctx.Get(attacker);
+                        c.SetPowerAttack(2);
+                        bool twoHands = c.HoldsOneHandedWeaponInTwoHands(c.GetEquippedMainWeapon());
+                        Fact(ctx, "twoHands1", twoHands);
+                        return c.PowerAttackValue == 2 && twoHands;
+                    }),
+                    Step.Attack("orc"))
+                .Turn(attacker, 2,
+                    Step.Assert("a tower shield on the off hand", ctx =>
+                    {
+                        CharacterController c = ctx.Get(attacker);
+                        global::Inventory inv = Inv(c);
+                        inv.LeftHandSlot = ItemDatabase.CloneItem(ItemID.ShieldTower);
+                        inv.RecalculateStats();
+                        c.SetPowerAttack(2);
+                        bool twoHands = c.HoldsOneHandedWeaponInTwoHands(c.GetEquippedMainWeapon());
+                        Fact(ctx, "twoHands2", twoHands);
+                        return c.PowerAttackValue == 2 && !twoHands;
+                    }),
+                    Step.Attack("orc"));
+            if (ui)
+                b = b.Expect("The hero's turns are Ui turns", Expect.Controller("hero", "ui"));
+            return b
+                .Expect("Two hands in round 1, one hand in round 2 (R6)", Expect.All(FactIs("twoHands1", true), FactIs("twoHands2", false)))
+                .Expect("Round 1, two hands: 1-1/2 x STR +4 and Power Attack +4 (PHB p.98, p.113; CMB-272, CHR-127)", v =>
+                {
+                    TraceEvent a = FirstAttack(v, attacker, "orc", 1);
+                    if (a == null) return ExpectResult.Fail("no round-1 attack");
+                    if (!a.Bool("hit")) return ExpectResult.Inconclusive("round 1 missed");
+                    return HasDamageTerm(a, "1.5× STR (two hands):4") && HasDamageTerm(a, "Power Attack:4") && a.Int("dmgMod") == 8
+                        ? ExpectResult.Pass("dmgMod 8 [" + a.Str("dmgTerms") + "]", a.Seq) : ExpectResult.Fail("dmgMod " + a.Int("dmgMod") + " [" + a.Str("dmgTerms") + "]", a.Seq);
+                })
+                .Expect("Round 2, a shield in the off hand: STR +3 and Power Attack +2", v =>
+                {
+                    TraceEvent a = FirstAttack(v, attacker, "orc", 2);
+                    if (a == null) return ExpectResult.Fail("no round-2 attack");
+                    if (!a.Bool("hit")) return ExpectResult.Inconclusive("round 2 missed");
+                    return HasDamageTerm(a, "STR:3") && HasDamageTerm(a, "Power Attack:2") && a.Int("dmgMod") == 5
+                        ? ExpectResult.Pass("dmgMod 5 [" + a.Str("dmgTerms") + "]", a.Seq) : ExpectResult.Fail("dmgMod " + a.Int("dmgMod") + " [" + a.Str("dmgTerms") + "]", a.Seq);
+                })
+                .Build();
+        }
+
+        // -- rules/cb-gauntlet-two-weapon-one-hand, -ui (CMB-312) --
+
+        /// <summary>
+        /// A fighter 4 (STR 16) with Power Attack and Two-Weapon Fighting holds a longsword with the off hand empty and wears
+        /// the Fighter kit's spiked gauntlet in the Hands slot; every d20 is forced to 15. Outside a two-weapon turn the
+        /// longsword counts as held in two hands (R6). In its two-weapon full attack the off hand strikes with the gauntlet, so
+        /// the longsword is wielded in one hand (PHB p.160): the main-hand attack adds STR +3 and Power Attack +2 (not +4 and
+        /// +4), and the gauntlet attack half STR (+1) and no Power Attack damage (a light weapon, PHB p.98). AI: "brute", an
+        /// AI-run fighter whose expected-damage stopgap picks two-weapon fighting (AIProfile.DefaultShouldUseTwoWeaponFighting;
+        /// the Scripted orc's earlier turn switches its maneuvers off and sets Power Attack 2, a fixture). Ui: the Ui hero's
+        /// Dual Wield full attack. Before the fix the main-hand attack added 1-1/2 x STR and double Power Attack.
+        /// </summary>
+        private static ScenarioDef GauntletTwoWeaponOneHand(bool ui)
+        {
+            string id = ui ? "rules/cb-gauntlet-two-weapon-one-hand-ui" : "rules/cb-gauntlet-two-weapon-one-hand";
+            string attacker = ui ? "hero" : "brute";
+            ScenarioBuilder b = Scenario.Define(id, (ui ? "A Ui fighter's" : "An AI fighter's") + " longsword in a two-weapon attack with a spiked gauntlet is one-handed: STR x1, Power Attack x1 (PHB p.160; CMB-312)")
+                .Tags("rules", "melee", "two-weapon", "power-attack", "combat-basics")
+                .Covers("CMB-312", "combat basics step 2", "R6", "PHB p.160", "PHB p.98", "PHB p.134", "PC_NPC_PARITY")
+                .MaxRounds(1)
+                .Pc(attacker, ActorSource.Stats(() => RulesScenarios.Fighter(ui ? "Hero" : "Brute", 4, "Power Attack", "Two-Weapon Fighting")), 10, 10, ui ? Control.Ui : Control.Ai)
+                .Npc("orc", "orc_warrior", 11, 10, ui ? Control.Idle : Control.Scripted)
+                .Npc("watcher", "orc_warrior", 18, 18, Control.Idle)
+                .Tweak(attacker, c =>
+                {
+                    Sturdy(c);
+                    global::Inventory inv = Inv(c);
+                    if (inv == null)
+                        return;
+                    if (inv.GeneralSlots != null)
+                        for (int i = 0; i < inv.GeneralSlots.Length; i++)
+                            if (inv.GeneralSlots[i] != null && (inv.GeneralSlots[i].IsWeapon || inv.GeneralSlots[i].IsAmmunition))
+                                inv.GeneralSlots[i] = null;
+                    inv.RightHandSlot = ItemDatabase.CloneItem(ItemID.WeaponLongsword);
+                    inv.LeftHandSlot = null; // the kit's shield off; its spiked gauntlet stays in the Hands slot
+                    inv.RecalculateStats();
+                })
+                .Tweak("orc", Sturdy)
+                .Force(20, 15, null, -1);
+            Func<ScenarioContext, bool> setUp = ctx =>
+            {
+                CharacterController c = ctx.Get(attacker);
+                c.SetPowerAttack(2);
+                if (!ui && c.aiProfile != null && c.aiProfile.Maneuvers != null)
+                {
+                    // Test fixture: no maneuver or grapple in place of an attack (AI-035), so the steps are weapon attacks.
+                    c.aiProfile.Maneuvers.AttemptTrip = false;
+                    c.aiProfile.Maneuvers.AttemptDisarm = false;
+                    c.aiProfile.Maneuvers.AttemptSunder = false;
+                    c.aiProfile.Maneuvers.AttemptBullRush = false;
+                    c.aiProfile.Maneuvers.AttemptOverrun = false;
+                    c.aiProfile.GrappleBehavior = DND35.AI.GrappleBehavior.Avoid;
+                }
+                global::Inventory inv = Inv(c);
+                ItemData sword = c.GetEquippedMainWeapon();
+                bool gauntlet = inv != null && CharacterEquipment.IsSpikedGauntletItem(inv.HandsSlot);
+                bool twoHandsOutside = c.HoldsOneHandedWeaponInTwoHands(sword);
+                bool oneHandInTwoWeaponTurn = !c.HoldsOneHandedWeaponInTwoHands(sword, twoWeaponTurn: true);
+                Fact(ctx, "gauntlet", gauntlet);
+                Fact(ctx, "twoHandsOutside", twoHandsOutside);
+                Fact(ctx, "oneHandTwoWeapon", oneHandInTwoWeaponTurn);
+                return c.PowerAttackValue == 2 && gauntlet && twoHandsOutside && oneHandInTwoWeaponTurn;
+            };
+            if (ui)
+            {
+                b = b.Initiative(attacker, "orc", "watcher")
+                    .Turn(attacker, 1, Step.Assert("Power Attack 2; a longsword with the off hand empty and a spiked gauntlet", setUp), Step.DualWield("orc"))
+                    .Expect("The hero's turn is a Ui turn", Expect.Controller("hero", "ui"));
+            }
+            else
+            {
+                b = b.Initiative("orc", attacker, "watcher")
+                    .Turn("orc", 1, Step.Assert("fixture: the brute's Power Attack 2, no maneuvers", setUp))
+                    .Expect("The brute's turn is an AI turn", Expect.Controller("brute", "ai"));
+            }
+            return b
+                .Expect("A spiked gauntlet in the Hands slot; two hands outside a two-weapon turn, one hand in it (R6, PHB p.160)",
+                    Expect.All(FactIs("gauntlet", true), FactIs("twoHandsOutside", true), FactIs("oneHandTwoWeapon", true)))
+                .Expect("The main-hand longsword attack in the two-weapon attack adds STR +3 and Power Attack +2 (PHB p.160, p.98; CMB-312)", v =>
+                {
+                    List<TraceEvent> attacks = v.Attacks(attacker, "orc", false, 1);
+                    TraceEvent sword = attacks.FirstOrDefault(e => (e.Str("weapon") ?? "").IndexOf("Longsword", StringComparison.OrdinalIgnoreCase) >= 0);
+                    TraceEvent gauntlet = attacks.FirstOrDefault(e => (e.Str("weapon") ?? "").IndexOf("Gauntlet", StringComparison.OrdinalIgnoreCase) >= 0);
+                    if (sword == null) return ExpectResult.Fail("no longsword attack (" + attacks.Count + " attacks)");
+                    if (gauntlet == null) return ExpectResult.Inconclusive("no gauntlet attack: not a two-weapon attack (" + attacks.Count + " attacks)");
+                    if (!sword.Bool("hit")) return ExpectResult.Inconclusive("the longsword attack missed");
+                    return HasDamageTerm(sword, "STR:3") && HasDamageTerm(sword, "Power Attack:2") && sword.Int("dmgMod") == 5
+                        ? ExpectResult.Pass("dmgMod 5 [" + sword.Str("dmgTerms") + "]", sword.Seq)
+                        : ExpectResult.Fail("dmgMod " + sword.Int("dmgMod") + " [" + sword.Str("dmgTerms") + "]", sword.Seq);
+                })
+                .Expect("The gauntlet attack adds half STR (+1) and no Power Attack damage (PHB p.134, p.98)", v =>
+                {
+                    TraceEvent gauntlet = v.Attacks(attacker, "orc", false, 1)
+                        .FirstOrDefault(e => (e.Str("weapon") ?? "").IndexOf("Gauntlet", StringComparison.OrdinalIgnoreCase) >= 0);
+                    if (gauntlet == null) return ExpectResult.Inconclusive("no gauntlet attack");
+                    if (!gauntlet.Bool("hit")) return ExpectResult.Inconclusive("the gauntlet attack missed");
+                    return HasDamageTerm(gauntlet, "0.5× STR:1") && !HasDamageLabel(gauntlet, "Power Attack")
+                        ? ExpectResult.Pass("terms " + gauntlet.Str("dmgTerms"), gauntlet.Seq)
+                        : ExpectResult.Fail("terms " + gauntlet.Str("dmgTerms"), gauntlet.Seq);
+                })
                 .Build();
         }
     }

@@ -929,13 +929,18 @@ public class CombatUI : MonoBehaviour
             return;
         }
 
-        bool isNonlethal = pc.CurrentAttackDamageMode == AttackDamageMode.Nonlethal;
+        // A projectile weapon in the main hand deals only lethal damage: no -4 nonlethal option at range (PHB p.146; CMB-275).
+        // A throwable melee weapon keeps the toggle (it may still be swung); its throw ignores the choice and logs a note.
+        ItemData mainWeapon = pc.GetEquippedMainWeapon();
+        bool rangedLethalOnly = mainWeapon != null && mainWeapon.IsWeapon && mainWeapon.WeaponCat == WeaponCategory.Ranged
+            && !mainWeapon.DealsNonlethalDamage;
+        bool isNonlethal = !rangedLethalOnly && pc.CurrentAttackDamageMode == AttackDamageMode.Nonlethal;
         DamageModeToggleButton.gameObject.SetActive(true);
-        DamageModeToggleButton.interactable = true;
+        DamageModeToggleButton.interactable = !rangedLethalOnly;
 
         Text label = DamageModeToggleButton.GetComponentInChildren<Text>();
         if (label != null)
-            label.text = isNonlethal ? "Damage: Nonlethal" : "Damage: Lethal";
+            label.text = rangedLethalOnly ? "Damage: Lethal (ranged)" : isNonlethal ? "Damage: Nonlethal" : "Damage: Lethal";
 
         Image buttonImage = DamageModeToggleButton.GetComponent<Image>();
         if (buttonImage != null)
@@ -956,7 +961,8 @@ public class CombatUI : MonoBehaviour
             PowerAttackPanel.SetActive(hasPowerAttack);
             if (hasPowerAttack && PowerAttackSlider != null)
             {
-                int maxPA = Mathf.Max(1, pc.Stats.BaseAttackBonus);
+                // At most the base attack bonus, so none at +0 (PHB p.98; CHR-127, combat basics step 2).
+                int maxPA = AttackCalculator.MaxPowerAttack(pc.Stats);
                 PowerAttackSlider.minValue = 0;
                 PowerAttackSlider.maxValue = maxPA;
                 PowerAttackSlider.wholeNumbers = true;
@@ -1009,10 +1015,13 @@ public class CombatUI : MonoBehaviour
         if (PowerAttackLabel == null || pc == null) return;
         int val = pc.PowerAttackValue;
         if (val == 0) { PowerAttackLabel.text = "Power Attack: OFF"; return; }
+        // The attack path's own rule (AttackCalculator.PowerAttackDamageBonus, PHB p.98; CMB-088): twice the number in two
+        // hands (a one-handed weapon too, with the off hand empty: R6), none with a light weapon.
         ItemData weapon = pc.GetEquippedMainWeapon();
-        bool twoHanded = CharacterController.IsWeaponTwoHanded(weapon);
-        int dmgBonus = twoHanded ? val * 2 : val;
-        string thStr = twoHanded ? " (2H)" : "";
+        bool twoHanded = pc.WieldsInTwoHands(weapon);
+        int dmgBonus = AttackCalculator.PowerAttackDamageBonus(val, weapon, twoHanded);
+        bool light = weapon != null && weapon.IsLightWeapon && dmgBonus == 0;
+        string thStr = light ? " (light weapon)" : twoHanded ? " (2H)" : "";
         PowerAttackLabel.text = $"Power Attack: -{val} atk / +{dmgBonus} dmg{thStr}";
     }
 

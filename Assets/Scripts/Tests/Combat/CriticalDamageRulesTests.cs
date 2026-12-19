@@ -112,6 +112,18 @@ public static class CriticalDamageRulesTests
         return item;
     }
 
+    /// <summary>
+    /// <paramref name="id"/> in the main hand and a light wooden shield in the off hand, so a one-handed weapon adds STR x1:
+    /// with the off hand empty it would be held in two hands (1-1/2 x STR, R6, combat basics step 2), which these
+    /// critical-hit checks do not test.
+    /// </summary>
+    private static ItemData EquipOneHanded(CharacterController c, ItemID id)
+    {
+        ItemData item = Equip(c, id, EquipSlot.RightHand);
+        Equip(c, ItemID.ShieldLightWooden, EquipSlot.LeftHand);
+        return item;
+    }
+
     private static void Cleanup(params CharacterController[] controllers)
     {
         foreach (CharacterController c in controllers)
@@ -180,7 +192,7 @@ public static class CriticalDamageRulesTests
         {
             a = Create("Critter", 16, new Vector2Int(0, 0));
             t = CreateDefender(new Vector2Int(1, 0));
-            Equip(a, ItemID.WeaponLongsword, EquipSlot.RightHand);
+            EquipOneHanded(a, ItemID.WeaponLongsword);
             a.Stats.ApplyInspireCourage(2);
             ScenarioHooks.RollFilter = Forced(20, 5, 1);
             CombatResult r = a.Attack(t, false, 0, null);
@@ -304,7 +316,7 @@ public static class CriticalDamageRulesTests
         {
             a = Create("Bonebreaker", 16, new Vector2Int(0, 0));
             t = CreateDefender(new Vector2Int(1, 0), "Undead");
-            Equip(a, ItemID.WeaponLongsword, EquipSlot.RightHand);
+            EquipOneHanded(a, ItemID.WeaponLongsword);
             a.Stats.ApplyInspireCourage(2);
             _d20Count = 0;
             ScenarioHooks.RollFilter = Forced(20, 5, 1);
@@ -338,7 +350,7 @@ public static class CriticalDamageRulesTests
         {
             a = Create("Burster", 16, new Vector2Int(0, 0));
             t = CreateDefender(new Vector2Int(1, 0), "Undead");
-            ItemData sword = Equip(a, ItemID.WeaponLongsword, EquipSlot.RightHand);
+            ItemData sword = EquipOneHanded(a, ItemID.WeaponLongsword);
             sword.Enchantment = new ItemEnchantmentData();
             sword.Enchantment.Abilities.Add(EnchantmentType.FlamingBurst);
             System.Func<int, string, int, int> forced = Forced(20, 5, 1);
@@ -525,7 +537,7 @@ public static class CriticalDamageRulesTests
     /// <summary>A longsword with the given special abilities (DMG p.223-226).</summary>
     private static ItemData EquipEnchantedLongsword(CharacterController c, params EnchantmentType[] abilities)
     {
-        ItemData sword = Equip(c, ItemID.WeaponLongsword, EquipSlot.RightHand);
+        ItemData sword = EquipOneHanded(c, ItemID.WeaponLongsword);
         sword.Enchantment = new ItemEnchantmentData();
         foreach (EnchantmentType e in abilities)
             sword.Enchantment.Abilities.Add(e);

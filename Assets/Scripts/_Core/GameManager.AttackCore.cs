@@ -445,7 +445,9 @@ public partial class GameManager
                     ? attacker.ResolveOffHandAttackStep(target, offHandIndex, isFlanking, flankBonus, partnerName, rangeInfo, intent.Weapon, out label,
                         twoWeaponPenalty: !loneOffHandAttack)
                     : attacker.ResolveAttackSequenceStep(target, kind, resolveIndex, isFlanking, flankBonus, partnerName, rangeInfo,
-                        intent.Weapon, kind == AttackStepKind.MainHand ? req.MainHandBabAdjustment : 0, out label, hasteChoice);
+                        intent.Weapon, kind == AttackStepKind.MainHand ? req.MainHandBabAdjustment : 0, out label, hasteChoice,
+                        // A main-hand step of a two-weapon attack: the main weapon is in one hand (PHB p.160; CMB-312).
+                        twoWeaponSequence: kind == AttackStepKind.MainHand && (req.InterleaveOffHand || req.MainHandBabAdjustment != 0));
             }
 
             if (result == null)

@@ -1048,6 +1048,9 @@ namespace DND35.AI
             int mainTerms = self.BuildAttackBonus(target, main, false, null, false, 0, 0, false).Total;
             int offTerms = self.BuildAttackBonus(target, off, false, null, false, 0, 0, false).Total;
             float mainDamage = AverageWeaponDamage(self, main, offHand: false);
+            // In the two-weapon turn the main weapon is in one hand: no 1-1/2 times Strength for a one-handed weapon held
+            // with the off hand empty (a spiked gauntlet in the off hand; PHB p.160, CMB-312).
+            float mainDamageTwoWeapons = DND35.AI.Valuation.AttackValue.AverageWeaponDamage(self, main, offHand: false, twoWeaponTurn: true);
             float offDamage = AverageWeaponDamage(self, off, offHand: true);
             int targetAC = target.Stats.ArmorClass;
             int bab = self.Stats.BaseAttackBonus;
@@ -1057,7 +1060,7 @@ namespace DND35.AI
             foreach (int step in CharacterCombatStats.GetBaseAttackLadder(bab))
             {
                 plain += HitChance(step + mainTerms, targetAC) * mainDamage;
-                twoWeapons += HitChance(step + mainTerms + mainPenalty, targetAC) * mainDamage;
+                twoWeapons += HitChance(step + mainTerms + mainPenalty, targetAC) * mainDamageTwoWeapons;
             }
             for (int i = 0; i < offCount; i++)
                 twoWeapons += HitChance(self.GetOffHandAttackBAB(i) + offTerms + offPenalty, targetAC) * offDamage;

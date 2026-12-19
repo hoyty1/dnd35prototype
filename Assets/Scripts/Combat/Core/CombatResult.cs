@@ -159,6 +159,8 @@ public class CombatResult
     public int BreakdownDualWieldPenalty;
     public bool IsDualWieldAttack;
     public bool IsOffHandAttack;
+    /// <summary>A main-hand step of a two-weapon attack: the main weapon was wielded in one hand (PHB p.160; CMB-312), which its Cleave attack repeats.</summary>
+    public bool IsTwoWeaponMainHandAttack;
     public int WeaponNonProficiencyPenalty;
     public int ArmorNonProficiencyPenalty;
     public List<AttackModifierBreakdownEntry> AttackBuffDebuffModifiers = new List<AttackModifierBreakdownEntry>();

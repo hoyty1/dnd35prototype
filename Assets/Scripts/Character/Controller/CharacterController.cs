@@ -516,7 +516,7 @@ public class CharacterController : MonoBehaviour
 
     /// <summary>
     /// Power Attack value: subtract from melee attack rolls, add to melee damage.
-    /// Valid range: 0 to BAB. Two-handed weapons get 2× damage bonus.
+    /// Valid range: 0 to BAB (PHB p.98; CHR-127). Two hands get 2× damage, a light weapon none (AttackCalculator.PowerAttackDamageBonus).
     /// </summary>
     public int PowerAttackValue { get; private set; }
 
@@ -583,6 +583,17 @@ public class CharacterController : MonoBehaviour
         public bool DealNonlethalDamage;
         public int AttackPenalty;
         public string PenaltySource;
+        // The creature chose nonlethal damage, but the attack is ranged, so it is lethal (PHB p.146; CMB-275): noted in the log.
+        public bool RangedOverridesNonlethal;
+    }
+
+    private const string RangedLethalOnlyNote = "Ranged attack: lethal damage only; the nonlethal choice does not apply (PHB p.146).";
+
+    private static void NoteRangedLethalOnly(CombatResult result, DamageModeAttackProfile profile)
+    {
+        if (result == null || !profile.RangedOverridesNonlethal)
+            return;
+        result.SpecialAttackNote = string.IsNullOrEmpty(result.SpecialAttackNote) ? RangedLethalOnlyNote : $"{result.SpecialAttackNote} {RangedLethalOnlyNote}";
     }
 
     // Feint windows keyed by this attacker.
@@ -800,11 +811,14 @@ public class CharacterController : MonoBehaviour
     }
 #endif
 
-    /// <summary>Set Power Attack value, clamped to 0..BAB.</summary>
+    /// <summary>
+    /// Set Power Attack value, clamped to 0..BAB: the number may not exceed the base attack bonus, so a creature with a base
+    /// attack bonus of +0 can take none (PHB p.98; CHR-127, combat basics step 2; AttackCalculator.MaxPowerAttack).
+    /// </summary>
     public void SetPowerAttack(int value)
     {
         if (Stats == null) { PowerAttackValue = 0; return; }
-        PowerAttackValue = Mathf.Clamp(value, 0, Mathf.Max(1, Stats.BaseAttackBonus));
+        PowerAttackValue = Mathf.Clamp(value, 0, AttackCalculator.MaxPowerAttack(Stats));
     }
 
     /// <summary>True once Rapid Shot is declared this turn (AttackPool.IsRapidShot; PHB p.99, D9).</summary>
@@ -1068,6 +1082,10 @@ public class CharacterController : MonoBehaviour
 
     // Set while a flurry attack (not an attack of opportunity) resolves, for its Strength rule (PHB p.41).
     private bool _resolvingFlurryOfBlowsAttack;
+
+    // Set while a main-hand step of a two-weapon attack (or its Cleave attack) resolves: the off hand is busy with its own
+    // attacks that turn, so the main weapon is wielded in one hand (PHB p.160; CMB-312; HoldsOneHandedWeaponInTwoHands).
+    private bool _resolvingTwoWeaponAttack;
 
     /// <summary>
     /// The weapon damage multiplier of the charge attack being resolved (Spirited Charge, PHB p.100), set only for the
@@ -1870,7 +1888,8 @@ public class CharacterController : MonoBehaviour
     /// (CMB-106), made with natural attack <paramref name="hasteNaturalAttackIndex"/> (the attacker's
     /// choice; -1 for <see cref="GetDefaultHasteNaturalAttackIndex"/>) and marked used. Any other step
     /// is one Attack at that step's iterative BAB plus <paramref name="babAdjustment"/> (the PC
-    /// dual-wield main-hand penalty). Returns null when nothing was resolved.
+    /// dual-wield main-hand penalty). <paramref name="twoWeaponSequence"/>: the step is a main-hand step of a two-weapon
+    /// attack, so the main weapon is wielded in one hand (PHB p.160; CMB-312). Returns null when nothing was resolved.
     /// </summary>
     public CombatResult ResolveAttackSequenceStep(
         CharacterController target,
@@ -1883,7 +1902,8 @@ public class CharacterController : MonoBehaviour
         ItemData weapon,
         int babAdjustment,
         out string stepLabel,
-        int hasteNaturalAttackIndex = -1)
+        int hasteNaturalAttackIndex = -1,
+        bool twoWeaponSequence = false)
     {
         stepLabel = null;
         if (target == null || target.Stats == null)
@@ -1912,7 +1932,15 @@ public class CharacterController : MonoBehaviour
             stepLabel = IsRapidShotDeclared && stepIndex == 0
                 ? $"Attack 1 (Rapid Shot, BAB {CharacterStats.FormatMod(stepBab)})"
                 : $"Attack {stepIndex + 1} (BAB {CharacterStats.FormatMod(stepBab)})";
-            return Attack(target, isFlanking, flankBonus, partnerName, rangeInfo, stepBab, weapon);
+            _resolvingTwoWeaponAttack = twoWeaponSequence;
+            try
+            {
+                return Attack(target, isFlanking, flankBonus, partnerName, rangeInfo, stepBab, weapon);
+            }
+            finally
+            {
+                _resolvingTwoWeaponAttack = false;
+            }
         }
 
         // A flurry step (PHB p.40-41, CHR-003): the flurry's own BAB step (GetIterativeAttackBAB reads the flurry steps),
@@ -1991,6 +2019,9 @@ public class CharacterController : MonoBehaviour
         bool flurryStep = IsUsingFlurryOfBlows && IsFlurryOfBlowsWeapon(weapon);
         label = (weapon != null ? weapon.Name : "Unarmed strike") + $" (BAB {CharacterStats.FormatMod(dropping.BreakdownBAB)})";
         _resolvingFlurryOfBlowsAttack = flurryStep;
+        // The dropping attack was a main-hand step of a two-weapon attack: the main weapon is still wielded in one hand for the
+        // Cleave attack that turn (PHB p.160; CMB-312).
+        _resolvingTwoWeaponAttack = dropping.IsTwoWeaponMainHandAttack;
         try
         {
             return Attack(target, isFlanking, flankBonus, partnerName, null, dropping.BreakdownBAB, weapon,
@@ -2000,6 +2031,7 @@ public class CharacterController : MonoBehaviour
         finally
         {
             _resolvingFlurryOfBlowsAttack = false;
+            _resolvingTwoWeaponAttack = false;
         }
     }
 
@@ -2094,9 +2126,12 @@ public class CharacterController : MonoBehaviour
     /// <see cref="ResolveDamageModeAttackProfile"/> with <paramref name="unarmedStrike"/>, which forces an unarmed
     /// strike, also for a creature with natural attacks, and reads the selected mode without changing it: the
     /// creature's chosen mode when it set one this round, else lethal with Improved Unarmed Strike or a gauntlet,
-    /// else nonlethal.
+    /// else nonlethal. <paramref name="isRangedAttack"/>: a ranged attack (a projectile, or a thrown weapon) with a
+    /// weapon that deals lethal damage is always lethal, with no penalty: only a melee weapon used in melee may deal
+    /// nonlethal damage at -4 (PHB p.146; CMB-275, combat basics step 2; delegated RAW reading 2026-12-19 for a thrown
+    /// melee weapon, RULES_COVERAGE 4.1).
     /// </summary>
-    private DamageModeAttackProfile ResolveDamageModeAttackProfileCore(ItemData weapon, bool unarmedStrike)
+    private DamageModeAttackProfile ResolveDamageModeAttackProfileCore(ItemData weapon, bool unarmedStrike, bool isRangedAttack = false)
     {
         AttackDamageMode selectedMode = !unarmedStrike
             ? ResolveSelectedAttackDamageMode(weapon)
@@ -2143,6 +2178,14 @@ public class CharacterController : MonoBehaviour
                 profile.PenaltySource = $"Using lethal damage with {weapon.Name}";
             }
 
+            return profile;
+        }
+
+        // A ranged attack with a lethal weapon has no nonlethal option (PHB p.146: a melee weapon, the flat of the blade or a
+        // checked swing; CMB-275): lethal, no penalty, whatever the selected mode; a nonlethal choice is noted in the log.
+        if (isRangedAttack)
+        {
+            profile.RangedOverridesNonlethal = selectedNonlethal;
             return profile;
         }
 
@@ -2276,6 +2319,60 @@ public class CharacterController : MonoBehaviour
             || name.Contains(ItemIDs.LONGBOW) || name.Contains("heavy crossbow") || name.Contains(ItemIDs.QUARTERSTAFF)
             || name.Contains(ItemIDs.LONGSPEAR) || name.Contains(ItemIDs.GLAIVE) || name.Contains(ItemIDs.HALBERD)
             || name.Contains(ItemIDs.RANSEUR) || name.Contains("scythe") || name.Contains(ItemIDs.FALCHION);
+    }
+
+    /// <summary>
+    /// True when this creature holds <paramref name="weapon"/>, a one-handed melee weapon (not light, not two-handed), as
+    /// its main weapon with nothing in its off hand (no shield, off-hand weapon or held item), and so wields it in two hands
+    /// (delegated RAW reading R6, 2026-12-19, combat basics step 2: the only grip the game tracks; no toggle, D4; the
+    /// creature may let go with one hand as a free action, for instance to cast). Such a melee attack adds 1-1/2 times the
+    /// Strength bonus (PHB p.113, p.134; CMB-272) and twice the Power Attack number (PHB p.98; CHR-127). A light weapon in two
+    /// hands gains nothing (PHB p.113), and neither does a rapier: "You can't wield a rapier in two hands" (PHB p.120) bars
+    /// the grip itself, so neither the 1-1/2 times Strength nor the doubled Power Attack applies (delegated RAW reading
+    /// 2026-12-19, RULES_COVERAGE 4.1). In a turn the creature fights with two weapons (<paramref name="twoWeaponTurn"/>, or
+    /// while a main-hand step of a two-weapon attack resolves) the off hand is busy with its own attacks, even a spiked
+    /// gauntlet's from the Hands slot, so the main weapon is in one hand (PHB p.160; CMB-312). Read by the shared attack and
+    /// damage builders and the AI's damage estimate.
+    /// </summary>
+    public bool HoldsOneHandedWeaponInTwoHands(ItemData weapon, bool twoWeaponTurn = false)
+    {
+        if (weapon == null || !weapon.IsWeapon || weapon.WeaponCat != WeaponCategory.Melee)
+            return false;
+        if (twoWeaponTurn || _resolvingTwoWeaponAttack)
+            return false;
+        if (weapon.IsLightWeapon || weapon.WeaponSize != WeaponSizeCategory.OneHanded || IsWeaponTwoHanded(weapon))
+            return false;
+        if (IsRapier(weapon))
+            return false;
+        Inventory inv = GetInventoryData();
+        if (inv == null)
+            return false;
+        if (ReferenceEquals(inv.RightHandSlot, weapon))
+            return inv.LeftHandSlot == null;
+        if (ReferenceEquals(inv.LeftHandSlot, weapon))
+            return inv.RightHandSlot == null;
+        return false;
+    }
+
+    /// <summary>
+    /// True when a melee attack with <paramref name="weapon"/> is made with two hands: a two-handed weapon
+    /// (<see cref="IsWeaponTwoHanded"/> or its handedness), or a one-handed weapon held with the off hand empty
+    /// (<see cref="HoldsOneHandedWeaponInTwoHands"/>, R6). Power Attack's damage doubles (PHB p.98).
+    /// </summary>
+    public bool WieldsInTwoHands(ItemData weapon)
+    {
+        if (weapon == null)
+            return false;
+        return IsWeaponTwoHanded(weapon) || weapon.WeaponSize == WeaponSizeCategory.TwoHanded || HoldsOneHandedWeaponInTwoHands(weapon);
+    }
+
+    /// <summary>A rapier, plain or magic (by id or name, as FeatManager's Weapon Finesse check reads it).</summary>
+    private static bool IsRapier(ItemData weapon)
+    {
+        if (weapon == null)
+            return false;
+        return string.Equals((weapon.Id ?? string.Empty).Trim(), ItemIDs.RAPIER, StringComparison.OrdinalIgnoreCase)
+            || (weapon.Name ?? string.Empty).IndexOf("rapier", StringComparison.OrdinalIgnoreCase) >= 0;
     }
 
     private static bool WeaponDisablesStrengthDamageBonuses(ItemData weapon)
@@ -6526,7 +6623,8 @@ public class CharacterController : MonoBehaviour
     /// feats; morale and condition modifiers; non-proficiency.
     /// </summary>
     /// <param name="baseAttackBonus">BAB step for the first attack (callers overwrite per attack).</param>
-    /// <param name="isTwoHanded">Wielded two-handed (Power Attack doubles damage).</param>
+    /// <param name="isTwoHanded">A two-handed weapon (Power Attack doubles damage); a one-handed melee weapon held with the
+    /// off hand empty counts as two hands here too (<see cref="HoldsOneHandedWeaponInTwoHands"/>, R6).</param>
     /// <param name="rapidShotEnabled">Full attack with the Rapid Shot toggle on.</param>
     public AttackBonusBreakdown BuildAttackBonus(CharacterController target, ItemData weapon, bool isRanged,
         RangeInfo rangeInfo, bool isFlanking, int flankingBonus, int baseAttackBonus,
@@ -6534,10 +6632,13 @@ public class CharacterController : MonoBehaviour
     {
         bool isMelee = !isRanged;
         bool hasRangeInfo = rangeInfo != null && !rangeInfo.IsMelee;
+        // Two hands: the caller's two-handed weapon, or a one-handed melee weapon held with the off hand empty (R6,
+        // HoldsOneHandedWeaponInTwoHands), so Power Attack doubles (PHB p.98; CHR-127).
+        bool twoHands = isTwoHanded || (isMelee && HoldsOneHandedWeaponInTwoHands(weapon));
 
         ResolveWeaponCritProfile(weapon, out int baseThreatMin, out int critMultiplier);
         AttackCalculator.FeatModifiers feats = AttackCalculator.CalculateAllFeatModifiers(
-            Stats, weapon, isRanged, isMelee, isTwoHanded, PowerAttackValue,
+            Stats, weapon, isRanged, isMelee, twoHands, PowerAttackValue,
             rangeInfo != null ? rangeInfo.DistanceFeet : 0, hasRangeInfo,
             WeaponDisablesStrengthDamageBonuses(weapon), baseThreatMin, rapidShotEnabled);
 
@@ -6565,7 +6666,7 @@ public class CharacterController : MonoBehaviour
             MoraleBonus = Stats.EffectAttackBonus,
             ConditionModifier = Stats.ConditionAttackPenalty,
             AidAnotherBonus = 0,
-            DamageModePenalty = ResolveDamageModeAttackProfile(weapon).AttackPenalty,
+            DamageModePenalty = ResolveDamageModeAttackProfileCore(weapon, unarmedStrike: false, isRangedAttack: isRanged).AttackPenalty,
             SolidFogPenalty = isMelee ? Stats.SolidFogMeleeAttackPenalty : 0,
             MagicStoneBonus = GetMagicStoneAttackBonus(weapon, isRanged),
             // Higher ground (PHB p.151, R14; delegated RAW reading DR14, batch 16 step 4): 0 for two creatures on the ground.
@@ -6639,8 +6740,8 @@ public class CharacterController : MonoBehaviour
         }
         else
         {
-            d.StrengthBonus = Stats.GetWeaponDamageModifier(weapon, isOffHand);
-            d.StrengthLabel = Stats.GetDamageModifierDescription(weapon, isOffHand);
+            d.StrengthBonus = WeaponStrengthDamageShare(weapon, isRanged, isOffHand, out string strengthLabel);
+            d.StrengthLabel = strengthLabel;
         }
 
         if (weapon != null)
@@ -6726,16 +6827,43 @@ public class CharacterController : MonoBehaviour
     }
 
     /// <summary>
-    /// <paramref name="feats"/> with no Power Attack damage when <paramref name="weapon"/> is a light weapon: PHB p.98
-    /// gives a light weapon the Power Attack penalty but no damage bonus (an unarmed strike, null here, and natural weapons
-    /// keep it). Used by the grapple weapon attacks, which are always made with a light weapon (PHB p.156). The shared
-    /// builder still adds it for every other light-weapon attack (CMB-088); this goes once CMB-088 is fixed at its root.
+    /// The Strength share of a weapon damage roll with <paramref name="weapon"/> (null: an unarmed strike), and its log
+    /// label: CharacterStats.GetWeaponDamageModifier (1/2 in the off hand, 1-1/2 for a two-handed weapon, a composite bow's
+    /// rating, a penalty never multiplied, CMB-161), plus 1-1/2 times for a one-handed melee weapon held with the off hand
+    /// empty in a melee attack (PHB p.113 "during melee combat", p.134; R6, <see cref="HoldsOneHandedWeaponInTwoHands"/>;
+    /// CMB-272, combat basics step 2), never in a two-weapon turn (<paramref name="twoWeaponTurn"/>, CMB-312); a ranged use
+    /// of a two-handed throwable weapon (a thrown spear) adds Strength x1 (PHB p.113). The shared damage builder
+    /// (<see cref="BuildWeaponDamageBonus"/>) and the AI's damage estimate (AttackValue.AverageWeaponDamage) read it, so both
+    /// count the same share.
     /// </summary>
-    internal static AttackCalculator.FeatModifiers WithoutLightWeaponPowerAttackDamage(AttackCalculator.FeatModifiers feats, ItemData weapon)
+    public int WeaponStrengthDamageShare(ItemData weapon, bool isRanged, bool isOffHand, out string label, bool twoWeaponTurn = false)
     {
-        if (weapon != null && weapon.IsLightWeapon)
-            feats.PowerAttackDamageBonus = 0;
-        return feats;
+        if (Stats == null)
+        {
+            label = "STR";
+            return 0;
+        }
+        if (!isRanged && !isOffHand && weapon != null && weapon.DmgModType == DamageModifierType.Strength
+            && !WeaponDisablesStrengthDamageBonuses(weapon) && HoldsOneHandedWeaponInTwoHands(weapon, twoWeaponTurn))
+        {
+            int strMod = Stats.STRMod;
+            label = strMod < 0 ? "STR" : "1.5× STR (two hands)";
+            return CombatCalculationService.ApplyStrDamageMultiplier(strMod, 1.5f);
+        }
+        // A thrown two-handed weapon (a spear) adds the Strength modifier once: the 1-1/2 times is for melee attacks with a
+        // two-handed weapon, and a thrown weapon adds the Strength modifier (PHB p.113 Two-Handed and Thrown Weapons). A
+        // penalty applies in full either way (CMB-161).
+        if (isRanged && !isOffHand && weapon != null && weapon.DmgModType == DamageModifierType.StrengthOneAndHalf
+            && !weapon.NoStrengthToDamage && !weapon.HasSpecialProperty("no_str_damage"))
+        {
+            label = "thrown, STR";
+            return Stats.STRMod;
+        }
+        label = Stats.GetDamageModifierDescription(weapon, isOffHand);
+        // The description names a throwable weapon "thrown, STR" by the weapon; a melee swing of it is no throw (CMB-105).
+        if (!isRanged && label == "thrown, STR")
+            label = "STR";
+        return Stats.GetWeaponDamageModifier(weapon, isOffHand);
     }
 
     /// <summary>
@@ -6911,7 +7039,7 @@ public class CharacterController : MonoBehaviour
         atkBonus.SituationalLabel = situationalLabel;
         atkBonus.AidAnotherBonus = ConsumeAidAnotherAttackBonus(target);
         int aidAnotherTargetAcBonus = ConsumeAidAnotherAcBonus(target);
-        DamageModeAttackProfile damageModeProfile = ResolveDamageModeAttackProfileCore(equippedWeapon, unarmedStrike);
+        DamageModeAttackProfile damageModeProfile = ResolveDamageModeAttackProfileCore(equippedWeapon, unarmedStrike, isRanged);
         if (unarmedStrike)
             atkBonus.DamageModePenalty = damageModeProfile.AttackPenalty;
 
@@ -6976,7 +7104,9 @@ public class CharacterController : MonoBehaviour
         result.FightingDefensivelyACBonus = target != null && target.IsFightingDefensively ? 2 : 0;
         result.IsDualWieldAttack = isOffHandAttack || additionalAttackModifier != 0;
         result.IsOffHandAttack = isOffHandAttack;
+        result.IsTwoWeaponMainHandAttack = !isOffHandAttack && _resolvingTwoWeaponAttack;
         result.BreakdownDualWieldPenalty = additionalAttackModifier;
+        NoteRangedLethalOnly(result, damageModeProfile);
         result.SituationalAttackBonus = situationalAttackBonus;
         result.SituationalAttackLabel = situationalLabel;
 
@@ -7109,7 +7239,7 @@ public class CharacterController : MonoBehaviour
         AttackBonusBreakdown sequenceBonus = BuildAttackBonus(target, equippedWeapon, isRanged, rangeInfo,
             isFlanking, flankingBonus, Stats.BaseAttackBonus, IsWeaponTwoHanded(equippedWeapon), IsRapidShotDeclared);
         bool rapidShotActive = sequenceBonus.Feats.RapidShotActive;
-        DamageModeAttackProfile damageModeProfile = ResolveDamageModeAttackProfile(equippedWeapon);
+        DamageModeAttackProfile damageModeProfile = ResolveDamageModeAttackProfileCore(equippedWeapon, unarmedStrike: false, isRangedAttack: isRanged);
         ResolveBaseAttackDamageProfile(equippedWeapon, out int damageDice, out int damageCount, out int bonusDamage, out string attackLabel,
             IsThrownWeaponAttack(equippedWeapon, rangeInfo));
 
@@ -7308,6 +7438,7 @@ public class CharacterController : MonoBehaviour
                 atkDamageDice, atkDamageCount, stepDamage, atkBonus.CritThreatMin, atkBonus.CritMultiplier,
                 equippedWeapon, aidAnotherTargetAcBonus,
                 damageModeProfile.DealNonlethalDamage, damageModeProfile.AttackPenalty, damageModeProfile.PenaltySource);
+            NoteRangedLethalOnly(atk, damageModeProfile);
 
             // D&D 3.5e Magic Stone: decrement charges after each full attack hit
             if (fullAtkMagicStoneUsed)
@@ -8364,8 +8495,9 @@ public class CharacterController : MonoBehaviour
 
     /// <summary>
     /// The damage packet of one weapon attack hit by this creature with <paramref name="weapon"/>: the weapon's damage
-    /// types, what it counts as against damage reduction (<see cref="GetWeaponAttackBypassTags"/>, with the ranged tag for
-    /// a ranged or thrown weapon) and <paramref name="isRangedAttack"/> for ranged-only reduction. With no weapon (a
+    /// types, what it counts as against damage reduction (<see cref="GetWeaponAttackBypassTags"/>, with the ranged tag only
+    /// for a ranged attack: a shot or a throw, never a dagger or spear swung in melee, CMB-105) and
+    /// <paramref name="isRangedAttack"/> for ranged-only reduction. With no weapon (a
     /// natural attack or the unarmed strike) the hit is bludgeoning and counts as nothing else; that is the attack path's
     /// known gap, not the rule (CMB-140: a natural weapon's own damage types; CMB-220: natural weapons that count as magic
     /// or aligned), and the AI's estimate mirrors it on purpose. The attack path (PerformSingleAttackWithCritCore) and the
@@ -8379,8 +8511,8 @@ public class CharacterController : MonoBehaviour
             ? weapon.GetDamageTypes()
             : new System.Collections.Generic.HashSet<DamageType> { DamageType.Bludgeoning };
 
-        DamageBypassTag attackTags = GetWeaponAttackBypassTags(weapon,
-            weapon != null && (weapon.WeaponCat == WeaponCategory.Ranged || weapon.RangeIncrement > 0));
+        // The attack's own mode, not the weapon's range increment (CMB-105, combat basics step 2).
+        DamageBypassTag attackTags = GetWeaponAttackBypassTags(weapon, isRangedAttack);
 
         return new DamagePacket
         {
@@ -8395,8 +8527,9 @@ public class CharacterController : MonoBehaviour
     }
 
     /// <summary>
-    /// What a hit with <paramref name="weapon"/> counts as against damage reduction: the weapon's own tags, ranged, the
-    /// enchantment tags (holy counts as good, unholy as evil, ...) and Magic Stone on a sling (PHB p.251).
+    /// What a hit with <paramref name="weapon"/> counts as against damage reduction: the weapon's own tags, ranged when the
+    /// attack is ranged (<paramref name="isRangedAttack"/>, the attack's mode; ItemData.GetBypassTags never adds it, CMB-105),
+    /// the enchantment tags (holy counts as good, unholy as evil, ...) and Magic Stone on a sling (PHB p.251).
     /// </summary>
     private DamageBypassTag GetWeaponAttackBypassTags(ItemData weapon, bool isRangedAttack)
     {
@@ -8464,7 +8597,12 @@ public class CharacterController : MonoBehaviour
         if (suppressStrengthToDamage)
             result.SpecialAttackNote = "Weapon rule: Strength modifier is not added to damage.";
 
-        bool isRangedAttack = weapon != null && (weapon.WeaponCat == WeaponCategory.Ranged || weapon.RangeIncrement > 0);
+        // Melee or ranged comes from the attack's own mode (CMB-105, combat basics step 2), never from the weapon: every caller
+        // builds damageBonus with the attack's isRanged (CharacterController.IsRangedWeaponAttack, whose RangeInfo follows
+        // AttackIntent.Mode through CombatFlowService.CalculateRangeInfo; false for AoOs, natural, rake and grapple attacks).
+        // So a dagger, spear, handaxe or trident swung in melee is a melee attack (the prone target's -4 AC, the helpless
+        // target's +4, a feint, melee-contact effects, Cleave) and only a thrown one is ranged.
+        bool isRangedAttack = damageBonus.IsRangedAttack;
 
         TrueStrikeEffect trueStrike = GetComponent<TrueStrikeEffect>();
         bool trueStrikeActive = trueStrike != null && trueStrike.IsActive();
@@ -12770,9 +12908,10 @@ public class CharacterController : MonoBehaviour
             int damageDice = Mathf.Max(1, scaledOpponentDamageDice); // a 1-point step (DMG p.28) rolls 1d1, CMB-133
             int damageCount = Mathf.Max(1, scaledOpponentDamageCount);
             // Shared damage terms (CMB-003) with this attack's feat terms: Weapon Specialization with the weapon, and no
-            // Power Attack damage, since the opponent's weapon is a light one (PHB p.98, p.156; the penalty stays on the roll).
+            // Power Attack damage, since the opponent's weapon is a light one (PHB p.98, p.156; the penalty stays on the roll;
+            // the shared Power Attack rule drops it, AttackCalculator.PowerAttackDamageBonus, CMB-088).
             WeaponDamageBreakdown weaponDamage = BuildWeaponDamageBonus(opponentWeapon, isRanged: false, isOffHand: false,
-                WithoutLightWeaponPowerAttackDamage(atkBonus.Feats, opponentWeapon), opponentWeapon.BonusDamage);
+                atkBonus.Feats, opponentWeapon.BonusDamage);
             int critThreatMin = atkBonus.CritThreatMin;
             int critMultiplier = atkBonus.CritMultiplier;
 
@@ -13021,9 +13160,10 @@ public class CharacterController : MonoBehaviour
         }
 
         // Shared damage terms (CMB-003) with this attack's feat terms: Weapon Specialization, and Power Attack's damage
-        // only for an unarmed strike, never for the light weapon (PHB p.98, p.156; the penalty stays on the roll).
+        // only for an unarmed strike, never for the light weapon (PHB p.98, p.156; the penalty stays on the roll; the shared
+        // Power Attack rule drops it, AttackCalculator.PowerAttackDamageBonus, CMB-088).
         WeaponDamageBreakdown grappleDamage = BuildWeaponDamageBonus(weapon, isRanged: false, isOffHand: false,
-            WithoutLightWeaponPowerAttackDamage(atkBonus.Feats, weapon), bonusDamage);
+            atkBonus.Feats, bonusDamage);
 
         int hpBefore = opponent.Stats.CurrentHP;
         CombatResult attackResult = PerformSingleAttackWithCrit(

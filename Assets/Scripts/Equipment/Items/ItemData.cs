@@ -2118,9 +2118,8 @@ public class ItemData
         if (Material != null)
             tags |= Material.WeaponBypassTags;
 
-        if (WeaponCat == WeaponCategory.Ranged || RangeIncrement > 0)
-            tags |= DamageBypassTag.Ranged;
-
+        // No Ranged tag here: whether a hit is ranged is the attack's mode, not the weapon's (a dagger can be swung or
+        // thrown); CharacterController.GetWeaponAttackBypassTags adds it for a ranged attack (CMB-105).
         return tags;
     }
     /// <summary>Get a formatted critical hit range string (e.g., "19-20/×2").</summary>

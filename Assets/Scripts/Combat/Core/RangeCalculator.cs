@@ -1,13 +1,15 @@
 using UnityEngine;
 
 /// <summary>
-/// Utility class for D&D 3.5 range increment calculations on a square grid.
-/// Each ranged weapon has a range increment in feet.
-/// Attacks within the first increment: no penalty.
-/// Each additional increment: -2 cumulative penalty.
-/// Maximum range per D&D 3.5 rules:
-///   - Projectile weapons (bows, crossbows, slings): 10 × range increment
-///   - Thrown weapons (daggers, javelins, handaxes, darts, shortspears, tridents): 5 × range increment
+/// The range rule of ranged attacks on a square grid (PHB p.114, p.134; CMB-298, combat basics step 2). An attack from
+/// less than one range increment away takes no range penalty; each FULL range increment of distance gives a cumulative
+/// -2, so the penalty is -2 x floor(distance / increment): a shortbow (60 ft) is unpenalized out to 59 ft, takes -2 at
+/// exactly 60 ft and -6 at 200 ft (at least three increments but not four). Maximum range per D&amp;D 3.5:
+///   - Projectile weapons (bows, crossbows, slings): 10 x range increment
+///   - Thrown weapons (daggers, javelins, darts, shortspears, tridents): 5 x range increment
+/// A target at exactly the maximum is in range, at -10 (thrown) or -20 (projectile). Every reader goes through this one
+/// rule: the weapon attack's <see cref="RangeInfo"/> (CombatFlowService.CalculateRangeInfo), the range-zone highlights
+/// (<see cref="GetRangeZone"/>) and Animate Rope's ranged touch attack (<see cref="TryGetRangePenalty"/>).
 /// </summary>
 public static class RangeCalculator
 {
@@ -20,7 +22,7 @@ public static class RangeCalculator
     /// <summary>Maximum number of range increments for thrown weapons (D&D 3.5 rule).</summary>
     public const int MaxIncrementsThrown = 5;
 
-    /// <summary>Penalty per range increment beyond the first.</summary>
+    /// <summary>Penalty per full range increment of distance (PHB p.134).</summary>
     public const int PenaltyPerIncrement = -2;
 
     /// <summary>
@@ -33,32 +35,62 @@ public static class RangeCalculator
     }
 
     /// <summary>
-    /// Calculate the range increment number for a given distance.
-    /// Returns 0 if out of range (beyond max increments) or weapon has no range increment.
-    /// Returns 1 for first increment (no penalty), 2 for second (-2), etc.
+    /// The number of FULL range increments in <paramref name="distanceInFeet"/> (floor division; 0 below one increment),
+    /// the count each of which costs -2 (PHB p.134). 0 for no increment or no distance.
+    /// </summary>
+    public static int GetFullIncrements(int distanceInFeet, int rangeIncrementFeet)
+    {
+        if (rangeIncrementFeet <= 0 || distanceInFeet <= 0) return 0;
+        return distanceInFeet / rangeIncrementFeet;
+    }
+
+    /// <summary>
+    /// The 1-based increment band of a target at <paramref name="distanceInFeet"/>, for the combat log and the zones:
+    /// 1 while closer than one increment, then full increments + 1, capped at the maximum (a target at exactly the maximum
+    /// range is in the last band). 0 when out of range (beyond 5 or 10 increments) or the weapon has no range increment.
+    /// The penalty is not derived from it: see <see cref="GetRangePenalty"/>.
     /// </summary>
     public static int GetRangeIncrement(int distanceInFeet, int rangeIncrementFeet, bool isThrownWeapon = false)
     {
         if (rangeIncrementFeet <= 0 || distanceInFeet <= 0) return 0;
-
-        // Ceiling division: which increment is the target in?
-        int increment = (distanceInFeet + rangeIncrementFeet - 1) / rangeIncrementFeet;
-
-        int maxInc = GetMaxIncrements(isThrownWeapon);
-        if (increment > maxInc) return 0; // Beyond max range
-        return increment;
+        if (!IsWithinMaxRange(distanceInFeet, rangeIncrementFeet, isThrownWeapon)) return 0; // Beyond max range
+        return Mathf.Min(GetFullIncrements(distanceInFeet, rangeIncrementFeet) + 1, GetMaxIncrements(isThrownWeapon));
     }
 
     /// <summary>
-    /// Calculate the attack penalty for a ranged attack at a given distance.
-    /// Returns 0 for first increment, -2 for second, -4 for third, etc.
-    /// Returns int.MinValue if the target is out of range.
+    /// The attack penalty for a ranged attack at <paramref name="distanceInFeet"/>: -2 per full range increment
+    /// (PHB p.114, p.134), so 0 below one increment, -2 at exactly one, -10 at exactly five (thrown) and -20 at exactly ten
+    /// (projectile). Returns int.MinValue if the target is out of range.
     /// </summary>
     public static int GetRangePenalty(int distanceInFeet, int rangeIncrementFeet, bool isThrownWeapon = false)
     {
         int increment = GetRangeIncrement(distanceInFeet, rangeIncrementFeet, isThrownWeapon);
         if (increment == 0) return int.MinValue; // Out of range
-        return (increment - 1) * PenaltyPerIncrement;
+        return GetFullIncrements(distanceInFeet, rangeIncrementFeet) * PenaltyPerIncrement;
+    }
+
+    /// <summary>
+    /// The range penalty and band of an attack at <paramref name="distanceInFeet"/> (feet, not squares), for a reader that
+    /// measures its own distance (Animate Rope's ranged touch attack, SpellCaster.SpellTouchAttackTerms). A distance of 0
+    /// (the same anchor square) is inside the first increment. False when beyond the maximum (5 increments thrown, 10
+    /// otherwise); <paramref name="band"/> is then the band the target would be in (full increments + 1), for the log.
+    /// </summary>
+    public static bool TryGetRangePenalty(int distanceInFeet, int rangeIncrementFeet, bool isThrownWeapon, out int penalty, out int band)
+    {
+        penalty = 0;
+        band = 1;
+        if (rangeIncrementFeet <= 0)
+            return false;
+        int distance = Mathf.Max(0, distanceInFeet);
+        int full = GetFullIncrements(distance, rangeIncrementFeet);
+        if (!IsWithinMaxRange(distance, rangeIncrementFeet, isThrownWeapon))
+        {
+            band = full + 1;
+            return false;
+        }
+        band = Mathf.Min(full + 1, GetMaxIncrements(isThrownWeapon));
+        penalty = full * PenaltyPerIncrement;
+        return true;
     }
 
     /// <summary>
@@ -133,8 +165,9 @@ public static class RangeCalculator
         info.IncrementNumber = GetRangeIncrement(info.DistanceFeet, rangeIncrementFeet, isThrownWeapon);
         info.IsInRange = info.IncrementNumber > 0;
 
+        // -2 per full increment (PHB p.134; CMB-298), not per band: the band is for the log only.
         if (info.IsInRange)
-            info.Penalty = (info.IncrementNumber - 1) * PenaltyPerIncrement;
+            info.Penalty = GetFullIncrements(info.DistanceFeet, rangeIncrementFeet) * PenaltyPerIncrement;
         else
             info.Penalty = 0; // Can't attack - penalty doesn't matter
 
@@ -142,34 +175,26 @@ public static class RangeCalculator
     }
 
     /// <summary>
-    /// Determine the range zone a square falls into for visual highlighting.
+    /// Determine the range zone a square falls into for visual highlighting, by the full increments to it (the penalty's
+    /// count, PHB p.134; CMB-298):
     /// Zone 0: Not in range / melee weapon
-    /// Zone 1: First increment (green/normal, no penalty)
-    /// Zone 2: 2nd-3rd increments for thrown, 2nd-5th for projectile (yellow, moderate penalty)
-    /// Zone 3: 4th-5th increments for thrown, 6th-10th for projectile (orange, heavy penalty)
+    /// Zone 1: closer than one increment (no penalty)
+    /// Zone 2: 1-2 full increments for thrown, 1-4 for projectile (-2 to -4, or -2 to -8)
+    /// Zone 3: 3-5 full increments for thrown, 5-10 for projectile (the heavy penalties)
     /// </summary>
     public static int GetRangeZone(int squareDistance, int rangeIncrementFeet, bool isThrownWeapon = false)
     {
         if (rangeIncrementFeet <= 0) return 0;
 
         int distFeet = SquaresToFeet(squareDistance);
-        int increment = GetRangeIncrement(distFeet, rangeIncrementFeet, isThrownWeapon);
+        if (GetRangeIncrement(distFeet, rangeIncrementFeet, isThrownWeapon) == 0) return 0; // Out of range
 
-        if (increment == 0) return 0;        // Out of range
-        if (increment == 1) return 1;         // First increment - no penalty
+        int full = GetFullIncrements(distFeet, rangeIncrementFeet);
+        if (full == 0) return 1;              // closer than one increment - no penalty
 
         if (isThrownWeapon)
-        {
-            // Thrown weapons: 5 max increments
-            if (increment <= 3) return 2;     // 2nd-3rd - moderate
-            return 3;                          // 4th-5th - far
-        }
-        else
-        {
-            // Projectile weapons: 10 max increments
-            if (increment <= 5) return 2;     // 2nd-5th - moderate
-            return 3;                          // 6th-10th - far
-        }
+            return full <= 2 ? 2 : 3;         // thrown: 5 max increments
+        return full <= 4 ? 2 : 3;             // projectile: 10 max increments
     }
 
     // ========== BACKWARD COMPATIBILITY ALIASES ==========
@@ -200,8 +225,8 @@ public class RangeInfo
     public int RangeIncrementFeet;    // Weapon's range increment
     public int MaxRangeFeet;          // Maximum range (5× increment for thrown, 10× for projectile)
     public int MaxRangeSquares;       // Maximum range in squares
-    public int IncrementNumber;       // Which increment (1-5 thrown, 1-10 projectile, 0 = out of range)
-    public int Penalty;               // Attack penalty (0, -2, -4, etc.)
+    public int IncrementNumber;       // The band (full increments + 1, capped at 5 thrown or 10 projectile; 0 = out of range)
+    public int Penalty;               // Attack penalty: -2 per full increment (0, -2, -4, ... -10 thrown, -20 projectile)
     public bool IsInRange;            // Whether the target can be attacked
     public bool IsMelee;              // Whether this is a melee weapon
     public bool IsThrownWeapon;       // Whether the weapon is thrown (5 increment max vs 10 for projectile)

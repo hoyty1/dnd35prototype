@@ -277,8 +277,8 @@ namespace Tests.Scenarios
 
         /// <summary>
         /// D7 (a disabled foe has not dropped): a Scripted fighter 5 (one attack) with Cleave hits goblin a, whose hit
-        /// points are set at the turn start to the damage the forced dice deal (each d8 rolls 2: 2 + 3 Strength = 5), so a
-        /// is left disabled at exactly 0. No Cleave follows, so goblin b is never attacked.
+        /// points are set at the turn start to the damage the forced dice deal (each d8 rolls 2: 2 + 4, 1-1/2 x Strength for
+        /// the longsword held with the off hand empty, R6, combat basics step 2 = 6), so a is left disabled at exactly 0. No Cleave follows, so goblin b is never attacked.
         /// </summary>
         private static ScenarioDef CleaveDisabledTargetNoTrigger()
         {
@@ -289,18 +289,18 @@ namespace Tests.Scenarios
                 .Npc("a", "goblin", 11, 10, Control.Scripted)
                 .Npc("b", "goblin", 10, 11, Control.Scripted)
                 .Tweak("hero", Longsword)
-                .Tweak("a", c => { c.Stats.AdjustMaxHP(10); c.Stats.CurrentHP = 5; c.Stats.CanMakeAttacksOfOpportunity = false; })
+                .Tweak("a", c => { c.Stats.AdjustMaxHP(10); c.Stats.CurrentHP = 6; c.Stats.CanMakeAttacksOfOpportunity = false; })
                 .Tweak("b", OneHp)
                 .Force(8, 2, null, -1)
                 .Initiative("hero", "a", "b"))
                 .Turn("hero", 1, Step.FullAttack("a"))
                 .Turn("a", 1, Step.Pass())
                 .Turn("b", 1, Step.Pass())
-                .Expect("One attack, a hit for 5 on goblin a", v =>
+                .Expect("One attack, a hit for 6 on goblin a", v =>
                 {
                     List<TraceEvent> a = v.Attacks("hero", null, null, 1);
-                    return a.Count == 1 && a[0].Str("target") == "a" && a[0].Bool("hit") && a[0].Int("dmg") == 5
-                        ? ExpectResult.Pass("one hit for 5", a[0].Seq)
+                    return a.Count == 1 && a[0].Str("target") == "a" && a[0].Bool("hit") && a[0].Int("dmg") == 6
+                        ? ExpectResult.Pass("one hit for 6", a[0].Seq)
                         : ExpectResult.Fail(string.Join(",", a.Select(e => e.Str("target") + " hit=" + e.Bool("hit") + " dmg=" + e.Int("dmg"))));
                 })
                 .Expect("Goblin a is disabled at exactly 0 and b untouched", v =>

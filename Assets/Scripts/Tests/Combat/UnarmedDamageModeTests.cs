@@ -30,6 +30,7 @@ public static class UnarmedDamageModeTests
         TestToggleStillOverridesDefault();
         TestLethalWeaponToNonlethalAppliesPenaltyAndLogsBreakdown();
         TestLethalWeaponToLethalHasNoPenalty();
+        TestThrownWeaponHasNoNonlethalOption();
         TestMonkUnarmedLethalWithoutIusAppliesPenalty();
         TestMonkUnarmedLethalWithIusHasNoPenalty();
         TestGetUnarmedDamageDefaultsTo1d3();
@@ -196,6 +197,45 @@ public static class UnarmedDamageModeTests
 
         Cleanup(attacker);
         Cleanup(defender);
+    }
+
+    // CMB-275 and CMB-105 (combat basics step 2): a dagger in nonlethal mode swung in melee is a melee attack at -4 that
+    // deals nonlethal damage (PHB p.146); thrown, it is a ranged attack, always lethal with no penalty (PHB p.146 gives the
+    // option to a melee weapon used in melee; delegated RAW reading 2026-12-19). The mode comes from the attack, not the
+    // weapon's range increment.
+    private static void TestThrownWeaponHasNoNonlethalOption()
+    {
+        var attacker = CreateTestCharacter("DaggerModeAttacker");
+        var near = CreateTestCharacter("DaggerModeNear");
+        var far = CreateTestCharacter("DaggerModeFar");
+        attacker.GridPosition = new Vector2Int(0, 0);
+        near.GridPosition = new Vector2Int(1, 0);
+        far.GridPosition = new Vector2Int(0, 3);
+        near.Stats.AdjustMaxHP(500); near.Stats.CurrentHP += 500;
+        far.Stats.AdjustMaxHP(500); far.Stats.CurrentHP += 500;
+
+        var inv = attacker.GetComponent<InventoryComponent>();
+        ItemData dagger = ItemDatabase.CloneItem(ItemID.WeaponDagger);
+        inv.CharacterInventory.DirectEquip(dagger, EquipSlot.RightHand);
+        attacker.SetAttackDamageMode(AttackDamageMode.Nonlethal);
+
+        CombatResult melee = attacker.Attack(near, false, 0, null);
+        Assert(melee != null && !melee.NotMade && !melee.IsRangedAttack, "A dagger swung in melee is a melee attack (CMB-105)");
+        Assert(melee != null && melee.AttackDamageMode == AttackDamageMode.Nonlethal && melee.DamageModeAttackPenalty == -4,
+            "A dagger swung in melee may deal nonlethal damage at -4 (PHB p.146)");
+
+        RangeInfo thrownRange = RangeCalculator.GetRangeInfo(3, dagger.RangeIncrement, true);
+        attacker.SetAttackDamageMode(AttackDamageMode.Nonlethal);
+        CombatResult thrown = attacker.Attack(far, false, 0, null, thrownRange);
+        Assert(thrown != null && !thrown.NotMade && thrown.IsRangedAttack, "A thrown dagger is a ranged attack");
+        Assert(thrown != null && thrown.AttackDamageMode == AttackDamageMode.Lethal && thrown.DamageModeAttackPenalty == 0,
+            "A thrown dagger has no nonlethal option: lethal, no -4 (PHB p.146; CMB-275)");
+        Assert(thrownRange.Penalty == -2 && thrown != null && thrown.RangePenalty == -2,
+            "A dagger thrown 15 ft (one full 10-ft increment) takes -2 (PHB p.134; CMB-298)");
+
+        Cleanup(attacker);
+        Cleanup(near);
+        Cleanup(far);
     }
 
     private static void TestLethalWeaponToLethalHasNoPenalty()

@@ -8767,9 +8767,10 @@ namespace Tests.Scenarios
         /// <summary>
         /// CMB-003: the weapon damage modifier is built once (CharacterController.BuildWeaponDamageBonus) for every attack
         /// path, so morale and situational terms reach weapon damage on the PC and NPC paths alike. Each round:
-        /// "inspired" (a Stats fighter, STR 16, longsword, NPC attack path) gets Inspire Courage +1 (PHB p.29) and attacks
-        /// a dummy: +3 STR +1 morale = +4. "favored" (a Ui fighter with Power Attack, the PC Attack button) gets Divine
-        /// Favor (PHB p.224, +1 at CL 1-5) and Power Attack 2 one-handed (PHB p.98): +3 +2 +1 = +6. The orc warrior (STR 17,
+        /// "inspired" (a Stats fighter, STR 16, longsword with the off hand empty, so in two hands: 1-1/2 x STR, PHB p.113,
+        /// R6, combat basics step 2, CMB-272; NPC attack path) gets Inspire Courage +1 (PHB p.29) and attacks a dummy: +4 STR
+        /// +1 morale = +5. "favored" (a Ui fighter with Power Attack, the PC Attack button, the same longsword in two hands)
+        /// gets Divine Favor (PHB p.224, +1 at CL 1-5) and Power Attack 2, doubled in two hands (PHB p.98; CHR-127): +4 +4 +1 = +9. The orc warrior (STR 17,
         /// greataxe two-handed: 1-1/2 x +3 = +4, PHB p.134) is Sickened (-2 weapon damage, DMG p.301): +2. The wolf (STR 13,
         /// its one bite at 1-1/2 x +1 = +1, MM p.283) has Magic Fang (+1, PHB p.250): +2. For every hit the trace's dmgMod
         /// must be that total, its terms must name the sources, and the weapon damage must be the dice roll plus dmgMod
@@ -8803,10 +8804,10 @@ namespace Tests.Scenarios
                 .Turn("p1", 0, Step.Pass())
                 .Turn("p2", 0, Step.Pass())
                 .Expect("Every setup check holds", Expect.AssertsPass())
-                .Expect("NPC path: longsword STR +3 and Inspire Courage +1 = +4 on every hit (PHB p.29, p.134)",
-                    WeaponDamageTerms("inspired", 4, "STR:3", "Inspire Courage:1"))
-                .Expect("PC Attack button: STR +3, Power Attack +2, Divine Favor +1 = +6 on every hit (PHB p.98, p.224)",
-                    WeaponDamageTerms("favored", 6, "STR:3", "Power Attack:2", "Divine Favor:1"))
+                .Expect("NPC path: longsword in two hands 1-1/2 x STR +4 and Inspire Courage +1 = +5 on every hit (PHB p.29, p.113, p.134; CMB-272)",
+                    WeaponDamageTerms("inspired", 5, "1.5× STR (two hands):4", "Inspire Courage:1"))
+                .Expect("PC Attack button: two hands 1-1/2 x STR +4, Power Attack 2 doubled +4, Divine Favor +1 = +9 on every hit (PHB p.98, p.113, p.224; CHR-127)",
+                    WeaponDamageTerms("favored", 9, "1.5× STR (two hands):4", "Power Attack:4", "Divine Favor:1"))
                 .Expect("NPC orc: greataxe 1-1/2 x STR +4 and Sickened -2 = +2 on every hit (PHB p.134, DMG p.301)",
                     WeaponDamageTerms("orc", 2, "1.5× STR:4", "Sickened:-2"))
                 .Expect("NPC wolf: bite 1-1/2 x STR +1 and Magic Fang +1 = +2 on every hit (MM p.283, PHB p.250)",
@@ -8900,11 +8901,13 @@ namespace Tests.Scenarios
         /// of times and adds the rolls (PHB p.134, p.140); sneak attack dice are added once; a creature immune to critical
         /// hits takes normal damage (MM p.317; CMB-064). Every d20 rolls a natural 20, so every attack threatens and
         /// confirms. "favored" (a Ui fighter, the PC Attack button) with Divine Favor and Power Attack 2: longsword
-        /// 19-20/x2, +6 per roll, so 2d8 + 12. The orc warrior (NPC path): greataxe x3 with 1-1/2 x STR +4, so 3d12 + 12.
+        /// 19-20/x2 held with the off hand empty, so in two hands (R6, combat basics step 2): 1-1/2 x STR +4, Power Attack
+        /// doubled +4 and Divine Favor +1 = +9 per roll, so 2d8 + 18. The orc warrior (NPC path): greataxe x3 with 1-1/2 x STR +4, so 3d12 + 12.
         /// The Quick Start rogue (Scripted, NPC path) acts before its dummy, which is still flat-footed (PHB p.137, CMB-028): its weapon damage is
         /// rolled twice with its modifier and its sneak attack dice are added once. "inspired" (Stats fighter, NPC path)
         /// attacks a zombie: the natural 20 is a threat and the confirmation (also a 20) succeeds, but the zombie is not
-        /// subject to critical hits, so the damage is 1d8 + 4 once and only the weapon's critical-hit effects would apply
+        /// subject to critical hits, so the damage is 1d8 + 5 once (the longsword in two hands, 1-1/2 x STR +4, and Inspire
+        /// Courage +1) and only the weapon's critical-hit effects would apply
         /// (DMG p.222, "Magic Weapons and Critical Hits").
         /// Before the fix a critical multiplied only the dice (2d8 + 6, 3d12 + 4) and the zombie took a critical.
         /// </summary>
@@ -8935,14 +8938,14 @@ namespace Tests.Scenarios
                 .Turn("orc", 1, Step.Assert("The orc warrior holds a plain greataxe", ctx => PlainWeapon(ctx, "orc", "Greataxe")), Step.Attack("p1"))
                 .Turn("p1", 1, Step.Pass())
                 .Expect("Every setup check holds", Expect.AssertsPass())
-                .Expect("PC Attack button: longsword x2, (1d8 + 6) twice = 2d8 + 12 on every hit (PHB p.134, p.140)",
-                    CriticalHits("favored", "d1", 2, 1, 8, 6, sneak: false))
+                .Expect("PC Attack button: longsword in two hands x2, (1d8 + 9) twice = 2d8 + 18 on every hit (PHB p.98, p.113, p.134, p.140)",
+                    CriticalHits("favored", "d1", 2, 1, 8, 9, sneak: false))
                 .Expect("NPC orc: greataxe x3, (1d12 + 4) three times = 3d12 + 12 on every hit (PHB p.134, p.140)",
                     CriticalHits("orc", "p1", 3, 1, 12, 4, sneak: false))
                 .Expect("Rogue against a flat-footed dummy: weapon damage rolled twice with its modifier, sneak attack added once (PHB p.134, p.140)",
                     CriticalHits("rogue", "d3", 2, 0, 0, null, sneak: true))
-                .Expect("A zombie is not subject to critical hits: a confirmed threat deals 1d8 + 4 once (MM p.317, DMG p.222; CMB-064)",
-                    CritImmuneHits("inspired", "zombie", 1, 8, 4))
+                .Expect("A zombie is not subject to critical hits: a confirmed threat deals 1d8 + 5 once (MM p.317, DMG p.222; CMB-064)",
+                    CritImmuneHits("inspired", "zombie", 1, 8, 5))
                 .Build();
         }
 
