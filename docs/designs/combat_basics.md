@@ -1,6 +1,6 @@
 # Combat basics
 
-> Status (2026-12-19): **proposed, not built.** Anchored at 9b1cedfb (batch 16 closed): every code claim and issue ID below was checked there on 2026-12-18 and 2026-12-19. Not verified in Play mode. The owner approved the plan and its place before batch 17 on 2026-12-02, answered Q1 ("Build it now") and Q5 ("Yes, use hearing"), and left Q2, Q3 and Q4 open, so their defaults apply. The launch needs the owner's go-ahead.
+> Status (2026-12-19): **in progress: step 1 built (uncommitted at the time of writing), steps 2-23 not built.** Anchored at 9b1cedfb (batch 16 closed): every code claim and issue ID below was checked there on 2026-12-18 and 2026-12-19. Not verified in Play mode. The owner approved the plan and its place before batch 17 on 2026-12-02, answered Q1 ("Build it now") and Q5 ("Yes, use hearing"), and left Q2, Q3 and Q4 open, so their defaults apply. The launch needs the owner's go-ahead.
 
 Books are cited by printed page (pdf page = printed + 1) and never quoted at length. "Checked" means the page was read in the owner's PDFs between 2026-12-02 and 2026-12-19. "Verify at step" means the step re-reads it before it builds.
 
@@ -251,6 +251,15 @@ IDs: CMB-066, CMB-067, CMB-068, CMB-082, CMB-065, CMB-233, CMB-249. Behaviour, *
 8. Coup de grace: allowed with a bow or crossbow when adjacent, and by a prone attacker (CMB-249, `GameManager.CanUseCoupDeGraceAttackOption`; DMG p.301, PHB p.153).
 
 Tests: the condition suites and `ConditionRules` rows updated to the book values. New scenarios: `rules/cb-blinded-still-threatens`, `rules/cb-paralyzed-no-auto-crit`, `rules/cb-helpless-dex-zero`, `rules/cb-fatigued-single-penalty`, `rules/cb-coup-de-grace-adjacent-bow`.
+
+*Built 2026-12-19.* As built, with these differences from the text above:
+- **Item 2, attacks of opportunity.** A blinded creature still threatens (it flanks and its squares provoke), but it makes **no** attack of opportunity: every opponent has total concealment from it (DMG p.300), and no attack of opportunity can be made against an opponent with total concealment (PHB p.152). This is explicit RAW, so the row keeps `PreventsAoO` and drops only `PreventsThreatening` and the -2 attack.
+- **Members.** Deleted: `CharacterController.GetInvisibilityArmorClassBonusAgainst` (CMB-068) and the local terms `blindedTargetAttackBonus` and `autoCritOnParalyzed`. New: `ThreatSystem.CanThreatenAnything` and `ConditionsPreventThreatening` (the one predicate, which `CombatUtils.CanThreatenTargetFromPosition` now calls), `CharacterController.HelplessMeleeAttackBonusAgainst` and `IsCoupDeGraceRangedWeapon`, `CharacterStats.HasHelplessLikeCondition` and `StrengthTreatedAsZeroByParalysis`, `GameManager.CanDeliverCoupDeGraceWithWeapon` (`StandardManeuvers.cs`) and `SpendCoupDeGraceShot` (`GameManager.ManeuverCore.cs`). No member was renamed. The test `CoreConditionRulesTests.TestParalyzedAutoAppliesHelplessAndAdjacentAutoCrit` became `TestParalyzedAppliesHelplessWithoutAutoCrit`.
+- **Paralyzed Strength** is applied in `CharacterStats.STRMod`, not in `EffectiveStrengthScore`, so carrying capacity keeps the real score (delegated RAW reading 2026-12-19, RULES_COVERAGE 4.1).
+- **Item 8, a prone attacker** may deliver a coup de grace with a melee weapon or a crossbow, not with a bow: a prone attacker cannot use a ranged weapon other than a crossbow (PHB p.311, DMG p.301 Prone), checked in `CanDeliverCoupDeGraceWithWeapon` for the button, the AI and the maneuver core alike (delegated RAW reading 2026-12-19, qualified after review).
+- **Combat Reflexes cap.** The helpless Dexterity 0 is not read by the Combat Reflexes cap, which is cached at the turn start (`CharacterStats.DEXModIgnoringHelpless`, new; `FeatManager.GetMaxAoOPerRound`), so a creature that wakes before its next turn keeps 1 + Dexterity attacks of opportunity (PHB p.92).
+- **CMB-249** is narrowed, not closed: the melee touch spell attack's +4 is step 7's.
+- Each scenario has a `-ui` pair (`Catalog/CombatBasicsScenarios.cs`).
 
 #### 2. Weapon terms (`cb-weapon-terms`)
 

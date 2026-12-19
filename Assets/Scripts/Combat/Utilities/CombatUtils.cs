@@ -158,8 +158,10 @@ public static class CombatUtils
         if (attacker.Stats.IsSwarm || target.Stats.IsSwarm)
             return false;
 
-        // D&D 3.5: ranged-only wielders do not threaten for flanking/AoO.
-        if (!attacker.HasMeleeWeaponEquipped()) return false;
+        // The one "can threaten at all" predicate with the threatened squares (CMB-082): a melee weapon, and no condition
+        // that prevents threatening (helpless, paralyzed, grappled, stunned, ...), so such a creature neither flanks nor
+        // gives its partner a flank (PHB p.137, p.153).
+        if (!ThreatSystem.CanThreatenAnything(attacker)) return false;
 
         // The nearest squares of the two spaces with the vertical term (batch 16 step 4, DR10): from the given square at
         // the attacker's current elevation.

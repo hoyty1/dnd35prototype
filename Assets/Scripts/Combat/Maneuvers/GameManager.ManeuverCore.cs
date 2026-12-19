@@ -77,6 +77,8 @@ public partial class GameManager
                 return Legality.Refused($"{target.Stats.CharacterName} is not helpless");
             if (target.IsImmuneToCriticalHits())
                 return Legality.Refused($"{target.Stats.CharacterName} is immune to critical hits");
+            if (!CanDeliverCoupDeGraceWithWeapon(attacker, out string cdgWeaponReason))
+                return Legality.Refused(cdgWeaponReason);
         }
 
         if (!CanAffordManeuver(req, out string costReason))
@@ -86,6 +88,26 @@ public partial class GameManager
             return Legality.Refused(sunderReason);
 
         return Legality.Allowed();
+    }
+
+    /// <summary>
+    /// The ammunition and reload of a coup de grace delivered with a bow or crossbow (DMG p.301; CMB-249): one arrow or bolt,
+    /// and a crossbow is left unloaded (PHB p.113, p.115), as any shot does (delegated RAW reading 2026-12-19,
+    /// docs/systems/RULES_COVERAGE.md 4.1). Nothing for a melee weapon.
+    /// </summary>
+    private void SpendCoupDeGraceShot(CharacterController attacker)
+    {
+        ItemData weapon = attacker != null ? attacker.GetEquippedMainWeapon() : null;
+        if (!CharacterController.IsCoupDeGraceRangedWeapon(weapon))
+            return;
+        if (weapon.IsProjectileWeapon && _combatFlowService != null)
+            _combatFlowService.ConsumeAmmoForAttack(attacker, weapon);
+        if (weapon.RequiresReload)
+        {
+            string reloadState = attacker.OnWeaponFired(weapon);
+            if (!string.IsNullOrEmpty(reloadState))
+                Debug.Log($"[Reload] {attacker.Stats.CharacterName}: {reloadState}");
+        }
     }
 
     /// <summary>
@@ -380,6 +402,11 @@ public partial class GameManager
         }
         req.OnResolvedReport?.Invoke(result, pay);
 
+        // A coup de grace with a bow or crossbow is a shot (DMG p.301): it spends its arrow or bolt and leaves a crossbow
+        // unloaded, as every shot does (PHB p.113, p.115; CMB-249).
+        if (type == SpecialAttackType.CoupDeGrace && result != null && result.Success)
+            SpendCoupDeGraceShot(attacker);
+
         // 6. A reaction that ended the combat or dropped the attacker: nothing of the aftermath follows.
         if (CurrentPhase == TurnPhase.CombatOver || CombatEndRules.IsOutOfFight(attacker))
         {
@@ -485,7 +512,7 @@ public partial class GameManager
             case SpecialAttackType.Trip: return "Need at least one remaining trip attack";
             case SpecialAttackType.Disarm: return useOffHand ? "Need an available off-hand disarm attack" : "Need at least one remaining main-hand disarm attack";
             case SpecialAttackType.Sunder: return useOffHand ? "Need an available off-hand sunder attack" : "Need at least one remaining main-hand sunder attack";
-            case SpecialAttackType.CoupDeGrace: return "Need a full-round action, an adjacent helpless enemy, and a melee attack option";
+            case SpecialAttackType.CoupDeGrace: return "Need a full-round action, an adjacent helpless enemy, and a melee weapon, bow or crossbow";
             case SpecialAttackType.BullRushCharge: return "Need a full-round action (or the single action of a partial charge) and valid charge movement";
             default: return "Need a standard action";
         }

@@ -119,13 +119,16 @@ public static class ConditionRules
             Type = CombatConditionType.Blinded,
             DisplayName = "Blinded",
             ShortLabel = "BL",
-            Description = "Cannot see. -2 AC, -2 attack, loses DEX to AC, 50% miss chance on attacks, half speed.",
+            // DMG p.300: -2 AC, no Dexterity bonus to AC, half speed, and every opponent has total concealment (50%) from it
+            // (CharacterController's blinded attacker miss chance); no attack roll penalty of its own and no bonus for its
+            // attackers (CMB-067). It still threatens (PHB p.137: it can attack into the squares around it), so it flanks
+            // and its squares provoke; it makes no attack of opportunity, because no one can make one against an opponent
+            // with total concealment (PHB p.152), and every opponent has total concealment from it (PreventsAoO).
+            Description = "Cannot see. -2 AC, loses DEX to AC, 50% miss chance on its attacks, half speed; threatens but makes no AoOs (total concealment).",
             StackingRule = ConditionStackingRule.Refresh,
-            AttackModifier = -2,
             ArmorClassModifier = -2,
             DeniesDexToAc = true,
             PreventsAoO = true,
-            PreventsThreatening = true,
             MovementMultiplier = 0.5f
         });
 
@@ -325,12 +328,10 @@ public static class ConditionRules
             Type = CombatConditionType.Exhausted,
             DisplayName = "Exhausted",
             ShortLabel = "EX",
-            Description = "-6 STR/DEX equivalent penalties, half speed.",
+            // DMG p.301: half speed and -6 to Strength and Dexterity only (CharacterStats.StrengthConditionPenalty and
+            // DexterityConditionPenalty); the attack, AC, skill and check terms follow from the lower scores (CMB-066).
+            Description = "-6 STR and DEX, half speed; cannot run or charge.",
             StackingRule = ConditionStackingRule.Refresh,
-            AttackModifier = -3,
-            ArmorClassModifier = -3,
-            SkillCheckModifier = -3,
-            AbilityCheckModifier = -3,
             MovementMultiplier = 0.5f
         });
 
@@ -384,12 +385,10 @@ public static class ConditionRules
             Type = CombatConditionType.Fatigued,
             DisplayName = "Fatigued",
             ShortLabel = "FT",
-            Description = "-2 STR/DEX equivalent penalties; cannot run or charge.",
+            // DMG p.301: -2 to Strength and Dexterity only (CharacterStats.StrengthConditionPenalty and
+            // DexterityConditionPenalty); the attack, AC, skill and check terms follow from the lower scores (CMB-066).
+            Description = "-2 STR and DEX; cannot run or charge.",
             StackingRule = ConditionStackingRule.Refresh,
-            AttackModifier = -1,
-            ArmorClassModifier = -1,
-            SkillCheckModifier = -1,
-            AbilityCheckModifier = -1,
             MovementMultiplier = 1f
         });
 
@@ -475,9 +474,10 @@ public static class ConditionRules
             Type = CombatConditionType.Invisible,
             DisplayName = "Invisible",
             ShortLabel = "IV",
+            // DMG p.301, PHB p.152: +2 on attacks against sighted opponents, who lose their Dexterity bonus to AC against it,
+            // and total concealment (50%); no AC bonus (CMB-068).
             Description = "Visibility-based combat advantages and concealment.",
             StackingRule = ConditionStackingRule.Refresh,
-            ArmorClassModifier = 2,
             MovementMultiplier = 1f,
             GrantsCombatAdvantage = true
         });

@@ -53,6 +53,8 @@ public class FlankingReachRulesTests : MonoBehaviour
         TestFlankedConditionHasNoAcPenalty(ref passed, ref failed);
         TestFlankingAttackGetsBonusAndSneakAttack(ref passed, ref failed);
         TestFlankedTagAloneGivesNonFlankerNothing(ref passed, ref failed);
+        TestThreatPreventingConditionsDenyFlanking(CharacterTeam.Player, ref passed, ref failed);
+        TestThreatPreventingConditionsDenyFlanking(CharacterTeam.Enemy, ref passed, ref failed);
 
         // Shared AoO rules: movement and maneuvers provoke the same way for PCs and NPCs.
         TestPathAoOsOncePerOpponent(CharacterTeam.Enemy, ref passed, ref failed);
@@ -151,6 +153,62 @@ public class FlankingReachRulesTests : MonoBehaviour
         finally
         {
             TestHelpers.Cleanup(rogue != null ? rogue.gameObject : null, defender != null ? defender.gameObject : null);
+        }
+    }
+
+    /// <summary>
+    /// CMB-082 (PHB p.137, p.153): flanking needs the partner, and the attacker, to threaten the target, and one predicate
+    /// (ThreatSystem.CanThreatenAnything) decides that for the threatened squares and for flanking: a paralyzed,
+    /// unconscious, stunned or grappled partner gives no flank, and a paralyzed attacker flanks with no one; a blinded
+    /// partner still threatens, so it still flanks (DMG p.300; CMB-067). For both sides.
+    /// </summary>
+    private static void TestThreatPreventingConditionsDenyFlanking(CharacterTeam side, ref int passed, ref int failed)
+    {
+        CharacterController attacker = null, partner = null, target = null;
+        try
+        {
+            attacker = TestHelpers.CreateCharacter(name: "FlankAttacker");
+            partner = TestHelpers.CreateCharacter(name: "FlankPartner");
+            target = TestHelpers.CreateCharacter(name: "FlankTarget");
+            attacker.SetTeam(side);
+            partner.SetTeam(side);
+            target.SetTeam(side == CharacterTeam.Player ? CharacterTeam.Enemy : CharacterTeam.Player);
+            TestHelpers.SetGridPosition(attacker, 4, 5);
+            TestHelpers.SetGridPosition(target, 5, 5);
+            TestHelpers.SetGridPosition(partner, 6, 5);
+            var all = new List<CharacterController> { attacker, partner, target };
+
+            Assert(CombatUtils.IsAttackerFlanking(attacker, target, all, out _),
+                $"{side}: fixture, the attacker flanks with its partner", ref passed, ref failed);
+
+            CombatConditionType[] denying = { CombatConditionType.Paralyzed, CombatConditionType.Unconscious,
+                CombatConditionType.Stunned, CombatConditionType.Grappled };
+            foreach (CombatConditionType c in denying)
+            {
+                partner.ApplyCondition(c, 3, "FlankTest");
+                bool flanks = CombatUtils.IsAttackerFlanking(attacker, target, all, out _);
+                bool threatens = CombatUtils.IsThreatening(partner, target);
+                int squares = ThreatSystem.GetThreatenedSquares(partner, log: false).Count;
+                partner.RemoveCondition(c);
+                partner.RemoveCondition(CombatConditionType.Helpless);
+                Assert(!flanks && !threatens && squares == 0,
+                    $"{side}: a {c} partner threatens nothing and gives no flank (flanks {flanks}, threatens {threatens}, squares {squares})",
+                    ref passed, ref failed);
+            }
+
+            partner.ApplyCondition(CombatConditionType.Blinded, 3, "FlankTest");
+            Assert(CombatUtils.IsAttackerFlanking(attacker, target, all, out _),
+                $"{side}: a blinded partner still threatens and flanks (CMB-067)", ref passed, ref failed);
+            partner.RemoveCondition(CombatConditionType.Blinded);
+
+            attacker.ApplyCondition(CombatConditionType.Paralyzed, 3, "FlankTest");
+            Assert(!CombatUtils.IsAttackerFlanking(attacker, target, all, out _),
+                $"{side}: a paralyzed attacker flanks with no one", ref passed, ref failed);
+        }
+        finally
+        {
+            TestHelpers.Cleanup(attacker != null ? attacker.gameObject : null, partner != null ? partner.gameObject : null,
+                target != null ? target.gameObject : null);
         }
     }
 

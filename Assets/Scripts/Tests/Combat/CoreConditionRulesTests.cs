@@ -25,7 +25,7 @@ public static class CoreConditionRulesTests
         SpellDatabase.Init();
 
         TestHelplessRemovesDexToAcAndGrantsMeleeAttackBonus();
-        TestParalyzedAutoAppliesHelplessAndAdjacentAutoCrit();
+        TestParalyzedAppliesHelplessWithoutAutoCrit();
         TestStunnedDropsHeldItemsAndBlocksActions();
         TestBlindedAppliesMissChanceMovementAndSkillPenalties();
         TestSpellConditionMappingsPresent();
@@ -148,14 +148,35 @@ public static class CoreConditionRulesTests
             defender.GridPosition = new Vector2Int(1, 0);
 
             int baseAc = defender.Stats.ArmorClass;
-            int expectedDexLoss = GetPositiveDexBonusApplied(defender.Stats);
+            int baseTouch = defender.Stats.TouchArmorClass;
+            int baseDexToAc = defender.Stats.DexToArmorClass;
+            int baseReflex = defender.Stats.ReflexSave;
+            int baseDexMod = defender.Stats.DEXMod;
+            int baseManeuverTouch = attacker.GetManeuverTouchAttackModifierAgainst(defender);
 
             defender.ApplyCondition(CombatConditionType.Helpless, 3, "UnitTest");
 
+            // +4 on melee attacks against a helpless target, the maneuver touch attacks included (DMG p.301; CMB-249).
+            Assert(attacker.GetManeuverTouchAttackModifierAgainst(defender) == baseManeuverTouch + 4,
+                "Maneuver melee touch attack gets +4 against a helpless target",
+                $"base={baseManeuverTouch}, helpless={attacker.GetManeuverTouchAttackModifierAgainst(defender)}");
+
+            // A helpless defender's Dexterity is treated as 0, a -5 modifier, for AC and Reflex saves (PHB p.151 note 4,
+            // p.153; DMG p.301; CMB-233): Dex 18 (+4) gives -9 AC and -9 Reflex.
             int helplessAc = defender.Stats.ArmorClass;
-            Assert(helplessAc == baseAc - expectedDexLoss,
-                "Helpless removes Dex bonus to AC without extra AC penalty",
-                $"base={baseAc}, expected={baseAc - expectedDexLoss}, actual={helplessAc}");
+            Assert(defender.Stats.DEXMod == -5,
+                "Helpless: Dexterity treated as 0 (-5 modifier)", $"DEXMod={defender.Stats.DEXMod}");
+            Assert(helplessAc == baseAc - baseDexToAc - 5,
+                "Helpless: AC loses the Dex bonus and takes the -5 of Dexterity 0",
+                $"base={baseAc}, expected={baseAc - baseDexToAc - 5}, actual={helplessAc}");
+            Assert(defender.Stats.TouchArmorClass == baseTouch - baseDexToAc - 5,
+                "Helpless: touch AC takes the same -5", $"base={baseTouch}, actual={defender.Stats.TouchArmorClass}");
+            Assert(defender.Stats.ReflexSave == baseReflex - baseDexMod - 5,
+                "Helpless: Reflex save uses Dexterity 0 (-5)",
+                $"base={baseReflex}, expected={baseReflex - baseDexMod - 5}, actual={defender.Stats.ReflexSave}");
+            int helplessStrMod = defender.Stats.STRMod;
+            Assert(helplessStrMod == CharacterStats.GetModifier(10),
+                "Helpless alone does not zero Strength (only paralysis does, DMG p.301)", $"STRMod={helplessStrMod}");
 
             Random.InitState(1337);
             CombatResult result = attacker.Attack(defender, false, 0, null, null, null, null);
@@ -177,7 +198,7 @@ public static class CoreConditionRulesTests
         }
     }
 
-    private static void TestParalyzedAutoAppliesHelplessAndAdjacentAutoCrit()
+    private static void TestParalyzedAppliesHelplessWithoutAutoCrit()
     {
         CharacterController attacker = null;
         CharacterController defender = null;
@@ -195,27 +216,35 @@ public static class CoreConditionRulesTests
             Assert(defender.HasCondition(CombatConditionType.Helpless),
                 "Paralyzed automatically applies Helpless condition");
 
-            CombatResult hitResult = null;
+            // A paralyzed creature has effective Strength and Dexterity scores of 0 (DMG p.301; CMB-233).
+            Assert(defender.Stats.STRMod == -5 && defender.Stats.DEXMod == -5,
+                "Paralyzed: Strength and Dexterity treated as 0 (-5 each)",
+                $"STRMod={defender.Stats.STRMod}, DEXMod={defender.Stats.DEXMod}");
+
+            // No automatic critical hit on an ordinary attack (PHB p.153, DMG p.301: only a coup de grace is one; CMB-065):
+            // an adjacent hit that does not threaten is never a critical.
+            int plainHits = 0;
+            int autoCrits = 0;
             Random.InitState(2026);
-            for (int i = 0; i < 30; i++)
+            for (int i = 0; i < 40; i++)
             {
                 CombatResult attempt = attacker.Attack(defender, false, 0, null, null, null, null);
-                if (attempt != null && attempt.Hit)
+                if (attempt == null || !attempt.Hit)
+                    continue;
+                if (!attempt.IsCritThreat)
                 {
-                    hitResult = attempt;
-                    break;
+                    plainHits++;
+                    if (attempt.CritConfirmed)
+                        autoCrits++;
                 }
+                if (!string.IsNullOrEmpty(attempt.SpecialAttackNote) && attempt.SpecialAttackNote.ToLowerInvariant().Contains("automatic critical hit"))
+                    autoCrits++;
+                if (defender.Stats.IsDead)
+                    break;
             }
 
-            Assert(hitResult != null, "Paralyzed auto-crit test produced at least one successful melee hit");
-            if (hitResult != null)
-            {
-                Assert(hitResult.CritConfirmed,
-                    "Adjacent melee hit vs paralyzed target auto-confirms critical");
-                Assert(!string.IsNullOrEmpty(hitResult.SpecialAttackNote) && hitResult.SpecialAttackNote.ToLowerInvariant().Contains("automatic critical hit"),
-                    "Combat log note records paralyzed auto-crit rule",
-                    $"note='{hitResult.SpecialAttackNote}'");
-            }
+            Assert(plainHits > 0, "Paralyzed test produced at least one non-threat melee hit", $"plainHits={plainHits}");
+            Assert(autoCrits == 0, "No automatic critical hit on a paralyzed target (CMB-065)", $"autoCrits={autoCrits}");
         }
         finally
         {
@@ -285,6 +314,19 @@ public static class CoreConditionRulesTests
                 "Blinded applies -2 AC and removes Dex bonus to AC",
                 $"base={baseAc}, expected={expectedAc}, actual={blindedAc}");
 
+            // DMG p.300: no attack penalty of its own (its 50% miss chance is the cost; CMB-067).
+            Assert(attacker.Stats.ConditionAttackPenalty == 0,
+                "Blinded applies no attack roll penalty", $"ConditionAttackPenalty={attacker.Stats.ConditionAttackPenalty}");
+
+            // It still threatens (PHB p.137; CMB-067, CMB-082), but makes no AoO: every opponent has total concealment from it
+            // (PHB p.152).
+            Assert(ThreatSystem.CanThreatenAnything(attacker) && ThreatSystem.GetThreatenedSquares(attacker, log: false).Count > 0,
+                "Blinded creature still threatens squares");
+            Assert(CombatUtils.CanThreatenTargetFromPosition(attacker, attacker.GridPosition, defender),
+                "Blinded creature threatens its adjacent foe for flanking");
+            Assert(!ThreatSystem.CanMakeAoO(attacker),
+                "Blinded creature makes no attack of opportunity (total concealment, PHB p.152)");
+
             Assert(Mathf.Approximately(attacker.Stats.ConditionMovementMultiplier, 0.5f),
                 "Blinded halves movement speed",
                 $"movementMultiplier={attacker.Stats.ConditionMovementMultiplier}");
@@ -312,6 +354,19 @@ public static class CoreConditionRulesTests
             Assert(observed != null,
                 "Blinded attacker applies 50% miss chance on attacks",
                 "No attack result recorded the blind miss chance");
+
+            // Attackers get no +2 against a blinded defender (CMB-067): the defender's attack modifier is the same blinded
+            // or not.
+            attacker.RemoveCondition(CombatConditionType.Blinded);
+            Random.InitState(7);
+            CombatResult againstSighted = defender.Attack(attacker, false, 0, null, null, null, null);
+            attacker.ApplyCondition(CombatConditionType.Blinded, 3, "UnitTest");
+            Random.InitState(7);
+            CombatResult againstBlinded = defender.Attack(attacker, false, 0, null, null, null, null);
+            int sightedMod = againstSighted != null ? againstSighted.TotalRoll - againstSighted.DieRoll : int.MinValue;
+            int blindedMod = againstBlinded != null ? againstBlinded.TotalRoll - againstBlinded.DieRoll : int.MaxValue;
+            Assert(sightedMod == blindedMod,
+                "Attackers get no +2 against a blinded defender", $"sighted={sightedMod}, blinded={blindedMod}");
         }
         finally
         {

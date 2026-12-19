@@ -32,6 +32,7 @@ public static class InvisibilityRulesTests
         TestGlitterdustRevealsInvisibleCreatures();
         TestInvisibleAttackerBonus();
         TestDenyTargetDexToAC();
+        TestNoArmorClassBonus();
         TestBreaksOnAttackFlag();
         TestFactoryMethods();
         TestSourceTracking();
@@ -275,6 +276,29 @@ public static class InvisibilityRulesTests
         finally
         {
             DestroyController(attacker);
+            DestroyController(defender);
+        }
+    }
+
+    /// <summary>
+    /// DMG p.301, PHB p.152: invisibility gives total concealment and nothing on AC (CMB-068): neither the spell effect nor
+    /// the Invisible condition row raises the defender's AC.
+    /// </summary>
+    private static void TestNoArmorClassBonus()
+    {
+        CharacterController defender = null;
+        try
+        {
+            defender = CreateController("InvisDefender", "Rogue", 5);
+            int before = defender.Stats.ArmorClass;
+            ApplyInvisibility(defender, defender, 5);
+            Assert(defender.Stats.ArmorClass == before, "Invisibility gives no AC bonus (CMB-068)",
+                $"before={before}, after={defender.Stats.ArmorClass}");
+            Assert(ConditionRules.GetDefinition(CombatConditionType.Invisible).ArmorClassModifier == 0,
+                "The Invisible condition row has no AC modifier (CMB-068)");
+        }
+        finally
+        {
             DestroyController(defender);
         }
     }

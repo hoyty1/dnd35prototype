@@ -423,11 +423,15 @@ public static class FeatManager
     /// <summary>Does this character have Combat Reflexes (extra AoOs)?</summary>
     public static bool HasCombatReflexes(CharacterStats stats) => stats.HasFeat("Combat Reflexes");
 
-    /// <summary>Get the max AoOs per round (1 normally, 1+DEX mod with Combat Reflexes).</summary>
+    /// <summary>
+    /// Get the max AoOs per round (1 normally, 1+DEX mod with Combat Reflexes, PHB p.92). The cap is cached at the turn
+    /// start, so it reads the Dexterity modifier without the helpless Dexterity 0 (CharacterStats.DEXModIgnoringHelpless):
+    /// a creature that wakes before its next turn keeps its full cap.
+    /// </summary>
     public static int GetMaxAoOPerRound(CharacterStats stats)
     {
         if (stats.HasFeat("Combat Reflexes"))
-            return 1 + Mathf.Max(0, stats.DEXMod);
+            return 1 + Mathf.Max(0, stats.DEXModIgnoringHelpless);
         return 1;
     }
 

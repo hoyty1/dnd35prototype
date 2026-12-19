@@ -158,6 +158,7 @@ public static class SeeInvisibleRulesTests
             normalAttacker = CreateController("NormalAttacker", "Fighter", 5);
             seer = CreateController("Seer", "Wizard", 5);
 
+            int acBeforeInvisibility = invisibleTarget.Stats.ArmorClass;
             ActiveSpellEffect invis = ApplySpell(invisibleTarget, caster, SpellNames.INVISIBILITY, 5);
             if (invis != null)
                 invisibleTarget.ApplyInvisibilityEffect(invis.RemainingRounds, caster, false);
@@ -168,15 +169,15 @@ public static class SeeInvisibleRulesTests
 
             Assert(invisibleTarget.GetMissChance(normalAttacker, false) == 50,
                 "Attacker without See Invisible has 50% miss chance vs invisible target");
-            Assert(invisibleTarget.GetInvisibilityArmorClassBonusAgainst(normalAttacker) == 2,
-                "Attacker without See Invisible faces +2 AC bonus from invisibility");
+            // Invisibility gives no AC bonus (DMG p.301, PHB p.152: total concealment only; CMB-068).
+            Assert(invisibleTarget.Stats.ArmorClass == acBeforeInvisibility,
+                "Invisibility gives the target no AC bonus (CMB-068)",
+                $"before={acBeforeInvisibility}, after={invisibleTarget.Stats.ArmorClass}");
 
             Assert(seer.CanSeeInvisible(invisibleTarget), "Seer can see invisible target");
             Assert(seer.CanSee(invisibleTarget, false), "Seer can directly target invisible creature");
             Assert(invisibleTarget.GetMissChance(seer, false) == 0,
                 "Seer ignores invisibility miss chance");
-            Assert(invisibleTarget.GetInvisibilityArmorClassBonusAgainst(seer) == 0,
-                "Seer ignores invisibility +2 AC bonus");
         }
         finally
         {

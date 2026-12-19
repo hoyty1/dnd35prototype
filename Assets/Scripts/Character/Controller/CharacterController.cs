@@ -3116,17 +3116,6 @@ public class CharacterController : MonoBehaviour
         return GetInvisibilityHideBonus();
     }
 
-    public int GetInvisibilityArmorClassBonusAgainst(CharacterController attacker)
-    {
-        if (!HasActiveInvisibilityEffect || IsVisiblyOutlined)
-            return 0;
-
-        if (attacker != null && attacker.CanSeeInvisible(this))
-            return 0;
-
-        return 2;
-    }
-
     public int GetGlitterdustHidePenalty()
     {
         return IsOutlinedByGlitterdust ? -40 : 0;
@@ -7711,8 +7700,8 @@ public class CharacterController : MonoBehaviour
 
         int targetAC = target.Stats.ArmorClass;
 
-        // D&D 3.5e: invisible defenders gain +2 AC only against attackers who cannot see them.
-        targetAC += target.GetInvisibilityArmorClassBonusAgainst(attacker);
+        // An invisible defender gets no AC bonus (DMG p.301, PHB p.152: total concealment, 50%, and nothing else on
+        // defence; CMB-068).
 
         if (target.HasCondition(CombatConditionType.Prone))
             targetAC += CombatCalculationService.ProneACModifier(isRangedAttack);
@@ -8482,15 +8471,14 @@ public class CharacterController : MonoBehaviour
         bool ignoreConcealmentForThisAttack = trueStrikeActive;
         int trueStrikeBonus = trueStrikeActive ? trueStrike.GetAttackBonus() : 0;
 
-        bool targetIsHelplessLike = !isRangedAttack && target != null && target.IsHelplessForCoupDeGrace();
-        int helplessMeleeAttackBonus = targetIsHelplessLike ? 4 : 0;
+        int helplessMeleeAttackBonus = isRangedAttack ? 0 : HelplessMeleeAttackBonusAgainst(target);
 
         int weaponEnhancementAttackBonus = weapon != null ? weapon.GetEnhancementAttackBonus() : 0;
         // D&D 3.5e PHB p.126: Masterwork weapons grant +1 attack (does not stack with magic enhancement).
         int masterworkAttackBonus = weapon != null ? weapon.MasterworkAttackBonus : 0;
         result.WeaponEnhancementAttackBonus = weaponEnhancementAttackBonus + masterworkAttackBonus;
 
-        int blindedTargetAttackBonus = target != null && target.HasCondition(CombatConditionType.Blinded) ? 2 : 0;
+        // A blinded defender gives its attackers no bonus: its -2 AC and lost Dexterity bonus are in its AC (DMG p.300; CMB-067).
 
         // D&D 3.5e PHB p.141: Invisible attacker gains +2 on attack rolls against sighted opponents.
         // IMPORTANT: Capture BEFORE breaking invisibility so the attack that breaks it still benefits.
@@ -8586,7 +8574,7 @@ public class CharacterController : MonoBehaviour
             }
         }
 
-        int totalAtkModWithTrueStrike = totalAtkMod + weaponEnhancementAttackBonus + masterworkAttackBonus + trueStrikeBonus + helplessMeleeAttackBonus + blindedTargetAttackBonus + invisibleAttackerBonus + blinkAttackerBonus + destructionSmiteAttackBonus + smiteAttackBonus + enchantmentAttackBonus + specificItemAttackBonus;
+        int totalAtkModWithTrueStrike = totalAtkMod + weaponEnhancementAttackBonus + masterworkAttackBonus + trueStrikeBonus + helplessMeleeAttackBonus + invisibleAttackerBonus + blinkAttackerBonus + destructionSmiteAttackBonus + smiteAttackBonus + enchantmentAttackBonus + specificItemAttackBonus;
 
         // D&D 3.5e: making an attack roll (or attempting to attack) breaks standard invisibility.
         // Greater Invisibility does NOT break on attack (BreaksOnAttack=false).
@@ -8671,17 +8659,9 @@ public class CharacterController : MonoBehaviour
         }
 
         bool targetIsInvisibleToRules = target != null && target.HasActiveInvisibilityEffect && !target.IsVisiblyOutlined;
-        int invisibilityAcBonus = targetIsInvisibleToRules ? target.GetInvisibilityArmorClassBonusAgainst(this) : 0;
         if (targetIsInvisibleToRules)
         {
-            if (invisibilityAcBonus > 0)
-            {
-                string note = "Invisible target: +2 AC applied (attacker cannot see invisible).";
-                result.SpecialAttackNote = string.IsNullOrEmpty(result.SpecialAttackNote)
-                    ? note
-                    : $"{result.SpecialAttackNote} {note}";
-            }
-            else if (CanSeeInvisible(target))
+            if (CanSeeInvisible(target))
             {
                 string note = "No invisibility penalties: attacker can see invisible target.";
                 result.SpecialAttackNote = string.IsNullOrEmpty(result.SpecialAttackNote)
@@ -9059,62 +9039,40 @@ public class CharacterController : MonoBehaviour
             // critical-hit effects (burst dice, specific-item OnCriticalHit) still apply (DMG p.222).
             bool critEffectsOnly = false;
 
-            bool autoCritOnParalyzed = !isRangedAttack
-                && target != null
-                && target.HasCondition(CombatConditionType.Paralyzed)
-                && GetMinimumDistanceToTarget(target, chebyshev: true) == 1
-                && !target.IsImmuneToCriticalHits();
+            // A paralyzed (helpless) target takes no automatic critical hit from an ordinary attack: only a coup de grace
+            // is one (PHB p.153, DMG p.301; CMB-065). The +4 melee bonus against a helpless target is in the roll above.
+            isThreat = CharacterStats.IsCritThreat(roll, critThreatMin);
+            result.IsCritThreat = isThreat;
 
-            if (autoCritOnParalyzed)
+            if (isThreat)
             {
-                isThreat = true;
-                critConfirmed = true;
-                confirmRoll = 20;
-                confirmTotal = 20 + totalAtkModWithTrueStrike;
-
-                result.IsCritThreat = true;
-                result.CritConfirmed = true;
+                // Roll confirmation with the same attack modifier
+                var (confirmed, confRoll, confTotal) = Stats.RollCritConfirmation(totalAtkModWithTrueStrike, targetAC);
+                confirmRoll = confRoll;
+                confirmTotal = confTotal;
                 result.ConfirmationRoll = confirmRoll;
                 result.ConfirmationTotal = confirmTotal;
-                result.SpecialAttackNote = string.IsNullOrEmpty(result.SpecialAttackNote)
-                    ? "Adjacent melee hit vs paralyzed target: automatic critical hit."
-                    : $"{result.SpecialAttackNote} Adjacent melee hit vs paralyzed target: automatic critical hit.";
-            }
-            else
-            {
-                isThreat = CharacterStats.IsCritThreat(roll, critThreatMin);
-                result.IsCritThreat = isThreat;
 
-                if (isThreat)
+                if (target != null && target.IsImmuneToCriticalHits())
                 {
-                    // Roll confirmation with the same attack modifier
-                    var (confirmed, confRoll, confTotal) = Stats.RollCritConfirmation(totalAtkModWithTrueStrike, targetAC);
-                    confirmRoll = confRoll;
-                    confirmTotal = confTotal;
-                    result.ConfirmationRoll = confirmRoll;
-                    result.ConfirmationTotal = confirmTotal;
-
-                    if (target != null && target.IsImmuneToCriticalHits())
-                    {
-                        // A creature not subject to critical hits (MM p.307-317 type traits: construct, elemental, ooze,
-                        // plant, undead; swarms) takes normal damage: the weapon damage is never multiplied (CMB-004,
-                        // CMB-064). The threat is still confirmed as usual, and a confirmed critical still applies the
-                        // weapon's critical-hit effects such as burst dice (DMG p.222, "Magic Weapons and Critical Hits").
-                        critEffectsOnly = confirmed;
-                        result.CritImmunityPrevented = true;
-                        result.CritEffectsOnly = confirmed;
-                        string immuneNote = confirmed
-                            ? $"{target.Stats.CharacterName} is immune to critical hits: normal damage, critical-hit weapon effects only."
-                            : $"{target.Stats.CharacterName} is immune to critical hits: normal damage.";
-                        result.SpecialAttackNote = string.IsNullOrEmpty(result.SpecialAttackNote)
-                            ? immuneNote
-                            : $"{result.SpecialAttackNote} {immuneNote}";
-                    }
-                    else
-                    {
-                        critConfirmed = confirmed;
-                        result.CritConfirmed = critConfirmed;
-                    }
+                    // A creature not subject to critical hits (MM p.307-317 type traits: construct, elemental, ooze,
+                    // plant, undead; swarms) takes normal damage: the weapon damage is never multiplied (CMB-004,
+                    // CMB-064). The threat is still confirmed as usual, and a confirmed critical still applies the
+                    // weapon's critical-hit effects such as burst dice (DMG p.222, "Magic Weapons and Critical Hits").
+                    critEffectsOnly = confirmed;
+                    result.CritImmunityPrevented = true;
+                    result.CritEffectsOnly = confirmed;
+                    string immuneNote = confirmed
+                        ? $"{target.Stats.CharacterName} is immune to critical hits: normal damage, critical-hit weapon effects only."
+                        : $"{target.Stats.CharacterName} is immune to critical hits: normal damage.";
+                    result.SpecialAttackNote = string.IsNullOrEmpty(result.SpecialAttackNote)
+                        ? immuneNote
+                        : $"{result.SpecialAttackNote} {immuneNote}";
+                }
+                else
+                {
+                    critConfirmed = confirmed;
+                    result.CritConfirmed = critConfirmed;
                 }
             }
 
@@ -9609,6 +9567,15 @@ public class CharacterController : MonoBehaviour
     }
 
     /// <summary>
+    /// A ranged weapon that can deliver a coup de grace to an adjacent helpless creature: a bow or a crossbow (DMG p.301,
+    /// PHB p.153; CMB-249), the weapons that fire arrows or bolts. A sling, a thrown weapon or a melee weapon is not one
+    /// (delegated RAW reading 2026-12-19, docs/systems/RULES_COVERAGE.md 4.1: DMG p.301 names only the bow and crossbow).
+    /// </summary>
+    public static bool IsCoupDeGraceRangedWeapon(ItemData weapon)
+        => weapon != null && weapon.IsWeapon && weapon.WeaponCat == WeaponCategory.Ranged
+           && (weapon.IsCrossbowWeapon || weapon.RequiresAmmoType == AmmunitionType.Arrow || weapon.RequiresAmmoType == AmmunitionType.Bolt);
+
+    /// <summary>
     /// Validate whether current loadout can perform the requested special attack type.
     /// </summary>
     public bool CanPerformSpecialAttack(SpecialAttackType attackType)
@@ -9619,8 +9586,10 @@ public class CharacterController : MonoBehaviour
             case SpecialAttackType.Disarm:
             case SpecialAttackType.Grapple:
             case SpecialAttackType.Sunder:
-            case SpecialAttackType.CoupDeGrace:
                 return CanPerformSpecialMeleeAttacks();
+            // A coup de grace also with a bow or crossbow, the target adjacent (DMG p.301, PHB p.153; CMB-249).
+            case SpecialAttackType.CoupDeGrace:
+                return CanPerformSpecialMeleeAttacks() || IsCoupDeGraceRangedWeapon(GetEquippedMainWeapon());
             // Bull rush and overrun need no weapon: a body push or plowing past, resolved by Strength (PHB p.154, p.157).
             // Target legality is CanBullRush, and the overrun path's (GameManager.RunOverrunMove).
             case SpecialAttackType.BullRushAttack:
@@ -13966,16 +13935,26 @@ public class CharacterController : MonoBehaviour
     /// <summary>
     /// The whole modifier of the melee touch attack that starts a trip or a grapple against <paramref name="target"/>
     /// (PHB p.155-156, p.158): <see cref="GetManeuverMeleeTouchAttackModifier"/> plus this creature's racial attack bonus
-    /// against the target's kind (PHB p.15, p.17; CHR-019). The one formula ResolveTrip, ResolveGrapple and the AI's
-    /// odds (DND35.AI.Valuation.ManeuverOdds, batch 14 step 8) read.
+    /// against the target's kind (PHB p.15, p.17; CHR-019) and +4 against a helpless target, as on any melee attack (DMG
+    /// p.301; PHB p.153; CMB-249). The one formula ResolveTrip, ResolveGrapple and the AI's odds
+    /// (DND35.AI.Valuation.ManeuverOdds, batch 14 step 8) read.
     /// </summary>
     public int GetManeuverTouchAttackModifierAgainst(CharacterController target, int? baseAttackBonusOverride = null)
     {
         if (Stats == null)
             return 0;
         return GetManeuverMeleeTouchAttackModifier(baseAttackBonusOverride)
-            + (target != null && target.Stats != null ? RacialTraitRules.AttackBonusAgainst(Stats, target.Stats) : 0);
+            + (target != null && target.Stats != null ? RacialTraitRules.AttackBonusAgainst(Stats, target.Stats) : 0)
+            + HelplessMeleeAttackBonusAgainst(target);
     }
+
+    /// <summary>
+    /// +4 on a melee attack against a helpless target (DMG p.301; PHB p.153 gives it as -4 AC against melee), 0 otherwise:
+    /// the weapon attack (PerformSingleAttackWithCritCore) and the maneuver touch attacks
+    /// (<see cref="GetManeuverTouchAttackModifierAgainst"/>) add it (CMB-249).
+    /// </summary>
+    public static int HelplessMeleeAttackBonusAgainst(CharacterController target)
+        => target != null && target.IsHelplessForCoupDeGrace() ? 4 : 0;
 
     /// <summary>
     /// This creature's touch AC against a maneuver's touch attack by <paramref name="attacker"/>: its full touch AC
@@ -14921,6 +14900,9 @@ public class CharacterController : MonoBehaviour
             touchBuilder.AppendLine($"  Condition modifiers: {touchCondition:+0;-#;+0}");
         if (touchRacial != 0)
             touchBuilder.AppendLine($"  Racial: {touchRacial:+0;-#;+0}");
+        int touchHelpless = HelplessMeleeAttackBonusAgainst(target);
+        if (touchHelpless != 0)
+            touchBuilder.AppendLine($"  Helpless target: {touchHelpless:+0;-#;+0}");
         touchBuilder.AppendLine($"  Total: {touchTotal}");
         touchBuilder.AppendLine($"  Target touch AC: {touchAC}");
         if (touchRoll >= 20)
@@ -15946,6 +15928,10 @@ public class CharacterController : MonoBehaviour
         }
 
         ItemData weapon = GetEquippedMainWeapon();
+        // With a bow or crossbow (DMG p.301) the coup de grace is a shot: the ranged damage terms apply (no Strength unless
+        // the bow is composite or the modifier is a penalty, Bracers of Archery) and the ammunition is spent by the caller
+        // (GameManager.SpendCoupDeGraceShot).
+        bool cdgRanged = weapon != null && IsCoupDeGraceRangedWeapon(weapon);
         ResolveBaseAttackDamageProfile(weapon, out int damageDice, out int damageCount, out int bonusDamage, out string attackLabel);
 
         // The shared damage modifier (CMB-003): the same terms as a melee attack with this weapon or natural attack
@@ -15954,7 +15940,15 @@ public class CharacterController : MonoBehaviour
         // nothing to it (owner interpretation 2026-10-11, CMB-160).
         NaturalAttackDefinition cdgNatural = ShouldUseInnateNaturalAttackProfile(weapon) ? Stats.GetPrimaryNaturalAttack() : null;
         AttackCalculator.FeatModifiers cdgFeats = cdgNatural != null ? default(AttackCalculator.FeatModifiers) : DamageOnlyFeatModifiers(weapon);
-        WeaponDamageBreakdown cdgDamage = BuildWeaponDamageBonus(weapon, isRanged: false, isOffHand: false, cdgFeats,
+        // Point Blank Shot adds +1 to the damage of a ranged weapon within 30 ft. (PHB p.98); an adjacent shot is one
+        // (delegated RAW reading 2026-12-19, CMB-249).
+        if (cdgRanged)
+        {
+            AttackCalculator.CalculatePointBlankShot(Stats, true, 5, out bool pbsActive, out _, out int pbsDamage);
+            cdgFeats.PointBlankShotActive = pbsActive;
+            cdgFeats.PointBlankShotDamageBonus = pbsDamage;
+        }
+        WeaponDamageBreakdown cdgDamage = BuildWeaponDamageBonus(weapon, isRanged: cdgRanged, isOffHand: false, cdgFeats,
             bonusDamage, naturalAttack: cdgNatural);
         // Bane: against its foe the weapon's enhancement bonus is +2 better on damage too (DMG p.224), as on any hit.
         if (weapon != null && weapon.IsEnchanted)
@@ -16004,14 +15998,14 @@ public class CharacterController : MonoBehaviour
             ? weapon.GetDamageTypes()
             : new HashSet<DamageType> { DamageType.Bludgeoning };
 
-        DamageBypassTag attackTags = GetWeaponAttackBypassTags(weapon, isRangedAttack: false);
+        DamageBypassTag attackTags = GetWeaponAttackBypassTags(weapon, isRangedAttack: cdgRanged);
 
         var packet = new DamagePacket
         {
             RawDamage = rawCriticalDamage,
             Types = damageTypes,
             AttackTags = attackTags,
-            IsRanged = false,
+            IsRanged = cdgRanged,
             IsNonlethal = false,
             Source = AttackSource.Weapon,
             SourceName = weapon != null ? weapon.Name : "unarmed strike"

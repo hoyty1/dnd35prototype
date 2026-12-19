@@ -130,33 +130,7 @@ public static class ThreatSystem
     public static HashSet<Vector2Int> GetThreatenedSquaresAtGap(CharacterController character, int verticalGapSquares, bool log)
     {
         var threatened = new HashSet<Vector2Int>();
-        if (character == null || character.Stats == null || character.Stats.IsDead) return threatened;
-
-        // ============================================================
-        // D&D 3.5 Rule: Only characters with MELEE weapons threaten squares.
-        // Ranged weapons (bows, crossbows, slings) do NOT threaten.
-        // Unarmed/natural weapons DO threaten (they count as melee).
-        // ============================================================
-        if (!character.HasMeleeWeaponEquipped())
-        {
-            if (log) Debug.Log($"[ThreatSystem] {character.Stats.CharacterName} has NO melee weapon — threatens 0 squares (ranged only)");
-            return threatened;
-        }
-
-        if (character.Stats.ActiveConditions != null)
-        {
-            for (int i = 0; i < character.Stats.ActiveConditions.Count; i++)
-            {
-                CombatConditionType activeType = ConditionRules.Normalize(character.Stats.ActiveConditions[i].Type);
-                ConditionDefinition def = ConditionRules.GetDefinition(activeType);
-                if (def.PreventsThreatening)
-                {
-                    if (log && activeType == CombatConditionType.Grappled)
-                        Debug.Log($"[ThreatSystem] {character.Stats.CharacterName} is grappled and threatens 0 squares.");
-                    return threatened;
-                }
-            }
-        }
+        if (!CanThreatenAnything(character, log)) return threatened;
 
         int minThreatDistance = character.GetMeleeMinAttackDistance();
         int maxThreatDistance = character.GetMeleeMaxAttackDistance();
@@ -207,6 +181,50 @@ public static class ThreatSystem
         if (log) Debug.Log($"[ThreatSystem] {character.Stats.CharacterName} threatens {threatened.Count} squares from footprint base ({basePos.x},{basePos.y}) at Chebyshev distances {minThreatDistance}-{maxThreatDistance} (melee weapon equipped)"
             + (v > 0 ? $" at a vertical distance of {v}" : string.Empty));
         return threatened;
+    }
+
+    /// <summary>
+    /// The one "can threaten at all" predicate (CMB-082), shared by the threatened squares (<see cref="GetThreatenedSquaresAtGap"/>)
+    /// and the per-target test of flanking, AoO targeting and the AI (CombatUtils.CanThreatenTargetFromPosition): a living
+    /// creature with a melee weapon (unarmed and natural weapons count; a ranged weapon threatens nothing) and no condition
+    /// whose row sets PreventsThreatening (helpless, paralyzed, unconscious, stunned, dazed, grappled, pinned and the other
+    /// rows of ConditionRules). PHB p.137 and p.153 tie flanking to threatening, so a creature that threatens nothing gives
+    /// no flank. Where it threatens is the reach band and the vertical gap of the callers (batch 16 step 4, DR10).
+    /// </summary>
+    public static bool CanThreatenAnything(CharacterController character, bool log = false)
+    {
+        if (character == null || character.Stats == null || character.Stats.IsDead)
+            return false;
+
+        // Only a creature with a melee weapon threatens squares (PHB p.137): unarmed and natural weapons count as melee;
+        // bows, crossbows and slings threaten nothing.
+        if (!character.HasMeleeWeaponEquipped())
+        {
+            if (log) Debug.Log($"[ThreatSystem] {character.Stats.CharacterName} has NO melee weapon — threatens 0 squares (ranged only)");
+            return false;
+        }
+
+        return !ConditionsPreventThreatening(character, log);
+    }
+
+    /// <summary>True when one of <paramref name="character"/>'s conditions sets PreventsThreatening (ConditionRules).</summary>
+    public static bool ConditionsPreventThreatening(CharacterController character, bool log = false)
+    {
+        if (character == null || character.Stats == null || character.Stats.ActiveConditions == null)
+            return false;
+
+        for (int i = 0; i < character.Stats.ActiveConditions.Count; i++)
+        {
+            CombatConditionType activeType = ConditionRules.Normalize(character.Stats.ActiveConditions[i].Type);
+            ConditionDefinition def = ConditionRules.GetDefinition(activeType);
+            if (def.PreventsThreatening)
+            {
+                if (log && activeType == CombatConditionType.Grappled)
+                    Debug.Log($"[ThreatSystem] {character.Stats.CharacterName} is grappled and threatens 0 squares.");
+                return true;
+            }
+        }
+        return false;
     }
 
     /// <summary>

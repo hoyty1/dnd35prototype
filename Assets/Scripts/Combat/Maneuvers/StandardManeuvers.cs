@@ -831,6 +831,50 @@ public partial class GameManager
         return adjacentHelpless;
     }
 
+    /// <summary>
+    /// Whether <paramref name="attacker"/>'s weapon in hand can deliver a coup de grace (PC and NPC alike: the button, the
+    /// AI's chooser through <see cref="CanUseCoupDeGraceAttackOption"/>, and the maneuver core's legality): a melee
+    /// weapon (unarmed and natural attacks included), or a bow or crossbow, loaded and with ammunition, the target being
+    /// adjacent (DMG p.301, PHB p.153; the adjacency is GetAdjacentHelplessEnemiesForCoupDeGrace's and the resolver's;
+    /// CMB-249). A sling or another ranged weapon does not serve.
+    /// </summary>
+    public bool CanDeliverCoupDeGraceWithWeapon(CharacterController attacker, out string reason)
+    {
+        reason = string.Empty;
+        if (attacker == null || attacker.Stats == null)
+        {
+            reason = "no attacker";
+            return false;
+        }
+        if (!attacker.CanAttackWithEquippedWeapon(out reason))
+            return false;
+        if (!attacker.IsEquippedWeaponRanged())
+            return true;
+        ItemData weapon = attacker.GetEquippedMainWeapon();
+        if (!CharacterController.IsCoupDeGraceRangedWeapon(weapon))
+        {
+            reason = "a coup de grace needs a melee weapon, bow or crossbow";
+            return false;
+        }
+        // A prone attacker cannot use a ranged weapon other than a crossbow (PHB p.311, DMG p.301 Prone), so a prone
+        // archer cannot deliver a bow coup de grace; a crossbow still serves.
+        if (attacker.HasCondition(CombatConditionType.Prone) && ConfusedBehaviorController.ProneBarsMainWeapon(attacker))
+        {
+            reason = "a prone attacker cannot use a bow (PHB p.311)";
+            return false;
+        }
+        if (weapon.IsProjectileWeapon)
+        {
+            Inventory inv = Combat_GetCharacterInventory(attacker);
+            if (inv != null && !inv.HasAmmo(weapon.RequiresAmmoType))
+            {
+                reason = "no ammunition for " + weapon.Name;
+                return false;
+            }
+        }
+        return true;
+    }
+
     public bool CanUseCoupDeGraceAttackOption(CharacterController attacker)
     {
         if (attacker == null || attacker.Actions == null || attacker.Stats == null)
@@ -839,16 +883,16 @@ public partial class GameManager
         if (!attacker.Actions.HasFullRoundAction)
             return false;
 
+        // A prone attacker may deliver one with a melee weapon or a crossbow: a coup de grace needs only the full-round
+        // action and the weapon (DMG p.301, PHB p.153), and it makes no attack roll, so the prone -4 has nothing to apply
+        // to (delegated RAW reading 2026-12-19, CMB-249). A bow is still barred to a prone attacker (PHB p.311;
+        // CanDeliverCoupDeGraceWithWeapon).
         if (attacker.HasCondition(CombatConditionType.Turned)
-            || attacker.HasCondition(CombatConditionType.Prone)
             || attacker.HasCondition(CombatConditionType.Pinned)
             || attacker.HasCondition(CombatConditionType.Grappled))
             return false;
 
-        if (!attacker.CanAttackWithEquippedWeapon(out _))
-            return false;
-
-        if (attacker.IsEquippedWeaponRanged())
+        if (!CanDeliverCoupDeGraceWithWeapon(attacker, out _))
             return false;
 
         return GetAdjacentHelplessEnemiesForCoupDeGrace(attacker).Count > 0;

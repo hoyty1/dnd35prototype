@@ -495,11 +495,11 @@
       "needs": "either",
       "skip": "",
       "expectThrow": "",
-      "passed": 13,
+      "passed": 17,
       "failed": 0,
       "flakyFailures": 0,
       "knownFailures": [],
-      "notes": ""
+      "notes": "Combat basics step 1 (2026-12-19; Play pass, 17/17): fatigued and exhausted add no attack, AC, skill or ability check term beyond the Strength and Dexterity penalties, and their ConditionRules rows carry none (CMB-066)."
     },
     {
       "type": "Tests.Character.NonabilityRulesTests",
@@ -1203,7 +1203,7 @@
       "needs": "edit",
       "skip": "",
       "expectThrow": "",
-      "passed": 18,
+      "passed": 28,
       "failed": 1,
       "flakyFailures": 0,
       "knownFailures": [
@@ -1212,7 +1212,7 @@
           "issue": "TST-029"
         }
       ],
-      "notes": "Edit mode: the suite sets controller.Stats without Init, so in Play mode Awake has bound ConditionManager to null stats and conditions are dropped (TST-029); edit mode uses the CharacterStats fallback path. Move to play once TST-029 is fixed. Its edit-mode failure is also TST-029: without Awake the ConditionManager stun hook (drop held items) never runs. The Blinded STR/DEX skill check passes since batch 12 step 4 (2026-10-28): a skill without an entry is used untrained (CHR-067 fallback), so Climb has its key ability without InitializeSkills."
+      "notes": "Edit mode: the suite sets controller.Stats without Init, so in Play mode Awake has bound ConditionManager to null stats and conditions are dropped (TST-029); edit mode uses the CharacterStats fallback path. Move to play once TST-029 is fixed. Its edit-mode failure is also TST-029: without Awake the ConditionManager stun hook (drop held items) never runs. The Blinded STR/DEX skill check passes since batch 12 step 4 (2026-10-28): a skill without an entry is used untrained (CHR-067 fallback), so Climb has its key ability without InitializeSkills. Combat basics step 1 (2026-12-19; edit pass 20261219, 28/29, the known TST-029 failure): helpless Dexterity 0 for AC, touch AC and Reflex and the maneuver touch +4 (CMB-233, CMB-249), a paralyzed creature's Strength and Dexterity modifiers -5 and no automatic critical over 40 seeded attacks (CMB-065), the blinded creature with no attack penalty, threatening, no AoO and no +2 for its attackers (CMB-067, CMB-082)."
     },
     {
       "type": "Tests.Combat.CounterspellRulesTests",
@@ -1397,11 +1397,11 @@
       "needs": "play",
       "skip": "",
       "expectThrow": "",
-      "passed": 195,
+      "passed": 209,
       "failed": 0,
       "flakyFailures": 0,
       "knownFailures": [],
-      "notes": "Play only: CharacterController.Init throws NullReferenceException in edit mode because Awake never ran (TST-009). 172 since GRID-001 (2026-10-14): the Withdraw start square is exempt only from enemies the mover can see (CanVisuallyPerceive: invisible enemies and a blinded mover provoke, incorporeal, displaced and blinking enemies do not; PHB p.143), and MovementService.FindPath with avoidThreats keeps the range, withdraw rule and swarm flags and falls back to the direct route when a detour would stop short, on a test grid, for both sides. 194 since GRID-021 and GRID-023 (delegated RAW readings 2026-10-14; Play pass 20261014T232629Z-play): a Large withdrawer's whole starting space is exempt from a visible enemy for the whole withdraw, square by square (an unseen enemy and a square outside the space still provoke; a creature inside the space gets nothing, DMG p.29; a Medium withdrawer looping back through its start square provokes nothing), and a step provokes only for the squares it vacates."
+      "notes": "Play only: CharacterController.Init throws NullReferenceException in edit mode because Awake never ran (TST-009). 172 since GRID-001 (2026-10-14): the Withdraw start square is exempt only from enemies the mover can see (CanVisuallyPerceive: invisible enemies and a blinded mover provoke, incorporeal, displaced and blinking enemies do not; PHB p.143), and MovementService.FindPath with avoidThreats keeps the range, withdraw rule and swarm flags and falls back to the direct route when a detour would stop short, on a test grid, for both sides. 194 since GRID-021 and GRID-023 (delegated RAW readings 2026-10-14; Play pass 20261014T232629Z-play): a Large withdrawer's whole starting space is exempt from a visible enemy for the whole withdraw, square by square (an unseen enemy and a square outside the space still provoke; a creature inside the space gets nothing, DMG p.29; a Medium withdrawer looping back through its start square provokes nothing), and a step provokes only for the squares it vacates. 209 since combat basics step 1 (2026-12-19, Play pass): a paralyzed, unconscious, stunned or grappled partner threatens nothing and gives no flank, a blinded partner still flanks and a paralyzed attacker flanks with no one, for both sides (CMB-082, CMB-067)."
     },
     {
       "type": "Tests.Combat.FlatFootedRulesTests",
@@ -1468,11 +1468,11 @@
       "needs": "play",
       "skip": "",
       "expectThrow": "",
-      "passed": 57,
+      "passed": 59,
       "failed": 0,
       "flakyFailures": 0,
       "knownFailures": [],
-      "notes": "Play only: CharacterController.Init throws NullReferenceException in edit mode because Awake never ran (TST-009). The attack checks put attacker and defender in the same square, which is in melee reach since CMB-131 (2026-10-08), so they resolve (before, Attack returned early, TST-029)."
+      "notes": "Play only: CharacterController.Init throws NullReferenceException in edit mode because Awake never ran (TST-009). The attack checks put attacker and defender in the same square, which is in melee reach since CMB-131 (2026-10-08), so they resolve (before, Attack returned early, TST-029). 59 since combat basics step 1 (2026-12-19): invisibility gives no AC bonus and the Invisible row has no AC modifier (CMB-068)."
     },
     {
       "type": "Tests.Combat.JumpAndMagicWeaponRulesTests",
@@ -1683,11 +1683,11 @@
       "needs": "play",
       "skip": "",
       "expectThrow": "",
-      "passed": 28,
+      "passed": 27,
       "failed": 0,
       "flakyFailures": 0,
       "knownFailures": [],
-      "notes": "Play only: CharacterController.Init throws NullReferenceException in edit mode because Awake never ran (TST-009)."
+      "notes": "Play only: CharacterController.Init throws NullReferenceException in edit mode because Awake never ran (TST-009). 27 since combat basics step 1 (2026-12-19): the two +2 AC checks became one \"no AC bonus\" check (CMB-068), so the count fell by one."
     },
     {
       "type": "Tests.Combat.ShieldSpellRulesTests",
@@ -2279,11 +2279,11 @@
       "needs": "edit",
       "skip": "",
       "expectThrow": "",
-      "passed": 5,
+      "passed": 25,
       "failed": 0,
       "flakyFailures": 0,
       "knownFailures": [],
-      "notes": "Edit mode: the suite sets controller.Stats without Init, so in Play mode Awake has bound ConditionManager to null stats and conditions are dropped (TST-029); edit mode uses the CharacterStats fallback path. Move to play once TST-029 is fixed."
+      "notes": "Edit mode: the suite sets controller.Stats without Init, so in Play mode Awake has bound ConditionManager to null stats and conditions are dropped (TST-029); edit mode uses the CharacterStats fallback path. Move to play once TST-029 is fixed. Combat basics step 1 (2026-12-19; edit pass, 25/25 after review): a prone attacker may coup de grace with a melee weapon or a crossbow but not a bow (PHB p.311), the bow and crossbow test (longbow, light and heavy crossbow yes; sling and dagger no) and an adjacent longbow refused without arrows, then allowed and resolved (CMB-249)."
     },
     {
       "type": "Tests.Maneuvers.GrappleDamageRulesTests",

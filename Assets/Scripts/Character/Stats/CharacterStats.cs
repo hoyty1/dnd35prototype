@@ -3767,10 +3767,57 @@ public class CharacterStats
     }
 
     public int EffectiveStrengthScore => !HasStrength() ? NO_SCORE : Mathf.Max(1, EffectiveSTRScore - StrengthConditionPenalty - EnfeeblementStrengthPenalty);
-    public int EffectiveDexterityScore => !HasDexterity() ? NO_SCORE : Mathf.Max(0, EffectiveDEXScore - DexterityConditionPenalty);
 
-    public int STRMod => GetAbilityModifier(EffectiveStrengthScore);
+    /// <summary>
+    /// The Dexterity score, after fatigue, exhaustion and entanglement; 0 while the creature is helpless (a helpless-like
+    /// condition: helpless, paralyzed, asleep, unconscious, dying, stable, petrified): a helpless defender's Dexterity is
+    /// treated as 0, a -5 modifier, for its AC and its Reflex saves alike (PHB p.151 Table 8-6 note 4, p.153; DMG p.301;
+    /// CMB-233). A creature with no Dexterity score keeps none (MM p.312). Delegated RAW reading 2026-12-19
+    /// (docs/systems/RULES_COVERAGE.md 4.1): the score is 0 for every use of the Dexterity modifier, not only AC and Reflex.
+    /// </summary>
+    public int EffectiveDexterityScore => !HasDexterity() ? NO_SCORE
+        : (HasHelplessLikeCondition ? 0 : Mathf.Max(0, EffectiveDEXScore - DexterityConditionPenalty));
+
+    /// <summary>True while one of the active conditions is helpless-like (<see cref="ConditionRules.IsHelplessLike"/>).</summary>
+    public bool HasHelplessLikeCondition
+    {
+        get
+        {
+            if (ActiveConditions == null)
+                return false;
+            for (int i = 0; i < ActiveConditions.Count; i++)
+            {
+                StatusEffect active = ActiveConditions[i];
+                if (active != null && ConditionRules.IsHelplessLike(active.Type))
+                    return true;
+            }
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// True while the creature is paralyzed: its Strength score counts as 0 (DMG p.301), so every Strength modifier it
+    /// adds is -5 (<see cref="STRMod"/>): its grapple checks and its opposed checks against a trip, disarm, sunder, bull
+    /// rush or overrun (CMB-233). Delegated RAW reading 2026-12-19 (docs/systems/RULES_COVERAGE.md 4.1): the score itself
+    /// (<see cref="EffectiveStrengthScore"/>) keeps its value for carrying capacity, which a creature that cannot move
+    /// never uses, so its load is not recomputed when the paralysis starts and ends. A creature with no Strength score
+    /// keeps none (MM p.312).
+    /// </summary>
+    public bool StrengthTreatedAsZeroByParalysis => HasStrength() && HasNormalizedCondition(CombatConditionType.Paralyzed);
+
+    public int STRMod => StrengthTreatedAsZeroByParalysis ? GetAbilityModifier(0) : GetAbilityModifier(EffectiveStrengthScore);
     public int DEXMod => GetAbilityModifier(EffectiveDexterityScore);
+
+    /// <summary>
+    /// The Dexterity modifier without the helpless override of <see cref="EffectiveDexterityScore"/> (fatigue, exhaustion
+    /// and entanglement still count). Read only by values cached past the helpless condition's end, such as the Combat
+    /// Reflexes cap set at the start of the creature's turn (<see cref="FeatManager.GetMaxAoOPerRound"/>, PHB p.92): a
+    /// creature asleep or held at its turn start that wakes before its next turn keeps its 1 + Dex attacks of opportunity.
+    /// While it is helpless it makes none anyway (PreventsAoO).
+    /// </summary>
+    public int DEXModIgnoringHelpless => GetAbilityModifier(!HasDexterity() ? NO_SCORE
+        : Mathf.Max(0, EffectiveDEXScore - DexterityConditionPenalty));
+
     public int CONMod => GetAbilityModifier(EffectiveCONScore);
     public int WISMod => GetAbilityModifier(EffectiveWISScore);
     public int INTMod => GetAbilityModifier(EffectiveINTScore);

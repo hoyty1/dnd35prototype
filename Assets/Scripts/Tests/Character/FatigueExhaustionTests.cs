@@ -71,6 +71,14 @@ public static class FatigueExhaustionTests
             $"expected {baseDexMod - 1}, got {stats.DEXMod}");
         Assert(!stats.CanCharge && !stats.CanRun,
             "Fatigued blocks charge and run");
+        // DMG p.301: only the Strength and Dexterity penalties; no extra attack, AC, skill or check term (CMB-066).
+        Assert(stats.ConditionAttackPenalty == 0 && stats.ConditionACPenalty == 0
+               && stats.ConditionAbilityCheckModifier == 0,
+            "Fatigued adds no attack, AC or ability check term beyond the ability penalties (CMB-066)",
+            $"attack {stats.ConditionAttackPenalty}, AC {stats.ConditionACPenalty}, check {stats.ConditionAbilityCheckModifier}");
+        ConditionDefinition row = ConditionRules.GetDefinition(CombatConditionType.Fatigued);
+        Assert(row.AttackModifier == 0 && row.ArmorClassModifier == 0 && row.SkillCheckModifier == 0 && row.AbilityCheckModifier == 0,
+            "Fatigued row has no attack, AC, skill or check modifier (DMG p.301)");
     }
 
     private static void TestExhaustedAppliesMinusSixAndHalfSpeed()
@@ -92,6 +100,14 @@ public static class FatigueExhaustionTests
             $"expected {baseSpeedFeet / 2}, got {stats.EffectiveSpeedFeet}");
         Assert(!stats.CanCharge && !stats.CanRun,
             "Exhausted blocks charge and run");
+        // DMG p.301: only the Strength and Dexterity penalties and half speed (CMB-066).
+        Assert(stats.ConditionAttackPenalty == 0 && stats.ConditionACPenalty == 0
+               && stats.ConditionAbilityCheckModifier == 0,
+            "Exhausted adds no attack, AC or ability check term beyond the ability penalties (CMB-066)",
+            $"attack {stats.ConditionAttackPenalty}, AC {stats.ConditionACPenalty}, check {stats.ConditionAbilityCheckModifier}");
+        ConditionDefinition row = ConditionRules.GetDefinition(CombatConditionType.Exhausted);
+        Assert(row.AttackModifier == 0 && row.ArmorClassModifier == 0 && row.SkillCheckModifier == 0 && row.AbilityCheckModifier == 0,
+            "Exhausted row has no attack, AC, skill or check modifier (DMG p.301)");
     }
 
     private static void TestApplyingFatigueWhileFatiguedEscalatesToExhausted()
