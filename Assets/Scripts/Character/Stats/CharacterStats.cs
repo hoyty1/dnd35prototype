@@ -2468,6 +2468,115 @@ public class CharacterStats
     /// <summary>Whether this creature took <paramref name="featName"/> (it is in <see cref="Feats"/>), ignoring feats a class only treats it as having.</summary>
     public bool HasOwnFeat(string featName) => Feats.Contains(featName);
 
+    /// <summary>
+    /// Each feat taking with its parameter and count, beside the bare names in <see cref="Feats"/> (combat basics step 4,
+    /// CHR-008; <see cref="FeatInstance"/>). Filled by <see cref="AddFeat"/>; a feat added straight to <see cref="Feats"/>
+    /// (test fixtures, wild shape and Alter Self forms) has no instance and counts once.
+    /// </summary>
+    public List<FeatInstance> FeatInstances = new List<FeatInstance>();
+
+    /// <summary>
+    /// Adds one taking of a feat (combat basics step 4, CHR-008). <paramref name="feat"/> is a bare name or the stat-block
+    /// form "Name (param)" (<see cref="FeatNameParser"/>); <paramref name="parameter"/>, when given, is the choice instead.
+    /// The bare name goes into <see cref="Feats"/>, so <see cref="HasFeat"/> keeps working; the instance keeps the
+    /// parameter. A Weapon Focus weapon also joins <see cref="WeaponFocusWeapons"/>. Taking a feat again with the same
+    /// parameter counts only for a feat that may be taken more than once and names no choice (Toughness, PHB p.101; Extra
+    /// Turning, PHB p.94): a weapon or skill feat names a different choice each time (PHB p.94, p.102).
+    /// </summary>
+    public void AddFeat(string feat, string parameter = null)
+    {
+        if (!FeatNameParser.TryParse(feat, out string name, out string parsedParameter))
+            return;
+        string param = string.IsNullOrWhiteSpace(parameter) ? parsedParameter : parameter.Trim();
+
+        FeatDefinition def = FeatDefinitions.GetFeat(name);
+        bool stacks = def != null && def.CanTakeMultiple && string.IsNullOrWhiteSpace(param)
+            && (def.Benefit == null || (!def.Benefit.RequiresWeaponChoice && !def.Benefit.RequiresSkillChoice));
+        // A feat already in Feats with no instance (added by name) counts as one taking already.
+        bool takenByNameOnly = Feats.Contains(name) && !FeatInstances.Exists(f => f != null && f.Name == name);
+
+        Feats.Add(name);
+        if (name == "Weapon Focus" && !string.IsNullOrWhiteSpace(param) && !HasWeaponFocus(param))
+            WeaponFocusWeapons.Add(param);
+
+        FeatInstance existing = FindFeatInstance(name, param);
+        if (existing == null)
+        {
+            FeatInstances.Add(new FeatInstance(name, param, stacks && takenByNameOnly ? 2 : 1));
+            return;
+        }
+
+        if (stacks)
+            existing.Count++;
+    }
+
+    /// <summary>The instance of <paramref name="name"/> with <paramref name="parameter"/> (case-insensitive), or null.</summary>
+    public FeatInstance FindFeatInstance(string name, string parameter)
+    {
+        for (int i = 0; i < FeatInstances.Count; i++)
+        {
+            FeatInstance instance = FeatInstances[i];
+            if (instance == null || instance.Name != name)
+                continue;
+            bool bothEmpty = string.IsNullOrWhiteSpace(instance.Parameter) && string.IsNullOrWhiteSpace(parameter);
+            if (bothEmpty || string.Equals(instance.Parameter, parameter, System.StringComparison.OrdinalIgnoreCase))
+                return instance;
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// How many times this creature took <paramref name="name"/>: the counts of its instances, at least 1 while the name
+    /// is in <see cref="Feats"/>, 0 when it is not (a form's feat taken away again). Toughness and Extra Turning read it.
+    /// </summary>
+    public int GetFeatCount(string name)
+    {
+        if (string.IsNullOrEmpty(name) || !Feats.Contains(name))
+            return 0;
+        int count = 0;
+        for (int i = 0; i < FeatInstances.Count; i++)
+        {
+            if (FeatInstances[i] != null && FeatInstances[i].Name == name)
+                count += FeatInstances[i].Count;
+        }
+        return Mathf.Max(1, count);
+    }
+
+    /// <summary>
+    /// The choices this creature named for <paramref name="name"/> (its instances' parameters; for Weapon Focus also
+    /// <see cref="WeaponFocusWeapons"/>), without duplicates. Empty when the feat names none.
+    /// </summary>
+    public List<string> GetFeatParameters(string name)
+    {
+        var result = new List<string>();
+        if (string.IsNullOrEmpty(name))
+            return result;
+        if (name == "Weapon Focus")
+        {
+            for (int i = 0; i < WeaponFocusWeapons.Count; i++)
+                AddDistinctParameter(result, WeaponFocusWeapons[i]);
+        }
+        for (int i = 0; i < FeatInstances.Count; i++)
+        {
+            FeatInstance instance = FeatInstances[i];
+            if (instance != null && instance.Name == name)
+                AddDistinctParameter(result, instance.Parameter);
+        }
+        return result;
+    }
+
+    private static void AddDistinctParameter(List<string> list, string value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+            return;
+        for (int i = 0; i < list.Count; i++)
+        {
+            if (string.Equals(list[i], value, System.StringComparison.OrdinalIgnoreCase))
+                return;
+        }
+        list.Add(value.Trim());
+    }
+
 
     /// <summary>
     /// Effective caster level for a class: the class's caster level (CasterLevelRules.ClassCasterLevel: the class level,
@@ -2724,14 +2833,14 @@ public class CharacterStats
     public bool HasRemainingAoO => AttacksOfOpportunityUsed < MaxAttacksOfOpportunity;
 
     /// <summary>
-    /// Initialize feats from a list of feat names (from character creation).
+    /// Adds feats from a list (character creation, presets, tests), each a bare name or "Name (param)" (<see cref="AddFeat"/>).
     /// Does NOT clear existing feats - adds to them.
     /// </summary>
     public void AddFeats(List<string> featNames)
     {
         foreach (string feat in featNames)
         {
-            Feats.Add(feat);
+            AddFeat(feat);
             Debug.Log($"[Feats] {CharacterName} gained feat: {feat}");
         }
     }
@@ -2749,6 +2858,7 @@ public class CharacterStats
     public void InitFeats()
     {
         Feats.Clear();
+        FeatInstances.Clear();
         ClassRegistry.Init();
         EnsureMulticlassDataInitialized();
 
@@ -5031,7 +5141,9 @@ public class CharacterStats
         if (!IsValidNaturalAttack(attack))
             return BaseAttackBonus + MeleeAttackAbilityModifier + SizeModifier;
 
-        return BaseAttackBonus + GetNaturalAttackSequencePenalty(attack) + MeleeAttackAbilityModifier + SizeModifier;
+        // Weapon Focus and Greater Weapon Focus that name this natural weapon (combat basics step 4, CHR-008; MM p.283).
+        return BaseAttackBonus + GetNaturalAttackSequencePenalty(attack) + MeleeAttackAbilityModifier + SizeModifier
+            + FeatManager.GetWeaponFocusBonus(this, attack.Name);
     }
 
     /// <summary>

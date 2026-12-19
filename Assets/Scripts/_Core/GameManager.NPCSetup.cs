@@ -862,11 +862,10 @@ public partial class GameManager
         foreach (string tag in def.CreatureTags)
             stats.CreatureTags.Add(tag);
 
+        // Each entry is a bare name or the stat-block form "Name (param)": "Weapon Focus (bite)" gives Weapon Focus with the
+        // bite, "Skill Focus (Hide)" Skill Focus in Hide, a second "Toughness" a second +3 (combat basics step 4, CHR-008).
         foreach (string featName in def.Feats)
-        {
-            if (!stats.HasOwnFeat(featName))
-                stats.Feats.Add(featName);
-        }
+            stats.AddFeat(featName);
         // A ranger's combat style and favored enemies: the definition's, or the DMG p.122 sample ranger's (CHR-020).
         RangerRules.ApplyNpcChoices(stats, def);
         // An NPC bard's Perform ranks (the class-skill maximum, as the DMG's NPC bard), which bardic music needs (CHR-026).

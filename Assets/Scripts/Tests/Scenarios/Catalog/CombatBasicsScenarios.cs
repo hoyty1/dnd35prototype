@@ -51,6 +51,16 @@ namespace Tests.Scenarios
     /// <item>rules/cb-prone-confused-archer-caster(-ui): a prone, confused archer that rolls "attack the caster" (d% 05)
     /// stands up first, then shoots the confusion's source (D5; PHB p.212).</item>
     /// </list>
+    /// Step 4 (feats with a parameter; CHR-008, CMB-010):
+    /// <list type="bullet">
+    /// <item>rules/cb-weapon-focus-other-weapon(-ui): a fighter with Weapon Focus (longsword) attacks with its longsword,
+    /// then with a battleaxe: the battleaxe attack is 1 lower (PHB p.102: the feat applies with the named weapon only).</item>
+    /// <item>rules/cb-improved-critical-keen-no-stack(-ui): a fighter with Improved Critical (longsword) and a +1 keen
+    /// longsword threatens on 17-20, not 13-20: a d20 of 16 is no threat, a 17 is (PHB p.95, p.225).</item>
+    /// <item>rules/cb-wolf-weapon-focus-bite(-ui): a wolf's bite attacks at +3, its Weapon Focus (bite) included (MM p.283).</item>
+    /// <item>rules/cb-natural-full-attack-weapon-focus(-ui): a black bear's full attack with Weapon Focus (claw): claws +7,
+    /// bite +1 (PHB p.102; MM p.269).</item>
+    /// </list>
     /// </summary>
     public static class CombatBasicsScenarios
     {
@@ -86,6 +96,14 @@ namespace Tests.Scenarios
             yield return S("cb-prone-archer-tripped-by-aoo-ui", () => ProneArcherTrippedByAoO(ui: true));
             yield return S("cb-prone-confused-archer-caster", () => ProneConfusedArcherCaster(ui: false));
             yield return S("cb-prone-confused-archer-caster-ui", () => ProneConfusedArcherCaster(ui: true));
+            yield return S("cb-weapon-focus-other-weapon", () => WeaponFocusOtherWeapon(ui: false));
+            yield return S("cb-weapon-focus-other-weapon-ui", () => WeaponFocusOtherWeapon(ui: true));
+            yield return S("cb-improved-critical-keen-no-stack", () => ImprovedCriticalKeenNoStack(ui: false));
+            yield return S("cb-improved-critical-keen-no-stack-ui", () => ImprovedCriticalKeenNoStack(ui: true));
+            yield return S("cb-wolf-weapon-focus-bite", () => WolfWeaponFocusBite(ui: false));
+            yield return S("cb-wolf-weapon-focus-bite-ui", () => WolfWeaponFocusBite(ui: true));
+            yield return S("cb-natural-full-attack-weapon-focus", () => NaturalFullAttackWeaponFocus(ui: false));
+            yield return S("cb-natural-full-attack-weapon-focus-ui", () => NaturalFullAttackWeaponFocus(ui: true));
         }
 
         private static ScenarioDef S(string name, Func<ScenarioDef> build) => ScenarioCatalog.Safe("CombatBasicsScenarios rules/" + name, build);
@@ -1231,6 +1249,249 @@ namespace Tests.Scenarios
                 })
                 .Expect("No 'cannot attack' line, no self-attack", v =>
                     v.Log("cannot attack|attacks itself").Any() ? ExpectResult.Fail("a no-attack or self-attack line") : ExpectResult.Pass("none"))
+                .Build();
+        }
+
+        // -- rules/cb-weapon-focus-other-weapon, -ui (CHR-008) --
+
+        /// <summary>
+        /// A fighter 4 with Weapon Focus (longsword) attacks an adjacent sturdy orc warrior with every d20 forced to 15:
+        /// with its longsword in round 1, with a battleaxe (also one-handed and martial, so the same Strength term) in
+        /// round 2. The round-2 modifier is 1 lower: Weapon Focus applies with the weapon it names only (PHB p.102). AI:
+        /// "brute", a Scripted fighter (the NPC turn path). Ui: the Ui hero (the PC Attack button). Before the fix a bare
+        /// "Weapon Focus" of the PC picker shared one weapon list with every weapon feat, and a "Name (weapon)" entry did
+        /// nothing.
+        /// </summary>
+        private static ScenarioDef WeaponFocusOtherWeapon(bool ui)
+        {
+            string id = ui ? "rules/cb-weapon-focus-other-weapon-ui" : "rules/cb-weapon-focus-other-weapon";
+            string attacker = ui ? "hero" : "brute";
+            ScenarioBuilder b = Scenario.Define(id, (ui ? "A Ui fighter's" : "A Scripted fighter's") + " Weapon Focus (longsword) adds +1 with the longsword and nothing with a battleaxe (PHB p.102; CHR-008)")
+                .Tags("rules", "feats", "weapon-focus", "combat-basics")
+                .Covers("CHR-008", "combat basics step 4", "PHB p.102", "PC_NPC_PARITY")
+                .MaxRounds(2)
+                .Pc(attacker, ActorSource.Stats(() => RulesScenarios.Fighter(ui ? "Hero" : "Brute", 4, "Weapon Focus (longsword)")), 10, 10, ui ? Control.Ui : Control.Scripted)
+                .Npc("orc", "orc_warrior", 11, 10, Control.Idle)
+                .Npc("watcher", "orc_warrior", 18, 18, Control.Idle)
+                .Tweak(attacker, c => { Sturdy(c); WieldMelee(c, ItemID.WeaponLongsword); })
+                .Tweak("orc", Sturdy)
+                .Force(20, 15, null, -1)
+                .Initiative(attacker, "orc", "watcher")
+                .Turn(attacker, 1,
+                    Step.Assert("the longsword in hand; Weapon Focus names it", ctx =>
+                    {
+                        CharacterController c = ctx.Get(attacker);
+                        int wf = FeatManager.GetWeaponFocusBonus(c.Stats, c.GetEquippedMainWeapon());
+                        Fact(ctx, "wfLongsword", wf);
+                        return wf == 1;
+                    }),
+                    Step.Attack("orc"))
+                .Turn(attacker, 2,
+                    Step.Assert("a battleaxe in hand; Weapon Focus does not name it", ctx =>
+                    {
+                        CharacterController c = ctx.Get(attacker);
+                        WieldMelee(c, ItemID.WeaponBattleaxe);
+                        int wf = FeatManager.GetWeaponFocusBonus(c.Stats, c.GetEquippedMainWeapon());
+                        Fact(ctx, "wfBattleaxe", wf);
+                        return wf == 0;
+                    }),
+                    Step.Attack("orc"));
+            if (ui)
+                b = b.Expect("The hero's turns are Ui turns", Expect.Controller("hero", "ui"));
+            return b
+                .Expect("Weapon Focus names the longsword (+1) and not the battleaxe (+0)", Expect.All(FactIs("wfLongsword", 1), FactIs("wfBattleaxe", 0)))
+                .Expect("The battleaxe attack's modifier is 1 lower than the longsword's (PHB p.102; CHR-008)", v =>
+                {
+                    TraceEvent r1 = FirstAttack(v, attacker, "orc", 1), r2 = FirstAttack(v, attacker, "orc", 2);
+                    if (r1 == null || r2 == null) return ExpectResult.Fail("missing attack (round 1 " + (r1 != null) + ", round 2 " + (r2 != null) + ")");
+                    bool weapons = (r1.Str("weapon") ?? "").IndexOf("Longsword", StringComparison.OrdinalIgnoreCase) >= 0
+                        && (r2.Str("weapon") ?? "").IndexOf("Battleaxe", StringComparison.OrdinalIgnoreCase) >= 0;
+                    if (!weapons) return ExpectResult.Fail("weapons " + r1.Str("weapon") + " / " + r2.Str("weapon"), r1.Seq, r2.Seq);
+                    int gap = r1.Int("mod") - r2.Int("mod");
+                    return gap == 1 ? ExpectResult.Pass("mods " + r1.Int("mod") + " / " + r2.Int("mod"), r1.Seq, r2.Seq)
+                        : ExpectResult.Fail("mods " + r1.Int("mod") + " / " + r2.Int("mod") + ": gap " + gap + ", expected 1", r1.Seq, r2.Seq);
+                })
+                .Build();
+        }
+
+        // -- rules/cb-improved-critical-keen-no-stack, -ui (CMB-010) --
+
+        /// <summary>
+        /// A fighter 8 with Improved Critical (longsword) and a +1 keen longsword (17-20) attacks an adjacent sturdy orc
+        /// warrior: the first attack d20 (after the three initiative rolls) is forced to 16, every later one to 17. Improved Critical and keen do not stack (PHB p.95,
+        /// p.225), so the threat range stays 17-20: round 1's 16 is no threat, round 2's 17 is. AI: "brute", a Scripted
+        /// fighter (the NPC turn path). Ui: the Ui hero (the PC Attack button). Before the fix Improved Critical doubled the
+        /// keen range to 13-20 (and applied to every weapon).
+        /// </summary>
+        private static ScenarioDef ImprovedCriticalKeenNoStack(bool ui)
+        {
+            string id = ui ? "rules/cb-improved-critical-keen-no-stack-ui" : "rules/cb-improved-critical-keen-no-stack";
+            string attacker = ui ? "hero" : "brute";
+            ScenarioBuilder b = Scenario.Define(id, (ui ? "A Ui fighter's" : "A Scripted fighter's") + " Improved Critical (longsword) does not stack with keen: 17-20 (PHB p.95; CMB-010)")
+                .Tags("rules", "feats", "critical", "combat-basics")
+                .Covers("CMB-010", "CHR-008", "combat basics step 4", "PHB p.95", "PHB p.225", "PC_NPC_PARITY")
+                .MaxRounds(2)
+                .Pc(attacker, ActorSource.Stats(() => RulesScenarios.Fighter(ui ? "Hero" : "Brute", 8, "Improved Critical (longsword)")), 10, 10, ui ? Control.Ui : Control.Scripted)
+                .Npc("orc", "orc_warrior", 11, 10, Control.Idle)
+                .Npc("watcher", "orc_warrior", 18, 18, Control.Idle)
+                .Tweak(attacker, c =>
+                {
+                    Sturdy(c);
+                    WieldMelee(c, ItemID.WeaponLongsword);
+                    global::Inventory inv = Inv(c);
+                    if (inv != null)
+                    {
+                        inv.RightHandSlot = EnchantmentFactory.CreateSimpleEnchantedWeapon(ItemIDs.LONGSWORD, 1, EnchantmentType.Keen);
+                        inv.RecalculateStats();
+                    }
+                })
+                .Tweak("orc", Sturdy)
+                .Force(20, 17, null, 3) // the three initiative d20s at setup
+                .Force(20, 16, null, 1) // round 1's attack
+                .Force(20, 17, null, -1)
+                .Initiative(attacker, "orc", "watcher")
+                .Turn(attacker, 1,
+                    Step.Assert("a keen longsword in hand; its threat range with Improved Critical", ctx =>
+                    {
+                        CharacterController c = ctx.Get(attacker);
+                        ItemData sword = c.GetEquippedMainWeapon();
+                        bool keen = sword != null && sword.HasEnchantment(EnchantmentType.Keen);
+                        AttackBonusBreakdown bd = c.BuildAttackBonus(ctx.Get("orc"), sword, false, null, false, 0,
+                            c.Stats.BaseAttackBonus, false);
+                        Fact(ctx, "keen", keen);
+                        Fact(ctx, "swordThreatMin", sword != null ? sword.CritThreatMin : 0);
+                        Fact(ctx, "threatMin", bd.CritThreatMin);
+                        return keen && bd.CritThreatMin == 17;
+                    }),
+                    Step.Attack("orc"))
+                .Turn(attacker, 2, Step.Attack("orc"));
+            if (ui)
+                b = b.Expect("The hero's turns are Ui turns", Expect.Controller("hero", "ui"));
+            return b
+                .Expect("The keen longsword threatens on 17-20, and Improved Critical leaves it there (PHB p.95)",
+                    Expect.All(FactIs("keen", true), FactIs("swordThreatMin", 17), FactIs("threatMin", 17)))
+                .Expect("A d20 of 16 is no threat; a 17 is (no 13-20 range; CMB-010)", v =>
+                {
+                    TraceEvent r1 = FirstAttack(v, attacker, "orc", 1), r2 = FirstAttack(v, attacker, "orc", 2);
+                    if (r1 == null || r2 == null) return ExpectResult.Fail("missing attack (round 1 " + (r1 != null) + ", round 2 " + (r2 != null) + ")");
+                    if (r1.Int("die") != 16 || r2.Int("die") != 17)
+                        return ExpectResult.Inconclusive("dice " + r1.Int("die") + " / " + r2.Int("die"));
+                    return !r1.Bool("threat") && r2.Bool("threat")
+                        ? ExpectResult.Pass("16: no threat; 17: threat", r1.Seq, r2.Seq)
+                        : ExpectResult.Fail("16 threat " + r1.Bool("threat") + ", 17 threat " + r2.Bool("threat"), r1.Seq, r2.Seq);
+                })
+                .Build();
+        }
+
+        // -- rules/cb-wolf-weapon-focus-bite, -ui (CHR-008) --
+
+        /// <summary>
+        /// A wolf (MM p.283: Bite +3 melee; BAB +1, Str +1, Weapon Focus (bite) +1) bites an adjacent sturdy fighter with
+        /// every d20 forced to 15: the bite's modifier is +3, the Weapon Focus (bite) of its entry included. AI: the wolf is a
+        /// Scripted enemy (the NPC turn path) biting the fighter. Ui: the wolf is a Ui creature on the party's side (the PC
+        /// turn path) biting an orc warrior. Before the fix the attack math looked the feat up for an unarmed strike, so the
+        /// bite was +2.
+        /// </summary>
+        private static ScenarioDef WolfWeaponFocusBite(bool ui)
+        {
+            string id = ui ? "rules/cb-wolf-weapon-focus-bite-ui" : "rules/cb-wolf-weapon-focus-bite";
+            string target = ui ? "orc" : "hero";
+            ScenarioBuilder b = Scenario.Define(id, (ui ? "A Ui wolf's" : "A Scripted wolf's") + " bite attacks at +3 with its Weapon Focus (bite) (MM p.283; CHR-008)")
+                .Tags("rules", "feats", "weapon-focus", "natural-attack", "combat-basics")
+                .Covers("CHR-008", "combat basics step 4", "MM p.283", "MM p.304", "PC_NPC_PARITY")
+                .MaxRounds(1);
+            if (ui)
+            {
+                b = b.Npc("wolf", "wolf", 10, 10, Control.Ui, CharacterTeam.Player)
+                    .Npc("orc", "orc_warrior", 11, 10, Control.Idle)
+                    .Tweak("orc", Sturdy);
+            }
+            else
+            {
+                b = b.Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter("Hero", 2)), 11, 10, Control.Idle)
+                    .Npc("wolf", "wolf", 10, 10, Control.Scripted)
+                    .Tweak("hero", Ready);
+            }
+            b = b.Tweak("wolf", Sturdy)
+                .Force(20, 15, null, -1)
+                .Initiative("wolf", target)
+                .Turn("wolf", 1,
+                    Step.Assert("the wolf's bite and its Weapon Focus", ctx =>
+                    {
+                        CharacterController c = ctx.Get("wolf");
+                        NaturalAttackDefinition bite = c.Stats.GetPrimaryNaturalAttack();
+                        int preview = bite != null ? c.Stats.GetNaturalAttackBonus(bite) : int.MinValue;
+                        Fact(ctx, "bitePreview", preview);
+                        Fact(ctx, "wfBite", bite != null ? FeatManager.GetWeaponFocusBonus(c.Stats, bite.Name) : -1);
+                        return preview == 3;
+                    }),
+                    Step.Attack(target));
+            if (ui)
+                b = b.Expect("The wolf's turn is a Ui turn", Expect.Controller("wolf", "ui"));
+            return b
+                .Expect("The bite's preview is +3 with Weapon Focus (bite) +1 (MM p.283)", Expect.All(FactIs("bitePreview", 3), FactIs("wfBite", 1)))
+                .Expect("The bite attacks at +3 (MM p.283; CHR-008)", v =>
+                {
+                    TraceEvent a = FirstAttack(v, "wolf", target, 1);
+                    if (a == null) return ExpectResult.Fail("no bite");
+                    return a.Int("mod") == 3 ? ExpectResult.Pass("mod +3 (" + a.Str("weapon") + ")", a.Seq)
+                        : ExpectResult.Fail("mod " + a.Int("mod") + " (" + a.Str("weapon") + "), expected +3", a.Seq);
+                })
+                .Build();
+        }
+
+        // -- rules/cb-natural-full-attack-weapon-focus, -ui (CHR-008) --
+
+        /// <summary>
+        /// A black bear (MM p.269: 2 claws +6 melee, bite +1 melee; BAB +2, Str +4, the bite secondary at -5) given a test
+        /// stand-in Weapon Focus (claw) makes a full attack on an adjacent sturdy foe with every d20 forced to 15: each claw
+        /// is +7 (Weapon Focus counts with the claw it names), the bite stays +1 (no Weapon Focus, still -5 secondary;
+        /// PHB p.102, MM p.312). This is the full attack's natural sequence (CharacterController.WithNaturalAttackWeaponFeats),
+        /// the path the single Attack scenarios above do not reach. The trace names a natural attack "Unarmed strike"
+        /// (TST-053), so the sequence is read by its order and modifiers. AI: the bear is a Scripted enemy (the NPC turn path)
+        /// against the fighter. Ui: the bear is a Ui creature on the party's side (the PC turn path) against an orc warrior.
+        /// </summary>
+        private static ScenarioDef NaturalFullAttackWeaponFocus(bool ui)
+        {
+            string id = ui ? "rules/cb-natural-full-attack-weapon-focus-ui" : "rules/cb-natural-full-attack-weapon-focus";
+            string target = ui ? "orc" : "hero";
+            ScenarioBuilder b = Scenario.Define(id, (ui ? "A Ui black bear's" : "A Scripted black bear's") + " full attack: Weapon Focus (claw) on both claws, not the bite (PHB p.102; CHR-008)")
+                .Tags("rules", "feats", "weapon-focus", "natural-attack", "full-attack", "combat-basics")
+                .Covers("CHR-008", "combat basics step 4", "MM p.269", "MM p.312", "PHB p.102", "PC_NPC_PARITY")
+                .MaxRounds(1);
+            if (ui)
+            {
+                b = b.Npc("bear", "black_bear", 10, 10, Control.Ui, CharacterTeam.Player)
+                    .Npc("orc", "orc_warrior", 11, 10, Control.Idle)
+                    .Tweak("orc", Sturdy);
+            }
+            else
+            {
+                b = b.Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter("Hero", 2)), 11, 10, Control.Idle)
+                    .Npc("bear", "black_bear", 10, 10, Control.Scripted)
+                    .Tweak("hero", Ready);
+            }
+            b = b.Tweak("bear", c =>
+                {
+                    Sturdy(c);
+                    c.Stats.AddFeat("Weapon Focus (claw)"); // test stand-in: the MM black bear has Endurance and Run
+                })
+                .Force(20, 15, null, -1)
+                .Initiative("bear", target)
+                .Turn("bear", 1, Step.FullAttack(target));
+            if (ui)
+                b = b.Expect("The bear's turn is a Ui turn", Expect.Controller("bear", "ui"));
+            return b
+                .Expect("Claw +7, claw +7, bite +1: Weapon Focus (claw) on the claws only, the bite still -5 secondary (PHB p.102; MM p.269)", v =>
+                {
+                    List<TraceEvent> hits = v.Attacks("bear", target, false, 1);
+                    string detail = string.Join("; ", hits.Select(e => "mod " + e.Int("mod") + " " + e.Str("dice")));
+                    if (hits.Count != 3)
+                        return ExpectResult.Fail(hits.Count + " attacks: " + (detail.Length > 0 ? detail : "none"));
+                    bool mods = hits[0].Int("mod") == 7 && hits[1].Int("mod") == 7 && hits[2].Int("mod") == 1;
+                    return mods ? ExpectResult.Pass(detail, hits.Select(e => e.Seq).ToArray())
+                        : ExpectResult.Fail(detail + ", expected +7, +7, +1", hits.Select(e => e.Seq).ToArray());
+                })
                 .Build();
         }
     }

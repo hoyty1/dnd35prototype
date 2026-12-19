@@ -617,14 +617,17 @@ public static class AttackCalculator
 
     /// <summary>
     /// Get the adjusted critical threat range minimum after Improved Critical.
-    /// D&amp;D 3.5e PHB p.95: Doubles the weapon's threat range.
+    /// D&amp;D 3.5e PHB p.95: doubles the threat range of the weapon the feat names, not stacking with keen or Keen Edge
+    /// (FeatManager.GetAdjustedCritThreatMin; combat basics step 4, CMB-010).
     /// </summary>
     /// <param name="stats">Character's stats.</param>
-    /// <param name="baseThreatMin">Base critical threat minimum from weapon.</param>
+    /// <param name="threatMin">The weapon's critical threat minimum, keen and Keen Edge included.</param>
+    /// <param name="weaponName">The weapon attacked with (an item's name, a natural attack's name, "Unarmed Strike").</param>
+    /// <param name="unexpandedThreatMin">The weapon's own threat minimum before keen or Keen Edge (0: <paramref name="threatMin"/>).</param>
     /// <returns>Adjusted threat minimum (may be lower = wider range).</returns>
-    public static int GetAdjustedCritThreatMin(CharacterStats stats, int baseThreatMin)
+    public static int GetAdjustedCritThreatMin(CharacterStats stats, int threatMin, string weaponName, int unexpandedThreatMin = 0)
     {
-        return FeatManager.GetAdjustedCritThreatMin(stats, baseThreatMin);
+        return FeatManager.GetAdjustedCritThreatMin(stats, threatMin, weaponName, unexpandedThreatMin);
     }
 
     // ========================================================================
@@ -706,6 +709,10 @@ public static class AttackCalculator
     /// <param name="weaponDisablesStrDmg">Whether the weapon prevents STR damage bonuses.</param>
     /// <param name="baseCritThreatMin">Base critical threat minimum from weapon stats.</param>
     /// <param name="rapidShotEnabled">Whether Rapid Shot is toggled on (for full attacks).</param>
+    /// <param name="naturalAttack">A natural attack made with no weapon: Weapon Focus, Weapon Specialization and Improved
+    /// Critical read its name (the wolf's Weapon Focus (bite), MM p.283; PHB p.102), and its threat range is 20.</param>
+    /// <param name="unexpandedThreatMin">The weapon's own threat minimum before keen or Keen Edge (0: <paramref name="baseCritThreatMin"/>), so
+    /// Improved Critical does not stack with them (PHB p.95, CMB-010).</param>
     /// <returns>Complete set of feat modifiers.</returns>
     public static FeatModifiers CalculateAllFeatModifiers(
         CharacterStats stats,
@@ -718,7 +725,9 @@ public static class AttackCalculator
         bool hasValidRange,
         bool weaponDisablesStrDmg,
         int baseCritThreatMin,
-        bool rapidShotEnabled = false)
+        bool rapidShotEnabled = false,
+        NaturalAttackDefinition naturalAttack = null,
+        int unexpandedThreatMin = 0)
     {
         var result = new FeatModifiers();
 
@@ -730,11 +739,9 @@ public static class AttackCalculator
         CalculatePointBlankShot(stats, isRanged, distanceFeet,
             out result.PointBlankShotActive, out result.PointBlankShotAttackBonus, out result.PointBlankShotDamageBonus);
 
-        // Weapon Focus / Greater (weapon-specific check)
-        result.WeaponFocusBonus = GetWeaponFocusBonus(stats, weapon);
-
-        // Weapon Specialization / Greater (weapon-specific check)
-        result.WeaponSpecDamageBonus = GetWeaponSpecBonus(stats, weapon);
+        // Weapon Focus, Weapon Specialization and Improved Critical: each with the weapon it names, a natural weapon
+        // included (combat basics step 4, CHR-008, CMB-010)
+        ApplyWeaponChoiceFeats(ref result, stats, weapon, naturalAttack, baseCritThreatMin, unexpandedThreatMin);
 
         // Weapon Finesse
         GetAttackAbilityModifier(stats, weapon, isRanged, out result.AbilityMod, out result.AbilityName);
@@ -742,12 +749,36 @@ public static class AttackCalculator
         // Combat Expertise
         result.CombatExpertisePenalty = CalculateCombatExpertisePenalty(stats, isMelee);
 
-        // Improved Critical
-        result.CritThreatMin = GetAdjustedCritThreatMin(stats, baseCritThreatMin);
-
         // Rapid Shot
         CalculateRapidShot(stats, isRanged, rapidShotEnabled, out result.RapidShotActive, out result.RapidShotPenalty);
 
         return result;
+    }
+
+    /// <summary>
+    /// Sets the weapon-choice feat terms of <paramref name="feats"/> for one attack (combat basics step 4, CHR-008,
+    /// CMB-010): Weapon Focus and Greater Weapon Focus (+1 each on the attack), Weapon Specialization and Greater Weapon
+    /// Specialization (+2 each on damage) and Improved Critical (the threat range doubled, not stacking with keen), each
+    /// only with the weapon it names (PHB p.94-95, p.102). The weapon is <paramref name="weapon"/>, else the natural attack
+    /// <paramref name="naturalAttack"/> by its name (threat range 20), else the unarmed strike. The natural sequence of a
+    /// full attack calls this for each natural attack, so a wolf's bite takes its Weapon Focus (bite) (MM p.283).
+    /// </summary>
+    public static void ApplyWeaponChoiceFeats(ref FeatModifiers feats, CharacterStats stats, ItemData weapon,
+        NaturalAttackDefinition naturalAttack, int threatMin, int unexpandedThreatMin = 0)
+    {
+        if (weapon == null && naturalAttack != null && !string.IsNullOrWhiteSpace(naturalAttack.Name))
+        {
+            string natural = naturalAttack.Name;
+            feats.WeaponFocusBonus = FeatManager.GetWeaponFocusBonus(stats, natural);
+            feats.WeaponSpecDamageBonus = FeatManager.GetWeaponSpecializationBonus(stats, natural);
+            feats.CritThreatMin = FeatManager.GetAdjustedCritThreatMin(stats, 20, natural);
+            return;
+        }
+
+        feats.WeaponFocusBonus = GetWeaponFocusBonus(stats, weapon);
+        feats.WeaponSpecDamageBonus = GetWeaponSpecBonus(stats, weapon);
+        feats.CritThreatMin = FeatManager.GetAdjustedCritThreatMin(stats, threatMin, FeatManager.WeaponChoiceName(weapon), unexpandedThreatMin);
+        if (feats.CritThreatMin == threatMin && weapon != null && !string.IsNullOrEmpty(weapon.Id))
+            feats.CritThreatMin = FeatManager.GetAdjustedCritThreatMin(stats, threatMin, weapon.Id, unexpandedThreatMin);
     }
 }

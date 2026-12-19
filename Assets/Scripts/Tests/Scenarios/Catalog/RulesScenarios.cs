@@ -326,8 +326,9 @@ namespace Tests.Scenarios
                 damageDice: 8, damageCount: 1, bonusDamage: 0,
                 baseSpeed: 6, atkRange: 1, baseHitDieHP: 8 * level, raceName: "Human");
             s.BaseAttackBonusOverride = level;
+            // "Weapon Focus (longsword)" names its weapon (CharacterStats.AddFeat; combat basics step 4, CHR-008)
             foreach (string f in feats)
-                s.Feats.Add(f);
+                s.AddFeat(f);
             return s;
         }
 

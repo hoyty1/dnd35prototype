@@ -1388,7 +1388,8 @@ public class AIService : MonoBehaviour
     /// <summary>
     /// <paramref name="c"/>'s melee attack modifier against <paramref name="target"/> for the AI's estimates: with a melee
     /// weapon in the main hand the shared attack terms (CharacterController.BuildAttackBonus, CMB-043) plus its enhancement
-    /// or masterwork bonus, as the roll adds them; else its melee attack estimate (CharacterStats.GetMeleeAttackBonus).
+    /// or masterwork bonus, as the roll adds them; else its melee attack estimate (CharacterStats.GetMeleeAttackBonus), with
+    /// Weapon Focus in its primary natural attack when it has one.
     /// </summary>
     private static int EstimatedMeleeModifier(CharacterController c, CharacterController target)
     {
@@ -1396,7 +1397,9 @@ public class AIService : MonoBehaviour
         if (weapon != null && weapon.IsWeapon && weapon.WeaponCat == WeaponCategory.Melee)
             return c.BuildAttackBonus(target, weapon, false, null, false, 0, c.Stats.BaseAttackBonus, CharacterController.IsWeaponTwoHanded(weapon)).Total
                    + weapon.GetEnhancementAttackBonus() + weapon.MasterworkAttackBonus;
-        return c.Stats.GetMeleeAttackBonus();
+        // A natural fighter: plus Weapon Focus with its primary natural attack, as the roll adds it (CHR-008)
+        NaturalAttackDefinition natural = weapon == null ? c.Stats.GetPrimaryNaturalAttack() : null;
+        return c.Stats.GetMeleeAttackBonus() + (natural != null ? FeatManager.GetWeaponFocusBonus(c.Stats, natural.Name) : 0);
     }
 
     /// <summary><paramref name="npc"/> and the living creatures of its side, and the reach of each living foe (TurnOptionValue.FoeReach).</summary>

@@ -537,8 +537,7 @@ public static partial class NPCDatabase
             BaseSpeed = 6,    // 30 ft base; the chainmail slows it to 20 ft (PHB p.123, ITM-010)
             BaseHitDieHP = 25, // 3d10 + CON, solid HP
             CreatureTags = new List<string> { "Goblinoid" },
-            Feats = new List<string> { "Weapon Focus", "Combat Expertise" },
-            WeaponFocusChoice = "Longsword",
+            Feats = new List<string> { "Weapon Focus (longsword)", "Combat Expertise" },
             EquipmentIds = new List<EquipmentSlotPair>
             {
                 new EquipmentSlotPair(ItemIDs.CHAINMAIL, EquipSlot.Armor),
@@ -622,9 +621,8 @@ public static partial class NPCDatabase
             BaseSpeed = 10,   // 50 ft
             BaseHitDieHP = 45,
             CreatureTags = new List<string> { "Animal", "MM35" },
-            Feats = new List<string> { "Alertness", "Run", "Track", "Weapon Focus" },
+            Feats = new List<string> { "Alertness", "Run", "Track", "Weapon Focus (bite)" }, // MM p.65
             BonusFeats = new List<string> { "Track" }, // MM p.65: Track is a racial bonus feat (B)
-            WeaponFocusChoice = "Bite",
             HasScent = true,
             HasTripAttack = true,
             TripAttackCheckBonus = 11, // Str +7, size +4 = +11 trip check bonus
@@ -722,7 +720,8 @@ public static partial class NPCDatabase
             BaseSpeed = 8, // 40 ft.
             BaseHitDieHP = 120,
             CreatureTags = new List<string> { "Animal", "MM35" },
-            // As printed (MM p.65). Weapon Focus and Improved Natural Attack are inert 'Name (param)' entries (CHR-008).
+            // As printed (MM p.65). Weapon Focus (claw) gives the claws +1 (combat basics step 4, CHR-008); Improved Natural
+            // Attack has no rule of its own, the MM's printed damage dice already include it.
             Feats = new List<string> { "Alertness", "Improved Natural Attack (claw)", "Improved Natural Attack (bite)", "Run", "Stealthy", "Weapon Focus (claw)" },
             HasScent = true,
             HasImprovedGrab = true,
@@ -852,9 +851,8 @@ public static partial class NPCDatabase
             HasTripAttack = true,
             TripAttackCheckBonus = 1,
             TripTriggerAttackName = "Bite", // MM p.283: a bite hit trips (CMB-125)
-            Feats = new List<string> { "Weapon Focus", "Track" },
+            Feats = new List<string> { "Weapon Focus (bite)", "Track" }, // MM p.283
             BonusFeats = new List<string> { "Track" }, // MM p.283: Track is a racial bonus feat (B)
-            WeaponFocusChoice = "Bite",
             AIProfileArchetype = NPCAIProfileArchetype.Animal,
             SpriteColor = new Color(0.72f, 0.72f, 0.72f, 1f),
             PanelColor = new Color(0.2f, 0.2f, 0.2f, 0.85f),

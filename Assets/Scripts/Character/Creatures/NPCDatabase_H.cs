@@ -793,7 +793,7 @@ public static partial class NPCDatabase
                 }
             },
             CreatureTags = new List<string> { "MagicalBeast", "Darkvision60", "LowLightVision", "HasScent", "MM35" },
-            Feats = new List<string> { "Combat Reflexes", "Iron Will", "Toughness", "Weapon Focus (bite)" },
+            Feats = new List<string> { "Combat Reflexes", "Iron Will", "Toughness" }, // MM p.156 five-headed column: Weapon Focus (bite) starts at six heads (CRE-186)
             HasScent = true,
             SpecialAbilities = new List<string>
             {
@@ -954,8 +954,7 @@ public static partial class NPCDatabase
             BaseHitDieHP = 30,
             FirstHitDieMaximized = true,
             CreatureTags = new List<string> { "Humanoid", "Goblinoid" },
-            Feats = new List<string> { "Alertness", "Combat Expertise", "Weapon Focus", "Improved Initiative" },
-            WeaponFocusChoice = "Longsword",
+            Feats = new List<string> { "Alertness", "Combat Expertise", "Weapon Focus (longsword)", "Improved Initiative" },
             SpecialAbilities = new List<string> { "Darkvision 60 ft." },
             EquipmentIds = new List<EquipmentSlotPair>
             {

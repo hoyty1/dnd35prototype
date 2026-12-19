@@ -265,7 +265,7 @@ public static class FeatDefinitions
         impCrit.Prerequisites.Add(new FeatPrerequisite(PrerequisiteType.BAB, "", 8));
         impCrit.Benefit.DoublesWeaponThreatRange = true;
         impCrit.Benefit.RequiresWeaponChoice = true;
-        impCrit.Benefit.Description = "Double threat range with chosen weapon";
+        impCrit.Benefit.Description = "Double threat range with chosen weapon (does not stack with keen or Keen Edge)";
         Add(impCrit);
 
         // --- Improved Shield Bash ---
@@ -1041,7 +1041,10 @@ public static class FeatDefinitions
         // PHB p.94: You can turn or rebuke undead four more times per day than normal.
         var extraTurning = new FeatDefinition("Extra Turning",
             "Each time you take this feat, you can use your ability to turn or rebuke creatures four more times per day than normal.",
-            FeatType.General);
+            FeatType.General)
+        {
+            CanTakeMultiple = true // PHB p.94: its effects stack (CHR-008)
+        };
         // Prerequisite: ability to turn or rebuke undead (checked at runtime)
         extraTurning.Benefit.GrantsExtraTurning = true;
         extraTurning.Benefit.Description = "+4 turn/rebuke undead uses per day";

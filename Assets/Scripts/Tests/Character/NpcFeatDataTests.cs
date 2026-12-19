@@ -36,6 +36,9 @@ public static class NpcFeatDataTests
         TestManeuverFeats();
         TestEtherealFilcherNotStable();
         TestBombardierBeetleAcidSpray();
+        TestFeatParameterStringsParse();
+        TestWeaponFeatsNameAnAttack();
+        TestHydraBitesMatchTheMM();
 
         Debug.Log($"========== RESULTS: {_passed} passed, {_failed} failed ==========");
     }
@@ -282,6 +285,192 @@ public static class NpcFeatDataTests
         Assert(c != null && !ReferenceEquals(c, spray) && c.DamageBonus == 2 && c.SaveType == SavingThrowType.Fortitude
             && c.SaveNegates && c.OncePerRound && c.RechargeDice == spray.RechargeDice,
             "NPCDefinition.Clone deep-copies every acid spray field (CRE-023)");
+    }
+
+    // ---- Feat parameters (combat basics step 4, CHR-008) ----
+
+    /// <summary>
+    /// Every feat string of the NPC data (NPCDatabase.AllNPCs: MM creatures, custom ones, dragons, lycanthropes, summon
+    /// aliases; and the DMG class templates, TemplateData) parses with FeatNameParser: a "Name (param)" entry splits into a
+    /// known feat and its choice, a whole defined name ("Rapid Reload (Light Crossbow)") stays whole, and each of the five
+    /// weapon feats names its weapon (PHB p.94-95, p.102), so no bare "Weapon Focus" is left for the attack math to ignore.
+    /// </summary>
+    private static void TestFeatParameterStringsParse()
+    {
+        var sources = new List<KeyValuePair<string, List<string>>>();
+        foreach (NPCDefinition def in NPCDatabase.AllNPCs)
+        {
+            if (def != null && def.Feats != null)
+                sources.Add(new KeyValuePair<string, List<string>>(def.Id, def.Feats));
+        }
+        foreach (NPCTemplate template in TemplateData.GetAllTemplates())
+        {
+            if (template != null && template.Feats != null)
+                sources.Add(new KeyValuePair<string, List<string>>("template " + template.Key, template.Feats));
+        }
+
+        FeatDefinitions.Init();
+        var unparsed = new List<string>();
+        var unknown = new List<string>();
+        var bareWeaponFeats = new List<string>();
+        int parameterised = 0;
+        int total = 0;
+        foreach (var source in sources)
+        {
+            foreach (string raw in source.Value)
+            {
+                total++;
+                if (!FeatNameParser.TryParse(raw, out string name, out string parameter))
+                {
+                    unparsed.Add(source.Key + ": '" + raw + "'");
+                    continue;
+                }
+                if (!string.IsNullOrEmpty(parameter))
+                    parameterised++;
+                if (FeatDefinitions.GetFeat(name) == null && !IsKnownUndefinedFeat(name))
+                    unknown.Add(source.Key + ": '" + raw + "' -> '" + name + "'");
+                if (System.Array.IndexOf(FeatManager.WeaponChoiceFeats, name) >= 0 && string.IsNullOrEmpty(parameter))
+                    bareWeaponFeats.Add(source.Key + ": '" + raw + "'");
+                if (raw.Contains("(") && string.IsNullOrEmpty(parameter) && FeatDefinitions.GetFeat(raw) == null)
+                    unparsed.Add(source.Key + ": '" + raw + "' (parenthesis left in the name)");
+            }
+        }
+
+        Assert(total > 0 && parameterised > 0,
+            $"The parser reads {total} NPC feat strings, {parameterised} of them 'Name (param)'");
+        Assert(unparsed.Count == 0, "Every NPC feat string parses (FeatNameParser.TryParse)",
+            string.Join("; ", unparsed.Take(10)));
+        Assert(unknown.Count == 0, "Every parsed NPC feat name is a defined feat (or a listed MM feat with no definition)",
+            string.Join("; ", unknown.Take(10)));
+        Assert(bareWeaponFeats.Count == 0, "No NPC weapon feat is bare: each names its weapon (PHB p.102; CHR-008)",
+            string.Join("; ", bareWeaponFeats.Take(10)));
+
+        // The parser's own cases
+        FeatNameParser.TryParse("Weapon Focus (bite)", out string n1, out string p1);
+        Assert(n1 == "Weapon Focus" && p1 == "bite", "'Weapon Focus (bite)' -> Weapon Focus, bite", n1 + " / " + p1);
+        FeatNameParser.TryParse("Rapid Reload (Light Crossbow)", out string n2, out string p2);
+        Assert(n2 == "Rapid Reload (Light Crossbow)" && string.IsNullOrEmpty(p2),
+            "'Rapid Reload (Light Crossbow)' is a whole defined feat name", n2 + " / " + p2);
+        FeatNameParser.TryParse("Expertise", out string n3, out string _);
+        Assert(n3 == "Combat Expertise", "'Expertise' (the MM's name) reads as Combat Expertise", n3);
+        FeatNameParser.TryParse("Toughness", out string n4, out string p4);
+        Assert(n4 == "Toughness" && string.IsNullOrEmpty(p4), "A bare name stays bare", n4 + " / " + p4);
+    }
+
+    /// <summary>
+    /// MM and DMG feats the NPC data lists that have no FeatDefinitions entry: monster feats (MM p.303-304) and a few
+    /// others. Multiattack is read by name (CharacterStats.GetNaturalAttackSequencePenalty); the rest have no rule yet.
+    /// </summary>
+    private static bool IsKnownUndefinedFeat(string name)
+    {
+        switch (name)
+        {
+            case "Ability Focus":
+            case "Awesome Blow":
+            case "Exotic Weapon Proficiency":
+            case "Flyby Attack":
+            case "Hover":
+            case "Improved Natural Armor":
+            case "Improved Natural Attack":
+            case "Leadership":
+            case "Multiattack":
+            case "Quicken Spell-Like Ability":
+            case "Wingover":
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    /// <summary>
+    /// Each weapon feat in the MM data names a weapon the creature attacks with: one of its natural attacks, a weapon it
+    /// carries or its entry describes (EntryWeaponIds: the troglodyte's javelin, MM p.246, not carried yet),
+    /// or the unarmed strike (MM p.304), matched as the attack math matches it (FeatManager.WeaponNamesMatch).
+    /// The werewolf lord's bastard sword (MM p.176) is carried as a longsword stand-in (CR 10, out of scope), so its
+    /// bastard sword feats name no weapon it holds; the manticore's spikes (MM p.179) are not built as an attack yet
+    /// (CRE-199), so its Weapon Focus (spikes) names none either.
+    /// </summary>
+    private static void TestWeaponFeatsNameAnAttack()
+    {
+        ItemDatabase.Init();
+        var orphans = new List<string>();
+        int checkedFeats = 0;
+        foreach (NPCDefinition def in NPCDatabase.AllNPCs)
+        {
+            if (def == null || def.Feats == null)
+                continue;
+            var attacks = new List<string> { "Unarmed Strike" };
+            if (def.NaturalAttacks != null)
+                attacks.AddRange(def.NaturalAttacks.Where(a => a != null && !string.IsNullOrWhiteSpace(a.Name)).Select(a => a.Name));
+            if (def.EquipmentIds != null)
+            {
+                foreach (EquipmentSlotPair pair in def.EquipmentIds)
+                {
+                    if (pair == null || string.IsNullOrEmpty(pair.ItemId))
+                        continue;
+                    attacks.Add(pair.ItemId);
+                    ItemData item = ItemDatabase.AllItems.FirstOrDefault(i => i != null && i.Id == pair.ItemId);
+                    if (item != null)
+                        attacks.Add(item.Name);
+                }
+            }
+            if (def.EntryWeaponIds != null)
+            {
+                foreach (string id in def.EntryWeaponIds)
+                {
+                    if (string.IsNullOrEmpty(id))
+                        continue;
+                    attacks.Add(id);
+                    ItemData item = ItemDatabase.AllItems.FirstOrDefault(i => i != null && i.Id == id);
+                    if (item != null)
+                        attacks.Add(item.Name);
+                }
+            }
+
+            foreach (string raw in def.Feats)
+            {
+                if (!FeatNameParser.TryParse(raw, out string name, out string parameter)
+                    || System.Array.IndexOf(FeatManager.WeaponChoiceFeats, name) < 0 || string.IsNullOrEmpty(parameter))
+                    continue;
+                checkedFeats++;
+                if (parameter == "bastard sword" && def.Id != null && def.Id.Contains("werewolf_lord"))
+                    continue;
+                if (parameter == "spikes" && def.Id == "manticore")
+                    continue; // CRE-199: the spike volley is not an attack yet
+
+                if (!attacks.Any(a => FeatManager.WeaponNamesMatch(parameter, a)))
+                    orphans.Add(def.Id + ": '" + raw + "' (attacks: " + string.Join(", ", attacks) + ")");
+            }
+        }
+        Assert(checkedFeats > 0 && orphans.Count == 0,
+            $"Each of the {checkedFeats} NPC weapon feats names one of the creature's attacks (MM p.304; CHR-008)",
+            string.Join("; ", orphans.Take(8)));
+    }
+
+    /// <summary>
+    /// The hydras' bites against MM p.156 now that "Weapon Focus (bite)" counts (CHR-008, CRE-186): the five-headed hydra
+    /// has no Weapon Focus (Combat Reflexes, Iron Will, Toughness), so its bites are +6 (BAB +5, Str +3, Huge -2); the
+    /// seven-headed one has Weapon Focus (bite), so +10 (BAB +7, Str +4, Huge -2, +1). Huge is -2 on attacks (PHB p.134).
+    /// </summary>
+    private static void TestHydraBitesMatchTheMM()
+    {
+        FeatDefinitions.Init();
+        var cases = new[] { ("hydra_5head", 6), ("hydra_7head", 10) };
+        foreach (var (id, printed) in cases)
+        {
+            NPCDefinition def = NPCDatabase.Get(id);
+            if (def == null)
+            {
+                Assert(false, id + " exists");
+                continue;
+            }
+            var stats = new CharacterStats();
+            stats.AddFeats(def.Feats);
+            int weaponFocus = FeatManager.GetWeaponFocusBonus(stats, "Bite");
+            int bite = def.BAB + (def.STR - 10) / 2 - 2 + weaponFocus;
+            Assert(def.SizeCategory == SizeCategory.Huge && bite == printed,
+                $"{id}: each bite is +{printed} (MM p.156)", $"got +{bite} (Weapon Focus +{weaponFocus})");
+        }
     }
 }
 }

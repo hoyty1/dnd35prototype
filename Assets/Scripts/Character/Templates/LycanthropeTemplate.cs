@@ -787,13 +787,13 @@ public static class LycanthropeFactory
             Feats = new List<string>
             {
                 "Alertness", "Cleave", "Combat Reflexes",
-                "Improved Critical", "Improved Natural Armor",
+                "Improved Critical (bastard sword)", "Improved Critical (bite)", "Improved Natural Armor",
                 "Power Attack", "Run", "Stealthy",
-                "Weapon Focus", "Weapon Specialization",
-                // MM p.176: also Improved Natural Attack (bite) and Weapon Focus (bite) (CRE-045).
+                "Weapon Focus (bastard sword)", "Weapon Specialization (bastard sword)",
+                // MM p.176: also Improved Natural Attack (bite) and Weapon Focus (bite) (CRE-045). Each weapon feat names
+                // its weapon as printed (combat basics step 4, CHR-008); the longsword stand-in below gets none of them.
                 "Improved Natural Attack (bite)", "Weapon Focus (bite)"
             },
-            WeaponFocusChoice = "Bastard Sword",
             EquipmentIds = new List<EquipmentSlotPair>(),
             BackpackItemIds = new List<string>(),
             ChallengeRating = "10"

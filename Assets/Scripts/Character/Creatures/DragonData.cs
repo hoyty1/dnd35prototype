@@ -122,7 +122,9 @@ public class DragonAgeStats
     public int TailDamageDice;
     public int TailDamageCount;
 
-    // Feats
+    // Feats: the data's own picks, as the MM gives no feat list per age (CRE-045). A feat that names a weapon is written
+    // "Name (param)": every Weapon Focus here names the bite, the dragon's strongest attack (combat basics step 4, CHR-008;
+    // delegated RAW reading 2026-12-19, docs/systems/RULES_COVERAGE.md 4.1).
     public List<string> Feats;
 }
 
@@ -489,7 +491,7 @@ public static class DragonData
                     BiteDamageDice = 8, BiteDamageCount = 2, ClawDamageDice = 6, ClawDamageCount = 2,
                     WingDamageDice = 8, WingDamageCount = 1, TailDamageDice = 6, TailDamageCount = 2,
                     SorcererCasterLevel = 5,
-                    Feats = new List<string> { "Improved Initiative", "Power Attack", "Cleave", "Multiattack", "Flyby Attack", "Weapon Focus" }
+                    Feats = new List<string> { "Improved Initiative", "Power Attack", "Cleave", "Multiattack", "Flyby Attack", "Weapon Focus (bite)" }
                 }},
                 { DragonAgeCategory.Adult, new DragonAgeStats {
                     HitDice = 22, BaseHP = 253, NaturalArmor = 20,
@@ -502,7 +504,7 @@ public static class DragonData
                     BiteDamageDice = 8, BiteDamageCount = 2, ClawDamageDice = 6, ClawDamageCount = 2,
                     WingDamageDice = 8, WingDamageCount = 1, TailDamageDice = 6, TailDamageCount = 2,
                     SorcererCasterLevel = 7,
-                    Feats = new List<string> { "Improved Initiative", "Power Attack", "Cleave", "Great Cleave", "Multiattack", "Flyby Attack", "Weapon Focus" }
+                    Feats = new List<string> { "Improved Initiative", "Power Attack", "Cleave", "Great Cleave", "Multiattack", "Flyby Attack", "Weapon Focus (bite)" }
                 }}
             }
         };
@@ -578,7 +580,7 @@ public static class DragonData
                     BiteDamageDice = 6, BiteDamageCount = 2, ClawDamageDice = 8, ClawDamageCount = 1,
                     WingDamageDice = 6, WingDamageCount = 1, TailDamageDice = 8, TailDamageCount = 1,
                     SorcererCasterLevel = 3,
-                    Feats = new List<string> { "Improved Initiative", "Power Attack", "Cleave", "Multiattack", "Flyby Attack", "Weapon Focus" }
+                    Feats = new List<string> { "Improved Initiative", "Power Attack", "Cleave", "Multiattack", "Flyby Attack", "Weapon Focus (bite)" }
                 }},
                 { DragonAgeCategory.Adult, new DragonAgeStats {
                     HitDice = 22, BaseHP = 253, NaturalArmor = 21,
@@ -591,7 +593,7 @@ public static class DragonData
                     BiteDamageDice = 6, BiteDamageCount = 2, ClawDamageDice = 8, ClawDamageCount = 1,
                     WingDamageDice = 6, WingDamageCount = 1, TailDamageDice = 8, TailDamageCount = 1,
                     SorcererCasterLevel = 5,
-                    Feats = new List<string> { "Improved Initiative", "Power Attack", "Cleave", "Great Cleave", "Multiattack", "Flyby Attack", "Weapon Focus" }
+                    Feats = new List<string> { "Improved Initiative", "Power Attack", "Cleave", "Great Cleave", "Multiattack", "Flyby Attack", "Weapon Focus (bite)" }
                 }}
             }
         };
@@ -664,7 +666,7 @@ public static class DragonData
                     BiteDamageDice = 6, BiteDamageCount = 2, ClawDamageDice = 8, ClawDamageCount = 1,
                     WingDamageDice = 6, WingDamageCount = 1, TailDamageDice = 8, TailDamageCount = 1,
                     SorcererCasterLevel = 3,
-                    Feats = new List<string> { "Power Attack", "Cleave", "Multiattack", "Alertness", "Flyby Attack", "Weapon Focus" }
+                    Feats = new List<string> { "Power Attack", "Cleave", "Multiattack", "Alertness", "Flyby Attack", "Weapon Focus (bite)" }
                 }},
                 { DragonAgeCategory.Adult, new DragonAgeStats {
                     HitDice = 20, BaseHP = 200, NaturalArmor = 20,
@@ -677,7 +679,7 @@ public static class DragonData
                     BiteDamageDice = 8, BiteDamageCount = 2, ClawDamageDice = 6, ClawDamageCount = 2,
                     WingDamageDice = 8, WingDamageCount = 1, TailDamageDice = 6, TailDamageCount = 2,
                     SorcererCasterLevel = 5,
-                    Feats = new List<string> { "Power Attack", "Cleave", "Great Cleave", "Multiattack", "Alertness", "Flyby Attack", "Weapon Focus" }
+                    Feats = new List<string> { "Power Attack", "Cleave", "Great Cleave", "Multiattack", "Alertness", "Flyby Attack", "Weapon Focus (bite)" }
                 }}
             }
         };
@@ -917,7 +919,7 @@ public static class DragonData
                     BiteDamageDice = 6, BiteDamageCount = 2, ClawDamageDice = 8, ClawDamageCount = 1,
                     WingDamageDice = 6, WingDamageCount = 1, TailDamageDice = 8, TailDamageCount = 1,
                     SorcererCasterLevel = 3,
-                    Feats = new List<string> { "Improved Initiative", "Power Attack", "Cleave", "Multiattack", "Flyby Attack", "Weapon Focus" }
+                    Feats = new List<string> { "Improved Initiative", "Power Attack", "Cleave", "Multiattack", "Flyby Attack", "Weapon Focus (bite)" }
                 }},
                 { DragonAgeCategory.YoungAdult, new DragonAgeStats {
                     HitDice = 21, BaseHP = 231, NaturalArmor = 19,
@@ -931,7 +933,7 @@ public static class DragonData
                     BiteDamageDice = 8, BiteDamageCount = 2, ClawDamageDice = 6, ClawDamageCount = 2,
                     WingDamageDice = 8, WingDamageCount = 1, TailDamageDice = 6, TailDamageCount = 2,
                     SorcererCasterLevel = 5,
-                    Feats = new List<string> { "Improved Initiative", "Power Attack", "Cleave", "Great Cleave", "Multiattack", "Flyby Attack", "Weapon Focus" }
+                    Feats = new List<string> { "Improved Initiative", "Power Attack", "Cleave", "Great Cleave", "Multiattack", "Flyby Attack", "Weapon Focus (bite)" }
                 }},
                 { DragonAgeCategory.Adult, new DragonAgeStats {
                     HitDice = 24, BaseHP = 288, NaturalArmor = 22,
@@ -945,7 +947,7 @@ public static class DragonData
                     BiteDamageDice = 8, BiteDamageCount = 2, ClawDamageDice = 6, ClawDamageCount = 2,
                     WingDamageDice = 8, WingDamageCount = 1, TailDamageDice = 6, TailDamageCount = 2,
                     SorcererCasterLevel = 7,
-                    Feats = new List<string> { "Improved Initiative", "Power Attack", "Cleave", "Great Cleave", "Multiattack", "Flyby Attack", "Weapon Focus", "Alertness" }
+                    Feats = new List<string> { "Improved Initiative", "Power Attack", "Cleave", "Great Cleave", "Multiattack", "Flyby Attack", "Weapon Focus (bite)", "Alertness" }
                 }}
             }
         };
@@ -1026,7 +1028,7 @@ public static class DragonData
                     BiteDamageDice = 8, BiteDamageCount = 2, ClawDamageDice = 6, ClawDamageCount = 2,
                     WingDamageDice = 8, WingDamageCount = 1, TailDamageDice = 6, TailDamageCount = 2,
                     SorcererCasterLevel = 5,
-                    Feats = new List<string> { "Improved Initiative", "Power Attack", "Cleave", "Multiattack", "Flyby Attack", "Weapon Focus" }
+                    Feats = new List<string> { "Improved Initiative", "Power Attack", "Cleave", "Multiattack", "Flyby Attack", "Weapon Focus (bite)" }
                 }},
                 { DragonAgeCategory.Adult, new DragonAgeStats {
                     HitDice = 22, BaseHP = 253, NaturalArmor = 21,
@@ -1040,7 +1042,7 @@ public static class DragonData
                     BiteDamageDice = 8, BiteDamageCount = 2, ClawDamageDice = 6, ClawDamageCount = 2,
                     WingDamageDice = 8, WingDamageCount = 1, TailDamageDice = 6, TailDamageCount = 2,
                     SorcererCasterLevel = 7,
-                    Feats = new List<string> { "Improved Initiative", "Power Attack", "Cleave", "Great Cleave", "Multiattack", "Flyby Attack", "Weapon Focus" }
+                    Feats = new List<string> { "Improved Initiative", "Power Attack", "Cleave", "Great Cleave", "Multiattack", "Flyby Attack", "Weapon Focus (bite)" }
                 }}
             }
         };
@@ -1121,7 +1123,7 @@ public static class DragonData
                     BiteDamageDice = 6, BiteDamageCount = 2, ClawDamageDice = 8, ClawDamageCount = 1,
                     WingDamageDice = 6, WingDamageCount = 1, TailDamageDice = 8, TailDamageCount = 1,
                     SorcererCasterLevel = 5,
-                    Feats = new List<string> { "Improved Initiative", "Power Attack", "Multiattack", "Alertness", "Flyby Attack", "Weapon Focus" }
+                    Feats = new List<string> { "Improved Initiative", "Power Attack", "Multiattack", "Alertness", "Flyby Attack", "Weapon Focus (bite)" }
                 }},
                 { DragonAgeCategory.Adult, new DragonAgeStats {
                     HitDice = 20, BaseHP = 200, NaturalArmor = 20,
@@ -1135,7 +1137,7 @@ public static class DragonData
                     BiteDamageDice = 8, BiteDamageCount = 2, ClawDamageDice = 6, ClawDamageCount = 2,
                     WingDamageDice = 8, WingDamageCount = 1, TailDamageDice = 6, TailDamageCount = 2,
                     SorcererCasterLevel = 7,
-                    Feats = new List<string> { "Improved Initiative", "Power Attack", "Multiattack", "Alertness", "Flyby Attack", "Weapon Focus", "Cleave" }
+                    Feats = new List<string> { "Improved Initiative", "Power Attack", "Multiattack", "Alertness", "Flyby Attack", "Weapon Focus (bite)", "Cleave" }
                 }}
             }
         };
@@ -1228,7 +1230,7 @@ public static class DragonData
                     BiteDamageDice = 6, BiteDamageCount = 2, ClawDamageDice = 8, ClawDamageCount = 1,
                     WingDamageDice = 6, WingDamageCount = 1, TailDamageDice = 8, TailDamageCount = 1,
                     SorcererCasterLevel = 7,
-                    Feats = new List<string> { "Improved Initiative", "Power Attack", "Multiattack", "Alertness", "Flyby Attack", "Weapon Focus" }
+                    Feats = new List<string> { "Improved Initiative", "Power Attack", "Multiattack", "Alertness", "Flyby Attack", "Weapon Focus (bite)" }
                 }}
             }
         };

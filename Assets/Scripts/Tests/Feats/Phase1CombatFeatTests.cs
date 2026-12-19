@@ -60,6 +60,14 @@ public static class Phase1CombatFeatTests
         // Cross-feat tracking
         TestRoundResetTrackers();
 
+        // Feat parameters and counts (combat basics step 4, CHR-008, CMB-010)
+        TestWeaponFeatsNameOneWeapon();
+        TestNaturalWeaponFocus();
+        TestImprovedCriticalNamesWeaponNoKeenStack();
+        TestStackingFeatsCount();
+        TestFeatPickerWeaponOptions();
+        TestFeatPickerSchoolAndSkillOptions();
+
         Debug.Log($"========== PHASE 1 FEATS RESULTS: {_passed} passed, {_failed} failed ==========");
     }
 
@@ -383,6 +391,183 @@ public static class Phase1CombatFeatTests
         // Manyshot toggle persists (player-controlled)
         stats.ManyshotActive = true;
         Assert(stats.ManyshotActive, "ManyshotActive persists across rounds (player toggle)");
+    }
+
+    // =============================================================
+    // FEAT PARAMETERS AND COUNTS (combat basics step 4, CHR-008, CMB-010)
+    // =============================================================
+
+    // PHB p.95, p.102: Weapon Focus, Weapon Specialization and their Greater forms apply with the weapon they name only.
+    private static void TestWeaponFeatsNameOneWeapon()
+    {
+        Debug.Log("--- Weapon feats name one weapon (PHB p.95, p.102) ---");
+        var s = MakeStats("WF_Longsword", 8, "Fighter", bab: 8, feats: new[]
+        {
+            "Weapon Focus (longsword)", "Weapon Specialization (longsword)", "Greater Weapon Focus (longsword)",
+            "Weapon Focus (shortbow)"
+        });
+        Assert(FeatManager.GetWeaponFocusBonus(s, "Longsword") == 2, "Weapon Focus + Greater Weapon Focus (longsword): +2 with a longsword");
+        Assert(FeatManager.GetWeaponFocusBonus(s, "+1 Longsword") == 2, "... and with a +1 longsword");
+        Assert(FeatManager.GetWeaponFocusBonus(s, "Short Sword") == 0, "Weapon Focus (longsword): +0 with a short sword");
+        Assert(FeatManager.GetWeaponFocusBonus(s, "Shortbow") == 1, "Weapon Focus (shortbow): +1 with a shortbow, Greater Weapon Focus names only the longsword");
+        Assert(FeatManager.GetWeaponSpecializationBonus(s, "Longsword") == 2, "Weapon Specialization (longsword): +2 damage with a longsword");
+        Assert(FeatManager.GetWeaponSpecializationBonus(s, "Shortbow") == 0, "Weapon Specialization (longsword): +0 with a shortbow");
+        Assert(s.WeaponFocusWeapons.Contains("longsword") && s.WeaponFocusWeapons.Contains("shortbow"),
+            "A Weapon Focus parameter joins WeaponFocusWeapons", string.Join(", ", s.WeaponFocusWeapons));
+        Assert(s.HasFeat("Weapon Focus") && s.GetFeatParameters("Weapon Focus").Count == 2,
+            "HasFeat reads the bare name; the instances keep both weapons");
+
+        var legacy = MakeStats("WS_Bare", 4, "Fighter", feats: new[] { "Weapon Focus", "Weapon Specialization" });
+        legacy.WeaponFocusChoice = "Longsword";
+        Assert(FeatManager.GetWeaponSpecializationBonus(legacy, "Longsword") == 2,
+            "A bare Weapon Specialization takes the Weapon Focus weapon (its prerequisite's weapon)");
+    }
+
+    // MM p.283: the wolf's Weapon Focus (bite) gives its bite +3 (BAB +1, Str +1, Weapon Focus +1).
+    private static void TestNaturalWeaponFocus()
+    {
+        Debug.Log("--- Weapon Focus with a natural weapon (MM p.283, p.304) ---");
+        var wolf = MakeStats("Wolf", 2, "Warrior", str: 13, dex: 15, bab: 1, feats: new[] { "Weapon Focus (bite)", "Track" });
+        wolf.NaturalAttacks.Add(new NaturalAttackDefinition { Name = "Bite", DamageDice = 6, DamageCount = 1, IsPrimary = true });
+        NaturalAttackDefinition bite = wolf.GetPrimaryNaturalAttack();
+        int expected = wolf.BaseAttackBonus + wolf.MeleeAttackAbilityModifier + wolf.SizeModifier + 1;
+        Assert(wolf.GetNaturalAttackBonus(bite) == expected, "Weapon Focus (bite) adds +1 to the bite's attack bonus",
+            $"got {wolf.GetNaturalAttackBonus(bite)}, expected {expected}");
+
+        var feats = new AttackCalculator.FeatModifiers();
+        AttackCalculator.ApplyWeaponChoiceFeats(ref feats, wolf, null, bite, 20);
+        Assert(feats.WeaponFocusBonus == 1, "The attack math's Weapon Focus term reads the natural attack's name", $"got {feats.WeaponFocusBonus}");
+        var claw = new NaturalAttackDefinition { Name = "Claw", DamageDice = 4, DamageCount = 1 };
+        var clawFeats = new AttackCalculator.FeatModifiers();
+        AttackCalculator.ApplyWeaponChoiceFeats(ref clawFeats, wolf, null, claw, 20);
+        Assert(clawFeats.WeaponFocusBonus == 0, "Weapon Focus (bite) does nothing for a claw");
+    }
+
+    // PHB p.95: Improved Critical doubles the threat range of the weapon it names; it does not stack with keen.
+    private static void TestImprovedCriticalNamesWeaponNoKeenStack()
+    {
+        Debug.Log("--- Improved Critical (PHB p.95) ---");
+        var s = MakeStats("IC", 8, "Fighter", bab: 8, feats: new[] { "Improved Critical (rapier)" });
+        Assert(FeatManager.GetAdjustedCritThreatMin(s, 18, "Rapier") == 15, "Improved Critical (rapier): 18-20 becomes 15-20");
+        Assert(FeatManager.GetAdjustedCritThreatMin(s, 19, "Longsword") == 19, "Improved Critical (rapier): a longsword stays 19-20");
+        Assert(FeatManager.GetAdjustedCritThreatMin(s, 15, "Rapier", 18) == 15, "A keen rapier (15-20) with Improved Critical stays 15-20");
+        Assert(FeatManager.GetAdjustedCritThreatMin(s, 16, "Rapier", 18) == 15,
+            "Keen Edge style +2 on a rapier (16-20) with Improved Critical: the doubled base range (15-20) wins, no stacking");
+        Assert(FeatManager.DoubleThreatRange(20) == 19 && FeatManager.HalveThreatRange(17) == 19,
+            "20 doubles to 19-20; a keen 17-20 halves back to 19-20");
+    }
+
+    // PHB p.101 Toughness, p.94 Extra Turning: each taking stacks.
+    private static void TestStackingFeatsCount()
+    {
+        Debug.Log("--- Toughness and Extra Turning stack (PHB p.94, p.101) ---");
+        var s = MakeStats("Tough", 3, "Cleric", feats: new[] { "Toughness", "Toughness", "Extra Turning", "Extra Turning" });
+        Assert(s.GetFeatCount("Toughness") == 2, "Toughness taken twice counts 2", $"got {s.GetFeatCount("Toughness")}");
+        Assert(FeatManager.GetTotalHPBonus(s) == 6, "Toughness x2: +6 hp", $"got {FeatManager.GetTotalHPBonus(s)}");
+        Assert(FeatManager.GetExtraTurningUses(s) == 8, "Extra Turning x2: +8 turning attempts", $"got {FeatManager.GetExtraTurningUses(s)}");
+        Assert(FeatManager.HitPointBonusForFeats(new List<string> { "Toughness", "Toughness", "Alertness" }) == 6,
+            "An NPC entry listing Toughness twice adds +6 hp");
+
+        var byName = MakeStats("ToughByName", 3, "Fighter");
+        byName.Feats.Add("Toughness");
+        byName.AddFeat("Toughness");
+        Assert(byName.GetFeatCount("Toughness") == 2, "A feat added by name, then taken again, counts 2", $"got {byName.GetFeatCount("Toughness")}");
+
+        var wf = MakeStats("WFTwice", 3, "Fighter", feats: new[] { "Weapon Focus (longsword)", "Weapon Focus (longsword)" });
+        Assert(wf.FeatInstances.FindAll(f => f.Name == "Weapon Focus").Count == 1 && wf.FeatInstances.Find(f => f.Name == "Weapon Focus").Count == 1,
+            "Weapon Focus with the same weapon twice is one taking (a weapon feat names a new weapon each time)");
+    }
+
+    // The creation and level-up picker's weapon list (FeatManager.GetWeaponChoiceOptions) and its output strings.
+    private static void TestFeatPickerWeaponOptions()
+    {
+        Debug.Log("--- Feat picker weapon options (PHB p.95, p.102) ---");
+        var s = MakeStats("Picker", 4, "Fighter", feats: new[] { "Weapon Focus (Longsword)" });
+        List<string> wf = FeatManager.GetWeaponChoiceOptions(s, "Weapon Focus");
+        Assert(wf.Count > 0 && wf[0] == "Unarmed Strike", "Weapon Focus options start with the unarmed strike");
+        Assert(!wf.Exists(w => FeatManager.WeaponNamesMatch(w, "Longsword")), "Weapon Focus options leave out the longsword it already names");
+        Assert(wf.Exists(w => FeatManager.WeaponNamesMatch(w, "Greataxe")), "A fighter may name a greataxe (martial proficiency)");
+
+        List<string> ws = FeatManager.GetWeaponChoiceOptions(s, "Weapon Specialization");
+        Assert(ws.Count == 1 && FeatManager.WeaponNamesMatch(ws[0], "Longsword"),
+            "Weapon Specialization options: the Weapon Focus weapons only", string.Join(", ", ws));
+        Assert(FeatManager.GetWeaponChoiceOptions(s, "Greater Weapon Specialization").Count == 0,
+            "Greater Weapon Specialization needs Greater Weapon Focus and Weapon Specialization with the weapon");
+
+        var session = new Dictionary<string, List<string>> { { "Weapon Focus", new List<string> { "Greataxe" } } };
+        List<string> wsSession = FeatManager.GetWeaponChoiceOptions(s, "Weapon Specialization", session);
+        Assert(wsSession.Exists(w => w == "Greataxe"), "A Weapon Focus picked earlier in the same session counts for Weapon Specialization");
+        Assert(!FeatManager.GetWeaponChoiceOptions(s, "Weapon Focus", session).Contains("Greataxe"),
+            "A weapon picked for the feat in this session is not offered again");
+
+        var monster = MakeStats("Bear", 3, "Warrior", feats: new string[0]);
+        monster.NaturalAttacks.Add(new NaturalAttackDefinition { Name = "Claw", DamageDice = 4, DamageCount = 1, Count = 2 });
+        Assert(FeatManager.GetWeaponChoiceOptions(monster, "Weapon Focus").Contains("Claw"), "A natural attack may be named");
+
+        var picked = new Dictionary<string, List<string>> { { "Weapon Focus", new List<string> { "Longsword", "Shortbow" } } };
+        List<string> confirmed = FeatSelectionUI.FormatSelectedFeats(
+            new List<string> { "Weapon Focus", "Toughness", "Weapon Focus", "Toughness" }, picked);
+        Assert(string.Join("|", confirmed) == "Weapon Focus (Longsword)|Toughness|Weapon Focus (Shortbow)|Toughness",
+            "The picker confirms 'Name (weapon)' per taking, other feats bare", string.Join("|", confirmed));
+        FeatDefinitions.Init();
+        Assert(FeatSelectionUI.IsStackingFeat(FeatDefinitions.GetFeat("Toughness"))
+               && FeatSelectionUI.IsStackingFeat(FeatDefinitions.GetFeat("Extra Turning"))
+               && !FeatSelectionUI.IsStackingFeat(FeatDefinitions.GetFeat("Weapon Focus"))
+               && !FeatSelectionUI.IsStackingFeat(FeatDefinitions.GetFeat("Power Attack")),
+            "The picker lets Toughness and Extra Turning be taken again");
+
+        // A Weapon Specialization (Greataxe) picked on a session Weapon Focus (Greataxe) that was removed again is caught
+        // on confirm (PHB p.102), though Weapon Focus is still there by name (Longsword).
+        var orphanSession = new Dictionary<string, List<string>> { { "Weapon Specialization", new List<string> { "Greataxe" } } };
+        Assert(FeatSelectionUI.FindChoiceWithUnmetPrerequisite(s, orphanSession) == "Weapon Specialization (Greataxe)",
+            "Confirm blocks a Weapon Specialization whose Weapon Focus weapon is gone");
+        var soundSession = new Dictionary<string, List<string>>
+        {
+            { "Weapon Focus", new List<string> { "Greataxe" } }, { "Weapon Specialization", new List<string> { "Greataxe" } }
+        };
+        Assert(FeatSelectionUI.FindChoiceWithUnmetPrerequisite(s, soundSession) == null,
+            "Weapon Focus and Weapon Specialization (Greataxe) picked together confirm");
+    }
+
+    // PHB p.94, p.100: Spell Focus names a school, Greater Spell Focus a school with Spell Focus, Skill Focus a skill; the
+    // PC picker gives the same "Name (choice)" strings an NPC entry uses, so both sides read one rule (CHR-021 PC part).
+    private static void TestFeatPickerSchoolAndSkillOptions()
+    {
+        Debug.Log("--- Feat picker school and skill options (PHB p.94, p.100) ---");
+        FeatDefinitions.Init();
+        Assert(FeatManager.RequiresFeatChoice(FeatDefinitions.GetFeat("Spell Focus"))
+               && FeatManager.RequiresFeatChoice(FeatDefinitions.GetFeat("Greater Spell Focus"))
+               && FeatManager.RequiresFeatChoice(FeatDefinitions.GetFeat("Skill Focus"))
+               && FeatManager.RequiresFeatChoice(FeatDefinitions.GetFeat("Weapon Focus"))
+               && !FeatManager.RequiresFeatChoice(FeatDefinitions.GetFeat("Toughness")),
+            "The picker asks a choice for the weapon feats, Skill Focus, Spell Focus and Greater Spell Focus");
+
+        var wizard = MakeStats("Wiz", 4, "Wizard", feats: new string[0]);
+        List<string> schools = FeatManager.GetFeatChoiceOptions(wizard, "Spell Focus");
+        Assert(schools.Count == 8 && schools.Contains("Evocation") && !schools.Contains("Universal"),
+            "Spell Focus offers the eight schools, not universal (PHB p.172)", string.Join(", ", schools));
+        Assert(FeatManager.GetFeatChoiceOptions(wizard, "Greater Spell Focus").Count == 0,
+            "Greater Spell Focus needs Spell Focus in the school");
+        var session = new Dictionary<string, List<string>> { { "Spell Focus", new List<string> { "Evocation" } } };
+        List<string> greater = FeatManager.GetFeatChoiceOptions(wizard, "Greater Spell Focus", session);
+        Assert(greater.Count == 1 && greater[0] == "Evocation",
+            "A Spell Focus (Evocation) picked this session opens Greater Spell Focus (Evocation)", string.Join(", ", greater));
+
+        var picked = MakeStats("WizPicked", 4, "Wizard", feats: new[] { "Spell Focus (Evocation)", "Skill Focus (Spellcraft)" });
+        Assert(FeatManager.GetSpellFocusDCBonus(picked, "Evocation") == 1 && FeatManager.GetSpellFocusDCBonus(picked, "Illusion") == 0,
+            "The picker's Spell Focus (Evocation) gives +1 DC to evocation only");
+        Assert(FeatManager.GetSkillFeatBonus(picked, "Spellcraft") == 3 && FeatManager.GetSkillFeatBonus(picked, "Hide") == 0,
+            "The picker's Skill Focus (Spellcraft) gives +3 on Spellcraft only");
+        List<string> skills = FeatManager.GetFeatChoiceOptions(picked, "Skill Focus");
+        Assert(skills.Contains("Hide") && !skills.Contains("Spellcraft"),
+            "Skill Focus offers every skill but one it already names");
+        List<string> confirmed = FeatSelectionUI.FormatSelectedFeats(new List<string> { "Spell Focus", "Skill Focus" },
+            new Dictionary<string, List<string>>
+            {
+                { "Spell Focus", new List<string> { "Evocation" } }, { "Skill Focus", new List<string> { "Hide" } }
+            });
+        Assert(string.Join("|", confirmed) == "Spell Focus (Evocation)|Skill Focus (Hide)",
+            "The picker confirms 'Spell Focus (Evocation)' and 'Skill Focus (Hide)'", string.Join("|", confirmed));
     }
 }
 }

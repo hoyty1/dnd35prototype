@@ -1574,25 +1574,14 @@ public class CharacterCreationUI : MonoBehaviour
         var data = CreatedCharacters[CurrentCharacterIndex];
         data.SelectedFeats = new List<string>(feats);
 
-        // Capture weapon choices from feat UI (Weapon Focus, etc.)
-        if (FeatUI != null)
-        {
-            var allWeapons = FeatUI.GetAllSelectedWeapons();
-            if (allWeapons.Count > 0)
-            {
-                data.WeaponFocusWeapons.AddRange(allWeapons);
-                // Also set legacy single field for backward compat
-                if (string.IsNullOrEmpty(data.WeaponFocusChoice) && allWeapons.Count > 0)
-                    data.WeaponFocusChoice = allWeapons[0];
-                Debug.Log($"[CharCreation] Weapon Focus weapons: {string.Join(", ", allWeapons)}");
-            }
-        }
-
+        // A weapon feat comes as "Weapon Focus (Longsword)": each taking names its own weapon, read by
+        // CharacterStats.AddFeat when the character is built (combat basics step 4, CHR-008).
         Debug.Log($"[CharCreation] General feats selected: {string.Join(", ", feats)}");
 
-        // Add selected feats to temp stats for prerequisite checking in next phase
+        // Add selected feats to temp stats for prerequisite checking in next phase (a Weapon Focus weapon for the
+        // fighter's bonus Weapon Specialization, say)
         foreach (string f in feats)
-            tempStats.Feats.Add(f);
+            tempStats.AddFeat(f);
 
         // Class-specific bonus feats
         if (data.ClassName == "Fighter")
@@ -1690,19 +1679,7 @@ public class CharacterCreationUI : MonoBehaviour
         var data = CreatedCharacters[CurrentCharacterIndex];
         data.BonusFeats = new List<string>(feats);
 
-        // Capture weapon choices from bonus feat selection (Fighter bonus Weapon Focus, etc.)
-        if (FeatUI != null)
-        {
-            var allWeapons = FeatUI.GetAllSelectedWeapons();
-            if (allWeapons.Count > 0)
-            {
-                data.WeaponFocusWeapons.AddRange(allWeapons);
-                if (string.IsNullOrEmpty(data.WeaponFocusChoice) && allWeapons.Count > 0)
-                    data.WeaponFocusChoice = allWeapons[0];
-                Debug.Log($"[CharCreation] Weapon Focus weapons (bonus): {string.Join(", ", allWeapons)}");
-            }
-        }
-
+        // A weapon feat comes as "Weapon Focus (Longsword)" (combat basics step 4, CHR-008).
         Debug.Log($"[CharCreation] Bonus feats selected: {string.Join(", ", feats)}");
         GoToWizardFeatureOrSpellStep();
     }
@@ -1715,7 +1692,7 @@ public class CharacterCreationUI : MonoBehaviour
 
         // Add to temp stats so they show as already owned
         foreach (string f in feats)
-            tempStats.Feats.Add(f);
+            tempStats.AddFeat(f);
 
         Debug.Log($"[CharCreation] Monk level 1 bonus feat selected: {string.Join(", ", feats)}");
 
@@ -1736,7 +1713,7 @@ public class CharacterCreationUI : MonoBehaviour
 
         // Add to temp stats
         foreach (string f in feats)
-            tempStats.Feats.Add(f);
+            tempStats.AddFeat(f);
 
         Debug.Log($"[CharCreation] Monk level 2 bonus feat selected: {string.Join(", ", feats)}");
         Debug.Log($"[CharCreation] All Monk bonus feats: {string.Join(", ", data.BonusFeats)}");

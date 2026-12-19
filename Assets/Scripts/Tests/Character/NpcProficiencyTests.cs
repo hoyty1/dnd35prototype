@@ -168,9 +168,9 @@ public static class NpcProficiencyTests
     /// ITM-004, fixed 2026-10-08: before, DirectEquip dropped it and the test equipped it by hand). The spawned BAB must
     /// be the MM's (CRE-004, fixed 2026-10-08: a warrior level on a 1-HD humanoid is +1, MM p.310). A masterwork weapon the spawn may
     /// roll by CR is not part of BuildAttackBonus, so it does not change the expected figure.
-    /// Likewise a parenthesised NPC feat such as "Weapon Focus (greatclub)" does nothing (CHR-008), so the MM's feat
-    /// term <paramref name="mmFeatAttack"/> is replaced by the feat term the game computed. What is left is exactly the
-    /// part CHR-072 changes: the proficiency penalties.
+    /// A parenthesised NPC feat such as "Weapon Focus (greatclub)" names its weapon (combat basics step 4, CHR-008), so the
+    /// game's feat term must be the MM's <paramref name="mmFeatAttack"/>; with it, the total is the MM's attack bonus and
+    /// any gap is the part CHR-072 changes: the proficiency penalties.
     /// </summary>
     private static void CheckMainWeapon(string npcId, string weaponId, bool twoHanded, int mmAttackBonus, int mmBab, int mmFeatAttack, string mmCite)
     {
@@ -199,12 +199,12 @@ public static class NpcProficiencyTests
             Assert(spawnedBab == mmBab, npcId + " spawns with the MM's BAB " + CharacterStats.FormatMod(mmBab) + " (CRE-004)",
                 "got " + CharacterStats.FormatMod(spawnedBab));
             int gameFeat = b.Feats.TotalFeatAttackModifier;
-            int expected = mmAttackBonus - mmBab + spawnedBab - mmFeatAttack + gameFeat;
-            string babNote = "";
-            if (gameFeat != mmFeatAttack)
-                babNote += $", feat term {CharacterStats.FormatMod(gameFeat)} vs MM {CharacterStats.FormatMod(mmFeatAttack)} (CHR-008)";
+            Assert(gameFeat == mmFeatAttack,
+                npcId + " " + weaponId + ": the feat term is the MM's " + CharacterStats.FormatMod(mmFeatAttack) + " (" + mmCite + "; CHR-008)",
+                "got " + CharacterStats.FormatMod(gameFeat));
+            int expected = mmAttackBonus - mmBab + spawnedBab;
             Assert(b.Total == expected,
-                npcId + " " + weaponId + " attack bonus is the MM's " + CharacterStats.FormatMod(mmAttackBonus) + " (" + mmCite + babNote + ")",
+                npcId + " " + weaponId + " attack bonus is the MM's " + CharacterStats.FormatMod(mmAttackBonus) + " (" + mmCite + ")",
                 "got " + CharacterStats.FormatMod(b.Total) + ", expected " + CharacterStats.FormatMod(expected));
         }
         finally

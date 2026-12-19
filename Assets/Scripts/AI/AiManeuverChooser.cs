@@ -354,7 +354,8 @@ namespace DND35.AI
             {
                 int index = ManeuverOdds.StepNaturalAttackIndex(npc, false);
                 NaturalAttackDefinition natural = index >= 0 ? st.GetNaturalAttackAtSequenceIndex(index) : st.GetPrimaryNaturalAttack();
-                modifier = stepBab + meleeTerms;
+                // Weapon Focus with that natural weapon, as its roll adds it (AttackCalculator.ApplyWeaponChoiceFeats; CHR-008)
+                modifier = stepBab + meleeTerms + (natural != null ? FeatManager.GetWeaponFocusBonus(st, natural.Name) : 0);
                 damage = natural != null ? AttackValue.AverageNaturalDamage(st, natural) : AttackValue.AverageMeleeDamage(npc);
                 return;
             }

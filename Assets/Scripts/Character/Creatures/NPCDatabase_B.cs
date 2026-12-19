@@ -152,8 +152,7 @@ public static partial class NPCDatabase
             BaseHitDieHP = 16,
             HasScent = true,
             CreatureTags = new List<string> { "Humanoid", "Goblinoid", "MM35" },
-            Feats = new List<string> { "Alertness", "Weapon Focus" },
-            WeaponFocusChoice = "Morningstar",
+            Feats = new List<string> { "Alertness", "Weapon Focus (morningstar)" }, // MM p.29
             SpecialAbilities = new List<string> { "Darkvision 60 ft.", "Scent", "Move Silently +6, Hide +3" },
             AIProfileArchetype = NPCAIProfileArchetype.Humanoid,
             SpriteColor = new Color(0.62f, 0.48f, 0.32f, 1f),

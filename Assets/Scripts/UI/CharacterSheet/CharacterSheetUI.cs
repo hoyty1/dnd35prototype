@@ -1187,19 +1187,20 @@ public class CharacterSheetUI : MonoBehaviour
             if (FeatDefinitions.AllFeats != null && FeatDefinitions.AllFeats.ContainsKey(featName))
                 def = FeatDefinitions.AllFeats[featName];
 
-            // For weapon-choice feats with multiple weapons, expand each into a separate entry
-            if (def != null && def.Benefit != null && def.Benefit.RequiresWeaponChoice
-                && stats.WeaponFocusWeapons != null && stats.WeaponFocusWeapons.Count > 0)
+            // Each taking of a feat with its own choice: a weapon feat per weapon it names, "Skill Focus (Hide)", a
+            // stacking feat with its count ("Toughness x2"; combat basics step 4, CHR-008)
+            List<string> choices = def != null && def.Benefit != null && def.Benefit.RequiresWeaponChoice
+                ? FeatManager.GetWeaponChoices(stats, featName)
+                : stats.GetFeatParameters(featName);
+            if (choices.Count > 0)
             {
-                foreach (string weapon in stats.WeaponFocusWeapons)
-                {
-                    if (!string.IsNullOrWhiteSpace(weapon))
-                        displayEntries.Add(System.Tuple.Create($"{featName} ({weapon})", def));
-                }
+                foreach (string choice in choices)
+                    displayEntries.Add(System.Tuple.Create($"{featName} ({choice})", def));
             }
             else
             {
-                displayEntries.Add(System.Tuple.Create(featName, def));
+                int count = stats.GetFeatCount(featName);
+                displayEntries.Add(System.Tuple.Create(count > 1 ? $"{featName} x{count}" : featName, def));
             }
         }
 

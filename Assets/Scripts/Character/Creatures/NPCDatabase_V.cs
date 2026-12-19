@@ -183,8 +183,7 @@ public static partial class NPCDatabase
             BaseSpeed = 4,
             BaseHitDieHP = 33,
             CreatureTags = new List<string> { "Animal", "MM35", "Snake" },
-            Feats = new List<string> { "Improved Initiative", "Run", "Weapon Focus" },
-            WeaponFocusChoice = "Bite",
+            Feats = new List<string> { "Improved Initiative", "Run", "Weapon Focus (bite)" }, // MM p.280
             HasScent = true,
             SpecialAbilities = new List<string> { "Poison (Fort DC 14; initial 1d6 Con; secondary 1d6 Con)", "Climb 20 ft", "Swim 20 ft", "Scent", "Alignment: True Neutral" },
             AIProfileArchetype = NPCAIProfileArchetype.Animal,

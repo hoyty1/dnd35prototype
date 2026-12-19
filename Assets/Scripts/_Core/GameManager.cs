@@ -2205,16 +2205,9 @@ public partial class GameManager : MonoBehaviour
 
         string favoredWeapon = deity.FavoredWeapon;
 
-        // Grant Weapon Focus if not already owned
-        if (!stats.HasFeat("Weapon Focus"))
-        {
-            stats.Feats.Add("Weapon Focus");
-            Debug.Log($"[GameManager] War domain: granted Weapon Focus to {stats.CharacterName}");
-        }
-
-        // Add deity's favored weapon to Weapon Focus weapons list
-        if (!stats.WeaponFocusWeapons.Contains(favoredWeapon))
-            stats.WeaponFocusWeapons.Add(favoredWeapon);
+        // Grant Weapon Focus with the deity's favored weapon (a feat instance naming it; combat basics step 4, CHR-008)
+        if (!FeatManager.HasWeaponFeatFor(stats, "Weapon Focus", favoredWeapon))
+            stats.AddFeat("Weapon Focus", favoredWeapon);
         Debug.Log($"[GameManager] War domain: {stats.CharacterName} Weapon Focus added {favoredWeapon} ({deity.Name}'s favored weapon)");
 
         // Grant martial weapon proficiency for the favored weapon if needed.

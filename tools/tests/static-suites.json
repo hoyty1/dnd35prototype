@@ -528,11 +528,11 @@
       "needs": "play",
       "skip": "",
       "expectThrow": "",
-      "passed": 69,
+      "passed": 73,
       "failed": 0,
       "flakyFailures": 0,
       "knownFailures": [],
-      "notes": "CHR-072: NPC class (DMG p.108-109) and creature-type (MM p.305-317) weapon and armor proficiency through the PC checks; spawns through InitializeNPCFromDefinition, so needs a scene GameManager; the main weapon must come from the spawn, MainHand entries included (ITM-004); requires the MM's BAB for every checked weapon (CRE-004); a missing item id fails a check"
+      "notes": "CHR-072: NPC class (DMG p.108-109) and creature-type (MM p.305-317) weapon and armor proficiency through the PC checks; spawns through InitializeNPCFromDefinition, so needs a scene GameManager; the main weapon must come from the spawn, MainHand entries included (ITM-004); requires the MM's BAB for every checked weapon (CRE-004); a missing item id fails a check Combat basics step 4 (2026-12-19, CHR-008): the MM's feat term is required (no allowance for inert parameter feats); 73/73 in the Play pass 20261219T163200Z-play."
     },
     {
       "type": "Tests.Character.NpcAlignmentGearTests",
@@ -550,11 +550,11 @@
       "needs": "either",
       "skip": "",
       "expectThrow": "",
-      "passed": 68,
+      "passed": 79,
       "failed": 0,
       "flakyFailures": 0,
       "knownFailures": [],
-      "notes": "CRE-045: Multiattack only with three or more natural attacks (MM p.304) and the MM attack-math feats and primary/secondary flags the 2026-10-08 audit corrected, plus the blue slaad and giant maneuver feats, and the giant bombardier beetle acid spray data (MM p.285: 10-ft cone, 1d4+2 acid, Fortitude DC 13 negates, once per round; Clone copies every field; CRE-040, batch 12 step 2); reads the NPC templates only"
+      "notes": "CRE-045: Multiattack only with three or more natural attacks (MM p.304) and the MM attack-math feats and primary/secondary flags the 2026-10-08 audit corrected, plus the blue slaad and giant maneuver feats, and the giant bombardier beetle acid spray data (MM p.285: 10-ft cone, 1d4+2 acid, Fortitude DC 13 negates, once per round; Clone copies every field; CRE-040, batch 12 step 2); reads the NPC templates only Combat basics step 4 (2026-12-19, CHR-008): every NPC and DMG template feat string parses (FeatNameParser) into a defined feat or a listed MM feat with no definition, no weapon feat is bare, and each weapon feat names one of the creature's attacks, carried or entry weapons (the werewolf lord's bastard sword and the manticore's spikes, CRE-199, excepted); 77/77 in the Play pass 20261219T163200Z-play; the review added the hydras' bites against MM p.156 (five heads +6, seven heads +10; CRE-186), 79/79 in the Play pass 20261219T172542Z-play."
     },
     {
       "type": "Tests.Character.NpcSkillFallbackTests",
@@ -1857,11 +1857,11 @@
       "needs": "either",
       "skip": "",
       "expectThrow": "",
-      "passed": 51,
+      "passed": 94,
       "failed": 0,
       "flakyFailures": 0,
       "knownFailures": [],
-      "notes": "Stunning Fist uses per day follow PHB p.101 since CHR-003 (2026-10-14): one per monk level plus one per four other levels, one per four character levels otherwise; 51/51 in the Play pass of 2026-10-14"
+      "notes": "Stunning Fist uses per day follow PHB p.101 since CHR-003 (2026-10-14): one per monk level plus one per four other levels, one per four character levels otherwise; 51/51 in the Play pass of 2026-10-14 Combat basics step 4 (2026-12-19, CHR-008, CMB-010): the weapon feats name one weapon each, the wolf's Weapon Focus (bite) on its natural attack (MM p.283), Improved Critical with keen (PHB p.95), Toughness and Extra Turning stacking, and the feat picker's weapon options; 84/84 in the Play pass 20261219T163200Z-play; the review added the picker's school and skill options (Spell Focus, Greater Spell Focus, Skill Focus) and its confirm check of each choice's prerequisite, 94/94 in the Play pass 20261219T172542Z-play."
     },
     {
       "type": "Tests.Feats.Phase2SpecializedTacticsTests",
@@ -2381,32 +2381,11 @@
       "needs": "either",
       "skip": "",
       "expectThrow": "",
-      "passed": 33,
-      "failed": 5,
+      "passed": 42,
+      "failed": 0,
       "flakyFailures": 0,
-      "knownFailures": [
-        {
-          "match": "Weapon Focus = +1",
-          "issue": "TST-030"
-        },
-        {
-          "match": "Weapon Focus + Greater = +2",
-          "issue": "TST-030"
-        },
-        {
-          "match": "Weapon Specialization = +2",
-          "issue": "TST-030"
-        },
-        {
-          "match": "Weapon Spec + Greater = +4",
-          "issue": "TST-030"
-        },
-        {
-          "match": "AllFeats: WF bonus = +1",
-          "issue": "TST-030"
-        }
-      ],
-      "notes": ""
+      "knownFailures": [],
+      "notes": "Combat basics step 4 (2026-12-19, CHR-008, CMB-010): the weapon feats name the unarmed strike (\"Weapon Focus (Unarmed Strike)\"), a bare Weapon Focus gives +0, and Improved Critical doubles only its named weapon's range and does not stack with keen (PHB p.95, p.102); TST-030's five known failures removed; 42/42 in the Play pass 20261219T163200Z-play."
     },
     {
       "type": "Tests.Services.CombatCalculationServiceTests",

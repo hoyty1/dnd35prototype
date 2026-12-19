@@ -64,8 +64,10 @@ public class FeatSelectionUI : MonoBehaviour
         return all;
     }
 
-    private string _pendingWeaponFeatName = ""; // feat waiting for weapon pick
+    private string _pendingWeaponFeatName = ""; // feat waiting for its choice (a weapon, a skill or a school)
     private GameObject _weaponPickerOverlay;
+    private Text _weaponPickerTitle;
+    private Text _weaponPickerSubtitle;
     private GameObject _weaponPickerContent;
     private ScrollRect _weaponPickerScroll;
 
@@ -306,10 +308,10 @@ public class FeatSelectionUI : MonoBehaviour
             new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
             Vector2.zero, new Vector2(340, 420), COLOR_PANEL);
 
-        MakeText(panel.transform, "WPTitle",
+        _weaponPickerTitle = MakeText(panel.transform, "WPTitle",
             new Vector2(0, 185), new Vector2(300, 30), "Choose Weapon", 18, Color.yellow, TextAnchor.MiddleCenter);
 
-        MakeText(panel.transform, "WPSubtitle",
+        _weaponPickerSubtitle = MakeText(panel.transform, "WPSubtitle",
             new Vector2(0, 162), new Vector2(300, 20),
             "Select a weapon you are proficient with", 11, new Color(0.7f, 0.8f, 0.9f), TextAnchor.MiddleCenter);
 
@@ -615,14 +617,24 @@ public class FeatSelectionUI : MonoBehaviour
         // For CanTakeMultiple weapon-choice feats (Weapon Focus, etc.):
         // "isSelected" is true if at least one instance is selected, but the feat can still be
         // selected again for a DIFFERENT weapon (if there are proficient weapons left to pick).
+        // A weapon, a skill (Skill Focus) or a school (Spell Focus, Greater Spell Focus) is named per taking.
+        bool isWeaponChoice = FeatManager.RequiresFeatChoice(feat);
         bool canSelectAgain = false;
-        if (feat.CanTakeMultiple && feat.Benefit != null && feat.Benefit.RequiresWeaponChoice && isSelected)
+        if (feat.CanTakeMultiple && isWeaponChoice && isSelected)
         {
-            // Can select again if there are unused proficient weapons and feat slots remaining
+            // Can select again if there are weapons left to name and feat slots remaining
             canSelectAgain = _selectedFeats.Count < _featsToSelect && HasUnusedProficientWeapons(feat.FeatName);
+        }
+        else if (IsStackingFeat(feat) && isSelected)
+        {
+            // Toughness, Extra Turning: each taking stacks (PHB p.94, p.101; combat basics step 4, CHR-008)
+            canSelectAgain = _selectedFeats.Count < _featsToSelect;
         }
 
         bool canSelect = meetsPrereqs && !alreadyHas && (!isSelected || canSelectAgain);
+        // A weapon feat needs a weapon to name: Weapon Specialization with no Weapon Focus weapon left, say, cannot be taken.
+        if (canSelect && !isSelected && isWeaponChoice && !HasUnusedProficientWeapons(feat.FeatName))
+            canSelect = false;
 
         // If fighter bonus only, also check that
         if (_isFighterBonus && !feat.IsFighterBonus)
@@ -686,6 +698,15 @@ public class FeatSelectionUI : MonoBehaviour
         string fn = feat.FeatName;
         row.SelectButton.onClick.AddListener(() => OnSelectClicked(fn));
 
+        // While the button reads "Add +", a "-" button removes the last taking, so a stacking or repeatable feat picked
+        // by mistake can be undone without first filling the other slots.
+        if (isSelected && canSelectAgain)
+        {
+            var removeButton = MakeButton(row.RowGO.transform, "RemoveOneBtn",
+                new Vector2(120, 0), new Vector2(26, 24), "-", new Color(0.6f, 0.3f, 0.3f, 1f), Color.white, 12);
+            removeButton.onClick.AddListener(() => OnRemoveOneClicked(fn));
+        }
+
         _featRows.Add(row);
     }
 
@@ -732,7 +753,7 @@ public class FeatSelectionUI : MonoBehaviour
     {
         var feat = FeatDefinitions.GetFeat(featName);
         bool isAlreadySelected = _selectedFeats.Contains(featName);
-        bool isWeaponChoiceFeat = feat != null && feat.Benefit != null && feat.Benefit.RequiresWeaponChoice;
+        bool isWeaponChoiceFeat = FeatManager.RequiresFeatChoice(feat); // a weapon, a skill or a school per taking
         bool canTakeMultiple = feat != null && feat.CanTakeMultiple;
 
         // For CanTakeMultiple weapon-choice feats that are already selected:
@@ -752,6 +773,12 @@ public class FeatSelectionUI : MonoBehaviour
                 RemoveLastWeaponChoice(featName);
                 Debug.Log($"[FeatSelectionUI] Deselected last instance: {featName}");
             }
+        }
+        else if (isAlreadySelected && IsStackingFeat(feat) && _selectedFeats.Count < _featsToSelect)
+        {
+            // Another taking of a stacking feat (Toughness, Extra Turning)
+            _selectedFeats.Add(featName);
+            Debug.Log($"[FeatSelectionUI] Selected again: {featName}");
         }
         else if (isAlreadySelected)
         {
@@ -795,6 +822,50 @@ public class FeatSelectionUI : MonoBehaviour
 
         UpdateSelectedDisplay();
         RefreshFeatList();
+    }
+
+    /// <summary>The row's "-" button: removes the last taking of a feat selected this session.</summary>
+    private void OnRemoveOneClicked(string featName)
+    {
+        if (!_selectedFeats.Contains(featName))
+            return;
+        if (FeatManager.RequiresFeatChoice(FeatDefinitions.GetFeat(featName)))
+            RemoveLastWeaponChoice(featName);
+        else
+            _selectedFeats.RemoveAt(_selectedFeats.LastIndexOf(featName));
+        Debug.Log($"[FeatSelectionUI] Removed one taking: {featName}");
+        UpdateSelectedDisplay();
+        RefreshFeatList();
+    }
+
+    /// <summary>
+    /// The first choice taking whose choice is no longer open, or null: each weapon, skill or school picked this session
+    /// must still be offered by <see cref="FeatManager.GetFeatChoiceOptions"/> once that taking is set aside, so a Weapon
+    /// Specialization (Greataxe) whose Weapon Focus (Greataxe) was removed again is caught (PHB p.94-95, p.102). The name
+    /// check (<see cref="MeetsPrerequisitesWithSelectedFeats"/>) cannot see it, because Weapon Focus is still there by name.
+    /// </summary>
+    public static string FindChoiceWithUnmetPrerequisite(CharacterStats stats, IDictionary<string, List<string>> choices)
+    {
+        if (stats == null || choices == null)
+            return null;
+        foreach (var kvp in choices)
+        {
+            if (kvp.Value == null)
+                continue;
+            for (int i = 0; i < kvp.Value.Count; i++)
+            {
+                var others = new Dictionary<string, List<string>>();
+                foreach (var other in choices)
+                    others[other.Key] = other.Value == null ? new List<string>() : new List<string>(other.Value);
+                others[kvp.Key].RemoveAt(i);
+                List<string> open = FeatManager.GetFeatChoiceOptions(stats, kvp.Key, others);
+                string choice = kvp.Value[i];
+                if (!open.Exists(o => string.Equals(o, choice, StringComparison.OrdinalIgnoreCase)
+                                      || FeatManager.WeaponNamesMatch(o, choice)))
+                    return FeatNameParser.Format(kvp.Key, choice);
+            }
+        }
+        return null;
     }
 
     /// <summary>Remove the most recent weapon choice for a feat and remove one instance from _selectedFeats.</summary>
@@ -859,6 +930,17 @@ public class FeatSelectionUI : MonoBehaviour
                     return;
                 }
             }
+
+            // Each weapon, skill or school taking must still have its own prerequisite (the same weapon's Weapon Focus).
+            string orphan = FindChoiceWithUnmetPrerequisite(_stats, SelectedWeaponChoices);
+            if (orphan != null)
+            {
+                Debug.LogWarning($"[FeatSelectionUI] Confirmation blocked: {orphan} no longer meets its prerequisite.");
+                if (_featDetailText != null)
+                    _featDetailText.text = $"<color=#FF6666>Cannot confirm: {orphan} needs its prerequisite with the same choice (remove it or pick the prerequisite again)</color>";
+                RefreshFeatList();
+                return;
+            }
         }
 
         Debug.Log($"[FeatSelectionUI] Confirmed feats: {string.Join(", ", _selectedFeats)}");
@@ -867,7 +949,9 @@ public class FeatSelectionUI : MonoBehaviour
         // The callback (e.g. OnGeneralFeatsSelected for Fighters) may immediately
         // re-open this panel for bonus feat selection. If we Close() after the
         // callback, we'd hide the panel that was just re-opened, leaving a blank screen.
-        var confirmedFeats = new List<string>(_selectedFeats);
+        // A weapon feat goes out in the stat-block form "Weapon Focus (Longsword)", so each taking names its own weapon
+        // (CharacterStats.AddFeat; combat basics step 4, CHR-008).
+        var confirmedFeats = FormatSelectedFeats(_selectedFeats, SelectedWeaponChoices);
         var callback = OnFeatsConfirmed;
         Close();
         callback?.Invoke(confirmedFeats);
@@ -899,8 +983,7 @@ public class FeatSelectionUI : MonoBehaviour
 
                 // Show weapon choice next to weapon-choice feats
                 var fd = FeatDefinitions.GetFeat(featName);
-                if (fd != null && fd.Benefit != null && fd.Benefit.RequiresWeaponChoice
-                    && SelectedWeaponChoices.ContainsKey(featName))
+                if (FeatManager.RequiresFeatChoice(fd) && SelectedWeaponChoices.ContainsKey(featName))
                 {
                     if (!weaponIdx.ContainsKey(featName)) weaponIdx[featName] = 0;
                     int idx = weaponIdx[featName];
@@ -972,49 +1055,28 @@ public class FeatSelectionUI : MonoBehaviour
         for (int i = _weaponPickerContent.transform.childCount - 1; i >= 0; i--)
             Destroy(_weaponPickerContent.transform.GetChild(i).gameObject);
 
-        // Gather weapons already chosen for this feat (both this session and on the character)
-        var alreadyChosen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        // From this selection session
-        if (SelectedWeaponChoices.ContainsKey(_pendingWeaponFeatName))
-        {
-            foreach (string w in SelectedWeaponChoices[_pendingWeaponFeatName])
-                alreadyChosen.Add(w);
-        }
-        // From the character's existing weapon focus list (across all feats sharing the pool)
-        if (_stats != null && _stats.WeaponFocusWeapons != null)
-        {
-            foreach (string w in _stats.WeaponFocusWeapons)
-                alreadyChosen.Add(w);
-        }
-
-        // Build list of proficient weapons + Unarmed Strike, excluding already-chosen
-        ItemDatabase.Init();
-        var weapons = new List<string>();
-        if (!alreadyChosen.Contains("Unarmed Strike"))
-            weapons.Add("Unarmed Strike");
-
-        foreach (var item in ItemDatabase.AllItems)
-        {
-            if (item == null || item.Type != ItemType.Weapon) continue;
-            if (_stats != null && _stats.IsProficientWithWeapon(item) && !alreadyChosen.Contains(item.Name))
-                weapons.Add(item.Name);
-        }
-
-        weapons.Sort((a, b) =>
-        {
-            if (a == "Unarmed Strike") return -1;
-            if (b == "Unarmed Strike") return 1;
-            return string.Compare(a, b, StringComparison.OrdinalIgnoreCase);
-        });
+        // The choices this feat may still name: proficient weapons for Weapon Focus and Improved Critical, the Weapon Focus
+        // weapons for Weapon Specialization and Greater Weapon Focus, a skill for Skill Focus, a school for Spell Focus
+        // (one with Spell Focus for Greater Spell Focus); each feat keeps its own list (combat basics step 4, CHR-008).
+        List<string> weapons = FeatManager.GetFeatChoiceOptions(_stats, _pendingWeaponFeatName, SelectedWeaponChoices);
+        string kind = _pendingWeaponFeatName == "Skill Focus" ? "skill"
+            : FeatManager.IsSchoolChoiceFeat(_pendingWeaponFeatName) ? "school" : "weapon";
 
         if (weapons.Count == 0)
         {
-            Debug.LogWarning($"[FeatSelectionUI] No unused proficient weapons available for {_pendingWeaponFeatName}");
+            Debug.LogWarning($"[FeatSelectionUI] No {kind} left for {_pendingWeaponFeatName} to name");
             if (_featDetailText != null)
-                _featDetailText.text = $"<color=#FF6666>No unused proficient weapons available for {_pendingWeaponFeatName}.</color>";
+                _featDetailText.text = $"<color=#FF6666>No {kind} left for {_pendingWeaponFeatName} to name.</color>";
             _pendingWeaponFeatName = "";
             return;
         }
+
+        if (_weaponPickerTitle != null)
+            _weaponPickerTitle.text = kind == "skill" ? "Choose Skill" : kind == "school" ? "Choose School" : "Choose Weapon";
+        if (_weaponPickerSubtitle != null)
+            _weaponPickerSubtitle.text = kind == "skill" ? "Select the skill for " + _pendingWeaponFeatName
+                : kind == "school" ? "Select the school of magic for " + _pendingWeaponFeatName
+                : "Select the weapon for " + _pendingWeaponFeatName;
 
         float rowH = 28f;
         for (int i = 0; i < weapons.Count; i++)
@@ -1051,8 +1113,7 @@ public class FeatSelectionUI : MonoBehaviour
 
         _weaponPickerOverlay.SetActive(true);
         _weaponPickerOverlay.transform.SetAsLastSibling();
-        Debug.Log($"[FeatSelectionUI] Weapon picker opened for '{_pendingWeaponFeatName}': " +
-                  $"{weapons.Count} weapons (excluded {alreadyChosen.Count} already chosen)");
+        Debug.Log($"[FeatSelectionUI] Weapon picker opened for '{_pendingWeaponFeatName}': {weapons.Count} weapons");
     }
 
     private void OnWeaponPicked(string weaponName)
@@ -1082,33 +1143,46 @@ public class FeatSelectionUI : MonoBehaviour
         _pendingWeaponFeatName = "";
     }
 
-    /// <summary>Check if there are proficient weapons not yet chosen for a given feat name.</summary>
+    /// <summary>Whether the feat may still name a weapon, skill or school (<see cref="FeatManager.GetFeatChoiceOptions"/>).</summary>
     private bool HasUnusedProficientWeapons(string featName)
+        => FeatManager.GetFeatChoiceOptions(_stats, featName, SelectedWeaponChoices).Count > 0;
+
+    /// <summary>
+    /// A feat with no choice whose takings stack, so the picker lets it be selected again: Toughness and Extra Turning
+    /// (PHB p.94, p.101; combat basics step 4, CHR-008). A feat that names a weapon or a skill is taken again with a new
+    /// choice instead.
+    /// </summary>
+    public static bool IsStackingFeat(FeatDefinition feat)
+        => feat != null && feat.CanTakeMultiple && feat.Benefit != null
+           && !feat.Benefit.RequiresWeaponChoice && !feat.Benefit.RequiresSkillChoice
+           && (feat.FeatName == "Toughness" || feat.FeatName == "Extra Turning");
+
+    /// <summary>
+    /// The confirmed feats as the stat-block strings <see cref="CharacterStats.AddFeat"/> reads: a weapon feat with the
+    /// weapon picked for that taking ("Weapon Focus (Longsword)"), in pick order; every other feat bare.
+    /// </summary>
+    public static List<string> FormatSelectedFeats(List<string> selectedFeats, IDictionary<string, List<string>> weaponChoices)
     {
-        var alreadyChosen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        if (SelectedWeaponChoices.ContainsKey(featName))
+        var result = new List<string>();
+        if (selectedFeats == null)
+            return result;
+        var used = new Dictionary<string, int>();
+        foreach (string featName in selectedFeats)
         {
-            foreach (string w in SelectedWeaponChoices[featName])
-                alreadyChosen.Add(w);
+            List<string> weapons = null;
+            if (weaponChoices != null && weaponChoices.TryGetValue(featName, out weapons) && weapons != null)
+            {
+                used.TryGetValue(featName, out int index);
+                if (index < weapons.Count)
+                {
+                    used[featName] = index + 1;
+                    result.Add(FeatNameParser.Format(featName, weapons[index]));
+                    continue;
+                }
+            }
+            result.Add(featName);
         }
-        if (_stats != null && _stats.WeaponFocusWeapons != null)
-        {
-            foreach (string w in _stats.WeaponFocusWeapons)
-                alreadyChosen.Add(w);
-        }
-
-        // Check Unarmed Strike
-        if (!alreadyChosen.Contains("Unarmed Strike"))
-            return true;
-
-        ItemDatabase.Init();
-        foreach (var item in ItemDatabase.AllItems)
-        {
-            if (item == null || item.Type != ItemType.Weapon) continue;
-            if (_stats != null && _stats.IsProficientWithWeapon(item) && !alreadyChosen.Contains(item.Name))
-                return true;
-        }
-        return false;
+        return result;
     }
 
     // ========================================================================

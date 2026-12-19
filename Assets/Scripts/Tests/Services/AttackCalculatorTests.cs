@@ -201,16 +201,20 @@ public static class AttackCalculatorTests
 
     // ===== WEAPON FOCUS =====
 
+    // Each weapon feat names its weapon (PHB p.102; combat basics step 4, CHR-008): the fixtures name the unarmed strike,
+    // which a null weapon is. A bare "Weapon Focus" names no weapon and gives nothing (TST-030's old expectation).
     private static void TestWeaponFocus()
     {
-        var stats = MakeStats("WF", feats: new[] { "Weapon Focus" });
+        var stats = MakeStats("WF", feats: new[] { "Weapon Focus (Unarmed Strike)" });
         int bonus = AttackCalculator.GetWeaponFocusBonus(stats);
         Assert(bonus == 1, "Weapon Focus = +1", $"got {bonus}");
+        var bare = MakeStats("WF_Bare", feats: new[] { "Weapon Focus" });
+        Assert(AttackCalculator.GetWeaponFocusBonus(bare) == 0, "A bare Weapon Focus names no weapon: +0 (PHB p.102)");
     }
 
     private static void TestWeaponFocusGreater()
     {
-        var stats = MakeStats("GWF", feats: new[] { "Weapon Focus", "Greater Weapon Focus" });
+        var stats = MakeStats("GWF", feats: new[] { "Weapon Focus (Unarmed Strike)", "Greater Weapon Focus (Unarmed Strike)" });
         int bonus = AttackCalculator.GetWeaponFocusBonus(stats);
         Assert(bonus == 2, "Weapon Focus + Greater = +2", $"got {bonus}");
     }
@@ -219,14 +223,15 @@ public static class AttackCalculatorTests
 
     private static void TestWeaponSpec()
     {
-        var stats = MakeStats("WS", feats: new[] { "Weapon Specialization" });
+        var stats = MakeStats("WS", feats: new[] { "Weapon Focus (Unarmed Strike)", "Weapon Specialization (Unarmed Strike)" });
         int bonus = AttackCalculator.GetWeaponSpecBonus(stats);
         Assert(bonus == 2, "Weapon Specialization = +2", $"got {bonus}");
     }
 
     private static void TestWeaponSpecGreater()
     {
-        var stats = MakeStats("GWS", feats: new[] { "Weapon Specialization", "Greater Weapon Specialization" });
+        var stats = MakeStats("GWS", feats: new[] { "Weapon Focus (Unarmed Strike)", "Weapon Specialization (Unarmed Strike)",
+            "Greater Weapon Specialization (Unarmed Strike)" });
         int bonus = AttackCalculator.GetWeaponSpecBonus(stats);
         Assert(bonus == 4, "Weapon Spec + Greater = +4", $"got {bonus}");
     }
@@ -254,24 +259,29 @@ public static class AttackCalculatorTests
     private static void TestCritThreatMinNormal()
     {
         var stats = MakeStats("Crit_Normal");
-        int threatMin = AttackCalculator.GetAdjustedCritThreatMin(stats, 20);
+        int threatMin = AttackCalculator.GetAdjustedCritThreatMin(stats, 20, "Longsword");
         Assert(threatMin == 20, "Normal crit threat = 20", $"got {threatMin}");
     }
 
+    // PHB p.95: Improved Critical doubles the threat range of the weapon it names, and not with keen (CMB-010).
     private static void TestCritThreatMinImprovedCritical()
     {
-        var stats = MakeStats("Crit_Improved", feats: new[] { "Improved Critical" });
-        // Base threat range 19-20 (baseThreatMin = 19) with Improved Critical doubles it
-        int threatMin = AttackCalculator.GetAdjustedCritThreatMin(stats, 19);
-        // Should double range: 19-20 = 2 range -> 4 range -> 17-20
-        Assert(threatMin <= 19, "Improved Critical lowers threat min", $"got {threatMin}");
+        var stats = MakeStats("Crit_Improved", feats: new[] { "Improved Critical (longsword)" });
+        int threatMin = AttackCalculator.GetAdjustedCritThreatMin(stats, 19, "Longsword");
+        Assert(threatMin == 17, "Improved Critical (longsword): a longsword 19-20 becomes 17-20", $"got {threatMin}");
+        int other = AttackCalculator.GetAdjustedCritThreatMin(stats, 19, "Short Sword");
+        Assert(other == 19, "Improved Critical (longsword) does nothing with a short sword", $"got {other}");
+        int keen = AttackCalculator.GetAdjustedCritThreatMin(stats, 17, "Longsword", 19);
+        Assert(keen == 17, "A keen longsword (17-20) with Improved Critical stays 17-20 (no stacking)", $"got {keen}");
+        var bare = MakeStats("Crit_Bare", feats: new[] { "Improved Critical" });
+        Assert(AttackCalculator.GetAdjustedCritThreatMin(bare, 19, "Longsword") == 19, "A bare Improved Critical names no weapon and doubles nothing");
     }
 
     // ===== CALCULATE ALL FEAT MODIFIERS =====
 
     private static void TestCalculateAllFeatModifiers()
     {
-        var stats = MakeStats("AllFeats", feats: new[] { "Power Attack", "Point Blank Shot", "Weapon Focus" });
+        var stats = MakeStats("AllFeats", feats: new[] { "Power Attack", "Point Blank Shot", "Weapon Focus (Unarmed Strike)" });
 
         var mods = AttackCalculator.CalculateAllFeatModifiers(
             stats,

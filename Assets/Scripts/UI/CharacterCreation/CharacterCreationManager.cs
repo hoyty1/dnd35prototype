@@ -231,11 +231,9 @@ public class CharacterCreationManager : MonoBehaviour
             if (string.IsNullOrWhiteSpace(featName))
                 continue;
 
-            if (!stats.Feats.Contains(featName))
-            {
-                stats.Feats.Add(featName);
-                Debug.Log($"[CharacterCreationManager] Applied level-up feat: {featName}");
-            }
+            // "Weapon Focus (Longsword)" names its weapon; a second Toughness stacks (combat basics step 4, CHR-008).
+            stats.AddFeat(featName);
+            Debug.Log($"[CharacterCreationManager] Applied level-up feat: {featName}");
         }
     }
 

@@ -53,22 +53,30 @@ public static class FeatManager
     // HP BONUSES
     // ========================================================================
 
-    /// <summary>Get total HP bonus from feats (Toughness: +3 each).</summary>
+    /// <summary>Hit points per Toughness taken (PHB p.101).</summary>
+    public const int ToughnessHitPoints = 3;
+
+    /// <summary>Get total HP bonus from feats: Toughness +3 each time it was taken (PHB p.101; CharacterStats.GetFeatCount, CHR-008).</summary>
     public static int GetTotalHPBonus(CharacterStats stats)
     {
-        return stats != null ? HitPointBonusForFeats(stats.Feats) : 0;
+        return stats != null ? ToughnessHitPoints * stats.GetFeatCount("Toughness") : 0;
     }
 
     /// <summary>
-    /// Hit points that a feat list gives (Toughness +3, PHB p.101). Feats are bare names, so a Toughness taken twice
-    /// counts once (CHR-008). Also used for an <see cref="NPCDefinition"/>'s feats, whose hit point total counts them
+    /// Hit points that a feat list gives: Toughness +3 for each entry (PHB p.101; the feat stacks, so a list naming it
+    /// twice gives +6, CHR-008). Used for an <see cref="NPCDefinition"/>'s feats, whose hit point total counts them
     /// (CRE-041).
     /// </summary>
     public static int HitPointBonusForFeats(ICollection<string> feats)
     {
         int bonus = 0;
-        if (feats != null && feats.Contains("Toughness"))
-            bonus += 3;
+        if (feats == null)
+            return bonus;
+        foreach (string feat in feats)
+        {
+            if (FeatNameParser.TryParse(feat, out string name, out _) && name == "Toughness")
+                bonus += ToughnessHitPoints;
+        }
         return bonus;
     }
 
@@ -136,77 +144,291 @@ public static class FeatManager
     // ATTACK BONUSES
     // ========================================================================
 
+    // ----- Feats that name one weapon (combat basics step 4, CHR-008, CMB-010) -----
+    // Weapon Focus, Weapon Specialization, Greater Weapon Focus, Greater Weapon Specialization and Improved Critical each
+    // name one weapon each time they are taken, a natural weapon included (PHB p.94-95, p.102; MM p.304: "bite" or "claw").
+    // The weapon is the feat instance's parameter (CharacterStats.AddFeat, "Weapon Focus (bite)"); Weapon Focus also keeps
+    // its list in CharacterStats.WeaponFocusWeapons. A creature wields the weapon by name: the item's name or id, a natural
+    // attack's name ("Bite", the bugbear's "Morningstar" stand-in), or "Unarmed Strike".
+
+    /// <summary>The five feats that name one weapon per taking (PHB p.94-95, p.102).</summary>
+    public static readonly string[] WeaponChoiceFeats =
+    {
+        "Weapon Focus", "Weapon Specialization", "Greater Weapon Focus", "Greater Weapon Specialization", "Improved Critical"
+    };
+
+    /// <summary>The name a weapon-choice feat matches for an attack with <paramref name="weapon"/> (null: an unarmed strike).</summary>
+    public static string WeaponChoiceName(ItemData weapon) => weapon != null ? weapon.Name : "Unarmed Strike";
+
     /// <summary>
-    /// Get attack bonus from Weapon Focus and Greater Weapon Focus for a specific weapon.
-    /// D&D 3.5e PHB: Weapon Focus applies only to the specific weapon chosen when the feat was taken.
+    /// True for the feats whose prerequisite is Weapon Focus with the same weapon (Weapon Specialization, Greater Weapon
+    /// Focus, Greater Weapon Specialization: PHB p.95, p.102). A bare taking of one of them (a test fixture or an older
+    /// entry with no weapon) takes the Weapon Focus weapons, the weapon its prerequisite names.
+    /// </summary>
+    public static bool DependsOnWeaponFocusWeapon(string featName)
+        => featName == "Weapon Specialization" || featName == "Greater Weapon Focus" || featName == "Greater Weapon Specialization";
+
+    /// <summary>
+    /// The weapons <paramref name="featName"/> names for this creature (empty when it lacks the feat): its instances'
+    /// parameters (Weapon Focus: also <see cref="CharacterStats.WeaponFocusWeapons"/>); for a bare Weapon Specialization,
+    /// Greater Weapon Focus or Greater Weapon Specialization, the Weapon Focus weapons (<see cref="DependsOnWeaponFocusWeapon"/>).
+    /// A bare Improved Critical names no weapon and doubles nothing (PHB p.95). Delegated RAW reading 2026-12-19
+    /// (docs/systems/RULES_COVERAGE.md 4.1): the books never give a weapon feat with no weapon.
+    /// </summary>
+    public static List<string> GetWeaponChoices(CharacterStats stats, string featName)
+    {
+        if (stats == null || string.IsNullOrEmpty(featName) || !stats.HasFeat(featName))
+            return new List<string>();
+        List<string> choices = stats.GetFeatParameters(featName);
+        if (choices.Count == 0 && DependsOnWeaponFocusWeapon(featName))
+            choices = stats.GetFeatParameters("Weapon Focus");
+        return choices;
+    }
+
+    /// <summary>Whether <paramref name="featName"/> (one of <see cref="WeaponChoiceFeats"/>) names the weapon <paramref name="weaponName"/>.</summary>
+    public static bool HasWeaponFeatFor(CharacterStats stats, string featName, string weaponName)
+    {
+        if (string.IsNullOrWhiteSpace(weaponName))
+            return false;
+        List<string> choices = GetWeaponChoices(stats, featName);
+        for (int i = 0; i < choices.Count; i++)
+        {
+            if (WeaponNamesMatch(choices[i], weaponName))
+                return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// Get attack bonus from Weapon Focus and Greater Weapon Focus for a specific weapon (+1 each, PHB p.95, p.102): each
+    /// feat applies only with the weapon it names.
     /// </summary>
     public static int GetWeaponFocusBonus(CharacterStats stats, string weaponName)
     {
-        if (!IsWeaponFocusMatch(stats, weaponName))
-            return 0;
-
         int bonus = 0;
-        if (stats.HasFeat("Weapon Focus")) bonus += 1;
-        if (stats.HasFeat("Greater Weapon Focus")) bonus += 1;
+        if (HasWeaponFeatFor(stats, "Weapon Focus", weaponName)) bonus += 1;
+        if (HasWeaponFeatFor(stats, "Greater Weapon Focus", weaponName)) bonus += 1;
         return bonus;
     }
 
     /// <summary>
-    /// Get damage bonus from Weapon Specialization and Greater Weapon Specialization.
-    /// D&D 3.5e PHB: Weapon Specialization applies only to the Weapon Focus weapon.
+    /// Get damage bonus from Weapon Specialization and Greater Weapon Specialization (+2 each, PHB p.95, p.102): each feat
+    /// applies only with the weapon it names.
     /// </summary>
     public static int GetWeaponSpecializationBonus(CharacterStats stats, string weaponName)
     {
-        if (!IsWeaponFocusMatch(stats, weaponName))
-            return 0;
-
         int bonus = 0;
-        if (stats.HasFeat("Weapon Specialization")) bonus += 2;
-        if (stats.HasFeat("Greater Weapon Specialization")) bonus += 2;
+        if (HasWeaponFeatFor(stats, "Weapon Specialization", weaponName)) bonus += 2;
+        if (HasWeaponFeatFor(stats, "Greater Weapon Specialization", weaponName)) bonus += 2;
         return bonus;
     }
 
     /// <summary>
     /// Check if a weapon name matches ANY of the character's Weapon Focus choices.
     /// D&D 3.5e: Weapon Focus can be taken multiple times for different weapons.
-    /// Handles various naming conventions (e.g., "Mace, Heavy" matches "Mace, Heavy",
-    /// "Bite" for natural weapons, composite weapon variants like "Composite Longbow (+2)").
     /// </summary>
     public static bool IsWeaponFocusMatch(CharacterStats stats, string weaponName)
+        => HasWeaponFeatFor(stats, "Weapon Focus", weaponName);
+
+    /// <summary>
+    /// The weapons a creature may name when it takes <paramref name="featName"/> (one of <see cref="WeaponChoiceFeats"/>),
+    /// for the creation and level-up feat picker (combat basics step 4, CHR-008), sorted with the unarmed strike first:
+    /// <list type="bullet">
+    /// <item>Weapon Focus and Improved Critical: a weapon it is proficient with, the unarmed strike or one of its natural
+    /// attacks (PHB p.95, p.102; MM p.304);</item>
+    /// <item>Weapon Specialization and Greater Weapon Focus: a weapon it has Weapon Focus with (PHB p.95, p.102);</item>
+    /// <item>Greater Weapon Specialization: a weapon it has Greater Weapon Focus and Weapon Specialization with (PHB p.95).</item>
+    /// </list>
+    /// A weapon the feat already names, on the creature or among <paramref name="sessionChoices"/> (feat name to the weapons
+    /// picked for it in this picker session, not yet on the creature), is left out; a session pick of Weapon Focus counts as
+    /// the creature's for the feats that need it. Grapple and ray are not offered (CHR-174).
+    /// </summary>
+    public static List<string> GetWeaponChoiceOptions(CharacterStats stats, string featName,
+        IDictionary<string, List<string>> sessionChoices = null)
     {
-        if (stats == null || stats.WeaponFocusWeapons == null || stats.WeaponFocusWeapons.Count == 0)
-            return false;
-        if (string.IsNullOrWhiteSpace(weaponName))
-            return false;
+        var options = new List<string>();
+        if (stats == null || string.IsNullOrEmpty(featName))
+            return options;
 
-        string weapon = weaponName.Trim();
-        string normalizedWeapon = NormalizeWeaponName(weapon);
-
-        for (int i = 0; i < stats.WeaponFocusWeapons.Count; i++)
+        System.Func<string, List<string>> held = name =>
         {
-            string choice = stats.WeaponFocusWeapons[i];
-            if (string.IsNullOrWhiteSpace(choice)) continue;
+            var list = stats.HasFeat(name) ? GetWeaponChoices(stats, name) : new List<string>();
+            if (sessionChoices != null && sessionChoices.TryGetValue(name, out List<string> picked) && picked != null)
+                list.AddRange(picked);
+            return list;
+        };
+        System.Func<List<string>, string, bool> names = (list, weapon) => list.Exists(w => WeaponNamesMatch(w, weapon));
 
-            choice = choice.Trim();
-
-            // Exact match (case-insensitive)
-            if (string.Equals(choice, weapon, System.StringComparison.OrdinalIgnoreCase))
-                return true;
-
-            // Normalized match: handles composite variants, enhancement notation
-            string normalizedChoice = NormalizeWeaponName(choice);
-            if (string.Equals(normalizedChoice, normalizedWeapon, System.StringComparison.OrdinalIgnoreCase))
-                return true;
+        var candidates = new List<string>();
+        switch (featName)
+        {
+            case "Weapon Focus":
+            case "Improved Critical":
+                candidates.Add("Unarmed Strike");
+                foreach (NaturalAttackDefinition natural in stats.GetValidNaturalAttacks())
+                {
+                    if (natural != null && !string.IsNullOrWhiteSpace(natural.Name))
+                        candidates.Add(natural.Name.Trim());
+                }
+                ItemDatabase.Init();
+                foreach (ItemData item in ItemDatabase.AllItems)
+                {
+                    if (item != null && item.Type == ItemType.Weapon && stats.IsProficientWithWeapon(item))
+                        candidates.Add(item.Name);
+                }
+                break;
+            case "Weapon Specialization":
+            case "Greater Weapon Focus":
+                candidates.AddRange(held("Weapon Focus"));
+                break;
+            case "Greater Weapon Specialization":
+            {
+                List<string> gwf = held("Greater Weapon Focus");
+                List<string> ws = held("Weapon Specialization");
+                foreach (string w in gwf)
+                {
+                    if (names(ws, w))
+                        candidates.Add(w);
+                }
+                break;
+            }
+            default:
+                return options;
         }
 
-        return false;
+        List<string> taken = held(featName);
+        foreach (string candidate in candidates)
+        {
+            if (string.IsNullOrWhiteSpace(candidate) || names(taken, candidate) || names(options, candidate))
+                continue;
+            options.Add(candidate);
+        }
+
+        options.Sort((a, b) =>
+        {
+            if (a == "Unarmed Strike") return -1;
+            if (b == "Unarmed Strike") return 1;
+            return string.Compare(a, b, System.StringComparison.OrdinalIgnoreCase);
+        });
+        return options;
+    }
+
+    /// <summary>Spell Focus and Greater Spell Focus name a school of magic per taking (PHB p.94, p.100).</summary>
+    public static bool IsSchoolChoiceFeat(string featName)
+        => featName == "Spell Focus" || featName == "Greater Spell Focus";
+
+    /// <summary>
+    /// Whether the feat names a choice at each taking, so the creation and level-up picker asks for it: a weapon
+    /// (<see cref="WeaponChoiceFeats"/>), a skill (Skill Focus, PHB p.100) or a school (<see cref="IsSchoolChoiceFeat"/>).
+    /// The picker's output ("Spell Focus (Evocation)") is the stat-block form an NPC entry uses, so PCs and NPCs feed the
+    /// same <see cref="CharacterStats.AddFeat"/> and the same rules (combat basics step 4, CHR-008).
+    /// </summary>
+    public static bool RequiresFeatChoice(FeatDefinition feat)
+        => feat != null
+           && ((feat.Benefit != null && (feat.Benefit.RequiresWeaponChoice || feat.Benefit.RequiresSkillChoice))
+               || IsSchoolChoiceFeat(feat.FeatName));
+
+    /// <summary>
+    /// The choices a creature may name when it takes <paramref name="featName"/>, for the picker
+    /// (<see cref="RequiresFeatChoice"/>): the weapon feats' lists (<see cref="GetWeaponChoiceOptions"/>); Skill Focus, any
+    /// skill (PHB p.100); Spell Focus, any school of magic, universal excepted (universal spells belong to no school, PHB
+    /// p.172); Greater Spell Focus, a school it has Spell Focus in (PHB p.94). A choice the feat already names, on the
+    /// creature or among <paramref name="sessionChoices"/>, is left out; a session pick of Spell Focus counts for Greater
+    /// Spell Focus. Empty for a feat that names no choice.
+    /// </summary>
+    public static List<string> GetFeatChoiceOptions(CharacterStats stats, string featName,
+        IDictionary<string, List<string>> sessionChoices = null)
+    {
+        if (System.Array.IndexOf(WeaponChoiceFeats, featName) >= 0)
+            return GetWeaponChoiceOptions(stats, featName, sessionChoices);
+
+        var options = new List<string>();
+        if (stats == null || string.IsNullOrEmpty(featName))
+            return options;
+
+        System.Func<string, List<string>> held = name =>
+        {
+            var list = stats.HasFeat(name) ? stats.GetFeatParameters(name) : new List<string>();
+            string chosen = name == "Skill Focus" ? stats.SkillFocusChoice
+                : name == "Spell Focus" ? stats.SpellFocusSchool
+                : name == "Greater Spell Focus" ? stats.GreaterSpellFocusSchool : null;
+            if (stats.HasFeat(name) && !string.IsNullOrWhiteSpace(chosen))
+                list.Add(chosen);
+            if (sessionChoices != null && sessionChoices.TryGetValue(name, out List<string> picked) && picked != null)
+                list.AddRange(picked);
+            return list;
+        };
+
+        var candidates = new List<string>();
+        switch (featName)
+        {
+            case "Skill Focus":
+                foreach (var skill in ClassSkillDefinitions.AllSkills)
+                    candidates.Add(skill.name);
+                break;
+            case "Spell Focus":
+                foreach (SpellSchool school in System.Enum.GetValues(typeof(SpellSchool)))
+                {
+                    if (school != SpellSchool.None && school != SpellSchool.Universal)
+                        candidates.Add(school.ToString());
+                }
+                break;
+            case "Greater Spell Focus":
+                foreach (string school in held("Spell Focus"))
+                {
+                    SpellSchool parsed = SpellSchoolUtils.Parse(school);
+                    if (parsed != SpellSchool.None && parsed != SpellSchool.Universal)
+                        candidates.Add(parsed.ToString());
+                }
+                break;
+            default:
+                return options;
+        }
+
+        List<string> taken = held(featName);
+        bool isSchool = IsSchoolChoiceFeat(featName);
+        System.Func<string, string, bool> same = (a, b) => isSchool
+            ? SameSpellSchool(a, b)
+            : string.Equals(a?.Trim(), b?.Trim(), System.StringComparison.OrdinalIgnoreCase);
+        foreach (string candidate in candidates)
+        {
+            if (taken.Exists(t => same(t, candidate)) || options.Exists(o => same(o, candidate)))
+                continue;
+            options.Add(candidate);
+        }
+        options.Sort(System.StringComparer.OrdinalIgnoreCase);
+        return options;
+    }
+
+    /// <summary>
+    /// Whether a feat's weapon <paramref name="choice"/> names the weapon <paramref name="weaponName"/>, case-insensitive:
+    /// after stripping enhancement notation ("+1 Longsword"), a composite rating ("Composite Longbow (+2)"), a "Masterwork "
+    /// prefix and an id's underscores ("dwarven_waraxe"); a natural attack's own parenthetical ("Bite (lion)") and a plural
+    /// ("Claws", "Tentacles") still match. A longbow and a composite longbow stay different weapons (PHB p.116 Table 7-5).
+    /// Delegated RAW reading 2026-12-19 (docs/systems/RULES_COVERAGE.md 4.1): the books do not say how a name is matched.
+    /// </summary>
+    public static bool WeaponNamesMatch(string choice, string weaponName)
+    {
+        string a = NormalizeWeaponName(choice);
+        string b = NormalizeWeaponName(weaponName);
+        if (a.Length == 0 || b.Length == 0)
+            return false;
+        if (string.Equals(a, b, System.StringComparison.OrdinalIgnoreCase))
+            return true;
+
+        string bBase = StripTrailingParenthetical(b);
+        if (!string.Equals(bBase, b, System.StringComparison.Ordinal) && string.Equals(a, bBase, System.StringComparison.OrdinalIgnoreCase))
+            return true;
+
+        return string.Equals(a + "s", bBase, System.StringComparison.OrdinalIgnoreCase)
+            || string.Equals(a, bBase + "s", System.StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>
     /// Normalize a weapon name for matching purposes.
     /// Strips enhancement notation like "+1 Longsword" → "Longsword",
     /// composite rating like "Composite Longbow (+2)" → "Composite Longbow",
-    /// and "Unarmed Strike" for natural weapon matching.
+    /// a "Masterwork " prefix, and an item id's underscores.
     /// </summary>
     private static string NormalizeWeaponName(string name)
     {
@@ -214,41 +436,47 @@ public static class FeatManager
             return "";
 
         // Strip leading enhancement bonus: "+1 Longsword" → "Longsword"
-        string result = ItemData.StripEnhancementNotation(name).Trim();
+        string result = ItemData.StripEnhancementNotation(name).Trim().Replace('_', ' ');
 
         // Strip trailing composite rating: "Composite Longbow (+2)" → "Composite Longbow"
         int parenIdx = result.IndexOf(" (+");
         if (parenIdx > 0)
             result = result.Substring(0, parenIdx).Trim();
 
+        if (result.StartsWith("Masterwork ", System.StringComparison.OrdinalIgnoreCase))
+            result = result.Substring("Masterwork ".Length).Trim();
+
         return result;
     }
 
+    private static string StripTrailingParenthetical(string name)
+    {
+        int open = name.LastIndexOf(" (", System.StringComparison.Ordinal);
+        return open > 0 && name.EndsWith(")", System.StringComparison.Ordinal) ? name.Substring(0, open).Trim() : name;
+    }
+
     /// <summary>
-    /// Get Weapon Focus attack bonus for a specific weapon item.
+    /// Get Weapon Focus attack bonus for a specific weapon item (null: an unarmed strike).
     /// This is the preferred overload when you have the actual weapon ItemData.
     /// </summary>
     public static int GetWeaponFocusBonus(CharacterStats stats, ItemData weapon)
     {
-        if (weapon == null)
-        {
-            // Unarmed: check if WeaponFocusChoice is "Unarmed Strike"
-            return GetWeaponFocusBonus(stats, "Unarmed Strike");
-        }
-        return GetWeaponFocusBonus(stats, weapon.Name);
+        int bonus = GetWeaponFocusBonus(stats, WeaponChoiceName(weapon));
+        if (bonus == 0 && weapon != null && !string.IsNullOrEmpty(weapon.Id))
+            bonus = GetWeaponFocusBonus(stats, weapon.Id);
+        return bonus;
     }
 
     /// <summary>
-    /// Get Weapon Specialization damage bonus for a specific weapon item.
+    /// Get Weapon Specialization damage bonus for a specific weapon item (null: an unarmed strike).
     /// This is the preferred overload when you have the actual weapon ItemData.
     /// </summary>
     public static int GetWeaponSpecializationBonus(CharacterStats stats, ItemData weapon)
     {
-        if (weapon == null)
-        {
-            return GetWeaponSpecializationBonus(stats, "Unarmed Strike");
-        }
-        return GetWeaponSpecializationBonus(stats, weapon.Name);
+        int bonus = GetWeaponSpecializationBonus(stats, WeaponChoiceName(weapon));
+        if (bonus == 0 && weapon != null && !string.IsNullOrEmpty(weapon.Id))
+            bonus = GetWeaponSpecializationBonus(stats, weapon.Id);
+        return bonus;
     }
 
     /// <summary>
@@ -326,19 +554,34 @@ public static class FeatManager
     // ========================================================================
 
     /// <summary>
-    /// Get the adjusted critical threat range minimum for a weapon.
-    /// Improved Critical doubles the threat range.
-    /// E.g., 19-20 becomes 17-20; 20 becomes 19-20.
+    /// The threat range of an attack with <paramref name="weaponName"/> after Improved Critical (PHB p.95; combat basics
+    /// step 4, CMB-010): the feat applies only with the weapon it names, and doubles that weapon's base threat range
+    /// (19-20 becomes 17-20; 20 becomes 19-20). It does not stack with any other effect that expands the threat range
+    /// (keen, Keen Edge): <paramref name="threatMin"/> is the range with those effects, <paramref name="unexpandedThreatMin"/>
+    /// the weapon's own range before them (0: the same as <paramref name="threatMin"/>), and the wider of the two ranges
+    /// wins, so a keen longsword with Improved Critical stays 17-20 (delegated RAW reading 2026-12-19, RULES_COVERAGE 4.1).
     /// </summary>
-    public static int GetAdjustedCritThreatMin(CharacterStats stats, int baseThreatMin)
+    public static int GetAdjustedCritThreatMin(CharacterStats stats, int threatMin, string weaponName, int unexpandedThreatMin = 0)
     {
-        if (!stats.HasFeat("Improved Critical")) return baseThreatMin;
+        if (!HasWeaponFeatFor(stats, "Improved Critical", weaponName))
+            return threatMin;
 
-        // Double the threat range
-        int threatRange = 21 - baseThreatMin; // e.g., 19-20 = 2, 20 = 1
-        int doubledRange = threatRange * 2;
-        int newMin = 21 - doubledRange;
-        return Mathf.Max(2, newMin); // Can't go below 2
+        int baseMin = unexpandedThreatMin > 0 ? unexpandedThreatMin : threatMin;
+        return Mathf.Min(threatMin, DoubleThreatRange(baseMin));
+    }
+
+    /// <summary>The threat minimum of a doubled threat range: 21 - 2 x (21 - min), never below 2 (PHB p.95, p.224).</summary>
+    public static int DoubleThreatRange(int threatMin)
+    {
+        int threatRange = 21 - Mathf.Clamp(threatMin, 2, 20); // e.g., 19-20 = 2, 20 = 1
+        return Mathf.Max(2, 21 - threatRange * 2);
+    }
+
+    /// <summary>The threat minimum before a doubling: undoes <see cref="DoubleThreatRange"/> (a keen weapon's own range).</summary>
+    public static int HalveThreatRange(int threatMin)
+    {
+        int threatRange = 21 - Mathf.Clamp(threatMin, 2, 20);
+        return 21 - Mathf.Max(1, threatRange / 2);
     }
 
     // ========================================================================
@@ -384,12 +627,20 @@ public static class FeatManager
             }
         }
 
-        // Skill Focus: +3 to chosen skill (stored as "Skill Focus" in feats, choice tracked separately)
-        if (stats.HasFeat("Skill Focus") && stats.SkillFocusChoice != null)
+        // Skill Focus: +3 to each skill it was taken for (PHB p.100): the instances' skills ("Skill Focus (Hide)",
+        // CHR-008) and the creation choice SkillFocusChoice, each once.
+        if (stats.HasFeat("Skill Focus"))
         {
-            if (!bonuses.ContainsKey(stats.SkillFocusChoice))
-                bonuses[stats.SkillFocusChoice] = 0;
-            bonuses[stats.SkillFocusChoice] += 3;
+            List<string> skills = stats.GetFeatParameters("Skill Focus");
+            if (!string.IsNullOrWhiteSpace(stats.SkillFocusChoice)
+                && !skills.Exists(s => string.Equals(s, stats.SkillFocusChoice, System.StringComparison.OrdinalIgnoreCase)))
+                skills.Add(stats.SkillFocusChoice);
+            foreach (string skill in skills)
+            {
+                if (!bonuses.ContainsKey(skill))
+                    bonuses[skill] = 0;
+                bonuses[skill] += 3;
+            }
         }
 
         return bonuses;
@@ -466,13 +717,32 @@ public static class FeatManager
             return 0;
 
         int bonus = 0;
-        if (stats.HasFeat("Spell Focus") && SameSpellSchool(stats.SpellFocusSchool, spellSchool))
+        if (HasSpellFocusFor(stats, "Spell Focus", stats.SpellFocusSchool, spellSchool))
             bonus += 1;
 
-        if (stats.HasFeat("Greater Spell Focus") && SameSpellSchool(stats.GreaterSpellFocusSchool, spellSchool))
+        if (HasSpellFocusFor(stats, "Greater Spell Focus", stats.GreaterSpellFocusSchool, spellSchool))
             bonus += 1;
 
         return bonus;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="featName"/> names <paramref name="spellSchool"/>: the creation choice
+    /// <paramref name="chosenSchool"/> or a school an instance names ("Spell Focus (Evocation)", CHR-008). Each taking of
+    /// the feat names one school (PHB p.94, p.100).
+    /// </summary>
+    private static bool HasSpellFocusFor(CharacterStats stats, string featName, string chosenSchool, string spellSchool)
+    {
+        if (!stats.HasFeat(featName))
+            return false;
+        if (SameSpellSchool(chosenSchool, spellSchool))
+            return true;
+        foreach (string school in stats.GetFeatParameters(featName))
+        {
+            if (SameSpellSchool(school, spellSchool))
+                return true;
+        }
+        return false;
     }
 
     private static bool SameSpellSchool(string chosenSchool, string spellSchool)
@@ -931,12 +1201,12 @@ public static class FeatManager
 
     /// <summary>
     /// Get the bonus turning attempts from Extra Turning feat.
-    /// Each instance of the feat grants +4 attempts per day.
+    /// Each time the feat is taken it grants +4 attempts per day (PHB p.94; CharacterStats.GetFeatCount, CHR-008).
     /// </summary>
     public static int GetExtraTurningUses(CharacterStats stats)
     {
         if (!HasExtraTurning(stats)) return 0;
-        return 4; // +4 per feat instance
+        return 4 * Mathf.Max(1, stats.GetFeatCount("Extra Turning"));
     }
 
     // ── IMPROVED TURNING (D&D 3.5 PHB p.96) ──
@@ -1013,18 +1283,22 @@ public static class FeatManager
     {
         var lines = new List<string>();
 
-        // Attack bonuses — show each Weapon Focus weapon separately
-        if (stats.WeaponFocusWeapons != null && stats.WeaponFocusWeapons.Count > 0)
+        // Attack bonuses: each weapon-choice feat with the weapon it names (CHR-008)
+        foreach (string wfWeapon in GetWeaponChoices(stats, "Weapon Focus"))
         {
-            foreach (string wfWeapon in stats.WeaponFocusWeapons)
-            {
-                if (string.IsNullOrWhiteSpace(wfWeapon)) continue;
-                int wfBonus = GetWeaponFocusBonus(stats, wfWeapon);
-                if (wfBonus > 0) lines.Add($"Weapon Focus ({wfWeapon}): +{wfBonus} attack");
-
-                int wsBonus = GetWeaponSpecializationBonus(stats, wfWeapon);
-                if (wsBonus > 0) lines.Add($"Weapon Spec ({wfWeapon}): +{wsBonus} damage");
-            }
+            int wfBonus = GetWeaponFocusBonus(stats, wfWeapon);
+            if (wfBonus > 0) lines.Add($"Weapon Focus ({wfWeapon}): +{wfBonus} attack");
+        }
+        var specWeapons = new List<string>(GetWeaponChoices(stats, "Weapon Specialization"));
+        foreach (string gws in GetWeaponChoices(stats, "Greater Weapon Specialization"))
+        {
+            if (!specWeapons.Exists(w => WeaponNamesMatch(w, gws)))
+                specWeapons.Add(gws);
+        }
+        foreach (string wsWeapon in specWeapons)
+        {
+            int wsBonus = GetWeaponSpecializationBonus(stats, wsWeapon);
+            if (wsBonus > 0) lines.Add($"Weapon Spec ({wsWeapon}): +{wsBonus} damage");
         }
 
         if (stats.HasFeat("Weapon Finesse")) lines.Add("Weapon Finesse: DEX to attack");
@@ -1056,9 +1330,10 @@ public static class FeatManager
         if (stats.HasFeat("Combat Expertise")) lines.Add("Combat Expertise: Trade attack for AC");
         if (stats.HasFeat("Combat Reflexes")) lines.Add($"Combat Reflexes: {GetMaxAoOPerRound(stats)} AoO/round");
         if (stats.HasFeat("Blind-Fight")) lines.Add("Blind-Fight: Reroll concealment miss");
-        if (stats.HasFeat("Improved Critical")) lines.Add("Improved Critical: Double threat range");
-        if (stats.HasFeat("Spell Focus")) lines.Add($"Spell Focus ({stats.SpellFocusSchool}): +1 DC");
-        if (stats.HasFeat("Greater Spell Focus")) lines.Add($"Greater Spell Focus ({stats.GreaterSpellFocusSchool}): +1 DC");
+        foreach (string icWeapon in GetWeaponChoices(stats, "Improved Critical"))
+            lines.Add($"Improved Critical ({icWeapon}): Double threat range");
+        if (stats.HasFeat("Spell Focus")) lines.Add($"Spell Focus ({DescribeSchools(stats, "Spell Focus", stats.SpellFocusSchool)}): +1 DC");
+        if (stats.HasFeat("Greater Spell Focus")) lines.Add($"Greater Spell Focus ({DescribeSchools(stats, "Greater Spell Focus", stats.GreaterSpellFocusSchool)}): +1 DC");
         if (stats.HasFeat("Spell Penetration")) lines.Add("Spell Penetration: +2 vs SR");
         if (stats.HasFeat("Greater Spell Penetration")) lines.Add("Greater Spell Penetration: +2 vs SR");
         if (stats.HasFeat("Mobility")) lines.Add("Mobility: +4 dodge AC vs movement AoO");
@@ -1102,6 +1377,15 @@ public static class FeatManager
         }
 
         return string.Join("\n", lines);
+    }
+
+    /// <summary>The schools a Spell Focus names for the summary: the creation choice and every instance's school.</summary>
+    private static string DescribeSchools(CharacterStats stats, string featName, string chosenSchool)
+    {
+        var schools = stats.GetFeatParameters(featName);
+        if (!string.IsNullOrWhiteSpace(chosenSchool) && !schools.Exists(s => SameSpellSchool(s, chosenSchool)))
+            schools.Insert(0, chosenSchool);
+        return string.Join(", ", schools);
     }
 
     /// <summary>

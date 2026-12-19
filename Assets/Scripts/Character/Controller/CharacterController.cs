@@ -6581,15 +6581,25 @@ public class CharacterController : MonoBehaviour
     /// so off-hand and override weapons use their own crit. Unarmed and natural attacks are 20/x2.
     /// </summary>
     private static void ResolveWeaponCritProfile(ItemData weapon, out int baseThreatMin, out int critMultiplier)
+        => ResolveWeaponCritProfile(weapon, out baseThreatMin, out critMultiplier, out _);
+
+    /// <summary>
+    /// <see cref="ResolveWeaponCritProfile(ItemData, out int, out int)"/>, plus the weapon's own threat minimum before keen
+    /// (folded into CritThreatMin when the item is built, EnchantmentFactory) and Keen Edge (a spell effect's
+    /// CritThreatRangeModifier): Improved Critical doubles that range and does not stack with them (PHB p.95, CMB-010).
+    /// </summary>
+    private static void ResolveWeaponCritProfile(ItemData weapon, out int baseThreatMin, out int critMultiplier, out int unexpandedThreatMin)
     {
         if (weapon == null)
         {
             baseThreatMin = 20;
             critMultiplier = 2;
+            unexpandedThreatMin = 20;
             return;
         }
 
         int threatMin = weapon.CritThreatMin > 0 ? weapon.CritThreatMin : 20;
+        unexpandedThreatMin = weapon.HasEnchantment(EnchantmentType.Keen) ? FeatManager.HalveThreatRange(threatMin) : Mathf.Clamp(threatMin, 2, 20);
         if (weapon.ActiveSpellEffects != null)
         {
             foreach (var eff in weapon.ActiveSpellEffects)
@@ -6626,9 +6636,12 @@ public class CharacterController : MonoBehaviour
     /// <param name="isTwoHanded">A two-handed weapon (Power Attack doubles damage); a one-handed melee weapon held with the
     /// off hand empty counts as two hands here too (<see cref="HoldsOneHandedWeaponInTwoHands"/>, R6).</param>
     /// <param name="rapidShotEnabled">Full attack with the Rapid Shot toggle on.</param>
+    /// <param name="naturalAttack">The natural attack made with no weapon, whose name the weapon-choice feats read (Weapon
+    /// Focus (bite); combat basics step 4, CHR-008); null for a weapon or an unarmed strike. The natural sequence of a full
+    /// attack sets each attack's terms with <see cref="WithNaturalAttackWeaponFeats"/>.</param>
     public AttackBonusBreakdown BuildAttackBonus(CharacterController target, ItemData weapon, bool isRanged,
         RangeInfo rangeInfo, bool isFlanking, int flankingBonus, int baseAttackBonus,
-        bool isTwoHanded, bool rapidShotEnabled = false)
+        bool isTwoHanded, bool rapidShotEnabled = false, NaturalAttackDefinition naturalAttack = null)
     {
         bool isMelee = !isRanged;
         bool hasRangeInfo = rangeInfo != null && !rangeInfo.IsMelee;
@@ -6636,11 +6649,12 @@ public class CharacterController : MonoBehaviour
         // HoldsOneHandedWeaponInTwoHands), so Power Attack doubles (PHB p.98; CHR-127).
         bool twoHands = isTwoHanded || (isMelee && HoldsOneHandedWeaponInTwoHands(weapon));
 
-        ResolveWeaponCritProfile(weapon, out int baseThreatMin, out int critMultiplier);
+        ResolveWeaponCritProfile(weapon, out int baseThreatMin, out int critMultiplier, out int unexpandedThreatMin);
         AttackCalculator.FeatModifiers feats = AttackCalculator.CalculateAllFeatModifiers(
             Stats, weapon, isRanged, isMelee, twoHands, PowerAttackValue,
             rangeInfo != null ? rangeInfo.DistanceFeet : 0, hasRangeInfo,
-            WeaponDisablesStrengthDamageBonuses(weapon), baseThreatMin, rapidShotEnabled);
+            WeaponDisablesStrengthDamageBonuses(weapon), baseThreatMin, rapidShotEnabled,
+            weapon == null ? naturalAttack : null, unexpandedThreatMin);
 
         var b = new AttackBonusBreakdown
         {
@@ -6760,6 +6774,23 @@ public class CharacterController : MonoBehaviour
         return d;
     }
 
+    /// <summary>
+    /// <paramref name="bonus"/> with the weapon-choice feat terms of the natural attack <paramref name="natural"/> (combat
+    /// basics step 4, CHR-008): Weapon Focus, Weapon Specialization and Improved Critical by its name (a wolf's Weapon
+    /// Focus (bite), MM p.283; PHB p.102, p.95) in place of the unarmed strike's. Each natural attack of a full attack calls
+    /// it, as the attack's terms are built once for the sequence.
+    /// </summary>
+    private AttackBonusBreakdown WithNaturalAttackWeaponFeats(AttackBonusBreakdown bonus, NaturalAttackDefinition natural)
+    {
+        if (natural == null || Stats == null)
+            return bonus;
+        AttackCalculator.FeatModifiers feats = bonus.Feats;
+        AttackCalculator.ApplyWeaponChoiceFeats(ref feats, Stats, null, natural, 20);
+        bonus.Feats = feats;
+        bonus.CritThreatMin = feats.CritThreatMin;
+        return bonus;
+    }
+
     // A Strength penalty applies in full, never halved or multiplied (owner interpretation 2026-10-11, CMB-161), so with
     // a penalty a sole or secondary natural attack's share reads plain "STR".
     private static string DescribeNaturalAttackStrength(DamageBonusSource source, int strMod)
@@ -6787,6 +6818,19 @@ public class CharacterController : MonoBehaviour
     }
 
     /// <summary>
+    /// <see cref="DamageOnlyFeatModifiers(ItemData)"/> for a natural attack: Weapon Specialization with that natural weapon
+    /// (PHB p.102; "Weapon Specialization (bite)", combat basics step 4, CHR-008), as its attacks add it
+    /// (<see cref="AttackCalculator.ApplyWeaponChoiceFeats"/>).
+    /// </summary>
+    private AttackCalculator.FeatModifiers NaturalDamageOnlyFeatModifiers(NaturalAttackDefinition natural)
+    {
+        return new AttackCalculator.FeatModifiers
+        {
+            WeaponSpecDamageBonus = Stats != null && natural != null ? FeatManager.GetWeaponSpecializationBonus(Stats, natural.Name) : 0
+        };
+    }
+
+    /// <summary>
     /// The damage of one weapon attack on an unattended object that needs no attack roll, a Wall of Ice square
     /// (GameManager.ActionCore_AttackWall, batch 13 step 13): the dice of <paramref name="weapon"/> (scaled for size), else
     /// of the primary natural attack (MM p.312: its own Strength share), else of the unarmed strike, plus the shared damage
@@ -6809,7 +6853,7 @@ public class CharacterController : MonoBehaviour
         {
             Stats.GetScaledNaturalAttackDamage(natural, out count, out sides);
             // NaturalAttackDefinition.BonusDamage is not a damage term on any attack path (CRE-061).
-            terms = BuildWeaponDamageBonus(null, false, false, default(AttackCalculator.FeatModifiers), naturalAttack: natural);
+            terms = BuildWeaponDamageBonus(null, false, false, NaturalDamageOnlyFeatModifiers(natural), naturalAttack: natural);
             label = natural.Name;
         }
         else
@@ -7030,9 +7074,15 @@ public class CharacterController : MonoBehaviour
 
         // Shared per-attack modifier (CMB-043): the same terms FullAttack and FlurryOfBlows add (the off-hand step is an Attack too). A declared
         // Rapid Shot puts its -2 on every ranged attack of the round, each step of the shared sequence included (PHB p.99, D9).
+        // A creature with no weapon attacks with its primary natural attack (its on-hit riders, and the weapon-choice feats
+        // that name it: Weapon Focus (bite), combat basics step 4, CHR-008).
+        NaturalAttackDefinition naturalAttackForOnHit = null;
+        if (!unarmedStrike && ShouldUseInnateNaturalAttackProfile(equippedWeapon))
+            naturalAttackForOnHit = Stats.GetPrimaryNaturalAttack();
+
         AttackBonusBreakdown atkBonus = BuildAttackBonus(target, equippedWeapon, isRanged, rangeInfo,
             isFlanking, flankingBonus, baseAttackBonusOverride ?? Stats.BaseAttackBonus,
-            IsWeaponTwoHanded(equippedWeapon), IsRapidShotDeclared);
+            IsWeaponTwoHanded(equippedWeapon), IsRapidShotDeclared, naturalAttackForOnHit);
         // Caller-supplied penalty (two-weapon off-hand, Manyshot, Mobility AoO); shown as the dual-wield entry below.
         atkBonus.SequenceModifier = additionalAttackModifier;
         atkBonus.SituationalBonus = situationalAttackBonus;
@@ -7073,10 +7123,6 @@ public class CharacterController : MonoBehaviour
             damageCount = 1;
             bonusDamage = 1;
         }
-
-        NaturalAttackDefinition naturalAttackForOnHit = null;
-        if (!unarmedStrike && ShouldUseInnateNaturalAttackProfile(equippedWeapon))
-            naturalAttackForOnHit = Stats.GetPrimaryNaturalAttack();
 
         // Shared damage modifier (CMB-003): half Strength in the off hand (CMB-008), the natural attack's own share.
         // A weapon override that is the off-hand weapon (an AoO with the off-hand melee weapon while the main hand holds
@@ -7284,7 +7330,8 @@ public class CharacterController : MonoBehaviour
                 bool isHasteExtraAttack = naturalSteps[stepIndex].haste;
 
                 // Every natural attack is at full BAB; secondary attacks take -5, or -2 with Multiattack (MM p.312, p.304).
-                AttackBonusBreakdown atkBonus = sequenceBonus;
+                // The weapon-choice feats that name this natural weapon (combat basics step 4, CHR-008).
+                AttackBonusBreakdown atkBonus = WithNaturalAttackWeaponFeats(sequenceBonus, naturalAttack);
                 atkBonus.BaseAttackBonus = Stats.BaseAttackBonus;
                 atkBonus.SequenceModifier = Stats.GetNaturalAttackSequencePenalty(naturalAttack);
                 atkBonus.SequenceLabel = "secondary natural attack";
@@ -16123,7 +16170,7 @@ public class CharacterController : MonoBehaviour
         // penalty for damage (PHB p.98) and a coup de grace makes no attack roll (PHB p.153), so Power Attack adds
         // nothing to it (owner interpretation 2026-10-11, CMB-160).
         NaturalAttackDefinition cdgNatural = ShouldUseInnateNaturalAttackProfile(weapon) ? Stats.GetPrimaryNaturalAttack() : null;
-        AttackCalculator.FeatModifiers cdgFeats = cdgNatural != null ? default(AttackCalculator.FeatModifiers) : DamageOnlyFeatModifiers(weapon);
+        AttackCalculator.FeatModifiers cdgFeats = cdgNatural != null ? NaturalDamageOnlyFeatModifiers(cdgNatural) : DamageOnlyFeatModifiers(weapon);
         // Point Blank Shot adds +1 to the damage of a ranged weapon within 30 ft. (PHB p.98); an adjacent shot is one
         // (delegated RAW reading 2026-12-19, CMB-249).
         if (cdgRanged)
