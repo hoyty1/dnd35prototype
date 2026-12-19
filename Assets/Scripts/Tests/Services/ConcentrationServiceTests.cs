@@ -221,7 +221,8 @@ public static class ConcentrationServiceTests
 
     private static CharacterController CreateController(CharacterStats stats, CharacterTeam team, Vector2Int gridPos)
     {
-        // No InventoryComponent: an unequipped character threatens unarmed (CharacterEquipment.HasMeleeWeaponEquipped).
+        // No InventoryComponent: an unequipped character is not armed and threatens nothing (PHB p.139; combat basics step 8,
+        // CMB-268), so a threatening guard is armed with TestHelpers.Arm.
         GameObject go = new GameObject($"ConcentrationTest_{stats.CharacterName}");
         CharacterController controller = go.AddComponent<CharacterController>();
         controller.Stats = stats;
@@ -312,7 +313,7 @@ public static class ConcentrationServiceTests
         {
             strong = CreateController(BuildCasterStats("Archmage", "Wizard", 20, 30), CharacterTeam.Enemy, new Vector2Int(1, 1));
             weak = CreateController(BuildCasterStats("Apprentice", "Wizard", 1, 3), CharacterTeam.Enemy, new Vector2Int(1, 2));
-            guard = CreateController(BuildCasterStats("Guard", "Fighter", 4, 14), CharacterTeam.Player, new Vector2Int(2, 1));
+            guard = Tests.Utilities.TestHelpers.Arm(CreateController(BuildCasterStats("Guard", "Fighter", 4, 14), CharacterTeam.Player, new Vector2Int(2, 1)));
             SpellData spell = BuildTestSpell(4, SpellEffectType.Damage);
             var threats = new List<CharacterController> { guard };
 
@@ -677,7 +678,7 @@ public static class ConcentrationServiceTests
             CharacterStats casterStats = BuildCasterStats("Large Caster", "Wizard", 5, 14);
             casterStats.SetBaseSizeCategory(SizeCategory.Large);
             ogreMage = CreateController(casterStats, CharacterTeam.Enemy, new Vector2Int(2, 2));
-            guard = CreateController(BuildCasterStats("Guard", "Fighter", 4, 14), CharacterTeam.Player, new Vector2Int(4, 3));
+            guard = Tests.Utilities.TestHelpers.Arm(CreateController(BuildCasterStats("Guard", "Fighter", 4, 14), CharacterTeam.Player, new Vector2Int(4, 3)));
             gm.NPCs.Add(ogreMage);
             gm.PCs.Add(guard);
 

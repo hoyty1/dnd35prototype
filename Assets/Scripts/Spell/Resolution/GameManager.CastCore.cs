@@ -421,7 +421,8 @@ public partial class GameManager
         {
             // The delivery's own cost (batch 12 step 18, SPL-156): an attack for a foe after the casting round, a standard
             // action for a friend (HeldChargeDeliveryRules).
-            string deliveryRefusal = HeldChargeDeliveryRules.Refusal(caster, target, req.DeliveryStepCommitted);
+            // An attack of opportunity's touch (DeliveryAsAoO, combat basics step 8) is paid by the attack of opportunity.
+            string deliveryRefusal = req.DeliveryAsAoO ? null : HeldChargeDeliveryRules.Refusal(caster, target, req.DeliveryStepCommitted);
             return deliveryRefusal == null ? null : new CastOutcome(CastOutcomeKind.Refused, CastStage.Legality, deliveryRefusal);
         }
         if (kind == CastSourceKind.TestPanel
@@ -1092,7 +1093,12 @@ public partial class GameManager
             HeldChargeDeliveryCost deliveryCost = HeldChargeDeliveryRules.CostFor(caster, target);
             bool paid = true;
             string costTrace;
-            switch (deliveryCost)
+            if (req.DeliveryAsAoO)
+            {
+                // An attack of opportunity's touch (combat basics step 8, CMB-194): the attack of opportunity paid it.
+                costTrace = "held-charge-delivery-aoo";
+            }
+            else switch (deliveryCost)
             {
                 case HeldChargeDeliveryCost.None:
                     ctx.SpellComp?.UseCastingRoundTouch();
@@ -1116,7 +1122,7 @@ public partial class GameManager
                 FinishCast(ctx, new CastOutcome(CastOutcomeKind.Refused, CastStage.Cost, "commit-failed"));
                 return;
             }
-            Debug.Log($"[CastCore] {caster.Stats.CharacterName} delivers the held {spell.Name}: {deliveryCost}.");
+            Debug.Log($"[CastCore] {caster.Stats.CharacterName} delivers the held {spell.Name}: {(req.DeliveryAsAoO ? "attack of opportunity" : deliveryCost.ToString())}.");
             CastStageTrace.Mark(caster, spell, CastStageTrace.Cost, costTrace);
         }
         else if (actionCost == CastActionCost.Free)

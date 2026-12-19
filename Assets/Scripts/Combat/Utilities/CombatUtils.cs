@@ -223,7 +223,13 @@ public static class CombatUtils
     {
         flankingPartner = null;
 
-        if (!CanThreatenTargetFromPosition(attacker, attackerPosition, target, attackerArmedByTouch))
+        // The attacker's own side: it is making a melee attack on the target, so it need not threaten in general (PHB p.153:
+        // only the partner must threaten the defender). An attacker with no weapon in hand that the armed test does not arm
+        // (no Improved Unarmed Strike, natural weapon or held charge) attacks with an unarmed strike, which arms it for its
+        // own attack, at its natural reach, as a touch does (delegated RAW reading 2026-12-19, combat basics step 8 review,
+        // RULES_COVERAGE 4.1); a condition that prevents threatening still bars the flank.
+        bool armedByOwnAttack = attackerArmedByTouch || AttacksUnarmedWithoutBeingArmed(attacker);
+        if (!CanThreatenTargetFromPosition(attacker, attackerPosition, target, armedByOwnAttack))
             return false;
 
         if (potentialAllies == null || potentialAllies.Count == 0)
@@ -264,6 +270,15 @@ public static class CombatUtils
 
         return false;
     }
+
+    /// <summary>
+    /// True when <paramref name="attacker"/> holds no weapon in its main hand and is not armed in the PHB p.139 sense
+    /// (CharacterController.IsArmedAgainstUnarmedAttacks), so its melee attack is an unarmed strike: the attacker's side of
+    /// flanking counts it as armed by that attack (<see cref="IsAttackerFlankingFromPosition(CharacterController, Vector2Int, CharacterController, List{CharacterController}, out CharacterController)"/>).
+    /// </summary>
+    private static bool AttacksUnarmedWithoutBeingArmed(CharacterController attacker)
+        => attacker != null && attacker.Stats != null && attacker.GetEquippedMainWeapon() == null
+            && !attacker.IsArmedAgainstUnarmedAttacks();
 
     private static bool SharesAnySquare(List<Vector2Int> a, List<Vector2Int> b)
     {

@@ -1140,12 +1140,15 @@ public partial class GameManager
     private ManeuverAoOOutcome ResolveManeuverInitiationAoOs(
         CharacterController attacker,
         CharacterController target,
-        SpecialAttackType type)
+        SpecialAttackType type,
+        ItemData maneuverWeapon = null)
     {
         if (attacker == null || attacker.Stats == null)
             return ManeuverAoOOutcome.AttackerIncapacitated;
 
-        List<CharacterController> provokers = ThreatSystem.GetManeuverAoOProvokers(attacker, target, type, GetAllCharacters());
+        // The weapon the maneuver is made with (the maneuver core's paid weapon; null for an unarmed or natural trip,
+        // sunder or disarm): an unarmed one provokes as an unarmed attack does (PHB p.139; combat basics step 8, CMB-279).
+        List<CharacterController> provokers = ThreatSystem.GetManeuverAoOProvokers(attacker, target, type, GetAllCharacters(), maneuverWeapon);
         string maneuverLabel = ThreatSystem.GetManeuverAoOLabel(type);
         bool isBullRush = type == SpecialAttackType.BullRushAttack || type == SpecialAttackType.BullRushCharge;
 

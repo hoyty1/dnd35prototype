@@ -1050,6 +1050,77 @@ public partial class GameManager
         return false;
     }
 
+    /// <summary>
+    /// True when <paramref name="caster"/> could deliver its held charge to <paramref name="target"/> as an attack of
+    /// opportunity now (combat basics step 8, CMB-194): it holds the charge of a touch attack spell that harms the target
+    /// (CharacterController.HeldChargeArms: never a cure on a living foe or an inflict on an undead, so no attack of
+    /// opportunity heals a foe) and the delivery's own legality passes (CheckLegality with
+    /// <see cref="SpellCastRequest.DeliveryAsAoO"/>: the target, the touch's reach, line of effect; no side effect).
+    /// ThreatSystem.ExecuteAoO and GetUnarmedAttackAoOProvoker ask it before the attack of opportunity is spent.
+    /// </summary>
+    internal bool CanDeliverHeldChargeAsAoO(CharacterController caster, CharacterController target)
+    {
+        if (caster == null || target == null || caster.Stats == null || target.Stats == null || target.Stats.IsDead)
+            return false;
+        if (!caster.HeldChargeArms() || !caster.HeldChargeArms(target))
+            return false;
+        SpellCastRequest probe = SpellCastRequest.ForAIHeldChargeDelivery(caster, target);
+        if (probe == null)
+            return false;
+        probe.DeliveryAsAoO = true;
+        probe.DeliveryStepCommitted = true;
+        return CheckLegality(probe).Kind != CastOutcomeKind.Refused;
+    }
+
+    /// <summary>
+    /// The attack of opportunity of a creature armed only by a held touch charge (combat basics step 8, CMB-194; PHB
+    /// p.141: touching with the touch spell is an armed attack, a credible threat as if it were a weapon; a delegated RAW
+    /// reading of 2026-12-19, RULES_COVERAGE 4.1: the attack of opportunity is the melee touch that delivers the charge):
+    /// the held charge's delivery request (SpellCastRequest.ForAIHeldChargeDelivery, the AI decider: an attack of
+    /// opportunity cannot wait on a prompt) run through the cast core at once with <see cref="SpellCastRequest.DeliveryAsAoO"/>
+    /// (the spent attack of opportunity pays it) at the full BAB plus <paramref name="attackModifier"/> (Mobility's -4).
+    /// A hit discharges the spell; a missed touch keeps the charge (PHB p.141). Returns the touch as a CombatResult for
+    /// the AoO's callers (its flag, the scenario hook and the log, through <paramref name="onResolved"/>): Hit is the touch
+    /// roll's, the hit points are the target's before and after; null when the delivery was refused (nothing happened).
+    /// The AoO was spent by ThreatSystem.ExecuteAoO before this runs.
+    /// </summary>
+    internal CombatResult DeliverHeldChargeAsAoO(CharacterController caster, CharacterController target, int attackModifier,
+        Action<CombatResult> onResolved)
+    {
+        if (caster == null || target == null || caster.Stats == null || target.Stats == null)
+            return null;
+        SpellCastRequest delivery = SpellCastRequest.ForAIHeldChargeDelivery(caster, target);
+        if (delivery == null)
+            return null;
+        delivery.DeliveryAsAoO = true;
+        delivery.DeliveryStepCommitted = true;
+        delivery.DeliveryStepBab = caster.Stats.BaseAttackBonus + Mathf.Min(0, attackModifier);
+        string spellName = delivery.Spell != null ? delivery.Spell.Name : "held charge";
+        int hpBefore = target.Stats.CurrentHP;
+        CastStageTrace.Mark(caster, delivery.Spell, CastStageTrace.Begin, nameof(DeliverHeldChargeAsAoO));
+        bool cast = RunCastSync(delivery, out CastOutcome outcome);
+        if (!cast)
+            return null;
+
+        SpellResult spellResult = outcome != null ? outcome.Result : null;
+        var result = new CombatResult
+        {
+            Attacker = caster,
+            Defender = target,
+            WeaponName = spellName + " (held charge)",
+            Hit = spellResult != null ? spellResult.AttackHit : outcome != null && outcome.Kind != CastOutcomeKind.Failed,
+            DieRoll = spellResult != null ? spellResult.AttackRoll : 0,
+            TotalRoll = spellResult != null ? spellResult.AttackTotal : 0,
+            TargetAC = spellResult != null ? spellResult.TouchAC : 0,
+            DefenderHPBefore = hpBefore,
+            DefenderHPAfter = target.Stats.CurrentHP,
+            FinalDamageDealt = Mathf.Max(0, hpBefore - target.Stats.CurrentHP),
+            TargetKilled = target.Stats.IsDead,
+        };
+        onResolved?.Invoke(result);
+        return result;
+    }
+
     /// <summary>Delegates to AIService.IsGiantBombardierBeetle for centralized AI utility.</summary>
     private static bool IsGiantBombardierBeetle(CharacterController npc)
         => AIService.IsGiantBombardierBeetle(npc);

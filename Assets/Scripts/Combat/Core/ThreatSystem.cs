@@ -41,6 +41,21 @@ public class AoOThreatInfo
     }
 }
 
+/// <summary>What an attack of opportunity is made with (ThreatSystem.ResolveAoOAttack; combat basics step 8, CMB-194).</summary>
+public enum AoOAttackKind
+{
+    /// <summary>The creature is not armed: no attack of opportunity.</summary>
+    None,
+    /// <summary>A held melee weapon, or with no weapon in hand the attack a creature with no weapon makes (its primary natural attack, else an unarmed strike).</summary>
+    Weapon,
+    /// <summary>The primary natural attack of a creature that holds only a ranged weapon.</summary>
+    Natural,
+    /// <summary>An unarmed strike by a creature with Improved Unarmed Strike that holds only a ranged weapon.</summary>
+    UnarmedStrike,
+    /// <summary>The melee touch that delivers the charge the creature holds (PHB p.141).</summary>
+    HeldCharge
+}
+
 /// <summary>
 /// Result of an AoO-aware pathfinding query.
 /// Contains both the path and a list of AoOs that would be provoked.
@@ -185,22 +200,25 @@ public static class ThreatSystem
 
     /// <summary>
     /// The one "can threaten at all" predicate (CMB-082), shared by the threatened squares (<see cref="GetThreatenedSquaresAtGap"/>)
-    /// and the per-target test of flanking, AoO targeting and the AI (CombatUtils.CanThreatenTargetFromPosition): a living
-    /// creature with a melee weapon (unarmed and natural weapons count; a ranged weapon threatens nothing) and no condition
-    /// whose row sets PreventsThreatening (helpless, paralyzed, unconscious, stunned, dazed, grappled, pinned and the other
-    /// rows of ConditionRules). PHB p.137 and p.153 tie flanking to threatening, so a creature that threatens nothing gives
-    /// no flank. Where it threatens is the reach band and the vertical gap of the callers (batch 16 step 4, DR10).
+    /// and the per-target test of flanking, AoO targeting, aid another (CharacterController.ThreatensWith) and the AI
+    /// (CombatUtils.CanThreatenTargetFromPosition): a living creature that is armed in the PHB p.139 sense
+    /// (CharacterController.IsArmedAgainstUnarmedAttacks: a melee weapon, Improved Unarmed Strike, a natural weapon or a
+    /// held touch charge; combat basics step 8, CMB-268) and has no condition whose row sets PreventsThreatening (helpless,
+    /// paralyzed, unconscious, stunned, dazed, grappled, pinned and the other rows of ConditionRules). An unarmed creature
+    /// threatens nothing (PHB p.137), nor does one holding only a ranged weapon unless it is armed otherwise (a monk or a
+    /// natural-weapon creature with a bow threatens with its unarmed strike or natural weapon, at its natural reach). PHB
+    /// p.137 and p.153 tie flanking to threatening, so a creature that threatens nothing gives no flank. Where it threatens
+    /// is the reach band and the vertical gap of the callers (batch 16 step 4, DR10).
     /// </summary>
     public static bool CanThreatenAnything(CharacterController character, bool log = false)
     {
         if (character == null || character.Stats == null || character.Stats.IsDead)
             return false;
 
-        // Only a creature with a melee weapon threatens squares (PHB p.137): unarmed and natural weapons count as melee;
-        // bows, crossbows and slings threaten nothing.
-        if (!character.HasMeleeWeaponEquipped())
+        // Only an armed creature threatens squares (PHB p.137, p.139).
+        if (!character.IsArmedAgainstUnarmedAttacks())
         {
-            if (log) Debug.Log($"[ThreatSystem] {character.Stats.CharacterName} has NO melee weapon — threatens 0 squares (ranged only)");
+            if (log) Debug.Log($"[ThreatSystem] {character.Stats.CharacterName} is not armed (no melee weapon, Improved Unarmed Strike, natural weapon or held charge) — threatens 0 squares (PHB p.137, p.139)");
             return false;
         }
 
@@ -398,7 +416,8 @@ public static class ThreatSystem
 
     /// <summary>
     /// Check if a character can still make an AoO this round.
-    /// D&D 3.5: Only characters with melee weapons can make AoOs, and none while in total defense (PHB p.142).
+    /// D&D 3.5: only an armed creature makes AoOs (PHB p.137, p.139: CharacterController.IsArmedAgainstUnarmedAttacks, the
+    /// one armed test; combat basics step 8, CMB-268), and none while in total defense (PHB p.142).
     /// </summary>
     public static bool CanMakeAoO(CharacterController character)
     {
@@ -411,8 +430,8 @@ public static class ThreatSystem
         if (character.IsInTotalDefense)
             return false;
 
-        // Ranged-only characters cannot make AoOs
-        if (!character.HasMeleeWeaponEquipped()) return false;
+        // An unarmed creature, or one holding only a ranged weapon and armed no other way, makes no AoO (PHB p.139).
+        if (!character.IsArmedAgainstUnarmedAttacks()) return false;
 
         if (character.Stats.ActiveConditions != null)
         {
@@ -444,7 +463,9 @@ public static class ThreatSystem
     /// parties. Also false when the threatener already failed its save against the target's Sanctuary or Hide from Undead
     /// casting (WardSaveLedger, read only; PHB p.274, p.241; batch 12 step 12, D6): it cannot attack that creature at all.
     /// Also false when the threatener is charmed by the target (PHB p.209; an attack of opportunity is an attack, delegated
-    /// RAW reading 2026-10-29, batch 13 step 20, D14; CharmRules). The provoker lists and <see cref="ExecuteAoO"/> read it.
+    /// RAW reading 2026-10-29, batch 13 step 20, D14; CharmRules). Also false when the threatener is armed only by a held
+    /// charge whose spell would not harm the target (an inflict spell on an undead; <see cref="ResolveAoOAttack"/>: no
+    /// attack of opportunity heals a foe; combat basics step 8). The provoker lists and <see cref="ExecuteAoO"/> read it.
     /// </summary>
     public static bool CanMakeAoOAgainst(CharacterController threatener, CharacterController target)
     {
@@ -453,7 +474,8 @@ public static class ThreatSystem
 
         return target == null
             || (!threatener.IsBarredFromOrdinaryAttackOn(target, out _) && !WardSaveLedger.HasKnownFailure(threatener, target)
-                && !CharmRules.RefusesToHarm(threatener, target));
+                && !CharmRules.RefusesToHarm(threatener, target)
+                && ResolveAoOAttack(threatener, out _, target) != AoOAttackKind.None);
     }
 
     /// <summary>
@@ -773,21 +795,105 @@ public static class ThreatSystem
     // AoO RESOLUTION
     // ========================================================================
 
-    private static ItemData ResolveBestAoOWeapon(CharacterController threatener)
+    /// <summary>
+    /// The attack <paramref name="threatener"/> makes its attack of opportunity with (PHB p.137: one melee attack; combat
+    /// basics step 8, CMB-194), the source that arms it (CharacterController.IsArmedAgainstUnarmedAttacks), in this order:
+    /// <list type="bullet">
+    /// <item>a melee weapon it holds (<paramref name="weapon"/>; CharacterController.GetHeldMeleeWeapon: the main weapon,
+    /// else one in either hand, a spiked gauntlet or a shield bash);</item>
+    /// <item>with no weapon in hand at all, its unarmed or natural attack as a creature with no weapon makes it
+    /// (<see cref="AoOAttackKind.Weapon"/> with a null weapon: CharacterController.Attack's primary natural attack, else
+    /// an unarmed strike), when a natural weapon or Improved Unarmed Strike arms it;</item>
+    /// <item>holding only a ranged or thrown weapon (a bow, a sling, a javelin): its primary natural attack
+    /// (<see cref="AoOAttackKind.Natural"/>), else its unarmed strike with Improved Unarmed Strike
+    /// (<see cref="AoOAttackKind.UnarmedStrike"/>), never the ranged weapon;</item>
+    /// <item>armed only by a held touch charge of a touch attack spell (CharacterController.HeldChargeArms: a damage,
+    /// debuff or control spell, never a cure on a living creature or an inflict on an undead): the touch that delivers it
+    /// (<see cref="AoOAttackKind.HeldCharge"/>; PHB p.139, p.141: the touch spell is a credible threat, as if it were a
+    /// weapon; delegated RAW reading 2026-12-19, RULES_COVERAGE 4.1); with <paramref name="target"/>, only when the spell
+    /// harms that creature, else <see cref="AoOAttackKind.None"/> (no attack of opportunity on it).</item>
+    /// </list>
+    /// Which armed source comes first when a creature has several is the game's choice (every attack of opportunity is
+    /// automatic, Q4's default): a held weapon, then a natural weapon, then an unarmed strike, the held charge last, so the
+    /// attack of opportunity is the creature's ordinary melee attack and a held spell is touched only by a creature armed by
+    /// nothing else. RAW, a natural or unarmed hit by a creature holding a charge also discharges the spell (PHB p.141-142);
+    /// the game does not do that on any attack yet (CMB-318).
+    /// <see cref="AoOAttackKind.None"/> for a creature that is not armed (it makes no attack of opportunity, <see cref="CanMakeAoO"/>).
+    /// </summary>
+    public static AoOAttackKind ResolveAoOAttack(CharacterController threatener, out ItemData weapon, CharacterController target = null)
     {
-        if (threatener == null)
+        weapon = null;
+        if (threatener == null || threatener.Stats == null)
+            return AoOAttackKind.None;
+
+        weapon = threatener.GetHeldMeleeWeapon();
+        if (weapon != null)
+            return AoOAttackKind.Weapon;
+
+        bool natural = threatener.HasNaturalPhysicalWeapons();
+        bool improvedUnarmed = FeatManager.HasImprovedUnarmedStrike(threatener.Stats);
+        // No weapon in hand: the attack a creature with no weapon makes (CharacterController.Attack with no weapon).
+        if (threatener.GetEquippedMainWeapon() == null && (natural || improvedUnarmed))
+            return AoOAttackKind.Weapon;
+        if (natural)
+            return AoOAttackKind.Natural;
+        if (improvedUnarmed)
+            return AoOAttackKind.UnarmedStrike;
+        if (threatener.HeldChargeArms(target))
+            return AoOAttackKind.HeldCharge;
+        return AoOAttackKind.None;
+    }
+
+    /// <summary>
+    /// The creature that takes an attack of opportunity when <paramref name="attacker"/> makes an unarmed attack on
+    /// <paramref name="target"/> (PHB p.139: an unarmed attack provokes from the armed creature attacked, and from no one
+    /// else; it comes before the attack; combat basics step 8, CMB-135), or null: the target, when the attacker's unarmed
+    /// attack is not armed and the target is (CharacterController.DoesUnarmedAttackProvoke), the target threatens the
+    /// attacker (any square of its space, at its height; no Resilient Sphere between them) and can make an attack of
+    /// opportunity on it now (<see cref="CanMakeAoOAgainst"/>; not against an attacker with total concealment from it, and a
+    /// held charge only when its delivery would be legal, the refusals <see cref="ExecuteAoO"/> makes before it spends the
+    /// attack of opportunity). Only an enemy of the attacker takes it, as every other attack of opportunity in the game
+    /// (the provoker lists' TeamUtility.IsEnemy, the unarmed maneuvers' GetEnemiesThreateningFootprint, the Improved Trip
+    /// attack's team test), so a confused creature punching an ally provokes nothing. Pure. Read by
+    /// GameManager.ResolveUnarmedAttackAoO (each unarmed step of the attack sequence, a Cleave attack, a Whirlwind attack).
+    /// </summary>
+    public static CharacterController GetUnarmedAttackAoOProvoker(CharacterController attacker, CharacterController target)
+    {
+        if (attacker == null || attacker.Stats == null || target == null || target.Stats == null || target.Stats.IsDead || attacker == target)
             return null;
+        if (!TeamUtility.IsEnemy(target, attacker))
+            return null;
+        if (!attacker.DoesUnarmedAttackProvoke(target))
+            return null;
+        if (!ThreatensFootprint(target, attacker))
+            return null;
+        if (!CanMakeAoOAgainst(target, attacker))
+            return null;
+        if (attacker.HasTotalConcealment(target, incomingIsRangedAttack: false))
+            return null;
+        if (ResolveAoOAttack(target, out _, attacker) == AoOAttackKind.HeldCharge
+            && (GameManager.Instance == null || !GameManager.Instance.CanDeliverHeldChargeAsAoO(target, attacker)))
+            return null;
+        return target;
+    }
 
-        ItemData mainWeapon = threatener.GetEquippedMainWeapon();
-        if (mainWeapon != null && mainWeapon.WeaponCat == WeaponCategory.Melee)
-            return mainWeapon;
-
-        ItemData offHandWeapon = threatener.GetOffHandAttackWeapon();
-        if (offHandWeapon != null && offHandWeapon.WeaponCat == WeaponCategory.Melee)
-            return offHandWeapon;
-
-        // Null means unarmed/natural fallback in CharacterController.Attack.
-        return null;
+    /// <summary>True when <paramref name="threatener"/> threatens a square of <paramref name="actor"/>'s space at its height, with no Resilient Sphere between them.</summary>
+    private static bool ThreatensFootprint(CharacterController threatener, CharacterController actor)
+    {
+        if (threatener == null || actor == null || ResilientSphereAreaEffect.DoesSphereBlockInteraction(threatener, actor))
+            return false;
+        HashSet<Vector2Int> threatened = GetThreatenedSquaresAgainst(threatener, actor, log: false);
+        if (threatened.Count == 0)
+            return false;
+        List<Vector2Int> footprint = actor.GetOccupiedSquares();
+        if (footprint == null || footprint.Count == 0)
+            return threatened.Contains(actor.GridPosition);
+        for (int i = 0; i < footprint.Count; i++)
+        {
+            if (threatened.Contains(footprint[i]))
+                return true;
+        }
+        return false;
     }
 
     /// <summary>
@@ -840,6 +946,21 @@ public static class ThreatSystem
             return null;
         }
 
+        // The attack the AoO is made with (combat basics step 8, CMB-194): never a ranged weapon in hand. A held charge's
+        // touch is checked before the AoO is spent: a delivery the cast core would refuse makes no AoO.
+        GameManager gm = GameManager.Instance;
+        AoOAttackKind aooKind = ResolveAoOAttack(threatener, out ItemData aooWeapon, target);
+        if (aooKind == AoOAttackKind.None)
+        {
+            Debug.Log($"[ThreatSystem] {threatener.Stats.CharacterName} cannot make AoO against {target.Stats.CharacterName}: it is not armed against it (PHB p.139).");
+            return null;
+        }
+        if (aooKind == AoOAttackKind.HeldCharge && (gm == null || !gm.CanDeliverHeldChargeAsAoO(threatener, target)))
+        {
+            Debug.Log($"[ThreatSystem] {threatener.Stats.CharacterName} cannot make AoO against {target.Stats.CharacterName}: its held charge cannot be delivered now.");
+            return null;
+        }
+
         if (!UseAoO(threatener))
         {
             Debug.Log($"[ThreatSystem] {threatener.Stats.CharacterName} has no remaining AoOs this round!");
@@ -877,10 +998,8 @@ public static class ThreatSystem
         // AoO is a single melee attack at full BAB (PHB p.137), so a threatener who flanks
         // the target gets the +2 flanking bonus and flank-based sneak attack (PHB p.153;
         // the defender's Flanked tag gives no AC penalty, CMB-001).
-        // Prefer an actually melee-capable equipped weapon so an off-hand melee weapon
-        // can still be used when the primary slot is currently ranged.
-        ItemData aooWeapon = ResolveBestAoOWeapon(threatener);
-        GameManager gm = GameManager.Instance;
+        // The attack is ResolveAoOAttack's (above): a held melee weapon (an off-hand one when the main hand holds a ranged
+        // weapon), the unarmed or natural attack, or the held charge's touch.
         string aooTrigger = trigger ?? (isFromMovement ? "movement" : "other");
 
         // The roll's own bookkeeping, before the post-attack hook: the AoO flag, the inert test hook (the trigger names what
@@ -904,7 +1023,18 @@ public static class ThreatSystem
         };
 
         CombatResult result;
-        if (gm != null)
+        if (aooKind == AoOAttackKind.HeldCharge)
+        {
+            // The held charge's melee touch (PHB p.141), through the cast core's delivery at full BAB with the Mobility
+            // modifier (GameManager.DeliverHeldChargeAsAoO): a hit discharges the spell, a miss keeps the charge.
+            result = gm.DeliverHeldChargeAsAoO(threatener, target, mobilityPenalty, onResolved);
+            if (result == null)
+            {
+                Debug.Log($"[ThreatSystem] {threatener.Stats.CharacterName}'s held-charge AoO against {target.Stats.CharacterName} made no touch.");
+                return null;
+            }
+        }
+        else if (gm != null)
         {
             // The one attack-sequence executor (batch 12 step 17; AttackSequenceRequest.ForAoO), one step at full BAB: the
             // ward's commit (Sanctuary and Hide from Undead, PHB p.274, p.241; D6: a failure loses the AoO spent above), the
@@ -914,7 +1044,7 @@ public static class ThreatSystem
             // action and cannot wait on a prompt), Cleave (D7), the summon cleanup and the combat-end check. The turned-undead
             // fear break is the swing's own, before its roll (BreakTurningBeforeSwing, CMB-090).
             var aooOutcome = new AttackSequenceOutcome();
-            gm.RunAttackSequenceSync(AttackSequenceRequest.ForAoO(threatener, target, aooWeapon, mobilityPenalty, onResolved), aooOutcome);
+            gm.RunAttackSequenceSync(AttackSequenceRequest.ForAoO(threatener, target, aooWeapon, mobilityPenalty, onResolved, aooKind), aooOutcome);
             result = aooOutcome.LastResult;
             if (result == null)
             {
@@ -929,7 +1059,8 @@ public static class ThreatSystem
             bool isFlanking = CombatUtils.IsAttackerFlanking(threatener, target, null, out CharacterController flankPartner);
             int flankBonus = isFlanking ? CombatUtils.FlankingAttackBonus : 0;
             string flankPartnerName = flankPartner != null && flankPartner.Stats != null ? flankPartner.Stats.CharacterName : null;
-            result = threatener.Attack(target, isFlanking, flankBonus, flankPartnerName, null, null, aooWeapon, mobilityPenalty);
+            result = threatener.Attack(target, isFlanking, flankBonus, flankPartnerName, null, null, aooWeapon, mobilityPenalty,
+                unarmedStrike: aooKind == AoOAttackKind.UnarmedStrike, naturalWeapon: aooKind == AoOAttackKind.Natural);
             onResolved(result);
             if (result.Hit)
                 MeleeReactionService.TriggerReactions(threatener, target, result);
@@ -1018,10 +1149,12 @@ public static class ThreatSystem
     }
 
     /// <summary>
-    /// Table 8-2 and PHB p.154-158: Grapple, Sunder, Trip and Disarm provoke from the target
-    /// unless the attacker has Improved Grapple, Improved Sunder, Improved Trip or Improved
-    /// Disarm (trip is always the unarmed version here: a trip weapon's trip, which provokes nothing per PHB p.159, still
-    /// resolves as the unarmed one, CMB-188).
+    /// The feat half of a maneuver's provocation. Table 8-2 and PHB p.154-158: Grapple, Sunder, Trip and Disarm provoke from
+    /// the target unless the attacker has Improved Grapple, Improved Sunder, Improved Trip or Improved Disarm (trip is
+    /// always the unarmed version here: a trip weapon's trip, which provokes nothing per PHB p.159, still resolves as the
+    /// unarmed one, CMB-188). The unarmed half is <see cref="GetManeuverAoOProvokers"/>'s: a trip provokes only as an
+    /// unarmed attack does, and an unarmed sunder or disarm provokes as one even with its Improved feat (PHB p.139, p.158;
+    /// combat basics step 8, CMB-279, CMB-135).
     /// Bull rush provokes from every enemy that threatens the attacker; Improved Bull Rush only
     /// removes the defender's AoO (see <see cref="GetManeuverAoOProvokers"/>). Coup de Grace
     /// provokes from every threatening enemy (PHB p.153). Overrun provokes from the defender when the
@@ -1057,15 +1190,43 @@ public static class ThreatSystem
     /// the defender's space is the bull rush's own provocation (PHB p.154), separate from the charge
     /// movement, whose squares PHB p.138 counts as one opportunity (owner decision 2026-10-07). So
     /// only an enemy with an AoO left this round, normally through Combat Reflexes, takes a second.
+    /// The main-hand maneuver weapon: <see cref="GetManeuverAoOProvokers(CharacterController, CharacterController, SpecialAttackType, List{CharacterController}, ItemData)"/>
+    /// with the attacker's main weapon (the AI's odds, TargetNumbers.ManeuverAoOProvokers).
     /// </summary>
     public static List<CharacterController> GetManeuverAoOProvokers(
         CharacterController attacker,
         CharacterController target,
         SpecialAttackType type,
         List<CharacterController> allCharacters)
+        => GetManeuverAoOProvokers(attacker, target, type, allCharacters, attacker != null ? attacker.GetEquippedMainWeapon() : null);
+
+    /// <summary>
+    /// <see cref="GetManeuverAoOProvokers(CharacterController, CharacterController, SpecialAttackType, List{CharacterController})"/>
+    /// with the weapon the maneuver is made with (<paramref name="maneuverWeapon"/>: the maneuver core's paid weapon, null
+    /// for an unarmed or natural attempt). The unarmed attack rule (PHB p.139; combat basics step 8, CMB-279, CMB-135):
+    /// a trip is an unarmed melee touch attack that provokes "as normal for unarmed attacks" (PHB p.158), so it provokes
+    /// from the target only when the attacker's unarmed attack is not armed and the target is
+    /// (CharacterController.DoesUnarmedAttackProvoke), and Improved Trip removes even that (PHB p.96); a sunder or disarm
+    /// made with no melee weapon is an unarmed attack, so it provokes from an armed target when the attacker is not armed,
+    /// even with Improved Sunder or Improved Disarm, which remove only the maneuver's own AoO (owner interpretation
+    /// 2026-10-11, CMB-141). The grapple keeps PHB p.156.
+    /// </summary>
+    public static List<CharacterController> GetManeuverAoOProvokers(
+        CharacterController attacker,
+        CharacterController target,
+        SpecialAttackType type,
+        List<CharacterController> allCharacters,
+        ItemData maneuverWeapon)
     {
         var provokers = new List<CharacterController>();
-        if (attacker == null || attacker.Stats == null || !DoesManeuverProvokeAoO(type, attacker))
+        if (attacker == null || attacker.Stats == null)
+            return provokers;
+
+        bool unarmedProvokes = IsUnarmedManeuver(type, maneuverWeapon) && target != null && attacker.DoesUnarmedAttackProvoke(target);
+        bool provokes = type == SpecialAttackType.Trip
+            ? DoesManeuverProvokeAoO(type, attacker) && unarmedProvokes
+            : DoesManeuverProvokeAoO(type, attacker) || ((type == SpecialAttackType.Sunder || type == SpecialAttackType.Disarm) && unarmedProvokes);
+        if (!provokes)
             return provokers;
 
         if (type == SpecialAttackType.CoupDeGrace)
@@ -1090,6 +1251,26 @@ public static class ThreatSystem
 
         provokers.RemoveAll(enemy => enemy == null || enemy.Stats == null || enemy.Stats.IsDead || !CanMakeAoOAgainst(enemy, attacker));
         return provokers;
+    }
+
+    /// <summary>
+    /// True when the maneuver is an unarmed attack (PHB p.139): every trip (an unarmed melee touch attack, PHB p.158; a trip
+    /// weapon's trip still resolves as the unarmed one, CMB-188), and a sunder or disarm made with no melee weapon
+    /// (<paramref name="weapon"/> null or not a melee weapon: an unarmed strike, or a natural attack, which
+    /// CharacterController.DoesUnarmedAttackProvoke counts as armed).
+    /// </summary>
+    public static bool IsUnarmedManeuver(SpecialAttackType type, ItemData weapon)
+    {
+        switch (type)
+        {
+            case SpecialAttackType.Trip:
+                return true;
+            case SpecialAttackType.Sunder:
+            case SpecialAttackType.Disarm:
+                return weapon == null || !weapon.IsWeapon || weapon.WeaponCat != WeaponCategory.Melee;
+            default:
+                return false;
+        }
     }
 
     /// <summary>

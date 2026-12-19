@@ -297,7 +297,8 @@ public static class CoreConditionRulesTests
 
         try
         {
-            attacker = CreateController("BlindAttacker", bab: 12, str: 18, dex: 16);
+            // Armed (a longsword): an empty-handed creature threatens nothing (PHB p.139; combat basics step 8, CMB-268).
+            attacker = Tests.Utilities.TestHelpers.Arm(CreateController("BlindAttacker", bab: 12, str: 18, dex: 16));
             defender = CreateController("BlindDefender", bab: 4, str: 10, dex: 10);
 
             attacker.GridPosition = new Vector2Int(4, 4);

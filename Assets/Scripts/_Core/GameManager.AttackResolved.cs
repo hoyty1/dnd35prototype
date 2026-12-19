@@ -453,6 +453,16 @@ public partial class GameManager
         if (AttackLegality.CommitWard(attacker, chosen, natural != null ? DirectAttackKind.Natural : DirectAttackKind.Weapon, cleaveIntent) == WardVerdict.Failed)
             yield break;
 
+        // An unarmed cleave attack provokes from the armed creature it attacks, before the attack and after the ward's commit,
+        // as in the attack sequence (stage 5, then UnarmedAoO; PHB p.139; combat basics step 8, CMB-135): the attack is lost
+        // if the attacker drops, is grabbed or can no longer attack.
+        if (weapon == null && !ResolveUnarmedAttackAoO(attacker, chosen, out _))
+        {
+            if (CurrentPhase == TurnPhase.CombatOver)
+                outcome.CombatEnded = true;
+            yield break;
+        }
+
         // It is a melee attack, so flanking the new target counts (PHB p.153, CMB-001).
         bool flanking = CombatUtils.IsAttackerFlanking(attacker, chosen, GetAllCharacters(), out CharacterController partner);
         int flankBonus = flanking ? CombatUtils.FlankingAttackBonus : 0;

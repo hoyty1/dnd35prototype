@@ -77,8 +77,9 @@ public static class FlatFootedRulesTests
     private static CharacterController Make(string name, string cls = "Fighter", int level = 3, int dex = 16)
     {
         _nextX += 2;
-        return TestHelpers.CreateCharacter(name: name, characterClass: cls, level: level, dex: dex,
-            gridPosition: new Vector2Int(_nextX % 18, 2 + (_nextX / 18) * 2));
+        // Armed (a longsword): an empty-handed creature makes no attack of opportunity (PHB p.139; combat basics step 8, CMB-268).
+        return TestHelpers.Arm(TestHelpers.CreateCharacter(name: name, characterClass: cls, level: level, dex: dex,
+            gridPosition: new Vector2Int(_nextX % 18, 2 + (_nextX / 18) * 2)));
     }
 
     private static void Destroy(params Object[] objects)

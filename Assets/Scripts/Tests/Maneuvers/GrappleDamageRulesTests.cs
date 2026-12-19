@@ -4888,8 +4888,9 @@ public static class GrappleDamageRulesTests
         // Owner interpretation 2026-10-11 (CMB-152): the grapple moves provoke from third parties, never from the
         // creatures in the same grapple; AnalyzePathForAoOs takes those as excluded threateners.
         var mover = CreateTestCharacter("GrappleMoveAoOMover", "Fighter");
-        var partner = CreateTestCharacter("GrappleMoveAoOPartner", "Fighter");
-        var third = CreateTestCharacter("GrappleMoveAoOThird", "Fighter");
+        // Armed (a longsword): an empty-handed creature threatens nothing (PHB p.139; combat basics step 8, CMB-268).
+        var partner = Tests.Utilities.TestHelpers.Arm(CreateTestCharacter("GrappleMoveAoOPartner", "Fighter"));
+        var third = Tests.Utilities.TestHelpers.Arm(CreateTestCharacter("GrappleMoveAoOThird", "Fighter"));
         try
         {
             mover.SetTeam(CharacterTeam.Player); // test actors default to the Enemy team

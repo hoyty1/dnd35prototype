@@ -7225,7 +7225,12 @@ public class CharacterController : MonoBehaviour
     /// Weapon Finesse, Combat Expertise, Improved Critical, Dodge.
     /// With <paramref name="unarmedStrike"/> the attack is an unarmed strike whatever this creature holds (a punch,
     /// kick or head butt, PHB p.139): unarmed damage and damage mode, natural reach; <paramref name="attackWeaponOverride"/>
-    /// is ignored. Used by the Improved Trip attack when no held weapon can attack (CMB-136).
+    /// is ignored. Used by the Improved Trip attack when no held weapon can attack (CMB-136) and by the attack of
+    /// opportunity of a creature with Improved Unarmed Strike that holds only a ranged weapon (combat basics step 8, CMB-194).
+    /// With <paramref name="naturalWeapon"/> the attack is the creature's primary natural attack whatever it holds, as a
+    /// creature with no weapon makes it (its natural reach, damage and riders); <paramref name="attackWeaponOverride"/> is
+    /// ignored. Used by the attack of opportunity of a natural-weapon creature that holds only a ranged weapon (PHB p.137:
+    /// an attack of opportunity is a melee attack; CMB-194).
     /// <paramref name="isOffHandAttack"/> adds half the Strength bonus to damage (PHB p.134; CMB-008).
     /// <paramref name="situationalAttackBonus"/> and <paramref name="situationalDamageBonus"/> apply to this attack only
     /// and are listed under <paramref name="situationalLabel"/> (CMB-003). A declared smite is not passed here: the
@@ -7244,7 +7249,8 @@ public class CharacterController : MonoBehaviour
         bool unarmedStrike = false,
         int situationalAttackBonus = 0,
         int situationalDamageBonus = 0,
-        string situationalLabel = null)
+        string situationalLabel = null,
+        bool naturalWeapon = false)
     {
         if (target == null || target.Stats == null || target.Stats.IsDead)
         {
@@ -7253,7 +7259,7 @@ public class CharacterController : MonoBehaviour
             {
                 Attacker = this,
                 Defender = target,
-                WeaponName = !unarmedStrike && (attackWeaponOverride ?? GetEquippedMainWeapon()) != null
+                WeaponName = !unarmedStrike && !naturalWeapon && (attackWeaponOverride ?? GetEquippedMainWeapon()) != null
                     ? (attackWeaponOverride ?? GetEquippedMainWeapon()).Name
                     : "Unarmed strike",
                 Hit = false,
@@ -7266,8 +7272,9 @@ public class CharacterController : MonoBehaviour
             };
         }
 
-        // Get equipped weapon for damage modifier and feat calculations (null: an unarmed strike)
-        ItemData equippedWeapon = unarmedStrike ? null : attackWeaponOverride ?? GetEquippedMainWeapon();
+        // Get equipped weapon for damage modifier and feat calculations (null: an unarmed strike, or with naturalWeapon the
+        // primary natural attack; a null weapon reaches as far as the natural reach, IsTargetInWeaponRange)
+        ItemData equippedWeapon = unarmedStrike || naturalWeapon ? null : attackWeaponOverride ?? GetEquippedMainWeapon();
         if (!CanAttackWithWeapon(equippedWeapon, out string cannotAttackReason, rangedAttack: IsRangedWeaponAttack(equippedWeapon, rangeInfo)))
         {
             Debug.LogWarning($"[Combat] {Stats.CharacterName} cannot attack: {cannotAttackReason}");
@@ -10046,13 +10053,20 @@ public class CharacterController : MonoBehaviour
     }
 
     /// <summary>
-    /// Check if the character has a melee weapon equipped (or is unarmed, which counts as melee).
-    /// D&D 3.5 Rule: Only characters with melee weapons (including natural/unarmed) threaten squares.
-    /// Ranged-only characters do NOT threaten any squares and cannot make Attacks of Opportunity.
+    /// The melee loadout test (CharacterEquipment.HasMeleeWeaponEquipped): a melee weapon in hand, or no weapon at all (an
+    /// unarmed attack is a melee attack). The charge, trip, disarm and sunder gates read it. It is not the threat rule:
+    /// who threatens, makes attacks of opportunity and can aid another is <see cref="IsArmedAgainstUnarmedAttacks"/>
+    /// (PHB p.137, p.139; combat basics step 8, CMB-268).
     /// </summary>
     public bool HasMeleeWeaponEquipped()
     {
         return EnsureEquipment().HasMeleeWeaponEquipped();
+    }
+
+    /// <summary>The melee weapon this creature holds for the armed test and its attack of opportunity (CharacterEquipment.GetHeldMeleeWeapon), or null.</summary>
+    public ItemData GetHeldMeleeWeapon()
+    {
+        return EnsureEquipment().GetHeldMeleeWeapon();
     }
 
     /// <summary>
@@ -10565,8 +10579,32 @@ public class CharacterController : MonoBehaviour
     /// <summary>
     /// Check whether this character threatens a target with the provided (or currently equipped) weapon.
     /// Uses melee min/max reach constraints (Chebyshev distance) to match D&D 3.5e adjacency/reach behavior.
+    /// Only a creature that threatens at all does (ThreatSystem.CanThreatenAnything: the PHB p.139 armed test,
+    /// <see cref="IsArmedAgainstUnarmedAttacks"/>, and no condition that stops threatening; combat basics step 8, CMB-268),
+    /// so an aider holding only a bow, or unarmed without Improved Unarmed Strike, a natural weapon or a held charge, cannot
+    /// aid another, as the delegated RAW reading of 2026-10-29 says; a ranged weapon here reaches as the unarmed or
+    /// natural attack does (natural reach).
     /// </summary>
     public bool ThreatensWith(CharacterController target, ItemData weapon = null)
+    {
+        if (target == null || Stats == null || target.Stats == null)
+            return false;
+
+        if (!ThreatSystem.CanThreatenAnything(this))
+            return false;
+
+        return ReachesInMelee(target, weapon);
+    }
+
+    /// <summary>
+    /// The reach half of <see cref="ThreatensWith"/>: <paramref name="target"/> lies in this creature's melee reach band with
+    /// <paramref name="weapon"/> (or the weapon it holds; a ranged weapon reaches as the unarmed or natural attack does),
+    /// whether or not it is armed or a condition stops it threatening. Aid another's "engaging a friend in melee"
+    /// (GameManager.IsEngagedInMelee) reads it for the friend and the opponent, so two empty-handed brawlers, or a grappler
+    /// and the friend it grapples, are in melee (delegated RAW reading 2026-12-19, combat basics step 8 review,
+    /// RULES_COVERAGE 4.1); the aider itself must threaten (<see cref="ThreatensWith"/>).
+    /// </summary>
+    public bool ReachesInMelee(CharacterController target, ItemData weapon = null)
     {
         if (target == null || Stats == null || target.Stats == null)
             return false;
@@ -14930,9 +14968,13 @@ public class CharacterController : MonoBehaviour
     /// <paramref name="target"/>, the creature attacked, when this creature's unarmed attack is not "armed" and the
     /// target is armed (<see cref="IsArmedAgainstUnarmedAttacks"/>). The attacker's unarmed attack is armed when it has
     /// Improved Unarmed Strike (a monk has it) or claws, fangs or similar natural weapons
-    /// (<see cref="HasNaturalPhysicalWeapons"/>), whatever it holds. Only the rule part; whether the target can make
-    /// the AoO now (one left, it threatens this creature) is ThreatSystem's. Read for the Improved Trip attack
-    /// (<see cref="DoesImprovedTripAttackProvoke"/>); the other unarmed attack paths do not check it yet (CMB-135).
+    /// (<see cref="HasNaturalPhysicalWeapons"/>), whatever it holds; holding a touch charge does not arm an unarmed attack
+    /// (PHB p.141-142: a normal unarmed attack while holding the charge provokes as normal). Only the rule part; whether
+    /// the target can make the AoO now (it threatens this creature, one left) is ThreatSystem's
+    /// (<see cref="ThreatSystem.GetUnarmedAttackAoOProvoker"/>). Read by every unarmed attack (combat basics step 8,
+    /// CMB-135): each unarmed step of the attack sequence (GameManager.ResolveUnarmedAttackAoO), a Cleave attack, the
+    /// Improved Trip attack (<see cref="DoesImprovedTripAttackProvoke"/>) and the unarmed trip, sunder and disarm
+    /// (ThreatSystem.GetManeuverAoOProvokers, CMB-279). The grapple's own attacks keep PHB p.156.
     /// </summary>
     public bool DoesUnarmedAttackProvoke(CharacterController target)
     {
@@ -14946,30 +14988,60 @@ public class CharacterController : MonoBehaviour
     }
 
     /// <summary>
-    /// "Armed" in the PHB p.139 sense, for defense: this creature holds a melee weapon (a spiked gauntlet or a shield
-    /// bash counts), has Improved Unarmed Strike, has claws, fangs or similar natural weapons
-    /// (<see cref="HasNaturalPhysicalWeapons"/>), or holds the charge of a touch spell. An unarmed creature with none of
-    /// these, or one holding only ranged weapons, is not armed. Whether it can actually make an AoO (it threatens, has
-    /// one left) is ThreatSystem's.
+    /// The one armed test (PHB p.139 "Armed" Unarmed Attacks; combat basics step 8, CMB-268): this creature holds a melee
+    /// weapon (<see cref="GetHeldMeleeWeapon"/>: a spiked gauntlet or a shield bash counts, a plain gauntlet does not, PHB
+    /// p.118), has Improved Unarmed Strike (a monk has it), has claws, fangs or similar natural weapons
+    /// (<see cref="HasNaturalPhysicalWeapons"/>), or holds the charge of a touch spell (PHB p.141: a credible threat, as if
+    /// it were a weapon). An unarmed creature with none of these, or one holding only ranged weapons, is not armed: it
+    /// threatens nothing and makes no attack of opportunity (PHB p.137, p.139), and it cannot aid another (the delegated RAW
+    /// reading of 2026-10-29). A monk or a natural-weapon creature holding a bow is armed. It decides who threatens
+    /// (ThreatSystem.CanThreatenAnything, so flanking too), who makes attacks of opportunity (ThreatSystem.CanMakeAoO), who
+    /// can aid another (<see cref="ThreatensWith"/>) and whose unarmed attack provokes (<see cref="DoesUnarmedAttackProvoke"/>),
+    /// for PCs and NPCs alike. Whether it can make an AoO now (it threatens, has one left) is ThreatSystem's.
     /// </summary>
     public bool IsArmedAgainstUnarmedAttacks()
     {
         if (Stats == null)
             return false;
 
-        ItemData main = GetEquippedMainWeapon();
-        if (main != null && main.WeaponCat == WeaponCategory.Melee)
-            return true;
-
-        ItemData offHand = GetOffHandAttackWeapon();
-        if (offHand != null && offHand.WeaponCat == WeaponCategory.Melee)
+        if (GetHeldMeleeWeapon() != null)
             return true;
 
         if (FeatManager.HasImprovedUnarmedStrike(Stats) || HasNaturalPhysicalWeapons())
             return true;
 
+        return HeldChargeArms();
+    }
+
+    /// <summary>
+    /// Whether the touch charge this creature holds arms it (PHB p.139: "a spellcaster delivering a touch attack spell";
+    /// PHB p.141: the touch spell is a credible threat the defender must take into account, as if it were a weapon). Only a
+    /// touch attack spell arms: with no <paramref name="target"/>, a held spell whose effect is Damage, Debuff or Control
+    /// (Shocking Grasp, an inflict spell, Ghoul Touch, Bestow Curse); a cure, buff or other helpful touch spell (Cure Light
+    /// Wounds, Bull's Strength) arms no one, since touching a creature with it is no attack. With
+    /// <paramref name="target"/>, the spell must harm that creature (AttackLegality.IsHostileSpellAt, and no
+    /// SpellDiceRules energy outcome that heals it or has no effect): an inflict spell does not arm against an undead
+    /// (negative energy cures it, PHB p.244) or a construct. Delegated RAW reading 2026-12-19 (combat basics step 8 review,
+    /// RULES_COVERAGE 4.1): the general test, which decides threatened squares, flanking and aid another, has no target,
+    /// so a held cure spell arms its holder against nobody, an undead included (the target test is asked only of a creature
+    /// the general test arms); the target test then decides the attack of opportunity (ThreatSystem.ResolveAoOAttack,
+    /// CanMakeAoOAgainst, GameManager.CanDeliverHeldChargeAsAoO), so no attack of opportunity heals a foe. False with no
+    /// held charge.
+    /// </summary>
+    public bool HeldChargeArms(CharacterController target = null)
+    {
         SpellcastingComponent spellcasting = Spellcasting;
-        return spellcasting != null && spellcasting.HasHeldTouchCharge;
+        SpellData spell = spellcasting != null ? spellcasting.HeldTouchSpell : null;
+        if (spell == null)
+            return false;
+        if (target == null)
+            return spell.EffectType == SpellEffectType.Damage
+                || spell.EffectType == SpellEffectType.Debuff
+                || spell.EffectType == SpellEffectType.Control;
+        if (target.Stats == null || !AttackLegality.IsHostileSpellAt(spell, this, target))
+            return false;
+        SpellEnergyOutcome energy = SpellDiceRules.OutcomeFor(spell, target.Stats);
+        return energy != SpellEnergyOutcome.HealsUndead && energy != SpellEnergyOutcome.NoEffect;
     }
 
     /// <summary>

@@ -376,6 +376,8 @@ public static class AttackValueTests
         try
         {
             CharacterController dragon = MakeActor(gm, made, "AI102 Slow Dragon", CharacterTeam.Enemy, new Vector2Int(14, 4), SizeCategory.Large);
+            // Armed (a longsword): an empty-handed creature threatens nothing and charges no one (PHB p.139; combat basics step 8).
+            Tests.Utilities.TestHelpers.Arm(dragon);
             dragon.ConfigureBreathWeapon(new BreathWeaponDefinition
             {
                 Shape = BreathWeaponShape.Cone, RangeFeet = 40, DamageCount = 6, DamageDice = 10,

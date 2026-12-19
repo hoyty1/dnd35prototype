@@ -359,6 +359,8 @@ public static class AttackLegalityTests
         var charmer = Create("AL_Charmer", new Vector2Int(20, 2), CharacterTeam.Player);
         var charmed = Create("AL_Charmed", new Vector2Int(21, 2), CharacterTeam.Enemy);
         var other = Create("AL_CharmOther", new Vector2Int(21, 3), CharacterTeam.Player);
+        // Armed (a longsword): an empty-handed creature makes no attack of opportunity (PHB p.139; combat basics step 8, CMB-268).
+        Tests.Utilities.TestHelpers.Arm(charmed);
         charmed.ApplyCondition(CombatConditionType.Charmed, 10, charmer.Stats.CharacterName);
         try
         {

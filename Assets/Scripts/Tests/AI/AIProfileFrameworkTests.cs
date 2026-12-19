@@ -2104,7 +2104,8 @@ namespace Tests.AI
         private static void TestThreatSystemEstimatesRangedProvocationDamage()
         {
             CharacterController archer = TestHelpers.CreateRogue("AI_Archer", level: 4);
-            CharacterController fighter = TestHelpers.CreateWarrior("Enemy_Fighter", level: 4);
+            // Armed (a longsword): an empty-handed creature threatens nothing (PHB p.139; combat basics step 8, CMB-268).
+            CharacterController fighter = TestHelpers.Arm(TestHelpers.CreateWarrior("Enemy_Fighter", level: 4));
 
             try
             {

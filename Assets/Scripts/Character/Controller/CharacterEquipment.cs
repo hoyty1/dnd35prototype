@@ -439,11 +439,47 @@ public class CharacterEquipment : MonoBehaviour
             && weapon.RangeIncrement > 0;
     }
 
+    /// <summary>
+    /// The melee weapon this creature holds, for the PHB p.139 armed test and the weapon of its attack of opportunity
+    /// (CharacterController.IsArmedAgainstUnarmedAttacks, ThreatSystem.ResolveAoOAttack; combat basics step 8): the main
+    /// weapon when it is a melee weapon, else a melee weapon in either hand, else a spiked gauntlet, else the off-hand
+    /// attack weapon when it is a melee one (a shield bash). A plain gauntlet is none: a strike with it is an unarmed attack
+    /// (PHB p.118). Null with no inventory or no such weapon.
+    /// </summary>
+    public ItemData GetHeldMeleeWeapon()
+    {
+        Inventory inv = GetInventory();
+        if (inv == null)
+            return null;
+
+        ItemData main = GetEquippedMainWeapon();
+        if (IsHeldMeleeWeapon(main))
+            return main;
+        if (IsHeldMeleeWeapon(inv.RightHandSlot))
+            return inv.RightHandSlot;
+        if (IsHeldMeleeWeapon(inv.LeftHandSlot))
+            return inv.LeftHandSlot;
+        ItemData gauntlet = GetEquippedHandsSpikedGauntlet();
+        if (gauntlet != null)
+            return gauntlet;
+        ItemData offHand = GetOffHandAttackWeapon();
+        return offHand != null && offHand.WeaponCat == WeaponCategory.Melee ? offHand : null;
+    }
+
+    private static bool IsHeldMeleeWeapon(ItemData item)
+        => item != null && item.IsWeapon && item.WeaponCat == WeaponCategory.Melee && !IsGauntletItem(item);
+
+    /// <summary>
+    /// The melee loadout test of the charge, trip, disarm and sunder gates: a melee weapon in a hand or the Hands slot, or no
+    /// weapon at all (an unarmed attack is a melee attack), and true with no inventory. It is not the threat rule: who
+    /// threatens and makes attacks of opportunity is the PHB p.139 armed test (CharacterController.IsArmedAgainstUnarmedAttacks,
+    /// read by ThreatSystem.CanThreatenAnything and CanMakeAoO; combat basics step 8, CMB-268).
+    /// </summary>
     public bool HasMeleeWeaponEquipped()
     {
         Inventory inv = GetInventory();
         if (inv == null)
-            return true; // fall back to unarmed threat when inventory is unavailable
+            return true; // no inventory: an unarmed attack is still a melee attack
 
         bool hasAnyEquippedWeapon = false;
 

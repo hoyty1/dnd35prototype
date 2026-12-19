@@ -209,7 +209,8 @@ public static class BullRushRulesTests
     /// </summary>
     private static CharacterController AddActor(Scenario scenario, string name, CharacterTeam team, Vector2Int anchor, SizeCategory size)
     {
-        CharacterController actor = TestHelpers.CreateCharacter(name: name);
+        // Armed (a longsword): an empty-handed creature makes no attack of opportunity (PHB p.139; combat basics step 8, CMB-268).
+        CharacterController actor = TestHelpers.Arm(TestHelpers.CreateCharacter(name: name));
         scenario.Actors.Add(actor);
         actor.ConfigureTeamControl(team, false);
         actor.Stats.SetBaseSizeCategory(size);

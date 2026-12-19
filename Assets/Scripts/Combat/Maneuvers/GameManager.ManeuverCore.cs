@@ -357,7 +357,7 @@ public partial class GameManager
         }
 
         // 4. The initiation AoOs (CMB-076). A foiled attempt has spent its cost.
-        if (ResolveManeuverInitiationAoOs(attacker, target, type) != ManeuverAoOOutcome.Proceed)
+        if (ResolveManeuverInitiationAoOs(attacker, target, type, pay.Weapon) != ManeuverAoOOutcome.Proceed)
         {
             outcome.Kind = ManeuverOutcomeKind.Foiled;
             outcome.AttackerDown = CombatEndRules.IsOutOfFight(attacker);

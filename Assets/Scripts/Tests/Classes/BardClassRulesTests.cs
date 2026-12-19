@@ -498,7 +498,8 @@ public static class BardClassRulesTests
             Assert(BardicMusicRules.FascinateTargetProblem(bard, foe, all) == null,
                 "A foe 20 ft from the bard, with no one else about, can be fascinated (the bard is no distraction)",
                 BardicMusicRules.FascinateTargetProblem(bard, foe, all));
-            other = Create(Build("NdOther", 3, "Fighter"), new Vector2Int(-101, -60), CharacterTeam.Enemy);
+            // Armed (a longsword): an empty-handed creature threatens nothing (PHB p.139; combat basics step 8, CMB-268).
+            other = Tests.Utilities.TestHelpers.Arm(Create(Build("NdOther", 3, "Fighter"), new Vector2Int(-101, -60), CharacterTeam.Enemy));
             all.Add(other);
             Assert((BardicMusicRules.FascinateTargetProblem(bard, foe, all) ?? "").Contains("melee"),
                 "A foe threatening the bard within 30 ft of the target is a melee nearby", BardicMusicRules.FascinateTargetProblem(bard, foe, all));

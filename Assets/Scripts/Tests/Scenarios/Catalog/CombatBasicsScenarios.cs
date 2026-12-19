@@ -92,6 +92,30 @@ namespace Tests.Scenarios
     /// attacker's +2 and the goblin's lost Dexterity bonus, both read before the cast ends the invisibility (PHB p.151
     /// Table 8-5, p.245; CastContext.UnseenAttackerAtBreak), and the invisibility ends.</item>
     /// </list>
+    /// Step 8 (the one armed test, PHB p.139; CMB-135, CMB-268, CMB-279, CMB-194):
+    /// <list type="bullet">
+    /// <item>rules/cb-unarmed-provokes(-ui): an empty-handed fighter's unarmed attack on an armed orc provokes the orc's
+    /// attack of opportunity, before the attack (PHB p.139; CMB-135).</item>
+    /// <item>rules/cb-empty-hands-no-threat(-ui): an orc with empty hands (no Improved Unarmed Strike, no natural weapon)
+    /// threatens nothing: a fighter leaving the square beside it provokes only the armed orc beside it too (PHB p.137,
+    /// p.139; CMB-268).</item>
+    /// <item>rules/cb-monk-unarmed-no-aoo(-ui): a monk's unarmed attack on an armed orc provokes nothing (Improved Unarmed
+    /// Strike, PHB p.139, p.41).</item>
+    /// <item>rules/cb-natural-weapon-aoo-not-bow(-ui): a lizardfolk holding a longbow threatens with its claws, and the
+    /// attack of opportunity a fighter's move provokes is a claw, never the bow (PHB p.137, p.139; CMB-194).</item>
+    /// <item>rules/cb-unarmed-rogue-flanks(-ui) (the step's review): an empty-handed rogue without Improved Unarmed Strike
+    /// flanks an orc with an armed ally across it (PHB p.153: only the partner must threaten), so its punch gets +2 and
+    /// sneak attack.</item>
+    /// <item>rules/cb-held-charge-aoo(-ui) (the step's review): an empty-handed wizard holding Shocking Grasp threatens
+    /// with it; an orc leaving its square takes the held charge's touch as the attack of opportunity (cost
+    /// held-charge-delivery-aoo), and the hit discharges the spell (PHB p.139, p.141).</item>
+    /// <item>rules/cb-held-charge-aoo-cast(-ui) (the step's review): a wizard casting beside an empty-handed goblin adept
+    /// holding Shocking Grasp provokes its held-charge touch inside the wizard's own cast (a nested cast, no cast-stack
+    /// violation); the touch misses, so the adept keeps the charge (PHB p.141).</item>
+    /// <item>rules/cb-unarmed-sunder-provokes(-ui) (the step's review): an empty-handed fighter with Improved Sunder but
+    /// no Improved Unarmed Strike sunders an armed orc's falchion: an unarmed attack, so it provokes the orc's attack of
+    /// opportunity before the sunder (PHB p.139; CMB-279).</item>
+    /// </list>
     /// </summary>
     public static class CombatBasicsScenarios
     {
@@ -152,6 +176,22 @@ namespace Tests.Scenarios
             yield return S("cb-touch-spell-flanking-ui", () => TouchSpellFlanking(ui: true));
             yield return S("cb-invisible-touch-spell", () => InvisibleTouchSpell(ui: false));
             yield return S("cb-invisible-touch-spell-ui", () => InvisibleTouchSpell(ui: true));
+            yield return S("cb-unarmed-provokes", () => UnarmedProvokes(ui: false));
+            yield return S("cb-unarmed-provokes-ui", () => UnarmedProvokes(ui: true));
+            yield return S("cb-empty-hands-no-threat", () => EmptyHandsNoThreat(ui: false));
+            yield return S("cb-empty-hands-no-threat-ui", () => EmptyHandsNoThreat(ui: true));
+            yield return S("cb-monk-unarmed-no-aoo", () => MonkUnarmedNoAoO(ui: false));
+            yield return S("cb-monk-unarmed-no-aoo-ui", () => MonkUnarmedNoAoO(ui: true));
+            yield return S("cb-natural-weapon-aoo-not-bow", () => NaturalWeaponAoONotBow(ui: false));
+            yield return S("cb-natural-weapon-aoo-not-bow-ui", () => NaturalWeaponAoONotBow(ui: true));
+            yield return S("cb-unarmed-rogue-flanks", () => UnarmedRogueFlanks(ui: false));
+            yield return S("cb-unarmed-rogue-flanks-ui", () => UnarmedRogueFlanks(ui: true));
+            yield return S("cb-held-charge-aoo", () => HeldChargeAoO(ui: false));
+            yield return S("cb-held-charge-aoo-ui", () => HeldChargeAoO(ui: true));
+            yield return S("cb-held-charge-aoo-cast", () => HeldChargeAoOCast(ui: false));
+            yield return S("cb-held-charge-aoo-cast-ui", () => HeldChargeAoOCast(ui: true));
+            yield return S("cb-unarmed-sunder-provokes", () => UnarmedSunderProvokes(ui: false));
+            yield return S("cb-unarmed-sunder-provokes-ui", () => UnarmedSunderProvokes(ui: true));
         }
 
         private static ScenarioDef S(string name, Func<ScenarioDef> build) => ScenarioCatalog.Safe("CombatBasicsScenarios rules/" + name, build);
@@ -2143,6 +2183,530 @@ namespace Tests.Scenarios
                     AllLog(v).Contains("Touch AC incl. DEX denied -1") ? ExpectResult.Pass("'Touch AC incl. DEX denied -1' in the log")
                         : ExpectResult.Fail("no 'Touch AC incl. DEX denied -1' in the log"))
                 .Expect("The cast ends the wizard's invisibility (PHB p.245)", FactIs("visibleAfter", true))
+                .Build();
+        }
+
+        // -- Step 8: the one armed test (PHB p.139; CMB-135, CMB-268, CMB-279, CMB-194) --
+
+        /// <summary>Takes every weapon out of <paramref name="c"/>'s hands, Hands slot and pack: an empty-handed creature.</summary>
+        private static void EmptyHands(CharacterController c)
+        {
+            global::Inventory inv = Inv(c);
+            if (inv == null)
+                return;
+            if (inv.GeneralSlots != null)
+                for (int i = 0; i < inv.GeneralSlots.Length; i++)
+                    if (inv.GeneralSlots[i] != null && (inv.GeneralSlots[i].IsWeapon || inv.GeneralSlots[i].IsAmmunition))
+                        inv.GeneralSlots[i] = null;
+            inv.RightHandSlot = null;
+            inv.LeftHandSlot = null;
+            inv.HandsSlot = null;
+            inv.RecalculateStats();
+        }
+
+        /// <summary>A Human monk 3 (STR 16, DEX 14, WIS 14): Improved Unarmed Strike from the class (PHB p.41).</summary>
+        private static CharacterStats Monk(string name, int level)
+        {
+            var s = new CharacterStats(
+                name: name, level: level, characterClass: "Monk",
+                str: 16, dex: 14, con: 12, wis: 14, intelligence: 10, cha: 8,
+                bab: 0, armorBonus: 0, shieldBonus: 0,
+                damageDice: 6, damageCount: 1, bonusDamage: 0,
+                baseSpeed: 6, atkRange: 1, baseHitDieHP: 8 * level, raceName: "Human");
+            s.EnsureMulticlassDataInitialized();
+            return s;
+        }
+
+        /// <summary>
+        /// PHB p.139 (CMB-135): an empty-handed fighter 2 (Scripted or Ui; no Improved Unarmed Strike, every weapon taken
+        /// away) at (10,10) attacks a sturdy orc warrior at (11,10), which holds its falchion and acts first (a Pass, so it is
+        /// not flat-footed, PHB p.137). The unarmed attack provokes the orc's attack of opportunity (trigger "unarmed"), which
+        /// comes before the fighter's attack; the fighter, sturdy, then makes its attack.
+        /// </summary>
+        private static ScenarioDef UnarmedProvokes(bool ui)
+        {
+            string id = ui ? "rules/cb-unarmed-provokes-ui" : "rules/cb-unarmed-provokes";
+            string brawler = ui ? "hero" : "brawler";
+            ScenarioBuilder b = Scenario.Define(id, (ui ? "A Ui fighter's" : "A Scripted fighter's") + " unarmed attack on an armed orc provokes its attack of opportunity first (PHB p.139; CMB-135)")
+                .Tags("rules", "unarmed", "aoo", "combat-basics")
+                .Covers("CMB-135", "combat basics step 8", "PHB p.139", "PHB p.137", "PC_NPC_PARITY")
+                .MaxRounds(1)
+                .Pc(brawler, ActorSource.Stats(() => RulesScenarios.Fighter(ui ? "Hero" : "Brawler", 2)), 10, 10, ui ? Control.Ui : Control.Scripted)
+                .Npc("orc", "orc_warrior", 11, 10, Control.Scripted)
+                .Tweak(brawler, c => { Sturdy(c); EmptyHands(c); })
+                .Tweak("orc", Sturdy)
+                .Initiative("orc", brawler)
+                .Turn("orc", 1, Step.Pass())
+                .Turn(brawler, 1,
+                    Step.Assert("the empty-handed fighter's attack on the armed orc would provoke", ctx =>
+                    {
+                        CharacterController f = ctx.Get(brawler), o = ctx.Get("orc");
+                        bool provokes = ThreatSystem.GetUnarmedAttackAoOProvoker(f, o) == o;
+                        Fact(ctx, "emptyHanded", f.GetEquippedMainWeapon() == null && !f.IsArmedAgainstUnarmedAttacks());
+                        Fact(ctx, "provokes", provokes);
+                        return provokes;
+                    }),
+                    Step.Attack("orc"));
+            if (ui)
+                b = b.Expect("The hero's turn is a Ui turn", Expect.Controller(brawler, "ui"));
+            return b
+                .Expect("The fighter is empty-handed and not armed (PHB p.139)", FactIs("emptyHanded", true))
+                .Expect("The unarmed attack provokes from the armed orc (PHB p.139; CMB-135)", FactIs("provokes", true))
+                .Expect("The orc makes one attack of opportunity for the unarmed attack", v =>
+                    v.AoOs("orc", brawler, "unarmed").Count == 1 ? ExpectResult.Pass("one unarmed-attack AoO")
+                        : ExpectResult.Fail(v.AoOs("orc", brawler, "unarmed").Count + " unarmed-attack AoOs"))
+                .Expect("The attack of opportunity comes before the unarmed attack, which is still made", v =>
+                {
+                    TraceEvent aoo = v.AoOs("orc", brawler, "unarmed").FirstOrDefault();
+                    TraceEvent atk = FirstAttack(v, brawler, "orc", 1);
+                    if (aoo == null) return ExpectResult.Fail("no AoO");
+                    if (atk == null) return ExpectResult.Fail("the fighter made no attack", aoo.Seq);
+                    return aoo.Seq < atk.Seq ? ExpectResult.Pass("AoO, then the attack", aoo.Seq, atk.Seq) : ExpectResult.Fail("the AoO came after the attack", aoo.Seq, atk.Seq);
+                })
+                .Build();
+        }
+
+        /// <summary>
+        /// PHB p.137, p.139 (CMB-268): a fighter 2 (Scripted or Ui) with a longsword at (10,10) stands beside two sturdy orc
+        /// warriors, one at (11,10) with empty hands (no Improved Unarmed Strike, no natural weapon) and one at (11,11) with
+        /// its falchion; both act first (Passes, so neither is flat-footed). The empty-handed orc threatens no square. The
+        /// fighter moves to (6,10), leaving the squares both orcs would threaten: only the armed orc makes an attack of
+        /// opportunity.
+        /// </summary>
+        private static ScenarioDef EmptyHandsNoThreat(bool ui)
+        {
+            string id = ui ? "rules/cb-empty-hands-no-threat-ui" : "rules/cb-empty-hands-no-threat";
+            string mover = ui ? "hero" : "fighter";
+            ScenarioBuilder b = Scenario.Define(id, (ui ? "A Ui fighter" : "A Scripted fighter") + " leaving an empty-handed orc provokes nothing from it, only from the armed orc (PHB p.137, p.139; CMB-268)")
+                .Tags("rules", "unarmed", "aoo", "threat", "combat-basics")
+                .Covers("CMB-268", "combat basics step 8", "PHB p.137", "PHB p.139", "PC_NPC_PARITY")
+                .MaxRounds(1)
+                .Pc(mover, ActorSource.Stats(() => RulesScenarios.Fighter(ui ? "Hero" : "Mover", 2)), 10, 10, ui ? Control.Ui : Control.Scripted)
+                .Npc("unarmed", "orc_warrior", 11, 10, Control.Scripted)
+                .Npc("armed", "orc_warrior", 11, 11, Control.Scripted)
+                .Tweak(mover, c => { Ready(c); WieldMelee(c, ItemID.WeaponLongsword); })
+                .Tweak("unarmed", c => { Sturdy(c); EmptyHands(c); })
+                .Tweak("armed", Sturdy)
+                .Initiative("unarmed", "armed", mover)
+                .Turn("unarmed", 1, Step.Pass())
+                .Turn("armed", 1, Step.Pass())
+                .Turn(mover, 1,
+                    Step.Assert("the empty-handed orc threatens nothing, the armed one threatens the fighter", ctx =>
+                    {
+                        CharacterController u = ctx.Get("unarmed"), a = ctx.Get("armed"), m = ctx.Get(mover);
+                        bool unarmedThreatens = ThreatSystem.CanThreatenAnything(u) || ThreatSystem.GetThreatenedSquares(u, log: false).Count > 0;
+                        bool armedThreatens = ThreatSystem.GetThreatenedSquares(a, log: false).Contains(m.GridPosition);
+                        Fact(ctx, "unarmedThreatens", unarmedThreatens);
+                        Fact(ctx, "armedThreatens", armedThreatens);
+                        return !unarmedThreatens && armedThreatens;
+                    }),
+                    Step.Move(6, 10),
+                    Step.Assert("the fighter reached (6,10)", ctx =>
+                    {
+                        bool there = ctx.Get(mover).GridPosition == new Vector2Int(6, 10);
+                        Fact(ctx, "moved", there);
+                        return there;
+                    }));
+            if (ui)
+                b = b.Expect("The hero's turn is a Ui turn", Expect.Controller(mover, "ui"));
+            return b
+                .Expect("The empty-handed orc threatens no square (PHB p.137, p.139; CMB-268)", FactIs("unarmedThreatens", false))
+                .Expect("The armed orc threatens the fighter", FactIs("armedThreatens", true))
+                .Expect("The fighter moves away", FactIs("moved", true))
+                .Expect("No attack of opportunity from the empty-handed orc", v =>
+                    v.AoOs("unarmed", mover).Count == 0 ? ExpectResult.Pass("none") : ExpectResult.Fail(v.AoOs("unarmed", mover).Count + " AoOs"))
+                .Expect("One attack of opportunity from the armed orc (PHB p.137)", v =>
+                    v.AoOs("armed", mover).Count == 1 ? ExpectResult.Pass("one") : ExpectResult.Fail(v.AoOs("armed", mover).Count + " AoOs"))
+                .Build();
+        }
+
+        /// <summary>
+        /// PHB p.139, p.41: a monk 3 (Scripted or Ui; Improved Unarmed Strike from the class, its kit's weapons taken away)
+        /// at (10,10) attacks a sturdy orc warrior with its falchion at (11,10), which acts first (a Pass, so it is not
+        /// flat-footed). The monk's unarmed attack is armed: the orc makes no attack of opportunity, and the monk's attack is
+        /// made.
+        /// </summary>
+        private static ScenarioDef MonkUnarmedNoAoO(bool ui)
+        {
+            string id = ui ? "rules/cb-monk-unarmed-no-aoo-ui" : "rules/cb-monk-unarmed-no-aoo";
+            string monk = ui ? "hero" : "monk";
+            ScenarioBuilder b = Scenario.Define(id, (ui ? "A Ui monk's" : "A Scripted monk's") + " unarmed attack on an armed orc provokes nothing (PHB p.139, p.41; CMB-135)")
+                .Tags("rules", "unarmed", "aoo", "monk", "combat-basics")
+                .Covers("CMB-135", "combat basics step 8", "PHB p.139", "PHB p.41", "PC_NPC_PARITY")
+                .MaxRounds(1)
+                .Pc(monk, ActorSource.Stats(() => Monk(ui ? "Hero" : "Monk", 3)), 10, 10, ui ? Control.Ui : Control.Scripted)
+                .Npc("orc", "orc_warrior", 11, 10, Control.Scripted)
+                .Tweak(monk, c => { Sturdy(c); EmptyHands(c); })
+                .Tweak("orc", Sturdy)
+                .Initiative("orc", monk)
+                .Turn("orc", 1, Step.Pass())
+                .Turn(monk, 1,
+                    Step.Assert("the monk's unarmed attack is armed", ctx =>
+                    {
+                        CharacterController m = ctx.Get(monk), o = ctx.Get("orc");
+                        bool ius = FeatManager.HasImprovedUnarmedStrike(m.Stats);
+                        bool provokes = ThreatSystem.GetUnarmedAttackAoOProvoker(m, o) != null;
+                        Fact(ctx, "ius", ius);
+                        Fact(ctx, "provokes", provokes);
+                        return ius && !provokes;
+                    }),
+                    Step.Attack("orc"));
+            if (ui)
+                b = b.Expect("The hero's turn is a Ui turn", Expect.Controller(monk, "ui"));
+            return b
+                .Expect("The monk has Improved Unarmed Strike (PHB p.41)", FactIs("ius", true))
+                .Expect("Its unarmed attack provokes nothing (PHB p.139)", FactIs("provokes", false))
+                .Expect("No attack of opportunity from the orc", v =>
+                    v.AoOs("orc", monk).Count == 0 ? ExpectResult.Pass("none") : ExpectResult.Fail(v.AoOs("orc", monk).Count + " AoOs"))
+                .Expect("The monk's unarmed attack is made", v =>
+                    FirstAttack(v, monk, "orc", 1) != null ? ExpectResult.Pass("attack made", FirstAttack(v, monk, "orc", 1).Seq) : ExpectResult.Fail("no attack"))
+                .Build();
+        }
+
+        /// <summary>
+        /// PHB p.137, p.139 (CMB-194, CMB-268): a sturdy lizardfolk at (11,10) holding a longbow (its club, shield and
+        /// javelins taken away; 20 arrows in the pack) still threatens with its claws and bite, as its natural reach. It acts
+        /// first (a Pass, so it is not flat-footed). A fighter 2 (Scripted or Ui) with a longsword at (10,10) moves to (6,10)
+        /// and provokes: the lizardfolk's attack of opportunity is a melee claw (ThreatSystem.ResolveAoOAttack: Natural),
+        /// never the bow.
+        /// </summary>
+        private static ScenarioDef NaturalWeaponAoONotBow(bool ui)
+        {
+            string id = ui ? "rules/cb-natural-weapon-aoo-not-bow-ui" : "rules/cb-natural-weapon-aoo-not-bow";
+            string mover = ui ? "hero" : "fighter";
+            ScenarioBuilder b = Scenario.Define(id, "A lizardfolk holding a longbow makes its attack of opportunity on " + (ui ? "a Ui fighter" : "a Scripted fighter") + " with a claw, never the bow (PHB p.137, p.139; CMB-194)")
+                .Tags("rules", "natural", "aoo", "threat", "combat-basics")
+                .Covers("CMB-194", "CMB-268", "combat basics step 8", "PHB p.137", "PHB p.139", "MM p.169", "PC_NPC_PARITY")
+                .MaxRounds(1)
+                .Pc(mover, ActorSource.Stats(() => RulesScenarios.Fighter(ui ? "Hero" : "Mover", 2)), 10, 10, ui ? Control.Ui : Control.Scripted)
+                .Npc("lizard", "lizardfolk", 11, 10, Control.Scripted)
+                .Tweak(mover, c => { Ready(c); WieldMelee(c, ItemID.WeaponLongsword); })
+                .Tweak("lizard", c => { Sturdy(c); Wield(c, ItemID.WeaponLongbow, ItemID.AmmoArrow, 20); })
+                .Initiative("lizard", mover)
+                .Turn("lizard", 1, Step.Pass())
+                .Turn(mover, 1,
+                    Step.Assert("the bow-holding lizardfolk threatens the fighter and would strike with a claw", ctx =>
+                    {
+                        CharacterController l = ctx.Get("lizard"), m = ctx.Get(mover);
+                        ItemData main = l.GetEquippedMainWeapon();
+                        bool holdsBow = main != null && main.WeaponCat == WeaponCategory.Ranged;
+                        bool threatens = ThreatSystem.GetThreatenedSquares(l, log: false).Contains(m.GridPosition);
+                        AoOAttackKind kind = ThreatSystem.ResolveAoOAttack(l, out _);
+                        Fact(ctx, "holdsBow", holdsBow);
+                        Fact(ctx, "threatens", threatens);
+                        Fact(ctx, "aooKind", kind);
+                        return holdsBow && threatens && kind == AoOAttackKind.Natural;
+                    }),
+                    Step.Move(6, 10));
+            if (ui)
+                b = b.Expect("The hero's turn is a Ui turn", Expect.Controller(mover, "ui"));
+            return b
+                .Expect("The lizardfolk holds a longbow", FactIs("holdsBow", true))
+                .Expect("It still threatens the fighter with its natural weapons (PHB p.139; CMB-268)", FactIs("threatens", true))
+                .Expect("Its attack of opportunity would be a natural attack (CMB-194)", FactIs("aooKind", AoOAttackKind.Natural))
+                .Expect("The move provokes one attack of opportunity, a melee claw, not the bow", v =>
+                {
+                    List<TraceEvent> aoos = v.AoOs("lizard", mover);
+                    if (aoos.Count != 1) return ExpectResult.Fail(aoos.Count + " AoOs");
+                    TraceEvent atk = v.Attacks("lizard", mover, aoo: true).FirstOrDefault();
+                    if (atk == null) return ExpectResult.Fail("no AoO attack", aoos[0].Seq);
+                    // The trace names every natural attack "Unarmed strike" (TST-053), so the claw is told by its dice
+                    // (the lizardfolk's claw 1d4, MM p.169; its unarmed strike 1d3, the longbow 1d8) and the AoO log line.
+                    string weapon = atk.Str("weapon") ?? string.Empty;
+                    string dice = atk.Str("dice") ?? string.Empty;
+                    bool clawLogged = v.Log("Lizardfolk attacks \\S+ with Claw").Count > 0;
+                    return !atk.Bool("ranged") && dice == "1d4" && clawLogged && weapon.IndexOf("bow", StringComparison.OrdinalIgnoreCase) < 0
+                        ? ExpectResult.Pass("melee claw, dice " + dice, atk.Seq)
+                        : ExpectResult.Fail("weapon '" + weapon + "', dice " + dice + ", claw logged " + clawLogged + ", ranged " + atk.Bool("ranged"), atk.Seq);
+                })
+                .Build();
+        }
+
+        // -- Step 8 review: the attacker's flank, the held-charge attack of opportunity, the unarmed sunder --
+
+        /// <summary>A Human rogue (STR 12, DEX 16, CHA 14) with BAB +3 and the given level; no Improved Unarmed Strike.</summary>
+        private static CharacterStats Rogue(string name, int level)
+        {
+            var s = new CharacterStats(
+                name: name, level: level, characterClass: "Rogue",
+                str: 12, dex: 16, con: 12, wis: 10, intelligence: 12, cha: 14,
+                bab: 3, armorBonus: 0, shieldBonus: 0,
+                damageDice: 6, damageCount: 1, bonusDamage: 0,
+                baseSpeed: 6, atkRange: 1, baseHitDieHP: 6 * level, raceName: "Human");
+            s.BaseAttackBonusOverride = 3;
+            return s;
+        }
+
+        /// <summary>Gives <paramref name="c"/> a held Shocking Grasp charge (a clone, never the template), as a hold leaves it.</summary>
+        private static void GiveHeldShockingGrasp(CharacterController c)
+        {
+            if (c.Spellcasting == null)
+            {
+                SpellcastingComponent sc = c.gameObject.AddComponent<SpellcastingComponent>();
+                sc.Init(c.Stats);
+            }
+            c.Spellcasting.SetHeldTouchCharge(SpellDatabase.GetSpell(SpellNames.SHOCKING_GRASP).Clone(), null);
+        }
+
+        private static Action<CharacterController, SpellData, string, string> _heldAoOPreviousHook;
+        private static readonly List<string> _heldAoOCosts = new List<string>();
+        private static int _heldAoOOrcHpBefore;
+
+        /// <summary>Records every cast-core Cost stage detail of <paramref name="caster"/> (chained after the trace's own hook) until <see cref="StopRecordingCosts"/>.</summary>
+        private static void RecordCostsOf(CharacterController caster)
+        {
+            _heldAoOCosts.Clear();
+            Action<CharacterController, SpellData, string, string> previous = ScenarioHooks.CastStage;
+            _heldAoOPreviousHook = previous;
+            ScenarioHooks.CastStage = ScenarioHooks.Safe<CharacterController, SpellData, string, string>("cb-held-charge-aoo", (c, s, stage, detail) =>
+            {
+                previous?.Invoke(c, s, stage, detail);
+                if (c == caster && stage == CastStageTrace.Cost)
+                    _heldAoOCosts.Add(detail ?? string.Empty);
+            });
+        }
+
+        /// <summary>Puts back the cast-stage hook <see cref="RecordCostsOf"/> replaced and returns the "|"-joined costs recorded.</summary>
+        private static string StopRecordingCosts()
+        {
+            ScenarioHooks.CastStage = _heldAoOPreviousHook;
+            _heldAoOPreviousHook = null;
+            return string.Join("|", _heldAoOCosts);
+        }
+
+        /// <summary>
+        /// PHB p.153 (the step's review): an empty-handed rogue 3 (Scripted or Ui; no Improved Unarmed Strike, every weapon
+        /// taken away) at (10,10) punches a sturdy orc warrior at (11,10), which holds its falchion and acts first (a Pass);
+        /// a fighter 2 ally with its longsword stands idle at (12,10) across the orc. The rogue threatens nothing in general,
+        /// but its punch arms it for its own attack, and only the partner must threaten the defender, so the punch flanks
+        /// (+2) and a hit adds sneak attack. The orc's attack of opportunity for the unarmed attack comes first (PHB p.139).
+        /// </summary>
+        private static ScenarioDef UnarmedRogueFlanks(bool ui)
+        {
+            string id = ui ? "rules/cb-unarmed-rogue-flanks-ui" : "rules/cb-unarmed-rogue-flanks";
+            string rogue = ui ? "hero" : "rogue";
+            ScenarioBuilder b = Scenario.Define(id, (ui ? "A Ui rogue's" : "A Scripted rogue's") + " punch flanks an orc with an armed ally across it: +2 and sneak attack (PHB p.153; combat basics step 8)")
+                .Tags("rules", "unarmed", "flanking", "combat-basics")
+                .Covers("CMB-135", "combat basics step 8", "PHB p.153", "PHB p.139", "PHB p.50", "PC_NPC_PARITY")
+                .MaxRounds(1)
+                .Pc(rogue, ActorSource.Stats(() => Rogue(ui ? "Hero" : "Rogue", 3)), 10, 10, ui ? Control.Ui : Control.Scripted)
+                .Pc("ally", ActorSource.Stats(() => RulesScenarios.Fighter("Flank Ally", 2)), 12, 10, Control.Idle)
+                .Npc("orc", "orc_warrior", 11, 10, Control.Scripted)
+                .Tweak(rogue, c => { Sturdy(c); EmptyHands(c); })
+                .Tweak("ally", c => { Ready(c); WieldMelee(c, ItemID.WeaponLongsword); })
+                .Tweak("orc", Sturdy)
+                .Initiative("orc", rogue, "ally")
+                .Turn("orc", 1, Step.Pass())
+                .Turn(rogue, 1,
+                    Step.Assert("the empty-handed rogue threatens nothing but flanks the orc with its punch", ctx =>
+                    {
+                        CharacterController r = ctx.Get(rogue), o = ctx.Get("orc");
+                        bool flanks = CombatUtils.IsAttackerFlanking(r, o, GameManager.Instance.GetAllCharactersForAI(), out CharacterController partner);
+                        Fact(ctx, "notArmed", r.GetEquippedMainWeapon() == null && !r.IsArmedAgainstUnarmedAttacks() && !ThreatSystem.CanThreatenAnything(r));
+                        Fact(ctx, "flanks", flanks && partner == ctx.Get("ally"));
+                        return flanks;
+                    }),
+                    Step.Attack("orc"));
+            if (ui)
+                b = b.Expect("The hero's turn is a Ui turn", Expect.Controller(rogue, "ui"));
+            return b
+                .Expect("The rogue is empty-handed and threatens nothing (PHB p.137, p.139)", FactIs("notArmed", true))
+                .Expect("It flanks the orc with the armed ally across it (PHB p.153)", FactIs("flanks", true))
+                .Expect("The orc makes its attack of opportunity for the unarmed attack (PHB p.139)", v =>
+                    v.AoOs("orc", rogue, "unarmed").Count == 1 ? ExpectResult.Pass("one unarmed-attack AoO")
+                        : ExpectResult.Fail(v.AoOs("orc", rogue, "unarmed").Count + " unarmed-attack AoOs"))
+                .Expect("The punch is a flanking attack, +2, with sneak attack when it hits", v =>
+                {
+                    TraceEvent atk = FirstAttack(v, rogue, "orc", 1);
+                    if (atk == null) return ExpectResult.Fail("the rogue made no attack");
+                    bool flank = atk.Bool("flank") && atk.Int("flankBonus") == 2;
+                    bool sneakOk = !atk.Bool("hit") || atk.Bool("sneak");
+                    return flank && sneakOk
+                        ? ExpectResult.Pass("flank +2" + (atk.Bool("hit") ? ", sneak " + atk.Int("sneakDmg") : ", missed"), atk.Seq)
+                        : ExpectResult.Fail("flank " + atk.Bool("flank") + " bonus " + atk.Int("flankBonus") + ", hit " + atk.Bool("hit") + ", sneak " + atk.Bool("sneak"), atk.Seq);
+                })
+                .Build();
+        }
+
+        /// <summary>
+        /// PHB p.139, p.141 (the step's review): an empty-handed wizard 5 (Scripted or Ui; its quarterstaff and dagger taken
+        /// away) at (10,10) holds a Shocking Grasp charge, a touch attack spell, so it is armed and threatens. It acts first
+        /// (a Pass, so it is not flat-footed); a sturdy orc warrior at (11,10) then moves to (14,10) and provokes. The wizard's
+        /// attack of opportunity is the held charge's melee touch at its full BAB (the cast core's delivery, cost
+        /// held-charge-delivery-aoo, no action of the wizard's spent); the touch d20 is forced to 18, so it hits, the orc takes
+        /// the spell's damage and the charge is discharged.
+        /// </summary>
+        private static ScenarioDef HeldChargeAoO(bool ui)
+        {
+            string id = ui ? "rules/cb-held-charge-aoo-ui" : "rules/cb-held-charge-aoo";
+            string wizard = ui ? "hero" : "wizard";
+            ScenarioBuilder b = Scenario.Define(id, (ui ? "A Ui wizard's" : "A Scripted wizard's") + " held Shocking Grasp is its attack of opportunity on an orc leaving its square, and a hit discharges it (PHB p.139, p.141)")
+                .Tags("rules", "aoo", "held-charge", "touch", "cast-pipeline", "combat-basics")
+                .Covers("CMB-194", "CMB-268", "combat basics step 8", "PHB p.139", "PHB p.141", "PHB p.279", "PC_NPC_PARITY")
+                .MaxRounds(1)
+                .Pc(wizard, ActorSource.Stats(() => Wizard(ui ? "Hero" : "Holder", 5)), 10, 10, ui ? Control.Ui : Control.Scripted)
+                .Npc("orc", "orc_warrior", 11, 10, Control.Scripted)
+                .Tweak(wizard, c => { Sturdy(c); EmptyHands(c); GiveHeldShockingGrasp(c); })
+                .Tweak("orc", Sturdy)
+                .Force(20, 18, SpellCaster.TouchAttackContext, 1)
+                .Initiative(wizard, "orc")
+                .Turn(wizard, 1, Step.Pass())
+                .Turn("orc", 1,
+                    Step.Assert("the empty-handed wizard is armed by its held charge and threatens the orc", ctx =>
+                    {
+                        CharacterController w = ctx.Get(wizard), o = ctx.Get("orc");
+                        SpellData grasp = w.Spellcasting != null ? w.Spellcasting.HeldTouchSpell : null;
+                        bool threatens = ThreatSystem.GetThreatenedSquares(w, log: false).Contains(o.GridPosition);
+                        AoOAttackKind kind = ThreatSystem.ResolveAoOAttack(w, out _, o);
+                        Fact(ctx, "armedByCharge", w.GetEquippedMainWeapon() == null && w.HeldChargeArms() && threatens);
+                        Fact(ctx, "aooKind", kind);
+                        Fact(ctx, "touchMod", grasp != null ? SpellCaster.SpellTouchAttack(grasp, w, w.Stats, o, o.Stats, false, false).Total : int.MinValue);
+                        _heldAoOOrcHpBefore = o.Stats.CurrentHP;
+                        RecordCostsOf(w);
+                        return threatens && kind == AoOAttackKind.HeldCharge;
+                    }),
+                    Step.Move(14, 10),
+                    Step.Assert("after the move: the charge is spent and the orc hurt", ctx =>
+                    {
+                        CharacterController w = ctx.Get(wizard), o = ctx.Get("orc");
+                        Fact(ctx, "costs", StopRecordingCosts());
+                        Fact(ctx, "chargeAfter", w.Spellcasting != null && w.Spellcasting.HasHeldTouchCharge);
+                        Fact(ctx, "orcHurt", o.Stats.CurrentHP < _heldAoOOrcHpBefore);
+                        return true;
+                    }));
+            if (ui)
+                b = b.Expect("The hero's turn is a Ui turn", Expect.Controller(wizard, "ui"));
+            return b
+                .Expect("The wizard is armed by its held charge and threatens the orc (PHB p.139)", FactIs("armedByCharge", true))
+                .Expect("Its attack of opportunity would be the held charge's touch", FactIs("aooKind", AoOAttackKind.HeldCharge))
+                .Expect("The orc's move provokes one attack of opportunity from the wizard", v =>
+                    v.AoOs(wizard, "orc").Count == 1 ? ExpectResult.Pass("one AoO") : ExpectResult.Fail(v.AoOs(wizard, "orc").Count + " AoOs"))
+                .Expect("The delivery's cost is the attack of opportunity (held-charge-delivery-aoo)", FactIs("costs", "held-charge-delivery-aoo"))
+                .Expect("The touch rolls the forced 18 at the wizard's full touch modifier",
+                    SpellTouchLogShows("Melee Touch Attack", 18, "touchMod", "Melee Touch Attack"))
+                .Expect("The hit discharges the spell (PHB p.141)", FactIs("chargeAfter", false))
+                .Expect("The orc takes the spell's damage", FactIs("orcHurt", true))
+                .Build();
+        }
+
+        /// <summary>
+        /// PHB p.141 (the step's review): a wizard 5 (Scripted or Ui; CON 3, so the Scripted one does not cast defensively)
+        /// at (10,10) casts Magic Missile at a target dummy at (15,10) beside a sturdy goblin adept at (11,10), which has empty
+        /// hands, holds a Shocking Grasp charge and acts first (a Pass). The cast provokes; the adept's attack of opportunity
+        /// is its held charge's touch, a cast run inside the wizard's cast (a nested cast; the harness fails the job on a
+        /// cast-stack violation). The touch d20 is forced to 2, so it misses: the adept keeps the charge (PHB p.141) and the
+        /// wizard's Magic Missile goes on.
+        /// </summary>
+        private static ScenarioDef HeldChargeAoOCast(bool ui)
+        {
+            string id = ui ? "rules/cb-held-charge-aoo-cast-ui" : "rules/cb-held-charge-aoo-cast";
+            string wizard = ui ? "hero" : "wizard";
+            ScenarioBuilder b = Scenario.Define(id, "A goblin adept's held Shocking Grasp is its attack of opportunity on " + (ui ? "a Ui wizard's" : "a Scripted wizard's") + " cast, a nested cast; a miss keeps the charge (PHB p.141)")
+                .Tags("rules", "aoo", "held-charge", "touch", "cast-pipeline", "combat-basics")
+                .Covers("CMB-194", "combat basics step 8", "PHB p.139", "PHB p.140", "PHB p.141", "PC_NPC_PARITY")
+                .MaxRounds(1)
+                .Pc(wizard, ActorSource.Stats(() => Wizard(ui ? "Hero" : "Caster", 5)), 10, 10, ui ? Control.Ui : Control.Scripted)
+                .Npc("adept", "goblin_adept", 11, 10, Control.Scripted)
+                .Npc("dummy", "target_dummy", 15, 10, Control.Idle)
+                .Tweak(wizard, c => { c.Stats.CON = 3; Sturdy(c); Prepare(c, 1, SpellNames.MAGIC_MISSILE); })
+                .Tweak("adept", c => { Sturdy(c); EmptyHands(c); GiveHeldShockingGrasp(c); })
+                .Tweak("dummy", Sturdy)
+                .Force(20, 2, SpellCaster.TouchAttackContext, 1)
+                .Initiative("adept", wizard, "dummy")
+                .Turn("adept", 1, Step.Pass());
+            var steps = new List<Step>
+            {
+                Step.Assert("the adept is armed by its held charge; the wizard casts normally", ctx =>
+                {
+                    CharacterController w = ctx.Get(wizard), a = ctx.Get("adept");
+                    SpellData grasp = a.Spellcasting != null ? a.Spellcasting.HeldTouchSpell : null;
+                    bool threatens = ThreatSystem.GetThreatenedSquares(a, log: false).Contains(w.GridPosition);
+                    Fact(ctx, "adeptArmed", a.GetEquippedMainWeapon() == null && a.HeldChargeArms() && threatens
+                        && ThreatSystem.ResolveAoOAttack(a, out _, w) == AoOAttackKind.HeldCharge);
+                    Fact(ctx, "normalCast", ui || !AISpellcastingStrategist.ShouldCastDefensively(w, SpellDatabase.GetSpell(SpellNames.MAGIC_MISSILE)));
+                    Fact(ctx, "touchMod", grasp != null ? SpellCaster.SpellTouchAttack(grasp, a, a.Stats, w, w.Stats, false, false).Total : int.MinValue);
+                    RecordCostsOf(a);
+                    return threatens;
+                }),
+                Step.Cast(SpellNames.MAGIC_MISSILE, "dummy"),
+            };
+            if (ui)
+                steps.Add(Step.AnswerAoO(AoOAnswer.Proceed));
+            steps.Add(Step.Assert("after the cast: the missed touch kept the charge", ctx =>
+            {
+                Fact(ctx, "costs", StopRecordingCosts());
+                CharacterController a = ctx.Get("adept");
+                Fact(ctx, "chargeAfter", a.Spellcasting != null && a.Spellcasting.HasHeldTouchCharge);
+                return true;
+            }));
+            b = b.Turn(wizard, 1, steps.ToArray());
+            if (ui)
+                b = b.Expect("The hero's turn is a Ui turn", Expect.Controller(wizard, "ui"));
+            return b
+                .Expect("The adept is armed by its held charge and threatens the wizard (PHB p.139)", FactIs("adeptArmed", true))
+                .Expect("The wizard casts normally, not defensively (the branch this scenario exists for)", FactIs("normalCast", true))
+                .Expect("The cast provokes one attack of opportunity from the adept", v =>
+                    v.AoOs("adept", wizard, "spellcast").Count == 1 ? ExpectResult.Pass("one spellcast AoO")
+                        : ExpectResult.Fail(v.AoOs("adept", wizard, "spellcast").Count + " spellcast AoOs"))
+                .Expect("The adept's touch is a held-charge delivery paid by the attack of opportunity", FactIs("costs", "held-charge-delivery-aoo"))
+                .Expect("The touch rolls the forced 2 at the adept's touch modifier",
+                    SpellTouchLogShows("Melee Touch Attack", 2, "touchMod", "Melee Touch Attack"))
+                .Expect("The missed touch keeps the charge (PHB p.141)", FactIs("chargeAfter", true))
+                .Expect("The wizard's Magic Missile is cast", Expect.Count("cast", e => e.Str("by") == wizard && e.Str("spell") == SpellNames.MAGIC_MISSILE, 1, 1))
+                .Build();
+        }
+
+        /// <summary>
+        /// PHB p.139, p.158 (CMB-279; the step's review): an empty-handed fighter 6 (Scripted or Ui) with Improved Sunder but
+        /// no Improved Unarmed Strike at (10,10) sunders the falchion of a sturdy orc warrior at (11,10) (its armor and off-hand
+        /// item taken away, so the falchion is the one item to sunder), which acts first (a Pass). Improved Sunder removes only the maneuver's own attack of opportunity; the sunder is an unarmed attack, so it
+        /// provokes the armed orc's attack of opportunity, before the sunder (trigger "maneuver").
+        /// </summary>
+        private static ScenarioDef UnarmedSunderProvokes(bool ui)
+        {
+            string id = ui ? "rules/cb-unarmed-sunder-provokes-ui" : "rules/cb-unarmed-sunder-provokes";
+            string fighter = ui ? "hero" : "fighter";
+            ScenarioBuilder b = Scenario.Define(id, (ui ? "A Ui fighter's" : "A Scripted fighter's") + " unarmed sunder with Improved Sunder provokes the armed orc (PHB p.139; CMB-279)")
+                .Tags("rules", "unarmed", "aoo", "maneuver", "combat-basics")
+                .Covers("CMB-279", "CMB-135", "combat basics step 8", "PHB p.139", "PHB p.158", "PC_NPC_PARITY")
+                .MaxRounds(1)
+                .Pc(fighter, ActorSource.Stats(() => RulesScenarios.Fighter(ui ? "Hero" : "Sunderer", 6, "Improved Sunder")), 10, 10, ui ? Control.Ui : Control.Scripted)
+                .Npc("orc", "orc_warrior", 11, 10, Control.Scripted)
+                .Tweak(fighter, c => { Sturdy(c); EmptyHands(c); })
+                .Tweak("orc", c =>
+                {
+                    // Only the falchion can be sundered, so the PC's Sunder click needs no item choice (as rules/unarmed-sunder-ui).
+                    Sturdy(c);
+                    global::Inventory inv = Inv(c);
+                    if (inv != null) { inv.LeftHandSlot = null; inv.ArmorRobeSlot = null; inv.RecalculateStats(); }
+                })
+                .Initiative("orc", fighter)
+                .Turn("orc", 1, Step.Pass())
+                .Turn(fighter, 1,
+                    Step.Assert("the empty-handed sunder is an unarmed attack that provokes from the orc", ctx =>
+                    {
+                        CharacterController f = ctx.Get(fighter), o = ctx.Get("orc");
+                        List<CharacterController> provokers = ThreatSystem.GetManeuverAoOProvokers(f, o, SpecialAttackType.Sunder,
+                            GameManager.Instance.GetAllCharactersForAI(), f.GetEquippedMainWeapon());
+                        Fact(ctx, "setup", f.GetEquippedMainWeapon() == null && f.Stats.HasFeat("Improved Sunder") && !FeatManager.HasImprovedUnarmedStrike(f.Stats));
+                        Fact(ctx, "provokes", provokers.Count == 1 && provokers[0] == o);
+                        return provokers.Count == 1;
+                    }),
+                    Step.Maneuver(SpecialAttackType.Sunder, "orc"));
+            if (ui)
+                b = b.Expect("The hero's turn is a Ui turn", Expect.Controller(fighter, "ui"));
+            return b
+                .Expect("The fighter is empty-handed, with Improved Sunder and no Improved Unarmed Strike", FactIs("setup", true))
+                .Expect("The unarmed sunder provokes from the armed orc (PHB p.139; CMB-279)", FactIs("provokes", true))
+                .Expect("The orc makes one attack of opportunity for the sunder, before it", v =>
+                {
+                    List<TraceEvent> aoos = v.AoOs("orc", fighter, "maneuver");
+                    if (aoos.Count != 1) return ExpectResult.Fail(aoos.Count + " maneuver AoOs");
+                    TraceEvent sunder = v.Maneuvers(fighter, SpecialAttackType.Sunder).FirstOrDefault();
+                    if (sunder == null) return ExpectResult.Pass("the AoO was made; the sunder did not follow", aoos[0].Seq);
+                    return aoos[0].Seq < sunder.Seq ? ExpectResult.Pass("AoO, then the sunder", aoos[0].Seq, sunder.Seq)
+                        : ExpectResult.Fail("the AoO came after the sunder", aoos[0].Seq, sunder.Seq);
+                })
                 .Build();
         }
 

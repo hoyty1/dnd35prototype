@@ -57,6 +57,13 @@ public sealed class SpellCastRequest
     /// </summary>
     public int? DeliveryStepBab;
 
+    /// <summary>
+    /// A held-charge delivery made as an attack of opportunity (combat basics step 8, CMB-194; GameManager.DeliverHeldChargeAsAoO;
+    /// PHB p.141: the touch spell is a credible threat, as if it were a weapon): the attack of opportunity ThreatSystem.ExecuteAoO
+    /// spent is its whole cost, so the Legality and Cost stages charge no attack, standard action or casting-round touch.
+    /// </summary>
+    public bool DeliveryAsAoO;
+
     /// <summary>The touch roll's BAB change for <see cref="DeliveryStepBab"/> (0 or less; 0 when unset).</summary>
     public int TouchStepBabAdjustment
         => DeliveryStepBab.HasValue && Caster != null && Caster.Stats != null

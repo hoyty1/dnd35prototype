@@ -402,6 +402,25 @@ public partial class GameManager
                     break;
                 }
             }
+            // 7 (an unarmed step). An unarmed attack provokes from the armed creature it attacks, before the attack (PHB p.139;
+            // combat basics step 8, CMB-135): every step with no weapon (an unarmed strike, a charge's included), PC or NPC; a
+            // natural weapon or Improved Unarmed Strike arms the attacker (CharacterController.DoesUnarmedAttackProvoke).
+            else if (!aoo && intent.Weapon == null && kind != AttackStepKind.NaturalBesideWeapon
+                && ThreatSystem.GetUnarmedAttackAoOProvoker(attacker, target) != null)
+            {
+                Stage(req, o, AttackSequenceStage.UnarmedAoO);
+                if (!ResolveUnarmedAttackAoO(attacker, target, out string unarmedStop))
+                {
+                    if (CurrentPhase == TurnPhase.CombatOver)
+                        o.CombatEnded = true;
+                    if (CombatEndRules.IsOutOfFight(attacker))
+                        o.AttackerOutOfFight = true;
+                    if (attacker.IsGrappling())
+                        o.StartedGrapple = true;
+                    o.StopReason = unarmedStop;
+                    break;
+                }
+            }
 
             // 8. The roll.
             Stage(req, o, AttackSequenceStage.ResolveStep);
@@ -423,7 +442,10 @@ public partial class GameManager
             string label;
             if (aoo)
             {
-                result = attacker.Attack(target, isFlanking, flankBonus, partnerName, null, null, req.AoOWeapon, req.AoOAttackModifier);
+                // Never the ranged weapon in hand: a creature holding only one attacks with its natural weapon or unarmed strike
+                // (ThreatSystem.ResolveAoOAttack; combat basics step 8, CMB-194).
+                result = attacker.Attack(target, isFlanking, flankBonus, partnerName, null, null, req.AoOWeapon, req.AoOAttackModifier,
+                    unarmedStrike: req.AoOKind == AoOAttackKind.UnarmedStrike, naturalWeapon: req.AoOKind == AoOAttackKind.Natural);
                 label = "Attack of opportunity";
             }
             else if (charge)
@@ -588,6 +610,68 @@ public partial class GameManager
         }
         onDone?.Invoke();
         return false;
+    }
+
+    /// <summary>
+    /// The attack of opportunity an unarmed attack by <paramref name="attacker"/> on <paramref name="target"/> provokes
+    /// (PHB p.139: from the armed creature attacked, before the attack; combat basics step 8, CMB-135), when one is due
+    /// (ThreatSystem.GetUnarmedAttackAoOProvoker), made at once, PC or NPC (every attack of opportunity is automatic, Q4's
+    /// default). Returns false when the attack may not follow: the attacker is out of the fight, the combat ended, or the
+    /// attack of opportunity grabbed it (a grappling creature attacks only through the grapple, PHB p.156), with
+    /// <paramref name="stopReason"/>; true otherwise (also when no attack of opportunity was due or made). Also false when
+    /// the attack of opportunity left the attacker unable to attack (paralyzed by a ghoul's claw, stunned, dazed:
+    /// CharacterController.CanAttackWithWeapon, as the ranged stage re-checks after its attack of opportunity). Read by every
+    /// unarmed step of the attack sequence (<see cref="RunAttackSequence"/>, after the ward's commit at stage 5), by a Cleave
+    /// attack (RunPostAttackCleave, after its ward commit) and by each Whirlwind Attack attack (CombatFlowService.PerformWhirlwindAttack,
+    /// after its ward commit); a charge's ward is committed before its attack sequence (ResolveChargeEnd), so the order is
+    /// the same everywhere: the ward, then the provoked attack of opportunity, then the attack.
+    /// The grapple's own attacks keep PHB p.156, and the Improved Trip attack its own check (ResolvePendingImprovedTripAttack).
+    /// </summary>
+    internal bool ResolveUnarmedAttackAoO(CharacterController attacker, CharacterController target, out string stopReason)
+    {
+        stopReason = null;
+        CharacterController provoker = ThreatSystem.GetUnarmedAttackAoOProvoker(attacker, target);
+        if (provoker == null)
+            return true;
+
+        // The provoker test already leaves out every refusal ExecuteAoO makes before it spends the attack of opportunity (total
+        // concealment and a held charge's delivery legality included), so the line names an attack of opportunity that is made.
+        CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{attacker.Stats.CharacterName} attacks {target.Stats.CharacterName} unarmed and provokes an attack of opportunity (PHB p.139)."));
+        CombatResult aoo = ThreatSystem.ExecuteAoO(provoker, attacker, trigger: "unarmed");
+        if (aoo != null)
+            CombatUI?.ShowCombatLog(CombatLogHelper.Buff("⚔", $"AoO vs unarmed attack: {aoo.GetDetailedSummary()}"));
+        UpdateAllStatsUI();
+
+        if (CurrentPhase == TurnPhase.CombatOver)
+        {
+            stopReason = "the combat ended on the attack of opportunity";
+            return false;
+        }
+        if (attacker.Stats == null || CombatEndRules.IsOutOfFight(attacker))
+        {
+            stopReason = "the attacker was dropped by an attack of opportunity";
+            return false;
+        }
+        if (attacker.IsGrappling())
+        {
+            stopReason = "grappled by an attack of opportunity: the attack is lost (PHB p.156)";
+            CombatUI?.ShowCombatLog(CombatLogHelper.Info("🪢", $"{attacker.Stats.CharacterName} is grappled by the attack of opportunity and loses the attack (PHB p.156)."));
+            return false;
+        }
+        if (target.Stats == null || target.Stats.IsDead)
+        {
+            stopReason = "the target is gone";
+            return false;
+        }
+        // The same weapon rule as the ranged stage's re-check: an attack of opportunity that paralyzed, stunned or dazed the
+        // attacker (a ghoul's paralyzing claw) leaves it no attack to make.
+        if (!attacker.CanAttackWithWeapon(null, out string afterAoOReason))
+        {
+            stopReason = afterAoOReason;
+            CombatUI?.ShowCombatLog(CombatLogHelper.Info("↩", $"{attacker.Stats.CharacterName} cannot attack after the attack of opportunity: {afterAoOReason}"));
+            return false;
+        }
+        return true;
     }
 
     private static void Stage(AttackSequenceRequest req, AttackSequenceOutcome o, AttackSequenceStage stage)

@@ -765,6 +765,7 @@ public class CombatFlowService : MonoBehaviour
 
         int totalDamage = 0;
         bool anyKilled = false;
+        bool whirlwindStopped = false;
 
         List<CharacterController> whirlwindCombatants = _gameManager.Combat_GetAllCharacters();
         foreach (var enemy in adjacentEnemies)
@@ -776,6 +777,16 @@ public class CombatFlowService : MonoBehaviour
             {
                 logLines.AppendLine($"  vs {enemy.Stats.CharacterName}: lost to its ward");
                 continue;
+            }
+
+            // An unarmed attack provokes from the armed creature it attacks, before the attack and after the ward's commit, as
+            // in the attack sequence (PHB p.139; combat basics step 8 review, CMB-135): an attacker dropped, grabbed or left
+            // unable to attack by it loses its remaining attacks.
+            if (attacker.GetEquippedMainWeapon() == null && !_gameManager.ResolveUnarmedAttackAoO(attacker, enemy, out string unarmedStop))
+            {
+                logLines.AppendLine($"  vs {enemy.Stats.CharacterName}: {unarmedStop}");
+                whirlwindStopped = true;
+                break;
             }
 
             // Single melee attack at full BAB against each target; each is a melee attack,
@@ -825,6 +836,10 @@ public class CombatFlowService : MonoBehaviour
         _gameManager.CombatUI?.ShowCombatLog(log);
         _gameManager.Combat_UpdateAllStatsUI();
         _gameManager.Combat_ClearHighlights();
+
+        // An attack of opportunity provoked by an unarmed attack ended the combat (its own combat-end check ran).
+        if (whirlwindStopped && _gameManager.CurrentPhase == GameManager.TurnPhase.CombatOver)
+            return;
 
         if (anyKilled)
         {

@@ -79,6 +79,11 @@ public class FlankingReachRulesTests : MonoBehaviour
         TestManeuverAoOProvokers(CharacterTeam.Enemy, ref passed, ref failed);
         TestManeuverAoOProvokers(CharacterTeam.Player, ref passed, ref failed);
         TestManeuverAoODisruption(ref passed, ref failed);
+        // Combat basics step 8 (CMB-268, CMB-194, CMB-279, CMB-135): the one armed test (PHB p.139).
+        TestArmedTestDecidesThreat(CharacterTeam.Player, ref passed, ref failed);
+        TestArmedTestDecidesThreat(CharacterTeam.Enemy, ref passed, ref failed);
+        TestUnarmedAttackProvocation(CharacterTeam.Player, ref passed, ref failed);
+        TestUnarmedAttackProvocation(CharacterTeam.Enemy, ref passed, ref failed);
 
         // Prone: standing up provokes, and prone creatures take no ordinary movement (CMB-074).
         TestStandUpAoOProvokers(CharacterTeam.Enemy, ref passed, ref failed);
@@ -169,9 +174,9 @@ public class FlankingReachRulesTests : MonoBehaviour
         CharacterController attacker = null, partner = null, target = null;
         try
         {
-            attacker = TestHelpers.CreateCharacter(name: "FlankAttacker");
-            partner = TestHelpers.CreateCharacter(name: "FlankPartner");
-            target = TestHelpers.CreateCharacter(name: "FlankTarget");
+            attacker = TestHelpers.Arm(TestHelpers.CreateCharacter(name: "FlankAttacker"));
+            partner = TestHelpers.Arm(TestHelpers.CreateCharacter(name: "FlankPartner"));
+            target = TestHelpers.Arm(TestHelpers.CreateCharacter(name: "FlankTarget"));
             attacker.SetTeam(side);
             partner.SetTeam(side);
             target.SetTeam(side == CharacterTeam.Player ? CharacterTeam.Enemy : CharacterTeam.Player);
@@ -198,6 +203,8 @@ public class FlankingReachRulesTests : MonoBehaviour
                     ref passed, ref failed);
             }
 
+            // A stunned creature drops what it holds (DMG p.301): arm the partner again.
+            TestHelpers.Arm(partner);
             partner.ApplyCondition(CombatConditionType.Blinded, 3, "FlankTest");
             Assert(CombatUtils.IsAttackerFlanking(attacker, target, all, out _),
                 $"{side}: a blinded partner still threatens and flanks (CMB-067)", ref passed, ref failed);
@@ -226,8 +233,8 @@ public class FlankingReachRulesTests : MonoBehaviour
         try
         {
             attacker = TestHelpers.CreateCharacter(name: "TouchFlankAttacker");
-            partner = TestHelpers.CreateCharacter(name: "TouchFlankPartner");
-            target = TestHelpers.CreateCharacter(name: "TouchFlankTarget");
+            partner = TestHelpers.Arm(TestHelpers.CreateCharacter(name: "TouchFlankPartner"));
+            target = TestHelpers.Arm(TestHelpers.CreateCharacter(name: "TouchFlankTarget"));
             attacker.SetTeam(side);
             partner.SetTeam(side);
             target.SetTeam(side == CharacterTeam.Player ? CharacterTeam.Enemy : CharacterTeam.Player);
@@ -319,7 +326,8 @@ public class FlankingReachRulesTests : MonoBehaviour
 
     private static CharacterController CreateTeamCharacter(string name, CharacterTeam team, int x, int y)
     {
-        CharacterController c = TestHelpers.CreateCharacter(name: name);
+        // Armed (a longsword): an empty-handed creature threatens nothing (PHB p.139; combat basics step 8, CMB-268).
+        CharacterController c = TestHelpers.Arm(TestHelpers.CreateCharacter(name: name));
         c.SetTeam(team);
         TestHelpers.SetGridPosition(c, x, y);
         ThreatSystem.ResetAoOForTurn(c);
@@ -1005,6 +1013,211 @@ public class FlankingReachRulesTests : MonoBehaviour
                 target != null ? target.gameObject : null,
                 sideFoe != null ? sideFoe.gameObject : null,
                 farFoe != null ? farFoe.gameObject : null);
+        }
+    }
+
+    private static void SetMainHand(CharacterController c, ItemID? item)
+    {
+        global::Inventory inv = c.GetComponent<InventoryComponent>().CharacterInventory;
+        inv.RightHandSlot = item.HasValue ? ItemDatabase.CloneItem(item.Value) : null;
+        inv.LeftHandSlot = null;
+        inv.RecalculateStats();
+    }
+
+    /// <summary>
+    /// Combat basics step 8 (CMB-268, CMB-194): the one armed test (CharacterController.IsArmedAgainstUnarmedAttacks,
+    /// PHB p.139) decides who threatens, makes attacks of opportunity and can aid another (ThreatensWith), and the attack
+    /// of opportunity is made with the source that arms the creature, never a ranged weapon in hand
+    /// (ThreatSystem.ResolveAoOAttack). The same for a PC and an NPC.
+    /// </summary>
+    private static void TestArmedTestDecidesThreat(CharacterTeam side, ref int passed, ref int failed)
+    {
+        CharacterTeam foeTeam = side == CharacterTeam.Player ? CharacterTeam.Enemy : CharacterTeam.Player;
+        CharacterController actor = null, foe = null;
+        try
+        {
+            actor = TestHelpers.CreateCharacter(name: "ArmedTestActor");
+            actor.SetTeam(side);
+            TestHelpers.SetGridPosition(actor, 3, 3);
+            ThreatSystem.ResetAoOForTurn(actor);
+            foe = CreateTeamCharacter("ArmedTestFoe", foeTeam, 4, 3);
+
+            AoOAttackKind kind = ThreatSystem.ResolveAoOAttack(actor, out ItemData weapon);
+            Assert(!actor.IsArmedAgainstUnarmedAttacks() && !ThreatSystem.CanThreatenAnything(actor) && !ThreatSystem.CanMakeAoO(actor)
+                && ThreatSystem.GetThreatenedSquares(actor, log: false).Count == 0 && kind == AoOAttackKind.None
+                && !actor.ThreatensWith(foe),
+                $"{side}: an empty-handed creature without Improved Unarmed Strike or a natural weapon is not armed: no threat, no AoO, no aid another (PHB p.139; kind {kind})",
+                ref passed, ref failed);
+
+            actor.Stats.Feats.Add("Improved Unarmed Strike");
+            kind = ThreatSystem.ResolveAoOAttack(actor, out weapon);
+            Assert(actor.IsArmedAgainstUnarmedAttacks() && ThreatSystem.CanThreatenAnything(actor) && ThreatSystem.CanMakeAoO(actor)
+                && kind == AoOAttackKind.Weapon && weapon == null && actor.ThreatensWith(foe),
+                $"{side}: with Improved Unarmed Strike the empty-handed creature threatens and makes its AoO unarmed (kind {kind})",
+                ref passed, ref failed);
+
+            SetMainHand(actor, ItemID.WeaponShortbow);
+            kind = ThreatSystem.ResolveAoOAttack(actor, out weapon);
+            Assert(ThreatSystem.CanThreatenAnything(actor) && ThreatSystem.GetThreatenedSquares(actor, log: false).Contains(foe.GridPosition)
+                && kind == AoOAttackKind.UnarmedStrike && weapon == null && actor.ThreatensWith(foe),
+                $"{side}: a monk-like creature holding a bow threatens adjacent squares and makes its AoO with its unarmed strike, never the bow (CMB-194; kind {kind})",
+                ref passed, ref failed);
+
+            actor.Stats.Feats.Remove("Improved Unarmed Strike");
+            Assert(!ThreatSystem.CanThreatenAnything(actor) && !ThreatSystem.CanMakeAoO(actor) && !actor.ThreatensWith(foe)
+                && ThreatSystem.ResolveAoOAttack(actor, out _) == AoOAttackKind.None,
+                $"{side}: a creature holding only a bow threatens nothing and cannot aid another (CMB-268)", ref passed, ref failed);
+
+            var bite = new NaturalAttackDefinition { Name = "Bite", DamageDice = 6, DamageCount = 1, Count = 1, IsPrimary = true };
+            actor.Stats.NaturalAttacks.Add(bite);
+            kind = ThreatSystem.ResolveAoOAttack(actor, out weapon);
+            Assert(ThreatSystem.CanThreatenAnything(actor) && kind == AoOAttackKind.Natural && weapon == null && actor.ThreatensWith(foe),
+                $"{side}: a natural-weapon creature holding a bow threatens and makes its AoO with its natural weapon (CMB-194; kind {kind})",
+                ref passed, ref failed);
+            SetMainHand(actor, null);
+            kind = ThreatSystem.ResolveAoOAttack(actor, out weapon);
+            Assert(kind == AoOAttackKind.Weapon && weapon == null,
+                $"{side}: an empty-handed natural-weapon creature makes its AoO as a creature with no weapon does (kind {kind})", ref passed, ref failed);
+            actor.Stats.NaturalAttacks.Remove(bite);
+
+            SetMainHand(actor, ItemID.WeaponLongsword);
+            kind = ThreatSystem.ResolveAoOAttack(actor, out weapon);
+            Assert(actor.IsArmedAgainstUnarmedAttacks() && kind == AoOAttackKind.Weapon && weapon != null && weapon.Name == actor.GetEquippedMainWeapon().Name,
+                $"{side}: a creature holding a longsword makes its AoO with it (kind {kind})", ref passed, ref failed);
+
+            SetMainHand(actor, null);
+            SpellcastingComponent spells = actor.Spellcasting;
+            if (spells == null)
+            {
+                spells = actor.gameObject.AddComponent<SpellcastingComponent>();
+                spells.Init(actor.Stats);
+            }
+            spells.SetHeldTouchCharge(SpellDatabase.GetSpell(SpellNames.SHOCKING_GRASP), null);
+            kind = ThreatSystem.ResolveAoOAttack(actor, out weapon);
+            Assert(actor.Spellcasting != null && actor.IsArmedAgainstUnarmedAttacks() && ThreatSystem.CanThreatenAnything(actor)
+                && kind == AoOAttackKind.HeldCharge && actor.DoesUnarmedAttackProvoke(foe),
+                $"{side}: a held touch charge arms the creature (its AoO is the charge's touch), but its plain unarmed attack still provokes (PHB p.141-142; kind {kind})",
+                ref passed, ref failed);
+            spells.ClearHeldTouchCharge("test");
+
+            // Step 8 review: only a touch attack spell arms (CharacterController.HeldChargeArms). A held Cure Light Wounds arms
+            // no one: no threat, no AoO (none that heals the foe), no flank given, no aid another.
+            spells.SetHeldTouchCharge(SpellDatabase.GetSpell(SpellNames.CURE_LIGHT_WOUNDS), null);
+            kind = ThreatSystem.ResolveAoOAttack(actor, out weapon, foe);
+            Assert(!actor.HeldChargeArms() && !actor.HeldChargeArms(foe) && !actor.IsArmedAgainstUnarmedAttacks()
+                && !ThreatSystem.CanThreatenAnything(actor) && !ThreatSystem.CanMakeAoOAgainst(actor, foe)
+                && kind == AoOAttackKind.None && ThreatSystem.ResolveAoOAttack(actor, out _) == AoOAttackKind.None
+                && !actor.ThreatensWith(foe) && ThreatSystem.GetThreatenedSquares(actor, log: false).Count == 0,
+                $"{side}: a held Cure Light Wounds arms no one: no threat, no AoO on a living foe, no aid another (PHB p.139: a touch attack spell; kind {kind})",
+                ref passed, ref failed);
+            spells.ClearHeldTouchCharge("test");
+
+            // A held Inflict Light Wounds arms its holder, but makes no AoO on an undead foe it would heal (PHB p.244).
+            spells.SetHeldTouchCharge(SpellDatabase.GetSpell(SpellNames.INFLICT_LIGHT_WOUNDS), null);
+            string foeType = foe.Stats.CreatureType;
+            Assert(actor.HeldChargeArms() && actor.HeldChargeArms(foe) && ThreatSystem.CanMakeAoOAgainst(actor, foe)
+                && ThreatSystem.ResolveAoOAttack(actor, out _, foe) == AoOAttackKind.HeldCharge,
+                $"{side}: a held Inflict Light Wounds arms its holder and is its AoO against a living foe", ref passed, ref failed);
+            foe.Stats.CreatureType = "Undead";
+            Assert(ThreatSystem.CanThreatenAnything(actor) && !actor.HeldChargeArms(foe) && !ThreatSystem.CanMakeAoOAgainst(actor, foe)
+                && ThreatSystem.ResolveAoOAttack(actor, out _, foe) == AoOAttackKind.None,
+                $"{side}: a held Inflict Light Wounds makes no AoO on an undead foe, which negative energy would heal", ref passed, ref failed);
+            foe.Stats.CreatureType = foeType;
+            spells.ClearHeldTouchCharge("test");
+        }
+        finally
+        {
+            TestHelpers.Cleanup(actor != null ? actor.gameObject : null, foe != null ? foe.gameObject : null);
+        }
+    }
+
+    /// <summary>
+    /// Combat basics step 8 (CMB-135, CMB-279): an unarmed attack provokes from the armed creature it attacks, unless the
+    /// attacker's unarmed attack is armed (PHB p.139, ThreatSystem.GetUnarmedAttackAoOProvoker); a trip provokes only as
+    /// an unarmed attack does (PHB p.158), and an unarmed sunder or disarm provokes as one even with its Improved feat
+    /// (ThreatSystem.GetManeuverAoOProvokers with the maneuver's weapon).
+    /// </summary>
+    private static void TestUnarmedAttackProvocation(CharacterTeam side, ref int passed, ref int failed)
+    {
+        CharacterTeam foeTeam = side == CharacterTeam.Player ? CharacterTeam.Enemy : CharacterTeam.Player;
+        CharacterController attacker = null, armedFoe = null, unarmedFoe = null;
+        try
+        {
+            attacker = TestHelpers.CreateCharacter(name: "UnarmedAttacker");
+            attacker.SetTeam(side);
+            TestHelpers.SetGridPosition(attacker, 3, 3);
+            ThreatSystem.ResetAoOForTurn(attacker);
+            armedFoe = CreateTeamCharacter("UnarmedArmedFoe", foeTeam, 4, 3);
+            unarmedFoe = TestHelpers.CreateCharacter(name: "UnarmedUnarmedFoe");
+            unarmedFoe.SetTeam(foeTeam);
+            TestHelpers.SetGridPosition(unarmedFoe, 3, 4);
+            ThreatSystem.ResetAoOForTurn(unarmedFoe);
+            var all = new List<CharacterController> { attacker, armedFoe, unarmedFoe };
+
+            Assert(ThreatSystem.GetUnarmedAttackAoOProvoker(attacker, armedFoe) == armedFoe
+                && ThreatSystem.GetUnarmedAttackAoOProvoker(attacker, unarmedFoe) == null,
+                $"{side}: an unarmed attack provokes from the armed target, not from an unarmed one (PHB p.139)", ref passed, ref failed);
+
+            List<CharacterController> trip = ThreatSystem.GetManeuverAoOProvokers(attacker, armedFoe, SpecialAttackType.Trip, all, null);
+            List<CharacterController> tripUnarmedFoe = ThreatSystem.GetManeuverAoOProvokers(attacker, unarmedFoe, SpecialAttackType.Trip, all, null);
+            Assert(trip.Count == 1 && trip[0] == armedFoe && tripUnarmedFoe.Count == 0,
+                $"{side}: a trip provokes from an armed target, not from an unarmed one (PHB p.158: as normal for unarmed attacks; CMB-279)",
+                ref passed, ref failed);
+
+            attacker.Stats.Feats.Add("Improved Sunder");
+            attacker.Stats.Feats.Add("Improved Disarm");
+            List<CharacterController> sunder = ThreatSystem.GetManeuverAoOProvokers(attacker, armedFoe, SpecialAttackType.Sunder, all, null);
+            List<CharacterController> disarm = ThreatSystem.GetManeuverAoOProvokers(attacker, armedFoe, SpecialAttackType.Disarm, all, null);
+            Assert(sunder.Count == 1 && sunder[0] == armedFoe && disarm.Count == 1 && disarm[0] == armedFoe,
+                $"{side}: an unarmed sunder or disarm provokes as an unarmed attack even with Improved Sunder or Improved Disarm (PHB p.139; CMB-279)",
+                ref passed, ref failed);
+            SetMainHand(attacker, ItemID.WeaponLongsword);
+            ItemData sword = attacker.GetEquippedMainWeapon();
+            Assert(ThreatSystem.GetManeuverAoOProvokers(attacker, armedFoe, SpecialAttackType.Sunder, all, sword).Count == 0
+                && ThreatSystem.GetManeuverAoOProvokers(attacker, armedFoe, SpecialAttackType.Disarm, all, sword).Count == 0,
+                $"{side}: with a weapon, Improved Sunder and Improved Disarm remove the maneuver's AoO", ref passed, ref failed);
+            Assert(ThreatSystem.GetManeuverAoOProvokers(attacker, armedFoe, SpecialAttackType.Trip, all, sword).Count == 1,
+                $"{side}: a trip by a creature holding a longsword is still an unarmed attack and provokes (PHB p.158)", ref passed, ref failed);
+            SetMainHand(attacker, null);
+
+            attacker.Stats.Feats.Add("Improved Unarmed Strike");
+            Assert(ThreatSystem.GetUnarmedAttackAoOProvoker(attacker, armedFoe) == null
+                && ThreatSystem.GetManeuverAoOProvokers(attacker, armedFoe, SpecialAttackType.Trip, all, null).Count == 0
+                && ThreatSystem.GetManeuverAoOProvokers(attacker, armedFoe, SpecialAttackType.Sunder, all, null).Count == 0,
+                $"{side}: with Improved Unarmed Strike the unarmed attack, trip and sunder provoke nothing (PHB p.139; CMB-279)", ref passed, ref failed);
+            attacker.Stats.Feats.Remove("Improved Unarmed Strike");
+
+            // Step 8 review: the attacker's own side of flanking. An empty-handed attacker without Improved Unarmed Strike
+            // punches, which arms it for its own attack: an armed partner opposite gives it the flank (PHB p.153: only the
+            // partner must threaten); an empty-handed partner, which threatens nothing, gives none.
+            CharacterController partner = CreateTeamCharacter("UnarmedFlankPartner", side, 5, 3);
+            all.Add(partner);
+            Assert(!attacker.IsArmedAgainstUnarmedAttacks() && CombatUtils.IsAttackerFlanking(attacker, armedFoe, all, out CharacterController flankPartner)
+                && flankPartner == partner,
+                $"{side}: an empty-handed attacker without Improved Unarmed Strike flanks with an armed partner (PHB p.153)", ref passed, ref failed);
+            SetMainHand(partner, null);
+            Assert(!CombatUtils.IsAttackerFlanking(attacker, armedFoe, all, out _),
+                $"{side}: an empty-handed partner without Improved Unarmed Strike threatens nothing and gives no flank (PHB p.137, p.153)", ref passed, ref failed);
+
+            // An unarmed attack on an ally provokes nothing (AoOs are taken only by enemies), and two empty-handed brawlers side
+            // by side are engaged in melee for aid another (reach only, GameManager.IsEngagedInMelee).
+            SetMainHand(partner, ItemID.WeaponLongsword);
+            TestHelpers.SetGridPosition(partner, 2, 3);
+            Assert(ThreatSystem.GetUnarmedAttackAoOProvoker(attacker, partner) == null,
+                $"{side}: an unarmed attack on an armed ally provokes no attack of opportunity", ref passed, ref failed);
+            Assert(GameManager.IsEngagedInMelee(attacker, unarmedFoe) && GameManager.IsEngagedInMelee(unarmedFoe, attacker),
+                $"{side}: two empty-handed brawlers side by side are engaged in melee for aid another (PHB p.154)", ref passed, ref failed);
+            TestHelpers.Cleanup(partner.gameObject);
+            all.Remove(partner);
+
+            armedFoe.Stats.AttacksOfOpportunityUsed = armedFoe.Stats.MaxAttacksOfOpportunity;
+            Assert(ThreatSystem.GetUnarmedAttackAoOProvoker(attacker, armedFoe) == null,
+                $"{side}: a target with no AoO left takes none", ref passed, ref failed);
+        }
+        finally
+        {
+            TestHelpers.Cleanup(attacker != null ? attacker.gameObject : null, armedFoe != null ? armedFoe.gameObject : null,
+                unarmedFoe != null ? unarmedFoe.gameObject : null);
         }
     }
 

@@ -554,8 +554,8 @@ public static class NpcSlotReuseTests
             Spawn(slot, Def("orc_warrior"), SlotPos);
             Assert(!slot.IsInTotalDefense && slot.Stats.TotalDefenseACBonus == 0,
                 "CRE-046, CMB-179: the respawned slot is not in total defense and has no total defense bonus");
-            Assert(ThreatSystem.CanMakeAoO(slot) == slot.HasMeleeWeaponEquipped(),
-                "CMB-179: the respawned creature makes AoOs again (as its melee weapon allows)");
+            Assert(ThreatSystem.CanMakeAoO(slot) == slot.IsArmedAgainstUnarmedAttacks(),
+                "CMB-179: the respawned creature makes AoOs again (as being armed allows, PHB p.139)");
         }
         finally
         {

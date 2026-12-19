@@ -1,4 +1,5 @@
 using UnityEngine;
+using DND35e.Identifiers;
 
 namespace Tests.Utilities
 {
@@ -153,6 +154,30 @@ namespace Tests.Utilities
                 return 0f;
 
             return Vector3.Distance(a.transform.position, b.transform.position);
+        }
+
+        /// <summary>
+        /// Puts a longsword in <paramref name="character"/>'s main hand (adding and initialising an inventory when the fixture
+        /// has none), so it is armed in the PHB p.139 sense and threatens (CharacterController.IsArmedAgainstUnarmedAttacks;
+        /// combat basics step 8, CMB-268: an empty-handed creature without Improved Unarmed Strike or a natural weapon
+        /// threatens nothing). Returns the character.
+        /// </summary>
+        public static CharacterController Arm(CharacterController character)
+        {
+            if (character == null || character.Stats == null)
+                return character;
+            InventoryComponent invComp = character.GetComponent<InventoryComponent>();
+            if (invComp == null)
+            {
+                invComp = character.gameObject.AddComponent<InventoryComponent>();
+                invComp.Init(character.Stats);
+            }
+            if (invComp.CharacterInventory == null)
+                invComp.Init(character.Stats);
+            global::Inventory inv = invComp.CharacterInventory;
+            inv.RightHandSlot = ItemDatabase.CloneItem(ItemID.WeaponLongsword);
+            inv.RecalculateStats();
+            return character;
         }
 
         public static void ResetActions(CharacterController character)

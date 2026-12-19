@@ -47,6 +47,11 @@ public enum AttackSequenceStage
     TryCommitAttack,
     /// <summary>7. A ranged step provokes from each threatening foe (PHB p.141 Table 8-2; CombatFlowService.ResolveRangedAttackAoOIfProvoked).</summary>
     RangedAoO,
+    /// <summary>
+    /// 7 (an unarmed step). An unarmed attack provokes from the armed creature it attacks, before the attack (PHB p.139;
+    /// GameManager.ResolveUnarmedAttackAoO; combat basics step 8, CMB-135). Marked only when the step provokes.
+    /// </summary>
+    UnarmedAoO,
     /// <summary>8. The attack roll (CharacterController.ResolveAttackSequenceStep; an AoO: Attack).</summary>
     ResolveStep,
     /// <summary>9. The post-attack hook (GameManager.OnAttackResolved).</summary>
@@ -196,6 +201,13 @@ public sealed class AttackSequenceRequest
     /// <summary>An AoO's weapon (null: unarmed or natural) and its attack modifier (Mobility's -4).</summary>
     public ItemData AoOWeapon;
     public int AoOAttackModifier;
+
+    /// <summary>
+    /// What the AoO is made with (ThreatSystem.ResolveAoOAttack; combat basics step 8, CMB-194): Weapon (<see cref="AoOWeapon"/>,
+    /// or with no weapon in hand the unarmed or natural attack), Natural (the primary natural attack of a creature holding
+    /// only a ranged weapon) or UnarmedStrike (an unarmed strike, likewise); never the ranged weapon in hand.
+    /// </summary>
+    public AoOAttackKind AoOKind = AoOAttackKind.Weapon;
 
     /// <summary>An AoO's caller work after the roll and before the post-attack hook (its flag, the scenario hook, its log).</summary>
     public Action<CombatResult> OnAoOResolved;
@@ -391,9 +403,10 @@ public sealed class AttackSequenceRequest
     /// An attack of opportunity (origin I): one melee attack at full BAB with <paramref name="weapon"/> (PHB p.137) and
     /// <paramref name="attackModifier"/>, outside the attacker's attack sequence; the AI decider, since an AoO happens inside
     /// another creature's action and cannot wait on a prompt (CMB-190). ThreatSystem.ExecuteAoO spends the AoO first.
+    /// <paramref name="kind"/> is ThreatSystem.ResolveAoOAttack's (a held charge's touch is not an attack-sequence step).
     /// </summary>
     public static AttackSequenceRequest ForAoO(CharacterController threatener, CharacterController target, ItemData weapon,
-        int attackModifier, Action<CombatResult> onResolved)
+        int attackModifier, Action<CombatResult> onResolved, AoOAttackKind kind = AoOAttackKind.Weapon)
     {
         AttackIntent intent = AttackIntent.ForMode(AttackMode.Melee, weapon);
         intent.IsAoO = true;
@@ -407,8 +420,9 @@ public sealed class AttackSequenceRequest
             Decider = AttackDeciders.For(threatener, ActorSource.AI),
             MaxSteps = 1,
             CallerCanWait = false,
-            AoOWeapon = weapon,
+            AoOWeapon = kind == AoOAttackKind.Weapon ? weapon : null,
             AoOAttackModifier = attackModifier,
+            AoOKind = kind,
             OnAoOResolved = onResolved,
             CombatEndContext = "ExecuteAoO",
             // The AoO's callers log it themselves (the provoking flow's "AoO vs ..." line), so the step adds no line.
