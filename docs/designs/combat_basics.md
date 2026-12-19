@@ -1,0 +1,630 @@
+# Combat basics
+
+> Status (2026-12-19): **proposed, not built.** Anchored at 9b1cedfb (batch 16 closed): every code claim and issue ID below was checked there on 2026-12-18 and 2026-12-19. Not verified in Play mode. The owner approved the plan and its place before batch 17 on 2026-12-02, answered Q1 ("Build it now") and Q5 ("Yes, use hearing"), and left Q2, Q3 and Q4 open, so their defaults apply. The launch needs the owner's go-ahead.
+
+Books are cited by printed page (pdf page = printed + 1) and never quoted at length. "Checked" means the page was read in the owner's PDFs between 2026-12-02 and 2026-12-19. "Verify at step" means the step re-reads it before it builds.
+
+## Summary
+
+**Goal.** Bring the basic PHB chapter 8 combat rules up to RAW for every creature, PC and NPC alike. Basic combat was estimated on 2026-12-02 at about 75%. The core loop works. The gaps are four missing actions (Ready, Delay, Run, Tumble), no surprise round, no cover, five combat feats that do nothing, and a set of deviations that come up in ordinary fights.
+
+**Placement.** After batch 16 (MM specials) and before batch 17 (fair sight). Later batches keep their numbers, as with the grouped AI turns work. Batch 17 then extends the battle start with sight (light, concealment, Spot against Hide); batch 19 adds the rest of the MM skill lines.
+
+**Shape.** 27 steps in two stages:
+- **Stage 1 (steps 1-10c, midpoint regression 11): the numbers.** Attack and AC terms, conditions, weapon feats with a chosen weapon, natural attacks, touch attacks, unarmed threat, line of effect and cover; then the monsters' Listen, Spot, Hide and Move Silently from the MM (10b, 10c).
+- **Stage 2 (steps 12-22c, final regression 23): the actions.** Stand up, first aid and dying; Run; Tumble; Delay; Ready (with set against a charge and readied counterspells); Spring Attack and Shot on the Run; Whirlwind Attack, Manyshot and Stunning Fist; grapple; starting a full-round action; then awareness at the battle start and the surprise round (22b, 22c).
+
+Each stage is useful alone. Stage 1 changes numbers in nearly every fight; stage 2 adds choices.
+
+**Launch prerequisites:**
+1. Batch 16 closed (done 2026-12-09, 9b1cedfb).
+2. A clean master equal to origin/master.
+3. Unity 6000.4.0f1 open on this project only, with the Unity MCP reporting `Application.dataPath` = `F:/DNDPrototype/Assets`.
+4. `Library/Bee` present, and the compile check at 0 errors and 504 warnings.
+5. The owner's go-ahead.
+
+**Hash baseline.** Batch 16's closing runs (`docs/TESTING.md` 3.2):
+- `rules/*` run 20261209-090934 (on 17e9d14f) and `smoke/*` run 20261209-043758;
+- the baseline soak, batch 20261209-043810;
+- the caster soak, batch 20261209-044010;
+- the specials soak, batch 20261209-044239;
+- the `group=pair` flier run, batch 20261209-044518.
+
+Decision time: the batch 14 step 1 baseline (p50 0.96 ms, p95 12.13, max 53.1); batch 16's final baseline soak gave 0.95, 13.43 and 76.3.
+
+### Changes since the 2026-12-02 draft
+
+No step was dropped, split or renumbered, and no owner decision changed.
+
+- **Two rules were wrong or incomplete in the draft.**
+  - Tumble makes a separate check for each opponent passed, not one check for all (PHB p.84; step 14).
+  - Spring Attack needs at least 5 feet of movement both before and after the attack (PHB p.100; step 18).
+- **Batch 16's elevation is worked in.** Reading R10 says how line of effect and cover work when a creature is in the air. R11 does the same for running and tumbling. Steps 9, 10, 13-16, 18, 22b and 22c name the elevation code they use.
+- **Seven issues joined the steps** because their code is the code the step changes: CMB-081 (step 7), CHR-127 (step 2), GRID-037 (step 9), CMB-194 (step 8), CMB-204 and the Tumble half of a fall in CMB-306 (step 14), and one grapple stub of CMB-033 (step 21).
+- **Ten issues are narrowed, not closed.** Section 8 lists what each keeps.
+- **Facts about the code corrected:**
+  - Weapon Focus is already a list of weapons; the dependent feats and the `Name (param)` strings are the gap (step 4).
+  - `TurnService.AddToInitiative` rolls a new d20, so Delay and Ready need a move operation that keeps the roll (step 15).
+  - Gaze, aura and Turn Undead checks also read line of effect (step 9).
+  - A test pins that the `PlayerReaction` stop has no caller (step 17).
+  - Batch 13's plan put Run in batch 18; Q2's default here replaces that.
+
+## 1. Request
+
+On 2026-12-02 the owner asked how far along basic combat is. The answer was about 75%, with a list of what works, what is missing and the common deviations, and a proposal for a combat basics batch after batch 16. The owner answered "Yes, draft it". To Q1 (keep the surprise round out until the monsters have Spot and Listen data?) the owner answered "Build it now", so this batch also builds the data the surprise round needs.
+
+## 2. What exists today (checked in code at 9b1cedfb)
+
+- **Ready, Delay and Run** are catalog entries with `ImplStatus.Missing` (`Combat/Actions/ActionCatalog.cs`: `ready` and `delay` cite CMB-029, `run` cites CMB-202). `ActionIds` has no id for first aid, Spring Attack, Shot on the Run, Whirlwind Attack, Manyshot, Stunning Fist or Tumble.
+- **Run's legality is half built.** `MoveKind.Run` and `MovementService.CanStartMovement` know the run, with a multiplier of 4, or 3 in heavy armor or under a heavy load. The Run feat is not read. A creature flying by the Fly spell is refused (`AerialMovementRules.CanRunInCurrentMode`, PHB p.232, batch 16).
+- **The turn order.** `TurnService` holds `InitiativeOrder`.
+  - `AddToInitiative(combatant, isPC, insertAfter)` makes a new `InitiativeEntry`, which rolls a new d20. Summons use it.
+  - `RemoveFromInitiative` raises `OnInitiativeCountRemoved(removed, heir)`, which hands the count's durations and poison to a neighbouring count.
+- **Reserved seams.**
+  - `CombatPresentation.MarkStop(StopKind.PlayerReaction, actor)` was reserved by grouped AI turns step 10 for a player-run creature's readied trigger. It has no caller, and `Tests/UI/CombatPresentationTests.cs` asserts that.
+  - `AIService.TryAIReadyCounterspell` and `CharacterController.ReadyCounterspell` exist and are never called (SPL-047). The AI method uses a 30% dice roll and a flat 2D distance, which D3 replaces.
+- **Movement has one executor.** Every mover goes through `GameManager.ExecuteMoveAction` (`Combat/Actions/Executors/GameManager.MoveAction.cs`): the PC's walk, the AI's path (`ExecutePathWithMovementAoOs`, which splits a path only at squares with attacks of opportunity), and climbs and dives in place. `ResolveMovementAoOsBeforeStep` is the point that can yield. `MovementService.RegisterStepHook` hooks are synchronous and cannot.
+- **No cover code at all.** No member computes a cover bonus. Three leftovers have no effect: `FeatManager.ShouldIgnoreCover` (Improved Precise Shot, read only by tests), `MountSystem.TryCover` and the AI's `Movement.UseCover`.
+- **Line of effect** lives in `LineOfEffectService` (`Spell/AreaEffects/`) and `AoESystem`.
+  - Readers: area spells, summon placement, `GazeRules`, `AuraTriggerRules`, `TurnUndeadSystem` and one NPC-turn check. Weapon attacks and single-target spells don't read it (GRID-009).
+  - Its geometry is one line from centre to centre. Since batch 16 step 5 it has a height-aware form (`IsBlocked(from, to, fromFeet, toFeet)`, `AoESystem.IsLineOfEffectBlockedAtHeights`), but the gaze and Turn Undead checks still use the flat one (GRID-037).
+  - `HasBlockers` is a free early exit when no wall stands.
+- **Elevation (batch 16).** Every creature starts a battle at elevation 0. `VerticalGeometry` gives heights, gaps, 3D reach and the +1 for higher ground; `AerialMovementRules.PlanFlight` prices climbs and dives; `FallingRules` handles stalls and falls.
+- **Tumble** exists only as skill ranks, class skill lists and the total defense bonus. No movement or attack of opportunity code reads it (CMB-027), and fighting defensively ignores it (CMB-204).
+- **Feats are bare names** (`HashSet<string>`, CHR-008).
+  - Weapon Focus has a list of weapons (`CharacterStats.WeaponFocusWeapons`; `WeaponFocusChoice` reads its first entry).
+  - Weapon Specialization and the Greater feats apply to every weapon in that list. Improved Critical applies to every weapon.
+  - NPC entries in the `Name (param)` form do nothing: about 25 `Weapon Focus (x)`, plus Improved Natural Attack, Skill Focus (Hide) and Exotic Weapon Proficiency (repeating crossbow). Another 20 entries have a bare "Weapon Focus".
+- **Five combat feats have no working path.** `CombatFlowService.PerformWhirlwindAttack` and `PerformManyshotAttack`, and `FeatManager.CanUseSpringAttack` and `CanUseShotOnTheRun`, have no production caller. Stunning Fist's on-hit code exists, but nothing declares the attempt.
+- **Combat Expertise is live.** `docs/systems/RULES_COVERAGE.md` section 2.1 still lists it as inert, which is stale.
+- **The attack mode is known.** `AttackIntent.Mode` (`Combat/Core/AttackIntent.cs`) carries Melee, Ranged or Thrown, so CMB-105 can read it.
+- **Monsters have no skill ranks.** `NPCDefinition` has no skill field, so every NPC rolls every skill untrained (CHR-067). 22 entries in 12 files keep a skill line as text in `SpecialAbilities`. The size modifier on Hide is applied. `GetRacialSkillModifier` (creatures with a race) and `GetFeatSkillBonus` (Alertness, Skill Focus (Hide)) already add terms. There are 249 `NPCDatabase_*` entries, test presets included; 231 creatures are in scope (`docs/systems/CREATURES.md`).
+- **The battle start.** `GameManager.StartCombat` records the sides, makes everyone flat-footed until its first turn (`ConditionService.ApplyCombatStartFlatFooted`), then calls `TurnService.StartCombat`, which sets round 1 and starts the first turn at once. The minotaur's natural cunning and the formians' hive mind are handled (`EndHiveMindFlatFootedIfAnyAware`). There is no surprise round and no awareness step (CMB-028). The arena is 20 by 20 squares with a 20-ft ceiling, no walls and no light level.
+- **Unseen creatures.** `PerceptionRules.ProcessTurnStart` and `LastKnownPositionTracker` already roll Spot against Hide and Listen for creatures that are unseen during a fight.
+- **The single-action limit exists.** `ActionEconomy.SingleActionOnly` is set at the creature's turn start from its state (staggered, disabled, single-actions-only creatures). The surprise round sets it at the same point.
+
+## 3. Rules readings (delegated; each step records its reading in `docs/systems/RULES_COVERAGE.md` 4.1 with the date and reports it)
+
+- **R1. Prone shooters (step 3).** Checked. Three places state the rule:
+  - PHB Table 8-5 note 3 (p.151): most ranged weapons can't be used while prone, but a crossbow or shuriken can, at no penalty.
+  - PHB glossary (p.311): no ranged weapon while prone, except a crossbow.
+  - DMG condition summary (p.301): the same as the glossary.
+
+  Reading: crossbows and shuriken. Table 8-5 is the combat chapter's own rule and the more specific one.
+- **R2. Soft cover (step 10).** Checked, PHB p.150-151.
+  - The ranged cover rule counts any square occupied by a creature on a corner-to-corner line, so creatures give +4 cover against ranged attacks.
+  - A melee attack against a target that isn't adjacent (a reach attack) uses the ranged rule, so creatures give cover there too.
+  - An adjacent melee attack takes cover only from walls.
+  - The PDF's Soft Cover paragraph says "against melee attacks"; the SRD's says "against ranged attacks". The reading follows the ranged rule's own text, which covers both.
+  - Soft cover gives no Reflex bonus.
+- **R3. Delay and durations (step 15).** An effect anchored to an initiative count stays on that count (PHB p.138, `TurnDurations`). The delaying creature's own start-of-turn and end-of-turn events (ongoing damage, the dying roll, a fear's flight, a flier's stall check) move with its new count, because they happen on its turn.
+- **R4. Where a readied action interrupts (step 16).** Checked, PHB p.160: the readied creature acts just before the creature whose action triggered it.
+  - A movement trigger fires at the step where the condition is first met: the square entered for "enters a square I threaten" (T1), or the first step for "moves" (T4). The mover then goes on with what is left of its action, if it still can.
+  - A cast or attack trigger fires at the action runner's pre-execute point, before any of that action resolves.
+- **R5. A straight line on the grid (step 13).** PHB p.144 has the run go in a straight line. Reading: the run's squares are those a line from the start square's centre to the end square's centre passes through, the same line test the cover step uses. No turns.
+- **R6. Two hands on a one-handed weapon (step 2).** PHB p.113 and p.134 give 1-1/2 times Strength (and double Power Attack, PHB p.98) to a one-handed weapon wielded in two hands. Reading: a creature holding a one-handed melee weapon with nothing in its off hand (no shield, no off-hand weapon, no held item) wields it in two hands; it may let go with one hand as a free action to cast. This is the only state the game tracks, so no toggle is added (D4).
+- **R7. What an aware creature does in the surprise round (step 22c).** Checked, PHB p.137-138 and DMG p.22-23.
+  - Only creatures aware of their opponents act. If no one or everyone is surprised, there is no surprise round.
+  - PHB p.137 gives each a standard action; PHB p.138 allows a single move action or standard action. Reading: one move action or one standard action, plus free actions. A charge is allowed as a standard action, at up to speed (PHB p.154; already built in `ChargeCore` for `SingleActionOnly`).
+  - One initiative roll per creature serves the surprise round and the regular rounds.
+  - Unaware creatures stay flat-footed until their first regular turn (already built).
+  - The surprise round is a round for durations: an effect created in it is anchored at its creator's count (`TurnDurations`, R3).
+  - An unaware creature has no turn in the surprise round, so nothing that happens at its turn start happens then. It makes no gaze or sight-aura save as a looker. An aware gazer's active gaze and an aware bearer's stench work as on any turn.
+- **R8. Awareness by hearing (step 22b).** Checked, PHB p.137 and p.78 (Listen); verify at step p.79 (Move Silently).
+  - Each creature rolls Listen once and compares it with each opponent's DC: that opponent's Move Silently result if it moves quietly (armor check penalty applies), or DC 0 if it does not. DC 0 is the nearest row of the PHB Listen table (people talking).
+  - +1 to the DC per 10 ft between the two (PHB p.78). A deafened creature fails (the existing rule); a creature inside a silence area cannot be heard.
+  - A creature that hears at least one opponent is aware of the opposing side. A formian group shares awareness (hive mind, MM p.108; the existing flat-footed rule).
+- **R9. The distance at which a battle begins (step 22b).** The DMG gives spotting distances only for wilderness terrain (DMG p.87-92) and leaves the dungeon to the DM (DMG p.22). Reading: the arena's starting layout is where contact happens, and the Listen distance is the distance between the two creatures' starting spaces, by batch 16's 3D creature distance.
+- **R10. Line of effect and cover with elevation (steps 9-10; new 2026-12-19).** The PHB's corner rule is flat, and no core rule covers creatures in the air. The reading extends batch 16's DR7 (heights) and R16 (areas above walls).
+  - **Both creatures on the ground** (their spaces reach the ground band, `VerticalGeometry.GroundBandHeightFeet`): the PHB rule as written.
+    - There is line of effect when at least one line from a corner of the attacker's space to a corner of the target's space is not blocked by a solid barrier (PHB p.151 total cover, p.176).
+    - The target has cover when, even from the attacker's best corner, a line to some corner of the target's square passes through a square or border that blocks line of effect, or (R2) through a creature's square (PHB p.150).
+  - **Either creature aloft:** one line between the middles of the two spaces. A wall counts only if it stands at the line's height there, and a creature gives soft cover only if the line meets its space at its height.
+  - A creature aloft gives no soft cover between two creatures on the ground.
+  - A line passes through a square when it meets the square's interior; touching an edge or a corner does not count (the charge lane's existing convention, RULES_COVERAGE 4.1).
+  - A big creature, in melee: the attacker picks any square of its own space and of the target's (PHB p.151). A ranged attack on a big target may aim at any of its squares, as PHB p.140 does for shooting into a melee.
+  - Areas keep their own centre-line test; batch 16 settled their rule.
+- **R11. Running and tumbling in the air (steps 13-14; new 2026-12-19).**
+  - A flier may run if it flies in a straight line (MM p.312), priced like any flight (`AerialMovementRules.PlanFlight`). The Fly spell still bars it (PHB p.232).
+  - The Tumble skill names no movement mode. Reading: a flier that meets the skill's conditions may tumble. Surface modifiers to the DC apply only on the ground. Tumbling "through" an enemy means entering a square it occupies at an overlapping height; passing above its space is not a tumble through it.
+
+## 4. Design choices (game direction the owner may overrule; D6 and D7 approved with Q5)
+
+- **D1. The Ready triggers offered.** RAW allows any trigger, but a game has to offer a list. Default list:
+  - T1: an enemy enters a square I threaten.
+  - T2: a chosen creature begins to cast a spell.
+  - T3: a chosen creature makes an attack.
+  - T4: a chosen creature moves.
+
+  Readied actions:
+  - a single attack (melee, ranged or thrown) at the trigger's creature;
+  - a spell with a standard-action casting time (the target chosen when it fires: the trigger's creature, or self);
+  - a readied counterspell against T2;
+  - a move action (move to a chosen square, stand up, draw a weapon);
+  - a free action;
+  - a 5-foot step with the action, if the creature has not moved this round (PHB p.160).
+- **D2. Delay input.** The player picks a creature in the initiative strip to act after. RAW lets the creature name its new count (PHB p.160). The pick may wrap into the next round, up to the creature's own count:
+  - Acting in the next round before its regular turn raises its count to that point, and it gets no regular action that round.
+  - If its regular turn comes up first, the delayed action is lost, though it may delay again.
+
+  Inside grouped AI turns, the delayed PC's count is a stop point.
+- **D3. AI use of the new actions.** The AI readies only in clear cases:
+  - a melee creature with a set-against-charge weapon facing a likely charger;
+  - a creature that cannot reach any enemy (AI-104's ground creature facing fliers) readying an attack for when one comes in reach;
+  - a readied counterspell, when batch 15's spell values make it worth more than its own cast.
+
+  The AI never delays; this is recorded as "Never (D3)" in `docs/systems/AI_ACTION_COVERAGE.md`. The AI tumbles when its route passes threatened squares and each check on the route succeeds at least half the time. It runs when frightened (AI-044's 4x flight); the AI's choice to retreat stays in batch 18. It uses Spring Attack, Shot on the Run, Whirlwind Attack, Manyshot and Stunning Fist through batch 14's scorer, in expected hit points.
+- **D4. No grip toggle** (R6).
+- **D5. Tumble input.** The PC move panel gets a Tumble toggle (half speed, or full speed at -10), shown only to a creature that is trained in Tumble and not slowed by armor or load (checked, PHB p.84).
+- **D6. How a battle opens (Q5).** A random encounter opens as the DMG's usual dungeon case (DMG p.22): the two groups approach out of sight, then come into view at the arena's starting layout. Awareness is decided before contact, by hearing (R8, R9). A creature that heard nothing is caught unaware at contact, even though it then sees its foes.
+- **D7. Who moves quietly (Q5).** Moving quietly costs half speed (PHB p.79), which is off the map and so costs nothing in the arena. Every creature with an Intelligence score approaches moving quietly; a mindless creature does not (DC 0). No party toggle and no AI choice are needed.
+- **D8. Spot is not rolled at the start.** RAW needs cover or concealment to Hide (PHB p.76), and the arena has neither and no light level. An invisible creature stays unseen through the existing perception rules. Batch 17 adds Spot against Hide at the start, with light and concealment.
+
+## 5. Owner questions (the plan applies the default unless the owner answers before the named step)
+
+- **Q1. The surprise round (CMB-028).** **Answered (owner, 2026-12-02): "Build it now."** Steps 10b and 10c add the MM data (Listen, Spot, Hide, Move Silently) for every in-scope creature; steps 22b and 22c build awareness and the surprise round. These four steps are the owner's request and are never cut.
+- **Q2. Run (CMB-202), step 13.** Open.
+  - **Default:** build the action here for both sides, including the frightened creature's 4x flight. Only the AI's choice to retreat stays in batch 18.
+  - **Alternative:** leave all of Run in batch 18, as batch 13's plan had it. The plan then has 26 steps.
+- **Q3. The Ready trigger list (D1), step 16.** Open.
+  - **Default:** T1-T4.
+  - **Alternative:** a longer list (for example, "an ally falls", "a creature comes into line of sight").
+- **Q4. Declining an attack of opportunity (CMB-287).** Open.
+  - **Default:** not in this batch. Every attack of opportunity stays automatic. RAW lets a creature decline one, which matters because a creature gets one a round; building that is a prompt design (grouped AI turns S3).
+  - **Alternative:** a session option "Ask before attacks of opportunity", off by default, built after step 17.
+- **Q5. How a battle opens (D6, D7), step 22b.** **Answered (owner, 2026-12-02): "Yes, use hearing"**, the default below. The alternatives are kept for the record.
+  - **Default:** D6 and D7. Contact happens at the arena layout; awareness is decided by hearing before contact; every creature with an Intelligence score moves quietly. Large or noisy groups seldom surprise anyone, because a listener needs to hear only one opponent. A small group with good Move Silently scores (goblins, a lone rogue) often does. Step 22c counts how often each side gets a surprise round in the three soaks and reports it.
+  - **Alternative A:** the party chooses before each battle whether to move quietly, and the AI chooses for monsters.
+  - **Alternative B:** contact by sight only. A surprise round then happens only when a creature is invisible at the start.
+
+## 6. Steps
+
+Every C# step runs `bash tools/compile_check.sh` and expects exit=0, errors=0 and the warning baseline then in force (504 at the anchor); a jump is a regression.
+
+**Before each step, re-check its issues at HEAD.** An issue that is gone is dropped from the step; one that is narrowed shrinks it. This plan gives no line numbers: anchor on member names.
+
+Each step keeps the docs true in the same commit:
+- **Issues.** Delete fixed entries in `docs/issues/<PREFIX>.md`, rewrite narrowed ones, and update counts and Top issues in `docs/KNOWN_ISSUES.md`. File new issues at the next free ID at the time.
+- **Rules.** Record its readings (R1-R11) in `docs/systems/RULES_COVERAGE.md` 4.1 and refresh the chapter 8 rows it changes.
+- **System docs.** `docs/architecture/combat-actions.md` (new catalog entries), `docs/architecture/combat-and-grid.md` (cover, line of effect, tumble, run), `docs/systems/AI_ACTION_COVERAGE.md` (each new action's AI column), `docs/systems/PC_NPC_PARITY.md`, `docs/TESTING.md` (scenario rows, run records), `docs/DEVELOPMENT_RECIPES.md` ("Add a combat action" if the recipe changes).
+
+House rules for every step:
+- New `.cs` files get their Unity-generated `.meta`; never hand-write one.
+- Grep `Assets/Scripts/Tests` before renaming or deleting a member (TST-006).
+- New scenarios go in `Tests/Scenarios/Catalog/CombatBasicsScenarios.cs` (new in step 1).
+- Each rule is one actor-agnostic path that the PC UI and the AI both call. `IsControllable` only picks between UI input and AI choice.
+- A new catalog entry updates the `ActionCatalogTests` rows and gets a typed harness step where scenarios script it.
+- New per-creature state is cleared in `ResetForNewCreature` or `GameManager.ResetCharacterSlotForSpawn` (CRE-046).
+- Distances, reach, threat and adjacency between creatures use batch 16's 3D helpers, never the flat grid distance.
+- Write "not verified in Play mode" in commit bodies for anything only read.
+
+**TEST BUDGET rule for every step** (batch 13's rule):
+- Run the new and touched scenarios and the touched subsystem's in a fresh Play session (`QueueFresh`), plus the static suites covering the touched code, edit and Play passes.
+- A *broad* step also runs `smoke/*` seeds 1-3 and `soak/dmg-random-encounters` seeds 1-10.
+- A behaviour step explains each moved hash with `ScenarioTraceDiff` (`docs/TESTING.md` 3.4).
+- The full sweep and all three soaks run only in the two regression steps. Queue each soak as its own batch with `perSession=10`, never `soak/*`.
+- Never run scenarios in a Play session that ran static suites.
+
+| Step | Key | Issues | Kind |
+|---|---|---|---|
+| 1 | `cb-condition-terms` | CMB-066, -067, -068, -082, -065, -233, -249 | broad |
+| 2 | `cb-weapon-terms` | CMB-088, -272, -298, -105, -275, CHR-127 | broad |
+| 3 | `cb-prone-ranged` | CMB-196 | narrow |
+| 4 | `cb-feat-parameters` | CHR-008, CMB-010 | broad |
+| 5 | `cb-proficiency-feats` | CHR-022 (narrowed) | narrow |
+| 6 | `cb-natural-attacks` | CMB-077, -140 | broad |
+| 7 | `cb-touch-terms` | CMB-235, -172, -081 | broad |
+| 8 | `cb-unarmed-threat` | CMB-135, -268, -279, -194 | broad |
+| 9 | `cb-line-of-effect` | GRID-009 (narrowed), GRID-037 | broad |
+| 10 | `cb-cover` | CMB-238 (narrowed), -237, -269 | broad |
+| 10b | `cb-mm-stealth-perception-1` | CHR-067 (narrowed) | broad |
+| 10c | `cb-mm-stealth-perception-2` | CHR-067 (narrowed) | broad |
+| 11 | `regression-midpoint` | | regression |
+| 12 | `cb-stand-first-aid` | CMB-223, -224, -291 | narrow |
+| 13 | `cb-run` | CMB-202, AI-044 (narrowed) | narrow |
+| 14 | `cb-tumble` | CMB-027, -204, -306 (narrowed) | broad |
+| 15 | `cb-delay` | CMB-029 (Delay part) | narrow |
+| 16 | `cb-ready-core` | CMB-029 (Ready part), CMB-273, SPL-047 | narrow |
+| 17 | `cb-ready-ui-ai` | CMB-029 (narrowed), AI-104 (narrowed), SPL-047 | broad |
+| 18 | `cb-move-attack-move` | CMB-023 | narrow |
+| 19 | `cb-feat-actions` | CMB-022 | narrow |
+| 20 | `cb-grapple-entry` | CMB-260, -294, -121 | narrow |
+| 21 | `cb-grapple-attacks` | CMB-145, -189, -297, -295, -033 (narrowed) | narrow |
+| 22 | `cb-start-full-round` | CMB-278 (narrowed) | narrow |
+| 22b | `cb-encounter-awareness` | CMB-028 (awareness part) | broad |
+| 22c | `cb-surprise-round` | CMB-028 | broad |
+| 23 | `regression-final` | | regression |
+
+### Stage 1: the numbers
+
+#### 1. Condition terms (`cb-condition-terms`)
+
+IDs: CMB-066, CMB-067, CMB-068, CMB-082, CMB-065, CMB-233, CMB-249. Behaviour, *broad*.
+
+1. Fatigued and exhausted keep only their Strength and Dexterity penalties; the rows' extra attack, AC, skill and ability check terms go (CMB-066, DMG p.301).
+2. Blinded: -2 AC, Dexterity denied and a 50% miss chance on its own attacks; it still threatens and makes attacks of opportunity; no +2 for its attackers (CMB-067, DMG p.300-301).
+3. Invisible: no AC bonus (`GetInvisibilityArmorClassBonusAgainst`). Its attacker bonus and its miss chance stay (CMB-068).
+4. One "can threaten" predicate, shared by `ThreatSystem` and flanking (`CombatUtils.CanThreatenTargetFromPosition`), honouring the `PreventsThreatening` rows and batch 16's 3D reach (CMB-082).
+5. No automatic critical on a paralyzed target (CMB-065).
+6. A helpless defender's Dexterity counts as 0: a -5 modifier to AC and to its Reflex save. A paralyzed creature's Strength also counts as 0 for its opposed checks (CMB-233; PHB p.151 note 4, p.153; DMG p.301).
+7. Attackers get +4 on melee attacks against a helpless defender, maneuver touch attacks included (CMB-249; the spell touch half is step 7).
+8. Coup de grace: allowed with a bow or crossbow when adjacent, and by a prone attacker (CMB-249, `GameManager.CanUseCoupDeGraceAttackOption`; DMG p.301, PHB p.153).
+
+Tests: the condition suites and `ConditionRules` rows updated to the book values. New scenarios: `rules/cb-blinded-still-threatens`, `rules/cb-paralyzed-no-auto-crit`, `rules/cb-helpless-dex-zero`, `rules/cb-fatigued-single-penalty`, `rules/cb-coup-de-grace-adjacent-bow`.
+
+#### 2. Weapon terms (`cb-weapon-terms`)
+
+IDs: CMB-088, CMB-272, CMB-298, CMB-105, CMB-275, CHR-127. Behaviour, *broad*.
+
+1. Power Attack adds no damage with a light weapon, unarmed strikes and natural weapons excepted (PHB p.98). Its damage is doubled with two hands (R6).
+2. The number taken is capped at the base attack bonus, so 0 at base attack bonus +0: `SetPowerAttack` and the `CombatUI` slider both use `Max(1, BAB)` today (CHR-127).
+3. A one-handed weapon in two hands adds 1-1/2 times Strength (R6, CMB-272).
+4. The range penalty is -2 per full range increment to the target (CMB-298), through one rule in `RangeCalculator`. Animate Rope's copy in `SpellCaster.SpellTouchAttack` and the range-zone highlights read it too. `RangeCalculatorTests` pins the wrong values and is corrected.
+5. Melee or thrown comes from `AttackIntent.Mode`, not the weapon's range increment (CMB-105).
+6. No nonlethal damage at -4 with a ranged weapon (CMB-275, PHB p.146).
+
+Tests: attack and damage suites; the AI damage estimate reads the same terms. New scenarios: `rules/cb-range-exact-increment`, `rules/cb-dagger-melee-not-ranged`, `rules/cb-power-attack-light-weapon`, `rules/cb-longsword-two-hands`.
+
+#### 3. Prone shooters (`cb-prone-ranged`)
+
+IDs: CMB-196. Behaviour, narrow.
+
+1. `CanAttackWithWeapon` refuses a ranged or thrown attack while prone unless the weapon is a crossbow or shuriken (R1). This is one rule for both sides; the sequence's re-check after a ranged attack of opportunity stops a shooter tripped by it.
+2. A prone AI shooter stands up (a move action that provokes) or switches to melee. `AIService.PlannedActionWorksProne` and `ProneBarsMainWeapon` read the same rule.
+
+New scenarios: `rules/cb-prone-archer-refused`, `rules/cb-prone-crossbow-allowed`, `rules/cb-prone-archer-stands-ai`.
+
+#### 4. Feats with a parameter (`cb-feat-parameters`)
+
+IDs: CHR-008, CMB-010. Behaviour, *broad*: NPC feats in the `Name (param)` form start working.
+
+1. Feats as instances with a parameter and a count, beside the name set so `HasFeat(name)` keeps working. Parse `Name (param)` in NPC entries (`GameManager.NPCSetup.cs`). A bare "Weapon Focus" in an NPC entry gets the weapon its MM or DMG entry names.
+2. Weapon Focus, Weapon Specialization, their Greater versions and Improved Critical each name one weapon per instance, natural weapons included (the wolf's Weapon Focus (bite) gives the MM's +3). Build on `CharacterStats.WeaponFocusWeapons`, which already holds several weapons. The PC picks the weapon at creation and level-up.
+3. Improved Critical doubles that weapon's base threat range and does not stack with Keen (CMB-010, PHB p.95).
+4. Toughness and Extra Turning stack (CHR-008).
+5. Correct the stale Combat Expertise row in RULES_COVERAGE 2.1.
+
+Tests: the feat suites, a parser test for every `Name (param)` string in the NPC data, the creation and level-up feat picker. New scenarios: `rules/cb-weapon-focus-other-weapon`, `rules/cb-improved-critical-keen-no-stack`, `rules/cb-wolf-weapon-focus-bite`.
+
+#### 5. Proficiency feats (`cb-proficiency-feats`)
+
+IDs: CHR-022 (Leadership and Improved Counterspell stay open). Behaviour, narrow.
+
+1. Add Simple, Martial and Exotic Weapon Proficiency (with a weapon parameter for Martial and Exotic, from step 4) and Armor (light, medium, heavy), Shield and Tower Shield Proficiency (PHB p.89-102).
+2. The `CharacterStats` proficiency checks also read the feats, for PCs and NPCs.
+
+New scenario: `rules/cb-exotic-proficiency-bastard-sword`.
+
+#### 6. Natural attacks beside weapons (`cb-natural-attacks`)
+
+IDs: CMB-077, CMB-140. Behaviour, *broad*.
+
+1. A creature with a manufactured weapon adds its natural attacks to a full attack as secondary attacks at -5 (-2 with Multiattack), each from a body part the weapon does not use (MM p.312). The gate today is `ShouldUseInnateNaturalAttackProfile`.
+2. Each natural attack deals its own damage types against damage reduction (`NaturalAttackDefinition.GetPhysicalDamageTypes`).
+
+New scenarios: `rules/cb-gore-with-greataxe`, `rules/cb-claw-vs-zombie-dr`.
+
+#### 7. One touch attack roll (`cb-touch-terms`)
+
+IDs: CMB-235, CMB-172, CMB-081. Behaviour, *broad*.
+
+1. Every touch attack (spell touch and ray, the Death domain's touch, Produce Flame, trip, grapple, Lay on Hands) builds its roll from the shared attack terms. That is `BuildAttackBonus` without the weapon terms: typed bonuses, conditions, prone, the invisible attacker, the helpless +4 and the higher-ground +1 in melee (`VerticalGeometry.MeleeHigherGroundBonus`).
+2. A melee touch gets the flanking +2 (CMB-081). A caster with a held charge counts as armed for flanking; step 8 settles who threatens.
+3. Every touch attack rolls against one per-attacker touch AC, with the defender's situational terms (prone, grappled, Dexterity denied), and meets the concealment miss chance.
+4. The pinned penalty is applied twice on weapon attacks today (CMB-234, not in this batch). Apply it once here and leave the weapon path's entry open.
+
+Tests: `PaladinClassRulesTests` with bless; spell touch tests. New scenarios: `rules/cb-ray-while-shaken`, `rules/cb-trip-touch-with-bless`, `rules/cb-touch-spell-flanking`.
+
+#### 8. Unarmed attacks and threat (`cb-unarmed-threat`)
+
+IDs: CMB-135, CMB-268, CMB-279, CMB-194. Behaviour, *broad*.
+
+1. One "armed" test for threat and attacks of opportunity, built on `IsArmedAgainstUnarmedAttacks`: a melee weapon, Improved Unarmed Strike, a natural weapon or a held touch charge (PHB p.139). It replaces `HasMeleeWeaponEquipped`, which is wrong both ways: an empty-handed creature threatens, and a monk or a natural-weapon creature holding a bow does not.
+2. An unarmed attack provokes from an armed target unless the attacker is armed by that test. This includes an unarmed sunder and an unarmed trip; the grapple's own attacks keep PHB p.156.
+3. Creatures holding a bow that now threaten make their attack of opportunity with the unarmed strike or natural weapon that threatens, never with the bow (CMB-194: `ThreatSystem.ResolveBestAoOWeapon` returns null, and `Attack` reads null as the main weapon).
+4. Aid another asks the same test, so an aider holding only a bow no longer aids (CMB-268).
+
+New scenarios: `rules/cb-unarmed-provokes`, `rules/cb-empty-hands-no-threat`, `rules/cb-monk-unarmed-no-aoo`, `rules/cb-natural-weapon-aoo-not-bow`.
+
+#### 9. Line of effect for attacks and single-target spells (`cb-line-of-effect`)
+
+IDs: GRID-009 (its line-of-sight half goes to batch 17), GRID-037. Behaviour, *broad*.
+
+1. One creature-to-creature line test by R10, next to `LineOfEffectService` and reading the same blockers and heights (`ClearsBlockersAt`). Step 10 uses the same lines for cover. Areas keep `AoESystem`'s centre-line test unchanged.
+2. The test gates attack legality (`AttackLegality.CanDirectlyAttack`), the cast core's single-target legality (`CheckCastDirectAttackLegality`), the targeting highlight and the AI's target choice. A creature with no line of effect has total cover and cannot be attacked (PHB p.151).
+3. Wall of Ice and Wall of Force block attacks and single-target spells. Wall of Fire blocks sight, not effect (PHB p.298); today it gives a 20% ranged miss chance, which batch 17's sight rule replaces.
+4. `GazeRules.LookingTest` and the Turn Undead proximity check switch to this test (GRID-037).
+
+Performance: the AI scores many candidates. Keep the `HasBlockers` early exit, cache the line per pair of spaces per turn, and compare the decision time with the baseline above.
+
+New scenarios: `rules/cb-wall-of-force-blocks-arrow`, `rules/cb-wall-of-ice-blocks-ray-ai`, `rules/cb-flier-over-wall-line-of-effect`.
+
+#### 10. Cover (`cb-cover`)
+
+IDs: CMB-238 (cover part; squeezing, kneeling and the double weapon row stay open), CMB-237, CMB-269. Behaviour, *broad*.
+
+1. Cover (+4 AC) from a wall square or a border that blocks line of effect, by R10.
+2. Soft cover from creatures (R2, R10 for heights).
+3. Reflex saves: cover gives +2 against an effect that starts on the cover's far side (breath, lightning bolt, a burst), but not against a spread such as fireball (PHB p.151). It goes in `SaveRules.SituationalBonus`, so batch 16's breath weapons get it for every breather.
+4. No attack of opportunity against a creature that has cover against the threatener (PHB p.151).
+5. A big creature picks its best square (R10).
+6. Improved Precise Shot ignores anything short of total cover: `FeatManager.ShouldIgnoreCover` gets its caller.
+7. Shooting into a melee: the -4 applies when the target and a friend of the shooter are engaged (either threatens the other), not against an unconscious or immobilized target that is not being attacked, and not when the target, or the aimed-at square of a big target, is at least 10 ft from the nearest friend (CMB-237, CMB-269; checked, PHB p.140). One predicate replaces the two `GetShootingIntoMeleePenalty` copies.
+8. The AI's hit estimate reads the same cover term. The unread `Movement.UseCover` profile flag is deleted or read, not left inert.
+
+New scenarios: `rules/cb-soft-cover-archer`, `rules/cb-reach-through-ally-cover`, `rules/cb-cover-blocks-aoo`, `rules/cb-into-melee-helpless-no-penalty`, `rules/cb-flier-no-soft-cover`, `rules/cb-breath-reflex-cover`.
+
+#### 10b. Monster skills, part 1: the fields and creatures A-L (`cb-mm-stealth-perception-1`; Q1)
+
+IDs: CHR-067 (the four skills). Behaviour, *broad*: the existing Listen and Spot checks against unseen creatures change odds.
+
+1. `NPCDefinition.SkillRanks` (skill name to ranks) and `RacialSkillBonuses` (unconditional racial bonuses). Both are copied in `NPCDefinition.Clone` and the three `CopyDefinitionFields` (lycanthrope, skeleton, zombie; CRE-023). `GameManager.NPCSetup.cs` writes the ranks into the creature's skills. Racial bonuses go in `CharacterStats.Bonuses` as `BonusType.Racial`, never summed by hand.
+2. Store ranks, not totals. `GetRacialSkillModifier` and `GetFeatSkillBonus` already add the race and feat terms for some creatures, so a bonus they give is never stored again.
+3. Conditional bonuses (such as "+8 Hide in forests" or "+4 Hide in shadows") are recorded with a condition tag and stay off the base total. Batch 17 reads them with terrain and light.
+4. Listen, Spot, Hide and Move Silently for the in-scope creatures A-L, from the MM entries (re-read in the PDF): ranks = printed total minus ability modifier, size modifier (Hide), racial and feat bonuses, and the armor check penalty. Creatures with class levels (the MM's warrior-1 humanoids, the DMG's NPC rows) take the DMG chapter 4 NPC tables' skill lines (DMG p.112-127).
+5. A golden static suite, `MmSkillTotalsTests`: for each creature and skill, `CharacterStats.GetSkillBonus` equals the MM's printed total, each row citing its page. A difference the game explains (for example an armor the entry doesn't wear) is a listed exception with its reason.
+
+Tests: the new suite; the perception and invisibility suites. New scenario: `rules/cb-goblin-skills-from-mm` (a goblin's Listen and Move Silently in the trace).
+
+#### 10c. Monster skills, part 2: creatures M-Z, dragons and summons (`cb-mm-stealth-perception-2`; Q1)
+
+IDs: CHR-067 (the four skills). Behaviour, *broad*.
+
+1. The same data for the in-scope creatures M-Z, the dragons in `DragonData`, and the Summon Monster and Summon Nature's Ally I-IV creatures that 10b did not cover.
+2. The celestial and fiendish templates leave skills alone (MM p.31, p.108); the suite checks one templated summon.
+3. A coverage test: every in-scope creature has all four skills, or a listed reason (mindless creatures with no ranks, for example).
+4. The 22 skill lines kept as text in `SpecialAbilities` lose the parts the data now holds.
+5. `docs/systems/CREATURES.md` gets a Skills row; CHR-067 narrows to the other MM skills (batch 19).
+
+Tests: `MmSkillTotalsTests` complete, the coverage test.
+
+#### 11. Midpoint full regression (`regression-midpoint`)
+
+Kind regression; no game code. Through the Unity MCP:
+1. the static runner in edit mode, then in Play mode, against `tools/tests/static-suites.json`: verdict OK;
+2. `QueueFresh("rules/*,smoke/*", "1-5", "")`, then each soak as its own batch (`soak/dmg-random-encounters` 1-50, `soak/dmg-casters` 1-49, `soak/dmg-specials` 1-48, each `perSession=10`). Every moved hash is explained by a step of this stage;
+3. the AI decision time against the baseline above (steps 9 and 10 add line tests).
+
+Record in `docs/TESTING.md` 3.2. If the owner takes stage 1 only, the work closes here with docs, including CLAUDE.md "Current state".
+
+### Stage 2: the actions
+
+#### 12. Stand up, first aid and the dying roll (`cb-stand-first-aid`)
+
+IDs: CMB-223, CMB-224, CMB-291. Behaviour, narrow.
+
+1. Standing up stays legal after a 5-foot step (`GetStandUpDisabledReason`; PHB p.143-144).
+2. New catalog entry `first-aid`: Heal DC 15 on an adjacent dying creature. It is a standard action that provokes; success makes the creature stable (PHB p.75-76, verify at step; Table 8-2). Untrained use is allowed. `CharacterController.Stabilize` gets its caller. The AI healer uses it when it has no healing.
+3. The first stabilization roll comes when PHB p.145 puts it (CMB-291).
+
+New scenarios: `rules/cb-stand-after-five-foot-step`, `rules/cb-first-aid-stabilizes`, `rules/cb-first-aid-ai-healer`.
+
+#### 13. Run (`cb-run`; Q2)
+
+IDs: CMB-202, AI-044 (the 4x flight; the cornered attack stays in batch 18). Behaviour, narrow.
+
+1. Catalog `run`: a full-round action with no 5-foot step, through `ExecuteMoveAction`. It moves four times speed (three in heavy armor or under a heavy load; one more with the Run feat) in a straight line (R5), not across difficult terrain and not when the runner cannot see where it is going (PHB p.144).
+2. A flier may run by R11; the Fly spell still bars it.
+3. The runner loses its Dexterity bonus to AC unless it has the Run feat.
+4. A runner keeps going for rounds equal to its Constitution score, then makes a Constitution check each round (DC 10, +1 per check made). A failure ends the run, and it must rest a minute before running again (PHB p.144). A creature without a Constitution score never tires (MM p.312).
+5. The PC move panel offers Run.
+6. The frightened flight runs (AI-044). The AI's choice to retreat stays in batch 18.
+
+New scenarios: `rules/cb-run-straight-line`, `rules/cb-run-loses-dex`, `rules/cb-frightened-runs-ai`, `rules/cb-flier-runs`.
+
+#### 14. Tumble (`cb-tumble`; D5, R11)
+
+IDs: CMB-027, CMB-204, CMB-306 (the Tumble half of a fall). Behaviour, *broad* (attacks of opportunity on movement).
+
+1. A move with Tumble goes at half speed, or full speed at -10. It is trained only, takes the armor check penalty, and is barred when armor or load slows the creature (checked, PHB p.84).
+2. Past an enemy: a separate check for each opponent, in the order it is passed, at DC 15, +2 for each enemy after the first. A success provokes no attack of opportunity from that opponent for the movement; a failure provokes normally (checked, PHB p.84).
+3. Through an enemy's square: DC 25, with the same +2 for each enemy after the first. A failure stops the mover before the square and provokes from that enemy.
+4. Surface modifiers: +2 or +5 for obstructed or slippery ground (checked, PHB p.84's table), read from the terrain zones that exist. The step lists which zone takes which row (for example Grease as severely slippery).
+5. The checks run in the movement attack-of-opportunity path (`ResolveMovementAoOsBeforeStep`), for every mover, climbs and dives included. Through an enemy uses the overlapping heights of R11.
+6. 5 or more ranks raise fighting defensively to +3 AC, through one helper beside `TotalDefenseRules.DodgeBonus` (CMB-204).
+7. A DC 15 check treats a fall as 10 ft shorter, once per fall (`FallingRules.Fall`; CMB-306, PHB p.84).
+8. The AI tumbles per D3.
+
+New scenarios: `rules/cb-tumble-past-two-threats`, `rules/cb-tumble-fail-provokes`, `rules/cb-tumble-through-enemy`, `rules/cb-rogue-tumbles-ai`, `rules/cb-tumble-softens-fall`.
+
+#### 15. Delay (`cb-delay`; D2)
+
+IDs: CMB-029 (Delay part). Behaviour, narrow.
+
+1. Catalog `delay`: no action. The creature leaves the order and re-enters at the count it picks. It cannot interrupt another creature's action (checked, PHB p.160).
+2. `TurnService` gets a move operation that keeps the creature's entry and its roll. `RemoveFromInitiative` already hands the old count's durations to a neighbour, which is R3; `AddToInitiative` would roll a new d20 and must not be used.
+3. Taken in the next round before its regular turn, the delayed action raises its count to that point, and it gets no regular action that round. If its regular turn comes first, the delayed action is lost, though it may delay again (PHB p.160).
+4. The creature's own turn events move with it (R3), a flier's stall check at the turn end included (`FallingRules`).
+5. The PC UI follows D2; inside grouped AI turns the chosen count is a stop point.
+6. The AI never delays (D3).
+
+New scenarios: `rules/cb-delay-after-ally`, `rules/cb-delay-into-next-round`, `rules/cb-delay-lost-at-own-count`, `rules/cb-delay-ongoing-damage-moves`.
+
+#### 16. Ready: the rule (`cb-ready-core`; D1, Q3)
+
+IDs: CMB-029 (Ready part), CMB-273, SPL-047. Behaviour, narrow.
+
+1. Catalog `ready`: a standard action that does not provoke. It stores a `ReadiedAction` on the creature (trigger, action template, 5-foot step allowed if it has not moved this round).
+2. **Movement triggers (T1, T4).** They fire at the point that can yield, `ResolveMovementAoOsBeforeStep`, not in a step hook. The AI's path splits only at attack-of-opportunity squares today, so it must also split where a trigger fires. T1 uses the 3D threat test. Both see climbs and dives in place.
+3. **Cast and attack triggers (T2, T3).** They fire at the action runner's pre-execute point.
+4. Firing makes the creature act just before the trigger's creature (step 15's move operation). Fired in the next round before its own turn, it loses that round's regular turn. The readied action lapses at the creature's next turn (PHB p.160).
+5. **Set against a charge** (CMB-273): an `ItemData` flag on the weapons whose PHB entries allow it (verify at step PHB p.116-119 and Table 7-5; spear, longspear, trident and halberd per CMB-273), copied in `ItemDatabase.CloneItem` and `ItemBuilder.CopyBaseProperties`. A readied hit with one against a charging creature deals double damage. `ChargeCore` says who charges; a flier's dive attack counts as a charge (MM p.312), but the game has no diving charge yet (GRID-034).
+6. **Readied counterspell** (SPL-047): T2 with the counterspell action. It identifies the spell with Spellcraft (PHB p.170-171) and calls `TryResolveCounterspell`. Spell-like abilities can neither be countered nor used to counter (batch 16 step 15).
+7. **Distracting a caster**: a readied attack on T2 resolves before the cast, and the cast core's concentration rule reads its damage.
+
+Tests: a `ReadyRulesTests` suite (trigger matching, initiative moves, lapse, double damage).
+
+#### 17. Ready: the PC menu and the AI (`cb-ready-ui-ai`)
+
+IDs: CMB-029 (narrowed to a note on the swift slot), AI-104 (the readied attack; drawing a bow and retreating stay open), SPL-047 (the AI part). Behaviour, *broad*.
+
+1. The PC Ready panel: pick the action, then the trigger from D1. When a trigger fires for a player-run creature, `CombatPresentation.MarkStop(StopKind.PlayerReaction, actor)` stops the group and the player is asked "Take the readied action?". RAW lets the creature decline. The `CombatPresentationTests` assertion that this stop has no caller is replaced.
+2. A counterspell trigger inside the AI's synchronous cast (`RunCastSync`) is the case grouped AI turns S7 flagged. The step builds its wait at the runner's pre-execute point, before `RunCastSync` starts, so the cast core never waits.
+3. The AI readies per D3. `TryAIReadyCounterspell` gets its caller; its 30% roll goes, batch 15's spell values decide, and its distance becomes the 3D one. NPCs have no Spellcraft ranks until batch 19 (CHR-067), so for now a monster counters reliably only with dispel magic; the step reports which casters use it.
+
+New scenarios: `rules/cb-ready-attack-on-approach`, `rules/cb-ready-vs-charge-double`, `rules/cb-ready-disrupt-caster`, `rules/cb-readied-counterspell`, `rules/cb-ground-fighter-readies-vs-flier-ai`, `rules/cb-ready-lapses`.
+
+#### 18. Spring Attack and Shot on the Run (`cb-move-attack-move`)
+
+IDs: CMB-023. Behaviour, narrow.
+
+1. Catalog entries `spring-attack` and `shot-on-the-run`: the attack action with movement before and after, the total within speed. Spring Attack needs at least 5 ft of movement both before and after the attack (checked, PHB p.100).
+2. Spring Attack draws no attack of opportunity from its target and is barred in heavy armor (checked, PHB p.100).
+3. Move the suppression check above `UseAoO` in `ThreatSystem.ExecuteAoO`, so a suppressed attack of opportunity is not spent.
+4. Build the split move as one request that can also carry a fly move, priced by `PlanFlight`. Flyby Attack (CMB-309, not in this batch) can then reuse it.
+5. The AI uses both per D3.
+
+New scenarios: `rules/cb-spring-attack-no-aoo-from-target`, `rules/cb-spring-attack-heavy-armor-refused`, `rules/cb-shot-on-the-run`.
+
+#### 19. Whirlwind Attack, Manyshot and Stunning Fist (`cb-feat-actions`)
+
+IDs: CMB-022. Behaviour, narrow.
+
+1. **Whirlwind Attack** (checked, PHB p.102): a full attack that gives up the regular attacks for one attack at full base attack bonus against each opponent within reach (3D reach), with no Cleave or haste extras.
+2. **Manyshot** (PHB p.97, verify at step): a standard action, two arrows at -4 against one target within 30 ft. Precision damage applies once and only the first arrow can crit; the 3- and 4-arrow tiers (base attack bonus +11 and +16) are built but out of the level 1-8 scope.
+3. **Stunning Fist** (checked, PHB p.101): declared before the roll, once a round. A damaged foe makes a Fortitude save (DC 10 + 1/2 character level + Wisdom modifier) or is stunned for 1 round. Uses per day: one per four levels; a monk has its monk level plus one per four other levels. Constructs, oozes, plants, undead, incorporeal creatures and creatures immune to critical hits are immune.
+4. Each is a catalog entry for both sides (`PerformWhirlwindAttack` and `PerformManyshotAttack` are routed through them). The AI uses them per D3.
+
+New scenarios: `rules/cb-whirlwind-each-adjacent`, `rules/cb-manyshot-two-arrows`, `rules/cb-stunning-fist-save`, `rules/cb-monk-stunning-fist-ai`.
+
+#### 20. Grapple: starting and joining (`cb-grapple-entry`)
+
+IDs: CMB-260, CMB-294, CMB-121. Behaviour, narrow.
+
+1. A won hold deals unarmed strike damage (CMB-260, PHB p.156).
+2. The move into the target's space draws attacks of opportunity from the other threateners. A grappler that cannot move into the space lets go at once (CMB-294).
+3. Joining a grapple: the grab succeeds automatically and draws no attack of opportunity from the target; the opposed check remains (CMB-121, PHB p.157). Up to four creatures of the target's size can grapple it: a smaller one counts half, one a size larger counts double, and one two or more sizes larger counts four times.
+4. Until joining works, a refused attempt no longer spends the attack, and the AI stops proposing it (the soak shows it every round).
+
+New scenarios: `rules/cb-grapple-hold-damage`, `rules/cb-grapple-entry-provokes-others`, `rules/cb-join-grapple`.
+
+#### 21. Grapple: attacks inside it (`cb-grapple-attacks`)
+
+IDs: CMB-145, CMB-189, CMB-297, CMB-295, CMB-033 (narrowed). Behaviour, narrow.
+
+1. Grapple attacks take -4, not -8 (`GrappleDamageRulesTests` pins -8 and is corrected). A creature holding a weapon can still use its natural weapons (CMB-145).
+2. After an Improved Grab takes hold inside a full attack or a pounce, the remaining attacks become grapple attacks for every attacker, as the NPC sequence already does (CMB-189, a parity defect).
+3. A ranged attack into a grapple strikes a random grappler (CMB-297, PHB p.151).
+4. A grappled caster needs its material component or focus in hand, and cannot cast a spell that needs precise and careful action (Protection from Evil, Magic Circle) (CMB-295, PHB p.156). This needs the grapple's "retrieve a spell component" action, a stub today (CMB-033): the step builds that one action, or grappled casters would lose every spell with a component.
+
+New scenarios: `rules/cb-grapple-attack-minus-four`, `rules/cb-pc-pounce-grab-continues`, `rules/cb-arrow-into-grapple-random`, `rules/cb-grappled-caster-component`.
+
+#### 22. Starting a full-round action (`cb-start-full-round`)
+
+IDs: CMB-278 (ceasing to concentrate as a free action stays open). Behaviour, narrow.
+
+1. A creature limited to one standard action (disabled, staggered, slowed) may start a full-round action with a standard action and finish it the next round (PHB p.142). This covers the heavy crossbow's reload, a coup de grace and a full-round cast. Full attack, charge, run and withdraw are excluded.
+2. The pending action is held on the creature, cleared by `ResetForNewCreature` (CRE-046), and is a legal-set entry for the AI.
+
+New scenarios: `rules/cb-staggered-reload-heavy-crossbow`, `rules/cb-slowed-coup-de-grace`.
+
+#### 22b. Awareness at the battle start (`cb-encounter-awareness`; R8, R9, D6-D8, Q5)
+
+IDs: CMB-028 (awareness part). Behaviour, *broad*: no turn changes yet, but the start rolls dice.
+
+1. `EncounterAwareness.Decide(combatants, startSquares)`: a pure, actor-agnostic rule that returns the aware set and one log line per creature (for example "Ogre hears Lidda: Listen 14 against Move Silently 9 + 4"). It reads the step 10b-10c skills, D7's quiet movers, deafness, silence areas, the formian hive mind and the 3D creature distance.
+2. `GameManager.StartCombat` calls it once, after placement and before initiative. The result is stored for step 22c.
+3. **Harness seam.** A scenario option sets awareness: `awareness=all` (the default for every scenario written before this step, so their hashes hold), `awareness=rule`, or a scripted aware list. Smoke and the soaks use `awareness=rule` from step 22c. The seam lives in `ScenarioHooks`, null outside the harness.
+
+Tests: an `EncounterAwarenessTests` suite (DCs, distance, deafened, silence, hive mind, mindless movers). New scenarios: `rules/cb-awareness-goblins-unheard`, `rules/cb-awareness-plate-party-heard`, `rules/cb-awareness-deafened`.
+
+#### 22c. The surprise round (`cb-surprise-round`; R7)
+
+IDs: CMB-028. Behaviour, *broad*.
+
+1. `TurnService` runs a surprise round when some but not all combatants are aware. Initiative is rolled for everyone at once; the aware creatures act in that order with `ActionEconomy.SingleActionOnly` (a move or standard action, plus free actions), set at the same turn-start point as today's cases; the unaware are skipped and stay flat-footed until their first regular turn. Then round 1 begins.
+2. Keep the surprise round as round 0, so round 1 and the scripted `.Turn(actor, round)` numbers stay as they are. The step first checks every reader of the current round (durations, cooldowns, the round caps).
+3. Skipped creatures have no turn start (R7): no gaze or aura save, no stall check, no dying roll.
+4. Ready (step 16) and Delay (step 15) work in the surprise round under their own rules; so does the existing single-action charge (`ChargeCore`). The minotaur and creatures with uncanny dodge are still unaware, but not flat-footed.
+5. The AI's legal set already respects the single-action budget; its pick uses batch 14's scorer. The PC UI shows a "Surprise round" banner and marks unaware PCs as surprised. Grouped AI turns treat the surprise round as a round.
+6. Smoke and the three soaks switch to `awareness=rule`. The step reports how often each side gets a surprise round in each soak (Q5).
+
+New scenarios: `rules/cb-surprise-aware-act-single-action`, `rules/cb-no-surprise-when-all-aware`, `rules/cb-surprised-flat-footed-until-turn`, `rules/cb-surprise-charge-at-speed`, `rules/cb-surprise-ready-then-fire`, `rules/cb-formian-hive-awareness`, `rules/cb-minotaur-unaware-not-flat-footed`.
+
+#### 23. Final full regression (`regression-final`)
+
+As step 11, plus:
+1. every new action's AI column checked against `AI_ACTION_COVERAGE.md`, and no AI-run pick outside the legal set (batch 14's check);
+2. a `group=pair` run over the flier scenarios and this batch's Delay, Ready and surprise scenarios, equal in hash and presentation with grouping on and off.
+
+Smoke and the soaks run with `awareness=rule`, so step 22c sets their new baseline hashes, and every moved hash after it is explained. Record in `docs/TESTING.md` 3.2, including the surprise-round counts, and update CLAUDE.md "Current state".
+
+## 7. Behaviour changes the owner will notice
+
+- **Fights are less swingy.**
+  - Paralysis no longer turns every adjacent hit into a critical.
+  - Fatigue and blindness no longer double up.
+  - Invisible defenders lose a non-RAW +2 AC.
+  - Daggers and short swords lose Power Attack damage.
+- **Helpless creatures are easier to hit and to catch in a fireball**: their Dexterity counts as 0 for AC and Reflex saves.
+- **Ranged attacks get harder** in crowded fights: soft cover (+4) from any creature in between, and shooting into melee is judged by the PHB's engaged rule. A shooter in the air mostly avoids soft cover. Prone archers must stand or switch weapons.
+- **Monsters hit closer to the MM.** NPC Weapon Focus and Improved Critical entries start working (the wolf bites at +3). Creatures that hold weapons add their gores and bites.
+- **New choices for the player:** Ready, Delay, Run, Tumble, first aid, Spring Attack, Shot on the Run, Whirlwind Attack, Manyshot and Stunning Fist.
+- **Empty-handed creatures stop threatening** unless they have Improved Unarmed Strike, a natural weapon or a held touch charge. Their unarmed attacks provoke from armed foes. Monks and natural-weapon creatures holding a bow start threatening.
+- **Some battles open with a surprise round.** A small, quiet group (goblins, a lone rogue scout) can catch a noisy one; a party in heavy armor is heard more often. Only the creatures that heard the other side act, with one move or standard action each.
+- **Monsters hear and sneak by the MM.** Their Listen, Spot, Hide and Move Silently come from their stat blocks, so finding invisible creatures by ear during a fight also changes odds.
+
+## 8. Issue ledger
+
+**Closed by this batch:**
+- CMB: CMB-010, -022, -023, -027, -028, -065, -066, -067, -068, -077, -081, -082, -088, -105, -121, -135, -140, -145, -172, -189, -194, -196, -202 (Q2), -204, -223, -224, -233, -235, -237, -249, -260, -268, -269, -272, -273, -275, -279, -291, -294, -295, -297, -298.
+- Other prefixes: GRID-037, CHR-008, CHR-127, SPL-047.
+
+**Narrowed (the part that stays open):**
+
+| Issue | What stays open |
+|---|---|
+| CMB-029 | a note that the books define no swift action slot (section 10) |
+| CMB-033 | the other two grapple stubs; step 21 builds "retrieve a spell component" |
+| CMB-238 | squeezing, kneeling, the double weapon row |
+| CMB-278 | ceasing to concentrate on a spell as a free action |
+| CMB-306 | the other environment dangers (nonlethal first die, Jump, water, falling objects, heat and the rest) |
+| GRID-009 | line of sight (batch 17), Wall of Fire's opacity included |
+| CHR-022 | Leadership, Improved Counterspell |
+| CHR-067 | the other MM skills (batch 19) |
+| AI-044 | the cornered creature's attack and the choice to retreat (batch 18) |
+| AI-104 | drawing a bow against a flier, retreating |
+
+**Touched but left open on purpose:** CMB-234 (pinned counted twice on weapon attacks; step 7 must not copy it), GRID-034 (no diving charge), CMB-309 (Flyby Attack; step 18 leaves it a reusable request).
+
+## 9. Risks
+
+- **Re-entrancy.** A readied action fires inside another creature's action. Turns already advance re-entrantly (CORE-012), and run-ahead holds groups. Mitigation: every trigger fires at one yieldable point (R4) through the action runner, never from inside `RunCastSync`. Every readied action's resolution is a scenario.
+- **Decision time.** Line and cover tests on every AI candidate (steps 9-10). Mitigation: the `HasBlockers` early exit, a per-turn cache, and the decision timer checked at each step. Soft cover has no such early exit, because any creature can give it.
+- **Many moved hashes** in stage 1 (broad steps). Each is explained with `ScenarioTraceDiff`, as in earlier batches.
+- **The feat refactor** (step 4) touches every `HasFeat` caller's assumptions about weapon feats. It keeps the name set, adds parameters beside it and greps the tests first (TST-006).
+- **Elevation seams.** Batch 16's flat and 3D helpers exist side by side. A step that picks the flat one works on the ground and fails for fliers. Mitigation: the house rule in section 6, and flier scenarios in steps 9, 10, 13, 14 and 17.
+- **The surprise round moves every scenario's round count.** Mitigation: the harness defaults to `awareness=all` for every scenario written before step 22b (their hashes hold). Smoke and the soaks switch to the rule once, in step 22c, which explains the moved hashes and sets the new baseline.
+- **Data volume** (steps 10b-10c): four skills for 231 creatures, plus the dragons and the NPC rows. Mitigation: split in two, and a golden suite against the MM's printed totals, so a wrong rank shows as a failing row with its page.
+- **Balance of the start.** If the soaks show surprise rounds far more or less often than expected, step 22c reports the counts and stops for the owner rather than tuning anything; Q5's alternatives are the fallback.
+
+## 10. Not in scope
+
+- **Sight at the battle start** (D8): Spot against Hide, light, darkvision and concealment at contact. Batch 17 adds them on top of step 22b.
+- **The other MM skills** (CHR-067 rest): batch 19.
+- **Declining an attack of opportunity** (Q4; CMB-287).
+- **Mounted combat** (CMB-031): nobody can be mounted; it needs mounts, Ride and its own batch.
+- **The swift action slot** (the rest of CMB-029). The PHB and DMG define no swift action; a quickened spell is a free action, once a round (checked, PHB p.98).
+- **Squeezing and kneeling** (the rest of CMB-238): the arena has no narrow spaces, and kneeling is not used in levels 1-8.
+- **Other maneuver detail:** charge (CMB-258), disarm (CMB-259, CMB-285), sunder (CMB-139, CMB-261), maneuver attacks of opportunity (CMB-083), trip weapons (CMB-188), feint (CMB-177, CMB-293), aid another (CMB-284). A follow-up maneuver batch.
+- **Pinned penalties on weapon attacks** (CMB-234): the same maneuver batch.
+- **MM-specific attack rules:** natural touch attacks (CMB-215), incorporeal attacks (CMB-217, CMB-218), natural weapons against DR/magic (CMB-220), reach beyond size (CMB-221), Flyby Attack (CMB-309). These belong with the MM specials work.
+- **Two faults batch 16 filed:** a second source of a condition replacing the first (CMB-310), and sneak attack ignoring concealment that depends on the attacker (CMB-311; batch 17's sight rules are its natural place).
+- **Two-weapon fighting with a double weapon** (ITM-152).
+
+## 11. Size
+
+27 steps: 25 build steps and two full regressions. The largest are steps 4 (feat parameters), 9-10 (line of effect and cover), 10b-10c (monster skill data), 16-17 (Ready), 20-21 (grapple) and 22c (the surprise round). By batch 13's rate, roughly 30-36% of a week's usage on Opus. This is an estimate; the three soaks at each regression add to it. The additions since the draft are small and stay inside it.
+
+**Cut line**, if the batch must be smaller (steps 10b, 10c, 22b and 22c are the owner's request and are never cut):
+1. Step 22 first.
+2. Then steps 20-21 (grapple) to the maneuver batch.
+3. Then step 19.
+
+Stage 1 alone (steps 1-11) is about half.
+
+## 12. Not verified
+
+- Nothing here was run in Play mode. The code claims were read and grepped at 9b1cedfb.
+- The pages marked "verify at step" were not re-read: PHB p.75-76 (first aid), p.79 (Move Silently), p.97 (Manyshot) and p.116-119 with Table 7-5 (weapons set against a charge).
+- The size estimate uses batch 13's rate, not a measurement of this batch.
