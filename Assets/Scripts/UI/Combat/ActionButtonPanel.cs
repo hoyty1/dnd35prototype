@@ -121,6 +121,10 @@ public class ActionButtonPanel : MonoBehaviour
         public bool IsPinned;
         public bool IsTurned;
         public bool CanAttackWithWeapon;
+        /// <summary>Prone with a ranged main weapon that is neither a crossbow nor a shuriken (PHB p.151; R1, CMB-196).</summary>
+        public bool ProneBarsRangedWeapon;
+        /// <summary>Prone with a throwable main weapon: its throw is barred, its melee swing is not (PHB p.151; R1, CMB-196).</summary>
+        public bool ProneBarsThrow;
         public ItemData EquippedWeapon;
         public bool UsingUnarmedStrike;
         public string AttackSourceLabel;
@@ -232,6 +236,8 @@ public class ActionButtonPanel : MonoBehaviour
         context.IsTurned = pc.HasCondition(CombatConditionType.Turned);
         context.CanAttackWithWeapon = pc.CanAttackWithEquippedWeapon(out _);
         context.EquippedWeapon = pc.GetEquippedMainWeapon();
+        context.ProneBarsRangedWeapon = pc.ProneBarsRangedAttack(context.EquippedWeapon);
+        context.ProneBarsThrow = pc.ProneBarsRangedAttack(context.EquippedWeapon, rangedAttack: true);
         NaturalAttackDefinition primaryNaturalAttack = pc.Stats != null ? pc.Stats.GetPrimaryNaturalAttack() : null;
         bool usingNaturalAttack = context.EquippedWeapon == null && primaryNaturalAttack != null;
         context.UsingInnateNaturalAttacks = usingNaturalAttack;
@@ -723,7 +729,7 @@ public class ActionButtonPanel : MonoBehaviour
         else if (context.UsingInnateNaturalAttacks && context.NaturalAttackOptions != null && context.NaturalAttackOptions.Count > 0)
             attackLabel = BuildNaturalAttackButtonLabel(context.NaturalAttackOptions[0]);
         else if (!context.CanAttackWithWeapon)
-            attackLabel = "Attack (Reload first)";
+            attackLabel = context.ProneBarsRangedWeapon ? "Attack (Prone: crossbow or shuriken only)" : "Attack (Reload first)";
         else if (context.CanStartMainAfterOffHand)
             attackLabel = context.HasThrowableMeleeWeapon ? "Attack (Melee - Full Round)" : "Attack (Full Round)";
         else if (context.Gm != null)
@@ -757,7 +763,8 @@ public class ActionButtonPanel : MonoBehaviour
         else if (context.UsingInnateNaturalAttacks && context.NaturalAttackOptions != null && context.NaturalAttackOptions.Count > 1)
             thrownLabel = BuildNaturalAttackButtonLabel(context.NaturalAttackOptions[1]);
         else
-            thrownLabel = !context.CanAttackWithWeapon ? "Attack (Thrown - Reload first)" : (context.IterativeThrownFullRoundStage ? "Attack (Thrown - Full Round)" : "Attack (Thrown)");
+            thrownLabel = context.ProneBarsThrow ? "Attack (Thrown - Prone: no throw)"
+                : !context.CanAttackWithWeapon ? "Attack (Thrown - Reload first)" : (context.IterativeThrownFullRoundStage ? "Attack (Thrown - Full Round)" : "Attack (Thrown)");
 
         states.Set(AttackThrownButton, new ActionButtonState(showThrownButton, canThrowAttack, thrownLabel));
     }
@@ -804,7 +811,7 @@ public class ActionButtonPanel : MonoBehaviour
         if (context.IsPinned) attackDefensivelyLabel = "Fighting Defensively (Pinned: no)";
         else if (context.IsTurned) attackDefensivelyLabel = "Fighting Defensively (Turned: no)";
         else if (!context.Actions.HasStandardAction) attackDefensivelyLabel = "Fighting Defensively (Std) [Used]";
-        else if (!context.CanAttackWithWeapon) attackDefensivelyLabel = "Fighting Defensively (Std) [Reload first]";
+        else if (!context.CanAttackWithWeapon) attackDefensivelyLabel = context.ProneBarsRangedWeapon ? "Fighting Defensively (Std) [Prone: crossbow or shuriken only]" : "Fighting Defensively (Std) [Reload first]";
         else attackDefensivelyLabel = context.UsingUnarmedStrike ? $"Fighting Defensively (Std, {context.AttackSourceLabel})" : "Fighting Defensively (Std)";
         states.Set(AttackDefensivelyButton, new ActionButtonState(true, canAttackDefensively, attackDefensivelyLabel));
 

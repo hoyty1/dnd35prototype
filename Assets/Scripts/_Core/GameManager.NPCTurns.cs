@@ -1117,6 +1117,10 @@ public partial class GameManager
         Legality inReach = AttackLegality.IsInReachOrRange(npc, target, DirectAttackKind.Weapon, guardIntent, out _)
             ? AiAttackGuard.CheckWeapon(npc, guardIntent, anyReload: true)
             : Legality.Refused(LegalityBar.Reach, "target is out of reach");
+        // A prone attacker shoots or throws only a crossbow or shuriken (PHB p.151; R1, CMB-196): the guard's prone bar, so a
+        // throw the intent chose is refused before anything is spent (no ward break), as the attack itself would refuse it.
+        if (inReach.Ok)
+            inReach = AiAttackGuard.CheckProne(npc, guardIntent);
         if (!inReach.Ok)
         {
             ItemData guardWeapon = guardIntent.Weapon;

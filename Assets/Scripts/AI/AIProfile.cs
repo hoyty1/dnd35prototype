@@ -445,7 +445,7 @@ namespace DND35.AI
 
         /// <summary>
         /// The default (C8): the creature stays prone when no foe threatens it, its planned action works prone (a cast, or a
-        /// crossbow shot; PHB p.311) and a foe in view attacks at range (+4 AC against it). Then, when a foe could threaten
+        /// crossbow or shuriken shot; PHB p.151) and a foe in view attacks at range (+4 AC against it). Then, when a foe could threaten
         /// its square next turn and a crawl reaches a square no foe threatens now or could next turn, it crawls there (PHB
         /// p.142; such a crawl provokes nothing). Otherwise it stands up, as before.
         /// </summary>

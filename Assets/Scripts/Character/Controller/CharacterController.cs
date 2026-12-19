@@ -6972,7 +6972,7 @@ public class CharacterController : MonoBehaviour
 
         // Get equipped weapon for damage modifier and feat calculations (null: an unarmed strike)
         ItemData equippedWeapon = unarmedStrike ? null : attackWeaponOverride ?? GetEquippedMainWeapon();
-        if (!CanAttackWithWeapon(equippedWeapon, out string cannotAttackReason))
+        if (!CanAttackWithWeapon(equippedWeapon, out string cannotAttackReason, rangedAttack: IsRangedWeaponAttack(equippedWeapon, rangeInfo)))
         {
             Debug.LogWarning($"[Combat] {Stats.CharacterName} cannot attack: {cannotAttackReason}");
             return new CombatResult
@@ -7223,7 +7223,7 @@ public class CharacterController : MonoBehaviour
 
         // Get equipped weapon for damage modifier and feat calculations
         ItemData equippedWeapon = GetEquippedMainWeapon();
-        if (!CanAttackWithWeapon(equippedWeapon, out string cannotAttackReason))
+        if (!CanAttackWithWeapon(equippedWeapon, out string cannotAttackReason, rangedAttack: IsRangedWeaponAttack(equippedWeapon, rangeInfo)))
         {
             Debug.LogWarning($"[FullAttack] {Stats.CharacterName}: {cannotAttackReason}");
             result.DefenderHPAfter = target.Stats.CurrentHP;
@@ -9544,9 +9544,12 @@ public class CharacterController : MonoBehaviour
     }
 
     /// <summary>
-    /// Check whether this character can currently attack with the specified weapon.
+    /// Check whether this character can currently attack with the specified weapon. <paramref name="rangedAttack"/> marks
+    /// a ranged or thrown use of it (a dagger thrown, not swung); a ranged weapon (a bow, a sling, a javelin) is always one.
+    /// One rule for both sides: the PC buttons, the NPC attack prelude and the attack-sequence executor (its stage 4,
+    /// <c>GameManager.CanShootWithWeapon</c>, and its re-check after a ranged attack of opportunity) all ask it.
     /// </summary>
-    public bool CanAttackWithWeapon(ItemData weapon, out string reason)
+    public bool CanAttackWithWeapon(ItemData weapon, out string reason, bool rangedAttack = false)
     {
         reason = string.Empty;
 
@@ -9575,6 +9578,15 @@ public class CharacterController : MonoBehaviour
 
         if (weapon == null) return true;
 
+        // A prone attacker can make no ranged attack but with a crossbow or shuriken (PHB p.151, Table 8-5 note 3; R1 of
+        // docs/designs/combat_basics.md, a delegated RAW reading of 2026-12-19: the combat chapter's own rule, more
+        // specific than the glossary's "except a crossbow", PHB p.311 and DMG p.301; CMB-196).
+        if (ProneBarsRangedAttack(weapon, rangedAttack))
+        {
+            reason = ProneRangedRefusal(weapon);
+            return false;
+        }
+
         if (weapon.RequiresReload && !weapon.IsLoaded)
         {
             reason = $"{weapon.Name} is unloaded and must be reloaded.";
@@ -9583,6 +9595,38 @@ public class CharacterController : MonoBehaviour
 
         return true;
     }
+
+    /// <summary>
+    /// A weapon a prone attacker can still use at range: a crossbow (any reload weapon) or a shuriken (PHB p.151, Table 8-5
+    /// note 3; R1). The shuriken is matched by id or name, as the monk weapons are (CharacterStats.IsSpecialMonkWeapon).
+    /// </summary>
+    public static bool IsRangedWeaponUsableProne(ItemData weapon)
+    {
+        if (weapon == null)
+            return false;
+        if (weapon.IsCrossbowWeapon)
+            return true;
+        return (weapon.Id ?? string.Empty).IndexOf("shuriken", StringComparison.OrdinalIgnoreCase) >= 0
+            || (weapon.Name ?? string.Empty).IndexOf("shuriken", StringComparison.OrdinalIgnoreCase) >= 0;
+    }
+
+    /// <summary>
+    /// True when this creature is prone and <paramref name="weapon"/>'s ranged use is barred to it (R1, PHB p.151): a
+    /// ranged weapon, or any weapon used at range (<paramref name="rangedAttack"/>: a throw), that is neither a crossbow
+    /// nor a shuriken. A melee use of a throwable weapon is not barred (it takes the prone -4 instead).
+    /// </summary>
+    public bool ProneBarsRangedAttack(ItemData weapon, bool rangedAttack = false)
+    {
+        if (weapon == null || !weapon.IsWeapon || !HasCondition(CombatConditionType.Prone))
+            return false;
+        if (!rangedAttack && weapon.WeaponCat != WeaponCategory.Ranged)
+            return false;
+        return !IsRangedWeaponUsableProne(weapon);
+    }
+
+    /// <summary>The refusal text of <see cref="ProneBarsRangedAttack"/>, one wording for the PC log and the AI guard.</summary>
+    public static string ProneRangedRefusal(ItemData weapon)
+        => $"a prone attacker cannot use {(weapon != null ? weapon.Name : "that weapon")} at range: only a crossbow or shuriken (PHB p.151)";
 
     /// <summary>
     /// Returns true if the character has the matching Rapid Reload feat for the given crossbow.

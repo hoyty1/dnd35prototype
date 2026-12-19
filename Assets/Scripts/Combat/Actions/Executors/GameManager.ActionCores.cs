@@ -559,12 +559,14 @@ public partial class GameManager
 
     /// <summary>
     /// Why <paramref name="actor"/> cannot shoot <paramref name="weapon"/> at a wall now, or null (pure, unlogged): the
-    /// weapon is usable (CharacterController.CanAttackWithWeapon: a loaded crossbow) and a projectile weapon has a piece of
-    /// ammunition (PHB p.113). The same rule as the attack sequence's stage 4 (CanShootWithWeapon), without its log line.
+    /// weapon is usable for a ranged attack (CharacterController.CanAttackWithWeapon with rangedAttack: a loaded crossbow; a
+    /// prone attacker shoots or throws only a crossbow or shuriken, PHB p.151, R1, CMB-196) and a projectile weapon has a
+    /// piece of ammunition (PHB p.113). The same rule as the attack sequence's stage 4 (CanShootWithWeapon), without its log
+    /// line. Called only for a ranged (shot or thrown) wall attack.
     /// </summary>
     internal string GetWallShotRefusal(CharacterController actor, ItemData weapon)
     {
-        if (!actor.CanAttackWithWeapon(weapon, out string reason))
+        if (!actor.CanAttackWithWeapon(weapon, out string reason, rangedAttack: true))
             return reason;
         if (weapon != null && weapon.IsProjectileWeapon)
         {
@@ -685,6 +687,22 @@ public partial class GameManager
                 UpdateAllStatsUI();
                 FinishWallAttackUi(source);
                 return true;
+            }
+            // As the attack sequence's stage 7: an attack of opportunity that grabbed the shooter (a grappler acts only
+            // through grapple actions, PHB p.156) or left the weapon unusable (tripped prone: a prone attacker shoots only a
+            // crossbow or shuriken, PHB p.151; R1, CMB-196) loses the shot. The standard action stays spent; no damage, no
+            // ammunition.
+            if (isRanged)
+            {
+                string afterAoO = actor.IsGrappling() ? "grappled by an attack of opportunity: the shot is lost (PHB p.156)"
+                    : !actor.CanAttackWithWeapon(weapon, out string whyNot, rangedAttack: true) ? whyNot : null;
+                if (afterAoO != null)
+                {
+                    CombatUI?.ShowCombatLog(CombatLogHelper.Info("↩", $"{actor.Stats.CharacterName} cannot shoot after the attack of opportunity: {afterAoO}"));
+                    UpdateAllStatsUI();
+                    FinishWallAttackUi(source);
+                    return true;
+                }
             }
 
             // The wall is a stationary object: the attack hits automatically.

@@ -104,6 +104,23 @@ public sealed class ConfusedBehaviorController
                 Legality onCaster = casterThere
                     ? AiAttackGuard.Check(actor, decision.PreferredTarget, allowThrow: false)
                     : Legality.Refused(LegalityBar.Reach, "no confusion source");
+                // A prone shooter whose bow the prone rule bars (the guard's Condition bar: a prone attacker shoots only a
+                // crossbow or shuriken, PHB p.151, R1, CMB-196) stands up first, with its move action and the attacks of
+                // opportunity standing provokes, as the AttackNearestCreature branch does (D5), then attacks the caster
+                // with the standard action left. The catalog's stand-up entry, the PC button's rule.
+                if (casterThere && onCaster.Bar == LegalityBar.Condition && actor.HasCondition(CombatConditionType.Prone)
+                    && !actor.IsGrappling() && HasAnyMoveAction(actor))
+                {
+                    yield return gameManager.StartCoroutine(gameManager.TryStandUpFromProneForAI(actor));
+                    if (gameManager.CurrentPhase == GameManager.TurnPhase.CombatOver || !actor.CanTakeTurnActions())
+                        yield break; // dropped by an attack of opportunity while standing up
+                    if (decision.PreferredTarget.Stats == null || decision.PreferredTarget.Stats.IsDead || !AiLegal.CanAttackNow(actor, gameManager))
+                    {
+                        gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("🌀", $"{actorName} stands up but cannot attack {casterName} this turn."));
+                        yield break;
+                    }
+                    onCaster = AiAttackGuard.Check(actor, decision.PreferredTarget, allowThrow: false);
+                }
                 if (onCaster.Ok)
                 {
                     gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("🌀", $"{actorName} lashes out at the confusion source ({casterName})!"));
@@ -170,8 +187,8 @@ public sealed class ConfusedBehaviorController
                     // first, with its move action and the attacks of opportunity standing provokes (CMB-074; D5, a delegated RAW
                     // reading of PHB p.212, which is silent on prone: the roll lets it act, and a prone creature takes no
                     // ordinary movement, PHB p.142-143). "Cannot attack as it lies": the AI attack guard refuses the target, or
-                    // the weapon is a ranged one other than a crossbow, which a prone attacker cannot use (PHB p.311; not yet
-                    // enforced on the attack itself, CMB-196). The catalog's stand-up entry, the PC button's rule.
+                    // the weapon is a ranged one other than a crossbow or shuriken, which a prone attacker cannot use (PHB
+                    // p.151, R1; the attack itself refuses it, CMB-196). The catalog's stand-up entry, the PC button's rule.
                     if (actor.HasCondition(CombatConditionType.Prone) && !actor.IsGrappling()
                         && (!AiAttackGuard.Passes(actor, target, allowThrow: false) || ProneBarsMainWeapon(actor)))
                     {
@@ -344,13 +361,15 @@ public sealed class ConfusedBehaviorController
     }
 
     /// <summary>
-    /// Whether <paramref name="actor"/>'s main weapon is a ranged one a prone attacker cannot use (PHB p.311: every ranged
-    /// weapon but a crossbow). Also read by the AI's prone start (AIService.PlannedActionWorksProne, batch 14 step 13).
+    /// Whether <paramref name="actor"/>'s main weapon is a ranged one a prone attacker cannot use (PHB p.151, Table 8-5 note
+    /// 3: every ranged weapon but a crossbow or shuriken; R1, CMB-196), read whether or not the actor is prone now. The
+    /// same rule as the attack itself (CharacterController.IsRangedWeaponUsableProne, which CanAttackWithWeapon applies).
+    /// Also read by the AI's prone start (AIService.PlannedActionWorksProne, batch 14 step 13).
     /// </summary>
     internal static bool ProneBarsMainWeapon(CharacterController actor)
     {
         ItemData weapon = actor != null ? actor.GetEquippedMainWeapon() : null;
-        return weapon != null && weapon.WeaponCat == WeaponCategory.Ranged && !weapon.IsCrossbowWeapon;
+        return weapon != null && weapon.WeaponCat == WeaponCategory.Ranged && !CharacterController.IsRangedWeaponUsableProne(weapon);
     }
 
     private static bool HasAnyMoveAction(CharacterController actor)

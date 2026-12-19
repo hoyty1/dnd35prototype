@@ -846,6 +846,9 @@ public partial class GameManager
             reason = "no attacker";
             return false;
         }
+        // The weapon must be usable now: a loaded crossbow, and for a prone attacker no ranged weapon but a crossbow (or a
+        // shuriken, which delivers no coup de grace), so a prone archer cannot deliver a bow coup de grace (PHB p.151, R1;
+        // CanAttackWithWeapon, CMB-196).
         if (!attacker.CanAttackWithEquippedWeapon(out reason))
             return false;
         if (!attacker.IsEquippedWeaponRanged())
@@ -854,13 +857,6 @@ public partial class GameManager
         if (!CharacterController.IsCoupDeGraceRangedWeapon(weapon))
         {
             reason = "a coup de grace needs a melee weapon, bow or crossbow";
-            return false;
-        }
-        // A prone attacker cannot use a ranged weapon other than a crossbow (PHB p.311, DMG p.301 Prone), so a prone
-        // archer cannot deliver a bow coup de grace; a crossbow still serves.
-        if (attacker.HasCondition(CombatConditionType.Prone) && ConfusedBehaviorController.ProneBarsMainWeapon(attacker))
-        {
-            reason = "a prone attacker cannot use a bow (PHB p.311)";
             return false;
         }
         if (weapon.IsProjectileWeapon)
@@ -885,7 +881,7 @@ public partial class GameManager
 
         // A prone attacker may deliver one with a melee weapon or a crossbow: a coup de grace needs only the full-round
         // action and the weapon (DMG p.301, PHB p.153), and it makes no attack roll, so the prone -4 has nothing to apply
-        // to (delegated RAW reading 2026-12-19, CMB-249). A bow is still barred to a prone attacker (PHB p.311;
+        // to (delegated RAW reading 2026-12-19, CMB-249). A bow is still barred to a prone attacker (PHB p.151, R1;
         // CanDeliverCoupDeGraceWithWeapon).
         if (attacker.HasCondition(CombatConditionType.Turned)
             || attacker.HasCondition(CombatConditionType.Pinned)

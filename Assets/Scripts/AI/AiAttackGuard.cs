@@ -11,6 +11,8 @@ using System.Collections.Generic;
 ///    weapon in hand and a reach weapon's dead zone, PHB p.112, p.137 (a spiked chain also strikes adjacent foes, p.115);
 ///    five range increments thrown and ten projectile, PHB p.134, p.139; a known failed ward save, read only). A reach
 ///    or range refusal carries <see cref="LegalityBar.Reach"/> or <see cref="LegalityBar.Range"/>;
+/// 1b. a prone attacker shoots or throws only a crossbow or shuriken (PHB p.151; <see cref="CheckProne"/>, combat basics
+///    step 3, CMB-196): <see cref="LegalityBar.Condition"/>;
 /// 2. ammunition for a projectile weapon (PHB p.113; Inventory.HasAmmo, as CombatFlowService.CheckAmmoAvailable reads it,
 ///    without its log): <see cref="LegalityBar.Ammunition"/>;
 /// 3. a crossbow that is loaded, or can be reloaded with a free action or the move action still left this turn
@@ -30,8 +32,30 @@ public static class AiAttackGuard
         Legality onTarget = CheckTarget(attacker, target, intent);
         if (!onTarget.Ok)
             return onTarget;
+        Legality prone = CheckProne(attacker, intent);
+        if (!prone.Ok)
+            return prone;
         Legality weapon = CheckWeapon(attacker, intent);
         return weapon.Ok ? onTarget : weapon;
+    }
+
+    /// <summary>
+    /// The prone bar of the guard (combat basics step 3, CMB-196): a prone attacker makes no ranged or thrown attack but
+    /// with a crossbow or shuriken (PHB p.151, Table 8-5 note 3; R1), the rule CharacterController.CanAttackWithWeapon
+    /// applies to the attack itself (CharacterController.ProneBarsRangedAttack). A melee intent is allowed. Refused with
+    /// <see cref="LegalityBar.Condition"/>. Kept out of <see cref="CheckWeapon(CharacterController, AttackIntent)"/>, which
+    /// the weapon fallback reads to judge the weapon in hand, so a prone archer stands up rather than dropping its bow.
+    /// </summary>
+    public static Legality CheckProne(CharacterController attacker, AttackIntent intent)
+    {
+        if (attacker == null || attacker.Stats == null)
+            return Legality.Allowed();
+        ItemData weapon = intent != null && intent.Weapon != null ? intent.Weapon : attacker.GetEquippedMainWeapon();
+        if (weapon == null || IsMeleeIntent(attacker, intent))
+            return Legality.Allowed();
+        return attacker.ProneBarsRangedAttack(weapon, rangedAttack: true)
+            ? Legality.Refused(LegalityBar.Condition, CharacterController.ProneRangedRefusal(weapon))
+            : Legality.Allowed();
     }
 
     /// <summary>The guard with the AI's own intent for the weapon in hand (AttackIntent.ForAI).</summary>

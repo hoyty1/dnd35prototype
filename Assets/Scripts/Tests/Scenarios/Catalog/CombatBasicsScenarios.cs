@@ -39,6 +39,18 @@ namespace Tests.Scenarios
     /// Hands slot, in a two-weapon full attack: the main hand adds STR x1 and Power Attack x1, the gauntlet half STR and no
     /// Power Attack damage (PHB p.160, p.98, p.134; CMB-312).</item>
     /// </list>
+    /// Step 3 (prone shooters; CMB-196, R1: PHB p.151 Table 8-5 note 3, a crossbow or shuriken only):
+    /// <list type="bullet">
+    /// <item>rules/cb-prone-archer-refused(-ui): a prone archer's longbow shot is refused before anything is spent (no
+    /// attack, no arrow, the standard action left).</item>
+    /// <item>rules/cb-prone-crossbow-allowed(-ui): a prone crossbowman shoots its loaded light crossbow and stays prone.</item>
+    /// <item>rules/cb-prone-archer-stands-ai: a prone AI skeleton archer facing an archer stands up (its plan does not work
+    /// prone), then shoots.</item>
+    /// <item>rules/cb-prone-archer-tripped-by-aoo(-ui): an archer whose shot provokes a wolf's bite, which trips it, loses
+    /// the shot: the sequence's re-check after the ranged attack of opportunity refuses the longbow.</item>
+    /// <item>rules/cb-prone-confused-archer-caster(-ui): a prone, confused archer that rolls "attack the caster" (d% 05)
+    /// stands up first, then shoots the confusion's source (D5; PHB p.212).</item>
+    /// </list>
     /// </summary>
     public static class CombatBasicsScenarios
     {
@@ -65,6 +77,15 @@ namespace Tests.Scenarios
             yield return S("cb-longsword-two-hands-ui", () => LongswordTwoHands(ui: true));
             yield return S("cb-gauntlet-two-weapon-one-hand", () => GauntletTwoWeaponOneHand(ui: false));
             yield return S("cb-gauntlet-two-weapon-one-hand-ui", () => GauntletTwoWeaponOneHand(ui: true));
+            yield return S("cb-prone-archer-refused", () => ProneArcherRefused(ui: false));
+            yield return S("cb-prone-archer-refused-ui", () => ProneArcherRefused(ui: true));
+            yield return S("cb-prone-crossbow-allowed", () => ProneCrossbowAllowed(ui: false));
+            yield return S("cb-prone-crossbow-allowed-ui", () => ProneCrossbowAllowed(ui: true));
+            yield return S("cb-prone-archer-stands-ai", ProneArcherStandsAi);
+            yield return S("cb-prone-archer-tripped-by-aoo", () => ProneArcherTrippedByAoO(ui: false));
+            yield return S("cb-prone-archer-tripped-by-aoo-ui", () => ProneArcherTrippedByAoO(ui: true));
+            yield return S("cb-prone-confused-archer-caster", () => ProneConfusedArcherCaster(ui: false));
+            yield return S("cb-prone-confused-archer-caster-ui", () => ProneConfusedArcherCaster(ui: true));
         }
 
         private static ScenarioDef S(string name, Func<ScenarioDef> build) => ScenarioCatalog.Safe("CombatBasicsScenarios rules/" + name, build);
@@ -936,6 +957,280 @@ namespace Tests.Scenarios
                         ? ExpectResult.Pass("terms " + gauntlet.Str("dmgTerms"), gauntlet.Seq)
                         : ExpectResult.Fail("terms " + gauntlet.Str("dmgTerms"), gauntlet.Seq);
                 })
+                .Build();
+        }
+
+        // -- Step 3: prone shooters (CMB-196, R1) --
+
+        private static bool IsProneRemoved(TraceEvent e, string actor)
+            => e.Str("actor") == actor && e.Get("type") is CombatConditionType t && t == CombatConditionType.Prone && !e.Bool("added");
+
+        /// <summary>Notes the shooter's arrows or bolts, its standard action and whether it is prone, under <paramref name="tag"/>.</summary>
+        private static bool NoteShooter(ScenarioContext ctx, string key, string tag, AmmunitionType ammo)
+        {
+            CharacterController c = ctx.Get(key);
+            global::Inventory inv = Inv(c);
+            Fact(ctx, tag + ".ammo", inv != null ? inv.GetTotalAmmoCount(ammo) : -1);
+            Fact(ctx, tag + ".standard", c.Actions.HasStandardAction);
+            Fact(ctx, tag + ".prone", c.HasCondition(CombatConditionType.Prone));
+            return true;
+        }
+
+        /// <summary>
+        /// A prone archer cannot shoot its longbow (PHB p.151, Table 8-5 note 3: only a crossbow or shuriken; R1, CMB-196).
+        /// AI: a prone Scripted orc warrior with a longbow and 20 arrows at (4,10) attacks the sturdy idle hero at (12,10).
+        /// Ui: the prone Ui hero (a fighter 2) with a longbow and 20 arrows at (4,10) presses Attack on an orc at (12,10). The
+        /// attack is refused with the prone reason before anything is spent: no attack, 20 arrows, the standard action left,
+        /// still prone. Before the fix the shot was made, with no penalty (prone's -4 applies to melee attacks only).
+        /// </summary>
+        private static ScenarioDef ProneArcherRefused(bool ui)
+        {
+            string id = ui ? "rules/cb-prone-archer-refused-ui" : "rules/cb-prone-archer-refused";
+            string shooter = ui ? "hero" : "archer", target = ui ? "orc" : "hero";
+            ScenarioBuilder b = Scenario.Define(id, (ui ? "A prone Ui fighter" : "A prone Scripted orc") + " cannot shoot a longbow (PHB p.151; CMB-196)")
+                .Tags("rules", "ranged", "prone", "combat-basics")
+                .Covers("CMB-196", "combat basics step 3", "R1", "PHB p.151", "PHB p.311", "PC_NPC_PARITY")
+                .MaxRounds(1)
+                .Npc("watcher", "orc_warrior", 18, 18, Control.Idle)
+                .Pc("reserve", ActorSource.Stats(() => RulesScenarios.Fighter("Reserve", 2)), 2, 2, Control.Idle);
+            if (ui)
+                b = b.Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter("Hero", 2)), 4, 10, Control.Ui)
+                    .Npc("orc", "orc_warrior", 12, 10, Control.Idle)
+                    .Tweak("hero", c => { Sturdy(c); Wield(c, ItemID.WeaponLongbow, ItemID.AmmoArrow, 20); })
+                    .Tweak("orc", Sturdy);
+            else
+                b = b.Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter("Hero", 2)), 12, 10, Control.Idle)
+                    .Npc("archer", "orc_warrior", 4, 10, Control.Scripted)
+                    .Tweak("hero", Ready)
+                    .Tweak("archer", c => { Sturdy(c); Wield(c, ItemID.WeaponLongbow, ItemID.AmmoArrow, 20); });
+            b = b.StartCondition(shooter, CombatConditionType.Prone, -1)
+                .Initiative(shooter, target, "reserve", "watcher")
+                .Turn(shooter, 1,
+                    Step.Assert("the shooter is prone with a longbow and 20 arrows", ctx =>
+                    {
+                        CharacterController c = ctx.Get(shooter);
+                        ItemData w = c.GetEquippedMainWeapon();
+                        Fact(ctx, "weapon", w != null ? w.Name : "none");
+                        NoteShooter(ctx, shooter, "before", AmmunitionType.Arrow);
+                        return c.HasCondition(CombatConditionType.Prone);
+                    }),
+                    Step.Attack(target),
+                    Step.Assert("after the refused attack", ctx => NoteShooter(ctx, shooter, "after", AmmunitionType.Arrow)));
+            if (ui)
+                b = b.Expect("The hero's turn is a Ui turn", Expect.Controller("hero", "ui"));
+            return b
+                .Expect("The shooter holds a longbow and starts with 20 arrows, prone", Expect.All(
+                    FactIs("weapon", "Longbow"), FactIs("before.ammo", 20), FactIs("before.prone", true)))
+                .Expect("No shot by the prone archer (PHB p.151; CMB-196)", v =>
+                    v.Attacks(shooter, target, false, 1).Count == 0 ? ExpectResult.Pass("no shot") : ExpectResult.Fail("the prone archer shot"))
+                .Expect("The refusal names the prone rule", v =>
+                    v.Log("cannot use Longbow at range: only a crossbow or shuriken").Any() ? ExpectResult.Pass("prone refusal logged") : ExpectResult.Fail("no prone refusal line"))
+                .Expect("Nothing spent: 20 arrows, the standard action left, still prone", Expect.All(
+                    FactIs("after.ammo", 20), FactIs("after.standard", true), FactIs("after.prone", true)))
+                .Build();
+        }
+
+        /// <summary>
+        /// A prone crossbowman shoots (PHB p.151, Table 8-5 note 3; R1, CMB-196). AI: a prone Scripted orc warrior with a
+        /// loaded light crossbow and 10 bolts at (4,10) attacks the sturdy idle hero at (12,10). Ui: the prone Ui hero (a
+        /// fighter 2) with the same crossbow at (4,10) presses Attack on an orc at (12,10). The shot is made, ranged, spends one
+        /// bolt, and the shooter is still prone.
+        /// </summary>
+        private static ScenarioDef ProneCrossbowAllowed(bool ui)
+        {
+            string id = ui ? "rules/cb-prone-crossbow-allowed-ui" : "rules/cb-prone-crossbow-allowed";
+            string shooter = ui ? "hero" : "archer", target = ui ? "orc" : "hero";
+            Action<CharacterController> arm = c =>
+            {
+                Sturdy(c);
+                Wield(c, ItemID.WeaponCrossbowLight, ItemID.AmmoBolt, 10);
+                ItemData xbow = c.GetEquippedMainWeapon();
+                if (xbow != null)
+                    xbow.IsLoaded = true;
+            };
+            ScenarioBuilder b = Scenario.Define(id, (ui ? "A prone Ui fighter" : "A prone Scripted orc") + " shoots a light crossbow (PHB p.151; CMB-196)")
+                .Tags("rules", "ranged", "prone", "crossbow", "combat-basics")
+                .Covers("CMB-196", "combat basics step 3", "R1", "PHB p.151", "PC_NPC_PARITY")
+                .MaxRounds(1)
+                .Npc("watcher", "orc_warrior", 18, 18, Control.Idle)
+                .Pc("reserve", ActorSource.Stats(() => RulesScenarios.Fighter("Reserve", 2)), 2, 2, Control.Idle);
+            if (ui)
+                b = b.Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter("Hero", 2)), 4, 10, Control.Ui)
+                    .Npc("orc", "orc_warrior", 12, 10, Control.Idle)
+                    .Tweak("hero", arm)
+                    .Tweak("orc", Sturdy);
+            else
+                b = b.Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter("Hero", 2)), 12, 10, Control.Idle)
+                    .Npc("archer", "orc_warrior", 4, 10, Control.Scripted)
+                    .Tweak("hero", Ready)
+                    .Tweak("archer", arm);
+            b = b.StartCondition(shooter, CombatConditionType.Prone, -1)
+                .Initiative(shooter, target, "reserve", "watcher")
+                .Turn(shooter, 1,
+                    Step.Assert("the shooter is prone with a loaded light crossbow and 10 bolts", ctx =>
+                    {
+                        CharacterController c = ctx.Get(shooter);
+                        ItemData w = c.GetEquippedMainWeapon();
+                        Fact(ctx, "loaded", w != null && w.IsCrossbowWeapon && w.IsLoaded);
+                        NoteShooter(ctx, shooter, "before", AmmunitionType.Bolt);
+                        return c.HasCondition(CombatConditionType.Prone);
+                    }),
+                    Step.Attack(target),
+                    Step.Assert("after the shot", ctx => NoteShooter(ctx, shooter, "after", AmmunitionType.Bolt)));
+            if (ui)
+                b = b.Expect("The hero's turn is a Ui turn", Expect.Controller("hero", "ui"));
+            return b
+                .Expect("The shooter holds a loaded crossbow and 10 bolts, prone", Expect.All(FactIs("loaded", true), FactIs("before.ammo", 10), FactIs("before.prone", true)))
+                .Expect("A prone attacker may shoot a crossbow: one ranged shot (PHB p.151)", v =>
+                {
+                    TraceEvent a = FirstAttack(v, shooter, target, 1);
+                    if (a == null) return ExpectResult.Fail("no shot by " + shooter);
+                    return a.Bool("ranged") ? ExpectResult.Pass("ranged shot with " + a.Str("weapon"), a.Seq) : ExpectResult.Fail("not ranged: " + a.Str("weapon"), a.Seq);
+                })
+                .Expect("One bolt spent, still prone (shooting does not stand it up)", Expect.All(FactIs("after.ammo", 9), FactIs("after.prone", true)))
+                .Expect("No prone refusal", v => v.Log("only a crossbow or shuriken").Any() ? ExpectResult.Fail("a prone refusal line") : ExpectResult.Pass("none"))
+                .Build();
+        }
+
+        /// <summary>
+        /// The AI's prone start reads the same rule (AIService.PlannedActionWorksProne; CMB-196, R1): a prone skeleton archer
+        /// (Ranged Role, shortbow) at (10,10), AI-run, faces an idle fighter with a longbow at (17,10), who threatens it
+        /// neither now nor after a move. Its shot does not work prone, so the ProneStart row is StandUp with worksProne=False:
+        /// it stands up with its move action, then shoots the fighter with its standard action.
+        /// </summary>
+        private static ScenarioDef ProneArcherStandsAi()
+        {
+            return Scenario.Define("rules/cb-prone-archer-stands-ai", "A prone AI archer stands up, then shoots (PHB p.151, p.141; CMB-196)")
+                .Tags("rules", "ranged", "prone", "ai", "combat-basics")
+                .Covers("CMB-196", "combat basics step 3", "R1", "PHB p.151", "PHB p.141", "batch 14 step 13")
+                .MaxRounds(1)
+                .Npc("archer", "skeleton_archer", 10, 10, Control.Ai)
+                .Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter("Hero", 3)), 17, 10, Control.Idle)
+                .StartCondition("archer", CombatConditionType.Prone, -1)
+                .Tweak("archer", Sturdy)
+                .Tweak("hero", c => { Sturdy(c); Wield(c, ItemID.WeaponLongbow, ItemID.AmmoArrow, 20); })
+                .Initiative("archer", "hero")
+                .Expect("The archer's turn is an AI turn", Expect.Controller("archer", "ai"))
+                .Expect("The decision trace records StandUp: its shot does not work prone", v =>
+                {
+                    List<global::AiDecisionTrace.Decision> rows = global::AiDecisionTrace.Ring.Concat(global::AiDecisionTrace.OpenRecords)
+                        .SelectMany(t => t.Decisions).Where(d => d.Site == "ProneStart").ToList();
+                    global::AiDecisionTrace.Decision hit = rows.FirstOrDefault(d => d.Chosen == "StandUp" && (d.Reason ?? "").Contains("worksProne=False"));
+                    return hit != null ? ExpectResult.Pass("ProneStart StandUp [" + hit.Reason + "]")
+                        : ExpectResult.Fail(rows.Count + " ProneStart row(s): " + string.Join(", ", rows.Select(r => r.Chosen + " [" + r.Reason + "]")));
+                })
+                .Expect("It stands up in round 1", v =>
+                    v.Of("cond").Any(e => IsProneRemoved(e, "archer") && e.Round == 1) ? ExpectResult.Pass("stood up") : ExpectResult.Fail("still prone"))
+                .Expect("Then it shoots the fighter, standing", v =>
+                {
+                    TraceEvent shot = FirstAttack(v, "archer", "hero", 1);
+                    TraceEvent stood = v.Of("cond").FirstOrDefault(e => IsProneRemoved(e, "archer"));
+                    if (shot == null) return ExpectResult.Fail("no shot");
+                    if (stood == null) return ExpectResult.Fail("it shot without standing", shot.Seq);
+                    return stood.Seq < shot.Seq && shot.Bool("ranged") ? ExpectResult.Pass("stood, then shot", stood.Seq, shot.Seq)
+                        : ExpectResult.Fail("order or mode wrong", stood.Seq, shot.Seq);
+                })
+                .Expect("No prone refusal", v => v.Log("only a crossbow or shuriken").Any() ? ExpectResult.Fail("a prone refusal line") : ExpectResult.Pass("none"))
+                .Build();
+        }
+
+        /// <summary>
+        /// The executor's re-check after a ranged attack of opportunity (RunAttackSequence stage 7; CMB-196, R1): an archer
+        /// (a fighter 2 with a longbow and 20 arrows) at (10,10) next to a wolf at (11,10) shoots an orc at (17,10). The shot
+        /// provokes; the wolf's bite attack of opportunity hits (every d20 19) and its free trip wins (the wolf's Strength
+        /// check forced to 20, the archer's to 2; MM p.283), so the archer is prone when its shot comes and loses it: no
+        /// shot, the arrow kept. AI: the archer is a Scripted PC (the NPC turn path). Ui: the Ui hero presses Attack. The
+        /// wolf acts first (a Pass), so it is not flat-footed (PHB p.137).
+        /// </summary>
+        private static ScenarioDef ProneArcherTrippedByAoO(bool ui)
+        {
+            string id = ui ? "rules/cb-prone-archer-tripped-by-aoo-ui" : "rules/cb-prone-archer-tripped-by-aoo";
+            string shooter = ui ? "hero" : "archer";
+            return Scenario.Define(id, (ui ? "A Ui archer" : "A Scripted archer") + " tripped by the attack of opportunity its shot provoked loses the shot (PHB p.151; CMB-196)")
+                .Tags("rules", "ranged", "prone", "aoo", "combat-basics")
+                .Covers("CMB-196", "CMB-125", "combat basics step 3", "R1", "PHB p.151", "PHB p.141", "MM p.283", "PC_NPC_PARITY")
+                .MaxRounds(1)
+                .Pc(shooter, ActorSource.Stats(() => RulesScenarios.Fighter(ui ? "Hero" : "Archer", 2)), 10, 10, ui ? Control.Ui : Control.Scripted)
+                .Npc("wolf", "wolf", 11, 10, Control.Scripted)
+                .Npc("orc", "orc_warrior", 17, 10, Control.Idle)
+                .Tweak(shooter, c => { Sturdy(c); Wield(c, ItemID.WeaponLongbow, ItemID.AmmoArrow, 20); })
+                .Tweak("wolf", Sturdy)
+                .Tweak("orc", Sturdy)
+                .RecordDice()
+                .Force(20, 20, "Trip Strength check", -1)
+                .Force(20, 2, "Trip defense check", -1)
+                .Force(20, 19, null, -1)
+                .Initiative("wolf", shooter, "orc")
+                .Turn("wolf", 0, Step.Pass())
+                .Turn(shooter, 1,
+                    Step.Assert("the archer stands with a longbow and 20 arrows next to the wolf", ctx =>
+                    {
+                        NoteShooter(ctx, shooter, "before", AmmunitionType.Arrow);
+                        return !ctx.Get(shooter).HasCondition(CombatConditionType.Prone);
+                    }),
+                    Step.Attack("orc"),
+                    Step.Assert("after the shot", ctx => NoteShooter(ctx, shooter, "after", AmmunitionType.Arrow)))
+                .Expect(ui ? "The hero's turn is a Ui turn" : "The archer's turn is a scripted turn", Expect.Controller(shooter, ui ? "ui" : "scripted"))
+                .Expect("The shot provokes the wolf's attack of opportunity (PHB p.141)", v =>
+                    v.AoOs("wolf", shooter, "ranged").Count == 1 ? ExpectResult.Pass("one ranged-attack AoO") : ExpectResult.Fail(v.AoOs("wolf", shooter, "ranged").Count + " ranged-attack AoOs"))
+                .Expect("The wolf's bite trips the archer (MM p.283)", v =>
+                    v.Conds(shooter, CombatConditionType.Prone).Any(e => e.Bool("added")) ? ExpectResult.Pass("prone added") : ExpectResult.Fail("no prone"))
+                .Expect("The prone archer loses the shot (PHB p.151; CMB-196)", Expect.All(
+                    v => v.Attacks(shooter, "orc", false, 1).Count == 0 ? ExpectResult.Pass("no shot") : ExpectResult.Fail("the prone archer shot"),
+                    v => v.Log("cannot shoot after the attack of opportunity: .*only a crossbow or shuriken").Any() ? ExpectResult.Pass("re-check line") : ExpectResult.Fail("no re-check line")))
+                .Expect("It started with 20 arrows and kept them all; it is prone", Expect.All(
+                    FactIs("before.ammo", 20), FactIs("after.ammo", 20), FactIs("after.prone", true)))
+                .Build();
+        }
+
+        /// <summary>
+        /// The confused turn's "attack the caster" branch reads the prone rule (ConfusedBehaviorController; CMB-196, R1, D5):
+        /// a prone, confused archer (a longbow and 20 arrows) whose confusion came from a creature 8 squares away rolls d% 05
+        /// (attack the caster, PHB p.212). Its longbow is barred prone (PHB p.151), so it stands up first with its move action
+        /// (no foe adjacent, nothing provoked), then shoots the caster with its standard action: no "cannot attack" line, no
+        /// self-attack. AI: an AI-run orc warrior confused by the hero. Ui: the Ui hero confused by an orc, its forced turn
+        /// running the same controller.
+        /// </summary>
+        private static ScenarioDef ProneConfusedArcherCaster(bool ui)
+        {
+            string id = ui ? "rules/cb-prone-confused-archer-caster-ui" : "rules/cb-prone-confused-archer-caster";
+            string shooter = ui ? "hero" : "archer", caster = ui ? "orc" : "hero";
+            ScenarioBuilder b = Scenario.Define(id, (ui ? "A prone confused Ui fighter" : "A prone confused AI orc") + " told to attack the caster stands up, then shoots (PHB p.212, p.151; CMB-196)")
+                .Tags("rules", "ranged", "prone", "confused", "combat-basics")
+                .Covers("CMB-196", "CMB-074", "combat basics step 3", "R1", "D5", "PHB p.151", "PHB p.212", "PC_NPC_PARITY")
+                .MaxRounds(1);
+            if (ui)
+                b = b.Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter("Hero", 2)), 4, 10, Control.Ui)
+                    .Npc("orc", "orc_warrior", 12, 10, Control.Idle)
+                    .Tweak("hero", c => { Sturdy(c); Wield(c, ItemID.WeaponLongbow, ItemID.AmmoArrow, 20); })
+                    .Tweak("orc", Sturdy);
+            else
+                b = b.Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter("Hero", 2)), 12, 10, Control.Idle)
+                    .Npc("archer", "orc_warrior", 4, 10, Control.Ai)
+                    .Tweak("hero", Ready)
+                    .Tweak("archer", c => { Sturdy(c); Wield(c, ItemID.WeaponLongbow, ItemID.AmmoArrow, 20); });
+            b = b.StartCondition(shooter, CombatConditionType.Prone, -1)
+                .OnSetup(ctx => ctx.Gm.ApplyCondition(ctx.Get(shooter), CombatConditionType.Confused, 3, ctx.Get(caster), sourceCategory: "Harness"))
+                .Force(100, 5, null, 1) // the confusion roll: attack the caster (PHB p.212)
+                .Initiative(shooter, caster);
+            if (ui)
+                b = b.Expect("The hero's turn is a Ui turn", Expect.Controller("hero", "ui"));
+            else
+                b = b.Expect("The archer's turn is an AI turn", Expect.Controller("archer", "ai"));
+            return b
+                .Expect("It rolled 'attack the caster' (d% 05)", v =>
+                    v.Log("is confused \\(d% 05\\)").Any() ? ExpectResult.Pass("rolled 05") : ExpectResult.Fail("no roll of 05"))
+                .Expect("It stands up, then shoots the caster (PHB p.151, p.212)", v =>
+                {
+                    TraceEvent shot = FirstAttack(v, shooter, caster, 1);
+                    TraceEvent stood = v.Of("cond").FirstOrDefault(e => IsProneRemoved(e, shooter));
+                    if (stood == null) return ExpectResult.Fail("still prone");
+                    if (shot == null) return ExpectResult.Fail("no shot at the caster", stood.Seq);
+                    return stood.Seq < shot.Seq && shot.Bool("ranged") ? ExpectResult.Pass("stood, then shot", stood.Seq, shot.Seq)
+                        : ExpectResult.Fail("order or mode wrong", stood.Seq, shot.Seq);
+                })
+                .Expect("No 'cannot attack' line, no self-attack", v =>
+                    v.Log("cannot attack|attacks itself").Any() ? ExpectResult.Fail("a no-attack or self-attack line") : ExpectResult.Pass("none"))
                 .Build();
         }
     }

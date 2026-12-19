@@ -335,7 +335,7 @@ public class AIService : MonoBehaviour
         // Standing up is a move action that provokes (PHB p.141, Table 8-2; CMB-074), crawling 5 feet a move action that
         // provokes (PHB p.142), and nothing makes a prone creature stand: the Role's AIProfile.ChooseProneStart decides. By
         // default it stands, through the same resolution as the PC Stand Up button, unless it is unthreatened, its planned
-        // action works prone (a cast or a crossbow shot, PHB p.311) and a foe in view fights at range. Grappling creatures
+        // action works prone (a cast, or a crossbow or shuriken shot, PHB p.151) and a foe in view fights at range. Grappling creatures
         // stay down (grapple turn below); a frightened, panicked or turned creature stands for its flight, as before.
         if (npc.HasCondition(CombatConditionType.Prone) && !npc.IsGrappling())
         {
@@ -1879,18 +1879,20 @@ public class AIService : MonoBehaviour
     }
 
     /// <summary>
-    /// Whether <paramref name="npc"/>'s turn plan works prone (PHB p.311: no ranged weapon but a crossbow; casting is not
-    /// barred), read from what the turn will do rather than the Role alone (batch 14 step 13 review):
+    /// Whether <paramref name="npc"/>'s turn plan works prone (PHB p.151, Table 8-5 note 3: no ranged weapon but a crossbow
+    /// or shuriken, R1, CharacterController.IsRangedWeaponUsableProne, the rule the attack itself applies since combat
+    /// basics step 3, CMB-196; casting is not barred), read from what the turn will do rather than the Role alone (batch 14
+    /// step 13 review):
     /// <list type="bullet">
-    /// <item>a Ranged Role whose main weapon is a crossbow it can shoot now: true;</item>
+    /// <item>a Ranged Role whose main weapon is a crossbow or shuriken it can use now: true;</item>
     /// <item>a Melee Role: false (its routine must move or 5-foot step, which a prone creature cannot, MovementService);</item>
     /// <item>a Healer Role: only on an OffensiveSpell turn (HealerAIProfile.DetermineActionPriority): a Healing turn's cure
     /// is a touch that may need step 12's approach, and a PhysicalAttack turn fights with its weapon;</item>
     /// <item>a casting Role: its turn's best spell (SelectSpell, the ScoreCastableSpells pick) reaches <paramref name="focus"/>
     /// from where it lies, and nothing in its main hand would send a turn whose spells find no target to a shot or a throw
-    /// a prone attacker cannot make: a ranged weapon other than a crossbow, or a throwable melee weapon the kiter would
-    /// throw (AiOutOfReach.ApproachRangeSquares). PHB p.311's bar is not enforced on the attack itself yet (CMB-196), so
-    /// this keeps the AI from shooting prone.</item>
+    /// a prone attacker cannot make: a ranged weapon other than a crossbow or shuriken, or a throwable melee weapon the
+    /// kiter would throw (AiOutOfReach.ApproachRangeSquares). The attack itself would be refused (CanAttackWithWeapon,
+    /// the AI attack guard's AiAttackGuard.CheckProne), so such a creature stands up first instead of losing its turn.</item>
     /// </list>
     /// No profile: false (it stands, as before).
     /// </summary>
@@ -1900,7 +1902,8 @@ public class AIService : MonoBehaviour
         if (profile == null)
             return false;
         ItemData weapon = npc.GetEquippedMainWeapon();
-        if (profile.CombatStyle == CombatStyle.Ranged && weapon != null && weapon.IsCrossbowWeapon && AIProfile.HasUsableRangedWeapon(npc))
+        if (profile.CombatStyle == CombatStyle.Ranged && weapon != null && weapon.WeaponCat == WeaponCategory.Ranged
+            && CharacterController.IsRangedWeaponUsableProne(weapon) && AIProfile.HasUsableRangedWeapon(npc))
             return true;
         if (!profile.IsCastingProfile || profile.CombatStyle == CombatStyle.Melee)
             return false;

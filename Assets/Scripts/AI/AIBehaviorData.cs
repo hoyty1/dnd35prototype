@@ -244,8 +244,8 @@ namespace DND35.AI
     /// <summary>
     /// What a prone AI-run creature does at the start of its turn (batch 14 step 13, D5, design choice C8): standing up is
     /// a move action that provokes (PHB p.141, Table 8-2), crawling 5 feet is a move action that provokes from every
-    /// attacker threatening any point of it (PHB p.142), and prone is -4 on melee attacks, no ranged weapon but a crossbow,
-    /// +4 AC against ranged attacks and -4 against melee (PHB p.311). Nothing makes a prone creature stand: the old
+    /// attacker threatening any point of it (PHB p.142), and prone is -4 on melee attacks, no ranged weapon but a crossbow or
+    /// shuriken (PHB p.151, R1), +4 AC against ranged attacks and -4 against melee (PHB p.311). Nothing makes a prone creature stand: the old
     /// unconditional stand was an AI choice. AIProfile.ChooseProneStart; an AI choice, not a rule.
     /// </summary>
     public enum ProneStartChoice
@@ -263,7 +263,7 @@ namespace DND35.AI
     {
         /// <summary>A foe threatens a square of the creature's space (ThreatSystem.IsSquareThreatened): prone, it takes -4 AC against those melee attacks.</summary>
         public bool Threatened;
-        /// <summary>The creature's turn plan works prone (AIService.PlannedActionWorksProne): a Ranged Role with a crossbow it can shoot, or a non-Melee casting Role whose best spell reaches the nearest foe from the ground and that holds no other ranged or throwable weapon, a Healer only on an OffensiveSpell turn (PHB p.311).</summary>
+        /// <summary>The creature's turn plan works prone (AIService.PlannedActionWorksProne): a Ranged Role with a crossbow or shuriken it can use, or a non-Melee casting Role whose best spell reaches the nearest foe from the ground and that holds no other ranged or throwable weapon, a Healer only on an OffensiveSpell turn (PHB p.311).</summary>
         public bool PlannedActionWorksProne;
         /// <summary>A foe in view fights with a ranged weapon (the WieldsRanged fact), against which prone gives +4 AC (PHB p.311).</summary>
         public bool RangedFoeInView;

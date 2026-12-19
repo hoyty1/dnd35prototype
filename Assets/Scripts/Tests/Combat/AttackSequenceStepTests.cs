@@ -49,6 +49,7 @@ public static class AttackSequenceStepTests
         TestWardLostNaturalStepStaysUsed(gm);
         TestDefensiveRoundKeptAfterWardLostStep(gm);
         TestTwoWeaponStepsAndOffHandCap(gm);
+        TestProneShooterRule(gm);
 
         Debug.Log($"========== ATTACK SEQUENCE STEP TESTS: {_passed} passed, {_failed} failed ==========");
     }
@@ -438,6 +439,83 @@ public static class AttackSequenceStepTests
     }
 
     // ── Fixtures ────────────────────────────────────────────────────
+
+    /// <summary>
+    /// Combat basics step 3 (CMB-196; R1, PHB p.151 Table 8-5 note 3): a prone attacker makes no ranged or thrown attack but
+    /// with a crossbow or shuriken. CharacterController.CanAttackWithWeapon refuses a prone longbow, javelin or dagger throw
+    /// and allows a prone crossbow, a shuriken and a dagger swung in melee; the executor's stage 4 stops a prone archer's
+    /// step before the ward and the commit (nothing spent), and a prone crossbowman shoots; the AI attack guard's prone bar
+    /// (AiAttackGuard.CheckProne) and the Wall of Ice shot's weapon check (GameManager.GetWallShotRefusal) read the same rule.
+    /// </summary>
+    private static void TestProneShooterRule(GameManager gm)
+    {
+        CharacterController archer = null, crossbowman = null, target = null;
+        try
+        {
+            archer = CreateCombatant("SeqProneArcher", 6, new Vector2Int(0, 6), ItemID.WeaponLongbow);
+            GiveArrows(archer, 10);
+            target = CreateCombatant("SeqProneTarget", 4, new Vector2Int(6, 6), null);
+            ItemData bow = archer.GetEquippedMainWeapon();
+            Assert(archer.CanAttackWithWeapon(bow, out _), "Standing, the archer can shoot its longbow");
+            archer.ApplyCondition(CombatConditionType.Prone, -1, "AttackSequenceStepTests");
+            Assert(!archer.CanAttackWithWeapon(bow, out string bowReason) && bowReason.Contains("crossbow or shuriken"),
+                "Prone, the longbow is refused (PHB p.151)", bowReason);
+            Assert(!archer.CanAttackWithEquippedWeapon(out _), "The equipped-weapon check refuses it too (the PC buttons, the NPC prelude)");
+            Assert(!gm.CanShootWithWeapon(archer, bow, out _), "The shared ranged weapon checks refuse it");
+            Assert(!AiAttackGuard.CheckProne(archer, AttackIntent.ForMode(AttackMode.Ranged, bow)).Ok
+                && AiAttackGuard.CheckProne(archer, AttackIntent.ForMode(AttackMode.Ranged, bow)).Bar == LegalityBar.Condition,
+                "The AI attack guard's prone bar refuses the shot (LegalityBar.Condition)");
+
+            AttackSequenceRequest req = AttackSequenceRequest.ForAI(gm, archer, target, null, null);
+            req.CallerCanWait = false;
+            var o = new AttackSequenceOutcome();
+            gm.RunAttackSequenceSync(req, o);
+            Assert(o.AttacksMade == 0 && o.Stages.Count == 4 && o.Stages[3] == AttackSequenceStage.RangedWeaponChecks
+                && archer.Actions.HasStandardAction && archer.ProgressiveAttackPool.MainHandStepsUsed == 0 && ArrowCount(archer) == 10,
+                "A prone archer's step stops at the weapon checks: no ward save, no action, no arrow", Join(o.Stages) + " stop " + o.StopReason);
+
+            ItemData javelin = ItemDatabase.CloneItem(ItemID.WeaponJavelin);
+            ItemData dagger = ItemDatabase.CloneItem(ItemID.WeaponDagger);
+            Assert(javelin == null || !archer.CanAttackWithWeapon(javelin, out _), "Prone, a javelin is refused (a thrown weapon)");
+            Assert(dagger != null && archer.CanAttackWithWeapon(dagger, out _) && !archer.CanAttackWithWeapon(dagger, out _, rangedAttack: true),
+                "Prone, a dagger may be swung in melee but not thrown");
+            string wallThrow = dagger != null ? gm.GetWallShotRefusal(archer, dagger) : null;
+            Assert(wallThrow != null && wallThrow.Contains("crossbow or shuriken"),
+                "Prone, a dagger cannot be thrown at a Wall of Ice either (the wall shot's weapon check)", wallThrow);
+            ItemData shuriken = ItemDatabase.CloneItem(ItemID.WeaponJavelin); // a thrown weapon renamed: the database has no shuriken
+            if (shuriken != null)
+            {
+                shuriken.Id = "shuriken";
+                shuriken.Name = "Shuriken";
+                Assert(CharacterController.IsRangedWeaponUsableProne(shuriken) && archer.CanAttackWithWeapon(shuriken, out _, rangedAttack: true),
+                    "Prone, a shuriken may be thrown (PHB p.151, Table 8-5 note 3)");
+            }
+            archer.RemoveCondition(CombatConditionType.Prone);
+            Assert(archer.CanAttackWithWeapon(bow, out _), "Standing again, the longbow is allowed");
+
+            crossbowman = CreateCombatant("SeqProneCrossbow", 6, new Vector2Int(0, 8), ItemID.WeaponCrossbowLight);
+            ItemData bolts = ItemDatabase.CloneItem(ItemID.AmmoBolt);
+            bolts.Quantity = 10;
+            crossbowman.InventoryComp.CharacterInventory.AddItem(bolts);
+            crossbowman.ApplyCondition(CombatConditionType.Prone, -1, "AttackSequenceStepTests");
+            ItemData crossbow = crossbowman.GetEquippedMainWeapon();
+            Assert(crossbow != null && crossbow.IsCrossbowWeapon && CharacterController.IsRangedWeaponUsableProne(crossbow),
+                "A light crossbow is usable prone");
+            if (crossbow != null && !crossbow.IsLoaded)
+                crossbowman.ReloadWeapon(crossbow);
+            Assert(crossbowman.CanAttackWithWeapon(crossbow, out string xbowReason, rangedAttack: true), "Prone, a loaded crossbow is allowed", xbowReason);
+            AttackSequenceRequest xreq = AttackSequenceRequest.ForAI(gm, crossbowman, target, null, null);
+            xreq.MaxSteps = 1;
+            xreq.CallerCanWait = false;
+            var xo = new AttackSequenceOutcome();
+            gm.RunAttackSequenceSync(xreq, xo);
+            Assert(xo.AttacksMade == 1, "A prone crossbowman shoots", Join(xo.Stages) + " stop " + xo.StopReason);
+        }
+        finally
+        {
+            Cleanup(archer, crossbowman, target);
+        }
+    }
 
     private static CharacterController CreateCombatant(string name, int bab, Vector2Int position, ItemID? rightHand, params string[] feats)
     {

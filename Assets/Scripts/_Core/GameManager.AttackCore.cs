@@ -374,7 +374,9 @@ public partial class GameManager
                     CombatUI?.ShowCombatLog(CombatLogHelper.Info("🪢", $"{attacker.Stats.CharacterName} is grappled by the attack of opportunity and loses the shot (PHB p.156)."));
                     break;
                 }
-                if (!attacker.CanAttackWithWeapon(intent.Weapon, out string afterAoOReason))
+                // The same weapon rule as stage 4, so a shooter tripped by the attack of opportunity (a wolf's bite, MM
+                // p.283) loses the shot: a prone attacker shoots only a crossbow or shuriken (PHB p.151; R1, CMB-196).
+                if (!attacker.CanAttackWithWeapon(intent.Weapon, out string afterAoOReason, rangedAttack: true))
                 {
                     o.StopReason = afterAoOReason;
                     CombatUI?.ShowCombatLog(CombatLogHelper.Info("↩", $"{attacker.Stats.CharacterName} cannot shoot after the attack of opportunity: {afterAoOReason}"));
@@ -711,7 +713,8 @@ public partial class GameManager
     /// <summary>
     /// The ranged weapon checks of stage 4, one rule for every caller (the executor, the Attack button's
     /// StartAttackSequence, the Full Attack button and <see cref="TryDeclareRapidShotForAttack"/>): the weapon is usable now
-    /// (CharacterController.CanAttackWithWeapon: a loaded crossbow, the grapple's light-weapon limit) and a projectile
+    /// at range (CharacterController.CanAttackWithWeapon with rangedAttack: a loaded crossbow, the grapple's light-weapon
+    /// limit, and a prone attacker's crossbow or shuriken only, PHB p.151, R1, CMB-196) and a projectile
     /// weapon has a piece of ammunition (PHB p.113, CombatFlowService.CheckAmmoAvailable). A refusal is logged once here,
     /// so a shot that cannot be made spends nothing (batch 12 step 14's rule).
     /// </summary>
@@ -723,7 +726,7 @@ public partial class GameManager
             reason = "no attacker";
             return false;
         }
-        if (!attacker.CanAttackWithWeapon(weapon, out reason))
+        if (!attacker.CanAttackWithWeapon(weapon, out reason, rangedAttack: true))
         {
             CombatUI?.ShowCombatLog(CombatLogHelper.Info("↩", $"{attacker.Stats.CharacterName} cannot attack: {reason}"));
             return false;

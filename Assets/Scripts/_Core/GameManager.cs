@@ -8327,7 +8327,7 @@ public partial class GameManager : MonoBehaviour
             return;
         }
 
-        if (!pc.CanAttackWithWeapon(offHandWeapon, out string cannotAttackReason))
+        if (!pc.CanAttackWithWeapon(offHandWeapon, out string cannotAttackReason, rangedAttack: true))
         {
             CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{pc.Stats.CharacterName} cannot off-hand throw: {cannotAttackReason}"));
             CombatUI?.UpdateActionButtons(pc);
@@ -8657,6 +8657,10 @@ public partial class GameManager : MonoBehaviour
         if (weapon == null || !weapon.IsThrown || weapon.RangeIncrement <= 0)
             return false;
 
+        // A throw is a ranged attack: barred to a prone attacker (PHB p.151; R1, CMB-196), as the throw itself refuses it.
+        if (actor.ProneBarsRangedAttack(weapon, rangedAttack: true))
+            return false;
+
         if (_isInAttackSequence && _attackingCharacter == actor && !HasMoreAttacksAvailable())
             return false;
 
@@ -8812,7 +8816,8 @@ public partial class GameManager : MonoBehaviour
         ItemData offHandWeapon = actor.GetOffHandAttackWeapon();
         return offHandWeapon != null
             && offHandWeapon.IsThrown
-            && offHandWeapon.RangeIncrement > 0;
+            && offHandWeapon.RangeIncrement > 0
+            && !actor.ProneBarsRangedAttack(offHandWeapon, rangedAttack: true); // PHB p.151; R1, CMB-196
     }
 
     public bool IsOffHandAttackUsedThisTurn(CharacterController actor)
@@ -9019,7 +9024,7 @@ public partial class GameManager : MonoBehaviour
                 return;
             }
 
-            if (!attacker.CanAttackWithWeapon(_equippedWeapon, out string cannotAttackReason))
+            if (!attacker.CanAttackWithWeapon(_equippedWeapon, out string cannotAttackReason, rangedAttack: true))
             {
                 CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{attacker.Stats.CharacterName} cannot throw: {cannotAttackReason}"));
                 EndAttackSequence();
