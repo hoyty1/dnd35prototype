@@ -123,10 +123,13 @@ namespace DND35.AI.Valuation
 
                 case SpecialAttackType.Grapple:
                     odds.Supported = true;
-                    odds.HasTouchAttack = true;
                     odds.CanSucceed = !TargetNumbers.GrappleHoldFailsBySize(self, target);
-                    odds.TouchChance = TouchHitChance(TargetNumbers.TouchAttackModifier(self, target, stepBab), TargetNumbers.TouchArmorClass(self, target))
-                        * TargetNumbers.TouchNotConcealedChance(self, target, false); // the concealment miss chance (combat basics step 7)
+                    // Joining a grapple (PHB p.157; combat basics step 20): the grab succeeds automatically.
+                    odds.HasTouchAttack = !GrappleEntryRules.IsJoin(target);
+                    odds.TouchChance = odds.HasTouchAttack
+                        ? TouchHitChance(TargetNumbers.TouchAttackModifier(self, target, stepBab), TargetNumbers.TouchArmorClass(self, target))
+                            * TargetNumbers.TouchNotConcealedChance(self, target, false) // the concealment miss chance (combat basics step 7)
+                        : 1f;
                     // The grapple check keeps the step's BAB but not a secondary natural attack's penalty (CMB-102): the
                     // penalty of the natural attack the step would give up, not the last one recorded.
                     int checkBab = GameManager.Instance != null
@@ -185,6 +188,16 @@ namespace DND35.AI.Valuation
                 odds.ExpectedAoODamage += TargetNumbers.ExpectedAoODamage(provoker, self);
                 if (hitsDisrupt)
                     odds.NotFoiledChance *= 1f - TargetNumbers.AoOHitChance(provoker, self);
+            }
+
+            // A won hold moves the grappler into the target's space, provoking from the other threatening opponents (PHB p.156
+            // step 4; combat basics step 20, CMB-294): their expected damage, weighted by the chance the hold is won.
+            if (type == SpecialAttackType.Grapple && odds.CanSucceed)
+            {
+                float holdChance = odds.NotFoiledChance * odds.TouchChance * odds.CheckChance;
+                List<CharacterController> entryProvokers = TargetNumbers.GrappleEntryProvokers(self, target, all);
+                for (int i = 0; i < entryProvokers.Count; i++)
+                    odds.ExpectedAoODamage += holdChance * TargetNumbers.ExpectedAoODamage(entryProvokers[i], self);
             }
 
             return odds;

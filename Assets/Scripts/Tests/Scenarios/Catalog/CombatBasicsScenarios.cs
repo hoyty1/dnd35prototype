@@ -438,6 +438,13 @@ namespace Tests.Scenarios
             yield return S("cb-whirlwind-ai-ui", () => WhirlwindAi(ui: true));
             yield return S("cb-manyshot-ai", () => ManyshotAi(ui: false));
             yield return S("cb-manyshot-ai-ui", () => ManyshotAi(ui: true));
+            // Step 20: grapple entry (CMB-260, CMB-294, CMB-121).
+            yield return S("cb-grapple-hold-damage", () => GrappleHoldDamage(ui: false));
+            yield return S("cb-grapple-hold-damage-ui", () => GrappleHoldDamage(ui: true));
+            yield return S("cb-grapple-entry-provokes-others", () => GrappleEntryProvokesOthers(ui: false));
+            yield return S("cb-grapple-entry-provokes-others-ui", () => GrappleEntryProvokesOthers(ui: true));
+            yield return S("cb-join-grapple", () => JoinGrapple(ui: false));
+            yield return S("cb-join-grapple-ui", () => JoinGrapple(ui: true));
         }
 
         private static ScenarioDef S(string name, Func<ScenarioDef> build) => ScenarioCatalog.Safe("CombatBasicsScenarios rules/" + name, build);
@@ -7607,6 +7614,194 @@ namespace Tests.Scenarios
                         : ExpectResult.Fail(string.Join(" | ", arrows.Select(e => e.Str("target") + " " + e.Int("die") + "/" + e.Int("total"))));
                 })
                 .Expect("Both arrows are spent (20 to 18)", FactIs("arrowsAfter", 18))
+                .Build();
+        }
+        // -- Step 20: grapple entry (CMB-260, CMB-294, CMB-121; PHB p.156-157) --
+
+        /// <summary>
+        /// rules/cb-grapple-hold-damage(-ui) (CMB-260; PHB p.156 step 3): a fighter 2 at (5,10), empty-handed, grapples a
+        /// sturdy orc at (6,10) that acts first and passes and makes no attack of opportunity. The touch attack is a 20, the
+        /// fighter's grapple check a 20 and the orc's a 1, the unarmed strike's d3 a 2. The won hold deals the unarmed strike's
+        /// damage, nonlethal for a fighter without Improved Unarmed Strike: one "Hold damage" line, the orc's nonlethal damage up
+        /// and its hit points unchanged. The fighter then moves into the orc's square (step 4) and both are grappling. Ui: the
+        /// Grapple button of the Special Attack menu, then the orc.
+        /// </summary>
+        private static ScenarioDef GrappleHoldDamage(bool ui)
+        {
+            string id = ui ? "rules/cb-grapple-hold-damage-ui" : "rules/cb-grapple-hold-damage";
+            ScenarioBuilder b = Scenario.Define(id, (ui ? "A Ui fighter's" : "A Scripted fighter's") + " won grapple hold deals unarmed strike damage, nonlethal, and it moves into the orc's square (PHB p.156; CMB-260)")
+                .Tags("rules", "grapple", "maneuver", "combat-basics")
+                .Covers("CMB-260", "CMB-294", "PHB p.156", "PC_NPC_PARITY")
+                .MaxRounds(1)
+                .Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter(ui ? "Hero" : "Grappler", 2)), 5, 10, ui ? Control.Ui : Control.Scripted)
+                .Npc("orc", "orc_warrior", 6, 10, Control.Scripted)
+                .Tweak("hero", c => { Ready(c); EmptyHands(c); })
+                .Tweak("orc", c => { Sturdy(c); c.Stats.CanMakeAttacksOfOpportunity = false; })
+                .Force(20, 20, "Touch attack")
+                .Force(20, 20, "Grapple check", 1)
+                .Force(20, 1, "Grapple check", 1)
+                .Force(3, 2, "Grapple damage", 1)
+                .Initiative("orc", "hero")
+                .Turn("orc", 1, Step.Pass())
+                .Turn("hero", 1,
+                    Step.Assert("before", ctx =>
+                    {
+                        CharacterController o = ctx.Get("orc");
+                        Fact(ctx, "nlBefore", o.Stats.NonlethalDamage);
+                        Fact(ctx, "hpBefore", o.Stats.CurrentHP);
+                        return true;
+                    }),
+                    Step.Maneuver(SpecialAttackType.Grapple, "orc"),
+                    Step.Assert("after the grapple", ctx =>
+                    {
+                        CharacterController h = ctx.Get("hero"), o = ctx.Get("orc");
+                        Fact(ctx, "nlAfter", o.Stats.NonlethalDamage);
+                        Fact(ctx, "hpAfter", o.Stats.CurrentHP);
+                        Fact(ctx, "heroPos", Pos(h));
+                        Fact(ctx, "orcPos", Pos(o));
+                        Fact(ctx, "grappling", h.IsGrapplingWith(o) && o.IsGrapplingWith(h));
+                        return true;
+                    }));
+            if (ui)
+                b = b.Expect("The fighter's turn is a Ui turn", Expect.Controller("hero", "ui"));
+            return b
+                .Expect("The grapple succeeds", v =>
+                {
+                    TraceEvent m = v.Maneuvers("hero", SpecialAttackType.Grapple).FirstOrDefault();
+                    return m != null && m.Bool("success") ? ExpectResult.Pass("grapple #" + m.Seq, m.Seq) : ExpectResult.Fail(m == null ? "no grapple" : "failed");
+                })
+                .Expect("One hold damage line (unarmed strike, PHB p.156)", LogLines("Hold damage \\(unarmed strike, PHB p\\.156\\)", 1))
+                .Expect("The orc takes nonlethal damage and keeps its hit points", v =>
+                {
+                    int before = FactInt(v, "nlBefore"), after = FactInt(v, "nlAfter");
+                    bool hpSame = FactOf(v, "hpBefore") == FactOf(v, "hpAfter");
+                    return after > before && hpSame ? ExpectResult.Pass("nonlethal " + before + " -> " + after) : ExpectResult.Fail("nonlethal " + before + " -> " + after + ", hp " + FactOf(v, "hpBefore") + " -> " + FactOf(v, "hpAfter"));
+                })
+                .Expect("The fighter moved into the orc's square and both are grappling", Expect.All(FactIs("heroPos", "6,10"), FactIs("orcPos", "6,10"), FactIs("grappling", true)))
+                .Build();
+        }
+
+        /// <summary>
+        /// rules/cb-grapple-entry-provokes-others(-ui) (CMB-294; PHB p.156 step 4): a fighter 2 with Improved Grapple (no
+        /// attack of opportunity at the grab, PHB p.95) at (5,10) grapples a sturdy orc at (6,10). A second orc at (4,11)
+        /// threatens the fighter's square; a third at (7,11) threatens the orc's square only. The orcs act first and pass. The
+        /// touch attack and both grapple checks are forced (20, 20 against 1). The won hold's move into the orc's square
+        /// provokes from the orc at (4,11) only: one attack of opportunity, "grapple-entry"; none from the grappled orc (PHB
+        /// p.156: not the target) and none from the orc at (7,11) (entering a square provokes nothing). The fighter, sturdy,
+        /// ends in the orc's square, grappling. Ui: the Grapple button, then the orc.
+        /// </summary>
+        private static ScenarioDef GrappleEntryProvokesOthers(bool ui)
+        {
+            string id = ui ? "rules/cb-grapple-entry-provokes-others-ui" : "rules/cb-grapple-entry-provokes-others";
+            ScenarioBuilder b = Scenario.Define(id, (ui ? "A Ui fighter's" : "A Scripted fighter's") + " move into the grappled orc's square provokes from the other orc threatening it, not from the target (PHB p.156; CMB-294)")
+                .Tags("rules", "grapple", "maneuver", "aoo", "combat-basics")
+                .Covers("CMB-294", "PHB p.156", "PC_NPC_PARITY")
+                .MaxRounds(1)
+                .Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter(ui ? "Hero" : "Grappler", 2, "Improved Unarmed Strike", "Improved Grapple")), 5, 10, ui ? Control.Ui : Control.Scripted)
+                .Npc("orc", "orc_warrior", 6, 10, Control.Scripted)
+                .Npc("side", "orc_warrior", 4, 11, Control.Scripted)
+                .Npc("far", "orc_warrior", 7, 11, Control.Scripted)
+                .Tweak("hero", c => { Ready(c); EmptyHands(c); c.Stats.DEX = 13; c.Stats.INT = 13; })
+                .Tweak("orc", Sturdy)
+                .Tweak("side", Sturdy)
+                .Tweak("far", Sturdy)
+                .Force(20, 20, "Touch attack")
+                .Force(20, 20, "Grapple check", 1)
+                .Force(20, 1, "Grapple check", 1)
+                .Initiative("orc", "side", "far", "hero")
+                .Turn("orc", 1, Step.Pass())
+                .Turn("side", 1, Step.Pass())
+                .Turn("far", 1, Step.Pass())
+                .Turn("hero", 1,
+                    Step.Maneuver(SpecialAttackType.Grapple, "orc"),
+                    Step.Assert("after the grapple", ctx =>
+                    {
+                        CharacterController h = ctx.Get("hero"), o = ctx.Get("orc");
+                        Fact(ctx, "heroPos", Pos(h));
+                        Fact(ctx, "grappling", h.IsGrapplingWith(o));
+                        return true;
+                    }));
+            if (ui)
+                b = b.Expect("The fighter's turn is a Ui turn", Expect.Controller("hero", "ui"));
+            return b
+                .Expect("The grapple succeeds", v =>
+                {
+                    TraceEvent m = v.Maneuvers("hero", SpecialAttackType.Grapple).FirstOrDefault();
+                    return m != null && m.Bool("success") ? ExpectResult.Pass("grapple #" + m.Seq, m.Seq) : ExpectResult.Fail(m == null ? "no grapple" : "failed");
+                })
+                .Expect("One attack of opportunity on the move into the orc's square, by the orc at (4,11)",
+                    Expect.Count("aoo", e => e.Str("by") == "side" && e.Str("target") == "hero" && e.Str("trigger") == "grapple-entry", 1, 1))
+                .Expect("None from the grappled orc or from the orc that threatens only the square entered", Expect.All(
+                    Expect.None("aoo", e => e.Str("by") == "orc"),
+                    Expect.None("aoo", e => e.Str("by") == "far")))
+                .Expect("No other attack of opportunity on the fighter (Improved Grapple: none at the grab)",
+                    Expect.Count("aoo", e => e.Str("target") == "hero", 1, 1))
+                .Expect("The fighter ends in the orc's square, grappling", Expect.All(FactIs("heroPos", "6,10"), FactIs("grappling", true)))
+                .Build();
+        }
+
+        /// <summary>
+        /// rules/cb-join-grapple(-ui) (CMB-121; PHB p.157 Joining a Grapple): a fighter ("ally") grapples a sturdy orc (set
+        /// up on the orc's turn: the ally moves into the orc's square, (6,10)). The hero, a fighter 2 at (7,10), grapples the
+        /// orc: the grab succeeds automatically (no touch attack roll), no attack of opportunity (here the grappling orc could
+        /// make none anyway, PHB p.156, so the join's own no-AoO rule is not singled out), and the opposed check is
+        /// still rolled (forced 20 against 1). The hero joins the grapple, moves into the orc's square, and the orc now has two
+        /// grappling opponents (two of the four a Medium creature can have, PHB p.157). Ui: the Grapple button, then the orc.
+        /// </summary>
+        private static ScenarioDef JoinGrapple(bool ui)
+        {
+            string id = ui ? "rules/cb-join-grapple-ui" : "rules/cb-join-grapple";
+            ScenarioBuilder b = Scenario.Define(id, (ui ? "A Ui fighter" : "A Scripted fighter") + " joins a grapple in progress: an automatic grab, no attack of opportunity, the opposed check still rolled (PHB p.157; CMB-121)")
+                .Tags("rules", "grapple", "maneuver", "combat-basics")
+                .Covers("CMB-121", "PHB p.157", "PC_NPC_PARITY")
+                .MaxRounds(1)
+                .Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter(ui ? "Hero" : "Joiner", 2)), 7, 10, ui ? Control.Ui : Control.Scripted)
+                .Pc("ally", ActorSource.Stats(() => RulesScenarios.Fighter("Ally", 2)), 5, 10, Control.Scripted)
+                .Npc("orc", "orc_warrior", 6, 10, Control.Scripted)
+                .Tweak("hero", c => { Ready(c); EmptyHands(c); })
+                .Tweak("ally", c => { Ready(c); EmptyHands(c); })
+                .Tweak("orc", Sturdy)
+                .Force(20, 20, "Grapple check", 1)
+                .Force(20, 1, "Grapple check", 1)
+                .RecordDice()
+                .Initiative("orc", "ally", "hero")
+                .Turn("orc", 1, Step.Assert("the ally grapples the orc", ctx => { Fact(ctx, "setup", StartGrapple(ctx, "ally", "orc")); return true; }), Step.EndTurn())
+                .Turn("ally", 1, Step.Pass())
+                .Turn("hero", 1,
+                    Step.Assert("before", ctx =>
+                    {
+                        Fact(ctx, "refusalBefore", GrappleEntryRules.StartRefusal(ctx.Get("hero"), ctx.Get("orc")) ?? "none");
+                        return true;
+                    }),
+                    Step.Maneuver(SpecialAttackType.Grapple, "orc"),
+                    Step.Assert("after the join", ctx =>
+                    {
+                        CharacterController h = ctx.Get("hero"), o = ctx.Get("orc"), a = ctx.Get("ally");
+                        Fact(ctx, "heroGrappling", h.IsGrapplingWith(o));
+                        Fact(ctx, "allyGrappling", a.IsGrapplingWith(o));
+                        Fact(ctx, "opponents", o.GetDirectGrappleOpponents().Count);
+                        Fact(ctx, "heroPos", Pos(h));
+                        Fact(ctx, "orcPos", Pos(o));
+                        return true;
+                    }));
+            if (ui)
+                b = b.Expect("The hero's turn is a Ui turn", Expect.Controller("hero", "ui"));
+            return b
+                .Expect("Fixture: the ally grapples the orc, and the hero may join", Expect.All(Expect.AssertsPass(), FactIs("setup", true), FactIs("refusalBefore", "none")))
+                .Expect("The hero's grapple succeeds with the forced opposed check (20 against 1)", v =>
+                {
+                    TraceEvent m = v.Maneuvers("hero", SpecialAttackType.Grapple).FirstOrDefault();
+                    if (m == null)
+                        return ExpectResult.Fail("no grapple");
+                    return m.Bool("success") && m.Int("checkRoll") == 20 && m.Int("opposedRoll") == 1
+                        ? ExpectResult.Pass("grapple #" + m.Seq, m.Seq) : ExpectResult.Fail("success " + m.Bool("success") + ", rolls " + m.Int("checkRoll") + "/" + m.Int("opposedRoll"), m.Seq);
+                })
+                .Expect("The grab succeeds automatically: no touch attack roll", Expect.All(
+                    LogLines("succeeds automatically", 1),
+                    v => v.Of("dice").Any(e => (e.Str("ctx") ?? "") == "Touch attack") ? ExpectResult.Fail("a touch attack was rolled") : ExpectResult.Pass("no touch attack roll")))
+                .Expect("No attack of opportunity on the hero (the grappling orc threatens nothing, PHB p.156, so this cannot single out the join's own no-AoO rule in ThreatSystem.GetManeuverAoOProvokers)", Expect.None("aoo", e => e.Str("target") == "hero"))
+                .Expect("The hero joins: the orc has two grappling opponents and the hero is in its square", Expect.All(
+                    FactIs("heroGrappling", true), FactIs("allyGrappling", true), FactIs("opponents", 2), FactIs("heroPos", "6,10"), FactIs("orcPos", "6,10")))
                 .Build();
         }
     }

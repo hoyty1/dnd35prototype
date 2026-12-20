@@ -1586,6 +1586,37 @@ public partial class GameManager
     }
 
     /// <summary>
+    /// The attacks of opportunity of a won grapple hold's move into the target's space, its base to
+    /// <paramref name="destination"/> (PHB p.156 step 4; combat basics step 20, CMB-294), for PCs and NPCs alike: each
+    /// opponent other than the target that threatens a square the mover vacates (ThreatSystem.GetGrappleEntryMoveAoOProvokers,
+    /// the movement rule) attacks the mover, a movement AoO (Mobility applies), until one drops it. Each listed opponent's
+    /// movement opportunity against the mover this round is recorded first (ThreatSystem.RecordMovementOpportunity, PHB
+    /// p.138, CMB-128), as ResolveMovementAoOsBeforeStep records it. Synchronous, inside the maneuver core
+    /// (CharacterController.ResolveGrapple -> CompleteGrappleEntryMove). Returns the log lines (empty when none was made).
+    /// </summary>
+    internal string ResolveGrappleEntryMoveAoOs(CharacterController mover, CharacterController target, Vector2Int destination)
+    {
+        if (mover == null || mover.Stats == null || target == null)
+            return string.Empty;
+
+        var lines = new List<string>();
+        List<CharacterController> provokers = ThreatSystem.GetGrappleEntryMoveAoOProvokers(mover, target, destination, GetAllCharacters());
+        for (int i = 0; i < provokers.Count; i++)
+            ThreatSystem.RecordMovementOpportunity(provokers[i], mover);
+        for (int i = 0; i < provokers.Count; i++)
+        {
+            CombatResult aoo = ThreatSystem.ExecuteAoO(provokers[i], mover, isFromMovement: true, trigger: "grapple-entry");
+            if (aoo == null)
+                continue;
+            lines.Add($"Grapple entry AoO (moving into {target.Stats.CharacterName}'s space): {aoo.GetDetailedSummary()}");
+            UpdateAllStatsUI();
+            if (mover.IsDead || mover.Stats.IsDead || mover.IsUnconscious)
+                break;
+        }
+        return string.Join("\n", lines);
+    }
+
+    /// <summary>
     /// Test hook, null in play: when set, returns the d100 for <see cref="ResolveBullRushAoO"/>
     /// instead of rolling, so tests can force or prevent misdirection. Behaviour-neutral.
     /// </summary>
@@ -2388,9 +2419,11 @@ public partial class GameManager
         }
 
         bool bullRush = type == SpecialAttackType.BullRushAttack || type == SpecialAttackType.BullRushCharge;
-        if ((type == SpecialAttackType.Trip || bullRush) && (outcome.AttackerDown || IsSpecialAttackerDropped(attacker)))
+        // A grapple's entry move provokes too (PHB p.156 step 4; combat basics step 20), so it can drop its PC attacker.
+        bool grapple = type == SpecialAttackType.Grapple;
+        if ((type == SpecialAttackType.Trip || bullRush || grapple) && (outcome.AttackerDown || IsSpecialAttackerDropped(attacker)))
         {
-            FinalizeSpecialAttackAttackerDropped(attacker, type == SpecialAttackType.Trip ? "during the trip" : "during the bull rush");
+            FinalizeSpecialAttackAttackerDropped(attacker, type == SpecialAttackType.Trip ? "during the trip" : grapple ? "during the grapple" : "during the bull rush");
             return;
         }
 

@@ -2843,6 +2843,9 @@ namespace Tests.Scenarios
                 .Pc("hero", ActorSource.Stats(() => Fighter("Hero", 6, "Improved Grapple")), 10, 10, Control.Ui)
                 .Npc("orc", "orc_grapple_drill", 11, 10, Control.Scripted)
                 .Tweak("hero", StripOffHand)
+                // Sturdy since combat basics step 20: the won hold's unarmed strike damage (nonlethal, PHB p.156) and an attack
+                // of opportunity as the orc leaves could knock it out before its leaving step is checked.
+                .Tweak("orc", SturdyDummy)
                 .Force(20, 20, "Touch attack")
                 .Force(20, 20, "Grapple check", -1)
                 .Turn("hero", 1, Step.Maneuver(SpecialAttackType.Grapple, "orc"));

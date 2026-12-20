@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using DND35.AI;
 using DND35.AI.Personality;
+using DND35.AI.Valuation;
 using DND35e.Identifiers;
 using Tests.Utilities;
 using UnityEngine;
@@ -221,6 +222,55 @@ public static class ManeuverChooserTests
             }
             ManeuverScoreInputs neutral = AiManeuverChooser.Gather(tripper, armored, SpecialAttackType.Trip);
             Assert(neutral.Rho == 1f && neutral.AttackDesire == 0f, "live: with no traits rho is 1 and the Attack desire 0");
+
+            // Combat basics step 20 (CMB-121): no grapple the rules would refuse is proposed. An unarmed Str 18 brute with no
+            // profile proposes a grapple on an unarmed foe (ChooseNPCFallbackManeuver: STR mod 4+); once it grapples a
+            // third creature it proposes none (a grappler starts no second grapple, GrappleEntryRules.StartRefusal), and a
+            // join on a foe another creature grapples keeps the proposal with a sure grab (PHB p.157).
+            // On the scene's grid (20 by 20): since the step 20 review the proposal also asks whether the brute could move into
+            // the foe's space (CharacterController.TryPlanGrappleEntry), and an off-grid square has no room.
+            CharacterController brute = Make(made, "MC Brute", 18, 12, 4, CharacterTeam.Enemy, 15, 16);
+            CharacterController bare = Make(made, "MC Bare", 10, 12, 1, CharacterTeam.Player, 16, 16);
+            CharacterController other = Make(made, "MC Other", 10, 12, 1, CharacterTeam.Player, 14, 16);
+            CharacterController ally = Make(made, "MC Brute Ally", 18, 12, 4, CharacterTeam.Enemy, 15, 17);
+            // Prone and weaponless foes, so the fallback proposes neither a trip nor a disarm (ChooseNPCFallbackManeuver's order).
+            foreach (CharacterController foe in new[] { bare, other })
+            {
+                InventoryComponent foeInv = foe.GetComponent<InventoryComponent>();
+                if (foeInv != null && foeInv.CharacterInventory != null)
+                {
+                    foeInv.CharacterInventory.RightHandSlot = null;
+                    foeInv.CharacterInventory.LeftHandSlot = null;
+                    foeInv.CharacterInventory.RecalculateStats();
+                }
+                foe.ApplyCondition(CombatConditionType.Prone, 3, "ManeuverChooserTests");
+            }
+            SpecialAttackType? freeProposal = AiManeuverChooser.Propose(GameManager.Instance, brute, bare, null);
+            System.Reflection.MethodInfo establish = typeof(CharacterController).GetMethod("EstablishGrappleWith",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            establish.Invoke(brute, new object[] { other });
+            SpecialAttackType? busyProposal = AiManeuverChooser.Propose(GameManager.Instance, brute, bare, null);
+            Assert(freeProposal == SpecialAttackType.Grapple && busyProposal != SpecialAttackType.Grapple
+                    && GrappleEntryRules.StartRefusal(brute, bare) != null,
+                "live: a creature already grappling is never proposed a second grapple (CMB-121)",
+                "free " + freeProposal + ", busy " + busyProposal);
+            SpecialAttackType? joinProposal = AiManeuverChooser.Propose(GameManager.Instance, ally, other, null);
+            ManeuverOddsEstimate joinOdds = ManeuverOdds.Estimate(ally, other, SpecialAttackType.Grapple, ally.Stats.BaseAttackBonus, null, new List<CharacterController>());
+            Assert(joinProposal == SpecialAttackType.Grapple && !joinOdds.HasTouchAttack && joinOdds.TouchChance == 1f,
+                "live: joining a grapple is proposed, its grab sure (no touch attack, PHB p.157)",
+                "join " + joinProposal + ", touch " + joinOdds.HasTouchAttack + "/" + joinOdds.TouchChance);
+            brute.ReleaseGrappleState("ManeuverChooserTests cleanup");
+
+            // Combat basics step 20 review: nor a grapple it could not keep. With the foe 10 ft. up the brute, which cannot
+            // fly, would win the hold and let go at once (PHB p.156 step 4; CharacterController.TryPlanGrappleEntry), so no
+            // grapple is proposed.
+            bare.SetElevation(10, "ManeuverChooserTests: aloft");
+            bool keepsAloft = brute.TryPlanGrappleEntry(bare, out _, out _, out string aloftReason);
+            SpecialAttackType? aloftProposal = AiManeuverChooser.Propose(GameManager.Instance, brute, bare, null);
+            bare.SetElevation(0, "ManeuverChooserTests: landed");
+            Assert(!keepsAloft && aloftProposal != SpecialAttackType.Grapple,
+                "live: a grapple the creature would let go at once (a foe aloft, no flight) is not proposed",
+                "plan " + keepsAloft + " (" + aloftReason + "), proposal " + aloftProposal);
         }
         catch (System.Exception ex)
         {

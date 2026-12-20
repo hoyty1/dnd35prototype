@@ -817,7 +817,8 @@ public static class ThreatSystem
     /// the AoO is then made (the opportunity came either way): GameManager.ResolveMovementAoOsBeforeStep
     /// (PC moves and withdraw, NPC, summon and compulsion moves, both charge paths, crawl, the overrun
     /// move, GameManager.RunOverrunMove, the grapple moves: GrappleSystem.ExecuteGrappleMovement and
-    /// ExecuteFreeAdjacentGrappleMovement, CMB-152) and the bull rush follow and push
+    /// ExecuteFreeAdjacentGrappleMovement, CMB-152; a won grapple hold's move into the target's space,
+    /// GameManager.ResolveGrappleEntryMoveAoOs, combat basics step 20) and the bull rush follow and push
     /// (GameManager.ResolveBullRushStepAoOs; the push for the pushed defender, owner interpretation 2026-10-11,
     /// CMB-150). Not called for provocations that are not movement (casting, ranged attacks, standing up,
     /// maneuver starts, the bull rush entry into the defender's space, CMB-113, and the overrun's entry into the
@@ -1310,6 +1311,11 @@ public static class ThreatSystem
         if (attacker == null || attacker.Stats == null)
             return provokers;
 
+        // Joining a grapple (PHB p.157; combat basics step 20, CMB-121): a target that is already grappling someone else
+        // gets no attack of opportunity against the creature that joins.
+        if (type == SpecialAttackType.Grapple && GrappleEntryRules.IsJoin(target))
+            return provokers;
+
         bool unarmedProvokes = IsUnarmedManeuver(type, maneuverWeapon) && target != null && attacker.DoesUnarmedAttackProvoke(target);
         bool provokes = type == SpecialAttackType.Trip
             ? DoesManeuverProvokeAoO(type, attacker) && unarmedProvokes
@@ -1380,6 +1386,39 @@ public static class ThreatSystem
     {
         var provokers = GetEnemiesThreateningFootprint(actor, allCharacters);
         provokers.RemoveAll(enemy => enemy == null || enemy.Stats == null || enemy.Stats.IsDead || !CanMakeAoOAgainst(enemy, actor));
+        return provokers;
+    }
+
+    /// <summary>
+    /// The enemies that get an attack of opportunity when <paramref name="mover"/>, having won a grapple hold, moves into
+    /// <paramref name="target"/>'s space with its base at <paramref name="destination"/>, at the target's height (PHB p.156
+    /// step 4; combat basics step 20, CMB-294). The move is free and does not count as movement, but it provokes as moving
+    /// does, so it is the movement rule (<see cref="AnalyzePathForAoOs"/>, one step): only the squares the mover vacates
+    /// provoke (GRID-023; a climb or dive to the target's height vacates its whole space at the old height), at the height
+    /// it held there; one movement opportunity per opponent per round (CMB-128, owner ruling 2026-10-08), cover and line of
+    /// effect as for any move; never the target; each still able to make one against it (<see cref="CanMakeAoOAgainst"/>).
+    /// Empty when the mover is already there. Pure: the resolver (GameManager.ResolveGrappleEntryMoveAoOs) and the AI's
+    /// estimate (TargetNumbers.GrappleEntryProvokers) read the same list.
+    /// </summary>
+    public static List<CharacterController> GetGrappleEntryMoveAoOProvokers(CharacterController mover, CharacterController target,
+        Vector2Int destination, List<CharacterController> allCharacters)
+    {
+        var provokers = new List<CharacterController>();
+        if (mover == null || mover.Stats == null || target == null || allCharacters == null)
+            return provokers;
+        int arrivalFeet = target.ElevationFeet;
+        if (destination == mover.GridPosition && arrivalFeet == mover.ElevationFeet)
+            return provokers;
+
+        List<AoOThreatInfo> infos = AnalyzePathForAoOs(mover, new List<Vector2Int> { destination }, allCharacters,
+            excludedThreateners: new List<CharacterController> { target }, pathElevationsFeet: new List<int> { arrivalFeet });
+        for (int i = 0; i < infos.Count; i++)
+        {
+            CharacterController enemy = infos[i] != null ? infos[i].Threatener : null;
+            if (enemy == null || enemy.Stats == null || enemy.Stats.IsDead || provokers.Contains(enemy) || !CanMakeAoOAgainst(enemy, mover))
+                continue;
+            provokers.Add(enemy);
+        }
         return provokers;
     }
 

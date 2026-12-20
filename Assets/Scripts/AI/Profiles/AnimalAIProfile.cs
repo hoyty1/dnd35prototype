@@ -320,10 +320,7 @@ namespace DND35.AI.Profiles
             if (target == null || attacker == null)
                 return false;
 
-            if (!target.TryGetGrappleState(out CharacterController opponent, out _, out _, out _))
-                return false;
-
-            return opponent == attacker;
+            return target.IsGrapplingWith(attacker);
         }
 
         private static bool CanPackThreatenFlank(CharacterController target, CharacterController self)

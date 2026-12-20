@@ -285,7 +285,7 @@ public static class TouchAttackRules
                 // A grappled or pinned creature keeps its Dexterity bonus against its grapple opponent only (PHB p.156).
                 // The Pinned condition row still denies it against everyone, the pinner included: CMB-234's deviation,
                 // left to that issue's fix; this rule copies none of it.
-                bool opponentIsAttacker = target.TryGetGrappleState(out CharacterController opponent, out _, out _, out _) && opponent == attacker;
+                bool opponentIsAttacker = target.IsGrapplingWith(attacker);
                 bool grappledByAnother = target.HasCondition(CombatConditionType.Grappled) && !opponentIsAttacker;
                 bool pinnedByAnother = target.HasCondition(CombatConditionType.Pinned) && !opponentIsAttacker;
                 bool deniesDex = u.DeniesTargetDex || grappledByAnother || pinnedByAnother;

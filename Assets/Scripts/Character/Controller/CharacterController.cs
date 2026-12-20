@@ -795,7 +795,10 @@ public class CharacterController : MonoBehaviour
         }
     }
 
-    private static readonly Dictionary<CharacterController, GrappleLink> _grappleLinksByCharacter = new Dictionary<CharacterController, GrappleLink>();
+    // Each creature's grapple links, its first (primary) link first. A creature is in several links only when others joined
+    // its grapple (PHB p.157, Joining a Grapple; combat basics step 20, CMB-121): each joiner has its own link with the
+    // creature it grabbed, so a grapple of several creatures is the connected set of links.
+    private static readonly Dictionary<CharacterController, List<GrappleLink>> _grappleLinksByCharacter = new Dictionary<CharacterController, List<GrappleLink>>();
 
 #if UNITY_EDITOR
     /// <summary>
@@ -805,7 +808,7 @@ public class CharacterController : MonoBehaviour
     internal static List<string> Harness_GrappleLinkHolders()
     {
         var names = new List<string>();
-        foreach (KeyValuePair<CharacterController, GrappleLink> kv in _grappleLinksByCharacter)
+        foreach (KeyValuePair<CharacterController, List<GrappleLink>> kv in _grappleLinksByCharacter)
             names.Add(kv.Key != null ? kv.Key.name : "<destroyed>");
         return names;
     }
@@ -4889,28 +4892,37 @@ public class CharacterController : MonoBehaviour
     }
 
     private bool TrySetGrapplePosition(Vector2Int destination, CharacterController overlapAllowedWith)
+        => TrySetGrapplePosition(destination, overlapAllowedWith != null ? new List<CharacterController> { overlapAllowedWith } : null);
+
+    /// <summary>
+    /// Places this creature at <paramref name="destination"/>, sharing squares only with <paramref name="allowedOverlap"/> (a
+    /// grapple's members). <paramref name="bottomFeet"/>, when given, is the height the creature takes there (a won grapple
+    /// hold's move into a target aloft, combat basics step 20): the placement is tested at that height and the elevation
+    /// changes only when it succeeds.
+    /// </summary>
+    private bool TrySetGrapplePosition(Vector2Int destination, List<CharacterController> allowedOverlap, int? bottomFeet = null)
     {
         Vector2Int oldPosition = GridPosition;
 
         SquareGrid grid = CurrentGrid;
         if (grid != null)
         {
-            List<CharacterController> allowedOverlap = null;
-            if (overlapAllowedWith != null)
-                allowedOverlap = new List<CharacterController> { overlapAllowedWith };
-
             bool canPlace = grid.CanPlaceCreature(
                 destination,
                 GetVisualSquaresOccupied(),
                 this,
                 ignoreOtherOccupants: false,
-                additionalIgnoredOccupants: allowedOverlap);
+                additionalIgnoredOccupants: allowedOverlap,
+                bottomFeet: bottomFeet);
 
             if (!canPlace)
                 return false;
 
             grid.ClearCreatureOccupancy(this);
         }
+
+        if (bottomFeet.HasValue && bottomFeet.Value != ElevationFeet)
+            SetElevation(bottomFeet.Value, "moves into a grappled creature's space");
 
         GridPosition = destination;
 
@@ -8267,9 +8279,12 @@ public class CharacterController : MonoBehaviour
         // Pinned creatures take a -4 AC penalty against opponents other than the creature pinning them.
         if (target.HasCondition(CombatConditionType.Pinned))
         {
-            bool attackerIsGrappleOpponent = target.TryGetGrappleState(out CharacterController grappleOpponent, out _, out _, out _)
-                && grappleOpponent == attacker;
-            if (!attackerIsGrappleOpponent)
+            // Against everyone but the creature pinning it (PHB p.157), which need not be its first opponent once others
+            // joined the grapple (combat basics step 20).
+            bool attackerIsPinner = target.IsPinnedBy(attacker)
+                || (target.TryGetGrappleState(out CharacterController grappleOpponent, out _, out _, out _) && grappleOpponent == attacker
+                    && target.GetPinnedBy() == null);
+            if (!attackerIsPinner)
                 targetAC += CombatCalculationService.PinnedACPenalty;
         }
 
@@ -8324,8 +8339,7 @@ public class CharacterController : MonoBehaviour
         if (!defender.HasCondition(CombatConditionType.Grappled))
             return 0;
 
-        if (defender.TryGetGrappleState(out CharacterController grappleOpponent, out _, out _, out _)
-            && grappleOpponent == attacker)
+        if (defender.IsGrapplingWith(attacker))
         {
             note = "Grapple: defender keeps DEX bonus to AC against current grapple opponent.";
             return 0;
@@ -8357,8 +8371,7 @@ public class CharacterController : MonoBehaviour
             return 0;
 
         int deniedDexBonus = GetDexBonusAppliedToArmorClass(defender);
-        bool attackerIsGrappleOpponent = defender.TryGetGrappleState(out CharacterController grappleOpponent, out _, out _, out _)
-            && grappleOpponent == attacker;
+        bool attackerIsGrappleOpponent = defender.IsGrapplingWith(attacker);
 
         if (attackerIsGrappleOpponent)
             note = deniedDexBonus > 0
@@ -8621,7 +8634,7 @@ public class CharacterController : MonoBehaviour
         // A grappling creature loses its Dexterity bonus to AC against opponents it is not grappling (PHB p.156), as in
         // GetGrappleDexDeniedAgainstAttacker, whether or not it has a bonus to lose.
         if (target.HasCondition(CombatConditionType.Grappled)
-            && !(target.TryGetGrappleState(out CharacterController sneakGrappleOpponent, out _, out _, out _) && sneakGrappleOpponent == this))
+            && !target.IsGrapplingWith(this))
         {
             reason = "target is grappling someone else (DEX denied)";
             return true;
@@ -9359,7 +9372,7 @@ public class CharacterController : MonoBehaviour
             if (racialDodge > 0 || otherDodge > 0)
             {
                 bool grappledByAnother = target.HasCondition(CombatConditionType.Grappled)
-                    && !(target.TryGetGrappleState(out CharacterController dodgeGrappleOpponent, out _, out _, out _) && dodgeGrappleOpponent == this);
+                    && !target.IsGrapplingWith(this);
                 bool attackDeniesDex = denyTargetDexFromInvisibility || blinkDenyDex || feintWindowConsumed
                     || target.HasCondition(CombatConditionType.Pinned) || grappledByAnother;
                 string dodgeNote = null;
@@ -11001,23 +11014,99 @@ public class CharacterController : MonoBehaviour
 
     // ========== GRAPPLE STATE ==========
 
+    /// <summary>
+    /// The creature's primary grapple link: its first one (the grapple it started or was grabbed into); a creature others
+    /// joined has more (<see cref="GetGrappleLinksOf"/>). Broken links (a missing or repeated member) are dropped here.
+    /// </summary>
     private static bool TryGetGrappleLink(CharacterController actor, out GrappleLink link)
     {
         link = null;
-        if (actor == null)
+        List<GrappleLink> links = PrunedGrappleLinks(actor);
+        if (links == null || links.Count == 0)
             return false;
 
-        if (!_grappleLinksByCharacter.TryGetValue(actor, out link) || link == null)
-            return false;
+        link = links[0];
+        return true;
+    }
 
-        if (link.Controller == null || link.Defender == null || link.Controller == link.Defender)
+    /// <summary>The creature's stored link list with broken links removed (the key goes when none is left), or null.</summary>
+    private static List<GrappleLink> PrunedGrappleLinks(CharacterController actor)
+    {
+        if (actor == null || !_grappleLinksByCharacter.TryGetValue(actor, out List<GrappleLink> links) || links == null)
+            return null;
+
+        links.RemoveAll(l => l == null || l.Controller == null || l.Defender == null || l.Controller == l.Defender);
+        if (links.Count == 0)
         {
             _grappleLinksByCharacter.Remove(actor);
-            link = null;
-            return false;
+            return null;
         }
+        return links;
+    }
 
-        return true;
+    /// <summary>Every grapple link of the creature, primary first (a copy; empty when it is in none).</summary>
+    private static List<GrappleLink> GetGrappleLinksOf(CharacterController actor)
+    {
+        List<GrappleLink> links = PrunedGrappleLinks(actor);
+        return links != null ? new List<GrappleLink>(links) : new List<GrappleLink>();
+    }
+
+    /// <summary>The link between <paramref name="a"/> and <paramref name="b"/>, if they grapple each other directly.</summary>
+    private static bool TryGetGrappleLinkBetween(CharacterController a, CharacterController b, out GrappleLink link)
+    {
+        link = null;
+        if (a == null || b == null || a == b)
+            return false;
+        foreach (GrappleLink l in GetGrappleLinksOf(a))
+        {
+            if (l.Contains(b))
+            {
+                link = l;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// <summary>The link in which <paramref name="actor"/> is pinned, if any.</summary>
+    private static bool TryGetLinkWherePinned(CharacterController actor, out GrappleLink link)
+    {
+        link = null;
+        foreach (GrappleLink l in GetGrappleLinksOf(actor))
+        {
+            if (l.PinnedCharacter != null && l.PinnedCharacter == actor)
+            {
+                link = l;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// <summary>The link in which <paramref name="actor"/> maintains a pin, if any.</summary>
+    private static bool TryGetLinkWherePinning(CharacterController actor, out GrappleLink link)
+    {
+        link = null;
+        foreach (GrappleLink l in GetGrappleLinksOf(actor))
+        {
+            if (l.PinnedCharacter != null && l.PinMaintainer != null && l.PinMaintainer == actor)
+            {
+                link = l;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// <summary>True when one of the creature's links makes it grappled (any link but the one in which it holds with one body part, MM p.310).</summary>
+    private static bool IsGrappledByAnyLink(CharacterController actor)
+    {
+        foreach (GrappleLink l in GetGrappleLinksOf(actor))
+        {
+            if (!(l.ControllerHoldsWithBodyPart && l.Controller == actor))
+                return true;
+        }
+        return false;
     }
 
     private static void RegisterGrappleLink(GrappleLink link)
@@ -11025,8 +11114,19 @@ public class CharacterController : MonoBehaviour
         if (link == null || link.Controller == null || link.Defender == null)
             return;
 
-        _grappleLinksByCharacter[link.Controller] = link;
-        _grappleLinksByCharacter[link.Defender] = link;
+        AddGrappleLinkFor(link.Controller, link);
+        AddGrappleLinkFor(link.Defender, link);
+    }
+
+    private static void AddGrappleLinkFor(CharacterController actor, GrappleLink link)
+    {
+        if (!_grappleLinksByCharacter.TryGetValue(actor, out List<GrappleLink> links) || links == null)
+        {
+            links = new List<GrappleLink>();
+            _grappleLinksByCharacter[actor] = links;
+        }
+        if (!links.Contains(link))
+            links.Add(link);
     }
 
     private static void UnregisterGrappleLink(GrappleLink link)
@@ -11034,10 +11134,17 @@ public class CharacterController : MonoBehaviour
         if (link == null)
             return;
 
-        if (link.Controller != null)
-            _grappleLinksByCharacter.Remove(link.Controller);
-        if (link.Defender != null)
-            _grappleLinksByCharacter.Remove(link.Defender);
+        RemoveGrappleLinkFor(link.Controller, link);
+        RemoveGrappleLinkFor(link.Defender, link);
+    }
+
+    private static void RemoveGrappleLinkFor(CharacterController actor, GrappleLink link)
+    {
+        if (ReferenceEquals(actor, null) || !_grappleLinksByCharacter.TryGetValue(actor, out List<GrappleLink> links) || links == null)
+            return;
+        links.Remove(link);
+        if (links.Count == 0)
+            _grappleLinksByCharacter.Remove(actor);
     }
 
     private static void RemoveConditionIfPresent(CharacterController actor, CombatConditionType condition)
@@ -11123,34 +11230,40 @@ public class CharacterController : MonoBehaviour
         ClearPinnedState(link);
         UnregisterGrappleLink(link);
 
-        if (controller != null)
-        {
-            RemoveConditionIfPresent(controller, CombatConditionType.Grappled);
-            controller.ReleasePinningState();
-            controller.ClearPinnedBy();
-        }
-
-        if (defender != null)
-        {
-            RemoveConditionIfPresent(defender, CombatConditionType.Grappled);
-            defender.ReleasePinningState();
-            defender.ClearPinnedBy();
-        }
-
-        if (controller != null)
-        {
-            controller._grappleDisplayPauseLocks = 0;
-            controller.StopGrappleAlternatingDisplay(ensureVisible: true);
-        }
-
-        if (defender != null)
-        {
-            defender._grappleDisplayPauseLocks = 0;
-            defender.StopGrappleAlternatingDisplay(ensureVisible: true);
-        }
+        // A member that is still in another link of the grapple (others joined it, PHB p.157) stays grappled and keeps
+        // that link's pin; one with no link left is released entirely, as before joining existed.
+        EndGrappleLinkFor(controller);
+        EndGrappleLinkFor(defender);
 
         if (!string.IsNullOrEmpty(reason))
             Debug.Log($"[Grapple] Link ended ({reason}).");
+    }
+
+    /// <summary>The release of one member after one of its links ended (<see cref="EndGrappleLink"/>).</summary>
+    private static void EndGrappleLinkFor(CharacterController member)
+    {
+        if (member == null)
+            return;
+
+        if (!IsGrappledByAnyLink(member))
+            RemoveConditionIfPresent(member, CombatConditionType.Grappled);
+
+        if (!TryGetGrappleLink(member, out GrappleLink remaining))
+        {
+            member.ReleasePinningState();
+            member.ClearPinnedBy();
+            member._grappleDisplayPauseLocks = 0;
+            member.StopGrappleAlternatingDisplay(ensureVisible: true);
+            return;
+        }
+
+        // Still grappling: the token is shown, and the remaining primary pair alternates again (presentation only).
+        member.SetTokenVisible(true);
+        CharacterController partner = remaining.GetOpponent(member);
+        if (partner != null && TryGetGrappleLink(partner, out GrappleLink partnerPrimary) && partnerPrimary == remaining
+            && remaining.Controller != null && remaining.Controller.isActiveAndEnabled
+            && remaining.Controller._grappleAlternateVisibilityCoroutine == null)
+            StartGrappleAlternatingDisplay(remaining.Controller, remaining.Defender);
     }
 
     /// <summary>Starts a grapple link with <paramref name="target"/> (a grapple, not an Improved Grab).</summary>
@@ -11199,13 +11312,165 @@ public class CharacterController : MonoBehaviour
         return positioningLog;
     }
 
-    public void ReleaseGrappleState(string reason = "")
+    /// <summary>
+    /// Registers a won grapple hold on <paramref name="target"/> without positioning anyone (the standard grapple's step 4
+    /// move is <see cref="CompleteGrappleEntryMove"/>'s, combat basics step 20). A new grapple (the target grapples nobody)
+    /// clears both creatures' old grapple state as <see cref="EstablishGrappleLink"/> does; a join (the target is already
+    /// grappling someone else, PHB p.157) adds this creature's link beside the target's others, which stay as they are.
+    /// </summary>
+    private void RegisterWonGrappleHold(CharacterController target, bool joining)
     {
-        if (!TryGetGrappleLink(this, out GrappleLink link))
+        if (target == null || target == this)
             return;
 
-        EndGrappleLink(link, reason);
+        if (!joining)
+        {
+            ReleaseGrappleState("new grapple established");
+            target.ReleaseGrappleState("new grapple established");
+        }
+        else
+        {
+            ReleaseGrappleState("joins another grapple");
+        }
+
+        var link = new GrappleLink
+        {
+            Controller = this,
+            Defender = target,
+            EstablishedAtControllerTurnStart = _turnsStartedCount
+        };
+        RegisterGrappleLink(link);
+        ApplyConditionIfMissing(this, CombatConditionType.Grappled, target.Stats != null ? target.Stats.CharacterName : "Grapple");
+        ApplyConditionIfMissing(target, CombatConditionType.Grappled, Stats != null ? Stats.CharacterName : "Grapple");
+        RemoveConditionIfPresent(this, CombatConditionType.Pinned);
+        ReleasePinningState();
+        ClearPinnedBy();
+        if (!joining)
+        {
+            RemoveConditionIfPresent(target, CombatConditionType.Pinned);
+            target.ReleasePinningState();
+            target.ClearPinnedBy();
+        }
     }
+
+    /// <summary>
+    /// Ends every grapple link of this creature (death, escape, teleport, a new encounter and the like). Members of its
+    /// grapple that keep other links stay grappled (<see cref="EndGrappleLink"/>).
+    /// </summary>
+    public void ReleaseGrappleState(string reason = "")
+    {
+        int guard = 16;
+        while (guard-- > 0 && TryGetGrappleLink(this, out GrappleLink link))
+            EndGrappleLink(link, reason);
+    }
+
+    /// <summary>
+    /// Ends only the link between this creature and <paramref name="other"/> (a released pin, PHB p.157: "you are no longer
+    /// considered to be grappling that character"; an opponent killed by a grapple check). False when they share none.
+    /// </summary>
+    public bool EndGrappleLinkWith(CharacterController other, string reason = "")
+    {
+        if (!TryGetGrappleLinkBetween(this, other, out GrappleLink link))
+            return false;
+        EndGrappleLink(link, reason);
+        return true;
+    }
+
+    /// <summary>
+    /// True when this creature and <paramref name="other"/> grapple each other directly (a link between them, neither being an
+    /// Improved Grab holder with one body part on this side, which is not grappled, MM p.310): the "opponents you are
+    /// grappling" of PHB p.156 (the Dexterity bonus kept against them). A pure read: no link is ended here.
+    /// </summary>
+    public bool IsGrapplingWith(CharacterController other)
+    {
+        if (other == null || other == this || other.Stats == null || other.Stats.IsDead)
+            return false;
+        if (!_grappleLinksByCharacter.TryGetValue(this, out List<GrappleLink> links) || links == null)
+            return false;
+        for (int i = 0; i < links.Count; i++)
+        {
+            GrappleLink l = links[i];
+            if (l == null || !l.Contains(other))
+                continue;
+            if (l.ControllerHoldsWithBodyPart && l.Controller == this)
+                continue;
+            return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// The creatures that grapple this one directly, alive (one per link; several when others joined, PHB p.157): an escape
+    /// must beat each of their checks (PHB p.157, Multiple Grapplers). Empty when it grapples nobody.
+    /// </summary>
+    public List<CharacterController> GetDirectGrappleOpponents()
+    {
+        var opponents = new List<CharacterController>();
+        foreach (GrappleLink l in GetGrappleLinksOf(this))
+        {
+            CharacterController other = l.GetOpponent(this);
+            if (other != null && other.Stats != null && !other.Stats.IsDead && !opponents.Contains(other))
+                opponents.Add(other);
+        }
+        return opponents;
+    }
+
+    /// <summary>
+    /// Every other creature of this creature's grapple: the connected set of links (a joined grapple has several members),
+    /// alive. Read by the grapple Move (PHB p.156: all others are moved, and every other individual check must be beaten).
+    /// </summary>
+    public List<CharacterController> GetGrappleGroupMembers()
+    {
+        var members = new List<CharacterController>();
+        var seen = new HashSet<CharacterController> { this };
+        var queue = new Queue<CharacterController>();
+        queue.Enqueue(this);
+        while (queue.Count > 0)
+        {
+            CharacterController current = queue.Dequeue();
+            foreach (GrappleLink l in GetGrappleLinksOf(current))
+            {
+                CharacterController other = l.GetOpponent(current);
+                if (other == null || !seen.Add(other))
+                    continue;
+                queue.Enqueue(other);
+                if (other.Stats != null && !other.Stats.IsDead)
+                    members.Add(other);
+            }
+        }
+        return members;
+    }
+
+    /// <summary>True when some link of this creature's grapple is an Improved Grab hold with one body part (MM p.310).</summary>
+    public bool IsGrappleGroupWithBodyPartHold()
+    {
+        if (TryGetGrappleLink(this, out GrappleLink own) && own.ControllerHoldsWithBodyPart)
+            return true;
+        foreach (CharacterController member in GetGrappleGroupMembers())
+        {
+            foreach (GrappleLink l in GetGrappleLinksOf(member))
+                if (l.ControllerHoldsWithBodyPart)
+                    return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// True when this creature grapples some living creature directly and is grappled in it (not only an Improved Grab
+    /// holder with one body part, which is not grappled, MM p.310): <see cref="IsGrappling"/> as a pure read, which ends no
+    /// stale link (combat basics step 20 review: read by GrappleEntryRules, so the AI's pricing never changes grapple state).
+    /// </summary>
+    public bool IsGrapplingAnyone()
+    {
+        foreach (CharacterController other in GetDirectGrappleOpponents())
+            if (IsGrapplingWith(other))
+                return true;
+        return false;
+    }
+
+    /// <summary>True when <paramref name="other"/> maintains the pin on this creature (PHB p.157: the -4 AC applies against everyone else).</summary>
+    public bool IsPinnedBy(CharacterController other)
+        => other != null && TryGetLinkWherePinned(this, out GrappleLink link) && link.PinMaintainer == other;
 
     /// <summary>
     /// The other creature of this creature's grapple link, or null: a pure read for the presentation layer (the token
@@ -11214,8 +11479,9 @@ public class CharacterController : MonoBehaviour
     /// </summary>
     public CharacterController PeekGrappleOpponent()
     {
-        if (!_grappleLinksByCharacter.TryGetValue(this, out GrappleLink link) || link == null)
+        if (!_grappleLinksByCharacter.TryGetValue(this, out List<GrappleLink> links) || links == null || links.Count == 0 || links[0] == null)
             return null;
+        GrappleLink link = links[0];
         CharacterController other = link.Controller == this ? link.Defender : link.Controller;
         return other != null ? other : null;
     }
@@ -11227,16 +11493,21 @@ public class CharacterController : MonoBehaviour
         isPinned = false;
         opponentPinned = false;
 
-        if (!TryGetGrappleLink(this, out GrappleLink link))
-            return false;
-
-        opponent = link.GetOpponent(this);
-        if (opponent == null || opponent.Stats == null || opponent.Stats.IsDead)
+        // A primary link whose opponent is gone ends here; the next link (others joined the grapple, PHB p.157) is then read,
+        // so a creature still grappled by a joiner is not read as free (combat basics step 20 review).
+        GrappleLink link = null;
+        int guard = 16;
+        while (guard-- > 0 && TryGetGrappleLink(this, out link))
         {
+            opponent = link.GetOpponent(this);
+            if (opponent != null && opponent.Stats != null && !opponent.Stats.IsDead)
+                break;
             EndGrappleLink(link, "opponent unavailable");
             opponent = null;
-            return false;
+            link = null;
         }
+        if (link == null)
+            return false;
 
         // MM p.310: a creature that holds with one body part after Improved Grab is not considered grappled; it acts
         // normally (TryGetImprovedGrabHold describes its hold). The held creature is grappled by it as usual.
@@ -11247,9 +11518,34 @@ public class CharacterController : MonoBehaviour
         }
 
         isController = link.Controller == this;
-        isPinned = link.PinnedCharacter == this;
+        // The pin may be in another link once others joined the grapple (PHB p.157).
+        isPinned = link.PinnedCharacter == this || TryGetLinkWherePinned(this, out _);
         opponentPinned = link.PinnedCharacter == opponent;
         return true;
+    }
+
+    /// <summary>The creature that maintains the pin on this one, from its links, or null.</summary>
+    private CharacterController GetPinMaintainerFromLinks()
+        => TryGetLinkWherePinned(this, out GrappleLink link) && link.PinMaintainer != null ? link.PinMaintainer : null;
+
+    /// <summary>
+    /// The creatures whose checks an escape must beat: the pinner alone for a pin (PHB p.157), else every creature grappling
+    /// this one, primary first (PHB p.157, Multiple Grapplers: the check "has to beat all their check results"); in a grapple
+    /// of two that is the one opponent, as before joining existed.
+    /// </summary>
+    private List<CharacterController> EscapeOpponents(CharacterController primaryOpponent, bool isPinned)
+    {
+        if (isPinned)
+        {
+            CharacterController pinner = GetPinMaintainerFromLinks();
+            bool pinnerLive = pinner != null && pinner.Stats != null && !pinner.Stats.IsDead;
+            return new List<CharacterController> { pinnerLive ? pinner : primaryOpponent };
+        }
+
+        List<CharacterController> opponents = GetDirectGrappleOpponents();
+        if (opponents.Count == 0 && primaryOpponent != null)
+            opponents.Add(primaryOpponent);
+        return opponents;
     }
 
     public bool IsInActiveGrapple()
@@ -11704,7 +12000,7 @@ public class CharacterController : MonoBehaviour
             return false;
         }
 
-        if (!TryGetGrappleLink(this, out GrappleLink link) || link == null)
+        if (!TryGetGrappleLinkBetween(this, _pinnedOpponent, out GrappleLink link) || link == null)
         {
             ReleasePinningState();
             return false;
@@ -11749,7 +12045,7 @@ public class CharacterController : MonoBehaviour
         if (!IsPinningOpponent())
             return false;
 
-        if (!TryGetGrappleLink(this, out GrappleLink link) || link == null)
+        if (!TryGetLinkWherePinning(this, out GrappleLink link) || link == null)
             return false;
 
         return link.PinRoundEndsAtMaintainerTurnStart > 0 && _turnsStartedCount >= link.PinRoundEndsAtMaintainerTurnStart;
@@ -11788,33 +12084,14 @@ public class CharacterController : MonoBehaviour
         }
     }
 
+    /// <summary>
+    /// Every other living creature of this creature's grapple (<see cref="GetGrappleGroupMembers"/>: one opponent in a
+    /// grapple of two, more when others joined it, PHB p.157). The grapple Move reads it: all of them are moved, and every
+    /// other individual check must be beaten (PHB p.156).
+    /// </summary>
     public bool TryGetActiveGrappleOpponents(out List<CharacterController> opponents)
     {
-        opponents = new List<CharacterController>();
-
-        if (!TryGetGrappleLink(this, out GrappleLink link))
-            return false;
-
-        CharacterController controller = link.Controller;
-        CharacterController defender = link.Defender;
-
-        if (controller != null
-            && controller != this
-            && controller.Stats != null
-            && !controller.Stats.IsDead)
-        {
-            opponents.Add(controller);
-        }
-
-        if (defender != null
-            && defender != this
-            && defender.Stats != null
-            && !defender.Stats.IsDead
-            && !opponents.Contains(defender))
-        {
-            opponents.Add(defender);
-        }
-
+        opponents = TryGetGrappleLink(this, out _) ? GetGrappleGroupMembers() : new List<CharacterController>();
         return opponents.Count > 0;
     }
 
@@ -12597,7 +12874,7 @@ public class CharacterController : MonoBehaviour
     /// </summary>
     public bool EscapePinKeepingGrapple()
     {
-        if (!IsPinned() || !TryGetGrappleLink(this, out GrappleLink link) || link == null || link.PinnedCharacter != this)
+        if (!IsPinned() || !TryGetLinkWherePinned(this, out GrappleLink link) || link == null)
             return false;
 
         ClearPinnedState(link);
@@ -12607,7 +12884,7 @@ public class CharacterController : MonoBehaviour
     /// <summary>Ends a pin whose round is up (CMB-120) and returns the log line; empty when nothing was pinned.</summary>
     private string LetDuePinLapse()
     {
-        if (!TryGetGrappleLink(this, out GrappleLink link) || link == null || link.PinnedCharacter == null)
+        if (!TryGetLinkWherePinning(this, out GrappleLink link) || link == null || link.PinnedCharacter == null)
             return string.Empty;
 
         CharacterController pinned = link.PinnedCharacter;
@@ -12701,7 +12978,8 @@ public class CharacterController : MonoBehaviour
         if (opponent.Stats.IsDead)
         {
             opponent.OnDeath();
-            ReleaseGrappleState("opponent killed in grapple");
+            // Only the link with the dead creature ends; others that joined this grapple stay in it (PHB p.157).
+            EndGrappleLinkWith(opponent, "opponent killed in grapple");
         }
 
         return roll;
@@ -12852,19 +13130,35 @@ public class CharacterController : MonoBehaviour
                 // grapple check result" as the DC); ties go to the higher modifier, then a reroll (PHB p.64). Until the batch 12
                 // step 19 review it rolled against a fixed DC of 20 + the grapple modifier. The grappler's choice not to oppose
                 // (D10) is asked before this, by GameManager.ResolveGrappleEscapeThroughOpposition.
+                // Escaping the grapple must beat every opponent grappling this creature (PHB p.157, Multiple Grapplers;
+                // combat basics step 20); escaping a pin is opposed by the pinner alone.
+                List<CharacterController> eaOpponents = EscapeOpponents(opponent, isPinned);
                 int roll = DiceService.D20("Escape Artist check");
                 int bonus = Stats.GetSkillBonus("Escape Artist");
                 int total = roll + bonus;
-                GrappleCheckResult eaOppCheck = opponent.RollGrappleCheck(context: GrappleCheckContext.ResistGrapple);
-                int dc = eaOppCheck.Total;
-                bool success = DoesAttackerWinOpposedCheck(total, bonus, eaOppCheck.Total, eaOppCheck.Total - eaOppCheck.BaseRoll);
+                bool success = true;
+                GrappleCheckResult eaOppCheck = null;
+                var eaLines = new List<string> { BuildD20Formula($"{Stats.CharacterName} Escape Artist", roll, bonus, total) };
+                var eaResults = new List<string>();
+                foreach (CharacterController eaOpponent in eaOpponents)
+                {
+                    GrappleCheckResult check = eaOpponent.RollGrappleCheck(context: GrappleCheckContext.ResistGrapple);
+                    bool beat = DoesAttackerWinOpposedCheck(total, bonus, check.Total, check.Total - check.BaseRoll);
+                    success &= beat;
+                    if (eaOppCheck == null || check.Total > eaOppCheck.Total)
+                        eaOppCheck = check;
+                    eaLines.Add(check.GetBreakdown());
+                    eaResults.Add(BuildOpposedResultLine(Stats.CharacterName, total, eaOpponent.Stats.CharacterName, check.Total, beat));
+                }
+                int dc = eaOppCheck != null ? eaOppCheck.Total : 0;
+                CharacterController eaFirst = eaOpponents.Count > 0 ? eaOpponents[0] : opponent;
 
                 bool escapedPinOnly = false;
                 if (success)
                 {
                     if (isPinned)
                     {
-                        if (TryGetGrappleLink(this, out GrappleLink link))
+                        if (TryGetLinkWherePinned(this, out GrappleLink link))
                         {
                             ClearPinnedState(link);
                             escapedPinOnly = true;
@@ -12876,19 +13170,16 @@ public class CharacterController : MonoBehaviour
                     }
                 }
 
+                string eaNames = string.Join(" and ", eaOpponents.ConvertAll(o => o.Stats.CharacterName));
                 string outcome = success
                     ? (escapedPinOnly
-                        ? $"{Stats.CharacterName} slips out of the pin by {opponent.Stats.CharacterName}. The grapple continues."
-                        : $"{Stats.CharacterName} slips free of {opponent.Stats.CharacterName}'s hold!")
+                        ? $"{Stats.CharacterName} slips out of the pin by {eaFirst.Stats.CharacterName}. The grapple continues."
+                        : $"{Stats.CharacterName} slips free of {eaNames}'s hold!")
                     : $"{Stats.CharacterName} fails to slip free.";
 
-                string log = string.Join("\n\n", new[]
-                {
-                    $"{Stats.CharacterName} attempts Escape Artist against {opponent.Stats.CharacterName}",
-                    BuildD20Formula($"{Stats.CharacterName} Escape Artist", roll, bonus, total),
-                    eaOppCheck.GetBreakdown(),
-                    BuildOpposedResultLine(Stats.CharacterName, total, opponent.Stats.CharacterName, eaOppCheck.Total, success) + "\n" + outcome
-                });
+                eaLines.Insert(0, $"{Stats.CharacterName} attempts Escape Artist against {eaNames}");
+                eaLines.Add(string.Join("\n", eaResults) + "\n" + outcome);
+                string log = string.Join("\n\n", eaLines);
 
                 return new SpecialAttackResult
                 {
@@ -12896,7 +13187,7 @@ public class CharacterController : MonoBehaviour
                     Success = success,
                     CheckRoll = roll,
                     CheckTotal = total,
-                    OpposedRoll = eaOppCheck.BaseRoll,
+                    OpposedRoll = eaOppCheck != null ? eaOppCheck.BaseRoll : 0,
                     OpposedTotal = dc,
                     Log = log
                 };
@@ -12913,17 +13204,32 @@ public class CharacterController : MonoBehaviour
                     };
                 }
 
+                // One check, which must beat each grappling opponent's (PHB p.157, Multiple Grapplers; combat basics step
+                // 20); a pin is escaped against the pinner alone.
+                List<CharacterController> escapeOpponents = EscapeOpponents(opponent, isPinned);
                 GrappleCheckResult myCheck = RollGrappleCheck(iterativeAttackBonusOverride,
                     context: isPinned ? GrappleCheckContext.EscapePin : GrappleCheckContext.EscapeGrapple);
-                GrappleCheckResult oppCheck = opponent.RollGrappleCheck(context: GrappleCheckContext.ResistGrapple);
+                bool success = true;
+                GrappleCheckResult oppCheck = null;
+                var escapeLines = new List<string> { $"{Stats.CharacterName} attempts to escape from grapple", myCheck.GetBreakdown() };
+                var escapeResults = new List<string>();
+                foreach (CharacterController escapeOpponent in escapeOpponents)
+                {
+                    GrappleCheckResult check = escapeOpponent.RollGrappleCheck(context: GrappleCheckContext.ResistGrapple);
+                    bool beat = DoesAttackerWinGrappleCheck(myCheck, check);
+                    success &= beat;
+                    if (oppCheck == null || check.Total > oppCheck.Total)
+                        oppCheck = check;
+                    escapeLines.Add(check.GetBreakdown());
+                    escapeResults.Add(BuildOpposedResultLine(Stats.CharacterName, myCheck.Total, escapeOpponent.Stats.CharacterName, check.Total, beat));
+                }
 
-                bool success = DoesAttackerWinGrappleCheck(myCheck, oppCheck);
                 bool escapedPinOnly = false;
                 if (success)
                 {
                     if (isPinned)
                     {
-                        if (TryGetGrappleLink(this, out GrappleLink link))
+                        if (TryGetLinkWherePinned(this, out GrappleLink link))
                         {
                             ClearPinnedState(link);
                             escapedPinOnly = true;
@@ -12941,13 +13247,8 @@ public class CharacterController : MonoBehaviour
                         : $"{Stats.CharacterName} escapes from grapple!")
                     : $"{Stats.CharacterName} fails to escape.";
 
-                string log = string.Join("\n\n", new[]
-                {
-                    $"{Stats.CharacterName} attempts to escape from grapple",
-                    myCheck.GetBreakdown(),
-                    oppCheck.GetBreakdown(),
-                    BuildOpposedResultLine(Stats.CharacterName, myCheck.Total, opponent.Stats.CharacterName, oppCheck.Total, success) + "\n" + outcome
-                });
+                escapeLines.Add(string.Join("\n", escapeResults) + "\n" + outcome);
+                string log = string.Join("\n\n", escapeLines);
 
                 return new SpecialAttackResult
                 {
@@ -12955,8 +13256,8 @@ public class CharacterController : MonoBehaviour
                     Success = success,
                     CheckRoll = myCheck.BaseRoll,
                     CheckTotal = myCheck.Total,
-                    OpposedRoll = oppCheck.BaseRoll,
-                    OpposedTotal = oppCheck.Total,
+                    OpposedRoll = oppCheck != null ? oppCheck.BaseRoll : 0,
+                    OpposedTotal = oppCheck != null ? oppCheck.Total : 0,
                     Log = log
                 };
             }
@@ -13100,7 +13401,7 @@ public class CharacterController : MonoBehaviour
                 // A renewal is a new pin attempt: the 1-round pin is over, so it ends before the checks and the
                 // defender does not resist with the Pinned condition's modifiers (PHB p.156-157). A failed renewal
                 // therefore leaves the pin ended and the grapple in place (owner decision 2026-10-07, CMB-120).
-                bool hasLink = TryGetGrappleLink(this, out GrappleLink link);
+                bool hasLink = TryGetGrappleLinkBetween(this, opponent, out GrappleLink link);
                 if (isRenewal && hasLink)
                     ClearPinnedState(link);
 
@@ -13275,8 +13576,9 @@ public class CharacterController : MonoBehaviour
                     ? opponent.Stats.CharacterName
                     : "opponent";
 
-                // PHB p.157: releasing a pin (a free action) ends the grapple for both creatures (CMB-089).
-                ReleaseGrappleState("pinned opponent released");
+                // PHB p.157: releasing a pin (a free action) ends the grapple for both creatures (CMB-089): only the link
+                // between them, so creatures that joined either one stay in their own links (combat basics step 20).
+                EndGrappleLinkWith(opponent, "pinned opponent released");
 
                 return new SpecialAttackResult
                 {
@@ -14251,7 +14553,10 @@ public class CharacterController : MonoBehaviour
 
     public void ProcessPinnedDurationAtTurnEnd()
     {
-        if (!TryGetGrappleLink(this, out GrappleLink link) || link == null || link.PinnedCharacter == null)
+        // The pin this creature maintains, else the one on it (once others joined, it need not be in the primary link).
+        if (!TryGetLinkWherePinning(this, out GrappleLink link) && !TryGetLinkWherePinned(this, out link))
+            return;
+        if (link == null || link.PinnedCharacter == null)
             return;
 
         if (link.PinMaintainer == null || link.PinMaintainer.Stats == null || link.PinMaintainer.Stats.IsDead)
@@ -15600,59 +15905,28 @@ public class CharacterController : MonoBehaviour
             };
         }
 
-        if (Stats.IsSwarm)
-        {
-            return new SpecialAttackResult
-            {
-                ManeuverName = "Grapple",
-                Success = false,
-                Log = $"{Stats.CharacterName} cannot initiate grapples while in swarm form."
-            };
-        }
-
-        if (target.Stats.IsSwarm)
-        {
-            return new SpecialAttackResult
-            {
-                ManeuverName = "Grapple",
-                Success = false,
-                Log = $"{target.Stats.CharacterName} is a swarm and cannot be grappled."
-            };
-        }
-
         if (IsBlockedBySummonedContactBarrier(target, out _))
             return BuildSummonedContactBarrierResult(target, "Grapple");
 
-        if (!CanUseStandardGrapple())
+        // Who may start or join a grapple (GrappleEntryRules, combat basics step 20): the maneuver core asks the same rule
+        // before it spends the attack, so a refusal here spends nothing on that path (CMB-121).
+        string refusal = GrappleEntryRules.StartRefusal(this, target);
+        if (refusal != null)
         {
             return new SpecialAttackResult
             {
                 ManeuverName = "Grapple",
                 Success = false,
-                Log = $"{Stats.CharacterName} cannot initiate a standard grapple right now."
+                AttackerActionConsumed = false,
+                Log = refusal
             };
         }
 
-        // One grapple link per creature: a holder with one body part (not IsGrappling, MM p.310) counts too (CMB-163).
-        if (IsInAnyGrappleLink(out CharacterController currentOpponent))
-        {
-            return new SpecialAttackResult
-            {
-                ManeuverName = "Grapple",
-                Success = false,
-                Log = $"{Stats.CharacterName} is already in a grapple with {currentOpponent.Stats.CharacterName}."
-            };
-        }
-
-        if (target.IsInAnyGrappleLink(out CharacterController targetOpponent))
-        {
-            return new SpecialAttackResult
-            {
-                ManeuverName = "Grapple",
-                Success = false,
-                Log = $"{target.Stats.CharacterName} is already in a grapple with {targetOpponent.Stats.CharacterName}."
-            };
-        }
+        // Joining a grapple (PHB p.157): the grab succeeds automatically (and the target took no attack of opportunity,
+        // ThreatSystem.GetManeuverAoOProvokers); the opposed check remains.
+        if (GrappleEntryRules.IsJoin(target))
+            return ResolveGrappleHold(target, iterativeAttackBonusOverride, attackBab: iterativeAttackBonusOverride ?? Stats.BaseAttackBonus,
+                joining: true, touchLog: $"Grab: {target.Stats.CharacterName} is already grappling {NameOfGrappleOpponents(target)}, so the grab succeeds automatically and provokes no attack of opportunity from it (PHB p.157, Joining a Grapple).");
 
         int touchRoll = DiceService.D20("Touch attack");
         GameManager.Instance?.RecordMeleeAttackRoll(this, target); // "actually being attacked" (PHB p.140; ShootingIntoMeleeRules)
@@ -15725,6 +15999,27 @@ public class CharacterController : MonoBehaviour
             };
         }
 
+        return ResolveGrappleHold(target, iterativeAttackBonusOverride, attackBab, joining: false,
+            touchLog: touchBuilder.ToString().TrimEnd() + "\nResult: Hit!");
+    }
+
+    /// <summary>The names of the creatures <paramref name="target"/> grapples, for the join log.</summary>
+    private static string NameOfGrappleOpponents(CharacterController target)
+    {
+        List<CharacterController> opponents = target != null ? target.GetDirectGrappleOpponents() : new List<CharacterController>();
+        return opponents.Count > 0 ? string.Join(" and ", opponents.ConvertAll(o => o.Stats.CharacterName)) : "another creature";
+    }
+
+    /// <summary>
+    /// PHB p.156 steps 3 and 4 of a standard grapple, or a join (PHB p.157), after the grab: the opposed check (a join's against
+    /// the target, the opponent the joiner picks; delegated RAW reading 2026-12-20); on a win the creatures are grappling and
+    /// the target takes unarmed strike damage (step 3, CMB-260), then the attacker moves into the target's space, provoking
+    /// from the other threatening opponents, or lets go at once when it cannot move in (step 4, CMB-294;
+    /// <see cref="CompleteGrappleEntryMove"/>).
+    /// </summary>
+    private SpecialAttackResult ResolveGrappleHold(CharacterController target, int? iterativeAttackBonusOverride, int attackBab, bool joining,
+        string touchLog)
+    {
         // The step's BAB enters the opposed grapple check too: for an iterative step that is RAW (PHB
         // p.156, multiple grapples at successively lower BAB). A grapple that replaces a secondary natural
         // attack takes the -5 (or -2 with Multiattack) on the touch attack only: it is a penalty on the
@@ -15738,42 +16033,233 @@ public class CharacterController : MonoBehaviour
         // categories larger.
         bool targetTooLarge = GrappleHoldFailsBySize(target);
         bool success = !targetTooLarge && DoesAttackerWinGrappleCheck(attackerCheck, defenderCheck);
-        string grapplePositioningLog = string.Empty;
-        if (success)
-            grapplePositioningLog = EstablishGrappleWith(target);
 
         string resultLine = targetTooLarge
             ? $"Result: {target.Stats.CharacterName} is two or more size categories larger; the hold automatically fails."
             : BuildOpposedResultLine(Stats.CharacterName, attackerCheck.Total, target.Stats.CharacterName, defenderCheck.Total, success);
-        string outcomeLine = success
-            ? $"{Stats.CharacterName} successfully grapples {target.Stats.CharacterName}!"
-            : "Grapple attempt failed";
 
-        if (success)
-            outcomeLine += " Both are GRAPPLED. While grappled: no threatened squares, no attacks of opportunity, no normal movement (only Move grapple action at half speed after winning opposed check).";
-
-        if (success && !string.IsNullOrEmpty(grapplePositioningLog))
-            outcomeLine += $" {grapplePositioningLog}";
-
-        string successLog = string.Join("\n\n", new[]
-        {
-            $"{Stats.CharacterName} attempts to grapple {target.Stats.CharacterName}",
-            touchBuilder.ToString().TrimEnd() + "\nResult: Hit!",
-            attackerCheck.GetBreakdown(),
-            defenderCheck.GetBreakdown(),
-            resultLine + "\n" + outcomeLine
-        });
-
-        return new SpecialAttackResult
+        var result = new SpecialAttackResult
         {
             ManeuverName = "Grapple",
             Success = success,
             CheckRoll = attackerCheck.BaseRoll,
             CheckTotal = attackerCheck.Total,
             OpposedRoll = defenderCheck.BaseRoll,
-            OpposedTotal = defenderCheck.Total,
-            Log = successLog
+            OpposedTotal = defenderCheck.Total
         };
+
+        var sections = new List<string>
+        {
+            joining
+                ? $"{Stats.CharacterName} attempts to join the grapple on {target.Stats.CharacterName}"
+                : $"{Stats.CharacterName} attempts to grapple {target.Stats.CharacterName}",
+            touchLog,
+            attackerCheck.GetBreakdown(),
+            defenderCheck.GetBreakdown()
+        };
+
+        if (!success)
+        {
+            sections.Add(resultLine + "\nGrapple attempt failed");
+            result.Log = string.Join("\n\n", sections);
+            return result;
+        }
+
+        RegisterWonGrappleHold(target, joining);
+        string outcomeLine = joining
+            ? $"{Stats.CharacterName} joins the grapple on {target.Stats.CharacterName}! Both are GRAPPLED."
+            : $"{Stats.CharacterName} successfully grapples {target.Stats.CharacterName}! Both are GRAPPLED.";
+        outcomeLine += " While grappled: no threatened squares, no attacks of opportunity, no normal movement (only Move grapple action at half speed after winning opposed check).";
+        int outcomeIndex = sections.Count;
+        sections.Add(resultLine + "\n" + outcomeLine);
+
+        // Step 3: the won hold deals unarmed strike damage (PHB p.156; CMB-260), in the unarmed strike's own mode: nonlethal
+        // for a plain unarmed strike (lethal would have cost -4 on the check already rolled); a creature that may switch with
+        // no penalty (a monk, PHB p.156; Improved Unarmed Strike, PHB p.96; a gauntlet, PHB p.118) deals the mode it selected,
+        // lethal by default (GetGrappleDamageModeRule; delegated RAW reading 2026-12-20, narrowed in the step's review).
+        GrappleDamageModeRule damageRule = GetGrappleDamageModeRule();
+        bool freeModeSwitch = damageRule.LethalPenalty == 0 && damageRule.NonlethalPenalty == 0;
+        bool nonlethal = freeModeSwitch && _attackDamageModeManuallySetThisRound
+            ? CurrentAttackDamageMode == AttackDamageMode.Nonlethal
+            : damageRule.DefaultMode == AttackDamageMode.Nonlethal;
+        int hpBefore = target.Stats.CurrentHP;
+        GrappleCheckDamageRoll hold = RollAndApplyGrappleCheckDamage(target, null, nonlethal);
+        result.DamageDealt = hold.Final;
+        result.TargetKilled = target.Stats.IsDead;
+        sections.Add($"Hold damage (unarmed strike, PHB p.156): {hold.DiceCount}d{hold.DiceSides} + [{hold.Bonus.Describe()}] = {hold.Raw} {(nonlethal ? "nonlethal" : "lethal")} "
+            + $"({target.Stats.CharacterName} takes {hold.Final}) [Rolls: {string.Join(", ", hold.Rolls)}]. HP: {hpBefore} -> {target.Stats.CurrentHP}");
+
+        // Step 4: into the target's space (PHB p.156; CMB-294).
+        if (!target.Stats.IsDead)
+        {
+            string moveLog = CompleteGrappleEntryMove(target);
+            if (!string.IsNullOrEmpty(moveLog))
+                sections.Add(moveLog);
+
+            // It let go (no room, a target aloft it cannot rise to, or dropped on the way): the result says so and is no
+            // grapple (combat basics step 20 review).
+            if (!TryGetGrappleLinkBetween(this, target, out _))
+            {
+                result.Success = false;
+                sections[outcomeIndex] = resultLine + "\n" + $"{Stats.CharacterName} wins the hold on {target.Stats.CharacterName} but lets go; the grapple ends.";
+            }
+        }
+
+        result.Log = string.Join("\n\n", sections);
+        return result;
+    }
+
+    /// <summary>
+    /// PHB p.156 step 4 of a won hold (combat basics step 20, CMB-294): the attacker moves into the target's space, a free
+    /// move that provokes from the threatening opponents other than the target (GameManager.ResolveGrappleEntryMoveAoOs),
+    /// or, when it cannot move into that space, lets go at once (the grapple ends; it must start again at step 1). The space
+    /// (<see cref="FindGrappleEntryDestinations"/>) is at the target's height; a creature that cannot fly cannot rise to a
+    /// target aloft. Returns the log line.
+    /// </summary>
+    private string CompleteGrappleEntryMove(CharacterController target)
+    {
+        if (!TryPlanGrappleEntry(target, out Vector2Int plannedDestination, out bool alreadyThere, out string noSpaceReason))
+        {
+            EndGrappleLinkWith(target, "cannot move into the target's space");
+            return $"{Stats.CharacterName} cannot move into {target.Stats.CharacterName}'s space ({noSpaceReason}) and lets go at once; the grapple ends (PHB p.156).";
+        }
+
+        if (alreadyThere)
+        {
+            StartGrappleEntryDisplay(target);
+            return $"{Stats.CharacterName} is already in {target.Stats.CharacterName}'s space.";
+        }
+
+        string aooLog = GameManager.Instance != null
+            ? GameManager.Instance.ResolveGrappleEntryMoveAoOs(this, target, plannedDestination)
+            : string.Empty;
+
+        string prefix = string.IsNullOrEmpty(aooLog) ? string.Empty : aooLog + "\n";
+        if (Stats == null || Stats.IsDead || IsDead || IsUnconscious || !TryGetGrappleLinkBetween(this, target, out _))
+        {
+            EndGrappleLinkWith(target, "grappler stopped while moving in");
+            return prefix + $"{(Stats != null ? Stats.CharacterName : name)} does not reach {target.Stats.CharacterName}'s space; the grapple ends.";
+        }
+
+        // A space may have filled during the attacks of opportunity: the first one still open. The placement is tested at the
+        // target's height, and the elevation changes only when it succeeds (TrySetGrapplePosition's bottomFeet).
+        List<CharacterController> sharers = GrappleSpaceSharers(target);
+        foreach (Vector2Int destination in FindGrappleEntryDestinations(target, sharers, out _))
+        {
+            if (TrySetGrapplePosition(destination, sharers, bottomFeet: target.ElevationFeet))
+            {
+                StartGrappleEntryDisplay(target);
+                return prefix + $"{Stats.CharacterName} moves into {target.Stats.CharacterName}'s space at ({destination.x}, {destination.y}).";
+            }
+        }
+
+        EndGrappleLinkWith(target, "cannot move into the target's space");
+        return prefix + $"{Stats.CharacterName} cannot move into {target.Stats.CharacterName}'s space and lets go at once; the grapple ends (PHB p.156).";
+    }
+
+    /// <summary>
+    /// The alternating token display of a new grapple (presentation only, as <see cref="EstablishGrappleLink"/> starts it):
+    /// this creature and <paramref name="target"/> when they are each other's primary opponent. A joiner is not the target's
+    /// primary opponent, so the target's first pair keeps alternating and the joiner's token stays shown (CMB-325).
+    /// </summary>
+    private void StartGrappleEntryDisplay(CharacterController target)
+    {
+        if (target == null || !isActiveAndEnabled)
+            return;
+        if (PeekGrappleOpponent() == target && target.PeekGrappleOpponent() == this)
+            StartGrappleAlternatingDisplay(this, target);
+    }
+
+    /// <summary>
+    /// Where a won grapple hold on <paramref name="target"/> would move this creature (PHB p.156 step 4; combat basics step
+    /// 20): false, with the reason, when it cannot move into the target's space (no room for its space there, or the target
+    /// is aloft and it cannot fly), and it would let go at once; else the base square it takes, which is its own when it is
+    /// already in the target's space at the target's height (<paramref name="alreadyThere"/>: no move, no attack of
+    /// opportunity). Pure: shared by the resolver (<see cref="CompleteGrappleEntryMove"/>), the attack-of-opportunity rule
+    /// (ThreatSystem.GetGrappleEntryMoveAoOProvokers) and the AI (AiManeuverChooser.Propose drops a grapple it could not
+    /// keep; ManeuverOdds prices the entry move's attacks of opportunity).
+    /// </summary>
+    public bool TryPlanGrappleEntry(CharacterController target, out Vector2Int destination, out bool alreadyThere, out string reason)
+    {
+        destination = GridPosition;
+        alreadyThere = false;
+        List<Vector2Int> destinations = FindGrappleEntryDestinations(target, target != null ? GrappleSpaceSharers(target) : null, out reason);
+        if (destinations.Count == 0)
+            return false;
+
+        alreadyThere = ElevationFeet == target.ElevationFeet && destinations.Contains(GridPosition);
+        destination = alreadyThere ? GridPosition : destinations[0];
+        return true;
+    }
+
+    /// <summary>The creatures the entering grappler may share squares with: the target and every other member of its grapple.</summary>
+    private List<CharacterController> GrappleSpaceSharers(CharacterController target)
+    {
+        var sharers = new List<CharacterController> { target };
+        foreach (CharacterController member in target.GetGrappleGroupMembers())
+            if (member != this && !sharers.Contains(member))
+                sharers.Add(member);
+        return sharers;
+    }
+
+    /// <summary>
+    /// The base squares that put this creature in <paramref name="target"/>'s space (delegated RAW reading 2026-12-20, PHB
+    /// p.156 "move into the target's space"): a creature no larger than the target fits its whole space inside the target's;
+    /// a larger one covers the target's whole space with its own. The old placement first (the target's base, or the target's
+    /// square nearest the mover), then the rest by distance. Only squares where it can stand, sharing squares with the
+    /// grapple's members only (<paramref name="sharers"/>), at the target's height: a creature that cannot fly cannot rise
+    /// to a target aloft (batch 16's elevation). Empty, with the reason, when there is none.
+    /// </summary>
+    private List<Vector2Int> FindGrappleEntryDestinations(CharacterController target, List<CharacterController> sharers, out string reason)
+    {
+        reason = string.Empty;
+        var result = new List<Vector2Int>();
+        if (target == null)
+        {
+            reason = "no target";
+            return result;
+        }
+
+        if (target.ElevationFeet > ElevationFeet && !AerialMovementRules.CanFly(Stats))
+        {
+            reason = $"{target.Stats.CharacterName} is {target.ElevationFeet} ft. up and {Stats.CharacterName} cannot fly";
+            return result;
+        }
+
+        int moverSize = Mathf.Max(1, GetVisualSquaresOccupied());
+        int targetSize = Mathf.Max(1, target.GetVisualSquaresOccupied());
+        Vector2Int tb = target.GridPosition;
+        var candidates = new List<Vector2Int>();
+        int lo = moverSize <= targetSize ? 0 : targetSize - moverSize;
+        int hi = moverSize <= targetSize ? targetSize - moverSize : 0;
+        for (int dx = lo; dx <= hi; dx++)
+            for (int dy = lo; dy <= hi; dy++)
+                candidates.Add(new Vector2Int(tb.x + dx, tb.y + dy));
+
+        Vector2Int legacy = FindBestGrapplePosition(this, target);
+        Vector2Int from = GridPosition;
+        candidates.Sort((a, b) =>
+        {
+            int la = a == legacy ? 0 : 1, lb = b == legacy ? 0 : 1;
+            if (la != lb) return la.CompareTo(lb);
+            int da = SquareGridUtils.GetChebyshevDistance(a, from);
+            int db = SquareGridUtils.GetChebyshevDistance(b, from);
+            if (da != db) return da.CompareTo(db);
+            return a.x != b.x ? a.x.CompareTo(b.x) : a.y.CompareTo(b.y);
+        });
+
+        SquareGrid grid = CurrentGrid;
+        foreach (Vector2Int candidate in candidates)
+        {
+            bool fits = grid == null || grid.CanPlaceCreature(candidate, moverSize, this, ignoreOtherOccupants: false,
+                additionalIgnoredOccupants: sharers, bottomFeet: target.ElevationFeet);
+            if (fits)
+                result.Add(candidate);
+        }
+
+        if (result.Count == 0)
+            reason = "no room there for its space";
+        return result;
     }
 
     /// <summary>

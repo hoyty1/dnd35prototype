@@ -64,6 +64,14 @@ public partial class GameManager
         if (type == SpecialAttackType.Trip && !attacker.CanTrip(target, out string tripReason))
             return Legality.Refused(tripReason);
 
+        // Who may start or join a grapple (PHB p.156-157; combat basics step 20, CMB-121): refused before the attack is spent.
+        if (type == SpecialAttackType.Grapple)
+        {
+            string grappleRefusal = GrappleEntryRules.StartRefusal(attacker, target);
+            if (grappleRefusal != null)
+                return Legality.Refused(grappleRefusal);
+        }
+
         if (IsDirectAttackManeuverForGate(type))
         {
             Legality gate = AttackLegality.CanDirectlyAttack(attacker, target, DirectAttackKind.Maneuver, req.Intent);

@@ -243,9 +243,24 @@ namespace DND35.AI
         /// weapon and CharacterController.CanTrip, PHB p.158; a disarm a disarmable weapon; a grapple the Role's
         /// ShouldInitiateGrapple; a sunder a sunderable item, an attack that may sunder and lethal damage, PHB p.158, p.165),
         /// or, with no profile, GameManager.ChooseNPCFallbackManeuver (trip, else disarm at STR mod 3+, else grapple at STR
-        /// mod 4+ without Improved Grab; AI-025: the one no-profile chooser). Null when nothing is proposed.
+        /// mod 4+ without Improved Grab; AI-025: the one no-profile chooser). Null when nothing is proposed. A grapple the rules
+        /// would refuse (GrappleEntryRules.StartRefusal: the attacker already grappling, a grapple with an Improved Grab hold with
+        /// one body part in it, a target already grappled by as many as can grapple it) is never proposed (combat basics step 20,
+        /// CMB-121: the soak showed refused grapples every round); joining a grapple in progress is. Nor is a grapple the
+        /// creature could not keep: a won hold it would let go at once because it cannot move into the target's space (no
+        /// room there, or a target aloft and it cannot fly; CharacterController.TryPlanGrappleEntry, PHB p.156 step 4), which
+        /// would repeat a grab and a let-go every attack (combat basics step 20 review). A PC may still choose either.
         /// </summary>
         public static SpecialAttackType? Propose(GameManager gm, CharacterController npc, CharacterController target, AIProfile profile)
+        {
+            SpecialAttackType? proposal = ProposeCore(gm, npc, target, profile);
+            if (proposal == SpecialAttackType.Grapple
+                && (GrappleEntryRules.StartRefusal(npc, target) != null || !npc.TryPlanGrappleEntry(target, out _, out _, out _)))
+                return null;
+            return proposal;
+        }
+
+        private static SpecialAttackType? ProposeCore(GameManager gm, CharacterController npc, CharacterController target, AIProfile profile)
         {
             if (npc == null || target == null || npc.Stats == null || target.Stats == null)
                 return null;

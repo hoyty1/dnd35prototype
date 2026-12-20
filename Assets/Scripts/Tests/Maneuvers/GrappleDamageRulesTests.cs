@@ -177,6 +177,11 @@ public static class GrappleDamageRulesTests
         TestDefenderImprovedDisarmGivesNoBonus();
         TestImprovedDisarmDeniesCounterDisarm();
         TestGrappleHoldFailsAgainstMuchLargerTarget();
+        TestWonHoldDealsUnarmedStrikeDamage();
+        TestGrappleEntryLetsGoWhenItCannotMoveIn();
+        TestJoinGrappleAutomaticGrabAndUnitCap();
+        TestWonHoldDamageModeFollowsFreeChoice();
+        TestGrappleEntryAoOsFollowMovementRule();
         Debug.Log($"========== RESULTS: {_passed} passed, {_failed} failed ==========");
     }
 
@@ -6962,6 +6967,265 @@ public static class GrappleDamageRulesTests
         Assert(!attacker.IsGrappling(), "No grapple is established against a much larger target");
 
         Cleanup(attacker, defender);
+    }
+
+    /// <summary>
+    /// Combat basics step 20 (CMB-260, PHB p.156 step 3): a won hold deals unarmed strike damage, in the unarmed strike's
+    /// own mode (nonlethal for a fighter without Improved Unarmed Strike), and the grappler moves into the target's square
+    /// (step 4, CMB-294).
+    /// </summary>
+    private static void TestWonHoldDealsUnarmedStrikeDamage()
+    {
+        var attacker = CreateTestCharacter("HoldDamageAttacker");
+        var defender = CreateWeakDefender("HoldDamageTarget");
+        try
+        {
+            defender.GridPosition = new Vector2Int(1, 0);
+            attacker.StartNewTurn();
+            int n = 0;
+            ScenarioHooks.RollFilter = (sides, ctx, natural) =>
+                ctx == "Touch attack" ? 20 : ctx == "Grapple check" ? (n++ % 2 == 0 ? 20 : 1) : ctx == "Grapple damage" ? 2 : natural;
+            int nonlethalBefore = defender.Stats.NonlethalDamage;
+            int hpBefore = defender.Stats.CurrentHP;
+            SpecialAttackResult r = attacker.ExecuteSpecialAttack(SpecialAttackType.Grapple, defender);
+            Assert(r != null && r.Success && r.Log != null && r.Log.Contains("Hold damage (unarmed strike")
+                && defender.Stats.NonlethalDamage > nonlethalBefore && defender.Stats.CurrentHP == hpBefore && r.DamageDealt > 0,
+                $"CMB-260: a won hold deals the unarmed strike's damage, nonlethal for a fighter (nonlethal {nonlethalBefore} -> {defender.Stats.NonlethalDamage}, hp {hpBefore} -> {defender.Stats.CurrentHP}, dealt {r?.DamageDealt})");
+            Assert(attacker.GridPosition == defender.GridPosition && attacker.IsGrapplingWith(defender) && defender.IsGrapplingWith(attacker),
+                $"CMB-294: the grappler moves into the target's square (attacker {attacker.GridPosition}, target {defender.GridPosition})");
+            FieldInfo blink = typeof(CharacterController).GetField("_grappleAlternateVisibilityCoroutine", BindingFlags.Instance | BindingFlags.NonPublic);
+            Assert(blink != null && blink.GetValue(attacker) != null,
+                "Step 20 review: a won grapple starts the two tokens' alternating display, as EstablishGrappleLink did (presentation)");
+        }
+        catch (System.Exception ex)
+        {
+            Assert(false, $"Hold damage test threw {ex.GetType().Name}: {ex.Message}");
+        }
+        finally
+        {
+            ScenarioHooks.RollFilter = null;
+            attacker.ReleaseGrappleState("test cleanup");
+            Cleanup(attacker, defender);
+        }
+    }
+
+    /// <summary>
+    /// Combat basics step 20 (CMB-294, PHB p.156 step 4): a grappler that cannot move into the target's space lets go at
+    /// once. Here the target is 10 ft. up and the grappler cannot fly (delegated RAW reading 2026-12-20).
+    /// </summary>
+    private static void TestGrappleEntryLetsGoWhenItCannotMoveIn()
+    {
+        var attacker = CreateTestCharacter("EntryLetsGoAttacker");
+        var defender = CreateWeakDefender("EntryLetsGoTarget");
+        try
+        {
+            defender.GridPosition = new Vector2Int(1, 0);
+            defender.SetElevation(10, "test: aloft");
+            attacker.StartNewTurn();
+            int n = 0;
+            ScenarioHooks.RollFilter = (sides, ctx, natural) =>
+                ctx == "Touch attack" ? 20 : ctx == "Grapple check" ? (n++ % 2 == 0 ? 20 : 1) : natural;
+            SpecialAttackResult r = attacker.ExecuteSpecialAttack(SpecialAttackType.Grapple, defender);
+            Assert(r != null && r.Log != null && r.Log.Contains("lets go at once") && r.Log.Contains("but lets go") && !r.Success
+                && attacker.ElevationFeet == 0 && !attacker.IsGrappling() && !defender.IsGrappling()
+                && !attacker.HasCondition(CombatConditionType.Grappled) && !defender.HasCondition(CombatConditionType.Grappled)
+                && attacker.GridPosition == Vector2Int.zero,
+                $"CMB-294: a grappler that cannot move into the target's space lets go at once (log: {(r?.Log ?? "null").Replace("\n", " | ")})");
+        }
+        catch (System.Exception ex)
+        {
+            Assert(false, $"Entry let-go test threw {ex.GetType().Name}: {ex.Message}");
+        }
+        finally
+        {
+            ScenarioHooks.RollFilter = null;
+            attacker.ReleaseGrappleState("test cleanup");
+            Cleanup(attacker, defender);
+        }
+    }
+
+    /// <summary>
+    /// Combat basics step 20 (CMB-121, PHB p.157 Joining a Grapple and Multiple Grapplers): a creature joining a grapple
+    /// makes no touch attack (the grab succeeds automatically) and still needs the opposed check; up to four Medium
+    /// grapplers grapple a Medium creature, a Small one counting half; a fifth is refused before anything is spent (the
+    /// maneuver core's legality check), and a creature already grappling is refused there too.
+    /// </summary>
+    private static void TestJoinGrappleAutomaticGrabAndUnitCap()
+    {
+        var first = CreateTestCharacter("JoinFirst");
+        var target = CreateWeakDefender("JoinTarget");
+        var joiner = CreateTestCharacter("JoinSecond");
+        var third = CreateTestCharacter("JoinThird");
+        var fourth = CreateTestCharacter("JoinFourth");
+        var small = CreateTestCharacter("JoinSmall");
+        try
+        {
+            first.SetTeam(CharacterTeam.Player);
+            joiner.SetTeam(CharacterTeam.Player);
+            third.SetTeam(CharacterTeam.Player);
+            fourth.SetTeam(CharacterTeam.Player);
+            small.SetTeam(CharacterTeam.Player);
+            target.SetTeam(CharacterTeam.Enemy);
+            target.GridPosition = new Vector2Int(1, 0);
+            joiner.GridPosition = new Vector2Int(2, 0);
+            third.GridPosition = new Vector2Int(1, 1);
+            fourth.GridPosition = new Vector2Int(2, 1);
+            small.GridPosition = new Vector2Int(0, 1);
+            small.Stats.CurrentSizeCategory = SizeCategory.Small;
+            // Sturdy: three won holds' unarmed damage (nonlethal) must not knock it out, which would end every grapple.
+            target.Stats.AdjustMaxHP(200);
+            target.Stats.CurrentHP += 200;
+            ForceGrappleState(first, target);
+
+            int touches = 0;
+            int n = 0;
+            ScenarioHooks.RollFilter = (sides, ctx, natural) =>
+            {
+                if (ctx == "Touch attack") touches++;
+                return ctx == "Grapple check" ? (n++ % 2 == 0 ? 20 : 1) : natural;
+            };
+            joiner.StartNewTurn();
+            SpecialAttackResult join = joiner.ExecuteSpecialAttack(SpecialAttackType.Grapple, target);
+            Assert(join != null && join.Success && touches == 0 && join.Log.Contains("succeeds automatically") && join.CheckRoll == 20 && join.OpposedRoll == 1
+                && joiner.IsGrapplingWith(target) && first.IsGrapplingWith(target) && target.GetDirectGrappleOpponents().Count == 2
+                && joiner.GridPosition == target.GridPosition,
+                $"CMB-121: joining a grapple skips the touch attack, keeps the opposed check and adds a second grappler (touches {touches}, opponents {target.GetDirectGrappleOpponents().Count}, joiner at {joiner.GridPosition})");
+            Assert(Mathf.Approximately(GrappleEntryRules.UnitsGrappling(target), 2f)
+                && Mathf.Approximately(GrappleEntryRules.GrapplerUnits(small, target), 0.5f),
+                $"PHB p.157: two Medium grapplers count 2, a Small one would count half (units {GrappleEntryRules.UnitsGrappling(target)})");
+
+            n = 0;
+            third.StartNewTurn();
+            SpecialAttackResult j3 = third.ExecuteSpecialAttack(SpecialAttackType.Grapple, target);
+            n = 0;
+            fourth.StartNewTurn();
+            SpecialAttackResult j4 = fourth.ExecuteSpecialAttack(SpecialAttackType.Grapple, target);
+            string smallRefusal = GrappleEntryRules.StartRefusal(small, target);
+            string holderRefusal = GrappleEntryRules.StartRefusal(joiner, small);
+            Assert(j3 != null && j3.Success && j4 != null && j4.Success && Mathf.Approximately(GrappleEntryRules.UnitsGrappling(target), 4f)
+                && smallRefusal != null && smallRefusal.Contains("PHB p.157") && holderRefusal != null && holderRefusal.Contains("already in a grapple"),
+                $"PHB p.157: four Medium grapplers fill a Medium creature; even a Small fifth is refused ({smallRefusal}); a grappler starts no second grapple ({holderRefusal})");
+
+            GameManager gm = GameManager.Instance;
+            if (gm != null)
+            {
+                Legality legal = gm.CanStartManeuver(new ManeuverRequest { Attacker = small, Target = target, Type = SpecialAttackType.Grapple });
+                Assert(!legal.Ok && legal.Reason != null && legal.Reason.Contains("PHB p.157"),
+                    $"CMB-121: the maneuver core refuses the grapple before paying for it ({legal.Reason})");
+            }
+        }
+        catch (System.Exception ex)
+        {
+            Assert(false, $"Join grapple test threw {ex.GetType().Name}: {ex.Message}");
+        }
+        finally
+        {
+            ScenarioHooks.RollFilter = null;
+            foreach (var c in new[] { first, target, joiner, third, fourth, small })
+                if (c != null) c.ReleaseGrappleState("test cleanup");
+            Cleanup(first, target, joiner, third, fourth, small);
+        }
+    }
+
+    /// <summary>
+    /// Combat basics step 20 review (CMB-260; PHB p.96, p.156): a creature that may deal either damage with no penalty
+    /// (Improved Unarmed Strike here) deals the won hold's damage in the mode it selected: nonlethal when it chose
+    /// nonlethal, lethal by default.
+    /// </summary>
+    private static void TestWonHoldDamageModeFollowsFreeChoice()
+    {
+        var chooser = CreateTestCharacter("HoldModeChooser");
+        var target = CreateWeakDefender("HoldModeTarget");
+        var lethalDefault = CreateTestCharacter("HoldModeDefault");
+        var target2 = CreateWeakDefender("HoldModeTarget2");
+        try
+        {
+            chooser.Stats.Feats.Add("Improved Unarmed Strike");
+            lethalDefault.Stats.Feats.Add("Improved Unarmed Strike");
+            target.GridPosition = new Vector2Int(1, 0);
+            lethalDefault.GridPosition = new Vector2Int(5, 0);
+            target2.GridPosition = new Vector2Int(6, 0);
+            target.Stats.AdjustMaxHP(100);
+            target.Stats.CurrentHP += 100;
+            target2.Stats.AdjustMaxHP(100);
+            target2.Stats.CurrentHP += 100;
+            int n = 0;
+            ScenarioHooks.RollFilter = (sides, ctx, natural) =>
+                ctx == "Touch attack" ? 20 : ctx == "Grapple check" ? (n++ % 2 == 0 ? 20 : 1) : ctx == "Grapple damage" ? 2 : natural;
+
+            chooser.StartNewTurn();
+            chooser.SetAttackDamageMode(AttackDamageMode.Nonlethal);
+            int hp = target.Stats.CurrentHP, nl = target.Stats.NonlethalDamage;
+            SpecialAttackResult r = chooser.ExecuteSpecialAttack(SpecialAttackType.Grapple, target);
+            Assert(r != null && r.Success && target.Stats.CurrentHP == hp && target.Stats.NonlethalDamage > nl,
+                $"PHB p.96: an Improved Unarmed Strike grappler that chose nonlethal deals nonlethal hold damage (hp {hp} -> {target.Stats.CurrentHP}, nonlethal {nl} -> {target.Stats.NonlethalDamage})");
+
+            n = 0;
+            lethalDefault.StartNewTurn();
+            int hp2 = target2.Stats.CurrentHP;
+            SpecialAttackResult r2 = lethalDefault.ExecuteSpecialAttack(SpecialAttackType.Grapple, target2);
+            Assert(r2 != null && r2.Success && target2.Stats.CurrentHP < hp2,
+                $"PHB p.96: with no choice made, Improved Unarmed Strike hold damage is lethal (hp {hp2} -> {target2.Stats.CurrentHP})");
+        }
+        catch (System.Exception ex)
+        {
+            Assert(false, $"Hold damage mode test threw {ex.GetType().Name}: {ex.Message}");
+        }
+        finally
+        {
+            ScenarioHooks.RollFilter = null;
+            foreach (var c in new[] { chooser, target, lethalDefault, target2 })
+                if (c != null) c.ReleaseGrappleState("test cleanup");
+            Cleanup(chooser, target, lethalDefault, target2);
+        }
+    }
+
+    /// <summary>
+    /// Combat basics step 20 review (CMB-294, CMB-128; PHB p.138, p.156): the entry move's attacks of opportunity follow the
+    /// movement rule: an opponent threatening the square the grappler leaves is listed, not once its movement opportunity
+    /// against the grappler came this round, never the target, and none when the grappler is already in the target's space.
+    /// </summary>
+    private static void TestGrappleEntryAoOsFollowMovementRule()
+    {
+        var mover = CreateTestCharacter("EntryAoOMover");
+        var target = CreateWeakDefender("EntryAoOTarget");
+        var watcher = CreateTestCharacter("EntryAoOWatcher");
+        try
+        {
+            mover.SetTeam(CharacterTeam.Player);
+            target.SetTeam(CharacterTeam.Enemy);
+            watcher.SetTeam(CharacterTeam.Enemy);
+            watcher.Stats.Feats.Add("Improved Unarmed Strike"); // armed, so it threatens (PHB p.137, p.139)
+            mover.GridPosition = new Vector2Int(10, 10);
+            target.GridPosition = new Vector2Int(11, 10);
+            watcher.GridPosition = new Vector2Int(9, 10);
+            mover.StartNewTurn();
+            target.StartNewTurn();
+            watcher.StartNewTurn();
+            var all = new System.Collections.Generic.List<CharacterController> { mover, target, watcher };
+
+            bool planned = mover.TryPlanGrappleEntry(target, out Vector2Int destination, out bool alreadyThere, out string reason);
+            System.Collections.Generic.List<CharacterController> first = ThreatSystem.GetGrappleEntryMoveAoOProvokers(mover, target, destination, all);
+            Assert(planned && !alreadyThere && destination == target.GridPosition && first.Contains(watcher) && !first.Contains(target),
+                $"PHB p.156: the watcher threatening the square left is listed, the target is not (planned {planned} {reason}, dest {destination}, listed {first.Count})");
+
+            ThreatSystem.RecordMovementOpportunity(watcher, mover);
+            System.Collections.Generic.List<CharacterController> second = ThreatSystem.GetGrappleEntryMoveAoOProvokers(mover, target, destination, all);
+            Assert(!second.Contains(watcher),
+                "CMB-128: an opponent whose movement opportunity against the grappler came this round is not listed again");
+
+            System.Collections.Generic.List<CharacterController> none = ThreatSystem.GetGrappleEntryMoveAoOProvokers(mover, target, mover.GridPosition, all);
+            Assert(none.Count == 0, "A grappler that does not move provokes nothing");
+        }
+        catch (System.Exception ex)
+        {
+            Assert(false, $"Entry AoO test threw {ex.GetType().Name}: {ex.Message}");
+        }
+        finally
+        {
+            ThreatSystem.ClearMovementOpportunities(mover);
+            Cleanup(mover, target, watcher);
+        }
     }
 
 }

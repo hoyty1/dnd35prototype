@@ -453,10 +453,12 @@ public partial class GameManager
         if (!IsImprovedGrabTriggerAttack(attacker, attackResult))
             return false;
 
-        // One grapple link per creature: a creature that holds another with one body part (not grappling, MM p.310)
-        // starts no second grapple with its remaining attacks, and a creature already in a grapple is not grabbed again
-        // (the engine's one-link-per-creature limit, a known RAW deviation, CMB-163: RAW allows a second hold or grapple).
-        // Checked before the PC prompt and the AI choice.
+        // A creature in a grapple link starts no new one: a creature that holds another with one body part (not grappling,
+        // MM p.310) starts no second hold or grapple with its remaining attacks (a known RAW deviation, CMB-163: RAW allows
+        // it). A target already in a grapple is not grabbed: the grab's hold goes through EstablishGrappleLink, which would
+        // break the target's grapple, so an Improved Grab cannot join a grapple in progress as a standard grapple now can
+        // (combat basics step 20; a known RAW deviation, PHB p.157 and MM p.310, filed in CMB-294). Checked before the PC
+        // prompt and the AI choice.
         if (attacker.IsInAnyGrappleLink(out CharacterController attackerLinked) || target.IsInAnyGrappleLink(out _))
         {
             string attackName = !string.IsNullOrWhiteSpace(attackResult.WeaponName) ? attackResult.WeaponName : "trigger attack";

@@ -229,6 +229,20 @@ namespace DND35.AI.Valuation
             List<CharacterController> allCharacters)
             => ThreatSystem.GetManeuverAoOProvokers(self, target, type, allCharacters);
 
+        /// <summary>
+        /// The creatures that take an AoO when <paramref name="self"/>, having won a grapple hold, moves into
+        /// <paramref name="target"/>'s space: the resolver's own list (ThreatSystem.GetGrappleEntryMoveAoOProvokers at the
+        /// destination CharacterController.TryPlanGrappleEntry picks; combat basics step 20). Empty when it would not move
+        /// (already there, or it cannot move in and would let go).
+        /// </summary>
+        public static List<CharacterController> GrappleEntryProvokers(CharacterController self, CharacterController target, List<CharacterController> allCharacters)
+        {
+            if (allCharacters == null || self == null || target == null
+                || !self.TryPlanGrappleEntry(target, out UnityEngine.Vector2Int destination, out bool alreadyThere, out _) || alreadyThere)
+                return new List<CharacterController>();
+            return ThreatSystem.GetGrappleEntryMoveAoOProvokers(self, target, destination, allCharacters);
+        }
+
         // ── A spell's value (SpellValue, batch 15 step 12) ──
 
         /// <summary><paramref name="target"/>'s name for a trace reason ("" without a creature).</summary>

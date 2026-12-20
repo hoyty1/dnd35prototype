@@ -170,7 +170,8 @@ public static class MirrorImageRules
     /// grapple lasts (delegated RAW reading 2026-10-14, RULES_COVERAGE 4.1).
     /// </summary>
     public static bool AreInOneGrapple(CharacterController a, CharacterController b)
-        => a != null && b != null && a.IsInAnyGrappleLink(out CharacterController other) && other == b;
+        => a != null && b != null && (a.IsGrapplingWith(b) || b.IsGrapplingWith(a)
+            || (a.IsInAnyGrappleLink(out CharacterController other) && other == b));
 
     /// <summary>
     /// True when <paramref name="spell"/>, cast by <paramref name="spellCaster"/> at <paramref name="target"/>, reaches it

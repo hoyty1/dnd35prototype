@@ -1983,13 +1983,28 @@ public partial class GameManager
         return true;
     }
 
-    /// <summary>The creature whose grapple <paramref name="escaper"/> tries to escape (asked whether it opposes, D10), or null.</summary>
+    /// <summary>
+    /// The creature whose grapple <paramref name="escaper"/> tries to escape (asked whether it opposes, D10), or null: the
+    /// pinner for a pinned escaper, else its one grappling opponent. With several opponents (others joined, PHB p.157) there
+    /// is no single creature to ask, so null: the escape is rolled against each of them (CharacterController.EscapeOpponents;
+    /// combat basics step 20, CMB-325).
+    /// </summary>
     private static CharacterController GetGrappleEscapeOpponent(CharacterController escaper)
     {
         if (escaper == null || escaper.Stats == null)
             return null;
-        if (!escaper.TryGetGrappleState(out CharacterController opponent, out _, out _, out _))
+        if (!escaper.TryGetGrappleState(out CharacterController opponent, out _, out bool pinned, out _))
             return null;
+        if (pinned)
+        {
+            CharacterController pinner = escaper.GetPinnedBy();
+            if (pinner != null && pinner.Stats != null && !pinner.Stats.IsDead)
+                return pinner;
+        }
+        else if (escaper.GetDirectGrappleOpponents().Count > 1)
+        {
+            return null;
+        }
         return opponent != null && opponent.Stats != null && !opponent.Stats.IsDead ? opponent : null;
     }
 
