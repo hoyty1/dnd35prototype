@@ -35,7 +35,6 @@ namespace DND35.AI.Profiles
             Movement.PreferredRangeSquares = 0;
             Movement.MaintainDistance = false;
             Movement.SeekFlanking = false; // touch attacks don't need flanking advantage as much
-            Movement.UseCover = false;     // incorporeal — don't need cover
 
             GrappleBehavior = GrappleBehavior.Avoid; // can't grapple corporeal
 

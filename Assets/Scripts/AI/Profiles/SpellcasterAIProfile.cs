@@ -38,7 +38,6 @@ namespace DND35.AI.Profiles
             Movement.PreferredRangeSquares = PreferredCastingDistanceSquares;
             Movement.MaintainDistance = true;
             Movement.SeekFlanking = false;
-            Movement.UseCover = true;
 
             if (SchoolPriorities == null)
                 SchoolPriorities = new List<SpellSchoolPriority>();

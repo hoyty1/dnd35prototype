@@ -342,7 +342,9 @@ public partial class GameManager
 
         // Mirror Image (PHB p.254; decision D7 (2), batch 11 step 26): the flame's attack picks a figure; an image is rolled
         // against 10 + size + Dex and vanishes on a hit, and the caster takes nothing.
-        if (MirrorImageRules.TryStrikeImageWithEffectAttack(caster, target, attackMod, SpellCaster.TouchAttackContext, $"{caster.Stats.CharacterName}'s Produce Flame", out string imageNote))
+        // The images share the target's cover against the thrown flame (PHB p.151, p.254; CoverRules, combat basics step 10).
+        if (MirrorImageRules.TryStrikeImageWithEffectAttack(caster, target, attackMod, SpellCaster.TouchAttackContext, $"{caster.Stats.CharacterName}'s Produce Flame", out string imageNote,
+                CoverRules.AttackArmorClassBonus(caster, target, isRanged: true)))
         {
             CombatUI?.ShowCombatLog(CombatLogHelper.Color($"🔥 {imageNote}", "B7A8FF"));
             UpdateAllStatsUI();

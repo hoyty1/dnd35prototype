@@ -29,7 +29,6 @@ namespace DND35.AI.Profiles
             Movement.PreferredRangeSquares = 0;
             Movement.MaintainDistance = false;
             Movement.SeekFlanking = true;
-            Movement.UseCover = false;
 
             GrappleBehavior = GrappleBehavior.InitiateWhenSafe;
 

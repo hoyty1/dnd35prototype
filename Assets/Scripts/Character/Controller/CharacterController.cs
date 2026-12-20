@@ -8055,80 +8055,13 @@ public class CharacterController : MonoBehaviour
         return isMeleeAttack ? -4 : 0;
     }
 
-    private static List<CharacterController> GetAllCombatCharactersSnapshot()
-    {
-        var all = new List<CharacterController>();
-        var gm = GameManager.Instance;
-        if (gm == null) return all;
-
-        if (gm.PCs != null)
-        {
-            for (int i = 0; i < gm.PCs.Count; i++)
-            {
-                var pc = gm.PCs[i];
-                if (pc == null || pc.Stats == null || pc.gameObject == null || !pc.gameObject.activeInHierarchy) continue;
-                all.Add(pc);
-            }
-        }
-
-        if (gm.NPCs != null)
-        {
-            for (int i = 0; i < gm.NPCs.Count; i++)
-            {
-                var npc = gm.NPCs[i];
-                if (npc == null || npc.Stats == null || npc.gameObject == null || !npc.gameObject.activeInHierarchy) continue;
-                all.Add(npc);
-            }
-        }
-
-        return all;
-    }
-
-    private static bool IsTargetEngagedInMeleeWithAttackerAllies(CharacterController target, CharacterController attacker)
-    {
-        if (target == null || attacker == null || target.Stats == null || attacker.Stats == null) return false;
-
-        // Use threat map: target is engaged in melee if a threatening enemy of target
-        // (excluding attacker) is on the attacker's team.
-        List<CharacterController> all = GetAllCombatCharactersSnapshot();
-        if (all.Count == 0) return false;
-
-        List<CharacterController> threateningEnemies = ThreatSystem.GetThreateningEnemies(target.GridPosition, target, all);
-        if (threateningEnemies == null || threateningEnemies.Count == 0)
-            return false;
-
-        for (int i = 0; i < threateningEnemies.Count; i++)
-        {
-            CharacterController threatener = threateningEnemies[i];
-            if (threatener == null || threatener == attacker) continue;
-            if (threatener.Stats == null || threatener.Stats.IsDead) continue;
-
-            if (threatener.Team == attacker.Team)
-                return true;
-        }
-
-        return false;
-    }
-
+    /// <summary>
+    /// -4 on a ranged attack at a target engaged in melee with a friend of the attacker, 0 with Precise Shot
+    /// (<paramref name="preciseShotNegated"/>) or when it is not (PHB p.140): the one predicate,
+    /// ShootingIntoMeleeRules (combat basics step 10, CMB-237, CMB-269), which the touch attack rule reads too.
+    /// </summary>
     private static int GetShootingIntoMeleePenalty(CharacterController attacker, CharacterController target, bool isRangedAttack, out bool preciseShotNegated)
-    {
-        preciseShotNegated = false;
-
-        if (!isRangedAttack || attacker == null || target == null)
-            return 0;
-
-        bool engaged = IsTargetEngagedInMeleeWithAttackerAllies(target, attacker);
-        if (!engaged)
-            return 0;
-
-        if (attacker.Stats != null && attacker.Stats.HasFeat("Precise Shot"))
-        {
-            preciseShotNegated = true;
-            return 0;
-        }
-
-        return -4;
-    }
+        => ShootingIntoMeleeRules.Modifier(attacker, target, isRangedAttack, out preciseShotNegated);
 
     private static int GetSituationalTargetArmorClass(CharacterController target, CharacterController attacker, bool isRangedAttack)
     {
@@ -9068,7 +9001,17 @@ public class CharacterController : MonoBehaviour
         // The attack roll against an image is still this attack's roll: the same bookkeeping follows it as a roll against
         // the caster (a declared Destruction smite and True Strike are used up, a Luck reroll is logged, the modifiers
         // are listed), so a daily smite spent on an image is spent.
-        if (MirrorImageRules.TryStrikeImageWithAttack(this, target, totalAtkModWithTrueStrike, result))
+        // Cover (PHB p.150-151; combat basics step 10, CoverRules): +4 from a wall, or from a creature between for a ranged
+        // or reach attack (soft cover, R2); Improved Precise Shot ignores it for a ranged attack (PHB p.98). Read before the
+        // Mirror Image pick: the images stand in the caster's covered space, so an image's AC gets it too (PHB p.254).
+        int coverBonus = CoverRules.AttackArmorClassBonus(this, target, isRangedAttack, out CoverKind coverKind, out bool coverIgnored);
+        if (coverBonus > 0)
+            result.CoverBonusToAc = coverBonus;
+        string coverNote = CoverRules.Describe(coverKind, coverBonus, coverIgnored);
+        if (!string.IsNullOrEmpty(coverNote))
+            result.SpecialAttackNote = string.IsNullOrEmpty(result.SpecialAttackNote) ? coverNote : $"{result.SpecialAttackNote} {coverNote}";
+
+        if (MirrorImageRules.TryStrikeImageWithAttack(this, target, totalAtkModWithTrueStrike, result, coverBonus))
         {
             result.IsRangedAttack = isRangedAttack;
             FinishAttackRollBookkeeping();
@@ -9077,6 +9020,7 @@ public class CharacterController : MonoBehaviour
         }
 
         int targetAC = GetSituationalTargetArmorClass(target, this, isRangedAttack) + Mathf.Max(0, situationalTargetAcBonus);
+        targetAC += coverBonus;
 
         // D&D 3.5 DMG: Brilliant Energy weapons ignore armor, shield, and natural armor bonuses.
         // Only deflection, dodge, luck, sacred, profane, and force bonuses still apply.
@@ -15210,6 +15154,7 @@ public class CharacterController : MonoBehaviour
         if (!freeTripAfterHit)
         {
             int touchRoll = DiceService.D20("Trip touch attack");
+            GameManager.Instance?.RecordMeleeAttackRoll(this, target); // "actually being attacked" (PHB p.140; ShootingIntoMeleeRules)
             // The one touch attack roll (combat basics step 7, CMB-172): the shared attack terms (racial, bless, flanking,
             // prone, the helpless target, higher ground, an unseen attacker...) against the one per-attacker touch AC
             // (the target's racial dodge, prone, the Dexterity it loses...), then the concealment miss chance.
@@ -15526,6 +15471,7 @@ public class CharacterController : MonoBehaviour
         }
 
         int touchRoll = DiceService.D20("Touch attack");
+        GameManager.Instance?.RecordMeleeAttackRoll(this, target); // "actually being attacked" (PHB p.140; ShootingIntoMeleeRules)
         int attackBab = iterativeAttackBonusOverride ?? Stats.BaseAttackBonus;
         // The one touch attack roll (combat basics step 7, CMB-172): the shared attack terms against the one per-attacker
         // touch AC, natural 20 and 1 (CMB-014), then the concealment miss chance (PHB p.152).
@@ -16592,7 +16538,11 @@ public class CharacterController : MonoBehaviour
             };
         }
 
+        // A coup de grace attacks the helpless creature (PHB p.153): it is "actually being attacked" (PHB p.140;
+        // ShootingIntoMeleeRules) when the blow is struck in melee.
         ItemData weapon = GetEquippedMainWeapon();
+        if (weapon == null || !IsCoupDeGraceRangedWeapon(weapon))
+            GameManager.Instance?.RecordMeleeAttackRoll(this, target);
         // With a bow or crossbow (DMG p.301) the coup de grace is a shot: the ranged damage terms apply (no Strength unless
         // the bow is composite or the modifier is a penalty, Bracers of Archery) and the ammunition is spent by the caller
         // (GameManager.SpendCoupDeGraceShot).

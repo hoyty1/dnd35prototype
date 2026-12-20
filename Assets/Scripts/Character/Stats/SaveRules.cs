@@ -45,6 +45,12 @@ public sealed class SaveContext
     public readonly CharacterController SourceCaster;
     /// <summary>The caster's stats (its alignment for a protection ward, its creature type), or null.</summary>
     public readonly CharacterStats SourceCasterStats;
+    /// <summary>
+    /// The point the effect starts from, for cover's +2 on Reflex saves (PHB p.151; CoverRules.HasReflexCover; combat
+    /// basics step 10): set by a caller that knows it (a breath's cone or line, <see cref="WithEffectOrigin"/>). Null: a
+    /// spell's comes from its open cast's area (CoverRules.OriginOf), anything else has none.
+    /// </summary>
+    public readonly CoverOrigin EffectOrigin;
 
     public SaveContext(bool spell = false, bool enchantment = false, bool illusion = false, bool fear = false,
         bool poison = false, bool spiderPoison = false, bool trap = false, bool feySpellLike = false, string label = null,
@@ -66,6 +72,28 @@ public sealed class SaveContext
         IsCharm = charm;
         Label = label;
     }
+
+    private SaveContext(SaveContext copy, CoverOrigin origin)
+    {
+        SourceSpell = copy.SourceSpell;
+        SourceCasterStats = copy.SourceCasterStats;
+        SourceCaster = copy.SourceCaster;
+        IsSonicOrLanguageDependent = copy.IsSonicOrLanguageDependent;
+        IsSpell = copy.IsSpell;
+        IsEnchantment = copy.IsEnchantment;
+        IsIllusion = copy.IsIllusion;
+        IsFear = copy.IsFear;
+        IsPoison = copy.IsPoison;
+        IsSpiderPoison = copy.IsSpiderPoison;
+        IsTrap = copy.IsTrap;
+        IsFeySpellLike = copy.IsFeySpellLike;
+        IsCharm = copy.IsCharm;
+        Label = copy.Label;
+        EffectOrigin = origin;
+    }
+
+    /// <summary>This context with the effect's point of origin <paramref name="origin"/> (cover's Reflex bonus, PHB p.151); itself when null.</summary>
+    public SaveContext WithEffectOrigin(CoverOrigin origin) => origin == null ? this : new SaveContext(this, origin);
 
     /// <summary>A save the roll site knows nothing about: only the bonuses that apply to every save.</summary>
     public static readonly SaveContext None = new SaveContext();
@@ -268,6 +296,9 @@ public static class SaveRules
     /// <item>Trap sense (barbarian 3 and rogue 3, PHB p.26, p.51): on Reflex saves against traps; the classes' bonuses stack.</item>
     /// <item>Cloak of Arachnida (DMG p.253): +2 luck bonus on Fortitude saves against spider poison, beyond the luck bonus
     /// the creature already has on Fortitude saves (luck bonuses do not stack, PHB glossary p.310).</item>
+    /// <item>Cover (PHB p.151): +2 on Reflex saves against an effect whose point of origin is on the far side of a wall
+    /// (CoverRules.HasReflexCover, CoverRules.OriginOf: the context's <see cref="SaveContext.EffectOrigin"/>, a breath's,
+    /// or the open cast's burst, cone or line); soft cover and spreads give none (combat basics step 10).</item>
     /// <item>With the context's caster and spell (<see cref="SpellAndCasterBonus"/>, SPL-018): a protection ward's
     /// resistance bonus against the caster's alignment, Charm Person's and Charm Monster's +5 when threatened,
     /// Hideous Laughter's +4 for a different creature type and Lullaby's -2 against sleep effects.</item>
@@ -360,6 +391,11 @@ public static class SaveRules
         if (context.IsSpiderPoison && save == SavingThrowType.Fortitude)
             Add(ref total, parts, Mathf.Max(0, stats.WondrousLuckFortSaveBonus - stats.BestSaveBonusOfType(save, BonusType.Luck)),
                 "luck vs spider poison");
+
+        // Cover: +2 on a Reflex save against an effect from the far side of a wall, not from soft cover and not against a
+        // spread (PHB p.151, p.175; combat basics step 10, CoverRules). Every breather's breath and every area spell meet it.
+        if (save == SavingThrowType.Reflex && saver != null && LineOfEffectService.HasBlockers && CoverRules.HasReflexCover(CoverRules.OriginOf(context), saver))
+            Add(ref total, parts, CoverRules.ReflexSaveBonus, "cover");
 
         total += SpellAndCasterBonus(stats, saver, save, context, parts, out alignmentWard, out alignmentWardSource);
 

@@ -1667,7 +1667,7 @@ public partial class GameManager
                 // depend on the breathing creature (SaveContext.CreatureAbility: an alignment ward; SPL-018), and those against
                 // enchantments when the mode's effect is one (the bronze repulsion gas, MM p.82; BreathEffectRules.SaveContextFor).
                 SaveRoll breathSave = SaveRollRules.Roll(target.Stats, bw.SaveType, bw.SaveDC,
-                    BreathEffectRules.SaveContextFor(bw, npc), BreathWeaponSaveContext);
+                    BreathEffectRules.SaveContextFor(bw, npc, breathAim.Volume), BreathWeaponSaveContext);
                 int saveBonus = breathSave.Modifier;
                 int saveRoll = breathSave.Roll;
                 int saveTotal = breathSave.Total;

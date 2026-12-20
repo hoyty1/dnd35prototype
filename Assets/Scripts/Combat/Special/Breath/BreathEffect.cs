@@ -204,12 +204,22 @@ public static class BreathEffectRules
     /// enchantments apply (PHB p.16, p.18, p.41). Pure; the breath core reads it for every target.
     /// </summary>
     public static SaveContext SaveContextFor(BreathWeaponDefinition mode, CharacterController breather)
+        => SaveContextFor(mode, breather, null);
+
+    /// <summary>
+    /// <see cref="SaveContextFor(BreathWeaponDefinition, CharacterController)"/> with the breath's point of origin, for
+    /// cover's +2 on Reflex saves (PHB p.151 names a dragon's breath; combat basics step 10, CoverRules): the cone's or
+    /// line's starting intersection when <paramref name="volume"/> is given (the breath core's aim), else the breather
+    /// itself (a stream, or an estimate with no aim).
+    /// </summary>
+    public static SaveContext SaveContextFor(BreathWeaponDefinition mode, CharacterController breather, AreaVolume volume)
     {
         string label = (breather != null && breather.Stats != null ? breather.Stats.CharacterName : "a creature") + "'s breath weapon";
         BreathEffect effect = mode != null ? mode.FailedSaveEffect : null;
+        CoverOrigin origin = volume != null ? CoverOrigin.Of(volume) : CoverOrigin.FromCreature(breather);
         if (effect != null && effect.Kind != BreathEffectKind.None && effect.IsEnchantment)
-            return new SaveContext(enchantment: true, label: label, sourceCaster: breather);
-        return SaveContext.CreatureAbility(label, breather);
+            return new SaveContext(enchantment: true, label: label, sourceCaster: breather).WithEffectOrigin(origin);
+        return SaveContext.CreatureAbility(label, breather).WithEffectOrigin(origin);
     }
 
     /// <summary>The rounds the effect lasts: its dice plus its bonus, rolled once for the breath; 0 for a permanent effect.</summary>

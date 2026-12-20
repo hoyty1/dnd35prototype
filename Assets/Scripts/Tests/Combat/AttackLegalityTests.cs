@@ -71,6 +71,13 @@ public static class AttackLegalityTests
             Run(TestLineOfEffectSphere);
             Run(TestLineOfEffectCacheFollowsBlockers);
             Run(TestLineOfEffectGatesAttack);
+            Run(TestCoverFromWall);
+            Run(TestCoverAdjacentMelee);
+            Run(TestSoftCover);
+            Run(TestSoftCoverAloft);
+            Run(TestCoverImprovedPreciseShotAndAoO);
+            Run(TestShootingIntoMelee);
+            Run(TestReflexCover);
         }
         finally
         {
@@ -349,6 +356,189 @@ public static class AttackLegalityTests
             Assert(!guard.Ok && guard.Bar == LegalityBar.Terrain, "LoE gate: the AI attack guard refuses the shot with the Terrain bar", guard.Reason);
         });
         Assert(AiAttackGuard.CheckTarget(a, b, null).Bar != LegalityBar.Terrain, "LoE gate: the wall gone, no terrain bar");
+    }
+
+    // ── Cover (combat basics step 10, R2, R10; CoverRules, ShootingIntoMeleeRules) ───────────────────────
+
+    private static CoverKind CoverOf(CharacterController a, CharacterController t, bool ranged, params CharacterController[] all)
+        => CoverRules.AgainstAttack(a, t, ranged, new List<CharacterController>(all));
+
+    private static void TestCoverFromWall()
+    {
+        var a = Create("CV_WallA", new Vector2Int(1000, 1000), CharacterTeam.Player);
+        var t = Create("CV_WallT", new Vector2Int(1006, 1000), CharacterTeam.Enemy);
+        Assert(CoverOf(a, t, true, a, t) == CoverKind.None, "Cover: nothing between, no cover");
+        // A wall whose end lies on the creatures' row: a corner line along its end is clear (line of effect), but from
+        // every corner some line to a corner of the target's square crosses it (PHB p.150-151).
+        WithBlocker(new CellBlocker(Column(1003, 1000, 1004)), () =>
+        {
+            Assert(CreatureLineOfEffect.HasLineOfEffect(a, t), "Cover: the wall's end leaves line of effect");
+            Assert(CoverOf(a, t, true, a, t) == CoverKind.Hard, "Cover: a wall across part of the lines gives cover to a ranged attack (+4)");
+            Assert(CoverRules.AttackArmorClassBonus(a, t, true, new List<CharacterController> { a, t }) == CoverRules.ArmorClassBonus,
+                "Cover: the AC bonus is +4 (PHB p.151 Table 8-6)");
+        });
+        WithBlocker(new CellBlocker(Column(1003, 1002, 1004)), () =>
+            Assert(CoverOf(a, t, true, a, t) == CoverKind.None, "Cover: a wall off the lines between them gives none"));
+        WithBlocker(new CellBlocker(Column(1003, 990, 1010)), () =>
+            Assert(CoverOf(a, t, true, a, t) == CoverKind.Total, "Cover: a wall across the whole field is total cover"));
+    }
+
+    private static void TestCoverAdjacentMelee()
+    {
+        var a = Create("CV_AdjA", new Vector2Int(1000, 1000), CharacterTeam.Player);
+        var diag = Create("CV_AdjDiag", new Vector2Int(1001, 1001), CharacterTeam.Enemy);
+        var side = Create("CV_AdjSide", new Vector2Int(1001, 1000), CharacterTeam.Enemy);
+        Equip(a, ItemDatabase.CloneItem(ItemID.WeaponLongsword));
+        // Round a wall's corner: some line from the attacker's square to the target's goes through the wall (PHB p.151).
+        WithBlocker(new CellBlocker(new Vector2Int(1001, 1000)), () =>
+            Assert(CoverOf(a, diag, false, a, diag) == CoverKind.Hard, "Cover: a melee attack round a wall's corner meets cover"));
+        WithBlocker(new CellBlocker(new Vector2Int(1000, 1001)), () =>
+            Assert(CoverOf(a, side, false, a, side) == CoverKind.None, "Cover: a wall beside two adjacent creatures gives none"));
+        var body = Create("CV_AdjBody", new Vector2Int(1000, 1001), CharacterTeam.Player);
+        Assert(CoverOf(a, diag, false, a, diag, body) == CoverKind.None, "Cover: an adjacent melee attack takes no soft cover (PHB p.151)");
+    }
+
+    private static void TestSoftCover()
+    {
+        var a = Create("CV_SoftA", new Vector2Int(1000, 1000), CharacterTeam.Player);
+        var t = Create("CV_SoftT", new Vector2Int(1004, 1000), CharacterTeam.Enemy);
+        var body = Create("CV_SoftBody", new Vector2Int(1002, 1000), CharacterTeam.Enemy);
+        var off = Create("CV_SoftOff", new Vector2Int(1002, 1003), CharacterTeam.Player);
+        Assert(CoverOf(a, t, true, a, t, body) == CoverKind.Soft, "Soft cover: a creature on the line gives the target cover against a ranged attack (R2)");
+        Assert(CoverOf(a, t, true, a, t, off) == CoverKind.None, "Soft cover: a creature off the lines gives none");
+        var reachT = Create("CV_SoftReachT", new Vector2Int(1000, 1002), CharacterTeam.Enemy);
+        var between = Create("CV_SoftBetween", new Vector2Int(1000, 1001), CharacterTeam.Player);
+        Assert(CoverOf(a, reachT, false, a, reachT, between) == CoverKind.Soft,
+            "Soft cover: a reach attack over a creature uses the ranged rule (PHB p.151)");
+        // The AI's hit estimate reads the same term (FactKey.CoverFromObserver; combat basics step 10).
+        Equip(a, ItemDatabase.CloneItem(ItemID.WeaponLongbow));
+        var provider = new DND35.AI.Knowledge.OmniscientKnowledgeProvider(() => new List<CharacterController> { a, t, body, off });
+        Assert(provider.GetView(a, t).Get(DND35.AI.Knowledge.FactKey.CoverFromObserver).Number == CoverRules.ArmorClassBonus
+            && provider.GetView(a, off).Get(DND35.AI.Knowledge.FactKey.CoverFromObserver).Number == 0,
+            "Soft cover: the AI's CoverFromObserver fact is the attack's cover bonus (4 behind the creature, 0 in the open)");
+        Equip(a, ItemDatabase.CloneItem(ItemID.WeaponLongsword));
+        Assert(provider.GetView(a, t).Get(DND35.AI.Knowledge.FactKey.CoverFromObserver).Number == 0,
+            "Soft cover: a melee observer out of reach reads no cover (it attacks from the square it moves to)");
+        body.Stats.CurrentHP = -20;
+        Assert(body.Stats.IsDead && CoverOf(a, t, true, a, t, body) == CoverKind.None, "Soft cover: a dead creature gives none");
+    }
+
+    private static void TestSoftCoverAloft()
+    {
+        var a = Create("CV_AloftA", new Vector2Int(1000, 1000), CharacterTeam.Player);
+        var flier = Create("CV_AloftFlier", new Vector2Int(1004, 1000), CharacterTeam.Enemy);
+        var ground = Create("CV_AloftGround", new Vector2Int(1005, 1000), CharacterTeam.Enemy);
+        var body = Create("CV_AloftBody", new Vector2Int(1002, 1000), CharacterTeam.Enemy);
+        flier.SetElevation(15, "test");
+        try
+        {
+            // The one middle line climbs over a creature on the ground (R10).
+            Assert(CoverOf(a, flier, true, a, flier, body) == CoverKind.None, "Soft cover aloft: the middle line passes over a creature on the ground");
+            body.SetElevation(10, "test");
+            Assert(CoverOf(a, flier, true, a, flier, body) == CoverKind.Soft, "Soft cover aloft: a creature aloft on the middle line gives soft cover");
+            // The same creature 10 ft up between the archer and a creature on the ground beside the flier.
+            Assert(CoverOf(a, ground, true, a, ground, body) == CoverKind.None,
+                "Soft cover: a creature aloft gives none between two creatures on the ground (R10)");
+            body.SetElevation(0, "test");
+            Assert(CoverOf(a, ground, true, a, ground, body) == CoverKind.Soft,
+                "Soft cover: the same creature on the ground gives soft cover");
+        }
+        finally
+        {
+            flier.SetElevation(0, "test");
+            body.SetElevation(0, "test");
+        }
+    }
+
+    private static void TestCoverImprovedPreciseShotAndAoO()
+    {
+        var a = Create("CV_IpsA", new Vector2Int(1000, 1000), CharacterTeam.Player);
+        var t = Create("CV_IpsT", new Vector2Int(1004, 1000), CharacterTeam.Enemy);
+        var body = Create("CV_IpsBody", new Vector2Int(1002, 1000), CharacterTeam.Enemy);
+        var all = new List<CharacterController> { a, t, body };
+        a.Stats.AddFeat("Improved Precise Shot");
+        int bonus = CoverRules.AttackArmorClassBonus(a, t, true, out CoverKind kind, out bool ignored, all);
+        Assert(bonus == 0 && ignored && kind == CoverKind.Soft, "Cover: Improved Precise Shot ignores anything short of total cover (PHB p.98)",
+            "bonus " + bonus + " ignored " + ignored + " kind " + kind);
+        WithBlocker(new CellBlocker(Column(1002, 990, 1010)), () =>
+            Assert(CoverRules.AgainstAttack(a, t, true, all) == CoverKind.Total, "Cover: total cover stays total with the feat"));
+
+        // No attack of opportunity against an opponent with cover (PHB p.151): a reach threatener over a creature.
+        var reacher = Create("CV_AoOReach", new Vector2Int(1010, 1000), CharacterTeam.Enemy);
+        var mover = Create("CV_AoOMover", new Vector2Int(1010, 1002), CharacterTeam.Player);
+        var between = Create("CV_AoOBetween", new Vector2Int(1010, 1001), CharacterTeam.Enemy);
+        Assert(CoverRules.BlocksAttackOfOpportunity(reacher, mover, new List<CharacterController> { reacher, mover, between }),
+            "Cover: no attack of opportunity at reach over a creature (soft cover, PHB p.151)");
+        Assert(!CoverRules.BlocksAttackOfOpportunity(reacher, between, new List<CharacterController> { reacher, mover, between }),
+            "Cover: an adjacent foe with no wall between can be attacked");
+        Assert(CoverRules.BlocksAttackOfOpportunityAt(reacher, mover, new Vector2Int(1010, 1002), 0, new List<CharacterController> { reacher, mover, between })
+            && !CoverRules.BlocksAttackOfOpportunityAt(reacher, mover, new Vector2Int(1012, 1000), 0, new List<CharacterController> { reacher, mover, between }),
+            "Cover: the square a mover leaves decides (behind the creature, cover; beside the reacher in the open, none)");
+    }
+
+    private static void TestShootingIntoMelee()
+    {
+        var archer = Create("SIM_Archer", new Vector2Int(1000, 1000), CharacterTeam.Player);
+        var friend = Create("SIM_Friend", new Vector2Int(1005, 1003), CharacterTeam.Player);
+        var foe = Create("SIM_Foe", new Vector2Int(1006, 1003), CharacterTeam.Enemy);
+        Equip(friend, ItemDatabase.CloneItem(ItemID.WeaponLongsword));
+        Equip(foe, ItemDatabase.CloneItem(ItemID.WeaponLongsword));
+        var all = new List<CharacterController> { archer, friend, foe };
+        Assert(ShootingIntoMeleeRules.IsShootingIntoMelee(archer, foe, all)
+            && ShootingIntoMeleeRules.Modifier(archer, foe, true, out bool negated, all) == -4 && !negated,
+            "Into melee: a foe beside a friend that threatens it takes the -4 (PHB p.140)");
+        Assert(ShootingIntoMeleeRules.Modifier(archer, foe, false, out _, all) == 0, "Into melee: no penalty on a melee attack");
+
+        // Either threatens the other: a friend with no melee weapon is still engaged by a foe that threatens it.
+        Equip(friend, ItemDatabase.CloneItem(ItemID.WeaponLongbow));
+        Assert(ShootingIntoMeleeRules.IsShootingIntoMelee(archer, foe, all), "Into melee: the foe threatening the friend is enough (either threatens the other)");
+        Equip(friend, ItemDatabase.CloneItem(ItemID.WeaponLongsword));
+
+        // A paralyzed (helpless) foe nobody is attacking is not engaged (PHB p.140).
+        foe.ApplyConditionDirect(CombatConditionType.Paralyzed, 3, "cb10 test");
+        Assert(ShootingIntoMeleeRules.IsImmobilized(foe) && !ShootingIntoMeleeRules.IsShootingIntoMelee(archer, foe, all),
+            "Into melee: a paralyzed foe not being attacked is not engaged");
+        foe.RemoveConditionDirect(CombatConditionType.Paralyzed);
+        foe.RemoveConditionDirect(CombatConditionType.Helpless);
+        Assert(!ShootingIntoMeleeRules.IsImmobilized(foe), "Into melee: the paralysis gone, the foe moves again");
+
+        // 10 ft or more from the nearest friend: no penalty, engaged or not (a reach friend).
+        friend.GridPosition = new Vector2Int(1004, 1003);
+#pragma warning disable CS0618 // the longspear has no ItemID value; the string id is the only key
+        Equip(friend, ItemDatabase.CloneItem(ItemIDs.LONGSPEAR));
+#pragma warning restore CS0618
+        Assert(ShootingIntoMeleeRules.AreEngagedInMelee(friend, foe) && !ShootingIntoMeleeRules.IsShootingIntoMelee(archer, foe, all),
+            "Into melee: a foe 10 ft from the nearest friend takes no penalty, though engaged (PHB p.140)");
+
+        archer.Stats.AddFeat("Precise Shot");
+        friend.GridPosition = new Vector2Int(1005, 1003);
+        Equip(friend, ItemDatabase.CloneItem(ItemID.WeaponLongsword));
+        Assert(ShootingIntoMeleeRules.Modifier(archer, foe, true, out bool cancelled, all) == 0 && cancelled,
+            "Into melee: Precise Shot cancels the penalty (PHB p.98)");
+    }
+
+    private static void TestReflexCover()
+    {
+        var saver = Create("CV_Saver", new Vector2Int(1006, 1000), CharacterTeam.Player);
+        var breather = Create("CV_Breather", new Vector2Int(1000, 1000), CharacterTeam.Enemy);
+        CoverOrigin point = CoverOrigin.AtIntersection(new GridIntersection(1002, 1002), 0);
+        Assert(!CoverRules.HasReflexCover(point, saver), "Reflex cover: no wall, no cover");
+        WithBlocker(new CellBlocker(new Vector2Int(1004, 1001), new Vector2Int(1004, 1002)), () =>
+        {
+            Assert(CoverRules.HasReflexCover(point, saver), "Reflex cover: a wall across some lines from the point of origin gives cover (PHB p.151)");
+            SaveContext ctx = SaveContext.CreatureAbility("test burst").WithEffectOrigin(point);
+            int reflex = SaveRules.SituationalBonus(saver.Stats, SavingThrowType.Reflex, ctx, out string sources);
+            int fort = SaveRules.SituationalBonus(saver.Stats, SavingThrowType.Fortitude, ctx, out _);
+            Assert(reflex == CoverRules.ReflexSaveBonus && sources.Contains("cover") && fort == 0,
+                "Reflex cover: +2 on the Reflex save only, through SaveRules.SituationalBonus", "reflex " + reflex + " (" + sources + "), fort " + fort);
+        });
+        WithBlocker(new CellBlocker(Column(1003, 1000, 1004)), () =>
+            Assert(CoverRules.HasReflexCover(CoverOrigin.FromCreature(breather), saver),
+                "Reflex cover: a breath from beyond a wall's end (the breather's best corner) meets cover"));
+        Create("CV_SaverSoft", new Vector2Int(1003, 1000), CharacterTeam.Player);
+        Assert(!CoverRules.HasReflexCover(CoverOrigin.FromCreature(breather), saver), "Reflex cover: soft cover gives no Reflex bonus (PHB p.151)");
+        Assert(CoverRules.IsSpread(SpellDatabase.GetSpell(SpellNames.FIREBALL)) && !CoverRules.IsSpread(SpellDatabase.GetSpell(SpellNames.LIGHTNING_BOLT)),
+            "Reflex cover: Fireball is a spread (no cover bonus, PHB p.175), Lightning Bolt is not");
     }
 
     // ── The AI attack guard (batch 13 step 5, D1) ───────────────────────

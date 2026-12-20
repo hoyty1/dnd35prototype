@@ -242,7 +242,8 @@ public static class MirrorImageRules
     /// is not hit, so no on-hit effect reaches it), <see cref="CombatResult.MirrorImageFigure"/> set and, on a hit,
     /// <see cref="CombatResult.MirrorImageFigureHit"/> with the image destroyed and no damage dealt.
     /// </summary>
-    public static bool TryStrikeImageWithAttack(CharacterController attacker, CharacterController caster, int totalAttackModifier, CombatResult result)
+    public static bool TryStrikeImageWithAttack(CharacterController attacker, CharacterController caster, int totalAttackModifier, CombatResult result,
+        int coverBonus = 0)
     {
         if (result == null || attacker == null || attacker.Stats == null || WhyNoPick(attacker, caster) != null)
             return false;
@@ -252,7 +253,9 @@ public static class MirrorImageRules
         if (pick != MirrorImageFigurePick.Image)
             return false;
 
-        int imageAc = ImageArmorClass(caster.Stats);
+        // The images stand in the caster's space, so its cover against this attack covers them too (PHB p.151, p.254;
+        // <paramref name="coverBonus"/>, CoverRules.AttackArmorClassBonus; combat basics step 10).
+        int imageAc = ImageArmorClass(caster.Stats) + Mathf.Max(0, coverBonus);
         var (hit, roll, total) = attacker.Stats.RollToHitWithMod(totalAttackModifier, imageAc);
         result.DieRoll = roll;
         result.TotalRoll = total;
@@ -292,7 +295,7 @@ public static class MirrorImageRules
     /// the caster. True when the attack went to an image; <paramref name="note"/> then describes it (decision D7 (2)).
     /// </summary>
     public static bool TryStrikeImageWithEffectAttack(CharacterController director, CharacterController caster, int attackModifier,
-        string rollContext, string attackName, out string note)
+        string rollContext, string attackName, out string note, int coverBonus = 0)
     {
         note = null;
         if (director == null || WhyNoPick(director, caster) != null)
@@ -300,7 +303,8 @@ public static class MirrorImageRules
         if (PickFigure(ImagesOf(caster)) != MirrorImageFigurePick.Image)
             return false;
 
-        int imageAc = ImageArmorClass(caster.Stats);
+        // <paramref name="coverBonus"/>: the caster's cover against this attack, which its images share (PHB p.151, p.254).
+        int imageAc = ImageArmorClass(caster.Stats) + Mathf.Max(0, coverBonus);
         int roll = DiceService.D20(rollContext);
         int total = roll + attackModifier;
         bool hit = CombatCalculationService.IsHit(roll, total, imageAc);

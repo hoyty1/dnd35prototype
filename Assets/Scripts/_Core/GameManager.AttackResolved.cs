@@ -82,7 +82,10 @@ public partial class GameManager
 
         // 5. Target-side triggers: the target was attacked (an attack roll was made against it; D1).
         if (AnyResultMade(res))
+        {
             NotifyAttackedOrDisturbed(target, attacker);
+            RecordMeleeAttack(res);
+        }
         IEnumerator reactions = RunPendingAttackedReactions(res.CallerCanWait);
         while (reactions.MoveNext())
             yield return reactions.Current;
@@ -357,6 +360,87 @@ public partial class GameManager
             if (grabResult.Success || target.Stats.IsDead)
                 break;
         }
+    }
+
+    // ── "Actually being attacked" (PHB p.140; combat basics step 10, ShootingIntoMeleeRules) ──────────────────────────
+
+    /// <summary>
+    /// For each creature, the creatures it has made a melee attack roll against since the start of its latest turn: an
+    /// unconscious or immobilized creature is engaged in melee only while actually being attacked (PHB p.140;
+    /// ShootingIntoMeleeRules). Recorded at stage 5 of <see cref="OnAttackResolved"/> (every weapon attack path, the attack
+    /// of opportunity and Cleave included); an attacker's set is emptied at its turn start (<see cref="ForgetMeleeAttacksBy"/>,
+    /// BeginCombatantTurn), the whole record at StartCombat, and a reused slot's entries both ways (ResetCharacterSlotForSpawn,
+    /// CRE-046). No rules effect beyond that predicate; no dice.
+    /// </summary>
+    private readonly Dictionary<CharacterController, HashSet<CharacterController>> _meleeAttackedSinceTurnStart
+        = new Dictionary<CharacterController, HashSet<CharacterController>>();
+
+    /// <summary>Whether <paramref name="attacker"/> has made a melee attack roll against <paramref name="target"/> since the start of its latest turn.</summary>
+    public bool HasMeleeAttackedSinceTurnStart(CharacterController attacker, CharacterController target)
+        => attacker != null && target != null && _meleeAttackedSinceTurnStart.TryGetValue(attacker, out HashSet<CharacterController> set)
+           && set.Contains(target);
+
+    private void RecordMeleeAttack(AttackResolution res)
+    {
+        if (res == null || res.Attacker == null || res.Target == null)
+            return;
+        bool melee = false;
+        for (int i = 0; i < res.Results.Count && !melee; i++)
+            melee = res.Results[i] != null && !res.Results[i].NotMade && !res.Results[i].IsRangedAttack;
+        if (melee)
+            RecordMeleeAttackRoll(res.Attacker, res.Target);
+    }
+
+    /// <summary>
+    /// Records a melee attack roll (or a coup de grace, an attack that needs none) by <paramref name="attacker"/> against
+    /// <paramref name="target"/> made outside the weapon attack sequence: a melee touch spell (SpellCaster.Cast), the
+    /// trip's and the grapple's touch attack, Lay on Hands on an undead, the Death domain touch, the coup de grace
+    /// (ShootingIntoMeleeRules "actually being attacked", PHB p.140; delegated RAW reading 2026-12-19). Grapple checks and
+    /// the opposed rolls of bull rush, overrun, disarm and sunder are not attack rolls against the creature and are not
+    /// recorded.
+    /// </summary>
+    public void RecordMeleeAttackRoll(CharacterController attacker, CharacterController target)
+    {
+        if (attacker == null || target == null || attacker == target)
+            return;
+        if (!_meleeAttackedSinceTurnStart.TryGetValue(attacker, out HashSet<CharacterController> set))
+        {
+            set = new HashSet<CharacterController>();
+            _meleeAttackedSinceTurnStart[attacker] = set;
+        }
+        set.Add(target);
+    }
+
+    /// <summary>
+    /// Fills <paramref name="into"/> with the active combatants (the same set as GetAllCharacters) without allocating a list:
+    /// for the per-pair rules that run inside provoker filters and attack terms (CoverRules, ShootingIntoMeleeRules).
+    /// </summary>
+    internal void FillActiveCombatants(List<CharacterController> into)
+    {
+        if (into == null)
+            return;
+        into.Clear();
+        for (int i = 0; i < PCs.Count; i++)
+            if (IsActiveCombatant(PCs[i])) into.Add(PCs[i]);
+        for (int i = 0; i < NPCs.Count; i++)
+            if (IsActiveCombatant(NPCs[i])) into.Add(NPCs[i]);
+    }
+
+    /// <summary>Empties <paramref name="attacker"/>'s melee attack record (its turn start).</summary>
+    private void ForgetMeleeAttacksBy(CharacterController attacker)
+    {
+        if (attacker != null && _meleeAttackedSinceTurnStart.TryGetValue(attacker, out HashSet<CharacterController> set))
+            set.Clear();
+    }
+
+    /// <summary>Drops <paramref name="c"/> from the melee attack record, as attacker and as target (a reused slot, CRE-046).</summary>
+    private void ForgetMeleeAttacksOf(CharacterController c)
+    {
+        if (c == null)
+            return;
+        _meleeAttackedSinceTurnStart.Remove(c);
+        foreach (HashSet<CharacterController> set in _meleeAttackedSinceTurnStart.Values)
+            set.Remove(c);
     }
 
     /// <summary>True when at least one of the step's results was an attack actually made (not refused before the roll).</summary>

@@ -33,7 +33,6 @@ namespace DND35.AI.Profiles
             Movement.PreferredRangeSquares = 0;
             Movement.MaintainDistance = false;
             Movement.SeekFlanking = false;
-            Movement.UseCover = false;
 
             GrappleBehavior = GrappleBehavior.Avoid;
 

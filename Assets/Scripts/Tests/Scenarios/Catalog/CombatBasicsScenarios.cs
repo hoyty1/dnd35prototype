@@ -134,6 +134,22 @@ namespace Tests.Scenarios
     /// declares an attack it cannot make); the Ui archer's click on the ringed foe is refused, its click on the other one
     /// shoots.</item>
     /// </list>
+    /// Step 10 (cover; CMB-237, CMB-238, CMB-269; R2, R10):
+    /// <list type="bullet">
+    /// <item>rules/cb-soft-cover-archer(-ui): a shot over an ally meets soft cover, +4 AC, against a shot in the open (PHB p.151; R2).</item>
+    /// <item>rules/cb-reach-through-ally-cover(-ui): a longspear attack over an ally meets soft cover, +4 AC (PHB p.151: the
+    /// ranged rule for a target not adjacent).</item>
+    /// <item>rules/cb-cover-blocks-aoo(-ui): leaving a square where the mover has soft cover against a reacher provokes no
+    /// attack of opportunity from it, only from a foe in the open (PHB p.151).</item>
+    /// <item>rules/cb-into-melee-helpless-no-penalty(-ui): no -4 for a shot at a paralyzed orc beside an ally that nobody is
+    /// attacking; -4 at an orc engaged with an ally (PHB p.140).</item>
+    /// <item>rules/cb-flier-no-soft-cover(-ui): a flier hovering on the line gives no soft cover between two creatures on the
+    /// ground (R10).</item>
+    /// <item>rules/cb-breath-reflex-cover(-ui): a fire cone; the orc round a wall's corner gets +2 on its Reflex save, the
+    /// one in the open none (PHB p.151).</item>
+    /// <item>rules/cb-spell-cone-reflex-cover(-ui): the same layout with a wizard's Cone of Cold: the spell's open cast gives
+    /// the cone's start, and the orc round the corner gets +2 on its Reflex save (PHB p.151).</item>
+    /// </list>
     /// </summary>
     public static class CombatBasicsScenarios
     {
@@ -220,6 +236,20 @@ namespace Tests.Scenarios
             yield return S("cb-charge-reach-behind-wall-ui", () => ChargeReachBehindWall(ui: true));
             yield return S("cb-wall-blocks-arrow-ai-choice", () => WallBlocksArrowChoice(ui: false));
             yield return S("cb-wall-blocks-arrow-ai-choice-ui", () => WallBlocksArrowChoice(ui: true));
+            yield return S("cb-soft-cover-archer", () => SoftCoverArcher(ui: false));
+            yield return S("cb-soft-cover-archer-ui", () => SoftCoverArcher(ui: true));
+            yield return S("cb-reach-through-ally-cover", () => ReachThroughAllyCover(ui: false));
+            yield return S("cb-reach-through-ally-cover-ui", () => ReachThroughAllyCover(ui: true));
+            yield return S("cb-cover-blocks-aoo", () => CoverBlocksAoO(ui: false));
+            yield return S("cb-cover-blocks-aoo-ui", () => CoverBlocksAoO(ui: true));
+            yield return S("cb-into-melee-helpless-no-penalty", () => IntoMeleeHelplessNoPenalty(ui: false));
+            yield return S("cb-into-melee-helpless-no-penalty-ui", () => IntoMeleeHelplessNoPenalty(ui: true));
+            yield return S("cb-flier-no-soft-cover", () => FlierNoSoftCover(ui: false));
+            yield return S("cb-flier-no-soft-cover-ui", () => FlierNoSoftCover(ui: true));
+            yield return S("cb-breath-reflex-cover", () => BreathReflexCover(ui: false));
+            yield return S("cb-breath-reflex-cover-ui", () => BreathReflexCover(ui: true));
+            yield return S("cb-spell-cone-reflex-cover", () => SpellConeReflexCover(ui: false));
+            yield return S("cb-spell-cone-reflex-cover-ui", () => SpellConeReflexCover(ui: true));
         }
 
         private static ScenarioDef S(string name, Func<ScenarioDef> build) => ScenarioCatalog.Safe("CombatBasicsScenarios rules/" + name, build);
@@ -3146,6 +3176,439 @@ namespace Tests.Scenarios
                     return shots.Count >= 1 && shots.All(e => e.Bool("ranged"))
                         ? ExpectResult.Pass(shots.Count + " shot(s)", shots[0].Seq)
                         : ExpectResult.Fail(shots.Count + " shot(s) at the open foe");
+                })
+                .Build();
+        }
+
+        // ── Step 10: cover (CMB-237, CMB-238, CMB-269; R2, R10) ─────────────────────────────────────────────────
+
+        /// <summary>The cover kind <paramref name="target"/> has against <paramref name="attacker"/>'s ranged or melee attack now (CoverRules).</summary>
+        private static void NoteCover(ScenarioContext ctx, string key, string attacker, string target, bool ranged)
+        {
+            CharacterController a = ctx.Get(attacker), t = ctx.Get(target);
+            Fact(ctx, key, CoverRules.AgainstAttack(a, t, ranged));
+            Fact(ctx, key + ".ac", CoverRules.AttackArmorClassBonus(a, t, ranged));
+        }
+
+        /// <summary>
+        /// The trace's AC of <paramref name="by"/>'s first attack on <paramref name="first"/> in round 1 less that of its first
+        /// attack on <paramref name="second"/> in round 2 is <paramref name="want"/> (two creatures of one kind, so the only
+        /// difference is the cover term).
+        /// </summary>
+        private static Func<TraceView, ExpectResult> AcDifference(string by, string first, string second, int want)
+            => v =>
+            {
+                TraceEvent a = FirstAttack(v, by, first, 1), b = FirstAttack(v, by, second, 2);
+                if (a == null || b == null)
+                    return ExpectResult.Fail("missing attack (" + first + " " + (a != null) + ", " + second + " " + (b != null) + ")");
+                int diff = a.Int("ac") - b.Int("ac");
+                return diff == want ? ExpectResult.Pass("AC " + a.Int("ac") + " vs " + b.Int("ac"), a.Seq, b.Seq)
+                    : ExpectResult.Fail("AC " + a.Int("ac") + " vs " + b.Int("ac") + ", difference " + diff + ", expected " + want, a.Seq, b.Seq);
+            };
+
+        /// <summary>As <see cref="AcDifference"/> for the attack modifier (the roll's total less the die).</summary>
+        private static Func<TraceView, ExpectResult> ModDifference(string by, string first, string second, int want)
+            => v =>
+            {
+                TraceEvent a = FirstAttack(v, by, first, 1), b = FirstAttack(v, by, second, 2);
+                if (a == null || b == null)
+                    return ExpectResult.Fail("missing attack (" + first + " " + (a != null) + ", " + second + " " + (b != null) + ")");
+                int diff = a.Int("mod") - b.Int("mod");
+                return diff == want ? ExpectResult.Pass("mod " + a.Int("mod") + " vs " + b.Int("mod"), a.Seq, b.Seq)
+                    : ExpectResult.Fail("mod " + a.Int("mod") + " vs " + b.Int("mod") + ", difference " + diff + ", expected " + want, a.Seq, b.Seq);
+            };
+
+        // -- rules/cb-soft-cover-archer, -ui (CMB-238, R2) --
+
+        /// <summary>
+        /// Soft cover (PHB p.151; R2): a fighter 2 with a longbow (Scripted, the NPC turn path, or Ui) at (4,10) shoots an orc
+        /// warrior at (12,10) in round 1 over an idle ally standing at (8,10) on the line, then a second orc at (12,14) in the
+        /// open in round 2. Both orcs act first each round (Passes, not flat-footed). The first shot's AC is 4 higher.
+        /// </summary>
+        private static ScenarioDef SoftCoverArcher(bool ui)
+        {
+            string id = ui ? "rules/cb-soft-cover-archer-ui" : "rules/cb-soft-cover-archer";
+            ScenarioBuilder b = Scenario.Define(id, (ui ? "A Ui archer" : "A Scripted archer") + " shoots over an ally: the orc behind it has soft cover, +4 AC (PHB p.151; R2, CMB-238)")
+                .Tags("rules", "ranged", "cover", "combat-basics")
+                .Covers("CMB-238", "combat basics step 10", "R2", "PHB p.150", "PHB p.151", "PC_NPC_PARITY")
+                .MaxRounds(2)
+                .Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter("Hero", 2)), 4, 10, ui ? Control.Ui : Control.Scripted)
+                .Pc("ally", ActorSource.Stats(() => RulesScenarios.Fighter("Ally", 2)), 8, 10, Control.Idle)
+                .Npc("behind", "orc_warrior", 12, 10, Control.Scripted)
+                .Npc("open", "orc_warrior", 12, 14, Control.Scripted)
+                .Tweak("hero", c => { Sturdy(c); Wield(c, ItemID.WeaponLongbow, ItemID.AmmoArrow, 20); })
+                .Tweak("ally", Ready)
+                .Tweak("behind", Sturdy)
+                .Tweak("open", Sturdy)
+                .Initiative("behind", "open", "ally", "hero")
+                .Turn("behind", 1, Step.Pass())
+                .Turn("open", 1, Step.Pass())
+                .Turn("behind", 2, Step.Pass())
+                .Turn("open", 2, Step.Pass())
+                .Turn("hero", 1,
+                    Step.Assert("the cover of each orc against the shot", ctx =>
+                    {
+                        NoteCover(ctx, "behind.cover", "hero", "behind", true);
+                        NoteCover(ctx, "open.cover", "hero", "open", true);
+                        return true;
+                    }),
+                    Step.Attack("behind"))
+                .Turn("hero", 2, Step.Attack("open"));
+            b = b.Expect(ui ? "The hero's turns are Ui turns" : "The hero's turns are Scripted turns", Expect.Controller("hero", ui ? "ui" : "scripted"));
+            return b
+                .Expect("The orc behind the ally has soft cover (+4); the one in the open none (PHB p.151; R2)", Expect.All(
+                    FactIs("behind.cover", "Soft"), FactIs("behind.cover.ac", 4), FactIs("open.cover", "None"), FactIs("open.cover.ac", 0)))
+                .Expect("The shot over the ally meets an AC 4 higher (PHB p.151 Table 8-6)", AcDifference("hero", "behind", "open", 4))
+                .Build();
+        }
+
+        // -- rules/cb-reach-through-ally-cover, -ui (CMB-238, R2) --
+
+        /// <summary>
+        /// A melee attack on a target not adjacent uses the ranged attack's cover rule (PHB p.151), so a creature between gives
+        /// soft cover. A fighter 2 with a longspear (Scripted or Ui) at (10,10) attacks an orc warrior at (12,10) over an idle
+        /// ally at (11,10) in round 1, then an orc at (10,12) with nothing between in round 2. The first attack's AC is 4 higher.
+        /// </summary>
+        private static ScenarioDef ReachThroughAllyCover(bool ui)
+        {
+            string id = ui ? "rules/cb-reach-through-ally-cover-ui" : "rules/cb-reach-through-ally-cover";
+            ScenarioBuilder b = Scenario.Define(id, (ui ? "A Ui" : "A Scripted") + " fighter's longspear over an ally meets soft cover, +4 AC (PHB p.151; R2, CMB-238)")
+                .Tags("rules", "reach", "cover", "combat-basics")
+                .Covers("CMB-238", "combat basics step 10", "R2", "PHB p.151", "PHB p.113", "PC_NPC_PARITY")
+                .MaxRounds(2)
+                .Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter("Hero", 2)), 10, 10, ui ? Control.Ui : Control.Scripted)
+                .Pc("ally", ActorSource.Stats(() => RulesScenarios.Fighter("Ally", 2)), 11, 10, Control.Idle)
+                .Npc("behind", "orc_warrior", 12, 10, Control.Scripted)
+                .Npc("open", "orc_warrior", 10, 12, Control.Scripted)
+                .Tweak("hero", c => { Ready(c); WieldLongspear(c); })
+                .Tweak("ally", Ready)
+                .Tweak("behind", Sturdy)
+                .Tweak("open", Sturdy)
+                .Initiative("behind", "open", "ally", "hero")
+                .Turn("behind", 1, Step.Pass())
+                .Turn("open", 1, Step.Pass())
+                .Turn("behind", 2, Step.Pass())
+                .Turn("open", 2, Step.Pass())
+                .Turn("hero", 1,
+                    Step.Assert("the cover of each orc against the spear", ctx =>
+                    {
+                        NoteCover(ctx, "behind.cover", "hero", "behind", false);
+                        NoteCover(ctx, "open.cover", "hero", "open", false);
+                        return true;
+                    }),
+                    Step.Attack("behind"))
+                .Turn("hero", 2, Step.Attack("open"));
+            b = b.Expect(ui ? "The hero's turns are Ui turns" : "The hero's turns are Scripted turns", Expect.Controller("hero", ui ? "ui" : "scripted"));
+            return b
+                .Expect("The orc beyond the ally has soft cover (+4); the other none (PHB p.151; R2)", Expect.All(
+                    FactIs("behind.cover", "Soft"), FactIs("behind.cover.ac", 4), FactIs("open.cover", "None")))
+                .Expect("The reach attack over the ally meets an AC 4 higher", AcDifference("hero", "behind", "open", 4))
+                .Build();
+        }
+
+        // -- rules/cb-cover-blocks-aoo, -ui (CMB-237) --
+
+        /// <summary>
+        /// No attack of opportunity against an opponent with cover (PHB p.151). An orc warrior with a longspear at (10,10)
+        /// threatens (10,12) over an idle ally of the mover at (10,11), so the mover there has soft cover against it; a second
+        /// orc with its falchion stands at (11,13). Both orcs act first (Passes). The fighter 2 (Scripted or Ui) at (10,12)
+        /// moves to (10,16): only the falchion orc makes an attack of opportunity.
+        /// </summary>
+        private static ScenarioDef CoverBlocksAoO(bool ui)
+        {
+            string id = ui ? "rules/cb-cover-blocks-aoo-ui" : "rules/cb-cover-blocks-aoo";
+            ScenarioBuilder b = Scenario.Define(id, (ui ? "A Ui fighter" : "A Scripted fighter") + " leaving a square where it has cover provokes nothing from the reacher behind the cover (PHB p.151; CMB-237)")
+                .Tags("rules", "aoo", "cover", "reach", "combat-basics")
+                .Covers("CMB-237", "combat basics step 10", "PHB p.151", "PHB p.137", "PC_NPC_PARITY")
+                .MaxRounds(1)
+                .Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter("Hero", 2)), 10, 12, ui ? Control.Ui : Control.Scripted)
+                .Pc("ally", ActorSource.Stats(() => RulesScenarios.Fighter("Ally", 2)), 10, 11, Control.Idle)
+                .Npc("reacher", "orc_warrior", 10, 10, Control.Scripted)
+                .Npc("armed", "orc_warrior", 11, 13, Control.Scripted)
+                .Tweak("hero", c => { Ready(c); WieldMelee(c, ItemID.WeaponLongsword); })
+                .Tweak("ally", Ready)
+                .Tweak("reacher", c => { Sturdy(c); WieldLongspear(c); })
+                .Tweak("armed", Sturdy)
+                .Initiative("reacher", "armed", "ally", "hero")
+                .Turn("reacher", 1, Step.Pass())
+                .Turn("armed", 1, Step.Pass())
+                .Turn("hero", 1,
+                    Step.Assert("both orcs threaten the fighter; the reacher's lines cross the ally", ctx =>
+                    {
+                        CharacterController h = ctx.Get("hero"), r = ctx.Get("reacher"), a = ctx.Get("armed");
+                        Fact(ctx, "reacherThreatens", ThreatSystem.GetThreatenedSquares(r, log: false).Contains(h.GridPosition));
+                        Fact(ctx, "armedThreatens", ThreatSystem.GetThreatenedSquares(a, log: false).Contains(h.GridPosition));
+                        Fact(ctx, "reacherBlocked", CoverRules.BlocksAttackOfOpportunity(r, h));
+                        Fact(ctx, "armedBlocked", CoverRules.BlocksAttackOfOpportunity(a, h));
+                        return true;
+                    }),
+                    Step.Move(10, 16),
+                    Step.Assert("the fighter reached (10,16)", ctx =>
+                    {
+                        bool there = ctx.Get("hero").GridPosition == new Vector2Int(10, 16);
+                        Fact(ctx, "moved", there);
+                        return there;
+                    }));
+            b = b.Expect(ui ? "The hero's turn is a Ui turn" : "The hero's turn is a Scripted turn", Expect.Controller("hero", ui ? "ui" : "scripted"));
+            return b
+                .Expect("Both orcs threaten the fighter's square", Expect.All(FactIs("reacherThreatens", true), FactIs("armedThreatens", true)))
+                .Expect("The fighter has soft cover against the reacher, none against the falchion orc (PHB p.151)", Expect.All(
+                    FactIs("reacherBlocked", true), FactIs("armedBlocked", false)))
+                .Expect("The fighter moves away", FactIs("moved", true))
+                .Expect("No attack of opportunity from the reacher (PHB p.151; CMB-237)", v =>
+                    v.AoOs("reacher", "hero").Count == 0 ? ExpectResult.Pass("none") : ExpectResult.Fail(v.AoOs("reacher", "hero").Count + " AoOs"))
+                .Expect("One attack of opportunity from the falchion orc (PHB p.137)", v =>
+                    v.AoOs("armed", "hero").Count == 1 ? ExpectResult.Pass("one") : ExpectResult.Fail(v.AoOs("armed", "hero").Count + " AoOs"))
+                .Build();
+        }
+
+        // -- rules/cb-into-melee-helpless-no-penalty, -ui (CMB-269) --
+
+        /// <summary>
+        /// Shooting into a melee (PHB p.140): an unconscious or immobilized creature is not engaged unless it is actually being
+        /// attacked. A fighter 2 with a longbow (Scripted or Ui) at (4,10) shoots a paralyzed orc warrior at (12,10), an idle
+        /// ally with a longsword beside it at (13,10) (nobody attacks the orc), in round 1, then an orc at (12,14) beside an idle
+        /// ally at (13,14) in round 2 (Passes). The first shot takes no -4, the second does.
+        /// </summary>
+        private static ScenarioDef IntoMeleeHelplessNoPenalty(bool ui)
+        {
+            string id = ui ? "rules/cb-into-melee-helpless-no-penalty-ui" : "rules/cb-into-melee-helpless-no-penalty";
+            ScenarioBuilder b = Scenario.Define(id, (ui ? "A Ui archer" : "A Scripted archer") + " shoots a paralyzed orc beside an ally with no -4, an engaged one with it (PHB p.140; CMB-269)")
+                .Tags("rules", "ranged", "into-melee", "combat-basics")
+                .Covers("CMB-269", "combat basics step 10", "PHB p.140", "PC_NPC_PARITY")
+                .MaxRounds(2)
+                .Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter("Hero", 2)), 4, 10, ui ? Control.Ui : Control.Scripted)
+                .Pc("squire", ActorSource.Stats(() => RulesScenarios.Fighter("Squire", 2)), 13, 10, Control.Idle)
+                .Pc("page", ActorSource.Stats(() => RulesScenarios.Fighter("Page", 2)), 13, 14, Control.Idle)
+                .Npc("helpless", "orc_warrior", 12, 10, Control.Idle)
+                .Npc("engaged", "orc_warrior", 12, 14, Control.Scripted)
+                .StartCondition("helpless", CombatConditionType.Paralyzed, -1)
+                .Tweak("hero", c => { Sturdy(c); Wield(c, ItemID.WeaponLongbow, ItemID.AmmoArrow, 20); })
+                .Tweak("squire", c => { Ready(c); WieldMelee(c, ItemID.WeaponLongsword); })
+                .Tweak("page", c => { Ready(c); WieldMelee(c, ItemID.WeaponLongsword); })
+                .Tweak("helpless", Sturdy)
+                .Tweak("engaged", Sturdy)
+                .Initiative("engaged", "helpless", "squire", "page", "hero")
+                .Turn("engaged", 1, Step.Pass())
+                .Turn("engaged", 2, Step.Pass())
+                .Turn("hero", 1,
+                    Step.Assert("the shooting-into-melee term on each orc", ctx =>
+                    {
+                        CharacterController h = ctx.Get("hero");
+                        Fact(ctx, "helpless.term", ShootingIntoMeleeRules.Modifier(h, ctx.Get("helpless"), true, out _));
+                        Fact(ctx, "engaged.term", ShootingIntoMeleeRules.Modifier(h, ctx.Get("engaged"), true, out _));
+                        Fact(ctx, "helpless.cover", CoverRules.AgainstAttack(h, ctx.Get("helpless"), true));
+                        Fact(ctx, "engaged.cover", CoverRules.AgainstAttack(h, ctx.Get("engaged"), true));
+                        return true;
+                    }),
+                    Step.Attack("helpless"))
+                .Turn("hero", 2, Step.Attack("engaged"));
+            b = b.Expect(ui ? "The hero's turns are Ui turns" : "The hero's turns are Scripted turns", Expect.Controller("hero", ui ? "ui" : "scripted"));
+            return b
+                .Expect("No -4 at the paralyzed orc nobody is attacking; -4 at the orc engaged with the page (PHB p.140)", Expect.All(
+                    FactIs("helpless.term", 0), FactIs("engaged.term", -4)))
+                .Expect("Neither orc has cover (the allies stand beyond them)", Expect.All(FactIs("helpless.cover", "None"), FactIs("engaged.cover", "None")))
+                .Expect("The shot at the paralyzed orc has a modifier 4 higher than the shot into the melee", ModDifference("hero", "helpless", "engaged", 4))
+                .Build();
+        }
+
+        // -- rules/cb-flier-no-soft-cover, -ui (R10) --
+
+        /// <summary>
+        /// A creature aloft gives no soft cover between two creatures on the ground (R10). A fighter 2 with a longbow (Scripted
+        /// or Ui) at (4,10) shoots an orc warrior at (12,10) in round 1 under an idle flying ally hovering 15 ft up at (8,10),
+        /// then an orc at (12,14) in round 2 (Passes). The two shots meet the same AC.
+        /// </summary>
+        private static ScenarioDef FlierNoSoftCover(bool ui)
+        {
+            string id = ui ? "rules/cb-flier-no-soft-cover-ui" : "rules/cb-flier-no-soft-cover";
+            Action<CharacterController> fly = c => { Ready(c); c.Stats.FlySpeedFeet = 60; c.Stats.FlyManeuverability = FlyManeuverability.Good; };
+            ScenarioBuilder b = Scenario.Define(id, (ui ? "A Ui archer" : "A Scripted archer") + " shoots under a flying ally: no soft cover between two creatures on the ground (R10)")
+                .Tags("rules", "ranged", "cover", "flight", "combat-basics")
+                .Covers("CMB-238", "combat basics step 10", "R10", "R2", "PHB p.151", "PC_NPC_PARITY")
+                .MaxRounds(2)
+                .Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter("Hero", 2)), 4, 10, ui ? Control.Ui : Control.Scripted)
+                .Pc("flier", ActorSource.Stats(() => RulesScenarios.Fighter("Flier", 2)), 8, 10, Control.Idle)
+                .Npc("under", "orc_warrior", 12, 10, Control.Scripted)
+                .Npc("open", "orc_warrior", 12, 14, Control.Scripted)
+                .Tweak("hero", c => { Sturdy(c); Wield(c, ItemID.WeaponLongbow, ItemID.AmmoArrow, 20); })
+                .Tweak("flier", fly)
+                .Tweak("under", Sturdy)
+                .Tweak("open", Sturdy)
+                .Elevation("flier", 15)
+                .Initiative("under", "open", "flier", "hero")
+                .Turn("under", 1, Step.Pass())
+                .Turn("open", 1, Step.Pass())
+                .Turn("under", 2, Step.Pass())
+                .Turn("open", 2, Step.Pass())
+                .Turn("hero", 1,
+                    Step.Assert("the flier is aloft; the cover of the orc on the line", ctx =>
+                    {
+                        Fact(ctx, "flier.feet", ctx.Get("flier").ElevationFeet);
+                        NoteCover(ctx, "under.cover", "hero", "under", true);
+                        return true;
+                    }),
+                    Step.Attack("under"))
+                .Turn("hero", 2, Step.Attack("open"));
+            b = b.Expect(ui ? "The hero's turns are Ui turns" : "The hero's turns are Scripted turns", Expect.Controller("hero", ui ? "ui" : "scripted"));
+            return b
+                .Expect("The flier is 15 ft up", FactIs("flier.feet", 15))
+                .Expect("The flier aloft gives the orc on the ground no cover (R10)", Expect.All(FactIs("under.cover", "None"), FactIs("under.cover.ac", 0)))
+                .Expect("Both shots meet the same AC", AcDifference("hero", "under", "open", 0))
+                .Build();
+        }
+
+        // -- rules/cb-breath-reflex-cover, -ui (CMB-238, R10) --
+
+        /// <summary>
+        /// Cover gives +2 on Reflex saves against an attack that starts on its far side, a dragon's breath among them (PHB
+        /// p.151). A Scripted reserve at (2,2) raises a Wall of Force (floor to ceiling) on (13,11). A fighter 5 given the red
+        /// wyrmling's breath (Scripted, the NPC turn path, or Ui) at (10,10) breathes its fire cone at an orc warrior at
+        /// (13,10) in the open; an orc at (13,12), round the wall's corner, is in the cone (the line from the cone's start to
+        /// its square is clear) but a line to one of its corners crosses the wall. The save d20 is 10 for both: the covered
+        /// orc's Reflex bonus is 2 higher.
+        /// </summary>
+        private static ScenarioDef BreathReflexCover(bool ui)
+        {
+            string id = ui ? "rules/cb-breath-reflex-cover-ui" : "rules/cb-breath-reflex-cover";
+            ScenarioBuilder b = Scenario.Define(id, (ui ? "A Ui" : "A Scripted") + " creature's fire breath: the orc round a wall's corner gets +2 on its Reflex save (PHB p.151; R10)")
+                .Tags("rules", "breath", "cover", "save", "wall", "combat-basics")
+                .Covers("CMB-238", "combat basics step 10", "R10", "PHB p.151", "MM p.69", "PC_NPC_PARITY")
+                .MaxRounds(1)
+                .Pc("reserve", ActorSource.Stats(() => RulesScenarios.Fighter("Reserve", 2)), 2, 2, Control.Scripted)
+                .Pc("drake", ActorSource.Stats(() => RulesScenarios.Fighter("Drake", 5)), 10, 10, ui ? Control.Ui : Control.Scripted)
+                .Npc("open", "orc_warrior", 13, 10, Control.Idle)
+                .Npc("covered", "orc_warrior", 13, 12, Control.Idle)
+                .Tweak("reserve", Sturdy)
+                .Tweak("drake", c =>
+                {
+                    Sturdy(c);
+                    NPCDefinition def = NPCDatabase.Get("dragon_red_wyrmling");
+                    c.ConfigureBreathModes(def != null ? def.BreathModes : null);
+                })
+                .Tweak("open", c => { Sturdy(c); c.Stats.CharacterName = "Open Orc"; })
+                .Tweak("covered", c => { Sturdy(c); c.Stats.CharacterName = "Covered Orc"; })
+                .Initiative("reserve", "drake", "open", "covered")
+                .Force(20, 10, GameManager.BreathWeaponSaveContext, -1)
+                .Turn("reserve", 1,
+                    Step.Assert("a Wall of Force rises on (13,11)", ctx => { RaiseWallOfForce(new[] { new Vector2Int(13, 11) }, 0); return true; }),
+                    Step.Wait(3),
+                    Step.Assert("the wall stands", ctx => WallOfForceAreaEffect.DoesCellBlockMovement(new Vector2Int(13, 11))),
+                    Step.Pass())
+                .Turn("drake", 1,
+                    Step.Assert("the cone's aim and each orc's Reflex cover from its start", ctx =>
+                    {
+                        CharacterController d = ctx.Get("drake");
+                        AreaAim aim = ctx.Gm.AimBreathWeapon(d, ctx.Get("open"), 0);
+                        CoverOrigin origin = aim != null ? CoverOrigin.Of(aim.Volume) : null;
+                        foreach (string key in new[] { "open", "covered" })
+                        {
+                            CharacterController t = ctx.Get(key);
+                            Fact(ctx, key + ".inArea", aim != null && AoESystem.IsCreatureInArea(aim.Cells, aim.Volume, t));
+                            Fact(ctx, key + ".reflexCover", origin != null && CoverRules.HasReflexCover(origin, t));
+                        }
+                        return aim != null;
+                    }),
+                    Step.MonsterAbility(ActionIds.BreathWeapon, "open"));
+            b = b.Expect(ui ? "The drake's turn is a Ui turn" : "The drake's turn is a Scripted turn", Expect.Controller("drake", ui ? "ui" : "scripted"));
+            return b
+                .Expect("Both orcs are in the cone", Expect.All(FactIs("open.inArea", true), FactIs("covered.inArea", true)))
+                .Expect("The orc round the wall's corner has cover from the cone's start; the other none (PHB p.151)", Expect.All(
+                    FactIs("covered.reflexCover", true), FactIs("open.reflexCover", false)))
+                .Expect("The covered orc's Reflex save bonus is 2 higher (PHB p.151)", v =>
+                {
+                    int Bonus(string name)
+                    {
+                        var r = new System.Text.RegularExpressions.Regex("--- " + name + @" ---\s*\r?\n\s*Reflex save DC \d+: d20=\d+\+(-?\d+)=");
+                        foreach (TraceEvent e in v.Of("log"))
+                        {
+                            System.Text.RegularExpressions.Match m = r.Match(e.Str("text") ?? "");
+                            if (m.Success)
+                                return int.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+                        }
+                        return int.MinValue;
+                    }
+                    int open = Bonus("Open Orc"), covered = Bonus("Covered Orc");
+                    if (open == int.MinValue || covered == int.MinValue)
+                        return ExpectResult.Fail("missing save line (open " + open + ", covered " + covered + ")");
+                    return covered - open == CoverRules.ReflexSaveBonus ? ExpectResult.Pass("Reflex +" + open + " vs +" + covered)
+                        : ExpectResult.Fail("Reflex +" + open + " vs +" + covered);
+                })
+                .Build();
+        }
+
+        // -- rules/cb-spell-cone-reflex-cover, -ui (CMB-238, R10 (4)) --
+
+        /// <summary>
+        /// The spell half of the Reflex cover chain (SaveRules.SituationalBonus -> CoverRules.OriginOf -> the open cast's
+        /// AreaVolume): the layout of <see cref="BreathReflexCover"/> with a wizard 9 (Scripted, the NPC turn path, or Ui) at
+        /// (10,10) casting Cone of Cold (PHB p.212, a 60-ft cone, Reflex half) at an orc warrior at (13,10) in the open; an orc
+        /// at (13,12) stands round the corner of a Wall of Force on (13,11). Every d20 is 10. Both orcs are in the cone and
+        /// take cold damage; the covered orc's Reflex bonus in the cast's log is 2 higher (PHB p.151).
+        /// </summary>
+        private static ScenarioDef SpellConeReflexCover(bool ui)
+        {
+            string id = ui ? "rules/cb-spell-cone-reflex-cover-ui" : "rules/cb-spell-cone-reflex-cover";
+            var hp0 = new int[2]; // the orcs' hit points before the cone (set at the wizard's turn of each run)
+            ScenarioBuilder b = Scenario.Define(id, (ui ? "A Ui" : "A Scripted") + " wizard's Cone of Cold: the orc round a wall's corner gets +2 on its Reflex save (PHB p.151; R10)")
+                .Tags("rules", "spell", "cover", "save", "wall", "combat-basics")
+                .Covers("CMB-238", "combat basics step 10", "R10", "PHB p.151", "PHB p.212", "PC_NPC_PARITY")
+                .MaxRounds(1)
+                .Pc("reserve", ActorSource.Stats(() => RulesScenarios.Fighter("Reserve", 2)), 2, 2, Control.Scripted)
+                .Pc("wizard", ActorSource.Stats(() => Wizard("Cone Wizard", 9)), 10, 10, ui ? Control.Ui : Control.Scripted)
+                .Npc("open", "orc_warrior", 13, 10, Control.Idle)
+                .Npc("covered", "orc_warrior", 13, 12, Control.Idle)
+                .Tweak("reserve", Sturdy)
+                .Tweak("wizard", c => { Sturdy(c); Prepare(c, 5, SpellNames.CONE_OF_COLD); })
+                .Tweak("open", c => { Sturdy(c); c.Stats.CharacterName = "Open Orc"; })
+                .Tweak("covered", c => { Sturdy(c); c.Stats.CharacterName = "Covered Orc"; })
+                .Initiative("reserve", "wizard", "open", "covered")
+                .Force(20, 10, null, -1)
+                .Turn("reserve", 1,
+                    Step.Assert("a Wall of Force rises on (13,11)", ctx => { RaiseWallOfForce(new[] { new Vector2Int(13, 11) }, 0); return true; }),
+                    Step.Wait(3),
+                    Step.Assert("the wall stands", ctx => WallOfForceAreaEffect.DoesCellBlockMovement(new Vector2Int(13, 11))),
+                    Step.Pass())
+                .Turn("wizard", 1,
+                    Step.Assert("record each orc's hit points", ctx =>
+                    {
+                        hp0[0] = ctx.Get("open").Stats.CurrentHP;
+                        hp0[1] = ctx.Get("covered").Stats.CurrentHP;
+                        return true;
+                    }),
+                    Step.Cast(SpellNames.CONE_OF_COLD, "open"),
+                    Step.Assert("each orc's hit points after the cone", ctx =>
+                    {
+                        Fact(ctx, "open.hurt", ctx.Get("open").Stats.CurrentHP < hp0[0]);
+                        Fact(ctx, "covered.hurt", ctx.Get("covered").Stats.CurrentHP < hp0[1]);
+                        return true;
+                    }));
+            b = b.Expect(ui ? "The wizard's turn is a Ui turn" : "The wizard's turn is a Scripted turn", Expect.Controller("wizard", ui ? "ui" : "scripted"));
+            return b
+                .Expect("Cone of Cold is cast once", Expect.Count("cast", e => e.Str("by") == "wizard" && e.Str("spell") == SpellNames.CONE_OF_COLD, 1, 1))
+                .Expect("Both orcs are in the cone and take damage", Expect.All(FactIs("open.hurt", true), FactIs("covered.hurt", true)))
+                .Expect("The covered orc's Reflex save bonus is 2 higher (PHB p.151; the spell's open cast gives the cone's start)", v =>
+                {
+                    int Bonus(string name)
+                    {
+                        // The area spell's block: "--- Target N: <name> ---" then "Reflex save: d20(10) + 2 = 12 vs DC 18".
+                        var r = new System.Text.RegularExpressions.Regex(name + @" ---(?:(?!--- Target)[\s\S])*?Reflex save: d20\(\d+\) ([+-]) (\d+)");
+                        foreach (TraceEvent e in v.Of("log"))
+                        {
+                            System.Text.RegularExpressions.Match m = r.Match(e.Str("text") ?? "");
+                            if (m.Success)
+                            {
+                                int n = int.Parse(m.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture);
+                                return m.Groups[1].Value == "-" ? -n : n;
+                            }
+                        }
+                        return int.MinValue;
+                    }
+                    int open = Bonus("Open Orc"), covered = Bonus("Covered Orc");
+                    if (open == int.MinValue || covered == int.MinValue)
+                        return ExpectResult.Fail("missing save line (open " + open + ", covered " + covered + ")");
+                    return covered - open == CoverRules.ReflexSaveBonus ? ExpectResult.Pass("Reflex +" + open + " vs +" + covered)
+                        : ExpectResult.Fail("Reflex +" + open + " vs +" + covered);
                 })
                 .Build();
         }

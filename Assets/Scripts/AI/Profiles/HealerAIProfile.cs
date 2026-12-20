@@ -57,7 +57,6 @@ namespace DND35.AI.Profiles
             Movement.AvoidAoOs = true;
             Movement.MaintainDistance = false;
             Movement.SeekFlanking = false;
-            Movement.UseCover = true;
 
             if (SchoolPriorities.Count == 0)
             {

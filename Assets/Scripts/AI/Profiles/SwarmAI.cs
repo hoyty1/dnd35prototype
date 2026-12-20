@@ -30,7 +30,6 @@ namespace DND35.AI.Profiles
             Movement.AvoidAoOs = false;
             Movement.SeekFlanking = false;
             Movement.MaintainDistance = false;
-            Movement.UseCover = false;
         }
 
         /// <summary>Runtime state only; the tuning is <see cref="ApplyRuntimeDefaults"/> (AI-017).</summary>

@@ -233,6 +233,7 @@ public static class LayOnHandsRules
         UnseenAttacker unseen = UnseenAttacker.Capture(actor, target);
         actor.BreakInvisibility("attack action", target);
         int roll = DiceService.D20(TouchAttackRollContext);
+        GameManager.Instance?.RecordMeleeAttackRoll(actor, target); // "actually being attacked" (PHB p.140; ShootingIntoMeleeRules)
         int modifier = TouchAttackRules.Attack(actor, actor.Stats, target, target.Stats, isRanged: false, unseen: unseen).Total;
         int total = roll + modifier;
         int touchAC = TouchAttackRules.ArmorClass(target, target.Stats, actor, actor.Stats, isRanged: false, unseen).Total;

@@ -181,6 +181,9 @@ public static class SpellCaster
             }
 
             int roll = DiceService.D20(TouchAttackContext);
+            // A melee touch is a melee attack roll on the target: it is "actually being attacked" (PHB p.140; ShootingIntoMeleeRules).
+            if (!isRanged)
+                GameManager.Instance?.RecordMeleeAttackRoll(casterController, targetController);
             int total = roll + atkBonus + situationalSpellAttackBonus + fightingDefensivelyPenalty + shootingIntoMeleePenalty + animateRopeRangePenalty;
 
             result.AttackRoll = roll;
@@ -828,48 +831,6 @@ public static class SpellCaster
         }
 
         return allChars;
-    }
-
-    /// <summary>
-    /// -4 on a ranged touch attack at a target engaged in melee with the attacker's allies, 0 with Precise Shot
-    /// (<paramref name="preciseShotNegated"/>) or when it is not engaged (PHB p.140). Read by the touch attack rule
-    /// (TouchAttackRules.Attack, combat basics step 7).
-    /// </summary>
-    public static int ShootingIntoMeleePenalty(CharacterController caster, CharacterController target, out bool preciseShotNegated)
-        => GetShootingIntoMeleePenalty(caster, target, out preciseShotNegated);
-
-    private static int GetShootingIntoMeleePenalty(CharacterController caster, CharacterController target, out bool preciseShotNegated)
-    {
-        preciseShotNegated = false;
-        if (caster == null || target == null || caster.Stats == null || target.Stats == null) return 0;
-
-        List<CharacterController> allChars = GetAllCombatCharactersSnapshot();
-        if (allChars.Count == 0) return 0;
-
-        List<CharacterController> threateningEnemies = ThreatSystem.GetThreateningEnemies(target.GridPosition, target, allChars);
-        bool engagedWithCasterAlly = false;
-        for (int i = 0; i < threateningEnemies.Count; i++)
-        {
-            var threatener = threateningEnemies[i];
-            if (threatener == null || threatener == caster) continue;
-            if (threatener.Stats == null || threatener.Stats.IsDead) continue;
-
-            if (threatener.Team == caster.Team)
-            {
-                engagedWithCasterAlly = true;
-                break;
-            }
-        }
-
-        if (!engagedWithCasterAlly) return 0;
-
-        if (caster.Stats.HasFeat("Precise Shot"))
-        {
-            preciseShotNegated = true;
-            return 0;
-        }
-
-        return -4;
     }
 
     /// <summary>

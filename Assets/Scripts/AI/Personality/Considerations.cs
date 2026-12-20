@@ -97,7 +97,11 @@ namespace DND35.AI.Personality
             }
         }
 
-        /// <summary>The observer's expected round damage against the subject's AC estimate (AttackValue); 0 without an observer or an AC.</summary>
+        /// <summary>
+        /// The observer's expected round damage against the subject's AC estimate plus the cover it has against the
+        /// observer (CoverFromObserver: the same cover term the attack roll reads, PHB p.151; combat basics step 10)
+        /// (AttackValue); 0 without an observer or an AC.
+        /// </summary>
         public static float MyExpectedDamage(ITargetView view)
         {
             CharacterController me = view != null ? view.Observer : null;
@@ -106,7 +110,8 @@ namespace DND35.AI.Personality
             FactValue ac = view.Get(FactKey.AcEstimate);
             if (!ac.IsKnown)
                 return 0f;
-            return AttackValue.ExpectedRoundDamage(me, ac.Number);
+            FactValue cover = view.Get(FactKey.CoverFromObserver);
+            return AttackValue.ExpectedRoundDamage(me, ac.Number + (cover.IsKnown ? cover.Number : 0));
         }
 
         /// <summary>

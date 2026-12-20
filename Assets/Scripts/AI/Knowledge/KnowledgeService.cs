@@ -189,6 +189,18 @@ namespace DND35.AI.Knowledge
                         int damage = o.DamageMemory.DamageFrom(s);
                         return new FactValue(L, damage > 0, damage, damage > 0 ? "true" : "false");
                     }
+                    case FactKey.CoverFromObserver:
+                    {
+                        // A melee observer meets the cover only where it attacks from: a target out of its reach is
+                        // reached by moving, and the cover from here says nothing about the square it will attack from.
+                        // A thrown weapon out of reach is thrown: a ranged attack that meets soft cover (PHB p.151).
+                        ItemData weapon = o.GetEquippedMainWeapon();
+                        bool inReach = o.CanMeleeAttackDistance(o.GetMinimumDistanceToTarget(s, chebyshev: true), weapon);
+                        bool ranged = weapon != null && weapon.IsWeapon && (weapon.IsRangedWeapon || (!inReach && weapon.CanBeThrown));
+                        if (!ranged && !inReach)
+                            return FactValue.OfNumber(L, 0);
+                        return FactValue.OfNumber(L, CoverRules.AttackArmorClassBonus(o, s, ranged, Roster));
+                    }
                     case FactKey.ThreatPerRound:
                         return FactValue.OfAmount(L, KnowledgeFacts.CanAttackThisRound(s)
                             ? DND35.AI.Valuation.AttackValue.ExpectedRoundDamage(s, o.Stats.ArmorClass)

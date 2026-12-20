@@ -82,7 +82,14 @@ namespace DND35.AI.Knowledge
         /// The damage it can be expected to deal the observer in a round (AttackValue.ExpectedRoundDamage against the
         /// observer's AC; Amount), 0 when it cannot attack (incapacitated, helpless, or a condition that bars attacks).
         /// </summary>
-        ThreatPerRound
+        ThreatPerRound,
+        /// <summary>
+        /// The AC bonus its cover gives it against the observer's attack from where both stand (CoverRules.AttackArmorClassBonus,
+        /// PHB p.151; combat basics step 10): 4 for cover or soft cover, else 0; a ranged attack when the observer's main
+        /// weapon is a ranged one (Number); 0 for a melee observer that cannot reach the subject from where it stands
+        /// (it attacks from the square it moves to).
+        /// </summary>
+        CoverFromObserver
     }
 
     /// <summary>How a fact is known (the AI design doc 3.1): an omniscient provider gives every fact at Confirmed.</summary>

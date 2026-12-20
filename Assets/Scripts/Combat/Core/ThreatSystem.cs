@@ -332,7 +332,8 @@ public static class ThreatSystem
     /// Estimate expected incoming damage if attacker performs a ranged attack while threatened.
     /// This is intended for AI risk assessment and does not guarantee exact combat outcome.
     /// </summary>
-    public static float CalculateExpectedAoODamageForRangedAttack(CharacterController attacker, List<CharacterController> threateningEnemies = null)
+    public static float CalculateExpectedAoODamageForRangedAttack(CharacterController attacker, List<CharacterController> threateningEnemies = null,
+        bool alreadyFiltered = false)
     {
         if (attacker == null || attacker.Stats == null || attacker.Stats.IsDead)
             return 0f;
@@ -355,7 +356,9 @@ public static class ThreatSystem
             if (enemy == null || enemy.Stats == null)
                 continue;
 
-            if (!CanMakeAoOAgainst(enemy, attacker))
+            // alreadyFiltered: the caller kept only the enemies that can make the AoO, judged at the square it weighs
+            // (CanMakeAoOAgainstAt), so the current-square test is not repeated.
+            if (!alreadyFiltered && !CanMakeAoOAgainst(enemy, attacker))
                 continue;
 
             totalExpectedDamage += EstimateExpectedAoODamage(enemy, attacker);
@@ -471,7 +474,9 @@ public static class ThreatSystem
     /// Also false when the threatener is charmed by the target (PHB p.209; an attack of opportunity is an attack, delegated
     /// RAW reading 2026-10-29, batch 13 step 20, D14; CharmRules). Also false when the threatener is armed only by a held
     /// charge whose spell would not harm the target (an inflict spell on an undead; <see cref="ResolveAoOAttack"/>: no
-    /// attack of opportunity heals a foe; combat basics step 8). The provoker lists and <see cref="ExecuteAoO"/> read it.
+    /// attack of opportunity heals a foe; combat basics step 8). Also false when the target has cover against the
+    /// threatener (PHB p.151; CoverRules.BlocksAttackOfOpportunity, combat basics step 10). The provoker lists and
+    /// <see cref="ExecuteAoO"/> read it.
     /// </summary>
     public static bool CanMakeAoOAgainst(CharacterController threatener, CharacterController target)
     {
@@ -481,7 +486,26 @@ public static class ThreatSystem
         return target == null
             || (!threatener.IsBarredFromOrdinaryAttackOn(target, out _) && !WardSaveLedger.HasKnownFailure(threatener, target)
                 && !CharmRules.RefusesToHarm(threatener, target)
-                && ResolveAoOAttack(threatener, out _, target) != AoOAttackKind.None);
+                && ResolveAoOAttack(threatener, out _, target) != AoOAttackKind.None
+                && !CoverRules.BlocksAttackOfOpportunity(threatener, target));
+    }
+
+    /// <summary>
+    /// <see cref="CanMakeAoOAgainst"/> with <paramref name="target"/>'s space at <paramref name="targetBase"/> and its bottom
+    /// at <paramref name="targetBottomFeet"/>: the cover term is judged at that square (a square the AI weighs moving to;
+    /// CoverRules.BlocksAttackOfOpportunityAt), every other term as now. <paramref name="combatants"/>: for the soft cover.
+    /// </summary>
+    public static bool CanMakeAoOAgainstAt(CharacterController threatener, CharacterController target, Vector2Int targetBase,
+        int targetBottomFeet, IList<CharacterController> combatants = null)
+    {
+        if (!CanMakeAoO(threatener))
+            return false;
+
+        return target == null
+            || (!threatener.IsBarredFromOrdinaryAttackOn(target, out _) && !WardSaveLedger.HasKnownFailure(threatener, target)
+                && !CharmRules.RefusesToHarm(threatener, target)
+                && ResolveAoOAttack(threatener, out _, target) != AoOAttackKind.None
+                && !CoverRules.BlocksAttackOfOpportunityAt(threatener, target, targetBase, targetBottomFeet, combatants));
     }
 
     /// <summary>
@@ -690,6 +714,10 @@ public static class ThreatSystem
                 // No attack of opportunity on a mover with total cover where it leaves (PHB p.151; combat basics step 9, R10).
                 if (!CreatureLineOfEffect.HasLineOfEffectTo(enemy, mover, previousBaseSquare, previousElevationFeet))
                     continue;
+                // No attack of opportunity on a mover with cover against the enemy where it leaves (PHB p.151; combat
+                // basics step 10, CoverRules: a wall, or a creature between it and a reach threatener).
+                if (CoverRules.BlocksAttackOfOpportunityAt(enemy, mover, previousBaseSquare, previousElevationFeet, allCharacters))
+                    continue;
 
                 // One opportunity per enemy per round (PHB p.138; earlier moves this round were
                 // filtered out above), and only if the enemy still has an AoO left this round
@@ -747,6 +775,7 @@ public static class ThreatSystem
             if (enemy.Stats.MaxAttacksOfOpportunity - enemy.Stats.AttacksOfOpportunityUsed <= 0) continue;
             if (ResilientSphereAreaEffect.DoesSphereBlockInteraction(enemy, mover)) continue;
             if (!CreatureLineOfEffect.HasLineOfEffect(enemy, mover)) continue; // total cover (PHB p.151; combat basics step 9)
+            if (CoverRules.BlocksAttackOfOpportunity(enemy, mover, allCharacters)) continue; // cover (PHB p.151; step 10)
 
             // At the crawler's height (batch 16 step 4, DR10).
             HashSet<Vector2Int> threatened = GetThreatenedSquaresAgainst(enemy, mover, log: true);
@@ -913,8 +942,12 @@ public static class ThreatSystem
             : CreatureLineOfEffect.HasLineOfEffectTo(threatener, mover, square, mover.ElevationFeet);
     }
 
-    /// <summary>True when <paramref name="threatener"/> threatens a square of <paramref name="actor"/>'s space at its height, with no Resilient Sphere between them and line of effect to it.</summary>
-    private static bool ThreatensFootprint(CharacterController threatener, CharacterController actor)
+    /// <summary>
+    /// True when <paramref name="threatener"/> threatens a square of <paramref name="actor"/>'s space at its height, with no
+    /// Resilient Sphere between them and line of effect to it. Also the threat half of "engaged in melee"
+    /// (ShootingIntoMeleeRules.AreEngagedInMelee, PHB p.140; combat basics step 10).
+    /// </summary>
+    internal static bool ThreatensFootprint(CharacterController threatener, CharacterController actor)
     {
         if (threatener == null || actor == null || ResilientSphereAreaEffect.DoesSphereBlockInteraction(threatener, actor))
             return false;
@@ -959,6 +992,14 @@ public static class ThreatSystem
         if (!CreatureLineOfEffect.HasLineOfEffect(threatener, target))
         {
             Debug.Log($"[ThreatSystem] {threatener.Stats.CharacterName} cannot make AoO against {target.Stats.CharacterName}: no line of effect.");
+            return null;
+        }
+
+        // No attack of opportunity on an opponent with cover relative to the threatener (PHB p.151; combat basics step 10,
+        // CoverRules: a wall, or for a reach threatener a creature between them). Before UseAoO, so no AoO is spent.
+        if (CoverRules.BlocksAttackOfOpportunity(threatener, target))
+        {
+            Debug.Log($"[ThreatSystem] {threatener.Stats.CharacterName} cannot make AoO against {target.Stats.CharacterName}: the target has cover (PHB p.151).");
             return null;
         }
 

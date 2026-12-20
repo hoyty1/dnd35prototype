@@ -37,7 +37,6 @@ namespace DND35.AI.Profiles
             Movement.PreferredRangeSquares = 8; // stay well back
             Movement.MaintainDistance = true;
             Movement.SeekFlanking = false;
-            Movement.UseCover = true;
 
             GrappleBehavior = GrappleBehavior.Avoid; // never waste time grappling
 

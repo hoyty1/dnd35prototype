@@ -67,7 +67,7 @@ public struct TouchAttackTerms
     public int HelplessBonus;
     /// <summary>+2 for an attacker its target cannot see (PHB p.151 Table 8-5; <see cref="UnseenAttacker"/>).</summary>
     public int UnseenAttackerBonus;
-    /// <summary>-4 for a ranged touch at a target engaged in melee with the attacker's allies (PHB p.140).</summary>
+    /// <summary>-4 for a ranged touch at a target engaged in melee with a friend of the attacker (PHB p.140; ShootingIntoMeleeRules).</summary>
     public int ShootingIntoMeleePenalty;
     public bool PreciseShotNegated;
 
@@ -127,9 +127,15 @@ public struct TouchArmorClassTerms
     public int MountedBonus;
     /// <summary>The excess of a protection ward's deflection over the target's own (PHB p.266).</summary>
     public int ProtectionDeflection;
+    /// <summary>
+    /// +4 for cover against this attack, soft or not (PHB p.151 Table 8-6: cover applies to every attack, a touch
+    /// included); 0 for a ranged touch by a creature with Improved Precise Shot (PHB p.98). CoverRules, combat basics step 10.
+    /// </summary>
+    public int CoverBonus;
+    public CoverKind Cover;
 
     public int Total => TouchArmorClass + FightingDefensivelyBonus + KindDodgeBonus + ProneModifier + DexDenied + DodgeLost
-        + MountedBonus + ProtectionDeflection;
+        + MountedBonus + ProtectionDeflection + CoverBonus;
 
     /// <summary>The nonzero per-attacker terms (prone, Dexterity denied, dodge lost), or an empty string.</summary>
     public string DescribeSituational()
@@ -139,6 +145,7 @@ public struct TouchArmorClassTerms
         TouchAttackTerms.Add(parts, DexDenied, "DEX denied");
         TouchAttackTerms.Add(parts, DodgeLost, "dodge lost");
         TouchAttackTerms.Add(parts, MountedBonus, "mounted");
+        TouchAttackTerms.Add(parts, CoverBonus, Cover == CoverKind.Soft ? "soft cover" : "cover");
         return string.Join(", ", parts);
     }
 }
@@ -229,7 +236,8 @@ public static class TouchAttackRules
             }
             else
             {
-                t.ShootingIntoMeleePenalty = SpellCaster.ShootingIntoMeleePenalty(attacker, target, out t.PreciseShotNegated);
+                // The one shooting-into-melee predicate (PHB p.140; ShootingIntoMeleeRules, combat basics step 10).
+                t.ShootingIntoMeleePenalty = ShootingIntoMeleeRules.Modifier(attacker, target, isRanged: true, out t.PreciseShotNegated);
             }
 
             UnseenAttacker u = unseen ?? UnseenAttacker.Capture(attacker, target);
@@ -247,6 +255,7 @@ public static class TouchAttackRules
     /// or, while grappled or pinned, against anyone but its grapple opponent (PHB p.156), the mounted defender's +1, and
     /// the excess of a protection ward's deflection (PHB p.266; <paramref name="protection"/>, null: read it now). The
     /// pinned -4 is the condition row's, in the touch AC once (CMB-234 is the weapon path's double count; not copied).
+    /// Cover's +4 too (PHB p.151; CoverRules, combat basics step 10).
     /// </summary>
     public static TouchArmorClassTerms ArmorClass(CharacterController target, CharacterStats targetStats,
         CharacterController attacker, CharacterStats attackerStats, bool isRanged,
@@ -292,6 +301,10 @@ public static class TouchAttackRules
 
                 int mounted = MountSystem.GetMountedACBonus(target, attacker);
                 ac.MountedBonus = mounted > 0 ? mounted : 0;
+
+                // Cover (PHB p.150-151; CoverRules, combat basics step 10): a melee touch on an adjacent target only from a
+                // wall, a ray or a reach touch also from a creature between (soft cover, R2).
+                ac.CoverBonus = CoverRules.AttackArmorClassBonus(attacker, target, isRanged, out ac.Cover, out _);
             }
         }
 

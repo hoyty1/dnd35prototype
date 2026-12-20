@@ -78,7 +78,6 @@ namespace DND35.AI.Profiles
             Movement.PreferredRangeSquares = 2; // Prefer slight distance to maximize breath weapon use
             Movement.MaintainDistance = false;   // Will close to melee when needed
             Movement.SeekFlanking = false;
-            Movement.UseCover = false;
 
             if (Maneuvers == null)
                 Maneuvers = new ManeuverPreferences();

@@ -133,6 +133,9 @@ public class CombatResult
 
     public int ProtectionDeflectionBonusToAc;
     public string ProtectionSourceName = "";
+
+    /// <summary>The target's cover bonus to AC against this attack, in <see cref="TargetAC"/> (PHB p.151; CoverRules, combat basics step 10).</summary>
+    public int CoverBonusToAc;
     public bool ProtectionSummonedBarrierBlocked;
     public string ProtectionBarrierNote = "";
 

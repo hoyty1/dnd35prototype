@@ -169,7 +169,9 @@ public partial class GameManager
         }
 
         bool isRanged = spell.IsRangedTouchSpell();
-        int imageAc = MirrorImageRules.ImageArmorClass(target.Stats);
+        // The images stand in the target's space: its cover against this touch covers them too (PHB p.151, p.254;
+        // CoverRules, combat basics step 10), as TouchAttackRules.ArmorClass gives it against the real figure.
+        int imageAc = MirrorImageRules.ImageArmorClass(target.Stats) + CoverRules.AttackArmorClassBonus(caster, target, isRanged);
         SpellCaster.SpellTouchAttackTerms terms = SpellCaster.SpellTouchAttack(spell, caster, caster.Stats, target, target.Stats, isRanged, againstImage: true,
             stepBabAdjustment: ctx.Request.TouchStepBabAdjustment, unseen: ctx.UnseenAttackerAtBreak);
         if (terms.BeyondMaximumRange)

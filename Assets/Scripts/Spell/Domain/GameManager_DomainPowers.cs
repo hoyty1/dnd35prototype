@@ -325,6 +325,7 @@ public partial class GameManager
         // Melee touch attack: the one touch attack roll (TouchAttackRules), then the concealment miss chance (PHB p.152) and
         // a blinking cleric's own 20% (PHB p.206; a supernatural ability, not a spell).
         int attackRoll = DiceRoller.D20();
+        RecordMeleeAttackRoll(cleric, target); // "actually being attacked" (PHB p.140; ShootingIntoMeleeRules)
         int attackMod = DeathTouchAttackModifier(cleric, target, unseen);
         int attackTotal = attackRoll + attackMod;
         int targetTouchAC = DeathTouchArmorClass(cleric, target, unseen);

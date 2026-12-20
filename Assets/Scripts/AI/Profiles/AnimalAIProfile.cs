@@ -54,7 +54,6 @@ namespace DND35.AI.Profiles
             Movement.PreferredRangeSquares = 0;
             Movement.MaintainDistance = false;
             Movement.SeekFlanking = true;
-            Movement.UseCover = false;
 
             // Default to avoid grappling unless specialty checks allow it.
             GrappleBehavior = GrappleBehavior.Avoid;

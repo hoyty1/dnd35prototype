@@ -734,6 +734,8 @@ public partial class GameManager
         // nearby combat; CRE-046).
         _lastHostileActionRound.Remove(npc);
         _lastWeaponAttackNoise.Remove(npc);
+        // The melee attacks by and on the slot's old creature (PHB p.140's "actually being attacked"; combat basics step 10).
+        ForgetMeleeAttacksOf(npc);
 
         // The slot's old creature's ward saves, as attacker and as warded creature (WardSaveLedger, D6).
         WardSaveLedger.ForgetAttacker(npc);

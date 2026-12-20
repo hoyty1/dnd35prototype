@@ -274,6 +274,64 @@ public static class CreatureLineOfEffect
         return true;
     }
 
+    // ── The cover step's access (combat basics step 10, CoverRules) ──────────────────────────────────────────────
+
+    /// <summary>
+    /// The squares that block line of effect between the two spaces, each with its top (as the line test collects them),
+    /// into <paramref name="solid"/>, for the cover lines (CoverRules, combat basics step 10). A Resilient Sphere that
+    /// holds either creature is left to its own boundary test, as AttackLegality's Sphere check does. False when a blocker
+    /// that names no squares blocks every pair (total cover).
+    /// </summary>
+    internal static bool CollectBlockingSquares(Space from, Space to, Dictionary<Vector2Int, float> solid)
+    {
+        solid.Clear();
+        if (!LineOfEffectService.HasBlockers)
+            return true;
+        return CollectSolidSquares(from, to, sphereBoundaries: false, gazePasses: false, solid);
+    }
+
+    /// <summary>
+    /// The squares that block line of effect between the corner-lattice point <paramref name="point"/> (an area's point of
+    /// origin) and the space <paramref name="to"/>, each with its top, into <paramref name="solid"/> (within the two's
+    /// bounding box and one square round it; the space's own squares never block; a blocker that holds the space, or one
+    /// that names no squares, is left out). For the Reflex cover test from an effect's point of origin (CoverRules).
+    /// </summary>
+    internal static void CollectBlockingSquaresFromPoint(Vector2 point, Space to, Dictionary<Vector2Int, float> solid)
+    {
+        solid.Clear();
+        if (!LineOfEffectService.HasBlockers)
+            return;
+        int px = Mathf.FloorToInt(point.x + PointEps), py = Mathf.FloorToInt(point.y + PointEps);
+        int minX = Mathf.Min(px, to.Base.x) - 1, maxX = Mathf.Max(px, to.Base.x + to.Size);
+        int minY = Mathf.Min(py, to.Base.y) - 1, maxY = Mathf.Max(py, to.Base.y + to.Size);
+        List<ILineOfEffectBlocker> blockers = LineOfEffectService.LiveBlockers();
+        for (int i = 0; i < blockers.Count; i++)
+        {
+            ILineOfEffectBlocker blocker = blockers[i];
+            HashSet<Vector2Int> cells = blocker.GetBlockerCells();
+            if (cells == null || cells.Count == 0 || Holds(blocker, cells, to))
+                continue;
+            float top = LineOfEffectService.TopFeetOf(blocker);
+            if (top < 0f)
+                top = float.PositiveInfinity;
+            foreach (Vector2Int c in cells)
+            {
+                if (c.x < minX || c.x > maxX || c.y < minY || c.y > maxY || to.Contains(c))
+                    continue;
+                if (!solid.TryGetValue(c, out float known) || top > known)
+                    solid[c] = top;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Whether the segment from <paramref name="p"/> to <paramref name="q"/> (corner units) meets the open interior of
+    /// square <paramref name="square"/>; <paramref name="t0"/>..<paramref name="t1"/> is the part inside (0 at p, 1 at q).
+    /// Touching an edge or a corner does not count (R10). The cover step's creature squares (soft cover) read it.
+    /// </summary>
+    internal static bool SegmentEntersSquare(Vector2 p, Vector2 q, Vector2Int square, out float t0, out float t1)
+        => EntersInterior(p, q - p, square, out t0, out t1);
+
     /// <summary>Whether <paramref name="space"/> stands among the blocker's squares below its top (inside a Resilient Sphere).</summary>
     private static bool Holds(ILineOfEffectBlocker blocker, HashSet<Vector2Int> cells, Space space)
     {

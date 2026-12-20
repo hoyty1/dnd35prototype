@@ -3585,6 +3585,7 @@ public partial class GameManager : MonoBehaviour
         // A new fight: no hostile action has happened yet (bardic Fascinate's nearby combat, BardicMusicRules).
         _lastHostileActionRound.Clear();
         _lastWeaponAttackNoise.Clear();
+        _meleeAttackedSinceTurnStart.Clear(); // no melee attack yet (PHB p.140; combat basics step 10)
         int turnOrderCountBefore = _turnService != null && _turnService.InitiativeOrder != null ? _turnService.InitiativeOrder.Count : 0;
         string currentCharacterName = CurrentCharacter != null && CurrentCharacter.Stats != null
             ? CurrentCharacter.Stats.CharacterName

@@ -3506,7 +3506,7 @@ public class AIService : MonoBehaviour
         if (!assessment.IsThreatened)
             return assessment;
 
-        assessment.ExpectedDamage = ThreatSystem.CalculateExpectedAoODamageForRangedAttack(npc, threateningEnemies);
+        assessment.ExpectedDamage = ThreatSystem.CalculateExpectedAoODamageForRangedAttack(npc, threateningEnemies, alreadyFiltered: true);
         assessment.RiskTolerance = CalculateRangedRiskTolerance(npc, target, profile);
         return assessment;
     }
@@ -3585,10 +3585,12 @@ public class AIService : MonoBehaviour
             if (distToTarget > maxRange)
                 continue;
 
+            // The AoO test at the candidate square: cover is judged where the NPC would stand (combat basics step 10).
             List<CharacterController> threatsAfterStep = ThreatSystem.GetThreateningEnemies(candidate, npc, allCombatants);
-            threatsAfterStep.RemoveAll(enemy => !ThreatSystem.CanMakeAoOAgainst(enemy, npc));
+            int bottomFeet = npc.ElevationFeet;
+            threatsAfterStep.RemoveAll(enemy => !ThreatSystem.CanMakeAoOAgainstAt(enemy, npc, candidate, bottomFeet, allCombatants));
 
-            float expectedAfterStep = ThreatSystem.CalculateExpectedAoODamageForRangedAttack(npc, threatsAfterStep);
+            float expectedAfterStep = ThreatSystem.CalculateExpectedAoODamageForRangedAttack(npc, threatsAfterStep, alreadyFiltered: true);
             float rangeScore = -Mathf.Abs(distToTarget - preferredRange);
             float threatScore = -expectedAfterStep * 3f;
             float totalScore = threatScore + rangeScore;

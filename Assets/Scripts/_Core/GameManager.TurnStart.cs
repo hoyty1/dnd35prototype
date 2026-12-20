@@ -57,6 +57,8 @@ public partial class GameManager
             // (the acid spray, MM p.285, D1; Cleave, PHB p.92, D7).
             actor.TickTurnCooldowns();
             actor.ClearOncePerRoundFlags();
+            // Its melee attacks since its last turn start (PHB p.140's "actually being attacked"; combat basics step 10).
+            ForgetMeleeAttacksBy(actor);
         }
         finally
         {

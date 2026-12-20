@@ -42,7 +42,6 @@ namespace DND35.AI.Profiles
             Movement.PreferredRangeSquares = 2; // close but not adjacent until ready to strike
             Movement.MaintainDistance = false;
             Movement.SeekFlanking = true;
-            Movement.UseCover = true;
 
             // Vampires use improved grab + blood drain
             GrappleBehavior = GrappleBehavior.InitiateWhenSafe;

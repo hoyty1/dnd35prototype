@@ -428,7 +428,5 @@ namespace DND35.AI
         [Tooltip("Prefer movement choices that create flanking.")]
         public bool SeekFlanking = true;
 
-        [Tooltip("Reserved flag for future tactical cover support.")]
-        public bool UseCover = true;
     }
 }
