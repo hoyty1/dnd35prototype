@@ -756,8 +756,32 @@ public static class CombatPresentationTests
             if (SourceScan.StripComments(file).Contains("StopKind.PlayerReaction"))
                 callers.Add(rel);
         }
-        Assert(callers.Count == 0, "S7: the reserved MarkStop(StopKind.PlayerReaction, actor) has no caller yet (CMB-029, SPL-047)",
+        // S7 (combat basics step 17): the readied-action stops are marked only in the Ready partial, each through the decider
+        // seam (CombatPresentation.Holding && !AttackDeciders.For(x).IsSynchronous; no new IsControllable read): before the
+        // player's prompt (AskReadiedReactions), at a readied action taken where no prompt could wait (FireReadiedAction) and
+        // at a readied counterspell (ResolveReadiedCounterspell).
+        const string ReadyPartial = "Combat/Actions/Executors/GameManager.ReadyAction.cs";
+        Assert(callers.Count == 1 && callers[0] == ReadyPartial,
+            "S7: MarkStop(StopKind.PlayerReaction, actor) is called from the Ready partial only (CMB-029, SPL-047)",
             string.Join(", ", callers));
+        string ready = SourceScan.StripComments(Path.Combine(root, ReadyPartial));
+        int marks = 0;
+        bool allGated = true;
+        for (int at = ready.IndexOf("MarkStop(StopKind.PlayerReaction", StringComparison.Ordinal); at >= 0;
+             at = ready.IndexOf("MarkStop(StopKind.PlayerReaction", at + 1, StringComparison.Ordinal))
+        {
+            marks++;
+            int lineStart = ready.LastIndexOf("if (", at, StringComparison.Ordinal);
+            string gate = lineStart >= 0 ? ready.Substring(lineStart, at - lineStart) : string.Empty;
+            if (!gate.Contains("CombatPresentation.Holding") || !gate.Contains("!AttackDeciders.For(") || !gate.Contains(".IsSynchronous"))
+                allGated = false;
+        }
+        Assert(marks == 3 && allGated,
+            "S7: each of the three readied-action stops is gated by CombatPresentation.Holding && !AttackDeciders.For(creature).IsSynchronous",
+            marks + " mark(s), gated " + allGated);
+        foreach (string method in new[] { "AskReadiedReactions", "FireReadiedAction", "ResolveReadiedCounterspell" })
+            Assert((SourceScan.MethodBody(ready, method) ?? "").Contains("StopKind.PlayerReaction"),
+                "S7: " + method + " marks the player-run readier's stop");
     }
 
     private static void TestStopMarks()

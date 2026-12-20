@@ -333,7 +333,8 @@ public static class ActionCatalogTests
     /// aimed at a creature (the one to act after), its PC follow-up EndTurn (the delayer takes no action now); the
     /// pre-check refuses a missing context and no actor, and DelayRules refuses no actor and no creature to act after.
     /// Ready (combat basics step 16, CMB-029; PHB p.160): New over ReadyActionExecutor, a standard action with no
-    /// provocation, its PC follow-up ShowChoices; CMB-029 stays on it for step 17's PC panel and AI choice; its pre-check
+    /// provocation, its PC follow-up ShowChoices; since step 17 (the PC panel and the AI's choice built) it cites CMB-322
+    /// (the readied kinds and trigger points not built); its pre-check
     /// refuses a missing context, no actor and a context with no readied action named.
     /// </summary>
     private static void TestDelayEntry()
@@ -354,8 +355,8 @@ public static class ActionCatalogTests
         ActionDefinition ready = ActionCatalog.Get(ActionIds.Ready);
         Assert(ready != null && ready.Status == ImplStatus.New && ready.Executor is ReadyActionExecutor && ready.UiAfter == ActionUiAfter.ShowChoices
                && ready.Cost == ActionCostType.Standard && ready.Provokes == ProvokeRule.No
-               && ready.IssueIds != null && Array.IndexOf(ready.IssueIds, "CMB-029") >= 0,
-            "Ready is New over ReadyActionExecutor: a standard action, no provocation, the choices after it; CMB-029 keeps step 17 (PHB p.160)",
+               && ready.IssueIds != null && Array.IndexOf(ready.IssueIds, "CMB-322") >= 0,
+            "Ready is New over ReadyActionExecutor: a standard action, no provocation, the choices after it; CMB-322 keeps the readied kinds and trigger points not built (PHB p.160)",
             ready != null ? ready.ToString() : "null");
         if (ready != null && ready.Executor != null)
         {
@@ -815,7 +816,7 @@ public static class ActionCatalogTests
         new object[] { ActionIds.RangedSpecial, ActionCostType.Standard, ProvokeRule.No, ImplStatus.Extracted, "" },
         new object[] { ActionIds.Gaze, ActionCostType.Standard, ProvokeRule.No, ImplStatus.New, "" },
         new object[] { ActionIds.SonicAttack, ActionCostType.Standard, ProvokeRule.No, ImplStatus.New, "" },
-        new object[] { ActionIds.Ready, ActionCostType.Standard, ProvokeRule.No, ImplStatus.New, "CMB-029" },
+        new object[] { ActionIds.Ready, ActionCostType.Standard, ProvokeRule.No, ImplStatus.New, "CMB-322" },
         new object[] { ActionIds.Delay, ActionCostType.NotAnAction, ProvokeRule.No, ImplStatus.New, "" },
     };
 

@@ -163,7 +163,7 @@ Each stop is detected when its call arrives at a seam. There is no prediction.
 | S4 | Combat ends | `HandleCombatVictoryDetected`, `HandleCombatDefeatDetected` -> `ShowDefeatScreen`, and both callers of `BeginPostCombatLootCollection` | Idle: waiting on the loot window or the defeat choice | **Animated drain.** The rules work stays immediate (Combat end and reset). The banner and button hide are queued, `ShowDefeatPanel` is an interactive barrier, and `LootCollectionUI.Open` runs through `WhenDrained`. |
 | S5 | A creature's second turn in the window | `TurnControl.AiTurnStarting` | No | A window barrier; the group stays open. |
 | S6 | Reset or halt | `ResetCombatStateForNextEncounter`, `Harness_HaltCombat`, `Harness_ResetWorld` | Not applicable | `CombatPresentation.Clear()`. |
-| S7 | Future: readied actions (CMB-029) and readied counterspells (SPL-047) | Not built: `ActionIds.Ready` is `ImplStatus.Missing`, and `TryAIReadyCounterspell` has no caller | Not applicable | Reserved API: `MarkStop(StopKind.PlayerReaction, actor)` for an automatic trigger, and the Interactive facade for a prompt. A counterspell triggers inside `RunCastSync` (`CastStageCounterspell`), which cannot wait, so its prompt needs its own design when it is built. |
+| S7 | Future: readied actions (CMB-029) and readied counterspells (SPL-047) | Not built: `ActionIds.Ready` is `ImplStatus.Missing`, and `TryAIReadyCounterspell` has no caller | Not applicable | Reserved API: `MarkStop(StopKind.PlayerReaction, actor)` for an automatic trigger, and the Interactive facade for a prompt. A counterspell triggers inside `RunCastSync` (`CastStageCounterspell`), which cannot wait, so its prompt needs its own design when it is built. Built by combat basics steps 16 and 17 (2026-12-20): the readied counterspell resolves at the runner's pre-execute point, before `RunCastSync`, and a player-run readier's prompt (`GameManager.AskReadiedReactions`) marks `MarkStop(StopKind.PlayerReaction, readier)` and waits there (an AI cast is deferred for it); see docs/designs/combat_basics.md step 17. |
 
 **Why S2 does not suspend the rules.**
 - The AoO resolves synchronously inside the mover's coroutine, and several provoking paths cannot yield at all: the ranged shot inside `RunAttackSequence`, `ResolveManeuverInitiationAoOs`, and the cast provocation inside `RunCastSync`.
@@ -689,7 +689,7 @@ No rule, die or result changes apart from steps 2, 4 and 5. The PURE and NEUTRAL
 ## Not in scope
 
 - **CORE-002:** a won or lost fight skips `OnCombatEnded`'s cleanup; nothing here relies on it.
-- **Readied actions and readied counterspells** (CMB-029, SPL-047): only the reserved S7 API. A readied counterspell's prompt inside `RunCastSync` needs its own design.
+- **Readied actions and readied counterspells** (CMB-029, SPL-047): only the reserved S7 API. A readied counterspell's prompt inside `RunCastSync` needs its own design. (Since built by combat basics steps 16 and 17, 2026-12-20: the S7 row.)
 - **A player declining an AoO:** RAW allows it, but today every AoO is automatic for everyone. It would become an S3 prompt with a pre-flight stop.
 - **Floating combat text, sound and new death animations** (Q5, C4).
 - **Camera follow** (Q2's alternative).

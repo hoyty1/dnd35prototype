@@ -59,6 +59,7 @@ public static class CounterspellRulesTests
         TestCounterspellResultTracking();
         TestMultipleCounterspellsNotAllowed();
         TestDisabledCounterspellerDoesNotCounter();
+        TestCounterspellRange();
 
         Debug.Log($"====== Counterspell Results: {_passed} passed, {_failed} failed ======");
     }
@@ -397,6 +398,43 @@ public static class CounterspellRulesTests
             CleanupController(counterspeller);
             CleanupController(enemy);
             CleanupController(other);
+            GameObject.DestroyImmediate(host);
+        }
+    }
+
+    /// <summary>
+    /// The shared range test (CounterspellRange, combat basics step 17 review; SPL-367 for its rough floor): within dispel
+    /// magic's medium range or 24 squares, whichever is longer, the 3D anchor distance; a caster beyond it is not countered
+    /// by TryResolveCounterspell, and the counterspell stays readied.
+    /// </summary>
+    private static void TestCounterspellRange()
+    {
+        var counterspeller = Tests.Utilities.TestHelpers.CreateCharacter("RangeCounterWiz", "Wizard", 5, intelligence: 18, gridPosition: new Vector2Int(-90, -120));
+        counterspeller.SetTeam(CharacterTeam.Player);
+        counterspeller.gameObject.AddComponent<SpellcastingComponent>().Init(counterspeller.Stats);
+        var near = Tests.Utilities.TestHelpers.CreateCharacter("RangeCounterNear", "Wizard", 5, intelligence: 18, gridPosition: new Vector2Int(-66, -120));
+        near.SetTeam(CharacterTeam.Enemy);
+        var far = Tests.Utilities.TestHelpers.CreateCharacter("RangeCounterFar", "Wizard", 5, intelligence: 18, gridPosition: new Vector2Int(-90, -160));
+        far.SetTeam(CharacterTeam.Enemy);
+        var host = new GameObject("CounterspellTest_RangeService");
+        var service = host.AddComponent<DispelMagicService>();
+        var all = new List<CharacterController> { counterspeller, far };
+        service.Initialize(() => null, () => all, null, null, null);
+        try
+        {
+            int max = CounterspellRange.MaxSquares(counterspeller);
+            Assert(max == Mathf.Max((100 + 10 * Mathf.Max(1, counterspeller.Stats.GetCasterLevel())) / 5, 24), "CounterspellRange: dispel magic's medium range or 24 squares, whichever is longer", "max " + max);
+            Assert(CounterspellRange.InRange(counterspeller, near) && !CounterspellRange.InRange(counterspeller, far),
+                "CounterspellRange: 24 squares away is in range, 40 squares away (beyond a 5th-level caster's 150 ft.) is not");
+            counterspeller.ReadyCounterspell(far, 1);
+            Assert(service.TryResolveCounterspell(far, SpellDatabase.GetSpell(SpellNames.MAGIC_MISSILE)) == null && counterspeller.HasReadiedCounterspell,
+                "A caster out of range is not countered; the counterspell stays readied");
+        }
+        finally
+        {
+            CleanupController(counterspeller);
+            CleanupController(near);
+            CleanupController(far);
             GameObject.DestroyImmediate(host);
         }
     }

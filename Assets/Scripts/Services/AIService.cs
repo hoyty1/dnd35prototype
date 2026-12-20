@@ -489,6 +489,7 @@ public class AIService : MonoBehaviour
             // actions.
             if (TryGrappledSpellcastForAI(npc, targetPC))
             {
+                if (_gameManager.ReadiedCastDeferred) yield return _gameManager.WaitForDeferredReadiedCast(); // a cast waiting for a readied-action answer (combat basics step 17)
                 yield return CombatPacing.Wait(0.5f);
                 if (!KeepsRoutineAfterAbility(npc))
                 {
@@ -740,6 +741,7 @@ public class AIService : MonoBehaviour
                         // The cure first (batch 14 step 12, AI-047): a spell that cures the patient (a cure, or an inflict
                         // spell for an undead patient, AI-062) on a hurt ally in reach.
                         bool healCasted = TryExecuteSpellcastAction(npc, healTarget, CuresPatient(healTarget));
+                        if (_gameManager.ReadiedCastDeferred) yield return _gameManager.WaitForDeferredReadiedCast(); // a cast waiting for a readied-action answer (combat basics step 17)
                         if (!healCasted)
                         {
                             // No patient in reach: the Role's approach (AIProfile.ChooseHealerApproach, C8, Q8).
@@ -755,6 +757,7 @@ public class AIService : MonoBehaviour
                             }
                             // Today's turn: the spell walk over every castable spell.
                             healCasted = TryExecuteSpellcastAction(npc, healTarget);
+                            if (_gameManager.ReadiedCastDeferred) yield return _gameManager.WaitForDeferredReadiedCast(); // a cast waiting for a readied-action answer (combat basics step 17)
                         }
                         if (healCasted)
                         {
@@ -779,6 +782,7 @@ public class AIService : MonoBehaviour
                 {
                     // T1.1 FIX: Actually attempt to cast buff spell (ally targeting now works)
                     bool buffCasted = TryExecuteSpellcastAction(npc, null);
+                    if (_gameManager.ReadiedCastDeferred) yield return _gameManager.WaitForDeferredReadiedCast(); // a cast waiting for a readied-action answer (combat basics step 17)
                     if (buffCasted)
                     {
                         Debug.Log($"[AI][Healer] {npc.Stats.CharacterName} successfully cast buff spell.");
@@ -2174,6 +2178,7 @@ public class AIService : MonoBehaviour
                 }
                 if (TryExecuteSpellcastAction(npc, patient, CuresPatient(patient)))
                 {
+                    if (_gameManager.ReadiedCastDeferred) yield return _gameManager.WaitForDeferredReadiedCast(); // a cast waiting for a readied-action answer (combat basics step 17)
                     Debug.Log($"[AI][Healer] {name} moved and healed {patientName}.");
                     yield return CombatPacing.Wait(0.5f);
                     // A quickened cure keeps the standard action (PHB p.98): the kiter uses it.
@@ -2444,6 +2449,7 @@ public class AIService : MonoBehaviour
         // ExecuteNPCTurn. With no spell worth casting nothing is spent and the melee turn goes on.
         if (TryCastBeforeMelee(npc, target, profile))
         {
+            if (_gameManager.ReadiedCastDeferred) yield return _gameManager.WaitForDeferredReadiedCast(); // a cast waiting for a readied-action answer (combat basics step 17)
             yield return CombatPacing.Wait(0.8f);
             if (!KeepsRoutineAfterAbility(npc))
             {
@@ -2481,6 +2487,19 @@ public class AIService : MonoBehaviour
         {
             yield return _gameManager.StartCoroutine(_gameManager.NPCExecuteChargeForAI(npc, target, ShouldNPCChargeBullRush(npc, target)));
             yield break;
+        }
+
+        // A weapon set against a likely charge (combat basics step 17, D3; PHB p.116-121, p.160): ready instead of closing in.
+        ReadiedAction setReady = AiReadyChoice.ChooseSetAgainstCharge(_gameManager, this, npc);
+        if (setReady != null)
+        {
+            var readyOutcome = new ActionOutcome();
+            yield return AiReadyChoice.Ready(_gameManager, npc, setReady, readyOutcome);
+            if (readyOutcome.Performed)
+            {
+                yield return CombatPacing.Wait(0.5f);
+                yield break;
+            }
         }
 
         // Moving needs the move action (AI-034): after a search move the NPC does not move again.
@@ -2803,6 +2822,7 @@ public class AIService : MonoBehaviour
         Debug.Log($"[AI][Spell] {summon.Stats.CharacterName} (summoned) weighs its spell-like abilities (AI-108)");
         if (!TryExecuteSpellcastAction(summon, focus, AIProfile.IsCastFirstCandidate, minScore: 0f))
             yield break;
+        if (_gameManager.ReadiedCastDeferred) yield return _gameManager.WaitForDeferredReadiedCast(); // a cast waiting for a readied-action answer (combat basics step 17)
         outcome.CastSpellLike = true;
         if (CombatEnded() || summon.Stats == null || !summon.CanTakeTurnActions())
         {
@@ -3232,6 +3252,7 @@ public class AIService : MonoBehaviour
         {
             if (TryExecuteSpellcastAction(npc, target, null, Mathf.Max(breathValue, meleeValue)))
             {
+                if (_gameManager.ReadiedCastDeferred) yield return _gameManager.WaitForDeferredReadiedCast(); // a cast waiting for a readied-action answer (combat basics step 17)
                 Debug.Log($"[AI][Dragon] {npc.Stats.CharacterName} cast a spell worth more than its breath and its melee.");
                 yield return CombatPacing.Wait(0.8f);
                 // The move action after the cast (batch 14 step 11, AI-077); a quickened cast keeps the routine going.
@@ -3504,6 +3525,7 @@ public class AIService : MonoBehaviour
         // quickened cast keeps the routine going (PHB p.98).
         if (TryExecuteSpellcastAction(npc, closestPC))
         {
+            if (_gameManager.ReadiedCastDeferred) yield return _gameManager.WaitForDeferredReadiedCast(); // a cast waiting for a readied-action answer (combat basics step 17)
             yield return CombatPacing.Wait(0.8f);
             if (!KeepsRoutineAfterAbility(npc))
             {
@@ -3615,6 +3637,7 @@ public class AIService : MonoBehaviour
         // not wanted), and a quickened cast keeps the routine going (batch 14 step 11, AI-077).
         if (TryExecuteSpellcastAction(npc, rangedTarget))
         {
+            if (_gameManager.ReadiedCastDeferred) yield return _gameManager.WaitForDeferredReadiedCast(); // a cast waiting for a readied-action answer (combat basics step 17)
             yield return CombatPacing.Wait(0.8f);
             if (!KeepsRoutineAfterAbility(npc))
             {
@@ -3853,6 +3876,7 @@ public class AIService : MonoBehaviour
             castFirstTried = true;
             if (TryCastBeforeMelee(npc, target, profile))
             {
+                if (_gameManager.ReadiedCastDeferred) yield return _gameManager.WaitForDeferredReadiedCast(); // a cast waiting for a readied-action answer (combat basics step 17)
                 yield return CombatPacing.Wait(0.8f);
                 // The move action after the cast (batch 14 step 11, AI-077); a quickened cast keeps the routine going.
                 if (!KeepsRoutineAfterAbility(npc))
@@ -3916,6 +3940,7 @@ public class AIService : MonoBehaviour
         // No withdraw was made: the cast-first step the withdraw test held back.
         if (!castFirstTried && TryCastBeforeMelee(npc, target, profile))
         {
+            if (_gameManager.ReadiedCastDeferred) yield return _gameManager.WaitForDeferredReadiedCast(); // a cast waiting for a readied-action answer (combat basics step 17)
             yield return CombatPacing.Wait(0.8f);
             if (!KeepsRoutineAfterAbility(npc))
             {
@@ -3931,6 +3956,19 @@ public class AIService : MonoBehaviour
                 yield break;
             if (breathTurn.UsedAbility && !npc.Actions.HasStandardAction)
                 yield break;
+        }
+
+        // A weapon set against a likely charge (combat basics step 17, D3; PHB p.116-121, p.160): ready instead of closing in.
+        ReadiedAction setReady = AiReadyChoice.ChooseSetAgainstCharge(_gameManager, this, npc);
+        if (setReady != null)
+        {
+            var readyOutcome = new ActionOutcome();
+            yield return AiReadyChoice.Ready(_gameManager, npc, setReady, readyOutcome);
+            if (readyOutcome.Performed)
+            {
+                yield return CombatPacing.Wait(0.5f);
+                yield break;
+            }
         }
 
         // Moving needs the move action (AI-034).
@@ -5429,7 +5467,19 @@ public class AIService : MonoBehaviour
         List<SpellData> castableSpells = spellcasting != null ? spellcasting.GetCastablePreparedSpells() : null;
         int castableCount = castableSpells != null ? castableSpells.Count : 0;
 
-        List<AiScoredSpell> scored = ScoreCastableSpells(caster, fallbackTarget, allow, minScore, logAreaSkips: true);
+        // The terms of each score (the turn's general cast only), so the readied counterspell is weighed on the outcome scale.
+        var terms = allow == null ? new Dictionary<SpellData, SpellScoreTerms>() : null;
+        List<AiScoredSpell> scored = ScoreCastableSpells(caster, fallbackTarget, allow, minScore, logAreaSkips: true, collectTerms: terms);
+
+        // A readied counterspell worth more than the creature's best alternative (combat basics step 17, D3, SPL-047): the
+        // turn's general cast only (no candidate filter), never while grappling (PHB p.156: Ready is no grapple action). The
+        // alternative is in expected hit points (AI-101's scale): the first cast the walk would try, by its outcome terms
+        // (SpellScoreTerms.OutcomeValue, as BestSpellValueThisTurn), the caller's floor, and one weapon attack on the target
+        // when it is in reach or range now; scored only once a counterspell has any worth.
+        if (allow == null && !caster.IsGrappling()
+            && TryAIReadyCounterspell(caster, () => CounterspellAlternativeValue(caster, fallbackTarget, scored, terms, minScore)))
+            return true;
+
         if (scored.Count == 0)
         {
             Debug.Log($"[AI][Spell] {caster.Stats.CharacterName} has no castable spell choice. castablePrepared={castableCount}");
@@ -5462,7 +5512,7 @@ public class AIService : MonoBehaviour
                 // A summon (batch 11 step 27, SPL-091): the AI decider picks the creature and its square; the same Summon
                 // resolve as a PC's.
                 Debug.Log($"[AI][Spell] {caster.Stats.CharacterName} evaluating {spell.Name} as a summon, castablePrepared={castableCount}");
-                if (!_gameManager.TryNPCPerformSummonSpellCastForAI(caster, spell))
+                if (!_gameManager.WithReadiedCastDeferral(() => _gameManager.TryNPCPerformSummonSpellCastForAI(caster, spell)))
                 {
                     Debug.Log($"[AI][Spell] {caster.Stats.CharacterName} failed to cast {spell.Name} (refused, nothing spent); trying the next candidate.");
                     return false;
@@ -5495,7 +5545,7 @@ public class AIService : MonoBehaviour
                 // An area the AI aimed (batch 11 step 25): the same cast core as a PC's area cast.
                 AreaPlacement aim = candidate.Placement;
                 Debug.Log($"[AI][Spell] {caster.Stats.CharacterName} evaluating {AiMetamagicPlanner.Describe(spell)} as an area at {aim}, castablePrepared={castableCount}");
-                if (!_gameManager.TryNPCPerformAreaSpellCastForAI(caster, spell, aim))
+                if (!_gameManager.WithReadiedCastDeferral(() => _gameManager.TryNPCPerformAreaSpellCastForAI(caster, spell, aim)))
                 {
                     Debug.Log($"[AI][Spell] {caster.Stats.CharacterName} failed to cast {spell.Name} at {aim} (refused, nothing spent); trying the next candidate.");
                     return false;
@@ -5513,7 +5563,7 @@ public class AIService : MonoBehaviour
             string targetRelation = isAllyTargeted ? "ally" : "enemy";
             Debug.Log($"[AI][Spell] {caster.Stats.CharacterName} evaluating {AiMetamagicPlanner.Describe(spell)}: target={spellTarget.Stats.CharacterName} ({targetRelation}), distance={targetDistance}, range={spellRange}, castablePrepared={castableCount}");
 
-            if (!_gameManager.TryNPCPerformSpellCastForAI(caster, spellTarget, spell))
+            if (!_gameManager.WithReadiedCastDeferral(() => _gameManager.TryNPCPerformSpellCastForAI(caster, spellTarget, spell)))
             {
                 Debug.Log($"[AI][Spell] {caster.Stats.CharacterName} failed to cast {spell.Name} on {spellTarget.Stats.CharacterName} (refused, nothing spent); trying the next candidate.");
                 return false;
@@ -6266,79 +6316,54 @@ public class AIService : MonoBehaviour
     // ==================== AI COUNTERSPELL SUPPORT ====================
 
     /// <summary>
-    /// Evaluate whether an NPC spellcaster should ready a counterspell this turn.
-    /// AI readies counterspell when:
-    /// - The NPC is a spellcaster with available spell slots
-    /// - There are enemy spellcasters that pose a threat
-    /// - The NPC has Spellcraft ranks (for spell identification)
-    /// - The NPC has Dispel Magic or likely-to-be-cast enemy spells prepared
+    /// The readied counterspell of D3 (combat basics step 17, SPL-047; PHB p.170): when the counterspell's expected worth
+    /// against an enemy caster in range (AiReadyChoice.ChooseCounterspell: batch 15's spell values, the 3D distance, no
+    /// dice roll) is above <paramref name="ownBestValue"/>, the caster readies it through the catalog's ready entry (T2
+    /// naming that caster). Called by <see cref="TryExecuteSpellcastAction"/> for the turn's general cast. True when readied
+    /// (the standard action is spent).
     /// </summary>
-    /// <param name="npc">The NPC to evaluate.</param>
-    /// <returns>True if the AI decided to ready a counterspell.</returns>
-    public bool TryAIReadyCounterspell(CharacterController npc)
+    public bool TryAIReadyCounterspell(CharacterController npc, Func<float> ownBestValue)
     {
-        if (npc == null || npc.Stats == null || npc.Stats.IsDead) return false;
-        if (!npc.Actions.HasStandardAction) return false;
+        if (_gameManager == null || npc == null || npc.Stats == null || npc.Stats.IsDead)
+            return false;
+        ReadiedAction counter = AiReadyChoice.ChooseCounterspell(_gameManager, npc, ownBestValue, out float _);
+        if (counter == null)
+            return false;
+        ActionOutcome o = AiReadyChoice.ReadyNow(_gameManager, npc, counter);
+        if (!o.Performed)
+            Debug.Log($"[AI][Ready] {npc.Stats.CharacterName}'s readied counterspell was refused: {o.Refusal.Reason}");
+        return o.Performed;
+    }
 
-        // Must be a spellcaster
-        var spellComp = npc.Spellcasting;
-        if (spellComp == null || !spellComp.CanCastSpells) return false;
-
-        // Need at least some Spellcraft or Dispel Magic to be useful
-        int spellcraftBonus = npc.Stats.GetSkillBonus("Spellcraft");
-        bool hasDispelMagic = npc.HasDispelMagicAvailable();
-        if (spellcraftBonus <= 0 && !hasDispelMagic) return false;
-
-        // Find enemy spellcasters that are alive and nearby
-        CharacterController bestTarget = null;
-        int bestThreat = 0;
-
-        foreach (var c in _gameManager.GetAllCharactersForAI())
+    /// <summary>
+    /// What <paramref name="caster"/> gives up to ready a counterspell, in expected hit points (combat basics step 17
+    /// review; AI-101's scale): the larger of the first candidate the cast walk would try (<see cref="RankedSpellCandidates"/>
+    /// over <paramref name="scored"/>, valued by its outcome terms, SpellScoreTerms.OutcomeValue, as
+    /// <see cref="BestSpellValueThisTurn"/>), the caller's <paramref name="floor"/> (the dragon's breath and melee) and one
+    /// weapon attack on <paramref name="target"/> when it is an enemy in reach or range now (AttackValue.ExpectedSingleAttackDamage:
+    /// readying is a standard action, so the attack action is its alternative). Never below doing nothing (0).
+    /// </summary>
+    private float CounterspellAlternativeValue(CharacterController caster, CharacterController target, List<AiScoredSpell> scored,
+        Dictionary<SpellData, SpellScoreTerms> terms, float floor)
+    {
+        float best = Mathf.Max(0f, floor);
+        if (scored != null && scored.Count > 0)
         {
-            if (c == null || c.Stats == null || c.Stats.IsDead) continue;
-            if (!TeamUtility.IsEnemy(npc, c)) continue; // allies and neutrals (AI-016)
-
-            // Check if they're a spellcaster
-            if (!c.Stats.IsSpellcaster) continue;
-
-            var enemySpellComp = c.Spellcasting;
-            if (enemySpellComp == null || !enemySpellComp.HasAnyCastablePreparedSpell()) continue;
-
-            int distance = SquareGridUtils.GetDistance(npc.GridPosition, c.GridPosition);
-            int casterLevel = Mathf.Max(1, npc.Stats.GetCasterLevel());
-            int dispelRange = (100 + 10 * casterLevel) / 5;
-
-            if (distance > dispelRange) continue;
-
-            // Threat based on caster level and proximity
-            int threat = c.Stats.GetCasterLevel() * 10 - distance;
-            if (threat > bestThreat)
+            foreach (AiSpellCandidate candidate in RankedSpellCandidates(caster, target, scored))
             {
-                bestThreat = threat;
-                bestTarget = c;
+                if (candidate.Spell == null)
+                    continue;
+                SpellScoreTerms t = null;
+                if (terms != null)
+                    terms.TryGetValue(candidate.Spell, out t);
+                best = Mathf.Max(best, SpellScoreTerms.OutcomeValue(candidate.Score, t));
+                break;
             }
         }
-
-        if (bestTarget == null) return false;
-
-        // AI decision: ready counterspell if there's a significant threat
-        // Only do this ~30% of the time to keep AI varied
-        if (UnityEngine.Random.Range(0, 100) > 30) return false;
-
-        int currentRound = _gameManager.CurrentRoundNumber;
-        bool readied = npc.ReadyCounterspell(bestTarget, currentRound);
-
-        if (readied)
-        {
-            // AI prefers same-spell counter over Dispel Magic (auto-success vs check)
-            // But will use Dispel Magic as fallback
-            if (npc.ReadiedCounterspell != null)
-                npc.ReadiedCounterspell.PreferDispelMagic = !hasDispelMagic ? false : (spellcraftBonus < 5);
-
-            _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Special("⚡", $"{npc.Stats.CharacterName} readies a counterspell against {bestTarget.Stats.CharacterName}!"));
-        }
-
-        return readied;
+        if (target != null && target.Stats != null && !target.Stats.IsDead && TeamUtility.IsEnemy(caster, target)
+            && caster.IsTargetInCurrentWeaponRange(target))
+            best = Mathf.Max(best, AttackValue.ExpectedSingleAttackDamage(caster, TargetNumbers.ArmorClassOf(target), target));
+        return best;
     }
 
     // ═══════════════════════════════════════════════════════════════════

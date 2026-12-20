@@ -662,9 +662,12 @@ public class DispelMagicService : MonoBehaviour
     /// <param name="isSpellLikeAbility">True if this is an SLA (cannot be counterspelled).</param>
     /// <param name="onlyCounterspeller">When given, only this creature's readied counterspell may trigger (the readied
     /// actions of one trigger fire in initiative order; combat basics step 16, GameManager.FireReadiedOnCast).</param>
+    /// <param name="skipReadiedActionHolders">Skip every counterspeller whose counterspell is a ReadiedAction (combat
+    /// basics step 17): GameManager.FireReadiedOnCast already considered each of those at its place in the initiative order
+    /// (a player-run one may have declined it), so its fallback for counterspells readied without one passes true.</param>
     /// <returns>CounterspellResult if a counterspell was attempted, null otherwise.</returns>
     public CounterspellResult TryResolveCounterspell(CharacterController caster, SpellData spell, bool isSpellLikeAbility = false,
-        CharacterController onlyCounterspeller = null)
+        CharacterController onlyCounterspeller = null, bool skipReadiedActionHolders = false)
     {
         if (caster == null || spell == null) return null;
 
@@ -687,25 +690,17 @@ public class DispelMagicService : MonoBehaviour
             if (c == null || c.Stats == null || c.Stats.IsDead) continue;
             if (onlyCounterspeller != null && !ReferenceEquals(c, onlyCounterspeller)) continue;
             if (!c.HasReadiedCounterspell) continue;
+            if (skipReadiedActionHolders && c.ReadiedAction != null && c.ReadiedAction.Kind == ReadiedActionKind.Counterspell) continue;
             // A counterspeller that can no longer act or cast (dying, unconscious, paralyzed, stunned, nauseated, confused)
             // takes no readied action (PHB p.160; combat basics step 16, ReadyRules.CanTakeReadiedKind).
             if (!ReadyRules.CanTakeReadiedKind(c, ReadiedActionKind.Counterspell)) continue;
             if (!c.ReadiedCounterspell.ShouldTriggerFor(caster)) continue;
 
-            // Check range: counterspeller must be able to see the caster
-            // Simplified: check if within a reasonable distance (120 ft / 24 squares for most spells)
-            // Anchor to anchor, with DR10's vertical term across heights (batch 16 step 4; 0 on the ground).
-            int distance = VerticalGeometry.AnchorDistanceSquares(c, caster);
-
-            // For range check, we use the maximum of:
-            // - The range of any spell the counterspeller could use to counter
-            // - Medium range (100 ft + 10 ft/level) for Dispel Magic
-            int casterLevel = Mathf.Max(1, c.Stats.GetCasterLevel());
-            int dispelRange = (100 + 10 * casterLevel) / 5; // Convert feet to squares (5ft per square)
-
-            if (distance > dispelRange && distance > 24) // Rough max range check
+            // The range (CounterspellRange: anchor to anchor, with DR10's vertical term across heights; dispel magic's medium
+            // range or 24 squares, the shared rough check, SPL-367). Line of sight is not checked (SPL-171).
+            if (!CounterspellRange.InRange(c, caster))
             {
-                Debug.Log($"[Counterspell] {c.Stats.CharacterName}: Out of range to counterspell {caster.Stats.CharacterName} (distance {distance * 5}ft).");
+                Debug.Log($"[Counterspell] {c.Stats.CharacterName}: Out of range to counterspell {caster.Stats.CharacterName} (distance {VerticalGeometry.AnchorDistanceSquares(c, caster) * 5}ft).");
                 continue;
             }
 

@@ -1112,6 +1112,13 @@ public class CharacterController : MonoBehaviour
     public ReadiedAction ReadiedAction { get; internal set; }
 
     /// <summary>
+    /// The round in which this creature's readied action last lapsed unfired (<see cref="LapseReadiedAction"/>), else 0: the
+    /// AI does not set a weapon against a charge again on that turn (combat basics step 17, AiReadyChoice). Cleared at the
+    /// end of a fight and on slot reuse (<see cref="ResetForNewCreature"/>, CRE-046).
+    /// </summary>
+    public int ReadiedActionLapsedRound { get; internal set; }
+
+    /// <summary>
     /// A readied attack (combat basics step 16, PHB p.160): one attack at full base attack bonus with
     /// <paramref name="weapon"/> (null: unarmed or the primary natural attack, as <see cref="Attack(CharacterController)"/>
     /// picks), and <paramref name="damageMultiplier"/>, x2 for a weapon set against a charge at a charging creature
@@ -5599,6 +5606,7 @@ public class CharacterController : MonoBehaviour
         RunTracker.Clear(); // combat basics step 13 (CMB-202, CRE-046)
         ActiveTumble = null; // combat basics step 14 (CMB-027, CRE-046)
         ReadiedAction = null; // combat basics step 16 (CMB-029, CRE-046)
+        ReadiedActionLapsedRound = 0; // combat basics step 17 (CRE-046)
         ChargeInProgress = false;
         IsRemovedFromPlay = false;
         _currentScaleAnimation = null;
@@ -17710,6 +17718,7 @@ public class CharacterController : MonoBehaviour
             return;
         string what = ReadiedAction.Describe();
         ReadiedAction = null;
+        ReadiedActionLapsedRound = GameManager.Instance != null ? GameManager.Instance.CurrentRoundNumber : 0;
         GameManager.Instance?.CombatUI?.ShowCombatLog(CombatLogHelper.Expired("⏰", $"{Stats?.CharacterName ?? name}'s readied action ({what}) lapses."));
     }
 

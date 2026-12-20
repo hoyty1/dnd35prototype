@@ -46,6 +46,7 @@ public static class ActionPanelParityTests
         { "ChargeButton", ActionIds.Charge },
         { "TotalDefenseButton", ActionIds.TotalDefense },
         { "FirstAidButton", ActionIds.FirstAid },
+        { "ReadyButton", ActionIds.Ready },
         { "DelayButton", ActionIds.Delay },
         { "GazeStanceButton", ActionIds.GazeStance },
         { "TurnUndeadButton", ActionIds.TurnUndead },

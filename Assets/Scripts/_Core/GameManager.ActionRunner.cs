@@ -53,6 +53,8 @@ public partial class GameManager
             ShowActionChoices();
             yield break;
         }
+        // The action this creature is taking now: a declined readied-action prompt's scope (combat basics step 17 review).
+        NoteReadyTriggerAction(ctx);
 
         // A move or withdraw walks over many frames: the PC is busy until the entry's tail returns the action panel, as
         // the click path's ExecuteMovement marks it (batch 13 step 9 review; the harness's Ui Step.Action move waits on it).
@@ -63,7 +65,10 @@ public partial class GameManager
             if (_hoverMarker != null) _hoverMarker.Hide();
         }
 
-        // The readied actions waiting for this action (combat basics step 16, PHB p.160) fire just before it.
+        // The readied actions waiting for this action (combat basics step 16, PHB p.160) fire just before it; a player-run
+        // readier is asked first (step 17: it may decline).
+        if (ReadiedPromptPointFor(ctx, out ReadyPoint askPoint, out bool askSpellLike))
+            yield return AskReadiedReactions(askPoint, actor, entered: false, spellLike: askSpellLike, ReadiedTriggerText(ctx), ReadyActionKey(ctx));
         if (FireReadiedBeforeAction(ctx, o))
         {
             if (o.CombatEnded)
@@ -144,6 +149,8 @@ public partial class GameManager
         }
 
         ActionSetShadowCheck(ctx);
+        // The action this creature is taking now: a declined readied-action prompt's scope (combat basics step 17 review).
+        NoteReadyTriggerAction(ctx);
 
         if (IsPreChecked(ctx.Definition))
         {
@@ -157,7 +164,11 @@ public partial class GameManager
         }
 
         // The readied actions waiting for this action (combat basics step 16, PHB p.160: a cast's T2) fire just before it,
-        // here and never inside the cast core's synchronous run.
+        // here and never inside the cast core's synchronous run. A player-run readier is asked first (step 17: it may
+        // decline), the wait here, before RunCastSync starts; a synchronous run (RunAIActionNow) cannot wait, so an AI
+        // cast that needs the prompt is deferred before its run starts (RunAICastAction, RunDeferredReadiedCast).
+        if (ReadiedPromptPointFor(ctx, out ReadyPoint askPoint, out bool askSpellLike))
+            yield return AskReadiedReactions(askPoint, ctx.Actor, entered: false, spellLike: askSpellLike, ReadiedTriggerText(ctx), ReadyActionKey(ctx));
         if (FireReadiedBeforeAction(ctx, o))
         {
             Debug.Log($"[ActionRunner] {DescribeAction(ctx)} stopped by a readied action");
@@ -403,6 +414,10 @@ public partial class GameManager
         stack.Push(RunAIAction(ctx, o));
         int steps = 0;
         bool warned = false;
+        // Nothing inside may wait for the player (combat basics step 17: the readied-action prompt is not asked here).
+        _syncActionRunDepth++;
+        try
+        {
         while (stack.Count > 0)
         {
             IEnumerator top = stack.Peek();
@@ -426,6 +441,11 @@ public partial class GameManager
                 Debug.LogWarning($"[ActionRunner] {DescribeAction(ctx)} did not finish in a synchronous run; stopped");
                 break;
             }
+        }
+        }
+        finally
+        {
+            _syncActionRunDepth--;
         }
         return o;
     }

@@ -80,6 +80,9 @@ public partial class GameManager
         NPCAIBehavior behavior = GetNPCBehaviorForAI(npc);
         if (_aiService != null)
             yield return StartCoroutine(_aiService.ExecuteNPCTurn(npc, behavior));
+        // A cast deferred for a player's readied-action answer finishes before the turn ends (combat basics step 17).
+        while (ReadiedCastDeferred)
+            yield return null;
 
         // Victory or defeat after the NPC turn, whoever this NPC is and whichever side it dropped (CORE-011).
         if (EvaluateCombatEnd("SingleNPCTurnFromInitiative"))
@@ -1829,6 +1832,10 @@ public partial class GameManager
         ActionContext ctx = ActionContext.For(ActionIds.CastSpell, npc, ActorSource.AI, target);
         ctx.CoreRequest = request;
         ctx.Spell = request != null ? request.Spell : null;
+        // A player-run readier waits for this cast (combat basics step 17): when the caller can wait
+        // (AllowReadiedCastDeferral), the cast runs after the player's answer (RunDeferredReadiedCast) and counts as cast.
+        if (TryDeferCastForReadiedPrompt(ctx))
+            return true;
         ActionOutcome o = RunAIActionNow(ctx);
         return o.Performed;
     }

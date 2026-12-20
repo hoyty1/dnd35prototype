@@ -21,7 +21,7 @@ public enum ReadyTrigger
 /// What a readied action does when it fires (combat basics step 16). Narrowed for the step to the actions that resolve
 /// at once, as an attack of opportunity does: one attack, a spell with a standard-action casting time aimed at the
 /// trigger's creature or at the readier, and a counterspell (PHB p.170). A readied move, stand-up, draw, free action
-/// and the readier's own 5-foot step need a firing point that can wait, which step 17 adds with the PC panel.
+/// and the readier's own 5-foot step need a firing point that can wait for the readier's own move (CMB-322).
 /// </summary>
 public enum ReadiedActionKind
 {
@@ -62,6 +62,37 @@ public sealed class ReadiedAction
     /// <summary>The round it was readied in.</summary>
     public int ReadiedRound;
 
+    /// <summary>
+    /// A player-run readier's answer to "take the readied action?" at the trigger point that just asked (combat basics
+    /// step 17; GameManager.AskReadiedReactions): None when it was not asked (an AI-run readier, or a trigger point that
+    /// cannot wait, where the readied action is taken as readied). The trigger point's firing reads it and clears it.
+    /// </summary>
+    public ReadyAnswer PlayerAnswer;
+
+    /// <summary>
+    /// The trigger instance the player declined (combat basics step 17, design choice D1's prompt): the readied action
+    /// stays readied (PHB p.160: it may be taken any time before the readier's next turn), and only that one instance does
+    /// not offer it again: the same action of the same creature (one move, one casting, one attack action), and for T1 the
+    /// same square and height. A new action of that creature (its next casting, the second move of a double move) or, for
+    /// T1, a new threatened square it enters meets the condition again and asks again (delegated RAW reading 2026-12-20,
+    /// RULES_COVERAGE 4.1: PHB p.160 says the creature "can" act when the condition is met, so it may let it pass). Null
+    /// when nothing was declined.
+    /// </summary>
+    public ReadyTriggerInstance? Declined;
+
+    /// <summary>True when the player declined this readied action for the trigger instance <paramref name="now"/>.</summary>
+    public bool DeclinedDuring(ReadyTriggerInstance now)
+    {
+        if (!Declined.HasValue || now.Creature == null)
+            return false;
+        ReadyTriggerInstance d = Declined.Value;
+        if (!ReferenceEquals(d.Creature, now.Creature) || d.Round != now.Round || !ReferenceEquals(d.TurnOwner, now.TurnOwner)
+            || !ReferenceEquals(d.Action, now.Action))
+            return false;
+        return Trigger != ReadyTrigger.EnemyEntersThreatenedSquare
+               || (d.SpotX == now.SpotX && d.SpotY == now.SpotY && d.SpotFeet == now.SpotFeet);
+    }
+
     /// <summary>"attack when an enemy enters a square it threatens" and the like, for the log.</summary>
     public string Describe()
     {
@@ -77,6 +108,53 @@ public sealed class ReadiedAction
             default: return what + " when " + who + " moves";
         }
     }
+}
+
+/// <summary>
+/// One trigger instance (combat basics step 17, the scope of a declined prompt; ReadiedAction.DeclinedDuring): the creature
+/// that set the trigger off, its action now running (the casting's SpellCastRequest for T2, else the catalog action the
+/// runner is running for it, GameManager.CurrentActionKey; null when no action is known, and the instance is then the
+/// turn), the round, the creature whose turn is running, and the trigger creature's square and height (read for T1 only).
+/// </summary>
+public readonly struct ReadyTriggerInstance
+{
+    public readonly CharacterController Creature;
+    public readonly object Action;
+    public readonly int Round;
+    public readonly CharacterController TurnOwner;
+    public readonly int SpotX, SpotY, SpotFeet;
+
+    public ReadyTriggerInstance(CharacterController creature, object action, int round, CharacterController turnOwner, int spotX, int spotY, int spotFeet)
+    {
+        Creature = creature;
+        Action = action;
+        Round = round;
+        TurnOwner = turnOwner;
+        SpotX = spotX;
+        SpotY = spotY;
+        SpotFeet = spotFeet;
+    }
+}
+
+/// <summary>A player-run readier's answer to the readied-action prompt (combat basics step 17; PHB p.160: it may decline).</summary>
+public enum ReadyAnswer
+{
+    /// <summary>Not asked: the readied action is taken as readied (an AI-run readier, or a trigger point that cannot wait).</summary>
+    None,
+    Take,
+    /// <summary>Declined: the readied action stays readied until the readier's next turn.</summary>
+    Decline
+}
+
+/// <summary>The kind of trigger point that fires readied actions (combat basics step 17: which ReadyRules.Matches* test applies).</summary>
+public enum ReadyPoint
+{
+    /// <summary>A step of a move (T1, T4).</summary>
+    Movement,
+    /// <summary>A casting (T2).</summary>
+    Cast,
+    /// <summary>An attack (T3).</summary>
+    Attack
 }
 
 /// <summary>What one trigger point's readied actions did (GameManager.FireReadiedOnMovement, FireReadiedOnCast, FireReadiedOnAttack).</summary>
@@ -123,6 +201,10 @@ public static class ReadyRules
             return Legality.Refused(LegalityBar.Action, "only on its own turn (PHB p.160)");
         if (ConditionRules.DeniesAllActions(actor))
             return Legality.Refused(LegalityBar.Condition, "it can take no action");
+        // PHB p.156 ("If You're Grappling") lists the grappler's actions and Ready is not among them; the PC button, the
+        // AI's choice and the legal set all read this refusal (as TotalDefenseExecutor's).
+        if (actor.IsGrappling())
+            return Legality.Refused(LegalityBar.Condition, "a grappling creature can take only the grapple actions (PHB p.156)");
         if (!ActionCosts.CanAfford(actor, ActionCostType.Standard))
             return Legality.Refused(LegalityBar.Action, "readying is a standard action (PHB p.160, Table 8-2)");
         TurnCompulsion compulsion = actor.CurrentTurnStart != null ? actor.CurrentTurnStart.Compulsion : null;
@@ -301,6 +383,27 @@ public static class ReadyRules
         if (readied.Trigger != ReadyTrigger.CreatureAttacks)
             return false;
         return readied.Watched != null ? ReferenceEquals(readied.Watched, attacker) : TeamUtility.IsEnemy(readier, attacker);
+    }
+
+    /// <summary>
+    /// Whether <paramref name="readied"/> waits for this trigger point (combat basics step 17: the prompt's test, the same
+    /// tests the firing uses): a move's step (<see cref="MatchesMovement"/>; never a counterspell), a casting
+    /// (<see cref="MatchesCast"/>) or an attack (<see cref="MatchesAttack"/>; never a counterspell).
+    /// </summary>
+    public static bool Matches(CharacterController readier, ReadiedAction readied, ReadyPoint point, CharacterController trigger,
+        bool entered, bool spellLike)
+    {
+        if (readied == null)
+            return false;
+        switch (point)
+        {
+            case ReadyPoint.Movement:
+                return readied.Kind != ReadiedActionKind.Counterspell && MatchesMovement(readier, readied, trigger, entered);
+            case ReadyPoint.Cast:
+                return MatchesCast(readier, readied, trigger, spellLike);
+            default:
+                return readied.Kind != ReadiedActionKind.Counterspell && MatchesAttack(readier, readied, trigger);
+        }
     }
 
     /// <summary>

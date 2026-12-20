@@ -311,6 +311,11 @@ namespace Tests.Scenarios
         /// </summary>
         public Dictionary<string, bool> EscapeOppositionAnswers = new Dictionary<string, bool>();
         /// <summary>
+        /// How the runner answers a player-run readier's readied-action prompt (PHB p.160; combat basics step 17), by actor
+        /// key: true takes the readied action, false declines it (it stays readied). An actor not listed takes it.
+        /// </summary>
+        public Dictionary<string, bool> ReadiedActionAnswers = new Dictionary<string, bool>();
+        /// <summary>
         /// How the runner answers a controllable defender's overrun prompt (PHB p.157 step 2, D11), by actor key: true
         /// blocks, false avoids. An actor not listed blocks.
         /// </summary>
@@ -454,6 +459,9 @@ namespace Tests.Scenarios
             foreach (string k in EscapeOppositionAnswers.Keys)
                 if (Find(k) == null)
                     problems.Add("escape-opposition answer for unknown actor '" + k + "'");
+            foreach (string k in ReadiedActionAnswers.Keys)
+                if (Find(k) == null)
+                    problems.Add("readied-action answer for unknown actor '" + k + "'");
             foreach (string k in OverrunResponseAnswers.Keys)
                 if (Find(k) == null)
                     problems.Add("overrun-response answer for unknown actor '" + k + "'");
@@ -695,6 +703,7 @@ namespace Tests.Scenarios
         /// </summary>
         public ScenarioBuilder CounterTripAnswer(string key, bool tripBack) { _def.CounterTripAnswers[key] = tripBack; return this; }
         public ScenarioBuilder EscapeOppositionAnswer(string key, bool oppose) { _def.EscapeOppositionAnswers[key] = oppose; return this; }
+        public ScenarioBuilder ReadiedActionAnswer(string key, bool take) { _def.ReadiedActionAnswers[key] = take; return this; }
         public ScenarioBuilder OverrunResponseAnswer(string key, bool block) { _def.OverrunResponseAnswers[key] = block; return this; }
         /// <summary>
         /// How the runner answers <paramref name="key"/>'s acid-spray menu (a controllable giant bombardier beetle attacked

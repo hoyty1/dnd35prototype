@@ -136,6 +136,29 @@ namespace DND35.Magic
     }
 
     /// <summary>
+    /// The readied counterspell's range test (combat basics step 17 review), the one rule DispelMagicService.TryResolveCounterspell,
+    /// the readied-action prompt (GameManager.ReadiedTakeableNow) and the AI's choice (AiReadyChoice.ChooseCounterspell)
+    /// share: the anchor-to-anchor 3D distance (VerticalGeometry.AnchorDistanceSquares; 0 vertical term on the ground) within
+    /// dispel magic's medium range (100 ft. + 10 ft. per caster level, PHB p.223) or 24 squares (120 ft.), whichever is
+    /// longer. The 24-square floor and the use of dispel magic's range for every counter are an older rough check, not the
+    /// countering spell's own range (PHB p.170): SPL-367.
+    /// </summary>
+    public static class CounterspellRange
+    {
+        /// <summary>The farthest <paramref name="counterspeller"/> may stand from the caster, in squares.</summary>
+        public static int MaxSquares(CharacterController counterspeller)
+        {
+            int casterLevel = counterspeller != null && counterspeller.Stats != null ? Mathf.Max(1, counterspeller.Stats.GetCasterLevel()) : 1;
+            return Mathf.Max((100 + 10 * casterLevel) / 5, 24);
+        }
+
+        /// <summary>Whether <paramref name="caster"/> is within <paramref name="counterspeller"/>'s counterspell range.</summary>
+        public static bool InRange(CharacterController counterspeller, CharacterController caster)
+            => counterspeller != null && caster != null
+               && VerticalGeometry.AnchorDistanceSquares(counterspeller, caster) <= MaxSquares(counterspeller);
+    }
+
+    /// <summary>
     /// Designated counter spell pairs per PHB — specific spells that automatically counter each other.
     /// </summary>
     public static class DesignatedCounterPairs

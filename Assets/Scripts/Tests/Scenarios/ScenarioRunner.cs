@@ -1085,6 +1085,8 @@ namespace Tests.Scenarios
                 if (!job.Decided && !gm.PresentationBlocksInput)
                     TryRun(job, "escape-opposition", () => HandleEscapeOppositionPrompt(job, gm), Outcome.Exception);
                 if (!job.Decided && !gm.PresentationBlocksInput)
+                    TryRun(job, "readied-action", () => HandleReadiedActionPrompt(job, gm), Outcome.Exception);
+                if (!job.Decided && !gm.PresentationBlocksInput)
                     TryRun(job, "overrun-response", () => HandleOverrunResponsePrompt(job, gm), Outcome.Exception);
                 if (!job.Decided && !gm.PresentationBlocksInput)
                     TryRun(job, "attacked-reaction", () => HandleAttackedReactionPrompt(job, gm), Outcome.Exception);
@@ -1735,6 +1737,22 @@ namespace Tests.Scenarios
             bool oppose = key == null || !job.Def.EscapeOppositionAnswers.TryGetValue(key, out bool answer) || answer;
             bool answered = gm.Harness_AnswerEscapeOpposition(oppose);
             job.Ctx?.Note("escape-opposition prompt for " + (key ?? "?") + " answered " + (oppose ? "Oppose" : "Allow") + (answered ? string.Empty : " (not open)"));
+        }
+
+        /// <summary>
+        /// Answers an open readied-action prompt (a player-run readier whose trigger fired, PHB p.160; combat basics step 17)
+        /// as the scenario says (<see cref="ScenarioDef.ReadiedActionAnswers"/>; take by default), and notes it.
+        /// </summary>
+        private static void HandleReadiedActionPrompt(ScenarioJob job, GameManager gm)
+        {
+            CharacterController readier = gm.Harness_PendingReadiedActionReadier;
+            if (readier == null)
+                return;
+
+            string key = job.Trace != null ? job.Trace.KeyOf(readier) : null;
+            bool take = key == null || !job.Def.ReadiedActionAnswers.TryGetValue(key, out bool answer) || answer;
+            bool answered = gm.Harness_AnswerReadiedAction(take);
+            job.Ctx?.Note("readied-action prompt for " + (key ?? "?") + " answered " + (take ? "Take" : "Decline") + (answered ? string.Empty : " (not open)"));
         }
 
         /// <summary>

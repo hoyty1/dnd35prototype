@@ -300,8 +300,9 @@ namespace Tests.Scenarios
         /// <paramref name="kind"/> (an attack, the spell <paramref name="spellId"/>, or a counterspell) until
         /// <paramref name="trigger"/> holds (T1 an enemy enters a square it threatens; T2 <paramref name="watched"/> casts;
         /// T3 it attacks; T4 it moves; a null <paramref name="watched"/> for a readied attack or spell at T2 or T3 is any enemy;
-        /// a counterspell names its opponent, PHB p.170). Scripted only: the
-        /// catalog's ready entry through RunAIAction (the PC panel is step 17).
+        /// a counterspell names its opponent, PHB p.170). Scripted: the catalog's ready entry through RunAIAction; Ui: the
+        /// PC's Ready panel (combat basics step 17: the Ready button, then the action, the trigger and the creature watched,
+        /// picked by label), which runs the same entry.
         /// </summary>
         public static Step Ready(global::ReadyTrigger trigger, global::ReadiedActionKind kind, string watched = null, string spellId = null)
             => new Step(StepKind.Ready) { ReadyTrigger = trigger, ReadyKind = kind, Target = watched, SpellId = spellId };
@@ -679,8 +680,6 @@ namespace Tests.Scenarios
                     return Describe() + ": actor '" + Target + "' is not an actor";
                 if (ReadyKind == global::ReadiedActionKind.CastSpell && (string.IsNullOrEmpty(SpellId) || SpellDatabase.GetSpell(SpellId) == null))
                     return Describe() + ": no spell '" + SpellId + "' in SpellDatabase";
-                if (control == Control.Ui)
-                    return Describe() + " is Scripted only (the PC's Ready panel is combat basics step 17)";
             }
             if (Kind == StepKind.GazeStance && !GazeRules.TryParseStance(Variant, out global::GazeStance _))
                 return Describe() + ": no stance named (normal, averted or shut)";
@@ -1264,9 +1263,10 @@ namespace Tests.Scenarios
                         SpellData candidate = SpellLikeAbilityRules.AiCandidate(a, s.SpellId);
                         if (candidate == null || target == null) { ok = false; note = candidate == null ? "unknown spell" : "no target"; break; }
                         string preL = Preconditions(a, null);
-                        ok = gm.TryNPCPerformSpellCastForAI(a, target, candidate, null);
+                        ok = gm.WithReadiedCastDeferral(() => gm.TryNPCPerformSpellCastForAI(a, target, candidate, null));
                         if (ok == false) note = "spell-like executor returned false (" + preL + ")";
                         yield return null;
+                        while (gm.ReadiedCastDeferred) yield return null; // a cast waiting for a player's readied-action answer (combat basics step 17)
                         break;
                     }
 
@@ -1278,9 +1278,10 @@ namespace Tests.Scenarios
                             // A summon (batch 11 step 27, SPL-091) goes through the NPC summon cast, as the AI casts it: the AI
                             // decider picks the creature and, unless the step names a square (CastAt), its square.
                             string preS = Preconditions(a, null);
-                            ok = gm.TryNPCPerformSummonSpellCastForAI(a, template.Clone(), s.Metamagic, s.HasCell ? s.Cell : (Vector2Int?)null);
+                            ok = gm.WithReadiedCastDeferral(() => gm.TryNPCPerformSummonSpellCastForAI(a, template.Clone(), s.Metamagic, s.HasCell ? s.Cell : (Vector2Int?)null));
                             if (ok == false) note = "summon executor returned false (" + preS + ")";
                             yield return null;
+                            while (gm.ReadiedCastDeferred) yield return null; // a cast waiting for a player's readied-action answer (combat basics step 17)
                             break;
                         }
                         if (template == null || target == null) { ok = false; note = template == null ? "unknown spell" : "no target"; break; }
@@ -1294,14 +1295,16 @@ namespace Tests.Scenarios
                             SpellData areaSpell = template.Clone();
                             AreaPlacement aim = ScriptedAreaAim(gm, a, areaSpell, target, s.Metamagic);
                             if (aim == null) { ok = false; note = "no aim of " + s.SpellId + " takes in " + s.Target; break; }
-                            ok = gm.TryNPCPerformAreaSpellCastForAI(a, areaSpell, aim, s.Metamagic);
+                            ok = gm.WithReadiedCastDeferral(() => gm.TryNPCPerformAreaSpellCastForAI(a, areaSpell, aim, s.Metamagic));
                             if (ok == false) note = "area executor returned false (" + preC + ")";
                             yield return null;
+                            while (gm.ReadiedCastDeferred) yield return null; // a cast waiting for a player's readied-action answer (combat basics step 17)
                             break;
                         }
-                        ok = gm.TryNPCPerformSpellCastForAI(a, target, template.Clone(), s.Metamagic);
+                        ok = gm.WithReadiedCastDeferral(() => gm.TryNPCPerformSpellCastForAI(a, target, template.Clone(), s.Metamagic));
                         if (ok == false) note = "executor returned false (" + preC + ")";
                         yield return null;
+                        while (gm.ReadiedCastDeferred) yield return null; // a cast waiting for a player's readied-action answer (combat basics step 17)
                         break;
                     }
 
@@ -1925,6 +1928,30 @@ namespace Tests.Scenarios
                 case StepKind.Rage:
                     gm.OnRageButtonPressed();
                     break;
+                case StepKind.Ready:
+                {
+                    // The Ready button, then the action, the trigger and the creature watched (combat basics step 17, D1),
+                    // each picked by its label as a player would.
+                    if (s.Target != null && target == null) { _awaitNote = "no actor " + s.Target; break; }
+                    string kindOption = s.ReadyKind == global::ReadiedActionKind.Attack ? GameManager.ReadyAttackLabel
+                        : s.ReadyKind == global::ReadiedActionKind.Counterspell ? GameManager.ReadyCounterspellLabel
+                        : GameManager.ReadyCastLabelPrefix + (SpellDatabase.GetSpell(s.SpellId) != null ? SpellDatabase.GetSpell(s.SpellId).Name : s.SpellId);
+                    gm.OnReadyButtonPressed();
+                    if (!gm.Harness_ChooseSelectionOption(kindOption)) { _awaitNote = "the Ready list did not offer " + kindOption; gm.CombatUI?.HidePickUpItemSelection(); break; }
+                    if (s.ReadyKind != global::ReadiedActionKind.Counterspell)
+                    {
+                        string triggerOption = s.ReadyTrigger == global::ReadyTrigger.EnemyEntersThreatenedSquare ? GameManager.ReadyT1Label
+                            : s.ReadyTrigger == global::ReadyTrigger.CreatureCasts ? GameManager.ReadyT2Label
+                            : s.ReadyTrigger == global::ReadyTrigger.CreatureAttacks ? GameManager.ReadyT3Label
+                            : GameManager.ReadyT4Label;
+                        if (!gm.Harness_ChooseSelectionOption(triggerOption)) { _awaitNote = "the trigger list did not offer " + triggerOption; gm.CombatUI?.HidePickUpItemSelection(); break; }
+                        if (s.ReadyTrigger == global::ReadyTrigger.EnemyEntersThreatenedSquare)
+                            break;
+                    }
+                    string watchOption = target != null ? target.Stats.CharacterName : GameManager.ReadyAnyEnemyLabel;
+                    if (!gm.Harness_ChooseSelectionOption(watchOption)) { _awaitNote = "the creature list did not offer " + watchOption; gm.CombatUI?.HidePickUpItemSelection(); }
+                    break;
+                }
                 case StepKind.Delay:
                 {
                     // The Delay button, then the creature's option ("Act after <name> (") or "Until my next turn" (combat

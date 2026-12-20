@@ -1148,7 +1148,7 @@ public partial class GameManager : MonoBehaviour
             GazeRules.ClearStance(c, this);
             c?.RunTracker.Clear();
             if (c != null) c.ActiveTumble = null; // combat basics step 14: no tumble outlives its move
-            if (c != null) { c.ReadiedAction = null; c.ClearReadiedCounterspell(); c.ChargeInProgress = false; } // step 16: nor a readied action, counterspell or charge its fight
+            if (c != null) { c.ReadiedAction = null; c.ReadiedActionLapsedRound = 0; c.ClearReadiedCounterspell(); c.ChargeInProgress = false; } // step 16: nor a readied action, counterspell or charge its fight
         }
 
         StopAllCoroutines();
@@ -1166,6 +1166,7 @@ public partial class GameManager : MonoBehaviour
         ClearSpellcastResourceSnapshot();
         ClearCounterTripPrompt(hideDialog: true);
         ClearGrappleEscapeOppositionPrompt();
+        ClearReadiedPrompt();
         ClearOverrunResponsePrompt();
 
         _isSelectingWithdraw = false;

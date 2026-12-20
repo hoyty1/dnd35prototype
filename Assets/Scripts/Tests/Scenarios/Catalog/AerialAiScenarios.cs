@@ -21,8 +21,9 @@ namespace Tests.Scenarios
     /// <item>rules/flier-out-of-reach-melee-picks-ground-foe-ai: an AI fighter facing a goblin 15 ft. up (out of its reach from
     /// every square) and a goblin on the ground goes for the one on the ground and declares no attack on the flier.</item>
     /// <item>rules/flier-out-of-reach-melee-holds-ai: the same fighter facing only the flier does not walk under it and declares
-    /// no attack (AI-080: no unreachable melee attack is picked). Built in place of the plan's
-    /// rules/fighter-readies-vs-flier-ai: the game has no Ready action (CMB-029).</item>
+    /// no attack (AI-080: no unreachable melee attack is picked); since combat basics step 17 it readies an attack for when
+    /// the flier comes in reach (D3, AI-104). The plan's rules/fighter-readies-vs-flier-ai is
+    /// rules/cb-ground-fighter-readies-vs-flier-ai (the flier dives and the readied attack is made).</item>
     /// <item>rules/flier-kites-from-threatening-fighter-ai (step 8 review): the archer of -ranged-holds-height-ai adjacent to
     /// a fighter that makes attacks of opportunity: the climb in its own square is priced by the move executor's flight
     /// search (its attack of opportunity counted), so it never stands still on a climb it cannot plan.</item>
@@ -200,14 +201,16 @@ namespace Tests.Scenarios
         /// (6,10), out of its reach from every square (a 10-ft. gap above a Medium space is three squares by DR10). With a
         /// second goblin on the ground at (10,10) it goes for that one (6 squares: a move and an attack) and declares no attack
         /// on the flier. With the flier alone it does not walk under it and declares no attack (the unreachable melee attack is
-        /// not in its legal set, AI-080).
+        /// not in its legal set, AI-080); since combat basics step 17 it readies an attack for when the flier comes in reach
+        /// (D3, AI-104; AiReadyChoice.ChooseForUnreachableFoes), which the flier, passing, never sets off
+        /// (rules/cb-ground-fighter-readies-vs-flier-ai has the dive).
         /// </summary>
         private static ScenarioDef MeleeVsUnreachableFlier(bool withGroundFoe)
         {
             string id = withGroundFoe ? "rules/flier-out-of-reach-melee-picks-ground-foe-ai" : "rules/flier-out-of-reach-melee-holds-ai";
             ScenarioBuilder b = Rules8(id, withGroundFoe
                     ? "An AI fighter goes for the goblin on the ground, not the one 15 ft. up out of its reach (DC10)"
-                    : "An AI fighter facing only a goblin 15 ft. up out of its reach neither walks under it nor attacks it (DC10)")
+                    : "An AI fighter facing only a goblin 15 ft. up out of its reach neither walks under it nor attacks it; it readies an attack (DC10; D3, AI-104)")
                 .Covers("PHB p.137", "AI-080")
                 .MaxRounds(1)
                 .Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter("Hero", 3)), 4, 10, Control.Ai)
@@ -223,6 +226,7 @@ namespace Tests.Scenarios
                     {
                         CharacterController h = ctx.Get("hero");
                         Fact(ctx, "hero.after", h.GridPosition.x + "," + h.GridPosition.y);
+                        Fact(ctx, "hero.readied", h.ReadiedAction != null);
                         return true;
                     }),
                     Step.Pass());
@@ -234,7 +238,9 @@ namespace Tests.Scenarios
                 b = b.Expect("It attacked the goblin on the ground in round 1", Expect.Count("attack", e => e.Round == 1 && e.Str("attacker") == "hero" && e.Str("target") == "gob", 1))
                      .Expect("It ended beside the goblin on the ground", FactCheck("hero.after", g => g == "9,10" || g == "9,9" || g == "9,11", "a square beside (10,10)"));
             else
-                b = b.Expect("It did not walk under the flier", FactCheck("hero.after", g => g == "4,10", "4,10 (no move)"));
+                b = b.Expect("It did not walk under the flier", FactCheck("hero.after", g => g == "4,10", "4,10 (no move)"))
+                     .Expect("It readied an attack for when the flier comes in reach (combat basics step 17, D3, AI-104)",
+                         FactCheck("hero.readied", g => string.Equals(g, "true", System.StringComparison.OrdinalIgnoreCase), "a readied action"));
             return b.Expect("The checks pass", Expect.AssertsPass()).Build();
         }
     }

@@ -287,6 +287,15 @@ public partial class GameManager
             if (readyPending)
             {
                 readyPending = false;
+                // A player-run readier is asked first (combat basics step 17, PHB p.160: it may decline); the prompt's
+                // wait suspends a synchronous run (RunAttackSequenceSync), and inside RunAIActionNow nothing is asked.
+                if (req.CallerCanWait && ReadiedPromptDue(ReadyPoint.Attack, attacker, entered: false, spellLike: false))
+                {
+                    yield return AskReadiedReactions(ReadyPoint.Attack, attacker, entered: false, spellLike: false,
+                        $"{attacker.Stats.CharacterName} attacks");
+                    if (attacker.Stats == null)
+                        break;
+                }
                 FireReadiedOnAttack(attacker);
             }
             if (!readyStopChecked && _readiedFireCount != readyFiresBefore)

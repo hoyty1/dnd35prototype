@@ -14,6 +14,9 @@ public sealed class AiOutOfReachOutcome
 
     /// <summary>The weapon was reloaded first (the catalog's reload entry, ReloadActionExecutor; D4).</summary>
     public bool Reloaded;
+
+    /// <summary>An attack was readied for a foe that comes in reach (combat basics step 17, D3, AI-104; AiReadyChoice).</summary>
+    public bool Readied;
 }
 
 /// <summary>
@@ -55,6 +58,22 @@ public static class AiOutOfReach
             yield break;
 
         string name = npc.Stats.CharacterName;
+
+        // A creature that reaches no foe and has no ranged means readies an attack for when one comes in reach (combat
+        // basics step 17, D3, AI-104: a ground creature facing fliers), before the list.
+        ReadiedAction waitFor = AiReadyChoice.ChooseForUnreachableFoes(gm, ai, npc, allowThrow);
+        if (waitFor != null)
+        {
+            var ready = new ActionOutcome();
+            yield return AiReadyChoice.Ready(gm, npc, waitFor, ready);
+            if (ready.Performed)
+            {
+                result.Readied = true;
+                yield return CombatPacing.Wait(0.5f);
+                yield break;
+            }
+        }
+
         var reload = new ActionOutcome();
         yield return gm.TryReloadEquippedWeaponForAI(npc, reload);
         if (reload.Performed)

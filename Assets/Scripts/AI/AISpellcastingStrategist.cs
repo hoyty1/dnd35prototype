@@ -1469,8 +1469,8 @@ public static class AISpellcastingStrategist
         List<CharacterController> allCombatants)
     {
         if (spell == null || caster == null) return 0f;
-        // Counterspell readiness is handled separately in TryAIReadyCounterspell
-        // This scores Dispel Magic higher when enemy casters are present
+        // A readied counterspell is AiReadyChoice.ChooseCounterspell, called from AIService.TryExecuteSpellcastAction through
+        // TryAIReadyCounterspell (combat basics step 17, D3). This scores casting Dispel Magic higher when enemy casters are present
         if (spell.SpellId != SpellNames.DISPEL_MAGIC) return 0f;
 
         int enemyCasters = 0;

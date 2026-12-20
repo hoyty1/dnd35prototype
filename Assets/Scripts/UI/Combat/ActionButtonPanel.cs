@@ -78,6 +78,7 @@ public class ActionButtonPanel : MonoBehaviour
     private Button FullAttackDefensivelyButton => _combatUI != null ? _combatUI.FullAttackDefensivelyButton : null;
     private Button TotalDefenseButton => _combatUI != null ? _combatUI.TotalDefenseButton : null;
     private Button FirstAidButton => _combatUI != null ? _combatUI.FirstAidButton : null;
+    private Button ReadyButton => _combatUI != null ? _combatUI.ReadyButton : null;
     private Button DelayButton => _combatUI != null ? _combatUI.DelayButton : null;
     private Button MonsterAbilityButton => _combatUI != null ? _combatUI.MonsterAbilityButton : null;
     private Button GazeStanceButton => _combatUI != null ? _combatUI.GazeStanceButton : null;
@@ -640,6 +641,7 @@ public class ActionButtonPanel : MonoBehaviour
         if (button == AidAnotherButton) return ActionIds.AidAnother;
         if (button == TotalDefenseButton) return ActionIds.TotalDefense;
         if (button == FirstAidButton) return ActionIds.FirstAid;
+        if (button == ReadyButton) return ActionIds.Ready;
         if (button == DelayButton) return ActionIds.Delay;
         if (button == GazeStanceButton) return ActionIds.GazeStance;
         if (button == TurnUndeadButton) return ActionIds.TurnUndead;
@@ -868,6 +870,15 @@ public class ActionButtonPanel : MonoBehaviour
         else if (firstAidStart.Bar == LegalityBar.Action && !context.Actions.HasStandardAction) firstAidLabel = "First Aid (Std) [Used]";
         else firstAidLabel = "First Aid (Std) [Unavailable]";
         states.Set(FirstAidButton, new ActionButtonState(firstAidStart.Ok || dyingAdjacent, firstAidStart.Ok, firstAidLabel));
+
+        // Ready (combat basics step 17, D1; PHB p.160): a standard action; enabled by the catalog executor's CanStart
+        // (ReadyRules.StartRefusal), the gate the AI's runner and the legal set read too. The panel's lists check the rest.
+        ActionDefinition ready = ActionCatalog.Get(ActionIds.Ready);
+        Legality readyStart = ready != null && ready.Executor != null
+            ? ready.Executor.CanStart(pc)
+            : Legality.Refused(LegalityBar.Other, "no executor");
+        states.Set(ReadyButton, new ActionButtonState(true, readyStart.Ok,
+            readyStart.Ok ? "Ready (Std)" : pc.ReadiedAction != null ? "Ready [Readied]" : readyStart.Bar == LegalityBar.Action ? "Ready [No Std]" : "Ready [Unavailable]"));
 
         // Delay (combat basics step 15, D2; PHB p.160): no action, before any other this turn; enabled by the catalog
         // executor's CanStart (DelayRules), the gate the AI's runner and the legal set read too.
@@ -1748,6 +1759,7 @@ public class ActionButtonPanel : MonoBehaviour
         if (FullAttackDefensivelyButton != null) FullAttackDefensivelyButton.gameObject.SetActive(false);
         if (TotalDefenseButton != null) TotalDefenseButton.gameObject.SetActive(false);
         if (FirstAidButton != null) FirstAidButton.gameObject.SetActive(false);
+        if (ReadyButton != null) ReadyButton.gameObject.SetActive(false);
         if (DelayButton != null) DelayButton.gameObject.SetActive(false);
         if (MonsterAbilityButton != null) MonsterAbilityButton.gameObject.SetActive(false);
         if (GazeStanceButton != null) GazeStanceButton.gameObject.SetActive(false);

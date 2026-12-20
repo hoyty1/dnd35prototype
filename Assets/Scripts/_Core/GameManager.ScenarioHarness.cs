@@ -239,6 +239,7 @@ public partial class GameManager
         _turnService?.ForceResetWithoutCallbacks($"ScenarioHarness.Halt:{reason}");
         ClearCounterTripPrompt(hideDialog: true);
         ClearGrappleEscapeOppositionPrompt();
+        ClearReadiedPrompt();
         ClearOverrunResponsePrompt();
         ClearOverrunChoiceState();
         CurrentPhase = TurnPhase.CombatOver;
@@ -426,6 +427,8 @@ public partial class GameManager
     {
         if (_counterTripPromptOpen)
             return "counter-trip";
+        if (_readiedPromptOpen)
+            return "readied-action";
         if (_overrunResponsePromptAnswer != null)
             return "overrun-response";
         if (_overrunChoicePending)
@@ -850,6 +853,24 @@ public partial class GameManager
 
         CombatUI?.HideConfirmationDialog();
         AnswerGrappleEscapeOppositionPrompt(oppose);
+        return true;
+    }
+
+    /// <summary>The readier whose readied-action prompt is open (PHB p.160; combat basics step 17), else null.</summary>
+    internal CharacterController Harness_PendingReadiedActionReadier
+        => _readiedPromptOpen ? _readiedPromptReadier : null;
+
+    /// <summary>
+    /// Answers the open readied-action prompt exactly as its buttons do: true = Take, false = Decline. Returns false when
+    /// no prompt is open.
+    /// </summary>
+    internal bool Harness_AnswerReadiedAction(bool take)
+    {
+        if (!_readiedPromptOpen)
+            return false;
+
+        CombatUI?.HideConfirmationDialog();
+        AnswerReadiedPrompt(take);
         return true;
     }
 

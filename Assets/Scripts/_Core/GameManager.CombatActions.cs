@@ -1192,6 +1192,14 @@ public partial class GameManager
         // step's attacks of opportunity; one that drops or stops the mover stops the move here.
         if (AnyReadiedAction())
         {
+            // A player-run readier is asked first (combat basics step 17, PHB p.160: it may decline).
+            if (ReadiedPromptDue(ReadyPoint.Movement, mover, entered: pathIndex > 0, spellLike: false))
+            {
+                yield return AskReadiedReactions(ReadyPoint.Movement, mover, entered: pathIndex > 0, spellLike: false,
+                    $"{mover.Stats.CharacterName} moves");
+                if (mover.Stats == null || CurrentPhase == TurnPhase.CombatOver)
+                    yield break;
+            }
             ThreatSystem.MoverAoOSnapshot readyBefore = ThreatSystem.CaptureMoverState(mover);
             ReadyFireResult readyFired = FireReadiedOnMovement(mover, entered: pathIndex > 0);
             if (readyFired.Fired > 0)

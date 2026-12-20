@@ -49,8 +49,8 @@ public enum StopKind
     /// </summary>
     AutomaticReaction,
     /// <summary>
-    /// S7, reserved: a player-run creature's automatic trigger of a readied action or readied counterspell (CMB-029, SPL-047;
-    /// neither exists yet). No caller; a readied prompt would be an Interactive-class call instead.
+    /// S7: a player-run creature's readied action or readied counterspell (combat basics step 17): marked before its
+    /// "Take the readied action?" prompt (an Interactive-class confirmation dialog) and where it fires without one.
     /// </summary>
     PlayerReaction,
 }
@@ -152,7 +152,7 @@ public enum PresentationBoundary
 /// rules outcome and trace hash is the same with grouping on or off (NEUTRAL; the harness's group=pair proves it).
 ///
 /// Step 10 (gt-stop-points) adds the stopping points: a player-run creature's automatic reaction inside a group is a
-/// window stop (<see cref="MarkStop"/>, S2; the reserved S7 kind for readied actions), a confirmation dialog asked for
+/// window stop (<see cref="MarkStop"/>, S2; the S7 kind for readied actions), a confirmation dialog asked for
 /// while the presentation holds or is behind closes the group and is an interactive barrier the playback opens after every
 /// earlier beat (CombatUI.ShowConfirmationDialog, S3; the acid-spray menu closes the group and waits for the drain,
 /// GameManager.PromptAttackedReaction), and any other prompt shown meanwhile catches the playback up first
@@ -498,8 +498,10 @@ public sealed class CombatPresentation : MonoBehaviour
     /// !AttackDeciders.For(creature).IsSynchronous</c> (the decider seam, no new IsControllable read; a presentation-only
     /// consumer, docs/systems/PC_NPC_PARITY.md): ThreatSystem.ExecuteAoO (<see cref="StopKind.AoO"/>, after the Spring
     /// Attack suppression and before the attack sequence) and GameManager.RunAttackedReaction
-    /// (<see cref="StopKind.AutomaticReaction"/>, just before ResolveAcidSpray). <see cref="StopKind.PlayerReaction"/> is
-    /// the reserved S7 API for readied actions and readied counterspells (CMB-029, SPL-047), with no caller yet.
+    /// (<see cref="StopKind.AutomaticReaction"/>, just before ResolveAcidSpray). <see cref="StopKind.PlayerReaction"/> (S7)
+    /// marks a player-run readier's readied action or counterspell (combat basics step 17), with the same gate, in
+    /// GameManager.ReadyAction.cs only: before its "Take the readied action?" prompt (AskReadiedReactions), and where it
+    /// fires without a prompt (FireReadiedAction, ResolveReadiedCounterspell).
     ///
     /// The mark is a WindowStop beat in rules order and a <see cref="StopMark"/> on the group record. The rules never wait:
     /// the reaction resolves at once, as with grouping off. The lane holding the mark plays after every earlier beat and

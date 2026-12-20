@@ -55,7 +55,8 @@ public sealed class DelayActionExecutor : IActionExecutor
 /// <see cref="ReadiedAction"/> in <see cref="ActionContext.CoreRequest"/> (its trigger, the action and the 5-foot-step
 /// allowance). The rule is <see cref="ReadyRules"/>; the executor stores it (GameManager.ActionCore_Ready: the standard
 /// action, or ReadyCounterspell for a counterspell) and logs it. The trigger points fire it (GameManager.ReadyAction.cs).
-/// The harness's Step.Ready runs it; the PC panel and the AI's choice are step 17 (CMB-029 keeps them).
+/// The PC's Ready panel (GameManager.OnReadyButtonPressed), the AI's three clear cases (AiReadyChoice, D3) and the harness's
+/// Step.Ready run it (combat basics step 17); CMB-322 keeps the readied kinds and trigger points not built.
 /// </summary>
 public sealed class ReadyActionExecutor : IActionExecutor
 {

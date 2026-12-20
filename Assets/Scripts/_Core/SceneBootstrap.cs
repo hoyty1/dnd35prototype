@@ -823,6 +823,8 @@ public class SceneBootstrap : MonoBehaviour
             "Total Defense (Std)", new Color(0.18f, 0.42f, 0.58f));
         combatUI.FirstAidButton = CreateGridButton(btnGrid.transform, "FirstAidBtn",
             "First Aid (Std)", new Color(0.2f, 0.5f, 0.35f));
+        combatUI.ReadyButton = CreateGridButton(btnGrid.transform, "ReadyBtn",
+            "Ready (Std)", new Color(0.4f, 0.34f, 0.46f));
         combatUI.DelayButton = CreateGridButton(btnGrid.transform, "DelayBtn",
             "Delay", new Color(0.36f, 0.36f, 0.42f));
         combatUI.GazeStanceButton = CreateGridButton(btnGrid.transform, "GazeStanceBtn",
@@ -1212,6 +1214,8 @@ public class SceneBootstrap : MonoBehaviour
             ui.TotalDefenseButton.onClick.AddListener(() => GameManager.Instance.OnTotalDefenseButtonPressed());
         if (ui.FirstAidButton != null)
             ui.FirstAidButton.onClick.AddListener(() => GameManager.Instance.OnFirstAidButtonPressed());
+        if (ui.ReadyButton != null)
+            ui.ReadyButton.onClick.AddListener(() => GameManager.Instance.OnReadyButtonPressed());
         if (ui.DelayButton != null)
             ui.DelayButton.onClick.AddListener(() => GameManager.Instance.OnDelayButtonPressed());
         if (ui.GazeStanceButton != null)

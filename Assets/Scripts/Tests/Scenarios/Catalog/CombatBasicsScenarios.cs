@@ -399,6 +399,20 @@ namespace Tests.Scenarios
             yield return S("cb-ready-drops-stepper-ui", () => ReadyDropsStepper(ui: true));
             yield return S("cb-ready-readier-dies", () => ReadyReadierDies(ui: false));
             yield return S("cb-ready-readier-dies-ui", () => ReadyReadierDies(ui: true));
+            // Step 17: the PC's Ready panel, the readied-action prompt, and the AI's choice (D1, D3).
+            yield return S("cb-ground-fighter-readies-vs-flier-ai", () => GroundFighterReadiesVsFlier(ui: false));
+            yield return S("cb-ground-fighter-readies-vs-flier-ui", () => GroundFighterReadiesVsFlier(ui: true));
+            yield return S("cb-ready-vs-charge-ai", () => ReadyVsChargeAi(ui: false));
+            yield return S("cb-ready-vs-charge-ai-ui", () => ReadyVsChargeAi(ui: true));
+            yield return S("cb-ready-counterspell-ai", () => ReadyCounterspellAi(ui: false));
+            yield return S("cb-ready-counterspell-ai-ui", () => ReadyCounterspellAi(ui: true));
+            yield return S("cb-ready-panel-approach-ui", () => ReadyPanelApproach(take: true));
+            yield return S("cb-ready-panel-decline-ui", () => ReadyPanelApproach(take: false));
+            yield return S("cb-ready-panel-disrupt-caster-ui", () => ReadyPanelDisruptCaster());
+            yield return S("cb-ready-panel-counterspell-ui", () => ReadyPanelCounterspell());
+            yield return S("cb-ready-refused-while-grappling", () => ReadyRefusedWhileGrappling(ui: false));
+            yield return S("cb-ready-refused-while-grappling-ui", () => ReadyRefusedWhileGrappling(ui: true));
+            yield return S("cb-ready-decline-reasked-ui", () => ReadyDeclineReasked());
         }
 
         private static ScenarioDef S(string name, Func<ScenarioDef> build) => ScenarioCatalog.Safe("CombatBasicsScenarios rules/" + name, build);
@@ -5976,6 +5990,433 @@ namespace Tests.Scenarios
                 .Expect("The ready step is done", Expect.StepStatus("orc", 1, "Ready", 0, "done"))
                 .Expect("The hero dives to the ground in its square", FactIs("after", "0|11,10"))
                 .Expect("One readied attack on the hero as it arrives in reach", ReadiedAttackCount("orc", "hero", 1, 1))
+                .Build();
+        }
+
+        // -- Step 17: the PC's Ready panel, the readied-action prompt and the AI's choice (combat basics step 17; D1, D3;
+        // PHB p.160, p.170). A Ui readier answers "Take the readied action?" through the runner (ReadiedActionAnswer; take by
+        // default; the job's note records the answer); an AI readier is asked nothing. --
+
+        private static ScenarioBuilder Ready17(string id, string desc)
+            => Scenario.Define(id, desc)
+                .Tags("rules", "ready", "combat-basics")
+                .Covers("CMB-029", "combat basics step 17", "D1", "D3", "PHB p.160", "PC_NPC_PARITY");
+
+        /// <summary>The runner's note that the readied-action prompt of <paramref name="key"/> was answered <paramref name="answer"/> (Take or Decline), <paramref name="want"/> times.</summary>
+        private static Func<TraceView, ExpectResult> PromptAnswered(string key, string answer, int want)
+            => Expect.Count("note", e => (e.Str("text") ?? "").StartsWith("readied-action prompt for " + key + " answered " + answer, StringComparison.Ordinal), want, want);
+
+        /// <summary>No readied-action prompt was opened (an AI readier is asked nothing).</summary>
+        private static Func<TraceView, ExpectResult> NoPrompt()
+            => Expect.None("note", e => (e.Str("text") ?? "").StartsWith("readied-action prompt", StringComparison.Ordinal));
+
+        /// <summary>
+        /// rules/cb-ground-fighter-readies-vs-flier-ai (D3 (b), AI-104) and -ui: the hero, a fighter 3, faces only a goblin
+        /// flier hovering 15 ft. above the square beside it, out of its reach from every square. The AI hero readies an attack
+        /// for an enemy entering a square it threatens (AiReadyChoice.ChooseForUnreachableFoes; it does not walk); the Ui hero
+        /// readies the same through the Ready panel (attack, the threatened-square trigger). The goblin dives in place into
+        /// reach and the readied attack is made (the Ui hero takes it at the prompt).
+        /// </summary>
+        private static ScenarioDef GroundFighterReadiesVsFlier(bool ui)
+        {
+            ScenarioBuilder b = Ready17(ui ? "rules/cb-ground-fighter-readies-vs-flier-ui" : "rules/cb-ground-fighter-readies-vs-flier-ai",
+                    (ui ? "A Ui fighter readies through the Ready panel" : "An AI fighter readies")
+                    + " an attack against a flier out of its reach and makes it as the flier dives into reach (D3, AI-104; T1 in 3D)")
+                .Tags("elevation")
+                .Covers("AI-104", "R11", "DC10")
+                .MaxRounds(1)
+                .Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter("Hero", 3)), 4, 10, ui ? Control.Ui : Control.Ai)
+                .Tweak("hero", Ready)
+                .Npc("flyer", "goblin", 5, 10, Control.Scripted)
+                .Elevation("flyer", 15)
+                .Tweak("flyer", c => { Sturdy(c); c.Stats.FlySpeedFeet = 60; c.Stats.FlyManeuverability = FlyManeuverability.Good; })
+                .Initiative("hero", "flyer");
+            if (ui)
+                b = b.Turn("hero", 1, Step.Ready(ReadyTrigger.EnemyEntersThreatenedSquare, ReadiedActionKind.Attack), Step.EndTurn());
+            return b.Turn("flyer", 1,
+                    Step.Assert("before the dive", ctx =>
+                    {
+                        CharacterController h = ctx.Get("hero");
+                        Fact(ctx, "hero.readied", h.ReadiedAction != null && h.ReadiedAction.Kind == ReadiedActionKind.Attack
+                                                  && h.ReadiedAction.Trigger == ReadyTrigger.EnemyEntersThreatenedSquare);
+                        Fact(ctx, "hero.pos", Pos(h));
+                        return true;
+                    }),
+                    Step.Fly(5, 10, 0),
+                    Step.Assert("after the dive", ctx => { Fact(ctx, "flyer.after", ctx.Get("flyer").ElevationFeet); return NoteReadied(ctx, "hero", "after"); }),
+                    Step.EndTurn())
+                .Expect("The fixture holds", Expect.AssertsPass())
+                .Expect("The hero readied an attack for the threatened-square trigger and did not walk under the flier", Expect.All(FactIs("hero.readied", true), FactIs("hero.pos", "4,10")))
+                .Expect("No attack on the flier before it dives", v => v.Attacks("hero", "flyer", null, 1).All(a => a.Seq > (v.Log("readied action triggers").FirstOrDefault()?.Seq ?? int.MaxValue))
+                    ? ExpectResult.Pass("none before the trigger") : ExpectResult.Fail("an attack before the trigger"))
+                .Expect("The flier dives to the ground", FactIs("flyer.after", 0))
+                .Expect("One readied attack on the flier as it comes in reach; the readied action is spent", Expect.All(ReadiedAttackCount("hero", "flyer", 1, 1), LogLines("readied action triggers", 1), FactIs("hero.after", false)))
+                .Expect(ui ? "The Ui hero took it at the prompt" : "The AI hero was asked nothing", ui ? PromptAnswered("hero", "Take", 1) : NoPrompt())
+                .Build();
+        }
+
+        /// <summary>
+        /// rules/cb-ready-vs-charge-ai (D3 (a), CMB-273) and -ui. AI: an orc with a longspear (10-ft. reach, can be set
+        /// against a charge) faces the hero 17 squares away; the hero (speed 50 ft., no armor) could charge it, the orc can
+        /// neither charge (12 squares at most, 15 needed with its 10-ft. reach) nor close and attack, so the AI orc readies an attack (AiReadyChoice.ChooseSetAgainstCharge). Ui: the hero holds the longspear and
+        /// readies through the Ready panel; the orc charges it from 10 squares and the hero takes the readied attack at the
+        /// prompt. The readied hit (d20 forced to 15) on the charging creature deals double damage (PHB p.116-121, p.134).
+        /// </summary>
+        private static ScenarioDef ReadyVsChargeAi(bool ui)
+        {
+            string readier = ui ? "hero" : "orc";
+            string charger = ui ? "orc" : "hero";
+            ScenarioBuilder b = Ready17(ui ? "rules/cb-ready-vs-charge-ai-ui" : "rules/cb-ready-vs-charge-ai",
+                    ui ? "A Ui hero sets its longspear through the Ready panel and takes the readied hit on the charging orc: double damage (CMB-273)"
+                       : "An AI orc with a longspear readies against the hero's likely charge; the readied hit deals double damage (D3, CMB-273)")
+                .Covers("CMB-273", "PHB p.116-121", "PHB p.134")
+                .MaxRounds(1)
+                .Force(20, 15, null, -1);
+            if (ui)
+            {
+                b = b.Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter("Hero", 2)), 5, 10, Control.Ui)
+                    .Npc("orc", "orc_warrior", 15, 10, Control.Scripted)
+                    .Tweak("hero", c => { Ready(c); WieldLongspear(c); })
+                    .Tweak("orc", Sturdy)
+                    .Initiative("hero", "orc")
+                    .Turn("hero", 1, Step.Ready(ReadyTrigger.EnemyEntersThreatenedSquare, ReadiedActionKind.Attack), Step.EndTurn())
+                    .Turn("orc", 1,
+                        Step.Assert("the hero readied", ctx => NoteReadied(ctx, "hero", "readied")),
+                        Step.Charge("hero"));
+            }
+            else
+            {
+                b = b.Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter("Hero", 2)), 18, 10, Control.Scripted)
+                    .Npc("orc", "orc_warrior", 1, 10, Control.Ai)
+                    .Tweak("hero", c => { Ready(c); RulesScenarios.StripArmor(c); c.Stats.BaseSpeed = 10; })
+                    .Tweak("orc", c => { Sturdy(c); WieldLongspear(c); })
+                    .Initiative("orc", "hero")
+                    .Turn("hero", 1,
+                        Step.Assert("the orc stayed and readied", ctx =>
+                        {
+                            CharacterController o = ctx.Get("orc");
+                            Fact(ctx, "orc.readied", o.ReadiedAction != null && o.ReadiedAction.Kind == ReadiedActionKind.Attack);
+                            Fact(ctx, "orc.pos", Pos(o));
+                            return true;
+                        }),
+                        Step.Charge("orc"));
+            }
+            b = b.Expect("The fixture holds", Expect.AssertsPass())
+                .Expect("One readied attack on the charging creature", ReadiedAttackCount(readier, charger, 1, 1))
+                .Expect("It hits with double damage: two weapon damage rolls (PHB p.116-121, p.134)", v =>
+                {
+                    TraceEvent atk = v.Attacks(readier, charger, false, 1).FirstOrDefault();
+                    if (atk == null) return ExpectResult.Fail("no readied attack");
+                    return atk.Bool("hit") && atk.Int("dmgRolls") == 2 ? ExpectResult.Pass("hit, 2 rolls", atk.Seq)
+                        : ExpectResult.Fail("hit " + atk.Bool("hit") + ", rolls " + atk.Int("dmgRolls"), atk.Seq);
+                });
+            if (ui)
+                b = b.Expect("The Ui hero took it at the prompt", PromptAnswered("hero", "Take", 1));
+            else
+                b = b.Expect("The AI orc readied and stayed in its square; it was asked nothing", Expect.All(FactIs("orc.readied", true), FactIs("orc.pos", "1,10"), NoPrompt()));
+            return b.Build();
+        }
+
+        /// <summary>
+        /// rules/cb-ready-counterspell-ai (D3 (c), SPL-047) and -ui: an AI mage (magic missile in a slot, 10 ranks in
+        /// Spellcraft) faces the hero, a wizard 9 with magic missile (five missiles). The counterspell's worth (the hero's
+        /// magic missile times the chance to identify it, PHB p.170) is above the mage's own magic missile, so the mage readies
+        /// a counterspell naming the hero (AIService.TryAIReadyCounterspell through the ready entry). The hero casts magic
+        /// missile at it (Scripted, or Ui through the spell menu): the Spellcraft identification (forced 20) and the mage's
+        /// own magic missile counter it; the mage is unharmed.
+        /// </summary>
+        private static ScenarioDef ReadyCounterspellAi(bool ui)
+        {
+            return Ready17(ui ? "rules/cb-ready-counterspell-ai-ui" : "rules/cb-ready-counterspell-ai",
+                    (ui ? "A Ui hero's" : "A Scripted hero's") + " magic missile is countered by the counterspell the AI mage readied (D3, SPL-047; PHB p.170)")
+                .Covers("SPL-047", "PHB p.170")
+                .MaxRounds(1)
+                .Pc("hero", ActorSource.Stats(() => Wizard("Hero", 9)), 5, 10, ui ? Control.Ui : Control.Scripted)
+                .Npc("mage", "neutral_mage_test", 12, 10, Control.Ai)
+                .Tweak("hero", c => { Sturdy(c); PrepareOnly(c, 1, SpellNames.MAGIC_MISSILE); })
+                .Tweak("mage", c =>
+                {
+                    Sturdy(c);
+                    SpellcastingComponent sc = c.Spellcasting;
+                    if (sc != null && sc.SpellSlots != null)
+                        foreach (SpellSlot slot in sc.SpellSlots)
+                            if (slot != null)
+                                slot.PreparedSpell = null;
+                    CastPipelineScenarios.AddWizardSlot(c, 1, SpellNames.MAGIC_MISSILE);
+                    GiveSpellcraft(c, 10);
+                })
+                .Initiative("mage", "hero")
+                .Force(20, 20, "Counterspell Spellcraft check", -1)
+                .Turn("hero", 1,
+                    Step.Assert("before", ctx =>
+                    {
+                        CharacterController m = ctx.Get("mage");
+                        Fact(ctx, "mage.counter", m.ReadiedAction != null && m.ReadiedAction.Kind == ReadiedActionKind.Counterspell
+                                                  && ReferenceEquals(m.ReadiedAction.Watched, ctx.Get("hero")));
+                        Fact(ctx, "mage.hp.before", m.Stats.CurrentHP);
+                        return true;
+                    }),
+                    Step.Cast(SpellNames.MAGIC_MISSILE, "mage"),
+                    Step.Assert("after", ctx => { Fact(ctx, "mage.hp.after", ctx.Get("mage").Stats.CurrentHP); return true; }),
+                    Step.EndTurn())
+                .Expect("The fixture holds", Expect.AssertsPass())
+                .Expect("The AI mage readied a counterspell naming the hero", Expect.All(FactIs("mage.counter", true), LogLines("readies an action: counterspell", 1)))
+                .Expect("The readied counterspell triggers once and identifies the spell", Expect.All(LogLines("readied counterspell triggers", 1), LogLines("identifies Magic Missile", 1)))
+                .Expect("The spell is countered: the mage is unharmed", v =>
+                    FactInt(v, "mage.hp.before") == FactInt(v, "mage.hp.after") ? ExpectResult.Pass("unharmed") : ExpectResult.Fail("the magic missile landed"))
+                .Build();
+        }
+
+        /// <summary>
+        /// rules/cb-ready-panel-approach-ui and rules/cb-ready-panel-decline-ui (D1): the Ui hero readies an attack through the
+        /// Ready panel (attack, the threatened-square trigger); the Scripted orc walks up and attacks it. Take: the readied
+        /// attack is made as the orc arrives, before the orc's attack, and the action is spent. Decline: no readied attack, the
+        /// prompt is not asked again in that turn, the action stays readied through the orc's turn and lapses at the hero's
+        /// next turn (PHB p.160).
+        /// </summary>
+        private static ScenarioDef ReadyPanelApproach(bool take)
+        {
+            ScenarioBuilder b = Ready17(take ? "rules/cb-ready-panel-approach-ui" : "rules/cb-ready-panel-decline-ui",
+                    take ? "A Ui hero readies through the Ready panel and takes its readied attack as the orc comes in reach (D1)"
+                         : "A Ui hero declines its readied attack at the prompt: it stays readied, then lapses (D1; PHB p.160)")
+                .MaxRounds(take ? 1 : 2)
+                .Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter("Hero", 2)), 10, 10, Control.Ui)
+                .Npc("orc", "orc_warrior", 14, 10, Control.Scripted)
+                .Tweak("hero", Ready)
+                .Tweak("orc", Sturdy)
+                .Initiative("hero", "orc")
+                .Turn("hero", 1,
+                    Step.Ready(ReadyTrigger.EnemyEntersThreatenedSquare, ReadiedActionKind.Attack),
+                    Step.Assert("readied", ctx => NoteReadied(ctx, "hero", "readied")),
+                    Step.EndTurn())
+                .Turn("orc", 1,
+                    Step.Move(11, 10),
+                    Step.Assert("after the move", ctx => NoteReadied(ctx, "hero", "after")),
+                    Step.Attack("hero"),
+                    Step.EndTurn());
+            if (!take)
+                b = b.ReadiedActionAnswer("hero", false)
+                    .Turn("hero", 2, Step.Assert("lapsed", ctx => NoteReadied(ctx, "hero", "r2")), Step.EndTurn())
+                    .Turn("orc", 2, Step.EndTurn());
+            b = b.Expect("The fixture holds", Expect.AssertsPass())
+                .Expect("The panel's ready step is done and the attack readied", Expect.All(Expect.StepStatus("hero", 1, "Ready", 0, "done"), FactIs("hero.readied", true)));
+            if (take)
+                return b.Expect("Taken at the prompt once", PromptAnswered("hero", "Take", 1))
+                    .Expect("One readied attack on the orc, before the orc's attack; the action is spent", v =>
+                    {
+                        TraceEvent readied = v.Attacks("hero", "orc", false, 1).FirstOrDefault();
+                        TraceEvent own = v.Attacks("orc", "hero", false, 1).FirstOrDefault();
+                        bool ok = v.Attacks("hero", "orc", false, 1).Count == 1 && readied != null && (own == null || readied.Seq < own.Seq);
+                        return ok ? ExpectResult.Pass("readied first") : ExpectResult.Fail("count or order wrong");
+                    })
+                    .Expect("The readied action is spent", FactIs("hero.after", false))
+                    .Build();
+            return b.Expect("Declined at the prompt once (not asked again that turn)", PromptAnswered("hero", "Decline", 1))
+                .Expect("No readied attack; the action stays readied through the orc's turn", Expect.All(ReadiedAttackCount("hero", "orc", 1, 0), LogLines("readied action triggers", 0), FactIs("hero.after", true)))
+                .Expect("It lapses at the hero's next turn", Expect.All(FactIs("hero.r2", false), LogLines("readied action \\(.*\\) lapses", 1)))
+                .Build();
+        }
+
+        /// <summary>
+        /// rules/cb-ready-panel-disrupt-caster-ui (D1, the deferred AI cast): the Ui hero, an archer, readies a shot through
+        /// the Ready panel for when the mage casts (the cast trigger, the mage named). The Scripted mage casts magic missile at
+        /// it: the cast waits for the prompt before it starts (GameManager.RunDeferredReadiedCast), the hero takes the shot
+        /// (d20 15, a hit), the mage fails the Concentration check (forced 1; PHB p.70) and magic missile is lost.
+        /// </summary>
+        private static ScenarioDef ReadyPanelDisruptCaster()
+        {
+            return Ready17("rules/cb-ready-panel-disrupt-caster-ui", "A Ui archer's readied shot, taken at the prompt, disrupts the mage's magic missile before it starts (D1; PHB p.70)")
+                .Covers("PHB p.70")
+                .MaxRounds(1)
+                .Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter("Hero", 2)), 5, 10, Control.Ui)
+                .Npc("mage", "neutral_mage_test", 12, 10, Control.Scripted)
+                .Tweak("hero", c => { Sturdy(c); Wield(c, ItemID.WeaponLongbow, ItemID.AmmoArrow, 20); })
+                .Tweak("mage", c => { Sturdy(c); CastPipelineScenarios.AddWizardSlot(c, 1, SpellNames.MAGIC_MISSILE); })
+                .Initiative("hero", "mage")
+                .Force(20, 1, "Readied damage Concentration", -1)
+                .Force(20, 15, null, -1)
+                .Turn("hero", 1, Step.Ready(ReadyTrigger.CreatureCasts, ReadiedActionKind.Attack, "mage"), Step.EndTurn())
+                .Turn("mage", 1,
+                    Step.Assert("before", ctx =>
+                    {
+                        Fact(ctx, "hero.hp.before", ctx.Get("hero").Stats.CurrentHP);
+                        Fact(ctx, "mm.before", UnusedSlotsWith(ctx.Get("mage"), SpellNames.MAGIC_MISSILE));
+                        return true;
+                    }),
+                    Step.Cast(SpellNames.MAGIC_MISSILE, "hero"),
+                    Step.Assert("after", ctx =>
+                    {
+                        Fact(ctx, "hero.hp.after", ctx.Get("hero").Stats.CurrentHP);
+                        Fact(ctx, "mm.after", UnusedSlotsWith(ctx.Get("mage"), SpellNames.MAGIC_MISSILE));
+                        return true;
+                    }),
+                    Step.EndTurn())
+                .Expect("The fixture holds", Expect.AssertsPass())
+                .Expect("The panel's ready step is done", Expect.StepStatus("hero", 1, "Ready", 0, "done"))
+                .Expect("Taken at the prompt once", PromptAnswered("hero", "Take", 1))
+                .Expect("One readied shot at the mage, a hit", v =>
+                {
+                    List<TraceEvent> atks = v.Attacks("hero", "mage", false, 1);
+                    return atks.Count == 1 && atks[0].Bool("hit") && atks[0].Bool("ranged") ? ExpectResult.Pass("1 ranged hit", atks[0].Seq)
+                        : ExpectResult.Fail(atks.Count + " attack(s)");
+                })
+                .Expect("The mage fails the Concentration check for the readied damage (PHB p.70)", LogLines("fails the DC \\d+ concentration check while damaged by a readied action", 1))
+                .Expect("Magic missile is lost: the hero is unharmed and the slot is spent", v =>
+                {
+                    int before = FactInt(v, "hero.hp.before"), after = FactInt(v, "hero.hp.after");
+                    int mmBefore = FactInt(v, "mm.before"), mmAfter = FactInt(v, "mm.after");
+                    string d = "hero hp " + before + " -> " + after + ", slots " + mmBefore + " -> " + mmAfter;
+                    return before == after && mmBefore == 1 && mmAfter == 0 ? ExpectResult.Pass(d) : ExpectResult.Fail(d);
+                })
+                .Build();
+        }
+
+        /// <summary>
+        /// rules/cb-ready-panel-counterspell-ui (D1, SPL-047): the Ui hero, a wizard 3 with magic missile and 6 ranks in
+        /// Spellcraft, readies a counterspell through the Ready panel (counterspell, the mage named). The Scripted mage casts
+        /// magic missile at it; the hero takes the counterspell at the prompt, identifies the spell (forced 20) and counters
+        /// it with its own magic missile (PHB p.170): the hero is unharmed, both slots spent.
+        /// </summary>
+        private static ScenarioDef ReadyPanelCounterspell()
+        {
+            return Ready17("rules/cb-ready-panel-counterspell-ui", "A Ui wizard's readied counterspell, taken at the prompt, counters the mage's magic missile (D1, SPL-047; PHB p.170)")
+                .Covers("SPL-047", "PHB p.170")
+                .MaxRounds(1)
+                .Pc("hero", ActorSource.Stats(() => Wizard("Hero", 3)), 5, 10, Control.Ui)
+                .Npc("mage", "neutral_mage_test", 12, 10, Control.Scripted)
+                .Tweak("hero", c => { Sturdy(c); PrepareOnly(c, 1, SpellNames.MAGIC_MISSILE); GiveSpellcraft(c, 6); })
+                .Tweak("mage", c => { Sturdy(c); CastPipelineScenarios.AddWizardSlot(c, 1, SpellNames.MAGIC_MISSILE); })
+                .Initiative("hero", "mage")
+                .Force(20, 20, "Counterspell Spellcraft check", -1)
+                .Turn("hero", 1,
+                    Step.Ready(ReadyTrigger.CreatureCasts, ReadiedActionKind.Counterspell, "mage"),
+                    Step.Assert("readied", ctx => NoteReadied(ctx, "hero", "readied")),
+                    Step.EndTurn())
+                .Turn("mage", 1,
+                    Step.Assert("before", ctx =>
+                    {
+                        Fact(ctx, "hero.hp.before", ctx.Get("hero").Stats.CurrentHP);
+                        Fact(ctx, "mm.before", UnusedSlotsWith(ctx.Get("hero"), SpellNames.MAGIC_MISSILE) + "|" + UnusedSlotsWith(ctx.Get("mage"), SpellNames.MAGIC_MISSILE));
+                        return true;
+                    }),
+                    Step.Cast(SpellNames.MAGIC_MISSILE, "hero"),
+                    Step.Assert("after", ctx =>
+                    {
+                        Fact(ctx, "hero.hp.after", ctx.Get("hero").Stats.CurrentHP);
+                        Fact(ctx, "mm.after", UnusedSlotsWith(ctx.Get("hero"), SpellNames.MAGIC_MISSILE) + "|" + UnusedSlotsWith(ctx.Get("mage"), SpellNames.MAGIC_MISSILE));
+                        return true;
+                    }),
+                    Step.EndTurn())
+                .Expect("The fixture holds", Expect.AssertsPass())
+                .Expect("The panel's ready step is done and the counterspell readied", Expect.All(Expect.StepStatus("hero", 1, "Ready", 0, "done"), FactIs("hero.readied", true)))
+                .Expect("Taken at the prompt once", PromptAnswered("hero", "Take", 1))
+                .Expect("The readied counterspell triggers once and identifies the spell", Expect.All(LogLines("readied counterspell triggers", 1), LogLines("identifies Magic Missile", 1)))
+                .Expect("The spell is countered: the hero is unharmed", v =>
+                    FactInt(v, "hero.hp.before") == FactInt(v, "hero.hp.after") ? ExpectResult.Pass("unharmed") : ExpectResult.Fail("the magic missile landed"))
+                .Expect("Both magic missile slots are spent (PHB p.170)", Expect.All(FactIs("mm.before", "1|1"), FactIs("mm.after", "0|0")))
+                .Build();
+        }
+
+        /// <summary>
+        /// rules/cb-ready-decline-reasked-ui (step 17 review; PHB p.160; the decline's scope, delegated RAW reading 2026-12-20):
+        /// the Ui hero readies an attack for an enemy entering a square it threatens; the Scripted orc walks straight down the
+        /// column beside it, entering three threatened squares in one move. Each new square meets the trigger again, so the
+        /// hero (who declines every time) is asked three times; no readied attack is made and the action stays readied.
+        /// </summary>
+        private static ScenarioDef ReadyDeclineReasked()
+        {
+            return Ready17("rules/cb-ready-decline-reasked-ui", "A Ui hero who declines its readied attack is asked again at each new threatened square the orc enters (PHB p.160)")
+                .MaxRounds(1)
+                .Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter("Hero", 2)), 10, 10, Control.Ui)
+                .Npc("orc", "orc_warrior", 11, 7, Control.Scripted)
+                .Tweak("hero", Ready)
+                .Tweak("orc", Sturdy)
+                .Initiative("hero", "orc")
+                .ReadiedActionAnswer("hero", false)
+                .Turn("hero", 1, Step.Ready(ReadyTrigger.EnemyEntersThreatenedSquare, ReadiedActionKind.Attack), Step.EndTurn())
+                .Turn("orc", 1,
+                    Step.Move(11, 11),
+                    Step.Assert("after the move", ctx => { Fact(ctx, "orc.pos", Pos(ctx.Get("orc"))); return NoteReadied(ctx, "hero", "after"); }),
+                    Step.EndTurn())
+                .Expect("The fixture holds: the orc walked down the column", Expect.All(Expect.AssertsPass(), FactIs("orc.pos", "11,11")))
+                .Expect("Asked at each of the three threatened squares, declined each time", PromptAnswered("hero", "Decline", 3))
+                .Expect("No readied attack; the action stays readied", Expect.All(LogLines("readied action triggers", 0), FactIs("hero.after", true)))
+                .Build();
+        }
+
+        /// <summary>Starts a grapple of <paramref name="grappler"/> with <paramref name="held"/> (CharacterController.EstablishGrappleWith, the fixture's shortcut; TST-006).</summary>
+        private static bool StartGrapple(ScenarioContext ctx, string grappler, string held)
+        {
+            System.Reflection.MethodInfo establish = typeof(CharacterController).GetMethod("EstablishGrappleWith",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            if (establish == null)
+                return false;
+            establish.Invoke(ctx.Get(grappler), new object[] { ctx.Get(held) });
+            return ctx.Get(held).IsGrappling();
+        }
+
+        /// <summary>
+        /// rules/cb-ready-refused-while-grappling (AI) and -ui (step 17 review; PHB p.156: a grappler's actions do not include
+        /// Ready; ReadyRules.StartRefusal). AI: the hero, a wizard 9 with magic missile and a strong grip, grapples the AI
+        /// mage (magic missile in a slot, 10 ranks in Spellcraft), which would ready a counterspell against it out of a
+        /// grapple (rules/cb-ready-counterspell-ai); grappling, it readies nothing. Ui: an orc grapples the Ui hero, whose
+        /// Ready button is refused, nothing spent.
+        /// </summary>
+        private static ScenarioDef ReadyRefusedWhileGrappling(bool ui)
+        {
+            ScenarioBuilder b = Ready17(ui ? "rules/cb-ready-refused-while-grappling-ui" : "rules/cb-ready-refused-while-grappling",
+                    ui ? "A grappled Ui hero's Ready is refused (PHB p.156)" : "A grappled AI mage readies no counterspell (PHB p.156)")
+                .Covers("PHB p.156")
+                .MaxRounds(1);
+            if (ui)
+            {
+                return b.Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter("Hero", 2)), 5, 10, Control.Ui)
+                    .Npc("orc", "orc_warrior", 6, 10, Control.Scripted)
+                    .Tweak("hero", Sturdy)
+                    .Tweak("orc", Sturdy)
+                    .Initiative("orc", "hero")
+                    .Turn("orc", 1, Step.Assert("the orc grapples the hero", ctx => { Fact(ctx, "hero.grappling", StartGrapple(ctx, "orc", "hero")); return true; }), Step.EndTurn())
+                    .Turn("hero", 1,
+                        Step.Ready(ReadyTrigger.EnemyEntersThreatenedSquare, ReadiedActionKind.Attack),
+                        Step.Assert("after", ctx =>
+                        {
+                            CharacterController h = ctx.Get("hero");
+                            Fact(ctx, "hero.readied", h.ReadiedAction != null);
+                            Fact(ctx, "hero.standard", h.Actions != null && h.Actions.HasStandardAction);
+                            return true;
+                        }),
+                        Step.EndTurn())
+                    .Expect("The fixture holds: the hero is grappling", Expect.All(Expect.AssertsPass(), FactIs("hero.grappling", true)))
+                    .Expect("The Ready button is refused (PHB p.156)", Expect.All(Expect.StepStatus("hero", 1, "Ready", 0, "refused"), LogLines("cannot ready an action now", 1)))
+                    .Expect("Nothing readied, the standard action kept", Expect.All(FactIs("hero.readied", false), FactIs("hero.standard", true), LogLines("readies an action", 0)))
+                    .Build();
+            }
+            return b.Pc("hero", ActorSource.Stats(() => Wizard("Hero", 9)), 5, 10, Control.Scripted)
+                .Npc("mage", "neutral_mage_test", 6, 10, Control.Ai)
+                .Tweak("hero", c => { Sturdy(c); PrepareOnly(c, 1, SpellNames.MAGIC_MISSILE); c.Stats.STR = 30; })
+                .Tweak("mage", c =>
+                {
+                    Sturdy(c);
+                    SpellcastingComponent sc = c.Spellcasting;
+                    if (sc != null && sc.SpellSlots != null)
+                        foreach (SpellSlot slot in sc.SpellSlots)
+                            if (slot != null)
+                                slot.PreparedSpell = null;
+                    CastPipelineScenarios.AddWizardSlot(c, 1, SpellNames.MAGIC_MISSILE);
+                    GiveSpellcraft(c, 10);
+                })
+                .Initiative("hero", "mage")
+                .Turn("hero", 1,
+                    Step.Assert("the hero grapples the mage", ctx =>
+                    {
+                        Fact(ctx, "mage.grappling", StartGrapple(ctx, "hero", "mage"));
+                        Fact(ctx, "mage.weaker", ctx.Get("mage").GetGrappleModifier() < ctx.Get("hero").GetGrappleModifier());
+                        return true;
+                    }),
+                    Step.EndTurn())
+                .Expect("The fixture holds: the mage is grappling and the weaker grappler", Expect.All(Expect.AssertsPass(), FactIs("mage.grappling", true), FactIs("mage.weaker", true)))
+                .Expect("The mage's turn is taken", TurnsAre("r1:hero r1:mage"))
+                .Expect("The grappling mage readies nothing (PHB p.156)", LogLines("readies an action", 0))
                 .Build();
         }
 

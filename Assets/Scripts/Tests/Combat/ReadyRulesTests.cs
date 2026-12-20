@@ -18,7 +18,7 @@ namespace Tests.Combat
 /// flags in the database and their clones, ItemBuilder's copy; double damage on a melee hit of a charging creature only);
 /// the readied attack's intent (ranged for a bow); the initiative move (TurnService.MoveInInitiative before the current
 /// creature: the readier keeps its d20, takes the count, and a readied action that fires in the next round before the
-/// readier's own turn takes that round's turn); the lapse and the slot reset (ResetForNewCreature) clearing it.
+/// readier's own turn takes that round's turn); the lapse and the slot reset (ResetForNewCreature) clearing it; a grappling creature refused (PHB p.156).
 /// Run with ReadyRulesTests.RunAll().
 /// </summary>
 public static class ReadyRulesTests
@@ -43,6 +43,8 @@ public static class ReadyRulesTests
         TestReadiedIntent();
         TestInitiativeMove();
         TestLapseAndReset();
+        TestPromptAnswerState();
+        TestStartRefusedWhileGrappling();
 
         Debug.Log($"====== Ready Rules Results: {_passed} passed, {_failed} failed ======");
     }
@@ -375,6 +377,94 @@ public static class ReadyRulesTests
 
     // ── State ───────────────────────────────────────────────────────
 
+    /// <summary>
+    /// The player's prompt (combat basics step 17, D1; PHB p.160: the readier may decline): ReadyRules.Matches picks the
+    /// trigger point's test (a counterspell never at a move or an attack); a decline stamp holds for one trigger instance
+    /// only (ReadyTriggerInstance: the same creature's same action in that round and turn, and for T1 the same square and
+    /// height); a new move action, casting or threatened square asks again; a new readied action has no answer.
+    /// </summary>
+    private static void TestPromptAnswerState()
+    {
+        CharacterController readier = Make("Prompt Readier", CharacterTeam.Player);
+        CharacterController foe = Make("Prompt Foe", CharacterTeam.Enemy);
+        CharacterController other = Make("Prompt Other", CharacterTeam.Enemy);
+        try
+        {
+            var onMove = new ReadiedAction { Trigger = ReadyTrigger.CreatureMoves, Kind = ReadiedActionKind.Attack, Watched = foe };
+            Assert(ReadyRules.Matches(readier, onMove, ReadyPoint.Movement, foe, entered: false, spellLike: false)
+                   && !ReadyRules.Matches(readier, onMove, ReadyPoint.Cast, foe, false, false)
+                   && !ReadyRules.Matches(readier, onMove, ReadyPoint.Attack, foe, false, false),
+                "Matches: a move trigger answers the movement point only");
+            var counter = new ReadiedAction { Trigger = ReadyTrigger.CreatureCasts, Kind = ReadiedActionKind.Counterspell, Watched = foe };
+            Assert(ReadyRules.Matches(readier, counter, ReadyPoint.Cast, foe, false, spellLike: false)
+                   && !ReadyRules.Matches(readier, counter, ReadyPoint.Cast, foe, false, spellLike: true)
+                   && !ReadyRules.Matches(readier, counter, ReadyPoint.Movement, foe, true, false),
+                "Matches: a counterspell answers a casting only, never a spell-like ability (PHB p.170, p.180)");
+            var onAttack = new ReadiedAction { Trigger = ReadyTrigger.CreatureAttacks, Kind = ReadiedActionKind.Attack };
+            Assert(ReadyRules.Matches(readier, onAttack, ReadyPoint.Attack, foe, false, false) && !ReadyRules.Matches(readier, onAttack, ReadyPoint.Cast, foe, false, false),
+                "Matches: an attack trigger answers the attack point only");
+
+            // The decline's scope: one trigger instance (delegated RAW reading 2026-12-20; ReadyTriggerInstance).
+            object moveA = new object(), moveB = new object();
+            ReadyTriggerInstance At(CharacterController who, object action, int round, CharacterController owner, int x, int feet = 0)
+                => new ReadyTriggerInstance(who, action, round, owner, x, 0, feet);
+            Assert(onMove.PlayerAnswer == ReadyAnswer.None && !onMove.DeclinedDuring(At(foe, moveA, 1, foe, 0)), "A new readied action has no answer and no decline");
+            onMove.Declined = At(foe, moveA, 2, foe, 3);
+            Assert(onMove.DeclinedDuring(At(foe, moveA, 2, foe, 4)), "T4: a decline holds for the rest of the same move (another square of it is not asked again)");
+            Assert(!onMove.DeclinedDuring(At(foe, moveB, 2, foe, 4)), "T4: the creature's next move action (a double move's second) meets the condition again (PHB p.160)");
+            Assert(!onMove.DeclinedDuring(At(other, moveA, 2, foe, 3)) && !onMove.DeclinedDuring(At(foe, moveA, 3, foe, 3)) && !onMove.DeclinedDuring(At(foe, moveA, 2, other, 3)),
+                "A decline does not hold for another creature, another round or another creature's turn (the action stays readied, PHB p.160)");
+            Assert(!onMove.DeclinedDuring(At(foe, null, 2, foe, 3)), "A decline stamped with an action does not hold where no action is known");
+            var onSquare = new ReadiedAction { Trigger = ReadyTrigger.EnemyEntersThreatenedSquare, Kind = ReadiedActionKind.Attack };
+            onSquare.Declined = At(foe, moveA, 2, foe, 3);
+            Assert(onSquare.DeclinedDuring(At(foe, moveA, 2, foe, 3)), "T1: a decline holds in the square it was declined in");
+            Assert(!onSquare.DeclinedDuring(At(foe, moveA, 2, foe, 4)) && !onSquare.DeclinedDuring(At(foe, moveA, 2, foe, 3, feet: 5)),
+                "T1: a new threatened square entered in the same move, or a new height, asks again (PHB p.160)");
+            object castA = new object(), castB = new object();
+            counter.Declined = At(foe, castA, 2, foe, 3);
+            Assert(counter.DeclinedDuring(At(foe, castA, 2, foe, 3)) && !counter.DeclinedDuring(At(foe, castB, 2, foe, 3)),
+                "T2: a declined casting is not asked again; the same creature's next casting (a quickened spell, then its main one) is");
+        }
+        finally
+        {
+            Destroy(readier, foe, other);
+        }
+    }
+
+    /// <summary>
+    /// PHB p.156 ("If You're Grappling") lists the actions a grappler may take and Ready is not one of them: StartRefusal
+    /// (the PC's Ready button, the AI's choice and the legal set all read it) refuses a grappling creature on its turn.
+    /// </summary>
+    private static void TestStartRefusedWhileGrappling()
+    {
+        CharacterController readier = Make("Grapple Readier", CharacterTeam.Player, new Vector2Int(-70, -240));
+        CharacterController foe = Make("Grapple Foe", CharacterTeam.Enemy, new Vector2Int(-69, -240));
+        var host = new GameObject("ReadyRulesTest_TurnService3");
+        TurnService turns = host.AddComponent<TurnService>();
+        try
+        {
+            var order = new List<CharacterController> { readier, foe };
+            turns.StartCombat(order, null, _ => true, order);
+            Legality free = ReadyRules.StartRefusal(readier, turns);
+            Assert(turns.IsCurrentTurnOf(readier) && free.Ok, "Fixture: on its own turn, not grappling, it may ready", free.ToString());
+            System.Reflection.MethodInfo establish = typeof(CharacterController).GetMethod("EstablishGrappleWith",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            Assert(establish != null, "CharacterController.EstablishGrappleWith exists (TST-006)");
+            if (establish != null)
+                establish.Invoke(foe, new object[] { readier });
+            Assert(readier.IsGrappling(), "Fixture: the readier is grappling");
+            Legality grappling = ReadyRules.StartRefusal(readier, turns);
+            Assert(!grappling.Ok && grappling.Bar == LegalityBar.Condition,
+                "A grappling creature cannot ready: Ready is not a grapple action (PHB p.156)", grappling.ToString());
+            turns.EndCombat();
+        }
+        finally
+        {
+            Destroy(readier, foe);
+            Object.DestroyImmediate(host);
+        }
+    }
+
     private static void TestLapseAndReset()
     {
         CharacterController readier = Make("Lapse Readier", CharacterTeam.Player);
@@ -391,9 +481,13 @@ public static class ReadyRulesTests
 
             readier.ReadiedAction = new ReadiedAction { Trigger = ReadyTrigger.EnemyEntersThreatenedSquare, Kind = ReadiedActionKind.Attack };
             readier.ChargeInProgress = true;
+            readier.ReadiedAction = new ReadiedAction { Trigger = ReadyTrigger.CreatureMoves, Kind = ReadiedActionKind.Attack, Watched = foe };
+            readier.LapseReadiedAction();
+            readier.ReadiedAction = new ReadiedAction { Trigger = ReadyTrigger.EnemyEntersThreatenedSquare, Kind = ReadiedActionKind.Attack };
+            readier.ReadiedActionLapsedRound = 3; // a set value, so the reset's clearing is what the assertion sees
             readier.ResetForNewCreature("ReadyRulesTests");
-            Assert(readier.ReadiedAction == null && !readier.ChargeInProgress,
-                "Slot reuse clears the readied action and the charge marker (ResetForNewCreature, CRE-046)");
+            Assert(readier.ReadiedAction == null && !readier.ChargeInProgress && readier.ReadiedActionLapsedRound == 0,
+                "Slot reuse clears the readied action, the charge marker and the lapse round (ResetForNewCreature, CRE-046)");
         }
         finally
         {
