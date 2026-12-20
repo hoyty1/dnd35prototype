@@ -5535,7 +5535,7 @@ public class CharacterController : MonoBehaviour
     /// character, GameManager.ResetPCSlotForNewCharacter (character creation, the Configure*TestParty presets and the
     /// scenario harness). Clears: the grapple link and pin state (the
     /// opponent is released too), a mount, Command Undead links both ways, owned feint windows, every spell-effect
-    /// record on the controller, readied counterspell, turn and action-economy state, the attack pool and AI
+    /// record on the controller, readied counterspell, turn and action-economy state, the running record, the attack pool and AI
     /// maneuver memory, feat toggles, the attack damage mode, ability-zero bookkeeping, diseases and poisons, every
     /// innate monster ability (regeneration, incorporeal, breath weapons, frightful presence, engulf, stench, aura,
     /// ranged special attack, blood drain, terrain manipulation, acid spray cooldown), last-known
@@ -5550,6 +5550,7 @@ public class CharacterController : MonoBehaviour
         StopAllCoroutines();
         StrenuousDamagePending = false;
         FellDyingOnOwnTurn = false; // combat basics step 12 (CMB-291, CRE-046)
+        RunTracker.Clear(); // combat basics step 13 (CMB-202, CRE-046)
         IsRemovedFromPlay = false;
         _currentScaleAnimation = null;
         _grappleAlternateVisibilityCoroutine = null;
@@ -6543,6 +6544,13 @@ public class CharacterController : MonoBehaviour
 
     /// <summary>Clears <see cref="FellDyingOnOwnTurn"/> (the creature's count comes up, GameManager.OnInitiativeCountReached).</summary>
     public void ClearFellDyingOnOwnTurn() => FellDyingOnOwnTurn = false;
+
+    /// <summary>
+    /// This creature's running record (combat basics step 13, CMB-202; PHB p.144): the rounds run in a row, the
+    /// Constitution checks made and the rest after running to its limit (<see cref="RunRules"/>). Cleared by
+    /// <see cref="ResetForNewCreature"/> (CRE-046) and at the encounter reset (GameManager.ResetCombatStateForNextEncounter).
+    /// </summary>
+    public readonly RunTracker RunTracker = new RunTracker();
 
     /// <summary>
     /// D&D 3.5 end-of-turn dying progression (check first, then lose HP on failure): the dying character has a 10%

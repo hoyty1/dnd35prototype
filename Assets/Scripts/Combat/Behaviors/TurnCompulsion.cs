@@ -28,11 +28,11 @@ public sealed class TurnCompulsion
 
     /// <summary>
     /// The creature had no flight option at the start of its turn (FlightRules.HasFlightOption against every source at once:
-    /// no move, double move, withdraw, stand-and-move or crawl ending farther from them all, no grapple to escape, no
+    /// no move, double move, withdraw, run, stand-and-move or crawl ending farther from them all, no grapple to escape, no
     /// castable Escape spell; D15): it is cornered. A cornered frightened (not panicked) creature may fight (PHB p.309), so
-    /// the legal set's compulsion filter lets it act; a cornered panicked or turned one cowers (PHB p.311, p.159). A run is
-    /// not counted until the Run action exists (CMB-202), so a PC that can get away only by running is cornered here and
-    /// its forced flight (GameManager.ExecuteFleeingForcedPCTurn) runs for it. Set for every actor, PC or NPC.
+    /// the legal set's compulsion filter lets it act; a cornered panicked or turned one cowers (PHB p.311, p.159). A run
+    /// counts since combat basics step 13 (CMB-202), so a PC that can get away only by running is not cornered and its
+    /// restricted menu offers Run. Set for every actor, PC or NPC.
     /// </summary>
     public bool Cornered;
 

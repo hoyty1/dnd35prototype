@@ -27,7 +27,11 @@ public partial class GameManager
     /// that provokes it (PHB p.137). A walk stopped on the way (an AoO, a zone, a step hook) stays spent.</item>
     /// </list>
     /// It never continues the UI and reads no controller flag: the same request walks the same way for any mover. The
-    /// attempt record is <see cref="MoveRequest.Attempt"/> (made here when null).
+    /// attempt record is <see cref="MoveRequest.Attempt"/> (made here when null). A run (<see cref="MoveRequest.IsRun"/>,
+    /// combat basics step 13, CMB-202) takes the same steps with its own: the run legality, a level move only, the straight
+    /// line (<see cref="FindRunPath"/>) within the run budget (<see cref="RunRules.BudgetSquares"/>), the Constitution
+    /// limit before the spend (<see cref="RunRules.TryKeepRunning"/>), its full-round action, then
+    /// <see cref="RunRules.OnRunStarted"/> (the Running condition) before the walk.
     /// </summary>
     internal IEnumerator ExecuteMoveAction(MoveRequest req)
     {
@@ -42,7 +46,10 @@ public partial class GameManager
             yield break;
 
         bool withdraw = req.IsWithdraw;
-        string what = withdraw ? "withdraw" : "move";
+        // A run (combat basics step 13, CMB-202; PHB p.144): a straight line within four (or three, or five) times the
+        // speed, its own full-round action, the Constitution limit before the spend (RunRules).
+        bool run = req.IsRun;
+        string what = withdraw ? "withdraw" : run ? "run" : "move";
         bool searchPath = req.Path == null;
         // A move that changes height (batch 16 step 7, DC9): the PC's Up and Down, a scripted fly step. Its own square is
         // somewhere to go then (a climb or dive in place).
@@ -58,7 +65,7 @@ public partial class GameManager
         // 1. The shared movement legality (batch 12 step 22, GRID-019, GRID-022): no ordinary movement after a 5-foot
         // step (PHB p.144), while prone or grappling, or with no action left; a withdraw is a full-round action or a
         // Restricted Withdraw, never blinded (PHB p.143-144).
-        MoveKind legalityKind = withdraw ? MovementService.WithdrawKindFor(mover) : MoveKind.Move;
+        MoveKind legalityKind = withdraw ? MovementService.WithdrawKindFor(mover) : run ? MoveKind.Run : MoveKind.Move;
         Legality legal = MovementService.CanStartMovement(mover, legalityKind);
         if (!legal.Ok)
         {
@@ -75,15 +82,40 @@ public partial class GameManager
             yield break;
         }
 
+        // A run is level (R11): a climb or dive would bend its straight line, so a flier runs at its own height (MM p.312).
+        if (run && changesHeight)
+        {
+            RecordRefusedMovement(mover, what, "a run keeps a straight line: no climb or dive while running (MM p.312)", attempt);
+            yield break;
+        }
+
         // A landed flier takes off as part of its fly move (batch 16 step 7, DMG p.20), before its route is found; put back
         // down if the move is refused before its first step.
         bool tookOff = AerialMovementRules.TakeOff(mover);
 
         // 2. The path. The budget is read before anything is spent: a Restricted Withdraw spends the single action.
-        int budget = withdraw ? GetWithdrawMoveRangeSquares(mover) : GetCurrentMoveRangeSquares(mover);
+        int budget = withdraw ? GetWithdrawMoveRangeSquares(mover) : run ? GetRunMoveRangeSquares(mover) : GetCurrentMoveRangeSquares(mover);
         List<Vector2Int> path = req.Path;
         List<AoOThreatInfo> provokedAoOs = req.ProvokedAoOs;
         FlightPlan plan = req.Plan;
+        if (run)
+        {
+            // The run's straight line (MovementService.FindRunPath, R5, R11), found again for the PC's clicked line too:
+            // refused with nothing spent when the line is blocked, crosses difficult terrain or costs more than the budget.
+            Vector2Int runDestination = path != null && path.Count > 0 ? path[path.Count - 1] : (req.Destination ?? mover.GridPosition);
+            string runRefusal = "no movement left this action";
+            AoOPathResult line = budget > 0 ? FindRunPath(mover, runDestination, budget, out runRefusal) : null;
+            if (line == null || line.Path == null || line.Path.Count == 0)
+            {
+                RecordRefusedMovement(mover, what, runRefusal, attempt);
+                AerialMovementRules.Reland(mover, tookOff);
+                yield break;
+            }
+            path = line.Path;
+            provokedAoOs = line.ProvokedAoOs;
+            plan = null;
+            searchPath = false;
+        }
         if (changesHeight && (searchPath || plan == null))
         {
             // The flight's route, heights and cost (MovementService.FindFlightPath; R12): refused with nothing spent when
@@ -155,8 +187,34 @@ public partial class GameManager
             yield break;
         }
 
+        // 2c. The run's Constitution limit (PHB p.144, MM p.312): past rounds equal to its Constitution score a check each
+        // round; a failure refuses the run with nothing spent and starts the minute's rest (RunRules.TryKeepRunning).
+        if (run)
+        {
+            bool keepsRunning = RunRules.TryKeepRunning(mover, out string runCheckLine);
+            if (!keepsRunning)
+            {
+                RecordRefusedMovement(mover, what, "too tired to run on (a failed Constitution check)", attempt, runCheckLine, preformatted: true);
+                AerialMovementRules.Reland(mover, tookOff);
+                yield break;
+            }
+            if (!string.IsNullOrEmpty(runCheckLine))
+                CombatUI?.ShowCombatLog(runCheckLine);
+        }
+
         // 3. The spend before the first step (D3, for both sides).
-        if (req.Spend == MoveSpend.ExecutorOwned)
+        if (run)
+        {
+            // The run's full-round action (PHB p.144), re-checked by the shared legality.
+            if (!TrySpendRunAction(mover, out string runSpendRefusal))
+            {
+                RecordRefusedMovement(mover, what, runSpendRefusal, attempt,
+                    req.PcRefusalText ? $"{mover.Stats.CharacterName} cannot run: {runSpendRefusal}." : null);
+                AerialMovementRules.Reland(mover, tookOff);
+                yield break;
+            }
+        }
+        else if (req.Spend == MoveSpend.ExecutorOwned)
         {
             // The full-round action, or a Restricted Withdraw's standard action (the shared legality, GRID-022).
             if (!TrySpendWithdrawAction(mover, out string withdrawRefusal))
@@ -181,6 +239,12 @@ public partial class GameManager
         attempt.Started = true;
         if (withdraw)
             mover.IsWithdrawing = true;
+        if (run)
+        {
+            // One more round run in a row, and no Dexterity bonus to AC until its next turn without the Run feat (RunRules).
+            RunRules.OnRunStarted(mover, this);
+            CombatUI?.ShowCombatLog(CombatLogHelper.Info("🏃", $"{mover.Stats.CharacterName} runs ({RunRules.Multiplier(mover)}x speed, up to {budget * 5} ft. in a straight line){(RunRules.KeepsDexterityWhileRunning(mover) ? " and keeps its Dexterity bonus (Run feat)" : ", losing its Dexterity bonus to AC")}."));
+        }
         if (!string.IsNullOrEmpty(req.StartLogLine))
             CombatUI?.ShowCombatLog(req.StartLogLine);
 
@@ -211,7 +275,7 @@ public partial class GameManager
         {
             var moveOutcome = new MovementAoOStepOutcome();
             yield return StartCoroutine(ExecutePathWithMovementAoOs(mover, path, provokedAoOs, req.SecondsPerStep, req.Label, moveOutcome,
-                withdraw ? MovementService.WithdrawKindFor(mover) : MoveKind.Move, plan != null && plan.ChangesHeight ? plan.ElevationsFeet : null));
+                withdraw ? MovementService.WithdrawKindFor(mover) : run ? MoveKind.Run : MoveKind.Move, plan != null && plan.ChangesHeight ? plan.ElevationsFeet : null));
             attempt.Incapacitated = moveOutcome.Incapacitated;
 
             CheckTurnUndeadProximityBreakingForMover(mover);
@@ -249,6 +313,23 @@ public partial class GameManager
                 spent = SquareGridUtils.CalculatePathCost(mover, start, path.GetRange(0, reached + 1));
         }
         mover.AerialFlight.UnspentMoveSquares = Mathf.Max(0, budget - spent);
+    }
+
+    /// <summary>
+    /// Spends the run's full-round action (PHB p.144; combat basics step 13) after the shared legality re-checks it
+    /// (<see cref="MovementService.CanStartMovement"/> with <see cref="MoveKind.Run"/>). False, and nothing spent, when it refuses.
+    /// </summary>
+    private static bool TrySpendRunAction(CharacterController mover, out string reason)
+    {
+        Legality legal = MovementService.CanStartMovement(mover, MoveKind.Run);
+        reason = legal.Reason;
+        if (!legal.Ok || mover.Actions == null || !mover.Actions.HasFullRoundAction)
+        {
+            reason ??= "Requires a full-round action";
+            return false;
+        }
+        mover.Actions.UseFullRoundAction();
+        return true;
     }
 
     /// <summary>A move refused before its first step for want of a path (or of anywhere to go): recorded on
@@ -326,7 +407,7 @@ public partial class GameManager
 
             // A step the mover cannot take (a barrier, a hold, Grease's failed Balance check, PHB p.237) provokes nothing:
             // it never leaves its square (PHB p.137).
-            MoveKind stepKind = isWithdraw ? MovementService.WithdrawKindFor(pc) : MoveKind.Move;
+            MoveKind stepKind = isWithdraw ? MovementService.WithdrawKindFor(pc) : req.IsRun ? MoveKind.Run : MoveKind.Move;
             if (MovementService.IsStepRefused(pc, pc.GridPosition, step, stepKind))
             {
                 stoppedOnTheWay = true;
@@ -415,7 +496,12 @@ public partial class GameManager
     /// (Debug.Log and the combat log: "X cannot move: reason.", or <paramref name="combatLogLine"/>: the PC's own wording
     /// of a spend refusal before step 9, <see cref="MoveRequest.PcRefusalText"/>). Nothing was spent.
     /// </summary>
-    private void RecordRefusedMovement(CharacterController mover, string what, string reason, MoveAttempt attempt, string combatLogLine = null)
+    /// <summary>
+    /// Marks <paramref name="attempt"/> refused and logs why: <paramref name="combatLogLine"/> (or "cannot what: reason")
+    /// as a warning, or, with <paramref name="preformatted"/>, <paramref name="combatLogLine"/> as it is (a line a rule
+    /// already built with CombatLogHelper, such as the run's failed Constitution check).
+    /// </summary>
+    private void RecordRefusedMovement(CharacterController mover, string what, string reason, MoveAttempt attempt, string combatLogLine = null, bool preformatted = false)
     {
         if (attempt != null)
         {
@@ -425,6 +511,9 @@ public partial class GameManager
 
         string name = mover != null && mover.Stats != null ? mover.Stats.CharacterName : "?";
         Debug.Log($"[Movement] {name} cannot {what}: {reason}");
-        CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", combatLogLine ?? $"{name} cannot {what}: {reason}."));
+        if (preformatted && !string.IsNullOrEmpty(combatLogLine))
+            CombatUI?.ShowCombatLog(combatLogLine);
+        else
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", combatLogLine ?? $"{name} cannot {what}: {reason}."));
     }
 }

@@ -707,7 +707,7 @@ public partial class GameManager
     private bool UiMoveChangesHeight(CharacterController pc)
         => pc != null && _uiMoveElevationFeet.HasValue && _uiMoveElevationFeet.Value != pc.ElevationFeet;
 
-    /// <summary>Whether the open move mode is the ordinary move or withdraw (not an overrun's, a grapple's or an escape's).</summary>
+    /// <summary>Whether the open move mode is the ordinary move, withdraw or run (not an overrun's, a grapple's or an escape's).</summary>
     private bool IsOrdinaryMoveSelection
         => CurrentSubPhase == PlayerSubPhase.Moving && !_isSelectingOverrunDestination && !_isGrappleMoveSelection && !_isFreeAdjacentGrappleMoveSelection;
 
@@ -721,7 +721,8 @@ public partial class GameManager
     public bool AdjustUiMoveElevation(int stepFeet)
     {
         CharacterController pc = ActivePC;
-        if (pc == null || stepFeet == 0 || !IsOrdinaryMoveSelection)
+        // A run is level (R11, combat basics step 13): no height to choose.
+        if (pc == null || stepFeet == 0 || !IsOrdinaryMoveSelection || _isSelectingRun)
             return false;
         if (!AerialMovementRules.MovesByFlying(pc))
         {
@@ -781,6 +782,13 @@ public partial class GameManager
         if (_isGrappleMoveSelection)
         {
             HandleGrappleMovementClick(pc, cell);
+            return;
+        }
+
+        // A run (combat basics step 13, CMB-202): its straight line (MovementService.FindRunPath).
+        if (_isSelectingRun)
+        {
+            HandleRunMovementClick(pc, cell);
             return;
         }
 
@@ -865,6 +873,87 @@ public partial class GameManager
                         : $"{pc.Stats.CharacterName} - Click a tile to move (right-click/ESC or own tile to cancel)"));
             }
         });
+    }
+
+    /// <summary>
+    /// The PC's click in run mode (combat basics step 13, CMB-202): the straight line MovementService.FindRunPath finds (the
+    /// rule the AI's run and the harness's Step.Run go through in ExecuteMoveAction), a refusal named in the log; the own
+    /// tile cancels. A line that provokes asks first, as any move does; then the catalog's run entry with MoveRequest.ForUiRun.
+    /// </summary>
+    private void HandleRunMovementClick(CharacterController pc, SquareCell cell)
+    {
+        if (cell.Coords == pc.GridPosition)
+        {
+            CancelMovementSelection();
+            return;
+        }
+        if (_movementService == null)
+            return;
+        int budget = GetRunMoveRangeSquares(pc);
+        string why = "no movement left";
+        AoOPathResult line = budget > 0 ? _movementService.FindRunPath(pc, cell.Coords, budget, out why) : null;
+        if (line == null || line.Path == null || line.Path.Count == 0)
+        {
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{pc.Stats.CharacterName} cannot run there: {why}."));
+            return;
+        }
+
+        if (line.ProvokedAoOs == null || line.ProvokedAoOs.Count == 0)
+        {
+            _isSelectingRun = false;
+            StartCoroutine(ExecuteRunMovement(pc, new List<Vector2Int>(line.Path), null));
+            return;
+        }
+
+        var uniqueThreateners = new List<CharacterController>();
+        var seen = new HashSet<CharacterController>();
+        foreach (var aooInfo in line.ProvokedAoOs)
+        {
+            CharacterController threatener = aooInfo != null ? aooInfo.Threatener : null;
+            if (threatener != null && seen.Add(threatener))
+                uniqueThreateners.Add(threatener);
+        }
+        ShowAoOActionConfirmation(new AoOProvokingActionInfo
+        {
+            ActionType = AoOProvokingAction.Movement,
+            ActionName = "RUN",
+            ActionDescription = $"Run to ({cell.Coords.x},{cell.Coords.y})",
+            Actor = pc,
+            ThreateningEnemies = uniqueThreateners,
+            OnProceed = () =>
+            {
+                _isSelectingRun = false;
+                StartCoroutine(ExecuteRunMovement(pc, new List<Vector2Int>(line.Path), line.ProvokedAoOs));
+            },
+            OnCancel = () =>
+            {
+                CurrentSubPhase = PlayerSubPhase.Moving;
+                ShowRunRange(pc);
+                CombatUI.SetActionButtonsVisible(false);
+                CombatUI.SetTurnIndicator($"{pc.Stats.CharacterName} - {RunIndicator(pc)}");
+            }
+        });
+    }
+
+    /// <summary>
+    /// The PC's run along the clicked straight <paramref name="path"/> (combat basics step 13): the catalog's run entry with
+    /// <see cref="MoveRequest.ForUiRun"/> through RunPlayerActionInline, as the PC's move is (<see cref="ExecuteMovement(CharacterController, List{Vector2Int}, bool, List{AoOThreatInfo}, FlightPlan, int?)"/>).
+    /// </summary>
+    private IEnumerator ExecuteRunMovement(CharacterController pc, List<Vector2Int> path, List<AoOThreatInfo> provokedAoOs)
+    {
+        if (pc == null || pc.Stats == null || path == null || path.Count == 0)
+            yield break;
+        _uiMoveElevationFeet = null;
+        CurrentSubPhase = PlayerSubPhase.Animating;
+        if (_pathPreview != null) _pathPreview.HidePath();
+        if (_hoverMarker != null) _hoverMarker.Hide();
+
+        ActionContext ctx = ActionContext.For(ActionIds.Run, pc, ActorSource.Ui);
+        ctx.Cell = path[path.Count - 1];
+        ctx.CoreRequest = MoveRequest.ForUiRun(pc, path, provokedAoOs, PlayerMoveSecondsPerStep);
+        IEnumerator run = RunPlayerActionInline(ctx, new ActionOutcome());
+        while (run.MoveNext())
+            yield return run.Current;
     }
 
     /// <summary>

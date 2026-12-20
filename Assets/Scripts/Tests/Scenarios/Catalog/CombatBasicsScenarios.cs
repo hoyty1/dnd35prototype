@@ -174,6 +174,22 @@ namespace Tests.Scenarios
     /// stabilization roll at the end of that turn; its first roll comes at the end of its next turn (PHB p.145;
     /// CMB-291).</item>
     /// </list>
+    /// Step 13 (the run; CMB-202, AI-044; R5, R11; PHB p.144, p.99, MM p.312):
+    /// <list type="bullet">
+    /// <item>rules/cb-run-straight-line(-ui): a fighter (30 ft.) runs 95 ft. in a straight line, more than a double move;
+    /// the line's own refusals: an orc in the row and a grease band (difficult terrain) on another line (Scripted: both
+    /// runs are refused with nothing spent before the run that is done).</item>
+    /// <item>rules/cb-run-loses-dex(-ui): two Dex 16 fighters run up to an orc each; the orc's attack meets the runner
+    /// without the Run feat at an AC 3 lower (its Dexterity bonus lost, the Running condition) than the one with the feat;
+    /// the condition ends when the runner's next turn starts.</item>
+    /// <item>rules/cb-frightened-runs-ai: an AI goblin frightened by a fighter runs (four times its speed) rather than
+    /// withdraws, since the run ends farther away (AI-044).</item>
+    /// <item>rules/cb-frightened-runs-ui: a frightened Ui fighter picks Run from its restricted flight menu (D15).</item>
+    /// <item>rules/cb-flier-runs(-ui): a fighter with a fly speed of 60 ft., 10 ft. up, runs level in a straight line
+    /// diagonally across the map, 135 ft., more than a double fly move (MM p.312, R11).</item>
+    /// <item>rules/cb-run-refused-in-fog(-ui): a Fog Cloud band hides where a runner is going: no run line across it, none
+    /// for a creature standing in it, while a line clear of it runs (PHB p.144, p.232; step 13 review).</item>
+    /// </list>
     /// </summary>
     public static class CombatBasicsScenarios
     {
@@ -288,6 +304,16 @@ namespace Tests.Scenarios
             yield return S("cb-first-aid-patient-list-ui", () => FirstAidPatientList(ui: true));
             yield return S("cb-dying-first-roll-next-turn", () => DyingFirstRollNextTurn(ui: false));
             yield return S("cb-dying-first-roll-next-turn-ui", () => DyingFirstRollNextTurn(ui: true));
+            yield return S("cb-run-straight-line", () => RunStraightLine(ui: false));
+            yield return S("cb-run-straight-line-ui", () => RunStraightLine(ui: true));
+            yield return S("cb-run-loses-dex", () => RunLosesDex(ui: false));
+            yield return S("cb-run-loses-dex-ui", () => RunLosesDex(ui: true));
+            yield return S("cb-frightened-runs-ai", FrightenedRunsAi);
+            yield return S("cb-frightened-runs-ui", FrightenedRunsUi);
+            yield return S("cb-flier-runs", () => FlierRuns(ui: false));
+            yield return S("cb-flier-runs-ui", () => FlierRuns(ui: true));
+            yield return S("cb-run-refused-in-fog", () => RunRefusedInFog(ui: false));
+            yield return S("cb-run-refused-in-fog-ui", () => RunRefusedInFog(ui: true));
         }
 
         private static ScenarioDef S(string name, Func<ScenarioDef> build) => ScenarioCatalog.Safe("CombatBasicsScenarios rules/" + name, build);
@@ -4034,6 +4060,396 @@ namespace Tests.Scenarios
                 .Expect("One roll at the end of its round-2 turn", v =>
                     StabilizationRolls(v, 2) == 1 ? ExpectResult.Pass("one roll in round 2") : ExpectResult.Fail(StabilizationRolls(v, 2) + " roll(s) in round 2"))
                 .Expect("Its hit points: -3 after round 1, -4 after its round-2 turn (d% 50)", Expect.All(FactIs("r1.hp", -3), FactIs("r2.hp", -4)))
+                .Build();
+        }
+
+        // -- Step 13: the run (CMB-202, AI-044) --
+
+        private static Vector2Int? SnapPos(JsonObj snap) => snap != null && snap.Get("pos") is Vector2Int p ? p : (Vector2Int?)null;
+
+        private static bool SnapHasCond(JsonObj snap, string cond) => snap != null && snap.Get("conds") is List<string> l && l.Contains(cond);
+
+        private static string Cell(Vector2Int p) => p.x + "," + p.y;
+
+        /// <summary>Whether a run of <paramref name="key"/> to <paramref name="to"/> is refused by its straight line now (MovementService.FindRunPath).</summary>
+        private static bool RunLineRefused(ScenarioContext ctx, string key, Vector2Int to, string factKey)
+        {
+            CharacterController c = ctx.Get(key);
+            AoOPathResult line = ctx.Gm.FindRunPath(c, to, ctx.Gm.GetRunMoveRangeSquares(c), out string why);
+            Fact(ctx, factKey, why ?? "none");
+            return line == null || line.Path == null || line.Path.Count == 0;
+        }
+
+        /// <summary>
+        /// rules/cb-run-straight-line(-ui) (CMB-202, R5; PHB p.144, p.148): the hero, a fighter 2 with no armor (30 ft., a run
+        /// of 120 ft.), at (1,4); an idle orc at (10,4) stands in row 4, and a grease band (x 14-15, y 9-16, difficult
+        /// terrain) lies across the line to (17,13). The straight line to (18,4) is refused (the orc's space is on it; a move
+        /// could go round it, a run cannot), and so is the one to (17,13) (the grease). The run to (18,8) is done: 19 squares
+        /// (95 ft.) along the line, more than a double move (60 ft.), its full-round action spent and the Running condition
+        /// on. Scripted: the two refused runs are tried first and spend nothing. Ui: the Run button and a click on (18,8)
+        /// (a refused click leaves the run mode open, so the Ui twin checks the two refusals with the click's own rule).
+        /// </summary>
+        private static ScenarioDef RunStraightLine(bool ui)
+        {
+            string id = ui ? "rules/cb-run-straight-line-ui" : "rules/cb-run-straight-line";
+            var steps = new List<Step>
+            {
+                Step.Assert("the grease band is laid", ctx =>
+                {
+                    var band = new HashSet<Vector2Int>();
+                    for (int x = 14; x <= 15; x++)
+                        for (int y = 9; y <= 16; y++)
+                            band.Add(new Vector2Int(x, y));
+                    ctx.Gm.CreateGreaseArea(SquareGridUtils.GridToWorld(new Vector2Int(14, 12)), 10, 11, ctx.Get("hero"), SpellDatabase.GetSpell(SpellNames.GREASE), band);
+                    return true;
+                }),
+                Step.Wait(3),
+                Step.Assert("the band is difficult terrain, the run budget is 24 squares and the line to (18,8) costs 19", ctx =>
+                {
+                    CharacterController h = ctx.Get("hero");
+                    int budget = ctx.Gm.GetRunMoveRangeSquares(h);
+                    List<Vector2Int> line = SquareGridUtils.GetStraightLinePath(h.GridPosition, new Vector2Int(18, 8));
+                    Fact(ctx, "budget", budget);
+                    Fact(ctx, "double", 2 * MovementService.SingleMoveBudgetSquares(h));
+                    Fact(ctx, "cost", SquareGridUtils.CalculatePathCost(h, h.GridPosition, line));
+                    return ctx.Gm.IsDifficultTerrain(new Vector2Int(14, 11));
+                }),
+                Step.Assert("the line to (18,4) is refused: the orc stands on it", ctx => RunLineRefused(ctx, "hero", new Vector2Int(18, 4), "refusal.orc")),
+                Step.Assert("the line to (17,13) is refused: the grease is on it", ctx => RunLineRefused(ctx, "hero", new Vector2Int(17, 13), "refusal.grease")),
+            };
+            if (!ui)
+            {
+                steps.Add(Step.Run(18, 4));
+                steps.Add(Step.Run(17, 13));
+            }
+            steps.Add(Step.Run(18, 8));
+            steps.Add(Step.Assert("after the run", ctx =>
+            {
+                CharacterController h = ctx.Get("hero");
+                Fact(ctx, "pos", Cell(h.GridPosition));
+                Fact(ctx, "fullRound", h.Actions.FullRoundActionUsed);
+                Fact(ctx, "running", h.HasCondition(CombatConditionType.Running));
+                Fact(ctx, "rounds", h.RunTracker.RoundsInARow);
+                return true;
+            }));
+
+            ScenarioBuilder b = Scenario.Define(id, (ui ? "A Ui fighter" : "A Scripted fighter") + " runs four times its speed in a straight line, never around a creature or across difficult terrain (PHB p.144; CMB-202, R5)")
+                .Tags("rules", "movement", "combat-basics")
+                .Covers("CMB-202", "PHB p.144", "PHB p.148", "R5", "PC_NPC_PARITY")
+                .MaxRounds(1)
+                .Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter("Hero", 2)), 1, 4, ui ? Control.Ui : Control.Scripted)
+                .Npc("orc", "orc_warrior", 10, 4, Control.Idle)
+                .Tweak("hero", c => { Ready(c); RulesScenarios.StripArmor(c); })
+                .Tweak("orc", Sturdy)
+                .Initiative("hero", "orc")
+                .Turn("hero", 1, steps.ToArray());
+            if (ui)
+                b = b.Expect("The hero's turn is a Ui turn", Expect.Controller("hero", "ui"));
+            else
+                b = b.Expect("The runs into the orc's row and across the grease are refused, nothing spent", Expect.All(
+                    Expect.StepStatus("hero", 1, "Run(18,4)", 0, "refused"),
+                    Expect.StepStatus("hero", 1, "Run(17,13)", 0, "refused")));
+            return b
+                .Expect("The fixtures hold (the grease is difficult terrain; both lines are refused)", Expect.AssertsPass())
+                .Expect("The run budget is four times the speed: 24 squares, against 12 for a double move (PHB p.144)", Expect.All(FactIs("budget", 24), FactIs("double", 12)))
+                .Expect("The run to (18,8) is done", Expect.StepStatus("hero", 1, "Run(18,8)", 0, "done"))
+                .Expect("It covers 19 squares (95 ft.) in a straight line to (18,8), more than a double move", Expect.All(FactIs("cost", 19), FactIs("pos", "18,8")))
+                .Expect("Its full-round action is spent, it is Running and has run one round", Expect.All(FactIs("fullRound", true), FactIs("running", true), FactIs("rounds", 1)))
+                .Expect("The orc's line names the creature, the grease's the terrain", v =>
+                {
+                    string orc = FactOf(v, "refusal.orc") ?? "", grease = FactOf(v, "refusal.grease") ?? "";
+                    return orc.Contains("creature") && grease.Contains("straight line") && grease.Contains("PHB p.144")
+                        ? ExpectResult.Pass(orc + " | " + grease) : ExpectResult.Fail(orc + " | " + grease);
+                })
+                .Build();
+        }
+
+        /// <summary>
+        /// rules/cb-run-loses-dex(-ui) (CMB-202; PHB p.144, p.99): two fighters 2 with Dex 16 (+3) and no armor, "runner" at
+        /// (2,5) and "feat" (with the Run feat) at (2,13), run to (15,5) and (15,13), beside an orc each at (16,5) and
+        /// (16,13). Each orc attacks its runner in round 1: the attack on the runner without the feat meets an AC 3 lower
+        /// (the Running condition denies its Dexterity bonus) than the attack on the one with the feat. In round 2 the
+        /// runner's turn has begun and it is no longer Running. Ui: the runner is the Ui PC (the Run button and a click).
+        /// </summary>
+        private static ScenarioDef RunLosesDex(bool ui)
+        {
+            string id = ui ? "rules/cb-run-loses-dex-ui" : "rules/cb-run-loses-dex";
+            Action<CharacterController> dexFighter = c => { Ready(c); RulesScenarios.StripArmor(c); c.Stats.DEX = 16; };
+            ScenarioBuilder b = Scenario.Define(id, (ui ? "A Ui fighter" : "A Scripted fighter") + " that runs loses its Dexterity bonus to AC until its next turn; the Run feat keeps it (PHB p.144, p.99; CMB-202)")
+                .Tags("rules", "movement", "combat-basics")
+                .Covers("CMB-202", "PHB p.144", "PHB p.99", "PC_NPC_PARITY")
+                .MaxRounds(2)
+                .Pc("runner", ActorSource.Stats(() => RulesScenarios.Fighter("Runner", 2)), 2, 5, ui ? Control.Ui : Control.Scripted)
+                .Pc("feat", ActorSource.Stats(() => RulesScenarios.Fighter("Sprinter", 2, "Run")), 2, 13, Control.Scripted)
+                .Npc("orc1", "orc_warrior", 16, 5, Control.Scripted)
+                .Npc("orc2", "orc_warrior", 16, 13, Control.Scripted)
+                .Tweak("runner", dexFighter)
+                .Tweak("feat", dexFighter)
+                .Tweak("orc1", Sturdy)
+                .Tweak("orc2", Sturdy)
+                .Initiative("runner", "feat", "orc1", "orc2")
+                .Turn("runner", 1, Step.Run(15, 5))
+                .Turn("feat", 1, Step.Run(15, 13))
+                .Turn("orc1", 1,
+                    Step.Assert("the runner is Running and denied its Dexterity bonus; the feat's runner is not", ctx =>
+                    {
+                        CharacterController r = ctx.Get("runner"), f = ctx.Get("feat");
+                        Fact(ctx, "runner.running", r.HasCondition(CombatConditionType.Running));
+                        Fact(ctx, "runner.denied", r.Stats.DeniedDexToAcByCondition);
+                        Fact(ctx, "feat.running", f.HasCondition(CombatConditionType.Running));
+                        Fact(ctx, "feat.denied", f.Stats.DeniedDexToAcByCondition);
+                        Fact(ctx, "acGap", f.Stats.ArmorClass - r.Stats.ArmorClass);
+                        return true;
+                    }),
+                    Step.Attack("runner"))
+                .Turn("orc2", 1, Step.Attack("feat"))
+                .Turn("runner", 2, Step.Assert("the runner's turn has begun: no longer Running", ctx =>
+                {
+                    Fact(ctx, "runner.r2.running", ctx.Get("runner").HasCondition(CombatConditionType.Running));
+                    return true;
+                }))
+                .Turn("feat", 2, Step.Pass())
+                .Turn("orc1", 2, Step.Pass())
+                .Turn("orc2", 2, Step.Pass());
+            if (ui)
+                b = b.Expect("The runner's turns are Ui turns", Expect.Controller("runner", "ui"));
+            return b
+                .Expect("Both runs are done", Expect.All(Expect.StepStatus("runner", 1, "Run(15,5)", 0, "done"), Expect.StepStatus("feat", 1, "Run(15,13)", 0, "done")))
+                .Expect("The runner without the Run feat is Running and denied its Dexterity bonus (PHB p.144)", Expect.All(FactIs("runner.running", true), FactIs("runner.denied", true)))
+                .Expect("The runner with the Run feat keeps it (PHB p.99)", Expect.All(FactIs("feat.running", false), FactIs("feat.denied", false)))
+                .Expect("Its AC is 3 lower (Dex 16)", FactIs("acGap", 3))
+                .Expect("The orcs' attacks meet ACs 3 apart", v =>
+                {
+                    TraceEvent r = FirstAttack(v, "orc1", "runner", 1), f = FirstAttack(v, "orc2", "feat", 1);
+                    if (r == null || f == null) return ExpectResult.Fail("missing attack (runner " + (r != null) + ", feat " + (f != null) + ")");
+                    return f.Int("ac") - r.Int("ac") == 3 ? ExpectResult.Pass("ac " + r.Int("ac") + " vs " + f.Int("ac"), r.Seq)
+                        : ExpectResult.Fail("ac " + r.Int("ac") + " vs " + f.Int("ac"), r.Seq);
+                })
+                .Expect("The Running condition ends when the runner's next turn starts", FactIs("runner.r2.running", false))
+                .Build();
+        }
+
+        /// <summary>
+        /// rules/cb-frightened-runs-ai (AI-044, CMB-202; PHB p.310, p.144): the Scripted hero (a fighter 2) at (1,1) frightens
+        /// the AI goblin at (4,4) (a fixture for a failed save, the hero as the source). On its turn the goblin's flight
+        /// runs: four times its speed (24 squares) takes it farther than a withdraw (12 squares) can, so it runs, not
+        /// withdraws, and ends more than 16 squares (a withdraw's best) from the hero, Running.
+        /// </summary>
+        private static ScenarioDef FrightenedRunsAi()
+        {
+            return Scenario.Define("rules/cb-frightened-runs-ai", "A frightened AI goblin runs at four times its speed, farther than a withdraw (PHB p.310, p.144; AI-044, CMB-202)")
+                .Tags("rules", "movement", "combat-basics", "ai")
+                .Covers("AI-044", "CMB-202", "PHB p.310", "PHB p.144", "PC_NPC_PARITY")
+                .MaxRounds(1)
+                .Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter("Hero", 2)), 1, 1, Control.Scripted)
+                .Npc("gob", "goblin", 4, 4, Control.Ai)
+                .Tweak("hero", Ready)
+                .Initiative("hero", "gob")
+                .Turn("hero", 1, Step.Assert("the hero frightens the goblin (fixture)", ctx =>
+                {
+                    ctx.Gm.ApplyCondition(ctx.Get("gob"), CombatConditionType.Frightened, 3, ctx.Get("hero"), sourceCategory: "Harness");
+                    return ctx.Get("gob").HasCondition(CombatConditionType.Frightened);
+                }), Step.Pass())
+                .Expect("The fixture frightens the goblin", Expect.AssertsPass())
+                .Expect("The goblin runs from the hero (no withdraw)", v =>
+                {
+                    bool ran = v.Log("Goblin runs from Hero|runs from Hero, provoking").Any(e => e.Round == 1);
+                    bool withdrew = v.Log("flees in terror").Any(e => e.Round == 1);
+                    return ran && !withdrew ? ExpectResult.Pass("ran") : ExpectResult.Fail("run line " + ran + ", withdraw line " + withdrew);
+                })
+                .Expect("It ends farther than any withdraw reaches (more than 16 squares by the 5-10-5 count)", v =>
+                {
+                    Vector2Int? g = SnapPos(v.Final("gob")), h = SnapPos(v.Final("hero"));
+                    if (g == null || h == null) return ExpectResult.Inconclusive("no positions");
+                    int d = SquareGridUtils.GetDistance(g.Value, h.Value);
+                    return d > 16 ? ExpectResult.Pass("distance " + d + " at " + g.Value) : ExpectResult.Fail("distance " + d + " at " + g.Value);
+                })
+                .Expect("It is Running (no Run feat)", v => SnapHasCond(v.Final("gob"), "Running") ? ExpectResult.Pass("Running") : ExpectResult.Fail("not Running"))
+                .Expect("No attack", Expect.None("attack", e => e.Str("attacker") == "gob"))
+                .Build();
+        }
+
+        /// <summary>
+        /// rules/cb-frightened-runs-ui (AI-044's Ui twin; D15): the Scripted goblin at (1,1) frightens the Ui hero (a fighter
+        /// 2, no armor) at (4,4). The hero can flee, so it gets the restricted menu (no forced flight), and its Run to
+        /// (19,19), farther from the goblin, is done (Run is a Retreat-role entry the menu offers). No forced flight line.
+        /// </summary>
+        private static ScenarioDef FrightenedRunsUi()
+        {
+            return Scenario.Define("rules/cb-frightened-runs-ui", "A frightened Ui fighter picks Run from its flight menu (PHB p.310, p.144; D15, AI-044, CMB-202)")
+                .Tags("rules", "movement", "combat-basics")
+                .Covers("AI-044", "CMB-202", "PHB p.310", "D15", "PC_NPC_PARITY")
+                .MaxRounds(1)
+                .Npc("gob", "goblin", 1, 1, Control.Scripted)
+                .Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter("Hero", 2)), 4, 4, Control.Ui)
+                .Tweak("hero", c => { Ready(c); RulesScenarios.StripArmor(c); })
+                .Tweak("gob", Sturdy)
+                .Initiative("gob", "hero")
+                .Turn("gob", 1, Step.Assert("the goblin frightens the hero (fixture)", ctx =>
+                {
+                    ctx.Gm.ApplyCondition(ctx.Get("hero"), CombatConditionType.Frightened, 3, ctx.Get("gob"), sourceCategory: "Harness");
+                    return ctx.Get("hero").HasCondition(CombatConditionType.Frightened);
+                }), Step.Pass())
+                .Turn("hero", 1,
+                    Step.Assert("the turn is a chosen flight and the menu offers Run", ctx =>
+                    {
+                        CharacterController h = ctx.Get("hero");
+                        TurnCompulsion c = h.CurrentTurnStart.Compulsion;
+                        bool offered = ActorActionSet.AllowsNow(ctx.Gm, h, ActionIds.Run);
+                        Fact(ctx, "runOffered", offered);
+                        return c != null && c.ChoosesFlight && !c.Cornered && offered;
+                    }),
+                    Step.Run(19, 19))
+                .Expect("The hero's turn is a Ui turn", Expect.Controller("hero", "ui"))
+                .Expect("The fixtures hold: a chosen flight whose menu offers Run", Expect.AssertsPass())
+                .Expect("The run away is done", Expect.StepStatus("hero", 1, "Run(19,19)", 0, "done"))
+                .Expect("No forced flight (no controller flee line)", v =>
+                    v.Log("flees in terror|runs from").Any(e => e.Round == 1) ? ExpectResult.Fail("forced flight line") : ExpectResult.Pass("chosen flight"))
+                .Expect("The hero ends at (19,19)", v =>
+                {
+                    Vector2Int? h = SnapPos(v.Final("hero"));
+                    return h == new Vector2Int(19, 19) ? ExpectResult.Pass("at (19,19)") : ExpectResult.Fail("at " + h);
+                })
+                .Expect("The hero makes no attack", Expect.None("attack", e => e.Str("attacker") == "hero"))
+                .Build();
+        }
+
+        /// <summary>
+        /// rules/cb-flier-runs(-ui) (MM p.312, R11; CMB-202): a fighter 2 given a fly speed of 60 ft. (good; its own flight,
+        /// not a fly spell, which bars running, PHB p.232) and no armor, 10 ft. up at (1,1), runs level in a straight line to
+        /// (19,19): 18 diagonal squares, 27 squares (135 ft.) by the 5-10-5 count, more than a double fly move (120 ft.) and
+        /// within four times its fly speed (48 squares). It ends at (19,19), still 10 ft. up, Running, its move marked a
+        /// flying move. Ui: the Run button and a click.
+        /// </summary>
+        private static ScenarioDef FlierRuns(bool ui)
+        {
+            string id = ui ? "rules/cb-flier-runs-ui" : "rules/cb-flier-runs";
+            ScenarioBuilder b = Scenario.Define(id, (ui ? "A Ui flier" : "A Scripted flier") + " runs level in a straight line at four times its fly speed (MM p.312; R11, CMB-202)")
+                .Tags("rules", "movement", "flight", "combat-basics")
+                .Covers("CMB-202", "MM p.312", "R11", "PC_NPC_PARITY")
+                .MaxRounds(1)
+                .Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter("Hero", 2)), 1, 1, ui ? Control.Ui : Control.Scripted)
+                .Npc("orc", "orc_warrior", 18, 2, Control.Idle)
+                .Tweak("hero", c =>
+                {
+                    Ready(c);
+                    RulesScenarios.StripArmor(c);
+                    c.Stats.FlySpeedFeet = 60;
+                    c.Stats.FlyManeuverability = FlyManeuverability.Good;
+                })
+                .Tweak("orc", Sturdy)
+                .Elevation("hero", 10)
+                .Initiative("hero", "orc")
+                .Turn("hero", 1,
+                    Step.Assert("the flier flies by its own flight, may run, and its run budget is 48 squares", ctx =>
+                    {
+                        CharacterController h = ctx.Get("hero");
+                        Fact(ctx, "budget", ctx.Gm.GetRunMoveRangeSquares(h));
+                        Fact(ctx, "double", 2 * MovementService.SingleMoveBudgetSquares(h));
+                        Fact(ctx, "cost", SquareGridUtils.CalculatePathCost(h, h.GridPosition, SquareGridUtils.GetStraightLinePath(h.GridPosition, new Vector2Int(19, 19))));
+                        return AerialMovementRules.IsFlying(h) && AerialMovementRules.CanRunInCurrentMode(h) && MovementService.CanStartMovement(h, MoveKind.Run).Ok;
+                    }),
+                    Step.Run(19, 19),
+                    Step.Assert("after the run", ctx =>
+                    {
+                        CharacterController h = ctx.Get("hero");
+                        Fact(ctx, "pos", Cell(h.GridPosition));
+                        Fact(ctx, "feet", h.ElevationFeet);
+                        Fact(ctx, "running", h.HasCondition(CombatConditionType.Running));
+                        return true;
+                    }));
+            if (ui)
+                b = b.Expect("The hero's turn is a Ui turn", Expect.Controller("hero", "ui"));
+            return b
+                .Expect("The fixture holds: it flies by its own flight and may run", Expect.AssertsPass())
+                .Expect("Its run budget is four times its fly speed (48 squares), its double move 24", Expect.All(FactIs("budget", 48), FactIs("double", 24)))
+                .Expect("The run is done", Expect.StepStatus("hero", 1, "Run(19,19)", 0, "done"))
+                .Expect("It covers 27 squares (135 ft.) to (19,19), still 10 ft. up, Running", Expect.All(FactIs("cost", 27), FactIs("pos", "19,19"), FactIs("feet", 10), FactIs("running", true)))
+                .Expect("The run is marked a flying move", v =>
+                {
+                    List<ScenarioTrace.SpecialRecord> marks = v.Specials(SpecialTrace.FlightMove, "hero");
+                    return marks.Count > 0 ? ExpectResult.Pass(marks.Count + " flight-move mark(s)") : ExpectResult.Fail("no flight-move mark");
+                })
+                .Build();
+        }
+
+        /// <summary>
+        /// rules/cb-run-refused-in-fog(-ui) (CMB-202; PHB p.144 "if you can't see where you're going", p.232 Fog Cloud;
+        /// delegated RAW reading 2026-12-20): the hero, a fighter 2 with no armor, at (1,4), and the Scripted "lost" fighter
+        /// at (9,9); a Fog Cloud band at x 8-9, y 1-9 (lost stands in its bottom row). The hero's line to (18,4) crosses the
+        /// fog and is refused, naming it; lost's line to (9,19) leaves the fog at once but starts in it, and is refused too;
+        /// the hero's line to (1,19), clear of the fog, runs 15 squares (75 ft.), more than a double move. Scripted: the
+        /// refused run is tried first and spends nothing. Ui: the Run button and a click on (1,19), the refusals by the
+        /// click's own rule.
+        /// </summary>
+        private static ScenarioDef RunRefusedInFog(bool ui)
+        {
+            string id = ui ? "rules/cb-run-refused-in-fog-ui" : "rules/cb-run-refused-in-fog";
+            var steps = new List<Step>
+            {
+                Step.Assert("the fog band is laid", ctx =>
+                {
+                    var band = new HashSet<Vector2Int>();
+                    for (int x = 8; x <= 9; x++)
+                        for (int y = 1; y <= 9; y++)
+                            band.Add(new Vector2Int(x, y));
+                    ctx.Gm.CreateFogCloudArea(SquareGridUtils.GridToWorld(new Vector2Int(8, 5)), 10, 5, ctx.Get("hero"), band);
+                    return true;
+                }),
+                Step.Wait(3),
+                Step.Assert("the fog holds lost's square and the line, not the hero's square", ctx =>
+                {
+                    List<PersistentAreaEffect> zones = AreaEffectManager.Instance.GetAllAreaEffects();
+                    return RunRules.IsSightObscuredAt(ctx.Get("lost"), new Vector2Int(9, 9), zones, out _)
+                        && RunRules.IsSightObscuredAt(ctx.Get("hero"), new Vector2Int(8, 4), zones, out _)
+                        && !RunRules.IsSightObscuredAt(ctx.Get("hero"), new Vector2Int(1, 4), zones, out _);
+                }),
+                Step.Assert("the line to (18,4) is refused: the fog is on it", ctx => RunLineRefused(ctx, "hero", new Vector2Int(18, 4), "refusal.across")),
+                Step.Assert("lost's line to (9,19) is refused: it starts in the fog", ctx => RunLineRefused(ctx, "lost", new Vector2Int(9, 19), "refusal.inside")),
+                Step.Assert("a move into the fog stays legal (the fog bars only the run)", ctx =>
+                {
+                    CharacterController h = ctx.Get("hero");
+                    AoOPathResult path = ctx.Gm.FindPath(h, new Vector2Int(8, 4), avoidThreats: false, maxRangeOverride: MovementService.SingleMoveBudgetSquares(h),
+                        allowThroughAllies: true, allowThroughEnemies: false, suppressFirstSquareAoO: false);
+                    return path != null && path.Path != null && path.Path.Count > 0;
+                }),
+            };
+            if (!ui)
+                steps.Add(Step.Run(18, 4));
+            steps.Add(Step.Run(1, 19));
+            steps.Add(Step.Assert("after the run", ctx =>
+            {
+                CharacterController h = ctx.Get("hero");
+                Fact(ctx, "pos", Cell(h.GridPosition));
+                Fact(ctx, "running", h.HasCondition(CombatConditionType.Running));
+                return true;
+            }));
+
+            ScenarioBuilder b = Scenario.Define(id, (ui ? "A Ui fighter" : "A Scripted fighter") + " cannot run across or out of a fog that hides where it is going (PHB p.144, p.232; CMB-202)")
+                .Tags("rules", "movement", "combat-basics")
+                .Covers("CMB-202", "PHB p.144", "PHB p.232", "PC_NPC_PARITY")
+                .MaxRounds(1)
+                .Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter("Hero", 2)), 1, 4, ui ? Control.Ui : Control.Scripted)
+                .Pc("lost", ActorSource.Stats(() => RulesScenarios.Fighter("Lost", 2)), 9, 9, Control.Scripted)
+                .Tweak("hero", c => { Ready(c); RulesScenarios.StripArmor(c); })
+                .Tweak("lost", c => { Ready(c); RulesScenarios.StripArmor(c); })
+                .Initiative("hero", "lost")
+                .Turn("hero", 1, steps.ToArray())
+                .Turn("lost", 1, Step.Pass());
+            if (ui)
+                b = b.Expect("The hero's turn is a Ui turn", Expect.Controller("hero", "ui"));
+            else
+                b = b.Expect("The run across the fog is refused, nothing spent", Expect.StepStatus("hero", 1, "Run(18,4)", 0, "refused"));
+            return b
+                .Expect("The fixtures hold (the fog lies on the line and on lost's square; a move into it stays legal; both lines are refused)", Expect.AssertsPass())
+                .Expect("Both refusals name the fog and PHB p.144", v =>
+                {
+                    string across = FactOf(v, "refusal.across") ?? "", inside = FactOf(v, "refusal.inside") ?? "";
+                    return across.Contains("Fog Cloud") && inside.Contains("Fog Cloud") && across.Contains("PHB p.144")
+                        ? ExpectResult.Pass(across + " | " + inside) : ExpectResult.Fail(across + " | " + inside);
+                })
+                .Expect("The run clear of the fog is done", Expect.StepStatus("hero", 1, "Run(1,19)", 0, "done"))
+                .Expect("It ends at (1,19), Running", Expect.All(FactIs("pos", "1,19"), FactIs("running", true)))
                 .Build();
         }
 

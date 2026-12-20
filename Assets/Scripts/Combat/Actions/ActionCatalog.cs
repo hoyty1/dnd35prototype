@@ -333,8 +333,13 @@ public static class ActionCatalog
         l.Add(Def(ActionIds.FiveFootStep, "5-Foot Step", Mv, ActionCostType.NotAnAction, ProvokeRule.No, ActionTargetKind.Cell, ActionRoles.Approach | ActionRoles.Retreat,
                 "PHB p.144, Table 8-2 (no action)", ImplStatus.Delegating)
             .Run(new FiveFootStepActionExecutor(), ActionUiAfter.ShowChoices));
-        l.Add(Def(ActionIds.Run, "Run", Mv, ActionCostType.FullRound, ProvokeRule.Yes, ActionTargetKind.Cell, ActionRoles.Retreat | ActionRoles.Approach,
-                "PHB p.144, Table 8-2", ImplStatus.Missing, "CMB-202"));
+        // The run (combat basics step 13, CMB-202): the one move executor with MoveKind.Run (a straight line within 4x speed,
+        // 3x in heavy armor or with a heavy load, 5x with the Run feat; the Constitution limit; RunRules). It provokes as
+        // movement (PHB p.137, Table 8-2 Yes for movement). Only the frightened flight and the PC run it; the AI's own choice
+        // to run waits for batch 18.
+        l.Add(Def(ActionIds.Run, "Run", Mv, ActionCostType.FullRound, ProvokeRule.ByMovement, ActionTargetKind.Cell, ActionRoles.Retreat | ActionRoles.Approach,
+                "PHB p.144 (run), p.99 (Run feat), p.148 (no run across difficult terrain), Table 8-2; MM p.312 (a flier runs in a straight line)", ImplStatus.New)
+            .Run(new MoveActionExecutor(MoveKind.Run), ActionUiAfter.ShowChoices));
         l.Add(Def(ActionIds.Crawl, "Crawl", P, ActionCostType.Move, ProvokeRule.Yes, ActionTargetKind.Cell, ActionRoles.Posture | ActionRoles.Retreat,
                 "PHB p.142-143 (crawling: 5 ft as a move action, provokes from every attacker that threatens it at any point of the crawl, D5), p.311 (prone)",
                 ImplStatus.Extracted)

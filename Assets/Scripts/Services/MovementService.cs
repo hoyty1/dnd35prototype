@@ -342,6 +342,102 @@ public class MovementService : MonoBehaviour
         return result;
     }
 
+    /// <summary>
+    /// The run of <paramref name="mover"/> to <paramref name="destination"/> (combat basics step 13, CMB-202, R5, R11; one
+    /// rule for the PC's click, the AI and a scripted run): a straight line at the mover's own height (a climb or dive would
+    /// bend it, so a flier runs level; MM p.312). The steps walked are the charge's straight path
+    /// (<see cref="SquareGridUtils.GetStraightLinePath"/>); every square a line between the starting and ending spaces passes
+    /// through (<see cref="SquareGridUtils.GetSquaresCoveredBySweptSpace"/>, the charge's and cover's line test), the
+    /// starting space included, must neither block nor slow this mover (<see cref="MovementTerrain.Classify"/>: no run across
+    /// difficult terrain, PHB p.144, p.148, as the charge's delegated RAW reading of 2026-10-29 has it) and lie in no fog,
+    /// cloud or sleet that hides what is beyond 5 ft. (<see cref="RunRules.IsSightObscuredAt"/>: it cannot see where it is
+    /// going, PHB p.144); every step must be
+    /// open to it at its height (allies may be passed, PHB p.148) and the last one a legal end; and the line's cost
+    /// (<see cref="AerialMovementRules.PlanFlight"/> at level height, the route's 5-10-5 count) must fit
+    /// <paramref name="maxRange"/>. The attacks of opportunity are those of the line (a run provokes as movement, PHB p.137).
+    /// Null result path: refused, with <paramref name="refusal"/>.
+    /// </summary>
+    public AoOPathResult FindRunPath(CharacterController mover, Vector2Int destination, int maxRange, out string refusal)
+    {
+        refusal = null;
+        var result = new AoOPathResult();
+        if (_grid == null || mover == null || mover.Stats == null)
+        {
+            refusal = "no active character";
+            return result;
+        }
+        Vector2Int start = mover.GridPosition;
+        if (destination == start)
+        {
+            refusal = "a run goes somewhere";
+            return result;
+        }
+        if (_grid.GetCell(destination) == null)
+        {
+            refusal = "off the grid";
+            return result;
+        }
+
+        int size = Mathf.Max(1, mover.GetVisualSquaresOccupied());
+        List<Vector2Int> covered = SquareGridUtils.GetSquaresCoveredBySweptSpace(start, destination, size);
+        for (int i = 0; i < covered.Count; i++)
+        {
+            if (MovementTerrain.Classify(mover, covered[i], out string hindrance) != SquareHindrance.None)
+            {
+                refusal = hindrance + " is on the straight line (no run across it, PHB p.144)";
+                return result;
+            }
+        }
+        // It cannot see where it is going through a fog, cloud or sleet on its starting space or its line (PHB p.144;
+        // RunRules.IsSightObscuredAt, delegated RAW reading 2026-12-20).
+        List<PersistentAreaEffect> zones = AreaEffectManager.Instance != null ? AreaEffectManager.Instance.GetAllAreaEffects() : null;
+        for (int i = 0; zones != null && zones.Count > 0 && i < covered.Count; i++)
+        {
+            if (RunRules.IsSightObscuredAt(mover, covered[i], zones, out string obscurer))
+            {
+                refusal = obscurer + " hides where it is going (no run, PHB p.144)";
+                return result;
+            }
+        }
+
+        int feet = mover.ElevationFeet;
+        bool swarm = mover.Stats.IsSwarm;
+        List<Vector2Int> line = SquareGridUtils.GetStraightLinePath(start, destination);
+        Vector2Int prev = start;
+        for (int i = 0; i < line.Count; i++)
+        {
+            bool last = i == line.Count - 1;
+            if (SquareGridUtils.IsStepBlockedByBarrier(mover, prev, line[i]))
+            {
+                refusal = "a barrier is on the straight line";
+                return result;
+            }
+            if (!_grid.CanTraversePathNode(line[i], size, mover, last, true, swarm, swarm, feet))
+            {
+                refusal = last ? "it cannot end its run there" : "another creature's space is on the straight line";
+                return result;
+            }
+            prev = line[i];
+        }
+
+        FlightPlan plan = AerialMovementRules.PlanFlight(mover, start, line, feet, feet);
+        if (plan == null || !plan.Ok)
+        {
+            refusal = plan != null && !string.IsNullOrEmpty(plan.Refusal) ? plan.Refusal : "no valid path";
+            return result;
+        }
+        if (plan.CostSquares > maxRange)
+        {
+            refusal = "the straight line costs " + plan.CostSquares * 5 + " ft., more than the " + Mathf.Max(0, maxRange) * 5 + " ft. this run allows";
+            return result;
+        }
+
+        List<CharacterController> all = _allCharactersProvider != null ? _allCharactersProvider.Invoke() : new List<CharacterController>();
+        result.Path = line;
+        result.ProvokedAoOs = ThreatSystem.AnalyzePathForAoOs(mover, line, all, false, null, feet > 0 ? plan.ElevationsFeet : null);
+        return result;
+    }
+
     private static AoOPathResult Refused(FlightPlan plan, AoOPathResult result, string reason)
     {
         plan.Refuse(reason);
@@ -721,6 +817,14 @@ public class MovementService : MonoBehaviour
                 // The subject of a fly spell can charge but not run (PHB p.232) while it moves by the spell's flight.
                 if (kind == MoveKind.Run && !AerialMovementRules.CanRunInCurrentMode(actor))
                     return Legality.Refused("A fly spell's subject cannot run (PHB p.232)");
+                // No run when it cannot see where it is going, nor during the rest after running to its limit (PHB p.144;
+                // combat basics step 13, RunRules).
+                if (kind == MoveKind.Run)
+                {
+                    string runRefusal = RunRules.StartRefusal(actor);
+                    if (runRefusal != null)
+                        return Legality.Refused(runRefusal);
+                }
                 budget = kind == MoveKind.Run ? speed * RunMultiplier(actor) : speed * 2;
                 break;
             }
@@ -737,6 +841,8 @@ public class MovementService : MonoBehaviour
                         return Legality.Refused("Limited to a single action: only a Restricted Withdraw (standard action, speed)");
                     if (!actions.HasFullRoundAction)
                         return Legality.Refused("Requires a full-round action");
+                    // The rest after running to its limit bars only the run (RunRules.StartRefusal; delegated RAW reading
+                    // 2026-12-20): a withdraw covers two moves at normal speed, no faster than a normal move action (PHB p.144).
                     budget = speed * 2;
                 }
                 else
@@ -754,6 +860,8 @@ public class MovementService : MonoBehaviour
                     return Legality.Refused(chargeReason);
                 if (actor.Stats.CannotRunOrCharge)
                     return Legality.Refused(RunOrChargeRefusal(actor, "charge"));
+                // The rest after running to its limit does not bar a charge (RunRules.StartRefusal; delegated RAW reading
+                // 2026-12-20): it covers two moves at normal speed, no faster than a normal move action (PHB p.144).
                 budget = partial ? speed : speed * 2;
                 break;
 
@@ -768,19 +876,11 @@ public class MovementService : MonoBehaviour
     }
 
     /// <summary>
-    /// A run's speed multiplier (PHB p.144): four times the speed, three times in heavy armor (mithral counts one category
-    /// lighter, DMG p.284) or with a heavy load (PHB p.162, Table 7-7).
+    /// A run's speed multiplier (<see cref="RunRules.Multiplier"/>): four times the speed, three times in heavy armor
+    /// (mithral counts one category lighter, DMG p.284) or with a heavy load (PHB p.144, p.162 Table 9-2); with the Run feat
+    /// five times in light or no armor with a light load, four times otherwise (PHB p.99; combat basics step 13).
     /// </summary>
-    public static int RunMultiplier(CharacterController actor)
-    {
-        if (actor == null || actor.Stats == null)
-            return 4;
-        CharacterStats stats = actor.Stats;
-        bool heavyArmor = stats.EquippedArmorItem != null && stats.EquippedArmorItem.IsArmor
-            && MaterialProperties.GetEffectiveArmorCategory(stats.EquippedArmorItem) == ArmorCategory.Heavy;
-        bool heavyLoad = stats.CurrentEncumbrance == EncumbranceLevel.Heavy || stats.CurrentEncumbrance == EncumbranceLevel.Overloaded;
-        return heavyArmor || heavyLoad ? 3 : 4;
-    }
+    public static int RunMultiplier(CharacterController actor) => RunRules.Multiplier(actor);
 
     private static string RunOrChargeRefusal(CharacterController actor, string what)
     {

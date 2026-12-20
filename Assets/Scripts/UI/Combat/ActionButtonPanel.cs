@@ -19,6 +19,7 @@ public class ActionButtonPanel : MonoBehaviour
     private GameObject ActionPanel => _combatUI != null ? _combatUI.ActionPanel : null;
     private Button MoveButton => _combatUI != null ? _combatUI.MoveButton : null;
     private Button WithdrawButton => _combatUI != null ? _combatUI.WithdrawButton : null;
+    private Button RunButton => _combatUI != null ? _combatUI.RunButton : null;
     private Button FiveFootStepButton => _combatUI != null ? _combatUI.FiveFootStepButton : null;
     private Button DropProneButton => _combatUI != null ? _combatUI.DropProneButton : null;
     private Button StandUpButton => _combatUI != null ? _combatUI.StandUpButton : null;
@@ -596,10 +597,10 @@ public class ActionButtonPanel : MonoBehaviour
             states.Set(change.Key, change.Value);
     }
 
-    /// <summary>A button through which a chosen flight goes on: a move, a withdraw, standing up, a crawl, an Escape cast, breaking a wall.</summary>
+    /// <summary>A button through which a chosen flight goes on: a move, a withdraw, a run, standing up, a crawl, an Escape cast, breaking a wall.</summary>
     private bool IsFlightControl(Button button, string actionId)
         => button == CastSpellButton || button == UseImbuedSpellButton
-           || actionId == ActionIds.Move || actionId == ActionIds.Withdraw || actionId == ActionIds.StandUp
+           || actionId == ActionIds.Move || actionId == ActionIds.Withdraw || actionId == ActionIds.Run || actionId == ActionIds.StandUp
            || actionId == ActionIds.Crawl || actionId == ActionIds.AttackWall;
 
     /// <summary>Whether one of the PC's imbued spells is an Escape spell (D15: the only imbued cast a chosen flight allows).</summary>
@@ -622,6 +623,7 @@ public class ActionButtonPanel : MonoBehaviour
         if (button == null) return null;
         if (button == MoveButton) return ActionIds.Move;
         if (button == WithdrawButton) return ActionIds.Withdraw;
+        if (button == RunButton) return ActionIds.Run;
         if (button == FiveFootStepButton) return ActionIds.FiveFootStep;
         if (button == DropProneButton) return ActionIds.DropProne;
         if (button == StandUpButton) return ActionIds.StandUp;
@@ -685,6 +687,14 @@ public class ActionButtonPanel : MonoBehaviour
             ? (restrictedWithdraw ? "Withdraw (Standard, 1x move: restricted)" : "Withdraw (Full-Round, 2x move)")
             : $"Withdraw ({withdrawDisabledReason})";
         states.Set(WithdrawButton, new ActionButtonState(true, canWithdraw, withdrawLabel));
+
+        // The run (combat basics step 13, CMB-202; PHB p.144): the shared run legality, its multiplier on the label.
+        string runDisabledReason = context.Gm != null ? context.Gm.GetRunDisabledReason(pc) : "Unavailable";
+        bool canRun = string.IsNullOrEmpty(runDisabledReason) && !blockedByIterativeAttackSequence;
+        string runLabel = canRun
+            ? $"Run (Full-Round, {RunRules.Multiplier(pc)}x move)"
+            : $"Run ({(blockedByIterativeAttackSequence ? "Consumed by Full Round Attack" : runDisabledReason)})";
+        states.Set(RunButton, new ActionButtonState(true, canRun, runLabel));
 
         string fiveFootDisabledReason = context.Gm != null ? context.Gm.GetFiveFootStepDisabledReason(pc) : "Unavailable";
         bool canFiveFootStep = string.IsNullOrEmpty(fiveFootDisabledReason);
@@ -1606,6 +1616,7 @@ public class ActionButtonPanel : MonoBehaviour
     {
         if (MoveButton != null) MoveButton.gameObject.SetActive(false);
         if (WithdrawButton != null) WithdrawButton.gameObject.SetActive(false);
+        if (RunButton != null) RunButton.gameObject.SetActive(false);
         if (FiveFootStepButton != null) FiveFootStepButton.gameObject.SetActive(false);
         if (DropProneButton != null) DropProneButton.gameObject.SetActive(false);
         if (StandUpButton != null) StandUpButton.gameObject.SetActive(false);
@@ -1658,6 +1669,7 @@ public class ActionButtonPanel : MonoBehaviour
     {
         if (MoveButton != null) MoveButton.gameObject.SetActive(false);
         if (WithdrawButton != null) WithdrawButton.gameObject.SetActive(false);
+        if (RunButton != null) RunButton.gameObject.SetActive(false);
         if (FiveFootStepButton != null) FiveFootStepButton.gameObject.SetActive(false);
         if (DropProneButton != null) DropProneButton.gameObject.SetActive(false);
         if (StandUpButton != null) StandUpButton.gameObject.SetActive(false);

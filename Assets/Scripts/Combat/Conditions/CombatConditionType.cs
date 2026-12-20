@@ -74,5 +74,8 @@ public enum CombatConditionType
     Unnerved,
 
     // A cloaker's unnerve moan: -2 on attack and damage rolls while the moan lasts (MM p.36; batch 16 step 18, CRE-079)
-    UnnervedByMoan
+    UnnervedByMoan,
+
+    // A runner without the Run feat: no Dexterity bonus to AC until its next turn starts (PHB p.144; combat basics step 13, CMB-202)
+    Running
 }

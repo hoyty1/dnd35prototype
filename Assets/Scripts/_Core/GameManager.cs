@@ -363,6 +363,9 @@ public partial class GameManager : MonoBehaviour
     // Withdraw selection state.
     private bool _isSelectingWithdraw;
 
+    // Run selection state (combat basics step 13, CMB-202): the move mode picks a run's straight-line destination.
+    private bool _isSelectingRun;
+
     // Turn Undead targeted-confirmation state
 
     // PC Attack-button UI state: true while the Attack button flow is active for _attackingCharacter.
@@ -1133,11 +1136,13 @@ public partial class GameManager : MonoBehaviour
         // Nor an item retrieved into a hand (D7, batch 13 step 14): the next fight starts with it stowed.
         // Nor an AI damage memory (batch 14 step 2): it names creatures of the fight that ended.
         // Nor a gaze stance (batch 16 step 13): the next fight starts looking normally, shut eyes opened.
+        // Nor a running record (combat basics step 13): rounds restart at 1, and the next fight starts rested.
         foreach (CharacterController c in GetAllCharacters())
         {
             c?.ClearRetrievedItem();
             c?.DamageMemory.Clear();
             GazeRules.ClearStance(c, this);
+            c?.RunTracker.Clear();
         }
 
         StopAllCoroutines();
@@ -1158,6 +1163,7 @@ public partial class GameManager : MonoBehaviour
         ClearOverrunResponsePrompt();
 
         _isSelectingWithdraw = false;
+        _isSelectingRun = false;
         _isSelectingBreakWallTarget = false;
         _isSelectingSpecialAttack = false;
         _pendingDisarmUseOffHandSelection = false;
@@ -3607,6 +3613,7 @@ public partial class GameManager : MonoBehaviour
         bool hasLingeringCombatSelections = _isInAttackSequence
             || _isSelectingSpecialAttack
             || _isSelectingWithdraw
+            || _isSelectingRun
             || _isAoETargeting
             || (_highlightedCells != null && _highlightedCells.Count > 0)
             || _waitingForAoOConfirmation;
@@ -3752,6 +3759,8 @@ public partial class GameManager : MonoBehaviour
         // Start-of-turn condition processing, once per turn for PCs and NPCs alike and before the turn-skip check, so a
         // creature that cannot act still loses its start-of-turn conditions such as ChargePenalty (CMB-006, CMB-075).
         _conditionService?.OnTurnStart(character);
+        // A creature that did not run since its last turn started has stopped running (combat basics step 13, PHB p.144).
+        RunRules.OnTurnStart(character);
 
         // Publish turn started event
         GameEventSystem.Instance.Publish(new TurnStartedEvent
@@ -4229,6 +4238,7 @@ public partial class GameManager : MonoBehaviour
         _waitingForAoOConfirmation = false;
         _pendingAoOAction = null;
         _isSelectingWithdraw = false;
+        _isSelectingRun = false;
         _isSelectingBreakWallTarget = false;
         _isSelectingTurnUndead = false;
         _turnUndeadPendingInvoker = null;
@@ -7079,6 +7089,7 @@ public partial class GameManager : MonoBehaviour
 
         EndAttackSequence();
         _isSelectingWithdraw = false;
+        _isSelectingRun = false;
         _uiMoveElevationFeet = null; // a move starts level (batch 16 step 7, DC9)
         CurrentSubPhase = PlayerSubPhase.Moving;
         ShowMovementRange(pc);
@@ -7144,6 +7155,7 @@ public partial class GameManager : MonoBehaviour
 
         EndAttackSequence();
         _isSelectingWithdraw = true;
+        _isSelectingRun = false;
         _uiMoveElevationFeet = null; // a withdraw starts level (batch 16 step 7, DC9)
         CurrentSubPhase = PlayerSubPhase.Moving;
         ShowMovementRange(pc, maxRangeOverride: GetWithdrawMoveRangeSquares(pc));
@@ -7151,6 +7163,86 @@ public partial class GameManager : MonoBehaviour
         CombatUI.SetTurnIndicator(MoveIndicatorText(pc));
         bool restricted = MovementService.WithdrawKindFor(pc) == MoveKind.RestrictedWithdraw;
         CombatUI?.ShowCombatLog(CombatLogHelper.Info("↩", $"{pc.Stats.CharacterName} begins {(restricted ? "a Restricted Withdraw (standard action" : "Withdraw (full-round")}, up to {GetWithdrawMoveRangeSquares(pc) * 5} ft). Leaving your starting space (every square you start in) provokes no attack of opportunity from enemies you can see (PHB p.143-144, DMG p.29)."));
+    }
+
+    /// <summary>
+    /// Why <paramref name="character"/> cannot run now (empty: it can): the shared movement legality of a run
+    /// (MovementService.CanStartMovement with MoveKind.Run: a full-round action, not entangled, fatigued, exhausted,
+    /// blinded, resting after its limit, limited to one action, prone, grappling or after a 5-foot step, not by a fly
+    /// spell's flight; PHB p.144; combat basics step 13, CMB-202). The action panel and <see cref="OnRunButtonPressed"/> read it.
+    /// </summary>
+    public string GetRunDisabledReason(CharacterController character)
+    {
+        if (character == null || character.Stats == null)
+            return "No active character";
+        Legality legal = MovementService.CanStartMovement(character, MoveKind.Run);
+        return legal.Ok ? string.Empty : (legal.Reason ?? "Cannot run");
+    }
+
+    /// <summary>
+    /// The PC's Run button (combat basics step 13, CMB-202): the move mode with the run's destinations highlighted (the
+    /// squares whose straight line from the PC is open, free of difficult terrain and within the run budget,
+    /// MovementService.FindRunPath); the click runs the catalog's run entry (MoveRequest.ForUiRun). The same rule as the
+    /// AI's run (GameManager.ExecuteRunMovementForAI) and the harness's Step.Run.
+    /// </summary>
+    public void OnRunButtonPressed()
+    {
+        CharacterController pc = ActivePC;
+        if (pc == null)
+            return;
+
+        if (RedirectPinnedCharacterToGrappleMenu(pc, "running"))
+            return;
+
+        string reason = GetRunDisabledReason(pc);
+        if (!string.IsNullOrEmpty(reason))
+        {
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{pc.Stats.CharacterName} cannot run: {reason}."));
+            return;
+        }
+
+        EndAttackSequence();
+        _isSelectingWithdraw = false;
+        _isSelectingRun = true;
+        _uiMoveElevationFeet = null; // a run is level (R11)
+        CurrentSubPhase = PlayerSubPhase.Moving;
+        ShowRunRange(pc);
+        CombatUI.SetActionButtonsVisible(false);
+        CombatUI.SetTurnIndicator($"{pc.Stats.CharacterName} - {RunIndicator(pc)}");
+        CombatUI?.ShowCombatLog(CombatLogHelper.Info("🏃", $"{pc.Stats.CharacterName} prepares to run (full-round, {RunRules.Multiplier(pc)}x speed, up to {GetRunMoveRangeSquares(pc) * 5} ft. in a straight line; {(RunRules.KeepsDexterityWhileRunning(pc) ? "the Run feat keeps its Dexterity bonus to AC" : "it loses its Dexterity bonus to AC until its next turn")}; PHB p.144)."));
+    }
+
+    /// <summary>The run's turn-indicator text (combat basics step 13).</summary>
+    private static string RunIndicator(CharacterController pc)
+        => $"Run: select a destination in a straight line (up to {RunRules.BudgetSquares(pc) * 5} ft., right-click/ESC or own tile to cancel)";
+
+    /// <summary>
+    /// The run's highlight (combat basics step 13): every square within the run budget whose straight line from the PC
+    /// MovementService.FindRunPath accepts (R5, R11).
+    /// </summary>
+    private void ShowRunRange(CharacterController pc)
+    {
+        Grid.ClearAllHighlights();
+        _highlightedCells.Clear();
+        if (_movementService == null || pc == null)
+            return;
+        int budget = GetRunMoveRangeSquares(pc);
+        if (budget > 0)
+        {
+            List<SquareCell> cells = Grid.GetCellsInRange(pc.GridPosition, budget);
+            for (int i = 0; i < cells.Count; i++)
+            {
+                SquareCell cell = cells[i];
+                if (cell == null || cell.Coords == pc.GridPosition)
+                    continue;
+                AoOPathResult line = _movementService.FindRunPath(pc, cell.Coords, budget, out _);
+                if (line == null || line.Path == null || line.Path.Count == 0)
+                    continue;
+                cell.SetHighlight(HighlightType.Move);
+                _highlightedCells.Add(cell);
+            }
+        }
+        HighlightCharacterFootprint(pc, HighlightType.Selected);
     }
 
     /// <summary>The withdraw's turn-indicator text: double move, or speed for a Restricted Withdraw (PHB p.144).</summary>
@@ -11639,6 +11731,15 @@ public partial class GameManager : MonoBehaviour
         => _movementService != null
             ? _movementService.FindPath(mover, destination, threatenedSquares, maxRangeOverride, allowThroughAllies, allowThroughEnemies, suppressFirstSquareAoO: suppressFirstSquareAoO)
             : new AoOPathResult();
+    /// <summary>The run's straight line to <paramref name="destination"/> within <paramref name="maxRange"/> squares
+    /// (<see cref="MovementService.FindRunPath"/>; combat basics step 13, R5). Null path: refused, with <paramref name="refusal"/>.</summary>
+    public AoOPathResult FindRunPath(CharacterController mover, Vector2Int destination, int maxRange, out string refusal)
+    {
+        refusal = "no movement service";
+        return _movementService != null ? _movementService.FindRunPath(mover, destination, maxRange, out refusal) : new AoOPathResult();
+    }
+    /// <summary>The run's budget in squares (<see cref="RunRules.BudgetSquares"/>: one move's budget times the run multiplier).</summary>
+    public int GetRunMoveRangeSquares(CharacterController character) => RunRules.BudgetSquares(character);
     public List<AoOThreatInfo> CheckForAoO(CharacterController mover, List<Vector2Int> path, bool suppressFirstSquareAoO = false)
         => _movementService != null ? _movementService.CheckForAoO(mover, path, suppressFirstSquareAoO) : new List<AoOThreatInfo>();
     public CombatResult TriggerAoO(CharacterController threatener, CharacterController target)
@@ -11830,6 +11931,14 @@ public partial class GameManager : MonoBehaviour
     /// </summary>
     public IEnumerator ExecuteWithdrawMovementForAI(CharacterController mover, Vector2Int destination, float secondsPerStep, MoveAttempt attempt = null)
         => RunAIActionInline(AiMoveContext(ActionIds.Withdraw, MoveRequest.ForAIWithdraw(mover, destination, secondsPerStep, attempt)), new ActionOutcome());
+
+    /// <summary>
+    /// An NPC or compulsion run (combat basics step 13, CMB-202; the frightened flight's run, AI-044): the catalog's run
+    /// entry with MoveRequest.ForAIRun, the straight line within the run budget, its own full-round action paid by the
+    /// executor. Refused by the shared movement legality, the line or the Constitution limit with a log, nothing spent.
+    /// </summary>
+    public IEnumerator ExecuteRunMovementForAI(CharacterController mover, Vector2Int destination, float secondsPerStep, MoveAttempt attempt = null)
+        => RunAIActionInline(AiMoveContext(ActionIds.Run, MoveRequest.ForAIRun(mover, destination, secondsPerStep, attempt)), new ActionOutcome());
 
     /// <summary>
     /// The NPC maneuver executor for a maneuver the AI (or a scripted step) chose: <paramref name="attackType"/> through the
@@ -12046,9 +12155,12 @@ public partial class GameManager : MonoBehaviour
                         ? $"↩ {pc.Stats.CharacterName} chooses not to move after winning grapple control."
                         : (_isSelectingWithdraw
                             ? $"↩ {pc.Stats.CharacterName} cancels Withdraw."
-                            : $"↩ {pc.Stats.CharacterName} cancels movement."));
+                            : _isSelectingRun
+                                ? $"↩ {pc.Stats.CharacterName} cancels Run."
+                                : $"↩ {pc.Stats.CharacterName} cancels movement."));
             }
         }
+        _isSelectingRun = false;
 
         ShowActionChoices();
     }
@@ -12176,6 +12288,12 @@ public partial class GameManager : MonoBehaviour
         }
 
         CharacterController pc = ActivePC;
+        // A run (combat basics step 13): its straight line, with the segments that provoke.
+        if (pc != null && IsOrdinaryMoveSelection && _isSelectingRun)
+        {
+            UpdateRunPathPreview(pc, gridCoord);
+            return;
+        }
         // A flight that changes height (DC9, batch 16 step 7): the route at its heights and the cost on the turn indicator.
         if (pc != null && IsOrdinaryMoveSelection && UiMoveChangesHeight(pc))
         {
@@ -12245,6 +12363,41 @@ public partial class GameManager : MonoBehaviour
         {
             _pathPreview.HidePath();
         }
+    }
+
+    /// <summary>
+    /// The PC's run preview (combat basics step 13): the straight line MovementService.FindRunPath finds to
+    /// <paramref name="gridCoord"/>, its segments that provoke, or on the turn indicator why the run is refused.
+    /// </summary>
+    private void UpdateRunPathPreview(CharacterController pc, Vector2Int gridCoord)
+    {
+        if (gridCoord == pc.GridPosition || _movementService == null)
+        {
+            _pathPreview.HidePath();
+            return;
+        }
+        int budget = GetRunMoveRangeSquares(pc);
+        AoOPathResult line = _movementService.FindRunPath(pc, gridCoord, budget, out string why);
+        if (line == null || line.Path == null || line.Path.Count == 0)
+        {
+            _pathPreview.HidePath();
+            CombatUI?.SetTurnIndicator($"{pc.Stats.CharacterName} - {RunIndicator(pc)} | ({gridCoord.x},{gridCoord.y}): {why}");
+            return;
+        }
+        var threatenedStarts = new HashSet<Vector2Int>();
+        if (line.ProvokedAoOs != null)
+            foreach (AoOThreatInfo aoo in line.ProvokedAoOs)
+                if (aoo != null)
+                    threatenedStarts.Add(aoo.ProvokedAtSquare);
+        var segmentThreatened = new List<bool>();
+        Vector2Int prev = pc.GridPosition;
+        foreach (Vector2Int step in line.Path)
+        {
+            segmentThreatened.Add(threatenedStarts.Contains(prev));
+            prev = step;
+        }
+        CombatUI?.SetTurnIndicator($"{pc.Stats.CharacterName} - {RunIndicator(pc)}");
+        _pathPreview.ShowPath(pc.GridPosition, line.Path, segmentThreatened);
     }
 
     /// <summary>

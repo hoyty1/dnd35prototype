@@ -10,11 +10,12 @@ public enum MoveSpend
     /// <summary>The executor spends one move action (the standard action converted to a move when
     /// <see cref="MoveRequest.AllowConvertStandard"/> is set and the move action is gone).</summary>
     MoveAction,
-    /// <summary>The executor spends nothing: the caller pays otherwise (a frightened creature's run pays its full-round
-    /// action; a forced move).</summary>
+    /// <summary>The executor spends nothing: the caller pays otherwise (a forced move). No move site uses it since the
+    /// frightened run became the catalog's run (combat basics step 13), which pays its own full-round action.</summary>
     None,
     /// <summary>The movement pays its own action in the executor: the withdraw's full-round action, or a Restricted
-    /// Withdraw's standard action (PHB p.143-144; GameManager.TrySpendWithdrawAction).</summary>
+    /// Withdraw's standard action (PHB p.143-144; GameManager.TrySpendWithdrawAction); the run's full-round action (PHB
+    /// p.144; GameManager.TrySpendRunAction, combat basics step 13).</summary>
     ExecutorOwned
 }
 
@@ -43,7 +44,7 @@ public enum MoveQuirk
 public sealed class MoveRequest
 {
     public CharacterController Mover;
-    /// <summary><see cref="MoveKind.Move"/> or <see cref="MoveKind.Withdraw"/>; a withdraw walks as
+    /// <summary><see cref="MoveKind.Move"/>, <see cref="MoveKind.Withdraw"/> or <see cref="MoveKind.Run"/>; a withdraw walks as
     /// <see cref="MovementService.WithdrawKindFor"/> says (a Restricted Withdraw for a creature limited to one action).</summary>
     public MoveKind Kind = MoveKind.Move;
     /// <summary>The path to walk (the PC's click); null: the executor finds one to <see cref="Destination"/>.</summary>
@@ -92,6 +93,9 @@ public sealed class MoveRequest
 
     public bool IsWithdraw => Kind == MoveKind.Withdraw || Kind == MoveKind.RestrictedWithdraw;
 
+    /// <summary>A run (<see cref="MoveKind.Run"/>; combat basics step 13): a straight line, its own full-round action.</summary>
+    public bool IsRun => Kind == MoveKind.Run;
+
     public bool Has(MoveQuirk quirk) => (Quirks & quirk) == quirk;
 
     /// <summary>The PC's move or withdraw along the clicked <paramref name="path"/>: spent before the first step (the move
@@ -120,7 +124,7 @@ public sealed class MoveRequest
     /// <summary>An NPC, summon or compulsion move (one move action's budget) to <paramref name="destination"/>: spent before
     /// the first step as the PC's is (D3, PHB p.138; no path or a legality refusal spends nothing and sets
     /// <see cref="MoveAttempt.Refused"/>), walked by the segment walker (<see cref="MoveQuirk.AiSegmentLoop"/>).
-    /// <paramref name="spend"/> None: the caller pays (the frightened run's full-round action).</summary>
+    /// <paramref name="spend"/> None: the caller pays (no site since combat basics step 13).</summary>
     public static MoveRequest ForAI(CharacterController mover, Vector2Int destination, float secondsPerStep, MoveSpend spend, MoveAttempt attempt = null)
     {
         return new MoveRequest
@@ -143,6 +147,33 @@ public sealed class MoveRequest
         MoveRequest r = ForAI(mover, destination, secondsPerStep, MoveSpend.ExecutorOwned, attempt);
         r.Kind = MoveKind.Withdraw;
         r.Label = "AoO (Withdraw)";
+        return r;
+    }
+
+    /// <summary>
+    /// The PC's run along the clicked straight <paramref name="path"/> (combat basics step 13, CMB-202): its own full-round
+    /// action (<see cref="MoveSpend.ExecutorOwned"/>), spent before the first step, walked by the per-step loop.
+    /// </summary>
+    public static MoveRequest ForUiRun(CharacterController pc, List<Vector2Int> path, List<AoOThreatInfo> provokedAoOs, float secondsPerStep, MoveAttempt attempt = null)
+    {
+        MoveRequest r = ForUi(pc, path, provokedAoOs, withdraw: false, secondsPerStep, attempt);
+        r.Kind = MoveKind.Run;
+        r.Spend = MoveSpend.ExecutorOwned;
+        r.AllowConvertStandard = false;
+        r.Label = "AoO (Run)";
+        return r;
+    }
+
+    /// <summary>
+    /// An NPC, summon or compulsion run to <paramref name="destination"/> (combat basics step 13: the frightened flight's
+    /// run, AI-044): the straight line found by the executor (MovementService.FindRunPath), its own full-round action
+    /// (<see cref="MoveSpend.ExecutorOwned"/>), walked by the segment walker.
+    /// </summary>
+    public static MoveRequest ForAIRun(CharacterController mover, Vector2Int destination, float secondsPerStep, MoveAttempt attempt = null)
+    {
+        MoveRequest r = ForAI(mover, destination, secondsPerStep, MoveSpend.ExecutorOwned, attempt);
+        r.Kind = MoveKind.Run;
+        r.Label = "AoO (Run)";
         return r;
     }
 

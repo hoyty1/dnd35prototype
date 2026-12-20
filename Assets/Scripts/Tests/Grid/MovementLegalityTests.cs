@@ -19,6 +19,13 @@ namespace Tests.Grid
 /// - the budgets: a move its speed, a double move or withdraw double, a run four times (three times in heavy armor or
 ///   with a heavy load, PHB p.144, p.162);
 /// - no run or charge while entangled (PHB p.309), fatigued (p.308) or exhausted;
+/// - the run (combat basics step 13, CMB-202; RunRules): five times with the Run feat in light or no armor and a light
+///   load, else four (PHB p.99); no run while blinded or resting after its limit (PHB p.144), while a move, double move,
+///   withdraw, charge and partial charge stay legal during the rest (delegated RAW reading 2026-12-20); the rest ends
+///   after 10 rounds; the flight cache's key moves when the run's legality does (combat basics step 13 review);
+///   the Constitution limit (free for rounds equal to the score, then a DC 10 +1 check; a failure starts a 1-minute rest;
+///   none for a creature with no Constitution score, MM p.312); the count restarts after a turn without a run; the
+///   runner's Dexterity loss (the Running condition) unless it has the Run feat;
 /// - CombatFlowService.CanPerformWithdraw and GameManager.GetWithdrawMoveRangeSquares read the same rule;
 /// - the charge's clear path (PHB p.154; CMB-132, CMB-199): the squares every line between the starting and ending spaces
 ///   passes through (their convex hull; an edge or corner touch is not a crossing), the straight steps inside it, and which
@@ -63,6 +70,10 @@ public static class MovementLegalityTests
             TestEntangledNoRunOrCharge();
             TestFatiguedNoRunOrCharge();
             TestRunMultiplierHeavyArmorAndLoad();
+            TestRunFeatMultiplier();
+            TestRunRefusalsBlindedAndResting();
+            TestRunConstitutionLimit();
+            TestRunDexterityLoss();
             TestWithdrawServiceAgrees();
             TestChargeLineGeometry();
             TestChargePassesOnlyHelplessCreatures();
@@ -304,6 +315,132 @@ public static class MovementLegalityTests
         armored.Stats.EquippedArmorItem = ItemDatabase.CloneItem(DND35e.Identifiers.ItemID.ArmorPlate);
         Assert(armored.Stats.EquippedArmorItem != null && MovementService.RunMultiplier(armored) == 3,
             "In heavy armor (full plate) a run is three times the speed (PHB p.144)");
+    }
+
+    /// <summary>The Run feat's multiplier (PHB p.99, its Benefit line; combat basics step 13): five times unarmored with a
+    /// light load, four times with a heavy load or in medium armor; the feat's runner keeps its Dexterity bonus.</summary>
+    private static void TestRunFeatMultiplier()
+    {
+        var c = Create("ML_RunFeat");
+        c.Stats.Feats.Add(RunRules.RunFeat);
+        int s = Speed(c);
+        Assert(MovementService.RunMultiplier(c) == 5 && Ok(c, MoveKind.Run, 5 * s) && !Ok(c, MoveKind.Run, 5 * s + 1) && RunRules.KeepsDexterityWhileRunning(c),
+            $"With the Run feat, unarmored with a light load, a run is five times the speed and keeps the Dexterity bonus (PHB p.99) ({Why(c, MoveKind.Run, 5 * s + 1)})");
+
+        var loaded = Create("ML_RunFeatHeavyLoad");
+        loaded.Stats.Feats.Add(RunRules.RunFeat);
+        loaded.Stats.CurrentEncumbrance = EncumbranceLevel.Heavy;
+        Assert(MovementService.RunMultiplier(loaded) == 4, "With the Run feat and a heavy load a run is four times the speed (PHB p.99)");
+
+        var medium = Create("ML_RunFeatMediumArmor");
+        medium.Stats.Feats.Add(RunRules.RunFeat);
+        medium.Stats.EquippedArmorItem = ItemDatabase.CloneItem(DND35e.Identifiers.ItemID.ArmorBreastplate);
+        Assert(medium.Stats.EquippedArmorItem != null && MovementService.RunMultiplier(medium) == 4,
+            "With the Run feat in medium armor (a breastplate) a run is four times the speed (PHB p.99)");
+
+        var plain = Create("ML_RunNoFeat");
+        Assert(!RunRules.KeepsDexterityWhileRunning(plain), "Without the Run feat a runner loses its Dexterity bonus (PHB p.144)");
+    }
+
+    /// <summary>No run while blinded (it cannot see where it is going) or resting after running to its limit; a move, a
+    /// double move, a withdraw, a charge and a partial charge stay open while resting (each at normal speed per move: "no
+    /// faster than a normal move action", PHB p.144; delegated RAW reading 2026-12-20); the flight cache's board key moves
+    /// when the rest starts (FlightRules.BoardKey, combat basics step 13 review).</summary>
+    private static void TestRunRefusalsBlindedAndResting()
+    {
+        var blind = Create("ML_RunBlind");
+        blind.ApplyCondition(CombatConditionType.Blinded, 3, "MovementLegalityTests");
+        Assert(!Ok(blind, MoveKind.Run) && Ok(blind, MoveKind.Move) && Why(blind, MoveKind.Run).Contains("blinded"),
+            $"A blinded creature cannot run (PHB p.144) but may move ({Why(blind, MoveKind.Run)})");
+
+        var tired = Create("ML_RunResting");
+        GameManager gm = GameManager.Instance;
+        int round = gm != null ? gm.CurrentRound : 0;
+        int keyBefore = gm != null ? FlightBoardKey(gm, tired) : 0;
+        tired.RunTracker.RestThroughRound = round + RunRules.RestRounds - 1;
+        Assert(!Ok(tired, MoveKind.Run) && Ok(tired, MoveKind.Charge) && Ok(tired, MoveKind.Withdraw) && Ok(tired, MoveKind.Move) && Ok(tired, MoveKind.DoubleMove),
+            $"Resting after running to its limit: no run; a move, double move, withdraw and charge (each at normal speed per move) allowed (PHB p.144) ({Why(tired, MoveKind.Run)}; {Why(tired, MoveKind.Charge)}; {Why(tired, MoveKind.Withdraw)})");
+        if (gm != null)
+            Assert(FlightBoardKey(gm, tired) != keyBefore,
+                "The flight cache's board key moves when the rest refuses the run, so HasMoveFlight and EndTurnRefusal see it (combat basics step 13 review)");
+
+        var slowedResting = Create("ML_RunRestingSlowed");
+        slowedResting.ApplySlowEffect(3, null);
+        slowedResting.RunTracker.RestThroughRound = round + RunRules.RestRounds - 1;
+        int ss = Speed(slowedResting);
+        Assert(Ok(slowedResting, MoveKind.Charge, ss) && !Ok(slowedResting, MoveKind.Run),
+            $"A resting creature limited to a single action may still make a partial charge at its speed (PHB p.144, p.154) ({Why(slowedResting, MoveKind.Charge, ss)})");
+        tired.ResetForNewCreature();
+        Assert(tired.RunTracker.RestThroughRound == 0 && tired.RunTracker.RoundsInARow == 0, "ResetForNewCreature clears the running record (CRE-046)");
+    }
+
+    /// <summary>The Constitution limit (PHB p.144, MM p.312): free below the score; at the score a check whose DC climbs
+    /// with each check; a failure refuses the run and starts the minute's rest; no check without a Constitution score;
+    /// the count restarts after a turn with no run.</summary>
+    private static void TestRunConstitutionLimit()
+    {
+        var c = Create("ML_RunCon");
+        int con = c.Stats.EffectiveCONScore;
+        c.RunTracker.RoundsInARow = con - 1;
+        Assert(RunRules.TryKeepRunning(c, out string none) && none == null && c.RunTracker.ChecksMade == 0,
+            $"Below rounds equal to its Constitution score ({con}) a runner runs on with no check (PHB p.144)");
+
+        c.RunTracker.RoundsInARow = con;
+        c.RunTracker.ChecksMade = 40; // DC 50: no d20 total reaches it
+        bool kept = RunRules.TryKeepRunning(c, out string failLine);
+        GameManager gm = GameManager.Instance;
+        int round = gm != null ? gm.CurrentRound : 0;
+        Assert(!kept && failLine != null && c.RunTracker.RoundsInARow == 0 && c.RunTracker.ChecksMade == 0 && !Ok(c, MoveKind.Run)
+               && RunRules.IsResting(c, round + RunRules.RestRounds - 1) && !RunRules.IsResting(c, round + RunRules.RestRounds),
+            $"A failed Constitution check in round N stops the run and rests it a minute: no run through round N + 9, a run again in round N + 10 (PHB p.144) ({failLine})");
+
+        var tough = Create("ML_RunTough");
+        tough.Stats.CON = 30; // +10: d20 + 10 always meets DC 10
+        tough.RunTracker.RoundsInARow = tough.Stats.EffectiveCONScore;
+        Assert(RunRules.TryKeepRunning(tough, out string passLine) && passLine != null && tough.RunTracker.ChecksMade == 1,
+            $"At its limit a runner checks Constitution (DC 10, then +1 per check made) and runs on when it succeeds ({passLine})");
+
+        var undead = Create("ML_RunNoCon");
+        undead.Stats.CON = CharacterStats.NO_SCORE;
+        undead.RunTracker.RoundsInARow = 500;
+        undead.RunTracker.ChecksMade = 40;
+        Assert(!undead.Stats.HasConstitution() && RunRules.TryKeepRunning(undead, out string noLine) && noLine == null,
+            "A creature with no Constitution score never tires: no check however long it runs (MM p.312)");
+
+        var rested = Create("ML_RunTurnStart");
+        rested.RunTracker.RoundsInARow = 5;
+        rested.RunTracker.ChecksMade = 2;
+        rested.RunTracker.RanSinceTurnStart = true;
+        RunRules.OnTurnStart(rested);
+        bool keptAfterRun = rested.RunTracker.RoundsInARow == 5 && rested.RunTracker.ChecksMade == 2 && !rested.RunTracker.RanSinceTurnStart;
+        RunRules.OnTurnStart(rested);
+        Assert(keptAfterRun && rested.RunTracker.RoundsInARow == 0 && rested.RunTracker.ChecksMade == 0,
+            "A turn start keeps the count after a turn with a run and restarts it after a turn without one");
+    }
+
+    /// <summary>FlightRules' private move-flight cache key (TST-006: reflected by name).</summary>
+    private static int FlightBoardKey(GameManager gm, CharacterController actor)
+    {
+        var method = typeof(FlightRules).GetMethod("BoardKey", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+        if (method == null)
+            return int.MinValue;
+        return (int)method.Invoke(null, new object[] { gm, actor, null, false });
+    }
+
+    /// <summary>The runner's Dexterity loss (PHB p.144): the Running condition, which denies the Dexterity bonus to AC,
+    /// unless it has the Run feat (PHB p.99).</summary>
+    private static void TestRunDexterityLoss()
+    {
+        var c = Create("ML_RunDex");
+        RunRules.OnRunStarted(c, GameManager.Instance);
+        Assert(c.HasCondition(CombatConditionType.Running) && c.Stats.DeniedDexToAcByCondition && c.RunTracker.RoundsInARow == 1 && c.RunTracker.RanSinceTurnStart,
+            "A runner without the Run feat is Running: no Dexterity bonus to AC (PHB p.144)");
+
+        var feat = Create("ML_RunDexFeat");
+        feat.Stats.Feats.Add(RunRules.RunFeat);
+        RunRules.OnRunStarted(feat, GameManager.Instance);
+        Assert(!feat.HasCondition(CombatConditionType.Running) && !feat.Stats.DeniedDexToAcByCondition && feat.RunTracker.RoundsInARow == 1,
+            "A runner with the Run feat keeps its Dexterity bonus (PHB p.99)");
     }
 
     /// <summary>
@@ -638,7 +775,8 @@ public static class MovementLegalityTests
     /// inside the methods that make a move call no routine spends a move action of its own (the held charge's touch move
     /// and the harness's typed Move step pass MoveSpend.MoveAction since step 10), and no after-walk spend modifier is
     /// left. A move action spent for something other than movement, outside those methods, is not counted. The frightened
-    /// run pays its full-round action (MoveSpend.None); AiOutOfReach's catalog pick runs the entry's own request.
+    /// run is the catalog's run since combat basics step 13 (GameManager.ExecuteRunMovementForAI, its own full-round action
+    /// in the executor), so no caller-paid move is left; AiOutOfReach's catalog pick runs the entry's own request.
     /// </summary>
     private static void TestMoveSiteClassification()
     {
@@ -652,7 +790,7 @@ public static class MovementLegalityTests
             ("_Core/GameManager.NPCTurns.cs", 3, 0, 0),
             ("Combat/Behaviors/CharmedBehaviorController.cs", 1, 0, 0),
             ("Combat/Behaviors/ConfusedBehaviorController.cs", 1, 0, 0),
-            ("Combat/Behaviors/FrightenedBehaviorController.cs", 1, 1, 0),
+            ("Combat/Behaviors/FrightenedBehaviorController.cs", 1, 0, 0),
             ("Combat/Behaviors/SuggestedBehaviorController.cs", 1, 0, 0),
         };
         string root = Path.Combine(Application.dataPath, "Scripts");

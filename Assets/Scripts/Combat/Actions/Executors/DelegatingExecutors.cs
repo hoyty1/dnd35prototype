@@ -465,19 +465,32 @@ public sealed class OverrunActionExecutor : IActionExecutor
 /// the catalog (AiOutOfReach) the AI's: a move paid before its first step (D3, batch 13 step 10), a withdraw that pays its
 /// own action. <see cref="CanExecute"/> asks only for a destination: the movement legality is the
 /// executor's first step, which logs its refusal as the AI cores always did (CanStart asks it for the legal set).
+/// The run (status New, combat basics step 13, CMB-202) is the same executor with <see cref="MoveKind.Run"/>: its requests
+/// are MoveRequest.ForUiRun and ForAIRun, its own full-round action, the straight line found by the executor.
 /// </summary>
 public sealed class MoveActionExecutor : IActionExecutor
 {
-    private readonly bool _withdraw;
+    private readonly MoveKind _kind;
+    private bool _withdraw => _kind == MoveKind.Withdraw;
+    private bool _run => _kind == MoveKind.Run;
 
-    public MoveActionExecutor(bool withdraw) { _withdraw = withdraw; }
+    public MoveActionExecutor(bool withdraw) { _kind = withdraw ? MoveKind.Withdraw : MoveKind.Move; }
+
+    /// <summary>The executor of <paramref name="kind"/>: <see cref="MoveKind.Move"/>, <see cref="MoveKind.Withdraw"/> or <see cref="MoveKind.Run"/>.</summary>
+    public MoveActionExecutor(MoveKind kind)
+    {
+        _kind = kind == MoveKind.Withdraw || kind == MoveKind.RestrictedWithdraw ? MoveKind.Withdraw : kind == MoveKind.Run ? MoveKind.Run : MoveKind.Move;
+    }
+
+    /// <summary>The movement this executor runs (Move, Withdraw or Run).</summary>
+    public MoveKind Kind => _kind;
 
     public Legality CanStart(CharacterController actor)
     {
         Legality alive = ExecutorUtil.Alive(actor);
         if (!alive.Ok)
             return alive;
-        MoveKind kind = _withdraw ? MovementService.WithdrawKindFor(actor) : MoveKind.Move;
+        MoveKind kind = _withdraw ? MovementService.WithdrawKindFor(actor) : _kind;
         return MovementService.CanStartMovement(actor, kind);
     }
 
@@ -504,6 +517,35 @@ public sealed class MoveActionExecutor : IActionExecutor
         if (gm != null)
             gm.ApplyAiPlannedHeight(request);
         return request;
+    }
+
+    /// <summary>The request the catalog's own AI pick of a run runs (no MoveRequest on the context): MoveRequest.ForAIRun.</summary>
+    internal static MoveRequest DefaultAiRunRequest(CharacterController mover, Vector2Int destination, float secondsPerStep)
+        => MoveRequest.ForAIRun(mover, destination, secondsPerStep);
+
+    /// <summary>
+    /// The request a PC's catalog run with no MoveRequest runs (a Ui context: the harness's Ui Step.Action): the straight
+    /// line the click would find (GameManager.FindRunPath within the run budget), MoveRequest.ForUiRun on it. No line: an
+    /// empty path, so the executor still finds and logs the refusal and nothing is spent.
+    /// </summary>
+    internal static MoveRequest UiRunRequestFor(GameManager gm, CharacterController actor, Vector2Int destination)
+    {
+        var path = new List<Vector2Int>();
+        List<AoOThreatInfo> provoked = null;
+        if (gm != null && actor != null && actor.Stats != null && destination != actor.GridPosition)
+        {
+            int budget = gm.GetRunMoveRangeSquares(actor);
+            AoOPathResult found = budget > 0 ? gm.FindRunPath(actor, destination, budget, out _) : null;
+            if (found != null && found.Path != null && found.Path.Count > 0)
+            {
+                path = new List<Vector2Int>(found.Path);
+                provoked = found.ProvokedAoOs;
+            }
+        }
+        MoveRequest r = MoveRequest.ForUiRun(actor, path, provoked, gm != null ? gm.GetPlayerMoveSecondsPerStepForAI() : 0.08f);
+        if (path.Count == 0)
+            r.Destination = destination;
+        return r;
     }
 
     /// <summary>
@@ -545,7 +587,11 @@ public sealed class MoveActionExecutor : IActionExecutor
 
         // The context's side picks only the rule's builder: a Ui context with no request gets the PC's own request (the
         // PC/NPC parity rule; the harness's Ui Step.Action), never the AI's segment walker.
-        if (req == null)
+        if (req == null && _run)
+            req = ctx.Source == ActorSource.Ui
+                ? UiRunRequestFor(gm, ctx.Actor, ctx.Cell.Value)
+                : DefaultAiRunRequest(ctx.Actor, ctx.Cell.Value, gm.GetPlayerMoveSecondsPerStepForAI());
+        else if (req == null)
             req = ctx.Source == ActorSource.Ui
                 ? UiRequestFor(gm, _withdraw, ctx.Actor, ctx.Cell.Value)
                 : DefaultAiRequest(_withdraw, ctx.Actor, ctx.Cell.Value, gm.GetPlayerMoveSecondsPerStepForAI());
@@ -567,7 +613,7 @@ public sealed class MoveActionExecutor : IActionExecutor
         // No path (a Debug.Log line only, nothing spent, D3): the runner shows a PC's refusal.
         if (!attempt.Started)
         {
-            o.Refuse(Legality.Refused(LegalityBar.Terrain, _withdraw ? "the withdrawal did not start" : "the move did not start"));
+            o.Refuse(Legality.Refused(LegalityBar.Terrain, _withdraw ? "the withdrawal did not start" : _run ? "the run did not start" : "the move did not start"));
             yield break;
         }
         o.Performed = true;

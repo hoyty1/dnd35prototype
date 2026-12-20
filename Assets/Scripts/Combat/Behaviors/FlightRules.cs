@@ -80,12 +80,12 @@ public static class FlightRules
 
     /// <summary>
     /// Whether a move flight is open that ends farther from every living source (<see cref="EndsFartherFromAll"/>): a move,
-    /// double move or withdraw (the cell search of the shared flight, FrightenedBehaviorController.FindBestFleeCell, within
+    /// double move, withdraw or run (the cell search of the shared flight, FrightenedBehaviorController.FindBestFleeCell, within
     /// the movement the shared legality allows now, MovementService.CanStartMovement); for a prone creature, standing up
     /// with its move action and then moving with its standard action (PHB p.141-143). With
     /// <paramref name="includeShortMoves"/>, also a prone creature's crawl when it cannot stand and move (PHB p.143). A
-    /// 5-foot step is never a flight option of its own, and a run is not counted until the Run action exists (CMB-202): a
-    /// PC that can get away only by running is cornered for the menu and keeps the forced flight, which runs. Cached per
+    /// 5-foot step is never a flight option of its own; a run counts (combat basics step 13, CMB-202), so a PC that can get
+    /// away only by running is not cornered and its restricted menu offers Run (a Retreat-role entry). Cached per
     /// creature and board state (the action panel asks on every refresh).
     /// </summary>
     public static bool HasMoveFlight(GameManager gm, CharacterController actor, IList<CharacterController> sources, bool includeShortMoves)
@@ -128,8 +128,12 @@ public static class FlightRules
         if (MovementService.CanStartMovement(actor, MoveKind.Move).Ok
             && FrightenedBehaviorController.FindBestFleeCell(gm, actor, first.GridPosition, withdraw: false, running: false, current, -1, accept) != null)
             return true;
-        return MovementService.CanStartMovement(actor, MovementService.WithdrawKindFor(actor)).Ok
-            && FrightenedBehaviorController.FindBestFleeCell(gm, actor, first.GridPosition, withdraw: true, running: false, current, -1, accept) != null;
+        if (MovementService.CanStartMovement(actor, MovementService.WithdrawKindFor(actor)).Ok
+            && FrightenedBehaviorController.FindBestFleeCell(gm, actor, first.GridPosition, withdraw: true, running: false, current, -1, accept) != null)
+            return true;
+        // The run (combat basics step 13, CMB-202): its straight line within four times speed (RunRules).
+        return MovementService.CanStartMovement(actor, MoveKind.Run).Ok
+            && FrightenedBehaviorController.FindBestFleeCell(gm, actor, first.GridPosition, withdraw: false, running: true, current, -1, accept) != null;
     }
 
     /// <summary>A prone creature's crawl (the crawl entry's shared legality) into an adjacent square farther from every source (PHB p.143).</summary>
@@ -238,7 +242,7 @@ public static class FlightRules
                 return $"{actor.Stats.CharacterName} must flee from {source.Stats.CharacterName}: every move ends farther away ({Why(compulsion)})";
         }
         if (shortMove && HasMoveFlight(GameManager.Instance, actor, compulsion.FlightSources, includeShortMoves: false))
-            return $"{actor.Stats.CharacterName} must flee as best it can: a move, double move or withdraw carries it farther ({Why(compulsion)})";
+            return $"{actor.Stats.CharacterName} must flee as best it can: a move, double move, withdraw or run carries it farther ({Why(compulsion)})";
         return null;
     }
 
@@ -290,8 +294,10 @@ public static class FlightRules
     }
 
     // The move-flight cache: the action panel asks HasMoveFlight on every refresh, and its cell search runs a path search
-    // per cell. The key covers what the answer reads: the actor's square, action economy and posture, and every living
-    // creature's square (the sources' and the blockers').
+    // per cell. The key covers what the answer reads: the actor's square and height, action economy and posture, whether
+    // each move kind's shared legality allows it now (a run refused for the rest after a failed Constitution check, a
+    // blindness, a fatigue or an entanglement; combat basics step 13 review), and every living creature's square (the
+    // sources' and the blockers').
     private static CharacterController _cacheActor;
     private static int _cacheKey;
     private static bool _cacheResult;
@@ -310,6 +316,10 @@ public static class FlightRules
             h = h * 31 + (actor.Stats.IsProne ? 32 : 0);
             h = h * 31 + (includeShortMoves ? 64 : 0);
             h = h * 31 + actor.Stats.MoveRange;
+            h = h * 31 + actor.ElevationFeet;
+            h = h * 31 + (MovementService.CanStartMovement(actor, MoveKind.Move).Ok ? 128 : 0);
+            h = h * 31 + (MovementService.CanStartMovement(actor, MovementService.WithdrawKindFor(actor)).Ok ? 256 : 0);
+            h = h * 31 + (MovementService.CanStartMovement(actor, MoveKind.Run).Ok ? 512 : 0);
             for (int i = 0; sources != null && i < sources.Count; i++)
                 h = h * 31 + (IsLiving(sources[i]) ? sources[i].GridPosition.GetHashCode() + i : -1);
             List<CharacterController> all = gm.GetAllCharactersForAI();

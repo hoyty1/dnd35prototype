@@ -143,6 +143,23 @@ public static class ActionCatalogTests
         MoveRequest uiWithdraw = MoveActionExecutor.UiRequestFor(null, true, null, new Vector2Int(3, 4));
         Assert(uiWithdraw.Quirks == MoveQuirk.None && uiWithdraw.Spend == MoveSpend.ExecutorOwned && uiWithdraw.IsWithdraw,
             "A Ui catalog withdraw with no request runs MoveRequest.ForUi's withdraw (its own action, no quirk bit)", uiWithdraw.Quirks.ToString());
+
+        // The run (combat basics step 13, CMB-202): the same executor with MoveKind.Run, status New, provoking as movement;
+        // its requests pay its own full-round action (ExecutorOwned) and never convert the standard action.
+        ActionDefinition run = ActionCatalog.Get(ActionIds.Run);
+        Assert(run != null && run.Status == ImplStatus.New && run.Executor is MoveActionExecutor runExec && runExec.Kind == MoveKind.Run
+               && run.UiAfter == ActionUiAfter.ShowChoices && run.Cost == ActionCostType.FullRound && run.Provokes == ProvokeRule.ByMovement
+               && (run.IssueIds == null || run.IssueIds.Length == 0),
+            "The run entry is New over MoveActionExecutor(Run): full-round, provokes as movement, the PC's tail, no issue id",
+            run != null ? run.Status + "/" + run.Cost + "/" + run.Provokes : "null");
+        MoveRequest aiRun = MoveActionExecutor.DefaultAiRunRequest(null, new Vector2Int(3, 4), 0.1f);
+        Assert(aiRun.IsRun && aiRun.Spend == MoveSpend.ExecutorOwned && aiRun.Quirks == MoveQuirk.AiSegmentLoop && !aiRun.AllowConvertStandard
+               && aiRun.Destination == new Vector2Int(3, 4) && aiRun.Path == null,
+            "A catalog AI run pays its own full-round action (ExecutorOwned) and walks by the segment walker", aiRun.Spend + "/" + aiRun.Quirks);
+        MoveRequest uiRun = MoveActionExecutor.UiRunRequestFor(null, null, new Vector2Int(3, 4));
+        Assert(uiRun.IsRun && uiRun.Spend == MoveSpend.ExecutorOwned && uiRun.Quirks == MoveQuirk.None && !uiRun.AllowConvertStandard
+               && uiRun.PcRefusalText && uiRun.Path != null && uiRun.Destination == new Vector2Int(3, 4),
+            "A Ui catalog run with no request runs MoveRequest.ForUiRun (its own full-round action, no quirk bit)", uiRun.Spend + "/" + uiRun.Quirks);
     }
 
     /// <summary>
@@ -733,7 +750,7 @@ public static class ActionCatalogTests
         new object[] { ActionIds.Move, ActionCostType.Move, ProvokeRule.ByMovement, ImplStatus.Extracted, "" },
         new object[] { ActionIds.Withdraw, ActionCostType.FullRound, ProvokeRule.ByMovement, ImplStatus.Extracted, "" },
         new object[] { ActionIds.FiveFootStep, ActionCostType.NotAnAction, ProvokeRule.No, ImplStatus.Delegating, "" },
-        new object[] { ActionIds.Run, ActionCostType.FullRound, ProvokeRule.Yes, ImplStatus.Missing, "CMB-202" },
+        new object[] { ActionIds.Run, ActionCostType.FullRound, ProvokeRule.ByMovement, ImplStatus.New, "" },
         new object[] { ActionIds.Crawl, ActionCostType.Move, ProvokeRule.Yes, ImplStatus.Extracted, "" },
         new object[] { ActionIds.StandUp, ActionCostType.Move, ProvokeRule.Yes, ImplStatus.Delegating, "" },
         new object[] { ActionIds.DropProne, ActionCostType.Free, ProvokeRule.No, ImplStatus.Extracted, "" },
@@ -1043,9 +1060,9 @@ public static class ActionCatalogTests
                 baseSpeed: 6, atkRange: 1, baseHitDieHP: 10, raceName: "Human");
 
             var missing = new ActionOutcome();
-            bool drained = Drain(gm.RunAIAction(ActionContext.For(ActionIds.Run, actor, ActorSource.AI), missing));
+            bool drained = Drain(gm.RunAIAction(ActionContext.For(ActionIds.Delay, actor, ActorSource.AI), missing));
             Assert(drained && !missing.Performed && missing.Refusal.Bar == LegalityBar.Other
-                   && missing.Refusal.Reason.Contains("CMB-202") && missing.Spent == ActionCostType.NotAnAction,
+                   && missing.Refusal.Reason.Contains("CMB-029") && missing.Spent == ActionCostType.NotAnAction,
                 "RunAIAction refuses a Missing entry with its issue id, before any executor runs", missing.ToString());
 
             var noActor = new ActionOutcome();

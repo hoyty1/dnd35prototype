@@ -850,6 +850,20 @@ public static class ConditionRules
             MovementMultiplier = 1f
         });
 
+        // A runner without the Run feat loses its Dexterity bonus to AC (PHB p.144; the Run feat keeps it, p.99), from the
+        // run until the start of its next turn (RunRules.OnRunStarted; delegated RAW reading 2026-12-20, combat basics
+        // step 13, CMB-202). Uncanny dodge does not keep it (PHB p.26: only flat-footed and an invisible attacker).
+        Add(new ConditionDefinition
+        {
+            Type = CombatConditionType.Running,
+            DisplayName = "Running",
+            ShortLabel = "RN",
+            Description = "Ran this round: denied DEX bonus to AC until its next turn starts.",
+            StackingRule = ConditionStackingRule.Refresh,
+            DeniesDexToAc = true,
+            MovementMultiplier = 1f
+        });
+
         // Bestow Curse conditions
         Add(new ConditionDefinition
         {

@@ -173,9 +173,10 @@ public sealed class FrightenedBehaviorController
     /// The one flight of a creature that must flee from <paramref name="source"/>, PC or NPC: frightened, panicked
     /// (PHB glossary p.310-311) or turned (PHB p.159, "by the best and fastest means available"; AIService.ExecuteTurnedTurn).
     /// A grappling creature first tries to escape the grapple (the shared AI escape, GameManager.RunGrappleEscapeForFlight;
-    /// PHB p.156: escaping is its only way to flee), then flees with what is left. Otherwise: withdraw (a full-round
-    /// action, the first square does not provoke), else run, else one move action (a standard action converted to a move
-    /// counts, so a creature that stood up still flees). <paramref name="result"/> is Fled when it moved or tried to
+    /// PHB p.156: escaping is its only way to flee), then flees with what is left. Otherwise by the fastest means: a run
+    /// (the catalog's run, four times speed in a straight line, combat basics step 13, AI-044) when it ends strictly farther
+    /// from the source than the best withdraw, else a withdraw (a full-round action, the first square does not provoke),
+    /// else one move action (a standard action converted to a move counts, so a creature that stood up still flees). <paramref name="result"/> is Fled when it moved or tried to
     /// escape, Cornered when it could do neither.
     /// </summary>
     public static IEnumerator Flee(GameManager gameManager, CharacterController actor, CharacterController source, string logSuffix, FlightResult result)
@@ -200,56 +201,57 @@ public sealed class FrightenedBehaviorController
 
         int currentDistance = SquareGridUtils.GetDistance(actor.GridPosition, source.GridPosition);
 
-        // The withdraw it may take (a full-round withdraw, or a Restricted Withdraw at speed when it is limited to a single
-        // action; never blinded or after a 5-foot step): the shared movement legality (PHB p.143-144, GRID-019, GRID-022).
+        // The fastest means (PHB p.159 "best and fastest", p.311 "at top speed", p.310 "as best it can"; combat basics step
+        // 13, AI-044): the farthest cell a withdraw reaches and the farthest a run reaches, through the shared movement
+        // legality (PHB p.143-144, GRID-019, GRID-022; the run never entangled, fatigued, blinded, limited to one action,
+        // resting after its limit or after a 5-foot step). It runs when the run ends strictly farther from the source;
+        // otherwise it withdraws (its first square provokes from no seen foe). Delegated RAW reading 2026-12-20.
+        SquareCell withdrawCell = null, runCell = null;
+        int withdrawDistance = currentDistance, runDistance = currentDistance;
         if (actor.Actions != null && MovementService.CanStartMovement(actor, MovementService.WithdrawKindFor(actor)).Ok)
-        {
-            SquareCell withdrawCell = FindBestFleeCell(gameManager, actor, source.GridPosition, withdraw: true, running: false, currentDistance);
-            if (withdrawCell != null && withdrawCell.Coords != actor.GridPosition)
-            {
-                var withdrawAttempt = new MoveAttempt();
-                yield return gameManager.StartCoroutine(
-                    gameManager.ExecuteWithdrawMovementForAI(actor, withdrawCell.Coords, gameManager.GetPlayerMoveSecondsPerStepForAI(), withdrawAttempt));
-
-                if (withdrawAttempt.Started)
-                {
-                    result.Outcome = FlightOutcome.Fled;
-                    gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("", $"😱 {actorName} flees in terror from {sourceName}.{logSuffix}"));
-                    yield return CombatPacing.Wait(0.35f);
-                    yield break;
-                }
-                if (gameManager.CurrentPhase == GameManager.TurnPhase.CombatOver || !actor.CanTakeTurnActions())
-                    yield break;
-            }
-        }
-
-        // The run (a full-round action; never entangled, fatigued or exhausted, limited to one action, or after a 5-foot
-        // step): the shared movement legality (PHB p.144, p.308-309; batch 12 step 22). Otherwise it flees with a move.
+            withdrawCell = FindBestFleeCellScored(gameManager, actor, source.GridPosition, withdraw: true, running: false, currentDistance, -1, null, out withdrawDistance);
         if (actor.Actions != null && MovementService.CanStartMovement(actor, MoveKind.Run).Ok)
+            runCell = FindBestFleeCellScored(gameManager, actor, source.GridPosition, withdraw: false, running: true, currentDistance, -1, null, out runDistance);
+        if (withdrawCell != null && withdrawCell.Coords == actor.GridPosition)
+            withdrawCell = null;
+        if (runCell != null && (runCell.Coords == actor.GridPosition || (withdrawCell != null && runDistance <= withdrawDistance)))
+            runCell = null;
+
+        if (runCell != null)
         {
-            SquareCell runCell = FindBestFleeCell(gameManager, actor, source.GridPosition, withdraw: false, running: true, currentDistance);
-            if (runCell != null && runCell.Coords != actor.GridPosition)
+            // The run (a full-round action at four times speed in a straight line, paid by the executor; RunRules).
+            var runAttempt = new MoveAttempt();
+            yield return gameManager.StartCoroutine(
+                gameManager.ExecuteRunMovementForAI(actor, runCell.Coords, gameManager.GetPlayerMoveSecondsPerStepForAI(), runAttempt));
+            if (runAttempt.Started)
             {
                 result.Outcome = FlightOutcome.Fled;
-                var runAttempt = new MoveAttempt();
-                yield return gameManager.StartCoroutine(
-                    gameManager.MoveCharacterAlongComputedPathForAI(
-                        MoveRequest.ForAI(actor, runCell.Coords, gameManager.GetPlayerMoveSecondsPerStepForAI(), MoveSpend.None, runAttempt)));
-                // A run that started is spent, even when an attack of opportunity stops it on the way (D3, PHB p.138);
-                // one refused before its first step spends nothing.
-                if (runAttempt.Started)
-                    actor.Actions.UseFullRoundAction();
                 if (gameManager.CurrentPhase == GameManager.TurnPhase.CombatOver || !actor.CanTakeTurnActions())
                     yield break; // dropped by an attack of opportunity on the way (CMB-073)
-
-                if (!runAttempt.Refused)
-                {
-                    gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Warning("🏃", $"{actorName} runs from {sourceName}, provoking attacks of opportunity!{logSuffix}"));
-                    yield return CombatPacing.Wait(0.35f);
-                    yield break;
-                }
-                result.Outcome = FlightOutcome.Cornered; // refused before the first step (no path, or the shared legality): nothing spent, try the move below
+                gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("", $"😱 {actorName} runs from {sourceName} in terror.{logSuffix}"));
+                yield return CombatPacing.Wait(0.35f);
+                yield break;
             }
+            if (gameManager.CurrentPhase == GameManager.TurnPhase.CombatOver || !actor.CanTakeTurnActions())
+                yield break;
+            // Refused before its first step (the line, the Constitution limit): nothing spent; withdraw or move below.
+        }
+
+        if (withdrawCell != null)
+        {
+            var withdrawAttempt = new MoveAttempt();
+            yield return gameManager.StartCoroutine(
+                gameManager.ExecuteWithdrawMovementForAI(actor, withdrawCell.Coords, gameManager.GetPlayerMoveSecondsPerStepForAI(), withdrawAttempt));
+
+            if (withdrawAttempt.Started)
+            {
+                result.Outcome = FlightOutcome.Fled;
+                gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("", $"😱 {actorName} flees in terror from {sourceName}.{logSuffix}"));
+                yield return CombatPacing.Wait(0.35f);
+                yield break;
+            }
+            if (gameManager.CurrentPhase == GameManager.TurnPhase.CombatOver || !actor.CanTakeTurnActions())
+                yield break;
         }
 
         if (HasAnyMoveAction(actor) && !actor.Stats.MovementBlockedByCondition)
@@ -298,18 +300,36 @@ public sealed class FrightenedBehaviorController
         int currentDistance,
         int rangeOverride = -1,
         System.Func<Vector2Int, bool> accept = null)
+        => FindBestFleeCellScored(gameManager, actor, sourcePos, withdraw, running, currentDistance, rangeOverride, accept, out _);
+
+    /// <summary>
+    /// <see cref="FindBestFleeCell"/>, with the best cell's distance from <paramref name="sourcePos"/> in
+    /// <paramref name="bestDistance"/> (<paramref name="currentDistance"/> when none). With <paramref name="running"/> the
+    /// cells are those a run reaches (combat basics step 13): the run budget (RunRules.BudgetSquares; or
+    /// <paramref name="rangeOverride"/>) and the run's straight line (GameManager.FindRunPath, R5).
+    /// </summary>
+    internal static SquareCell FindBestFleeCellScored(
+        GameManager gameManager,
+        CharacterController actor,
+        Vector2Int sourcePos,
+        bool withdraw,
+        bool running,
+        int currentDistance,
+        int rangeOverride,
+        System.Func<Vector2Int, bool> accept,
+        out int bestDistance)
     {
+        bestDistance = currentDistance;
         if (gameManager == null || gameManager.Grid == null || actor == null || actor.Stats == null)
             return null;
 
-        int moveRange = rangeOverride >= 0 ? rangeOverride : gameManager.GetCurrentMoveRangeSquares(actor);
+        int moveRange = rangeOverride >= 0 ? rangeOverride : (running ? gameManager.GetRunMoveRangeSquares(actor) : gameManager.GetCurrentMoveRangeSquares(actor));
         int maxRange = withdraw
             ? Mathf.Max(0, gameManager.GetWithdrawMoveRangeSquares(actor)) // speed for a Restricted Withdraw (PHB p.144)
             : Mathf.Max(0, moveRange);
 
         List<SquareCell> candidates = gameManager.Grid.GetCellsInRange(actor.GridPosition, maxRange);
         SquareCell best = null;
-        int bestDistance = currentDistance;
         int bestProvokes = int.MaxValue;
 
         for (int i = 0; i < candidates.Count; i++)
@@ -327,14 +347,16 @@ public sealed class FrightenedBehaviorController
             if (!gameManager.Grid.CanPlaceCreature(cell.Coords, actor.GetVisualSquaresOccupied(), actor))
                 continue;
 
-            AoOPathResult pathResult = gameManager.FindPath(
-                actor,
-                cell.Coords,
-                avoidThreats: false,
-                maxRangeOverride: maxRange,
-                allowThroughAllies: true,
-                allowThroughEnemies: false,
-                suppressFirstSquareAoO: withdraw);
+            AoOPathResult pathResult = running
+                ? gameManager.FindRunPath(actor, cell.Coords, maxRange, out _)
+                : gameManager.FindPath(
+                    actor,
+                    cell.Coords,
+                    avoidThreats: false,
+                    maxRangeOverride: maxRange,
+                    allowThroughAllies: true,
+                    allowThroughEnemies: false,
+                    suppressFirstSquareAoO: withdraw);
 
             if (pathResult == null || pathResult.Path == null || pathResult.Path.Count == 0)
                 continue;

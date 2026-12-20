@@ -16,7 +16,7 @@ namespace Tests.Scenarios
         AnswerAoO, Pass, EndTurn, Assert, Wait, NaturalAttack, AnswerImprovedGrab, AnswerCleave, Flurry, Smite, LayOnHands,
         WildShape, RevertWildShape, BardicMusic, BardicConcentrate, BardicSuggestion, BardicStop,
         UseItem, CastHeld, DeliverHeld, MaintainConcentration, Convert, DualWield, Overrun, TotalDefense, Action,
-        AidAnother, WakeAlly, AttackWall, TurnUndead, Rage, FightDefensively, MonsterAbility, GazeStance, FirstAid
+        AidAnother, WakeAlly, AttackWall, TurnUndead, Rage, FightDefensively, MonsterAbility, GazeStance, FirstAid, Run
     }
 
     /// <summary>An answer to the PC's AoO confirmation (the panel's three buttons).</summary>
@@ -103,6 +103,14 @@ namespace Tests.Scenarios
         public static Step Fly(int x, int y, int feet) => new Step(StepKind.Move) { Cell = new Vector2Int(x, y), ElevationFeet = feet };
         /// <summary>Withdraw (full-round double move; vacating the starting space provokes no AoO from the visible creatures threatening it, PHB p.143, GRID-021).</summary>
         public static Step Withdraw(int x, int y) => new Step(StepKind.Withdraw) { Cell = new Vector2Int(x, y) };
+
+        /// <summary>
+        /// Run to (<paramref name="x"/>, <paramref name="y"/>) in a straight line (a full-round action, four times speed; PHB
+        /// p.144; combat basics step 13, CMB-202). Scripted: the catalog's run entry (GameManager.ExecuteRunMovementForAI).
+        /// Ui: the Run button, then a click on the square. The attack-of-opportunity prompt it may open is answered by a
+        /// following AnswerAoO step.
+        /// </summary>
+        public static Step Run(int x, int y) => new Step(StepKind.Run) { Cell = new Vector2Int(x, y) };
         public static Step FiveFootStep(int x, int y) => new Step(StepKind.FiveFootStep) { Cell = new Vector2Int(x, y) };
         public static Step StandUp() => new Step(StepKind.StandUp);
         /// <summary>Crawl 5 ft while prone. Scripted: the catalog's crawl entry through RunAIAction. Ui: the Crawl button, then the square (batch 13 step 12).</summary>
@@ -494,6 +502,7 @@ namespace Tests.Scenarios
             {
                 case StepKind.Move:
                 case StepKind.Withdraw:
+                case StepKind.Run:
                 case StepKind.FiveFootStep:
                 case StepKind.Crawl:
                     if (ElevationFeet.HasValue)
@@ -591,7 +600,7 @@ namespace Tests.Scenarios
                 return Describe() + ": no opponent";
             if (needsTarget && (string.IsNullOrEmpty(Target) || def.Find(Target) == null))
                 return Describe() + ": target '" + Target + "' is not an actor";
-            bool hasCell = Kind == StepKind.Move || Kind == StepKind.Withdraw || Kind == StepKind.FiveFootStep || Kind == StepKind.Crawl || HasCell;
+            bool hasCell = Kind == StepKind.Move || Kind == StepKind.Withdraw || Kind == StepKind.Run || Kind == StepKind.FiveFootStep || Kind == StepKind.Crawl || HasCell;
             if (hasCell && (Cell.x < 0 || Cell.y < 0 || Cell.x >= ScenarioLimits.GridWidth || Cell.y >= ScenarioLimits.GridHeight))
                 return Describe() + ": square off the grid";
             if (Kind == StepKind.GrappleAction && Array.IndexOf(GrappleKinds, GrappleKind) < 0)
@@ -834,7 +843,7 @@ namespace Tests.Scenarios
 
                 // A grappling creature's turn belongs to the grapple rules (AIService.RunGrappleTurnForAI), which the
                 // AI executors below bypass: refuse movement and ordinary attacks instead of breaking those rules.
-                if (a.IsGrappling() && (s.Kind == StepKind.Move || s.Kind == StepKind.Withdraw || s.Kind == StepKind.FiveFootStep
+                if (a.IsGrappling() && (s.Kind == StepKind.Move || s.Kind == StepKind.Withdraw || s.Kind == StepKind.Run || s.Kind == StepKind.FiveFootStep
                     || s.Kind == StepKind.Attack || s.Kind == StepKind.AttackAgain || s.Kind == StepKind.FullAttack || s.Kind == StepKind.Flurry
                     || s.Kind == StepKind.Smite || s.Kind == StepKind.Charge || s.Kind == StepKind.Overrun
                     || (s.Kind == StepKind.Action && BypassesGrappleRules(s.ActionId))))
@@ -883,6 +892,17 @@ namespace Tests.Scenarios
                         yield return gm.ExecuteWithdrawMovementForAI(a, s.Cell, gm.GetPlayerMoveSecondsPerStepForAI(), withdrawAttempt);
                         if (withdrawAttempt.Refused) { ok = false; note = withdrawAttempt.Reason; }
                         else if (!withdrawAttempt.Started) { ok = false; note = "no path"; }
+                        break;
+                    }
+
+                    case StepKind.Run:
+                    {
+                        // The catalog's run entry (combat basics step 13): the shared run legality, the straight line, the
+                        // Constitution limit and the full-round action, all in the executor (PHB p.144).
+                        var runAttempt = new MoveAttempt();
+                        yield return gm.ExecuteRunMovementForAI(a, s.Cell, gm.GetPlayerMoveSecondsPerStepForAI(), runAttempt);
+                        if (runAttempt.Refused) { ok = false; note = runAttempt.Reason; }
+                        else if (!runAttempt.Started) { ok = false; note = "no path"; }
                         break;
                     }
 
@@ -1233,7 +1253,7 @@ namespace Tests.Scenarios
         /// as the matching typed steps are.
         /// </summary>
         private static bool BypassesGrappleRules(string actionId)
-            => actionId == ActionIds.Move || actionId == ActionIds.Withdraw || actionId == ActionIds.FiveFootStep
+            => actionId == ActionIds.Move || actionId == ActionIds.Withdraw || actionId == ActionIds.Run || actionId == ActionIds.FiveFootStep
                || actionId == ActionIds.Attack || actionId == ActionIds.FullAttack || actionId == ActionIds.FlurryOfBlows
                || actionId == ActionIds.Smite || actionId == ActionIds.Charge || actionId == ActionIds.BullRushCharge
                || actionId == ActionIds.Overrun;
@@ -1649,6 +1669,10 @@ namespace Tests.Scenarios
                     break;
                 case StepKind.Withdraw:
                     gm.OnWithdrawButtonPressed();
+                    ClickIf(gm, GameManager.PlayerSubPhase.Moving, s.Cell);
+                    break;
+                case StepKind.Run:
+                    gm.OnRunButtonPressed();
                     ClickIf(gm, GameManager.PlayerSubPhase.Moving, s.Cell);
                     break;
                 case StepKind.FiveFootStep:
