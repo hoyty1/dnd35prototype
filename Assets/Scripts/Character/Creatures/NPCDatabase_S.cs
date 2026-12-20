@@ -65,7 +65,7 @@ public static partial class NPCDatabase
             IsMindless = false,
             DamageImmunities = new List<DamageType>(),
             CreatureTags = new List<string> { "Undead", "Incorporeal", "MM35" },
-            Feats = new List<string> { "Dodge" },
+            Feats = new List<string> { "Dodge", "Alertness" }, // MM skill feats added (CHR-067, combat basics step 10c)
             SpecialAbilities = new List<string> { "Incorporeal", "Str drain (1d6)", "Darkvision 60 ft.", "Undead traits", "+2 turn resistance", "Fly 40 ft. (good)" },
             AIProfileArchetype = NPCAIProfileArchetype.UndeadIncorporeal,
             SpriteColor = new Color(0.3f, 0.3f, 0.35f, 0.6f),
@@ -114,7 +114,8 @@ public static partial class NPCDatabase
             ImprovedGrabMaxTargetSize = SizeCategory.Colossal, // MM p.237: Attach, modelled as Improved Grab, has no size limit
             ImprovedGrabTriggerAttackName = "Touch",
             CreatureTags = new List<string> { "Magical Beast", "Darkvision60", "MM35" },
-            Feats = new List<string> { "Weapon Finesse" },
+            Feats = new List<string> { "Weapon Finesse", "Alertness" }, // MM skill feats added (CHR-067, combat basics step 10c)
+            BonusFeats = new List<string> { "Weapon Finesse" }, // MM p.237: Weapon Finesse is a racial bonus feat (B)
             SpecialAbilities = new List<string> { "Attach (improved grab)", "Blood drain (1d4 Con/round)", "Darkvision 60 ft.", "Low-light vision", "Fly 40 ft. (average)" },
             AIProfileArchetype = NPCAIProfileArchetype.Animal,
             SpriteColor = new Color(0.55f, 0.25f, 0.25f, 1f),
@@ -736,7 +737,7 @@ public static partial class NPCDatabase
             {
                 "Damage reduction 5/cold iron",
                 "Low-light vision",
-                "Skills: Bluff +9, Hide +13, Knowledge (nature) +9, Listen +11, Move Silently +13, Perform +9, Spot +11",
+                "Skills: Bluff +9, Knowledge (nature) +9, Perform +9",
                 "No pipes (summoned version)"
             },
             AIProfileArchetype = NPCAIProfileArchetype.Humanoid,

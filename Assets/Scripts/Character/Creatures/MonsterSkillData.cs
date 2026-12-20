@@ -4,8 +4,9 @@ using UnityEngine;
 
 /// <summary>
 /// The Listen, Spot, Hide and Move Silently ranks of the in-scope creatures, read from their MM entries (CHR-067, combat
-/// basics step 10b: creatures A-L by id; M-Z, the true dragons and the summons' templates follow in step 10c; the other
-/// MM skills in batch 19). Owner answer Q1 (2026-12-02): the creatures get their MM skills; never cut or shrink this data.
+/// basics step 10b: creatures A-L by id; step 10c: M-Z, the true dragons of <see cref="DragonData"/> and the summon list
+/// creatures; the celestial and fiendish templates change no skills, MM p.31, p.108; the other MM skills in batch 19).
+/// Owner answer Q1 (2026-12-02): the creatures get their MM skills; never cut or shrink this data.
 /// <list type="bullet">
 /// <item>Ranks, never totals: ranks = the MM total minus the ability modifier, the size modifier (Hide), the racial and
 /// feat bonuses (Alertness, Stealthy, Skill Focus) and the armor check penalty of the entry's armor, all by the entry's own
@@ -20,11 +21,12 @@ using UnityEngine;
 /// (the entries below), a DMG encounter table NPC row and a DMG table human class entry (human_monk_3/5/7) the sample of
 /// its class, scaled to its level (<see cref="DmgNpcSampleRanks"/>; delegated RAW readings 2026-12-19,
 /// RULES_COVERAGE 4.1).</item>
-/// <item>The in-scope A-L creatures without a line here print none of the four skills: black pudding, flesh golem,
+/// <item>The in-scope creatures without a line here print none of the four skills: black pudding, flesh golem,
 /// gelatinous cube, the giant bombardier, fire and stag beetles, the giant worker ant, gray ooze and lemure (mindless or
 /// "Skills: --"), the lizardfolk (Balance, Jump and Swim only, MM p.169) and the human paladins 3, 5 and 7 (the DMG p.118
-/// paladin sample takes Concentration, Heal and Ride only). MmSkillTotalsTests checks that every A-L id of the DMG tables
-/// and the summon lists is here or in that list.</item>
+/// paladin sample takes Concentration, Heal and Ride only); the in-scope M-Z ones are the ochre jelly, shrieker and violet
+/// fungus (mindless, MM p.112, p.202). MmSkillTotalsTests checks that every id of the DMG tables and the summon lists,
+/// and every dragon, is here or in that list.</item>
 /// </list>
 /// The text is a summary of the books' numbers; the books' wording is not copied.
 /// </summary>
@@ -156,7 +158,7 @@ public static class MonsterSkillData
         Build();
     }
 
-    // Ranks by MM entry (A-L). A templated summon (celestial lion, fiendish dire rat) keeps its base animal's ranks
+    // Ranks by MM entry (A-L; M-Z in BuildMToZ, the dragons in BuildDragons). A templated summon (celestial lion, fiendish dire rat) keeps its base animal's ranks
     // (MM p.31, p.108: the templates change no skills); the MM sample blocks are read directly.
     private static void Build()
     {
@@ -384,5 +386,248 @@ public static class MonsterSkillData
         Add("locust_swarm", "MM p.239", listen: 0, spot: 0)
             .Racial("Listen", 4)
             .Racial("Spot", 4);
+
+        // Registered A-L entries outside the DMG tables and summon lists whose definitions carried a skill line as text
+        // (step 10c moved the line into data; goblin_warrior is the goblin's MM p.133 block under another id).
+        Add("dire_lion", "MM p.63", hide: 0, listen: 4, moveSilently: 0, spot: 4) // the MM Move Silently +5 is one below its own terms at 0 ranks (+2 Dex, +4 racial), so 0 ranks
+            .Racial("Hide", 4)
+            .Racial("Move Silently", 4)
+            .When("Hide", 4, BonusType.Racial, SkillBonusConditions.TallGrassOrUndergrowth, 63);
+        Add("dire_tiger", "MM p.65", hide: 3, listen: 3, moveSilently: 3, spot: 4)
+            .Racial("Hide", 4)
+            .Racial("Move Silently", 4)
+            .When("Hide", 4, BonusType.Racial, SkillBonusConditions.TallGrassOrUndergrowth, 65);
+        Add("goblin_warrior", "MM p.133", hide: 1, listen: 1, moveSilently: 1, spot: 1)
+            .Racial("Move Silently", 4);
+        Add("leopard", "MM p.274", hide: 0, listen: 3, moveSilently: 0, spot: 3)
+            .Racial("Hide", 4)
+            .Racial("Move Silently", 4)
+            .When("Hide", 4, BonusType.Racial, SkillBonusConditions.TallGrassOrUndergrowth, 274);
+
+        BuildMToZ();
+        BuildDragons();
     }
+
+    // Ranks by MM entry (M-Z; combat basics step 10c). Same method as Build: ranks = printed total minus the entry's own
+    // terms. The elementals, the monstrous vermin and the animals take their MM blocks; the vipers share MM p.280.
+    private static void BuildMToZ()
+    {
+        Add("magma_mephit", "MM p.183", hide: 6, listen: 6, moveSilently: 6, spot: 6);
+        Add("manticore", "MM p.179", listen: 4, spot: 4)
+            .Racial("Spot", 4);
+        Add("medium_air_elemental", "MM p.96", listen: 3, spot: 4);
+        Add("medium_earth_elemental", "MM p.97", listen: 4, spot: 3);
+        Add("medium_fire_elemental", "MM p.99", listen: 3, spot: 4);
+        Add("medium_water_elemental", "MM p.100", listen: 3, spot: 4);
+        Add("medusa", "MM p.180", moveSilently: 6, spot: 7);
+        Add("mimic", "MM p.186", listen: 5, spot: 5);
+        Add("mind_flayer", "MM p.187", hide: 8, listen: 8, moveSilently: 8, spot: 8);
+        Add("minor_xorn", "MM p.261", hide: 6, listen: 6, moveSilently: 3, spot: 4)
+            .Racial("Spot", 4); // all-around vision +4 Spot (MM p.260)
+        Add("minotaur", "MM p.188", listen: 3, spot: 3)
+            .Racial("Listen", 4)
+            .Racial("Spot", 4);
+        Add("mohrg", "MM p.189", hide: 17, listen: 9, moveSilently: 17, spot: 13);
+        Add("monkey", "MM p.276", hide: 0, listen: 2, spot: 2);
+        // The MM Hide +0 and Spot +0 of the vermin blocks: each prints its Hide and Spot with no ranks.
+        Add("monstrous_centipede_large", "MM p.286", hide: 0, spot: 0)
+            .Racial("Hide", 8)
+            .Racial("Spot", 4);
+        Add("monstrous_centipede_medium", "MM p.286", hide: 0, spot: 0)
+            .Racial("Hide", 8)
+            .Racial("Spot", 4);
+        Add("monstrous_scorpion_large", "MM p.287", hide: 0, spot: 0)
+            .Racial("Hide", 4)
+            .Racial("Spot", 4);
+        Add("monstrous_scorpion_small", "MM p.287", hide: 0, spot: 0)
+            .Racial("Hide", 4)
+            .Racial("Spot", 4);
+        // Monstrous spiders (MM p.289): the hunting kind has +8 on Spot, the web-spinning kind +8 on Hide and Move Silently
+        // while using its webs; the printed totals carry neither (asterisks). The game's spiders are web-spinners.
+        AddMonstrousSpider("monstrous_spider_large", 289);
+        AddMonstrousSpider("monstrous_spider_medium", 288);
+        AddMonstrousSpider("monstrous_spider_small", 288);
+        Add("mummy", "MM p.190", hide: 7, listen: 4, moveSilently: 7, spot: 4);
+        Add("noble_djinni", "MM p.115", listen: 13, moveSilently: 13, spot: 13);
+        Add("octopus", "MM p.276", hide: 0, listen: 1, spot: 4)
+            .Racial("Hide", 4);
+        Add("ogre", "MM p.199", listen: 2, spot: 2);
+        Add("ogre_mage", "MM p.200", listen: 8, spot: 8);
+        Add("ooze_mephit", "MM p.183", hide: 6, listen: 6, moveSilently: 6, spot: 6);
+        Add("otyugh", "MM p.204", hide: 3, listen: 3, spot: 3)
+            .When("Hide", 8, BonusType.Racial, SkillBonusConditions.InLair, 205);
+        Add("owl", "MM p.277", listen: 4, moveSilently: 0, spot: 4)
+            .Racial("Listen", 8)
+            .Racial("Move Silently", 14)
+            .When("Spot", 8, BonusType.Racial, SkillBonusConditions.ShadowyIllumination, 277);
+        Add("owlbear", "MM p.206", listen: 5, spot: 5);
+        Add("phantom_fungus", "MM p.207", listen: 2, moveSilently: 1, spot: 2)
+            .Racial("Move Silently", 5);
+        Add("phase_spider", "MM p.207", moveSilently: 8, spot: 3);
+        Add("phasm", "MM p.208", listen: 8, spot: 8);
+        Add("quasit", "MM p.46", hide: 6, listen: 6, moveSilently: 6, spot: 5);
+        Add("rat_swarm", "MM p.239", hide: 0, listen: 3, moveSilently: 0, spot: 4)
+            .Racial("Hide", 4)
+            .Racial("Move Silently", 4);
+        Add("raven", "MM p.278", listen: 1, spot: 3);
+        Add("red_slaad", "MM p.228", hide: 10, listen: 10, moveSilently: 10, spot: 10);
+        Add("riding_dog", "MM p.272", listen: 2, spot: 2);
+        Add("rust_monster", "MM p.216", listen: 4, spot: 4);
+        Add("salt_mephit", "MM p.184", hide: 6, listen: 6, moveSilently: 6, spot: 6);
+        Add("satyr", "MM p.219", hide: 8, listen: 8, moveSilently: 8, spot: 8)
+            .Racial("Hide", 4)
+            .Racial("Listen", 4)
+            .Racial("Move Silently", 4)
+            .Racial("Spot", 4);
+        Add("shadow", "MM p.221", hide: 6, listen: 2, spot: 2)
+            .Racial("Listen", 2)
+            .Racial("Spot", 2)
+            .When("Hide", 4, BonusType.Racial, SkillBonusConditions.ShadowyIllumination, 222)
+            .When("Hide", -4, BonusType.Untyped, SkillBonusConditions.BrightLight, 222);
+        Add("shadow_mastiff", "MM p.222", hide: 7, listen: 7, moveSilently: 7, spot: 7);
+        Add("shocker_lizard", "MM p.224", hide: 1, listen: 1, spot: 1) // the block runs onto p.225
+            .Racial("Hide", 4)
+            .Racial("Listen", 2)
+            .Racial("Spot", 2);
+        Add("skum", "MM p.228", hide: 5, listen: 5, moveSilently: 5, spot: 5)
+            .When("Hide", 4, BonusType.Racial, SkillBonusConditions.InWater, 228)
+            .When("Listen", 4, BonusType.Racial, SkillBonusConditions.InWater, 228)
+            .When("Spot", 4, BonusType.Racial, SkillBonusConditions.InWater, 228);
+        Add("small_air_elemental", "MM p.96", listen: 2, spot: 3);
+        Add("small_earth_elemental", "MM p.97", listen: 3, spot: 2);
+        Add("small_fire_elemental", "MM p.99", listen: 2, spot: 3);
+        Add("small_viper", "MM p.280", hide: 0, listen: 2, spot: 2)
+            .Racial("Hide", 4)
+            .Racial("Listen", 4)
+            .Racial("Spot", 4); // snakes (MM p.279)
+        Add("small_water_elemental", "MM p.100", listen: 2, spot: 3);
+        Add("spectre", "MM p.232", hide: 10, listen: 10, spot: 10);
+        Add("spider_swarm", "MM p.240", hide: 0, spot: 0) // the MM Hide +15 is four below its own terms at 0 ranks (+3 Dex, +12 Diminutive, +4 racial), so 0 ranks
+            .Racial("Hide", 4)
+            .Racial("Spot", 4);
+        Add("steam_mephit", "MM p.184", hide: 6, listen: 6, moveSilently: 6, spot: 6);
+        Add("stirge", "MM p.236", hide: 2, listen: 1, spot: 1);
+        Add("stone_giant", "MM p.124", hide: 11, spot: 11)
+            .When("Hide", 8, BonusType.Racial, SkillBonusConditions.RockyArea, 124);
+        Add("succubus", "MM p.47", hide: 9, listen: 9, moveSilently: 9, spot: 9)
+            .Racial("Listen", 8)
+            .Racial("Spot", 8);
+        // The svirfneblin's +2 Hide and the gnome's +2 Listen come from its race (RaceName "Svirfneblin").
+        Add("svirfneblin", "MM p.132", hide: 2, listen: 0, spot: 2)
+            .When("Hide", 2, BonusType.Racial, SkillBonusConditions.Underground, 132);
+        Add("thoqqua", "MM p.242", listen: 2, moveSilently: 2);
+        Add("tiger", "MM p.281", hide: 1, listen: 0, moveSilently: 3, spot: 0)
+            .Racial("Hide", 4)
+            .Racial("Move Silently", 4)
+            .When("Hide", 4, BonusType.Racial, SkillBonusConditions.TallGrassOrUndergrowth, 282);
+        Add("troglodyte", "MM p.246", hide: 2, listen: 3)
+            .Racial("Hide", 4)
+            .When("Hide", 4, BonusType.Racial, SkillBonusConditions.RockyOrUnderground, 247);
+        Add("troll", "MM p.247", listen: 4, spot: 5);
+        Add("umber_hulk", "MM p.249", listen: 11);
+        Add("unicorn", "MM p.250", listen: 4, moveSilently: 2, spot: 4)
+            .Racial("Move Silently", 4);
+        Add("vampire_spawn", "MM p.253", hide: 4, listen: 4, moveSilently: 4, spot: 4)
+            .Racial("Hide", 4)
+            .Racial("Listen", 4)
+            .Racial("Move Silently", 4)
+            .Racial("Spot", 4);
+        Add("vargouille", "MM p.254", hide: 4, listen: 4, moveSilently: 4, spot: 4);
+        Add("viper_huge", "MM p.280", hide: 5, listen: 2, spot: 2)
+            .Racial("Hide", 4)
+            .Racial("Listen", 4)
+            .Racial("Spot", 4);
+        Add("viper_large", "MM p.280", hide: 5, listen: 0, spot: 1)
+            .Racial("Hide", 4)
+            .Racial("Listen", 4)
+            .Racial("Spot", 4);
+        Add("viper_medium", "MM p.280", hide: 5, listen: 0, spot: 0)
+            .Racial("Hide", 4)
+            .Racial("Listen", 4)
+            .Racial("Spot", 4);
+        Add("viper_small", "MM p.280", hide: 0, listen: 2, spot: 2)
+            .Racial("Hide", 4)
+            .Racial("Listen", 4)
+            .Racial("Spot", 4);
+        Add("water_mephit", "MM p.185", hide: 6, listen: 6, moveSilently: 6, spot: 6);
+        // The MM p.283 wolf is stored as wolf_pack_hunter (fiendish_wolf is cloned from it after Register); "wolf" is its
+        // summon alias, which also inherits the ranks through Clone.
+        Add("wolf", "MM p.283", hide: 0, listen: 2, moveSilently: 1, spot: 2);
+        Add("wolf_pack_hunter", "MM p.283", hide: 0, listen: 2, moveSilently: 1, spot: 2);
+        Add("wolverine", "MM p.283", listen: 3, spot: 3);
+        Add("worg", "MM p.256", hide: 0, listen: 1, moveSilently: 3, spot: 1)
+            .Racial("Hide", 2)
+            .Racial("Listen", 1)
+            .Racial("Move Silently", 1)
+            .Racial("Spot", 1);
+        Add("wraith", "MM p.258", hide: 8, listen: 8, spot: 8);
+        Add("xill", "MM p.259", listen: 8, moveSilently: 8, spot: 8);
+        // The MM Listen +11 and Spot +11 need 9 ranks, above the 3-HD maximum of 6 (HD + 3, PHB p.62, MM p.291): capped as
+        // the DMG cleric sample's Listen (delegated RAW reading 2026-12-19, RULES_COVERAGE 4.1).
+        Add("yeth_hound", "MM p.260", listen: 6, spot: 6);
+        Add("yuan_ti_halfblood", "MM p.264", hide: 10, listen: 10, spot: 10)
+            .When("Hide", 10, BonusType.Circumstance, SkillBonusConditions.ChameleonPower, 264);
+        Add("yuan_ti_pureblood", "MM p.263", hide: 3, listen: 2, spot: 2);
+    }
+
+    private static void AddMonstrousSpider(string id, int page)
+    {
+        Add(id, "MM p." + page, hide: 0, spot: 0)
+            .Racial("Hide", 4)
+            .Racial("Spot", 4)
+            // MM p.289: hunters and web-spinners are two kinds of spider; the game builds only web-spinners (each has a
+            // Web ability, RegisterMonstrousSpiderVariant), so the web-spinner's bonus is here and the hunter's +8 Spot is not.
+            .When("Hide", 8, BonusType.Racial, SkillBonusConditions.UsingOwnWebs, 289)
+            .When("Move Silently", 8, BonusType.Racial, SkillBonusConditions.UsingOwnWebs, 289);
+    }
+
+    /// <summary>
+    /// The true dragons of <see cref="DragonData"/> (wyrmling to adult, every colour). MM p.69: a dragon buys Listen,
+    /// Search and Spot at the maximum ranks (HD + 3) and spends the rest on Concentration, Diplomacy, Escape Artist,
+    /// Intimidate, Knowledge, Sense Motive and Use Magic Device. Delegated RAW reading 2026-12-19 (RULES_COVERAGE 4.1):
+    /// a dragon without an MM sample block takes Listen and Spot at HD + 3 of its own Hit Dice and no Hide or Move Silently
+    /// ranks (the rule names neither); the eight ages with an MM sample block take the block's ranks (<see cref="DragonSamples"/>).
+    /// </summary>
+    private static void BuildDragons()
+    {
+        foreach (DragonType type in DragonData.AllTypes())
+        {
+            DragonTypeTemplate template = DragonData.GetTemplate(type);
+            if (template?.AgeStats == null)
+                continue;
+            foreach (DragonAgeCategory age in DragonData.AllAges())
+            {
+                if (!template.AgeStats.TryGetValue(age, out DragonAgeStats stats) || stats == null)
+                    continue;
+                string id = DragonData.GetNPCId(type, age);
+                if (DragonSamples.TryGetValue(id, out (string page, int? hide, int? listen, int? moveSilently, int? spot) s))
+                {
+                    Add(id, s.page, s.hide, s.listen, s.moveSilently, s.spot);
+                    continue;
+                }
+                int max = Mathf.Max(1, stats.HitDice) + 3;
+                Add(id, "MM p.69", listen: max, spot: max);
+            }
+        }
+    }
+
+    /// <summary>
+    /// The MM dragon sample blocks of the ages built (MM p.72-87; the blue's mature adult and the red's very old are past
+    /// adult), as ranks by the block's own terms: the young adult black (Large, Wis 13), the adult green (Huge, Wis 17,
+    /// Alertness), the young white (Wis 11), the brass wyrmling (Tiny, Wis 11; its Hide +7 is one below its own terms at 0
+    /// ranks, so 0), the juvenile bronze (Large, Wis 19), the young copper (Wis 15), the adult gold (Huge, Wis 21,
+    /// Alertness, Stealthy; the definition's own feats lack Stealthy, CRE-335) and the young adult silver (Large, Wis 19).
+    /// </summary>
+    public static readonly Dictionary<string, (string page, int? hide, int? listen, int? moveSilently, int? spot)> DragonSamples =
+        new Dictionary<string, (string, int?, int?, int?, int?)>(StringComparer.Ordinal)
+    {
+        { "dragon_black_young_adult", ("MM p.72", 12, 16, 16, 16) },
+        { "dragon_green_adult", ("MM p.75", 8, 20, 20, 20) },
+        { "dragon_white_young", ("MM p.78", null, 12, null, 12) },
+        { "dragon_brass_wyrmling", ("MM p.80", 0, 6, null, 6) },
+        { "dragon_bronze_juvenile", ("MM p.82", 9, 17, null, 17) },
+        { "dragon_copper_young", ("MM p.83", null, 11, null, 11) },
+        { "dragon_gold_adult", ("MM p.85", 5, 23, 5, 23) },
+        { "dragon_silver_young_adult", ("MM p.87", 0, 20, null, 20) },
+    };
 }

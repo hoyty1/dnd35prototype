@@ -36,6 +36,7 @@ public static partial class NPCDatabase
             BaseSpeed = 3, // 15 ft
             BaseHitDieHP = 18,
             CreatureTags = new List<string> { "Animal", "Swarm", "MM35" },
+            Feats = new List<string> { "Alertness" }, // MM skill feats added (CHR-067, combat basics step 10c)
             HasScent = true,
             IsSwarm = true,
             CanMakeAttacksOfOpportunity = false,
@@ -95,7 +96,7 @@ public static partial class NPCDatabase
             BaseHitDieHP = 1,
             CreatureTags = new List<string> { "Animal", "MM35" },
             Feats = new List<string> { "Alertness", "Weapon Finesse" }, // MM p.278: Alertness, Weapon Finesse (bonus)
-            SpecialAbilities = new List<string> { "Low-light vision", "Fly 40 ft (average)", "Skills: Listen +5, Spot +7" },
+            SpecialAbilities = new List<string> { "Low-light vision", "Fly 40 ft (average)" },
             AIProfileArchetype = NPCAIProfileArchetype.Animal,
             SpriteColor = new Color(0.24f, 0.24f, 0.28f, 1f),
             PanelColor = new Color(0.1f, 0.1f, 0.14f, 0.85f),

@@ -6,8 +6,8 @@ using Object = UnityEngine.Object;
 namespace Tests.Character
 {
 /// <summary>
-/// CHR-067 (combat basics step 10b, owner answer Q1): the in-scope creatures A-L take their MM Listen, Spot, Hide and
-/// Move Silently. Golden rows: for each creature and each of the four skills its MM entry prints, a spawned creature's
+/// CHR-067 (combat basics steps 10b and 10c, owner answer Q1): the in-scope creatures and the true dragons take their MM
+/// Listen, Spot, Hide and Move Silently. Golden rows: for each creature and each of the four skills its MM entry prints, a spawned creature's
 /// <see cref="CharacterStats.GetSkillBonus"/> equals the printed total (each row cites its page; the DMG row cites the DMG
 /// sample). The data (<see cref="MonsterSkillData"/>) stores ranks only; the total comes from the game's own terms
 /// (ability, size on Hide, feats, the race's bonuses, the entry's racial bonuses in the bonus ledger, armor check penalty),
@@ -16,7 +16,9 @@ namespace Tests.Character
 /// <para>Also checked: the definitions carry the data (cloned, never shared; CRE-023), the skeleton and zombie lose it
 /// (MM p.226, p.266), the creatures without a four-skill line have none, conditional bonuses stay off the total, the
 /// entry's racial bonuses are typed Racial bonuses, and a DMG encounter NPC row's class takes the class's DMG sample
-/// ranks. The spawn rows need Play mode (a scene GameManager).</para>
+/// ranks. Step 10c adds the coverage check over every id of the DMG tables and summon lists, each entry ranking exactly
+/// its printed skills, the dragons' MM p.69 rule, and a celestial and a fiendish summon keeping their base's skills
+/// (MM p.31, p.108). The spawn rows need Play mode (a scene GameManager).</para>
 /// </summary>
 public static class MmSkillTotalsTests
 {
@@ -25,7 +27,7 @@ public static class MmSkillTotalsTests
 
     private static readonly Vector2Int SpawnPos = new Vector2Int(-57, -57);
 
-    /// <summary>(id, skill, printed total, page): every four-skill total the A-L entries print.</summary>
+    /// <summary>(id, skill, printed total, page): every four-skill total the in-scope entries and the dragon samples print.</summary>
     private static readonly (string id, string skill, int total, string page)[] Rows =
     {
         ("aboleth", "Listen", 16, "MM p.9"),
@@ -384,6 +386,270 @@ public static class MmSkillTotalsTests
         ("lion", "Spot", 5, "MM p.275"),
         ("locust_swarm", "Listen", 4, "MM p.239"),
         ("locust_swarm", "Spot", 4, "MM p.239"),
+        // Step 10c: the A-L entries outside the tables whose skill line moved from text into data.
+        ("dire_lion", "Hide", 2, "MM p.63"),
+        ("dire_lion", "Listen", 7, "MM p.63"),
+        ("dire_lion", "Move Silently", 5, "MM p.63"),
+        ("dire_lion", "Spot", 7, "MM p.63"),
+        ("dire_tiger", "Hide", 7, "MM p.65"),
+        ("dire_tiger", "Listen", 6, "MM p.65"),
+        ("dire_tiger", "Move Silently", 11, "MM p.65"),
+        ("dire_tiger", "Spot", 7, "MM p.65"),
+        ("goblin_warrior", "Hide", 5, "MM p.133"),
+        ("goblin_warrior", "Listen", 2, "MM p.133"),
+        ("goblin_warrior", "Move Silently", 5, "MM p.133"),
+        ("goblin_warrior", "Spot", 2, "MM p.133"),
+        ("leopard", "Hide", 8, "MM p.274"),
+        ("leopard", "Listen", 6, "MM p.274"),
+        ("leopard", "Move Silently", 8, "MM p.274"),
+        ("leopard", "Spot", 6, "MM p.274"),
+        // Step 10c: M-Z.
+        ("magma_mephit", "Hide", 11, "MM p.183"),
+        ("magma_mephit", "Listen", 6, "MM p.183"),
+        ("magma_mephit", "Move Silently", 7, "MM p.183"),
+        ("magma_mephit", "Spot", 6, "MM p.183"),
+        ("manticore", "Listen", 5, "MM p.179"),
+        ("manticore", "Spot", 9, "MM p.179"),
+        ("medium_air_elemental", "Listen", 3, "MM p.96"),
+        ("medium_air_elemental", "Spot", 4, "MM p.96"),
+        ("medium_earth_elemental", "Listen", 4, "MM p.97"),
+        ("medium_earth_elemental", "Spot", 3, "MM p.97"),
+        ("medium_fire_elemental", "Listen", 3, "MM p.99"),
+        ("medium_fire_elemental", "Spot", 4, "MM p.99"),
+        ("medium_water_elemental", "Listen", 3, "MM p.100"),
+        ("medium_water_elemental", "Spot", 4, "MM p.100"),
+        ("medusa", "Move Silently", 8, "MM p.180"),
+        ("medusa", "Spot", 8, "MM p.180"),
+        ("mimic", "Listen", 8, "MM p.186"),
+        ("mimic", "Spot", 8, "MM p.186"),
+        ("mind_flayer", "Hide", 10, "MM p.187"),
+        ("mind_flayer", "Listen", 11, "MM p.187"),
+        ("mind_flayer", "Move Silently", 10, "MM p.187"),
+        ("mind_flayer", "Spot", 11, "MM p.187"),
+        ("minor_xorn", "Hide", 10, "MM p.261"),
+        ("minor_xorn", "Listen", 6, "MM p.261"),
+        ("minor_xorn", "Move Silently", 3, "MM p.261"),
+        ("minor_xorn", "Spot", 8, "MM p.261"),
+        ("minotaur", "Listen", 7, "MM p.188"),
+        ("minotaur", "Spot", 7, "MM p.188"),
+        ("mohrg", "Hide", 21, "MM p.189"),
+        ("mohrg", "Listen", 11, "MM p.189"),
+        ("mohrg", "Move Silently", 21, "MM p.189"),
+        ("mohrg", "Spot", 15, "MM p.189"),
+        ("monkey", "Hide", 10, "MM p.276"),
+        ("monkey", "Listen", 3, "MM p.276"),
+        ("monkey", "Spot", 3, "MM p.276"),
+        ("monstrous_centipede_large", "Hide", 6, "MM p.286"),
+        ("monstrous_centipede_large", "Spot", 4, "MM p.286"),
+        ("monstrous_centipede_medium", "Hide", 10, "MM p.286"),
+        ("monstrous_centipede_medium", "Spot", 4, "MM p.286"),
+        ("monstrous_scorpion_large", "Hide", 0, "MM p.287"),
+        ("monstrous_scorpion_large", "Spot", 4, "MM p.287"),
+        ("monstrous_scorpion_small", "Hide", 8, "MM p.287"),
+        ("monstrous_scorpion_small", "Spot", 4, "MM p.287"),
+        ("monstrous_spider_large", "Hide", 3, "MM p.289"),
+        ("monstrous_spider_large", "Spot", 4, "MM p.289"),
+        ("monstrous_spider_medium", "Hide", 7, "MM p.288"),
+        ("monstrous_spider_medium", "Spot", 4, "MM p.288"),
+        ("monstrous_spider_small", "Hide", 11, "MM p.288"),
+        ("monstrous_spider_small", "Spot", 4, "MM p.288"),
+        ("mummy", "Hide", 7, "MM p.190"),
+        ("mummy", "Listen", 8, "MM p.190"),
+        ("mummy", "Move Silently", 7, "MM p.190"),
+        ("mummy", "Spot", 8, "MM p.190"),
+        ("noble_djinni", "Listen", 15, "MM p.115"),
+        ("noble_djinni", "Move Silently", 16, "MM p.115"),
+        ("noble_djinni", "Spot", 15, "MM p.115"),
+        ("octopus", "Hide", 11, "MM p.276"),
+        ("octopus", "Listen", 2, "MM p.276"),
+        ("octopus", "Spot", 5, "MM p.276"),
+        ("ogre", "Listen", 2, "MM p.199"),
+        ("ogre", "Spot", 2, "MM p.199"),
+        ("ogre_mage", "Listen", 10, "MM p.200"),
+        ("ogre_mage", "Spot", 10, "MM p.200"),
+        ("ooze_mephit", "Hide", 10, "MM p.183"),
+        ("ooze_mephit", "Listen", 6, "MM p.183"),
+        ("ooze_mephit", "Move Silently", 6, "MM p.183"),
+        ("ooze_mephit", "Spot", 6, "MM p.183"),
+        ("otyugh", "Hide", -1, "MM p.204"),
+        ("otyugh", "Listen", 6, "MM p.204"),
+        ("otyugh", "Spot", 6, "MM p.204"),
+        ("owl", "Listen", 16, "MM p.277"),
+        ("owl", "Move Silently", 17, "MM p.277"),
+        ("owl", "Spot", 8, "MM p.277"),
+        ("owlbear", "Listen", 8, "MM p.206"),
+        ("owlbear", "Spot", 8, "MM p.206"),
+        ("phantom_fungus", "Listen", 4, "MM p.207"),
+        ("phantom_fungus", "Move Silently", 6, "MM p.207"),
+        ("phantom_fungus", "Spot", 4, "MM p.207"),
+        ("phase_spider", "Move Silently", 11, "MM p.207"),
+        ("phase_spider", "Spot", 4, "MM p.207"),
+        ("phasm", "Listen", 12, "MM p.208"),
+        ("phasm", "Spot", 12, "MM p.208"),
+        ("quasit", "Hide", 17, "MM p.46"),
+        ("quasit", "Listen", 7, "MM p.46"),
+        ("quasit", "Move Silently", 9, "MM p.46"),
+        ("quasit", "Spot", 6, "MM p.46"),
+        ("rat_swarm", "Hide", 14, "MM p.239"),
+        ("rat_swarm", "Listen", 6, "MM p.239"),
+        ("rat_swarm", "Move Silently", 6, "MM p.239"),
+        ("rat_swarm", "Spot", 7, "MM p.239"),
+        ("raven", "Listen", 5, "MM p.278"),
+        ("raven", "Spot", 7, "MM p.278"),
+        ("red_slaad", "Hide", 8, "MM p.228"),
+        ("red_slaad", "Listen", 8, "MM p.228"),
+        ("red_slaad", "Move Silently", 12, "MM p.228"),
+        ("red_slaad", "Spot", 8, "MM p.228"),
+        ("riding_dog", "Listen", 5, "MM p.272"),
+        ("riding_dog", "Spot", 5, "MM p.272"),
+        ("rust_monster", "Listen", 7, "MM p.216"),
+        ("rust_monster", "Spot", 7, "MM p.216"),
+        ("salt_mephit", "Hide", 9, "MM p.184"),
+        ("salt_mephit", "Listen", 6, "MM p.184"),
+        ("salt_mephit", "Move Silently", 5, "MM p.184"),
+        ("salt_mephit", "Spot", 6, "MM p.184"),
+        ("satyr", "Hide", 13, "MM p.219"),
+        ("satyr", "Listen", 15, "MM p.219"),
+        ("satyr", "Move Silently", 13, "MM p.219"),
+        ("satyr", "Spot", 15, "MM p.219"),
+        ("shadow", "Hide", 8, "MM p.221"),
+        ("shadow", "Listen", 7, "MM p.221"),
+        ("shadow", "Spot", 7, "MM p.221"),
+        ("shadow_mastiff", "Hide", 8, "MM p.222"),
+        ("shadow_mastiff", "Listen", 8, "MM p.222"),
+        ("shadow_mastiff", "Move Silently", 8, "MM p.222"),
+        ("shadow_mastiff", "Spot", 8, "MM p.222"),
+        ("shocker_lizard", "Hide", 11, "MM p.224"),
+        ("shocker_lizard", "Listen", 4, "MM p.224"),
+        ("shocker_lizard", "Spot", 4, "MM p.224"),
+        ("skum", "Hide", 6, "MM p.228"),
+        ("skum", "Listen", 7, "MM p.228"),
+        ("skum", "Move Silently", 6, "MM p.228"),
+        ("skum", "Spot", 7, "MM p.228"),
+        ("small_air_elemental", "Listen", 2, "MM p.96"),
+        ("small_air_elemental", "Spot", 3, "MM p.96"),
+        ("small_earth_elemental", "Listen", 3, "MM p.97"),
+        ("small_earth_elemental", "Spot", 2, "MM p.97"),
+        ("small_fire_elemental", "Listen", 2, "MM p.99"),
+        ("small_fire_elemental", "Spot", 3, "MM p.99"),
+        ("small_viper", "Hide", 11, "MM p.280"),
+        ("small_viper", "Listen", 7, "MM p.280"),
+        ("small_viper", "Spot", 7, "MM p.280"),
+        ("small_water_elemental", "Listen", 2, "MM p.100"),
+        ("small_water_elemental", "Spot", 3, "MM p.100"),
+        ("spectre", "Hide", 13, "MM p.232"),
+        ("spectre", "Listen", 14, "MM p.232"),
+        ("spectre", "Spot", 14, "MM p.232"),
+        ("spider_swarm", "Hide", 15, "MM p.240"),
+        ("spider_swarm", "Spot", 4, "MM p.240"),
+        ("steam_mephit", "Hide", 11, "MM p.184"),
+        ("steam_mephit", "Listen", 6, "MM p.184"),
+        ("steam_mephit", "Move Silently", 7, "MM p.184"),
+        ("steam_mephit", "Spot", 6, "MM p.184"),
+        ("stirge", "Hide", 14, "MM p.236"),
+        ("stirge", "Listen", 4, "MM p.236"),
+        ("stirge", "Spot", 4, "MM p.236"),
+        ("stone_giant", "Hide", 6, "MM p.124"),
+        ("stone_giant", "Spot", 12, "MM p.124"),
+        ("succubus", "Hide", 10, "MM p.47"),
+        ("succubus", "Listen", 19, "MM p.47"),
+        ("succubus", "Move Silently", 10, "MM p.47"),
+        ("succubus", "Spot", 19, "MM p.47"),
+        ("svirfneblin", "Hide", 2, "MM p.132"),
+        ("svirfneblin", "Listen", 2, "MM p.132"),
+        ("svirfneblin", "Spot", 2, "MM p.132"),
+        ("thoqqua", "Listen", 5, "MM p.242"),
+        ("thoqqua", "Move Silently", 3, "MM p.242"),
+        ("tiger", "Hide", 3, "MM p.281"),
+        ("tiger", "Listen", 3, "MM p.281"),
+        ("tiger", "Move Silently", 9, "MM p.281"),
+        ("tiger", "Spot", 3, "MM p.281"),
+        ("troglodyte", "Hide", 5, "MM p.246"),
+        ("troglodyte", "Listen", 3, "MM p.246"),
+        ("troll", "Listen", 5, "MM p.247"),
+        ("troll", "Spot", 6, "MM p.247"),
+        ("umber_hulk", "Listen", 11, "MM p.249"),
+        ("unicorn", "Listen", 11, "MM p.250"),
+        ("unicorn", "Move Silently", 9, "MM p.250"),
+        ("unicorn", "Spot", 11, "MM p.250"),
+        ("vampire_spawn", "Hide", 10, "MM p.253"),
+        ("vampire_spawn", "Listen", 11, "MM p.253"),
+        ("vampire_spawn", "Move Silently", 10, "MM p.253"),
+        ("vampire_spawn", "Spot", 11, "MM p.253"),
+        ("vargouille", "Hide", 9, "MM p.254"),
+        ("vargouille", "Listen", 5, "MM p.254"),
+        ("vargouille", "Move Silently", 5, "MM p.254"),
+        ("vargouille", "Spot", 5, "MM p.254"),
+        ("viper_huge", "Hide", 3, "MM p.280"),
+        ("viper_huge", "Listen", 7, "MM p.280"),
+        ("viper_huge", "Spot", 7, "MM p.280"),
+        ("viper_large", "Hide", 8, "MM p.280"),
+        ("viper_large", "Listen", 7, "MM p.280"),
+        ("viper_large", "Spot", 8, "MM p.280"),
+        ("viper_medium", "Hide", 12, "MM p.280"),
+        ("viper_medium", "Listen", 5, "MM p.280"),
+        ("viper_medium", "Spot", 5, "MM p.280"),
+        ("viper_small", "Hide", 11, "MM p.280"),
+        ("viper_small", "Listen", 7, "MM p.280"),
+        ("viper_small", "Spot", 7, "MM p.280"),
+        ("water_mephit", "Hide", 10, "MM p.185"),
+        ("water_mephit", "Listen", 6, "MM p.185"),
+        ("water_mephit", "Move Silently", 6, "MM p.185"),
+        ("water_mephit", "Spot", 6, "MM p.185"),
+        ("wolf", "Hide", 2, "MM p.283"),
+        ("wolf", "Listen", 3, "MM p.283"),
+        ("wolf", "Move Silently", 3, "MM p.283"),
+        ("wolf", "Spot", 3, "MM p.283"),
+        ("wolf_pack_hunter", "Hide", 2, "MM p.283"),
+        ("wolf_pack_hunter", "Listen", 3, "MM p.283"),
+        ("wolf_pack_hunter", "Move Silently", 3, "MM p.283"),
+        ("wolf_pack_hunter", "Spot", 3, "MM p.283"),
+        ("wolverine", "Listen", 6, "MM p.283"),
+        ("wolverine", "Spot", 6, "MM p.283"),
+        ("worg", "Hide", 4, "MM p.256"),
+        ("worg", "Listen", 6, "MM p.256"),
+        ("worg", "Move Silently", 6, "MM p.256"),
+        ("worg", "Spot", 6, "MM p.256"),
+        ("wraith", "Hide", 11, "MM p.258"),
+        ("wraith", "Listen", 12, "MM p.258"),
+        ("wraith", "Spot", 12, "MM p.258"),
+        ("xill", "Listen", 9, "MM p.259"),
+        ("xill", "Move Silently", 11, "MM p.259"),
+        ("xill", "Spot", 9, "MM p.259"),
+        ("yeth_hound", "Listen", 11, "MM p.260"),
+        ("yeth_hound", "Spot", 11, "MM p.260"),
+        ("yuan_ti_halfblood", "Hide", 10, "MM p.264"),
+        ("yuan_ti_halfblood", "Listen", 16, "MM p.264"),
+        ("yuan_ti_halfblood", "Spot", 16, "MM p.264"),
+        ("yuan_ti_pureblood", "Hide", 3, "MM p.263"),
+        ("yuan_ti_pureblood", "Listen", 4, "MM p.263"),
+        ("yuan_ti_pureblood", "Spot", 4, "MM p.263"),
+        // Step 10c: the MM dragon sample blocks of the ages built (wyrmling to adult).
+        ("dragon_black_young_adult", "Hide", 8, "MM p.72"),
+        ("dragon_black_young_adult", "Listen", 17, "MM p.72"),
+        ("dragon_black_young_adult", "Move Silently", 16, "MM p.72"),
+        ("dragon_black_young_adult", "Spot", 17, "MM p.72"),
+        ("dragon_green_adult", "Hide", 0, "MM p.75"),
+        ("dragon_green_adult", "Listen", 25, "MM p.75"),
+        ("dragon_green_adult", "Move Silently", 20, "MM p.75"),
+        ("dragon_green_adult", "Spot", 25, "MM p.75"),
+        ("dragon_white_young", "Listen", 12, "MM p.78"),
+        ("dragon_white_young", "Spot", 12, "MM p.78"),
+        ("dragon_brass_wyrmling", "Hide", 7, "MM p.80"),
+        ("dragon_brass_wyrmling", "Listen", 6, "MM p.80"),
+        ("dragon_brass_wyrmling", "Spot", 6, "MM p.80"),
+        ("dragon_bronze_juvenile", "Hide", 5, "MM p.82"),
+        ("dragon_bronze_juvenile", "Listen", 21, "MM p.82"),
+        ("dragon_bronze_juvenile", "Spot", 21, "MM p.82"),
+        ("dragon_copper_young", "Listen", 13, "MM p.83"),
+        ("dragon_copper_young", "Spot", 13, "MM p.83"),
+        ("dragon_gold_adult", "Hide", -1, "MM p.85"),
+        ("dragon_gold_adult", "Listen", 30, "MM p.85"),
+        ("dragon_gold_adult", "Move Silently", 7, "MM p.85"),
+        ("dragon_gold_adult", "Spot", 30, "MM p.85"),
+        ("dragon_silver_young_adult", "Hide", -4, "MM p.87"),
+        ("dragon_silver_young_adult", "Listen", 24, "MM p.87"),
+        ("dragon_silver_young_adult", "Spot", 24, "MM p.87"),
     };
 
     /// <summary>
@@ -434,10 +700,44 @@ public static class MmSkillTotalsTests
         { "hobgoblin|Move Silently", (4, "the definition differs from the MM block: armor check penalty -1 (MM -2) +1 (its light_steel_shield id is not an item, CRE-052)") },
         { "hobgoblin_warrior|Listen", (3, "the definition differs from the MM block: Wis 10 (MM 9) +1 (CRE-182)") },
         { "hobgoblin_warrior|Spot", (3, "the definition differs from the MM block: Wis 10 (MM 9) +1 (CRE-182)") },
+        // Step 10c, checked term by term on 2026-12-19 in the same way.
+        { "dire_lion|Move Silently", (6, "the printed total is one below its own terms at 0 ranks (+2 Dex, +4 racial), so 0 ranks +1 (RULES_COVERAGE 4.1)") },
+        { "magma_mephit|Hide", (9, "the definition differs from the MM block: Dex 8 (MM 13) -2 (CRE-235)") },
+        { "magma_mephit|Move Silently", (5, "the definition differs from the MM block: Dex 8 (MM 13) -2 (CRE-235)") },
+        { "octopus|Hide", (10, "the definition differs from the MM block: Dex 15 (MM 17) -1 (CRE-247)") },
+        { "phantom_fungus|Listen", (6, "the definition differs from the MM block: Wis 14 (MM 11) +2 (CRE-179)") },
+        { "phantom_fungus|Spot", (6, "the definition differs from the MM block: Wis 14 (MM 11) +2 (CRE-179)") },
+        { "phase_spider|Move Silently", (10, "the definition differs from the MM block: Dex 15 (MM 17) -1 (CRE-180)") },
+        { "rat_swarm|Hide", (2, "the definition differs from the MM block: size Large (MM Tiny), -4 instead of +8, -12 (CRE-196)") },
+        { "shadow_mastiff|Hide", (9, "the definition differs from the MM block: Dex 15 (MM 13) +1 (CRE-212)") },
+        { "shadow_mastiff|Move Silently", (9, "the definition differs from the MM block: Dex 15 (MM 13) +1 (CRE-212)") },
+        { "spider_swarm|Hide", (3, "the definition differs from the MM block: size Large (MM Diminutive), -4 instead of +12, -16 (CRE-241); the printed total is also four below its own terms, so 0 ranks +4 (RULES_COVERAGE 4.1)") },
+        { "steam_mephit|Hide", (13, "the definition differs from the MM block: Dex 17 (MM 13) +2 (CRE-216)") },
+        { "steam_mephit|Move Silently", (9, "the definition differs from the MM block: Dex 17 (MM 13) +2 (CRE-216)") },
+        { "svirfneblin|Hide", (7, "the definition differs from the MM block: armor check penalty -2 (MM -7: a chain shirt for banded mail and a buckler) +5 (CRE-227)") },
+        { "yeth_hound|Listen", (7, "the printed +11 needs 9 ranks, above the 3-HD maximum of 6 (PHB p.62): capped at 6 ranks (RULES_COVERAGE 4.1)") },
+        { "yeth_hound|Spot", (7, "the printed +11 needs 9 ranks, above the 3-HD maximum of 6 (PHB p.62): capped at 6 ranks (RULES_COVERAGE 4.1)") },
+        { "yuan_ti_halfblood|Hide", (12, "the definition differs from the MM block: Dex 14 (MM 13) +1; armor check penalty +0 (MM -1) +1 (CRE-257)") },
+        { "yuan_ti_halfblood|Listen", (15, "the definition differs from the MM block: Wis 16 (MM 18) -1 (CRE-257)") },
+        { "yuan_ti_halfblood|Spot", (15, "the definition differs from the MM block: Wis 16 (MM 18) -1 (CRE-257)") },
+        { "yuan_ti_pureblood|Hide", (5, "the definition differs from the MM block: Dex 15 (MM 13) +1; armor check penalty +0 (MM -1) +1 (CRE-258)") },
+        { "yuan_ti_pureblood|Listen", (5, "the definition differs from the MM block: Wis 12 (MM 10) +1 (CRE-258)") },
+        { "yuan_ti_pureblood|Spot", (5, "the definition differs from the MM block: Wis 12 (MM 10) +1 (CRE-258)") },
+        { "dragon_black_young_adult|Hide", (12, "the definition differs from the MM block: size Medium (MM Large) +4 (CRE-284)") },
+        { "dragon_black_young_adult|Listen", (19, "the definition differs from the MM block: feats +2 (Alertness; the MM sample has none) (CRE-335)") },
+        { "dragon_black_young_adult|Spot", (19, "the definition differs from the MM block: feats +2 (Alertness; the MM sample has none) (CRE-335)") },
+        { "dragon_green_adult|Listen", (26, "the definition differs from the MM block: Wis 19 (MM 17) +1 (CRE-335)") },
+        { "dragon_green_adult|Spot", (26, "the definition differs from the MM block: Wis 19 (MM 17) +1 (CRE-335)") },
+        { "dragon_brass_wyrmling|Hide", (8, "the printed total is one below its own terms at 0 ranks (+8 Tiny), so 0 ranks +1 (RULES_COVERAGE 4.1)") },
+        { "dragon_bronze_juvenile|Listen", (22, "the definition differs from the MM block: Wis 17 (MM 19) -1; feats +2 (Alertness; the MM sample has none) +2 (CRE-335)") },
+        { "dragon_bronze_juvenile|Spot", (22, "the definition differs from the MM block: Wis 17 (MM 19) -1; feats +2 (Alertness; the MM sample has none) +2 (CRE-335)") },
+        { "dragon_silver_young_adult|Hide", (-8, "the definition differs from the MM block: size Huge (MM Large) -4 (CRE-335)") },
+        { "dragon_gold_adult|Hide", (-3, "the definition differs from the MM block: feats -2 (no Stealthy; the MM sample has it) (CRE-335)") },
+        { "dragon_gold_adult|Move Silently", (5, "the definition differs from the MM block: feats -2 (no Stealthy; the MM sample has it) (CRE-335)") },
     };
 
     /// <summary>
-    /// In-scope A-L entries whose MM block prints none of the four skills (no data on purpose): the mindless or "Skills: --"
+    /// In-scope entries whose MM block prints none of the four skills (no data on purpose): the mindless or "Skills: --"
     /// entries, the lizardfolk (Balance, Jump and Swim only, MM p.169) and the human paladins (the DMG p.118 paladin sample
     /// takes Concentration, Heal and Ride only).
     /// </summary>
@@ -446,6 +746,9 @@ public static class MmSkillTotalsTests
         "black_pudding", "flesh_golem", "gelatinous_cube", "giant_bombardier_beetle", "giant_fire_beetle",
         "giant_stag_beetle", "giant_worker_ant", "gray_ooze", "lemure", "lizardfolk",
         "human_paladin_3", "human_paladin_5", "human_paladin_7",
+        // Step 10c, M-Z: the ochre jelly (Climb only, MM p.202), the shrieker and the violet fungus (mindless, no skills,
+        // MM p.112).
+        "ochre_jelly", "shrieker", "violet_fungus",
     };
 
     public static void RunAll()
@@ -464,7 +767,9 @@ public static class MmSkillTotalsTests
         TestCloneIsDeep();
         TestSkeletonAndZombieHaveNoSkills();
         TestEntriesWithoutALineHaveNoData();
-        TestEveryReferencedALIdIsCovered();
+        TestEveryReferencedIdIsCovered();
+        TestEveryPrintedSkillHasDataAndARow();
+        TestDragonsTakeTheMmRule();
         TestDmgNpcRowTakesTheClassSample();
         TestClassSkillFlags();
         TestShadowBrightLightPenaltyIsStored();
@@ -477,6 +782,7 @@ public static class MmSkillTotalsTests
         {
             TestGoldenTotals();
             TestRacialBonusIsTypedAndConditionalIsOffTheTotal();
+            TestTemplatedSummonKeepsItsSkills();
         }
 
         Debug.Log($"====== Results: {_passed} passed, {_failed} failed ======");
@@ -515,14 +821,24 @@ public static class MmSkillTotalsTests
             Assert(condSame, $"{e.NpcId}: definition conditional bonuses equal the data (skill, value, type, tag, page), each its own copy",
                 def.ConditionalSkillBonuses != null ? string.Join("; ", def.ConditionalSkillBonuses) : "null");
         }
-        Assert(checkedEntries == 123, $"123 A-L entries carry data (got {checkedEntries})");
+        // 123 A-L entries (step 10b), 4 more A-L entries whose text skill line moved into data, 78 M-Z entries (77 MM blocks
+        // and wolf_pack_hunter, the MM p.283 wolf under its stored id) and the 60
+        // dragons of DragonData (step 10c).
+        Assert(checkedEntries == ExpectedEntries, $"{ExpectedEntries} entries carry data (got {checkedEntries})");
 
         int rowCreatures = 0;
         var seen = new HashSet<string>();
         foreach (var row in Rows)
             if (seen.Add(row.id)) rowCreatures++;
-        Assert(rowCreatures == checkedEntries, $"every entry with data has golden rows ({rowCreatures} creatures, {Rows.Length} rows)");
+        int ruleDragons = 0;
+        foreach (MonsterSkillData.Entry e in MonsterSkillData.Entries)
+            if (e.NpcId.StartsWith("dragon_", StringComparison.Ordinal) && !MonsterSkillData.DragonSamples.ContainsKey(e.NpcId))
+                ruleDragons++;
+        Assert(rowCreatures == checkedEntries - ruleDragons,
+            $"every entry with data but the {ruleDragons} dragons without an MM sample has golden rows ({rowCreatures} creatures, {Rows.Length} rows)");
     }
+
+    private const int ExpectedEntries = 123 + 4 + 78 + 60;
 
     private static void TestCloneIsDeep()
     {
@@ -572,9 +888,9 @@ public static class MmSkillTotalsTests
         }
     }
 
-    private static void TestEveryReferencedALIdIsCovered()
+    private static void TestEveryReferencedIdIsCovered()
     {
-        Debug.Log("--- Every A-L id of the DMG tables and the summon lists has data or a listed reason ---");
+        Debug.Log("--- Every id of the DMG tables and the summon lists has data or a listed reason ---");
         var referenced = new SortedSet<string>(StringComparer.Ordinal);
         Dictionary<int, DungeonEncounterTable> tables = DungeonEncounterTableData.BuildAllTables();
         if (Assert(tables != null && tables.Count > 0, "the DMG encounter tables build"))
@@ -600,17 +916,139 @@ public static class MmSkillTotalsTests
         var none = new HashSet<string>(NoFourSkillLine, StringComparer.Ordinal);
         var missing = new List<string>();
         int covered = 0;
+        var unregistered = new List<string>();
         foreach (string id in referenced)
         {
-            if (id.Length == 0 || char.ToLowerInvariant(id[0]) > 'l' || NPCDatabase.Get(id) == null)
+            if (id.Length == 0)
                 continue;
+            if (NPCDatabase.Get(id) == null)
+            {
+                unregistered.Add(id);
+                continue;
+            }
             if (MonsterSkillData.Get(id) != null || none.Contains(id))
                 covered++;
             else
                 missing.Add(id);
         }
-        Assert(missing.Count == 0, $"every A-L id the DMG tables and summon lists reference has four-skill data or a NoFourSkillLine reason ({covered} covered)",
+        Assert(missing.Count == 0, $"every id the DMG tables and summon lists reference has four-skill data or a NoFourSkillLine reason ({covered} covered)",
             "missing: " + string.Join(", ", missing));
+        Assert(covered >= 195, $"the coverage check reaches the in-scope set (at least 195 registered ids, got {covered})",
+            unregistered.Count > 0 ? "unregistered (no NPCDatabase entry): " + string.Join(", ", unregistered) : null);
+    }
+
+    /// <summary>
+    /// Every entry with data has a rank for exactly the four skills its MM block prints (each printed skill has a golden
+    /// row, and a skill the block leaves out takes no ranks: the creature rolls it with its ability, size and racial terms
+    /// only). The dragons without a sample block are checked by <see cref="TestDragonsTakeTheMmRule"/>.
+    /// </summary>
+    private static void TestEveryPrintedSkillHasDataAndARow()
+    {
+        Debug.Log("--- Each entry's ranked skills are exactly the four-skill totals its MM block prints ---");
+        var printed = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+        foreach (var row in Rows)
+        {
+            if (!printed.TryGetValue(row.id, out HashSet<string> set))
+                printed[row.id] = set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            set.Add(row.skill);
+        }
+        var mismatched = new List<string>();
+        int checkedEntries = 0;
+        foreach (MonsterSkillData.Entry e in MonsterSkillData.Entries)
+        {
+            if (!printed.TryGetValue(e.NpcId, out HashSet<string> set))
+                continue;
+            checkedEntries++;
+            bool same = set.Count == e.Ranks.Count;
+            foreach (string skill in set)
+                same &= e.Ranks.ContainsKey(skill);
+            if (!same)
+                mismatched.Add($"{e.NpcId} (rows {string.Join("/", set)}; ranks {Describe(e.Ranks)})");
+        }
+        Assert(mismatched.Count == 0, $"every entry ranks exactly its printed skills ({checkedEntries} entries)", string.Join("; ", mismatched));
+    }
+
+    private static void TestDragonsTakeTheMmRule()
+    {
+        Debug.Log("--- The dragons: Listen and Spot at HD + 3 without a sample block (MM p.69, delegated RAW reading 2026-12-19); the sample's ranks with one ---");
+        int dragons = 0, samples = 0;
+        var wrong = new List<string>();
+        foreach (DragonType type in DragonData.AllTypes())
+        {
+            DragonTypeTemplate template = DragonData.GetTemplate(type);
+            foreach (DragonAgeCategory age in DragonData.AllAges())
+            {
+                string id = DragonData.GetNPCId(type, age);
+                MonsterSkillData.Entry e = MonsterSkillData.Get(id);
+                NPCDefinition def = NPCDatabase.Get(id);
+                dragons++;
+                if (e == null || def == null)
+                {
+                    wrong.Add(id + " (no data or no definition)");
+                    continue;
+                }
+                if (MonsterSkillData.DragonSamples.ContainsKey(id))
+                {
+                    samples++;
+                    continue; // golden rows
+                }
+                int max = template.AgeStats[age].HitDice + 3;
+                bool ok = e.Ranks.Count == 2 && Rank(def, "Listen") == max && Rank(def, "Spot") == max && def.HitDice + 3 == max;
+                if (!ok)
+                    wrong.Add($"{id} (HD {def.HitDice}, ranks {Describe(def.SkillRanks)}, expected Listen and Spot {max})");
+            }
+        }
+        Assert(dragons == 60 && wrong.Count == 0, $"all {dragons} dragons have data; the {dragons - samples} without a sample have Listen and Spot at HD + 3 and no Hide or Move Silently ranks",
+            string.Join("; ", wrong));
+        Assert(samples == 8, $"the eight MM sample ages from wyrmling to adult use their blocks (got {samples})");
+    }
+
+    private static void TestTemplatedSummonKeepsItsSkills()
+    {
+        Debug.Log("--- A celestial or fiendish summon keeps its base creature's skills (MM p.31, p.108) ---");
+        foreach ((string baseId, string template, string[] skills) in new[]
+                 {
+                     ("dog", "celestial", new[] { "Listen", "Spot" }),
+                     ("monstrous_spider_small", "fiendish", new[] { "Hide", "Spot" }),
+                 })
+        {
+            NPCDefinition baseDef = NPCDatabase.Get(baseId);
+            if (!Assert(baseDef != null, $"{baseId} is registered"))
+                continue;
+            NPCDefinition withTemplate = baseDef.Clone();
+            withTemplate.AppliedTemplateIds.Add(template);
+            NPCDefinition templated = CreatureTemplateRegistry.ApplyTemplatesClone(withTemplate);
+            if (!Assert(templated != null && CreatureTemplateRegistry.IsTemplateBaked(templated, template), $"{template} {baseId}: the template applies"))
+                continue;
+            bool sameRanks = templated.SkillRanks.Count == baseDef.SkillRanks.Count;
+            foreach (KeyValuePair<string, int> kvp in baseDef.SkillRanks)
+                sameRanks &= templated.SkillRanks.TryGetValue(kvp.Key, out int r) && r == kvp.Value;
+            Assert(sameRanks && !ReferenceEquals(templated.SkillRanks, baseDef.SkillRanks), $"{template} {baseId}: the same ranks in its own copy",
+                Describe(templated.SkillRanks));
+            CharacterController a = Spawn(baseDef.Clone(), baseId + "_base");
+            CharacterController b = Spawn(templated, baseId + "_" + template);
+            try
+            {
+                // The template's own ability changes (CRE-008: the game's template raises Dex or Wis, which the MM
+                // template does not) move a total only by the ability modifier; every other term stays the base's.
+                foreach (string skill in skills)
+                {
+                    bool dex = skill == "Hide" || skill == "Move Silently";
+                    int abilityShift = dex ? b.Stats.DEXMod - a.Stats.DEXMod : b.Stats.WISMod - a.Stats.WISMod;
+                    int expected = a.Stats.GetSkillBonus(skill) + abilityShift;
+                    Assert(b.Stats.GetSkillBonus(skill) == expected,
+                        $"{template} {baseId}: {skill} {Fmt(b.Stats.GetSkillBonus(skill))} is the base's {Fmt(a.Stats.GetSkillBonus(skill))} plus only the template's ability shift {Fmt(abilityShift)} (CRE-008)",
+                        Breakdown(b.Stats, skill));
+                    Assert(b.Stats.EffectSkillBonus(skill) == a.Stats.EffectSkillBonus(skill),
+                        $"{template} {baseId}: {skill} keeps the base's racial ledger bonus {Fmt(a.Stats.EffectSkillBonus(skill))}");
+                }
+            }
+            finally
+            {
+                Cleanup(a);
+                Cleanup(b);
+            }
+        }
     }
 
     private static void TestDmgNpcRowTakesTheClassSample()

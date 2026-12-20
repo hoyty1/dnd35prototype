@@ -632,7 +632,7 @@ public static partial class NPCDatabase
                 "Trip (free trip attempt on bite hit, opposed Str +11)",
                 "Low-light vision",
                 "Scent",
-                "Skills: Hide +0, Listen +7, Move Silently +4, Spot +7, Survival +2 (+6 tracking by scent)",
+                "Skills: Survival +2 (+6 tracking by scent)",
                 "Alignment: True Neutral"
             },
             AIProfileArchetype = NPCAIProfileArchetype.Animal,
@@ -671,7 +671,7 @@ public static partial class NPCDatabase
             BaseSpeed = 8, // 40 ft. (MM p.281)
             BaseHitDieHP = 45,
             CreatureTags = new List<string> { "Animal" },
-            Feats = new List<string> { "Improved Natural Attack (bite)", "Improved Natural Attack (claw)" },
+            Feats = new List<string> { "Improved Natural Attack (bite)", "Improved Natural Attack (claw)", "Alertness" }, // MM skill feats added (CHR-067, combat basics step 10c)
             HasScent = true,
             HasImprovedGrab = true,
             IsQuadruped = true, // PHB p.162 quadruped drag multipliers (CMB-163)
@@ -731,7 +731,7 @@ public static partial class NPCDatabase
             HasRake = true,
             // MM p.65 prints rake +18, one below BAB +12, Str +8 and size -1 (+19); the game rolls +19 (stat-block mismatch, CRE-045).
             RakeAttack = new NaturalAttackDefinition { Name = "Rake", DamageDice = 4, DamageCount = 2, Count = 2, BonusDamageSource = DamageBonusSource.StrengthHalf, Range = 1, IsPrimary = true },
-            SpecialAbilities = new List<string> { "Improved Grab (Ex): bite hit starts a grapple", "Pounce (Ex): full attack with two rakes on a charge", "Rake 2d4+4 (attack +18)", "Scent", "Low-light vision", "Skills: Hide +7 (+11 in tall grass or undergrowth), Jump +14, Listen +6, Move Silently +11, Spot +7, Swim +10" },
+            SpecialAbilities = new List<string> { "Improved Grab (Ex): bite hit starts a grapple", "Pounce (Ex): full attack with two rakes on a charge", "Rake 2d4+4 (attack +18)", "Scent", "Low-light vision", "Skills: Jump +14, Swim +10" },
             AIProfileArchetype = NPCAIProfileArchetype.Animal,
             SpriteColor = new Color(0.9f, 0.72f, 0.38f, 1f),
             PanelColor = new Color(0.2f, 0.3f, 0.14f, 0.85f),

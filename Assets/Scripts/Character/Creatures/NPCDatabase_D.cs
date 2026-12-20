@@ -63,7 +63,7 @@ public static partial class NPCDatabase
             Feats = new List<string> { "Alertness", "Track" },
             BonusFeats = new List<string> { "Track" }, // MM p.271: Track is a racial bonus feat (B)
             HasScent = true,
-            SpecialAbilities = new List<string> { "Low-light vision", "Scent", "Skills: Jump +7, Listen +5, Spot +5, Survival +1" },
+            SpecialAbilities = new List<string> { "Low-light vision", "Scent", "Skills: Jump +7, Survival +1" },
             AIProfileArchetype = NPCAIProfileArchetype.Animal,
             SpriteColor = new Color(0.84f, 0.72f, 0.56f, 1f),
             PanelColor = new Color(0.22f, 0.15f, 0.1f, 0.85f),
@@ -104,7 +104,7 @@ public static partial class NPCDatabase
             {
                 "Low-light vision",
                 "Scent",
-                "Skills: Jump +8, Listen +5, Spot +5, Survival +1"
+                "Skills: Jump +8, Survival +1"
             },
             AIProfileArchetype = NPCAIProfileArchetype.Animal,
             SpriteColor = new Color(0.84f, 0.68f, 0.48f, 1f),
@@ -147,7 +147,7 @@ public static partial class NPCDatabase
             Feats = new List<string> { "Alertness", "Weapon Finesse" },
             BonusFeats = new List<string> { "Weapon Finesse" }, // MM p.64: Weapon Finesse is a racial bonus feat (B)
             HasScent = true,
-            SpecialAbilities = new List<string> { "Low-light vision", "Disease (Filth Fever)", "Scent", "Climb 20 ft", "Skills: Climb +11, Hide +8, Listen +4, Move Silently +4, Spot +4, Swim +11" },
+            SpecialAbilities = new List<string> { "Low-light vision", "Disease (Filth Fever)", "Scent", "Climb 20 ft", "Skills: Climb +11, Swim +11" },
             AIProfileArchetype = NPCAIProfileArchetype.Animal,
             SpriteColor = new Color(0.55f, 0.55f, 0.57f, 1f),
             PanelColor = new Color(0.18f, 0.18f, 0.2f, 0.85f),

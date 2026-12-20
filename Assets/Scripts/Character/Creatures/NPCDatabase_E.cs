@@ -108,7 +108,7 @@ public static partial class NPCDatabase
                 "Low-light vision",
                 "Darkvision 60 ft.",
                 "Languages: Common, Auran",
-                "Skills: Knowledge (nature) +2, Listen +6, Sense Motive +4, Spot +15 (+4 racial in daylight)",
+                "Skills: Knowledge (nature) +2, Sense Motive +4",
                 "Alignment: Neutral Good"
             },
             AIProfileArchetype = NPCAIProfileArchetype.Animal,

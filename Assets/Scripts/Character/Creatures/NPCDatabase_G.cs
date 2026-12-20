@@ -360,7 +360,7 @@ public static partial class NPCDatabase
             {
                 "Darkvision 60 ft",
                 "Usually neutral evil",
-                "Skills: Hide +5, Listen +2, Move Silently +5, Ride +4, Spot +2",
+                "Skills: Ride +4",
                 "Attack: Morningstar +2 melee (1d6) or javelin +3 ranged (1d4, 30 ft.)"
             },
             EquipmentIds = new List<EquipmentSlotPair>
@@ -416,7 +416,7 @@ public static partial class NPCDatabase
                 "Fly 70 ft. (average)",
                 "Darkvision 60 ft.",
                 "Languages: Common, Sylvan (understands but cannot speak)",
-                "Skills: Knowledge (nature) +2, Listen +17, Move Silently +12 (*+8 racial), Spot +10",
+                "Skills: Knowledge (nature) +2",
                 "Alignment: Neutral Good"
             },
             AIProfileArchetype = NPCAIProfileArchetype.Animal,
@@ -519,7 +519,6 @@ public static partial class NPCDatabase
                 "Fly 40 ft. (poor)",
                 "Darkvision 60 ft.",
                 "Vermin traits (mindless)",
-                "Skills: Hide +4, Spot +6 (+4 racial due to coloration)",
                 "Alignment: True Neutral"
             },
             AIProfileArchetype = NPCAIProfileArchetype.Animal,
@@ -1228,7 +1227,7 @@ public static partial class NPCDatabase
             BaseHitDieHP = 5,
             CreatureTags = new List<string> { "Goblinoid", "MM35" },
             Feats = new List<string> { "Alertness" },
-            SpecialAbilities = new List<string> { "Darkvision 60 ft", "Skills: Hide +5, Listen +2, Move Silently +5, Ride +4, Spot +2" },
+            SpecialAbilities = new List<string> { "Darkvision 60 ft", "Skills: Ride +4" },
             EquipmentIds = new List<EquipmentSlotPair>
             {
                 new EquipmentSlotPair(ItemIDs.LEATHER_ARMOR, EquipSlot.Armor),

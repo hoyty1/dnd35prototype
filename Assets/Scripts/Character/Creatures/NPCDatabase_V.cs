@@ -148,7 +148,7 @@ public static partial class NPCDatabase
             BaseSpeed = 4,
             BaseHitDieHP = 13,
             CreatureTags = new List<string> { "Animal", "MM35", "Snake" },
-            Feats = new List<string> { "Improved Initiative", "Weapon Finesse" },
+            Feats = new List<string> { "Improved Initiative", "Weapon Finesse", "Alertness" }, // MM skill feats added (CHR-067, combat basics step 10c)
             BonusFeats = new List<string> { "Weapon Finesse" }, // MM p.280: Weapon Finesse is a racial bonus feat (B)
             HasScent = true,
             SpecialAbilities = new List<string> { "Poison (Fort DC 11; initial 1d6 Con; secondary 1d6 Con)", "Climb 20 ft", "Swim 20 ft", "Scent" },

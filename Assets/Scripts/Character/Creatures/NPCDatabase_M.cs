@@ -53,7 +53,7 @@ public static partial class NPCDatabase
             BaseHitDieHP = 4,
             CreatureTags = new List<string> { "Animal", "MM35", "Climb" },
             Feats = new List<string> { "Agile", "Weapon Finesse" },
-            SpecialAbilities = new List<string> { "Low-light vision", "Climb 30 ft", "Skills: Balance +12, Climb +10, Escape Artist +4, Hide +10, Listen +3, Spot +3" },
+            SpecialAbilities = new List<string> { "Low-light vision", "Climb 30 ft", "Skills: Balance +12, Climb +10, Escape Artist +4" },
             AIProfileArchetype = NPCAIProfileArchetype.Animal,
             SpriteColor = new Color(0.72f, 0.62f, 0.48f, 1f),
             PanelColor = new Color(0.22f, 0.16f, 0.1f, 0.85f),

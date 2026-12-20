@@ -349,7 +349,7 @@ public static partial class NPCDatabase
                 "Rake (2 × 1d4+2)",
                 "Low-light vision",
                 "Scent",
-                "Skills: Balance +7, Hide +3 (+12 in tall grass), Listen +5, Move Silently +11, Spot +5",
+                "Skills: Balance +7",
                 "Alignment: True Neutral"
             },
             HasImprovedGrab = true,
@@ -407,7 +407,6 @@ public static partial class NPCDatabase
                 "Rake (2 × 1d6+3)",
                 "Low-light vision",
                 "Scent",
-                "Skills: Hide +2 (+8 in tall grass), Listen +7, Move Silently +7, Spot +7",
                 "Alignment: True Neutral"
             },
             HasImprovedGrab = true,
@@ -609,8 +608,8 @@ public static partial class NPCDatabase
                 new NaturalAttackDefinition { Name = "Claw", DamageDice = 3, DamageCount = 1, Count = 2, BonusDamageSource = DamageBonusSource.StrengthHalf, Range = 1, IsPrimary = false }
             },
             CreatureTags = new List<string> { "Animal", "MM35" },
-            Feats = new List<string> { "Weapon Finesse" },
-            SpecialAbilities = new List<string> { "Pounce (Ex): full attack on charge", "Improved Grab (Ex): bite hit starts grapple", "Rake 1d3+1", "Scent", "Low-light vision", "Skills: Balance +8, Climb +11, Hide +8, Move Silently +8" },
+            Feats = new List<string> { "Weapon Finesse", "Alertness" }, // MM skill feats added (CHR-067, combat basics step 10c)
+            SpecialAbilities = new List<string> { "Pounce (Ex): full attack on charge", "Improved Grab (Ex): bite hit starts grapple", "Rake 1d3+1", "Scent", "Low-light vision", "Skills: Balance +8, Climb +11" },
             AIProfileArchetype = NPCAIProfileArchetype.Animal,
             SpriteColor = new Color(0.8f, 0.7f, 0.4f, 1f),
             PanelColor = new Color(0.28f, 0.22f, 0.1f, 0.85f),

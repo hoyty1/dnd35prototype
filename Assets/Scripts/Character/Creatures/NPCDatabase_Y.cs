@@ -64,7 +64,7 @@ public static partial class NPCDatabase
                 "Darkvision 60 ft.",
                 "Scent",
                 "Sinister Bite (only harmed by silver or magic weapons at night)",
-                "Skills: Listen +7, Spot +7, Survival +7 (+11 tracking by scent)",
+                "Skills: Survival +7 (+11 tracking by scent)",
                 "Alignment: Neutral Evil"
             },
             AIProfileArchetype = NPCAIProfileArchetype.Animal,

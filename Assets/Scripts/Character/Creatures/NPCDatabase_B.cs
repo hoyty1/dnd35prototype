@@ -60,7 +60,7 @@ public static partial class NPCDatabase
             Feats = new List<string> { "Track", "Multiattack" }, // MM p.268: Multiattack, Track (bonus)
             BonusFeats = new List<string> { "Track" }, // MM p.268: Track is a racial bonus feat (B)
             HasScent = true,
-            SpecialAbilities = new List<string> { "Low-light vision", "Scent", "Rage (as barbarian)", "Burrow 10 ft", "Skills: Escape Artist +7, Listen +3, Spot +3" },
+            SpecialAbilities = new List<string> { "Low-light vision", "Scent", "Rage (as barbarian)", "Burrow 10 ft", "Skills: Escape Artist +7" },
             AIProfileArchetype = NPCAIProfileArchetype.Animal,
             SpriteColor = new Color(0.62f, 0.55f, 0.52f, 1f),
             PanelColor = new Color(0.22f, 0.19f, 0.18f, 0.85f),
@@ -154,7 +154,7 @@ public static partial class NPCDatabase
             HasScent = true,
             CreatureTags = new List<string> { "Humanoid", "Goblinoid", "MM35" },
             Feats = new List<string> { "Alertness", "Weapon Focus (morningstar)" }, // MM p.29
-            SpecialAbilities = new List<string> { "Darkvision 60 ft.", "Scent", "Move Silently +6, Hide +3" },
+            SpecialAbilities = new List<string> { "Darkvision 60 ft.", "Scent" },
             AIProfileArchetype = NPCAIProfileArchetype.Humanoid,
             SpriteColor = new Color(0.62f, 0.48f, 0.32f, 1f),
             PanelColor = new Color(0.25f, 0.18f, 0.1f, 0.85f),

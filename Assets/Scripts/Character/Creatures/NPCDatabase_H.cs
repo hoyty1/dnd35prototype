@@ -58,7 +58,7 @@ public static partial class NPCDatabase
             BaseHitDieHP = 4,
             CreatureTags = new List<string> { "Animal", "MM35" },
             Feats = new List<string> { "Alertness", "Weapon Finesse" },
-            SpecialAbilities = new List<string> { "Low-light vision", "Fly 60 ft (average)", "Skills: Listen +4, Spot +16" },
+            SpecialAbilities = new List<string> { "Low-light vision", "Fly 60 ft (average)" },
             AIProfileArchetype = NPCAIProfileArchetype.Animal,
             SpriteColor = new Color(0.62f, 0.52f, 0.38f, 1f),
             PanelColor = new Color(0.2f, 0.14f, 0.1f, 0.85f),
@@ -105,7 +105,7 @@ public static partial class NPCDatabase
                 "Howl (Will DC 12 or become affected with Wisdom damage; 1 round to take effect; repeated howls within 24 hrs auto-fail; each round exposed = 1 Wis damage)",
                 "Quills (melee attackers take 1d6 quill damage, Ref DC 15 negates)",
                 "Darkvision 60 ft.",
-                "Skills: Climb +14, Hide +12, Listen +13, Move Silently +12, Search +7, Spot +13, Survival +11",
+                "Skills: Climb +14, Search +7, Survival +11",
                 "Alignment: Chaotic Evil"
             },
             AIProfileArchetype = NPCAIProfileArchetype.Berserk,

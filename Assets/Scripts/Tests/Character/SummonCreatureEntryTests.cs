@@ -152,6 +152,13 @@ public static class SummonCreatureEntryTests
         Assert(wolf != null && baseWolf != null && wolf != baseWolf && IsAlias(wolf)
                && wolf.HitDice == baseWolf.HitDice && wolf.STR == baseWolf.STR && wolf.BaseHitDieHP == baseWolf.BaseHitDieHP,
             "wolf is a summon alias with wolf_pack_hunter's statistics (MM p.283)");
+        // Its four MM skills too (CHR-067, combat basics step 10c): the same ranks under both ids.
+        bool sameRanks = wolf != null && baseWolf != null && baseWolf.SkillRanks != null && baseWolf.SkillRanks.Count == 4
+                         && wolf.SkillRanks != null && wolf.SkillRanks.Count == baseWolf.SkillRanks.Count;
+        if (sameRanks)
+            foreach (KeyValuePair<string, int> kv in baseWolf.SkillRanks)
+                sameRanks &= wolf.SkillRanks.TryGetValue(kv.Key, out int r) && r == kv.Value;
+        Assert(sameRanks, "wolf and wolf_pack_hunter hold the same four MM p.283 skill ranks");
 
         var aliases = new List<string>();
         foreach (NPCDefinition d in NPCDatabase.AllNPCs)

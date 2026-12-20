@@ -110,7 +110,7 @@ What does exist is 19 profile classes:
   - The strategist's learning memory has writers with no callers (AI-011).
   - `RollSpellcraftIdentification` (`CharacterController.cs:12416`) exists and is used only for counterspelling.
   - Events such as `AttackResolvedEvent`, `SpellCastEvent` and `DamageTakenEvent` are declared but never published.
-  - **NPCs have few skills.** `InitializeSkills` runs only on PC paths; since combat basics step 10b (2026-12-19) the MM creatures A-L have their MM Listen, Spot, Hide and Move Silently ranks, but every trained-only check still fails for monsters (CHR-067).
+  - **NPCs have few skills.** `InitializeSkills` runs only on PC paths; since combat basics steps 10b and 10c (2026-12-19) every in-scope MM creature and the true dragons have their MM Listen, Spot, Hide and Move Silently ranks, but every trained-only check still fails for monsters (CHR-067).
 
 ---
 

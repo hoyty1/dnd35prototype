@@ -9,21 +9,32 @@ using UnityEngine;
 /// </summary>
 public static class SkillBonusConditions
 {
-    /// <summary>Tall grass or heavy undergrowth (lion, celestial lion, hyena; MM p.31, p.274-275).</summary>
+    /// <summary>Tall grass or heavy undergrowth (lion, celestial lion, hyena, dire lion, dire tiger, leopard, tiger; MM
+    /// p.31, p.63, p.65, p.274-275, p.281).</summary>
     public const string TallGrassOrUndergrowth = "TallGrassOrUndergrowth";
     /// <summary>A natural setting (basilisk, MM p.24).</summary>
     public const string NaturalSetting = "NaturalSetting";
-    /// <summary>Natural rocky areas (grick, MM p.139).</summary>
+    /// <summary>Natural rocky areas (grick, MM p.139; stone giant in rocky terrain, MM p.124).</summary>
     public const string RockyArea = "RockyArea";
     /// <summary>Mountains or underground (grimlock, MM p.140).</summary>
     public const string MountainsOrUnderground = "MountainsOrUnderground";
+    /// <summary>Rocky or underground surroundings (troglodyte, MM p.247).</summary>
+    public const string RockyOrUnderground = "RockyOrUnderground";
+    /// <summary>Underground (svirfneblin: its +2 Hide becomes +4, MM p.132).</summary>
+    public const string Underground = "Underground";
+    /// <summary>In its lair, covered in refuse (otyugh, MM p.205).</summary>
+    public const string InLair = "InLair";
+    /// <summary>A web-spinning monstrous spider using its webs (MM p.289: +8 Hide and Move Silently).</summary>
+    public const string UsingOwnWebs = "UsingOwnWebs";
+    /// <summary>While its chameleon power is in use (yuan-ti halfblood, MM p.264).</summary>
+    public const string ChameleonPower = "ChameleonPower";
     /// <summary>Concealed against a background of stone (gargoyle, MM p.113).</summary>
     public const string StoneBackground = "StoneBackground";
     /// <summary>Surrounded by foliage (giant praying mantis, MM p.285).</summary>
     public const string Foliage = "Foliage";
-    /// <summary>In the water (crocodile and giant crocodile, MM p.271).</summary>
+    /// <summary>In the water (crocodile and giant crocodile, MM p.271; skum underwater, MM p.228).</summary>
     public const string InWater = "InWater";
-    /// <summary>Areas of shadowy illumination (shadow and greater shadow, MM p.222).</summary>
+    /// <summary>Areas of shadowy illumination (shadow and greater shadow, MM p.222; owl's Spot, MM p.277).</summary>
     public const string ShadowyIllumination = "ShadowyIllumination";
     /// <summary>Brightly lit areas (shadow and greater shadow take a -4 penalty on Hide there, MM p.222).</summary>
     public const string BrightLight = "BrightLight";

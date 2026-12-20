@@ -98,7 +98,7 @@ public static partial class NPCDatabase
             BaseHitDieHP = 4,
             CreatureTags = new List<string> { "Animal", "MM35" },
             Feats = new List<string> { "Alertness", "Weapon Finesse" }, // MM p.277: Alertness, Weapon Finesse (bonus)
-            SpecialAbilities = new List<string> { "Low-light vision", "Fly 40 ft (average)", "Skills: Listen +16, Move Silently +17, Spot +8 (+16 in shadowy illumination)" },
+            SpecialAbilities = new List<string> { "Low-light vision", "Fly 40 ft (average)" },
             AIProfileArchetype = NPCAIProfileArchetype.Animal,
             SpriteColor = new Color(0.76f, 0.7f, 0.6f, 1f),
             PanelColor = new Color(0.2f, 0.16f, 0.12f, 0.85f),
