@@ -17,7 +17,7 @@ namespace Tests.Scenarios
         WildShape, RevertWildShape, BardicMusic, BardicConcentrate, BardicSuggestion, BardicStop,
         UseItem, CastHeld, DeliverHeld, MaintainConcentration, Convert, DualWield, Overrun, TotalDefense, Action,
         AidAnother, WakeAlly, AttackWall, TurnUndead, Rage, FightDefensively, MonsterAbility, GazeStance, FirstAid, Run, Tumble, Delay, Ready, MoveAttackMove,
-        WhirlwindAttack, Manyshot, StunningFist
+        WhirlwindAttack, Manyshot, StunningFist, StartFullRound
     }
 
     /// <summary>An answer to the PC's AoO confirmation (the panel's three buttons).</summary>
@@ -349,6 +349,16 @@ namespace Tests.Scenarios
             => new Step(StepKind.Ready) { ReadyTrigger = trigger, ReadyKind = kind, Target = watched, SpellId = spellId };
 
         /// <summary>
+        /// Start a full-round action (combat basics step 22, CMB-278; PHB p.142): the actor spends a standard action to start
+        /// <paramref name="variant"/> ("reload": its heavy crossbow's load; "coup-de-grace" on <paramref name="target"/>;
+        /// "cast" the spell <paramref name="spellId"/>), which it completes next round with the action's own step (Reload,
+        /// Maneuver(CoupDeGrace, target), Cast) at a standard action's cost. Scripted: the catalog's start entry through
+        /// RunAIAction. Ui: the Start Full-Round button, then the option by its label (GameManager.StartFullRoundLabel).
+        /// </summary>
+        public static Step StartFullRound(string variant, string target = null, string spellId = null)
+            => new Step(StepKind.StartFullRound) { Variant = variant, Target = target, SpellId = spellId };
+
+        /// <summary>
         /// Turn undead (PHB p.159, D9; batch 13 step 16). Scripted: the turn-undead entry through RunAIAction (already
         /// turned undead skipped unless <paramref name="includeTurned"/>). Ui: the Turn Undead button, a click on the
         /// actor's square (the range preview's invoke), and, when undead in range are already turned, the skip question
@@ -655,6 +665,8 @@ namespace Tests.Scenarios
                     return "FirstAid(" + Target + ")";
                 case StepKind.Delay:
                     return "Delay(" + (Target ?? "own count") + ")";
+                case StepKind.StartFullRound:
+                    return "StartFullRound(" + Variant + (Target != null ? "," + Target : "") + (SpellId != null ? "," + SpellId : "") + ")";
                 case StepKind.MoveAttackMove:
                     return (MoveAttackKind == global::MoveAttackMoveKind.SpringAttack ? "SpringAttack(" : "ShotOnTheRun(") + Target + "," + Cell.x + "," + Cell.y
                         + (ElevationFeet.HasValue ? "," + ElevationFeet.Value + "ft" : "") + "->" + EndCell.x + "," + EndCell.y
@@ -731,6 +743,16 @@ namespace Tests.Scenarios
             }
             if (Kind == StepKind.Delay && Target != null && def.Find(Target) == null)
                 return Describe() + ": actor '" + Target + "' is not an actor";
+            if (Kind == StepKind.StartFullRound)
+            {
+                if (Variant != global::StartedFullRoundRules.ReloadVariant && Variant != global::StartedFullRoundRules.CoupDeGraceVariant
+                    && Variant != global::StartedFullRoundRules.CastVariant)
+                    return Describe() + ": no full-round action named (reload, coup-de-grace or cast)";
+                if (Variant == global::StartedFullRoundRules.CoupDeGraceVariant && (string.IsNullOrEmpty(Target) || def.Find(Target) == null))
+                    return Describe() + ": target '" + Target + "' is not an actor";
+                if (Variant == global::StartedFullRoundRules.CastVariant && (string.IsNullOrEmpty(SpellId) || SpellDatabase.GetSpell(SpellId) == null))
+                    return Describe() + ": no spell '" + SpellId + "' in SpellDatabase";
+            }
             if (Kind == StepKind.Ready)
             {
                 if (Target != null && def.Find(Target) == null)
@@ -1260,6 +1282,20 @@ namespace Tests.Scenarios
                         ok = delay.Performed;
                         if (!delay.Performed) note = delay.Refusal.Reason;
                         else delayedNow = true;
+                        break;
+                    }
+
+                    case StepKind.StartFullRound:
+                    {
+                        // The catalog's start entry (combat basics step 22, PHB p.142): the variant names the action; a cast
+                        // names its spell (cast from the slot the shared rule picks).
+                        ActionContext startCtx = ActionContext.For(ActionIds.StartFullRound, a, global::ActorSource.AI, target);
+                        startCtx.Variant = s.Variant;
+                        startCtx.Spell = s.SpellId != null ? SpellDatabase.GetSpell(s.SpellId) : null;
+                        var startOutcome = new ActionOutcome();
+                        yield return gm.RunAIAction(startCtx, startOutcome);
+                        ok = startOutcome.Performed;
+                        if (!startOutcome.Performed) note = startOutcome.Refusal.Reason;
                         break;
                     }
 
@@ -2116,6 +2152,25 @@ namespace Tests.Scenarios
                     string delayOption = target != null ? "Act after " + target.Stats.CharacterName + " (" : GameManager.DelayUntilNextTurnLabel;
                     gm.OnDelayButtonPressed();
                     if (!gm.Harness_ChooseSelectionOption(delayOption)) { _awaitNote = "the Delay list did not offer " + delayOption; gm.CombatUI?.HidePickUpItemSelection(); }
+                    break;
+                }
+                case StepKind.StartFullRound:
+                {
+                    // The Start Full-Round button, then the option by its label (combat basics step 22).
+                    var wanted = new global::StartedFullRoundAction
+                    {
+                        Kind = s.Variant == global::StartedFullRoundRules.ReloadVariant ? global::StartedFullRoundKind.Reload
+                            : s.Variant == global::StartedFullRoundRules.CoupDeGraceVariant ? global::StartedFullRoundKind.CoupDeGrace
+                            : global::StartedFullRoundKind.CastSpell,
+                        Target = target,
+                        Weapon = _actor.GetEquippedMainWeapon(),
+                        Spell = s.SpellId != null ? SpellDatabase.GetSpell(s.SpellId) : null,
+                    };
+                    string option = GameManager.StartFullRoundLabel(wanted);
+                    if (wanted.Kind == global::StartedFullRoundKind.CastSpell)
+                        option = "Cast " + (wanted.Spell != null ? wanted.Spell.Name : "?");
+                    gm.OnStartFullRoundButtonPressed();
+                    if (!gm.Harness_ChooseSelectionOption(option)) { _awaitNote = "the Start Full-Round list did not offer " + option; gm.CombatUI?.HidePickUpItemSelection(); }
                     break;
                 }
                 case StepKind.GazeStance:

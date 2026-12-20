@@ -266,7 +266,9 @@ public sealed class ManeuverActionExecutor : IActionExecutor
         ManeuverCost cost = ManeuverActionCost.For(_type, actor);
         bool afford = cost.ReplacesMeleeAttack
             ? ActionCosts.CanAfford(actor, ActionCostType.Standard) || actor.ProgressiveAttackPool.HasStartedAttacking
-            : ActionCosts.CanAfford(actor, cost.Action);
+            : ActionCosts.CanAfford(actor, cost.Action)
+              // A standard action completing the coup de grace started last turn (PHB p.142; combat basics step 22).
+              || (_type == SpecialAttackType.CoupDeGrace && StartedFullRoundRules.CompletableCoupDeGraceTarget(actor) != null);
         return afford ? Legality.Allowed() : Legality.Refused(LegalityBar.Action, "no action left for " + _type + " (" + cost + ")");
     }
 

@@ -48,6 +48,7 @@ public static class ActionPanelParityTests
         { "FirstAidButton", ActionIds.FirstAid },
         { "ReadyButton", ActionIds.Ready },
         { "DelayButton", ActionIds.Delay },
+        { "StartFullRoundButton", ActionIds.StartFullRound },
         { "SpringAttackButton", ActionIds.SpringAttack },
         { "ShotOnTheRunButton", ActionIds.ShotOnTheRun },
         { "WhirlwindAttackButton", ActionIds.WhirlwindAttack },

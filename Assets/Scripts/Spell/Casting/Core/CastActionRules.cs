@@ -119,9 +119,10 @@ public static class CastActionRules
     /// <summary>
     /// Why the casting action cannot be taken now, or null: a second quickened or free-action spell this round (PHB p.98;
     /// PHB p.174, p.229 for Feather Fall), or a full-round or swift casting action the caster no longer has (PHB p.138,
-    /// p.174). A caster limited to a single action (disabled, staggered) is refused a full-round casting outright: PHB
-    /// p.142 (Start/Complete Full-Round Action) would let it start the casting this round and finish it next round, which
-    /// the game cannot do yet (SPL-168). The F12 test panel's casts are not refused for a spent action (the panel casts
+    /// p.174). A caster without the full-round action (one limited to a single action: disabled, staggered, slowed) may
+    /// still complete a full-round casting it started last turn with the start entry (PHB p.142, Start/Complete Full-Round
+    /// Action; combat basics step 22, StartedFullRoundRules.CompletesCast, SPL-168): the cast core's Cost stage then
+    /// charges a standard action. The F12 test panel's casts are not refused for a spent action (the panel casts
     /// out of turn); the quicken rules bind them too. A standard action is not tested here but in
     /// <see cref="StandardActionRefusal"/>, which the cast core's caster tests run for every caster (batch 12 step 9,
     /// SPL-160) and the AI's planning leaves out (it sizes an approach before the caster has acted).
@@ -148,7 +149,8 @@ public static class CastActionRules
         switch (CastingAction(spell, metamagic, source))
         {
             case CastActionCost.FullRound:
-                return actions.HasFullRoundAction ? null : RefusalNoFullRoundAction;
+                return actions.HasFullRoundAction || StartedFullRoundRules.CompletesCast(caster, spell, metamagic, source)
+                    ? null : RefusalNoFullRoundAction;
             case CastActionCost.Swift:
                 return actions.HasSwiftAction ? null : RefusalNoSwiftAction;
             default:
@@ -188,7 +190,7 @@ public static class CastActionRules
             case RefusalQuickenOncePerRound:
                 return $"{casterName} has already cast a quickened spell this round and cannot cast {spellName} as one (PHB p.98).";
             case RefusalNoFullRoundAction:
-                return $"{casterName} cannot cast {spellName}: casting it takes a full-round action (PHB p.174, p.88).";
+                return $"{casterName} cannot cast {spellName}: casting it takes a full-round action (PHB p.174, p.88); a creature with only a standard action can start it with Start Full-Round and complete it next round (PHB p.142).";
             case RefusalNoSwiftAction:
                 return $"{casterName} cannot cast {spellName}: no swift action left this round.";
             case RefusalNoFurtherActions:

@@ -7003,7 +7003,8 @@ public partial class GameManager
             SlotUsedStates = null,
             QuickenedSpellUsed = false,
             RetrievedItem = caster.RetrievedItem,
-            ComponentInHandSpellId = caster.ComponentInHandSpellId
+            ComponentInHandSpellId = caster.ComponentInHandSpellId,
+            StartedFullRound = caster.StartedFullRound
         };
 
         var spellComp = caster.Spellcasting;
@@ -7133,6 +7134,7 @@ public partial class GameManager
         caster.Actions.SwiftActionUsed = _pendingSpellcastSnapshot.SwiftActionUsed;
         caster.Actions.StandardConvertedToMove = _pendingSpellcastSnapshot.StandardConvertedToMove;
         caster.Actions.NoFurtherActions = _pendingSpellcastSnapshot.NoFurtherActions;
+        caster.StartedFullRound = _pendingSpellcastSnapshot.StartedFullRound; // combat basics step 22
         caster.RestoreStrenuousDamagePending(_pendingSpellcastSnapshot.StrenuousDamagePending);
 
         var spellComp = caster.Spellcasting;
@@ -7252,6 +7254,10 @@ public partial class GameManager
     private void CheckConcentrationOnDamage(CharacterController character, int damageTaken)
     {
         if (character == null || damageTaken <= 0) return;
+
+        // A casting started last turn (combat basics step 22, PHB p.142, p.174) is still being cast: damage calls for its
+        // casting Concentration check, and death loses it.
+        CheckStartedCastingOnDamage(character, damageTaken);
 
         var concMgr = character.Concentration;
         var spellComp = character.Spellcasting;

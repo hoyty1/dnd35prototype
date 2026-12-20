@@ -1122,6 +1122,16 @@ public class CharacterController : MonoBehaviour
     public int ReadiedActionLapsedRound { get; internal set; }
 
     /// <summary>
+    /// The full-round action this creature started with a standard action and completes next turn with another (combat
+    /// basics step 22, CMB-278; PHB p.142; <see cref="StartedFullRoundRules"/>): null when none. Set by the catalog's start
+    /// entry (GameManager.ActionCore_StartFullRound); cleared when the completing action pays (ReloadRules, the maneuver
+    /// core, the cast core's Cost stage), when it is lost (StartedFullRoundRules.Lose: not completed on the following turn,
+    /// a started casting broken), at the end of a fight, when its coup de grace target leaves the slot
+    /// (<see cref="ForgetCreature"/>) and on slot reuse (<see cref="ResetForNewCreature"/>, CRE-046).
+    /// </summary>
+    public StartedFullRoundAction StartedFullRound { get; internal set; }
+
+    /// <summary>
     /// A readied attack (combat basics step 16, PHB p.160): one attack at full base attack bonus with
     /// <paramref name="weapon"/> (null: unarmed or the primary natural attack, as <see cref="Attack(CharacterController)"/>
     /// picks), and <paramref name="damageMultiplier"/>, x2 for a weapon set against a charge at a charging creature
@@ -5284,6 +5294,11 @@ public class CharacterController : MonoBehaviour
 
         SpellcastingComponent spellComp = Spellcasting;
         spellComp?.ApplyNegativeLevelSlotLoss();
+
+        // A condition that denies every action loses a started full-round action (combat basics step 22 review, CMB-278),
+        // once it took hold (an immunity refuses it in the condition manager).
+        if (StartedFullRound != null && HasConditionDirect(type))
+            StartedFullRoundRules.OnConditionApplied(this, type);
     }
 
     public bool RemoveCondition(CombatConditionType type)
@@ -5706,6 +5721,7 @@ public class CharacterController : MonoBehaviour
         ActiveTumble = null; // combat basics step 14 (CMB-027, CRE-046)
         ReadiedAction = null; // combat basics step 16 (CMB-029, CRE-046)
         ReadiedActionLapsedRound = 0; // combat basics step 17 (CRE-046)
+        StartedFullRound = null; // combat basics step 22 (CMB-278, CRE-046)
         MoveAttackMoveRules.EndSuppression(this); // combat basics step 18 (CMB-023, CRE-046)
         ChargeInProgress = false;
         IsRemovedFromPlay = false;
@@ -5899,6 +5915,9 @@ public class CharacterController : MonoBehaviour
         // Nor a readied action watching it (combat basics step 16).
         if (ReadiedAction != null && ReferenceEquals(ReadiedAction.Watched, other))
             ReadiedAction = null;
+        // Nor a coup de grace started on it (combat basics step 22).
+        if (StartedFullRound != null && ReferenceEquals(StartedFullRound.Target, other))
+            StartedFullRound = null;
 
         LastKnownPositionTracker tracker = GetComponent<LastKnownPositionTracker>();
         if (tracker != null)
@@ -14847,6 +14866,9 @@ public class CharacterController : MonoBehaviour
         // A readied action not taken lapses now (PHB p.160; combat basics step 16, CMB-029), and a charge has ended.
         LapseReadiedAction();
         ChargeInProgress = false;
+        // A full-round action started last turn may be completed on this one; one whose turn has passed is lost (PHB p.142;
+        // combat basics step 22).
+        StartedFullRoundRules.AtTurnStart(this);
 
         HasMovedThisTurn = false;
         UpdateInvisibilityMovementState(false);

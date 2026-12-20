@@ -165,6 +165,7 @@ public class CombatUI : MonoBehaviour
     public Button FirstAidButton;              // First aid on an adjacent dying creature (Standard Action, provokes; Heal DC 15, PHB p.75-76; CMB-224)
     public Button ReadyButton;                 // Ready (standard action: a readied action and its trigger; PHB p.160; combat basics step 17)
     public Button DelayButton;                 // Delay (no action: act after a chosen creature in the initiative order; PHB p.160; combat basics step 15)
+    public Button StartFullRoundButton;        // Start Full-Round Action (standard: start a heavy crossbow's load, a coup de grace or a 1-round casting, completed next round; PHB p.142; combat basics step 22)
     public Button SpringAttackButton;          // Spring Attack (the attack action with movement before and after; PHB p.100; combat basics step 18)
     public Button ShotOnTheRunButton;          // Shot on the Run (the same with a ranged attack; PHB p.100; combat basics step 18)
     public Button WhirlwindAttackButton;       // Whirlwind Attack (full-round: one melee attack at full BAB on each opponent within reach; PHB p.102; combat basics step 19)

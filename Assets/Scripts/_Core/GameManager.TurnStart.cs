@@ -471,6 +471,70 @@ public partial class GameManager
     /// <summary>The Delay list's last option: wait until its own next count (the delayed action is then lost).</summary>
     public const string DelayUntilNextTurnLabel = "Until my next turn (the delayed action is lost at my own count)";
 
+    /// <summary>
+    /// The Start Full-Round button (combat basics step 22, CMB-278; PHB p.142): the full-round actions the PC could start
+    /// (StartedFullRoundRules.Candidates: its heavy crossbow's load, a coup de grace on each adjacent helpless foe, each
+    /// 1-round spell it can cast); the pick runs the catalog's start entry through <see cref="RunPlayerAction"/>. Next turn
+    /// the PC completes it with the action's own button (Reload, the Special Attack menu, Cast Spell) for a standard action.
+    /// </summary>
+    public void OnStartFullRoundButtonPressed()
+    {
+        CharacterController pc = ActivePC;
+        if (pc == null || pc.Stats == null)
+            return;
+        ActionDefinition def = ActionCatalog.Get(ActionIds.StartFullRound);
+        Legality start = def != null && def.Executor != null ? def.Executor.CanStart(pc) : Legality.Refused(LegalityBar.Other, "no executor");
+        if (!start.Ok)
+        {
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{pc.Stats.CharacterName} cannot start a full-round action now ({start.Reason})."));
+            ShowActionChoices();
+            return;
+        }
+
+        List<StartedFullRoundAction> choices = StartedFullRoundRules.Candidates(pc);
+        var labels = new List<string>();
+        foreach (StartedFullRoundAction c in choices)
+            labels.Add(StartFullRoundLabel(c));
+
+        CombatUI?.ShowPickUpItemSelection(
+            actorName: pc.Stats.CharacterName,
+            itemOptions: labels,
+            onSelect: index =>
+            {
+                if (index < 0 || index >= choices.Count)
+                {
+                    ShowActionChoices();
+                    return;
+                }
+                StartedFullRoundAction pick = choices[index];
+                ActionContext ctx = ActionContext.For(ActionIds.StartFullRound, pc, ActorSource.Ui, pick.Target);
+                ctx.Variant = pick.Variant;
+                ctx.Spell = pick.Spell;
+                ctx.CoreRequest = pick;
+                CurrentSubPhase = PlayerSubPhase.Animating;
+                RunPlayerAction(ctx);
+            },
+            onCancel: () => ShowActionChoices(),
+            titleOverride: "Start Full-Round Action",
+            bodyOverride: $"{pc.Stats.CharacterName} spends a standard action to start a full-round action and completes it next round with another standard action (PHB p.142):");
+    }
+
+    /// <summary>The Start Full-Round list's label of <paramref name="c"/>: "Load ...", "Coup de grace: ..." or "Cast ...".</summary>
+    public static string StartFullRoundLabel(StartedFullRoundAction c)
+    {
+        if (c == null)
+            return "";
+        switch (c.Kind)
+        {
+            case StartedFullRoundKind.Reload:
+                return "Load " + (c.Weapon != null ? c.Weapon.Name : "weapon");
+            case StartedFullRoundKind.CoupDeGrace:
+                return "Coup de grace: " + (c.Target != null && c.Target.Stats != null ? c.Target.Stats.CharacterName : "?");
+            default:
+                return "Cast " + (c.Spell != null ? c.Spell.Name : "?") + (string.IsNullOrEmpty(c.CastingClass) ? "" : " (" + c.CastingClass + ")");
+        }
+    }
+
     /// <summary>The combat log line of a rage tick: the rounds left, or the end of the rage and the fatigue.</summary>
     private void LogRageTick(CharacterController barbarian)
     {

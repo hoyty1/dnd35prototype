@@ -169,9 +169,16 @@ public partial class GameManager
                 reason = "no move or standard action left";
                 return false;
             case ActionCostType.FullRound:
+                // A coup de grace started last turn on this target is completed with a standard action (PHB p.142; combat
+                // basics step 22, StartedFullRoundRules).
+                if (req.Type == SpecialAttackType.CoupDeGrace && StartedFullRoundRules.CompletesCoupDeGrace(attacker, req.Target))
+                    return true;
                 if (attacker.Actions.HasFullRoundAction)
                     return true;
-                reason = "the full-round action is already spent";
+                CharacterController startedOn = req.Type == SpecialAttackType.CoupDeGrace ? StartedFullRoundRules.CompletableCoupDeGraceTarget(attacker) : null;
+                reason = startedOn != null && startedOn.Stats != null
+                    ? $"the coup de grace started last round is aimed at {startedOn.Stats.CharacterName}"
+                    : "the full-round action is already spent";
                 return false;
             default:
                 if (attacker.Actions.HasStandardAction)
@@ -223,6 +230,19 @@ public partial class GameManager
                 return true;
             }
             case SpecialAttackType.CoupDeGrace:
+                if (StartedFullRoundRules.CompletesCoupDeGrace(attacker, req.Target))
+                {
+                    // The standard action that completes the coup de grace started last round (PHB p.142; combat basics
+                    // step 22); it provokes now, where the blow is delivered.
+                    if (!attacker.CommitStandardAction())
+                    {
+                        reason = "standard action already spent";
+                        return false;
+                    }
+                    StartedFullRoundRules.Complete(attacker);
+                    pay.ActionLabel = "standard action, completing the coup de grace started last round (PHB p.142)";
+                    return true;
+                }
                 if (!attacker.Actions.HasFullRoundAction)
                 {
                     reason = "full-round action already spent";

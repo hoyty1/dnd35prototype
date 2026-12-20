@@ -471,6 +471,25 @@ public class AIService : MonoBehaviour
         if (!npc.IsGrappling())
             AIProfile.EnsureWeapon(npc);
 
+        // A full-round action started last turn is completed now, and a creature limited to one action starts a heavy
+        // crossbow's load or a coup de grace (PHB p.142; combat basics step 22, StartedFullRoundRules).
+        if (!npc.IsGrappling())
+        {
+            var startedTurn = new bool[1];
+            yield return _gameManager.StartCoroutine(TryStartedFullRoundTurn(npc, targetPC, startedTurn));
+            if (CombatEnded())
+                yield break;
+            if (startedTurn[0])
+            {
+                yield return CombatPacing.Wait(0.5f);
+                if (!KeepsRoutineAfterAbility(npc))
+                {
+                    yield return _gameManager.StartCoroutine(UseMoveAfterStandardAction(npc, targetPC, StyleWithoutProfile(behavior)));
+                    yield break;
+                }
+            }
+        }
+
         if (npc.IsGrappling())
         {
             // A grappling caster may keep its spell up (ConcentrationRules; delegated RAW reading 2026-10-15, PHB p.156,
@@ -5450,6 +5469,80 @@ public class AIService : MonoBehaviour
         // trace says so after the Decide row.
         DND35.AI.AiManeuverChooser.TraceRefused(npc, chosen.Value);
         return false;
+    }
+
+    /// <summary>
+    /// Start/Complete Full-Round Action for an AI-run creature (combat basics step 22, CMB-278; PHB p.142;
+    /// StartedFullRoundRules), on the same rules as the PC: a full-round action started last turn is completed with the
+    /// action itself (the reload entry, the coup de grace maneuver on its foe, or the started spell among the creature's
+    /// cast candidates, which the cast core charges a standard action); otherwise a creature limited to a single action
+    /// (ActionEconomy.SingleActionOnly) starts, through the catalog's start entry, a coup de grace on an adjacent helpless
+    /// foe when it takes coups de grace (<see cref="UsesCoupDeGrace"/>: the focus first) or the load of an unloaded heavy
+    /// crossbow. The AI never starts a casting (AI-112), so the casting-completion branch below is not reachable yet: it
+    /// serves a started casting once AI-112 lets the AI start one (no test drives it today). Sets <paramref name="acted"/>[0]
+    /// when an action was taken; the caller paces the turn after it.
+    /// </summary>
+    private IEnumerator TryStartedFullRoundTurn(CharacterController npc, CharacterController focus, bool[] acted)
+    {
+        if (npc == null || npc.Actions == null || _gameManager == null || !npc.CanTakeTurnActions())
+            yield break;
+
+        StartedFullRoundAction pending = npc.StartedFullRound;
+        if (pending != null)
+        {
+            if (!pending.CompletionTurnReached || !npc.Actions.HasStandardAction)
+                yield break;
+            switch (pending.Kind)
+            {
+                case StartedFullRoundKind.Reload:
+                    if (StartedFullRoundRules.CompletesReload(npc, npc.GetEquippedMainWeapon()))
+                    {
+                        var reload = new ActionOutcome();
+                        yield return _gameManager.StartCoroutine(_gameManager.RunAIAction(ActionContext.For(ActionIds.Reload, npc, ActorSource.AI), reload));
+                        acted[0] = reload.Performed || reload.Spent != ActionCostType.NotAnAction;
+                    }
+                    break;
+                case StartedFullRoundKind.CoupDeGrace:
+                {
+                    CharacterController on = StartedFullRoundRules.CompletableCoupDeGraceTarget(npc);
+                    if (on != null && _gameManager.CanUseCoupDeGraceAttackOption(npc))
+                        acted[0] = _gameManager.TryNPCSpecialAttackByTypeForAI(npc, on, SpecialAttackType.CoupDeGrace);
+                    break;
+                }
+                default:
+                {
+                    string spellId = pending.Spell != null ? pending.Spell.SpellId : null;
+                    acted[0] = spellId != null && TryExecuteSpellcastAction(npc, focus, s => s != null && s.SpellId == spellId);
+                    if (acted[0] && _gameManager.ReadiedCastDeferred)
+                        yield return _gameManager.WaitForDeferredReadiedCast();
+                    break;
+                }
+            }
+            yield break;
+        }
+
+        if (!npc.Actions.SingleActionOnly || !npc.Actions.HasStandardAction)
+            yield break;
+        StartFullRoundActionExecutor executor = ActionCatalog.Get(ActionIds.StartFullRound)?.Executor as StartFullRoundActionExecutor;
+        if (executor == null || !executor.CanStart(npc).Ok)
+            yield break;
+
+        List<StartedFullRoundAction> candidates = StartedFullRoundRules.Candidates(npc);
+        StartedFullRoundAction pick = null;
+        if (UsesCoupDeGrace(npc))
+            pick = candidates.Find(c => c.Kind == StartedFullRoundKind.CoupDeGrace && c.Target == focus)
+                ?? candidates.Find(c => c.Kind == StartedFullRoundKind.CoupDeGrace);
+        if (pick == null)
+            pick = candidates.Find(c => c.Kind == StartedFullRoundKind.Reload);
+        if (pick == null)
+            yield break;
+
+        ActionContext ctx = ActionContext.For(ActionIds.StartFullRound, npc, ActorSource.AI, pick.Target);
+        ctx.Variant = pick.Variant;
+        ctx.CoreRequest = pick;
+        var start = new ActionOutcome();
+        yield return _gameManager.StartCoroutine(_gameManager.RunAIAction(ctx, start));
+        acted[0] = start.Performed;
     }
 
     /// <summary>

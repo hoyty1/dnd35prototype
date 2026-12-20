@@ -56,6 +56,12 @@ internal sealed class CastResourceSnapshot
     /// cast cancelled at the AoO prompt, or a failed spend, puts it back in hand.
     /// </summary>
     public string ComponentInHandSpellId;
+    /// <summary>
+    /// The caster's started full-round action before the cast (CharacterController.StartedFullRound, combat basics step 22):
+    /// a cast that completes a started casting clears it at the Cost stage, so a cancel at the AoO prompt, or a failed
+    /// spend, puts it back.
+    /// </summary>
+    public StartedFullRoundAction StartedFullRound;
 
     // The priced material components the spend used up (batch 11 step 17, SpellComponentRules.SpendCostlyComponents), so
     // a cast cancelled at the AoO prompt gives them back with the slot.

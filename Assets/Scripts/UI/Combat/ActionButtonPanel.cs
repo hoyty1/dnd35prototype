@@ -81,6 +81,7 @@ public class ActionButtonPanel : MonoBehaviour
     private Button FirstAidButton => _combatUI != null ? _combatUI.FirstAidButton : null;
     private Button ReadyButton => _combatUI != null ? _combatUI.ReadyButton : null;
     private Button DelayButton => _combatUI != null ? _combatUI.DelayButton : null;
+    private Button StartFullRoundButton => _combatUI != null ? _combatUI.StartFullRoundButton : null;
     private Button SpringAttackButton => _combatUI != null ? _combatUI.SpringAttackButton : null;
     private Button ShotOnTheRunButton => _combatUI != null ? _combatUI.ShotOnTheRunButton : null;
     private Button WhirlwindAttackButton => _combatUI != null ? _combatUI.WhirlwindAttackButton : null;
@@ -649,6 +650,7 @@ public class ActionButtonPanel : MonoBehaviour
         if (button == FirstAidButton) return ActionIds.FirstAid;
         if (button == ReadyButton) return ActionIds.Ready;
         if (button == DelayButton) return ActionIds.Delay;
+        if (button == StartFullRoundButton) return ActionIds.StartFullRound;
         if (button == SpringAttackButton) return ActionIds.SpringAttack;
         if (button == ShotOnTheRunButton) return ActionIds.ShotOnTheRun;
         if (button == WhirlwindAttackButton) return ActionIds.WhirlwindAttack;
@@ -899,6 +901,18 @@ public class ActionButtonPanel : MonoBehaviour
             : Legality.Refused(LegalityBar.Other, "no executor");
         states.Set(DelayButton, new ActionButtonState(true, delayStart.Ok,
             delayStart.Ok ? "Delay (No action)" : delayStart.Bar == LegalityBar.Action ? "Delay [Acted]" : "Delay [Unavailable]"));
+
+        // Start Full-Round Action (combat basics step 22, CMB-278; PHB p.142): a standard action, shown when the catalog
+        // executor's CanStart (StartedFullRoundRules: a heavy crossbow to load, a helpless foe to coup de grace or a 1-round
+        // spell to cast) allows it, or while a started action waits; the completion is the action's own button (Reload, the
+        // Special Attack menu's coup de grace, Cast Spell) at a standard action's cost.
+        ActionDefinition startFull = ActionCatalog.Get(ActionIds.StartFullRound);
+        Legality startFullStart = startFull != null && startFull.Executor != null
+            ? startFull.Executor.CanStart(pc)
+            : Legality.Refused(LegalityBar.Other, "no executor");
+        states.Set(StartFullRoundButton, new ActionButtonState(startFullStart.Ok || pc.StartedFullRound != null, startFullStart.Ok,
+            startFullStart.Ok ? "Start Full-Round (Std)"
+                : pc.StartedFullRound != null ? "Started: " + pc.StartedFullRound.Describe() : "Start Full-Round [Unavailable]"));
 
         // Spring Attack and Shot on the Run (combat basics step 18, CMB-023; PHB p.100): shown only to a creature with the
         // feat (the catalog entries' availability), enabled by the executors' CanStart (MoveAttackMoveRules.StartRefusal),
@@ -1737,6 +1751,8 @@ public class ActionButtonPanel : MonoBehaviour
         if (TotalDefenseButton != null) TotalDefenseButton.gameObject.SetActive(false);
         if (FirstAidButton != null) FirstAidButton.gameObject.SetActive(false);
         if (MonsterAbilityButton != null) MonsterAbilityButton.gameObject.SetActive(false);
+        // No full-round action is started in a grapple (PHB p.156; combat basics step 22).
+        if (StartFullRoundButton != null) StartFullRoundButton.gameObject.SetActive(false);
         // The gaze stance stays: a free choice that is no grapple action is legal while grappling (batch 16 step 13). So
         // does Delay: no action, which no grapple rule bars (PHB p.156, p.160; combat basics step 15).
         if (SpecialAttackButton != null) SpecialAttackButton.gameObject.SetActive(false);
@@ -1835,6 +1851,7 @@ public class ActionButtonPanel : MonoBehaviour
         if (FirstAidButton != null) FirstAidButton.gameObject.SetActive(false);
         if (ReadyButton != null) ReadyButton.gameObject.SetActive(false);
         if (DelayButton != null) DelayButton.gameObject.SetActive(false);
+        if (StartFullRoundButton != null) StartFullRoundButton.gameObject.SetActive(false);
         if (SpringAttackButton != null) SpringAttackButton.gameObject.SetActive(false);
         if (ShotOnTheRunButton != null) ShotOnTheRunButton.gameObject.SetActive(false);
         if (WhirlwindAttackButton != null) WhirlwindAttackButton.gameObject.SetActive(false);

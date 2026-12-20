@@ -1198,6 +1198,23 @@ public partial class GameManager
                 caster.MarkStrenuousAction();
             CastStageTrace.Mark(caster, spell, CastStageTrace.Cost, isQuickened ? "quickened" : "free");
         }
+        else if (actionCost == CastActionCost.FullRound && StartedFullRoundRules.CompletesCast(caster, spell, metamagic, req.Source))
+        {
+            // The standard action that completes the casting started last turn (PHB p.142, p.174; combat basics step 22,
+            // SPL-168): the started action ends here (the snapshot restores it if the cast is cancelled at the AoO prompt),
+            // and the cast provokes and resolves as any casting does.
+            if (!caster.CommitStandardAction())
+            {
+                Debug.LogWarning($"[CastCore] {DescribeCast(req)}: the standard action completing the started casting could not be committed; the cast is refused.");
+                CastStageTrace.Mark(caster, spell, CastStageTrace.Cost, "commit-failed");
+                ClearSpellcastResourceSnapshot();
+                FinishCast(ctx, new CastOutcome(CastOutcomeKind.Refused, CastStage.Cost, "commit-failed"));
+                return;
+            }
+            StartedFullRoundRules.Complete(caster);
+            CombatUI?.ShowCombatLog(CombatLogHelper.SpellEffect("⏳", $"{caster.Stats.CharacterName} completes the casting of {spell.Name} started last round (standard action, PHB p.142)."));
+            CastStageTrace.Mark(caster, spell, CastStageTrace.Cost, "completes-started");
+        }
         else if (actionCost == CastActionCost.FullRound)
         {
             caster.Actions.UseFullRoundAction();
@@ -1582,6 +1599,12 @@ public partial class GameManager
         ctx.ConcentrationHandled = true;
         HandleConcentrationOnCasting(ctx.Request.Caster, ctx.Request.Spell, ctx.Request.Source);
         DissipateHeldChargeForCasting(ctx);
+        // A casting started last turn and not completed by this cast is lost: the caster cannot cast while it concentrates
+        // on another casting (PHB p.174, p.176; combat basics step 22). A completing cast cleared it at its Cost stage.
+        CharacterController caster = ctx.Request.Caster;
+        if (caster != null && caster.StartedFullRound != null && caster.StartedFullRound.Kind == StartedFullRoundKind.CastSpell
+            && ConcentrationRules.CastEndsConcentration(ctx.Request.Source))
+            StartedFullRoundRules.Lose(caster, "it casts another spell");
     }
 
     /// <summary>

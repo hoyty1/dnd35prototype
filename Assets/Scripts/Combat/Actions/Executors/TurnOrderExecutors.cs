@@ -98,3 +98,68 @@ public sealed class ReadyActionExecutor : IActionExecutor
         o.Performed = true;
     }
 }
+
+/// <summary>
+/// Start a full-round action (status New; combat basics step 22, CMB-278, SPL-168; PHB p.142, a standard action): the
+/// actor, limited to a single action this turn (StartedFullRoundRules.ActorRefusal), spends a standard action to start
+/// loading a heavy crossbow, a coup de grace or a full-round casting
+/// (<see cref="StartedFullRoundRules"/>), named by <see cref="ActionContext.CoreRequest"/> (a
+/// <see cref="StartedFullRoundAction"/>) or by <see cref="ActionContext.Variant"/> ("reload", "coup-de-grace" with the
+/// context's target, "cast" with its spell). The core stores it (GameManager.ActionCore_StartFullRound); the creature
+/// completes it next turn with the action itself at a standard action's cost. The PC's Start Full-Round button
+/// (GameManager.OnStartFullRoundButtonPressed), the AI (AIService.TryStartedFullRoundTurn: a creature limited to one
+/// action starts a heavy crossbow's load or a coup de grace) and the harness's Step.StartFullRound run it.
+/// </summary>
+public sealed class StartFullRoundActionExecutor : IActionExecutor
+{
+    public Legality CanStart(CharacterController actor)
+    {
+        GameManager gm = ExecutorUtil.Gm;
+        if (gm == null)
+            return Legality.Refused(LegalityBar.Other, "no game");
+        Legality actorBar = StartedFullRoundRules.ActorRefusal(actor, gm.TurnOrder);
+        if (!actorBar.Ok)
+            return actorBar;
+        return StartedFullRoundRules.Candidates(actor).Count > 0
+            ? Legality.Allowed()
+            : Legality.Refused(LegalityBar.Other, "no full-round action it could start (a heavy crossbow's load, a coup de grace or a 1-round casting)");
+    }
+
+    /// <summary>The started action the context names (its CoreRequest, else its variant, target and spell).</summary>
+    public static StartedFullRoundAction TemplateOf(ActionContext ctx)
+        => ctx == null ? null
+            : ctx.CoreRequest as StartedFullRoundAction ?? StartedFullRoundRules.FromVariant(ctx.Actor, ctx.Variant, ctx.Target, ctx.Spell);
+
+    public Legality CanExecute(ActionContext ctx)
+    {
+        if (ctx == null)
+            return Legality.Refused(LegalityBar.Other, "no context");
+        GameManager gm = ExecutorUtil.Gm;
+        if (gm == null)
+            return Legality.Refused(LegalityBar.Other, "no game");
+        Legality actorBar = StartedFullRoundRules.ActorRefusal(ctx.Actor, gm.TurnOrder);
+        if (!actorBar.Ok)
+            return actorBar;
+        StartedFullRoundAction template = TemplateOf(ctx);
+        if (template == null)
+            return Legality.Refused(LegalityBar.Other, "no full-round action named");
+        return StartedFullRoundRules.TemplateRefusal(ctx.Actor, template);
+    }
+
+    public IEnumerator Execute(ActionContext ctx, ActionOutcome o)
+    {
+        Legality legal = CanExecute(ctx);
+        if (!legal.Ok)
+        {
+            o.Refuse(legal);
+            yield break;
+        }
+        GameManager gm = ExecutorUtil.Gm;
+        if (gm == null || !gm.ActionCore_StartFullRound(ctx.Actor, TemplateOf(ctx)))
+        {
+            o.Refuse(Legality.Refused(LegalityBar.Action, "the standard action could not be paid"));
+            yield break;
+        }
+        o.Performed = true;
+    }
+}

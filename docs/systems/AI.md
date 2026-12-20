@@ -225,6 +225,8 @@ Side effects of the order: the free-action Spittle is skipped on any turn ended 
 
 `ExecuteNPCTurn` wraps the gates above (`ExecuteNPCTurnBody`, batch 11 step 27): after them, an NPC that cast and held a touch charge this turn to reach a foe out of reach moves beside it and touches it (`TryDeliverHeldChargeTurn`, 7.9).
 
+**Started full-round actions (combat basics step 22, 2026-12-20, PHB p.142; not verified by hand in Play mode).** Right after `AIProfile.EnsureWeapon` in `ExecuteNPCTurnBody` (not grappling), `TryStartedFullRoundTurn` runs first: a creature holding a `StartedFullRound` from its last turn completes it with its standard action (a load through the catalog's reload entry, a coup de grace on the same foe through `TryNPCSpecialAttackByTypeForAI`, a casting through `TryExecuteSpellcastAction` limited to that spell), then may still take its move unless the routine keeps its turn; a creature limited to one action (`SingleActionOnly`: disabled, staggered, slowed) with a standard action may start one through the catalog's `start-full-round` entry: a coup de grace when its profile or override uses one (the focus foe first), else its weapon's full-round load. It never starts a 1-round casting, and the start is a fixed rule, not weighed against its other standard actions (AI-112).
+
 ### 3.4 Coroutines, pacing and action economy
 
 - `AIService` is a component on the GameManager object. Every nested coroutine is started with `_gameManager.StartCoroutine(...)` and awaited with `yield return` (69 sites). `ResetCombatStateForNextEncounter` calls `StopAllCoroutines`, which kills AI coroutines mid-turn (CORE-013).

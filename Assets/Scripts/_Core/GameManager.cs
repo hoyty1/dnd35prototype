@@ -928,6 +928,10 @@ public partial class GameManager : MonoBehaviour
 
             CharacterStats stats = pc.Stats;
 
+            // No started full-round action outlives its fight (combat basics step 22 review): cleared without loss, before
+            // the slots are restored and StartNewTurn below, whose turn-start rule would otherwise spend a restored slot.
+            pc.StartedFullRound = null;
+
             if (stats.IsRaging)
                 stats.DeactivateRage();
 
@@ -1154,7 +1158,7 @@ public partial class GameManager : MonoBehaviour
             GazeRules.ClearStance(c, this);
             c?.RunTracker.Clear();
             if (c != null) c.ActiveTumble = null; // combat basics step 14: no tumble outlives its move
-            if (c != null) { c.ReadiedAction = null; c.ReadiedActionLapsedRound = 0; c.ClearReadiedCounterspell(); c.ChargeInProgress = false; } // step 16: nor a readied action, counterspell or charge its fight
+            if (c != null) { c.ReadiedAction = null; c.ReadiedActionLapsedRound = 0; c.ClearReadiedCounterspell(); c.ChargeInProgress = false; c.StartedFullRound = null; } // step 16: nor a readied action, counterspell or charge its fight
             if (c?.Stats != null) { c.Stats.StunningFistDeclared = false; c.Stats.StunningFistAttemptedThisRound = false; } // step 19 review: no Stunning Fist declaration outlives its fight
         }
 
@@ -4086,6 +4090,9 @@ public partial class GameManager : MonoBehaviour
         // so a creature that drops to -1 here starts its dying rolls next turn; the combat-end check below sees it.
         // An act that decided the fight was settled by EvaluateCombatEnd already.
         SettleStrenuousDamage(endingCharacter);
+        // A full-round action started last turn and not completed on this one is lost (PHB p.142, p.174; combat basics step
+        // 22, StartedFullRoundRules): a started casting with its spell.
+        StartedFullRoundRules.AtTurnEnd(endingCharacter);
         // An average or worse flier that could not keep its minimum forward speed this turn (stunned, dazed or grappling)
         // stalls (DMG p.20, DR13; batch 16 step 6, FallingRules). Nothing for a creature on the ground.
         FallingRules.AtTurnEnd(endingCharacter);

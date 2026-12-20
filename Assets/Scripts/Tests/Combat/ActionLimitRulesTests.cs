@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using DND35e.Identifiers;
 
 namespace Tests.Combat
 {
@@ -50,6 +51,9 @@ public static class ActionLimitRulesTests
             TestTempHpAbsorbsStrenuousDamage();
             TestQuickenedSpellIsStrenuous();
             TestDisabledMoverIsNotIncapacitated();
+            TestStartedFullRoundLifecycle();
+            TestStartedCoupDeGraceAndCast();
+            TestStartedFullRoundReviewRules();
         }
         finally
         {
@@ -89,6 +93,142 @@ public static class ActionLimitRulesTests
         _created.Add(controller);
         controller.StartNewTurn();
         return controller;
+    }
+
+    /// <summary>
+    /// Start/Complete Full-Round Action (combat basics step 22, CMB-278; PHB p.142; StartedFullRoundRules): a started load
+    /// can be completed only on the creature's next turn, with a standard action and the same weapon; it lapses at the end
+    /// of that turn, or at the turn after when that end was missed; slot reuse clears it (CRE-046).
+    /// </summary>
+    private static void TestStartedFullRoundLifecycle()
+    {
+        Tests.Utilities.TestHelpers.EnsureCoreDatabasesInitialized();
+        CharacterController c = Create("SFR_Loader");
+        ItemData bow = ItemDatabase.CloneItem(ItemID.WeaponCrossbowHeavy);
+        ItemData other = ItemDatabase.CloneItem(ItemID.WeaponCrossbowHeavy);
+        StartedFullRoundRules.Begin(c, new StartedFullRoundAction { Kind = StartedFullRoundKind.Reload, Weapon = bow }, 1);
+        Assert(c.StartedFullRound != null && !StartedFullRoundRules.CompletesReload(c, bow),
+            "Started load: held, but not completed in the turn it was started (PHB p.142)");
+        c.StartNewTurn();
+        Assert(c.StartedFullRound != null && c.StartedFullRound.CompletionTurnReached && StartedFullRoundRules.CompletesReload(c, bow)
+               && !StartedFullRoundRules.CompletesReload(c, other),
+            "Started load: the next turn completes it with the same weapon only");
+        c.Actions.UseStandardAction();
+        Assert(!StartedFullRoundRules.CompletesReload(c, bow), "Started load: no standard action left, no completion");
+        StartedFullRoundRules.AtTurnEnd(c);
+        Assert(c.StartedFullRound == null, "Started load: lapses at the end of the completion turn");
+
+        StartedFullRoundRules.Begin(c, new StartedFullRoundAction { Kind = StartedFullRoundKind.Reload, Weapon = bow }, 2);
+        c.StartNewTurn();
+        c.StartNewTurn();
+        Assert(c.StartedFullRound == null, "Started load: a completion turn whose end was missed loses it at the next turn start");
+
+        StartedFullRoundRules.Begin(c, new StartedFullRoundAction { Kind = StartedFullRoundKind.Reload, Weapon = bow }, 3);
+        c.ResetForNewCreature("ActionLimitRulesTests");
+        Assert(c.StartedFullRound == null, "Started load: slot reuse clears it (ResetForNewCreature, CRE-046)");
+    }
+
+    /// <summary>
+    /// A started coup de grace names its foe (only it can be completed), and a started casting is completed only by the
+    /// same spell, metamagic and class (CastActionRules.ActionRefusal lets a slowed caster complete it without the
+    /// full-round action; combat basics step 22, SPL-168).
+    /// </summary>
+    private static void TestStartedCoupDeGraceAndCast()
+    {
+        Tests.Utilities.TestHelpers.EnsureCoreDatabasesInitialized();
+        CharacterController c = Create("SFR_Slayer");
+        CharacterController foe = Create("SFR_Foe");
+        CharacterController bystander = Create("SFR_Other");
+        StartedFullRoundRules.Begin(c, new StartedFullRoundAction { Kind = StartedFullRoundKind.CoupDeGrace, Target = foe }, 1);
+        Assert(StartedFullRoundRules.CompletableCoupDeGraceTarget(c) == null, "Started coup de grace: not completable in its own turn");
+        c.StartNewTurn();
+        Assert(StartedFullRoundRules.CompletableCoupDeGraceTarget(c) == foe && StartedFullRoundRules.CompletesCoupDeGrace(c, foe)
+               && !StartedFullRoundRules.CompletesCoupDeGrace(c, bystander),
+            "Started coup de grace: completed next turn on its own foe only");
+        c.ForgetCreature(foe);
+        Assert(c.StartedFullRound == null, "Started coup de grace: its foe leaving the slot clears it (ForgetCreature)");
+
+        SpellData sleep = SpellDatabase.GetSpell(SpellNames.SLEEP);
+        var slotSource = new CastSource { Kind = CastSourceKind.PreparedSlot, CastingClass = "Wizard" };
+        var empower = new MetamagicData();
+        empower.Toggle(MetamagicFeatId.EmpowerSpell);
+        CharacterController caster = Create("SFR_Caster");
+        caster.ApplySlowEffect(10, null);
+        caster.StartNewTurn();
+        Assert(CastActionRules.ActionRefusal(caster, sleep, null, slotSource) == CastActionRules.RefusalNoFullRoundAction,
+            "Started casting: a slowed caster is refused a 1-round casting outright (PHB p.174, p.280)");
+        StartedFullRoundRules.Begin(caster, new StartedFullRoundAction
+        {
+            Kind = StartedFullRoundKind.CastSpell, Spell = sleep, SourceKind = CastSourceKind.PreparedSlot, CastingClass = "Wizard",
+        }, 1);
+        Assert(caster.StartedFullRound.Spell != sleep, "Started casting: the spell is a clone, never the database template");
+        caster.StartNewTurn();
+        Assert(CastActionRules.ActionRefusal(caster, sleep, null, slotSource) == null,
+            "Started casting: the next turn's cast of the same spell completes it (no full-round action needed, PHB p.142)");
+        Assert(!StartedFullRoundRules.CompletesCast(caster, sleep, empower, slotSource)
+               && !StartedFullRoundRules.CompletesCast(caster, sleep, null, new CastSource { Kind = CastSourceKind.PreparedSlot, CastingClass = "Cleric" })
+               && !StartedFullRoundRules.CompletesCast(caster, sleep, null, new CastSource { Kind = CastSourceKind.Scroll }),
+            "Started casting: another metamagic, class or source does not complete it");
+        Assert(StartedFullRoundRules.SameMetamagic(null, new MetamagicData()) && !StartedFullRoundRules.SameMetamagic(null, empower),
+            "SameMetamagic: none equals none, Empower differs");
+        StartedFullRoundRules.AtTurnEnd(caster);
+        Assert(caster.StartedFullRound == null, "Started casting: not completed on its turn, it is lost");
+    }
+
+    /// <summary>
+    /// The step 22 review's rules (CMB-278; StartedFullRoundRules): only a creature limited to a single action may start
+    /// one (delegated RAW reading 2026-12-20); a condition that denies every action loses a started action and one that
+    /// does not keeps it; a slot prepared with metamagic is never a started casting; the victory rest clears a started
+    /// action before it restores the slots and starts the PC's turn (source pin of GameManager.RestorePartyAfterCombat);
+    /// a started casting's start ends concentration and dissipates a held charge (source pin of ActionCore_StartFullRound).
+    /// </summary>
+    private static void TestStartedFullRoundReviewRules()
+    {
+        Tests.Utilities.TestHelpers.EnsureCoreDatabasesInitialized();
+        CharacterController healthy = Create("SFR_Healthy");
+        Legality full = StartedFullRoundRules.ActorRefusal(healthy, null);
+        Assert(!full.Ok && full.Reason != null && full.Reason.Contains("single action"),
+            $"Start full-round: a creature with its full turn is refused (it takes the full-round action itself) ({full.Reason})");
+        CharacterController slowed = Create("SFR_Slowed");
+        slowed.ApplySlowEffect(10, null);
+        Legality single = StartedFullRoundRules.ActorRefusal(slowed, null);
+        Assert(!single.Ok && single.Reason != null && !single.Reason.Contains("single action"),
+            $"Start full-round: a slowed creature passes the single-action bar (refused only for no initiative order here) ({single.Reason})");
+
+        ItemData bow = ItemDatabase.CloneItem(ItemID.WeaponCrossbowHeavy);
+        StartedFullRoundRules.Begin(slowed, new StartedFullRoundAction { Kind = StartedFullRoundKind.Reload, Weapon = bow }, 1);
+        slowed.ApplyConditionDirect(CombatConditionType.Prone, 1, "test");
+        Assert(slowed.StartedFullRound != null, "Started action: a condition that leaves actions (prone) keeps it");
+        slowed.ApplyConditionDirect(CombatConditionType.Stunned, 1, "test");
+        Assert(slowed.StartedFullRound == null, "Started action: stunned (no action at all) loses it");
+        SpellData sleep = SpellDatabase.GetSpell(SpellNames.SLEEP);
+        StartedFullRoundRules.Begin(slowed, new StartedFullRoundAction
+        {
+            Kind = StartedFullRoundKind.CastSpell, Spell = sleep, SourceKind = CastSourceKind.PreparedSlot, CastingClass = "Wizard",
+        }, 2);
+        slowed.ApplyConditionDirect(CombatConditionType.Asleep, 1, "test");
+        Assert(slowed.StartedFullRound == null, "Started casting: falling asleep loses it (PHB p.174)");
+
+        SpellData metamagicSlot = sleep.Clone();
+        metamagicSlot.IsPreparedMetamagicSlotSpell = true;
+        Legality mm = StartedFullRoundRules.TemplateRefusal(slowed, new StartedFullRoundAction
+        {
+            Kind = StartedFullRoundKind.CastSpell, Spell = metamagicSlot, SourceKind = CastSourceKind.PreparedSlot, CastingClass = "Wizard",
+        });
+        Assert(!mm.Ok && mm.Reason != null && mm.Reason.Contains("metamagic")
+               && StartedFullRoundRules.FromVariant(slowed, StartedFullRoundRules.CastVariant, null, metamagicSlot) == null,
+            $"Started casting: a slot prepared with metamagic is never started (CMB-278) ({mm.Reason})");
+
+        string gm = System.IO.File.ReadAllText(System.IO.Path.Combine(Application.dataPath, "Scripts", "_Core", "GameManager.cs"));
+        int rest = gm.IndexOf("public void RestorePartyAfterCombat(", System.StringComparison.Ordinal);
+        int clear = rest >= 0 ? gm.IndexOf("pc.StartedFullRound = null;", rest, System.StringComparison.Ordinal) : -1;
+        int restore = rest >= 0 ? gm.IndexOf("spellComp.RestoreAllSlots();", rest, System.StringComparison.Ordinal) : -1;
+        int turn = rest >= 0 ? gm.IndexOf("pc.StartNewTurn();", rest, System.StringComparison.Ordinal) : -1;
+        Assert(clear > rest && restore > clear && turn > clear,
+            "Victory rest: the started action is cleared before the slots are restored and the PC's turn starts (no slot spent after the fight)");
+        string core = System.IO.File.ReadAllText(System.IO.Path.Combine(Application.dataPath, "Scripts", "Combat", "Actions", "Executors", "GameManager.StartFullRound.cs"));
+        Assert(core.Contains("HandleConcentrationOnCasting(actor, started.Spell, source)") && core.Contains("DissipateHeldChargeForCasting(actor, started.Spell, source)"),
+            "Started casting: its start ends a maintained spell and dissipates a held charge (PHB p.176, p.141)");
     }
 
     private static string Econ(CharacterController c)

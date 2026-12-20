@@ -827,6 +827,8 @@ public class SceneBootstrap : MonoBehaviour
             "Ready (Std)", new Color(0.4f, 0.34f, 0.46f));
         combatUI.DelayButton = CreateGridButton(btnGrid.transform, "DelayBtn",
             "Delay", new Color(0.36f, 0.36f, 0.42f));
+        combatUI.StartFullRoundButton = CreateGridButton(btnGrid.transform, "StartFullRoundBtn",
+            "Start Full-Round (Std)", new Color(0.42f, 0.36f, 0.3f));
         combatUI.SpringAttackButton = CreateGridButton(btnGrid.transform, "SpringAttackBtn",
             "Spring Attack", new Color(0.62f, 0.24f, 0.18f));
         combatUI.ShotOnTheRunButton = CreateGridButton(btnGrid.transform, "ShotOnTheRunBtn",
@@ -1230,6 +1232,8 @@ public class SceneBootstrap : MonoBehaviour
             ui.ReadyButton.onClick.AddListener(() => GameManager.Instance.OnReadyButtonPressed());
         if (ui.DelayButton != null)
             ui.DelayButton.onClick.AddListener(() => GameManager.Instance.OnDelayButtonPressed());
+        if (ui.StartFullRoundButton != null)
+            ui.StartFullRoundButton.onClick.AddListener(() => GameManager.Instance.OnStartFullRoundButtonPressed());
         if (ui.SpringAttackButton != null)
             ui.SpringAttackButton.onClick.AddListener(() => GameManager.Instance.OnSpringAttackButtonPressed());
         if (ui.ShotOnTheRunButton != null)

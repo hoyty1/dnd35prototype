@@ -132,12 +132,18 @@ public partial class GameManager
             yield break;
         }
 
-        ActionCostType cost = ReloadRules.CostOf(reloadAction);
+        // A full-round load started last turn is completed with a standard action (PHB p.142; combat basics step 22): the
+        // started action ends once that action is paid, and the load provokes here, where it is made.
+        bool completing = reloadAction == ReloadActionType.FullRound && StartedFullRoundRules.CompletesReload(actor, weapon);
+        ActionCostType cost = ReloadRules.CostFor(actor, weapon, reloadAction);
         bool PayLoad()
         {
             if (source == ActorSource.Ui)
                 CurrentSubPhase = PlayerSubPhase.Animating;
-            return ActionCosts.TryPay(actor, cost);
+            bool paid = ActionCosts.TryPay(actor, cost);
+            if (paid && completing)
+                StartedFullRoundRules.Complete(actor);
+            return paid;
         }
         yield return ResolveActionProvocation(actor, AoOProvokingAction.LoadCrossbow, decider, o, "reload", PayLoad);
         if (o.Cancelled || o.CombatEnded || !o.Refusal.Ok)
@@ -158,7 +164,10 @@ public partial class GameManager
         }
 
         string actionLabel = CharacterController.GetReloadActionLabel(reloadAction);
-        CombatUI?.ShowCombatLog($"🔄 {actor.Stats.CharacterName} reloads {weapon.Name} ({actionLabel} action).");
+        if (completing)
+            CombatUI?.ShowCombatLog($"🔄 {actor.Stats.CharacterName} reloads {weapon.Name} (standard action, completing the load started last round, PHB p.142).");
+        else
+            CombatUI?.ShowCombatLog($"🔄 {actor.Stats.CharacterName} reloads {weapon.Name} ({actionLabel} action).");
         UpdateAllStatsUI();
         o.Performed = true;
     }

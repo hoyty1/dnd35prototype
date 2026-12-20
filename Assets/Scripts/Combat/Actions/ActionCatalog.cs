@@ -492,5 +492,9 @@ public static class ActionCatalog
                 "PHB p.160 (delay: no action now, act after a chosen count; the new count; lost at the own count; no interrupting), Table 8-2 (no action); combat basics step 15, D2, R3",
                 ImplStatus.New)
             .Run(new DelayActionExecutor(), ActionUiAfter.EndTurn)); // at once: DelayedEndActivePCTurn would show the choices again (actions unspent)
+        l.Add(Def(ActionIds.StartFullRound, "Start Full-Round Action", T, ActionCostType.Standard, ProvokeRule.No, ActionTargetKind.None, ActionRoles.Attack,
+                "PHB p.142 (Start/Complete Full-Round Action: a standard action starts it, another completes it next round; never a full attack, charge, run or withdraw), p.114-115 (heavy crossbow), p.153, p.174; combat basics step 22; the action provokes where it is completed (delegated RAW reading 2026-12-20)",
+                ImplStatus.New, "CMB-278")
+            .Run(new StartFullRoundActionExecutor(), ActionUiAfter.ShowChoices));
     }
 }

@@ -95,4 +95,7 @@ public static class ActionIds
     // Turn order (PHB p.160)
     public const string Ready = "ready";
     public const string Delay = "delay";
+
+    // Start/Complete Full-Round Action (PHB p.142; combat basics step 22): start a full-round action with a standard action
+    public const string StartFullRound = "start-full-round";
 }

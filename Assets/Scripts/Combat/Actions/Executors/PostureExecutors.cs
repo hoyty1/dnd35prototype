@@ -99,7 +99,9 @@ public static class ReloadRules
                 return false;
 
             case ReloadActionType.FullRound:
-                if (actor.Actions.HasFullRoundAction)
+                // A load started last turn is completed with a standard action (PHB p.142; combat basics step 22,
+                // StartedFullRoundRules), the full-round action or not.
+                if (StartedFullRoundRules.CompletesReload(actor, weapon) || actor.Actions.HasFullRoundAction)
                     return true;
                 reason = "Need full-round action";
                 bar = LegalityBar.Action;
@@ -123,14 +125,23 @@ public static class ReloadRules
         }
     }
 
-    /// <summary>The load's action type for <paramref name="actor"/>'s main weapon now (a move action when it needs none).</summary>
+    /// <summary>
+    /// The load's action type for <paramref name="actor"/>'s main weapon now (a move action when it needs none): a standard
+    /// action when it completes a full-round load started last turn (PHB p.142; combat basics step 22).
+    /// </summary>
     public static ActionCostType CostFor(CharacterController actor)
     {
         ItemData weapon = actor != null ? actor.GetEquippedMainWeapon() : null;
         if (weapon == null || !weapon.RequiresReload)
             return ActionCostType.Move;
-        return CostOf(actor.GetEffectiveReloadAction(weapon));
+        return CostFor(actor, weapon, actor.GetEffectiveReloadAction(weapon));
     }
+
+    /// <summary>The cost of loading <paramref name="weapon"/> with <paramref name="reloadAction"/>: <see cref="CostOf"/>, or a standard action completing a started load.</summary>
+    public static ActionCostType CostFor(CharacterController actor, ItemData weapon, ReloadActionType reloadAction)
+        => reloadAction == ReloadActionType.FullRound && StartedFullRoundRules.CompletesReload(actor, weapon)
+            ? ActionCostType.Standard
+            : CostOf(reloadAction);
 }
 
 /// <summary>

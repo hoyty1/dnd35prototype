@@ -456,6 +456,14 @@ namespace Tests.Scenarios
             yield return S("cb-ray-into-grapple-random-ui", () => RayIntoGrappleRandom(ui: true));
             yield return S("cb-grappled-caster-component", () => GrappledCasterComponent(ui: false));
             yield return S("cb-grappled-caster-component-ui", () => GrappledCasterComponent(ui: true));
+            // Step 22: start/complete full-round action (CMB-278, SPL-168).
+            yield return S("cb-staggered-reload-heavy-crossbow", () => StaggeredReloadHeavyCrossbow(ui: false));
+            yield return S("cb-staggered-reload-heavy-crossbow-ui", () => StaggeredReloadHeavyCrossbow(ui: true));
+            yield return S("cb-slowed-coup-de-grace", () => SlowedCoupDeGrace(ui: false));
+            yield return S("cb-slowed-coup-de-grace-ui", () => SlowedCoupDeGrace(ui: true));
+            yield return S("cb-slowed-start-cast", () => SlowedStartCast(ui: false));
+            yield return S("cb-slowed-start-cast-ui", () => SlowedStartCast(ui: true));
+            yield return S("cb-started-cast-lost-to-damage", () => StartedCastLostToDamage());
         }
 
         private static ScenarioDef S(string name, Func<ScenarioDef> build) => ScenarioCatalog.Safe("CombatBasicsScenarios rules/" + name, build);
@@ -8113,6 +8121,310 @@ namespace Tests.Scenarios
                     return l.Count == 1 && l[0].Round == 1 ? ExpectResult.Pass("retrieve #" + l[0].Seq, l[0].Seq) : ExpectResult.Fail(l.Count + " retrieve line(s)");
                 })
                 .Expect("After round 1 the component is in hand and the slot unspent", Expect.All(FactIs("inHand", SpellNames.SUGGESTION), FactIs("slots.before", 1), FactIs("slots.r1", 1)))
+                .Build();
+        }
+
+        // -- Step 22: start/complete full-round action (CMB-278, SPL-168; PHB p.142) --
+
+        /// <summary>Staggered: nonlethal damage equal to the current hit points (PHB p.146, p.300), so one action a turn.</summary>
+        private static void Stagger(CharacterController c)
+        {
+            c.Stats.ApplyNonlethalDamage(c.Stats.CurrentHP - c.Stats.NonlethalDamage);
+            c.SyncHPStateFromCurrentHP(emitLog: false);
+        }
+
+        /// <summary>An unloaded heavy crossbow in the main hand, 10 bolts, no other weapon.</summary>
+        private static void UnloadedHeavyCrossbow(CharacterController c)
+        {
+            Wield(c, ItemID.WeaponCrossbowHeavy, ItemID.AmmoBolt, 10);
+            global::Inventory inv = Inv(c);
+            if (inv != null && inv.RightHandSlot != null)
+                inv.RightHandSlot.IsLoaded = false;
+        }
+
+        private static string StartedOf(CharacterController c) => c.StartedFullRound != null ? c.StartedFullRound.Describe() : "none";
+
+        private static bool Loaded(CharacterController c)
+        {
+            ItemData w = c.GetEquippedMainWeapon();
+            return w != null && w.IsLoaded;
+        }
+
+        /// <summary>The unused level-1 slots of <paramref name="c"/> holding <paramref name="spellId"/>.</summary>
+        private static int ReadySlots(CharacterController c, string spellId)
+        {
+            SpellcastingComponent sc = c.Spellcasting;
+            return sc == null || sc.SpellSlots == null ? -1
+                : sc.SpellSlots.Count(x => x != null && !x.IsUsed && x.PreparedSpell != null && x.PreparedSpell.SpellId == spellId);
+        }
+
+        /// <summary>
+        /// rules/cb-staggered-reload-heavy-crossbow(-ui) (CMB-278; PHB p.142: a creature limited to a standard action starts
+        /// a heavy crossbow's full-round load with one standard action and completes it the next round with another, PHB
+        /// p.114-115): a staggered crossbowman (nonlethal damage equal to its hit points, PHB p.146) with an unloaded heavy
+        /// crossbow cannot load it outright; round 1 it starts the load (nothing loaded, the standard action spent), round 2
+        /// it completes it (loaded, the standard action spent, no shot). AI: an AI-run staggered orc (TryStartedFullRoundTurn
+        /// starts and completes it) against a distant fighter. Ui: a staggered fighter: the Start Full-Round button's "Load
+        /// Crossbow, Heavy", then the Reload button.
+        /// </summary>
+        private static ScenarioDef StaggeredReloadHeavyCrossbow(bool ui)
+        {
+            string id = ui ? "rules/cb-staggered-reload-heavy-crossbow-ui" : "rules/cb-staggered-reload-heavy-crossbow";
+            string shooter = ui ? "hero" : "orc", other = ui ? "orc" : "hero";
+            ScenarioBuilder b = Scenario.Define(id, (ui ? "A staggered Ui fighter" : "A staggered AI orc") + " loads a heavy crossbow over two rounds with two standard actions (PHB p.142; CMB-278)")
+                .Tags("rules", "start-full-round", "reload", "combat-basics")
+                .Covers("CMB-278", "PHB p.142", "PHB p.114", "PHB p.146", "PC_NPC_PARITY")
+                .MaxRounds(2);
+            if (ui)
+                b = b.Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter("Hero", 4)), 5, 10, Control.Ui)
+                    .Npc("orc", "orc_warrior", 14, 10, Control.Scripted)
+                    .Tweak("hero", c => { UnloadedHeavyCrossbow(c); Stagger(c); })
+                    .Tweak("orc", c => { Sturdy(c); c.Stats.CanMakeAttacksOfOpportunity = false; })
+                    .Initiative("hero", "orc");
+            else
+                b = b.Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter("Target", 4)), 5, 10, Control.Scripted)
+                    .Npc("orc", "orc_warrior", 14, 10, Control.Ai)
+                    .Tweak("hero", c => { Sturdy(c); c.Stats.CanMakeAttacksOfOpportunity = false; })
+                    .Tweak("orc", c => { UnloadedHeavyCrossbow(c); Stagger(c); })
+                    .Initiative("orc", "hero");
+            Step Record(string tag) => Step.Assert(tag, ctx =>
+            {
+                CharacterController c = ctx.Get(shooter);
+                Fact(ctx, tag + ".loaded", Loaded(c));
+                Fact(ctx, tag + ".started", StartedOf(c));
+                Fact(ctx, tag + ".std", c.Actions.HasStandardAction);
+                return true;
+            });
+            Step Before = Step.Assert("before", ctx =>
+            {
+                CharacterController c = ctx.Get(shooter);
+                Fact(ctx, "staggered", c.Actions.SingleActionOnly);
+                Fact(ctx, "plainReload", ReloadRules.Check(c, out _, out _));
+                return true;
+            });
+            if (ui)
+                b = b.Turn("hero", 1, Before, Step.StartFullRound(StartedFullRoundRules.ReloadVariant), Record("r1"))
+                    .Turn("hero", 2, Step.Reload(), Record("r2"))
+                    .Turn("orc", 1, Step.Pass())
+                    .Turn("orc", 2, Step.Pass())
+                    .Expect("The hero's turns are Ui turns", Expect.Controller("hero", "ui"))
+                    .Expect("The start and the reload steps are done", Expect.All(
+                        Expect.StepStatus("hero", 1, "StartFullRound(reload)", 0, "done"),
+                        Expect.StepStatus("hero", 2, "Reload", 0, "done")));
+            else
+                b = b.Turn("hero", 1, Before, Record("r1"), Step.Pass())
+                    .Turn("hero", 2, Record("r2"), Step.Pass());
+            return b
+                .Expect("The crossbowman is staggered and cannot load a heavy crossbow outright (a full-round action)", Expect.All(FactIs("staggered", true), FactIs("plainReload", false)))
+                .Expect("Round 1: the load is started with the standard action; the crossbow is not loaded yet (PHB p.142)",
+                    Expect.All(FactIs("r1.loaded", false), FactIs("r1.started", "loading Crossbow, Heavy"), FactIs("r1.std", false)))
+                .Expect("Round 2: the load is completed with a standard action; the crossbow is loaded and the started action is gone",
+                    Expect.All(FactIs("r2.loaded", true), FactIs("r2.started", "none"), FactIs("r2.std", false)))
+                .Expect("One start line in round 1 and one completing reload line in round 2", v =>
+                {
+                    List<TraceEvent> starts = v.Log("starts loading Crossbow, Heavy"), done = v.Log("completing the load started last round");
+                    return starts.Count == 1 && starts[0].Round == 1 && done.Count == 1 && done[0].Round == 2
+                        ? ExpectResult.Pass("start #" + starts[0].Seq + ", load #" + done[0].Seq, starts[0].Seq, done[0].Seq)
+                        : ExpectResult.Fail(starts.Count + " start line(s), " + done.Count + " completing line(s)");
+                })
+                .Expect("No attack by the crossbowman in rounds 1-2 (no standard action is left for a shot)", v =>
+                {
+                    int n = v.Attacks(shooter, other, false).Count;
+                    return n == 0 ? ExpectResult.Pass("none") : ExpectResult.Fail(n + " attack(s)");
+                })
+                .Build();
+        }
+
+        /// <summary>
+        /// rules/cb-slowed-coup-de-grace(-ui) (CMB-278; PHB p.142, p.153, p.280: a slowed creature has one standard action, so
+        /// it starts a coup de grace in one round and delivers it the next): a slowed attacker adjacent to a helpless foe is
+        /// not offered a coup de grace outright; round 1 it starts one on the foe (no blow, the standard action spent), round
+        /// 2 it delivers it with a standard action (the maneuver succeeds). AI: an AI-run slowed orc that takes coups de grace
+        /// (its data override) beside a helpless fighter. Ui: a slowed fighter with a longsword beside a helpless orc: the
+        /// Start Full-Round button's "Coup de grace: Orc Warrior", then the Special Attack menu's coup de grace.
+        /// </summary>
+        private static ScenarioDef SlowedCoupDeGrace(bool ui)
+        {
+            string id = ui ? "rules/cb-slowed-coup-de-grace-ui" : "rules/cb-slowed-coup-de-grace";
+            string attacker = ui ? "hero" : "orc", victim = ui ? "orc" : "sleeper";
+            ScenarioBuilder b = Scenario.Define(id, (ui ? "A slowed Ui fighter" : "A slowed AI orc") + " delivers a coup de grace over two rounds with two standard actions (PHB p.142, p.153; CMB-278)")
+                .Tags("rules", "start-full-round", "coup-de-grace", "combat-basics")
+                .Covers("CMB-278", "PHB p.142", "PHB p.153", "PHB p.280", "PC_NPC_PARITY")
+                .MaxRounds(2)
+                .Pc("reserve", ActorSource.Stats(() => RulesScenarios.Fighter("Reserve", 2)), 2, 2, Control.Idle)
+                .Npc("watcher", "orc_warrior", 18, 18, ui ? Control.Idle : Control.Scripted);
+            if (ui)
+                b = b.Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter("Hero", 4)), 10, 10, Control.Ui)
+                    .Npc("orc", "orc_warrior", 11, 10, Control.Idle)
+                    .Tweak("hero", c => { Sturdy(c); WieldMelee(c, ItemID.WeaponLongsword); c.ApplySlowEffect(10, null); })
+                    .StartCondition("orc", CombatConditionType.Helpless, -1)
+                    .Initiative("hero", "orc", "reserve", "watcher");
+            else
+                b = b.Pc("sleeper", ActorSource.Stats(() => RulesScenarios.Fighter("Sleeper", 2)), 11, 10, Control.Idle)
+                    .Pc("clerk", ActorSource.Stats(() => RulesScenarios.Fighter("Clerk", 2)), 2, 18, Control.Scripted)
+                    .Npc("orc", "orc_warrior", 10, 10, Control.Ai)
+                    .Tweak("orc", c => { Sturdy(c); c.EnemyUseCoupDeGraceOverride = true; c.ApplySlowEffect(10, null); })
+                    .Tweak("clerk", c => { Sturdy(c); c.Stats.CanMakeAttacksOfOpportunity = false; })
+                    .StartCondition("sleeper", CombatConditionType.Helpless, -1)
+                    .Initiative("clerk", "orc", "sleeper", "reserve", "watcher");
+            Step Before = Step.Assert("before", ctx =>
+            {
+                CharacterController c = ctx.Get(attacker);
+                Fact(ctx, "slowed", c.Actions.SingleActionOnly);
+                Fact(ctx, "offered", ctx.Gm.CanUseCoupDeGraceAttackOption(c));
+                return true;
+            });
+            Step Record(string tag) => Step.Assert(tag, ctx =>
+            {
+                CharacterController c = ctx.Get(attacker);
+                Fact(ctx, tag + ".started", StartedOf(c));
+                Fact(ctx, tag + ".std", c.Actions.HasStandardAction);
+                return true;
+            });
+            if (ui)
+                b = b.Turn("hero", 1, Before, Step.StartFullRound(StartedFullRoundRules.CoupDeGraceVariant, "orc"), Record("r1"))
+                    .Turn("hero", 2, Step.Assert("offered2", ctx => { Fact(ctx, "offered2", ctx.Gm.CanUseCoupDeGraceAttackOption(ctx.Get("hero"))); return true; }),
+                        Step.Maneuver(SpecialAttackType.CoupDeGrace, "orc"))
+                    .Expect("The hero's turns are Ui turns", Expect.Controller("hero", "ui"))
+                    .Expect("Round 2 offers the coup de grace again: a standard action completes the started one", FactIs("offered2", true))
+                    .Expect("The start and the coup de grace steps are done", Expect.All(
+                        Expect.StepStatus("hero", 1, "StartFullRound(coup-de-grace,orc)", 0, "done"),
+                        Expect.StepStatus("hero", 2, "Maneuver(CoupDeGrace", 0, "done")));
+            else
+                b = b.Turn("clerk", 1, Before, Step.Pass())
+                    .Turn("clerk", 2, Record("r1"), Step.Pass())
+                    // The watcher acts last in round 2, after the orc's blow (the AI's maneuver log line names no cost).
+                    .Turn("watcher", 2, Record("r2"), Step.Pass())
+                    .Expect("Round 2: the blow completes the started coup de grace with the orc's one standard action (PHB p.142)",
+                        Expect.All(FactIs("r2.started", "none"), FactIs("r2.std", false)));
+            return b
+                .Expect("The attacker is slowed and is not offered a coup de grace outright (a full-round action, PHB p.153, p.280)", Expect.All(FactIs("slowed", true), FactIs("offered", false)))
+                .Expect("Round 1: the coup de grace is started with the standard action (PHB p.142)",
+                    Expect.All(FactIs("r1.started", "a coup de grace on " + (ui ? "Orc Warrior" : "Sleeper")), FactIs("r1.std", false)))
+                .Expect("No coup de grace in round 1; one, successful, in round 2", v =>
+                {
+                    List<TraceEvent> m = v.Maneuvers(attacker, SpecialAttackType.CoupDeGrace).Where(e => e.Str("target") == victim).ToList();
+                    if (m.Count != 1) return ExpectResult.Fail(m.Count + " coup(s) de grace", m.Select(e => e.Seq).ToArray());
+                    return m[0].Round == 2 && m[0].Bool("success") ? ExpectResult.Pass("coup de grace #" + m[0].Seq, m[0].Seq)
+                        : ExpectResult.Fail("round " + m[0].Round + ", success " + m[0].Bool("success"), m[0].Seq);
+                })
+                .Expect(ui ? "One start line in round 1; the blow is paid with a standard action" : "One start line in round 1",
+                    ui ? Expect.All(LogLines("starts a coup de grace on", 1), LogLines("completing the coup de grace started last round", 1))
+                       : LogLines("starts a coup de grace on", 1))
+                .Build();
+        }
+
+        /// <summary>
+        /// rules/cb-slowed-start-cast(-ui) (SPL-168, CMB-278; PHB p.142, p.174: a 1-round casting started in one round and
+        /// completed the next): a slowed wizard 1 with Sleep (1-round casting time) prepared is refused it outright (no
+        /// full-round action); round 1 it starts the casting (the slot unspent, the standard action spent), round 2 it casts
+        /// Sleep at the goblin, which completes the casting for a standard action and spends the slot. Scripted: the start
+        /// entry, then the NPC cast path. Ui: the Start Full-Round button's "Cast Sleep", then the spell menu.
+        /// </summary>
+        private static ScenarioDef SlowedStartCast(bool ui)
+        {
+            string id = ui ? "rules/cb-slowed-start-cast-ui" : "rules/cb-slowed-start-cast";
+            return Scenario.Define(id, (ui ? "A slowed Ui wizard" : "A slowed Scripted wizard") + " starts Sleep in one round and completes it the next (PHB p.142, p.174; SPL-168)")
+                .Tags("rules", "start-full-round", "casting", "combat-basics")
+                .Covers("SPL-168", "CMB-278", "PHB p.142", "PHB p.174", "PHB p.280", "PC_NPC_PARITY")
+                .MaxRounds(2)
+                .Pc("wizard", ActorSource.Stats(() => Wizard(ui ? "Slow Wizard" : "Slow Caster", 1)), 5, 10, ui ? Control.Ui : Control.Scripted)
+                .Npc("gob", "goblin", 9, 10, Control.Scripted)
+                // A second foe far outside the burst keeps the fight going after Sleep, so the round 2 steps run to the end.
+                .Npc("far", "goblin", 18, 18, Control.Idle)
+                .Tweak("wizard", c => { Sturdy(c); PrepareOnly(c, 1, SpellNames.SLEEP); c.ApplySlowEffect(10, null); })
+                .Tweak("gob", c => { Sturdy(c); c.Stats.CanMakeAttacksOfOpportunity = false; })
+                .Initiative("wizard", "gob", "far")
+                .Turn("wizard", 1,
+                    Step.Assert("before", ctx =>
+                    {
+                        CharacterController c = ctx.Get("wizard");
+                        SpellData sleep = SpellDatabase.GetSpell(SpellNames.SLEEP);
+                        Fact(ctx, "rule.before", CastActionRules.Refusal(c, sleep, null, CastSource.ForSlot(c.Spellcasting, sleep)) ?? "none");
+                        Fact(ctx, "slots.before", ReadySlots(c, SpellNames.SLEEP));
+                        return true;
+                    }),
+                    Step.StartFullRound(StartedFullRoundRules.CastVariant, null, SpellNames.SLEEP),
+                    Step.Assert("r1", ctx =>
+                    {
+                        CharacterController c = ctx.Get("wizard");
+                        Fact(ctx, "r1.started", StartedOf(c));
+                        Fact(ctx, "r1.slots", ReadySlots(c, SpellNames.SLEEP));
+                        Fact(ctx, "r1.std", c.Actions.HasStandardAction);
+                        return true;
+                    }))
+                .Turn("gob", 1, Step.Pass())
+                .Turn("wizard", 2,
+                    Step.Assert("rule2", ctx =>
+                    {
+                        CharacterController c = ctx.Get("wizard");
+                        SpellData sleep = SpellDatabase.GetSpell(SpellNames.SLEEP);
+                        Fact(ctx, "rule.r2", CastActionRules.Refusal(c, sleep, null, CastSource.ForSlot(c.Spellcasting, sleep)) ?? "none");
+                        return true;
+                    }),
+                    Step.Cast(SpellNames.SLEEP, "gob"),
+                    Step.Assert("r2", ctx =>
+                    {
+                        CharacterController c = ctx.Get("wizard");
+                        Fact(ctx, "r2.started", StartedOf(c));
+                        Fact(ctx, "r2.slots", ReadySlots(c, SpellNames.SLEEP));
+                        Fact(ctx, "r2.std", c.Actions.HasStandardAction);
+                        return true;
+                    }))
+                .Turn("gob", 2, Step.Pass())
+                .Expect("A slowed wizard is refused Sleep outright (a 1-round casting time is a full-round action, PHB p.174, p.280)",
+                    Expect.All(FactIs("rule.before", CastActionRules.RefusalNoFullRoundAction), FactIs("slots.before", 1)))
+                .Expect("Round 1: the casting is started with the standard action; the slot is not spent yet (PHB p.142)",
+                    Expect.All(FactIs("r1.started", "casting Sleep"), FactIs("r1.slots", 1), FactIs("r1.std", false)))
+                .Expect("Round 2: the rule allows Sleep as the completion; the cast spends the slot and the standard action",
+                    Expect.All(FactIs("rule.r2", "none"), FactIs("r2.started", "none"), FactIs("r2.slots", 0), FactIs("r2.std", false)))
+                .Expect("The cast step is done and one completing line is logged in round 2", v =>
+                {
+                    List<TraceEvent> l = v.Log("completes the casting of Sleep started last round");
+                    return l.Count == 1 && l[0].Round == 2 ? ExpectResult.Pass("completion #" + l[0].Seq, l[0].Seq) : ExpectResult.Fail(l.Count + " completing line(s)");
+                })
+                .Expect("The cast step is done", Expect.StepStatus("wizard", 2, "Cast", 0, "done"))
+                .Build();
+        }
+
+        /// <summary>
+        /// rules/cb-started-cast-lost-to-damage (SPL-168, CMB-278; PHB p.174, p.70: damage while a casting goes on calls for a
+        /// Concentration check, DC 10 + the damage + the spell's level, and a failure loses the spell): a slowed wizard 1
+        /// starts Sleep; the adjacent goblin's attack hits (d20 forced 19); the Concentration check (d20 forced 1) fails, so the
+        /// started casting is lost and its slot spent.
+        /// </summary>
+        private static ScenarioDef StartedCastLostToDamage()
+        {
+            return Scenario.Define("rules/cb-started-cast-lost-to-damage", "A started casting is lost to a failed Concentration check after damage, with its slot (PHB p.174, p.70; SPL-168)")
+                .Tags("rules", "start-full-round", "casting", "combat-basics")
+                .Covers("SPL-168", "CMB-278", "PHB p.142", "PHB p.174", "PHB p.70")
+                .MaxRounds(1)
+                .Pc("wizard", ActorSource.Stats(() => Wizard("Hit Wizard", 1)), 5, 10, Control.Scripted)
+                .Npc("gob", "goblin", 6, 10, Control.Scripted)
+                .Tweak("wizard", c => { Sturdy(c); PrepareOnly(c, 1, SpellNames.SLEEP); c.ApplySlowEffect(10, null); })
+                .Tweak("gob", c => { c.Stats.CanMakeAttacksOfOpportunity = false; })
+                .RecordDice()
+                .Force(20, 10, null, 2) // the two initiative d20s at setup
+                .Force(20, 19, null, 1) // the goblin's attack
+                .Force(20, 1, "Started casting Concentration", 1)
+                .Initiative("wizard", "gob")
+                .Turn("wizard", 1, Step.StartFullRound(StartedFullRoundRules.CastVariant, null, SpellNames.SLEEP),
+                    Step.Assert("r1", ctx => { Fact(ctx, "r1.slots", ReadySlots(ctx.Get("wizard"), SpellNames.SLEEP)); Fact(ctx, "r1.started", StartedOf(ctx.Get("wizard"))); return true; }))
+                .Turn("gob", 1, Step.Attack("wizard"),
+                    Step.Assert("after", ctx => { Fact(ctx, "lost.slots", ReadySlots(ctx.Get("wizard"), SpellNames.SLEEP)); Fact(ctx, "lost.started", StartedOf(ctx.Get("wizard"))); return true; }))
+                .Expect("Round 1: the casting is started, the slot unspent", Expect.All(FactIs("r1.slots", 1), FactIs("r1.started", "casting Sleep")))
+                .Expect("The goblin hits the wizard", v =>
+                {
+                    List<TraceEvent> a = v.Attacks("gob", "wizard", false, 1);
+                    return a.Count == 1 && a[0].Bool("hit") ? ExpectResult.Pass("hit #" + a[0].Seq, a[0].Seq) : ExpectResult.Fail(a.Count + " attack(s)");
+                })
+                .Expect("One Concentration roll for the started casting", v =>
+                {
+                    List<TraceEvent> d = v.Of("dice").Where(e => e.Str("ctx") == "Started casting Concentration").ToList();
+                    return d.Count == 1 ? ExpectResult.Pass("d20 = " + d[0].Int("value"), d[0].Seq) : ExpectResult.Fail(d.Count + " roll(s)");
+                })
+                .Expect("The started casting is lost and its slot spent (PHB p.174)", Expect.All(FactIs("lost.started", "none"), FactIs("lost.slots", 0),
+                    LogLines("started casting of Sleep is lost", 1)))
                 .Build();
         }
     }

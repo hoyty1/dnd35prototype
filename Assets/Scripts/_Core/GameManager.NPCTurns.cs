@@ -315,10 +315,13 @@ public partial class GameManager
     /// </summary>
     private static bool HasNPCCoupDeGraceOption(CharacterController npc, List<CharacterController> coupTargets)
     {
-        return coupTargets != null
-            && coupTargets.Count > 0
-            && npc.Actions != null
-            && npc.Actions.HasFullRoundAction;
+        if (coupTargets == null || coupTargets.Count == 0 || npc.Actions == null)
+            return false;
+        if (npc.Actions.HasFullRoundAction)
+            return true;
+        // A standard action completing the coup de grace started last turn on one of them (PHB p.142; combat basics step 22).
+        CharacterController startedOn = StartedFullRoundRules.CompletableCoupDeGraceTarget(npc);
+        return startedOn != null && coupTargets.Contains(startedOn);
     }
 
     /// <summary>
@@ -391,7 +394,10 @@ public partial class GameManager
             if (!HasNPCCoupDeGraceOption(npc, coupTargets))
                 return false;
 
-            target = (target != null && coupTargets.Contains(target)) ? target : coupTargets[0];
+            // Without the full-round action only the coup de grace started last turn can be completed (PHB p.142).
+            CharacterController startedOn = npc.Actions.HasFullRoundAction ? null : StartedFullRoundRules.CompletableCoupDeGraceTarget(npc);
+            target = startedOn != null ? startedOn
+                : (target != null && coupTargets.Contains(target)) ? target : coupTargets[0];
         }
 
         // A charge bull rush is a charge, not an action here: it goes through

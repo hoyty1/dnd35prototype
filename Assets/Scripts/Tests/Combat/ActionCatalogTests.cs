@@ -367,6 +367,29 @@ public static class ActionCatalogTests
         }
         Assert(!ReadyRules.StartRefusal(null, null).Ok && !ReadyRules.TemplateRefusal(null, null).Ok,
             "ReadyRules refuses no actor and no readied action");
+
+        // Start/Complete Full-Round Action (combat basics step 22, CMB-278; PHB p.142): New over
+        // StartFullRoundActionExecutor, a standard action with no provocation (the action provokes where it is completed,
+        // delegated RAW reading 2026-12-20), the choices after it; CMB-278 keeps the item uses and the rest not built.
+        ActionDefinition start = ActionCatalog.Get(ActionIds.StartFullRound);
+        Assert(start != null && start.Status == ImplStatus.New && start.Executor is StartFullRoundActionExecutor && start.UiAfter == ActionUiAfter.ShowChoices
+               && start.Cost == ActionCostType.Standard && start.Provokes == ProvokeRule.No && start.Category == ActionCategory.TurnOrder
+               && start.IssueIds != null && Array.IndexOf(start.IssueIds, "CMB-278") >= 0,
+            "Start Full-Round is New over StartFullRoundActionExecutor: a standard action, no provocation, the choices after it (PHB p.142)",
+            start != null ? start.ToString() : "null");
+        if (start != null && start.Executor != null)
+        {
+            Assert(!start.Executor.CanExecute(null).Ok, "start-full-round: the pre-check refuses a missing context");
+            Assert(!start.Executor.CanExecute(new ActionContext { Definition = start }).Ok, "start-full-round: the pre-check refuses a context with no actor");
+        }
+        Assert(!StartedFullRoundRules.ActorRefusal(null, null).Ok && !StartedFullRoundRules.TemplateRefusal(null, null).Ok
+               && StartedFullRoundRules.Candidates(null).Count == 0 && StartedFullRoundRules.FromVariant(null, "reload", null, null) == null,
+            "StartedFullRoundRules refuses no actor and no template, and lists nothing for no actor");
+        Assert(StartedFullRoundRules.FromVariant(null, "full-attack", null, null) == null
+               && StartedFullRoundRules.VariantOf(StartedFullRoundKind.Reload) == "reload"
+               && StartedFullRoundRules.VariantOf(StartedFullRoundKind.CoupDeGrace) == "coup-de-grace"
+               && StartedFullRoundRules.VariantOf(StartedFullRoundKind.CastSpell) == "cast",
+            "StartedFullRoundRules names three kinds only: never a full attack, charge, run or withdraw (PHB p.142)");
     }
 
     /// <summary>
@@ -957,6 +980,7 @@ public static class ActionCatalogTests
         new object[] { ActionIds.SonicAttack, ActionCostType.Standard, ProvokeRule.No, ImplStatus.New, "" },
         new object[] { ActionIds.Ready, ActionCostType.Standard, ProvokeRule.No, ImplStatus.New, "CMB-322" },
         new object[] { ActionIds.Delay, ActionCostType.NotAnAction, ProvokeRule.No, ImplStatus.New, "" },
+        new object[] { ActionIds.StartFullRound, ActionCostType.Standard, ProvokeRule.No, ImplStatus.New, "CMB-278" },
     };
 
     private static void TestGoldenTable82()

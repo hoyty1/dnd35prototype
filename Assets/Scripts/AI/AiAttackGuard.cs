@@ -230,7 +230,8 @@ public static class AiAttackGuard
                 // The move action reloads and the standard action shoots; converting the standard action leaves no shot.
                 return attacker.Actions.HasMoveAction || (anyReload && attacker.Actions.CanConvertStandardToMove);
             case ReloadActionType.FullRound:
-                return anyReload && attacker.Actions.HasFullRoundAction;
+                // A load started last turn is completed with the standard action (PHB p.142), which leaves no shot either.
+                return anyReload && (attacker.Actions.HasFullRoundAction || StartedFullRoundRules.CompletesReload(attacker, weapon));
             default:
                 return false;
         }

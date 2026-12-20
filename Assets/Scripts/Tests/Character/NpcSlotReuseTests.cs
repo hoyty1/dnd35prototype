@@ -245,6 +245,7 @@ public static class NpcSlotReuseTests
         if (cc.GazeStance != GazeStance.Normal) t.Add("gaze stance");
         if (cc.ReadiedAction != null) t.Add("readied action");
         if (cc.ChargeInProgress) t.Add("charging");
+        if (cc.StartedFullRound != null) t.Add("started full-round action");
         return t;
     }
 
@@ -317,6 +318,8 @@ public static class NpcSlotReuseTests
             // Combat basics step 16: the readied action and the charge marker are per-creature state (CRE-046).
             slot.ReadiedAction = new ReadiedAction { Trigger = ReadyTrigger.CreatureMoves, Kind = ReadiedActionKind.Attack, Watched = partner };
             slot.ChargeInProgress = true;
+            // Combat basics step 22: the started full-round action is per-creature state (CRE-046).
+            slot.StartedFullRound = new StartedFullRoundAction { Kind = StartedFullRoundKind.CoupDeGrace, Target = partner };
             FrightfulPresenceLedger.GrantImmunity(partner, slot);
             FrightfulPresenceLedger.GrantImmunity(slot, partner);
             slot.PriorityTargetName = "Someone";

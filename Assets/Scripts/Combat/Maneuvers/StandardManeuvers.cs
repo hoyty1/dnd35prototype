@@ -889,7 +889,10 @@ public partial class GameManager
         if (attacker == null || attacker.Actions == null || attacker.Stats == null)
             return false;
 
-        if (!attacker.Actions.HasFullRoundAction)
+        // The full-round action, or a standard action completing the coup de grace started last turn on its target (PHB
+        // p.142; combat basics step 22, StartedFullRoundRules), which is then the only target.
+        CharacterController startedOn = attacker.Actions.HasFullRoundAction ? null : StartedFullRoundRules.CompletableCoupDeGraceTarget(attacker);
+        if (!attacker.Actions.HasFullRoundAction && startedOn == null)
             return false;
 
         // A prone attacker may deliver one with a melee weapon or a crossbow: a coup de grace needs only the full-round
@@ -904,7 +907,8 @@ public partial class GameManager
         if (!CanDeliverCoupDeGraceWithWeapon(attacker, out _))
             return false;
 
-        return GetAdjacentHelplessEnemiesForCoupDeGrace(attacker).Count > 0;
+        List<CharacterController> helpless = GetAdjacentHelplessEnemiesForCoupDeGrace(attacker);
+        return startedOn != null ? helpless.Contains(startedOn) : helpless.Count > 0;
     }
 
     private bool TryConsumeDisarmAttackAction(CharacterController attacker, bool useOffHand, out int attackBonusUsed, out int attacksRemaining, out string reason, out bool usedOffHand, out ItemData disarmWeapon,
