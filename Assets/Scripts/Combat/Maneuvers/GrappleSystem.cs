@@ -128,11 +128,12 @@ public partial class GameManager
                 || action == GrappleActionType.EscapeArtist;
         }
 
-        // On the renewal turn, actions that resolve to nothing for the pinner are not offered (the two
-        // not-implemented stubs), so a misclick does not spend the attack (CMB-120).
+        // On the renewal turn, actions that resolve to nothing for the pinner are not offered (the not-implemented Draw a
+        // Light Weapon stub, and Retrieve a Spell Component with no component to take), so a misclick does not spend the
+        // attack (CMB-120).
         if (character.IsPinRenewalDue()
             && (action == GrappleActionType.DrawLightWeapon
-                || action == GrappleActionType.RetrieveSpellComponent))
+                || (action == GrappleActionType.RetrieveSpellComponent && GetGrappleRetrievableSpells(character).Count == 0)))
         {
             return false;
         }
@@ -340,6 +341,13 @@ public partial class GameManager
     /// although its spell's casting time is 1 standard action (batch 12 step 9 review).
     /// </summary>
     internal string GrappleSpellcastRefusal(CharacterController caster, SpellData spell, MetamagicData metamagic = null, CastSource source = null)
+        => GrappleSpellcastRefusalCore(caster, spell, metamagic, source, assumeComponentInHand: false);
+
+    /// <summary>
+    /// <see cref="GrappleSpellcastRefusal"/>, with <paramref name="assumeComponentInHand"/> treating the spell's components
+    /// as in hand (the Retrieve a Spell Component pick, <see cref="GetGrappleRetrievableSpells"/>).
+    /// </summary>
+    private string GrappleSpellcastRefusalCore(CharacterController caster, SpellData spell, MetamagicData metamagic, CastSource source, bool assumeComponentInHand)
     {
         if (caster == null || spell == null)
             return null;
@@ -371,7 +379,244 @@ public partial class GameManager
         if (spell.HasSomaticComponent)
             return $"{caster.Stats.CharacterName} cannot cast {spell.Name} while {conditionLabel}: spells with somatic components are blocked.";
 
+        // No precise and careful action (the arcane version's circle of powdered silver), and the material components and
+        // focuses in hand (PHB p.156; combat basics step 21, CMB-295; SpellComponentRules). An item, a held charge and the F12
+        // bypass are exempt there, as from the component test.
+        if (SpellComponentRules.RequiresPreciseAndCarefulAction(caster, spell, source))
+            return $"{caster.Stats.CharacterName} cannot cast {spell.Name} while {conditionLabel}: it needs precise and careful action (tracing its circle of powdered silver), which a grappler cannot take (PHB p.156).";
+        if (!assumeComponentInHand && SpellComponentRules.NeedsComponentInHand(caster, spell, source) && !caster.HasComponentInHandFor(spell))
+            return $"{caster.Stats.CharacterName} cannot cast {spell.Name} while {conditionLabel}: its material component or focus must be in hand (PHB p.156). Retrieve a Spell Component first (a full-round action).";
+
         return null;
+    }
+
+    /// <summary>
+    /// The creature a ranged attack at <paramref name="target"/> strikes (PHB p.151, Table 8-6 note 3; combat basics step 21,
+    /// CMB-297): when the target is engaged in a grapple that <paramref name="attacker"/> is not part of, a random one of the
+    /// grappling combatants (the target and every creature of its grapple that is grappling, PHB p.156; not a holder with one
+    /// body part, which is not grappled, MM p.310), each as likely; else the target itself. The roll uses the dice context
+    /// "Ranged attack into a grapple" and is made only when there is more than one combatant. <paramref name="log"/> names
+    /// the pick. The shared rule of a weapon's ranged step (RunAttackSequence) and a ranged touch spell (the cast core's
+    /// MirrorImage stage), PC or NPC; the struck grappler loses its Dex bonus to AC against the attacker as any grappler
+    /// does (GetGrappleDexDeniedAgainstAttacker). <paramref name="weaponAttack"/>: a shot or throw of a ranged weapon,
+    /// which an attacker with Improved Precise Shot aims at its chosen grappler with no roll (PHB p.97).
+    /// </summary>
+    internal CharacterController PickGrapplerStruckByRangedAttack(CharacterController attacker, CharacterController target, out string log,
+        bool weaponAttack = false)
+    {
+        log = null;
+        if (attacker == null || target == null || target.Stats == null || !target.IsGrappling())
+            return target;
+        var combatants = new List<CharacterController> { target };
+        foreach (CharacterController member in target.GetGrappleGroupMembers())
+        {
+            if (member == null || member == target || member.Stats == null || member.Stats.IsDead || !member.IsGrappling())
+                continue;
+            if (member == attacker)
+                return target; // the attacker is in the grapple: no random pick
+            combatants.Add(member);
+        }
+        if (combatants.Count < 2)
+            return target;
+
+        // Improved Precise Shot (PHB p.97, Benefit): a ranged weapon shot or thrown at a grappling opponent strikes the
+        // opponent chosen, with no roll. The feat names ranged weapons, so a ray or other ranged touch spell still strikes
+        // at random (step 21 review).
+        string attackerName = attacker.Stats != null ? attacker.Stats.CharacterName : attacker.name;
+        if (weaponAttack && FeatManager.HasImprovedPreciseShot(attacker.Stats))
+        {
+            log = $"{attackerName}'s ranged attack into the grapple goes to its aim, {target.Stats.CharacterName}: Improved Precise Shot (PHB p.97).";
+            return target;
+        }
+
+        int roll = DiceService.Roll(1, combatants.Count, "Ranged attack into a grapple");
+        CharacterController struck = combatants[Mathf.Clamp(roll - 1, 0, combatants.Count - 1)];
+        log = struck == target
+            ? $"{attackerName}'s ranged attack into the grapple goes to its aim, {target.Stats.CharacterName} (rolled {roll} of {combatants.Count}; PHB p.151)."
+            : $"{attackerName}'s ranged attack into the grapple strikes {struck.Stats.CharacterName} instead of {target.Stats.CharacterName} (rolled {roll} of {combatants.Count}; PHB p.151).";
+        return struck;
+    }
+
+    /// <summary>
+    /// The spells whose components a Retrieve a Spell Component action would make castable in this grapple: the spells of
+    /// CharacterController.GetSpellsWithRetrievableComponents whose only grapple refusal is the component in hand (no
+    /// somatic component, a short enough casting time, no precise action; PHB p.156). The PC's spell list and the AI's pick
+    /// (combat basics step 21, CMB-033).
+    /// </summary>
+    internal List<SpellData> GetGrappleRetrievableSpells(CharacterController caster)
+    {
+        var spells = new List<SpellData>();
+        if (caster == null || caster.Stats == null)
+            return spells;
+        foreach (SpellData spell in caster.GetSpellsWithRetrievableComponents())
+        {
+            // Refused now (the component is not in hand), and allowed once it is.
+            if (GrappleSpellcastRefusal(caster, spell) != null
+                && GrappleSpellcastRefusalCore(caster, spell, null, null, assumeComponentInHand: true) == null)
+                spells.Add(spell);
+        }
+        return spells;
+    }
+
+    /// <summary>
+    /// Can <paramref name="actor"/> take Retrieve a Spell Component now (PHB p.156; CMB-033)? It is grappling, not pinned
+    /// (CanUseGrappleAction), has its full-round action (no attack made, no move action spent) and a spell to take the
+    /// components of (<paramref name="spellId"/>, or any for null). <paramref name="reason"/> says why not.
+    /// </summary>
+    internal bool CanRetrieveGrappleSpellComponent(CharacterController actor, string spellId, out string reason)
+    {
+        reason = null;
+        if (actor == null || actor.Stats == null || !actor.IsGrappling())
+        {
+            reason = "not grappling";
+            return false;
+        }
+        if (!CanUseGrappleAction(actor, GrappleActionType.RetrieveSpellComponent) || actor.IsGrappleActionBlockedWhilePinning(GrappleActionType.RetrieveSpellComponent, out _))
+        {
+            reason = DescribeBlockedGrappleAction(actor, GrappleActionType.RetrieveSpellComponent);
+            return false;
+        }
+        if (actor.Actions == null || !actor.Actions.HasFullRoundAction || actor.ProgressiveAttackPool.HasStartedAttacking)
+        {
+            reason = $"{actor.Stats.CharacterName} needs its full-round action to retrieve a spell component (PHB p.156).";
+            return false;
+        }
+        List<SpellData> spells = GetGrappleRetrievableSpells(actor);
+        bool found = false;
+        foreach (SpellData spell in spells)
+            if (string.IsNullOrEmpty(spellId) || string.Equals(spell.SpellId, spellId, System.StringComparison.OrdinalIgnoreCase))
+                found = true;
+        if (!found)
+        {
+            reason = $"{actor.Stats.CharacterName} has no spell it could cast in the grapple once its component is in hand.";
+            return false;
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// Retrieve a Spell Component (PHB p.156; combat basics step 21, CMB-033), the one executor for PCs and NPCs: the
+    /// legality (<see cref="CanRetrieveGrappleSpellComponent"/>), the full-round action, then the shared resolver
+    /// (CharacterController.ResolveGrappleAction, which also lets a due pin lapse, CMB-120). <paramref name="spellId"/>
+    /// names the spell (null: the first). Null, spending nothing, when refused (<paramref name="refusal"/>).
+    /// </summary>
+    internal SpecialAttackResult RunGrappleRetrieveComponent(CharacterController actor, string spellId, out string refusal)
+    {
+        if (!CanRetrieveGrappleSpellComponent(actor, spellId, out refusal))
+            return null;
+        if (string.IsNullOrEmpty(spellId))
+        {
+            List<SpellData> spells = GetGrappleRetrievableSpells(actor);
+            spellId = spells.Count > 0 ? spells[0].SpellId : null;
+        }
+
+        actor.Actions.UseFullRoundAction();
+        actor.PendingGrappleRetrieveSpellId = spellId;
+        try
+        {
+            return actor.ResolveGrappleAction(GrappleActionType.RetrieveSpellComponent);
+        }
+        finally
+        {
+            actor.PendingGrappleRetrieveSpellId = null;
+        }
+    }
+
+    /// <summary>
+    /// The PC's Grapple: Retrieve Component button (combat basics step 21, CMB-033): with one spell to choose it is taken at
+    /// once, else the player picks the spell in a menu; then <see cref="RunGrappleRetrieveComponent"/> and the grapple
+    /// action's usual end.
+    /// </summary>
+    public void OnGrappleRetrieveComponentButtonPressed()
+    {
+        CharacterController pc = ActivePC;
+        if (pc == null || pc.Stats == null || !IsPlayerTurn)
+            return;
+        if (!CanRetrieveGrappleSpellComponent(pc, null, out string reason))
+        {
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", reason));
+            ShowActionChoices();
+            return;
+        }
+
+        List<SpellData> spells = GetGrappleRetrievableSpells(pc);
+        if (spells.Count == 1)
+        {
+            ExecuteGrappleRetrieveComponent(pc, spells[0].SpellId);
+            return;
+        }
+
+        BeginGrappleContextMenuDisplayLock(pc);
+        var labels = new List<string>(spells.Count);
+        for (int i = 0; i < spells.Count; i++)
+            labels.Add($"{spells[i].Name} (level {spells[i].SpellLevel})");
+        CurrentSubPhase = PlayerSubPhase.Animating;
+        CombatUI?.ShowSpecialStyleSelectionMenu(
+            menuName: "GrappleRetrieveComponentMenu",
+            optionLabels: labels,
+            optionEnabledStates: null,
+            onSelect: selectedIndex =>
+            {
+                if (selectedIndex < 0 || selectedIndex >= spells.Count)
+                {
+                    EndGrappleContextMenuDisplayLock();
+                    ShowActionChoices();
+                    return;
+                }
+                ExecuteGrappleRetrieveComponent(pc, spells[selectedIndex].SpellId);
+            },
+            onCancel: () =>
+            {
+                EndGrappleContextMenuDisplayLock();
+                ShowActionChoices();
+            });
+    }
+
+    /// <summary>The PC flow of <see cref="RunGrappleRetrieveComponent"/>: its log and the grapple action's usual end.</summary>
+    private void ExecuteGrappleRetrieveComponent(CharacterController actor, string spellId)
+    {
+        EndGrappleContextMenuDisplayLock();
+        CharacterController formerOpponent = GetGrappleOpponentOrHolder(actor);
+        SpecialAttackResult result = RunGrappleRetrieveComponent(actor, spellId, out string refusal);
+        if (result == null)
+        {
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", refusal ?? "Retrieve a Spell Component is not possible now."));
+            ShowActionChoices();
+            return;
+        }
+        CurrentSubPhase = PlayerSubPhase.Animating;
+        FinalizeGrappleActionResolution(actor, GrappleActionType.RetrieveSpellComponent, result, false, false, 0, 0, formerOpponent);
+    }
+
+    /// <summary>
+    /// The AI's Retrieve a Spell Component (combat basics step 21, CMB-033): a grappled caster with no legal cast takes in
+    /// hand the components of <paramref name="spellId"/>, the spell its cast chooser would cast once they are in hand
+    /// (AIService.PickGrappleComponentToRetrieve; null: the highest-level spell of <see cref="GetGrappleRetrievableSpells"/>),
+    /// for its next turn. True when it did (its full-round action is spent).
+    /// </summary>
+    internal bool TryRetrieveGrappleSpellComponentForAI(CharacterController npc, string spellId = null)
+    {
+        if (npc == null || npc.Stats == null)
+            return false;
+        if (string.IsNullOrEmpty(spellId))
+        {
+            List<SpellData> spells = GetGrappleRetrievableSpells(npc);
+            if (spells.Count == 0)
+                return false;
+            SpellData best = spells[0];
+            for (int i = 1; i < spells.Count; i++)
+                if (spells[i].SpellLevel > best.SpellLevel)
+                    best = spells[i];
+            spellId = best.SpellId;
+        }
+        SpecialAttackResult result = RunGrappleRetrieveComponent(npc, spellId, out string refusal);
+        if (result == null)
+        {
+            Debug.Log($"[AI][Grapple] {npc.Stats.CharacterName} cannot retrieve a spell component: {refusal}");
+            return false;
+        }
+        CombatUI?.ShowCombatLog(CombatLogHelper.Warning("", $"⚔ GRAPPLE [{GrappleActionType.RetrieveSpellComponent}] [Full-Round Action]: {result.Log}"));
+        return result.Success;
     }
 
     /// <summary>
@@ -1531,7 +1776,7 @@ public partial class GameManager
                         canRake ? string.Empty : rakeReason));
                 }
                 AddOption(GrappleActionType.DrawLightWeapon, "Draw a Light Weapon (Not yet implemented)");
-                AddOption(GrappleActionType.RetrieveSpellComponent, "Retrieve a Spell Component (Not yet implemented)");
+                AddOption(GrappleActionType.RetrieveSpellComponent, "Retrieve a Spell Component (full-round action, no grapple check; PHB p.156)");
                 AddOption(GrappleActionType.MoveHalfSpeed, "Move while grappling (standard action, beat opposed grapple check(s), then move at half speed)");
                 AddOption(GrappleActionType.OpposedGrappleEscape, $"Break grapple (opposed grapple check vs {opponent.Stats.CharacterName})");
                 AddOption(GrappleActionType.EscapeArtist, $"Escape Artist check (d20 + Escape Artist), opposed by {opponent.Stats.CharacterName}'s grapple check ({opponent.GetGrappleModifier():+#;-#;0})");
@@ -2163,7 +2408,8 @@ public partial class GameManager
             ? " [Free Action]"
             : (usesIterativeAttack
                 ? $" [Attack BAB {CharacterStats.FormatMod(attackBonusUsed)} | {attacksRemaining} left]"
-                : (actionType == GrappleActionType.Rake ? " [Full Attack]" : " [Standard Action]"));
+                : (actionType == GrappleActionType.Rake ? " [Full Attack]"
+                    : actionType == GrappleActionType.RetrieveSpellComponent ? " [Full-Round Action]" : " [Standard Action]"));
         string grappleHeader = $"⚔ GRAPPLE [{actionType}]{actionCostLabel}";
         if (!string.IsNullOrEmpty(result.Log) && result.Log.Contains("\n"))
         {
@@ -2233,6 +2479,17 @@ public partial class GameManager
         {
             LogMenuFlow("ExecuteGrappleAction:NULL_ACTOR", actor, $"actionType={actionType}");
             ShowActionChoices();
+            return;
+        }
+
+        // Retrieve a Spell Component has its own executor: a full-round action and the spell it names (CMB-033). The PC gets
+        // the button's spell pick (a menu for two or more spells; step 21 review).
+        if (actionType == GrappleActionType.RetrieveSpellComponent)
+        {
+            if (actor == ActivePC)
+                OnGrappleRetrieveComponentButtonPressed();
+            else
+                ExecuteGrappleRetrieveComponent(actor, null);
             return;
         }
 

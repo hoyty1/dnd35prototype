@@ -873,6 +873,8 @@ public class SceneBootstrap : MonoBehaviour
             "Grapple: Use Opp Weapon", new Color(0.58f, 0.3f, 0.32f));
         combatUI.GrappleDisarmSmallObjectButton = CreateGridButton(btnGrid.transform, "GrappleDisarmSmallObjectBtn",
             "Grapple: Disarm Small Object", new Color(0.52f, 0.28f, 0.2f));
+        combatUI.GrappleRetrieveComponentButton = CreateGridButton(btnGrid.transform, "GrappleRetrieveComponentBtn",
+            "Grapple: Retrieve Component", new Color(0.36f, 0.3f, 0.56f));
         combatUI.GrappleReleasePinnedButton = CreateGridButton(btnGrid.transform, "GrappleReleasePinBtn",
             "Grapple: Release Pin", new Color(0.4f, 0.44f, 0.2f));
         combatUI.AidAnotherButton = CreateGridButton(btnGrid.transform, "AidAnotherBtn",
@@ -1279,6 +1281,8 @@ public class SceneBootstrap : MonoBehaviour
             ui.GrappleDisarmSmallObjectButton.onClick.AddListener(() => GameManager.Instance.OnGrappleDisarmSmallObjectButtonPressed());
         if (ui.GrappleReleasePinnedButton != null)
             ui.GrappleReleasePinnedButton.onClick.AddListener(() => GameManager.Instance.OnGrappleReleasePinButtonPressed());
+        if (ui.GrappleRetrieveComponentButton != null)
+            ui.GrappleRetrieveComponentButton.onClick.AddListener(() => GameManager.Instance.OnGrappleRetrieveComponentButtonPressed());
         if (ui.AidAnotherButton != null)
         {
             ui.AidAnotherButton.onClick.RemoveAllListeners();

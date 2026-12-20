@@ -445,6 +445,17 @@ namespace Tests.Scenarios
             yield return S("cb-grapple-entry-provokes-others-ui", () => GrappleEntryProvokesOthers(ui: true));
             yield return S("cb-join-grapple", () => JoinGrapple(ui: false));
             yield return S("cb-join-grapple-ui", () => JoinGrapple(ui: true));
+            // Step 21: attacks inside a grapple (CMB-145, CMB-189, CMB-297, CMB-295, CMB-033).
+            yield return S("cb-grapple-attack-minus-four", () => GrappleAttackMinusFour(ui: false));
+            yield return S("cb-grapple-attack-minus-four-ui", () => GrappleAttackMinusFour(ui: true));
+            yield return S("cb-pc-pounce-grab-continues", () => PcPounceGrabContinues(ui: false));
+            yield return S("cb-pc-pounce-grab-continues-ui", () => PcPounceGrabContinues(ui: true));
+            yield return S("cb-arrow-into-grapple-random", () => ArrowIntoGrappleRandom(ui: false));
+            yield return S("cb-arrow-into-grapple-random-ui", () => ArrowIntoGrappleRandom(ui: true));
+            yield return S("cb-ray-into-grapple-random", () => RayIntoGrappleRandom(ui: false));
+            yield return S("cb-ray-into-grapple-random-ui", () => RayIntoGrappleRandom(ui: true));
+            yield return S("cb-grappled-caster-component", () => GrappledCasterComponent(ui: false));
+            yield return S("cb-grappled-caster-component-ui", () => GrappledCasterComponent(ui: true));
         }
 
         private static ScenarioDef S(string name, Func<ScenarioDef> build) => ScenarioCatalog.Safe("CombatBasicsScenarios rules/" + name, build);
@@ -7802,6 +7813,306 @@ namespace Tests.Scenarios
                 .Expect("No attack of opportunity on the hero (the grappling orc threatens nothing, PHB p.156, so this cannot single out the join's own no-AoO rule in ThreatSystem.GetManeuverAoOProvokers)", Expect.None("aoo", e => e.Str("target") == "hero"))
                 .Expect("The hero joins: the orc has two grappling opponents and the hero is in its square", Expect.All(
                     FactIs("heroGrappling", true), FactIs("allyGrappling", true), FactIs("opponents", 2), FactIs("heroPos", "6,10"), FactIs("orcPos", "6,10")))
+                .Build();
+        }
+
+        // -- Step 21: grapple attacks inside it (CMB-145, CMB-189, CMB-297, CMB-295, CMB-033; PHB p.151, p.156) --
+
+        /// <summary>
+        /// rules/cb-grapple-attack-minus-four(-ui) (CMB-145; PHB p.156: a grapple attack takes -4): a fighter 4 with a dagger
+        /// in hand at (5,10) is grappled by a sturdy orc at (6,10) (set up on the orc's turn). The fighter attacks the orc
+        /// with its light weapon: the attack's modifier is BAB + STR + size + the condition terms, the Grappled row's one -4
+        /// (no second -4 from the action: it was -8). Ui: the Grapple: Light Weapon button.
+        /// </summary>
+        private static ScenarioDef GrappleAttackMinusFour(bool ui)
+        {
+            string id = ui ? "rules/cb-grapple-attack-minus-four-ui" : "rules/cb-grapple-attack-minus-four";
+            ScenarioBuilder b = Scenario.Define(id, (ui ? "A Ui fighter's" : "A Scripted fighter's") + " light-weapon attack in a grapple takes one -4, not -8 (PHB p.156; CMB-145)")
+                .Tags("rules", "grapple", "combat-basics")
+                .Covers("CMB-145", "PHB p.156", "PC_NPC_PARITY")
+                .MaxRounds(1)
+                .Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter(ui ? "Hero" : "Grappler", 4)), 5, 10, ui ? Control.Ui : Control.Scripted)
+                .Npc("orc", "orc_warrior", 6, 10, Control.Scripted)
+                .Tweak("hero", c => { Ready(c); WieldMelee(c, ItemID.WeaponDagger); })
+                .Tweak("orc", c => { Sturdy(c); c.Stats.CanMakeAttacksOfOpportunity = false; })
+                .Force(20, 10, null, -1)
+                .Initiative("orc", "hero")
+                .Turn("orc", 1, Step.Assert("the orc grapples the hero", ctx => { Fact(ctx, "setup", StartGrapple(ctx, "orc", "hero")); return true; }), Step.EndTurn())
+                .Turn("hero", 1,
+                    Step.Assert("before", ctx =>
+                    {
+                        CharacterStats s = ctx.Get("hero").Stats;
+                        Fact(ctx, "base", s.BaseAttackBonus + s.STRMod + s.SizeModifier);
+                        Fact(ctx, "cond", s.ConditionAttackPenalty);
+                        return true;
+                    }),
+                    Step.GrappleAction("LightWeapon"),
+                    Step.EndTurn());
+            if (ui)
+                b = b.Expect("The fighter's turn is a Ui turn", Expect.Controller("hero", "ui"));
+            return b
+                .Expect("The fixture holds: both grappling, the Grappled row is -4", Expect.All(FactIs("setup", true), FactIs("cond", -4)))
+                .Expect("One attack by the fighter, at BAB + STR + size - 4 (PHB p.156)", v =>
+                {
+                    List<TraceEvent> atks = v.Attacks("hero", "orc", false, 1);
+                    int want = FactInt(v, "base") + FactInt(v, "cond");
+                    if (atks.Count != 1)
+                        return ExpectResult.Fail(atks.Count + " attack(s)", atks.Select(e => e.Seq).ToArray());
+                    int mod = atks[0].Int("mod");
+                    return mod == want ? ExpectResult.Pass("mod " + mod + " (" + atks[0].Str("weapon") + ")", atks[0].Seq)
+                        : ExpectResult.Fail("mod " + mod + ", expected " + want, atks[0].Seq);
+                })
+                .Build();
+        }
+
+        /// <summary>A Human fighter 6 (BAB +6, STR 16, Improved Grapple) with Pounce, a claw (Improved Grab) and two bites, no weapons.</summary>
+        private static CharacterStats PounceBeast(string name)
+        {
+            CharacterStats s = RulesScenarios.Fighter(name, 6, "Improved Grapple");
+            s.NaturalAttacks.Clear();
+            s.NaturalAttacks.Add(new NaturalAttackDefinition { Name = "Claw", DamageDice = 6, DamageCount = 1, Count = 1, IsPrimary = true, BonusDamageSource = DamageBonusSource.Strength });
+            s.NaturalAttacks.Add(new NaturalAttackDefinition { Name = "Bite", DamageDice = 4, DamageCount = 1, Count = 2, IsPrimary = false, BonusDamageSource = DamageBonusSource.StrengthHalf });
+            s.HasImprovedGrab = true;
+            s.ImprovedGrabTriggerAttackName = "Claw";
+            s.HasPounce = true;
+            return s;
+        }
+
+        /// <summary>
+        /// rules/cb-pc-pounce-grab-continues(-ui) (CMB-189; MM p.310, p.313, PHB p.156): a PC beast (fighter 6, BAB +6: two
+        /// steps on its ladder) with Pounce, a claw with Improved Grab and two bites charges a weak goblin. The claw hits
+        /// (every d20 19) and the grab holds (grapple checks 10: +13 against -9); the pounce's one step made is recorded, so
+        /// the turn goes on with one grapple action (CMB-146: a natural attacker's grapple attacks follow its ladder). Scripted:
+        /// the AI's grapple turn takes it at once (AI_GrappleRestrictedTurn after the charge). Ui: the action choices come
+        /// back and the Grapple attack button makes a bite.
+        /// </summary>
+        private static ScenarioDef PcPounceGrabContinues(bool ui)
+        {
+            string id = ui ? "rules/cb-pc-pounce-grab-continues-ui" : "rules/cb-pc-pounce-grab-continues";
+            ScenarioBuilder b = Scenario.Define(id, (ui ? "A Ui PC's" : "A Scripted PC's") + " pounce grab leaves its remaining ladder step as a grapple action (MM p.310, PHB p.156; CMB-189)")
+                .Tags("rules", "grapple", "charge", "combat-basics")
+                .Covers("CMB-189", "CMB-146", "MM p.310", "MM p.313", "PHB p.156", "PC_NPC_PARITY")
+                .MaxRounds(1)
+                .Pc("hero", ActorSource.Stats(() => PounceBeast(ui ? "Hero" : "Pouncer")), 5, 10, ui ? Control.Ui : Control.Scripted)
+                .Npc("goblin", "goblin", 11, 10, Control.Scripted)
+                .Tweak("hero", c => { Sturdy(c); RulesScenarios.StripAllWeapons(c); })
+                .Tweak("goblin", c =>
+                {
+                    Sturdy(c);
+                    c.Stats.AdjustMaxHP(100);
+                    c.Stats.CurrentHP += 100;
+                    c.Stats.CanMakeAttacksOfOpportunity = false;
+                    c.Stats.STR = 1;
+                    c.Stats.BaseAttackBonusOverride = 0;
+                })
+                .RecordDice()
+                .Force(20, 10, "Grapple check", -1)
+                .Force(20, 19, null, -1)
+                .Initiative("goblin", "hero")
+                .Turn("goblin", 1, Step.Pass());
+            b = ui
+                ? b.Turn("hero", 1, Step.Charge("goblin"), Step.AnswerImprovedGrab("grapple"), Step.GrappleAttack("Bite"), Step.EndTurn())
+                   .Expect("The hero's turn is a Ui turn", Expect.Controller("hero", "ui"))
+                   .Expect("The charge, the grab answer and the grapple attack are done", Expect.All(
+                       Expect.StepStatus("hero", 1, "Charge", 0, "done"),
+                       Expect.StepStatus("hero", 1, "AnswerImprovedGrab(grapple)", 0, "done")))
+                   .Expect("The claw hits, then a bite as the grapple attack: two attacks in round 1 (PHB p.156)", v =>
+                   {
+                       // The trace's weapon field names a natural attack "Unarmed strike"; the attack logs name it.
+                       List<TraceEvent> r1 = v.Attacks("hero", "goblin", false, 1);
+                       int bites = v.Log("attacks Goblin with its Bite while grappling").Count(e => e.Round == 1);
+                       return r1.Count == 2 && r1[0].Bool("hit") && bites == 1
+                           ? ExpectResult.Pass("claw hit, then the grapple bite", r1.Select(e => e.Seq).ToArray())
+                           : ExpectResult.Fail(r1.Count + " attacks, " + bites + " grapple bite line(s)", r1.Select(e => e.Seq).ToArray());
+                   })
+                : b.Turn("hero", 1, Step.Charge("goblin"))
+                   .Expect("The charge is done", Expect.StepStatus("hero", 1, "Charge", 0, "done"))
+                   .Expect("After the grab the hero takes a grapple action in round 1 (PHB p.156)", v =>
+                   {
+                       TraceEvent hit = v.Attacks("hero", "goblin").FirstOrDefault(e => e.Bool("hit"));
+                       if (hit == null) return ExpectResult.Fail("the hero never hit");
+                       List<TraceEvent> grab = v.Of("dice").Where(e => e.Seq > hit.Seq && e.Round == 1 && e.Str("ctx") == "Grapple check").ToList();
+                       if (grab.Count < 2) return ExpectResult.Fail(grab.Count + " grapple checks after the claw");
+                       int after = grab[1].Seq;
+                       TraceEvent more = v.Attacks("hero", null, false, 1).FirstOrDefault(e => e.Seq > after);
+                       if (more == null) more = grab.Skip(2).FirstOrDefault();
+                       if (more == null) more = v.Log("GRAPPLE \\[").FirstOrDefault(e => e.Seq > after && e.Round == 1);
+                       return more != null ? ExpectResult.Pass("grapple action #" + more.Seq, more.Seq) : ExpectResult.Fail("nothing after the grab #" + after, after);
+                   });
+            return b
+                .Expect("One line: the pounce's remaining attack is a grapple action", LogLines("the pounce's 1 remaining attack\\(s\\) are grapple actions", 1))
+                .Build();
+        }
+
+        /// <summary>
+        /// rules/cb-arrow-into-grapple-random(-ui) (CMB-297; PHB p.151 Table 8-6 note 3: a ranged attack at a grappler strikes a
+        /// random grappling combatant): an orc at (12,10) grapples the sturdy ally at (13,10) (set up on its turn); the archer,
+        /// a fighter 4 with a longbow at (5,10), shoots at the orc. The random pick ("Ranged attack into a grapple", d2) is
+        /// forced to 2: the arrow is rolled against the ally instead. Ui: the Attack button, then the orc.
+        /// </summary>
+        private static ScenarioDef ArrowIntoGrappleRandom(bool ui)
+        {
+            string id = ui ? "rules/cb-arrow-into-grapple-random-ui" : "rules/cb-arrow-into-grapple-random";
+            ScenarioBuilder b = Scenario.Define(id, (ui ? "A Ui archer's" : "A Scripted archer's") + " arrow at a grappler strikes a random grappling combatant (PHB p.151; CMB-297)")
+                .Tags("rules", "grapple", "ranged", "combat-basics")
+                .Covers("CMB-297", "PHB p.151", "PC_NPC_PARITY")
+                .MaxRounds(1)
+                .Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter(ui ? "Hero" : "Archer", 4)), 5, 10, ui ? Control.Ui : Control.Scripted)
+                .Pc("ally", ActorSource.Stats(() => RulesScenarios.Fighter("Ally", 4)), 13, 10, Control.Scripted)
+                .Npc("orc", "orc_warrior", 12, 10, Control.Scripted)
+                .Tweak("hero", c => { Sturdy(c); Wield(c, ItemID.WeaponLongbow, ItemID.AmmoArrow, 20); })
+                .Tweak("ally", c => { Ready(c); c.Stats.CanMakeAttacksOfOpportunity = false; })
+                .Tweak("orc", c => { Sturdy(c); c.Stats.CanMakeAttacksOfOpportunity = false; })
+                .RecordDice()
+                .Force(2, 2, "Ranged attack into a grapple", 1)
+                .Initiative("orc", "ally", "hero")
+                .Turn("orc", 1, Step.Assert("the orc grapples the ally", ctx => { Fact(ctx, "setup", StartGrapple(ctx, "orc", "ally")); return true; }), Step.EndTurn())
+                .Turn("ally", 1, Step.Pass())
+                .Turn("hero", 1, Step.Attack("orc"), Step.EndTurn());
+            if (ui)
+                b = b.Expect("The archer's turn is a Ui turn", Expect.Controller("hero", "ui"));
+            return b
+                .Expect("The fixture holds", FactIs("setup", true))
+                .Expect("One random pick among the two grapplers", v =>
+                {
+                    List<TraceEvent> d = v.Of("dice").Where(e => e.Str("ctx") == "Ranged attack into a grapple").ToList();
+                    return d.Count == 1 && d[0].Int("sides") == 2 ? ExpectResult.Pass("d2 = " + d[0].Int("value"), d[0].Seq) : ExpectResult.Fail(d.Count + " pick(s)");
+                })
+                .Expect("The arrow is rolled against the ally, none against the orc (PHB p.151)", v =>
+                {
+                    List<TraceEvent> atAlly = v.Attacks("hero", "ally", false, 1), atOrc = v.Attacks("hero", "orc", false, 1);
+                    return atAlly.Count == 1 && atAlly[0].Bool("ranged") && atOrc.Count == 0
+                        ? ExpectResult.Pass("one ranged attack on the ally", atAlly[0].Seq)
+                        : ExpectResult.Fail(atAlly.Count + " on the ally, " + atOrc.Count + " on the orc");
+                })
+                .Expect("One redirect line", LogLines("ranged attack into the grapple strikes Ally instead of", 1))
+                .Build();
+        }
+
+        /// <summary>
+        /// rules/cb-ray-into-grapple-random(-ui) (step 21 review; CMB-297; PHB p.175: a ray is a ranged attack; PHB p.151 Table
+        /// 8-6 note 3): an orc at (12,10) grapples the sturdy ally at (13,10) (set up on its turn); a wizard 5 at (8,10) (in the ray's close range) casts
+        /// Ray of Enfeeblement at the orc (the cast core's MirrorImage stage, PC and NPC alike). The random pick ("Ranged
+        /// attack into a grapple", d2) is forced to 2 and the touch d20 to 20: the ray strikes the other grappler, which is enfeebled,
+        /// and its aim is not. Scripted: aimed at the orc. Ui: aimed at the ally (the orc shares its square, where a click picks the ally).
+        /// </summary>
+        private static ScenarioDef RayIntoGrappleRandom(bool ui)
+        {
+            string id = ui ? "rules/cb-ray-into-grapple-random-ui" : "rules/cb-ray-into-grapple-random";
+            // The grapple puts the orc in the ally's square, where a Ui click picks the ally: the Ui wizard aims at the ally
+            // and the forced pick strikes the orc; the Scripted wizard aims at the orc and strikes the ally.
+            string aim = ui ? "ally" : "orc", struck = ui ? "orc" : "ally";
+            string aimName = ui ? "Ally" : "Orc Warrior", struckName = ui ? "Orc Warrior" : "Ally";
+            ScenarioBuilder b = Scenario.Define(id, (ui ? "A Ui wizard's" : "A Scripted wizard's") + " ray at a grappler strikes a random grappling combatant (PHB p.151, p.175; CMB-297)")
+                .Tags("rules", "grapple", "ranged", "cast-pipeline", "combat-basics")
+                .Covers("CMB-297", "PHB p.151", "PHB p.175", "PC_NPC_PARITY")
+                .MaxRounds(1)
+                .Pc("hero", ActorSource.Stats(() => Wizard(ui ? "Hero" : "Raycaster", 5)), 8, 10, ui ? Control.Ui : Control.Scripted)
+                .Pc("ally", ActorSource.Stats(() => RulesScenarios.Fighter("Ally", 4)), 13, 10, Control.Scripted)
+                .Npc("orc", "orc_warrior", 12, 10, Control.Scripted)
+                .Tweak("hero", c => { Sturdy(c); PrepareOnly(c, 1, SpellNames.RAY_OF_ENFEEBLEMENT); })
+                .Tweak("ally", c => { Ready(c); Sturdy(c); c.Stats.CanMakeAttacksOfOpportunity = false; })
+                .Tweak("orc", c => { Sturdy(c); c.Stats.CanMakeAttacksOfOpportunity = false; })
+                .RecordDice()
+                .Force(2, 2, "Ranged attack into a grapple", 1)
+                .Force(20, 20, SpellCaster.TouchAttackContext, 1)
+                .Initiative("orc", "hero", "ally")
+                .Turn("orc", 1, Step.Assert("the orc grapples the ally", ctx => { Fact(ctx, "setup", StartGrapple(ctx, "orc", "ally")); return true; }), Step.EndTurn())
+                .Turn("hero", 1, Step.Cast(SpellNames.RAY_OF_ENFEEBLEMENT, aim), Step.EndTurn())
+                .Turn("ally", 1, Step.Assert("after the ray", ctx =>
+                {
+                    Fact(ctx, "ally.enfeebled", ctx.Get("ally").ActiveEnfeeblementEffect != null);
+                    Fact(ctx, "orc.enfeebled", ctx.Get("orc").ActiveEnfeeblementEffect != null);
+                    return true;
+                }), Step.Pass());
+            if (ui)
+                b = b.Expect("The wizard's turn is a Ui turn", Expect.Controller("hero", "ui"));
+            return b
+                .Expect("The fixture holds", FactIs("setup", true))
+                .Expect("One random pick among the two grapplers", v =>
+                {
+                    List<TraceEvent> d = v.Of("dice").Where(e => e.Str("ctx") == "Ranged attack into a grapple").ToList();
+                    return d.Count == 1 && d[0].Int("sides") == 2 ? ExpectResult.Pass("d2 = " + d[0].Int("value"), d[0].Seq) : ExpectResult.Fail(d.Count + " pick(s)");
+                })
+                .Expect("One redirect line", LogLines("ranged attack into the grapple strikes " + struckName + " instead of " + aimName, 1))
+                .Expect("The ray enfeebles the creature struck, not its aim (PHB p.151)", Expect.All(FactIs(struck + ".enfeebled", true), FactIs(aim + ".enfeebled", false)))
+                .Build();
+        }
+
+        /// <summary>
+        /// rules/cb-grappled-caster-component (AI) and -ui (CMB-295, CMB-033; PHB p.156: a grappled caster needs its material
+        /// component or focus in hand; Retrieve a Spell Component is a full-round action with no grapple check): a wizard 5 at
+        /// (5,10) with only Suggestion (V, M) prepared is grappled by a sturdy orc at (6,10) (set up on the orc's turn). AI: the
+        /// wizard, the weaker grappler, finds no legal cast (the component is not in hand) and retrieves the component, for a
+        /// spell its cast chooser would cast; next round it casts Suggestion (step 21 review).
+        /// Ui: the Suggestion cast at an idle goblin at (8,10) (not the orc, which shares the wizard's square, so a click
+        /// would not single it out) is refused, nothing spent; the Retrieve button takes the component in hand; next round
+        /// the cast gets past the grapple rule (its grappled Concentration check is rolled).
+        /// </summary>
+        private static ScenarioDef GrappledCasterComponent(bool ui)
+        {
+            string id = ui ? "rules/cb-grappled-caster-component-ui" : "rules/cb-grappled-caster-component";
+            ScenarioBuilder b = Scenario.Define(id, (ui ? "A Ui" : "An AI") + " grappled wizard needs Suggestion's component in hand and retrieves it (PHB p.156; CMB-295, CMB-033)")
+                .Tags("rules", "grapple", "spell", "combat-basics")
+                .Covers("CMB-295", "CMB-033", "PHB p.156", "PC_NPC_PARITY", "AI")
+                .MaxRounds(2)
+                .Pc("hero", ActorSource.Stats(() => Wizard(ui ? "Hero" : "Mage", 5)), 5, 10, ui ? Control.Ui : Control.Ai)
+                .Npc("orc", "orc_warrior", 6, 10, Control.Scripted)
+                .Npc("gob", "goblin", 8, 10, Control.Idle)
+                .Tweak("hero", c => { Sturdy(c); PrepareOnly(c, 3, SpellNames.SUGGESTION); })
+                .Tweak("gob", Sturdy)
+                .Tweak("orc", c => { Sturdy(c); c.Stats.CanMakeAttacksOfOpportunity = false; })
+                .Initiative("orc", "hero", "gob")
+                .Turn("orc", 1, Step.Assert("the orc grapples the hero", ctx =>
+                {
+                    Fact(ctx, "setup", StartGrapple(ctx, "orc", "hero"));
+                    Fact(ctx, "weaker", ctx.Get("hero").GetGrappleModifier() < ctx.Get("orc").GetGrappleModifier());
+                    Fact(ctx, "slots.before", UnusedSlotsWith(ctx.Get("hero"), SpellNames.SUGGESTION));
+                    return true;
+                }), Step.EndTurn())
+                .Turn("orc", 2, Step.Assert("after the hero's first turn", ctx =>
+                {
+                    CharacterController h = ctx.Get("hero");
+                    Fact(ctx, "inHand", h.ComponentInHandSpellId ?? "none");
+                    Fact(ctx, "slots.r1", UnusedSlotsWith(h, SpellNames.SUGGESTION));
+                    Fact(ctx, "grappling.r2", h.IsGrappling());
+                    return true;
+                }), Step.EndTurn());
+            if (ui)
+                b = b.Turn("hero", 1, Step.Cast(SpellNames.SUGGESTION, "gob"), Step.GrappleAction("Retrieve"), Step.EndTurn())
+                     .Turn("hero", 2, Step.Cast(SpellNames.SUGGESTION, "gob"), Step.EndTurn())
+                     .Expect("The hero's turn is a Ui turn", Expect.Controller("hero", "ui"))
+                     .Expect("The first cast is refused for the component (PHB p.156)", v =>
+                     {
+                         int n = v.Log("must be in hand").Count(e => e.Round == 1);
+                         return n >= 1 ? ExpectResult.Pass(n + " refusal line(s)") : ExpectResult.Fail("no refusal line in round 1");
+                     })
+                     .Expect("Round 2: the cast passes the grapple rule (its grappled Concentration check is rolled)", v =>
+                     {
+                         List<TraceEvent> l = v.Log("casting concentration \\([^,]+, Suggestion\\)");
+                         return l.Count == 1 && l[0].Round == 2 ? ExpectResult.Pass("check in round 2", l[0].Seq) : ExpectResult.Fail(l.Count + " check line(s)");
+                     });
+            else
+                b = b.Expect("The fixture holds: the wizard is the weaker grappler", FactIs("weaker", true))
+                     .Expect("No cast passes the grapple rule in round 1", v =>
+                     {
+                         int n = v.Log("casting concentration \\([^,]+, Suggestion\\)").Count(e => e.Round == 1);
+                         return n == 0 ? ExpectResult.Pass("none") : ExpectResult.Fail(n + " check line(s) in round 1");
+                     })
+                     // Step 21 review: the AI retrieves only for a spell its cast chooser would cast, and casts it next turn.
+                     .Expect("Round 2: the AI casts Suggestion with the component in hand (its grappled Concentration check)", v =>
+                     {
+                         List<TraceEvent> l = v.Log("casting concentration \\([^,]+, Suggestion\\)");
+                         return l.Count == 1 && l[0].Round == 2 ? ExpectResult.Pass("check in round 2", l[0].Seq) : ExpectResult.Fail(l.Count + " check line(s)");
+                     });
+            return b
+                .Expect("The fixture holds", FactIs("setup", true))
+                .Expect("One retrieve line in round 1 (a full-round action, no grapple check)", v =>
+                {
+                    List<TraceEvent> l = v.Log("produces the components of Suggestion");
+                    return l.Count == 1 && l[0].Round == 1 ? ExpectResult.Pass("retrieve #" + l[0].Seq, l[0].Seq) : ExpectResult.Fail(l.Count + " retrieve line(s)");
+                })
+                .Expect("After round 1 the component is in hand and the slot unspent", Expect.All(FactIs("inHand", SpellNames.SUGGESTION), FactIs("slots.before", 1), FactIs("slots.r1", 1)))
                 .Build();
         }
     }

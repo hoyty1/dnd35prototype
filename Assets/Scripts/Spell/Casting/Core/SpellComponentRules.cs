@@ -184,6 +184,69 @@ public static class SpellComponentRules
         return null;
     }
 
+    // ----- Components in a grapple (PHB p.156; combat basics step 21, CMB-295, CMB-033) -----
+    // "If you're grappling, you can cast a spell only if ... you have any material components or focuses you might need in
+    // hand"; spells that require precise and careful action, "such as drawing a circle with powdered silver for protection
+    // from evil", cannot be cast; and "Retrieve a Spell Component" produces a component from the pouch as a full-round
+    // action, no grapple check. The grapple casting rule (GameManager.GrappleSpellcastRefusal) reads the two tests below for
+    // every caster and resolve kind; the retrieve action (GameManager.ExecuteGrappleRetrieveComponent) puts one spell's
+    // components in hand (CharacterController.ComponentInHandSpellId). Delegated RAW readings 2026-12-20 (RULES_COVERAGE
+    // 4.1): a divine focus is a focus, so it too must be in hand, and the retrieve action readies it as it readies the
+    // pouch's or a separate component or focus; the circle is the arcane version's material component of protection from
+    // chaos/evil/good/law and magic circle against chaos/evil/good/law, so the divine version (its divine focus) is not
+    // barred; one spell's components are in hand at a time, kept until a casting uses up its material component or the
+    // fight ends (no hand bookkeeping: the hand that holds them is not modelled).
+
+    private static readonly HashSet<string> PreciseCircleSpells = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+    {
+        SpellNames.PROTECTION_FROM_CHAOS, SpellNames.PROTECTION_FROM_EVIL, SpellNames.PROTECTION_FROM_GOOD, SpellNames.PROTECTION_FROM_LAW,
+        SpellNames.MAGIC_CIRCLE_AGAINST_CHAOS, SpellNames.MAGIC_CIRCLE_AGAINST_EVIL, SpellNames.MAGIC_CIRCLE_AGAINST_GOOD, SpellNames.MAGIC_CIRCLE_AGAINST_LAW,
+    };
+
+    /// <summary>
+    /// True when <paramref name="caster"/>'s casting of <paramref name="spell"/> needs a material component, focus or divine
+    /// focus (the version of its casting class, PHB p.174; a material component Eschew Materials waives does not count,
+    /// PHB p.94), so a grappling caster must have it in hand (PHB p.156; see above). False for an exempt source.
+    /// </summary>
+    public static bool NeedsComponentInHand(CharacterController caster, SpellData spell, CastSource source)
+    {
+        if (caster == null || caster.Stats == null || spell == null || IsExempt(source))
+            return false;
+        bool divine = CastsAsDivine(caster, spell);
+        bool needsFocus = spell.HasFocusComponent && !(spell.FocusOrDivineFocus && divine);
+        bool needsDivineFocus = spell.HasDivineFocus && divine;
+        return NeedsMaterialComponent(caster, spell, source) || needsFocus || needsDivineFocus;
+    }
+
+    /// <summary>
+    /// True when <paramref name="caster"/>'s casting of <paramref name="spell"/> uses a material component (the arcane
+    /// version of an M/DF spell; not one Eschew Materials waives, PHB p.94): the casting uses up the one in hand (PHB p.174).
+    /// </summary>
+    public static bool NeedsMaterialComponent(CharacterController caster, SpellData spell, CastSource source)
+    {
+        if (caster == null || caster.Stats == null || spell == null || IsExempt(source))
+            return false;
+        bool needsMaterial = spell.HasMaterialComponent && !(spell.MaterialOrDivineFocus && CastsAsDivine(caster, spell));
+        if (needsMaterial && caster.Stats.HasFeat(EschewMaterials))
+        {
+            SpellComponentRequirements req = SpellComponentRegistry.GetRequirements(spell.SpellId);
+            needsMaterial = req != null && req.HasCostlyComponents;
+        }
+        return needsMaterial;
+    }
+
+    /// <summary>
+    /// True when <paramref name="caster"/>'s casting of <paramref name="spell"/> needs precise and careful action, which a
+    /// grappling caster cannot take (PHB p.156): the arcane version of a spell whose material component traces a circle of
+    /// powdered silver (protection from chaos/evil/good/law, magic circle against chaos/evil/good/law; see above).
+    /// </summary>
+    public static bool RequiresPreciseAndCarefulAction(CharacterController caster, SpellData spell, CastSource source)
+    {
+        if (spell == null || IsExempt(source) || !PreciseCircleSpells.Contains(spell.SpellId))
+            return false;
+        return !(spell.MaterialOrDivineFocus && CastsAsDivine(caster, spell));
+    }
+
     /// <summary>
     /// Spends the priced material components of <paramref name="spell"/> once its slot is spent (PHB p.174): each
     /// component item is taken from the pack or, failing that, from a hand, as <see cref="Refusal(CharacterController, SpellData, CastSource, out string)"/>

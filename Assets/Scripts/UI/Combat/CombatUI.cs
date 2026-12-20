@@ -119,6 +119,7 @@ public class CombatUI : MonoBehaviour
     public Button GrappleUseOpponentWeaponButton; // Grapple: use opponent weapon (Standard Action)
     public Button GrappleDisarmSmallObjectButton; // Grapple: disarm small object (Stub)
     public Button GrappleReleasePinnedButton;   // Grapple: release pinned opponent (Free Action)
+    public Button GrappleRetrieveComponentButton; // Grapple: retrieve a spell component (Full-Round Action; PHB p.156, CMB-033)
     public Button AidAnotherButton;     // Aid Another (Standard Action)
     public Button OverrunButton;        // Overrun (Standard Action)
     public Button ChargeButton;         // Charge (Full-Round Action)

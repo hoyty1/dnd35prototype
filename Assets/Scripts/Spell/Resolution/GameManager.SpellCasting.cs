@@ -7002,7 +7002,8 @@ public partial class GameManager
             NoFurtherActions = caster.Actions.NoFurtherActions,
             SlotUsedStates = null,
             QuickenedSpellUsed = false,
-            RetrievedItem = caster.RetrievedItem
+            RetrievedItem = caster.RetrievedItem,
+            ComponentInHandSpellId = caster.ComponentInHandSpellId
         };
 
         var spellComp = caster.Spellcasting;
@@ -7165,6 +7166,7 @@ public partial class GameManager
             caster.Stats.SpellLikeAbilities.RestoreUses(_pendingSpellcastSnapshot.SpellLikeUses);
         RestoreSnapshotItem(_pendingSpellcastSnapshot, caster);
         caster.SetRetrievedItem(_pendingSpellcastSnapshot.RetrievedItem);
+        caster.RestoreComponentInHand(_pendingSpellcastSnapshot.ComponentInHandSpellId); // combat basics step 21 review (CMB-295)
         SpellComponentRules.RefundCostlyComponents(caster, _pendingSpellcastSnapshot.ComponentItemsSpent, _pendingSpellcastSnapshot.ComponentGoldSpent);
         _pendingSpellcastSnapshot = null;
     }

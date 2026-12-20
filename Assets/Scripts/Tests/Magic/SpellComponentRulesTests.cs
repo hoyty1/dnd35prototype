@@ -59,7 +59,10 @@ public static class SpellComponentRulesTests
         if (GameManager.Instance == null)
             Debug.Log("  SKIP: the casts and the NPC audit (no scene GameManager; they run in the Play pass)");
         else
+        {
             TestInPlay(GameManager.Instance);
+            TestGrappleComponentsInHand(GameManager.Instance);
+        }
 
         Debug.Log($"====== Results: {_passed} passed, {_failed} failed ======");
     }
@@ -465,6 +468,104 @@ public static class SpellComponentRulesTests
         }
 
         TestNpcAudit(gm);
+    }
+
+    /// <summary>
+    /// CMB-295 and CMB-033 (combat basics step 21; PHB p.156): a grappled caster needs its material component or focus in
+    /// hand and cannot cast a spell that needs precise and careful action; Retrieve a Spell Component takes one spell's
+    /// components in hand; the casting uses up a material component in hand; an item source is exempt.
+    /// </summary>
+    private static void TestGrappleComponentsInHand(GameManager gm)
+    {
+        if (gm.Harness_OpenCastCount != 0)
+        {
+            Debug.Log("  SKIP: the grapple component casts (a cast is open in this Play session)");
+            return;
+        }
+
+        CharacterController wizard = null;
+        CharacterController foe = null;
+        CharacterController cleric = null;
+        try
+        {
+            wizard = TestHelpers.CreateCharacter("GrappleComponentWizard", "Wizard", level: 9, con: 14, intelligence: 18, bab: 4);
+            foe = TestHelpers.CreateCharacter("GrappleComponentFoe", "Fighter", level: 10, con: 30, bab: 10, gridPosition: new Vector2Int(1, 0));
+            wizard.SetTeam(CharacterTeam.Enemy);
+            foe.SetTeam(CharacterTeam.Player);
+            SpellcastingComponent sc = wizard.gameObject.AddComponent<SpellcastingComponent>();
+            sc.Init(wizard.Stats);
+            sc.SpellSlots.Clear();
+            SpellComponentKit.Give(wizard.Stats, wizard.GetInventoryData());
+            SpellSlot suggestionSlot = AddSlot(sc, SpellNames.SUGGESTION, "Wizard");
+            AddSlot(sc, SpellNames.BLINDNESS_DEAFNESS, "Wizard");
+            wizard.ApplyCondition(CombatConditionType.Grappled, 10, "test");
+
+            SpellData suggestion = Spell(SpellNames.SUGGESTION);
+            Assert(SpellComponentRules.NeedsComponentInHand(wizard, suggestion, null)
+                   && !SpellComponentRules.NeedsComponentInHand(wizard, Spell(SpellNames.BLINDNESS_DEAFNESS), null),
+                "CMB-295: Suggestion (V, M) needs its component in hand in a grapple; Blindness/Deafness (V) needs none");
+            Assert(!SpellComponentRules.NeedsComponentInHand(wizard, suggestion, new CastSource { Kind = CastSourceKind.Scroll }),
+                "CMB-295: a scroll supplies its components, so nothing must be in hand");
+            string refusal = gm.GrappleSpellcastRefusal(wizard, suggestion);
+            Assert(refusal != null && refusal.Contains("must be in hand"),
+                "CMB-295: a grappled wizard is refused Suggestion without its component in hand (PHB p.156)", refusal ?? "none");
+            Assert(gm.GrappleSpellcastRefusal(wizard, Spell(SpellNames.BLINDNESS_DEAFNESS)) == null,
+                "CMB-295: the grappled wizard may still cast Blindness/Deafness (no component)");
+
+            List<SpellData> retrievable = wizard.GetSpellsWithRetrievableComponents();
+            Assert(retrievable.Count == 1 && retrievable[0].SpellId == SpellNames.SUGGESTION,
+                "CMB-033: Suggestion is the one spell whose components the wizard can take in hand", "" + retrievable.Count);
+            SpecialAttackResult retrieved = wizard.ResolveRetrieveSpellComponentDuringGrapple(SpellNames.SUGGESTION);
+            Assert(retrieved != null && retrieved.Success && wizard.HasComponentInHandFor(suggestion)
+                   && gm.GrappleSpellcastRefusal(wizard, suggestion) == null,
+                "CMB-033: Retrieve a Spell Component takes Suggestion's component in hand, and the grapple then allows the cast", retrieved?.Log);
+
+            // The step 21 review: a cast cancelled at its AoO prompt (or a failed spend) restores the resource snapshot, the
+            // component in hand included, which the Spend stage had used up.
+            var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            System.Reflection.FieldInfo snapshotField = typeof(GameManager).GetField("_pendingSpellcastSnapshot", flags);
+            System.Reflection.MethodInfo capture = typeof(GameManager).GetMethod("CaptureSpellcastResourceSnapshot", flags);
+            System.Reflection.MethodInfo restore = typeof(GameManager).GetMethod("RestoreSpellcastResourceSnapshot", flags);
+            if (snapshotField == null || capture == null || restore == null || snapshotField.GetValue(gm) != null)
+                Assert(false, "CMB-295: the cast snapshot members are found and no snapshot is open (TST-006)");
+            else
+            {
+                capture.Invoke(gm, new object[] { wizard, null });
+                wizard.ClearComponentInHand(); // as the Spend stage does for a material component
+                restore.Invoke(gm, new object[] { wizard });
+                Assert(wizard.HasComponentInHandFor(suggestion) && snapshotField.GetValue(gm) == null,
+                    "CMB-295: a cancelled cast gives back the component in hand with its slot (step 21 review)");
+            }
+
+            SpellData stilledProtection = Spell(SpellNames.PROTECTION_FROM_EVIL).Clone();
+            stilledProtection.HasSomaticComponent = false;
+            Assert(SpellComponentRules.RequiresPreciseAndCarefulAction(wizard, stilledProtection, null)
+                   && (gm.GrappleSpellcastRefusal(wizard, stilledProtection) ?? "").Contains("precise and careful"),
+                "CMB-295: even without its somatic component, the arcane Protection from Evil (a traced silver circle) is refused in a grapple");
+
+            cleric = TestHelpers.CreateCharacter("GrappleComponentCleric", "Cleric", level: 5, con: 14, bab: 3, gridPosition: new Vector2Int(2, 0));
+            SpellcastingComponent csc = cleric.gameObject.AddComponent<SpellcastingComponent>();
+            csc.Init(cleric.Stats);
+            csc.SpellSlots.Clear();
+            AddSlot(csc, SpellNames.PROTECTION_FROM_EVIL, "Cleric");
+            Assert(!SpellComponentRules.RequiresPreciseAndCarefulAction(cleric, stilledProtection, null)
+                   && SpellComponentRules.NeedsComponentInHand(cleric, stilledProtection, null),
+                "CMB-295: the divine Protection from Evil draws no circle (its divine focus), but the focus must be in hand (delegated RAW reading 2026-12-20)");
+
+            wizard.Actions.Reset();
+            bool cast = gm.RunCastSync(SpellCastRequest.ForAI(wizard, foe, suggestion), out CastOutcome outcome);
+            if (outcome.Kind != CastOutcomeKind.Refused)
+                Assert(suggestionSlot.IsUsed && !wizard.HasComponentInHandFor(suggestion),
+                    "CMB-295: the casting uses up the material component in hand (PHB p.174)", "" + outcome);
+            else
+                Assert(false, "CMB-295: the grappled wizard with Suggestion's component in hand is not refused", "" + outcome);
+        }
+        finally
+        {
+            if (wizard != null) { wizard.RemoveCondition(CombatConditionType.Grappled); Object.DestroyImmediate(wizard.gameObject); }
+            if (foe != null) Object.DestroyImmediate(foe.gameObject);
+            if (cleric != null) Object.DestroyImmediate(cleric.gameObject);
+        }
     }
 
     /// <summary>

@@ -50,6 +50,12 @@ internal sealed class CastResourceSnapshot
     /// spend of a scroll clears it, so a cancel puts the scroll back in hand.
     /// </summary>
     public ItemData RetrievedItem;
+    /// <summary>
+    /// The spell whose components the caster held in hand in a grapple before the cast
+    /// (CharacterController.ComponentInHandSpellId, combat basics step 21): the spend of a material component clears it, so a
+    /// cast cancelled at the AoO prompt, or a failed spend, puts it back in hand.
+    /// </summary>
+    public string ComponentInHandSpellId;
 
     // The priced material components the spend used up (batch 11 step 17, SpellComponentRules.SpendCostlyComponents), so
     // a cast cancelled at the AoO prompt gives them back with the slot.

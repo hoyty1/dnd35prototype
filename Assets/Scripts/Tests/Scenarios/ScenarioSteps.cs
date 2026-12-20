@@ -91,7 +91,7 @@ namespace Tests.Scenarios
         public int BreathMode { get; private set; } = -1;
 
         /// <summary>The grapple actions a Ui step can press (GrappleSystem buttons).</summary>
-        public static readonly string[] GrappleKinds = { "Pin", "ReleasePin", "Damage", "Escape", "Attack", "Move", "EscapeArtist" };
+        public static readonly string[] GrappleKinds = { "Pin", "ReleasePin", "Damage", "Escape", "Attack", "Move", "EscapeArtist", "Retrieve", "LightWeapon" };
 
         /// <summary>The height in feet a <see cref="Fly"/> step's move ends at (null for every other step).</summary>
         public int? ElevationFeet { get; private set; }
@@ -405,7 +405,12 @@ namespace Tests.Scenarios
         /// <summary>A special attack. Scripted: TryNPCSpecialAttackByTypeForAI. Ui: the Special Attack menu, then the target square.</summary>
         public static Step Maneuver(SpecialAttackType type, string target, bool offHand = false)
             => new Step(StepKind.Maneuver) { ManeuverType = type, Target = target, OffHand = offHand };
-        /// <summary>Ui only: a grapple action button: Pin, ReleasePin, Damage, Escape or Move (or Attack: use <see cref="GrappleAttack"/>).</summary>
+        /// <summary>
+        /// A grapple action button: Pin, ReleasePin, Damage, Escape, Move, LightWeapon (the attack with the light weapon in
+        /// hand) or Retrieve (Retrieve a Spell Component; with one spell to take no menu opens) (or Attack: use
+        /// <see cref="GrappleAttack"/>). The AI path runs Escape, Move, EscapeArtist, Pin, and since combat basics step 21
+        /// Attack (the grapple attack, its natural attack the AI's pick), LightWeapon and Retrieve.
+        /// </summary>
         public static Step GrappleAction(string kind) => new Step(StepKind.GrappleAction) { GrappleKind = kind };
         /// <summary>
         /// Ui only: a grapple check button (Pin, Escape or Move) by an Improved Grab grabber whose won check also deals the
@@ -759,7 +764,9 @@ namespace Tests.Scenarios
             {
                 // A grapple escape, move or pin has the AI-path executor (GameManager.RunGrappleActionForAI, batch 12 step 19;
                 // the pin since batch 16 step 14, for the blood drain's AI scenario).
-                bool aiGrapple = Kind == StepKind.GrappleAction && (GrappleKind == "Escape" || GrappleKind == "Move" || GrappleKind == "EscapeArtist" || GrappleKind == "Pin") && !HasCell;
+                // The grapple attack and Retrieve a Spell Component since combat basics step 21 (CMB-145, CMB-033).
+                bool aiGrapple = Kind == StepKind.GrappleAction && (GrappleKind == "Escape" || GrappleKind == "Move" || GrappleKind == "EscapeArtist" || GrappleKind == "Pin"
+                    || (GrappleKind == "Attack" && string.IsNullOrEmpty(NaturalAttackName)) || GrappleKind == "LightWeapon" || GrappleKind == "Retrieve") && !HasCell;
                 // Holding a touch charge and delivering it have shared executors since batch 13 step 6 (the cast entry with
                 // the AI hold request, TryNPCHoldTouchChargeForAI; the deliver-held-charge entry), so they run on both paths.
                 if ((Kind == StepKind.GrappleAction && !aiGrapple) || Kind == StepKind.NaturalAttack
@@ -1337,8 +1344,17 @@ namespace Tests.Scenarios
                         GrappleActionType action = s.GrappleKind == "Escape" ? GrappleActionType.OpposedGrappleEscape
                             : s.GrappleKind == "EscapeArtist" ? GrappleActionType.EscapeArtist
                             : s.GrappleKind == "Pin" ? GrappleActionType.PinOpponent
+                            : s.GrappleKind == "Attack" ? GrappleActionType.AttackUnarmed
+                            : s.GrappleKind == "LightWeapon" ? GrappleActionType.AttackWithLightWeapon
                             : GrappleActionType.MoveHalfSpeed;
                         if (!a.IsGrappling()) { ok = false; note = "not grappling"; break; }
+                        if (s.GrappleKind == "Retrieve")
+                        {
+                            // The AI's Retrieve a Spell Component (combat basics step 21, CMB-033): the shared executor.
+                            ok = gm.TryRetrieveGrappleSpellComponentForAI(a);
+                            if (ok != true) note = "no component retrieved";
+                            break;
+                        }
                         yield return gm.StartCoroutine(gm.RunGrappleActionForAI(a, action));
                         break;
                     }
@@ -2470,6 +2486,8 @@ namespace Tests.Scenarios
                 case "EscapeArtist": gm.OnGrappleEscapeArtistButtonPressed(); break;
                 case "Attack": gm.OnGrappleUnarmedAttackButtonPressed(); break;
                 case "Move": gm.OnGrappleMoveButtonPressed(); break;
+                case "Retrieve": gm.OnGrappleRetrieveComponentButtonPressed(); break;
+                case "LightWeapon": gm.OnGrappleLightWeaponAttackButtonPressed(); break;
             }
         }
 

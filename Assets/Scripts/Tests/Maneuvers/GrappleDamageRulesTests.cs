@@ -116,6 +116,8 @@ public static class GrappleDamageRulesTests
         TestGrappleNaturalAttackHasteAndOutOfOrderSteps();
         TestGrappleRakeRules();
         TestRakeAndGrappleWeaponAttacksUseSharedAttackBonus();
+        TestWeaponHolderMakesNaturalAttackInGrapple();
+        TestImprovedPreciseShotIntoGrapple();
         TestGrappleNaturalAttackStepsAndAiChoice();
         TestGrappleChecksStayIterativeForNaturalAttackers();
         TestGrappleNaturalAttackRefusesUsedOrMissingAttack();
@@ -3894,8 +3896,8 @@ public static class GrappleDamageRulesTests
                 && finesseAttack.BreakdownAbilityName == "DEX(Finesse)" && finesseAttack.BreakdownBAB == 4,
                 $"CMB-087: Weapon Finesse gives the rake DEX (a natural weapon is light, PHB p.102; the leopard's rake +6, MM p.274; got {AttackModifier(finesseAttack)})");
 
-            // The light-weapon attack while grappling: BAB + STR + size, -4 (PHB p.156) as the sequence modifier and the
-            // Grappled row's -4 (CMB-145 keeps both).
+            // The light-weapon attack while grappling: BAB + STR + size with one -4 (PHB p.156), the Grappled row's, read
+            // through the condition modifier (CMB-145, fixed in combat basics step 21: it was -8, the row and a sequence -4).
             fighter.GetComponent<InventoryComponent>().CharacterInventory.DirectEquip(ItemDatabase.CloneItem(ItemID.WeaponDagger), EquipSlot.RightHand);
             ItemData dagger = fighter.GetEquippedMainWeapon();
             ConfigureVeryStrongGrappler(fighter);
@@ -3914,11 +3916,13 @@ public static class GrappleDamageRulesTests
             }
 
             int weaponPlain = LightWeaponMod();
-            int expectedPlain = fighter.Stats.BaseAttackBonus + fighter.Stats.STRMod + fighter.Stats.SizeModifier - 4
+            int expectedPlain = fighter.Stats.BaseAttackBonus + fighter.Stats.STRMod + fighter.Stats.SizeModifier
                 + fighter.Stats.ConditionAttackPenalty + fighter.Stats.GetArmorNonProficiencyAttackPenalty()
                 + AttackCalculator.GetWeaponFocusBonus(fighter.Stats, dagger);
+            Assert(fighter.HasCondition(CombatConditionType.Grappled) && fighter.Stats.ConditionAttackPenalty <= -4,
+                $"CMB-145: the grappling fighter has the Grappled row's -4 (condition penalty {fighter.Stats.ConditionAttackPenalty})");
             Assert(weaponPlain == expectedPlain,
-                $"CMB-087: the light-weapon grapple attack is BAB + STR + size - 4 (sequence) + conditions (expected {expectedPlain}, got {weaponPlain})");
+                $"CMB-145: the light-weapon grapple attack is BAB + STR + size + conditions, one -4 in all (PHB p.156; expected {expectedPlain}, got {weaponPlain})");
 
             fighter.Stats.Bonuses.Set("test:morale", BonusTarget.AttackRoll, BonusType.Morale, 1, "test morale");
             bool hadFocus = AttackCalculator.GetWeaponFocusBonus(fighter.Stats, dagger) > 0;
@@ -3956,6 +3960,107 @@ public static class GrappleDamageRulesTests
         {
             if (fighter != null) fighter.SetPowerAttack(0);
             Cleanup(cat, catTarget, fighter, defender);
+        }
+    }
+
+    /// <summary>
+    /// CMB-145 (combat basics step 21): a creature holding a weapon can still attack with a natural weapon in a grapple
+    /// (PHB p.156: an unarmed strike, natural weapon or light weapon). A fighter (BAB +12) holding a longsword with a primary
+    /// bite: its grapple attack is the bite, at its own bonus (BAB + STR + size, the Grappled row's -4, no second -4) in an
+    /// iterative step that uses the bite up; then its grapple attack is an unarmed strike again.
+    /// </summary>
+    private static void TestWeaponHolderMakesNaturalAttackInGrapple()
+    {
+        var biter = CreateTestCharacter("GrappleWeaponHolderBite", "Fighter");
+        var defender = CreateWeakDefender("GrappleWeaponHolderBiteTarget");
+        try
+        {
+            biter.GetComponent<InventoryComponent>().CharacterInventory.DirectEquip(ItemDatabase.CloneItem(ItemID.WeaponLongsword), EquipSlot.RightHand);
+            biter.Stats.NaturalAttacks.Clear();
+            biter.Stats.NaturalAttacks.Add(new NaturalAttackDefinition { Name = "Bite", DamageDice = 6, DamageCount = 1, Count = 1, IsPrimary = true });
+            defender.Stats.BonusMaxHP += 500;
+            defender.Stats.CurrentHP = defender.Stats.TotalMaxHP;
+            ForceGrappleState(biter, defender);
+            biter.StartNewTurn();
+
+            Assert(!biter.UsesInnateNaturalAttackSequence() && biter.UsesNaturalAttacksForGrappleAttack()
+                && biter.GetGrappleNaturalAttackOptions().Count == 1 && biter.GetGrappleNaturalAttackOptions()[0].NaturalAttackIndex == 0,
+                $"CMB-145: a longsword wielder with a bite makes its grapple attack with the bite (options {biter.GetGrappleNaturalAttackOptions().Count})");
+
+            bool committed = biter.TryCommitGrappleNaturalAttackStep(0, false, out int bab, out _, out string reason);
+            Assert(committed && biter.ProgressiveAttackPool.MainHandStepsUsed == 1 && biter.ProgressiveAttackPool.IsNaturalAttackUsed(0)
+                && biter.ProgressiveAttackPool.LastSubstituteNaturalAttackIndex == 0 && bab == biter.Stats.BaseAttackBonus,
+                $"CMB-145: the bite takes one iterative step and is used up (committed {committed}, steps {biter.ProgressiveAttackPool.MainHandStepsUsed}, bab {bab}, {reason})");
+
+            SpecialAttackResult bite = biter.ResolveGrappleAction(GrappleActionType.AttackUnarmed, null, null, bab);
+            int expected = biter.Stats.BaseAttackBonus + biter.Stats.STRMod + biter.Stats.SizeModifier + biter.Stats.ConditionAttackPenalty;
+            Assert(bite != null && bite.CheckRoll > 0 && bite.Log != null && bite.Log.Contains("Bite"),
+                $"CMB-145: the grapple attack is made with the bite (log: {bite?.Log})");
+            Assert(bite != null && bite.CheckTotal - bite.CheckRoll == expected,
+                $"CMB-145: the bite in a grapple rolls BAB + STR + size + conditions, one -4 (PHB p.156; expected {expected}, got {(bite != null ? bite.CheckTotal - bite.CheckRoll : int.MinValue)})");
+
+            Assert(!biter.UsesNaturalAttacksForGrappleAttack(),
+                "CMB-145: once the bite is made, the weapon holder's grapple attack is an unarmed strike again");
+            // The real path commits an iterative step first, which clears the recorded substitute (TryConsumeGrappleAttackAction).
+            biter.ProgressiveAttackPool.RecordSubstituteNaturalAttack(-1);
+            SpecialAttackResult strike = biter.ResolveGrappleAction(GrappleActionType.AttackUnarmed, null, null, biter.Stats.BaseAttackBonus - 5);
+            Assert(strike != null && strike.Log != null && strike.Log.Contains("unarmed strike"),
+                $"CMB-145: the next grapple attack is an unarmed strike (log: {strike?.Log})");
+
+            // Step 21 review: after a weapon attack in the grapple this turn (a light weapon or the opponent's; the flag
+            // those attacks set), the bite is a natural attack beside a weapon attack: secondary, -5 (MM p.312).
+            biter.StartNewTurn();
+            biter.ProgressiveAttackPool.MarkGrappleWeaponAttackMade();
+            bool committedAgain = biter.TryCommitGrappleNaturalAttackStep(0, false, out int babAgain, out _, out string reasonAgain);
+            SpecialAttackResult secondaryBite = committedAgain ? biter.ResolveGrappleAction(GrappleActionType.AttackUnarmed, null, null, babAgain) : null;
+            int expectedSecondary = biter.Stats.BaseAttackBonus + biter.Stats.STRMod + biter.Stats.SizeModifier + biter.Stats.ConditionAttackPenalty - 5;
+            Assert(secondaryBite != null && secondaryBite.CheckRoll > 0 && secondaryBite.Log != null && secondaryBite.Log.Contains("Secondary")
+                && secondaryBite.CheckTotal - secondaryBite.CheckRoll == expectedSecondary,
+                $"CMB-145: after a weapon attack in the grapple the bite is secondary, -5 (MM p.312; expected {expectedSecondary}, got {(secondaryBite != null ? secondaryBite.CheckTotal - secondaryBite.CheckRoll : int.MinValue)}; {reasonAgain}; log: {secondaryBite?.Log})");
+        }
+        catch (System.Exception ex)
+        {
+            Assert(false, $"Weapon holder grapple natural attack check threw {ex.GetType().Name}: {ex.Message}");
+        }
+        finally
+        {
+            Cleanup(biter, defender);
+        }
+    }
+
+    /// <summary>
+    /// CMB-297 (combat basics step 21 review): a ranged weapon attack into a grapple by an attacker with Improved Precise Shot
+    /// strikes the grappler it chose, with no roll (PHB p.97); a ranged touch spell (no weapon) still rolls the random pick.
+    /// </summary>
+    private static void TestImprovedPreciseShotIntoGrapple()
+    {
+        GameManager gm = GameManager.Instance;
+        if (gm == null)
+        {
+            Debug.Log("  [SKIP] GameManager.Instance is null; the ranged pick into a grapple needs Play mode");
+            return;
+        }
+        var archer = CreateTestCharacter("GrappleIpsArcher");
+        var grappler = CreateTestCharacter("GrappleIpsGrappler");
+        var held = CreateTestCharacter("GrappleIpsHeld");
+        try
+        {
+            ForceGrappleState(grappler, held);
+            archer.Stats.AddFeat("Improved Precise Shot");
+            CharacterController aimed = gm.PickGrapplerStruckByRangedAttack(archer, grappler, out string log, weaponAttack: true);
+            Assert(aimed == grappler && log != null && log.Contains("Improved Precise Shot"),
+                $"CMB-297: Improved Precise Shot aims a ranged weapon at the chosen grappler, no roll (PHB p.97; log: {log})");
+            CharacterController ray = gm.PickGrapplerStruckByRangedAttack(archer, grappler, out string rayLog, weaponAttack: false);
+            Assert((ray == grappler || ray == held) && rayLog != null && rayLog.Contains("rolled"),
+                $"CMB-297: a ranged touch spell into the grapple still strikes a random grappler (log: {rayLog})");
+        }
+        catch (System.Exception ex)
+        {
+            Assert(false, $"Improved Precise Shot into a grapple check threw {ex.GetType().Name}: {ex.Message}");
+        }
+        finally
+        {
+            Cleanup(archer, grappler, held);
         }
     }
 

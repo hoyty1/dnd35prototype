@@ -844,7 +844,9 @@ public static class AISpellcastingStrategist
         if (spell.AiItemSource != null && spell.AiItemSource.Kind == CastSourceKind.Wand)
             return 2;
 
-        bool threatened = HasAdjacentEnemy(caster, allCombatants);
+        // A grappling foe threatens no square (PHB p.156), so a cast provokes nothing from it, as the cast core's Provocation
+        // stage rules (ThreatSystem): a grappled caster beside only its grappler casts normally (combat basics step 21 review).
+        bool threatened = HasAdjacentEnemy(caster, allCombatants, skipGrappling: true);
         if (!threatened) return 2; // Safe to cast normally
 
         if (ShouldCastDefensively(caster, spell))
@@ -1895,7 +1897,7 @@ public static class AISpellcastingStrategist
     //  HELPER METHODS
     // ═══════════════════════════════════════════════════════════════════════
 
-    private static bool HasAdjacentEnemy(CharacterController caster, List<CharacterController> allCombatants)
+    private static bool HasAdjacentEnemy(CharacterController caster, List<CharacterController> allCombatants, bool skipGrappling = false)
     {
         if (caster == null || allCombatants == null) return false;
         for (int i = 0; i < allCombatants.Count; i++)
@@ -1903,6 +1905,7 @@ public static class AISpellcastingStrategist
             var c = allCombatants[i];
             if (c == null || c.Stats == null || c.Stats.IsDead) continue;
             if (!TeamUtility.IsEnemy(caster, c)) continue;
+            if (skipGrappling && c.IsGrappling()) continue; // a grappler threatens no square (PHB p.156)
             // Adjacent or in the caster's own square (a square-mate threatens it, PHB p.149, CMB-131).
             if (SquareGridUtils.GetChebyshevDistance(caster.GridPosition, c.GridPosition) <= 1)
                 return true;

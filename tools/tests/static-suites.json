@@ -2077,7 +2077,7 @@
       "needs": "either",
       "skip": "",
       "expectThrow": "",
-      "passed": 68,
+      "passed": 78,
       "failed": 0,
       "flakyFailures": 0,
       "knownFailures": [],
@@ -2312,7 +2312,7 @@
       "needs": "play",
       "skip": "",
       "expectThrow": "",
-      "passed": 655,
+      "passed": 665,
       "failed": 6,
       "flakyFailures": 0,
       "knownFailures": [

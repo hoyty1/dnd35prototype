@@ -1660,6 +1660,19 @@ public class CharacterController : MonoBehaviour
         return true;
     }
 
+    /// <summary>
+    /// Records a pounce's natural attacks (MM p.313: a full attack at the end of a charge) as full-attack steps of this
+    /// turn, after a grab inside the pounce: the charge paid them outside the attack pool, so the grapple actions that take
+    /// the pounce's remaining attacks (PHB p.156; CMB-189, combat basics step 21) find the full attack committed and the
+    /// steps used. <paramref name="stepsMade"/> is the pounce's attacks rolled.
+    /// </summary>
+    public void RecordPounceStepsAsFullAttack(int stepsMade)
+    {
+        ProgressiveAttackPool.MarkFullAttackCommitted();
+        for (int i = 0; i < stepsMade; i++)
+            RegisterAttackMade(AttackStepKind.NaturalSequence);
+    }
+
     /// <summary>Main-hand steps still available this turn, given the actions left.</summary>
     public int GetRemainingMainHandAttackSteps(AttackStepKind kind = AttackStepKind.MainHand)
     {
@@ -1891,12 +1904,14 @@ public class CharacterController : MonoBehaviour
     /// Trip attack, which spends no step of the sequence). Null when nothing was resolved.
     /// </summary>
     public CombatResult ResolveNaturalAttackBesideWeaponStep(CharacterController target, int sequenceIndex, bool isFlanking,
-        int flankingBonus, string flankingPartnerName, RangeInfo rangeInfo, out string stepLabel, bool markUsed = true)
+        int flankingBonus, string flankingPartnerName, RangeInfo rangeInfo, out string stepLabel, bool markUsed = true,
+        bool ownProfile = false)
     {
         stepLabel = null;
         if (target == null || target.Stats == null || Stats == null)
             return null;
-        NaturalAttackDefinition natural = GetNaturalAttackBesideWeapon(sequenceIndex);
+        // ownProfile: a weapon holder's grapple natural attack (CMB-145), made as its entry gives it, not as a secondary copy.
+        NaturalAttackDefinition natural = ownProfile ? Stats.GetNaturalAttackAtSequenceIndex(sequenceIndex) : GetNaturalAttackBesideWeapon(sequenceIndex);
         if (natural == null)
             return null;
         ItemData main = GetEquippedMainWeapon();
@@ -1904,7 +1919,8 @@ public class CharacterController : MonoBehaviour
         AttackBonusBreakdown atkBonus = BuildAttackBonus(target, null, false, rangeInfo, isFlanking, flankingBonus,
             Stats.BaseAttackBonus, false, false, natural);
         atkBonus.SequenceModifier = Stats.GetNaturalAttackSequencePenalty(natural);
-        atkBonus.SequenceLabel = "secondary natural attack beside a weapon";
+        atkBonus.SequenceLabel = ownProfile ? (natural.IsPrimary ? "natural attack in a grapple" : "secondary natural attack in a grapple")
+            : "secondary natural attack beside a weapon";
         atkBonus.AidAnotherBonus = ConsumeAidAnotherAttackBonus(target);
         int aidAnotherTargetAcBonus = ConsumeAidAnotherAcBonus(target);
         DamageModeAttackProfile damageMode = ResolveDamageModeAttackProfileCore(null, unarmedStrike: false);
@@ -1932,7 +1948,9 @@ public class CharacterController : MonoBehaviour
         HasAttackedThisTurn = true;
 
         string naturalLabel = string.IsNullOrWhiteSpace(natural.Name) ? "Natural" : natural.Name;
-        stepLabel = $"{naturalLabel} (Secondary {CharacterStats.FormatMod(atkBonus.LabelBonus)}, beside {(main != null ? main.Name : "the weapon")})";
+        stepLabel = ownProfile
+            ? $"{naturalLabel} ({(natural.IsPrimary ? "Primary" : "Secondary")} {CharacterStats.FormatMod(atkBonus.LabelBonus)}, in a grapple)"
+            : $"{naturalLabel} (Secondary {CharacterStats.FormatMod(atkBonus.LabelBonus)}, beside {(main != null ? main.Name : "the weapon")})";
         return atk;
     }
 
@@ -5774,6 +5792,8 @@ public class CharacterController : MonoBehaviour
         IsFightingDefensively = false;
         EndTotalDefense(); // CMB-179: no total defense carries over to the slot's next creature (CRE-046)
         ClearRetrievedItem(); // D7: no retrieved item stays in the slot's next creature's hand (CRE-046)
+        ClearComponentInHand(); // combat basics step 21: nor a spell component taken in hand in a grapple (CMB-295, CRE-046)
+        PendingGrappleRetrieveSpellId = null;
         CurrentAttackDamageMode = AttackDamageMode.Lethal;
         _attackDamageModeManuallySetThisRound = false;
 
@@ -12827,18 +12847,22 @@ public class CharacterController : MonoBehaviour
     }
 
     /// <summary>
-    /// True for a grapple action that resolves to nothing for a pinner (no check, no attack): the Draw a Light Weapon,
-    /// Retrieve a Spell Component and Disarm Small Object stubs (CMB-033), and the weapon attacks it cannot make. Such
-    /// an action does not cost a due pin (CMB-120).
+    /// True for a grapple action that resolves to nothing for a pinner (no check, no attack): the Draw a Light Weapon and
+    /// Disarm Small Object stubs (CMB-033), Retrieve a Spell Component with no component to take, and the weapon attacks it
+    /// cannot make. Such an action does not cost a due pin (CMB-120).
     /// </summary>
     private bool IsGrappleActionNoOpForPinner(GrappleActionType actionType)
     {
         switch (actionType)
         {
             case GrappleActionType.DrawLightWeapon:
-            case GrappleActionType.RetrieveSpellComponent:
             case GrappleActionType.DisarmSmallObject:
                 return true;
+            case GrappleActionType.RetrieveSpellComponent:
+                // No spell the grapple would allow once its component is in hand (step 21 review).
+                return GameManager.Instance != null
+                    ? GameManager.Instance.GetGrappleRetrievableSpells(this).Count == 0
+                    : GetSpellsWithRetrievableComponents().Count == 0;
             case GrappleActionType.AttackWithLightWeapon:
                 return !CanAttackWithLightWeaponWhileGrappling(out _, out _);
             case GrappleActionType.AttackUnarmed:
@@ -13555,7 +13579,7 @@ public class CharacterController : MonoBehaviour
                 return ResolveDrawLightWeaponDuringGrappleStub();
 
             case GrappleActionType.RetrieveSpellComponent:
-                return ResolveRetrieveSpellComponentDuringGrappleStub();
+                return ResolveRetrieveSpellComponentDuringGrapple(PendingGrappleRetrieveSpellId);
 
             case GrappleActionType.Rake:
                 return ResolveGrappleRake();
@@ -13737,13 +13761,15 @@ public class CharacterController : MonoBehaviour
         {
             // The shared attack modifier (CMB-087; BuildAttackBonus, CMB-043: ability with Weapon Finesse, size, feats
             // with this weapon, effect bonuses, conditions, prone, nonproficiency, the flurry penalty, PHB p.40) at the
-            // step's BAB, with the -4 for using the opponent's weapon (PHB p.156) as the sequence modifier. Lethal, as
-            // before: the attacker's damage-mode toggle does not apply to the opponent's weapon. The Grappled row's -4
-            // also applies through the condition modifier (CMB-145).
+            // step's BAB. Lethal, as before: the attacker's damage-mode toggle does not apply to the opponent's weapon.
+            // PHB p.156 gives one -4 (the attack is made "at a -4 penalty", the same -4 as any attack in a grapple): the
+            // Grappled row's -4 (BuildAttackBonus's condition modifier) is it, so no second -4 is added (CMB-145, combat
+            // basics step 21); the sequence modifier carries it only for an attacker without the row.
             AttackBonusBreakdown atkBonus = BuildAttackBonus(opponent, opponentWeapon, isRanged: false, rangeInfo: null,
                 isFlanking: false, flankingBonus: 0, iterativeAttackBonusOverride ?? Stats.BaseAttackBonus, isTwoHanded: false);
-            atkBonus.SequenceModifier = useOpponentWeaponAttackPenalty;
+            atkBonus.SequenceModifier = GrappleAttackSequencePenalty(useOpponentWeaponAttackPenalty);
             atkBonus.SequenceLabel = "using opponent's weapon";
+            ProgressiveAttackPool.MarkGrappleWeaponAttackMade(); // a later natural attack this turn is secondary (MM p.312)
             atkBonus.DamageModePenalty = 0;
             int attackMod = atkBonus.Total;
 
@@ -13828,6 +13854,14 @@ public class CharacterController : MonoBehaviour
             Log = string.Join("\n", logLines)
         };
     }
+
+    /// <summary>
+    /// The sequence modifier of an attack made as a grapple action (PHB p.156: an attack in a grapple takes -4, the
+    /// opponent's light weapon included): 0 when the attacker has the Grappled condition, whose row already gives the -4
+    /// through BuildAttackBonus's condition modifier (CMB-145, combat basics step 21), else <paramref name="penalty"/>.
+    /// </summary>
+    private int GrappleAttackSequencePenalty(int penalty)
+        => HasCondition(CombatConditionType.Grappled) ? 0 : penalty;
 
     private SpecialAttackResult ResolveLightWeaponAttackWhileGrappling(CharacterController opponent, bool isPinned, int? iterativeAttackBonusOverride)
     {
@@ -13935,7 +13969,11 @@ public class CharacterController : MonoBehaviour
         // weapon per attack while grappling; CMB-127): the attacker's pick. When the caller named none, the natural
         // attack the committed step gave up (an override BAB means the caller committed one), else the default
         // option. It never falls back to an unarmed strike.
-        if (isUnarmed && UsesNaturalAttacksForGrappleAttack())
+        // A weapon holder's grapple natural attack (CMB-145) has used up its natural attack at the commit, so the step's
+        // recorded substitute names it even when no natural attack is left to offer.
+        bool committedNaturalStep = iterativeAttackBonusOverride.HasValue && ProgressiveAttackPool.LastSubstituteNaturalAttackIndex >= 0
+            && !UsesInnateNaturalAttackSequence() && GetGrappleNaturalAttackIndicesBesideWeapon().Contains(ProgressiveAttackPool.LastSubstituteNaturalAttackIndex);
+        if (isUnarmed && (UsesNaturalAttacksForGrappleAttack() || committedNaturalStep))
         {
             if (naturalAttackIndex < 0)
             {
@@ -13969,13 +14007,16 @@ public class CharacterController : MonoBehaviour
 
         // The shared attack modifier (CMB-087; BuildAttackBonus, CMB-043: ability with Weapon Finesse, size, feats with
         // this weapon or the unarmed strike, effect bonuses, conditions, prone, nonproficiency, the damage mode, the flurry
-        // penalty, PHB p.40) at the step's BAB, with the grapple attack's -4 (PHB p.156) as the sequence modifier. The
-        // Grappled row's -4 also applies through the condition modifier (CMB-145).
+        // penalty, PHB p.40) at the step's BAB. The grapple attack's one -4 (PHB p.156) is the Grappled row's (the
+        // condition modifier); the sequence modifier carries it only for an attacker without the row (CMB-145, combat
+        // basics step 21: it was added twice, -8).
         AttackBonusBreakdown atkBonus = BuildAttackBonus(opponent, weapon, isRanged: false, rangeInfo: null,
             isFlanking: false, flankingBonus: 0, iterativeAttackBonusOverride ?? Stats.BaseAttackBonus, isTwoHanded: false);
-        atkBonus.SequenceModifier = grappleAttackPenalty;
+        atkBonus.SequenceModifier = GrappleAttackSequencePenalty(grappleAttackPenalty);
         atkBonus.SequenceLabel = "attacking in a grapple";
         int attackMod = atkBonus.Total;
+        if (!isUnarmed)
+            ProgressiveAttackPool.MarkGrappleWeaponAttackMade(); // a later natural attack this turn is secondary (MM p.312)
 
         int damageDice;
         int damageCount;
@@ -14104,6 +14145,9 @@ public class CharacterController : MonoBehaviour
             return 0;
 
         int ladder = GetRemainingMainHandAttackSteps(AttackStepKind.MainHand);
+        // A weapon holder's grapple natural attack takes an iterative step (CMB-145): the ladder and its natural attacks left.
+        if (!UsesInnateNaturalAttackSequence())
+            return Mathf.Min(ladder, GetGrappleNaturalAttackOptions(alsoUsed).Count);
         int natural = GetRemainingMainHandAttackSteps(AttackStepKind.NaturalSequence);
         return Mathf.Min(Mathf.Min(ladder, natural), GetGrappleNaturalAttackOptions(alsoUsed).Count);
     }
@@ -14120,7 +14164,45 @@ public class CharacterController : MonoBehaviour
         if (!HasGrappleNaturalAttackLadderStep(out reason))
             return false;
 
+        if (!UsesInnateNaturalAttackSequence())
+            return TryCommitGrappleNaturalAttackBesideWeaponStep(naturalAttackIndex, isHasteExtraAttack, out attackBab, out stepIndex, out reason);
+
         return TryCommitManeuverSubstituteStep(naturalAttackIndex, out attackBab, out stepIndex, out reason, isHasteExtraAttack);
+    }
+
+    /// <summary>
+    /// The step of a weapon holder's grapple natural attack (CMB-145, combat basics step 21): one iterative step of its BAB
+    /// ladder, like its other grapple attacks (PHB p.156: each takes the place of one of its attacks), which uses up the
+    /// natural attack (<paramref name="naturalAttackIndex"/>, -1 for the default option) for the turn and records it as
+    /// the step's substitute (<see cref="AttackPool.LastSubstituteNaturalAttackIndex"/>), so the resolver makes it. The
+    /// returned BAB is the natural attack's own (<see cref="GetNaturalAttackStepBAB"/>). Refused, with nothing spent, for a
+    /// natural attack it cannot make in the grapple, one already made, or Haste's extra attack.
+    /// </summary>
+    private bool TryCommitGrappleNaturalAttackBesideWeaponStep(int naturalAttackIndex, bool isHasteExtraAttack, out int attackBab, out int stepIndex, out string reason)
+    {
+        attackBab = 0;
+        stepIndex = -1;
+        if (isHasteExtraAttack)
+        {
+            reason = "Haste's extra attack is not a grapple attack of a creature holding a weapon";
+            return false;
+        }
+        if (naturalAttackIndex < 0)
+            naturalAttackIndex = GetDefaultGrappleNaturalAttackOption(GetGrappleNaturalAttackOptions()).NaturalAttackIndex;
+        if (naturalAttackIndex < 0 || !GetGrappleNaturalAttackIndicesBesideWeapon().Contains(naturalAttackIndex))
+        {
+            reason = "no natural attack it can make in the grapple is left this turn";
+            return false;
+        }
+        if (!CanGiveUpNaturalAttack(naturalAttackIndex, false, out reason))
+            return false;
+        if (!TryCommitAttack(AttackStepKind.MainHand, out stepIndex, out reason))
+            return false;
+
+        attackBab = GetNaturalAttackStepBAB(naturalAttackIndex);
+        ProgressiveAttackPool.MarkNaturalAttackUsed(naturalAttackIndex);
+        ProgressiveAttackPool.RecordSubstituteNaturalAttack(naturalAttackIndex, false);
+        return true;
     }
 
     /// <summary>
@@ -14151,10 +14233,57 @@ public class CharacterController : MonoBehaviour
 
     /// <summary>
     /// True when this creature's grapple attack (the "Attack Unarmed" grapple action) is a natural attack: it fights
-    /// with its innate natural attacks (<see cref="UsesInnateNaturalAttackSequence"/>, no main weapon). A creature
-    /// holding a weapon makes an unarmed strike (or uses its light weapon) instead.
+    /// with its innate natural attacks (<see cref="UsesInnateNaturalAttackSequence"/>, no main weapon), or it holds a
+    /// weapon and still has a natural attack it can make in the grapple (<see cref="GetGrappleNaturalAttackIndicesBesideWeapon"/>;
+    /// PHB p.156: an attack in a grapple may be made with a natural weapon; CMB-145, combat basics step 21). Such a
+    /// weapon holder makes an unarmed strike (or uses its light weapon) once its natural attacks are made this turn.
     /// </summary>
-    public bool UsesNaturalAttacksForGrappleAttack() => UsesInnateNaturalAttackSequence() && Stats != null && Stats.GetTotalNaturalAttackCount() > 0;
+    public bool UsesNaturalAttacksForGrappleAttack()
+    {
+        if (Stats == null)
+            return false;
+        if (UsesInnateNaturalAttackSequence())
+            return Stats.GetTotalNaturalAttackCount() > 0;
+        foreach (int index in GetGrappleNaturalAttackIndicesBesideWeapon())
+            if (!ProgressiveAttackPool.IsNaturalAttackUsed(index))
+                return true;
+        return false;
+    }
+
+    /// <summary>
+    /// The natural attacks a creature that holds a weapon (it does not fight with its innate natural attacks) can make in a
+    /// grapple, in sequence order (PHB p.156: "an unarmed strike, natural weapon, or light weapon"; CMB-145, combat basics
+    /// step 21): every valid natural attack but an "Unarmed Strike" entry, those made with a hand only while a hand is free
+    /// of what it holds (the rule of <see cref="GetNaturalAttackIndicesBesideWeapon"/>, any weapon in hand). Each is made at
+    /// its own bonus (<see cref="ResolveGrappleNaturalAttack"/>). Empty for a creature fighting with its natural attacks
+    /// (its own rule) or holding no weapon.
+    /// </summary>
+    public List<int> GetGrappleNaturalAttackIndicesBesideWeapon()
+    {
+        var indices = new List<int>();
+        if (Stats == null || !Stats.HasNaturalAttacks || UsesInnateNaturalAttackSequence())
+            return indices;
+        ItemData main = GetEquippedMainWeapon();
+        if (main == null)
+            return indices;
+
+        int freeHands = FreeHandsBesideWeapon(main);
+        int count = Stats.GetTotalNaturalAttackCount();
+        for (int i = 0; i < count; i++)
+        {
+            NaturalAttackDefinition natural = Stats.GetNaturalAttackAtSequenceIndex(i);
+            if (natural == null || natural.IsUnarmedStrike)
+                continue;
+            if (natural.UsesWeaponHand)
+            {
+                if (freeHands <= 0)
+                    continue;
+                freeHands--;
+            }
+            indices.Add(i);
+        }
+        return indices;
+    }
 
     /// <summary>
     /// The natural attacks a grapple attack action can make now, in sequence order: every natural attack not made or
@@ -14167,6 +14296,16 @@ public class CharacterController : MonoBehaviour
         var options = new List<GrappleNaturalAttackOption>();
         if (!UsesNaturalAttacksForGrappleAttack())
             return options;
+
+        // A weapon holder's natural attacks (CMB-145): each unused one, no Haste attack (Haste's extra attack is a full
+        // attack's, made with the weapon, PHB p.239).
+        if (!UsesInnateNaturalAttackSequence())
+        {
+            foreach (int index in GetGrappleNaturalAttackIndicesBesideWeapon())
+                if (!ProgressiveAttackPool.IsNaturalAttackUsed(index) && (alsoUsed == null || !alsoUsed(index)))
+                    options.Add(new GrappleNaturalAttackOption { NaturalAttackIndex = index, IsHasteExtraAttack = false });
+            return options;
+        }
 
         int count = Stats.GetTotalNaturalAttackCount();
         var used = new List<int>();
@@ -14239,7 +14378,9 @@ public class CharacterController : MonoBehaviour
         }
 
         NaturalAttackDefinition natural = Stats.GetNaturalAttackAtSequenceIndex(naturalAttackIndex);
-        if (natural == null || !UsesNaturalAttacksForGrappleAttack())
+        bool innate = UsesInnateNaturalAttackSequence();
+        bool besideWeapon = !innate && GetGrappleNaturalAttackIndicesBesideWeapon().Contains(naturalAttackIndex);
+        if (natural == null || (!innate && !besideWeapon) || (innate && !UsesNaturalAttacksForGrappleAttack()))
         {
             return new SpecialAttackResult
             {
@@ -14250,9 +14391,28 @@ public class CharacterController : MonoBehaviour
         }
 
         int targetHpBefore = opponent.Stats.CurrentHP;
-        FullAttackResult single = FullAttack(opponent, isFlanking: false, flankingBonus: 0, flankingPartnerName: null,
-            rangeInfo: null, startAttackIndex: naturalAttackIndex, maxAttacks: 1);
-        CombatResult attack = single != null && single.Attacks != null && single.Attacks.Count > 0 ? single.Attacks[0] : null;
+        CombatResult attack;
+        string besideLabel = null;
+        FullAttackResult single = null;
+        if (besideWeapon)
+        {
+            // A weapon holder's natural attack (CMB-145, combat basics step 21): the natural attack at its own bonus, its
+            // entry's primary or secondary status (delegated RAW reading 2026-12-20: MM p.312 makes natural attacks
+            // secondary beside weapon attacks, and a lone grapple attack is no attack with the weapon), the grapple's -4
+            // from the Grappled row, its own damage and on-hit effects. The commit has used it up. After a weapon attack in
+            // the grapple this turn (a light weapon or the opponent's), it is a natural attack beside a weapon attack, so
+            // secondary (MM p.312; step 21 review). It keeps the full BAB either way (natural attacks take no iterative
+            // penalty, MM p.312; the owner's CMB-127 reading extended, delegated RAW reading 2026-12-20).
+            bool afterWeaponAttack = ProgressiveAttackPool.GrappleWeaponAttackMadeThisTurn;
+            attack = ResolveNaturalAttackBesideWeaponStep(opponent, naturalAttackIndex, false, 0, null, null, out besideLabel,
+                markUsed: false, ownProfile: !afterWeaponAttack);
+        }
+        else
+        {
+            single = FullAttack(opponent, isFlanking: false, flankingBonus: 0, flankingPartnerName: null,
+                rangeInfo: null, startAttackIndex: naturalAttackIndex, maxAttacks: 1);
+            attack = single != null && single.Attacks != null && single.Attacks.Count > 0 ? single.Attacks[0] : null;
+        }
         string naturalName = string.IsNullOrWhiteSpace(natural.Name) ? "natural weapon" : natural.Name;
         if (attack == null)
         {
@@ -14264,7 +14424,7 @@ public class CharacterController : MonoBehaviour
             };
         }
 
-        string label = single.AttackLabels != null && single.AttackLabels.Count > 0 ? single.AttackLabels[0] : naturalName;
+        string label = besideLabel ?? (single != null && single.AttackLabels != null && single.AttackLabels.Count > 0 ? single.AttackLabels[0] : naturalName);
         if (isHasteExtraAttack)
             label += " [Haste's extra attack]";
 
@@ -14483,22 +14643,100 @@ public class CharacterController : MonoBehaviour
         };
     }
 
-    private SpecialAttackResult ResolveRetrieveSpellComponentDuringGrappleStub()
-    {
-        // TODO: Implement Retrieve Spell Component during grapple
-        // - Check if character is spellcaster
-        // - Check if character has spell components in inventory
-        // - Retrieve component (move-equivalent action)
-        // - Make component available for next spell
-        // - May require Concentration check or Escape Artist check
-        // - Add detailed combat log message for the retrieve action result
-        Debug.Log("Retrieve a Spell Component - Not yet implemented");
+    // ----- Retrieve a spell component in a grapple (PHB p.156; combat basics step 21, CMB-033, CMB-295) -----
+    // A grappling caster must have the material components and focuses of its spell in hand (SpellComponentRules
+    // .NeedsComponentInHand); "Retrieve a Spell Component" produces them from the pouch as a full-round action with no
+    // grapple check (paid by GameManager.ExecuteGrappleRetrieveComponent, PC and AI alike). One spell's components are in
+    // hand at a time (delegated RAW reading 2026-12-20, SpellComponentRules): ComponentInHandSpellId names that spell, until a
+    // casting uses up its material component (the cast core's Spend stage) or the fight ends (cleared with the encounter
+    // and in ResetForNewCreature, CRE-046).
 
+    /// <summary>
+    /// The spell a Retrieve a Spell Component grapple action names, set by its caller (GameManager.ExecuteGrappleRetrieveComponent)
+    /// around <see cref="ResolveGrappleAction"/> only; null for the first retrievable spell.
+    /// </summary>
+    public string PendingGrappleRetrieveSpellId { get; set; }
+
+    /// <summary>The spell whose material components and focuses this creature holds in hand (PHB p.156), or null.</summary>
+    public string ComponentInHandSpellId { get; private set; }
+
+    /// <summary>Puts away the components in hand (a new fight, a reused slot, a casting that used them up).</summary>
+    public void ClearComponentInHand() => ComponentInHandSpellId = null;
+
+    /// <summary>
+    /// Puts back the components in hand a cancelled or refunded cast had used up (the cast's resource snapshot,
+    /// GameManager.RestoreSpellcastResourceSnapshot; combat basics step 21 review): <paramref name="spellId"/> as captured.
+    /// </summary>
+    public void RestoreComponentInHand(string spellId) => ComponentInHandSpellId = string.IsNullOrEmpty(spellId) ? null : spellId;
+
+    /// <summary>True when this creature holds the components and focuses of <paramref name="spell"/> in hand.</summary>
+    public bool HasComponentInHandFor(SpellData spell)
+        => spell != null && !string.IsNullOrEmpty(ComponentInHandSpellId)
+            && string.Equals(ComponentInHandSpellId, spell.SpellId, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// The spells whose components this creature could take in hand now (see the rule above): castable spells (a slot or
+    /// spell known, and the components it carries, SpellComponentRules.Refusal) whose casting needs a material component,
+    /// focus or divine focus, not already in hand. In the order of the castable list.
+    /// </summary>
+    public List<SpellData> GetSpellsWithRetrievableComponents()
+    {
+        var spells = new List<SpellData>();
+        if (Stats == null || Spellcasting == null || !Stats.IsSpellcaster)
+            return spells;
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (SpellData spell in Spellcasting.GetCastablePreparedSpells())
+        {
+            if (spell == null || string.IsNullOrEmpty(spell.SpellId) || !seen.Add(spell.SpellId) || HasComponentInHandFor(spell))
+                continue;
+            if (SpellComponentRules.NeedsComponentInHand(this, spell, null))
+                spells.Add(spell);
+        }
+        return spells;
+    }
+
+    /// <summary>
+    /// The Retrieve a Spell Component grapple action (PHB p.156; see the rule above): takes the components and focuses of
+    /// <paramref name="spellId"/> (null: the first spell of <see cref="GetSpellsWithRetrievableComponents"/>) in hand. No
+    /// grapple check; the caller pays the full-round action. Fails, changing nothing, for a creature with no such spell.
+    /// </summary>
+    public SpecialAttackResult ResolveRetrieveSpellComponentDuringGrapple(string spellId = null)
+    {
+        const string maneuverName = "Retrieve a Spell Component";
+        string actorName = Stats != null ? Stats.CharacterName : name;
+        // With no spell named, the first spell the grapple would then allow (GameManager.GetGrappleRetrievableSpells: not a
+        // somatic or precise-action spell; step 21 review), not merely the first with a component.
+        List<SpellData> candidates = string.IsNullOrEmpty(spellId) && GameManager.Instance != null
+            ? GameManager.Instance.GetGrappleRetrievableSpells(this)
+            : GetSpellsWithRetrievableComponents();
+        SpellData spell = null;
+        for (int i = 0; i < candidates.Count; i++)
+        {
+            if (string.IsNullOrEmpty(spellId) || string.Equals(candidates[i].SpellId, spellId, StringComparison.OrdinalIgnoreCase))
+            {
+                spell = candidates[i];
+                break;
+            }
+        }
+
+        if (spell == null)
+        {
+            return new SpecialAttackResult
+            {
+                ManeuverName = maneuverName,
+                Success = false,
+                Log = string.IsNullOrEmpty(spellId)
+                    ? $"{actorName} has no spell whose material component or focus it could take in hand."
+                    : $"{actorName} cannot take the components of {SpellDatabase.GetSpell(spellId)?.Name ?? spellId} in hand: it cannot cast it now, or it needs none."
+            };
+        }
+
+        ComponentInHandSpellId = spell.SpellId;
         return new SpecialAttackResult
         {
-            ManeuverName = "Retrieve a Spell Component",
-            Success = false,
-            Log = "Retrieve a Spell Component - Not yet implemented"
+            ManeuverName = maneuverName,
+            Success = true,
+            Log = $"{actorName} produces the components of {spell.Name} from its pouch and holds them in hand (a full-round action, no grapple check; PHB p.156)."
         };
     }
 

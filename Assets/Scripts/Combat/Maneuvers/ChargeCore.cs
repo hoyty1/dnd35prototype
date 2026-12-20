@@ -770,7 +770,18 @@ public partial class GameManager
         if (!attackOutcome.CombatEnded && charger.Stats != null)
         {
             if (o.Pounce && attackOutcome.StartedGrapple)
-                CombatUI?.ShowCombatLog(CombatLogHelper.Info("🪢", $"{charger.Stats.CharacterName} is grappling: the pounce's remaining attacks are not made as ordinary attacks (PHB p.156)."));
+            {
+                // The pounce is a full attack (MM p.313): after a grab inside it, its remaining attacks go on as grapple
+                // actions, one in place of each (PHB p.156), for every charger (CMB-189, combat basics step 21). The pounce's
+                // steps made are recorded as full-attack steps, so the grapple actions take the steps its ladder has left
+                // (the owner's one-per-BAB-step count, CMB-146); the PC's action menu, or the NPC's grapple turn
+                // (NPCExecuteCharge), makes them.
+                charger.RecordPounceStepsAsFullAttack(attackOutcome.AttacksMade);
+                int grappleStepsLeft = charger.IsGrappling() ? GetRemainingGrappleAttackActions(charger) : 0;
+                CombatUI?.ShowCombatLog(CombatLogHelper.Info("🪢", grappleStepsLeft > 0
+                    ? $"{charger.Stats.CharacterName} is grappling: the pounce's {grappleStepsLeft} remaining attack(s) are grapple actions (PHB p.156)."
+                    : $"{charger.Stats.CharacterName} is grappling: the pounce's remaining attacks are not made as ordinary attacks, and no step of its attack ladder is left for a grapple action (PHB p.156)."));
+            }
             else if (attackOutcome.AttacksMade == 0)
                 // The one charge attack (or every pounce step) was stopped before it was rolled (stage-3 legality, reach):
                 // say so, so the charge never ends silently.

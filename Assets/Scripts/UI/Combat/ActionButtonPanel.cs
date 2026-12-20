@@ -47,6 +47,7 @@ public class ActionButtonPanel : MonoBehaviour
     private Button GrappleUseOpponentWeaponButton => _combatUI != null ? _combatUI.GrappleUseOpponentWeaponButton : null;
     private Button GrappleDisarmSmallObjectButton => _combatUI != null ? _combatUI.GrappleDisarmSmallObjectButton : null;
     private Button GrappleReleasePinnedButton => _combatUI != null ? _combatUI.GrappleReleasePinnedButton : null;
+    private Button GrappleRetrieveComponentButton => _combatUI != null ? _combatUI.GrappleRetrieveComponentButton : null;
     private Button AidAnotherButton => _combatUI != null ? _combatUI.AidAnotherButton : null;
     private Button OverrunButton => _combatUI != null ? _combatUI.OverrunButton : null;
     private Button ChargeButton => _combatUI != null ? _combatUI.ChargeButton : null;
@@ -1515,6 +1516,16 @@ public class ActionButtonPanel : MonoBehaviour
             canDisarmSmallObject,
             canDisarmSmallObject ? $"Disarm Small Object ({context.GrappleOpponentName})" : "Disarm Small Object (Used/Blocked)"));
 
+        // Retrieve a Spell Component (PHB p.156; combat basics step 21, CMB-033): a grappling caster's full-round action.
+        bool retrieveVisible = context.IsGrappling && !context.ShowOnlyPinnedEscapeActions && !context.ShowOnlyPinnerActions
+            && pc.Stats != null && pc.Stats.IsSpellcaster;
+        string retrieveReason = null;
+        bool canRetrieve = retrieveVisible && context.Gm != null && context.Gm.CanRetrieveGrappleSpellComponent(pc, null, out retrieveReason);
+        states.Set(GrappleRetrieveComponentButton, new ActionButtonState(
+            retrieveVisible,
+            canRetrieve,
+            canRetrieve ? "Grapple: Retrieve Component (Full)" : "Grapple: Retrieve Component (N/A)"));
+
         // A creature holding with one body part after Improved Grab is not grappling; this button lets it go (MM p.310, CMB-163).
         if (pc.TryGetImprovedGrabHold(out CharacterController heldFoe, out _))
         {
@@ -1794,6 +1805,7 @@ public class ActionButtonPanel : MonoBehaviour
         if (GrappleUseOpponentWeaponButton != null) GrappleUseOpponentWeaponButton.gameObject.SetActive(false);
         if (GrappleDisarmSmallObjectButton != null) GrappleDisarmSmallObjectButton.gameObject.SetActive(false);
         if (GrappleReleasePinnedButton != null) GrappleReleasePinnedButton.gameObject.SetActive(false);
+        if (GrappleRetrieveComponentButton != null) GrappleRetrieveComponentButton.gameObject.SetActive(false);
         if (AidAnotherButton != null) AidAnotherButton.gameObject.SetActive(false);
         if (OverrunButton != null) OverrunButton.gameObject.SetActive(false);
         if (ChargeButton != null) ChargeButton.gameObject.SetActive(false);

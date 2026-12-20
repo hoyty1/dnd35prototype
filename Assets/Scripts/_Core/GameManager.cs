@@ -1149,6 +1149,7 @@ public partial class GameManager : MonoBehaviour
         foreach (CharacterController c in GetAllCharacters())
         {
             c?.ClearRetrievedItem();
+            c?.ClearComponentInHand(); // combat basics step 21: nor a spell component taken in hand in a grapple (CMB-295)
             c?.DamageMemory.Clear();
             GazeRules.ClearStance(c, this);
             c?.RunTracker.Clear();

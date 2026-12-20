@@ -6935,6 +6935,15 @@ public class AIService : MonoBehaviour
         // Apply cooldown
         npc.ApplyRangedSpecialAttackCooldown();
 
+        // A ranged touch attack into a grapple strikes a random grappling combatant (PHB p.151, Table 8-6 note 3; the shared
+        // rule of combat basics step 21, CMB-297; step 21 review): the roll, the damage and the on-hit effect go to the one
+        // struck. Not a ranged weapon, so Improved Precise Shot does not aim it.
+        CharacterController struck = _gameManager.PickGrapplerStruckByRangedAttack(npc, target, out string intoGrappleLog);
+        if (!string.IsNullOrEmpty(intoGrappleLog))
+            _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Info("🎯", intoGrappleLog));
+        if (struck != null)
+            target = struck;
+
         // Determine hit/miss and apply damage. The ranged touch attack attacks the target (the acid spray's trigger, D1),
         // whose reaction comes once the attack and its on-hit effect have resolved.
         _gameManager.DeferAttackedReactions();
@@ -7271,7 +7280,70 @@ public class AIService : MonoBehaviour
         // scores are not calibrated to 0 for a grappled caster; any legal candidate replaces the grapple actions (AI stopgap).
         bool cast = TryExecuteSpellcastAction(npc, opponent ?? fallbackTarget);
         Debug.Log($"[AI][Grapple] {npc.Stats.CharacterName} {(cast ? "casts" : "finds no legal cast")} while grappling (weaker={weaker}, pinned={pinned}).");
+        // No legal cast for want of a component in hand: take one in hand for the next turn (PHB p.156: Retrieve a Spell
+        // Component, a full-round action; combat basics step 21, CMB-033). Not while pinned (only escapes then).
+        if (!cast && !pinned && npc.Stats.IsSpellcaster)
+        {
+            string retrieveId = PickGrappleComponentToRetrieve(npc, opponent ?? fallbackTarget);
+            if (retrieveId != null && _gameManager.TryRetrieveGrappleSpellComponentForAI(npc, retrieveId))
+            {
+                Debug.Log($"[AI][Grapple] {npc.Stats.CharacterName} retrieves a spell component while grappling (its full-round action).");
+                return true;
+            }
+        }
         return cast;
+    }
+
+    /// <summary>
+    /// The spell whose components a grappled AI caster takes in hand (combat basics step 21 review; an AI choice, AI.md): of
+    /// the spells the grapple would then allow (GameManager.GetGrappleRetrievableSpells), the one the cast chooser scores
+    /// highest with its component assumed in hand (ScoreCastableSpells, the same tests as the turn's cast: an active buff, an
+    /// area with no aim or a spell with no target is no candidate), so the caster retrieves only for a spell it would cast.
+    /// Null when none would be cast, or while it still holds the components of a spell it can cast (no swapping them each
+    /// turn, which would spend every full-round action retrieving).
+    /// </summary>
+    private string PickGrappleComponentToRetrieve(CharacterController npc, CharacterController target)
+    {
+        if (_gameManager == null || npc == null || npc.Stats == null)
+            return null;
+        string held = npc.ComponentInHandSpellId;
+        if (!string.IsNullOrEmpty(held) && npc.Spellcasting != null)
+        {
+            List<SpellData> castable = npc.Spellcasting.GetCastablePreparedSpells();
+            if (castable != null)
+                foreach (SpellData spell in castable)
+                    if (spell != null && string.Equals(spell.SpellId, held, StringComparison.OrdinalIgnoreCase))
+                        return null;
+        }
+
+        string bestId = null;
+        float bestScore = float.NegativeInfinity;
+        foreach (SpellData candidate in _gameManager.GetGrappleRetrievableSpells(npc))
+        {
+            string id = candidate.SpellId;
+            List<AiScoredSpell> scored;
+            npc.RestoreComponentInHand(id);
+            try
+            {
+                scored = ScoreCastableSpells(npc, target, s => s != null && string.Equals(s.SpellId, id, StringComparison.OrdinalIgnoreCase), float.NegativeInfinity);
+            }
+            finally
+            {
+                npc.RestoreComponentInHand(held);
+            }
+            foreach (AiScoredSpell s in scored)
+            {
+                // The walk's defensive-casting gate (RankedSpellCandidatesBody): a spell it would not cast while threatened.
+                if (AISpellcastingStrategist.EvaluateDefensiveCasting(npc, s.Spell, _gameManager.GetAllCharactersForAI()) == 0)
+                    continue;
+                if (bestId == null || s.Score > bestScore)
+                {
+                    bestId = id;
+                    bestScore = s.Score;
+                }
+            }
+        }
+        return bestId;
     }
 
     /// <summary>

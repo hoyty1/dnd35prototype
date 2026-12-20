@@ -511,6 +511,24 @@ public partial class GameManager
                 }
             }
 
+            // 7 (a ranged step into a grapple). The shot strikes a random grappling combatant (PHB p.151, Table 8-6 note 3;
+            // combat basics step 21, CMB-297): the step's target becomes the one struck for this roll; the decider's
+            // current target stays the declared one for the next step.
+            if (ranged && !aoo)
+            {
+                CharacterController struck = PickGrapplerStruckByRangedAttack(attacker, target, out string intoGrappleLog, weaponAttack: true);
+                if (!string.IsNullOrEmpty(intoGrappleLog))
+                    CombatUI?.ShowCombatLog(CombatLogHelper.Info("🎯", intoGrappleLog));
+                if (struck != null && struck != target)
+                {
+                    target = struck;
+                    rangeInfo = CalculateRangeInfo(attacker, target, intent);
+                    isFlanking = false;
+                    flankBonus = 0;
+                    partnerName = null;
+                }
+            }
+
             // 8. The roll.
             Stage(req, o, AttackSequenceStage.ResolveStep);
             var step = new AttackSequenceStep

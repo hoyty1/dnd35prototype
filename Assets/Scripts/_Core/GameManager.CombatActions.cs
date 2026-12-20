@@ -2747,6 +2747,26 @@ public partial class GameManager
         }
         if (outcome.AttacksMade == 0 && !string.IsNullOrEmpty(outcome.StopReason) && !outcome.AttackerOutOfFight && !outcome.StartedGrapple)
             CombatUI?.ShowCombatLog(CombatLogHelper.Info("↩", $"{attacker.Stats.CharacterName} makes no attack ({outcome.StopReason})."));
+        else if (outcome.StartedGrapple && attacker.IsGrappling() && CanUseGrappleAttackOption(attacker)
+            && !outcome.AttackerOutOfFight && !CombatEndRules.IsOutOfFight(attacker) && !ReadyRules.TriggerActorStopped(attacker))
+        {
+            // A grab inside the full attack (Improved Grab, MM p.310): the rest of the full attack goes on as grapple actions,
+            // one in place of each attack left (PHB p.156), as the NPC sequence hands over to its grapple turn
+            // (NPCAttackSequence -> AI_GrappleRestrictedTurn; CMB-189, combat basics step 21). The action menu offers the
+            // grapple buttons with the steps the pool has left; the turn ends from there.
+            CombatUI?.ShowCombatLog(CombatLogHelper.Info("🪢", $"{attacker.Stats.CharacterName} is grappling: its {GetRemainingGrappleAttackActions(attacker)} remaining attack(s) are grapple actions (PHB p.156)."));
+            _isAwaitingRangedRetargetSelection = false;
+            _selectedRangedRetarget = null;
+            _rangedRetargetSelectionCancelled = false;
+            _isAwaitingFullAttackFiveFootStepSelection = false;
+            _fullAttackFiveFootStepSelectionCancelled = false;
+            _fullAttackFiveFootStepWasTaken = false;
+            UpdateAllStatsUI();
+            Grid.ClearAllHighlights();
+            _highlightedCells.Clear();
+            ShowActionChoices();
+            yield break;
+        }
         else if (outcome.StartedGrapple && left > 0)
             CombatUI?.ShowCombatLog(CombatLogHelper.Info("🪢", $"{attacker.Stats.CharacterName} is grappling: its {left} remaining attack(s) are not made as ordinary attacks (PHB p.156)."));
         else if (left > 0 && !string.IsNullOrEmpty(outcome.StopReason) && !outcome.AttackerOutOfFight)
@@ -2797,11 +2817,17 @@ public partial class GameManager
         AttackSequenceStep previous = state.TakePreviousStep();
         // The main-hand steps left, with the off-hand ones of the Dual Wield full attack (batch 12 step 18; PHB p.160).
         int remaining = RemainingSteps(req, attacker, rangedMode);
-        if (previous != null && previous.Result != null && previous.Result.TargetKilled && currentTarget != null && currentTarget.Stats != null)
+        // The creature the step struck: a ranged step into a grapple may strike another grappler than the declared target
+        // (PickGrapplerStruckByRangedAttack, CMB-297), so the slain line names it, and the declared target is dropped only
+        // when it is the one slain (step 21 review; the NPC decider likewise reads the current target's own state).
+        CharacterController slain = previous != null && previous.Result != null && previous.Result.TargetKilled
+            ? (previous.Target ?? currentTarget) : null;
+        if (slain != null && slain.Stats != null)
         {
             if (remaining > 0)
-                CombatUI?.ShowCombatLog(CombatLogHelper.Death("💀", $"{currentTarget.Stats.CharacterName} is defeated! {remaining} attack(s) remaining."));
-            currentTarget = null;
+                CombatUI?.ShowCombatLog(CombatLogHelper.Death("💀", $"{slain.Stats.CharacterName} is defeated! {remaining} attack(s) remaining."));
+            if (slain == currentTarget)
+                currentTarget = null;
         }
 
         if (remaining <= 0)

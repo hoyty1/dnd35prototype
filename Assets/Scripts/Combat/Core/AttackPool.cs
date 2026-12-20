@@ -136,6 +136,13 @@ public sealed class AttackPool
     /// </summary>
     public bool IsRapidShot { get; private set; }
 
+    /// <summary>
+    /// A weapon attack was made in a grapple this turn (a light weapon or the opponent's light weapon, PHB p.156): a natural
+    /// attack the same creature makes in the grapple later this turn is secondary (MM p.312; combat basics step 21 review,
+    /// CMB-145). Set by CharacterController's light-weapon and opponent's-weapon grapple attacks.
+    /// </summary>
+    public bool GrappleWeaponAttackMadeThisTurn { get; private set; }
+
     public bool IsFullAttack => Mode == ProgressiveAttackMode.FullAttackCommitted;
     public bool HasStartedAttacking => Mode != ProgressiveAttackMode.None;
     public bool NextAttackNeedsMoveAction => Mode == ProgressiveAttackMode.StandardAttackCommitted && !PendingStepPaid;
@@ -156,6 +163,12 @@ public sealed class AttackPool
         BeganTurnGrappling = false;
         IsFlurryOfBlows = false;
         IsRapidShot = false;
+        GrappleWeaponAttackMadeThisTurn = false;
+    }
+
+    internal void MarkGrappleWeaponAttackMade()
+    {
+        GrappleWeaponAttackMadeThisTurn = true;
     }
 
     /// <summary>Declares Rapid Shot: the turn is a full attack (its actions are spent by the caller) with one extra ranged attack.</summary>

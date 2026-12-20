@@ -1863,6 +1863,25 @@ public partial class GameManager
         EnterCastStage(ctx, CastStage.MirrorImage);
         CharacterController caster = ctx.Request.Caster;
         SpellData spell = ctx.Request.Spell;
+
+        // A ranged touch spell aimed into a grapple strikes a random grappling combatant (a ray is a ranged attack, PHB
+        // p.175; PHB p.151 Table 8-6 note 3; combat basics step 21, CMB-297; delegated RAW reading 2026-12-20): the cast's
+        // target becomes the one struck, before any image or blink test.
+        CharacterController aimed = ctx.Request.Aim.Target;
+        if (aimed != null && aimed != caster && spell != null && spell.IsRangedTouchSpell())
+        {
+            CharacterController struck = PickGrapplerStruckByRangedAttack(caster, aimed, out string intoGrappleLog);
+            if (!string.IsNullOrEmpty(intoGrappleLog))
+                CombatUI?.ShowCombatLog(CombatLogHelper.Info("🎯", intoGrappleLog));
+            if (struck != null && struck != aimed)
+            {
+                ctx.Request.Aim.Target = struck;
+                // The struck creature's own decider says whether it gives up its save (PHB p.177; step 21 review). The ward
+                // and the unseen-attacker test stay the aim's: the attempt was directed at the aimed creature, and the
+                // caster's invisibility ended at the break (delegated RAW reading 2026-12-20, RULES_COVERAGE 4.1 (3)).
+                ctx.ForgoesSingleTargetSave = ctx.TargetForgoesSave(struck);
+            }
+        }
         if (TryResolveMirrorImageSpellPick(ctx, out string mirrorSpellLog, out string traceDetail))
         {
             CastStageTrace.Mark(caster, spell, CastStageTrace.MirrorImage, traceDetail);
@@ -2689,7 +2708,15 @@ public partial class GameManager
         bool spent = ConsumePendingSpellSlot(ctx.SpellComp, ctx.Request.Spell, ctx.Request.Metamagic, ctx.HasMetamagicApplied,
             ctx.SlotLevelToConsume, ctx.IsSpontaneousConversion, ctx.SpontaneousLevel, ctx.SpontaneousSacrificedSpellId);
         if (spent)
+        {
             SpendCastCostlyComponents(ctx);
+            // A material component taken in hand in a grapple is used up by the casting; a focus stays in hand (PHB p.156,
+            // p.174; combat basics step 21, CMB-295).
+            CharacterController caster = ctx.Request.Caster;
+            if (caster != null && caster.HasComponentInHandFor(ctx.Request.Spell)
+                && SpellComponentRules.NeedsMaterialComponent(caster, ctx.Request.Spell, ctx.Request.Source))
+                caster.ClearComponentInHand();
+        }
         return spent;
     }
 

@@ -1769,6 +1769,16 @@ public partial class GameManager
         if (!outcome.Started || outcome.InterruptedByAoO || outcome.ChargerDropped || outcome.CombatEnded || CurrentPhase == TurnPhase.CombatOver)
             yield break;
 
+        // A grab inside a pounce: the pounce's remaining attacks are grapple actions (PHB p.156; CMB-189, combat basics step
+        // 21), as after a grab inside the NPC's full attack (NPCAttackSequence).
+        if (outcome.Pounce && outcome.Attacks != null && outcome.Attacks.StartedGrapple && npc.IsGrappling() && CanUseGrappleAttackOption(npc)
+            && !CombatEndRules.IsOutOfFight(npc) && !ReadyRules.TriggerActorStopped(npc))
+        {
+            yield return CombatPacing.Wait(0.4f);
+            yield return StartCoroutine(AI_GrappleRestrictedTurn(npc));
+            yield break;
+        }
+
         yield return CombatPacing.Wait(0.8f);
     }
 }

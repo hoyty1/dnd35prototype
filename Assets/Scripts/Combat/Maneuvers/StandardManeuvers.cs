@@ -589,8 +589,9 @@ public partial class GameManager
 
     /// <summary>
     /// True when <paramref name="actionType"/>, made by a grappling <paramref name="attacker"/>, is a grapple natural
-    /// attack: Attack Unarmed by a creature fighting with its natural attacks (CMB-127). It takes a natural step; every
-    /// other grapple action takes an iterative step.
+    /// attack: Attack Unarmed by a creature fighting with its natural attacks (CMB-127), or by one holding a weapon while
+    /// a natural attack it can make in the grapple is left (CMB-145). The first takes a natural step, the second an
+    /// iterative one; every other grapple action takes an iterative step.
     /// </summary>
     public static bool IsGrappleNaturalAttackStep(CharacterController attacker, GrappleActionType? actionType)
         => attacker != null
@@ -757,6 +758,18 @@ public partial class GameManager
             // interpretation 2026-10-11, CMB-146): refused, with nothing spent, when the BAB ladder is used up.
             if (!attacker.HasGrappleNaturalAttackLadderStep(out reason))
                 return false;
+
+            // A creature holding a weapon makes its natural attack in an iterative step (PHB p.156; CMB-145, combat basics
+            // step 21): the shared commit uses up the natural attack and names it for the resolver.
+            if (!attacker.UsesInnateNaturalAttackSequence())
+            {
+                if (!attacker.TryCommitGrappleNaturalAttackStep(naturalAttackIndex, naturalAttackIsHasteExtra, out attackBonusUsed, out _, out reason))
+                    return false;
+                if (_isInAttackSequence && _attackingCharacter == attacker && !HasMoreAttacksAvailable())
+                    EndAttackSequence();
+                attacksRemaining = GetRemainingGrappleAttackActions(attacker);
+                return true;
+            }
         }
         else
         {
