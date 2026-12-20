@@ -307,6 +307,11 @@ public static class Phase1CombatFeatTests
         var lowBAB = MakeStats("LowBAB", 3, "Fighter", dex: 13, bab: 3,
             feats: new[] { "Spring Attack", "Dodge", "Mobility" });
         Assert(!FeatManager.CanUseSpringAttack(lowBAB), "BAB < 4 cannot use Spring Attack");
+
+        // Dex 13 is a prerequisite (PHB p.100) and a lost prerequisite bars the feat (PHB p.87; combat basics step 18 review).
+        var lowDex = MakeStats("LowDexSpring", 6, "Fighter", dex: 12, bab: 6,
+            feats: new[] { "Spring Attack", "Dodge", "Mobility" });
+        Assert(!FeatManager.CanUseSpringAttack(lowDex), "Dex 12 cannot use Spring Attack (Dex 13, PHB p.100)");
     }
 
     // =============================================================
@@ -331,6 +336,10 @@ public static class Phase1CombatFeatTests
         var noPBS = MakeStats("NoPBS", 6, "Fighter", dex: 13, bab: 6,
             feats: new[] { "Shot on the Run", "Dodge", "Mobility" });
         Assert(!FeatManager.CanUseShotOnTheRun(noPBS), "Missing Point Blank Shot cannot use SotR");
+
+        var lowDex = MakeStats("LowDexSotR", 6, "Fighter", dex: 12, bab: 6,
+            feats: new[] { "Shot on the Run", "Dodge", "Mobility", "Point Blank Shot" });
+        Assert(!FeatManager.CanUseShotOnTheRun(lowDex), "Dex 12 cannot use Shot on the Run (Dex 13, PHB p.100)");
     }
 
     // =============================================================

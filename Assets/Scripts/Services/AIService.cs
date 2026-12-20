@@ -2396,6 +2396,20 @@ public class AIService : MonoBehaviour
     private static CombatStyle StyleWithoutProfile(NPCAIBehavior behavior)
         => behavior == NPCAIBehavior.RangedKiter || behavior == NPCAIBehavior.Ranged ? CombatStyle.Ranged : CombatStyle.Melee;
 
+    /// <summary>
+    /// Whether a Spring Attack or Shot on the Run (combat basics step 18) ends the routine: it made its attack, or the
+    /// creature has no standard action left. A split move whose first leg ran but made no attack (the target out of reach
+    /// after a short leg, a readied action, the gate refused) leaves the standard action for the rest of the routine
+    /// (step 18 review); a refused one spent nothing.
+    /// </summary>
+    private static bool SplitMoveEndsTurn(CharacterController npc, ActionOutcome outcome)
+    {
+        if (outcome == null || !outcome.Performed)
+            return false;
+        var req = outcome.CoreOutcome as MoveAttackMoveRequest;
+        return (req != null && req.Attacked) || npc.Actions == null || !npc.Actions.HasStandardAction;
+    }
+
     private IEnumerator ExecuteAggressiveMeleeTurn(CharacterController npc, CharacterController target)
     {
         if (npc == null || target == null || target.Stats == null || target.Stats.IsDead)
@@ -2480,6 +2494,21 @@ public class AIService : MonoBehaviour
             if (!npc.CanTakeTurnActions() || !npc.Actions.HasStandardAction)
                 yield break;
             overran = overrun.Started;
+        }
+
+        // Spring Attack (combat basics step 18, CMB-023, D3; PHB p.100): in, one attack, out again, when its worth in
+        // expected hit points beats the full attack or the move and attack (a charge's ending too) by the margin
+        // (AiMoveAttackMoveChoice); weighed before the charge, which would leave it beside its target.
+        if (FeatManager.HasSpringAttack(npc.Stats))
+        {
+            AiMoveAttackMoveChoice.Choice spring = AiMoveAttackMoveChoice.Choose(_gameManager, npc, MoveAttackMoveKind.SpringAttack);
+            if (spring != null)
+            {
+                var springOutcome = new ActionOutcome();
+                yield return _gameManager.StartCoroutine(AiMoveAttackMoveChoice.Run(_gameManager, npc, spring, springOutcome));
+                if (CombatEnded() || !npc.CanTakeTurnActions() || SplitMoveEndsTurn(npc, springOutcome))
+                    yield break;
+            }
         }
 
         AIActionType action = overran ? AIActionType.Attack : SelectBestAction(npc, target, preferAggression: true);
@@ -3542,6 +3571,20 @@ public class AIService : MonoBehaviour
             yield break;
         if (breathTurn.UsedAbility && !npc.Actions.HasStandardAction)
             yield break;
+
+        // Shot on the Run (combat basics step 18, CMB-023, D3; PHB p.100): a move, one shot and a move on, when its worth in
+        // expected hit points beats the full attack or the move and shot by the margin (AiMoveAttackMoveChoice).
+        if (FeatManager.HasShotOnTheRun(npc.Stats))
+        {
+            AiMoveAttackMoveChoice.Choice shot = AiMoveAttackMoveChoice.Choose(_gameManager, npc, MoveAttackMoveKind.ShotOnTheRun);
+            if (shot != null)
+            {
+                var shotOutcome = new ActionOutcome();
+                yield return _gameManager.StartCoroutine(AiMoveAttackMoveChoice.Run(_gameManager, npc, shot, shotOutcome));
+                if (CombatEnded() || !npc.CanTakeTurnActions() || SplitMoveEndsTurn(npc, shotOutcome))
+                    yield break;
+            }
+        }
 
         // A ranged weapon that cannot shoot (no ammunition, a crossbow it cannot reload in time; the attack guard, D1) fires
         // nothing that could provoke, so no tactical step for it (AI-039, AI-073).

@@ -73,6 +73,7 @@ public static class ActionCatalogTests
         Run(TestClassAbilityEntries);
         Run(TestMonsterAbilityEntries);
         Run(TestDelayEntry);
+        Run(TestMoveAttackMoveEntries);
         if (Application.isPlaying && GameManager.Instance != null)
             Run(TestRunnerRefusalsInPlay);
         else
@@ -365,6 +366,98 @@ public static class ActionCatalogTests
         }
         Assert(!ReadyRules.StartRefusal(null, null).Ok && !ReadyRules.TemplateRefusal(null, null).Ok,
             "ReadyRules refuses no actor and no readied action");
+    }
+
+    /// <summary>
+    /// Spring Attack and Shot on the Run (combat basics step 18, CMB-023; PHB p.100): New entries over
+    /// MoveAttackMoveActionExecutor, the attack action with a move (FullRound in the catalog: both actions unspent), shown
+    /// only to a creature with the feat; the rule's gates (the feat, heavy armor for Spring Attack, the 5-ft legs) and
+    /// Spring Attack's suppression of the target's attack of opportunity.
+    /// </summary>
+    private static void TestMoveAttackMoveEntries()
+    {
+        ActionDefinition spring = ActionCatalog.Get(ActionIds.SpringAttack);
+        ActionDefinition shot = ActionCatalog.Get(ActionIds.ShotOnTheRun);
+        Assert(spring != null && spring.Status == ImplStatus.New && spring.Executor is MoveAttackMoveActionExecutor se && se.Kind == MoveAttackMoveKind.SpringAttack
+               && spring.Cost == ActionCostType.FullRound && spring.Provokes == ProvokeRule.ByMovement && spring.Target == ActionTargetKind.Creature
+               && spring.UiAfter == ActionUiAfter.AttackDelay && (spring.IssueIds == null || spring.IssueIds.Length == 0),
+            "Spring Attack is New over MoveAttackMoveActionExecutor: the attack action and a move, provoking by movement (PHB p.100)",
+            spring != null ? spring.ToString() : "null");
+        Assert(shot != null && shot.Status == ImplStatus.New && shot.Executor is MoveAttackMoveActionExecutor sh && sh.Kind == MoveAttackMoveKind.ShotOnTheRun
+               && shot.Cost == ActionCostType.FullRound && shot.Provokes == ProvokeRule.ByMovement,
+            "Shot on the Run is New over MoveAttackMoveActionExecutor (PHB p.100)", shot != null ? shot.ToString() : "null");
+        foreach (ActionDefinition d in new[] { spring, shot })
+        {
+            if (d == null || d.Executor == null)
+                continue;
+            // The split move's attack is an attack: no Retreat or Escape role, so ActorActionSet.CompulsionFilter refuses it
+            // to a frightened or turned creature on a chosen flight (PHB p.309, p.159; D15; step 18 review).
+            Assert((d.Roles & ActionRoles.Attack) != 0 && (d.Roles & (ActionRoles.Retreat | ActionRoles.Escape)) == 0,
+                d.Id + ": an Attack entry with no Retreat or Escape role (refused on a chosen flight)", d.Roles.ToString());
+            Assert(!d.Executor.CanExecute(null).Ok, d.Id + ": the pre-check refuses a missing context");
+            Assert(!d.Executor.CanExecute(new ActionContext { Definition = d }).Ok, d.Id + ": the pre-check refuses a context with no actor");
+        }
+        Assert(MoveAttackMoveRules.MinimumLegSquares(MoveAttackMoveKind.SpringAttack) == 1 && MoveAttackMoveRules.MinimumLegSquares(MoveAttackMoveKind.ShotOnTheRun) == 0,
+            "Spring Attack moves at least 5 ft before and after the attack; Shot on the Run has no minimum (PHB p.100)");
+        Assert(!MoveAttackMoveRules.StartRefusal(null, MoveAttackMoveKind.SpringAttack).Ok && !MoveAttackMoveRules.SuppressesAttackOfOpportunity(null, null),
+            "The rules refuse no actor and suppress nothing without one");
+
+        var goA = new GameObject("ActionCatalogTest_Springer");
+        var goB = new GameObject("ActionCatalogTest_SpringTarget");
+        try
+        {
+            var springer = goA.AddComponent<CharacterController>();
+            var target = goB.AddComponent<CharacterController>();
+            springer.Stats = MoveAttackMoveFighter("ACT_Springer", 4);
+            target.Stats = MoveAttackMoveFighter("ACT_Target", 1);
+            Legality noFeat = MoveAttackMoveRules.StartRefusal(springer, MoveAttackMoveKind.SpringAttack);
+            Assert(!noFeat.Ok && noFeat.Bar == LegalityBar.Resource, "Without the feat Spring Attack is refused on the Resource bar", noFeat.ToString());
+            springer.Stats.AddFeat("Dodge");
+            springer.Stats.AddFeat("Mobility");
+            springer.Stats.AddFeat(MoveAttackMoveRules.SpringAttackFeat);
+            Assert(MoveAttackMoveRules.HasFeat(springer, MoveAttackMoveKind.SpringAttack) && !MoveAttackMoveRules.HasFeat(springer, MoveAttackMoveKind.ShotOnTheRun),
+                "Spring Attack with Dodge, Mobility and BAB +4 is usable; Shot on the Run is not (no feat, no Point Blank Shot)");
+            springer.Stats.DEX = 12;
+            Legality lowDex = MoveAttackMoveRules.StartRefusal(springer, MoveAttackMoveKind.SpringAttack);
+            Assert(!lowDex.Ok && lowDex.Bar == LegalityBar.Resource && lowDex.Reason.Contains("Dexterity 13"),
+                "Below Dex 13 (its prerequisite lost, PHB p.87, p.100) Spring Attack is refused on the Resource bar", lowDex.ToString());
+            springer.Stats.DEX = 13;
+#pragma warning disable CS0618 // the string overload of CloneItem (the norm, CLAUDE.md)
+            springer.Stats.EquippedArmorItem = ItemDatabase.CloneItem(DND35e.Identifiers.ItemIDs.FULL_PLATE);
+#pragma warning restore CS0618
+            Legality heavy = MoveAttackMoveRules.StartRefusal(springer, MoveAttackMoveKind.SpringAttack);
+            Assert(MoveAttackMoveRules.WearsHeavyArmor(springer) && !heavy.Ok && heavy.Bar == LegalityBar.Equipment && heavy.Reason.Contains("heavy armor"),
+                "Spring Attack is barred in heavy armor (PHB p.100)", heavy.ToString());
+            springer.Stats.EquippedArmorItem = null;
+            Assert(!MoveAttackMoveRules.WearsHeavyArmor(springer), "No armor is not heavy armor");
+
+            Assert(!MoveAttackMoveRules.SuppressesAttackOfOpportunity(target, springer), "No suppression before a Spring Attack starts");
+            MoveAttackMoveRules.BeginSuppression(springer, MoveAttackMoveKind.ShotOnTheRun, target);
+            Assert(!MoveAttackMoveRules.SuppressesAttackOfOpportunity(target, springer), "Shot on the Run suppresses no attack of opportunity (PHB p.100 has no such clause)");
+            MoveAttackMoveRules.BeginSuppression(springer, MoveAttackMoveKind.SpringAttack, target);
+            Assert(MoveAttackMoveRules.SuppressesAttackOfOpportunity(target, springer) && !MoveAttackMoveRules.SuppressesAttackOfOpportunity(springer, target),
+                "Spring Attack suppresses only its target's attack of opportunity against the mover (PHB p.100)");
+            MoveAttackMoveRules.EndSuppression(springer);
+            Assert(!MoveAttackMoveRules.SuppressesAttackOfOpportunity(target, springer) && springer.Stats.SpringAttackTarget == null,
+                "The suppression ends with the Spring Attack");
+        }
+        finally
+        {
+            UnityEngine.Object.DestroyImmediate(goA);
+            UnityEngine.Object.DestroyImmediate(goB);
+        }
+    }
+
+    private static CharacterStats MoveAttackMoveFighter(string name, int level)
+    {
+        var s = new CharacterStats(
+            name: name, level: level, characterClass: "Fighter",
+            str: 16, dex: 13, con: 14, wis: 10, intelligence: 10, cha: 10,
+            bab: level, armorBonus: 0, shieldBonus: 0,
+            damageDice: 8, damageCount: 1, bonusDamage: 0,
+            baseSpeed: 6, atkRange: 1, baseHitDieHP: 8 * level, raceName: "Human");
+        s.BaseAttackBonusOverride = level;
+        return s;
     }
 
     /// <summary>
@@ -768,6 +861,8 @@ public static class ActionCatalogTests
         new object[] { ActionIds.Charge, ActionCostType.FullRound, ProvokeRule.ByMovement, ImplStatus.Delegating, "" },
         new object[] { ActionIds.DeliverHeldCharge, ActionCostType.Standard, ProvokeRule.No, ImplStatus.Delegating, "" },
         new object[] { ActionIds.AttackWall, ActionCostType.Standard, ProvokeRule.Maybe, ImplStatus.Extracted, "" },
+        new object[] { ActionIds.SpringAttack, ActionCostType.FullRound, ProvokeRule.ByMovement, ImplStatus.New, "" },
+        new object[] { ActionIds.ShotOnTheRun, ActionCostType.FullRound, ProvokeRule.ByMovement, ImplStatus.New, "" },
         new object[] { ActionIds.Trip, ActionCostType.Standard, ProvokeRule.Varies, ImplStatus.Delegating, "" },
         new object[] { ActionIds.Disarm, ActionCostType.Standard, ProvokeRule.Yes, ImplStatus.Delegating, "" },
         new object[] { ActionIds.Grapple, ActionCostType.Standard, ProvokeRule.Yes, ImplStatus.Delegating, "" },

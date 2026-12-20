@@ -827,6 +827,10 @@ public class SceneBootstrap : MonoBehaviour
             "Ready (Std)", new Color(0.4f, 0.34f, 0.46f));
         combatUI.DelayButton = CreateGridButton(btnGrid.transform, "DelayBtn",
             "Delay", new Color(0.36f, 0.36f, 0.42f));
+        combatUI.SpringAttackButton = CreateGridButton(btnGrid.transform, "SpringAttackBtn",
+            "Spring Attack", new Color(0.62f, 0.24f, 0.18f));
+        combatUI.ShotOnTheRunButton = CreateGridButton(btnGrid.transform, "ShotOnTheRunBtn",
+            "Shot on the Run", new Color(0.58f, 0.28f, 0.22f));
         combatUI.GazeStanceButton = CreateGridButton(btnGrid.transform, "GazeStanceBtn",
             "Gaze Stance", new Color(0.32f, 0.36f, 0.5f));
         combatUI.MonsterAbilityButton = CreateGridButton(btnGrid.transform, "MonsterAbilityBtn",
@@ -1218,6 +1222,10 @@ public class SceneBootstrap : MonoBehaviour
             ui.ReadyButton.onClick.AddListener(() => GameManager.Instance.OnReadyButtonPressed());
         if (ui.DelayButton != null)
             ui.DelayButton.onClick.AddListener(() => GameManager.Instance.OnDelayButtonPressed());
+        if (ui.SpringAttackButton != null)
+            ui.SpringAttackButton.onClick.AddListener(() => GameManager.Instance.OnSpringAttackButtonPressed());
+        if (ui.ShotOnTheRunButton != null)
+            ui.ShotOnTheRunButton.onClick.AddListener(() => GameManager.Instance.OnShotOnTheRunButtonPressed());
         if (ui.GazeStanceButton != null)
             ui.GazeStanceButton.onClick.AddListener(() => GameManager.Instance.OnGazeStanceButtonPressed());
         if (ui.MonsterAbilityButton != null)

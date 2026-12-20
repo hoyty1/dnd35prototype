@@ -31,7 +31,14 @@ public enum AttackSequenceKind
     /// unarmed attack's provocation and the post-attack hook run as for any attack. A weapon set against a charge doubles
     /// its damage on a charging target (CMB-273; ReadyRules.DamageMultiplier, worked out at the step from the weapon in hand).
     /// </summary>
-    Readied
+    Readied,
+    /// <summary>
+    /// The attack of a Spring Attack or Shot on the Run (combat basics step 18, CMB-023; PHB p.100;
+    /// <see cref="AttackSequenceRequest.ForMoveAttackMove"/>): the attack action's one attack, between the split move's two
+    /// legs, at the request's target for both deciders; the first commit spends the standard action as any attack action's.
+    /// No Rapid Shot, two-weapon fighting, maneuver in its place or natural attack beside the weapon.
+    /// </summary>
+    MoveAttackMove
 }
 
 /// <summary>
@@ -425,6 +432,40 @@ public sealed class AttackSequenceRequest
             MaxSteps = 1,
             CallerCanWait = false,
             CombatEndContext = "ReadiedAttack",
+        };
+    }
+
+    /// <summary>
+    /// The attack of a Spring Attack (melee) or Shot on the Run (ranged) at <paramref name="target"/> (combat basics step 18,
+    /// CMB-023; PHB p.100), PC and NPC alike: one step with the weapon in hand (or the unarmed strike or a natural weapon for
+    /// Spring Attack), the declarations kept (fighting defensively) but no Rapid Shot or two-weapon fighting, the
+    /// <paramref name="source"/>'s decider answering the request's own target. The origin is the PC's attack step for a Ui
+    /// actor, the NPC's melee or single ranged attack for an AI one (the post-attack hook's ammunition and thrown-weapon
+    /// bookkeeping read it).
+    /// </summary>
+    public static AttackSequenceRequest ForMoveAttackMove(GameManager gm, CharacterController attacker, CharacterController target,
+        MoveAttackMoveKind kind, ActorSource source)
+    {
+        AttackIntent intent = source == ActorSource.Ui ? AttackIntent.ForUi(gm, attacker) : AttackIntent.ForAI(gm, attacker, target);
+        ItemData weapon = attacker != null ? attacker.GetEquippedMainWeapon() : null;
+        bool ranged = kind == MoveAttackMoveKind.ShotOnTheRun;
+        intent.Mode = ranged ? AttackMode.Ranged : AttackMode.Melee;
+        intent.Weapon = ranged || (weapon != null && weapon.WeaponCat == WeaponCategory.Melee) ? weapon : null;
+        if (source == ActorSource.Ui)
+            intent.UiType = ranged ? GameManager.AttackType.Ranged : GameManager.AttackType.Melee;
+        intent.RapidShot = false;
+        intent.TwoWeapon = false;
+        intent.Hand = AttackStepKind.MainHand;
+        return new AttackSequenceRequest
+        {
+            Kind = AttackSequenceKind.MoveAttackMove,
+            Origin = source == ActorSource.Ui ? AttackOrigin.PcSequence : ranged ? AttackOrigin.NpcRangedSingle : AttackOrigin.NpcMelee,
+            Attacker = attacker,
+            InitialTarget = target,
+            Intent = intent,
+            Decider = AttackDeciders.For(attacker, source),
+            MaxSteps = 1,
+            CombatEndContext = "MoveAttackMove",
         };
     }
 

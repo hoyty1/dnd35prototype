@@ -1168,13 +1168,15 @@ public static class FeatManager
     // NOTE: HasSpringAttack() is defined above at the feat-query section (line ~428)
 
     /// <summary>
-    /// Can this character use Spring Attack? Requires Dodge, Mobility, BAB +4.
-    /// Spring Attack: move, make single melee attack, continue moving.
-    /// The attack target does not get an AoO against the character.
+    /// Can this character use Spring Attack? Requires Dex 13, Dodge, Mobility, BAB +4 (PHB p.100). The Dexterity is the
+    /// score as it is now (<see cref="CharacterStats.EffectiveDexterityScore"/>: entangled, fatigued, damaged or drained
+    /// below 13, or no score at all, the feat cannot be used, PHB p.87). Spring Attack: move, make single melee attack,
+    /// continue moving. The attack target does not get an AoO against the character.
     /// </summary>
     public static bool CanUseSpringAttack(CharacterStats stats)
     {
         if (!HasSpringAttack(stats)) return false;
+        if (!MeetsFeatDexterity13(stats)) return false;
         if (!stats.HasFeat("Dodge")) return false;
         if (!stats.HasFeat("Mobility")) return false;
         if (stats.BaseAttackBonus < 4) return false;
@@ -1188,16 +1190,30 @@ public static class FeatManager
     // NOTE: HasShotOnTheRun() is defined above at the feat-query section (line ~431)
 
     /// <summary>
-    /// Can this character use Shot on the Run? Ranged version of Spring Attack.
+    /// Can this character use Shot on the Run? Ranged version of Spring Attack: Dex 13 (as it is now, as for Spring
+    /// Attack), Dodge, Mobility, Point Blank Shot, BAB +4 (PHB p.100).
     /// </summary>
     public static bool CanUseShotOnTheRun(CharacterStats stats)
     {
         if (!HasShotOnTheRun(stats)) return false;
+        if (!MeetsFeatDexterity13(stats)) return false;
         if (!stats.HasFeat("Dodge")) return false;
         if (!stats.HasFeat("Mobility")) return false;
         if (!stats.HasFeat("Point Blank Shot")) return false;
         if (stats.BaseAttackBonus < 4) return false;
         return true;
+    }
+
+    /// <summary>
+    /// The Dex 13 prerequisite of Spring Attack and Shot on the Run met now (PHB p.100; a lost prerequisite bars the feat,
+    /// PHB p.87): <see cref="CharacterStats.EffectiveDexterityScore"/> at least 13; no Dexterity score
+    /// (<see cref="CharacterStats.NO_SCORE"/>) does not meet it (combat basics step 18 review).
+    /// </summary>
+    private static bool MeetsFeatDexterity13(CharacterStats stats)
+    {
+        if (stats == null) return false;
+        int dex = stats.EffectiveDexterityScore;
+        return dex != CharacterStats.NO_SCORE && dex >= 13;
     }
 
     // ========================================================================

@@ -80,6 +80,8 @@ public class ActionButtonPanel : MonoBehaviour
     private Button FirstAidButton => _combatUI != null ? _combatUI.FirstAidButton : null;
     private Button ReadyButton => _combatUI != null ? _combatUI.ReadyButton : null;
     private Button DelayButton => _combatUI != null ? _combatUI.DelayButton : null;
+    private Button SpringAttackButton => _combatUI != null ? _combatUI.SpringAttackButton : null;
+    private Button ShotOnTheRunButton => _combatUI != null ? _combatUI.ShotOnTheRunButton : null;
     private Button MonsterAbilityButton => _combatUI != null ? _combatUI.MonsterAbilityButton : null;
     private Button GazeStanceButton => _combatUI != null ? _combatUI.GazeStanceButton : null;
 
@@ -643,6 +645,8 @@ public class ActionButtonPanel : MonoBehaviour
         if (button == FirstAidButton) return ActionIds.FirstAid;
         if (button == ReadyButton) return ActionIds.Ready;
         if (button == DelayButton) return ActionIds.Delay;
+        if (button == SpringAttackButton) return ActionIds.SpringAttack;
+        if (button == ShotOnTheRunButton) return ActionIds.ShotOnTheRun;
         if (button == GazeStanceButton) return ActionIds.GazeStance;
         if (button == TurnUndeadButton) return ActionIds.TurnUndead;
         if (button == DomainPowerButton) return ActionIds.DomainPower;
@@ -888,6 +892,12 @@ public class ActionButtonPanel : MonoBehaviour
             : Legality.Refused(LegalityBar.Other, "no executor");
         states.Set(DelayButton, new ActionButtonState(true, delayStart.Ok,
             delayStart.Ok ? "Delay (No action)" : delayStart.Bar == LegalityBar.Action ? "Delay [Acted]" : "Delay [Unavailable]"));
+
+        // Spring Attack and Shot on the Run (combat basics step 18, CMB-023; PHB p.100): shown only to a creature with the
+        // feat (the catalog entries' availability), enabled by the executors' CanStart (MoveAttackMoveRules.StartRefusal),
+        // the gate the AI and the legal set read too.
+        SetMoveAttackMoveButton(states, pc, SpringAttackButton, ActionIds.SpringAttack, "Spring Attack", FeatManager.HasSpringAttack(pc.Stats));
+        SetMoveAttackMoveButton(states, pc, ShotOnTheRunButton, ActionIds.ShotOnTheRun, "Shot on the Run", FeatManager.HasShotOnTheRun(pc.Stats));
 
         // The gaze stance (MM p.310; batch 16 step 13, DC4): shown while a gazer is in sight, the eyes are averted or
         // shut, or to a gazer itself (its veil) (the executor's CanStart, the gate the AI's runner checks too); the label
@@ -1645,11 +1655,25 @@ public class ActionButtonPanel : MonoBehaviour
         states.Set(UseImbuedSpellButton, new ActionButtonState(true, canCast, label));
     }
 
+    /// <summary>A split-move button's state (combat basics step 18): shown with the feat, enabled by its executor's CanStart.</summary>
+    private static void SetMoveAttackMoveButton(ActionButtonStates states, CharacterController pc, Button button, string actionId, string name, bool hasFeat)
+    {
+        ActionDefinition def = ActionCatalog.Get(actionId);
+        Legality start = def != null && def.Executor != null ? def.Executor.CanStart(pc) : Legality.Refused(LegalityBar.Other, "no executor");
+        string label = start.Ok ? name + " (Std + Move)"
+            : start.Bar == LegalityBar.Action ? name + " [No Actions]"
+            : start.Bar == LegalityBar.Equipment ? name + " [" + (start.Reason.Contains("heavy armor") ? "Heavy Armor" : "Weapon") + "]"
+            : name + " [Unavailable]";
+        states.Set(button, new ActionButtonState(hasFeat, start.Ok, label));
+    }
+
     private void HideNonGrappleActionButtons()
     {
         if (MoveButton != null) MoveButton.gameObject.SetActive(false);
         if (WithdrawButton != null) WithdrawButton.gameObject.SetActive(false);
         if (RunButton != null) RunButton.gameObject.SetActive(false);
+        if (SpringAttackButton != null) SpringAttackButton.gameObject.SetActive(false);
+        if (ShotOnTheRunButton != null) ShotOnTheRunButton.gameObject.SetActive(false);
         if (TumbleButton != null) TumbleButton.gameObject.SetActive(false);
         if (FiveFootStepButton != null) FiveFootStepButton.gameObject.SetActive(false);
         if (DropProneButton != null) DropProneButton.gameObject.SetActive(false);
@@ -1761,6 +1785,8 @@ public class ActionButtonPanel : MonoBehaviour
         if (FirstAidButton != null) FirstAidButton.gameObject.SetActive(false);
         if (ReadyButton != null) ReadyButton.gameObject.SetActive(false);
         if (DelayButton != null) DelayButton.gameObject.SetActive(false);
+        if (SpringAttackButton != null) SpringAttackButton.gameObject.SetActive(false);
+        if (ShotOnTheRunButton != null) ShotOnTheRunButton.gameObject.SetActive(false);
         if (MonsterAbilityButton != null) MonsterAbilityButton.gameObject.SetActive(false);
         if (GazeStanceButton != null) GazeStanceButton.gameObject.SetActive(false);
     }

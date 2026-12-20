@@ -10,8 +10,8 @@ public enum MoveSpend
     /// <summary>The executor spends one move action (the standard action converted to a move when
     /// <see cref="MoveRequest.AllowConvertStandard"/> is set and the move action is gone).</summary>
     MoveAction,
-    /// <summary>The executor spends nothing: the caller pays otherwise (a forced move). No move site uses it since the
-    /// frightened run became the catalog's run (combat basics step 13), which pays its own full-round action.</summary>
+    /// <summary>The executor spends nothing: the caller pays otherwise. The second leg of a split move (Spring Attack, Shot
+    /// on the Run; combat basics step 18), whose move action the first leg spent, with <see cref="MoveRequest.ActionPaid"/>.</summary>
     None,
     /// <summary>The movement pays its own action in the executor: the withdraw's full-round action, or a Restricted
     /// Withdraw's standard action (PHB p.143-144; GameManager.TrySpendWithdrawAction); the run's full-round action (PHB
@@ -88,6 +88,18 @@ public sealed class MoveRequest
     /// refuses an explicit mode.
     /// </summary>
     public TumbleMode Tumble = TumbleMode.None;
+    /// <summary>
+    /// A leg of a split move (combat basics step 18, GameManager.ActionCore_MoveAttackMove): the leg's budget in squares in
+    /// place of the action's own (the speed less what the earlier leg spent, or less the 5 ft a Spring Attack keeps for
+    /// after the attack); null: the action's budget.
+    /// </summary>
+    public int? BudgetSquares;
+    /// <summary>
+    /// The leg's action is already paid (the second leg of a split move, whose move action the first leg spent): the
+    /// shared movement legality skips its action check (MovementService.CanStartMovement's actionPaid). Use with
+    /// <see cref="MoveSpend.None"/>.
+    /// </summary>
+    public bool ActionPaid;
 
     /// <summary>The move tumbles as <paramref name="mode"/> says (<see cref="Tumble"/>).</summary>
     public MoveRequest WithTumble(TumbleMode mode)

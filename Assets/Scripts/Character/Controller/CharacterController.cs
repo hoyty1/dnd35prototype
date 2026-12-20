@@ -5607,6 +5607,7 @@ public class CharacterController : MonoBehaviour
         ActiveTumble = null; // combat basics step 14 (CMB-027, CRE-046)
         ReadiedAction = null; // combat basics step 16 (CMB-029, CRE-046)
         ReadiedActionLapsedRound = 0; // combat basics step 17 (CRE-046)
+        MoveAttackMoveRules.EndSuppression(this); // combat basics step 18 (CMB-023, CRE-046)
         ChargeInProgress = false;
         IsRemovedFromPlay = false;
         _currentScaleAnimation = null;

@@ -413,6 +413,18 @@ namespace Tests.Scenarios
             yield return S("cb-ready-refused-while-grappling", () => ReadyRefusedWhileGrappling(ui: false));
             yield return S("cb-ready-refused-while-grappling-ui", () => ReadyRefusedWhileGrappling(ui: true));
             yield return S("cb-ready-decline-reasked-ui", () => ReadyDeclineReasked());
+            // Step 18: Spring Attack and Shot on the Run (CMB-023).
+            yield return S("cb-spring-attack-no-aoo-from-target", () => SpringAttackNoAoOFromTarget(ui: false));
+            yield return S("cb-spring-attack-no-aoo-from-target-ui", () => SpringAttackNoAoOFromTarget(ui: true));
+            yield return S("cb-spring-attack-heavy-armor-refused", () => SpringAttackHeavyArmorRefused(ui: false));
+            yield return S("cb-spring-attack-heavy-armor-refused-ui", () => SpringAttackHeavyArmorRefused(ui: true));
+            yield return S("cb-shot-on-the-run", () => ShotOnTheRun(ui: false));
+            yield return S("cb-shot-on-the-run-ui", () => ShotOnTheRun(ui: true));
+            yield return S("cb-spring-attack-ai", () => SpringAttackAi(ui: false));
+            yield return S("cb-spring-attack-ai-ui", () => SpringAttackAi(ui: true));
+            yield return S("cb-spring-attack-flier", () => SpringAttackFlier());
+            yield return S("cb-spring-attack-sphere-ai", () => SpringAttackSphereAi(ui: false));
+            yield return S("cb-spring-attack-sphere-ai-ui", () => SpringAttackSphereAi(ui: true));
         }
 
         private static ScenarioDef S(string name, Func<ScenarioDef> build) => ScenarioCatalog.Safe("CombatBasicsScenarios rules/" + name, build);
@@ -6779,6 +6791,356 @@ namespace Tests.Scenarios
                     return lost >= 4 && lost <= 10 && FactOf(v, "mm.before") == "1" && FactOf(v, "mm.after") == "0" ? ExpectResult.Pass(d) : ExpectResult.Fail(d);
                 })
                 .Expect("The readied action is spent", FactIs("mage.after", false))
+                .Build();
+        }
+
+        // -- Step 18: Spring Attack and Shot on the Run (CMB-023; PHB p.100) --
+
+        /// <summary>A fighter 4 with Dex 13, Dodge, Mobility and Spring Attack (BAB +4), unarmored (30 ft.).</summary>
+        private static CharacterStats SpringFighter(string name)
+            => WithDex13(RulesScenarios.Fighter(name, 4, "Dodge", "Mobility", "Spring Attack"));
+
+        /// <summary>A fighter 4 with Dex 13, Dodge, Mobility, Point Blank Shot and Shot on the Run (BAB +4), unarmored (30 ft.).</summary>
+        private static CharacterStats RunningArcher(string name)
+            => WithDex13(RulesScenarios.Fighter(name, 4, "Dodge", "Mobility", "Point Blank Shot", "Shot on the Run"));
+
+        /// <summary>Raises the Dexterity to 13, the feats' prerequisite (PHB p.100; the scenario fighter has 12).</summary>
+        private static CharacterStats WithDex13(CharacterStats s)
+        {
+            s.DEX = 13;
+            return s;
+        }
+
+        /// <summary>Notes the mover's square and which of its actions are spent.</summary>
+        private static bool SplitMoveFacts(ScenarioContext ctx, string key)
+        {
+            CharacterController h = ctx.Get(key);
+            Fact(ctx, "pos", Cell(h.GridPosition));
+            Fact(ctx, "standard", h.Actions.HasStandardAction);
+            Fact(ctx, "move", h.Actions.HasMoveAction);
+            return true;
+        }
+
+        /// <summary>
+        /// rules/cb-spring-attack-no-aoo-from-target(-ui) (CMB-023; PHB p.100): a fighter 4 with Spring Attack at (4,10), a
+        /// guard orc at (3,10) and the target orc at (8,10), both acting first and passing (a flat-footed creature makes no
+        /// attack of opportunity, PHB p.137). The fighter moves to (7,10) (15 ft.), attacks the orc once, and moves on to
+        /// (7,13) (15 ft.; 30 ft. in all, its speed). Leaving (4,10) provokes from the guard; leaving (7,10) and (7,11),
+        /// squares the target threatens, provokes nothing from it. Both actions are spent. Ui: the Spring Attack button,
+        /// then the attack square, the orc and the end square.
+        /// </summary>
+        private static ScenarioDef SpringAttackNoAoOFromTarget(bool ui)
+        {
+            string id = ui ? "rules/cb-spring-attack-no-aoo-from-target-ui" : "rules/cb-spring-attack-no-aoo-from-target";
+            ScenarioBuilder b = Scenario.Define(id, (ui ? "A Ui fighter" : "A Scripted fighter") + "'s Spring Attack draws no attack of opportunity from its target, before or after the attack; the guard it leaves still gets one (PHB p.100; CMB-023)")
+                .Tags("rules", "movement", "aoo", "combat-basics")
+                .Covers("CMB-023", "PHB p.100", "PHB p.137", "PC_NPC_PARITY")
+                .MaxRounds(1)
+                .Pc("hero", ActorSource.Stats(() => SpringFighter(ui ? "Hero" : "Skirmisher")), 4, 10, ui ? Control.Ui : Control.Scripted)
+                .Npc("guard", "orc_warrior", 3, 10, Control.Scripted)
+                .Npc("orc", "orc_warrior", 8, 10, Control.Scripted)
+                .Tweak("hero", c => { Ready(c); RulesScenarios.StripArmor(c); })
+                .Tweak("guard", Sturdy)
+                .Tweak("orc", Sturdy)
+                .Initiative("guard", "orc", "hero")
+                .Turn("guard", 1, Step.Pass())
+                .Turn("orc", 1, Step.Pass())
+                .Turn("hero", 1,
+                    Step.Assert("a suppressed attack of opportunity is not spent (item 3)", ctx =>
+                    {
+                        // ThreatSystem.ExecuteAoO checks Spring Attack's suppression before UseAoO (CMB-023 item 3): with the
+                        // suppression on it returns no attack and spends none of the target's attacks of opportunity.
+                        CharacterController h = ctx.Get("hero"), o = ctx.Get("orc");
+                        int before = o.Stats.AttacksOfOpportunityUsed;
+                        MoveAttackMoveRules.BeginSuppression(h, MoveAttackMoveKind.SpringAttack, o);
+                        CombatResult r;
+                        try { r = ThreatSystem.ExecuteAoO(o, h, isFromMovement: true); }
+                        finally { MoveAttackMoveRules.EndSuppression(h); }
+                        Fact(ctx, "suppressed", (r == null) + "|" + (o.Stats.AttacksOfOpportunityUsed - before));
+                        return true;
+                    }),
+                    Step.SpringAttack("orc", 7, 10, 7, 13),
+                    Step.Assert("after the Spring Attack", ctx =>
+                    {
+                        Fact(ctx, "orc.aoo", ctx.Get("orc").Stats.AttacksOfOpportunityUsed);
+                        return SplitMoveFacts(ctx, "hero");
+                    }));
+            if (ui)
+                b = b.Expect("The fighter's turn is a Ui turn", Expect.Controller("hero", "ui"));
+            return b
+                .Expect("A suppressed attack of opportunity makes no attack and spends none (item 3)", FactIs("suppressed", "True|0"))
+                .Expect("The target has spent no attack of opportunity after the Spring Attack", FactIs("orc.aoo", 0))
+                .Expect("The Spring Attack is done", Expect.StepStatus("hero", 1, "SpringAttack(orc,7,10->7,13)", 0, "done"))
+                .Expect("The fighter attacks the orc once (not an attack of opportunity)", Expect.Count("attack", e => e.Str("attacker") == "hero" && e.Str("target") == "orc" && !e.Bool("aoo"), 1, 1))
+                .Expect("The target makes no attack of opportunity", Expect.None("aoo", e => e.Str("by") == "orc"))
+                .Expect("The guard the fighter leaves makes its attack of opportunity", Expect.Count("aoo", e => e.Str("by") == "guard" && e.Str("target") == "hero", 1, 1))
+                .Expect("The fighter ends at (7,13) with its standard and move actions spent", Expect.All(FactIs("pos", "7,13"), FactIs("standard", false), FactIs("move", false)))
+                .Build();
+        }
+
+        /// <summary>
+        /// rules/cb-spring-attack-heavy-armor-refused(-ui) (CMB-023; PHB p.100): the fighter of -no-aoo-from-target in full
+        /// plate (heavy armor; 20 ft.) at (4,10), the orc at (7,10). Its Spring Attack (to (6,10), the orc, then (6,12)) is
+        /// refused: Spring Attack cannot be used in heavy armor. Nothing is spent and it stays at (4,10). The catalog's
+        /// executor refuses it at the start (the Equipment bar, read by the PC button, the AI and the legal set). Ui: the
+        /// Spring Attack button does not open the move mode.
+        /// </summary>
+        private static ScenarioDef SpringAttackHeavyArmorRefused(bool ui)
+        {
+            string id = ui ? "rules/cb-spring-attack-heavy-armor-refused-ui" : "rules/cb-spring-attack-heavy-armor-refused";
+            ScenarioBuilder b = Scenario.Define(id, (ui ? "A Ui fighter" : "A Scripted fighter") + " in full plate cannot use Spring Attack (PHB p.100; CMB-023)")
+                .Tags("rules", "movement", "combat-basics")
+                .Covers("CMB-023", "PHB p.100", "PC_NPC_PARITY")
+                .MaxRounds(1)
+                .Pc("hero", ActorSource.Stats(() => SpringFighter(ui ? "Hero" : "Skirmisher")), 4, 10, ui ? Control.Ui : Control.Scripted)
+                .Npc("orc", "orc_warrior", 7, 10, Control.Scripted)
+                .Tweak("hero", c =>
+                {
+                    Ready(c);
+                    global::Inventory inv = Inv(c);
+                    if (inv != null)
+                    {
+                        inv.ArmorRobeSlot = ItemDatabase.CloneItem(ItemID.ArmorPlate);
+                        inv.RecalculateStats();
+                    }
+                })
+                .Tweak("orc", Sturdy)
+                .Initiative("orc", "hero")
+                .Turn("orc", 1, Step.Pass())
+                .Turn("hero", 1,
+                    Step.Assert("the fighter wears heavy armor and the entry refuses it at the start", ctx =>
+                    {
+                        CharacterController h = ctx.Get("hero");
+                        Legality start = MoveAttackMoveRules.StartRefusal(h, MoveAttackMoveKind.SpringAttack);
+                        ActionDefinition def = ActionCatalog.Get(ActionIds.SpringAttack);
+                        Fact(ctx, "heavy", MoveAttackMoveRules.WearsHeavyArmor(h));
+                        Fact(ctx, "bar", start.Bar);
+                        Fact(ctx, "reason", start.Reason);
+                        return !start.Ok && def != null && def.Executor != null && !def.Executor.CanStart(h).Ok;
+                    }),
+                    Step.SpringAttack("orc", 6, 10, 6, 12),
+                    Step.Assert("after the refusal", ctx => SplitMoveFacts(ctx, "hero")));
+            if (ui)
+                b = b.Expect("The fighter's turn is a Ui turn", Expect.Controller("hero", "ui"));
+            return b
+                .Expect("The fixtures hold (heavy armor; the executor refuses at the start)", Expect.AssertsPass())
+                .Expect("The Spring Attack is refused", Expect.StepStatus("hero", 1, "SpringAttack(orc,6,10->6,12)", 0, "refused"))
+                .Expect("The refusal is the Equipment bar: not in heavy armor", v =>
+                {
+                    string bar = FactOf(v, "bar") ?? "", reason = FactOf(v, "reason") ?? "";
+                    return FactOf(v, "heavy") == "True" && bar == "Equipment" && reason.Contains("heavy armor")
+                        ? ExpectResult.Pass(bar + ": " + reason) : ExpectResult.Fail(FactOf(v, "heavy") + " " + bar + ": " + reason);
+                })
+                .Expect("No attack is made", Expect.None("attack", e => e.Str("attacker") == "hero"))
+                .Expect("Nothing is spent and the fighter stays at (4,10)", Expect.All(FactIs("pos", "4,10"), FactIs("standard", true), FactIs("move", true)))
+                .Build();
+        }
+
+        /// <summary>
+        /// rules/cb-shot-on-the-run(-ui) (CMB-023; PHB p.100): a fighter 4 with Shot on the Run and a longbow at (4,10), an
+        /// orc beside it at (5,10) that acts first and passes. It moves to (4,7) (15 ft.), shoots the orc once, and moves on
+        /// to (1,7) (15 ft.; 30 ft. in all). Shot on the Run keeps no creature's attack of opportunity off: leaving (4,10)
+        /// provokes from the orc it then shoots. Both actions are spent. Ui: the Shot on the Run button, then the attack
+        /// square, the orc and the end square.
+        /// </summary>
+        private static ScenarioDef ShotOnTheRun(bool ui)
+        {
+            string id = ui ? "rules/cb-shot-on-the-run-ui" : "rules/cb-shot-on-the-run";
+            ScenarioBuilder b = Scenario.Define(id, (ui ? "A Ui archer" : "A Scripted archer") + " moves, shoots once and moves on within its speed; its target still gets the attack of opportunity the movement provokes (PHB p.100; CMB-023)")
+                .Tags("rules", "movement", "aoo", "ranged", "combat-basics")
+                .Covers("CMB-023", "PHB p.100", "PHB p.137", "PC_NPC_PARITY")
+                .MaxRounds(1)
+                .Pc("archer", ActorSource.Stats(() => RunningArcher(ui ? "Hero" : "Archer")), 4, 10, ui ? Control.Ui : Control.Scripted)
+                .Npc("orc", "orc_warrior", 5, 10, Control.Scripted)
+                .Tweak("archer", c => { Ready(c); RulesScenarios.StripArmor(c); Wield(c, ItemID.WeaponLongbow, ItemID.AmmoArrow, 20); })
+                .Tweak("orc", Sturdy)
+                .Initiative("orc", "archer")
+                .Turn("orc", 1, Step.Pass())
+                .Turn("archer", 1,
+                    Step.ShotOnTheRun("orc", 4, 7, 1, 7),
+                    Step.Assert("after Shot on the Run", ctx => SplitMoveFacts(ctx, "archer")));
+            if (ui)
+                b = b.Expect("The archer's turn is a Ui turn", Expect.Controller("archer", "ui"));
+            return b
+                .Expect("Shot on the Run is done", Expect.StepStatus("archer", 1, "ShotOnTheRun(orc,4,7->1,7)", 0, "done"))
+                .Expect("The archer shoots the orc once", Expect.Count("attack", e => e.Str("attacker") == "archer" && e.Str("target") == "orc" && e.Bool("ranged") && !e.Bool("aoo"), 1, 1))
+                .Expect("The orc it leaves makes its attack of opportunity (no Spring Attack clause)", Expect.Count("aoo", e => e.Str("by") == "orc" && e.Str("target") == "archer", 1, 1))
+                .Expect("The archer ends at (1,7) with its standard and move actions spent", Expect.All(FactIs("pos", "1,7"), FactIs("standard", false), FactIs("move", false)))
+                .Build();
+        }
+
+        /// <summary>
+        /// rules/cb-spring-attack-ai(-ui) (CMB-023, D3; PHB p.100): an AI-run orc given Dodge, Mobility and Spring Attack
+        /// (BAB +4) at (11,10) and a fighter 8 (two attacks a round, +8/+3) at (5,10) that passes. Standing beside the fighter
+        /// after a move and an attack would take its full attack next round; a Spring Attack ends out of its reach, so the
+        /// fighter gets one attack after a move: the AI's split move is worth more by the second attack, above the margin. The
+        /// orc attacks the fighter once and ends its turn not adjacent to it; the fighter makes no attack of opportunity.
+        /// Ui: the fighter is the Ui PC.
+        /// </summary>
+        private static ScenarioDef SpringAttackAi(bool ui)
+        {
+            string id = ui ? "rules/cb-spring-attack-ai-ui" : "rules/cb-spring-attack-ai";
+            ScenarioBuilder b = Scenario.Define(id, "An AI-run orc with Spring Attack attacks " + (ui ? "a Ui" : "a Scripted") + " fighter 8 and moves out of its reach rather than stand beside it (D3; PHB p.100; CMB-023)")
+                .Tags("rules", "ai", "movement", "aoo", "combat-basics")
+                .Covers("CMB-023", "PHB p.100", "D3", "PC_NPC_PARITY")
+                .MaxRounds(1)
+                .Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter(ui ? "Hero" : "Veteran", 8)), 5, 10, ui ? Control.Ui : Control.Scripted)
+                .Npc("orc", "orc_warrior", 11, 10, Control.Ai)
+                .Tweak("hero", c => { Ready(c); RulesScenarios.StripArmor(c); })
+                .Tweak("orc", c =>
+                {
+                    Sturdy(c);
+                    c.Stats.DEX = 13; // the feats' Dex 13 (PHB p.100; an orc warrior has 11)
+                    c.Stats.AddFeat("Dodge");
+                    c.Stats.AddFeat("Mobility");
+                    c.Stats.AddFeat("Spring Attack");
+                    c.Stats.BaseAttackBonusOverride = 4;
+                })
+                .Initiative("orc", "hero")
+                .Turn("hero", 1,
+                    Step.Assert("after the orc's turn", ctx =>
+                    {
+                        CharacterController o = ctx.Get("orc"), h = ctx.Get("hero");
+                        Fact(ctx, "apart", o.GetMinimumDistanceToTarget(h) > 1);
+                        Fact(ctx, "orc.pos", Cell(o.GridPosition));
+                        return true;
+                    }),
+                    Step.Pass());
+            if (ui)
+                b = b.Expect("The fighter's turn is a Ui turn", Expect.Controller("hero", "ui"));
+            return b
+                .Expect("The orc attacks the fighter once", Expect.Count("attack", e => e.Str("attacker") == "orc" && e.Str("target") == "hero" && !e.Bool("aoo"), 1, 1))
+                .Expect("The fighter makes no attack of opportunity", Expect.None("aoo", e => e.Str("by") == "hero"))
+                .Expect("The orc ends its turn out of the fighter's reach", FactIs("apart", true))
+                .Expect("The log names the Spring Attack", v =>
+                {
+                    List<string> lines = LogTexts(v, "Spring Attack");
+                    return lines.Count > 0 ? ExpectResult.Pass(lines[0]) : ExpectResult.Fail("no Spring Attack line");
+                })
+                .Build();
+        }
+
+        /// <summary>
+        /// rules/cb-spring-attack-flier (CMB-023 item 4; PHB p.100, DMG p.20; step 18 review): the Spring Attack fighter of
+        /// -no-aoo-from-target given fly 60 ft. (good), 10 ft. up at (5,10), and an orc on the ground at (8,10) that acts
+        /// first and passes. A Scripted split move with heights: the first leg dives to the ground at (7,10) (a flight priced
+        /// by AerialMovementRules.PlanFlight, MovementService.FindFlightPath), one attack on the orc, then the second leg
+        /// climbs to 5 ft. at (7,11) (PlanFlight on the leg's route). The orc gets no attack of opportunity as the fighter
+        /// leaves its threatened square; the fighter ends 5 ft. up at (7,11) with both actions spent and its flight's unspent
+        /// movement the speed less both legs. Scripted only: the PC panel's split move is level (not built: its climb or dive).
+        /// </summary>
+        private static ScenarioDef SpringAttackFlier()
+        {
+            return Scenario.Define("rules/cb-spring-attack-flier", "A Scripted flier's Spring Attack dives to the attack, climbs after it, and draws no attack of opportunity from its target (PHB p.100; DMG p.20; CMB-023)")
+                .Tags("rules", "movement", "aoo", "flight", "combat-basics")
+                .Covers("CMB-023", "PHB p.100", "DMG p.20", "R12")
+                .MaxRounds(1)
+                .Pc("hero", ActorSource.Stats(() => SpringFighter("Skirmisher")), 5, 10, Control.Scripted)
+                .Npc("orc", "orc_warrior", 8, 10, Control.Scripted)
+                .Tweak("hero", c =>
+                {
+                    Ready(c);
+                    RulesScenarios.StripOffHand(c);
+                    RulesScenarios.StripArmor(c);
+                    c.Stats.FlySpeedFeet = 60;
+                    c.Stats.FlyManeuverability = FlyManeuverability.Good;
+                })
+                .Tweak("orc", Sturdy)
+                .Elevation("hero", 10)
+                .Initiative("orc", "hero")
+                .Turn("orc", 1, Step.Pass())
+                .Turn("hero", 1,
+                    Step.Assert("before", ctx => { Fact(ctx, "start", Cell(ctx.Get("hero").GridPosition) + "|" + ctx.Get("hero").ElevationFeet); return true; }),
+                    Step.SpringAttack("orc", 7, 10, 7, 11, attackFeet: 0, endFeet: 5),
+                    Step.Assert("after the Spring Attack", ctx =>
+                    {
+                        CharacterController h = ctx.Get("hero");
+                        Fact(ctx, "feet", h.ElevationFeet);
+                        Fact(ctx, "unspent", h.AerialFlight.UnspentMoveSquares);
+                        Fact(ctx, "orc.aoo", ctx.Get("orc").Stats.AttacksOfOpportunityUsed);
+                        return SplitMoveFacts(ctx, "hero");
+                    }))
+                .Expect("Fixture: the flier starts 10 ft. up at (5,10)", FactIs("start", "5,10|10"))
+                .Expect("The Spring Attack is done", Expect.StepStatus("hero", 1, "SpringAttack(orc,7,10,0ft->7,11,5ft)", 0, "done"))
+                .Expect("The flier attacks the orc once", Expect.Count("attack", e => e.Str("attacker") == "hero" && e.Str("target") == "orc" && !e.Bool("aoo"), 1, 1))
+                .Expect("The orc makes no attack of opportunity and spends none", Expect.All(FactIs("orc.aoo", 0), Expect.None("aoo", e => e.Str("by") == "orc")))
+                .Expect("The flier ends 5 ft. up at (7,11) with both actions spent", Expect.All(FactIs("pos", "7,11"), FactIs("feet", 5), FactIs("standard", false), FactIs("move", false)))
+                .Expect("Both legs are priced within the speed, each at least 5 ft. (the start line names them)", v =>
+                {
+                    System.Text.RegularExpressions.Match m = FlierCosts(v);
+                    if (!m.Success)
+                        return ExpectResult.Fail("no start line with the costs");
+                    int before = int.Parse(m.Groups[1].Value), after = int.Parse(m.Groups[2].Value), speed = int.Parse(m.Groups[3].Value);
+                    return before >= 5 && after >= 5 && before + after <= speed ? ExpectResult.Pass(m.Value) : ExpectResult.Fail(m.Value);
+                })
+                .Expect("The flight's unspent movement is the speed less both legs (not one leg's)", v =>
+                {
+                    System.Text.RegularExpressions.Match m = FlierCosts(v);
+                    string unspent = FactOf(v, "unspent");
+                    if (!m.Success || unspent == null)
+                        return ExpectResult.Fail("no costs or no unspent fact: " + unspent);
+                    int want = Math.Max(0, (int.Parse(m.Groups[3].Value) - int.Parse(m.Groups[1].Value) - int.Parse(m.Groups[2].Value)) / 5);
+                    return unspent == want.ToString() ? ExpectResult.Pass("unspent " + unspent) : ExpectResult.Fail("unspent " + unspent + ", expected " + want);
+                })
+                .Expect("The checks pass", Expect.AssertsPass())
+                .Build();
+        }
+
+        /// <summary>The split move's start line's costs: the feet before and after the attack and the speed.</summary>
+        private static System.Text.RegularExpressions.Match FlierCosts(TraceView v)
+        {
+            List<string> lines = LogTexts(v, "before the attack");
+            return lines.Count > 0
+                ? System.Text.RegularExpressions.Regex.Match(lines[0], @"(\d+) ft\. before the attack, (\d+) ft\. after \(speed (\d+) ft\.")
+                : System.Text.RegularExpressions.Match.Empty;
+        }
+
+        /// <summary>
+        /// rules/cb-spring-attack-sphere-ai(-ui) (CMB-023, D3; the owner's 2026-10-29 rule; step 18 review): the AI-run Spring
+        /// Attack orc of -ai at (11,10) and a fighter 8 at (5,10) that acts first, stands in a 5-ft Resilient Sphere (nothing
+        /// passes its boundary, PHB p.258) and passes. The orc's only foe cannot be attacked, so its split move is never
+        /// declared: the plan's direct-attack gate (MoveAttackMoveRules.AttackGateRefusal) leaves no candidate, no Spring
+        /// Attack starts and the orc attacks nothing. Ui: the fighter is the Ui PC.
+        /// </summary>
+        private static ScenarioDef SpringAttackSphereAi(bool ui)
+        {
+            string id = ui ? "rules/cb-spring-attack-sphere-ai-ui" : "rules/cb-spring-attack-sphere-ai";
+            ScenarioBuilder b = Scenario.Define(id, "An AI-run orc with Spring Attack declares no split move on " + (ui ? "a Ui" : "a Scripted") + " fighter inside a Resilient Sphere (PHB p.258, p.100; CMB-023)")
+                .Tags("rules", "ai", "movement", "combat-basics")
+                .Covers("CMB-023", "PHB p.100", "PHB p.258", "D3", "PC_NPC_PARITY")
+                .MaxRounds(1)
+                .Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter(ui ? "Hero" : "Veteran", 8)), 5, 10, ui ? Control.Ui : Control.Scripted)
+                .Npc("orc", "orc_warrior", 11, 10, Control.Ai)
+                .Tweak("hero", c => { Ready(c); RulesScenarios.StripArmor(c); })
+                .Tweak("orc", c =>
+                {
+                    Sturdy(c);
+                    c.Stats.DEX = 13;
+                    c.Stats.AddFeat("Dodge");
+                    c.Stats.AddFeat("Mobility");
+                    c.Stats.AddFeat("Spring Attack");
+                    c.Stats.BaseAttackBonusOverride = 4;
+                })
+                .Initiative("hero", "orc")
+                .Turn("hero", 1,
+                    Step.Assert("the sphere and the gate", ctx =>
+                    {
+                        bool placed = AttackLegalityScenarios.PlaceSphere(new Vector2Int(5, 10));
+                        Fact(ctx, "sphere", placed);
+                        Fact(ctx, "gate", MoveAttackMoveRules.AttackGateRefusal(ctx.Get("orc"), ctx.Get("hero")) != null);
+                        return true;
+                    }),
+                    Step.Pass());
+            if (ui)
+                b = b.Expect("The fighter's turn is a Ui turn", Expect.Controller("hero", "ui"));
+            return b
+                .Expect("Fixture: the sphere stands on the fighter and the gate refuses the orc's attack", Expect.All(FactIs("sphere", true), FactIs("gate", true)))
+                .Expect("No Spring Attack starts", v =>
+                {
+                    List<string> lines = LogTexts(v, "Spring Attack");
+                    return lines.Count == 0 ? ExpectResult.Pass("no Spring Attack line") : ExpectResult.Fail(lines[0]);
+                })
+                .Expect("The orc attacks nothing", Expect.None("attack", e => e.Str("attacker") == "orc"))
                 .Build();
         }
     }

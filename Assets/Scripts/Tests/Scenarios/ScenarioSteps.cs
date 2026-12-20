@@ -16,7 +16,7 @@ namespace Tests.Scenarios
         AnswerAoO, Pass, EndTurn, Assert, Wait, NaturalAttack, AnswerImprovedGrab, AnswerCleave, Flurry, Smite, LayOnHands,
         WildShape, RevertWildShape, BardicMusic, BardicConcentrate, BardicSuggestion, BardicStop,
         UseItem, CastHeld, DeliverHeld, MaintainConcentration, Convert, DualWield, Overrun, TotalDefense, Action,
-        AidAnother, WakeAlly, AttackWall, TurnUndead, Rage, FightDefensively, MonsterAbility, GazeStance, FirstAid, Run, Tumble, Delay, Ready
+        AidAnother, WakeAlly, AttackWall, TurnUndead, Rage, FightDefensively, MonsterAbility, GazeStance, FirstAid, Run, Tumble, Delay, Ready, MoveAttackMove
     }
 
     /// <summary>An answer to the PC's AoO confirmation (the panel's three buttons).</summary>
@@ -96,6 +96,12 @@ namespace Tests.Scenarios
         public int? ElevationFeet { get; private set; }
         /// <summary>A Tumble step's mode (half speed or accelerated; combat basics step 14).</summary>
         public TumbleMode TumbleMode { get; private set; }
+        /// <summary>A <see cref="SpringAttack"/> or <see cref="ShotOnTheRun"/> step's feat (combat basics step 18).</summary>
+        public global::MoveAttackMoveKind MoveAttackKind { get; private set; }
+        /// <summary>Where a split move ends (<see cref="Cell"/> is the attack square; combat basics step 18).</summary>
+        public Vector2Int EndCell { get; private set; }
+        /// <summary>The height a split move ends at (<see cref="ElevationFeet"/> is the attack square's); null: level.</summary>
+        public int? EndElevationFeet { get; private set; }
 
         private Step(StepKind kind) { Kind = kind; }
 
@@ -116,6 +122,20 @@ namespace Tests.Scenarios
         /// following AnswerAoO step.
         /// </summary>
         public static Step Run(int x, int y) => new Step(StepKind.Run) { Cell = new Vector2Int(x, y) };
+
+        /// <summary>
+        /// Spring Attack (combat basics step 18, CMB-023; PHB p.100): move to (<paramref name="ax"/>, <paramref name="ay"/>),
+        /// one melee attack on <paramref name="target"/>, then move on to (<paramref name="bx"/>, <paramref name="by"/>), all
+        /// within speed, at least 5 ft before and after. Scripted: the catalog's spring-attack entry with a
+        /// MoveAttackMoveRequest through RunAIAction (heights <paramref name="attackFeet"/>, <paramref name="endFeet"/> for
+        /// a flier's legs). Ui: the Spring Attack button, then the attack square, the target and the end square (level legs).
+        /// </summary>
+        public static Step SpringAttack(string target, int ax, int ay, int bx, int by, int? attackFeet = null, int? endFeet = null)
+            => new Step(StepKind.MoveAttackMove) { MoveAttackKind = global::MoveAttackMoveKind.SpringAttack, Target = target, Cell = new Vector2Int(ax, ay), EndCell = new Vector2Int(bx, by), ElevationFeet = attackFeet, EndElevationFeet = endFeet };
+
+        /// <summary>Shot on the Run (combat basics step 18, CMB-023; PHB p.100): as <see cref="SpringAttack"/> with a ranged attack, no minimum movement.</summary>
+        public static Step ShotOnTheRun(string target, int ax, int ay, int bx, int by, int? attackFeet = null, int? endFeet = null)
+            => new Step(StepKind.MoveAttackMove) { MoveAttackKind = global::MoveAttackMoveKind.ShotOnTheRun, Target = target, Cell = new Vector2Int(ax, ay), EndCell = new Vector2Int(bx, by), ElevationFeet = attackFeet, EndElevationFeet = endFeet };
         /// <summary>
         /// A move with Tumble to (<paramref name="x"/>, <paramref name="y"/>) (combat basics step 14, CMB-027; PHB p.84): at
         /// half speed, or at full speed with -10 when <paramref name="accelerated"/>; <paramref name="feet"/> names the height
@@ -609,6 +629,10 @@ namespace Tests.Scenarios
                     return "FirstAid(" + Target + ")";
                 case StepKind.Delay:
                     return "Delay(" + (Target ?? "own count") + ")";
+                case StepKind.MoveAttackMove:
+                    return (MoveAttackKind == global::MoveAttackMoveKind.SpringAttack ? "SpringAttack(" : "ShotOnTheRun(") + Target + "," + Cell.x + "," + Cell.y
+                        + (ElevationFeet.HasValue ? "," + ElevationFeet.Value + "ft" : "") + "->" + EndCell.x + "," + EndCell.y
+                        + (EndElevationFeet.HasValue ? "," + EndElevationFeet.Value + "ft" : "") + ")";
                 case StepKind.Ready:
                     return "Ready(" + ReadyTrigger + "," + ReadyKind + (Target != null ? "," + Target : "") + (SpellId != null ? "," + SpellId : "") + ")";
                 case StepKind.TurnUndead:
@@ -637,7 +661,7 @@ namespace Tests.Scenarios
                 || Kind == StepKind.Maneuver || (Kind == StepKind.Cast && !HasCell) || Kind == StepKind.Charge || Kind == StepKind.NaturalAttack
                 || Kind == StepKind.UseItem || Kind == StepKind.DeliverHeld || (Kind == StepKind.Convert && !HasCell) || Kind == StepKind.DualWield
                 || (Kind == StepKind.Overrun && !HasCell) || Kind == StepKind.AidAnother || Kind == StepKind.WakeAlly || Kind == StepKind.FirstAid
-                || Kind == StepKind.FightDefensively;
+                || Kind == StepKind.FightDefensively || Kind == StepKind.MoveAttackMove;
             if (Opponent != null && def.Find(Opponent) == null)
                 return Describe() + ": opponent '" + Opponent + "' is not an actor";
             if (Kind == StepKind.AidAnother && string.IsNullOrEmpty(Opponent))
@@ -647,6 +671,11 @@ namespace Tests.Scenarios
             bool hasCell = Kind == StepKind.Move || Kind == StepKind.Withdraw || Kind == StepKind.Run || Kind == StepKind.Tumble || Kind == StepKind.FiveFootStep || Kind == StepKind.Crawl || HasCell;
             if (hasCell && (Cell.x < 0 || Cell.y < 0 || Cell.x >= ScenarioLimits.GridWidth || Cell.y >= ScenarioLimits.GridHeight))
                 return Describe() + ": square off the grid";
+            if (Kind == StepKind.MoveAttackMove && (Cell.x < 0 || Cell.y < 0 || Cell.x >= ScenarioLimits.GridWidth || Cell.y >= ScenarioLimits.GridHeight
+                || EndCell.x < 0 || EndCell.y < 0 || EndCell.x >= ScenarioLimits.GridWidth || EndCell.y >= ScenarioLimits.GridHeight))
+                return Describe() + ": square off the grid";
+            if (Kind == StepKind.MoveAttackMove && control == Control.Ui && (ElevationFeet.HasValue || EndElevationFeet.HasValue))
+                return Describe() + ": the PC panel's split move is level (heights only on a Scripted step)";
             if (Kind == StepKind.GrappleAction && Array.IndexOf(GrappleKinds, GrappleKind) < 0)
                 return Describe() + ": unknown grapple action (" + string.Join(", ", GrappleKinds) + ")";
             if ((Kind == StepKind.Cast || Kind == StepKind.CastHeld || Kind == StepKind.Convert) && string.IsNullOrEmpty(SpellId))
@@ -899,6 +928,7 @@ namespace Tests.Scenarios
                 // A grappling creature's turn belongs to the grapple rules (AIService.RunGrappleTurnForAI), which the
                 // AI executors below bypass: refuse movement and ordinary attacks instead of breaking those rules.
                 if (a.IsGrappling() && (s.Kind == StepKind.Move || s.Kind == StepKind.Withdraw || s.Kind == StepKind.Run || s.Kind == StepKind.Tumble || s.Kind == StepKind.FiveFootStep
+                    || s.Kind == StepKind.MoveAttackMove
                     || s.Kind == StepKind.Attack || s.Kind == StepKind.AttackAgain || s.Kind == StepKind.FullAttack || s.Kind == StepKind.Flurry
                     || s.Kind == StepKind.Smite || s.Kind == StepKind.Charge || s.Kind == StepKind.Overrun
                     || (s.Kind == StepKind.Action && BypassesGrappleRules(s.ActionId))))
@@ -1198,6 +1228,34 @@ namespace Tests.Scenarios
                         ok = delay.Performed;
                         if (!delay.Performed) note = delay.Refusal.Reason;
                         else delayedNow = true;
+                        break;
+                    }
+
+                    case StepKind.MoveAttackMove:
+                    {
+                        // The catalog's spring-attack or shot-on-the-run entry (combat basics step 18, PHB p.100): the split
+                        // move's plan, its legs and its attack, all in GameManager.ActionCore_MoveAttackMove.
+                        if (target == null) { ok = false; note = "no actor " + s.Target; break; }
+                        var split = new global::MoveAttackMoveRequest
+                        {
+                            Mover = a,
+                            Kind = s.MoveAttackKind,
+                            Target = target,
+                            AttackSquare = s.Cell,
+                            AttackElevationFeet = s.ElevationFeet,
+                            EndSquare = s.EndCell,
+                            EndElevationFeet = s.EndElevationFeet,
+                            Source = global::ActorSource.AI,
+                            SecondsPerStep = gm.GetPlayerMoveSecondsPerStepForAI(),
+                        };
+                        ActionContext splitCtx = ActionContext.For(global::MoveAttackMoveRules.ActionIdOf(s.MoveAttackKind), a, global::ActorSource.AI, target);
+                        splitCtx.Cell = s.EndCell;
+                        splitCtx.CoreRequest = split;
+                        var splitOutcome = new ActionOutcome();
+                        yield return gm.RunAIAction(splitCtx, splitOutcome);
+                        ok = splitOutcome.Performed;
+                        if (!splitOutcome.Performed) note = splitOutcome.Refusal.Reason;
+                        else if (!string.IsNullOrEmpty(split.StopReason)) note = split.StopReason;
                         break;
                     }
 
@@ -1795,6 +1853,21 @@ namespace Tests.Scenarios
                     gm.OnRunButtonPressed();
                     ClickIf(gm, GameManager.PlayerSubPhase.Moving, s.Cell);
                     break;
+                case StepKind.MoveAttackMove:
+                {
+                    // The Spring Attack or Shot on the Run button, then the attack square, the target and the end square
+                    // (combat basics step 18), each a click in the move mode.
+                    if (target == null) { _awaitNote = "no actor " + s.Target; break; }
+                    gm.OnMoveAttackMoveButtonPressed(s.MoveAttackKind);
+                    if (gm.CurrentSubPhase != GameManager.PlayerSubPhase.Moving) { _awaitNote = "the button did not open the move mode"; break; }
+                    SquareCell attackCell = gm.Grid != null ? gm.Grid.GetCell(s.Cell) : null;
+                    SquareCell targetCell = gm.Grid != null ? gm.Grid.GetCell(target.GridPosition) : null;
+                    if (attackCell == null || targetCell == null) { _awaitNote = "no square"; gm.Harness_CancelToActionChoices(); break; }
+                    ClickAt(gm, attackCell);
+                    ClickAt(gm, targetCell);
+                    ClickIf(gm, GameManager.PlayerSubPhase.Moving, s.EndCell);
+                    break;
+                }
                 case StepKind.Tumble:
                     // The Tumble button opens the move mode at half speed; the T key's cycle reaches full speed at -10 (D5).
                     gm.OnTumbleButtonPressed();

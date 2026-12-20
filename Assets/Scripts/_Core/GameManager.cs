@@ -1171,6 +1171,7 @@ public partial class GameManager : MonoBehaviour
 
         _isSelectingWithdraw = false;
         _isSelectingRun = false;
+        _mamStage = MoveAttackMoveStage.None; // combat basics step 18
         _isSelectingBreakWallTarget = false;
         _isSelectingSpecialAttack = false;
         _pendingDisarmUseOffHandSelection = false;
@@ -3622,6 +3623,7 @@ public partial class GameManager : MonoBehaviour
             || _isSelectingSpecialAttack
             || _isSelectingWithdraw
             || _isSelectingRun
+            || IsSelectingMoveAttackMove
             || _isAoETargeting
             || (_highlightedCells != null && _highlightedCells.Count > 0)
             || _waitingForAoOConfirmation;
@@ -4273,6 +4275,7 @@ public partial class GameManager : MonoBehaviour
         _pendingAoOAction = null;
         _isSelectingWithdraw = false;
         _isSelectingRun = false;
+        _mamStage = MoveAttackMoveStage.None; // combat basics step 18
         _isSelectingBreakWallTarget = false;
         _isSelectingTurnUndead = false;
         _turnUndeadPendingInvoker = null;
@@ -7124,6 +7127,7 @@ public partial class GameManager : MonoBehaviour
         EndAttackSequence();
         _isSelectingWithdraw = false;
         _isSelectingRun = false;
+        _mamStage = MoveAttackMoveStage.None; // combat basics step 18
         _uiMoveElevationFeet = null; // a move starts level (batch 16 step 7, DC9)
         _uiTumbleMode = TumbleMode.None; // the Tumble toggle goes with the move mode (combat basics step 14, D5)
         CurrentSubPhase = PlayerSubPhase.Moving;
@@ -7191,6 +7195,7 @@ public partial class GameManager : MonoBehaviour
         EndAttackSequence();
         _isSelectingWithdraw = true;
         _isSelectingRun = false;
+        _mamStage = MoveAttackMoveStage.None; // combat basics step 18
         _uiMoveElevationFeet = null; // a withdraw starts level (batch 16 step 7, DC9)
         _uiTumbleMode = TumbleMode.None; // the Tumble toggle goes with the move mode (combat basics step 14, D5)
         CurrentSubPhase = PlayerSubPhase.Moving;
@@ -12249,7 +12254,9 @@ public partial class GameManager : MonoBehaviour
                 else
                     CombatUI?.ShowCombatLog(wasGrappleMoveSelection
                         ? $"↩ {pc.Stats.CharacterName} chooses not to move after winning grapple control."
-                        : (_isSelectingWithdraw
+                        : (IsSelectingMoveAttackMove
+                            ? $"↩ {pc.Stats.CharacterName} cancels {MoveAttackMoveRules.NameOf(_mamKind)}."
+                            : _isSelectingWithdraw
                             ? $"↩ {pc.Stats.CharacterName} cancels Withdraw."
                             : _isSelectingRun
                                 ? $"↩ {pc.Stats.CharacterName} cancels Run."
@@ -12257,6 +12264,7 @@ public partial class GameManager : MonoBehaviour
             }
         }
         _isSelectingRun = false;
+        _mamStage = MoveAttackMoveStage.None; // combat basics step 18
 
         ShowActionChoices();
     }
@@ -12384,6 +12392,12 @@ public partial class GameManager : MonoBehaviour
         }
 
         CharacterController pc = ActivePC;
+        // Spring Attack or Shot on the Run (combat basics step 18): the highlight shows the choices; no route preview.
+        if (pc != null && IsOrdinaryMoveSelection && IsSelectingMoveAttackMove)
+        {
+            _pathPreview.HidePath();
+            return;
+        }
         // A run (combat basics step 13): its straight line, with the segments that provoke.
         if (pc != null && IsOrdinaryMoveSelection && _isSelectingRun)
         {

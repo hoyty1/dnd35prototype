@@ -980,6 +980,17 @@ public static class ThreatSystem
         if (threatener == null || target == null || threatener.Stats == null || target.Stats == null)
             return null;
 
+        // Spring Attack (PHB p.100; combat basics step 18, CMB-023): the creature a Spring Attack is made against gets no
+        // attack of opportunity from the attacker's movement, before or after the attack. Checked first, before UseAoO, so a
+        // suppressed attack of opportunity is not spent (the flags are set and cleared by GameManager.ActionCore_MoveAttackMove;
+        // Shot on the Run has no such clause and never sets them).
+        if (isFromMovement && target.Stats.IsUsingSpringAttackMovement
+            && target.Stats.SpringAttackTarget == threatener)
+        {
+            Debug.Log($"[ThreatSystem] Spring Attack: {threatener.Stats.CharacterName} gets no AoO against {target.Stats.CharacterName}, whose Spring Attack targets it (PHB p.100).");
+            return null;
+        }
+
         // Resilient Sphere blocks AoOs across the barrier in either direction
         if (ResilientSphereAreaEffect.DoesSphereBlockInteraction(threatener, target))
         {
@@ -1051,16 +1062,6 @@ public static class ThreatSystem
         if (!UseAoO(threatener))
         {
             Debug.Log($"[ThreatSystem] {threatener.Stats.CharacterName} has no remaining AoOs this round!");
-            return null;
-        }
-
-        // ── Spring Attack / Shot on the Run: suppress AoO from the attacked target ──
-        // D&D 3.5e PHB p.100: When using Spring Attack, the target of the attack
-        // does not get an attack of opportunity against the moving character.
-        if (isFromMovement && target.Stats != null && target.Stats.IsUsingSpringAttackMovement
-            && target.Stats.SpringAttackTarget == threatener)
-        {
-            Debug.Log($"[ThreatSystem] Spring Attack/Shot on the Run: {threatener.Stats.CharacterName}'s AoO suppressed (was the attack target).");
             return null;
         }
 

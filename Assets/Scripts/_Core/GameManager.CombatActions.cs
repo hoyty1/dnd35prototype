@@ -722,7 +722,7 @@ public partial class GameManager
     {
         CharacterController pc = ActivePC;
         // A run is level (R11, combat basics step 13): no height to choose.
-        if (pc == null || stepFeet == 0 || !IsOrdinaryMoveSelection || _isSelectingRun)
+        if (pc == null || stepFeet == 0 || !IsOrdinaryMoveSelection || _isSelectingRun || IsSelectingMoveAttackMove)
             return false;
         if (!AerialMovementRules.MovesByFlying(pc))
         {
@@ -794,7 +794,7 @@ public partial class GameManager
     public TumbleMode CycleUiTumbleMode()
     {
         CharacterController pc = ActivePC;
-        if (pc == null || !IsOrdinaryMoveSelection || _isSelectingWithdraw || _isSelectingRun)
+        if (pc == null || !IsOrdinaryMoveSelection || _isSelectingWithdraw || _isSelectingRun || IsSelectingMoveAttackMove)
             return _uiTumbleMode;
         if (!TumbleRules.CanTumble(pc))
         {
@@ -833,7 +833,7 @@ public partial class GameManager
     {
         string head = _isSelectingWithdraw ? $"{pc.Stats.CharacterName} - {WithdrawIndicator(pc)}" : $"{pc.Stats.CharacterName} - Click a tile to move (right-click/ESC or own tile to cancel)";
         // The tumble toggle (D5): shown to a creature that may tumble.
-        if (!_isSelectingWithdraw && !_isSelectingRun && TumbleRules.CanTumble(pc))
+        if (!_isSelectingWithdraw && !_isSelectingRun && !IsSelectingMoveAttackMove && TumbleRules.CanTumble(pc))
             head += _uiTumbleMode == TumbleMode.HalfSpeed ? " | Tumble: half speed (T)"
                 : _uiTumbleMode == TumbleMode.Accelerated ? " | Tumble: full speed, -10 (T)"
                 : " | Tumble: off (T)";
@@ -881,6 +881,13 @@ public partial class GameManager
         if (_isSelectingRun)
         {
             HandleRunMovementClick(pc, cell);
+            return;
+        }
+
+        // Spring Attack or Shot on the Run (combat basics step 18): the attack square, the target, then the end square.
+        if (IsSelectingMoveAttackMove)
+        {
+            HandleMoveAttackMoveClick(pc, cell);
             return;
         }
 
@@ -1319,10 +1326,13 @@ public partial class GameManager
         // The mover leaves these opponents' squares now: each one's movement opportunity against it this
         // round has come, whether or not the AoO is made (PHB p.138, CMB-128). Recorded for the whole step
         // first, so a later step or move this round lists none of them again even if this step stops early.
+        // The creature a Spring Attack is made against gets no attack of opportunity from the mover's movement (PHB p.100;
+        // combat basics step 18, MoveAttackMoveRules.SuppressesAttackOfOpportunity): no opportunity is recorded or taken.
         for (int i = 0; i < provokedCount; i++)
         {
             AoOThreatInfo aooInfo = provokedAoOs[i];
-            if (aooInfo != null && aooInfo.PathIndex == pathIndex && (avoided == null || !avoided.Contains(aooInfo.Threatener)))
+            if (aooInfo != null && aooInfo.PathIndex == pathIndex && (avoided == null || !avoided.Contains(aooInfo.Threatener))
+                && !MoveAttackMoveRules.SuppressesAttackOfOpportunity(aooInfo.Threatener, mover))
                 ThreatSystem.RecordMovementOpportunity(aooInfo.Threatener, mover);
         }
 
@@ -1337,6 +1347,11 @@ public partial class GameManager
                 continue;
             if (avoided != null && avoided.Contains(threatener))
                 continue;
+            if (MoveAttackMoveRules.SuppressesAttackOfOpportunity(threatener, mover))
+            {
+                Debug.Log($"[ThreatSystem] Spring Attack: {threatener.Stats.CharacterName} gets no AoO against {mover.Stats.CharacterName}, whose Spring Attack targets it (PHB p.100).");
+                continue;
+            }
 
             CombatResult aooResult = _movementService != null
                 ? _movementService.TriggerAoO(threatener, mover)

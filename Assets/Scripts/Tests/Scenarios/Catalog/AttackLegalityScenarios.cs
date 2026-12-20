@@ -75,8 +75,8 @@ namespace Tests.Scenarios
                     : ExpectResult.Fail(attacks.Count + " attacks by " + by + " on " + target + ", expected " + want, attacks.Select(e => e.Seq).ToArray());
             };
 
-        /// <summary>A 5-ft Otiluke's Resilient Sphere on <paramref name="cell"/> (PHB p.258), as the spell's handler builds it.</summary>
-        private static bool PlaceSphere(Vector2Int cell)
+        /// <summary>A 5-ft Otiluke's Resilient Sphere on <paramref name="cell"/> (PHB p.258), as the spell's handler builds it (CombatBasicsScenarios' step 18 sphere scenario too).</summary>
+        internal static bool PlaceSphere(Vector2Int cell)
         {
             var go = new GameObject("ResilientSphere_Area");
             go.transform.position = SquareGridUtils.GridToWorld(cell);

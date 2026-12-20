@@ -164,6 +164,8 @@ public class CombatUI : MonoBehaviour
     public Button FirstAidButton;              // First aid on an adjacent dying creature (Standard Action, provokes; Heal DC 15, PHB p.75-76; CMB-224)
     public Button ReadyButton;                 // Ready (standard action: a readied action and its trigger; PHB p.160; combat basics step 17)
     public Button DelayButton;                 // Delay (no action: act after a chosen creature in the initiative order; PHB p.160; combat basics step 15)
+    public Button SpringAttackButton;          // Spring Attack (the attack action with movement before and after; PHB p.100; combat basics step 18)
+    public Button ShotOnTheRunButton;          // Shot on the Run (the same with a ranged attack; PHB p.100; combat basics step 18)
     public Button GazeStanceButton;            // Gaze stance (Free: normal, eyes averted, eyes shut; MM p.310; the catalog's gaze-stance entry, batch 16 step 13)
     public Button MonsterAbilityButton;        // Breath weapon, spittle, engulf, ranged specials (the catalog's shared monster entries; batch 13 step 18, D11)
 

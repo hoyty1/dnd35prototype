@@ -43,6 +43,9 @@ public sealed class MoveAttempt
     public bool NoPath;
     /// <summary>The mover was dropped (dead, dying or unconscious) on the way (ThreatSystem.IsMoverIncapacitated).</summary>
     public bool Incapacitated;
+    /// <summary>The movement in squares the walk spent, up to where the mover stopped (GameManager.ExecuteMoveAction; a
+    /// split move's second leg reads it, combat basics step 18). 0 for a refused move.</summary>
+    public int SpentSquares;
 }
 
 /// <summary>
@@ -748,9 +751,12 @@ public class MovementService : MonoBehaviour
     /// <item>A charge takes the charge core's action rule (<see cref="ChargeRules.HasChargeAction"/>, D2): a full-round
     /// action at double speed, or a partial charge at speed. ChargeCore.CanCharge asks this check for the charge's
     /// movement; its lane, target and attack stay the charge core's.</item>
+    /// <item>With <paramref name="actionPaid"/> (an ordinary move only): the move's action is already paid, so the action
+    /// check is skipped: the second leg of a split move (Spring Attack, Shot on the Run; combat basics step 18), whose move
+    /// action the first leg spent. Every other bar holds.</item>
     /// </list>
     /// </summary>
-    public static Legality CanStartMovement(CharacterController actor, MoveKind kind, int squares = 0)
+    public static Legality CanStartMovement(CharacterController actor, MoveKind kind, int squares = 0, bool actionPaid = false)
     {
         if (actor == null || actor.Stats == null || actor.Actions == null)
             return Legality.Refused("No active character");
@@ -815,7 +821,7 @@ public class MovementService : MonoBehaviour
         switch (kind)
         {
             case MoveKind.Move:
-                if (!actions.HasMoveAction && !actions.CanConvertStandardToMove)
+                if (!actionPaid && !actions.HasMoveAction && !actions.CanConvertStandardToMove)
                     return Legality.Refused("No move action available");
                 budget = speed;
                 break;

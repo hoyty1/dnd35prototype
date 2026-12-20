@@ -11,6 +11,10 @@ public static class ActionIds
     public const string Charge = "charge";
     public const string DeliverHeldCharge = "deliver-held-charge";
     public const string AttackWall = "attack-wall";
+    /// <summary>Spring Attack: the attack action's melee attack with movement before and after it (PHB p.100; combat basics step 18, CMB-023).</summary>
+    public const string SpringAttack = "spring-attack";
+    /// <summary>Shot on the Run: the attack action's ranged attack with movement before and after it (PHB p.100; combat basics step 18, CMB-023).</summary>
+    public const string ShotOnTheRun = "shot-on-the-run";
 
     // Maneuvers (PHB p.153-160); one per SpecialAttackType
     public const string Trip = "trip";

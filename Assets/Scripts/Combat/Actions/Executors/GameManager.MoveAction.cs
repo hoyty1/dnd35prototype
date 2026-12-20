@@ -66,7 +66,8 @@ public partial class GameManager
         // step (PHB p.144), while prone or grappling, or with no action left; a withdraw is a full-round action or a
         // Restricted Withdraw, never blinded (PHB p.143-144).
         MoveKind legalityKind = withdraw ? MovementService.WithdrawKindFor(mover) : run ? MoveKind.Run : MoveKind.Move;
-        Legality legal = MovementService.CanStartMovement(mover, legalityKind);
+        // The second leg of a split move (combat basics step 18) has its move action paid by the first leg (ActionPaid).
+        Legality legal = MovementService.CanStartMovement(mover, legalityKind, actionPaid: req.ActionPaid && !withdraw && !run);
         if (!legal.Ok)
         {
             RecordRefusedMovement(mover, what, legal.Reason, attempt);
@@ -111,6 +112,9 @@ public partial class GameManager
 
         // 2. The path. The budget is read before anything is spent: a Restricted Withdraw spends the single action.
         int budget = withdraw ? GetWithdrawMoveRangeSquares(mover) : run ? GetRunMoveRangeSquares(mover) : GetCurrentMoveRangeSquares(mover);
+        // A leg of a split move (combat basics step 18): its own share of the speed, never more than the move's budget.
+        if (req.BudgetSquares.HasValue)
+            budget = Mathf.Min(budget, Mathf.Max(0, req.BudgetSquares.Value));
         // The whole move action's budget, before a tumble at half speed halves it (PHB p.84; the AI's choice reads it).
         int fullMoveBudget = budget;
         budget = TumbleRules.BudgetSquares(budget, tumble);
@@ -305,6 +309,7 @@ public partial class GameManager
             }
             mover.ActiveTumble = null;
             mover.FlyInPlace(plan.EndFeet);
+            attempt.SpentSquares = SpentSquaresOnRoute(mover, walkStart, path, plan, inPlace: true);
             RecordUnspentFlight(mover, walkStart, path, plan, budget, inPlace: true);
             CombatUI?.ShowCombatLog(CombatLogHelper.Info("🪽", $"{mover.Stats.CharacterName} {(plan.ClimbSquares > 0 ? "climbs" : "dives")} to {plan.EndFeet} ft. ({plan.CostSquares * 5} ft. of movement)."));
             UpdateAllStatsUI();
@@ -342,6 +347,7 @@ public partial class GameManager
         if (mover.ActiveTumble != null)
             EndTumbleInLegalSpace(mover, walkStart, path);
         mover.ActiveTumble = null;
+        attempt.SpentSquares = SpentSquaresOnRoute(mover, walkStart, path, plan != null && plan.ChangesHeight ? plan : null, inPlace: false);
         RecordUnspentFlight(mover, walkStart, path, plan != null && plan.ChangesHeight ? plan : null, budget, inPlace: false);
     }
 
@@ -460,18 +466,29 @@ public partial class GameManager
     {
         if (mover == null || mover.Stats == null || !AerialMovementRules.MovesByFlying(mover))
             return;
-        int spent = 0;
+        mover.AerialFlight.UnspentMoveSquares = Mathf.Max(0, budget - SpentSquaresOnRoute(mover, start, path, plan, inPlace));
+    }
+
+    /// <summary>
+    /// The movement in squares a walk spent: the cost of the route up to where the mover stands (the plan's cost for a
+    /// flight that changed height, the route's 1-2-1 cost otherwise; a climb or dive in place, the plan's cost). Recorded
+    /// on <see cref="MoveAttempt.SpentSquares"/> (a split move's second leg reads it, combat basics step 18) and read by
+    /// <see cref="RecordUnspentFlight"/>.
+    /// </summary>
+    private static int SpentSquaresOnRoute(CharacterController mover, Vector2Int start, List<Vector2Int> path, FlightPlan plan, bool inPlace)
+    {
+        if (mover == null)
+            return 0;
         if (inPlace)
-            spent = plan != null ? plan.CostSquares : 0;
-        else if (path != null)
-        {
-            int reached = path.LastIndexOf(mover.GridPosition);
-            if (reached >= 0 && plan != null && reached < plan.CumulativeCostSquares.Count)
-                spent = plan.CumulativeCostSquares[reached];
-            else if (reached >= 0)
-                spent = SquareGridUtils.CalculatePathCost(mover, start, path.GetRange(0, reached + 1));
-        }
-        mover.AerialFlight.UnspentMoveSquares = Mathf.Max(0, budget - spent);
+            return plan != null ? plan.CostSquares : 0;
+        if (path == null)
+            return 0;
+        int reached = path.LastIndexOf(mover.GridPosition);
+        if (reached >= 0 && plan != null && reached < plan.CumulativeCostSquares.Count)
+            return plan.CumulativeCostSquares[reached];
+        if (reached >= 0)
+            return SquareGridUtils.CalculatePathCost(mover, start, path.GetRange(0, reached + 1));
+        return 0;
     }
 
     /// <summary>

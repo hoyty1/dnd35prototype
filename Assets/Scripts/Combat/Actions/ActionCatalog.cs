@@ -229,6 +229,24 @@ public static class ActionCatalog
                 "PHB p.165-166 (attacking an object: ranged damage halved), Table 8-2 p.141 (Attack (melee): No; Attack (ranged): Yes), p.156 (not while grappling); p.299 (Wall of Ice: Strength check DC 15 + CL); CORE-040",
                 ImplStatus.Extracted)
             .Run(new AttackWallActionExecutor(), ActionUiAfter.AttackDelay, 1.0f));
+        // Spring Attack and Shot on the Run (combat basics step 18, CMB-023; PHB p.100): the attack action's one attack with
+        // movement before and after it, the total within speed (MoveAttackMoveRules, GameManager.ActionCore_MoveAttackMove).
+        // Its cost is the standard and the move action together, so the catalog reads it as FullRound (affordable only while
+        // both are unspent, HasFullRoundAction); the core spends the move action at the first leg and the standard action at
+        // the attack's commit. It provokes as movement (Spring Attack's target excepted) and as the attack (a ranged attack
+        // in a threatened square, Table 8-2). No Retreat role: the split move's attack is an attack, so a creature on a
+        // chosen flight (frightened or turned, PHB p.309, p.159; D15) may not use it (ActorActionSet.CompulsionFilter lets
+        // a Retreat or Escape entry through; step 18 review).
+        l.Add(Def(ActionIds.SpringAttack, "Spring Attack", A, ActionCostType.FullRound, ProvokeRule.ByMovement, ActionTargetKind.Creature,
+                ActionRoles.Attack | ActionRoles.Approach,
+                "PHB p.100 (Spring Attack: 5 ft before and after, no AoO from the target, not in heavy armor), p.137, Table 8-2", ImplStatus.New)
+            .Run(new MoveAttackMoveActionExecutor(MoveAttackMoveKind.SpringAttack), ActionUiAfter.AttackDelay, 1.0f)
+            .For(c => FeatManager.HasSpringAttack(c.Stats)));
+        l.Add(Def(ActionIds.ShotOnTheRun, "Shot on the Run", A, ActionCostType.FullRound, ProvokeRule.ByMovement, ActionTargetKind.Creature,
+                ActionRoles.Attack | ActionRoles.Approach,
+                "PHB p.100 (Shot on the Run), p.137, Table 8-2 (Attack (ranged): Yes)", ImplStatus.New)
+            .Run(new MoveAttackMoveActionExecutor(MoveAttackMoveKind.ShotOnTheRun), ActionUiAfter.AttackDelay, 1.0f)
+            .For(c => FeatManager.HasShotOnTheRun(c.Stats)));
 
         // ── Maneuvers (one per SpecialAttackType; costs from ManeuverActionCost.For) ──
         l.Add(Def(ActionIds.Trip, "Trip", M, ActionCostType.Standard, ProvokeRule.Varies, ActionTargetKind.Creature, ActionRoles.Attack,
