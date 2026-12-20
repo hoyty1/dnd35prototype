@@ -179,9 +179,17 @@ public static class CombatUtils
         if (minDistance == int.MaxValue)
             return false;
 
-        if (armedByTouch && minDistance <= Mathf.Max(1, attacker.Stats.NaturalReachSquares))
-            return true;
-        return attacker.CanMeleeAttackDistance(minDistance);
+        bool inReach = (armedByTouch && minDistance <= Mathf.Max(1, attacker.Stats.NaturalReachSquares))
+            || attacker.CanMeleeAttackDistance(minDistance);
+        if (!inReach)
+            return false;
+
+        // Line of effect from the given square at the attacker's elevation: a creature threatens only squares it can attack
+        // into, and total cover rules that out (PHB p.137, p.151; combat basics step 9 review, R10), so a partner behind a
+        // wall gives no flank, a charge ends only where the attack can follow, and the AI weighs no such square.
+        return !LineOfEffectService.HasBlockers
+            || CreatureLineOfEffect.HasLineOfEffect(CreatureLineOfEffect.Space.At(attacker, attackerPos, attacker.ElevationFeet),
+                CreatureLineOfEffect.Space.Of(target));
     }
 
     /// <summary>

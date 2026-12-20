@@ -1356,6 +1356,14 @@ public partial class GameManager
             else if (!CombatUtils.CanThreatenTargetFromPosition(charger, endpoint, target))
                 continue;
 
+            // The end space must be one "from which you can attack the opponent" (PHB p.154): line of effect from it to the
+            // target, which total cover rules out (PHB p.151; combat basics step 9 review, R10), for a bull rush too. The
+            // Resilient Sphere's boundary is ChargeCore's own legality test.
+            if (LineOfEffectService.HasBlockers
+                && !CreatureLineOfEffect.HasLineOfEffect(CreatureLineOfEffect.Space.At(charger, endpoint, charger.ElevationFeet),
+                    CreatureLineOfEffect.Space.Of(target), sphereBoundaries: false))
+                continue;
+
             if (!Grid.CanPlaceCreature(endpoint, moverSizeSquares, charger, ignoreOtherOccupants: true))
                 continue;
 

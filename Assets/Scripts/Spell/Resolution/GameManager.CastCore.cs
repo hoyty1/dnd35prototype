@@ -234,7 +234,7 @@ public partial class GameManager
     internal CastOutcome CheckLegality(SpellCastRequest req)
     {
         CastOutcome refusal = CheckCastCasterLegality(req) ?? CheckHoldChargeLegality(req) ?? CheckCastGrappleLegality(req) ?? CheckCastFlightLegality(req) ?? CheckDeciderCapability(req)
-                              ?? CheckCastTargetLegality(req) ?? CheckCastDirectAttackLegality(req) ?? CheckSummonPlacementLegality(req) ?? CheckCastRangeLegality(req) ?? CheckCastMetamagicLegality(req) ?? CheckCastActionLegality(req)
+                              ?? CheckCastTargetLegality(req) ?? CheckCastDirectAttackLegality(req) ?? CheckSummonPlacementLegality(req) ?? CheckCastRangeLegality(req) ?? CheckCastLineOfEffectLegality(req) ?? CheckCastMetamagicLegality(req) ?? CheckCastActionLegality(req)
                               ?? CheckCastSpeechLegality(req)
                               ?? CheckCastComponentLegality(req);
         return refusal ?? new CastOutcome(CastOutcomeKind.Resolved, CastStage.Legality, "ok");
@@ -778,9 +778,11 @@ public partial class GameManager
         CharacterController target = DirectSpellTarget(req);
         if (target == null)
             return null;
-        AttackLegalityChecks checks = IsTargetedDispelAtSphere(req.Caster, target, req.Spell)
+        // Line of effect is its own stage after the range (CheckCastLineOfEffectLegality), so a target out of range keeps
+        // the "out-of-range" reason the AI's held-charge approach reads (combat basics step 9 review).
+        AttackLegalityChecks checks = (IsTargetedDispelAtSphere(req.Caster, target, req.Spell)
             ? AttackLegalityChecks.All & ~AttackLegalityChecks.Sphere
-            : AttackLegalityChecks.All;
+            : AttackLegalityChecks.All) & ~AttackLegalityChecks.LineOfEffect;
         Legality legal = AttackLegality.Check(req.Caster, target, DirectAttackKind.Spell, AttackIntent.ForSpell(req.Spell), checks);
         if (legal.Ok)
             return null;
@@ -789,6 +791,24 @@ public partial class GameManager
             : (checks & AttackLegalityChecks.Sphere) != 0 && ResilientSphereAreaEffect.DoesSphereBlockInteraction(req.Caster, target)
                 ? "resilient-sphere" : "ward-save-failed";
         return new CastOutcome(CastOutcomeKind.Refused, CastStage.Legality, reason) { Detail = legal.Reason };
+    }
+
+    /// <summary>
+    /// Line of effect to the target of a single-target cast at another creature, for every caster and source (a held
+    /// charge's delivery included): a target with total cover cannot be the subject of a spell (PHB p.176, p.151;
+    /// <see cref="AttackLegality.HasLineOfEffect"/>, CreatureLineOfEffect, combat basics step 9, R10, GRID-009; reason
+    /// "no-line-of-effect"). Run right after the range stage (<see cref="CheckCastRangeLegality"/>), so a target both out of
+    /// range and behind a wall is refused as "out-of-range" (step 9 review). Pure; null when the cast may go on.
+    /// </summary>
+    private static CastOutcome CheckCastLineOfEffectLegality(SpellCastRequest req)
+    {
+        CharacterController target = DirectSpellTarget(req);
+        if (target == null || AttackLegality.HasLineOfEffect(req.Caster, target))
+            return null;
+        return new CastOutcome(CastOutcomeKind.Refused, CastStage.Legality, "no-line-of-effect")
+        {
+            Detail = AttackLegality.NoLineOfEffectReason(req.Caster, target)
+        };
     }
 
     /// <summary>
@@ -975,6 +995,18 @@ public partial class GameManager
             CastStageTrace.Mark(caster, spell, CastStageTrace.Legality, refusal.Reason);
             if (refusal.Reason == "out-of-range")
                 CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{req.Aim.Target?.Stats?.CharacterName ?? "The target"} is out of range of {spell.Name}."));
+            FinishCast(ctx, refusal);
+            return;
+        }
+
+        // Line of effect to a creature target (combat basics step 9, R10; PHB p.176): after the range, so an out-of-range
+        // target keeps its reason (step 9 review).
+        refusal = CheckCastLineOfEffectLegality(req);
+        if (refusal != null)
+        {
+            CastStageTrace.Mark(caster, spell, CastStageTrace.Legality, refusal.Reason);
+            if (!string.IsNullOrEmpty(refusal.Detail))
+                CombatUI?.ShowCombatLog(CombatLogHelper.IceBlue("🔮", $"{spell.Name}: {refusal.Detail}."));
             FinishCast(ctx, refusal);
             return;
         }

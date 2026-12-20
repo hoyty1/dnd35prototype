@@ -17,6 +17,8 @@ using DND35e.Identifiers;
 ///   • Immune to ALL damage — cannot be damaged or destroyed by any means
 ///   • Cannot be dispelled (immune to dispel magic)
 ///   • Blocks ALL physical passage, line of effect, AND spells
+///   • Gaze attacks operate through it (PHB p.299; IGazeTransparentBlocker: the gaze and sight line,
+///     CreatureLineOfEffect.HasGazeLine, leaves it out; combat basics step 9 review)
 ///   • Can ONLY be destroyed by: disintegrate spell, rod of cancellation,
 ///     or a sphere of annihilation
 ///   • No saving throw, no spell resistance
@@ -26,7 +28,7 @@ using DND35e.Identifiers;
 /// Range: Close (25 ft + 5 ft/2 levels)
 /// Components: V, S, M (powdered quartz)
 /// </summary>
-public class WallOfForceAreaEffect : PersistentAreaEffect, ILineOfEffectBlocker
+public class WallOfForceAreaEffect : PersistentAreaEffect, ILineOfEffectBlocker, IGazeTransparentBlocker
 {
     /// <summary>Anchor cell of the wall.</summary>
     public Vector2Int CenterCell { get; set; }
@@ -417,6 +419,7 @@ public class WallOfForceAreaEffect : PersistentAreaEffect, ILineOfEffectBlocker
         if (hasFinishedStart)
         {
             AffectedCells = new HashSet<Vector2Int>(cells);
+            LineOfEffectService.NotifyBlockersChanged();
             RemoveGridHighlight();
             ApplyGridHighlight();
         }

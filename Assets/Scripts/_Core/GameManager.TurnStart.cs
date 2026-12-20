@@ -38,6 +38,10 @@ public partial class GameManager
         if (actor == null || actor.Stats == null)
             return false;
 
+        // The creature-to-creature lines are cached per pair of spaces for one turn (combat basics step 9; a blocker change
+        // drops them at once). Pure memo: no rules effect.
+        CreatureLineOfEffect.ClearCache();
+
         // Ongoing damage and healing at the start of the turn. A reaction to that damage (the bombardier beetle's acid
         // spray, D1) waits until the once-per-round flags are cleared, so it belongs to the new round.
         DeferAttackedReactions();

@@ -232,9 +232,9 @@ public partial class GameManager
             // the delivery's (its cast's own ward commit). Any other step: its weapon's reach or range below.
             Legality legality = heldTouch
                 ? AttackLegality.Check(attacker, target, DirectAttackKind.Touch, intent,
-                    AttackLegalityChecks.Sphere | AttackLegalityChecks.HoldBar | AttackLegalityChecks.Reach)
+                    AttackLegalityChecks.Sphere | AttackLegalityChecks.HoldBar | AttackLegalityChecks.Reach | AttackLegalityChecks.LineOfEffect)
                 : AttackLegality.Check(attacker, target, aoo ? DirectAttackKind.AoO : DirectAttackKind.Weapon, intent,
-                    AttackLegalityChecks.Sphere | AttackLegalityChecks.HoldBar | AttackLegalityChecks.Ward | AttackLegalityChecks.Charm);
+                    AttackLegalityChecks.Sphere | AttackLegalityChecks.HoldBar | AttackLegalityChecks.Ward | AttackLegalityChecks.Charm | AttackLegalityChecks.LineOfEffect);
             if (legality.Ok && !aoo && !heldTouch && !IsTargetInStepRange(attacker, target, intent))
                 legality = Legality.Refused($"{target.Stats.CharacterName} is out of {attacker.Stats.CharacterName}'s reach or range");
             if (!legality.Ok)

@@ -48,13 +48,21 @@ public enum AttackLegalityChecks
     /// (<see cref="CharmRules.RefusesToHarm"/>, <see cref="AttackLegality.IsCharmBarredAttempt"/>).
     /// </summary>
     Charm = 16,
-    All = Sphere | HoldBar | Reach | Ward | Charm
+    /// <summary>
+    /// Line of effect between the two creatures (combat basics step 9, R10; GRID-009): a target the attacker has none to
+    /// has total cover and cannot be attacked or targeted (PHB p.151, p.176; <see cref="CreatureLineOfEffect"/>), refused
+    /// with <see cref="LegalityBar.Terrain"/>. A Resilient Sphere's boundary is the <see cref="Sphere"/> test's.
+    /// </summary>
+    LineOfEffect = 32,
+    All = Sphere | HoldBar | Reach | Ward | Charm | LineOfEffect
 }
 
 /// <summary>
 /// "May this creature directly attack that one?" (batch 12 step 12; CMB-092, CMB-093, CMB-104, AI-005), one pure answer for
 /// every attacker, PC or NPC: no dice, no log. It checks, in this order:
-/// 1. Otiluke's Resilient Sphere (ResilientSphereAreaEffect.DoesSphereBlockInteraction, PHB p.258), for every kind;
+/// 1. Otiluke's Resilient Sphere (ResilientSphereAreaEffect.DoesSphereBlockInteraction, PHB p.258), for every kind, then
+///    line of effect (<see cref="AttackLegalityChecks.LineOfEffect"/>, combat basics step 9, R10: a target with total cover
+///    cannot be attacked or targeted, PHB p.151, p.176; refused with <see cref="LegalityBar.Terrain"/>);
 /// 2. the Improved Grab hold bar (CharacterController.IsBarredFromOrdinaryAttackOn / IsBarredFromSpecialAttackOn; not for
 ///    a spell, which is not an attack, MM p.310);
 /// 3. reach and range by kind (<see cref="IsInReachOrRange"/>; a maneuver's own reach and its CanTrip / CanBullRush
@@ -93,6 +101,9 @@ public static class AttackLegality
                 : $"{target.Stats.CharacterName} is inside a Resilient Sphere: nothing passes its boundary (PHB p.258)");
         }
 
+        if ((checks & AttackLegalityChecks.LineOfEffect) != 0 && !HasLineOfEffect(attacker, target))
+            return Legality.Refused(LegalityBar.Terrain, NoLineOfEffectReason(attacker, target));
+
         if ((checks & AttackLegalityChecks.Charm) != 0 && IsCharmBarredAttempt(attacker, target, kind, intent)
             && CharmRules.RefusesToHarm(attacker, target))
             return Legality.Refused(LegalityBar.Charm, CharmRules.RefusalFor(attacker, target));
@@ -124,6 +135,18 @@ public static class AttackLegality
 
         return Legality.Allowed(risk);
     }
+
+    /// <summary>
+    /// Whether <paramref name="attacker"/> has line of effect to <paramref name="target"/> (R10; combat basics step 9):
+    /// <see cref="CreatureLineOfEffect"/> with a Resilient Sphere's boundary left to the <see cref="AttackLegalityChecks.Sphere"/>
+    /// test, so a targeted dispel aimed at a sphere from outside still reaches it (PHB p.258).
+    /// </summary>
+    public static bool HasLineOfEffect(CharacterController attacker, CharacterController target)
+        => CreatureLineOfEffect.HasLineOfEffect(attacker, target, sphereBoundaries: false);
+
+    /// <summary>The refusal reason of a missing line of effect (total cover, PHB p.151).</summary>
+    public static string NoLineOfEffectReason(CharacterController attacker, CharacterController target)
+        => $"{attacker.Stats.CharacterName} has no line of effect to {target.Stats.CharacterName}: total cover (PHB p.151)";
 
     /// <summary>
     /// True when the attempt is a direct attack the wards apply to (PHB p.274 "attempting to strike or otherwise directly

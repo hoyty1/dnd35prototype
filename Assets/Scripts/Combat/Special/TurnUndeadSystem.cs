@@ -417,9 +417,9 @@ public partial class GameManager
     /// <summary>
     /// The undead <paramref name="turner"/> may turn now, in the order the turning takes them (D9, PHB p.159): the undead
     /// within 60 ft, of any side (<see cref="GetTurnableUndeadInRange"/>: closest first, ties to the lower Hit Dice) that the
-    /// turner has line of effect to (AoESystem.HasLineOfEffectToSpace: some square of the undead's space is reached from
-    /// the turner's space; a creature behind total cover has none, and the walls that block line of effect are the only
-    /// total cover the grid has, GRID-009). <paramref name="blocked"/> gets the undead in range that have no line of effect
+    /// turner has line of effect to (CreatureLineOfEffect, the creature-to-creature test at both creatures' heights,
+    /// combat basics step 9, R10, GRID-037; a creature behind total cover has none, and the walls that block line of
+    /// effect are the only total cover the grid has). <paramref name="blocked"/> gets the undead in range that have no line of effect
     /// (CMB-026). Pure: no dice, no log.
     /// </summary>
     internal List<CharacterController> GetTurnUndeadCandidates(CharacterController turner, out List<CharacterController> blocked)
@@ -431,7 +431,7 @@ public partial class GameManager
 
         foreach (CharacterController undead in GetTurnableUndeadInRange(turner, TurnUndeadRangeSquares))
         {
-            if (AoESystem.HasLineOfEffectToSpace(turner.GridPosition, turner.GetCurrentSpaceSquares(), undead.GridPosition, Mathf.Max(1, undead.GetCurrentSpaceSquares())))
+            if (CreatureLineOfEffect.HasLineOfEffect(turner, undead))
                 result.Add(undead);
             else
                 blocked.Add(undead);

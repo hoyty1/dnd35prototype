@@ -396,7 +396,7 @@ namespace Tests.Scenarios
         /// refuses it (MoveAttempt.Refused and NoPath; a Debug.Log line only), and the orc keeps its move action, shows no
         /// "advances toward" line and goes on to its next choice. Before the fix the AI paid that move after a walk that
         /// never started (MoveQuirk.AiSpendsWithoutPath) and logged the advance. Its backpack is emptied so it throws
-        /// nothing through the wall (weapon attacks test no line of effect, GRID-009).
+        /// nothing (since combat basics step 9 a throw through the wall is refused anyway: no line of effect, R10).
         /// </summary>
         private static ScenarioDef NoPathKeepsMoveActionAi()
         {

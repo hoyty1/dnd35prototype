@@ -21,6 +21,11 @@ namespace Tests.Combat
 /// - the AI attack guard, AiAttackGuard (batch 13 step 5, decision D1): reach and a reach weapon's dead zone (PHB p.112,
 ///   p.137), five increments thrown (PHB p.134), ammunition (PHB p.113), a loaded or reloadable crossbow (PHB p.114), a
 ///   ward save still to roll allowed with its risk, the sphere refused with the Ward bar.
+/// - line of effect between two creatures, CreatureLineOfEffect (combat basics step 9, R10; PHB p.151, p.176): on the
+///   ground some corner-to-corner line clear (a line grazing a wall's end passes), a diagonal wall and the gap between
+///   two blocking squares meeting at a corner block, a creature aloft is judged on the one line between the middles, a
+///   Resilient Sphere seals its squares, the cache follows the blockers, and AttackLegality refuses a target with total
+///   cover with the Terrain bar (the AI guard too).
 /// Dice are forced through ScenarioHooks.RollFilter. Play mode only: CharacterController.Init needs Awake (TST-009).
 /// </summary>
 public static class AttackLegalityTests
@@ -60,6 +65,12 @@ public static class AttackLegalityTests
             Run(TestAiGuardCrossbowLoad);
             Run(TestAiGuardWardAndSphere);
             Run(TestCharmLink);
+            Run(TestLineOfEffectGroundCorners);
+            Run(TestLineOfEffectDiagonalWallAndPinch);
+            Run(TestLineOfEffectAloftUsesMiddles);
+            Run(TestLineOfEffectSphere);
+            Run(TestLineOfEffectCacheFollowsBlockers);
+            Run(TestLineOfEffectGatesAttack);
         }
         finally
         {
@@ -90,6 +101,9 @@ public static class AttackLegalityTests
             ScenarioHooks.RollFilter = null;
         }
     }
+
+    private static void Assert(bool condition, string testName, string detail)
+        => Assert(condition, condition ? testName : testName + " (" + detail + ")");
 
     private static void Assert(bool condition, string testName)
     {
@@ -166,6 +180,175 @@ public static class AttackLegalityTests
             target.Stats.ActiveHideFromUndeadEffect = effect;
         }
         return effect;
+    }
+
+    // ── Line of effect between two creatures (combat basics step 9, R10) ───────────────────────
+
+    /// <summary>A test blocker owning <see cref="Cells"/> with no top (a floor-to-ceiling wall); its own pair test is a straight crossing.</summary>
+    private sealed class CellBlocker : ILineOfEffectBlocker
+    {
+        public readonly HashSet<Vector2Int> Cells = new HashSet<Vector2Int>();
+
+        public CellBlocker(params Vector2Int[] cells)
+        {
+            foreach (Vector2Int c in cells)
+                Cells.Add(c);
+        }
+
+        public bool BlocksLineOfEffect(Vector2Int from, Vector2Int to) => false;
+        public HashSet<Vector2Int> GetBlockerCells() => Cells;
+    }
+
+    /// <summary>A test Resilient Sphere: its squares, and its own boundary test (a line in or out of it is blocked, PHB p.258).</summary>
+    private sealed class SphereBlocker : ILineOfEffectBlocker
+    {
+        public readonly HashSet<Vector2Int> Cells = new HashSet<Vector2Int>();
+
+        public SphereBlocker(Vector2Int centre)
+        {
+            for (int dx = -1; dx <= 1; dx++)
+                for (int dy = -1; dy <= 1; dy++)
+                    Cells.Add(centre + new Vector2Int(dx, dy));
+        }
+
+        public bool BlocksLineOfEffect(Vector2Int from, Vector2Int to) => Cells.Contains(from) != Cells.Contains(to);
+        public HashSet<Vector2Int> GetBlockerCells() => Cells;
+    }
+
+    private static CreatureLineOfEffect.Space Sq(int x, int y, int bottomFeet = 0, int size = 1)
+        => new CreatureLineOfEffect.Space(new Vector2Int(x, y), size, bottomFeet, 5f * size);
+
+    private static bool Loe(CreatureLineOfEffect.Space a, CreatureLineOfEffect.Space b, bool spheres = true)
+        => CreatureLineOfEffect.HasLineOfEffect(a, b, spheres);
+
+    private static void WithBlocker(ILineOfEffectBlocker blocker, System.Action body)
+    {
+        LineOfEffectService.Register(blocker);
+        try { body(); }
+        finally { LineOfEffectService.Unregister(blocker); }
+    }
+
+    private static Vector2Int[] Column(int x, int y0, int y1)
+    {
+        var cells = new List<Vector2Int>();
+        for (int y = y0; y <= y1; y++)
+            cells.Add(new Vector2Int(x, y));
+        return cells.ToArray();
+    }
+
+    private static void TestLineOfEffectGroundCorners()
+    {
+        Assert(Loe(Sq(1002, 1000), Sq(1008, 1000)), "LoE: no blocker, line of effect");
+        WithBlocker(new CellBlocker(Column(1005, 990, 1010)), () =>
+            Assert(!Loe(Sq(1002, 1000), Sq(1008, 1000)) && !Loe(Sq(1008, 1000), Sq(1002, 1000)),
+                "LoE: a wall across the whole field blocks both ways (PHB p.176)"));
+        WithBlocker(new CellBlocker(Column(1005, 1000, 1001)), () =>
+            Assert(Loe(Sq(1002, 1000), Sq(1008, 1000)),
+                "LoE: a wall whose end lies on the creatures' row leaves a corner line along its end (PHB p.151: cover, not total cover)"));
+        WithBlocker(new CellBlocker(Column(1005, 999, 1001)), () =>
+        {
+            Assert(!Loe(Sq(1002, 1000), Sq(1008, 1000)),
+                "LoE: a wall reaching a square past the creatures' row on both sides leaves no corner line");
+            Assert(!Loe(Sq(1004, 1000), Sq(1006, 1000)),
+                "LoE: a creature on each side right at a three-square wall has no clear corner line");
+            Assert(Loe(Sq(1004, 1000), Sq(1004, 1001)) && Loe(Sq(1004, 1000), Sq(1005, 1002)),
+                "LoE: neighbours on the same side, and a creature past the wall's end, are reached");
+            Assert(Loe(Sq(1000, 1000, 0, 2), Sq(1006, 1002)),
+                "LoE: a Large creature picks any of its squares' corners (PHB p.151)");
+        });
+        // A line along the border of two blocking squares is blocked; along one blocking square's edge it is not.
+        var block = new List<Vector2Int>();
+        for (int x = 1001; x <= 1002; x++)
+            for (int y = 999; y <= 1002; y++)
+                block.Add(new Vector2Int(x, y));
+        WithBlocker(new CellBlocker(block.ToArray()), () =>
+            Assert(!Loe(Sq(1000, 1000), Sq(1003, 1000)),
+                "LoE: a line along the border between two blocking squares is blocked"));
+        block.RemoveAll(c => c.y == 999);
+        WithBlocker(new CellBlocker(block.ToArray()), () =>
+            Assert(Loe(Sq(1000, 1000), Sq(1003, 1000)),
+                "LoE: a line along one blocking square's edge is clear (touching an edge does not count)"));
+    }
+
+    private static void TestLineOfEffectDiagonalWallAndPinch()
+    {
+        // A wall laid on a diagonal: every line from one side to the other passes a square or a point where two meet.
+        WithBlocker(new CellBlocker(new Vector2Int(1000, 1000), new Vector2Int(1001, 1001), new Vector2Int(1002, 1002), new Vector2Int(1003, 1003),
+                new Vector2Int(999, 999), new Vector2Int(1004, 1004)),
+            () =>
+            {
+                Assert(!Loe(Sq(1000, 1003), Sq(1003, 1000)),
+                    "LoE: a diagonal wall blocks as a straight one does (the line through the point where two of its squares meet is blocked)");
+                Assert(Loe(Sq(1000, 1003), Sq(1000, 1002)), "LoE: two creatures on the same side of a diagonal wall");
+            });
+        // Two blocking squares meeting at the corner the two creatures share.
+        WithBlocker(new CellBlocker(new Vector2Int(1001, 1000), new Vector2Int(1000, 1001)), () =>
+        {
+            Assert(!Loe(Sq(1000, 1000), Sq(1001, 1001)) && !Loe(Sq(1001, 1001), Sq(1000, 1000)),
+                "LoE: no line slips between two blocking squares that meet at the corner two diagonal neighbours share");
+            Assert(Loe(Sq(1000, 1000), Sq(999, 999)), "LoE: the same creature reaches its open diagonal");
+        });
+    }
+
+    private static void TestLineOfEffectAloftUsesMiddles()
+    {
+        // Floor-to-ceiling stub (no top): a wall ending on the creatures' row leaves a ground corner line, not a middle line.
+        WithBlocker(new CellBlocker(Column(1005, 1000, 1001)), () =>
+        {
+            Assert(Loe(Sq(1002, 1000), Sq(1008, 1000)), "LoE aloft: (control) both on the ground, a corner line past the wall's end");
+            Assert(!Loe(Sq(1002, 1000), Sq(1008, 1000, 30)) && !Loe(Sq(1002, 1000, 15), Sq(1008, 1000)),
+                "LoE aloft: either creature aloft, the one line between the middles crosses the wall (R10)");
+            Assert(Loe(Sq(1002, 1002, 30), Sq(1008, 1002, 30)), "LoE aloft: a middle line past the wall's end is clear");
+        });
+    }
+
+    private static void TestLineOfEffectSphere()
+    {
+        WithBlocker(new SphereBlocker(new Vector2Int(1020, 1000)), () =>
+        {
+            Assert(!Loe(Sq(1020, 1000), Sq(1025, 1000)) && !Loe(Sq(1025, 1000), Sq(1020, 1000)),
+                "LoE sphere: nothing passes the sphere's boundary, either way (PHB p.258)");
+            Assert(Loe(Sq(1020, 1000), Sq(1025, 1000), spheres: false),
+                "LoE sphere: a caller that tests the boundary itself (AttackLegality's Sphere check) leaves it out");
+            Assert(Loe(Sq(1019, 1000), Sq(1021, 1001)), "LoE sphere: two creatures inside the same sphere");
+            Assert(!Loe(Sq(1017, 1000), Sq(1023, 1000)), "LoE sphere: the sphere's squares block a line between two creatures outside it");
+            Assert(Loe(Sq(1017, 1000), Sq(1017, 1005)), "LoE sphere: a line that misses the sphere");
+        });
+    }
+
+    private static void TestLineOfEffectCacheFollowsBlockers()
+    {
+        var wall = new CellBlocker(new Vector2Int(1050, 1050));
+        WithBlocker(wall, () =>
+        {
+            bool before = Loe(Sq(1048, 1050), Sq(1052, 1050));
+            foreach (Vector2Int c in Column(1050, 1040, 1060))
+                wall.Cells.Add(c);
+            bool stale = Loe(Sq(1048, 1050), Sq(1052, 1050));
+            LineOfEffectService.NotifyBlockersChanged();
+            bool after = Loe(Sq(1048, 1050), Sq(1052, 1050));
+            Assert(before && !after, "LoE cache: a blocker change drops the cached answers (LineOfEffectService.Version)", $"before={before} stale={stale} after={after}");
+        });
+    }
+
+    private static void TestLineOfEffectGatesAttack()
+    {
+        var a = Create("AL_LoeA", new Vector2Int(5, 3), CharacterTeam.Player);
+        var b = Create("AL_LoeB", new Vector2Int(5, 8), CharacterTeam.Enemy);
+        var wall = new CellBlocker();
+        for (int x = -5; x <= 15; x++)
+            wall.Cells.Add(new Vector2Int(x, 5));
+        Assert(AttackLegality.Check(a, b, DirectAttackKind.Spell, null, AttackLegalityChecks.LineOfEffect).Ok,
+            "LoE gate: no wall, the spell target is legal");
+        WithBlocker(wall, () =>
+        {
+            Legality spell = AttackLegality.Check(a, b, DirectAttackKind.Spell, null, AttackLegalityChecks.All);
+            Assert(!spell.Ok && spell.Bar == LegalityBar.Terrain, "LoE gate: a target with total cover is refused with the Terrain bar (PHB p.151, p.176)", spell.Reason);
+            Equip(a, ItemDatabase.CloneItem(ItemID.WeaponLongbow));
+            Legality guard = AiAttackGuard.CheckTarget(a, b, null);
+            Assert(!guard.Ok && guard.Bar == LegalityBar.Terrain, "LoE gate: the AI attack guard refuses the shot with the Terrain bar", guard.Reason);
+        });
+        Assert(AiAttackGuard.CheckTarget(a, b, null).Bar != LegalityBar.Terrain, "LoE gate: the wall gone, no terrain bar");
     }
 
     // ── The AI attack guard (batch 13 step 5, D1) ───────────────────────

@@ -36,3 +36,13 @@ public interface ILineOfEffectBlocker
     /// </summary>
     System.Collections.Generic.HashSet<Vector2Int> GetBlockerCells();
 }
+
+/// <summary>
+/// Marks an <see cref="ILineOfEffectBlocker"/> that a gaze passes: a Wall of Force (PHB p.299: gaze attacks can operate
+/// through it, and the wall is invisible). The creature-to-creature gaze and sight line
+/// (CreatureLineOfEffect.HasGazeLine; combat basics step 9 review) leaves such a blocker out; attacks and spells still
+/// meet it.
+/// </summary>
+public interface IGazeTransparentBlocker
+{
+}

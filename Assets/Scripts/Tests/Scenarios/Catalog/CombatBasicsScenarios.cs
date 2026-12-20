@@ -116,6 +116,24 @@ namespace Tests.Scenarios
     /// no Improved Unarmed Strike sunders an armed orc's falchion: an unarmed attack, so it provokes the orc's attack of
     /// opportunity before the sunder (PHB p.139; CMB-279).</item>
     /// </list>
+    /// Step 9 (line of effect between two creatures, R10; GRID-009, GRID-037; CreatureLineOfEffect):
+    /// <list type="bullet">
+    /// <item>rules/cb-wall-of-force-blocks-arrow(-ui): an archer cannot shoot a foe behind a Wall of Force across the field:
+    /// total cover, no line of effect (PHB p.151, p.176, p.298); nothing is spent.</item>
+    /// <item>rules/cb-wall-of-ice-blocks-ray-ai, -ui: a wizard's Ray of Enfeeblement cannot target an orc ringed by a Wall of
+    /// Ice (PHB p.176, p.299). The AI-run wizard never aims at it and rays the orc in the open; the Ui wizard's click on the
+    /// ringed orc is refused and its click on the open one casts.</item>
+    /// <item>rules/cb-flier-over-wall-line-of-effect(-ui): over a 5-ft wall, an archer on the ground shoots a flier 15 ft
+    /// up (the one line between the middles of the spaces passes over the wall's top), but has no line of effect to an orc on
+    /// the ground behind the same wall (R10).</item>
+    /// <item>rules/cb-charge-reach-behind-wall(-ui) (the step's review): a fighter with a longspear charges an orc standing
+    /// just behind a Wall of Ice. The only squares in its reach lie across the wall, and no square from which it could
+    /// attack has line of effect, so the charge is refused before anything is spent (PHB p.154, p.151).</item>
+    /// <item>rules/cb-wall-blocks-arrow-ai-choice(-ui) (the step's review): an AI-run skeleton archer, with one foe ringed by
+    /// a Wall of Force and one in the open, shoots only the one in the open (the owner rule of 2026-10-29: no AI attacker
+    /// declares an attack it cannot make); the Ui archer's click on the ringed foe is refused, its click on the other one
+    /// shoots.</item>
+    /// </list>
     /// </summary>
     public static class CombatBasicsScenarios
     {
@@ -192,6 +210,16 @@ namespace Tests.Scenarios
             yield return S("cb-held-charge-aoo-cast-ui", () => HeldChargeAoOCast(ui: true));
             yield return S("cb-unarmed-sunder-provokes", () => UnarmedSunderProvokes(ui: false));
             yield return S("cb-unarmed-sunder-provokes-ui", () => UnarmedSunderProvokes(ui: true));
+            yield return S("cb-wall-of-force-blocks-arrow", () => WallOfForceBlocksArrow(ui: false));
+            yield return S("cb-wall-of-force-blocks-arrow-ui", () => WallOfForceBlocksArrow(ui: true));
+            yield return S("cb-wall-of-ice-blocks-ray-ai", () => WallOfIceBlocksRay(ui: false));
+            yield return S("cb-wall-of-ice-blocks-ray-ui", () => WallOfIceBlocksRay(ui: true));
+            yield return S("cb-flier-over-wall-line-of-effect", () => FlierOverWallLineOfEffect(ui: false));
+            yield return S("cb-flier-over-wall-line-of-effect-ui", () => FlierOverWallLineOfEffect(ui: true));
+            yield return S("cb-charge-reach-behind-wall", () => ChargeReachBehindWall(ui: false));
+            yield return S("cb-charge-reach-behind-wall-ui", () => ChargeReachBehindWall(ui: true));
+            yield return S("cb-wall-blocks-arrow-ai-choice", () => WallBlocksArrowChoice(ui: false));
+            yield return S("cb-wall-blocks-arrow-ai-choice-ui", () => WallBlocksArrowChoice(ui: true));
         }
 
         private static ScenarioDef S(string name, Func<ScenarioDef> build) => ScenarioCatalog.Safe("CombatBasicsScenarios rules/" + name, build);
@@ -1934,6 +1962,17 @@ namespace Tests.Scenarios
             sc.SyncPreparedSpellsFromSlots();
         }
 
+        /// <summary>Empties every prepared slot of <paramref name="c"/>, then prepares <paramref name="spellId"/> alone (the AI then has one spell to weigh).</summary>
+        private static void PrepareOnly(CharacterController c, int level, string spellId)
+        {
+            SpellcastingComponent sc = c.Spellcasting;
+            if (sc != null && sc.SpellSlots != null)
+                foreach (SpellSlot slot in sc.SpellSlots)
+                    if (slot != null)
+                        slot.PreparedSpell = null;
+            Prepare(c, level, spellId);
+        }
+
         /// <summary>Gives <paramref name="c"/> the effect of <paramref name="spellId"/> as if cast on it (5 rounds).</summary>
         private static void GiveSpellEffect(CharacterController c, string spellId)
         {
@@ -2726,6 +2765,389 @@ namespace Tests.Scenarios
             inv.LeftHandSlot = null;
             inv.HandsSlot = null;
             inv.RecalculateStats();
+        }
+        // -- Step 9: line of effect between two creatures (R10; GRID-009, GRID-037) --
+
+        /// <summary>Raises a Wall of Force (PHB p.298) on <paramref name="cells"/>, <paramref name="heightFeet"/> tall (0: to the ceiling); in force once its Start has run.</summary>
+        private static void RaiseWallOfForce(IEnumerable<Vector2Int> cells, int heightFeet)
+        {
+            var set = new HashSet<Vector2Int>(cells);
+            Vector2Int first = set.First();
+            var go = new GameObject("WallOfForce_LoE_Test");
+            go.transform.position = SquareGridUtils.GridToWorld(first);
+            WallOfForceAreaEffect wall = go.AddComponent<WallOfForceAreaEffect>();
+            wall.CenterPosition = go.transform.position;
+            wall.CenterCell = first;
+            wall.LengthSquares = Mathf.Max(2, set.Count);
+            wall.RoundsRemaining = 10;
+            wall.CasterLevel = 9;
+            if (heightFeet > 0)
+                wall.Vertical = AreaVolume.Column(0, heightFeet);
+            wall.SetExplicitCells(set);
+        }
+
+        /// <summary>Raises a Wall of Ice (PHB p.299) on <paramref name="cells"/>, floor to ceiling; in force once its Start has run.</summary>
+        private static void RaiseWallOfIce(IEnumerable<Vector2Int> cells)
+        {
+            var set = new HashSet<Vector2Int>(cells);
+            Vector2Int first = set.First();
+            var go = new GameObject("WallOfIce_LoE_Test");
+            go.transform.position = SquareGridUtils.GridToWorld(first);
+            WallOfIceAreaEffect wall = go.AddComponent<WallOfIceAreaEffect>();
+            wall.CenterPosition = go.transform.position;
+            wall.CenterCell = first;
+            wall.LengthSquares = Mathf.Max(2, set.Count);
+            wall.RoundsRemaining = 10;
+            wall.CasterLevel = 9;
+            wall.SetExplicitCells(set);
+        }
+
+        private static IEnumerable<Vector2Int> ColumnCells(int x, int y0, int y1)
+        {
+            for (int y = y0; y <= y1; y++)
+                yield return new Vector2Int(x, y);
+        }
+
+        /// <summary>Notes the weapon attack legality of <paramref name="by"/> on <paramref name="target"/>: "ok" or its bar.</summary>
+        private static void NoteAttackLegality(ScenarioContext ctx, string tag, string by, string target)
+        {
+            Legality l = AttackLegality.CanDirectlyAttack(ctx.Get(by), ctx.Get(target), DirectAttackKind.Weapon);
+            Fact(ctx, tag, l.Ok ? "ok" : l.Bar.ToString());
+            Fact(ctx, tag + ".loe", CreatureLineOfEffect.HasLineOfEffect(ctx.Get(by), ctx.Get(target)));
+        }
+
+        // -- rules/cb-wall-of-force-blocks-arrow, -ui --
+
+        /// <summary>
+        /// An archer cannot shoot through a Wall of Force (PHB p.298: nothing passes; PHB p.151, p.176: total cover, no line of
+        /// effect, no attack; combat basics step 9, R10). A Scripted reserve at (2,2) raises a Wall of Force down column 8,
+        /// y 1-19 (floor to ceiling). AI: a Scripted orc warrior with a longbow and 20 arrows at (4,10) attacks the sturdy idle
+        /// hero at (12,10). Ui: the Ui hero (a fighter 2) with the same longbow at (4,10) presses Attack on an orc at (12,10).
+        /// No shot is made and no arrow spent; the legality bar is Terrain.
+        /// </summary>
+        private static ScenarioDef WallOfForceBlocksArrow(bool ui)
+        {
+            string id = ui ? "rules/cb-wall-of-force-blocks-arrow-ui" : "rules/cb-wall-of-force-blocks-arrow";
+            string shooter = ui ? "hero" : "archer", target = ui ? "orc" : "hero";
+            ScenarioBuilder b = Scenario.Define(id, (ui ? "A Ui fighter" : "A Scripted orc") + " cannot shoot through a Wall of Force: no line of effect (PHB p.151, p.176; R10)")
+                .Tags("rules", "ranged", "line-of-effect", "wall", "combat-basics")
+                .Covers("GRID-009", "combat basics step 9", "R10", "PHB p.151", "PHB p.176", "PHB p.298", "PC_NPC_PARITY")
+                .MaxRounds(1)
+                .Pc("reserve", ActorSource.Stats(() => RulesScenarios.Fighter("Reserve", 2)), 2, 2, Control.Scripted)
+                .Tweak("reserve", Sturdy);
+            if (ui)
+                b = b.Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter("Hero", 2)), 4, 10, Control.Ui)
+                    .Npc("orc", "orc_warrior", 12, 10, Control.Idle)
+                    .Tweak("hero", c => { Sturdy(c); Wield(c, ItemID.WeaponLongbow, ItemID.AmmoArrow, 20); })
+                    .Tweak("orc", Sturdy);
+            else
+                b = b.Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter("Hero", 2)), 12, 10, Control.Idle)
+                    .Npc("archer", "orc_warrior", 4, 10, Control.Scripted)
+                    .Tweak("hero", Ready)
+                    .Tweak("archer", c => { Sturdy(c); Wield(c, ItemID.WeaponLongbow, ItemID.AmmoArrow, 20); });
+            b = b.Initiative("reserve", shooter, target)
+                .Turn("reserve", 1,
+                    Step.Assert("the Wall of Force rises down column 8", ctx => { RaiseWallOfForce(ColumnCells(8, 1, 19), 0); return true; }),
+                    Step.Wait(3),
+                    Step.Assert("the wall stands", ctx => WallOfForceAreaEffect.DoesCellBlockMovement(new Vector2Int(8, 10))),
+                    Step.Pass())
+                .Turn(shooter, 1,
+                    Step.Assert("before the shot", ctx =>
+                    {
+                        NoteAttackLegality(ctx, "legal", shooter, target);
+                        return NoteShooter(ctx, shooter, "before", AmmunitionType.Arrow);
+                    }),
+                    Step.Attack(target),
+                    Step.Assert("after the refused shot", ctx => NoteShooter(ctx, shooter, "after", AmmunitionType.Arrow)));
+            if (ui)
+                b = b.Expect("The hero's turn is a Ui turn", Expect.Controller("hero", "ui"));
+            return b
+                .Expect("No line of effect across the wall: the attack is refused with the Terrain bar (PHB p.151)", Expect.All(
+                    FactIs("legal", "Terrain"), FactIs("legal.loe", false)))
+                .Expect("No shot through the Wall of Force", v =>
+                    v.Attacks(shooter, target, null, 1).Count == 0 ? ExpectResult.Pass("no shot") : ExpectResult.Fail("the archer shot through the wall"))
+                .Expect("Nothing spent: 20 arrows before and after", Expect.All(FactIs("before.ammo", 20), FactIs("after.ammo", 20)))
+                .Build();
+        }
+
+        // -- rules/cb-wall-of-ice-blocks-ray-ai, -ui --
+
+        /// <summary>
+        /// A ray needs line of effect to its target (PHB p.176; R10): a Wall of Ice (PHB p.299) rings an orc warrior at (10,10)
+        /// (the eight squares around it, floor to ceiling); a second orc warrior stands in the open at (10,15). A Scripted
+        /// reserve at (2,2) raises the ring. AI: an AI-run wizard 5 at (5,12) with Ray of Enfeeblement prepared takes its turn:
+        /// it never aims at the ringed orc (the cast core's legality, which the AI's target choice reads) and rays the open
+        /// one. Ui: the Ui wizard casts the ray at the ringed orc (the click is refused, nothing spent), then at the open one.
+        /// </summary>
+        private static ScenarioDef WallOfIceBlocksRay(bool ui)
+        {
+            string id = ui ? "rules/cb-wall-of-ice-blocks-ray-ui" : "rules/cb-wall-of-ice-blocks-ray-ai";
+            var ring = new List<Vector2Int>();
+            for (int dx = -1; dx <= 1; dx++)
+                for (int dy = -1; dy <= 1; dy++)
+                    if (dx != 0 || dy != 0)
+                        ring.Add(new Vector2Int(10 + dx, 10 + dy));
+            ScenarioBuilder b = Scenario.Define(id, (ui ? "A Ui wizard's" : "An AI-run wizard's") + " ray cannot target an orc ringed by a Wall of Ice: no line of effect (PHB p.176; R10)")
+                .Tags("rules", "touch", "cast-pipeline", "line-of-effect", "wall", "combat-basics")
+                .Covers("GRID-009", "combat basics step 9", "R10", "PHB p.176", "PHB p.299", "PHB p.269", "PC_NPC_PARITY")
+                .MaxRounds(1)
+                .Pc("reserve", ActorSource.Stats(() => RulesScenarios.Fighter("Reserve", 2)), 2, 2, Control.Scripted)
+                .Pc("wizard", ActorSource.Stats(() => Wizard("Ray Wizard", 5)), 5, 12, ui ? Control.Ui : Control.Ai)
+                .Npc("walled", "orc_warrior", 10, 10, Control.Idle)
+                .Npc("open", "orc_warrior", 10, 15, Control.Idle)
+                .Tweak("reserve", Sturdy)
+                .Tweak("wizard", c => { Sturdy(c); PrepareOnly(c, 1, SpellNames.RAY_OF_ENFEEBLEMENT); })
+                .Tweak("walled", Sturdy)
+                .Tweak("open", Sturdy)
+                .Initiative("reserve", "wizard", "walled", "open")
+                .Turn("reserve", 1,
+                    Step.Assert("the Wall of Ice rings the orc", ctx => { RaiseWallOfIce(ring); return true; }),
+                    Step.Wait(3),
+                    Step.Assert("the ring stands; the cast legality of the ray at each orc", ctx =>
+                    {
+                        CharacterController w = ctx.Get("wizard");
+                        SpellData ray = SpellDatabase.GetSpell(SpellNames.RAY_OF_ENFEEBLEMENT);
+                        CastOutcome walled = ctx.Gm.CheckLegalityForAI(w, ctx.Get("walled"), ray);
+                        CastOutcome open = ctx.Gm.CheckLegalityForAI(w, ctx.Get("open"), ray);
+                        Fact(ctx, "walled.legal", walled.Kind == CastOutcomeKind.Refused ? walled.Reason : "ok");
+                        Fact(ctx, "open.legal", open.Kind == CastOutcomeKind.Refused ? open.Reason : "ok");
+                        return WallOfIceAreaEffect.DoesCellBlockMovement(new Vector2Int(11, 10));
+                    }),
+                    Step.Pass());
+            if (ui)
+                b = b.Turn("wizard", 1,
+                        Step.Cast(SpellNames.RAY_OF_ENFEEBLEMENT, "walled"),
+                        Step.Cast(SpellNames.RAY_OF_ENFEEBLEMENT, "open"))
+                    .Expect("The wizard's turn is a Ui turn", Expect.Controller("wizard", "ui"));
+            else
+                b = b.Expect("The wizard's turn is an AI turn", Expect.Controller("wizard", "ai"));
+            return b
+                .Expect("The ray at the ringed orc is refused for no line of effect; the open orc is a legal target", Expect.All(
+                    FactIs("walled.legal", "no-line-of-effect"), FactIs("open.legal", "ok")))
+                .Expect("No spell or attack lands on the ringed orc", Expect.All(
+                    Expect.None("cast", e => e.Str("by") == "wizard" && e.Str("target") == "walled"),
+                    Expect.None("attack", e => e.Str("attacker") == "wizard" && e.Str("target") == "walled")))
+                .Expect("The ray goes to the orc in the open", Expect.Count("cast", e => e.Str("by") == "wizard" && e.Str("target") == "open" && e.Str("spell") == SpellNames.RAY_OF_ENFEEBLEMENT, 1, 1))
+                .Build();
+        }
+
+        // -- rules/cb-flier-over-wall-line-of-effect, -ui --
+
+        /// <summary>
+        /// A creature aloft is judged on one line between the middles of the two spaces, and a wall counts only at the line's
+        /// height (R10). A Scripted reserve at (2,2) raises a Wall of Force 5 ft tall down column 8, y 1-19. A flying orc
+        /// warrior (fly 60 ft, good) hovers 15 ft up at (12,10); an orc warrior stands on the ground at (12,13), behind the
+        /// same wall. AI: a Scripted orc archer at (4,10) shoots the flier, the target the idle hero aloft. Ui: the Ui hero
+        /// archer at (4,10) shoots the flying orc. The line from the archer's middle (2.5 ft) to the flier's (17.5 ft) passes
+        /// over the wall at about 9 ft, so the shot is made; the orc on the ground behind the wall has no line of effect (the
+        /// ground lines run at the two creatures' middle heights, 2.5 ft, below the wall's 5-ft top: a wall more than half a
+        /// creature's height, not the low obstacle of PHB p.151; step 9 review).
+        /// </summary>
+        private static ScenarioDef FlierOverWallLineOfEffect(bool ui)
+        {
+            string id = ui ? "rules/cb-flier-over-wall-line-of-effect-ui" : "rules/cb-flier-over-wall-line-of-effect";
+            string shooter = ui ? "hero" : "archer", flier = ui ? "orc" : "hero", ground = ui ? "grunt" : "squire";
+            Action<CharacterController> fly = c => { Sturdy(c); c.Stats.FlySpeedFeet = 60; c.Stats.FlyManeuverability = FlyManeuverability.Good; };
+            ScenarioBuilder b = Scenario.Define(id, (ui ? "A Ui fighter" : "A Scripted orc") + " shoots a flier over a low wall, not a creature on the ground behind it (R10)")
+                .Tags("rules", "ranged", "line-of-effect", "wall", "flight", "combat-basics")
+                .Covers("GRID-009", "GRID-037", "combat basics step 9", "R10", "PHB p.151", "PHB p.176", "PC_NPC_PARITY")
+                .MaxRounds(1)
+                .Pc("reserve", ActorSource.Stats(() => RulesScenarios.Fighter("Reserve", 2)), 2, 2, Control.Scripted)
+                .Tweak("reserve", Sturdy);
+            if (ui)
+                b = b.Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter("Hero", 2)), 4, 10, Control.Ui)
+                    .Npc("orc", "orc_warrior", 12, 10, Control.Idle)
+                    .Npc("grunt", "orc_warrior", 12, 13, Control.Idle)
+                    .Tweak("hero", c => { Sturdy(c); Wield(c, ItemID.WeaponLongbow, ItemID.AmmoArrow, 20); })
+                    .Tweak("orc", fly)
+                    .Tweak("grunt", Sturdy);
+            else
+                b = b.Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter("Hero", 2)), 12, 10, Control.Idle)
+                    .Pc("squire", ActorSource.Stats(() => RulesScenarios.Fighter("Squire", 2)), 12, 13, Control.Idle)
+                    .Npc("archer", "orc_warrior", 4, 10, Control.Scripted)
+                    .Tweak("hero", c => { Ready(c); fly(c); })
+                    .Tweak("squire", Ready)
+                    .Tweak("archer", c => { Sturdy(c); Wield(c, ItemID.WeaponLongbow, ItemID.AmmoArrow, 20); });
+            b = b.Elevation(flier, 15)
+                .Initiative("reserve", shooter, flier, ground)
+                .Turn("reserve", 1,
+                    Step.Assert("a Wall of Force 5 ft tall rises down column 8", ctx => { RaiseWallOfForce(ColumnCells(8, 1, 19), 5); return true; }),
+                    Step.Wait(3),
+                    Step.Assert("the wall stands", ctx => WallOfForceAreaEffect.DoesCellBlockMovement(new Vector2Int(8, 10))),
+                    Step.Pass())
+                .Turn(shooter, 1,
+                    Step.Assert("line of effect to the flier and to the creature on the ground", ctx =>
+                    {
+                        Fact(ctx, "flier.feet", ctx.Get(flier).ElevationFeet);
+                        NoteAttackLegality(ctx, "flier.legal", shooter, flier);
+                        NoteAttackLegality(ctx, "ground.legal", shooter, ground);
+                        return NoteShooter(ctx, shooter, "before", AmmunitionType.Arrow);
+                    }),
+                    Step.Attack(flier),
+                    Step.Assert("after the shot", ctx => NoteShooter(ctx, shooter, "after", AmmunitionType.Arrow)));
+            if (ui)
+                b = b.Expect("The hero's turn is a Ui turn", Expect.Controller("hero", "ui"));
+            return b
+                .Expect("The flier is 15 ft up", FactIs("flier.feet", 15))
+                .Expect("The middle line passes over the 5-ft wall: line of effect to the flier (R10)", Expect.All(
+                    FactIs("flier.legal", "ok"), FactIs("flier.legal.loe", true)))
+                .Expect("The creature on the ground behind the wall has total cover (PHB p.151)", Expect.All(
+                    FactIs("ground.legal", "Terrain"), FactIs("ground.legal.loe", false)))
+                .Expect("The archer shoots the flier once", v =>
+                    v.Attacks(shooter, flier, false, 1).Count == 1 ? ExpectResult.Pass("one shot") : ExpectResult.Fail(v.Attacks(shooter, flier, false, 1).Count + " shots"))
+                .Expect("One arrow spent", Expect.All(FactIs("before.ammo", 20), FactIs("after.ammo", 19)))
+                .Build();
+        }
+
+        // -- rules/cb-charge-reach-behind-wall, -ui (step 9 review) --
+
+        /// <summary>
+        /// A charge ends in "the closest space from which you can attack the opponent" (PHB p.154), and a square with no line
+        /// of effect to it is no such space (total cover, PHB p.151; R10). A Scripted reserve at (2,2) raises a Wall of Ice
+        /// down column 11, y 1-19, floor to ceiling. A fighter 2 with a longspear (10-ft reach, no adjacent attack) at (4,10)
+        /// charges an orc warrior at (12,10), just behind the wall. The square (10,10) puts the orc in its reach, but across
+        /// the wall; every other square in reach is beyond the wall or off the straight line. AI: the fighter is Scripted
+        /// (the NPC turn path). Ui: the Ui fighter presses Charge. The charge is refused before anything is spent: the
+        /// fighter stays at (4,10) and makes no attack.
+        /// </summary>
+        private static ScenarioDef ChargeReachBehindWall(bool ui)
+        {
+            string id = ui ? "rules/cb-charge-reach-behind-wall-ui" : "rules/cb-charge-reach-behind-wall";
+            ScenarioBuilder b = Scenario.Define(id, (ui ? "A Ui" : "A Scripted") + " reach charger cannot charge a foe behind a Wall of Ice: no end square with line of effect (PHB p.154, p.151; R10)")
+                .Tags("rules", "charge", "line-of-effect", "wall", "combat-basics")
+                .Covers("GRID-009", "combat basics step 9", "R10", "PHB p.154", "PHB p.151", "PHB p.299", "PC_NPC_PARITY")
+                .MaxRounds(1)
+                .Pc("reserve", ActorSource.Stats(() => RulesScenarios.Fighter("Reserve", 2)), 2, 2, Control.Scripted)
+                .Pc("fighter", ActorSource.Stats(() => RulesScenarios.Fighter("Spear Fighter", 2)), 4, 10, ui ? Control.Ui : Control.Scripted)
+                .Npc("orc", "orc_warrior", 12, 10, Control.Idle)
+                .Tweak("reserve", Sturdy)
+                .Tweak("fighter", c => { Ready(c); WieldLongspear(c); })
+                .Tweak("orc", Sturdy)
+                .Initiative("reserve", "fighter", "orc")
+                .Turn("reserve", 1,
+                    Step.Assert("the Wall of Ice rises down column 11", ctx => { RaiseWallOfIce(ColumnCells(11, 1, 19)); return true; }),
+                    Step.Wait(3),
+                    Step.Assert("the wall stands", ctx => WallOfIceAreaEffect.DoesCellBlockMovement(new Vector2Int(11, 10))),
+                    Step.Pass())
+                .Turn("fighter", 1,
+                    Step.Assert("before the charge", ctx =>
+                    {
+                        CharacterController f = ctx.Get("fighter");
+                        CharacterController orc = ctx.Get("orc");
+                        Fact(ctx, "spear.reach", f.GetMinimumDistanceToTargetFrom(new Vector2Int(10, 10), orc, chebyshev: true));
+                        Fact(ctx, "spear.threat", CombatUtils.CanThreatenTargetFromPosition(f, new Vector2Int(10, 10), orc));
+                        return f.GetEquippedMainWeapon() != null && f.GetEquippedMainWeapon().IsReachWeapon;
+                    }),
+                    Step.Charge("orc"),
+                    Step.Assert("after the refused charge", ctx =>
+                    {
+                        Vector2Int at = ctx.Get("fighter").GridPosition;
+                        Fact(ctx, "after.pos", at.x + "," + at.y);
+                        return true;
+                    }));
+            b = b.Expect(ui ? "The fighter's turn is a Ui turn" : "The fighter's turn is a Scripted turn", Expect.Controller("fighter", ui ? "ui" : "scripted"));
+            return b
+                .Expect("The square (10,10) has the orc in reach but no line of effect to it, so it threatens nothing there", Expect.All(
+                    FactIs("spear.reach", 2), FactIs("spear.threat", false)))
+                .Expect("The charge is refused (PHB p.154)", Expect.StepStatus("fighter", 1, "Charge", 0, "refused"))
+                .Expect("Nothing spent: the fighter has not moved", FactIs("after.pos", "4,10"))
+                .Expect("No attack on the orc", v =>
+                    v.Attacks("fighter", "orc", null, 1).Count == 0 ? ExpectResult.Pass("no attack") : ExpectResult.Fail("the fighter attacked through the wall"))
+                .Expect("The checks pass", Expect.AssertsPass())
+                .Build();
+        }
+
+        /// <summary>Puts a longspear (10-ft reach, PHB p.113) in the hands, nothing in the off hand and no other weapon in the pack.</summary>
+        private static void WieldLongspear(CharacterController c)
+        {
+            global::Inventory inv = Inv(c);
+            if (inv == null)
+                return;
+            if (inv.GeneralSlots != null)
+                for (int i = 0; i < inv.GeneralSlots.Length; i++)
+                    if (inv.GeneralSlots[i] != null && (inv.GeneralSlots[i].IsWeapon || inv.GeneralSlots[i].IsAmmunition))
+                        inv.GeneralSlots[i] = null;
+#pragma warning disable CS0618 // the longspear has no ItemID value; the string id is the only key
+            inv.RightHandSlot = ItemDatabase.CloneItem(ItemIDs.LONGSPEAR);
+#pragma warning restore CS0618
+            inv.LeftHandSlot = null;
+            inv.HandsSlot = null;
+            inv.RecalculateStats();
+        }
+
+        // -- rules/cb-wall-blocks-arrow-ai-choice, -ui (step 9 review) --
+
+        /// <summary>
+        /// The AI's own weapon-target choice reads line of effect (AiAttackGuard, the guard-passing picks; the owner rule of
+        /// 2026-10-29). A Scripted reserve at (2,2) raises a Wall of Force (floor to ceiling) on the eight squares round
+        /// (12,10). AI: an AI-run skeleton archer at (4,10) (the reserve an orc on its side); a sturdy idle fighter is ringed
+        /// at (12,10) and a second stands in the open at (12,18). It never shoots the ringed one and shoots the open one. Ui:
+        /// the Ui fighter with a longbow and 20 arrows at (4,10) presses Attack on the ringed orc (the click chooses nothing:
+        /// the highlight leaves it out), then on the orc in the open.
+        /// </summary>
+        private static ScenarioDef WallBlocksArrowChoice(bool ui)
+        {
+            string id = ui ? "rules/cb-wall-blocks-arrow-ai-choice-ui" : "rules/cb-wall-blocks-arrow-ai-choice";
+            string shooter = ui ? "hero" : "archer";
+            var ring = new List<Vector2Int>();
+            for (int dx = -1; dx <= 1; dx++)
+                for (int dy = -1; dy <= 1; dy++)
+                    if (dx != 0 || dy != 0)
+                        ring.Add(new Vector2Int(12 + dx, 10 + dy));
+            ScenarioBuilder b = Scenario.Define(id, (ui ? "A Ui archer" : "An AI-run archer") + " shoots the foe in the open, never the one ringed by a Wall of Force (PHB p.151; R10)")
+                .Tags("rules", "ranged", "line-of-effect", "wall", "combat-basics")
+                .Covers("GRID-009", "combat basics step 9", "R10", "PHB p.151", "PHB p.298", "owner 2026-10-29", "PC_NPC_PARITY")
+                .MaxRounds(1);
+            // The reserve stands on the shooter's side, so the AI archer's only foes are the two fighters.
+            b = ui
+                ? b.Pc("reserve", ActorSource.Stats(() => RulesScenarios.Fighter("Reserve", 2)), 2, 2, Control.Scripted)
+                : b.Npc("reserve", "orc_warrior", 2, 2, Control.Scripted);
+            b = b.Tweak("reserve", Sturdy);
+            if (ui)
+                b = b.Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter("Hero", 2)), 4, 10, Control.Ui)
+                    .Npc("walled", "orc_warrior", 12, 10, Control.Idle)
+                    .Npc("open", "orc_warrior", 12, 18, Control.Idle)
+                    .Tweak("hero", c => { Sturdy(c); Wield(c, ItemID.WeaponLongbow, ItemID.AmmoArrow, 20); })
+                    .Tweak("walled", Sturdy)
+                    .Tweak("open", Sturdy);
+            else
+                b = b.Npc("archer", "skeleton_archer", 4, 10, Control.Ai)
+                    .Pc("walled", ActorSource.Stats(() => RulesScenarios.Fighter("Walled", 2)), 12, 10, Control.Idle)
+                    .Pc("open", ActorSource.Stats(() => RulesScenarios.Fighter("Open", 2)), 12, 18, Control.Idle)
+                    .Tweak("archer", Sturdy)
+                    .Tweak("walled", Ready)
+                    .Tweak("open", Ready);
+            b = b.Initiative("reserve", shooter, "walled", "open")
+                .Turn("reserve", 1,
+                    Step.Assert("the Wall of Force rings (12,10)", ctx => { RaiseWallOfForce(ring, 0); return true; }),
+                    Step.Wait(3),
+                    Step.Assert("the ring stands; the shooter's legality on each foe", ctx =>
+                    {
+                        NoteAttackLegality(ctx, "walled.legal", shooter, "walled");
+                        NoteAttackLegality(ctx, "open.legal", shooter, "open");
+                        return WallOfForceAreaEffect.DoesCellBlockMovement(new Vector2Int(13, 10));
+                    }),
+                    Step.Pass());
+            if (ui)
+                b = b.Turn("hero", 1,
+                        Step.Attack("walled"),
+                        Step.Attack("open"))
+                    .Expect("The hero's turn is a Ui turn", Expect.Controller("hero", "ui"));
+            else
+                b = b.Expect("The archer's turn is an AI turn", Expect.Controller("archer", "ai"));
+            return b
+                .Expect("No line of effect to the ringed foe (Terrain); the foe in the open is a legal target", Expect.All(
+                    FactIs("walled.legal", "Terrain"), FactIs("walled.legal.loe", false), FactIs("open.legal.loe", true)))
+                .Expect("No attack on the ringed foe", v =>
+                    v.Attacks(shooter, "walled", null, 1).Count == 0 ? ExpectResult.Pass("none") : ExpectResult.Fail("an attack through the Wall of Force"))
+                .Expect("The shooter shoots the foe in the open", v =>
+                {
+                    List<TraceEvent> shots = v.Attacks(shooter, "open", false, 1);
+                    return shots.Count >= 1 && shots.All(e => e.Bool("ranged"))
+                        ? ExpectResult.Pass(shots.Count + " shot(s)", shots[0].Seq)
+                        : ExpectResult.Fail(shots.Count + " shot(s) at the open foe");
+                })
+                .Build();
         }
     }
 }

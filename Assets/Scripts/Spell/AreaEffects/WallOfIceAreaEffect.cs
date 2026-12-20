@@ -298,6 +298,7 @@ public class WallOfIceAreaEffect : PersistentAreaEffect, ILineOfEffectBlocker
     {
         _cellHitPoints[cell] = 0;
         _breachedCells.Add(cell);
+        LineOfEffectService.NotifyBlockersChanged(); // a breached section no longer blocks (the cached creature lines go)
 
         Debug.Log($"[WallOfIce] Cell ({cell.x},{cell.y}) BREACHED! Total breached: {_breachedCells.Count}/{(_cellHitPoints.Count)}");
         LogEffect($"  💥 Wall of Ice section at ({cell.x},{cell.y}) is breached!");
@@ -966,6 +967,7 @@ public class WallOfIceAreaEffect : PersistentAreaEffect, ILineOfEffectBlocker
         {
             AffectedCells = new HashSet<Vector2Int>(cells);
             InitializeCellHitPoints();
+            LineOfEffectService.NotifyBlockersChanged();
             RemoveGridHighlight();
             ApplyGridHighlight();
         }

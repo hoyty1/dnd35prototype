@@ -306,7 +306,7 @@ public partial class GameManager
     /// Resilient Sphere and a known failed ward save (AttackLegality.Check; batch 12 step 12). Never rolls.
     /// </summary>
     private static bool IsDirectlyAttackableNoReach(CharacterController attacker, CharacterController target)
-        => AttackLegality.Check(attacker, target, DirectAttackKind.Weapon, null, AttackLegalityChecks.Sphere | AttackLegalityChecks.HoldBar | AttackLegalityChecks.Ward | AttackLegalityChecks.Charm).Ok;
+        => AttackLegality.Check(attacker, target, DirectAttackKind.Weapon, null, AttackLegalityChecks.Sphere | AttackLegalityChecks.HoldBar | AttackLegalityChecks.Ward | AttackLegalityChecks.Charm | AttackLegalityChecks.LineOfEffect).Ok;
 
     /// <summary>The targets of the attack mode of <paramref name="intent"/> (null: the PC UI's, AttackIntent.ForUi).</summary>
     private List<CharacterController> GetValidTargetsForCurrentWeapon(CharacterController attacker, AttackIntent intent = null)
@@ -1415,7 +1415,7 @@ public partial class GameManager
             // As highlighted (CMB-131); a natural step beside the weapon, its own natural-reach targets (combat basics step 6).
             CharacterController retarget = _retargetStepTargets != null ? GetRetargetStepTargetInCell(cell) : GetAttackTargetInCell(pc, cell);
             Legality retargetLegality = retarget != null
-                ? AttackLegality.Check(pc, retarget, DirectAttackKind.Weapon, null, AttackLegalityChecks.Sphere | AttackLegalityChecks.HoldBar | AttackLegalityChecks.Ward | AttackLegalityChecks.Charm)
+                ? AttackLegality.Check(pc, retarget, DirectAttackKind.Weapon, null, AttackLegalityChecks.Sphere | AttackLegalityChecks.HoldBar | AttackLegalityChecks.Ward | AttackLegalityChecks.Charm | AttackLegalityChecks.LineOfEffect)
                 : Legality.Allowed();
             if (!retargetLegality.Ok)
             {
@@ -1493,7 +1493,7 @@ public partial class GameManager
         {
             // A creature holding with one body part attacks only other opponents (MM p.310, CMB-149), nothing passes a
             // Resilient Sphere (CMB-092), and a known failed ward save bars the target (D6): the shared gate.
-            Legality clickLegality = AttackLegality.Check(pc, clicked, DirectAttackKind.Weapon, null, AttackLegalityChecks.Sphere | AttackLegalityChecks.HoldBar | AttackLegalityChecks.Ward | AttackLegalityChecks.Charm);
+            Legality clickLegality = AttackLegality.Check(pc, clicked, DirectAttackKind.Weapon, null, AttackLegalityChecks.Sphere | AttackLegalityChecks.HoldBar | AttackLegalityChecks.Ward | AttackLegalityChecks.Charm | AttackLegalityChecks.LineOfEffect);
             if (!clickLegality.Ok)
             {
                 CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", clickLegality.Reason));
@@ -1535,7 +1535,7 @@ public partial class GameManager
         // RAW reading 2026-10-14, CMB-163); the selection stays open for another target.
         // The same gate also refuses a target across a Resilient Sphere (CMB-092) or behind a ward this attacker failed
         // to overcome (D6), before any cost.
-        Legality offHandLegality = AttackLegality.Check(attacker, clicked, DirectAttackKind.Weapon, null, AttackLegalityChecks.Sphere | AttackLegalityChecks.HoldBar | AttackLegalityChecks.Ward | AttackLegalityChecks.Charm);
+        Legality offHandLegality = AttackLegality.Check(attacker, clicked, DirectAttackKind.Weapon, null, AttackLegalityChecks.Sphere | AttackLegalityChecks.HoldBar | AttackLegalityChecks.Ward | AttackLegalityChecks.Charm | AttackLegalityChecks.LineOfEffect);
         if (!offHandLegality.Ok)
         {
             CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", offHandLegality.Reason));
@@ -1674,7 +1674,7 @@ public partial class GameManager
             // attacked (D6): not a target (read only; an unrolled ward stays a target and the click rolls its save).
             if (IsDirectAttackManeuverForGate(type)
                 && !AttackLegality.Check(attacker, occupant, DirectAttackKind.Maneuver, AttackIntent.ForManeuver(type),
-                    AttackLegalityChecks.Sphere | AttackLegalityChecks.Ward | AttackLegalityChecks.Charm).Ok)
+                    AttackLegalityChecks.Sphere | AttackLegalityChecks.Ward | AttackLegalityChecks.Charm | AttackLegalityChecks.LineOfEffect).Ok)
                 continue;
 
             if (type == SpecialAttackType.Disarm)
@@ -2406,7 +2406,7 @@ public partial class GameManager
             if (currentTarget != null && currentTarget.Stats != null && !currentTarget.Stats.IsDead)
             {
                 Legality sequenceLegality = AttackLegality.Check(attacker, currentTarget, DirectAttackKind.Weapon, null,
-                    AttackLegalityChecks.Sphere | AttackLegalityChecks.HoldBar | AttackLegalityChecks.Ward | AttackLegalityChecks.Charm);
+                    AttackLegalityChecks.Sphere | AttackLegalityChecks.HoldBar | AttackLegalityChecks.Ward | AttackLegalityChecks.Charm | AttackLegalityChecks.LineOfEffect);
                 CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", !sequenceLegality.Ok
                     ? sequenceLegality.Reason
                     : $"{currentTarget.Stats.CharacterName} is no longer in {modeLabel} reach."));

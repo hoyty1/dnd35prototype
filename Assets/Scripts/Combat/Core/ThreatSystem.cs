@@ -269,8 +269,10 @@ public static class ThreatSystem
             if (character.Stats == null || character.Stats.IsDead) continue;
             if (character.Team == mover.Team) continue; // Same team
 
-            // Threat at the mover's height (batch 16 step 4, DR10).
-            if (GetThreatenedSquaresAgainst(character, mover, log: true).Contains(square))
+            // Threat at the mover's height (batch 16 step 4, DR10), with line of effect to the mover there: a creature
+            // threatens only squares it can attack into, and total cover rules that out (PHB p.137, p.151; combat basics
+            // step 9 review), as GetThreateningEnemies reads it.
+            if (GetThreatenedSquaresAgainst(character, mover, log: true).Contains(square) && HasLineOfEffectAt(character, mover, square))
                 return true;
         }
         return false;
@@ -308,6 +310,10 @@ public static class ThreatSystem
             {
                 // Resilient Sphere blocks threat across the barrier
                 if (ResilientSphereAreaEffect.DoesSphereBlockInteraction(character, mover))
+                    continue;
+                // No attack on a creature with total cover (PHB p.151; combat basics step 9, R10): the mover where it
+                // stands when the square is in its space, else with its space at the square (an AI weighs one).
+                if (!HasLineOfEffectAt(character, mover, square))
                     continue;
 
                 threateners.Add(character);
@@ -498,7 +504,8 @@ public static class ThreatSystem
     /// pathfinder routes around (MovementService.FindPath with avoidThreats) and the hover path preview
     /// colours. It only steers path choice and display; which AoOs a path really provokes comes from
     /// <see cref="AnalyzePathForAoOs"/>. One builder for both, so the preview shows the path a click takes
-    /// (GRID-001).
+    /// (GRID-001). A square the enemy has no line of effect into, for the mover there, is left out, as
+    /// <see cref="AnalyzePathForAoOs"/> leaves it out (combat basics step 9 review).
     /// </summary>
     public static HashSet<Vector2Int> GetSquaresThreatenedByEnemies(CharacterController mover, IList<CharacterController> allCharacters)
     {
@@ -513,7 +520,17 @@ public static class ThreatSystem
             if (character.Stats.IsDead) continue;
             if (character.Team == mover.Team) continue;
 
-            threatened.UnionWith(GetThreatenedSquaresAgainst(character, mover, log: true));
+            HashSet<Vector2Int> squares = GetThreatenedSquaresAgainst(character, mover, log: true);
+            if (!LineOfEffectService.HasBlockers)
+            {
+                threatened.UnionWith(squares);
+                continue;
+            }
+            // A square the enemy has no line of effect into, for the mover standing there, provokes nothing
+            // (AnalyzePathForAoOs; PHB p.151; combat basics step 9 review), so it is not marked either (GRID-001).
+            foreach (Vector2Int square in squares)
+                if (!threatened.Contains(square) && CreatureLineOfEffect.HasLineOfEffectTo(character, mover, square, mover.ElevationFeet))
+                    threatened.Add(square);
         }
 
         return threatened;
@@ -670,6 +687,9 @@ public static class ThreatSystem
                 // Resilient Sphere blocks AoOs across the barrier
                 if (ResilientSphereAreaEffect.DoesSphereBlockInteraction(enemy, mover))
                     continue;
+                // No attack of opportunity on a mover with total cover where it leaves (PHB p.151; combat basics step 9, R10).
+                if (!CreatureLineOfEffect.HasLineOfEffectTo(enemy, mover, previousBaseSquare, previousElevationFeet))
+                    continue;
 
                 // One opportunity per enemy per round (PHB p.138; earlier moves this round were
                 // filtered out above), and only if the enemy still has an AoO left this round
@@ -726,6 +746,7 @@ public static class ThreatSystem
             if (CharmRules.RefusesToHarm(enemy, mover)) continue; // no AoO on the charmer (PHB p.209; D14)
             if (enemy.Stats.MaxAttacksOfOpportunity - enemy.Stats.AttacksOfOpportunityUsed <= 0) continue;
             if (ResilientSphereAreaEffect.DoesSphereBlockInteraction(enemy, mover)) continue;
+            if (!CreatureLineOfEffect.HasLineOfEffect(enemy, mover)) continue; // total cover (PHB p.151; combat basics step 9)
 
             // At the crawler's height (batch 16 step 4, DR10).
             HashSet<Vector2Int> threatened = GetThreatenedSquaresAgainst(enemy, mover, log: true);
@@ -877,11 +898,28 @@ public static class ThreatSystem
         return target;
     }
 
-    /// <summary>True when <paramref name="threatener"/> threatens a square of <paramref name="actor"/>'s space at its height, with no Resilient Sphere between them.</summary>
+    /// <summary>
+    /// Line of effect from <paramref name="threatener"/> to <paramref name="mover"/> (combat basics step 9, R10): where the
+    /// mover stands when <paramref name="square"/> is in its space, else with its space at that square and its height.
+    /// </summary>
+    private static bool HasLineOfEffectAt(CharacterController threatener, CharacterController mover, Vector2Int square)
+    {
+        if (!LineOfEffectService.HasBlockers)
+            return true;
+        List<Vector2Int> footprint = mover.GetOccupiedSquares();
+        bool inSpace = footprint != null && footprint.Count > 0 ? footprint.Contains(square) : square == mover.GridPosition;
+        return inSpace
+            ? CreatureLineOfEffect.HasLineOfEffect(threatener, mover)
+            : CreatureLineOfEffect.HasLineOfEffectTo(threatener, mover, square, mover.ElevationFeet);
+    }
+
+    /// <summary>True when <paramref name="threatener"/> threatens a square of <paramref name="actor"/>'s space at its height, with no Resilient Sphere between them and line of effect to it.</summary>
     private static bool ThreatensFootprint(CharacterController threatener, CharacterController actor)
     {
         if (threatener == null || actor == null || ResilientSphereAreaEffect.DoesSphereBlockInteraction(threatener, actor))
             return false;
+        if (!CreatureLineOfEffect.HasLineOfEffect(threatener, actor))
+            return false; // total cover (PHB p.151; combat basics step 9, R10)
         HashSet<Vector2Int> threatened = GetThreatenedSquaresAgainst(threatener, actor, log: false);
         if (threatened.Count == 0)
             return false;
@@ -913,6 +951,14 @@ public static class ThreatSystem
         if (ResilientSphereAreaEffect.DoesSphereBlockInteraction(threatener, target))
         {
             Debug.Log($"[ThreatSystem] {threatener.Stats.CharacterName} cannot make AoO against {target.Stats.CharacterName}: Resilient Sphere blocks interaction across barrier.");
+            return null;
+        }
+
+        // No attack on a target with total cover (PHB p.151): no line of effect (combat basics step 9, R10). Before UseAoO,
+        // so no AoO is spent.
+        if (!CreatureLineOfEffect.HasLineOfEffect(threatener, target))
+        {
+            Debug.Log($"[ThreatSystem] {threatener.Stats.CharacterName} cannot make AoO against {target.Stats.CharacterName}: no line of effect.");
             return null;
         }
 

@@ -264,7 +264,8 @@ public static class AuraEffectRules
 /// eyes are shut), the looker is in the fight, within the gaze's range of the gazer's space (the 3D creature distance),
 /// can see (not blinded, DMG p.300; not a creature immune to gaze attacks, the grimlock MM p.140, the destrachan MM p.49
 /// and the blind oozes MM p.313), perceives the gazer (<see cref="CharacterController.CanVisuallyPerceive"/>: not invisible to it, not hidden
-/// by fog or darkness) and has line of effect between their spaces (<see cref="AoESystem.HasLineOfEffectToSpace"/>);</item>
+/// by fog or darkness) and has line of effect between their spaces (<see cref="CreatureLineOfEffect.HasGazeLine"/>, at the two
+/// creatures' heights: combat basics step 9, R10, GRID-037; a gaze operates through a Wall of Force, PHB p.299);</item>
 /// <item>immune (<see cref="Immunity"/>): its own kind (the same base creature id, MM p.310, DR5), then the immunities
 /// every aura and gaze share (<see cref="AuraEffectRules.Immunity"/>: the Hit Dice cap, no Constitution score against a
 /// Fortitude save, MM p.312, the mind-affecting immunity, the death, stun and paralysis immunities of the type traits and
@@ -281,8 +282,9 @@ public static class AuraEffectRules
 /// the time and give every gazer concealment against the creature's attacks (<see cref="StanceMissChance"/>, 20%); shut
 /// eyes make no save and treat the creature as blinded (<see cref="SetStance"/>, total concealment, 50%); and the
 /// active gaze (<see cref="ActiveGaze"/>, a standard action that does not provoke, DR5), a second save in the round
-/// that the target may avoid the same ways. Line of effect is tested on the grid's flat squares (a flier above a low wall is
-/// still behind it; the walls' heights are not read here: GRID-037).
+/// that the target may avoid the same ways. Line of effect is the creature-to-creature gaze line (CreatureLineOfEffect.HasGazeLine,
+/// combat basics step 9): a flier whose line passes over a low wall's top meets the gaze (GRID-037), and a Wall of Force,
+/// invisible, lets the gaze through (PHB p.299); a Wall of Ice or a Resilient Sphere blocks it.
 /// </summary>
 public static class GazeRules
 {
@@ -371,8 +373,7 @@ public static class GazeRules
             return Look.No("blinded: safe from gaze attacks (MM p.310)");
         if (!looker.CanVisuallyPerceive(gazer))
             return Look.No("cannot see the gazer");
-        if (!AoESystem.HasLineOfEffectToSpace(gazer.GridPosition, Mathf.Max(1, gazer.GetCurrentSpaceSquares()),
-                looker.GridPosition, Mathf.Max(1, looker.GetCurrentSpaceSquares())))
+        if (!CreatureLineOfEffect.HasGazeLine(gazer, looker))
             return Look.No("no line of effect");
 
         return Look.Yes("looking (" + distance + " sq, line of effect)");
@@ -407,8 +408,7 @@ public static class GazeRules
             return Look.No("blinded (DMG p.300)");
         if (!viewer.CanVisuallyPerceive(bearer))
             return Look.No("cannot see the creature");
-        if (!AoESystem.HasLineOfEffectToSpace(bearer.GridPosition, Mathf.Max(1, bearer.GetCurrentSpaceSquares()),
-                viewer.GridPosition, Mathf.Max(1, viewer.GetCurrentSpaceSquares())))
+        if (!CreatureLineOfEffect.HasGazeLine(bearer, viewer))
             return Look.No("no line of effect");
         return Look.Yes("sees it (" + distance + " sq, line of effect)");
     }
@@ -756,8 +756,7 @@ public static class GazeRules
         int distance = gazer.GetMinimumDistanceToTarget(target, chebyshev: false);
         if (distance > rangeSquares)
             return target.Stats.CharacterName + " is beyond the " + gaze.RangeFeet + " ft. of the " + gaze.Name;
-        if (!AoESystem.HasLineOfEffectToSpace(gazer.GridPosition, Mathf.Max(1, gazer.GetCurrentSpaceSquares()),
-                target.GridPosition, Mathf.Max(1, target.GetCurrentSpaceSquares())))
+        if (!CreatureLineOfEffect.HasGazeLine(gazer, target))
             return "no line of effect to " + target.Stats.CharacterName;
         return null;
     }

@@ -1466,7 +1466,9 @@ public partial class GameManager
             // ground it always holds here (the occupant's square is in range).
             if (CasterLevelRules.DistanceToTarget(caster, cell.Occupant) > range) continue;
 
-            bool validTarget = IsValidTargetForSpell(caster, cell.Occupant, spell);
+            // Line of effect to the creature (PHB p.176), the cast core's own gate (CheckCastDirectAttackLegality; combat
+            // basics step 9, R10): a creature with total cover is not offered.
+            bool validTarget = IsValidTargetForSpell(caster, cell.Occupant, spell) && AttackLegality.HasLineOfEffect(caster, cell.Occupant);
 
             if (validTarget)
             {

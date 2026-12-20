@@ -35,7 +35,7 @@ public static class ActionLegality
             return LegalityBar.Target;
         if (reason == "out-of-range" || reason == "origin-out-of-range")
             return LegalityBar.Range;
-        if (reason == "origin-no-line-of-effect" || reason == "summon-needs-placement" || reason == "area-needs-aim")
+        if (reason == "origin-no-line-of-effect" || reason == "no-line-of-effect" || reason == "summon-needs-placement" || reason == "area-needs-aim")
             return LegalityBar.Terrain;
         if (reason == "grapple" || reason == "silenced")
             return LegalityBar.Condition;

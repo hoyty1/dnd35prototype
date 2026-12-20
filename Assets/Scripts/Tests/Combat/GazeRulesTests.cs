@@ -268,6 +268,20 @@ public static class GazeRulesTests
         public HashSet<Vector2Int> GetBlockerCells() => new HashSet<Vector2Int>();
     }
 
+    /// <summary>Wall squares that block every line through them; with <see cref="IGazeTransparentBlocker"/>, a Wall of Force's stand-in.</summary>
+    private class WallCells : ILineOfEffectBlocker
+    {
+        private readonly HashSet<Vector2Int> _cells;
+        public WallCells(IEnumerable<Vector2Int> cells) { _cells = new HashSet<Vector2Int>(cells); }
+        public bool BlocksLineOfEffect(Vector2Int from, Vector2Int to) => true;
+        public HashSet<Vector2Int> GetBlockerCells() => new HashSet<Vector2Int>(_cells);
+    }
+
+    private sealed class ForceWallCells : WallCells, IGazeTransparentBlocker
+    {
+        public ForceWallCells(IEnumerable<Vector2Int> cells) : base(cells) { }
+    }
+
     private static void TestLookingTest()
     {
         CharacterController bas = Gazer("GZ_Basilisk", new Vector2Int(-60, -60), "basilisk");
@@ -313,6 +327,33 @@ public static class GazeRulesTests
         finally
         {
             LineOfEffectService.Unregister(wall);
+        }
+
+        // A gaze operates through a Wall of Force (PHB p.299), not through a Wall of Ice (combat basics step 9 review): a
+        // wall down the column between the basilisk (-60) and the fighter (-57), three squares long.
+        var column = new[] { new Vector2Int(-59, -61), new Vector2Int(-59, -60), new Vector2Int(-59, -59) };
+        var force = new ForceWallCells(column);
+        LineOfEffectService.Register(force);
+        try
+        {
+            look = GazeRules.LookingTest(near, bas);
+            Assert(look.Looking, "A gaze operates through a Wall of Force (PHB p.299)", look.Reason);
+            Assert(!CreatureLineOfEffect.HasLineOfEffect(bas, near), "The same Wall of Force still blocks line of effect for attacks and spells");
+        }
+        finally
+        {
+            LineOfEffectService.Unregister(force);
+        }
+        var ice = new WallCells(column);
+        LineOfEffectService.Register(ice);
+        try
+        {
+            look = GazeRules.LookingTest(near, bas);
+            Assert(!look.Looking && look.Reason == "no line of effect", "A Wall of Ice blocks the gaze", look.Reason);
+        }
+        finally
+        {
+            LineOfEffectService.Unregister(ice);
         }
 
         bas.Stats.CurrentHP = -1;

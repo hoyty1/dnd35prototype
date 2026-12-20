@@ -147,14 +147,17 @@ namespace DND35.AI.Knowledge
 
         /// <summary>
         /// True when <paramref name="threatener"/> threatens a square of <paramref name="other"/>'s space at <paramref name="other"/>'s
-        /// height (ThreatSystem.GetThreatenedSquaresAgainst, batch 16 step 4; a Resilient Sphere between them blocks it).
+        /// height (ThreatSystem.GetThreatenedSquaresAgainst, batch 16 step 4; a Resilient Sphere between them blocks it, and
+        /// so does a missing line of effect, total cover: CreatureLineOfEffect, combat basics step 9 review, as
+        /// ThreatSystem.GetThreateningEnemies reads it).
         /// </summary>
         public static bool ThreatensSpaceOf(CharacterController threatener, CharacterController other)
         {
             if (threatener == null || other == null || threatener == other || threatener.Stats == null || threatener.Stats.IsDead)
                 return false;
             HashSet<Vector2Int> threatened = ThreatSystem.GetThreatenedSquaresAgainst(threatener, other, log: false);
-            return ThreatensAnySquare(threatened, other) && !ResilientSphereAreaEffect.DoesSphereBlockInteraction(threatener, other);
+            return ThreatensAnySquare(threatened, other) && !ResilientSphereAreaEffect.DoesSphereBlockInteraction(threatener, other)
+                && CreatureLineOfEffect.HasLineOfEffect(threatener, other);
         }
 
         private static bool ThreatensAnySquare(HashSet<Vector2Int> threatened, CharacterController other)

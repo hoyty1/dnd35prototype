@@ -218,8 +218,7 @@ public static class AuraTriggerRules
         int distance = user.GetMinimumDistanceToTarget(target, chebyshev: false);
         if (distance > RangeSquares(mode))
             return name + " is beyond the " + mode.RangeFeet + " ft. of the " + mode.FullName;
-        if (!AoESystem.HasLineOfEffectToSpace(user.GridPosition, Mathf.Max(1, user.GetCurrentSpaceSquares()),
-                target.GridPosition, Mathf.Max(1, target.GetCurrentSpaceSquares())))
+        if (!CreatureLineOfEffect.HasLineOfEffect(user, target))
             return "no line of effect to " + name;
         return null;
     }

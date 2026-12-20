@@ -9,8 +9,9 @@ using System.Collections.Generic;
 /// 1. the direct-attack legality, AttackLegality.CanDirectlyAttack (the Resilient Sphere, PHB p.258; the Improved Grab
 ///    hold bar, MM p.310; reach and range by the intent's mode, AttackLegality.IsInReachOrRange: the reach of the melee
 ///    weapon in hand and a reach weapon's dead zone, PHB p.112, p.137 (a spiked chain also strikes adjacent foes, p.115);
-///    five range increments thrown and ten projectile, PHB p.134, p.139; a known failed ward save, read only). A reach
-///    or range refusal carries <see cref="LegalityBar.Reach"/> or <see cref="LegalityBar.Range"/>;
+///    five range increments thrown and ten projectile, PHB p.134, p.139; line of effect, a target with total cover
+///    refused with <see cref="LegalityBar.Terrain"/>, PHB p.151, combat basics step 9, R10; a known failed ward save, read
+///    only). A reach or range refusal carries <see cref="LegalityBar.Reach"/> or <see cref="LegalityBar.Range"/>;
 /// 1b. a prone attacker shoots or throws only a crossbow or shuriken (PHB p.151; <see cref="CheckProne"/>, combat basics
 ///    step 3, CMB-196): <see cref="LegalityBar.Condition"/>;
 /// 2. ammunition for a projectile weapon (PHB p.113; Inventory.HasAmmo, as CombatFlowService.CheckAmmoAvailable reads it,
@@ -20,7 +21,7 @@ using System.Collections.Generic;
 ///    shot can follow: <see cref="LegalityBar.Ammunition"/>.
 /// Not counted (D1): a ward save still to roll (the answer is allowed with LegalityRisk.WardSaveUnrolled: the save may
 /// succeed), miss chances and concealment, spell range (it never widens a weapon's range, the AI-075 cause), and line of
-/// effect (no weapon attack tests it on either side, GRID-009). The target is read where it truly is (an omniscient
+/// sight (batch 17; GRID-009's other half). The target is read where it truly is (an omniscient
 /// read until batch 17 swaps the knowledge provider). When nothing passes, the creature's profile picks the alternative
 /// (AIProfile.GetOutOfReachAlternatives, AiOutOfReach.Run; design choice C1).
 /// </summary>
@@ -122,6 +123,16 @@ public static class AiAttackGuard
             // The protection barrier's keep-out of a summoned creature is a ward bar (PHB p.266; batch 15 step 17 review).
             if (withoutReach.Bar == LegalityBar.Ward)
                 return withoutReach;
+            // No line of effect: total cover (PHB p.151; combat basics step 9, R10), a terrain bar, but only for a target
+            // within reach or range: one out of reach as well keeps its reach or range bar, as before step 9 (the confused
+            // creature's out-of-reach branch and the AI's out-of-reach alternatives read it; step 9 review).
+            if (withoutReach.Bar == LegalityBar.Terrain)
+            {
+                Legality reachOnly = AttackLegality.Check(attacker, target, DirectAttackKind.Weapon, intent, AttackLegalityChecks.Reach);
+                if (!reachOnly.Ok)
+                    return Legality.Refused(IsMeleeIntent(attacker, intent) ? LegalityBar.Reach : LegalityBar.Range, reachOnly.Reason);
+                return withoutReach;
+            }
             return Legality.Refused(IsWardOrBarrier(attacker, target) ? LegalityBar.Ward : LegalityBar.Other, withoutReach.Reason);
         }
         bool melee = IsMeleeIntent(attacker, intent);

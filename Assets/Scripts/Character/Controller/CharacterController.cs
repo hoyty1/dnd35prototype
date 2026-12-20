@@ -10593,7 +10593,9 @@ public class CharacterController : MonoBehaviour
         if (!ThreatSystem.CanThreatenAnything(this))
             return false;
 
-        return ReachesInMelee(target, weapon);
+        // Line of effect: a creature threatens only what it can attack, and total cover rules that out (PHB p.137, p.151;
+        // combat basics step 9 review, R10), so an aider behind a wall cannot aid another.
+        return ReachesInMelee(target, weapon) && CreatureLineOfEffect.HasLineOfEffect(this, target);
     }
 
     /// <summary>

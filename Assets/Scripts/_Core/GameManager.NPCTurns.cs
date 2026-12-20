@@ -1172,7 +1172,7 @@ public partial class GameManager
         // Nothing passes a Resilient Sphere's boundary (PHB p.258, CMB-092), and a target whose ward this NPC failed to
         // overcome cannot be attacked (D6): the shared gate, read only, before anything that assumes an attack happens.
         Legality attackLegality = AttackLegality.Check(npc, target, DirectAttackKind.Weapon, null,
-            AttackLegalityChecks.Sphere | AttackLegalityChecks.Ward | AttackLegalityChecks.Charm);
+            AttackLegalityChecks.Sphere | AttackLegalityChecks.Ward | AttackLegalityChecks.Charm | AttackLegalityChecks.LineOfEffect);
         if (!attackLegality.Ok)
         {
             CombatUI?.ShowCombatLog(CombatLogHelper.Info("🛡", attackLegality.Reason));
@@ -1515,7 +1515,7 @@ public partial class GameManager
     /// (batch 16 step 10): a cone or line as above, or a stream (the digester's acid stream, MM p.59: a stream at a single
     /// target up to 5 feet away), which fills the target's own squares when the target is within the stream's
     /// <see cref="BreathWeaponDefinition.RangeFeet"/> (the creature distance with its vertical term, DR10) and the breather
-    /// has line of effect to its space (AoESystem.HasLineOfEffectToSpace, PHB p.176), else null.
+    /// has line of effect to it (CreatureLineOfEffect, the creature-to-creature test, PHB p.176; combat basics step 9), else null.
     /// </summary>
     internal AreaAim AimBreathWeapon(CharacterController npc, CharacterController aimTarget, int mode)
     {
@@ -1528,8 +1528,7 @@ public partial class GameManager
                 return null;
             // The stream needs line of effect to the target's space (PHB p.176), as a cone or line's squares do
             // (BestDirectedAimAt); a wall between them stops it (batch 16 step 10 review).
-            if (!AoESystem.HasLineOfEffectToSpace(npc.GridPosition, Mathf.Max(1, npc.GetCurrentSpaceSquares()),
-                    aimTarget.GridPosition, Mathf.Max(1, aimTarget.GetCurrentSpaceSquares())))
+            if (!CreatureLineOfEffect.HasLineOfEffect(npc, aimTarget))
                 return null;
             return new AreaAim(default(GridIntersection), 0, new HashSet<Vector2Int>(aimTarget.GetOccupiedSquares()));
         }

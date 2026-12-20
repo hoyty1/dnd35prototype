@@ -112,7 +112,8 @@ public static class LayOnHandsRules
 
     /// <summary>
     /// Whether <paramref name="target"/> can receive the paladin's touch now: itself or a creature within its natural
-    /// reach, not dead; a living, non-construct creature that has damage to heal, or an undead creature
+    /// reach, not dead, with no Resilient Sphere between them and line of effect to it (combat basics step 9 review); a
+    /// living, non-construct creature that has damage to heal, or an undead creature
     /// (<paramref name="harmsUndead"/>).
     /// </summary>
     public static bool IsValidTarget(CharacterController actor, CharacterController target, out bool harmsUndead, out string reason)
@@ -132,6 +133,18 @@ public static class LayOnHandsRules
         if (target != actor && !actor.IsTargetInUnarmedReach(target))
         {
             reason = "Not within touch";
+            return false;
+        }
+        // The touch needs a way to the target, healing or harming: nothing passes a Resilient Sphere's boundary (PHB p.258),
+        // and a creature with total cover cannot be touched (no line of effect, PHB p.151; combat basics step 9 review).
+        if (target != actor && ResilientSphereAreaEffect.DoesSphereBlockInteraction(actor, target))
+        {
+            reason = "A Resilient Sphere is in the way";
+            return false;
+        }
+        if (target != actor && !AttackLegality.HasLineOfEffect(actor, target))
+        {
+            reason = "No line of effect: total cover";
             return false;
         }
 

@@ -6235,7 +6235,7 @@ public class AIService : MonoBehaviour
             // A creature holding with one body part attacks only other opponents (MM p.310; delegated RAW reading
             // 2026-10-14, CMB-163), so a free Spittle goes to another foe in range; nor across a Resilient Sphere or at a
             // foe whose ward it failed to overcome (AttackLegality, read only; CMB-092, D6).
-            if (!AttackLegality.Check(source, candidate, DirectAttackKind.Touch, null, AttackLegalityChecks.Sphere | AttackLegalityChecks.HoldBar | AttackLegalityChecks.Ward | AttackLegalityChecks.Charm).Ok)
+            if (!AttackLegality.Check(source, candidate, DirectAttackKind.Touch, null, AttackLegalityChecks.Sphere | AttackLegalityChecks.HoldBar | AttackLegalityChecks.Ward | AttackLegalityChecks.Charm | AttackLegalityChecks.LineOfEffect).Ok)
                 continue;
 
             int dist = SquareGridUtils.GetDistance(source.GridPosition, candidate.GridPosition);
@@ -6581,7 +6581,7 @@ public class AIService : MonoBehaviour
 
         // Nothing passes a Resilient Sphere (CMB-092), and a known failed ward save bars the target (D6); read only.
         Legality specialLegality = AttackLegality.Check(npc, target, DirectAttackKind.Touch, null,
-            AttackLegalityChecks.Sphere | AttackLegalityChecks.Ward | AttackLegalityChecks.Charm);
+            AttackLegalityChecks.Sphere | AttackLegalityChecks.Ward | AttackLegalityChecks.Charm | AttackLegalityChecks.LineOfEffect);
         if (!specialLegality.Ok)
         {
             Debug.Log($"[AI] {npc.Stats.CharacterName} cannot use {attack.Name} on {target.Stats.CharacterName}: {specialLegality.Reason}");

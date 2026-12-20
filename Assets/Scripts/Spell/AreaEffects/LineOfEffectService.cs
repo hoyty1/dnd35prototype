@@ -22,6 +22,18 @@ public static class LineOfEffectService
 {
     private static readonly List<ILineOfEffectBlocker> _blockers = new List<ILineOfEffectBlocker>();
 
+    /// <summary>
+    /// A stamp that changes whenever a blocker comes or goes or a blocker's squares change (<see cref="NotifyBlockersChanged"/>):
+    /// the key of the creature-to-creature line cache (<see cref="CreatureLineOfEffect"/>; combat basics step 9).
+    /// </summary>
+    public static int Version { get; private set; }
+
+    /// <summary>
+    /// Call when a registered blocker's squares change (a Wall of Ice section breached, a wall's squares set again), so the
+    /// cached creature lines are dropped (<see cref="Version"/>).
+    /// </summary>
+    public static void NotifyBlockersChanged() => Version++;
+
     // ═══════════════════════════════════════════════════
     // REGISTRATION
     // ═══════════════════════════════════════════════════
@@ -36,6 +48,7 @@ public static class LineOfEffectService
         if (!_blockers.Contains(blocker))
         {
             _blockers.Add(blocker);
+            Version++;
             Debug.Log($"[LineOfEffectService] Registered blocker: {blocker.GetType().Name} (total: {_blockers.Count})");
         }
     }
@@ -49,6 +62,7 @@ public static class LineOfEffectService
         if (blocker == null) return;
         if (_blockers.Remove(blocker))
         {
+            Version++;
             Debug.Log($"[LineOfEffectService] Unregistered blocker: {blocker.GetType().Name} (total: {_blockers.Count})");
         }
     }
@@ -59,6 +73,7 @@ public static class LineOfEffectService
     public static void ClearAll()
     {
         _blockers.Clear();
+        Version++;
         Debug.Log("[LineOfEffectService] All blockers cleared.");
     }
 
@@ -72,16 +87,9 @@ public static class LineOfEffectService
     /// </summary>
     public static bool IsBlocked(Vector2Int from, Vector2Int to)
     {
+        PruneDestroyed();
         for (int i = 0; i < _blockers.Count; i++)
         {
-            // Defend against destroyed Unity objects still in the list
-            if (_blockers[i] == null || (_blockers[i] is Object obj && obj == null))
-            {
-                _blockers.RemoveAt(i);
-                i--;
-                continue;
-            }
-
             if (_blockers[i].BlocksLineOfEffect(from, to))
                 return true;
         }
@@ -98,15 +106,9 @@ public static class LineOfEffectService
     /// </summary>
     public static bool IsBlocked(Vector2Int from, Vector2Int to, float fromFeet, float toFeet)
     {
+        PruneDestroyed();
         for (int i = 0; i < _blockers.Count; i++)
         {
-            if (_blockers[i] == null || (_blockers[i] is Object obj && obj == null))
-            {
-                _blockers.RemoveAt(i);
-                i--;
-                continue;
-            }
-
             if (!_blockers[i].BlocksLineOfEffect(from, to))
                 continue;
             if (PassesOverTop(_blockers[i], from, to, fromFeet, toFeet))
@@ -146,6 +148,45 @@ public static class LineOfEffectService
         }
         return crossedAny;
     }
+
+    /// <summary>The top in feet of <paramref name="blocker"/> (<see cref="ColumnTopFeet"/>): -1 when no line passes over it.</summary>
+    internal static float TopFeetOf(ILineOfEffectBlocker blocker) => ColumnTopFeet(blocker);
+
+    /// <summary>
+    /// The live blockers, in registration order, with destroyed Unity objects dropped first (the creature-to-creature line
+    /// test, <see cref="CreatureLineOfEffect"/>, reads each one's squares and its own test). The list is the service's own:
+    /// read it, never change it.
+    /// </summary>
+    internal static List<ILineOfEffectBlocker> LiveBlockers()
+    {
+        PruneDestroyed();
+        return _blockers;
+    }
+
+    /// <summary>
+    /// Drops destroyed Unity objects from the list, bumping <see cref="Version"/> for each (a wall destroyed other than by
+    /// expiry no longer blocks the cached creature lines; combat basics step 9 review). Every query that walks the list
+    /// calls it first.
+    /// </summary>
+    private static void PruneDestroyed()
+    {
+        for (int i = 0; i < _blockers.Count; i++)
+        {
+            if (_blockers[i] == null || (_blockers[i] is Object obj && obj == null))
+            {
+                _blockers.RemoveAt(i);
+                i--;
+                Version++;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Whether a gaze passes <paramref name="blocker"/> (<see cref="IGazeTransparentBlocker"/>: a Wall of Force, PHB
+    /// p.299 "gaze attacks can operate through"). The creature-to-creature gaze and sight line leaves such blockers out
+    /// (CreatureLineOfEffect.HasGazeLine; combat basics step 9 review).
+    /// </summary>
+    internal static bool LetsGazeThrough(ILineOfEffectBlocker blocker) => blocker is IGazeTransparentBlocker;
 
     /// <summary>
     /// The top in feet of a blocker that is a zone with a top (PersistentAreaEffect.VerticalExtent a column of some height);
@@ -192,15 +233,9 @@ public static class LineOfEffectService
     public static HashSet<Vector2Int> GetAllBlockerCells()
     {
         var allCells = new HashSet<Vector2Int>();
+        PruneDestroyed();
         for (int i = 0; i < _blockers.Count; i++)
         {
-            if (_blockers[i] == null || (_blockers[i] is Object obj && obj == null))
-            {
-                _blockers.RemoveAt(i);
-                i--;
-                continue;
-            }
-
             HashSet<Vector2Int> cells = _blockers[i].GetBlockerCells();
             if (cells != null && cells.Count > 0)
                 allCells.UnionWith(cells);
