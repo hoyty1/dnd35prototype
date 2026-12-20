@@ -230,6 +230,8 @@ public static partial class NPCDatabase
 
     private static void Register(NPCDefinition def)
     {
+        // The entry's MM Listen, Spot, Hide and Move Silently ranks and racial bonuses (CHR-067, combat basics step 10b).
+        MonsterSkillData.ApplyTo(def);
         _npcs[def.Id] = def;
     }
 
@@ -1034,6 +1036,29 @@ public class NPCDefinition
     public List<string> BonusFeats = new List<string>();
     public string WeaponFocusChoice;
 
+    /// <summary>
+    /// The creature's skill ranks (skill name to ranks; CHR-067, combat basics step 10b). Ranks only, never the MM totals:
+    /// the spawn adds the ability modifier, the size modifier on Hide, feats, the race's own bonuses and the armor check
+    /// penalty (CharacterStats.GetSkillBonus). Filled from <see cref="MonsterSkillData"/> when the entry registers;
+    /// NpcSkillRules.ApplyFromDefinition writes them into the creature's skills. A DMG NPC table row's class levels set
+    /// them from the class's DMG sample (CreatureClassEngine).
+    /// </summary>
+    public Dictionary<string, int> SkillRanks = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// The entry's unconditional racial skill bonuses from its MM text (a bugbear's +4 on Move Silently) that its
+    /// <see cref="RaceName"/> race does not already give. The spawn records them in CharacterStats.Bonuses as
+    /// BonusType.Racial (NpcSkillRules), never summed by hand.
+    /// </summary>
+    public Dictionary<string, int> RacialSkillBonuses = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// The entry's conditional skill bonuses ("+8 on Hide in rocky areas", "+4 circumstance on Hide in wolf form"), each
+    /// with its condition tag (<see cref="SkillBonusConditions"/>). Kept off the base total: the spawn copies them to
+    /// CharacterStats.ConditionalSkillBonuses for the check that knows the terrain or form (batch 17).
+    /// </summary>
+    public List<ConditionalSkillBonus> ConditionalSkillBonuses = new List<ConditionalSkillBonus>();
+
     // Optional spellcasting loadout for NPC AI casters.
     public List<string> KnownSpellIds = new List<string>();
     public List<string> PreparedSpellSlotIds = new List<string>();
@@ -1328,6 +1353,10 @@ public class NPCDefinition
         clone.BonusFeats = BonusFeats != null
             ? new List<string>(BonusFeats)
             : new List<string>();
+        // Skills (CHR-067): a spawn or template never shares the template's dictionaries (CRE-023).
+        clone.SkillRanks = CloneSkillMap(SkillRanks);
+        clone.RacialSkillBonuses = CloneSkillMap(RacialSkillBonuses);
+        clone.ConditionalSkillBonuses = ConditionalSkillBonus.CloneList(ConditionalSkillBonuses);
         clone.KnownSpellIds = KnownSpellIds != null
             ? new List<string>(KnownSpellIds)
             : new List<string>();
@@ -1413,6 +1442,12 @@ public class NPCDefinition
         }
         return copy;
     }
+
+    /// <summary>A copy of a skill-name map (<see cref="SkillRanks"/>, <see cref="RacialSkillBonuses"/>), case-insensitive.</summary>
+    public static Dictionary<string, int> CloneSkillMap(Dictionary<string, int> source)
+        => source != null
+            ? new Dictionary<string, int>(source, StringComparer.OrdinalIgnoreCase)
+            : new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
 }
 
 [System.Serializable]

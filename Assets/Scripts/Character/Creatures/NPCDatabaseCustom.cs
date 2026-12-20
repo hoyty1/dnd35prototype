@@ -806,7 +806,7 @@ public static partial class NPCDatabase
             BaseSpeed = 8,
             BaseHitDieHP = 114,
             CreatureTags = new List<string> { "Animal" },
-            Feats = new List<string> { "Weapon Focus (claw)" },
+            Feats = new List<string> { "Weapon Focus (claw)", "Alertness" }, // MM skill feats added (CHR-067, combat basics step 10b)
             HasScent = true,
             HasImprovedGrab = true,
             IsQuadruped = true, // PHB p.162 quadruped drag multipliers (CMB-163)

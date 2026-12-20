@@ -887,6 +887,9 @@ public partial class GameManager
         // The racial traits of an NPC of a PC race or an MM subrace, without re-applying its ability adjustments,
         // size or speed (CRE-038, CHR-019).
         RacialTraitRules.AttachNpcRace(stats, def);
+        // The entry's skill ranks, its MM racial skill bonuses (typed, in Bonuses) and its conditional bonuses (off the
+        // total); the race's own bonuses, size, feats and armor are added at each check (CHR-067, combat basics step 10b).
+        NpcSkillRules.ApplyFromDefinition(stats, def);
         // The MM entry's alignment (after any template, which may set it), so smite, aligned weapons, Protection from
         // Evil and the alignment spells see the creature (CRE-002). A summon or a test preset may override it after.
         stats.CharacterAlignment = def.CharacterAlignment;

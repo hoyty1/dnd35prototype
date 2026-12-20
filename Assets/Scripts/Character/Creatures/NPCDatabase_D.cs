@@ -184,6 +184,7 @@ public static partial class NPCDatabase
             FlyManeuverability = FlyManeuverability.Good,
             BaseHitDieHP = 30,
             CreatureTags = new List<string> { "Animal", "SummonBase" },
+            Feats = new List<string> { "Alertness", "Stealthy" }, // MM skill feats added (CHR-067, combat basics step 10b)
             SpecialAbilities = new List<string> { "Blindsense 40 ft." },
             AIProfileArchetype = NPCAIProfileArchetype.Animal,
             SpriteColor = new Color(0.4f, 0.32f, 0.38f, 1f),
@@ -219,6 +220,7 @@ public static partial class NPCDatabase
             BaseSpeed = 6, // 30 ft., burrow 10 ft.
             BaseHitDieHP = 28,
             CreatureTags = new List<string> { "Animal", "SummonBase" },
+            Feats = new List<string> { "Alertness" }, // MM skill feats added (CHR-067, combat basics step 10b)
             BonusFeats = new List<string> { "Track" }, // MM p.62: Track is a racial bonus feat (B)
             HasScent = true,
             SpecialAbilities = new List<string> { "Rage (+4 Str, +4 Con, −2 AC when damaged)", "Low-light vision", "Scent" },
@@ -255,7 +257,7 @@ public static partial class NPCDatabase
             BaseSpeed = 8, // 40 ft.
             BaseHitDieHP = 13,
             CreatureTags = new List<string> { "Animal", "SummonBase" },
-            Feats = new List<string> { "Weapon Finesse" },
+            Feats = new List<string> { "Weapon Finesse", "Alertness", "Stealthy" }, // MM skill feats added (CHR-067, combat basics step 10b)
             BonusFeats = new List<string> { "Weapon Finesse" }, // MM p.65: Weapon Finesse is a racial bonus feat (B)
             HasScent = true,
             SpecialAbilities = new List<string> { "Attach (auto bite damage while latched)", "Blood drain (1d4 Con/round)", "Low-light vision", "Scent" },

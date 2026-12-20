@@ -149,6 +149,9 @@ namespace Tests.Scenarios
     /// one in the open none (PHB p.151).</item>
     /// <item>rules/cb-spell-cone-reflex-cover(-ui): the same layout with a wizard's Cone of Cold: the spell's open cast gives
     /// the cone's start, and the orc round the corner gets +2 on its Reflex save (PHB p.151).</item>
+    /// <item>rules/cb-goblin-skills-from-mm (step 10b, CHR-067): an AI goblin's Listen +2 and Move Silently +5 are its MM
+    /// p.133 totals from ranks plus a typed racial bonus, and its turn-start Listen check against an invisible wizard rolls
+    /// d20 + 2: the forced 18 meets DC 20 only with the +2, so the goblin pinpoints the wizard.</item>
     /// </list>
     /// </summary>
     public static class CombatBasicsScenarios
@@ -250,6 +253,7 @@ namespace Tests.Scenarios
             yield return S("cb-breath-reflex-cover-ui", () => BreathReflexCover(ui: true));
             yield return S("cb-spell-cone-reflex-cover", () => SpellConeReflexCover(ui: false));
             yield return S("cb-spell-cone-reflex-cover-ui", () => SpellConeReflexCover(ui: true));
+            yield return S("cb-goblin-skills-from-mm", GoblinSkillsFromMm);
         }
 
         private static ScenarioDef S(string name, Func<ScenarioDef> build) => ScenarioCatalog.Safe("CombatBasicsScenarios rules/" + name, build);
@@ -3612,6 +3616,75 @@ namespace Tests.Scenarios
                 })
                 .Build();
         }
+
+        // -- rules/cb-goblin-skills-from-mm (step 10b, CHR-067) --
+
+        /// <summary>
+        /// A goblin (MM p.133: Hide +5, Listen +2, Move Silently +5, Spot +2; warrior 1 with Alertness, racial +4 on Move
+        /// Silently) spawns with its four skills as ranks plus a typed racial bonus (NPCDefinition.SkillRanks and
+        /// RacialSkillBonuses, written at spawn by NpcSkillRules): Listen +2 is 1 rank, Wis -1 and Alertness +2; Move Silently
+        /// +5 is 1 rank, Dex +1, the light wooden shield's -1 and the racial +4 (a Racial bonus in the ledger, never summed by
+        /// hand). A Scripted wizard 3 casts Invisibility on itself and takes a 5-foot step; at the AI goblin's turn start the
+        /// shared perception check (LastKnownPositionTracker.AttemptListenChecks) rolls d20 + 2 against DC 20 (DMG p.295), the
+        /// d20 forced to 18, so only the +2 reaches DC 20 and the goblin pinpoints the wizard. Before step 10b an MM creature
+        /// had no skill ranks, so the goblin rolled Listen at d20 + 1 (Wis and Alertness only), 19, and missed. AI only: the
+        /// step changes no PC rule.
+        /// </summary>
+        private static ScenarioDef GoblinSkillsFromMm()
+        {
+            return Scenario.Define("rules/cb-goblin-skills-from-mm", "An AI goblin's Listen +2 and Move Silently +5 come from its MM ranks and racial bonus, and its Listen check rolls d20 + 2 (MM p.133; CHR-067)")
+                .Tags("rules", "skills", "perception", "combat-basics")
+                .Covers("CHR-067", "combat basics step 10b", "MM p.133", "DMG p.295", "PHB p.152")
+                .MaxRounds(1)
+                .Pc("wizard", ActorSource.Stats(() => Wizard("Unseen Wizard", 3)), 5, 10, Control.Scripted)
+                .Npc("goblin", "goblin", 8, 10, Control.Ai)
+                .Tweak("wizard", c => { Prepare(c, 2, SpellNames.INVISIBILITY); Sturdy(c); })
+                .Tweak("goblin", Sturdy)
+                .Initiative("wizard", "goblin")
+                .Force(20, 18, null, -1)
+                .Force(100, 40, null, -1)
+                .Turn("wizard", 1,
+                    Step.Assert("the goblin's MM skills", ctx =>
+                    {
+                        CharacterStats g = ctx.Get("goblin").Stats;
+                        Fact(ctx, "listen", g.GetSkillBonus("Listen"));
+                        Fact(ctx, "moveSilently", g.GetSkillBonus("Move Silently"));
+                        Fact(ctx, "hide", g.GetSkillBonus("Hide"));
+                        Fact(ctx, "spot", g.GetSkillBonus("Spot"));
+                        Fact(ctx, "listenRanks", RanksOf(g, "Listen"));
+                        Fact(ctx, "moveSilentlyRanks", RanksOf(g, "Move Silently"));
+                        Fact(ctx, "moveSilentlyRacial", g.Bonuses.BestOfType(BonusTarget.Skill, BonusType.Racial, "Move Silently"));
+                        return true;
+                    }),
+                    Step.Cast(SpellNames.INVISIBILITY, "wizard"),
+                    Step.FiveFootStep(5, 11),
+                    Step.EndTurn())
+                .Expect("The goblin's Listen is +2 and Move Silently +5 (MM p.133), from 1 rank each and a +4 Racial bonus on Move Silently",
+                    Expect.All(FactIs("listen", 2), FactIs("moveSilently", 5), FactIs("listenRanks", 1), FactIs("moveSilentlyRanks", 1), FactIs("moveSilentlyRacial", 4)))
+                .Expect("Its Hide is +5 and Spot +2 (MM p.133)", Expect.All(FactIs("hide", 5), FactIs("spot", 2)))
+                .Expect("The wizard turns invisible", Expect.Count("cast", e => e.Str("by") == "wizard" && e.Str("spell") == SpellNames.INVISIBILITY, 1, 1))
+                .Expect("The goblin's turn-start Listen check rolls d20 + 2 against DC 20 (DMG p.295; CHR-067)", v =>
+                {
+                    List<TraceEvent> lines = v.Log(@"Listen: d20\(\d+\) \+ -?\d+ = \d+ vs DC 20").Where(e => e.Round == 1).ToList();
+                    if (lines.Count != 1)
+                        return ExpectResult.Fail(lines.Count + " Listen check lines in round 1, expected 1");
+                    System.Text.RegularExpressions.Match m = System.Text.RegularExpressions.Regex.Match(lines[0].Str("text") ?? "", @"Listen: d20\((\d+)\) \+ (-?\d+) = (\d+)");
+                    int bonus = m.Success ? int.Parse(m.Groups[2].Value) : int.MinValue;
+                    return bonus == 2 ? ExpectResult.Pass("Listen d20(" + m.Groups[1].Value + ") + 2 = " + m.Groups[3].Value, lines[0].Seq)
+                        : ExpectResult.Fail("Listen bonus " + bonus + ", expected +2", lines[0].Seq);
+                })
+                .Expect("The forced 18 + 2 meets DC 20, so the goblin pinpoints the wizard in round 1 (18 + 1 would not)", v =>
+                {
+                    List<TraceEvent> lines = v.Log(@"Unseen Wizard location pinpointed").Where(e => e.Round == 1).ToList();
+                    return lines.Count == 1 ? ExpectResult.Pass("the wizard's square is pinpointed", lines[0].Seq)
+                        : ExpectResult.Fail(lines.Count + " pinpoint lines for the wizard in round 1, expected 1");
+                })
+                .Build();
+        }
+
+        /// <summary>The ranks <paramref name="s"/> holds in <paramref name="skill"/> (0 when it has no entry).</summary>
+        private static int RanksOf(CharacterStats s, string skill)
+            => s.Skills != null && s.Skills.TryGetValue(skill, out Skill k) && k != null ? k.Ranks : 0;
     }
 }
 #endif

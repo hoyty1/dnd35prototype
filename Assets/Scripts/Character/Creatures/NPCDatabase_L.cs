@@ -444,6 +444,7 @@ public static partial class NPCDatabase
             BaseSpeed = 8,
             BaseHitDieHP = 26,
             CreatureTags = new List<string> { "Animal", "Aquatic", "SummonBase" },
+            Feats = new List<string> { "Alertness" }, // MM skill feats added (CHR-067, combat basics step 10b)
             HasScent = true,
             AIProfileArchetype = NPCAIProfileArchetype.Animal,
             SpriteColor = new Color(0.62f, 0.7f, 0.78f, 1f),
@@ -477,7 +478,7 @@ public static partial class NPCDatabase
             BaseSpeed = 4, // 20 ft., climb 20 ft., swim 20 ft.
             BaseHitDieHP = 13,
             CreatureTags = new List<string> { "Animal", "SummonBase" },
-            Feats = new List<string> { "Weapon Finesse" },
+            Feats = new List<string> { "Alertness", "Weapon Finesse" }, // Alertness: MM skill feat added (CHR-067, combat basics step 10b; CRE-138)
             BonusFeats = new List<string> { "Weapon Finesse" }, // MM p.280: Weapon Finesse is a racial bonus feat (B)
             HasScent = true,
             SpecialAbilities = new List<string> { "Poison (Fort DC 11, 1d6 Con/1d6 Con)", "Scent" },

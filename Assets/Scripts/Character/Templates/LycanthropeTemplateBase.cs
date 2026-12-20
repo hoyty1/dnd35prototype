@@ -138,6 +138,10 @@ public abstract class LycanthropeTemplateBase : ICreatureTemplate
         // Feats
         target.Feats = source.Feats;
         target.BonusFeats = source.BonusFeats;
+        // Skills (CHR-067, CRE-023): the template result's ranks, racial and conditional bonuses.
+        target.SkillRanks = source.SkillRanks;
+        target.RacialSkillBonuses = source.RacialSkillBonuses;
+        target.ConditionalSkillBonuses = source.ConditionalSkillBonuses;
 
         // Ranger choices (CHR-020; CRE-023): a lycanthrope keeps its class levels.
         target.RangerStyle = source.RangerStyle;

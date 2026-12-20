@@ -119,7 +119,7 @@ public static partial class NPCDatabase
                 new NaturalAttackDefinition { Name = "Tail Slap", DamageDice = 4, DamageCount = 1, Count = 1, BonusDamageSource = DamageBonusSource.StrengthHalf, Range = 1, IsPrimary = false, BonusElementalDamageDice = 6, BonusElementalDamageCount = 1, BonusElementalDamageType = DamageType.Fire }
             },
             CreatureTags = new List<string> { "Outsider", "Fire", "Extraplanar", "Darkvision60", "MM35" },
-            Feats = new List<string> { "Improved Natural Attack (tail)" },
+            Feats = new List<string> { "Improved Natural Attack (tail)", "Alertness" }, // MM skill feats added (CHR-067, combat basics step 10b)
             SpecialAbilities = new List<string> { "Heat (Ex): +1d6 fire on melee and constrict", "Constrict (Ex): 1d4 + 1d6 fire", "Immune to fire", "Vulnerable to cold (×1.5 damage)", "Darkvision 60 ft." },
             EquipmentIds = new List<EquipmentSlotPair>
             {

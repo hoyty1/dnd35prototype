@@ -975,7 +975,7 @@ public static partial class NPCDatabase
                 new NaturalAttackDefinition { Name = "Incorporeal Touch", DamageDice = 8, DamageCount = 1, Count = 1, BonusDamageSource = DamageBonusSource.None, Range = 1, IsPrimary = true, AbilityDrainType = AbilityType.STR, AbilityDrainAmount = 8 }
             },
             CreatureTags = new List<string> { "Undead", "Incorporeal", "Darkvision60", "MM35" },
-            Feats = new List<string> { "Dodge", "Improved Initiative", "Mobility", "Spring Attack" },
+            Feats = new List<string> { "Dodge", "Improved Initiative", "Mobility", "Spring Attack", "Alertness" }, // MM skill feats added (CHR-067, combat basics step 10b)
             SpecialAbilities = new List<string> { "Strength Damage (Su): 1d8 STR per touch", "Create Spawn (Su): humanoids reduced to 0 STR become shadows", "Incorporeal", "+2 turn resistance", "Darkvision 60 ft.", "Fly 40 ft. (good)" },
             AIProfileArchetype = NPCAIProfileArchetype.Humanoid,
             SpriteColor = new Color(0.15f, 0.15f, 0.2f, 0.5f),

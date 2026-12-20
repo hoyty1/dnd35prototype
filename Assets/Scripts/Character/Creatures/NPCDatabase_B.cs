@@ -91,6 +91,7 @@ public static partial class NPCDatabase
             FlyManeuverability = FlyManeuverability.Good,
             BaseHitDieHP = 13,
             CreatureTags = new List<string> { "Animal", "Swarm", "MM35" },
+            Feats = new List<string> { "Alertness" }, // MM skill feats added (CHR-067, combat basics step 10b)
             IsSwarm = true,
             CanMakeAttacksOfOpportunity = false,
             Immunities = ImmunityPresets.SwarmImmunities(),
@@ -339,6 +340,7 @@ public static partial class NPCDatabase
             BaseSpeed = 8, // 40 ft.
             BaseHitDieHP = 37,
             CreatureTags = new List<string> { "Animal", "SummonBase" },
+            Feats = new List<string> { "Alertness" }, // MM skill feats added (CHR-067, combat basics step 10b)
             HasScent = true,
             SpecialAbilities = new List<string> { "Stampede (1d12 per 5 bison, Ref DC 18 half)", "Low-light vision", "Scent" },
             AIProfileArchetype = NPCAIProfileArchetype.Animal,
@@ -373,6 +375,7 @@ public static partial class NPCDatabase
             BaseSpeed = 8, // 40 ft.
             BaseHitDieHP = 25,
             CreatureTags = new List<string> { "Animal", "SummonBase" },
+            Feats = new List<string> { "Alertness" }, // MM skill feats added (CHR-067, combat basics step 10b)
             HasScent = true,
             SpecialAbilities = new List<string> { "Ferocity (fights below 0 hp until −10)", "Low-light vision", "Scent" },
             AIProfileArchetype = NPCAIProfileArchetype.Animal,
@@ -607,7 +610,7 @@ public static partial class NPCDatabase
                 new NaturalAttackDefinition { Name = "Bite", DamageDice = 4, DamageCount = 2, Count = 1, BonusDamageSource = DamageBonusSource.StrengthOneAndHalf, Range = 3, IsPrimary = true }
             },
             CreatureTags = new List<string> { "Magical Beast", "Darkvision60", "MM35" },
-            Feats = new List<string> { "Cleave", "Power Attack", "Track" },
+            Feats = new List<string> { "Cleave", "Power Attack", "Track", "Alertness" }, // MM skill feats added (CHR-067, combat basics step 10b)
             SpecialAbilities = new List<string> { "Breath Weapon (Su): 20 ft. line, 7d6 electricity, Ref DC 19 half", "Improved Grab", "Constrict 2d8+8", "Rake: 6 claws 1d4+4 each (grapple)", "Swallow Whole: bite → grapple → swallow, 2d8+8 crush + 8 acid/round", "Immune to electricity", "Scent", "Can't be tripped", "Darkvision 60 ft., Low-light vision" },
             AIProfileArchetype = NPCAIProfileArchetype.Grappler,
             SpriteColor = new Color(0.3f, 0.4f, 0.55f, 1f),
@@ -751,7 +754,7 @@ public static partial class NPCDatabase
                 IsGaze = true
             },
             CreatureTags = new List<string> { "Undead", "Extraplanar", "Darkvision60", "MM35" },
-            Feats = new List<string> { "Dodge", "Improved Initiative", "Toughness" },
+            Feats = new List<string> { "Dodge", "Improved Initiative", "Toughness", "Alertness" }, // MM skill feats added (CHR-067, combat basics step 10b)
             SpecialAbilities = new List<string> { "Death Gaze (Su): 30 ft., Fort DC 15 negates or die; humanoids slain rise as bodaks in 24 hours", "DR 10/cold iron", "Resist acid 10, fire 10", "Immune to electricity", "Vulnerable to sunlight (1 HP damage/round)", "Darkvision 60 ft.", "Undead traits" },
             AIProfileArchetype = NPCAIProfileArchetype.UndeadBrute,
             SpriteColor = new Color(0.25f, 0.2f, 0.3f, 1f),

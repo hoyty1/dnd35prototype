@@ -210,8 +210,12 @@ public static class ZombieTemplate
         // ── No scent ──
         zombie.HasScent = false;
 
-        // ── Skills: None (mindless) ──
-        // Already handled by IsMindless
+        // ── Skills: None (MM p.266: "no skills") ──
+        // The base creature's ranks and its racial and conditional skill bonuses go (CHR-067); IsMindless blocks
+        // only the Intelligence-based skills.
+        zombie.SkillRanks = new Dictionary<string, int>(System.StringComparer.OrdinalIgnoreCase);
+        zombie.RacialSkillBonuses = new Dictionary<string, int>(System.StringComparer.OrdinalIgnoreCase);
+        zombie.ConditionalSkillBonuses = new List<ConditionalSkillBonus>();
 
         // ── Feats: Replace with Toughness ──
         zombie.Feats = new List<string> { "Toughness" };

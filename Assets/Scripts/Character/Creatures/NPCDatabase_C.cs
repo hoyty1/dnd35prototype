@@ -244,6 +244,7 @@ public static partial class NPCDatabase
             BaseSpeed = 4, // 20 ft. land, swim 30 ft.
             BaseHitDieHP = 22,
             CreatureTags = new List<string> { "Animal", "Aquatic", "SummonBase" },
+            Feats = new List<string> { "Alertness", "Skill Focus (Hide)" }, // MM skill feats added (CHR-067, combat basics step 10b)
             HasImprovedGrab = true,
             IsQuadruped = true, // PHB p.162 quadruped drag multipliers (CMB-163)
             ImprovedGrabTriggerAttackName = "Bite",
@@ -280,6 +281,7 @@ public static partial class NPCDatabase
             BaseSpeed = 4, // 20 ft., climb 20 ft., swim 20 ft.
             BaseHitDieHP = 19,
             CreatureTags = new List<string> { "Animal", "SummonBase" },
+            Feats = new List<string> { "Alertness" }, // MM skill feats added (CHR-067, combat basics step 10b)
             HasImprovedGrab = true,
             ImprovedGrabTriggerAttackName = "Bite",
             HasScent = true,
@@ -535,7 +537,7 @@ public static partial class NPCDatabase
                 new NaturalAttackDefinition { Name = "Tentacle", DamageDice = 3, DamageCount = 1, Count = 2, BonusDamageSource = DamageBonusSource.Strength, Range = 2, IsPrimary = true }
             },
             CreatureTags = new List<string> { "Aberration", "Darkvision60", "MM35" },
-            Feats = new List<string> { "Improved Initiative", "Lightning Reflexes" },
+            Feats = new List<string> { "Improved Initiative", "Lightning Reflexes", "Stealthy" }, // MM skill feats added (CHR-067, combat basics step 10b)
             SpecialAbilities = new List<string> { "Improved Grab", "Constrict 1d3+3", "Quickness (Su): extra standard action each round", "Darkvision 60 ft.", "Climb 10 ft." },
             AIProfileArchetype = NPCAIProfileArchetype.Grappler,
             SpriteColor = new Color(0.5f, 0.4f, 0.45f, 1f),

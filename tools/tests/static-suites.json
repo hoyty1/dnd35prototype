@@ -502,6 +502,17 @@
       "notes": "Combat basics step 1 (2026-12-19; Play pass, 17/17): fatigued and exhausted add no attack, AC, skill or ability check term beyond the Strength and Dexterity penalties, and their ConditionRules rows carry none (CMB-066)."
     },
     {
+      "type": "Tests.Character.MmSkillTotalsTests",
+      "needs": "play",
+      "skip": "",
+      "expectThrow": "",
+      "passed": 1167,
+      "failed": 0,
+      "flakyFailures": 0,
+      "knownFailures": [],
+      "notes": "CHR-067 (combat basics step 10b, 2026-12-19): Listen, Spot, Hide and Move Silently of every in-scope MM creature A-L as ranks plus typed racial bonuses (NPCDefinition.SkillRanks, RacialSkillBonuses, ConditionalSkillBonuses; data in MonsterSkillData, written at spawn by NpcSkillRules): the golden rows are the printed MM totals with page citations, and every row the game gives differently is a listed exception naming the definition field that differs from the MM block (its CRE entry); clones are deep; the skeleton and zombie templates clear the skills (MM p.226, p.266); the thirteen in-scope A-L entries with none of the four (ten MM blocks and the human paladins) carry none, and every A-L id of the DMG tables and summon lists has data or a listed reason; a DMG NPC row takes the DMG chapter 4 sample ranks within the PHB p.62 class or cross-class maximum (hobgoblin fighter 5, lizardfolk druid 5, a goblin rogue 5 and a troglodyte cleric 5), another level scales the sample, and the class-skill flags follow the class and racial Hit Dice. In Play mode only (a scene GameManager): each id spawns and GetSkillBonus, read with the definition's own armor and shield (never the spawn's random masterwork upgrade), matches its row; the lion's racial Hide +4 is a Racial ledger bonus, and its +8 in tall grass is a tagged conditional bonus kept off the total that gives +11 under its own ledger source. 1101/1101 in its first Play pass (2026-12-19); 1167/1167 after the step review (2026-12-19)."
+    },
+    {
       "type": "Tests.Character.NonabilityRulesTests",
       "needs": "play",
       "skip": "",

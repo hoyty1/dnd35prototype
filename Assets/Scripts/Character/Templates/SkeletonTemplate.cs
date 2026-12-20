@@ -246,8 +246,12 @@ public static class SkeletonTemplate
         // ── No scent ──
         skel.HasScent = false;
 
-        // ── Skills: None (mindless) ──
-        // Already handled by IsMindless
+        // ── Skills: None (MM p.226: "no skills") ──
+        // The base creature's ranks and its racial and conditional skill bonuses go (CHR-067); IsMindless blocks
+        // only the Intelligence-based skills.
+        skel.SkillRanks = new Dictionary<string, int>(System.StringComparer.OrdinalIgnoreCase);
+        skel.RacialSkillBonuses = new Dictionary<string, int>(System.StringComparer.OrdinalIgnoreCase);
+        skel.ConditionalSkillBonuses = new List<ConditionalSkillBonus>();
 
         // ── Feats: Replace with Improved Initiative ──
         skel.Feats = new List<string> { "Improved Initiative" };

@@ -1062,7 +1062,8 @@ Then update:
 - **Batch 17 (fair sight):**
   - knowledge levels and sources beyond the omniscient provider;
   - `EncounterEntityId`, the Rules mode, AI-051;
-  - the tooltip leak (UI-054).
+  - the tooltip leak (UI-054);
+  - the terrain and light inputs that the MM's conditional skill bonuses need (`ConditionalSkillBonus` tags, CHR-067; added 2026-12-19). Every encounter is a DMG dungeon encounter, so the fight counts as underground (the grimlock's +10 Hide, MM p.140). Each bonus goes in the bonus ledger under its own source, `NpcSkillRules.ConditionalLedgerSource`.
 - **Batch 18 (stances):**
   - Run (CMB-202), AI-044's flight distance and cornered attack;
   - withdraw as a stance;

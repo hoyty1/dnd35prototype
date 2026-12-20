@@ -2025,12 +2025,12 @@ namespace Tests.Scenarios
         }
 
         /// <summary>
-        /// Batch 12 step 4 (CHR-067 fallback, CHR-086): a spawned goblin has no skill ranks (NPCs get none yet), and its skill
-        /// checks use the untrained skill (PHB p.63-64) through the same <c>CharacterStats.GetSkillBonus</c> and
-        /// <c>RollSkillCheck</c> as a PC's. The Stats wizard is given a created PC's skill list (every skill at 0 ranks,
+        /// Batch 12 step 4 (CHR-067 fallback, CHR-086): a spawned goblin has ranks only in its four MM skills (Hide, Listen,
+        /// Move Silently and Spot, since combat basics step 10b), and its other skill checks use the untrained skill
+        /// (PHB p.63-64) through the same <c>CharacterStats.GetSkillBonus</c> and <c>RollSkillCheck</c> as a PC's. The Stats wizard is given a created PC's skill list (every skill at 0 ranks,
         /// <c>RulesScenarios.GiveClassSkills</c>), so the PC side runs through real 0-rank dictionary entries. On the
-        /// wizard's turn an Assert step reads both: the goblin's Listen is its Wisdom modifier plus its Alertness feat (+2,
-        /// MM p.133, PHB p.89), a rolled Balance is d20 plus its total (not the automatic failure -1 of before), Spellcraft
+        /// wizard's turn an Assert step reads both: the goblin's Listen is its rank plus its Wisdom modifier plus its Alertness
+        /// feat (+2, MM p.133, PHB p.89), its untrained Sense Motive is its Wisdom modifier alone, a rolled Balance is d20 plus its total (not the automatic failure -1 of before), Spellcraft
         /// (trained only) is still -1 and cannot be attempted, a lowercase name finds the same skill; the wizard's 0-rank
         /// Listen entry follows the same rule and its 0-rank Spellcraft entry gives 0 and -1; neither can attempt to identify
         /// a spell for a counterspell without Spellcraft ranks (PHB p.64, p.170). The checks hold for every d20, so every
@@ -2038,7 +2038,7 @@ namespace Tests.Scenarios
         /// </summary>
         private static ScenarioDef NpcUntrainedSkills()
         {
-            return Scenario.Define("rules/npc-untrained-skills", "An NPC without skill ranks makes untrained skill checks with its ability modifier (PHB p.63-64; CHR-067)")
+            return Scenario.Define("rules/npc-untrained-skills", "An NPC makes untrained skill checks with its ability modifier in the skills it has no ranks in (PHB p.63-64; CHR-067)")
                 .Tags("rules", "skills")
                 .Covers("PHB p.63", "PHB p.64", "PHB p.170", "CHR-067", "CHR-086", "PC_NPC_PARITY", "batch 12 step 4")
                 .MaxRounds(1)
@@ -2052,11 +2052,16 @@ namespace Tests.Scenarios
                     {
                         CharacterStats g = ctx.Get("gob").Stats;
                         CharacterStats w = ctx.Get("wizard").Stats;
-                        Fact(ctx, "gob.ranked", g.Skills.Values.Count(s => s != null && s.Ranks > 0));
+                        Fact(ctx, "gob.ranked", string.Join("/", g.Skills.Where(kv => kv.Value != null && kv.Value.Ranks > 0)
+                            .Select(kv => kv.Key).OrderBy(k => k, StringComparer.Ordinal)));
+                        int listenRanks = g.Skills.TryGetValue("Listen", out Skill listenSkill) && listenSkill != null ? listenSkill.Ranks : 0;
                         Fact(ctx, "gob.listen.feat", g.GetFeatSkillBonus("Listen"));
-                        Fact(ctx, "gob.listen", g.GetSkillBonus("Listen") == g.WISMod + g.GetFeatSkillBonus("Listen")
+                        Fact(ctx, "gob.listen", listenRanks == 1 && g.GetSkillBonus("Listen") == listenRanks + g.WISMod + g.GetFeatSkillBonus("Listen")
                             + g.GetRacialSkillModifier("Listen") + g.GetConditionSkillModifier("Listen")
                             + g.SpellAndEffectSkillModifier("Listen"));
+                        Fact(ctx, "gob.senseMotive", !g.Skills.ContainsKey("Sense Motive") && g.GetSkillBonus("Sense Motive") == g.WISMod
+                            + g.GetRacialSkillModifier("Sense Motive") + g.GetConditionSkillModifier("Sense Motive")
+                            + g.SpellAndEffectSkillModifier("Sense Motive"));
                         int balance = g.RollSkillCheck("Balance");
                         int d20 = balance - g.GetSkillBonus("Balance");
                         Fact(ctx, "gob.balance.d20", d20 >= 1 && d20 <= 20);
@@ -2076,9 +2081,10 @@ namespace Tests.Scenarios
                         return true;
                     }),
                     Step.EndTurn())
-                .Expect("The goblin has no skill ranks (NPCs get none yet, CHR-067)", FactIs("gob.ranked", 0))
-                .Expect("Untrained Listen is the goblin's Wisdom modifier plus its Alertness +2 (PHB p.64, p.89; MM p.133)",
+                .Expect("The goblin has ranks only in its four MM skills (MM p.133; combat basics step 10b, CHR-067)", FactIs("gob.ranked", "Hide/Listen/Move Silently/Spot"))
+                .Expect("Its Listen is its 1 rank, its Wisdom modifier and its Alertness +2 (PHB p.64, p.89; MM p.133)",
                     FactsAre(("gob.listen.feat", 2), ("gob.listen", true)))
+                .Expect("Untrained Sense Motive is the goblin's Wisdom modifier, with no entry added (PHB p.63-64)", FactIs("gob.senseMotive", true))
                 .Expect("A rolled untrained Balance is d20 plus the total, not an automatic failure", FactIs("gob.balance.d20", true))
                 .Expect("Spellcraft is trained only: -1 rolled, 0 bonus, cannot be attempted (PHB p.63-64)",
                     FactsAre(("gob.spellcraft", -1), ("gob.spellcraft.bonus", 0), ("gob.attempt", true)))

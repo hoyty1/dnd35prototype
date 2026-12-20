@@ -418,6 +418,8 @@ public static class CreatureClassEngine
         // The class replaces any racial-HD stand-in class, so its levels are real and grant proficiency (CHR-072).
         def.ClassLevelsAreRacialHitDice = false;
 
+        ApplyDmgNpcSampleSkillRanks(def, classDef, replaces, isPcClass, advancement);
+
         // Add class name to special abilities for display
         def.SpecialAbilities.Add($"{classDef.ClassName} {levels}");
 
@@ -431,5 +433,44 @@ public static class CreatureClassEngine
         Debug.Log($"[CreatureClassEngine] Applied {classDef.ClassName} {levels} to {def.Name}: " +
                   $"HD {oldHD} → {def.HitDice}, BAB +{classBAB} (total +{def.BAB}), " +
                   $"HP total {def.BaseHitDieHP}, CR → {def.ChallengeRating}");
+    }
+
+    /// <summary>
+    /// The Listen, Spot, Hide and Move Silently ranks a DMG encounter table "NPC" row's class levels bring (CHR-067,
+    /// combat basics step 10b; delegated RAW reading 2026-12-19, RULES_COVERAGE 4.1): the class's DMG chapter 4 sample
+    /// 5th-level NPC (<see cref="MonsterSkillData.DmgNpcSampleRanks"/>). A 1-HD humanoid whose Hit Die the class replaces
+    /// loses its warrior ranks (MM p.290: the class replaces the humanoid level) and keeps its racial bonuses; a creature
+    /// that keeps its racial Hit Dice adds the sample's ranks to the ranks those dice bought. Each sum stays within the
+    /// PHB p.62 maximum at its Hit Dice: HD + 3 for a class skill of the added class or a skill the kept racial Hit Dice
+    /// list (MM p.291), (HD + 3) / 2 for any other (the cleric sample's Listen, the fighter's Move Silently). A sampled
+    /// class at another level scales the sample (<see cref="MonsterSkillData.DmgNpcSampleRanks"/>). Other advancements
+    /// keep the base's ranks (class skills of other rows are not modelled).
+    /// </summary>
+    private static void ApplyDmgNpcSampleSkillRanks(NPCDefinition def, ICharacterClass classDef, bool replaces,
+        bool isPcClass, ClassAdvancement advancement)
+    {
+        if (advancement != ClassAdvancement.DmgNpc || !isPcClass)
+            return;
+        Dictionary<string, int> sample = MonsterSkillData.DmgNpcSampleRanks(classDef.ClassName, def.Level);
+        if (sample == null)
+        {
+            Debug.Log($"[CreatureClassEngine] {def.Name}: no DMG sample skill line for {classDef.ClassName} {def.Level}; " +
+                      "its skill ranks are kept (CHR-067).");
+            return;
+        }
+
+        Dictionary<string, int> ranks = replaces
+            ? new Dictionary<string, int>(System.StringComparer.OrdinalIgnoreCase)
+            : NPCDefinition.CloneSkillMap(def.SkillRanks);
+        int maxRanks = Mathf.Max(1, def.HitDice) + 3;
+        HashSet<string> classSkills = classDef.ClassSkills ?? new HashSet<string>();
+        foreach (KeyValuePair<string, int> kvp in sample)
+        {
+            bool racialSkill = !replaces && def.SkillRanks != null && def.SkillRanks.ContainsKey(kvp.Key);
+            int cap = classSkills.Contains(kvp.Key) || racialSkill ? maxRanks : maxRanks / 2;
+            ranks.TryGetValue(kvp.Key, out int had);
+            ranks[kvp.Key] = Mathf.Min(cap, had + kvp.Value);
+        }
+        def.SkillRanks = ranks;
     }
 }

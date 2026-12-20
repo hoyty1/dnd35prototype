@@ -57,7 +57,7 @@ public static partial class NPCDatabase
             FlyManeuverability = FlyManeuverability.Average,
             BaseHitDieHP = 5,
             CreatureTags = new List<string> { "Animal", "MM35", "SummonBase" },
-            Feats = new List<string> { "Weapon Finesse" },
+            Feats = new List<string> { "Weapon Finesse", "Alertness" }, // MM skill feats added (CHR-067, combat basics step 10b)
             BonusFeats = new List<string> { "Weapon Finesse" }, // MM p.272: Weapon Finesse is a racial bonus feat (B)
             SpecialAbilities = new List<string> { "Low-light vision", "Fly 80 ft (average)", "Size bonus +1 AC/+1 attack" },
             AIProfileArchetype = NPCAIProfileArchetype.Animal,

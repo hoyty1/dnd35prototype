@@ -120,6 +120,10 @@ public sealed class ZombieCreatureTemplate : ICreatureTemplate
         // Feats (zombie keeps Toughness)
         target.Feats = source.Feats;
         target.BonusFeats = source.BonusFeats;
+        // Skills (CHR-067, CRE-023): the template result's ranks, racial and conditional bonuses.
+        target.SkillRanks = source.SkillRanks;
+        target.RacialSkillBonuses = source.RacialSkillBonuses;
+        target.ConditionalSkillBonuses = source.ConditionalSkillBonuses;
 
         // Ranger choices (CHR-020; CRE-023): the zombie has no class levels, so the template result clears them.
         target.RangerStyle = source.RangerStyle;
