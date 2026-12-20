@@ -1,6 +1,6 @@
 # Combat basics
 
-> Status (2026-12-19): **in progress: steps 1-10, 10b and 10c built (step 10c uncommitted at the time of writing), steps 11-23 not built.** Anchored at 9b1cedfb (batch 16 closed): every code claim and issue ID below was checked there on 2026-12-18 and 2026-12-19. Not verified in Play mode. The owner approved the plan and its place before batch 17 on 2026-12-02, answered Q1 ("Build it now") and Q5 ("Yes, use hearing"), and left Q2, Q3 and Q4 open, so their defaults apply. The launch needs the owner's go-ahead.
+> Status (2026-12-19): **in progress: stage 1 (steps 1-10, 10b and 10c) is built and committed through 650890a8, and its midpoint full regression (step 11) ran on it; stage 2 (steps 12-23) is next, not built.** The midpoint (`docs/TESTING.md` 3.2, batches 20261219-231927, -233113, -233326 and -233603): both static passes OK, smoke and the three soaks Pass, every moved hash placed at a stage 1 step, no new AI-080 kind, decision time within the batch 14 step 1 baseline; `rules/*` FAIL only by one stale test-only scenario, TST-057 (`rules/concentration-lapse-unmaintained-npc`, stale since step 8's unarmed provocation; no game regression), whose test-only fix comes first in step 12. Anchored at 9b1cedfb (batch 16 closed): every code claim and issue ID below was checked there on 2026-12-18 and 2026-12-19. Not verified in Play mode. The owner approved the plan and its place before batch 17 on 2026-12-02, answered Q1 ("Build it now") and Q5 ("Yes, use hearing"), and left Q2, Q3 and Q4 open, so their defaults apply. Stage 2 runs under the owner's 2026-12-02 approval of the whole plan; the owner has not asked to stop at stage 1 (step 11's option) and may still do so.
 
 Books are cited by printed page (pdf page = printed + 1) and never quoted at length. "Checked" means the page was read in the owner's PDFs between 2026-12-02 and 2026-12-19. "Verify at step" means the step re-reads it before it builds.
 
@@ -30,7 +30,13 @@ Each stage is useful alone. Stage 1 changes numbers in nearly every fight; stage
 - the specials soak, batch 20261209-044239;
 - the `group=pair` flier run, batch 20261209-044518.
 
-Decision time: the batch 14 step 1 baseline (p50 0.96 ms, p95 12.13, max 53.1); batch 16's final baseline soak gave 0.95, 13.43 and 76.3.
+**Stage 2 hash baseline (the midpoint, 2026-12-19 on 650890a8, `docs/TESTING.md` 3.2).** Stage 2's steps and step 23 compare with these runs and their recorded moves, not with batch 16's:
+- `rules/*` run 20261219-231933 (TST-057's four Fail jobs, `rules/concentration-lapse-unmaintained-npc` seeds 1, 3, 4 and 5, expected until its fix) and `smoke/*` run 20261219-233041;
+- the baseline soak, batch 20261219-233113;
+- the caster soak, batch 20261219-233326;
+- the specials soak, batch 20261219-233603.
+
+Decision time: the batch 14 step 1 baseline (p50 0.96 ms, p95 12.13, max 53.1); batch 16's final baseline soak gave 0.95, 13.43 and 76.3; the midpoint's baseline soak 0.95, 13.74 and 87.6.
 
 ### Changes since the 2026-12-02 draft
 
@@ -513,12 +519,15 @@ Kind regression; no game code. Through the Unity MCP:
 
 Record in `docs/TESTING.md` 3.2. If the owner takes stage 1 only, the work closes here with docs, including CLAUDE.md "Current state".
 
+Ran 2026-12-19 on 650890a8 (`docs/TESTING.md` 3.2, batches 20261219-231927, -233113, -233326 and -233603): both static passes OK, smoke and the three soaks Pass, every moved hash placed at a stage 1 step, no new AI-080 kind; `rules/*` FAIL only by TST-057 (test only, stale since step 8), fixed first in step 12.
+
 ### Stage 2: the actions
 
 #### 12. Stand up, first aid and the dying roll (`cb-stand-first-aid`)
 
-IDs: CMB-223, CMB-224, CMB-291. Behaviour, narrow.
+IDs: CMB-223, CMB-224, CMB-291; first TST-057 (test only). Behaviour, narrow.
 
+0. First, the TST-057 test-only fix: give `neutral_mage_test` a dagger or Improved Unarmed Strike in the Tweak of `LapseUnmaintained(ui: false)` (`CastPipelineScenarios.cs`) so its round-2 attack no longer provokes; run `rules/concentration-*` seeds 1-5 (expect 0 Fail); delete TST-057 and the exception note in `docs/TESTING.md` 3.4.
 1. Standing up stays legal after a 5-foot step (`GetStandUpDisabledReason`; PHB p.143-144).
 2. New catalog entry `first-aid`: Heal DC 15 on an adjacent dying creature. It is a standard action that provokes; success makes the creature stable (PHB p.75-76, verify at step; Table 8-2). Untrained use is allowed. `CharacterController.Stabilize` gets its caller. The AI healer uses it when it has no healing.
 3. The first stabilization roll comes when PHB p.145 puts it (CMB-291).
@@ -694,7 +703,7 @@ Smoke and the soaks run with `awareness=rule`, so step 22c sets their new baseli
 
 **Closed by this batch:**
 - CMB: CMB-010, -022, -023, -027, -028, -065, -066, -067, -068, -077, -081, -082, -088, -105, -121, -135, -140, -145, -172, -189, -194, -196, -202 (Q2), -204, -223, -224, -233, -235, -237, -249, -260, -268, -269, -272, -273, -275, -279, -291, -294, -295, -297, -298.
-- Other prefixes: GRID-037, CHR-008, CHR-127, SPL-047.
+- Other prefixes: GRID-037, CHR-008, CHR-127, SPL-047; TST-057 (filed by the midpoint, step 11; test only, fixed first in step 12).
 
 **Narrowed (the part that stays open):**
 

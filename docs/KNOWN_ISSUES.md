@@ -39,8 +39,8 @@ Entries per section:
 | [Items, store, crafting and treasure](issues/ITM.md) | ITM | 0 | 175 | 197 | 372 | ITM-451 |
 | [AI](issues/AI.md) | AI | 0 | 7 | 55 | 62 | AI-111 |
 | [UI](issues/UI.md) | UI | 0 | 12 | 48 | 60 | UI-063 |
-| [Tests](issues/TST.md) | TST | 0 | 8 | 31 | 39 | TST-057 |
-| **All** | | 1 | 764 | 762 | 1527 | |
+| [Tests](issues/TST.md) | TST | 0 | 9 | 31 | 40 | TST-058 |
+| **All** | | 1 | 765 | 762 | 1528 | |
 
 ## Top issues
 
@@ -49,3 +49,4 @@ The most impactful entries, mainly High, plus any regression from the latest bat
 | ID | Severity | Area | Summary | Player-visible |
 |---|---|---|---|---|
 | [CHR-020](issues/CHR.md) | High | CHR | The animal companion and wild empathy have no rules path; a few druid, ranger and bard features have nothing in play to act on | Yes |
+| [TST-057](issues/TST.md) | Med | TST | Combat basics midpoint regression (test only): `rules/concentration-lapse-unmaintained-npc` expects no Concentration check for the image; since step 8 the mage's unarmed attack provokes the hero's attack of opportunity, and seeds 1, 3, 4 and 5 fail | No |
