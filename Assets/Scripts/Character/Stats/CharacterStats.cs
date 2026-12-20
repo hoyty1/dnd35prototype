@@ -3155,8 +3155,14 @@ public class CharacterStats
         StunningFistUsesRemaining = StunningFistUsesPerDay;
     }
 
-    /// <summary>Whether Stunning Fist is currently toggled on for next attack.</summary>
-    public bool StunningFistActive;
+    /// <summary>
+    /// Stunning Fist is declared for the next unarmed melee attack (the catalog's stunning-fist entry; StunningFistRules,
+    /// PHB p.101, combat basics step 19): that attack uses it up, hit or miss; unused, it lapses at the end of the turn.
+    /// </summary>
+    public bool StunningFistDeclared;
+
+    /// <summary>A Stunning Fist attempt was made since this creature's turn started (once per round, PHB p.101; cleared at its turn start).</summary>
+    public bool StunningFistAttemptedThisRound;
 
     // ── Deflect Arrows tracking ──
     /// <summary>Whether Deflect Arrows has been used this round.</summary>
@@ -3176,10 +3182,6 @@ public class CharacterStats
 
     /// <summary>Whether this character is currently executing a Spring Attack / Shot on the Run move.</summary>
     public bool IsUsingSpringAttackMovement;
-
-    // ── Manyshot tracking ──
-    /// <summary>Toggle: next standard ranged attack will use Manyshot (2 arrows, -4 penalty).</summary>
-    public bool ManyshotActive;
 
     /// <summary>
     /// Optional attack-name filter for Improved Grab triggers (e.g., "Bite", "Claw"). Several attacks are separated by a

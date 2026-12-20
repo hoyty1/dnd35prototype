@@ -3696,6 +3696,17 @@ public class AIService : MonoBehaviour
         CharacterController attackTarget = SelectGuardPassingTarget(npc, attackPool);
         if (attackTarget != null)
         {
+            // Manyshot (combat basics step 19, CMB-022, D3; PHB p.97): two or more arrows on one roll at a foe within 30 ft.,
+            // when their worth beats the full attack or one shot by the margin (AiFeatAttackChoice).
+            AiFeatAttackChoice.Choice manyshot = AiFeatAttackChoice.ChooseManyshot(_gameManager, npc, attackTarget);
+            if (manyshot != null)
+            {
+                var manyshotOutcome = new ActionOutcome();
+                yield return _gameManager.StartCoroutine(AiFeatAttackChoice.Run(_gameManager, npc, manyshot, manyshotOutcome));
+                if (manyshotOutcome.Performed || CombatEnded() || !npc.CanTakeTurnActions())
+                    yield break;
+            }
+
             // The one maneuver try in place of the whole attack (batch 14 step 9: the scorer decides it against the attack).
             bool usedSpecial = TryExecuteChosenManeuver(npc, attackTarget, profile, wholeAttack: true);
             if (!usedSpecial)
@@ -5387,6 +5398,17 @@ public class AIService : MonoBehaviour
             if (CombatEnded() || npc.IsDead || !npc.CanTakeTurnActions())
                 yield break;
             yield return CombatPacing.Wait(0.3f);
+        }
+
+        // Whirlwind Attack (combat basics step 19, CMB-022, D3; PHB p.102): one attack on each opponent within reach, when
+        // the sum beats the full attack by the margin (AiFeatAttackChoice), in place of the attack or full attack.
+        AiFeatAttackChoice.Choice whirlwind = AiFeatAttackChoice.ChooseWhirlwind(_gameManager, npc);
+        if (whirlwind != null)
+        {
+            var whirlwindOutcome = new ActionOutcome();
+            yield return _gameManager.StartCoroutine(AiFeatAttackChoice.Run(_gameManager, npc, whirlwind, whirlwindOutcome));
+            if (whirlwindOutcome.Performed || CombatEnded() || npc.Stats == null || !npc.CanTakeTurnActions())
+                yield break;
         }
 
         yield return _gameManager.StartCoroutine(_gameManager.NPCPerformAttackForAI(

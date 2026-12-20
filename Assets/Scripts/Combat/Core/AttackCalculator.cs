@@ -219,6 +219,8 @@ public struct WeaponDamageBreakdown
     /// damage packet reads it (CharacterController.BuildWeaponHitPacket; combat basics step 6, CMB-140). Not a damage term.
     /// </summary>
     public DamageBypassTag NaturalDamageTypes;
+    /// <summary>The attack is a natural attack (set with <see cref="NaturalDamageTypes"/>): not an unarmed attack for Stunning Fist (StunningFistRules; combat basics step 19). Not a damage term.</summary>
+    public bool IsNaturalAttack;
 
     /// <summary>Power Attack, Point Blank Shot and Weapon Specialization.</summary>
     public int FeatBonus => PowerAttackBonus + PointBlankShotBonus + WeaponSpecializationBonus;

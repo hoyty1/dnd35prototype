@@ -980,6 +980,11 @@ public partial class GameManager : MonoBehaviour
             stats.RagesUsedToday = 0;
             stats.RagedThisEncounter = false;
             stats.TurnUndeadAttemptsUsedToday = 0;
+            // Stunning Fist: the day's attempts return with the rest, as the other per-day uses do (PHB p.101; CHR-057).
+            // Unset (-1), so the first check counts them at the creature's level then (a level gained after this counts).
+            stats.StunningFistUsesRemaining = -1;
+            stats.StunningFistDeclared = false;
+            stats.StunningFistAttemptedThisRound = false;
             // Bardic music: the day's uses return and every song ends; after an ordinary victory OnCombatEnded does not
             // run (CORE-002), so this is where the party's songs end (BardicMusicRules, CHR-026).
             stats.BardBardicMusic?.RefreshUses();
@@ -1149,6 +1154,7 @@ public partial class GameManager : MonoBehaviour
             c?.RunTracker.Clear();
             if (c != null) c.ActiveTumble = null; // combat basics step 14: no tumble outlives its move
             if (c != null) { c.ReadiedAction = null; c.ReadiedActionLapsedRound = 0; c.ClearReadiedCounterspell(); c.ChargeInProgress = false; } // step 16: nor a readied action, counterspell or charge its fight
+            if (c?.Stats != null) { c.Stats.StunningFistDeclared = false; c.Stats.StunningFistAttemptedThisRound = false; } // step 19 review: no Stunning Fist declaration outlives its fight
         }
 
         StopAllCoroutines();
@@ -4062,6 +4068,10 @@ public partial class GameManager : MonoBehaviour
         // A smite declared this turn and not used by an attack lapses (SmiteRules; delegated RAW reading 2026-10-14).
         if (endingCharacter != null && SmiteRules.LapseAtTurnEnd(endingCharacter.Stats))
             CombatUI?.ShowCombatLog(CombatLogHelper.Info("✦", $"{endingCharacter.Stats.CharacterName}'s declared smite lapses unused (no use spent)."));
+        // A Stunning Fist declared this turn and not used by an unarmed attack lapses (StunningFistRules; delegated RAW
+        // reading 2026-12-20, combat basics step 19).
+        if (endingCharacter != null && StunningFistRules.LapseAtTurnEnd(endingCharacter.Stats))
+            CombatUI?.ShowCombatLog(CombatLogHelper.Info("👊", $"{endingCharacter.Stats.CharacterName}'s declared Stunning Fist lapses unused (no attempt spent)."));
         WarnFlamingSphereNotMovedAtTurnEnd(endingCharacter);
         // Fascinate and Inspire Competence end when the bard spent no standard action on them this turn (PHB p.29).
         CheckBardicConcentrationAtTurnEnd(endingCharacter);

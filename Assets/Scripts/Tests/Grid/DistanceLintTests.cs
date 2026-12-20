@@ -93,8 +93,8 @@ public static class DistanceLintTests
         // Areas and cell sets (batch 16 step 5): the Wall of Fire ring's sides, whether a swarm's cells are connected.
         { "Spell/AreaEffects/WallOfFireAreaEffect.cs", 2 },
         { "Spell/Special/InsectPlagueRules.cs", 1 },
-        // A 2D adjacency prefilter followed by the vertical gap test (Whirlwind Attack's targets, the dwarven thrower's melee use).
-        { "Services/CombatFlowService.cs", 1 },
+        // A 2D adjacency prefilter followed by the vertical gap test (the dwarven thrower's melee use; Whirlwind Attack's old
+        // copy in CombatFlowService went with combat basics step 19, whose targets read the 3D reach test).
         { "Equipment/Weapons/DwarvenThrowerBehavior.cs", 1 },
         // The encounter's spawn layout on the ground (before the fight; no creature is aloft at spawn).
         { "Encounters/EncounterSpawnPlacement.cs", 1 },

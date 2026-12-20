@@ -29,7 +29,7 @@ public static class Phase1CombatFeatTests
         TestStunningFistDetection();
         TestStunningFistDCCalculation();
         TestStunningFistUsesPerDay();
-        TestStunningFistToggle();
+        TestStunningFistDeclaration();
 
         // Deflect Arrows
         TestDeflectArrowsDetection();
@@ -88,14 +88,14 @@ public static class Phase1CombatFeatTests
 
     // ── Helper: create a CharacterStats with specific feats ──
     private static CharacterStats MakeStats(string name, int level, string className,
-        int str = 14, int dex = 14, int con = 14, int wis = 14, int bab = 4,
+        int str = 14, int dex = 14, int con = 14, int wis = 14, int bab = 4, int intel = 10,
         params string[] feats)
     {
         // Constructor: name, level, class, str, dex, con, wis, int, cha,
         //              bab, armorBonus, shieldBonus, damageDice, damageCount, bonusDamage,
         //              baseSpeed, atkRange, baseHitDieHP
         var stats = new CharacterStats(name, level, className,
-            str, dex, con, wis, 10, 10,
+            str, dex, con, wis, intel, 10,
             bab, 4, 0,
             8, 1, 0,
             6, 1, level * 8);
@@ -161,15 +161,52 @@ public static class Phase1CombatFeatTests
         Assert(multi.StunningFistUsesPerDay == 6, $"Monk 4 / fighter 8: 4 + 8/4 = 6 uses/day (got {multi.StunningFistUsesPerDay}, HD {multi.GetHitDice()})");
     }
 
-    private static void TestStunningFistToggle()
+    // PHB p.101 (combat basics step 19, CMB-022): declared before the roll, once per round, on an unarmed attack; an unused
+    // declaration lapses at the end of the turn with no attempt spent.
+    private static void TestStunningFistDeclaration()
     {
-        Debug.Log("--- Stunning Fist Toggle ---");
+        Debug.Log("--- Stunning Fist declaration (PHB p.101) ---");
         var stats = MakeStats("MonkToggle", 8, "Monk", bab: 6, feats: new[] { "Stunning Fist" });
-        Assert(!stats.StunningFistActive, "StunningFistActive defaults to false");
-        stats.StunningFistActive = true;
-        Assert(stats.StunningFistActive, "StunningFistActive can be toggled on");
-        stats.StunningFistActive = false;
-        Assert(!stats.StunningFistActive, "StunningFistActive can be toggled off");
+        Assert(!stats.StunningFistDeclared, "StunningFistDeclared defaults to false");
+        Assert(!stats.StunningFistAttemptedThisRound, "StunningFistAttemptedThisRound defaults to false");
+        stats.StunningFistDeclared = true;
+        Assert(StunningFistRules.LapseAtTurnEnd(stats) && !stats.StunningFistDeclared, "an unused declaration lapses at the end of the turn");
+        Assert(!StunningFistRules.LapseAtTurnEnd(stats), "nothing lapses with no declaration");
+        Assert(StunningFistRules.IsUnarmedAttack(null, false, false), "the unarmed strike is an unarmed attack");
+        Assert(!StunningFistRules.IsUnarmedAttack(null, true, false), "a natural attack is not an unarmed attack for Stunning Fist");
+        Assert(!StunningFistRules.IsUnarmedAttack(null, false, true), "a ranged attack is not");
+        // The registered unarmed-strike item is the unarmed strike (step 19 review), and so is a natural-attack entry named
+        // "Unarmed Strike", which reaches the rule as not natural (WeaponDamageBreakdown.IsNaturalAttack).
+        var unarmedItem = new ItemData { Id = DND35e.Identifiers.ItemIDs.UNARMED_STRIKE, Name = "Unarmed Strike" };
+        Assert(StunningFistRules.IsUnarmedAttack(unarmedItem, false, false), "the unarmed-strike item is an unarmed attack");
+        Assert(StunningFistRules.Dc(stats) == FeatManager.GetStunningFistDC(stats), "FeatManager's DC is StunningFistRules.Dc");
+
+        // Prerequisites as they are now (PHB p.101, p.87): Dex 13, Wis 13, Improved Unarmed Strike, BAB +8; a monk exempt
+        // (PHB p.40: her bonus feat even without the prerequisites; step 19 review).
+        var fighterWis12 = MakeStats("FistFighter12", 8, "Fighter", dex: 14, wis: 12, bab: 8, feats: new[] { "Stunning Fist", "Improved Unarmed Strike" });
+        Assert(!FeatManager.MeetsStunningFistPrerequisites(fighterWis12), "a fighter 8 with Wisdom 12 cannot use Stunning Fist");
+        var fighterWis13 = MakeStats("FistFighter13", 8, "Fighter", dex: 14, wis: 13, bab: 8, feats: new[] { "Stunning Fist", "Improved Unarmed Strike" });
+        Assert(FeatManager.MeetsStunningFistPrerequisites(fighterWis13), "a fighter 8 with Dex 14, Wis 13 and Improved Unarmed Strike can");
+        var fighterNoIus = MakeStats("FistFighterNoIus", 8, "Fighter", dex: 14, wis: 13, bab: 8, feats: new[] { "Stunning Fist" });
+        Assert(!FeatManager.MeetsStunningFistPrerequisites(fighterNoIus), "without Improved Unarmed Strike it cannot");
+        var monkWis12 = MakeStats("FistMonk12", 1, "Monk", dex: 12, wis: 12, bab: 0, feats: new[] { "Stunning Fist" });
+        Assert(FeatManager.MeetsStunningFistPrerequisites(monkWis12), "a monk 1 with Wisdom 12 can (the monk's bonus feat)");
+
+        // A declaration lives only within its own turn: the turn start clears it (step 19 review).
+        CharacterController fist = Tests.Utilities.TestHelpers.CreateCharacter(name: "Fist Turn Monk", characterClass: "Monk", level: 8, wis: 14, bab: 6);
+        try
+        {
+            fist.Stats.AddFeat("Stunning Fist");
+            fist.Stats.StunningFistDeclared = true;
+            fist.Stats.StunningFistAttemptedThisRound = true;
+            fist.StartNewTurn();
+            Assert(!fist.Stats.StunningFistDeclared && !fist.Stats.StunningFistAttemptedThisRound,
+                "the creature's turn start clears an old declaration and the round's attempt");
+        }
+        finally
+        {
+            Tests.Utilities.TestHelpers.Cleanup(fist.gameObject);
+        }
     }
 
     // =============================================================
@@ -218,6 +255,14 @@ public static class Phase1CombatFeatTests
         Debug.Log("--- Manyshot Penalty ---");
         Assert(FeatManager.GetManyshotAttackPenalty() == -4, "Manyshot attack penalty is -4");
         Assert(FeatManager.GetManyshotArrowCount() == 2, "Manyshot fires 2 arrows");
+        // PHB p.97: one more arrow per 5 points of BAB above +6 (3 at +11, 4 at +16), -2 more for each.
+        Assert(ManyshotRules.ArrowCount(5) == 0, "BAB +5: no Manyshot");
+        Assert(ManyshotRules.ArrowCount(10) == 2, "BAB +10: 2 arrows");
+        Assert(ManyshotRules.ArrowCount(11) == 3, "BAB +11: 3 arrows");
+        Assert(ManyshotRules.ArrowCount(16) == 4, "BAB +16: 4 arrows");
+        Assert(ManyshotRules.ArrowCount(20) == 4, "BAB +20: still 4 arrows");
+        Assert(ManyshotRules.Penalty(3) == -6, "3 arrows: -6");
+        Assert(ManyshotRules.Penalty(4) == -8, "4 arrows: -8");
     }
 
     private static void TestManyshotCanUse()
@@ -235,6 +280,11 @@ public static class Phase1CombatFeatTests
         var lowDex = MakeStats("LowDex", 6, "Fighter", dex: 14, bab: 6,
             feats: new[] { "Manyshot", "Point Blank Shot", "Rapid Shot" });
         Assert(!FeatManager.CanUseManyshot(lowDex), "DEX < 17 cannot use Manyshot");
+
+        // Dex 16 has the same +3 modifier as 17 but does not meet the prerequisite (PHB p.97).
+        var dex16 = MakeStats("Dex16", 6, "Fighter", dex: 16, bab: 6,
+            feats: new[] { "Manyshot", "Point Blank Shot", "Rapid Shot" });
+        Assert(!FeatManager.CanUseManyshot(dex16), "DEX 16 (+3) cannot use Manyshot");
     }
 
     // =============================================================
@@ -349,7 +399,7 @@ public static class Phase1CombatFeatTests
     private static void TestWhirlwindAttackDetection()
     {
         Debug.Log("--- Whirlwind Attack Detection ---");
-        var stats = MakeStats("WhirlFighter", 12, "Fighter", dex: 13, bab: 12,
+        var stats = MakeStats("WhirlFighter", 12, "Fighter", dex: 13, bab: 12, intel: 13,
             feats: new[] { "Whirlwind Attack", "Combat Expertise", "Dodge", "Mobility", "Spring Attack" });
         Assert(FeatManager.HasWhirlwindAttack(stats), "Character with Whirlwind Attack detected");
     }
@@ -357,15 +407,23 @@ public static class Phase1CombatFeatTests
     private static void TestWhirlwindAttackCanUse()
     {
         Debug.Log("--- Whirlwind Attack Can Use ---");
-        var valid = MakeStats("ValidWhirl", 12, "Fighter", dex: 13, bab: 12,
+        var valid = MakeStats("ValidWhirl", 12, "Fighter", dex: 13, bab: 12, intel: 13,
             feats: new[] { "Whirlwind Attack", "Combat Expertise", "Dodge", "Mobility", "Spring Attack" });
         Assert(FeatManager.CanUseWhirlwindAttack(valid), "Valid character can use Whirlwind Attack");
 
-        var noCE = MakeStats("NoCE", 12, "Fighter", dex: 13, bab: 12,
+        // PHB p.102: Dex 13 and Int 13 are prerequisites too (PHB p.87: a lost prerequisite stops the feat).
+        var lowInt = MakeStats("LowIntWhirl", 12, "Fighter", dex: 13, bab: 12, intel: 12,
+            feats: new[] { "Whirlwind Attack", "Combat Expertise", "Dodge", "Mobility", "Spring Attack" });
+        Assert(!FeatManager.CanUseWhirlwindAttack(lowInt), "Int 12 cannot use Whirlwind Attack (Int 13, PHB p.102)");
+        var lowDex = MakeStats("LowDexWhirl", 12, "Fighter", dex: 12, bab: 12, intel: 13,
+            feats: new[] { "Whirlwind Attack", "Combat Expertise", "Dodge", "Mobility", "Spring Attack" });
+        Assert(!FeatManager.CanUseWhirlwindAttack(lowDex), "Dex 12 cannot use Whirlwind Attack (Dex 13, PHB p.102)");
+
+        var noCE = MakeStats("NoCE", 12, "Fighter", dex: 13, bab: 12, intel: 13,
             feats: new[] { "Whirlwind Attack", "Dodge", "Mobility", "Spring Attack" });
         Assert(!FeatManager.CanUseWhirlwindAttack(noCE), "Missing Combat Expertise cannot use Whirlwind");
 
-        var lowBAB = MakeStats("LowBAB", 3, "Fighter", dex: 13, bab: 3,
+        var lowBAB = MakeStats("LowBAB", 3, "Fighter", dex: 13, bab: 3, intel: 13,
             feats: new[] { "Whirlwind Attack", "Combat Expertise", "Dodge", "Mobility", "Spring Attack" });
         Assert(!FeatManager.CanUseWhirlwindAttack(lowBAB), "BAB < 4 cannot use Whirlwind Attack");
     }
@@ -396,10 +454,6 @@ public static class Phase1CombatFeatTests
         Assert(!stats.DeflectArrowsUsedThisRound, "DeflectArrows reset for new round");
         Assert(stats.SpringAttackTarget == null, "SpringAttackTarget reset for new round");
         Assert(!stats.IsUsingSpringAttackMovement, "SpringAttackMovement reset for new round");
-
-        // Manyshot toggle persists (player-controlled)
-        stats.ManyshotActive = true;
-        Assert(stats.ManyshotActive, "ManyshotActive persists across rounds (player toggle)");
     }
 
     // =============================================================

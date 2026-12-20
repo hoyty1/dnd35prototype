@@ -82,6 +82,9 @@ public class ActionButtonPanel : MonoBehaviour
     private Button DelayButton => _combatUI != null ? _combatUI.DelayButton : null;
     private Button SpringAttackButton => _combatUI != null ? _combatUI.SpringAttackButton : null;
     private Button ShotOnTheRunButton => _combatUI != null ? _combatUI.ShotOnTheRunButton : null;
+    private Button WhirlwindAttackButton => _combatUI != null ? _combatUI.WhirlwindAttackButton : null;
+    private Button ManyshotButton => _combatUI != null ? _combatUI.ManyshotButton : null;
+    private Button StunningFistButton => _combatUI != null ? _combatUI.StunningFistButton : null;
     private Button MonsterAbilityButton => _combatUI != null ? _combatUI.MonsterAbilityButton : null;
     private Button GazeStanceButton => _combatUI != null ? _combatUI.GazeStanceButton : null;
 
@@ -647,6 +650,9 @@ public class ActionButtonPanel : MonoBehaviour
         if (button == DelayButton) return ActionIds.Delay;
         if (button == SpringAttackButton) return ActionIds.SpringAttack;
         if (button == ShotOnTheRunButton) return ActionIds.ShotOnTheRun;
+        if (button == WhirlwindAttackButton) return ActionIds.WhirlwindAttack;
+        if (button == ManyshotButton) return ActionIds.Manyshot;
+        if (button == StunningFistButton) return ActionIds.StunningFist;
         if (button == GazeStanceButton) return ActionIds.GazeStance;
         if (button == TurnUndeadButton) return ActionIds.TurnUndead;
         if (button == DomainPowerButton) return ActionIds.DomainPower;
@@ -898,6 +904,18 @@ public class ActionButtonPanel : MonoBehaviour
         // the gate the AI and the legal set read too.
         SetMoveAttackMoveButton(states, pc, SpringAttackButton, ActionIds.SpringAttack, "Spring Attack", FeatManager.HasSpringAttack(pc.Stats));
         SetMoveAttackMoveButton(states, pc, ShotOnTheRunButton, ActionIds.ShotOnTheRun, "Shot on the Run", FeatManager.HasShotOnTheRun(pc.Stats));
+
+        // Whirlwind Attack, Manyshot and Stunning Fist (combat basics step 19, CMB-022; PHB p.102, p.97, p.101): shown only
+        // to a creature with the feat (the catalog entries' availability), enabled by the executors' CanStart
+        // (WhirlwindAttackRules, ManyshotRules, StunningFistRules), the gates the AI and the legal set read too.
+        SetFeatAttackButton(states, pc, WhirlwindAttackButton, ActionIds.WhirlwindAttack, "Whirlwind Attack", "Whirlwind Attack (Full)",
+            FeatManager.HasWhirlwindAttack(pc.Stats));
+        SetFeatAttackButton(states, pc, ManyshotButton, ActionIds.Manyshot, "Manyshot", "Manyshot (Std)", FeatManager.HasManyshot(pc.Stats));
+        bool hasFist = FeatManager.HasStunningFist(pc.Stats);
+        string fistReady = hasFist ? $"Stunning Fist ({StunningFistRules.UsesLeft(pc.Stats)}/{pc.Stats.StunningFistUsesPerDay})" : "Stunning Fist";
+        SetFeatAttackButton(states, pc, StunningFistButton, ActionIds.StunningFist, "Stunning Fist", fistReady, hasFist);
+        if (hasFist && pc.Stats.StunningFistDeclared)
+            states.Set(StunningFistButton, new ActionButtonState(true, false, "Stunning Fist [Declared]"));
 
         // The gaze stance (MM p.310; batch 16 step 13, DC4): shown while a gazer is in sight, the eyes are averted or
         // shut, or to a gazer itself (its veil) (the executor's CanStart, the gate the AI's runner checks too); the label
@@ -1667,6 +1685,24 @@ public class ActionButtonPanel : MonoBehaviour
         states.Set(button, new ActionButtonState(hasFeat, start.Ok, label));
     }
 
+    /// <summary>
+    /// A feat attack's button: shown with the feat, enabled by its executor's CanStart; <paramref name="readyLabel"/> when it
+    /// may start, else <paramref name="name"/> with the refusal's kind.
+    /// </summary>
+    private static void SetFeatAttackButton(ActionButtonStates states, CharacterController pc, Button button, string actionId,
+        string name, string readyLabel, bool hasFeat)
+    {
+        ActionDefinition def = ActionCatalog.Get(actionId);
+        Legality start = def != null && def.Executor != null ? def.Executor.CanStart(pc) : Legality.Refused(LegalityBar.Other, "no executor");
+        string label = start.Ok ? readyLabel
+            : start.Bar == LegalityBar.Action ? name + " [No Actions]"
+            : start.Bar == LegalityBar.Target ? name + " [No Target]"
+            : start.Bar == LegalityBar.Equipment || start.Bar == LegalityBar.Ammunition ? name + " [Weapon]"
+            : start.Bar == LegalityBar.Resource ? name + " [Used]"
+            : name + " [Unavailable]";
+        states.Set(button, new ActionButtonState(hasFeat, start.Ok, label));
+    }
+
     private void HideNonGrappleActionButtons()
     {
         if (MoveButton != null) MoveButton.gameObject.SetActive(false);
@@ -1674,6 +1710,8 @@ public class ActionButtonPanel : MonoBehaviour
         if (RunButton != null) RunButton.gameObject.SetActive(false);
         if (SpringAttackButton != null) SpringAttackButton.gameObject.SetActive(false);
         if (ShotOnTheRunButton != null) ShotOnTheRunButton.gameObject.SetActive(false);
+        if (WhirlwindAttackButton != null) WhirlwindAttackButton.gameObject.SetActive(false);
+        if (ManyshotButton != null) ManyshotButton.gameObject.SetActive(false);
         if (TumbleButton != null) TumbleButton.gameObject.SetActive(false);
         if (FiveFootStepButton != null) FiveFootStepButton.gameObject.SetActive(false);
         if (DropProneButton != null) DropProneButton.gameObject.SetActive(false);
@@ -1787,6 +1825,9 @@ public class ActionButtonPanel : MonoBehaviour
         if (DelayButton != null) DelayButton.gameObject.SetActive(false);
         if (SpringAttackButton != null) SpringAttackButton.gameObject.SetActive(false);
         if (ShotOnTheRunButton != null) ShotOnTheRunButton.gameObject.SetActive(false);
+        if (WhirlwindAttackButton != null) WhirlwindAttackButton.gameObject.SetActive(false);
+        if (ManyshotButton != null) ManyshotButton.gameObject.SetActive(false);
+        if (StunningFistButton != null) StunningFistButton.gameObject.SetActive(false);
         if (MonsterAbilityButton != null) MonsterAbilityButton.gameObject.SetActive(false);
         if (GazeStanceButton != null) GazeStanceButton.gameObject.SetActive(false);
     }

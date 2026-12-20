@@ -74,6 +74,7 @@ public static class ActionCatalogTests
         Run(TestMonsterAbilityEntries);
         Run(TestDelayEntry);
         Run(TestMoveAttackMoveEntries);
+        Run(TestFeatAttackEntries);
         if (Application.isPlaying && GameManager.Instance != null)
             Run(TestRunnerRefusalsInPlay);
         else
@@ -446,6 +447,46 @@ public static class ActionCatalogTests
             UnityEngine.Object.DestroyImmediate(goA);
             UnityEngine.Object.DestroyImmediate(goB);
         }
+    }
+
+    /// <summary>
+    /// Whirlwind Attack, Manyshot and Stunning Fist (combat basics step 19, CMB-022; PHB p.102, p.97, p.101): New entries
+    /// over their executors, shown only to a creature with the feat; the pure rules (Manyshot's arrows and penalty, the
+    /// Stunning Fist DC and unarmed test) and the refusals without an actor.
+    /// </summary>
+    private static void TestFeatAttackEntries()
+    {
+        ActionDefinition whirl = ActionCatalog.Get(ActionIds.WhirlwindAttack);
+        ActionDefinition many = ActionCatalog.Get(ActionIds.Manyshot);
+        ActionDefinition fist = ActionCatalog.Get(ActionIds.StunningFist);
+        Assert(whirl != null && whirl.Status == ImplStatus.New && whirl.Executor is WhirlwindAttackActionExecutor
+               && whirl.Cost == ActionCostType.FullRound && whirl.Target == ActionTargetKind.None && whirl.UiAfter == ActionUiAfter.AttackDelay
+               && (whirl.Roles & ActionRoles.Attack) != 0,
+            "Whirlwind Attack is New over WhirlwindAttackActionExecutor: a full attack with no target named (PHB p.102)", whirl != null ? whirl.ToString() : "null");
+        Assert(many != null && many.Status == ImplStatus.New && many.Executor is ManyshotActionExecutor
+               && many.Cost == ActionCostType.Standard && many.Provokes == ProvokeRule.Yes && many.Target == ActionTargetKind.Creature,
+            "Manyshot is New over ManyshotActionExecutor: a standard action, a ranged attack that provokes (PHB p.97, Table 8-2)", many != null ? many.ToString() : "null");
+        Assert(fist != null && fist.Status == ImplStatus.New && fist.Executor is StunningFistActionExecutor
+               && fist.Cost == ActionCostType.Free && fist.Provokes == ProvokeRule.No && fist.Target == ActionTargetKind.Self && fist.UiAfter == ActionUiAfter.ShowChoices,
+            "Stunning Fist is New over StunningFistActionExecutor: a free declaration before the attack (PHB p.101)", fist != null ? fist.ToString() : "null");
+        foreach (ActionDefinition d in new[] { whirl, many, fist })
+        {
+            if (d == null || d.Executor == null)
+                continue;
+            Assert(!d.Executor.CanExecute(null).Ok, d.Id + ": the pre-check refuses a missing context");
+            Assert(!d.Executor.CanExecute(new ActionContext { Definition = d }).Ok, d.Id + ": the pre-check refuses a context with no actor");
+        }
+        Assert(ManyshotRules.ArrowCount(6) == 2 && ManyshotRules.ArrowCount(11) == 3 && ManyshotRules.ArrowCount(16) == 4 && ManyshotRules.ArrowCount(5) == 0,
+            "Manyshot: two arrows at BAB +6, three at +11, four at +16, none below +6 (PHB p.97)");
+        Assert(ManyshotRules.Penalty(2) == -4 && ManyshotRules.Penalty(3) == -6 && ManyshotRules.Penalty(4) == -8,
+            "Manyshot: -4 for two arrows, -2 more for each further arrow (PHB p.97)");
+        Assert(StunningFistRules.IsUnarmedAttack(null, false, false) && !StunningFistRules.IsUnarmedAttack(null, true, false) && !StunningFistRules.IsUnarmedAttack(null, false, true),
+            "Stunning Fist: an unarmed strike is an unarmed attack; a natural or ranged attack is not");
+        CharacterStats monk = MoveAttackMoveFighter("ACT_Fist", 8);
+        monk.WIS = 14;
+        Assert(StunningFistRules.Dc(monk) == 10 + monk.GetHitDice() / 2 + 2, "Stunning Fist DC 10 + half the character level + Wisdom modifier (PHB p.101)", StunningFistRules.Dc(monk).ToString());
+        Assert(!WhirlwindAttackRules.StartRefusal(null, null).Ok && !ManyshotRules.StartRefusal(null).Ok && !StunningFistRules.DeclareRefusal(null, null).Ok,
+            "The feat rules refuse no actor");
     }
 
     private static CharacterStats MoveAttackMoveFighter(string name, int level)
@@ -863,6 +904,8 @@ public static class ActionCatalogTests
         new object[] { ActionIds.AttackWall, ActionCostType.Standard, ProvokeRule.Maybe, ImplStatus.Extracted, "" },
         new object[] { ActionIds.SpringAttack, ActionCostType.FullRound, ProvokeRule.ByMovement, ImplStatus.New, "" },
         new object[] { ActionIds.ShotOnTheRun, ActionCostType.FullRound, ProvokeRule.ByMovement, ImplStatus.New, "" },
+        new object[] { ActionIds.WhirlwindAttack, ActionCostType.FullRound, ProvokeRule.Varies, ImplStatus.New, "" },
+        new object[] { ActionIds.Manyshot, ActionCostType.Standard, ProvokeRule.Yes, ImplStatus.New, "" },
         new object[] { ActionIds.Trip, ActionCostType.Standard, ProvokeRule.Varies, ImplStatus.Delegating, "" },
         new object[] { ActionIds.Disarm, ActionCostType.Standard, ProvokeRule.Yes, ImplStatus.Delegating, "" },
         new object[] { ActionIds.Grapple, ActionCostType.Standard, ProvokeRule.Yes, ImplStatus.Delegating, "" },
@@ -893,6 +936,7 @@ public static class ActionCatalogTests
         new object[] { ActionIds.DropProne, ActionCostType.Free, ProvokeRule.No, ImplStatus.Extracted, "" },
         new object[] { ActionIds.LevitateMove, ActionCostType.Move, ProvokeRule.ByMovement, ImplStatus.New, "" },
         new object[] { ActionIds.Smite, ActionCostType.Free, ProvokeRule.No, ImplStatus.Delegating, "" },
+        new object[] { ActionIds.StunningFist, ActionCostType.Free, ProvokeRule.No, ImplStatus.New, "" },
         new object[] { ActionIds.LayOnHands, ActionCostType.Standard, ProvokeRule.No, ImplStatus.Delegating, "" },
         new object[] { ActionIds.WildShape, ActionCostType.Standard, ProvokeRule.No, ImplStatus.Delegating, "" },
         new object[] { ActionIds.BardicMusic, ActionCostType.Standard, ProvokeRule.Varies, ImplStatus.Delegating, "" },

@@ -16,7 +16,8 @@ namespace Tests.Scenarios
         AnswerAoO, Pass, EndTurn, Assert, Wait, NaturalAttack, AnswerImprovedGrab, AnswerCleave, Flurry, Smite, LayOnHands,
         WildShape, RevertWildShape, BardicMusic, BardicConcentrate, BardicSuggestion, BardicStop,
         UseItem, CastHeld, DeliverHeld, MaintainConcentration, Convert, DualWield, Overrun, TotalDefense, Action,
-        AidAnother, WakeAlly, AttackWall, TurnUndead, Rage, FightDefensively, MonsterAbility, GazeStance, FirstAid, Run, Tumble, Delay, Ready, MoveAttackMove
+        AidAnother, WakeAlly, AttackWall, TurnUndead, Rage, FightDefensively, MonsterAbility, GazeStance, FirstAid, Run, Tumble, Delay, Ready, MoveAttackMove,
+        WhirlwindAttack, Manyshot, StunningFist
     }
 
     /// <summary>An answer to the PC's AoO confirmation (the panel's three buttons).</summary>
@@ -252,6 +253,26 @@ namespace Tests.Scenarios
         /// from its list; the AI path runs the catalog's gaze-stance entry through GameManager.RunAIAction.
         /// </summary>
         public static Step GazeStance(string variant) => new Step(StepKind.GazeStance) { Variant = variant };
+
+        /// <summary>
+        /// Whirlwind Attack (combat basics step 19, PHB p.102): the Ui path presses the Whirlwind Attack button; the AI path
+        /// runs the catalog's whirlwind-attack entry through GameManager.RunAIAction.
+        /// </summary>
+        public static Step WhirlwindAttack() => new Step(StepKind.WhirlwindAttack);
+
+        /// <summary>
+        /// Manyshot at <paramref name="target"/> with <paramref name="arrows"/> arrows (0: the most; combat basics step 19,
+        /// PHB p.97): the Ui path presses the Manyshot button and picks the target (and the arrows when it may fire more
+        /// than two) from its lists; the AI path runs the catalog's manyshot entry through GameManager.RunAIAction.
+        /// </summary>
+        public static Step Manyshot(string target, int arrows = 0)
+            => new Step(StepKind.Manyshot) { Target = target, Variant = arrows > 0 ? arrows.ToString() : null };
+
+        /// <summary>
+        /// The Stunning Fist declaration before the next unarmed attack (combat basics step 19, PHB p.101): the Ui path
+        /// presses the Stunning Fist button; the AI path runs the catalog's stunning-fist entry through GameManager.RunAIAction.
+        /// </summary>
+        public static Step StunningFist() => new Step(StepKind.StunningFist);
 
         /// <summary>
         /// Takes the catalog entry <paramref name="actionId"/> (an ActionIds constant; batch 13 step 6) through the one
@@ -639,6 +660,8 @@ namespace Tests.Scenarios
                     return "TurnUndead(" + Variant + ")";
                 case StepKind.GazeStance:
                     return "GazeStance(" + Variant + ")";
+                case StepKind.Manyshot:
+                    return "Manyshot(" + Target + (Variant != null ? "," + Variant + " arrows" : "") + ")";
                 case StepKind.MonsterAbility:
                     return "MonsterAbility(" + ActionId + "," + Target + (BreathMode >= 0 ? ",mode=" + BreathMode : "") + (Variant != null ? ",variant=" + Variant : "") + ")";
                 case StepKind.AttackWall:
@@ -661,7 +684,7 @@ namespace Tests.Scenarios
                 || Kind == StepKind.Maneuver || (Kind == StepKind.Cast && !HasCell) || Kind == StepKind.Charge || Kind == StepKind.NaturalAttack
                 || Kind == StepKind.UseItem || Kind == StepKind.DeliverHeld || (Kind == StepKind.Convert && !HasCell) || Kind == StepKind.DualWield
                 || (Kind == StepKind.Overrun && !HasCell) || Kind == StepKind.AidAnother || Kind == StepKind.WakeAlly || Kind == StepKind.FirstAid
-                || Kind == StepKind.FightDefensively || Kind == StepKind.MoveAttackMove;
+                || Kind == StepKind.FightDefensively || Kind == StepKind.MoveAttackMove || Kind == StepKind.Manyshot;
             if (Opponent != null && def.Find(Opponent) == null)
                 return Describe() + ": opponent '" + Opponent + "' is not an actor";
             if (Kind == StepKind.AidAnother && string.IsNullOrEmpty(Opponent))
@@ -819,6 +842,8 @@ namespace Tests.Scenarios
                 sb.Append('|').Append(a.GazeStance);
                 // A delay costs no action (combat basics step 15): the turn order's delay record shows the change.
                 sb.Append('|').Append(job.Gm != null && job.Gm.IsDelaying(a));
+                // A Stunning Fist declaration costs no action (combat basics step 19): the declaration shows the change.
+                sb.Append('|').Append(a.Stats.StunningFistDeclared);
                 // A free draw or drop costs no action either (Quick Draw, a draw with a move, a drop; batch 13 step 15): the
                 // items in hand show the change.
                 global::Inventory held = a.InventoryComp != null ? a.InventoryComp.CharacterInventory : null;
@@ -928,7 +953,7 @@ namespace Tests.Scenarios
                 // A grappling creature's turn belongs to the grapple rules (AIService.RunGrappleTurnForAI), which the
                 // AI executors below bypass: refuse movement and ordinary attacks instead of breaking those rules.
                 if (a.IsGrappling() && (s.Kind == StepKind.Move || s.Kind == StepKind.Withdraw || s.Kind == StepKind.Run || s.Kind == StepKind.Tumble || s.Kind == StepKind.FiveFootStep
-                    || s.Kind == StepKind.MoveAttackMove
+                    || s.Kind == StepKind.MoveAttackMove || s.Kind == StepKind.WhirlwindAttack || s.Kind == StepKind.Manyshot
                     || s.Kind == StepKind.Attack || s.Kind == StepKind.AttackAgain || s.Kind == StepKind.FullAttack || s.Kind == StepKind.Flurry
                     || s.Kind == StepKind.Smite || s.Kind == StepKind.Charge || s.Kind == StepKind.Overrun
                     || (s.Kind == StepKind.Action && BypassesGrappleRules(s.ActionId))))
@@ -1275,6 +1300,23 @@ namespace Tests.Scenarios
                         yield return gm.RunAIAction(readyCtx, readyOutcome);
                         ok = readyOutcome.Performed;
                         if (!readyOutcome.Performed) note = readyOutcome.Refusal.Reason;
+                        break;
+                    }
+
+                    case StepKind.WhirlwindAttack:
+                    case StepKind.Manyshot:
+                    case StepKind.StunningFist:
+                    {
+                        // The catalog's whirlwind-attack, manyshot and stunning-fist entries (combat basics step 19), as the AI runs them.
+                        string featId = s.Kind == StepKind.WhirlwindAttack ? ActionIds.WhirlwindAttack
+                            : s.Kind == StepKind.Manyshot ? ActionIds.Manyshot : ActionIds.StunningFist;
+                        if (s.Kind == StepKind.Manyshot && target == null) { ok = false; note = "no actor " + s.Target; break; }
+                        ActionContext featCtx = ActionContext.For(featId, a, global::ActorSource.AI, s.Kind == StepKind.Manyshot ? target : null);
+                        featCtx.Variant = s.Variant;
+                        var featOutcome = new ActionOutcome();
+                        yield return gm.RunAIAction(featCtx, featOutcome);
+                        ok = featOutcome.Performed;
+                        if (!featOutcome.Performed) note = featOutcome.Refusal.Reason;
                         break;
                     }
 
@@ -1998,6 +2040,31 @@ namespace Tests.Scenarios
                 case StepKind.TotalDefense:
                     gm.OnTotalDefenseButtonPressed();
                     break;
+                case StepKind.WhirlwindAttack:
+                    gm.OnWhirlwindAttackButtonPressed();
+                    break;
+                case StepKind.StunningFist:
+                    gm.OnStunningFistButtonPressed();
+                    break;
+                case StepKind.Manyshot:
+                {
+                    // The Manyshot button, the target by its name, then the arrows ("<n> arrows") when more than two are possible
+                    // (combat basics step 19).
+                    if (target == null) { _awaitNote = "no target"; break; }
+                    gm.OnManyshotButtonPressed();
+                    if (!gm.Harness_ChooseSelectionOption(target.Stats.CharacterName + " ("))
+                    {
+                        _awaitNote = "the Manyshot list did not offer " + target.Stats.CharacterName;
+                        gm.CombatUI?.HidePickUpItemSelection();
+                        break;
+                    }
+                    if (global::ManyshotRules.ArrowsToFire(_actor, 0) > 2)
+                    {
+                        string arrowsOption = (int.TryParse(s.Variant, out int wantArrows) ? wantArrows : global::ManyshotRules.ArrowsToFire(_actor, 0)) + " arrows";
+                        if (!gm.Harness_ChooseSelectionOption(arrowsOption)) { _awaitNote = "the arrows list did not offer " + arrowsOption; gm.CombatUI?.HidePickUpItemSelection(); }
+                    }
+                    break;
+                }
                 case StepKind.Rage:
                     gm.OnRageButtonPressed();
                     break;

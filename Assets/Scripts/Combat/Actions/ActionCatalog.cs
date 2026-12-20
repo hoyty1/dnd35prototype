@@ -247,6 +247,20 @@ public static class ActionCatalog
                 "PHB p.100 (Shot on the Run), p.137, Table 8-2 (Attack (ranged): Yes)", ImplStatus.New)
             .Run(new MoveAttackMoveActionExecutor(MoveAttackMoveKind.ShotOnTheRun), ActionUiAfter.AttackDelay, 1.0f)
             .For(c => FeatManager.HasShotOnTheRun(c.Stats)));
+        // Whirlwind Attack and Manyshot (combat basics step 19, CMB-022): the attack sequence's Whirlwind and Manyshot kinds,
+        // the action paid by the core first (GameManager.ActionCore_WhirlwindAttack, ActionCore_Manyshot). Whirlwind Attack
+        // is a full attack (PHB p.143) whose attacks provoke as any (an unarmed one, Table 8-2); a Manyshot is a ranged attack.
+        l.Add(Def(ActionIds.WhirlwindAttack, "Whirlwind Attack", A, ActionCostType.FullRound, ProvokeRule.Varies, ActionTargetKind.None,
+                ActionRoles.Attack,
+                "PHB p.102 (Whirlwind Attack: one melee attack at full base attack bonus against each opponent within reach; no extra attacks), p.143, Table 8-2",
+                ImplStatus.New)
+            .Run(new WhirlwindAttackActionExecutor(), ActionUiAfter.AttackDelay, 1.0f)
+            .For(c => FeatManager.HasWhirlwindAttack(c.Stats)));
+        l.Add(Def(ActionIds.Manyshot, "Manyshot", A, ActionCostType.Standard, ProvokeRule.Yes, ActionTargetKind.Creature, ActionRoles.Attack,
+                "PHB p.97 (Manyshot: a standard action, two arrows within 30 ft., more at +11 and +16), Table 8-2 (Attack (ranged): Yes)",
+                ImplStatus.New)
+            .Run(new ManyshotActionExecutor(), ActionUiAfter.AttackDelay, 1.0f)
+            .For(c => FeatManager.HasManyshot(c.Stats)));
 
         // ── Maneuvers (one per SpecialAttackType; costs from ManeuverActionCost.For) ──
         l.Add(Def(ActionIds.Trip, "Trip", M, ActionCostType.Standard, ProvokeRule.Varies, ActionTargetKind.Creature, ActionRoles.Attack,
@@ -380,6 +394,10 @@ public static class ActionCatalog
                 "PHB p.44 (declared for one melee attack); MM p.31, p.107", ImplStatus.Delegating)
             .Run(new SmiteActionExecutor(), ActionUiAfter.ShowChoices)
             .For(c => SmiteRules.HasAnySmite(c.Stats)));
+        l.Add(Def(ActionIds.StunningFist, "Stunning Fist", C, ActionCostType.Free, ProvokeRule.No, ActionTargetKind.Self, ActionRoles.Attack,
+                "PHB p.101 (Stunning Fist: declared before the attack roll, once per round, uses per day); PHB p.40 (monk)", ImplStatus.New)
+            .Run(new StunningFistActionExecutor(), ActionUiAfter.ShowChoices)
+            .For(c => FeatManager.HasStunningFist(c.Stats)));
         l.Add(Def(ActionIds.LayOnHands, "Lay on Hands", C, ActionCostType.Standard, ProvokeRule.No, ActionTargetKind.Creature, ActionRoles.Heal | ActionRoles.Attack,
                 "PHB p.44 (a standard action), Table 8-2 (use supernatural ability: No)", ImplStatus.Delegating)
             .Run(new LayOnHandsActionExecutor(), ActionUiAfter.AttackDelay, 0.6f)

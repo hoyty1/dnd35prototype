@@ -38,7 +38,22 @@ public enum AttackSequenceKind
     /// legs, at the request's target for both deciders; the first commit spends the standard action as any attack action's.
     /// No Rapid Shot, two-weapon fighting, maneuver in its place or natural attack beside the weapon.
     /// </summary>
-    MoveAttackMove
+    MoveAttackMove,
+    /// <summary>
+    /// Whirlwind Attack (combat basics step 19, CMB-022; PHB p.102; <see cref="AttackSequenceRequest.ForWhirlwind"/>): one
+    /// melee attack at full base attack bonus against each opponent of <see cref="AttackSequenceRequest.FixedTargets"/>, in
+    /// order, for both deciders. The full-round action is paid by the core before the sequence (prepaid: no attack-ladder
+    /// commit); an opponent that is gone or no longer attackable is skipped, not a stop. No Cleave, haste, off-hand or
+    /// natural attack beside the weapon, and no maneuver in an attack's place (WhirlwindAttackRules).
+    /// </summary>
+    Whirlwind,
+    /// <summary>
+    /// Manyshot (combat basics step 19, CMB-022; PHB p.97; <see cref="AttackSequenceRequest.ForManyshot"/>): one ranged attack
+    /// roll for <see cref="AttackSequenceRequest.ManyshotArrows"/> arrows (CharacterController.ResolveManyshotAttack), the
+    /// standard action paid by the core before the sequence (prepaid); each arrow is spent and each arrow that hits is a
+    /// result of the step's post-attack hook (its damage, ammunition, Concentration). No Rapid Shot.
+    /// </summary>
+    Manyshot
 }
 
 /// <summary>
@@ -104,6 +119,8 @@ public sealed class AttackSequenceStep
     public string PartnerName;
     public CombatResult Result;
     public string Label;
+    /// <summary>A Manyshot step's further arrows (the first is <see cref="Result"/>), or null.</summary>
+    public List<CombatResult> ExtraResults;
 }
 
 /// <summary>What a decider sees when it chooses the next step: the request, the current target and the steps so far.</summary>
@@ -124,6 +141,9 @@ public sealed class AttackSequenceState
     /// <summary>The first ranged step threw its weapon: a later step needs a weapon to throw in hand (PHB p.113).</summary>
     public bool ThrownSequence;
     public bool RangedChecked;
+
+    /// <summary>The next index into <see cref="AttackSequenceRequest.FixedTargets"/> (a Whirlwind Attack's opponents).</summary>
+    public int FixedTargetIndex;
 
     /// <summary>The step resolved since the last ask, once (the next ask sees null).</summary>
     public AttackSequenceStep TakePreviousStep()
@@ -226,6 +246,12 @@ public sealed class AttackSequenceRequest
 
     /// <summary>An AoO's caller work after the roll and before the post-attack hook (its flag, the scenario hook, its log).</summary>
     public Action<CombatResult> OnAoOResolved;
+
+    /// <summary>A Whirlwind Attack's opponents, fixed when the action starts (WhirlwindAttackRules.Targets); null otherwise.</summary>
+    public List<CharacterController> FixedTargets;
+
+    /// <summary>A Manyshot attack's arrows (ManyshotRules.ArrowsToFire); 0 otherwise.</summary>
+    public int ManyshotArrows;
 
     /// <summary>The caller's log lines for a step (null: the attack breakdown line and a stats refresh).</summary>
     public Action<AttackSequenceStep> ReportStep;
@@ -466,6 +492,68 @@ public sealed class AttackSequenceRequest
             Decider = AttackDeciders.For(attacker, source),
             MaxSteps = 1,
             CombatEndContext = "MoveAttackMove",
+        };
+    }
+
+    /// <summary>
+    /// A Whirlwind Attack (combat basics step 19, CMB-022; PHB p.102), PC and NPC alike: one melee step at full BAB per
+    /// opponent of <paramref name="targets"/> (fixed when the action starts), with the weapon in hand or the unarmed strike
+    /// or primary natural attack, the side's declarations kept (fighting defensively, Combat Expertise) but no two-weapon
+    /// fighting. The origin is the PC's full attack button for a Ui actor, the NPC's melee attack for an AI one.
+    /// </summary>
+    public static AttackSequenceRequest ForWhirlwind(GameManager gm, CharacterController attacker, List<CharacterController> targets, ActorSource source)
+    {
+        CharacterController first = targets != null && targets.Count > 0 ? targets[0] : null;
+        AttackIntent intent = source == ActorSource.Ui ? AttackIntent.ForUi(gm, attacker) : AttackIntent.ForAI(gm, attacker, first);
+        AttackIntent melee = WhirlwindAttackRules.MeleeIntent(attacker);
+        intent.Mode = melee.Mode;
+        intent.Weapon = melee.Weapon;
+        if (source == ActorSource.Ui)
+            intent.UiType = GameManager.AttackType.Melee;
+        intent.RapidShot = false;
+        intent.TwoWeapon = false;
+        intent.Hand = AttackStepKind.MainHand;
+        return new AttackSequenceRequest
+        {
+            Kind = AttackSequenceKind.Whirlwind,
+            Origin = source == ActorSource.Ui ? AttackOrigin.PcFullAttackButton : AttackOrigin.NpcMelee,
+            Attacker = attacker,
+            InitialTarget = first,
+            Intent = intent,
+            Decider = AttackDeciders.For(attacker, source),
+            MaxSteps = targets != null ? targets.Count : 0,
+            FixedTargets = targets != null ? new List<CharacterController>(targets) : new List<CharacterController>(),
+            CombatEndContext = "WhirlwindAttack",
+        };
+    }
+
+    /// <summary>
+    /// A Manyshot attack at <paramref name="target"/> with <paramref name="arrows"/> arrows (combat basics step 19, CMB-022;
+    /// PHB p.97), PC and NPC alike: one ranged step with the bow in hand, no Rapid Shot. The origin is the PC's attack step
+    /// for a Ui actor, the NPC's single ranged attack for an AI one (the post-attack hook's ammunition reads it).
+    /// </summary>
+    public static AttackSequenceRequest ForManyshot(GameManager gm, CharacterController attacker, CharacterController target, int arrows, ActorSource source)
+    {
+        AttackIntent intent = source == ActorSource.Ui ? AttackIntent.ForUi(gm, attacker) : AttackIntent.ForAI(gm, attacker, target);
+        AttackIntent ranged = ManyshotRules.RangedIntent(attacker);
+        intent.Mode = ranged.Mode;
+        intent.Weapon = ranged.Weapon;
+        if (source == ActorSource.Ui)
+            intent.UiType = GameManager.AttackType.Ranged;
+        intent.RapidShot = false;
+        intent.TwoWeapon = false;
+        intent.Hand = AttackStepKind.MainHand;
+        return new AttackSequenceRequest
+        {
+            Kind = AttackSequenceKind.Manyshot,
+            Origin = source == ActorSource.Ui ? AttackOrigin.PcSequence : AttackOrigin.NpcRangedSingle,
+            Attacker = attacker,
+            InitialTarget = target,
+            Intent = intent,
+            Decider = AttackDeciders.For(attacker, source),
+            MaxSteps = 1,
+            ManyshotArrows = arrows,
+            CombatEndContext = "Manyshot",
         };
     }
 

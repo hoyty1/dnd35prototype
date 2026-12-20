@@ -831,6 +831,12 @@ public class SceneBootstrap : MonoBehaviour
             "Spring Attack", new Color(0.62f, 0.24f, 0.18f));
         combatUI.ShotOnTheRunButton = CreateGridButton(btnGrid.transform, "ShotOnTheRunBtn",
             "Shot on the Run", new Color(0.58f, 0.28f, 0.22f));
+        combatUI.WhirlwindAttackButton = CreateGridButton(btnGrid.transform, "WhirlwindAttackBtn",
+            "Whirlwind Attack (Full)", new Color(0.6f, 0.2f, 0.26f));
+        combatUI.ManyshotButton = CreateGridButton(btnGrid.transform, "ManyshotBtn",
+            "Manyshot (Std)", new Color(0.5f, 0.32f, 0.2f));
+        combatUI.StunningFistButton = CreateGridButton(btnGrid.transform, "StunningFistBtn",
+            "Stunning Fist", new Color(0.45f, 0.3f, 0.45f));
         combatUI.GazeStanceButton = CreateGridButton(btnGrid.transform, "GazeStanceBtn",
             "Gaze Stance", new Color(0.32f, 0.36f, 0.5f));
         combatUI.MonsterAbilityButton = CreateGridButton(btnGrid.transform, "MonsterAbilityBtn",
@@ -1226,6 +1232,12 @@ public class SceneBootstrap : MonoBehaviour
             ui.SpringAttackButton.onClick.AddListener(() => GameManager.Instance.OnSpringAttackButtonPressed());
         if (ui.ShotOnTheRunButton != null)
             ui.ShotOnTheRunButton.onClick.AddListener(() => GameManager.Instance.OnShotOnTheRunButtonPressed());
+        if (ui.WhirlwindAttackButton != null)
+            ui.WhirlwindAttackButton.onClick.AddListener(() => GameManager.Instance.OnWhirlwindAttackButtonPressed());
+        if (ui.ManyshotButton != null)
+            ui.ManyshotButton.onClick.AddListener(() => GameManager.Instance.OnManyshotButtonPressed());
+        if (ui.StunningFistButton != null)
+            ui.StunningFistButton.onClick.AddListener(() => GameManager.Instance.OnStunningFistButtonPressed());
         if (ui.GazeStanceButton != null)
             ui.GazeStanceButton.onClick.AddListener(() => GameManager.Instance.OnGazeStanceButtonPressed());
         if (ui.MonsterAbilityButton != null)

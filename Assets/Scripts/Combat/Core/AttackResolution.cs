@@ -57,6 +57,9 @@ public sealed class AttackResolution
     /// <summary>The step is a Cleave or Great Cleave attack the hook made after another step dropped a foe (PHB p.92, D7).</summary>
     public bool IsCleave;
 
+    /// <summary>The step forfeits Cleave and Great Cleave: a Whirlwind Attack's (PHB p.102; combat basics step 19, CMB-022).</summary>
+    public bool NoCleave;
+
     /// <summary>
     /// False when the caller runs the hook synchronously (GameManager.RunAttackResolvedSync: the AoO and the NPC melee
     /// step), so no choice in it may wait on a prompt: the target's reaction (the acid spray) is then the AI's choice.

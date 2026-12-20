@@ -220,7 +220,7 @@ Files: `Character/Feats/FeatDefinitions.cs`, `FeatManager.cs`, `Combat/Core/Atta
 
 Pitfalls:
 - `FeatBenefit` numeric fields and flags (`AttackBonus`, `ACBonus`, `Grants*`, ...) are never read. Only `Benefit.SkillBonuses`, `RequiresWeaponChoice` and `Description` are consumed; behavior is keyed on the name string. A typo across FeatDefinitions, FeatManager, class `InitFeats` and NPC lists fails silently.
-- 65be722 declared Stunning Fist and Manyshot toggle panels on CombatUI but never built them; `CombatFlowService.PerformWhirlwindAttack/PerformManyshotAttack` have no callers. Stunning Fist, Manyshot and Whirlwind Attack are unreachable in play. `StunningFistUsesRemaining` is never reset after combat.
+- An activated feat is a catalog entry with a button for the PC and a chooser for the AI, not a toggle on CombatUI: 65be722 declared Stunning Fist and Manyshot toggle panels that nothing built and left `CombatFlowService.PerformWhirlwindAttack/PerformManyshotAttack` uncalled; combat basics step 19 (2026-12-20, CMB-022) replaced them with the `whirlwind-attack`, `manyshot` and `stunning-fist` entries (`Combat/Core/FeatAttackRules.cs`, `AI/AiFeatAttackChoice.cs`), Whirlwind Attack and Manyshot as kinds of `RunAttackSequence`. Its daily attempts return with the after-fight rest (`RestorePartyAfterCombat` unsets `StunningFistUsesRemaining`; CHR-057 fixed in the step's review).
 - Spell Focus applies on every cast path through `SpellSaveDCRules`, but character creation never sets `SpellFocusSchool` (CHR-021), so it only works where code sets the school.
 - Class-scaled feats use `stats.GetClassLevel("Monk")`, not `stats.Level` (40b58d1). Weapon-specific feats are feat instances with the weapon as their parameter (`CharacterStats.AddFeat("Weapon Focus (longsword)")`; read with `FeatManager.GetWeaponChoices` and `HasWeaponFeatFor`; combat basics step 4); Weapon Focus also keeps `stats.WeaponFocusWeapons`.
 - Route SR through `RollSpellResistance` (`SpellSaveResolver` or the cast's `CastContext`); cfbd478 had to patch inline SR checks for Spell Penetration, and batch 11 step 18 removed the last five.
@@ -730,7 +730,7 @@ An action both sides can take also gets a catalog entry and a shared executor, w
 Files: `UI/Combat/CombatUI.cs`, `_Core/SceneBootstrap.cs`, `UI/Combat/ActionButtonPanel.cs`, `_Core/GameManager.cs`, `Combat/Core/AoOProvokingAction.cs`. Examples: 897d2f4, 44eb44e, a44274b, f632d63.
 
 Pitfalls:
-- A field that SceneBootstrap never creates stays null and every null-guarded path skips it silently: `StunningFistPanel`/`ManyshotPanel` (65be722), `BardicMusicStatusText` (897d2f4), `DualWieldButton`, `FullAttackDefensivelyButton`. Create it in SceneBootstrap or clone it at runtime (as CombatUI does for `DischargeTouchButton`).
+- A field that SceneBootstrap never creates stays null and every null-guarded path skips it silently: `BardicMusicStatusText` (897d2f4), `DualWieldButton`, `FullAttackDefensivelyButton`. Create it in SceneBootstrap or clone it at runtime (as CombatUI does for `DischargeTouchButton`).
 - `ActionButtonPanel.ApplyButtonStates` only touches buttons that got a `Set()` this refresh; others keep their previous state.
 - Without the Hide* entries the button stays visible during grapples and NPC turns.
 - Derive state from `CharacterStats`/`ActionEconomy` on each refresh (`ActionButtonPanel.UpdateActionButtons` via `CombatUI.UpdateActionButtons`), not from cached button state.

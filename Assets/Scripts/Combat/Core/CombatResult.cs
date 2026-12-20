@@ -156,6 +156,15 @@ public class CombatResult
     /// <summary>With <see cref="MirrorImageFigure"/>: the attack hit the image's AC, so the image vanished.</summary>
     public bool MirrorImageFigureHit;
 
+    /// <summary>The target deflected this ranged attack with Deflect Arrows (PHB p.93): <see cref="Hit"/> is false though the roll hit.</summary>
+    public bool ArrowDeflected;
+    /// <summary>A Manyshot arrow's place in the volley, 1 for the first (the attack roll's own), 0 for any other attack (PHB p.97; combat basics step 19).</summary>
+    public int ManyshotArrowIndex;
+    /// <summary>This unarmed attack carried a declared Stunning Fist attempt, spent hit or miss (PHB p.101; StunningFistRules).</summary>
+    public bool StunningFistAttempted;
+    /// <summary>The Stunning Fist attempt stunned the target (its Fortitude save failed).</summary>
+    public bool StunningFistStunned;
+
     public int BreakdownBAB;
     public int BreakdownAbilityMod;
     public string BreakdownAbilityName;

@@ -1147,6 +1147,75 @@ public class CharacterController : MonoBehaviour
         return result;
     }
 
+    /// <summary>A Manyshot arrow after the first: the shared attack roll it takes (PHB p.97; set only inside <see cref="ResolveManyshotAttack"/>).</summary>
+    private sealed class ManyshotFollowUp
+    {
+        public int Roll;
+        public int Total;
+        /// <summary>
+        /// This arrow may add the attack's precision damage (sneak attack): set while no earlier arrow of the volley has hit,
+        /// that is after Deflect Arrows stopped the first (PHB p.97: precision damage once, not only with the first arrow;
+        /// critical damage stays with the first arrow; delegated RAW reading 2026-12-20).
+        /// </summary>
+        public bool PrecisionEligible;
+    }
+
+    /// <summary>The Manyshot arrow being resolved after the first, or null (read by PerformSingleAttackWithCritCore).</summary>
+    private ManyshotFollowUp _manyshotFollowUp;
+
+    /// <summary>
+    /// A Manyshot attack (PHB p.97; ManyshotRules, combat basics step 19, CMB-022): one attack roll with
+    /// <paramref name="weapon"/> (the bow) at full base attack bonus and ManyshotRules.Penalty for
+    /// <paramref name="arrows"/> arrows; the result is the first arrow's. When the roll hits the target (or a Deflect Arrows
+    /// creature deflects the first arrow, PHB p.93), each further arrow is resolved with the same roll
+    /// (<see cref="_manyshotFollowUp"/>): its own damage roll, damage reduction and resistance, no critical damage, no
+    /// precision damage (unless the first arrow was deflected: then the next arrow that hits adds it, once), no new
+    /// miss-chance roll; each may still be deflected. The further arrows' results go into
+    /// <paramref name="followUps"/>. A roll that misses, or one made at a Mirror Image figure (the figure is destroyed by the
+    /// first arrow), makes no further result; a target that dies stops the volley (delegated RAW readings 2026-12-20). The
+    /// caller spends every arrow.
+    /// </summary>
+    public CombatResult ResolveManyshotAttack(CharacterController target, bool isFlanking, int flankingBonus, string flankingPartnerName,
+        RangeInfo rangeInfo, ItemData weapon, int arrows, List<CombatResult> followUps)
+    {
+        string label = $"Manyshot ({arrows} arrows)";
+        int penalty = ManyshotRules.Penalty(arrows);
+        CombatResult first = Attack(target, isFlanking, flankingBonus, flankingPartnerName, rangeInfo, null, weapon,
+            situationalAttackBonus: penalty, situationalLabel: label);
+        if (first == null || first.NotMade)
+            return first;
+        first.ManyshotArrowIndex = 1;
+        bool rollHit = (first.Hit || first.ArrowDeflected) && !first.MirrorImageFigure && !first.MissedDueToConcealment;
+        if (!rollHit)
+            return first;
+        // Precision damage is added once (PHB p.97): with the first arrow, or, when Deflect Arrows stopped it, with the next
+        // arrow that hits (delegated RAW reading 2026-12-20).
+        bool precisionPending = first.ArrowDeflected;
+        for (int i = 2; i <= arrows; i++)
+        {
+            if (target == null || target.Stats == null || target.Stats.IsDead)
+                break;
+            _manyshotFollowUp = new ManyshotFollowUp { Roll = first.DieRoll, Total = first.TotalRoll, PrecisionEligible = precisionPending };
+            CombatResult arrow;
+            try
+            {
+                arrow = Attack(target, isFlanking, flankingBonus, flankingPartnerName, rangeInfo, null, weapon,
+                    situationalAttackBonus: penalty, situationalLabel: label);
+            }
+            finally
+            {
+                _manyshotFollowUp = null;
+            }
+            if (arrow == null || arrow.NotMade)
+                break;
+            arrow.ManyshotArrowIndex = i;
+            if (arrow.Hit && !arrow.ArrowDeflected)
+                precisionPending = false;
+            followUps?.Add(arrow);
+        }
+        return first;
+    }
+
     /// <summary>
     /// The attack at the end of a charge (PHB p.154; batch 12 step 21, the charge core's one attack for PCs and NPCs): one
     /// Attack with the charge's +2 as a per-attack term (CMB-003) and <paramref name="damageMultiplier"/>, Spirited Charge's
@@ -7108,6 +7177,8 @@ public class CharacterController : MonoBehaviour
             d.StrengthLabel = DescribeNaturalAttackStrength(naturalAttack.BonusDamageSource, Stats.STRMod);
             // Its own damage types against damage reduction (MM p.312; combat basics step 6, CMB-140).
             d.NaturalDamageTypes = naturalAttack.GetPhysicalDamageTypes();
+            // An entry named "Unarmed Strike" is the unarmed strike, not a natural weapon (Stunning Fist reads this; step 19 review).
+            d.IsNaturalAttack = !naturalAttack.IsUnarmedStrike;
         }
         else if (WeaponDisablesStrengthDamageBonuses(weapon))
         {
@@ -9046,6 +9117,12 @@ public class CharacterController : MonoBehaviour
         // a creature of the smitten alignment. A ranged attack leaves the declaration in place.
         SmiteApplication smite = SmiteRules.ConsumeForMeleeAttack(this, target, damageBonus.IsRangedAttack);
         int smiteAttackBonus = smite.Used ? smite.AttackBonus : 0;
+        // A declared Stunning Fist is used up by this attack when it is an unarmed melee attack, hit or miss (PHB p.101:
+        // a failed attack roll ruins the attempt; StunningFistRules, combat basics step 19, CMB-022); its effect follows
+        // the damage below. Another attack leaves the declaration in place.
+        bool stunningFistAttempt = StunningFistRules.ConsumeForAttack(this, weapon, damageBonus.IsNaturalAttack, damageBonus.IsRangedAttack);
+        if (stunningFistAttempt)
+            result.StunningFistAttempted = true;
         if (smite.Used)
         {
             damageBonus.SmiteBonus = smite.DamageBonus;
@@ -9108,7 +9185,10 @@ public class CharacterController : MonoBehaviour
         // Greater Invisibility does NOT break on attack (BreaksOnAttack=false).
         BreakInvisibility("attack roll", target);
 
-        if (TryResolveLastKnownPositionAutoMiss(target, isRangedAttack, weapon, out CombatResult emptySquareMiss))
+        // A Manyshot arrow after the first shares the first arrow's attack roll (PHB p.97; combat basics step 19): it was
+        // made at the target itself, so no empty-square or Mirror Image pick is made again.
+        ManyshotFollowUp manyshotFollowUp = _manyshotFollowUp;
+        if (manyshotFollowUp == null && TryResolveLastKnownPositionAutoMiss(target, isRangedAttack, weapon, out CombatResult emptySquareMiss))
             return emptySquareMiss;
 
         // Mirror Image (PHB p.254; decision D7, batch 11 step 26): an attack on a caster with images picks a figure at
@@ -9127,7 +9207,7 @@ public class CharacterController : MonoBehaviour
         if (!string.IsNullOrEmpty(coverNote))
             result.SpecialAttackNote = string.IsNullOrEmpty(result.SpecialAttackNote) ? coverNote : $"{result.SpecialAttackNote} {coverNote}";
 
-        if (MirrorImageRules.TryStrikeImageWithAttack(this, target, totalAtkModWithTrueStrike, result, coverBonus))
+        if (manyshotFollowUp == null && MirrorImageRules.TryStrikeImageWithAttack(this, target, totalAtkModWithTrueStrike, result, coverBonus))
         {
             result.IsRangedAttack = isRangedAttack;
             FinishAttackRollBookkeeping();
@@ -9300,7 +9380,9 @@ public class CharacterController : MonoBehaviour
         }
 
         // Step 1: Roll to hit
-        var (hit, roll, total) = Stats.RollToHitWithMod(totalAtkModWithTrueStrike, targetAC);
+        var (hit, roll, total) = manyshotFollowUp != null
+            ? (true, manyshotFollowUp.Roll, manyshotFollowUp.Total)
+            : Stats.RollToHitWithMod(totalAtkModWithTrueStrike, targetAC);
 
         result.DieRoll = roll;
         result.TotalRoll = total;
@@ -9401,7 +9483,8 @@ public class CharacterController : MonoBehaviour
                 missChance = blindedAttackerMissChance; // only keep attacker-side miss chance if any
             }
 
-            if (missChance > 0)
+            // The miss chance is rolled once for a Manyshot attack, with its first arrow (delegated RAW reading 2026-12-20).
+            if (missChance > 0 && manyshotFollowUp == null)
             {
                 result.ConcealmentMissChance = missChance;
 
@@ -9472,7 +9555,7 @@ public class CharacterController : MonoBehaviour
             // striking while on the Ethereal Plane, causing the attack to miss.
             // This is separate from target concealment and applies even if concealment
             // was bypassed. It represents the attacker's own planar instability.
-            int blinkAttackerMissChance = GetBlinkAttackerMissChance();
+            int blinkAttackerMissChance = manyshotFollowUp == null ? GetBlinkAttackerMissChance() : 0;
             if (blinkAttackerMissChance > 0)
             {
                 int blinkRoll = DiceService.Percentile("Blink attacker miss chance");
@@ -9506,6 +9589,7 @@ public class CharacterController : MonoBehaviour
             if (isRangedAttack && target != null && FeatManager.TryDeflectArrow(target, this))
             {
                 result.Hit = false;
+                result.ArrowDeflected = true;
                 result.Damage = 0;
                 result.BaseDamageRoll = 0;
                 result.RawTotalDamage = 0;
@@ -9580,7 +9664,8 @@ public class CharacterController : MonoBehaviour
 
             // A paralyzed (helpless) target takes no automatic critical hit from an ordinary attack: only a coup de grace
             // is one (PHB p.153, DMG p.301; CMB-065). The +4 melee bonus against a helpless target is in the roll above.
-            isThreat = CharacterStats.IsCritThreat(roll, critThreatMin);
+            // Only a Manyshot's first arrow can deal critical damage (PHB p.97).
+            isThreat = manyshotFollowUp == null && CharacterStats.IsCritThreat(roll, critThreatMin);
             result.IsCritThreat = isThreat;
 
             if (isThreat)
@@ -9620,7 +9705,10 @@ public class CharacterController : MonoBehaviour
             // Sneak attack is NOT multiplied on critical hits (D&D 3.5 rule). Eligibility is settled here, before
             // Fortification; the dice are rolled after the weapon damage.
             bool deniedDexForSneak = IsTargetDeniedDexForSneakAttack(target, !isRangedAttack, feintWindowConsumed, out string dexDeniedReason);
-            bool sneakAttackEligible = Stats.IsRogue && (isFlanking || deniedDexForSneak);
+            // Precision damage is added once to a Manyshot attack (PHB p.97): with its first arrow, or with the next arrow
+            // that hits when Deflect Arrows stopped the first (ManyshotFollowUp.PrecisionEligible).
+            bool sneakAttackEligible = (manyshotFollowUp == null || manyshotFollowUp.PrecisionEligible)
+                && Stats.IsRogue && (isFlanking || deniedDexForSneak);
 
             // A gazer has concealment against an attacker averting its eyes or with them shut (MM p.310; PHB p.50: no sneak
             // attack on a creature with concealment; batch 16 step 13 review). The gate's other concealment is still read
@@ -9791,41 +9879,15 @@ public class CharacterController : MonoBehaviour
                 result.TargetKilled = true;
             }
 
-            // ================================================================
-            // STUNNING FIST (D&D 3.5 PHB p.101)
-            // ================================================================
-            // Stunning Fist must be declared before the attack roll (toggle), and
-            // applies on a successful unarmed hit. The target must make a Fort save
-            // or be stunned for 1 round. Uses are consumed even on miss (handled
-            // by the toggle being reset after each attack attempt).
-            if (!result.TargetKilled && Stats != null && Stats.StunningFistActive
-                && FeatManager.HasStunningFist(Stats)
-                && !isRangedAttack)
+            // Stunning Fist (PHB p.101; StunningFistRules, combat basics step 19, CMB-022): the attempt this attack carries
+            // (declared before the roll, spent above) takes effect on a foe the hit damaged: its Fortitude save or stunned
+            // for 1 round. An immune creature (construct, ooze, plant, undead, incorporeal, immune to critical hits) is not.
+            if (stunningFistAttempt && !result.TargetKilled)
             {
-                // Check if this is an unarmed attack (no weapon, or IUS)
-                bool isUnarmedAttack = weapon == null || (weapon.Name ?? "").ToLowerInvariant().Contains("unarmed");
-                if (isUnarmedAttack || FeatManager.HasImprovedUnarmedStrike(Stats))
-                {
-                    bool stunned = FeatManager.TryApplyStunningFist(Stats, target, this);
-                    int dc = FeatManager.GetStunningFistDC(Stats);
-                    if (stunned)
-                    {
-                        string stunNote = $"💫 STUNNING FIST: {target.Stats.CharacterName} is STUNNED for 1 round! (DC {dc})";
-                        result.SpecialAttackNote = string.IsNullOrEmpty(result.SpecialAttackNote)
-                            ? stunNote : $"{result.SpecialAttackNote} {stunNote}";
-                    }
-                    else
-                    {
-                        string resistNote = $"Stunning Fist: {target.Stats.CharacterName} resists (DC {dc})";
-                        result.SpecialAttackNote = string.IsNullOrEmpty(result.SpecialAttackNote)
-                            ? resistNote : $"{result.SpecialAttackNote} {resistNote}";
-                    }
-                }
-                else
-                {
-                    // Not an unarmed attack — Stunning Fist wasted
-                    Stats.StunningFistActive = false;
-                }
+                StunningFistOutcome fist = StunningFistRules.ApplyOnHit(this, target, result.FinalDamageDealt);
+                result.StunningFistStunned = fist.Stunned;
+                if (!string.IsNullOrEmpty(fist.Note))
+                    result.SpecialAttackNote = string.IsNullOrEmpty(result.SpecialAttackNote) ? fist.Note : $"{result.SpecialAttackNote} {fist.Note}";
             }
 
             // ================================================================
@@ -14270,6 +14332,8 @@ public class CharacterController : MonoBehaviour
         {
             Stats.DeflectArrowsUsedThisRound = false;
             Stats.HasUsedMountedCombatThisRound = false;
+            Stats.StunningFistAttemptedThisRound = false; // once per round, from this turn's start (StunningFistRules)
+            Stats.StunningFistDeclared = false; // a declaration lives only within its own turn (step 19 review)
             Stats.SpringAttackTarget = null;
             Stats.IsUsingSpringAttackMovement = false;
         }

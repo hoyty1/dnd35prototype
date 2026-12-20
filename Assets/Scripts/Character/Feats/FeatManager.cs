@@ -937,6 +937,25 @@ public static class FeatManager
     /// <summary>Does this character have Stunning Fist?</summary>
     public static bool HasStunningFist(CharacterStats stats) => stats != null && stats.HasFeat("Stunning Fist");
 
+    /// <summary>
+    /// The Stunning Fist prerequisites met now (PHB p.101: Dexterity 13, Wisdom 13, Improved Unarmed Strike, base attack
+    /// bonus +8; PHB p.87: a feat whose prerequisite is lost cannot be used; Dexterity and Wisdom as they are now, no score
+    /// does not meet them). A monk is exempt: her 1st-level bonus feat is taken "even if she does not meet the
+    /// prerequisites" (PHB p.40, p.101), and a creature with monk levels is read as having taken it so (delegated RAW
+    /// reading 2026-12-20, combat basics step 19 review).
+    /// </summary>
+    public static bool MeetsStunningFistPrerequisites(CharacterStats stats)
+    {
+        if (!HasStunningFist(stats)) return false;
+        if (stats.MonkLevel > 0) return true;
+        if (!MeetsFeatDexterity13(stats)) return false;
+        int wis = stats.EffectiveWISScore;
+        if (wis == CharacterStats.NO_SCORE || wis < 13) return false;
+        if (!stats.HasFeat("Improved Unarmed Strike")) return false;
+        if (stats.BaseAttackBonus < 8) return false;
+        return true;
+    }
+
     /// <summary>Can this character use Stunning Fist right now?</summary>
     public static bool CanUseStunningFist(CharacterStats stats)
     {
@@ -948,55 +967,25 @@ public static class FeatManager
     }
 
     /// <summary>
-    /// Calculate Stunning Fist DC = 10 + 1/2 character level + WIS modifier.
+    /// The Stunning Fist DC: 10 + half the character level (Hit Dice) + the Wisdom modifier (PHB p.101; StunningFistRules.Dc).
     /// </summary>
-    public static int GetStunningFistDC(CharacterStats stats)
-    {
-        if (stats == null) return 10;
-        int wisMod = stats.WISMod;
-        int level = stats.Level;
-        return 10 + (level / 2) + wisMod;
-    }
+    public static int GetStunningFistDC(CharacterStats stats) => StunningFistRules.Dc(stats);
 
     /// <summary>
-    /// Attempt to apply Stunning Fist after a successful unarmed hit.
-    /// Returns true if the target is stunned.
-    /// Must be called AFTER the attack hits and damage is applied.
-    /// The stun lasts "until just before your next action" (PHB p.101): its 1 round is timed from
-    /// <paramref name="attacker"/>'s initiative count even when it lands on an attack of opportunity during another
-    /// creature's turn (CMB-006). Without an attacker it is timed from the current count.
+    /// Spends one Stunning Fist attempt and resolves it on <paramref name="target"/> as after an unarmed hit that dealt
+    /// damage (StunningFistRules.ApplyOnHit: the immunities, the Fortitude save, the 1-round stun timed from
+    /// <paramref name="attacker"/>'s initiative count, CMB-006). The attack core spends the attempt at the declared attack
+    /// itself (StunningFistRules.ConsumeForAttack, combat basics step 19); this helper is for a caller that already knows
+    /// the hit dealt damage (TurnDurationRulesTests). True when the target is stunned.
     /// </summary>
     public static bool TryApplyStunningFist(CharacterStats attackerStats, CharacterController target, CharacterController attacker = null)
     {
         if (attackerStats == null || target == null || target.Stats == null) return false;
         if (!CanUseStunningFist(attackerStats)) return false;
-
-        // Consume a use
         attackerStats.StunningFistUsesRemaining--;
-        attackerStats.StunningFistActive = false; // Reset toggle
-
-        int dc = GetStunningFistDC(attackerStats);
-        // The one save roll (SaveRollRules, D13; SPL-018), against the attacker's Stunning Fist (PHB p.101).
-        SaveRoll save = SaveRollRules.Roll(target.Stats, SavingThrowType.Fortitude, dc,
-            SaveContext.Effect("Stunning Fist", attacker != null ? attacker : attackerStats.OwnerCharacter), "Stunning Fist Fort save");
-        int fortSave = save.Total;
-
-        string attackerName = attackerStats.CharacterName ?? "Attacker";
-        string targetName = target.Stats.CharacterName ?? "Target";
-
-        if (!save.Succeeded)
-        {
-            // Target is stunned for 1 round
-            using (TurnDurations.Anchor(attacker))
-                target.ApplyCondition(CombatConditionType.Stunned, 1, "Stunning Fist");
-            Debug.Log($"[Stunning Fist] {targetName} STUNNED by {attackerName}! (Fort {fortSave} vs DC {dc}{save.NaturalSuffix}) [{attackerStats.StunningFistUsesRemaining} uses remaining]");
-            return true;
-        }
-        else
-        {
-            Debug.Log($"[Stunning Fist] {targetName} resists {attackerName}'s Stunning Fist (Fort {fortSave} vs DC {dc}{save.NaturalSuffix}) [{attackerStats.StunningFistUsesRemaining} uses remaining]");
-            return false;
-        }
+        attackerStats.StunningFistDeclared = false;
+        CharacterController owner = attacker != null ? attacker : attackerStats.OwnerCharacter;
+        return StunningFistRules.ApplyOnHit(owner, target, 1).Stunned;
     }
 
     // ========================================================================
@@ -1098,40 +1087,29 @@ public static class FeatManager
         if (RangerRules.CombatStyleTreatsAsHavingFeat(stats, "Manyshot")) return true;
         if (!stats.HasFeat("Point Blank Shot")) return false;
         if (!stats.HasFeat("Rapid Shot")) return false;
-        if (stats.DEXMod < 3) return false; // DEX 17 means modifier >= +3
+        // Dexterity 17 as it is now (PHB p.97, p.87; combat basics step 19: a Dex 16, also +3, was let through before).
+        int dex = stats.EffectiveDexterityScore;
+        if (dex == CharacterStats.NO_SCORE || dex < 17) return false;
         if (stats.BaseAttackBonus < 6) return false;
         return true;
     }
 
     /// <summary>
-    /// Full combat-time check: can use Manyshot with this specific weapon at this distance?
+    /// Full combat-time check: can use Manyshot with this specific weapon at this distance (a bow, ManyshotRules.IsBow;
+    /// within 30 ft., PHB p.97)?
     /// </summary>
     public static bool CanUseManyshot(CharacterStats stats, ItemData weapon, float distanceFeet)
     {
         if (!CanUseManyshot(stats)) return false;
-        if (weapon == null) return false;
-
-        // Must be using a bow (not crossbow, not thrown)
-        string wName = (weapon.Name ?? "").ToLowerInvariant();
-        bool isBow = wName.Contains("bow") && !wName.Contains("crossbow");
-        if (!isBow) return false;
-
-        // Must be within 30 feet
-        if (distanceFeet > 30f) return false;
-
-        return true;
+        if (!ManyshotRules.IsBow(weapon)) return false;
+        return distanceFeet <= ManyshotRules.MaxRangeFeet;
     }
 
-    /// <summary>
-    /// Get the Manyshot attack penalty (-4 per PHB).
-    /// </summary>
-    public static int GetManyshotAttackPenalty() => -4;
+    /// <summary>The Manyshot attack penalty for <paramref name="arrows"/> arrows: -4 for two, -2 more per further arrow (PHB p.97; ManyshotRules.Penalty).</summary>
+    public static int GetManyshotAttackPenalty(int arrows = 2) => ManyshotRules.Penalty(arrows);
 
-    /// <summary>
-    /// Get how many arrows Manyshot fires (2 for standard, could be more at higher BAB in variants).
-    /// D&D 3.5 PHB: always 2 arrows as a standard action.
-    /// </summary>
-    public static int GetManyshotArrowCount() => 2;
+    /// <summary>The most arrows Manyshot fires at base attack bonus <paramref name="bab"/>: 2, 3 at +11, 4 at +16 (PHB p.97; ManyshotRules.ArrowCount).</summary>
+    public static int GetManyshotArrowCount(int bab = 6) => ManyshotRules.ArrowCount(bab);
 
     // ========================================================================
     // IMPROVED PRECISE SHOT (D&D 3.5 PHB p.96)
@@ -1224,12 +1202,17 @@ public static class FeatManager
     public static bool HasWhirlwindAttack(CharacterStats stats) => stats != null && stats.HasFeat("Whirlwind Attack");
 
     /// <summary>
-    /// Can this character use Whirlwind Attack?
-    /// Full-round action: make one melee attack at full BAB against each adjacent enemy.
+    /// Can this character use Whirlwind Attack (PHB p.102): the feat with its prerequisites as they are now (Dexterity 13,
+    /// Intelligence 13, Combat Expertise, Dodge, Mobility, Spring Attack, base attack bonus +4; PHB p.87: a feat whose
+    /// prerequisite is lost cannot be used). The action is WhirlwindAttackRules (combat basics step 19, CMB-022).
     /// </summary>
     public static bool CanUseWhirlwindAttack(CharacterStats stats)
     {
         if (!HasWhirlwindAttack(stats)) return false;
+        int dex = stats.EffectiveDexterityScore;
+        if (dex == CharacterStats.NO_SCORE || dex < 13) return false;
+        int intelligence = stats.EffectiveINTScore;
+        if (intelligence == CharacterStats.NO_SCORE || intelligence < 13) return false;
         if (!stats.HasFeat("Combat Expertise")) return false;
         if (!stats.HasFeat("Dodge")) return false;
         if (!stats.HasFeat("Mobility")) return false;

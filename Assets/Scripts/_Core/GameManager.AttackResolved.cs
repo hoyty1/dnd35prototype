@@ -468,6 +468,9 @@ public partial class GameManager
         CharacterController target = res.Target;
         if (attacker == null || attacker.Stats == null || target == null || CombatEndRules.IsOutOfFight(attacker))
             yield break;
+        // Whirlwind Attack forfeits the extra attacks of other feats, Cleave and Great Cleave among them (PHB p.102).
+        if (res.NoCleave)
+            yield break;
 
         CombatResult dropping = CleaveRules.FirstDropping(res.Results, target);
         if (dropping == null || !CleaveRules.MayCleave(attacker, out bool great))

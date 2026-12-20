@@ -1290,6 +1290,9 @@ public partial class GameManager
                 TryNPCDomainPowerForAI(npc, DND35.AI.DomainPowerSite.Smite, target);
             }
             TryNPCDeclareFlurryOfBlows(npc, target);
+            // Stunning Fist on the first unarmed attack (PHB p.101; combat basics step 19, CMB-022), declared before the roll
+            // when worth a daily use (AiFeatAttackChoice, D3).
+            AiFeatAttackChoice.DeclareStunningFistIfWorth(this, npc, target);
             // A flurry has no off-hand attacks (PHB p.40; CanCommitAttack): a two-weapon intent chosen before the flurry was
             // declared is rebuilt, so no flurry attack takes the two-weapon main-hand penalty.
             if (npc.IsUsingFlurryOfBlows && request.InterleaveOffHand)

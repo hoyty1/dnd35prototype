@@ -64,7 +64,12 @@ public partial class GameManager
         bool charge = req.Kind == AttackSequenceKind.Charge;
         // A readied attack (combat basics step 16): one prepaid step at full BAB with the weapon in hand, outside the attack sequence.
         bool readied = req.Kind == AttackSequenceKind.Readied;
-        bool forcedOffHand = !aoo && !heldTouch && !charge && !readied && req.Intent != null && req.Intent.Hand == AttackStepKind.OffHand;
+        // Whirlwind Attack and Manyshot (combat basics step 19, CMB-022): prepaid steps (the core paid the full-round or the
+        // standard action), Whirlwind's at its fixed opponents in turn, Manyshot's one roll for its arrows.
+        bool whirlwind = req.Kind == AttackSequenceKind.Whirlwind;
+        bool manyshot = req.Kind == AttackSequenceKind.Manyshot;
+        bool featPrepaid = whirlwind || manyshot;
+        bool forcedOffHand = !aoo && !heldTouch && !charge && !readied && !featPrepaid && req.Intent != null && req.Intent.Hand == AttackStepKind.OffHand;
 
         // A readied action waiting for this creature's attack (T3; combat basics step 16, PHB p.160) fires just before the
         // sequence's first attack that is the attacker's own action (an attack, a full attack's first step, a charge's
@@ -87,6 +92,8 @@ public partial class GameManager
         // Safety cap; the attack sequence itself ends the loop (CanCommitAttack). Sized so maneuvers and retargets (iterations
         // that commit no attack) cannot crowd out a many-headed creature's last steps.
         int cap = aoo || heldTouch || readied ? 1
+            : manyshot ? 2 // its one step, then MaxSteps ends the loop
+            : whirlwind ? (req.FixedTargets != null ? req.FixedTargets.Count : 0) + 1
             : attacker.GetMainHandAttackBudget(AttackStepKind.NaturalSequence) + attacker.GetIterativeAttackCount() + attacker.GetOffHandAttackCount()
                 + attacker.GetNaturalAttackIndicesBesideWeapon().Count + 8;
         int iteration;
@@ -114,9 +121,18 @@ public partial class GameManager
             // 1. The step's target, or stop.
             Stage(req, o, AttackSequenceStage.ChooseNextStep);
             AttackStepChoice choice = null;
-            Coroutine choosing = req.Decider.ChooseNextStep(this, state, c => choice = c);
-            if (choosing != null)
-                yield return choosing;
+            if (whirlwind)
+            {
+                // Whirlwind Attack's opponents in turn, for both deciders (PHB p.102: one attack against each): one that is
+                // dead or gone is skipped (WhirlwindAttackRules).
+                choice = NextWhirlwindTarget(req, state);
+            }
+            else
+            {
+                Coroutine choosing = req.Decider.ChooseNextStep(this, state, c => choice = c);
+                if (choosing != null)
+                    yield return choosing;
+            }
             if (CurrentPhase == TurnPhase.CombatOver)
             {
                 o.CombatEnded = true;
@@ -165,11 +181,11 @@ public partial class GameManager
                 ranged = IsAttackModeRanged(attacker, intent.Weapon, intent);
                 // A readied attack is one attack with the weapon in hand (or the unarmed or primary natural attack), at full
                 // BAB (ResolveReadiedAttack), not a step of the attacker's ladder.
-                kind = readied ? AttackStepKind.MainHand
+                kind = readied || featPrepaid ? AttackStepKind.MainHand
                     : offHandStep ? AttackStepKind.OffHand : ranged ? AttackStepKind.MainHand : attacker.GetMeleeAttackStepKind();
                 // Once the weapon's attacks are spent, a natural attack the weapon leaves free (MM p.311; combat basics step 6,
                 // CMB-077): no weapon in the step's intent, the natural attack's own reach (stage 3).
-                if (kind == AttackStepKind.MainHand && !ranged && !readied && UsesNaturalAttackBesideWeaponNext(req, attacker))
+                if (kind == AttackStepKind.MainHand && !ranged && !readied && !featPrepaid && UsesNaturalAttackBesideWeaponNext(req, attacker))
                 {
                     kind = AttackStepKind.NaturalBesideWeapon;
                     intent.Weapon = null;
@@ -186,7 +202,7 @@ public partial class GameManager
 
             // 2. One more step of this kind (an AoO is not a step of the attack sequence: ThreatSystem spent the AoO).
             Stage(req, o, AttackSequenceStage.CanCommitAttack);
-            if (!aoo && !charge && !readied && !attacker.CanCommitAttack(kind, out string cannotCommitReason))
+            if (!aoo && !charge && !readied && !featPrepaid && !attacker.CanCommitAttack(kind, out string cannotCommitReason))
             {
                 o.StopReason = cannotCommitReason;
                 break;
@@ -195,7 +211,7 @@ public partial class GameManager
             // still be unused, or, picked as Haste's extra attack, Haste's attack must still be unused (PHB p.239; CMB-106).
             // Refused before the step is rolled, paid or recorded (stage 6 pays; a natural-attack button's click is paid there
             // too, CMB-200), so a used natural attack is never made twice.
-            bool chosenNatural = !aoo && !heldTouch && !charge && !readied && kind == AttackStepKind.NaturalSequence
+            bool chosenNatural = !aoo && !heldTouch && !charge && !readied && !featPrepaid && kind == AttackStepKind.NaturalSequence
                 && req.ChosenNaturalAttackIndex >= 0 && state.StepsTaken == 0;
             if (chosenNatural && (req.ChosenNaturalAttackIsHasteExtra
                     ? !attacker.CanUseHasteExtraNaturalAttack()
@@ -256,6 +272,12 @@ public partial class GameManager
                 legality = Legality.Refused($"{target.Stats.CharacterName} is out of {attacker.Stats.CharacterName}'s reach or range");
             if (!legality.Ok)
             {
+                // A Whirlwind Attack's opponent it can no longer attack is skipped; the others are still attacked.
+                if (whirlwind)
+                {
+                    CombatUI?.ShowCombatLog(CombatLogHelper.Info("🌀", $"{attacker.Stats.CharacterName}'s Whirlwind Attack skips {target.Stats.CharacterName}: {legality.Reason}."));
+                    continue;
+                }
                 o.StopReason = legality.Reason;
                 o.StoppedByLegality = true;
                 break;
@@ -315,7 +337,7 @@ public partial class GameManager
                 if (target.Stats.IsDead)
                 {
                     UpdateAllStatsUI();
-                    if (req.Kind == AttackSequenceKind.AI || req.Kind == AttackSequenceKind.UiFullAttack)
+                    if (req.Kind == AttackSequenceKind.AI || req.Kind == AttackSequenceKind.UiFullAttack || whirlwind)
                     {
                         state.CurrentTarget = null;
                         continue;
@@ -341,7 +363,7 @@ public partial class GameManager
             if (!heldTouch && !charge && AttackLegality.CommitWard(attacker, target, aoo ? DirectAttackKind.AoO : DirectAttackKind.Weapon, intent) == WardVerdict.Failed)
             {
                 int lostBeside = kind == AttackStepKind.NaturalBesideWeapon ? attacker.NextNaturalAttackBesideWeaponIndex() : -1;
-                if (!aoo && !readied && attacker.TryCommitAttack(kind, out _, out _))
+                if (!aoo && !readied && !featPrepaid && attacker.TryCommitAttack(kind, out _, out _))
                 {
                     // A natural attack beside a weapon lost to the ward is used up (CMB-077).
                     if (kind == AttackStepKind.NaturalBesideWeapon)
@@ -377,6 +399,11 @@ public partial class GameManager
             {
                 // Prepaid: the charge core spent the charge's action; the step index is the pounce's natural-attack index.
                 stepIndex = state.StepsTaken;
+            }
+            else if (featPrepaid)
+            {
+                // Prepaid: the Whirlwind Attack or Manyshot core spent the action before the sequence.
+                stepIndex = 0;
             }
             else if (!aoo && !readied)
             {
@@ -502,6 +529,7 @@ public partial class GameManager
             };
             CombatResult result;
             string label;
+            List<CombatResult> manyshotArrows = null;
             if (aoo)
             {
                 // Never the ranged weapon in hand: a creature holding only one attacks with its natural weapon or unarmed strike
@@ -517,6 +545,21 @@ public partial class GameManager
                 result = attacker.ResolveReadiedAttack(target, isFlanking, flankBonus, partnerName, rangeInfo, intent.Weapon,
                     ReadyRules.DamageMultiplier(intent.Weapon, target, ranged));
                 label = "Readied attack";
+            }
+            else if (whirlwind)
+            {
+                // One melee attack at full BAB with the weapon in hand (or the unarmed strike or primary natural attack; PHB p.102).
+                result = attacker.Attack(target, isFlanking, flankBonus, partnerName, rangeInfo, null, intent.Weapon);
+                label = "Whirlwind Attack";
+            }
+            else if (manyshot)
+            {
+                // One roll for every arrow (PHB p.97; CharacterController.ResolveManyshotAttack).
+                manyshotArrows = new List<CombatResult>();
+                result = attacker.ResolveManyshotAttack(target, isFlanking, flankBonus, partnerName, rangeInfo, intent.Weapon,
+                    Mathf.Max(2, req.ManyshotArrows), manyshotArrows);
+                label = $"Manyshot ({Mathf.Max(2, req.ManyshotArrows)} arrows)";
+                step.ExtraResults = manyshotArrows;
             }
             else if (charge)
             {
@@ -580,6 +623,12 @@ public partial class GameManager
             o.LastStep = step;
             o.Aggregate.Attacks.Add(result);
             o.Aggregate.AttackLabels.Add(label);
+            if (manyshotArrows != null)
+                for (int a = 0; a < manyshotArrows.Count; a++)
+                {
+                    o.Aggregate.Attacks.Add(manyshotArrows[a]);
+                    o.Aggregate.AttackLabels.Add($"{label}, arrow {manyshotArrows[a].ManyshotArrowIndex}");
+                }
             if (aoo)
                 req.OnAoOResolved?.Invoke(result);
 
@@ -591,6 +640,10 @@ public partial class GameManager
                 origin = !ranged ? AttackOrigin.NpcMelee
                     : attacker.ProgressiveAttackPool.IsFullAttack ? AttackOrigin.NpcRangedFull : AttackOrigin.NpcRangedSingle;
             AttackResolution resolution = AttackResolution.Create(origin, attacker, target, intent).With(result);
+            if (manyshotArrows != null)
+                resolution.With(manyshotArrows);
+            // Whirlwind Attack forfeits Cleave and Great Cleave (PHB p.102).
+            resolution.NoCleave = whirlwind;
             resolution.Decider = req.Decider;
             resolution.RangeInfo = rangeInfo;
             resolution.CombatEndContext = req.CombatEndContext;
@@ -605,6 +658,9 @@ public partial class GameManager
                 else
                 {
                     CombatUI?.ShowCombatLog(reported.Result.GetAttackBreakdown(reported.Label));
+                    if (reported.ExtraResults != null)
+                        for (int a = 0; a < reported.ExtraResults.Count; a++)
+                            CombatUI?.ShowCombatLog(reported.ExtraResults[a].GetAttackBreakdown($"{reported.Label}, arrow {reported.ExtraResults[a].ManyshotArrowIndex}"));
                     UpdateAllStatsUI();
                 }
             };
@@ -613,6 +669,10 @@ public partial class GameManager
             while (hook.MoveNext())
                 yield return hook.Current;
             state.PreviousStep = step;
+            // Every Manyshot arrow is fired and spent, hit or miss (PHB p.97): the hook spent one per arrow resolved. A first
+            // result refused before the roll (NotMade) fired nothing, so nothing more is spent (step 19 review).
+            if (manyshot && result != null && !result.NotMade)
+                SpendUnresolvedManyshotArrows(attacker, intent.Weapon, Mathf.Max(2, req.ManyshotArrows) - 1 - manyshotArrows.Count);
 
             if (post.CombatEnded || CurrentPhase == TurnPhase.CombatOver)
             {
@@ -661,6 +721,31 @@ public partial class GameManager
     }
 
     /// <summary>
+    /// A Whirlwind Attack's next opponent (<see cref="AttackSequenceRequest.FixedTargets"/> from
+    /// <see cref="AttackSequenceState.FixedTargetIndex"/>): the first still alive and in play, or a stop when none is left.
+    /// </summary>
+    private static AttackStepChoice NextWhirlwindTarget(AttackSequenceRequest req, AttackSequenceState state)
+    {
+        List<CharacterController> list = req.FixedTargets;
+        while (list != null && state.FixedTargetIndex < list.Count)
+        {
+            CharacterController t = list[state.FixedTargetIndex++];
+            if (t != null && t.Stats != null && !t.Stats.IsDead && !t.IsRemovedFromPlay)
+                return AttackStepChoice.At(t);
+        }
+        return AttackStepChoice.StopWith("no opponent left within reach");
+    }
+
+    /// <summary>The Manyshot arrows fired that no result spent (a miss, a slain target): one piece of ammunition each (PHB p.97, p.113).</summary>
+    private void SpendUnresolvedManyshotArrows(CharacterController attacker, ItemData bow, int count)
+    {
+        if (attacker == null || bow == null || !bow.IsProjectileWeapon || _combatFlowService == null)
+            return;
+        for (int i = 0; i < count; i++)
+            _combatFlowService.ConsumeAmmoForAttack(attacker, bow);
+    }
+
+    /// <summary>
     /// <see cref="RunAttackSequence"/> for a synchronous caller: runs it inline and returns false when it finished. When it
     /// waits (a player's prompt, a counter-trip answer) it returns true and the rest runs as a coroutine.
     /// <paramref name="onDone"/> is called when it ends, at once or later.
@@ -691,9 +776,9 @@ public partial class GameManager
     /// <paramref name="stopReason"/>; true otherwise (also when no attack of opportunity was due or made). Also false when
     /// the attack of opportunity left the attacker unable to attack (paralyzed by a ghoul's claw, stunned, dazed:
     /// CharacterController.CanAttackWithWeapon, as the ranged stage re-checks after its attack of opportunity). Read by every
-    /// unarmed step of the attack sequence (<see cref="RunAttackSequence"/>, after the ward's commit at stage 5), by a Cleave
-    /// attack (RunPostAttackCleave, after its ward commit) and by each Whirlwind Attack attack (CombatFlowService.PerformWhirlwindAttack,
-    /// after its ward commit); a charge's ward is committed before its attack sequence (ResolveChargeEnd), so the order is
+    /// unarmed step of the attack sequence (<see cref="RunAttackSequence"/>, after the ward's commit at stage 5; each Whirlwind
+    /// Attack attack is such a step since combat basics step 19) and by a Cleave attack (RunPostAttackCleave, after its ward
+    /// commit); a charge's ward is committed before its attack sequence (ResolveChargeEnd), so the order is
     /// the same everywhere: the ward, then the provoked attack of opportunity, then the attack.
     /// The grapple's own attacks keep PHB p.156, and the Improved Trip attack its own check (ResolvePendingImprovedTripAttack).
     /// </summary>

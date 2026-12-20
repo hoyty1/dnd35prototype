@@ -166,16 +166,12 @@ public class CombatUI : MonoBehaviour
     public Button DelayButton;                 // Delay (no action: act after a chosen creature in the initiative order; PHB p.160; combat basics step 15)
     public Button SpringAttackButton;          // Spring Attack (the attack action with movement before and after; PHB p.100; combat basics step 18)
     public Button ShotOnTheRunButton;          // Shot on the Run (the same with a ranged attack; PHB p.100; combat basics step 18)
+    public Button WhirlwindAttackButton;       // Whirlwind Attack (full-round: one melee attack at full BAB on each opponent within reach; PHB p.102; combat basics step 19)
+    public Button ManyshotButton;              // Manyshot (standard: two or more arrows on one roll at a foe within 30 ft.; PHB p.97; combat basics step 19)
+    public Button StunningFistButton;          // Stunning Fist (free declaration before the next unarmed attack; PHB p.101; combat basics step 19)
     public Button GazeStanceButton;            // Gaze stance (Free: normal, eyes averted, eyes shut; MM p.310; the catalog's gaze-stance entry, batch 16 step 13)
     public Button MonsterAbilityButton;        // Breath weapon, spittle, engulf, ranged specials (the catalog's shared monster entries; batch 13 step 18, D11)
 
-    [Header("Phase 1 Combat Feat Controls")]
-    public GameObject StunningFistPanel;     // Panel containing Stunning Fist toggle
-    public Button StunningFistToggle;        // Toggle button for Stunning Fist
-    public Text StunningFistLabel;           // Shows "Stunning Fist: ON/OFF (X/Y uses)"
-    public GameObject ManyshotPanel;         // Panel containing Manyshot toggle
-    public Button ManyshotToggle;            // Toggle button for Manyshot
-    public Text ManyshotLabel;               // Shows "Manyshot: ON/OFF"
 
     [Header("Layout Panels")]
     public GameObject PartyPanelGO;          // Left-side party panel container
@@ -983,37 +979,6 @@ public class CombatUI : MonoBehaviour
         {
             RapidShotPanel.SetActive(hasRapidShot);
             if (hasRapidShot) UpdateRapidShotLabel(pc);
-        }
-
-        // ── Phase 1 Combat Feat Toggles ──
-        // Stunning Fist toggle: when ON, next unarmed attack attempts to stun
-        if (StunningFistPanel != null)
-        {
-            bool hasStunFist = FeatManager.HasStunningFist(pc.Stats);
-            StunningFistPanel.SetActive(hasStunFist);
-            if (hasStunFist && StunningFistLabel != null)
-            {
-                bool active = pc.Stats.StunningFistActive;
-                int remaining = pc.Stats.StunningFistUsesRemaining < 0
-                    ? pc.Stats.StunningFistUsesPerDay
-                    : pc.Stats.StunningFistUsesRemaining;
-                StunningFistLabel.text = active
-                    ? $"Stunning Fist: ON ({remaining}/{pc.Stats.StunningFistUsesPerDay} uses)"
-                    : $"Stunning Fist: OFF ({remaining}/{pc.Stats.StunningFistUsesPerDay} uses)";
-            }
-        }
-
-        // Manyshot toggle: when ON, next ranged attack fires 2 arrows at -4
-        if (ManyshotPanel != null)
-        {
-            bool hasManyshot = FeatManager.HasManyshot(pc.Stats);
-            ManyshotPanel.SetActive(hasManyshot);
-            if (hasManyshot && ManyshotLabel != null)
-            {
-                ManyshotLabel.text = pc.Stats.ManyshotActive
-                    ? "Manyshot: ON (2 arrows, -4 atk)"
-                    : "Manyshot: OFF";
-            }
         }
     }
 

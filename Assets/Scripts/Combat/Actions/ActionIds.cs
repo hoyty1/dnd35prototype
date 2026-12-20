@@ -15,6 +15,10 @@ public static class ActionIds
     public const string SpringAttack = "spring-attack";
     /// <summary>Shot on the Run: the attack action's ranged attack with movement before and after it (PHB p.100; combat basics step 18, CMB-023).</summary>
     public const string ShotOnTheRun = "shot-on-the-run";
+    /// <summary>Whirlwind Attack: a full attack of one melee attack at full BAB against each opponent within reach (PHB p.102; combat basics step 19, CMB-022).</summary>
+    public const string WhirlwindAttack = "whirlwind-attack";
+    /// <summary>Manyshot: two or more arrows on one attack roll at a foe within 30 ft. (PHB p.97; combat basics step 19, CMB-022).</summary>
+    public const string Manyshot = "manyshot";
 
     // Maneuvers (PHB p.153-160); one per SpecialAttackType
     public const string Trip = "trip";
@@ -58,6 +62,8 @@ public static class ActionIds
 
     // Class abilities
     public const string Smite = "smite";
+    /// <summary>Stunning Fist: the free declaration before an unarmed attack (PHB p.101; combat basics step 19, CMB-022).</summary>
+    public const string StunningFist = "stunning-fist";
     public const string LayOnHands = "lay-on-hands";
     public const string WildShape = "wild-shape";
     public const string BardicMusic = "bardic-music";

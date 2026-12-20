@@ -425,6 +425,19 @@ namespace Tests.Scenarios
             yield return S("cb-spring-attack-flier", () => SpringAttackFlier());
             yield return S("cb-spring-attack-sphere-ai", () => SpringAttackSphereAi(ui: false));
             yield return S("cb-spring-attack-sphere-ai-ui", () => SpringAttackSphereAi(ui: true));
+            // Step 19: Whirlwind Attack, Manyshot and Stunning Fist (CMB-022).
+            yield return S("cb-whirlwind-each-adjacent", () => WhirlwindEachAdjacent(ui: false));
+            yield return S("cb-whirlwind-each-adjacent-ui", () => WhirlwindEachAdjacent(ui: true));
+            yield return S("cb-manyshot-two-arrows", () => ManyshotTwoArrows(ui: false));
+            yield return S("cb-manyshot-two-arrows-ui", () => ManyshotTwoArrows(ui: true));
+            yield return S("cb-stunning-fist-save", () => StunningFistSave(ui: false));
+            yield return S("cb-stunning-fist-save-ui", () => StunningFistSave(ui: true));
+            yield return S("cb-monk-stunning-fist-ai", () => MonkStunningFistAi(ui: false));
+            yield return S("cb-monk-stunning-fist-ai-ui", () => MonkStunningFistAi(ui: true));
+            yield return S("cb-whirlwind-ai", () => WhirlwindAi(ui: false));
+            yield return S("cb-whirlwind-ai-ui", () => WhirlwindAi(ui: true));
+            yield return S("cb-manyshot-ai", () => ManyshotAi(ui: false));
+            yield return S("cb-manyshot-ai-ui", () => ManyshotAi(ui: true));
         }
 
         private static ScenarioDef S(string name, Func<ScenarioDef> build) => ScenarioCatalog.Safe("CombatBasicsScenarios rules/" + name, build);
@@ -7141,6 +7154,459 @@ namespace Tests.Scenarios
                     return lines.Count == 0 ? ExpectResult.Pass("no Spring Attack line") : ExpectResult.Fail(lines[0]);
                 })
                 .Expect("The orc attacks nothing", Expect.None("attack", e => e.Str("attacker") == "orc"))
+                .Build();
+        }
+
+        // -- Step 19: Whirlwind Attack, Manyshot and Stunning Fist (CMB-022; PHB p.102, p.97, p.101) --
+
+        /// <summary>
+        /// A fighter 4 with Dex 13, Int 13, Power Attack, Cleave, Combat Expertise, Dodge, Mobility, Spring Attack and
+        /// Whirlwind Attack (BAB +4), unarmored, with its longsword.
+        /// </summary>
+        private static CharacterStats WhirlwindFighter(string name)
+        {
+            CharacterStats s = RulesScenarios.Fighter(name, 4, "Power Attack", "Cleave", "Combat Expertise", "Dodge", "Mobility", "Spring Attack", "Whirlwind Attack");
+            s.DEX = 13;
+            s.INT = 13;
+            return s;
+        }
+
+        /// <summary>
+        /// rules/cb-whirlwind-each-adjacent(-ui) (CMB-022; PHB p.102): the Whirlwind fighter at (5,10); a 1-hp orc at (4,10)
+        /// and two sturdy orcs at (6,10) and (5,11), all within its reach; a fourth orc at (8,10) out of reach. The orcs act
+        /// first and pass. Every d20 is a 15, so each attack hits. The fighter's Whirlwind Attack makes one attack at its full
+        /// BAB on each of the three orcs within reach and none on the far one; the 1-hp orc drops, and no Cleave follows
+        /// (Whirlwind Attack forfeits it, PHB p.102). Its full-round action is spent. Ui: the Whirlwind Attack button.
+        /// </summary>
+        private static ScenarioDef WhirlwindEachAdjacent(bool ui)
+        {
+            string id = ui ? "rules/cb-whirlwind-each-adjacent-ui" : "rules/cb-whirlwind-each-adjacent";
+            ScenarioBuilder b = Scenario.Define(id, (ui ? "A Ui fighter's" : "A Scripted fighter's") + " Whirlwind Attack makes one attack on each opponent within reach, none on one beyond it, and no Cleave (PHB p.102; CMB-022)")
+                .Tags("rules", "attack", "feats", "combat-basics")
+                .Covers("CMB-022", "PHB p.102", "PHB p.143", "PC_NPC_PARITY")
+                .MaxRounds(1)
+                .Pc("hero", ActorSource.Stats(() => WhirlwindFighter(ui ? "Hero" : "Whirler")), 5, 10, ui ? Control.Ui : Control.Scripted)
+                .Npc("weak", "orc_warrior", 4, 10, Control.Scripted)
+                .Npc("east", "orc_warrior", 6, 10, Control.Scripted)
+                .Npc("south", "orc_warrior", 5, 11, Control.Scripted)
+                .Npc("far", "orc_warrior", 8, 10, Control.Scripted)
+                .Tweak("hero", c => { Ready(c); RulesScenarios.StripArmor(c); })
+                .Tweak("weak", c => { c.Stats.CurrentHP = 1; })
+                .Tweak("east", Sturdy)
+                .Tweak("south", Sturdy)
+                .Tweak("far", Sturdy)
+                .Force(20, 15, null, -1)
+                .Initiative("weak", "east", "south", "far", "hero")
+                .Turn("weak", 1, Step.Pass())
+                .Turn("east", 1, Step.Pass())
+                .Turn("south", 1, Step.Pass())
+                .Turn("far", 1, Step.Pass())
+                .Turn("hero", 1,
+                    Step.Assert("the feat and its targets", ctx =>
+                    {
+                        CharacterController h = ctx.Get("hero");
+                        Fact(ctx, "canUse", FeatManager.CanUseWhirlwindAttack(h.Stats));
+                        List<CharacterController> targets = WhirlwindAttackRules.Targets(h, GameManager.Instance.GetAllCharactersForAI());
+                        Fact(ctx, "targets", targets.Count);
+                        Fact(ctx, "farIn", targets.Contains(ctx.Get("far")));
+                        return true;
+                    }),
+                    Step.WhirlwindAttack(),
+                    Step.Assert("after the Whirlwind Attack", ctx =>
+                    {
+                        CharacterController h = ctx.Get("hero");
+                        Fact(ctx, "standard", h.Actions.HasStandardAction);
+                        Fact(ctx, "move", h.Actions.HasMoveAction);
+                        Fact(ctx, "weakDown", CombatEndRules.IsOutOfFight(ctx.Get("weak")));
+                        return true;
+                    }));
+            if (ui)
+                b = b.Expect("The fighter's turn is a Ui turn", Expect.Controller("hero", "ui"));
+            return b
+                .Expect("Fixture: the fighter may use Whirlwind Attack on the three orcs within reach (not the far one)",
+                    Expect.All(FactIs("canUse", true), FactIs("targets", 3), FactIs("farIn", false)))
+                .Expect("The Whirlwind Attack is done", Expect.StepStatus("hero", 1, "WhirlwindAttack", 0, "done"))
+                .Expect("One attack on each orc within reach", Expect.All(
+                    Expect.Count("attack", e => e.Str("attacker") == "hero" && e.Str("target") == "weak" && !e.Bool("aoo"), 1, 1),
+                    Expect.Count("attack", e => e.Str("attacker") == "hero" && e.Str("target") == "east" && !e.Bool("aoo"), 1, 1),
+                    Expect.Count("attack", e => e.Str("attacker") == "hero" && e.Str("target") == "south" && !e.Bool("aoo"), 1, 1)))
+                .Expect("No attack on the orc beyond reach, and three attacks in all (no Cleave after the 1-hp orc drops)", Expect.All(
+                    Expect.None("attack", e => e.Str("attacker") == "hero" && e.Str("target") == "far"),
+                    Expect.Count("attack", e => e.Str("attacker") == "hero" && !e.Bool("aoo"), 3, 3)))
+                .Expect("Each attack is at the fighter's full BAB (the same modifier on all three)", v =>
+                {
+                    List<TraceEvent> attacks = v.Of("attack").Where(e => e.Str("attacker") == "hero" && !e.Bool("aoo")).ToList();
+                    if (attacks.Count != 3)
+                        return ExpectResult.Fail(attacks.Count + " attacks");
+                    int mod = attacks[0].Int("mod");
+                    return attacks.All(e => e.Int("mod") == mod) ? ExpectResult.Pass("mod " + mod + " on all three") : ExpectResult.Fail(string.Join(",", attacks.Select(e => e.Int("mod"))));
+                })
+                .Expect("The 1-hp orc drops", FactIs("weakDown", true))
+                .Expect("The full-round action is spent", Expect.All(FactIs("standard", false), FactIs("move", false)))
+                .Build();
+        }
+
+        /// <summary>A fighter 6 with Dex 17, Point Blank Shot, Rapid Shot and Manyshot (BAB +6), unarmored.</summary>
+        private static CharacterStats ManyshotArcher(string name)
+        {
+            CharacterStats s = RulesScenarios.Fighter(name, 6, "Point Blank Shot", "Rapid Shot", "Manyshot");
+            s.DEX = 17;
+            return s;
+        }
+
+        /// <summary>
+        /// rules/cb-manyshot-two-arrows(-ui) (CMB-022; PHB p.97): the Manyshot archer (BAB +6: two arrows) with a longbow
+        /// and 20 arrows at (5,10), an orc 20 ft. away at (9,10) and another 35 ft. away at (12,10), beyond Manyshot's 30
+        /// ft. The orcs act first and pass. Every d20 is a 15. The archer's Manyshot at the near orc is one attack roll at
+        /// -4 (with Point Blank Shot's +1) for two arrows: both hit with the same roll and each deals its own damage; only the
+        /// first could threaten a critical. Both arrows are spent (20 to 18); the standard action is spent and the move action
+        /// left. Ui: the Manyshot button, then the orc.
+        /// </summary>
+        private static ScenarioDef ManyshotTwoArrows(bool ui)
+        {
+            string id = ui ? "rules/cb-manyshot-two-arrows-ui" : "rules/cb-manyshot-two-arrows";
+            ScenarioBuilder b = Scenario.Define(id, (ui ? "A Ui archer's" : "A Scripted archer's") + " Manyshot fires two arrows on one attack roll at -4 at an orc within 30 ft. (PHB p.97; CMB-022)")
+                .Tags("rules", "attack", "ranged", "feats", "combat-basics")
+                .Covers("CMB-022", "PHB p.97", "PC_NPC_PARITY")
+                .MaxRounds(1)
+                .Pc("archer", ActorSource.Stats(() => ManyshotArcher(ui ? "Hero" : "Archer")), 5, 10, ui ? Control.Ui : Control.Scripted)
+                .Npc("orc", "orc_warrior", 9, 10, Control.Scripted)
+                .Npc("far", "orc_warrior", 12, 10, Control.Scripted)
+                .Tweak("archer", c => { Ready(c); RulesScenarios.StripArmor(c); Wield(c, ItemID.WeaponLongbow, ItemID.AmmoArrow, 20); })
+                .Tweak("orc", Sturdy)
+                .Tweak("far", Sturdy)
+                .Force(20, 15, null, -1)
+                .Initiative("orc", "far", "archer")
+                .Turn("orc", 1, Step.Pass())
+                .Turn("far", 1, Step.Pass())
+                .Turn("archer", 1,
+                    Step.Assert("the feat, the arrows and the 30-ft. limit", ctx =>
+                    {
+                        CharacterController a = ctx.Get("archer");
+                        Fact(ctx, "start", ManyshotRules.StartRefusal(a).Ok);
+                        Fact(ctx, "most", ManyshotRules.ArrowsToFire(a, 0));
+                        Fact(ctx, "arrowsBefore", ManyshotRules.ArrowsCarried(a));
+                        Fact(ctx, "farRefused", ManyshotRules.TargetRefusal(a, ctx.Get("far")) ?? "none");
+                        return true;
+                    }),
+                    Step.Manyshot("orc"),
+                    Step.Assert("after the Manyshot", ctx =>
+                    {
+                        CharacterController a = ctx.Get("archer");
+                        Fact(ctx, "arrowsAfter", ManyshotRules.ArrowsCarried(a));
+                        Fact(ctx, "standard", a.Actions.HasStandardAction);
+                        Fact(ctx, "move", a.Actions.HasMoveAction);
+                        return true;
+                    }));
+            if (ui)
+                b = b.Expect("The archer's turn is a Ui turn", Expect.Controller("archer", "ui"));
+            return b
+                .Expect("Fixture: the archer may use Manyshot with two arrows (BAB +6) and 20 arrows", Expect.All(FactIs("start", true), FactIs("most", 2), FactIs("arrowsBefore", 20)))
+                .Expect("The orc 35 ft. away is beyond Manyshot's 30 ft.", v =>
+                {
+                    string r = FactOf(v, "farRefused") ?? "";
+                    return r.Contains("30 ft") ? ExpectResult.Pass(r) : ExpectResult.Fail(r);
+                })
+                .Expect("The Manyshot is done", Expect.StepStatus("archer", 1, "Manyshot(orc)", 0, "done"))
+                .Expect("Two arrows hit the near orc on one roll (the same die and total)", v =>
+                {
+                    List<TraceEvent> arrows = v.Of("attack").Where(e => e.Str("attacker") == "archer" && e.Str("target") == "orc" && !e.Bool("aoo")).ToList();
+                    if (arrows.Count != 2)
+                        return ExpectResult.Fail(arrows.Count + " attack events");
+                    bool same = arrows[0].Int("die") == arrows[1].Int("die") && arrows[0].Int("total") == arrows[1].Int("total");
+                    return same && arrows.All(e => e.Bool("hit") && e.Bool("ranged"))
+                        ? ExpectResult.Pass("die " + arrows[0].Int("die") + ", total " + arrows[0].Int("total") + ", damage " + arrows[0].Int("dmg") + " and " + arrows[1].Int("dmg"))
+                        : ExpectResult.Fail(string.Join(" | ", arrows.Select(e => e.Int("die") + "/" + e.Int("total") + "/" + e.Bool("hit"))));
+                })
+                .Expect("The roll takes Manyshot's -4: the modifier is the archer's ranged bonus (+6 BAB, +3 Dex, +1 Point Blank Shot) less 4", v =>
+                {
+                    TraceEvent first = v.Of("attack").FirstOrDefault(e => e.Str("attacker") == "archer" && !e.Bool("aoo"));
+                    return first == null ? ExpectResult.Fail("no attack") : first.Int("mod") == 6 ? ExpectResult.Pass("mod +6") : ExpectResult.Fail("mod " + first.Int("mod"));
+                })
+                .Expect("The second arrow threatens no critical", v =>
+                {
+                    List<TraceEvent> arrows = v.Of("attack").Where(e => e.Str("attacker") == "archer" && !e.Bool("aoo")).ToList();
+                    return arrows.Count == 2 && !arrows[1].Bool("threat") ? ExpectResult.Pass("no threat") : ExpectResult.Fail(arrows.Count + " arrows");
+                })
+                .Expect("No arrow at the far orc", Expect.None("attack", e => e.Str("attacker") == "archer" && e.Str("target") == "far"))
+                .Expect("Both arrows are spent (20 to 18)", FactIs("arrowsAfter", 18))
+                .Expect("The standard action is spent, the move action left", Expect.All(FactIs("standard", false), FactIs("move", true)))
+                .Build();
+        }
+
+        /// <summary>
+        /// A fighter 8 with Improved Unarmed Strike and Stunning Fist (two attempts a day, PHB p.101), Wisdom 30 (DC 10 + 4
+        /// + 10 = 24), base attack bonus +20 so its attack hits; no weapon.
+        /// </summary>
+        private static CharacterStats StunningFighter(string name)
+        {
+            CharacterStats s = RulesScenarios.Fighter(name, 8, "Improved Unarmed Strike", "Stunning Fist");
+            s.DEX = 13; // the feat's Dexterity 13, checked as it is now (PHB p.101, p.87; step 19 review); the same +1
+            s.WIS = 30;
+            s.BaseAttackBonusOverride = 20;
+            return s;
+        }
+
+        /// <summary>
+        /// rules/cb-stunning-fist-save(-ui) (CMB-022; PHB p.101): the Stunning Fist fighter, empty-handed, at (5,10) and a
+        /// sturdy orc at (6,10) that acts first and passes. Every attack d20 is a 15 and the orc's Fortitude d20 a 1. The
+        /// fighter declares Stunning Fist (DC 24) and attacks (a Scripted Attack step is the full attack, a Ui Attack button
+        /// one attack): the first unarmed attack hits and deals damage, carries the only attempt, and the orc fails its save
+        /// and is stunned. The attempt is spent (two a day to one), the declaration used up, and a second declaration
+        /// this round is refused (once per round). Ui: the Stunning Fist button, then the Attack button and the orc.
+        /// </summary>
+        private static ScenarioDef StunningFistSave(bool ui)
+        {
+            string id = ui ? "rules/cb-stunning-fist-save-ui" : "rules/cb-stunning-fist-save";
+            ScenarioBuilder b = Scenario.Define(id, (ui ? "A Ui fighter's" : "A Scripted fighter's") + " declared Stunning Fist stuns the orc its unarmed attack damages when the orc fails its Fortitude save; once per round (PHB p.101; CMB-022)")
+                .Tags("rules", "attack", "unarmed", "feats", "conditions", "combat-basics")
+                .Covers("CMB-022", "PHB p.101", "PC_NPC_PARITY")
+                .MaxRounds(1)
+                .Pc("hero", ActorSource.Stats(() => StunningFighter(ui ? "Hero" : "Brawler")), 5, 10, ui ? Control.Ui : Control.Scripted)
+                .Npc("orc", "orc_warrior", 6, 10, Control.Scripted)
+                .Tweak("hero", c => { Ready(c); RulesScenarios.StripArmor(c); EmptyHands(c); })
+                .Tweak("orc", Sturdy)
+                .Force(20, 1, "Stunning Fist Fort save", -1)
+                .Force(20, 15, null, -1)
+                .Initiative("orc", "hero")
+                .Turn("orc", 1, Step.Pass())
+                .Turn("hero", 1,
+                    Step.Assert("before", ctx =>
+                    {
+                        CharacterController h = ctx.Get("hero");
+                        Fact(ctx, "usesBefore", StunningFistRules.UsesLeft(h.Stats));
+                        Fact(ctx, "dc", StunningFistRules.Dc(h.Stats));
+                        return true;
+                    }),
+                    Step.StunningFist(),
+                    Step.Assert("declared", ctx => { Fact(ctx, "declared", ctx.Get("hero").Stats.StunningFistDeclared); return true; }),
+                    Step.Attack("orc"),
+                    Step.Assert("after the attack", ctx =>
+                    {
+                        CharacterController h = ctx.Get("hero"), o = ctx.Get("orc");
+                        Fact(ctx, "usesAfter", StunningFistRules.UsesLeft(h.Stats));
+                        Fact(ctx, "declaredAfter", h.Stats.StunningFistDeclared);
+                        Fact(ctx, "attempted", h.Stats.StunningFistAttemptedThisRound);
+                        Fact(ctx, "stunned", o.HasCondition(CombatConditionType.Stunned));
+                        ActionDefinition def = ActionCatalog.Get(ActionIds.StunningFist);
+                        Legality again = def.Executor.CanStart(h);
+                        Fact(ctx, "again", again.Ok ? "allowed" : again.Reason);
+                        return true;
+                    }));
+            if (ui)
+                b = b.Expect("The fighter's turn is a Ui turn", Expect.Controller("hero", "ui"));
+            return b
+                .Expect("Fixture: two attempts a day, DC 24", Expect.All(FactIs("usesBefore", 2), FactIs("dc", 24)))
+                .Expect("The declaration is done", Expect.All(Expect.StepStatus("hero", 1, "StunningFist", 0, "done"), FactIs("declared", true)))
+                .Expect("The first unarmed attack hits the orc and deals damage", v =>
+                {
+                    TraceEvent first = v.Of("attack").FirstOrDefault(e => e.Str("attacker") == "hero" && e.Str("target") == "orc" && !e.Bool("aoo"));
+                    if (first == null)
+                        return ExpectResult.Fail("no attack");
+                    return first.Bool("hit") && first.Int("dmg") > 0 ? ExpectResult.Pass("hit for " + first.Int("dmg")) : ExpectResult.Fail("hit " + first.Bool("hit") + ", dmg " + first.Int("dmg"));
+                })
+                .Expect("Only that attack carries the attempt (one Stunning Fist line)", v =>
+                {
+                    List<string> lines = LogTexts(v, "Stunning Fist: ");
+                    return lines.Count == 1 ? ExpectResult.Pass(lines[0]) : ExpectResult.Fail(lines.Count + " Stunning Fist lines");
+                })
+                .Expect("The orc fails its Fortitude save and is stunned", Expect.All(FactIs("stunned", true), v =>
+                {
+                    List<string> lines = LogTexts(v, "Stunning Fist: .* fails its Fortitude save");
+                    return lines.Count > 0 ? ExpectResult.Pass(lines[0]) : ExpectResult.Fail("no failed-save line");
+                }))
+                .Expect("The attempt is spent and the declaration used up", Expect.All(FactIs("usesAfter", 1), FactIs("declaredAfter", false), FactIs("attempted", true)))
+                .Expect("A second declaration this round is refused (once per round)", v =>
+                {
+                    string r = FactOf(v, "again") ?? "";
+                    return r.Contains("this round") ? ExpectResult.Pass(r) : ExpectResult.Fail(r);
+                })
+                .Build();
+        }
+
+        /// <summary>
+        /// rules/cb-monk-stunning-fist-ai(-ui) (CMB-022, D3; PHB p.101): an AI-run human monk 3 (Stunning Fist, three
+        /// attempts a day), empty-handed and sturdy, at (6,10) beside a fighter 8 (two attacks a round) at (5,10) that passes.
+        /// The monk acts first. A stun would take the fighter's next round of attacks, worth well above the margin, so the
+        /// monk declares Stunning Fist before its unarmed attack: the attempt is spent (three to two) and its first unarmed
+        /// attack carries it (a hit that deals damage gets the fighter's Fortitude save). A Scripted orc far off on the monk's
+        /// side records the facts on its turn (a stunned fighter's own turn may not run). Ui: the fighter is the Ui PC.
+        /// </summary>
+        private static ScenarioDef MonkStunningFistAi(bool ui)
+        {
+            string id = ui ? "rules/cb-monk-stunning-fist-ai-ui" : "rules/cb-monk-stunning-fist-ai";
+            ScenarioBuilder b = Scenario.Define(id, "An AI-run monk declares Stunning Fist before its unarmed attack on " + (ui ? "a Ui" : "a Scripted") + " fighter 8 (D3; PHB p.101; CMB-022)")
+                .Tags("rules", "ai", "attack", "unarmed", "feats", "combat-basics")
+                .Covers("CMB-022", "PHB p.101", "D3", "PC_NPC_PARITY")
+                .MaxRounds(1)
+                .Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter(ui ? "Hero" : "Veteran", 8)), 5, 10, ui ? Control.Ui : Control.Scripted)
+                .Npc("monk", "human_monk_3", 6, 10, Control.Ai)
+                .Npc("watcher", "orc_warrior", 18, 18, Control.Scripted)
+                .Tweak("hero", c => { Ready(c); RulesScenarios.StripArmor(c); })
+                .Tweak("monk", c => { Sturdy(c); EmptyHands(c); })
+                .Tweak("watcher", Sturdy)
+                .Initiative("monk", "watcher", "hero")
+                .Turn("watcher", 1,
+                    Step.Assert("after the monk's turn", ctx =>
+                    {
+                        CharacterController m = ctx.Get("monk"), h = ctx.Get("hero");
+                        Fact(ctx, "feat", FeatManager.HasStunningFist(m.Stats));
+                        Fact(ctx, "perDay", m.Stats.StunningFistUsesPerDay);
+                        Fact(ctx, "usesLeft", StunningFistRules.UsesLeft(m.Stats));
+                        Fact(ctx, "declared", m.Stats.StunningFistDeclared);
+                        Fact(ctx, "stunned", h.HasCondition(CombatConditionType.Stunned));
+                        return true;
+                    }),
+                    Step.Pass())
+                .Turn("hero", 1, Step.Pass());
+            if (ui)
+                b = b.Expect("The fighter is the Ui PC", Expect.Controller("hero", "ui"));
+            return b
+                .Expect("Fixture: the monk has Stunning Fist, three attempts a day", Expect.All(FactIs("feat", true), FactIs("perDay", 3)))
+                .Expect("The monk declares Stunning Fist", v =>
+                {
+                    List<string> lines = LogTexts(v, "declares Stunning Fist");
+                    return lines.Count > 0 ? ExpectResult.Pass(lines[0]) : ExpectResult.Fail("no declaration line");
+                })
+                .Expect("The monk attacks the fighter", Expect.Count("attack", e => e.Str("attacker") == "monk" && e.Str("target") == "hero" && !e.Bool("aoo"), 1, 10))
+                .Expect("Its first unarmed attack spends the attempt (three to two) and uses up the declaration", Expect.All(FactIs("usesLeft", 2), FactIs("declared", false)))
+                .Expect("A first attack that hits for damage gets the fighter's Fortitude save, and the stun follows a failed one", v =>
+                {
+                    TraceEvent first = v.Of("attack").FirstOrDefault(e => e.Str("attacker") == "monk" && !e.Bool("aoo"));
+                    if (first == null)
+                        return ExpectResult.Fail("no attack");
+                    List<string> fist = LogTexts(v, "Stunning Fist: ");
+                    bool failed = fist.Any(l => l.Contains("fails its Fortitude save"));
+                    string stunned = FactOf(v, "stunned");
+                    if (!first.Bool("hit") || first.Int("dmg") <= 0)
+                        return fist.Count == 0 || fist.Any(l => l.Contains("wasted")) ? ExpectResult.Pass("the first attack missed or dealt no damage: no save") : ExpectResult.Fail(fist[0]);
+                    if (fist.Count == 0)
+                        return ExpectResult.Fail("a damaging hit with no Stunning Fist line");
+                    return (failed && stunned == "True") || (!failed && stunned == "False")
+                        ? ExpectResult.Pass(fist[0] + " (stunned " + stunned + ")") : ExpectResult.Fail(fist[0] + " but stunned " + stunned);
+                })
+                .Build();
+        }
+
+        /// <summary>The AI decision rows of <paramref name="site"/> recorded so far (the ring and the open turns).</summary>
+        private static List<global::AiDecisionTrace.Decision> FeatAttackRows(string site)
+            => global::AiDecisionTrace.Ring.Concat(global::AiDecisionTrace.OpenRecords)
+                .SelectMany(t => t.Decisions).Where(d => d.Site == site).ToList();
+
+        /// <summary>The expectation that a decision row of <paramref name="site"/> chose <paramref name="actionId"/>.</summary>
+        private static Func<TraceView, ExpectResult> ChoseFeatAttack(string site, string actionId)
+            => v =>
+            {
+                List<global::AiDecisionTrace.Decision> rows = FeatAttackRows(site);
+                if (rows.Count == 0)
+                    return global::AiDecisionTrace.Enabled ? ExpectResult.Fail("no " + site + " row") : ExpectResult.Inconclusive("the decision trace is off");
+                global::AiDecisionTrace.Decision hit = rows.FirstOrDefault(d => d.Chosen == actionId);
+                return hit != null ? ExpectResult.Pass(site + " " + hit.Chosen + " [" + hit.Reason + "]")
+                    : ExpectResult.Fail(string.Join(", ", rows.Select(d => d.Chosen + " [" + d.Reason + "]")));
+            };
+
+        /// <summary>
+        /// rules/cb-whirlwind-ai(-ui) (CMB-022, D3; PHB p.102; step 19 review): an AI-run orc warrior given Dex 13, Int 13,
+        /// Power Attack, Cleave, Combat Expertise, Dodge, Mobility, Spring Attack and Whirlwind Attack (BAB +4: one attack a
+        /// round) at (6,10), sturdy, with three fighter 1 PCs within its reach: a 1-hp one at (5,10) and two sturdy ones at
+        /// (7,10) and (6,11) (the two others Idle). The orc acts first; every d20 is a 15. One attack on each of three opponents is worth well over
+        /// its one-attack full attack, so the AI chooses Whirlwind Attack: one attack on each fighter, three in all, and no
+        /// Cleave after the 1-hp fighter drops (PHB p.102). Ui: the fighter at (7,10) is the Ui PC.
+        /// </summary>
+        private static ScenarioDef WhirlwindAi(bool ui)
+        {
+            string id = ui ? "rules/cb-whirlwind-ai-ui" : "rules/cb-whirlwind-ai";
+            ScenarioBuilder b = Scenario.Define(id, "An AI-run orc chooses Whirlwind Attack against three fighters within reach, " + (ui ? "one of them a Ui PC" : "all Scripted") + ": one attack on each, no Cleave (D3; PHB p.102; CMB-022)")
+                .Tags("rules", "ai", "attack", "feats", "combat-basics")
+                .Covers("CMB-022", "PHB p.102", "D3", "PC_NPC_PARITY")
+                .MaxRounds(1)
+                .Pc("weak", ActorSource.Stats(() => RulesScenarios.Fighter("Weak Fighter", 1)), 5, 10, Control.Idle)
+                .Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter(ui ? "Hero" : "East Fighter", 1)), 7, 10, ui ? Control.Ui : Control.Scripted)
+                .Pc("south", ActorSource.Stats(() => RulesScenarios.Fighter("South Fighter", 1)), 6, 11, Control.Idle)
+                .Npc("orc", "orc_warrior", 6, 10, Control.Ai)
+                .Tweak("weak", c => { Ready(c); RulesScenarios.StripArmor(c); c.Stats.CurrentHP = 1; })
+                .Tweak("hero", c => { Ready(c); RulesScenarios.StripArmor(c); Sturdy(c); })
+                .Tweak("south", c => { Ready(c); RulesScenarios.StripArmor(c); Sturdy(c); })
+                .Tweak("orc", c =>
+                {
+                    Sturdy(c);
+                    c.Stats.DEX = 13; // Whirlwind Attack's Dex 13 and Int 13 (PHB p.102)
+                    c.Stats.INT = 13;
+                    foreach (string feat in new[] { "Power Attack", "Cleave", "Combat Expertise", "Dodge", "Mobility", "Spring Attack", "Whirlwind Attack" })
+                        c.Stats.AddFeat(feat);
+                    c.Stats.BaseAttackBonusOverride = 4;
+                })
+                .Force(20, 15, null, -1)
+                .Initiative("orc", "hero", "south", "weak")
+                .Turn("hero", 1, Step.Pass());
+            if (ui)
+                b = b.Expect("The fighter at (7,10) is the Ui PC", Expect.Controller("hero", "ui"));
+            return b
+                .Expect("The orc's turn is an AI turn", Expect.Controller("orc", "ai"))
+                .Expect("The AI chooses Whirlwind Attack", ChoseFeatAttack("WhirlwindAttack", ActionIds.WhirlwindAttack))
+                .Expect("One attack on each fighter within reach", Expect.All(
+                    Expect.Count("attack", e => e.Str("attacker") == "orc" && e.Str("target") == "weak" && !e.Bool("aoo"), 1, 1),
+                    Expect.Count("attack", e => e.Str("attacker") == "orc" && e.Str("target") == "hero" && !e.Bool("aoo"), 1, 1),
+                    Expect.Count("attack", e => e.Str("attacker") == "orc" && e.Str("target") == "south" && !e.Bool("aoo"), 1, 1)))
+                .Expect("Three attacks in all: no Cleave after the 1-hp fighter drops (PHB p.102)",
+                    Expect.Count("attack", e => e.Str("attacker") == "orc" && !e.Bool("aoo"), 3, 3))
+                .Build();
+        }
+
+        /// <summary>
+        /// rules/cb-manyshot-ai(-ui) (CMB-022, D3; PHB p.97; step 19 review): an AI-run archer (the ranged-kiter ranger
+        /// fixture) given Dex 17, Point Blank Shot, Rapid Shot and Manyshot (BAB +6: two arrows), a longbow and 20 arrows,
+        /// starts prone at (5,10); a sturdy fighter 1 PC stands 20 ft. away at (9,10). The archer acts first; every d20 is a
+        /// 15. Its longbow does not work prone (PHB p.151), so it stands up with its move action, and with only its standard
+        /// action left two arrows at -4 are worth more than one shot by the margin: the AI chooses Manyshot at the fighter,
+        /// two attack events on one roll (the same die and total), no further attack, and both arrows spent (20 to 18).
+        /// Ui: the fighter is the Ui PC.
+        /// </summary>
+        private static ScenarioDef ManyshotAi(bool ui)
+        {
+            string id = ui ? "rules/cb-manyshot-ai-ui" : "rules/cb-manyshot-ai";
+            ScenarioBuilder b = Scenario.Define(id, "An AI-run archer chooses Manyshot at " + (ui ? "a Ui" : "a Scripted") + " fighter 20 ft. away: two arrows on one roll (D3; PHB p.97; CMB-022)")
+                .Tags("rules", "ai", "attack", "ranged", "feats", "combat-basics")
+                .Covers("CMB-022", "PHB p.97", "D3", "PC_NPC_PARITY")
+                .MaxRounds(1)
+                .Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter(ui ? "Hero" : "Target Fighter", 1)), 9, 10, ui ? Control.Ui : Control.Scripted)
+                .Npc("archer", "test_archer_gust", 5, 10, Control.Ai)
+                .StartCondition("archer", CombatConditionType.Prone, -1)
+                .Tweak("hero", c => { Ready(c); RulesScenarios.StripArmor(c); Sturdy(c); })
+                .Tweak("archer", c =>
+                {
+                    Sturdy(c);
+                    Wield(c, ItemID.WeaponLongbow, ItemID.AmmoArrow, 20);
+                    c.Stats.DEX = 17; // Manyshot's Dex 17 (PHB p.97)
+                    foreach (string feat in new[] { "Point Blank Shot", "Rapid Shot", "Manyshot" })
+                        c.Stats.AddFeat(feat);
+                    c.Stats.BaseAttackBonusOverride = 6;
+                })
+                .Force(20, 15, null, -1)
+                .Initiative("archer", "hero")
+                .Turn("hero", 1,
+                    Step.Assert("after the archer's turn", ctx =>
+                    {
+                        Fact(ctx, "arrowsAfter", ManyshotRules.ArrowsCarried(ctx.Get("archer")));
+                        return true;
+                    }),
+                    Step.Pass());
+            if (ui)
+                b = b.Expect("The fighter is the Ui PC", Expect.Controller("hero", "ui"));
+            return b
+                .Expect("The archer's turn is an AI turn", Expect.Controller("archer", "ai"))
+                .Expect("The AI chooses Manyshot", ChoseFeatAttack("Manyshot", ActionIds.Manyshot))
+                .Expect("Two arrows at the fighter on one roll (the same die and total), and no other attack", v =>
+                {
+                    List<TraceEvent> arrows = v.Of("attack").Where(e => e.Str("attacker") == "archer" && !e.Bool("aoo")).ToList();
+                    if (arrows.Count != 2)
+                        return ExpectResult.Fail(arrows.Count + " attack events");
+                    bool same = arrows[0].Int("die") == arrows[1].Int("die") && arrows[0].Int("total") == arrows[1].Int("total");
+                    return same && arrows.All(e => e.Str("target") == "hero" && e.Bool("ranged"))
+                        ? ExpectResult.Pass("die " + arrows[0].Int("die") + ", total " + arrows[0].Int("total"))
+                        : ExpectResult.Fail(string.Join(" | ", arrows.Select(e => e.Str("target") + " " + e.Int("die") + "/" + e.Int("total"))));
+                })
+                .Expect("Both arrows are spent (20 to 18)", FactIs("arrowsAfter", 18))
                 .Build();
         }
     }
