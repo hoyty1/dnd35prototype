@@ -518,6 +518,147 @@ public partial class GameManager
         return true;
     }
 
+    // ── First aid (combat basics step 12, CMB-224): PHB p.75-76 (Heal: first aid, DC 15, a standard action, untrained),
+    // Table 8-2 p.141 (make a dying friend stable: a standard action that provokes), p.145 (a DC 15 Heal check makes a
+    // dying character stable). ──
+
+    /// <summary>The DC of first aid (PHB p.75-76).</summary>
+    internal const int FirstAidDc = 15;
+
+    /// <summary>The d20 context of the first-aid Heal check (a scenario can force it).</summary>
+    internal const string FirstAidCheckContext = "First aid Heal check";
+
+    /// <summary>The refusal of an actor that cannot make a Heal check (CharacterStats.CanAttemptSkill): a bar on the actor, not the target.</summary>
+    internal const string FirstAidNoHealCheckReason = "cannot make a Heal check";
+
+    /// <summary>
+    /// The dying creatures <paramref name="actor"/> could give first aid to now: alive, dying (HPState.Dying: below 0 hp
+    /// and losing hit points, PHB p.145) and adjacent to it (IsAdjacent: the 3D distance between the nearest squares,
+    /// GetMinimumDistanceToTarget; touch range, delegated RAW reading 2026-12-20). Any creature, an enemy too (the
+    /// skill names no side; delegated RAW reading 2026-12-20, RULES_COVERAGE 4.1); the AI healer picks among its allies.
+    /// </summary>
+    internal List<CharacterController> GetAdjacentDyingCreatures(CharacterController actor)
+    {
+        var dying = new List<CharacterController>();
+        if (actor == null || actor.Stats == null)
+            return dying;
+        foreach (CharacterController c in GetAllCharacters())
+        {
+            if (c == null || c == actor || c.Stats == null || c.Stats.IsDead || c.IsDead)
+                continue;
+            if (c.CurrentHPState != HPState.Dying || !IsAdjacent(actor, c))
+                continue;
+            dying.Add(c);
+        }
+        return dying;
+    }
+
+    /// <summary>
+    /// Why <paramref name="actor"/> cannot give first aid now, or null (the first-aid entry's CanStart): a standard action
+    /// left (PHB p.75-76, Table 8-2), not grappling or pinned (PHB p.156), able to make a Heal check (Heal is not
+    /// trained-only, PHB p.75; CharacterStats.CanAttemptSkill), and a dying creature adjacent to it. Pure, unlogged.
+    /// </summary>
+    internal string GetFirstAidDisabledReason(CharacterController actor)
+    {
+        if (actor == null || actor.Stats == null || actor.Actions == null)
+            return "no actor";
+        if (!actor.Actions.HasStandardAction)
+            return "no standard action left";
+        string grappled = GetSupportActionGrappleRefusal(actor);
+        if (grappled != null)
+            return grappled;
+        if (!actor.Stats.CanAttemptSkill("Heal"))
+            return FirstAidNoHealCheckReason;
+        if (GetAdjacentDyingCreatures(actor).Count == 0)
+            return "no dying creature adjacent";
+        return null;
+    }
+
+    /// <summary>Why <paramref name="actor"/> cannot give first aid to <paramref name="patient"/>, or null: another creature, alive, dying, adjacent.</summary>
+    internal string GetFirstAidTargetRefusal(CharacterController actor, CharacterController patient)
+    {
+        if (patient == null || patient.Stats == null || patient.Stats.IsDead || patient.IsDead || patient == actor)
+            return "no creature to give first aid to";
+        if (patient.CurrentHPState != HPState.Dying)
+            return patient.Stats.CharacterName + " is not dying";
+        if (!IsAdjacent(actor, patient))
+            return patient.Stats.CharacterName + " is not adjacent to " + actor.Stats.CharacterName;
+        return null;
+    }
+
+    /// <summary>
+    /// <paramref name="actor"/> gives first aid to <paramref name="patient"/> (PHB p.75-76, p.145; CMB-224): once
+    /// <paramref name="decider"/> goes on (the UI's attack-of-opportunity prompt when foes threaten; a cancel spends
+    /// nothing), the standard action is paid and every threatening foe takes its attack of opportunity (Table 8-2: making
+    /// a dying friend stable provokes); then, unless an attack dropped the actor, it makes a Heal check (untrained allowed;
+    /// d20 context <see cref="FirstAidCheckContext"/>): at DC 15 or more the patient becomes stable
+    /// (CharacterController.Stabilize), else nothing happens (the check may be tried again, PHB p.76). Performed when the
+    /// action was paid; <see cref="ActionOutcome.CoreOutcome"/> is whether the patient was stabilized.
+    /// </summary>
+    internal IEnumerator ActionCore_FirstAid(CharacterController actor, CharacterController patient, ActorSource source, IActionDecider decider, ActionOutcome o)
+    {
+        if (actor == null || actor.Stats == null || patient == null || patient.Stats == null)
+        {
+            o.Refuse(Legality.Refused(LegalityBar.Target, "no actor or patient"));
+            yield break;
+        }
+
+        bool PayStandard()
+        {
+            if (source == ActorSource.Ui)
+                CurrentSubPhase = PlayerSubPhase.Animating;
+            bool paid = ActionCosts.TryPay(actor, ActionCostType.Standard);
+            if (paid)
+                o.Performed = true;
+            return paid;
+        }
+        IEnumerator provoke = InlineAction(ResolveActionProvocation(actor, AoOProvokingAction.FirstAid, decider, o,
+            "first aid on " + patient.Stats.CharacterName, PayStandard), 0);
+        while (provoke.MoveNext())
+            yield return provoke.Current;
+        if (o.Cancelled || o.CombatEnded || !o.Refusal.Ok)
+            yield break;
+        if (CombatEndRules.IsOutOfFight(actor))
+        {
+            o.ActorDown = true;
+            yield break;
+        }
+
+        string actorName = actor.Stats.CharacterName;
+        string patientName = patient.Stats.CharacterName;
+        if (patient.IsDead || patient.Stats.IsDead || patient.CurrentHPState != HPState.Dying)
+        {
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{patientName} no longer needs first aid; {actorName}'s action is spent."));
+            o.CoreOutcome = false;
+            UpdateAllStatsUI();
+            yield break;
+        }
+
+        // CanStart gated the Heal check before the action was paid; the attacks of opportunity cannot change it, so this is
+        // a guard only. Past it, RollSkillCheck returns the real total, which may be negative (a low Wisdom), never its
+        // -1 refusal sentinel.
+        if (!actor.Stats.CanAttemptSkill("Heal"))
+        {
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{actorName} {FirstAidNoHealCheckReason}; the action is spent."));
+            o.CoreOutcome = false;
+            UpdateAllStatsUI();
+            yield break;
+        }
+        int total = actor.Stats.RollSkillCheck("Heal", FirstAidCheckContext);
+        bool stabilized = total >= FirstAidDc;
+        if (stabilized)
+        {
+            CombatUI?.ShowCombatLog(CombatLogHelper.Success("🩹", $"{actorName} gives first aid to {patientName}: Heal {total} vs DC {FirstAidDc}, success."));
+            patient.Stabilize(actorName + "'s first aid");
+        }
+        else
+        {
+            CombatUI?.ShowCombatLog(CombatLogHelper.Failure("🩹", $"{actorName} gives first aid to {patientName}: Heal {total} vs DC {FirstAidDc}, failure; {patientName} is still dying."));
+        }
+        o.CoreOutcome = stabilized;
+        UpdateAllStatsUI();
+    }
+
     /// <summary>
     /// The attack intent of a wall attack by <paramref name="actor"/> (batch 13 step 13 review): the PC UI's attack selection
     /// for a Ui run (AttackIntent.ForUi: a throw only when the player chose it), else the AI's mode with no creature target

@@ -5549,6 +5549,7 @@ public class CharacterController : MonoBehaviour
     {
         StopAllCoroutines();
         StrenuousDamagePending = false;
+        FellDyingOnOwnTurn = false; // combat basics step 12 (CMB-291, CRE-046)
         IsRemovedFromPlay = false;
         _currentScaleAnimation = null;
         _grappleAlternateVisibilityCoroutine = null;
@@ -6421,6 +6422,16 @@ public class CharacterController : MonoBehaviour
 
         RefreshActionLimits();
 
+        // Falling to dying on its own turn delays its first stabilization roll to its next turn (PHB p.145; CMB-291).
+        // Its own turn starts at its initiative count (TurnDurations.CurrentAnchor, set before the count's ticks and
+        // before TurnService names the current character), so a fall to a tick at its count counts too.
+        if (newState == HPState.Dying && oldState != HPState.Dying)
+        {
+            GameManager turnGm = GameManager.Instance;
+            FellDyingOnOwnTurn = ReferenceEquals(TurnDurations.CurrentAnchor, this)
+                || (turnGm != null && ReferenceEquals(turnGm.CurrentCharacter, this));
+        }
+
         if (newState == HPState.Unconscious || newState == HPState.Dying || newState == HPState.Stable)
         {
             ReleaseGrappleState("incapacitated");
@@ -6517,11 +6528,30 @@ public class CharacterController : MonoBehaviour
     public const string StabilizationCheckContext = "Stabilization check";
 
     /// <summary>
-    /// D&D 3.5 end-of-turn dying progression (check first, then lose HP on failure): the dying character has a 10%
-    /// chance on d% to become stable, else it loses 1 hit point (PHB p.145; CHR-011). Also used for the PCs' dying rolls
-    /// when both sides are out at once (GameManager.EvaluateCombatEnd, CORE-038).
+    /// True when this creature fell to dying during its own turn (an attack of opportunity its move or cast provoked, a
+    /// retaliation, ongoing damage at its turn start, the strenuous 1 hp of a disabled act): the PHB starts the d% roll on
+    /// the next turn after the creature was reduced to -1..-9 (PHB p.145), so the end of the turn on which it fell rolls
+    /// nothing (<see cref="ProcessEndOfTurnHPState"/>). Set on the change to Dying while this creature's initiative
+    /// count is current (TurnDurations.CurrentAnchor: the duration and poison ticks at its count, its turn-start damage,
+    /// its turn and its end-of-turn strenuous damage) or it is GameManager.CurrentCharacter; cleared when its count comes
+    /// up again (GameManager.OnInitiativeCountReached, before that count's ticks) and by
+    /// <see cref="ResetForNewCreature"/> (CRE-046). A creature that falls on another creature's turn rolls first at the
+    /// end of its own next turn, as before. Combat basics step 12, CMB-291; reading the book's next turn as the turn after
+    /// the one on which it fell is a delegated RAW reading of 2026-12-20 (RULES_COVERAGE 4.1).
     /// </summary>
-    public void ProcessEndOfTurnHPState()
+    public bool FellDyingOnOwnTurn { get; private set; }
+
+    /// <summary>Clears <see cref="FellDyingOnOwnTurn"/> (the creature's count comes up, GameManager.OnInitiativeCountReached).</summary>
+    public void ClearFellDyingOnOwnTurn() => FellDyingOnOwnTurn = false;
+
+    /// <summary>
+    /// D&D 3.5 end-of-turn dying progression (check first, then lose HP on failure): the dying character has a 10%
+    /// chance on d% to become stable, else it loses 1 hit point (PHB p.145; CHR-011). The first roll comes on the turn
+    /// after the creature fell: the end of the turn on which it fell rolls nothing (<see cref="FellDyingOnOwnTurn"/>,
+    /// CMB-291). <paramref name="rollOut"/>: the PCs' dying rolls when both sides are out at once
+    /// (GameManager.EvaluateCombatEnd, CORE-038), which play out the rounds to come and so roll every time.
+    /// </summary>
+    public void ProcessEndOfTurnHPState(bool rollOut = false)
     {
         if (Stats == null || _currentHPState != HPState.Dying)
             return;
@@ -6532,6 +6562,14 @@ public class CharacterController : MonoBehaviour
             SetHPState(HPState.Disabled, emitLog: true);
             if (GameManager.Instance != null && GameManager.Instance.CombatUI != null)
                 GameManager.Instance.CombatUI.ShowCombatLog(CombatLogHelper.Success("💪", $"{Stats.CharacterName} stabilizes automatically (Diehard feat) and remains conscious at {Stats.CurrentHP} HP."));
+            return;
+        }
+
+        // PHB p.145: the d% rolls start on the turn after the creature dropped to -1..-9, so the turn it fell has none (CMB-291).
+        if (!rollOut && FellDyingOnOwnTurn)
+        {
+            if (GameManager.Instance != null && GameManager.Instance.CombatUI != null)
+                GameManager.Instance.CombatUI.ShowCombatLog(CombatLogHelper.Info("🎲", $"{Stats.CharacterName} fell this turn: its first stabilization check comes at the end of its next turn (PHB p.145)."));
             return;
         }
 

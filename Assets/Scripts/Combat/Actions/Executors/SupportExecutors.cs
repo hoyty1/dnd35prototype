@@ -115,6 +115,53 @@ public sealed class WakeAllyActionExecutor : IActionExecutor
 }
 
 /// <summary>
+/// First aid (status New; combat basics step 12, CMB-224): a DC 15 Heal check on an adjacent dying creature, a standard
+/// action that provokes (PHB p.75-76, Table 8-2 p.141, p.145); success makes it stable. CanStart is
+/// GameManager.GetFirstAidDisabledReason (a standard action, not grappling, a dying creature adjacent); CanExecute adds
+/// GetFirstAidTargetRefusal (the patient: another creature, dying, adjacent). The PC's First Aid button, the AI healer
+/// (AIService) and the harness's Step.FirstAid run it alike, through GameManager.ActionCore_FirstAid.
+/// </summary>
+public sealed class FirstAidActionExecutor : IActionExecutor
+{
+    public Legality CanStart(CharacterController actor)
+    {
+        Legality alive = ExecutorUtil.Alive(actor);
+        if (!alive.Ok)
+            return alive;
+        GameManager gm = ExecutorUtil.Gm;
+        if (gm == null)
+            return Legality.Refused(LegalityBar.Other, "no game");
+        string reason = gm.GetFirstAidDisabledReason(actor);
+        // A creature that cannot make a Heal check (mindless, CharacterStats.CanAttemptSkill) is barred by its own state.
+        if (reason == GameManager.FirstAidNoHealCheckReason)
+            return Legality.Refused(LegalityBar.Condition, actor.Stats.CharacterName + " " + reason);
+        return SupportLegality.FromReason(reason);
+    }
+
+    public Legality CanExecute(ActionContext ctx)
+    {
+        if (ctx == null)
+            return Legality.Refused(LegalityBar.Other, "no context");
+        Legality start = CanStart(ctx.Actor);
+        if (!start.Ok)
+            return start;
+        string refusal = ExecutorUtil.Gm.GetFirstAidTargetRefusal(ctx.Actor, ctx.Target);
+        return refusal == null ? Legality.Allowed() : Legality.Refused(LegalityBar.Target, refusal);
+    }
+
+    public IEnumerator Execute(ActionContext ctx, ActionOutcome o)
+    {
+        GameManager gm = ExecutorUtil.Gm;
+        if (gm == null)
+        {
+            o.Refuse(Legality.Refused(LegalityBar.Other, "no game"));
+            yield break;
+        }
+        yield return gm.ActionCore_FirstAid(ctx.Actor, ctx.Target, ctx.Source, ctx.Decider ?? ActionDeciders.For(ctx.Actor, ctx.Source), o);
+    }
+}
+
+/// <summary>
 /// The request of an attack on a wall (batch 13 step 13): set by the PC's Attack-button path, whose attack step was paid
 /// before the wall square was clicked (the attack sequence pays it), so the executor pays nothing more.
 /// </summary>

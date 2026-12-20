@@ -17,7 +17,8 @@ public enum AoOProvokingAction
     LoadCrossbow,
     RangedAttackInMelee,
     SheatheWeapon,   // PHB p.142, Table 8-2: sheathing a weapon is a move action that provokes (batch 13 step 15, D8)
-    PickUpItem       // PHB p.142, Table 8-2: picking up an item is a move action that provokes (batch 13 step 15, D8)
+    PickUpItem,      // PHB p.142, Table 8-2: picking up an item is a move action that provokes (batch 13 step 15, D8)
+    FirstAid         // PHB p.75-76, Table 8-2 p.141: making a dying creature stable is a standard action that provokes (combat basics step 12, CMB-224)
 }
 
 /// <summary>

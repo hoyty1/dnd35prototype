@@ -153,6 +153,27 @@ namespace Tests.Scenarios
     /// p.133 totals from ranks plus a typed racial bonus, and its turn-start Listen check against an invisible wizard rolls
     /// d20 + 2: the forced 18 meets DC 20 only with the +2, so the goblin pinpoints the wizard.</item>
     /// </list>
+    /// Step 12 (standing up, first aid and the first stabilization roll; CMB-223, CMB-224, CMB-291):
+    /// <list type="bullet">
+    /// <item>rules/cb-stand-after-five-foot-step(-ui): a fighter takes a 5-foot step, drops prone (free) and stands up (a
+    /// move action): a 5-foot step bars only movement over a distance, and standing moves none (PHB p.143-144; CMB-223).</item>
+    /// <item>rules/cb-first-aid-stabilizes(-ui): a fighter gives first aid to its dying ally beside it, a standard action
+    /// that provokes the orc beside it (Table 8-2): a forced Heal d20 of 1 fails (the ally stays dying), a forced 18 the
+    /// next round succeeds and the ally is stable (PHB p.75-76, p.145; CMB-224).</item>
+    /// <item>rules/cb-first-aid-ai-healer: an AI-run goblin adept with every slot spent (no castable cure) moves beside its
+    /// dying goblin ally 3 squares off and gives it first aid, which stabilizes it (CMB-224).</item>
+    /// <item>rules/cb-first-aid-ai-healer-ui: its Ui twin, a fighter that moves beside its dying ally and presses First
+    /// Aid.</item>
+    /// <item>rules/cb-first-aid-ai-healer-in-place, -step and -disabled (step 12 review): the same adept with its dying
+    /// ally beside it (first aid in place, trace "FirstAid"), one square past touch reach (a 5-foot step, trace
+    /// "step+FirstAid"), and, disabled at 0 hp (one action only), with the ally 3 squares off: no move to it, since no
+    /// standard action would follow (trace "none").</item>
+    /// <item>rules/cb-first-aid-patient-list(-ui): a fighter with two dying allies beside it gives first aid to the second
+    /// one; the Ui turn picks it from the First Aid patient list.</item>
+    /// <item>rules/cb-dying-first-roll-next-turn(-ui): a fighter that falls to -3 during its own turn makes no
+    /// stabilization roll at the end of that turn; its first roll comes at the end of its next turn (PHB p.145;
+    /// CMB-291).</item>
+    /// </list>
     /// </summary>
     public static class CombatBasicsScenarios
     {
@@ -254,6 +275,19 @@ namespace Tests.Scenarios
             yield return S("cb-spell-cone-reflex-cover", () => SpellConeReflexCover(ui: false));
             yield return S("cb-spell-cone-reflex-cover-ui", () => SpellConeReflexCover(ui: true));
             yield return S("cb-goblin-skills-from-mm", GoblinSkillsFromMm);
+            yield return S("cb-stand-after-five-foot-step", () => StandAfterFiveFootStep(ui: false));
+            yield return S("cb-stand-after-five-foot-step-ui", () => StandAfterFiveFootStep(ui: true));
+            yield return S("cb-first-aid-stabilizes", () => FirstAidStabilizes(ui: false));
+            yield return S("cb-first-aid-stabilizes-ui", () => FirstAidStabilizes(ui: true));
+            yield return S("cb-first-aid-ai-healer", FirstAidAiHealer);
+            yield return S("cb-first-aid-ai-healer-ui", FirstAidAiHealerUi);
+            yield return S("cb-first-aid-ai-healer-in-place", () => FirstAidAiHealerVariant("in-place", new Vector2Int(10, 9), false, "FirstAid"));
+            yield return S("cb-first-aid-ai-healer-step", () => FirstAidAiHealerVariant("step", new Vector2Int(10, 8), false, "step+FirstAid"));
+            yield return S("cb-first-aid-ai-healer-disabled", () => FirstAidAiHealerVariant("disabled", new Vector2Int(10, 7), true, "none"));
+            yield return S("cb-first-aid-patient-list", () => FirstAidPatientList(ui: false));
+            yield return S("cb-first-aid-patient-list-ui", () => FirstAidPatientList(ui: true));
+            yield return S("cb-dying-first-roll-next-turn", () => DyingFirstRollNextTurn(ui: false));
+            yield return S("cb-dying-first-roll-next-turn-ui", () => DyingFirstRollNextTurn(ui: true));
         }
 
         private static ScenarioDef S(string name, Func<ScenarioDef> build) => ScenarioCatalog.Safe("CombatBasicsScenarios rules/" + name, build);
@@ -3680,6 +3714,339 @@ namespace Tests.Scenarios
                         : ExpectResult.Fail(lines.Count + " pinpoint lines for the wizard in round 1, expected 1");
                 })
                 .Build();
+        }
+
+        // -- Step 12: standing up after a 5-foot step, first aid, the first stabilization roll (CMB-223, CMB-224, CMB-291) --
+
+        /// <summary>The number of forced dice whose context names the dying d% roll in <paramref name="round"/>.</summary>
+        private static int StabilizationRolls(TraceView v, int round)
+            => v.Of("dice").Count(e => e.Round == round && (e.Str("ctx") ?? "").Contains(CharacterController.StabilizationCheckContext));
+
+        /// <summary>
+        /// CMB-223 (PHB p.143-144): the fighter "hero" (sturdy) at (10,10), an idle orc far off. In round 1 it takes a 5-foot
+        /// step to (11,10), drops prone (a free action) and stands up (a move action): standing up is legal after the step,
+        /// since a 5-foot step bars only movement over a distance and standing moves none. Scripted: the catalog's entries
+        /// through RunAIAction; Ui: the 5-Foot Step, Drop Prone and Stand Up buttons.
+        /// </summary>
+        private static ScenarioDef StandAfterFiveFootStep(bool ui)
+        {
+            string id = ui ? "rules/cb-stand-after-five-foot-step-ui" : "rules/cb-stand-after-five-foot-step";
+            return Scenario.Define(id, (ui ? "A Ui" : "A Scripted") + " fighter stands up after a 5-foot step (PHB p.143-144; CMB-223)")
+                .Tags("rules", "movement", "prone", "combat-basics")
+                .Covers("CMB-223", "combat basics step 12", "PHB p.143", "PHB p.144", "PC_NPC_PARITY")
+                .MaxRounds(1)
+                .Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter("Step Fighter", 2)), 10, 10, ui ? Control.Ui : Control.Scripted)
+                .Npc("orc", "orc_warrior", 18, 18, Control.Idle)
+                .Tweak("hero", Ready)
+                .Tweak("orc", Sturdy)
+                .Initiative("hero", "orc")
+                .Turn("hero", 1,
+                    Step.FiveFootStep(11, 10),
+                    Step.DropProne(),
+                    Step.Assert("prone after the step", ctx =>
+                    {
+                        CharacterController h = ctx.Get("hero");
+                        Fact(ctx, "stepped", h.HasTakenFiveFootStep && h.GridPosition == new Vector2Int(11, 10));
+                        Fact(ctx, "proneBefore", h.HasCondition(CombatConditionType.Prone));
+                        Fact(ctx, "standReason", ctx.Gm.GetStandUpDisabledReason(h));
+                        return true;
+                    }),
+                    Step.StandUp(),
+                    Step.Assert("standing", ctx =>
+                    {
+                        CharacterController h = ctx.Get("hero");
+                        Fact(ctx, "proneAfter", h.HasCondition(CombatConditionType.Prone));
+                        Fact(ctx, "move", h.Actions.HasMoveAction);
+                        return true;
+                    }),
+                    Step.EndTurn())
+                .Expect(ui ? "The hero's turn is a Ui turn" : "The hero's turn takes the NPC path", Expect.Controller("hero", ui ? "ui" : "scripted"))
+                .Expect("The 5-foot step and the drop are taken", Expect.All(FactIs("stepped", true), FactIs("proneBefore", true)))
+                .Expect("Standing up is not refused after the 5-foot step (CMB-223)", FactIs("standReason", ""))
+                .Expect("The stand-up step is done", Expect.StepStatus("hero", 1, "StandUp", 0, "done"))
+                .Expect("The hero stands, its move action spent (PHB p.143)", Expect.All(FactIs("proneAfter", false), FactIs("move", false)))
+                .Build();
+        }
+
+        /// <summary>
+        /// CMB-224 (PHB p.75-76, p.145, Table 8-2): the fighter "medic" (sturdy) at (10,10), its dying ally "down" (a fighter at
+        /// -3 hp, idle) at (11,10), an orc (sturdy, idle) at (9,10) that threatens the medic and acts first (so it is not
+        /// flat-footed and can make attacks of opportunity, PHB p.137). Round 1: first aid, the Heal d20
+        /// forced to 1, fails; round 2: first aid, the d20 forced to 18, succeeds and the ally is stable. Each first aid is a
+        /// standard action that provokes the orc. The ally's own d% rolls are forced to 50 (no stabilization of its own), so
+        /// it loses 1 hp at the end of its round-1 turn and none after it is stable. Scripted: the first-aid entry through
+        /// RunAIAction; Ui: the First Aid button and Proceed on the attack-of-opportunity prompt.
+        /// </summary>
+        private static ScenarioDef FirstAidStabilizes(bool ui)
+        {
+            string id = ui ? "rules/cb-first-aid-stabilizes-ui" : "rules/cb-first-aid-stabilizes";
+            Step answer = Step.AnswerAoO(AoOAnswer.Proceed);
+            return Scenario.Define(id, (ui ? "A Ui" : "A Scripted") + " fighter's first aid stabilizes its dying ally on a DC 15 Heal check, a standard action that provokes (PHB p.75-76, Table 8-2; CMB-224)")
+                .Tags("rules", "dying", "skills", "combat-basics")
+                .Covers("CMB-224", "combat basics step 12", "PHB p.75", "PHB p.76", "PHB p.141", "PHB p.145", "PC_NPC_PARITY")
+                .MaxRounds(2)
+                .Pc("medic", ActorSource.Stats(() => RulesScenarios.Fighter("Medic", 2)), 10, 10, ui ? Control.Ui : Control.Scripted)
+                .Pc("down", ActorSource.Stats(() => RulesScenarios.Fighter("Fallen Ally", 2)), 11, 10, Control.Idle)
+                .Npc("orc", "orc_warrior", 9, 10, Control.Idle)
+                .Hp("down", -3)
+                .Tweak("medic", Ready)
+                .Tweak("orc", Sturdy)
+                .Force(20, 1, GameManager.FirstAidCheckContext, 1)
+                .Force(20, 18, GameManager.FirstAidCheckContext, 1)
+                .Force(100, 50, CharacterController.StabilizationCheckContext, -1)
+                .Initiative("orc", "medic", "down")
+                .Turn("medic", 1,
+                    Step.FirstAid("down"), answer,
+                    Step.Assert("after the first try", ctx =>
+                    {
+                        Fact(ctx, "r1.state", ctx.Get("down").CurrentHPState);
+                        Fact(ctx, "r1.standard", ctx.Get("medic").Actions.HasStandardAction);
+                        return true;
+                    }),
+                    Step.EndTurn())
+                .Turn("medic", 2,
+                    Step.Assert("before the second try", ctx => { Fact(ctx, "r2.hp", ctx.Get("down").Stats.CurrentHP); return true; }),
+                    Step.FirstAid("down"), answer,
+                    Step.Assert("after the second try", ctx =>
+                    {
+                        Fact(ctx, "r2.state", ctx.Get("down").CurrentHPState);
+                        Fact(ctx, "r2.hp.after", ctx.Get("down").Stats.CurrentHP);
+                        return true;
+                    }),
+                    Step.EndTurn())
+                .Expect(ui ? "The medic's turns are Ui turns" : "The medic's turns take the NPC path", Expect.Controller("medic", ui ? "ui" : "scripted"))
+                .Expect("Round 1: the Heal check fails, the ally is still dying, and the standard action is spent (PHB p.75-76)",
+                    Expect.All(FactIs("r1.state", HPState.Dying), FactIs("r1.standard", false)))
+                .Expect("The failure is logged", v => v.Log("Medic gives first aid to Fallen Ally: Heal -?\\d+ vs DC 15, failure").Count == 1
+                    ? ExpectResult.Pass("one failure line") : ExpectResult.Fail(v.Log("Medic gives first aid").Count + " first-aid lines"))
+                .Expect("The ally lost 1 hp at the end of its round-1 turn (d% 50, PHB p.145)", FactIs("r2.hp", -4))
+                .Expect("Round 2: the Heal check succeeds and the ally is stable, its hit points unchanged (PHB p.145)",
+                    Expect.All(FactIs("r2.state", HPState.Stable), FactIs("r2.hp.after", -4)))
+                .Expect("Each first aid provokes the orc's attack of opportunity (Table 8-2)", v =>
+                {
+                    List<TraceEvent> aoos = v.AoOs("orc", "medic");
+                    int firstAid = aoos.Count(e => (e.Str("trigger") ?? "").StartsWith("first aid on", StringComparison.Ordinal));
+                    return aoos.Count == 2 && firstAid == 2 ? ExpectResult.Pass("2 AoOs for first aid", aoos.Select(e => e.Seq).ToArray())
+                        : ExpectResult.Fail(aoos.Count + " AoO(s) (" + string.Join(",", aoos.Select(e => e.Str("trigger"))) + "), expected 2 for first aid");
+                })
+                .Build();
+        }
+
+        /// <summary>
+        /// CMB-224: the layout of rules/ai-healer-no-spell-no-approach (the goblin adept, Healer Role, every slot spent, so no
+        /// castable cure) with its goblin ally 3 squares off dying (-3 hp). The adept moves beside the ally (one move action,
+        /// no foe near) and gives it first aid; the Heal d20 is forced to 18, so the ally is stable. The decision trace records
+        /// "move+FirstAid". The ally's own d% rolls are forced to 50.
+        /// </summary>
+        private static ScenarioDef FirstAidAiHealer()
+        {
+            return Scenario.Define("rules/cb-first-aid-ai-healer", "An AI-run goblin adept with no castable cure moves beside its dying ally and stabilizes it with first aid (PHB p.75-76; CMB-224)")
+                .Tags("rules", "dying", "ai", "healer", "combat-basics")
+                .Covers("CMB-224", "combat basics step 12", "PHB p.75", "PHB p.76", "PHB p.145", "AI-063")
+                .MaxRounds(1)
+                .Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter("Hero", 3)), 10, 16, Control.Idle)
+                .Npc("adept", "goblin_adept", 10, 10, Control.Ai)
+                .Npc("gob", "goblin_warrior", 10, 7, Control.Idle)
+                .Hp("gob", -3)
+                .Tweak("adept", c => { Sturdy(c); SpendAllSlotsOf(c); })
+                .Tweak("hero", Sturdy)
+                .Force(20, 18, GameManager.FirstAidCheckContext, 1)
+                .Force(100, 50, CharacterController.StabilizationCheckContext, -1)
+                .Initiative("hero", "adept", "gob")
+                .Expect("The decision trace records move+FirstAid", v =>
+                {
+                    List<global::AiDecisionTrace.Decision> rows = global::AiDecisionTrace.Ring.Concat(global::AiDecisionTrace.OpenRecords)
+                        .SelectMany(t => t.Decisions).Where(d => d.Site == "FirstAid").ToList();
+                    if (rows.Count == 0)
+                        return ExpectResult.Fail("no FirstAid row");
+                    return rows[0].Chosen == "move+FirstAid" && rows[0].Legacy == "none"
+                        ? ExpectResult.Pass(rows[0].Chosen + " [" + rows[0].Reason + "]") : ExpectResult.Fail("chose " + rows[0].Chosen + " [" + rows[0].Reason + "]");
+                })
+                .Expect("It casts nothing", Expect.Count("cast", e => e.Str("by") == "adept", 0, 0))
+                .Expect("The first aid succeeds and the goblin is stable (PHB p.145)", v =>
+                    v.Log("gives first aid to .*: Heal \\d+ vs DC 15, success").Count == 1 && v.Log("is stabilized by .*first aid").Count == 1
+                        ? ExpectResult.Pass("stabilized") : ExpectResult.Fail("no successful first aid"))
+                .Build();
+        }
+
+        /// <summary>
+        /// CMB-224, the step 12 review's branches of the AI healer's first aid: the layout of rules/cb-first-aid-ai-healer
+        /// with the dying goblin at <paramref name="gob"/>. In place (10,9): first aid where it stands ("FirstAid"). Step
+        /// (10,8): a 5-foot step into touch reach, then first aid ("step+FirstAid"). Disabled (the adept at 0 hp, one action
+        /// only, PHB p.145; the goblin at (10,7)): a move action would leave no standard action, so it neither moves to the
+        /// goblin nor gives first aid ("none"). The Heal d20 is forced to 18; the goblin's own d% rolls to 50.
+        /// </summary>
+        private static ScenarioDef FirstAidAiHealerVariant(string variant, Vector2Int gob, bool disabled, string expectChosen)
+        {
+            string id = "rules/cb-first-aid-ai-healer-" + variant;
+            bool gives = expectChosen != "none";
+            return Scenario.Define(id, "An AI-run goblin adept with no castable cure and a dying ally (" + variant + "): first aid trace " + expectChosen + " (PHB p.75-76, p.145; CMB-224)")
+                .Tags("rules", "dying", "ai", "healer", "combat-basics")
+                .Covers("CMB-224", "combat basics step 12", "PHB p.75", "PHB p.76", "PHB p.145", "AI-063")
+                .MaxRounds(1)
+                .Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter("Hero", 3)), 10, 16, Control.Idle)
+                .Npc("adept", "goblin_adept", 10, 10, Control.Ai)
+                .Npc("gob", "goblin_warrior", gob.x, gob.y, Control.Idle)
+                .Hp("gob", -3)
+                .Tweak("adept", c =>
+                {
+                    SpendAllSlotsOf(c);
+                    if (disabled)
+                    {
+                        c.Stats.CurrentHP = 0;
+                        c.SyncHPStateFromCurrentHP(emitLog: false);
+                    }
+                    else
+                        Sturdy(c);
+                })
+                .Tweak("hero", Sturdy)
+                .Force(20, 18, GameManager.FirstAidCheckContext, 1)
+                .Force(100, 50, CharacterController.StabilizationCheckContext, -1)
+                .Initiative("hero", "adept", "gob")
+                .Expect("The decision trace records " + expectChosen, v =>
+                {
+                    List<global::AiDecisionTrace.Decision> rows = global::AiDecisionTrace.Ring.Concat(global::AiDecisionTrace.OpenRecords)
+                        .SelectMany(t => t.Decisions).Where(d => d.Site == "FirstAid").ToList();
+                    if (rows.Count == 0)
+                        return ExpectResult.Fail("no FirstAid row");
+                    return rows[0].Chosen == expectChosen && rows[0].Legacy == "none"
+                        ? ExpectResult.Pass(rows[0].Chosen + " [" + rows[0].Reason + "]") : ExpectResult.Fail("chose " + rows[0].Chosen + " [" + rows[0].Reason + "]");
+                })
+                .Expect("It casts nothing", Expect.Count("cast", e => e.Str("by") == "adept", 0, 0))
+                .Expect(gives ? "The first aid succeeds and the goblin is stable (PHB p.145)" : "No first aid is given", v =>
+                {
+                    int given = v.Log("gives first aid to").Count;
+                    int stable = v.Log("gives first aid to .*: Heal -?\\d+ vs DC 15, success").Count;
+                    if (gives)
+                        return given == 1 && stable == 1 && v.Log("is stabilized by .*first aid").Count == 1
+                            ? ExpectResult.Pass("stabilized") : ExpectResult.Fail(given + " first aid line(s), " + stable + " success(es)");
+                    return given == 0 ? ExpectResult.Pass("none given") : ExpectResult.Fail(given + " first aid line(s)");
+                })
+                .Build();
+        }
+
+        /// <summary>
+        /// CMB-224: the fighter "medic" (sturdy) at (10,10) with two dying allies beside it, "east" at (11,10) and "west" at
+        /// (9,10), both at -3 hp; an idle orc far off. It gives first aid to "west", the second patient (the Heal d20 forced to
+        /// 18): "west" is stable, "east" still dying. Scripted: the first-aid entry with "west" as the target; Ui: the First
+        /// Aid button opens the patient list (two adjacent dying creatures) and the harness picks "Fallen West".
+        /// </summary>
+        private static ScenarioDef FirstAidPatientList(bool ui)
+        {
+            string id = ui ? "rules/cb-first-aid-patient-list-ui" : "rules/cb-first-aid-patient-list";
+            return Scenario.Define(id, (ui ? "A Ui" : "A Scripted") + " fighter with two dying allies beside it stabilizes the one it picks (PHB p.75-76; CMB-224)")
+                .Tags("rules", "dying", "skills", "combat-basics")
+                .Covers("CMB-224", "combat basics step 12", "PHB p.75", "PHB p.76", "PHB p.145", "PC_NPC_PARITY")
+                .MaxRounds(1)
+                .Pc("medic", ActorSource.Stats(() => RulesScenarios.Fighter("Medic", 2)), 10, 10, ui ? Control.Ui : Control.Scripted)
+                .Pc("east", ActorSource.Stats(() => RulesScenarios.Fighter("Fallen East", 2)), 11, 10, Control.Idle)
+                .Pc("west", ActorSource.Stats(() => RulesScenarios.Fighter("Fallen West", 2)), 9, 10, Control.Idle)
+                .Npc("orc", "orc_warrior", 18, 18, Control.Idle)
+                .Hp("east", -3)
+                .Hp("west", -3)
+                .Tweak("medic", Ready)
+                .Tweak("orc", Sturdy)
+                .Force(20, 18, GameManager.FirstAidCheckContext, 1)
+                .Force(100, 50, CharacterController.StabilizationCheckContext, -1)
+                .Initiative("medic", "east", "west", "orc")
+                .Turn("medic", 1,
+                    Step.Assert("two patients", ctx => { Fact(ctx, "patients", ctx.Gm.GetAdjacentDyingCreatures(ctx.Get("medic")).Count); return true; }),
+                    Step.FirstAid("west"),
+                    Step.Assert("after the first aid", ctx =>
+                    {
+                        Fact(ctx, "west", ctx.Get("west").CurrentHPState);
+                        Fact(ctx, "east", ctx.Get("east").CurrentHPState);
+                        return true;
+                    }),
+                    Step.EndTurn())
+                .Expect(ui ? "The medic's turn is a Ui turn" : "The medic's turn takes the NPC path", Expect.Controller("medic", ui ? "ui" : "scripted"))
+                .Expect("Two dying creatures are adjacent", FactIs("patients", 2))
+                .Expect("The first-aid step is done", Expect.StepStatus("medic", 1, "FirstAid", 0, "done"))
+                .Expect("The picked patient is stable, the other still dying (PHB p.145)", Expect.All(FactIs("west", HPState.Stable), FactIs("east", HPState.Dying)))
+                .Build();
+        }
+
+        /// <summary>
+        /// CMB-224, the Ui twin of rules/cb-first-aid-ai-healer: a Ui fighter at (10,10) moves beside its dying ally at
+        /// (10,7) and presses First Aid; the Heal d20 is forced to 18, so the ally is stable. No foe is near (no attack of
+        /// opportunity).
+        /// </summary>
+        private static ScenarioDef FirstAidAiHealerUi()
+        {
+            return Scenario.Define("rules/cb-first-aid-ai-healer-ui", "A Ui fighter moves beside its dying ally and stabilizes it with first aid (PHB p.75-76; CMB-224)")
+                .Tags("rules", "dying", "skills", "combat-basics")
+                .Covers("CMB-224", "combat basics step 12", "PHB p.75", "PHB p.76", "PHB p.145", "PC_NPC_PARITY")
+                .MaxRounds(1)
+                .Pc("medic", ActorSource.Stats(() => RulesScenarios.Fighter("Medic", 2)), 10, 10, Control.Ui)
+                .Pc("down", ActorSource.Stats(() => RulesScenarios.Fighter("Fallen Ally", 2)), 10, 7, Control.Idle)
+                .Npc("orc", "orc_warrior", 18, 18, Control.Idle)
+                .Hp("down", -3)
+                .Tweak("medic", Ready)
+                .Tweak("orc", Sturdy)
+                .Force(20, 18, GameManager.FirstAidCheckContext, 1)
+                .Force(100, 50, CharacterController.StabilizationCheckContext, -1)
+                .Initiative("medic", "down", "orc")
+                .Turn("medic", 1,
+                    Step.Move(10, 8),
+                    Step.FirstAid("down"),
+                    Step.Assert("after the first aid", ctx => { Fact(ctx, "state", ctx.Get("down").CurrentHPState); return true; }),
+                    Step.EndTurn())
+                .Expect("The medic's turn is a Ui turn", Expect.Controller("medic", "ui"))
+                .Expect("The first-aid step is done", Expect.StepStatus("medic", 1, "FirstAid", 0, "done"))
+                .Expect("The ally is stable (PHB p.145)", FactIs("state", HPState.Stable))
+                .Build();
+        }
+
+        /// <summary>
+        /// CMB-291 (PHB p.145: the d% roll starts on the next turn after the fall): the fighter "hero" drops to -3 hp during
+        /// its own round-1 turn (a fixture Assert, as an attack of opportunity on its own move would). The end of that turn
+        /// rolls nothing; its round-2 turn is skipped (dying) and its end rolls d% (forced to 50: 1 hp lost). An idle ally
+        /// and a sturdy orc keep the fight open; "watch", a Scripted ally after the hero, records its hit points.
+        /// </summary>
+        private static ScenarioDef DyingFirstRollNextTurn(bool ui)
+        {
+            string id = ui ? "rules/cb-dying-first-roll-next-turn-ui" : "rules/cb-dying-first-roll-next-turn";
+            return Scenario.Define(id, (ui ? "A Ui" : "A Scripted") + " fighter that falls on its own turn makes its first stabilization roll at the end of its next turn (PHB p.145; CMB-291)")
+                .Tags("rules", "dying", "combat-basics")
+                .Covers("CMB-291", "combat basics step 12", "PHB p.145", "PC_NPC_PARITY")
+                .MaxRounds(2)
+                .Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter("Falling Hero", 2)), 10, 10, ui ? Control.Ui : Control.Scripted)
+                .Pc("watch", ActorSource.Stats(() => RulesScenarios.Fighter("Watcher", 2)), 4, 4, Control.Scripted)
+                .Npc("orc", "orc_warrior", 18, 18, Control.Idle)
+                .Tweak("watch", Ready)
+                .Tweak("orc", Sturdy)
+                .Force(100, 50, CharacterController.StabilizationCheckContext, -1)
+                .Initiative("hero", "watch", "orc")
+                .Turn("hero", 1,
+                    Step.Assert("the hero falls to -3 on its own turn (fixture)", ctx =>
+                    {
+                        ctx.Get("hero").Stats.CurrentHP = -3;
+                        return ctx.Get("hero").CurrentHPState == HPState.Dying;
+                    }),
+                    Step.EndTurn())
+                .Turn("watch", 1, Step.Assert("round 1", ctx => { Fact(ctx, "r1.hp", ctx.Get("hero").Stats.CurrentHP); return true; }), Step.EndTurn())
+                .Turn("watch", 2, Step.Assert("round 2", ctx => { Fact(ctx, "r2.hp", ctx.Get("hero").Stats.CurrentHP); return true; }), Step.EndTurn())
+                .Expect("The fixture holds", Expect.AssertsPass())
+                .Expect("No stabilization roll at the end of the turn on which the hero fell (PHB p.145; CMB-291)", v =>
+                    StabilizationRolls(v, 1) == 0 ? ExpectResult.Pass("no roll in round 1") : ExpectResult.Fail(StabilizationRolls(v, 1) + " roll(s) in round 1"))
+                .Expect("The skipped roll is logged once", v => v.Log("Falling Hero fell this turn: its first stabilization check comes at the end of its next turn").Count == 1
+                    ? ExpectResult.Pass("logged") : ExpectResult.Fail("no log line"))
+                .Expect("One roll at the end of its round-2 turn", v =>
+                    StabilizationRolls(v, 2) == 1 ? ExpectResult.Pass("one roll in round 2") : ExpectResult.Fail(StabilizationRolls(v, 2) + " roll(s) in round 2"))
+                .Expect("Its hit points: -3 after round 1, -4 after its round-2 turn (d% 50)", Expect.All(FactIs("r1.hp", -3), FactIs("r2.hp", -4)))
+                .Build();
+        }
+
+        /// <summary>Marks every spell slot of <paramref name="c"/> used (no castable spell left).</summary>
+        private static void SpendAllSlotsOf(CharacterController c)
+        {
+            SpellcastingComponent sc = c.Spellcasting;
+            if (sc == null || sc.SpellSlots == null)
+                return;
+            foreach (SpellSlot slot in sc.SpellSlots)
+                if (slot != null)
+                    slot.IsUsed = true;
+            sc.SyncPreparedSpellsFromSlots();
         }
 
         /// <summary>The ranks <paramref name="s"/> holds in <paramref name="skill"/> (0 when it has no entry).</summary>

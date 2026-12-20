@@ -159,6 +159,7 @@ public class CombatUI : MonoBehaviour
     public Button AttackDefensivelyButton;    // Single attack (standard) while fighting defensively
     public Button FullAttackDefensivelyButton; // Full attack while fighting defensively
     public Button TotalDefenseButton;          // Total defense (Standard Action, PHB p.142; the catalog's shared action, CMB-179)
+    public Button FirstAidButton;              // First aid on an adjacent dying creature (Standard Action, provokes; Heal DC 15, PHB p.75-76; CMB-224)
     public Button GazeStanceButton;            // Gaze stance (Free: normal, eyes averted, eyes shut; MM p.310; the catalog's gaze-stance entry, batch 16 step 13)
     public Button MonsterAbilityButton;        // Breath weapon, spittle, engulf, ranged specials (the catalog's shared monster entries; batch 13 step 18, D11)
 
@@ -2190,6 +2191,11 @@ public class CombatUI : MonoBehaviour
             {
                 proceedText.AppendLine();
                 proceedText.AppendLine("Read a scroll (the spell's casting time)");
+            }
+            else if (actionInfo.ActionType == AoOProvokingAction.FirstAid)
+            {
+                proceedText.AppendLine();
+                proceedText.AppendLine("First aid: Heal DC 15 (standard action)");
             }
             else if (actionInfo.ActionType == AoOProvokingAction.LoadCrossbow && actionInfo.Actor != null)
             {

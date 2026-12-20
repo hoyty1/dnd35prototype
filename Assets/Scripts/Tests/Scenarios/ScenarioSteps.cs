@@ -16,7 +16,7 @@ namespace Tests.Scenarios
         AnswerAoO, Pass, EndTurn, Assert, Wait, NaturalAttack, AnswerImprovedGrab, AnswerCleave, Flurry, Smite, LayOnHands,
         WildShape, RevertWildShape, BardicMusic, BardicConcentrate, BardicSuggestion, BardicStop,
         UseItem, CastHeld, DeliverHeld, MaintainConcentration, Convert, DualWield, Overrun, TotalDefense, Action,
-        AidAnother, WakeAlly, AttackWall, TurnUndead, Rage, FightDefensively, MonsterAbility, GazeStance
+        AidAnother, WakeAlly, AttackWall, TurnUndead, Rage, FightDefensively, MonsterAbility, GazeStance, FirstAid
     }
 
     /// <summary>An answer to the PC's AoO confirmation (the panel's three buttons).</summary>
@@ -254,6 +254,13 @@ namespace Tests.Scenarios
         /// Another button, "Wake Sleeping Ally" when both kinds are offered, then the ally (batch 13 step 13).
         /// </summary>
         public static Step WakeAlly(string ally) => new Step(StepKind.WakeAlly) { Target = ally };
+
+        /// <summary>
+        /// First aid on <paramref name="patient"/>, an adjacent dying creature (PHB p.75-76; combat basics step 12, CMB-224).
+        /// Scripted: the first-aid entry through RunAIAction. Ui: the First Aid button, then the patient when more than one
+        /// dying creature is adjacent. The attack-of-opportunity prompt it may open is answered by a following AnswerAoO step.
+        /// </summary>
+        public static Step FirstAid(string patient) => new Step(StepKind.FirstAid) { Target = patient };
 
         /// <summary>
         /// Turn undead (PHB p.159, D9; batch 13 step 16). Scripted: the turn-undead entry through RunAIAction (already
@@ -549,6 +556,8 @@ namespace Tests.Scenarios
                     return "AidAnother(" + Target + ",vs=" + Opponent + "," + Variant + ")";
                 case StepKind.WakeAlly:
                     return "WakeAlly(" + Target + ")";
+                case StepKind.FirstAid:
+                    return "FirstAid(" + Target + ")";
                 case StepKind.TurnUndead:
                     return "TurnUndead(" + Variant + ")";
                 case StepKind.GazeStance:
@@ -574,7 +583,7 @@ namespace Tests.Scenarios
                 || Kind == StepKind.Smite || Kind == StepKind.LayOnHands
                 || Kind == StepKind.Maneuver || (Kind == StepKind.Cast && !HasCell) || Kind == StepKind.Charge || Kind == StepKind.NaturalAttack
                 || Kind == StepKind.UseItem || Kind == StepKind.DeliverHeld || (Kind == StepKind.Convert && !HasCell) || Kind == StepKind.DualWield
-                || (Kind == StepKind.Overrun && !HasCell) || Kind == StepKind.AidAnother || Kind == StepKind.WakeAlly
+                || (Kind == StepKind.Overrun && !HasCell) || Kind == StepKind.AidAnother || Kind == StepKind.WakeAlly || Kind == StepKind.FirstAid
                 || Kind == StepKind.FightDefensively;
             if (Opponent != null && def.Find(Opponent) == null)
                 return Describe() + ": opponent '" + Opponent + "' is not an actor";
@@ -997,9 +1006,11 @@ namespace Tests.Scenarios
 
                     case StepKind.AidAnother:
                     case StepKind.WakeAlly:
+                    case StepKind.FirstAid:
                     {
-                        // The catalog's shared executors (batch 13 step 13, D6), as the PC menu runs them.
-                        ActionContext supportCtx = ActionContext.For(s.Kind == StepKind.AidAnother ? ActionIds.AidAnother : ActionIds.WakeAlly,
+                        // The catalog's shared executors (batch 13 step 13, D6; first aid, combat basics step 12), as the PC menu runs them.
+                        ActionContext supportCtx = ActionContext.For(s.Kind == StepKind.AidAnother ? ActionIds.AidAnother
+                                : s.Kind == StepKind.FirstAid ? ActionIds.FirstAid : ActionIds.WakeAlly,
                             a, global::ActorSource.AI, target);
                         if (s.Kind == StepKind.AidAnother)
                         {
@@ -1847,6 +1858,17 @@ namespace Tests.Scenarios
                     else
                         gm.OnAttackButtonPressed();
                     ClickIf(gm, GameManager.PlayerSubPhase.SelectingAttackTarget, s.Cell);
+                    break;
+                case StepKind.FirstAid:
+                    // The First Aid button (combat basics step 12); the patient list opens only with two or more dying creatures adjacent.
+                    if (target == null) { _awaitNote = "no patient"; break; }
+                    if (gm.GetAdjacentDyingCreatures(_actor).Count > 1)
+                    {
+                        gm.OnFirstAidButtonPressed();
+                        if (!gm.Harness_ChooseSelectionOption(target.Stats.CharacterName)) { _awaitNote = "no patient option " + target.Stats.CharacterName; gm.CombatUI?.HidePickUpItemSelection(); }
+                    }
+                    else
+                        gm.OnFirstAidButtonPressed();
                     break;
                 case StepKind.WakeAlly:
                     if (target == null) { _awaitNote = "no ally"; break; }

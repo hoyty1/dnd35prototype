@@ -3833,6 +3833,10 @@ public partial class GameManager : MonoBehaviour
         if (count == null)
             return;
 
+        // Its count starts its new turn: a fall to dying on its last turn no longer delays its stabilization roll, and one
+        // from a tick below or its turn-start damage does (PHB p.145; combat basics step 12, CMB-291).
+        count.ClearFellDyingOnOwnTurn();
+
         System.Func<CharacterController, bool> atThisCount = anchor => TurnDurations.TicksAtCount(anchor, count);
         TickAllSpellDurations(atThisCount, roundBoundary: false);
         TickControlLinkDurations(atThisCount); // Dominate Person, Command Undead... (SPL-140)
@@ -3930,12 +3934,16 @@ public partial class GameManager : MonoBehaviour
         }
     }
 
-    private void ProcessEndOfTurnHPState(CharacterController character)
+    /// <summary>
+    /// <paramref name="character"/>'s dying roll (CharacterController.ProcessEndOfTurnHPState: none on the turn it fell,
+    /// PHB p.145, CMB-291), then the death cleanup. <paramref name="rollOut"/>: the both-sides-out roll-out (CORE-038).
+    /// </summary>
+    private void ProcessEndOfTurnHPState(CharacterController character, bool rollOut = false)
     {
         if (character == null || character.Stats == null)
             return;
 
-        character.ProcessEndOfTurnHPState();
+        character.ProcessEndOfTurnHPState(rollOut);
 
         if (character.CurrentHPState == HPState.Dead)
         {
@@ -7362,8 +7370,8 @@ public partial class GameManager : MonoBehaviour
         if (character.HasCondition(CombatConditionType.HideousLaughter))
             return "Cannot stand while laughing uncontrollably";
 
-        if (character.HasTakenFiveFootStep)
-            return "Cannot stand after taking a 5-foot step";
+        // A 5-foot step bars only movement over a distance in the same round (PHB p.144); standing up is a move action
+        // that moves no distance (PHB p.143, Table 8-2 p.141), so it stays legal after one (combat basics step 12, CMB-223).
 
         if (!character.Actions.HasMoveAction && !character.Actions.CanConvertStandardToMove)
             return "No move action available";
@@ -9425,6 +9433,31 @@ public partial class GameManager : MonoBehaviour
         if (pc == null || pc.Stats == null)
             return;
         RunPlayerAction(ActionContext.For(ActionIds.TotalDefense, pc, ActorSource.Ui));
+    }
+
+    /// <summary>
+    /// The First Aid button (PHB p.75-76, Table 8-2; combat basics step 12, CMB-224): the catalog's shared first-aid action
+    /// through <see cref="RunPlayerAction"/> on the one adjacent dying creature, or on the one the player picks when there
+    /// are several. A refusal shows its reason and the action panel.
+    /// </summary>
+    public void OnFirstAidButtonPressed()
+    {
+        CharacterController pc = ActivePC;
+        if (pc == null || pc.Stats == null)
+            return;
+        List<CharacterController> dying = GetAdjacentDyingCreatures(pc);
+        if (dying.Count <= 1)
+        {
+            RunPlayerAction(ActionContext.For(ActionIds.FirstAid, pc, ActorSource.Ui, dying.Count == 1 ? dying[0] : null));
+            return;
+        }
+        CombatUI?.ShowCharacterSelectionUI(
+            title: "First Aid - Select Patient",
+            body: $"{pc.Stats.CharacterName}, choose an adjacent dying creature to stabilize (Heal DC {FirstAidDc}):",
+            characters: dying,
+            onSelect: patient => RunPlayerAction(ActionContext.For(ActionIds.FirstAid, pc, ActorSource.Ui, patient)),
+            onCancel: () => ShowActionChoices(),
+            optionButtonColorOverride: new Color(0.2f, 0.5f, 0.35f, 1f));
     }
 
     public void OnDualWieldButtonPressed()

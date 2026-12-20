@@ -269,6 +269,10 @@ public static class ActionCatalog
                 "PHB p.280 (Sleep: shaking a sleeper awake is a standard action), p.154 (an application of aid another); D6", ImplStatus.Extracted)
             .Run(new WakeAllyActionExecutor(), ActionUiAfter.AttackDelay, 0.9f)
             .AsManeuver(SpecialAttackType.WakeSleepingAlly));
+        l.Add(Def(ActionIds.FirstAid, "First Aid", ActionCategory.Skill, ActionCostType.Standard, ProvokeRule.Yes, ActionTargetKind.Creature, ActionRoles.Heal | ActionRoles.Support,
+                "PHB p.75-76 (Heal: first aid, DC 15, a standard action, untrained; makes a dying creature stable), p.141 Table 8-2 (make a dying friend stable: standard, provokes), p.145; combat basics step 12, CMB-224",
+                ImplStatus.New)
+            .Run(new FirstAidActionExecutor(), ActionUiAfter.AttackDelay, 0.9f));
         l.Add(Def(ActionIds.TurnUndead, "Turn Undead", C, ActionCostType.Standard, ProvokeRule.No, ActionTargetKind.None, ActionRoles.Attack | ActionRoles.Defend,
                 "PHB p.159-160 (a standard action, no AoO; 60 ft with line of effect, closest first, the pool of HD stops at the first misfit; destroyed at half the turning level), Table 8-2; D9",
                 ImplStatus.Extracted)

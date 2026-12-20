@@ -817,6 +817,8 @@ public class SceneBootstrap : MonoBehaviour
             "Fighting Defensively (Std)", new Color(0.22f, 0.38f, 0.62f));
         combatUI.TotalDefenseButton = CreateGridButton(btnGrid.transform, "TotalDefenseBtn",
             "Total Defense (Std)", new Color(0.18f, 0.42f, 0.58f));
+        combatUI.FirstAidButton = CreateGridButton(btnGrid.transform, "FirstAidBtn",
+            "First Aid (Std)", new Color(0.2f, 0.5f, 0.35f));
         combatUI.GazeStanceButton = CreateGridButton(btnGrid.transform, "GazeStanceBtn",
             "Gaze Stance", new Color(0.32f, 0.36f, 0.5f));
         combatUI.MonsterAbilityButton = CreateGridButton(btnGrid.transform, "MonsterAbilityBtn",
@@ -1198,6 +1200,8 @@ public class SceneBootstrap : MonoBehaviour
             ui.AttackDefensivelyButton.onClick.AddListener(() => GameManager.Instance.OnAttackDefensivelyButtonPressed());
         if (ui.TotalDefenseButton != null)
             ui.TotalDefenseButton.onClick.AddListener(() => GameManager.Instance.OnTotalDefenseButtonPressed());
+        if (ui.FirstAidButton != null)
+            ui.FirstAidButton.onClick.AddListener(() => GameManager.Instance.OnFirstAidButtonPressed());
         if (ui.GazeStanceButton != null)
             ui.GazeStanceButton.onClick.AddListener(() => GameManager.Instance.OnGazeStanceButtonPressed());
         if (ui.MonsterAbilityButton != null)

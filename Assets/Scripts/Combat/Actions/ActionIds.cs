@@ -26,6 +26,10 @@ public static class ActionIds
     public const string WakeAlly = "wake-ally";
     public const string TurnUndead = "turn-undead";
 
+    // Skill uses (PHB p.75-76)
+    /// <summary>First aid: a DC 15 Heal check makes an adjacent dying creature stable (PHB p.75-76, p.145; combat basics step 12, CMB-224).</summary>
+    public const string FirstAid = "first-aid";
+
     // Defense
     public const string TotalDefense = "total-defense";
 

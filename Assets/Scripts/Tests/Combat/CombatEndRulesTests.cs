@@ -48,6 +48,7 @@ public static class CombatEndRulesTests
             TestCountSidesAndNeutral();
             TestEmptySide();
             TestControlledByParty();
+            TestFirstStabilizationRollAfterOwnCountFall();
         }
         finally
         {
@@ -308,6 +309,50 @@ public static class CombatEndRulesTests
         Assert(s.EnemiesAll == 2, $"The dominated hero is not counted on the hostile side (got {s.EnemiesAll} hostile members)");
         foe.RemoveCommandUndeadEffect();
         hero.RemoveCommandUndeadEffect();
+    }
+    /// <summary>
+    /// CMB-291 (PHB p.145; combat basics step 12 review): a creature that drops to dying while its own initiative count is
+    /// current (TurnDurations.CurrentAnchor: a duration or poison tick at its count, before TurnService names it the current
+    /// character) makes no stabilization roll at the end of that turn; one that drops on another count rolls; the
+    /// CORE-038 roll-out always rolls; the flag clears when its count next comes up.
+    /// </summary>
+    private static void TestFirstStabilizationRollAfterOwnCountFall()
+    {
+        CharacterController previousAnchor = TurnDurations.CurrentAnchor;
+        try
+        {
+            var own = Create("CE_FallsAtOwnCount");
+            var other = Create("CE_FallsAtOtherCount");
+            GameManager gm = GameManager.Instance;
+            bool eitherIsCurrent = gm != null && (ReferenceEquals(gm.CurrentCharacter, own) || ReferenceEquals(gm.CurrentCharacter, other));
+            Assert(!eitherIsCurrent, "fixture: neither creature is GameManager.CurrentCharacter");
+
+            TurnDurations.SetCurrentAnchor(own);
+            own.Stats.CurrentHP = -2;
+            Assert(own.CurrentHPState == HPState.Dying && own.FellDyingOnOwnTurn,
+                $"A fall to dying at its own initiative count is a fall on its own turn ({State(own)}, flag {own.FellDyingOnOwnTurn})");
+            other.Stats.CurrentHP = -2;
+            Assert(other.CurrentHPState == HPState.Dying && !other.FellDyingOnOwnTurn,
+                $"A fall at another creature's count is not ({State(other)}, flag {other.FellDyingOnOwnTurn})");
+
+            own.ProcessEndOfTurnHPState();
+            Assert(own.Stats.CurrentHP == -2 && own.CurrentHPState == HPState.Dying,
+                $"No stabilization roll at the end of the turn on which it fell (PHB p.145) ({State(own)})");
+            other.ProcessEndOfTurnHPState();
+            Assert(other.Stats.CurrentHP == -3 || other.CurrentHPState == HPState.Stable,
+                $"The creature that fell on another count rolls at the end of its turn: stable or 1 hp lost ({State(other)})");
+
+            own.ProcessEndOfTurnHPState(rollOut: true);
+            Assert(own.Stats.CurrentHP == -3 || own.CurrentHPState == HPState.Stable,
+                $"The CORE-038 roll-out rolls even on the turn it fell ({State(own)})");
+
+            own.ClearFellDyingOnOwnTurn();
+            Assert(!own.FellDyingOnOwnTurn, "Its count coming up again clears the flag (GameManager.OnInitiativeCountReached)");
+        }
+        finally
+        {
+            TurnDurations.SetCurrentAnchor(previousAnchor);
+        }
     }
 }
 }

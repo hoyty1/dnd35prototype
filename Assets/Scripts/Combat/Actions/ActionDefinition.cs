@@ -13,7 +13,9 @@ public enum ActionCategory
     Equipment,
     Item,
     MonsterAbility,
-    TurnOrder
+    TurnOrder,
+    /// <summary>A skill used as a combat action (first aid, PHB p.75-76; combat basics step 12).</summary>
+    Skill
 }
 
 /// <summary>

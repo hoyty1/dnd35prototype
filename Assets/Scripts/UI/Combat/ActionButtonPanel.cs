@@ -75,6 +75,7 @@ public class ActionButtonPanel : MonoBehaviour
     private Button AttackDefensivelyButton => _combatUI != null ? _combatUI.AttackDefensivelyButton : null;
     private Button FullAttackDefensivelyButton => _combatUI != null ? _combatUI.FullAttackDefensivelyButton : null;
     private Button TotalDefenseButton => _combatUI != null ? _combatUI.TotalDefenseButton : null;
+    private Button FirstAidButton => _combatUI != null ? _combatUI.FirstAidButton : null;
     private Button MonsterAbilityButton => _combatUI != null ? _combatUI.MonsterAbilityButton : null;
     private Button GazeStanceButton => _combatUI != null ? _combatUI.GazeStanceButton : null;
 
@@ -633,6 +634,7 @@ public class ActionButtonPanel : MonoBehaviour
         if (button == OverrunButton) return ActionIds.Overrun;
         if (button == AidAnotherButton) return ActionIds.AidAnother;
         if (button == TotalDefenseButton) return ActionIds.TotalDefense;
+        if (button == FirstAidButton) return ActionIds.FirstAid;
         if (button == GazeStanceButton) return ActionIds.GazeStance;
         if (button == TurnUndeadButton) return ActionIds.TurnUndead;
         if (button == DomainPowerButton) return ActionIds.DomainPower;
@@ -829,6 +831,20 @@ public class ActionButtonPanel : MonoBehaviour
         else if (totalDefenseStart.Bar == LegalityBar.Action && !context.Actions.HasStandardAction) totalDefenseLabel = "Total Defense (Std) [Used]";
         else totalDefenseLabel = "Total Defense (Std) [Unavailable]";
         states.Set(TotalDefenseButton, new ActionButtonState(true, canTotalDefense, totalDefenseLabel));
+
+        // First aid (PHB p.75-76, Table 8-2; combat basics step 12, CMB-224): shown while a dying creature is adjacent
+        // or the action can be taken; enabled by the catalog executor's CanStart, the gate the AI's runner checks too.
+        ActionDefinition firstAid = ActionCatalog.Get(ActionIds.FirstAid);
+        Legality firstAidStart = firstAid != null && firstAid.Executor != null
+            ? firstAid.Executor.CanStart(pc)
+            : Legality.Refused(LegalityBar.Other, "no executor");
+        GameManager firstAidGm = GameManager.Instance;
+        bool dyingAdjacent = firstAidGm != null && firstAidGm.GetAdjacentDyingCreatures(pc).Count > 0;
+        string firstAidLabel;
+        if (firstAidStart.Ok) firstAidLabel = "First Aid (Std, Heal DC 15)";
+        else if (firstAidStart.Bar == LegalityBar.Action && !context.Actions.HasStandardAction) firstAidLabel = "First Aid (Std) [Used]";
+        else firstAidLabel = "First Aid (Std) [Unavailable]";
+        states.Set(FirstAidButton, new ActionButtonState(firstAidStart.Ok || dyingAdjacent, firstAidStart.Ok, firstAidLabel));
 
         // The gaze stance (MM p.310; batch 16 step 13, DC4): shown while a gazer is in sight, the eyes are averted or
         // shut, or to a gazer itself (its veil) (the executor's CanStart, the gate the AI's runner checks too); the label
@@ -1601,6 +1617,7 @@ public class ActionButtonPanel : MonoBehaviour
         if (AttackDefensivelyButton != null) AttackDefensivelyButton.gameObject.SetActive(false);
         // A grappling creature takes only the grapple actions (PHB p.156): no total defense.
         if (TotalDefenseButton != null) TotalDefenseButton.gameObject.SetActive(false);
+        if (FirstAidButton != null) FirstAidButton.gameObject.SetActive(false);
         if (MonsterAbilityButton != null) MonsterAbilityButton.gameObject.SetActive(false);
         // The gaze stance stays: a free choice that is no grapple action is legal while grappling (batch 16 step 13).
         if (SpecialAttackButton != null) SpecialAttackButton.gameObject.SetActive(false);
@@ -1693,6 +1710,7 @@ public class ActionButtonPanel : MonoBehaviour
         if (AttackDefensivelyButton != null) AttackDefensivelyButton.gameObject.SetActive(false);
         if (FullAttackDefensivelyButton != null) FullAttackDefensivelyButton.gameObject.SetActive(false);
         if (TotalDefenseButton != null) TotalDefenseButton.gameObject.SetActive(false);
+        if (FirstAidButton != null) FirstAidButton.gameObject.SetActive(false);
         if (MonsterAbilityButton != null) MonsterAbilityButton.gameObject.SetActive(false);
         if (GazeStanceButton != null) GazeStanceButton.gameObject.SetActive(false);
     }

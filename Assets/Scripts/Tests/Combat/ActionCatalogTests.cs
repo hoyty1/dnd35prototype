@@ -321,6 +321,14 @@ public static class ActionCatalogTests
         ActionDefinition aid = ActionCatalog.Get(ActionIds.AidAnother);
         ActionDefinition wake = ActionCatalog.Get(ActionIds.WakeAlly);
         ActionDefinition wall = ActionCatalog.Get(ActionIds.AttackWall);
+        ActionDefinition firstAid = ActionCatalog.Get(ActionIds.FirstAid);
+        Assert(firstAid != null && firstAid.Status == ImplStatus.New && firstAid.Executor is FirstAidActionExecutor
+               && firstAid.UiAfter == ActionUiAfter.AttackDelay && Mathf.Approximately(firstAid.UiAfterSeconds, 0.9f)
+               && firstAid.Cost == ActionCostType.Standard && firstAid.Provokes == ProvokeRule.Yes && firstAid.Category == ActionCategory.Skill
+               && firstAid.Target == ActionTargetKind.Creature && (firstAid.Roles & ActionRoles.Heal) != 0
+               && GameManager.FirstAidDc == 15,
+            "First aid is New over FirstAidActionExecutor: a standard action that provokes, Heal DC 15 on a creature (PHB p.75-76, Table 8-2; combat basics step 12, CMB-224)",
+            firstAid != null ? firstAid.ToString() : "null");
         Assert(aid != null && aid.Status == ImplStatus.Extracted && aid.Executor is AidAnotherActionExecutor
                && aid.UiAfter == ActionUiAfter.AttackDelay && Mathf.Approximately(aid.UiAfterSeconds, 0.9f)
                && aid.Cost == ActionCostType.Standard && aid.Provokes == ProvokeRule.Maybe && aid.Maneuver == SpecialAttackType.AidAnother,
@@ -344,7 +352,7 @@ public static class ActionCatalogTests
                && AidAnotherActionExecutor.VariantOf(GameManager.AidType.Defense) == AidAnotherActionExecutor.DefenseVariant,
             "The aid-another variants map to its two aids (+2 attack, +2 AC) and back");
 
-        foreach (ActionDefinition d in new[] { aid, wake, wall })
+        foreach (ActionDefinition d in new[] { aid, wake, wall, firstAid })
         {
             if (d == null || d.Executor == null)
                 continue;
@@ -360,7 +368,7 @@ public static class ActionCatalogTests
                && GameManager.GetSupportActionGrappleRefusal(null) == null,
             "The support and wall entries map grappling and pinned to the Condition bar and the spent action to the Action bar (PHB p.156)");
         string cores = StripComments(Path.Combine(Application.dataPath, "Scripts/Combat/Actions/Executors/GameManager.ActionCores.cs"));
-        foreach (string method in new[] { "GetAidAnotherDisabledReason", "GetWakeAllyDisabledReason", "GetAttackWallDisabledReason" })
+        foreach (string method in new[] { "GetAidAnotherDisabledReason", "GetWakeAllyDisabledReason", "GetAttackWallDisabledReason", "GetFirstAidDisabledReason" })
         {
             int at = cores.IndexOf("internal string " + method + "(", StringComparison.Ordinal);
             int next = at >= 0 ? cores.IndexOf("internal ", at + 20, StringComparison.Ordinal) : -1;
@@ -712,6 +720,7 @@ public static class ActionCatalogTests
         new object[] { ActionIds.CoupDeGrace, ActionCostType.FullRound, ProvokeRule.Yes, ImplStatus.Delegating, "" },
         new object[] { ActionIds.AidAnother, ActionCostType.Standard, ProvokeRule.Maybe, ImplStatus.Extracted, "" },
         new object[] { ActionIds.WakeAlly, ActionCostType.Standard, ProvokeRule.No, ImplStatus.Extracted, "" },
+        new object[] { ActionIds.FirstAid, ActionCostType.Standard, ProvokeRule.Yes, ImplStatus.New, "" },
         new object[] { ActionIds.TurnUndead, ActionCostType.Standard, ProvokeRule.No, ImplStatus.Extracted, "" },
         new object[] { ActionIds.TotalDefense, ActionCostType.Standard, ProvokeRule.No, ImplStatus.New, "" },
         new object[] { ActionIds.GazeStance, ActionCostType.Free, ProvokeRule.No, ImplStatus.New, "" },

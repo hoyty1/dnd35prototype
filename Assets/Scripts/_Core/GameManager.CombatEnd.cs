@@ -127,7 +127,7 @@ public partial class GameManager
 
             // A dying character loses at most 9 more hit points before -10, so 10 checks always settle it.
             for (int roll = 0; roll < 10 && pc.CurrentHPState == HPState.Dying && !pc.IsDead && !pc.Stats.IsDead; roll++)
-                ProcessEndOfTurnHPState(pc);
+                ProcessEndOfTurnHPState(pc, rollOut: true);
 
             if (!pc.IsDead && !pc.Stats.IsDead)
                 anySurvivor = true;

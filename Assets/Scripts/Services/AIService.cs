@@ -688,6 +688,29 @@ public class AIService : MonoBehaviour
 
                 Debug.Log($"[AI][Healer] {npc.Stats.CharacterName} action priority: {actionType}");
 
+                // No castable cure: first aid on a dying ally beside it or one step or move away (PHB p.75-76; combat
+                // basics step 12, CMB-224), before the turn the priority picked.
+                if (!hasCastableCure)
+                {
+                    var firstAid = new HealerFirstAidOutcome();
+                    yield return _gameManager.StartCoroutine(TryHealerFirstAid(npc, allCombatants, firstAid));
+                    if (firstAid.TurnDone || CombatEnded() || npc.Stats == null || !npc.CanTakeTurnActions())
+                        yield break;
+                    if (firstAid.Gave)
+                    {
+                        // The move action after the standard action (batch 14 step 11), when the approach did not spend it.
+                        if (!firstAid.Moved)
+                            yield return _gameManager.StartCoroutine(UseMoveAfterStandardAction(npc, targetPC, CombatStyle.Ranged));
+                        yield break;
+                    }
+                    if (firstAid.Moved)
+                    {
+                        // The approach spent the move and the first aid was then refused: the kiter uses the standard action.
+                        yield return _gameManager.StartCoroutine(ExecuteRangedKiterTurn(npc));
+                        yield break;
+                    }
+                }
+
                 if (actionType == HealerActionType.PhysicalAttack)
                 {
                     CombatStyle physicalStyle = healerProfile.DetermineCombatMode(npc);
@@ -2180,6 +2203,184 @@ public class AIService : MonoBehaviour
                 yield break;
             }
         }
+    }
+
+    /// <summary>What <see cref="TryHealerFirstAid"/> did.</summary>
+    private sealed class HealerFirstAidOutcome
+    {
+        /// <summary>The first aid was given (the standard action spent; the Heal check made).</summary>
+        public bool Gave;
+        /// <summary>A 5-foot step or a move was taken toward the patient.</summary>
+        public bool Moved;
+        /// <summary>The healer can do nothing more this turn (it dropped, or the fight ended).</summary>
+        public bool TurnDone;
+    }
+
+    /// <summary>
+    /// A healer with no castable cure gives first aid to a dying ally (PHB p.75-76, p.145, Table 8-2: a DC 15 Heal check,
+    /// a standard action that provokes; combat basics step 12, CMB-224): the dying allies (HPState.Dying), one already
+    /// beside it first, then the nearest (CasterLevelRules.DistanceToTarget, 3D); for each, in place when the first-aid entry
+    /// allows it now (its CanExecute: adjacent, GameManager.IsAdjacent), else a 5-foot step (no move this round, provokes
+    /// nothing, PHB p.144) or one move action (GameManager.FindTouchApproachSquareForAI) to a square from which the patient
+    /// is in touch reach. The attacks of opportunity are priced as the healer's touch approach prices them
+    /// (<see cref="BuildHealerApproachContext"/>: the Role's price, at most AiBlend.AoOAgainstFloor for a patient this
+    /// low, then the traits; <see cref="MaxTouchPathProvokers"/> provokers at most): the foes that threaten the square
+    /// where it kneels (first aid provokes from each) and, apart, the path's provokers are each held to that limit. One
+    /// decision-trace row "FirstAid" (outside the hash; legacy "none": no first aid before this step). An AI routine picks
+    /// it only when the entry allows it (AiLegal.CanUse and the executor's CanExecute), so no pick runs outside the legal set.
+    /// </summary>
+    private IEnumerator TryHealerFirstAid(CharacterController npc, List<CharacterController> all, HealerFirstAidOutcome outcome)
+    {
+        if (npc == null || npc.Stats == null || npc.Actions == null || outcome == null || _gameManager == null)
+            yield break;
+        ActionDefinition entry = ActionCatalog.Get(ActionIds.FirstAid);
+        if (entry == null || entry.Executor == null || !npc.Actions.HasStandardAction || !npc.Stats.CanAttemptSkill("Heal")
+            || GameManager.GetSupportActionGrappleRefusal(npc) != null)
+            yield break;
+
+        var patients = new List<CharacterController>();
+        if (all != null)
+            for (int i = 0; i < all.Count; i++)
+            {
+                CharacterController c = all[i];
+                if (c == null || c == npc || c.Stats == null || c.Stats.IsDead || c.IsDead || c.CurrentHPState != HPState.Dying)
+                    continue;
+                if (!TeamUtility.IsAlly(npc, c))
+                    continue;
+                patients.Add(c);
+            }
+        if (patients.Count == 0)
+            yield break;
+        // Stable order: the nearest first (3D), then the combatant order.
+        var order = new List<int>();
+        for (int i = 0; i < patients.Count; i++) order.Add(i);
+        order.Sort((x, y) =>
+        {
+            int dx = CasterLevelRules.DistanceToTarget(npc, patients[x]);
+            int dy = CasterLevelRules.DistanceToTarget(npc, patients[y]);
+            return dx != dy ? dx.CompareTo(dy) : x.CompareTo(y);
+        });
+
+        AIProfile profile = GetProfile(npc);
+        float rolePrice = AvoidsAoOs(npc, profile) ? DND35.AI.Personality.AiBlend.AoOForbidPrice : DND35.AI.Personality.AiBlend.AoOForCeiling;
+        // A dying patient is past the critical threshold: the touch approach's critical price (Q8's default).
+        float price = DND35.AI.Personality.AiBlend.AoOCost(npc, Mathf.Min(rolePrice, DND35.AI.Personality.AiBlend.AoOAgainstFloor));
+        int maxProvokers = MaxTouchPathProvokers(price);
+        float pricePerProvoker = maxProvokers == 0 ? 0f : price;
+        Func<Vector2Int, int> kneelProvokers = c => ThreatSystem.GetThreateningEnemies(c, npc, all).Count;
+
+        string name = npc.Stats.CharacterName;
+        CharacterController patient = null;
+        Vector2Int? square = null;
+        bool byStep = false;
+        string reason = "no patient in reach";
+        using (AiDecisionTimer.Open(AiTimeBucket.Movement, npc))
+        {
+            for (int k = 0; k < order.Count && patient == null; k++)
+            {
+                CharacterController p = patients[order[k]];
+                if (entry.Executor.CanExecute(ActionContext.For(ActionIds.FirstAid, npc, ActorSource.AI, p)).Ok)
+                {
+                    if (kneelProvokers(npc.GridPosition) <= maxProvokers)
+                    {
+                        patient = p;
+                        break;
+                    }
+                    // Too threatened here: a less threatened square beside the same patient (the searches below reject
+                    // this one by its provoker count).
+                    reason = "too many foes threaten its square";
+                }
+                // A 5-foot step beside the patient.
+                if (_gameManager.CanTakeFiveFootStepForAI(npc))
+                {
+                    Vector2Int[] neighbors = SquareGridUtils.GetNeighbors(npc.GridPosition);
+                    for (int i = 0; i < neighbors.Length; i++)
+                    {
+                        Vector2Int c = neighbors[i];
+                        if (CasterLevelRules.DistanceToTargetFrom(npc, c, p) > 1 || !_gameManager.CanTakeFiveFootStepToForAI(npc, c))
+                            continue;
+                        if (kneelProvokers(c) > maxProvokers)
+                            continue;
+                        if (!square.HasValue || kneelProvokers(c) < kneelProvokers(square.Value))
+                            square = c;
+                    }
+                    if (square.HasValue)
+                    {
+                        patient = p;
+                        byStep = true;
+                        break;
+                    }
+                }
+                // One move action beside the patient, only when a standard action still follows it (not for a disabled,
+                // staggered or slowed healer limited to one action, nor after its move action is spent).
+                if (!npc.Actions.SingleActionOnly && !npc.Actions.MoveActionUsed
+                    && AiLegal.CanMoveNow(npc, _gameManager) && !npc.Stats.MovementBlockedByCondition)
+                {
+                    square = _gameManager.FindTouchApproachSquareForAI(npc, p, maxProvokers, pricePerProvoker,
+                        rejectSquare: c => kneelProvokers(c) > maxProvokers,
+                        preferSquare: c => kneelProvokers(c) == 0);
+                    if (square.HasValue)
+                    {
+                        patient = p;
+                        break;
+                    }
+                }
+            }
+        }
+
+        if (AiDecisionTrace.HasOpenTurn(npc))
+            AiDecisionTrace.Record(npc, "FirstAid", patient == null ? "none" : (square.HasValue ? (byStep ? "step+FirstAid" : "move+FirstAid") : "FirstAid"),
+                "none", 0f, patient == null
+                    ? $"dying allies={patients.Count} {reason} aooPrice={price:0.##}"
+                    : $"patient={patient.Stats.CharacterName} aooPrice={price:0.##} maxProvokers={maxProvokers}");
+        if (patient == null)
+            yield break;
+        string patientName = patient.Stats.CharacterName;
+
+        if (square.HasValue)
+        {
+            if (byStep)
+            {
+                if (!_gameManager.TryTakeFiveFootStepForAI(npc, square.Value))
+                    yield break;
+                _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{name} takes a 5-foot step to reach {patientName}."));
+                yield return CombatPacing.Wait(0.35f);
+            }
+            else
+            {
+                ActionContext moveCtx = ActionContext.For(ActionIds.Move, npc, ActorSource.AI);
+                moveCtx.Cell = square.Value;
+                var move = new ActionOutcome();
+                yield return _gameManager.StartCoroutine(_gameManager.RunAIAction(moveCtx, move));
+                if (CombatEnded() || npc.Stats == null || !npc.CanTakeTurnActions())
+                {
+                    outcome.TurnDone = true;
+                    yield break;
+                }
+                if (!move.Performed)
+                    yield break; // refused, nothing spent: the turn the priority picked
+                _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{name} moves to reach {patientName}."));
+                yield return CombatPacing.Wait(0.5f);
+            }
+            outcome.Moved = true;
+            if (CombatEnded() || npc.Stats == null || !npc.CanTakeTurnActions())
+            {
+                outcome.TurnDone = true;
+                yield break;
+            }
+        }
+
+        // The entry's own gates once more (the move's attacks of opportunity may have changed them).
+        ActionContext aidCtx = ActionContext.For(ActionIds.FirstAid, npc, ActorSource.AI, patient);
+        if (!AiLegal.CanUse(npc, ActionIds.FirstAid, _gameManager) || !entry.Executor.CanExecute(aidCtx).Ok)
+            yield break;
+        var aid = new ActionOutcome();
+        yield return _gameManager.StartCoroutine(_gameManager.RunAIAction(aidCtx, aid));
+        outcome.Gave = aid.Performed;
+        if (CombatEnded() || npc.Stats == null || !npc.CanTakeTurnActions())
+            outcome.TurnDone = true;
+        if (aid.Performed)
+            yield return CombatPacing.Wait(0.5f);
     }
 
     /// <summary>The Role's legacy AoO avoidance (Movement.AvoidAoOs, unless the profile ignores AoOs now), as EvaluateMovementOptions reads it.</summary>

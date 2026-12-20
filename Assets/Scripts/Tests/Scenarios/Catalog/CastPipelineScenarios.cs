@@ -4626,7 +4626,9 @@ namespace Tests.Scenarios
             else
                 b = b.Pc("hero", ActorSource.Stats(() => Wizard("Lapse Target", 3)), 8, 10, Control.Idle)
                     .Npc("mage", "neutral_mage_test", 5, 10, Control.Scripted)
-                    .Tweak("mage", c => { AddWizardSlot(c, 1, SpellNames.SILENT_IMAGE); Sturdy(c); })
+                    // A dagger in hand (TST-057): since combat basics step 8 an unarmed attack provokes from the armed foe it
+                    // targets (PHB p.139), and a hit would force a Concentration check this scenario does not test.
+                    .Tweak("mage", c => { AddWizardSlot(c, 1, SpellNames.SILENT_IMAGE); Sturdy(c); ArmWith(c, DND35e.Identifiers.ItemID.WeaponDagger); })
                     .Tweak("hero", Sturdy)
                     .Initiative("mage", "hero");
             return b
@@ -4650,6 +4652,16 @@ namespace Tests.Scenarios
                     Expect.Count("log", e => (e.Str("text") ?? "").Contains("stops concentrating on Silent Image (spent no standard action concentrating on it this turn)"), 1, 1))
                 .Expect("No Concentration check is rolled for the image", Expect.Count("log", SilentImageCheckLine, 0, 0))
                 .Build();
+        }
+
+        /// <summary>Puts <paramref name="weapon"/> in <paramref name="c"/>'s main hand (TST-057).</summary>
+        private static void ArmWith(CharacterController c, DND35e.Identifiers.ItemID weapon)
+        {
+            global::Inventory inv = c.InventoryComp != null ? c.InventoryComp.CharacterInventory : null;
+            if (inv == null)
+                throw new InvalidOperationException(c.Stats.CharacterName + " has no inventory");
+            inv.RightHandSlot = ItemDatabase.CloneItem(weapon);
+            inv.RecalculateStats();
         }
 
         /// <summary>Marks every prepared slot of <paramref name="c"/> used (a caster with nothing left to cast).</summary>

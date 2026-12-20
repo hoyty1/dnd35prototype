@@ -1330,6 +1330,13 @@ public class FlankingReachRulesTests : MonoBehaviour
                 $"{side} prone creature's speed itself is unchanged", ref passed, ref failed);
             Assert(string.IsNullOrEmpty(gm.GetStandUpDisabledReason(actor)),
                 $"{side} prone creature with its move action can stand up", ref passed, ref failed);
+            // A 5-foot step bars only movement over a distance (PHB p.144); standing up moves no distance (PHB p.143; CMB-223).
+            actor.HasTakenFiveFootStep = true;
+            Assert(string.IsNullOrEmpty(gm.GetStandUpDisabledReason(actor)),
+                $"{side} prone creature can stand up after a 5-foot step (PHB p.143-144; CMB-223)", ref passed, ref failed);
+            Assert(gm.GetCrawlDisabledReason(actor) == "Cannot crawl after taking a 5-foot step",
+                $"{side} prone creature cannot crawl after a 5-foot step, for that reason (crawling moves 5 ft, PHB p.142, p.144)", ref passed, ref failed);
+            actor.HasTakenFiveFootStep = false;
 
             // Standing up after a move needs the standard action converted to a move.
             actor.Actions.UseMoveAction();
