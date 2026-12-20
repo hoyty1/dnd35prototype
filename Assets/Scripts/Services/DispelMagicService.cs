@@ -660,8 +660,11 @@ public class DispelMagicService : MonoBehaviour
     /// <param name="caster">The character casting the spell.</param>
     /// <param name="spell">The spell being cast.</param>
     /// <param name="isSpellLikeAbility">True if this is an SLA (cannot be counterspelled).</param>
+    /// <param name="onlyCounterspeller">When given, only this creature's readied counterspell may trigger (the readied
+    /// actions of one trigger fire in initiative order; combat basics step 16, GameManager.FireReadiedOnCast).</param>
     /// <returns>CounterspellResult if a counterspell was attempted, null otherwise.</returns>
-    public CounterspellResult TryResolveCounterspell(CharacterController caster, SpellData spell, bool isSpellLikeAbility = false)
+    public CounterspellResult TryResolveCounterspell(CharacterController caster, SpellData spell, bool isSpellLikeAbility = false,
+        CharacterController onlyCounterspeller = null)
     {
         if (caster == null || spell == null) return null;
 
@@ -682,7 +685,11 @@ public class DispelMagicService : MonoBehaviour
         foreach (var c in allChars)
         {
             if (c == null || c.Stats == null || c.Stats.IsDead) continue;
+            if (onlyCounterspeller != null && !ReferenceEquals(c, onlyCounterspeller)) continue;
             if (!c.HasReadiedCounterspell) continue;
+            // A counterspeller that can no longer act or cast (dying, unconscious, paralyzed, stunned, nauseated, confused)
+            // takes no readied action (PHB p.160; combat basics step 16, ReadyRules.CanTakeReadiedKind).
+            if (!ReadyRules.CanTakeReadiedKind(c, ReadiedActionKind.Counterspell)) continue;
             if (!c.ReadiedCounterspell.ShouldTriggerFor(caster)) continue;
 
             // Check range: counterspeller must be able to see the caster

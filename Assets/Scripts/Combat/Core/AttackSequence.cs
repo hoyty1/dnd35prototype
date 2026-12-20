@@ -23,7 +23,15 @@ public enum AttackSequenceKind
     /// charge's own commit covers its attacks), each with the charge's +2 (PHB p.154). One step for a charge attack; a
     /// pounce's natural attacks are its steps, then its rakes (MM p.313).
     /// </summary>
-    Charge
+    Charge,
+    /// <summary>
+    /// A readied attack (combat basics step 16, CMB-029; PHB p.160; <see cref="AttackSequenceRequest.ForReadied"/>): one
+    /// step at full base attack bonus, melee or ranged with the weapon in hand, outside the attacker's attack sequence.
+    /// The Ready action paid for it, so the step is prepaid (no attack-ladder commit); the ward's commit, a ranged or
+    /// unarmed attack's provocation and the post-attack hook run as for any attack. A weapon set against a charge doubles
+    /// its damage on a charging target (CMB-273; ReadyRules.DamageMultiplier, worked out at the step from the weapon in hand).
+    /// </summary>
+    Readied
 }
 
 /// <summary>
@@ -396,6 +404,27 @@ public sealed class AttackSequenceRequest
             // Two-weapon fighting (AI-055 stopgap, AttackIntent.ForAI): both hands' steps, the main hand at its penalty.
             InterleaveOffHand = twoWeapon,
             MainHandBabAdjustment = twoWeapon && npc != null ? npc.GetDualWieldPenalties().mainPenalty : 0,
+        };
+    }
+
+    /// <summary>
+    /// A readied attack (combat basics step 16, CMB-029; PHB p.160): one step at <paramref name="target"/> at full base
+    /// attack bonus with the weapon in hand (melee or ranged), prepaid by the Ready action; the synchronous decider, since a
+    /// readied attack fires inside another creature's action and cannot wait on a prompt (as an AoO, CMB-190).
+    /// </summary>
+    public static AttackSequenceRequest ForReadied(CharacterController readier, CharacterController target)
+    {
+        return new AttackSequenceRequest
+        {
+            Kind = AttackSequenceKind.Readied,
+            Origin = AttackOrigin.Readied,
+            Attacker = readier,
+            InitialTarget = target,
+            Intent = ReadyRules.AttackIntentFor(readier),
+            Decider = AttackDeciders.For(readier, ActorSource.AI),
+            MaxSteps = 1,
+            CallerCanWait = false,
+            CombatEndContext = "ReadiedAttack",
         };
     }
 

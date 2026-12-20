@@ -309,6 +309,16 @@ public partial class GameManager
             CombatUI?.ShowCombatLog(CombatLogHelper.Info("🪽", $"{mover.Stats.CharacterName} {(plan.ClimbSquares > 0 ? "climbs" : "dives")} to {plan.EndFeet} ft. ({plan.CostSquares * 5} ft. of movement)."));
             UpdateAllStatsUI();
             InvalidatePreviewThreats();
+            // A climb or dive in place enters new squares at its new height (combat basics step 16): the readied actions
+            // watching it (T1, T4) fire there.
+            var inPlaceReady = new MovementAoOStepOutcome();
+            yield return StartCoroutine(ResolveReadiedAtMoveEnd(mover, inPlaceReady, 0.5f));
+            if (inPlaceReady.StopMovement)
+            {
+                attempt.Incapacitated = inPlaceReady.Incapacitated;
+                if (!string.IsNullOrEmpty(req.CombatEndContext))
+                    EvaluateCombatEnd(req.CombatEndContext);
+            }
             yield break;
         }
         if (req.Has(MoveQuirk.AiSegmentLoop))
@@ -618,6 +628,15 @@ public partial class GameManager
             }
 
             previousCell = step;
+        }
+
+        // The move's last square (combat basics step 16): the readied actions watching it (T1, T4) fire there.
+        if (!interruptedByIncapacitation && movementCostConsumed > 0)
+        {
+            var readyEnd = new MovementAoOStepOutcome();
+            yield return StartCoroutine(ResolveReadiedAtMoveEnd(pc, readyEnd, 1.0f));
+            if (readyEnd.Incapacitated)
+                interruptedByIncapacitation = true;
         }
 
         if (movementCostConsumed > 0)

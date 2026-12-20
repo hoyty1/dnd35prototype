@@ -1088,11 +1088,57 @@ public class CharacterController : MonoBehaviour
     private bool _resolvingTwoWeaponAttack;
 
     /// <summary>
-    /// The weapon damage multiplier of the charge attack being resolved (Spirited Charge, PHB p.100), set only for the
-    /// length of <see cref="ResolveChargeAttack"/>; 1 otherwise. PerformSingleAttackWithCrit rolls it into the weapon damage
+    /// The weapon damage multiplier of the charge attack being resolved (Spirited Charge, PHB p.100), or of a readied attack
+    /// set against a charge (PHB p.116-121, CMB-273), set only for the length of <see cref="ResolveChargeAttack"/> or
+    /// <see cref="ResolveReadiedAttack"/>; 1 otherwise. PerformSingleAttackWithCrit rolls it into the weapon damage
     /// roll with a critical's multiplier (PHB p.134). Transient, so nothing to clear on slot reuse.
     /// </summary>
     private int _chargeDamageMultiplier = 1;
+
+    /// <summary>
+    /// True while this creature's charge is under way (GameManager.ExecuteCharge, from its payment to the end of its attack;
+    /// combat basics step 16): a readied weapon set against a charge deals double damage to it (PHB p.116-121, CMB-273;
+    /// ReadyRules.IsSetAgainstChargeHit). Cleared when the charge ends, at the start of the creature's turn, at the end of a
+    /// fight and on slot reuse (CRE-046).
+    /// </summary>
+    public bool ChargeInProgress { get; internal set; }
+
+    /// <summary>
+    /// The creature's readied action (combat basics step 16, CMB-029; PHB p.160; <see cref="ReadyRules"/>): null when none.
+    /// Set by the catalog's ready entry (GameManager.ActionCore_Ready); cleared when it fires (GameManager.FireReadiedAction),
+    /// when it lapses at the creature's next turn (<see cref="StartNewTurn"/>), at the end of a fight, when the creature it
+    /// watches leaves the slot (<see cref="ForgetCreature"/>) and on slot reuse (<see cref="ResetForNewCreature"/>, CRE-046).
+    /// </summary>
+    public ReadiedAction ReadiedAction { get; internal set; }
+
+    /// <summary>
+    /// A readied attack (combat basics step 16, PHB p.160): one attack at full base attack bonus with
+    /// <paramref name="weapon"/> (null: unarmed or the primary natural attack, as <see cref="Attack(CharacterController)"/>
+    /// picks), and <paramref name="damageMultiplier"/>, x2 for a weapon set against a charge at a charging creature
+    /// (CMB-273; ReadyRules.DamageMultiplier), rolled into the weapon damage roll as a charge's multiplier is (PHB p.134).
+    /// </summary>
+    public CombatResult ResolveReadiedAttack(CharacterController target, bool isFlanking, int flankingBonus, string flankingPartnerName,
+        RangeInfo rangeInfo, ItemData weapon, int damageMultiplier)
+    {
+        int multiplier = Mathf.Max(1, damageMultiplier);
+        _chargeDamageMultiplier = multiplier;
+        CombatResult result;
+        try
+        {
+            result = Attack(target, isFlanking, flankingBonus, flankingPartnerName, rangeInfo, null, weapon);
+        }
+        finally
+        {
+            _chargeDamageMultiplier = 1;
+        }
+
+        if (result != null && result.Hit && multiplier > 1)
+        {
+            string note = $"Set against a charge: weapon damage x{multiplier} (PHB p.116-121).";
+            result.SpecialAttackNote = string.IsNullOrEmpty(result.SpecialAttackNote) ? note : $"{result.SpecialAttackNote} {note}";
+        }
+        return result;
+    }
 
     /// <summary>
     /// The attack at the end of a charge (PHB p.154; batch 12 step 21, the charge core's one attack for PCs and NPCs): one
@@ -5552,6 +5598,8 @@ public class CharacterController : MonoBehaviour
         FellDyingOnOwnTurn = false; // combat basics step 12 (CMB-291, CRE-046)
         RunTracker.Clear(); // combat basics step 13 (CMB-202, CRE-046)
         ActiveTumble = null; // combat basics step 14 (CMB-027, CRE-046)
+        ReadiedAction = null; // combat basics step 16 (CMB-029, CRE-046)
+        ChargeInProgress = false;
         IsRemovedFromPlay = false;
         _currentScaleAnimation = null;
         _grappleAlternateVisibilityCoroutine = null;
@@ -5738,6 +5786,9 @@ public class CharacterController : MonoBehaviour
         // A counterspell readied against the old creature must not fire against the new one in the same controller.
         if (ReadiedCounterspell != null && ReadiedCounterspell.WatchedCaster == other)
             ClearReadiedCounterspell();
+        // Nor a readied action watching it (combat basics step 16).
+        if (ReadiedAction != null && ReferenceEquals(ReadiedAction.Watched, other))
+            ReadiedAction = null;
 
         LastKnownPositionTracker tracker = GetComponent<LastKnownPositionTracker>();
         if (tracker != null)
@@ -14179,6 +14230,9 @@ public class CharacterController : MonoBehaviour
 
         // D&D 3.5e PHB: Readied actions expire at the start of your next turn
         ClearReadiedCounterspell();
+        // A readied action not taken lapses now (PHB p.160; combat basics step 16, CMB-029), and a charge has ended.
+        LapseReadiedAction();
+        ChargeInProgress = false;
 
         HasMovedThisTurn = false;
         UpdateInvisibilityMovementState(false);
@@ -17644,6 +17698,19 @@ public class CharacterController : MonoBehaviour
         Debug.Log($"[Counterspell] {Stats.CharacterName}: Readied counterspell against {targetDesc} (Spellcraft +{ReadiedCounterspell.SpellcraftBonus})");
 
         return true;
+    }
+
+    /// <summary>
+    /// The readied action lapses (PHB p.160: a readied action not taken by the creature's next turn is lost; combat basics
+    /// step 16): logged when there was one. A readied counterspell's data goes with it.
+    /// </summary>
+    public void LapseReadiedAction()
+    {
+        if (ReadiedAction == null)
+            return;
+        string what = ReadiedAction.Describe();
+        ReadiedAction = null;
+        GameManager.Instance?.CombatUI?.ShowCombatLog(CombatLogHelper.Expired("⏰", $"{Stats?.CharacterName ?? name}'s readied action ({what}) lapses."));
     }
 
     /// <summary>

@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using DND35.Magic;
 using DND35e.Identifiers;
@@ -57,6 +58,7 @@ public static class CounterspellRulesTests
         TestCounterspellDataClear();
         TestCounterspellResultTracking();
         TestMultipleCounterspellsNotAllowed();
+        TestDisabledCounterspellerDoesNotCounter();
 
         Debug.Log($"====== Counterspell Results: {_passed} passed, {_failed} failed ======");
     }
@@ -342,6 +344,61 @@ public static class CounterspellRulesTests
         Assert(!wizard.HasReadiedCounterspell, "Counterspell expires at start of next turn");
 
         CleanupController(wizard);
+    }
+
+    /// <summary>
+    /// A counterspeller that can no longer act or cast takes no readied counterspell (combat basics step 16; PHB p.160,
+    /// p.170; ReadyRules.CanTakeReadiedKind, DispelMagicService.TryResolveCounterspell's gate): paralyzed, stunned or
+    /// nauseated after readying, it never triggers; able again, it does. Only the named counterspeller's may trigger (onlyCounterspeller).
+    /// </summary>
+    private static void TestDisabledCounterspellerDoesNotCounter()
+    {
+        // Fully built characters (TestHelpers.CreateCharacter: their conditions take), side by side; the counterspeller
+        // gets its spellcasting as CreateWizardController gives it.
+        var counterspeller = Tests.Utilities.TestHelpers.CreateCharacter("DisabledCounterWiz", "Wizard", 5, intelligence: 18, gridPosition: new Vector2Int(-50, -90));
+        counterspeller.SetTeam(CharacterTeam.Player);
+        counterspeller.gameObject.AddComponent<SpellcastingComponent>().Init(counterspeller.Stats);
+        var enemy = Tests.Utilities.TestHelpers.CreateCharacter("DisabledCounterEnemy", "Wizard", 5, intelligence: 18, gridPosition: new Vector2Int(-48, -90));
+        enemy.SetTeam(CharacterTeam.Enemy);
+        var other = Tests.Utilities.TestHelpers.CreateCharacter("DisabledCounterOther", "Wizard", 5, intelligence: 18, gridPosition: new Vector2Int(-46, -90));
+        other.SetTeam(CharacterTeam.Player);
+        var host = new GameObject("CounterspellTest_DispelService");
+        var service = host.AddComponent<DispelMagicService>();
+        var all = new List<CharacterController> { counterspeller, enemy };
+        service.Initialize(() => null, () => all, null, null, null);
+        SpellData spell = SpellDatabase.GetSpell(SpellNames.MAGIC_MISSILE);
+        try
+        {
+            counterspeller.ReadyCounterspell(enemy, 1);
+            Assert(counterspeller.HasReadiedCounterspell, "Fixture: the counterspell is readied against the enemy");
+
+            counterspeller.ApplyCondition(CombatConditionType.Paralyzed, 3, "CounterspellRulesTests");
+            Assert(service.TryResolveCounterspell(enemy, spell) == null && counterspeller.HasReadiedCounterspell,
+                "A counterspeller paralyzed after readying does not counter (PHB p.160): the counterspell stays readied");
+            counterspeller.RemoveCondition(CombatConditionType.Paralyzed);
+
+            counterspeller.ApplyCondition(CombatConditionType.Stunned, 1, "CounterspellRulesTests");
+            Assert(!ReadyRules.CanTakeReadiedKind(counterspeller, ReadiedActionKind.Counterspell) && service.TryResolveCounterspell(enemy, spell) == null,
+                "A stunned counterspeller cannot take its readied counterspell");
+            counterspeller.RemoveCondition(CombatConditionType.Stunned);
+            counterspeller.ApplyCondition(CombatConditionType.Nauseated, 1, "CounterspellRulesTests");
+            Assert(service.TryResolveCounterspell(enemy, spell) == null,
+                "A nauseated counterspeller cannot cast (PHB p.310): no counterspell");
+            counterspeller.RemoveCondition(CombatConditionType.Nauseated);
+
+            Assert(service.TryResolveCounterspell(enemy, spell, false, other) == null,
+                "Only the named counterspeller's readied counterspell may trigger (the initiative order, onlyCounterspeller)");
+            CounterspellResult result = service.TryResolveCounterspell(enemy, spell);
+            Assert(result != null && result.Counterspeller == counterspeller,
+                "Able to act again, the counterspeller's readied counterspell triggers");
+        }
+        finally
+        {
+            CleanupController(counterspeller);
+            CleanupController(enemy);
+            CleanupController(other);
+            GameObject.DestroyImmediate(host);
+        }
     }
 
     /// <summary>Test that SLAs cannot be counterspelled.</summary>

@@ -412,7 +412,8 @@ public partial class GameManager
         CharacterController target = req.Aim != null ? req.Aim.Target : null;
         CastSourceKind kind = req.Source != null ? req.Source.Kind : CastSourceKind.PreparedSlot;
 
-        string actionRefusal = CastActionRules.StandardActionRefusal(caster, req.Spell, req.Metamagic, req.Source);
+        // A readied spell firing (combat basics step 16): the Ready action paid its standard action.
+        string actionRefusal = req.ReadiedFiring ? null : CastActionRules.StandardActionRefusal(caster, req.Spell, req.Metamagic, req.Source);
         if (actionRefusal != null)
             return new CastOutcome(CastOutcomeKind.Refused, CastStage.Legality, actionRefusal);
         if (target != null && target.Stats != null && target.Stats.IsDead)
@@ -859,7 +860,7 @@ public partial class GameManager
     /// </summary>
     private static CastOutcome CheckCastActionLegality(SpellCastRequest req)
     {
-        if (req == null || req.Caster == null || req.Spell == null)
+        if (req == null || req.Caster == null || req.Spell == null || req.ReadiedFiring)
             return null;
         string refusal = CastActionRules.ActionRefusal(req.Caster, req.Spell, req.Metamagic, req.Source);
         return refusal == null ? null : new CastOutcome(CastOutcomeKind.Refused, CastStage.Legality, refusal);
@@ -1079,6 +1080,35 @@ public partial class GameManager
         }
 
         CastStageTrace.Mark(caster, spell, CastStageTrace.Legality, "ok");
+
+        // The readied actions waiting for this casting (T2; combat basics step 16, PHB p.160) fire just before it, for a
+        // cast run with the UI decider, which no action runner pre-checks (the spell menu, scrolls and wands, the F12
+        // panel): once, here, never in a synchronous run (RunCastSync's casts fired theirs at their runner's pre-execute
+        // point). A caster that drops, can no longer act or cast (ReadyRules.CasterStoppedByReadied: paralyzed by a readied
+        // Hold Person, PHB p.160) or a fight that ends stops the cast with nothing spent; a cast the firing made illegal
+        // (its target slain) is refused, back to the action menu.
+        if (!req.ReadiedTriggersChecked && req.Decider != null && !req.Decider.IsSynchronous)
+        {
+            if (FireReadiedOnCast(caster, req).Fired > 0)
+            {
+                if (CurrentPhase == TurnPhase.CombatOver || ReadyRules.CasterStoppedByReadied(caster))
+                {
+                    CastStageTrace.Mark(caster, spell, CastStageTrace.Legality, "readied-stopped");
+                    FinishCast(ctx, new CastOutcome(CastOutcomeKind.Interrupted, CastStage.Legality, "readied-action")
+                        { CombatEnded = CurrentPhase == TurnPhase.CombatOver });
+                    return;
+                }
+                CastOutcome stillLegal = CheckLegality(req);
+                if (stillLegal == null || stillLegal.Kind != CastOutcomeKind.Resolved)
+                {
+                    CastStageTrace.Mark(caster, spell, CastStageTrace.Legality, "readied-refused");
+                    CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{caster.Stats.CharacterName} cannot cast {spell.Name} now: {stillLegal?.Reason ?? "no longer legal"}."));
+                    FinishCast(ctx, stillLegal ?? new CastOutcome(CastOutcomeKind.Refused, CastStage.Legality, "readied-action"));
+                    return;
+                }
+            }
+        }
+
         CastStageCost(ctx);
     }
 
@@ -1177,6 +1207,11 @@ public partial class GameManager
         {
             caster.Actions.UseSwiftAction();
             CastStageTrace.Mark(caster, spell, CastStageTrace.Cost, "swift");
+        }
+        else if (req.ReadiedFiring)
+        {
+            // A readied spell (combat basics step 16): the Ready action paid its standard action (PHB p.160).
+            CastStageTrace.Mark(caster, spell, CastStageTrace.Cost, "readied");
         }
         else
         {
@@ -1322,6 +1357,27 @@ public partial class GameManager
             SpellCastRequest req = ctx.Request;
             CharacterController caster = req.Caster;
             SpellData spell = req.Spell;
+
+            // A readied attack or spell that damaged the caster just before this casting (combat basics step 16, PHB p.160:
+            // the readied action interrupts it; p.70): Concentration DC 10 + the damage + the spell's level, one check per
+            // damaging readied action, the casting's own damage rule (ConcentrationService.GetDamageDC), or the spell is lost.
+            if (req.ReadiedDamageTaken != null)
+            {
+                for (int i = 0; i < req.ReadiedDamageTaken.Count; i++)
+                {
+                    int damage = req.ReadiedDamageTaken[i];
+                    if (damage <= 0)
+                        continue;
+                    int readiedDc = ConcentrationService.GetDamageDC(damage, spell.SpellLevel);
+                    var check = ConcentrationManager.MakeSpellcastingConcentrationCheck(caster, readiedDc, ConcentrationCheckType.DamagedWhileCasting, spell, damage, "Readied damage Concentration");
+                    LogSpellcastingConcentrationCheck(caster, spell, check);
+                    if (!check.Success)
+                    {
+                        LoseCastAtDistraction(ctx, "readied-damage", "Readied damage", "damaged by a readied action", readiedDc);
+                        return;
+                    }
+                }
+            }
 
             // An entangled caster: Concentration DC 15 + the spell's level for any spell (PHB p.308, p.70; SPL-145).
             if (!RollEntangledCastingConcentration(caster, spell, req.Metamagic, out int entangledDc))
@@ -1635,7 +1691,12 @@ public partial class GameManager
             // A spell-like ability cannot be counterspelled (PHB p.180, MM p.315; batch 16 step 15): no readied counterspell
             // triggers on it (DispelMagicService.TryResolveCounterspell's isSpellLikeAbility).
             bool spellLike = ctx.Request.Source != null && ctx.Request.Source.IsSpellLike;
-            CounterspellResult counterspellResult = TryResolveCounterspell(caster, spell, spellLike);
+            // The readied counterspell resolved when its trigger fired, just before the casting (combat basics step 16,
+            // SPL-047: GameManager.FireReadiedOnCast at the runner's pre-execute point). A cast no trigger point saw (a
+            // direct core run) resolves it here, as before.
+            CounterspellResult counterspellResult = ctx.Request.ReadiedCounterspellChecked
+                ? ctx.Request.ReadiedCounterspellResult
+                : TryResolveCounterspell(caster, spell, spellLike);
             CastStageTrace.Mark(caster, spell, CastStageTrace.Counterspell,
                 counterspellResult == null ? (spellLike ? "spell-like" : "none") : counterspellResult.Success ? "countered" : "not-countered");
             if (counterspellResult != null && counterspellResult.Success)

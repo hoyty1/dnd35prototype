@@ -243,6 +243,8 @@ public static class NpcSlotReuseTests
         if (cc.CleaveUsedThisRound) t.Add("cleave used this round");
         if (cc.FreeRangedSpecialUsedThisRound) t.Add("spittle used this round");
         if (cc.GazeStance != GazeStance.Normal) t.Add("gaze stance");
+        if (cc.ReadiedAction != null) t.Add("readied action");
+        if (cc.ChargeInProgress) t.Add("charging");
         return t;
     }
 
@@ -312,6 +314,9 @@ public static class NpcSlotReuseTests
             slot.SetCleaveUsedThisRound(true);
             slot.SetFreeRangedSpecialUsedThisRound(true);
             GazeRules.SetStance(slot, GazeStance.Averted, null); // batch 16 step 13: the stance is per-creature state (CRE-046)
+            // Combat basics step 16: the readied action and the charge marker are per-creature state (CRE-046).
+            slot.ReadiedAction = new ReadiedAction { Trigger = ReadyTrigger.CreatureMoves, Kind = ReadiedActionKind.Attack, Watched = partner };
+            slot.ChargeInProgress = true;
             FrightfulPresenceLedger.GrantImmunity(partner, slot);
             FrightfulPresenceLedger.GrantImmunity(slot, partner);
             slot.PriorityTargetName = "Someone";

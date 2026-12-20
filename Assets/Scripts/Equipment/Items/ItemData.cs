@@ -209,6 +209,13 @@ public class ItemData
     /// CMB-104). Set by ItemDatabase.Register for the PHB trip weapons; copied by CloneItem and CopyBaseProperties.
     /// </summary>
     public bool CanMakeTripAttacks;
+    /// <summary>
+    /// A weapon that can be set against a charge: readied against a charge, a hit with it on the charging creature deals
+    /// double damage (PHB p.116-121: Table 7-5; the halberd p.118, longspear p.119, spear and trident p.121; the dwarven
+    /// urgrosh, p.121, is not in the database). Read by ReadyRules.IsSetAgainstChargeHit
+    /// (combat basics step 16, CMB-273). Set by ItemDatabase.Register; copied by CloneItem and CopyBaseProperties.
+    /// </summary>
+    public bool CanBeSetAgainstCharge;
     public bool DealsNonlethalDamage; // Whip and similar weapons can deal nonlethal damage
     public bool WhipLikeArmorRestriction; // Cannot harm targets with armor/natural armor bonus +1 or higher
 

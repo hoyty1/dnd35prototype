@@ -16,7 +16,7 @@ namespace Tests.Scenarios
         AnswerAoO, Pass, EndTurn, Assert, Wait, NaturalAttack, AnswerImprovedGrab, AnswerCleave, Flurry, Smite, LayOnHands,
         WildShape, RevertWildShape, BardicMusic, BardicConcentrate, BardicSuggestion, BardicStop,
         UseItem, CastHeld, DeliverHeld, MaintainConcentration, Convert, DualWield, Overrun, TotalDefense, Action,
-        AidAnother, WakeAlly, AttackWall, TurnUndead, Rage, FightDefensively, MonsterAbility, GazeStance, FirstAid, Run, Tumble, Delay
+        AidAnother, WakeAlly, AttackWall, TurnUndead, Rage, FightDefensively, MonsterAbility, GazeStance, FirstAid, Run, Tumble, Delay, Ready
     }
 
     /// <summary>An answer to the PC's AoO confirmation (the panel's three buttons).</summary>
@@ -76,6 +76,9 @@ namespace Tests.Scenarios
         public bool SpellLike { get; private set; }
         /// <summary>The catalog entry an <see cref="Action"/> step takes (an ActionIds constant).</summary>
         public string ActionId { get; private set; }
+        /// <summary>A <see cref="Ready"/> step's trigger and readied action (combat basics step 16).</summary>
+        public global::ReadyTrigger ReadyTrigger { get; private set; }
+        public global::ReadiedActionKind ReadyKind { get; private set; }
         /// <summary>An <see cref="Action"/> step's sub-choice (ActionContext.Variant: a wild shape form, a bardic music variant).</summary>
         public string Variant { get; private set; }
         /// <summary>The opponent an aid another aids against (<see cref="AidAnother"/>, <see cref="ActionAgainst"/>; ActionContext.Opponent).</summary>
@@ -291,6 +294,17 @@ namespace Tests.Scenarios
         /// my next turn").
         /// </summary>
         public static Step Delay(string actAfter) => new Step(StepKind.Delay) { Target = actAfter };
+
+        /// <summary>
+        /// Ready (combat basics step 16, CMB-029; PHB p.160): the actor spends a standard action to ready
+        /// <paramref name="kind"/> (an attack, the spell <paramref name="spellId"/>, or a counterspell) until
+        /// <paramref name="trigger"/> holds (T1 an enemy enters a square it threatens; T2 <paramref name="watched"/> casts;
+        /// T3 it attacks; T4 it moves; a null <paramref name="watched"/> for a readied attack or spell at T2 or T3 is any enemy;
+        /// a counterspell names its opponent, PHB p.170). Scripted only: the
+        /// catalog's ready entry through RunAIAction (the PC panel is step 17).
+        /// </summary>
+        public static Step Ready(global::ReadyTrigger trigger, global::ReadiedActionKind kind, string watched = null, string spellId = null)
+            => new Step(StepKind.Ready) { ReadyTrigger = trigger, ReadyKind = kind, Target = watched, SpellId = spellId };
 
         /// <summary>
         /// Turn undead (PHB p.159, D9; batch 13 step 16). Scripted: the turn-undead entry through RunAIAction (already
@@ -594,6 +608,8 @@ namespace Tests.Scenarios
                     return "FirstAid(" + Target + ")";
                 case StepKind.Delay:
                     return "Delay(" + (Target ?? "own count") + ")";
+                case StepKind.Ready:
+                    return "Ready(" + ReadyTrigger + "," + ReadyKind + (Target != null ? "," + Target : "") + (SpellId != null ? "," + SpellId : "") + ")";
                 case StepKind.TurnUndead:
                     return "TurnUndead(" + Variant + ")";
                 case StepKind.GazeStance:
@@ -657,6 +673,15 @@ namespace Tests.Scenarios
             }
             if (Kind == StepKind.Delay && Target != null && def.Find(Target) == null)
                 return Describe() + ": actor '" + Target + "' is not an actor";
+            if (Kind == StepKind.Ready)
+            {
+                if (Target != null && def.Find(Target) == null)
+                    return Describe() + ": actor '" + Target + "' is not an actor";
+                if (ReadyKind == global::ReadiedActionKind.CastSpell && (string.IsNullOrEmpty(SpellId) || SpellDatabase.GetSpell(SpellId) == null))
+                    return Describe() + ": no spell '" + SpellId + "' in SpellDatabase";
+                if (control == Control.Ui)
+                    return Describe() + " is Scripted only (the PC's Ready panel is combat basics step 17)";
+            }
             if (Kind == StepKind.GazeStance && !GazeRules.TryParseStance(Variant, out global::GazeStance _))
                 return Describe() + ": no stance named (normal, averted or shut)";
             if (Kind == StepKind.WildShape && (string.IsNullOrEmpty(FormId) || NPCDatabase.Get(FormId) == null))
@@ -1174,6 +1199,25 @@ namespace Tests.Scenarios
                         ok = delay.Performed;
                         if (!delay.Performed) note = delay.Refusal.Reason;
                         else delayedNow = true;
+                        break;
+                    }
+
+                    case StepKind.Ready:
+                    {
+                        // The catalog's ready entry (combat basics step 16, PHB p.160): the readied action waits for its trigger.
+                        var readied = new global::ReadiedAction
+                        {
+                            Trigger = s.ReadyTrigger,
+                            Kind = s.ReadyKind,
+                            Watched = s.Target != null ? target : null,
+                            Spell = s.SpellId != null ? SpellDatabase.GetSpell(s.SpellId) : null
+                        };
+                        ActionContext readyCtx = ActionContext.For(ActionIds.Ready, a, global::ActorSource.AI);
+                        readyCtx.CoreRequest = readied;
+                        var readyOutcome = new ActionOutcome();
+                        yield return gm.RunAIAction(readyCtx, readyOutcome);
+                        ok = readyOutcome.Performed;
+                        if (!readyOutcome.Performed) note = readyOutcome.Refusal.Reason;
                         break;
                     }
 

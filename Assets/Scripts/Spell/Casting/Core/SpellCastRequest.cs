@@ -64,6 +64,33 @@ public sealed class SpellCastRequest
     /// </summary>
     public bool DeliveryAsAoO;
 
+    /// <summary>
+    /// A readied spell firing (combat basics step 16, CMB-029; PHB p.160; GameManager.FireReadiedAction): the Ready action
+    /// paid its standard action, so the Legality stage asks for no action and the Cost stage commits none.
+    /// </summary>
+    public bool ReadiedFiring;
+
+    /// <summary>
+    /// The readied actions waiting for this casting (trigger T2) have fired (GameManager.FireReadiedOnCast; combat basics
+    /// step 16): at the action runner's pre-execute point, the AI's item cast before its run, or for a cast that runs with
+    /// the UI decider at the end of its Legality stage. Each cast fires them once, never inside RunCastSync.
+    /// </summary>
+    public bool ReadiedTriggersChecked;
+
+    /// <summary>
+    /// A readied counterspell already resolved against this casting when its trigger fired (SPL-047; PHB p.170):
+    /// <see cref="ReadiedCounterspellChecked"/> set, with the result (null: none triggered). The Counterspell stage reads it.
+    /// </summary>
+    public bool ReadiedCounterspellChecked;
+    public DND35.Magic.CounterspellResult ReadiedCounterspellResult;
+
+    /// <summary>
+    /// The damage each readied action dealt the caster just before the casting (combat basics step 16; PHB p.160, p.70):
+    /// the Distraction stage rolls one Concentration check per entry (DC 10 + damage + spell level), and a failure loses the
+    /// spell. Null when none.
+    /// </summary>
+    public List<int> ReadiedDamageTaken;
+
     /// <summary>The touch roll's BAB change for <see cref="DeliveryStepBab"/> (0 or less; 0 when unset).</summary>
     public int TouchStepBabAdjustment
         => DeliveryStepBab.HasValue && Caster != null && Caster.Stats != null

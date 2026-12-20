@@ -331,8 +331,10 @@ public static class ActionCatalogTests
     /// <summary>
     /// Delay (combat basics step 15, CMB-029; PHB p.160, D2): New over DelayActionExecutor, no action and no provocation,
     /// aimed at a creature (the one to act after), its PC follow-up EndTurn (the delayer takes no action now); the
-    /// pre-check refuses a missing context and no actor, and DelayRules refuses no actor and no creature to act after;
-    /// Ready is still Missing (CMB-029, step 16).
+    /// pre-check refuses a missing context and no actor, and DelayRules refuses no actor and no creature to act after.
+    /// Ready (combat basics step 16, CMB-029; PHB p.160): New over ReadyActionExecutor, a standard action with no
+    /// provocation, its PC follow-up ShowChoices; CMB-029 stays on it for step 17's PC panel and AI choice; its pre-check
+    /// refuses a missing context, no actor and a context with no readied action named.
     /// </summary>
     private static void TestDelayEntry()
     {
@@ -350,8 +352,18 @@ public static class ActionCatalogTests
         Assert(!DelayRules.StartRefusal(null, null).Ok && !DelayRules.TargetRefusal(null, null, null).Ok,
             "DelayRules refuses no actor and no creature to act after");
         ActionDefinition ready = ActionCatalog.Get(ActionIds.Ready);
-        Assert(ready != null && ready.Status == ImplStatus.Missing && ready.IssueIds != null && Array.IndexOf(ready.IssueIds, "CMB-029") >= 0,
-            "Ready is still Missing under CMB-029 (combat basics step 16)", ready != null ? ready.ToString() : "null");
+        Assert(ready != null && ready.Status == ImplStatus.New && ready.Executor is ReadyActionExecutor && ready.UiAfter == ActionUiAfter.ShowChoices
+               && ready.Cost == ActionCostType.Standard && ready.Provokes == ProvokeRule.No
+               && ready.IssueIds != null && Array.IndexOf(ready.IssueIds, "CMB-029") >= 0,
+            "Ready is New over ReadyActionExecutor: a standard action, no provocation, the choices after it; CMB-029 keeps step 17 (PHB p.160)",
+            ready != null ? ready.ToString() : "null");
+        if (ready != null && ready.Executor != null)
+        {
+            Assert(!ready.Executor.CanExecute(null).Ok, "ready: the pre-check refuses a missing context");
+            Assert(!ready.Executor.CanExecute(new ActionContext { Definition = ready }).Ok, "ready: the pre-check refuses a context with no actor");
+        }
+        Assert(!ReadyRules.StartRefusal(null, null).Ok && !ReadyRules.TemplateRefusal(null, null).Ok,
+            "ReadyRules refuses no actor and no readied action");
     }
 
     /// <summary>
@@ -803,7 +815,7 @@ public static class ActionCatalogTests
         new object[] { ActionIds.RangedSpecial, ActionCostType.Standard, ProvokeRule.No, ImplStatus.Extracted, "" },
         new object[] { ActionIds.Gaze, ActionCostType.Standard, ProvokeRule.No, ImplStatus.New, "" },
         new object[] { ActionIds.SonicAttack, ActionCostType.Standard, ProvokeRule.No, ImplStatus.New, "" },
-        new object[] { ActionIds.Ready, ActionCostType.Standard, ProvokeRule.No, ImplStatus.Missing, "CMB-029" },
+        new object[] { ActionIds.Ready, ActionCostType.Standard, ProvokeRule.No, ImplStatus.New, "CMB-029" },
         new object[] { ActionIds.Delay, ActionCostType.NotAnAction, ProvokeRule.No, ImplStatus.New, "" },
     };
 
@@ -1088,10 +1100,12 @@ public static class ActionCatalogTests
                 damageDice: 8, damageCount: 1, bonusDamage: 0,
                 baseSpeed: 6, atkRange: 1, baseHitDieHP: 10, raceName: "Human");
 
+            // No catalog entry is Missing since combat basics step 16 built Ready: a stand-in Missing entry.
+            var missingDef = new ActionDefinition { Id = "test_missing", Name = "Test Missing", Status = ImplStatus.Missing, IssueIds = new[] { "TST-999" } };
             var missing = new ActionOutcome();
-            bool drained = Drain(gm.RunAIAction(ActionContext.For(ActionIds.Ready, actor, ActorSource.AI), missing));
+            bool drained = Drain(gm.RunAIAction(new ActionContext { Definition = missingDef, Actor = actor }, missing));
             Assert(drained && !missing.Performed && missing.Refusal.Bar == LegalityBar.Other
-                   && missing.Refusal.Reason.Contains("CMB-029") && missing.Spent == ActionCostType.NotAnAction,
+                   && missing.Refusal.Reason.Contains("TST-999") && missing.Spent == ActionCostType.NotAnAction,
                 "RunAIAction refuses a Missing entry with its issue id, before any executor runs", missing.ToString());
 
             var noActor = new ActionOutcome();

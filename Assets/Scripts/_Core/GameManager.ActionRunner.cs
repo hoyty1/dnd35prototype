@@ -63,6 +63,23 @@ public partial class GameManager
             if (_hoverMarker != null) _hoverMarker.Hide();
         }
 
+        // The readied actions waiting for this action (combat basics step 16, PHB p.160) fire just before it.
+        if (FireReadiedBeforeAction(ctx, o))
+        {
+            if (o.CombatEnded)
+                yield break;
+            // A PC that can take no action more ends its turn; one that only lost this action chooses again (CORE-012).
+            if (o.ActorDown)
+                EndActivePCTurn();
+            else
+            {
+                if (!o.RefusalLogged)
+                    ShowActionRefusal(actor, ctx, o.Refusal);
+                ShowActionChoices();
+            }
+            yield break;
+        }
+
         ctx.Decider = ActionDeciders.For(actor, ActorSource.Ui);
         ActionCosts.Snapshot before = ActionCosts.Take(actor);
         yield return ctx.Definition.Executor.Execute(ctx, o);
@@ -137,6 +154,14 @@ public partial class GameManager
                 Debug.Log($"[ActionRunner] {DescribeAction(ctx)} refused: {refusal.Reason} ({refusal.Bar})");
                 yield break;
             }
+        }
+
+        // The readied actions waiting for this action (combat basics step 16, PHB p.160: a cast's T2) fire just before it,
+        // here and never inside the cast core's synchronous run.
+        if (FireReadiedBeforeAction(ctx, o))
+        {
+            Debug.Log($"[ActionRunner] {DescribeAction(ctx)} stopped by a readied action");
+            yield break;
         }
 
         ctx.Decider = ActionDeciders.For(ctx.Actor, ActorSource.AI);

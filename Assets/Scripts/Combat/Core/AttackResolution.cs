@@ -30,7 +30,9 @@ public enum AttackOrigin
     /// <summary>J: the attack or pounce at the end of a charge, PC and NPC (GameManager.ExecuteCharge, NPCExecuteCharge).</summary>
     Charge,
     /// <summary>A maneuver that is an attack (trip, disarm, sunder, grapple, coup de grace), PC and NPC (GameManager.ExecuteManeuver, batch 12 step 19): the hook runs with no attack results, for the summon cleanup and the combat-end check.</summary>
-    Maneuver
+    Maneuver,
+    /// <summary>A readied attack, PC and NPC alike (combat basics step 16; GameManager.FireReadiedAction, AttackSequenceKind.Readied).</summary>
+    Readied
 }
 
 /// <summary>

@@ -916,6 +916,7 @@ public class ItemBuilder
         _item.CanAttackAdjacent = src.CanAttackAdjacent;
         _item.IsReachWeapon = src.IsReachWeapon;
         _item.CanMakeTripAttacks = src.CanMakeTripAttacks;
+        _item.CanBeSetAgainstCharge = src.CanBeSetAgainstCharge;
         _item.DamageType = src.DamageType;
         _item.DmgModType = src.DmgModType;
         _item.CritThreatMin = src.CritThreatMin;

@@ -30,7 +30,7 @@ Entries per section:
 |---|---|---|---|---|---|---|
 | [Build, repo and tooling](issues/REPO.md) | REPO | 0 | 4 | 8 | 12 | REPO-019 |
 | [Runtime loop and core](issues/CORE.md) | CORE | 0 | 17 | 14 | 31 | CORE-041 |
-| [Combat](issues/CMB.md) | CMB | 0 | 81 | 99 | 180 | CMB-321 |
+| [Combat](issues/CMB.md) | CMB | 0 | 80 | 100 | 180 | CMB-322 |
 | [Grid and movement](issues/GRID.md) | GRID | 0 | 11 | 14 | 25 | GRID-038 |
 | [Spells and metamagic](issues/SPL.md) | SPL | 0 | 121 | 147 | 268 | SPL-367 |
 | [Characters, feats and classes](issues/CHR.md) | CHR | 1 | 80 | 61 | 142 | CHR-194 |
@@ -40,7 +40,7 @@ Entries per section:
 | [AI](issues/AI.md) | AI | 0 | 7 | 55 | 62 | AI-111 |
 | [UI](issues/UI.md) | UI | 0 | 12 | 48 | 60 | UI-063 |
 | [Tests](issues/TST.md) | TST | 0 | 8 | 31 | 39 | TST-058 |
-| **All** | | 1 | 760 | 761 | 1522 | |
+| **All** | | 1 | 759 | 762 | 1522 | |
 
 ## Top issues
 

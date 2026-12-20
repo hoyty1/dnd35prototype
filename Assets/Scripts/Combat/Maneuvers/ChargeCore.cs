@@ -366,6 +366,11 @@ public partial class GameManager
         }
         o.Started = true;
         o.Partial = req.Partial;
+        // The charge is under way until its attack is resolved (combat basics step 16): a weapon set against a charge deals
+        // double damage to it (PHB p.116-121, CMB-273; ReadyRules.IsSetAgainstChargeHit). Cleared at every exit below.
+        charger.ChargeInProgress = true;
+        try
+        {
         // A landed flier's charge is a fly move: it takes off (batch 16 step 7, DMG p.20). The charge keeps the charger's
         // height (a diving charge is not built; GRID-034).
         AerialMovementRules.TakeOff(charger);
@@ -470,6 +475,23 @@ public partial class GameManager
 
         InvalidatePreviewThreats();
 
+        // The charge's last square (combat basics step 16): the readied actions watching it (T1, T4) fire there, a spear set
+        // against the charge among them (CMB-273), before the charge's attack.
+        var readyEnd = new MovementAoOStepOutcome();
+        yield return StartCoroutine(ResolveReadiedAtMoveEnd(charger, readyEnd, req.AoODelay));
+        if (readyEnd.StopMovement || CombatEndRules.IsOutOfFight(charger))
+        {
+            o.InterruptedByAoO = true;
+            o.InterruptReason = readyEnd.Reason ?? "struck by a readied action";
+            o.ChargerDropped = ReadyRules.TriggerActorStopped(charger); // dropped, or unable to act (paralyzed)
+            CombatUI?.ShowCombatLog(CombatLogHelper.CriticalFailure("⛔", $"{charger.Stats.CharacterName}'s charge is interrupted ({o.InterruptReason})."));
+            UpdateAllStatsUI();
+            if (CurrentPhase != TurnPhase.CombatOver)
+                CheckCombatVictory(req.CombatEndContext, target);
+            o.CombatEnded = CurrentPhase == TurnPhase.CombatOver;
+            yield break;
+        }
+
         IEnumerator end = ResolveChargeEnd(req, o, chargeStart, path);
         while (end.MoveNext())
             yield return end.Current;
@@ -495,6 +517,11 @@ public partial class GameManager
         // Victory or defeat for either side when the charge (or an AoO on the way) dropped the last creature of a side (CORE-011).
         CheckCombatVictory(req.CombatEndContext, target);
         o.CombatEnded = CurrentPhase == TurnPhase.CombatOver;
+        }
+        finally
+        {
+            charger.ChargeInProgress = false;
+        }
     }
 
     /// <summary>

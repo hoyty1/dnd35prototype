@@ -361,6 +361,44 @@ namespace Tests.Scenarios
             yield return S("cb-delay-flier-stalls-ui", () => DelayFlierStalls(ui: true));
             yield return S("cb-delay-frightened-while-waiting", () => DelayFrightenedWhileWaiting(ui: false));
             yield return S("cb-delay-frightened-while-waiting-ui", () => DelayFrightenedWhileWaiting(ui: true));
+            yield return S("cb-ready-attack-on-approach", () => ReadyAttackOnApproach(ui: false));
+            yield return S("cb-ready-attack-on-approach-ui", () => ReadyAttackOnApproach(ui: true));
+            yield return S("cb-ready-vs-charge-double", () => ReadyVsChargeDouble(ui: false));
+            yield return S("cb-ready-vs-charge-double-ui", () => ReadyVsChargeDouble(ui: true));
+            yield return S("cb-ready-disrupt-caster", () => ReadyDisruptCaster(ui: false));
+            yield return S("cb-ready-disrupt-caster-ui", () => ReadyDisruptCaster(ui: true));
+            yield return S("cb-readied-counterspell", () => ReadiedCounterspell(ui: false));
+            yield return S("cb-readied-counterspell-ui", () => ReadiedCounterspell(ui: true));
+            yield return S("cb-ready-on-attack", () => ReadyOnAttack(ui: false));
+            yield return S("cb-ready-on-attack-ui", () => ReadyOnAttack(ui: true));
+            yield return S("cb-ready-on-move", () => ReadyOnMove(ui: false));
+            yield return S("cb-ready-on-move-ui", () => ReadyOnMove(ui: true));
+            yield return S("cb-ready-next-round-lost-turn", () => ReadyNextRoundLostTurn(ui: false));
+            yield return S("cb-ready-next-round-lost-turn-ui", () => ReadyNextRoundLostTurn(ui: true));
+            yield return S("cb-ready-lapses", () => ReadyLapses(ui: false));
+            yield return S("cb-ready-lapses-ui", () => ReadyLapses(ui: true));
+            yield return S("cb-ready-kills-mover", () => ReadyKillsMover(ui: false));
+            yield return S("cb-ready-kills-mover-ui", () => ReadyKillsMover(ui: true));
+            yield return S("cb-ready-flier-dives-into-reach", () => ReadyFlierDivesIntoReach(ui: false));
+            yield return S("cb-ready-flier-dives-into-reach-ui", () => ReadyFlierDivesIntoReach(ui: true));
+            yield return S("cb-ready-spell-on-attack", () => ReadySpellOnAttack(ui: false));
+            yield return S("cb-ready-spell-on-attack-ui", () => ReadySpellOnAttack(ui: true));
+            yield return S("cb-ready-daze-on-cast", () => ReadyDazeOnCast(ui: false));
+            yield return S("cb-ready-daze-on-cast-ui", () => ReadyDazeOnCast(ui: true));
+            yield return S("cb-ready-daze-on-attack", () => ReadyDazeOnAttack(ui: false));
+            yield return S("cb-ready-daze-on-attack-ui", () => ReadyDazeOnAttack(ui: true));
+            yield return S("cb-ready-daze-stops-charge", () => ReadyDazeStopsCharge(ui: false));
+            yield return S("cb-ready-daze-stops-charge-ui", () => ReadyDazeStopsCharge(ui: true));
+            yield return S("cb-ready-drops-caster", () => ReadyDropsCaster(ui: false));
+            yield return S("cb-ready-drops-caster-ui", () => ReadyDropsCaster(ui: true));
+            yield return S("cb-ready-drops-attacker", () => ReadyDropsAttacker(ui: false));
+            yield return S("cb-ready-drops-attacker-ui", () => ReadyDropsAttacker(ui: true));
+            yield return S("cb-ready-drops-tripper", () => ReadyDropsTripper(ui: false));
+            yield return S("cb-ready-drops-tripper-ui", () => ReadyDropsTripper(ui: true));
+            yield return S("cb-ready-drops-stepper", () => ReadyDropsStepper(ui: false));
+            yield return S("cb-ready-drops-stepper-ui", () => ReadyDropsStepper(ui: true));
+            yield return S("cb-ready-readier-dies", () => ReadyReadierDies(ui: false));
+            yield return S("cb-ready-readier-dies-ui", () => ReadyReadierDies(ui: true));
         }
 
         private static ScenarioDef S(string name, Func<ScenarioDef> build) => ScenarioCatalog.Safe("CombatBasicsScenarios rules/" + name, build);
@@ -5529,6 +5567,779 @@ namespace Tests.Scenarios
         /// <summary>The ranks <paramref name="s"/> holds in <paramref name="skill"/> (0 when it has no entry).</summary>
         private static int RanksOf(CharacterStats s, string skill)
             => s.Skills != null && s.Skills.TryGetValue(skill, out Skill k) && k != null ? k.Ranks : 0;
+
+        // -- Step 16: Ready (combat basics step 16, CMB-029, CMB-273, SPL-047; PHB p.160) --
+        //
+        // Every scenario has an NPC readier (Scripted: Step.Ready runs the catalog's ready entry) and a hero that sets the
+        // trigger off, Scripted (the AI path: RunAIAction, the AI walker, NPCPerformAttackForAI) or Ui (the PC path: the
+        // PC walker, the spell menu's cast with the UI decider, the Attack button), so each trigger point is checked on
+        // both paths (PC_NPC_PARITY).
+
+        private static ScenarioBuilder Ready16(string id, bool ui, string desc)
+            => Scenario.Define(id, (ui ? "A Ui hero: " : "A Scripted hero: ") + desc)
+                .Tags("rules", "ready", "combat-basics")
+                .Covers("CMB-029", "combat basics step 16", "D1", "Q3", "PHB p.160", "PC_NPC_PARITY");
+
+        private static string ReadyId(string name, bool ui) => "rules/cb-" + name + (ui ? "-ui" : string.Empty);
+
+        /// <summary>Exactly <paramref name="want"/> attacks of <paramref name="by"/> on <paramref name="target"/> that are not attacks of opportunity, in <paramref name="round"/>.</summary>
+        private static Func<TraceView, ExpectResult> ReadiedAttackCount(string by, string target, int round, int want)
+            => v =>
+            {
+                List<TraceEvent> atks = v.Attacks(by, target, aoo: false, round: round);
+                return atks.Count == want ? ExpectResult.Pass(atks.Count + " attack(s)", atks.Select(e => e.Seq).ToArray())
+                    : ExpectResult.Fail(atks.Count + " attack(s), expected " + want, atks.Select(e => e.Seq).ToArray());
+            };
+
+        private static Func<TraceView, ExpectResult> LogLines(string regex, int want)
+            => v =>
+            {
+                int n = v.Log(regex).Count;
+                return n == want ? ExpectResult.Pass(n + " line(s)") : ExpectResult.Fail(n + " line(s) of '" + regex + "', expected " + want);
+            };
+
+        private static string Pos(CharacterController c) => c.GridPosition.x + "," + c.GridPosition.y;
+
+        /// <summary>Gives <paramref name="c"/> <paramref name="ranks"/> ranks in Spellcraft (trained only, PHB p.82; the counterspell's identification needs it).</summary>
+        private static void GiveSpellcraft(CharacterController c, int ranks)
+        {
+            if (c.Stats.Skills.TryGetValue("Spellcraft", out Skill sc) && sc != null)
+                sc.Ranks = ranks;
+            else
+                c.Stats.Skills["Spellcraft"] = new Skill("Spellcraft", AbilityType.INT, true, trainedOnly: true) { Ranks = ranks };
+        }
+
+        private static int UnusedSlotsWith(CharacterController c, string spellId)
+        {
+            SpellcastingComponent sc = c.Spellcasting;
+            return sc == null || sc.SpellSlots == null ? -1
+                : sc.SpellSlots.Count(x => x != null && !x.IsUsed && x.PreparedSpell != null && x.PreparedSpell.SpellId == spellId);
+        }
+
+        private static bool NoteReadied(ScenarioContext ctx, string key, string tag)
+        {
+            Fact(ctx, key + "." + tag, ctx.Get(key).ReadiedAction != null);
+            return true;
+        }
+
+        /// <summary>
+        /// rules/cb-ready-attack-on-approach(-ui) (T1): an orc readies an attack for an enemy entering a square it threatens;
+        /// the hero walks up to it (3 squares) and the readied attack is made as it enters the adjacent square, before the
+        /// hero's own attack; the orc's readied action is spent (PHB p.160).
+        /// </summary>
+        private static ScenarioDef ReadyAttackOnApproach(bool ui)
+        {
+            return Ready16(ReadyId("ready-attack-on-approach", ui), ui, "an orc's readied attack fires as the hero enters a square it threatens (T1; PHB p.160)")
+                .MaxRounds(1)
+                .Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter("Hero", 2)), 14, 10, ui ? Control.Ui : Control.Scripted)
+                .Npc("orc", "orc_warrior", 10, 10, Control.Scripted)
+                .Tweak("hero", Ready)
+                .Tweak("orc", Sturdy)
+                .Initiative("orc", "hero")
+                .Turn("orc", 1,
+                    Step.Ready(ReadyTrigger.EnemyEntersThreatenedSquare, ReadiedActionKind.Attack),
+                    Step.Assert("readied", ctx => NoteReadied(ctx, "orc", "readied")),
+                    Step.EndTurn())
+                .Turn("hero", 1,
+                    Step.Move(11, 10),
+                    Step.Assert("after the move", ctx => { Fact(ctx, "after.pos", Pos(ctx.Get("hero"))); return NoteReadied(ctx, "orc", "after"); }),
+                    Step.Attack("orc"),
+                    Step.EndTurn())
+                .Expect("The fixture holds", Expect.AssertsPass())
+                .Expect("The ready step is done and the action is readied", Expect.All(Expect.StepStatus("orc", 1, "Ready", 0, "done"), FactIs("orc.readied", true)))
+                .Expect("One readied attack on the hero in round 1 (PHB p.160)", ReadiedAttackCount("orc", "hero", 1, 1))
+                .Expect("One trigger line", LogLines("readied action triggers", 1))
+                .Expect("The readied action is spent; the hero reaches the orc", Expect.All(FactIs("orc.after", false), FactIs("after.pos", "11,10")))
+                .Expect("The readied attack comes before the hero's attack", v =>
+                {
+                    TraceEvent readied = v.Attacks("orc", "hero", false, 1).FirstOrDefault();
+                    TraceEvent own = v.Attacks("hero", "orc", false, 1).FirstOrDefault();
+                    return readied != null && own != null && readied.Seq < own.Seq ? ExpectResult.Pass("readied first") : ExpectResult.Fail("order wrong or missing");
+                })
+                .Build();
+        }
+
+        /// <summary>
+        /// rules/cb-ready-vs-charge-double(-ui) (T1, CMB-273): an orc with a longspear (10-ft. reach) readies an attack; the
+        /// hero charges it from 5 squares. As the hero enters the square 10 ft. away the readied attack hits (d20 forced to
+        /// 15) with the weapon set against the charge: double damage, two weapon damage rolls (PHB p.113, p.116-119; the
+        /// multiplier rule, PHB p.134). The orc's attack of opportunity as the hero leaves that square is a single roll.
+        /// </summary>
+        private static ScenarioDef ReadyVsChargeDouble(bool ui)
+        {
+            return Ready16(ReadyId("ready-vs-charge-double", ui), ui, "a longspear readied against the hero's charge deals double damage (CMB-273; PHB p.116-121)")
+                .Covers("CMB-273", "PHB p.116-121", "PHB p.134")
+                .MaxRounds(1)
+                .Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter("Hero", 2)), 16, 10, ui ? Control.Ui : Control.Scripted)
+                .Npc("orc", "orc_warrior", 10, 10, Control.Scripted)
+                .Tweak("hero", Ready)
+                .Tweak("orc", c => { Sturdy(c); WieldLongspear(c); })
+                .Initiative("orc", "hero")
+                .Force(20, 15, null, -1)
+                .Turn("orc", 1,
+                    Step.Assert("the longspear can be set against a charge", ctx =>
+                    {
+                        ItemData w = ctx.Get("orc").GetEquippedMainWeapon();
+                        Fact(ctx, "spear", w != null && w.CanBeSetAgainstCharge && w.IsReachWeapon);
+                        return true;
+                    }),
+                    Step.Ready(ReadyTrigger.EnemyEntersThreatenedSquare, ReadiedActionKind.Attack),
+                    Step.EndTurn())
+                .Turn("hero", 1, Step.Charge("orc"), Step.Assert("after the charge", ctx => { Fact(ctx, "charging.after", ctx.Get("hero").ChargeInProgress); return true; }))
+                .Expect("The fixture holds: the orc holds a longspear that can be set against a charge", Expect.All(Expect.AssertsPass(), FactIs("spear", true)))
+                .Expect("The ready step is done", Expect.StepStatus("orc", 1, "Ready", 0, "done"))
+                .Expect("One readied attack on the charging hero", ReadiedAttackCount("orc", "hero", 1, 1))
+                .Expect("It hits with double damage: two weapon damage rolls (PHB p.116-121, p.134)", v =>
+                {
+                    TraceEvent atk = v.Attacks("orc", "hero", false, 1).FirstOrDefault();
+                    if (atk == null) return ExpectResult.Fail("no readied attack");
+                    return atk.Bool("hit") && atk.Int("dmgRolls") == 2 ? ExpectResult.Pass("hit, 2 rolls", atk.Seq)
+                        : ExpectResult.Fail("hit " + atk.Bool("hit") + ", rolls " + atk.Int("dmgRolls"), atk.Seq);
+                })
+                .Expect("The orc's attack of opportunity on the charge, if any, is a single roll after the readied attack", v =>
+                {
+                    TraceEvent readied = v.Attacks("orc", "hero", false, 1).FirstOrDefault();
+                    List<TraceEvent> aoos = v.Attacks("orc", "hero", true, 1);
+                    bool ok = readied != null && aoos.All(a => a.Seq > readied.Seq && (!a.Bool("hit") || a.Int("dmgRolls") == 1));
+                    return ok ? ExpectResult.Pass(aoos.Count + " AoO(s)") : ExpectResult.Fail("AoO before the readied attack or doubled");
+                })
+                .Expect("The charge marker is cleared once the charge is over", FactIs("charging.after", false))
+                .Build();
+        }
+
+        /// <summary>
+        /// rules/cb-ready-disrupt-caster(-ui) (T2): an orc archer readies a shot for when the hero (a wizard 3, magic missile
+        /// prepared) casts. The hero casts at it from 7 squares; the readied arrow hits first (d20 15) and the wizard fails
+        /// the Concentration check (DC 10 + damage + spell level, forced d20 1; PHB p.70, p.160): magic missile is lost, its
+        /// slot spent, the orc unharmed.
+        /// </summary>
+        private static ScenarioDef ReadyDisruptCaster(bool ui)
+        {
+            return Ready16(ReadyId("ready-disrupt-caster", ui), ui, "an orc's readied arrow disrupts the hero's magic missile (T2; PHB p.70, p.160)")
+                .Covers("PHB p.70")
+                .MaxRounds(1)
+                .Pc("hero", ActorSource.Stats(() => Wizard("Hero", 3)), 5, 10, ui ? Control.Ui : Control.Scripted)
+                .Npc("orc", "orc_warrior", 12, 10, Control.Scripted)
+                .Tweak("hero", c => { Sturdy(c); PrepareOnly(c, 1, SpellNames.MAGIC_MISSILE); })
+                .Tweak("orc", c => { Sturdy(c); Wield(c, ItemID.WeaponLongbow, ItemID.AmmoArrow, 20); })
+                .Initiative("orc", "hero")
+                .Force(20, 1, "Readied damage Concentration", -1)
+                .Force(20, 15, null, -1)
+                .Turn("orc", 1, Step.Ready(ReadyTrigger.CreatureCasts, ReadiedActionKind.Attack, "hero"), Step.EndTurn())
+                .Turn("hero", 1,
+                    Step.Assert("before", ctx =>
+                    {
+                        Fact(ctx, "orc.hp.before", ctx.Get("orc").Stats.CurrentHP);
+                        Fact(ctx, "mm.before", UnusedSlotsWith(ctx.Get("hero"), SpellNames.MAGIC_MISSILE));
+                        return true;
+                    }),
+                    Step.Cast(SpellNames.MAGIC_MISSILE, "orc"),
+                    Step.Assert("after", ctx =>
+                    {
+                        Fact(ctx, "orc.hp.after", ctx.Get("orc").Stats.CurrentHP);
+                        Fact(ctx, "mm.after", UnusedSlotsWith(ctx.Get("hero"), SpellNames.MAGIC_MISSILE));
+                        return true;
+                    }),
+                    Step.EndTurn())
+                .Expect("The fixture holds", Expect.AssertsPass())
+                .Expect("The ready step is done", Expect.StepStatus("orc", 1, "Ready", 0, "done"))
+                .Expect("One readied shot at the hero, a hit", v =>
+                {
+                    List<TraceEvent> atks = v.Attacks("orc", "hero", false, 1);
+                    return atks.Count == 1 && atks[0].Bool("hit") && atks[0].Bool("ranged") ? ExpectResult.Pass("1 ranged hit", atks[0].Seq)
+                        : ExpectResult.Fail(atks.Count + " attack(s)");
+                })
+                .Expect("The wizard fails the Concentration check for the readied damage (PHB p.70)", LogLines("fails the DC \\d+ concentration check while damaged by a readied action", 1))
+                .Expect("Magic missile is lost: the orc is unharmed and the slot is spent", v =>
+                {
+                    int before = FactInt(v, "orc.hp.before"), after = FactInt(v, "orc.hp.after");
+                    int mmBefore = FactInt(v, "mm.before"), mmAfter = FactInt(v, "mm.after");
+                    string d = "orc hp " + before + " -> " + after + ", slots " + mmBefore + " -> " + mmAfter;
+                    return before == after && mmBefore == 1 && mmAfter == 0 ? ExpectResult.Pass(d) : ExpectResult.Fail(d);
+                })
+                .Build();
+        }
+
+        /// <summary>
+        /// rules/cb-readied-counterspell(-ui) (T2, SPL-047): a mage with magic missile in a slot and 6 ranks in Spellcraft readies a counterspell for
+        /// the hero's casting; the hero casts magic missile at it. The counterspell resolves before the casting (the
+        /// Spellcraft identification forced to 20, DC 16): the mage counters with its own magic missile (PHB p.170). Both
+        /// slots are spent; the mage is unharmed.
+        /// </summary>
+        private static ScenarioDef ReadiedCounterspell(bool ui)
+        {
+            return Ready16(ReadyId("readied-counterspell", ui), ui, "a mage's readied counterspell counters the hero's magic missile (SPL-047; PHB p.170)")
+                .Covers("SPL-047", "PHB p.170")
+                .MaxRounds(1)
+                .Pc("hero", ActorSource.Stats(() => Wizard("Hero", 3)), 5, 10, ui ? Control.Ui : Control.Scripted)
+                .Npc("mage", "neutral_mage_test", 12, 10, Control.Scripted)
+                .Tweak("hero", c => { Sturdy(c); PrepareOnly(c, 1, SpellNames.MAGIC_MISSILE); })
+                .Tweak("mage", c => { Sturdy(c); CastPipelineScenarios.AddWizardSlot(c, 1, SpellNames.MAGIC_MISSILE); GiveSpellcraft(c, 6); })
+                .Initiative("mage", "hero")
+                .Force(20, 20, "Counterspell Spellcraft check", -1)
+                .Turn("mage", 1, Step.Ready(ReadyTrigger.CreatureCasts, ReadiedActionKind.Counterspell, "hero"), Step.EndTurn())
+                .Turn("hero", 1,
+                    Step.Assert("before", ctx =>
+                    {
+                        Fact(ctx, "mage.hp.before", ctx.Get("mage").Stats.CurrentHP);
+                        Fact(ctx, "mm.before", UnusedSlotsWith(ctx.Get("hero"), SpellNames.MAGIC_MISSILE) + "|" + UnusedSlotsWith(ctx.Get("mage"), SpellNames.MAGIC_MISSILE));
+                        return NoteReadied(ctx, "mage", "before");
+                    }),
+                    Step.Cast(SpellNames.MAGIC_MISSILE, "mage"),
+                    Step.Assert("after", ctx =>
+                    {
+                        Fact(ctx, "mage.hp.after", ctx.Get("mage").Stats.CurrentHP);
+                        Fact(ctx, "mm.after", UnusedSlotsWith(ctx.Get("hero"), SpellNames.MAGIC_MISSILE) + "|" + UnusedSlotsWith(ctx.Get("mage"), SpellNames.MAGIC_MISSILE));
+                        return NoteReadied(ctx, "mage", "after");
+                    }),
+                    Step.EndTurn())
+                .Expect("The fixture holds", Expect.AssertsPass())
+                .Expect("The ready step is done and the counterspell readied", Expect.All(Expect.StepStatus("mage", 1, "Ready", 0, "done"), FactIs("mage.before", true)))
+                .Expect("The readied counterspell triggers once and identifies the spell", Expect.All(LogLines("readied counterspell triggers", 1), LogLines("identifies Magic Missile", 1)))
+                .Expect("The spell is countered: the mage is unharmed", v =>
+                    FactInt(v, "mage.hp.before") == FactInt(v, "mage.hp.after") ? ExpectResult.Pass("unharmed") : ExpectResult.Fail("the magic missile landed"))
+                .Expect("Both magic missile slots are spent (PHB p.170)", Expect.All(FactIs("mm.before", "1|1"), FactIs("mm.after", "0|0")))
+                .Expect("The readied action is spent", FactIs("mage.after", false))
+                .Build();
+        }
+
+        /// <summary>
+        /// rules/cb-ready-on-attack(-ui) (T3): an orc readies an attack for when the hero attacks; the hero, adjacent,
+        /// attacks it. The readied attack comes first, then the hero's (PHB p.160).
+        /// </summary>
+        private static ScenarioDef ReadyOnAttack(bool ui)
+        {
+            return Ready16(ReadyId("ready-on-attack", ui), ui, "an orc's readied attack fires just before the hero's attack (T3; PHB p.160)")
+                .MaxRounds(1)
+                .Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter("Hero", 2)), 11, 10, ui ? Control.Ui : Control.Scripted)
+                .Npc("orc", "orc_warrior", 10, 10, Control.Scripted)
+                .Tweak("hero", Ready)
+                .Tweak("orc", Sturdy)
+                .Initiative("orc", "hero")
+                .Turn("orc", 1, Step.Ready(ReadyTrigger.CreatureAttacks, ReadiedActionKind.Attack, "hero"), Step.EndTurn())
+                .Turn("hero", 1, Step.Attack("orc"), Step.EndTurn())
+                .Expect("The ready step is done", Expect.StepStatus("orc", 1, "Ready", 0, "done"))
+                .Expect("One readied attack on the hero", ReadiedAttackCount("orc", "hero", 1, 1))
+                .Expect("The hero's attack is made after it", v =>
+                {
+                    TraceEvent readied = v.Attacks("orc", "hero", false, 1).FirstOrDefault();
+                    TraceEvent own = v.Attacks("hero", "orc", false, 1).FirstOrDefault();
+                    return readied != null && own != null && readied.Seq < own.Seq ? ExpectResult.Pass("readied first") : ExpectResult.Fail("order wrong or missing");
+                })
+                .Expect("One trigger line", LogLines("readied action triggers", 1))
+                .Build();
+        }
+
+        /// <summary>
+        /// rules/cb-ready-on-move(-ui) (T4): an orc readies an attack for when the hero moves; the hero, adjacent, takes a
+        /// 5-foot step away. The readied attack is made before the step, while the hero is in reach; the step then goes on.
+        /// </summary>
+        private static ScenarioDef ReadyOnMove(bool ui)
+        {
+            return Ready16(ReadyId("ready-on-move", ui), ui, "an orc's readied attack fires as the hero starts a 5-foot step (T4; PHB p.160)")
+                .MaxRounds(1)
+                .Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter("Hero", 2)), 11, 10, ui ? Control.Ui : Control.Scripted)
+                .Npc("orc", "orc_warrior", 10, 10, Control.Scripted)
+                .Tweak("hero", Ready)
+                .Tweak("orc", Sturdy)
+                .Initiative("orc", "hero")
+                .Turn("orc", 1, Step.Ready(ReadyTrigger.CreatureMoves, ReadiedActionKind.Attack, "hero"), Step.EndTurn())
+                .Turn("hero", 1,
+                    Step.FiveFootStep(12, 10),
+                    Step.Assert("after the step", ctx => { Fact(ctx, "after.pos", Pos(ctx.Get("hero"))); return true; }),
+                    Step.EndTurn())
+                .Expect("The fixture holds", Expect.AssertsPass())
+                .Expect("The ready step is done", Expect.StepStatus("orc", 1, "Ready", 0, "done"))
+                .Expect("One readied attack on the hero", ReadiedAttackCount("orc", "hero", 1, 1))
+                .Expect("The step is taken after it", FactIs("after.pos", "12,10"))
+                .Build();
+        }
+
+        /// <summary>
+        /// rules/cb-ready-next-round-lost-turn(-ui): initiative hero, orc. In round 1 the hero does nothing and the orc
+        /// readies an attack for the hero's move; in round 2 the hero steps and the readied attack fires on the hero's turn,
+        /// before the orc's own round-2 turn: the orc moves to just before the hero and loses that turn; in round 3 it acts
+        /// first (PHB p.160).
+        /// </summary>
+        private static ScenarioDef ReadyNextRoundLostTurn(bool ui)
+        {
+            return Ready16(ReadyId("ready-next-round-lost-turn", ui), ui, "a readied action that fires next round before the readier's turn costs it that turn (PHB p.160)")
+                .MaxRounds(3)
+                .Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter("Hero", 2)), 11, 10, ui ? Control.Ui : Control.Scripted)
+                .Npc("orc", "orc_warrior", 10, 10, Control.Scripted)
+                .Tweak("hero", Ready)
+                .Tweak("orc", Sturdy)
+                .Initiative("hero", "orc")
+                .Turn("hero", 1, Step.EndTurn())
+                .Turn("orc", 1, Step.Ready(ReadyTrigger.CreatureMoves, ReadiedActionKind.Attack, "hero"), Step.EndTurn())
+                .Turn("hero", 2, Step.FiveFootStep(12, 10), Step.EndTurn())
+                .Turn("hero", 3, Step.EndTurn())
+                .Turn("orc", 3, Step.EndTurn())
+                .Expect("The ready step is done", Expect.StepStatus("orc", 1, "Ready", 0, "done"))
+                .Expect("One readied attack on the hero, in round 2", Expect.All(ReadiedAttackCount("orc", "hero", 2, 1), ReadiedAttackCount("orc", "hero", 1, 0)))
+                .Expect("Turns: hero, orc; round 2 the hero only; round 3 orc, hero (PHB p.160)", TurnsAre("r1:hero r1:orc r2:hero r3:orc r3:hero"))
+                .Build();
+        }
+
+        /// <summary>
+        /// rules/cb-ready-lapses(-ui): initiative orc, hero. The orc readies an attack for the hero's move; the hero does not
+        /// move. At the orc's round-2 turn the readied action lapses, unfired (PHB p.160: until its next turn).
+        /// </summary>
+        private static ScenarioDef ReadyLapses(bool ui)
+        {
+            return Ready16(ReadyId("ready-lapses", ui), ui, "an unfired readied action lapses at the readier's next turn (PHB p.160)")
+                .MaxRounds(2)
+                .Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter("Hero", 2)), 14, 10, ui ? Control.Ui : Control.Scripted)
+                .Npc("orc", "orc_warrior", 10, 10, Control.Scripted)
+                .Tweak("hero", Ready)
+                .Tweak("orc", Sturdy)
+                .Initiative("orc", "hero")
+                .Turn("orc", 1, Step.Ready(ReadyTrigger.CreatureMoves, ReadiedActionKind.Attack, "hero"), Step.EndTurn())
+                .Turn("hero", 1, Step.Assert("still readied", ctx => NoteReadied(ctx, "orc", "r1")), Step.EndTurn())
+                .Turn("orc", 2, Step.Assert("lapsed", ctx => NoteReadied(ctx, "orc", "r2")), Step.EndTurn())
+                .Turn("hero", 2, Step.EndTurn())
+                .Expect("The fixture holds", Expect.AssertsPass())
+                .Expect("Readied through the hero's turn, gone at the orc's next turn", Expect.All(FactIs("orc.r1", true), FactIs("orc.r2", false)))
+                .Expect("One lapse line, no trigger, no attack", Expect.All(LogLines("readied action \\(.*\\) lapses", 1), LogLines("readied action triggers", 0), ReadiedAttackCount("orc", "hero", 1, 0)))
+                .Build();
+        }
+
+        /// <summary>
+        /// rules/cb-ready-kills-mover(-ui) (CORE-012): the orc readies an attack for an enemy entering a square it threatens;
+        /// the hero, the only party member, is at 1 hit point. It walks up; the readied attack (d20 15) drops it as it
+        /// arrives, the fight ends in defeat and the hero's scripted attack never runs.
+        /// </summary>
+        private static ScenarioDef ReadyKillsMover(bool ui)
+        {
+            return Ready16(ReadyId("ready-kills-mover", ui), ui, "a readied attack that drops the moving hero ends the fight inside the trigger (CORE-012)")
+                .Covers("CORE-012")
+                .MaxRounds(1)
+                .Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter("Hero", 2)), 14, 10, ui ? Control.Ui : Control.Scripted)
+                .Npc("orc", "orc_warrior", 10, 10, Control.Scripted)
+                .Tweak("hero", RulesScenarios.StripOffHand)
+                .Tweak("orc", Sturdy)
+                .Initiative("orc", "hero")
+                .Force(20, 15, null, -1)
+                .Turn("orc", 1,
+                    Step.Assert("the hero is at 1 hp", ctx => { ctx.Get("hero").Stats.CurrentHP = 1; return true; }),
+                    Step.Ready(ReadyTrigger.EnemyEntersThreatenedSquare, ReadiedActionKind.Attack),
+                    Step.EndTurn())
+                .Turn("hero", 1, Step.Move(11, 10), Step.Attack("orc"))
+                .Expect("The ready step is done", Expect.StepStatus("orc", 1, "Ready", 0, "done"))
+                .Expect("One readied attack, a hit", v =>
+                {
+                    List<TraceEvent> atks = v.Attacks("orc", "hero", false, 1);
+                    return atks.Count == 1 && atks[0].Bool("hit") ? ExpectResult.Pass("hit", atks[0].Seq) : ExpectResult.Fail(atks.Count + " attack(s)");
+                })
+                .Expect("The fight ends in defeat", Expect.Outcome(Outcome.Defeat))
+                .Expect("The hero makes no attack", v => v.Attacks("hero", null, null, null).Count == 0 ? ExpectResult.Pass("none") : ExpectResult.Fail("the hero attacked"))
+                .Build();
+        }
+
+        /// <summary>
+        /// rules/cb-ready-flier-dives-into-reach(-ui) (T1 in 3D, R11): the hero, a good flier, hovers 15 ft. above the square
+        /// beside an orc, out of its reach; the orc readies an attack for an enemy entering a square it threatens. The hero
+        /// dives in place to the ground, into the orc's reach, and the readied attack is made there.
+        /// </summary>
+        private static ScenarioDef ReadyFlierDivesIntoReach(bool ui)
+        {
+            return Ready16(ReadyId("ready-flier-dives-into-reach", ui), ui, "a flier that dives in place into an orc's reach sets off its readied attack (T1 in 3D; R11)")
+                .Tags("elevation")
+                .Covers("R11", "DC9")
+                .MaxRounds(1)
+                .Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter("Hero", 2)), 11, 10, ui ? Control.Ui : Control.Scripted)
+                .Npc("orc", "orc_warrior", 10, 10, Control.Scripted)
+                .Tweak("hero", c =>
+                {
+                    Ready(c);
+                    c.Stats.FlySpeedFeet = 60;
+                    c.Stats.FlyManeuverability = FlyManeuverability.Good;
+                })
+                .Tweak("orc", Sturdy)
+                .Initiative("orc", "hero")
+                .Turn("orc", 1,
+                    Step.Assert("the hero hovers 15 ft. up, out of reach", ctx =>
+                    {
+                        CharacterController h = ctx.Get("hero");
+                        CharacterController orc = ctx.Get("orc");
+                        h.SetElevation(15, "scenario");
+                        Fact(ctx, "before", h.ElevationFeet + "|" + CombatUtils.CanThreatenTargetFromPosition(orc, orc.GridPosition, h));
+                        return true;
+                    }),
+                    Step.Ready(ReadyTrigger.EnemyEntersThreatenedSquare, ReadiedActionKind.Attack),
+                    Step.EndTurn())
+                .Turn("hero", 1,
+                    Step.Fly(11, 10, 0),
+                    Step.Assert("after the dive", ctx => { Fact(ctx, "after", ctx.Get("hero").ElevationFeet + "|" + Pos(ctx.Get("hero"))); return true; }),
+                    Step.EndTurn())
+                .Expect("The fixture holds: 15 ft. up, not threatened", Expect.All(Expect.AssertsPass(), FactIs("before", "15|False")))
+                .Expect("The ready step is done", Expect.StepStatus("orc", 1, "Ready", 0, "done"))
+                .Expect("The hero dives to the ground in its square", FactIs("after", "0|11,10"))
+                .Expect("One readied attack on the hero as it arrives in reach", ReadiedAttackCount("orc", "hero", 1, 1))
+                .Build();
+        }
+
+        // -- Step 16 review: a readied action that stops the trigger's creature (PHB p.160: it goes on only if it still can;
+        // ReadyRules.TriggerActorStopped) and the drops inside a trigger (CORE-012). A second party member ("ally", after
+        // the hero in the order) keeps the fight going and records the hero's state on its turn, which shows the hero's turn
+        // ended without a stall. --
+
+        /// <summary>Every saving throw of <paramref name="c"/> fails (an untyped -30; a natural 20 is never forced).</summary>
+        private static void SavesFail(CharacterController c)
+            => c.Stats.Bonuses.Set("scenario:save-tweak", BonusTarget.AllSaves, BonusType.Untyped, -30, "scenario save tweak");
+
+        /// <summary>The ally's record of the hero (its turn comes after the hero's): out of the fight, dazed, square.</summary>
+        private static bool NoteHeroAfter(ScenarioContext ctx)
+        {
+            CharacterController h = ctx.Get("hero");
+            Fact(ctx, "hero.down", CombatEndRules.IsOutOfFight(h));
+            Fact(ctx, "hero.dazed", h.HasCondition(CombatConditionType.Dazed));
+            Fact(ctx, "hero.pos", Pos(h));
+            return true;
+        }
+
+        private static ScenarioBuilder ReadyStop16(string name, bool ui, string desc)
+            => Ready16(ReadyId(name, ui), ui, desc).Covers("CORE-012", "PHB p.160");
+
+        /// <summary>
+        /// rules/cb-ready-daze-on-cast(-ui) (T2): a mage readies Daze for when the hero (a wizard 3) casts; the hero casts magic
+        /// missile at it. Daze (the hero's Will save fails) leaves the hero dazed, so the casting is not made: the slot is
+        /// kept, the mage is unharmed and the hero's turn ends (PHB p.160, p.217).
+        /// </summary>
+        private static ScenarioDef ReadyDazeOnCast(bool ui)
+        {
+            return ReadyStop16("ready-daze-on-cast", ui, "a mage's readied Daze leaves the casting hero dazed: no casting, slot kept (T2; PHB p.160, p.217)")
+                .Covers("PHB p.217")
+                .MaxRounds(1)
+                .Pc("hero", ActorSource.Stats(() => Wizard("Hero", 3)), 5, 10, ui ? Control.Ui : Control.Scripted)
+                .Pc("ally", ActorSource.Stats(() => RulesScenarios.Fighter("Ally", 2)), 3, 3, Control.Scripted)
+                .Npc("mage", "neutral_mage_test", 10, 10, Control.Scripted)
+                .Tweak("hero", c => { Sturdy(c); PrepareOnly(c, 1, SpellNames.MAGIC_MISSILE); SavesFail(c); })
+                .Tweak("mage", Sturdy)
+                .Initiative("mage", "hero", "ally")
+                .Force(20, 2, null, -1)
+                .Turn("mage", 1,
+                    Step.Ready(ReadyTrigger.CreatureCasts, ReadiedActionKind.CastSpell, "hero", SpellNames.DAZE),
+                    Step.Assert("before", ctx =>
+                    {
+                        Fact(ctx, "mage.hp.before", ctx.Get("mage").Stats.CurrentHP);
+                        Fact(ctx, "mm.before", UnusedSlotsWith(ctx.Get("hero"), SpellNames.MAGIC_MISSILE));
+                        return true;
+                    }),
+                    Step.EndTurn())
+                .Turn("hero", 1, Step.Cast(SpellNames.MAGIC_MISSILE, "mage"))
+                .Turn("ally", 1,
+                    Step.Assert("after", ctx =>
+                    {
+                        Fact(ctx, "mage.hp.after", ctx.Get("mage").Stats.CurrentHP);
+                        Fact(ctx, "mm.after", UnusedSlotsWith(ctx.Get("hero"), SpellNames.MAGIC_MISSILE));
+                        return NoteHeroAfter(ctx);
+                    }),
+                    Step.Pass())
+                .Expect("The fixture holds", Expect.AssertsPass())
+                .Expect("The ready step is done", Expect.StepStatus("mage", 1, "Ready", 0, "done"))
+                .Expect("One trigger line", LogLines("readied action triggers", 1))
+                .Expect("The hero is dazed (PHB p.217)", FactIs("hero.dazed", true))
+                .Expect("Its casting is not made: the mage is unharmed and the slot kept", v =>
+                {
+                    string d = "mage hp " + FactOf(v, "mage.hp.before") + " -> " + FactOf(v, "mage.hp.after") + ", slots " + FactOf(v, "mm.before") + " -> " + FactOf(v, "mm.after");
+                    return FactOf(v, "mage.hp.before") == FactOf(v, "mage.hp.after") && FactOf(v, "mm.before") == "1" && FactOf(v, "mm.after") == "1"
+                        ? ExpectResult.Pass(d) : ExpectResult.Fail(d);
+                })
+                .Expect("The hero's turn ends; the ally's comes", TurnsAre("r1:mage r1:hero r1:ally"))
+                .Build();
+        }
+
+        /// <summary>
+        /// rules/cb-ready-daze-on-attack(-ui) (T3): a mage readies Daze for when the hero attacks; the hero attacks an idle
+        /// orc beside it. Dazed (its Will save fails), the hero makes no attack and its turn ends (PHB p.160, p.217).
+        /// </summary>
+        private static ScenarioDef ReadyDazeOnAttack(bool ui)
+        {
+            return ReadyStop16("ready-daze-on-attack", ui, "a mage's readied Daze leaves the attacking hero dazed: no attack (T3; PHB p.160, p.217)")
+                .Covers("PHB p.217")
+                .MaxRounds(1)
+                .Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter("Hero", 2)), 11, 10, ui ? Control.Ui : Control.Scripted)
+                .Pc("ally", ActorSource.Stats(() => RulesScenarios.Fighter("Ally", 2)), 3, 3, Control.Scripted)
+                .Npc("mage", "neutral_mage_test", 14, 12, Control.Scripted)
+                .Npc("orc", "orc_warrior", 10, 10, Control.Idle)
+                .Tweak("hero", c => { Ready(c); SavesFail(c); })
+                .Tweak("mage", Sturdy)
+                .Tweak("orc", Sturdy)
+                .Initiative("mage", "hero", "ally", "orc")
+                .Force(20, 2, null, -1)
+                .Turn("mage", 1, Step.Ready(ReadyTrigger.CreatureAttacks, ReadiedActionKind.CastSpell, "hero", SpellNames.DAZE), Step.EndTurn())
+                .Turn("hero", 1, Step.Attack("orc"))
+                .Turn("ally", 1, Step.Assert("after", NoteHeroAfter), Step.Pass())
+                .Expect("The fixture holds", Expect.AssertsPass())
+                .Expect("The ready step is done", Expect.StepStatus("mage", 1, "Ready", 0, "done"))
+                .Expect("One trigger line", LogLines("readied action triggers", 1))
+                .Expect("The hero is dazed and makes no attack (PHB p.160)", Expect.All(FactIs("hero.dazed", true), ReadiedAttackCount("hero", "orc", 1, 0)))
+                .Expect("The hero's turn ends; the ally's comes", TurnsAre("r1:mage r1:hero r1:ally r1:orc"))
+                .Build();
+        }
+
+        /// <summary>
+        /// rules/cb-ready-daze-stops-charge(-ui) (T1 at the move's end): a mage with a quarterstaff readies Daze for an enemy
+        /// entering a square it threatens; the hero charges it from 6 squares. In the charge's last square Daze (cast
+        /// defensively beside the hero, the forced d20 making the Concentration check) leaves the hero dazed, so the charge is
+        /// interrupted and makes no attack (PHB p.154, p.160).
+        /// </summary>
+        private static ScenarioDef ReadyDazeStopsCharge(bool ui)
+        {
+            return ReadyStop16("ready-daze-stops-charge", ui, "a readied Daze at the charge's last square stops the charge: no attack (T1; PHB p.154, p.160)")
+                .Covers("PHB p.154", "PHB p.217")
+                .MaxRounds(1)
+                .Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter("Hero", 2)), 16, 10, ui ? Control.Ui : Control.Scripted)
+                .Pc("ally", ActorSource.Stats(() => RulesScenarios.Fighter("Ally", 2)), 3, 3, Control.Scripted)
+                .Npc("mage", "neutral_mage_test", 10, 10, Control.Scripted)
+                .Tweak("hero", c => { Ready(c); SavesFail(c); })
+                .Tweak("mage", c => { Sturdy(c); WieldMelee(c, ItemID.WeaponQuarterstaff); })
+                .Initiative("mage", "hero", "ally")
+                // Every d20 is 15: the mage's defensive casting beside the hero succeeds (15 + 4 against DC 15, PHB p.70,
+                // p.140), the hero's Will save fails (SavesFail), and a charge attack, if one were made, would hit.
+                .Force(20, 15, null, -1)
+                .Turn("mage", 1,
+                    Step.Ready(ReadyTrigger.EnemyEntersThreatenedSquare, ReadiedActionKind.CastSpell, null, SpellNames.DAZE),
+                    Step.Assert("before", ctx => { Fact(ctx, "mage.hp.before", ctx.Get("mage").Stats.CurrentHP); return true; }),
+                    Step.EndTurn())
+                .Turn("hero", 1, Step.Charge("mage"))
+                .Turn("ally", 1, Step.Assert("after", ctx => { Fact(ctx, "mage.hp.after", ctx.Get("mage").Stats.CurrentHP); return NoteHeroAfter(ctx); }), Step.Pass())
+                .Expect("The fixture holds", Expect.AssertsPass())
+                .Expect("The ready step is done", Expect.StepStatus("mage", 1, "Ready", 0, "done"))
+                .Expect("One trigger line", LogLines("readied action triggers", 1))
+                .Expect("The hero is dazed beside the mage", Expect.All(FactIs("hero.dazed", true),
+                    v => { string p = FactOf(v, "hero.pos"); return p != null && p.StartsWith("11,") ? ExpectResult.Pass(p) : ExpectResult.Fail("at " + p); }))
+                .Expect("The charge is interrupted and makes no attack", Expect.All(LogLines("charge is interrupted", 1), ReadiedAttackCount("hero", "mage", 1, 0)))
+                .Expect("The mage is unharmed", v => FactOf(v, "mage.hp.before") == FactOf(v, "mage.hp.after") ? ExpectResult.Pass("unharmed") : ExpectResult.Fail("hit"))
+                .Expect("The hero's turn ends; the ally's comes", TurnsAre("r1:mage r1:hero r1:ally"))
+                .Build();
+        }
+
+        /// <summary>
+        /// rules/cb-ready-drops-caster(-ui) (T2, CORE-012): an orc archer readies a shot for when the hero (a wizard 3 at 1 hit
+        /// point) casts; the hero casts magic missile. The arrow (d20 15, d8 8) drops the hero before the casting: no missile,
+        /// the slot kept, the hero's turn ends and the ally's comes (the fight goes on).
+        /// </summary>
+        private static ScenarioDef ReadyDropsCaster(bool ui)
+        {
+            return ReadyStop16("ready-drops-caster", ui, "a readied arrow drops the casting hero: no casting, slot kept, the fight goes on (T2; CORE-012)")
+                .MaxRounds(1)
+                .Pc("hero", ActorSource.Stats(() => Wizard("Hero", 3)), 5, 10, ui ? Control.Ui : Control.Scripted)
+                .Pc("ally", ActorSource.Stats(() => RulesScenarios.Fighter("Ally", 2)), 3, 3, Control.Scripted)
+                .Npc("orc", "orc_warrior", 12, 10, Control.Scripted)
+                .Tweak("hero", c => PrepareOnly(c, 1, SpellNames.MAGIC_MISSILE))
+                .Tweak("orc", c => { Sturdy(c); Wield(c, ItemID.WeaponLongbow, ItemID.AmmoArrow, 20); })
+                .Initiative("orc", "hero", "ally")
+                .Force(20, 15, null, -1)
+                .Force(8, 8, null, -1)
+                .Turn("orc", 1,
+                    Step.Assert("the hero is at 1 hp", ctx =>
+                    {
+                        ctx.Get("hero").Stats.CurrentHP = 1;
+                        Fact(ctx, "orc.hp.before", ctx.Get("orc").Stats.CurrentHP);
+                        Fact(ctx, "mm.before", UnusedSlotsWith(ctx.Get("hero"), SpellNames.MAGIC_MISSILE));
+                        return true;
+                    }),
+                    Step.Ready(ReadyTrigger.CreatureCasts, ReadiedActionKind.Attack, "hero"),
+                    Step.EndTurn())
+                .Turn("hero", 1, Step.Cast(SpellNames.MAGIC_MISSILE, "orc"))
+                .Turn("ally", 1,
+                    Step.Assert("after", ctx =>
+                    {
+                        Fact(ctx, "orc.hp.after", ctx.Get("orc").Stats.CurrentHP);
+                        Fact(ctx, "mm.after", UnusedSlotsWith(ctx.Get("hero"), SpellNames.MAGIC_MISSILE));
+                        return NoteHeroAfter(ctx);
+                    }),
+                    Step.Pass())
+                .Expect("The fixture holds", Expect.AssertsPass())
+                .Expect("The ready step is done", Expect.StepStatus("orc", 1, "Ready", 0, "done"))
+                .Expect("One readied shot at the hero", ReadiedAttackCount("orc", "hero", 1, 1))
+                .Expect("The hero is down", FactIs("hero.down", true))
+                .Expect("No missile: the orc is unharmed and the slot kept", v =>
+                {
+                    string d = "orc hp " + FactOf(v, "orc.hp.before") + " -> " + FactOf(v, "orc.hp.after") + ", slots " + FactOf(v, "mm.before") + " -> " + FactOf(v, "mm.after");
+                    return FactOf(v, "orc.hp.before") == FactOf(v, "orc.hp.after") && FactOf(v, "mm.before") == "1" && FactOf(v, "mm.after") == "1"
+                        ? ExpectResult.Pass(d) : ExpectResult.Fail(d);
+                })
+                .Expect("The hero's turn ends; the ally's comes; the fight goes on", Expect.All(TurnsAre("r1:orc r1:hero r1:ally"), Expect.Outcome(Outcome.Stalemate)))
+                .Build();
+        }
+
+        /// <summary>
+        /// rules/cb-ready-drops-attacker(-ui) (T3, CORE-012): an orc readies an attack for when the hero (1 hit point) attacks;
+        /// the hero attacks it. The readied attack (d20 15) drops the hero first: no attack by the hero, its turn ends and the
+        /// ally's comes.
+        /// </summary>
+        private static ScenarioDef ReadyDropsAttacker(bool ui)
+        {
+            return ReadyStop16("ready-drops-attacker", ui, "a readied attack drops the attacking hero: no attack, the fight goes on (T3; CORE-012)")
+                .MaxRounds(1)
+                .Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter("Hero", 2)), 11, 10, ui ? Control.Ui : Control.Scripted)
+                .Pc("ally", ActorSource.Stats(() => RulesScenarios.Fighter("Ally", 2)), 3, 3, Control.Scripted)
+                .Npc("orc", "orc_warrior", 10, 10, Control.Scripted)
+                .Tweak("hero", RulesScenarios.StripOffHand)
+                .Tweak("orc", Sturdy)
+                .Initiative("orc", "hero", "ally")
+                .Force(20, 15, null, -1)
+                .Turn("orc", 1,
+                    Step.Assert("the hero is at 1 hp", ctx => { ctx.Get("hero").Stats.CurrentHP = 1; return true; }),
+                    Step.Ready(ReadyTrigger.CreatureAttacks, ReadiedActionKind.Attack, "hero"),
+                    Step.EndTurn())
+                .Turn("hero", 1, Step.Attack("orc"))
+                .Turn("ally", 1, Step.Assert("after", NoteHeroAfter), Step.Pass())
+                .Expect("The fixture holds", Expect.AssertsPass())
+                .Expect("One readied attack on the hero; the hero is down and makes no attack", Expect.All(
+                    ReadiedAttackCount("orc", "hero", 1, 1), FactIs("hero.down", true), ReadiedAttackCount("hero", "orc", 1, 0)))
+                .Expect("The hero's turn ends; the ally's comes; the fight goes on", Expect.All(TurnsAre("r1:orc r1:hero r1:ally"), Expect.Outcome(Outcome.Stalemate)))
+                .Build();
+        }
+
+        /// <summary>
+        /// rules/cb-ready-drops-tripper(-ui) (T3 on a maneuver, CORE-012): as cb-ready-drops-attacker, but the hero tries to
+        /// trip the orc. The readied attack drops it before the trip: no trip, its turn ends and the ally's comes.
+        /// </summary>
+        private static ScenarioDef ReadyDropsTripper(bool ui)
+        {
+            return ReadyStop16("ready-drops-tripper", ui, "a readied attack drops the hero before its trip: no trip, the fight goes on (T3; CORE-012)")
+                .Covers("PHB p.158")
+                .MaxRounds(1)
+                .Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter("Hero", 2)), 11, 10, ui ? Control.Ui : Control.Scripted)
+                .Pc("ally", ActorSource.Stats(() => RulesScenarios.Fighter("Ally", 2)), 3, 3, Control.Scripted)
+                .Npc("orc", "orc_warrior", 10, 10, Control.Scripted)
+                .Tweak("hero", RulesScenarios.StripOffHand)
+                .Tweak("orc", Sturdy)
+                .Initiative("orc", "hero", "ally")
+                .Force(20, 15, null, -1)
+                .Turn("orc", 1,
+                    Step.Assert("the hero is at 1 hp", ctx => { ctx.Get("hero").Stats.CurrentHP = 1; return true; }),
+                    Step.Ready(ReadyTrigger.CreatureAttacks, ReadiedActionKind.Attack, "hero"),
+                    Step.EndTurn())
+                .Turn("hero", 1, Step.Maneuver(SpecialAttackType.Trip, "orc"))
+                .Turn("ally", 1, Step.Assert("after", NoteHeroAfter), Step.Pass())
+                .Expect("The fixture holds", Expect.AssertsPass())
+                .Expect("One readied attack on the hero; the hero is down", Expect.All(ReadiedAttackCount("orc", "hero", 1, 1), FactIs("hero.down", true)))
+                .Expect("No trip is made", v => v.Maneuvers("hero", SpecialAttackType.Trip).Count == 0 ? ExpectResult.Pass("none") : ExpectResult.Fail("the hero tripped"))
+                .Expect("The hero's turn ends; the ally's comes; the fight goes on", Expect.All(TurnsAre("r1:orc r1:hero r1:ally"), Expect.Outcome(Outcome.Stalemate)))
+                .Build();
+        }
+
+        /// <summary>
+        /// rules/cb-ready-drops-stepper(-ui) (T4 on a 5-foot step, CORE-012): an orc readies an attack for when the hero (1 hit
+        /// point) moves; the hero takes a 5-foot step away. The readied attack drops it first: the step is not taken, its
+        /// turn ends and the ally's comes.
+        /// </summary>
+        private static ScenarioDef ReadyDropsStepper(bool ui)
+        {
+            return ReadyStop16("ready-drops-stepper", ui, "a readied attack drops the hero as it starts a 5-foot step: no step, the fight goes on (T4; CORE-012)")
+                .MaxRounds(1)
+                .Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter("Hero", 2)), 11, 10, ui ? Control.Ui : Control.Scripted)
+                .Pc("ally", ActorSource.Stats(() => RulesScenarios.Fighter("Ally", 2)), 3, 3, Control.Scripted)
+                .Npc("orc", "orc_warrior", 10, 10, Control.Scripted)
+                .Tweak("hero", RulesScenarios.StripOffHand)
+                .Tweak("orc", Sturdy)
+                .Initiative("orc", "hero", "ally")
+                .Force(20, 15, null, -1)
+                .Turn("orc", 1,
+                    Step.Assert("the hero is at 1 hp", ctx => { ctx.Get("hero").Stats.CurrentHP = 1; return true; }),
+                    Step.Ready(ReadyTrigger.CreatureMoves, ReadiedActionKind.Attack, "hero"),
+                    Step.EndTurn())
+                .Turn("hero", 1, Step.FiveFootStep(12, 10))
+                .Turn("ally", 1, Step.Assert("after", NoteHeroAfter), Step.Pass())
+                .Expect("The fixture holds", Expect.AssertsPass())
+                .Expect("One readied attack on the hero; the hero is down where it stood", Expect.All(
+                    ReadiedAttackCount("orc", "hero", 1, 1), FactIs("hero.down", true), FactIs("hero.pos", "11,10")))
+                .Expect("The hero's turn ends; the ally's comes; the fight goes on", Expect.All(TurnsAre("r1:orc r1:hero r1:ally"), Expect.Outcome(Outcome.Stalemate)))
+                .Build();
+        }
+
+        /// <summary>
+        /// rules/cb-ready-readier-dies(-ui) (CORE-012): an orc archer (1 hit point) beside the hero readies a shot for when the
+        /// hero attacks. The hero attacks it: the readied shot provokes the hero's attack of opportunity (PHB p.141), which
+        /// kills the archer (d20 15, d8 8) before it shoots; the hero's own attack is then not made (its target is dead) and
+        /// the fight goes on against a second orc.
+        /// </summary>
+        private static ScenarioDef ReadyReadierDies(bool ui)
+        {
+            return ReadyStop16("ready-readier-dies", ui, "a readier killed by the attack of opportunity its readied shot provokes: no shot, the fight goes on (CORE-012; PHB p.141)")
+                .Covers("PHB p.141")
+                .MaxRounds(1)
+                .Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter("Hero", 2)), 11, 10, ui ? Control.Ui : Control.Scripted)
+                .Npc("archer", "orc_warrior", 10, 10, Control.Scripted)
+                .Npc("orc", "orc_warrior", 18, 18, Control.Idle)
+                .Tweak("hero", Ready)
+                .Tweak("archer", c => Wield(c, ItemID.WeaponLongbow, ItemID.AmmoArrow, 20))
+                .Tweak("orc", Sturdy)
+                .Initiative("archer", "hero", "orc")
+                .Force(20, 15, null, -1)
+                .Force(8, 8, null, -1)
+                .Turn("archer", 1,
+                    Step.Assert("the archer is at 1 hp", ctx => { ctx.Get("archer").Stats.CurrentHP = 1; return true; }),
+                    Step.Ready(ReadyTrigger.CreatureAttacks, ReadiedActionKind.Attack, "hero"),
+                    Step.EndTurn())
+                .Turn("hero", 1,
+                    Step.Attack("archer"),
+                    Step.Assert("after", ctx => { Fact(ctx, "archer.dead", ctx.Get("archer").Stats.IsDead); return true; }),
+                    Step.EndTurn())
+                .Expect("The fixture holds", Expect.AssertsPass())
+                .Expect("The ready step is done", Expect.StepStatus("archer", 1, "Ready", 0, "done"))
+                .Expect("The hero's attack of opportunity on the shooting archer kills it (PHB p.141)", Expect.All(
+                    v => v.AoOs("hero", "archer").Count == 1 ? ExpectResult.Pass("1 AoO") : ExpectResult.Fail(v.AoOs("hero", "archer").Count + " AoOs"),
+                    FactIs("archer.dead", true)))
+                .Expect("The archer's readied shot is not made; the hero makes no attack of its own", Expect.All(
+                    ReadiedAttackCount("archer", "hero", 1, 0), ReadiedAttackCount("hero", "archer", 1, 0)))
+                .Expect("The fight goes on", Expect.Outcome(Outcome.Stalemate))
+                .Build();
+        }
+
+        /// <summary>
+        /// rules/cb-ready-spell-on-attack(-ui) (T3, a readied spell): a mage readies magic missile for when the hero attacks;
+        /// the hero attacks an idle orc. The missiles (automatic hits, two of 1d4+1 at caster level 3) land on the hero before its attack; the mage's
+        /// slot is spent (PHB p.160: the readied action is a standard action; the spell resolves at once).
+        /// </summary>
+        private static ScenarioDef ReadySpellOnAttack(bool ui)
+        {
+            return Ready16(ReadyId("ready-spell-on-attack", ui), ui, "a mage's readied magic missile lands on the hero just before its attack (T3; PHB p.160)")
+                .MaxRounds(1)
+                .Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter("Hero", 2)), 11, 10, ui ? Control.Ui : Control.Scripted)
+                .Npc("mage", "neutral_mage_test", 14, 12, Control.Scripted)
+                .Npc("orc", "orc_warrior", 10, 10, Control.Idle)
+                .Tweak("hero", Ready)
+                .Tweak("mage", c => { Sturdy(c); CastPipelineScenarios.AddWizardSlot(c, 1, SpellNames.MAGIC_MISSILE); })
+                .Tweak("orc", Sturdy)
+                .Initiative("mage", "hero", "orc")
+                .Turn("mage", 1,
+                    Step.Ready(ReadyTrigger.CreatureAttacks, ReadiedActionKind.CastSpell, "hero", SpellNames.MAGIC_MISSILE),
+                    Step.Assert("readied", ctx => { Fact(ctx, "mm.before", UnusedSlotsWith(ctx.Get("mage"), SpellNames.MAGIC_MISSILE)); return true; }),
+                    Step.EndTurn())
+                .Turn("hero", 1,
+                    Step.Assert("before", ctx => { Fact(ctx, "hero.hp.before", ctx.Get("hero").Stats.CurrentHP); return true; }),
+                    Step.Attack("orc"),
+                    Step.Assert("after", ctx =>
+                    {
+                        Fact(ctx, "hero.hp.after", ctx.Get("hero").Stats.CurrentHP);
+                        Fact(ctx, "mm.after", UnusedSlotsWith(ctx.Get("mage"), SpellNames.MAGIC_MISSILE));
+                        return NoteReadied(ctx, "mage", "after");
+                    }),
+                    Step.EndTurn())
+                .Expect("The fixture holds", Expect.AssertsPass())
+                .Expect("The ready step is done", Expect.StepStatus("mage", 1, "Ready", 0, "done"))
+                .Expect("One trigger line, before the hero's attack", v =>
+                {
+                    TraceEvent line = v.Log("readied action triggers").FirstOrDefault();
+                    TraceEvent own = v.Attacks("hero", "orc", false, 1).FirstOrDefault();
+                    return v.Log("readied action triggers").Count == 1 && line != null && own != null && line.Seq < own.Seq
+                        ? ExpectResult.Pass("trigger first") : ExpectResult.Fail("missing or after the attack");
+                })
+                .Expect("The two missiles (caster level 3) hit the hero (4-10 damage) and spend the mage's slot", v =>
+                {
+                    int lost = FactInt(v, "hero.hp.before") - FactInt(v, "hero.hp.after");
+                    string d = "lost " + lost + ", slots " + FactOf(v, "mm.before") + " -> " + FactOf(v, "mm.after");
+                    return lost >= 4 && lost <= 10 && FactOf(v, "mm.before") == "1" && FactOf(v, "mm.after") == "0" ? ExpectResult.Pass(d) : ExpectResult.Fail(d);
+                })
+                .Expect("The readied action is spent", FactIs("mage.after", false))
+                .Build();
+        }
     }
 }
 #endif

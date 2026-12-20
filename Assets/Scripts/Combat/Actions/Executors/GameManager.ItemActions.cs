@@ -423,6 +423,24 @@ public partial class GameManager
             ? BuildAiAreaRequest(actor, spell, aim, metamagic ?? new MetamagicData(), source)
             : SpellCastRequest.ForAIPrebuilt(actor, target, spell, metamagic, source);
 
+        // The readied actions waiting for this casting (T2; combat basics step 16, PHB p.160) fire just before it, here, not
+        // inside the synchronous run. One that drops the user, leaves it unable to act or cast (ReadyRules.CasterStoppedByReadied),
+        // makes the cast illegal or ends the fight stops the use with nothing paid.
+        if (!request.ReadiedTriggersChecked && AnyReadiedAction())
+        {
+            CastOutcome itemLegal = CheckLegality(request);
+            if (itemLegal != null && itemLegal.Kind == CastOutcomeKind.Resolved && FireReadiedOnCast(actor, request).Fired > 0)
+            {
+                CastOutcome stillLegal = CurrentPhase == TurnPhase.CombatOver || ReadyRules.CasterStoppedByReadied(actor) ? null : CheckLegality(request);
+                if (stillLegal == null || stillLegal.Kind != CastOutcomeKind.Resolved)
+                {
+                    _itemCastPaid = false;
+                    resultMessage = $"{symbol} {actor.Stats.CharacterName} is stopped by a readied action before using {item.Name}.";
+                    return false;
+                }
+            }
+        }
+
         bool cast = RunCastSync(request, out CastOutcome outcome);
         _itemCastPaid = cast || (outcome != null && outcome.Kind != CastOutcomeKind.Refused && outcome.Kind != CastOutcomeKind.Cancelled);
         string at = aim != null ? aim.ToString() : target.Stats.CharacterName;

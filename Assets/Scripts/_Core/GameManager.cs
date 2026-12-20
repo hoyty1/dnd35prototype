@@ -1148,6 +1148,7 @@ public partial class GameManager : MonoBehaviour
             GazeRules.ClearStance(c, this);
             c?.RunTracker.Clear();
             if (c != null) c.ActiveTumble = null; // combat basics step 14: no tumble outlives its move
+            if (c != null) { c.ReadiedAction = null; c.ClearReadiedCounterspell(); c.ChargeInProgress = false; } // step 16: nor a readied action, counterspell or charge its fight
         }
 
         StopAllCoroutines();
@@ -7376,7 +7377,9 @@ public partial class GameManager : MonoBehaviour
             if (success)
                 _fullAttackFiveFootStepWasTaken = true;
 
-            _fullAttackFiveFootStepSelectionCancelled = !success;
+            // A readied action that left the PC unable to act (combat basics step 16) ends the full attack (its routine then
+            // ends the turn, DelayedEndActivePCTurn).
+            _fullAttackFiveFootStepSelectionCancelled = !success || ReadyRules.TriggerActorStopped(pc);
             _isAwaitingFullAttackFiveFootStepSelection = false;
             CurrentSubPhase = PlayerSubPhase.Animating;
         }
@@ -7406,6 +7409,20 @@ public partial class GameManager : MonoBehaviour
 
         Vector2Int oldPos = pc.GridPosition;
 
+        // A readied action watching this creature move (T4; combat basics step 16, PHB p.160) fires before the step: one that
+        // drops the creature, leaves it unable to act or stops it (knocked prone: the attack-of-opportunity test) or ends
+        // the fight leaves the step untaken; a PC that can take no action more ends its turn (StopPcAfterReadiedInStep).
+        ThreatSystem.MoverAoOSnapshot readyBefore = ThreatSystem.CaptureMoverState(pc);
+        if (FireReadiedOnMovement(pc, entered: false).Fired > 0)
+        {
+            UpdateAllStatsUI();
+            if (ApplyReadiedMovementStop(pc, readyBefore, new MovementAoOStepOutcome()))
+            {
+                StopPcAfterReadiedInStep(pc, returnToActionChoices);
+                return false;
+            }
+        }
+
         // 5-foot step does NOT consume move/standard/full-round actions and does NOT provoke AoO.
         bool fiveFootStepSucceeded = _movementService != null
             ? _movementService.Execute5FootStep(pc, destination)
@@ -7427,9 +7444,50 @@ public partial class GameManager : MonoBehaviour
         CombatUI?.ShowCombatLog(CombatLogHelper.Damage("", $"{pc.Stats.CharacterName} takes a 5-foot step ({oldPos.x},{oldPos.y} → {destination.Coords.x},{destination.Coords.y})."));
         CombatUI?.ShowCombatLog(CombatLogHelper.Info("", "(No attacks of opportunity provoked)"));
 
-        if (returnToActionChoices)
+        // The square stepped into (T1, T4; combat basics step 16): the readied actions watching it fire there; a PC that
+        // can take no action more ends its turn.
+        if (FireReadiedOnMovement(pc, entered: true).Fired > 0)
+        {
+            UpdateAllStatsUI();
+            if (StopPcAfterReadiedInStep(pc, returnToActionChoices, showChoicesIfStillActing: false))
+                return true;
+        }
+
+        if (returnToActionChoices && CurrentPhase != TurnPhase.CombatOver)
             ShowActionChoices();
 
+        return true;
+    }
+
+    /// <summary>
+    /// A 5-foot step after a readied action fired at it (combat basics step 16, ExecuteFiveFootStep; CORE-012): true when it
+    /// takes the follow-up over. A fight that ended needs nothing more. A creature that can take no action more
+    /// (ReadyRules.TriggerActorStopped) ends its turn when it is the PC acting through the UI (an AI or Scripted actor's
+    /// turn routine reads its state itself). Otherwise, with <paramref name="showChoicesIfStillActing"/> (the step was
+    /// stopped before it was taken), the PC chooses again from the action menu.
+    /// </summary>
+    private bool StopPcAfterReadiedInStep(CharacterController pc, bool returnToActionChoices, bool showChoicesIfStillActing = true)
+    {
+        if (CurrentPhase == TurnPhase.CombatOver)
+            return true;
+        bool uiTurn = returnToActionChoices && pc != null && pc.IsControllable && IsPlayerTurn && IsCurrentTurnOf(pc);
+        if (ReadyRules.TriggerActorStopped(pc))
+        {
+            if (uiTurn)
+            {
+                CombatUI?.ShowCombatLog(CombatLogHelper.CriticalFailure("⛔", $"{pc.Stats.CharacterName} can take no more actions this turn."));
+                EndActivePCTurn();
+            }
+            return true;
+        }
+        if (!showChoicesIfStillActing)
+            return false;
+        if (uiTurn)
+        {
+            Grid.ClearAllHighlights();
+            _highlightedCells.Clear();
+            ShowActionChoices();
+        }
         return true;
     }
 

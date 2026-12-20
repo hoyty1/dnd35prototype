@@ -71,8 +71,9 @@ public partial class GameManager
         => _dispelMagicService?.PerformAreaDispel(caster, targets, casterLevel);
 
     /// <summary>Delegates to <see cref="DispelMagicService.TryResolveCounterspell"/>.</summary>
-    public CounterspellResult TryResolveCounterspell(CharacterController caster, SpellData spell, bool isSpellLikeAbility = false)
-        => _dispelMagicService?.TryResolveCounterspell(caster, spell, isSpellLikeAbility);
+    public CounterspellResult TryResolveCounterspell(CharacterController caster, SpellData spell, bool isSpellLikeAbility = false,
+        CharacterController onlyCounterspeller = null)
+        => _dispelMagicService?.TryResolveCounterspell(caster, spell, isSpellLikeAbility, onlyCounterspeller);
 
     /// <summary>Delegates to <see cref="DispelMagicService.ExpireReadiedCounterspell"/>.</summary>
     public void ExpireReadiedCounterspell(CharacterController character)

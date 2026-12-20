@@ -1186,6 +1186,24 @@ public partial class GameManager
         if (mover == null || mover.Stats == null)
             yield break;
 
+        // The readied actions watching this move (combat basics step 16, PHB p.160; ReadyRules.MatchesMovement): before the
+        // mover leaves its square, T4 (the watched creature moves: any step, the first included) and T1 (an enemy stands in a
+        // square it entered that the readier threatens, the 3D test: not at the move's first step). They fire before this
+        // step's attacks of opportunity; one that drops or stops the mover stops the move here.
+        if (AnyReadiedAction())
+        {
+            ThreatSystem.MoverAoOSnapshot readyBefore = ThreatSystem.CaptureMoverState(mover);
+            ReadyFireResult readyFired = FireReadiedOnMovement(mover, entered: pathIndex > 0);
+            if (readyFired.Fired > 0)
+            {
+                UpdateAllStatsUI();
+                // Dropped, unable to act (ReadyRules.TriggerActorStopped: paralyzed, dazed), knocked prone, or the fight over.
+                if (ApplyReadiedMovementStop(mover, readyBefore, outcome))
+                    yield break;
+                yield return CombatPacing.Wait(secondsAfterEachAoO);
+            }
+        }
+
         // A tumbling move (combat basics step 14, CMB-027; PHB p.84, TumbleRules): the enemies whose space this step enters
         // (R11: at an overlapping height) each take a check through it first, and each opponent this step provokes from a
         // check past it.
@@ -1366,10 +1384,13 @@ public partial class GameManager
         // A tumbler (combat basics step 14, PHB p.84) also stops before each step into an enemy's space, for the check
         // through it, and may pass through such a space; a path that enters none walks as before.
         TumbleMove tumble = mover.ActiveTumble;
+        // A readied action watching this mover (combat basics step 16): the walker stops at every square, so a trigger
+        // fires where it holds (the AI's path splits there), and the move's last square is checked once it is done.
+        bool readyWatch = HasReadiedMovementWatcher(mover);
         for (int pathIndex = 0; pathIndex <= path.Count; pathIndex++)
         {
             bool atEnd = pathIndex == path.Count;
-            if (!atEnd && !HasAoOAtPathIndex(provokedAoOs, pathIndex) && !(tumble != null && TumbleEntersEnemyAt(mover, path, elevationsFeet, pathIndex, tumble)))
+            if (!atEnd && !readyWatch && !HasAoOAtPathIndex(provokedAoOs, pathIndex) && !(tumble != null && TumbleEntersEnemyAt(mover, path, elevationsFeet, pathIndex, tumble)))
                 continue;
 
             // Walk the AoO-free segment that ends where the next AoO is provoked. A segment
@@ -1404,7 +1425,21 @@ public partial class GameManager
             }
 
             if (atEnd)
+            {
+                if (readyWatch)
+                {
+                    stepOutcome.Reset();
+                    yield return StartCoroutine(ResolveReadiedAtMoveEnd(mover, stepOutcome, 0.5f));
+                    if (stepOutcome.StopMovement)
+                    {
+                        outcome.StopMovement = true;
+                        outcome.Incapacitated = stepOutcome.Incapacitated;
+                        outcome.Reason = stepOutcome.Reason;
+                        outcome.NoAttackMade = true;
+                    }
+                }
                 yield break;
+            }
 
             segmentStart = pathIndex;
 
@@ -2296,6 +2331,18 @@ public partial class GameManager
     /// </summary>
     private void FinishPcManeuver(CharacterController attacker, CharacterController target, SpecialAttackType type, ManeuverOutcome outcome)
     {
+        // A readied action (T3; combat basics step 16) refused the maneuver: the fight is over, or the attacker can take no
+        // action more, which ends its turn.
+        if (outcome.Kind == ManeuverOutcomeKind.Refused && (outcome.AttackerDown || CurrentPhase == TurnPhase.CombatOver))
+        {
+            ClearPcManeuverSelection(type);
+            if (CurrentPhase == TurnPhase.CombatOver)
+                FinalizeSpecialAttackResolution(attacker, target);
+            else
+                FinalizeSpecialAttackAttackerDropped(attacker, "by a readied action");
+            return;
+        }
+
         switch (outcome.Kind)
         {
             case ManeuverOutcomeKind.Refused:
@@ -2649,8 +2696,9 @@ public partial class GameManager
         else if (left > 0 && !string.IsNullOrEmpty(outcome.StopReason) && !outcome.AttackerOutOfFight)
             CombatUI?.ShowCombatLog(CombatLogHelper.Info("↩", $"{attacker.Stats.CharacterName} ends full attack early ({outcome.StopReason}). {left} attack(s) unused."));
 
-        // D&D 3.5: You can also 5-foot step after attacks (not an attacker a reaction or an AoO dropped).
-        if (CanTakeFiveFootStep(attacker) && CurrentPhase != TurnPhase.CombatOver && !CombatEndRules.IsOutOfFight(attacker))
+        // D&D 3.5: You can also 5-foot step after attacks (not an attacker a reaction, an AoO or a readied action dropped or
+        // left unable to act).
+        if (CanTakeFiveFootStep(attacker) && CurrentPhase != TurnPhase.CombatOver && !ReadyRules.TriggerActorStopped(attacker))
         {
             yield return StartCoroutine(WaitForOptionalFiveFootStepDuringFullAttack(
                 attacker,
@@ -2718,7 +2766,8 @@ public partial class GameManager
         if (state.StepsTaken > 0)
             yield return CombatPacing.Wait(0.35f);
 
-        if (attacker.Stats == null || CombatEndRules.IsOutOfFight(attacker))
+        // Out of the fight, or left unable to act by a readied action at the 5-foot step (combat basics step 16).
+        if (attacker.Stats == null || ReadyRules.TriggerActorStopped(attacker))
         {
             answer?.Invoke(AttackStepChoice.StopWith("the attacker is out of the fight"));
             yield break;
@@ -2865,8 +2914,10 @@ public partial class GameManager
 
         // An attacker a reaction or an AoO dropped (dead, dying, unconscious) or took out of play (a summon slain, its
         // turn vacated, CRE-312) has no more choices this turn. Reference checks, so frame timing never decides.
+        // A creature a readied action left unable to act (paralyzed, dazed; combat basics step 16, ReadyRules.TriggerActorStopped)
+        // has none either.
         if (IsVacatedPlayerTurn
-            || (!ReferenceEquals(pc, null) && IsCurrentTurnOf(pc) && (pc.IsRemovedFromPlay || CombatEndRules.IsOutOfFight(pc))))
+            || (!ReferenceEquals(pc, null) && IsCurrentTurnOf(pc) && (pc.IsRemovedFromPlay || ReadyRules.TriggerActorStopped(pc))))
         {
             LogMenuFlow("AfterAttackDelay:ATTACKER_OUT_OF_FIGHT", pc);
             EndActivePCTurn();

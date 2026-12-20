@@ -273,6 +273,15 @@ public partial class GameManager
 
         CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{actor.Stats.CharacterName} crawls ({oldPos.x},{oldPos.y} → {destination.x},{destination.y})."));
 
+        // The square crawled into (T1, T4; combat basics step 16): the readied actions watching it fire there.
+        var readyEnd = new MovementAoOStepOutcome();
+        yield return StartCoroutine(ResolveReadiedAtMoveEnd(actor, readyEnd, aooWait));
+        if (readyEnd.StopMovement || CurrentPhase == TurnPhase.CombatOver)
+        {
+            o.ActorDown = ReadyRules.TriggerActorStopped(actor);
+            yield break;
+        }
+
         // The foes that threaten only the square entered: the crawl provokes from every attacker that threatens the creature
         // at any point of it (PHB p.143), so each takes its attack there, once (PHB p.138).
         List<AoOThreatInfo> arrivalAoOs = ThreatSystem.CrawlArrivalThreateners(actor, GetAllCharacters());

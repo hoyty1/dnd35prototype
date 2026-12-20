@@ -62,7 +62,19 @@ public partial class GameManager
         bool heldTouch = req.Kind == AttackSequenceKind.HeldChargeTouch;
         // The attack or pounce at the end of a charge (batch 12 step 21): prepaid steps, no ward commit (the charge's covers them).
         bool charge = req.Kind == AttackSequenceKind.Charge;
-        bool forcedOffHand = !aoo && !heldTouch && !charge && req.Intent != null && req.Intent.Hand == AttackStepKind.OffHand;
+        // A readied attack (combat basics step 16): one prepaid step at full BAB with the weapon in hand, outside the attack sequence.
+        bool readied = req.Kind == AttackSequenceKind.Readied;
+        bool forcedOffHand = !aoo && !heldTouch && !charge && !readied && req.Intent != null && req.Intent.Hand == AttackStepKind.OffHand;
+
+        // A readied action waiting for this creature's attack (T3; combat basics step 16, PHB p.160) fires just before the
+        // sequence's first attack that is the attacker's own action (an attack, a full attack's first step, a charge's
+        // attack, a held charge's touch), once that step passed its legality (stages 3 and 4), so an attack refused there
+        // sets nothing off; not for an attack of opportunity or another readied attack. A maneuver step fires its own
+        // (ExecuteManeuver). See the T3 point below.
+        bool readyPending = !aoo && !readied;
+        bool stoppedByReadied = false;
+        bool readyStopChecked = false;
+        int readyFiresBefore = _readiedFireCount;
         var state = new AttackSequenceState { Request = req, Outcome = o, CurrentTarget = firstTarget };
         bool naturalSubstituteUsed = false;
         // The attacker's frightful presence fires once per attack sequence (D12; FirePresenceOnce): not for a charge (its
@@ -70,11 +82,11 @@ public partial class GameManager
         // turn (the Attack button's next click, the AI's next call), so a full attack fires it once. The test is the attacks
         // made, not the pool's mode: the PC path pays the step (MarkPaid) before the sequence runs.
         bool presencePending = attacker.HasFrightfulPresence && !charge
-            && (aoo || attacker.ProgressiveAttackPool.AttacksCommitted == 0);
+            && (aoo || readied || attacker.ProgressiveAttackPool.AttacksCommitted == 0);
 
         // Safety cap; the attack sequence itself ends the loop (CanCommitAttack). Sized so maneuvers and retargets (iterations
         // that commit no attack) cannot crowd out a many-headed creature's last steps.
-        int cap = aoo || heldTouch ? 1
+        int cap = aoo || heldTouch || readied ? 1
             : attacker.GetMainHandAttackBudget(AttackStepKind.NaturalSequence) + attacker.GetIterativeAttackCount() + attacker.GetOffHandAttackCount()
                 + attacker.GetNaturalAttackIndicesBesideWeapon().Count + 8;
         int iteration;
@@ -151,10 +163,13 @@ public partial class GameManager
                         intent.Mode = AttackMode.Melee;
                 }
                 ranged = IsAttackModeRanged(attacker, intent.Weapon, intent);
-                kind = offHandStep ? AttackStepKind.OffHand : ranged ? AttackStepKind.MainHand : attacker.GetMeleeAttackStepKind();
+                // A readied attack is one attack with the weapon in hand (or the unarmed or primary natural attack), at full
+                // BAB (ResolveReadiedAttack), not a step of the attacker's ladder.
+                kind = readied ? AttackStepKind.MainHand
+                    : offHandStep ? AttackStepKind.OffHand : ranged ? AttackStepKind.MainHand : attacker.GetMeleeAttackStepKind();
                 // Once the weapon's attacks are spent, a natural attack the weapon leaves free (MM p.311; combat basics step 6,
                 // CMB-077): no weapon in the step's intent, the natural attack's own reach (stage 3).
-                if (kind == AttackStepKind.MainHand && !ranged && UsesNaturalAttackBesideWeaponNext(req, attacker))
+                if (kind == AttackStepKind.MainHand && !ranged && !readied && UsesNaturalAttackBesideWeaponNext(req, attacker))
                 {
                     kind = AttackStepKind.NaturalBesideWeapon;
                     intent.Weapon = null;
@@ -171,7 +186,7 @@ public partial class GameManager
 
             // 2. One more step of this kind (an AoO is not a step of the attack sequence: ThreatSystem spent the AoO).
             Stage(req, o, AttackSequenceStage.CanCommitAttack);
-            if (!aoo && !charge && !attacker.CanCommitAttack(kind, out string cannotCommitReason))
+            if (!aoo && !charge && !readied && !attacker.CanCommitAttack(kind, out string cannotCommitReason))
             {
                 o.StopReason = cannotCommitReason;
                 break;
@@ -180,7 +195,7 @@ public partial class GameManager
             // still be unused, or, picked as Haste's extra attack, Haste's attack must still be unused (PHB p.239; CMB-106).
             // Refused before the step is rolled, paid or recorded (stage 6 pays; a natural-attack button's click is paid there
             // too, CMB-200), so a used natural attack is never made twice.
-            bool chosenNatural = !aoo && !heldTouch && !charge && kind == AttackStepKind.NaturalSequence
+            bool chosenNatural = !aoo && !heldTouch && !charge && !readied && kind == AttackStepKind.NaturalSequence
                 && req.ChosenNaturalAttackIndex >= 0 && state.StepsTaken == 0;
             if (chosenNatural && (req.ChosenNaturalAttackIsHasteExtra
                     ? !attacker.CanUseHasteExtraNaturalAttack()
@@ -207,8 +222,10 @@ public partial class GameManager
             if (stepManeuvered)
             {
                 // A maneuver made in place of the attack is an attack (a trip attack, PHB p.158): the maneuver core fired the
-                // presence before its roll when it was the action's first attack (ExecuteManeuver), so no later step does.
+                // presence before its roll when it was the action's first attack (ExecuteManeuver), so no later step does;
+                // and the readied actions waiting for the attack (T3).
                 presencePending = false;
+                readyPending = false;
                 o.ManeuversUsed++;
                 if (kind == AttackStepKind.NaturalSequence)
                     naturalSubstituteUsed = true;
@@ -263,6 +280,42 @@ public partial class GameManager
                 }
             }
 
+            // T3 (combat basics step 16, PHB p.160): the readied actions waiting for this attack fire now, before the
+            // presence, the ward's save, the payment and the roll. One (here or inside a maneuver step the AI tried first)
+            // that leaves the attacker unable to attack (out of the fight, paralyzed, dazed: ReadyRules.AttackerStoppedByReadied)
+            // or ends the fight stops the sequence with this step unpaid; AttackerOutOfFight when it can take no action more.
+            if (readyPending)
+            {
+                readyPending = false;
+                FireReadiedOnAttack(attacker);
+            }
+            if (!readyStopChecked && _readiedFireCount != readyFiresBefore)
+            {
+                readyStopChecked = true;
+                if (CurrentPhase == TurnPhase.CombatOver || ReadyRules.AttackerStoppedByReadied(attacker))
+                {
+                    stoppedByReadied = true;
+                    o.CombatEnded = CurrentPhase == TurnPhase.CombatOver;
+                    o.AttackerOutOfFight = ReadyRules.TriggerActorStopped(attacker);
+                    o.StopReason = "stopped by a readied action";
+                    UpdateAllStatsUI();
+                    break;
+                }
+                // The target died in the readied action (slain by an attack of opportunity its readied shot provoked): an AI
+                // or full attack picks its next target (ChooseNextStep), any other attack is not made.
+                if (target.Stats.IsDead)
+                {
+                    UpdateAllStatsUI();
+                    if (req.Kind == AttackSequenceKind.AI || req.Kind == AttackSequenceKind.UiFullAttack)
+                    {
+                        state.CurrentTarget = null;
+                        continue;
+                    }
+                    o.StopReason = "the target fell before the attack";
+                    break;
+                }
+            }
+
             // The bearer's frightful presence (MM p.69, p.309; batch 13 step 19, D12): once per attack sequence, as its first
             // attack is made, before the ward's save and the roll, for every attacker, PC or NPC; an attack of opportunity
             // is an attack (delegated RAW reading).
@@ -279,7 +332,7 @@ public partial class GameManager
             if (!heldTouch && !charge && AttackLegality.CommitWard(attacker, target, aoo ? DirectAttackKind.AoO : DirectAttackKind.Weapon, intent) == WardVerdict.Failed)
             {
                 int lostBeside = kind == AttackStepKind.NaturalBesideWeapon ? attacker.NextNaturalAttackBesideWeaponIndex() : -1;
-                if (!aoo && attacker.TryCommitAttack(kind, out _, out _))
+                if (!aoo && !readied && attacker.TryCommitAttack(kind, out _, out _))
                 {
                     // A natural attack beside a weapon lost to the ward is used up (CMB-077).
                     if (kind == AttackStepKind.NaturalBesideWeapon)
@@ -316,7 +369,7 @@ public partial class GameManager
                 // Prepaid: the charge core spent the charge's action; the step index is the pounce's natural-attack index.
                 stepIndex = state.StepsTaken;
             }
-            else if (!aoo)
+            else if (!aoo && !readied)
             {
                 // The natural attack this step makes: the attacker's pick (checked at stage 2), else the step's own when
                 // unused, else the first unused one, else Haste's extra natural attack (CMB-106); read before the step is
@@ -448,6 +501,14 @@ public partial class GameManager
                     unarmedStrike: req.AoOKind == AoOAttackKind.UnarmedStrike, naturalWeapon: req.AoOKind == AoOAttackKind.Natural);
                 label = "Attack of opportunity";
             }
+            else if (readied)
+            {
+                // A readied attack (PHB p.160): full BAB; a weapon set against a charge deals double damage to a charging
+                // target (PHB p.116-121, CMB-273; ReadyRules.DamageMultiplier).
+                result = attacker.ResolveReadiedAttack(target, isFlanking, flankBonus, partnerName, rangeInfo, intent.Weapon,
+                    ReadyRules.DamageMultiplier(intent.Weapon, target, ranged));
+                label = "Readied attack";
+            }
             else if (charge)
             {
                 result = ResolveChargeStep(attacker, target, req, stepIndex, isFlanking, flankBonus, partnerName, out label);
@@ -569,7 +630,7 @@ public partial class GameManager
             Debug.LogWarning($"[AttackSequence] {attacker.Stats?.CharacterName} hit the safety cap of {cap} iterations.");
 
         // A pounce's rakes (MM p.313: no grapple needed; delegated RAW reading 2026-10-14, CMB-144), after its natural attacks.
-        if (charge && req.ChargePounce && !o.CombatEnded && CurrentPhase != TurnPhase.CombatOver)
+        if (charge && req.ChargePounce && !o.CombatEnded && !stoppedByReadied && CurrentPhase != TurnPhase.CombatOver)
             ResolvePounceRakes(attacker, firstTarget, o);
 
         CharacterController defender = o.Aggregate.Defender;

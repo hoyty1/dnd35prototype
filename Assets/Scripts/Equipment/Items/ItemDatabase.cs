@@ -1603,6 +1603,7 @@ public static class ItemDatabase
         ApplyWeaponSizeDefaults(item);
         ApplyReachDefaults(item);
         ApplyTripWeaponDefaults(item);
+        ApplySetAgainstChargeDefaults(item);
         _items[item.Id] = item;
     }
 
@@ -1621,6 +1622,22 @@ public static class ItemDatabase
     {
         if (item != null && item.Type == ItemType.Weapon && TripWeaponIds.Contains(item.Id))
             item.CanMakeTripAttacks = true;
+    }
+
+    /// <summary>
+    /// The PHB weapons in the database that can be set against a charge: each description says a readied weapon set
+    /// against a charge deals double damage on a hit against a charging character (PHB p.116-121: the halberd
+    /// p.118, longspear p.119, spear and trident p.121; the dwarven urgrosh is not in the database). Combat basics step 16, CMB-273.
+    /// </summary>
+    private static readonly HashSet<string> SetAgainstChargeWeaponIds = new HashSet<string>
+    {
+        ItemIDs.HALBERD, ItemIDs.LONGSPEAR, ItemIDs.SPEAR, ItemIDs.TRIDENT
+    };
+
+    private static void ApplySetAgainstChargeDefaults(ItemData item)
+    {
+        if (item != null && item.Type == ItemType.Weapon && SetAgainstChargeWeaponIds.Contains(item.Id))
+            item.CanBeSetAgainstCharge = true;
     }
 
     /// <summary>
@@ -1782,6 +1799,7 @@ public static class ItemDatabase
         clone.CanAttackAdjacent = src.CanAttackAdjacent;
         clone.IsReachWeapon = src.IsReachWeapon;
         clone.CanMakeTripAttacks = src.CanMakeTripAttacks;
+        clone.CanBeSetAgainstCharge = src.CanBeSetAgainstCharge;
         clone.DealsNonlethalDamage = src.DealsNonlethalDamage;
         clone.WhipLikeArmorRestriction = src.WhipLikeArmorRestriction;
         clone.DamageType = src.DamageType;

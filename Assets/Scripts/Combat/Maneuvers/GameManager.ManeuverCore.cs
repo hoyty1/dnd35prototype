@@ -312,6 +312,21 @@ public partial class GameManager
         CharacterController target = req.Target;
         SpecialAttackType type = req.Type;
 
+        // A readied action waiting for this creature's attack (T3; combat basics step 16, PHB p.160) fires just before a
+        // maneuver that is an attack. One that drops the attacker, leaves it unable to act or attack (paralyzed, dazed:
+        // ReadyRules.AttackerStoppedByReadied) or ends the fight refuses the maneuver, nothing spent; AttackerDown when it
+        // can take no action more (its turn ends).
+        if (IsAttackManeuver(type) && FireReadiedOnAttack(attacker).Fired > 0
+            && (CurrentPhase == TurnPhase.CombatOver || ReadyRules.AttackerStoppedByReadied(attacker)))
+        {
+            outcome.Kind = ManeuverOutcomeKind.Refused;
+            outcome.Reason = "stopped by a readied action";
+            outcome.AttackerDown = ReadyRules.TriggerActorStopped(attacker);
+            UpdateAllStatsUI();
+            Settle();
+            return outcome;
+        }
+
         // The bearer's frightful presence (MM p.69, p.309; batch 13 step 19, D12): a maneuver that is an attack (trip, the
         // grapple's touch attack, disarm, sunder, coup de grace) fires it when it is the first attack of the bearer's attack
         // action, read before the step is paid, so a full attack mixing maneuvers and weapon attacks fires it once, whichever
