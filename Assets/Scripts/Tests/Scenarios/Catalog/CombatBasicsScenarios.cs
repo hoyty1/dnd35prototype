@@ -189,6 +189,22 @@ namespace Tests.Scenarios
     /// diagonally across the map, 135 ft., more than a double fly move (MM p.312, R11).</item>
     /// <item>rules/cb-run-refused-in-fog(-ui): a Fog Cloud band hides where a runner is going: no run line across it, none
     /// for a creature standing in it, while a line clear of it runs (PHB p.144, p.232; step 13 review).</item>
+    /// <item>rules/cb-delay-after-ally(-ui) (step 15, CMB-029, D2): a fighter delays to act after its ally: it acts right
+    /// after the ally's turn in the same round (an attack: its actions are unspent), keeps its d20, takes the ally's count
+    /// and holds that place next round (PHB p.160).</item>
+    /// <item>rules/cb-delay-into-next-round(-ui): a fighter delays to act after the creature that acted first: no further
+    /// turn this round; next round its delayed turn comes right after that creature, before the ally that had come first
+    /// (the count rises; PHB p.160).</item>
+    /// <item>rules/cb-delay-lost-at-own-count(-ui): a fighter waits until its own next count: the delayed action is lost
+    /// there and it takes its regular turn, at the same count (PHB p.160).</item>
+    /// <item>rules/cb-delay-ongoing-damage-moves(-ui): a fighter burning with Melf's Acid Arrow delays past the orc: the acid
+    /// burns once in round 1 (not again on the delayed turn) and next round at its new count, after the orc's turn (R3).</item>
+    /// <item>rules/cb-delay-lost-ends-concentration(-ui) (step 15 review): a wizard concentrating on Silent Image delays until
+    /// its next count without concentrating: its suspended turn ends before that count and the image ends (PHB p.176).</item>
+    /// <item>rules/cb-delay-flier-stalls(-ui) (step 15 review): an average flier 30 ft. up delays until its next count: its
+    /// suspended turn ends before that count, it kept no forward speed and stalls (DMG p.20), once.</item>
+    /// <item>rules/cb-delay-frightened-while-waiting(-ui) (step 15 review): a fighter frightened while it delays flees on its
+    /// delayed turn (the compulsion pass runs again; PHB p.309): the AI's flight, or the Ui restricted menu.</item>
     /// </list>
     /// </summary>
     public static class CombatBasicsScenarios
@@ -331,6 +347,20 @@ namespace Tests.Scenarios
             yield return S("cb-tumble-through-two-second-fails", () => TumbleThroughTwoSecondFails(ui: false));
             yield return S("cb-tumble-through-two-second-fails-ui", () => TumbleThroughTwoSecondFails(ui: true));
             yield return S("cb-tumble-cube-blocks", TumbleCubeBlocks);
+            yield return S("cb-delay-after-ally", () => DelayAfterAlly(ui: false));
+            yield return S("cb-delay-after-ally-ui", () => DelayAfterAlly(ui: true));
+            yield return S("cb-delay-into-next-round", () => DelayIntoNextRound(ui: false));
+            yield return S("cb-delay-into-next-round-ui", () => DelayIntoNextRound(ui: true));
+            yield return S("cb-delay-lost-at-own-count", () => DelayLostAtOwnCount(ui: false));
+            yield return S("cb-delay-lost-at-own-count-ui", () => DelayLostAtOwnCount(ui: true));
+            yield return S("cb-delay-ongoing-damage-moves", () => DelayOngoingDamageMoves(ui: false));
+            yield return S("cb-delay-ongoing-damage-moves-ui", () => DelayOngoingDamageMoves(ui: true));
+            yield return S("cb-delay-lost-ends-concentration", () => DelayLostEndsConcentration(ui: false));
+            yield return S("cb-delay-lost-ends-concentration-ui", () => DelayLostEndsConcentration(ui: true));
+            yield return S("cb-delay-flier-stalls", () => DelayFlierStalls(ui: false));
+            yield return S("cb-delay-flier-stalls-ui", () => DelayFlierStalls(ui: true));
+            yield return S("cb-delay-frightened-while-waiting", () => DelayFrightenedWhileWaiting(ui: false));
+            yield return S("cb-delay-frightened-while-waiting-ui", () => DelayFrightenedWhileWaiting(ui: true));
         }
 
         private static ScenarioDef S(string name, Func<ScenarioDef> build) => ScenarioCatalog.Safe("CombatBasicsScenarios rules/" + name, build);
@@ -5048,6 +5078,439 @@ namespace Tests.Scenarios
                 })
                 .Expect("No attack of opportunity", Expect.None("aoo", null))
                 .Expect("The walker ends at (7,4); the flier at (7,14), still 5 ft. up", Expect.All(FactIs("walker.pos", "7,4"), FactIs("flier.pos", "7,14"), FactIs("flier.after", 5)))
+                .Build();
+        }
+
+        // -- Step 15: delay (CMB-029, D2, R3; PHB p.160) --
+
+        /// <summary>
+        /// The turn starts of the fight in order, "r{round}:{actor}", with "*" for a delayed turn taken in a later round
+        /// (TurnStartedEvent.DelayedTurn) and "+" for a delayed turn resumed in the round of the delay.
+        /// </summary>
+        private static string TurnSequence(TraceView v)
+            => string.Join(" ", v.Of("turn_start").Select(e => "r" + e.Round + ":" + e.Str("actor") + (e.Bool("resumed") ? "+" : e.Bool("delayed") ? "*" : "")));
+
+        private static Func<TraceView, ExpectResult> TurnsAre(string want)
+            => v =>
+            {
+                string got = TurnSequence(v);
+                return got == want ? ExpectResult.Pass(got) : ExpectResult.Fail(got + ", expected " + want);
+            };
+
+        /// <summary>Records <paramref name="key"/>'s initiative entry (d20 and count) under <paramref name="tag"/>.</summary>
+        private static bool NoteInitiative(ScenarioContext ctx, string key, string tag)
+        {
+            TurnService.InitiativeEntry e = ctx.Gm.TurnOrder != null ? ctx.Gm.TurnOrder.GetInitiative(ctx.Get(key)) : null;
+            Fact(ctx, key + "." + tag + ".roll", e != null ? e.Roll : -1);
+            Fact(ctx, key + "." + tag + ".total", e != null ? e.Total : -1);
+            return e != null;
+        }
+
+        /// <summary>
+        /// rules/cb-delay-after-ally(-ui) (combat basics step 15, CMB-029, D2; PHB p.160): initiative hero, orc, ally. The
+        /// hero (a fighter beside an idle orc) delays on its round-1 turn to act after its ally ("ally", Scripted, later in
+        /// the order). Its delayed turn comes right after the ally's, in round 1 (a resumed turn: no second turn start), with
+        /// its actions unspent: it attacks the orc. Its d20 is kept and its count becomes the ally's (PHB p.160: the new
+        /// initiative result is the count it acted on); round 2 runs orc, ally, hero. Scripted: Step.Delay through the catalog
+        /// entry. Ui: the Delay button, then "Act after Ally" in its list.
+        /// </summary>
+        private static ScenarioDef DelayAfterAlly(bool ui)
+        {
+            string id = ui ? "rules/cb-delay-after-ally-ui" : "rules/cb-delay-after-ally";
+            return Scenario.Define(id, (ui ? "A Ui" : "A Scripted") + " fighter delays to act after its ally: it acts right after the ally this round and keeps that count (PHB p.160; CMB-029)")
+                .Tags("rules", "delay", "combat-basics")
+                .Covers("CMB-029", "combat basics step 15", "D2", "PHB p.160", "PC_NPC_PARITY")
+                .MaxRounds(2)
+                .Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter("Hero", 2)), 10, 10, ui ? Control.Ui : Control.Scripted)
+                .Pc("ally", ActorSource.Stats(() => RulesScenarios.Fighter("Ally", 2)), 4, 4, Control.Scripted)
+                .Npc("orc", "orc_warrior", 11, 10, Control.Idle)
+                .Tweak("hero", Ready)
+                .Tweak("ally", Ready)
+                .Tweak("orc", Sturdy)
+                .Initiative("hero", "orc", "ally")
+                .Turn("hero", 1,
+                    Step.Assert("before the delay", ctx => NoteInitiative(ctx, "hero", "before") && NoteInitiative(ctx, "ally", "before")),
+                    Step.Delay("ally"),
+                    Step.Assert("on the delayed turn", ctx =>
+                    {
+                        Fact(ctx, "delayed.round", ctx.Gm.CurrentRound);
+                        Fact(ctx, "delayed.standard", ctx.Get("hero").Actions.StandardActionUsed);
+                        return NoteInitiative(ctx, "hero", "after");
+                    }),
+                    Step.Attack("orc"),
+                    Step.EndTurn())
+                .Turn("ally", 1, Step.Assert("the ally acts", ctx => { Fact(ctx, "ally.delaying.hero", ctx.Gm.IsDelaying(ctx.Get("hero"))); return true; }), Step.EndTurn())
+                .Expect("The fixture holds", Expect.AssertsPass())
+                .Expect("The delay step is done", Expect.StepStatus("hero", 1, "Delay", 0, "done"))
+                .Expect("Turns: hero, orc, ally, the hero's resumed turn; round 2 orc, ally, hero (PHB p.160)",
+                    TurnsAre("r1:hero r1:orc r1:ally r1:hero+ r2:orc r2:ally r2:hero"))
+                .Expect("The hero is still delaying on the ally's turn", FactIs("ally.delaying.hero", true))
+                .Expect("The delayed turn is in round 1, its standard action unspent", Expect.All(FactIs("delayed.round", 1), FactIs("delayed.standard", false)))
+                .Expect("The hero attacks on its delayed turn", Expect.StepStatus("hero", 1, "Attack", 0, "done"))
+                .Expect("The hero keeps its d20 and takes the ally's count (PHB p.160)", v =>
+                {
+                    int rollBefore = FactInt(v, "hero.before.roll"), rollAfter = FactInt(v, "hero.after.roll");
+                    int total = FactInt(v, "hero.after.total"), allyTotal = FactInt(v, "ally.before.total");
+                    string text = "d20 " + rollBefore + " -> " + rollAfter + ", count " + total + " (ally " + allyTotal + ")";
+                    return rollBefore == rollAfter && total == allyTotal ? ExpectResult.Pass(text) : ExpectResult.Fail(text);
+                })
+                .Build();
+        }
+
+        /// <summary>
+        /// rules/cb-delay-into-next-round(-ui) (CMB-029; PHB p.160): initiative watch, ally, hero, orc. The hero delays to act
+        /// after "watch", which already acted: it takes no further turn in round 1. In round 2 its delayed turn (a full turn
+        /// start, marked delayed) comes right after watch's and before the ally's: it now acts before the ally, and its count
+        /// is watch's (the scenario's forced order sets the order, not the d20 totals, so the totals are not compared with the
+        /// ally's). The steps after the delay run on that turn.
+        /// </summary>
+        private static ScenarioDef DelayIntoNextRound(bool ui)
+        {
+            string id = ui ? "rules/cb-delay-into-next-round-ui" : "rules/cb-delay-into-next-round";
+            return Scenario.Define(id, (ui ? "A Ui" : "A Scripted") + " fighter delays past the creatures that acted: its delayed turn is next round, at a higher count (PHB p.160; CMB-029)")
+                .Tags("rules", "delay", "combat-basics")
+                .Covers("CMB-029", "combat basics step 15", "D2", "PHB p.160", "PC_NPC_PARITY")
+                .MaxRounds(2)
+                .Pc("watch", ActorSource.Stats(() => RulesScenarios.Fighter("Watcher", 2)), 4, 4, Control.Scripted)
+                .Pc("ally", ActorSource.Stats(() => RulesScenarios.Fighter("Ally", 2)), 4, 8, Control.Scripted)
+                .Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter("Hero", 2)), 10, 10, ui ? Control.Ui : Control.Scripted)
+                .Npc("orc", "orc_warrior", 16, 10, Control.Idle)
+                .Tweak("watch", Ready)
+                .Tweak("ally", Ready)
+                .Tweak("hero", Ready)
+                .Tweak("orc", Sturdy)
+                .Initiative("watch", "ally", "hero", "orc")
+                .Turn("hero", 1,
+                    Step.Delay("watch"),
+                    Step.Assert("on the delayed turn", ctx =>
+                    {
+                        Fact(ctx, "delayed.round", ctx.Gm.CurrentRound);
+                        Fact(ctx, "delayed.flag", ctx.Gm.CurrentTurnIsDelayed);
+                        NoteInitiative(ctx, "ally", "now");
+                        NoteInitiative(ctx, "watch", "now");
+                        return NoteInitiative(ctx, "hero", "now");
+                    }),
+                    Step.EndTurn())
+                .Expect("The fixture holds", Expect.AssertsPass())
+                .Expect("The delay step is done", Expect.StepStatus("hero", 1, "Delay", 0, "done"))
+                .Expect("Turns: round 1 watch, ally, hero, orc; round 2 watch, the hero's delayed turn, ally, orc (PHB p.160)",
+                    TurnsAre("r1:watch r1:ally r1:hero r1:orc r2:watch r2:hero* r2:ally r2:orc"))
+                .Expect("The delayed turn is round 2's, marked delayed", Expect.All(FactIs("delayed.round", 2), FactIs("delayed.flag", true)))
+                .Expect("The hero keeps its d20 and its count is now watch's (the count it acts on; the forced order sets the order, not the totals)", v =>
+                {
+                    int hero = FactInt(v, "hero.now.total"), watch = FactInt(v, "watch.now.total"), ally = FactInt(v, "ally.now.total");
+                    string text = "hero " + hero + ", watch " + watch + ", ally " + ally;
+                    return hero == watch ? ExpectResult.Pass(text) : ExpectResult.Fail(text);
+                })
+                .Build();
+        }
+
+        /// <summary>
+        /// rules/cb-delay-lost-at-own-count(-ui) (CMB-029; PHB p.160): initiative hero, orc, ally. The hero delays "until its
+        /// next turn" (Step.Delay(null); the Ui list's last option): no creature's turn lets it act, so in round 2 its own
+        /// count comes up first, the delayed action is lost (logged) and it takes its regular turn (its round-2 script) at
+        /// its old count, not a delayed one.
+        /// </summary>
+        private static ScenarioDef DelayLostAtOwnCount(bool ui)
+        {
+            string id = ui ? "rules/cb-delay-lost-at-own-count-ui" : "rules/cb-delay-lost-at-own-count";
+            return Scenario.Define(id, (ui ? "A Ui" : "A Scripted") + " fighter that delays until its own next count loses the delayed action there (PHB p.160; CMB-029)")
+                .Tags("rules", "delay", "combat-basics")
+                .Covers("CMB-029", "combat basics step 15", "D2", "PHB p.160", "PC_NPC_PARITY")
+                .MaxRounds(2)
+                .Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter("Hero", 2)), 10, 10, ui ? Control.Ui : Control.Scripted)
+                .Pc("ally", ActorSource.Stats(() => RulesScenarios.Fighter("Ally", 2)), 4, 4, Control.Scripted)
+                .Npc("orc", "orc_warrior", 11, 10, Control.Idle)
+                .Tweak("hero", Ready)
+                .Tweak("ally", Ready)
+                .Tweak("orc", Sturdy)
+                .Initiative("hero", "orc", "ally")
+                .Turn("hero", 1,
+                    Step.Assert("before the delay", ctx => NoteInitiative(ctx, "hero", "before")),
+                    Step.Delay(null))
+                .Turn("hero", 2,
+                    Step.Assert("the regular turn", ctx =>
+                    {
+                        Fact(ctx, "r2.delayed", ctx.Gm.CurrentTurnIsDelayed);
+                        Fact(ctx, "r2.delaying", ctx.Gm.IsDelaying(ctx.Get("hero")));
+                        return NoteInitiative(ctx, "hero", "after");
+                    }),
+                    Step.Attack("orc"),
+                    Step.EndTurn())
+                .Expect("The fixture holds", Expect.AssertsPass())
+                .Expect("The delay step is done", Expect.StepStatus("hero", 1, "Delay", 0, "done"))
+                .Expect("Turns: hero, orc, ally in both rounds; no delayed turn (PHB p.160)", TurnsAre("r1:hero r1:orc r1:ally r2:hero r2:orc r2:ally"))
+                .Expect("The lost delay is logged once", v => v.Log("its delayed action is lost").Count == 1
+                    ? ExpectResult.Pass("logged") : ExpectResult.Fail(v.Log("its delayed action is lost").Count + " log line(s)"))
+                .Expect("Its round-2 turn is its regular turn, the delay gone", Expect.All(FactIs("r2.delayed", false), FactIs("r2.delaying", false)))
+                .Expect("It attacks on that turn", Expect.StepStatus("hero", 2, "Attack", 0, "done"))
+                .Expect("Its count is unchanged", v => FactInt(v, "hero.before.total") == FactInt(v, "hero.after.total")
+                    ? ExpectResult.Pass("count " + FactInt(v, "hero.after.total")) : ExpectResult.Fail(FactInt(v, "hero.before.total") + " -> " + FactInt(v, "hero.after.total")))
+                .Build();
+        }
+
+        /// <summary>
+        /// rules/cb-delay-ongoing-damage-moves(-ui) (CMB-029, R3; PHB p.160, p.253): initiative watch, hero, orc. Watch puts
+        /// Melf's Acid Arrow (3 rounds of 2d4) on the hero; at the hero's round-1 turn start the acid burns, then the hero
+        /// delays to act after the orc. Its delayed turn resumes the turn: the acid does not burn again. In round 2 its turn
+        /// starts at its new count, after the orc's turn, and the acid burns there: an own turn-start event moves with the
+        /// delayer (R3). Hit points are recorded on each turn.
+        /// </summary>
+        private static ScenarioDef DelayOngoingDamageMoves(bool ui)
+        {
+            string id = ui ? "rules/cb-delay-ongoing-damage-moves-ui" : "rules/cb-delay-ongoing-damage-moves";
+            return Scenario.Define(id, (ui ? "A Ui" : "A Scripted") + " fighter's ongoing acid damage moves with its delayed count and is not dealt twice in the round (PHB p.160; CMB-029, R3)")
+                .Tags("rules", "delay", "combat-basics")
+                .Covers("CMB-029", "combat basics step 15", "R3", "PHB p.160", "PHB p.253", "PC_NPC_PARITY")
+                .MaxRounds(2)
+                .Pc("watch", ActorSource.Stats(() => RulesScenarios.Fighter("Watcher", 2)), 4, 4, Control.Scripted)
+                .Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter("Hero", 2)), 10, 10, ui ? Control.Ui : Control.Scripted)
+                .Npc("orc", "orc_warrior", 16, 10, Control.Idle)
+                .Tweak("watch", Ready)
+                .Tweak("hero", Ready)
+                .Tweak("orc", Sturdy)
+                .Initiative("watch", "hero", "orc")
+                .Turn("watch", 1,
+                    Step.Assert("Melf's Acid Arrow (3 rounds) on the hero", ctx =>
+                    {
+                        CharacterController hero = ctx.Get("hero");
+                        hero.ApplyMelfsAcidArrowEffect(3, ctx.Get("watch"));
+                        Fact(ctx, "hp.start", hero.Stats.CurrentHP);
+                        return hero.HasActiveMelfsAcidArrowEffect;
+                    }),
+                    Step.EndTurn())
+                .Turn("hero", 1,
+                    Step.Assert("after the acid burned", ctx => { Fact(ctx, "hp.r1", ctx.Get("hero").Stats.CurrentHP); return true; }),
+                    Step.Delay("orc"),
+                    Step.Assert("on the delayed turn", ctx => { Fact(ctx, "hp.delayed", ctx.Get("hero").Stats.CurrentHP); return true; }),
+                    Step.EndTurn())
+                .Turn("watch", 2, Step.Assert("round 2 starts", ctx => { Fact(ctx, "hp.watch2", ctx.Get("hero").Stats.CurrentHP); return true; }), Step.EndTurn())
+                .Turn("hero", 2, Step.Assert("the round-2 turn", ctx => { Fact(ctx, "hp.r2", ctx.Get("hero").Stats.CurrentHP); return true; }), Step.EndTurn())
+                .Expect("The fixture holds", Expect.AssertsPass())
+                .Expect("The delay step is done", Expect.StepStatus("hero", 1, "Delay", 0, "done"))
+                .Expect("Turns: watch, hero, orc, the hero's resumed turn; round 2 watch, orc, hero", TurnsAre("r1:watch r1:hero r1:orc r1:hero+ r2:watch r2:orc r2:hero"))
+                .Expect("The acid burns at the round-1 turn start, not again on the delayed turn nor before the hero's round-2 turn", v =>
+                {
+                    int start = FactInt(v, "hp.start"), r1 = FactInt(v, "hp.r1"), delayed = FactInt(v, "hp.delayed"), w2 = FactInt(v, "hp.watch2");
+                    string text = "hp " + start + " -> " + r1 + " (turn start) -> " + delayed + " (delayed turn) -> " + w2 + " (watch, round 2)";
+                    return r1 < start && delayed == r1 && w2 == r1 ? ExpectResult.Pass(text) : ExpectResult.Fail(text);
+                })
+                .Expect("In round 2 it burns at the hero's new count, after the orc's turn (R3)", v =>
+                {
+                    int w2 = FactInt(v, "hp.watch2"), r2 = FactInt(v, "hp.r2");
+                    TraceEvent orc2 = v.TurnsOf("orc").FirstOrDefault(e => e.Round == 2);
+                    List<TraceEvent> burns = v.Log("Acid continues to burn").Where(e => e.Round == 2).ToList();
+                    bool after = orc2 != null && burns.Count == 1 && burns[0].Seq > orc2.Seq;
+                    string text = "hp " + w2 + " -> " + r2 + ", " + burns.Count + " burn(s) in round 2" + (after ? ", after the orc's turn start" : "");
+                    return r2 < w2 && after ? ExpectResult.Pass(text) : ExpectResult.Fail(text);
+                })
+                .Expect("One burn in round 1", v => v.Log("Acid continues to burn").Count(e => e.Round == 1) == 1
+                    ? ExpectResult.Pass("one") : ExpectResult.Fail(v.Log("Acid continues to burn").Count(e => e.Round == 1) + " burn(s)"))
+                .Build();
+        }
+
+        /// <summary>
+        /// Whether the first log line containing <paramref name="text"/> in round <paramref name="round"/> comes before
+        /// <paramref name="actor"/>'s turn start of that round (the suspended turn's close comes before the next turn).
+        /// </summary>
+        private static ExpectResult LogBeforeTurnStart(TraceView v, string text, string actor, int round)
+        {
+            TraceEvent line = v.Log(text).FirstOrDefault(e => e.Round == round);
+            TraceEvent start = v.TurnsOf(actor).FirstOrDefault(e => e.Round == round);
+            string detail = "'" + text + "' " + (line != null ? "#" + line.Seq : "missing") + ", " + actor + "'s round-" + round + " turn start " + (start != null ? "#" + start.Seq : "missing");
+            return line != null && start != null && line.Seq < start.Seq ? ExpectResult.Pass(detail) : ExpectResult.Fail(detail);
+        }
+
+        /// <summary>
+        /// rules/cb-delay-lost-ends-concentration(-ui) (combat basics step 15 review, CMB-029, R3; PHB p.160, p.176, p.279):
+        /// initiative wizard, dummy. Round 1 the wizard 3 casts Silent Image (Concentration). Round 2 it spends nothing on
+        /// the image and delays until its next count (Step.Delay(null); the Ui list's last option). In round 3 its own count
+        /// comes first: the suspended round-2 turn ends before that count (logged), and since no standard action kept the
+        /// image up in that turn, the concentration ends there (PHB p.176), so at its round-3 turn the image is gone. Before
+        /// the review the end-of-turn check of the suspended turn never ran and the round-3 count reset the obligation.
+        /// </summary>
+        private static ScenarioDef DelayLostEndsConcentration(bool ui)
+        {
+            string id = ui ? "rules/cb-delay-lost-ends-concentration-ui" : "rules/cb-delay-lost-ends-concentration";
+            string name = ui ? "Hero" : "Caster";
+            return Scenario.Define(id, (ui ? "A Ui" : "A Scripted") + " wizard that delays until its next count without concentrating loses Silent Image when the suspended turn ends (PHB p.160, p.176; CMB-029)")
+                .Tags("rules", "delay", "concentration", "combat-basics")
+                .Covers("CMB-029", "combat basics step 15", "R3", "PHB p.160", "PHB p.176", "SPL-153", "PC_NPC_PARITY")
+                .MaxRounds(3)
+                .Pc("wizard", ActorSource.Stats(() => Wizard(name, 3)), 5, 10, ui ? Control.Ui : Control.Scripted)
+                .Npc("dummy", "target_dummy", 16, 16, Control.Idle)
+                .Tweak("wizard", c => { Sturdy(c); Prepare(c, 1, SpellNames.SILENT_IMAGE); })
+                .Tweak("dummy", Sturdy)
+                .Initiative("wizard", "dummy")
+                .Turn("wizard", 1, Step.Cast(SpellNames.SILENT_IMAGE, "wizard"), Step.EndTurn())
+                .Turn("wizard", 2,
+                    Step.Assert("concentrating before the delay", ctx =>
+                    {
+                        CharacterController w = ctx.Get("wizard");
+                        Fact(ctx, "r2.concentrating", w.Concentration != null && w.Concentration.IsConcentrating);
+                        return true;
+                    }),
+                    Step.Delay(null))
+                .Turn("wizard", 3,
+                    Step.Assert("the round-3 turn", ctx =>
+                    {
+                        CharacterController w = ctx.Get("wizard");
+                        Fact(ctx, "r3.concentrating", w.Concentration != null && w.Concentration.IsConcentrating);
+                        Fact(ctx, "r3.effect", w.StatusEffectManager != null && w.StatusEffectManager.HasEffect(SpellNames.SILENT_IMAGE));
+                        return true;
+                    }),
+                    Step.EndTurn())
+                .Expect("The fixture holds", Expect.AssertsPass())
+                .Expect("The wizard casts Silent Image", Expect.Count("cast", e => e.Str("by") == "wizard" && e.Str("spell") == SpellNames.SILENT_IMAGE, 1, 1))
+                .Expect("The delay step is done", Expect.StepStatus("wizard", 2, "Delay", 0, "done"))
+                .Expect("Turns: wizard and dummy each round, no delayed turn (the delay is lost at the wizard's round-3 count)",
+                    TurnsAre("r1:wizard r1:dummy r2:wizard r2:dummy r3:wizard r3:dummy"))
+                .Expect("It concentrates on the image when it delays", FactIs("r2.concentrating", true))
+                .Expect("The suspended round-2 turn ends before the wizard's round-3 turn", v => LogBeforeTurnStart(v, "suspended by its delay, ends", "wizard", 3))
+                .Expect("The image ends there, once (PHB p.176): no standard action kept it up in that turn", v =>
+                {
+                    List<TraceEvent> lapse = v.Log("stops concentrating on Silent Image").ToList();
+                    ExpectResult order = LogBeforeTurnStart(v, "stops concentrating on Silent Image", "wizard", 3);
+                    return lapse.Count == 1 && order.IsPass ? ExpectResult.Pass(order.Detail) : ExpectResult.Fail(lapse.Count + " lapse line(s); " + order.Detail);
+                })
+                .Expect("At its round-3 turn the image is gone", Expect.All(FactIs("r3.concentrating", false), FactIs("r3.effect", false)))
+                .Build();
+        }
+
+        /// <summary>
+        /// rules/cb-delay-flier-stalls(-ui) (combat basics step 15 review, CMB-029, R3; DMG p.20, ELEVATION): initiative
+        /// flier, dummy. An average flier (60 ft.) flies 30 ft. up under an open 500-ft. sky and delays until its next count.
+        /// No end-of-turn effect runs when it delays (its turn is suspended). In round 2 its own count comes first: the
+        /// suspended turn ends before it, the flier kept no forward speed in that turn and, with no movement left to dive in
+        /// place, stalls (DMG p.20) and falls the 30 ft. to the ground. The stall comes once, before its round-2 turn starts.
+        /// </summary>
+        private static ScenarioDef DelayFlierStalls(bool ui)
+        {
+            string id = ui ? "rules/cb-delay-flier-stalls-ui" : "rules/cb-delay-flier-stalls";
+            return Scenario.Define(id, (ui ? "A Ui" : "A Scripted") + " average flier that delays until its next count stalls when the suspended turn ends (DMG p.20, PHB p.160; CMB-029)")
+                .Tags("rules", "delay", "elevation", "combat-basics")
+                .Covers("CMB-029", "combat basics step 15", "R3", "PHB p.160", "DMG p.20", "DR13", "PC_NPC_PARITY")
+                .MaxRounds(2)
+                .Pc("flier", ActorSource.Stats(() => RulesScenarios.Fighter(ui ? "Hero" : "Flier", 4)), 5, 10, ui ? Control.Ui : Control.Scripted)
+                .Npc("dummy", "target_dummy", 16, 16, Control.Scripted)
+                .Tweak("flier", c =>
+                {
+                    c.Stats.FlySpeedFeet = 60;
+                    c.Stats.FlyManeuverability = FlyManeuverability.Average;
+                    c.Stats.AdjustMaxHP(200);
+                    c.Stats.CurrentHP += 200;
+                })
+                .Tweak("dummy", Sturdy)
+                .Initiative("flier", "dummy")
+                .Turn("flier", 1,
+                    Step.Assert("the average flier is 30 ft. up under an open 500-ft. sky", ctx =>
+                    {
+                        CharacterController c = ctx.Get("flier");
+                        ctx.Gm.Grid.CeilingFeet = 500;
+                        c.SetElevation(30, "scenario");
+                        Fact(ctx, "before", c.ElevationFeet + "|" + AerialMovementRules.IsFlying(c) + "|" + AerialMovementRules.EffectiveManeuverability(c.Stats));
+                        return true;
+                    }),
+                    Step.Delay(null))
+                .Turn("dummy", 1, Step.Assert("aloft while it waits", ctx => { Fact(ctx, "waiting", ctx.Get("flier").ElevationFeet); return true; }), Step.Pass())
+                .Turn("flier", 2,
+                    Step.Assert("its round-2 turn", ctx => { Fact(ctx, "r2", ctx.Get("flier").ElevationFeet); return true; }),
+                    Step.EndTurn())
+                .Expect("The fixture holds: an average flier flying 30 ft. up", Expect.All(Expect.AssertsPass(), FactIs("before", "30|True|Average")))
+                .Expect("The delay step is done", Expect.StepStatus("flier", 1, "Delay", 0, "done"))
+                .Expect("No stall when it delays: it is still 30 ft. up on the dummy's turn", FactIs("waiting", 30))
+                .Expect("The suspended turn ends before the flier's round-2 turn", v => LogBeforeTurnStart(v, "suspended by its delay, ends", "flier", 2))
+                .Expect("It stalls there, once, before its round-2 turn (DMG p.20)", v =>
+                {
+                    int stalls = v.Log("cannot keep its minimum forward speed and stalls").Count;
+                    ExpectResult order = LogBeforeTurnStart(v, "cannot keep its minimum forward speed and stalls", "flier", 2);
+                    return stalls == 1 && order.IsPass ? ExpectResult.Pass(order.Detail) : ExpectResult.Fail(stalls + " stall line(s); " + order.Detail);
+                })
+                .Expect("It has fallen to the ground at its round-2 turn", FactIs("r2", 0))
+                .Build();
+        }
+
+        /// <summary>
+        /// rules/cb-delay-frightened-while-waiting(-ui) (combat basics step 15 review, CMB-029, R3; PHB p.160, p.309):
+        /// initiative hero, goblin, ally. The hero (a fighter beside the goblin) delays to act after its ally. On the goblin's
+        /// turn the goblin frightens it (a fixture, 3 rounds). On its delayed turn, resumed after the ally's, the compulsion
+        /// pass runs again: the turn is a flight. Scripted: the AI's flight (the steps the Delay step kept are dropped, as for
+        /// any feared Scripted actor); Ui: the restricted menu (the attack on the goblin is refused, the two moves away are
+        /// done). On the goblin's round-2 turn the hero is no longer beside it; the fear is then removed (a fixture).
+        /// </summary>
+        private static ScenarioDef DelayFrightenedWhileWaiting(bool ui)
+        {
+            string id = ui ? "rules/cb-delay-frightened-while-waiting-ui" : "rules/cb-delay-frightened-while-waiting";
+            Step[] heroTurn = ui
+                ? new[]
+                {
+                    Step.Delay("ally"),
+                    Step.Assert("the delayed turn is a chosen flight", ctx =>
+                    {
+                        TurnCompulsion c = ctx.Get("hero").CurrentTurnStart.Compulsion;
+                        Fact(ctx, "delayed.flight", c != null && c.Fear != null && c.ChoosesFlight);
+                        return c != null && c.ChoosesFlight;
+                    }),
+                    Step.Attack("gob"),
+                    Step.Move(7, 10),
+                    Step.Move(4, 10),
+                }
+                : new[] { Step.Delay("ally") };
+            return Scenario.Define(id, (ui ? "A Ui" : "A Scripted") + " fighter frightened while it delays flees on its delayed turn (PHB p.160, p.309; CMB-029)")
+                .Tags("rules", "delay", "fear", "combat-basics")
+                .Covers("CMB-029", "combat basics step 15", "R3", "PHB p.160", "PHB p.309", "D15", "PC_NPC_PARITY")
+                .MaxRounds(2)
+                .Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter("Hero", 3)), 10, 10, ui ? Control.Ui : Control.Scripted)
+                .Pc("ally", ActorSource.Stats(() => RulesScenarios.Fighter("Ally", 2)), 4, 4, Control.Scripted)
+                .Npc("gob", "goblin", 11, 10, Control.Scripted)
+                .Tweak("hero", c => { RulesScenarios.StripOffHand(c); Sturdy(c); })
+                .Tweak("ally", Ready)
+                .Tweak("gob", Sturdy)
+                .Initiative("hero", "gob", "ally")
+                .Turn("hero", 1, heroTurn)
+                .Turn("gob", 1, Step.Assert("the goblin frightens the delaying hero (fixture)", ctx =>
+                {
+                    CharacterController hero = ctx.Get("hero");
+                    Fact(ctx, "gob.delaying.hero", ctx.Gm.IsDelaying(hero));
+                    ctx.Gm.ApplyCondition(hero, CombatConditionType.Frightened, 3, ctx.Get("gob"), sourceCategory: "Harness");
+                    return hero.HasCondition(CombatConditionType.Frightened);
+                }), Step.Pass())
+                .Turn("ally", 1, Step.EndTurn())
+                .Turn("gob", 2, Step.Assert("after the hero's delayed turn", ctx =>
+                {
+                    CharacterController hero = ctx.Get("hero");
+                    TurnCompulsion c = hero.CurrentTurnStart.Compulsion;
+                    Fact(ctx, "r2.fear", c != null && c.Fear != null);
+                    Fact(ctx, "r2.moved", hero.GridPosition != new Vector2Int(10, 10));
+                    ctx.Gm.RemoveCondition(hero, CombatConditionType.Frightened);
+                    return true;
+                }), Step.Pass())
+                .Expect("The hero's delayed turn is " + (ui ? "a Ui turn" : "decided by the fear (an AI turn)"), v =>
+                {
+                    TraceEvent resumed = v.Of("turn_start").FirstOrDefault(e => e.Str("actor") == "hero" && e.Bool("resumed"));
+                    string want = ui ? "ui" : "ai";
+                    string got = resumed != null ? resumed.Str("controller") : "no resumed turn";
+                    return got == want ? ExpectResult.Pass(got) : ExpectResult.Fail(got + ", expected " + want);
+                })
+                .Expect("The fixture holds", Expect.AssertsPass())
+                .Expect("The delay step is done", Expect.StepStatus("hero", 1, "Delay", 0, "done"))
+                .Expect("The hero is still delaying when the goblin frightens it", FactIs("gob.delaying.hero", true))
+                .Expect("Turns: hero, goblin, ally, the hero's resumed turn", v =>
+                {
+                    string got = TurnSequence(v);
+                    return got.StartsWith("r1:hero r1:gob r1:ally r1:hero+") ? ExpectResult.Pass(got) : ExpectResult.Fail(got);
+                })
+                .Expect("The resumed turn evaluated the fear (the compulsion pass ran again)", FactIs("r2.fear", true))
+                .Expect("The hero left its square on the delayed turn", FactIs("r2.moved", true))
+                .Expect(ui ? "The restricted menu opened on the delayed turn: the attack is refused, the moves away are done"
+                           : "The AI's flight ran on the delayed turn (a flight log line in round 1)",
+                    ui
+                        ? Expect.All(
+                            FactIs("delayed.flight", true),
+                            Expect.StepStatus("hero", 1, "Attack(gob)", 0, "refused"),
+                            Expect.StepStatus("hero", 1, "Move(7,10)", 0, "done"))
+                        : (v => v.Log("flees in terror|runs from").Any(e => e.Round == 1)
+                            ? ExpectResult.Pass("flight logged") : ExpectResult.Fail("no flight line in round 1")))
                 .Build();
         }
 

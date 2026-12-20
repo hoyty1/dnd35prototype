@@ -78,6 +78,7 @@ public class ActionButtonPanel : MonoBehaviour
     private Button FullAttackDefensivelyButton => _combatUI != null ? _combatUI.FullAttackDefensivelyButton : null;
     private Button TotalDefenseButton => _combatUI != null ? _combatUI.TotalDefenseButton : null;
     private Button FirstAidButton => _combatUI != null ? _combatUI.FirstAidButton : null;
+    private Button DelayButton => _combatUI != null ? _combatUI.DelayButton : null;
     private Button MonsterAbilityButton => _combatUI != null ? _combatUI.MonsterAbilityButton : null;
     private Button GazeStanceButton => _combatUI != null ? _combatUI.GazeStanceButton : null;
 
@@ -639,6 +640,7 @@ public class ActionButtonPanel : MonoBehaviour
         if (button == AidAnotherButton) return ActionIds.AidAnother;
         if (button == TotalDefenseButton) return ActionIds.TotalDefense;
         if (button == FirstAidButton) return ActionIds.FirstAid;
+        if (button == DelayButton) return ActionIds.Delay;
         if (button == GazeStanceButton) return ActionIds.GazeStance;
         if (button == TurnUndeadButton) return ActionIds.TurnUndead;
         if (button == DomainPowerButton) return ActionIds.DomainPower;
@@ -866,6 +868,15 @@ public class ActionButtonPanel : MonoBehaviour
         else if (firstAidStart.Bar == LegalityBar.Action && !context.Actions.HasStandardAction) firstAidLabel = "First Aid (Std) [Used]";
         else firstAidLabel = "First Aid (Std) [Unavailable]";
         states.Set(FirstAidButton, new ActionButtonState(firstAidStart.Ok || dyingAdjacent, firstAidStart.Ok, firstAidLabel));
+
+        // Delay (combat basics step 15, D2; PHB p.160): no action, before any other this turn; enabled by the catalog
+        // executor's CanStart (DelayRules), the gate the AI's runner and the legal set read too.
+        ActionDefinition delay = ActionCatalog.Get(ActionIds.Delay);
+        Legality delayStart = delay != null && delay.Executor != null
+            ? delay.Executor.CanStart(pc)
+            : Legality.Refused(LegalityBar.Other, "no executor");
+        states.Set(DelayButton, new ActionButtonState(true, delayStart.Ok,
+            delayStart.Ok ? "Delay (No action)" : delayStart.Bar == LegalityBar.Action ? "Delay [Acted]" : "Delay [Unavailable]"));
 
         // The gaze stance (MM p.310; batch 16 step 13, DC4): shown while a gazer is in sight, the eyes are averted or
         // shut, or to a gazer itself (its veil) (the executor's CanStart, the gate the AI's runner checks too); the label
@@ -1642,7 +1653,8 @@ public class ActionButtonPanel : MonoBehaviour
         if (TotalDefenseButton != null) TotalDefenseButton.gameObject.SetActive(false);
         if (FirstAidButton != null) FirstAidButton.gameObject.SetActive(false);
         if (MonsterAbilityButton != null) MonsterAbilityButton.gameObject.SetActive(false);
-        // The gaze stance stays: a free choice that is no grapple action is legal while grappling (batch 16 step 13).
+        // The gaze stance stays: a free choice that is no grapple action is legal while grappling (batch 16 step 13). So
+        // does Delay: no action, which no grapple rule bars (PHB p.156, p.160; combat basics step 15).
         if (SpecialAttackButton != null) SpecialAttackButton.gameObject.SetActive(false);
         if (SmiteButton != null) SmiteButton.gameObject.SetActive(false);
         if (LayOnHandsButton != null) LayOnHandsButton.gameObject.SetActive(false);
@@ -1736,6 +1748,7 @@ public class ActionButtonPanel : MonoBehaviour
         if (FullAttackDefensivelyButton != null) FullAttackDefensivelyButton.gameObject.SetActive(false);
         if (TotalDefenseButton != null) TotalDefenseButton.gameObject.SetActive(false);
         if (FirstAidButton != null) FirstAidButton.gameObject.SetActive(false);
+        if (DelayButton != null) DelayButton.gameObject.SetActive(false);
         if (MonsterAbilityButton != null) MonsterAbilityButton.gameObject.SetActive(false);
         if (GazeStanceButton != null) GazeStanceButton.gameObject.SetActive(false);
     }

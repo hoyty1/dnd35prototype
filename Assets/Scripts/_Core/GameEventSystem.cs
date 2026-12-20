@@ -145,12 +145,21 @@ public struct TurnStartedEvent : IGameEvent
     public CharacterController Character;
     public bool IsPC;
     public int RoundNumber;
+    /// <summary>The turn is a delayed turn (combat basics step 15, PHB p.160): taken after the creature it waited for.</summary>
+    public bool DelayedTurn;
+    /// <summary>
+    /// The delayed turn resumes the turn the creature began at its own count this round: no turn-start effect runs again
+    /// (combat basics step 15, R3). False for a delayed turn taken in the next round, which starts as any turn.
+    /// </summary>
+    public bool ResumesDelayedTurn;
 }
 
 /// <summary>Published when a character's turn ends.</summary>
 public struct TurnEndedEvent : IGameEvent
 {
     public CharacterController Character;
+    /// <summary>The creature delayed (combat basics step 15): its turn is suspended, with no end-of-turn effect yet.</summary>
+    public bool Delayed;
 }
 
 // ═══════════════════════════════════════════════════════════════════════

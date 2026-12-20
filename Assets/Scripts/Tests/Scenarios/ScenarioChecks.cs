@@ -163,7 +163,7 @@ namespace Tests.Scenarios
                 _job.Decide(Outcome.Stalemate, "round " + round + " exceeds MaxRounds " + _job.MaxRounds, haltNow: false);
         }
 
-        public void OnTurnStart(CharacterController a, List<JsonObj> snaps)
+        public void OnTurnStart(CharacterController a, List<JsonObj> snaps, bool resumesDelayedTurn = false)
         {
             // Skip-chain guard (CORE-012): turns start synchronously inside each other.
             if (_turnStartsFrame != Time.frameCount)
@@ -198,7 +198,8 @@ namespace Tests.Scenarios
             _moveOnlyAtTurnStart = a.Actions != null && a.Actions.MoveActionOnly;
 
             int round = _gm.CurrentRound;
-            if (_lastTurnRound.TryGetValue(a, out int last) && last == round)
+            // A delayed turn resumed in the round it was begun is the rest of that turn (combat basics step 15).
+            if (!resumesDelayedTurn && _lastTurnRound.TryGetValue(a, out int last) && last == round)
                 Violation(TurnStructure, _job.Trace.KeyOf(a) + " has a second turn in round " + round, a);
             _lastTurnRound[a] = round;
 

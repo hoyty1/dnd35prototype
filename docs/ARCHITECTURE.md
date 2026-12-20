@@ -128,7 +128,7 @@ Awake-before-wiring caveat: `AddComponent<GameManager>()` runs `GameManager.Awak
 - `InputService` takes a camera plus four callbacks, then `RegisterClickHandler` is called for five `InputMode` values.
 - `DispelMagicService` takes five `Func`/`Action` callbacks.
 
-`TurnService` has no `Initialize`. `GameManager` subscribes to its `OnTurnStarted`, `OnNewRound`, `OnInitiativeCountReached`, `OnInitiativeCountRemoved` (re-anchors the durations of a creature that leaves the order, CMB-006) and `OnCombatEnded` events. ConditionService has no subscription of its own (`BindTurnService` was removed on 2026-10-09, CMB-006); GameManager calls it once per turn, per initiative count and per round boundary.
+`TurnService` has no `Initialize`. `GameManager` subscribes to its `OnTurnStarted`, `OnNewRound`, `OnInitiativeCountReached`, `OnInitiativeCountRemoved` (re-anchors the durations of a creature that leaves the order or moves in it, CMB-006), `OnDelayedTurnResumed`, `OnDelayLost` and `OnSuspendedTurnClosing` (Delay, combat basics step 15) and `OnCombatEnded` events. ConditionService has no subscription of its own (`BindTurnService` was removed on 2026-10-09, CMB-006); GameManager calls it once per turn, per initiative count and per round boundary.
 
 Awake also creates:
 

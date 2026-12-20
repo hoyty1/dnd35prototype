@@ -98,7 +98,7 @@ public enum ActionUiAfter
     ShowChoices,
     /// <summary>The attack follow-up: wait, then end the turn when nothing is left or show the panel (AfterAttackDelay).</summary>
     AttackDelay,
-    /// <summary>End the turn, after the entry's seconds when given.</summary>
+    /// <summary>End the turn: at once with no seconds (EndActivePCTurn; Delay, combat basics step 15); with seconds, after the wait and only when nothing is left (DelayedEndActivePCTurn), else show the panel.</summary>
     EndTurn
 }
 

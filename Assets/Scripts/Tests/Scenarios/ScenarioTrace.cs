@@ -600,11 +600,16 @@ namespace Tests.Scenarios
             CharacterController a = e.Character;
             string controller = _job.ControllerLabel(a);
             List<JsonObj> snaps = SnapshotAll();
-            Emit("turn_start").Set("actor", KeyOf(a)).Set("controller", controller).Set("snap", snaps);
+            TraceEvent start = Emit("turn_start").Set("actor", KeyOf(a)).Set("controller", controller).Set("snap", snaps);
+            // A delayed turn (combat basics step 15): marked only then, so no other turn's event changes.
+            if (e.DelayedTurn)
+                start.Set("delayed", true);
+            if (e.ResumesDelayedTurn)
+                start.Set("resumed", true);
             _turnStartSnap.Clear();
             foreach (CharacterController c in _order)
                 _turnStartSnap[c] = Snapshot(c);
-            _job.Checks.OnTurnStart(a, snaps);
+            _job.Checks.OnTurnStart(a, snaps, e.ResumesDelayedTurn);
             _job.OnTurnStarted(a, controller);
         }
 
@@ -637,6 +642,8 @@ namespace Tests.Scenarios
             }
 
             TraceEvent ev = Emit("turn_end").Set("actor", KeyOf(a)).Set("econ", econ).Set("diff", diff);
+            if (e.Delayed)
+                ev.Set("delayed", true); // the creature delayed: its turn is suspended (combat basics step 15)
             _job.Checks.OnTurnEnd(a, ev);
         }
 

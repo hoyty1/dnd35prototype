@@ -50,6 +50,7 @@ public static class TurnDurationRulesTests
             TestRemovedCountHandsDurationsOn();
             TestDazeFromLaterCountCostsTheTargetItsTurn();
             TestDazeOnLaterCreatureCostsOneTurnOnly();
+            TestDelayMovesTheCreature();
         }
         finally
         {
@@ -142,6 +143,127 @@ public static class TurnDurationRulesTests
         finally
         {
             Destroy(a, b, c, host);
+        }
+    }
+
+    /// <summary>
+    /// Delay (combat basics step 15, PHB p.160, R3) through TurnService: the delayer acts right after the creature it
+    /// named, keeps its d20 and takes that count; its count is reached once a round (no second tick when its delayed turn
+    /// resumes in the same round); a delay past the creatures that already acted is taken next round as a full turn (the
+    /// count rises); a delay "until my next turn" is lost at its own count; a creature whose count passes (dead) still
+    /// lets the delayer act.
+    /// </summary>
+    private static void TestDelayMovesTheCreature()
+    {
+        CharacterController a = Make("Delay A"), b = Make("Delay B"), c = Make("Delay C"), d = Make("Delay D");
+        try
+        {
+            // Same round: B delays after C.
+            string got = DelayLog(new List<CharacterController> { a, b, c }, (turns, step) =>
+            {
+                if (step == 1)
+                    Assert(turns.BeginDelay(b, c), "TurnService.BeginDelay accepts the creature whose turn it is");
+                if (step == 1)
+                    Assert(!turns.BeginDelay(a, c), "TurnService.BeginDelay refuses a creature whose turn it is not");
+            }, 6, out TurnService.InitiativeEntry bEntry, out int bRoll, out int cTotal);
+            string want = "round1 count:Delay A turn:Delay A count:Delay B turn:Delay B count:Delay C turn:Delay C resume:Delay B round2 count:Delay A turn:Delay A count:Delay C turn:Delay C count:Delay B turn:Delay B";
+            Assert(got == want, "A delayer acts right after the creature it named, its count reached once that round, and keeps its new place next round (PHB p.160)", "got: " + got);
+            Assert(bEntry != null && bEntry.Roll == bRoll && bEntry.Total == cTotal, "The moved entry keeps its d20 and takes the count it acted on (PHB p.160)",
+                bEntry == null ? "no entry" : $"roll {bEntry.Roll} (was {bRoll}), total {bEntry.Total} (want {cTotal})");
+
+            // Into the next round: B delays after A, which already acted.
+            got = DelayLog(new List<CharacterController> { a, b, c }, (turns, step) =>
+            {
+                if (step == 1) turns.BeginDelay(b, a);
+            }, 4, out _, out _, out _);
+            want = "round1 count:Delay A turn:Delay A count:Delay B turn:Delay B count:Delay C turn:Delay C round2 count:Delay A turn:Delay A close:Delay B count:Delay B turn:Delay B(delayed)";
+            Assert(got == want, "A delay after a creature that already acted is the next round's delayed turn, a full turn at the new count, its suspended round-1 turn closed first (PHB p.160, step 15 review)", "got: " + got);
+
+            // Lost: B waits until its own next count.
+            got = DelayLog(new List<CharacterController> { a, b, c }, (turns, step) =>
+            {
+                if (step == 1) turns.BeginDelay(b, b);
+            }, 4, out _, out _, out _);
+            want = "round1 count:Delay A turn:Delay A count:Delay B turn:Delay B count:Delay C turn:Delay C round2 count:Delay A turn:Delay A close:Delay B count:Delay B lost:Delay B turn:Delay B";
+            Assert(got == want, "A delayer whose own count comes first loses the delayed action and takes its regular turn, its suspended turn closed before its count (PHB p.160, step 15 review)", "got: " + got);
+
+            // The named creature is dead: its count passes and the delayer acts there.
+            got = DelayLog(new List<CharacterController> { a, b, c }, (turns, step) =>
+            {
+                if (step == 1) { turns.BeginDelay(b, c); c.Stats.CurrentHP = -10; }
+            }, 2, out _, out _, out _);
+            c.Stats.CurrentHP = c.Stats.MaxHP;
+            want = "round1 count:Delay A turn:Delay A count:Delay B turn:Delay B count:Delay C resume:Delay B";
+            Assert(got == want, "A delayer still acts when the creature it named cannot act: that creature's count passes", "got: " + got);
+
+            // The named creature leaves the order after it acted (B delayed after A for the next round; A leaves on C's turn):
+            // B keeps its place, the start of round 2 before its own count, not the next turn boundary of round 1 (step 15 review).
+            got = DelayLog(new List<CharacterController> { a, b, c, d }, (turns, step) =>
+            {
+                if (step == 1) turns.BeginDelay(b, a);
+                if (step == 2) turns.RemoveFromInitiative(a);
+            }, 5, out _, out _, out _);
+            want = "round1 count:Delay A turn:Delay A count:Delay B turn:Delay B count:Delay C turn:Delay C count:Delay D turn:Delay D round2 close:Delay B count:Delay B turn:Delay B(delayed) count:Delay C turn:Delay C";
+            Assert(got == want, "A delayer whose named creature left the order keeps the chosen place (next round): its delayed turn is round 2's, at that place (PHB p.160)", "got: " + got);
+
+            // The named creature, the last of the order, leaves before it acts (B delayed after D this round; D leaves on C's
+            // turn): B acts at the end of round 1, a resumed turn, and holds the last place in round 2.
+            got = DelayLog(new List<CharacterController> { a, b, c, d }, (turns, step) =>
+            {
+                if (step == 1) turns.BeginDelay(b, d);
+                if (step == 2) turns.RemoveFromInitiative(d);
+            }, 6, out _, out _, out _);
+            want = "round1 count:Delay A turn:Delay A count:Delay B turn:Delay B count:Delay C turn:Delay C resume:Delay B round2 count:Delay A turn:Delay A count:Delay C turn:Delay C count:Delay B turn:Delay B";
+            Assert(got == want, "A delayer whose named creature, the last, left before acting acts at the end of that round (PHB p.160)", "got: " + got);
+
+            // A quickened spell is an action of the turn (a free action that sets only its once-a-round flag): no delay after it.
+            SpellcastingComponent sc = b.gameObject.AddComponent<SpellcastingComponent>();
+            Assert(!DelayRules.HasActedThisTurn(b), "A creature that has done nothing this turn has not acted");
+            sc.HasCastQuickenedSpellThisRound = true;
+            Assert(DelayRules.HasActedThisTurn(b), "A creature that cast a quickened spell this turn has acted: it may not delay (PHB p.160, step 15 review)");
+            sc.HasCastQuickenedSpellThisRound = false;
+            Object.DestroyImmediate(sc);
+        }
+        finally
+        {
+            TurnDurations.ClearCurrentAnchor();
+            Destroy(a, b, c, d);
+        }
+    }
+
+    /// <summary>
+    /// Starts combat with <paramref name="order"/> and ends <paramref name="endTurns"/> turns, calling
+    /// <paramref name="atTurn"/> with the turn's index before each end; returns the event log, with B's entry, its d20
+    /// before and C's count at the end.
+    /// </summary>
+    private static string DelayLog(List<CharacterController> order, System.Action<TurnService, int> atTurn, int endTurns,
+        out TurnService.InitiativeEntry bEntry, out int bRoll, out int cTotal)
+    {
+        TurnService turns = MakeTurnService(out GameObject host);
+        var log = new List<string>();
+        try
+        {
+            turns.OnNewRound += r => log.Add("round" + r);
+            turns.OnInitiativeCountReached += ch => log.Add("count:" + ch.Stats.CharacterName);
+            turns.OnTurnStarted += ch => log.Add("turn:" + ch.Stats.CharacterName + (turns.CurrentTurnIsDelayed ? "(delayed)" : ""));
+            turns.OnDelayedTurnResumed += ch => log.Add("resume:" + ch.Stats.CharacterName);
+            turns.OnDelayLost += ch => log.Add("lost:" + ch.Stats.CharacterName);
+            turns.OnSuspendedTurnClosing += (ch, r) => log.Add("close:" + ch.Stats.CharacterName);
+            turns.StartCombat(order, null, _ => true, order);
+            bRoll = turns.GetInitiative(order[1]).Roll;
+            for (int i = 0; i < endTurns; i++)
+            {
+                atTurn(turns, i);
+                turns.EndTurn();
+            }
+            bEntry = turns.GetInitiative(order[1]);
+            cTotal = turns.GetInitiative(order[2]).Total;
+            turns.EndCombat();
+            return string.Join(" ", log);
+        }
+        finally
+        {
+            Destroy(host);
         }
     }
 

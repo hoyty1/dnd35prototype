@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
@@ -130,6 +131,23 @@ public partial class GameManager
         if (actor.HasStenchAura && StenchRules.SaveAtBearerTurnStart(actor, GetAllCharacters(), this))
             UpdateAllStatsUI();
 
+        return TryRunCompulsionTurn(actor);
+    }
+
+    /// <summary>
+    /// The per-action part of <see cref="BeginActingTurn"/> on a delayed turn resumed in the round of the delay (combat
+    /// basics step 15 review, R3), PC or NPC: the perception check (the enemies may have moved or vanished while it
+    /// waited) and the compulsion pass (a fear, confusion, suggestion or turning that began while it waited decides the
+    /// delayed turn: PHB p.160 delays the action, glossary p.310-311, PHB p.212). The once-a-round parts (the Turn Undead
+    /// proximity check, the aura, the stench) ran at its own count. Its compulsion at that count was none (DelayRules
+    /// refuses a delay to a compelled creature), so the confusion roll here is the turn's only one. Returns true when a
+    /// compulsion took a PC's turn over as a forced turn.
+    /// </summary>
+    private bool ResumeActingTurn(CharacterController actor)
+    {
+        if (actor == null)
+            return false;
+        PerceptionRules.ProcessTurnStart(actor, GetAllCharacters(), msg => CombatUI?.ShowCombatLog(msg), this);
         return TryRunCompulsionTurn(actor);
     }
 
@@ -320,6 +338,138 @@ public partial class GameManager
         count.Stats.TickRage();
         LogRageTick(count);
     }
+
+    // ── Delay (combat basics step 15, CMB-029; PHB p.160, design choice D2, reading R3) ─────────────────────────────────
+
+    /// <summary>The initiative order (TurnService): the delay rule and its executor read it (DelayRules).</summary>
+    internal TurnService TurnOrder => _turnService;
+
+    /// <summary>Whether <paramref name="creature"/> is delaying now (it delayed and has not taken its delayed turn).</summary>
+    public bool IsDelaying(CharacterController creature) => _turnService != null && _turnService.IsDelaying(creature);
+
+    /// <summary>The running turn is a delayed turn (combat basics step 15).</summary>
+    public bool CurrentTurnIsDelayed => _turnService != null && _turnService.CurrentTurnIsDelayed;
+
+    /// <summary>
+    /// A creature that delayed this round takes its delayed turn (TurnService.OnDelayedTurnResumed): the rest of the turn it
+    /// began at its own count, PC or NPC alike. Its turn-start effects, resets and acting-turn checks ran there, so none runs
+    /// again (R3: nothing at the start of its turn happens twice in a round); its actions are still unspent (it took none).
+    /// The turn routines then run as for any turn: a PC's action panel (inside grouped AI turns its return is the stop
+    /// point, TurnControl.PlayerControlReturned) or the NPC turn.
+    /// </summary>
+    private void OnDelayedTurnResumed(CharacterController character)
+    {
+        if (character == null || character.Stats == null)
+            return;
+        if (CurrentPhase == TurnPhase.CombatOver)
+        {
+            TurnDurations.ClearCurrentAnchor();
+            return;
+        }
+
+        // Conditions may have changed while it waited (staggered, nauseated): its action limits follow them.
+        character.RefreshActionLimits();
+        // It made no attack on its own turn before it delayed (DelayRules), so an attack it made meanwhile was an attack of
+        // opportunity, no attack of this turn (PHB p.137; step 15 review): it may still delay again or fight defensively.
+        character.HasAttackedThisTurn = false;
+        CombatUI?.ShowCombatLog(CombatLogHelper.Info("⏳", $"{character.Stats.CharacterName} acts on its delayed turn (initiative {_turnService?.GetInitiative(character)?.Total})."));
+        GameEventSystem.Instance.Publish(new TurnStartedEvent
+        {
+            Character = character,
+            IsPC = IsPC(character),
+            RoundNumber = CurrentRoundNumber,
+            DelayedTurn = true,
+            ResumesDelayedTurn = true,
+        });
+
+        if (IsPC(character))
+            StartPCTurn(character, resumesDelayedTurn: true);
+        else
+        {
+            TurnControl.AiTurnStarting(character); // presentation only (grouped AI turns): the pacing kind
+            StartCoroutine(SingleNPCTurnFromInitiative(character, resumesDelayedTurn: true));
+        }
+    }
+
+    /// <summary>A delaying creature's own count came up first (TurnService.OnDelayLost): the delayed action is lost (PHB p.160).</summary>
+    private void OnDelayLost(CharacterController character)
+    {
+        if (character == null || character.Stats == null)
+            return;
+        CombatUI?.ShowCombatLog(CombatLogHelper.Info("⏳", $"{character.Stats.CharacterName}'s own initiative count comes up before it acted: its delayed action is lost (it takes its regular turn and may delay again)."));
+    }
+
+    /// <summary>
+    /// A turn suspended by a delay in round <paramref name="suspendedRound"/> ends before <paramref name="character"/>'s
+    /// next turn starts (TurnService.OnSuspendedTurnClosing: a lost delay, or a delayed turn taken in the next round;
+    /// combat basics step 15 review, delegated RAW reading (4), PHB p.160): its end-of-turn effects run now, before that
+    /// count is reached, so a spell it did not concentrate on lapses (PHB p.176), True Strike and a smite expire, the
+    /// conditions that end at its turn's end end, and an average or worse flier that kept no forward speed stalls or lands
+    /// (DMG p.20). The dying roll waits for the end of its next turn (<see cref="RunEndOfTurnEffects"/>).
+    /// </summary>
+    private void OnSuspendedTurnClosing(CharacterController character, int suspendedRound)
+    {
+        if (character == null || character.Stats == null || character.Stats.IsDead || character.IsRemovedFromPlay)
+            return;
+        if (CurrentPhase == TurnPhase.CombatOver)
+            return;
+        CombatUI?.ShowCombatLog(CombatLogHelper.Info("⏳", $"{character.Stats.CharacterName}'s turn of round {suspendedRound}, suspended by its delay, ends."));
+        RunEndOfTurnEffects(character, suspendedRound, closingSuspendedTurn: true);
+        EvaluateCombatEnd("SuspendedTurnClosing");
+        UpdateAllStatsUI();
+    }
+
+    /// <summary>
+    /// The Delay button (combat basics step 15, D2; PHB p.160): the creatures in initiative order to act after (this round,
+    /// then next round), and "until my next turn"; the pick runs the catalog's delay entry through
+    /// <see cref="RunPlayerAction"/>, whose EndTurn follow-up ends the turn without its end-of-turn effects.
+    /// </summary>
+    public void OnDelayButtonPressed()
+    {
+        CharacterController pc = ActivePC;
+        if (pc == null || pc.Stats == null)
+            return;
+        ActionDefinition def = ActionCatalog.Get(ActionIds.Delay);
+        Legality start = def != null && def.Executor != null ? def.Executor.CanStart(pc) : Legality.Refused(LegalityBar.Other, "no executor");
+        if (!start.Ok)
+        {
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{pc.Stats.CharacterName} cannot delay now ({start.Reason})."));
+            ShowActionChoices();
+            return;
+        }
+
+        List<CharacterController> choices = DelayRules.Choices(pc, _turnService);
+        var labels = new List<string>();
+        foreach (CharacterController c in choices)
+        {
+            int count = _turnService.GetInitiative(c) != null ? _turnService.GetInitiative(c).Total : 0;
+            labels.Add($"Act after {c.Stats.CharacterName} (initiative {count}, {(DelayRules.ActsNextRound(pc, c, _turnService) ? "next round" : "this round")})");
+        }
+        choices.Add(pc);
+        labels.Add(DelayUntilNextTurnLabel);
+
+        CombatUI?.ShowPickUpItemSelection(
+            actorName: pc.Stats.CharacterName,
+            itemOptions: labels,
+            onSelect: index =>
+            {
+                if (index < 0 || index >= choices.Count)
+                {
+                    ShowActionChoices();
+                    return;
+                }
+                // The entry's UiAfter EndTurn ends the turn at once (EndActivePCTurn): no other action may start meanwhile
+                // (a refusal returns the action panel through ShowActionChoices).
+                CurrentSubPhase = PlayerSubPhase.Animating;
+                RunPlayerAction(ActionContext.For(ActionIds.Delay, pc, ActorSource.Ui, choices[index]));
+            },
+            onCancel: () => ShowActionChoices(),
+            titleOverride: "Delay",
+            bodyOverride: $"{pc.Stats.CharacterName} takes no action now and acts right after the creature you pick (PHB p.160):");
+    }
+
+    /// <summary>The Delay list's last option: wait until its own next count (the delayed action is then lost).</summary>
+    public const string DelayUntilNextTurnLabel = "Until my next turn (the delayed action is lost at my own count)";
 
     /// <summary>The combat log line of a rage tick: the rounds left, or the end of the rage and the fatigue.</summary>
     private void LogRageTick(CharacterController barbarian)

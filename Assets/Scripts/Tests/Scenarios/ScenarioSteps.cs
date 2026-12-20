@@ -16,7 +16,7 @@ namespace Tests.Scenarios
         AnswerAoO, Pass, EndTurn, Assert, Wait, NaturalAttack, AnswerImprovedGrab, AnswerCleave, Flurry, Smite, LayOnHands,
         WildShape, RevertWildShape, BardicMusic, BardicConcentrate, BardicSuggestion, BardicStop,
         UseItem, CastHeld, DeliverHeld, MaintainConcentration, Convert, DualWield, Overrun, TotalDefense, Action,
-        AidAnother, WakeAlly, AttackWall, TurnUndead, Rage, FightDefensively, MonsterAbility, GazeStance, FirstAid, Run, Tumble
+        AidAnother, WakeAlly, AttackWall, TurnUndead, Rage, FightDefensively, MonsterAbility, GazeStance, FirstAid, Run, Tumble, Delay
     }
 
     /// <summary>An answer to the PC's AoO confirmation (the panel's three buttons).</summary>
@@ -281,6 +281,16 @@ namespace Tests.Scenarios
         /// dying creature is adjacent. The attack-of-opportunity prompt it may open is answered by a following AnswerAoO step.
         /// </summary>
         public static Step FirstAid(string patient) => new Step(StepKind.FirstAid) { Target = patient };
+
+        /// <summary>
+        /// Delay (combat basics step 15, CMB-029; PHB p.160, D2): the actor takes no action now and acts right after
+        /// <paramref name="actAfter"/> (an actor key: this round when it comes later, the next round when it already acted;
+        /// null: until the actor's own next count, where the delayed action is lost). The steps after it in the same turn script
+        /// run on the delayed turn (a lost delay drops them; the actor then takes its round's own script). Scripted: the
+        /// catalog's delay entry through RunAIAction. Ui: the Delay button, then the creature's option in its list (or "Until
+        /// my next turn").
+        /// </summary>
+        public static Step Delay(string actAfter) => new Step(StepKind.Delay) { Target = actAfter };
 
         /// <summary>
         /// Turn undead (PHB p.159, D9; batch 13 step 16). Scripted: the turn-undead entry through RunAIAction (already
@@ -582,6 +592,8 @@ namespace Tests.Scenarios
                     return "WakeAlly(" + Target + ")";
                 case StepKind.FirstAid:
                     return "FirstAid(" + Target + ")";
+                case StepKind.Delay:
+                    return "Delay(" + (Target ?? "own count") + ")";
                 case StepKind.TurnUndead:
                     return "TurnUndead(" + Variant + ")";
                 case StepKind.GazeStance:
@@ -643,6 +655,8 @@ namespace Tests.Scenarios
                 if (!targetOptional && (string.IsNullOrEmpty(Target) || def.Find(Target) == null))
                     return Describe() + ": target '" + Target + "' is not an actor";
             }
+            if (Kind == StepKind.Delay && Target != null && def.Find(Target) == null)
+                return Describe() + ": actor '" + Target + "' is not an actor";
             if (Kind == StepKind.GazeStance && !GazeRules.TryParseStance(Variant, out global::GazeStance _))
                 return Describe() + ": no stance named (normal, averted or shut)";
             if (Kind == StepKind.WildShape && (string.IsNullOrEmpty(FormId) || NPCDatabase.Get(FormId) == null))
@@ -750,6 +764,8 @@ namespace Tests.Scenarios
                 sb.Append('|').Append(a.FreeRangedSpecialUsedThisRound);
                 // A gaze stance costs no action (batch 16 step 13): the stance shows the change.
                 sb.Append('|').Append(a.GazeStance);
+                // A delay costs no action (combat basics step 15): the turn order's delay record shows the change.
+                sb.Append('|').Append(job.Gm != null && job.Gm.IsDelaying(a));
                 // A free draw or drop costs no action either (Quick Draw, a draw with a move, a drop; batch 13 step 15): the
                 // items in hand show the change.
                 global::Inventory held = a.InventoryComp != null ? a.InventoryComp.CharacterInventory : null;
@@ -878,6 +894,7 @@ namespace Tests.Scenarios
                 // purpose, so the legal set's shadow record counts it apart from an AI-run pick. Restored in the finally,
                 // so a step that throws leaves no probe actor set (and cleared at each job's start and end, should a
                 // stopped coroutine skip the finally).
+                bool delayedNow = false; // a Delay step that delayed: the rest of the script waits for the delayed turn
                 ActionContext.ProbeScope probeScope = ActionContext.BeginProbe(a);
                 try
                 {
@@ -1146,6 +1163,20 @@ namespace Tests.Scenarios
                         break;
                     }
 
+                    case StepKind.Delay:
+                    {
+                        // The catalog's delay entry (combat basics step 15, PHB p.160): the actor waits to act after the named
+                        // actor (null: its own next count); the steps after this one run on the delayed turn.
+                        CharacterController actAfter = s.Target != null ? target : a;
+                        if (actAfter == null) { ok = false; note = "no actor " + s.Target; break; }
+                        var delay = new ActionOutcome();
+                        yield return gm.RunAIAction(ActionContext.For(ActionIds.Delay, a, global::ActorSource.AI, actAfter), delay);
+                        ok = delay.Performed;
+                        if (!delay.Performed) note = delay.Refusal.Reason;
+                        else delayedNow = true;
+                        break;
+                    }
+
                     case StepKind.TotalDefense:
                     {
                         var totalDefense = new ActionOutcome();
@@ -1272,6 +1303,11 @@ namespace Tests.Scenarios
                     note = (note != null ? note + "; " : "") + ScenarioHooks.HookErrors[ScenarioHooks.HookErrors.Count - 1];
                 }
                 EmitStep(job, a, path, i, s, status, note);
+                if (delayedNow)
+                {
+                    job.SetDelayedSteps(a, steps.GetRange(i + 1, steps.Count - i - 1));
+                    yield break;
+                }
             }
         }
 
@@ -1406,6 +1442,15 @@ namespace Tests.Scenarios
             if (Done)
                 return;
             bool over = gm != null && gm.CurrentPhase == GameManager.TurnPhase.CombatOver;
+            // A Delay step that delayed (combat basics step 15): the steps after it wait for the delayed turn.
+            if (!over && _awaiting && _current != null && _current.Kind == StepKind.Delay && gm != null && gm.IsDelaying(_actor))
+            {
+                _job.SetDelayedSteps(_actor, _steps.GetRange(_index, _steps.Count - _index));
+                _index = _steps.Count;
+                FinishCurrent("delayed");
+                Done = true;
+                return;
+            }
             FinishCurrent(over ? "combat ended" : "turn passed");
             if (!_endPressed)
                 ScriptedSteps.DropRest(_job, _actor, PathName, _steps, _index, over ? "combat over" : "turn ended");
@@ -1836,6 +1881,16 @@ namespace Tests.Scenarios
                 case StepKind.Rage:
                     gm.OnRageButtonPressed();
                     break;
+                case StepKind.Delay:
+                {
+                    // The Delay button, then the creature's option ("Act after <name> (") or "Until my next turn" (combat
+                    // basics step 15, D2). The turn then passes; TurnLeft keeps the rest of the steps for the delayed turn.
+                    if (s.Target != null && target == null) { _awaitNote = "no actor " + s.Target; break; }
+                    string delayOption = target != null ? "Act after " + target.Stats.CharacterName + " (" : GameManager.DelayUntilNextTurnLabel;
+                    gm.OnDelayButtonPressed();
+                    if (!gm.Harness_ChooseSelectionOption(delayOption)) { _awaitNote = "the Delay list did not offer " + delayOption; gm.CombatUI?.HidePickUpItemSelection(); }
+                    break;
+                }
                 case StepKind.GazeStance:
                 {
                     // The Gaze Stance button, then the stance by its label's prefix (batch 16 step 13).

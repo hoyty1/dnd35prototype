@@ -72,6 +72,7 @@ public static class ActionCatalogTests
         Run(TestEquipmentEntries);
         Run(TestClassAbilityEntries);
         Run(TestMonsterAbilityEntries);
+        Run(TestDelayEntry);
         if (Application.isPlaying && GameManager.Instance != null)
             Run(TestRunnerRefusalsInPlay);
         else
@@ -325,6 +326,32 @@ public static class ActionCatalogTests
             "Only the hand slots change in combat; armor and worn slots are locked (ITM-095)");
         Assert(EquipmentActionRules.WornSlotLockedReason(EquipSlot.Armor, null).Contains("Table 7-7"),
             "The armor lock names PHB Table 7-7");
+    }
+
+    /// <summary>
+    /// Delay (combat basics step 15, CMB-029; PHB p.160, D2): New over DelayActionExecutor, no action and no provocation,
+    /// aimed at a creature (the one to act after), its PC follow-up EndTurn (the delayer takes no action now); the
+    /// pre-check refuses a missing context and no actor, and DelayRules refuses no actor and no creature to act after;
+    /// Ready is still Missing (CMB-029, step 16).
+    /// </summary>
+    private static void TestDelayEntry()
+    {
+        ActionDefinition d = ActionCatalog.Get(ActionIds.Delay);
+        Assert(d != null && d.Status == ImplStatus.New && d.Executor is DelayActionExecutor && d.UiAfter == ActionUiAfter.EndTurn
+               && d.Cost == ActionCostType.NotAnAction && d.Provokes == ProvokeRule.No && d.Target == ActionTargetKind.Creature
+               && (d.IssueIds == null || d.IssueIds.Length == 0),
+            "Delay is New over DelayActionExecutor: no action, no provocation, aimed at the creature to act after, ending the turn (PHB p.160)",
+            d != null ? d.ToString() : "null");
+        if (d != null && d.Executor != null)
+        {
+            Assert(!d.Executor.CanExecute(null).Ok, "delay: the pre-check refuses a missing context");
+            Assert(!d.Executor.CanExecute(new ActionContext { Definition = d }).Ok, "delay: the pre-check refuses a context with no actor");
+        }
+        Assert(!DelayRules.StartRefusal(null, null).Ok && !DelayRules.TargetRefusal(null, null, null).Ok,
+            "DelayRules refuses no actor and no creature to act after");
+        ActionDefinition ready = ActionCatalog.Get(ActionIds.Ready);
+        Assert(ready != null && ready.Status == ImplStatus.Missing && ready.IssueIds != null && Array.IndexOf(ready.IssueIds, "CMB-029") >= 0,
+            "Ready is still Missing under CMB-029 (combat basics step 16)", ready != null ? ready.ToString() : "null");
     }
 
     /// <summary>
@@ -694,7 +721,9 @@ public static class ActionCatalogTests
             if (string.IsNullOrWhiteSpace(d.RulesRef)) bad.Add(d.Id + ": no RulesRef");
             else if (!(d.RulesRef.Contains("PHB") || d.RulesRef.Contains("DMG") || d.RulesRef.Contains("MM"))) bad.Add(d.Id + ": RulesRef names no book");
             if (d.IssueIds == null) bad.Add(d.Id + ": null IssueIds");
-            if (d.UiAfter != ActionUiAfter.None && d.UiAfter != ActionUiAfter.ShowChoices && d.UiAfterSeconds <= 0f) bad.Add(d.Id + ": UiAfter without seconds");
+            // EndTurn with no seconds ends the turn at once (EndActivePCTurn; the Delay entry, combat basics step 15): with seconds it
+            // ends it only when nothing is left (DelayedEndActivePCTurn), else returns the choices.
+            if (d.UiAfter == ActionUiAfter.AttackDelay && d.UiAfterSeconds <= 0f) bad.Add(d.Id + ": UiAfter without seconds");
         }
         Assert(bad.Count == 0, "Every entry has a name, a cost, a provocation and a RulesRef that names a book", string.Join("; ", bad));
     }
@@ -775,7 +804,7 @@ public static class ActionCatalogTests
         new object[] { ActionIds.Gaze, ActionCostType.Standard, ProvokeRule.No, ImplStatus.New, "" },
         new object[] { ActionIds.SonicAttack, ActionCostType.Standard, ProvokeRule.No, ImplStatus.New, "" },
         new object[] { ActionIds.Ready, ActionCostType.Standard, ProvokeRule.No, ImplStatus.Missing, "CMB-029" },
-        new object[] { ActionIds.Delay, ActionCostType.NotAnAction, ProvokeRule.No, ImplStatus.Missing, "CMB-029" },
+        new object[] { ActionIds.Delay, ActionCostType.NotAnAction, ProvokeRule.No, ImplStatus.New, "" },
     };
 
     private static void TestGoldenTable82()
@@ -1060,7 +1089,7 @@ public static class ActionCatalogTests
                 baseSpeed: 6, atkRange: 1, baseHitDieHP: 10, raceName: "Human");
 
             var missing = new ActionOutcome();
-            bool drained = Drain(gm.RunAIAction(ActionContext.For(ActionIds.Delay, actor, ActorSource.AI), missing));
+            bool drained = Drain(gm.RunAIAction(ActionContext.For(ActionIds.Ready, actor, ActorSource.AI), missing));
             Assert(drained && !missing.Performed && missing.Refusal.Bar == LegalityBar.Other
                    && missing.Refusal.Reason.Contains("CMB-029") && missing.Spent == ActionCostType.NotAnAction,
                 "RunAIAction refuses a Missing entry with its issue id, before any executor runs", missing.ToString());

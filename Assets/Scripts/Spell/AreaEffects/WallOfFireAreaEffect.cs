@@ -668,6 +668,9 @@ public class WallOfFireAreaEffect : PersistentAreaEffect
         // Only trigger on the caster's turn
         if (evt.Character != Caster)
             return;
+        // A resumed delayed turn is the rest of the turn whose start already dealt it (combat basics step 15, R3).
+        if (evt.ResumesDelayedTurn)
+            return;
 
         // Don't trigger if the wall has expired or all cells extinguished
         if (ActiveCellCount <= 0)

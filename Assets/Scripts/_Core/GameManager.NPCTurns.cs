@@ -30,9 +30,12 @@ public partial class GameManager
 
 
     /// <summary>
-    /// Execute a single NPC turn triggered by the initiative system.
+    /// Execute a single NPC turn triggered by the initiative system. <paramref name="resumesDelayedTurn"/>: the delayed turn
+    /// of a creature that delayed this round (combat basics step 15; only a scripted harness actor delays on this path, the
+    /// AI never does, D3): the once-a-round acting-turn checks ran at its own count, so only <see cref="ResumeActingTurn"/>
+    /// runs (perception and the compulsion pass, for what changed while it waited; step 15 review).
     /// </summary>
-    private IEnumerator SingleNPCTurnFromInitiative(CharacterController npc)
+    private IEnumerator SingleNPCTurnFromInitiative(CharacterController npc, bool resumesDelayedTurn = false)
     {
         // A combat that ended before this turn began (for example by a tick at the round boundary) stays ended.
         if (CurrentPhase == TurnPhase.CombatOver)
@@ -66,7 +69,10 @@ public partial class GameManager
         // The perception check, the Turn Undead proximity check, the bearer's aura and the compulsion pass of a creature
         // that acts (GameManager.TurnStart.cs), as for a PC (CMB-094, batch 12 step 8; the aura since batch 13 step 19, D13):
         // an NPC's compulsions are stored on CurrentTurnStart and run in its AI turn (batch 12 step 7).
-        BeginActingTurn(npc);
+        if (resumesDelayedTurn)
+            ResumeActingTurn(npc);
+        else
+            BeginActingTurn(npc);
         if (CurrentPhase == TurnPhase.CombatOver)
             yield break;
 

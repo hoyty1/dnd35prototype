@@ -507,6 +507,9 @@ public partial class GameManager : MonoBehaviour
         _turnService.OnInitiativeCountReached += OnInitiativeCountReached;
         _turnService.OnInitiativeCountRemoved += OnInitiativeCountRemoved;
         _turnService.OnCombatEnded += OnCombatEnded;
+        _turnService.OnDelayedTurnResumed += OnDelayedTurnResumed; // combat basics step 15 (GameManager.TurnStart.cs)
+        _turnService.OnDelayLost += OnDelayLost;
+        _turnService.OnSuspendedTurnClosing += OnSuspendedTurnClosing;
 
         _movementService ??= gameObject.GetComponent<MovementService>() ?? gameObject.AddComponent<MovementService>();
         _movementService.Initialize(Grid, GetAllCharacters);
@@ -3770,7 +3773,8 @@ public partial class GameManager : MonoBehaviour
         {
             Character = character,
             IsPC = IsPC(character),
-            RoundNumber = CurrentRoundNumber
+            RoundNumber = CurrentRoundNumber,
+            DelayedTurn = _turnService != null && _turnService.CurrentTurnIsDelayed // a delayed turn in the next round (step 15)
         });
 
         // Tick domain power durations at start of turn
@@ -4007,37 +4011,20 @@ public partial class GameManager : MonoBehaviour
     {
         CharacterController endingCharacter = CurrentCharacter;
 
-        // Spell-specific end-of-turn expiration (D&D 3.5e timing):
-        // True Strike lasts until end of caster's next turn if unused.
-        var trueStrike = endingCharacter != null ? endingCharacter.GetComponent<TrueStrikeEffect>() : null;
-        trueStrike?.CheckExpirationAtTurnEnd(endingCharacter, CurrentRound);
-
-        endingCharacter?.ProcessPinnedDurationAtTurnEnd();
-        // A smite declared this turn and not used by an attack lapses (SmiteRules; delegated RAW reading 2026-10-14).
-        if (endingCharacter != null && SmiteRules.LapseAtTurnEnd(endingCharacter.Stats))
-            CombatUI?.ShowCombatLog(CombatLogHelper.Info("✦", $"{endingCharacter.Stats.CharacterName}'s declared smite lapses unused (no use spent)."));
-        WarnFlamingSphereNotMovedAtTurnEnd(endingCharacter);
-        // Fascinate and Inspire Competence end when the bard spent no standard action on them this turn (PHB p.29).
-        CheckBardicConcentrationAtTurnEnd(endingCharacter);
-        // A maintained spell ends (or runs its tail) when its caster spent no standard action on it this turn (PHB p.176,
-        // ConcentrationRules, decision D2, SPL-153), PC or NPC.
-        CheckSpellConcentrationAtTurnEnd(endingCharacter);
-        _conditionService?.OnTurnEnd(endingCharacter);
-        ProcessEndOfTurnHPState(endingCharacter);
-        // A disabled creature's strenuous act costs 1 hp once the act is complete (PHB p.145), after the dying check
-        // so a creature that drops to -1 here starts its dying rolls next turn; the combat-end check below sees it.
-        // An act that decided the fight was settled by EvaluateCombatEnd already.
-        SettleStrenuousDamage(endingCharacter);
-        // An average or worse flier that could not keep its minimum forward speed this turn (stunned, dazed or grappling)
-        // stalls (DMG p.20, DR13; batch 16 step 6, FallingRules). Nothing for a creature on the ground.
-        FallingRules.AtTurnEnd(endingCharacter);
+        // A creature that has just delayed took no action and its turn is not over: its end-of-turn effects (a flier's stall
+        // check, concentration, the conditions that end at the turn's end) come at the end of its delayed turn, or, when it
+        // takes no delayed turn in this round, just before its next turn starts (TurnService.OnSuspendedTurnClosing; combat
+        // basics step 15 and its review, R3, PHB p.160).
+        bool suspendedByDelay = endingCharacter != null && _turnService != null && _turnService.IsDelaying(endingCharacter);
+        if (!suspendedByDelay)
+            RunEndOfTurnEffects(endingCharacter, CurrentRound, closingSuspendedTurn: false);
 
         // Every turn boundary checks the combat end (CORE-011): whatever dropped a creature during this turn, on
         // any path, the combat ends here at the latest. Checked before TurnEndedEvent so its subscribers see the end.
         bool combatOver = EvaluateCombatEnd("NextInitiativeTurn");
 
         if (endingCharacter != null)
-            GameEventSystem.Instance.Publish(new TurnEndedEvent { Character = endingCharacter });
+            GameEventSystem.Instance.Publish(new TurnEndedEvent { Character = endingCharacter, Delayed = suspendedByDelay });
 
         // Threat map may have changed (NPC moved, character died, etc.)
         InvalidatePreviewThreats();
@@ -4053,12 +4040,50 @@ public partial class GameManager : MonoBehaviour
         UpdateInitiativeUI();
     }
 
+    /// <summary>
+    /// The end-of-turn effects of <paramref name="endingCharacter"/>'s turn of round <paramref name="turnRound"/>, PC or
+    /// NPC: the turn end (<see cref="NextInitiativeTurn"/>) and the close of a turn suspended by a delay that was not taken
+    /// in its round (<paramref name="closingSuspendedTurn"/>, <see cref="OnSuspendedTurnClosing"/>; combat basics step 15
+    /// review, R3). A closing skips the dying roll: a creature that delayed was not dying then, and one that fell dying
+    /// while it waited rolls at the end of its next turn, as without the delay (PHB p.145, CMB-291).
+    /// </summary>
+    private void RunEndOfTurnEffects(CharacterController endingCharacter, int turnRound, bool closingSuspendedTurn)
+    {
+        // Spell-specific end-of-turn expiration (D&D 3.5e timing):
+        // True Strike lasts until end of caster's next turn if unused.
+        var trueStrike = endingCharacter != null ? endingCharacter.GetComponent<TrueStrikeEffect>() : null;
+        trueStrike?.CheckExpirationAtTurnEnd(endingCharacter, turnRound);
+
+        endingCharacter?.ProcessPinnedDurationAtTurnEnd();
+        // A smite declared this turn and not used by an attack lapses (SmiteRules; delegated RAW reading 2026-10-14).
+        if (endingCharacter != null && SmiteRules.LapseAtTurnEnd(endingCharacter.Stats))
+            CombatUI?.ShowCombatLog(CombatLogHelper.Info("✦", $"{endingCharacter.Stats.CharacterName}'s declared smite lapses unused (no use spent)."));
+        WarnFlamingSphereNotMovedAtTurnEnd(endingCharacter);
+        // Fascinate and Inspire Competence end when the bard spent no standard action on them this turn (PHB p.29).
+        CheckBardicConcentrationAtTurnEnd(endingCharacter);
+        // A maintained spell ends (or runs its tail) when its caster spent no standard action on it this turn (PHB p.176,
+        // ConcentrationRules, decision D2, SPL-153), PC or NPC.
+        CheckSpellConcentrationAtTurnEnd(endingCharacter);
+        _conditionService?.OnTurnEnd(endingCharacter);
+        if (!closingSuspendedTurn)
+            ProcessEndOfTurnHPState(endingCharacter);
+        // A disabled creature's strenuous act costs 1 hp once the act is complete (PHB p.145), after the dying check
+        // so a creature that drops to -1 here starts its dying rolls next turn; the combat-end check below sees it.
+        // An act that decided the fight was settled by EvaluateCombatEnd already.
+        SettleStrenuousDamage(endingCharacter);
+        // An average or worse flier that could not keep its minimum forward speed this turn (stunned, dazed or grappling)
+        // stalls (DMG p.20, DR13; batch 16 step 6, FallingRules). Nothing for a creature on the ground.
+        FallingRules.AtTurnEnd(endingCharacter);
+    }
+
     // ========== TURN MANAGEMENT WITH ACTION ECONOMY ==========
 
     /// <summary>
-    /// Begin a PC's turn with full action economy.
+    /// Begin a PC's turn with full action economy. <paramref name="resumesDelayedTurn"/>: the delayed turn of a creature
+    /// that delayed this round (combat basics step 15): its turn-start rules work ran at its own count, so only the
+    /// per-action part of the acting-turn checks runs again (<see cref="ResumeActingTurn"/>: perception and compulsions).
     /// </summary>
-    public void StartPCTurn(CharacterController pc)
+    public void StartPCTurn(CharacterController pc, bool resumesDelayedTurn = false)
     {
         if (CurrentPhase == TurnPhase.CombatOver) return;
 
@@ -4107,7 +4132,9 @@ public partial class GameManager : MonoBehaviour
         Debug.Log($"[Turn][DualWield] Turn start reset: choiceMade={_dualWieldingChoiceMade}, isDualWielding={_isDualWielding}, mainPenalty={_mainHandPenalty}, offPenalty={_offHandPenalty}");
 
         // Log turn start in combat log
-        CombatUI.ShowCombatLog(CombatLogHelper.Special("⚔", $"{pc.Stats.CharacterName}'s turn begins"));
+        CombatUI.ShowCombatLog(CombatLogHelper.Special("⚔", resumesDelayedTurn
+            ? $"{pc.Stats.CharacterName}'s delayed turn begins"
+            : $"{pc.Stats.CharacterName}'s turn begins"));
 
         if (pc.IsGrappling())
             CombatUI?.ShowCombatLog(CombatLogHelper.Warning("🪢", "You are grappling — only grapple actions are available (spellcasting allowed with concentration and component restrictions)."));
@@ -4142,7 +4169,9 @@ public partial class GameManager : MonoBehaviour
 
         // The perception check (PerceptionRules.ProcessTurnStart), the Turn Undead proximity check and the compulsion
         // pass (GameManager.TurnStart.cs): a confused, suggested, frightened, panicked or turned PC gets a forced turn (batch 12 step 7, owner decision 2026-10-23, Q1).
-        if (BeginActingTurn(pc))
+        // A resumed delayed turn ran the once-a-round parts at the creature's own count this round; the perception and the
+        // compulsion pass run again, for what changed while it waited (combat basics step 15 and its review, R3).
+        if (resumesDelayedTurn ? ResumeActingTurn(pc) : BeginActingTurn(pc))
             return;
 
         Debug.Log($"[Turn] Beginning turn for {pc.Stats.CharacterName}");

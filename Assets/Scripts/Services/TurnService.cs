@@ -17,6 +17,27 @@ public class TurnService : MonoBehaviour
         public int Modifier;
         public int Total;
         public bool IsPC;
+        /// <summary>
+        /// The round in which this entry's count was last reached (<see cref="OnInitiativeCountReached"/> is raised once per
+        /// entry per round, also when a delayed creature's entry is reached again at its new count; combat basics step 15).
+        /// </summary>
+        [NonSerialized] public int LastReachedRound = -1;
+        /// <summary>
+        /// The entry was moved to its new count by a fired delay (<see cref="MoveInInitiative"/>): the turn that starts when it
+        /// is next reached is the delayed turn (combat basics step 15, PHB p.160).
+        /// </summary>
+        [NonSerialized] public bool DelayedTurnNext;
+        /// <summary>The round of the turn the creature delayed (with <see cref="DelayedTurnNext"/>): the same round resumes that turn.</summary>
+        [NonSerialized] public int DelayedFromRound = -1;
+        /// <summary>
+        /// The creature delayed in round <see cref="SuspendedTurnRound"/> and that turn has not ended yet (combat basics step
+        /// 15 review, R3): set by <see cref="BeginDelay"/>, cleared when its delayed turn resumes in that round (its end then
+        /// runs the end-of-turn effects), or when a later round's turn of the creature starts, which first closes the
+        /// suspended turn (<see cref="OnSuspendedTurnClosing"/>: the lost delay, the delayed turn taken in the next round).
+        /// </summary>
+        [NonSerialized] public bool TurnEndPending;
+        /// <summary>The round of the suspended turn (with <see cref="TurnEndPending"/>).</summary>
+        [NonSerialized] public int SuspendedTurnRound = -1;
 
         public InitiativeEntry(CharacterController character, bool isPC)
         {
@@ -47,6 +68,29 @@ public class TurnService : MonoBehaviour
     private int _lastCountReachedRound = -1;
     // The creature whose turn is running although it left the order during that turn (RemoveFromInitiative; CRE-312).
     private CharacterController _vacatedTurnOwner;
+
+    /// <summary>
+    /// A creature that delayed (combat basics step 15, PHB p.160, design choice D2): it took no action on its turn and waits
+    /// to act right after <see cref="ActAfter"/>'s turn. Its entry stays at its own count while it waits, so its own count
+    /// coming up again first is the "lost" case. ActAfter the delayer itself: wait until its own next count (the delayed
+    /// action is then lost). When the creature it waited for leaves the order, the chosen place is kept: the delayer acts
+    /// just before <see cref="ActBefore"/>, the creature that followed it, once round <see cref="ActBeforeRound"/> has come,
+    /// or, when it was the last of the order, at the end of round <see cref="ActAtRoundEnd"/> (ActAfter is then null;
+    /// <see cref="RemoveFromInitiative"/>, step 15 review).
+    /// </summary>
+    private sealed class PendingDelay
+    {
+        public CharacterController Creature;
+        public CharacterController ActAfter;
+        public CharacterController ActBefore;
+        public int ActBeforeRound;
+        public int ActAtRoundEnd = -1;
+        public int Round;
+    }
+
+    private readonly List<PendingDelay> _pendingDelays = new List<PendingDelay>();
+    // The running turn is a delayed turn (combat basics step 15): CurrentTurnIsDelayed.
+    private bool _currentTurnDelayed;
 
     public IReadOnlyList<InitiativeEntry> InitiativeOrder => _initiativeOrder;
 
@@ -97,6 +141,43 @@ public class TurnService : MonoBehaviour
     /// </summary>
     public event Action<CharacterController, CharacterController> OnInitiativeCountRemoved;
     public event Action OnCombatEnded;
+    /// <summary>
+    /// A creature that delayed takes its delayed turn in the round it delayed in (combat basics step 15, R3): the rest of
+    /// the turn it began at its own count, so no turn-start event runs again (<see cref="OnTurnStarted"/> is not raised).
+    /// A delayed turn taken in the next round starts as a normal turn through <see cref="OnTurnStarted"/>, with
+    /// <see cref="CurrentTurnIsDelayed"/> set.
+    /// </summary>
+    public event Action<CharacterController> OnDelayedTurnResumed;
+    /// <summary>
+    /// A delaying creature's own count came up before it acted: the delayed action is lost and its regular turn starts
+    /// (PHB p.160; raised just before <see cref="OnTurnStarted"/>).
+    /// </summary>
+    public event Action<CharacterController> OnDelayLost;
+    /// <summary>
+    /// (creature, round of the suspended turn): a creature that delayed in an earlier round and did not take its delayed
+    /// turn in that round now starts a later turn (its own count came first, a lost delay, or its delayed turn is taken in
+    /// the next round). The suspended turn ends first, so its end-of-turn effects run here (combat basics step 15 review,
+    /// R3, PHB p.160), before that count is reached (<see cref="OnInitiativeCountReached"/>, where the new turn's
+    /// concentration and durations start).
+    /// </summary>
+    public event Action<CharacterController, int> OnSuspendedTurnClosing;
+
+    /// <summary>The running turn is a delayed turn (resumed or taken in the next round; combat basics step 15).</summary>
+    public bool CurrentTurnIsDelayed => _currentTurnDelayed;
+
+    /// <summary>Whether <paramref name="creature"/> is delaying now: it delayed and has not taken its delayed turn yet.</summary>
+    public bool IsDelaying(CharacterController creature)
+        => !ReferenceEquals(creature, null) && _pendingDelays.Exists(d => ReferenceEquals(d.Creature, creature));
+
+    /// <summary>
+    /// The creature <paramref name="creature"/> waits to act after while it delays (itself: its own next count), or null
+    /// (not delaying, or the creature it named left the order and it now waits for the place before the next one).
+    /// </summary>
+    public CharacterController GetDelayTarget(CharacterController creature)
+    {
+        PendingDelay d = _pendingDelays.Find(x => ReferenceEquals(x.Creature, creature));
+        return d != null ? d.ActAfter : null;
+    }
 
     public void StartCombat(
         List<CharacterController> pcs,
@@ -111,6 +192,7 @@ public class TurnService : MonoBehaviour
         _currentCharacter = null;
         _vacatedTurnOwner = null;
         _combatActive = true;
+        ClearDelays();
         ResetCountReached();
 
         if (pcs != null)
@@ -245,6 +327,10 @@ public class TurnService : MonoBehaviour
         {
             if (_currentInitiativeIndex >= _initiativeOrder.Count)
             {
+                // A delayer whose named creature, the last of the order, left acts at the end of the round (combat basics
+                // step 15 review): it now stands last, at the index.
+                if (FireDelaysAtRoundEnd())
+                    continue; // the pending delays shrank, so the loop stays bounded
                 _currentInitiativeIndex = 0;
                 _currentRound++;
                 TurnDurations.ClearCurrentAnchor();
@@ -256,11 +342,27 @@ public class TurnService : MonoBehaviour
             }
 
             InitiativeEntry entry = _initiativeOrder[_currentInitiativeIndex];
+            // A delayer whose named creature left the order acts just before the creature that followed it (combat basics
+            // step 15 review): it now stands at this index.
+            if (FireDelaysBefore(entry))
+                continue; // the pending delays shrank, so the loop stays bounded
             // The entries after this count, in order: if a tick at this count (a duration, a poison secondary,
             // concentration) takes this count's creature out of play, synchronously since CRE-312, the first of them still
             // in the order is the creature that now comes next, and nobody is skipped.
             List<InitiativeEntry> following = _initiativeOrder.GetRange(_currentInitiativeIndex + 1, _initiativeOrder.Count - _currentInitiativeIndex - 1);
-            ReachInitiativeCount(entry);
+            // A creature that delayed in an earlier round and did not take its delayed turn then starts a later turn here:
+            // the suspended turn ends first, before this count is reached (combat basics step 15 review, R3).
+            bool resumesHere = entry.DelayedTurnNext && entry.DelayedFromRound == _currentRound;
+            if (entry.TurnEndPending && !resumesHere && entry.SuspendedTurnRound < _currentRound)
+            {
+                entry.TurnEndPending = false;
+                if (entry.Character != null)
+                    OnSuspendedTurnClosing?.Invoke(entry.Character, entry.SuspendedTurnRound);
+                if (!_combatActive || _initiativeOrder.Count == 0)
+                    return;
+            }
+            if (_initiativeOrder.IndexOf(entry) >= 0)
+                ReachInitiativeCount(entry);
             if (!_combatActive || _initiativeOrder.Count == 0)
                 return;
             int at = _initiativeOrder.IndexOf(entry);
@@ -284,8 +386,35 @@ public class TurnService : MonoBehaviour
             {
                 _currentCharacter = entry.Character;
                 _vacatedTurnOwner = null;
-                OnTurnStarted?.Invoke(_currentCharacter);
+                // A delaying creature whose own count comes up before it acted loses the delayed action and takes its
+                // regular turn (PHB p.160: it may delay again).
+                bool lost = TakePendingDelay(entry.Character) != null;
+                bool delayedTurn = entry.DelayedTurnNext;
+                bool resumes = delayedTurn && entry.DelayedFromRound == _currentRound;
+                entry.DelayedTurnNext = false;
+                entry.DelayedFromRound = -1;
+                // A resumed turn is the suspended turn itself: its end runs the end-of-turn effects as usual.
+                if (resumes)
+                    entry.TurnEndPending = false;
+                _currentTurnDelayed = delayedTurn;
+                if (lost)
+                    OnDelayLost?.Invoke(_currentCharacter);
+                if (resumes)
+                    OnDelayedTurnResumed?.Invoke(_currentCharacter);
+                else
+                    OnTurnStarted?.Invoke(_currentCharacter);
                 return;
+            }
+
+            // A creature that cannot act still passes its count: whoever delayed to act after it acts now (combat basics
+            // step 15), and a dead delayer's wait ends.
+            TakePendingDelay(entry.Character);
+            entry.DelayedTurnNext = false;
+            entry.TurnEndPending = false; // a dead creature's suspended turn has nothing left to end
+            if (FireDelaysAfter(entry.Character))
+            {
+                _currentInitiativeIndex++;
+                continue; // the delayer stands at the next index; the order grew by none (a move), so the loop stays bounded
             }
 
             _currentInitiativeIndex++;
@@ -305,9 +434,16 @@ public class TurnService : MonoBehaviour
             return;
 
         TurnDurations.SetCurrentAnchor(entry.Character);
-        if (ReferenceEquals(entry, _lastCountReachedEntry) && _lastCountReachedRound == _currentRound)
+        // Once per entry per round: a delayed creature's entry reached again at its new count in the round it delayed in
+        // ticks nothing twice (combat basics step 15, R3).
+        if (entry.LastReachedRound == _currentRound)
+        {
+            _lastCountReachedEntry = entry;
+            _lastCountReachedRound = _currentRound;
             return;
+        }
 
+        entry.LastReachedRound = _currentRound;
         _lastCountReachedEntry = entry;
         _lastCountReachedRound = _currentRound;
         if (entry.Character != null)
@@ -334,6 +470,13 @@ public class TurnService : MonoBehaviour
         if (!_combatActive)
             return;
 
+        // The creatures that delayed to act after the ending creature act next, right after its count (combat basics step
+        // 15, PHB p.160). A creature that has just delayed itself has not acted: those waiting for it keep waiting.
+        CharacterController ending = !ReferenceEquals(_vacatedTurnOwner, null) ? _vacatedTurnOwner : _currentCharacter;
+        _currentTurnDelayed = false;
+        if (ending != null && !IsDelaying(ending))
+            FireDelaysAfter(ending);
+
         // A creature that left the order during its own turn already handed its slot to the next creature (CRE-312).
         if (!ReferenceEquals(_vacatedTurnOwner, null))
             _vacatedTurnOwner = null;
@@ -342,12 +485,261 @@ public class TurnService : MonoBehaviour
         StartTurnAtCurrentIndex();
     }
 
+    // ── Delay (combat basics step 15, PHB p.160, design choice D2, reading R3) ─────────────────────────────────────────
+
+    /// <summary>
+    /// <paramref name="creature"/>, whose turn it is and which has taken no action, delays: it will act right after
+    /// <paramref name="actAfter"/>'s turn (this round when that creature comes later, the next round when it already acted;
+    /// <paramref name="creature"/> itself: not before its own next count, where the delayed action is lost). Its entry and
+    /// roll stay at its own count while it waits. The caller ends the turn without its end-of-turn events (those come at
+    /// the end of the delayed turn). False when it is not the creature's turn or <paramref name="actAfter"/> is not in the
+    /// order.
+    /// </summary>
+    public bool BeginDelay(CharacterController creature, CharacterController actAfter)
+    {
+        if (!_combatActive || creature == null || !ReferenceEquals(_currentCharacter, creature))
+            return false;
+        if (actAfter == null || GetInitiative(actAfter) == null || GetInitiative(creature) == null)
+            return false;
+        TakePendingDelay(creature);
+        _pendingDelays.Add(new PendingDelay { Creature = creature, ActAfter = actAfter, Round = _currentRound });
+        // Its turn is suspended: the end-of-turn effects come at the end of its delayed turn, or before its next turn starts.
+        InitiativeEntry own = GetInitiative(creature);
+        own.TurnEndPending = true;
+        own.SuspendedTurnRound = _currentRound;
+        string name = creature.Stats != null ? creature.Stats.CharacterName : creature.name;
+        string after = actAfter.Stats != null ? actAfter.Stats.CharacterName : actAfter.name;
+        Debug.Log($"[TurnService][Delay] {name} delays to act after {(ReferenceEquals(actAfter, creature) ? "its own next count" : after)} (round {_currentRound}).");
+        return true;
+    }
+
+    /// <summary>
+    /// Moves <paramref name="combatant"/>'s entry to just after (or before) <paramref name="anchor"/>'s, keeping the entry
+    /// and its roll and modifier (no new d20, unlike <see cref="AddToInitiative"/>); its total becomes the anchor's count
+    /// (PHB p.160: the new initiative result is the count it acts on). The durations anchored to its old count stay there:
+    /// they pass to the neighbouring count, as for a removal (<see cref="OnInitiativeCountRemoved"/>, R3). For Delay (step
+    /// 15) and Ready (step 16, which moves the creature before the trigger's creature). Refused (false) for the creature
+    /// whose turn is running, a missing entry or the same creature as its anchor.
+    /// </summary>
+    public bool MoveInInitiative(CharacterController combatant, CharacterController anchor, bool after)
+    {
+        if (combatant == null || anchor == null || ReferenceEquals(combatant, anchor))
+            return false;
+        if (ReferenceEquals(combatant, _currentCharacter) || ReferenceEquals(combatant, _vacatedTurnOwner))
+            return false;
+        return MoveEntry(combatant, anchor, after);
+    }
+
+    /// <summary>
+    /// <see cref="MoveInInitiative"/> without the running-turn guard: a fired delay moves a creature whose turn is
+    /// suspended, which can still be the last turn's creature while a creature that cannot act passes its count.
+    /// </summary>
+    private bool MoveEntry(CharacterController combatant, CharacterController anchor, bool after)
+    {
+        if (combatant == null || anchor == null || ReferenceEquals(combatant, anchor))
+            return false;
+        int index = _initiativeOrder.FindIndex(e => ReferenceEquals(e.Character, combatant));
+        if (index < 0 || _initiativeOrder.FindIndex(e => ReferenceEquals(e.Character, anchor)) < 0)
+            return false;
+
+        InitiativeEntry moved = _initiativeOrder[index];
+        CharacterController durationHeir = GetDurationHeir(index);
+        _initiativeOrder.RemoveAt(index);
+        if (index < _currentInitiativeIndex)
+            _currentInitiativeIndex--;
+        OnInitiativeCountRemoved?.Invoke(combatant, durationHeir);
+
+        int anchorIndex = _initiativeOrder.FindIndex(e => ReferenceEquals(e.Character, anchor));
+        InitiativeEntry anchorEntry = _initiativeOrder[anchorIndex];
+        int insertIdx = after ? anchorIndex + 1 : anchorIndex;
+        moved.Total = anchorEntry.Total;
+        _initiativeOrder.Insert(insertIdx, moved);
+        // As AddToInitiative: during a vacated turn (CRE-312) the index holds the next creature, which has not acted.
+        if (insertIdx < _currentInitiativeIndex
+            || (insertIdx == _currentInitiativeIndex && ReferenceEquals(_vacatedTurnOwner, null)))
+            _currentInitiativeIndex++;
+
+        string name = combatant.Stats != null ? combatant.Stats.CharacterName : combatant.name;
+        string anchorName = anchor.Stats != null ? anchor.Stats.CharacterName : anchor.name;
+        Debug.Log($"[TurnService][Initiative] Moved {name} {(after ? "after" : "before")} {anchorName}: count {moved.Total} (d20={moved.Roll} kept), position {insertIdx + 1}.");
+        return true;
+    }
+
+    /// <summary>
+    /// The delayers waiting for the place just before <paramref name="entry"/>'s creature (the creature they named left the
+    /// order, <see cref="RemoveFromInitiative"/>; combat basics step 15 review), once their round has come, move to just
+    /// before it, in the order they delayed, and their next turn is the delayed turn; the index then holds the first of
+    /// them. A delayer that is itself that creature takes its delayed turn at its own place (it named the creature just
+    /// before it). A delayer that can no longer act is dropped. True when the index now holds another entry or a delayer
+    /// was marked, so the caller looks at the index again.
+    /// </summary>
+    private bool FireDelaysBefore(InitiativeEntry entry)
+    {
+        if (entry == null || entry.Character == null || _pendingDelays.Count == 0)
+            return false;
+        CharacterController anchor = entry.Character;
+        InitiativeEntry first = null;
+        bool any = false;
+        for (int i = 0; i < _pendingDelays.Count; i++)
+        {
+            PendingDelay d = _pendingDelays[i];
+            if (!ReferenceEquals(d.ActBefore, anchor) || _currentRound < d.ActBeforeRound)
+                continue;
+            _pendingDelays.RemoveAt(i);
+            i--;
+            any = true;
+            InitiativeEntry moved = GetInitiative(d.Creature);
+            if (moved == null)
+                continue;
+            if (!IsEligibleCombatant(d.Creature))
+            {
+                moved.TurnEndPending = false;
+                continue;
+            }
+            if (!ReferenceEquals(d.Creature, anchor) && !MoveEntry(d.Creature, anchor, after: false))
+                continue;
+            moved.DelayedTurnNext = true;
+            moved.DelayedFromRound = d.Round;
+            first ??= moved;
+        }
+        if (first != null)
+        {
+            int at = _initiativeOrder.IndexOf(first);
+            if (at >= 0)
+                _currentInitiativeIndex = at;
+        }
+        return any;
+    }
+
+    /// <summary>
+    /// The round's last turn has ended: the delayers waiting for the end of this round (the last creature of the order,
+    /// which they named, left it; <see cref="RemoveFromInitiative"/>, combat basics step 15 review) move to the end of the
+    /// order, in the order they delayed, and their next turn is the delayed turn; the index then holds the first of them.
+    /// A delayer that can no longer act is dropped. True when any pending delay was taken.
+    /// </summary>
+    private bool FireDelaysAtRoundEnd()
+    {
+        if (_pendingDelays.Count == 0 || _initiativeOrder.Count == 0)
+            return false;
+        InitiativeEntry first = null;
+        bool any = false;
+        for (int i = 0; i < _pendingDelays.Count; i++)
+        {
+            PendingDelay d = _pendingDelays[i];
+            if (d.ActAtRoundEnd < 0 || d.ActAtRoundEnd > _currentRound)
+                continue;
+            _pendingDelays.RemoveAt(i);
+            i--;
+            any = true;
+            InitiativeEntry moved = GetInitiative(d.Creature);
+            if (moved == null)
+                continue;
+            if (!IsEligibleCombatant(d.Creature))
+            {
+                moved.TurnEndPending = false;
+                continue;
+            }
+            CharacterController last = _initiativeOrder[_initiativeOrder.Count - 1].Character;
+            if (!ReferenceEquals(last, d.Creature) && !MoveEntry(d.Creature, last, after: true))
+                continue;
+            moved.DelayedTurnNext = true;
+            moved.DelayedFromRound = d.Round;
+            first ??= moved;
+        }
+        if (first != null)
+        {
+            int at = _initiativeOrder.IndexOf(first);
+            if (at >= 0)
+                _currentInitiativeIndex = at;
+        }
+        return any;
+    }
+
+    /// <summary>
+    /// The creatures that delayed to act after <paramref name="anchor"/> move to just after it, in the order they delayed,
+    /// and their next turn is the delayed turn. A delayer that can no longer act is dropped. True when any moved.
+    /// </summary>
+    private bool FireDelaysAfter(CharacterController anchor)
+    {
+        if (anchor == null || _pendingDelays.Count == 0)
+            return false;
+        bool any = false;
+        CharacterController after = anchor;
+        for (int i = 0; i < _pendingDelays.Count; i++)
+        {
+            PendingDelay d = _pendingDelays[i];
+            if (ReferenceEquals(d.Creature, anchor) || ReferenceEquals(d.ActAfter, d.Creature))
+                continue;
+            if (!ReferenceEquals(d.ActAfter, anchor))
+                continue; // waiting for another creature, or for the place before one (FireDelaysBefore)
+            _pendingDelays.RemoveAt(i);
+            i--;
+            InitiativeEntry entry = GetInitiative(d.Creature);
+            if (entry == null)
+                continue;
+            if (!IsEligibleCombatant(d.Creature))
+            {
+                entry.TurnEndPending = false;
+                continue;
+            }
+
+            // The anchor left the order during its own turn (a vacated turn, CRE-312): the delayer goes just before the
+            // creature that now comes next (at the end of the order when the round wraps).
+            bool placed;
+            if (GetInitiative(after) != null)
+                placed = MoveEntry(d.Creature, after, after: true);
+            else if (_currentInitiativeIndex < _initiativeOrder.Count)
+            {
+                CharacterController next = _initiativeOrder[_currentInitiativeIndex].Character;
+                placed = ReferenceEquals(next, d.Creature) || MoveEntry(d.Creature, next, after: false);
+            }
+            else
+            {
+                CharacterController last = _initiativeOrder[_initiativeOrder.Count - 1].Character;
+                placed = ReferenceEquals(last, d.Creature) || MoveEntry(d.Creature, last, after: true);
+            }
+            if (!placed)
+                continue;
+            entry.DelayedTurnNext = true;
+            entry.DelayedFromRound = d.Round;
+            after = d.Creature;
+            any = true;
+        }
+        return any;
+    }
+
+    private PendingDelay TakePendingDelay(CharacterController creature)
+    {
+        int i = _pendingDelays.FindIndex(d => ReferenceEquals(d.Creature, creature));
+        if (i < 0)
+            return null;
+        PendingDelay d = _pendingDelays[i];
+        _pendingDelays.RemoveAt(i);
+        return d;
+    }
+
+    private void ClearDelays()
+    {
+        _pendingDelays.Clear();
+        _currentTurnDelayed = false;
+        foreach (InitiativeEntry e in _initiativeOrder)
+        {
+            if (e == null)
+                continue;
+            e.DelayedTurnNext = false;
+            e.DelayedFromRound = -1;
+            e.TurnEndPending = false;
+            e.SuspendedTurnRound = -1;
+        }
+    }
+
     public void EndCombat()
     {
         Debug.Log($"[TurnService][Flow] EndCombat ENTER | combatActive={_combatActive} | initiativeCount={_initiativeOrder.Count} | currentRound={_currentRound}");
         _combatActive = false;
         _currentCharacter = null;
         _vacatedTurnOwner = null;
+        ClearDelays();
         _orderAtLastCombatEnd.Clear();
         foreach (InitiativeEntry entry in _initiativeOrder)
             if (entry != null && entry.Character != null)
@@ -372,6 +764,7 @@ public class TurnService : MonoBehaviour
         _combatActive = false;
         _currentCharacter = null;
         _vacatedTurnOwner = null;
+        ClearDelays();
         _initiativeOrder.Clear();
         _orderAtLastCombatEnd.Clear(); // a reset fight leaves no order for the combat-end poison secondaries (CMB-007)
         _currentInitiativeIndex = 0;
@@ -416,7 +809,35 @@ public class TurnService : MonoBehaviour
         // (TickSummonDurations, index already 0 and the turn's creature another) is neither case.
         bool vacated = !ReferenceEquals(_vacatedTurnOwner, null);
         bool removingCurrentTurn = !vacated && index == _currentInitiativeIndex && ReferenceEquals(_currentCharacter, combatant);
+        // The round of the leaving creature's next turn end: this round when its turn runs now or its count has not come
+        // yet, else the next round (combat basics step 15 review: the place a delayer chose after it).
+        InitiativeEntry leaving = _initiativeOrder[index];
+        bool turnNowOrLater = ReferenceEquals(_currentCharacter, combatant) || ReferenceEquals(_vacatedTurnOwner, combatant)
+                              || leaving.LastReachedRound != _currentRound;
+        int leavingRound = turnNowOrLater ? _currentRound : _currentRound + 1;
         _initiativeOrder.RemoveAt(index);
+        // A delayer that leaves stops waiting. Those that waited for it keep the place they chose (PHB p.160: the delayer
+        // picks the count it acts on): they act just before the creature that followed it, in the round the leaver would
+        // have acted in, or at the end of that round when it was the last (combat basics step 15 review, reading (3)).
+        TakePendingDelay(combatant);
+        if (_initiativeOrder.Count > 0)
+        {
+            // The last of the order leaves: its place is the end of its round.
+            bool wasLast = index >= _initiativeOrder.Count;
+            CharacterController successor = wasLast ? null : _initiativeOrder[index].Character;
+            foreach (PendingDelay d in _pendingDelays)
+            {
+                bool waitedAfter = ReferenceEquals(d.ActAfter, combatant);
+                bool waitedBefore = ReferenceEquals(d.ActBefore, combatant);
+                if (!waitedAfter && !waitedBefore)
+                    continue;
+                int round = waitedAfter ? leavingRound : d.ActBeforeRound;
+                d.ActAfter = null;
+                d.ActBefore = successor;
+                d.ActBeforeRound = wasLast ? 0 : round;
+                d.ActAtRoundEnd = wasLast ? round : -1;
+            }
+        }
         OnInitiativeCountRemoved?.Invoke(combatant, durationHeir);
 
         if (removingCurrentTurn)
@@ -529,6 +950,8 @@ public class TurnService : MonoBehaviour
                 continue;
 
             string name = $"{GetInitiativeIcon(e.Character)}{e.Character.Stats.CharacterName}";
+            if (IsDelaying(e.Character))
+                name += " (delaying)"; // combat basics step 15
             // No marker while the turn's creature has left the order (CRE-312): the index already holds the next one.
             if (i == _currentInitiativeIndex && ReferenceEquals(_vacatedTurnOwner, null))
                 parts.Add($"<color=#FFDD44><b>▶{name}</b></color>");

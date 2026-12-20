@@ -470,6 +470,36 @@ namespace Tests.Scenarios
                 Ui.TurnLeft(Gm);
         }
 
+        /// <summary>
+        /// The steps after a Delay step that delayed (combat basics step 15), per actor: they run on its delayed turn
+        /// (<see cref="TakeTurnSteps"/>); a lost delay drops them.
+        /// </summary>
+        private readonly Dictionary<CharacterController, List<Step>> _delayedSteps = new Dictionary<CharacterController, List<Step>>();
+
+        /// <summary>Keeps <paramref name="steps"/> for <paramref name="a"/>'s delayed turn (a Delay step delayed; combat basics step 15).</summary>
+        internal void SetDelayedSteps(CharacterController a, List<Step> steps)
+        {
+            if (a != null)
+                _delayedSteps[a] = steps ?? new List<Step>();
+        }
+
+        /// <summary>
+        /// The typed steps of <paramref name="a"/>'s turn starting now: on a delayed turn the steps its Delay step left
+        /// (combat basics step 15), else its script for the round (the kept steps of a lost delay are dropped, emitted as
+        /// such); null when it has neither.
+        /// </summary>
+        private List<Step> TakeTurnSteps(CharacterController a, ActorSpec spec, string path)
+        {
+            if (_delayedSteps.TryGetValue(a, out List<Step> kept))
+            {
+                _delayedSteps.Remove(a);
+                if (Gm != null && Gm.CurrentTurnIsDelayed)
+                    return kept;
+                ScriptedSteps.DropRest(this, a, path, kept, 0, "the delayed action was lost (its own count came first)");
+            }
+            return Def.FindTurn(spec.Key, Gm != null ? Gm.CurrentRound : 0)?.Steps;
+        }
+
         public void OnTurnStarted(CharacterController a, string controller)
         {
             if (controller != "ui")
@@ -478,7 +508,7 @@ namespace Tests.Scenarios
             // frame, and presses End Turn when they run out (at once when there are none).
             List<Step> steps = null;
             if (SpecOf.TryGetValue(a, out ActorSpec spec))
-                steps = Def.FindTurn(spec.Key, Gm != null ? Gm.CurrentRound : 0)?.Steps;
+                steps = TakeTurnSteps(a, spec, "ui");
             // The game can end a Ui turn inside a step (an actor incapacitated while standing up, say); the old
             // driver then has not seen its turn pass yet, so flush it before the next one starts.
             if (Ui != null && !Ui.Done)
@@ -498,12 +528,21 @@ namespace Tests.Scenarios
                 return null;
             // Fear compulsions stay with the AI (the hook sits after the confused, charmed and fascinated gates only).
             if (IsFeared(actor))
+            {
+                // A fear that began while it delayed decides its delayed turn (combat basics step 15 review): the steps its
+                // Delay step kept are dropped as such, not later as a lost delay.
+                if (Gm != null && Gm.CurrentTurnIsDelayed && _delayedSteps.TryGetValue(actor, out List<Step> kept))
+                {
+                    _delayedSteps.Remove(actor);
+                    ScriptedSteps.DropRest(this, actor, "ai", kept, 0, "a fear compulsion decides the delayed turn (the AI runs the flight)");
+                }
                 return null;
+            }
             if (spec.Control == Control.Idle)
                 return EmptyTurn();
-            TurnScript turn = Def.FindTurn(spec.Key, Gm != null ? Gm.CurrentRound : 0);
-            if (turn != null)
-                return ScriptedSteps.RunAi(this, actor, turn.Steps);
+            List<Step> turnSteps = TakeTurnSteps(actor, spec, "ai");
+            if (turnSteps != null)
+                return ScriptedSteps.RunAi(this, actor, turnSteps);
             if (Def.Scripts.TryGetValue(spec.Key, out Func<ScenarioContext, CharacterController, IEnumerator> script) && script != null)
                 return script(Ctx, actor) ?? EmptyTurn();
             if (Def.AiWhenUnscripted.Contains(spec.Key))

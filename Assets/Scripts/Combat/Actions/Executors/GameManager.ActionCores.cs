@@ -963,4 +963,24 @@ public partial class GameManager
     /// <summary>An engulf (AIService.ExecuteEngulfCore; MM p.201).</summary>
     internal bool ActionCore_Engulf(CharacterController actor, CharacterController target)
         => _aiService != null && _aiService.ExecuteEngulfCore(actor, target);
+
+    /// <summary>
+    /// <paramref name="actor"/> delays to act after <paramref name="actAfter"/> (combat basics step 15, PHB p.160; the
+    /// actor itself: until its own next count): the turn order records it (TurnService.BeginDelay), the combat log names
+    /// when it will act, and the initiative strip marks it. The turn is ended by the caller (DelayActionExecutor).
+    /// </summary>
+    internal bool ActionCore_Delay(CharacterController actor, CharacterController actAfter)
+    {
+        if (_turnService == null || actor == null || actor.Stats == null || actAfter == null)
+            return false;
+        bool nextRound = DelayRules.ActsNextRound(actor, actAfter, _turnService);
+        if (!_turnService.BeginDelay(actor, actAfter))
+            return false;
+        string when = ReferenceEquals(actAfter, actor)
+            ? "until its next turn (the delayed action is lost if it has not acted by then)"
+            : $"to act after {actAfter.Stats?.CharacterName ?? "?"} ({(nextRound ? "next round" : "this round")})";
+        CombatUI?.ShowCombatLog(CombatLogHelper.Info("⏳", $"{actor.Stats.CharacterName} delays {when}."));
+        UpdateInitiativeUI();
+        return true;
+    }
 }

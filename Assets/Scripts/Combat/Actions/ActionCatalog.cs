@@ -452,7 +452,9 @@ public static class ActionCatalog
         // ── Turn order ──
         l.Add(Def(ActionIds.Ready, "Ready", T, ActionCostType.Standard, ProvokeRule.No, ActionTargetKind.None, ActionRoles.Attack | ActionRoles.Defend,
                 "PHB p.160, Table 8-2", ImplStatus.Missing, "CMB-029"));
-        l.Add(Def(ActionIds.Delay, "Delay", T, ActionCostType.NotAnAction, ProvokeRule.No, ActionTargetKind.None, ActionRoles.None,
-                "PHB p.160, Table 8-2 (no action)", ImplStatus.Missing, "CMB-029"));
+        l.Add(Def(ActionIds.Delay, "Delay", T, ActionCostType.NotAnAction, ProvokeRule.No, ActionTargetKind.Creature, ActionRoles.None,
+                "PHB p.160 (delay: no action now, act after a chosen count; the new count; lost at the own count; no interrupting), Table 8-2 (no action); combat basics step 15, D2, R3",
+                ImplStatus.New)
+            .Run(new DelayActionExecutor(), ActionUiAfter.EndTurn)); // at once: DelayedEndActivePCTurn would show the choices again (actions unspent)
     }
 }
