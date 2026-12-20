@@ -50,6 +50,7 @@ public static class FallingRulesTests
                 TestStall();
                 TestLevitate();
                 TestReviewFixes();
+                TestTumbleSoftensFall();
             }
             else
             {
@@ -245,6 +246,41 @@ public static class FallingRulesTests
         Assert(FallingRules.ShouldFall(dead), "A dead flier falls");
         FallingRules.ResolveAll(new List<CharacterController> { dead });
         Assert(dead.ElevationFeet == 0 && dead.Stats.CurrentHP == -10, "A body falls without a damage roll");
+    }
+
+    /// <summary>CMB-306 (combat basics step 14; PHB p.84): a DC 15 Tumble check treats a fall as 10 ft. shorter, once per
+    /// fall, for a trained creature that can act; none for a helpless or untrained one. The check's margin is fixed by the
+    /// ranks: 40 ranks always succeed.</summary>
+    private static void TestTumbleSoftensFall()
+    {
+        CharacterController acrobat = Create("FR_Tumbler", 0, FlyManeuverability.None, 10);
+        acrobat.Stats.Skills["Tumble"] = new Skill("Tumble", AbilityType.DEX, true, trainedOnly: true) { Ranks = 40 };
+        int hp = acrobat.Stats.CurrentHP;
+        Assert(FallingRules.Fall(acrobat, 10, "test") == 0 && acrobat.Stats.CurrentHP == hp && acrobat.ElevationFeet == 0,
+            "PHB p.84: a successful DC 15 Tumble check makes a 10-ft. fall count as 0 ft.: no damage (CMB-306)");
+
+        CharacterController twenty = Create("FR_Tumbler20", 0, FlyManeuverability.None, 20);
+        twenty.Stats.Skills["Tumble"] = new Skill("Tumble", AbilityType.DEX, true, trainedOnly: true) { Ranks = 40 };
+        hp = twenty.Stats.CurrentHP;
+        FallingRules.Fall(twenty, 20, "test");
+        int lost = hp - twenty.Stats.CurrentHP;
+        Assert(lost >= 1 && lost <= 6, $"PHB p.84: once per fall, a 20-ft. fall counts as 10 ft. (1d6, {lost})");
+
+        CharacterController helpless = Create("FR_TumblerHeld", 60, FlyManeuverability.Good, 10);
+        helpless.Stats.Skills["Tumble"] = new Skill("Tumble", AbilityType.DEX, true, trainedOnly: true) { Ranks = 40 };
+        helpless.ApplyCondition(CombatConditionType.Paralyzed, 10, "test");
+        hp = helpless.Stats.CurrentHP;
+        FallingRules.Fall(helpless, 10, "test");
+        lost = hp - helpless.Stats.CurrentHP;
+        Assert(lost >= 1 && lost <= 6, $"A paralyzed tumbler cannot react: the whole 10 ft. counts (1d6, {lost})");
+
+        CharacterController untrained = Create("FR_Untrained", 0, FlyManeuverability.None, 10);
+        Assert(!TumbleRules.CanTumble(untrained), "Tumble is trained only (PHB p.84): no check untrained");
+        hp = untrained.Stats.CurrentHP;
+        FallingRules.Fall(untrained, 10, "test");
+        lost = hp - untrained.Stats.CurrentHP;
+        Assert(lost >= 1 && lost <= 6, $"An untrained creature takes the whole 10-ft. fall (1d6, {lost})");
+        Assert(TumbleRules.SoftenFall(untrained, 30, out string none) == 30 && none == null, "SoftenFall makes no check for an untrained creature");
     }
 
     private static void TestFlySpellSpeed()

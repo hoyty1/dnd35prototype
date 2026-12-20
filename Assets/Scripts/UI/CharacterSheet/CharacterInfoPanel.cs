@@ -263,8 +263,9 @@ public class CharacterInfoPanel : MonoBehaviour
 
             string dexLabel = (s.MaxDexBonus >= 0 && s.DEXMod > s.MaxDexBonus) ? "DEX*" : "DEX";
             string sizeDetail = FormatBonusDetail(s.SizeModifier, "Size");
-            string defensiveDetail = ch.IsFightingDefensively ? " +2 Fighting Defensively" : "";
-            string acDetails = $"AC: {s.ArmorClass + (ch.IsFightingDefensively ? 2 : 0)} (10{FormatBonusDetail(effectiveDex, dexLabel)}{FormatBonusDetail(s.ArmorBonus, "Armor")}{FormatBonusDetail(s.ShieldBonus, "Shield")}{FormatBonusDetail(s.NaturalArmorBonus, "Natural")}{FormatBonusDetail(s.NaturalArmorEnhancementBonus, "Natural enh")}{sizeDetail}{defensiveDetail})";
+            int defensiveBonus = TotalDefenseRules.FightingDefensivelyACBonusOf(ch); // +3 with 5 Tumble ranks (CMB-204)
+            string defensiveDetail = defensiveBonus > 0 ? $" +{defensiveBonus} Fighting Defensively" : "";
+            string acDetails = $"AC: {s.ArmorClass + defensiveBonus} (10{FormatBonusDetail(effectiveDex, dexLabel)}{FormatBonusDetail(s.ArmorBonus, "Armor")}{FormatBonusDetail(s.ShieldBonus, "Shield")}{FormatBonusDetail(s.NaturalArmorBonus, "Natural")}{FormatBonusDetail(s.NaturalArmorEnhancementBonus, "Natural enh")}{sizeDetail}{defensiveDetail})";
             if (s.ArmorCheckPenalty > 0)
                 acDetails += $" ACP:-{s.ArmorCheckPenalty}";
             row.Ac = acDetails;

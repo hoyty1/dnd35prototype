@@ -545,6 +545,25 @@ public class MovementService : MonoBehaviour
         return result;
     }
 
+    /// <summary>
+    /// The path of a tumbling move (combat basics step 14, CMB-027; PHB p.84) to <paramref name="destination"/> within
+    /// <paramref name="maxRange"/> squares: the ordinary path when it reaches the destination, else one that passes through
+    /// enemies' spaces (never ending in one), which the move's checks through them then decide
+    /// (GameManager.ResolveMovementAoOsBeforeStep, TumbleRules). The PC's click and preview and a scripted Tumble step use
+    /// it; the AI's tumble keeps its ordinary path (D3).
+    /// </summary>
+    public AoOPathResult FindTumblePath(CharacterController mover, Vector2Int destination, bool avoidThreats, int maxRange)
+    {
+        AoOPathResult plain = FindPath(mover, destination, avoidThreats, maxRange);
+        if (EndsAt(plain, destination))
+            return plain;
+        AoOPathResult through = FindPath(mover, destination, avoidThreats, maxRange, allowThroughAllies: true, allowThroughEnemies: true);
+        // A creature that fills its space cannot be tumbled past (PHB p.148, the gelatinous cube): no route through one.
+        if (EndsAt(through, destination) && TumbleRules.PathEntersUnpassableSpace(mover, through.Path))
+            return plain;
+        return EndsAt(through, destination) ? through : plain;
+    }
+
     private static bool EndsAt(AoOPathResult result, Vector2Int destination)
         => result != null && result.Path != null && result.Path.Count > 0 && result.Path[result.Path.Count - 1] == destination;
 

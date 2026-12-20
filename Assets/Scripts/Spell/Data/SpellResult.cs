@@ -26,7 +26,7 @@ public class SpellResult
     public int FightingDefensivelyAttackPenalty; // -4 while caster fights defensively
     public int ShootingIntoMeleePenalty;         // -4 when shooting into melee (unless negated)
     public bool PreciseShotNegated;
-    public int TargetFightingDefensivelyACBonus; // +2 dodge AC on touch AC if active
+    public int TargetFightingDefensivelyACBonus; // +2 dodge AC on touch AC if active (+3 with 5 Tumble ranks, CMB-204)
     public int SituationalAttackBonus;           // e.g., Shocking Grasp +3 vs metal
     public string SituationalAttackBonusSource;
     public int RangeIncrementNumber;

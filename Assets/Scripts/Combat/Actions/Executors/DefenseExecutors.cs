@@ -34,6 +34,30 @@ public static class TotalDefenseRules
         return tumbleRanks >= TumbleRanksForSynergy ? DodgeBonusWithTumble : DodgeBonusBase;
     }
 
+    public const int FightingDefensivelyDodgeBase = 2;
+    public const int FightingDefensivelyDodgeWithTumble = 3;
+
+    /// <summary>
+    /// The dodge bonus to AC of fighting defensively for <paramref name="stats"/>: +2, or +3 with 5 or more ranks in Tumble
+    /// (PHB p.140, p.84; combat basics step 14, CMB-204). Every fighting-defensively AC reader calls it, PC and NPC alike:
+    /// the attack builders' and the touch attack's AC terms, the spell touch attack and the character sheet.
+    /// </summary>
+    public static int FightingDefensivelyDodgeBonus(CharacterStats stats)
+    {
+        if (stats == null)
+            return FightingDefensivelyDodgeBase;
+        int tumbleRanks = stats.Skills != null && stats.Skills.TryGetValue("Tumble", out Skill tumble) && tumble != null ? tumble.Ranks : 0;
+        return tumbleRanks >= TumbleRanksForSynergy ? FightingDefensivelyDodgeWithTumble : FightingDefensivelyDodgeBase;
+    }
+
+    /// <summary>The fighting-defensively AC bonus <paramref name="target"/> has now: <see cref="FightingDefensivelyDodgeBonus"/>
+    /// while it fights defensively, else 0; 0 too while a condition denies it its Dexterity bonus to AC (flat-footed, stunned
+    /// and the rest, CharacterStats.DeniedDexToAcByCondition): a dodge bonus goes with the Dexterity bonus (PHB p.136), as
+    /// total defense's does. The denial by one attacker only (an unseen attacker, a grapple) is not applied yet (CMB-320).</summary>
+    public static int FightingDefensivelyACBonusOf(CharacterController target)
+        => target != null && target.IsFightingDefensively && (target.Stats == null || !target.Stats.DeniedDexToAcByCondition)
+            ? FightingDefensivelyDodgeBonus(target.Stats) : 0;
+
     /// <summary>
     /// Whether <paramref name="actor"/> may take total defense now: alive and in the fight, no condition that takes its
     /// choice of action away (the cornered panicked creature excepted), not grappling, a standard action left, and no

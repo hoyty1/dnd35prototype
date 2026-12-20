@@ -199,7 +199,8 @@ public static partial class NPCDatabase
                 ParalysisDurationRounds = 4,
                 EscapeDC = 12
             },
-            CreatureTags = new List<string> { "Ooze", "MM35" },
+            // It fills its squares to 15 ft.: no creature moves past it, Tumble included (PHB p.148, combat basics step 14).
+            CreatureTags = new List<string> { "Ooze", "MM35", CharacterStats.FillsSpaceTag },
             Feats = new List<string>(),
             SpecialAbilities = new List<string> { "Blindsight 60 ft.", "Transparent", "Engulf (DC 13 Ref)", "Paralysis (DC 13 Fort, 3d6 rounds)", "Acid 1d6", "Immunity to electricity", "Mindless" },
             AIProfileArchetype = NPCAIProfileArchetype.None,

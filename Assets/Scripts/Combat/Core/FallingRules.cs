@@ -54,7 +54,8 @@ public sealed class AerialFallState
 /// <item>Falling damage (DMG p.303): 1d6 per 10 ft. fallen, at most 20d6, through GameManager.DealDamage with
 /// <see cref="DamagePackets.Falling"/> (not a weapon, so damage reduction does not apply; MM p.307). A fall of less than
 /// 10 ft. deals no damage. A creature with a ring of feather falling (DMG p.231) or under feather fall (PHB p.229) lands
-/// safely. Delegated RAW reading 2026-12-02: a fallen creature does not land prone (DMG p.20 and p.303 name only the
+/// safely. A creature that may tumble and can act makes a DC 15 Tumble check, once per fall, that treats the fall as
+/// 10 ft. shorter (PHB p.84; combat basics step 14, CMB-306; TumbleRules.SoftenFall). Delegated RAW reading 2026-12-02: a fallen creature does not land prone (DMG p.20 and p.303 name only the
 /// damage, and prone comes only from a rule that names it); a tripped creature is prone because the trip made it so
 /// (PHB p.158, DR8).</item>
 /// <item>Who falls (<see cref="ShouldFall"/>, DR13): a creature above the ground that cannot fly
@@ -434,7 +435,8 @@ public static class FallingRules
             Log(CombatLogHelper.Info("⬇", $"{name}'s body falls {fallen} ft."));
             return 0;
         }
-        int dice = DiceFor(damageFeet >= 0 ? damageFeet : fallen);
+        int countedFeet = damageFeet >= 0 ? damageFeet : fallen;
+        int dice = DiceFor(countedFeet);
         if (dice <= 0)
         {
             Log(CombatLogHelper.Info("⬇", $"{name} falls {fallen} ft. ({cause}) and takes no damage (less than 10 ft., DMG p.303)."));
@@ -443,6 +445,17 @@ public static class FallingRules
         if (LandsSafely(c))
         {
             Log(CombatLogHelper.Info("🪶", $"{name} falls {fallen} ft. ({cause}) but floats down safely (feather fall)."));
+            return 0;
+        }
+        // A DC 15 Tumble check treats the fall as 10 ft. shorter, once per fall (PHB p.84, DMG p.303; combat basics step 14,
+        // CMB-306), by a trained creature that can act and that its armor or load does not slow (TumbleRules.SoftenFall).
+        countedFeet = TumbleRules.SoftenFall(c, countedFeet, out string tumbleLine);
+        if (tumbleLine != null)
+            Log(tumbleLine);
+        dice = DiceFor(countedFeet);
+        if (dice <= 0)
+        {
+            Log(CombatLogHelper.Info("⬇", $"{name} falls {fallen} ft. ({cause}) and takes no damage (its tumble leaves less than 10 ft. to count, PHB p.84)."));
             return 0;
         }
         int raw = DiceService.RollMultiple(dice, 6, FallDiceContext);

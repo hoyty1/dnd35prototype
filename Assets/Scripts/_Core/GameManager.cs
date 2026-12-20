@@ -1079,6 +1079,7 @@ public partial class GameManager : MonoBehaviour
         _isAoETargeting = false;
         _uiAreaAimHeightFeet = null; // the PC aim's height (batch 16 step 5 review)
         _uiMoveElevationFeet = null; // the PC move's height (batch 16 step 7, DC9)
+        _uiTumbleMode = TumbleMode.None; // the Tumble toggle goes with the move mode (combat basics step 14, D5)
         _currentAoECells = null;
         _lastAoEHoverPos = new Vector2Int(-1, -1);
         _lastLineHoverKey = new Vector2Int(int.MinValue, int.MinValue);
@@ -1143,6 +1144,7 @@ public partial class GameManager : MonoBehaviour
             c?.DamageMemory.Clear();
             GazeRules.ClearStance(c, this);
             c?.RunTracker.Clear();
+            if (c != null) c.ActiveTumble = null; // combat basics step 14: no tumble outlives its move
         }
 
         StopAllCoroutines();
@@ -2285,6 +2287,7 @@ public partial class GameManager : MonoBehaviour
 
         // PageUp, PageDown in move mode: the height the PC's move ends at (batch 16 step 7, DC9).
         HandleUiMoveHeightKeys();
+        HandleUiTumbleKey(); // the Tumble toggle (combat basics step 14, D5)
 
         // Update path preview during movement phase (runs every frame, not just on click)
         UpdatePathPreview();
@@ -7091,6 +7094,7 @@ public partial class GameManager : MonoBehaviour
         _isSelectingWithdraw = false;
         _isSelectingRun = false;
         _uiMoveElevationFeet = null; // a move starts level (batch 16 step 7, DC9)
+        _uiTumbleMode = TumbleMode.None; // the Tumble toggle goes with the move mode (combat basics step 14, D5)
         CurrentSubPhase = PlayerSubPhase.Moving;
         ShowMovementRange(pc);
         CombatUI.SetActionButtonsVisible(false);
@@ -7157,6 +7161,7 @@ public partial class GameManager : MonoBehaviour
         _isSelectingWithdraw = true;
         _isSelectingRun = false;
         _uiMoveElevationFeet = null; // a withdraw starts level (batch 16 step 7, DC9)
+        _uiTumbleMode = TumbleMode.None; // the Tumble toggle goes with the move mode (combat basics step 14, D5)
         CurrentSubPhase = PlayerSubPhase.Moving;
         ShowMovementRange(pc, maxRangeOverride: GetWithdrawMoveRangeSquares(pc));
         CombatUI.SetActionButtonsVisible(false);
@@ -7205,6 +7210,7 @@ public partial class GameManager : MonoBehaviour
         _isSelectingWithdraw = false;
         _isSelectingRun = true;
         _uiMoveElevationFeet = null; // a run is level (R11)
+        _uiTumbleMode = TumbleMode.None; // the Tumble toggle goes with the move mode (combat basics step 14, D5)
         CurrentSubPhase = PlayerSubPhase.Moving;
         ShowRunRange(pc);
         CombatUI.SetActionButtonsVisible(false);
@@ -11688,7 +11694,8 @@ public partial class GameManager : MonoBehaviour
         if (_movementService == null || pc == null)
             return;
 
-        int resolvedMaxRange = maxRangeOverride >= 0 ? maxRangeOverride : GetCurrentMoveRangeSquares(pc);
+        // A tumble at half speed halves one move's range (combat basics step 14, D5; PHB p.84).
+        int resolvedMaxRange = maxRangeOverride >= 0 ? maxRangeOverride : TumbleRules.BudgetSquares(GetCurrentMoveRangeSquares(pc), _uiTumbleMode);
         // With a height chosen (DC9, batch 16 step 7) the squares a flight at that height reaches, the own square too.
         List<SquareCell> moveCells = _movementService.CalculateMovementRange(pc, resolvedMaxRange,
             UiMoveChangesHeight(pc) ? _uiMoveElevationFeet : null);
@@ -12123,6 +12130,7 @@ public partial class GameManager : MonoBehaviour
         Grid.ClearAllHighlights();
         _highlightedCells.Clear();
         _uiMoveElevationFeet = null; // the move's height goes with the move mode (batch 16 step 7, DC9)
+        _uiTumbleMode = TumbleMode.None; // the Tumble toggle goes with the move mode (combat basics step 14, D5)
 
         _waitingForAoOConfirmation = false;
         _pendingAoOAction = null;
@@ -12314,7 +12322,7 @@ public partial class GameManager : MonoBehaviour
 
         int previewMaxRange = _isGrappleMoveSelection
             ? Mathf.Max(1, _grappleMoveMaxRangeSquares)
-            : (_isFreeAdjacentGrappleMoveSelection ? 1 : (_isSelectingWithdraw ? GetWithdrawMoveRangeSquares(pc) : GetCurrentMoveRangeSquares(pc)));
+            : (_isFreeAdjacentGrappleMoveSelection ? 1 : UiMoveBudgetSquares(pc));
         // A swarm moves through and ends in enemy squares (MM p.316), as MovementService.FindPath allows it.
         // MovementService.FindPath also falls back to the direct route when the threat-avoiding one would stop
         // short, as the click path does (GRID-001).
@@ -12337,6 +12345,12 @@ public partial class GameManager : MonoBehaviour
                 allowThroughAllies: true,
                 allowThroughEnemies: previewAllowThroughEnemies || previewIsSwarm,
                 allowDestinationEnemyOverlap: previewIsSwarm);
+
+        // A tumble may pass through an enemy's space when no other route reaches (MovementService.FindTumblePath; combat
+        // basics step 14): the preview shows the route the click will take.
+        if (_movementService != null && IsOrdinaryMoveSelection && !_isSelectingWithdraw && _uiTumbleMode != TumbleMode.None
+            && (pathResult.Path == null || pathResult.Path.Count == 0 || pathResult.Path[pathResult.Path.Count - 1] != gridCoord))
+            pathResult = _movementService.FindTumblePath(pc, gridCoord, avoidThreats: true, maxRange: previewMaxRange);
 
         Debug.Log($"[PathPreview] mode={(previewAllowThroughEnemies ? "OverrunThroughEnemies" : "NormalMove")}, from=({pc.GridPosition.x},{pc.GridPosition.y}) to=({gridCoord.x},{gridCoord.y}), threatAware={(threatenedSquares != null)}");
 
@@ -12407,7 +12421,7 @@ public partial class GameManager : MonoBehaviour
     /// </summary>
     private void UpdateFlightPathPreview(CharacterController pc, Vector2Int gridCoord)
     {
-        int budget = _isSelectingWithdraw ? GetWithdrawMoveRangeSquares(pc) : GetCurrentMoveRangeSquares(pc);
+        int budget = UiMoveBudgetSquares(pc);
         FlightPlan plan = null;
         AoOPathResult flight = _movementService != null
             ? _movementService.FindFlightPath(pc, gridCoord, UiMoveElevationFeet(pc), budget, avoidThreats: true,

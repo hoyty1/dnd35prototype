@@ -89,12 +89,31 @@ public partial class GameManager
             yield break;
         }
 
+        // Tumble (combat basics step 14, CMB-027; PHB p.84): only an ordinary move by a trained creature that its armor or
+        // load does not slow. A named tumble that cannot be made is refused with nothing spent; the AI's choice is made
+        // once the path is known (below) and is simply none here.
+        TumbleMode tumble = req.Tumble;
+        if (req.TumblesExplicitly)
+        {
+            string tumbleRefusal = TumbleRules.MoveRefusal(mover, legalityKind);
+            if (tumbleRefusal != null)
+            {
+                RecordRefusedMovement(mover, "tumble", tumbleRefusal, attempt);
+                yield break;
+            }
+        }
+        else if (tumble == TumbleMode.AiDecides && TumbleRules.MoveRefusal(mover, legalityKind) != null)
+            tumble = TumbleMode.None;
+
         // A landed flier takes off as part of its fly move (batch 16 step 7, DMG p.20), before its route is found; put back
         // down if the move is refused before its first step.
         bool tookOff = AerialMovementRules.TakeOff(mover);
 
         // 2. The path. The budget is read before anything is spent: a Restricted Withdraw spends the single action.
         int budget = withdraw ? GetWithdrawMoveRangeSquares(mover) : run ? GetRunMoveRangeSquares(mover) : GetCurrentMoveRangeSquares(mover);
+        // The whole move action's budget, before a tumble at half speed halves it (PHB p.84; the AI's choice reads it).
+        int fullMoveBudget = budget;
+        budget = TumbleRules.BudgetSquares(budget, tumble);
         List<Vector2Int> path = req.Path;
         List<AoOThreatInfo> provokedAoOs = req.ProvokedAoOs;
         FlightPlan plan = req.Plan;
@@ -148,11 +167,15 @@ public partial class GameManager
                 // A withdraw's start square provokes from no enemy the mover can see (suppressFirstSquareAoO, the startSpace
                 // rule in ThreatSystem.AnalyzePathForAoOs, CharacterController.CanVisuallyPerceive, PHB p.143, DMG p.29,
                 // GRID-021); the rest provoke as any movement does (PHB p.137, CMB-073).
+                // A named tumble may pass through an enemy's space when no other route reaches (MovementService.FindTumblePath,
+                // PHB p.84); the AI's route never does (D3).
                 AoOPathResult pathResult = _movementService != null
                     ? (withdraw
                         ? _movementService.FindPath(mover, req.Destination.Value, avoidThreats: false, maxRangeOverride: budget,
                             allowThroughAllies: true, allowThroughEnemies: false, suppressFirstSquareAoO: true)
-                        : _movementService.FindPath(mover, req.Destination.Value, avoidThreats: false, maxRangeOverride: budget))
+                        : req.TumblesExplicitly
+                            ? _movementService.FindTumblePath(mover, req.Destination.Value, avoidThreats: false, maxRange: budget)
+                            : _movementService.FindPath(mover, req.Destination.Value, avoidThreats: false, maxRangeOverride: budget))
                     : Grid.FindPathAoOAware(mover.GridPosition, req.Destination.Value, null, budget, mover.GetVisualSquaresOccupied(), mover);
                 if (pathResult != null && pathResult.Path != null && pathResult.Path.Count > 0)
                 {
@@ -185,6 +208,17 @@ public partial class GameManager
             RecordRefusedMovement(mover, what, flightRefusal, attempt);
             AerialMovementRules.Reland(mover, tookOff);
             yield break;
+        }
+
+        // 2b'. The AI's choice to tumble (D3, combat basics step 14): past threats on its route, when every check is likely.
+        if (tumble == TumbleMode.AiDecides)
+        {
+            int cost = inPlace || (plan != null && plan.ChangesHeight)
+                ? (plan != null ? plan.CostSquares : 0)
+                : SquareGridUtils.CalculatePathCost(mover, mover.GridPosition, path);
+            tumble = inPlace ? TumbleMode.None
+                : AiTumbleChoice.Choose(mover, path, plan != null && plan.ChangesHeight ? plan.ElevationsFeet : null, provokedAoOs, fullMoveBudget, cost);
+            budget = TumbleRules.BudgetSquares(fullMoveBudget, tumble);
         }
 
         // 2c. The run's Constitution limit (PHB p.144, MM p.312): past rounds equal to its Constitution score a check each
@@ -247,8 +281,12 @@ public partial class GameManager
         }
         if (!string.IsNullOrEmpty(req.StartLogLine))
             CombatUI?.ShowCombatLog(req.StartLogLine);
+        // A tumbling move (PHB p.84): its checks are made at the movement attack-of-opportunity point while it walks.
+        mover.ActiveTumble = tumble == TumbleMode.HalfSpeed || tumble == TumbleMode.Accelerated ? new TumbleMove(tumble) : null;
+        if (mover.ActiveTumble != null)
+            CombatUI?.ShowCombatLog(CombatLogHelper.Info("🤸", $"{mover.Stats.CharacterName} tumbles {(tumble == TumbleMode.HalfSpeed ? $"at half speed (up to {budget * 5} ft.)" : $"at full speed, -10 on its Tumble checks (up to {budget * 5} ft.)")} (PHB p.84)."));
 
-        // 4. The walk.
+        // 4. The walk (every exit below clears ActiveTumble).
         Vector2Int walkStart = mover.GridPosition;
         if (inPlace)
         {
@@ -259,11 +297,13 @@ public partial class GameManager
             if (inPlaceOutcome.StopMovement)
             {
                 attempt.Incapacitated = inPlaceOutcome.Incapacitated;
-                CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⛔", $"{mover.Stats.CharacterName}'s movement stops ({inPlaceOutcome.Reason}) after an attack of opportunity."));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⛔", MovementStopText(mover, inPlaceOutcome.Reason, inPlaceOutcome.NoAttackMade)));
+                mover.ActiveTumble = null;
                 if (attempt.Incapacitated && !string.IsNullOrEmpty(req.CombatEndContext))
                     EvaluateCombatEnd(req.CombatEndContext);
                 yield break;
             }
+            mover.ActiveTumble = null;
             mover.FlyInPlace(plan.EndFeet);
             RecordUnspentFlight(mover, walkStart, path, plan, budget, inPlace: true);
             CombatUI?.ShowCombatLog(CombatLogHelper.Info("🪽", $"{mover.Stats.CharacterName} {(plan.ClimbSquares > 0 ? "climbs" : "dives")} to {plan.EndFeet} ft. ({plan.CostSquares * 5} ft. of movement)."));
@@ -287,7 +327,116 @@ public partial class GameManager
             while (walk.MoveNext())
                 yield return walk.Current;
         }
+        // A tumble that stopped in a square it may not end in (a failed check through a second enemy, a refused step, an
+        // attack of opportunity, the budget) goes back to a legal one (PHB p.148), for both walkers alike.
+        if (mover.ActiveTumble != null)
+            EndTumbleInLegalSpace(mover, walkStart, path);
+        mover.ActiveTumble = null;
         RecordUnspentFlight(mover, walkStart, path, plan != null && plan.ChangesHeight ? plan : null, budget, inPlace: false);
+    }
+
+    /// <summary>
+    /// The end of a tumbling move (combat basics step 14; PHB p.148, Accidentally Ending Movement in an Illegal Space): when
+    /// the mover stopped where it may not end its movement (its space meets a living creature that is not helpless at an
+    /// overlapping height: an ally's square it passed, or an enemy's space it tumbled into before a later check, a refused
+    /// step, an attack of opportunity or the budget stopped it), it is put in the last legal square of the path it held (the
+    /// start at the latest), or in the closest legal square when one is strictly closer; ties go to open ground
+    /// (FallbackSpaceTier), then to the square nearest the last legal one. No attack of opportunity and no movement is spent.
+    /// Both walkers end here (ExecuteMoveAction), so it holds for PCs and NPCs alike. Its start square is left as it is (the
+    /// CMB-153 shared start).
+    /// </summary>
+    private void EndTumbleInLegalSpace(CharacterController mover, Vector2Int walkStart, List<Vector2Int> path)
+    {
+        if (mover == null || mover.Stats == null || Grid == null)
+            return;
+        Vector2Int stoppedAt = mover.GridPosition;
+        if (stoppedAt == walkStart || IsLegalEndSpace(mover, stoppedAt))
+            return;
+
+        int reached = path != null ? path.LastIndexOf(stoppedAt) : -1;
+        Vector2Int lastLegal = walkStart;
+        for (int i = reached - 1; i >= 0; i--)
+        {
+            if (IsLegalEndSpace(mover, path[i]))
+            {
+                lastLegal = path[i];
+                break;
+            }
+        }
+
+        Vector2Int target = lastLegal;
+        int lastDistance = SquareGridUtils.GetDistance(stoppedAt, lastLegal);
+        int bestDistance = lastDistance, bestTier = int.MaxValue, bestToLast = int.MaxValue;
+        for (int dx = -lastDistance; dx <= lastDistance; dx++)
+        {
+            for (int dy = -lastDistance; dy <= lastDistance; dy++)
+            {
+                if (dx == 0 && dy == 0)
+                    continue;
+                Vector2Int square = new Vector2Int(stoppedAt.x + dx, stoppedAt.y + dy);
+                int distance = SquareGridUtils.GetDistance(stoppedAt, square);
+                if (distance >= lastDistance || distance > bestDistance)
+                    continue;
+                if (!IsLegalEndSpace(mover, square))
+                    continue;
+                if (Mathf.Max(Mathf.Abs(dx), Mathf.Abs(dy)) == 1 && MovementTerrain.IsStepBlockedByBarrier(mover, stoppedAt, square))
+                    continue;
+                int tier = FallbackSpaceTier(mover, square);
+                if (tier < 0)
+                    continue;
+                int toLast = SquareGridUtils.GetDistance(lastLegal, square);
+                if (distance < bestDistance || tier < bestTier || (tier == bestTier && toLast < bestToLast))
+                {
+                    target = square;
+                    bestDistance = distance;
+                    bestTier = tier;
+                    bestToLast = toLast;
+                }
+            }
+        }
+
+        SquareCell cell = Grid.GetCell(target);
+        if (cell == null)
+            return;
+        mover.MoveToCell(cell, markAsMoved: false);
+        if (mover.GridPosition != target)
+        {
+            Debug.LogWarning($"[Tumble] {mover.Stats.CharacterName} stopped in an occupied space at ({stoppedAt.x},{stoppedAt.y}) and could not be put back at ({target.x},{target.y}).");
+            return;
+        }
+        CombatUI?.ShowCombatLog(CombatLogHelper.Warning("🤸", $"{mover.Stats.CharacterName} cannot end its movement in another creature's space and is put back at ({target.x},{target.y}) (PHB p.148)."));
+        Debug.Log($"[Tumble] {mover.Stats.CharacterName} moved back from ({stoppedAt.x},{stoppedAt.y}) to ({target.x},{target.y}): no ending movement in an occupied space (PHB p.148)");
+        UpdateAllStatsUI();
+        InvalidatePreviewThreats();
+    }
+
+    /// <summary>Whether <paramref name="mover"/> may end its movement with its space at <paramref name="anchor"/> (at its current
+    /// height; PHB p.148): every square on the grid and not blocked for it (MovementTerrain.Classify), and no living creature
+    /// that is not helpless whose space meets it in height (SquareGrid.SpacesMeetInHeight).</summary>
+    private bool IsLegalEndSpace(CharacterController mover, Vector2Int anchor)
+    {
+        List<Vector2Int> squares = mover.GetOccupiedSquaresAt(anchor);
+        for (int s = 0; s < squares.Count; s++)
+        {
+            if (!Grid.IsValidPosition(squares[s]))
+                return false;
+            SquareCell cell = Grid.GetCell(squares[s]);
+            if (cell == null || MovementTerrain.Classify(mover, squares[s], out _) == SquareHindrance.Blocks)
+                return false;
+            if (!cell.IsOccupied)
+                continue;
+            IReadOnlyList<CharacterController> occupants = cell.Occupants;
+            for (int i = 0; i < occupants.Count; i++)
+            {
+                CharacterController o = occupants[i];
+                if (o == null || o == mover || o.Stats == null || o.Stats.IsDead || o.IsDead)
+                    continue;
+                if (!SquareGrid.SpacesMeetInHeight(mover, mover.ElevationFeet, o) || o.IsHelplessLikeConditionState())
+                    continue;
+                return false;
+            }
+        }
+        return true;
     }
 
     /// <summary>
@@ -384,6 +533,7 @@ public partial class GameManager
         bool interruptedByIncapacitation = false;
         bool stoppedOnTheWay = false;
         string stoppedByAoOReason = null;
+        bool stoppedWithoutAttack = false;
         int movementCostConsumed = 0;
         int diagonalCount = 0;
         Vector2Int previousCell = pc.GridPosition;
@@ -414,14 +564,19 @@ public partial class GameManager
                 break;
             }
 
-            // AoOs for leaving the current square resolve before the step (PHB p.137, CMB-005).
-            yield return StartCoroutine(ResolveMovementAoOsBeforeStep(pc, provokedAoOs, pathIndex, req.Label, 1.0f, aooOutcome));
+            // AoOs for leaving the current square resolve before the step (PHB p.137, CMB-005), with a tumbler's checks past
+            // and through enemies (combat basics step 14, PHB p.84).
+            int stepArrivalFeet = plan != null && pathIndex < plan.ElevationsFeet.Count ? plan.ElevationsFeet[pathIndex] : pc.ElevationFeet;
+            yield return StartCoroutine(ResolveMovementAoOsBeforeStep(pc, provokedAoOs, pathIndex, req.Label, 1.0f, aooOutcome, step, stepArrivalFeet));
             if (aooOutcome.StopMovement)
             {
                 if (aooOutcome.Incapacitated)
                     interruptedByIncapacitation = true;
                 else
+                {
                     stoppedByAoOReason = aooOutcome.Reason;
+                    stoppedWithoutAttack = aooOutcome.NoAttackMade;
+                }
                 break;
             }
 
@@ -431,10 +586,12 @@ public partial class GameManager
             // a legal intermediate step (PHB p.148), as in ExecutePathWithMovementAoOs for the segment walker.
             bool stepIsDestination = pathIndex == path.Count - 1;
             List<int> stepFeet = plan != null && pathIndex < plan.ElevationsFeet.Count ? new List<int> { plan.ElevationsFeet[pathIndex] } : null;
+            // A tumbler that passed its check may go through an enemy's space (PHB p.84), never end in it.
+            bool throughEnemies = pc.ActiveTumble != null;
             if (_movementService != null)
-                yield return StartCoroutine(_movementService.ExecuteMovement(pc, stepPath, req.SecondsPerStep, markAsMoved: false, lastStepIsDestination: stepIsDestination, kind: stepKind, elevationsFeet: stepFeet));
+                yield return StartCoroutine(_movementService.ExecuteMovement(pc, stepPath, req.SecondsPerStep, markAsMoved: false, lastStepIsDestination: stepIsDestination, kind: stepKind, allowThroughEnemies: throughEnemies, elevationsFeet: stepFeet));
             else
-                yield return StartCoroutine(pc.MoveAlongPath(stepPath, req.SecondsPerStep, markAsMoved: false, lastStepIsDestination: stepIsDestination, kind: stepKind, elevationsFeet: stepFeet));
+                yield return StartCoroutine(pc.MoveAlongPath(stepPath, req.SecondsPerStep, markAsMoved: false, lastStepIsDestination: stepIsDestination, allowThroughEnemies: throughEnemies, kind: stepKind, elevationsFeet: stepFeet));
 
             // Blocked (MoveAlongPath refused the square: a barrier, an occupant, a movement step rule such as Grease's
             // Balance check, PHB p.237, D12): stop here rather than jump to the next square.
@@ -488,7 +645,7 @@ public partial class GameManager
             CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⛔", $"{pc.Stats.CharacterName}'s movement stops short of the destination."));
 
         if (!string.IsNullOrEmpty(stoppedByAoOReason))
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⛔", $"{pc.Stats.CharacterName}'s movement stops ({stoppedByAoOReason}) after an attack of opportunity."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⛔", MovementStopText(pc, stoppedByAoOReason, stoppedWithoutAttack)));
     }
 
     /// <summary>

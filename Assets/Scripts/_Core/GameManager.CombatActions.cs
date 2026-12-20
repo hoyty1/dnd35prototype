@@ -741,10 +741,102 @@ public partial class GameManager
         return true;
     }
 
+    // ========================================================================
+    // THE PC'S TUMBLE TOGGLE (combat basics step 14, D5; PHB p.84)
+    // ========================================================================
+
+    /// <summary>The PC move's tumble (D5): None, half speed or accelerated. Cleared when a move mode starts or ends and at the
+    /// battlefield reset; the Tumble button opens the move mode at half speed, the T key cycles it.</summary>
+    private TumbleMode _uiTumbleMode = TumbleMode.None;
+
+    /// <summary>The PC move's tumble mode (<see cref="_uiTumbleMode"/>).</summary>
+    public TumbleMode UiTumbleMode => _uiTumbleMode;
+
+    /// <summary>Why <paramref name="character"/> has no Tumble toggle (empty: it has one): TumbleRules.Refusal (trained only,
+    /// not slowed by armor or load; PHB p.84) and the shared legality of a move (MovementService.CanStartMovement).</summary>
+    public string GetTumbleDisabledReason(CharacterController character)
+    {
+        if (character == null || character.Stats == null)
+            return "No active character";
+        string refusal = TumbleRules.Refusal(character);
+        if (refusal != null)
+            return refusal;
+        Legality legal = MovementService.CanStartMovement(character, MoveKind.Move);
+        return legal.Ok ? string.Empty : (legal.Reason ?? "Cannot move");
+    }
+
+    /// <summary>
+    /// The PC's Tumble button (combat basics step 14, D5; PHB p.84): the move mode with the tumble at half speed (the T key
+    /// then cycles half speed, full speed at -10 and no tumble). The move itself is the catalog's move with
+    /// <see cref="MoveRequest.WithTumble"/>, the rule the AI's tumble and the harness's Tumble step reach in ExecuteMoveAction.
+    /// </summary>
+    public void OnTumbleButtonPressed()
+    {
+        CharacterController pc = ActivePC;
+        if (pc == null)
+            return;
+        string reason = GetTumbleDisabledReason(pc);
+        if (!string.IsNullOrEmpty(reason))
+        {
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{pc.Stats.CharacterName} cannot tumble: {reason}."));
+            return;
+        }
+        OnMoveButtonPressed();
+        if (CurrentSubPhase != PlayerSubPhase.Moving)
+            return;
+        SetUiTumbleMode(pc, TumbleMode.HalfSpeed);
+    }
+
+    /// <summary>
+    /// The T key in move mode (D5): no tumble, then half speed, then full speed at -10, then no tumble again. Only in the
+    /// ordinary move mode (not a withdraw, run or other move) and for a creature that may tumble. Returns the new mode.
+    /// </summary>
+    public TumbleMode CycleUiTumbleMode()
+    {
+        CharacterController pc = ActivePC;
+        if (pc == null || !IsOrdinaryMoveSelection || _isSelectingWithdraw || _isSelectingRun)
+            return _uiTumbleMode;
+        if (!TumbleRules.CanTumble(pc))
+        {
+            CombatUI?.SetTurnIndicator($"{MoveIndicatorText(pc)} | cannot tumble: {TumbleRules.Refusal(pc)}");
+            return _uiTumbleMode;
+        }
+        TumbleMode next = _uiTumbleMode == TumbleMode.None ? TumbleMode.HalfSpeed
+            : _uiTumbleMode == TumbleMode.HalfSpeed ? TumbleMode.Accelerated : TumbleMode.None;
+        SetUiTumbleMode(pc, next);
+        return next;
+    }
+
+    /// <summary>Sets the PC move's tumble and redraws the move highlight (half speed halves it) and the indicator.</summary>
+    private void SetUiTumbleMode(CharacterController pc, TumbleMode mode)
+    {
+        _uiTumbleMode = mode;
+        ShowMovementRange(pc);
+        if (_pathPreview != null) _pathPreview.HidePath();
+        CombatUI?.SetTurnIndicator(MoveIndicatorText(pc));
+    }
+
+    /// <summary>The PC's ordinary move budget in squares: the withdraw's, or one move action's halved by a tumble at half
+    /// speed (TumbleRules.BudgetSquares, PHB p.84).</summary>
+    private int UiMoveBudgetSquares(CharacterController pc)
+        => _isSelectingWithdraw ? GetWithdrawMoveRangeSquares(pc) : TumbleRules.BudgetSquares(GetCurrentMoveRangeSquares(pc), _uiTumbleMode);
+
+    /// <summary>The T key in move mode (<see cref="CycleUiTumbleMode"/>).</summary>
+    private void HandleUiTumbleKey()
+    {
+        if (IsOrdinaryMoveSelection && Input.GetKeyDown(KeyCode.T))
+            CycleUiTumbleMode();
+    }
+
     /// <summary>The move mode's turn-indicator text; a flier's names the height its move ends at and the keys (DC9).</summary>
     private string MoveIndicatorText(CharacterController pc)
     {
         string head = _isSelectingWithdraw ? $"{pc.Stats.CharacterName} - {WithdrawIndicator(pc)}" : $"{pc.Stats.CharacterName} - Click a tile to move (right-click/ESC or own tile to cancel)";
+        // The tumble toggle (D5): shown to a creature that may tumble.
+        if (!_isSelectingWithdraw && !_isSelectingRun && TumbleRules.CanTumble(pc))
+            head += _uiTumbleMode == TumbleMode.HalfSpeed ? " | Tumble: half speed (T)"
+                : _uiTumbleMode == TumbleMode.Accelerated ? " | Tumble: full speed, -10 (T)"
+                : " | Tumble: off (T)";
         if (!AerialMovementRules.MovesByFlying(pc))
             return head;
         int feet = UiMoveElevationFeet(pc);
@@ -813,18 +905,23 @@ public partial class GameManager
         // withdraw budget the highlight and hover preview use, the swarm pass-through flags, and for a
         // withdraw the start-square exemption (PHB p.143). Only the route preference (avoidThreats) is the
         // PC UI's own (GRID-001).
-        int movementRange = _isSelectingWithdraw ? GetWithdrawMoveRangeSquares(pc) : GetCurrentMoveRangeSquares(pc);
+        // A tumble at half speed halves the budget, and a tumble may pass through an enemy's space when no other route
+        // reaches (MovementService.FindTumblePath; combat basics step 14, PHB p.84).
+        int movementRange = UiMoveBudgetSquares(pc);
         if (movementRange <= 0)
             return;
+        TumbleMode tumble = _isSelectingWithdraw ? TumbleMode.None : _uiTumbleMode;
 
-        var pathResult = _movementService.FindPath(
-            pc,
-            cell.Coords,
-            avoidThreats: true,
-            maxRangeOverride: movementRange,
-            allowThroughAllies: true,
-            allowThroughEnemies: false,
-            suppressFirstSquareAoO: _isSelectingWithdraw);
+        var pathResult = tumble != TumbleMode.None
+            ? _movementService.FindTumblePath(pc, cell.Coords, avoidThreats: true, maxRange: movementRange)
+            : _movementService.FindPath(
+                pc,
+                cell.Coords,
+                avoidThreats: true,
+                maxRangeOverride: movementRange,
+                allowThroughAllies: true,
+                allowThroughEnemies: false,
+                suppressFirstSquareAoO: _isSelectingWithdraw);
 
         if (pathResult == null || pathResult.Path == null || pathResult.Path.Count == 0)
         {
@@ -832,9 +929,11 @@ public partial class GameManager
             return;
         }
 
-        if (!pathResult.ProvokesAoOs)
+        // A route through an enemy's space provokes nothing until its check through it is made; tumbling, the PC is not asked.
+        if (!pathResult.ProvokesAoOs || tumble != TumbleMode.None)
         {
-            StartCoroutine(ExecuteMovement(pc, new List<Vector2Int>(pathResult.Path), isWithdraw: _isSelectingWithdraw));
+            StartCoroutine(ExecuteMovement(pc, new List<Vector2Int>(pathResult.Path), isWithdraw: _isSelectingWithdraw,
+                provokedAoOs: pathResult.ProvokedAoOs, tumble: tumble));
             return;
         }
 
@@ -944,6 +1043,7 @@ public partial class GameManager
         if (pc == null || pc.Stats == null || path == null || path.Count == 0)
             yield break;
         _uiMoveElevationFeet = null;
+        _uiTumbleMode = TumbleMode.None; // the Tumble toggle goes with the move mode (combat basics step 14, D5)
         CurrentSubPhase = PlayerSubPhase.Animating;
         if (_pathPreview != null) _pathPreview.HidePath();
         if (_hoverMarker != null) _hoverMarker.Hide();
@@ -965,9 +1065,11 @@ public partial class GameManager
     {
         if (!_highlightedCells.Contains(cell) || _movementService == null)
             return;
-        int movementRange = _isSelectingWithdraw ? GetWithdrawMoveRangeSquares(pc) : GetCurrentMoveRangeSquares(pc);
+        int movementRange = UiMoveBudgetSquares(pc);
         if (movementRange <= 0)
             return;
+        // A flier may tumble past threats on a climb or dive (R11; combat basics step 14), never through a space it plans round.
+        TumbleMode flightTumble = _isSelectingWithdraw ? TumbleMode.None : _uiTumbleMode;
         int destinationFeet = UiMoveElevationFeet(pc);
         AoOPathResult flight = _movementService.FindFlightPath(pc, cell.Coords, destinationFeet, movementRange, avoidThreats: true,
             suppressFirstSquareAoO: _isSelectingWithdraw, out FlightPlan plan);
@@ -979,9 +1081,9 @@ public partial class GameManager
         }
 
         bool withdraw = _isSelectingWithdraw;
-        if (flight.ProvokedAoOs == null || flight.ProvokedAoOs.Count == 0)
+        if (flight.ProvokedAoOs == null || flight.ProvokedAoOs.Count == 0 || flightTumble != TumbleMode.None)
         {
-            StartCoroutine(ExecuteMovement(pc, new List<Vector2Int>(flight.Path), withdraw, null, plan, destinationFeet));
+            StartCoroutine(ExecuteMovement(pc, new List<Vector2Int>(flight.Path), withdraw, flight.ProvokedAoOs, plan, destinationFeet, flightTumble));
             return;
         }
 
@@ -1023,12 +1125,16 @@ public partial class GameManager
         public bool StopMovement;
         public bool Incapacitated;
         public string Reason = string.Empty;
+        /// <summary>The stop drew no attack of opportunity (a failed Tumble check the enemy could not punish, or a creature
+        /// that cannot be tumbled past; combat basics step 14): the walkers' log line then names no attack.</summary>
+        public bool NoAttackMade;
 
         public void Reset()
         {
             StopMovement = false;
             Incapacitated = false;
             Reason = string.Empty;
+            NoAttackMade = false;
         }
     }
 
@@ -1059,6 +1165,12 @@ public partial class GameManager
     /// (GrappleSystem.ExecuteGrappleMovement, through ExecutePathWithMovementAoOs) and the escaper's adjacent move
     /// (GrappleSystem.ExecuteFreeAdjacentGrappleMovement; both CMB-152). The bull rush follow resolves and records its own
     /// steps (ResolveBullRushStepAoOs).
+    /// A tumbling mover (<see cref="CharacterController.ActiveTumble"/>, combat basics step 14, CMB-027; PHB p.84,
+    /// <see cref="TumbleRules"/>) makes its checks here, for every mover and every step (climbs and dives in place
+    /// included): through each enemy whose space the step to <paramref name="stepTo"/> (its bottom at
+    /// <paramref name="stepToFeet"/>) enters, before the mover leaves its square (a failure stops it there and provokes
+    /// from that enemy), then past each opponent the step provokes from (a success: no attack of opportunity from it, and
+    /// its movement opportunity is not recorded). The walkers pass the step; callers that cannot tumble pass none.
     /// </summary>
     private IEnumerator ResolveMovementAoOsBeforeStep(
         CharacterController mover,
@@ -1066,25 +1178,129 @@ public partial class GameManager
         int pathIndex,
         string logLabel,
         float secondsAfterEachAoO,
-        MovementAoOStepOutcome outcome)
+        MovementAoOStepOutcome outcome,
+        Vector2Int? stepTo = null,
+        int? stepToFeet = null)
     {
         outcome.Reset();
-        if (mover == null || mover.Stats == null || !HasAoOAtPathIndex(provokedAoOs, pathIndex))
+        if (mover == null || mover.Stats == null)
+            yield break;
+
+        // A tumbling move (combat basics step 14, CMB-027; PHB p.84, TumbleRules): the enemies whose space this step enters
+        // (R11: at an overlapping height) each take a check through it first, and each opponent this step provokes from a
+        // check past it.
+        TumbleMove tumble = mover.ActiveTumble;
+        List<CharacterController> entered = tumble != null && stepTo.HasValue
+            ? TumbleRules.EnemiesEntered(mover, mover.GridPosition, mover.ElevationFeet, stepTo.Value, stepToFeet ?? mover.ElevationFeet, tumble)
+            : null;
+        bool hasEntered = entered != null && entered.Count > 0;
+        if (!hasEntered && !HasAoOAtPathIndex(provokedAoOs, pathIndex))
             yield break;
 
         ThreatSystem.MoverAoOSnapshot before = ThreatSystem.CaptureMoverState(mover);
 
+        // 1. Through an enemy's space, before the mover leaves its square: a failure stops it short (it never leaves, so it
+        // provokes nothing else here) and provokes an attack of opportunity from that enemy (PHB p.84).
+        if (hasEntered)
+        {
+            // A creature that fills its space cannot be moved past, even with Tumble (PHB p.148, the gelatinous cube): the
+            // move stops before it, with no check and no attack of opportunity.
+            for (int e = 0; e < entered.Count; e++)
+            {
+                if (!TumbleRules.CannotBeTumbledThrough(entered[e]))
+                    continue;
+                string blocker = entered[e].Stats != null ? entered[e].Stats.CharacterName : "?";
+                CombatUI?.ShowCombatLog(CombatLogHelper.Warning("🤸", $"{mover.Stats.CharacterName} cannot tumble through {blocker}'s space: it fills its squares (PHB p.148)."));
+                Debug.Log($"[Tumble] {mover.Stats.CharacterName} stops before {blocker}: a creature that fills its space cannot be tumbled past (PHB p.148)");
+                outcome.StopMovement = true;
+                outcome.NoAttackMade = true;
+                outcome.Reason = $"{blocker} fills its space";
+                yield break;
+            }
+
+            int surface = TumbleRules.SurfaceModifier(mover, stepTo.Value, stepToFeet ?? mover.ElevationFeet, out string surfaceName);
+            for (int e = 0; e < entered.Count; e++)
+            {
+                CharacterController enemy = entered[e];
+                bool passed = TumbleRules.RollCheck(mover, tumble, enemy, through: true, surface, surfaceName, out string line);
+                CombatUI?.ShowCombatLog(line);
+                if (passed)
+                {
+                    tumble.ThroughPassed.Add(enemy);
+                    continue;
+                }
+
+                ThreatSystem.RecordMovementOpportunity(enemy, mover);
+                CombatResult failedAoO = _movementService != null ? _movementService.TriggerAoO(enemy, mover)
+                    : (ThreatSystem.CanMakeAoOAgainst(enemy, mover) ? ThreatSystem.ExecuteAoO(enemy, mover, isFromMovement: true) : null);
+                if (failedAoO != null)
+                {
+                    string failedLog = $"{logLabel} (failed Tumble): {failedAoO.GetDetailedSummary()}";
+                    CombatUI?.ShowCombatLog(CombatLogHelper.Buff("⚔", failedLog));
+                    UpdateAllStatsUI();
+                    if (LogAttacksToConsole)
+                        Debug.Log("[Combat] " + failedLog);
+                    yield return CombatPacing.Wait(secondsAfterEachAoO);
+                }
+                outcome.StopMovement = true;
+                outcome.NoAttackMade = failedAoO == null;
+                outcome.Reason = failedAoO != null
+                    ? "a failed Tumble check"
+                    : $"a failed Tumble check short of {(enemy.Stats != null ? enemy.Stats.CharacterName : "?")}'s space; it could make no attack of opportunity";
+                outcome.Incapacitated = ThreatSystem.IsMoverIncapacitated(mover);
+                yield break;
+            }
+        }
+
+        // 2. Past each opponent this step provokes from, in the order the attacks resolve: one check each (none for an
+        // opponent whose space this move tumbled through, nor one that could make no attack anyway). A success leaves that
+        // opponent's attack of opportunity and its movement opportunity this round unused.
+        HashSet<CharacterController> avoided = null;
+        if (tumble != null && provokedAoOs != null)
+        {
+            int pastSurface = 0;
+            string pastSurfaceName = null;
+            bool surfaceRead = false;
+            for (int i = 0; i < provokedAoOs.Count; i++)
+            {
+                AoOThreatInfo aooInfo = provokedAoOs[i];
+                if (aooInfo == null || aooInfo.PathIndex != pathIndex)
+                    continue;
+                CharacterController threatener = aooInfo.Threatener;
+                if (threatener == null || threatener.Stats == null || threatener.Stats.IsDead)
+                    continue;
+                avoided ??= new HashSet<CharacterController>();
+                if (tumble.ThroughPassed.Contains(threatener))
+                {
+                    avoided.Add(threatener);
+                    continue;
+                }
+                if (!ThreatSystem.CanMakeAoOAgainst(threatener, mover))
+                    continue;
+                if (!surfaceRead && stepTo.HasValue)
+                {
+                    pastSurface = TumbleRules.SurfaceModifier(mover, stepTo.Value, stepToFeet ?? mover.ElevationFeet, out pastSurfaceName);
+                    surfaceRead = true;
+                }
+                bool passed = TumbleRules.RollCheck(mover, tumble, threatener, through: false, pastSurface, pastSurfaceName, out string line);
+                CombatUI?.ShowCombatLog(line);
+                if (passed)
+                    avoided.Add(threatener);
+            }
+        }
+
+        int provokedCount = provokedAoOs != null ? provokedAoOs.Count : 0;
         // The mover leaves these opponents' squares now: each one's movement opportunity against it this
         // round has come, whether or not the AoO is made (PHB p.138, CMB-128). Recorded for the whole step
         // first, so a later step or move this round lists none of them again even if this step stops early.
-        for (int i = 0; i < provokedAoOs.Count; i++)
+        for (int i = 0; i < provokedCount; i++)
         {
             AoOThreatInfo aooInfo = provokedAoOs[i];
-            if (aooInfo != null && aooInfo.PathIndex == pathIndex)
+            if (aooInfo != null && aooInfo.PathIndex == pathIndex && (avoided == null || !avoided.Contains(aooInfo.Threatener)))
                 ThreatSystem.RecordMovementOpportunity(aooInfo.Threatener, mover);
         }
 
-        for (int i = 0; i < provokedAoOs.Count; i++)
+        for (int i = 0; i < provokedCount; i++)
         {
             AoOThreatInfo aooInfo = provokedAoOs[i];
             if (aooInfo == null || aooInfo.PathIndex != pathIndex)
@@ -1092,6 +1308,8 @@ public partial class GameManager
 
             CharacterController threatener = aooInfo.Threatener;
             if (threatener == null || threatener.Stats == null || threatener.Stats.IsDead)
+                continue;
+            if (avoided != null && avoided.Contains(threatener))
                 continue;
 
             CombatResult aooResult = _movementService != null
@@ -1145,10 +1363,13 @@ public partial class GameManager
 
         var stepOutcome = new MovementAoOStepOutcome();
         int segmentStart = 0;
+        // A tumbler (combat basics step 14, PHB p.84) also stops before each step into an enemy's space, for the check
+        // through it, and may pass through such a space; a path that enters none walks as before.
+        TumbleMove tumble = mover.ActiveTumble;
         for (int pathIndex = 0; pathIndex <= path.Count; pathIndex++)
         {
             bool atEnd = pathIndex == path.Count;
-            if (!atEnd && !HasAoOAtPathIndex(provokedAoOs, pathIndex))
+            if (!atEnd && !HasAoOAtPathIndex(provokedAoOs, pathIndex) && !(tumble != null && TumbleEntersEnemyAt(mover, path, elevationsFeet, pathIndex, tumble)))
                 continue;
 
             // Walk the AoO-free segment that ends where the next AoO is provoked. A segment
@@ -1160,9 +1381,9 @@ public partial class GameManager
                 // The flight's heights for this segment (batch 16 step 7); null: level.
                 List<int> segmentFeet = elevationsFeet != null && elevationsFeet.Count >= pathIndex ? elevationsFeet.GetRange(segmentStart, pathIndex - segmentStart) : null;
                 if (_movementService != null)
-                    yield return StartCoroutine(_movementService.ExecuteMovement(mover, segment, secondsPerStep, markAsMoved: true, lastStepIsDestination: atEnd, kind: kind, elevationsFeet: segmentFeet));
+                    yield return StartCoroutine(_movementService.ExecuteMovement(mover, segment, secondsPerStep, markAsMoved: true, lastStepIsDestination: atEnd, kind: kind, allowThroughEnemies: tumble != null, elevationsFeet: segmentFeet));
                 else
-                    yield return StartCoroutine(mover.MoveAlongPath(segment, secondsPerStep, markAsMoved: true, lastStepIsDestination: atEnd, kind: kind, elevationsFeet: segmentFeet));
+                    yield return StartCoroutine(mover.MoveAlongPath(segment, secondsPerStep, markAsMoved: true, lastStepIsDestination: atEnd, allowThroughEnemies: tumble != null, kind: kind, elevationsFeet: segmentFeet));
 
                 if (ThreatSystem.IsMoverIncapacitated(mover))
                 {
@@ -1196,17 +1417,36 @@ public partial class GameManager
                 yield break;
             }
 
-            yield return StartCoroutine(ResolveMovementAoOsBeforeStep(mover, provokedAoOs, pathIndex, aooLogLabel, 0.5f, stepOutcome));
+            int arrivalFeet = elevationsFeet != null && pathIndex < elevationsFeet.Count ? elevationsFeet[pathIndex] : mover.ElevationFeet;
+            yield return StartCoroutine(ResolveMovementAoOsBeforeStep(mover, provokedAoOs, pathIndex, aooLogLabel, 0.5f, stepOutcome, path[pathIndex], arrivalFeet));
             if (stepOutcome.StopMovement)
             {
                 outcome.StopMovement = true;
                 outcome.Incapacitated = stepOutcome.Incapacitated;
                 outcome.Reason = stepOutcome.Reason;
-                CombatUI?.ShowCombatLog(CombatLogHelper.CriticalFailure("⛔",
-                    $"{mover.Stats.CharacterName}'s movement stops ({stepOutcome.Reason}) after an attack of opportunity."));
+                outcome.NoAttackMade = stepOutcome.NoAttackMade;
+                CombatUI?.ShowCombatLog(CombatLogHelper.CriticalFailure("⛔", MovementStopText(mover, stepOutcome.Reason, stepOutcome.NoAttackMade)));
                 yield break;
             }
         }
+    }
+
+    /// <summary>The walkers' line for a move stopped at the movement attack-of-opportunity point: "after an attack of
+    /// opportunity" only when one was made (<see cref="MovementAoOStepOutcome.NoAttackMade"/>, combat basics step 14).</summary>
+    private static string MovementStopText(CharacterController mover, string reason, bool noAttackMade)
+        => noAttackMade
+            ? $"{mover.Stats.CharacterName}'s movement stops ({reason})."
+            : $"{mover.Stats.CharacterName}'s movement stops ({reason}) after an attack of opportunity.";
+
+    /// <summary>Whether the step to path[<paramref name="pathIndex"/>] enters the space of an enemy <paramref name="tumble"/>
+    /// has not yet passed (TumbleRules.EnemiesEntered; the step starts from the previous square of the path, or the
+    /// mover's own square, at the heights <paramref name="elevationsFeet"/> gives).</summary>
+    private static bool TumbleEntersEnemyAt(CharacterController mover, List<Vector2Int> path, List<int> elevationsFeet, int pathIndex, TumbleMove tumble)
+    {
+        Vector2Int from = pathIndex > 0 ? path[pathIndex - 1] : mover.GridPosition;
+        int fromFeet = pathIndex > 0 && elevationsFeet != null && pathIndex - 1 < elevationsFeet.Count ? elevationsFeet[pathIndex - 1] : mover.ElevationFeet;
+        int toFeet = elevationsFeet != null && pathIndex < elevationsFeet.Count ? elevationsFeet[pathIndex] : fromFeet;
+        return TumbleRules.EnemiesEntered(mover, from, fromFeet, path[pathIndex], toFeet, tumble).Count > 0;
     }
 
     private enum ManeuverAoOOutcome
@@ -1364,13 +1604,14 @@ public partial class GameManager
     /// walk's yields are this coroutine's own.
     /// </summary>
     private IEnumerator ExecuteMovement(CharacterController pc, List<Vector2Int> path, bool isWithdraw = false, List<AoOThreatInfo> provokedAoOs = null,
-        FlightPlan flightPlan = null, int? destinationFeet = null)
+        FlightPlan flightPlan = null, int? destinationFeet = null, TumbleMode tumble = TumbleMode.None)
     {
         // A climb or dive in place (DC9, batch 16 step 7) has an empty route.
         bool inPlace = flightPlan != null && destinationFeet.HasValue && path != null && path.Count == 0;
         if (pc == null || pc.Stats == null || path == null || (path.Count == 0 && !inPlace))
             yield break;
         _uiMoveElevationFeet = null;
+        _uiTumbleMode = TumbleMode.None; // the Tumble toggle goes with the move mode (combat basics step 14, D5)
 
         CurrentSubPhase = PlayerSubPhase.Animating;
 
@@ -1381,6 +1622,9 @@ public partial class GameManager
         ActionContext ctx = ActionContext.For(isWithdraw ? ActionIds.Withdraw : ActionIds.Move, pc, ActorSource.Ui);
         ctx.Cell = inPlace ? pc.GridPosition : path[path.Count - 1];
         MoveRequest request = MoveRequest.ForUi(pc, path, provokedAoOs, isWithdraw, PlayerMoveSecondsPerStep);
+        // The Tumble toggle (combat basics step 14, D5): the same request a scripted Tumble step builds.
+        if (tumble != TumbleMode.None && !isWithdraw)
+            request.WithTumble(tumble);
         if (destinationFeet.HasValue && destinationFeet.Value != pc.ElevationFeet)
         {
             request.AtElevation(destinationFeet);

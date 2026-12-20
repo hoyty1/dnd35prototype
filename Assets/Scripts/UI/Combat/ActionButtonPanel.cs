@@ -20,6 +20,7 @@ public class ActionButtonPanel : MonoBehaviour
     private Button MoveButton => _combatUI != null ? _combatUI.MoveButton : null;
     private Button WithdrawButton => _combatUI != null ? _combatUI.WithdrawButton : null;
     private Button RunButton => _combatUI != null ? _combatUI.RunButton : null;
+    private Button TumbleButton => _combatUI != null ? _combatUI.TumbleButton : null;
     private Button FiveFootStepButton => _combatUI != null ? _combatUI.FiveFootStepButton : null;
     private Button DropProneButton => _combatUI != null ? _combatUI.DropProneButton : null;
     private Button StandUpButton => _combatUI != null ? _combatUI.StandUpButton : null;
@@ -624,6 +625,7 @@ public class ActionButtonPanel : MonoBehaviour
         if (button == MoveButton) return ActionIds.Move;
         if (button == WithdrawButton) return ActionIds.Withdraw;
         if (button == RunButton) return ActionIds.Run;
+        if (button == TumbleButton) return ActionIds.Move; // a tumble is a move (combat basics step 14)
         if (button == FiveFootStepButton) return ActionIds.FiveFootStep;
         if (button == DropProneButton) return ActionIds.DropProne;
         if (button == StandUpButton) return ActionIds.StandUp;
@@ -695,6 +697,15 @@ public class ActionButtonPanel : MonoBehaviour
             ? $"Run (Full-Round, {RunRules.Multiplier(pc)}x move)"
             : $"Run ({(blockedByIterativeAttackSequence ? "Consumed by Full Round Attack" : runDisabledReason)})";
         states.Set(RunButton, new ActionButtonState(true, canRun, runLabel));
+
+        // Tumble (combat basics step 14, D5; PHB p.84): shown only to a creature trained in Tumble that its armor or load
+        // does not slow; on when it may move. The move mode it opens tumbles at half speed (T cycles full speed at -10).
+        bool showTumble = pc != null && TumbleRules.CanTumble(pc);
+        string tumbleDisabledReason = context.Gm != null ? context.Gm.GetTumbleDisabledReason(pc) : "Unavailable";
+        bool canTumble = showTumble && string.IsNullOrEmpty(tumbleDisabledReason) && !blockedByIterativeAttackSequence;
+        string tumbleLabel = canTumble ? "Tumble (Move, half speed)"
+            : $"Tumble ({(blockedByIterativeAttackSequence ? "Consumed by Full Round Attack" : tumbleDisabledReason)})";
+        states.Set(TumbleButton, new ActionButtonState(showTumble, canTumble, tumbleLabel));
 
         string fiveFootDisabledReason = context.Gm != null ? context.Gm.GetFiveFootStepDisabledReason(pc) : "Unavailable";
         bool canFiveFootStep = string.IsNullOrEmpty(fiveFootDisabledReason);
@@ -1617,6 +1628,7 @@ public class ActionButtonPanel : MonoBehaviour
         if (MoveButton != null) MoveButton.gameObject.SetActive(false);
         if (WithdrawButton != null) WithdrawButton.gameObject.SetActive(false);
         if (RunButton != null) RunButton.gameObject.SetActive(false);
+        if (TumbleButton != null) TumbleButton.gameObject.SetActive(false);
         if (FiveFootStepButton != null) FiveFootStepButton.gameObject.SetActive(false);
         if (DropProneButton != null) DropProneButton.gameObject.SetActive(false);
         if (StandUpButton != null) StandUpButton.gameObject.SetActive(false);
@@ -1670,6 +1682,7 @@ public class ActionButtonPanel : MonoBehaviour
         if (MoveButton != null) MoveButton.gameObject.SetActive(false);
         if (WithdrawButton != null) WithdrawButton.gameObject.SetActive(false);
         if (RunButton != null) RunButton.gameObject.SetActive(false);
+        if (TumbleButton != null) TumbleButton.gameObject.SetActive(false);
         if (FiveFootStepButton != null) FiveFootStepButton.gameObject.SetActive(false);
         if (DropProneButton != null) DropProneButton.gameObject.SetActive(false);
         if (StandUpButton != null) StandUpButton.gameObject.SetActive(false);

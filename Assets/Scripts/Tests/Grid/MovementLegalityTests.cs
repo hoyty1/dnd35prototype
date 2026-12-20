@@ -79,6 +79,7 @@ public static class MovementLegalityTests
             TestChargePassesOnlyHelplessCreatures();
             TestMovementTerrainExemptions();
             TestMoveRequestBuilders();
+            TestTumbleRules();
             TestExecuteMoveActionSpends();
             TestMoveSiteClassification();
         }
@@ -607,6 +608,106 @@ public static class MovementLegalityTests
         MoveRequest logged = MoveRequest.ForAI(null, Vector2Int.zero, 0.08f, MoveSpend.MoveAction).LoggingOnStart("X moves to touch Y.");
         Assert(logged.StartLogLine == "X moves to touch Y." && logged.Quirks == MoveQuirk.AiSegmentLoop,
             "LoggingOnStart sets only the line shown once the move starts");
+    }
+
+    /// <summary>
+    /// Tumble (combat basics step 14, CMB-027; PHB p.84; TumbleRules, AiTumbleChoice): trained only and not when armor or
+    /// load slows the creature; only an ordinary move tumbles; half speed halves the budget (rounded down); DC 15 past and
+    /// 25 through, +2 for each enemy after the first, plus the surface; accelerated -10; the chance of a skill check
+    /// (no natural 1 or 20); the requests (ForUi none, ForAI the AI's choice, WithTumble); the AI tumbles only when every
+    /// check is at least even, at half speed when the route fits, and never against no provoker; the per-move record is
+    /// cleared on slot reuse (CRE-046).
+    /// </summary>
+    private static void TestTumbleRules()
+    {
+        var untrained = Create("ML_TumbleUntrained");
+        Assert(!TumbleRules.CanTumble(untrained) && TumbleRules.Refusal(untrained).Contains("trained"),
+            $"Tumble is trained only (PHB p.84) ({TumbleRules.Refusal(untrained)})");
+
+        var acrobat = Create("ML_Tumbler");
+        acrobat.Stats.Skills["Tumble"] = new Skill("Tumble", AbilityType.DEX, true, trainedOnly: true) { Ranks = 4 };
+        Assert(TumbleRules.CanTumble(acrobat) && TumbleRules.Ranks(acrobat.Stats) == 4, $"4 ranks: may tumble ({TumbleRules.Refusal(acrobat)})");
+        Assert(TumbleRules.MoveRefusal(acrobat, MoveKind.Move) == null
+               && TumbleRules.MoveRefusal(acrobat, MoveKind.Withdraw) != null && TumbleRules.MoveRefusal(acrobat, MoveKind.Run) != null
+               && TumbleRules.MoveRefusal(acrobat, MoveKind.Charge) != null,
+            "Tumbling is part of a move action (PHB p.84): an ordinary move tumbles, a withdraw, run or charge does not (delegated RAW reading 2026-12-20)");
+
+        Assert(TumbleRules.BudgetSquares(6, TumbleMode.HalfSpeed) == 3 && TumbleRules.BudgetSquares(4, TumbleMode.HalfSpeed) == 2
+               && TumbleRules.BudgetSquares(5, TumbleMode.HalfSpeed) == 2 && TumbleRules.BudgetSquares(6, TumbleMode.Accelerated) == 6
+               && TumbleRules.BudgetSquares(6, TumbleMode.None) == 6,
+            "PHB p.84: half speed halves the move (30 ft. -> 15 ft., 25 ft. -> 10 ft. in whole squares); accelerated keeps it");
+        Assert(TumbleRules.CheckDC(false, 0, 0) == 15 && TumbleRules.CheckDC(false, 1, 0) == 17 && TumbleRules.CheckDC(false, 2, 0) == 19
+               && TumbleRules.CheckDC(true, 0, 0) == 25 && TumbleRules.CheckDC(true, 1, 0) == 27 && TumbleRules.CheckDC(false, 0, 5) == 20
+               && TumbleRules.CheckDC(true, 0, 2) == 27,
+            "PHB p.84: DC 15 past, 25 through, +2 for each enemy after the first, + the surface (+2 or +5)");
+        int mod = TumbleRules.CheckModifier(acrobat.Stats, TumbleMode.HalfSpeed);
+        Assert(TumbleRules.CheckModifier(acrobat.Stats, TumbleMode.Accelerated) == mod - 10 && mod == acrobat.Stats.GetSkillBonus("Tumble"),
+            $"PHB p.84: the skill's modifier (armor check penalty included), -10 accelerated ({mod})");
+        Assert(Mathf.Approximately(TumbleRules.SuccessChance(5, 15), 0.55f) && Mathf.Approximately(TumbleRules.SuccessChance(0, 25), 0f)
+               && Mathf.Approximately(TumbleRules.SuccessChance(20, 15), 1f) && Mathf.Approximately(TumbleRules.SuccessChance(4, 15), 0.5f),
+            "A skill check has no automatic success or failure (PHB p.64): d20 + 5 vs 15 is 55%, + 4 is 50%");
+
+        var path = new List<Vector2Int> { new Vector2Int(41, 40), new Vector2Int(42, 40) };
+        MoveRequest ui = MoveRequest.ForUi(null, path, null, false, 0.08f);
+        MoveRequest ai = MoveRequest.ForAI(null, new Vector2Int(5, 5), 0.08f, MoveSpend.MoveAction);
+        Assert(ui.Tumble == TumbleMode.None && ai.Tumble == TumbleMode.AiDecides && !ai.TumblesExplicitly
+               && ui.WithTumble(TumbleMode.Accelerated).Tumble == TumbleMode.Accelerated && ui.TumblesExplicitly,
+            "ForUi tumbles only by the PC's toggle (WithTumble); ForAI leaves the choice to the AI (D3)");
+
+        // An armed enemy (an unarmed fighter without Improved Unarmed Strike threatens nothing, PHB p.139).
+        var threat = Tests.Utilities.TestHelpers.CreateCharacter(name: "ML_TumbleThreat", characterClass: "Fighter", level: 3, str: 14, dex: 14, bab: 3);
+        _created.Add(threat);
+        InventoryComponent threatInv = threat.GetComponent<InventoryComponent>();
+        if (threatInv != null && threatInv.CharacterInventory != null)
+        {
+            threatInv.CharacterInventory.DirectEquip(ItemDatabase.CloneItem(DND35e.Identifiers.ItemID.WeaponShortsword), EquipSlot.RightHand);
+            threatInv.CharacterInventory.RecalculateStats();
+        }
+        threat.SetTeam(CharacterTeam.Enemy);
+        threat.StartNewTurn();
+        var provoked = new List<AoOThreatInfo> { new AoOThreatInfo(threat, acrobat.GridPosition, 0) };
+        Assert(AiTumbleChoice.Choose(acrobat, path, null, new List<AoOThreatInfo>(), 6, 2) == TumbleMode.None,
+            "D3: no provoker on the route, no tumble");
+        Assert(AiTumbleChoice.Choose(untrained, path, null, provoked, 6, 2) == TumbleMode.None, "D3: an untrained creature never tumbles");
+        bool canAoO = ThreatSystem.CanMakeAoOAgainstAt(threat, acrobat, acrobat.GridPosition, 0);
+        if (canAoO)
+        {
+            acrobat.Stats.Skills["Tumble"].Ranks = 40;
+            Assert(AiTumbleChoice.Choose(acrobat, path, null, provoked, 6, 2) == TumbleMode.HalfSpeed,
+                "D3: a sure check and a route within half its speed: it tumbles at half speed");
+            Assert(AiTumbleChoice.Choose(acrobat, path, null, provoked, 6, 5) == TumbleMode.Accelerated,
+                "D3: a sure check at -10 and a route beyond half its speed: it tumbles at full speed");
+            acrobat.Stats.Skills["Tumble"].Ranks = 1;
+            int low = TumbleRules.CheckModifier(acrobat.Stats, TumbleMode.HalfSpeed);
+            TumbleMode lowChoice = AiTumbleChoice.Choose(acrobat, path, null, provoked, 6, 2);
+            Assert(low >= 4 ? lowChoice == TumbleMode.HalfSpeed : lowChoice == TumbleMode.None,
+                $"D3: below an even chance (d20 + {low} vs DC 15) it does not tumble ({lowChoice})");
+        }
+        else
+            Assert(false, "Fixture: the off-map enemy fighter could make an attack of opportunity (ThreatSystem.CanMakeAoOAgainstAt)");
+
+        // The +2 per additional enemy counts each enemy once, in the order first checked (PHB p.84; step 14 review): an enemy
+        // passed (DC 15) and then tumbled through is still the first enemy (DC 25), a new one after it the second (DC 27).
+        var record = new TumbleMove(TumbleMode.HalfSpeed);
+        Assert(record.EnemiesBefore(threat) == 0, "No enemy counted yet: the first is DC 15 past");
+        record.Count(threat);
+        record.Count(threat);
+        Assert(record.Counted.Count == 1 && TumbleRules.CheckDC(true, record.EnemiesBefore(threat), 0) == 25
+               && TumbleRules.CheckDC(true, record.EnemiesBefore(untrained), 0) == 27 && TumbleRules.CheckDC(false, record.EnemiesBefore(untrained), 0) == 17,
+            "PHB p.84: past A then through A is DC 25 (A is not its own additional enemy); a new enemy B after it is DC 27 through, 17 past");
+
+        // A creature that fills its space cannot be tumbled past (PHB p.148, the gelatinous cube).
+        NPCDefinition cube = NPCDatabase.Get("gelatinous_cube");
+        Assert(cube != null && cube.CreatureTags != null && cube.CreatureTags.Contains(CharacterStats.FillsSpaceTag),
+            "PHB p.148: the gelatinous cube fills its squares (FillsSpace tag)");
+        Assert(!TumbleRules.CannotBeTumbledThrough(threat), "An ordinary enemy may be tumbled through");
+        threat.Stats.CreatureTags.Add(CharacterStats.FillsSpaceTag);
+        Assert(TumbleRules.CannotBeTumbledThrough(threat), "PHB p.148: a creature that fills its space cannot be tumbled past");
+        threat.Stats.CreatureTags.Remove(CharacterStats.FillsSpaceTag);
+
+        acrobat.ActiveTumble = new TumbleMove(TumbleMode.HalfSpeed);
+        acrobat.ResetForNewCreature();
+        Assert(acrobat.ActiveTumble == null, "ResetForNewCreature clears the tumbling move (CRE-046)");
     }
 
     /// <summary>A probe step hook (batch 13 step 10): for its one mover it records whether the move action was already

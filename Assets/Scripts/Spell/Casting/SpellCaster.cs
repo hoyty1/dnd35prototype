@@ -195,7 +195,7 @@ public static class SpellCaster
             result.FightingDefensivelyAttackPenalty = fightingDefensivelyPenalty;
             result.ShootingIntoMeleePenalty = shootingIntoMeleePenalty;
             result.PreciseShotNegated = preciseShotNegated;
-            result.TargetFightingDefensivelyACBonus = (targetController != null && targetController.IsFightingDefensively) ? CombatCalculationService.FightingDefensivelyACBonus : 0;
+            result.TargetFightingDefensivelyACBonus = TotalDefenseRules.FightingDefensivelyACBonusOf(targetController); // +3 with 5 Tumble ranks (CMB-204)
             result.RangeIncrementNumber = animateRopeIncrement;
             result.RangeIncrementPenalty = animateRopeRangePenalty;
 

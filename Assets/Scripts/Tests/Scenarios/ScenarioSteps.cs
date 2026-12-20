@@ -16,7 +16,7 @@ namespace Tests.Scenarios
         AnswerAoO, Pass, EndTurn, Assert, Wait, NaturalAttack, AnswerImprovedGrab, AnswerCleave, Flurry, Smite, LayOnHands,
         WildShape, RevertWildShape, BardicMusic, BardicConcentrate, BardicSuggestion, BardicStop,
         UseItem, CastHeld, DeliverHeld, MaintainConcentration, Convert, DualWield, Overrun, TotalDefense, Action,
-        AidAnother, WakeAlly, AttackWall, TurnUndead, Rage, FightDefensively, MonsterAbility, GazeStance, FirstAid, Run
+        AidAnother, WakeAlly, AttackWall, TurnUndead, Rage, FightDefensively, MonsterAbility, GazeStance, FirstAid, Run, Tumble
     }
 
     /// <summary>An answer to the PC's AoO confirmation (the panel's three buttons).</summary>
@@ -91,6 +91,8 @@ namespace Tests.Scenarios
 
         /// <summary>The height in feet a <see cref="Fly"/> step's move ends at (null for every other step).</summary>
         public int? ElevationFeet { get; private set; }
+        /// <summary>A Tumble step's mode (half speed or accelerated; combat basics step 14).</summary>
+        public TumbleMode TumbleMode { get; private set; }
 
         private Step(StepKind kind) { Kind = kind; }
 
@@ -111,6 +113,16 @@ namespace Tests.Scenarios
         /// following AnswerAoO step.
         /// </summary>
         public static Step Run(int x, int y) => new Step(StepKind.Run) { Cell = new Vector2Int(x, y) };
+        /// <summary>
+        /// A move with Tumble to (<paramref name="x"/>, <paramref name="y"/>) (combat basics step 14, CMB-027; PHB p.84): at
+        /// half speed, or at full speed with -10 when <paramref name="accelerated"/>; <paramref name="feet"/> names the height
+        /// a flier's move ends at. Scripted: the catalog's move with MoveRequest.WithTumble, through the move executor (a
+        /// route through an enemy's space when no other reaches, MovementService.FindTumblePath). Ui: the Tumble button
+        /// (half speed), the T key's cycle (GameManager.CycleUiTumbleMode) to full speed when accelerated, the height
+        /// control for a flier, then the square.
+        /// </summary>
+        public static Step Tumble(int x, int y, bool accelerated = false, int? feet = null)
+            => new Step(StepKind.Tumble) { Cell = new Vector2Int(x, y), TumbleMode = accelerated ? TumbleMode.Accelerated : TumbleMode.HalfSpeed, ElevationFeet = feet };
         public static Step FiveFootStep(int x, int y) => new Step(StepKind.FiveFootStep) { Cell = new Vector2Int(x, y) };
         public static Step StandUp() => new Step(StepKind.StandUp);
         /// <summary>Crawl 5 ft while prone. Scripted: the catalog's crawl entry through RunAIAction. Ui: the Crawl button, then the square (batch 13 step 12).</summary>
@@ -503,8 +515,11 @@ namespace Tests.Scenarios
                 case StepKind.Move:
                 case StepKind.Withdraw:
                 case StepKind.Run:
+                case StepKind.Tumble:
                 case StepKind.FiveFootStep:
                 case StepKind.Crawl:
+                    if (Kind == StepKind.Tumble)
+                        return "Tumble(" + Cell.x + "," + Cell.y + (ElevationFeet.HasValue ? "," + ElevationFeet.Value + "ft" : "") + (TumbleMode == TumbleMode.Accelerated ? ",accelerated" : "") + ")";
                     if (ElevationFeet.HasValue)
                         return "Fly(" + Cell.x + "," + Cell.y + "," + ElevationFeet.Value + "ft)";
                     return Kind + "(" + Cell.x + "," + Cell.y + ")";
@@ -600,7 +615,7 @@ namespace Tests.Scenarios
                 return Describe() + ": no opponent";
             if (needsTarget && (string.IsNullOrEmpty(Target) || def.Find(Target) == null))
                 return Describe() + ": target '" + Target + "' is not an actor";
-            bool hasCell = Kind == StepKind.Move || Kind == StepKind.Withdraw || Kind == StepKind.Run || Kind == StepKind.FiveFootStep || Kind == StepKind.Crawl || HasCell;
+            bool hasCell = Kind == StepKind.Move || Kind == StepKind.Withdraw || Kind == StepKind.Run || Kind == StepKind.Tumble || Kind == StepKind.FiveFootStep || Kind == StepKind.Crawl || HasCell;
             if (hasCell && (Cell.x < 0 || Cell.y < 0 || Cell.x >= ScenarioLimits.GridWidth || Cell.y >= ScenarioLimits.GridHeight))
                 return Describe() + ": square off the grid";
             if (Kind == StepKind.GrappleAction && Array.IndexOf(GrappleKinds, GrappleKind) < 0)
@@ -843,7 +858,7 @@ namespace Tests.Scenarios
 
                 // A grappling creature's turn belongs to the grapple rules (AIService.RunGrappleTurnForAI), which the
                 // AI executors below bypass: refuse movement and ordinary attacks instead of breaking those rules.
-                if (a.IsGrappling() && (s.Kind == StepKind.Move || s.Kind == StepKind.Withdraw || s.Kind == StepKind.Run || s.Kind == StepKind.FiveFootStep
+                if (a.IsGrappling() && (s.Kind == StepKind.Move || s.Kind == StepKind.Withdraw || s.Kind == StepKind.Run || s.Kind == StepKind.Tumble || s.Kind == StepKind.FiveFootStep
                     || s.Kind == StepKind.Attack || s.Kind == StepKind.AttackAgain || s.Kind == StepKind.FullAttack || s.Kind == StepKind.Flurry
                     || s.Kind == StepKind.Smite || s.Kind == StepKind.Charge || s.Kind == StepKind.Overrun
                     || (s.Kind == StepKind.Action && BypassesGrappleRules(s.ActionId))))
@@ -878,9 +893,22 @@ namespace Tests.Scenarios
                         // A Fly step names the height the move ends at (batch 16 step 7, DC9).
                         yield return gm.MoveCharacterAlongComputedPathForAI(
                             MoveRequest.ForAI(a, s.Cell, gm.GetPlayerMoveSecondsPerStepForAI(), MoveSpend.MoveAction, moveAttempt).ConvertingStandard()
-                                .AtElevation(s.ElevationFeet));
+                                .AtElevation(s.ElevationFeet).WithTumble(TumbleMode.None)); // a scripted Move never tumbles; Step.Tumble does
                         if (moveAttempt.Refused) { ok = false; note = moveAttempt.NoPath ? "no path" : moveAttempt.Reason; break; }
                         if (!moveAttempt.Started) { ok = false; note = "no path"; break; }
+                        break;
+                    }
+
+                    case StepKind.Tumble:
+                    {
+                        // The catalog's move with Tumble (combat basics step 14, PHB p.84): the executor refuses it for a
+                        // creature that may not tumble, halves the budget at half speed and makes the checks while it walks.
+                        var tumbleAttempt = new MoveAttempt();
+                        yield return gm.MoveCharacterAlongComputedPathForAI(
+                            MoveRequest.ForAI(a, s.Cell, gm.GetPlayerMoveSecondsPerStepForAI(), MoveSpend.MoveAction, tumbleAttempt).ConvertingStandard()
+                                .AtElevation(s.ElevationFeet).WithTumble(s.TumbleMode));
+                        if (tumbleAttempt.Refused) { ok = false; note = tumbleAttempt.NoPath ? "no path" : tumbleAttempt.Reason; break; }
+                        if (!tumbleAttempt.Started) { ok = false; note = "no path"; break; }
                         break;
                     }
 
@@ -1673,6 +1701,22 @@ namespace Tests.Scenarios
                     break;
                 case StepKind.Run:
                     gm.OnRunButtonPressed();
+                    ClickIf(gm, GameManager.PlayerSubPhase.Moving, s.Cell);
+                    break;
+                case StepKind.Tumble:
+                    // The Tumble button opens the move mode at half speed; the T key's cycle reaches full speed at -10 (D5).
+                    gm.OnTumbleButtonPressed();
+                    if (s.TumbleMode == TumbleMode.Accelerated && gm.CurrentSubPhase == GameManager.PlayerSubPhase.Moving)
+                        gm.CycleUiTumbleMode();
+                    if (s.ElevationFeet.HasValue && gm.CurrentSubPhase == GameManager.PlayerSubPhase.Moving)
+                    {
+                        for (int press = 0; press < 64 && gm.UiMoveElevationFeet(_actor) != s.ElevationFeet.Value; press++)
+                        {
+                            int dir = s.ElevationFeet.Value > gm.UiMoveElevationFeet(_actor) ? VerticalGeometry.FeetPerSquare : -VerticalGeometry.FeetPerSquare;
+                            if (!gm.AdjustUiMoveElevation(dir))
+                                break;
+                        }
+                    }
                     ClickIf(gm, GameManager.PlayerSubPhase.Moving, s.Cell);
                     break;
                 case StepKind.FiveFootStep:

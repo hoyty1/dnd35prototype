@@ -314,6 +314,23 @@ namespace Tests.Scenarios
             yield return S("cb-flier-runs-ui", () => FlierRuns(ui: true));
             yield return S("cb-run-refused-in-fog", () => RunRefusedInFog(ui: false));
             yield return S("cb-run-refused-in-fog-ui", () => RunRefusedInFog(ui: true));
+            yield return S("cb-tumble-past-two-threats", () => TumblePastTwoThreats(ui: false));
+            yield return S("cb-tumble-past-two-threats-ui", () => TumblePastTwoThreats(ui: true));
+            yield return S("cb-tumble-fail-provokes", () => TumbleFailProvokes(ui: false));
+            yield return S("cb-tumble-fail-provokes-ui", () => TumbleFailProvokes(ui: true));
+            yield return S("cb-tumble-through-enemy", () => TumbleThroughEnemy(ui: false));
+            yield return S("cb-tumble-through-enemy-ui", () => TumbleThroughEnemy(ui: true));
+            yield return S("cb-rogue-tumbles-ai", RogueTumblesAi);
+            yield return S("cb-rogue-tumbles-ui", RogueTumblesUi);
+            yield return S("cb-tumble-softens-fall", () => TumbleSoftensFall(ui: false));
+            yield return S("cb-tumble-softens-fall-ui", () => TumbleSoftensFall(ui: true));
+            yield return S("cb-flier-tumbles-no-surface", () => FlierTumblesNoSurface(ui: false));
+            yield return S("cb-flier-tumbles-no-surface-ui", () => FlierTumblesNoSurface(ui: true));
+            yield return S("cb-tumble-reach-then-through", () => TumbleReachThenThrough(ui: false));
+            yield return S("cb-tumble-reach-then-through-ui", () => TumbleReachThenThrough(ui: true));
+            yield return S("cb-tumble-through-two-second-fails", () => TumbleThroughTwoSecondFails(ui: false));
+            yield return S("cb-tumble-through-two-second-fails-ui", () => TumbleThroughTwoSecondFails(ui: true));
+            yield return S("cb-tumble-cube-blocks", TumbleCubeBlocks);
         }
 
         private static ScenarioDef S(string name, Func<ScenarioDef> build) => ScenarioCatalog.Safe("CombatBasicsScenarios rules/" + name, build);
@@ -4450,6 +4467,587 @@ namespace Tests.Scenarios
                 })
                 .Expect("The run clear of the fog is done", Expect.StepStatus("hero", 1, "Run(1,19)", 0, "done"))
                 .Expect("It ends at (1,19), Running", Expect.All(FactIs("pos", "1,19"), FactIs("running", true)))
+                .Build();
+        }
+
+        // -- Step 14: Tumble (CMB-027, CMB-204, CMB-306; PHB p.84; D3, D5, R11) --
+
+        /// <summary>Gives <paramref name="c"/> <paramref name="ranks"/> ranks in Tumble (a trained-only Dexterity skill).</summary>
+        private static void GiveTumble(CharacterController c, int ranks)
+        {
+            if (c.Stats.Skills.TryGetValue("Tumble", out Skill tumble) && tumble != null)
+                tumble.Ranks = ranks;
+            else
+                c.Stats.Skills["Tumble"] = new Skill("Tumble", AbilityType.DEX, true, trainedOnly: true) { Ranks = ranks };
+        }
+
+        /// <summary>A rogue 3 with no armor and 6 ranks in Tumble (DEX 16: Tumble +9), sturdy.</summary>
+        private static void TumblingRogue(CharacterController c)
+        {
+            Ready(c);
+            RulesScenarios.StripArmor(c);
+            GiveTumble(c, 6);
+        }
+
+        /// <summary>The combat-log lines whose text matches <paramref name="regex"/>, in order.</summary>
+        private static List<string> LogTexts(TraceView v, string regex)
+            => v.Log(regex).Select(e => e.Str("text") ?? "").ToList();
+
+        /// <summary>
+        /// rules/cb-tumble-past-two-threats(-ui) (CMB-027; PHB p.84): a rogue 3 with Tumble +9 at (5,10), an orc at (6,11)
+        /// and another at (8,9), both acting first and passing (a flat-footed creature makes no attack of opportunity,
+        /// PHB p.137). It tumbles at half speed (6 squares halved: 3) to (8,10): leaving (5,10) provokes from the
+        /// first orc and leaving (7,10) from the second, so it makes one check for each in the order passed, DC 15 and then
+        /// DC 17 (+2 for the second enemy). Its d20s are forced to 20: both succeed and neither orc makes an attack of
+        /// opportunity. Scripted: Step.Tumble (the catalog's move with MoveRequest.WithTumble). Ui: the Tumble button and a
+        /// click (no attack-of-opportunity prompt for a tumble).
+        /// </summary>
+        private static ScenarioDef TumblePastTwoThreats(bool ui)
+        {
+            string id = ui ? "rules/cb-tumble-past-two-threats-ui" : "rules/cb-tumble-past-two-threats";
+            ScenarioBuilder b = Scenario.Define(id, (ui ? "A Ui rogue" : "A Scripted rogue") + " tumbles at half speed past two orcs: DC 15, then DC 17, no attack of opportunity (PHB p.84; CMB-027)")
+                .Tags("rules", "movement", "aoo", "combat-basics")
+                .Covers("CMB-027", "PHB p.84", "D5", "PC_NPC_PARITY")
+                .MaxRounds(1)
+                .Pc("rogue", ActorSource.Stats(() => Rogue(ui ? "Hero" : "Rogue", 3)), 5, 10, ui ? Control.Ui : Control.Scripted)
+                .Npc("orc1", "orc_warrior", 6, 11, Control.Scripted)
+                .Npc("orc2", "orc_warrior", 8, 9, Control.Scripted)
+                .Tweak("rogue", TumblingRogue)
+                .Tweak("orc1", Sturdy)
+                .Tweak("orc2", Sturdy)
+                .Force(20, 20, "Tumble past", -1)
+                .Initiative("orc1", "orc2", "rogue")
+                .Turn("orc1", 1, Step.Pass())
+                .Turn("orc2", 1, Step.Pass())
+                .Turn("rogue", 1,
+                    Step.Assert("the rogue may tumble; half speed is 3 squares", ctx =>
+                    {
+                        CharacterController r = ctx.Get("rogue");
+                        Fact(ctx, "half", TumbleRules.BudgetSquares(ctx.Gm.GetCurrentMoveRangeSquares(r), TumbleMode.HalfSpeed));
+                        Fact(ctx, "mod", TumbleRules.CheckModifier(r.Stats, TumbleMode.HalfSpeed));
+                        return TumbleRules.CanTumble(r);
+                    }),
+                    Step.Tumble(8, 10),
+                    Step.Assert("after the tumble", ctx =>
+                    {
+                        CharacterController r = ctx.Get("rogue");
+                        Fact(ctx, "pos", Cell(r.GridPosition));
+                        Fact(ctx, "moveUsed", r.Actions.MoveActionUsed);
+                        Fact(ctx, "tumbleCleared", r.ActiveTumble == null);
+                        return true;
+                    }));
+            if (ui)
+                b = b.Expect("The rogue's turn is a Ui turn", Expect.Controller("rogue", "ui"));
+            return b
+                .Expect("The fixture holds: the rogue may tumble (trained, no armor)", Expect.AssertsPass())
+                .Expect("Half speed is 3 squares; Tumble +9", Expect.All(FactIs("half", 3), FactIs("mod", 9)))
+                .Expect("The tumble is done", Expect.StepStatus("rogue", 1, "Tumble(8,10)", 0, "done"))
+                .Expect("It ends at (8,10) with its move action spent and the tumble record cleared", Expect.All(FactIs("pos", "8,10"), FactIs("moveUsed", true), FactIs("tumbleCleared", true)))
+                .Expect("One check past each orc, in the order passed: DC 15, then DC 17, both successes", v =>
+                {
+                    List<string> lines = LogTexts(v, "tumbles past");
+                    bool ok = lines.Count == 2 && lines[0].Contains("vs DC 15") && lines[1].Contains("vs DC 17") && lines.All(l => l.Contains("success"));
+                    return ok ? ExpectResult.Pass(string.Join(" | ", lines)) : ExpectResult.Fail(lines.Count + ": " + string.Join(" | ", lines));
+                })
+                .Expect("The tumble is announced at half speed", v => LogTexts(v, "tumbles at half speed").Count == 1 ? ExpectResult.Pass("announced") : ExpectResult.Fail("no half-speed line"))
+                .Expect("No attack of opportunity", Expect.None("aoo", null))
+                .Build();
+        }
+
+        /// <summary>
+        /// rules/cb-tumble-fail-provokes(-ui) (CMB-027; PHB p.84): the layout of -past-two-threats; the first check's d20 is
+        /// forced to 1 (Tumble 10 vs DC 15, a failure) and the second's to 20 (29 vs DC 17). The first orc makes its attack of
+        /// opportunity (a failure provokes normally), the second does not, and the sturdy rogue goes on to (8,10).
+        /// </summary>
+        private static ScenarioDef TumbleFailProvokes(bool ui)
+        {
+            string id = ui ? "rules/cb-tumble-fail-provokes-ui" : "rules/cb-tumble-fail-provokes";
+            ScenarioBuilder b = Scenario.Define(id, (ui ? "A Ui rogue" : "A Scripted rogue") + "'s failed Tumble check provokes from that orc only (PHB p.84; CMB-027)")
+                .Tags("rules", "movement", "aoo", "combat-basics")
+                .Covers("CMB-027", "PHB p.84", "PC_NPC_PARITY")
+                .MaxRounds(1)
+                .Pc("rogue", ActorSource.Stats(() => Rogue(ui ? "Hero" : "Rogue", 3)), 5, 10, ui ? Control.Ui : Control.Scripted)
+                .Npc("orc1", "orc_warrior", 6, 11, Control.Scripted)
+                .Npc("orc2", "orc_warrior", 8, 9, Control.Scripted)
+                .Tweak("rogue", TumblingRogue)
+                .Tweak("orc1", Sturdy)
+                .Tweak("orc2", Sturdy)
+                .Force(20, 1, "Tumble past", 1)
+                .Force(20, 20, "Tumble past", 1)
+                .Initiative("orc1", "orc2", "rogue")
+                .Turn("orc1", 1, Step.Pass())
+                .Turn("orc2", 1, Step.Pass())
+                .Turn("rogue", 1,
+                    Step.Tumble(8, 10),
+                    Step.Assert("after the tumble", ctx =>
+                    {
+                        Fact(ctx, "pos", Cell(ctx.Get("rogue").GridPosition));
+                        return true;
+                    }));
+            if (ui)
+                b = b.Expect("The rogue's turn is a Ui turn", Expect.Controller("rogue", "ui"));
+            return b
+                .Expect("The tumble is done", Expect.StepStatus("rogue", 1, "Tumble(8,10)", 0, "done"))
+                .Expect("The first check fails (10 vs DC 15), the second succeeds (29 vs DC 17)", v =>
+                {
+                    List<string> lines = LogTexts(v, "tumbles past");
+                    bool ok = lines.Count == 2 && lines[0].Contains("Tumble 10 vs DC 15") && lines[0].Contains("failure")
+                        && lines[1].Contains("Tumble 29 vs DC 17") && lines[1].Contains("success");
+                    return ok ? ExpectResult.Pass(string.Join(" | ", lines)) : ExpectResult.Fail(lines.Count + ": " + string.Join(" | ", lines));
+                })
+                .Expect("The first orc makes its attack of opportunity", Expect.Count("aoo", e => e.Str("by") == "orc1" && e.Str("target") == "rogue", 1, 1))
+                .Expect("The second orc does not", Expect.None("aoo", e => e.Str("by") == "orc2"))
+                .Expect("The sturdy rogue ends at (8,10)", FactIs("pos", "8,10"))
+                .Build();
+        }
+
+        /// <summary>
+        /// rules/cb-tumble-through-enemy(-ui) (CMB-027; PHB p.84, R11): two rogues 3 with DEX 18 (Tumble +10), each facing a
+        /// wall of three orcs one square east (each acts first and passes, so none is flat-footed) (x 6, rows 9-11 and 3-5). "rogue" at (5,10) tumbles at half speed to (7,10):
+        /// no route round the wall fits 3 squares, so it goes through the middle orc's square (MovementService.FindTumblePath).
+        /// Its check through that orc is DC 25 (forced 20: 30, a success), then its checks past the other two orcs, which the
+        /// first square provokes from, DC 17 and DC 19 (15, +2 for each enemy already counted; successes): no attack of opportunity, and it ends at (7,10).
+        /// "acrobat" (Scripted) at (5,4) tumbles to (7,4) the same way; its check through the middle orc is forced to 1 (11 vs
+        /// DC 25, a failure): it stops before the square, at (5,4), and only that orc makes an attack of opportunity.
+        /// </summary>
+        private static ScenarioDef TumbleThroughEnemy(bool ui)
+        {
+            string id = ui ? "rules/cb-tumble-through-enemy-ui" : "rules/cb-tumble-through-enemy";
+            Action<CharacterController> agile = c => { TumblingRogue(c); c.Stats.DEX = 18; };
+            ScenarioBuilder b = Scenario.Define(id, (ui ? "A Ui rogue" : "A Scripted rogue") + " tumbles through an orc's square (DC 25, +2 per enemy); a failure stops short and provokes from that orc (PHB p.84; CMB-027)")
+                .Tags("rules", "movement", "aoo", "combat-basics")
+                .Covers("CMB-027", "PHB p.84", "R11", "PC_NPC_PARITY")
+                .MaxRounds(1)
+                .Pc("rogue", ActorSource.Stats(() => Rogue(ui ? "Hero" : "Rogue", 3)), 5, 10, ui ? Control.Ui : Control.Scripted)
+                .Pc("acrobat", ActorSource.Stats(() => Rogue("Acrobat", 3)), 5, 4, Control.Scripted)
+                .Npc("orcN", "orc_warrior", 6, 9, Control.Scripted)
+                .Npc("orcM", "orc_warrior", 6, 10, Control.Scripted)
+                .Npc("orcS", "orc_warrior", 6, 11, Control.Scripted)
+                .Npc("orc3", "orc_warrior", 6, 3, Control.Scripted)
+                .Npc("orc4", "orc_warrior", 6, 4, Control.Scripted)
+                .Npc("orc5", "orc_warrior", 6, 5, Control.Scripted)
+                .Tweak("rogue", agile)
+                .Tweak("acrobat", agile)
+                .Tweak("orcN", Sturdy).Tweak("orcM", Sturdy).Tweak("orcS", Sturdy)
+                .Tweak("orc3", Sturdy).Tweak("orc4", Sturdy).Tweak("orc5", Sturdy)
+                .Force(20, 20, "Tumble through", 1)
+                .Force(20, 1, "Tumble through", 1)
+                .Force(20, 20, "Tumble past", -1)
+                .Initiative("orcN", "orcM", "orcS", "orc3", "orc4", "orc5", "rogue", "acrobat")
+                .Turn("orcN", 1, Step.Pass()).Turn("orcM", 1, Step.Pass()).Turn("orcS", 1, Step.Pass())
+                .Turn("orc3", 1, Step.Pass()).Turn("orc4", 1, Step.Pass()).Turn("orc5", 1, Step.Pass())
+                .Turn("rogue", 1,
+                    Step.Tumble(7, 10),
+                    Step.Assert("after the rogue's tumble", ctx =>
+                    {
+                        Fact(ctx, "rogue.pos", Cell(ctx.Get("rogue").GridPosition));
+                        return true;
+                    }))
+                .Turn("acrobat", 1,
+                    Step.Tumble(7, 4),
+                    Step.Assert("after the acrobat's tumble", ctx =>
+                    {
+                        CharacterController a = ctx.Get("acrobat");
+                        Fact(ctx, "acrobat.pos", Cell(a.GridPosition));
+                        Fact(ctx, "acrobat.moveUsed", a.Actions.MoveActionUsed);
+                        return true;
+                    }));
+            if (ui)
+                b = b.Expect("The rogue's turn is a Ui turn", Expect.Controller("rogue", "ui"));
+            return b
+                .Expect("The rogue's tumble is done and ends past the orc, at (7,10)", Expect.All(Expect.StepStatus("rogue", 1, "Tumble(7,10)", 0, "done"), FactIs("rogue.pos", "7,10")))
+                .Expect("The rogue's check through the orc is DC 25, its checks past the other two DC 17 and DC 19 (15 + 2 per earlier enemy), all successes", v =>
+                {
+                    string name = ui ? "Hero" : "Rogue";
+                    List<string> lines = LogTexts(v, name + " tumbles (through|past)");
+                    bool ok = lines.Count == 3 && lines[0].Contains("through") && lines[0].Contains("vs DC 25")
+                        && lines[1].Contains("vs DC 17") && lines[2].Contains("vs DC 19") && lines.All(l => l.Contains("success"));
+                    return ok ? ExpectResult.Pass(string.Join(" | ", lines)) : ExpectResult.Fail(lines.Count + ": " + string.Join(" | ", lines));
+                })
+                .Expect("No attack of opportunity on the rogue", Expect.None("aoo", e => e.Str("target") == "rogue"))
+                .Expect("The acrobat's check through the orc fails (11 vs DC 25)", v =>
+                {
+                    List<string> lines = LogTexts(v, "Acrobat tumbles (through|past)");
+                    bool ok = lines.Count == 1 && lines[0].Contains("through") && lines[0].Contains("Tumble 11 vs DC 25") && lines[0].Contains("failure");
+                    return ok ? ExpectResult.Pass(lines[0]) : ExpectResult.Fail(lines.Count + ": " + string.Join(" | ", lines));
+                })
+                .Expect("It stops before the square, at (5,4), its move action spent", Expect.All(FactIs("acrobat.pos", "5,4"), FactIs("acrobat.moveUsed", true)))
+                .Expect("Only the orc whose square it tried to enter makes an attack of opportunity", Expect.All(
+                    Expect.Count("aoo", e => e.Str("by") == "orc4" && e.Str("target") == "acrobat", 1, 1),
+                    Expect.Count("aoo", e => e.Str("target") == "acrobat", 1, 1)))
+                .Build();
+        }
+
+        /// <summary>
+        /// rules/cb-rogue-tumbles-ai (CMB-027, D3; PHB p.84): an AI rogue 3 with Tumble +9 (the Berserk profile, which prices
+        /// a provoker rather than forbidding it) at (5,10), three squares from an ogre (MM p.199: Large, reach 10 ft.) whose
+        /// space starts at (8,10); the ogre acts first and passes, so it is not flat-footed. A Scripted ally fighter at (6,10)
+        /// stands on the straight line, so no charge is open. To attack, the rogue must step from (6,10), inside the ogre's
+        /// reach, to (7,10): one provoker, DC 15, 75% at +9, and the route (2 squares) fits half its speed, so it tumbles at
+        /// half speed (D3). The check is forced to 20 and the ogre makes no attack of opportunity. It ends beside the ogre.
+        /// </summary>
+        private static ScenarioDef RogueTumblesAi()
+        {
+            return Scenario.Define("rules/cb-rogue-tumbles-ai", "An AI rogue tumbles at half speed through an ogre's reach when each check is at least even (PHB p.84; D3, CMB-027)")
+                .Tags("rules", "movement", "aoo", "combat-basics", "ai")
+                .Covers("CMB-027", "PHB p.84", "D3", "PC_NPC_PARITY")
+                .MaxRounds(1)
+                .Npc("ogre", "ogre", 8, 10, Control.Scripted)
+                .Pc("rogue", ActorSource.Stats(() => Rogue("Rogue", 3)), 5, 10, Control.Ai)
+                .Pc("ally", ActorSource.Stats(() => RulesScenarios.Fighter("Ally", 2)), 6, 10, Control.Scripted)
+                .Tweak("rogue", TumblingRogue)
+                .Tweak("ally", Ready)
+                .Tweak("ogre", Sturdy)
+                .Profile("rogue", () => DND35.AI.AIProfile.CreateRuntime<DND35.AI.Profiles.BerserkAIProfile>())
+                .Force(20, 20, "Tumble past", -1)
+                .Initiative("ogre", "rogue", "ally")
+                .Turn("ogre", 1, Step.Pass())
+                .Turn("ally", 1, Step.Pass())
+                .Expect("The AI rogue tumbles at half speed", v => LogTexts(v, "Rogue tumbles at half speed").Count == 1 ? ExpectResult.Pass("half speed") : ExpectResult.Fail("no half-speed tumble"))
+                .Expect("Its check past the ogre is DC 15 and succeeds", v =>
+                {
+                    List<string> lines = LogTexts(v, "Rogue tumbles past");
+                    return lines.Count == 1 && lines[0].Contains("vs DC 15") && lines[0].Contains("success")
+                        ? ExpectResult.Pass(lines[0]) : ExpectResult.Fail(lines.Count + ": " + string.Join(" | ", lines));
+                })
+                .Expect("The ogre makes no attack of opportunity", Expect.None("aoo", e => e.Str("by") == "ogre"))
+                .Expect("The rogue ends beside the ogre", v =>
+                {
+                    Vector2Int? r = SnapPos(v.Final("rogue"));
+                    if (r == null) return ExpectResult.Inconclusive("no position");
+                    // The ogre's 2x2 space starts at (8,10): beside it is x 7 or 10, y 9 to 12, or y 9 or 12, x 7 to 10.
+                    bool beside = r.Value.x >= 7 && r.Value.x <= 10 && r.Value.y >= 9 && r.Value.y <= 12
+                        && !(r.Value.x >= 8 && r.Value.x <= 9 && r.Value.y >= 10 && r.Value.y <= 11);
+                    return beside ? ExpectResult.Pass("at " + r.Value) : ExpectResult.Fail("at " + r.Value);
+                })
+                .Build();
+        }
+
+        /// <summary>
+        /// rules/cb-rogue-tumbles-ui (the Ui twin of -rogue-tumbles-ai): the same layout with a Ui rogue, whose Tumble button
+        /// and click on (7,10) take it through its ally's square and inside the ogre's reach at half speed: one check, DC 15
+        /// (forced 20), and no attack of opportunity.
+        /// </summary>
+        private static ScenarioDef RogueTumblesUi()
+        {
+            return Scenario.Define("rules/cb-rogue-tumbles-ui", "A Ui rogue tumbles at half speed through an ogre's reach, through its ally's square (PHB p.84, p.148; D5, CMB-027)")
+                .Tags("rules", "movement", "aoo", "combat-basics")
+                .Covers("CMB-027", "PHB p.84", "D5", "PC_NPC_PARITY")
+                .MaxRounds(1)
+                .Npc("ogre", "ogre", 8, 10, Control.Scripted)
+                .Pc("rogue", ActorSource.Stats(() => Rogue("Hero", 3)), 5, 10, Control.Ui)
+                .Pc("ally", ActorSource.Stats(() => RulesScenarios.Fighter("Ally", 2)), 6, 10, Control.Scripted)
+                .Tweak("rogue", TumblingRogue)
+                .Tweak("ally", Ready)
+                .Tweak("ogre", Sturdy)
+                .Force(20, 20, "Tumble past", -1)
+                .Initiative("ogre", "rogue", "ally")
+                .Turn("ogre", 1, Step.Pass())
+                .Turn("rogue", 1,
+                    Step.Tumble(7, 10),
+                    Step.Assert("after the tumble", ctx =>
+                    {
+                        Fact(ctx, "pos", Cell(ctx.Get("rogue").GridPosition));
+                        return true;
+                    }))
+                .Turn("ally", 1, Step.Pass())
+                .Expect("The rogue's turn is a Ui turn", Expect.Controller("rogue", "ui"))
+                .Expect("The tumble is done and ends at (7,10)", Expect.All(Expect.StepStatus("rogue", 1, "Tumble(7,10)", 0, "done"), FactIs("pos", "7,10")))
+                .Expect("Its check past the ogre is DC 15 and succeeds", v =>
+                {
+                    List<string> lines = LogTexts(v, "Hero tumbles past");
+                    return lines.Count == 1 && lines[0].Contains("vs DC 15") && lines[0].Contains("success")
+                        ? ExpectResult.Pass(lines[0]) : ExpectResult.Fail(lines.Count + ": " + string.Join(" | ", lines));
+                })
+                .Expect("No attack of opportunity", Expect.None("aoo", null))
+                .Build();
+        }
+
+        /// <summary>
+        /// rules/cb-tumble-reach-then-through(-ui) (CMB-027; PHB p.84; the step 14 review): an ogre (MM p.199: Large, reach
+        /// 10 ft.) whose space starts at (8,0), on the grid's north edge, acts first and passes. A rogue 3 with Tumble +9 at
+        /// (5,0) tumbles at full speed (-10) to (10,0): no route round the ogre fits 6 squares, so it goes through the ogre's
+        /// space (MovementService.FindTumblePath). Leaving (6,0), inside the reach, takes a check past the ogre (DC 15, forced
+        /// 20: 19, a success); the step into its space then takes the check through it at DC 25, not 27: the ogre is the same
+        /// enemy, never its own additional one (TumbleMove.EnemiesBefore). 19 fails: the rogue stops before the space, at
+        /// (7,0), and the ogre makes one attack of opportunity.
+        /// </summary>
+        private static ScenarioDef TumbleReachThenThrough(bool ui)
+        {
+            string id = ui ? "rules/cb-tumble-reach-then-through-ui" : "rules/cb-tumble-reach-then-through";
+            string name = ui ? "Hero" : "Rogue";
+            ScenarioBuilder b = Scenario.Define(id, (ui ? "A Ui rogue" : "A Scripted rogue") + " tumbles past an ogre's reach (DC 15), then through its space at DC 25, not 27 (PHB p.84; CMB-027)")
+                .Tags("rules", "movement", "aoo", "combat-basics")
+                .Covers("CMB-027", "PHB p.84", "PC_NPC_PARITY")
+                .MaxRounds(1)
+                .Npc("ogre", "ogre", 8, 0, Control.Scripted)
+                .Pc("rogue", ActorSource.Stats(() => Rogue(name, 3)), 5, 0, ui ? Control.Ui : Control.Scripted)
+                .Tweak("rogue", TumblingRogue)
+                .Tweak("ogre", Sturdy)
+                .Force(20, 20, "Tumble", -1)
+                .Initiative("ogre", "rogue")
+                .Turn("ogre", 1, Step.Pass())
+                .Turn("rogue", 1,
+                    Step.Tumble(10, 0, accelerated: true),
+                    Step.Assert("after the tumble", ctx =>
+                    {
+                        Fact(ctx, "pos", Cell(ctx.Get("rogue").GridPosition));
+                        return true;
+                    }));
+            if (ui)
+                b = b.Expect("The rogue's turn is a Ui turn", Expect.Controller("rogue", "ui"));
+            return b
+                .Expect("The tumble is announced at full speed", v => LogTexts(v, name + " tumbles at full speed").Count == 1 ? ExpectResult.Pass("accelerated") : ExpectResult.Fail("no full-speed line"))
+                .Expect("A check past the ogre at DC 15 (a success), then one through its space at DC 25 (a failure)", v =>
+                {
+                    List<string> lines = LogTexts(v, name + " tumbles (through|past)");
+                    bool ok = lines.Count == 2 && lines[0].Contains("past") && lines[0].Contains("Tumble 19 vs DC 15") && lines[0].Contains("success")
+                        && lines[1].Contains("through") && lines[1].Contains("Tumble 19 vs DC 25") && lines[1].Contains("failure");
+                    return ok ? ExpectResult.Pass(string.Join(" | ", lines)) : ExpectResult.Fail(lines.Count + ": " + string.Join(" | ", lines));
+                })
+                .Expect("It stops before the ogre's space, at (7,0)", FactIs("pos", "7,0"))
+                .Expect("The ogre makes one attack of opportunity, for the failed check through it", Expect.Count("aoo", e => e.Str("by") == "ogre" && e.Str("target") == "rogue", 1, 1))
+                .Build();
+        }
+
+        /// <summary>
+        /// rules/cb-tumble-through-two-second-fails(-ui) (CMB-027; PHB p.84, p.148; the step 14 review): two orcs in a row on
+        /// the grid's north edge, at (6,0) and (7,0), act first and pass. A rogue 3 with Tumble +9 at (5,0) tumbles at half
+        /// speed (3 squares) to (8,0): only the straight line through both fits. Its check through the first orc is DC 25
+        /// (forced 20: 29, a success) and it steps into that orc's square; its check through the second is DC 27 (forced 1:
+        /// 10, a failure), which stops it in the first orc's square and draws the second orc's attack of opportunity. A
+        /// creature cannot end its movement in another's square (PHB p.148): it is put back in the last legal square it held,
+        /// (5,0) (GameManager.EndTumbleInLegalSpace), so no two creatures share a square.
+        /// </summary>
+        private static ScenarioDef TumbleThroughTwoSecondFails(bool ui)
+        {
+            string id = ui ? "rules/cb-tumble-through-two-second-fails-ui" : "rules/cb-tumble-through-two-second-fails";
+            string name = ui ? "Hero" : "Rogue";
+            ScenarioBuilder b = Scenario.Define(id, (ui ? "A Ui rogue" : "A Scripted rogue") + " tumbles through one orc, fails through the second and is put back in its last legal square (PHB p.84, p.148; CMB-027)")
+                .Tags("rules", "movement", "aoo", "combat-basics")
+                .Covers("CMB-027", "PHB p.84", "PHB p.148", "PC_NPC_PARITY")
+                .MaxRounds(1)
+                .Pc("rogue", ActorSource.Stats(() => Rogue(name, 3)), 5, 0, ui ? Control.Ui : Control.Scripted)
+                .Npc("orc1", "orc_warrior", 6, 0, Control.Scripted)
+                .Npc("orc2", "orc_warrior", 7, 0, Control.Scripted)
+                .Tweak("rogue", TumblingRogue)
+                .Tweak("orc1", Sturdy)
+                .Tweak("orc2", Sturdy)
+                .Force(20, 20, "Tumble through", 1)
+                .Force(20, 1, "Tumble through", 1)
+                .Force(20, 20, "Tumble past", -1)
+                .Initiative("orc1", "orc2", "rogue")
+                .Turn("orc1", 1, Step.Pass())
+                .Turn("orc2", 1, Step.Pass())
+                .Turn("rogue", 1,
+                    Step.Tumble(8, 0),
+                    Step.Assert("after the tumble", ctx =>
+                    {
+                        CharacterController r = ctx.Get("rogue");
+                        Fact(ctx, "pos", Cell(r.GridPosition));
+                        int sharing = 0;
+                        SquareCell cell = ctx.Gm.Grid.GetCell(r.GridPosition);
+                        if (cell != null)
+                            foreach (CharacterController o in cell.Occupants)
+                                if (o != null && o != r && !o.IsDead)
+                                    sharing++;
+                        Fact(ctx, "sharing", sharing);
+                        Fact(ctx, "tumbleCleared", r.ActiveTumble == null);
+                        return true;
+                    }));
+            if (ui)
+                b = b.Expect("The rogue's turn is a Ui turn", Expect.Controller("rogue", "ui"));
+            return b
+                .Expect("Through the first orc at DC 25 (a success), through the second at DC 27 (a failure)", v =>
+                {
+                    List<string> lines = LogTexts(v, name + " tumbles through");
+                    bool ok = lines.Count == 2 && lines[0].Contains("Tumble 29 vs DC 25") && lines[0].Contains("success")
+                        && lines[1].Contains("Tumble 10 vs DC 27") && lines[1].Contains("failure");
+                    return ok ? ExpectResult.Pass(string.Join(" | ", lines)) : ExpectResult.Fail(lines.Count + ": " + string.Join(" | ", lines));
+                })
+                .Expect("Only the second orc makes an attack of opportunity", Expect.All(
+                    Expect.Count("aoo", e => e.Str("by") == "orc2" && e.Str("target") == "rogue", 1, 1),
+                    Expect.None("aoo", e => e.Str("by") == "orc1")))
+                .Expect("It is put back at (5,0), sharing no square, the tumble record cleared", Expect.All(FactIs("pos", "5,0"), FactIs("sharing", 0), FactIs("tumbleCleared", true)))
+                .Expect("The log says it is put back (PHB p.148)", v => LogTexts(v, name + " cannot end its movement in another creature's space").Count == 1 ? ExpectResult.Pass("put back") : ExpectResult.Fail("no put-back line"))
+                .Build();
+        }
+
+        /// <summary>
+        /// rules/cb-tumble-cube-blocks (CMB-027; PHB p.148, Designated Exceptions; the step 14 review): a gelatinous cube
+        /// (MM p.201: Large, it fills its squares) whose space starts at (6,0), on the grid's north edge, acts first and
+        /// passes. A Scripted rogue 3 with Tumble +9 at (5,0) tries to tumble at half speed (3 squares) to (8,0): the only
+        /// route that fits goes through the cube, which no creature can be moved past even with Tumble
+        /// (TumbleRules.CannotBeTumbledThrough; MovementService.FindTumblePath refuses the route). It never enters the cube's
+        /// space and makes no check through it. The PC's click uses the same route search (FindTumblePath).
+        /// </summary>
+        private static ScenarioDef TumbleCubeBlocks()
+        {
+            return Scenario.Define("rules/cb-tumble-cube-blocks", "A rogue cannot tumble through a gelatinous cube, which fills its squares (PHB p.148; CMB-027)")
+                .Tags("rules", "movement", "aoo", "combat-basics")
+                .Covers("CMB-027", "PHB p.148")
+                .MaxRounds(1)
+                .Npc("cube", "gelatinous_cube", 6, 0, Control.Scripted)
+                .Pc("rogue", ActorSource.Stats(() => Rogue("Rogue", 3)), 5, 0, Control.Scripted)
+                .Tweak("rogue", TumblingRogue)
+                .Tweak("cube", Sturdy)
+                .Force(20, 20, "Tumble", -1)
+                .Initiative("cube", "rogue")
+                .Turn("cube", 1, Step.Pass())
+                .Turn("rogue", 1,
+                    Step.Assert("the cube fills its space", ctx => TumbleRules.CannotBeTumbledThrough(ctx.Get("cube"))),
+                    Step.Tumble(8, 0),
+                    Step.Assert("after the attempt", ctx =>
+                    {
+                        Vector2Int p = ctx.Get("rogue").GridPosition;
+                        Fact(ctx, "pos", Cell(p));
+                        Fact(ctx, "inCube", p.x >= 6 && p.x <= 7 && p.y >= 0 && p.y <= 1);
+                        return true;
+                    }))
+                .Expect("The fixture holds: the cube fills its space", Expect.AssertsPass())
+                .Expect("The rogue never ends in the cube's space", FactIs("inCube", false))
+                .Expect("No check through the cube", v => LogTexts(v, "tumbles through").Count == 0 ? ExpectResult.Pass("none") : ExpectResult.Fail(string.Join(" | ", LogTexts(v, "tumbles through"))))
+                .Expect("The rogue does not reach (8,0)", v => FactIs("pos", "8,0")(v).IsPass ? ExpectResult.Fail("it reached (8,0)") : ExpectResult.Pass("short"))
+                .Build();
+        }
+
+        /// <summary>
+        /// rules/cb-tumble-softens-fall(-ui) (CMB-306; PHB p.84, DMG p.303): a rogue 3 with Tumble +9 and a fighter 2 with no
+        /// Tumble ranks, both sturdy, are lifted 20 ft. (a fixture: neither can fly) and the combat-end check drops them
+        /// (FallingRules.ResolveAll). The rogue's DC 15 check (forced 20) treats its fall as 10 ft. (1d6), the fighter takes
+        /// the whole 20 ft. (2d6); the falling dice are forced to 6, so 6 and 12. Ui: the rogue is the Ui PC (the check is an
+        /// automatic reaction; nothing to press).
+        /// </summary>
+        private static ScenarioDef TumbleSoftensFall(bool ui)
+        {
+            string id = ui ? "rules/cb-tumble-softens-fall-ui" : "rules/cb-tumble-softens-fall";
+            ScenarioBuilder b = Scenario.Define(id, (ui ? "A Ui rogue" : "A Scripted rogue") + "'s DC 15 Tumble check treats a 20-ft. fall as 10 ft.; an untrained fighter takes it all (PHB p.84; CMB-306)")
+                .Tags("rules", "falling", "combat-basics")
+                .Covers("CMB-306", "PHB p.84", "DMG p.303", "PC_NPC_PARITY")
+                .MaxRounds(1)
+                .Pc("rogue", ActorSource.Stats(() => Rogue(ui ? "Hero" : "Rogue", 3)), 5, 10, ui ? Control.Ui : Control.Scripted)
+                .Pc("fighter", ActorSource.Stats(() => RulesScenarios.Fighter("Faller", 2)), 9, 10, Control.Scripted)
+                .Npc("orc", "orc_warrior", 16, 16, Control.Idle)
+                .Tweak("rogue", TumblingRogue)
+                .Tweak("fighter", Ready)
+                .Tweak("orc", Sturdy)
+                .Force(20, 20, "Tumble to soften", -1)
+                .Force(6, 6, FallingRules.FallDiceContext, -1)
+                .Initiative("rogue", "fighter", "orc")
+                .Turn("rogue", 1,
+                    Step.Assert("both are lifted 20 ft. and fall at the combat-end check", ctx =>
+                    {
+                        CharacterController r = ctx.Get("rogue"), f = ctx.Get("fighter");
+                        int rHp = r.Stats.CurrentHP, fHp = f.Stats.CurrentHP;
+                        r.SetElevation(20, "fixture");
+                        f.SetElevation(20, "fixture");
+                        ctx.Gm.EvaluateCombatEnd("cb-tumble-softens-fall fixture");
+                        Fact(ctx, "rogue.lost", rHp - r.Stats.CurrentHP);
+                        Fact(ctx, "fighter.lost", fHp - f.Stats.CurrentHP);
+                        Fact(ctx, "rogue.feet", r.ElevationFeet);
+                        Fact(ctx, "fighter.feet", f.ElevationFeet);
+                        return TumbleRules.CanTumble(r) && !TumbleRules.CanTumble(f);
+                    }),
+                    Step.Pass())
+                .Turn("fighter", 1, Step.Pass());
+            if (ui)
+                b = b.Expect("The rogue's turn is a Ui turn", Expect.Controller("rogue", "ui"));
+            return b
+                .Expect("The fixture holds: the rogue may tumble, the fighter may not", Expect.AssertsPass())
+                .Expect("Both land", Expect.All(FactIs("rogue.feet", 0), FactIs("fighter.feet", 0)))
+                .Expect("The rogue makes one check to soften the fall and succeeds", v =>
+                {
+                    List<string> lines = LogTexts(v, "tumbles to soften the fall");
+                    return lines.Count == 1 && lines[0].Contains("vs DC 15") && lines[0].Contains("success")
+                        ? ExpectResult.Pass(lines[0]) : ExpectResult.Fail(lines.Count + ": " + string.Join(" | ", lines));
+                })
+                .Expect("The rogue takes 1d6 (6), the fighter 2d6 (12)", Expect.All(FactIs("rogue.lost", 6), FactIs("fighter.lost", 12)))
+                .Build();
+        }
+
+        /// <summary>
+        /// rules/cb-flier-tumbles-no-surface(-ui) (CMB-027, R11; PHB p.84): grease (PHB p.237) on x 6, rows 3-5 and 13-15 (a band no route round can skip). A
+        /// rogue 3 with Tumble +9 on the ground at (5,4), a passing orc at (5,5) (the orcs act first, so neither is flat-footed);
+        /// it tumbles to (7,4) (3 squares with the greased one, difficult terrain, within half speed) and its check past the orc,
+        /// tumbling into the greased (6,4), is DC 20 (+5, severely slippery). A second rogue given a fly speed of 60 ft.
+        /// (good), 5 ft. up at (5,14), an orc also flying 5 ft. up at (5,15); it tumbles level to (7,14) over the grease
+        /// and its check is DC 15 (no surface off the ground, R11). The checks and the Balance check are forced to 20.
+        /// Ui: the flier is the Ui PC (the Tumble button and a click at its own height).
+        /// </summary>
+        private static ScenarioDef FlierTumblesNoSurface(bool ui)
+        {
+            string id = ui ? "rules/cb-flier-tumbles-no-surface-ui" : "rules/cb-flier-tumbles-no-surface";
+            Action<CharacterController> flyGood = c =>
+            {
+                c.Stats.FlySpeedFeet = 60;
+                c.Stats.FlyManeuverability = FlyManeuverability.Good;
+            };
+            ScenarioBuilder b = Scenario.Define(id, (ui ? "A Ui flier" : "A Scripted flier") + " tumbles over grease with no surface modifier; a walker tumbling into it takes +5 (PHB p.84; R11, CMB-027)")
+                .Tags("rules", "movement", "aoo", "flight", "combat-basics")
+                .Covers("CMB-027", "PHB p.84", "PHB p.237", "R11", "PC_NPC_PARITY")
+                .MaxRounds(1)
+                .Pc("walker", ActorSource.Stats(() => Rogue("Walker", 3)), 5, 4, Control.Scripted)
+                .Pc("flier", ActorSource.Stats(() => Rogue(ui ? "Hero" : "Flier", 3)), 5, 14, ui ? Control.Ui : Control.Scripted)
+                .Npc("orc", "orc_warrior", 5, 5, Control.Scripted)
+                .Npc("skyorc", "orc_warrior", 5, 15, Control.Scripted)
+                .Tweak("walker", TumblingRogue)
+                .Tweak("flier", c => { TumblingRogue(c); flyGood(c); })
+                .Tweak("orc", Sturdy)
+                .Tweak("skyorc", c => { Ready(c); flyGood(c); })
+                .Elevation("flier", 5)
+                .Elevation("skyorc", 5)
+                .Force(20, 20, "Tumble past", -1)
+                .Force(20, 20, GreaseAreaEffect.BalanceDiceContext, -1)
+                .Initiative("orc", "skyorc", "walker", "flier")
+                .Turn("orc", 1, Step.Pass())
+                .Turn("skyorc", 1, Step.Pass())
+                .Turn("walker", 1,
+                    Step.Assert("the grease is laid under both routes", ctx =>
+                    {
+                        var band = new HashSet<Vector2Int> { new Vector2Int(6, 3), new Vector2Int(6, 4), new Vector2Int(6, 5) };
+                        ctx.Gm.CreateGreaseArea(SquareGridUtils.GridToWorld(new Vector2Int(6, 4)), 10, 11, ctx.Get("walker"), SpellDatabase.GetSpell(SpellNames.GREASE), band);
+                        var high = new HashSet<Vector2Int> { new Vector2Int(6, 13), new Vector2Int(6, 14), new Vector2Int(6, 15) };
+                        ctx.Gm.CreateGreaseArea(SquareGridUtils.GridToWorld(new Vector2Int(6, 14)), 10, 11, ctx.Get("walker"), SpellDatabase.GetSpell(SpellNames.GREASE), high);
+                        return true;
+                    }),
+                    Step.Wait(3),
+                    Step.Assert("the walker's square ahead is severely slippery for it; the flier's is no surface", ctx =>
+                    {
+                        Fact(ctx, "walker.surface", TumbleRules.SurfaceModifier(ctx.Get("walker"), new Vector2Int(6, 4), 0, out _));
+                        CharacterController f = ctx.Get("flier");
+                        Fact(ctx, "flier.surface", TumbleRules.SurfaceModifier(f, new Vector2Int(6, 14), f.ElevationFeet, out _));
+                        Fact(ctx, "flier.feet", f.ElevationFeet);
+                        return AerialMovementRules.IsFlying(f);
+                    }),
+                    Step.Tumble(7, 4),
+                    Step.Assert("after the walker's tumble", ctx =>
+                    {
+                        Fact(ctx, "walker.pos", Cell(ctx.Get("walker").GridPosition));
+                        return true;
+                    }))
+                .Turn("flier", 1,
+                    Step.Tumble(7, 14),
+                    Step.Assert("after the flier's tumble", ctx =>
+                    {
+                        CharacterController f = ctx.Get("flier");
+                        Fact(ctx, "flier.pos", Cell(f.GridPosition));
+                        Fact(ctx, "flier.after", f.ElevationFeet);
+                        return true;
+                    }));
+            if (ui)
+                b = b.Expect("The flier's turn is a Ui turn", Expect.Controller("flier", "ui"));
+            return b
+                .Expect("The fixtures hold (grease laid; the flier is flying)", Expect.AssertsPass())
+                .Expect("Grease is +5 for the walker on the ground and nothing for the flier 5 ft. up (R11)", Expect.All(FactIs("walker.surface", 5), FactIs("flier.surface", 0), FactIs("flier.feet", 5)))
+                .Expect("Both tumbles are done", Expect.All(Expect.StepStatus("walker", 1, "Tumble(7,4)", 0, "done"), Expect.StepStatus("flier", 1, "Tumble(7,14)", 0, "done")))
+                .Expect("The walker's check is DC 20 (grease), the flier's DC 15", v =>
+                {
+                    List<string> w = LogTexts(v, "Walker tumbles past"), f = LogTexts(v, (ui ? "Hero" : "Flier") + " tumbles past");
+                    bool ok = w.Count == 1 && w[0].Contains("vs DC 20") && w[0].Contains("grease") && f.Count == 1 && f[0].Contains("vs DC 15") && !f[0].Contains("grease");
+                    return ok ? ExpectResult.Pass(w[0] + " | " + f[0]) : ExpectResult.Fail(string.Join(" | ", w) + " || " + string.Join(" | ", f));
+                })
+                .Expect("No attack of opportunity", Expect.None("aoo", null))
+                .Expect("The walker ends at (7,4); the flier at (7,14), still 5 ft. up", Expect.All(FactIs("walker.pos", "7,4"), FactIs("flier.pos", "7,14"), FactIs("flier.after", 5)))
                 .Build();
         }
 

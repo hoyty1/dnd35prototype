@@ -799,6 +799,8 @@ public class SceneBootstrap : MonoBehaviour
             "Withdraw", new Color(0.76f, 0.56f, 0.14f));
         combatUI.RunButton = CreateGridButton(btnGrid.transform, "RunBtn",
             "Run", new Color(0.66f, 0.46f, 0.12f));
+        combatUI.TumbleButton = CreateGridButton(btnGrid.transform, "TumbleBtn",
+            "Tumble", new Color(0.30f, 0.55f, 0.45f));
         combatUI.FiveFootStepButton = CreateGridButton(btnGrid.transform, "FiveFootStepBtn",
             "5-Foot Step", new Color(0.2f, 0.45f, 0.72f));
         combatUI.DropProneButton = CreateGridButton(btnGrid.transform, "DropProneBtn",
@@ -1172,6 +1174,8 @@ public class SceneBootstrap : MonoBehaviour
             ui.WithdrawButton.onClick.AddListener(() => GameManager.Instance.OnWithdrawButtonPressed());
         if (ui.RunButton != null)
             ui.RunButton.onClick.AddListener(() => GameManager.Instance.OnRunButtonPressed());
+        if (ui.TumbleButton != null)
+            ui.TumbleButton.onClick.AddListener(() => GameManager.Instance.OnTumbleButtonPressed());
         if (ui.FiveFootStepButton != null)
             ui.FiveFootStepButton.onClick.AddListener(() => GameManager.Instance.OnFiveFootStepButtonPressed());
         if (ui.DropProneButton != null)

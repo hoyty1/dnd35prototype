@@ -90,8 +90,8 @@ public static class CombatCalculationService
     public static int ProneACModifier(bool isRangedAttack) => isRangedAttack ? 4 : -4;
 
     /// <summary>
-    /// Fighting Defensively dodge bonus to AC (+2).
-    /// D&amp;D 3.5e PHB p.140.
+    /// Fighting Defensively dodge bonus to AC without the Tumble synergy (+2; PHB p.140). The readers call
+    /// TotalDefenseRules.FightingDefensivelyDodgeBonus, which gives +3 with 5 Tumble ranks (PHB p.84; CMB-204).
     /// </summary>
     public const int FightingDefensivelyACBonus = 2;
 

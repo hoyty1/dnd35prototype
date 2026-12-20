@@ -4895,6 +4895,9 @@ public class AIService : MonoBehaviour
         float aooPrice = DND35.AI.Personality.AiBlend.AoOCost(mover,
             avoidAoOs ? DND35.AI.Personality.AiBlend.AoOForbidPrice : DND35.AI.Personality.AiBlend.AoOForCeiling);
         bool seekFlanking = profile == null || profile.Movement == null || profile.Movement.SeekFlanking;
+        // A creature that may tumble prices a route it would tumble (D3; combat basics step 14) by the checks it expects to
+        // fail, not by its provokers (TumbleAwareAoOPenalty).
+        bool mayTumble = TumbleRules.CanTumble(mover);
 
         // Batch 16 step 8 (DC10): a creature that can fly weighs up to four heights in each square, valued in expected hit
         // points (AiHeightChoice); the best one is planned for the move that follows (ApplyPlannedHeight).
@@ -4980,8 +4983,8 @@ public class AIService : MonoBehaviour
                     score += 3f;
             }
 
-            if (pathResult.ProvokesAoOs)
-                score -= DND35.AI.Personality.AiBlend.AoOPenalty(aooPrice, pathResult.ProvokedAoOs.Count);
+            float pathAoOPenalty = pathResult.ProvokesAoOs ? TumbleAwareAoOPenalty(mover, mayTumble, pathResult, moverMoveRange, aooPrice) : 0f;
+            score -= pathAoOPenalty;
 
             if (heights != null)
             {
@@ -4994,7 +4997,7 @@ public class AIService : MonoBehaviour
                 // best is checked against the move executor's flight search first (batch 16 step 8 review): a square never
                 // wins on a height its move cannot reach, or reaches only by provoking more than its scored path; it is then
                 // scored at its current height.
-                float aooPenalty = pathResult.ProvokesAoOs ? DND35.AI.Personality.AiBlend.AoOPenalty(aooPrice, pathResult.ProvokedAoOs.Count) : 0f;
+                float aooPenalty = pathAoOPenalty;
                 bool strikeGain = !retreat && targetCharacter != null && !canThreatenFromCell;
                 float withHeight = HeightAdjustedScore(score, retreat, heights, cellHeight, cellOptions[0], aooPenalty, strikeGain);
                 if (!ownSquare && withHeight > bestScore && cellHeight.Feet != mover.ElevationFeet
@@ -5019,6 +5022,28 @@ public class AIService : MonoBehaviour
             PlanHeight(mover, bestCell.Coords, bestHeight, bestHeightOptions, heights);
 
         return bestCell;
+    }
+
+    /// <summary>
+    /// The price of a provoking route (C6) for a creature that may tumble (combat basics step 14, D3): when the move executor
+    /// would tumble along it (AiTumbleChoice.Choose: every check at least even, the route within half speed or the checks
+    /// still even at -10), the price per provoker times the checks it expects to fail (AiTumbleChoice.Evaluate);
+    /// a forbidding price still forbids any route with a chance of provoking. Otherwise the plain price of its provokers.
+    /// </summary>
+    private static float TumbleAwareAoOPenalty(CharacterController mover, bool mayTumble, AoOPathResult pathResult, int moveBudgetSquares, float price)
+    {
+        int provokers = pathResult.ProvokedAoOs != null ? pathResult.ProvokedAoOs.Count : 0;
+        float plain = DND35.AI.Personality.AiBlend.AoOPenalty(price, provokers);
+        if (!mayTumble || provokers == 0 || pathResult.Path == null || pathResult.Path.Count == 0)
+            return plain;
+        int cost = SquareGridUtils.CalculatePathCost(mover, mover.GridPosition, pathResult.Path);
+        // One pass over the route's checks gives the choice and its expected failures (AiTumbleChoice.Evaluate).
+        TumbleMode mode = AiTumbleChoice.Evaluate(mover, pathResult.Path, null, pathResult.ProvokedAoOs, moveBudgetSquares, cost, out float expected);
+        if (mode == TumbleMode.None)
+            return plain;
+        if (price >= DND35.AI.Personality.AiBlend.AoOForbidPrice)
+            return expected > 0.0001f ? DND35.AI.Personality.AiBlend.AoOForbidPrice : 0f;
+        return price * expected;
     }
 
     /// <summary>The expected hit points a retreating flier gives up per square of flight (DC10 tie-break; starter constant).</summary>

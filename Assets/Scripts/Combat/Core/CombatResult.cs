@@ -538,7 +538,7 @@ public class CombatResult
             activeFeats.Add($"Weapon Enhancement ({combined})");
         }
         if (CombatExpertisePenalty != 0) activeFeats.Add($"Combat Expertise ({CombatExpertisePenalty} atk/+{-CombatExpertisePenalty} AC)");
-        if (FightingDefensivelyAttackPenalty != 0) activeFeats.Add($"Fighting Defensively ({FightingDefensivelyAttackPenalty} atk/+2 AC)");
+        if (FightingDefensivelyAttackPenalty != 0) activeFeats.Add($"Fighting Defensively ({FightingDefensivelyAttackPenalty} atk/+{TotalDefenseRules.FightingDefensivelyDodgeBonus(Attacker != null ? Attacker.Stats : null)} AC)"); // +3 with 5 Tumble ranks (CMB-204)
         if (ShootingIntoMeleePenalty != 0) activeFeats.Add($"Shooting into melee ({ShootingIntoMeleePenalty} atk)");
         if (PreciseShotNegated) activeFeats.Add("Precise Shot (no shooting-into-melee penalty)");
         if (AidAnotherAttackBonus > 0) activeFeats.Add($"Aid Another (+{AidAnotherAttackBonus} atk)");

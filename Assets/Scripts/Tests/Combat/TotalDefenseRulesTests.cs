@@ -38,6 +38,7 @@ public static class TotalDefenseRulesTests
         Run(TestCatalogEntry);
         Run(TestDodgeBonusInEveryAC);
         Run(TestTumbleSynergy);
+        Run(TestFightingDefensivelyTumbleSynergy);
         Run(TestLostWhenDexDenied);
         Run(TestNoAttacksOfOpportunity);
         Run(TestRefusals);
@@ -131,6 +132,35 @@ public static class TotalDefenseRulesTests
             int ac = s.ArmorClass;
             Take(c);
             Assert(s.ArmorClass == ac + 6, "PHB p.85: the +6 is in the AC", $"{ac}->{s.ArmorClass}");
+        }
+        finally
+        {
+            TestHelpers.Cleanup(c.gameObject);
+        }
+    }
+
+    /// <summary>CMB-204 (combat basics step 14): fighting defensively gives +2 dodge, +3 with 5 Tumble ranks (PHB p.140,
+    /// p.84), through one helper every reader calls (TotalDefenseRules.FightingDefensivelyDodgeBonus).</summary>
+    private static void TestFightingDefensivelyTumbleSynergy()
+    {
+        CharacterController c = Fighter("FD_Tumble");
+        try
+        {
+            CharacterStats s = c.Stats;
+            Assert(TotalDefenseRules.FightingDefensivelyACBonusOf(c) == 0, "PHB p.140: no bonus while not fighting defensively");
+            s.Skills["Tumble"] = new Skill("Tumble", AbilityType.DEX, false, trainedOnly: true) { Ranks = 4 };
+            Assert(TotalDefenseRules.FightingDefensivelyDodgeBonus(s) == 2, "PHB p.84: 4 Tumble ranks give no synergy (+2 fighting defensively)");
+            s.Skills["Tumble"].Ranks = 5;
+            Assert(TotalDefenseRules.FightingDefensivelyDodgeBonus(s) == 3, "PHB p.84: 5 Tumble ranks make fighting defensively +3 (CMB-204)");
+            Assert(TotalDefenseRules.FightingDefensivelyDodgeBonus(null) == 2, "No stats: the plain +2");
+            c.SetFightingDefensively(true);
+            Assert(TotalDefenseRules.FightingDefensivelyACBonusOf(c) == 3, "PHB p.84: the +3 while fighting defensively", TotalDefenseRules.FightingDefensivelyACBonusOf(c).ToString());
+            TouchArmorClassTerms touch = TouchAttackRules.ArmorClass(c, c.Stats, null, null, isRanged: false);
+            Assert(touch.FightingDefensivelyBonus == 3, "The touch AC reads the same +3 (TouchAttackRules.ArmorClass)", touch.FightingDefensivelyBonus.ToString());
+            c.ApplyCondition(CombatConditionType.FlatFooted, 1, "TotalDefenseRulesTests");
+            Assert(s.DeniedDexToAcByCondition && TotalDefenseRules.FightingDefensivelyACBonusOf(c) == 0,
+                "PHB p.136: a creature denied its Dexterity bonus to AC loses the fighting-defensively dodge bonus too (step 14 review)",
+                TotalDefenseRules.FightingDefensivelyACBonusOf(c).ToString());
         }
         finally
         {

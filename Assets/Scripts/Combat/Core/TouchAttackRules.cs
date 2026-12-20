@@ -274,7 +274,7 @@ public static class TouchAttackRules
 
         if (target != null)
         {
-            ac.FightingDefensivelyBonus = target.IsFightingDefensively ? CombatCalculationService.FightingDefensivelyACBonus : 0;
+            ac.FightingDefensivelyBonus = TotalDefenseRules.FightingDefensivelyACBonusOf(target); // +3 with 5 Tumble ranks (CMB-204)
             if (target.HasCondition(CombatConditionType.Prone))
                 ac.ProneModifier = CombatCalculationService.ProneACModifier(isRanged);
 

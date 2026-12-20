@@ -80,6 +80,24 @@ public sealed class MoveRequest
     public int? DestinationElevationFeet;
     /// <summary>The heights and cost of <see cref="Path"/> (the PC's click planned them, AerialMovementRules.PlanFlight); null: level.</summary>
     public FlightPlan Plan;
+    /// <summary>
+    /// Whether the move tumbles (combat basics step 14, CMB-027; PHB p.84): <see cref="TumbleMode.None"/> for the PC's move
+    /// unless its Tumble toggle is on, <see cref="TumbleMode.AiDecides"/> for an AI move (<see cref="ForAI"/>: the executor
+    /// asks <see cref="AiTumbleChoice.Choose"/> once the path is found, D3), or the mode a scripted Tumble step names. Only
+    /// an ordinary move tumbles (TumbleRules.MoveRefusal): a withdraw or run ignores <see cref="TumbleMode.AiDecides"/> and
+    /// refuses an explicit mode.
+    /// </summary>
+    public TumbleMode Tumble = TumbleMode.None;
+
+    /// <summary>The move tumbles as <paramref name="mode"/> says (<see cref="Tumble"/>).</summary>
+    public MoveRequest WithTumble(TumbleMode mode)
+    {
+        Tumble = mode;
+        return this;
+    }
+
+    /// <summary>True when the request names a tumble of its own (half speed or accelerated), not the AI's choice.</summary>
+    public bool TumblesExplicitly => Tumble == TumbleMode.HalfSpeed || Tumble == TumbleMode.Accelerated;
 
     /// <summary>The move ends at <paramref name="feet"/> (<see cref="DestinationElevationFeet"/>).</summary>
     public MoveRequest AtElevation(int? feet)
@@ -137,7 +155,9 @@ public sealed class MoveRequest
             AllowConvertStandard = false,
             Spend = spend,
             Quirks = MoveQuirk.AiSegmentLoop,
-            Attempt = attempt
+            Attempt = attempt,
+            // The AI tumbles past threats when its checks are likely (D3; combat basics step 14).
+            Tumble = TumbleMode.AiDecides
         };
     }
 

@@ -3270,6 +3270,15 @@ public class CharacterStats
     /// <summary>Never flat-footed (<see cref="NeverFlatFootedTag"/>): skipped by ConditionService.ApplyCombatStartFlatFooted (CMB-028).</summary>
     public bool IsNeverFlatFooted => HasCreatureTag(NeverFlatFootedTag);
 
+    /// <summary>
+    /// Creature tag: the creature completely fills the squares it occupies (the gelatinous cube, to a height of 15 ft.; PHB
+    /// p.148, Designated Exceptions, MM p.201): it cannot be moved past, even with the Tumble skill (TumbleRules.CannotBeTumbledThrough).
+    /// </summary>
+    public const string FillsSpaceTag = "FillsSpace";
+
+    /// <summary>Fills its space (<see cref="FillsSpaceTag"/>, PHB p.148).</summary>
+    public bool FillsItsSpace => HasCreatureTag(FillsSpaceTag);
+
 
     // ========== DAMAGE MITIGATION ==========
     /// <summary>Damage Reduction entries (e.g., DR 5/bludgeoning, DR 10/magic).</summary>

@@ -1794,7 +1794,7 @@ public class CharacterController : MonoBehaviour
 
         atkBonus.ApplyToResult(atk, rangeInfo);
         atk.AidAnotherTargetAcBonus = aidAnotherTargetAcBonus;
-        atk.FightingDefensivelyACBonus = target.IsFightingDefensively ? 2 : 0;
+        atk.FightingDefensivelyACBonus = TotalDefenseRules.FightingDefensivelyACBonusOf(target);
         atk.WeaponName = string.IsNullOrWhiteSpace(natural.Name) ? "Natural attack" : natural.Name;
         atk.BaseDamageDiceStr = $"{damageCount}d{damageDice}";
         atk.DefenderHPBefore = hpBefore;
@@ -5551,6 +5551,7 @@ public class CharacterController : MonoBehaviour
         StrenuousDamagePending = false;
         FellDyingOnOwnTurn = false; // combat basics step 12 (CMB-291, CRE-046)
         RunTracker.Clear(); // combat basics step 13 (CMB-202, CRE-046)
+        ActiveTumble = null; // combat basics step 14 (CMB-027, CRE-046)
         IsRemovedFromPlay = false;
         _currentScaleAnimation = null;
         _grappleAlternateVisibilityCoroutine = null;
@@ -6553,6 +6554,15 @@ public class CharacterController : MonoBehaviour
     public readonly RunTracker RunTracker = new RunTracker();
 
     /// <summary>
+    /// The tumbling move this creature is walking (combat basics step 14, CMB-027; PHB p.84): set by
+    /// GameManager.ExecuteMoveAction for a move with Tumble and cleared when its walk ends; null otherwise. Read by the
+    /// movement attack-of-opportunity point (GameManager.ResolveMovementAoOsBeforeStep). Cleared too by
+    /// <see cref="ResetForNewCreature"/> (CRE-046), <see cref="StartNewTurn"/> and the encounter reset, in case a stopped
+    /// coroutine never ended its walk.
+    /// </summary>
+    public TumbleMove ActiveTumble;
+
+    /// <summary>
     /// D&D 3.5 end-of-turn dying progression (check first, then lose HP on failure): the dying character has a 10%
     /// chance on d% to become stable, else it loses 1 hit point (PHB p.145; CHR-011). The first roll comes on the turn
     /// after the creature fell: the end of the turn on which it fell rolls nothing (<see cref="FellDyingOnOwnTurn"/>,
@@ -7452,7 +7462,7 @@ public class CharacterController : MonoBehaviour
 
         atkBonus.ApplyToResult(result, rangeInfo);
         result.AidAnotherTargetAcBonus = aidAnotherTargetAcBonus;
-        result.FightingDefensivelyACBonus = target != null && target.IsFightingDefensively ? 2 : 0;
+        result.FightingDefensivelyACBonus = TotalDefenseRules.FightingDefensivelyACBonusOf(target);
         result.IsDualWieldAttack = isOffHandAttack || additionalAttackModifier != 0;
         result.IsOffHandAttack = isOffHandAttack;
         result.IsTwoWeaponMainHandAttack = !isOffHandAttack && _resolvingTwoWeaponAttack;
@@ -7658,7 +7668,7 @@ public class CharacterController : MonoBehaviour
 
                 atkBonus.ApplyToResult(atk, rangeInfo);
                 atk.AidAnotherTargetAcBonus = aidAnotherTargetAcBonus;
-                atk.FightingDefensivelyACBonus = target != null && target.IsFightingDefensively ? 2 : 0;
+                atk.FightingDefensivelyACBonus = TotalDefenseRules.FightingDefensivelyACBonusOf(target);
                 atk.WeaponName = string.IsNullOrWhiteSpace(naturalAttack.Name) ? "Natural attack" : naturalAttack.Name;
                 atk.BaseDamageDiceStr = $"{naturalDamageCount}d{naturalDamageDice}";
                 atk.DefenderHPBefore = hpBeforeAtk;
@@ -7810,7 +7820,7 @@ public class CharacterController : MonoBehaviour
 
             atkBonus.ApplyToResult(atk, rangeInfo);
             atk.AidAnotherTargetAcBonus = aidAnotherTargetAcBonus;
-            atk.FightingDefensivelyACBonus = target != null && target.IsFightingDefensively ? 2 : 0;
+            atk.FightingDefensivelyACBonus = TotalDefenseRules.FightingDefensivelyACBonusOf(target);
 
             if (!fullAtkMagicStoneUsed)
                 atk.WeaponName = attackLabel;
@@ -8076,7 +8086,7 @@ public class CharacterController : MonoBehaviour
 
             atkBonus.ApplyToResult(atk, null);
             atk.AidAnotherTargetAcBonus = aidAnotherTargetAcBonus;
-            atk.FightingDefensivelyACBonus = target.IsFightingDefensively ? 2 : 0;
+            atk.FightingDefensivelyACBonus = TotalDefenseRules.FightingDefensivelyACBonusOf(target);
             atk.WeaponName = string.IsNullOrWhiteSpace(rakeAttack.Name) ? "Rake" : rakeAttack.Name;
             atk.DefenderHPBefore = hpBeforeAtk;
             atk.DefenderHPAfter = target.Stats.CurrentHP;
@@ -8132,8 +8142,8 @@ public class CharacterController : MonoBehaviour
                 targetAC += CombatCalculationService.PinnedACPenalty;
         }
 
-        if (target.IsFightingDefensively)
-            targetAC += CombatCalculationService.FightingDefensivelyACBonus; // Dodge bonus
+        // Dodge bonus: +2, +3 with 5 Tumble ranks (PHB p.140, p.84; combat basics step 14, CMB-204).
+        targetAC += TotalDefenseRules.FightingDefensivelyACBonusOf(target);
 
         // Racial dodge bonus against this attacker's kind: dwarf and gnome +4 against giants (PHB p.15, p.17; CHR-019).
         targetAC += RacialTraitRules.KindDodgeACBonusAgainst(target.Stats, attacker != null ? attacker.Stats : null);
@@ -14175,6 +14185,7 @@ public class CharacterController : MonoBehaviour
         HasTakenFiveFootStep = false;
         HasAttackedThisTurn = false;
         IsWithdrawing = false;
+        ActiveTumble = null; // a tumble lasts only its move (combat basics step 14)
         IsFightingDefensively = false; // lasts until start of this character's next turn
         EndTotalDefense(); // so does total defense (PHB p.142; CMB-179)
         Actions.Reset();
