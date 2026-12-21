@@ -18,7 +18,8 @@ namespace Tests.Scenarios
     /// Since batch 14 step 1 it also holds the AI decision-time rows and summaries (<see cref="TimingRow"/>,
     /// <see cref="TimingSummary"/>; ai-timing.tsv, a separate file beside soak-rows.tsv), for every run, soak or not.
     /// soak-rows.tsv holds the 12 original columns plus <see cref="NpcColumns"/> (append-only since batch 15 step 1) plus
-    /// <see cref="SpecialColumns"/> and <see cref="NpcMaxTurnsColumn"/> (appended by batch 16 step 1).
+    /// <see cref="SpecialColumns"/> and <see cref="NpcMaxTurnsColumn"/> (appended by batch 16 step 1) plus
+    /// <see cref="SurpriseColumns"/> (appended by combat basics step 22c).
     /// The aggregate names the scenario ids it covers ("byScenario") and each per-seed row its id, so a run that mixes
     /// the two soaks (a "soak/*" filter) shows it; compare a baseline only with a run of the same id.
     /// </summary>
@@ -43,7 +44,8 @@ namespace Tests.Scenarios
         /// not it knows a spell of that level; counted only for a
         /// creature the spawn gave spellcasting (GameManager.HasCastableSpellForPersonality), since a reused slot keeps an
         /// earlier creature's SpellcastingComponent.</item>
-        /// <item>npcFirstCastRound: the round of the first NPC cast, 0 when none.</item>
+        /// <item>npcFirstCastRound: the round of the first NPC cast, 0 when none; since combat basics step 22c 0 is also the
+        /// surprise round, so a job with a cast is told by npcCasts &gt; 0 (<see cref="NpcAggregate"/>).</item>
         /// <item>npcRefusedPicks: casts the cast core refused at its legality stage (a "legality" cast stage whose detail is
         /// not "ok").</item>
         /// <item>npcNoEffectCasts: casts with no effect: the cast stages split into casts at each caster's "begin" stage, a
@@ -103,11 +105,23 @@ namespace Tests.Scenarios
 
         /// <summary>
         /// The soak-rows.tsv column after <see cref="SpecialColumns"/> (batch 16 step 1; column 32): the job's npcMaxTurns,
-        /// the most turns any Enemy actor started. It is the measure of the caster soak's DC3 and the specials soak's DC1
+        /// the most turns any Enemy actor started (regular turns, round 1 on, since combat basics step 22c: a surprise-round
+        /// turn is not counted). It is the measure of the caster soak's DC3 and the specials soak's DC1
         /// fallback ("the fight ended before an enemy's second turn"), which a merged report could not give before (TST-051).
         /// The row layout is read by index, so the eleven special columns are fixed: a later column goes after this one.
         /// </summary>
         public const string NpcMaxTurnsColumn = "npcMaxTurns";
+
+        /// <summary>
+        /// The surprise-round columns after <see cref="NpcMaxTurnsColumn"/> (combat basics step 22c, CMB-028, Q5): how many
+        /// party ("Player" team) and Enemy creatures were aware and acted in the job's surprise round, both 0 when the battle
+        /// had none (everyone or no one aware). From the trace's "surprise" event (round 0). Append-only: a row from before
+        /// step 22c has no such columns and is counted apart.
+        /// </summary>
+        public static readonly string[] SurpriseColumns = { "surpriseParty", "surpriseEnemy" };
+
+        /// <summary>The team whose aware creatures <c>surpriseParty</c> counts (CharacterTeam.Player as the trace writes it).</summary>
+        public const string PartyTeam = "Player";
 
         /// <summary>The SpecialTrace kind each of <see cref="SpecialColumns"/> counts, in the same order.</summary>
         private static readonly string[] SpecialKinds =
@@ -233,14 +247,78 @@ namespace Tests.Scenarios
             o.Set("sides", bySide);
             o.Set("npc", NpcRecord(events, team, castStages, live));
             // The DC3 measure (batch 15 step 1): the most turns any Enemy actor started. Since batch 16 step 1 it is also
-            // the row file's column after the special columns (NpcMaxTurnsColumn), so a merged report carries it.
+            // the row file's column after the special columns (NpcMaxTurnsColumn), so a merged report carries it. Since
+            // combat basics step 22c it counts regular turns only (round 1 on): a surprise-round turn (round 0) is not one,
+            // so "ended before any enemy's second turn" keeps its batch 15/16 meaning.
             var npcTurns = new Dictionary<string, int>(StringComparer.Ordinal);
             foreach (TraceEvent e in events)
-                if (e.Ev == "turn_start" && e.Str("actor") != null && team.TryGetValue(e.Str("actor"), out string tt) && tt == NpcTeam)
+                if (e.Ev == "turn_start" && e.Round >= 1 && e.Str("actor") != null && team.TryGetValue(e.Str("actor"), out string tt) && tt == NpcTeam)
                     npcTurns[e.Str("actor")] = npcTurns.TryGetValue(e.Str("actor"), out int k) ? k + 1 : 1;
             o.Set(NpcMaxTurnsColumn, npcTurns.Count > 0 ? npcTurns.Values.Max() : 0);
             // Batch 16 step 1: the special-ability and flight columns, after everything the record already held.
             o.Set("specials", SpecialRecordOf(events, team, specials));
+            // Combat basics step 22c: the aware creatures of each side in the surprise round (0 and 0: none).
+            o.Set("surprise", SurpriseRecordOf(events));
+            return o;
+        }
+
+        /// <summary>
+        /// The surprise columns of one job (<see cref="SurpriseColumns"/>): the aware creatures of the party and of the Enemy
+        /// team listed by its "surprise" trace event (combat basics step 22c), 0 and 0 when it has none.
+        /// </summary>
+        internal static JsonObj SurpriseRecordOf(IReadOnlyList<TraceEvent> events)
+        {
+            int party = 0, enemy = 0;
+            TraceEvent surprise = events?.FirstOrDefault(e => e.Ev == "surprise");
+            if (surprise != null && surprise.Get("aware") is IEnumerable<JsonObj> aware)
+            {
+                foreach (JsonObj a in aware)
+                {
+                    string t = Convert.ToString(a.Get("team"), CultureInfo.InvariantCulture);
+                    if (t == PartyTeam)
+                        party++;
+                    else if (t == NpcTeam)
+                        enemy++;
+                }
+            }
+            return new JsonObj().Set(SurpriseColumns[0], party).Set(SurpriseColumns[1], enemy);
+        }
+
+        /// <summary>
+        /// The run's surprise-round counts (combat basics step 22c, Q5) over the jobs whose record has the surprise columns:
+        /// the jobs with a surprise round, those in which the party acted in it, those in which the Enemy team did, and
+        /// the split (party only, Enemy only, both). A merged row from before step 22c is counted apart.
+        /// </summary>
+        public static JsonObj SurpriseAggregate(IList<JobResult> results)
+        {
+            int jobs = 0, without = 0, withRound = 0, party = 0, enemy = 0, partyOnly = 0, enemyOnly = 0, both = 0;
+            foreach (JobResult r in results)
+            {
+                if (!(r.Soak?.Get("surprise") is JsonObj sp))
+                {
+                    without++;
+                    continue;
+                }
+                jobs++;
+                bool p = Int(sp, SurpriseColumns[0]) > 0, e = Int(sp, SurpriseColumns[1]) > 0;
+                if (p || e)
+                    withRound++;
+                if (p)
+                    party++;
+                if (e)
+                    enemy++;
+                if (p && e)
+                    both++;
+                else if (p)
+                    partyOnly++;
+                else if (e)
+                    enemyOnly++;
+            }
+            var o = new JsonObj();
+            o.Set("jobs", jobs).Set("jobsWithSurpriseRound", withRound).Set("partyActs", party).Set("enemyActs", enemy)
+             .Set("partyOnly", partyOnly).Set("enemyOnly", enemyOnly).Set("both", both);
+            if (without > 0)
+                o.Set("jobsWithoutSurpriseColumns", without);
             return o;
         }
 
@@ -343,14 +421,16 @@ namespace Tests.Scenarios
             Func<string, bool> IsNpc = NpcTest(events, team, out HashSet<string> names);
 
             int casts = 0, firstRound = 0, direct = 0;
+            bool anyCast = false; // a surprise-round cast is round 0 (combat basics step 22c): the first cast still counts
             var byLevel = new SortedDictionary<int, int>();
             foreach (TraceEvent e in events)
             {
                 if (e.Ev == "cast" && IsNpcKey(e.Str("by")))
                 {
                     casts++;
-                    if (firstRound == 0)
+                    if (!anyCast)
                         firstRound = e.Round;
+                    anyCast = true;
                     int level = e.Int("level");
                     byLevel[level] = byLevel.TryGetValue(level, out int n) ? n + 1 : 1;
                 }
@@ -559,6 +639,7 @@ namespace Tests.Scenarios
             o.Set("sides", bySide);
             o.Set("npc", NpcAggregate(results));
             o.Set("specials", SpecialAggregate(results));
+            o.Set("surprise", SurpriseAggregate(results));
 
             // One compact row per job (seed order).
             var rows = new List<JsonObj>();
@@ -591,9 +672,12 @@ namespace Tests.Scenarios
                 if (r.Soak.Get("specials") is JsonObj sp)
                     row.Set("specials", string.Join(",", SpecialColumns.Where(c => Int(sp, c) != 0)
                         .Select(c => c + ":" + Int(sp, c).ToString(CultureInfo.InvariantCulture))));
+                // Combat basics step 22c: the surprise round's aware creatures per side, empty when there was none.
+                if (r.Soak.Get("surprise") is JsonObj su && (Int(su, SurpriseColumns[0]) > 0 || Int(su, SurpriseColumns[1]) > 0))
+                    row.Set("surprise", "party " + Int(su, SurpriseColumns[0]) + " / enemy " + Int(su, SurpriseColumns[1]));
                 rows.Add(row);
             }
-            o.Set("legend", "sides: attacks a / AoOs o / maneuvers m / casts c / moves mv, down at end / actors; npc: casts c [by level] / slots left at the end / first cast round / refused picks / no-effect casts / item uses / directed effects; specials: the special columns that are not 0 (column:count)");
+            o.Set("legend", "sides: attacks a / AoOs o / maneuvers m / casts c / moves mv, down at end / actors; npc: casts c [by level] / slots left at the end / first cast round / refused picks / no-effect casts / item uses / directed effects; specials: the special columns that are not 0 (column:count); surprise: the aware creatures of each side in the surprise round (none: no surprise round)");
             o.Set("perSeed", rows);
             return o;
         }
@@ -633,8 +717,10 @@ namespace Tests.Scenarios
                     sums[c] += Int(npc, c);
                 foreach (KeyValuePair<int, int> kv in ParseByLevel(npc.Get("npcCastsByLevel") as string))
                     byLevel[kv.Key] = (byLevel.TryGetValue(kv.Key, out int had) ? had : 0) + kv.Value;
+                // A job with an NPC cast is told by npcCasts, not by the first-cast round, which is 0 for a first cast in the
+                // surprise round (combat basics step 22c review) as well as for no cast.
                 int first = Int(npc, "npcFirstCastRound");
-                if (first > 0)
+                if (Int(npc, "npcCasts") > 0)
                 {
                     withCast++;
                     firstRounds += first;
@@ -736,6 +822,10 @@ namespace Tests.Scenarios
                     fields.Add(Clean(Int(sp, c)));
                 // Batch 16 step 1: npcMaxTurns last (the DC3 and DC1 measure, so a merged report has it too; TST-051).
                 fields.Add(r.Soak.Get(NpcMaxTurnsColumn) is int maxTurns ? Clean(maxTurns) : "");
+                // Combat basics step 22c: the surprise columns, after npcMaxTurns (MergeRuns reads by index).
+                JsonObj su = r.Soak.Get("surprise") as JsonObj;
+                foreach (string c in SurpriseColumns)
+                    fields.Add(su != null ? Clean(Int(su, c)) : "");
                 sb.Append(string.Join("\t", fields)).Append('\n');
             }
             if (sb.Length > 0)
@@ -894,7 +984,8 @@ namespace Tests.Scenarios
         /// <summary>
         /// Writes &lt;runDir&gt;/ai-timing.tsv: a "#" header, then one tab-separated line per AI turn (id, seed, rep, warm-up,
         /// round, actor, unclosed, total ms, ms per bucket). A separate file: soak-rows.tsv keeps its own layout (the 12
-        /// original columns plus <see cref="NpcColumns"/> plus <see cref="SpecialColumns"/> plus <see cref="NpcMaxTurnsColumn"/>;
+        /// original columns plus <see cref="NpcColumns"/> plus <see cref="SpecialColumns"/> plus <see cref="NpcMaxTurnsColumn"/>
+        /// plus <see cref="SurpriseColumns"/>;
         /// MergeRuns reads it by column index).
         /// </summary>
         public static void WriteTimingRows(string runDir, IEnumerable<TimingRow> rows)
@@ -1012,6 +1103,12 @@ namespace Tests.Scenarios
             int maxTurnsAt = specialStart + SpecialColumns.Length;
             if (f.Length > maxTurnsAt && int.TryParse(f[maxTurnsAt], NumberStyles.Integer, CultureInfo.InvariantCulture, out int maxTurns))
                 r.Soak.Set(NpcMaxTurnsColumn, maxTurns);
+            // The surprise columns follow npcMaxTurns (combat basics step 22c); a shorter row or an empty field: not measured.
+            int surpriseAt = maxTurnsAt + 1;
+            if (f.Length >= surpriseAt + SurpriseColumns.Length
+                && int.TryParse(f[surpriseAt], NumberStyles.Integer, CultureInfo.InvariantCulture, out int sParty)
+                && int.TryParse(f[surpriseAt + 1], NumberStyles.Integer, CultureInfo.InvariantCulture, out int sEnemy))
+                r.Soak.Set("surprise", new JsonObj().Set(SurpriseColumns[0], sParty).Set(SurpriseColumns[1], sEnemy));
             return r;
         }
 

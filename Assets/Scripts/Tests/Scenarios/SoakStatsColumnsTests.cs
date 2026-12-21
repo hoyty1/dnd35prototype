@@ -23,7 +23,8 @@ namespace Tests.Scenarios
 /// <item>soak-rows.tsv gains the eight columns only after the old ones: the first 12 columns are the old layout, an old
 /// 12-column row still reads (without "npc"), a new row reads its NPC columns back, and the aggregate counts the old row
 /// apart. Since batch 16 step 1 the special columns (SoakStats.SpecialColumns) and npcMaxTurns
-/// (SoakStats.NpcMaxTurnsColumn) follow the NPC columns (SoakStatsSpecialColumnsTests).</item>
+/// (SoakStats.NpcMaxTurnsColumn) follow the NPC columns (SoakStatsSpecialColumnsTests); since combat basics step 22c the
+/// surprise columns (SoakStats.SurpriseColumns) follow npcMaxTurns (TestSurpriseColumns).</item>
 /// </list>
 /// Either mode (static state only; a temporary directory for the rows file).
 /// </summary>
@@ -42,6 +43,8 @@ public static class SoakStatsColumnsTests
         TestHashUntouched();
         TestRowsAppendOnly();
         TestByLevelText();
+        TestSurpriseColumns();
+        TestSurpriseRoundNpcMeasures();
         Debug.Log($"====== Soak Stats Columns Results: {_passed} passed, {_failed} failed ======");
     }
 
@@ -67,9 +70,9 @@ public static class SoakStatsColumnsTests
         trace.Emit("actor").Set("key", "e1").Set("name", "Kobold Sorcerer 5").Set("team", CharacterTeam.Enemy);
         trace.Emit("actor").Set("key", "e2").Set("name", "Kobold").Set("team", CharacterTeam.Enemy);
         trace.Emit("round").Set("n", 1);
-        trace.Emit("turn_start").Set("actor", "p1");
+        trace.Emit("turn_start").Set("actor", "p1").Round = 1; // npcMaxTurns counts regular turns (round 1 on) since step 22c
         trace.Emit("cast").Set("by", "p1").Set("spell", "magic_missile").Set("level", 1);
-        trace.Emit("turn_start").Set("actor", "e1");
+        trace.Emit("turn_start").Set("actor", "e1").Round = 1;
         trace.Emit("round").Set("n", 2);
         TraceEvent c1 = trace.Emit("cast").Set("by", "e1").Set("spell", "magic_missile").Set("level", 1);
         c1.Round = 2;
@@ -187,8 +190,8 @@ public static class SoakStatsColumnsTests
             SoakStats.WriteRows(dir, new[] { result });
             string[] lines = File.ReadAllLines(Path.Combine(dir, SoakStats.RowsFile));
             string[] f = lines.Length == 1 ? lines[0].Split('\t') : new string[0];
-            Assert(f.Length == SoakStats.BaseRowColumns + SoakStats.NpcColumns.Length + SoakStats.SpecialColumns.Length + 1,
-                "Rows: one line of 12 + 8 columns, then the special columns and npcMaxTurns (batch 16 step 1)", f.Length.ToString());
+            Assert(f.Length == SoakStats.BaseRowColumns + SoakStats.NpcColumns.Length + SoakStats.SpecialColumns.Length + 1 + SoakStats.SurpriseColumns.Length,
+                "Rows: one line of 12 + 8 columns, then the special columns and npcMaxTurns (batch 16 step 1), then the surprise columns (combat basics step 22c)", f.Length.ToString());
             Assert(f.Length >= 12 && f[0] == "soak/test" && f[1] == "7" && f[3] == "Victory" && f[5] == "3" && f[6] == "2" && f[7] == "1.25"
                    && f[8] == "kobold sorcerer" && f[9] == "5" && f[10] == "1" && f[11].StartsWith("Enemy=actors:2", StringComparison.Ordinal),
                 "Rows: the first 12 columns keep the old layout", string.Join(" | ", f.Take(12)));
@@ -213,6 +216,114 @@ public static class SoakStatsColumnsTests
             JsonObj an = agg.Get("npc") as JsonObj;
             Assert(an != null && I(an, "jobs") == 1 && I(an, "jobsWithoutNpcColumns") == 1 && (an.Get("totals") as JsonObj)?.Get("npcCasts") is long casts && casts == 3,
                 "Rows: the aggregate counts the old row apart and sums the new one", an != null ? Json.Serialize(an) : "null");
+        }
+        finally
+        {
+            try { Directory.Delete(dir, true); } catch (Exception) { }
+        }
+    }
+
+    /// <summary>
+    /// Combat basics step 22c (CMB-028, Q5): the surprise columns count the aware creatures of each side listed by the
+    /// trace's "surprise" event (0 and 0 without one), follow npcMaxTurns in soak-rows.tsv and read back, a row without them
+    /// is counted apart, and the aggregate splits the jobs by the side that acted in the surprise round.
+    /// </summary>
+    private static void TestSurpriseColumns()
+    {
+        ScenarioTrace plain = BuildTrace();
+        JsonObj none = SoakStats.ForJob(plain.Events, Outcome.Victory, 3)?.Get("surprise") as JsonObj;
+        Assert(none != null && I(none, "surpriseParty") == 0 && I(none, "surpriseEnemy") == 0, "Surprise: no surprise event, both columns 0");
+
+        var trace = new ScenarioTrace(null, null);
+        trace.Emit("actor").Set("key", "p1").Set("name", "Fighter").Set("team", CharacterTeam.Player);
+        trace.Emit("actor").Set("key", "e1").Set("name", "Goblin").Set("team", CharacterTeam.Enemy);
+        trace.Emit("actor").Set("key", "e2").Set("name", "Goblin 2").Set("team", CharacterTeam.Enemy);
+        trace.Emit("round").Set("n", 0);
+        trace.Emit("surprise").Set("aware", new List<JsonObj>
+        {
+            new JsonObj().Set("actor", "e1").Set("team", CharacterTeam.Enemy.ToString()),
+            new JsonObj().Set("actor", "e2").Set("team", CharacterTeam.Enemy.ToString()),
+        }).Set("surprised", new List<string> { "p1" });
+        trace.Emit("turn_start").Set("actor", "e1");
+        JsonObj soak = SoakStats.ForJob(trace.Events, Outcome.Defeat, 2);
+        JsonObj sp = soak.Get("surprise") as JsonObj;
+        Assert(sp != null && I(sp, "surpriseParty") == 0 && I(sp, "surpriseEnemy") == 2, "Surprise: two aware goblins, no aware party member",
+            sp != null ? Json.Serialize(sp) : "null");
+
+        var withRound = new JobResult { Id = "soak/test", Seed = 1, Rep = 1, Outcome = Outcome.Defeat, Verdict = Verdict.Pass, Rounds = 2, Soak = soak };
+        var without = new JobResult { Id = "soak/test", Seed = 2, Rep = 1, Outcome = Outcome.Victory, Verdict = Verdict.Pass, Rounds = 3,
+            Soak = SoakStats.ForJob(plain.Events, Outcome.Victory, 3) };
+        string dir = Path.Combine(Path.GetTempPath(), "soakstats_surprise_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            SoakStats.WriteRows(dir, new[] { withRound, without });
+            string[] lines = File.ReadAllLines(Path.Combine(dir, SoakStats.RowsFile));
+            string[] f = lines.Length == 2 ? lines[0].Split('\t') : new string[0];
+            int at = SoakStats.BaseRowColumns + SoakStats.NpcColumns.Length + SoakStats.SpecialColumns.Length + 1;
+            Assert(f.Length == at + 2 && f[at] == "0" && f[at + 1] == "2", "Surprise: the two columns follow npcMaxTurns", string.Join("|", f.Skip(at)));
+            MethodInfo fromRow = typeof(SoakStats).GetMethod("FromRow", BindingFlags.NonPublic | BindingFlags.Static);
+            if (fromRow == null)
+            {
+                Assert(false, "Surprise: SoakStats.FromRow exists");
+                return;
+            }
+            var back = fromRow.Invoke(null, new object[] { lines[0] }) as JobResult;
+            JsonObj bs = back?.Soak?.Get("surprise") as JsonObj;
+            Assert(bs != null && I(bs, "surpriseParty") == 0 && I(bs, "surpriseEnemy") == 2, "Surprise: a new row reads its surprise columns back");
+            var old = fromRow.Invoke(null, new object[] { string.Join("\t", f.Take(at)) }) as JobResult;
+            Assert(old != null && old.Soak?.Get("surprise") == null, "Surprise: a row from before step 22c has no surprise record");
+            var back2 = fromRow.Invoke(null, new object[] { lines[1] }) as JobResult;
+            JsonObj agg = SoakStats.Aggregate(new List<JobResult> { back, back2, old }).Get("surprise") as JsonObj;
+            Assert(agg != null && I(agg, "jobs") == 2 && I(agg, "jobsWithSurpriseRound") == 1 && I(agg, "enemyActs") == 1 && I(agg, "partyActs") == 0
+                   && I(agg, "enemyOnly") == 1 && I(agg, "both") == 0 && I(agg, "jobsWithoutSurpriseColumns") == 1,
+                "Surprise: the aggregate counts the job with an Enemy-only surprise round and the old row apart", agg != null ? Json.Serialize(agg) : "null");
+        }
+        finally
+        {
+            try { Directory.Delete(dir, true); } catch (Exception) { }
+        }
+    }
+
+    /// <summary>
+    /// Combat basics step 22c review: an enemy's first cast in the surprise round (round 0) is a cast in round 0, still
+    /// counted by the aggregate (jobsWithNpcCast 1, mean first-cast round 0), and a surprise-round turn is not a regular
+    /// turn for npcMaxTurns (the DC3 and DC1 measure), so an enemy that acted in round 0 and once in round 1 has started
+    /// one regular turn. Both survive the row file.
+    /// </summary>
+    private static void TestSurpriseRoundNpcMeasures()
+    {
+        var trace = new ScenarioTrace(null, null);
+        trace.Emit("actor").Set("key", "p1").Set("name", "Fighter").Set("team", CharacterTeam.Player);
+        trace.Emit("actor").Set("key", "e1").Set("name", "Kobold Adept").Set("team", CharacterTeam.Enemy);
+        trace.Emit("round").Set("n", 0);
+        trace.Emit("turn_start").Set("actor", "e1").Round = 0;
+        trace.Emit("cast").Set("by", "e1").Set("spell", "sleep").Set("level", 1).Round = 0;
+        trace.Emit("round").Set("n", 1).Round = 1;
+        trace.Emit("turn_start").Set("actor", "e1").Round = 1;
+        trace.Emit("turn_start").Set("actor", "p1").Round = 1;
+        JsonObj soak = SoakStats.ForJob(trace.Events, Outcome.Defeat, 1);
+        JsonObj npc = soak.Get("npc") as JsonObj;
+        Assert(I(npc, "npcCasts") == 1 && I(npc, "npcFirstCastRound") == 0, "Surprise: a first cast in the surprise round has first-cast round 0",
+            npc != null ? Json.Serialize(npc) : "null");
+        Assert(I(soak, "npcMaxTurns") == 1, "Surprise: npcMaxTurns counts regular turns only, not the surprise-round turn", I(soak, "npcMaxTurns").ToString());
+
+        var result = new JobResult { Id = "soak/test", Seed = 1, Rep = 1, Outcome = Outcome.Defeat, Verdict = Verdict.Pass, Rounds = 1, Soak = soak };
+        JsonObj an = SoakStats.Aggregate(new List<JobResult> { result }).Get("npc") as JsonObj;
+        Assert(an != null && I(an, "jobsWithNpcCast") == 1 && an.Get("meanFirstCastRound") is double mean && mean == 0.0,
+            "Surprise: the aggregate counts the job with a round 0 first cast, mean first-cast round 0", an != null ? Json.Serialize(an) : "null");
+
+        string dir = Path.Combine(Path.GetTempPath(), "soakstats_surprise_npc_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            SoakStats.WriteRows(dir, new[] { result });
+            string[] lines = File.ReadAllLines(Path.Combine(dir, SoakStats.RowsFile));
+            MethodInfo fromRow = typeof(SoakStats).GetMethod("FromRow", BindingFlags.NonPublic | BindingFlags.Static);
+            var back = fromRow != null && lines.Length == 1 ? fromRow.Invoke(null, new object[] { lines[0] }) as JobResult : null;
+            JsonObj merged = back != null ? SoakStats.Aggregate(new List<JobResult> { back }).Get("npc") as JsonObj : null;
+            Assert(merged != null && I(merged, "jobsWithNpcCast") == 1 && I(back.Soak, SoakStats.NpcMaxTurnsColumn) == 1,
+                "Surprise: a merged row tells a round 0 first cast from no cast by npcCasts", merged != null ? Json.Serialize(merged) : "null");
         }
         finally
         {

@@ -181,7 +181,9 @@ public class ConditionService : MonoBehaviour
     /// <summary>
     /// The start of a battle, PC or NPC alike: every combatant is flat-footed until its first regular turn in the
     /// initiative order (PHB p.137; CMB-028). The state has no duration and ends at the start of that turn
-    /// (<see cref="OnTurnStart"/>, as a start-of-turn condition), whether or not the creature can act then. Uncanny
+    /// (<see cref="OnTurnStart"/>, as a start-of-turn condition), whether or not the creature can act then. A turn in the
+    /// surprise round (TurnService's round 0, combat basics step 22c, R7) is not a regular turn: an aware creature that
+    /// acts in it stays flat-footed until its turn in round 1, and an unaware one has no turn in it at all. Uncanny
     /// dodge keeps the Dexterity bonus (CharacterStats.DeniedDexToAcByCondition) and Combat Reflexes allows attacks of
     /// opportunity (ThreatSystem.CanMakeAoO); the creature is still flat-footed for everything else. A creature that
     /// joins later (a summoned monster) acts at once on its summoner's turn (PHB p.285) and is not flat-footed.
@@ -192,8 +194,8 @@ public class ConditionService : MonoBehaviour
     /// A new battle also starts a new round for attacks of opportunity: each combatant's count is reset and its cap set
     /// (ThreatSystem.ResetAoOForTurn; 1 + Dexterity with Combat Reflexes, PHB p.92), so a creature does not carry spent
     /// AoOs or a stale cap from the last battle into its flat-footed start (CMB-164).
-    /// Called by GameManager.StartCombat before the first turn; a surprise round, once there is one, would apply the
-    /// same state through this method.
+    /// Called by GameManager.StartCombat before the first turn, the surprise round's included (the surprise round applies
+    /// no state of its own here).
     /// </summary>
     public void ApplyCombatStartFlatFooted(IReadOnlyList<CharacterController> combatants)
     {
@@ -261,15 +263,18 @@ public class ConditionService : MonoBehaviour
     /// <summary>
     /// Start of <paramref name="actor"/>'s turn, PC or NPC alike: called once, from GameManager.OnTurnStarted, before
     /// the turn-skip check (CMB-006, CMB-075). Ends its start-of-turn conditions (ChargePenalty), runs the turn-start
-    /// escape saves and refreshes negative levels.
+    /// escape saves and refreshes negative levels. <paramref name="inSurpriseRound"/> (GameManager.IsSurpriseRound): a
+    /// turn in the surprise round is not a regular turn, so the combat-start flat-footed state stays until the creature's
+    /// first turn in round 1 or later (PHB p.137, "before your first regular turn in the initiative order"; combat basics
+    /// step 22c, R7, delegated RAW reading 2026-12-20).
     /// </summary>
-    public void OnTurnStart(CharacterController actor)
+    public void OnTurnStart(CharacterController actor, bool inSurpriseRound = false)
     {
         if (!IsValidCharacter(actor))
             return;
 
         SyncCharacter(actor);
-        ExpireTurnBoundaryConditions(actor, expireAtStart: true);
+        ExpireTurnBoundaryConditions(actor, expireAtStart: true, keepCombatStartFlatFooted: inSurpriseRound);
         // A formian whose combat-start flat-footed state just ended makes its whole group aware (MM p.108).
         EndHiveMindFlatFootedIfAnyAware(actor, GetAllCharactersInternal());
         ResolveTurnStartEscapeChecks(actor);
@@ -460,7 +465,7 @@ public class ConditionService : MonoBehaviour
         }
     }
 
-    private void ExpireTurnBoundaryConditions(CharacterController actor, bool expireAtStart)
+    private void ExpireTurnBoundaryConditions(CharacterController actor, bool expireAtStart, bool keepCombatStartFlatFooted = false)
     {
         if (!_activeConditionsByCharacter.TryGetValue(actor, out List<ActiveCondition> conditions) || conditions == null || conditions.Count == 0)
             return;
@@ -475,6 +480,11 @@ public class ConditionService : MonoBehaviour
             bool shouldExpire = expireAtStart
                 ? condition.ExpiresAtStartOfTurn
                 : condition.ExpiresAtEndOfTurn;
+
+            // A surprise-round turn is not the first regular turn (PHB p.137; combat basics step 22c, R7).
+            if (keepCombatStartFlatFooted && condition.Type == CombatConditionType.FlatFooted
+                && condition.SourceCategory == CombatStartSourceCategory)
+                shouldExpire = false;
 
             if (shouldExpire)
                 toRemove.Add(condition.Type);

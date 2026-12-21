@@ -784,7 +784,8 @@ public static class AISpellcastingStrategist
     // ═══════════════════════════════════════════════════════════════════════
 
     /// <summary>
-    /// The pre-buff term in expected hit points (batch 15 step 12, AI-022): a Buff or Illusion cast in rounds 1-2 with no
+    /// The pre-buff term in expected hit points (batch 15 step 12, AI-022): a Buff or Illusion cast in rounds 1-2 (and in
+    /// the surprise round, round 0, since combat basics step 22c) with no
     /// foe adjacent is worth a share of its own effect more (PRE_BUFF_SHARE and the shares beside it), so a buff worth
     /// nothing gains nothing and a pre-buff never outweighs an attack spell by a fixed amount (it was a flat +20, +10 with
     /// a foe within 6 squares, plus up to +8).
@@ -796,6 +797,8 @@ public static class AISpellcastingStrategist
         if (spell.EffectType != SpellEffectType.Buff &&
             spell.EffectType != SpellEffectType.Illusion) return 0f;
 
+        // Rounds 0-2: the surprise round (round 0, combat basics step 22c) counts as an early round, like round 1, on
+        // purpose (step 22c review, 2026-12-20; AI.md): a caster with no foe adjacent may still prefer a long buff there.
         int round = gm.CurrentRound;
         if (round > PRE_BUFF_ROUNDS) return 0f;
 
@@ -1572,6 +1575,8 @@ public static class AISpellcastingStrategist
         if (caster.Stats == null || !caster.Stats.HasClass("Bard")) return 0f;
 
         // Bards should prefer music early, spells for specific problems
+        // Rounds 0 and 1: the surprise round (round 0, combat basics step 22c) is an early round too, on purpose (step 22c
+        // review, 2026-12-20; AI.md).
         int round = gm.CurrentRound;
         if (round <= 1)
         {

@@ -194,8 +194,13 @@ namespace Tests.Scenarios
             // flagged). Nauseated likewise for the move-only limit. The turn_start event fires in GameManager.OnTurnStarted
             // before BeginCombatantTurn runs StartNewTurn for every creature (batch 12 step 6), so these are the limits the
             // conditions set (ConditionManager refreshes them on every change), not yet this turn's reset.
-            _singleActionAtTurnStart = a.Actions != null && a.Actions.SingleActionOnly;
+            // A surprise-round turn is limited to a single action too (combat basics step 22c, PHB p.137-138); its flag is set
+            // by this turn's reset, after this event, so the round is read here.
+            _singleActionAtTurnStart = (a.Actions != null && a.Actions.SingleActionOnly) || _gm.IsSurpriseRound;
             _moveOnlyAtTurnStart = a.Actions != null && a.Actions.MoveActionOnly;
+            // An unaware creature has no turn in the surprise round (PHB p.138, R7).
+            if (_gm.IsSurprised(a))
+                Violation(TurnStructure, _job.Trace.KeyOf(a) + " was unaware at the battle start but has a turn in the surprise round", a);
 
             int round = _gm.CurrentRound;
             // A delayed turn resumed in the round it was begun is the rest of that turn (combat basics step 15).
@@ -334,6 +339,43 @@ namespace Tests.Scenarios
 
         private Dictionary<CharacterController, CharacterController> _holds = new Dictionary<CharacterController, CharacterController>();
 
+        /// <summary>
+        /// A grapple (the grappler moved into its opponent's space, PHB p.156 step 4) that has ended with both creatures free
+        /// and still in one square, for any reason (an opponent knocked unconscious, an escape that left them together):
+        /// as after a pin release, they may share that square until one moves out (PHB p.148 lets no one end a move there,
+        /// but neither moved). Grapple pairs are sampled at every check (combat basics step 22c's review: soak seed 33's
+        /// mimic and the rogue it grappled, unconscious, then healed in the shared square).
+        /// </summary>
+        private void ResolveEndedGrapples()
+        {
+            var current = new HashSet<(CharacterController, CharacterController)>();
+            foreach (CharacterController c in _job.Trace.KnownActors)
+            {
+                if (c == null || c.Stats == null || !SafeGrappling(c))
+                    continue;
+                List<CharacterController> opponents = null;
+                try { c.TryGetActiveGrappleOpponents(out opponents); } catch (Exception) { opponents = null; }
+                if (opponents == null)
+                    continue;
+                foreach (CharacterController o in opponents)
+                    if (o != null)
+                        current.Add((c, o));
+            }
+
+            foreach ((CharacterController a, CharacterController b) in _grapplePairs)
+            {
+                if (current.Contains((a, b)) || a == null || b == null || a.Stats == null || b.Stats == null)
+                    continue;
+                if (SafeGrappling(a) || SafeGrappling(b) || a.GridPosition != b.GridPosition)
+                    continue;
+                _grappleSharedSquares[(a, b)] = a.GridPosition;
+                _grappleSharedSquares[(b, a)] = a.GridPosition;
+            }
+            _grapplePairs = current;
+        }
+
+        private HashSet<(CharacterController, CharacterController)> _grapplePairs = new HashSet<(CharacterController, CharacterController)>();
+
         /// <summary>True when <paramref name="a"/> and <paramref name="b"/> share the square a pin release or an ended hold left them in.</summary>
         private bool InSquareLeftByGrapple(CharacterController a, CharacterController b)
             => _grappleSharedSquares.TryGetValue((a, b), out Vector2Int sq) && sq == a.GridPosition && sq == b.GridPosition;
@@ -342,6 +384,7 @@ namespace Tests.Scenarios
         {
             ResolveEndedPins();
             ResolveEndedHolds();
+            ResolveEndedGrapples();
             SquareGrid grid = _gm.Grid;
             var byPos = new Dictionary<Vector2Int, CharacterController>();
             foreach (CharacterController c in _job.Trace.KnownActors)

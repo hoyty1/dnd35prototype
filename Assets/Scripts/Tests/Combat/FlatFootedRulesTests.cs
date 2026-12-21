@@ -46,6 +46,7 @@ public static class FlatFootedRulesTests
             TestSharedDexDeniedReaders();
             TestNoAttacksOfOpportunity();
             TestCombatStartThroughTurnOrder();
+            TestSurpriseRoundFlatFooted();
             TestSpellTouchAcMatchesTouchArmorClass();
             TestAoOCountResetAtCombatStart();
             TestNeverFlatFooted();
@@ -254,7 +255,7 @@ public static class FlatFootedRulesTests
             turns.OnInitiativeCountReached += service.OnInitiativeCountReached;
             turns.OnTurnStarted += ch =>
             {
-                service.OnTurnStart(ch); // as GameManager.OnTurnStarted
+                service.OnTurnStart(ch, turns.IsSurpriseRound); // as GameManager.OnTurnStarted
                 log.Add(turns.CurrentRound + ":" + ch.Stats.CharacterName + ":" + (IsFlatFooted(ch) ? "ff" : "-")
                     + (IsFlatFooted(a) ? "A" : "") + (IsFlatFooted(b) ? "B" : "") + (IsFlatFooted(c) ? "C" : ""));
             };
@@ -276,6 +277,47 @@ public static class FlatFootedRulesTests
         {
             TurnDurations.ClearCurrentAnchor();
             Destroy(a, b, c, dead, host);
+        }
+    }
+
+    /// <summary>
+    /// The surprise round (combat basics step 22c, CMB-028; PHB p.137-138, R7): a surprise-round turn is not a regular
+    /// turn, so an aware creature that acts in it stays flat-footed until its turn in round 1 (PHB p.137, "before your
+    /// first regular turn in the initiative order"; delegated RAW reading 2026-12-20); an unaware one has no turn in it and
+    /// also stays flat-footed until its first regular turn, in round 1.
+    /// </summary>
+    private static void TestSurpriseRoundFlatFooted()
+    {
+        CharacterController a = Make("FF Surprise A"), b = Make("FF Surprise B"), c = Make("FF Surprise C");
+        var host = new GameObject("FlatFootedTest_SurpriseServices");
+        TurnService turns = host.AddComponent<TurnService>();
+        ConditionService service = host.AddComponent<ConditionService>();
+        var all = new List<CharacterController> { a, b, c };
+        var log = new List<string>();
+        try
+        {
+            service.Initialize(() => all);
+            turns.OnInitiativeCountReached += service.OnInitiativeCountReached;
+            turns.OnTurnStarted += ch =>
+            {
+                service.OnTurnStart(ch, turns.IsSurpriseRound); // as GameManager.OnTurnStarted
+                log.Add(turns.CurrentRound + ":" + ch.Stats.CharacterName + ":" + (IsFlatFooted(ch) ? "ff" : "-")
+                    + (IsFlatFooted(a) ? "A" : "") + (IsFlatFooted(b) ? "B" : "") + (IsFlatFooted(c) ? "C" : ""));
+            };
+
+            service.ApplyCombatStartFlatFooted(all);
+            turns.StartCombat(all, null, _ => true, all, ch => ch != b);
+            for (int i = 0; i < 4; i++)
+                turns.EndTurn();
+            string got = string.Join(" ", log);
+            string want = "0:FF Surprise A:ffABC 0:FF Surprise C:ffABC 1:FF Surprise A:-BC 1:FF Surprise B:-C 1:FF Surprise C:-";
+            Assert(got == want, "Aware or not, every combatant stays flat-footed through the surprise round and loses it at its first regular turn (PHB p.137-138)", "got: " + got);
+            turns.EndCombat();
+        }
+        finally
+        {
+            TurnDurations.ClearCurrentAnchor();
+            Destroy(a, b, c, host);
         }
     }
 

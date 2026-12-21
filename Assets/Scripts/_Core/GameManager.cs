@@ -1160,7 +1160,7 @@ public partial class GameManager : MonoBehaviour
             GazeRules.ClearStance(c, this);
             c?.RunTracker.Clear();
             if (c != null) c.ActiveTumble = null; // combat basics step 14: no tumble outlives its move
-            if (c != null) { c.ReadiedAction = null; c.ReadiedActionLapsedRound = 0; c.ClearReadiedCounterspell(); c.ChargeInProgress = false; c.StartedFullRound = null; } // step 16: nor a readied action, counterspell or charge its fight
+            if (c != null) { c.ReadiedAction = null; c.ReadiedActionLapsedRound = CharacterController.NoReadiedActionLapse; c.ClearReadiedCounterspell(); c.ChargeInProgress = false; c.StartedFullRound = null; } // step 16: nor a readied action, counterspell or charge its fight
             if (c?.Stats != null) { c.Stats.StunningFistDeclared = false; c.Stats.StunningFistAttemptedThisRound = false; } // step 19 review: no Stunning Fist declaration outlives its fight
         }
 
@@ -3723,7 +3723,15 @@ public partial class GameManager : MonoBehaviour
         CombatUI?.ShowCombatLog(CombatLogHelper.Info("", "Every combatant is flat-footed until its first turn (no Dexterity bonus to AC, no attacks of opportunity)."));
 
         List<CharacterController> forcedFirst = GetForcedFirstInitiativeActors();
-        _turnService?.StartCombat(activePCs, activeNPCs, IsPC, forcedFirst);
+        // The surprise round (combat basics step 22c, CMB-028, R7): TurnService runs one as round 0 when some but not all
+        // of the combatants heard their opponents (BattleStartAwareness); a creature the decision did not cover counts as
+        // aware. An unconscious creature (EncounterAwareness.IsUnconscious: unaware without a check, step 22b) cannot act
+        // at the start, so it neither starts nor blocks a surprise round (delegated RAW reading, 2026-12-20).
+        EncounterAwarenessResult awareness = BattleStartAwareness;
+        System.Func<CharacterController, bool> isAware = awareness != null
+            ? (System.Func<CharacterController, bool>)(c => awareness.IsAware(c) || awareness.EntryOf(c) == null)
+            : null;
+        _turnService?.StartCombat(activePCs, activeNPCs, IsPC, forcedFirst, isAware, EncounterAwareness.IsUnconscious);
 
         string orderStr = _turnService != null ? _turnService.GetInitiativeOrderString() : "No combatants";
         Debug.Log($"[Initiative] Combat begins! Initiative order:\n{orderStr}");
@@ -3735,7 +3743,7 @@ public partial class GameManager : MonoBehaviour
         GameEventSystem.Instance.Publish(new CombatStartedEvent
         {
             TotalCombatants = activePCs.Count + activeNPCs.Count,
-            Round = 1
+            Round = _turnService != null && _turnService.StartedWithSurpriseRound ? 0 : 1 // round 0: the surprise round (step 22c)
         });
 
         UpdateInitiativeUI();
@@ -3747,6 +3755,46 @@ public partial class GameManager : MonoBehaviour
     /// the surprise round (step 22c); null before the first battle and after the encounter reset. It changes no turn yet.
     /// </summary>
     public EncounterAwarenessResult BattleStartAwareness { get; private set; }
+
+    /// <summary>
+    /// The surprise round is running (combat basics step 22c, CMB-028; PHB p.137-138, R7): round 0, in which only the
+    /// creatures aware at the battle start act, each with a single move or standard action (TurnService.IsSurpriseRound).
+    /// </summary>
+    public bool IsSurpriseRound => _turnService != null && _turnService.IsSurpriseRound;
+
+    /// <summary>
+    /// <paramref name="creature"/> was unaware at the battle start and the surprise round is running: it has no turn in it
+    /// and stays flat-footed until its first regular turn (TurnService.IsSurprised; PHB p.138, R7).
+    /// </summary>
+    public bool IsSurprised(CharacterController creature) => _turnService != null && _turnService.IsSurprised(creature);
+
+    /// <summary>
+    /// Whether <paramref name="creature"/>'s running turn is a surprise-round turn: it acts with a single move or standard
+    /// action plus free actions (PHB p.137-138, R7; CharacterController.RefreshActionLimits sets
+    /// ActionEconomy.SingleActionOnly from it at the turn start, as for the staggered).
+    /// </summary>
+    public bool IsSurpriseRoundTurnOf(CharacterController creature) => IsSurpriseRound && IsCurrentTurnOf(creature);
+
+    /// <summary>
+    /// The combat log's opening of the surprise round (combat basics step 22c; the PC UI's banner beside the initiative
+    /// strip's "SURPRISE ROUND" and the turn indicator): who acts and who is surprised.
+    /// </summary>
+    private void AnnounceSurpriseRound()
+    {
+        if (_turnService == null || !_turnService.IsSurpriseRound)
+            return;
+        var acting = new List<string>();
+        var surprised = new List<string>();
+        foreach (TurnService.InitiativeEntry e in _turnService.InitiativeOrder)
+        {
+            if (e?.Character?.Stats == null)
+                continue;
+            (_turnService.IsSurprised(e.Character) ? surprised : acting).Add(e.Character.Stats.CharacterName);
+        }
+        CombatUI?.ShowCombatLog(CombatLogHelper.Special("⚡",
+            $"Surprise round: {string.Join(", ", acting)} {(acting.Count == 1 ? "acts" : "act")}, each with one move or standard action (PHB p.137-138); "
+            + $"{string.Join(", ", surprised)} {(surprised.Count == 1 ? "is" : "are")} surprised and flat-footed until {(surprised.Count == 1 ? "its" : "their")} first regular turn."));
+    }
 
     /// <summary>
     /// Decides <see cref="BattleStartAwareness"/> for <paramref name="combatants"/>, PCs and NPCs alike: the scenario
@@ -3822,7 +3870,8 @@ public partial class GameManager : MonoBehaviour
 
         // Start-of-turn condition processing, once per turn for PCs and NPCs alike and before the turn-skip check, so a
         // creature that cannot act still loses its start-of-turn conditions such as ChargePenalty (CMB-006, CMB-075).
-        _conditionService?.OnTurnStart(character);
+        // A surprise-round turn keeps the combat-start flat-footed state (PHB p.137, first regular turn; step 22c, R7).
+        _conditionService?.OnTurnStart(character, IsSurpriseRound);
         // A creature that did not run since its last turn started has stopped running (combat basics step 13, PHB p.144).
         RunRules.OnTurnStart(character);
 
@@ -3864,6 +3913,9 @@ public partial class GameManager : MonoBehaviour
         GameEventSystem.Instance.Publish(new NewRoundEvent { RoundNumber = round });
 
         CombatUI.AddTurnSeparator(round);
+        // Round 0 is the surprise round (combat basics step 22c): its opening line.
+        if (round == 0)
+            AnnounceSurpriseRound();
         ResetQuickenedSpellTrackingForAllCharacters();
         ResetAttackDamageModesForAllCharacters();
 
@@ -4404,7 +4456,9 @@ public partial class GameManager : MonoBehaviour
                 spellInfo = $"\n✦ Spells: {spellComp.GetSlotSummary()}";
         }
 
-        CombatUI.SetTurnIndicator($"{pcName}'s Turn - Choose an action  [I] Inventory  [K] Skills\n{actionInfo}{weaponStateInfo}{dwInfo}{featInfo}{spellInfo}");
+        // The surprise round's banner (combat basics step 22c, PHB p.137-138): a single move or standard action.
+        string surpriseInfo = IsSurpriseRound ? "SURPRISE ROUND (one move or standard action) - " : "";
+        CombatUI.SetTurnIndicator($"{surpriseInfo}{pcName}'s Turn - Choose an action  [I] Inventory  [K] Skills\n{actionInfo}{weaponStateInfo}{dwInfo}{featInfo}{spellInfo}");
 
         if (!pc.Actions.HasAnyActionLeft)
         {

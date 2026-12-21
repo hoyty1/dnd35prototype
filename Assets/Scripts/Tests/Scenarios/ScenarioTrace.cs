@@ -571,7 +571,31 @@ namespace Tests.Scenarios
             if (!_initEmitted)
                 EmitInit();
             Emit("round").Set("n", e.RoundNumber);
+            // The surprise round (round 0, combat basics step 22c): who acts in it and who is surprised, by key and team
+            // (the soak's surprise columns count them). Emitted only then, so no other job's trace changes.
+            if (e.RoundNumber == 0 && _gm != null && _gm.IsSurpriseRound)
+                EmitSurprise();
             _job.Checks.OnNewRound(e.RoundNumber);
+        }
+
+        private void EmitSurprise()
+        {
+            var aware = new List<JsonObj>();
+            var surprised = new List<string>();
+            TurnService ts = _gm.GetComponent<TurnService>();
+            if (ts != null && ts.InitiativeOrder != null)
+            {
+                foreach (TurnService.InitiativeEntry entry in ts.InitiativeOrder)
+                {
+                    if (entry?.Character == null)
+                        continue;
+                    if (ts.IsSurprised(entry.Character))
+                        surprised.Add(KeyOf(entry.Character));
+                    else
+                        aware.Add(new JsonObj().Set("actor", KeyOf(entry.Character)).Set("team", entry.Character.Team.ToString()));
+                }
+            }
+            Emit("surprise").Set("aware", aware).Set("surprised", surprised);
         }
 
         private void EmitInit()

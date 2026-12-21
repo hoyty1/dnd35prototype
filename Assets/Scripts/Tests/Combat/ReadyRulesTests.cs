@@ -486,7 +486,7 @@ public static class ReadyRulesTests
             readier.ReadiedAction = new ReadiedAction { Trigger = ReadyTrigger.EnemyEntersThreatenedSquare, Kind = ReadiedActionKind.Attack };
             readier.ReadiedActionLapsedRound = 3; // a set value, so the reset's clearing is what the assertion sees
             readier.ResetForNewCreature("ReadyRulesTests");
-            Assert(readier.ReadiedAction == null && !readier.ChargeInProgress && readier.ReadiedActionLapsedRound == 0,
+            Assert(readier.ReadiedAction == null && !readier.ChargeInProgress && readier.ReadiedActionLapsedRound == CharacterController.NoReadiedActionLapse,
                 "Slot reuse clears the readied action, the charge marker and the lapse round (ResetForNewCreature, CRE-046)");
         }
         finally

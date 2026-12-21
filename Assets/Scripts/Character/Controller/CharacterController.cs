@@ -1115,11 +1115,15 @@ public class CharacterController : MonoBehaviour
     public ReadiedAction ReadiedAction { get; internal set; }
 
     /// <summary>
-    /// The round in which this creature's readied action last lapsed unfired (<see cref="LapseReadiedAction"/>), else 0: the
-    /// AI does not set a weapon against a charge again on that turn (combat basics step 17, AiReadyChoice). Cleared at the
-    /// end of a fight and on slot reuse (<see cref="ResetForNewCreature"/>, CRE-046).
+    /// The round in which this creature's readied action last lapsed unfired (<see cref="LapseReadiedAction"/>), else
+    /// <see cref="NoReadiedActionLapse"/> (-1, not 0: round 0 is the surprise round, combat basics step 22c): the AI does not
+    /// set a weapon against a charge again on that turn (combat basics step 17, AiReadyChoice). Cleared at the end of a
+    /// fight and on slot reuse (<see cref="ResetForNewCreature"/>, CRE-046).
     /// </summary>
-    public int ReadiedActionLapsedRound { get; internal set; }
+    public int ReadiedActionLapsedRound { get; internal set; } = NoReadiedActionLapse;
+
+    /// <summary>The value of <see cref="ReadiedActionLapsedRound"/> when no readied action lapsed (combat basics step 22c).</summary>
+    public const int NoReadiedActionLapse = -1;
 
     /// <summary>
     /// The full-round action this creature started with a standard action and completes next turn with another (combat
@@ -5720,7 +5724,7 @@ public class CharacterController : MonoBehaviour
         RunTracker.Clear(); // combat basics step 13 (CMB-202, CRE-046)
         ActiveTumble = null; // combat basics step 14 (CMB-027, CRE-046)
         ReadiedAction = null; // combat basics step 16 (CMB-029, CRE-046)
-        ReadiedActionLapsedRound = 0; // combat basics step 17 (CRE-046)
+        ReadiedActionLapsedRound = NoReadiedActionLapse; // combat basics step 17 (CRE-046); -1 since step 22c
         StartedFullRound = null; // combat basics step 22 (CMB-278, CRE-046)
         MoveAttackMoveRules.EndSuppression(this); // combat basics step 18 (CMB-023, CRE-046)
         ChargeInProgress = false;
@@ -6810,8 +6814,9 @@ public class CharacterController : MonoBehaviour
 
     /// <summary>
     /// The one action-limit formula (PHB p.145 disabled, p.146 and glossary p.313 staggered, p.280 Slow, p.310
-    /// nauseated; MM p.266 single actions; CMB-095): one move or one standard action and no full-round action while
-    /// disabled, staggered, slowed or limited to single actions; a single move action while nauseated. It only sets the
+    /// nauseated; MM p.266 single actions; PHB p.137-138 the surprise round, combat basics step 22c; CMB-095): one move or
+    /// one standard action and no full-round action while disabled, staggered, slowed or limited to single actions, or on
+    /// its turn in the surprise round; a single move action while nauseated. It only sets the
     /// flags, so it never gives back an action already spent (<see cref="ActionEconomy.UseStandardAction"/> and
     /// <see cref="ActionEconomy.UseMoveAction"/> spend both halves while a limit is on). Called at turn start, on an HP
     /// state change and wherever Slow or Nauseated is applied or removed.
@@ -6824,7 +6829,10 @@ public class CharacterController : MonoBehaviour
         Actions.SingleActionOnly = _currentHPState == HPState.Disabled
             || _currentHPState == HPState.Staggered
             || (Stats != null && Stats.IsSingleActionsOnly)
-            || HasActiveSlowEffect;
+            || HasActiveSlowEffect
+            // Its turn in the surprise round: one move or standard action, plus free actions (PHB p.137-138; combat
+            // basics step 22c, reading R7).
+            || (GameManager.Instance != null && GameManager.Instance.IsSurpriseRoundTurnOf(this));
         Actions.MoveActionOnly = Stats != null && HasConditionDirect(CombatConditionType.Nauseated);
     }
 

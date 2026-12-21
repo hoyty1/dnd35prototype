@@ -186,7 +186,10 @@ public class CombatLogPanel : MonoBehaviour
 
     public void AddTurnSeparator(int turnNumber)
     {
-        AddMessage($"<color=#888888>─────── Turn {turnNumber} ───────</color>");
+        // Round 0 is the surprise round (combat basics step 22c).
+        AddMessage(turnNumber == 0
+            ? "<color=#888888>─────── Surprise round ───────</color>"
+            : $"<color=#888888>─────── Turn {turnNumber} ───────</color>");
     }
 
     public void ClearLog()

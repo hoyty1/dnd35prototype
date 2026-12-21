@@ -28,7 +28,8 @@ namespace Tests.Scenarios
         {
             ScenarioBuilder b = Scenario.Define("smoke/boot", "Boot, spawn, place, start, one idle round, halt and reset")
                 .Tags("smoke")
-                .MaxRounds(1);
+                .MaxRounds(1)
+                .Awareness(AwarenessMode.Rule); // the battle-start awareness rule and the surprise round (combat basics step 22c)
             Party(b, Control.Idle)
                 .Npc("goblin1", "goblin", 12, 9, Control.Idle)
                 .Npc("goblin2", "goblin", 12, 11, Control.Idle)
@@ -62,7 +63,8 @@ namespace Tests.Scenarios
 
         private static ScenarioDef TwoGoblinsAi(string id, string title, int maxRounds, string extraTag = null)
         {
-            ScenarioBuilder b = Scenario.Define(id, title).Tags("smoke").MaxRounds(maxRounds);
+            // The battle-start awareness rule and the surprise round (combat basics step 22c).
+            ScenarioBuilder b = Scenario.Define(id, title).Tags("smoke").MaxRounds(maxRounds).Awareness(AwarenessMode.Rule);
             if (extraTag != null)
                 b.Tags(extraTag);
             Party(b, Control.Ai)

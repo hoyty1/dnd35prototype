@@ -450,7 +450,7 @@ namespace Tests.Scenarios
                 return "ai";
             // The same test as GetScriptedTurn: no typed turn and no non-null coroutine script.
             if (spec.Control == Control.Scripted && Def.AiWhenUnscripted.Contains(spec.Key)
-                && Def.FindTurn(spec.Key, Gm != null ? Gm.CurrentRound : 0) == null
+                && Def.FindTurn(spec.Key, ScriptRound) == null
                 && !(Def.Scripts.TryGetValue(spec.Key, out Func<ScenarioContext, CharacterController, IEnumerator> script) && script != null))
                 return "ai";
             return spec.Control.ToString().ToLowerInvariant();
@@ -524,8 +524,14 @@ namespace Tests.Scenarios
                     return kept;
                 ScriptedSteps.DropRest(this, a, path, kept, 0, "the delayed action was lost (its own count came first)");
             }
-            return Def.FindTurn(spec.Key, Gm != null ? Gm.CurrentRound : 0)?.Steps;
+            return Def.FindTurn(spec.Key, ScriptRound)?.Steps;
         }
+
+        /// <summary>
+        /// The turn-script number of the current round: the round, or <see cref="ScenarioBuilder.SurpriseRound"/> in the
+        /// surprise round (round 0, combat basics step 22c), whose own script falls back to a round-0 ("every round") one.
+        /// </summary>
+        private int ScriptRound => Gm == null ? 0 : Gm.IsSurpriseRound ? ScenarioBuilder.SurpriseRound : Gm.CurrentRound;
 
         public void OnTurnStarted(CharacterController a, string controller)
         {

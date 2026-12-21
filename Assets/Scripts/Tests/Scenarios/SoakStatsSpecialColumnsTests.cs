@@ -81,9 +81,9 @@ public static class SoakStatsSpecialColumnsTests
         trace.Emit("actor").Set("key", "e1").Set("name", "Gorgon").Set("team", CharacterTeam.Enemy);
         trace.Emit("actor").Set("key", "e2").Set("name", "Basilisk").Set("team", CharacterTeam.Enemy);
         trace.Emit("round").Set("n", 1);
-        trace.Emit("turn_start").Set("actor", "p1");
-        trace.Emit("turn_start").Set("actor", "e1");
-        trace.Emit("turn_start").Set("actor", "e2");
+        trace.Emit("turn_start").Set("actor", "p1").Round = 1; // npcMaxTurns counts regular turns (round 1 on) since combat basics step 22c
+        trace.Emit("turn_start").Set("actor", "e1").Round = 1;
+        trace.Emit("turn_start").Set("actor", "e2").Round = 1;
         trace.Emit("end").Set("final", new List<JsonObj>
         {
             new JsonObj().Set("k", "p1").Set("hp", 10).Set("team", CharacterTeam.Player),
@@ -284,8 +284,10 @@ public static class SoakStatsSpecialColumnsTests
         Assert(I(with, "turns") == 3 && I(without, "turns") == 3 && I(with, "npcMaxTurns") == 1 && I(without, "npcMaxTurns") == 1,
             "Old record: turns and npcMaxTurns (the DC1 fallback measure) unchanged");
         List<string> keys = with.Select(kv => kv.Key).ToList();
-        Assert(keys.Count > 0 && keys[keys.Count - 1] == "specials" && keys.IndexOf("npc") >= 0 && keys.IndexOf("npc") < keys.IndexOf("specials"),
-            "Old record: the specials block is added after everything the record already held", string.Join(",", keys));
+        // Combat basics step 22c appended the surprise block after the specials (SoakStatsColumnsTests.TestSurpriseColumns).
+        int sp = keys.IndexOf("specials");
+        Assert(sp >= 0 && keys.IndexOf("npc") >= 0 && keys.IndexOf("npc") < sp && keys.Skip(sp + 1).SequenceEqual(new[] { "surprise" }),
+            "Old record: the specials block is added after everything the record already held, followed only by the surprise block", string.Join(",", keys));
     }
 
     private static void TestRowsAppendOnly()
@@ -304,14 +306,15 @@ public static class SoakStatsSpecialColumnsTests
             string[] f = lines.Length == 1 ? lines[0].Split('\t') : new string[0];
             int old = SoakStats.BaseRowColumns + SoakStats.NpcColumns.Length;
             int withSpecials = old + SoakStats.SpecialColumns.Length;
-            Assert(f.Length == withSpecials + 1 && f.Length == 32, "Rows: one line of 12 + 8 + 11 columns and npcMaxTurns", f.Length.ToString());
+            // Combat basics step 22c appended the two surprise columns after npcMaxTurns (SoakStatsColumnsTests.TestSurpriseColumns).
+            Assert(f.Length == withSpecials + 1 + SoakStats.SurpriseColumns.Length && f.Length == 34, "Rows: one line of 12 + 8 + 11 columns, npcMaxTurns and the 2 surprise columns", f.Length.ToString());
             Assert(f.Length >= old && f[0] == "soak/test" && f[1] == "7" && f[3] == "Victory" && f[5] == "1" && f[6] == "3" && f[7] == "2.5"
                    && f[8] == "1 gorgon" && f[9] == "8" && f[10] == "1" && f[11].Contains("Enemy=actors:2")
                    && string.Join("|", f.Skip(12).Take(8)) == "0||3|0|0|0|1|0",
                 "Rows: the first 20 columns keep the old layout (the 12 original ones, then the NPC columns)", string.Join(" | ", f.Take(old)));
-            Assert(f.Length == 32 && string.Join("|", f.Skip(old).Take(SoakStats.SpecialColumns.Length)) == ExpectedCounts,
+            Assert(f.Length == 34 && string.Join("|", f.Skip(old).Take(SoakStats.SpecialColumns.Length)) == ExpectedCounts,
                 "Rows: the special columns follow the NPC columns, in SpecialColumns order", string.Join("|", f.Skip(old)));
-            Assert(f.Length == 32 && f[31] == "1", "Rows: npcMaxTurns (the DC3 and DC1 measure) is the last column", f.Length > 0 ? f[f.Length - 1] : "");
+            Assert(f.Length == 34 && f[31] == "1", "Rows: npcMaxTurns (the DC3 and DC1 measure) is column 32, after the special columns", f.Length > 31 ? f[31] : "");
 
             MethodInfo fromRow = typeof(SoakStats).GetMethod("FromRow", BindingFlags.NonPublic | BindingFlags.Static);
             Assert(fromRow != null, "Rows: SoakStats.FromRow exists");

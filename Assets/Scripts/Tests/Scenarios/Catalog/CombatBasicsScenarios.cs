@@ -476,6 +476,21 @@ namespace Tests.Scenarios
             yield return S("cb-awareness-negative-move-silently-ui", () => AwarenessNegativeMoveSilently(ui: true));
             yield return S("cb-awareness-incorporeal-unheard", () => AwarenessIncorporealUnheard(ui: false));
             yield return S("cb-awareness-incorporeal-unheard-ui", () => AwarenessIncorporealUnheard(ui: true));
+            // Step 22c: the surprise round (CMB-028; R7).
+            yield return S("cb-surprise-aware-act-single-action", () => SurpriseAwareActSingleAction(ui: false));
+            yield return S("cb-surprise-aware-act-single-action-ui", () => SurpriseAwareActSingleAction(ui: true));
+            yield return S("cb-no-surprise-when-all-aware", () => NoSurpriseWhenAllAware(ui: false));
+            yield return S("cb-no-surprise-when-all-aware-ui", () => NoSurpriseWhenAllAware(ui: true));
+            yield return S("cb-surprised-flat-footed-until-turn", () => SurprisedFlatFootedUntilTurn(ui: false));
+            yield return S("cb-surprised-flat-footed-until-turn-ui", () => SurprisedFlatFootedUntilTurn(ui: true));
+            yield return S("cb-surprise-charge-at-speed", () => SurpriseChargeAtSpeed(ui: false));
+            yield return S("cb-surprise-charge-at-speed-ui", () => SurpriseChargeAtSpeed(ui: true));
+            yield return S("cb-surprise-ready-then-fire", () => SurpriseReadyThenFire(ui: false));
+            yield return S("cb-surprise-ready-then-fire-ui", () => SurpriseReadyThenFire(ui: true));
+            yield return S("cb-formian-hive-awareness", () => FormianHiveAwareness(ui: false));
+            yield return S("cb-formian-hive-awareness-ui", () => FormianHiveAwareness(ui: true));
+            yield return S("cb-minotaur-unaware-not-flat-footed", () => MinotaurUnawareNotFlatFooted(ui: false));
+            yield return S("cb-minotaur-unaware-not-flat-footed-ui", () => MinotaurUnawareNotFlatFooted(ui: true));
         }
 
         private static ScenarioDef S(string name, Func<ScenarioDef> build) => ScenarioCatalog.Safe("CombatBasicsScenarios rules/" + name, build);
@@ -8702,6 +8717,360 @@ namespace Tests.Scenarios
                 .Expect("No Move Silently for the shadow, no Listen for the fighters: 2 Move Silently and 1 Listen",
                     AwarenessDiceCount(3, "the fighters' 2 Move Silently, the shadow's 1 Listen"))
                 .RecordDice()
+                .Build();
+        }
+
+        // -- Step 22c: the surprise round (CMB-028; R7; PHB p.137-138) --
+
+        private static bool FlatFooted(CharacterController c) => c != null && c.HasConditionDirect(CombatConditionType.FlatFooted);
+
+        /// <summary>Records each named actor's flat-footed state as "ff.tag.key".</summary>
+        private static Step FlatFootedFacts(string tag, params string[] keys) => Step.Assert("flat-footed " + tag, ctx =>
+        {
+            foreach (string k in keys)
+                Fact(ctx, "ff." + tag + "." + k, FlatFooted(ctx.Get(k)));
+            return true;
+        });
+
+        /// <summary>Exactly the named actors start turns in the surprise round (round 0), each once.</summary>
+        private static Func<TraceView, ExpectResult> SurpriseTurns(params string[] keys) => v =>
+        {
+            List<string> got = v.Of("turn_start").Where(e => e.Round == 0).Select(e => e.Str("actor")).ToList();
+            bool ok = got.Count == keys.Length && keys.All(k => got.Count(g => g == k) == 1);
+            return ok ? ExpectResult.Pass("surprise-round turns: " + string.Join(", ", got))
+                : ExpectResult.Fail("surprise-round turns: " + (got.Count == 0 ? "none" : string.Join(", ", got)) + ", expected " + string.Join(", ", keys));
+        };
+
+        /// <summary>One "surprise" trace event and one "Surprise round:" log line.</summary>
+        private static Func<TraceView, ExpectResult> SurpriseRoundRan() => Expect.All(
+            Expect.Count("surprise", null, 1, 1),
+            Expect.Count("round", e => e.Int("n", -1) == 0, 1, 1),
+            LogLines(@"Surprise round: .* acts?, each with one move or standard action \(PHB p\.137-138\); .* (is|are) surprised", 1));
+
+        /// <summary>The econ of <paramref name="actor"/>'s turn end in <paramref name="round"/>: single-action limit, standard spent, no full-round.</summary>
+        private static Func<TraceView, ExpectResult> SingleActionTurnEnd(string actor, int round) => v =>
+        {
+            TraceEvent te = v.Of("turn_end").FirstOrDefault(e => e.Str("actor") == actor && e.Round == round);
+            if (te == null || !(te.Get("econ") is JsonObj econ))
+                return ExpectResult.Fail("no turn end of " + actor + " in round " + round);
+            bool single = econ.Get("single") is bool s && s;
+            bool full = econ.Get("full") is bool fu && fu;
+            return single && !full ? ExpectResult.Pass("single action, no full-round", te.Seq) : ExpectResult.Fail("single " + single + ", full " + full, te.Seq);
+        };
+
+        private static string SurpriseId(string name, bool ui) => "rules/cb-" + name + (ui ? "-ui" : string.Empty);
+
+        private static ScenarioBuilder Surprise(string id, string title, params string[] covers)
+            => Scenario.Define(id, title)
+                .Tags("rules", "awareness", "surprise", "combat-basics")
+                .Covers(new[] { "CMB-028", "combat basics step 22c", "PHB p.137", "PHB p.138", "PC_NPC_PARITY" }.Concat(covers).ToArray());
+
+        /// <summary>
+        /// rules/cb-surprise-aware-act-single-action(-ui) (CMB-028; R7; PHB p.137-138): only the aware act in the surprise
+        /// round, each with one move or standard action. AI: an aware AI-run orc warrior four squares from an unaware idle
+        /// fighter takes its surprise-round turn on the AI's own pick (batch 14's scorer inside the legal set): the turn
+        /// ends under the single-action limit with no full-round action, and it makes at most one attack; the fighter has
+        /// no turn in the surprise round. Ui: an aware Ui fighter next to an unaware goblin is limited to one action (no
+        /// full attack) and attacks once, after which no move is left; in round 1 it has its full round again. Both: one
+        /// surprise event and log line, round 0 before round 1.
+        /// </summary>
+        private static ScenarioDef SurpriseAwareActSingleAction(bool ui)
+        {
+            ScenarioBuilder b = Surprise(SurpriseId("surprise-aware-act-single-action", ui),
+                "Only the aware act in the surprise round, each with one move or standard action (PHB p.137-138; CMB-028)")
+                .MaxRounds(1);
+            if (!ui)
+            {
+                return b.AwareOnly("orc")
+                    .Npc("orc", "orc_warrior", 14, 10, Control.Ai)
+                    .Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter("Hero", 2)), 10, 10, Control.Idle)
+                    .Tweak("orc", Sturdy)
+                    .Tweak("hero", Ready)
+                    .Initiative("orc", "hero")
+                    .Expect("The orc's turns are AI turns", Expect.Controller("orc", "ai"))
+                    .Expect("A surprise round runs first (round 0)", SurpriseRoundRan())
+                    .Expect("Only the aware orc has a surprise-round turn (PHB p.137)", SurpriseTurns("orc"))
+                    .Expect("The orc's surprise turn is one action: the single-action limit, no full-round action (PHB p.138)", SingleActionTurnEnd("orc", 0))
+                    .Expect("At most one attack by the orc in the surprise round", v =>
+                    {
+                        int n = v.Attacks("orc", "hero", false, 0).Count;
+                        return n <= 1 ? ExpectResult.Pass(n + " attack(s)") : ExpectResult.Fail(n + " attacks");
+                    })
+                    .Expect("Both act in round 1", Expect.Count("turn_start", e => e.Round == 1, 2, 2))
+                    .Build();
+            }
+            return b.AwareOnly("hero")
+                .Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter("Hero", 4)), 10, 10, Control.Ui)
+                .Npc("gob", "goblin", 11, 10, Control.Idle)
+                .Tweak("hero", Ready)
+                .Tweak("gob", Sturdy)
+                .Initiative("hero", "gob")
+                .Turn("hero", ScenarioBuilder.SurpriseRound,
+                    Step.Assert("one action only in the surprise round: no full-round action", ctx =>
+                        ctx.Gm.IsSurpriseRound && ctx.Get("hero").Actions.SingleActionOnly && !ctx.Get("hero").Actions.HasFullRoundAction
+                        && ctx.Get("hero").Actions.HasStandardAction && ctx.Get("hero").Actions.HasMoveAction),
+                    Step.Attack("gob"),
+                    Step.Assert("after the attack no move action is left", ctx => !ctx.Get("hero").Actions.HasMoveAction),
+                    Step.EndTurn())
+                .Turn("hero", 1,
+                    Step.Assert("round 1: the full round again", ctx =>
+                        !ctx.Gm.IsSurpriseRound && !ctx.Get("hero").Actions.SingleActionOnly && ctx.Get("hero").Actions.HasFullRoundAction),
+                    Step.EndTurn())
+                .Expect("The hero's turns are Ui turns", Expect.Controller("hero", "ui"))
+                .Expect("The checks pass", Expect.AssertsPass())
+                .Expect("A surprise round runs first (round 0)", SurpriseRoundRan())
+                .Expect("Only the aware hero has a surprise-round turn (PHB p.137)", SurpriseTurns("hero"))
+                .Expect("One attack in the surprise round, under the single-action limit", Expect.All(ReadiedAttackCount("hero", "gob", 0, 1), SingleActionTurnEnd("hero", 0)))
+                .Build();
+        }
+
+        /// <summary>
+        /// rules/cb-no-surprise-when-all-aware(-ui) (CMB-028; R7; PHB p.137): with every combatant aware there is no surprise
+        /// round: no surprise event or line, the first turn is in round 1 and the first actor has its full round. A second
+        /// run of the same layout with no one aware (the Ui twin) has none either. AI: Scripted hero, everyone aware; Ui: a
+        /// Ui hero, no one aware.
+        /// </summary>
+        private static ScenarioDef NoSurpriseWhenAllAware(bool ui)
+        {
+            ScenarioBuilder b = Surprise(SurpriseId("no-surprise-when-all-aware", ui),
+                ui ? "No surprise round when no one is aware (PHB p.137; CMB-028)" : "No surprise round when everyone is aware (PHB p.137; CMB-028)")
+                .MaxRounds(1);
+            b = ui ? b.AwareOnly() : b.AwareOnly("hero", "gob");
+            return b.Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter("Hero", 2)), 10, 10, ui ? Control.Ui : Control.Scripted)
+                .Npc("gob", "goblin", 14, 10, Control.Idle)
+                .Tweak("hero", Ready)
+                .Tweak("gob", Sturdy)
+                .Initiative("hero", "gob")
+                .Turn("hero", 1,
+                    Step.Assert("round 1 is the first round and the hero has its full round", ctx =>
+                        !ctx.Gm.IsSurpriseRound && ctx.Gm.CurrentRound == 1 && ctx.Get("hero").Actions.HasFullRoundAction),
+                    Step.EndTurn())
+                .Expect("The checks pass", Expect.AssertsPass())
+                .Expect("No surprise round: no surprise event, no line, no round 0 turn", Expect.All(
+                    Expect.None("surprise", null), LogLines(@"Surprise round: ", 0), Expect.None("turn_start", e => e.Round == 0)))
+                .Expect("Both act in round 1", Expect.Count("turn_start", e => e.Round == 1, 2, 2))
+                .Build();
+        }
+
+        /// <summary>
+        /// rules/cb-surprised-flat-footed-until-turn(-ui) (CMB-028; R7; PHB p.137-138): goblin A (first in initiative) and
+        /// goblin B (last) are unaware; the fighter between them is aware. In the surprise round only the fighter acts; a
+        /// surprise-round turn is not a regular turn, so at it the fighter is still flat-footed (PHB p.137, "before your
+        /// first regular turn"; delegated RAW reading 2026-12-20), and both goblins stay flat-footed through it. In round 1
+        /// goblin A's first regular turn ends its state and the fighter's ends its own; at the fighter's round 1 turn goblin
+        /// B is still flat-footed (its turn is later) and A is not. AI: Scripted fighter; Ui: a Ui fighter.
+        /// </summary>
+        private static ScenarioDef SurprisedFlatFootedUntilTurn(bool ui)
+        {
+            return Surprise(SurpriseId("surprised-flat-footed-until-turn", ui),
+                    "Every combatant stays flat-footed until its first regular turn, the aware through their surprise-round turn (PHB p.137-138; CMB-028)")
+                .MaxRounds(1)
+                .AwareOnly("hero")
+                .Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter("Hero", 2)), 10, 10, ui ? Control.Ui : Control.Scripted)
+                .Npc("gobA", "goblin", 14, 9, Control.Idle)
+                .Npc("gobB", "goblin", 14, 11, Control.Idle)
+                .Tweak("hero", Ready)
+                .Tweak("gobA", Sturdy)
+                .Tweak("gobB", Sturdy)
+                .Initiative("gobA", "hero", "gobB")
+                .Turn("hero", ScenarioBuilder.SurpriseRound, FlatFootedFacts("r0", "hero", "gobA", "gobB"), Step.EndTurn())
+                .Turn("hero", 1, FlatFootedFacts("r1", "hero", "gobA", "gobB"), Step.EndTurn())
+                .Expect("The checks pass", Expect.AssertsPass())
+                .Expect("A surprise round in which only the hero acts", Expect.All(SurpriseRoundRan(), SurpriseTurns("hero")))
+                .Expect("At the hero's surprise turn: the hero and both goblins are still flat-footed (PHB p.137-138)",
+                    Expect.All(FactIs("ff.r0.hero", true), FactIs("ff.r0.gobA", true), FactIs("ff.r0.gobB", true)))
+                .Expect("At the hero's round 1 turn: the hero and goblin A have had their first regular turns, goblin B has not",
+                    Expect.All(FactIs("ff.r1.hero", false), FactIs("ff.r1.gobA", false), FactIs("ff.r1.gobB", true)))
+                .Expect("All three act in round 1", Expect.Count("turn_start", e => e.Round == 1, 3, 3))
+                .Build();
+        }
+
+        /// <summary>
+        /// rules/cb-surprise-charge-at-speed(-ui) (CMB-028; R7; PHB p.137-138, p.154): an aware fighter 4 at full health
+        /// charges in the surprise round. With one action it may only make a partial charge (a standard action): the near
+        /// dummy (a 3-square path) can be charged, the far one (seven squares, beyond the speed of 6 but within a full
+        /// charge's 12) cannot. The charge attack carries the +2 (every d20 a 19) and spends the standard action, not a
+        /// full-round one. AI: a Scripted fighter (the NPC path); Ui: the Charge button of a Ui fighter.
+        /// </summary>
+        private static ScenarioDef SurpriseChargeAtSpeed(bool ui)
+        {
+            return Surprise(SurpriseId("surprise-charge-at-speed", ui),
+                    "A charge in the surprise round is a partial charge at up to the speed (PHB p.137-138, p.154; CMB-028)", "PHB p.154", "CMB-108")
+                .MaxRounds(1)
+                .AwareOnly("hero")
+                .Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter("Hero", 4)), 10, 10, ui ? Control.Ui : Control.Scripted)
+                .Npc("dummy", "target_dummy", 14, 10, Control.Idle)
+                .Npc("far", "target_dummy", 10, 18, Control.Idle)
+                .Tweak("hero", Ready)
+                .Tweak("dummy", c => { Sturdy(c); c.Stats.CanMakeAttacksOfOpportunity = false; })
+                .Tweak("far", c => { Sturdy(c); c.Stats.CanMakeAttacksOfOpportunity = false; })
+                .Force(20, 19, null, -1)
+                .Initiative("hero", "dummy", "far")
+                .Turn("hero", ScenarioBuilder.SurpriseRound,
+                    Step.Assert("in the surprise round the hero may only make a partial charge", ctx =>
+                        ctx.Get("hero").Actions.SingleActionOnly && !ctx.Get("hero").Actions.HasFullRoundAction
+                        && ChargeRules.HasChargeAction(ctx.Get("hero"), out bool partial, out _) && partial),
+                    Step.Assert("the near dummy can be charged, the far one (beyond the speed) cannot", ctx =>
+                        ctx.Gm.CanChargeTargetForAI(ctx.Get("hero"), ctx.Get("dummy"))
+                        && !ctx.Gm.CanChargeTargetForAI(ctx.Get("hero"), ctx.Get("far"))),
+                    Step.Charge("dummy"),
+                    Step.Assert("after the charge", ctx => { Fact(ctx, "pos", Pos(ctx.Get("hero"))); return true; }))
+                .Turn("hero", 1,
+                    Step.Assert("round 1: a full charge is legal again", ctx =>
+                        ChargeRules.HasChargeAction(ctx.Get("hero"), out bool partial, out _) && !partial),
+                    Step.EndTurn())
+                .Expect("The checks pass", Expect.AssertsPass())
+                .Expect("A surprise round in which only the hero acts", Expect.All(SurpriseRoundRan(), SurpriseTurns("hero")))
+                .Expect("The Charge step is done", Expect.StepStatus("hero", 0, "Charge", 0, "done"))
+                .Expect("It is logged as a partial charge", LogLines("Hero makes a partial charge at", 1))
+                .Expect("The hero ends next to the dummy (on its near side) and makes one charge attack with the +2 (BAB 4, Str 3, charge 2: at least +9)", v =>
+                {
+                    List<TraceEvent> attacks = v.Attacks("hero", "dummy", false, 0);
+                    if (attacks.Count != 1)
+                        return ExpectResult.Fail(attacks.Count + " attack(s)");
+                    string pos = FactOf(v, "pos");
+                    string[] xy = (pos ?? "").Split(',');
+                    bool adjacent = xy.Length == 2 && int.TryParse(xy[0], out int x) && int.TryParse(xy[1], out int y)
+                        && Math.Max(Math.Abs(x - 14), Math.Abs(y - 10)) == 1 && x < 14;
+                    return adjacent && attacks[0].Int("mod") >= 9
+                        ? ExpectResult.Pass("at " + pos + ", mod " + attacks[0].Int("mod"), attacks[0].Seq)
+                        : ExpectResult.Fail("at " + pos + ", mod " + attacks[0].Int("mod"), attacks[0].Seq);
+                })
+                .Expect("The partial charge spent the standard action, not a full-round action", v =>
+                {
+                    TraceEvent te = v.Of("turn_end").FirstOrDefault(e => e.Str("actor") == "hero" && e.Round == 0);
+                    if (te == null || !(te.Get("econ") is JsonObj econ))
+                        return ExpectResult.Fail("no turn end");
+                    bool std = econ.Get("std") is bool su && su;
+                    bool full = econ.Get("full") is bool fu && fu;
+                    return std && !full ? ExpectResult.Pass("standard spent, no full-round") : ExpectResult.Fail("std " + std + ", full " + full);
+                })
+                .Build();
+        }
+
+        /// <summary>
+        /// rules/cb-surprise-ready-then-fire(-ui) (CMB-028; R7; PHB p.137-138, p.160): an aware fighter readies an attack in
+        /// the surprise round (a standard action) for an enemy entering a square it threatens. The unaware orc acts before
+        /// the fighter in round 1 (one initiative roll for both rounds) and walks up to it; the readied attack fires as the
+        /// orc enters the adjacent square, before the orc's own attack, and the readied action is spent. AI: a Scripted
+        /// fighter; Ui: a Ui fighter's Ready.
+        /// </summary>
+        private static ScenarioDef SurpriseReadyThenFire(bool ui)
+        {
+            return Surprise(SurpriseId("surprise-ready-then-fire", ui),
+                    "An attack readied in the surprise round fires in round 1 (PHB p.137-138, p.160; CMB-028)", "PHB p.160")
+                .MaxRounds(1)
+                .AwareOnly("hero")
+                .Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter("Hero", 2)), 10, 10, ui ? Control.Ui : Control.Scripted)
+                .Npc("orc", "orc_warrior", 14, 10, Control.Scripted)
+                .Tweak("hero", Ready)
+                .Tweak("orc", Sturdy)
+                .Initiative("orc", "hero")
+                .Turn("hero", ScenarioBuilder.SurpriseRound,
+                    Step.Ready(ReadyTrigger.EnemyEntersThreatenedSquare, ReadiedActionKind.Attack),
+                    Step.Assert("readied", ctx => NoteReadied(ctx, "hero", "readied")),
+                    Step.EndTurn())
+                .Turn("orc", 1,
+                    Step.Move(11, 10),
+                    Step.Assert("after the move", ctx => { Fact(ctx, "after.pos", Pos(ctx.Get("orc"))); return NoteReadied(ctx, "hero", "after"); }),
+                    Step.Attack("hero"),
+                    Step.EndTurn())
+                .Turn("hero", 1, Step.EndTurn())
+                .Expect("The checks pass", Expect.AssertsPass())
+                .Expect("A surprise round in which only the hero acts", Expect.All(SurpriseRoundRan(), SurpriseTurns("hero")))
+                .Expect("The ready step is done in the surprise round and the action is readied",
+                    Expect.All(Expect.StepStatus("hero", 0, "Ready", 0, "done"), FactIs("hero.readied", true)))
+                .Expect("One readied attack on the orc in round 1 (PHB p.160)", ReadiedAttackCount("hero", "orc", 1, 1))
+                .Expect("The readied action is spent; the orc reaches the hero", Expect.All(FactIs("hero.after", false), FactIs("after.pos", "11,10")))
+                .Expect("The readied attack comes before the orc's attack", v =>
+                {
+                    TraceEvent readied = v.Attacks("hero", "orc", false, 1).FirstOrDefault();
+                    TraceEvent own = v.Attacks("orc", "hero", false, 1).FirstOrDefault();
+                    return readied != null && own != null && readied.Seq < own.Seq ? ExpectResult.Pass("readied first") : ExpectResult.Fail("order wrong or missing");
+                })
+                .Build();
+        }
+
+        /// <summary>
+        /// rules/cb-formian-hive-awareness(-ui) (CMB-028; R7; MM p.108-109, PHB p.78): a formian taskmaster (Listen +9) 15 ft
+        /// from a fighter in kit armor hears it (every awareness d20 forced to 10: Listen 19 against Move Silently 5 + 1);
+        /// two formian workers (Listen +4) about 140 ft away do not (14 against 5 + 14), yet the hive mind makes them aware
+        /// (MM p.108), so all three formians act in the surprise round and the fighter, who hears none of them, does not.
+        /// At the taskmaster's surprise turn every formian is still flat-footed (a surprise-round turn is not a regular turn,
+        /// PHB p.137); at its round 1 turn its own state has ended and, through the hive mind, the workers' too, though their
+        /// own regular turns come later (one is not flat-footed, so none are). The taskmaster is Scripted (it only records
+        /// the facts), the workers idle. AI: a Scripted fighter; Ui: a Ui fighter.
+        /// </summary>
+        private static ScenarioDef FormianHiveAwareness(bool ui)
+        {
+            return Surprise(SurpriseId("formian-hive-awareness", ui),
+                    "The hive mind makes every formian aware, so all act in the surprise round (MM p.108; CMB-028)", "MM p.108", "MM p.109", "PHB p.78")
+                .MaxRounds(1)
+                .Awareness(AwarenessMode.Rule)
+                .Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter("Hero", 2)), 0, 0, ui ? Control.Ui : Control.Scripted)
+                .Npc("master", "formian_taskmaster", 3, 0, Control.Scripted)
+                .Npc("w1", "formian_worker", 19, 19, Control.Idle)
+                .Npc("w2", "formian_worker", 18, 19, Control.Idle)
+                .Tweak("hero", Ready)
+                .Tweak("master", Sturdy)
+                .Force(20, 10, AwarenessDice, -1)
+                .Initiative("master", "w1", "w2", "hero")
+                .Turn("master", ScenarioBuilder.SurpriseRound, FlatFootedFacts("master", "master", "w1", "w2"), Step.EndTurn())
+                .Turn("master", 1, FlatFootedFacts("m1", "master", "w1", "w2"), Step.EndTurn())
+                .Turn("hero", 1, AwarenessFacts("hero", "master", "w1", "w2"),
+                    Step.Assert("reasons", ctx =>
+                    {
+                        Fact(ctx, "reason.w1", ctx.Gm.BattleStartAwareness?.EntryOf(ctx.Get("w1"))?.Reason.ToString() ?? "none");
+                        Fact(ctx, "reason.master", ctx.Gm.BattleStartAwareness?.EntryOf(ctx.Get("master"))?.Reason.ToString() ?? "none");
+                        return true;
+                    }),
+                    Step.EndTurn())
+                .Expect("The taskmaster hears the fighter; the workers are aware through the hive mind; the fighter is unaware",
+                    Expect.All(FactIs("aware.master", true), FactIs("reason.master", "Heard"), FactIs("aware.w1", true), FactIs("aware.w2", true),
+                        FactIs("reason.w1", "HiveMind"), FactIs("aware.hero", false)))
+                .Expect("A surprise round in which all three formians act and the fighter does not (MM p.108)",
+                    Expect.All(SurpriseRoundRan(), SurpriseTurns("master", "w1", "w2")))
+                .Expect("At the taskmaster's surprise turn every formian is still flat-footed (PHB p.137, first regular turn)",
+                    Expect.All(FactIs("ff.master.master", true), FactIs("ff.master.w1", true), FactIs("ff.master.w2", true)))
+                .Expect("At the taskmaster's round 1 turn no formian is flat-footed, the workers through the hive mind (MM p.108)",
+                    Expect.All(FactIs("ff.m1.master", false), FactIs("ff.m1.w1", false), FactIs("ff.m1.w2", false)))
+                .RecordDice()
+                .Build();
+        }
+
+        /// <summary>
+        /// rules/cb-minotaur-unaware-not-flat-footed(-ui) (CMB-028; R7; MM p.189, PHB p.137): an unaware minotaur has no turn
+        /// in the surprise round, but its natural cunning means it is never flat-footed: when the aware fighter walks away
+        /// from it in the surprise round the minotaur makes an attack of opportunity, while an unaware orc beside the fighter,
+        /// flat-footed, makes none (PHB p.137). AI: a Scripted fighter; Ui: a Ui fighter.
+        /// </summary>
+        private static ScenarioDef MinotaurUnawareNotFlatFooted(bool ui)
+        {
+            return Surprise(SurpriseId("minotaur-unaware-not-flat-footed", ui),
+                    "An unaware minotaur has no surprise-round turn but is never flat-footed (MM p.189; CMB-028)", "MM p.188", "MM p.189")
+                .MaxRounds(1)
+                .AwareOnly("hero")
+                .Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter("Hero", 2)), 10, 10, ui ? Control.Ui : Control.Scripted)
+                .Npc("mino", "minotaur", 11, 10, Control.Idle)
+                .Npc("orc", "orc_warrior", 9, 11, Control.Idle)
+                .Tweak("hero", Ready)
+                .Tweak("mino", Sturdy)
+                .Tweak("orc", Sturdy)
+                .Initiative("hero", "mino", "orc")
+                .Turn("hero", ScenarioBuilder.SurpriseRound,
+                    FlatFootedFacts("r0", "hero", "mino", "orc"),
+                    Step.Assert("the minotaur is unaware", ctx => { Fact(ctx, "mino.surprised", ctx.Gm.IsSurprised(ctx.Get("mino"))); return true; }),
+                    Step.Move(7, 8),
+                    Step.EndTurn())
+                .Turn("hero", 1, Step.EndTurn())
+                .Expect("The checks pass", Expect.AssertsPass())
+                .Expect("A surprise round in which only the hero acts", Expect.All(SurpriseRoundRan(), SurpriseTurns("hero")))
+                .Expect("The minotaur is surprised but not flat-footed; the orc and the hero, before their first regular turns, are (MM p.189, PHB p.137)",
+                    Expect.All(FactIs("mino.surprised", true), FactIs("ff.r0.mino", false), FactIs("ff.r0.orc", true), FactIs("ff.r0.hero", true)))
+                .Expect("The minotaur makes an attack of opportunity as the hero walks away in the surprise round; the flat-footed orc none",
+                    Expect.All(
+                        v => v.Attacks("mino", "hero", true, 0).Count >= 1 ? ExpectResult.Pass("minotaur AoO") : ExpectResult.Fail("no minotaur AoO"),
+                        v => v.Attacks("orc", "hero", true, 0).Count == 0 ? ExpectResult.Pass("no orc AoO") : ExpectResult.Fail("the flat-footed orc made an AoO")))
                 .Build();
         }
     }

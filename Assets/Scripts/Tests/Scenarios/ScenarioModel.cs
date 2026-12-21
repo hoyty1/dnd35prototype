@@ -348,7 +348,12 @@ namespace Tests.Scenarios
             return d;
         }
 
-        /// <summary>The typed script for <paramref name="key"/> in <paramref name="round"/> (a round-0 script applies to every round without its own), or null.</summary>
+        /// <summary>
+        /// The typed script for <paramref name="key"/> in <paramref name="round"/> (a round-0 script applies to every round
+        /// without its own, the surprise round included), or null. <see cref="ScenarioBuilder.SurpriseRound"/> (-1) names
+        /// the surprise round (combat basics step 22c; the game numbers it 0, which a script's round 0 already means "every
+        /// round").
+        /// </summary>
         public TurnScript FindTurn(string key, int round)
         {
             TurnScript any = null;
@@ -506,7 +511,7 @@ namespace Tests.Scenarios
                 }
                 if (a.Control != Control.Scripted && a.Control != Control.Ui)
                     problems.Add("turn script for '" + t.Actor + "', whose control is " + a.Control + " (Scripted or Ui only)");
-                if (t.Round < 0)
+                if (t.Round < 0 && t.Round != ScenarioBuilder.SurpriseRound)
                     problems.Add("turn script for '" + t.Actor + "' has round " + t.Round);
                 if (!turnKeys.Add(t.Actor + "|" + t.Round))
                     problems.Add("two turn scripts for '" + t.Actor + "' in round " + t.Round);
@@ -679,7 +684,13 @@ namespace Tests.Scenarios
             return this;
         }
 
-        /// <summary>The typed steps <paramref name="actor"/> takes in <paramref name="round"/> (0: every round without its own script). The actor must be Scripted or Ui.</summary>
+        /// <summary>
+        /// The round number of a turn script for the surprise round (combat basics step 22c): the game numbers the surprise
+        /// round 0, which in <see cref="Turn"/> already means "every round without its own script".
+        /// </summary>
+        public const int SurpriseRound = -1;
+
+        /// <summary>The typed steps <paramref name="actor"/> takes in <paramref name="round"/> (0: every round without its own script; <see cref="SurpriseRound"/>: the surprise round). The actor must be Scripted or Ui.</summary>
         public ScenarioBuilder Turn(string actor, int round, params Step[] steps)
         {
             _def.TurnScripts.Add(new TurnScript { Actor = actor, Round = round, Steps = new List<Step>(steps ?? new Step[0]) });
