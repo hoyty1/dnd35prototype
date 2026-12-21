@@ -48,6 +48,13 @@ namespace Tests.Scenarios
         /// mode's default, instant in fast and fine mode, timed in watch mode.
         /// </summary>
         public PlaybackMode? Playback;
+        /// <summary>
+        /// awareness=all|rule: the battle-start awareness of every job whose scenario pins none (combat basics step 22b,
+        /// CMB-028; ScenarioBuilder.Awareness and AwareOnly win). Default all: every combatant is aware, no dice are rolled
+        /// and no log line is written, so every scenario written before step 22b keeps its hash. rule applies
+        /// EncounterAwareness.Decide (its Move Silently and Listen d20s and one log line per creature).
+        /// </summary>
+        public AwarenessMode Awareness = AwarenessMode.All;
 
         public const float DefaultWallCapSeconds = 120f;
 
@@ -127,6 +134,14 @@ namespace Tests.Scenarios
                             default: error = "playback must be instant or timed"; return null;
                         }
                         break;
+                    case "awareness":
+                        switch (val.ToLowerInvariant())
+                        {
+                            case "all": o.Awareness = AwarenessMode.All; break;
+                            case "rule": o.Awareness = AwarenessMode.Rule; break;
+                            default: error = "awareness must be all or rule"; return null;
+                        }
+                        break;
                     case "aispeed":
                         if (!float.TryParse(val, NumberStyles.Float, CultureInfo.InvariantCulture, out float sp) || !GameSettings.IsAiTurnSpeedChoice(sp))
                         { error = "aiSpeed must be 1, 1.5, 2, 3 or 4"; return null; }
@@ -147,10 +162,22 @@ namespace Tests.Scenarios
                + (Difficulty.HasValue ? ";difficulty=" + Difficulty.Value.ToString().ToLowerInvariant() : "")
                + (AiSpeed != 1f ? ";aiSpeed=" + AiSpeed.ToString(CultureInfo.InvariantCulture) : "")
                + (Group != GroupMode.Off ? ";group=" + Group.ToString().ToLowerInvariant() : "")
-               + (Playback.HasValue ? ";playback=" + Playback.Value.ToString().ToLowerInvariant() : "");
+               + (Playback.HasValue ? ";playback=" + Playback.Value.ToString().ToLowerInvariant() : "")
+               + (Awareness != AwarenessMode.All ? ";awareness=" + Awareness.ToString().ToLowerInvariant() : "");
 
         /// <summary>The playback a job runs with: the playback= option, else timed in watch mode and instant otherwise.</summary>
         public PlaybackMode PlaybackFor(string mode) => Playback ?? (mode == "watch" ? PlaybackMode.Timed : PlaybackMode.Instant);
+    }
+
+    /// <summary>
+    /// The harness's battle-start awareness option (RunOptions.Awareness, ScenarioBuilder.Awareness; combat basics step
+    /// 22b): All makes every combatant aware with no dice (ScenarioHooks.AwarenessOverride answers them all); Rule applies
+    /// EncounterAwareness.Decide (the hook answers null).
+    /// </summary>
+    public enum AwarenessMode
+    {
+        All,
+        Rule,
     }
 
     /// <summary>The harness's grouping option (RunOptions.Group, ScenarioBuilder.Grouping; grouped AI turns step 9).</summary>
@@ -1580,6 +1607,15 @@ namespace Tests.Scenarios
 
             if (def.InitiativeOrder != null && def.InitiativeOrder.Count > 0)
                 ScenarioHooks.ForcedFirstInitiative = def.InitiativeOrder.Select(k => job.Ctx.Actors[k]).ToList();
+            // Battle-start awareness (combat basics step 22b): a scripted list, else the pinned or run mode; Rule leaves
+            // the hook null so the game applies EncounterAwareness.Decide.
+            if (def.AwareKeys != null)
+            {
+                List<CharacterController> aware = def.AwareKeys.Select(k => job.Ctx.Actors[k]).ToList();
+                ScenarioHooks.AwarenessOverride = combatants => aware;
+            }
+            else if ((def.Awareness ?? job.Options.Awareness) == AwarenessMode.All)
+                ScenarioHooks.AwarenessOverride = combatants => combatants;
             ScenarioHooks.ScriptedTurn = ScenarioHooks.SafeTurn(job.GetScriptedTurn);
 
             // g. Trace, checks, dice, input, log, fast mode

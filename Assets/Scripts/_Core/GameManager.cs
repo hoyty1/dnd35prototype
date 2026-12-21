@@ -1145,6 +1145,8 @@ public partial class GameManager : MonoBehaviour
         _controlSuppressedByWard.Clear();
         // Nor an AI height plan (batch 16 step 8 review): the pooled controllers are reused (CRE-046).
         _aiService?.ClearHeightPlans();
+        // Nor the battle-start awareness (combat basics step 22b): it names creatures of the fight that ended.
+        BattleStartAwareness = null;
 
         // Nor an item retrieved into a hand (D7, batch 13 step 14): the next fight starts with it stowed.
         // Nor an AI damage memory (batch 14 step 2): it names creatures of the fight that ended.
@@ -3710,6 +3712,9 @@ public partial class GameManager : MonoBehaviour
         // starts, which TurnService.StartCombat does at once.
         var combatants = new List<CharacterController>(activePCs);
         combatants.AddRange(activeNPCs);
+        // Awareness at the battle start (combat basics step 22b, CMB-028): decided once, after placement and before
+        // initiative, and stored for the surprise round (step 22c); it changes no turn by itself.
+        DecideBattleStartAwareness(combatants);
         _conditionService?.ApplyCombatStartFlatFooted(combatants);
         // A new encounter: each barbarian may rage once in it (PHB p.25; D10).
         foreach (CharacterController c in combatants)
@@ -3734,6 +3739,44 @@ public partial class GameManager : MonoBehaviour
         });
 
         UpdateInitiativeUI();
+    }
+
+    /// <summary>
+    /// The awareness decided at the start of the current battle (combat basics step 22b, CMB-028; R8, R9, D6-D8): who
+    /// heard its opponents before contact. Set by <see cref="StartCombat"/> after placement and before initiative, read by
+    /// the surprise round (step 22c); null before the first battle and after the encounter reset. It changes no turn yet.
+    /// </summary>
+    public EncounterAwarenessResult BattleStartAwareness { get; private set; }
+
+    /// <summary>
+    /// Decides <see cref="BattleStartAwareness"/> for <paramref name="combatants"/>, PCs and NPCs alike: the scenario
+    /// harness's list when it gives one (ScenarioHooks.AwarenessOverride: no dice, no log line), else the rule
+    /// (<see cref="EncounterAwareness.Decide"/>), whose line for each creature goes to the combat log. An exception in the
+    /// rule is logged and everyone counts as aware (the behaviour before step 22b), so the battle still starts.
+    /// </summary>
+    private void DecideBattleStartAwareness(List<CharacterController> combatants)
+    {
+        IEnumerable<CharacterController> scripted = ScenarioHooks.AwarenessOverride?.Invoke(combatants);
+        if (scripted != null)
+        {
+            BattleStartAwareness = EncounterAwareness.FromList(combatants, scripted);
+            return;
+        }
+
+        try
+        {
+            BattleStartAwareness = EncounterAwareness.Decide(combatants);
+        }
+        catch (System.Exception ex)
+        {
+            // A fault in the rule must not stop the battle from starting: everyone counts as aware, as before step 22b.
+            Debug.LogError($"[Awareness] EncounterAwareness.Decide failed; every combatant counts as aware: {ex}");
+            BattleStartAwareness = EncounterAwareness.FromList(combatants, combatants);
+            return;
+        }
+        foreach (string line in BattleStartAwareness.LogLines)
+            CombatUI?.ShowCombatLog(CombatLogHelper.Info("", line));
+        Debug.Log($"[Awareness] {BattleStartAwareness.AwareCount} of {BattleStartAwareness.Entries.Count} combatants aware at the battle start");
     }
 
     private List<CharacterController> GetForcedFirstInitiativeActors()

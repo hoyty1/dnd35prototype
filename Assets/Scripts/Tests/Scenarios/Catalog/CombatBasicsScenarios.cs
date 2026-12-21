@@ -464,6 +464,18 @@ namespace Tests.Scenarios
             yield return S("cb-slowed-start-cast", () => SlowedStartCast(ui: false));
             yield return S("cb-slowed-start-cast-ui", () => SlowedStartCast(ui: true));
             yield return S("cb-started-cast-lost-to-damage", () => StartedCastLostToDamage());
+            // Step 22b: awareness at the battle start by hearing (CMB-028; R8, R9, D6-D8).
+            yield return S("cb-awareness-goblins-unheard", () => AwarenessGoblinsUnheard(ui: false));
+            yield return S("cb-awareness-goblins-unheard-ui", () => AwarenessGoblinsUnheard(ui: true));
+            yield return S("cb-awareness-plate-party-heard", () => AwarenessPlatePartyHeard(ui: false));
+            yield return S("cb-awareness-plate-party-heard-ui", () => AwarenessPlatePartyHeard(ui: true));
+            yield return S("cb-awareness-deafened", () => AwarenessDeafened(ui: false));
+            yield return S("cb-awareness-deafened-ui", () => AwarenessDeafened(ui: true));
+            yield return S("cb-awareness-scripted-list", AwarenessScriptedList);
+            yield return S("cb-awareness-negative-move-silently", () => AwarenessNegativeMoveSilently(ui: false));
+            yield return S("cb-awareness-negative-move-silently-ui", () => AwarenessNegativeMoveSilently(ui: true));
+            yield return S("cb-awareness-incorporeal-unheard", () => AwarenessIncorporealUnheard(ui: false));
+            yield return S("cb-awareness-incorporeal-unheard-ui", () => AwarenessIncorporealUnheard(ui: true));
         }
 
         private static ScenarioDef S(string name, Func<ScenarioDef> build) => ScenarioCatalog.Safe("CombatBasicsScenarios rules/" + name, build);
@@ -8425,6 +8437,271 @@ namespace Tests.Scenarios
                 })
                 .Expect("The started casting is lost and its slot spent (PHB p.174)", Expect.All(FactIs("lost.started", "none"), FactIs("lost.slots", 0),
                     LogLines("started casting of Sleep is lost", 1)))
+                .Build();
+        }
+        // -- Step 22b: awareness at the battle start (CMB-028; R8, R9, D6-D8) --
+
+        /// <summary>The awareness d20 context fragment (both EncounterAwareness contexts contain it).</summary>
+        private const string AwarenessDice = "at the battle start (awareness)";
+
+        /// <summary>Records each named actor's battle-start awareness ("aware.key"), the result's source and its SomeAware.</summary>
+        private static Step AwarenessFacts(params string[] keys) => Step.Assert("awareness", ctx =>
+        {
+            EncounterAwarenessResult r = ctx.Gm.BattleStartAwareness;
+            Fact(ctx, "source", r != null ? r.Source.ToString() : "none");
+            Fact(ctx, "some", r != null && r.SomeAware);
+            foreach (string k in keys)
+                Fact(ctx, "aware." + k, r != null && r.IsAware(ctx.Get(k)));
+            return true;
+        });
+
+        /// <summary>
+        /// rules/cb-awareness-goblins-unheard(-ui) (CMB-028; R8, R9, D7; PHB p.78-79, MM p.133): three goblins (Move Silently
+        /// +5) approach a party of two Human fighters (Listen +0) quietly; every awareness d20 is forced to 10. Each goblin's
+        /// Move Silently is 15, so the nearest one, 45 ft away, needs Listen 19 (15 + 4): both fighters, at Listen 10, hear
+        /// no one and are unaware. The goblins (Listen +2, 12) hear the fighters in their kit armor (scale mail and a heavy
+        /// shield, -6: Move Silently 10 + 1 - 6 = 5, DC 9): aware. One log line per creature; the step changes no turn.
+        /// AI: Scripted fighters (the NPC path); Ui: the first fighter is a Ui PC.
+        /// </summary>
+        private static ScenarioDef AwarenessGoblinsUnheard(bool ui)
+        {
+            string id = ui ? "rules/cb-awareness-goblins-unheard-ui" : "rules/cb-awareness-goblins-unheard";
+            return Scenario.Define(id, "Quiet goblins are not heard by a party of fighters at the battle start, and hear them (PHB p.78-79; CMB-028)")
+                .Tags("rules", "awareness", "skills", "combat-basics")
+                .Covers("CMB-028", "combat basics step 22b", "PHB p.78", "PHB p.79", "MM p.133", "PC_NPC_PARITY")
+                .MaxRounds(1)
+                .Awareness(AwarenessMode.Rule)
+                .Pc("fighter", ActorSource.Stats(() => RulesScenarios.Fighter("Fighter", 2)), 3, 10, ui ? Control.Ui : Control.Scripted)
+                .Pc("scout", ActorSource.Stats(() => RulesScenarios.Fighter("Scout", 2)), 3, 12, Control.Idle)
+                .Npc("g1", "goblin", 12, 10, Control.Idle)
+                .Npc("g2", "goblin", 12, 12, Control.Idle)
+                .Npc("g3", "goblin", 13, 11, Control.Idle)
+                .Tweak("fighter", Sturdy)
+                .Tweak("scout", Sturdy)
+                .Force(20, 10, AwarenessDice, -1)
+                .Initiative("fighter", "scout", "g1", "g2", "g3")
+                .Turn("fighter", 1, AwarenessFacts("fighter", "scout", "g1", "g2", "g3"),
+                    Step.Assert("skills", ctx =>
+                    {
+                        Fact(ctx, "goblinMS", ctx.Get("g1").Stats.GetSkillBonus("Move Silently"));
+                        Fact(ctx, "fighterListen", ctx.Get("fighter").Stats.GetSkillBonus("Listen"));
+                        Fact(ctx, "fighterMS", ctx.Get("fighter").Stats.GetSkillBonus("Move Silently"));
+                        return true;
+                    }))
+                .Expect("The rule decided (awareness=rule), and some but not all are aware", Expect.All(FactIs("source", "Rule"), FactIs("some", true)))
+                .Expect("Setup: the goblin's Move Silently is +5 (MM p.133), the fighter's Listen +0 and Move Silently -5 in kit armor",
+                    Expect.All(FactIs("goblinMS", 5), FactIs("fighterListen", 0), FactIs("fighterMS", -5)))
+                .Expect("Neither fighter hears a goblin: Listen 10 against Move Silently 15 + 4 at best (45 ft; PHB p.78)", Expect.All(
+                    FactIs("aware.fighter", false), FactIs("aware.scout", false),
+                    LogLines(@"Awareness: Fighter hears no one: Listen 10; the easiest to hear, Goblin[^,]*, needed Move Silently 15 \+ 4 \(45 ft\)\.", 1),
+                    LogLines(@"Awareness: Scout hears no one: Listen 10;", 1)))
+                .Expect("Every goblin hears the armored fighters (Listen 12 against Move Silently 5 + 4 or more)", Expect.All(
+                    FactIs("aware.g1", true), FactIs("aware.g2", true), FactIs("aware.g3", true),
+                    LogLines(@"Awareness: Goblin[^:]* hears (Fighter|Scout)( \(and 1 more\))?: Listen 12 against Move Silently 5 \+ \d \(\d+ ft\)\.", 3)))
+                .Expect("One awareness line per creature, none for anything else", LogLines(@"^Awareness: ", 5))
+                .Expect("The Move Silently and Listen d20s are the awareness rolls, all forced to 10",
+                    v => v.Of("dice").Count(e => (e.Str("ctx") ?? "").Contains(AwarenessDice)) == 10
+                        ? ExpectResult.Pass("10 awareness d20s")
+                        : ExpectResult.Fail(v.Of("dice").Count(e => (e.Str("ctx") ?? "").Contains(AwarenessDice)) + " awareness d20s, expected 10 (5 Move Silently, 5 Listen)"))
+                .RecordDice()
+                .Build();
+        }
+
+        /// <summary>
+        /// rules/cb-awareness-plate-party-heard(-ui) (CMB-028; R8, R9; PHB p.78-79, p.123, MM p.199): an ogre (Listen +2;
+        /// Large, 45 ft from both PCs' spaces) listens for a Human fighter in full plate with no shield (Move Silently 10 + 1
+        /// - 6 = 5) and a Human rogue with no armor (Move Silently 10 + 3 = 13); every awareness d20 is forced to 10. The
+        /// ogre's Listen 12 meets the plate wearer's DC 9 (5 + 4) and misses the rogue's 17 (13 + 4): it is aware, its line
+        /// names the fighter and counts no other. AI: Scripted PCs; Ui: the fighter is a Ui PC.
+        /// </summary>
+        private static ScenarioDef AwarenessPlatePartyHeard(bool ui)
+        {
+            string id = ui ? "rules/cb-awareness-plate-party-heard-ui" : "rules/cb-awareness-plate-party-heard";
+            return Scenario.Define(id, "An ogre hears the fighter in full plate, not the unarmored rogue, at the battle start (PHB p.78-79, p.123; CMB-028)")
+                .Tags("rules", "awareness", "skills", "combat-basics")
+                .Covers("CMB-028", "combat basics step 22b", "PHB p.78", "PHB p.79", "PHB p.123", "MM p.199", "PC_NPC_PARITY")
+                .MaxRounds(1)
+                .Awareness(AwarenessMode.Rule)
+                .Pc("plate", ActorSource.Stats(() => RulesScenarios.Fighter("Plate Fighter", 2)), 3, 10, ui ? Control.Ui : Control.Scripted)
+                .Pc("rogue", ActorSource.Stats(() => Rogue("Quiet Rogue", 3)), 3, 12, Control.Idle)
+                .Npc("ogre", "ogre", 12, 10, Control.Idle)
+                .Tweak("plate", c =>
+                {
+                    Ready(c);
+                    global::Inventory inv = Inv(c);
+                    if (inv != null)
+                    {
+                        inv.ArmorRobeSlot = ItemDatabase.CloneItem(ItemID.ArmorPlate);
+                        inv.RecalculateStats();
+                    }
+                })
+                .Tweak("rogue", c => { RulesScenarios.StripArmor(c); Sturdy(c); })
+                .Force(20, 10, AwarenessDice, -1)
+                .Initiative("plate", "rogue", "ogre")
+                .Turn("plate", 1, AwarenessFacts("plate", "rogue", "ogre"),
+                    Step.Assert("skills", ctx =>
+                    {
+                        Fact(ctx, "plateMS", ctx.Get("plate").Stats.GetSkillBonus("Move Silently"));
+                        Fact(ctx, "rogueMS", ctx.Get("rogue").Stats.GetSkillBonus("Move Silently"));
+                        Fact(ctx, "ogreListen", ctx.Get("ogre").Stats.GetSkillBonus("Listen"));
+                        Fact(ctx, "ogreHeard", ctx.Gm.BattleStartAwareness?.EntryOf(ctx.Get("ogre"))?.HeardCount ?? -1);
+                        return true;
+                    }))
+                .Expect("Setup: Move Silently +1 - 6 in full plate (PHB p.123) and +3 unarmored; the ogre's Listen +2 (MM p.199)",
+                    Expect.All(FactIs("plateMS", -5), FactIs("rogueMS", 3), FactIs("ogreListen", 2)))
+                .Expect("The ogre hears the plate wearer and only it: Listen 12 against Move Silently 5 + 4 (45 ft; PHB p.78)", Expect.All(
+                    FactIs("aware.ogre", true), FactIs("ogreHeard", 1),
+                    LogLines(@"Awareness: Ogre[^:]* hears Plate Fighter: Listen 12 against Move Silently 5 \+ 4 \(45 ft\)\.", 1)))
+                .Expect("One awareness line per creature", LogLines(@"^Awareness: ", 3))
+                .RecordDice()
+                .Build();
+        }
+
+        /// <summary>
+        /// rules/cb-awareness-deafened(-ui) (CMB-028; R8, D7; PHB p.78, p.307): a deafened Human fighter and a hearing one face
+        /// a human commoner zombie (mindless: it does not move quietly, DC 0 plus the distance, and makes no Move Silently
+        /// check); every awareness d20 is forced to 20. The deafened fighter fails every Listen check and is unaware (no
+        /// Listen d20 is rolled for it); the other hears the zombie ("not moving quietly") and is aware. AI: Scripted
+        /// fighters; Ui: the deafened fighter is a Ui PC.
+        /// </summary>
+        private static ScenarioDef AwarenessDeafened(bool ui)
+        {
+            string id = ui ? "rules/cb-awareness-deafened-ui" : "rules/cb-awareness-deafened";
+            return Scenario.Define(id, "A deafened fighter hears no one at the battle start, even a shambling zombie its ally hears (PHB p.78, p.307; CMB-028)")
+                .Tags("rules", "awareness", "conditions", "combat-basics")
+                .Covers("CMB-028", "combat basics step 22b", "PHB p.78", "PHB p.307", "MM p.266", "PC_NPC_PARITY")
+                .MaxRounds(1)
+                .Awareness(AwarenessMode.Rule)
+                .Pc("deaf", ActorSource.Stats(() => RulesScenarios.Fighter("Deaf Fighter", 2)), 5, 10, ui ? Control.Ui : Control.Scripted)
+                .Pc("ally", ActorSource.Stats(() => RulesScenarios.Fighter("Ally Fighter", 2)), 5, 12, Control.Idle)
+                .Npc("zombie", "zombie_human_commoner", 8, 10, Control.Idle)
+                .Tweak("deaf", Sturdy)
+                .Tweak("ally", Sturdy)
+                .StartCondition("deaf", CombatConditionType.Deafened, -1)
+                .Force(20, 20, AwarenessDice, -1)
+                .Initiative("deaf", "ally", "zombie")
+                .Turn("deaf", 1, AwarenessFacts("deaf", "ally", "zombie"),
+                    Step.Assert("zombie", ctx => { Fact(ctx, "zombieQuiet", EncounterAwareness.MovesQuietly(ctx.Get("zombie"))); return true; }))
+                .Expect("The zombie is mindless and does not move quietly (D7)", FactIs("zombieQuiet", false))
+                .Expect("The deafened fighter is unaware and says so (PHB p.307)", Expect.All(FactIs("aware.deaf", false),
+                    LogLines(@"Awareness: Deaf Fighter is deafened and hears no one\.", 1)))
+                .Expect("The other fighter hears the zombie, which is not moving quietly (DC 0 plus the distance; PHB p.78)", Expect.All(FactIs("aware.ally", true),
+                    LogLines(@"Awareness: Ally Fighter hears [^:]+: Listen 20 against DC 0 \+ \d \(\d+ ft\), not moving quietly\.", 1)))
+                .Expect("No Listen d20 for the deafened fighter, none of Move Silently for the zombie: 2 Move Silently and 2 Listen",
+                    v => v.Of("dice").Count(e => (e.Str("ctx") ?? "").Contains(AwarenessDice)) == 4
+                        ? ExpectResult.Pass("4 awareness d20s")
+                        : ExpectResult.Fail(v.Of("dice").Count(e => (e.Str("ctx") ?? "").Contains(AwarenessDice)) + " awareness d20s, expected 4"))
+                .RecordDice()
+                .Build();
+        }
+
+        /// <summary>
+        /// rules/cb-awareness-scripted-list (combat basics step 22b; the harness seam): .AwareOnly("ogre") makes only the ogre
+        /// aware, with no dice and no awareness line (ScenarioHooks.AwarenessOverride answers the list). Harness only: no rule
+        /// is under test, so it has no Ui twin.
+        /// </summary>
+        private static ScenarioDef AwarenessScriptedList()
+        {
+            return Scenario.Define("rules/cb-awareness-scripted-list", "A scripted aware list sets the battle-start awareness with no dice and no log line (combat basics step 22b)")
+                .Tags("rules", "awareness", "harness", "combat-basics")
+                .Covers("CMB-028", "combat basics step 22b")
+                .MaxRounds(1)
+                .AwareOnly("ogre")
+                .Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter("Hero", 2)), 3, 10, Control.Scripted)
+                .Npc("ogre", "ogre", 12, 10, Control.Idle)
+                .Tweak("hero", Sturdy)
+                .Initiative("hero", "ogre")
+                .Turn("hero", 1, AwarenessFacts("hero", "ogre"))
+                .Expect("Only the listed ogre is aware; the result is scripted",
+                    Expect.All(FactIs("source", "Scripted"), FactIs("aware.ogre", true), FactIs("aware.hero", false), FactIs("some", true)))
+                .Expect("No awareness line", LogLines(@"^Awareness: ", 0))
+                .Expect("No awareness d20", v => v.Of("dice").Any(e => (e.Str("ctx") ?? "").Contains(AwarenessDice))
+                    ? ExpectResult.Fail("an awareness d20 was rolled") : ExpectResult.Pass("no awareness d20"))
+                .RecordDice()
+                .Build();
+        }
+
+        /// <summary>Counts the awareness d20s of a run (both EncounterAwareness contexts).</summary>
+        private static Func<TraceView, ExpectResult> AwarenessDiceCount(int expected, string what) => v =>
+        {
+            int n = v.Of("dice").Count(e => (e.Str("ctx") ?? "").Contains(AwarenessDice));
+            return n == expected ? ExpectResult.Pass(n + " awareness d20s") : ExpectResult.Fail(n + " awareness d20s, expected " + expected + " (" + what + ")");
+        };
+
+        /// <summary>
+        /// rules/cb-awareness-negative-move-silently(-ui) (CMB-028; R8, R9; PHB p.64, p.78-79, MM p.133): a Human fighter in
+        /// kit armor (Move Silently -5) and a goblin (Move Silently +5, Listen +2) 45 ft apart; every awareness d20 is forced
+        /// to 1. The fighter's Move Silently is -4, a real result that replaces the DC: the goblin's Listen 3 meets -4 + 4 = 0
+        /// and it hears the fighter (a dropped negative result would leave DC 0 + 4 and the line "not moving quietly"). The
+        /// fighter's Listen 1 misses the goblin's 6 + 4. AI: a Scripted fighter; Ui: the fighter is a Ui PC.
+        /// </summary>
+        private static ScenarioDef AwarenessNegativeMoveSilently(bool ui)
+        {
+            string id = ui ? "rules/cb-awareness-negative-move-silently-ui" : "rules/cb-awareness-negative-move-silently";
+            return Scenario.Define(id, "A negative Move Silently result is a real DC at the battle start: a goblin hears a clumsy fighter (PHB p.64, p.78-79; CMB-028)")
+                .Tags("rules", "awareness", "skills", "combat-basics")
+                .Covers("CMB-028", "combat basics step 22b", "PHB p.64", "PHB p.78", "PHB p.79", "MM p.133", "PC_NPC_PARITY")
+                .MaxRounds(1)
+                .Awareness(AwarenessMode.Rule)
+                .Pc("fighter", ActorSource.Stats(() => RulesScenarios.Fighter("Fighter", 2)), 3, 10, ui ? Control.Ui : Control.Scripted)
+                .Npc("gob", "goblin", 12, 10, Control.Idle)
+                .Tweak("fighter", Sturdy)
+                .Force(20, 1, AwarenessDice, -1)
+                .Initiative("fighter", "gob")
+                .Turn("fighter", 1, AwarenessFacts("fighter", "gob"),
+                    Step.Assert("skills", ctx => { Fact(ctx, "fighterMS", ctx.Get("fighter").Stats.GetSkillBonus("Move Silently")); return true; }))
+                .Expect("Setup: the fighter's Move Silently is -5 in kit armor", FactIs("fighterMS", -5))
+                .Expect("The goblin hears the fighter: Listen 3 against Move Silently -4 + 4 (45 ft; the tie hears, PHB p.64)", Expect.All(
+                    FactIs("aware.gob", true),
+                    LogLines(@"Awareness: Goblin[^:]* hears Fighter: Listen 3 against Move Silently -4 \+ 4 \(45 ft\)\.", 1)))
+                .Expect("The fighter does not hear the goblin: Listen 1 against Move Silently 6 + 4", Expect.All(
+                    FactIs("aware.fighter", false),
+                    LogLines(@"Awareness: Fighter hears no one: Listen 1; the easiest to hear, Goblin[^,]*, needed Move Silently 6 \+ 4 \(45 ft\)\.", 1)))
+                .Expect("No line calls the fighter 'not moving quietly'", LogLines("not moving quietly", 0))
+                .Expect("2 Move Silently and 2 Listen d20s", AwarenessDiceCount(4, "2 Move Silently, 2 Listen"))
+                .RecordDice()
+                .Build();
+        }
+
+        /// <summary>
+        /// rules/cb-awareness-incorporeal-unheard(-ui) (CMB-028; D7; MM p.311, MM p.221): two Human fighters face a shadow
+        /// (incorporeal, Int 6) 15 ft away; every awareness d20 is forced to 20. An incorporeal creature that does not wish
+        /// to be heard moves silently and cannot be heard (MM p.311): the shadow makes no Move Silently check, and neither
+        /// fighter rolls Listen (no opponent can be heard), so both are unaware. The shadow's Listen 22 hears the fighters
+        /// in kit armor (Move Silently 15 + 1): it is aware. AI: Scripted fighters; Ui: the first fighter is a Ui PC.
+        /// </summary>
+        private static ScenarioDef AwarenessIncorporealUnheard(bool ui)
+        {
+            string id = ui ? "rules/cb-awareness-incorporeal-unheard-ui" : "rules/cb-awareness-incorporeal-unheard";
+            return Scenario.Define(id, "An incorporeal shadow cannot be heard at the battle start, and hears the fighters (MM p.311; CMB-028)")
+                .Tags("rules", "awareness", "incorporeal", "combat-basics")
+                .Covers("CMB-028", "combat basics step 22b", "MM p.311", "MM p.221", "PHB p.78", "PC_NPC_PARITY")
+                .MaxRounds(1)
+                .Awareness(AwarenessMode.Rule)
+                .Pc("fighter", ActorSource.Stats(() => RulesScenarios.Fighter("Fighter", 2)), 3, 10, ui ? Control.Ui : Control.Scripted)
+                .Pc("scout", ActorSource.Stats(() => RulesScenarios.Fighter("Scout", 2)), 3, 12, Control.Idle)
+                .Npc("shadow", "shadow", 6, 10, Control.Idle)
+                .Tweak("fighter", Sturdy)
+                .Tweak("scout", Sturdy)
+                .Force(20, 20, AwarenessDice, -1)
+                .Initiative("fighter", "scout", "shadow")
+                .Turn("fighter", 1, AwarenessFacts("fighter", "scout", "shadow"),
+                    Step.Assert("shadow", ctx =>
+                    {
+                        Fact(ctx, "incorporeal", ctx.Get("shadow").IsIncorporeal);
+                        Fact(ctx, "quiet", EncounterAwareness.MovesQuietly(ctx.Get("shadow")));
+                        return true;
+                    }))
+                .Expect("Setup: the shadow is incorporeal and has an Intelligence score (it moves quietly, D7)",
+                    Expect.All(FactIs("incorporeal", true), FactIs("quiet", true)))
+                .Expect("Neither fighter can hear the shadow (MM p.311)", Expect.All(
+                    FactIs("aware.fighter", false), FactIs("aware.scout", false),
+                    LogLines(@"Awareness: (Fighter|Scout) hears no one: every opponent is incorporeal\.", 2)))
+                .Expect("The shadow hears the fighters", Expect.All(FactIs("aware.shadow", true),
+                    LogLines(@"Awareness: Shadow[^:]* hears (Fighter|Scout)( \(and 1 more\))?: Listen \d+ against Move Silently 15 \+ \d \(\d+ ft\)\.", 1)))
+                .Expect("No Move Silently for the shadow, no Listen for the fighters: 2 Move Silently and 1 Listen",
+                    AwarenessDiceCount(3, "the fighters' 2 Move Silently, the shadow's 1 Listen"))
+                .RecordDice()
                 .Build();
         }
     }

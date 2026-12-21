@@ -7,7 +7,7 @@ using UnityEngine;
 /// Test instrumentation. Every member is null or false in normal play; rules code must never read these values.
 /// The scenario harness (editor only) sets them to observe or steer a fight: force dice through
 /// <see cref="RollFilter"/>, record attacks, maneuvers, NPC casts, moves, conditions and phase changes, script
-/// turns, trace the stages of every spell cast (<see cref="CastStage"/>), and force the initiative head. Raise sites are single null-conditional calls, so the game
+/// turns, trace the stages of every spell cast (<see cref="CastStage"/>), force the initiative head and set the battle-start awareness (<see cref="AwarenessOverride"/>). Raise sites are single null-conditional calls, so the game
 /// behaves identically while the hooks are null.
 ///
 /// Handlers run inline inside rules code. Install every observer through <c>Safe</c> (any arity)
@@ -101,6 +101,15 @@ public static class ScenarioHooks
 
     /// <summary>When non-empty, these combatants go first in initiative, in this order.</summary>
     public static List<CharacterController> ForcedFirstInitiative;
+
+    /// <summary>
+    /// Awareness at the battle start (combat basics step 22b, CMB-028): GameManager.StartCombat calls it with the
+    /// combatants before the rule (EncounterAwareness.Decide). A non-null answer is the aware list, used as given with no
+    /// dice and no log line (the harness's awareness=all, the default, answers every combatant, so every scenario written
+    /// before step 22b keeps its hash; a scenario's scripted list answers its actors); null applies the rule
+    /// (awareness=rule). Null outside the harness, where the rule always applies.
+    /// </summary>
+    public static Func<IReadOnlyList<CharacterController>, IEnumerable<CharacterController>> AwarenessOverride;
 
     /// <summary>When true, GameManager.Update ignores mouse and keyboard world input.</summary>
     public static bool SuppressPlayerInput;
@@ -247,6 +256,7 @@ public static class ScenarioHooks
         if (PhaseChanged != null) set.Add(nameof(PhaseChanged));
         if (ScriptedTurn != null) set.Add(nameof(ScriptedTurn));
         if (ForcedFirstInitiative != null) set.Add(nameof(ForcedFirstInitiative));
+        if (AwarenessOverride != null) set.Add(nameof(AwarenessOverride));
         if (SuppressPlayerInput) set.Add(nameof(SuppressPlayerInput));
         if (HookErrors.Count > 0) set.Add(nameof(HookErrors) + "(" + HookErrors.Count + ")");
         return set.Count == 0 ? null : string.Join(", ", set);
@@ -270,6 +280,7 @@ public static class ScenarioHooks
         PhaseChanged = null;
         ScriptedTurn = null;
         ForcedFirstInitiative = null;
+        AwarenessOverride = null;
         SuppressPlayerInput = false;
         HookErrors.Clear();
     }

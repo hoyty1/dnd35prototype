@@ -298,6 +298,16 @@ namespace Tests.Scenarios
         /// A scenario that reads token views or log lines mid-job, as they apply, pins Off.
         /// </summary>
         public GroupMode? Grouping;
+        /// <summary>
+        /// The battle-start awareness this scenario pins (combat basics step 22b), over the run's awareness= option; null
+        /// takes the option's (default All). Ignored when <see cref="AwareKeys"/> is set.
+        /// </summary>
+        public AwarenessMode? Awareness;
+        /// <summary>
+        /// A scripted aware list (combat basics step 22b): these actors are aware at the battle start and every other is
+        /// not, with no dice and no log line (ScenarioHooks.AwarenessOverride). Null: <see cref="Awareness"/>.
+        /// </summary>
+        public List<string> AwareKeys;
         /// <summary>The scenario's group expectations, checked on its grouping-on jobs (GroupExpectation).</summary>
         public List<GroupExpectation> GroupExpectations = new List<GroupExpectation>();
         /// <summary>
@@ -453,6 +463,13 @@ namespace Tests.Scenarios
                         problems.Add("initiative key '" + k + "' is not an actor");
             }
 
+            if (AwareKeys != null)
+            {
+                foreach (string k in AwareKeys)
+                    if (Find(k) == null)
+                        problems.Add("aware key '" + k + "' is not an actor");
+            }
+
             foreach (string k in CounterTripAnswers.Keys)
                 if (Find(k) == null)
                     problems.Add("counter-trip answer for unknown actor '" + k + "'");
@@ -588,6 +605,10 @@ namespace Tests.Scenarios
         public ScenarioBuilder AiDifficulty(AIService.AIDifficultyLevel level) { _def.AiDifficulty = level; return this; }
         /// <summary>Pins the grouping of every job of this scenario (grouped AI turns step 9; over the group= option).</summary>
         public ScenarioBuilder Grouping(GroupMode mode) { _def.Grouping = mode; return this; }
+        /// <summary>Pins the battle-start awareness (combat basics step 22b): All (no dice) or Rule (EncounterAwareness.Decide).</summary>
+        public ScenarioBuilder Awareness(AwarenessMode mode) { _def.Awareness = mode; return this; }
+        /// <summary>A scripted aware list (combat basics step 22b): only these actors are aware at the battle start; no dice.</summary>
+        public ScenarioBuilder AwareOnly(params string[] keys) { _def.AwareKeys = new List<string>(keys); return this; }
         /// <summary>A check of the group record of this scenario's grouping-on jobs (GroupExpectation; null means it holds).</summary>
         public ScenarioBuilder ExpectGroups(string name, Func<IReadOnlyList<GroupRecord>, string> check)
         {
