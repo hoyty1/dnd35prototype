@@ -1,6 +1,6 @@
 # Batch 17: fair sight
 
-> Status (2026-12-21): **proposed, not built. Every owner question is answered** (2026-12-19: every default applies). **Re-anchored on ee55bdb1** (2026-12-21), where the combat basics batch (`docs/designs/combat_basics.md`) is built through its step 22c and only its final regression (step 23) is left. The plan uses its steps 1, 2, 7, 9, 10, 10b, 10c, 13, 16-19, 22b and 22c, named below by their built members. The other code claims were read at f4ab1af5 (2026-12-18 and 2026-12-19) and checked by a second reader, as were the rules claims; their counts were taken again at ee55bdb1. Nothing was compiled, run or verified in Play mode. **Provisional:** combat basics' rule for the battle start (awareness by hearing and the surprise round, its steps 22b and 22c) waits for an owner answer (asked 2026-12-20). Every place that depends on it is marked **[battle start]**; see "Provisional: the battle start". Check the plan again at the commit that closes combat basics.
+> Status (2026-12-21): **proposed, not built. Every owner question is answered** (2026-12-19: every default applies). **Anchored on a786226c** (2026-12-21), where the combat basics batch (`docs/designs/combat_basics.md`) is closed: its final regression (step 23) and the test-only follow-up ran, and the owner's answer of 2026-12-21 to its surprise-round question, "share awareness", is built as its step 22d. The plan uses its steps 1, 2, 7, 9, 10, 10b, 10c, 13, 16-19 and 22b-22d, named below by their built members. The other code claims were read at f4ab1af5 (2026-12-18 and 2026-12-19) and checked by a second reader, as were the rules claims; their counts were taken again at ee55bdb1, and what step 22d and the follow-up changed was read at a786226c. Nothing was compiled, run or verified in Play mode. The battle-start places (step 10, step 7b's round 0, the hash baselines) were settled against step 22d on 2026-12-21, with one new reading, DR34; see "The battle start under combat basics' shared rule".
 
 Books are cited by printed page (PDF page = printed + 1) and never quoted at length. Paths are under `Assets/Scripts/` unless they start with `docs/`. "CB 9" means step 9 of the combat basics plan.
 
@@ -27,23 +27,23 @@ Books are cited by printed page (PDF page = printed + 1) and never quoted at len
 **Re-scoped from earlier outlines:**
 
 - **Monster Knowledge, Spellcraft and Sense Motive ranks stay in batch 19**, with the other MM skills (CHR-067). Every tracked document already says so. Step 23 uses the ranks that player characters and the sample NPCs have.
-- **Hiding during a fight is out** (CHR-190 keeps it): sneaking, sniping and the Bluff diversion need a party button, AI use and the stances of batch 18. Spot against Hide and the special senses at the start of a battle are in (step 10, **[battle start]**), because CB's D8 and CMB-028 hand them to this batch.
-- **Nothing CB builds is built again:** line of effect and cover (CB 9-10), the monsters' Listen, Spot, Hide and Move Silently (CB 10b-10c), and awareness by hearing with the surprise round (CB 22b-22c).
+- **Hiding during a fight is out** (CHR-190 keeps it): sneaking, sniping and the Bluff diversion need a party button, AI use and the stances of batch 18. Spot against Hide and the special senses at the start of a battle are in (step 10), because CB's D8 and CMB-028 hand them to this batch.
+- **Nothing CB builds is built again:** line of effect and cover (CB 9-10), the monsters' Listen, Spot, Hide and Move Silently (CB 10b-10c), and awareness by hearing, shared within a side, with the surprise round (CB 22b-22d).
 
 **Launch prerequisites:**
 
-1. The combat basics batch closed, with its final regression (CB 23) recorded in `docs/TESTING.md` 3.2.
-2. This plan checked against that commit (see "What this batch takes from combat basics"), and the battle start settled (see "Provisional: the battle start").
+1. The combat basics batch closed, with its final regression (CB 23) recorded in `docs/TESTING.md` 3.2. Met on 2026-12-21 (a786226c).
+2. This plan checked again against the launch commit if master has moved past a786226c (see "What this batch takes from combat basics").
 3. A clean master equal to origin/master.
 4. Unity 6000.4.0f1 open on this project only, with the Unity MCP reporting `Application.dataPath` = `F:/DNDPrototype/Assets`.
 5. `Library/Bee` present, and the compile check at 0 errors and the warning baseline of that day (504 at 9b1cedfb).
 6. The owner's go-ahead. The questions are answered (Q1-Q5).
 
-**Hash baseline.** The closing runs of CB 23: `rules/*` seeds 1-5, `smoke/*`, the three soaks and the `group=pair` flier run. Decision time: see "Step classes". **[battle start]** Smoke and the soaks pin `awareness=rule` there; if the owner changes that rule, the runs that close combat basics after the change are the baseline.
+**Hash baseline.** The runs that closed combat basics (`docs/TESTING.md` 3.2, 2026-12-21): `rules/*` seeds 1-5 (run 20261221-093255) and `smoke/*` (run 20261221-094555) from the test-only follow-up a786226c; the three soaks (batches 20261221-090244, -090447 and -090725) and the `group=pair` flier run (batch 20261221-090958) from CB 23 on b67ab746, which the follow-up did not rerun because it changed tests only. Smoke and the soaks pin `awareness=rule`, which since CB 22d is the shared rule. Decision time: see "Step classes".
 
 ### What this batch takes from combat basics
 
-| CB step | What was built (ee55bdb1) | Used by |
+| CB step | What was built (ee55bdb1; 22d and the follow-up at a786226c) | Used by |
 |---|---|---|
 | 1 | A blinded creature still threatens and flanks, and makes no attack of opportunity: the Blinded row keeps `PreventsAoO` (R1; corrected at the step, RULES_COVERAGE 4.1, 2026-12-19). One "can threaten" predicate, `ThreatSystem.CanThreatenAnything` and `ConditionsPreventThreatening`. Invisibility gives no AC bonus. | 3, 3b, 8 |
 | 2 | The final weapon terms. | 8, 20b |
@@ -54,23 +54,26 @@ Books are cited by printed page (PDF page = printed + 1) and never quoted at len
 | 13 | The run, `Combat/Core/RunRules.cs`: refused while blinded (`StartRefusal`) and on or across the four fog and cloud zones and Sleet Storm (`IsSightObscuredAt`, over its own list in `ObscuresSight`). | 4, 4b, 5, 7 |
 | 16, 17 | Ready, `Combat/Core/ReadyRules.cs` and `Combat/Actions/Executors/GameManager.ReadyAction.cs`: four triggers matched on true positions and actions, and a readied counterspell whose Spellcraft check is made in `DispelMagicService.TryResolveCounterspell`. The AI's choice is `AI/AiReadyChoice.cs`. | 8, 17, 23 |
 | 18, 19 | Spring Attack and Shot on the Run (`MoveAttackMoveRules`, `AI/AiMoveAttackMoveChoice.cs`); Whirlwind Attack and Manyshot (`Combat/Core/FeatAttackRules.cs`, `AI/AiFeatAttackChoice.cs`). Whirlwind attacks every enemy in reach (`WhirlwindAttackRules.Targets`). | 8, 17 |
-| 22b | **[battle start]** `Combat/Core/EncounterAwareness.cs`: `Decide(combatants, check)`, called once by `GameManager.StartCombat` (`DecideBattleStartAwareness`), the result kept in `GameManager.BattleStartAwareness`. Its hearing helpers: `CannotHear`, `InaudibleReason`, `MovesQuietly`, `DistanceFeet`, `DistanceDcModifier`. The harness option `awareness=` (`all` or `rule`). The special senses are left out (CMB-028). | 6, 7b, 10 |
-| 22c | **[battle start]** The surprise round as round 0: `TurnService.StartCombat` with an `isAware` predicate, `IsSurprised`, `IsSurpriseRound`, `GameManager.IsSurpriseRoundTurnOf`. Every combatant stays flat-footed until its first regular turn, aware or not. The soaks count surprise rounds (`surpriseParty`, `surpriseEnemy`). | 7b, 10, 17b, 24 |
+| 22b | `Combat/Core/EncounterAwareness.cs`: `Decide(combatants, check)`, called once by `GameManager.StartCombat` (`DecideBattleStartAwareness`), the result kept in `GameManager.BattleStartAwareness`. Its hearing helpers: `CannotHear`, `InaudibleReason`, `MovesQuietly`, `DistanceFeet`, `DistanceDcModifier`. The harness option `awareness=` (`all` or `rule`). The special senses are left out (CMB-028). | 6, 7b, 10 |
+| 22c | The surprise round as round 0: `TurnService.StartCombat` with an `isAware` predicate, `IsSurprised`, `IsSurpriseRound`, `GameManager.IsSurpriseRoundTurnOf`. Every combatant stays flat-footed until its first regular turn, aware or not. The soaks count surprise rounds (`surpriseParty`, `surpriseEnemy`). | 7b, 10, 17b, 24 |
+| 22d | Awareness shared within a side, step 4 of `EncounterAwareness.Decide` (`ShareWithinSides`): after each creature's own hearing and the formian hive mind, a creature aware by its own hearing (`AwarenessReason.Heard`, found by `FirstAwareAlly`, which only accepts that reason) warns every other creature of its side that `CanBeWarned` (not unconscious or magically asleep; no sense condition bars a warning). A warned creature's reason is `AwarenessReason.Warned`, and `AwarenessEntry.OwnReason` keeps its own hearing's. The warning rolls no dice, gives the other side no Listen check and names no square. A scripted list (`FromList`) is not shared. A surprise round now comes only when exactly one side heard the other. | 7b, 10, 17b, 24 |
+| Follow-up | `TestHelpers.ReleaseFromGrid`, used by `TestHelpers.Cleanup` and the new `TestHelpers.DestroyCharacters`, frees a destroyed test creature's grid cells (the TST-058 fix); the runner-level sweep is not built (TST-061). | every new static suite destroys its creatures through `TestHelpers` |
 
-Combat basics step 23 has not run. If it changes a member named here, re-check the steps in the right column. Steps 6 and 10 cannot run without CB 10b-10c and 22b.
+Combat basics is closed. Of its last commits only step 22d changed game code (`EncounterAwareness.cs`); the follow-up changed tests only. Steps 6 and 10 cannot run without CB 10b-10c and 22b-22d.
 
-### Provisional: the battle start
+### The battle start under combat basics' shared rule
 
-Combat basics step 22c found surprise rounds in 40 of 50 baseline soak battles, 41 of 49 caster battles and 46 of 48 specials battles: one comes whenever a single creature hears no opponent. On 2026-12-20 the owner was asked whether to keep that rule, to share awareness within a side, or to take CB Q5's alternative A (each side chooses whether to move quietly) or B (contact by sight only, so a surprise round only when a creature is invisible at the start). This plan is written for the rule as built. What each answer would change:
+The owner answered combat basics' surprise-round question on 2026-12-21: "share awareness". CB 22d builds it: each creature's hearing is rolled as in CB 22b, then a creature that heard the other side warns every conscious ally. A surprise round now comes only when exactly one side heard the other: in CB 23 that was 21 of 50 baseline soak battles, 19 of 49 caster battles and 18 of 48 specials battles, never with both sides acting (CB 22c's per-creature rule gave 40, 41 and 46). The places this plan had marked as waiting for that answer are settled:
 
-| Place | Under the rule as built | If the answer changes the rule |
-|---|---|---|
-| Hash baseline | CB 23's smoke and soak runs, with `awareness=rule` | the runs after the change |
-| Step 7b and DR12 | nobody calls in the surprise round: every creature is flat-footed until its first regular turn (CB 22c) | unchanged, unless the answer also changes who is flat-footed |
-| Step 10, items 1 and 2 | scent and tremorsense add awareness (DR30); Spot against Hide at contact decides who stays unseen, not who is aware (CB D6) | shared awareness: the senses' awareness is shared the same way. A: unchanged, and the AI's choice to move quietly joins stage 2's choices (step 17). B: Spot against Hide at contact becomes the awareness test, with blindsight and blindsense beside it |
-| Steps 17b and 24 | fair and open fights compared under the same battle start | the first fair baseline is taken again |
+| Place | Settled |
+|---|---|
+| Hash baseline | the runs that closed combat basics, with `awareness=rule` the shared rule (see "Hash baseline") |
+| Step 7b and DR12 | unchanged: every creature is flat-footed until its first regular turn (CB 22c, kept by 22d), so nobody calls in the surprise round; the start warning tells allies that the other side is there, not where it stands (DR34) |
+| Step 10, item 1 | scent and tremorsense add awareness (DR30), and that awareness is shared within the side like hearing (DR34): the warner test of CB 22d (`FirstAwareAlly` with `AwarenessReason.Heard`) and the hive mind's test widen to any reason from the creature's own senses |
+| Step 10, item 2 | Spot against Hide at contact decides who is seen when the fight begins, not who is aware (CB D6). Sight at contact adds no awareness, so there is nothing to share; a square seen at contact reaches allies only by a call, from round 1 (DR12) |
+| Steps 17b and 24 | fair and open fights are compared under the shared rule; the first fair baseline is taken once, at step 17b |
 
-Nothing else in this plan reads the battle start. Step 6 reuses CB 22b's hearing helpers, not its rule.
+Where the books speak: DMG p.22 lets Spot checks, Listen checks, sight ranges "and so on" decide awareness, which supports scent and tremorsense (DR30); the lookout of DMG p.23 sees the party and warns his comrades, and a formian aware of a danger makes its group aware (MM p.108), so a warning does not depend on the sense that noticed. How a warning is given and what it carries is not in the books: CB 22d's delegated details (RULES_COVERAGE 4.1, 2026-12-21) and DR34 cover it. Step 6 reuses CB 22b's hearing helpers, not its rule; 22d left them unchanged.
 
 ### Findings (verified 2026-12-18 and 2026-12-19 at 9b1cedfb)
 
@@ -252,10 +255,11 @@ Where the books are silent or unclear. Each is recorded as a "delegated RAW read
 - **DR27. The hellcat's outline in the dark** is seen without concealment inside its range. Darkvision does not extend that range. *Medium:* the entry says neither (MM p.55); against it, in the dark the hellcat is not invisible, and darkvision sees normally there (DMG p.302).
 - **DR28. Sanctuary does not stop a swarm's damage.** It falls on everyone in the swarm's space without an attack roll (MM p.316), and Sanctuary leaves area effects alone (PHB p.274). *Medium:* the stat blocks do list it as the swarm's attack. This keeps today's behaviour.
 - **DR29. Freedom of Movement lifts Solid Fog's own rules and nothing else.** That Solid Fog no longer slows it to 5 feet or bars its 5-foot step is the spell's text, which names solid fog (PHB p.233). The reading is the rest: fog's doubled cost stays, because Blind-Fight calls it a penalty for not seeing (PHB p.89) and Freedom of Movement gives no sight; a natural fog and a Fog Cloud then cost the same. So in Solid Fog the creature moves as in a fog cloud, and a charge through fog still needs a target in view (R15). *Medium to strong.*
-- **DR30. Scent and tremorsense decide awareness at the start, with no check.** **[battle start]** A creature whose scent or tremorsense reaches an opponent at the start layout is aware of it: each notices a creature in range without sight (MM p.314, p.316). The start layout stands for the approach, which happens off the map and out of sight (CB D6). Blindsight and blindsense need line of effect (MM p.306), which that approach does not give, so like sight they add no awareness at contact. Tremorsense needs the opponent in contact with the ground, scent its range by strength of smell (R17). *Medium.*
+- **DR30. Scent and tremorsense decide awareness at the start, with no check.** A creature whose scent or tremorsense reaches an opponent at the start layout is aware of it: each notices a creature in range without sight (MM p.314, p.316). The start layout stands for the approach, which happens off the map and out of sight (CB D6). Blindsight and blindsense need line of effect (MM p.306), which that approach does not give, so like sight they add no awareness at contact. Tremorsense needs the opponent in contact with the ground, scent its range by strength of smell (R17). *Medium.*
 - **DR31. A readied action fires only on a trigger its creature perceives.** A move or an attack needs the creature seen or its square pinpointed; a cast also counts when its verbal component is heard. The readier names a condition and may act in response to it (PHB p.160); a condition it cannot perceive gives it nothing to respond to. A readied attack at an unseen creature attacks a square the readier chooses (step 8), and a readied counterspell still needs to see its target (PHB p.175). *Medium to strong.*
 - **DR32. Whirlwind Attack strikes only the opponents its attacker sees or has pinpointed.** The feat attacks "each opponent within reach" (PHB p.102), but the attacker makes each attack and cannot aim at a creature it does not know is there. *Medium:* the text names no exception, and an attacker could swing at every square in reach instead.
 - **DR33. Solid Fog's 5-foot speed replaces fog's doubled cost; the two do not stack.** The spell sets the rate at 5 feet whatever the normal speed (PHB p.281), which reads as the net rate. Today the code halves the speed instead (SPL-208). *Medium to strong:* against it, the spell works like fog cloud and fog doubles costs (PHB p.163, Table 9-4); stacked, a move action could not cover one square.
+- **DR34. Awareness from scent or tremorsense is shared within a side, and the start warning names no square.** The owner's decision of 2026-12-21 shares awareness at the battle start within a side; CB 22d built it for hearing. The books tie a warning to being aware, not to the sense that noticed: the DMG's orc lookout sees the party through a peephole and warns his comrades, and the surprise round is stated per side (DMG p.22-23); a formian aware of a danger makes its group aware, whatever noticed it (MM p.108). So a creature aware by its own scent or tremorsense warns its side as a hearer does, under CB 22d's delegated details (every conscious creature of the side is warned; no sense condition bars it; the unconscious and the magically asleep are not warned). The books give a warning no content. It is given before contact (CB D6), when no square exists yet, so it tells allies that the other side is there, not where each foe stands at contact: a square passes only by a call (DR12). An unconscious creature smells and feels nothing, as it hears nothing (CB 22b's reading of DMG p.301). *Strong* for the sharing, which applies the owner's decision to two more senses; *medium* for the warning without squares, since a word could name a direction.
 
 ### Deferred
 
@@ -543,7 +547,7 @@ A filter that matches no scenario makes `QueueFresh` refuse the whole call, so c
 
 Where a budget names scenarios and then the full set, read the named ones first. **"The full set"** means `rules/*`, `smoke/*` and all three soaks: about 10 minutes for `rules/*` and 7 for the soaks (queue stamps of batch 16's final). **"The fair third"**, from step 17b to step 22d, also plays a third of each soak's seeds with `info=fair`: no exception, no unknown target, no pick outside the legal set, decision time within budget.
 
-**Decision time budget.** It is measured on the baseline soak's whole-run `aiTiming`: p95 at most 16 ms, never above 24 ms, maximum 100 ms. Batch 16's closing run gave 13.4 and 76. The caster soak already runs far above that (p95 about 40 ms, maximum 208), so the other runs are compared with the launch commit instead: at most 25% slower.
+**Decision time budget.** It is measured on the baseline soak's whole-run `aiTiming`: p95 at most 16 ms, never above 24 ms, maximum 100 ms. Batch 16's closing run gave 13.4 and 76; combat basics' closing run (CB 23, `soak-20261221-090244.json`) gave 15.68 and 104.9, so the launch commit already sits at the p95 limit and above the maximum. The maximum is therefore compared with the launch commit, at most 25% slower, and the p95 limit stays. The caster soak runs far above that (p95 about 29 ms, maximum 328 at CB 23), so the other runs are compared with the launch commit too: at most 25% slower.
 
 A step whose budget cannot run (Unity unavailable or attached to another project) returns blocked and keeps its edits. Never run scenarios in a Play session that ran static suites.
 
@@ -568,7 +572,7 @@ A "b", "c" or "d" step is a part split off so that one agent can build and revie
 | 8 | `fs-square-attack` | SPL-171 | Behaviour narrow | moves |
 | 8b | `fs-square-click` | CMB-094 (attack half) | Behaviour narrow | moves |
 | 9 | `fs-grope` | CMB-303, SPL-329 | Behaviour narrow | moves |
-| 10 | `fs-contact` | CMB-028, CHR-190 (narrowed) | Behaviour broad **[battle start]** | moves |
+| 10 | `fs-contact` | CMB-028, CHR-190 (narrowed) | Behaviour broad | moves |
 | 12 | `fs-midpoint` | | Regression | |
 | 13 | `fs-seam` | | PURE | equal |
 | 13b | `fs-observer` | AI-092 | PURE | equal |
@@ -786,7 +790,7 @@ Behaviour, *narrow*. Files: new `Combat/Core/CallRules.cs`; the turn-end path.
 
 1. `CallRules.AtTurnEnd` (DR12), using `BardicMusicRules.CanHear` and `LanguageDependentRules`. One log line when a call is made, none otherwise.
 2. What is called is a square. Numbers are not called out in this batch.
-3. **[battle start]** In the surprise round every creature is still flat-footed (CB 22c), so nobody calls (DR12) before round 1.
+3. In the surprise round every creature is still flat-footed (CB 22c; 22d did not change it), so nobody calls (DR12) before round 1. The start warning of CB 22d is not a call: it names no square (DR34).
 
 New scenarios: `rules/fs-call-square-ui`, `-ai`; `rules/fs-call-silenced`; `rules/fs-call-no-language`.
 
@@ -840,12 +844,12 @@ TEST BUDGET: `ActionCatalogTests`, `ActionPanelParityTests`, `SpellTargetingServ
 
 ### 10. The battle start: senses, Spot against Hide, conditional bonuses (`fs-contact`)
 
-IDs: closes CMB-028; narrows CHR-190. Behaviour, *broad*: creatures with scent are common, so awareness and surprise rounds change in many soak battles. CB's D8 and CMB-028 assign this here. **[battle start]**: items 1 and 2 are written for the rule CB built (see "Provisional: the battle start").
+IDs: closes CMB-028; narrows CHR-190. Behaviour, *broad*: creatures with scent are common, so awareness and surprise rounds change in many soak battles. CB's D8 and CMB-028 assign this here. Built on CB 22b-22d as closed (see "The battle start under combat basics' shared rule").
 
-Files: `Combat/Core/EncounterAwareness.cs`; `_Core/GameManager.cs` (`StartCombat`, `DecideBattleStartAwareness`); `SightRules.cs` (`Hidden`); `NoticeRules.cs`; `Character/Skills/NpcSkillRules.cs` (`ConditionalBonusesFor`, `ConditionalLedgerSource`); `Character/Stats/CharacterStats.cs` (`ConditionalSkillBonuses`, `GetSkillBonus`).
+Files: `Combat/Core/EncounterAwareness.cs` (`Decide`, its hive-mind step, `ShareWithinSides`, `FirstAwareAlly`); `_Core/GameManager.cs` (`StartCombat`, `DecideBattleStartAwareness`); `SightRules.cs` (`Hidden`); `NoticeRules.cs`; `Character/Skills/NpcSkillRules.cs` (`ConditionalBonusesFor`, `ConditionalLedgerSource`); `Character/Stats/CharacterStats.cs` (`ConditionalSkillBonuses`, `GetSkillBonus`).
 
-1. **Scent and tremorsense at the start** (DR30). A creature whose scent or tremorsense reaches an opponent at the start layout is aware of it, with no check. Blindsight and blindsense need line of effect, which the out-of-sight approach does not give, so like sight they add no awareness at contact. `EncounterAwareness.Decide` gets a new `AwarenessReason` for a sense (on `AwarenessEntry.Reason`), and its log line names the sense. A wolf is then aware of every foe within 30 feet, more for a strong smell.
-2. **Spot against Hide at contact.** A creature with cover (not soft cover) or concealment from an observer at the start rolls Hide against that observer's Spot, with -1 per 10 feet (R19). Success: the observer does not see it when the fight begins. Under CB's rule this decides who is seen, not who is aware: awareness was settled by hearing before contact (CB D6). CMB-028's fix puts Spot into awareness; the step records in RULES_COVERAGE 4.1 that under D6 sight gives no awareness at contact, then closes the entry. Under CB Q5's alternative B the entry's fix holds instead.
+1. **Scent and tremorsense at the start** (DR30). A creature whose scent or tremorsense reaches an opponent at the start layout is aware of it, with no check. Blindsight and blindsense need line of effect, which the out-of-sight approach does not give, so like sight they add no awareness at contact. `EncounterAwareness.Decide` gets a new `AwarenessReason` for each sense (on `AwarenessEntry.Reason`, kept in `OwnReason`), and its log line names the sense. A creature aware by its scent or tremorsense warns its side like a hearer (DR34): `ShareWithinSides` (through `FirstAwareAlly`) and the hive mind accept any reason from the creature's own senses, not only `AwarenessReason.Heard`. An unconscious creature notices nothing by either sense. A wolf is then aware of every foe within 30 feet, more for a strong smell, and so is its whole pack.
+2. **Spot against Hide at contact.** A creature with cover (not soft cover) or concealment from an observer at the start rolls Hide against that observer's Spot, with -1 per 10 feet (R19). Success: the observer does not see it when the fight begins. Under CB's rule this decides who is seen, not who is aware: awareness was settled before contact, by hearing and item 1's senses, and shared within each side (CB D6, 22d). Sight at contact adds no awareness, so nothing is shared; a square seen at contact reaches allies only by a call from round 1 (DR12). CMB-028's fix puts Spot into awareness; the step records in RULES_COVERAGE 4.1 that under D6 sight gives no awareness at contact (PHB p.137's armory example, a spotting at contact with no time to warn, stays reachable only by a scripted list, as CB 22d recorded), then closes the entry.
    - It rolls Hide again when it moves (-5 above half speed) and when it attacks, runs or charges (-20), against a new Spot roll (PHB p.76).
    - It is seen at once when it has neither cover nor concealment from that observer.
 3. **The MM's conditional skill bonuses** (CB 10b-10c). A skill check that knows its setting adds each bonus on `CharacterStats.ConditionalSkillBonuses` whose condition holds, under `NpcSkillRules.ConditionalLedgerSource`. It serves this step's Hide and Spot rolls, step 6's Listen, Spot and Move Silently rolls, and the Move Silently and Listen checks of `EncounterAwareness`. The conditions (`SkillBonusConditions`):
@@ -856,9 +860,9 @@ Files: `Combat/Core/EncounterAwareness.cs`; `_Core/GameManager.cs` (`StartCombat
 4. A monster with its own Spot DC uses it. Gelatinous cube and gray ooze: until the observer has noticed them, also when they move. Gargoyle: until it moves or attacks.
 5. If nobody qualifies for item 2, no die is rolled and no line printed. In a lit open field only the monsters of item 4 do.
 
-New scenarios: `rules/fs-start-hidden-goblins` (pinned to shadowy light); `rules/fs-start-bright-no-roll`; `rules/fs-start-gelatinous-cube`; `rules/fs-start-scent-aware-ui`, `-ai`; `rules/fs-start-grimlock-underground`.
+New scenarios: `rules/fs-start-hidden-goblins` (pinned to shadowy light); `rules/fs-start-bright-no-roll`; `rules/fs-start-gelatinous-cube`; `rules/fs-start-scent-aware-ui`, `-ai`; `rules/fs-start-scent-warns-side` (a wolf's scent makes its pack aware, an unconscious packmate excepted); `rules/fs-start-grimlock-underground`.
 
-TEST BUDGET: `EncounterAwarenessTests`, `MmSkillTotalsTests`, `NoticeRulesTests`; `rules/cb-awareness-*`, `rules/cb-surprise*`, `rules/cb-goblin-skills-from-mm`, `rules/engulf-*`; the full set. Report the surprise-round counts before and after.
+TEST BUDGET: `EncounterAwarenessTests`, `MmSkillTotalsTests`, `NoticeRulesTests`; `rules/cb-awareness-*`, `rules/cb-surprise*`, `rules/cb-goblin-skills-from-mm`, `rules/engulf-*`; the full set. `EncounterAwarenessTests` gains a warner aware by scent. Report the surprise-round counts before (CB 23: 21, 19 and 18) and after.
 
 ### 12. Midpoint regression (`fs-midpoint`)
 
@@ -1135,7 +1139,7 @@ Batch 17 closes with 0 Fail, OK static verdicts and every moved seed classified.
 | 8 | attackers of unseen foes; readied actions and whirlwind attacks near an unseen creature | moves | moves | moves |
 | 8b | the player's clicks | equal expected | equal expected | equal expected |
 | 9 | creatures with an unseen foe near and nothing better to do | small moves | small moves | small moves |
-| 10 | **[battle start]** fights that start with cover, concealment, a cube, an ooze, a gargoyle, or a creature whose scent or tremorsense reaches a foe (fewer surprise rounds) | moves | moves | moves |
+| 10 | fights that start with cover, concealment, a cube, an ooze, a gargoyle, or a creature whose scent or tremorsense reaches a foe (its whole side is aware, so surprise rounds come and go both ways) | moves | moves | moves |
 | 13-22d | nobody under open information; every AI creature and the player's screen under fair | equal | equal | equal |
 | 23 | creatures with Knowledge or Spellcraft (`lore=rule`) | moves | moves | moves |
 | 24 | the game's default setting | open equal | open equal | open equal |
@@ -1165,7 +1169,7 @@ What a player will notice after stage 1: rogues cannot sneak attack through dark
 - **Left on purpose:** SPL-166 (Silence as an area), CHR-067 (batch 19), CMB-282 (combat basics narrowed it to the coup de grace on a totally concealed target; see "Deferred"), AI-105 (Faerie Fire's height aim, which changes open play), and CRE-296, which has no sight part left.
 - **To file** (each at the step that meets it): the items under "Deferred" without an ID; the bombardier beetle's exact-id test (`AIService` and `GameManager.AttackedReactions`), which misses summoned and templated beetles; any MM sense fault step 1 finds; name leaks left by step 22d.
 
-All listed IDs exist at ee55bdb1. Next free there: CMB-327, AI-113, UI-063, CRE-337, SPL-368, CHR-194, GRID-038, TST-058.
+All listed IDs exist at a786226c. Next free there: CMB-327, AI-113, UI-063, CRE-337, SPL-368, CHR-194, GRID-038, TST-062.
 
 ### Documents to change
 
@@ -1197,15 +1201,15 @@ If that is too much, the cheapest saving is in the tests: let PURE and narrow st
 - **A cached answer can go stale** if a decision changes state while it runs. `SelectBestTarget` writes sightings inside its scope until step 6, and the other 38 scopes were not checked. Mitigation: the frame check at step 15.
 - **The log leaks by default.** Only marked lines hide numbers. Mitigation: the list in step 22b, the count in step 22d, and an issue for any leak found later.
 - **Two settings cost test time.** Mitigation: a third of the seeds under fair in steps 17b-22d, all seeds at 24 and 25.
-- **Decision time.** Sight lines for every candidate square, and the caster soak is slow already. Mitigation: the clear-field shortcut, one answer per decision, and the timer at every step.
-- **Combat basics may still change**: its step 23 has not run, and the owner's answer on the battle start may change its steps 22b and 22c. Mitigation: the dependency table, the **[battle start]** marks, and a check at the commit that closes combat basics.
+- **Decision time.** Sight lines for every candidate square, the caster soak is slow already, and the baseline soak starts at the limit (p95 15.68 ms against 16, maximum 104.9 ms at CB 23). Mitigation: the clear-field shortcut, one answer per decision, and the timer at every step.
+- **The battle start rests on combat basics' shared rule and its delegated details** (RULES_COVERAGE 4.1, 2026-12-21), which the owner may still overrule. Mitigation: step 10 is the only step that changes that rule, and it records DR30 and DR34 at the step.
 - **Reflection and pinned tests** (TST-006). Mitigation: grep the tests first; step 22b keeps the hook's first statement.
 - **Concurrent issue edits.** Mitigation: file at the next free ID of the day.
 
 ### Not verified
 
 - **Three rounds of checks.** The first two readers read the first version. On 2026-12-19 two new readers read the corrected text, one against the books and one against f4ab1af5. On 2026-12-21 a third reader read DR21-DR29, the splits of steps 4, 8, 15 and 22b and the size estimate (`checks/third_read.md`), and a fourth read the re-anchored text against ee55bdb1 and the books (`checks/anchor_read.md`). Every High and Medium finding was worked in. What the last fixes wrote had no reader after them: the Solid Fog rule of step 4b and DR33, DR30 limited to scent and tremorsense, the conditional bonus tags of step 10, and SPL-171 in step 8. Left as found: the counter-readings of DR21 and DR29 that the fourth reader wanted named.
-- **Re-anchored on ee55bdb1 before combat basics closed.** Its members were read in the code and in its step records (`docs/designs/combat_basics.md`, RULES_COVERAGE 4.1). Its step 23 has not run, and the battle start (its steps 22b and 22c) is provisional.
+- **Anchored on a786226c after combat basics closed.** Its members were read in the code and in its step records (`docs/designs/combat_basics.md`, RULES_COVERAGE 4.1) at ee55bdb1; what step 22d and the test-only follow-up changed (`EncounterAwareness`, `TestHelpers`) was read at a786226c. The settling of the battle start against step 22d and DR34 (2026-12-21) had no reader after them.
 - Nothing was compiled, run or timed. "Hash-equal" claims are reasoning: same choices, same dice, same lines.
 - Whether all 39 timing scopes leave the game state alone (step 15).
 - The parts of F3, and F7, come from scripts and were counted once. The 27 and 60 creatures of F14 were not re-derived from the MM entry by entry; step 1 does that.
@@ -1213,13 +1217,12 @@ If that is too much, the cheapest saving is in the tests: let PURE and narrow st
 - The AI choices inside rules partials (about a dozen `TryNPC...ForAI` methods) were listed, not read line by line.
 - Rules the books leave open, where this plan took a reading: the square of an invisible archer (DR9), what tremorsense leaves concealed (DR15), what Shadow Blend costs and how the mastiff is spotted (DR14), whether one can see through a Wall of Ice (DR5), what counts as fighting for the Listen table (DR6), and whether a swarm's damage needs a save against Sanctuary (DR28).
 - The limits of step 24 and the estimates are first guesses.
-- Whether combat basics step 23, or the owner's answer on the battle start, changes a member this plan names.
 
 ## Not in scope
 
 - Hiding, sniping and Bluff diversions during a fight; stances, fleeing and retreat (batch 18).
 - Monster ranks in Knowledge, Spellcraft and Sense Motive; what enemies remember between fights (batch 19).
-- Casting before combat, which batch 15 left to "batch 17's awareness". Awareness comes with CB 22b, but time before contact does not exist yet.
+- Casting before combat, which batch 15 left to "batch 17's awareness". Awareness comes with CB 22b-22d, but time before contact does not exist yet.
 - The xorn's all-around vision, which is about flanking.
 - An "enemy view" overlay that shows what a monster knows (an idea in the knowledge design). The decision trace gives the same facts.
 - Disguise, illusions other than the ones the game has, and lip reading.
