@@ -39,8 +39,8 @@ Entries per section:
 | [Items, store, crafting and treasure](issues/ITM.md) | ITM | 0 | 175 | 197 | 372 | ITM-451 |
 | [AI](issues/AI.md) | AI | 0 | 7 | 57 | 64 | AI-113 |
 | [UI](issues/UI.md) | UI | 0 | 12 | 48 | 60 | UI-063 |
-| [Tests](issues/TST.md) | TST | 0 | 8 | 31 | 39 | TST-058 |
-| **All** | | 1 | 749 | 769 | 1519 | |
+| [Tests](issues/TST.md) | TST | 0 | 10 | 32 | 42 | TST-061 |
+| **All** | | 1 | 751 | 770 | 1522 | |
 
 ## Top issues
 
@@ -49,3 +49,6 @@ The most impactful entries, mainly High, plus any regression from the latest bat
 | ID | Severity | Area | Summary | Player-visible |
 |---|---|---|---|---|
 | [CHR-020](issues/CHR.md) | High | CHR | The animal companion and wild empathy have no rules path; a few druid, ranger and bard features have nothing in play to act on | Yes |
+| [TST-058](issues/TST.md) | Med | TST | Combat basics final regression (2026-12-21): EncounterAwarenessTests leaves destroyed creatures in grid cells, so Area3DTests fails 6 assertions in the full Play pass (static verdict REGRESSION; test only) | No |
+| [TST-059](issues/TST.md) | Med | TST | Combat basics final regression: three scenarios count the frightened flight's attack of opportunity (the flight runs since step 13) as the ability's own; 15 Fail jobs, test only | No |
+| [TST-060](issues/TST.md) | Low | TST | Combat basics final regression: three `rules/shared-square-*` scenarios end early at seed 4 since step 20's hold damage; 3 Fail jobs, test only | No |
