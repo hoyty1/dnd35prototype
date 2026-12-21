@@ -252,11 +252,7 @@ public static class RapidShotTests
 
     private static void Cleanup(params CharacterController[] controllers)
     {
-        foreach (CharacterController controller in controllers)
-        {
-            if (controller != null)
-                Object.DestroyImmediate(controller.gameObject);
-        }
+        global::Tests.Utilities.TestHelpers.DestroyCharacters(controllers); // out of their grid cells first (TST-058)
     }
 
     private static int AttackMod(CombatResult result) => result != null ? result.TotalRoll - result.DieRoll : int.MinValue;

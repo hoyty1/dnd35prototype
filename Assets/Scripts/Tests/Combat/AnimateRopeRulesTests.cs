@@ -243,10 +243,7 @@ public static class AnimateRopeRulesTests
         }
         finally
         {
-            if (caster != null)
-                Object.DestroyImmediate(caster.gameObject);
-            if (target != null)
-                Object.DestroyImmediate(target.gameObject);
+            global::Tests.Utilities.TestHelpers.DestroyCharacters(caster, target); // out of their grid cells first (TST-058)
         }
     }
 }

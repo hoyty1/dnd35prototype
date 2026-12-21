@@ -19,10 +19,12 @@ namespace Tests.Scenarios
     /// <item>rules/krenshar-scare-standard-action-ai and -ui: the scare is a standard action at one creature within 130 ft.
     /// (MM p.163, as the scare spell at caster level 3, PHB p.274): the AI-run krenshar and a controllable creature with the
     /// scare (the Monster Abilities list's "Scare (Std)") scare a foe that fails (forced natural 1) for 3 rounds; no AoO,
-    /// no attack, the standard action spent; a 6 HD fighter is never a subject.</item>
+    /// no attack, the standard action spent (the AI twin counts those in the krenshar's turn only: the frightened foe runs
+    /// in its own turn and draws the krenshar's bite of opportunity, TST-059); a 6 HD fighter is never a subject.</item>
     /// <item>rules/shadow-mastiff-bay: the AI-run mastiff bays (MM p.222, a standard action, MM p.315): every creature in
     /// the 300-ft. spread but evil outsiders saves, its own ally included, and a failure panics; each saves once in two
-    /// rounds (immune either way); the imp, an evil outsider, never saves.</item>
+    /// rounds (immune either way); the imp, an evil outsider, never saves; the bay provokes no AoO in the mastiff's turn (a
+    /// panicked hero's run in its own turn draws the mastiff's bite, TST-059).</item>
     /// <item>rules/cloaker-moan-ui: a controllable creature with the moan uses three of its effects from the Monster
     /// Abilities list (MM p.36): unnerve (round 1: every creature within 60 ft., allies too, -2 on attack and damage, no
     /// save), stupor (round 2: one goblin, held), nausea (round 3: a 30-ft. cone, prone and nauseated).</item>
@@ -128,6 +130,39 @@ namespace Tests.Scenarios
         private static Func<TraceView, ExpectResult> NoAttacksBy(string key)
             => v => v.Attacks(key).Count == 0 ? ExpectResult.Pass("no attack by " + key) : ExpectResult.Fail(v.Attacks(key).Count + " attack(s) by " + key);
 
+        /// <summary>
+        /// No attack by <paramref name="key"/> inside its own turn of <paramref name="round"/> (inconclusive when it had none).
+        /// An attack of opportunity it makes in another creature's turn (a frightened target running away, PHB p.144) is not counted (TST-059).
+        /// </summary>
+        private static Func<TraceView, ExpectResult> NoAttacksInOwnTurn(string key, int round)
+            => v =>
+            {
+                List<int> turns = v.TurnIndicesOf(key, round);
+                if (turns.Count == 0)
+                    return ExpectResult.Inconclusive(key + " has no turn in round " + round);
+                List<TraceEvent> hits = v.Attacks(key).Where(e => turns.Contains(e.Turn)).ToList();
+                return hits.Count == 0
+                    ? ExpectResult.Pass("no attack by " + key + " in its round-" + round + " turn (" + v.Attacks(key).Count + " in all)")
+                    : ExpectResult.Fail(hits.Count + " attack(s) by " + key + " in its round-" + round + " turn", hits.Select(e => e.Seq).ToArray());
+            };
+
+        /// <summary>
+        /// No attack of opportunity inside <paramref name="key"/>'s own turn of <paramref name="round"/> (inconclusive when it had none):
+        /// the ability used in that turn provokes none. One drawn later by a frightened or panicked creature that runs in its
+        /// own turn (combat basics step 13: a run provokes from the square it leaves, PHB p.144) is not counted (TST-059).
+        /// </summary>
+        private static Func<TraceView, ExpectResult> NoAoOInTurnOf(string key, int round)
+            => v =>
+            {
+                List<int> turns = v.TurnIndicesOf(key, round);
+                if (turns.Count == 0)
+                    return ExpectResult.Inconclusive(key + " has no turn in round " + round);
+                List<TraceEvent> hits = v.Of("aoo").Where(e => turns.Contains(e.Turn)).ToList();
+                return hits.Count == 0
+                    ? ExpectResult.Pass("no aoo in " + key + "'s round-" + round + " turn (" + v.Of("aoo").Count() + " in all)")
+                    : ExpectResult.Fail(hits.Count + " aoo in " + key + "'s round-" + round + " turn", hits.Select(e => e.Seq).ToArray());
+            };
+
         // ── The mummy's despair (MM p.190) ──────────────────────────────────────────────────────────────
 
         private static ScenarioDef MummyDespairUi()
@@ -201,8 +236,10 @@ namespace Tests.Scenarios
                 .Expect("The target saves once against the scare, in the krenshar's turn, and fails", SavesBy("target", 1, "|Scare|action|"))
                 .Expect("The failed save frightens the target for 3 rounds (the scare spell at caster level 3)", Gained("target", CombatConditionType.Frightened, 3))
                 .Expect("The 6 HD veteran is never a subject (PHB p.274: fewer than 6 HD)", Expect.All(SavesBy("vet", 0, null), NeverGained("vet", CombatConditionType.Frightened)))
-                .Expect("The scare provokes no attack of opportunity", Expect.None("aoo", e => true))
-                .Expect("The krenshar makes no attack: its standard action went to the scare", NoAttacksBy("kren"))
+                // Inside the krenshar's turn only (TST-059): since combat basics step 13 the frightened target runs in its own
+                // turn and provokes the krenshar's bite of opportunity from the square it leaves (PHB p.144), not the scare's.
+                .Expect("The scare provokes no attack of opportunity (the krenshar's turn)", NoAoOInTurnOf("kren", 1))
+                .Expect("The krenshar makes no attack in its turn: its standard action went to the scare", NoAttacksInOwnTurn("kren", 1))
                 .Build();
         }
 
@@ -256,8 +293,10 @@ namespace Tests.Scenarios
                 .Expect("Each failure panics (a fear effect)",
                     Expect.All(Gained("hero", CombatConditionType.Panicked), Gained("hero2", CombatConditionType.Panicked), Gained("pup", CombatConditionType.Panicked)))
                 .Expect("The imp, an evil outsider, and the mastiff never save (MM p.222)", Expect.All(SavesBy("imp", 0, null), SavesBy("dog", 0, null)))
-                // Round 1 only: in round 2 the mastiff may trip a hero, who provokes as it stands up.
-                .Expect("The bay provokes no attack of opportunity (round 1)", Expect.None("aoo", e => e.Round == 1))
+                // The mastiff's round-1 turn only: in round 2 the mastiff may trip a hero, who provokes as it stands up, and since
+                // combat basics step 13 a panicked hero runs in its own turn and provokes the mastiff's bite from the square it
+                // leaves (PHB p.144), which is not the bay's (TST-059).
+                .Expect("The bay provokes no attack of opportunity (the mastiff's round-1 turn)", NoAoOInTurnOf("dog", 1))
                 .Build();
         }
 

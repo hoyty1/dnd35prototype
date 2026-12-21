@@ -84,12 +84,8 @@ public static class EncounterAwarenessTests
         return c;
     }
 
-    private static void Destroy(params CharacterController[] cs)
-    {
-        foreach (CharacterController c in cs)
-            if (c != null)
-                Object.DestroyImmediate(c.gameObject);
-    }
+    /// <summary>Takes each creature out of its grid cells, then destroys it, so a later suite finds the cells free (TST-058).</summary>
+    private static void Destroy(params CharacterController[] cs) => TestHelpers.DestroyCharacters(cs);
 
     /// <summary>A fixed table of check results by (creature, skill), recording every call in order.</summary>
     private sealed class Table

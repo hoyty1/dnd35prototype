@@ -278,9 +278,7 @@ public static class ManeuverChooserTests
         }
         finally
         {
-            foreach (CharacterController c in made)
-                if (c != null)
-                    Object.DestroyImmediate(c.gameObject);
+            TestHelpers.DestroyCharacters(made.ToArray()); // out of their grid cells first (TST-058)
             foreach (AIProfile p in profiles)
                 if (p != null)
                     Object.DestroyImmediate(p);

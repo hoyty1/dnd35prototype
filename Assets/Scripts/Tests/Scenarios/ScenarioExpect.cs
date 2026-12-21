@@ -113,6 +113,15 @@ namespace Tests.Scenarios
 
         public List<TraceEvent> TurnsOf(string key) => Of("turn_start").Where(e => e.Str("actor") == key).ToList();
 
+        /// <summary>
+        /// The trace's turn indices (<see cref="TraceEvent.Turn"/>) of every turn <paramref name="key"/> started in
+        /// <paramref name="round"/>, empty when it had none. Every event emitted inside a turn carries its index. A creature
+        /// that delays has two turn starts in the round, the delayed one and the resumed one (combat basics step 15), and
+        /// acts in the second, so a check of "its turn" tests every index here, not only the first.
+        /// </summary>
+        public List<int> TurnIndicesOf(string key, int round)
+            => TurnsOf(key).Where(e => e.Round == round).Select(e => e.Turn).ToList();
+
         public List<TraceEvent> Violations(bool includeWaived = false)
             => Of("violation").Where(e => includeWaived || e.Str("waivedBy") == null).ToList();
 

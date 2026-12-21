@@ -428,9 +428,7 @@ public static class DirectSpellEffectTests
             if (sphere != null)
                 Object.DestroyImmediate(sphere.gameObject);
         }
-        foreach (CharacterController c in new[] { ctx.Wizard, ctx.Enemy1, ctx.Enemy2 })
-            if (c != null)
-                Object.DestroyImmediate(c.gameObject);
+        global::Tests.Utilities.TestHelpers.DestroyCharacters(ctx.Wizard, ctx.Enemy1, ctx.Enemy2); // out of their grid cells first (TST-058)
         if (ctx.GridObject != null)
             Object.DestroyImmediate(ctx.GridObject);
         if (ctx.GmObject != null)

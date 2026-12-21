@@ -188,6 +188,10 @@ namespace Tests.Utilities
             character.Actions.Reset();
         }
 
+        /// <summary>
+        /// Destroys each object, first taking a creature (a CharacterController, or a GameObject or component that carries
+        /// one) out of the grid cells it occupies (<see cref="ReleaseFromGrid"/>, TST-058).
+        /// </summary>
         public static void Cleanup(params Object[] objects)
         {
             if (objects == null)
@@ -195,8 +199,56 @@ namespace Tests.Utilities
 
             for (int i = 0; i < objects.Length; i++)
             {
-                if (objects[i] != null)
-                    Object.DestroyImmediate(objects[i]);
+                if (objects[i] == null)
+                    continue;
+                ReleaseFromGrid(objects[i]);
+                Object.DestroyImmediate(objects[i]);
+            }
+        }
+
+        /// <summary>
+        /// Takes the creature on <paramref name="o"/> (a CharacterController, or a GameObject or component that carries one)
+        /// out of every cell of the grids it can occupy (<c>GameManager.Instance.Grid</c> and <c>SquareGrid.Instance</c>,
+        /// the two <c>CharacterController.Init</c> may place it in). Call it before destroying a test creature:
+        /// <c>CharacterController.OnDestroy</c> does not vacate its cells, so a destroyed occupant would keep them
+        /// occupied and a later suite's creature <c>Init</c> there would never be added to the cell (TST-058).
+        /// The game's own despawns vacate their cells; this is test cleanup only.
+        /// </summary>
+        public static void ReleaseFromGrid(Object o)
+        {
+            if (o == null)
+                return;
+            CharacterController creature = o as CharacterController;
+            if (creature == null)
+            {
+                if (o is GameObject go)
+                    creature = go.GetComponent<CharacterController>();
+                else if (o is Component comp)
+                    creature = comp.GetComponent<CharacterController>();
+            }
+            if (creature == null)
+                return;
+
+            GameManager gm = GameManager.Instance;
+            SquareGrid gmGrid = gm != null ? gm.Grid : null;
+            if (gmGrid != null)
+                gmGrid.ClearCreatureOccupancy(creature);
+            SquareGrid sceneGrid = SquareGrid.Instance;
+            if (sceneGrid != null && sceneGrid != gmGrid)
+                sceneGrid.ClearCreatureOccupancy(creature);
+        }
+
+        /// <summary>Takes each creature out of its grid cells (<see cref="ReleaseFromGrid"/>), then destroys its GameObject (TST-058).</summary>
+        public static void DestroyCharacters(params CharacterController[] creatures)
+        {
+            if (creatures == null)
+                return;
+            foreach (CharacterController c in creatures)
+            {
+                if (c == null)
+                    continue;
+                ReleaseFromGrid(c);
+                Object.DestroyImmediate(c.gameObject);
             }
         }
     }

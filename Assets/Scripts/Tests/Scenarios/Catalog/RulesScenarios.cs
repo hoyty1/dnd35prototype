@@ -1995,6 +1995,9 @@ namespace Tests.Scenarios
                 .Pc("hero", ActorSource.Stats(() => Fighter("Hero", 6, "Improved Grapple")), 10, 10, Control.Ui)
                 .Npc("orc", "orc_grapple_drill", 11, 10, Control.Scripted)
                 .Tweak("hero", StripOffHand)
+                // Sturdy since TST-060: the won hold's unarmed strike damage (nonlethal, PHB p.156; combat basics step 20) and a
+                // confirmed critical could knock the orc out before the later steps are checked (seed 4 did).
+                .Tweak("orc", SturdyDummy)
                 .Initiative("hero", "orc")
                 .Force(20, 20, "Touch attack")
                 .Force(20, 20, "Grapple check", -1)
@@ -3009,6 +3012,9 @@ namespace Tests.Scenarios
                 .Pc("hero", ActorSource.Stats(() => Fighter("Hero", 6, "Improved Grapple")), 10, 10, Control.Ui)
                 .Npc("orc", "orc_grapple_drill", 11, 10, Control.Scripted)
                 .Tweak("hero", StripOffHand)
+                // Sturdy since TST-060: the won hold's unarmed strike damage (nonlethal, PHB p.156; combat basics step 20) and a
+                // confirmed critical could knock the orc out before the later steps are checked (seed 4 did).
+                .Tweak("orc", SturdyDummy)
                 .Initiative("hero", "orc")
                 .Force(20, 20, "Touch attack")
                 .Force(20, 20, "Grapple check", -1)
@@ -3107,6 +3113,9 @@ namespace Tests.Scenarios
                 .Pc("hero", ActorSource.Stats(() => Fighter("Hero", 6, "Improved Grapple")), 10, 10, Control.Ui)
                 .Npc("orc", "orc_grapple_drill", 11, 10, Control.Scripted)
                 .Tweak("hero", StripOffHand)
+                // Sturdy since TST-060: the won hold's unarmed strike damage (nonlethal, PHB p.156; combat basics step 20) and a
+                // confirmed critical could knock the orc out before the later steps are checked (seed 4 did).
+                .Tweak("orc", SturdyDummy)
                 .Initiative("hero", "orc")
                 .Force(20, 20, "Touch attack")
                 .Force(20, 20, "Grapple check", -1)

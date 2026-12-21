@@ -88,8 +88,7 @@ public static class FlatFootedRulesTests
         foreach (Object o in objects)
         {
             if (o == null) continue;
-            if (o is Component c) Object.DestroyImmediate(c.gameObject);
-            else Object.DestroyImmediate(o);
+            TestHelpers.Cleanup(o is Component c ? c.gameObject : o); // out of its grid cells first (TST-058)
         }
     }
 

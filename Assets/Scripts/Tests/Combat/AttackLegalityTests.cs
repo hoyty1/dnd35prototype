@@ -85,7 +85,7 @@ public static class AttackLegalityTests
             WardSaveLedger.Clear();
             foreach (Object o in _created)
                 if (o != null)
-                    Object.DestroyImmediate(o is Component comp ? comp.gameObject : o);
+                    global::Tests.Utilities.TestHelpers.Cleanup(o is Component comp ? comp.gameObject : o); // out of its grid cells first (TST-058)
             _created.Clear();
         }
 

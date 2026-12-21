@@ -684,6 +684,22 @@ namespace Tests.Scenarios
                 return n == count ? ExpectResult.Pass(name + ": " + n + " presence save line(s)") : ExpectResult.Fail(name + ": " + n + " presence save line(s), expected " + count);
             };
 
+        /// <summary>
+        /// <paramref name="name"/>'s own presence save lines inside <paramref name="key"/>'s turn of <paramref name="round"/>
+        /// number <paramref name="count"/> (inconclusive when that turn is missing; TST-059).
+        /// </summary>
+        private static Func<TraceView, ExpectResult> SaveLineCountInTurn(string name, int count, string key, int round)
+            => v =>
+            {
+                List<int> turns = v.TurnIndicesOf(key, round);
+                if (turns.Count == 0)
+                    return ExpectResult.Inconclusive(key + " has no turn in round " + round);
+                List<TraceEvent> all = PresenceSaveLines(v, name);
+                int n = all.Count(e => turns.Contains(e.Turn));
+                string detail = name + ": " + n + " presence save line(s) in " + key + "'s round-" + round + " turn (" + all.Count + " in all)";
+                return n == count ? ExpectResult.Pass(detail) : ExpectResult.Fail(detail + ", expected " + count);
+            };
+
         private static Func<TraceView, ExpectResult> PresenceLineCount(string bearer, string action, int? round, int count)
             => v =>
             {
@@ -928,7 +944,9 @@ namespace Tests.Scenarios
         /// natural 1, so nothing follows): Orc Alpha and Orc Beta (1 HD, forced natural 1 saves) are panicked. The knight then
         /// takes a 5-foot step that brings Orc Gamma, 35 ft away at the trip, within 30 ft, and attacks Orc Alpha with the
         /// Attack button: the same attack action has made its first attack, so the presence does not fire again and Orc Gamma
-        /// is never asked. Before the step 19 review only the AI's in-sequence maneuver substitute fired it.
+        /// is never asked in the knight's turn (Orc Alpha's run in its own turn later draws the knight's attack of opportunity, a
+        /// new attack that fires the presence again, MM p.309; TST-059). Before the step 19 review only the AI's in-sequence
+        /// maneuver substitute fired it.
         /// </summary>
         private static ScenarioDef FrightfulPresenceOnManeuverUi()
         {
@@ -952,13 +970,16 @@ namespace Tests.Scenarios
                 .Expect("The trip fires the presence once, before its touch attack (D12)", PresenceBeforeTrip("knight", "Dread Knight"))
                 .Expect("Orc Alpha and Orc Beta (1 HD) are panicked", Expect.All(
                     CondAdded("orcA", CombatConditionType.Panicked, true), CondAdded("orcB", CombatConditionType.Panicked, true)))
-                .Expect("The later Attack click of the same action does not fire it again: Orc Gamma, in 30 ft after the 5-foot step, is never asked", v =>
+                // Inside the knight's turn only (TST-059): since combat basics step 13 the panicked Orc Alpha runs in its own turn
+                // and provokes the knight's attack of opportunity (PHB p.144), a new attack that fires the presence again (MM p.309),
+                // so Orc Gamma saves then; that is not the trip's attack action.
+                .Expect("The later Attack click of the same action does not fire it again: Orc Gamma, in 30 ft after the 5-foot step, is never asked in the knight's turn", v =>
                 {
                     ExpectResult stepped = Expect.StepStatus("knight", 1, "FiveFootStep", 0, "done")(v);
                     ExpectResult attacked = Expect.StepStatus("knight", 1, "Attack", 0, "done")(v);
                     if (stepped.Status != "pass" || attacked.Status != "pass")
                         return ExpectResult.Inconclusive("5-foot step " + stepped.Status + ", attack " + attacked.Status);
-                    return SaveLineCount("Orc Gamma", 0)(v);
+                    return SaveLineCountInTurn("Orc Gamma", 0, "knight", 1)(v);
                 })
                 .Build();
         }

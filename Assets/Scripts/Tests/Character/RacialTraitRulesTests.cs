@@ -125,7 +125,7 @@ public static class RacialTraitRulesTests
     {
         foreach (GameObject go in made)
             if (go != null)
-                Object.DestroyImmediate(go);
+                global::Tests.Utilities.TestHelpers.Cleanup(go); // out of its grid cells first (TST-058)
     }
 
     private static void TestRaceData()

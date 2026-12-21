@@ -108,8 +108,7 @@ namespace Tests.AI
 
         private static void Destroy(UnityEngine.Object o)
         {
-            if (o != null)
-                UnityEngine.Object.DestroyImmediate(o);
+            TestHelpers.Cleanup(o); // takes a creature out of its grid cells first (TST-058)
         }
 
         /// <summary>

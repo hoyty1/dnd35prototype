@@ -654,11 +654,7 @@ public static class AttackSequenceStepTests
 
     private static void Cleanup(params CharacterController[] controllers)
     {
-        foreach (CharacterController controller in controllers)
-        {
-            if (controller != null)
-                Object.DestroyImmediate(controller.gameObject);
-        }
+        global::Tests.Utilities.TestHelpers.DestroyCharacters(controllers); // out of their grid cells first (TST-058)
     }
 }
 }
