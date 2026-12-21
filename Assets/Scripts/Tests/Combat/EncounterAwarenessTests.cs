@@ -18,7 +18,10 @@ namespace Tests.Combat
 /// formian of the other side), the named opponent and the heard count, the dice order (every Move Silently before any
 /// Listen), the scripted list (no checks, no lines), the result's All/None/Some, the full plate's armor check penalty
 /// on Move Silently, negative Move Silently and Listen results (PHB p.64: the tie hears), an incorporeal mover (MM p.311)
-/// and unconscious or magically asleep creatures (DMG p.301; delegated reading 2026-12-20). Play only (CharacterController.Init, TST-009). Run with EncounterAwarenessTests.RunAll().
+/// and unconscious or magically asleep creatures (DMG p.301; delegated reading 2026-12-20). Step 22d (the owner's decision
+/// of 2026-12-21, "share awareness"; DMG p.22-23, PHB p.137): one hearer warns its side (a mindless ally included), nobody
+/// hears, both sides have a hearer (no surprise case), an unconscious or asleep ally stays unaware, a deafened or silenced
+/// ally is warned, a scripted list is not shared, and the dice order is unchanged. Play only (CharacterController.Init, TST-009). Run with EncounterAwarenessTests.RunAll().
 /// </summary>
 public static class EncounterAwarenessTests
 {
@@ -48,6 +51,13 @@ public static class EncounterAwarenessTests
         TestNegativeResults();
         TestIncorporealMover();
         TestUnconsciousAndAsleep();
+        TestOneHearerWarnsSide();
+        TestNobodyHears();
+        TestBothSidesHearNoSurprise();
+        TestUnconsciousAllyNotWarned();
+        TestDeafenedAndSilencedAllyWarned();
+        TestScriptedListNotShared();
+        TestSharingDiceOrder();
 
         Debug.Log($"====== Encounter Awareness Results: {_passed} passed, {_failed} failed ======");
     }
@@ -248,7 +258,8 @@ public static class EncounterAwarenessTests
             foreach (CharacterController f in new[] { f1, f2, foeFormian, f3 })
                 f.Stats.CreatureTags.Add(CharacterStats.HiveMindTag);
             f2.ApplyConditionDirect(CombatConditionType.Deafened, -1, "EncounterAwarenessTests");
-            var t = new Table().Set(f1, "Listen", 40).Set(foeFormian, "Listen", 0).Set(hero, "Listen", 40)
+            // The hero hears no one either (Listen 0), so its side has no hearer to warn the foe formian (step 22d).
+            var t = new Table().Set(f1, "Listen", 40).Set(foeFormian, "Listen", 0).Set(hero, "Listen", 0)
                 .Set(hero, "Move Silently", 10).Set(foeFormian, "Move Silently", 10).Set(f3, "Listen", 1);
             EncounterAwarenessResult r = Decide(t, f1, f2, foeFormian, hero, f3);
             AwarenessEntry e3 = r.EntryOf(f3);
@@ -450,6 +461,165 @@ public static class EncounterAwarenessTests
                 "Unconscious opponents make no noise of approach (delegated reading)", Describe(f));
         }
         finally { Destroy(sleeper, ko, foe); }
+    }
+
+    // ── Step 22d: awareness shared within a side ─────────────────────
+
+    /// <summary>Every creature moves very quietly (Move Silently 30) and listens with 0, unless set afterwards.</summary>
+    private static Table Quiet(params CharacterController[] all)
+    {
+        var t = new Table();
+        foreach (CharacterController c in all)
+            t.Set(c, "Move Silently", 30).Set(c, "Listen", 0);
+        return t;
+    }
+
+    private static void TestOneHearerWarnsSide()
+    {
+        CharacterController ear = Make("EA Share Ear", 2, 12, CharacterTeam.Player);
+        CharacterController dull = Make("EA Share Dull", 2, 14, CharacterTeam.Player);
+        CharacterController golem = Make("EA Share Mindless Ally", 2, 16, CharacterTeam.Player);
+        CharacterController foe = Make("EA Share Foe", 8, 12, CharacterTeam.Enemy);
+        try
+        {
+            golem.Stats.ApplyMindlessTrait(true);
+            var t = Quiet(ear, dull, golem, foe).Set(ear, "Listen", 50);
+            EncounterAwarenessResult r = Decide(t, ear, dull, golem, foe);
+            AwarenessEntry d = r.EntryOf(dull);
+            Assert(r.EntryOf(ear).Reason == AwarenessReason.Heard && d != null && d.Aware && d.Reason == AwarenessReason.Warned
+                   && d.OwnReason == AwarenessReason.Unheard && d.Named == ear && d.NamedDc == 0 && d.HeardCount == 0 && d.ListenTotal == 0,
+                "One hearer warns its side: the ally that heard no one is aware, warned (DMG p.22-23, PHB p.137; 2026-12-21)", Describe(d));
+            Assert(d != null && d.Line != null && d.Line.StartsWith(EncounterAwareness.LinePrefix + "EA Share Dull hears no one: Listen 0;")
+                   && d.Line.EndsWith("; warned by its ally EA Share Ear, it is aware."),
+                "The warned line keeps its own hearing and names the ally", d?.Line);
+            AwarenessEntry g = r.EntryOf(golem);
+            Assert(g != null && g.Aware && g.Reason == AwarenessReason.Warned && g.Named == ear,
+                "A mindless ally is warned too (whatever its type or Intelligence; delegated reading)", Describe(g));
+            AwarenessEntry f = r.EntryOf(foe);
+            Assert(f != null && !f.Aware && f.Reason == AwarenessReason.Unheard, "The other side, which heard no one, stays unaware (no Listen check for the warning)", Describe(f));
+            Assert(r.SomeAware && r.AwareCount == 3, "One side aware, the other not: the surprise case (PHB p.137)");
+        }
+        finally { Destroy(ear, dull, golem, foe); }
+    }
+
+    private static void TestNobodyHears()
+    {
+        CharacterController a = Make("EA None A", 12, 12, CharacterTeam.Player);
+        CharacterController b = Make("EA None B", 12, 14, CharacterTeam.Player);
+        CharacterController c = Make("EA None C", 18, 12, CharacterTeam.Enemy);
+        CharacterController d = Make("EA None D", 18, 14, CharacterTeam.Enemy);
+        try
+        {
+            EncounterAwarenessResult r = Decide(Quiet(a, b, c, d), a, b, c, d);
+            Assert(r.NoneAware && !r.SomeAware && r.Entries.TrueForAll(e => e.Reason == AwarenessReason.Unheard),
+                "Nobody hears: nobody is warned, no one is aware, no surprise case");
+        }
+        finally { Destroy(a, b, c, d); }
+    }
+
+    private static void TestBothSidesHearNoSurprise()
+    {
+        CharacterController p1 = Make("EA Both P1", 22, 12, CharacterTeam.Player);
+        CharacterController p2 = Make("EA Both P2", 22, 14, CharacterTeam.Player);
+        CharacterController e1 = Make("EA Both E1", 28, 12, CharacterTeam.Enemy);
+        CharacterController e2 = Make("EA Both E2", 28, 14, CharacterTeam.Enemy);
+        try
+        {
+            var t = Quiet(p1, p2, e1, e2).Set(p1, "Listen", 50).Set(e2, "Listen", 50);
+            EncounterAwarenessResult r = Decide(t, p1, p2, e1, e2);
+            Assert(r.AllAware && !r.SomeAware, "Each side has a hearer: everyone is aware, no surprise case (PHB p.137)");
+            Assert(r.EntryOf(p2).Reason == AwarenessReason.Warned && r.EntryOf(p2).Named == p1
+                   && r.EntryOf(e1).Reason == AwarenessReason.Warned && r.EntryOf(e1).Named == e2,
+                "Each side's ally is warned by its own side's hearer, never by the other side's",
+                Describe(r.EntryOf(p2)) + " / " + Describe(r.EntryOf(e1)));
+        }
+        finally { Destroy(p1, p2, e1, e2); }
+    }
+
+    private static void TestUnconsciousAllyNotWarned()
+    {
+        CharacterController ear = Make("EA KO Ear", 2, 12, CharacterTeam.Player);
+        CharacterController ko = Make("EA KO Ally", 2, 14, CharacterTeam.Player);
+        CharacterController sleeper = Make("EA KO Sleeper", 3, 14, CharacterTeam.Player);
+        CharacterController foe = Make("EA KO Foe", 8, 12, CharacterTeam.Enemy);
+        try
+        {
+            ko.ApplyConditionDirect(CombatConditionType.Unconscious, -1, "EncounterAwarenessTests");
+            sleeper.ApplyConditionDirect(CombatConditionType.Asleep, -1, "EncounterAwarenessTests");
+            var t = Quiet(ear, ko, sleeper, foe).Set(ear, "Listen", 50);
+            EncounterAwarenessResult r = Decide(t, ear, ko, sleeper, foe);
+            AwarenessEntry k = r.EntryOf(ko);
+            AwarenessEntry s = r.EntryOf(sleeper);
+            Assert(r.IsAware(ear) && k != null && !k.Aware && k.Reason == AwarenessReason.Unconscious
+                   && k.Line == EncounterAwareness.LinePrefix + "EA KO Ally is unconscious and hears no one.",
+                "An unconscious ally cannot be warned and stays unaware (delegated reading, 2026-12-21)", Describe(k));
+            Assert(s != null && !s.Aware && s.Reason == AwarenessReason.Unconscious,
+                "A magically asleep ally cannot be warned either (DMG p.301)", Describe(s));
+            Assert(!EncounterAwareness.CanBeWarned(ko) && !EncounterAwareness.CanBeWarned(sleeper) && EncounterAwareness.CanBeWarned(ear),
+                "CanBeWarned: not the unconscious or asleep");
+        }
+        finally { Destroy(ear, ko, sleeper, foe); }
+    }
+
+    private static void TestDeafenedAndSilencedAllyWarned()
+    {
+        CharacterController ear = Make("EA Sig Ear", 12, 12, CharacterTeam.Player);
+        CharacterController deaf = Make("EA Sig Deaf", 12, 14, CharacterTeam.Player);
+        CharacterController hushed = Make("EA Sig Hushed", 13, 14, CharacterTeam.Player);
+        CharacterController foe = Make("EA Sig Foe", 18, 12, CharacterTeam.Enemy);
+        try
+        {
+            deaf.ApplyConditionDirect(CombatConditionType.Deafened, -1, "EncounterAwarenessTests");
+            hushed.Stats.SilenceActive = true;
+            var t = Quiet(ear, deaf, hushed, foe).Set(ear, "Listen", 50);
+            EncounterAwarenessResult r = Decide(t, ear, deaf, hushed, foe);
+            AwarenessEntry d = r.EntryOf(deaf);
+            Assert(d != null && d.Aware && d.Reason == AwarenessReason.Warned && d.OwnReason == AwarenessReason.Deafened && d.Named == ear
+                   && d.Line == EncounterAwareness.LinePrefix + "EA Sig Deaf is deafened and hears no one; warned by its ally EA Sig Ear, it is aware.",
+                "A deafened ally is warned (no sense condition bars a warning; delegated reading, 2026-12-21)", Describe(d));
+            AwarenessEntry h = r.EntryOf(hushed);
+            Assert(h != null && h.Aware && h.Reason == AwarenessReason.Warned && h.OwnReason == AwarenessReason.Silenced,
+                "An ally inside a silence is warned too", Describe(h));
+            Assert(!t.Calls.Exists(c => c.StartsWith("EA Sig Deaf|Listen")), "The deafened ally still rolls no Listen check");
+        }
+        finally
+        {
+            if (hushed != null) hushed.Stats.SilenceActive = false;
+            Destroy(ear, deaf, hushed, foe);
+        }
+    }
+
+    private static void TestScriptedListNotShared()
+    {
+        CharacterController scout = Make("EA Scout", 22, 12, CharacterTeam.Player);
+        CharacterController party = Make("EA Party", 22, 14, CharacterTeam.Player);
+        CharacterController gargoyle = Make("EA Gargoyle", 28, 12, CharacterTeam.Enemy);
+        try
+        {
+            EncounterAwarenessResult r = EncounterAwareness.FromList(new List<CharacterController> { scout, party, gargoyle }, new[] { scout, gargoyle });
+            Assert(r.IsAware(scout) && !r.IsAware(party) && r.IsAware(gargoyle) && r.SomeAware
+                   && r.EntryOf(party).Reason == AwarenessReason.Scripted,
+                "A scripted list is taken as written, not shared: the scout's party stays unaware (DMG p.23's scout)");
+        }
+        finally { Destroy(scout, party, gargoyle); }
+    }
+
+    private static void TestSharingDiceOrder()
+    {
+        CharacterController a = Make("EA SO A", 2, 12, CharacterTeam.Player);
+        CharacterController a2 = Make("EA SO A2", 2, 14, CharacterTeam.Player);
+        CharacterController b = Make("EA SO B", 8, 12, CharacterTeam.Enemy);
+        try
+        {
+            var t = Quiet(a, a2, b).Set(a, "Listen", 50);
+            EncounterAwarenessResult r = Decide(t, a, a2, b);
+            string order = string.Join(",", t.Calls.ConvertAll(c => c.Substring(0, c.LastIndexOf('|'))));
+            Assert(order == "EA SO A|Move Silently,EA SO A2|Move Silently,EA SO B|Move Silently,EA SO A|Listen,EA SO A2|Listen,EA SO B|Listen",
+                "The dice are the same checks in the same order with sharing; the warning rolls none", order);
+            Assert(r.EntryOf(a2).Reason == AwarenessReason.Warned && r.EntryOf(a2).ListenTotal == 0 && r.EntryOf(a2).Listened,
+                "The warned ally keeps its own Listen result", Describe(r.EntryOf(a2)));
+        }
+        finally { Destroy(a, a2, b); }
     }
 
     private static string Describe(AwarenessEntry e)

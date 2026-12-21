@@ -28,6 +28,13 @@ public enum AwarenessReason
     /// surprised by, PHB p.137).
     /// </summary>
     NoOpponent,
+    /// <summary>
+    /// An ally on its side was aware by its own hearing and warned it before contact (combat basics step 22d; the owner's
+    /// decision of 2026-12-21, "share awareness"; DMG p.23, PHB p.137). The warning is a silent gesture, touch or word: no
+    /// sense condition (deafened, silenced or blinded) bars it, and it calls for no Listen check by the other side
+    /// (delegated RAW reading, 2026-12-21). An unconscious or magically asleep creature cannot be warned.
+    /// </summary>
+    Warned,
     /// <summary>The scenario harness set the aware list (no dice, no log line).</summary>
     Scripted,
 }
@@ -52,16 +59,22 @@ public sealed class AwarenessEntry
     public CharacterController Creature;
     public bool Aware;
     public AwarenessReason Reason;
+    /// <summary>
+    /// Its reason by its own hearing (Heard, Unheard, Deafened, Silenced, Unconscious, NoOpponentAudible, NoOpponent),
+    /// before the hive mind or an ally's warning (step 22d) changed <see cref="Reason"/>; Scripted for a scripted result.
+    /// </summary>
+    public AwarenessReason OwnReason;
     /// <summary>Its Listen result (the d20 plus its modifier, which can be negative); 0 when it rolled none.</summary>
     public int ListenTotal;
     /// <summary>Whether it made a Listen check.</summary>
     public bool Listened;
     /// <summary>
     /// The opponent its line names: the one it heard most easily (lowest DC), or, when it heard no one, the one it came
-    /// closest to hearing; for <see cref="AwarenessReason.HiveMind"/>, the formian that heard the other side.
+    /// closest to hearing; for <see cref="AwarenessReason.HiveMind"/>, the formian that heard the other side; for
+    /// <see cref="AwarenessReason.Warned"/>, the ally that warned it.
     /// </summary>
     public CharacterController Named;
-    /// <summary>The DC of the named opponent (its Move Silently result, or 0, plus the distance term); 0 for HiveMind.</summary>
+    /// <summary>The DC of the named opponent (its Move Silently result, or 0, plus the distance term); 0 for HiveMind and Warned.</summary>
     public int NamedDc;
     /// <summary>How many opponents it heard.</summary>
     public int HeardCount;
@@ -136,7 +149,7 @@ public sealed class EncounterAwarenessResult
 
 /// <summary>
 /// Awareness at the start of a battle by hearing (combat basics step 22b; CMB-028; the owner's Q5 answer "Yes, use
-/// hearing", 2026-12-02). A pure, actor-agnostic rule: PCs and NPCs alike, no UI and no AI state; the caller shows the
+/// hearing", 2026-12-02), shared within a side (step 22d; the owner's answer "share awareness", 2026-12-21). A pure, actor-agnostic rule: PCs and NPCs alike, no UI and no AI state; the caller shows the
 /// lines. Rules applied (delegated RAW readings R8 and R9, D6-D8, recorded in docs/systems/RULES_COVERAGE.md 4.1):
 /// <list type="bullet">
 /// <item>The two sides approach out of sight and meet at the arena's starting layout (D6; DMG p.22 leaves the dungeon
@@ -156,10 +169,23 @@ public sealed class EncounterAwarenessResult
 /// stable, knocked out, magically asleep; DMG p.301) makes no Listen check and is not approaching, so it makes no noise
 /// (delegated RAW reading, 2026-12-20). A creature with no opponent counts as aware (delegated RAW reading, 2026-12-20).
 /// A formian group shares awareness (hive mind, MM p.108): one aware formian makes every formian on its side aware.</item>
+/// <item>Awareness is shared within a side (combat basics step 22d; the owner's decision of 2026-12-21, "share awareness";
+/// DMG p.23: the orc lookout warns his comrades, and the surprise round is stated per side, when only one side is aware
+/// of the other; PHB p.137: Lidda hears the snarling and warns the party, so neither side is surprised). After every
+/// creature's own hearing and the hive mind, each side (the creatures of one team, TeamUtility.IsAlly) with at least one
+/// creature aware by its own hearing warns every other creature of that side that can be warned (a hive-mind side always
+/// holds its hearer). Delegated RAW readings (2026-12-21): every conscious creature is warned, whatever its type or
+/// Intelligence (the per-side wording of the surprise round); the warning is a silent gesture, touch or word, so no
+/// sense condition (deafened, silenced or blinded) bars it and the other side makes no Listen check for it (DMG p.22's
+/// aware side that gives itself away to its foes is a different case, which a silent signal does not trigger); an
+/// unconscious or magically asleep creature cannot be warned and stays unaware. A scripted list
+/// (<see cref="FromList"/>) is taken as written, with no sharing, so a scenario can still set a mixed side (the DMG's
+/// scout ahead of her party).</item>
 /// <item>Not covered (batch 17, fair sight): sight (D8) and the non-visual special senses (blindsight, blindsense and
 /// tremorsense, MM p.306-307, p.315; scent, MM p.314), which notice a creature in range without a Listen check.</item>
 /// </list>
-/// Dice order: every quiet mover's Move Silently in combatant order, then every listener's Listen in combatant order.
+/// Dice order: every quiet mover's Move Silently in combatant order, then every listener's Listen in combatant order; the
+/// hive mind and the warning roll no dice.
 /// </summary>
 public static class EncounterAwareness
 {
@@ -372,6 +398,9 @@ public static class EncounterAwareness
             }
         }
 
+        for (int i = 0; i < entries.Length; i++)
+            entries[i].OwnReason = entries[i].Reason;
+
         // 3. The formian hive mind (MM p.108): one aware formian makes its whole group aware.
         for (int i = 0; i < entries.Length; i++)
         {
@@ -395,14 +424,67 @@ public static class EncounterAwareness
             }
         }
 
+        // 4. Awareness is shared within a side (step 22d; the owner's decision, 2026-12-21): an ally aware by its own
+        //    hearing warns every creature of its side that can be warned. No dice.
+        ShareWithinSides(entries);
+
         for (int i = 0; i < entries.Length; i++)
             result.Add(entries[i]);
         return result;
     }
 
     /// <summary>
+    /// Whether <paramref name="c"/> can be warned by an ally at the battle start (step 22d): not if it is unconscious or
+    /// magically asleep (DMG p.301; the reading step 22b applies to its own hearing). Any conscious ally can be warned by
+    /// a gesture, a touch or a word, so no sense condition (deafened, silenced or blinded) bars a warning (delegated RAW
+    /// reading, 2026-12-21).
+    /// </summary>
+    public static bool CanBeWarned(CharacterController c) => c != null && !IsUnconscious(c);
+
+    /// <summary>
+    /// Step 22d: each unaware creature that can be warned and has an ally aware by its own hearing becomes aware, warned
+    /// by the first such ally in combatant order. A side aware through the hive mind always holds the formian that heard,
+    /// so that formian is the warner. A warned creature's line keeps what its own hearing found and names the ally.
+    /// </summary>
+    private static void ShareWithinSides(AwarenessEntry[] entries)
+    {
+        for (int i = 0; i < entries.Length; i++)
+        {
+            AwarenessEntry entry = entries[i];
+            if (entry.Aware || !CanBeWarned(entry.Creature))
+                continue;
+            // Only a hearer warns: a side with a hive-mind formian always holds the formian that heard (the hive mind
+            // needs one of the same team), so a search for hive-mind warners could never find one first.
+            AwarenessEntry warner = FirstAwareAlly(entries, i, AwarenessReason.Heard);
+            if (warner == null)
+                continue;
+            string own = entry.Line ?? (LinePrefix + Name(entry.Creature) + " hears no one.");
+            if (own.EndsWith("."))
+                own = own.Substring(0, own.Length - 1);
+            entry.Aware = true;
+            entry.Reason = AwarenessReason.Warned;
+            entry.Named = warner.Creature;
+            entry.NamedDc = 0;
+            entry.HeardCount = 0;
+            entry.Line = own + "; warned by its ally " + Name(warner.Creature) + ", it is aware.";
+        }
+    }
+
+    private static AwarenessEntry FirstAwareAlly(AwarenessEntry[] entries, int self, AwarenessReason reason)
+    {
+        for (int j = 0; j < entries.Length; j++)
+        {
+            AwarenessEntry mate = entries[j];
+            if (j != self && mate.Aware && mate.Reason == reason && TeamUtility.IsAlly(mate.Creature, entries[self].Creature))
+                return mate;
+        }
+        return null;
+    }
+
+    /// <summary>
     /// A result from a given aware list (the scenario harness's awareness=all or scripted list): no dice and no log line.
-    /// A combatant in <paramref name="aware"/> is aware; any other is not.
+    /// A combatant in <paramref name="aware"/> is aware; any other is not. Taken as written: no sharing within a side
+    /// (step 22d), so a scenario can set a mixed side.
     /// </summary>
     public static EncounterAwarenessResult FromList(IReadOnlyList<CharacterController> combatants, IEnumerable<CharacterController> aware)
     {
@@ -410,7 +492,7 @@ public static class EncounterAwareness
         var set = aware != null ? new HashSet<CharacterController>(aware) : new HashSet<CharacterController>();
         var result = new EncounterAwarenessResult(AwarenessSource.Scripted, living);
         for (int i = 0; i < living.Count; i++)
-            result.Add(new AwarenessEntry { Creature = living[i], Aware = set.Contains(living[i]), Reason = AwarenessReason.Scripted });
+            result.Add(new AwarenessEntry { Creature = living[i], Aware = set.Contains(living[i]), Reason = AwarenessReason.Scripted, OwnReason = AwarenessReason.Scripted });
         return result;
     }
 

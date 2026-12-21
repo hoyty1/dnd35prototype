@@ -476,6 +476,13 @@ namespace Tests.Scenarios
             yield return S("cb-awareness-negative-move-silently-ui", () => AwarenessNegativeMoveSilently(ui: true));
             yield return S("cb-awareness-incorporeal-unheard", () => AwarenessIncorporealUnheard(ui: false));
             yield return S("cb-awareness-incorporeal-unheard-ui", () => AwarenessIncorporealUnheard(ui: true));
+            // Step 22d: awareness shared within a side (CMB-028; the owner's answer of 2026-12-21, "share awareness").
+            yield return S("cb-awareness-shared-one-hearer", () => AwarenessSharedOneHearer(ui: false));
+            yield return S("cb-awareness-shared-one-hearer-ui", () => AwarenessSharedOneHearer(ui: true));
+            yield return S("cb-awareness-shared-both-sides-no-surprise", () => AwarenessSharedBothSidesNoSurprise(ui: false));
+            yield return S("cb-awareness-shared-both-sides-no-surprise-ui", () => AwarenessSharedBothSidesNoSurprise(ui: true));
+            yield return S("cb-awareness-shared-unconscious-ally", () => AwarenessSharedUnconsciousAlly(ui: false));
+            yield return S("cb-awareness-shared-unconscious-ally-ui", () => AwarenessSharedUnconsciousAlly(ui: true));
             // Step 22c: the surprise round (CMB-028; R7).
             yield return S("cb-surprise-aware-act-single-action", () => SurpriseAwareActSingleAction(ui: false));
             yield return S("cb-surprise-aware-act-single-action-ui", () => SurpriseAwareActSingleAction(ui: true));
@@ -8575,9 +8582,10 @@ namespace Tests.Scenarios
         /// <summary>
         /// rules/cb-awareness-deafened(-ui) (CMB-028; R8, D7; PHB p.78, p.307): a deafened Human fighter and a hearing one face
         /// a human commoner zombie (mindless: it does not move quietly, DC 0 plus the distance, and makes no Move Silently
-        /// check); every awareness d20 is forced to 20. The deafened fighter fails every Listen check and is unaware (no
-        /// Listen d20 is rolled for it); the other hears the zombie ("not moving quietly") and is aware. AI: Scripted
-        /// fighters; Ui: the deafened fighter is a Ui PC.
+        /// check); every awareness d20 is forced to 20. The deafened fighter fails every Listen check (no Listen d20 is
+        /// rolled for it); the other hears the zombie ("not moving quietly") and is aware, and since step 22d it warns the
+        /// deafened fighter, who is aware too (no sense condition bars a warning; the owner's decision of 2026-12-21,
+        /// delegated reading). AI: Scripted fighters; Ui: the deafened fighter is a Ui PC.
         /// </summary>
         private static ScenarioDef AwarenessDeafened(bool ui)
         {
@@ -8595,11 +8603,12 @@ namespace Tests.Scenarios
                 .StartCondition("deaf", CombatConditionType.Deafened, -1)
                 .Force(20, 20, AwarenessDice, -1)
                 .Initiative("deaf", "ally", "zombie")
-                .Turn("deaf", 1, AwarenessFacts("deaf", "ally", "zombie"),
+                .Turn("deaf", 1, AwarenessFacts("deaf", "ally", "zombie"), AwarenessReasons("deaf"),
                     Step.Assert("zombie", ctx => { Fact(ctx, "zombieQuiet", EncounterAwareness.MovesQuietly(ctx.Get("zombie"))); return true; }))
                 .Expect("The zombie is mindless and does not move quietly (D7)", FactIs("zombieQuiet", false))
-                .Expect("The deafened fighter is unaware and says so (PHB p.307)", Expect.All(FactIs("aware.deaf", false),
-                    LogLines(@"Awareness: Deaf Fighter is deafened and hears no one\.", 1)))
+                .Expect("The deafened fighter hears no one itself (PHB p.307), and its ally warns it (step 22d)", Expect.All(FactIs("aware.deaf", true),
+                    FactIs("reason.deaf", "Warned"), FactIs("own.deaf", "Deafened"),
+                    LogLines(@"Awareness: Deaf Fighter is deafened and hears no one; warned by its ally Ally Fighter, it is aware\.", 1)))
                 .Expect("The other fighter hears the zombie, which is not moving quietly (DC 0 plus the distance; PHB p.78)", Expect.All(FactIs("aware.ally", true),
                     LogLines(@"Awareness: Ally Fighter hears [^:]+: Listen 20 against DC 0 \+ \d \(\d+ ft\), not moving quietly\.", 1)))
                 .Expect("No Listen d20 for the deafened fighter, none of Move Silently for the zombie: 2 Move Silently and 2 Listen",
@@ -8717,6 +8726,141 @@ namespace Tests.Scenarios
                 .Expect("No Move Silently for the shadow, no Listen for the fighters: 2 Move Silently and 1 Listen",
                     AwarenessDiceCount(3, "the fighters' 2 Move Silently, the shadow's 1 Listen"))
                 .RecordDice()
+                .Build();
+        }
+
+        // -- Step 22d: awareness shared within a side (CMB-028; the owner's answer of 2026-12-21; DMG p.22-23, PHB p.137) --
+
+        /// <summary>Records each named actor's awareness reason ("reason.key") and its own hearing's reason ("own.key").</summary>
+        private static Step AwarenessReasons(params string[] keys) => Step.Assert("awareness reasons", ctx =>
+        {
+            EncounterAwarenessResult r = ctx.Gm.BattleStartAwareness;
+            foreach (string k in keys)
+            {
+                AwarenessEntry e = r?.EntryOf(ctx.Get(k));
+                Fact(ctx, "reason." + k, e != null ? e.Reason.ToString() : "none");
+                Fact(ctx, "own." + k, e != null ? e.OwnReason.ToString() : "none");
+            }
+            return true;
+        });
+
+        /// <summary>The Move Silently awareness d20s all 10; then the Listen d20s in combatant order (PCs, then NPCs).</summary>
+        private static ScenarioBuilder ListenDice(ScenarioBuilder b, params int[] listen)
+        {
+            b = b.Force(20, 10, EncounterAwareness.MoveSilentlyDiceContext, -1);
+            for (int i = 0; i < listen.Length; i++)
+                b = b.Force(20, listen[i], EncounterAwareness.ListenDiceContext, i == listen.Length - 1 ? -1 : 1);
+            return b;
+        }
+
+        /// <summary>
+        /// Two Human fighters in kit armor (Move Silently -5, Listen +0) at (3,10) and (3,12) and two goblins (Move Silently
+        /// +5, Listen +2) at (12,10) and (12,12): 45 ft along each row. The Move Silently d20s are 10: a goblin needs Listen 9
+        /// (5 + 4) to hear the nearest fighter, a fighter 19 (15 + 4) to hear the nearest goblin.
+        /// </summary>
+        private static ScenarioBuilder SharedParty(string id, string title, bool ui)
+            => Scenario.Define(id, title)
+                .Tags("rules", "awareness", "surprise", "combat-basics")
+                .Covers("CMB-028", "combat basics step 22d", "DMG p.22", "DMG p.23", "PHB p.137", "PHB p.78", "MM p.133", "PC_NPC_PARITY")
+                .MaxRounds(1)
+                .Awareness(AwarenessMode.Rule)
+                .Pc("ear", ActorSource.Stats(() => RulesScenarios.Fighter("Ear Fighter", 2)), 3, 10, ui ? Control.Ui : Control.Scripted)
+                .Pc("mate", ActorSource.Stats(() => RulesScenarios.Fighter("Mate Fighter", 2)), 3, 12, Control.Idle)
+                .Tweak("ear", Sturdy)
+                .Tweak("mate", Sturdy)
+                .RecordDice();
+
+        /// <summary>
+        /// rules/cb-awareness-shared-one-hearer(-ui) (CMB-028, step 22d; the owner's decision of 2026-12-21; DMG p.22-23,
+        /// PHB p.137): Listen d20s 20 for the first fighter, 10 for its mate, 1 for both goblins. The first fighter hears a
+        /// goblin (20 against 15 + 4); its mate hears no one (10) but is warned and aware; the goblins hear no one (3
+        /// against 5 + 4) and the warning, a silent signal, calls for no check: they stay unaware. So the party is aware and
+        /// the goblins are not: a surprise round in which both fighters act (under step 22c's per-creature rule only the
+        /// first would have). 8 awareness d20s (4 Move Silently, 4 Listen), none for the warning. AI: a Scripted fighter;
+        /// Ui: the first fighter is a Ui PC.
+        /// </summary>
+        private static ScenarioDef AwarenessSharedOneHearer(bool ui)
+        {
+            string id = ui ? "rules/cb-awareness-shared-one-hearer-ui" : "rules/cb-awareness-shared-one-hearer";
+            ScenarioBuilder b = SharedParty(id, "One fighter hears the goblins and warns its mate: the party acts in the surprise round (DMG p.22-23; CMB-028)", ui)
+                .Npc("g1", "goblin", 12, 10, Control.Idle)
+                .Npc("g2", "goblin", 12, 12, Control.Idle)
+                .Tweak("g1", Sturdy)
+                .Tweak("g2", Sturdy);
+            return ListenDice(b, 20, 10, 1)
+                .Initiative("ear", "mate", "g1", "g2")
+                .Turn("ear", 0, AwarenessFacts("ear", "mate", "g1", "g2"), AwarenessReasons("ear", "mate", "g1", "g2"), Step.EndTurn())
+                .Expect("The checks pass", Expect.AssertsPass())
+                .Expect("The first fighter hears a goblin itself: Listen 20 against Move Silently 15 + 4 (45 ft)", Expect.All(
+                    FactIs("aware.ear", true), FactIs("reason.ear", "Heard"),
+                    LogLines(@"Awareness: Ear Fighter hears Goblin[^:]*: Listen 20 against Move Silently 15 \+ 4 \(45 ft\)\.", 1)))
+                .Expect("Its mate hears no one but is warned by it and is aware (2026-12-21)", Expect.All(
+                    FactIs("aware.mate", true), FactIs("reason.mate", "Warned"), FactIs("own.mate", "Unheard"),
+                    LogLines(@"Awareness: Mate Fighter hears no one: Listen 10; .*; warned by its ally Ear Fighter, it is aware\.", 1)))
+                .Expect("Neither goblin hears a fighter or the warning: both unaware", Expect.All(
+                    FactIs("aware.g1", false), FactIs("aware.g2", false), FactIs("reason.g1", "Unheard"), FactIs("reason.g2", "Unheard")))
+                .Expect("A surprise round in which both fighters act and neither goblin does", Expect.All(SurpriseRoundRan(), SurpriseTurns("ear", "mate")))
+                .Expect("No dice for the warning: 4 Move Silently and 4 Listen d20s", AwarenessDiceCount(8, "4 Move Silently, 4 Listen"))
+                .Build();
+        }
+
+        /// <summary>
+        /// rules/cb-awareness-shared-both-sides-no-surprise(-ui) (CMB-028, step 22d; PHB p.137): Listen d20s 20 and 10 for the
+        /// fighters, 10 and 1 for the goblins. The first fighter and the first goblin each hear the other side (20 against
+        /// 15 + 4; 12 against 5 + 4); the second fighter and the second goblin hear no one and are warned by their own side.
+        /// Everyone is aware, so there is no surprise round (PHB p.137; step 22c's per-creature rule would have run one).
+        /// AI: a Scripted fighter; Ui: the first fighter is a Ui PC.
+        /// </summary>
+        private static ScenarioDef AwarenessSharedBothSidesNoSurprise(bool ui)
+        {
+            string id = ui ? "rules/cb-awareness-shared-both-sides-no-surprise-ui" : "rules/cb-awareness-shared-both-sides-no-surprise";
+            ScenarioBuilder b = SharedParty(id, "A hearer on each side warns its own: everyone is aware and no surprise round runs (PHB p.137; CMB-028)", ui)
+                .Npc("g1", "goblin", 12, 10, Control.Idle)
+                .Npc("g2", "goblin", 12, 12, Control.Idle)
+                .Tweak("g1", Sturdy)
+                .Tweak("g2", Sturdy);
+            return ListenDice(b, 20, 10, 10, 1)
+                .Initiative("ear", "mate", "g1", "g2")
+                .Turn("ear", 1, AwarenessFacts("ear", "mate", "g1", "g2"), AwarenessReasons("ear", "mate", "g1", "g2"),
+                    Step.Assert("round 1 is the first round", ctx => !ctx.Gm.IsSurpriseRound && ctx.Gm.CurrentRound == 1), Step.EndTurn())
+                .Expect("The checks pass", Expect.AssertsPass())
+                .Expect("A hearer on each side, each warning its own side's other creature", Expect.All(
+                    FactIs("reason.ear", "Heard"), FactIs("reason.g1", "Heard"),
+                    FactIs("reason.mate", "Warned"), FactIs("reason.g2", "Warned"),
+                    LogLines(@"warned by its ally Ear Fighter, it is aware\.", 1), LogLines(@"warned by its ally Goblin[^,]*, it is aware\.", 1)))
+                .Expect("Everyone is aware: not the surprise case", Expect.All(FactIs("some", false),
+                    FactIs("aware.ear", true), FactIs("aware.mate", true), FactIs("aware.g1", true), FactIs("aware.g2", true)))
+                .Expect("No surprise round: no surprise event, no line, no round 0 turn", Expect.All(
+                    Expect.None("surprise", null), LogLines(@"Surprise round: ", 0), Expect.None("turn_start", e => e.Round == 0)))
+                .Expect("All four act in round 1", Expect.Count("turn_start", e => e.Round == 1, 4, 4))
+                .Build();
+        }
+
+        /// <summary>
+        /// rules/cb-awareness-shared-unconscious-ally(-ui) (CMB-028, step 22d; DMG p.301): the first fighter hears the goblin
+        /// (Listen 20 against 15 + 4) and its mate is unconscious; the goblin's Listen 1 hears no one. An unconscious ally
+        /// cannot be warned (delegated reading, 2026-12-21): it stays unaware, with step 22b's line and no warning. The
+        /// fighter alone acts in the surprise round; the unconscious mate has no turn in it. 4 awareness d20s (the
+        /// unconscious mate makes neither check). AI: a Scripted fighter; Ui: the first fighter is a Ui PC.
+        /// </summary>
+        private static ScenarioDef AwarenessSharedUnconsciousAlly(bool ui)
+        {
+            string id = ui ? "rules/cb-awareness-shared-unconscious-ally-ui" : "rules/cb-awareness-shared-unconscious-ally";
+            ScenarioBuilder b = SharedParty(id, "An unconscious ally cannot be warned and stays unaware at the battle start (DMG p.301; CMB-028)", ui)
+                .Npc("g1", "goblin", 12, 10, Control.Idle)
+                .Tweak("g1", Sturdy)
+                .StartCondition("mate", CombatConditionType.Unconscious, -1);
+            return ListenDice(b, 20, 1)
+                .Initiative("ear", "mate", "g1")
+                .Turn("ear", 0, AwarenessFacts("ear", "mate", "g1"), AwarenessReasons("ear", "mate", "g1"), Step.EndTurn())
+                .Expect("The checks pass", Expect.AssertsPass())
+                .Expect("The fighter hears the goblin itself", Expect.All(FactIs("aware.ear", true), FactIs("reason.ear", "Heard")))
+                .Expect("The unconscious mate is not warned: unaware, with its own line only", Expect.All(
+                    FactIs("aware.mate", false), FactIs("reason.mate", "Unconscious"),
+                    LogLines(@"Awareness: Mate Fighter is unconscious and hears no one\.", 1), LogLines(@"warned by its ally", 0)))
+                .Expect("The goblin hears no one", Expect.All(FactIs("aware.g1", false), FactIs("reason.g1", "Unheard")))
+                .Expect("A surprise round in which only the fighter acts", Expect.All(SurpriseRoundRan(), SurpriseTurns("ear")))
+                .Expect("2 Move Silently and 2 Listen d20s", AwarenessDiceCount(4, "2 Move Silently, 2 Listen"))
                 .Build();
         }
 
