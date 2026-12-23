@@ -167,8 +167,7 @@ public static class NpcProficiencyTests
     /// Checks a spawned creature's main weapon: proficient, no armor penalty, and the MM attack bonus. The weapon must
     /// come from the spawn itself, also when the definition lists it under EquipSlot.MainHand (the ogre's greatclub;
     /// ITM-004, fixed 2026-10-08: before, DirectEquip dropped it and the test equipped it by hand). The spawned BAB must
-    /// be the MM's (CRE-004, fixed 2026-10-08: a warrior level on a 1-HD humanoid is +1, MM p.310). A masterwork weapon the spawn may
-    /// roll by CR is not part of BuildAttackBonus, so it does not change the expected figure.
+    /// be the MM's (CRE-004, fixed 2026-10-08: a warrior level on a 1-HD humanoid is +1, MM p.310).
     /// A parenthesised NPC feat such as "Weapon Focus (greatclub)" names its weapon (combat basics step 4, CHR-008), so the
     /// game's feat term must be the MM's <paramref name="mmFeatAttack"/>; with it, the total is the MM's attack bonus and
     /// any gap is the part CHR-072 changes: the proficiency penalties.

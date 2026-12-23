@@ -64,6 +64,8 @@ public static class NpcAlignmentGearTests
             TestSpawnedHandAliasGear();
             TestSpawnedRangedGear();
             TestSpawnedRangedProfileGear();
+            TestSpawnsCarryExactlyTheListedGear();
+            TestSpawnedWeaponAttackBonuses();
         }
 
         TestDatabaseTemplatesUnchanged(snapshots);
@@ -697,6 +699,109 @@ public static class NpcAlignmentGearTests
             Cleanup(ettin);
         }
     }
+
+    /// <summary>
+    /// Every creature spawns with exactly the weapons, armor and shields its entry lists, whatever its Challenge Rating:
+    /// an MM block prints plain gear as plain (the grimlock's battleaxe, MM p.140) and names better gear where a creature
+    /// has it, and no rule rolls for better gear at the spawn (CRE-378, fixed 2026-12-23).
+    /// </summary>
+    private static void TestSpawnsCarryExactlyTheListedGear()
+    {
+        var wrong = new List<string>();
+        int spawned = 0;
+        Random.State saved = Random.state;
+        try
+        {
+            Random.InitState(378);
+            foreach (NPCDefinition def in NPCDatabase.AllNPCs.ToList())
+            {
+                if (def?.EquipmentIds == null || def.EquipmentIds.Count == 0)
+                    continue;
+                CharacterController cc = Spawn(def.Id);
+                try
+                {
+                    spawned++;
+                    IEnumerable<string> listed = def.EquipmentIds.Select(e => e.ItemId).Concat(def.BackpackItemIds ?? new List<string>());
+                    string expected = GearList(listed.Select(AnyItem));
+                    string got = GearList(CarriedItems(cc));
+                    if (got != expected)
+                        wrong.Add($"{def.Id}: [{got}], listed [{expected}]");
+                }
+                finally
+                {
+                    Cleanup(cc);
+                }
+            }
+        }
+        finally
+        {
+            Random.state = saved;
+        }
+        Assert(spawned > 50 && wrong.Count == 0,
+            "every creature spawns with exactly the weapons, armor and shields its entry lists (CRE-378)",
+            $"{spawned} spawned, {wrong.Count} differ: " + string.Join("; ", wrong));
+    }
+
+    /// <summary>The printed attack bonus of a plain weapon holds on every spawn, the weapon's own bonus included (CRE-378).</summary>
+    private static void TestSpawnedWeaponAttackBonuses()
+    {
+        foreach ((string id, string weapon, bool twoHanded, int attack, string cite) in new[]
+                 {
+                     ("drow", ItemIDs.RAPIER, false, 3, "MM p.102"),
+                     ("duergar", ItemIDs.WARHAMMER, false, 2, "MM p.91"),
+                     ("fire_giant", ItemIDs.GREATSWORD, true, 20, "MM p.121"),
+                 })
+        {
+            const int Spawns = 12;
+            var wrong = new List<string>();
+            Random.State saved = Random.state;
+            try
+            {
+                Random.InitState(378);
+                for (int i = 0; i < Spawns; i++)
+                {
+                    CharacterController cc = Spawn(id);
+                    try
+                    {
+                        ItemData held = cc != null ? cc.GetEquippedMainWeapon() : null;
+                        int got = held != null
+                            ? cc.BuildAttackBonus(null, held, false, null, false, 0, cc.Stats.BaseAttackBonus, twoHanded).Total
+                              + held.GetEnhancementAttackBonus() + held.MasterworkAttackBonus
+                            : 0;
+                        if (held == null || held.Id != weapon || got != attack)
+                            wrong.Add(Describe(held) + " " + CharacterStats.FormatMod(got));
+                    }
+                    finally
+                    {
+                        Cleanup(cc);
+                    }
+                }
+            }
+            finally
+            {
+                Random.state = saved;
+            }
+            Assert(wrong.Count == 0, $"{id}: {Spawns} spawns each attack with a plain {weapon} at {CharacterStats.FormatMod(attack)} ({cite}; CRE-378)",
+                string.Join(", ", wrong));
+        }
+    }
+
+    private static List<ItemData> CarriedItems(CharacterController cc)
+    {
+        global::Inventory inv = cc != null && cc.InventoryComp != null ? cc.InventoryComp.CharacterInventory : null;
+        var items = new List<ItemData>();
+        if (inv == null)
+            return items;
+        items.AddRange(global::Inventory.AllEquipmentSlots.Select(slot => inv.GetEquipped(slot)));
+        items.AddRange(inv.GeneralSlots);
+        return items;
+    }
+
+    /// <summary>The ids of the weapons, armor and shields among <paramref name="items"/>, sorted; ammunition and other items are left out.</summary>
+    private static string GearList(IEnumerable<ItemData> items)
+        => string.Join(", ", items
+            .Where(i => i != null && !i.IsAmmunition && (i.IsWeapon || i.IsArmor || i.IsShield))
+            .Select(i => i.Id).OrderBy(id => id, System.StringComparer.Ordinal));
 
     private static void TestSpawnedRangedGear()
     {

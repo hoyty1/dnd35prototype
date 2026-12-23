@@ -3716,13 +3716,12 @@ namespace Tests.Scenarios
         /// owner ruling 2026-10-08); the ogre 15 again.
         /// </summary>
         /// <summary>
-        /// A <see cref="SturdyDummyWithoutAoO"/> ogre holding a plain greatclub (two-handed; <see cref="EquipPlainGreatclub"/>)
+        /// A <see cref="SturdyDummyWithoutAoO"/> ogre holding its spawned greatclub (two-handed)
         /// and no armor, so the sunder targets the greatclub.
         /// </summary>
         private static void SturdyOgreWithGreatclub(CharacterController c)
         {
             SturdyDummyWithoutAoO(c);
-            EquipPlainGreatclub(c);
             InventoryComponent inv = c.GetComponent<InventoryComponent>();
             if (inv == null || inv.CharacterInventory == null)
                 return;
@@ -5144,24 +5143,6 @@ namespace Tests.Scenarios
             };
         }
 
-        /// <summary>
-        /// Replaces the MM ogre's spawned greatclub with a plain one. The ogre spawns with its greatclub (its NPC data
-        /// lists it under EquipSlot.MainHand, ITM-004), but at CR 3 the spawn may roll a masterwork one by seed
-        /// (ItemMaterialFactory.GetRandomMaterialWeapon), and a scenario whose expected figures assume a plain weapon
-        /// uses this so they do not depend on the seed.
-        /// </summary>
-        private static void EquipPlainGreatclub(CharacterController c)
-        {
-            InventoryComponent inv = c.GetComponent<InventoryComponent>();
-            if (inv == null || inv.CharacterInventory == null)
-                return;
-            inv.CharacterInventory.RightHandSlot = null;
-#pragma warning disable CS0618
-            inv.CharacterInventory.DirectEquip(ItemDatabase.CloneItem(DND35e.Identifiers.ItemIDs.GREATCLUB), EquipSlot.RightHand);
-#pragma warning restore CS0618
-            inv.CharacterInventory.RecalculateStats();
-        }
-
         private static Func<TraceView, ExpectResult> ActorSize(string key, SizeCategory size)
         {
             return v =>
@@ -6353,7 +6334,7 @@ namespace Tests.Scenarios
         /// Small +1, MM p.133; leather armor and a light wooden shield) and the orc's +4 (BAB +1, STR +3). The MM orc
         /// (p.203) attacks with a falchion at +4 in studded leather; orc_warrior's greataxe and scale mail are database
         /// gear, a martial weapon with the same +4 at the same STR and BAB. Both spawn with the MM's BAB +1 (a warrior level,
-        /// CRE-004, fixed 2026-10-08; before, the orc spawned at +0 and this check allowed for it). Both are fractional-CR creatures, so their gear is never upgraded to masterwork at spawn. The
+        /// CRE-004, fixed 2026-10-08; before, the orc spawned at +0 and this check allowed for it). The
         /// two stand side by side east of the dummy, so neither flanks it. Before the fix the goblin was at -3 and the
         /// orc at -5 (-4 for the weapon plus the light shield's or scale mail's check penalty).
         /// </summary>

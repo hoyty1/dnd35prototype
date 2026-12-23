@@ -1959,8 +1959,8 @@ namespace Tests.Scenarios
         /// <summary>
         /// A minotaur (MM p.188: BAB +6, Str 19, Large; greataxe +9/+4 and gore +4) full attacks an adjacent sturdy foe with
         /// every d20 forced to 15: the two greataxe steps (+9, +4), then the gore as a secondary natural attack beside the
-        /// weapon at +4 (full BAB -5) with half Strength (MM p.311-312). It is handed a plain greataxe (the spawn may roll a
-        /// masterwork one) and its Power Attack feat is taken away (a test stand-in) so no Power Attack choice moves the modifiers. AI: the minotaur is a Scripted enemy (the NPC turn path) against the
+        /// weapon at +4 (full BAB -5) with half Strength (MM p.311-312). It holds the greataxe its
+        /// entry lists, and its Power Attack feat is taken away (a test stand-in) so no Power Attack choice moves the modifiers. AI: the minotaur is a Scripted enemy (the NPC turn path) against the
         /// fighter. Ui: a Ui minotaur on the party's side (the PC Full Attack button) against an orc warrior. Before the fix a
         /// creature holding a weapon never used its natural attacks, so it made two attacks. The trace names a natural attack
         /// "Unarmed strike" (TST-053), so the gore is read by its 1d8.
@@ -1988,7 +1988,6 @@ namespace Tests.Scenarios
             b = b.Tweak("minotaur", c =>
                 {
                     Sturdy(c);
-                    WieldMelee(c, ItemID.WeaponGreataxe); // a plain greataxe: the spawn may roll a masterwork one
                     c.Stats.Feats.Remove("Power Attack"); // test stand-in: no Power Attack choice moves the modifiers
                     c.SetPowerAttack(0);
                 })
@@ -2176,8 +2175,7 @@ namespace Tests.Scenarios
                         CharacterController c = ctx.Get("xill");
                         ItemData main = c.GetEquippedMainWeapon();
                         List<int> beside = c.GetNaturalAttackIndicesBesideWeapon();
-                        // A plain or masterwork short sword (the spawn may roll a masterwork one).
-                        bool shortSword = main != null && main.Id != null && main.Id.Contains(ItemIDs.SHORT_SWORD);
+                        bool shortSword = main != null && main.Id == ItemIDs.SHORT_SWORD;
                         Fact(ctx, "shortSword", shortSword);
                         Fact(ctx, "beside", beside.Count);
                         return shortSword && beside.Count == 3;

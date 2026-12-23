@@ -177,7 +177,7 @@ Known deviations (details in [KNOWN_ISSUES.md](../KNOWN_ISSUES.md)):
 |---|---|
 | `Equipment/Items/ItemMaterial.cs` | `ItemMaterialType` (Standard, Adamantine, Mithral, ColdIron, AlchemicalSilver, Darkwood) and the per-item `ItemMaterial` (on `ItemData.Material`) |
 | `Equipment/Materials/MaterialProperties.cs` | Single source of material rules: costs, modifiers, prefixes, `IsMaterialValidForItem`, `GetMasterworkCost` (300 weapon, 600 quarterstaff, 150 armor/shield, 6 a missile) |
-| `Equipment/Enchantments/ItemMaterialFactory.cs` | Registers `mw_*` and material variants during `ItemDatabase.Init`; `ApplyMaterial` mutates in place; `GetRandomMaterialWeapon/Armor` gives NPC gear by CR (`_Core/GameManager.NPCSetup.cs`) |
+| `Equipment/Enchantments/ItemMaterialFactory.cs` | Registers `mw_*` and material variants during `ItemDatabase.Init`; `ApplyMaterial` mutates in place |
 | `Equipment/Enchantments/EnchantmentType.cs`, `EnchantmentStats.cs`, `EnchantmentProperties.cs` | 73 special abilities (plus `None`) and their registry rows (bonus equivalent or flat cost, slot, incompatibilities) |
 | `Equipment/Enchantments/EnchantmentFactory.cs` | `CreateEnchantedVariant`: validate, check incompatibilities, cap the total at +10, apply side effects, **register into ItemDatabase**. Used by `ItemDatabase.RegisterCommonEnchantedItems` (16 items) |
 | `Equipment/Enchantments/EnchantmentEffects.cs` | Combat math. `AdvancedEnchantmentEffects` is a second class in the same file. Called only from `CharacterController` (14 call sites) |
@@ -193,7 +193,7 @@ Price for weapons is base + (effective bonus)^2 x 2000, and for armor and shield
 
 There is a data gap: base shields never set `ArmorMaterial`, so no mithral or darkwood shield variant can be created.
 
-Reachability: since 2026-12-23 `StoreInventory.AddMaterialStoreVariants` lists the cold iron, silver and adamantine copies of the melee and thrown weapons. It lists no `mw_*`, mithral or darkwood item, no material armor or ammunition and none of the 16 enchanted items from `RegisterCommonEnchantedItems`. Those masterwork and material items reach play only as NPC gear (named in the entry, or `GetRandomMaterialWeapon/Armor`), which can be looted after combat. No code path found gives a player the 16 enchanted items (read from code, not verified in Play mode).
+Reachability: since 2026-12-23 `StoreInventory.AddMaterialStoreVariants` lists the cold iron, silver and adamantine copies of the melee and thrown weapons. It lists no `mw_*`, mithral or darkwood item, no material armor or ammunition and none of the 16 enchanted items from `RegisterCommonEnchantedItems`. Of those, only the `mw_*` items that some NPC entries name reach play, and they can be looted after combat; a spawn never upgrades its listed gear (CRE-378, fixed 2026-12-23). No code path found gives a player the 16 enchanted items (read from code, not verified in Play mode).
 
 **Enchantments wired in play.** These run in `CharacterController` attack resolution:
 

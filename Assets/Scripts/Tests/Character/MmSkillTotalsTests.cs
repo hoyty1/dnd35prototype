@@ -805,8 +805,7 @@ public static class MmSkillTotalsTests
     private static readonly Dictionary<string, (int gameTotal, string reason)> Exceptions =
         new Dictionary<string, (int, string)>(StringComparer.OrdinalIgnoreCase)
     {
-        // Every row below was checked term by term on 2026-12-19: the difference is the listed definition field. The rows
-        // read the definition's own armor and shield, never a random masterwork upgrade of the spawn (StandardGearSkillBonus).
+        // Every row below was checked term by term on 2026-12-19: the difference is the listed definition field.
         { "annis|Hide", (6, "the definition differs from the MM block: Dex 15 (MM 12) +1 (CRE-154)") },
         { "bat_swarm|Listen", (10, "the definition differs from the MM block: Wis 12 (MM 14) -1 (CRE-104)") },
         { "bat_swarm|Spot", (10, "the definition differs from the MM block: Wis 12 (MM 14) -1 (CRE-104)") },
@@ -1304,7 +1303,6 @@ public static class MmSkillTotalsTests
         Debug.Log($"--- Golden rows: GetSkillBonus equals the printed total ({Rows.Length} rows) ---");
         string currentId = null;
         CharacterController cc = null;
-        NPCDefinition currentDef = null;
         int exceptionsUsed = 0;
         try
         {
@@ -1316,7 +1314,6 @@ public static class MmSkillTotalsTests
                     cc = null;
                     currentId = row.id;
                     NPCDefinition def = NPCDatabase.Get(row.id);
-                    currentDef = def;
                     if (!Assert(def != null, $"{row.id} is registered"))
                         continue;
                     cc = Spawn(def.Clone(), row.id);
@@ -1325,7 +1322,7 @@ public static class MmSkillTotalsTests
                     continue;
 
                 CharacterStats s = cc.Stats;
-                int got = StandardGearSkillBonus(s, currentDef, row.skill);
+                int got = s.GetSkillBonus(row.skill);
                 string key = row.id + "|" + row.skill;
                 if (Exceptions.TryGetValue(key, out var ex))
                 {
@@ -1392,51 +1389,6 @@ public static class MmSkillTotalsTests
         {
             Cleanup(cc);
         }
-    }
-
-    private static readonly string[] UpgradePrefixes = { "mw_", "mithral_", "adamantine_" };
-
-    /// <summary>
-    /// <paramref name="s"/>'s total in <paramref name="skill"/> with the definition's own armor and shield: the spawn may
-    /// upgrade a listed armor or shield to masterwork or a special material at random by CR
-    /// (ItemMaterialFactory.GetRandomMaterialArmor), which lowers the armor check penalty; the MM block is the standard
-    /// item, so the golden rows put the listed item back for the reading (and restore the spawned one).
-    /// </summary>
-    private static int StandardGearSkillBonus(CharacterStats s, NPCDefinition def, string skill)
-    {
-        ItemData armor = s.EquippedArmorItem, shield = s.EquippedShieldItem;
-        try
-        {
-            s.EquippedArmorItem = ListedStandardItem(armor, def);
-            s.EquippedShieldItem = ListedStandardItem(shield, def);
-            return s.GetSkillBonus(skill);
-        }
-        finally
-        {
-            s.EquippedArmorItem = armor;
-            s.EquippedShieldItem = shield;
-        }
-    }
-
-    private static ItemData ListedStandardItem(ItemData item, NPCDefinition def)
-    {
-        if (item == null || string.IsNullOrEmpty(item.Id) || def?.EquipmentIds == null)
-            return item;
-        foreach (string prefix in UpgradePrefixes)
-        {
-            if (!item.Id.StartsWith(prefix, StringComparison.Ordinal))
-                continue;
-            string baseId = item.Id.Substring(prefix.Length);
-            bool listedUpgraded = def.EquipmentIds.Exists(e => e.ItemId == item.Id);
-            bool listedBase = def.EquipmentIds.Exists(e => e.ItemId == baseId);
-            if (listedUpgraded || !listedBase)
-                return item;
-#pragma warning disable CS0618 // the definition lists items by storage string
-            ItemData listed = ItemDatabase.Get(baseId); // read only: restored before anything else runs
-#pragma warning restore CS0618
-            return listed ?? item;
-        }
-        return item;
     }
 
     private static int Rank(NPCDefinition def, string skill)
