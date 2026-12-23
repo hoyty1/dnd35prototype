@@ -1,6 +1,7 @@
 #if UNITY_EDITOR
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 using Random = UnityEngine.Random;
 
@@ -42,13 +43,13 @@ namespace Tests.Scenarios
         private readonly Dictionary<CharacterController, int> _aooSinceTurn = new Dictionary<CharacterController, int>();
         private readonly Dictionary<CharacterController, CharacterTeam> _team = new Dictionary<CharacterController, CharacterTeam>();
         private readonly Dictionary<CharacterController, int> _speedSquaresAtTurnStart = new Dictionary<CharacterController, int>();
-        // Pairs left in one square by a pin release, with that square. Releasing a pin ends the grapple and moves
+        // Pairs left in one space by a pin release, with where each stood. Releasing a pin ends the grapple and moves
         // neither creature (PHB p.157, CMB-089); nothing forces either out until it moves (CMB-122), so the grid
-        // invariant accepts the pair in that square until one of them leaves it. Only a pin release grants this: an
+        // invariant accepts the pair until one of them moves. Only a pin release grants this: an
         // escape must move the escaper (PHB p.157), so a grapple ended any other way still has to separate them.
         // Keyed both ways round, (a, b) and (b, a).
-        private readonly Dictionary<(CharacterController, CharacterController), Vector2Int> _grappleSharedSquares
-            = new Dictionary<(CharacterController, CharacterController), Vector2Int>();
+        private readonly Dictionary<(CharacterController, CharacterController), (Vector2Int, Vector2Int)> _grappleSharedSquares
+            = new Dictionary<(CharacterController, CharacterController), (Vector2Int, Vector2Int)>();
         // Pinned creature -> its pinner, while the Pinned condition is on (see OnPinChanged).
         private readonly Dictionary<CharacterController, CharacterController> _pinnedBy = new Dictionary<CharacterController, CharacterController>();
         // (pinned, pinner) pairs whose pin just ended; ResolveEndedPins sorts a release from a lapse or an escape.
@@ -294,10 +295,10 @@ namespace Tests.Scenarios
             {
                 if (a == null || b == null || a.Stats == null || b.Stats == null)
                     continue;
-                if (SafeGrappling(a) || SafeGrappling(b) || a.GridPosition != b.GridPosition)
+                if (SafeGrappling(a) || SafeGrappling(b) || !SpacesOverlap(a, b))
                     continue;
-                _grappleSharedSquares[(a, b)] = a.GridPosition;
-                _grappleSharedSquares[(b, a)] = a.GridPosition;
+                _grappleSharedSquares[(a, b)] = (a.GridPosition, b.GridPosition);
+                _grappleSharedSquares[(b, a)] = (b.GridPosition, a.GridPosition);
             }
             _pinsEnded.Clear();
         }
@@ -329,10 +330,10 @@ namespace Tests.Scenarios
                     continue;
                 if (a == null || b == null || a.Stats == null || b.Stats == null)
                     continue;
-                if (SafeGrappling(a) || SafeGrappling(b) || a.GridPosition != b.GridPosition)
+                if (SafeGrappling(a) || SafeGrappling(b) || !SpacesOverlap(a, b))
                     continue;
-                _grappleSharedSquares[(a, b)] = a.GridPosition;
-                _grappleSharedSquares[(b, a)] = a.GridPosition;
+                _grappleSharedSquares[(a, b)] = (a.GridPosition, b.GridPosition);
+                _grappleSharedSquares[(b, a)] = (b.GridPosition, a.GridPosition);
             }
             _holds = current;
         }
@@ -366,19 +367,28 @@ namespace Tests.Scenarios
             {
                 if (current.Contains((a, b)) || a == null || b == null || a.Stats == null || b.Stats == null)
                     continue;
-                if (SafeGrappling(a) || SafeGrappling(b) || a.GridPosition != b.GridPosition)
+                if (SafeGrappling(a) || SafeGrappling(b) || !SpacesOverlap(a, b))
                     continue;
-                _grappleSharedSquares[(a, b)] = a.GridPosition;
-                _grappleSharedSquares[(b, a)] = a.GridPosition;
+                _grappleSharedSquares[(a, b)] = (a.GridPosition, b.GridPosition);
+                _grappleSharedSquares[(b, a)] = (b.GridPosition, a.GridPosition);
             }
             _grapplePairs = current;
         }
 
         private HashSet<(CharacterController, CharacterController)> _grapplePairs = new HashSet<(CharacterController, CharacterController)>();
 
-        /// <summary>True when <paramref name="a"/> and <paramref name="b"/> share the square a pin release or an ended hold left them in.</summary>
+        /// <summary>True when <paramref name="a"/> and <paramref name="b"/> still stand where a pin release or an ended grapple or hold left them.</summary>
         private bool InSquareLeftByGrapple(CharacterController a, CharacterController b)
-            => _grappleSharedSquares.TryGetValue((a, b), out Vector2Int sq) && sq == a.GridPosition && sq == b.GridPosition;
+            => _grappleSharedSquares.TryGetValue((a, b), out (Vector2Int, Vector2Int) at) && at == (a.GridPosition, b.GridPosition);
+
+        private static bool SpacesOverlap(CharacterController a, CharacterController b)
+            => a.GetOccupiedSquares().Intersect(b.GetOccupiedSquares()).Any();
+
+        /// <summary>True when <paramref name="a"/> and <paramref name="b"/> are in one grapple or hold, so they share a space rightly (PHB p.156, MM p.310).</summary>
+        private static bool InOneGrapple(CharacterController a, CharacterController b)
+        {
+            try { return a.TryGetActiveGrappleOpponents(out List<CharacterController> partners) && partners.Contains(b); } catch (Exception) { return false; }
+        }
 
         private void CheckState(string when)
         {
@@ -386,7 +396,7 @@ namespace Tests.Scenarios
             ResolveEndedHolds();
             ResolveEndedGrapples();
             SquareGrid grid = _gm.Grid;
-            var byPos = new Dictionary<Vector2Int, CharacterController>();
+            var bySquare = new Dictionary<Vector2Int, List<CharacterController>>();
             foreach (CharacterController c in _job.Trace.KnownActors)
             {
                 if (!IsActive(c))
@@ -437,23 +447,28 @@ namespace Tests.Scenarios
                                 Violation(GridInv, when + ": grapple opponents " + key + " and " + _job.Trace.KeyOf(o) + " are " + apart + " squares apart", c);
                         }
                 }
-                if (byPos.TryGetValue(c.GridPosition, out CharacterController other))
+                // Every square of the space, so a big creature's partial overlap counts too (GRID-029).
+                var met = new HashSet<CharacterController>();
+                foreach (Vector2Int square in c.GetOccupiedSquares())
                 {
-                    // Grapplers share a square (PHB p.156), and two creatures whose grapple a pin release ended
+                    if (!bySquare.TryGetValue(square, out List<CharacterController> there))
+                        bySquare[square] = there = new List<CharacterController>();
+                    met.UnionWith(there);
+                    there.Add(c);
+                }
+                foreach (CharacterController other in met)
+                {
+                    // The creatures of one grapple share a space (PHB p.156), and two creatures whose grapple a pin release ended
                     // stay in that square until one moves out (PHB p.157, CMB-089, CMB-122). A creature may end its
                     // move in a helpless creature's square (PHB p.148, Ending Your Movement). A swarm can occupy the
                     // same space as a creature of any size (MM p.237 and p.316, the swarm subtype). Two creatures whose
                     // spaces do not meet in height share the square (batch 16 step 7, DR7: a flier above another creature).
-                    bool allowed = SafeGrappling(c) || SafeGrappling(other) || InSquareLeftByGrapple(c, other)
+                    bool allowed = InOneGrapple(c, other) || InSquareLeftByGrapple(c, other)
                         || IsHelpless(c) || IsHelpless(other)
                         || (c.Stats != null && c.Stats.IsSwarm) || (other.Stats != null && other.Stats.IsSwarm)
                         || VerticalGeometry.VerticalGapSquares(c, other) > 0;
                     if (!allowed)
-                        Violation(GridInv, when + ": " + key + " and " + _job.Trace.KeyOf(other) + " share " + c.GridPosition, c);
-                }
-                else
-                {
-                    byPos[c.GridPosition] = c;
+                        Violation(GridInv, when + ": " + key + " and " + _job.Trace.KeyOf(other) + " share a square, at " + c.GridPosition + " and " + other.GridPosition, c);
                 }
             }
         }
@@ -561,8 +576,8 @@ namespace Tests.Scenarios
             if (mover != null && _grappleSharedSquares.Count > 0)
             {
                 var stale = new List<(CharacterController, CharacterController)>();
-                foreach (KeyValuePair<(CharacterController, CharacterController), Vector2Int> kv in _grappleSharedSquares)
-                    if ((kv.Key.Item1 == mover || kv.Key.Item2 == mover) && kv.Value != mover.GridPosition)
+                foreach (KeyValuePair<(CharacterController, CharacterController), (Vector2Int, Vector2Int)> kv in _grappleSharedSquares)
+                    if ((kv.Key.Item1 == mover && kv.Value.Item1 != mover.GridPosition) || (kv.Key.Item2 == mover && kv.Value.Item2 != mover.GridPosition))
                         stale.Add(kv.Key);
                 foreach ((CharacterController, CharacterController) k in stale)
                     _grappleSharedSquares.Remove(k);

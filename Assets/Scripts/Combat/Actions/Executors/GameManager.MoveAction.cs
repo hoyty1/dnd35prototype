@@ -24,7 +24,9 @@ public partial class GameManager
     /// action; nothing for <see cref="MoveSpend.None"/>); a spend that fails refuses the move;</item>
     /// <item>the request's <see cref="MoveRequest.StartLogLine"/>, then the walk: the PC's per-step loop, or the AI's
     /// segment walker under <see cref="MoveQuirk.AiSegmentLoop"/>; both resolve each attack of opportunity before the step
-    /// that provokes it (PHB p.137). A walk stopped on the way (an AoO, a zone, a step hook) stays spent.</item>
+    /// that provokes it (PHB p.137). A walk stopped on the way (an AoO, a zone, a step hook) stays spent;</item>
+    /// <item>a walk stopped where the mover may not end its movement puts it back in a legal space
+    /// (<see cref="EndMoveInLegalSpace"/>, PHB p.148).</item>
     /// </list>
     /// It never continues the UI and reads no controller flag: the same request walks the same way for any mover. The
     /// attempt record is <see cref="MoveRequest.Attempt"/> (made here when null). A run (<see cref="MoveRequest.IsRun"/>,
@@ -342,117 +344,168 @@ public partial class GameManager
             while (walk.MoveNext())
                 yield return walk.Current;
         }
-        // A tumble that stopped in a square it may not end in (a failed check through a second enemy, a refused step, an
-        // attack of opportunity, the budget) goes back to a legal one (PHB p.148), for both walkers alike.
-        if (mover.ActiveTumble != null)
-            EndTumbleInLegalSpace(mover, walkStart, path);
         mover.ActiveTumble = null;
+        // The movement spent is that of the route walked, so it is read before the mover may be put back.
         attempt.SpentSquares = SpentSquaresOnRoute(mover, walkStart, path, plan != null && plan.ChangesHeight ? plan : null, inPlace: false);
         RecordUnspentFlight(mover, walkStart, path, plan != null && plan.ChangesHeight ? plan : null, budget, inPlace: false);
+        // A move that stopped in a square it may not end in (an attack of opportunity, a readied action, a failed Tumble
+        // check, a refused step, the budget) goes back to a legal one (PHB p.148), for both walkers alike.
+        EndMoveInLegalSpace(mover, walkStart, path);
     }
 
     /// <summary>
-    /// The end of a tumbling move (combat basics step 14; PHB p.148, Accidentally Ending Movement in an Illegal Space): when
-    /// the mover stopped where it may not end its movement (its space meets a living creature that is not helpless at an
-    /// overlapping height: an ally's square it passed, or an enemy's space it tumbled into before a later check, a refused
-    /// step, an attack of opportunity or the budget stopped it), it is put in the last legal square of the path it held (the
-    /// start at the latest), or in the closest legal square when one is strictly closer; ties go to open ground
-    /// (FallbackSpaceTier), then to the square nearest the last legal one. No attack of opportunity and no movement is spent.
-    /// Both walkers end here (ExecuteMoveAction), so it holds for PCs and NPCs alike. Its start square is left as it is (the
-    /// CMB-153 shared start).
+    /// The end of every ordinary move, withdraw, run, tumble, overrun, charge and grapple move, for PCs and NPCs alike (PHB
+    /// p.148, Accidentally Ending Movement in an Illegal Space; GRID-029): when the mover stopped where its whole space may
+    /// not end its movement (<see cref="SharesSpaceIllegally"/>: an ally's square it passed, or an enemy's space it tumbled or
+    /// overran into, before an attack of opportunity, a readied action, a refused step, a failed check or the budget stopped
+    /// it), it is put in the last legal space of the path it held (the start at the latest), or in the closest legal one when
+    /// one is strictly closer; ties go to a space nobody is in, then to open ground (<see cref="FallbackSpaceTier"/>), then to
+    /// the space nearest the last legal one. A space behind a wall it could not cross is as far as the way round it. No attack
+    /// of opportunity and no movement is spent. A mover still in its start square is left there (the CMB-153 shared start); one
+    /// whose start was shared too goes to the closest legal space. A dead mover occupies no square and stays (a charger does not:
+    /// its charge ends with no overlap at all).
+    /// Its own grapple or hold partners share its space rightly (PHB p.156, MM p.310) and are ignored; a creature outside the
+    /// grapple is not, so a mover grabbed inside an ally's space is put back too and its partners come along
+    /// (CharacterController.ReturnToLegalSpace; delegated RAW reading 2026-12-23, docs/systems/RULES_COVERAGE.md 4.1).
+    /// <paramref name="movesGrapple"/>: the grapple's own move, whose caller drags the partners afterwards.
+    /// <paramref name="endsCharge"/>: a charge may not end in a helpless creature's space either (owner interpretation
+    /// 2026-10-29). True when the mover was put back.
     /// </summary>
-    private void EndTumbleInLegalSpace(CharacterController mover, Vector2Int walkStart, List<Vector2Int> path)
+    internal bool EndMoveInLegalSpace(CharacterController mover, Vector2Int walkStart, List<Vector2Int> path, bool movesGrapple = false, bool endsCharge = false)
     {
-        if (mover == null || mover.Stats == null || Grid == null)
-            return;
+        if (mover == null || mover.Stats == null || Grid == null || (!endsCharge && (mover.IsDead || mover.Stats.IsDead)))
+            return false;
         Vector2Int stoppedAt = mover.GridPosition;
-        if (stoppedAt == walkStart || IsLegalEndSpace(mover, stoppedAt))
-            return;
+        mover.TryGetActiveGrappleOpponents(out List<CharacterController> partners);
+        if (stoppedAt == walkStart || !SharesSpaceIllegally(mover, stoppedAt, partners, endsCharge))
+            return false;
 
         int reached = path != null ? path.LastIndexOf(stoppedAt) : -1;
         Vector2Int lastLegal = walkStart;
-        for (int i = reached - 1; i >= 0; i--)
+        bool heldLegal = false;
+        for (int i = reached - 1; i >= 0 && !heldLegal; i--)
         {
-            if (IsLegalEndSpace(mover, path[i]))
+            if (IsLegalEndSpace(mover, path[i], partners, endsCharge))
             {
                 lastLegal = path[i];
-                break;
+                heldLegal = true;
+            }
+        }
+        heldLegal = heldLegal || IsLegalEndSpace(mover, walkStart, partners, endsCharge);
+
+        // No legal space on the way (the start is shared too): the closest legal one, however far.
+        Vector2Int target = lastLegal;
+        int lastDistance = heldLegal ? SquareGridUtils.GetDistance(stoppedAt, lastLegal) : 2 * Mathf.Max(Grid.Width, Grid.Height);
+        int bestDistance = lastDistance, bestTier = int.MaxValue, bestToLast = int.MaxValue;
+        foreach (KeyValuePair<Vector2Int, int> way in StepsToSpacesInReach(mover, stoppedAt, lastDistance - 1))
+        {
+            Vector2Int square = way.Key;
+            int distance = Mathf.Max(SquareGridUtils.GetDistance(stoppedAt, square), way.Value);
+            if (distance >= lastDistance || distance > bestDistance || !IsLegalEndSpace(mover, square, partners, endsCharge))
+                continue;
+            int tier = FallbackSpaceTier(mover, square);
+            if (tier < 0)
+                continue;
+            if (!Grid.CanPlaceCreature(square, mover.GetVisualSquaresOccupied(), mover, additionalIgnoredOccupants: partners))
+                tier += 3; // a helpless creature's space, or an enemy's under a swarm
+            int toLast = SquareGridUtils.GetDistance(lastLegal, square);
+            if (distance < bestDistance || tier < bestTier || (tier == bestTier && toLast < bestToLast))
+            {
+                target = square;
+                bestDistance = distance;
+                bestTier = tier;
+                bestToLast = toLast;
+                heldLegal = true;
             }
         }
 
-        Vector2Int target = lastLegal;
-        int lastDistance = SquareGridUtils.GetDistance(stoppedAt, lastLegal);
-        int bestDistance = lastDistance, bestTier = int.MaxValue, bestToLast = int.MaxValue;
-        for (int dx = -lastDistance; dx <= lastDistance; dx++)
+        if (!heldLegal || !mover.ReturnToLegalSpace(target, carriesGrapple: !movesGrapple))
         {
-            for (int dy = -lastDistance; dy <= lastDistance; dy++)
+            Debug.LogWarning($"[Movement] {mover.Stats.CharacterName} stopped in an occupied space at ({stoppedAt.x},{stoppedAt.y}) and no legal space will take it.");
+            return false;
+        }
+        CombatUI?.ShowCombatLog(CombatLogHelper.Warning("↩", endsCharge
+            ? $"{mover.Stats.CharacterName} cannot end the charge in another creature's space and moves back to ({target.x},{target.y}) (PHB p.148)."
+            : $"{mover.Stats.CharacterName} cannot end its movement in another creature's space and is put back at ({target.x},{target.y}) (PHB p.148)."));
+        Debug.Log($"[Movement] {mover.Stats.CharacterName} moved back from ({stoppedAt.x},{stoppedAt.y}) to ({target.x},{target.y}): no ending movement in an occupied space (PHB p.148)");
+        UpdateAllStatsUI();
+        InvalidatePreviewThreats();
+        return true;
+    }
+
+    /// <summary>The spaces <paramref name="mover"/> could reach from <paramref name="from"/> in at most <paramref name="maxSteps"/>
+    /// steps if no creature were there, with the steps each takes: no step crosses a barrier (PHB p.148; MovementTerrain) or
+    /// enters a space that blocks it.</summary>
+    private Dictionary<Vector2Int, int> StepsToSpacesInReach(CharacterController mover, Vector2Int from, int maxSteps)
+    {
+        var steps = new Dictionary<Vector2Int, int>();
+        var seen = new HashSet<Vector2Int> { from };
+        var queue = new Queue<Vector2Int>();
+        queue.Enqueue(from);
+        while (queue.Count > 0)
+        {
+            Vector2Int at = queue.Dequeue();
+            int next = (steps.TryGetValue(at, out int taken) ? taken : 0) + 1;
+            if (next > maxSteps)
+                break;
+            for (int dx = -1; dx <= 1; dx++)
             {
-                if (dx == 0 && dy == 0)
-                    continue;
-                Vector2Int square = new Vector2Int(stoppedAt.x + dx, stoppedAt.y + dy);
-                int distance = SquareGridUtils.GetDistance(stoppedAt, square);
-                if (distance >= lastDistance || distance > bestDistance)
-                    continue;
-                if (!IsLegalEndSpace(mover, square))
-                    continue;
-                if (Mathf.Max(Mathf.Abs(dx), Mathf.Abs(dy)) == 1 && MovementTerrain.IsStepBlockedByBarrier(mover, stoppedAt, square))
-                    continue;
-                int tier = FallbackSpaceTier(mover, square);
-                if (tier < 0)
-                    continue;
-                int toLast = SquareGridUtils.GetDistance(lastLegal, square);
-                if (distance < bestDistance || tier < bestTier || (tier == bestTier && toLast < bestToLast))
+                for (int dy = -1; dy <= 1; dy++)
                 {
-                    target = square;
-                    bestDistance = distance;
-                    bestTier = tier;
-                    bestToLast = toLast;
+                    var to = new Vector2Int(at.x + dx, at.y + dy);
+                    if (seen.Contains(to) || MovementTerrain.IsStepBlockedByBarrier(mover, at, to) || !IsOpenSpace(mover, to))
+                        continue;
+                    seen.Add(to);
+                    steps[to] = next;
+                    queue.Enqueue(to);
                 }
             }
         }
-
-        SquareCell cell = Grid.GetCell(target);
-        if (cell == null)
-            return;
-        mover.MoveToCell(cell, markAsMoved: false);
-        if (mover.GridPosition != target)
-        {
-            Debug.LogWarning($"[Tumble] {mover.Stats.CharacterName} stopped in an occupied space at ({stoppedAt.x},{stoppedAt.y}) and could not be put back at ({target.x},{target.y}).");
-            return;
-        }
-        CombatUI?.ShowCombatLog(CombatLogHelper.Warning("🤸", $"{mover.Stats.CharacterName} cannot end its movement in another creature's space and is put back at ({target.x},{target.y}) (PHB p.148)."));
-        Debug.Log($"[Tumble] {mover.Stats.CharacterName} moved back from ({stoppedAt.x},{stoppedAt.y}) to ({target.x},{target.y}): no ending movement in an occupied space (PHB p.148)");
-        UpdateAllStatsUI();
-        InvalidatePreviewThreats();
+        return steps;
     }
 
-    /// <summary>Whether <paramref name="mover"/> may end its movement with its space at <paramref name="anchor"/> (at its current
-    /// height; PHB p.148): every square on the grid and not blocked for it (MovementTerrain.Classify), and no living creature
-    /// that is not helpless whose space meets it in height (SquareGrid.SpacesMeetInHeight).</summary>
-    private bool IsLegalEndSpace(CharacterController mover, Vector2Int anchor)
+    /// <summary>Whether every square of <paramref name="mover"/>'s space at <paramref name="anchor"/> is on the grid and does
+    /// not block it (MovementTerrain.Classify); creatures there are not asked.</summary>
+    private bool IsOpenSpace(CharacterController mover, Vector2Int anchor)
+    {
+        List<Vector2Int> squares = mover.GetOccupiedSquaresAt(anchor);
+        for (int s = 0; s < squares.Count; s++)
+            if (!Grid.IsValidPosition(squares[s]) || MovementTerrain.Classify(mover, squares[s], out _) == SquareHindrance.Blocks)
+                return false;
+        return true;
+    }
+
+    /// <summary>Whether <paramref name="mover"/> may end its movement with its space at <paramref name="anchor"/> (PHB p.148).</summary>
+    private bool IsLegalEndSpace(CharacterController mover, Vector2Int anchor, List<CharacterController> partners, bool endsCharge)
+        => IsOpenSpace(mover, anchor) && !SharesSpaceIllegally(mover, anchor, partners, endsCharge);
+
+    /// <summary>Whether <paramref name="mover"/>'s whole space at <paramref name="anchor"/> (at its current height) meets a
+    /// living creature it may not end its movement with (PHB p.148): any but its grapple <paramref name="partners"/>, a helpless
+    /// one, and an enemy when the mover is a swarm (MM p.316; SquareGrid.CanTraversePathNode ends a swarm's move by the same
+    /// rule). A charge (<paramref name="endsCharge"/>) makes an exception only for the partners (owner interpretation
+    /// 2026-10-29).</summary>
+    private bool SharesSpaceIllegally(CharacterController mover, Vector2Int anchor, List<CharacterController> partners, bool endsCharge)
     {
         List<Vector2Int> squares = mover.GetOccupiedSquaresAt(anchor);
         for (int s = 0; s < squares.Count; s++)
         {
-            if (!Grid.IsValidPosition(squares[s]))
-                return false;
             SquareCell cell = Grid.GetCell(squares[s]);
-            if (cell == null || MovementTerrain.Classify(mover, squares[s], out _) == SquareHindrance.Blocks)
-                return false;
-            if (!cell.IsOccupied)
+            if (cell == null || !cell.IsOccupied)
                 continue;
             IReadOnlyList<CharacterController> occupants = cell.Occupants;
             for (int i = 0; i < occupants.Count; i++)
             {
                 CharacterController o = occupants[i];
-                if (o == null || o == mover || o.Stats == null || o.Stats.IsDead || o.IsDead)
+                if (o == null || o == mover || o.Stats == null || o.Stats.IsDead || o.IsDead || partners.Contains(o))
                     continue;
-                if (!SquareGrid.SpacesMeetInHeight(mover, mover.ElevationFeet, o) || o.IsHelplessLikeConditionState())
+                if (!SquareGrid.SpacesMeetInHeight(mover, mover.ElevationFeet, o))
                     continue;
-                return false;
+                if (!endsCharge && (o.IsHelplessLikeConditionState() || (mover.Stats.IsSwarm && o.Team != mover.Team)))
+                    continue;
+                return true;
             }
         }
-        return true;
+        return false;
     }
 
     /// <summary>

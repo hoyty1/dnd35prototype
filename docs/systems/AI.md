@@ -305,7 +305,7 @@ Profile-path extras: unconscious enemies are dropped first if `ShouldIgnoreUncon
 
 **`EvaluateMovementOptions(mover, targetPos, retreat, targetCharacter, profile, preferredRangeOverride)` (2580)**, 14 call sites.
 
-- Candidates: every cell in one move range (`Grid.GetCellsInRange`, 3.5 1-2-1 diagonals, **current cell excluded**, so "stay" is never an option) that passes `CanPlaceCreature` and has a path from `FindPath(avoidThreats:false)`. One A* per cell (AI-019). A failed A* returns a non-null partial fallback path that the scorer accepts (AI-052).
+- Candidates: every cell in one move range (`Grid.GetCellsInRange`, 3.5 1-2-1 diagonals, **current cell excluded**, so "stay" is never an option) that passes `CanPlaceCreature` and has a path from `FindPath(avoidThreats:false)`. One A* per cell (AI-019). A cell whose path is empty (no step leads toward it) is skipped since 2026-12-23; a partial path (trimmed to the budget, or the straight-line fallback of a failed A*) is still scored as if it reached the cell (AI-052).
 - Parameters: `preferredRange = preferredRangeOverride` when given (the out-of-reach approach to the weapon's reach or range, `AiOutOfReach`, 5.10), else the profile's range through `AiRangeRules.ProfilePreferredRange` (batch 15 step 2, AI-038, 6.5): `profile.Movement.PreferredRangeSquares` (1 without a profile; melee profiles 0; Dragon and Vampire 2; Ranged 6; casters 6; Lich 8), except that the three fixed-range profiles (`SpellcasterAIProfile` itself, `VampireAIProfile`, `DragonAIProfile`) report the creature's reach (`AiRangeRules.ReachSquares`) on a melee routine (the aggressive or defensive melee turn, or the dragon's routine) or on the ranged routine with nothing to use at range (`AiRangeRules.HasRangedMeans`: no ranged weapon that can shoot or throw, no castable combat spell beyond touch); plus a personality's range adjust since batch 14 step 6 (`AiBlend.PreferredRange`, 6.10, which takes that range as its legacy input). `avoidAoOs = Movement.AvoidAoOs && !ShouldIgnoreAoO` (false without a profile). `seekFlanking = Movement.SeekFlanking` (true without a profile).
 
 | Mode | Score per cell |
@@ -907,7 +907,7 @@ Filed in `issues/` while this doc was written; all are static readings, so confi
 | AI-049 | DefensiveMelee moves toward the lowest-HP enemy without ward, charm or visibility filters |
 | AI-050 | Swarm, charmed and confused targeting ignore wards and visibility; summon targeting ignores visibility only |
 | AI-051 | Melee routines path to the true square of unseen targets |
-| AI-052 | `EvaluateMovementOptions` accepts A*'s partial fallback path, so unreachable cells can win |
+| AI-052 | `EvaluateMovementOptions` scores a partial path as if it reached its cell, so an unreached cell can win |
 | TST-025 | Stale `AIProfileFrameworkTests` expectations; the AoE safety test can pass vacuously |
 | SPL-094 | Sanctuary and Hide from Undead are broken only by `NPCPerformAttack` and the PC attack path, not by charges, maneuvers or spells |
 | AI-058 (fixed 2026-11-23) | The maneuver chooser tripped, disarmed and grappled helpless targets; the batch 14 step 9 scorer gives a helpless or downed target the attack (6.11) |

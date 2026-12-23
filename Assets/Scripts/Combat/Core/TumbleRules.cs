@@ -85,7 +85,7 @@ public sealed class TumbleMove
 /// reading 2026-12-20).</item>
 /// <item>A tumbling move that stops in a square it may not end in (an ally's, or an enemy's space it tumbled into) goes
 /// back to the last legal square it held, or the closest legal one when that is closer (PHB p.148, Accidentally Ending
-/// Movement in an Illegal Space; GameManager.EndTumbleInLegalSpace).</item>
+/// Movement in an Illegal Space; GameManager.EndMoveInLegalSpace).</item>
 /// <item>The surface (<see cref="SurfaceModifier"/>, PHB p.84 table; DMG p.60 and p.87-88 for the terrain rows): only for
 /// a mover on the ground (AreaVolume.StandsOnGround, R11), the highest row among the zones that hinder it in the square it
 /// tumbles into: Grease and Sleet Storm's ice are severely slippery (+5); Plant Growth's overgrowth (thicker than heavy

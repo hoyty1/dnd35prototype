@@ -349,17 +349,7 @@ public class SquareGrid : MonoBehaviour
                 if (pathCost > maxRange && path.Count > 0)
                 {
                     Debug.Log($"[SquareGrid] A* path cost {pathCost} exceeds maxRange {maxRange}, trimming...");
-                    // Trim from the end until path fits within movement budget
-                    // A trimmed move must also end where the mover may stop (not an ally's square it only passes, PHB p.148).
-                    while (path.Count > 0)
-                    {
-                        pathCost = SquareGridUtils.CalculatePathCost(mover, start, path, ignoreDifficultTerrain);
-                        if (pathCost <= maxRange
-                            && CanTraversePathNode(path[path.Count - 1], moverSizeSquares, mover, true, allowThroughAllies, allowThroughEnemies, allowDestinationEnemyOverlap,
-                                path[path.Count - 1] == destination ? destinationFeet : moverBottomFeet))
-                            break;
-                        path.RemoveAt(path.Count - 1);
-                    }
+                    TrimToLegalEnd(path);
                 }
 
                 result.Path = path;
@@ -452,17 +442,26 @@ public class SquareGrid : MonoBehaviour
 
         if (firstInvalidIndex >= 0)
             result.Path.RemoveRange(firstInvalidIndex, result.Path.Count - firstInvalidIndex);
-        // Trim to max range
-        while (result.Path.Count > 0 && SquareGridUtils.GetDistance(start, result.Path[result.Path.Count - 1]) > maxRange)
-        {
-            result.Path.RemoveAt(result.Path.Count - 1);
-        }
-
-        // ...and to the movement budget by the one path cost (diagonals, difficult terrain; GRID-013), as the A* path is.
-        while (result.Path.Count > 0 && SquareGridUtils.CalculatePathCost(mover, start, result.Path, ignoreDifficultTerrain) > maxRange)
-            result.Path.RemoveAt(result.Path.Count - 1);
+        // The rest of the line stops short of the destination, so it is cut back as a trimmed A* path is (GRID-029: it used
+        // to end on whatever square came before the blocked one, an ally's included, and two ogres ended on each other).
+        TrimToLegalEnd(result.Path);
 
         return result;
+
+        // Cuts a path from its end until it fits the movement budget by the one path cost (diagonals, difficult terrain;
+        // GRID-013) and ends where the mover's whole space may stop, not in an ally's square it only passes (PHB p.148).
+        void TrimToLegalEnd(List<Vector2Int> path)
+        {
+            while (path.Count > 0)
+            {
+                Vector2Int end = path[path.Count - 1];
+                if (SquareGridUtils.CalculatePathCost(mover, start, path, ignoreDifficultTerrain) <= maxRange
+                    && CanTraversePathNode(end, moverSizeSquares, mover, true, allowThroughAllies, allowThroughEnemies, allowDestinationEnemyOverlap,
+                        end == destination ? destinationFeet : moverBottomFeet))
+                    break;
+                path.RemoveAt(path.Count - 1);
+            }
+        }
     }
 
     /// <summary>

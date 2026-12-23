@@ -27,7 +27,7 @@ public sealed class OverrunMoveOutcome
     public bool StandardSpent;
     /// <summary>The attacker ended dead, dying or unconscious.</summary>
     public bool AttackerDown;
-    /// <summary>An attack of opportunity stopped the movement (tripped, grabbed, held): the attacker stays where it stood.</summary>
+    /// <summary>An attack of opportunity stopped the movement (tripped, grabbed, held).</summary>
     public bool StoppedByAoO;
     /// <summary>Why the movement stopped before the path's end (null: it reached the end).</summary>
     public string StopReason;
@@ -636,7 +636,8 @@ public partial class GameManager
         var aoos = provokedAoOs != null ? new List<AoOThreatInfo>(provokedAoOs) : new List<AoOThreatInfo>();
         var passed = new HashSet<CharacterController>();
         var stepOutcome = new MovementAoOStepOutcome();
-        Vector2Int lastSquareAlone = attacker.GridPosition;
+        Vector2Int walkStart = attacker.GridPosition;
+        Vector2Int lastSquareAlone = walkStart;
 
         for (int pathIndex = 0; pathIndex < path.Count; pathIndex++)
         {
@@ -715,10 +716,12 @@ public partial class GameManager
                 lastSquareAlone = attacker.GridPosition;
         }
 
-        // A move that stops in a square it only passes through (an ally's) ends in the last square it stood alone in
-        // (a lost block, CMB-117). An AoO that stops the attacker leaves it where it stood, as for any move (ExecuteMovement).
-        if (!outcome.AttackerDown && !outcome.StoppedByAoO && IsSharingSquare(attacker))
+        // A lost block sends the attacker back the way it came (PHB p.157-158 step 4): from a square it only passes through
+        // (an ally's), to the last square it stood alone in (CMB-117). Any other stop in another creature's space (an attack
+        // of opportunity, a refused step, a second opponent) is put right as after any move (PHB p.148; GRID-029).
+        if (outcome.Blocked && !outcome.Succeeded && IsSharingSquare(attacker))
             ReturnToSquare(attacker, lastSquareAlone);
+        EndMoveInLegalSpace(attacker, walkStart, path);
 
         if (outcome.Attempted && !outcome.Avoided && outcome.StopReason == null)
             CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{attacker.Stats.CharacterName} completes the overrun!"));
@@ -760,7 +763,8 @@ public partial class GameManager
         if (ThreatSystem.ShouldStopMovementAfterAoO(attacker, before, out string stopReason))
         {
             // The attempt was made and not avoided, so it is the overrun's standard action (delegated RAW reading
-            // 2026-10-29, RULES_COVERAGE 4.1); the movement ends where the attacker stands.
+            // 2026-10-29, RULES_COVERAGE 4.1); the movement ends where the attacker stands
+            // (RunOverrunMove puts it back when that is another creature's space, PHB p.148).
             outcome.StandardSpent = attacker.CommitStandardAction();
             outcome.StoppedByAoO = true;
             outcome.StopReason = stopReason;

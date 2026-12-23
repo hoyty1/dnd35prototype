@@ -4986,7 +4986,7 @@ namespace Tests.Scenarios
         /// (forced 20: 29, a success) and it steps into that orc's square; its check through the second is DC 27 (forced 1:
         /// 10, a failure), which stops it in the first orc's square and draws the second orc's attack of opportunity. A
         /// creature cannot end its movement in another's square (PHB p.148): it is put back in the last legal square it held,
-        /// (5,0) (GameManager.EndTumbleInLegalSpace), so no two creatures share a square.
+        /// (5,0) (GameManager.EndMoveInLegalSpace), so no two creatures share a square.
         /// </summary>
         private static ScenarioDef TumbleThroughTwoSecondFails(bool ui)
         {

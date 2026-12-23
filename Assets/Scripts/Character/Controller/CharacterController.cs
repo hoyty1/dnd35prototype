@@ -4930,9 +4930,10 @@ public class CharacterController : MonoBehaviour
     /// Places this creature at <paramref name="destination"/>, sharing squares only with <paramref name="allowedOverlap"/> (a
     /// grapple's members). <paramref name="bottomFeet"/>, when given, is the height the creature takes there (a won grapple
     /// hold's move into a target aloft, combat basics step 20): the placement is tested at that height and the elevation
-    /// changes only when it succeeds.
+    /// changes only when it succeeds. With <paramref name="notify"/> false the caller announces the move itself
+    /// (<see cref="ReturnToLegalSpace"/>).
     /// </summary>
-    private bool TrySetGrapplePosition(Vector2Int destination, List<CharacterController> allowedOverlap, int? bottomFeet = null)
+    private bool TrySetGrapplePosition(Vector2Int destination, List<CharacterController> allowedOverlap, int? bottomFeet = null, bool notify = true)
     {
         Vector2Int oldPosition = GridPosition;
 
@@ -4963,7 +4964,7 @@ public class CharacterController : MonoBehaviour
 
         UpdatePositionForSize();
 
-        if (oldPosition != GridPosition)
+        if (notify && oldPosition != GridPosition)
             GameManager.Instance?.NotifyCharacterMovement(this, oldPosition, GridPosition, "grapple-reposition");
 
         return true;
@@ -5026,6 +5027,61 @@ public class CharacterController : MonoBehaviour
 
         grid.ClearCreatureOccupancy(this);
         grid.SetCreatureOccupancy(this, GridPosition, GetVisualSquaresOccupied());
+    }
+
+    /// <summary>
+    /// Puts this creature in <paramref name="destination"/> after a move that ended where it may not (PHB p.148). The caller
+    /// (GameManager.EndMoveInLegalSpace) chose a legal space, a helpless creature's included, so only the grid's edge is
+    /// checked here. With <paramref name="carriesGrapple"/> the creatures of its grapple come along (delegated RAW reading
+    /// 2026-12-23, docs/systems/RULES_COVERAGE.md 4.1: nobody made a grapple check, so an accidental stop ends no grapple): a
+    /// partner that no longer shares its space, or a body-part hold that is out of reach (MM p.310), moves by the same step, or
+    /// into this creature's space; one with no room stays, which ends a hold as any move out of reach does
+    /// (<see cref="CheckImprovedGrabHoldReach"/>). Everyone is placed before anyone's move is announced, so no hold ends on the
+    /// way. It provokes nothing and is not a move. False when the space is off the grid.
+    /// </summary>
+    internal bool ReturnToLegalSpace(Vector2Int destination, bool carriesGrapple)
+    {
+        SquareGrid grid = CurrentGrid;
+        if (grid == null || !grid.CanPlaceCreature(destination, GetVisualSquaresOccupied(), this, ignoreOtherOccupants: true))
+            return false;
+
+        Vector2Int from = GridPosition;
+        GridPosition = destination;
+        RefreshGridOccupancy();
+        UpdatePositionForSize();
+        UpdateInvisibilityMovementState(true);
+
+        var carried = new List<(CharacterController partner, Vector2Int from)>();
+        if (carriesGrapple && TryGetActiveGrappleOpponents(out List<CharacterController> partners))
+        {
+            var group = new List<CharacterController>(partners) { this };
+            foreach (CharacterController partner in partners)
+            {
+                Vector2Int partnerFrom = partner.GridPosition;
+                if (StaysInGrappleWith(partner))
+                    continue;
+                if ((partner.TrySetGrapplePosition(partnerFrom + (destination - from), group, notify: false) && StaysInGrappleWith(partner))
+                    || partner.TrySetGrapplePosition(FindBestGrapplePosition(partner, this), group, notify: false))
+                    carried.Add((partner, partnerFrom));
+                else if (partner.GridPosition != partnerFrom)
+                    partner.TrySetGrapplePosition(partnerFrom, group, notify: false);
+            }
+        }
+
+        if (from != GridPosition)
+            GameManager.Instance?.NotifyCharacterMovement(this, from, GridPosition, "reposition");
+        foreach ((CharacterController partner, Vector2Int partnerFrom) in carried)
+            GameManager.Instance?.NotifyCharacterMovement(partner, partnerFrom, partner.GridPosition, "grapple-reposition", forced: true);
+        return true;
+    }
+
+    /// <summary>Whether <paramref name="partner"/>, of this creature's grapple, need not move to stay in it: it shares a square
+    /// with this creature (PHB p.156), or one holds the other with a body part and is within its reach (MM p.310).</summary>
+    private bool StaysInGrappleWith(CharacterController partner)
+    {
+        if (TryGetGrappleLinkBetween(this, partner, out GrappleLink link) && link != null && link.ControllerHoldsWithBodyPart)
+            return IsWithinImprovedGrabHoldReach(link.Controller, link.Defender);
+        return GetMinimumDistanceToTarget(partner, chebyshev: true) <= 0;
     }
 
     private const float DefaultMoveSecondsPerStep = 0.08f;

@@ -82,6 +82,7 @@ public static class MovementLegalityTests
             TestMovementTerrainExemptions();
             TestMoveRequestBuilders();
             TestTumbleRules();
+            TestCutShortPathEndsInLegalSpace();
             TestExecuteMoveActionSpends();
             TestMoveSiteClassification();
         }
@@ -755,6 +756,60 @@ public static class MovementLegalityTests
         }
 
         public void OnStep(CharacterController actor, Vector2Int from, Vector2Int to, MoveKind kind, ref bool stop) { }
+    }
+
+    /// <summary>
+    /// A route that cannot reach its destination is cut back to a square where the mover's whole space may stop, not to the
+    /// ally's space it was passing (PHB p.148; GRID-029): a Large creature at (1,3) heads for (6,3), which an enemy holds,
+    /// past a Large ally. Before the fix the path ended at (5,3), on the ally at (4,3).
+    /// </summary>
+    private static void TestCutShortPathEndsInLegalSpace()
+    {
+        SquareGrid previousGrid = SquareGrid.Instance;
+        var gridGo = new GameObject("ML_CutShort_Grid");
+        try
+        {
+            SquareGrid grid = gridGo.AddComponent<SquareGrid>();
+            grid.Width = 12;
+            grid.Height = 8;
+            grid.GenerateGrid();
+            var mover = Create("ML_CutShortMover");
+            var ally = Create("ML_CutShortAlly");
+            var enemy = Create("ML_CutShortEnemy");
+            enemy.SetTeam(CharacterTeam.Enemy);
+            mover.Stats.CurrentSizeCategory = SizeCategory.Large;
+            ally.Stats.CurrentSizeCategory = SizeCategory.Large;
+            var start = new Vector2Int(1, 3);
+            grid.SetCreatureOccupancy(mover, start, 2);
+            grid.SetCreatureOccupancy(ally, new Vector2Int(4, 3), 2);
+            grid.SetCreatureOccupancy(enemy, new Vector2Int(7, 3), 1);
+
+            List<Vector2Int> path = grid.FindPathAoOAware(start, new Vector2Int(6, 3), null, 8, 2, mover).Path;
+            Assert(path != null && path.Count == 1 && path[0] == new Vector2Int(2, 3),
+                $"A path cut short of a held square ends where a Large mover fits, (2,3), not on the Large ally (PHB p.148; GRID-029) ({Show(path)})");
+
+            // The ally next to the mover, the enemy right behind it: no square of the line takes the mover, so it does not move.
+            grid.ClearCreatureOccupancy(ally);
+            grid.SetCreatureOccupancy(ally, new Vector2Int(3, 3), 2);
+            grid.ClearCreatureOccupancy(enemy);
+            grid.SetCreatureOccupancy(enemy, new Vector2Int(6, 3), 1);
+            path = grid.FindPathAoOAware(start, new Vector2Int(5, 3), null, 8, 2, mover).Path;
+            Assert(path == null || path.Count == 0, $"With the ally in every square of the line there is no path at all (GRID-029) ({Show(path)})");
+
+            // The whole way is still open through the ally when the end is free (PHB p.147, Friend).
+            grid.ClearCreatureOccupancy(enemy);
+            path = grid.FindPathAoOAware(start, new Vector2Int(6, 3), null, 5, 2, mover).Path;
+            Assert(path != null && path.Count == 5 && path[path.Count - 1] == new Vector2Int(6, 3),
+                $"A Large mover still walks through the Large ally to a free space beyond (PHB p.147) ({Show(path)})");
+        }
+        finally
+        {
+            Object.DestroyImmediate(gridGo);
+            // SquareGrid.Awake replaced the static Instance; put the previous grid back (GRID-010).
+            typeof(SquareGrid).GetProperty("Instance", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)?.SetValue(null, previousGrid);
+        }
+
+        string Show(List<Vector2Int> p) => p == null ? "null" : string.Join(" ", p);
     }
 
     /// <summary>

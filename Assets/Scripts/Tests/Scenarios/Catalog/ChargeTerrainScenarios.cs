@@ -16,7 +16,7 @@ namespace Tests.Scenarios
     /// p.233); a line across a Sleet Storm's icy ground is refused too (rules/charge-through-sleet-storm; PHB p.280); an
     /// incorporeal charger crosses greased squares with no Balance check (rules/charge-incorporeal-over-grease, -ui; PHB
     /// p.148) and an Entangle area with no Reflex save (rules/charge-incorporeal-over-entangle; MM p.311); a charge stopped
-    /// in a helpless creature's square moves back to the last clear square it passed (rules/charge-interrupted-on-helpless,
+    /// in a helpless creature's square goes back to its last legal square (rules/charge-interrupted-on-helpless,
     /// -ai); the square question's exemptions on real walls and zones (rules/movement-terrain-exemptions).
     /// </summary>
     public static class ChargeTerrainScenarios
@@ -581,9 +581,8 @@ namespace Tests.Scenarios
         // ── rules/charge-interrupted-on-helpless, -ai ──────────────────
 
         /// <summary>
-        /// Owner interpretation 2026-10-29 (a charge never ends with two creatures' spaces overlapping) and its delegated RAW
-        /// reading (an interrupted charge moves back to the last clear square it passed, as a failed overrun moves 5 ft back
-        /// the way it came, PHB p.157): a fighter 4 with 1 hp at (8,10) charges a sturdy dummy at (14,10) along row 10,
+        /// Owner interpretation 2026-10-29 (a charge never ends with two creatures' spaces overlapping) and PHB p.148 (a move
+        /// stopped in an illegal space ends in the last legal one, or a closer one; GameManager.EndMoveInLegalSpace): a fighter 4 with 1 hp at (8,10) charges a sturdy dummy at (14,10) along row 10,
         /// past a sleeping goblin at (10,10) (helpless: it does not stop a charge, PHB p.154); dummies at (13,9) and (13,11)
         /// hold the diagonal end spaces. An orc warrior at (11,11) threatens (10,10) but not (9,10), so leaving the goblin's
         /// square provokes its attack of opportunity (the orc acts first, so it is not flat-footed, PHB p.137), which hits

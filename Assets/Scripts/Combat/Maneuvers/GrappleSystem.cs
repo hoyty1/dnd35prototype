@@ -1479,12 +1479,16 @@ public partial class GameManager
         // An AoO that dropped the grappler ends the grapple (incapacitation release) and its drag: the opponents stay
         // where they were, and a dropped PC's turn ends, as after its ordinary move.
         bool grapplerDropped = dragOutcome.Incapacitated || ThreatSystem.IsMoverIncapacitated(actor) || !actor.IsGrappling();
+        // Stopped in the space of a creature outside the grapple, which it only passes: back to a legal one (PHB p.148).
+        if (!grapplerDropped)
+            EndMoveInLegalSpace(actor, actorStart, actorPath, movesGrapple: true);
         Vector2Int movementDelta = actor.GridPosition - actorStart;
         var draggedMessages = new List<string>();
 
         if (grapplerDropped)
         {
             RestoreOccupancy(temporarilyClearedOpponents);
+            EndMoveInLegalSpace(actor, actorStart, actorPath);
             CombatUI?.ShowCombatLog(CombatLogHelper.CriticalFailure("⛔", $"{actor.Stats.CharacterName}'s grapple move stops after an attack of opportunity; nobody is dragged further."));
         }
         else if (movementDelta != Vector2Int.zero && movedOpponents.Count > 0)

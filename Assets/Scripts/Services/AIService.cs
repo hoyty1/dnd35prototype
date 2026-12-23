@@ -5206,6 +5206,9 @@ public class AIService : MonoBehaviour
                 pathResult = _gameManager.FindPath(mover, cell.Coords, avoidThreats: false, maxRangeOverride: moverMoveRange);
             if (pathResult == null || pathResult.Path == null)
                 continue;
+            // No step toward the square ends where the mover may stop (PHB p.148): choosing it would waste the move.
+            if (pathResult.Path.Count == 0 && !ownSquare)
+                continue;
             if (rejectProvokingPaths && pathResult.ProvokesAoOs)
                 continue;
 
