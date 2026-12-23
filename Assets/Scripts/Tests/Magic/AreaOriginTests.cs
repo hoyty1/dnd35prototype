@@ -17,9 +17,11 @@ namespace Tests.Magic
 /// <list type="bullet">
 /// <item>Golden footprints: bursts of 4, 12, 24, 44, 96 and 172 squares at 5 to 40 ft., the 20-ft. burst's PHB p.175
 /// pattern (rows of 2, 6, 6, 8, 8, 6, 6, 2), the far-edge rule; cones: a diagonal cone is a quadrant of the burst, a cone
-/// along a grid line is symmetric with the same count at 15, 30 and 60 ft. (delegated RAW reading 2026-10-14); a 15-ft.
-/// cone from each corner of the caster's square in each of the 8 directions (6 squares each; 20 of the 32 clear of the
-/// caster); a 60-ft. line from a corner (12 squares straight, 8 diagonally).</item>
+/// along a grid line is the DMG p.306-307 template (28 squares at 30 ft., 104 at 60 ft., the 15-ft. one 1, 3 and 3); a
+/// 15-ft. cone from each corner of the caster's square in each of the 8 directions (6 squares diagonally, 7 along a grid
+/// line; 20 of the 32 clear of the caster) and from every start of a bigger space; lines through a target intersection with
+/// the squares they touch (the PHB p.176 diagram's 15 squares, a grid line's two rows, a diagonal's sides), and a wall
+/// without them.</item>
 /// <item>Origins: the creature-centred origins (the four corners of a Medium creature's square, a Large creature's centre,
 /// the corners of a Huge creature's central square; its own space always inside), the edge intersections a cone or line
 /// starts from, the range to a point of origin, the candidate aims the AI and the PC share.</item>
@@ -54,7 +56,11 @@ public static class AreaOriginTests
         TestFarEdgeRule();
         TestConeCounts();
         TestCone15FtEachCornerAndDirection();
+        TestShortConeOfBiggerSpaces();
         TestLine60Ft();
+        TestLineDiagram();
+        TestLineTargetIntersections();
+        TestWallLine();
         TestCreatureCentredOrigins();
         TestEdgeIntersectionsAndRange();
         TestCandidateAims();
@@ -125,12 +131,12 @@ public static class AreaOriginTests
         var start = new GridIntersection(0, 0);
         int[] lengths = { 2, 3, 4, 6, 8, 12 };
         int[] diagonal = { 3, 6, 11, 24, 43, 96 };
-        int[] gridLine = { 4, 6, 12, 24, 44, 96 };
+        int[] gridLine = { 4, 7, 14, 28, 48, 104 }; // DMG p.306-307 at 15, 30 and 60 ft.; the same rule at the other lengths
         for (int i = 0; i < lengths.Length; i++)
         {
-            int ne = AoESystem.GetConeCells(start, 1, lengths[i], null).Count;
-            int e = AoESystem.GetConeCells(start, 2, lengths[i], null).Count;
-            int s = AoESystem.GetConeCells(start, 4, lengths[i], null).Count;
+            int ne = AoESystem.GetConeCells(start, 1, lengths[i], 1, null).Count;
+            int e = AoESystem.GetConeCells(start, 2, lengths[i], 1, null).Count;
+            int s = AoESystem.GetConeCells(start, 4, lengths[i], 1, null).Count;
             Assert(ne == diagonal[i] && e == gridLine[i] && s == gridLine[i],
                 $"a {lengths[i] * 5}-ft. cone: {diagonal[i]} squares diagonally, {gridLine[i]} along a grid line",
                 $"NE {ne}, E {e}, S {s}");
@@ -142,38 +148,92 @@ public static class AreaOriginTests
         foreach (Vector2Int c in burst)
             if (c.x >= 0 && c.y < 0)
                 quadrant.Add(c);
-        Assert(AoESystem.GetConeCells(start, 3, 6, null).SetEquals(quadrant), "a 30-ft. cone to the south-east is the burst's south-east quadrant");
+        Assert(AoESystem.GetConeCells(start, 3, 6, 1, null).SetEquals(quadrant), "a 30-ft. cone to the south-east is the burst's south-east quadrant");
 
         // A cone along a grid line is symmetric about the grid line through its start.
-        HashSet<Vector2Int> north = AoESystem.GetConeCells(start, 0, 12, null);
+        HashSet<Vector2Int> north = AoESystem.GetConeCells(start, 0, 12, 1, null);
         bool symmetric = true;
         foreach (Vector2Int c in north)
             symmetric &= north.Contains(new Vector2Int(-1 - c.x, c.y));
         Assert(symmetric, "a 60-ft. cone along a grid line is symmetric about that line (decision D5 (4))");
 
-        HashSet<Vector2Int> east15 = AoESystem.GetConeCells(start, 2, 3, null);
+        // The rows of the DMG's 30-ft. (p.306) and 60-ft. (p.307) grid-line templates, from the start outward.
+        AssertRows(AoESystem.GetConeCells(start, 0, 6, 1, null), new[] { 2, 4, 6, 8, 6, 2 }, "a 30-ft. cone along a grid line is the DMG p.306 template");
+        AssertRows(north, new[] { 2, 4, 6, 8, 10, 12, 14, 16, 14, 10, 6, 2 }, "a 60-ft. cone along a grid line is the DMG p.307 template");
+
+        HashSet<Vector2Int> east15 = AoESystem.GetConeCells(start, 2, 3, 1, null);
         var expected = new HashSet<Vector2Int>
         {
-            new Vector2Int(0, 0), new Vector2Int(1, 0), new Vector2Int(2, 0),
-            new Vector2Int(0, -1), new Vector2Int(1, -1), new Vector2Int(2, -1)
+            new Vector2Int(0, 0),
+            new Vector2Int(1, -1), new Vector2Int(1, 0), new Vector2Int(1, 1),
+            new Vector2Int(2, -1), new Vector2Int(2, 0), new Vector2Int(2, 1)
         };
-        Assert(east15.SetEquals(expected), "a 15-ft. cone east of +(0,0) is the two rows beside the grid line, 3 squares long (delegated reading 2026-10-14)");
+        Assert(east15.SetEquals(expected), "a 15-ft. cone east is 1 square, then two rows of 3 (DMG p.307)");
+    }
+
+    /// <summary>The number of squares in each row of a cone north from +(0,0), from the start outward, each row centred on the grid line x = 0.</summary>
+    private static void AssertRows(HashSet<Vector2Int> north, int[] widths, string testName)
+    {
+        int total = 0;
+        bool ok = true;
+        for (int y = 0; y < widths.Length; y++)
+        {
+            total += widths[y];
+            for (int x = -widths[y] / 2; x < widths[y] / 2; x++)
+                ok &= north.Contains(new Vector2Int(x, y));
+        }
+        Assert(ok && north.Count == total, testName, "count " + north.Count + " of " + total);
+    }
+
+    /// <summary>The 15-ft. cone's single square is straight in front of the source's space from every start (delegated RAW reading 2026-12-23).</summary>
+    private static void TestShortConeOfBiggerSpaces()
+    {
+        for (int size = 2; size <= 4; size++)
+        {
+            var space = new Vector2Int(5, 5);
+            for (int dir = 0; dir < 8; dir += 2)
+            {
+                Vector2Int d = SquareGridUtils.Directions[dir];
+                var leads = new HashSet<Vector2Int>();
+                bool ok = true;
+                foreach (GridIntersection start in AoESystem.GetSpaceEdgeIntersections(space, size))
+                {
+                    HashSet<Vector2Int> cells = AoESystem.GetConeCells(start, dir, 3, space, size, null);
+                    if (!AoESystem.IsClearOfSpace(cells, space, size))
+                        continue;
+                    ok &= cells.Count == 7;
+                    int adjacent = 0;
+                    foreach (Vector2Int c in cells)
+                    {
+                        Vector2Int back = c - d;
+                        if (back.x >= space.x && back.x < space.x + size && back.y >= space.y && back.y < space.y + size)
+                        {
+                            adjacent++;
+                            leads.Add(c);
+                        }
+                    }
+                    ok &= adjacent == 1;
+                }
+                Assert(ok && leads.Count == size, $"a {size}-square space's 15-ft. cone toward {d}: one square in front of it from each start, each square of that side reached",
+                    "squares " + leads.Count);
+            }
+        }
     }
 
     private static void TestCone15FtEachCornerAndDirection()
     {
         var caster = new Vector2Int(5, 5);
         List<GridIntersection> corners = AoESystem.GetSpaceEdgeIntersections(caster, 1);
-        int all6 = 0;
+        int counted = 0;
         int clear = 0;
         int clearDiagonal = 0;
         foreach (GridIntersection corner in corners)
         {
             for (int dir = 0; dir < 8; dir++)
             {
-                HashSet<Vector2Int> cells = AoESystem.GetConeCells(corner, dir, 3, null);
-                if (cells.Count == 6)
-                    all6++;
+                HashSet<Vector2Int> cells = AoESystem.GetConeCells(corner, dir, 3, caster, 1, null);
+                if (cells.Count == (AoESystem.IsDiagonalDirection(dir) ? 6 : 7))
+                    counted++;
                 if (AoESystem.IsClearOfSpace(cells, caster, 1))
                 {
                     clear++;
@@ -182,24 +242,27 @@ public static class AreaOriginTests
                 }
             }
         }
-        Assert(corners.Count == 4 && all6 == 32, "a 15-ft. cone from each corner of the caster's square in each of 8 directions covers 6 squares", $"corners {corners.Count}, six {all6}");
+        Assert(corners.Count == 4 && counted == 32, "a 15-ft. cone from each corner of the caster's square covers 6 squares in each diagonal direction and 7 along each grid line (DMG p.307)", $"corners {corners.Count}, right {counted}");
         Assert(clear == 20 && clearDiagonal == 12,
             "of those, 20 shoot away from the caster: each diagonal from 3 corners, each grid-line direction from the 2 corners on its side",
             $"clear {clear}, diagonal {clearDiagonal}");
 
-        HashSet<Vector2Int> ne = AoESystem.GetConeCells(new GridIntersection(6, 6), 1, 3, null);
+        HashSet<Vector2Int> ne = AoESystem.GetConeCells(new GridIntersection(6, 6), 1, 3, caster, 1, null);
         var expectedNe = new HashSet<Vector2Int>
         {
             new Vector2Int(6, 6), new Vector2Int(7, 6), new Vector2Int(8, 6), new Vector2Int(6, 7), new Vector2Int(7, 7), new Vector2Int(6, 8)
         };
         Assert(ne.SetEquals(expectedNe), "a 15-ft. cone north-east from the caster's north-east corner is the 1-2-3 quarter circle");
 
-        HashSet<Vector2Int> eastFromNe = AoESystem.GetConeCells(new GridIntersection(6, 6), 2, 3, null);
+        HashSet<Vector2Int> eastFromNe = AoESystem.GetConeCells(new GridIntersection(6, 6), 2, 3, caster, 1, null);
         var expectedE = new HashSet<Vector2Int>
         {
-            new Vector2Int(6, 6), new Vector2Int(7, 6), new Vector2Int(8, 6), new Vector2Int(6, 5), new Vector2Int(7, 5), new Vector2Int(8, 5)
+            new Vector2Int(6, 5),
+            new Vector2Int(7, 4), new Vector2Int(7, 5), new Vector2Int(7, 6),
+            new Vector2Int(8, 4), new Vector2Int(8, 5), new Vector2Int(8, 6)
         };
-        Assert(eastFromNe.SetEquals(expectedE), "a 15-ft. cone east from the north-east corner covers the caster's row and the row above, 3 squares long");
+        Assert(eastFromNe.SetEquals(expectedE) && AoESystem.GetConeCells(new GridIntersection(6, 5), 2, 3, caster, 1, null).SetEquals(expectedE),
+            "a 15-ft. cone east from either east corner is the square straight in front of the caster, then two rows of 3 (DMG p.307)");
 
         bool aimed = AoESystem.TryAimCone(caster, 1, new Vector2(9f, 5.2f), 3, null, out GridIntersection start, out int aimDir, out HashSet<Vector2Int> aimCells);
         Assert(aimed && start == new GridIntersection(6, 6) && aimDir == 2 && aimCells.SetEquals(expectedE),
@@ -211,22 +274,114 @@ public static class AreaOriginTests
     private static void TestLine60Ft()
     {
         var caster = new Vector2Int(5, 5);
+        // The cursor over the square 60 ft. east: the target is that square's north-east corner, so the line runs along the
+        // grid line from the caster's own north-east corner and touches the rows on both sides (PHB p.176).
         bool aimed = AoESystem.TryAimLine(caster, 1, new Vector2(17f, 5f), 12, null, out GridIntersection start, out HashSet<Vector2Int> cells);
-        bool row5 = true;
-        foreach (Vector2Int c in cells)
-            row5 &= c.y == 5 && c.x >= 6 && c.x <= 17;
-        Assert(aimed && start == new GridIntersection(6, 6) && cells.Count == 12 && row5,
-            "a 60-ft. line east from the caster's corner covers 12 squares", $"aimed={aimed} start={start} count={cells.Count}");
+        bool bothRows = true;
+        for (int x = 6; x <= 17; x++)
+            bothRows &= cells != null && cells.Contains(new Vector2Int(x, 5)) && cells.Contains(new Vector2Int(x, 6));
+        Assert(aimed && start == new GridIntersection(6, 6) && cells.Count == 24 && bothRows,
+            "a 60-ft. line along a grid line covers the 12 squares on each side of it (PHB p.176)", $"aimed={aimed} start={start} count={(cells != null ? cells.Count : -1)}");
 
-        HashSet<Vector2Int> diagonal = AoESystem.GetLineCells(new GridIntersection(6, 6), new Vector2(13f, 13f), 12, null);
-        bool onDiagonal = true;
+        HashSet<Vector2Int> diagonal = AoESystem.GetLineCells(new GridIntersection(6, 6), new GridIntersection(10, 10).GridPoint, 12, null);
+        int on = 0, beside = 0;
         foreach (Vector2Int c in diagonal)
-            onDiagonal &= c.x == c.y && c.x >= 6 && c.x <= 13;
-        Assert(diagonal.Count == 8 && onDiagonal, "a 60-ft. diagonal line covers 8 squares (diagonals alternate 1 and 2)", "count " + diagonal.Count);
+        {
+            if (c.x == c.y && c.x >= 6 && c.x <= 13) on++;
+            else if (Mathf.Abs(c.x - c.y) == 1 && Mathf.Min(c.x, c.y) >= 6 && Mathf.Max(c.x, c.y) <= 13) beside++;
+        }
+        Assert(on == 8 && beside == 14 && diagonal.Count == 22,
+            "a 60-ft. diagonal line covers 8 squares (diagonals alternate 1 and 2) and the two beside each of the 7 intersections it passes",
+            $"on {on}, beside {beside}, count {diagonal.Count}");
+        Assert(!diagonal.Contains(new Vector2Int(5, 6)) && !diagonal.Contains(new Vector2Int(6, 5)) && !diagonal.Contains(caster),
+            "a line does not take the squares that touch only its starting corner (PHB p.176, the diagram)");
 
-        HashSet<Vector2Int> far = AoESystem.GetLineCells(new GridIntersection(6, 6), new Vector2(40f, 5f), 12, null);
-        Assert(far.Count == 12, "a line aimed past its length still runs its full 60 ft. (PHB p.176)", "count " + far.Count);
-        Assert(!far.Contains(caster), "a line never covers the caster's square");
+        HashSet<Vector2Int> shallow = AoESystem.GetLineCells(new GridIntersection(6, 6), new GridIntersection(16, 7).GridPoint, 12, null);
+        int far = 0;
+        foreach (Vector2Int c in shallow)
+            far = Mathf.Max(far, AoESystem.CountToFarCorner(new GridIntersection(6, 6), c));
+        Assert(far == 12 && !shallow.Contains(caster), "a line runs past its target intersection to its full 60 ft. (PHB p.176)", "far " + far);
+    }
+
+    /// <summary>The Line Attacks diagram (PHB p.176): a line from the caster's north-east corner to the intersection 3 east and 5 north, square by square.</summary>
+    private static void TestLineDiagram()
+    {
+        HashSet<Vector2Int> cells = AoESystem.GetLineCells(new GridIntersection(0, 0), new GridIntersection(3, 5).GridPoint, 24, null);
+        var shaded = new HashSet<Vector2Int>
+        {
+            new Vector2Int(0, 0), new Vector2Int(0, 1), new Vector2Int(1, 1), new Vector2Int(1, 2), new Vector2Int(1, 3), new Vector2Int(2, 3),
+            new Vector2Int(2, 4), new Vector2Int(3, 4), new Vector2Int(2, 5), new Vector2Int(3, 5),
+            new Vector2Int(3, 6), new Vector2Int(4, 6), new Vector2Int(4, 7), new Vector2Int(4, 8), new Vector2Int(5, 8)
+        };
+        var drawn = new HashSet<Vector2Int>();
+        foreach (Vector2Int c in cells)
+            if (c.y <= 8)
+                drawn.Add(c);
+        Assert(drawn.SetEquals(shaded), "the PHB p.176 diagram's line covers its 15 shaded squares, the two that only touch the target intersection included",
+            "count " + drawn.Count);
+    }
+
+    /// <summary>What a line can be aimed at (PHB p.176): any grid intersection within its length, off the caster's own space.</summary>
+    private static void TestLineTargetIntersections()
+    {
+        var caster = new Vector2Int(5, 5);
+        Assert(AoESystem.LineTargetIntersection(caster, 1, new Vector2(9.6f, 5.4f)) == new GridIntersection(10, 6)
+               && AoESystem.LineTargetIntersection(caster, 1, new Vector2(9f, 5f)) == new GridIntersection(10, 6),
+            "a line aims at the intersection nearest the cursor, a square's north-east corner from its centre");
+        bool allAdjacent = true;
+        for (int x = 4; x <= 6; x++)
+            for (int y = 4; y <= 6; y++)
+            {
+                var sq = new Vector2Int(x, y);
+                if (sq == caster)
+                    continue;
+                allAdjacent &= AoESystem.TryAimLine(caster, 1, new Vector2(x, y), 12, null, out _, out HashSet<Vector2Int> line)
+                               && line.Contains(sq) && !line.Contains(caster);
+            }
+        Assert(allAdjacent, "a line can be aimed at each square beside the caster, never at an intersection of its own space");
+        Assert(AoESystem.TryAimLine(caster, 1, new GridIntersection(18, 6).GridPoint, 12, null, out _, out _)
+               && !AoESystem.TryAimLine(caster, 1, new GridIntersection(19, 6).GridPoint, 12, null, out _, out _),
+            "a line's target intersection is within its length (PHB p.176)");
+
+        // RunsIntoSpace agrees with the squares: a line it refuses covers or touches the space, one it admits does not.
+        bool agree = true;
+        for (int size = 1; size <= 3; size++)
+            foreach (GridIntersection start in AoESystem.GetSpaceEdgeIntersections(caster, size))
+                for (int x = 0; x <= 13; x++)
+                    for (int y = 0; y <= 13; y++)
+                    {
+                        var toward = new GridIntersection(x, y);
+                        if (toward == start)
+                            continue;
+                        bool clear = AoESystem.IsClearOfSpace(AoESystem.GetLineCells(start, toward.GridPoint, 12, null), caster, size);
+                        agree &= clear != AoESystem.RunsIntoSpace(start, toward, caster, size);
+                    }
+        Assert(agree, "RunsIntoSpace refuses exactly the lines that cover or touch the caster's space");
+
+        // Two creatures side by side straight ahead: the AI's and the breath's aims at one of them include the line between them.
+        List<AreaAim> lines = AoESystem.GetCandidateAimsAt(AoEShape.Line, 12, caster, 1, new Vector2Int(10, 5), 1, -1, null);
+        bool both = false, legal = lines.Count > 0;
+        foreach (AreaAim a in lines)
+        {
+            both |= a.Cells.Contains(new Vector2Int(10, 5)) && a.Cells.Contains(new Vector2Int(10, 6));
+            legal &= a.Toward.HasValue && a.Cells.Contains(new Vector2Int(10, 5)) && AoESystem.IsClearOfSpace(a.Cells, caster, 1);
+        }
+        Assert(both && legal, "a line aim at a creature runs through the intersections of its space, the one it shares with the creature beside it included",
+            "count " + lines.Count);
+    }
+
+    /// <summary>A wall drawn as a line is no line attack: it keeps the squares the line passes through.</summary>
+    private static void TestWallLine()
+    {
+        HashSet<Vector2Int> wall = AoESystem.GetWallLineCells(new GridIntersection(6, 6), new Vector2(13f, 13f), 12, null);
+        bool onDiagonal = true;
+        foreach (Vector2Int c in wall)
+            onDiagonal &= c.x == c.y;
+        Assert(wall.Count == 8 && onDiagonal, "a wall along a diagonal is one square wide", "count " + wall.Count);
+        Assert(AoESystem.IsLineAttack(SpellDatabase.GetSpell(SpellNames.LIGHTNING_BOLT)) && AoESystem.IsLineAttack(SpellDatabase.GetSpell(SpellNames.GUST_OF_WIND))
+               && !AoESystem.IsLineAttack(SpellDatabase.GetSpell(SpellNames.WIND_WALL)) && !AoESystem.IsLineAttack(SpellDatabase.GetSpell(SpellNames.WALL_OF_FORCE))
+               && !AoESystem.IsLineAttack(SpellDatabase.GetSpell(SpellNames.BURNING_HANDS)),
+            "Lightning Bolt and Gust of Wind are line attacks; the walls and a cone are not");
     }
 
     // ── Origins ───────────────────────────────────────────────────────────────────────────────────────────
@@ -497,9 +652,15 @@ public static class AreaOriginTests
                 $"ok={burstOk} origin={burstOrigin} count={(burstCells != null ? burstCells.Count : -1)}");
             SpellData burningHands = SpellDatabase.GetSpell(SpellNames.BURNING_HANDS).Clone();
             bool coneOk = gm.Harness_BuildUiAreaAim(pc, burningHands, new Vector2(3f, 25.2f), out HashSet<Vector2Int> coneCells, out GridIntersection? coneOrigin);
-            Assert(coneOk && coneOrigin.HasValue && coneOrigin.Value == new GridIntersection(1, 26) && coneCells.Count == 6 && !coneCells.Contains(pc.GridPosition),
-                "the PC's Burning Hands starts at the corner of its square nearest the cursor (6 squares, not its own)",
+            Assert(coneOk && coneOrigin.HasValue && coneOrigin.Value == new GridIntersection(1, 26) && coneCells.Count == 7 && !coneCells.Contains(pc.GridPosition),
+                "the PC's Burning Hands starts at the corner of its square nearest the cursor (7 squares, not its own)",
                 $"ok={coneOk} origin={coneOrigin}");
+            SpellData bolt = SpellDatabase.GetSpell(SpellNames.LIGHTNING_BOLT).Clone();
+            bool lineOk = gm.Harness_BuildUiAreaAim(pc, bolt, new Vector2(9.6f, 25.4f), out HashSet<Vector2Int> lineCells, out GridIntersection? lineOrigin);
+            Assert(lineOk && lineOrigin.HasValue && lineOrigin.Value == new GridIntersection(1, 26)
+                   && lineCells.Contains(new Vector2Int(10, 25)) && lineCells.Contains(new Vector2Int(10, 26)),
+                "the PC's Lightning Bolt aims at the intersection nearest the cursor and takes both squares beside the grid line (PHB p.176)",
+                $"ok={lineOk} origin={lineOrigin}");
             Assert(!gm.Harness_BuildUiAreaAim(pc, burningHands, new Vector2(0.1f, 24.9f), out _, out _),
                 "the PC cannot aim a cone at its own square");
             SpellData callLightning = SpellDatabase.GetSpell(SpellNames.CALL_LIGHTNING).Clone();

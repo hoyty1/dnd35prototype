@@ -316,7 +316,7 @@ Play does not change today. RULES_COVERAGE records that readied counterspells ca
 (4) Cones and lines start at any corner of the caster's square, in a direction the caster chooses.
 - For a creature bigger than one square (delegated, by analogy with MM p.69 dragon breath and tail sweep): any intersection on, or adjacent to, the edge of its space.
 - A cone is a quarter circle measured with the same counting. A diagonal cone is exactly one quadrant of the burst: 3, 6, 11, 24, 43 and 96 squares at 10, 15, 20, 30, 40 and 60 ft.
-- A cone aimed along a grid line is symmetric about the grid line through its starting corner. Per DMG p.29 it covers the same number of squares as the diagonal cone (for example 6 at 15 ft., 24 at 30 ft., 96 at 60 ft.). Its exact cell pattern is not fixed by text: check it against the DMG p.305-307 template images before encoding it.
+- A cone aimed along a grid line is symmetric about the grid line through its starting corner. Per DMG p.29 it covers the same number of squares as the diagonal cone (for example 6 at 15 ft., 24 at 30 ft., 96 at 60 ft.). Its exact cell pattern is not fixed by text: check it against the DMG p.305-307 template images before encoding it. (Superseded 2026-12-23: the templates give the grid-line cone 7 squares at 15 ft., 28 at 30 ft. and 104 at 60 ft.; RULES_COVERAGE 4.1.)
 
 (5) Line of effect for an area is traced from the origin intersection: a burst's centre point, a cone's starting point, an emanation's point of origin (PHB p.176).
 

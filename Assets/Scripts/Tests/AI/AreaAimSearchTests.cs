@@ -52,6 +52,7 @@ public static class AreaAimSearchTests
             TestBurstScoresAndOrigin(made);
             TestConeSparesAlly(made);
             TestLineThroughTwo(made);
+            TestLineStartsKeptUnderCap(made);
             TestNoWorthwhileAim(made);
             TestBeneficialBurst(made);
             TestPrayerMixed(made);
@@ -186,6 +187,58 @@ public static class AreaAimSearchTests
         AreaPlacement best = AreaAimSearch.FindBest(line, caster, all, null);
         Assert(best != null && best.EnemiesHit == 2 && best.Cells.Contains(near.GridPosition) && best.Cells.Contains(far.GridPosition),
             "the best 60-ft. line runs through both heroes", best != null ? best.ToString() : "none");
+        Clear(made);
+
+        // Two heroes side by side straight ahead: the line along the grid line between them touches both (PHB p.176).
+        AreaAimSearch.ClearCache();
+        caster = Make(made, "Line Caster", CharacterTeam.Enemy, 2, 30);
+        near = Make(made, "Left Hero", CharacterTeam.Player, 8, 30);
+        far = Make(made, "Right Hero", CharacterTeam.Player, 8, 31);
+        all = new List<CharacterController> { caster, near, far };
+        best = AreaAimSearch.FindBest(line, caster, all, null);
+        Assert(best != null && best.EnemiesHit == 2 && best.Toward.HasValue
+               && GridIntersection.NearestToGridPoint(best.Toward.Value).GridPoint == best.Toward.Value,
+            "the best line at two heroes side by side runs through an intersection and takes both", best != null ? best.ToString() : "none");
+        Clear(made);
+    }
+
+    /// <summary>
+    /// A Large line caster in the air and six foes on the ground: more aims at their height than MaxHeightCandidates, and
+    /// still every start the level aims use is among them, with an aim at each foe (the search goes target by target).
+    /// </summary>
+    private static void TestLineStartsKeptUnderCap(List<CharacterController> made)
+    {
+        AreaAimSearch.ClearCache();
+        CharacterController caster = Make(made, "Large Line Caster", CharacterTeam.Enemy, 10, 30);
+        caster.Stats.CurrentSizeCategory = SizeCategory.Large;
+        caster.SetElevation(10, "test");
+        var all = new List<CharacterController> { caster };
+        var spots = new[] { new Vector2Int(17, 27), new Vector2Int(17, 34), new Vector2Int(18, 30), new Vector2Int(19, 24), new Vector2Int(20, 32), new Vector2Int(20, 28) };
+        for (int i = 0; i < spots.Length; i++)
+            all.Add(Make(made, "Ground Hero " + (i + 1), CharacterTeam.Player, spots[i].x, spots[i].y));
+
+        SpellData line = TestSpell("test_line_120", AoEShape.Line, 24, 0, SpellEffectType.Damage);
+        List<AreaPlacement> aims = AreaAimSearch.Search(line, caster, all, null);
+        var levelStarts = new HashSet<GridIntersection>();
+        var heightStarts = new HashSet<GridIntersection>();
+        var reached = new HashSet<Vector2Int>();
+        int height = 0;
+        foreach (AreaPlacement p in aims)
+        {
+            bool level = p.Volume == null || Mathf.Abs(p.Volume.AimFeet - p.Volume.OriginFeet) < 0.01f;
+            (level ? levelStarts : heightStarts).Add(p.Origin.Value);
+            if (level)
+                continue;
+            height++;
+            foreach (Vector2Int sq in spots)
+                if (p.Cells.Contains(sq))
+                    reached.Add(sq);
+        }
+        Assert(caster.GetCurrentSpaceSquares() == 2 && height == AreaAimSearch.MaxHeightCandidates,
+            "a Large caster aloft and six foes on the ground fill the cap of height aims", "height aims " + height);
+        Assert(levelStarts.Count >= 5 && heightStarts.SetEquals(levelStarts), "the cap drops no start of the caster's space",
+            $"level {levelStarts.Count}, height {heightStarts.Count}");
+        Assert(reached.Count == spots.Length, "and leaves an aim at every foe", "foes " + reached.Count);
         Clear(made);
     }
 

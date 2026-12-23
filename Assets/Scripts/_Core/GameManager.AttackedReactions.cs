@@ -332,7 +332,7 @@ public partial class GameManager
                     : SavingThrowResolver.ResolveReflexSave(victim.Stats, spray.SaveDC, AcidSprayReactionName, saveContext);
                 bool saveSuccess = save.Succeeded;
 
-                int damageToApply = saveSuccess ? (spray.SaveNegates ? 0 : rawDamage / 2) : rawDamage;
+                int damageToApply = saveSuccess ? (spray.SaveNegates ? 0 : SpellSaveResolver.HalveDamage(rawDamage)) : rawDamage;
 
                 // Evasion and Improved Evasion apply to every Reflex-half damage (PHB p.50, p.41-42; D13, SPL-090).
                 string evasionNote = string.Empty;
@@ -341,7 +341,7 @@ public partial class GameManager
 
                 // D&D 3.5e: Blinking creatures take half damage from area attacks
                 if (damageToApply > 0 && victim.HasActiveBlinkEffect)
-                    damageToApply = Mathf.Max(1, damageToApply / 2);
+                    damageToApply = SpellSaveResolver.HalveDamage(damageToApply);
 
                 string saveText = $"{saveName} d20({save.Roll}) + {save.Modifier} = {save.Total} vs DC {spray.SaveDC} {(saveSuccess ? "SUCCESS" : "FAIL")}{save.NaturalSuffix}{(string.IsNullOrEmpty(evasionNote) ? "" : " " + evasionNote)}";
                 if (damageToApply <= 0)

@@ -145,10 +145,13 @@ public static class Area3DTests
         for (int dir = 0; dir < SquareGridUtils.Directions.Length && ok; dir++)
             for (int len = 1; len <= 12 && ok; len++)
             {
-                HashSet<Vector2Int> flat = AoESystem.GetConeCells(O, dir, len, null);
-                AreaVolume cone = AreaVolume.Cone(O, 0, dir, len, 0);
-                ok &= SameLayer0(cone, flat, len + 3, out where);
-                ok &= ok && cone.Footprint(null, len + 1).SetEquals(flat);
+                foreach (int lead in new[] { 1, -1 })
+                {
+                    HashSet<Vector2Int> flat = AoESystem.GetConeCells(O, dir, len, lead, null);
+                    AreaVolume cone = AreaVolume.Cone(O, 0, dir, len, 0, lead);
+                    ok &= ok && SameLayer0(cone, flat, len + 3, out where);
+                    ok &= ok && cone.Footprint(null, len + 1).SetEquals(flat);
+                }
                 if (!ok) where = "dir " + dir + " length " + len + " at " + where;
             }
         Assert(ok, "PURE: the level cone's ground layer is the flat cone, 8 directions, lengths 1-12 " + where);
@@ -175,8 +178,8 @@ public static class Area3DTests
             }
         Assert(ok, "PURE: the level line's ground layer is the flat line, a fan of aims, lengths 4-24 " + where);
 
-        Assert(AreaVolume.Sphere(O, 0, 4).IsLevelOnGround && AreaVolume.Cone(O, 0, 0, 3, 0).IsLevelOnGround
-               && !AreaVolume.Cone(O, 0, 0, 3, 1).IsLevelOnGround && !AreaVolume.Sphere(O, 20, 4).IsLevelOnGround
+        Assert(AreaVolume.Sphere(O, 0, 4).IsLevelOnGround && AreaVolume.Cone(O, 0, 0, 3, 0, 1).IsLevelOnGround
+               && !AreaVolume.Cone(O, 0, 0, 3, 1, 1).IsLevelOnGround && !AreaVolume.Sphere(O, 20, 4).IsLevelOnGround
                && !AreaVolume.GroundSurface().IsLevelOnGround && AreaVolume.Column(0, 20).IsLevelOnGround,
             "IsLevelOnGround: level shapes on the ground only (not tilted, raised or a surface)");
     }
@@ -233,15 +236,24 @@ public static class Area3DTests
         for (int i = 0; i < SquareGridUtils.Directions.Length; i++)
             if (SquareGridUtils.Directions[i] == new Vector2Int(1, 0))
                 east = i;
-        AreaVolume level = AreaVolume.Cone(O, 0, east, 6, 0); // 30-ft. cone east
+        AreaVolume level = AreaVolume.Cone(O, 0, east, 6, 0, 1); // 30-ft. cone east
         Assert(level.ContainsLayer(new Vector2Int(3, 0), 2) && !level.ContainsLayer(new Vector2Int(1, 0), 3),
             "Cone: level, it holds 10-15 ft. 4 squares out and not 15-20 ft. 2 squares out (the quarter circle)");
         Assert(!level.ContainsLayer(new Vector2Int(-1, 0), 1), "Cone: nothing behind its start above the ground");
-        AreaVolume up = AreaVolume.Cone(O, 0, east, 6, 1);
+        AreaVolume up = AreaVolume.Cone(O, 0, east, 6, 1, 1);
         Assert(up.ContainsLayer(new Vector2Int(2, 0), 2) && up.ContainsLayer(new Vector2Int(3, 0), 3),
             "Cone tilted up: it holds a cube 3 up and 3 out, and 4 up and 4 out");
         Assert(up.ContainsLayer(new Vector2Int(4, 0), 0), "Cone tilted up: its lower edge is level, so the ground 5 squares out is in it");
         Assert(!up.ContainsLayer(new Vector2Int(0, -3), 0), "Cone tilted up: not the ground off to the side");
+        // The 15-ft. cone along a grid line (DMG p.307): 1 square, then two rows of 3, its axis over the row of the one.
+        AreaVolume shortCone = AreaVolume.Cone(O, 0, east, 3, 0, 1);
+        Assert(shortCone.ContainsLayer(new Vector2Int(2, 1), 0) && shortCone.ContainsLayer(new Vector2Int(2, -1), 0)
+               && !shortCone.ContainsLayer(new Vector2Int(0, -1), 0) && !shortCone.ContainsLayer(new Vector2Int(0, 1), 0),
+            "Cone, 15 ft.: on the ground its far row is 3 squares wide about the row of its single square");
+        Assert(shortCone.ContainsLayer(new Vector2Int(1, 0), 1) && !shortCone.ContainsLayer(new Vector2Int(1, 1), 1)
+               && !shortCone.ContainsLayer(new Vector2Int(0, 0), 1) && !shortCone.ContainsLayer(new Vector2Int(2, 1), 1)
+               && !shortCone.ContainsLayer(new Vector2Int(2, 0), 2),
+            "Cone, 15 ft.: above the ground it holds only 5-10 ft. over the middle square 10 ft. out (45 degrees, within 15 ft.)");
         Assert(AreaVolume.ConeTiltToward(20, 0) == 1 && AreaVolume.ConeTiltToward(0, 20) == -1 && AreaVolume.ConeTiltToward(10, 10) == 0,
             "ConeTiltToward: up, down, level");
         Assert(up.Footprint(null, 8).Count > 0 && !up.Footprint(null, 8).SetEquals(level.Footprint(null, 8)),
@@ -253,12 +265,28 @@ public static class Area3DTests
         AreaVolume level = AreaVolume.Line(O, 0, new Vector2(6, 0), 0f, 12);
         Assert(level.ContainsLayer(new Vector2Int(3, 0), 0) && !level.ContainsLayer(new Vector2Int(3, 0), 1),
             "Line: a level line on the ground keeps the ground layer");
+        // Along a diagonal: the squares on both sides of each intersection it passes, not those beside its start (PHB p.176).
+        AreaVolume diagonal = AreaVolume.Line(O, 0, new GridIntersection(4, 4).GridPoint, 0f, 12);
+        Assert(diagonal.ContainsLayer(new Vector2Int(1, 0), 0) && diagonal.ContainsLayer(new Vector2Int(0, 1), 0)
+               && !diagonal.ContainsLayer(new Vector2Int(-1, 0), 0) && !diagonal.ContainsLayer(new Vector2Int(0, -1), 0),
+            "Line: a diagonal line touches the squares beside each intersection after its start");
+        AreaVolume risingDiagonal = AreaVolume.Line(O, 0, new GridIntersection(4, 4).GridPoint, 20f, 12);
+        Assert(risingDiagonal.ContainsLayer(new Vector2Int(3, 2), 2) && risingDiagonal.ContainsLayer(new Vector2Int(3, 2), 3)
+               && !risingDiagonal.ContainsLayer(new Vector2Int(3, 2), 0) && !risingDiagonal.ContainsLayer(new Vector2Int(3, 2), 5),
+            "Line aimed up along a diagonal: a square it touches is met at the height of the intersection (15 ft.)");
+        AreaVolume risingGridLine = AreaVolume.Line(O, 0, new GridIntersection(4, 0).GridPoint, 40f, 12);
+        bool bothSides = true;
+        for (int x = 0; x < 4; x++)
+            for (int k = 0; k < 10; k++)
+                bothSides &= risingGridLine.ContainsLayer(new Vector2Int(x, 0), k) == risingGridLine.ContainsLayer(new Vector2Int(x, -1), k);
+        Assert(bothSides && risingGridLine.ContainsLayer(new Vector2Int(0, -1), 1),
+            "Line aimed up along a grid line: the squares on both sides are met at the same heights");
         // Aimed up 1 for 1: through the square 4 east at 20 ft.
         AreaVolume rising = AreaVolume.Line(O, 0, new Vector2(4, 0), 20f, 12);
         Assert(rising.ContainsLayer(new Vector2Int(4, 0), 4) || rising.ContainsLayer(new Vector2Int(4, 0), 3),
             "Line aimed up: it passes the 15-25 ft. layers over the square it was aimed through");
         Assert(!rising.ContainsLayer(new Vector2Int(4, 0), 0), "Line aimed up: not the ground under it");
-        Assert(AreaVolume.Line(O, 0, O.GridPoint, 20f, 12).Footprint(null, 12).Count == 0, "Line: a vertical line crosses no square's interior");
+        Assert(AreaVolume.Line(O, 0, O.GridPoint, 20f, 12).Footprint(null, 12).Count == 0, "Line: a vertical line has no squares");
     }
 
     private static void TestSpellData()

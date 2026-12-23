@@ -342,7 +342,7 @@ public class SpellResult
                 int postSaveDamage = DamageRolled;
                 if (RequiredSave && SaveSucceeded && SaveHalves)
                 {
-                    postSaveDamage = Mathf.Max(0, DamageRolled / 2);
+                    postSaveDamage = SpellSaveResolver.HalveDamage(DamageRolled);
                     sb.AppendLine($"    Save halves: {DamageRolled} → {postSaveDamage}");
                 }
                 if (!string.IsNullOrEmpty(EvasionNote))

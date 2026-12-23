@@ -23,7 +23,7 @@ using UnityEngine;
 //   var combo = SpellSaveResolver.ResolveSpellDefenses(caster, target, casterLevel, SaveType.Reflex, dc);
 //   combo.AppendToLog(sb);
 //   if (combo.BlockedBySR) { continue; }
-//   if (combo.Saved) { damage /= 2; }
+//   if (combo.Saved) { damage = HalveDamage(damage); }
 // ============================================================================
 
 /// <summary>
@@ -352,9 +352,15 @@ public static class SpellSaveResolver
     // ════════════════════════════════════════════════════════════
 
     /// <summary>
+    /// Half of <paramref name="damage"/>, rounded down but at least 1 when there was any (PHB p.304: fractions round down,
+    /// and damage has a minimum of 1). A creature that takes none (Evasion, a save that negates) is not a halving.
+    /// </summary>
+    public static int HalveDamage(int damage) => damage <= 0 ? 0 : Mathf.Max(1, damage / 2);
+
+    /// <summary>
     /// Apply Evasion/Improved Evasion to a Reflex-for-half damage result: the one Evasion rule.
     /// D&D 3.5e PHB p.50 (rogue), p.41-42 (monk): Evasion = no damage on a successful Reflex save; Improved Evasion = also
-    /// half damage on a failed one, rounded down (PHB p.177 "Half", p.304 rounding), so 1 halves to 0.
+    /// half damage on a failed one (<see cref="HalveDamage"/>), so 1 stays 1.
     /// Every Reflex-half damage path calls it: the area damage handlers (Fireball, Lightning Bolt, Call Lightning, Cone of
     /// Cold, Chain Lightning, Sunburst) through the controller overload and SpellCaster.Cast (single-target casts and the
     /// generic area loop) directly (batch 11 step 20, SPL-090); the armor and helpless limits are CHR-081.
@@ -375,10 +381,10 @@ public static class SpellSaveResolver
             return 0;
         }
 
-        // Improved Evasion: half damage, rounded down, on a failed save
+        // Improved Evasion: half damage on a failed save
         if (!saved && stats.HasImprovedEvasion && damage > 0)
         {
-            int reduced = damage / 2;
+            int reduced = HalveDamage(damage);
             note = $"Improved Evasion: damage halved ({damage} → {reduced})!";
             return reduced;
         }
@@ -405,7 +411,7 @@ public static class SpellSaveResolver
     {
         if (target != null && target.HasActiveBlinkEffect)
         {
-            damage = Mathf.Max(0, damage / 2);
+            damage = HalveDamage(damage);
             sb?.AppendLine($"  Blink: area damage halved (target partially ethereal)");
         }
         return damage;

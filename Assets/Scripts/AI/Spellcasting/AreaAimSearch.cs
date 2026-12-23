@@ -55,7 +55,7 @@ public sealed class AreaPlacement
     /// </summary>
     public AreaVolume Volume;
 
-    /// <summary>A line's aim point (grid units: the centre of the square it was aimed through); null otherwise.</summary>
+    /// <summary>A line's target intersection (its point in grid units, PHB p.176); null otherwise.</summary>
     public Vector2? Toward;
 
     /// <summary>The enemies in the area that the spell would affect (standing, not immune, not behind a globe).</summary>
@@ -114,8 +114,8 @@ public sealed class AreaAimOptions
 /// spares the caster's ally beside it is searched too; the origins nearest an aimed square first (the intersections of
 /// its own corners lead), then nearest the caster; a self-centred burst (Bless, Prayer) from each of the caster's
 /// creature-centred origins; a one-square effect on each such square in range; a cone from each intersection on the edge
-/// of the caster's space in each of the 8 directions; a line from each of those intersections through the centre of
-/// each such square (a line along a grid line crosses no square's interior, PHB p.175's line passes through squares);
+/// of the caster's space in each of the 8 directions; a line from each of those intersections through each corner of
+/// each such square within the line's length (PHB p.176: a line runs to a grid intersection within range);
 /// Grease's 10-ft. square on each 2-by-2 block that holds such a square. At most <see cref="MaxCandidates"/> aims.
 /// Score: the enemies the spell would affect (standing, not immune to it, not inside a globe that stops it) less
 /// <see cref="DefaultAllyWeight"/> times the allies it would affect, for a harmful spell; the allies it would help less the
@@ -472,7 +472,7 @@ public static class AreaAimSearch
             {
                 for (int dir = 0; dir < SquareGridUtils.Directions.Length; dir++)
                 {
-                    HashSet<Vector2Int> cells = AoESystem.GetConeCells(start, dir, Mathf.Max(1, size), grid);
+                    HashSet<Vector2Int> cells = AoESystem.GetConeCells(start, dir, Mathf.Max(1, size), casterBase, casterSize, grid);
                     if (cells.Count == 0 || !AoESystem.IsClearOfSpace(cells, casterBase, casterSize))
                         continue;
                     AoESystem.RemoveCellsWithoutLineOfEffect(cells, start);
@@ -488,18 +488,29 @@ public static class AreaAimSearch
             int length = Mathf.Max(1, size);
             var squares = new List<Vector2Int>(aimSquares);
             squares.Sort((a, b) => CompareByDistance(casterBase, a, b));
-            foreach (GridIntersection start in AoESystem.GetSpaceEdgeIntersections(casterBase, casterSize))
+            // The corners of the aimed squares: one corner of every square, nearest square first, then the next corner of
+            // each. For each of them every start in turn, so that the caps (MaxCandidates, MaxHeightCandidates) never drop
+            // a start, nor a whole creature before every creature has had a corner tried.
+            var targets = new List<GridIntersection>();
+            var seenTargets = new HashSet<GridIntersection>();
+            for (int y = 0; y <= 1; y++)
+                for (int x = 0; x <= 1; x++)
+                    foreach (Vector2Int sq in squares)
+                        if (seenTargets.Add(new GridIntersection(sq.x + x, sq.y + y)))
+                            targets.Add(new GridIntersection(sq.x + x, sq.y + y));
+            List<GridIntersection> starts = AoESystem.GetSpaceEdgeIntersections(casterBase, casterSize);
+            foreach (GridIntersection toward in targets)
             {
-                foreach (Vector2Int sq in squares)
+                foreach (GridIntersection start in starts)
                 {
-                    if (AoESystem.CountToFarCorner(start, sq) > length + 1)
+                    if (AoESystem.CountBetween(start, toward) > length || AoESystem.RunsIntoSpace(start, toward, casterBase, casterSize))
                         continue;
-                    HashSet<Vector2Int> cells = AoESystem.GetLineCells(start, new Vector2(sq.x, sq.y), length, grid);
+                    HashSet<Vector2Int> cells = AoESystem.GetLineCells(start, toward.GridPoint, length, grid);
                     if (cells.Count == 0 || !AoESystem.IsClearOfSpace(cells, casterBase, casterSize))
                         continue;
                     AoESystem.RemoveCellsWithoutLineOfEffect(cells, start);
                     if (cells.Count > 0)
-                        yield return new AreaPlacement { Origin = start, Cells = cells, Toward = new Vector2(sq.x, sq.y) };
+                        yield return new AreaPlacement { Origin = start, Cells = cells, Toward = toward.GridPoint };
                 }
             }
         }
@@ -525,7 +536,9 @@ public static class AreaAimSearch
         if (!p.Origin.HasValue)
             return AreaVolume.ForPlacedSpell(spell, default, 0);
         if (spell.AoEShapeType == AoEShape.Cone)
-            return AreaVolume.Cone(p.Origin.Value, casterFeet, p.DirIndex, size, 0);
+            return AreaVolume.Cone(p.Origin.Value, casterFeet, p.DirIndex, size, 0, caster != null
+                ? AoESystem.ConeLeadSide(p.Origin.Value, p.DirIndex, caster.GridPosition, caster.GetCurrentSpaceSquares())
+                : 1);
         if (spell.AoEShapeType == AoEShape.Line)
             return p.Toward.HasValue ? AreaVolume.Line(p.Origin.Value, casterFeet, p.Toward.Value, casterFeet, size) : null;
         int placeRange = PlacementRange(caster, spell);
@@ -547,7 +560,7 @@ public static class AreaAimSearch
     /// true cylinder, which shoots down from its top (PHB p.175): the same origins with their top at the top of the lowest
     /// 5 ft. of each such creature above its default top, highest first (it reaches down from there). A cone or line,
     /// which starts at the caster's height: when a creature is off the caster's level, a cone tilted up or down toward it,
-    /// or a line aimed through the creature in its square at that creature's height. Each kept when it covers a square; in
+    /// or a line through a corner of the creature's square at that creature's height. Each kept when it covers a square; in
     /// the level aims' order. Nothing when every creature is on the ground and level with the caster, so play on the
     /// ground is unchanged (batch 16 step 5 review: a caster aloft among foes at its own height now raises a burst too).
     /// </summary>
@@ -649,7 +662,8 @@ public static class AreaAimSearch
                     AreaPlacement flat = level[i];
                     if (!flat.Origin.HasValue || flat.DirIndex < 0)
                         continue;
-                    AreaVolume tilted = AreaVolume.Cone(flat.Origin.Value, casterFeet, flat.DirIndex, size, tilt);
+                    AreaVolume tilted = AreaVolume.Cone(flat.Origin.Value, casterFeet, flat.DirIndex, size, tilt,
+                        AoESystem.ConeLeadSide(flat.Origin.Value, flat.DirIndex, casterBase, casterSize));
                     HashSet<Vector2Int> cells = tilted.Footprint(grid, topLayer);
                     if (cells.Count == 0 || !AoESystem.IsClearOfSpace(cells, casterBase, casterSize))
                         continue;
@@ -669,17 +683,29 @@ public static class AreaAimSearch
                 AreaPlacement flat = level[i];
                 if (!flat.Origin.HasValue || !flat.Toward.HasValue)
                     continue;
-                var sq = new Vector2Int(Mathf.RoundToInt(flat.Toward.Value.x), Mathf.RoundToInt(flat.Toward.Value.y));
-                if (!aimedAt.TryGetValue(sq, out CharacterController target) || target.ElevationFeet == casterFeet)
-                    continue;
-                AreaVolume aimed = AreaVolume.Line(flat.Origin.Value, casterFeet, flat.Toward.Value,
-                    AreaVolume.LineAimFeetAt(target, casterFeet), size);
-                HashSet<Vector2Int> cells = aimed.Footprint(grid, topLayer);
-                if (cells.Count == 0 || !AoESystem.IsClearOfSpace(cells, casterBase, casterSize))
-                    continue;
-                AoESystem.RemoveCellsWithoutLineOfEffect(cells, flat.Origin.Value);
-                if (cells.Count > 0)
-                    yield return new AreaPlacement { Origin = flat.Origin, Cells = cells, Volume = aimed, Toward = flat.Toward };
+                // The creatures off the caster's level in the four squares around the line's target intersection.
+                GridIntersection toward = GridIntersection.NearestToGridPoint(flat.Toward.Value);
+                var aimedFeet = new List<float>();
+                for (int dy = -1; dy <= 0; dy++)
+                    for (int dx = -1; dx <= 0; dx++)
+                    {
+                        if (!aimedAt.TryGetValue(new Vector2Int(toward.X + dx, toward.Y + dy), out CharacterController target)
+                            || target.ElevationFeet == casterFeet)
+                            continue;
+                        float feet = AreaVolume.LineAimFeetAt(target, casterFeet);
+                        if (!aimedFeet.Contains(feet))
+                            aimedFeet.Add(feet);
+                    }
+                foreach (float feet in aimedFeet)
+                {
+                    AreaVolume aimed = AreaVolume.Line(flat.Origin.Value, casterFeet, flat.Toward.Value, feet, size);
+                    HashSet<Vector2Int> cells = aimed.Footprint(grid, topLayer);
+                    if (cells.Count == 0 || !AoESystem.IsClearOfSpace(cells, casterBase, casterSize))
+                        continue;
+                    AoESystem.RemoveCellsWithoutLineOfEffect(cells, flat.Origin.Value);
+                    if (cells.Count > 0)
+                        yield return new AreaPlacement { Origin = flat.Origin, Cells = cells, Volume = aimed, Toward = flat.Toward };
+                }
             }
         }
     }

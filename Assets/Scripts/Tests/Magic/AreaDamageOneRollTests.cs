@@ -26,8 +26,8 @@ namespace Tests.Magic
 /// and the handler's log shows the one roll.</item>
 /// <item>A Wall of Fire evoked onto two creatures rolls one 2d6 + CL for both (PHB p.298, one release); a creature that
 /// passes through later rolls its own (SPL-181).</item>
-/// <item>Halving rounds down (PHB p.177, p.304): Improved Evasion halves a 1-point roll to 0, in the one Evasion rule
-/// (SpellSaveResolver.ApplyEvasion) and through SpellCaster.Cast, whose log shows the damage after Evasion.</item>
+/// <item>Halving rounds down but leaves at least 1 point (PHB p.304; SpellSaveResolver.HalveDamage): Improved Evasion
+/// leaves a 1-point roll at 1, in the one Evasion rule (SpellSaveResolver.ApplyEvasion) and through SpellCaster.Cast, whose log shows the damage after Evasion.</item>
 /// </list>
 /// Every non-d20 die is forced to a rising sequence (1, 2, 3, ...) so separate rolls would differ, and every d20 to 10;
 /// saves are decided with +-30. Play mode only (the handlers are the scene GameManager's).
@@ -370,14 +370,17 @@ public static class AreaDamageOneRollTests
         CharacterController rogue = make("ADRIERogue", "Rogue", 3, 30, new Vector2Int(73, 86));
         Assert(monk.Stats.HasImprovedEvasion, "Precondition: a monk 9 has Improved Evasion (PHB p.42)");
 
-        AssertEq(SpellSaveResolver.ApplyEvasion(1, monk.Stats, false, out string note), 0, "Improved Evasion halves 1 point to 0 (rounded down, PHB p.304)");
+        AssertEq(SpellSaveResolver.ApplyEvasion(1, monk.Stats, false, out string note), 1, "Improved Evasion leaves 1 point at 1 (half rounds down, but damage is at least 1, PHB p.304)");
         Assert(note != null && note.Contains("Improved Evasion"), "Improved Evasion: the halving is noted", note);
+        AssertEq(SpellSaveResolver.HalveDamage(1), 1, "Half of 1 point of damage is 1 (PHB p.304)");
+        AssertEq(SpellSaveResolver.HalveDamage(25), 12, "Half of 25 points of damage is 12 (rounded down, PHB p.304)");
+        AssertEq(SpellSaveResolver.HalveDamage(0), 0, "Half of no damage is none");
         AssertEq(SpellSaveResolver.ApplyEvasion(7, monk.Stats, false, out _), 3, "Improved Evasion halves 7 to 3");
         AssertEq(SpellSaveResolver.ApplyEvasion(7, monk.Stats, true, out _), 0, "Evasion (a monk 9 has it too): a made save takes none");
         AssertEq(SpellSaveResolver.ApplyEvasion(7, rogue.Stats, false, out string none), 7, "Evasion alone does not halve a failed save");
         Assert(none == null, "Evasion alone on a failed save adds no note", none);
 
-        // Through SpellCaster.Cast: a caster level 1 Burning Hands rolling 1 on its 1d4 leaves a failing monk 9 unhurt.
+        // Through SpellCaster.Cast: a caster level 1 Burning Hands rolling 1 on its 1d4 deals 1 to a failing monk 9, and to a creature that saves.
         CharacterController apprentice = TestHelpers.CreateCharacter("ADRApprentice", "Wizard", level: 1, intelligence: 16, gridPosition: new Vector2Int(70, 86));
         objects.Add(apprentice.gameObject);
         apprentice.SetTeam(CharacterTeam.Player);
@@ -385,9 +388,15 @@ public static class AreaDamageOneRollTests
         int before = monk.Stats.CurrentHP;
         SpellResult result = SpellCaster.Cast(Spell(SpellNames.BURNING_HANDS), apprentice.Stats, monk.Stats, null, false, false, apprentice, monk);
         AssertEq(result.DamageRolled, 1, "Burning Hands (CL 1): the forced 1d4 rolls 1");
-        AssertEq(before - monk.Stats.CurrentHP, 0, "Burning Hands: the failing monk 9 halves 1 to 0 (Improved Evasion, rounded down)");
+        AssertEq(before - monk.Stats.CurrentHP, 1, "Burning Hands: the failing monk 9 takes 1, half of 1 being at least 1 (Improved Evasion, PHB p.304)");
         string summary = result.GetDetailedSummary();
-        Assert(summary != null && summary.Contains("= 0 raw"), "Burning Hands: the cast log's raw damage line shows the damage after Improved Evasion", summary);
+        Assert(summary != null && summary.Contains("= 1 raw"), "Burning Hands: the cast log's raw damage line shows the damage after Improved Evasion", summary);
+        CharacterController saver = make("ADRISaver", "Fighter", 3, 30, new Vector2Int(74, 86));
+        ForceDice();
+        before = saver.Stats.CurrentHP;
+        SpellResult savedCast = SpellCaster.Cast(Spell(SpellNames.BURNING_HANDS), apprentice.Stats, saver.Stats, null, false, false, apprentice, saver);
+        Assert(savedCast.SaveSucceeded, "Burning Hands: the fighter saves");
+        AssertEq(before - saver.Stats.CurrentHP, 1, "Burning Hands: a made save for half of 1 point still costs 1 (PHB p.304)");
         ScenarioHooks.RollFilter = null;
     }
 

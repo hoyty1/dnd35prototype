@@ -185,12 +185,12 @@ public partial class GameManager
                     ? outsiderRoll.RollAndLog(spell, outsiderDice, sb, "outsiders")
                     : areaRoll.RollAndLog(spell, dice, sb);
                 if (half)
-                    damage /= 2; // only half damage to a creature neutral on the axis
+                    damage = SpellSaveResolver.HalveDamage(damage); // only half damage to a creature neutral on the axis
 
                 SaveResult save = RollSpellSave(caster, target, spell, SaveType.Will, saveDc);
                 save.AppendHalfDamageLog(sb);
                 if (save.Saved)
-                    damage /= 2; // half again: one quarter of the roll for a neutral creature
+                    damage = SpellSaveResolver.HalveDamage(damage); // half again: one quarter of the roll for a neutral creature
                 // A blinking creature takes half damage from area attacks (PHB p.206), as in the other area handlers.
                 damage = SpellSaveResolver.ApplyBlinkHalving(damage, target, sb);
 
@@ -324,7 +324,7 @@ public partial class GameManager
                 bool savePassed = saveResult.Saved;
                 saveResult.AppendHalfDamageLog(sb);
                 if (savePassed)
-                    damage = Mathf.Max(0, damage / 2);
+                    damage = SpellSaveResolver.HalveDamage(damage);
                 damage = SpellSaveResolver.ApplyBlinkHalving(damage, target, sb);
                 damage = SpellSaveResolver.ApplyEvasion(damage, target, savePassed, sb);
 

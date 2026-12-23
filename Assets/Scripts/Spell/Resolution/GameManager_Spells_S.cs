@@ -392,7 +392,7 @@ public partial class GameManager
 
                 if (savePassed)
                 {
-                    damage /= 2; // half, rounded down (PHB p.177, p.304)
+                    damage = SpellSaveResolver.HalveDamage(damage); // half, rounded down (PHB p.177, p.304)
                 }
                 else
                 {
@@ -404,7 +404,7 @@ public partial class GameManager
                 // D&D 3.5e: Blinking creatures take half damage from area attacks
                 bool targetIsBlinking = target.HasActiveBlinkEffect;
                 if (targetIsBlinking)
-                    damage /= 2;
+                    damage = SpellSaveResolver.HalveDamage(damage);
 
                 sb.AppendLine($"  Fort save: d20({saveResult.Roll}) + {saveResult.Modifier} = {saveResult.Total} vs DC {saveDc} → {(savePassed ? "SAVED (half)" : "FAILED (full + deafened)")}");
                 if (targetIsBlinking)

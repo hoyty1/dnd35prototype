@@ -191,7 +191,7 @@ public partial class GameManager
                 var saveResult = RollSpellSave(caster, target, spell, SaveType.Reflex, saveDc);
                 saveResult.AppendHalfDamageLog(sb);
                 if (saveResult.Saved)
-                    damage /= 2; // half, rounded down (PHB p.177, p.304)
+                    damage = SpellSaveResolver.HalveDamage(damage); // half, rounded down (PHB p.177, p.304)
                 damage = SpellSaveResolver.ApplyEvasion(damage, target, saveResult.Saved, sb);
 
                 if (damage > 0)
@@ -510,7 +510,7 @@ public partial class GameManager
                 saved = saveResult.Saved;
             }
 
-            int damage = saved ? amount / 2 : amount;
+            int damage = saved ? SpellSaveResolver.HalveDamage(amount) : amount;
             if (saved)
                 damage = Mathf.Min(damage, Mathf.Max(0, target.Stats.CurrentHP - 1));
             sb.AppendLine($"  ☠ Undead — positive energy acts like harm: {damage} damage{(saved ? " (half, not below 1 hp)" : "")}");

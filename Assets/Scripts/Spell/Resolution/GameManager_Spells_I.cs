@@ -854,7 +854,7 @@ public partial class GameManager
                 {
                     // Halve the total (at least 1), then split it so each part keeps its own type: the cold
                     // part is halved and the bludgeoning part takes the rest, never above its own roll.
-                    int halved = Mathf.Max(1, totalDamage / 2);
+                    int halved = SpellSaveResolver.HalveDamage(totalDamage);
                     coldDamage /= 2;
                     bludgeoningDamage = Mathf.Min(bludgeoningDamage, halved - coldDamage);
                     coldDamage = halved - bludgeoningDamage;

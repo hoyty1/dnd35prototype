@@ -95,8 +95,8 @@ namespace Tests.Combat
                 grid.Height = 35;
                 grid.GenerateGrid();
 
-                // A 60-ft. line starts at the corner of the caster's square nearest the square aimed at, runs through that
-                // square's centre and extends to its full length (PHB p.175; batch 11 step 24, decision D5).
+                // A 60-ft. line starts at the corner of the caster's square nearest the intersection aimed at (the clicked
+                // square's north-east corner), runs through it and extends to its full length (PHB p.176).
                 Vector2Int caster = new Vector2Int(12, 12);
                 Vector2Int endpoint = new Vector2Int(20, 13);
                 bool aimed = AoESystem.TryAimLine(caster, 1, new Vector2(endpoint.x, endpoint.y), 12, grid,
@@ -128,13 +128,13 @@ namespace Tests.Combat
                 Assert(hasCellsBeyondClickedPoint,
                     "Line targeting affects cells beyond the clicked square when endpoint is closer than 60 ft");
 
-                // Aimed at a square 90 ft. away the line still covers its first 60 ft.: 12 squares of row 12.
-                HashSet<Vector2Int> farCells = AoESystem.GetLineCells(new GridIntersection(13, 13), new Vector2(30f, 12f), 12, grid);
-                bool allRow12 = true;
+                // Aimed 10 ft. east along the grid line it still covers its full 60 ft., the rows on both sides (PHB p.176).
+                HashSet<Vector2Int> farCells = AoESystem.GetLineCells(new GridIntersection(13, 13), new GridIntersection(15, 13).GridPoint, 12, grid);
+                bool bothRows = true;
                 foreach (Vector2Int cell in farCells)
-                    allRow12 &= cell.y == 12 && cell.x >= 13 && cell.x <= 24;
-                Assert(farCells.Count == 12 && allRow12,
-                    "A line aimed beyond 60 ft. covers its full 60 ft. (12 squares)", $"count={farCells.Count}");
+                    bothRows &= (cell.y == 12 || cell.y == 13) && cell.x >= 13 && cell.x <= 24;
+                Assert(farCells.Count == 24 && bothRows,
+                    "A line along a grid line covers its full 60 ft. on both sides (24 squares)", $"count={farCells.Count}");
 
                 Assert(!AoESystem.TryAimLine(caster, 1, new Vector2(12.2f, 11.9f), 12, grid, out _, out _),
                     "A line cannot be aimed at a point inside the caster's square");

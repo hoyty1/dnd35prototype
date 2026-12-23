@@ -7148,7 +7148,7 @@ public partial class GameManager : MonoBehaviour
             {
                 int dc = saveDcOverride > 0 ? saveDcOverride : SpellSaveDCRules.ForMagicItem(spellLevel);
                 SaveRoll save = SaveRollRules.Roll(drinker.Stats, "Will", dc, SaveContext.Effect(sourceName), "Positive energy save");
-                int damage = save.Succeeded ? Mathf.Max(0, roll) / 2 : Mathf.Max(0, roll);
+                int damage = save.Succeeded ? SpellSaveResolver.HalveDamage(roll) : Mathf.Max(0, roll);
                 DamageResolutionResult dealt = DealDamage(drinker, damage, DamagePackets.Spell(sourceName, DamageType.Positive, savedForHalf: save.Succeeded));
                 note = $"positive energy harms {name}, an undead: {dealt.FinalDamage} damage (rolled {roll}; Will {save.Total} vs DC {dc}, {(save.Succeeded ? "half" : "failed")}; PHB p.215)";
                 return 0;

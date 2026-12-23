@@ -49,11 +49,12 @@ public enum AreaVolumeKind
 /// <item>Cube: the flat cube (AoESystem.GetCubeCells), from its base up through its side.</item>
 /// <item>Cone: a quarter circle about its axis in every direction (PHB p.175, DMG p.29), so its half-angle is 45 degrees.
 /// Level, it keeps the flat cone (AoESystem.IsSquareInCone) in the layers that touch its start's level and adds a layer
-/// above or below when the layer's centre lies within 45 degrees of the axis; tilted 45 degrees up or down (Tilt +1, -1),
+/// above or below when the layer's centre lies within 45 degrees of the axis (a 15-ft. cone along a grid line has its axis
+/// through the middle of its single square's row, DMG p.307); tilted 45 degrees up or down (Tilt +1, -1),
 /// a cube is in when its centre lies within 45 degrees of the axis. Both within the length by the 3D count.</item>
 /// <item>Line: the line from its start (an intersection at the start's level) through the aim point; a square's layers
-/// that the line passes through while it crosses the square (a level line on a layer boundary touches both layers),
-/// within the length by the 3D count.</item>
+/// that the line passes through while it crosses or touches the square (AoESystem.AddTouchedSquares, PHB p.176; a level
+/// line on a layer boundary touches both layers), within the length by the 3D count.</item>
 /// <item>Ground: a creature standing on the ground (elevation 0 and not flying; DR12), a flier at elevation 0 included
 /// in neither (it flies low, DR7).</item>
 /// <item>Column: the caller's squares, from its base up through its height (no top when the height is 0).</item>
@@ -95,6 +96,9 @@ public sealed class AreaVolume
     /// <summary>A cone's tilt: 0 level, +1 up 45 degrees, -1 down 45 degrees.</summary>
     public int Tilt { get; private set; }
 
+    /// <summary>The side a 15-ft. grid-line cone's single square lies on (AoESystem.ConeLeadSide); no other cone reads it.</summary>
+    public int ConeLeadSide { get; private set; } = 1;
+
     /// <summary>A line's aim point in grid units (a square's centre is its coordinates).</summary>
     public Vector2 TowardGrid { get; private set; }
 
@@ -134,8 +138,9 @@ public sealed class AreaVolume
     public static AreaVolume Cube(GridIntersection centre, int baseFeet, int sideSquares)
         => new AreaVolume { Kind = AreaVolumeKind.Cube, Origin = centre, OriginFeet = Level(baseFeet), SizeSquares = Mathf.Max(1, sideSquares) };
 
-    public static AreaVolume Cone(GridIntersection start, int startFeet, int dirIndex, int lengthSquares, int tilt)
-        => new AreaVolume { Kind = AreaVolumeKind.Cone, Origin = start, OriginFeet = Level(startFeet), DirIndex = dirIndex, SizeSquares = Mathf.Max(1, lengthSquares), Tilt = Mathf.Clamp(tilt, -1, 1) };
+    /// <summary>A cone (AoESystem.IsSquareInCone); <paramref name="leadSide"/> is AoESystem.ConeLeadSide of its source's space.</summary>
+    public static AreaVolume Cone(GridIntersection start, int startFeet, int dirIndex, int lengthSquares, int tilt, int leadSide)
+        => new AreaVolume { Kind = AreaVolumeKind.Cone, Origin = start, OriginFeet = Level(startFeet), DirIndex = dirIndex, SizeSquares = Mathf.Max(1, lengthSquares), Tilt = Mathf.Clamp(tilt, -1, 1), ConeLeadSide = leadSide };
 
     public static AreaVolume Line(GridIntersection start, int startFeet, Vector2 towardGrid, float aimFeet, int lengthSquares)
         => new AreaVolume { Kind = AreaVolumeKind.Line, Origin = start, OriginFeet = Level(startFeet), TowardGrid = towardGrid, AimFeet = Mathf.Max(0f, aimFeet), SizeSquares = Mathf.Max(1, lengthSquares) };
@@ -289,7 +294,11 @@ public sealed class AreaVolume
         if (v.sqrMagnitude < 1e-6f)
             return null;
         if (spell.AoEShapeType == AoEShape.Cone)
-            return Cone(origin.Value, casterFeet, AoESystem.GetClosestDirectionIndex(v), spell.AoESizeSquares, 0);
+        {
+            int dir = AoESystem.GetClosestDirectionIndex(v);
+            int lead = caster != null ? AoESystem.ConeLeadSide(origin.Value, dir, caster.GridPosition, caster.GetCurrentSpaceSquares()) : 1;
+            return Cone(origin.Value, casterFeet, dir, spell.AoESizeSquares, 0, lead);
+        }
         return Line(origin.Value, casterFeet, middle, casterFeet, spell.AoESizeSquares);
     }
 
@@ -447,23 +456,32 @@ public sealed class AreaVolume
         if (DirIndex < 0 || DirIndex >= SquareGridUtils.Directions.Length)
             return false;
         int length = SizeSquares;
-        if (VerticalGeometry.Distance3D(AoESystem.CountToFarCorner(Origin, square), FarLayerCount(layer)) > length)
-            return false;
+        int count = AoESystem.CountToFarCorner(Origin, square);
         Vector2Int d = SquareGridUtils.Directions[DirIndex];
         Vector2 axis2 = new Vector2(d.x, d.y).normalized;
         Vector2 h = new Vector2(square.x, square.y) - Origin.GridPoint;
         float zc = layer + 0.5f - OriginLayer;
         if (Tilt == 0)
         {
-            if (!AoESystem.IsSquareInCone(Origin, DirIndex, length, square))
+            if (!AoESystem.IsSquareInCone(Origin, DirIndex, length, ConeLeadSide, square))
                 return false;
             int z = OriginLayer;
             int u = layer >= z ? layer - z : z - 1 - layer;
             if (u == 0)
                 return true; // the layers that touch the start's level: the flat cone
-            return WithinHalfAngle(h, zc, new Vector3(axis2.x, axis2.y, 0f));
+            if (AoESystem.IsShortGridLineCone(DirIndex, length))
+            {
+                // The template (DMG p.307) holds squares the count would leave out, and its axis runs through the middle of
+                // its single square's row.
+                count = Mathf.Min(count, length);
+                float half = ConeLeadSide >= 0 ? 0.5f : -0.5f;
+                h -= d.x != 0 ? new Vector2(0f, half) : new Vector2(half, 0f);
+            }
+            return VerticalGeometry.Distance3D(count, FarLayerCount(layer)) <= length
+                   && WithinHalfAngle(h, zc, new Vector3(axis2.x, axis2.y, 0f));
         }
-        return WithinHalfAngle(h, zc, new Vector3(axis2.x * Cos45, axis2.y * Cos45, Tilt * Cos45));
+        return VerticalGeometry.Distance3D(count, FarLayerCount(layer)) <= length
+               && WithinHalfAngle(h, zc, new Vector3(axis2.x * Cos45, axis2.y * Cos45, Tilt * Cos45));
     }
 
     private static bool WithinHalfAngle(Vector2 h, float zc, Vector3 axis)
@@ -488,10 +506,10 @@ public sealed class AreaVolume
     }
 
     /// <summary>
-    /// The squares a line crosses, each with the lowest and highest height (in layers) the line has while it crosses the
-    /// square's interior: the line is traced through the grid along its horizontal direction as AoESystem.GetLineCells
-    /// traces a level line (far enough that the count, not the trace, ends it), its height rising or falling with the
-    /// distance. A vertical line runs along a grid intersection and crosses no square's interior (PHB p.175).
+    /// The squares a line crosses or touches, each with the lowest and highest height (in layers) the line has while it does
+    /// (a square it meets only at an intersection: the height there). The line is traced through the grid along its
+    /// horizontal direction as AoESystem.GetLineCells traces a level line (far enough that the count, not the trace, ends it), its height rising or falling with the
+    /// distance. A vertical line meets only its starting intersection, so it has no squares.
     /// </summary>
     private Dictionary<Vector2Int, Vector2> LineLayers()
     {
@@ -508,7 +526,9 @@ public sealed class AreaVolume
         float slope = (tz - sz) / hl;
         float hmax = (SizeSquares + 2f) / Mathf.Sqrt(1f + slope * slope);
         Vector2 end = s + dh / hl * hmax;
-        foreach (var seg in AoESystem.TraceLineSegments(s, end))
+        List<AoESystem.LineSegment> segments = AoESystem.TraceLineSegments(s, end);
+        AoESystem.AddTouchedSquares(segments, s, end);
+        foreach (var seg in segments)
         {
             float z0 = sz + slope * hmax * seg.t0;
             float z1 = sz + slope * hmax * seg.t1;
@@ -542,7 +562,7 @@ public sealed class AreaVolume
                 return AoESystem.GetCubeCells(Origin, SizeSquares, grid);
             case AreaVolumeKind.Cone:
                 if (Tilt == 0)
-                    return AoESystem.GetConeCells(Origin, DirIndex, SizeSquares, grid);
+                    return AoESystem.GetConeCells(Origin, DirIndex, SizeSquares, ConeLeadSide, grid);
                 break;
             case AreaVolumeKind.Line:
                 if (Mathf.Abs(AimFeet - OriginFeet) < 1e-4f)

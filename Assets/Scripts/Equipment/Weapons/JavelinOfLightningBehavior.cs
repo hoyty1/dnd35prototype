@@ -52,7 +52,7 @@ public class JavelinOfLightningBehavior : SpecificItemBehavior
 
             int rolled = damage;
             if (save.Succeeded)
-                damage /= 2;
+                damage = SpellSaveResolver.HalveDamage(damage);
             // Evasion and Improved Evasion on the bolt's Reflex-half damage (PHB p.50, p.41-42; SPL-090).
             damage = SpellSaveResolver.ApplyEvasion(damage, target.Stats, save.Succeeded, out string evasionNote);
             string natural = save.Succeeded != (save.Total >= BoltDC) ? (save.NaturalTwenty ? ", natural 20" : ", natural 1") : string.Empty;

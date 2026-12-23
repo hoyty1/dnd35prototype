@@ -81,7 +81,7 @@ public partial class GameManager
                 var saveResult = RollSpellSave(caster, target, spell, SaveType.Reflex, saveDc);
                 saveResult.AppendHalfDamageLog(sb);
                 if (saveResult.Saved)
-                    damage = Mathf.Max(0, damage / 2);
+                    damage = SpellSaveResolver.HalveDamage(damage);
                 damage = SpellSaveResolver.ApplyBlinkHalving(damage, target, sb);
                 damage = SpellSaveResolver.ApplyEvasion(damage, target, saveResult.Saved, sb);
 
@@ -131,7 +131,7 @@ public partial class GameManager
 
         // Roll primary damage once, with the cast's metamagic (SpellDiceRules; batch 11 step 19, SPL-038)
         int primaryDamage = SpellDiceRules.RollFor(spell, chainDice);
-        int secondaryDamage = Mathf.Max(1, primaryDamage / 2);
+        int secondaryDamage = SpellSaveResolver.HalveDamage(primaryDamage);
 
         var sb = new StringBuilder();
         sb.AppendLine("═══════════════════════════════════");
@@ -171,7 +171,7 @@ public partial class GameManager
                 // Reflex save + Evasion + Blink
                 var saveResult = RollSpellSave(caster, target, spell, SaveType.Reflex, saveDc);
                 if (saveResult.Saved)
-                    damage = Mathf.Max(0, damage / 2);
+                    damage = SpellSaveResolver.HalveDamage(damage);
                 damage = SpellSaveResolver.ApplyBlinkHalving(damage, target, sb);
                 damage = SpellSaveResolver.ApplyEvasion(damage, target, saveResult.Saved, sb);
                 damage = Mathf.Max(damage > 0 ? 1 : 0, damage);

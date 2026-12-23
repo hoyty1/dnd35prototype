@@ -565,7 +565,7 @@ public static class SpellCaster
                 // A partial save whose damage always lands (Sound Burst, PHB p.281) leaves the damage whole (SPL-142).
                 bool saveReducesDamage = !spell.DamageUnaffectedBySave;
                 if (result.RequiredSave && result.SaveSucceeded && saveHalves)
-                    result.DamageDealt = Mathf.Max(0, result.DamageRolled / 2);
+                    result.DamageDealt = SpellSaveResolver.HalveDamage(result.DamageRolled);
                 else if (result.RequiredSave && result.SaveSucceeded && !saveHalves && saveReducesDamage)
                     result.DamageDealt = 0;
                 else

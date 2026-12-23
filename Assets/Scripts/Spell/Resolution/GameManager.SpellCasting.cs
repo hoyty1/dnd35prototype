@@ -2029,8 +2029,9 @@ public partial class GameManager
     /// caster's space (AoESystem.IsOriginWithinRange) and in its line of effect (AoESystem.HasLineOfEffectToOrigin, PHB
     /// p.176); a one-square effect (Flaming Sphere, Call Lightning) takes the square
     /// under the point, within range, and has no intersection origin; a cone starts at the intersection on the edge of the
-    /// caster's space nearest the point and points the way of the point (AoESystem.TryAimCone); a line starts there and runs
-    /// through the point (AoESystem.TryAimLine). False when the point gives no legal aim.
+    /// caster's space nearest the point and points the way of the point (AoESystem.TryAimCone); a line attack runs from the
+    /// one nearest its target, the intersection nearest the point, through it (AoESystem.TryAimLine, PHB p.176); a wall
+    /// drawn as a line (Wind Wall, Wall of Force) through the point itself (AoESystem.TryAimWallLine). False when the point gives no legal aim.
     /// </summary>
     private bool TryBuildUiAreaAim(CharacterController caster, SpellData spell, Vector2 gridPoint,
         out HashSet<Vector2Int> cells, out GridIntersection? origin)
@@ -2072,8 +2073,10 @@ public partial class GameManager
 
         if (spell.AoEShapeType == AoEShape.Line)
         {
-            bool ok = AoESystem.TryAimLine(caster.GridPosition, size, gridPoint, spell.AoESizeSquares, Grid,
-                out GridIntersection start, out cells);
+            GridIntersection start;
+            bool ok = AoESystem.IsLineAttack(spell)
+                ? AoESystem.TryAimLine(caster.GridPosition, size, gridPoint, spell.AoESizeSquares, Grid, out start, out cells)
+                : AoESystem.TryAimWallLine(caster.GridPosition, size, gridPoint, spell.AoESizeSquares, Grid, out start, out cells);
             origin = start;
             return ok;
         }
@@ -2146,7 +2149,7 @@ public partial class GameManager
     /// follow too: a surface effect the ground; a one-square effect its column; a placed burst, cube or cylinder at its
     /// origin raised to the height (false when that point is out of range counted in three dimensions, or above the
     /// ceiling); a cone level, or tilted 45 degrees toward a height above or below the caster (its squares then the tilted
-    /// cone's footprint); a line through <paramref name="aimPoint"/> at the height (level at the caster's height, else
+    /// cone's footprint); a line through the intersection nearest <paramref name="aimPoint"/> at the height (level at the caster's height, else
     /// through the middle of the 5 ft. above the height; its squares then the line's footprint). A tilted cone or line that
     /// would cover the caster's space is refused, as the flat one is. Null volume (true): a wall or no origin.
     /// </summary>
@@ -2205,7 +2208,9 @@ public partial class GameManager
             if (v.sqrMagnitude < 1e-6f)
                 return false;
             int tilt = AreaVolume.ConeTiltToward(height, casterFeet);
-            volume = AreaVolume.Cone(origin.Value, casterFeet, AoESystem.GetClosestDirectionIndex(v), size, tilt);
+            int dir = AoESystem.GetClosestDirectionIndex(v);
+            volume = AreaVolume.Cone(origin.Value, casterFeet, dir, size, tilt,
+                AoESystem.ConeLeadSide(origin.Value, dir, caster.GridPosition, caster.GetCurrentSpaceSquares()));
             if (tilt != 0)
             {
                 cells = volume.Footprint(Grid, topLayer);
@@ -2217,6 +2222,9 @@ public partial class GameManager
         if (spell.AoEShapeType == AoEShape.Line)
         {
             float aimFeet = height == casterFeet ? casterFeet : height + VerticalGeometry.FeetPerSquare * 0.5f;
+            // A line attack runs through the intersection nearest the point, as TryBuildUiAreaAim took it (PHB p.176).
+            if (AoESystem.IsLineAttack(spell))
+                aimPoint = AoESystem.LineTargetIntersection(caster.GridPosition, caster.GetCurrentSpaceSquares(), aimPoint).GridPoint;
             volume = AreaVolume.Line(origin.Value, casterFeet, aimPoint, aimFeet, size);
             if (Mathf.Abs(aimFeet - casterFeet) > 1e-4f)
             {
@@ -2412,8 +2420,18 @@ public partial class GameManager
                 return; // Ring direction phase handles its own highlighting
             }
 
-            if (gridPos == _lastLineHoverKey) return;
-            _lastLineHoverKey = gridPos;
+            // A line attack's preview depends on the intersection nearest the cursor, a wall's on the hovered square.
+            bool lineAttack = AoESystem.IsLineAttack(_pendingSpell);
+            Vector2Int lineHoverKey = gridPos;
+            if (lineAttack)
+            {
+                GridIntersection toward = AoESystem.LineTargetIntersection(pc.GridPosition, pc.GetCurrentSpaceSquares(), previewAimPoint);
+                lineHoverKey = AoESystem.IsPointInSpace(pc.GridPosition, pc.GetCurrentSpaceSquares(), previewAimPoint)
+                    ? new Vector2Int(int.MinValue + 1, int.MinValue + 1)
+                    : new Vector2Int(toward.X, toward.Y);
+            }
+            if (lineHoverKey == _lastLineHoverKey) return;
+            _lastLineHoverKey = lineHoverKey;
 
             ClearAoEPreviewHighlights();
 
@@ -2472,9 +2490,14 @@ public partial class GameManager
                     return;
                 aoeCells = new HashSet<Vector2Int> { gridPos };
             }
-            // ── Normal line spell (Lightning Bolt, etc.) ──
-            // From the intersection on the edge of the caster's space nearest the hovered square, through its centre
-            // (TryBuildUiAreaAim; batch 11 step 24, PHB p.175).
+            // ── Line attack (Lightning Bolt, Gust of Wind) ──
+            // From the caster's space through the intersection nearest the cursor (TryBuildUiAreaAim, PHB p.176).
+            else if (lineAttack)
+            {
+                if (!TryBuildUiAreaAim(pc, _pendingSpell, previewAimPoint, out aoeCells, out aimOrigin))
+                    return;
+            }
+            // ── A wall with no mode of its own (Wind Wall, Wall of Force): through the hovered square's centre ──
             else
             {
                 if (!AoESystem.IsWithinCastingRange(pc.GridPosition, gridPos, _pendingSpell.AoESizeSquares))
@@ -2855,9 +2878,10 @@ public partial class GameManager
                 }
             }
 
-            // Normal line spell range check
+            // A wall with no mode of its own: the square within its length. A line attack's target intersection is tested by
+            // TryBuildUiAreaAim below.
             int lineRange = Mathf.Max(1, _pendingSpell.AoESizeSquares);
-            if (!AoESystem.IsWithinCastingRange(caster.GridPosition, targetPos, lineRange))
+            if (!AoESystem.IsLineAttack(_pendingSpell) && !AoESystem.IsWithinCastingRange(caster.GridPosition, targetPos, lineRange))
             {
                 Debug.Log($"[AoE] Target position ({targetPos.x},{targetPos.y}) is out of range for line");
                 return;
@@ -2867,8 +2891,8 @@ public partial class GameManager
         // Calculate the final AoE cells and the area's point of origin, by the rule the preview uses (TryBuildUiAreaAim;
         // batch 11 step 24): a burst or cube at the intersection nearest the click, a cone or line from the intersection on
         // the edge of the caster's space nearest it. Wall of Fire and Wall of Ice are handled above and return early.
-        // A line aims through the centre of the clicked square, as its preview does.
-        Vector2 aimPoint = _pendingSpell.AoEShapeType == AoEShape.Line
+        // A line attack aims at the intersection nearest the click; a wall through the centre of the clicked square.
+        Vector2 aimPoint = _pendingSpell.AoEShapeType == AoEShape.Line && !AoESystem.IsLineAttack(_pendingSpell)
             ? new Vector2(targetPos.x, targetPos.y)
             : GetAimGridPointForClick(targetPos);
         if (!TryBuildUiAreaAim(caster, _pendingSpell, aimPoint, out HashSet<Vector2Int> aoeCells, out GridIntersection? aimOrigin)

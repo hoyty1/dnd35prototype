@@ -896,7 +896,7 @@ public partial class GameManager
             }
 
             // Objects take half damage from ranged weapons, before hardness (PHB p.165), rounded down (PHB p.304).
-            int dealt = isRanged ? damage / 2 : damage;
+            int dealt = isRanged ? SpellSaveResolver.HalveDamage(damage) : damage;
 
             sb.AppendLine("═══════════════════════════════════");
             sb.AppendLine($"🧊 {actor.Stats.CharacterName} attacks Wall of Ice at ({cell.x},{cell.y}) with {weaponName}{(isRanged ? " (ranged)" : "")}!");

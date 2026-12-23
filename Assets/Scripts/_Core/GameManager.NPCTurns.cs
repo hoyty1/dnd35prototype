@@ -1701,7 +1701,7 @@ public partial class GameManager
                 int saveTotal = breathSave.Total;
                 bool saved = breathSave.Succeeded;
 
-                int damageRolled = saved ? (bw.SaveNegates ? 0 : totalDamage / 2) : totalDamage;
+                int damageRolled = saved ? (bw.SaveNegates ? 0 : SpellSaveResolver.HalveDamage(totalDamage)) : totalDamage;
 
                 // Evasion and Improved Evasion on a Reflex-half breath (PHB p.50, p.41-42; SpellSaveResolver.ApplyEvasion, SPL-090).
                 string evasionNote = null;

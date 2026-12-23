@@ -64,7 +64,7 @@ public class FireballAreaEffect : PersistentAreaEffect
 
         bool saveSucceeded = save.Succeeded;
         if (saveSucceeded)
-            damage /= 2;
+            damage = SpellSaveResolver.HalveDamage(damage);
 
         // Evasion and Improved Evasion on Reflex-half damage (PHB p.50, p.41-42; SpellSaveResolver.ApplyEvasion).
         damage = Mathf.Max(0, SpellSaveResolver.ApplyEvasion(damage, character.Stats, saveSucceeded, out string evasionNote));

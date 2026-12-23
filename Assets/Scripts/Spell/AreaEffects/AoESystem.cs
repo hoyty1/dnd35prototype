@@ -14,7 +14,7 @@ public enum AoEShape
     None,       // Single target (no AoE)
     Burst,      // Burst (or emanation, spread, sphere, cylinder) around a grid intersection (e.g., Bless, Fireball)
     Cone,       // Quarter circle from an intersection on the edge of the caster's space (e.g., Burning Hands, Cone of Cold)
-    Line,       // Line from an intersection on the edge of the caster's space (e.g., Lightning Bolt); walls also use it
+    Line,       // Line from an intersection on the edge of the caster's space through another (e.g., Lightning Bolt); walls also use it
     Ring,       // Ring / circle perimeter (e.g., Wall of Fire ring mode) — choose center + radius
     Cube        // Cube placed at a point within range: AoESizeSquares is its side (Order's Wrath's 30-ft cube, PHB p.258;
                 // Wall of Thorns' 10-ft cube, Persistent Image's 20-ft cube, PHB p.301, p.260; batch 11 step 23, SPL-042, SPL-046)
@@ -93,6 +93,9 @@ public sealed class AreaAim
     /// (every creature over the squares, the pre-step-5 rule).
     /// </summary>
     public AreaVolume Volume { get; set; }
+
+    /// <summary>A line's target intersection, which it runs through (PHB p.176); null for any other shape.</summary>
+    public GridIntersection? Toward { get; set; }
 
     public AreaAim(GridIntersection origin, int dirIndex, HashSet<Vector2Int> cells)
     {
@@ -254,12 +257,15 @@ public static class AoESystem
     //     the length).
     //   - A diagonal cone is exactly one quadrant of the burst: 3, 6, 11, 24, 43 and 96 squares at 10, 15, 20, 30, 40 and
     //     60 ft.
-    //   - A cone along a grid line is symmetric about the grid line through its starting intersection (delegated RAW
-    //     reading 2026-10-14): a square is in it when its centre lies inside the quarter circle's 90-degree wedge; a square
-    //     that the wedge's edge cuts exactly in half is in it at the odd diagonal steps along that edge (the 1st, 3rd,
-    //     5th...), as the alternating diagonal count runs. That keeps the diagonal cone's number of squares (DMG p.29) at
-    //     15, 30 and 60 ft. (6, 24, 96); at 10, 20 and 40 ft. the diagonal count is odd, which no symmetric cone can match,
-    //     and the cone has one square more (4, 12, 44).
+    //   - A cone along a grid line follows the DMG's area templates (DMG p.306-307): a square is in it when its centre lies
+    //     inside or exactly on the edge of the quarter circle's 90-degree wedge about the grid line through its start. At
+    //     30 ft. that is rows of 2, 4, 6, 8, 6 and 2 squares (28), at 60 ft. 104 squares.
+    //   - The 15-ft. cone along a grid line is a template of its own (DMG p.307): 1 square straight in front of the caster,
+    //     then two rows of 3 (7 squares). Its row of one is the square at the start that is in front of the caster's space;
+    //     from an intersection between two such squares, the one nearer the middle of the space, the north or east one on a
+    //     tie (delegated RAW reading 2026-12-23: the template shows only a one-square caster).
+    //   - The lengths with no template (10, 20, 40 and 50 ft.) follow the rule of the 30-ft. and 60-ft. ones: 4, 14, 48 and
+    //     74 squares (delegated RAW reading 2026-12-23).
     //   - Its start is any corner of the caster's square, or for a creature bigger than one square any intersection on
     //     the edge of its space (delegated, by analogy with MM p.69 breath weapons); a cone never covers its source's own
     //     space (it shoots away from the caster).
@@ -271,19 +277,45 @@ public static class AoESystem
         return dirIndex == 1 || dirIndex == 3 || dirIndex == 5 || dirIndex == 7;
     }
 
+    /// <summary>The length in squares of the cone whose grid-line shape is a template of its own (15 ft., DMG p.307).</summary>
+    public const int ShortConeSquares = 3;
+
+    /// <summary>True for a cone along a grid line of 15 ft.: 1 square, then two rows of 3 (DMG p.307; the CONE notes above).</summary>
+    public static bool IsShortGridLineCone(int dirIndex, int lengthSquares)
+        => lengthSquares == ShortConeSquares && dirIndex >= 0 && !IsDiagonalDirection(dirIndex);
+
+    /// <summary>
+    /// On which side of the grid line through <paramref name="start"/> the single square of a 15-ft. cone along that line
+    /// lies (<see cref="IsShortGridLineCone"/>), for a source whose space is <paramref name="spaceSize"/> squares a side
+    /// with its lower-left square at <paramref name="spaceBase"/>: +1 the north or east side, -1 the south or west one. It is
+    /// the side of the middle of the space, so the square is straight in front of the source; +1 on the middle itself. Every
+    /// other cone ignores it.
+    /// </summary>
+    public static int ConeLeadSide(GridIntersection start, int dirIndex, Vector2Int spaceBase, int spaceSize)
+    {
+        if (dirIndex < 0 || dirIndex >= SquareGridUtils.Directions.Length || IsDiagonalDirection(dirIndex))
+            return 1;
+        bool alongX = SquareGridUtils.Directions[dirIndex].x != 0;
+        int at = alongX ? start.Y : start.X;
+        int low = alongX ? spaceBase.y : spaceBase.x;
+        return 2 * at <= 2 * low + Mathf.Max(1, spaceSize) ? 1 : -1;
+    }
+
     /// <summary>
     /// True when <paramref name="square"/> is in a cone of <paramref name="lengthSquares"/> starting at
     /// <paramref name="start"/> in direction <paramref name="dirIndex"/> (an index into
-    /// <see cref="SquareGridUtils.Directions"/>); see the CONE notes above.
+    /// <see cref="SquareGridUtils.Directions"/>); see the CONE notes above. <paramref name="leadSide"/> places a 15-ft.
+    /// grid-line cone's single square (<see cref="ConeLeadSide"/>).
     /// </summary>
-    public static bool IsSquareInCone(GridIntersection start, int dirIndex, int lengthSquares, Vector2Int square)
+    public static bool IsSquareInCone(GridIntersection start, int dirIndex, int lengthSquares, int leadSide, Vector2Int square)
     {
         if (dirIndex < 0 || dirIndex >= SquareGridUtils.Directions.Length)
             return false;
-        if (CountToFarCorner(start, square) > Mathf.Max(1, lengthSquares))
-            return false;
 
         Vector2Int d = SquareGridUtils.Directions[dirIndex];
+        bool shortCone = IsShortGridLineCone(dirIndex, lengthSquares);
+        if (!shortCone && CountToFarCorner(start, square) > Mathf.Max(1, lengthSquares))
+            return false;
         if (d.x != 0 && d.y != 0)
         {
             // Diagonal: the quadrant of the burst on that side of the start.
@@ -292,34 +324,42 @@ public static class AoESystem
             return inX && inY;
         }
 
-        // Along a grid line: the forward index f and the lateral index l (both from 0) about the grid line through the start.
-        int f, l;
+        // Along a grid line: the forward index f (from 0) and the signed lateral index a (0 the row on the north or east
+        // side of the grid line through the start, -1 the row on its other side).
+        int f, a;
         if (d.x != 0)
         {
             f = d.x > 0 ? square.x - start.X : start.X - 1 - square.x;
-            l = square.y >= start.Y ? square.y - start.Y : start.Y - 1 - square.y;
+            a = square.y - start.Y;
         }
         else
         {
             f = d.y > 0 ? square.y - start.Y : start.Y - 1 - square.y;
-            l = square.x >= start.X ? square.x - start.X : start.X - 1 - square.x;
+            a = square.x - start.X;
         }
         if (f < 0)
             return false;
-        if (l < f)
-            return true; // the square's centre is strictly inside the wedge
-        // On the wedge's edge (l == f, cut exactly in half): in at the odd diagonal steps f + 1 = 1, 3, 5... (delegated RAW reading 2026-10-14).
-        return l == f && f % 2 == 0;
+        if (shortCone)
+            return f < ShortConeSquares && Mathf.Abs(a - (leadSide >= 0 ? 0 : -1)) <= (f == 0 ? 0 : 1);
+        // The square's centre is inside the wedge or on its edge (the squares the edge cuts in half, DMG p.306-307).
+        int l = a >= 0 ? a : -1 - a;
+        return l <= f;
     }
 
     /// <summary>
     /// The squares of a cone of <paramref name="lengthSquares"/> (e.g. 3 for 15 ft.) starting at the intersection
     /// <paramref name="start"/> in direction <paramref name="dirIndex"/> (one of the 8 in
-    /// <see cref="SquareGridUtils.Directions"/>), counted as in <see cref="IsSquareInCone"/>. Squares off the grid are left
-    /// out (a null grid keeps them all). Whether the start is legal for the caster (a corner of its square, the cone clear
-    /// of its space) is <see cref="IsClearOfSpace"/> and <see cref="GetSpaceEdgeIntersections"/>.
+    /// <see cref="SquareGridUtils.Directions"/>), counted as in <see cref="IsSquareInCone"/>, for a source whose space is
+    /// <paramref name="sourceSize"/> squares a side from <paramref name="sourceBase"/> (<see cref="ConeLeadSide"/>). Squares
+    /// off the grid are left out (a null grid keeps them all). Whether the start is legal for the caster (a corner of its
+    /// square, the cone clear of its space) is <see cref="IsClearOfSpace"/> and <see cref="GetSpaceEdgeIntersections"/>.
     /// </summary>
-    public static HashSet<Vector2Int> GetConeCells(GridIntersection start, int dirIndex, int lengthSquares, SquareGrid grid)
+    public static HashSet<Vector2Int> GetConeCells(GridIntersection start, int dirIndex, int lengthSquares, Vector2Int sourceBase,
+        int sourceSize, SquareGrid grid)
+        => GetConeCells(start, dirIndex, lengthSquares, ConeLeadSide(start, dirIndex, sourceBase, sourceSize), grid);
+
+    /// <summary><see cref="GetConeCells(GridIntersection, int, int, Vector2Int, int, SquareGrid)"/> with its lead side given (<see cref="ConeLeadSide"/>).</summary>
+    public static HashSet<Vector2Int> GetConeCells(GridIntersection start, int dirIndex, int lengthSquares, int leadSide, SquareGrid grid)
     {
         var cells = new HashSet<Vector2Int>();
         int r = Mathf.Max(1, lengthSquares);
@@ -328,7 +368,7 @@ public static class AoESystem
             for (int y = start.Y - r; y <= start.Y + r - 1; y++)
             {
                 var pos = new Vector2Int(x, y);
-                if (IsSquareInCone(start, dirIndex, r, pos) && (grid == null || grid.GetCell(pos) != null))
+                if (IsSquareInCone(start, dirIndex, r, leadSide, pos) && (grid == null || grid.GetCell(pos) != null))
                     cells.Add(pos);
             }
         }
@@ -365,21 +405,30 @@ public static class AoESystem
     // ========== LINE ==========
     //
     // PHB p.175-176: a line shoots away from the caster in the direction the caster designates; it starts from any corner
-    // of the caster's square and extends to the limit of its range; it affects the creatures in every square it passes
-    // through. Here the line runs from its starting intersection through the point the caster aims at (the centre of the
-    // square the caster picks) and keeps the squares whose interior it crosses and whose far corner is within its length,
-    // counted from the start as for any area (batch 11 step 24, decision D5). A line passing exactly through an
-    // intersection crosses neither square at that corner there.
+    // of the caster's square and extends to the limit of its range. The Line Attacks diagram (PHB p.176) aims it at any
+    // grid intersection within range and affects every square it passes through or touches: at an intersection it passes
+    // after its start, the two squares that meet it only there are in it too, and a line along a grid line takes the
+    // squares on both sides. The squares that touch only its starting corner are not. The text beside the diagram says only
+    // "passes through"; the diagram is the more specific of the two (delegated RAW reading 2026-12-23). A square is kept
+    // when its far corner is within the length, counted from the start as for any area (batch 11 step 24, decision D5).
+    // A wall drawn as a line is not a line attack: it keeps the squares it passes through (GetWallLineCells).
     // ========================================================================
 
     /// <summary>
-    /// The squares of a line of <paramref name="lengthSquares"/> (e.g. 12 for 60 ft.) starting at the intersection
+    /// The squares of a line attack of <paramref name="lengthSquares"/> (e.g. 12 for 60 ft.) starting at the intersection
     /// <paramref name="start"/> and aimed through the grid point <paramref name="towardGrid"/> (grid units: a square's
-    /// centre is its coordinates). The point gives only the direction: the line always runs its full length, so a breath
-    /// aimed at a creature 100 ft. away still covers its first 60 ft. Squares off the grid are left out (a null grid keeps
-    /// them all).
+    /// centre is its coordinates; a legal aim is an intersection's <see cref="GridIntersection.GridPoint"/>). The point gives
+    /// only the direction: the line always runs its full length. The squares it passes through or touches (the LINE notes
+    /// above). Squares off the grid are left out (a null grid keeps them all).
     /// </summary>
     public static HashSet<Vector2Int> GetLineCells(GridIntersection start, Vector2 towardGrid, int lengthSquares, SquareGrid grid)
+        => LineCells(start, towardGrid, lengthSquares, grid, touched: true);
+
+    /// <summary>The squares a wall drawn from <paramref name="start"/> through <paramref name="towardGrid"/> passes through (Wind Wall, Wall of Force): <see cref="GetLineCells"/> without the squares it only touches.</summary>
+    public static HashSet<Vector2Int> GetWallLineCells(GridIntersection start, Vector2 towardGrid, int lengthSquares, SquareGrid grid)
+        => LineCells(start, towardGrid, lengthSquares, grid, touched: false);
+
+    private static HashSet<Vector2Int> LineCells(GridIntersection start, Vector2 towardGrid, int lengthSquares, SquareGrid grid, bool touched)
     {
         var result = new HashSet<Vector2Int>();
         int length = Mathf.Max(1, lengthSquares);
@@ -391,12 +440,53 @@ public static class AoESystem
 
         // Farther than any square the count can admit (a diagonal of length L reaches at most L squares away).
         Vector2 end = s + dir * (length + 2f);
-        foreach (Vector2Int cell in TraceLineThroughGrid(s, end, new Vector2Int(int.MinValue, int.MinValue), grid))
+        List<LineSegment> segments = TraceLineSegments(s, end);
+        if (touched)
+            AddTouchedSquares(segments, s, end);
+        foreach (LineSegment seg in segments)
         {
-            if (CountToFarCorner(start, cell) <= length)
-                result.Add(cell);
+            if (CountToFarCorner(start, seg.cell) <= length && (grid == null || grid.GetCell(seg.cell) != null))
+                result.Add(seg.cell);
         }
         return result;
+    }
+
+    /// <summary>
+    /// Adds to <paramref name="segments"/>, the trace of the line from the intersection point <paramref name="start"/> to
+    /// <paramref name="end"/> (<see cref="TraceLineSegments"/>), the squares the line only touches (PHB p.176, the diagram):
+    /// for a line along a grid line the squares on its other side, over the same stretch; otherwise the two squares that
+    /// meet it only at each intersection it passes after its start, with that point as their stretch. Shared by the flat
+    /// line (<see cref="GetLineCells"/>) and the 3D one (AreaVolume).
+    /// </summary>
+    public static void AddTouchedSquares(List<LineSegment> segments, Vector2 start, Vector2 end)
+    {
+        int count = segments.Count;
+        Vector2 d = end - start;
+        bool alongX = Mathf.Abs(d.y) < 1e-4f, alongY = Mathf.Abs(d.x) < 1e-4f;
+        if (alongX || alongY)
+        {
+            // The start is an intersection, so the whole line runs on a grid line.
+            GridIntersection o = GridIntersection.NearestToGridPoint(start);
+            for (int i = 0; i < count; i++)
+            {
+                LineSegment seg = segments[i];
+                seg.cell = alongX
+                    ? new Vector2Int(seg.cell.x, seg.cell.y >= o.Y ? o.Y - 1 : o.Y)
+                    : new Vector2Int(seg.cell.x >= o.X ? o.X - 1 : o.X, seg.cell.y);
+                segments.Add(seg);
+            }
+            return;
+        }
+        for (int i = 1; i < count; i++)
+        {
+            // A line that is not along a grid line passes an intersection where both coordinates of its square change.
+            Vector2Int from = segments[i - 1].cell, to = segments[i].cell;
+            if (from.x == to.x || from.y == to.y)
+                continue;
+            float t = segments[i].t0;
+            segments.Add(new LineSegment { cell = new Vector2Int(from.x, to.y), t0 = t, t1 = t });
+            segments.Add(new LineSegment { cell = new Vector2Int(to.x, from.y), t0 = t, t1 = t });
+        }
     }
 
     /// <summary>
@@ -435,7 +525,8 @@ public static class AoESystem
     /// Trace a line segment from start to end through the grid: each stretch inside one square, in order, with the
     /// parameters where it enters and leaves (a boundary-crossing walk: the t-values where the line crosses x = n+0.5 or
     /// y = m+0.5, each stretch's square found at its midpoint). Off-grid squares are included; a stretch shorter than
-    /// 1e-5 (a corner crossing) is merged. Shared by the flat line (TraceLineThroughGrid) and the 3D line (AreaVolume).
+    /// 1e-5 (a corner crossing) is merged. Shared by the flat lines (<see cref="GetLineCells"/>, the walls) and the 3D line
+    /// (AreaVolume); the squares a line attack only touches are <see cref="AddTouchedSquares"/>.
     /// </summary>
     public static List<LineSegment> TraceLineSegments(Vector2 start, Vector2 end)
     {
@@ -825,14 +916,48 @@ public static class AoESystem
         if (v.sqrMagnitude < 1e-6f)
             return false;
         dirIndex = GetClosestDirectionIndex(v);
-        cells = GetConeCells(start, dirIndex, lengthSquares, grid);
+        cells = GetConeCells(start, dirIndex, lengthSquares, casterBase, casterSize, grid);
         return cells.Count > 0 && IsClearOfSpace(cells, casterBase, casterSize);
     }
 
+    private static readonly int[] LineTargetSteps = { 0, -1, 1 };
+
     /// <summary>
-    /// The line the caster aims through <paramref name="gridPoint"/> (grid units; the centre of the square picked): it
-    /// starts at the intersection on the edge of the caster's space nearest the point. False when the point is inside the
-    /// caster's space or the line would cross it.
+    /// The intersection a line aimed at <paramref name="gridPoint"/> (grid units; the cursor) runs to: the nearest one, as a
+    /// burst's point of origin is (<see cref="GridIntersection.NearestToGridPoint"/>), but never one on the caster's own
+    /// space, which the line starts from; the north-east one first on a tie (a square's centre gives its north-east corner).
+    /// PHB p.176: a line runs from the caster's square to any grid intersection within range.
+    /// </summary>
+    public static GridIntersection LineTargetIntersection(Vector2Int casterBase, int casterSize, Vector2 gridPoint)
+    {
+        int s = Mathf.Max(1, casterSize);
+        GridIntersection nearest = GridIntersection.NearestToGridPoint(gridPoint);
+        GridIntersection best = nearest;
+        float bestD = float.MaxValue;
+        // The nearest one first, then its neighbours (the nearest is the north-east one of equals).
+        foreach (int dy in LineTargetSteps)
+        {
+            foreach (int dx in LineTargetSteps)
+            {
+                var p = new GridIntersection(nearest.X + dx, nearest.Y + dy);
+                if (p.X >= casterBase.x && p.X <= casterBase.x + s && p.Y >= casterBase.y && p.Y <= casterBase.y + s)
+                    continue;
+                float d = (p.GridPoint - gridPoint).sqrMagnitude;
+                if (d < bestD - 1e-6f)
+                {
+                    bestD = d;
+                    best = p;
+                }
+            }
+        }
+        return best;
+    }
+
+    /// <summary>
+    /// The line attack the caster aims at <paramref name="gridPoint"/> (grid units; the cursor): it starts at the
+    /// intersection on the edge of the caster's space nearest its target intersection (<see cref="LineTargetIntersection"/>)
+    /// and runs through it to its full length (PHB p.176). False when the point is inside the caster's space, the target
+    /// intersection is farther than the line's length, or the line would cross or touch the caster's space.
     /// </summary>
     public static bool TryAimLine(Vector2Int casterBase, int casterSize, Vector2 gridPoint, int lengthSquares, SquareGrid grid,
         out GridIntersection start, out HashSet<Vector2Int> cells)
@@ -841,18 +966,60 @@ public static class AoESystem
         cells = null;
         if (IsPointInSpace(casterBase, casterSize, gridPoint))
             return false;
-        start = NearestEdgeIntersection(casterBase, casterSize, gridPoint);
-        cells = GetLineCells(start, gridPoint, lengthSquares, grid);
+        GridIntersection toward = LineTargetIntersection(casterBase, casterSize, gridPoint);
+        start = NearestEdgeIntersection(casterBase, casterSize, toward.GridPoint);
+        if (toward == start || CountBetween(start, toward) > Mathf.Max(1, lengthSquares))
+            return false;
+        cells = GetLineCells(start, toward.GridPoint, lengthSquares, grid);
         return cells.Count > 0 && IsClearOfSpace(cells, casterBase, casterSize);
+    }
+
+    /// <summary>
+    /// The wall the caster draws through <paramref name="gridPoint"/> (grid units; the centre of the square picked) from the
+    /// intersection on the edge of its space nearest it: Wind Wall and Wall of Force, which take the squares the line passes
+    /// through (<see cref="GetWallLineCells"/>). False as for <see cref="TryAimLine"/>.
+    /// </summary>
+    public static bool TryAimWallLine(Vector2Int casterBase, int casterSize, Vector2 gridPoint, int lengthSquares, SquareGrid grid,
+        out GridIntersection start, out HashSet<Vector2Int> cells)
+    {
+        start = default;
+        cells = null;
+        if (IsPointInSpace(casterBase, casterSize, gridPoint))
+            return false;
+        start = NearestEdgeIntersection(casterBase, casterSize, gridPoint);
+        cells = GetWallLineCells(start, gridPoint, lengthSquares, grid);
+        return cells.Count > 0 && IsClearOfSpace(cells, casterBase, casterSize);
+    }
+
+    /// <summary>
+    /// True when <paramref name="spell"/> is a line attack (Lightning Bolt, Gust of Wind: aimed at an intersection, PHB
+    /// p.176), false for any other shape and for a wall, which the game draws as a line of squares.
+    /// </summary>
+    public static bool IsLineAttack(SpellData spell)
+        => spell != null && spell.AoEShapeType == AoEShape.Line && spell.SpellId != DND35e.Identifiers.SpellNames.WIND_WALL
+           && AreaVolume.ForWallSpell(spell.SpellId, 0) == null;
+
+    /// <summary>
+    /// True when a straight line from <paramref name="start"/>, an intersection on the edge of the space, through
+    /// <paramref name="toward"/> goes into the space or along its edge, so it would cover or touch one of its squares.
+    /// </summary>
+    public static bool RunsIntoSpace(GridIntersection start, GridIntersection toward, Vector2Int spaceBase, int spaceSize)
+    {
+        int s = Mathf.Max(1, spaceSize);
+        int dx = toward.X - start.X, dy = toward.Y - start.Y;
+        bool x = start.X >= spaceBase.x + s ? dx <= 0 : start.X > spaceBase.x || dx >= 0;
+        bool y = start.Y >= spaceBase.y + s ? dy <= 0 : start.Y > spaceBase.y || dy >= 0;
+        return x && y;
     }
 
     /// <summary>
     /// The aims a caster has at a creature for an area of <paramref name="shape"/> and <paramref name="sizeSquares"/>
     /// (radius, side or length), the same choices the PC cursor offers (batch 11 step 24, decision D5):
     /// a burst or cube placed at any intersection of the target's space (the four corners of a Small or Medium creature's
-    /// square) within <paramref name="rangeSquares"/> of the caster (negative: no limit); a cone or line from each
-    /// intersection on the edge of the caster's space, in the direction of the target's centre, kept when it covers one of
-    /// the target's squares and is clear of the caster's space. A placed shape's origin must be in the caster's line of
+    /// square) within <paramref name="rangeSquares"/> of the caster (negative: no limit); a cone from each intersection on
+    /// the edge of the caster's space, in the direction of the target's centre, and a line from each of them through each
+    /// intersection of the target's space within the line's length (PHB p.176), kept when it covers one of the target's
+    /// squares and is clear of the caster's space. A placed shape's origin must be in the caster's line of
     /// effect (<see cref="HasLineOfEffectToOrigin"/>), and every aim keeps only the squares its origin has line of effect to
     /// (<see cref="FilterCellsByLineOfEffect(HashSet{Vector2Int}, GridIntersection)"/>, the cast's filter), so the AI scores
     /// and a breath resolves what the area would reach. Order: the target's intersections row by row, or the caster's edge
@@ -887,16 +1054,36 @@ public static class AoESystem
         if (shape != AoEShape.Cone && shape != AoEShape.Line)
             return aims;
 
+        if (shape == AoEShape.Line)
+        {
+            foreach (GridIntersection start in GetSpaceEdgeIntersections(casterBase, casterSize))
+            {
+                for (int y = targetBase.y; y <= targetBase.y + ts; y++)
+                {
+                    for (int x = targetBase.x; x <= targetBase.x + ts; x++)
+                    {
+                        var toward = new GridIntersection(x, y);
+                        if (CountBetween(start, toward) > Mathf.Max(1, sizeSquares) || RunsIntoSpace(start, toward, casterBase, casterSize))
+                            continue;
+                        HashSet<Vector2Int> cells = GetLineCells(start, toward.GridPoint, sizeSquares, grid);
+                        RemoveCellsWithoutLineOfEffect(cells, start);
+                        if (cells.Count == 0 || IsClearOfSpace(cells, targetBase, ts))
+                            continue;
+                        aims.Add(new AreaAim(start, -1, cells) { Toward = toward });
+                    }
+                }
+            }
+            return aims;
+        }
+
         Vector2 targetCentre = SpaceCentre(targetBase, ts);
         foreach (GridIntersection start in GetSpaceEdgeIntersections(casterBase, casterSize))
         {
             Vector2 v = targetCentre - start.GridPoint;
             if (v.sqrMagnitude < 1e-6f)
                 continue;
-            int dir = shape == AoEShape.Cone ? GetClosestDirectionIndex(v) : -1;
-            HashSet<Vector2Int> cells = shape == AoEShape.Cone
-                ? GetConeCells(start, dir, sizeSquares, grid)
-                : GetLineCells(start, targetCentre, sizeSquares, grid);
+            int dir = GetClosestDirectionIndex(v);
+            HashSet<Vector2Int> cells = GetConeCells(start, dir, sizeSquares, casterBase, casterSize, grid);
             if (cells.Count == 0 || !IsClearOfSpace(cells, casterBase, casterSize))
                 continue;
             RemoveCellsWithoutLineOfEffect(cells, start);
@@ -927,12 +1114,12 @@ public static class AoESystem
         int sourceFeet = source.ElevationFeet;
         int targetSize = target.GetCurrentSpaceSquares();
         List<AreaAim> flat = GetCandidateAimsAt(shape, lengthSquares, sourceBase, sourceSize, target.GridPosition, targetSize, -1, grid);
-        Vector2 targetCentre = SpaceCentre(target.GridPosition, Mathf.Max(1, targetSize));
         foreach (AreaAim aim in flat)
         {
+            int lead = ConeLeadSide(aim.Origin, aim.DirIndex, sourceBase, sourceSize);
             AreaVolume level = shape == AoEShape.Cone
-                ? AreaVolume.Cone(aim.Origin, sourceFeet, aim.DirIndex, lengthSquares, 0)
-                : AreaVolume.Line(aim.Origin, sourceFeet, targetCentre, sourceFeet, lengthSquares);
+                ? AreaVolume.Cone(aim.Origin, sourceFeet, aim.DirIndex, lengthSquares, 0, lead)
+                : AreaVolume.Line(aim.Origin, sourceFeet, aim.Toward.Value.GridPoint, sourceFeet, lengthSquares);
             aim.Volume = level;
             if (level.MeetsSpace(target, aim.Cells))
                 result.Add(aim);
@@ -942,14 +1129,15 @@ public static class AoESystem
         int topLayer = sourceFeet / VerticalGeometry.FeetPerSquare + lengthSquares + 1;
         foreach (AreaAim aim in flat)
         {
+            int lead = ConeLeadSide(aim.Origin, aim.DirIndex, sourceBase, sourceSize);
             AreaVolume raised = shape == AoEShape.Cone
-                ? AreaVolume.Cone(aim.Origin, sourceFeet, aim.DirIndex, lengthSquares, AreaVolume.ConeTiltToward(target.ElevationFeet, sourceFeet))
-                : AreaVolume.Line(aim.Origin, sourceFeet, targetCentre, AreaVolume.LineAimFeetAt(target, sourceFeet), lengthSquares);
+                ? AreaVolume.Cone(aim.Origin, sourceFeet, aim.DirIndex, lengthSquares, AreaVolume.ConeTiltToward(target.ElevationFeet, sourceFeet), lead)
+                : AreaVolume.Line(aim.Origin, sourceFeet, aim.Toward.Value.GridPoint, AreaVolume.LineAimFeetAt(target, sourceFeet), lengthSquares);
             HashSet<Vector2Int> cells = raised.Footprint(grid, topLayer);
             if (cells.Count == 0 || !IsClearOfSpace(cells, sourceBase, sourceSize))
                 continue;
             RemoveCellsWithoutLineOfEffect(cells, aim.Origin);
-            var tilted = new AreaAim(aim.Origin, aim.DirIndex, cells, raised);
+            var tilted = new AreaAim(aim.Origin, aim.DirIndex, cells, raised) { Toward = aim.Toward };
             if (raised.MeetsSpace(target, cells))
                 result.Add(tilted);
         }
