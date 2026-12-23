@@ -1156,7 +1156,7 @@ namespace Tests.Scenarios
         /// <summary>
         /// An AI-run fighter 11 (Str 20: +16/+11/+6 with a longsword; Improved Trip: no AoO, +4 on the check and an attack
         /// after a trip that lands, PHB p.96; the Humanoid Role, which proposes a trip, then a disarm of an armed target) beside
-        /// a sturdy, scripted orc holding a greataxe, given natural armor +17 (AC 30, touch AC 10) and no attacks of
+        /// a sturdy, scripted orc holding a greataxe, given natural armor +15 (AC 30, touch AC 12) and no attacks of
         /// opportunity; the fighter's own AC is raised by natural armor +10 so the orc's threat is small. A swing hits on a
         /// 14 or better, a prone orc on a 10, while the trip is nearly sure, so the scorer trips with the first step
         /// (batch 14 step 9, C9). With the trip forced to land, the remaining steps are attacks on the prone orc: no trip is
@@ -1186,7 +1186,7 @@ namespace Tests.Scenarios
                 {
                     Sturdy(c);
                     c.Stats.CanMakeAttacksOfOpportunity = false;
-                    c.Stats.NaturalArmorBonus += 17;
+                    c.Stats.NaturalArmorBonus += 15;
                 })
                 .Initiative("fighter", "orc")
                 .Turn("orc", 0, Step.Pass());
@@ -2257,7 +2257,7 @@ namespace Tests.Scenarios
 
         /// <summary>
         /// AI-091 (after the batch 14 final regression; MM p.175, p.307, DMG p.291, PHB p.142): the batch 14 final soak's seed
-        /// 48 in one round. An AI werewolf (hybrid form, DR 10/silver, Berserk Role; +2 natural armor, AC 22) at 1 hit point
+        /// 48 in one round. An AI werewolf (hybrid form, DR 10/silver, Berserk Role; +6 natural armor, AC 22) at 1 hit point
         /// stands beside an idle fighter 3 (Str 16, +6 natural armor so that the werewolf's own attack is worth
         /// little) with a rapier, 1d6+3 a hit (PHB p.113: one-handed, so Strength once), hitting AC 22 on a 16 or better, who
         /// acts first. The melee turn values total defense from the fighter's next-round hits after the werewolf's own damage
@@ -2280,7 +2280,7 @@ namespace Tests.Scenarios
                 .MaxRounds(1)
                 .Npc("wolf", "werewolf", 10, 10, Control.Ai)
                 .Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter("Hero", 3)), 11, 10, Control.Idle)
-                .Tweak("wolf", c => { c.Stats.NaturalArmorBonus += 2; SetHp(c, c.Stats.TotalMaxHP, 1); })
+                .Tweak("wolf", c => { c.Stats.NaturalArmorBonus += 6; SetHp(c, c.Stats.TotalMaxHP, 1); })
                 .Tweak("hero", c =>
                 {
                     Sturdy(c);

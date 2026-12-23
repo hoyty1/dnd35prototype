@@ -64,6 +64,7 @@ public static partial class NPCDatabase
             CharacterClass = "Warrior",
             CreatureType = "Magical Beast",
             CharacterAlignment = Alignment.NeutralEvil,
+            WillSaveOverride = SaveProgression.Good, // keeps the dire rat's good Will save: the template recalculates no saves (MM p.107-108)
             HitDice = 1,
             SizeCategory = SizeCategory.Small,
             IsTallCreature = false,
@@ -81,7 +82,7 @@ public static partial class NPCDatabase
             GainsSmiteGood = true,
             NaturalAttacks = new List<NaturalAttackDefinition>
             {
-                new NaturalAttackDefinition { Name = "Bite", DamageDice = 4, DamageCount = 1, Count = 1, BonusDamageSource = DamageBonusSource.None, Range = 1, IsPrimary = true, HasDiseaseOnHit = true, DiseaseOnHitType = DiseaseType.FilthFever }
+                new NaturalAttackDefinition { Name = "Bite", DamageDice = 4, DamageCount = 1, Count = 1, BonusDamageSource = DamageBonusSource.StrengthOneAndHalf, Range = 1, IsPrimary = true, HasDiseaseOnHit = true, DiseaseOnHitType = DiseaseType.FilthFever }
             },
             CreatureTags = new List<string> { "Magical Beast", "Extraplanar", "Evil", "Darkvision60", "MM35" },
             Feats = new List<string> { "Alertness", "Weapon Finesse" },
@@ -116,7 +117,8 @@ public static partial class NPCDatabase
             BAB = 3,
             NaturalAttacks = new List<NaturalAttackDefinition>
             {
-                new NaturalAttackDefinition { Name = "Tail Slap", DamageDice = 4, DamageCount = 1, Count = 1, BonusDamageSource = DamageBonusSource.StrengthHalf, Range = 1, IsPrimary = false, BonusElementalDamageDice = 6, BonusElementalDamageCount = 1, BonusElementalDamageType = DamageType.Fire }
+                // MM p.219: tail slap 1d6 (Improved Natural Attack counted) plus 1d6 fire; only the constrict is 1d4
+                new NaturalAttackDefinition { Name = "Tail Slap", DamageDice = 6, DamageCount = 1, Count = 1, BonusDamageSource = DamageBonusSource.StrengthHalf, Range = 1, IsPrimary = false, BonusElementalDamageDice = 6, BonusElementalDamageCount = 1, BonusElementalDamageType = DamageType.Fire }
             },
             CreatureTags = new List<string> { "Outsider", "Fire", "Extraplanar", "Darkvision60", "MM35" },
             Feats = new List<string> { "Improved Natural Attack (tail)", "Alertness" }, // MM skill feats added (CHR-067, combat basics step 10b)
@@ -256,7 +258,7 @@ public static partial class NPCDatabase
             },
             CreatureTags = new List<string> { "Outsider", "Lawful", "HiveMind", "Darkvision60", "MM35" },
             Feats = new List<string> { "Skill Focus (Craft)" },
-            SpecialAbilities = new List<string> { "Hive Mind (Ex): all formians within 50 mi. in contact", "Cure Serious Wounds (Sp): 8/day (hive structures only)", "Make Whole (Sp): 3/day", "Immune to poison/petrification", "Resist sonic 10, cold 10, fire 10", "Darkvision 60 ft." },
+            SpecialAbilities = new List<string> { "Hive Mind (Ex): all formians within 50 mi. in contact", "Cure Serious Wounds (Sp): 8 workers together, full-round action, CL 7", "Make Whole (Sp): 3 workers together, full-round action, CL 7", "Immune to poison/petrification", "Resist sonic 10, cold 10, fire 10", "Darkvision 60 ft." },
             AIProfileArchetype = NPCAIProfileArchetype.Animal,
             SpriteColor = new Color(0.65f, 0.55f, 0.35f, 1f),
             PanelColor = new Color(0.25f, 0.2f, 0.1f, 0.85f),
@@ -267,7 +269,7 @@ public static partial class NPCDatabase
 
     /// <summary>
     /// Frost Giant (CR 9) — Large giant.
-    /// MM 3.5e p.122. 14d8+70 HP (133), greataxe 2d8+13 or rock 2d6+9 (120 ft).
+    /// MM 3.5e p.122. 14d8+70 HP (133), greataxe 3d6+13, 2 slams 1d4+9 or rock 2d6+9 (120 ft).
     /// Rock throwing/catching. Cold immunity, fire vulnerability.
     /// </summary>
     private static void RegisterFrostGiant()
@@ -289,7 +291,11 @@ public static partial class NPCDatabase
             BaseSpeed = 8, // 40 ft.
             BaseHitDieHP = 133,
             BAB = 10,
-            NaturalAttacks = new List<NaturalAttackDefinition>(),
+            NaturalAttacks = new List<NaturalAttackDefinition>
+            {
+                // MM p.122: 2 slams +18 (1d4+9) in place of the greataxe, never beside it (a slam needs a free hand, MM p.311)
+                new NaturalAttackDefinition { Name = "Slam", DamageDice = 4, DamageCount = 1, Count = 2, BonusDamageSource = DamageBonusSource.Strength, Range = 2, IsPrimary = true }
+            },
             DamageImmunities = new List<DamageType> { DamageType.Cold },
             CreatureTags = new List<string> { "Giant", "Cold", "RockThrowing", "MM35" },
             Feats = new List<string> { "Cleave", "Great Cleave", "Improved Overrun", "Improved Sunder", "Power Attack" },
@@ -309,7 +315,7 @@ public static partial class NPCDatabase
 
     /// <summary>
     /// Fire Giant (CR 10) — Large giant.
-    /// MM 3.5e p.121. 15d8+75 HP (142), greatsword 2d8+10 or rock 2d6+7 (120 ft).
+    /// MM 3.5e p.121. 15d8+75 HP (142), greatsword 3d6+15, 2 slams 1d4+10 or rock 2d6+10 plus 2d6 fire (120 ft).
     /// Rock throwing/catching. Fire immunity, cold vulnerability.
     /// </summary>
     private static void RegisterFireGiant()
@@ -331,11 +337,15 @@ public static partial class NPCDatabase
             BaseSpeed = 8, // 40 ft base; half-plate slows it to 30 ft (MM p.121, PHB p.123, ITM-010)
             BaseHitDieHP = 142,
             BAB = 11,
-            NaturalAttacks = new List<NaturalAttackDefinition>(),
+            NaturalAttacks = new List<NaturalAttackDefinition>
+            {
+                // MM p.121: 2 slams +20 (1d4+10) in place of the greatsword, never beside it (a slam needs a free hand, MM p.311)
+                new NaturalAttackDefinition { Name = "Slam", DamageDice = 4, DamageCount = 1, Count = 2, BonusDamageSource = DamageBonusSource.Strength, Range = 2, IsPrimary = true }
+            },
             DamageImmunities = new List<DamageType> { DamageType.Fire },
             CreatureTags = new List<string> { "Giant", "Fire", "RockThrowing", "MM35" },
             Feats = new List<string> { "Cleave", "Great Cleave", "Improved Overrun", "Improved Sunder", "Iron Will", "Power Attack" },
-            SpecialAbilities = new List<string> { "Rock Throwing (Ex): 120 ft., 2d6+10", "Rock Catching (Ex): Ref DC 25", "Immunity to fire", "Vulnerability to cold (+50% damage)", "Low-light vision" },
+            SpecialAbilities = new List<string> { "Rock Throwing (Ex): 120 ft., 2d6+10 plus 2d6 fire", "Rock Catching (Ex): Ref DC 25", "Immunity to fire", "Vulnerability to cold (+50% damage)", "Low-light vision" },
             EquipmentIds = new List<EquipmentSlotPair>
             {
                 new EquipmentSlotPair("greatsword", EquipSlot.MainHand),

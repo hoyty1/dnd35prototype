@@ -92,17 +92,13 @@ public static partial class NPCDatabase
                 "Air Mastery: +1 attack/damage vs airborne, -4 vs grounded",
                 "Whirlwind (Su): 10-70 ft high, 2d6+4 damage, Ref DC 18",
                 "Telepathy 100 ft",
-                "Plane Shift (Sp): At will, self + passengers",
-                "Invisibility (Sp): At will, self only",
-                "Create Food and Water (Sp): 1/day",
-                "Major Creation (Sp): 1/day, vegetable matter permanent",
-                "Persistent Image (Sp): 1/day, DC 17",
-                "Wind Walk (Sp): 1/day",
-                "Gaseous Form (Sp): 1/day, up to 1 hour",
+                MonsterSpellLikeData.Text("djinni"), // a noble has the djinni's list (MM p.114-115)
                 "Immunity: Acid",
                 "Darkvision 60 ft",
                 "Fort +7, Ref +8, Will +7"
             },
+            // The MM's spell-like abilities as data (MonsterSpellLikeData), printed by the line above.
+            SpellLikeAbilities = MonsterSpellLikeData.For("djinni"),
             DamageImmunities = new List<DamageType> { DamageType.Acid },
             AIProfileArchetype = NPCAIProfileArchetype.Brute,
             SpriteColor = new Color(0.6f, 0.8f, 1.0f, 1f), // Airy blue
@@ -213,7 +209,7 @@ public static partial class NPCDatabase
 
     /// <summary>
     /// Giant Centipede, Medium (CR 1/2) — MM 3.5e p.286. Vermin with poison bite.
-    /// 1d8 HP (4), bite 1d6-1 + poison (Fort DC 13, 1d3 Dex).
+    /// 1d8 HP (4), bite 1d6-1 + poison (Fort DC 10, 1d3 Dex).
     /// </summary>
     private static void RegisterGiantCentipede()
     {
@@ -246,7 +242,7 @@ public static partial class NPCDatabase
             IsMindless = true,
             CreatureTags = new List<string> { "Vermin", "MM35" },
             Feats = new List<string> { "Weapon Finesse" },
-            SpecialAbilities = new List<string> { "Darkvision 60 ft.", "Poison (DC 13 Fort, 1d3 Dex/1d3 Dex)", "Climb 40 ft." },
+            SpecialAbilities = new List<string> { "Darkvision 60 ft.", "Poison (DC 10 Fort, 1d3 Dex/1d3 Dex)", "Climb 40 ft." },
             AIProfileArchetype = NPCAIProfileArchetype.Animal,
             SpriteColor = new Color(0.52f, 0.35f, 0.22f, 1f),
             PanelColor = new Color(0.2f, 0.12f, 0.06f, 0.85f),
@@ -413,7 +409,7 @@ public static partial class NPCDatabase
             Feats = new List<string> { "Alertness", "Wingover" },
             SpecialAbilities = new List<string>
             {
-                "Superior low-light vision (4x normal)",
+                "Superior low-light vision (5x human)",
                 "Fly 70 ft. (average)",
                 "Darkvision 60 ft.",
                 "Languages: Common, Sylvan (understands but cannot speak)",
@@ -706,7 +702,8 @@ public static partial class NPCDatabase
             },
             Immunities = new CreatureImmunities { immuneToMindAffecting = true },
             CreatureTags = new List<string> { "Vermin", "Darkvision60", "MM35" },
-            Feats = new List<string>(),
+            Feats = new List<string> { "Track" },
+            BonusFeats = new List<string> { "Track" }, // MM p.284: Track is a racial bonus feat (B)
             SpecialAbilities = new List<string> { "Improved Grab", "Acid Sting: 1d4+1 acid (workers have reduced sting)", "Vermin traits (mindless)", "Scent", "Darkvision 60 ft.", "Climb 20 ft." },
             AIProfileArchetype = NPCAIProfileArchetype.Animal,
             SpriteColor = new Color(0.35f, 0.25f, 0.15f, 1f),
@@ -812,15 +809,14 @@ public static partial class NPCDatabase
             },
             
             // ── Engulf (Ex) — MM p.126 ──
-            // Successful grapple check required. Medium or smaller.
-            // Engulfs within amorphous body, enables Blood Drain.
-            // Can cut out with 5 damage to mouther (light/1-handed piercing/slashing).
+            // Successful grapple check required. Medium or smaller; holds 1 Medium or 2 Small creatures.
+            // Engulfs within amorphous body, enables Blood Drain (1d4 Con a round), its only per-round effect.
+            // No escape check: a swallowed creature cuts its way out by dealing 5 damage to the mouther (not modelled, CMB-024).
             Engulf = new EngulfDefinition
             {
-                ReflexSaveDC = 13,
-                DamagePerRound = 6,         // 6 automatic bite hits per round
-                DamageType = DamageType.Piercing,
-                EscapeDC = 17               // 10 + 3 BAB + 4 size bonus
+                ReflexSaveDC = 13,          // Not in the MM: the save of the game's one engulf rule (CRE-078)
+                DamagePerRound = 0,         // None in the MM; see BloodDrain
+                EscapeDC = 0                // None in the MM
             },
             
             NaturalAttacks = new List<NaturalAttackDefinition>
@@ -835,7 +831,7 @@ public static partial class NPCDatabase
                 "Ground Manipulation (Su): adjacent squares, quicksand-like; move action or mired (pinned)", 
                 "Improved Grab (Ex): on bite hit vs Medium or smaller, free action grapple",
                 "Blood Drain (Ex): 1d4 CON damage/round (swallowed opponents only)", 
-                "Engulf (Ex): grapple check, Medium or smaller; 6 auto bite hits/round; cut out with 5 dmg",
+                "Engulf (Ex): grapple check, Medium or smaller; cut out with 5 dmg",
                 "DR 5/bludgeoning", 
                 "Amorphous (Ex): immune to critical hits, cannot be flanked", 
                 "Darkvision 60 ft." 
@@ -999,11 +995,9 @@ public static partial class NPCDatabase
             HitDice = 9,
             SizeCategory = SizeCategory.Large,
             IsTallCreature = true,
-            STR = 19, DEX = 15, CON = 19, WIS = 10, INT = 10, CHA = 10,
-            NaturalArmorBonus = 8,
-            DamageReductionAmount = 10,
-            DamageReductionBypass = DamageBypassTag.Lawful,
-            SpellResistance = 22,
+            STR = 23, DEX = 13, CON = 19, WIS = 10, INT = 10, CHA = 12, // MM p.230
+            NaturalArmorBonus = 13,
+            Immunities = new CreatureImmunities { immuneToSonic = true }, // MM p.230
             DamageResistances = new List<DamageResistanceEntry>
             {
                 new DamageResistanceEntry { Type = DamageType.Acid, Amount = 5 },
@@ -1011,6 +1005,7 @@ public static partial class NPCDatabase
                 new DamageResistanceEntry { Type = DamageType.Electricity, Amount = 5 },
                 new DamageResistanceEntry { Type = DamageType.Fire, Amount = 5 }
             },
+            RegenerationAmount = 5, // Fast healing 5 (MM p.230), stored as the mephits' is (CRE-017)
             BaseSpeed = 6,
             BaseHitDieHP = 76,
             BAB = 9,
@@ -1020,9 +1015,11 @@ public static partial class NPCDatabase
                 new NaturalAttackDefinition { Name = "Claw", DamageDice = 6, DamageCount = 1, Count = 2, BonusDamageSource = DamageBonusSource.Strength, Range = 2, IsPrimary = true },
                 new NaturalAttackDefinition { Name = "Bite", DamageDice = 8, DamageCount = 2, Count = 1, BonusDamageSource = DamageBonusSource.StrengthHalf, Range = 2, IsPrimary = false }
             },
-            CreatureTags = new List<string> { "Outsider", "Chaotic", "Extraplanar", "Shapechanger", "Darkvision60", "MM35" },
-            Feats = new List<string> { "Combat Reflexes", "Multiattack", "Power Attack" },
-            SpecialAbilities = new List<string> { "Change Shape (Su): any humanoid form Small–Large", "Spell-Like: Chaos Hammer (at will, DC 14), Detect Magic (at will), Detect Thoughts (at will, DC 12), Deeper Darkness (3/day), Fear (3/day, DC 14), Fireball (3/day, DC 13), Protection from Law (at will), See Invisibility (constant), Shatter (at will, DC 12), Dispel Law (1/day, DC 15)", "DR 10/lawful", "SR 22", "Fast Healing 5", "Resist acid 5, cold 5, electricity 5, fire 5", "Summon Slaad: 40% chance 1 green slaad", "Darkvision 60 ft.", "Telepathy 100 ft." },
+            CreatureTags = new List<string> { "Outsider", "Chaotic", "Extraplanar", "Darkvision60", "MM35" },
+            Feats = new List<string> { "Cleave", "Improved Initiative", "Multiattack", "Power Attack" },
+            SpecialAbilities = new List<string> { "Change Shape (Su): any Medium or Large humanoid form", MonsterSpellLikeData.Text("green_slaad"), "Fast Healing 5", "Immune to sonic", "Resist acid 5, cold 5, electricity 5, fire 5", "Summon Slaad (Sp): 2/day, 40% chance 1 green slaad", "Darkvision 60 ft." },
+            // The MM's spell-like abilities as data (MonsterSpellLikeData), printed by the line above.
+            SpellLikeAbilities = MonsterSpellLikeData.For("green_slaad"),
             AIProfileArchetype = NPCAIProfileArchetype.Spellcaster,
             SpriteColor = new Color(0.2f, 0.6f, 0.25f, 1f),
             PanelColor = new Color(0.04f, 0.22f, 0.06f, 0.85f),
@@ -1079,7 +1076,7 @@ public static partial class NPCDatabase
             Level = 2,
             CharacterClass = "Warrior",
             CreatureType = "Monstrous Humanoid",
-            CharacterAlignment = Alignment.TrueNeutral,
+            CharacterAlignment = Alignment.NeutralEvil, // often neutral evil (MM p.140)
             HitDice = 2,
             SizeCategory = SizeCategory.Medium,
             IsTallCreature = true,
@@ -1264,7 +1261,7 @@ public static partial class NPCDatabase
             HitDice = 7,
             SizeCategory = SizeCategory.Large,
             IsTallCreature = true,
-            STR = 22, DEX = 15, CON = 14, WIS = 12, INT = 2, CHA = 7,
+            STR = 22, DEX = 17, CON = 14, WIS = 12, INT = 2, CHA = 7,
             NaturalArmorBonus = 4,
             BaseSpeed = 8, // 40 ft.
             BaseHitDieHP = 58,
@@ -1284,7 +1281,7 @@ public static partial class NPCDatabase
                 }
             },
             CreatureTags = new List<string> { "MagicalBeast", "Darkvision60", "MM35" },
-            Feats = new List<string> { "Iron Will", "Toughness" },
+            Feats = new List<string> { "Iron Will", "Toughness", "Toughness" }, // MM p.127: Toughness twice, counted in the 58 hp
             SpecialAbilities = new List<string> { "Rend (Ex): if 2+ claws hit same target, auto 2d4+12 extra damage", "Darkvision 60 ft.", "Low-light vision", "Scent" },
             AIProfileArchetype = NPCAIProfileArchetype.Brute,
             SpriteColor = new Color(0.45f, 0.4f, 0.35f, 1f),

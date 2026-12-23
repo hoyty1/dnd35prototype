@@ -13,6 +13,7 @@ public static partial class NPCDatabase
         {
             Id = "goblin_warchief",
             Name = "Goblin Warchief",
+            ChallengeRating = "1/2", // NPC class: character level - 2 (MM p.133) is 0 at 2nd level; read as the step between 1/3 and 1
             Level = 2,
             CharacterClass = "Warrior",
             CreatureType = "Humanoid",
@@ -22,10 +23,12 @@ public static partial class NPCDatabase
             ReflexSaveOverride = SaveProgression.Poor,
             WillSaveOverride = SaveProgression.Poor,
             SizeCategory = SizeCategory.Small,
-            STR = 14, DEX = 15, CON = 13, WIS = 10, INT = 10, CHA = 8,
+            // The MM goblin's nonelite array with its racial adjustments (MM p.133-134; NPC class, CRE-058)
+            STR = 11, DEX = 13, CON = 12, WIS = 9, INT = 10, CHA = 6,
             BAB = 1,
-            BaseSpeed = 3,    // 15 ft (Small creature)
-            BaseHitDieHP = 12,
+            BaseSpeed = 6,    // 30 ft (MM p.134)
+            BaseHitDieHP = 11, // 2d8 averaged + CON 2
+            Feats = new List<string> { "Alertness" }, // MM p.133
             CreatureTags = new List<string> { "Goblinoid" },
             EquipmentIds = new List<EquipmentSlotPair>
             {
@@ -63,7 +66,7 @@ public static partial class NPCDatabase
             SizeCategory = SizeCategory.Small,
             STR = 11, DEX = 13, CON = 12, WIS = 9, INT = 10, CHA = 6,
             BAB = 0,
-            BaseSpeed = 3,
+            BaseSpeed = 6,    // 30 ft (MM p.134)
             BaseHitDieHP = 6,
             CreatureTags = new List<string> { "Goblinoid" },
             EquipmentIds = new List<EquipmentSlotPair>
@@ -108,7 +111,7 @@ public static partial class NPCDatabase
             INT = 10,
             CHA = 6,
             BAB = 0,
-            BaseSpeed = 3,
+            BaseSpeed = 6,    // 30 ft (MM p.134)
             BaseHitDieHP = 6,
             CreatureTags = new List<string> { "Goblinoid", "MirrorImageTest" },
             EquipmentIds = new List<EquipmentSlotPair>
@@ -183,6 +186,7 @@ public static partial class NPCDatabase
         {
             Id = "skeleton_warrior",
             Name = "Skeleton Warrior",
+            ChallengeRating = "2", // a skeleton of 4-5 Hit Dice (MM p.226)
             Level = 4,
             CharacterClass = "Warrior",
             CreatureType = "Undead",
@@ -194,7 +198,7 @@ public static partial class NPCDatabase
             STR = 15, DEX = 13, CON = CharacterStats.NO_SCORE, WIS = 10, INT = CharacterStats.NO_SCORE, CHA = 1,
             BAB = 4,
             BaseSpeed = 6,
-            BaseHitDieHP = 24,
+            BaseHitDieHP = 26, // 4d12 averaged (MM p.225)
             CreatureTags = new List<string> { "Undead" },
             EquipmentIds = new List<EquipmentSlotPair>
             {
@@ -206,7 +210,7 @@ public static partial class NPCDatabase
             DamageReductionBypass = DamageBypassTag.Bludgeoning,
             DamageImmunities = new List<DamageType> { DamageType.Cold },
             IsMindless = true,
-            AIBehavior = NPCAIBehavior.DefensiveMelee,
+            AIBehavior = NPCAIBehavior.AggressiveMelee, // mindless: fights until destroyed (MM p.225)
             AIProfileArchetype = NPCAIProfileArchetype.UndeadMindless,
             SpriteColor = new Color(0.82f, 0.82f, 0.74f, 1f),
             PanelColor = new Color(0.22f, 0.22f, 0.28f, 0.85f),
@@ -216,7 +220,7 @@ public static partial class NPCDatabase
     }
 
     /// <summary>
-    /// Wight Dreadwalker (CR 3-ish) — stronger undead used to validate
+    /// Wight Dreadwalker (CR 3) — the MM wight (MM p.255) used to validate
     /// Turn Undead's "turned and fleeing" outcome when not outright destroyed.
     /// </summary>
     private static void RegisterWightDreadwalker()
@@ -225,6 +229,7 @@ public static partial class NPCDatabase
         {
             Id = "wight_dreadwalker",
             Name = "Wight Dreadwalker",
+            ChallengeRating = "3",
             Level = 4,
             CharacterClass = "Warrior",
             CreatureType = "Undead",
@@ -246,20 +251,18 @@ public static partial class NPCDatabase
             BaseSpeed = 6,
             BaseHitDieHP = 26,
             CreatureTags = new List<string> { "Undead", "MM35" },
-            DamageReductionAmount = 5,
-            DamageReductionBypass = DamageBypassTag.Silver,
-            DamageImmunities = new List<DamageType> { DamageType.Cold },
+            Feats = new List<string> { "Alertness", "Blind-Fight" }, // MM p.255
             SpecialAbilities = new List<string> { "Energy drain (1 negative level on slam)", "Create spawn", "Darkvision 60 ft.", "Undead traits" },
             AIProfileArchetype = NPCAIProfileArchetype.UndeadTactical,
             SpriteColor = new Color(0.78f, 0.82f, 0.9f, 1f),
             PanelColor = new Color(0.19f, 0.18f, 0.3f, 0.85f),
             NameColor = new Color(0.72f, 0.9f, 1f),
-            Description = "Wight Dreadwalker (CR 3). Undead with energy drain (1 negative level per slam). DR 5/silver. MM 3.5e p.255."
+            Description = "Wight Dreadwalker (CR 3). Undead with energy drain (1 negative level per slam). MM 3.5e p.255."
         });
     }
 
     /// <summary>
-    /// Zombie Shambler (CR 1) — basic undead melee body used in template tests.
+    /// Zombie Shambler (CR 1/2) — the human commoner zombie (MM p.266), used in template tests.
     /// </summary>
     private static void RegisterZombieShambler()
     {
@@ -267,17 +270,19 @@ public static partial class NPCDatabase
         {
             Id = "zombie_shambler",
             Name = "Zombie",
+            ChallengeRating = "1/2",
             Level = 2,
             CharacterClass = "Warrior",
             CreatureType = "Undead",
             CharacterAlignment = Alignment.NeutralEvil, // zombies: always neutral evil (MM p.266)
             HitDice = 2,
             SizeCategory = SizeCategory.Medium,
-            NaturalArmorBonus = 3,
-            STR = 17, DEX = 6, CON = CharacterStats.NO_SCORE, WIS = 10, INT = CharacterStats.NO_SCORE, CHA = 1,
+            NaturalArmorBonus = 2,
+            STR = 12, DEX = 8, CON = CharacterStats.NO_SCORE, WIS = 10, INT = CharacterStats.NO_SCORE, CHA = 1,
             BAB = 1,
-            BaseSpeed = 4,
-            BaseHitDieHP = 22,
+            BaseSpeed = 6,    // 30 ft
+            BaseHitDieHP = 16, // 2d12 averaged + Toughness 3, which the total counts (CRE-041)
+            Feats = new List<string> { "Toughness" },
             CreatureTags = new List<string> { "Undead" },
             NaturalAttacks = new List<NaturalAttackDefinition>
             {
@@ -286,16 +291,17 @@ public static partial class NPCDatabase
             DamageReductionAmount = 5,
             DamageReductionBypass = DamageBypassTag.Slashing,
             IsMindless = true,
+            IsSingleActionsOnly = true, // MM p.266
             AIProfileArchetype = NPCAIProfileArchetype.UndeadMindless,
             SpriteColor = new Color(0.62f, 0.75f, 0.62f, 1f),
             PanelColor = new Color(0.17f, 0.28f, 0.17f, 0.85f),
             NameColor = new Color(0.72f, 0.9f, 0.72f),
-            Description = "A shambling corpse that batters enemies with heavy slams. Slow, resilient, and mindless."
+            Description = "A shambling corpse that batters enemies with heavy slams. Slow to act (a single action each round), resilient, and mindless."
         });
     }
 
     /// <summary>
-    /// Orc Berserker (CR 2) — Aggressive melee brute.
+    /// Orc Berserker (CR 3) — Aggressive melee brute.
     /// A ferocious orc warrior who charges headlong into battle swinging a
     /// greataxe. High STR, decent HP, but lower AC due to reckless fighting
     /// style. Represents a serious melee threat to level 3 characters.
@@ -309,6 +315,7 @@ public static partial class NPCDatabase
         {
             Id = "orc_berserker",
             Name = "Orc Berserker",
+            ChallengeRating = "3", // PC class: CR = level (DMG p.37)
             Level = 3,
             CharacterClass = "Barbarian",
             CreatureType = "Humanoid",
@@ -318,11 +325,13 @@ public static partial class NPCDatabase
             ReflexSaveOverride = SaveProgression.Poor,
             WillSaveOverride = SaveProgression.Poor,
             SizeCategory = SizeCategory.Medium,
-            // Orc: base STR 17 + racial = effective 17 (already includes orc bonus)
-            STR = 17, DEX = 11, CON = 14, WIS = 8, INT = 8, CHA = 6,
-            BAB = 2,
+            // The elite array as the DMG NPC barbarian arranges it (DMG p.112: Str 15, Dex 14, Con 13, Int 10, Wis 12, Cha 8)
+            // with the orc's +4 Str, -2 Int, -2 Wis, -2 Cha (MM p.204; CRE-058)
+            STR = 19, DEX = 14, CON = 13, WIS = 10, INT = 8, CHA = 6,
+            BAB = 3,
             BaseSpeed = 6,    // 30 ft base (orc speed), +10 ft barbarian fast movement
-            BaseHitDieHP = 28, // 3d12 + CON, tough brute
+            BaseHitDieHP = 28, // 12 (maximum first die) + 2d12 averaged 13 + CON 3
+            FirstHitDieMaximized = true,
             CreatureTags = new List<string> { "Orc" },
             Feats = new List<string> { "Power Attack", "Cleave" },
             EquipmentIds = new List<EquipmentSlotPair>
@@ -522,6 +531,7 @@ public static partial class NPCDatabase
         {
             Id = "hobgoblin_sergeant",
             Name = "Hobgoblin Sergeant",
+            ChallengeRating = "3", // PC class: CR = level (DMG p.37)
             Level = 3,
             CharacterClass = "Fighter",
             CreatureType = "Humanoid",
@@ -564,6 +574,7 @@ public static partial class NPCDatabase
         {
             Id = "ogre_brute",
             Name = "Ogre Brute",
+            ChallengeRating = "3",
             Level = 4,
             CharacterClass = "Warrior",
             CreatureType = "Giant",
@@ -575,8 +586,10 @@ public static partial class NPCDatabase
             BAB = 3,
             NaturalArmorBonus = 5,
             BaseSpeed = 8,     // 40 ft
-            BaseHitDieHP = 38,
-            CreatureTags = new List<string> { "Giant" },
+            BaseHitDieHP = 29, // MM p.199, Toughness included (CRE-041)
+            CreatureTags = new List<string> { "Giant", "Darkvision60" },
+            Feats = new List<string> { "Toughness", "Weapon Focus (greatclub)" }, // MM p.199
+            SpecialAbilities = new List<string> { "Darkvision 60 ft.", "Low-light vision" },
             EquipmentIds = new List<EquipmentSlotPair>
             {
                 new EquipmentSlotPair(ItemIDs.GREATCLUB, EquipSlot.RightHand),
@@ -787,6 +800,7 @@ public static partial class NPCDatabase
             Id = "dire_bear",
             IsExceptionallyStable = true, // PHB p.154/157/158: more than two legs (MM)
             Name = "Dire Bear",
+            ChallengeRating = "7",
             Level = 12,
             CharacterClass = "Warrior",
             CreatureType = "Animal",
@@ -800,13 +814,13 @@ public static partial class NPCDatabase
             NaturalArmorBonus = 7,
             NaturalAttacks = new List<NaturalAttackDefinition>
             {
-                new NaturalAttackDefinition { Name = "Claw", DamageDice = 8, DamageCount = 2, Count = 2, BonusDamageSource = DamageBonusSource.Strength, Range = 1, IsPrimary = true },
+                new NaturalAttackDefinition { Name = "Claw", DamageDice = 4, DamageCount = 2, Count = 2, BonusDamageSource = DamageBonusSource.Strength, Range = 1, IsPrimary = true },
                 new NaturalAttackDefinition { Name = "Bite", DamageDice = 8, DamageCount = 2, Count = 1, BonusDamageSource = DamageBonusSource.StrengthHalf, Range = 1, IsPrimary = false }
             },
             BaseSpeed = 8,
-            BaseHitDieHP = 114,
+            BaseHitDieHP = 105, // MM p.63, Toughness included (CRE-041)
             CreatureTags = new List<string> { "Animal" },
-            Feats = new List<string> { "Weapon Focus (claw)", "Alertness" }, // MM skill feats added (CHR-067, combat basics step 10b)
+            Feats = new List<string> { "Alertness", "Endurance", "Run", "Toughness", "Weapon Focus (claw)" }, // MM p.63
             HasScent = true,
             HasImprovedGrab = true,
             IsQuadruped = true, // PHB p.162 quadruped drag multipliers (CMB-163)
@@ -830,6 +844,7 @@ public static partial class NPCDatabase
             Id = "wolf_pack_hunter",
             IsExceptionallyStable = true, // PHB p.154/157/158: more than two legs (MM)
             Name = "Wolf",
+            ChallengeRating = "1",
             Level = 2,          // 2 HD animal
             CharacterClass = "Warrior",
             CreatureType = "Animal",
@@ -888,6 +903,7 @@ public static partial class NPCDatabase
         NPCDefinition fiendishBear = baseBear.Clone();
         fiendishBear.Id = "fiendish_dire_bear";
         fiendishBear.Name = "Fiendish Dire Bear";
+        fiendishBear.ChallengeRating = "9"; // fiendish creature of 8 or more Hit Dice: base CR 7 + 2 (MM p.108)
         fiendishBear.AppliedTemplateIds = new List<string> { "fiendish" };
         fiendishBear.Description = "A towering dire bear warped by infernal essence. Benchmark for 12+ HD fiendish template scaling.";
         fiendishBear.SpriteColor = new Color(0.55f, 0.2f, 0.16f, 1f);
@@ -902,6 +918,7 @@ public static partial class NPCDatabase
         {
             Id = "human_paladin",
             Name = "Human Paladin",
+            ChallengeRating = "5", // PC class: CR = level (DMG p.37)
             Level = 5,
             CharacterClass = "Paladin",
             CreatureType = "Humanoid",
@@ -909,10 +926,13 @@ public static partial class NPCDatabase
             RaceName = "Human", // racial traits (CRE-038, CHR-019)
             HitDice = 5,
             SizeCategory = SizeCategory.Medium,
-            STR = 16, DEX = 10, CON = 14, WIS = 12, INT = 10, CHA = 14,
+            // Scores, hit points and feats of the DMG p.118 sample 5th-level NPC paladin (elite, CRE-058), as human_paladin_5
+            STR = 14, DEX = 8, CON = 12, WIS = 14, INT = 10, CHA = 15,
             BAB = 5,
             BaseSpeed = 6,
-            BaseHitDieHP = 42,
+            BaseHitDieHP = 37, // 10 (maximum first die) + 4d10 averaged 22 + CON 5
+            FirstHitDieMaximized = true,
+            Feats = new List<string> { "Mounted Combat", "Ride-By Attack", "Weapon Focus (longsword)" },
             EquipmentIds = new List<EquipmentSlotPair>
             {
                 new EquipmentSlotPair(ItemIDs.LONGSWORD, EquipSlot.RightHand),
@@ -934,6 +954,7 @@ public static partial class NPCDatabase
         {
             Id = "human_cleric",
             Name = "Human Cleric",
+            ChallengeRating = "5", // PC class: CR = level (DMG p.37)
             Level = 5,
             CharacterClass = "Cleric",
             CreatureType = "Humanoid",
@@ -944,6 +965,8 @@ public static partial class NPCDatabase
             BAB = 3,
             BaseSpeed = 6,
             BaseHitDieHP = 36,
+            // The DMG p.114 sample cleric's feats, Weapon Focus with this cleric's own weapon
+            Feats = new List<string> { "Brew Potion", "Lightning Reflexes", "Weapon Focus (mace, heavy)" },
             EquipmentIds = new List<EquipmentSlotPair>
             {
                 new EquipmentSlotPair(ItemIDs.MACE_HEAVY, EquipSlot.RightHand),
@@ -997,7 +1020,8 @@ public static partial class NPCDatabase
             CHA = 10,
             BAB = 2,
             BaseSpeed = 6,
-            BaseHitDieHP = 30,
+            BaseHitDieHP = 19, // 4 (maximum first die) + 4d4 averaged 10 + CON 5 (elite, DMG p.110; CRE-058)
+            FirstHitDieMaximized = true,
             EquipmentIds = new List<EquipmentSlotPair>
             {
                 new EquipmentSlotPair(ItemIDs.QUARTERSTAFF, EquipSlot.RightHand)

@@ -71,7 +71,7 @@ public static partial class NPCDatabase
 
     /// <summary>
     /// Howler (CR 3) — Large outsider (chaotic, evil, extraplanar).
-    /// MM 3.5e p.154. 6 HD, quills deal damage to grapplers/attackers, howl causes fear.
+    /// MM 3.5e p.154. 6 HD, quills strike along with the bite, an hour of its howl costs Wisdom (no use in combat).
     /// </summary>
     private static void RegisterHowler()
     {
@@ -102,17 +102,17 @@ public static partial class NPCDatabase
             Feats = new List<string> { "Alertness", "Improved Initiative" },
             SpecialAbilities = new List<string>
             {
-                "Howl (Will DC 12 or become affected with Wisdom damage; 1 round to take effect; repeated howls within 24 hrs auto-fail; each round exposed = 1 Wis damage)",
-                "Quills (melee attackers take 1d6 quill damage, Ref DC 15 negates)",
+                "Howl (Ex): Will DC 12 after each full hour of hearing it or 1 Wisdom damage (not outsiders); no effect in combat",
+                "Quills (Ex): 1d4 quill attacks with the bite in a full attack; each hit Ref DC 16 or a quill lodges, -1 on attacks, saves and checks per quill; Heal DC 20 removes it safely, else 1d6 damage",
                 "Darkvision 60 ft.",
-                "Skills: Climb +14, Search +7, Survival +11",
+                "Skills: Climb +14, Search +7, Survival +2 (+4 when following tracks)",
                 "Alignment: Chaotic Evil"
             },
             AIProfileArchetype = NPCAIProfileArchetype.Berserk,
             SpriteColor = new Color(0.55f, 0.22f, 0.22f, 1f),
             PanelColor = new Color(0.22f, 0.08f, 0.08f, 0.85f),
             NameColor = new Color(0.95f, 0.6f, 0.6f),
-            Description = "Monster Manual howler (CR 3). Bite +10 (1d8+5), quills +5 (1d6+2). Howl causes cumulative Wisdom damage. Fast outsider. MM 3.5e p.154."
+            Description = "Monster Manual howler (CR 3). Bites and strikes with its quills. Hours of its howling cost Wisdom. Fast outsider. MM 3.5e p.154."
         });
     }
 
@@ -382,7 +382,7 @@ public static partial class NPCDatabase
             },
             CreatureTags = new List<string> { "Outsider", "Evil", "Lawful", "Extraplanar", "Darkvision60", "MM35" },
             Feats = new List<string> { "Dodge", "Improved Initiative", "Lightning Reflexes", "Track" },
-            SpecialAbilities = new List<string> { "Invisible in Light (Su): invisible in any light brighter than darkness", "Pounce", "Improved Grab", "Rake: 2 claws 1d6+2 each (grapple)", "DR 5/good", "Resist fire 10", "Scent", "See in Darkness (Su)", "Telepathy 100 ft.", "Darkvision 60 ft." },
+            SpecialAbilities = new List<string> { "Invisible in Light (Ex): invisible in any light brighter than darkness", "Pounce", "Improved Grab", "Rake: 2 claws 1d6+2 each (grapple)", "DR 5/good", "Resist fire 10", "Scent", "Telepathy 100 ft.", "Darkvision 60 ft." },
             AIProfileArchetype = NPCAIProfileArchetype.Animal,
             SpriteColor = new Color(0.6f, 0.4f, 0.25f, 1f),
             PanelColor = new Color(0.22f, 0.12f, 0.06f, 0.85f),
@@ -420,7 +420,7 @@ public static partial class NPCDatabase
                 new DamageResistanceEntry { Type = DamageType.Fire, Amount = 10 }
             },
             Immunities = new CreatureImmunities { immuneToWeaponDamage = true },
-            SwarmTraits = new SwarmTraits { SwarmDamageDice = "3d6", SwarmDamageType = DamageType.Piercing, DistractionDC = 18 },
+            SwarmTraits = new SwarmTraits { SwarmDamageDice = "3d6", SwarmDamageType = DamageType.Piercing, DistractionDC = 18, HasPoison = true, PoisonId = "hellwasp_swarm_poison" }, // MM p.239: Fort DC 18 as printed, 1d6 Dex / 1d6 Dex
             NaturalAttacks = new List<NaturalAttackDefinition>(),
             CreatureTags = new List<string> { "Magical Beast", "Extraplanar", "Evil", "Swarm", CharacterStats.SwarmHiveMindTag, "Darkvision60", "MM35" },
             Feats = new List<string> { "Alertness" }, // MM skill feats added (CHR-067, combat basics step 10b)
@@ -453,7 +453,7 @@ public static partial class NPCDatabase
             BaseHitDieHP = 102,
             BAB = 9,
             NaturalAttacks = new List<NaturalAttackDefinition>(),
-            CreatureTags = new List<string> { "Giant", "RockThrowing", "Darkvision60", "MM35" },
+            CreatureTags = new List<string> { "Giant", "RockThrowing", "MM35" },
             Feats = new List<string> { "Cleave", "Improved Bull Rush", "Power Attack", "Improved Sunder", "Weapon Focus (greatclub)" },
             SpecialAbilities = new List<string> { "Rock Throwing (Ex): 120 ft., 2d6+7", "Rock Catching (Ex): Ref DC 20", "Low-light vision" },
             EquipmentIds = new List<EquipmentSlotPair>
@@ -662,8 +662,8 @@ public static partial class NPCDatabase
             BAB = 1,
             NaturalAttacks = new List<NaturalAttackDefinition>(),
             CreatureTags = new List<string> { "Humanoid", "Human", "MM35" },
-            Feats = new List<string> { "Weapon Focus (longsword)" },
-            SpecialAbilities = new List<string> { "Bonus feat (human)", "Extra skill points (human)" },
+            Feats = new List<string> { "Weapon Focus (longsword)", "Improved Initiative" }, // one feat at 1st level and one more for a human (PHB p.22, p.13)
+            SpecialAbilities = new List<string> { "Extra skill points (human)" },
             EquipmentIds = new List<EquipmentSlotPair>
             {
                 new EquipmentSlotPair(ItemIDs.CHAIN_SHIRT, EquipSlot.Armor),
@@ -700,11 +700,11 @@ public static partial class NPCDatabase
             STR = 11, DEX = 10, CON = 11, WIS = 10, INT = 10, CHA = 10,
             NaturalArmorBonus = 0,
             BaseSpeed = 6,
-            BaseHitDieHP = 7, // commoner d4 maximum at 1st level plus Toughness +3, which the total counts (CRE-041)
+            BaseHitDieHP = 5, // average commoner: d4 averaged, 2 (DMG p.110), plus Toughness +3, which the total counts (CRE-041)
             BAB = 0,
             NaturalAttacks = new List<NaturalAttackDefinition>(),
             CreatureTags = new List<string> { "Humanoid", "Human", "MM35" },
-            Feats = new List<string> { "Toughness" },
+            Feats = new List<string> { "Toughness", "Alertness" }, // the second is the human bonus feat (PHB p.13)
             SpecialAbilities = new List<string> { "NPC class (Commoner)" },
             EquipmentIds = new List<EquipmentSlotPair>
             {
@@ -887,9 +887,9 @@ public static partial class NPCDatabase
             CharacterAlignment = Alignment.TrueNeutral,
             HitDice = 9,
             SizeCategory = SizeCategory.Huge,
-            IsTallCreature = true,
+            IsTallCreature = false, // reach 10 ft. (MM p.157)
             STR = 21, DEX = 12, CON = 20, WIS = 10, INT = 2, CHA = 9,
-            NaturalArmorBonus = 9,
+            NaturalArmorBonus = 10,
             BaseSpeed = 4,
             BaseHitDieHP = 97, // MM p.157: 9d10+48 (97 hp), Toughness included (CRE-041)
             BAB = 9,
@@ -902,6 +902,7 @@ public static partial class NPCDatabase
                     Range = 2, IsPrimary = true
                 }
             },
+            RegenerationAmount = 19, // fast healing 19 (MM p.157), stored as the mephits' is: nothing suppresses it (CRE-017)
             CreatureTags = new List<string> { "MagicalBeast", "Darkvision60", "LowLightVision", "HasScent", "MM35" },
             Feats = new List<string> { "Blind-Fight", "Combat Reflexes", "Iron Will", "Toughness", "Weapon Focus (bite)" },
             HasScent = true,

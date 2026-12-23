@@ -137,7 +137,7 @@ public static partial class NPCDatabase
             {
                 new NaturalAttackDefinition { Name = "Slam", DamageDice = 6, DamageCount = 1, Count = 1, BonusDamageSource = DamageBonusSource.StrengthOneAndHalf, Range = 1, IsPrimary = true, BonusDamage = 6 }
             },
-            CreatureTags = new List<string> { "Elemental", "Earth", "Fire", "MM35" },
+            CreatureTags = new List<string> { "Elemental", "Earth", "Extraplanar", "Fire", "MM35" },
             Feats = new List<string> { "Alertness" },
             SpecialAbilities = new List<string> { "Heat (Ex): slam deals +2d6 fire", "Body Heat: melee attackers take 1d6 fire", "Burrow 20 ft", "Darkvision 60 ft.", "Tremorsense 60 ft.", "Immune to fire", "Vulnerable to cold" },
             AIProfileArchetype = NPCAIProfileArchetype.None,
@@ -172,12 +172,14 @@ public static partial class NPCDatabase
             BaseSpeed = 6, // 30 ft
             BaseHitDieHP = 66,
             BAB = 5,
+            DamageReductionAmount = 10, // MM p.245: 10/slashing
+            DamageReductionBypass = DamageBypassTag.Slashing,
             NaturalAttacks = new List<NaturalAttackDefinition>
             {
                 new NaturalAttackDefinition
                 {
                     Name = "Slam", DamageDice = 6, DamageCount = 2, Count = 2,
-                    BonusDamageSource = DamageBonusSource.StrengthOneAndHalf,
+                    BonusDamageSource = DamageBonusSource.Strength, // MM p.244: two slams, 2d6+9 each
                     Range = 2, IsPrimary = true
                 }
             },

@@ -71,7 +71,7 @@ public static partial class NPCDatabase
                 "Magic Circle Against Evil (continuous)",
                 "Teleport (at will, self + 50 lbs)",
                 MonsterSpellLikeData.Text("lantern_archon"),
-                "DR 10/evil",
+                "DR 10/evil and magic",
                 "SR 12",
                 "Immunity to electricity and petrification",
                 "Fly 60 ft. (perfect)",
@@ -88,7 +88,7 @@ public static partial class NPCDatabase
             SpriteColor = new Color(1f, 0.98f, 0.7f, 1f),
             PanelColor = new Color(0.3f, 0.28f, 0.12f, 0.85f),
             NameColor = new Color(1f, 1f, 0.85f),
-            Description = "Monster Manual lantern archon (CR 2). Glowing orb celestial with light ray attacks, DR 10/evil, SR 12, aura of menace. MM 3.5e p.16."
+            Description = "Monster Manual lantern archon (CR 2). Glowing orb celestial with light ray attacks, DR 10/evil and magic, SR 12, aura of menace. MM 3.5e p.16."
         });
     }
 
@@ -147,7 +147,7 @@ public static partial class NPCDatabase
     }
 
     /// <summary>
-    /// Lich (CR 11+) — Medium undead.
+    /// Lich (CR 13) — Medium undead.
     /// MM 3.5e p.166. Template applied to an 11th-level human wizard.
     /// Paralyzing touch, fear aura 60 ft., full wizard spell repertoire,
     /// DR 15/bludgeoning+magic, immune to cold/electricity/polymorph/mind-affecting.
@@ -158,7 +158,7 @@ public static partial class NPCDatabase
         {
             Id = "lich",
             Name = "Lich",
-            ChallengeRating = "11",
+            ChallengeRating = "13", // the wizard 11's CR + 2 (MM p.167)
             Level = 11,
             CharacterClass = "Wizard",
             CreatureType = "Undead",
@@ -166,7 +166,7 @@ public static partial class NPCDatabase
             HitDice = 11,
             SizeCategory = SizeCategory.Medium,
             IsTallCreature = true,
-            STR = 10, DEX = 14, CON = CharacterStats.NO_SCORE, WIS = 18, INT = 22, CHA = 18,
+            STR = 10, DEX = 16, CON = CharacterStats.NO_SCORE, WIS = 14, INT = 22, CHA = 18, // Dex and Wis: MM p.167 (Int and Cha: CRE-333)
             NaturalArmorBonus = 5,
             DamageReductionAmount = 15,
             DamageReductionBypass = DamageBypassTag.Bludgeoning | DamageBypassTag.Magic,
@@ -299,11 +299,28 @@ public static partial class NPCDatabase
                 "Darkvision 60 ft.",
                 "Undead traits"
             },
+            // The sample's possessions (MM p.167). The weapons of its attack lines are carried, so it fights with its touch.
+            EquipmentIds = new List<EquipmentSlotPair>
+            {
+                new EquipmentSlotPair(WondrousItemNames.BRACERS_OF_ARMOR_4, EquipSlot.Wrists),
+                new EquipmentSlotPair(WondrousItemNames.CLOAK_OF_RESISTANCE_1, EquipSlot.Back),
+                new EquipmentSlotPair(RingNames.RING_OF_PROTECTION_1, EquipSlot.LeftRing)
+            },
+            // Not as printed: the game's wand is caster level 1 (MM 9) with rolled charges (MM 50) and its scroll caster
+            // level 7 (MM 8); the potion of gaseous form is missing because the game has no such spell.
+            BackpackItemIds = new List<string>
+            {
+                ItemIDs.QUARTERSTAFF,
+                ItemIDs.DAGGER,
+                "mw_" + ItemIDs.CROSSBOW_LIGHT, // bolts come with it (GameManager.GrantDefaultAmmunition)
+                WandFactory.GenerateWandId(SpellNames.MAGIC_MISSILE),
+                ScrollFactory.GenerateScrollId(SpellNames.SUMMON_MONSTER_4, "Arcane")
+            },
             AIProfileArchetype = NPCAIProfileArchetype.Lich,
             SpriteColor = new Color(0.2f, 0.35f, 0.2f, 1f),
             PanelColor = new Color(0.06f, 0.14f, 0.06f, 0.9f),
             NameColor = new Color(0.4f, 0.9f, 0.4f),
-            Description = "Lich (CR 11). Undead archmage with fear aura, paralyzing touch, and devastating wizard spells. MM 3.5e p.166."
+            Description = "Lich (CR 13). Undead archmage with fear aura, paralyzing touch, and devastating wizard spells. MM 3.5e p.166."
         });
     }
 
@@ -445,6 +462,7 @@ public static partial class NPCDatabase
             CreatureTags = new List<string> { "Animal", "Aquatic", "SummonBase" },
             Feats = new List<string> { "Alertness" }, // MM skill feats added (CHR-067, combat basics step 10b)
             HasScent = true,
+            SpecialAbilities = new List<string> { "Blindsense 30 ft. (underwater only)", "Keen scent 180 ft. (blood in the water up to a mile)" }, // MM p.279
             AIProfileArchetype = NPCAIProfileArchetype.Animal,
             SpriteColor = new Color(0.62f, 0.7f, 0.78f, 1f),
             PanelColor = new Color(0.14f, 0.18f, 0.22f, 0.85f),
@@ -518,7 +536,7 @@ public static partial class NPCDatabase
             },
             CreatureTags = new List<string> { "Humanoid", "Reptilian", "MM35" }, // MM p.169: Humanoid (Reptilian); it swims but has no aquatic subtype
             Feats = new List<string> { "Multiattack" },
-            SpecialAbilities = new List<string> { "Hold Breath (4× Con rounds)", "Swim 30 ft." },
+            SpecialAbilities = new List<string> { "Hold Breath (4× Con rounds)" },
             EquipmentIds = new List<EquipmentSlotPair>
             {
                 new EquipmentSlotPair("club", EquipSlot.MainHand),
@@ -609,7 +627,7 @@ public static partial class NPCDatabase
             },
             CreatureTags = new List<string> { "Animal", "MM35" },
             Feats = new List<string> { "Weapon Finesse", "Alertness" }, // MM skill feats added (CHR-067, combat basics step 10c)
-            SpecialAbilities = new List<string> { "Pounce (Ex): full attack on charge", "Improved Grab (Ex): bite hit starts grapple", "Rake 1d3+1", "Scent", "Low-light vision", "Skills: Balance +8, Climb +11" },
+            SpecialAbilities = new List<string> { "Pounce (Ex): full attack on charge", "Improved Grab (Ex): bite hit starts grapple", "Rake 1d3+1", "Scent", "Low-light vision", "Skills: Balance +12, Climb +11, Jump +11" },
             AIProfileArchetype = NPCAIProfileArchetype.Animal,
             SpriteColor = new Color(0.8f, 0.7f, 0.4f, 1f),
             PanelColor = new Color(0.28f, 0.22f, 0.1f, 0.85f),

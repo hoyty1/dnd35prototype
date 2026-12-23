@@ -73,7 +73,7 @@ public static partial class NPCDatabase
             NaturalArmorBonus = 3,
             NaturalAttacks = new List<NaturalAttackDefinition>
             {
-                new NaturalAttackDefinition { Name = "Bite", DamageDice = 2, DamageCount = 1, Count = 1, BonusDamageSource = DamageBonusSource.StrengthOneAndHalf, Range = 1, IsPrimary = true }
+                new NaturalAttackDefinition { Name = "Bite", DamageDice = 2, DamageCount = 1, Count = 1, BonusDamageSource = DamageBonusSource.StrengthOneAndHalf, Range = 1, IsPrimary = true, PoisonOnHitId = "small_viper_poison" } // MM p.281: DC 10
             },
             BaseSpeed = 4,
             BaseHitDieHP = 4,
@@ -278,7 +278,7 @@ public static partial class NPCDatabase
             HitDice = 5,
             SizeCategory = SizeCategory.Medium,
             IsTallCreature = true,
-            STR = 22, DEX = 18, CON = CharacterStats.NO_SCORE, WIS = 16, INT = 17, CHA = 20,
+            STR = 22, DEX = 17, CON = CharacterStats.NO_SCORE, WIS = 16, INT = 17, CHA = 20,
             NaturalArmorBonus = 6,
             DamageReductionAmount = 10,
             DamageReductionBypass = DamageBypassTag.Silver,
@@ -313,6 +313,11 @@ public static partial class NPCDatabase
             CreatureTags = new List<string> { "Undead", "Darkvision60", "MM35" },
             Feats = new List<string> { "Alertness", "Combat Reflexes", "Dodge", "Improved Initiative", "Lightning Reflexes", "Toughness" },
             SpecialAbilities = new List<string> { "Energy Drain (Su): slam bestows 2 negative levels, DC 18 Fort to remove", "Dominate (Su): DC 18 Will, as dominate person (CL 12)", "Blood Drain (Ex): grapple + pin, 1d4 CON drain/round", "Improved Grab (slam)", "Children of the Night (Su): 1d6+1 rat swarms or 1d4+1 bat swarms or 3d6 wolves", "Fast Healing 5", "Gaseous Form (Su): at will, as per spell", "Spider Climb (Ex): constant", "Alternate Form (Su): bat or dire bat", "DR 10/silver and magic", "Resist cold 10, electricity 10", "+4 turn resistance", "Darkvision 60 ft.", "Undead traits" },
+            EquipmentIds = new List<EquipmentSlotPair>
+            {
+                // MM p.250: AC 23 counts a masterwork chain shirt; its spiked chain and shortbow are not carried (CRE-222).
+                new EquipmentSlotPair("mw_" + ItemIDs.CHAIN_SHIRT, EquipSlot.Armor)
+            },
             AIProfileArchetype = NPCAIProfileArchetype.Vampire,
             SpriteColor = new Color(0.3f, 0.15f, 0.2f, 1f),
             PanelColor = new Color(0.12f, 0.04f, 0.08f, 0.9f),
@@ -353,7 +358,7 @@ public static partial class NPCDatabase
             },
             NaturalAttacks = new List<NaturalAttackDefinition>
             {
-                new NaturalAttackDefinition { Name = "Bite", DamageDice = 4, DamageCount = 1, Count = 1, BonusDamageSource = DamageBonusSource.None, Range = 1, IsPrimary = true }
+                new NaturalAttackDefinition { Name = "Bite", DamageDice = 4, DamageCount = 1, Count = 1, BonusDamageSource = DamageBonusSource.StrengthOneAndHalf, Range = 1, IsPrimary = true }
             },
             CreatureTags = new List<string> { "Outsider", "Evil", "Extraplanar", "Darkvision60", "MM35" },
             Feats = new List<string> { "Weapon Finesse" },

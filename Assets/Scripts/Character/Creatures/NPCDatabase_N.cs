@@ -29,9 +29,9 @@ public static partial class NPCDatabase
             CharacterAlignment = Alignment.NeutralEvil,
             HitDice = 6,
             SizeCategory = SizeCategory.Large,
-            IsTallCreature = true,
+            IsTallCreature = false, // MM p.194: space 10 ft., reach 5 ft.
             STR = 18, DEX = 15, CON = 16, WIS = 13, INT = 13, CHA = 12,
-            NaturalArmorBonus = 4,
+            NaturalArmorBonus = 13,
             BaseSpeed = 8, // MM p.194: 40 ft., fly 90 ft. (good)
             FlySpeedFeet = 90,
             FlyManeuverability = FlyManeuverability.Good,
@@ -45,13 +45,13 @@ public static partial class NPCDatabase
                 new NaturalAttackDefinition
                 {
                     Name = "Hoof", DamageDice = 8, DamageCount = 1, Count = 2,
-                    BonusDamageSource = DamageBonusSource.Strength, Range = 2, IsPrimary = true,
+                    BonusDamageSource = DamageBonusSource.Strength, Range = 1, IsPrimary = true,
                     BonusElementalDamageDice = 4, BonusElementalDamageCount = 1, BonusElementalDamageType = DamageType.Fire
                 },
                 new NaturalAttackDefinition
                 {
                     Name = "Bite", DamageDice = 8, DamageCount = 1, Count = 1,
-                    BonusDamageSource = DamageBonusSource.StrengthHalf, Range = 2, IsPrimary = false
+                    BonusDamageSource = DamageBonusSource.StrengthHalf, Range = 1, IsPrimary = false
                 }
             },
             // MM p.194: its Smoke (Su) is a 15-ft. cone each round (Fortitude DC 16 or -2 on attack and damage rolls until 1d6

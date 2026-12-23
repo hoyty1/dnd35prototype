@@ -53,6 +53,28 @@ public static partial class NPCDatabase
             TripAttackCheckBonus = 3, // Str +3 trip modifier
             TripTriggerAttackName = "Bite", // MM p.262: a bite hit trips (CMB-125)
             HasScent = true,
+            AuraAbility = new AuraAbilityDefinition
+            {
+                Name = "Bay",
+                SaveDC = 11,
+                IsWillSave = true,
+                RangeFeet = 300,
+                // MM p.262: the shadow mastiff's bay with its own DC (Will 11, Cha-based): all creatures but evil outsiders
+                // within a 300-ft. spread save or are panicked for 2d4 rounds, and are immune to this hound's bay for 24
+                // hours whether or not they save. A standard action, as the mastiff's (MM p.315; delegated RAW reading
+                // 2026-12-03).
+                Trigger = AuraTrigger.StandardAction,
+                Area = AuraArea.Spread,
+                Effect = AuraEffectType.Panicked,
+                DurationDice = 4,
+                DurationDiceCount = 2,
+                ImmuneAfterAnySave = true,
+                AffectsAllCreatures = true,
+                ExemptEvilOutsiders = true,
+                IsFear = true,
+                IsMindAffecting = true,
+                IsSonic = true
+            },
             CreatureTags = new List<string> { "Outsider", "Evil", "Extraplanar", "MM35" },
             Feats = new List<string> { "Improved Initiative", "Track" },
             SpecialAbilities = new List<string>
@@ -63,8 +85,8 @@ public static partial class NPCDatabase
                 "Fly 60 ft. (good)",
                 "Darkvision 60 ft.",
                 "Scent",
-                "Sinister Bite (only harmed by silver or magic weapons at night)",
-                "Skills: Survival +7 (+11 tracking by scent)",
+                "Evil-aligned natural weapons (for overcoming damage reduction)",
+                "Skills: Survival +11 (+13 following tracks; a further +4 tracking by scent)",
                 "Alignment: Neutral Evil"
             },
             AIProfileArchetype = NPCAIProfileArchetype.Animal,
@@ -88,8 +110,8 @@ public static partial class NPCDatabase
             HitDice = 9,
             SizeCategory = SizeCategory.Large,
             IsTallCreature = true,
-            STR = 19, DEX = 14, CON = 15, WIS = 18, INT = 18, CHA = 18,
-            NaturalArmorBonus = 11,
+            STR = 19, DEX = 13, CON = 15, WIS = 20, INT = 18, CHA = 18, // Dex and Wis: MM p.264 (Con and Int: CRE-256)
+            NaturalArmorBonus = 10,
             SpellResistance = 18,
             BaseSpeed = 6, // 30 ft, climb 20 ft, swim 20 ft
             BaseHitDieHP = 58,
@@ -104,15 +126,17 @@ public static partial class NPCDatabase
             },
             CreatureTags = new List<string> { "Monstrous Humanoid", "Reptilian", "Darkvision60", "MM35" },
             Feats = new List<string> { "Alertness", "Blind-Fight", "Dodge", "Expertise", "Improved Initiative" },
-            SpecialAbilities = new List<string> { "Poison (Ex): bite, DC 16 Fort, 1d6 Con/1d6 Con", "Improved Grab → Constrict 1d6+4", "SR 18", MonsterSpellLikeData.Text("yuan_ti_abomination"), "Immune to poison", "Darkvision 60 ft.", "Scent" },
+            SpecialAbilities = new List<string> { "Poison (Ex): bite, DC 16 Fort, 1d6 Con/1d6 Con", "Improved Grab → Constrict 1d6+6", "SR 18", MonsterSpellLikeData.Text("yuan_ti_abomination"), "Immune to poison", "Darkvision 60 ft.", "Scent" },
             // The MM's spell-like abilities as data (MonsterSpellLikeData; batch 16 step 17), printed by the line above.
             SpellLikeAbilities = MonsterSpellLikeData.For("yuan_ti_abomination"),
             HasScent = true,
             EquipmentIds = new List<EquipmentSlotPair>
             {
-                new EquipmentSlotPair("scimitar", EquipSlot.MainHand),
+                new EquipmentSlotPair("mw_scimitar", EquipSlot.MainHand),
+                new EquipmentSlotPair("mw_shield_heavy_steel", EquipSlot.OffHand), // MM p.264: AC 22
                 new EquipmentSlotPair("composite_longbow", EquipSlot.Ranged)
             },
+            EntryShieldProficiency = true, // no armor to grant it; the printed scimitar +13 and Hide +8 take no penalty (MM p.264)
             AIProfileArchetype = NPCAIProfileArchetype.Spellcaster,
             SpriteColor = new Color(0.3f, 0.42f, 0.22f, 1f),
             PanelColor = new Color(0.06f, 0.14f, 0.03f, 0.85f),
@@ -135,7 +159,7 @@ public static partial class NPCDatabase
             HitDice = 7,
             SizeCategory = SizeCategory.Medium,
             IsTallCreature = true,
-            STR = 17, DEX = 14, CON = 14, WIS = 16, INT = 18, CHA = 13,
+            STR = 15, DEX = 14, CON = 14, WIS = 16, INT = 18, CHA = 13, // STR: MM p.264
             NaturalArmorBonus = 6,
             SpellResistance = 16,
             BaseSpeed = 6,
@@ -148,12 +172,12 @@ public static partial class NPCDatabase
             },
             CreatureTags = new List<string> { "Monstrous Humanoid", "Reptilian", "Darkvision60", "MM35" },
             Feats = new List<string> { "Alertness", "Blind-Fight", "Dodge", "Expertise" },
-            SpecialAbilities = new List<string> { "Poison (Ex): bite, DC 15 Fort, 1d6 Con/1d6 Con", "SR 16", MonsterSpellLikeData.Text("yuan_ti_halfblood"), "Immune to poison", "Darkvision 60 ft." },
+            SpecialAbilities = new List<string> { "Poison (Ex): bite, DC 14 Fort, 1d6 Con/1d6 Con", "SR 16", MonsterSpellLikeData.Text("yuan_ti_halfblood"), "Immune to poison", "Darkvision 60 ft." },
             // The MM's spell-like abilities as data (MonsterSpellLikeData; batch 16 step 17), printed by the line above.
             SpellLikeAbilities = MonsterSpellLikeData.For("yuan_ti_halfblood"),
             EquipmentIds = new List<EquipmentSlotPair>
             {
-                new EquipmentSlotPair("scimitar", EquipSlot.MainHand),
+                new EquipmentSlotPair("mw_scimitar", EquipSlot.MainHand),
                 new EquipmentSlotPair("composite_longbow", EquipSlot.Ranged)
             },
             AIProfileArchetype = NPCAIProfileArchetype.Humanoid,
@@ -178,7 +202,7 @@ public static partial class NPCDatabase
             HitDice = 4,
             SizeCategory = SizeCategory.Medium,
             IsTallCreature = true,
-            STR = 13, DEX = 15, CON = 14, WIS = 12, INT = 18, CHA = 13,
+            STR = 11, DEX = 15, CON = 14, WIS = 12, INT = 18, CHA = 13, // STR: MM p.263
             NaturalArmorBonus = 1,
             SpellResistance = 14,
             BaseSpeed = 6,
@@ -188,12 +212,12 @@ public static partial class NPCDatabase
             NaturalAttacks = new List<NaturalAttackDefinition>(),
             CreatureTags = new List<string> { "Monstrous Humanoid", "Reptilian", "Darkvision60", "MM35" },
             Feats = new List<string> { "Alertness", "Blind-Fight" },
-            SpecialAbilities = new List<string> { "SR 14", MonsterSpellLikeData.Text("yuan_ti_pureblood"), "Immune to poison", "Chameleon Power: +8 Hide", "Darkvision 60 ft." },
+            SpecialAbilities = new List<string> { "SR 14", MonsterSpellLikeData.Text("yuan_ti_pureblood"), "Immune to poison", "Darkvision 60 ft." },
             // The MM's spell-like abilities as data (MonsterSpellLikeData; batch 16 step 17), printed by the line above.
             SpellLikeAbilities = MonsterSpellLikeData.For("yuan_ti_pureblood"),
             EquipmentIds = new List<EquipmentSlotPair>
             {
-                new EquipmentSlotPair("scimitar", EquipSlot.MainHand),
+                new EquipmentSlotPair("mw_scimitar", EquipSlot.MainHand),
                 new EquipmentSlotPair("shortbow", EquipSlot.Ranged)
             },
             AIProfileArchetype = NPCAIProfileArchetype.Humanoid,

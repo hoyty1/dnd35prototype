@@ -29,12 +29,16 @@ public static class SpellLikeDataTests
         "quasit", "dretch", "green_hag", "annis", "mind_flayer", "ogre_mage", "yuan_ti_pureblood", "yuan_ti_halfblood",
         "yuan_ti_abomination", "janni", "succubus", "erinyes", "babau", "djinni", "efreeti", "unicorn", "drider",
         "air_mephit", "dust_mephit", "earth_mephit", "fire_mephit", "ice_mephit", "magma_mephit", "ooze_mephit",
-        "salt_mephit", "steam_mephit", "water_mephit", "couatl"
+        "salt_mephit", "steam_mephit", "water_mephit", "couatl",
+        "aboleth", "bearded_devil", "blue_slaad", "bralani", "green_slaad"
     };
 
     /// <summary>The spells each entry names that the game lacks (DR4; SPL-365), by creature.</summary>
     private static readonly Dictionary<string, string> ExpectedMissing = new Dictionary<string, string>
     {
+        { "aboleth", "illusory_wall,mirage_arcana,programmed_image,project_image,veil" },
+        { "bearded_devil", "greater_teleport" },
+        { "green_slaad", "dispel_law" },
         { "barghest", "misdirection" },
         { "greater_barghest", "misdirection,mass_bulls_strength" },
         { "imp", "commune" },
@@ -136,6 +140,15 @@ public static class SpellLikeDataTests
         Is("imp", "detect_good at will CL6,detect_magic at will CL6,invisibility at will CL6 self,suggestion 1/day CL6,commune 1/day CL12",
             "at will detect good, detect magic, invisibility (self); 1/day suggestion; commune 1/week (MM p.56)");
         Is("dretch", "cause_fear 1/day CL2,stinking_cloud 1/day CL2", "1/day cause fear and stinking cloud, CL 2 (MM p.43; CRE-089)");
+        Is("aboleth", "hypnotic_pattern at will CL16,illusory_wall at will CL16,mirage_arcana at will CL16,persistent_image at will CL16,programmed_image at will CL16,project_image at will CL16,veil at will CL16",
+            "seven illusions at will, CL 16 (MM p.8)");
+        Is("bearded_devil", "greater_teleport at will CL12 self", "at will greater teleport, CL 12 (MM p.52)");
+        Is("blue_slaad", "hold_person at will CL8,passwall at will CL8,telekinesis at will CL8,chaos_hammer 1/day CL8",
+            "at will hold person, passwall, telekinesis; 1/day chaos hammer, CL 8 (MM p.230)");
+        Is("bralani", "blur at will CL6,charm_person at will CL6,gust_of_wind at will CL6,mirror_image at will CL6,wind_wall at will CL6,lightning_bolt 2/day CL6,cure_serious_wounds 2/day CL6",
+            "five at will, 2/day lightning bolt and cure serious wounds, CL 6 (MM p.94)");
+        Is("green_slaad", "chaos_hammer at will CL9,detect_magic at will CL9,detect_thoughts at will CL9,fear at will CL9,protection_from_law at will CL9,see_invisible at will CL9,shatter at will CL9,dispel_law 3/day CL9,deeper_darkness 3/day CL9,fireball 3/day CL9",
+            "seven at will, 3/day dispel law, deeper darkness, fireball, CL 9 (MM p.230)");
         Is("annis", "disguise_self 3/day CL8,fog_cloud 3/day CL8", "3/day disguise self and fog cloud, CL 8 (MM p.143; CRE-154)");
         Is("mind_flayer", "charm_monster at will CL8,detect_thoughts at will CL8,levitate at will CL8,plane_shift at will CL8,suggestion at will CL8",
             "psionics at will, CL 8 (MM p.187)");

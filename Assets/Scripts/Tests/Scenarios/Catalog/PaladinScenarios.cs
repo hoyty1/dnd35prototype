@@ -12,7 +12,7 @@ namespace Tests.Scenarios
     /// LayOnHandsRules (a standard action: heals itself or a creature within touch, or damages an undead creature after a
     /// melee touch attack). The PC paladin is a Human paladin built from stats (STR 16, CHA 14) with the class kit's
     /// longsword (the shield is removed, so no off-hand prompt): BAB +3 at 3rd and +4 at 4th, STR +3, so +6 / +7.
-    /// NPC data checked through the NPC database files on 2026-10-14: human_paladin_3 (Paladin 3, STR 16, CHA 15: smite
+    /// NPC data checked through the NPC database files on 2026-12-23: human_paladin_3 (Paladin 3, STR 14, CHA 15: smite
     /// +2/+3, a 6-point Lay on Hands pool, longsword), target_dummy (Commoner 1, true neutral, 50 base HP, AC 6),
     /// zombie_shambler (undead).
     /// </summary>

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 using DND35e.Identifiers;
 
@@ -49,6 +50,8 @@ public static class NpcAlignmentGearTests
         TestUndeadTemplates();
         TestEveryDefinitionHasAlignment();
         TestMonsterManualAlignments();
+        TestCorrectedEquipmentFits();
+        TestEveryListedItemFits();
 
         if (GameManager.Instance == null)
         {
@@ -455,6 +458,7 @@ public static class NpcAlignmentGearTests
         CheckDefinitionAlignment("troglodyte", Alignment.ChaoticEvil, "MM p.246");
         CheckDefinitionAlignment("gargoyle", Alignment.ChaoticEvil, "MM p.113");
         CheckDefinitionAlignment("troll", Alignment.ChaoticEvil, "MM p.247");
+        CheckDefinitionAlignment("grimlock", Alignment.NeutralEvil, "MM p.140");
         // Outsiders.
         CheckDefinitionAlignment("lemure", Alignment.LawfulEvil, "MM p.57");
         CheckDefinitionAlignment("hell_hound", Alignment.LawfulEvil, "MM p.152");
@@ -502,6 +506,95 @@ public static class NpcAlignmentGearTests
         CheckDefinitionAlignment("elf_warrior", Alignment.ChaoticGood, "PHB p.104 Table 6-1 Elves CG");
         CheckDefinitionAlignment("dwarf_warrior", Alignment.LawfulGood, "PHB p.104 Table 6-1 Dwarves LG");
         CheckDefinitionAlignment("halfling_warrior", Alignment.TrueNeutral, "PHB p.104 Table 6-1 Halflings N");
+    }
+
+    /// <summary>
+    /// The gear of the entries corrected on 2026-12-23: each listed item exists, fits its slot, and the armor and shield
+    /// bonuses are the ones their armor class lines count.
+    /// </summary>
+    private static void TestCorrectedEquipmentFits()
+    {
+        foreach ((string id, int armor, int shield, string cite) in new[]
+                 {
+                     ("bugbear", 2, 1, "MM p.29 leather armor and light shield"),
+                     ("vampire", 4, 0, "MM p.250 masterwork chain shirt"),
+                     ("yuan_ti_abomination", 0, 2, "MM p.264 masterwork heavy shield"),
+                     ("human_paladin_3", 7, 2, "DMG p.120 half-plate and heavy shield"),
+                     ("werewolf", 0, 0, "MM p.175 hybrid: natural armor only"),
+                     ("wererat", 0, 0, "MM p.173 hybrid: natural armor only"),
+                     ("lich", 0, 0, "MM p.167 no armor worn"),
+                     ("human_monk_3", 0, 0, "DMG p.118 no armor worn"),
+                     ("human_monk_5", 0, 0, "DMG p.118 no armor worn"),
+                     ("human_monk_7", 0, 0, "DMG p.118 no armor worn"),
+                 })
+        {
+            NPCDefinition def = NPCDatabase.Get(id);
+            if (!Check(def != null, id + " is registered"))
+                continue;
+            int gotArmor = 0, gotShield = 0;
+            var bad = new List<string>();
+            foreach (EquipmentSlotPair pair in def.EquipmentIds ?? new List<EquipmentSlotPair>())
+            {
+                ItemData item = AnyItem(pair.ItemId);
+                if (item == null || !item.CanEquipIn(pair.Slot))
+                {
+                    bad.Add(pair.ItemId + " in " + pair.Slot);
+                    continue;
+                }
+                if (item.Type == ItemType.Armor) gotArmor += item.ArmorBonus;
+                if (item.Type == ItemType.Shield) gotShield += item.ShieldBonus;
+            }
+            Assert(bad.Count == 0, id + ": every listed item exists and fits its slot", string.Join(", ", bad));
+            Assert(gotArmor == armor && gotShield == shield, $"{id}: armor +{armor}, shield +{shield} ({cite})", $"got +{gotArmor}, +{gotShield}");
+        }
+    }
+
+    /// <summary>The listed gear whose item id does not exist (CRE-052): a corrected id leaves this list.</summary>
+    private static readonly HashSet<string> KnownMissingItems = new HashSet<string>
+    {
+        "drow: hand_crossbow in Ranged", "dwarf_warrior: dwarven_waraxe in MainHand", "dwarf_warrior: heavy_steel_shield in OffHand",
+        "halfling_warrior: light_crossbow in Ranged", "hobgoblin: light_steel_shield in OffHand", "lizardfolk: heavy_wooden_shield in OffHand",
+        "svirfneblin: heavy_pick in MainHand", "svirfneblin: light_crossbow in Ranged",
+    };
+
+    /// <summary>Every entry's listed gear names an item that exists and fits the slot it is listed under.</summary>
+    private static void TestEveryListedItemFits()
+    {
+        var bad = new List<string>();
+        var known = new HashSet<string>();
+        int pairs = 0;
+        foreach (NPCDefinition def in NPCDatabase.AllNPCs)
+        {
+            if (def?.EquipmentIds == null)
+                continue;
+            foreach (EquipmentSlotPair pair in def.EquipmentIds)
+            {
+                if (pair == null)
+                    continue;
+                pairs++;
+                ItemData item = AnyItem(pair.ItemId);
+                if (item != null && item.CanEquipIn(pair.Slot))
+                    continue;
+                string label = $"{def.Id}: {pair.ItemId} in {pair.Slot}";
+                if (item == null && KnownMissingItems.Contains(label))
+                    known.Add(label);
+                else
+                    bad.Add(label + (item == null ? " (no such item)" : ""));
+            }
+        }
+        Assert(bad.Count == 0, $"every EquipmentIds pair names an item that fits its slot ({pairs} pairs, {known.Count} missing items listed, CRE-052)", string.Join("; ", bad));
+        Assert(known.Count == KnownMissingItems.Count, "every listed missing item is still missing (else take it off KnownMissingItems)",
+            string.Join("; ", KnownMissingItems.Where(k => !known.Contains(k))));
+    }
+
+    /// <summary>Rings and wondrous items join ItemDatabase only in SceneBootstrap (ITM-032), so edit mode asks their own databases.</summary>
+    private static ItemData AnyItem(string id)
+        => WondrousItemDatabase.GetItem(id) ?? RingDatabase.GetRing(id) ?? ItemDatabase.GetItem(id);
+
+    private static bool Check(bool condition, string name)
+    {
+        Assert(condition, name);
+        return condition;
     }
 
     private static void CheckSpawnAlignment(string npcId, Alignment expected, string cite)

@@ -374,6 +374,7 @@ public static class NpcFeatDataTests
             case "Leadership":
             case "Multiattack":
             case "Quicken Spell-Like Ability":
+            case "Snatch":
             case "Wingover":
                 return true;
             default:

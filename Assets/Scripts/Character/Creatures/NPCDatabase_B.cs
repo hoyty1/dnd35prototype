@@ -137,29 +137,31 @@ public static partial class NPCDatabase
             CreatureType = "Humanoid",
             CharacterAlignment = Alignment.ChaoticEvil, // usually chaotic evil (MM p.29)
             ClassLevelsAreRacialHitDice = true, // 3 humanoid racial HD, not warrior levels (MM p.29, p.310)
-            EntryWeaponIds = new List<string> { "morningstar", "javelin" }, // MM p.29; attacks through the morningstar stand-in
-            EntryArmorCategory = ArmorCategory.Light, // leather armor and light wooden shield (MM p.29), not carried
             HitDice = 3,
             BABOverride = BABProgression.Medium,
             SizeCategory = SizeCategory.Medium,
             IsTallCreature = true,
             STR = 15, DEX = 12, CON = 13, WIS = 10, INT = 10, CHA = 9,
             NaturalArmorBonus = 3,
-            NaturalAttacks = new List<NaturalAttackDefinition>
-            {
-                new NaturalAttackDefinition { Name = "Morningstar", DamageDice = 8, DamageCount = 1, Count = 1, BonusDamageSource = DamageBonusSource.Strength, Range = 1, IsPrimary = true, PhysicalDamageTypes = DamageBypassTag.Bludgeoning | DamageBypassTag.Piercing } // weapon stand-in: morningstar, PHB p.116
-            },
+            NaturalAttacks = new List<NaturalAttackDefinition>(),
             BaseSpeed = 6,
             BaseHitDieHP = 16,
             HasScent = true,
             CreatureTags = new List<string> { "Humanoid", "Goblinoid", "MM35" },
             Feats = new List<string> { "Alertness", "Weapon Focus (morningstar)" }, // MM p.29
             SpecialAbilities = new List<string> { "Darkvision 60 ft.", "Scent" },
+            EquipmentIds = new List<EquipmentSlotPair> // MM p.29
+            {
+                new EquipmentSlotPair("morningstar", EquipSlot.MainHand),
+                new EquipmentSlotPair("shield_light_wooden", EquipSlot.OffHand),
+                new EquipmentSlotPair("leather_armor", EquipSlot.Armor)
+            },
+            BackpackItemIds = new List<string> { "javelin" },
             AIProfileArchetype = NPCAIProfileArchetype.Humanoid,
             SpriteColor = new Color(0.62f, 0.48f, 0.32f, 1f),
             PanelColor = new Color(0.25f, 0.18f, 0.1f, 0.85f),
             NameColor = new Color(0.9f, 0.75f, 0.55f),
-            Description = "Bugbear (CR 2). Stealthy goblinoid brute. Morningstar +4 (1d8+2). Darkvision, scent. MM 3.5e p.29."
+            Description = "Bugbear (CR 2). Stealthy goblinoid brute. Morningstar +5 (1d8+2). Darkvision, scent. MM 3.5e p.29."
         });
     }
 
@@ -421,7 +423,7 @@ public static partial class NPCDatabase
                 new NaturalAttackDefinition { Name = "Bite", DamageDice = 6, DamageCount = 1, Count = 1, BonusDamageSource = DamageBonusSource.StrengthHalf, Range = 1, IsPrimary = false }
             },
             CreatureTags = new List<string> { "Outsider", "Chaotic", "Evil", "Extraplanar", "Tanarri", "Telepathy100", "Darkvision60", "MM35" },
-            Feats = new List<string> { "Cleave", "Improved Initiative", "Multiattack", "Power Attack" },
+            Feats = new List<string> { "Cleave", "Multiattack", "Power Attack" },
             SpecialAbilities = new List<string> { "Protective Slime (Su): 1d8 acid to melee attackers/weapons", "Sneak Attack +2d6", "DR 10/cold iron or good", "SR 14", "Immune to electricity/poison", "Resist acid 10, cold 10, fire 10", MonsterSpellLikeData.Text("babau"), "Telepathy 100 ft.", "Darkvision 60 ft." },
             // The MM's spell-like abilities as data (MonsterSpellLikeData; batch 16 step 17), printed by the line above.
             SpellLikeAbilities = MonsterSpellLikeData.For("babau"),
@@ -553,7 +555,9 @@ public static partial class NPCDatabase
             },
             CreatureTags = new List<string> { "Outsider", "Evil", "Lawful", "Extraplanar", "Baatezu", "Darkvision60", "MM35" },
             Feats = new List<string> { "Improved Initiative", "Power Attack" },
-            SpecialAbilities = new List<string> { "Infernal Wound (Su): glaive wound bleeds 2 HP/round (DC 16 Heal or Heal spell to stop)", "Beard (Ex): touch attack, DC 16 Fort or devil chills disease", "Battle Frenzy (Ex): +4 Str for 6 rounds, 1/day", "DR 5/silver or good", "SR 17", "Immune to fire/poison", "Resist acid 10, cold 10", "See in Darkness (Su)", "Telepathy 100 ft." },
+            SpecialAbilities = new List<string> { "Infernal Wound (Su): glaive wound bleeds 2 HP/round (DC 16 Heal or Heal spell to stop)", "Beard (Ex): touch attack, DC 16 Fort or devil chills disease", "Battle Frenzy (Ex): +4 Str for 6 rounds, 1/day", "DR 5/silver or good", "SR 17", "Immune to fire/poison", "Resist acid 10, cold 10", MonsterSpellLikeData.Text("bearded_devil"), "See in Darkness (Su)", "Telepathy 100 ft." },
+            // The MM's spell-like abilities as data (MonsterSpellLikeData), printed by the line above.
+            SpellLikeAbilities = MonsterSpellLikeData.For("bearded_devil"),
             EquipmentIds = new List<EquipmentSlotPair>
             {
                 new EquipmentSlotPair("glaive", EquipSlot.MainHand)
@@ -677,7 +681,7 @@ public static partial class NPCDatabase
             HitDice = 8,
             SizeCategory = SizeCategory.Large,
             IsTallCreature = true,
-            STR = 19, DEX = 15, CON = 19, WIS = 6, INT = 6, CHA = 9,
+            STR = 19, DEX = 15, CON = 19, WIS = 6, INT = 6, CHA = 10,
             NaturalArmorBonus = 7,
             DamageReductionAmount = 5,
             DamageReductionBypass = DamageBypassTag.Lawful,
@@ -700,7 +704,9 @@ public static partial class NPCDatabase
             },
             CreatureTags = new List<string> { "Outsider", "Chaotic", "Extraplanar", "Darkvision60", "MM35" },
             Feats = new List<string> { "Dodge", "Mobility", "Multiattack" },
-            SpecialAbilities = new List<string> { "Pounce (Ex): full attack on charge", "Chaos Phage (Su): claw hit, DC 18 Fort or infected; transforms to red slaad in 1d4 weeks", "Summon Slaad: 40% chance 1 blue slaad", "DR 5/lawful", "SR 19", "Fast Healing 5", "Resist acid 5, cold 5, electricity 5, fire 5", "Darkvision 60 ft.", "Telepathy 100 ft." },
+            SpecialAbilities = new List<string> { "Pounce (Ex): full attack on charge", "Chaos Phage (Su): claw hit, DC 18 Fort or infected; transforms to red slaad in 1d4 weeks", MonsterSpellLikeData.Text("blue_slaad"), "Summon Slaad: 40% chance 1 blue slaad", "DR 5/lawful", "SR 19", "Fast Healing 5", "Resist acid 5, cold 5, electricity 5, fire 5", "Darkvision 60 ft.", "Telepathy 100 ft." },
+            // The MM's spell-like abilities as data (MonsterSpellLikeData), printed by the line above.
+            SpellLikeAbilities = MonsterSpellLikeData.For("blue_slaad"),
             AIProfileArchetype = NPCAIProfileArchetype.Berserk,
             SpriteColor = new Color(0.2f, 0.3f, 0.7f, 1f),
             PanelColor = new Color(0.04f, 0.08f, 0.28f, 0.85f),
@@ -798,7 +804,9 @@ public static partial class NPCDatabase
             NaturalAttacks = new List<NaturalAttackDefinition>(),
             CreatureTags = new List<string> { "Outsider", "Chaotic", "Good", "Extraplanar", "Eladrin", "Darkvision60", "MM35" },
             Feats = new List<string> { "Alertness", "Blind-Fight", "Improved Initiative" },
-            SpecialAbilities = new List<string> { "Whirlwind Form (Su): 10-ft. radius, 3d6+3 damage", "Alternate Form: whirlwind or humanoid", "Tongues (Su): constant", "DR 10/cold iron or evil", "SR 17", "Immune to electricity/petrification", "Resist cold 10, fire 10", "Blur (Sp): at will", "Charm Person (Sp): at will, DC 13", "Gust of Wind (Sp): at will, DC 14", "Mirror Image (Sp): at will", "Wind Wall (Sp): at will", "Lightning Bolt (Sp): 2/day, DC 15", "Cure Serious Wounds (Sp): 2/day", "Darkvision 60 ft., Low-light vision" },
+            SpecialAbilities = new List<string> { "Whirlwind Blast (Su), whirlwind form only: 20-ft. line, 3d6, Ref DC 16 half", "Alternate Form: whirlwind or humanoid", "Tongues (Su): constant", "DR 10/cold iron or evil", "SR 17", "Immune to electricity/petrification", "Resist cold 10, fire 10", MonsterSpellLikeData.Text("bralani"), "Darkvision 60 ft., Low-light vision" },
+            // The MM's spell-like abilities as data (MonsterSpellLikeData), printed by the line above.
+            SpellLikeAbilities = MonsterSpellLikeData.For("bralani"),
             EquipmentIds = new List<EquipmentSlotPair>
             {
                 new EquipmentSlotPair("scimitar", EquipSlot.MainHand),
@@ -878,15 +886,14 @@ public static partial class NPCDatabase
             HitDice = 11,
             SizeCategory = SizeCategory.Large,
             IsTallCreature = false,
-            STR = 14, DEX = 14, CON = 18, WIS = 15, INT = 17, CHA = 15,
-            NaturalArmorBonus = 14,
+            STR = 10, DEX = 14, CON = 18, WIS = 15, INT = 17, CHA = 15,
+            NaturalArmorBonus = 15,
             BaseSpeed = 1, // MM p.26: 5 ft., fly 20 ft. (good)
             FlySpeedFeet = 20,
             FlyManeuverability = FlyManeuverability.Good,
             FliesWithoutWings = true,
             BaseHitDieHP = 93,
             BAB = 8,
-            SpellResistance = 28,
             NaturalAttacks = new List<NaturalAttackDefinition>
             {
                 new NaturalAttackDefinition
@@ -949,7 +956,7 @@ public static partial class NPCDatabase
             HitDice = 9,
             SizeCategory = SizeCategory.Huge,
             IsTallCreature = false,
-            STR = 27, DEX = 9, CON = 20, WIS = 13, INT = 2, CHA = 6,
+            STR = 27, DEX = 15, CON = 20, WIS = 13, INT = 2, CHA = 6,
             NaturalArmorBonus = 12,
             BaseSpeed = 8, // 40 ft.
             BaseHitDieHP = 94,

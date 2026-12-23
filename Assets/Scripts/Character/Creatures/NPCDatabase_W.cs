@@ -235,9 +235,9 @@ public static partial class NPCDatabase
             CharacterAlignment = Alignment.TrueNeutral,
             HitDice = 7,
             SizeCategory = SizeCategory.Large,
-            IsTallCreature = true,
+            IsTallCreature = false, // MM p.259: space 10 ft., reach 5 ft.
             STR = 19, DEX = 12, CON = 15, WIS = 12, INT = 6, CHA = 9,
-            NaturalArmorBonus = 5,
+            NaturalArmorBonus = 8,
             BaseSpeed = 4, // MM p.259: 20 ft., fly 60 ft. (poor)
             FlySpeedFeet = 60,
             FlyManeuverability = FlyManeuverability.Poor,
@@ -255,25 +255,25 @@ public static partial class NPCDatabase
                 new NaturalAttackDefinition
                 {
                     Name = "Bite", DamageDice = 8, DamageCount = 2, Count = 1,
-                    BonusDamageSource = DamageBonusSource.StrengthHalf,
+                    BonusDamageSource = DamageBonusSource.Strength, // MM p.259 prints 2d8+4 as a secondary attack too
                     Range = 1, IsPrimary = false
                 },
                 new NaturalAttackDefinition
                 {
-                    Name = "Wing", DamageDice = 4, DamageCount = 1, Count = 2,
+                    Name = "Wing", DamageDice = 8, DamageCount = 1, Count = 2,
                     BonusDamageSource = DamageBonusSource.StrengthHalf,
                     Range = 1, IsPrimary = false
                 },
                 new NaturalAttackDefinition
                 {
                     Name = "Talon", DamageDice = 6, DamageCount = 2, Count = 2,
-                    BonusDamageSource = DamageBonusSource.StrengthHalf,
+                    BonusDamageSource = DamageBonusSource.Strength, // MM p.259 prints 2d6+4 as a secondary attack too
                     Range = 1, IsPrimary = false
                 }
             },
             HasImprovedGrab = true,
             CreatureTags = new List<string> { "Dragon", "Darkvision60", "LowLightVision", "HasScent", "MM35" },
-            Feats = new List<string> { "Alertness", "Flyby Attack", "Multiattack" },
+            Feats = new List<string> { "Ability Focus (poison)", "Alertness", "Flyby Attack", "Multiattack" }, // the poison's DC 17 includes Ability Focus
             HasScent = true,
             SpecialAbilities = new List<string>
             {

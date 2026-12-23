@@ -22,7 +22,7 @@ public static class BaseCreatureDefinitions
             Name = "Owlbear",
             HitDice = 5,
             SizeCategory = SizeCategory.Large,
-            IsTallCreature = true,
+            IsTallCreature = false, // space 10 ft., reach 5 ft. (MM p.206)
             STR = 21, DEX = 12, CON = 21, WIS = 12, INT = 2, CHA = 10,
             BAB = 5,
             BaseSpeed = 6, // 30 ft

@@ -57,6 +57,8 @@ public static class LycanthropeTemplate
         public bool HasPounce;
         public bool HasRake;
         public NaturalAttackDefinition RakeAttack;
+        /// <summary>The base animal's feats, added to the base creature's (MM p.177).</summary>
+        public string[] AnimalFeats;
     }
 
     /// <summary>
@@ -75,7 +77,8 @@ public static class LycanthropeTemplate
                     AnimalHD = 2, AnimalSize = SizeCategory.Medium,
                     AnimalNaturalArmor = 2, AnimalSpeed = 10, // 50 ft
                     AnimalBAB = 1,
-                    HasTrip = true, TripBonus = 2 // the MM p.174 werewolf's trip modifier (reference only)
+                    HasTrip = true, TripBonus = 2, // the MM p.174 werewolf's trip modifier (reference only)
+                    AnimalFeats = new[] { "Track", "Weapon Focus (bite)" } // MM p.283
                 };
 
             case LycanthropeAnimalType.DireWolf:
@@ -87,7 +90,8 @@ public static class LycanthropeTemplate
                     AnimalHD = 6, AnimalSize = SizeCategory.Large,
                     AnimalNaturalArmor = 3, AnimalSpeed = 10, // 50 ft
                     AnimalBAB = 4,
-                    HasTrip = true, TripBonus = 15 // the MM p.174 werewolf lord's trip modifier (reference only)
+                    HasTrip = true, TripBonus = 15, // the MM p.174 werewolf lord's trip modifier (reference only)
+                    AnimalFeats = new[] { "Alertness", "Run", "Track", "Weapon Focus (bite)" } // MM p.65
                 };
 
             case LycanthropeAnimalType.Boar:
@@ -98,7 +102,8 @@ public static class LycanthropeTemplate
                     StrMod = 4, DexMod = 0, ConMod = 6,
                     AnimalHD = 3, AnimalSize = SizeCategory.Medium,
                     AnimalNaturalArmor = 6, AnimalSpeed = 8, // 40 ft
-                    AnimalBAB = 2
+                    AnimalBAB = 2,
+                    AnimalFeats = new[] { "Alertness", "Toughness" } // MM p.270
                 };
 
             case LycanthropeAnimalType.DireBoar:
@@ -109,7 +114,8 @@ public static class LycanthropeTemplate
                     StrMod = 16, DexMod = 0, ConMod = 6,
                     AnimalHD = 7, AnimalSize = SizeCategory.Large,
                     AnimalNaturalArmor = 6, AnimalSpeed = 8, // 40 ft
-                    AnimalBAB = 5
+                    AnimalBAB = 5,
+                    AnimalFeats = new[] { "Alertness", "Endurance", "Iron Will" } // MM p.63
                 };
 
             case LycanthropeAnimalType.Rat:
@@ -120,7 +126,8 @@ public static class LycanthropeTemplate
                     StrMod = 0, DexMod = 6, ConMod = 2,
                     AnimalHD = 1, AnimalSize = SizeCategory.Small,
                     AnimalNaturalArmor = 1, AnimalSpeed = 8, // 40 ft
-                    AnimalBAB = 0
+                    AnimalBAB = 0,
+                    AnimalFeats = new[] { "Alertness", "Weapon Finesse" } // MM p.64
                 };
 
             case LycanthropeAnimalType.Tiger:
@@ -132,6 +139,7 @@ public static class LycanthropeTemplate
                     AnimalHD = 6, AnimalSize = SizeCategory.Large,
                     AnimalNaturalArmor = 3, AnimalSpeed = 8, // 40 ft
                     AnimalBAB = 4,
+                    AnimalFeats = new[] { "Alertness", "Improved Natural Attack (bite)", "Improved Natural Attack (claw)" }, // MM p.281
                     HasImprovedGrab = true,
                     HasPounce = true,
                     HasRake = true,
@@ -151,7 +159,8 @@ public static class LycanthropeTemplate
                     AnimalHD = 6, AnimalSize = SizeCategory.Large,
                     AnimalNaturalArmor = 5, AnimalSpeed = 8, // 40 ft
                     AnimalBAB = 4,
-                    HasImprovedGrab = true
+                    HasImprovedGrab = true,
+                    AnimalFeats = new[] { "Endurance", "Run", "Track" } // MM p.269
                 };
 
             default:
@@ -238,7 +247,8 @@ public static class LycanthropeTemplate
               + FeatManager.HitPointBonusForFeats(baseCreature.Feats);
         int animalHP = ClassProgression.AveragedHitPoints(8, animal.AnimalHD, hybridConMod,
             CreatureClassEngine.AveragedHalfPointDice(baseCreature));
-        lycan.BaseHitDieHP = creatureHP + animalHP;
+        // The animal's own Toughness (the boar's) counts in the total too: the MM p.172 wereboar's 1d8+4 holds it.
+        lycan.BaseHitDieHP = creatureHP + animalHP + FeatManager.HitPointBonusForFeats(animal.AnimalFeats);
 
         // ── BAB: add creature BAB + animal BAB ──
         int creatureBAB = baseCreature.BAB > 0 ? baseCreature.BAB : creatureHD * 3 / 4;
@@ -273,12 +283,12 @@ public static class LycanthropeTemplate
             Range = 1
         });
 
-        // Bite attack (secondary in hybrid when using weapons)
+        // Bite attack, or a gore for the boars (secondary in hybrid when using weapons)
         int biteDice = GetHybridBiteDamageDice(hybridSize);
         int biteCount = GetHybridBiteDamageCount(hybridSize);
         var biteAttack = new NaturalAttackDefinition
         {
-            Name = "Bite",
+            Name = GetHybridSecondaryAttackName(animalType),
             DamageDice = biteDice,
             DamageCount = biteCount,
             Count = 1,
@@ -287,7 +297,7 @@ public static class LycanthropeTemplate
             Range = 1
         };
 
-        // Curse of Lycanthropy: natural lycanthropes can spread it via bite
+        // Curse of Lycanthropy: natural lycanthropes can spread it via the bite (the boars via the gore)
         if (isNatural)
         {
             // We use the disease system to represent the curse.
@@ -349,15 +359,21 @@ public static class LycanthropeTemplate
 
         // ── Saves: combined from creature + animal ──
         // We set the save progression to match the combined totals.
-        // Animal saves are Good Fort/Ref, Poor Will typically.
-        // This is approximated through the override system.
+        // Animal saves are Good Fort/Ref, Poor Will; a dire animal's Will is good too (MM p.63-65).
+        // This is approximated through the override system: a base without real class levels has its own Hit Die
+        // counted in the animal's progressions, so a save can be a point or two off the exact sum (CRE-055).
         lycan.FortitudeSaveOverride = SaveProgression.Good;
         lycan.ReflexSaveOverride = SaveProgression.Good;
-        lycan.WillSaveOverride = SaveProgression.Poor;
+        lycan.WillSaveOverride = IsDireAnimal(animalType) ? SaveProgression.Good : SaveProgression.Poor;
 
-        // ── Feats: keep creature feats, add Iron Will as bonus ──
+        // ── Feats: keep creature feats, add the base animal's (MM p.177) and Iron Will as bonus ──
+        // A feat both have counts once, except Toughness, which can be taken more than once (PHB p.101).
         if (lycan.Feats == null)
             lycan.Feats = new List<string>();
+        if (animal.AnimalFeats != null)
+            foreach (string feat in animal.AnimalFeats)
+                if (feat == "Toughness" || !lycan.Feats.Contains(feat))
+                    lycan.Feats.Add(feat);
         if (!lycan.Feats.Contains("Iron Will"))
             lycan.Feats.Add("Iron Will");
 
@@ -414,7 +430,7 @@ public static class LycanthropeTemplate
                            $"in hybrid form. Once a {baseCreature.Name.ToLowerInvariant()}, " +
                            $"now a fearsome blend of humanoid and {animal.AnimalName.ToLowerInvariant()}. " +
                            $"DR {lycan.DamageReductionAmount}/silver. " +
-                           (isNatural ? "Can spread the curse of lycanthropy via bite." : "Cannot spread the curse.");
+                           (isNatural ? $"Can spread the curse of lycanthropy via {GetHybridSecondaryAttackName(animalType).ToLowerInvariant()}." : "Cannot spread the curse.");
 
         return lycan;
     }
@@ -456,7 +472,23 @@ public static class LycanthropeTemplate
     }
 
     /// <summary>
-    /// Bite damage die by hybrid size.
+    /// The hybrid's secondary natural attack: a bite by the template (MM p.175), a gore for the boars, whose own entries
+    /// print one in hybrid form (wereboar, MM p.172; hill giant dire wereboar, MM p.177) (CRE-285).
+    /// </summary>
+    private static string GetHybridSecondaryAttackName(LycanthropeAnimalType animalType)
+    {
+        return animalType == LycanthropeAnimalType.Boar || animalType == LycanthropeAnimalType.DireBoar ? "Gore" : "Bite";
+    }
+
+    /// <summary>True for the dire base animals (the wererat's is the dire rat), whose three saves are all good (MM p.63-65).</summary>
+    private static bool IsDireAnimal(LycanthropeAnimalType animalType)
+    {
+        return animalType == LycanthropeAnimalType.DireWolf || animalType == LycanthropeAnimalType.DireBoar
+            || animalType == LycanthropeAnimalType.Rat;
+    }
+
+    /// <summary>
+    /// Bite (or gore) damage die by hybrid size.
     /// </summary>
     public static int GetHybridBiteDamageDice(SizeCategory size)
     {
@@ -612,7 +644,7 @@ public static class LycanthropeTemplate
 
         if (isNatural)
         {
-            abilities.Add("Curse of Lycanthropy (Su): DC 15 Fort save on bite or contract lycanthropy");
+            abilities.Add($"Curse of Lycanthropy (Su): DC 15 Fort save on {GetHybridSecondaryAttackName(animalType).ToLowerInvariant()} or contract lycanthropy");
         }
 
         abilities.Add($"Lycanthropic Empathy: +4 on checks to influence {animal.AnimalName.ToLowerInvariant()}s");
@@ -695,6 +727,21 @@ public static class LycanthropeFactory
         return LycanthropeTemplate.Apply(baseDef, animalType, isNatural, overrideId, overrideName);
     }
 
+    /// <summary>
+    /// Sets the dice of a hybrid's natural attack that Improved Natural Attack raises above the template's size table
+    /// (MM p.304; no rule reads the feat, so the data holds the raised dice).
+    /// </summary>
+    private static void SetNaturalAttackDice(NPCDefinition lycan, string attackName, int count, int dice)
+    {
+        foreach (NaturalAttackDefinition attack in lycan.NaturalAttacks)
+        {
+            if (attack.Name != attackName)
+                continue;
+            attack.DamageCount = count;
+            attack.DamageDice = dice;
+        }
+    }
+
     // ────────────────────────────────────────────
     //  Standard Werewolf (Human Warrior 1 + Wolf)
     //  MM p.174 — CR 3, natural, chaotic evil
@@ -715,16 +762,15 @@ public static class LycanthropeFactory
             HitDice = 1,
             SizeCategory = SizeCategory.Medium,
             IsTallCreature = true,
-            STR = 13, DEX = 11, CON = 12, WIS = 11, INT = 10, CHA = 8,
+            STR = 13, DEX = 11, CON = 12, WIS = 9, INT = 10, CHA = 8, // MM p.174
             BAB = 1,
             BaseSpeed = 6, // 30 ft
             NaturalArmorBonus = 0,
             CreatureType = "Humanoid",
             CreatureTags = new List<string> { "Humanoid", "Human" }, // MM p.171-177: Humanoid (Human); favored enemy (CHR-020)
             BaseHitDieHP = 5, // 1d8+1
-            // MM p.175: the werewolf has Improved Initiative, Iron Will (template), Stealthy, Track and
-            // Weapon Focus (bite); the attack-math feats follow the MM (CRE-045), the rest is the custom build.
-            Feats = new List<string> { "Track", "Weapon Focus (bite)" },
+            // MM p.175: the warrior's two feats; the wolf adds Track and Weapon Focus (bite), the template Iron Will.
+            Feats = new List<string> { "Improved Initiative", "Stealthy" },
             EquipmentIds = new List<EquipmentSlotPair>(),
             BackpackItemIds = new List<string>(),
             ChallengeRating = "1"
@@ -733,16 +779,16 @@ public static class LycanthropeFactory
         var lycan = LycanthropeTemplate.Apply(baseDef, LycanthropeAnimalType.Wolf,
             isNatural: true, overrideId: "werewolf", overrideName: "Werewolf (Hybrid)");
 
-        // MM werewolf hybrid wields a battleaxe
+        // A hybrid may wield a weapon (MM p.173). Its MM p.175 column counts no armor (AC 16): the chain shirt and the light
+        // shield are the human form's.
         lycan.EquipmentIds = new List<EquipmentSlotPair>
         {
-            new EquipmentSlotPair(ItemIDs.BATTLEAXE, EquipSlot.RightHand),
-            new EquipmentSlotPair(ItemIDs.CHAIN_SHIRT, EquipSlot.Armor)
+            new EquipmentSlotPair(ItemIDs.BATTLEAXE, EquipSlot.RightHand)
         };
         lycan.BackpackItemIds = new List<string>();
 
-        // Verify stats match MM p.174:
-        // Hybrid form: STR 15 (13+2), DEX 15 (11+4), CON 16 (12+4), WIS 13 (11+2)
+        // MM p.175:
+        // Hybrid form: STR 15 (13+2), DEX 15 (11+4), CON 16 (12+4), WIS 11 (9+2)
         // HD: 1d8+3 (warrior) + 2d8+6 (wolf) = 3 HD total
         // HP: ~22 (5+3con from base, + 2*4.5+6 = 15 from wolf = ~23)
         // BAB: +1 (warrior) + 1 (wolf) = +2
@@ -775,9 +821,12 @@ public static class LycanthropeFactory
             Name = "Human Fighter",
             HitDice = 10,
             Level = 10,
+            // Ten real fighter levels beside the dire wolf's 6 Hit Dice, so each part has its own base saves (MM p.177; CRE-055).
+            CharacterClass = "Fighter",
+            ClassLevelsAreRacialHitDice = false,
             SizeCategory = SizeCategory.Medium,
             IsTallCreature = true,
-            STR = 18, DEX = 14, CON = 14, WIS = 12, INT = 10, CHA = 12,
+            STR = 18, DEX = 14, CON = 14, WIS = 10, INT = 10, CHA = 12, // base Wis 10 (MM p.174); the template adds 2
             BAB = 10,
             BaseSpeed = 6,
             NaturalArmorBonus = 0,
@@ -803,26 +852,30 @@ public static class LycanthropeFactory
             isNatural: true, overrideId: "werewolf_lord", overrideName: "Werewolf Lord (Hybrid)");
 
         // The werewolf lord is Large in hybrid form (dire wolf is Large)
-        // Equipment: +2 bastard sword, mithral chain shirt, heavy shield (simplified)
+        // Equipment: +2 bastard sword (simplified). The MM p.176 hybrid column counts no armor or shield (AC 19); the chain
+        // shirt and the heavy shield are the human form's.
         lycan.EquipmentIds = new List<EquipmentSlotPair>
         {
-            new EquipmentSlotPair(ItemIDs.LONGSWORD, EquipSlot.RightHand), // substitute for bastard sword
-            new EquipmentSlotPair(ItemIDs.CHAIN_SHIRT, EquipSlot.Armor),
-            new EquipmentSlotPair(ItemIDs.SHIELD_HEAVY_STEEL, EquipSlot.LeftHand)
+            new EquipmentSlotPair(ItemIDs.LONGSWORD, EquipSlot.RightHand) // substitute for bastard sword (ITM-125)
         };
         lycan.BackpackItemIds = new List<string>();
 
+        lycan.NaturalArmorBonus = 6; // dire wolf 3 + 2, and Improved Natural Armor +1 (MM p.176)
+        SetNaturalAttackDice(lycan, "Bite", 2, 6); // Improved Natural Attack (bite) (MM p.176)
+        // The dire wolf's 6 Hit Dice have three good saves (dire animals, MM p.65): with the fighter's 7/3/3 the base saves
+        // are 12/8/8, and the totals the MM p.176 hybrid's Fort +17, Ref +12, Will +11.
+
         // MM hybrid stats:
-        // STR 32 (18+14), DEX 18 (14+4), CON 20 (14+6), WIS 14 (12+2)
+        // STR 32 (18+14), DEX 18 (14+4), CON 20 (14+6), WIS 12 (10+2)
         // HD: 10d10 + 6d8 = 16 HD total
         // HP: 132 (75 + 6*4.5+6*5 = 75 + 57 = 132)
         // BAB: 10 + 4 = 14
-        // Nat armor: max(0, 3) + 2 = 5 → MM says 6 (has Improved Natural Armor feat)
+        // Nat armor: max(0, 3) + 2 + 1 (Improved Natural Armor feat) = 6; AC 19, touch 13, flat-footed 15
         // DR 10/silver
         // CR 14
 
         lycan.Description = "A terrifying werewolf lord in hybrid form — a Large, " +
-                           "battle-hardened fighter merged with a dire wolf. Wields a bastard sword " +
+                           "battle-hardened fighter merged with a dire wolf. Wields a longsword " +
                            "alongside devastating natural attacks. DR 10/silver, CR 14.";
         lycan.CharacterAlignment = Alignment.ChaoticEvil;
         return lycan;
@@ -847,7 +900,7 @@ public static class LycanthropeFactory
             HitDice = 1,
             SizeCategory = SizeCategory.Medium,
             IsTallCreature = true,
-            STR = 10, DEX = 15, CON = 12, WIS = 12, INT = 13, CHA = 8,
+            STR = 10, DEX = 11, CON = 12, WIS = 9, INT = 13, CHA = 8, // Dex and Wis: MM p.172 (the rest: CRE-249)
             BAB = 0,
             BaseSpeed = 6,
             NaturalArmorBonus = 0,
@@ -863,15 +916,14 @@ public static class LycanthropeFactory
         var lycan = LycanthropeTemplate.Apply(baseDef, LycanthropeAnimalType.Rat,
             isNatural: true, overrideId: "wererat", overrideName: "Wererat (Hybrid)");
 
-        // Wererat uses rapier and light crossbow
+        // Wererat uses rapier and light crossbow. The MM p.173 hybrid column counts no armor (AC 16).
         lycan.EquipmentIds = new List<EquipmentSlotPair>
         {
-            new EquipmentSlotPair(ItemIDs.RAPIER, EquipSlot.RightHand),
-            new EquipmentSlotPair(ItemIDs.CHAIN_SHIRT, EquipSlot.Armor)
+            new EquipmentSlotPair(ItemIDs.RAPIER, EquipSlot.RightHand)
         };
         lycan.BackpackItemIds = new List<string>();
 
-        // Hybrid: STR 10 (+0), DEX 21 (15+6), CON 14 (12+2), WIS 14 (12+2)
+        // Hybrid: STR 10 (+0), DEX 17 (11+6), CON 14 (12+2), WIS 11 (9+2)
         // HD: 1d6 + 1d8 = 2 HD total
         // BAB: 0 + 0 = 0
         // Nat armor: max(0, 1) + 2 = 3
@@ -907,14 +959,14 @@ public static class LycanthropeFactory
             HitDice = 1,
             SizeCategory = SizeCategory.Medium,
             IsTallCreature = true,
-            STR = 16, DEX = 10, CON = 14, WIS = 10, INT = 8, CHA = 8,
+            STR = 16, DEX = 10, CON = 14, WIS = 9, INT = 8, CHA = 8, // Wis: MM p.171 (the rest: CRE-265)
             BAB = 1,
             BaseSpeed = 8, // 40 ft (barbarian fast movement)
             NaturalArmorBonus = 0,
             CreatureType = "Humanoid",
             CreatureTags = new List<string> { "Humanoid", "Human" }, // MM p.171-177: Humanoid (Human); favored enemy (CHR-020)
-            BaseHitDieHP = 9, // 1d12+2
-            Feats = new List<string> { "Power Attack" },
+            BaseHitDieHP = 8, // 1d12+2 averaged; its half point joins the boar's pool
+            Feats = new List<string> { "Improved Bull Rush", "Power Attack" }, // MM p.172; the boar adds Alertness and Toughness
             EquipmentIds = new List<EquipmentSlotPair>(),
             BackpackItemIds = new List<string>(),
             ChallengeRating = "1"
@@ -926,13 +978,13 @@ public static class LycanthropeFactory
         // Wereboar uses greataxe
         lycan.EquipmentIds = new List<EquipmentSlotPair>
         {
-            new EquipmentSlotPair(ItemIDs.GREATAXE, EquipSlot.Hands),
+            new EquipmentSlotPair(ItemIDs.GREATAXE, EquipSlot.RightHand),
             new EquipmentSlotPair(ItemIDs.CHAIN_SHIRT, EquipSlot.Armor)
         };
         lycan.BackpackItemIds = new List<string>();
 
-        // Hybrid: STR 20 (16+4), DEX 10 (+0), CON 20 (14+6), WIS 12 (10+2)
-        // HD: 1d12 + 3d8 = 4 HD total
+        // Hybrid: STR 20 (16+4), DEX 10 (+0), CON 20 (14+6), WIS 11 (9+2)
+        // HD: 1d12+2 + 3d8+15 = 4 HD total, 40 hp with the boar's Toughness
         // BAB: 1 + 2 = 3
         // Nat armor: max(0, 6) + 2 = 8
         // DR 10/silver
@@ -965,7 +1017,7 @@ public static class LycanthropeFactory
             Level = 4,
             SizeCategory = SizeCategory.Medium,
             IsTallCreature = true,
-            STR = 14, DEX = 16, CON = 12, WIS = 12, INT = 10, CHA = 10,
+            STR = 14, DEX = 11, CON = 12, WIS = 9, INT = 10, CHA = 10, // Dex and Wis: MM p.173 (the rest: CRE-250)
             BAB = 4,
             BaseSpeed = 6,
             NaturalArmorBonus = 0,
@@ -987,7 +1039,11 @@ public static class LycanthropeFactory
         lycan.EquipmentIds = new List<EquipmentSlotPair>();
         lycan.BackpackItemIds = new List<string>();
 
-        // Hybrid: STR 26 (14+12), DEX 20 (16+4), CON 18 (12+6), WIS 14 (12+2)
+        // Improved Natural Attack (claw, bite): 1d6 to 1d8 and 1d8 to 2d6 (MM p.174)
+        SetNaturalAttackDice(lycan, "Claw", 1, 8);
+        SetNaturalAttackDice(lycan, "Bite", 2, 6);
+
+        // Hybrid: STR 26 (14+12), DEX 15 (11+4), CON 18 (12+6), WIS 11 (9+2)
         // HD: 4d10 + 6d8 = 10 HD total
         // Size: Large (tiger size)
         // BAB: 4 + 4 = 8
@@ -1022,7 +1078,7 @@ public static class LycanthropeFactory
             HitDice = 1,
             SizeCategory = SizeCategory.Medium,
             IsTallCreature = true,
-            STR = 14, DEX = 10, CON = 14, WIS = 12, INT = 10, CHA = 8,
+            STR = 14, DEX = 10, CON = 14, WIS = 9, INT = 10, CHA = 8, // Wis: MM p.171 (the rest: CRE-264)
             BAB = 0,
             BaseSpeed = 6,
             NaturalArmorBonus = 0,
@@ -1043,7 +1099,7 @@ public static class LycanthropeFactory
         lycan.EquipmentIds = new List<EquipmentSlotPair>();
         lycan.BackpackItemIds = new List<string>();
 
-        // Hybrid: STR 30 (14+16), DEX 12 (10+2), CON 22 (14+8), WIS 14 (12+2)
+        // Hybrid: STR 30 (14+16), DEX 12 (10+2), CON 22 (14+8), WIS 11 (9+2)
         // HD: 1d4 + 6d8 = 7 HD total
         // Size: Large (brown bear)
         // BAB: 0 + 4 = 4
@@ -1060,17 +1116,14 @@ public static class LycanthropeFactory
 
     // ────────────────────────────────────────────
     //  Dire Wereboar (Human Barbarian 1 + Dire Boar)
-    //  MM p.172 — CR 7, natural
+    //  MM p.177-178 — CR 5, natural, neutral
     // ────────────────────────────────────────────
 
     /// <summary>
     /// Dire Wereboar — Human barbarian 1 / dire boar hybrid.
-    /// MM p.172. Even tougher than the standard wereboar.
-    /// CR 7 (1 base + 4 for dire boar 7 HD... wait, 7 HD = +4, so CR 5... 
-    /// actually the dire boar is 7 HD which puts it in the 6-10 range = +4).
-    /// Per MM, dire wereboar CR = 5 + 4 = 9? Let's check...
-    /// MM says dire wereboar is actually listed at CR 7.
-    /// We'll use the MM listed value.
+    /// Even tougher than the standard wereboar. The only dire wereboar the MM prints is a hill giant (MM p.177, CR 11);
+    /// this one is built by the template.
+    /// CR 5 (1 base + 4 for dire boar 7 HD, MM p.177).
     /// </summary>
     public static NPCDefinition DireWereboar()
     {
@@ -1081,14 +1134,16 @@ public static class LycanthropeFactory
             HitDice = 1,
             SizeCategory = SizeCategory.Medium,
             IsTallCreature = true,
-            STR = 16, DEX = 10, CON = 14, WIS = 10, INT = 8, CHA = 8,
+            // The elite array as the DMG p.112 barbarian arranges it (15/14/13/10/12/8), with that table's increases at 4 and
+            // 8 Hit Dice (Str 16, Con 14): 1 barbarian level and the dire boar's 7 Hit Dice (MM p.177, p.291).
+            STR = 16, DEX = 14, CON = 14, WIS = 12, INT = 10, CHA = 8,
             BAB = 1,
             BaseSpeed = 8, // 40 ft
             NaturalArmorBonus = 0,
             CreatureType = "Humanoid",
             CreatureTags = new List<string> { "Humanoid", "Human" }, // MM p.171-177: Humanoid (Human); favored enemy (CHR-020)
-            BaseHitDieHP = 9,
-            Feats = new List<string> { "Power Attack", "Cleave" },
+            BaseHitDieHP = 8, // 1d12+2, averaged as the MM p.176 werewolf lord's class dice are; its half point joins the animal's pool
+            Feats = new List<string> { "Power Attack", "Cleave" }, // the dire boar adds Alertness and Endurance
             EquipmentIds = new List<EquipmentSlotPair>(),
             BackpackItemIds = new List<string>(),
             ChallengeRating = "1"
@@ -1097,28 +1152,25 @@ public static class LycanthropeFactory
         var lycan = LycanthropeTemplate.Apply(baseDef, LycanthropeAnimalType.DireBoar,
             isNatural: true, overrideId: "dire_wereboar", overrideName: "Dire Wereboar (Hybrid)");
 
-        // Override CR to match MM listing
-        lycan.ChallengeRating = "7";
-
         // Dire wereboar uses greatclub or fights unarmed
         lycan.EquipmentIds = new List<EquipmentSlotPair>
         {
-            new EquipmentSlotPair(ItemIDs.GREATCLUB, EquipSlot.Hands)
+            new EquipmentSlotPair(ItemIDs.GREATCLUB, EquipSlot.RightHand)
         };
         lycan.BackpackItemIds = new List<string>();
 
-        // Hybrid: STR 32 (16+16), DEX 10 (+0), CON 20 (14+6), WIS 12 (10+2)
-        // HD: 1d12 + 7d8 = 8 HD total
+        // Hybrid: STR 32 (16+16), DEX 14 (+0), CON 20 (14+6), WIS 14 (12+2)
+        // HD: 1d12+2 + 7d8+35 = 8 HD total, 75 hp
         // Size: Large (dire boar)
         // BAB: 1 + 5 = 6
         // Nat armor: max(0, 6) + 2 = 8
         // DR 10/silver
-        // CR 7
+        // CR 5
 
         lycan.Description = "A dire wereboar in hybrid form — a massive, bristling brute " +
                            "even larger and more fearsome than a standard wereboar. Its thick " +
                            "hide and dire boar heritage make it incredibly tough. DR 10/silver.";
-        lycan.CharacterAlignment = Alignment.ChaoticNeutral;
+        lycan.CharacterAlignment = Alignment.TrueNeutral; // MM p.177-178
         return lycan;
     }
 
@@ -1145,8 +1197,9 @@ public static class LycanthropeFactory
             NaturalArmorBonus = 0,
             CreatureType = "Humanoid",
             CreatureTags = new List<string> { "Humanoid", "Human" }, // MM p.171-177: Humanoid (Human); favored enemy (CHR-020)
-            BaseHitDieHP = 4, // 1d4
-            Feats = new List<string>(),
+            BaseHitDieHP = 2, // 1d4 averaged (MM p.175: 1d4 plus 2d8+4, 15 hp); its half point joins the wolf's pool
+            // A human's two 1st-level feats, the MM p.175 werewolf's human picks; the wolf adds Track and Weapon Focus (bite).
+            Feats = new List<string> { "Improved Initiative", "Stealthy" },
             EquipmentIds = new List<EquipmentSlotPair>(),
             BackpackItemIds = new List<string>(),
             ChallengeRating = "1/3"

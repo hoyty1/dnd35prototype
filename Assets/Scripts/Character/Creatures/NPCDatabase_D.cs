@@ -110,7 +110,7 @@ public static partial class NPCDatabase
             SpriteColor = new Color(0.84f, 0.68f, 0.48f, 1f),
             PanelColor = new Color(0.24f, 0.15f, 0.09f, 0.85f),
             NameColor = new Color(0.99f, 0.88f, 0.72f),
-            Description = "Monster Manual riding dog. Medium war-trained canine with high speed and a powerful bite."
+            Description = "Monster Manual riding dog. Medium canine with high speed and a powerful bite."
         });
     }
 
@@ -385,9 +385,9 @@ public static partial class NPCDatabase
             BAB = 3,
             Immunities = new CreatureImmunities { immuneToPoison = true },
             NaturalAttacks = new List<NaturalAttackDefinition>(),
-            CreatureTags = new List<string> { "Monstrous Humanoid", "MM35" },
+            CreatureTags = new List<string> { "Monstrous Humanoid", "Darkvision60", "MM35" },
             Feats = new List<string> { "Blind-Fight", "Exotic Weapon Proficiency (repeating crossbow)" },
-            SpecialAbilities = new List<string> { "Madness: immune to confusion/insanity, uses CHA for Will saves", "SR 15", "Vulnerability to sunlight (dazzled)", MonsterSpellLikeData.Text("derro"), "Poison Use" },
+            SpecialAbilities = new List<string> { "Madness: immune to confusion/insanity, uses CHA for Will saves", "SR 15", "Vulnerability to Sunlight (Ex): 1 Con damage per hour of exposure to sunlight", MonsterSpellLikeData.Text("derro"), "Poison Use", "Darkvision 60 ft." },
             // The MM's spell-like abilities as data (MonsterSpellLikeData; batch 16 step 17), printed by the line above.
             SpellLikeAbilities = MonsterSpellLikeData.For("derro"),
             EquipmentIds = new List<EquipmentSlotPair>
@@ -736,7 +736,7 @@ public static partial class NPCDatabase
             NaturalAttacks = new List<NaturalAttackDefinition>(),
             CreatureTags = new List<string> { "Humanoid", "Elf", "Drow", "MM35" },
             Feats = new List<string> { "Weapon Focus (rapier)" },
-            SpecialAbilities = new List<string> { "Darkvision 120 ft.", "SR 12", "Light blindness", "Immune to sleep", "+2 saves vs. enchantment", MonsterSpellLikeData.Text("drow"), "Poison Use (no risk of self-poisoning)" },
+            SpecialAbilities = new List<string> { "Darkvision 120 ft.", "SR 12", "Light blindness", "Immune to sleep", "+2 saves vs. enchantment", MonsterSpellLikeData.Text("drow"), "Poison (Ex): drow knockout poison on weapons, DC 13 Fort, unconscious / unconscious 2d4 hours" },
             // The MM's spell-like abilities as data (MonsterSpellLikeData; batch 16 step 17), printed by the line above.
             SpellLikeAbilities = MonsterSpellLikeData.For("drow"),
             EquipmentIds = new List<EquipmentSlotPair>
@@ -749,7 +749,7 @@ public static partial class NPCDatabase
             SpriteColor = new Color(0.3f, 0.25f, 0.4f, 1f),
             PanelColor = new Color(0.12f, 0.08f, 0.2f, 0.85f),
             NameColor = new Color(0.6f, 0.5f, 0.8f),
-            Description = "Drow (CR 1). Dark elf with spell resistance, spell-like abilities, and poison use. MM 3.5e p.103."
+            Description = "Drow (CR 1). Dark elf with spell resistance, spell-like abilities, and knockout poison. MM 3.5e p.103."
         });
     }
 
@@ -826,6 +826,7 @@ public static partial class NPCDatabase
                 new EquipmentSlotPair("heavy_steel_shield", EquipSlot.OffHand),
                 new EquipmentSlotPair("scale_mail", EquipSlot.Armor)
             },
+            BackpackItemIds = new List<string> { "shortbow" }, // MM p.91: waraxe or shortbow
             AIProfileArchetype = NPCAIProfileArchetype.Humanoid,
             SpriteColor = new Color(0.65f, 0.55f, 0.4f, 1f),
             PanelColor = new Color(0.25f, 0.2f, 0.12f, 0.85f),

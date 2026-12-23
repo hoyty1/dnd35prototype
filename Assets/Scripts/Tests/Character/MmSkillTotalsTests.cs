@@ -344,9 +344,9 @@ public static class MmSkillTotalsTests
         ("howler", "Spot", 13, "MM p.154"),
         ("huge_monstrous_centipede", "Hide", 2, "MM p.286"),
         ("huge_monstrous_centipede", "Spot", 4, "MM p.286"),
-        ("human_monk_3", "Hide", 9, "DMG p.118 sample scaled to 3rd level: 6 ranks + Dex 16 (RULES_COVERAGE 4.1, 2026-12-19)"),
+        ("human_monk_3", "Hide", 7, "DMG p.118 sample scaled to 3rd level: 6 ranks + Dex 13 (RULES_COVERAGE 4.1, 2026-12-19)"),
         ("human_monk_5", "Hide", 10, "DMG p.118"),
-        ("human_monk_7", "Hide", 13, "DMG p.118 sample scaled to 7th level: 10 ranks + Dex 17 (RULES_COVERAGE 4.1, 2026-12-19)"),
+        ("human_monk_7", "Hide", 12, "DMG p.118 sample scaled to 7th level: 10 ranks + Dex 14 (RULES_COVERAGE 4.1, 2026-12-19)"),
         ("hydra_5head", "Listen", 6, "MM p.156"),
         ("hydra_5head", "Spot", 6, "MM p.156"),
         ("hyena", "Hide", 3, "MM p.274"),
@@ -625,6 +625,152 @@ public static class MmSkillTotalsTests
         ("yuan_ti_pureblood", "Listen", 4, "MM p.263"),
         ("yuan_ti_pureblood", "Spot", 4, "MM p.263"),
         // Step 10c: the MM dragon sample blocks of the ages built (wyrmling to adult).
+        // Entries that got their skill line on 2026-12-23, most of them outside the levels 1-8 tables; printed totals.
+        ("ankheg", "Listen", 6, "MM p.14"),
+        ("ankheg", "Spot", 3, "MM p.14"),
+        ("beholder", "Hide", 12, "MM p.26"),
+        ("beholder", "Listen", 18, "MM p.26"),
+        ("beholder", "Spot", 22, "MM p.26"),
+        ("bulette", "Listen", 9, "MM p.30"),
+        ("bulette", "Spot", 3, "MM p.30"),
+        ("cheetah", "Hide", 6, "MM p.271"),
+        ("cheetah", "Listen", 4, "MM p.271"),
+        ("cheetah", "Move Silently", 6, "MM p.271"),
+        ("cheetah", "Spot", 4, "MM p.271"),
+        ("chimera", "Hide", 1, "MM p.34"),
+        ("chimera", "Listen", 9, "MM p.34"),
+        ("chimera", "Spot", 9, "MM p.34"),
+        ("couatl", "Listen", 16, "MM p.37"),
+        ("couatl", "Spot", 16, "MM p.37"),
+        ("elder_xorn", "Hide", 14, "MM p.261"),
+        ("elder_xorn", "Listen", 18, "MM p.261"),
+        ("elder_xorn", "Move Silently", 18, "MM p.261"),
+        ("elder_xorn", "Spot", 22, "MM p.261"),
+        ("fire_giant", "Spot", 14, "MM p.121"),
+        ("frost_giant", "Spot", 12, "MM p.122"),
+        ("giant_centipede", "Hide", 10, "MM p.286"),
+        ("giant_centipede", "Spot", 4, "MM p.286"),
+        ("girallon", "Move Silently", 8, "MM p.127"),
+        ("girallon", "Spot", 6, "MM p.127"),
+        ("green_slaad", "Hide", 9, "MM p.230"),
+        ("green_slaad", "Listen", 12, "MM p.230"),
+        ("green_slaad", "Move Silently", 13, "MM p.230"),
+        ("green_slaad", "Spot", 12, "MM p.230"),
+        ("hydra_7head", "Listen", 7, "MM p.156"),
+        ("hydra_7head", "Spot", 7, "MM p.156"),
+        ("hydra_9head", "Listen", 8, "MM p.157"),
+        ("hydra_9head", "Spot", 8, "MM p.157"),
+        ("lich", "Hide", 15, "MM p.167"),
+        ("lich", "Listen", 12, "MM p.167"),
+        ("lich", "Move Silently", 16, "MM p.167"),
+        ("lich", "Spot", 12, "MM p.167"),
+        ("monitor_lizard", "Hide", 6, "MM p.275"),
+        ("monitor_lizard", "Listen", 4, "MM p.275"),
+        ("monitor_lizard", "Move Silently", 6, "MM p.275"),
+        ("monitor_lizard", "Spot", 4, "MM p.275"),
+        ("monstrous_centipede_colossal", "Hide", -7, "MM p.286"),
+        ("monstrous_centipede_colossal", "Spot", 4, "MM p.286"),
+        ("monstrous_centipede_gargantuan", "Hide", -2, "MM p.286"),
+        ("monstrous_centipede_gargantuan", "Spot", 4, "MM p.286"),
+        ("monstrous_centipede_huge", "Hide", 2, "MM p.286"),
+        ("monstrous_centipede_huge", "Spot", 4, "MM p.286"),
+        ("monstrous_centipede_small", "Hide", 14, "MM p.286"),
+        ("monstrous_centipede_small", "Spot", 4, "MM p.286"),
+        ("monstrous_centipede_tiny", "Hide", 18, "MM p.286"),
+        ("monstrous_centipede_tiny", "Spot", 4, "MM p.286"),
+        ("monstrous_scorpion_colossal", "Hide", -12, "MM p.288"),
+        ("monstrous_scorpion_colossal", "Spot", 4, "MM p.288"),
+        ("monstrous_scorpion_gargantuan", "Hide", -8, "MM p.288"),
+        ("monstrous_scorpion_gargantuan", "Spot", 4, "MM p.288"),
+        ("monstrous_scorpion_huge", "Hide", -4, "MM p.287"),
+        ("monstrous_scorpion_huge", "Spot", 4, "MM p.287"),
+        ("monstrous_scorpion_medium", "Hide", 4, "MM p.287"),
+        ("monstrous_scorpion_medium", "Spot", 4, "MM p.287"),
+        ("monstrous_scorpion_tiny", "Hide", 12, "MM p.287"),
+        ("monstrous_scorpion_tiny", "Spot", 4, "MM p.287"),
+        ("monstrous_spider_colossal", "Hide", -10, "MM p.289"),
+        ("monstrous_spider_colossal", "Spot", 7, "MM p.289"),
+        ("monstrous_spider_gargantuan", "Hide", -5, "MM p.289"),
+        ("monstrous_spider_gargantuan", "Spot", 4, "MM p.289"),
+        ("monstrous_spider_huge", "Hide", -1, "MM p.289"),
+        ("monstrous_spider_huge", "Spot", 4, "MM p.289"),
+        ("monstrous_spider_tiny", "Hide", 15, "MM p.288"),
+        ("monstrous_spider_tiny", "Spot", 4, "MM p.288"),
+        ("nightmare", "Listen", 12, "MM p.194"),
+        ("nightmare", "Move Silently", 11, "MM p.194"),
+        ("nightmare", "Spot", 12, "MM p.194"),
+        ("ogre_brute", "Listen", 2, "MM p.199"),
+        ("ogre_brute", "Spot", 2, "MM p.199"),
+        ("orc_berserker", "Listen", 4, "DMG p.112"),
+        ("orc_sadist", "Listen", 1, "MM p.203"),
+        ("orc_sadist", "Spot", 1, "MM p.203"),
+        ("orc_warrior", "Listen", 1, "MM p.203"),
+        ("orc_warrior", "Spot", 1, "MM p.203"),
+        ("purple_worm", "Listen", 18, "MM p.211"),
+        ("rakshasa", "Listen", 13, "MM p.212"),
+        ("rakshasa", "Move Silently", 13, "MM p.212"),
+        ("rakshasa", "Spot", 11, "MM p.212"),
+        ("spirit_naga", "Listen", 14, "MM p.192"),
+        ("spirit_naga", "Spot", 14, "MM p.192"),
+        ("treant", "Hide", -9, "MM p.245"),
+        ("treant", "Listen", 8, "MM p.245"),
+        ("treant", "Spot", 8, "MM p.245"),
+        ("vampire", "Hide", 10, "MM p.251"),
+        ("vampire", "Listen", 17, "MM p.251"),
+        ("vampire", "Move Silently", 10, "MM p.251"),
+        ("vampire", "Spot", 17, "MM p.251"),
+        ("viper_tiny", "Hide", 15, "MM p.280"),
+        ("viper_tiny", "Listen", 6, "MM p.280"),
+        ("viper_tiny", "Spot", 6, "MM p.280"),
+        ("werebear", "Listen", 4, "MM p.171"),
+        ("werebear", "Spot", 5, "MM p.171"),
+        ("wereboar", "Listen", 5, "MM p.172"),
+        ("wereboar", "Spot", 4, "MM p.172"),
+        ("wererat", "Hide", 5, "MM p.173"),
+        ("wererat", "Listen", 4, "MM p.173"),
+        ("wererat", "Move Silently", 4, "MM p.173"),
+        ("wererat", "Spot", 4, "MM p.173"),
+        ("weretiger", "Hide", 2, "MM p.174"),
+        ("weretiger", "Listen", 6, "MM p.174"),
+        ("weretiger", "Move Silently", 12, "MM p.174"),
+        ("weretiger", "Spot", 6, "MM p.174"),
+        ("werewolf", "Hide", 6, "MM p.175"),
+        ("werewolf", "Listen", 1, "MM p.175"),
+        ("werewolf", "Move Silently", 6, "MM p.175"),
+        ("werewolf", "Spot", 1, "MM p.175"),
+        ("werewolf_lord", "Hide", 6, "MM p.176"),
+        ("werewolf_lord", "Listen", 9, "MM p.176"),
+        ("werewolf_lord", "Move Silently", 12, "MM p.176"),
+        ("werewolf_lord", "Spot", 13, "MM p.176"),
+        ("wight", "Hide", 8, "MM p.255"),
+        ("wight", "Listen", 10, "MM p.255"),
+        ("wight", "Move Silently", 16, "MM p.255"),
+        ("wight", "Spot", 10, "MM p.255"),
+        ("wight_dreadwalker", "Hide", 8, "MM p.255"),
+        ("wight_dreadwalker", "Listen", 10, "MM p.255"),
+        ("wight_dreadwalker", "Move Silently", 16, "MM p.255"),
+        ("wight_dreadwalker", "Spot", 10, "MM p.255"),
+        ("will_o_wisp", "Listen", 17, "MM p.255"),
+        ("will_o_wisp", "Spot", 17, "MM p.255"),
+        ("wyvern", "Hide", 7, "MM p.259"),
+        ("wyvern", "Listen", 13, "MM p.259"),
+        ("wyvern", "Move Silently", 11, "MM p.259"),
+        ("wyvern", "Spot", 16, "MM p.259"),
+        ("yuan_ti_abomination", "Hide", 8, "MM p.264"),
+        ("yuan_ti_abomination", "Listen", 19, "MM p.264"),
+        ("yuan_ti_abomination", "Move Silently", 12, "MM p.264"),
+        ("yuan_ti_abomination", "Spot", 19, "MM p.264"),
+        // The same, built by a template or with class levels: totals derived from the data, no printed line.
+        ("dire_wereboar", "Listen", 14, "MM p.177"),
+        ("dire_wereboar", "Spot", 11, "MM p.177"),
+        ("goblin_adept", "Move Silently", 5, "MM p.134"),
+        ("goblin_warchief", "Move Silently", 3, "MM p.134"),
+        ("hobgoblin_captain", "Move Silently", -1, "MM p.153"),
+        ("hobgoblin_sergeant", "Move Silently", -1, "MM p.153"),
+        ("werewolf_afflicted", "Hide", 6, "MM p.175"),
+        ("werewolf_afflicted", "Listen", 2, "MM p.175"),
+        ("werewolf_afflicted", "Move Silently", 6, "MM p.175"),
+        ("werewolf_afflicted", "Spot", 2, "MM p.175"),
         ("dragon_black_young_adult", "Hide", 8, "MM p.72"),
         ("dragon_black_young_adult", "Listen", 17, "MM p.72"),
         ("dragon_black_young_adult", "Move Silently", 16, "MM p.72"),
@@ -664,8 +810,6 @@ public static class MmSkillTotalsTests
         { "annis|Hide", (6, "the definition differs from the MM block: Dex 15 (MM 12) +1 (CRE-154)") },
         { "bat_swarm|Listen", (10, "the definition differs from the MM block: Wis 12 (MM 14) -1 (CRE-104)") },
         { "bat_swarm|Spot", (10, "the definition differs from the MM block: Wis 12 (MM 14) -1 (CRE-104)") },
-        { "bugbear|Hide", (5, "the definition differs from the MM block: armor check penalty +0 (MM -1) +1 (CRE-170)") },
-        { "bugbear|Move Silently", (7, "the definition differs from the MM block: armor check penalty +0 (MM -1) +1 (CRE-170)") },
         { "chuul|Hide", (10, "the definition differs from the MM block: Dex 10 (MM 16) -3 (CRE-130)") },
         { "darkmantle|Hide", (11, "the definition differs from the MM block: Dex 12 (MM 10) +1 (CRE-117)") },
         { "derro|Hide", (12, "the definition differs from the MM block: Dex 16 (MM 14) +1; armor check penalty -1 (MM -2) +1 (CRE-119)") },
@@ -723,15 +867,10 @@ public static class MmSkillTotalsTests
         { "yuan_ti_pureblood|Hide", (5, "the definition differs from the MM block: Dex 15 (MM 13) +1; armor check penalty +0 (MM -1) +1 (CRE-258)") },
         { "yuan_ti_pureblood|Listen", (5, "the definition differs from the MM block: Wis 12 (MM 10) +1 (CRE-258)") },
         { "yuan_ti_pureblood|Spot", (5, "the definition differs from the MM block: Wis 12 (MM 10) +1 (CRE-258)") },
-        { "dragon_black_young_adult|Hide", (12, "the definition differs from the MM block: size Medium (MM Large) +4 (CRE-284)") },
-        { "dragon_black_young_adult|Listen", (19, "the definition differs from the MM block: feats +2 (Alertness; the MM sample has none) (CRE-335)") },
-        { "dragon_black_young_adult|Spot", (19, "the definition differs from the MM block: feats +2 (Alertness; the MM sample has none) (CRE-335)") },
-        { "dragon_green_adult|Listen", (26, "the definition differs from the MM block: Wis 19 (MM 17) +1 (CRE-335)") },
-        { "dragon_green_adult|Spot", (26, "the definition differs from the MM block: Wis 19 (MM 17) +1 (CRE-335)") },
+        { "monstrous_scorpion_colossal|Hide", (-13, "the printed total is one above its own terms at 0 ranks (-1 Dex, -16 Colossal, +4 racial); mindless, so 0 ranks") },
+        { "monstrous_spider_colossal|Spot", (4, "the printed total is three above its own terms at 0 ranks (+4 racial, Wis 10); mindless, so 0 ranks") },
+        { "werebear|Spot", (4, "the hybrid column prints one more than the other two forms at the same Wis 11, so 4 ranks") },
         { "dragon_brass_wyrmling|Hide", (8, "the printed total is one below its own terms at 0 ranks (+8 Tiny), so 0 ranks +1 (RULES_COVERAGE 4.1)") },
-        { "dragon_bronze_juvenile|Listen", (22, "the definition differs from the MM block: Wis 17 (MM 19) -1; feats +2 (Alertness; the MM sample has none) +2 (CRE-335)") },
-        { "dragon_bronze_juvenile|Spot", (22, "the definition differs from the MM block: Wis 17 (MM 19) -1; feats +2 (Alertness; the MM sample has none) +2 (CRE-335)") },
-        { "dragon_silver_young_adult|Hide", (-8, "the definition differs from the MM block: size Huge (MM Large) -4 (CRE-335)") },
         { "dragon_gold_adult|Hide", (-3, "the definition differs from the MM block: feats -2 (no Stealthy; the MM sample has it) (CRE-335)") },
         { "dragon_gold_adult|Move Silently", (5, "the definition differs from the MM block: feats -2 (no Stealthy; the MM sample has it) (CRE-335)") },
     };
@@ -823,7 +962,8 @@ public static class MmSkillTotalsTests
         }
         // 123 A-L entries (step 10b), 4 more A-L entries whose text skill line moved into data, 78 M-Z entries (77 MM blocks
         // and wolf_pack_hunter, the MM p.283 wolf under its stored id) and the 60
-        // dragons of DragonData (step 10c).
+        // dragons of DragonData (step 10c), and 58 entries of 2026-12-23 (custom creatures, lycanthropes, vermin sizes and MM
+        // creatures outside the levels 1-8 tables).
         Assert(checkedEntries == ExpectedEntries, $"{ExpectedEntries} entries carry data (got {checkedEntries})");
 
         int rowCreatures = 0;
@@ -838,7 +978,7 @@ public static class MmSkillTotalsTests
             $"every entry with data but the {ruleDragons} dragons without an MM sample has golden rows ({rowCreatures} creatures, {Rows.Length} rows)");
     }
 
-    private const int ExpectedEntries = 123 + 4 + 78 + 60;
+    private const int ExpectedEntries = 123 + 4 + 78 + 60 + 58;
 
     private static void TestCloneIsDeep()
     {
@@ -895,11 +1035,13 @@ public static class MmSkillTotalsTests
         Dictionary<int, DungeonEncounterTable> tables = DungeonEncounterTableData.BuildAllTables();
         if (Assert(tables != null && tables.Count > 0, "the DMG encounter tables build"))
         {
-            foreach (DungeonEncounterTable table in tables.Values)
-                foreach (DungeonEncounterTableEntry entry in table.Entries)
-                    if (entry?.Creatures != null)
-                        foreach (EncounterCreatureEntry c in entry.Creatures)
-                            if (!string.IsNullOrEmpty(c?.BaseCreatureId)) referenced.Add(c.BaseCreatureId);
+            // The hard-coded tables and the CSV ones that play uses.
+            foreach (Dictionary<int, DungeonEncounterTable> set in new[] { tables, DungeonEncounterTableManager.GetAllTables() })
+                foreach (DungeonEncounterTable table in set.Values)
+                    foreach (DungeonEncounterTableEntry entry in table.Entries)
+                        if (entry?.Creatures != null)
+                            foreach (EncounterCreatureEntry c in entry.Creatures)
+                                if (!string.IsNullOrEmpty(c?.BaseCreatureId)) referenced.Add(c.BaseCreatureId);
         }
         foreach (string field in new[] { "OptionsByLevel", "NaturesAllyOptionsByLevel" })
         {
@@ -926,7 +1068,9 @@ public static class MmSkillTotalsTests
                 unregistered.Add(id);
                 continue;
             }
-            if (MonsterSkillData.Get(id) != null || none.Contains(id))
+            // A skeleton or zombie has no skills (MM p.226, p.266).
+            if (MonsterSkillData.Get(id) != null || none.Contains(id)
+                || id.StartsWith("skeleton_", StringComparison.Ordinal) || id.StartsWith("zombie_", StringComparison.Ordinal))
                 covered++;
             else
                 missing.Add(id);

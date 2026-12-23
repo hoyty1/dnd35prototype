@@ -83,7 +83,7 @@ public static class AlterSelfRules
     /// <summary>
     /// True for a natural weapon (PHB p.197: claws, bite and so on): an attack named as one of the MM p.312 natural weapon
     /// types (NaturalAttackDefinition.GetDefaultPhysicalDamageTypes: bite, claw, gore, slam, sting, tentacle and the like),
-    /// not an unarmed strike. A manufactured weapon's stand-in (the gnoll's battleaxe, the bugbear's morningstar) carries
+    /// not an unarmed strike. A manufactured weapon's stand-in (the gnoll's battleaxe) carries
     /// its damage type in its data but not a natural weapon's name, so it is left out.
     /// </summary>
     public static bool IsNaturalWeapon(NaturalAttackDefinition attack)

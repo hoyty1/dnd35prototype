@@ -145,7 +145,9 @@ public static partial class NPCDatabase
             },
             CreatureTags = new List<string> { "Aberration", "Aquatic", "Darkvision60", "MM35" },
             Feats = new List<string> { "Alertness", "Combat Casting", "Iron Will" },
-            SpecialAbilities = new List<string> { "Slime (Ex): tentacle hit, DC 19 Fort or skin transforms in 1d4+1 rounds", "Enslave (Su): 3/day, Will DC 17, as dominate person, unlimited range on same plane", "Mucus Cloud (Ex): 1 ft. cloud in water, DC 19 Fort or breathe water only for 3 hours", "Psionics: Hypnotic Pattern 3/day, Mirage Arcana 3/day, Persistent Image 3/day, Programmed Image 3/day", "Darkvision 60 ft.", "Swim 60 ft." },
+            SpecialAbilities = new List<string> { "Slime (Ex): tentacle hit, DC 19 Fort or skin transforms in 1d4+1 rounds", "Enslave (Su): 3/day, Will DC 17, as dominate person, unlimited range on same plane", "Mucus Cloud (Ex): 1 ft. cloud in water, DC 19 Fort or breathe water only for 3 hours", MonsterSpellLikeData.Text("aboleth"), "Darkvision 60 ft.", "Swim 60 ft." },
+            // The MM's spell-like abilities as data (MonsterSpellLikeData), printed by the line above.
+            SpellLikeAbilities = MonsterSpellLikeData.For("aboleth"),
             AIProfileArchetype = NPCAIProfileArchetype.Spellcaster,
             SpriteColor = new Color(0.3f, 0.45f, 0.5f, 1f),
             PanelColor = new Color(0.08f, 0.16f, 0.2f, 0.85f),
@@ -266,8 +268,8 @@ public static partial class NPCDatabase
             HitDice = 3,
             SizeCategory = SizeCategory.Large,
             IsTallCreature = false,
-            STR = 21, DEX = 13, CON = 17, WIS = 13, INT = 1, CHA = 6,
-            NaturalArmorBonus = 4,
+            STR = 21, DEX = 10, CON = 17, WIS = 13, INT = 1, CHA = 6,
+            NaturalArmorBonus = 9,
             BaseSpeed = 6, // 30 ft.
             BaseHitDieHP = 28,
             BAB = 3,

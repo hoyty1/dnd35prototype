@@ -233,11 +233,256 @@ public static class PoisonDatabase
             Id = "medium_centipede_poison",
             Name = "Medium Centipede Poison",
             Type = PoisonType.Injury,
-            FortitudeDC = 13,
+            FortitudeDC = 10,
             InitialDamage = Damage(AbilityType.DEX, "1d3"),
             SecondaryDamage = Damage(AbilityType.DEX, "1d3"),
             PriceInGold = 0,
-            Description = "Venom from medium monstrous centipede (giant centipede). Fort DC 13, initial and secondary 1d3 Dex damage."
+            Description = "Venom from medium monstrous centipede (giant centipede). Fort DC 10, initial and secondary 1d3 Dex damage."
+        };
+
+        // The natural poisons of MM creatures (no price: the bottled ones are the DMG entries above).
+        // Monstrous centipedes (MM p.287); small_centipede_poison is the DMG p.297 vial, DC 11.
+        _poisons["tiny_centipede_poison"] = new PoisonData
+        {
+            Id = "tiny_centipede_poison",
+            Name = "Tiny Centipede Poison",
+            Type = PoisonType.Injury,
+            FortitudeDC = 10,
+            InitialDamage = Damage(AbilityType.DEX, "1"),
+            SecondaryDamage = Damage(AbilityType.DEX, "1"),
+            PriceInGold = 0,
+            Description = "Venom of a Tiny monstrous centipede. Fort DC 10, initial and secondary 1 Dex damage."
+        };
+
+        _poisons["small_monstrous_centipede_poison"] = new PoisonData
+        {
+            Id = "small_monstrous_centipede_poison",
+            Name = "Small Monstrous Centipede Poison",
+            Type = PoisonType.Injury,
+            FortitudeDC = 10,
+            InitialDamage = Damage(AbilityType.DEX, "1d2"),
+            SecondaryDamage = Damage(AbilityType.DEX, "1d2"),
+            PriceInGold = 0,
+            Description = "Venom of a Small monstrous centipede. Fort DC 10, initial and secondary 1d2 Dex damage."
+        };
+
+        _poisons["large_centipede_poison"] = new PoisonData
+        {
+            Id = "large_centipede_poison",
+            Name = "Large Centipede Poison",
+            Type = PoisonType.Injury,
+            FortitudeDC = 11,
+            InitialDamage = Damage(AbilityType.DEX, "1d4"),
+            SecondaryDamage = Damage(AbilityType.DEX, "1d4"),
+            PriceInGold = 0,
+            Description = "Venom of a Large monstrous centipede. Fort DC 11, initial and secondary 1d4 Dex damage."
+        };
+
+        _poisons["gargantuan_centipede_poison"] = new PoisonData
+        {
+            Id = "gargantuan_centipede_poison",
+            Name = "Gargantuan Centipede Poison",
+            Type = PoisonType.Injury,
+            FortitudeDC = 17,
+            InitialDamage = Damage(AbilityType.DEX, "1d8"),
+            SecondaryDamage = Damage(AbilityType.DEX, "1d8"),
+            PriceInGold = 0,
+            Description = "Venom of a Gargantuan monstrous centipede. Fort DC 17, initial and secondary 1d8 Dex damage."
+        };
+
+        _poisons["colossal_centipede_poison"] = new PoisonData
+        {
+            Id = "colossal_centipede_poison",
+            Name = "Colossal Centipede Poison",
+            Type = PoisonType.Injury,
+            FortitudeDC = 23,
+            InitialDamage = Damage(AbilityType.DEX, "2d6"),
+            SecondaryDamage = Damage(AbilityType.DEX, "2d6"),
+            PriceInGold = 0,
+            Description = "Venom of a Colossal monstrous centipede. Fort DC 23, initial and secondary 2d6 Dex damage."
+        };
+
+        // Monstrous scorpions (MM p.288); large_scorpion_venom is the DMG p.297 vial.
+        _poisons["tiny_scorpion_poison"] = new PoisonData
+        {
+            Id = "tiny_scorpion_poison",
+            Name = "Tiny Scorpion Poison",
+            Type = PoisonType.Injury,
+            FortitudeDC = 12,
+            InitialDamage = Damage(AbilityType.CON, "1"),
+            SecondaryDamage = Damage(AbilityType.CON, "1"),
+            PriceInGold = 0,
+            Description = "Venom of a Tiny monstrous scorpion. Fort DC 12, initial and secondary 1 Con damage."
+        };
+
+        _poisons["small_scorpion_poison"] = new PoisonData
+        {
+            Id = "small_scorpion_poison",
+            Name = "Small Scorpion Poison",
+            Type = PoisonType.Injury,
+            FortitudeDC = 12,
+            InitialDamage = Damage(AbilityType.CON, "1d2"),
+            SecondaryDamage = Damage(AbilityType.CON, "1d2"),
+            PriceInGold = 0,
+            Description = "Venom of a Small monstrous scorpion. Fort DC 12, initial and secondary 1d2 Con damage."
+        };
+
+        _poisons["medium_scorpion_poison"] = new PoisonData
+        {
+            Id = "medium_scorpion_poison",
+            Name = "Medium Scorpion Poison",
+            Type = PoisonType.Injury,
+            FortitudeDC = 13,
+            InitialDamage = Damage(AbilityType.CON, "1d3"),
+            SecondaryDamage = Damage(AbilityType.CON, "1d3"),
+            PriceInGold = 0,
+            Description = "Venom of a Medium monstrous scorpion. Fort DC 13, initial and secondary 1d3 Con damage."
+        };
+
+        _poisons["large_scorpion_poison"] = new PoisonData
+        {
+            Id = "large_scorpion_poison",
+            Name = "Large Scorpion Poison",
+            Type = PoisonType.Injury,
+            FortitudeDC = 14,
+            InitialDamage = Damage(AbilityType.CON, "1d4"),
+            SecondaryDamage = Damage(AbilityType.CON, "1d4"),
+            PriceInGold = 0,
+            Description = "Venom of a Large monstrous scorpion. Fort DC 14, initial and secondary 1d4 Con damage."
+        };
+
+        _poisons["huge_scorpion_poison"] = new PoisonData
+        {
+            Id = "huge_scorpion_poison",
+            Name = "Huge Scorpion Poison",
+            Type = PoisonType.Injury,
+            FortitudeDC = 18,
+            InitialDamage = Damage(AbilityType.CON, "1d6"),
+            SecondaryDamage = Damage(AbilityType.CON, "1d6"),
+            PriceInGold = 0,
+            Description = "Venom of a Huge monstrous scorpion. Fort DC 18, initial and secondary 1d6 Con damage."
+        };
+
+        _poisons["gargantuan_scorpion_poison"] = new PoisonData
+        {
+            Id = "gargantuan_scorpion_poison",
+            Name = "Gargantuan Scorpion Poison",
+            Type = PoisonType.Injury,
+            FortitudeDC = 23,
+            InitialDamage = Damage(AbilityType.CON, "1d8"),
+            SecondaryDamage = Damage(AbilityType.CON, "1d8"),
+            PriceInGold = 0,
+            Description = "Venom of a Gargantuan monstrous scorpion. Fort DC 23, initial and secondary 1d8 Con damage."
+        };
+
+        _poisons["colossal_scorpion_poison"] = new PoisonData
+        {
+            Id = "colossal_scorpion_poison",
+            Name = "Colossal Scorpion Poison",
+            Type = PoisonType.Injury,
+            FortitudeDC = 33,
+            InitialDamage = Damage(AbilityType.CON, "1d10"),
+            SecondaryDamage = Damage(AbilityType.CON, "1d10"),
+            PriceInGold = 0,
+            Description = "Venom of a Colossal monstrous scorpion. Fort DC 33, initial and secondary 1d10 Con damage."
+        };
+
+        // Monstrous spiders (MM p.288).
+        _poisons["tiny_spider_poison"] = new PoisonData
+        {
+            Id = "tiny_spider_poison",
+            Name = "Tiny Spider Poison",
+            Type = PoisonType.Injury,
+            FortitudeDC = 10,
+            InitialDamage = Damage(AbilityType.STR, "1d2"),
+            SecondaryDamage = Damage(AbilityType.STR, "1d2"),
+            PriceInGold = 0,
+            Description = "Venom of a Tiny monstrous spider. Fort DC 10, initial and secondary 1d2 Str damage."
+        };
+
+        _poisons["small_spider_poison"] = new PoisonData
+        {
+            Id = "small_spider_poison",
+            Name = "Small Spider Poison",
+            Type = PoisonType.Injury,
+            FortitudeDC = 10,
+            InitialDamage = Damage(AbilityType.STR, "1d3"),
+            SecondaryDamage = Damage(AbilityType.STR, "1d3"),
+            PriceInGold = 0,
+            Description = "Venom of a Small monstrous spider. Fort DC 10, initial and secondary 1d3 Str damage."
+        };
+
+        _poisons["huge_spider_poison"] = new PoisonData
+        {
+            Id = "huge_spider_poison",
+            Name = "Huge Spider Poison",
+            Type = PoisonType.Injury,
+            FortitudeDC = 16,
+            InitialDamage = Damage(AbilityType.STR, "1d8"),
+            SecondaryDamage = Damage(AbilityType.STR, "1d8"),
+            PriceInGold = 0,
+            Description = "Venom of a Huge monstrous spider. Fort DC 16, initial and secondary 1d8 Str damage."
+        };
+
+        _poisons["gargantuan_spider_poison"] = new PoisonData
+        {
+            Id = "gargantuan_spider_poison",
+            Name = "Gargantuan Spider Poison",
+            Type = PoisonType.Injury,
+            FortitudeDC = 20,
+            InitialDamage = Damage(AbilityType.STR, "2d6"),
+            SecondaryDamage = Damage(AbilityType.STR, "2d6"),
+            PriceInGold = 0,
+            Description = "Venom of a Gargantuan monstrous spider. Fort DC 20, initial and secondary 2d6 Str damage."
+        };
+
+        _poisons["colossal_spider_poison"] = new PoisonData
+        {
+            Id = "colossal_spider_poison",
+            Name = "Colossal Spider Poison",
+            Type = PoisonType.Injury,
+            FortitudeDC = 28,
+            InitialDamage = Damage(AbilityType.STR, "2d8"),
+            SecondaryDamage = Damage(AbilityType.STR, "2d8"),
+            PriceInGold = 0,
+            Description = "Venom of a Colossal monstrous spider. Fort DC 28, initial and secondary 2d8 Str damage."
+        };
+
+        // Small viper (MM p.281), hellwasp swarm (MM p.239), purple worm (MM p.211: the sting is DC 25, the DMG p.297 vial DC 24).
+        _poisons["small_viper_poison"] = new PoisonData
+        {
+            Id = "small_viper_poison",
+            Name = "Small Viper Poison",
+            Type = PoisonType.Injury,
+            FortitudeDC = 10,
+            InitialDamage = Damage(AbilityType.CON, "1d6"),
+            SecondaryDamage = Damage(AbilityType.CON, "1d6"),
+            PriceInGold = 0,
+            Description = "Venom of a Small viper. Fort DC 10, initial and secondary 1d6 Con damage."
+        };
+
+        _poisons["hellwasp_swarm_poison"] = new PoisonData
+        {
+            Id = "hellwasp_swarm_poison",
+            Name = "Hellwasp Swarm Poison",
+            Type = PoisonType.Injury,
+            FortitudeDC = 18,
+            InitialDamage = Damage(AbilityType.DEX, "1d6"),
+            SecondaryDamage = Damage(AbilityType.DEX, "1d6"),
+            PriceInGold = 0,
+            Description = "Venom of a hellwasp swarm. Fort DC 18, initial and secondary 1d6 Dex damage."
+        };
+
+        _poisons["purple_worm_sting"] = new PoisonData
+        {
+            Id = "purple_worm_sting",
+            Name = "Purple Worm Sting",
+            Type = PoisonType.Injury,
+            FortitudeDC = 25,
+            InitialDamage = Damage(AbilityType.STR, "1d6"),
+            SecondaryDamage = Damage(AbilityType.STR, "2d6"),
+            PriceInGold = 0,
+            Description = "Venom of a living purple worm. Fort DC 25, initial 1d6 Str, secondary 2d6 Str damage."
         };
 
         _poisons["large_viper_poison"] = new PoisonData

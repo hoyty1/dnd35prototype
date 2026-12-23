@@ -195,6 +195,19 @@ public static partial class NPCDatabase
 
     private static void RegisterMonstrousScorpionVariant(string id, string name, int hitDice, SizeCategory size, int hp, int dex, int con, int str, int naturalArmor, int speed, int stingDamageCount, int stingDamageDice, int clawDamageCount, int clawDamageDice, int poisonDc, string poisonInitial, string poisonSecondary)
     {
+        // Map scorpion size to the sting's poison ID (MM p.288 table)
+        string poisonId = id switch
+        {
+            "monstrous_scorpion_tiny" => "tiny_scorpion_poison",
+            "monstrous_scorpion_small" => "small_scorpion_poison",
+            "monstrous_scorpion_medium" => "medium_scorpion_poison",
+            "monstrous_scorpion_large" => "large_scorpion_poison",
+            "monstrous_scorpion_huge" => "huge_scorpion_poison",
+            "monstrous_scorpion_gargantuan" => "gargantuan_scorpion_poison",
+            "monstrous_scorpion_colossal" => "colossal_scorpion_poison",
+            _ => null
+        };
+
         Register(new NPCDefinition
         {
             Id = id,
@@ -218,12 +231,13 @@ public static partial class NPCDatabase
             HitDice = Mathf.Max(1, hitDice),
             SizeCategory = size,
             IsTallCreature = false,
-            STR = str, DEX = dex, CON = con, WIS = 10, INT = 1, CHA = 2,
+            STR = str, DEX = dex, CON = con, WIS = 10, INT = CharacterStats.NO_SCORE, CHA = 2,
+            IsMindless = true, // vermin have no Intelligence score (MM p.287-289)
             NaturalArmorBonus = naturalArmor,
             NaturalAttacks = new List<NaturalAttackDefinition>
             {
                 new NaturalAttackDefinition { Name = "Claw", DamageDice = clawDamageDice, DamageCount = clawDamageCount, Count = 2, BonusDamageSource = DamageBonusSource.Strength, Range = 1, IsPrimary = true },
-                new NaturalAttackDefinition { Name = "Sting", DamageDice = stingDamageDice, DamageCount = stingDamageCount, Count = 1, BonusDamageSource = DamageBonusSource.StrengthHalf, Range = 1, IsPrimary = false }
+                new NaturalAttackDefinition { Name = "Sting", DamageDice = stingDamageDice, DamageCount = stingDamageCount, Count = 1, BonusDamageSource = DamageBonusSource.StrengthHalf, Range = 1, IsPrimary = false, PoisonOnHitId = poisonId }
             },
             BaseSpeed = speed / 5,
             BaseHitDieHP = hp,
@@ -263,11 +277,16 @@ public static partial class NPCDatabase
 
     private static void RegisterMonstrousSpiderVariant(string id, string name, int hitDice, SizeCategory size, int hp, int dex, int con, int str, int naturalArmor, int speed, int damageCount, int damageDice, int poisonDc, string poisonInitial, string poisonSecondary, int webDc)
     {
-        // Map spider size to poison ID
+        // Map spider size to poison ID (MM p.288 table)
         string poisonId = id switch
         {
+            "monstrous_spider_tiny" => "tiny_spider_poison",
+            "monstrous_spider_small" => "small_spider_poison",
             "monstrous_spider_medium" => "medium_spider_poison",
             "monstrous_spider_large" => "large_spider_poison",
+            "monstrous_spider_huge" => "huge_spider_poison",
+            "monstrous_spider_gargantuan" => "gargantuan_spider_poison",
+            "monstrous_spider_colossal" => "colossal_spider_poison",
             _ => null
         };
 
@@ -294,7 +313,8 @@ public static partial class NPCDatabase
             HitDice = Mathf.Max(1, hitDice),
             SizeCategory = size,
             IsTallCreature = false,
-            STR = str, DEX = dex, CON = con, WIS = 10, INT = 1, CHA = 2,
+            STR = str, DEX = dex, CON = con, WIS = 10, INT = CharacterStats.NO_SCORE, CHA = 2,
+            IsMindless = true, // vermin have no Intelligence score (MM p.287-289)
             NaturalArmorBonus = naturalArmor,
             NaturalAttacks = new List<NaturalAttackDefinition>
             {
@@ -330,6 +350,7 @@ public static partial class NPCDatabase
         {
             Id = "small_viper",
             Name = "Small Viper",
+            ChallengeRating = "1/2",
             Level = 1,
             CharacterClass = "Warrior",
             CreatureType = "Animal",
@@ -338,17 +359,18 @@ public static partial class NPCDatabase
             SizeCategory = SizeCategory.Small,
             IsTallCreature = false,
             STR = 6, DEX = 17, CON = 11, WIS = 12, INT = 1, CHA = 2,
-            NaturalArmorBonus = 1,
+            NaturalArmorBonus = 3,
             NaturalAttacks = new List<NaturalAttackDefinition>
             {
-                new NaturalAttackDefinition { Name = "Bite", DamageDice = 3, DamageCount = 1, Count = 1, BonusDamageSource = DamageBonusSource.StrengthOneAndHalf, Range = 1, IsPrimary = true }
+                new NaturalAttackDefinition { Name = "Bite", DamageDice = 2, DamageCount = 1, Count = 1, BonusDamageSource = DamageBonusSource.StrengthOneAndHalf, Range = 1, IsPrimary = true, PoisonOnHitId = "small_viper_poison" }
             },
-            BaseSpeed = 6,
-            BaseHitDieHP = 6,
+            BaseSpeed = 4, // MM p.280: 20 ft, climb 20 ft, swim 20 ft
+            BaseHitDieHP = 4,
             CreatureTags = new List<string> { "Animal", "SummonBase" },
-            Feats = new List<string> { "Weapon Finesse" },
+            Feats = new List<string> { "Improved Initiative", "Weapon Finesse" },
             BonusFeats = new List<string> { "Weapon Finesse" }, // MM p.280: Weapon Finesse is a racial bonus feat (B)
             HasScent = true,
+            SpecialAbilities = new List<string> { "Poison (Fort DC 10; initial 1d6 Con; secondary 1d6 Con)", "Climb 20 ft", "Swim 20 ft", "Scent" },
             AIProfileArchetype = NPCAIProfileArchetype.Animal,
             SpriteColor = new Color(0.45f, 0.72f, 0.34f, 1f),
             PanelColor = new Color(0.15f, 0.23f, 0.12f, 0.85f),
@@ -445,7 +467,7 @@ public static partial class NPCDatabase
                 new NaturalAttackDefinition { Name = "Bite", DamageDice = 4, DamageCount = 1, Count = 1, BonusDamageSource = DamageBonusSource.Strength, Range = 1, IsPrimary = true }
             },
             CreatureTags = new List<string> { "Magical Beast", "Darkvision60", "MM35" },
-            Feats = new List<string>(),
+            Feats = new List<string> { "Improved Initiative" },
             SpecialAbilities = new List<string> { "Stunning Shock (Su): 5 ft., 1d8 nonlethal + Ref DC 12 or stunned 1 round", "Lethal Shock (Su): 3+ lizards within 20 ft., 2d8 elec/lizard, Ref DC 12 half", "Electricity Sense: 100 ft. range", "Immune to electricity", "Darkvision 60 ft., Low-light vision" },
             AIProfileArchetype = NPCAIProfileArchetype.Animal,
             SpriteColor = new Color(0.4f, 0.55f, 0.65f, 1f),
@@ -566,7 +588,7 @@ public static partial class NPCDatabase
             CreatureTags = new List<string> { "Undead", "Incorporeal", "Darkvision60", "MM35" },
             Feats = new List<string> { "Alertness", "Blind-Fight", "Improved Initiative" },
             SpecialAbilities = new List<string> { "Energy Drain (Su): 2 negative levels per touch, DC 15 Fort", "Create Spawn: humanoids slain become spectres in 1d4 rounds", "Incorporeal", "Sunlight Powerlessness", "Unnatural Aura: 30 ft., animals panicked", "+2 turn resistance", "Darkvision 60 ft.", "Fly 80 ft. (perfect)" }, // MM p.232 (CRE-240)
-            AIProfileArchetype = NPCAIProfileArchetype.Humanoid,
+            AIProfileArchetype = NPCAIProfileArchetype.UndeadIncorporeal, // MM p.311: an incorporeal creature cannot disarm, trip or grapple
             SpriteColor = new Color(0.3f, 0.35f, 0.5f, 0.5f),
             PanelColor = new Color(0.08f, 0.1f, 0.2f, 0.85f),
             NameColor = new Color(0.5f, 0.6f, 0.85f),
@@ -594,7 +616,7 @@ public static partial class NPCDatabase
             BaseHitDieHP = 119,
             BAB = 10,
             NaturalAttacks = new List<NaturalAttackDefinition>(),
-            CreatureTags = new List<string> { "Giant", "RockThrowing", "Darkvision60", "MM35" },
+            CreatureTags = new List<string> { "Giant", "Earth", "RockThrowing", "Darkvision60", "MM35" }, // Giant (Earth), MM p.124
             Feats = new List<string> { "Combat Reflexes", "Iron Will", "Point Blank Shot", "Power Attack", "Precise Shot" },
             SpecialAbilities = new List<string> { "Rock Throwing (Ex): 180 ft., 2d8+12", "Rock Catching (Ex): Ref DC 22", "Darkvision 60 ft.", "Low-light vision" },
             EquipmentIds = new List<EquipmentSlotPair>

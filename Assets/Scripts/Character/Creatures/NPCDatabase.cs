@@ -151,7 +151,7 @@ public static partial class NPCDatabase
             new EncounterPreset("tier4_bodak_encounter", "💀 Tier 4: Bodak Encounter", "Bodak with death gaze. Save-or-die undead (EL 8).", new List<string> { "bodak" }),
             new EncounterPreset("tier4_vampire_hunt", "🧛 Tier 4: Vampire Hunt", "Vampire (the MM p.250 human fighter 5, no spells) with energy drain, domination, and blood drain (EL 7).", new List<string> { "vampire" }),
             new EncounterPreset("tier4_vampire_coven", "🧛 Tier 4: Vampire Coven", "Vampire lord with 2 vampire spawn. Tests Vampire AI + tactical undead coordination (EL 9).", new List<string> { "vampire", "vampire_spawn", "vampire_spawn" }),
-            new EncounterPreset("tier5_lich_sanctum", "💀 Tier 5: Lich's Sanctum", "Lich with full wizard spell arsenal, fear aura, and paralyzing touch. Boss encounter (EL 11).", new List<string> { "lich" }),
+            new EncounterPreset("tier5_lich_sanctum", "💀 Tier 5: Lich's Sanctum", "Lich with full wizard spell arsenal, fear aura, and paralyzing touch. Boss encounter (EL 13).", new List<string> { "lich" }),
             new EncounterPreset("tier5_lich_with_minions", "💀 Tier 5: Lich & Undead Army", "Lich supported by bodak and 2 wights. Ultimate undead encounter (EL 13).", new List<string> { "lich", "bodak", "wight", "wight" }),
             new EncounterPreset("undead_showcase", "🏟️ Intelligent Undead Showcase", "One of each intelligent undead type. All new AI profiles in action!", new List<string> { "ghoul", "ghast", "mummy", "shadow", "wraith", "allip", "wight", "vampire_spawn" })
         };
@@ -1167,7 +1167,7 @@ public class NPCDefinition
 
     /// <summary>
     /// The heaviest armor the MM entry describes the creature wearing when the definition does not carry it (the
-    /// gnoll's and the bugbear's leather armor). None when the entry names no armor beyond what it carries.
+    /// gnoll's leather armor). None when the entry names no armor beyond what it carries.
     /// </summary>
     public ArmorCategory EntryArmorCategory = ArmorCategory.None;
 

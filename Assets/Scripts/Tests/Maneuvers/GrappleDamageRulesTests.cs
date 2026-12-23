@@ -2620,9 +2620,11 @@ public static class GrappleDamageRulesTests
         NPCDatabase.Init();
         NPCDefinition bugbear = NPCDatabase.Get("bugbear");
         NPCDefinition gnoll = NPCDatabase.Get("gnoll");
-        Assert(bugbear != null && bugbear.NaturalAttacks.Count > 0 && bugbear.NaturalAttacks[0].GetPhysicalDamageTypes() == (B | P)
-            && gnoll != null && gnoll.NaturalAttacks.Count > 0 && gnoll.NaturalAttacks[0].GetPhysicalDamageTypes() == S,
-            "The weapon stand-ins in the data carry their weapon's types (bugbear morningstar B/P, gnoll battleaxe S; PHB p.116)");
+        Assert(gnoll != null && gnoll.NaturalAttacks.Count > 0 && gnoll.NaturalAttacks[0].GetPhysicalDamageTypes() == S,
+            "The weapon stand-in in the data carries its weapon's types (gnoll battleaxe S; PHB p.116)");
+        Assert(bugbear != null && (bugbear.NaturalAttacks == null || bugbear.NaturalAttacks.Count == 0)
+            && bugbear.EquipmentIds != null && bugbear.EquipmentIds.Exists(e => e.ItemId == "morningstar"),
+            "The bugbear wields its morningstar as an item and has no natural attack (MM p.29)");
 
         // Every damaging natural attack in the creature data is classified (MM p.312, the MM entry, or the CMB-138
         // owner interpretation 2026-10-11), except the touches and rays that deal no physical damage.

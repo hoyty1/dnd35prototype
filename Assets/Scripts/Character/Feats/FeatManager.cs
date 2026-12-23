@@ -149,7 +149,7 @@ public static class FeatManager
     // name one weapon each time they are taken, a natural weapon included (PHB p.94-95, p.102; MM p.304: "bite" or "claw").
     // The weapon is the feat instance's parameter (CharacterStats.AddFeat, "Weapon Focus (bite)"); Weapon Focus also keeps
     // its list in CharacterStats.WeaponFocusWeapons. A creature wields the weapon by name: the item's name or id, a natural
-    // attack's name ("Bite", the bugbear's "Morningstar" stand-in), or "Unarmed Strike".
+    // attack's name ("Bite", the gnoll's "Battleaxe" stand-in), or "Unarmed Strike".
 
     /// <summary>The five feats that name one weapon per taking (PHB p.94-95, p.102).</summary>
     public static readonly string[] WeaponChoiceFeats =

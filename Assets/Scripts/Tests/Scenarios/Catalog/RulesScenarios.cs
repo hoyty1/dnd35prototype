@@ -12,7 +12,7 @@ namespace Tests.Scenarios
     /// and the NPC maneuver that replaces an iterative attack (CMB-102).
     ///
     /// NPC data checked through NPCDatabase.Get on 2026-10-07 (edit mode):
-    /// - orc_berserker: Barbarian 3, Medium, STR 17, BAB 2, feats Power Attack and Cleave, greataxe.
+    /// - orc_berserker: Barbarian 3, Medium, STR 19, DEX 14, BAB 3 (elite array, 2026-12-23), feats Power Attack and Cleave, greataxe.
     /// - orc_grapple_drill: Warrior 3, Medium, STR 16, BAB 2, no feats, dagger.
     /// - arcane_missile_adept: Wizard 5, Medium, prepared Magic Missile x7, AI tag MagicMissileOnly, RangedKiter.
     /// - target_dummy: Commoner 1, Medium, base hit-die HP 50, natural armor -4, no feats, no weapon.
@@ -25,8 +25,8 @@ namespace Tests.Scenarios
     /// - barghest: Outsider 6 HD, Medium, STR 17, DEX 15, not stable (only its wolf form would be, and the game models
     ///   no wolf form; owner decision 2026-10-07, CMB-085).
     /// - ethereal_filcher: Aberration 5 HD, Medium, not stable (a single leg, MM p.104; corrected 2026-10-08, CRE-045).
-    /// - green_slaad: Outsider 9 HD, Large, STR 19, BAB 9, claws primary and bite secondary, Multiattack (MM p.230;
-    ///   checked 2026-10-08, CRE-045). rakshasa: Outsider 7 HD, Medium, STR 12, BAB 7, claws primary and bite
+    /// - green_slaad: Outsider 9 HD, Large, STR 23, BAB 9, claws primary and bite secondary, Multiattack (MM p.230;
+    ///   checked 2026-12-23, CRE-045). rakshasa: Outsider 7 HD, Medium, STR 12, BAB 7, claws primary and bite
     ///   secondary, no Multiattack (MM p.211).
     /// Stats actors are Human fighters built with named arguments (CHR-032) and BAB set through
     /// BaseAttackBonusOverride (CHR-068); feat strings are the case-sensitive HasFeat names (CHR-030):
@@ -244,7 +244,7 @@ namespace Tests.Scenarios
             yield return S("stability-bullrush", () => StabilityCheck("rules/stability-bullrush", "A four-legged formian taskmaster resists a bull rush with +4 stability (PHB p.154, CMB-085)", "formian_taskmaster", SpecialAttackType.BullRushAttack, true));
             yield return S("stability-trip-control", () => StabilityCheck("rules/stability-trip-control", "A barghest in its natural form (the only modelled form) gets no stability against a trip (PHB p.158, CMB-085)", "barghest", SpecialAttackType.Trip, false));
             yield return S("stability-trip-filcher", () => StabilityCheck("rules/stability-trip-filcher", "An ethereal filcher on its single leg gets no stability against a trip (MM p.104, PHB p.158, CRE-045)", "ethereal_filcher", SpecialAttackType.Trip, false));
-            yield return S("mm-natural-sequence-multiattack", () => MmNaturalSequence("green_slaad", true, null));
+            yield return S("mm-natural-sequence-multiattack", () => MmNaturalSequence("green_slaad", true, 14));
             yield return S("mm-natural-sequence-secondary", () => MmNaturalSequence("rakshasa", false, 8));
             yield return S("weapon-size-damage", WeaponSizeDamage);
             yield return S("combat-log-pool", CombatLogPool);
@@ -1047,8 +1047,8 @@ namespace Tests.Scenarios
         /// provokes nothing without Improved Trip. The trip loses the opposed check, the NPC attack loop suspends while the
         /// hero's prompt is open, and the runner answers it (Trip Back, or Decline with <paramref name="tripBack"/> false).
         /// The loop then resumes: the orc makes its remaining +1 iterative and its turn ends. Since batch 14 step 9 the
-        /// maneuver scorer (AI-035) decides each step, so the hero is built for one trip and then a swing: natural armor +17
-        /// (AC 31, touch AC 11) leaves the orc's first swing (+11 in all) a natural 20 while a prone hero would be hit on a 16, so the first
+        /// maneuver scorer (AI-035) decides each step, so the hero is built for one trip and then a swing: natural armor +18
+        /// (AC 32, touch AC 11) leaves the orc's first swing (+12 in all) a natural 20 while a prone hero would be hit on a 16, so the first
         /// step's trip is worth more than its swing; Str 3 makes the hero's own threat small, so at the last step, where only
         /// that threat is left to gain, the swing wins (no turn memory decides it, AI-060).
         /// </summary>
@@ -1063,7 +1063,7 @@ namespace Tests.Scenarios
                 .Pc("hero", ActorSource.Stats(() => Fighter("Hero", 6)), 10, 10, Control.Ui)
                 .Npc("orc", "orc_berserker", 11, 10, Control.Ai)
                 .Profile("orc", () => DND35.AI.AIProfile.CreateRuntime<DND35.AI.Profiles.HumanoidAIProfile>())
-                .Tweak("hero", c => { StripOffHand(c); SturdyDummyWithoutAoO(c); c.Stats.STR = 3; c.Stats.NaturalArmorBonus += 17; })
+                .Tweak("hero", c => { StripOffHand(c); SturdyDummyWithoutAoO(c); c.Stats.STR = 3; c.Stats.NaturalArmorBonus += 18; })
                 .Tweak("orc", c => { SturdyDummy(c); c.Stats.BaseAttackBonusOverride = 6; })
                 .Initiative("orc", "hero")
                 .CounterTripAnswer("hero", tripBack)
@@ -1568,10 +1568,8 @@ namespace Tests.Scenarios
         /// CRE-045 (MM p.312, p.304): a Monster Manual creature from the NPC database full-attacks a sturdy target dummy
         /// through the NPC executor. Its two primary claws roll at BAB + STR + size and its secondary bite 2 lower with
         /// Multiattack (green slaad, MM p.230) or 5 lower without (rakshasa, MM p.211). The order is the data's: claw,
-        /// claw, bite. The expected numbers come from the data's BAB and STR, so the green slaad case checks the order
-        /// and the gap only: its data Str 19 gives claws +12 and bite +10, not the MM's +14 and +12, until its Str is
-        /// corrected (CRE-045). <paramref name="mmPrimary"/>, when given, also pins the claw bonus to the MM value
-        /// (rakshasa: claws +8, bite +3).
+        /// claw, bite. The expected numbers come from the data's BAB and STR, and <paramref name="mmPrimary"/>, when given, also
+        /// pins the claw bonus to the MM value (green slaad: claws +14, bite +12; rakshasa: claws +8, bite +3).
         /// </summary>
         private static ScenarioDef MmNaturalSequence(string npcId, bool multiattack, int? mmPrimary)
         {
@@ -8110,7 +8108,7 @@ namespace Tests.Scenarios
         /// CharacterStats.ApplyIncomingDamage with its type (GameManager.DealDamage), so immunity and resistance apply
         /// (MM p.314) and damage reduction does not reduce energy damage, spells or supernatural abilities (MM p.307);
         /// the shared concentration and death checks follow. On the NPC side a red dragon wyrmling (breath 2d10 fire,
-        /// 20-ft cone, a supernatural ability) breathes on two Stats-built fighters through the AI executor
+        /// 30-ft cone at Medium size, MM p.69, p.75, a supernatural ability) breathes west, away from the dummies, on two Stats-built fighters through the AI executor
         /// (GameManager.NPCExecuteBreathWeaponForAI) in its scripted turn: the one with fire resistance 10 takes 10 of
         /// 20, the other 20 (the breath dice are forced to 10, both fighters get -30 on saves). Then a scripted fighter's
         /// Assert step runs the PC-side area handlers on target dummies with every die at its maximum (a local roll
@@ -8133,8 +8131,8 @@ namespace Tests.Scenarios
                 .Covers("SPL-004", "SPL-124", "AI-006", "AI-040", "CMB-013", "MM p.307", "MM p.314", "MM p.316", "PHB p.230", "PHB p.231", "PHB p.243", "PHB p.244", "PHB p.275", "PC_NPC_PARITY")
                 .MaxRounds(1)
                 .Npc("dragon", "dragon_red_wyrmling", 10, 10, Control.Scripted)
-                .Pc("hero", ActorSource.Stats(() => Fighter("Hero", 6)), 11, 10, Control.Idle)
-                .Pc("hero2", ActorSource.Stats(() => Fighter("Second", 6)), 12, 10, Control.Scripted)
+                .Pc("hero", ActorSource.Stats(() => Fighter("Hero", 6)), 9, 10, Control.Idle)
+                .Pc("hero2", ActorSource.Stats(() => Fighter("Second", 6)), 8, 10, Control.Scripted)
                 .Npc("mage", "arcane_missile_adept", 2, 2, Control.Idle)
                 .Npc("mouther", "gibbering_mouther", 15, 7, Control.Idle)
                 .Npc("dPlain", "target_dummy", 13, 3, Control.Idle)

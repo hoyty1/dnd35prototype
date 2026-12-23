@@ -63,7 +63,7 @@ namespace Tests.Scenarios
 
         /// <summary>
         /// ITM-010 (PHB p.123 Table 7-6, p.14; MM p.199): every mover is slowed by medium or heavy armor through the same
-        /// speed rule. Scripted movers each move 12 squares east: the human paladin in full plate (entry speed 30 ft, no
+        /// speed rule. Scripted movers each move 12 squares east: the human paladin in half-plate (entry speed 30 ft, no
         /// longer baked to 20 ft) and the Stats-built PC fighter in the Fighter kit's scale mail move 20 ft (4 squares); the
         /// dwarf warrior in scale mail keeps its 20 ft (dwarves are not slowed, PHB p.14); the ogre in hide armor (40 ft
         /// base) moves 30 ft (6 squares, the MM's printed speed); an unarmored PC fighter moves 30 ft. Before ITM-010 armor
@@ -87,7 +87,7 @@ namespace Tests.Scenarios
                 .Turn("ogre", 1, MoveEast("ogre", 4, 13))
                 .Turn("fighter", 1, MoveEast("fighter", 4, 2))
                 .Turn("bare", 1, MoveEast("bare", 4, 17))
-                .Expect("The paladin's entry keeps its unarmored 30 ft; its full plate slows it to 20 ft (4 squares)",
+                .Expect("The paladin's entry keeps its unarmored 30 ft; its half-plate slows it to 20 ft (4 squares)",
                     FactsAre(("paladin.base", 30), ("paladin.speed", 20), ("paladin.pos", "8,10")))
                 .Expect("The PC fighter in scale mail is slowed the same way: 20 ft", FactsAre(("fighter.speed", 20), ("fighter.pos", "8,2")))
                 .Expect("The dwarf in scale mail keeps its 20 ft (PHB p.14)", FactsAre(("dwarf.speed", 20), ("dwarf.pos", "8,6")))

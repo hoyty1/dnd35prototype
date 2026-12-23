@@ -119,7 +119,7 @@ public static partial class NPCDatabase
                 new NaturalAttackDefinition { Name = "Slam", DamageDice = 3, DamageCount = 1, Count = 1, BonusDamageSource = DamageBonusSource.Strength, Range = 1, IsPrimary = true }
             },
             CreatureTags = new List<string> { "Aberration", "Shapechanger", "Telepathy100", "Darkvision60", "MM35" },
-            Feats = new List<string> { "Alertness", "Blind-Fight", "Combat Reflexes", "Improved Initiative" },
+            Feats = new List<string> { "Alertness", "Blind-Fight", "Combat Reflexes", "Dodge", "Improved Initiative", "Mobility" },
             SpecialAbilities = new List<string> { "Alternate Form (Su): at will, any Small–Large creature", "Amorphous (Ex): immune to poison, sleep, paralysis, polymorph, stunning, crits", "Resilient (Ex): +4 racial saves vs mind-affecting", "Tremorsense 60 ft.", "Scent", "Telepathy 100 ft.", "Darkvision 60 ft." },
             AIProfileArchetype = NPCAIProfileArchetype.Humanoid,
             SpriteColor = new Color(0.55f, 0.55f, 0.6f, 1f),
@@ -132,8 +132,8 @@ public static partial class NPCDatabase
     /// <summary>
     /// Purple Worm (CR 12) — Gargantuan magical beast.
     /// MM 3.5e p.211. 16d10+112 HP (200), bite 2d8+12 + swallow whole, sting 2d6+6 + poison.
-    /// Swallow Whole: bite + improved grab → grapple → on next turn, swallows (2d8+12 crushing + 1d8 acid).
-    /// Poison sting: Fort DC 25 or 1d6 Str damage (primary and secondary).
+    /// Swallow Whole: bite + improved grab → grapple → on next turn, swallows (2d8+12 crushing + 8 acid).
+    /// Poison sting: Fort DC 25, initial 1d6 Str, secondary 2d6 Str.
     /// Tremorsense 60 ft.
     /// </summary>
     private static void RegisterPurpleWorm()
@@ -150,11 +150,11 @@ public static partial class NPCDatabase
             HitDice = 16,
             SizeCategory = SizeCategory.Gargantuan,
             IsTallCreature = false,
-            STR = 35, DEX = 10, CON = 25, WIS = 8, INT = 1, CHA = 8,
-            NaturalArmorBonus = 11,
+            STR = 35, DEX = 6, CON = 25, WIS = 8, INT = 1, CHA = 8,
+            NaturalArmorBonus = 15,
             BaseSpeed = 4, // 20 ft.
             BaseHitDieHP = 200,
-            BAB = 12,
+            BAB = 16,
             HasImprovedGrab = true,
             ImprovedGrabTriggerAttackName = "Bite",
             NaturalAttacks = new List<NaturalAttackDefinition>
@@ -168,12 +168,12 @@ public static partial class NPCDatabase
                 {
                     Name = "Sting", DamageDice = 6, DamageCount = 2, Count = 1,
                     BonusDamageSource = DamageBonusSource.StrengthHalf, Range = 3, IsPrimary = false,
-                    PoisonOnHitId = "purple_worm_poison"
+                    PoisonOnHitId = "purple_worm_sting" // DC 25 (MM p.211); the bottled purple_worm_poison is DC 24
                 }
             },
             CreatureTags = new List<string> { "MagicalBeast", "Burrowing", "MM35" },
-            Feats = new List<string> { "Awesome Blow", "Cleave", "Great Cleave", "Improved Bull Rush", "Power Attack", "Weapon Focus (bite)", "Weapon Focus (sting)" },
-            SpecialAbilities = new List<string> { "Improved Grab (bite)", "Swallow Whole: 2d8+12 crushing + 1d8 acid, AC 17 from inside, 25 HP to cut out", "Poison (Ex): sting, Fort DC 25, 1d6 Str/1d6 Str", "Tremorsense 60 ft." },
+            Feats = new List<string> { "Awesome Blow", "Cleave", "Improved Bull Rush", "Power Attack", "Weapon Focus (bite)", "Weapon Focus (sting)" },
+            SpecialAbilities = new List<string> { "Improved Grab (bite)", "Swallow Whole: 2d8+12 crushing + 8 acid, AC 17 from inside, 25 HP to cut out", "Poison (Ex): sting, Fort DC 25, 1d6 Str/2d6 Str", "Tremorsense 60 ft." },
             AIProfileArchetype = NPCAIProfileArchetype.Brute,
             SpriteColor = new Color(0.5f, 0.2f, 0.55f, 1f),
             PanelColor = new Color(0.2f, 0.05f, 0.22f, 0.85f),
@@ -188,7 +188,7 @@ public static partial class NPCDatabase
 
     /// <summary>
     /// Human Paladin 3 (CR 3) — Medium humanoid (human).
-    /// PHB 3.5e Paladin class level 3. Full plate, longsword, heavy steel shield.
+    /// PHB 3.5e Paladin class level 3. Half-plate, longsword, heavy steel shield.
     /// Divine Grace, Lay on Hands, Smite Evil 1/day, Aura of Courage, Divine Health.
     /// </summary>
     private static void RegisterHumanPaladin3()
@@ -206,11 +206,12 @@ public static partial class NPCDatabase
             HitDice = 3,
             SizeCategory = SizeCategory.Medium,
             IsTallCreature = true,
-            // PHB Paladin: high STR, CHA for divine abilities, decent CON
-            STR = 16, DEX = 10, CON = 14, WIS = 12, INT = 8, CHA = 15,
+            // DMG p.118, the NPC paladin: the elite array as the class arranges it (CRE-058); no ability increase before 4th level.
+            STR = 14, DEX = 8, CON = 12, WIS = 13, INT = 10, CHA = 15,
             NaturalArmorBonus = 0,
-            BaseSpeed = 6, // 30 ft base; full plate slows it to 20 ft (PHB p.123, ITM-010)
-            BaseHitDieHP = 24, // 3d10+6 average
+            BaseSpeed = 6, // 30 ft base; half-plate slows it to 20 ft (PHB p.123, ITM-010)
+            BaseHitDieHP = 24, // DMG p.120 Table 4-18: 10 (maximum first die) + 2d10 averaged 11 + CON 3
+            FirstHitDieMaximized = true,
             BAB = 3, // Paladin 3: +3 (full BAB)
             NaturalAttacks = new List<NaturalAttackDefinition>(),
             CreatureTags = new List<string> { "Humanoid", "Human", "Paladin", "MM35" },
@@ -225,18 +226,20 @@ public static partial class NPCDatabase
                 "Divine Health (Ex): immune to all diseases",
                 "Aura of Good"
             },
+            // DMG p.120 Table 4-18, gear at 3rd. Not in the item data: a masterwork composite longbow (a plain one here).
             EquipmentIds = new List<EquipmentSlotPair>
             {
-                new EquipmentSlotPair(ItemIDs.LONGSWORD, EquipSlot.MainHand),
+                new EquipmentSlotPair("mw_longsword", EquipSlot.MainHand),
                 new EquipmentSlotPair(ItemIDs.SHIELD_HEAVY_STEEL, EquipSlot.OffHand),
-                new EquipmentSlotPair(ItemIDs.FULL_PLATE, EquipSlot.Armor)
+                new EquipmentSlotPair("mw_half_plate", EquipSlot.Armor),
+                new EquipmentSlotPair(ItemIDs.COMPOSITE_LONGBOW_2, EquipSlot.Ranged)
             },
-            BackpackItemIds = new List<string> { ItemIDs.LANCE, ItemIDs.POTION_CURE_LIGHT_WOUNDS },
+            BackpackItemIds = new List<string> { ItemIDs.AMMO_ARROW, ItemIDs.POTION_CURE_LIGHT_WOUNDS },
             AIProfileArchetype = NPCAIProfileArchetype.Humanoid,
             SpriteColor = new Color(0.85f, 0.8f, 0.5f, 1f),
             PanelColor = new Color(0.3f, 0.28f, 0.12f, 0.85f),
             NameColor = new Color(1f, 0.95f, 0.65f),
-            Description = "Human Paladin 3 (CR 3). Holy warrior in full plate with Smite Evil, Divine Grace, and Aura of Courage. PHB 3.5e."
+            Description = "Human Paladin 3 (CR 3). Holy warrior in half-plate with Smite Evil, Divine Grace, and Aura of Courage. PHB 3.5e."
         });
     }
 
@@ -271,7 +274,7 @@ public static partial class NPCDatabase
             BAB = 5, // Paladin 5: +5 (full BAB)
             NaturalAttacks = new List<NaturalAttackDefinition>(),
             CreatureTags = new List<string> { "Humanoid", "Human", "Paladin", "MM35" },
-            Feats = new List<string> { "Weapon Focus (longsword)", "Power Attack", "Cleave", "Mounted Combat" },
+            Feats = new List<string> { "Weapon Focus (longsword)", "Mounted Combat", "Ride-By Attack" },
             SpecialAbilities = new List<string>
             {
                 "Detect Evil (Sp): at will",
@@ -281,17 +284,25 @@ public static partial class NPCDatabase
                 "Aura of Courage (Su): immune to fear, allies +4 vs. fear",
                 "Divine Health (Ex): immune to all diseases",
                 "Turn Undead 5/day (as 2nd-level cleric)",
-                "Remove Disease 1/week",
                 "Spells: 1st-level divine (bless, protection from evil)",
                 "Special Mount available"
             },
+            // DMG p.119-120, the sample's possessions. Not in the item data: the masterwork composite longbow (a plain one here) and the holy water.
             EquipmentIds = new List<EquipmentSlotPair>
             {
-                new EquipmentSlotPair(ItemIDs.LONGSWORD, EquipSlot.MainHand),
-                new EquipmentSlotPair(ItemIDs.SHIELD_HEAVY_STEEL, EquipSlot.OffHand),
-                new EquipmentSlotPair(ItemIDs.FULL_PLATE, EquipSlot.Armor)
+                new EquipmentSlotPair("mw_longsword", EquipSlot.MainHand),
+                new EquipmentSlotPair("mw_shield_heavy_steel", EquipSlot.OffHand),
+                new EquipmentSlotPair(ItemIDs.FULL_PLATE, EquipSlot.Armor),
+                new EquipmentSlotPair(ItemIDs.COMPOSITE_LONGBOW_2, EquipSlot.Ranged)
             },
-            BackpackItemIds = new List<string> { ItemIDs.LANCE, ItemIDs.POTION_CURE_LIGHT_WOUNDS, ItemIDs.POTION_CURE_LIGHT_WOUNDS },
+            BackpackItemIds = new List<string>
+            {
+                ItemIDs.AMMO_ARROW,
+                ItemIDs.POTION_CURE_LIGHT_WOUNDS, ItemIDs.POTION_CURE_LIGHT_WOUNDS, ItemIDs.POTION_CURE_LIGHT_WOUNDS, ItemIDs.POTION_CURE_LIGHT_WOUNDS,
+                "potion_bears_endurance",
+                "scroll_divine_magic_weapon", "scroll_divine_magic_weapon",
+                "scroll_divine_protection_from_evil", "scroll_divine_protection_from_evil"
+            },
             AIProfileArchetype = NPCAIProfileArchetype.Humanoid,
             SpriteColor = new Color(0.85f, 0.8f, 0.5f, 1f),
             PanelColor = new Color(0.3f, 0.28f, 0.12f, 0.85f),
@@ -302,7 +313,7 @@ public static partial class NPCDatabase
 
     /// <summary>
     /// Human Paladin 7 (CR 7) — Medium humanoid (human).
-    /// PHB 3.5e Paladin class level 7. Smite Evil 2/day. 1st and 2nd-level spells.
+    /// PHB 3.5e Paladin class level 7. Smite Evil 2/day. 1st-level spells.
     /// Remove Disease 1/week (PHB p.44: twice a week only from 9th).
     /// </summary>
     private static void RegisterHumanPaladin7()
@@ -320,15 +331,16 @@ public static partial class NPCDatabase
             HitDice = 7,
             SizeCategory = SizeCategory.Medium,
             IsTallCreature = true,
-            // Level 7: +1 STR from level 4 ability increase
-            STR = 17, DEX = 10, CON = 14, WIS = 12, INT = 8, CHA = 15,
+            // DMG p.118, the NPC paladin: the elite array as the class arranges it, Wis 14 at 4th (CRE-058).
+            STR = 14, DEX = 8, CON = 12, WIS = 14, INT = 10, CHA = 15,
             NaturalArmorBonus = 0,
             BaseSpeed = 6, // 30 ft base; full plate slows it to 20 ft (PHB p.123, ITM-010)
-            BaseHitDieHP = 56, // 7d10+14 average
+            BaseHitDieHP = 50, // DMG p.120 Table 4-18: 10 (maximum first die) + 6d10 averaged 33 + CON 7
+            FirstHitDieMaximized = true,
             BAB = 7, // Paladin 7: +7 (full BAB)
             NaturalAttacks = new List<NaturalAttackDefinition>(),
             CreatureTags = new List<string> { "Humanoid", "Human", "Paladin", "MM35" },
-            Feats = new List<string> { "Weapon Focus (longsword)", "Power Attack", "Cleave", "Mounted Combat", "Improved Initiative" },
+            Feats = new List<string> { "Weapon Focus (longsword)", "Mounted Combat", "Ride-By Attack", "Power Attack" },
             SpecialAbilities = new List<string>
             {
                 "Detect Evil (Sp): at will",
@@ -339,21 +351,23 @@ public static partial class NPCDatabase
                 "Divine Health (Ex): immune to all diseases",
                 "Turn Undead 5/day (as 4th-level cleric)",
                 "Remove Disease 1/week", // PHB p.44: 1/week at 6th, 2/week from 9th
-                "Spells: 1st/2nd-level divine (bless, bull's strength, protection from evil)",
+                "Spells: two 1st-level divine",
                 "Special Mount"
             },
+            // DMG p.120 Table 4-18, gear at 7th. Not in the item data: a masterwork composite longbow (a plain one here).
             EquipmentIds = new List<EquipmentSlotPair>
             {
-                new EquipmentSlotPair(ItemIDs.LONGSWORD, EquipSlot.MainHand),
-                new EquipmentSlotPair(ItemIDs.SHIELD_HEAVY_STEEL, EquipSlot.OffHand),
-                new EquipmentSlotPair(ItemIDs.FULL_PLATE, EquipSlot.Armor)
+                new EquipmentSlotPair("longsword_plus1", EquipSlot.MainHand),
+                new EquipmentSlotPair("mw_shield_heavy_steel", EquipSlot.OffHand),
+                new EquipmentSlotPair("full_plate_plus1", EquipSlot.Armor),
+                new EquipmentSlotPair(ItemIDs.COMPOSITE_LONGBOW_2, EquipSlot.Ranged)
             },
-            BackpackItemIds = new List<string> { ItemIDs.LANCE, ItemIDs.POTION_CURE_LIGHT_WOUNDS, ItemIDs.POTION_CURE_LIGHT_WOUNDS },
+            BackpackItemIds = new List<string> { ItemIDs.AMMO_ARROW, ItemIDs.POTION_CURE_LIGHT_WOUNDS, ItemIDs.POTION_CURE_LIGHT_WOUNDS },
             AIProfileArchetype = NPCAIProfileArchetype.Humanoid,
             SpriteColor = new Color(0.85f, 0.8f, 0.5f, 1f),
             PanelColor = new Color(0.3f, 0.28f, 0.12f, 0.85f),
             NameColor = new Color(1f, 0.95f, 0.65f),
-            Description = "Human Paladin 7 (CR 7). Veteran holy warrior with Smite Evil, Turn Undead, and 2nd-level divine spells. PHB 3.5e."
+            Description = "Human Paladin 7 (CR 7). Veteran holy warrior with Smite Evil, Turn Undead, and 1st-level divine spells. PHB 3.5e."
         });
     }
 }

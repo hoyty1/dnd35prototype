@@ -181,8 +181,8 @@ public static partial class NPCDatabase
             NaturalArmorBonus = 3,
             NaturalAttacks = new List<NaturalAttackDefinition>
             {
-                // Slam 1d4 plus 1d4 fire (fire damage represented as special ability)
-                new NaturalAttackDefinition { Name = "Slam", DamageDice = 4, DamageCount = 1, Count = 1, BonusDamageSource = DamageBonusSource.Strength, Range = 1, IsPrimary = true }
+                // Slam 1d4 plus 1d4 fire (MM p.99)
+                new NaturalAttackDefinition { Name = "Slam", DamageDice = 4, DamageCount = 1, Count = 1, BonusDamageSource = DamageBonusSource.Strength, Range = 1, IsPrimary = true, BonusElementalDamageDice = 4, BonusElementalDamageCount = 1, BonusElementalDamageType = DamageType.Fire }
             },
             BaseSpeed = 10, // 50 ft.
             BaseHitDieHP = 9,
@@ -414,7 +414,7 @@ public static partial class NPCDatabase
             NaturalAttacks = new List<NaturalAttackDefinition>
             {
                 // Slam +6 melee (1d6+1 plus 1d6 fire): BAB 3 + Dex 3 (Weapon Finesse) = +6; dmg 1d6 + Str 1 + 1d6 fire
-                new NaturalAttackDefinition { Name = "Slam", DamageDice = 6, DamageCount = 1, Count = 1, BonusDamageSource = DamageBonusSource.Strength, Range = 1, IsPrimary = true }
+                new NaturalAttackDefinition { Name = "Slam", DamageDice = 6, DamageCount = 1, Count = 1, BonusDamageSource = DamageBonusSource.Strength, Range = 1, IsPrimary = true, BonusElementalDamageDice = 6, BonusElementalDamageCount = 1, BonusElementalDamageType = DamageType.Fire }
             },
             BaseSpeed = 10, // 50 ft. = 10 squares
             BaseHitDieHP = 26, // 4d8+8
@@ -636,7 +636,7 @@ public static partial class NPCDatabase
             BAB = 3,
             NaturalAttacks = new List<NaturalAttackDefinition>
             {
-                new NaturalAttackDefinition { Name = "Bite", DamageDice = 4, DamageCount = 1, Count = 1, BonusDamageSource = DamageBonusSource.None, Range = 1, IsPrimary = true }
+                new NaturalAttackDefinition { Name = "Bite", DamageDice = 4, DamageCount = 1, Count = 1, BonusDamageSource = DamageBonusSource.StrengthOneAndHalf, Range = 1, IsPrimary = true }
             },
             CreatureTags = new List<string> { "Aberration", "Darkvision60", "MM35" },
             Feats = new List<string> { "Dodge", "Improved Initiative" },
@@ -654,6 +654,7 @@ public static partial class NPCDatabase
         Register(new NPCDefinition
         {
             Id = "ethereal_marauder",
+            Beheading = BeheadingResult.NoHead, // Vorpal (DMG p.226): no head, only a maw, MM p.105; ITM-067
             Name = "Ethereal Marauder",
             ChallengeRating = "3",
             Level = 2,
@@ -748,7 +749,7 @@ public static partial class NPCDatabase
                 new EquipmentSlotPair("morningstar", EquipSlot.OffHand),
                 new EquipmentSlotPair("hide_armor", EquipSlot.Armor)
             },
-            BackpackItemIds = new List<string> { "javelin" },
+            BackpackItemIds = new List<string> { "javelin", "javelin" }, // MM p.106: 2 javelins, one in each hand
             AIProfileArchetype = NPCAIProfileArchetype.Brute,
             SpriteColor = new Color(0.55f, 0.48f, 0.38f, 1f),
             PanelColor = new Color(0.2f, 0.16f, 0.1f, 0.85f),

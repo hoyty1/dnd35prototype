@@ -15,7 +15,7 @@ using UnityEngine;
 ///   - Wereboar (Human Barbarian 1 + Boar) — CR 4
 ///   - Weretiger (Human Noble 4 + Tiger) — CR 8
 ///   - Werebear (Human Commoner 1 + Brown Bear) — CR 5
-///   - Dire Wereboar (Human Barbarian 1 + Dire Boar) — CR 7
+///   - Dire Wereboar (Human Barbarian 1 + Dire Boar) — CR 5
 ///   - Afflicted Werewolf (weaker, no curse) — CR 2
 /// </summary>
 public static partial class NPCDatabase

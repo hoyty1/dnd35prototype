@@ -151,7 +151,7 @@ public class AIService : MonoBehaviour
     /// behaviour ("prefers ranged attacks"; AI-003, batch 13 step 8) that has no ranged means now
     /// (<see cref="HasRangedMeans"/>: no ranged weapon that can shoot, no throwable weapon, no castable spell beyond touch)
     /// runs the aggressive melee routine, with its charge and its standard-action ranged specials. Such creatures are the
-    /// gauth, beholder and rakshasa, whose eye rays and spells are text only (CRE-017), and an archer whose
+    /// gauth and beholder, whose eye rays are text only (CRE-017), and an archer whose
     /// quiver is empty (AI-073). An AI choice, not a rule: preferring ranged attacks means nothing without one.
     /// </summary>
     private bool RunsRangedRoutine(CharacterController npc, CharacterController target, NPCAIBehavior behavior, AIProfile profile)

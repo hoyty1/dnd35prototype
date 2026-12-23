@@ -255,7 +255,7 @@ public static partial class NPCDatabase
             },
             CreatureTags = new List<string> { "Aberration", "Darkvision60", "MM35" },
             Feats = new List<string> { "Alertness", "Toughness", "Weapon Focus (tentacle)" },
-            SpecialAbilities = new List<string> { "Improved Grab", "Constrict 1d6+2", "Disease (Ex): filth fever, bite, DC 14 Fort", "Scent", "Darkvision 60 ft." },
+            SpecialAbilities = new List<string> { "Improved Grab", "Constrict 1d6+2", "Disease (Ex): filth fever, bite, DC 12 Fort", "Scent", "Darkvision 60 ft." },
             AIProfileArchetype = NPCAIProfileArchetype.Grappler,
             SpriteColor = new Color(0.45f, 0.4f, 0.3f, 1f),
             PanelColor = new Color(0.15f, 0.12f, 0.06f, 0.85f),
@@ -321,7 +321,7 @@ public static partial class NPCDatabase
             HitDice = 1,
             SizeCategory = SizeCategory.Medium,
             IsTallCreature = true,
-            STR = 17, DEX = 11, CON = 12, WIS = 8, INT = 8, CHA = 6,
+            STR = 17, DEX = 11, CON = 12, WIS = 7, INT = 8, CHA = 6, // MM p.203
             NaturalArmorBonus = 0,
             BaseSpeed = 6, // 30 ft
             BaseHitDieHP = 5,

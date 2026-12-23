@@ -157,16 +157,16 @@ public static partial class NPCDatabase
 
     private static void RegisterMonstrousCentipedes()
     {
-        RegisterMonstrousCentipedeVariant("monstrous_centipede_tiny", "Monstrous Centipede (Tiny)", 1, SizeCategory.Tiny, 1, 15, 10, 3, 1, 20, 1, 3, 10, "1 Dex", "1 Dex");
-        RegisterMonstrousCentipedeVariant("monstrous_centipede_small", "Monstrous Centipede (Small)", 1, SizeCategory.Small, 2, 15, 10, 5, 1, 30, 1, 4, 10, "1d2 Dex", "1d2 Dex");
-        RegisterMonstrousCentipedeVariant("monstrous_centipede_medium", "Monstrous Centipede (Medium)", 1, SizeCategory.Medium, 4, 15, 10, 9, 2, 40, 1, 6, 10, "1d3 Dex", "1d3 Dex");
-        RegisterMonstrousCentipedeVariant("monstrous_centipede_large", "Monstrous Centipede (Large)", 3, SizeCategory.Large, 13, 15, 10, 13, 3, 40, 1, 8, 11, "1d4 Dex", "1d4 Dex");
-        RegisterMonstrousCentipedeVariant("monstrous_centipede_huge", "Monstrous Centipede (Huge)", 6, SizeCategory.Huge, 33, 15, 12, 17, 6, 40, 2, 6, 14, "1d6 Dex", "1d6 Dex");
-        RegisterMonstrousCentipedeVariant("monstrous_centipede_gargantuan", "Monstrous Centipede (Gargantuan)", 12, SizeCategory.Gargantuan, 66, 15, 12, 23, 10, 40, 2, 8, 17, "1d8 Dex", "1d8 Dex");
-        RegisterMonstrousCentipedeVariant("monstrous_centipede_colossal", "Monstrous Centipede (Colossal)", 24, SizeCategory.Colossal, 132, 13, 12, 27, 16, 40, 4, 6, 23, "2d6 Dex", "2d6 Dex");
+        RegisterMonstrousCentipedeVariant("monstrous_centipede_tiny", "Monstrous Centipede (Tiny)", 1, SizeCategory.Tiny, 1, 15, 10, 1, 0, 20, 1, 3, 10, "1 Dex", "1 Dex", "tiny_centipede_poison");
+        RegisterMonstrousCentipedeVariant("monstrous_centipede_small", "Monstrous Centipede (Small)", 1, SizeCategory.Small, 2, 15, 10, 5, 1, 30, 1, 4, 10, "1d2 Dex", "1d2 Dex", "small_monstrous_centipede_poison");
+        RegisterMonstrousCentipedeVariant("monstrous_centipede_medium", "Monstrous Centipede (Medium)", 1, SizeCategory.Medium, 4, 15, 10, 9, 2, 40, 1, 6, 10, "1d3 Dex", "1d3 Dex", "medium_centipede_poison");
+        RegisterMonstrousCentipedeVariant("monstrous_centipede_large", "Monstrous Centipede (Large)", 3, SizeCategory.Large, 13, 15, 10, 13, 3, 40, 1, 8, 11, "1d4 Dex", "1d4 Dex", "large_centipede_poison");
+        RegisterMonstrousCentipedeVariant("monstrous_centipede_huge", "Monstrous Centipede (Huge)", 6, SizeCategory.Huge, 33, 15, 12, 17, 6, 40, 2, 6, 14, "1d6 Dex", "1d6 Dex", "huge_centipede_poison");
+        RegisterMonstrousCentipedeVariant("monstrous_centipede_gargantuan", "Monstrous Centipede (Gargantuan)", 12, SizeCategory.Gargantuan, 66, 15, 12, 23, 10, 40, 2, 8, 17, "1d8 Dex", "1d8 Dex", "gargantuan_centipede_poison");
+        RegisterMonstrousCentipedeVariant("monstrous_centipede_colossal", "Monstrous Centipede (Colossal)", 24, SizeCategory.Colossal, 132, 13, 12, 27, 16, 40, 4, 6, 23, "2d6 Dex", "2d6 Dex", "colossal_centipede_poison");
     }
 
-    private static void RegisterMonstrousCentipedeVariant(string id, string name, int hitDice, SizeCategory size, int hp, int dex, int con, int str, int naturalArmor, int speed, int damageCount, int damageDice, int poisonDc, string poisonInitial, string poisonSecondary)
+    private static void RegisterMonstrousCentipedeVariant(string id, string name, int hitDice, SizeCategory size, int hp, int dex, int con, int str, int naturalArmor, int speed, int damageCount, int damageDice, int poisonDc, string poisonInitial, string poisonSecondary, string poisonId)
     {
         Register(new NPCDefinition
         {
@@ -181,7 +181,7 @@ public static partial class NPCDatabase
                 "monstrous_centipede_large" => "1",
                 "monstrous_centipede_huge" => "2",
                 "monstrous_centipede_gargantuan" => "6",
-                "monstrous_centipede_colossal" => "8",
+                "monstrous_centipede_colossal" => "9",
                 _ => null
             },
             Level = Mathf.Max(1, hitDice),
@@ -191,11 +191,12 @@ public static partial class NPCDatabase
             HitDice = Mathf.Max(1, hitDice),
             SizeCategory = size,
             IsTallCreature = false,
-            STR = str, DEX = dex, CON = con, WIS = 10, INT = 1, CHA = 2,
+            STR = str, DEX = dex, CON = con, WIS = 10, INT = CharacterStats.NO_SCORE, CHA = 2,
+            IsMindless = true, // MM p.286: no Intelligence score
             NaturalArmorBonus = naturalArmor,
             NaturalAttacks = new List<NaturalAttackDefinition>
             {
-                new NaturalAttackDefinition { Name = "Bite", DamageDice = damageDice, DamageCount = damageCount, Count = 1, BonusDamageSource = DamageBonusSource.StrengthOneAndHalf, Range = 1, IsPrimary = true }
+                new NaturalAttackDefinition { Name = "Bite", DamageDice = damageDice, DamageCount = damageCount, Count = 1, BonusDamageSource = DamageBonusSource.StrengthOneAndHalf, Range = 1, IsPrimary = true, PoisonOnHitId = poisonId } // poison by size: MM p.287
             },
             BaseSpeed = speed / 5,
             BaseHitDieHP = hp,
@@ -248,8 +249,7 @@ public static partial class NPCDatabase
             HasImprovedGrab = true,
             IsQuadruped = true, // PHB p.162 quadruped drag multipliers (CMB-163)
             ImprovedGrabTriggerAttackName = "Bite",
-            HasScent = true,
-            SpecialAbilities = new List<string> { "Improved grab", "Hold breath (68 rounds)", "Low-light vision", "Scent" },
+            SpecialAbilities = new List<string> { "Improved grab", "Hold breath (68 rounds)", "Low-light vision" },
             AIProfileArchetype = NPCAIProfileArchetype.Animal,
             SpriteColor = new Color(0.42f, 0.56f, 0.34f, 1f),
             PanelColor = new Color(0.12f, 0.2f, 0.1f, 0.85f),
@@ -606,7 +606,7 @@ public static partial class NPCDatabase
             SizeCategory = SizeCategory.Medium,
             IsTallCreature = false,
             STR = 16, DEX = 19, CON = 15, WIS = 12, INT = 2, CHA = 6,
-            NaturalArmorBonus = 0,
+            NaturalArmorBonus = 1,
             BaseSpeed = 10, // 50 ft
             BaseHitDieHP = 19,
             BAB = 2,
@@ -620,7 +620,7 @@ public static partial class NPCDatabase
                 new NaturalAttackDefinition { Name = "Claw", DamageDice = 2, DamageCount = 1, Count = 2, BonusDamageSource = DamageBonusSource.StrengthHalf, Range = 1, IsPrimary = false }
             },
             CreatureTags = new List<string> { "Animal", "MM35" },
-            Feats = new List<string> { "Weapon Finesse" },
+            Feats = new List<string> { "Alertness", "Weapon Finesse" },
             SpecialAbilities = new List<string> { "Sprint (Ex): 10x speed 1/hour", "Trip (Ex): free trip on claw or bite", "Scent", "Low-light vision" },
             AIProfileArchetype = NPCAIProfileArchetype.Animal,
             SpriteColor = new Color(0.85f, 0.75f, 0.45f, 1f),
@@ -649,9 +649,9 @@ public static partial class NPCDatabase
             CharacterAlignment = Alignment.ChaoticEvil,
             HitDice = 9,
             SizeCategory = SizeCategory.Large,
-            IsTallCreature = true,
+            IsTallCreature = false,
             STR = 19, DEX = 13, CON = 17, WIS = 13, INT = 4, CHA = 10,
-            NaturalArmorBonus = 6,
+            NaturalArmorBonus = 9,
             BaseSpeed = 6, // MM p.34: 30 ft., fly 50 ft. (poor)
             FlySpeedFeet = 50,
             FlyManeuverability = FlyManeuverability.Poor,
@@ -732,7 +732,7 @@ public static partial class NPCDatabase
             HitDice = 9,
             SizeCategory = SizeCategory.Large,
             IsTallCreature = false, // serpentine
-            STR = 16, DEX = 16, CON = 17, WIS = 17, INT = 17, CHA = 17,
+            STR = 16, DEX = 16, CON = 17, WIS = 19, INT = 17, CHA = 17, // Wis: MM p.37 (Str and Con: CRE-331)
             NaturalArmorBonus = 7,
             BaseSpeed = 4, // 20 ft (fly 60 ft good)
             BaseHitDieHP = 58,

@@ -165,6 +165,7 @@ public static class MonsterSkillData
         Add("aboleth", "MM p.9", listen: 11, spot: 11);
         Add("air_mephit", "MM p.181", hide: 6, listen: 6, moveSilently: 6, spot: 6);
         Add("allip", "MM p.10", hide: 7, listen: 7, spot: 7);
+        Add("ankheg", "MM p.14", listen: 3, spot: 0);
         Add("annis", "MM p.143", hide: 8, listen: 7, spot: 7);
         Add("ape", "MM p.268", listen: 3, spot: 3);
         Add("arrowhawk_juvenile", "MM p.19", listen: 6, moveSilently: 6, spot: 6);
@@ -184,6 +185,8 @@ public static class MonsterSkillData
             .Racial("Listen", 4)
             .Racial("Spot", 4); // lost while blindsense is negated (MM p.238)
         Add("bearded_devil", "MM p.52", hide: 9, listen: 9, moveSilently: 7, spot: 9);
+        Add("beholder", "MM p.26", hide: 14, listen: 14, spot: 14)
+            .Racial("Spot", 4); // many eyes (MM p.25)
         Add("behir", "MM p.25", hide: 12, listen: 0, spot: 0);
         Add("bison", "MM p.270", listen: 5, spot: 3);
         Add("black_bear", "MM p.269", listen: 3, spot: 3);
@@ -194,6 +197,7 @@ public static class MonsterSkillData
         Add("brown_bear", "MM p.269", listen: 3, spot: 6);
         Add("bugbear", "MM p.29", hide: 4, listen: 2, moveSilently: 2, spot: 2)
             .Racial("Move Silently", 4);
+        Add("bulette", "MM p.30", listen: 6, spot: 0);
         Add("celestial_lion", "MM p.31", hide: 0, listen: 2, moveSilently: 4, spot: 2)
             .Racial("Hide", 4)
             .Racial("Move Silently", 4)
@@ -202,6 +206,11 @@ public static class MonsterSkillData
             .Racial("Spot", 4);
         Add("chain_devil", "MM p.53", listen: 11, spot: 11);
         Add("chaos_beast", "MM p.33", hide: 11, listen: 11, spot: 11);
+        Add("chimera", "MM p.34", hide: 4, listen: 4, spot: 4)
+            .Racial("Listen", 2)
+            .Racial("Spot", 2) // three heads
+            .When("Hide", 4, BonusType.Racial, SkillBonusConditions.TallGrassOrUndergrowth, 34); // scrubland or brush
+        Add("cheetah", "MM p.271", hide: 2, listen: 1, moveSilently: 2, spot: 1);
         Add("choker", "MM p.34", hide: 2, moveSilently: 2);
         Add("chuul", "MM p.35", hide: 14, listen: 7, spot: 7);
         Add("cloaker", "MM p.36", hide: 9, listen: 9, moveSilently: 9, spot: 9);
@@ -211,6 +220,7 @@ public static class MonsterSkillData
             .Racial("Hide", 4)
             .Racial("Listen", 4)
             .Racial("Spot", 4);
+        Add("couatl", "MM p.37", listen: 12, spot: 12);
         Add("crocodile", "MM p.271", hide: 3, listen: 1, spot: 1)
             .When("Hide", 4, BonusType.Racial, SkillBonusConditions.InWater, 271);
         Add("dark_naga", "MM p.191", listen: 11, spot: 11);
@@ -262,6 +272,8 @@ public static class MonsterSkillData
         Add("earth_mephit", "MM p.182", hide: 6, listen: 6, moveSilently: 6, spot: 6);
         Add("efreeti", "MM p.115", listen: 13, moveSilently: 13, spot: 13);
         Add("elf_warrior", "MM p.102", hide: 2, listen: 1, spot: 1);
+        Add("elder_xorn", "MM p.261", hide: 18, listen: 18, moveSilently: 18, spot: 18)
+            .Racial("Spot", 4); // all-around vision +4 Spot (MM p.260)
         Add("erinyes", "MM p.54", hide: 12, listen: 12, moveSilently: 12, spot: 12);
         Add("ethereal_filcher", "MM p.104", listen: 4, spot: 4)
             .Racial("Listen", 4)
@@ -277,10 +289,12 @@ public static class MonsterSkillData
             .Racial("Listen", 2)
             .Racial("Spot", 2);
         Add("fiendish_dire_rat", "MM p.107", hide: 1, listen: 1, moveSilently: 1, spot: 1);
+        Add("fire_giant", "MM p.121", spot: 12);
         Add("fire_mephit", "MM p.182", hide: 6, listen: 6, moveSilently: 6, spot: 6);
         Add("flamebrother_salamander", "MM p.219", hide: 7, listen: 7, moveSilently: 5, spot: 7);
         Add("formian_taskmaster", "MM p.109", hide: 9, listen: 9, moveSilently: 9, spot: 9);
         Add("formian_worker", "MM p.109", hide: 0, listen: 4, spot: 4);
+        Add("frost_giant", "MM p.122", spot: 10);
         Add("gargoyle", "MM p.113", hide: 3, listen: 2, spot: 2)
             .Racial("Hide", 2)
             .Racial("Listen", 2)
@@ -295,6 +309,9 @@ public static class MonsterSkillData
             .Racial("Spot", 8); // MM p.117 sample; its Hide -1 is below its own terms at 0 ranks (+1 Dex, +8 racial, -8 armor check), so 0 ranks
         Add("ghoul", "MM p.119", hide: 4, moveSilently: 4, spot: 5);
         Add("giant_bee", "MM p.284", spot: 0)
+            .Racial("Spot", 4);
+        Add("giant_centipede", "MM p.286", hide: 0, spot: 0) // the Medium monstrous centipede under another id
+            .Racial("Hide", 8)
             .Racial("Spot", 4);
         Add("giant_constrictor_snake", "MM p.280", hide: 8, listen: 2, spot: 2)
             .Racial("Hide", 4)
@@ -316,8 +333,14 @@ public static class MonsterSkillData
             .Racial("Spot", 8);
         Add("gibbering_mouther", "MM p.126", listen: 3, spot: 4)
             .Racial("Spot", 4);
+        Add("girallon", "MM p.127", moveSilently: 5, spot: 5);
         Add("gnoll", "MM p.130", listen: 2, spot: 3);
         Add("goblin", "MM p.133", hide: 1, listen: 1, moveSilently: 1, spot: 1)
+            .Racial("Move Silently", 4);
+        // Goblins with class levels and no printed skill line: the racial bonus only (their other skill points: CHR-067).
+        Add("goblin_adept", "MM p.134", moveSilently: 0)
+            .Racial("Move Silently", 4);
+        Add("goblin_warchief", "MM p.134", moveSilently: 0)
             .Racial("Move Silently", 4);
         Add("gorgon", "MM p.137", listen: 6, spot: 5);
         Add("greater_barghest", "MM p.23", hide: 12, listen: 12, moveSilently: 12, spot: 12)
@@ -328,6 +351,7 @@ public static class MonsterSkillData
             .When("Hide", 4, BonusType.Racial, SkillBonusConditions.ShadowyIllumination, 222)
             .When("Hide", -4, BonusType.Untyped, SkillBonusConditions.BrightLight, 222);
         Add("green_hag", "MM p.143", hide: 8, listen: 8, spot: 8);
+        Add("green_slaad", "MM p.230", hide: 12, listen: 12, moveSilently: 12, spot: 12);
         Add("grick", "MM p.139", hide: 1, listen: 2, spot: 2)
             .When("Hide", 8, BonusType.Racial, SkillBonusConditions.RockyArea, 139);
         Add("grimlock", "MM p.140", hide: 2, listen: 4, spot: 2)
@@ -349,6 +373,11 @@ public static class MonsterSkillData
             .Racial("Spot", 4);
         Add("hobgoblin", "MM p.153", hide: 4, listen: 1, moveSilently: 0, spot: 1)
             .Racial("Move Silently", 4);
+        // 3rd-level fighters: the DMG p.117 sample fighter scaled to their level (delegated RAW reading 2026-12-19).
+        Add("hobgoblin_captain", "MM p.153", moveSilently: DmgNpcSampleRank("Fighter", 3, "Move Silently"))
+            .Racial("Move Silently", 4);
+        Add("hobgoblin_sergeant", "MM p.153", moveSilently: DmgNpcSampleRank("Fighter", 3, "Move Silently"))
+            .Racial("Move Silently", 4);
         Add("hobgoblin_warrior", "MM p.153", hide: 4, listen: 1, moveSilently: 0, spot: 1)
             .Racial("Move Silently", 4);
         Add("hound_archon", "MM p.17", hide: 9, listen: 9, moveSilently: 9, spot: 9)
@@ -362,6 +391,12 @@ public static class MonsterSkillData
         Add("human_monk_5", "DMG p.118", hide: DmgNpcSampleRank("Monk", 5, "Hide"));
         Add("human_monk_7", "DMG p.118", hide: DmgNpcSampleRank("Monk", 7, "Hide"));
         Add("hydra_5head", "MM p.156", listen: 4, spot: 4)
+            .Racial("Listen", 2)
+            .Racial("Spot", 2);
+        Add("hydra_7head", "MM p.156", listen: 5, spot: 5)
+            .Racial("Listen", 2)
+            .Racial("Spot", 2);
+        Add("hydra_9head", "MM p.157", listen: 6, spot: 6)
             .Racial("Listen", 2)
             .Racial("Spot", 2);
         Add("hyena", "MM p.274", hide: 1, listen: 3, spot: 1)
@@ -379,6 +414,11 @@ public static class MonsterSkillData
             .Racial("Hide", 4)
             .Racial("Listen", 4)
             .Racial("Spot", 4); // snakes (MM p.279)
+        Add("lich", "MM p.167", hide: 4, listen: 2, moveSilently: 5, spot: 2)
+            .Racial("Hide", 8)
+            .Racial("Listen", 8)
+            .Racial("Move Silently", 8)
+            .Racial("Spot", 8);
         Add("lion", "MM p.275", hide: 0, listen: 2, moveSilently: 4, spot: 2)
             .Racial("Hide", 4)
             .Racial("Move Silently", 4)
@@ -428,32 +468,76 @@ public static class MonsterSkillData
             .Racial("Listen", 4)
             .Racial("Spot", 4);
         Add("mohrg", "MM p.189", hide: 17, listen: 9, moveSilently: 17, spot: 13);
+        Add("monitor_lizard", "MM p.275", hide: 0, listen: 1, moveSilently: 0, spot: 1)
+            .Racial("Hide", 4)
+            .Racial("Move Silently", 4)
+            .When("Hide", 4, BonusType.Racial, SkillBonusConditions.TallGrassOrUndergrowth, 275); // forested or overgrown areas
         Add("monkey", "MM p.276", hide: 0, listen: 2, spot: 2);
         // The MM Hide +0 and Spot +0 of the vermin blocks: each prints its Hide and Spot with no ranks.
+        Add("monstrous_centipede_colossal", "MM p.286", hide: 0, spot: 0)
+            .Racial("Hide", 8)
+            .Racial("Spot", 4);
+        Add("monstrous_centipede_gargantuan", "MM p.286", hide: 0, spot: 0)
+            .Racial("Hide", 8)
+            .Racial("Spot", 4);
+        Add("monstrous_centipede_huge", "MM p.286", hide: 0, spot: 0)
+            .Racial("Hide", 8)
+            .Racial("Spot", 4);
         Add("monstrous_centipede_large", "MM p.286", hide: 0, spot: 0)
             .Racial("Hide", 8)
             .Racial("Spot", 4);
         Add("monstrous_centipede_medium", "MM p.286", hide: 0, spot: 0)
             .Racial("Hide", 8)
             .Racial("Spot", 4);
+        Add("monstrous_centipede_small", "MM p.286", hide: 0, spot: 0)
+            .Racial("Hide", 8)
+            .Racial("Spot", 4);
+        Add("monstrous_centipede_tiny", "MM p.286", hide: 0, spot: 0)
+            .Racial("Hide", 8)
+            .Racial("Spot", 4);
+        Add("monstrous_scorpion_colossal", "MM p.288", hide: 0, spot: 0) // the MM Hide -12 is one above its own terms at 0 ranks (-1 Dex, -16 Colossal, +4 racial); a mindless creature has no ranks
+            .Racial("Hide", 4)
+            .Racial("Spot", 4);
+        Add("monstrous_scorpion_gargantuan", "MM p.288", hide: 0, spot: 0)
+            .Racial("Hide", 4)
+            .Racial("Spot", 4);
+        Add("monstrous_scorpion_huge", "MM p.287", hide: 0, spot: 0)
+            .Racial("Hide", 4)
+            .Racial("Spot", 4);
         Add("monstrous_scorpion_large", "MM p.287", hide: 0, spot: 0)
+            .Racial("Hide", 4)
+            .Racial("Spot", 4);
+        Add("monstrous_scorpion_medium", "MM p.287", hide: 0, spot: 0)
             .Racial("Hide", 4)
             .Racial("Spot", 4);
         Add("monstrous_scorpion_small", "MM p.287", hide: 0, spot: 0)
             .Racial("Hide", 4)
             .Racial("Spot", 4);
+        Add("monstrous_scorpion_tiny", "MM p.287", hide: 0, spot: 0)
+            .Racial("Hide", 4)
+            .Racial("Spot", 4);
         // Monstrous spiders (MM p.289): the hunting kind has +8 on Spot, the web-spinning kind +8 on Hide and Move Silently
         // while using its webs; the printed totals carry neither (asterisks). The game's spiders are web-spinners.
+        AddMonstrousSpider("monstrous_spider_colossal", 289); // the MM Spot +7 is three above its own terms at 0 ranks (+4 racial, Wis 10); a mindless creature has no ranks
+        AddMonstrousSpider("monstrous_spider_gargantuan", 289);
+        AddMonstrousSpider("monstrous_spider_huge", 289);
         AddMonstrousSpider("monstrous_spider_large", 289);
         AddMonstrousSpider("monstrous_spider_medium", 288);
         AddMonstrousSpider("monstrous_spider_small", 288);
+        AddMonstrousSpider("monstrous_spider_tiny", 288);
         Add("mummy", "MM p.190", hide: 7, listen: 4, moveSilently: 7, spot: 4);
+        Add("nightmare", "MM p.194", listen: 9, moveSilently: 9, spot: 9);
         Add("noble_djinni", "MM p.115", listen: 13, moveSilently: 13, spot: 13);
         Add("octopus", "MM p.276", hide: 0, listen: 1, spot: 4)
             .Racial("Hide", 4);
         Add("ogre", "MM p.199", listen: 2, spot: 2);
+        Add("ogre_brute", "MM p.199", listen: 2, spot: 2);
         Add("ogre_mage", "MM p.200", listen: 8, spot: 8);
         Add("ooze_mephit", "MM p.183", hide: 6, listen: 6, moveSilently: 6, spot: 6);
+        // A 3rd-level barbarian: the DMG p.112 sample barbarian scaled to its level (delegated RAW reading 2026-12-19).
+        Add("orc_berserker", "DMG p.112", listen: DmgNpcSampleRank("Barbarian", 3, "Listen"));
+        Add("orc_sadist", "MM p.203", listen: 1, spot: 1);
+        Add("orc_warrior", "MM p.203", listen: 1, spot: 1);
         Add("otyugh", "MM p.204", hide: 3, listen: 3, spot: 3)
             .When("Hide", 8, BonusType.Racial, SkillBonusConditions.InLair, 205);
         Add("owl", "MM p.277", listen: 4, moveSilently: 0, spot: 4)
@@ -465,7 +549,9 @@ public static class MonsterSkillData
             .Racial("Move Silently", 5);
         Add("phase_spider", "MM p.207", moveSilently: 8, spot: 3);
         Add("phasm", "MM p.208", listen: 8, spot: 8);
+        Add("purple_worm", "MM p.211", listen: 19);
         Add("quasit", "MM p.46", hide: 6, listen: 6, moveSilently: 6, spot: 5);
+        Add("rakshasa", "MM p.212", listen: 10, moveSilently: 11, spot: 8);
         Add("rat_swarm", "MM p.239", hide: 0, listen: 3, moveSilently: 0, spot: 4)
             .Racial("Hide", 4)
             .Racial("Move Silently", 4);
@@ -505,6 +591,7 @@ public static class MonsterSkillData
         Add("spider_swarm", "MM p.240", hide: 0, spot: 0) // the MM Hide +15 is four below its own terms at 0 ranks (+3 Dex, +12 Diminutive, +4 racial), so 0 ranks
             .Racial("Hide", 4)
             .Racial("Spot", 4);
+        Add("spirit_naga", "MM p.192", listen: 9, spot: 9);
         Add("steam_mephit", "MM p.184", hide: 6, listen: 6, moveSilently: 6, spot: 6);
         Add("stirge", "MM p.236", hide: 2, listen: 1, spot: 1);
         Add("stone_giant", "MM p.124", hide: 11, spot: 11)
@@ -520,6 +607,8 @@ public static class MonsterSkillData
             .Racial("Hide", 4)
             .Racial("Move Silently", 4)
             .When("Hide", 4, BonusType.Racial, SkillBonusConditions.TallGrassOrUndergrowth, 282);
+        Add("treant", "MM p.245", hide: 0, listen: 5, spot: 5)
+            .When("Hide", 16, BonusType.Racial, SkillBonusConditions.Foliage, 245); // forested areas
         Add("troglodyte", "MM p.246", hide: 2, listen: 3)
             .Racial("Hide", 4)
             .When("Hide", 4, BonusType.Racial, SkillBonusConditions.RockyOrUnderground, 247);
@@ -527,6 +616,11 @@ public static class MonsterSkillData
         Add("umber_hulk", "MM p.249", listen: 11);
         Add("unicorn", "MM p.250", listen: 4, moveSilently: 2, spot: 4)
             .Racial("Move Silently", 4);
+        Add("vampire", "MM p.251", hide: 0, listen: 4, moveSilently: 0, spot: 4)
+            .Racial("Hide", 8)
+            .Racial("Listen", 8)
+            .Racial("Move Silently", 8)
+            .Racial("Spot", 8);
         Add("vampire_spawn", "MM p.253", hide: 4, listen: 4, moveSilently: 4, spot: 4)
             .Racial("Hide", 4)
             .Racial("Listen", 4)
@@ -549,7 +643,31 @@ public static class MonsterSkillData
             .Racial("Hide", 4)
             .Racial("Listen", 4)
             .Racial("Spot", 4);
+        Add("viper_tiny", "MM p.280", hide: 0, listen: 1, spot: 1)
+            .Racial("Hide", 4)
+            .Racial("Listen", 4)
+            .Racial("Spot", 4);
         Add("water_mephit", "MM p.185", hide: 6, listen: 6, moveSilently: 6, spot: 6);
+        // Lycanthropes: the ranks of their MM hybrid-form columns, the form the game builds.
+        // The MM prints no human dire wereboar: the 2 x 7 points of the dire boar's 7 Hit Dice (MM p.177, Int 10) split evenly
+        // between its two skills (MM p.63), and the DMG p.112 sample barbarian scaled to 1st level (delegated RAW reading 2026-12-23).
+        Add("dire_wereboar", "MM p.177", listen: 7 + DmgNpcSampleRank("Barbarian", 1, "Listen"), spot: 7);
+        Add("werebear", "MM p.171", listen: 4, spot: 4); // the MM prints Spot +4 in human and bear form and +5 in hybrid form at the same Wis 11, so 4 ranks
+        Add("wereboar", "MM p.172", listen: 3, spot: 2);
+        Add("wererat", "MM p.173", hide: 2, listen: 2, moveSilently: 1, spot: 2);
+        Add("weretiger", "MM p.174", hide: 0, listen: 4, moveSilently: 6, spot: 4)
+            .Racial("Hide", 4)
+            .Racial("Move Silently", 4); // in any form (MM p.172); the better Hide in tall grass is the tiger form's only
+        Add("werewolf", "MM p.175", hide: 2, listen: 1, moveSilently: 2, spot: 1);
+        // The MM has no afflicted sample: it takes the ranks of the MM werewolf, the same wolf template on a 1-HD human
+        // (delegated RAW reading 2026-12-23).
+        Add("werewolf_afflicted", "MM p.175", hide: 2, listen: 1, moveSilently: 2, spot: 1);
+        Add("werewolf_lord", "MM p.176", hide: 4, listen: 6, moveSilently: 6, spot: 10);
+        Add("wight", "MM p.255", hide: 7, listen: 7, moveSilently: 7, spot: 7)
+            .Racial("Move Silently", 8);
+        Add("wight_dreadwalker", "MM p.255", hide: 7, listen: 7, moveSilently: 7, spot: 7)
+            .Racial("Move Silently", 8);
+        Add("will_o_wisp", "MM p.255", listen: 12, spot: 12);
         // The MM p.283 wolf is stored as wolf_pack_hunter (fiendish_wolf is cloned from it after Register); "wolf" is its
         // summon alias, which also inherits the ranks through Clone.
         Add("wolf", "MM p.283", hide: 0, listen: 2, moveSilently: 1, spot: 2);
@@ -561,10 +679,14 @@ public static class MonsterSkillData
             .Racial("Move Silently", 1)
             .Racial("Spot", 1);
         Add("wraith", "MM p.258", hide: 8, listen: 8, spot: 8);
+        Add("wyvern", "MM p.259", hide: 10, listen: 10, moveSilently: 10, spot: 10)
+            .Racial("Spot", 3);
         Add("xill", "MM p.259", listen: 8, moveSilently: 8, spot: 8);
         // The MM Listen +11 and Spot +11 need 9 ranks, above the 3-HD maximum of 6 (HD + 3, PHB p.62, MM p.291): capped as
         // the DMG cleric sample's Listen (delegated RAW reading 2026-12-19, RULES_COVERAGE 4.1).
         Add("yeth_hound", "MM p.260", listen: 6, spot: 6);
+        Add("yuan_ti_abomination", "MM p.264", hide: 12, listen: 12, moveSilently: 12, spot: 12)
+            .When("Hide", 10, BonusType.Circumstance, SkillBonusConditions.ChameleonPower, 265);
         Add("yuan_ti_halfblood", "MM p.264", hide: 10, listen: 10, spot: 10)
             .When("Hide", 10, BonusType.Circumstance, SkillBonusConditions.ChameleonPower, 264);
         Add("yuan_ti_pureblood", "MM p.263", hide: 3, listen: 2, spot: 2);

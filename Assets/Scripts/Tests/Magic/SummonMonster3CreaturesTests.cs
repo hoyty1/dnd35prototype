@@ -221,7 +221,7 @@ namespace Tests.Magic
                       && def.BaseHitDieHP == 22
                       && def.ChallengeRating == "2"
                       && def.HasImprovedGrab
-                      && def.HasScent;
+                      && !def.HasScent; // low-light vision only (MM p.271)
             AssertTrue(ok, "Crocodile definition matches MM stats with Improved Grab");
         }
 

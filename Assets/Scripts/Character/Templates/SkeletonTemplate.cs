@@ -274,7 +274,7 @@ public static class SkeletonTemplate
         skel.CreatureTags = new List<string> { "Undead", "Skeleton" };
 
         // ── Special Abilities display ──
-        skel.SpecialAbilities = BuildSkeletonAbilities(skel.SizeCategory, racialHD);
+        skel.SpecialAbilities = BuildSkeletonAbilities(skel.SizeCategory, racialHD, hasHands);
 
         // ── Template tracking ──
         // Added to the base's lists, not replacing them, so a template applied earlier stays recorded; marked baked
@@ -422,7 +422,7 @@ public static class SkeletonTemplate
     /// <summary>
     /// Build the Special Abilities display list for a skeleton.
     /// </summary>
-    private static List<string> BuildSkeletonAbilities(SizeCategory size, int hitDice)
+    private static List<string> BuildSkeletonAbilities(SizeCategory size, int hitDice, bool hasHands)
     {
         var abilities = new List<string>();
         abilities.Add("Undead traits (immune to mind-affecting, poison, sleep, paralysis, stunning, disease, death effects)");
@@ -431,14 +431,18 @@ public static class SkeletonTemplate
         abilities.Add("Not subject to critical hits or sneak attack");
         abilities.Add("Darkvision 60 ft.");
 
-        string clawDmg;
-        int dice = GetSkeletonClawDamageDice(size);
-        int count = GetSkeletonClawDamageCount(size);
-        if (dice <= 1)
-            clawDmg = "1";
-        else
-            clawDmg = $"{count}d{dice}";
-        abilities.Add($"2 claws ({clawDmg} + STR)");
+        // Only a creature with hands gains the claw attacks (MM p.226).
+        if (hasHands)
+        {
+            string clawDmg;
+            int dice = GetSkeletonClawDamageDice(size);
+            int count = GetSkeletonClawDamageCount(size);
+            if (dice <= 1)
+                clawDmg = "1";
+            else
+                clawDmg = $"{count}d{dice}";
+            abilities.Add($"2 claws ({clawDmg} + STR)");
+        }
 
         abilities.Add($"CR {GetSkeletonCR(hitDice)} ({hitDice} HD)");
 
@@ -498,13 +502,13 @@ public static class SkeletonFactory
 
         var skel = SkeletonTemplate.Apply(baseDef, "skeleton_human_warrior", "Human Warrior Skeleton", hasHands: true);
 
-        // MM gives human warrior skeleton specific equipment
+        // MM p.226: a scimitar and a heavy steel shield, no armor (AC 15)
         skel.EquipmentIds = new List<EquipmentSlotPair>
         {
-            new EquipmentSlotPair(ItemIDs.CHAIN_SHIRT, EquipSlot.Armor),
-            new EquipmentSlotPair(ItemIDs.LONGSWORD, EquipSlot.RightHand),
+            new EquipmentSlotPair(ItemIDs.SCIMITAR, EquipSlot.RightHand),
             new EquipmentSlotPair(ItemIDs.SHIELD_HEAVY_STEEL, EquipSlot.LeftHand)
         };
+        skel.EntryShieldProficiency = true; // it wears no armor to grant it; the scimitar is +1 with the shield (MM p.226)
         skel.BackpackItemIds = new List<string>();
 
         // MM stats: STR 13, DEX 13 (11 base +2), no CON/INT, WIS 10, CHA 1
@@ -512,7 +516,7 @@ public static class SkeletonFactory
         // BAB: +0 (1/2 of 1 HD)
         // CR: 1/3
 
-        skel.Description = "A human skeleton in rusted chainmail, gripping a longsword with bony fingers. The classic animated dead.";
+        skel.Description = "A human skeleton behind a battered steel shield, gripping a scimitar with bony fingers. The classic animated dead.";
         return skel;
     }
 
@@ -594,7 +598,7 @@ public static class SkeletonFactory
         // Minotaur skeleton typically wields a greataxe
         skel.EquipmentIds = new List<EquipmentSlotPair>
         {
-            new EquipmentSlotPair(ItemIDs.GREATAXE, EquipSlot.Hands)
+            new EquipmentSlotPair(ItemIDs.GREATAXE, EquipSlot.RightHand)
         };
         skel.BackpackItemIds = new List<string>();
 
@@ -604,30 +608,48 @@ public static class SkeletonFactory
     }
 
     /// <summary>
-    /// Megaraptor Skeleton — Huge dinosaur skeleton.
-    /// Base: Megaraptor (Huge animal, 8 HD).
-    /// MM 3.5e p.226 skeleton examples.
+    /// Megaraptor Skeleton — Large dinosaur skeleton.
+    /// Base: Megaraptor (Large animal, 8 HD, MM p.60).
     /// </summary>
     public static NPCDefinition MegaraptorSkeleton()
     {
+        // 8 HD → CR 4
+        return BuildMegaraptorSkeleton(advanced: false, "skeleton_megaraptor", "Megaraptor Skeleton",
+            "A nightmarish dinosaur skeleton stalks forward, its massive talons scraping the ground. A fearsome guardian for any crypt.");
+    }
+
+    /// <summary>
+    /// Advanced Megaraptor Skeleton — the MM p.227 sample: Huge, 12d12 (78 hp), AC 14, talons 2d8, 2 claws 1d8, bite 2d6,
+    /// space 15 ft., reach 10 ft.
+    /// Base: Megaraptor advanced to 12 HD (Huge animal).
+    /// </summary>
+    public static NPCDefinition AdvancedMegaraptorSkeleton()
+    {
+        // 12 HD → CR 6
+        return BuildMegaraptorSkeleton(advanced: true, "skeleton_advanced_megaraptor", "Advanced Megaraptor Skeleton",
+            "The skeleton of an enormous megaraptor towers above, its massive talons scraping the ground.");
+    }
+
+    private static NPCDefinition BuildMegaraptorSkeleton(bool advanced, string id, string name, string description)
+    {
         var baseDef = new NPCDefinition
         {
-            Id = "base_megaraptor",
+            Id = advanced ? "base_megaraptor_advanced" : "base_megaraptor",
             Name = "Megaraptor",
-            HitDice = 8,
-            SizeCategory = SizeCategory.Huge,
-            IsTallCreature = true,
+            HitDice = advanced ? 12 : 8,
+            SizeCategory = advanced ? SizeCategory.Huge : SizeCategory.Large,
+            IsTallCreature = false, // reach 5 ft. Large (MM p.60), 10 ft. Huge (MM p.227)
             STR = 21, DEX = 15, CON = 21, WIS = 15, INT = 2, CHA = 10,
-            BAB = 6,
+            BAB = advanced ? 9 : 6,
             BaseSpeed = 12, // 60 ft
-            NaturalArmorBonus = 4,
+            NaturalArmorBonus = 6, // the template replaces it
             CreatureType = "Animal",
             NaturalAttacks = new List<NaturalAttackDefinition>
             {
                 new NaturalAttackDefinition
                 {
                     Name = "Talons",
-                    DamageDice = 8,
+                    DamageDice = advanced ? 8 : 6,
                     DamageCount = 2,
                     Count = 1,
                     BonusDamageSource = DamageBonusSource.Strength,
@@ -637,8 +659,8 @@ public static class SkeletonFactory
                 new NaturalAttackDefinition
                 {
                     Name = "Bite",
-                    DamageDice = 8,
-                    DamageCount = 1,
+                    DamageDice = 6,
+                    DamageCount = 2,
                     Count = 1,
                     BonusDamageSource = DamageBonusSource.StrengthHalf,
                     IsPrimary = false,
@@ -658,13 +680,19 @@ public static class SkeletonFactory
             HasPounce = true
         };
 
-        var skel = SkeletonTemplate.Apply(baseDef, "skeleton_megaraptor", "Megaraptor Skeleton", hasHands: false);
+        var skel = SkeletonTemplate.Apply(baseDef, id, name, hasHands: false);
+
+        // The foreclaws stay secondary claws and take the skeleton claw damage for the size where it is better (MM p.226;
+        // the MM p.227 sample's 1d8), so the template's own primary claws are not added.
+        foreach (NaturalAttackDefinition attack in skel.NaturalAttacks)
+        {
+            if (attack.Name == "Foreclaw")
+                attack.DamageDice = SkeletonTemplate.GetSkeletonClawDamageDice(skel.SizeCategory);
+        }
 
         skel.EquipmentIds = new List<EquipmentSlotPair>();
         skel.BackpackItemIds = new List<string>();
-
-        // 8 HD → CR 4
-        skel.Description = "A nightmarish dinosaur skeleton towers above, its massive talons scraping the ground. A fearsome guardian for any crypt.";
+        skel.Description = description;
         return skel;
     }
 

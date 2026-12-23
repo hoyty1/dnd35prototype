@@ -585,18 +585,20 @@ public static class CreatureProgressionTests
     /// Toughness, so the spawn leaves the feat out of MaxHP). A new Toughness entry must be added here after checking
     /// its total against the MM. The MM totals of the minor xorn (MM p.261) and the bodak (MM p.28) and vampire (MM
     /// p.250) samples leave Toughness out (the xorn's by an MM error; the two undead do not have the feat in the MM,
-    /// CRE-063). human_commoner is not in the MM: commoner d4 maximum plus Toughness.
+    /// CRE-063). human_commoner is not in the MM: average d4 (2) plus Toughness.
     /// </summary>
     private static readonly Dictionary<string, int> ToughnessTotals = new Dictionary<string, int>
     {
         { "ankheg", 28 }, { "average_xorn", 48 }, { "bodak", 58 }, { "dire_ape", 35 }, { "dire_wolverine", 45 },
         { "duergar", 9 }, { "earth_mephit", 19 }, { "elder_xorn", 130 }, { "gargoyle", 37 }, { "ghast", 29 },
-        { "giant_constrictor_snake", 63 }, { "girallon", 58 }, { "human_commoner", 7 }, { "hydra_5head", 55 },
+        { "giant_constrictor_snake", 63 }, { "girallon", 58 }, { "human_commoner", 5 }, { "hydra_5head", 55 },
         { "hydra_7head", 77 }, { "hydra_9head", 97 }, { "lich", 74 }, { "minor_xorn", 22 }, { "mummy", 55 },
         { "ogre", 29 }, { "ooze_mephit", 19 }, { "otyugh", 36 }, { "salt_mephit", 19 }, { "svirfneblin", 8 },
         { "umber_hulk", 71 }, { "vampire", 32 }, { "vampire_spawn", 29 }, { "water_mephit", 19 },
         { "zombie_bugbear", 42 }, { "zombie_human_commoner", 16 }, { "zombie_human_warrior", 16 },
         { "zombie_minotaur", 81 }, { "zombie_ogre", 55 }, { "zombie_owlbear", 68 }, { "zombie_troglodyte", 29 },
+        { "ogre_brute", 29 }, { "zombie_shambler", 16 }, { "dire_bear", 105 }, { "fiendish_dire_bear", 105 }, { "wereboar", 40 },
+        { "dragon_silver_young_adult", 202 },
     };
 
     private static bool Scores(NPCDefinition d, int str, int dex, int con, int intel, int wis, int cha)
@@ -741,6 +743,20 @@ public static class CreatureProgressionTests
         if (paladin5 != null)
             Assert(Scores(paladin5, 14, 8, 12, 10, 14, 15) && paladin5.BaseHitDieHP == 37 && paladin5.FirstHitDieMaximized,
                 "human_paladin_5 is the DMG p.118 sample NPC paladin 5 (elite scores, 37 hp)", $"got {ScoreText(paladin5)}, {paladin5.BaseHitDieHP} hp");
+
+        // The 3rd- and 7th-level entries are the same samples at that level: the score increase of 4th level only from 4th on,
+        // the maximum on the first die and the average of the rest.
+        foreach ((string id, int[] s, int hp) in new[]
+                 {
+                     ("human_monk_3", new[] { 14, 13, 12, 10, 15, 8 }, 20), ("human_monk_7", new[] { 14, 14, 12, 10, 15, 8 }, 42),
+                     ("human_paladin_3", new[] { 14, 8, 12, 10, 13, 15 }, 24), ("human_paladin_7", new[] { 14, 8, 12, 10, 14, 15 }, 50),
+                 })
+        {
+            NPCDefinition d = Template(id);
+            if (d != null)
+                Assert(Scores(d, s[0], s[1], s[2], s[3], s[4], s[5]) && d.BaseHitDieHP == hp && d.FirstHitDieMaximized,
+                    $"{id}: the elite sample's scores {string.Join("/", s)} and {hp} hp (DMG p.118-120)", $"got {ScoreText(d)}, {d.BaseHitDieHP} hp, maximized {d.FirstHitDieMaximized}");
+        }
     }
 
     /// <summary>
@@ -787,6 +803,15 @@ public static class CreatureProgressionTests
         Assert(checkedRows >= 6 && eliteRows >= 6 && sampleRows >= 3,
             "the class rows were checked: NPC rows marked elite, MM sample rows marked as samples",
             $"checked {checkedRows}, elite {eliteRows}, samples {sampleRows}; no base: {string.Join(", ", missing)}");
+
+        // The 8th-level table's "advanced megaraptor skeletons" are the MM p.227 sample (12 HD, 78 hp, Huge, CR 6).
+        bool named = tables[0] != null && tables[0].TryGetValue(8, out DungeonEncounterTable level8)
+            && level8.Entries.Exists(e => e.Creatures != null && e.Creatures.Exists(c => c.BaseCreatureId == "skeleton_advanced_megaraptor"));
+        NPCDefinition raptor = Template("skeleton_advanced_megaraptor");
+        Assert(named, "the 8th-level table's advanced megaraptor skeletons resolve to their own entry (DMG p.80)");
+        Assert(raptor != null && raptor.HitDice == 12 && raptor.BaseHitDieHP == 78 && raptor.SizeCategory == SizeCategory.Huge && raptor.ChallengeRating == "6",
+            "the advanced megaraptor skeleton is 12 HD, 78 hp, Huge, CR 6 (MM p.227)",
+            raptor == null ? "" : $"got {raptor.HitDice} HD, {raptor.BaseHitDieHP} hp, {raptor.SizeCategory}, CR {raptor.ChallengeRating}");
     }
 
     /// <summary>The elite hobgoblin fighter 5 spawns at its definition total with its elite scores (CRE-058).</summary>

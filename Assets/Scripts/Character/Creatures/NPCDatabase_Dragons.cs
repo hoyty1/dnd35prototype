@@ -87,16 +87,18 @@ public static partial class NPCDatabase
         // --- Immunities ---
         CreatureImmunities immunities = new CreatureImmunities();
         // All dragons immune to sleep and paralysis (handled via condition immunity in creature type)
-        // Element immunity
-        switch (template.ElementImmunity)
+        // Element immunity (the silver dragon has two, acid and cold: MM p.87)
+        List<DamageType> damageImmunities = GetDragonElementImmunities(template);
+        foreach (DamageType element in damageImmunities)
         {
-            case DamageType.Fire: immunities.immuneToFire = true; break;
-            case DamageType.Cold: immunities.immuneToCold = true; break;
-            case DamageType.Acid: immunities.immuneToAcid = true; break;
-            case DamageType.Electricity: immunities.immuneToElectricity = true; break;
+            switch (element)
+            {
+                case DamageType.Fire: immunities.immuneToFire = true; break;
+                case DamageType.Cold: immunities.immuneToCold = true; break;
+                case DamageType.Acid: immunities.immuneToAcid = true; break;
+                case DamageType.Electricity: immunities.immuneToElectricity = true; break;
+            }
         }
-
-        List<DamageType> damageImmunities = new List<DamageType> { template.ElementImmunity };
 
         // --- Spells (sorcerer casting for applicable dragons) ---
         // A dragon casts as an innate sorcerer of its age's caster level (MM p.69). Its spells known (PHB Table 3-17 counts,
@@ -120,13 +122,18 @@ public static partial class NPCDatabase
             tags.Add("Good");
         else
             tags.Add("Evil");
+        if (!string.IsNullOrEmpty(template.Subtype))
+            tags.Add(template.Subtype); // the colour's subtype (MM p.70-86)
 
         // --- Description ---
         string breathDesc = template.BreathShape == BreathWeaponShape.Cone ? "cone" : "line";
         string crStr = stats.ChallengeRating.ToString();
         string description = $"{displayName} (CR {crStr}). {stats.HitDice}d12 HD, {stats.BaseHP} HP. " +
             $"Breath: {stats.BreathRangeFeet}-ft. {breathDesc} {stats.BreathDamageCount}d{stats.BreathDamageDice} {template.BreathDamageType}, DC {stats.BreathSaveDC}. " +
-            $"Immune to {template.ElementImmunity}, sleep, paralysis.";
+            $"Immune to {string.Join(", ", damageImmunities)}, sleep, paralysis.";
+        string vulnerability = GetDragonVulnerability(template);
+        if (vulnerability != null)
+            description += $" Vulnerable to {vulnerability}.";
         if (gasMode != null)
             description += $" Or a {gasMode.RangeFeet}-ft. cone of {gasMode.ModeName}.";
         if (frightfulPresence != null)
@@ -200,7 +207,7 @@ public static partial class NPCDatabase
     /// <summary>
     /// Build the natural attack list for a dragon based on size and age stats.
     /// Full attack routine: Bite / 2 Claws / 2 Wings / Tail Slap
-    /// Wyrmlings only get Bite + 2 Claws (no wings/tail until Very Young+).
+    /// Wings and the tail slap are added only when the age row has dice for them (MM p.69: wings from Medium, tail slap from Large).
     /// </summary>
     private static List<NaturalAttackDefinition> BuildDragonNaturalAttacks(DragonAgeStats stats, SizeCategory size)
     {
@@ -235,7 +242,7 @@ public static partial class NPCDatabase
             });
         }
 
-        // 2 Wings (secondary, ½ STR) — not available for Wyrmlings (dice = 0)
+        // 2 Wings (secondary, ½ STR) — none below Medium (dice = 0, MM p.69)
         if (stats.WingDamageDice > 0)
         {
             attacks.Add(new NaturalAttackDefinition
@@ -250,7 +257,7 @@ public static partial class NPCDatabase
             });
         }
 
-        // Tail Slap (secondary, 1.5× STR) — not available for Wyrmlings (dice = 0)
+        // Tail Slap (secondary, 1.5× STR) — none below Large (dice = 0, MM p.69)
         if (stats.TailDamageDice > 0)
         {
             attacks.Add(new NaturalAttackDefinition
@@ -329,6 +336,29 @@ public static partial class NPCDatabase
         return gas;
     }
 
+    /// <summary>The energy types the colour is immune to at every age (MM p.70-87): one, or two for silver.</summary>
+    private static List<DamageType> GetDragonElementImmunities(DragonTypeTemplate template)
+    {
+        var elements = new List<DamageType> { template.ElementImmunity };
+        if (template.SecondElementImmunity.HasValue)
+            elements.Add(template.SecondElementImmunity.Value);
+        return elements;
+    }
+
+    /// <summary>
+    /// The energy the colour is vulnerable to at every age, or null: cold for the fire subtype (red, gold, brass; MM p.76,
+    /// p.85, p.80), fire for the cold subtype (white, silver; MM p.78, p.87). Text only: the damage rule is CMB-216.
+    /// </summary>
+    private static string GetDragonVulnerability(DragonTypeTemplate template)
+    {
+        switch (template.Subtype)
+        {
+            case "Fire": return "cold";
+            case "Cold": return "fire";
+            default: return null;
+        }
+    }
+
     /// <summary>
     /// Build the special abilities display list for tooltips/UI.
     /// </summary>
@@ -384,7 +414,10 @@ public static partial class NPCDatabase
                 GetOrdinal(System.Math.Max((int)age, stats.SorcererCasterLevel)), "MM p.68-91"));
 
         // Standard dragon qualities
-        abilities.Add($"Immunity to {template.ElementImmunity}, sleep, paralysis");
+        abilities.Add($"Immunity to {string.Join(", ", GetDragonElementImmunities(template))}, sleep, paralysis");
+        string vulnerability = GetDragonVulnerability(template);
+        if (vulnerability != null)
+            abilities.Add($"Vulnerability to {vulnerability}");
         abilities.Add("Darkvision 120 ft., low-light vision, blindsense 60 ft.");
 
         return abilities;
@@ -424,7 +457,7 @@ public static partial class NPCDatabase
                 new List<string> { "dragon_red_young" }),
 
             new EncounterPreset("dragon_gold_young_solo", "🐉 Young Gold Dragon",
-                "Powerful metallic dragon (CR 9). 142 HP, fire cone + weakening gas, 3rd-level sorcerer.",
+                "Powerful metallic dragon (CR 9). 133 HP, fire cone + weakening gas, 1st-level sorcerer.",
                 new List<string> { "dragon_gold_young" }),
 
             new EncounterPreset("dragon_white_wyrmling_pair", "🐉 White Dragon Wyrmling Pair",
@@ -432,30 +465,30 @@ public static partial class NPCDatabase
                 new List<string> { "dragon_white_wyrmling", "dragon_white_wyrmling" }),
 
             new EncounterPreset("dragon_black_young_swamp", "🐉 Young Black Dragon + Gnoll War Party",
-                "A Young Black Dragon (CR 6) with gnoll minions in an ambush.",
+                "A Young Black Dragon (CR 5) with gnoll minions in an ambush.",
                 new List<string> { "dragon_black_young", "gnoll", "gnoll", "gnoll" }),
 
             // --- Chromatic vs Metallic ---
             new EncounterPreset("dragon_red_vs_silver", "⚔️ Red vs Silver Dragon",
-                "Young Red Dragon vs Young Silver Dragon (both Large). Epic dragon-on-dragon battle.",
+                "Young Red Dragon (Large) vs Young Silver Dragon (Medium). Epic dragon-on-dragon battle.",
                 new List<string> { "dragon_red_young", "dragon_silver_young" }),
 
             // --- Young Adult Encounters (with Frightful Presence) ---
             new EncounterPreset("dragon_red_young_adult", "🐉 Young Adult Red Dragon",
-                "Fearsome Young Adult Red Dragon (CR 13). Frightful Presence, DR 5/magic, SR 21, 10d10 fire breath.",
+                "Fearsome Young Adult Red Dragon (CR 13). Frightful Presence, DR 5/magic, SR 19, 10d10 fire breath.",
                 new List<string> { "dragon_red_young_adult" }),
 
             new EncounterPreset("dragon_blue_young_adult", "🐉 Young Adult Blue Dragon",
-                "Young Adult Blue Dragon (CR 13). Lightning line breath, Frightful Presence, 199 HP.",
+                "Young Adult Blue Dragon (CR 11). Lightning line breath, Frightful Presence, 189 HP.",
                 new List<string> { "dragon_blue_young_adult" }),
 
             // --- Adult Dragon Boss Encounters ---
             new EncounterPreset("dragon_red_adult", "🐉 Adult Red Dragon",
-                "Ultimate boss: Adult Red Dragon (CR 15). 253 HP, 12d10 fire cone, DR 5/magic, SR 23.",
+                "Ultimate boss: Adult Red Dragon (CR 15). 253 HP, 12d10 fire cone, DR 5/magic, SR 21.",
                 new List<string> { "dragon_red_adult" }),
 
             new EncounterPreset("dragon_gold_adult", "🐉 Adult Gold Dragon",
-                "Mightiest metallic: Adult Gold Dragon (CR 17). 288 HP, 12d10 fire + weakening gas, 9th-level sorcerer.",
+                "Mightiest metallic: Adult Gold Dragon (CR 16). 264 HP, 12d10 fire + weakening gas, 7th-level sorcerer.",
                 new List<string> { "dragon_gold_adult" }),
 
             // --- Wyrmling Gauntlet ---
@@ -475,7 +508,7 @@ public static partial class NPCDatabase
 
             // --- Juvenile Dragon ---
             new EncounterPreset("dragon_blue_juvenile", "🐉 Juvenile Blue Dragon",
-                "Juvenile Blue Dragon (CR 11). 152 HP, 80-ft lightning line, 3rd-level sorcerer.",
+                "Juvenile Blue Dragon (CR 8). 142 HP, 80-ft lightning line, 1st-level sorcerer.",
                 new List<string> { "dragon_blue_juvenile" }),
 
             // --- Mixed Dragon + Minion Encounters ---
@@ -484,7 +517,7 @@ public static partial class NPCDatabase
                 new List<string> { "dragon_green_young", "goblin", "goblin", "goblin", "goblin", "goblin", "goblin" }),
 
             new EncounterPreset("dragon_brass_desert", "🐉 Young Brass Dragon (Desert)",
-                "A talkative Young Brass Dragon (CR 5). Prefers sleep gas over direct combat.",
+                "A talkative Young Brass Dragon (CR 6). Prefers sleep gas over direct combat.",
                 new List<string> { "dragon_brass_young" }),
 
             new EncounterPreset("dragon_copper_young_solo", "🐉 Young Copper Dragon",

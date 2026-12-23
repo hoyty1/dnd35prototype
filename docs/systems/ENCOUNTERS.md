@@ -53,7 +53,7 @@ All four end in a `List<string>` of NPC IDs handed to `GameManager.ApplyEncounte
 `RandomEncounterSystem.Generate(RandomEncounterRequest)`:
 
 1. APL = `ChallengeRatingUtils.CalculateAPL` and target EL = `GetTargetELForDifficulty` (see [section 4](#4-cr-el-and-difficulty)).
-2. Candidates (`BuildCandidates`) are every `NPCDatabase.AllNPCs` entry with a CR that `ChallengeRatingUtils.TryParse` accepts, minus summons (`SummonBase`, `SummonAlias` or `Summoned` tag, or "summon" in the ID). Test NPCs are not excluded, so `xp_pinata_goblin` (CR 15) and `mirror_image_test_goblin` (CR 1/3) are candidates (static). Leaked `spawn_*` definitions are candidates too (ENC-004).
+2. Candidates (`BuildCandidates`) are every `NPCDatabase.AllNPCs` entry with a CR that `ChallengeRatingUtils.TryParse` accepts, minus summons (`SummonBase`, `SummonAlias` or `Summoned` tag, or "summon" in the ID). Test NPCs are not excluded, so `xp_pinata_goblin` (CR 15) and `mirror_image_test_goblin` (CR 1/3) are candidates (static), and so are the custom creatures that gained a CR on 2026-12-23 (orc_berserker, ogre_brute, human_cleric and others, CREATURES.md section 1). Leaked `spawn_*` definitions are candidates too (ENC-004).
 3. Filters are substring matches. Environment (Any, Forest, Dungeon, Underground, Urban, Swamp, Desert, Mountain) is matched against `Description`, `CreatureTags`, `CreatureType` and `Name`, because `NPCDefinition` has no environment field. Creature type (Humanoid, Undead, Beast, Monstrous Humanoid, Aberration, Outsider, Construct) is matched against type, tags and name. "Beast" is not a 3.5e type; it matches only names and "Magical Beast".
 4. The four strategies are shuffled and each gets up to 220 attempts (`MaxGenerationAttempts`). The first result within 0.75 EL of the target wins; otherwise the closest result overall.
 
@@ -252,21 +252,21 @@ Static count, using a re-implementation of `EncounterDescriptionParser`, `Resolv
 | Measure | Count |
 |---|---|
 | Encounter rows (non-cascade) | 238 |
-| Rows whose every group resolves to an existing ID | 202 |
+| Rows whose every group resolves to an existing ID | 203 |
 | Rows that spawn only some groups | 6 |
-| Rows that spawn nothing (selection panel reopens) | 30 |
-| Creature groups that fail to resolve | 36 of 249 |
-| Distinct IDs referenced / existing | 195 / 165 |
+| Rows that spawn nothing (selection panel reopens) | 29 |
+| Creature groups that fail to resolve | 35 of 249 |
+| Distinct IDs referenced / existing | 195 / 166 |
 | Rows that resolve but to a wrong or weaker variant (ENC-003) | 7 |
 
-The 30 rows that spawn nothing:
+The 29 rows that spawn nothing (the level 8 row of advanced megaraptor skeletons left the list on 2026-12-23: the name map gives `skeleton_advanced_megaraptor`, MM p.227):
 
 - Plurals not in the map (the singular ID exists): stirges (L1, L3), gnolls, krenshars, ghouls, grimlocks, troglodytes, worgs, bugbears, dire bats, doppelgangers, ogres, vargouilles, cockatrices, gricks, shadows, weretigers, manticores, minotaurs, flamebrother salamanders, wights, barghests, gauths, mummies, trolls, giant stag beetles.
-- No base ID: "advanced megaraptor skeletons" (no advancement support; `skeleton_megaraptor` exists), "5th-level human monk NPC", "1 half-dragon 4th-level fighter" ("5th-level kobold sorcerer NPC" resolves since batch 15 step 8).
+- No base ID: "5th-level human monk NPC", "1 half-dragon 4th-level fighter" ("5th-level kobold sorcerer NPC" resolves since batch 15 step 8).
 
 The 6 partial rows lose wererats, gnolls, troglodytes, shriekers, ghouls and the dominated human barbarian, and keep their partners (dire rats, hyenas, monitor lizards, violet fungi, ghasts, formian taskmaster).
 
-A plural fix needs no new creatures: try the name as is, then with "ies" -> "y", "fungi" -> "fungus", one trailing "s" removed and "es" removed, and keep the first candidate that `NPCDatabase` knows (through the map or normalized). Static result: 233 rows resolve fully, 1 partially (the dominated human barbarian) and 4 not at all. What then remains needs new modelling: a race-only humanoid base for NPC rows (human, kobold), the half-dragon template, monster HD advancement, and real ghost/vampire templates for the fighter rows.
+A plural fix needs no new creatures: try the name as is, then with "ies" -> "y", "fungi" -> "fungus", one trailing "s" removed and "es" removed, and keep the first candidate that `NPCDatabase` knows (through the map or normalized). Static result: 234 rows resolve fully, 1 partially (the dominated human barbarian) and 3 not at all. What then remains needs new modelling: a race-only humanoid base for NPC rows (human, kobold), the half-dragon template, monster HD advancement, and real ghost/vampire templates for the fighter rows.
 
 How many monsters the database holds is known only at runtime (CRE-025): read the "[NPCDatabase] Initialized with N NPC types." log line.
 
@@ -274,7 +274,7 @@ How many monsters the database holds is known only at runtime (CRE-025): read th
 
 | DMG/PHB/MM rule | Status | Notes |
 |---|---|---|
-| Dungeon random encounter tables by dungeon level (DMG ch.3) | Partial | Levels 1-8 transcribed (253 rows); deeper levels missing; about 13% of rows spawn nothing (section 7) |
+| Dungeon random encounter tables by dungeon level (DMG ch.3) | Partial | Levels 1-8 transcribed (253 rows); deeper levels missing; about 12% of rows spawn nothing (section 7) |
 | Easier/harder cascades between level tables | Implemented | Always one level, depth 3, boundary re-rolls its own table |
 | Wilderness and terrain encounter rules (DMG ch.3) | Missing | Only a text-substring "environment" filter in RandomEncounterSystem; no terrain on the map |
 | Wandering monster checks (DMG ch.3) | Missing | No time, travel or rest interruption; the player picks every encounter |

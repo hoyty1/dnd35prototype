@@ -4,7 +4,8 @@ using System.Text;
 using DND35e.Identifiers;
 
 /// <summary>
-/// The Monster Manual's spell-like ability lists (Sp) of the in-scope creatures and the couatl (step 19), as data (batch 16 step 17,
+/// The Monster Manual's spell-like ability lists (Sp) of the in-scope creatures, the couatl (step 19) and
+/// five MM creatures added on 2026-12-23 (aboleth, bearded devil, blue slaad, bralani, green slaad), as data (batch 16 step 17,
 /// docs/designs/mm_specials_batch16.md, finding F6; CRE-015, CRE-017, CRE-320; MM p.315). Each entry is the MM's list in
 /// the MM's order, re-read in the MM on 2026-12-03: the uses (at will, per day or per hour), the stated caster level (0 =
 /// the Hit Dice, MM p.315), "self only" and the entry's notes. <see cref="For"/> gives an NPC entry a fresh copy for
@@ -180,6 +181,12 @@ public static class MonsterSpellLikeData
     public const string WindWalk = "wind_walk";
     public const string ChillMetal = "chill_metal";
     public const string StoneShape = "stone_shape";
+    public const string IllusoryWall = "illusory_wall";
+    public const string MirageArcana = "mirage_arcana";
+    public const string ProgrammedImage = "programmed_image";
+    public const string ProjectImage = "project_image";
+    public const string Veil = "veil";
+    public const string DispelLaw = "dispel_law";
     /// <summary>The quasit's cause fear as a 30-ft. radius burst around itself (MM p.46): not the single-target spell, so left out (DR4).</summary>
     public const string CauseFearQuasitBurst = "cause_fear_30ft_burst";
     /// <summary>
@@ -393,6 +400,36 @@ public static class MonsterSpellLikeData
             AtWill(SpellNames.DETECT_CHAOS, 9), AtWill(SpellNames.DETECT_EVIL, 9), AtWill(SpellNames.DETECT_GOOD, 9),
             AtWill(SpellNames.DETECT_LAW, 9), AtWill(SpellNames.DETECT_THOUGHTS, 9), AtWill(SpellNames.INVISIBILITY, 9),
             AtWill(SpellNames.PLANE_SHIFT, 9));
+
+        // Creatures added by the 2026-12-23 comparison with the MM, most of them outside the levels 1-8 tables.
+        // Aboleth (MM p.8), psionics (Sp): at will hypnotic pattern (DC 15), illusory wall (DC 17), mirage arcana (DC 18),
+        // persistent image (DC 18), programmed image (DC 19), project image (DC 20), veil (DC 19); caster level 16th.
+        Add("aboleth", "MM p.8", "16th",
+            AtWill(SpellNames.HYPNOTIC_PATTERN, 16), AtWill(IllusoryWall, 16), AtWill(MirageArcana, 16),
+            AtWill(SpellNames.PERSISTENT_IMAGE, 16), AtWill(ProgrammedImage, 16), AtWill(ProjectImage, 16), AtWill(Veil, 16));
+        // Bearded devil (MM p.52): at will greater teleport (self plus 50 pounds); caster level 12th. Summon baatezu is
+        // not a spell.
+        AddEntry("bearded_devil", "MM p.52", "12th", new[] { "summon baatezu" },
+            AtWill(GreaterTeleport, 12, self: true));
+        // Blue slaad (MM p.230): at will hold person (DC 13), passwall, telekinesis (DC 15); 1/day chaos hammer (DC 14);
+        // caster level 8th. Its summon slaad is a line of its own in the NPC entry.
+        Add("blue_slaad", "MM p.230", "8th",
+            AtWill(SpellNames.HOLD_PERSON, 8), AtWill(SpellNames.PASSWALL, 8), AtWill(SpellNames.TELEKINESIS, 8),
+            PerDay(1, SpellNames.CHAOS_HAMMER, 8));
+        // Bralani (MM p.94): at will blur, charm person (DC 13), gust of wind (DC 14), mirror image, wind wall; 2/day
+        // lightning bolt (DC 15), cure serious wounds (DC 15); caster level 6th.
+        Add("bralani", "MM p.94", "6th",
+            AtWill(SpellNames.BLUR, 6), AtWill(SpellNames.CHARM_PERSON, 6), AtWill(SpellNames.GUST_OF_WIND, 6),
+            AtWill(SpellNames.MIRROR_IMAGE, 6), AtWill(SpellNames.WIND_WALL, 6),
+            PerDay(2, SpellNames.LIGHTNING_BOLT, 6), PerDay(2, SpellNames.CURE_SERIOUS_WOUNDS, 6));
+        // Green slaad (MM p.230): at will chaos hammer (DC 15), detect magic, detect thoughts (DC 13), fear (DC 15),
+        // protection from law, see invisibility, shatter (DC 13); 3/day dispel law (DC 16), deeper darkness, fireball
+        // (DC 14); caster level 9th. Its summon slaad is a line of its own in the NPC entry.
+        Add("green_slaad", "MM p.230", "9th",
+            AtWill(SpellNames.CHAOS_HAMMER, 9), AtWill(SpellNames.DETECT_MAGIC, 9), AtWill(SpellNames.DETECT_THOUGHTS, 9),
+            AtWill(SpellNames.FEAR, 9), AtWill(SpellNames.PROTECTION_FROM_LAW, 9), AtWill(SpellNames.SEE_INVISIBLE, 9),
+            AtWill(SpellNames.SHATTER, 9), PerDay(3, DispelLaw, 9), PerDay(3, SpellNames.DEEPER_DARKNESS, 9),
+            PerDay(3, SpellNames.FIREBALL, 9));
     }
 
     private static SpellLikeAbility[] BarghestList() => new[]

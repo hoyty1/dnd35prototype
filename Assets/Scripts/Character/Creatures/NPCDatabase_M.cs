@@ -12,7 +12,6 @@ public static partial class NPCDatabase
         RegisterMonkey();
         RegisterAllMephits();
     
-        RegisterSummonMonstrousCentipedeMedium();
         RegisterSummonMonstrousScorpionSmall();
         RegisterSummonMonstrousSpiderSmall();
         RegisterManticore();
@@ -260,7 +259,7 @@ public static partial class NPCDatabase
             "earth_mephit", "Earth Mephit",
             str: 17, dex: 8, con: 13, wis: 11, intel: 6, cha: 15,
             naturalArmor: 7, speed: 6, flySpeedFeet: 40, flyManeuverability: FlyManeuverability.Average, // MM p.182: 30 ft., fly 40 ft. (average)
-            fastHealingDesc: "Fast Healing 2 (while underground or on bare earth/stone)",
+            fastHealingDesc: "Fast Healing 2 (only while underground or buried to the waist in earth)",
             immunities: null,
             creatureImmunities: null,
             resistances: null,
@@ -269,7 +268,7 @@ public static partial class NPCDatabase
             spriteColor: new Color(0.58f, 0.48f, 0.32f, 1f),
             panelColor: new Color(0.22f, 0.18f, 0.1f, 0.85f),
             nameColor: new Color(0.92f, 0.84f, 0.68f),
-            description: "Monster Manual earth mephit (CR 3). 2 claws +5 (1d3+3), breath weapon 1d8 rock cone, soften earth. Fast healing 2 on earth. MM 3.5e p.182."
+            description: "Monster Manual earth mephit (CR 3). 2 claws +7 (1d3+3), breath weapon 1d8 rock cone, soften earth. Fast healing 2 underground. MM 3.5e p.182."
         ));
     }
 
@@ -345,7 +344,7 @@ public static partial class NPCDatabase
             spriteColor: new Color(0.45f, 0.55f, 0.35f, 1f),
             panelColor: new Color(0.15f, 0.2f, 0.1f, 0.85f),
             nameColor: new Color(0.82f, 0.9f, 0.72f),
-            description: "Monster Manual ooze mephit (CR 3). 2 claws +3 (1d3+2), breath 1d4 acid cone, acid arrow, stinking cloud. Fast healing 2 in wet areas. MM 3.5e p.184."
+            description: "Monster Manual ooze mephit (CR 3). 2 claws +6 (1d3+2), breath 1d4 acid cone, acid arrow, stinking cloud. Fast healing 2 in wet areas. MM 3.5e p.184."
         ));
     }
 
@@ -364,7 +363,7 @@ public static partial class NPCDatabase
             spriteColor: new Color(0.88f, 0.86f, 0.82f, 1f),
             panelColor: new Color(0.26f, 0.25f, 0.23f, 0.85f),
             nameColor: new Color(0.98f, 0.97f, 0.94f),
-            description: "Monster Manual salt mephit (CR 3). 2 claws +5 (1d3+3), breath 1d4 + dehydration cone, glitterdust. Fast healing 2 in arid. MM 3.5e p.185."
+            description: "Monster Manual salt mephit (CR 3). 2 claws +7 (1d3+3), breath 1d4 + dehydration cone, glitterdust. Fast healing 2 in arid. MM 3.5e p.185."
         ));
     }
 
@@ -379,11 +378,11 @@ public static partial class NPCDatabase
             creatureImmunities: new CreatureImmunities { immuneToFire = true },
             resistances: null,
             subTypeTags: new List<string> { "Fire", "Water" },
-            extraAbilities: new List<string> { "Fly 50 ft. (average)", "Immune to fire" },
+            extraAbilities: new List<string> { "Fly 50 ft. (average)", "Immune to fire", "Vulnerability to cold" },
             spriteColor: new Color(0.82f, 0.85f, 0.88f, 1f),
             panelColor: new Color(0.22f, 0.24f, 0.26f, 0.85f),
             nameColor: new Color(0.95f, 0.96f, 0.98f),
-            description: "Monster Manual steam mephit (CR 3). 2 claws +4 (1d3 + 1d4 fire), breath 1d4 fire cone + AC penalty. Immune fire. MM 3.5e p.185."
+            description: "Monster Manual steam mephit (CR 3). 2 claws +4 (1d3 + 1d4 fire), breath 1d4 fire cone + AC penalty. Immune fire, vulnerable cold. MM 3.5e p.185."
         ));
     }
 
@@ -393,7 +392,7 @@ public static partial class NPCDatabase
             "water_mephit", "Water Mephit",
             str: 14, dex: 10, con: 13, wis: 11, intel: 6, cha: 15,
             naturalArmor: 5, speed: 6, flySpeedFeet: 40, flyManeuverability: FlyManeuverability.Average, // MM p.185: 30 ft., fly 40 ft. (average)
-            fastHealingDesc: "Fast Healing 2 (in contact with water or in rainy conditions)",
+            fastHealingDesc: "Fast Healing 2 (only in rain or in water up to its waist)",
             immunities: null,
             creatureImmunities: null,
             resistances: null,
@@ -402,40 +401,8 @@ public static partial class NPCDatabase
             spriteColor: new Color(0.35f, 0.55f, 0.78f, 1f),
             panelColor: new Color(0.1f, 0.18f, 0.28f, 0.85f),
             nameColor: new Color(0.75f, 0.88f, 1f),
-            description: "Monster Manual water mephit (CR 3). 2 claws +3 (1d3+2), breath 1d8 acid cone, acid arrow, stinking cloud. Fast healing 2 in water. MM 3.5e p.186."
+            description: "Monster Manual water mephit (CR 3). 2 claws +6 (1d3+2), breath 1d8 acid cone, acid arrow, stinking cloud. Fast healing 2 in rain or water. MM 3.5e p.186."
         ));
-    }
-
-    private static void RegisterSummonMonstrousCentipedeMedium()
-    {
-        Register(new NPCDefinition
-        {
-            Id = "monstrous_centipede_medium",
-            IsExceptionallyStable = true, // PHB p.154/157/158: more than two legs (MM)
-            Name = "Monstrous Centipede (Medium)",
-            Level = 1,
-            CharacterClass = "Warrior",
-            CreatureType = "Vermin",
-            CharacterAlignment = Alignment.TrueNeutral, // always neutral (MM p.284)
-            HitDice = 1,
-            SizeCategory = SizeCategory.Medium,
-            IsTallCreature = false,
-            STR = 9, DEX = 15, CON = 10, WIS = 10, INT = 1, CHA = 2,
-            NaturalArmorBonus = 2,
-            NaturalAttacks = new List<NaturalAttackDefinition>
-            {
-                new NaturalAttackDefinition { Name = "Bite", DamageDice = 4, DamageCount = 1, Count = 1, BonusDamageSource = DamageBonusSource.StrengthOneAndHalf, Range = 1, IsPrimary = true }
-            },
-            BaseSpeed = 8,
-            BaseHitDieHP = 7,
-            CreatureTags = new List<string> { "Vermin", "SummonBase" },
-            Feats = new List<string> { "Weapon Finesse" },
-            AIProfileArchetype = NPCAIProfileArchetype.Animal,
-            SpriteColor = new Color(0.56f, 0.44f, 0.3f, 1f),
-            PanelColor = new Color(0.18f, 0.12f, 0.07f, 0.85f),
-            NameColor = new Color(0.92f, 0.82f, 0.71f),
-            Description = "Summon Monster baseline Monstrous Centipede (Medium)."
-        });
     }
 
     private static void RegisterSummonMonstrousScorpionSmall()
@@ -869,11 +836,12 @@ public static partial class NPCDatabase
             HitDice = 3,
             SizeCategory = SizeCategory.Medium,
             IsTallCreature = true,
-            // PHB Monk: high DEX/WIS, decent STR. 25 point buy equivalent.
-            STR = 14, DEX = 16, CON = 12, WIS = 16, INT = 10, CHA = 8,
+            // DMG p.118, the NPC monk: the elite array as the class arranges it (CRE-058); no ability increase before 4th level.
+            STR = 14, DEX = 13, CON = 12, WIS = 15, INT = 10, CHA = 8,
             NaturalArmorBonus = 0, // the monk AC bonus is CharacterStats.MonkACBonus (CRE-042)
             BaseSpeed = 6, // 30 ft, human; fast movement (+10 ft at 3rd) is CharacterStats.MonkFastMovementBonusFeet (CRE-042)
-            BaseHitDieHP = 20, // 3d8+3 average
+            BaseHitDieHP = 20, // DMG p.119 Table 4-17: 8 (maximum first die) + 2d8 averaged 9 + CON 3
+            FirstHitDieMaximized = true,
             BAB = 2, // Monk 3: +2
             // No natural attacks: the unarmed strike (1d6 at 3rd, Table 3-10) and the flurry come from the monk code (CRE-042).
             CreatureTags = new List<string> { "Humanoid", "Human", "Monk", "Unarmored", "MM35" },
@@ -883,7 +851,7 @@ public static partial class NPCDatabase
                 "Flurry of Blows: one extra attack, -2 on every attack (+0/+0 at BAB +2)",
                 "Evasion: no damage on successful Ref save",
                 "Still Mind: +2 vs. enchantment",
-                "AC Bonus (Ex): +3 WIS mod to AC when unarmored",
+                "AC Bonus (Ex): +2 WIS mod to AC when unarmored",
                 "Unarmed Strike 1d6",
                 "Speed 40 ft."
             },
@@ -945,11 +913,13 @@ public static partial class NPCDatabase
                 "Unarmed Strike 1d8",
                 "Speed 40 ft."
             },
+            // DMG p.118, the sample's possessions. Not in the item data: the +1 kama (CHR-104) and the masterwork sling (a plain one here).
             EquipmentIds = new List<EquipmentSlotPair>
             {
-                new EquipmentSlotPair(ItemIDs.SLING, EquipSlot.Ranged)
+                new EquipmentSlotPair(ItemIDs.SLING, EquipSlot.Ranged),
+                new EquipmentSlotPair("cloak_of_resistance_1", EquipSlot.Back)
             },
-            BackpackItemIds = new List<string> { ItemIDs.POTION_CURE_LIGHT_WOUNDS, ItemIDs.AMMO_SLING_BULLET },
+            BackpackItemIds = new List<string> { "potion_cats_grace", "potion_cure_moderate_wounds", ItemIDs.AMMO_SLING_BULLET },
             AIProfileArchetype = NPCAIProfileArchetype.Humanoid,
             SpriteColor = new Color(0.65f, 0.55f, 0.35f, 1f),
             PanelColor = new Color(0.2f, 0.15f, 0.08f, 0.85f),
@@ -978,11 +948,12 @@ public static partial class NPCDatabase
             HitDice = 7,
             SizeCategory = SizeCategory.Medium,
             IsTallCreature = true,
-            // Level 7: +1 DEX from level 4 ability increase
-            STR = 14, DEX = 17, CON = 12, WIS = 16, INT = 10, CHA = 8,
+            // DMG p.118, the NPC monk: the elite array as the class arranges it, Dex 14 at 4th (CRE-058).
+            STR = 14, DEX = 14, CON = 12, WIS = 15, INT = 10, CHA = 8,
             NaturalArmorBonus = 0, // the +1 monk AC bonus at 5th is CharacterStats.MonkACBonus, in touch AC too (CRE-042)
             BaseSpeed = 6, // 30 ft, human; fast movement +20 ft at 6th is CharacterStats.MonkFastMovementBonusFeet (CRE-042)
-            BaseHitDieHP = 44, // 7d8+7 average
+            BaseHitDieHP = 42, // DMG p.119 Table 4-17: 8 (maximum first die) + 6d8 averaged 27 + CON 7
+            FirstHitDieMaximized = true,
             BAB = 5, // Monk 7: +5
             // No natural attacks: the unarmed strike (1d8 at 7th, Table 3-10) and the flurry come from the monk code (CRE-042).
             CreatureTags = new List<string> { "Humanoid", "Human", "Monk", "Unarmored", "KiStrikeMagic", "MM35" },
@@ -996,13 +967,16 @@ public static partial class NPCDatabase
                 "Purity of Body: immune to all diseases",
                 "Wholeness of Body: heal 14 HP/day as standard action",
                 "Slow Fall 30 ft.",
-                "AC Bonus (Ex): +3 WIS mod + 1 class to AC when unarmored",
+                "AC Bonus (Ex): +2 WIS mod + 1 class to AC when unarmored",
                 "Unarmed Strike 1d8",
                 "Speed 50 ft."
             },
+            // DMG p.119 Table 4-17, gear at 7th. Not in the item data: a +1 monk weapon (CHR-104) and the masterwork sling (a plain one here).
             EquipmentIds = new List<EquipmentSlotPair>
             {
-                new EquipmentSlotPair(ItemIDs.SLING, EquipSlot.Ranged)
+                new EquipmentSlotPair(ItemIDs.SLING, EquipSlot.Ranged),
+                new EquipmentSlotPair("bracers_of_armor_1", EquipSlot.Wrists),
+                new EquipmentSlotPair("ring_of_protection_1", EquipSlot.RightRing)
             },
             BackpackItemIds = new List<string> { ItemIDs.POTION_CURE_LIGHT_WOUNDS, ItemIDs.POTION_CURE_LIGHT_WOUNDS, ItemIDs.AMMO_SLING_BULLET },
             AIProfileArchetype = NPCAIProfileArchetype.Humanoid,

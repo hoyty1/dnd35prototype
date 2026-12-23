@@ -574,8 +574,12 @@ public static class ZombieFactory
         }
 
         var zombie = ZombieTemplate.Apply(baseTrog, "zombie_troglodyte", "Troglodyte Zombie");
-        zombie.EquipmentIds = new List<EquipmentSlotPair>();
-        zombie.BackpackItemIds = new List<string>();
+        // MM p.266: greatclub +3 (1d10+1), javelin +0 (1d6+1)
+        zombie.EquipmentIds = new List<EquipmentSlotPair>
+        {
+            new EquipmentSlotPair(ItemIDs.GREATCLUB, EquipSlot.RightHand)
+        };
+        zombie.BackpackItemIds = new List<string> { ItemIDs.JAVELIN };
 
         // 2 base HD → 4 zombie HD
         // Keeps claws and bite (stripped of poison/stench), gains slam
@@ -608,12 +612,12 @@ public static class ZombieFactory
 
         var zombie = ZombieTemplate.Apply(baseDef, "zombie_ogre", "Ogre Zombie");
 
-        // Ogre zombie typically has a greatclub
+        // MM p.267: greatclub, javelin +1 (1d8+6)
         zombie.EquipmentIds = new List<EquipmentSlotPair>
         {
-            new EquipmentSlotPair(ItemIDs.GREATCLUB, EquipSlot.Hands)
+            new EquipmentSlotPair(ItemIDs.GREATCLUB, EquipSlot.RightHand)
         };
-        zombie.BackpackItemIds = new List<string>();
+        zombie.BackpackItemIds = new List<string> { ItemIDs.JAVELIN };
 
         // 4 base HD → 8 zombie HD
         // STR 23 (21+2), DEX 6 (8-2)
@@ -638,7 +642,7 @@ public static class ZombieFactory
 
         zombie.EquipmentIds = new List<EquipmentSlotPair>
         {
-            new EquipmentSlotPair(ItemIDs.GREATAXE, EquipSlot.Hands)
+            new EquipmentSlotPair(ItemIDs.GREATAXE, EquipSlot.RightHand)
         };
         zombie.BackpackItemIds = new List<string>();
 
@@ -701,9 +705,20 @@ public static class ZombieFactory
             };
         }
 
+        // The zombie holds a real morningstar, so a "Morningstar" natural attack standing in for it is left out (of a copy)
+        // and the slam is its only natural attack: primary, +6 for 1d6+4 (MM p.267).
+        baseBugbear = baseBugbear.Clone();
+        baseBugbear.NaturalAttacks.RemoveAll(a => a.Name == "Morningstar");
+
         var zombie = ZombieTemplate.Apply(baseBugbear, "zombie_bugbear", "Bugbear Zombie");
-        zombie.EquipmentIds = new List<EquipmentSlotPair>();
-        zombie.BackpackItemIds = new List<string>();
+        // MM p.267: morningstar +6 (1d8+3), light wooden shield (AC 16), javelin +3 (1d6+2)
+        zombie.EquipmentIds = new List<EquipmentSlotPair>
+        {
+            new EquipmentSlotPair(ItemIDs.MORNINGSTAR, EquipSlot.RightHand),
+            new EquipmentSlotPair(ItemIDs.SHIELD_LIGHT_WOODEN, EquipSlot.LeftHand)
+        };
+        zombie.EntryShieldProficiency = true; // it wears no armor to grant it (MM p.267: the attacks take no shield penalty)
+        zombie.BackpackItemIds = new List<string> { ItemIDs.JAVELIN };
 
         // 3 base HD → 6 zombie HD
         // CR: 2

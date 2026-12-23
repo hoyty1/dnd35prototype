@@ -43,8 +43,8 @@ public enum DragonAgeCategory
 /// <summary>
 /// Size class determines size progression by age.
 /// Lesser: White, Black, Brass, Copper
-/// Ordinary: Blue, Green, Bronze
-/// Greater: Red, Gold, Silver
+/// Ordinary: Blue, Green, Bronze, Silver
+/// Greater: Red, Gold
 /// </summary>
 public enum DragonSizeClass { Lesser, Ordinary, Greater }
 
@@ -122,9 +122,10 @@ public class DragonAgeStats
     public int TailDamageDice;
     public int TailDamageCount;
 
-    // Feats: the data's own picks, as the MM gives no feat list per age (CRE-045). A feat that names a weapon is written
-    // "Name (param)": every Weapon Focus here names the bite, the dragon's strongest attack (combat basics step 4, CHR-008;
-    // delegated RAW reading 2026-12-19, docs/systems/RULES_COVERAGE.md 4.1).
+    // Feats: one plus one per 3 Hit Dice (MM p.69). The MM gives no feat list per age, so they are the data's own picks
+    // (CRE-045), but the young adult black, adult green, young white, wyrmling brass, juvenile bronze, young copper and young adult silver
+    // have their MM sample block's (MM p.72, p.75, p.78, p.80, p.82, p.84, p.87). A feat that names a weapon is written "Name (param)": a picked Weapon Focus names the bite, the dragon's
+    // strongest attack (combat basics step 4, CHR-008; delegated RAW reading 2026-12-19, docs/systems/RULES_COVERAGE.md 4.1).
     public List<string> Feats;
 }
 
@@ -136,6 +137,7 @@ public class DragonTypeTemplate
 {
     public DragonType Type;
     public string TypeName;               // "Red", "Blue", etc.
+    public string Subtype;                // The colour's subtype, a creature tag: "Fire", "Cold", "Water", "Earth" or "Air" (MM p.70-86)
     public DragonSizeClass SizeClass;
     public bool IsMetallic;
 
@@ -146,8 +148,9 @@ public class DragonTypeTemplate
     // Secondary breath (metallic only)
     public SecondaryBreathType SecondaryBreath;
 
-    // Element immunity
+    // Element immunity, and the silver dragon's second one (acid and cold, MM p.87)
     public DamageType ElementImmunity;
+    public DamageType? SecondElementImmunity;
 
     // Sorcerer spells known (by caster level tier)
     public List<string> SorcererSpellIds;
@@ -344,10 +347,10 @@ public static class DragonData
     // ================================================================
     // Size lookup by dragon size class and age
     // ================================================================
-    // D&D 3.5e MM p.67: Size progression by dragon "class"
-    // Lesser (White/Black/Brass/Copper): Tiny→Small→Small→Medium→Medium→Large
-    // Ordinary (Blue/Green/Bronze): Small→Medium→Medium→Large→Large→Huge
-    // Greater (Red/Gold/Silver): Small→Medium→Large→Large→Huge→Huge
+    // The size column of the MM age tables (MM p.70-87), wyrmling to adult:
+    // Lesser (White/Black/Brass/Copper): Tiny→Small→Medium→Medium→Large→Large
+    // Ordinary (Blue/Green/Bronze/Silver): Small→Medium→Medium→Large→Large→Huge
+    // Greater (Red/Gold): Medium→Large→Large→Large→Huge→Huge
 
     public static SizeCategory GetSize(DragonSizeClass sizeClass, DragonAgeCategory age)
     {
@@ -356,8 +359,8 @@ public static class DragonData
         {
             case DragonSizeClass.Lesser:
                 if (a <= 1) return SizeCategory.Tiny;
-                if (a <= 3) return SizeCategory.Small;
-                if (a <= 5) return SizeCategory.Medium;
+                if (a <= 2) return SizeCategory.Small;
+                if (a <= 4) return SizeCategory.Medium;
                 return SizeCategory.Large;
             case DragonSizeClass.Ordinary:
                 if (a <= 1) return SizeCategory.Small;
@@ -365,8 +368,7 @@ public static class DragonData
                 if (a <= 5) return SizeCategory.Large;
                 return SizeCategory.Huge;
             case DragonSizeClass.Greater:
-                if (a <= 1) return SizeCategory.Small;
-                if (a <= 2) return SizeCategory.Medium;
+                if (a <= 1) return SizeCategory.Medium;
                 if (a <= 4) return SizeCategory.Large;
                 return SizeCategory.Huge;
             default:
@@ -428,6 +430,7 @@ public static class DragonData
         {
             Type = DragonType.Red,
             TypeName = "Red",
+            Subtype = "Fire",
             SizeClass = DragonSizeClass.Greater,
             IsMetallic = false,
             BreathShape = BreathWeaponShape.Cone,
@@ -441,70 +444,70 @@ public static class DragonData
             AgeStats = new Dictionary<DragonAgeCategory, DragonAgeStats>
             {
                 { DragonAgeCategory.Wyrmling, new DragonAgeStats {
-                    HitDice = 7, BaseHP = 45, NaturalArmor = 5,
+                    HitDice = 7, BaseHP = 59, NaturalArmor = 6,
                     STR = 17, DEX = 10, CON = 15, INT = 10, WIS = 11, CHA = 10,
                     ChallengeRating = 4, BAB = 7, BaseSpeed = 8,
-                    BreathDamageDice = 10, BreathDamageCount = 2, BreathRangeFeet = 20, BreathSaveDC = 15,
-                    BiteDamageDice = 6, BiteDamageCount = 1, ClawDamageDice = 4, ClawDamageCount = 1,
-                    WingDamageDice = 0, WingDamageCount = 0, TailDamageDice = 0, TailDamageCount = 0,
+                    BreathDamageDice = 10, BreathDamageCount = 2, BreathRangeFeet = 30, BreathSaveDC = 15,
+                    BiteDamageDice = 8, BiteDamageCount = 1, ClawDamageDice = 6, ClawDamageCount = 1,
+                    WingDamageDice = 4, WingDamageCount = 1, TailDamageDice = 0, TailDamageCount = 0,
                     SorcererCasterLevel = 0,
                     Feats = new List<string> { "Improved Initiative", "Power Attack", "Cleave" }
                 }},
                 { DragonAgeCategory.VeryYoung, new DragonAgeStats {
-                    HitDice = 10, BaseHP = 75, NaturalArmor = 8,
-                    STR = 21, DEX = 10, CON = 17, INT = 10, WIS = 11, CHA = 10,
+                    HitDice = 10, BaseHP = 95, NaturalArmor = 9,
+                    STR = 21, DEX = 10, CON = 17, INT = 12, WIS = 13, CHA = 12,
                     ChallengeRating = 5, BAB = 10, BaseSpeed = 8,
-                    BreathDamageDice = 10, BreathDamageCount = 4, BreathRangeFeet = 30, BreathSaveDC = 18,
-                    BiteDamageDice = 8, BiteDamageCount = 1, ClawDamageDice = 6, ClawDamageCount = 1,
-                    WingDamageDice = 4, WingDamageCount = 1, TailDamageDice = 6, TailDamageCount = 1,
+                    BreathDamageDice = 10, BreathDamageCount = 4, BreathRangeFeet = 40, BreathSaveDC = 18,
+                    BiteDamageDice = 6, BiteDamageCount = 2, ClawDamageDice = 8, ClawDamageCount = 1,
+                    WingDamageDice = 6, WingDamageCount = 1, TailDamageDice = 8, TailDamageCount = 1,
                     SorcererCasterLevel = 0,
-                    Feats = new List<string> { "Improved Initiative", "Power Attack", "Cleave" }
+                    Feats = new List<string> { "Improved Initiative", "Power Attack", "Cleave", "Multiattack" }
                 }},
                 { DragonAgeCategory.Young, new DragonAgeStats {
-                    HitDice = 13, BaseHP = 123, NaturalArmor = 11,
+                    HitDice = 13, BaseHP = 123, NaturalArmor = 12,
                     STR = 25, DEX = 10, CON = 17, INT = 12, WIS = 13, CHA = 12,
                     ChallengeRating = 7, BAB = 13, BaseSpeed = 8,
                     BreathDamageDice = 10, BreathDamageCount = 6, BreathRangeFeet = 40, BreathSaveDC = 19,
                     BiteDamageDice = 6, BiteDamageCount = 2, ClawDamageDice = 8, ClawDamageCount = 1,
                     WingDamageDice = 6, WingDamageCount = 1, TailDamageDice = 8, TailDamageCount = 1,
                     SorcererCasterLevel = 1,
-                    Feats = new List<string> { "Improved Initiative", "Power Attack", "Cleave", "Multiattack" }
+                    Feats = new List<string> { "Improved Initiative", "Power Attack", "Cleave", "Multiattack", "Flyby Attack" }
                 }},
                 { DragonAgeCategory.Juvenile, new DragonAgeStats {
-                    HitDice = 16, BaseHP = 152, NaturalArmor = 14,
-                    STR = 27, DEX = 10, CON = 19, INT = 14, WIS = 15, CHA = 14,
+                    HitDice = 16, BaseHP = 168, NaturalArmor = 15,
+                    STR = 29, DEX = 10, CON = 19, INT = 14, WIS = 15, CHA = 14,
                     ChallengeRating = 10, BAB = 16, BaseSpeed = 8,
                     BreathDamageDice = 10, BreathDamageCount = 8, BreathRangeFeet = 40, BreathSaveDC = 22,
                     BiteDamageDice = 6, BiteDamageCount = 2, ClawDamageDice = 8, ClawDamageCount = 1,
                     WingDamageDice = 6, WingDamageCount = 1, TailDamageDice = 8, TailDamageCount = 1,
                     SorcererCasterLevel = 3,
-                    Feats = new List<string> { "Improved Initiative", "Power Attack", "Cleave", "Multiattack", "Flyby Attack" }
+                    Feats = new List<string> { "Improved Initiative", "Power Attack", "Cleave", "Multiattack", "Flyby Attack", "Weapon Focus (bite)" }
                 }},
                 { DragonAgeCategory.YoungAdult, new DragonAgeStats {
-                    HitDice = 19, BaseHP = 199, NaturalArmor = 17,
+                    HitDice = 19, BaseHP = 218, NaturalArmor = 18,
                     STR = 31, DEX = 10, CON = 21, INT = 14, WIS = 15, CHA = 14,
                     ChallengeRating = 13, BAB = 19, BaseSpeed = 8,
                     BreathDamageDice = 10, BreathDamageCount = 10, BreathRangeFeet = 50, BreathSaveDC = 24,
                     DamageReduction = 5, DRBypass = DamageBypassTag.Magic,
-                    SpellResistance = 21,
-                    FrightfulPresenceDC = 23, FrightfulPresenceRangeFeet = 150,
+                    SpellResistance = 19,
+                    FrightfulPresenceDC = 21, FrightfulPresenceRangeFeet = 150,
                     BiteDamageDice = 8, BiteDamageCount = 2, ClawDamageDice = 6, ClawDamageCount = 2,
                     WingDamageDice = 8, WingDamageCount = 1, TailDamageDice = 6, TailDamageCount = 2,
                     SorcererCasterLevel = 5,
-                    Feats = new List<string> { "Improved Initiative", "Power Attack", "Cleave", "Multiattack", "Flyby Attack", "Weapon Focus (bite)" }
+                    Feats = new List<string> { "Improved Initiative", "Power Attack", "Cleave", "Multiattack", "Flyby Attack", "Weapon Focus (bite)", "Alertness" }
                 }},
                 { DragonAgeCategory.Adult, new DragonAgeStats {
-                    HitDice = 22, BaseHP = 253, NaturalArmor = 20,
-                    STR = 33, DEX = 10, CON = 23, INT = 16, WIS = 17, CHA = 16,
+                    HitDice = 22, BaseHP = 253, NaturalArmor = 21,
+                    STR = 33, DEX = 10, CON = 21, INT = 16, WIS = 19, CHA = 16,
                     ChallengeRating = 15, BAB = 22, BaseSpeed = 8,
-                    BreathDamageDice = 10, BreathDamageCount = 12, BreathRangeFeet = 50, BreathSaveDC = 27,
+                    BreathDamageDice = 10, BreathDamageCount = 12, BreathRangeFeet = 50, BreathSaveDC = 26,
                     DamageReduction = 5, DRBypass = DamageBypassTag.Magic,
-                    SpellResistance = 23,
-                    FrightfulPresenceDC = 27, FrightfulPresenceRangeFeet = 180,
+                    SpellResistance = 21,
+                    FrightfulPresenceDC = 24, FrightfulPresenceRangeFeet = 180,
                     BiteDamageDice = 8, BiteDamageCount = 2, ClawDamageDice = 6, ClawDamageCount = 2,
                     WingDamageDice = 8, WingDamageCount = 1, TailDamageDice = 6, TailDamageCount = 2,
                     SorcererCasterLevel = 7,
-                    Feats = new List<string> { "Improved Initiative", "Power Attack", "Cleave", "Great Cleave", "Multiattack", "Flyby Attack", "Weapon Focus (bite)" }
+                    Feats = new List<string> { "Improved Initiative", "Power Attack", "Cleave", "Great Cleave", "Multiattack", "Flyby Attack", "Weapon Focus (bite)", "Alertness" }
                 }}
             }
         };
@@ -517,6 +520,7 @@ public static class DragonData
         {
             Type = DragonType.Blue,
             TypeName = "Blue",
+            Subtype = "Earth",
             SizeClass = DragonSizeClass.Ordinary,
             IsMetallic = false,
             BreathShape = BreathWeaponShape.Line,
@@ -530,70 +534,70 @@ public static class DragonData
             AgeStats = new Dictionary<DragonAgeCategory, DragonAgeStats>
             {
                 { DragonAgeCategory.Wyrmling, new DragonAgeStats {
-                    HitDice = 7, BaseHP = 45, NaturalArmor = 6,
-                    STR = 17, DEX = 10, CON = 15, INT = 10, WIS = 11, CHA = 10,
-                    ChallengeRating = 3, BAB = 7, BaseSpeed = 8,
-                    BreathDamageDice = 8, BreathDamageCount = 2, BreathRangeFeet = 40, BreathSaveDC = 15,
+                    HitDice = 6, BaseHP = 45, NaturalArmor = 5,
+                    STR = 13, DEX = 10, CON = 13, INT = 10, WIS = 11, CHA = 10,
+                    ChallengeRating = 3, BAB = 6, BaseSpeed = 8,
+                    BreathDamageDice = 8, BreathDamageCount = 2, BreathRangeFeet = 40, BreathSaveDC = 14,
                     BiteDamageDice = 6, BiteDamageCount = 1, ClawDamageDice = 4, ClawDamageCount = 1,
                     WingDamageDice = 0, WingDamageCount = 0, TailDamageDice = 0, TailDamageCount = 0,
                     SorcererCasterLevel = 0,
                     Feats = new List<string> { "Improved Initiative", "Power Attack", "Cleave" }
                 }},
                 { DragonAgeCategory.VeryYoung, new DragonAgeStats {
-                    HitDice = 10, BaseHP = 75, NaturalArmor = 9,
-                    STR = 21, DEX = 10, CON = 15, INT = 12, WIS = 13, CHA = 12,
-                    ChallengeRating = 5, BAB = 10, BaseSpeed = 8,
-                    BreathDamageDice = 8, BreathDamageCount = 4, BreathRangeFeet = 60, BreathSaveDC = 17,
+                    HitDice = 9, BaseHP = 76, NaturalArmor = 8,
+                    STR = 15, DEX = 10, CON = 15, INT = 10, WIS = 11, CHA = 10,
+                    ChallengeRating = 4, BAB = 9, BaseSpeed = 8,
+                    BreathDamageDice = 8, BreathDamageCount = 4, BreathRangeFeet = 60, BreathSaveDC = 16,
                     BiteDamageDice = 8, BiteDamageCount = 1, ClawDamageDice = 6, ClawDamageCount = 1,
-                    WingDamageDice = 4, WingDamageCount = 1, TailDamageDice = 6, TailDamageCount = 1,
-                    SorcererCasterLevel = 0,
-                    Feats = new List<string> { "Improved Initiative", "Power Attack", "Cleave" }
-                }},
-                { DragonAgeCategory.Young, new DragonAgeStats {
-                    HitDice = 13, BaseHP = 123, NaturalArmor = 12,
-                    STR = 25, DEX = 10, CON = 17, INT = 14, WIS = 15, CHA = 14,
-                    ChallengeRating = 8, BAB = 13, BaseSpeed = 8,
-                    BreathDamageDice = 8, BreathDamageCount = 6, BreathRangeFeet = 60, BreathSaveDC = 19,
-                    BiteDamageDice = 8, BiteDamageCount = 1, ClawDamageDice = 6, ClawDamageCount = 1,
-                    WingDamageDice = 4, WingDamageCount = 1, TailDamageDice = 6, TailDamageCount = 1,
+                    WingDamageDice = 4, WingDamageCount = 1, TailDamageDice = 0, TailDamageCount = 0,
                     SorcererCasterLevel = 0,
                     Feats = new List<string> { "Improved Initiative", "Power Attack", "Cleave", "Multiattack" }
                 }},
+                { DragonAgeCategory.Young, new DragonAgeStats {
+                    HitDice = 12, BaseHP = 102, NaturalArmor = 11,
+                    STR = 17, DEX = 10, CON = 15, INT = 12, WIS = 13, CHA = 12,
+                    ChallengeRating = 6, BAB = 12, BaseSpeed = 8,
+                    BreathDamageDice = 8, BreathDamageCount = 6, BreathRangeFeet = 60, BreathSaveDC = 18,
+                    BiteDamageDice = 8, BiteDamageCount = 1, ClawDamageDice = 6, ClawDamageCount = 1,
+                    WingDamageDice = 4, WingDamageCount = 1, TailDamageDice = 0, TailDamageCount = 0,
+                    SorcererCasterLevel = 0,
+                    Feats = new List<string> { "Improved Initiative", "Power Attack", "Cleave", "Multiattack", "Alertness" }
+                }},
                 { DragonAgeCategory.Juvenile, new DragonAgeStats {
-                    HitDice = 16, BaseHP = 152, NaturalArmor = 15,
-                    STR = 27, DEX = 10, CON = 19, INT = 16, WIS = 17, CHA = 16,
-                    ChallengeRating = 11, BAB = 16, BaseSpeed = 8,
-                    BreathDamageDice = 8, BreathDamageCount = 8, BreathRangeFeet = 80, BreathSaveDC = 22,
+                    HitDice = 15, BaseHP = 142, NaturalArmor = 14,
+                    STR = 19, DEX = 10, CON = 17, INT = 14, WIS = 15, CHA = 14,
+                    ChallengeRating = 8, BAB = 15, BaseSpeed = 8,
+                    BreathDamageDice = 8, BreathDamageCount = 8, BreathRangeFeet = 80, BreathSaveDC = 20,
                     BiteDamageDice = 6, BiteDamageCount = 2, ClawDamageDice = 8, ClawDamageCount = 1,
                     WingDamageDice = 6, WingDamageCount = 1, TailDamageDice = 8, TailDamageCount = 1,
                     SorcererCasterLevel = 1,
-                    Feats = new List<string> { "Improved Initiative", "Power Attack", "Cleave", "Multiattack", "Flyby Attack" }
+                    Feats = new List<string> { "Improved Initiative", "Power Attack", "Cleave", "Multiattack", "Flyby Attack", "Alertness" }
                 }},
                 { DragonAgeCategory.YoungAdult, new DragonAgeStats {
-                    HitDice = 19, BaseHP = 199, NaturalArmor = 18,
-                    STR = 29, DEX = 10, CON = 21, INT = 16, WIS = 17, CHA = 16,
-                    ChallengeRating = 13, BAB = 19, BaseSpeed = 8,
-                    BreathDamageDice = 8, BreathDamageCount = 10, BreathRangeFeet = 80, BreathSaveDC = 24,
+                    HitDice = 18, BaseHP = 189, NaturalArmor = 17,
+                    STR = 23, DEX = 10, CON = 19, INT = 14, WIS = 15, CHA = 14,
+                    ChallengeRating = 11, BAB = 18, BaseSpeed = 8,
+                    BreathDamageDice = 8, BreathDamageCount = 10, BreathRangeFeet = 80, BreathSaveDC = 23,
                     DamageReduction = 5, DRBypass = DamageBypassTag.Magic,
-                    SpellResistance = 21,
-                    FrightfulPresenceDC = 23, FrightfulPresenceRangeFeet = 150,
+                    SpellResistance = 19,
+                    FrightfulPresenceDC = 21, FrightfulPresenceRangeFeet = 150,
                     BiteDamageDice = 6, BiteDamageCount = 2, ClawDamageDice = 8, ClawDamageCount = 1,
                     WingDamageDice = 6, WingDamageCount = 1, TailDamageDice = 8, TailDamageCount = 1,
                     SorcererCasterLevel = 3,
-                    Feats = new List<string> { "Improved Initiative", "Power Attack", "Cleave", "Multiattack", "Flyby Attack", "Weapon Focus (bite)" }
+                    Feats = new List<string> { "Improved Initiative", "Power Attack", "Cleave", "Multiattack", "Flyby Attack", "Weapon Focus (bite)", "Alertness" }
                 }},
                 { DragonAgeCategory.Adult, new DragonAgeStats {
-                    HitDice = 22, BaseHP = 253, NaturalArmor = 21,
-                    STR = 31, DEX = 10, CON = 23, INT = 18, WIS = 19, CHA = 18,
-                    ChallengeRating = 16, BAB = 22, BaseSpeed = 8,
-                    BreathDamageDice = 8, BreathDamageCount = 12, BreathRangeFeet = 100, BreathSaveDC = 27,
+                    HitDice = 21, BaseHP = 241, NaturalArmor = 20,
+                    STR = 27, DEX = 10, CON = 21, INT = 16, WIS = 17, CHA = 16,
+                    ChallengeRating = 14, BAB = 21, BaseSpeed = 8,
+                    BreathDamageDice = 8, BreathDamageCount = 12, BreathRangeFeet = 100, BreathSaveDC = 25,
                     DamageReduction = 5, DRBypass = DamageBypassTag.Magic,
-                    SpellResistance = 23,
-                    FrightfulPresenceDC = 27, FrightfulPresenceRangeFeet = 180,
-                    BiteDamageDice = 6, BiteDamageCount = 2, ClawDamageDice = 8, ClawDamageCount = 1,
-                    WingDamageDice = 6, WingDamageCount = 1, TailDamageDice = 8, TailDamageCount = 1,
+                    SpellResistance = 21,
+                    FrightfulPresenceDC = 23, FrightfulPresenceRangeFeet = 180,
+                    BiteDamageDice = 8, BiteDamageCount = 2, ClawDamageDice = 6, ClawDamageCount = 2,
+                    WingDamageDice = 8, WingDamageCount = 1, TailDamageDice = 6, TailDamageCount = 2,
                     SorcererCasterLevel = 5,
-                    Feats = new List<string> { "Improved Initiative", "Power Attack", "Cleave", "Great Cleave", "Multiattack", "Flyby Attack", "Weapon Focus (bite)" }
+                    Feats = new List<string> { "Improved Initiative", "Power Attack", "Cleave", "Great Cleave", "Multiattack", "Flyby Attack", "Weapon Focus (bite)", "Alertness" }
                 }}
             }
         };
@@ -606,6 +610,7 @@ public static class DragonData
         {
             Type = DragonType.Green,
             TypeName = "Green",
+            Subtype = "Air",
             SizeClass = DragonSizeClass.Ordinary,
             IsMetallic = false,
             BreathShape = BreathWeaponShape.Cone,
@@ -619,7 +624,7 @@ public static class DragonData
             AgeStats = new Dictionary<DragonAgeCategory, DragonAgeStats>
             {
                 { DragonAgeCategory.Wyrmling, new DragonAgeStats {
-                    HitDice = 5, BaseHP = 32, NaturalArmor = 5,
+                    HitDice = 5, BaseHP = 37, NaturalArmor = 4,
                     STR = 13, DEX = 10, CON = 13, INT = 10, WIS = 11, CHA = 10,
                     ChallengeRating = 3, BAB = 5, BaseSpeed = 8,
                     BreathDamageDice = 6, BreathDamageCount = 2, BreathRangeFeet = 20, BreathSaveDC = 13,
@@ -628,58 +633,58 @@ public static class DragonData
                     Feats = new List<string> { "Power Attack", "Cleave" }
                 }},
                 { DragonAgeCategory.VeryYoung, new DragonAgeStats {
-                    HitDice = 8, BaseHP = 60, NaturalArmor = 8,
-                    STR = 17, DEX = 10, CON = 15, INT = 10, WIS = 11, CHA = 10,
-                    ChallengeRating = 5, BAB = 8, BaseSpeed = 8,
+                    HitDice = 8, BaseHP = 68, NaturalArmor = 7,
+                    STR = 15, DEX = 10, CON = 15, INT = 10, WIS = 11, CHA = 10,
+                    ChallengeRating = 4, BAB = 8, BaseSpeed = 8,
                     BreathDamageDice = 6, BreathDamageCount = 4, BreathRangeFeet = 30, BreathSaveDC = 16,
                     BiteDamageDice = 8, BiteDamageCount = 1, ClawDamageDice = 6, ClawDamageCount = 1,
-                    WingDamageDice = 4, WingDamageCount = 1, TailDamageDice = 6, TailDamageCount = 1,
+                    WingDamageDice = 4, WingDamageCount = 1, TailDamageDice = 0, TailDamageCount = 0,
                     Feats = new List<string> { "Power Attack", "Cleave", "Multiattack" }
                 }},
                 { DragonAgeCategory.Young, new DragonAgeStats {
-                    HitDice = 11, BaseHP = 93, NaturalArmor = 11,
-                    STR = 21, DEX = 10, CON = 17, INT = 12, WIS = 13, CHA = 12,
-                    ChallengeRating = 8, BAB = 11, BaseSpeed = 8,
-                    BreathDamageDice = 6, BreathDamageCount = 6, BreathRangeFeet = 40, BreathSaveDC = 18,
+                    HitDice = 11, BaseHP = 93, NaturalArmor = 10,
+                    STR = 17, DEX = 10, CON = 15, INT = 12, WIS = 13, CHA = 12,
+                    ChallengeRating = 5, BAB = 11, BaseSpeed = 8,
+                    BreathDamageDice = 6, BreathDamageCount = 6, BreathRangeFeet = 30, BreathSaveDC = 17,
                     BiteDamageDice = 8, BiteDamageCount = 1, ClawDamageDice = 6, ClawDamageCount = 1,
-                    WingDamageDice = 4, WingDamageCount = 1, TailDamageDice = 6, TailDamageCount = 1,
+                    WingDamageDice = 4, WingDamageCount = 1, TailDamageDice = 0, TailDamageCount = 0,
                     Feats = new List<string> { "Power Attack", "Cleave", "Multiattack", "Alertness" }
                 }},
                 { DragonAgeCategory.Juvenile, new DragonAgeStats {
-                    HitDice = 14, BaseHP = 126, NaturalArmor = 14,
-                    STR = 25, DEX = 10, CON = 19, INT = 14, WIS = 15, CHA = 14,
-                    ChallengeRating = 10, BAB = 14, BaseSpeed = 8,
-                    BreathDamageDice = 6, BreathDamageCount = 8, BreathRangeFeet = 40, BreathSaveDC = 21,
+                    HitDice = 14, BaseHP = 133, NaturalArmor = 13,
+                    STR = 19, DEX = 10, CON = 17, INT = 14, WIS = 15, CHA = 14,
+                    ChallengeRating = 8, BAB = 14, BaseSpeed = 8,
+                    BreathDamageDice = 6, BreathDamageCount = 8, BreathRangeFeet = 40, BreathSaveDC = 20,
                     BiteDamageDice = 6, BiteDamageCount = 2, ClawDamageDice = 8, ClawDamageCount = 1,
                     WingDamageDice = 6, WingDamageCount = 1, TailDamageDice = 8, TailDamageCount = 1,
                     SorcererCasterLevel = 1,
                     Feats = new List<string> { "Power Attack", "Cleave", "Multiattack", "Alertness", "Flyby Attack" }
                 }},
                 { DragonAgeCategory.YoungAdult, new DragonAgeStats {
-                    HitDice = 17, BaseHP = 161, NaturalArmor = 17,
-                    STR = 27, DEX = 10, CON = 19, INT = 16, WIS = 17, CHA = 16,
-                    ChallengeRating = 12, BAB = 17, BaseSpeed = 8,
+                    HitDice = 17, BaseHP = 178, NaturalArmor = 16,
+                    STR = 23, DEX = 10, CON = 19, INT = 14, WIS = 15, CHA = 14,
+                    ChallengeRating = 11, BAB = 17, BaseSpeed = 8,
                     BreathDamageDice = 6, BreathDamageCount = 10, BreathRangeFeet = 40, BreathSaveDC = 22,
                     DamageReduction = 5, DRBypass = DamageBypassTag.Magic,
-                    SpellResistance = 20,
-                    FrightfulPresenceDC = 23, FrightfulPresenceRangeFeet = 150,
+                    SpellResistance = 19,
+                    FrightfulPresenceDC = 20, FrightfulPresenceRangeFeet = 150,
                     BiteDamageDice = 6, BiteDamageCount = 2, ClawDamageDice = 8, ClawDamageCount = 1,
                     WingDamageDice = 6, WingDamageCount = 1, TailDamageDice = 8, TailDamageCount = 1,
                     SorcererCasterLevel = 3,
                     Feats = new List<string> { "Power Attack", "Cleave", "Multiattack", "Alertness", "Flyby Attack", "Weapon Focus (bite)" }
                 }},
                 { DragonAgeCategory.Adult, new DragonAgeStats {
-                    HitDice = 20, BaseHP = 200, NaturalArmor = 20,
-                    STR = 29, DEX = 10, CON = 21, INT = 18, WIS = 19, CHA = 18,
-                    ChallengeRating = 15, BAB = 20, BaseSpeed = 8,
+                    HitDice = 20, BaseHP = 230, NaturalArmor = 19, // MM p.75 sample: the 3d8 bite counts Improved Natural Attack
+                    STR = 27, DEX = 10, CON = 21, INT = 16, WIS = 17, CHA = 16,
+                    ChallengeRating = 13, BAB = 20, BaseSpeed = 8,
                     BreathDamageDice = 6, BreathDamageCount = 12, BreathRangeFeet = 50, BreathSaveDC = 25,
                     DamageReduction = 5, DRBypass = DamageBypassTag.Magic,
-                    SpellResistance = 22,
-                    FrightfulPresenceDC = 27, FrightfulPresenceRangeFeet = 180,
-                    BiteDamageDice = 8, BiteDamageCount = 2, ClawDamageDice = 6, ClawDamageCount = 2,
+                    SpellResistance = 21,
+                    FrightfulPresenceDC = 23, FrightfulPresenceRangeFeet = 180,
+                    BiteDamageDice = 8, BiteDamageCount = 3, ClawDamageDice = 6, ClawDamageCount = 2,
                     WingDamageDice = 8, WingDamageCount = 1, TailDamageDice = 6, TailDamageCount = 2,
                     SorcererCasterLevel = 5,
-                    Feats = new List<string> { "Power Attack", "Cleave", "Great Cleave", "Multiattack", "Alertness", "Flyby Attack", "Weapon Focus (bite)" }
+                    Feats = new List<string> { "Alertness", "Cleave", "Flyby Attack", "Hover", "Improved Natural Attack (bite)", "Power Attack", "Wingover" }
                 }}
             }
         };
@@ -692,6 +697,7 @@ public static class DragonData
         {
             Type = DragonType.Black,
             TypeName = "Black",
+            Subtype = "Water",
             SizeClass = DragonSizeClass.Lesser,
             IsMetallic = false,
             BreathShape = BreathWeaponShape.Line,
@@ -705,66 +711,66 @@ public static class DragonData
             AgeStats = new Dictionary<DragonAgeCategory, DragonAgeStats>
             {
                 { DragonAgeCategory.Wyrmling, new DragonAgeStats {
-                    HitDice = 4, BaseHP = 22, NaturalArmor = 3,
-                    STR = 11, DEX = 10, CON = 13, INT = 6, WIS = 11, CHA = 6,
-                    ChallengeRating = 2, BAB = 4, BaseSpeed = 8,
-                    BreathDamageDice = 6, BreathDamageCount = 2, BreathRangeFeet = 30, BreathSaveDC = 13,
+                    HitDice = 4, BaseHP = 30, NaturalArmor = 3,
+                    STR = 11, DEX = 10, CON = 13, INT = 8, WIS = 11, CHA = 8,
+                    ChallengeRating = 3, BAB = 4, BaseSpeed = 8,
+                    BreathDamageDice = 4, BreathDamageCount = 2, BreathRangeFeet = 30, BreathSaveDC = 13,
                     BiteDamageDice = 4, BiteDamageCount = 1, ClawDamageDice = 3, ClawDamageCount = 1,
                     WingDamageDice = 0, WingDamageCount = 0, TailDamageDice = 0, TailDamageCount = 0,
-                    Feats = new List<string> { "Improved Initiative" }
+                    Feats = new List<string> { "Alertness", "Blind-Fight" }
                 }},
                 { DragonAgeCategory.VeryYoung, new DragonAgeStats {
-                    HitDice = 7, BaseHP = 45, NaturalArmor = 6,
-                    STR = 15, DEX = 10, CON = 15, INT = 8, WIS = 11, CHA = 8,
+                    HitDice = 7, BaseHP = 52, NaturalArmor = 6,
+                    STR = 13, DEX = 10, CON = 13, INT = 8, WIS = 11, CHA = 8,
                     ChallengeRating = 4, BAB = 7, BaseSpeed = 8,
-                    BreathDamageDice = 6, BreathDamageCount = 4, BreathRangeFeet = 40, BreathSaveDC = 15,
+                    BreathDamageDice = 4, BreathDamageCount = 4, BreathRangeFeet = 40, BreathSaveDC = 14,
                     BiteDamageDice = 6, BiteDamageCount = 1, ClawDamageDice = 4, ClawDamageCount = 1,
-                    WingDamageDice = 3, WingDamageCount = 1, TailDamageDice = 4, TailDamageCount = 1,
-                    Feats = new List<string> { "Improved Initiative", "Power Attack" }
+                    WingDamageDice = 0, WingDamageCount = 0, TailDamageDice = 0, TailDamageCount = 0,
+                    Feats = new List<string> { "Power Attack", "Alertness", "Blind-Fight" }
                 }},
                 { DragonAgeCategory.Young, new DragonAgeStats {
-                    HitDice = 10, BaseHP = 75, NaturalArmor = 9,
-                    STR = 19, DEX = 10, CON = 17, INT = 10, WIS = 11, CHA = 10,
-                    ChallengeRating = 6, BAB = 10, BaseSpeed = 8,
-                    BreathDamageDice = 6, BreathDamageCount = 6, BreathRangeFeet = 40, BreathSaveDC = 18,
-                    BiteDamageDice = 6, BiteDamageCount = 1, ClawDamageDice = 4, ClawDamageCount = 1,
-                    WingDamageDice = 3, WingDamageCount = 1, TailDamageDice = 4, TailDamageCount = 1,
-                    Feats = new List<string> { "Improved Initiative", "Power Attack", "Multiattack" }
+                    HitDice = 10, BaseHP = 85, NaturalArmor = 9,
+                    STR = 15, DEX = 10, CON = 15, INT = 10, WIS = 11, CHA = 10,
+                    ChallengeRating = 5, BAB = 10, BaseSpeed = 8,
+                    BreathDamageDice = 4, BreathDamageCount = 6, BreathRangeFeet = 60, BreathSaveDC = 17,
+                    BiteDamageDice = 8, BiteDamageCount = 1, ClawDamageDice = 6, ClawDamageCount = 1,
+                    WingDamageDice = 4, WingDamageCount = 1, TailDamageDice = 0, TailDamageCount = 0,
+                    Feats = new List<string> { "Power Attack", "Multiattack", "Alertness", "Blind-Fight" }
                 }},
                 { DragonAgeCategory.Juvenile, new DragonAgeStats {
                     HitDice = 13, BaseHP = 110, NaturalArmor = 12,
-                    STR = 23, DEX = 10, CON = 17, INT = 12, WIS = 13, CHA = 12,
-                    ChallengeRating = 8, BAB = 13, BaseSpeed = 8,
-                    BreathDamageDice = 6, BreathDamageCount = 8, BreathRangeFeet = 60, BreathSaveDC = 19,
+                    STR = 17, DEX = 10, CON = 15, INT = 10, WIS = 11, CHA = 10,
+                    ChallengeRating = 7, BAB = 13, BaseSpeed = 8,
+                    BreathDamageDice = 4, BreathDamageCount = 8, BreathRangeFeet = 60, BreathSaveDC = 18,
                     BiteDamageDice = 8, BiteDamageCount = 1, ClawDamageDice = 6, ClawDamageCount = 1,
-                    WingDamageDice = 4, WingDamageCount = 1, TailDamageDice = 6, TailDamageCount = 1,
-                    Feats = new List<string> { "Improved Initiative", "Power Attack", "Multiattack", "Alertness" }
+                    WingDamageDice = 4, WingDamageCount = 1, TailDamageDice = 0, TailDamageCount = 0,
+                    Feats = new List<string> { "Power Attack", "Multiattack", "Alertness", "Blind-Fight", "Weapon Focus (bite)" }
                 }},
                 { DragonAgeCategory.YoungAdult, new DragonAgeStats {
-                    HitDice = 16, BaseHP = 144, NaturalArmor = 15,
-                    STR = 25, DEX = 10, CON = 19, INT = 12, WIS = 13, CHA = 12,
-                    ChallengeRating = 10, BAB = 16, BaseSpeed = 8,
-                    BreathDamageDice = 6, BreathDamageCount = 10, BreathRangeFeet = 60, BreathSaveDC = 22,
+                    HitDice = 16, BaseHP = 152, NaturalArmor = 15, // MM p.72 sample: Improved Natural Armor counted; Snatch as printed
+                    STR = 19, DEX = 10, CON = 17, INT = 12, WIS = 13, CHA = 12,
+                    ChallengeRating = 9, BAB = 16, BaseSpeed = 8,
+                    BreathDamageDice = 4, BreathDamageCount = 10, BreathRangeFeet = 80, BreathSaveDC = 21,
                     DamageReduction = 5, DRBypass = DamageBypassTag.Magic,
-                    SpellResistance = 19,
+                    SpellResistance = 17,
                     FrightfulPresenceDC = 19, FrightfulPresenceRangeFeet = 150,
-                    BiteDamageDice = 8, BiteDamageCount = 1, ClawDamageDice = 6, ClawDamageCount = 1,
-                    WingDamageDice = 4, WingDamageCount = 1, TailDamageDice = 6, TailDamageCount = 1,
+                    BiteDamageDice = 6, BiteDamageCount = 2, ClawDamageDice = 8, ClawDamageCount = 1,
+                    WingDamageDice = 6, WingDamageCount = 1, TailDamageDice = 8, TailDamageCount = 1,
                     SorcererCasterLevel = 1,
-                    Feats = new List<string> { "Improved Initiative", "Power Attack", "Multiattack", "Alertness", "Flyby Attack" }
+                    Feats = new List<string> { "Improved Natural Armor", "Multiattack", "Power Attack", "Snatch", "Weapon Focus (bite)", "Wingover" }
                 }},
                 { DragonAgeCategory.Adult, new DragonAgeStats {
-                    HitDice = 19, BaseHP = 180, NaturalArmor = 18,
-                    STR = 27, DEX = 10, CON = 21, INT = 14, WIS = 15, CHA = 14,
-                    ChallengeRating = 12, BAB = 19, BaseSpeed = 8,
-                    BreathDamageDice = 6, BreathDamageCount = 12, BreathRangeFeet = 80, BreathSaveDC = 24,
+                    HitDice = 19, BaseHP = 199, NaturalArmor = 18,
+                    STR = 23, DEX = 10, CON = 19, INT = 12, WIS = 13, CHA = 12,
+                    ChallengeRating = 11, BAB = 19, BaseSpeed = 8,
+                    BreathDamageDice = 4, BreathDamageCount = 12, BreathRangeFeet = 80, BreathSaveDC = 23,
                     DamageReduction = 5, DRBypass = DamageBypassTag.Magic,
-                    SpellResistance = 21,
-                    FrightfulPresenceDC = 23, FrightfulPresenceRangeFeet = 180,
+                    SpellResistance = 18,
+                    FrightfulPresenceDC = 20, FrightfulPresenceRangeFeet = 180,
                     BiteDamageDice = 6, BiteDamageCount = 2, ClawDamageDice = 8, ClawDamageCount = 1,
                     WingDamageDice = 6, WingDamageCount = 1, TailDamageDice = 8, TailDamageCount = 1,
                     SorcererCasterLevel = 3,
-                    Feats = new List<string> { "Improved Initiative", "Power Attack", "Multiattack", "Alertness", "Flyby Attack", "Cleave" }
+                    Feats = new List<string> { "Power Attack", "Multiattack", "Alertness", "Flyby Attack", "Cleave", "Weapon Focus (bite)", "Wingover" }
                 }}
             }
         };
@@ -777,6 +783,7 @@ public static class DragonData
         {
             Type = DragonType.White,
             TypeName = "White",
+            Subtype = "Cold",
             SizeClass = DragonSizeClass.Lesser,
             IsMetallic = false,
             BreathShape = BreathWeaponShape.Cone,
@@ -790,65 +797,65 @@ public static class DragonData
             AgeStats = new Dictionary<DragonAgeCategory, DragonAgeStats>
             {
                 { DragonAgeCategory.Wyrmling, new DragonAgeStats {
-                    HitDice = 3, BaseHP = 16, NaturalArmor = 2,
+                    HitDice = 3, BaseHP = 22, NaturalArmor = 2,
                     STR = 11, DEX = 10, CON = 13, INT = 6, WIS = 11, CHA = 6,
                     ChallengeRating = 2, BAB = 3, BaseSpeed = 8,
                     BreathDamageDice = 6, BreathDamageCount = 1, BreathRangeFeet = 15, BreathSaveDC = 12,
                     BiteDamageDice = 4, BiteDamageCount = 1, ClawDamageDice = 3, ClawDamageCount = 1,
                     WingDamageDice = 0, WingDamageCount = 0, TailDamageDice = 0, TailDamageCount = 0,
-                    Feats = new List<string> { "Improved Initiative" }
+                    Feats = new List<string> { "Improved Initiative", "Alertness" }
                 }},
                 { DragonAgeCategory.VeryYoung, new DragonAgeStats {
-                    HitDice = 6, BaseHP = 39, NaturalArmor = 5,
-                    STR = 15, DEX = 10, CON = 15, INT = 6, WIS = 11, CHA = 6,
+                    HitDice = 6, BaseHP = 45, NaturalArmor = 5,
+                    STR = 13, DEX = 10, CON = 13, INT = 6, WIS = 11, CHA = 6,
                     ChallengeRating = 3, BAB = 6, BaseSpeed = 8,
-                    BreathDamageDice = 6, BreathDamageCount = 2, BreathRangeFeet = 20, BreathSaveDC = 15,
+                    BreathDamageDice = 6, BreathDamageCount = 2, BreathRangeFeet = 20, BreathSaveDC = 14,
                     BiteDamageDice = 6, BiteDamageCount = 1, ClawDamageDice = 4, ClawDamageCount = 1,
-                    WingDamageDice = 3, WingDamageCount = 1, TailDamageDice = 4, TailDamageCount = 1,
-                    Feats = new List<string> { "Improved Initiative", "Power Attack" }
+                    WingDamageDice = 0, WingDamageCount = 0, TailDamageDice = 0, TailDamageCount = 0,
+                    Feats = new List<string> { "Improved Initiative", "Power Attack", "Flyby Attack" }
                 }},
                 { DragonAgeCategory.Young, new DragonAgeStats {
-                    HitDice = 9, BaseHP = 58, NaturalArmor = 8,
-                    STR = 17, DEX = 10, CON = 15, INT = 8, WIS = 11, CHA = 8,
-                    ChallengeRating = 5, BAB = 9, BaseSpeed = 8,
-                    BreathDamageDice = 6, BreathDamageCount = 3, BreathRangeFeet = 20, BreathSaveDC = 16,
-                    BiteDamageDice = 6, BiteDamageCount = 1, ClawDamageDice = 4, ClawDamageCount = 1,
-                    WingDamageDice = 3, WingDamageCount = 1, TailDamageDice = 4, TailDamageCount = 1,
-                    Feats = new List<string> { "Improved Initiative", "Power Attack", "Multiattack" }
+                    HitDice = 9, BaseHP = 76, NaturalArmor = 8, // MM p.78 sample: the 2d6 bite counts Improved Natural Attack
+                    STR = 15, DEX = 10, CON = 15, INT = 6, WIS = 11, CHA = 6,
+                    ChallengeRating = 4, BAB = 9, BaseSpeed = 8,
+                    BreathDamageDice = 6, BreathDamageCount = 3, BreathRangeFeet = 30, BreathSaveDC = 16,
+                    BiteDamageDice = 6, BiteDamageCount = 2, ClawDamageDice = 6, ClawDamageCount = 1,
+                    WingDamageDice = 4, WingDamageCount = 1, TailDamageDice = 0, TailDamageCount = 0,
+                    Feats = new List<string> { "Flyby Attack", "Improved Initiative", "Improved Natural Attack (bite)", "Wingover" }
                 }},
                 { DragonAgeCategory.Juvenile, new DragonAgeStats {
-                    HitDice = 12, BaseHP = 84, NaturalArmor = 11,
-                    STR = 21, DEX = 10, CON = 17, INT = 8, WIS = 11, CHA = 8,
-                    ChallengeRating = 7, BAB = 12, BaseSpeed = 8,
-                    BreathDamageDice = 6, BreathDamageCount = 5, BreathRangeFeet = 30, BreathSaveDC = 19,
+                    HitDice = 12, BaseHP = 102, NaturalArmor = 11,
+                    STR = 17, DEX = 10, CON = 15, INT = 8, WIS = 11, CHA = 8,
+                    ChallengeRating = 6, BAB = 12, BaseSpeed = 8,
+                    BreathDamageDice = 6, BreathDamageCount = 4, BreathRangeFeet = 30, BreathSaveDC = 18,
                     BiteDamageDice = 8, BiteDamageCount = 1, ClawDamageDice = 6, ClawDamageCount = 1,
-                    WingDamageDice = 4, WingDamageCount = 1, TailDamageDice = 6, TailDamageCount = 1,
-                    Feats = new List<string> { "Improved Initiative", "Power Attack", "Multiattack", "Alertness" }
-                }},
-                { DragonAgeCategory.YoungAdult, new DragonAgeStats {
-                    HitDice = 15, BaseHP = 112, NaturalArmor = 14,
-                    STR = 23, DEX = 10, CON = 17, INT = 10, WIS = 11, CHA = 10,
-                    ChallengeRating = 9, BAB = 15, BaseSpeed = 8,
-                    BreathDamageDice = 6, BreathDamageCount = 7, BreathRangeFeet = 30, BreathSaveDC = 20,
-                    DamageReduction = 5, DRBypass = DamageBypassTag.Magic,
-                    SpellResistance = 17,
-                    FrightfulPresenceDC = 17, FrightfulPresenceRangeFeet = 150,
-                    BiteDamageDice = 8, BiteDamageCount = 1, ClawDamageDice = 6, ClawDamageCount = 1,
-                    WingDamageDice = 4, WingDamageCount = 1, TailDamageDice = 6, TailDamageCount = 1,
+                    WingDamageDice = 4, WingDamageCount = 1, TailDamageDice = 0, TailDamageCount = 0,
                     Feats = new List<string> { "Improved Initiative", "Power Attack", "Multiattack", "Alertness", "Flyby Attack" }
                 }},
-                { DragonAgeCategory.Adult, new DragonAgeStats {
-                    HitDice = 18, BaseHP = 144, NaturalArmor = 17,
-                    STR = 25, DEX = 10, CON = 19, INT = 10, WIS = 11, CHA = 10,
-                    ChallengeRating = 11, BAB = 18, BaseSpeed = 8,
-                    BreathDamageDice = 6, BreathDamageCount = 9, BreathRangeFeet = 40, BreathSaveDC = 23,
+                { DragonAgeCategory.YoungAdult, new DragonAgeStats {
+                    HitDice = 15, BaseHP = 142, NaturalArmor = 14,
+                    STR = 19, DEX = 10, CON = 17, INT = 8, WIS = 11, CHA = 10,
+                    ChallengeRating = 8, BAB = 15, BaseSpeed = 8,
+                    BreathDamageDice = 6, BreathDamageCount = 5, BreathRangeFeet = 40, BreathSaveDC = 20,
                     DamageReduction = 5, DRBypass = DamageBypassTag.Magic,
-                    SpellResistance = 19,
-                    FrightfulPresenceDC = 19, FrightfulPresenceRangeFeet = 180,
+                    SpellResistance = 16,
+                    FrightfulPresenceDC = 17, FrightfulPresenceRangeFeet = 150,
+                    BiteDamageDice = 6, BiteDamageCount = 2, ClawDamageDice = 8, ClawDamageCount = 1,
+                    WingDamageDice = 6, WingDamageCount = 1, TailDamageDice = 8, TailDamageCount = 1,
+                    Feats = new List<string> { "Improved Initiative", "Power Attack", "Multiattack", "Alertness", "Flyby Attack", "Wingover" }
+                }},
+                { DragonAgeCategory.Adult, new DragonAgeStats {
+                    HitDice = 18, BaseHP = 189, NaturalArmor = 17,
+                    STR = 23, DEX = 10, CON = 19, INT = 10, WIS = 11, CHA = 12,
+                    ChallengeRating = 10, BAB = 18, BaseSpeed = 8,
+                    BreathDamageDice = 6, BreathDamageCount = 6, BreathRangeFeet = 40, BreathSaveDC = 23,
+                    DamageReduction = 5, DRBypass = DamageBypassTag.Magic,
+                    SpellResistance = 18,
+                    FrightfulPresenceDC = 20, FrightfulPresenceRangeFeet = 180,
                     BiteDamageDice = 6, BiteDamageCount = 2, ClawDamageDice = 8, ClawDamageCount = 1,
                     WingDamageDice = 6, WingDamageCount = 1, TailDamageDice = 8, TailDamageCount = 1,
                     SorcererCasterLevel = 1,
-                    Feats = new List<string> { "Improved Initiative", "Power Attack", "Multiattack", "Alertness", "Flyby Attack", "Cleave" }
+                    Feats = new List<string> { "Improved Initiative", "Power Attack", "Multiattack", "Alertness", "Flyby Attack", "Cleave", "Weapon Focus (bite)" }
                 }}
             }
         };
@@ -865,6 +872,7 @@ public static class DragonData
         {
             Type = DragonType.Gold,
             TypeName = "Gold",
+            Subtype = "Fire",
             SizeClass = DragonSizeClass.Greater,
             IsMetallic = true,
             BreathShape = BreathWeaponShape.Cone,
@@ -878,72 +886,72 @@ public static class DragonData
             AgeStats = new Dictionary<DragonAgeCategory, DragonAgeStats>
             {
                 { DragonAgeCategory.Wyrmling, new DragonAgeStats {
-                    HitDice = 9, BaseHP = 58, NaturalArmor = 7,
-                    STR = 21, DEX = 10, CON = 17, INT = 14, WIS = 15, CHA = 14,
-                    ChallengeRating = 5, BAB = 9, BaseSpeed = 8,
-                    BreathDamageDice = 10, BreathDamageCount = 2, BreathRangeFeet = 20, BreathSaveDC = 17,
-                    SecondaryBreathSaveDC = 17, SecondaryBreathUsesPerDay = 1,
-                    BiteDamageDice = 6, BiteDamageCount = 1, ClawDamageDice = 4, ClawDamageCount = 1,
-                    WingDamageDice = 0, WingDamageCount = 0, TailDamageDice = 0, TailDamageCount = 0,
+                    HitDice = 8, BaseHP = 68, NaturalArmor = 7,
+                    STR = 17, DEX = 10, CON = 15, INT = 14, WIS = 15, CHA = 14,
+                    ChallengeRating = 5, BAB = 8, BaseSpeed = 8,
+                    BreathDamageDice = 10, BreathDamageCount = 2, BreathRangeFeet = 30, BreathSaveDC = 16,
+                    SecondaryBreathSaveDC = 16, SecondaryBreathUsesPerDay = 1,
+                    BiteDamageDice = 8, BiteDamageCount = 1, ClawDamageDice = 6, ClawDamageCount = 1,
+                    WingDamageDice = 4, WingDamageCount = 1, TailDamageDice = 0, TailDamageCount = 0,
                     SorcererCasterLevel = 0,
                     Feats = new List<string> { "Improved Initiative", "Power Attack", "Cleave" }
                 }},
                 { DragonAgeCategory.VeryYoung, new DragonAgeStats {
-                    HitDice = 12, BaseHP = 93, NaturalArmor = 10,
-                    STR = 25, DEX = 10, CON = 19, INT = 14, WIS = 15, CHA = 14,
-                    ChallengeRating = 7, BAB = 12, BaseSpeed = 8,
-                    BreathDamageDice = 10, BreathDamageCount = 4, BreathRangeFeet = 30, BreathSaveDC = 20,
-                    SecondaryBreathSaveDC = 20, SecondaryBreathUsesPerDay = 1,
-                    BiteDamageDice = 8, BiteDamageCount = 1, ClawDamageDice = 6, ClawDamageCount = 1,
-                    WingDamageDice = 4, WingDamageCount = 1, TailDamageDice = 6, TailDamageCount = 1,
+                    HitDice = 11, BaseHP = 104, NaturalArmor = 10,
+                    STR = 21, DEX = 10, CON = 17, INT = 16, WIS = 17, CHA = 16,
+                    ChallengeRating = 7, BAB = 11, BaseSpeed = 8,
+                    BreathDamageDice = 10, BreathDamageCount = 4, BreathRangeFeet = 40, BreathSaveDC = 18,
+                    SecondaryBreathSaveDC = 18, SecondaryBreathUsesPerDay = 1,
+                    BiteDamageDice = 6, BiteDamageCount = 2, ClawDamageDice = 8, ClawDamageCount = 1,
+                    WingDamageDice = 6, WingDamageCount = 1, TailDamageDice = 8, TailDamageCount = 1,
                     SorcererCasterLevel = 0,
                     Feats = new List<string> { "Improved Initiative", "Power Attack", "Cleave", "Multiattack" }
                 }},
                 { DragonAgeCategory.Young, new DragonAgeStats {
-                    HitDice = 15, BaseHP = 142, NaturalArmor = 13,
-                    STR = 27, DEX = 10, CON = 19, INT = 16, WIS = 17, CHA = 16,
-                    ChallengeRating = 9, BAB = 15, BaseSpeed = 8,
-                    BreathDamageDice = 10, BreathDamageCount = 6, BreathRangeFeet = 40, BreathSaveDC = 21,
-                    SecondaryBreathSaveDC = 21, SecondaryBreathUsesPerDay = 2,
+                    HitDice = 14, BaseHP = 133, NaturalArmor = 13,
+                    STR = 25, DEX = 10, CON = 17, INT = 16, WIS = 17, CHA = 16,
+                    ChallengeRating = 9, BAB = 14, BaseSpeed = 8,
+                    BreathDamageDice = 10, BreathDamageCount = 6, BreathRangeFeet = 40, BreathSaveDC = 20,
+                    SecondaryBreathSaveDC = 20, SecondaryBreathUsesPerDay = 2,
                     BiteDamageDice = 6, BiteDamageCount = 2, ClawDamageDice = 8, ClawDamageCount = 1,
                     WingDamageDice = 6, WingDamageCount = 1, TailDamageDice = 8, TailDamageCount = 1,
                     SorcererCasterLevel = 1,
                     Feats = new List<string> { "Improved Initiative", "Power Attack", "Cleave", "Multiattack", "Flyby Attack" }
                 }},
                 { DragonAgeCategory.Juvenile, new DragonAgeStats {
-                    HitDice = 18, BaseHP = 180, NaturalArmor = 16,
-                    STR = 29, DEX = 10, CON = 21, INT = 18, WIS = 19, CHA = 18,
-                    ChallengeRating = 12, BAB = 18, BaseSpeed = 8,
-                    BreathDamageDice = 10, BreathDamageCount = 8, BreathRangeFeet = 40, BreathSaveDC = 24,
-                    SecondaryBreathSaveDC = 24, SecondaryBreathUsesPerDay = 2,
+                    HitDice = 17, BaseHP = 178, NaturalArmor = 16,
+                    STR = 29, DEX = 10, CON = 19, INT = 18, WIS = 19, CHA = 18,
+                    ChallengeRating = 11, BAB = 17, BaseSpeed = 8,
+                    BreathDamageDice = 10, BreathDamageCount = 8, BreathRangeFeet = 40, BreathSaveDC = 22,
+                    SecondaryBreathSaveDC = 22, SecondaryBreathUsesPerDay = 2,
                     BiteDamageDice = 6, BiteDamageCount = 2, ClawDamageDice = 8, ClawDamageCount = 1,
                     WingDamageDice = 6, WingDamageCount = 1, TailDamageDice = 8, TailDamageCount = 1,
                     SorcererCasterLevel = 3,
                     Feats = new List<string> { "Improved Initiative", "Power Attack", "Cleave", "Multiattack", "Flyby Attack", "Weapon Focus (bite)" }
                 }},
                 { DragonAgeCategory.YoungAdult, new DragonAgeStats {
-                    HitDice = 21, BaseHP = 231, NaturalArmor = 19,
-                    STR = 33, DEX = 10, CON = 23, INT = 18, WIS = 19, CHA = 18,
-                    ChallengeRating = 15, BAB = 21, BaseSpeed = 8,
-                    BreathDamageDice = 10, BreathDamageCount = 10, BreathRangeFeet = 50, BreathSaveDC = 26,
-                    SecondaryBreathSaveDC = 26, SecondaryBreathUsesPerDay = 3,
+                    HitDice = 20, BaseHP = 230, NaturalArmor = 19,
+                    STR = 31, DEX = 10, CON = 21, INT = 18, WIS = 19, CHA = 18,
+                    ChallengeRating = 14, BAB = 20, BaseSpeed = 8,
+                    BreathDamageDice = 10, BreathDamageCount = 10, BreathRangeFeet = 50, BreathSaveDC = 25,
+                    SecondaryBreathSaveDC = 25, SecondaryBreathUsesPerDay = 3,
                     DamageReduction = 5, DRBypass = DamageBypassTag.Magic,
-                    SpellResistance = 23,
-                    FrightfulPresenceDC = 26, FrightfulPresenceRangeFeet = 150,
+                    SpellResistance = 21,
+                    FrightfulPresenceDC = 24, FrightfulPresenceRangeFeet = 150,
                     BiteDamageDice = 8, BiteDamageCount = 2, ClawDamageDice = 6, ClawDamageCount = 2,
                     WingDamageDice = 8, WingDamageCount = 1, TailDamageDice = 6, TailDamageCount = 2,
                     SorcererCasterLevel = 5,
                     Feats = new List<string> { "Improved Initiative", "Power Attack", "Cleave", "Great Cleave", "Multiattack", "Flyby Attack", "Weapon Focus (bite)" }
                 }},
                 { DragonAgeCategory.Adult, new DragonAgeStats {
-                    HitDice = 24, BaseHP = 288, NaturalArmor = 22,
-                    STR = 35, DEX = 10, CON = 25, INT = 20, WIS = 21, CHA = 20,
-                    ChallengeRating = 17, BAB = 24, BaseSpeed = 8,
-                    BreathDamageDice = 10, BreathDamageCount = 12, BreathRangeFeet = 50, BreathSaveDC = 29,
-                    SecondaryBreathSaveDC = 29, SecondaryBreathUsesPerDay = 3,
+                    HitDice = 23, BaseHP = 264, NaturalArmor = 22,
+                    STR = 33, DEX = 10, CON = 21, INT = 20, WIS = 21, CHA = 20,
+                    ChallengeRating = 16, BAB = 23, BaseSpeed = 8,
+                    BreathDamageDice = 10, BreathDamageCount = 12, BreathRangeFeet = 50, BreathSaveDC = 26,
+                    SecondaryBreathSaveDC = 26, SecondaryBreathUsesPerDay = 3,
                     DamageReduction = 5, DRBypass = DamageBypassTag.Magic,
-                    SpellResistance = 25,
-                    FrightfulPresenceDC = 30, FrightfulPresenceRangeFeet = 180,
+                    SpellResistance = 23,
+                    FrightfulPresenceDC = 26, FrightfulPresenceRangeFeet = 180,
                     BiteDamageDice = 8, BiteDamageCount = 2, ClawDamageDice = 6, ClawDamageCount = 2,
                     WingDamageDice = 8, WingDamageCount = 1, TailDamageDice = 6, TailDamageCount = 2,
                     SorcererCasterLevel = 7,
@@ -960,12 +968,14 @@ public static class DragonData
         {
             Type = DragonType.Silver,
             TypeName = "Silver",
-            SizeClass = DragonSizeClass.Greater,
+            Subtype = "Cold",
+            SizeClass = DragonSizeClass.Ordinary,
             IsMetallic = true,
             BreathShape = BreathWeaponShape.Cone,
             BreathDamageType = DamageType.Cold,
             SecondaryBreath = SecondaryBreathType.ParalysisGas,
             ElementImmunity = DamageType.Cold,
+            SecondElementImmunity = DamageType.Acid,
             SorcererSpellIds = new List<string> { "mage_armor", "shield" },
             SpriteColor = new Color(0.78f, 0.82f, 0.9f, 1f),
             PanelColor = new Color(0.25f, 0.28f, 0.35f, 0.85f),
@@ -973,76 +983,76 @@ public static class DragonData
             AgeStats = new Dictionary<DragonAgeCategory, DragonAgeStats>
             {
                 { DragonAgeCategory.Wyrmling, new DragonAgeStats {
-                    HitDice = 8, BaseHP = 52, NaturalArmor = 6,
-                    STR = 19, DEX = 10, CON = 17, INT = 14, WIS = 15, CHA = 14,
-                    ChallengeRating = 4, BAB = 8, BaseSpeed = 8,
-                    BreathDamageDice = 8, BreathDamageCount = 2, BreathRangeFeet = 20, BreathSaveDC = 17,
-                    SecondaryBreathSaveDC = 17, SecondaryBreathUsesPerDay = 1,
+                    HitDice = 7, BaseHP = 52, NaturalArmor = 6,
+                    STR = 13, DEX = 10, CON = 13, INT = 14, WIS = 15, CHA = 14,
+                    ChallengeRating = 4, BAB = 7, BaseSpeed = 8,
+                    BreathDamageDice = 8, BreathDamageCount = 2, BreathRangeFeet = 20, BreathSaveDC = 14,
+                    SecondaryBreathSaveDC = 14, SecondaryBreathUsesPerDay = 1,
                     BiteDamageDice = 6, BiteDamageCount = 1, ClawDamageDice = 4, ClawDamageCount = 1,
                     WingDamageDice = 0, WingDamageCount = 0, TailDamageDice = 0, TailDamageCount = 0,
                     SorcererCasterLevel = 0,
                     Feats = new List<string> { "Improved Initiative", "Power Attack", "Cleave" }
                 }},
                 { DragonAgeCategory.VeryYoung, new DragonAgeStats {
-                    HitDice = 11, BaseHP = 82, NaturalArmor = 9,
-                    STR = 23, DEX = 10, CON = 17, INT = 14, WIS = 15, CHA = 14,
-                    ChallengeRating = 6, BAB = 11, BaseSpeed = 8,
-                    BreathDamageDice = 8, BreathDamageCount = 4, BreathRangeFeet = 30, BreathSaveDC = 18,
-                    SecondaryBreathSaveDC = 18, SecondaryBreathUsesPerDay = 1,
+                    HitDice = 10, BaseHP = 85, NaturalArmor = 9,
+                    STR = 15, DEX = 10, CON = 15, INT = 14, WIS = 15, CHA = 14,
+                    ChallengeRating = 5, BAB = 10, BaseSpeed = 8,
+                    BreathDamageDice = 8, BreathDamageCount = 4, BreathRangeFeet = 30, BreathSaveDC = 17,
+                    SecondaryBreathSaveDC = 17, SecondaryBreathUsesPerDay = 1,
                     BiteDamageDice = 8, BiteDamageCount = 1, ClawDamageDice = 6, ClawDamageCount = 1,
-                    WingDamageDice = 4, WingDamageCount = 1, TailDamageDice = 6, TailDamageCount = 1,
+                    WingDamageDice = 4, WingDamageCount = 1, TailDamageDice = 0, TailDamageCount = 0,
                     SorcererCasterLevel = 0,
                     Feats = new List<string> { "Improved Initiative", "Power Attack", "Cleave", "Multiattack" }
                 }},
                 { DragonAgeCategory.Young, new DragonAgeStats {
                     HitDice = 13, BaseHP = 110, NaturalArmor = 12,
-                    STR = 27, DEX = 10, CON = 17, INT = 16, WIS = 17, CHA = 16,
-                    ChallengeRating = 8, BAB = 13, BaseSpeed = 8,
-                    BreathDamageDice = 8, BreathDamageCount = 6, BreathRangeFeet = 40, BreathSaveDC = 19,
-                    SecondaryBreathSaveDC = 19, SecondaryBreathUsesPerDay = 2,
-                    BiteDamageDice = 6, BiteDamageCount = 2, ClawDamageDice = 8, ClawDamageCount = 1,
-                    WingDamageDice = 6, WingDamageCount = 1, TailDamageDice = 8, TailDamageCount = 1,
+                    STR = 17, DEX = 10, CON = 15, INT = 16, WIS = 17, CHA = 16,
+                    ChallengeRating = 7, BAB = 13, BaseSpeed = 8,
+                    BreathDamageDice = 8, BreathDamageCount = 6, BreathRangeFeet = 30, BreathSaveDC = 18,
+                    SecondaryBreathSaveDC = 18, SecondaryBreathUsesPerDay = 2,
+                    BiteDamageDice = 8, BiteDamageCount = 1, ClawDamageDice = 6, ClawDamageCount = 1,
+                    WingDamageDice = 4, WingDamageCount = 1, TailDamageDice = 0, TailDamageCount = 0,
                     SorcererCasterLevel = 1,
-                    Feats = new List<string> { "Improved Initiative", "Power Attack", "Cleave", "Multiattack" }
+                    Feats = new List<string> { "Improved Initiative", "Power Attack", "Cleave", "Multiattack", "Alertness" }
                 }},
                 { DragonAgeCategory.Juvenile, new DragonAgeStats {
-                    HitDice = 16, BaseHP = 144, NaturalArmor = 15,
-                    STR = 29, DEX = 10, CON = 19, INT = 16, WIS = 17, CHA = 16,
-                    ChallengeRating = 11, BAB = 16, BaseSpeed = 8,
-                    BreathDamageDice = 8, BreathDamageCount = 8, BreathRangeFeet = 40, BreathSaveDC = 22,
-                    SecondaryBreathSaveDC = 22, SecondaryBreathUsesPerDay = 2,
+                    HitDice = 16, BaseHP = 152, NaturalArmor = 15,
+                    STR = 19, DEX = 10, CON = 17, INT = 18, WIS = 19, CHA = 18,
+                    ChallengeRating = 10, BAB = 16, BaseSpeed = 8,
+                    BreathDamageDice = 8, BreathDamageCount = 8, BreathRangeFeet = 40, BreathSaveDC = 21,
+                    SecondaryBreathSaveDC = 21, SecondaryBreathUsesPerDay = 2,
                     BiteDamageDice = 6, BiteDamageCount = 2, ClawDamageDice = 8, ClawDamageCount = 1,
                     WingDamageDice = 6, WingDamageCount = 1, TailDamageDice = 8, TailDamageCount = 1,
                     SorcererCasterLevel = 3,
-                    Feats = new List<string> { "Improved Initiative", "Power Attack", "Cleave", "Multiattack", "Flyby Attack" }
+                    Feats = new List<string> { "Improved Initiative", "Power Attack", "Cleave", "Multiattack", "Flyby Attack", "Alertness" }
                 }},
                 { DragonAgeCategory.YoungAdult, new DragonAgeStats {
-                    HitDice = 19, BaseHP = 199, NaturalArmor = 18,
-                    STR = 31, DEX = 10, CON = 21, INT = 18, WIS = 19, CHA = 18,
+                    HitDice = 19, BaseHP = 202, NaturalArmor = 19, // MM p.87 sample: Toughness and Improved Natural Armor counted
+                    STR = 23, DEX = 10, CON = 19, INT = 18, WIS = 19, CHA = 18,
                     ChallengeRating = 13, BAB = 19, BaseSpeed = 8,
-                    BreathDamageDice = 8, BreathDamageCount = 10, BreathRangeFeet = 50, BreathSaveDC = 24,
-                    SecondaryBreathSaveDC = 24, SecondaryBreathUsesPerDay = 3,
+                    BreathDamageDice = 8, BreathDamageCount = 10, BreathRangeFeet = 40, BreathSaveDC = 23,
+                    SecondaryBreathSaveDC = 23, SecondaryBreathUsesPerDay = 3,
                     DamageReduction = 5, DRBypass = DamageBypassTag.Magic,
-                    SpellResistance = 21,
-                    FrightfulPresenceDC = 26, FrightfulPresenceRangeFeet = 150,
-                    BiteDamageDice = 8, BiteDamageCount = 2, ClawDamageDice = 6, ClawDamageCount = 2,
-                    WingDamageDice = 8, WingDamageCount = 1, TailDamageDice = 6, TailDamageCount = 2,
+                    SpellResistance = 20,
+                    FrightfulPresenceDC = 23, FrightfulPresenceRangeFeet = 150,
+                    BiteDamageDice = 6, BiteDamageCount = 2, ClawDamageDice = 8, ClawDamageCount = 1,
+                    WingDamageDice = 6, WingDamageCount = 1, TailDamageDice = 8, TailDamageCount = 1,
                     SorcererCasterLevel = 5,
-                    Feats = new List<string> { "Improved Initiative", "Power Attack", "Cleave", "Multiattack", "Flyby Attack", "Weapon Focus (bite)" }
+                    Feats = new List<string> { "Acrobatic", "Combat Casting", "Flyby Attack", "Improved Natural Armor", "Persuasive", "Toughness", "Wingover" }
                 }},
                 { DragonAgeCategory.Adult, new DragonAgeStats {
                     HitDice = 22, BaseHP = 253, NaturalArmor = 21,
-                    STR = 33, DEX = 10, CON = 23, INT = 18, WIS = 19, CHA = 18,
+                    STR = 27, DEX = 10, CON = 21, INT = 20, WIS = 21, CHA = 20,
                     ChallengeRating = 15, BAB = 22, BaseSpeed = 8,
-                    BreathDamageDice = 8, BreathDamageCount = 12, BreathRangeFeet = 50, BreathSaveDC = 27,
-                    SecondaryBreathSaveDC = 27, SecondaryBreathUsesPerDay = 3,
-                    DamageReduction = 10, DRBypass = DamageBypassTag.Magic,
-                    SpellResistance = 23,
-                    FrightfulPresenceDC = 29, FrightfulPresenceRangeFeet = 180,
+                    BreathDamageDice = 8, BreathDamageCount = 12, BreathRangeFeet = 50, BreathSaveDC = 26,
+                    SecondaryBreathSaveDC = 26, SecondaryBreathUsesPerDay = 3,
+                    DamageReduction = 5, DRBypass = DamageBypassTag.Magic,
+                    SpellResistance = 22,
+                    FrightfulPresenceDC = 26, FrightfulPresenceRangeFeet = 180,
                     BiteDamageDice = 8, BiteDamageCount = 2, ClawDamageDice = 6, ClawDamageCount = 2,
                     WingDamageDice = 8, WingDamageCount = 1, TailDamageDice = 6, TailDamageCount = 2,
                     SorcererCasterLevel = 7,
-                    Feats = new List<string> { "Improved Initiative", "Power Attack", "Cleave", "Great Cleave", "Multiattack", "Flyby Attack", "Weapon Focus (bite)" }
+                    Feats = new List<string> { "Improved Initiative", "Power Attack", "Cleave", "Great Cleave", "Multiattack", "Flyby Attack", "Weapon Focus (bite)", "Alertness" }
                 }}
             }
         };
@@ -1055,6 +1065,7 @@ public static class DragonData
         {
             Type = DragonType.Bronze,
             TypeName = "Bronze",
+            Subtype = "Water",
             SizeClass = DragonSizeClass.Ordinary,
             IsMetallic = true,
             BreathShape = BreathWeaponShape.Line,
@@ -1068,76 +1079,76 @@ public static class DragonData
             AgeStats = new Dictionary<DragonAgeCategory, DragonAgeStats>
             {
                 { DragonAgeCategory.Wyrmling, new DragonAgeStats {
-                    HitDice = 6, BaseHP = 39, NaturalArmor = 5,
-                    STR = 17, DEX = 10, CON = 15, INT = 14, WIS = 15, CHA = 14,
+                    HitDice = 6, BaseHP = 45, NaturalArmor = 5,
+                    STR = 13, DEX = 10, CON = 13, INT = 14, WIS = 15, CHA = 14,
                     ChallengeRating = 3, BAB = 6, BaseSpeed = 8,
-                    BreathDamageDice = 6, BreathDamageCount = 2, BreathRangeFeet = 40, BreathSaveDC = 15,
-                    SecondaryBreathSaveDC = 15, SecondaryBreathUsesPerDay = 1,
+                    BreathDamageDice = 6, BreathDamageCount = 2, BreathRangeFeet = 40, BreathSaveDC = 14,
+                    SecondaryBreathSaveDC = 14, SecondaryBreathUsesPerDay = 1,
                     BiteDamageDice = 6, BiteDamageCount = 1, ClawDamageDice = 4, ClawDamageCount = 1,
                     WingDamageDice = 0, WingDamageCount = 0, TailDamageDice = 0, TailDamageCount = 0,
                     SorcererCasterLevel = 0,
-                    Feats = new List<string> { "Improved Initiative", "Power Attack" }
+                    Feats = new List<string> { "Improved Initiative", "Power Attack", "Alertness" }
                 }},
                 { DragonAgeCategory.VeryYoung, new DragonAgeStats {
-                    HitDice = 9, BaseHP = 58, NaturalArmor = 8,
-                    STR = 21, DEX = 10, CON = 15, INT = 14, WIS = 15, CHA = 14,
+                    HitDice = 9, BaseHP = 76, NaturalArmor = 8,
+                    STR = 15, DEX = 10, CON = 15, INT = 14, WIS = 15, CHA = 14,
                     ChallengeRating = 5, BAB = 9, BaseSpeed = 8,
                     BreathDamageDice = 6, BreathDamageCount = 4, BreathRangeFeet = 60, BreathSaveDC = 16,
                     SecondaryBreathSaveDC = 16, SecondaryBreathUsesPerDay = 1,
                     BiteDamageDice = 8, BiteDamageCount = 1, ClawDamageDice = 6, ClawDamageCount = 1,
-                    WingDamageDice = 4, WingDamageCount = 1, TailDamageDice = 6, TailDamageCount = 1,
+                    WingDamageDice = 4, WingDamageCount = 1, TailDamageDice = 0, TailDamageCount = 0,
                     SorcererCasterLevel = 0,
-                    Feats = new List<string> { "Improved Initiative", "Power Attack", "Multiattack" }
+                    Feats = new List<string> { "Improved Initiative", "Power Attack", "Multiattack", "Alertness" }
                 }},
                 { DragonAgeCategory.Young, new DragonAgeStats {
-                    HitDice = 11, BaseHP = 82, NaturalArmor = 11,
-                    STR = 25, DEX = 10, CON = 17, INT = 14, WIS = 15, CHA = 14,
-                    ChallengeRating = 7, BAB = 11, BaseSpeed = 8,
+                    HitDice = 12, BaseHP = 102, NaturalArmor = 11,
+                    STR = 17, DEX = 10, CON = 15, INT = 16, WIS = 17, CHA = 16,
+                    ChallengeRating = 7, BAB = 12, BaseSpeed = 8,
                     BreathDamageDice = 6, BreathDamageCount = 6, BreathRangeFeet = 60, BreathSaveDC = 18,
                     SecondaryBreathSaveDC = 18, SecondaryBreathUsesPerDay = 2,
                     BiteDamageDice = 8, BiteDamageCount = 1, ClawDamageDice = 6, ClawDamageCount = 1,
-                    WingDamageDice = 4, WingDamageCount = 1, TailDamageDice = 6, TailDamageCount = 1,
+                    WingDamageDice = 4, WingDamageCount = 1, TailDamageDice = 0, TailDamageCount = 0,
                     SorcererCasterLevel = 1,
-                    Feats = new List<string> { "Improved Initiative", "Power Attack", "Multiattack", "Alertness" }
+                    Feats = new List<string> { "Improved Initiative", "Power Attack", "Multiattack", "Alertness", "Weapon Focus (bite)" }
                 }},
                 { DragonAgeCategory.Juvenile, new DragonAgeStats {
-                    HitDice = 14, BaseHP = 112, NaturalArmor = 14,
-                    STR = 27, DEX = 10, CON = 19, INT = 16, WIS = 17, CHA = 16,
-                    ChallengeRating = 10, BAB = 14, BaseSpeed = 8,
-                    BreathDamageDice = 6, BreathDamageCount = 8, BreathRangeFeet = 80, BreathSaveDC = 21,
-                    SecondaryBreathSaveDC = 21, SecondaryBreathUsesPerDay = 2,
+                    HitDice = 15, BaseHP = 142, NaturalArmor = 14,
+                    STR = 19, DEX = 10, CON = 17, INT = 18, WIS = 19, CHA = 18,
+                    ChallengeRating = 9, BAB = 15, BaseSpeed = 8,
+                    BreathDamageDice = 6, BreathDamageCount = 8, BreathRangeFeet = 80, BreathSaveDC = 20,
+                    SecondaryBreathSaveDC = 20, SecondaryBreathUsesPerDay = 2,
                     BiteDamageDice = 6, BiteDamageCount = 2, ClawDamageDice = 8, ClawDamageCount = 1,
                     WingDamageDice = 6, WingDamageCount = 1, TailDamageDice = 8, TailDamageCount = 1,
                     SorcererCasterLevel = 3,
-                    Feats = new List<string> { "Improved Initiative", "Power Attack", "Multiattack", "Alertness", "Flyby Attack" }
+                    Feats = new List<string> { "Flyby Attack", "Hover", "Improved Initiative", "Multiattack", "Weapon Focus (claw)", "Wingover" }
                 }},
                 { DragonAgeCategory.YoungAdult, new DragonAgeStats {
-                    HitDice = 17, BaseHP = 144, NaturalArmor = 17,
-                    STR = 29, DEX = 10, CON = 19, INT = 16, WIS = 17, CHA = 16,
-                    ChallengeRating = 13, BAB = 17, BaseSpeed = 8,
-                    BreathDamageDice = 6, BreathDamageCount = 10, BreathRangeFeet = 80, BreathSaveDC = 22,
-                    SecondaryBreathSaveDC = 22, SecondaryBreathUsesPerDay = 3,
+                    HitDice = 18, BaseHP = 189, NaturalArmor = 17,
+                    STR = 23, DEX = 10, CON = 19, INT = 18, WIS = 19, CHA = 18,
+                    ChallengeRating = 12, BAB = 18, BaseSpeed = 8,
+                    BreathDamageDice = 6, BreathDamageCount = 10, BreathRangeFeet = 80, BreathSaveDC = 23,
+                    SecondaryBreathSaveDC = 23, SecondaryBreathUsesPerDay = 3,
                     DamageReduction = 5, DRBypass = DamageBypassTag.Magic,
-                    SpellResistance = 21,
+                    SpellResistance = 20,
                     FrightfulPresenceDC = 23, FrightfulPresenceRangeFeet = 150,
                     BiteDamageDice = 6, BiteDamageCount = 2, ClawDamageDice = 8, ClawDamageCount = 1,
                     WingDamageDice = 6, WingDamageCount = 1, TailDamageDice = 8, TailDamageCount = 1,
                     SorcererCasterLevel = 5,
-                    Feats = new List<string> { "Improved Initiative", "Power Attack", "Multiattack", "Alertness", "Flyby Attack", "Weapon Focus (bite)" }
+                    Feats = new List<string> { "Improved Initiative", "Power Attack", "Multiattack", "Alertness", "Flyby Attack", "Weapon Focus (bite)", "Cleave" }
                 }},
                 { DragonAgeCategory.Adult, new DragonAgeStats {
-                    HitDice = 20, BaseHP = 200, NaturalArmor = 20,
-                    STR = 31, DEX = 10, CON = 21, INT = 18, WIS = 19, CHA = 18,
-                    ChallengeRating = 15, BAB = 20, BaseSpeed = 8,
+                    HitDice = 21, BaseHP = 241, NaturalArmor = 20,
+                    STR = 27, DEX = 10, CON = 21, INT = 20, WIS = 21, CHA = 20,
+                    ChallengeRating = 15, BAB = 21, BaseSpeed = 8,
                     BreathDamageDice = 6, BreathDamageCount = 12, BreathRangeFeet = 100, BreathSaveDC = 25,
                     SecondaryBreathSaveDC = 25, SecondaryBreathUsesPerDay = 3,
                     DamageReduction = 5, DRBypass = DamageBypassTag.Magic,
-                    SpellResistance = 23,
-                    FrightfulPresenceDC = 27, FrightfulPresenceRangeFeet = 180,
+                    SpellResistance = 22,
+                    FrightfulPresenceDC = 25, FrightfulPresenceRangeFeet = 180,
                     BiteDamageDice = 8, BiteDamageCount = 2, ClawDamageDice = 6, ClawDamageCount = 2,
                     WingDamageDice = 8, WingDamageCount = 1, TailDamageDice = 6, TailDamageCount = 2,
                     SorcererCasterLevel = 7,
-                    Feats = new List<string> { "Improved Initiative", "Power Attack", "Multiattack", "Alertness", "Flyby Attack", "Weapon Focus (bite)", "Cleave" }
+                    Feats = new List<string> { "Improved Initiative", "Power Attack", "Multiattack", "Alertness", "Flyby Attack", "Weapon Focus (bite)", "Cleave", "Blind-Fight" }
                 }}
             }
         };
@@ -1150,6 +1161,7 @@ public static class DragonData
         {
             Type = DragonType.Copper,
             TypeName = "Copper",
+            Subtype = "Earth",
             SizeClass = DragonSizeClass.Lesser,
             IsMetallic = true,
             BreathShape = BreathWeaponShape.Line,
@@ -1163,74 +1175,74 @@ public static class DragonData
             AgeStats = new Dictionary<DragonAgeCategory, DragonAgeStats>
             {
                 { DragonAgeCategory.Wyrmling, new DragonAgeStats {
-                    HitDice = 4, BaseHP = 22, NaturalArmor = 3,
-                    STR = 11, DEX = 10, CON = 13, INT = 10, WIS = 11, CHA = 10,
-                    ChallengeRating = 2, BAB = 4, BaseSpeed = 8,
-                    BreathDamageDice = 6, BreathDamageCount = 2, BreathRangeFeet = 30, BreathSaveDC = 13,
+                    HitDice = 5, BaseHP = 37, NaturalArmor = 4,
+                    STR = 11, DEX = 10, CON = 13, INT = 12, WIS = 13, CHA = 12,
+                    ChallengeRating = 3, BAB = 5, BaseSpeed = 8,
+                    BreathDamageDice = 4, BreathDamageCount = 2, BreathRangeFeet = 30, BreathSaveDC = 13,
                     SecondaryBreathSaveDC = 13, SecondaryBreathUsesPerDay = 1,
                     BiteDamageDice = 4, BiteDamageCount = 1, ClawDamageDice = 3, ClawDamageCount = 1,
                     WingDamageDice = 0, WingDamageCount = 0, TailDamageDice = 0, TailDamageCount = 0,
-                    Feats = new List<string> { "Improved Initiative" }
+                    Feats = new List<string> { "Improved Initiative", "Alertness" }
                 }},
                 { DragonAgeCategory.VeryYoung, new DragonAgeStats {
-                    HitDice = 7, BaseHP = 45, NaturalArmor = 6,
-                    STR = 15, DEX = 10, CON = 15, INT = 12, WIS = 13, CHA = 12,
-                    ChallengeRating = 4, BAB = 7, BaseSpeed = 8,
-                    BreathDamageDice = 6, BreathDamageCount = 4, BreathRangeFeet = 40, BreathSaveDC = 15,
+                    HitDice = 8, BaseHP = 60, NaturalArmor = 7,
+                    STR = 13, DEX = 10, CON = 13, INT = 12, WIS = 13, CHA = 12,
+                    ChallengeRating = 5, BAB = 8, BaseSpeed = 8,
+                    BreathDamageDice = 4, BreathDamageCount = 4, BreathRangeFeet = 40, BreathSaveDC = 15,
                     SecondaryBreathSaveDC = 15, SecondaryBreathUsesPerDay = 1,
                     BiteDamageDice = 6, BiteDamageCount = 1, ClawDamageDice = 4, ClawDamageCount = 1,
-                    WingDamageDice = 3, WingDamageCount = 1, TailDamageDice = 4, TailDamageCount = 1,
-                    Feats = new List<string> { "Improved Initiative", "Power Attack" }
+                    WingDamageDice = 0, WingDamageCount = 0, TailDamageDice = 0, TailDamageCount = 0,
+                    Feats = new List<string> { "Improved Initiative", "Power Attack", "Alertness" }
                 }},
                 { DragonAgeCategory.Young, new DragonAgeStats {
-                    HitDice = 10, BaseHP = 75, NaturalArmor = 9,
-                    STR = 15, DEX = 12, CON = 15, INT = 14, WIS = 15, CHA = 14,
-                    ChallengeRating = 7, BAB = 10, BaseSpeed = 8,
-                    BreathDamageDice = 6, BreathDamageCount = 6, BreathRangeFeet = 40, BreathSaveDC = 17,
+                    HitDice = 11, BaseHP = 93, NaturalArmor = 10,
+                    STR = 15, DEX = 10, CON = 15, INT = 14, WIS = 15, CHA = 14,
+                    ChallengeRating = 7, BAB = 11, BaseSpeed = 8,
+                    BreathDamageDice = 4, BreathDamageCount = 6, BreathRangeFeet = 60, BreathSaveDC = 17,
                     SecondaryBreathSaveDC = 17, SecondaryBreathUsesPerDay = 2,
-                    BiteDamageDice = 6, BiteDamageCount = 1, ClawDamageDice = 4, ClawDamageCount = 1,
-                    WingDamageDice = 3, WingDamageCount = 1, TailDamageDice = 4, TailDamageCount = 1,
+                    BiteDamageDice = 8, BiteDamageCount = 1, ClawDamageDice = 6, ClawDamageCount = 1,
+                    WingDamageDice = 4, WingDamageCount = 1, TailDamageDice = 0, TailDamageCount = 0,
                     SorcererCasterLevel = 1,
-                    Feats = new List<string> { "Improved Initiative", "Power Attack", "Multiattack" }
+                    Feats = new List<string> { "Combat Expertise", "Hover", "Multiattack", "Wingover" }
                 }},
                 { DragonAgeCategory.Juvenile, new DragonAgeStats {
-                    HitDice = 13, BaseHP = 97, NaturalArmor = 12,
-                    STR = 19, DEX = 10, CON = 17, INT = 14, WIS = 15, CHA = 14,
-                    ChallengeRating = 9, BAB = 13, BaseSpeed = 8,
-                    BreathDamageDice = 6, BreathDamageCount = 8, BreathRangeFeet = 60, BreathSaveDC = 19,
+                    HitDice = 14, BaseHP = 119, NaturalArmor = 13,
+                    STR = 17, DEX = 10, CON = 15, INT = 14, WIS = 15, CHA = 14,
+                    ChallengeRating = 9, BAB = 14, BaseSpeed = 8,
+                    BreathDamageDice = 4, BreathDamageCount = 8, BreathRangeFeet = 60, BreathSaveDC = 19,
                     SecondaryBreathSaveDC = 19, SecondaryBreathUsesPerDay = 2,
                     BiteDamageDice = 8, BiteDamageCount = 1, ClawDamageDice = 6, ClawDamageCount = 1,
-                    WingDamageDice = 4, WingDamageCount = 1, TailDamageDice = 6, TailDamageCount = 1,
+                    WingDamageDice = 4, WingDamageCount = 1, TailDamageDice = 0, TailDamageCount = 0,
                     SorcererCasterLevel = 3,
-                    Feats = new List<string> { "Improved Initiative", "Power Attack", "Multiattack", "Alertness" }
+                    Feats = new List<string> { "Improved Initiative", "Power Attack", "Multiattack", "Alertness", "Weapon Focus (bite)" }
                 }},
                 { DragonAgeCategory.YoungAdult, new DragonAgeStats {
-                    HitDice = 16, BaseHP = 128, NaturalArmor = 15,
-                    STR = 21, DEX = 10, CON = 17, INT = 16, WIS = 17, CHA = 16,
-                    ChallengeRating = 11, BAB = 16, BaseSpeed = 8,
-                    BreathDamageDice = 6, BreathDamageCount = 10, BreathRangeFeet = 60, BreathSaveDC = 21,
+                    HitDice = 17, BaseHP = 161, NaturalArmor = 16,
+                    STR = 19, DEX = 10, CON = 17, INT = 16, WIS = 17, CHA = 16,
+                    ChallengeRating = 11, BAB = 17, BaseSpeed = 8,
+                    BreathDamageDice = 4, BreathDamageCount = 10, BreathRangeFeet = 80, BreathSaveDC = 21,
                     SecondaryBreathSaveDC = 21, SecondaryBreathUsesPerDay = 3,
                     DamageReduction = 5, DRBypass = DamageBypassTag.Magic,
                     SpellResistance = 19,
                     FrightfulPresenceDC = 21, FrightfulPresenceRangeFeet = 150,
-                    BiteDamageDice = 8, BiteDamageCount = 1, ClawDamageDice = 6, ClawDamageCount = 1,
-                    WingDamageDice = 4, WingDamageCount = 1, TailDamageDice = 6, TailDamageCount = 1,
+                    BiteDamageDice = 6, BiteDamageCount = 2, ClawDamageDice = 8, ClawDamageCount = 1,
+                    WingDamageDice = 6, WingDamageCount = 1, TailDamageDice = 8, TailDamageCount = 1,
                     SorcererCasterLevel = 5,
-                    Feats = new List<string> { "Improved Initiative", "Power Attack", "Multiattack", "Alertness", "Flyby Attack" }
+                    Feats = new List<string> { "Improved Initiative", "Power Attack", "Multiattack", "Alertness", "Flyby Attack", "Weapon Focus (bite)" }
                 }},
                 { DragonAgeCategory.Adult, new DragonAgeStats {
-                    HitDice = 19, BaseHP = 161, NaturalArmor = 18,
+                    HitDice = 20, BaseHP = 210, NaturalArmor = 19,
                     STR = 23, DEX = 10, CON = 19, INT = 16, WIS = 17, CHA = 16,
-                    ChallengeRating = 13, BAB = 19, BaseSpeed = 8,
-                    BreathDamageDice = 6, BreathDamageCount = 12, BreathRangeFeet = 80, BreathSaveDC = 23,
-                    SecondaryBreathSaveDC = 23, SecondaryBreathUsesPerDay = 3,
+                    ChallengeRating = 14, BAB = 20, BaseSpeed = 8,
+                    BreathDamageDice = 4, BreathDamageCount = 12, BreathRangeFeet = 80, BreathSaveDC = 24,
+                    SecondaryBreathSaveDC = 24, SecondaryBreathUsesPerDay = 3,
                     DamageReduction = 5, DRBypass = DamageBypassTag.Magic,
                     SpellResistance = 21,
                     FrightfulPresenceDC = 23, FrightfulPresenceRangeFeet = 180,
                     BiteDamageDice = 6, BiteDamageCount = 2, ClawDamageDice = 8, ClawDamageCount = 1,
                     WingDamageDice = 6, WingDamageCount = 1, TailDamageDice = 8, TailDamageCount = 1,
                     SorcererCasterLevel = 7,
-                    Feats = new List<string> { "Improved Initiative", "Power Attack", "Multiattack", "Alertness", "Flyby Attack", "Weapon Focus (bite)" }
+                    Feats = new List<string> { "Improved Initiative", "Power Attack", "Multiattack", "Alertness", "Flyby Attack", "Weapon Focus (bite)", "Cleave" }
                 }}
             }
         };
@@ -1243,6 +1255,7 @@ public static class DragonData
         {
             Type = DragonType.Brass,
             TypeName = "Brass",
+            Subtype = "Fire",
             SizeClass = DragonSizeClass.Lesser,
             IsMetallic = true,
             BreathShape = BreathWeaponShape.Line,
@@ -1256,74 +1269,74 @@ public static class DragonData
             AgeStats = new Dictionary<DragonAgeCategory, DragonAgeStats>
             {
                 { DragonAgeCategory.Wyrmling, new DragonAgeStats {
-                    HitDice = 4, BaseHP = 22, NaturalArmor = 3,
+                    HitDice = 4, BaseHP = 30, NaturalArmor = 3,
                     STR = 11, DEX = 10, CON = 13, INT = 10, WIS = 11, CHA = 10,
-                    ChallengeRating = 2, BAB = 4, BaseSpeed = 8,
+                    ChallengeRating = 3, BAB = 4, BaseSpeed = 8,
                     BreathDamageDice = 6, BreathDamageCount = 1, BreathRangeFeet = 30, BreathSaveDC = 13,
                     SecondaryBreathSaveDC = 13, SecondaryBreathUsesPerDay = 1,
                     BiteDamageDice = 4, BiteDamageCount = 1, ClawDamageDice = 3, ClawDamageCount = 1,
                     WingDamageDice = 0, WingDamageCount = 0, TailDamageDice = 0, TailDamageCount = 0,
-                    Feats = new List<string> { "Improved Initiative" }
+                    Feats = new List<string> { "Improved Initiative", "Flyby Attack" }
                 }},
                 { DragonAgeCategory.VeryYoung, new DragonAgeStats {
-                    HitDice = 7, BaseHP = 45, NaturalArmor = 6,
-                    STR = 15, DEX = 10, CON = 15, INT = 10, WIS = 11, CHA = 10,
-                    ChallengeRating = 3, BAB = 7, BaseSpeed = 8,
-                    BreathDamageDice = 6, BreathDamageCount = 2, BreathRangeFeet = 40, BreathSaveDC = 15,
-                    SecondaryBreathSaveDC = 15, SecondaryBreathUsesPerDay = 1,
+                    HitDice = 7, BaseHP = 52, NaturalArmor = 6,
+                    STR = 13, DEX = 10, CON = 13, INT = 10, WIS = 11, CHA = 10,
+                    ChallengeRating = 4, BAB = 7, BaseSpeed = 8,
+                    BreathDamageDice = 6, BreathDamageCount = 2, BreathRangeFeet = 40, BreathSaveDC = 14,
+                    SecondaryBreathSaveDC = 14, SecondaryBreathUsesPerDay = 1,
                     BiteDamageDice = 6, BiteDamageCount = 1, ClawDamageDice = 4, ClawDamageCount = 1,
-                    WingDamageDice = 3, WingDamageCount = 1, TailDamageDice = 4, TailDamageCount = 1,
-                    Feats = new List<string> { "Improved Initiative", "Power Attack" }
+                    WingDamageDice = 0, WingDamageCount = 0, TailDamageDice = 0, TailDamageCount = 0,
+                    Feats = new List<string> { "Improved Initiative", "Power Attack", "Flyby Attack" }
                 }},
                 { DragonAgeCategory.Young, new DragonAgeStats {
-                    HitDice = 9, BaseHP = 58, NaturalArmor = 8,
-                    STR = 17, DEX = 10, CON = 15, INT = 12, WIS = 13, CHA = 12,
-                    ChallengeRating = 5, BAB = 9, BaseSpeed = 8,
-                    BreathDamageDice = 6, BreathDamageCount = 4, BreathRangeFeet = 40, BreathSaveDC = 16,
-                    SecondaryBreathSaveDC = 16, SecondaryBreathUsesPerDay = 2,
-                    BiteDamageDice = 6, BiteDamageCount = 1, ClawDamageDice = 4, ClawDamageCount = 1,
-                    WingDamageDice = 4, WingDamageCount = 1, TailDamageDice = 4, TailDamageCount = 1,
-                    SorcererCasterLevel = 1,
-                    Feats = new List<string> { "Improved Initiative", "Power Attack", "Multiattack" }
-                }},
-                { DragonAgeCategory.Juvenile, new DragonAgeStats {
-                    HitDice = 12, BaseHP = 84, NaturalArmor = 11,
-                    STR = 21, DEX = 10, CON = 17, INT = 14, WIS = 15, CHA = 14,
-                    ChallengeRating = 7, BAB = 12, BaseSpeed = 8,
-                    BreathDamageDice = 6, BreathDamageCount = 6, BreathRangeFeet = 60, BreathSaveDC = 19,
-                    SecondaryBreathSaveDC = 19, SecondaryBreathUsesPerDay = 2,
+                    HitDice = 10, BaseHP = 85, NaturalArmor = 9,
+                    STR = 15, DEX = 10, CON = 15, INT = 12, WIS = 13, CHA = 12,
+                    ChallengeRating = 6, BAB = 10, BaseSpeed = 8,
+                    BreathDamageDice = 6, BreathDamageCount = 3, BreathRangeFeet = 60, BreathSaveDC = 17,
+                    SecondaryBreathSaveDC = 17, SecondaryBreathUsesPerDay = 2,
                     BiteDamageDice = 8, BiteDamageCount = 1, ClawDamageDice = 6, ClawDamageCount = 1,
-                    WingDamageDice = 4, WingDamageCount = 1, TailDamageDice = 6, TailDamageCount = 1,
-                    SorcererCasterLevel = 3,
+                    WingDamageDice = 4, WingDamageCount = 1, TailDamageDice = 0, TailDamageCount = 0,
+                    SorcererCasterLevel = 1,
                     Feats = new List<string> { "Improved Initiative", "Power Attack", "Multiattack", "Alertness" }
                 }},
-                { DragonAgeCategory.YoungAdult, new DragonAgeStats {
-                    HitDice = 15, BaseHP = 112, NaturalArmor = 14,
-                    STR = 23, DEX = 10, CON = 17, INT = 14, WIS = 15, CHA = 14,
-                    ChallengeRating = 9, BAB = 15, BaseSpeed = 8,
-                    BreathDamageDice = 6, BreathDamageCount = 8, BreathRangeFeet = 60, BreathSaveDC = 20,
-                    SecondaryBreathSaveDC = 20, SecondaryBreathUsesPerDay = 3,
-                    DamageReduction = 5, DRBypass = DamageBypassTag.Magic,
-                    SpellResistance = 17,
-                    FrightfulPresenceDC = 19, FrightfulPresenceRangeFeet = 150,
+                { DragonAgeCategory.Juvenile, new DragonAgeStats {
+                    HitDice = 13, BaseHP = 110, NaturalArmor = 12,
+                    STR = 17, DEX = 10, CON = 15, INT = 12, WIS = 13, CHA = 12,
+                    ChallengeRating = 8, BAB = 13, BaseSpeed = 8,
+                    BreathDamageDice = 6, BreathDamageCount = 4, BreathRangeFeet = 60, BreathSaveDC = 18,
+                    SecondaryBreathSaveDC = 18, SecondaryBreathUsesPerDay = 2,
                     BiteDamageDice = 8, BiteDamageCount = 1, ClawDamageDice = 6, ClawDamageCount = 1,
-                    WingDamageDice = 4, WingDamageCount = 1, TailDamageDice = 6, TailDamageCount = 1,
-                    SorcererCasterLevel = 5,
+                    WingDamageDice = 4, WingDamageCount = 1, TailDamageDice = 0, TailDamageCount = 0,
+                    SorcererCasterLevel = 3,
                     Feats = new List<string> { "Improved Initiative", "Power Attack", "Multiattack", "Alertness", "Flyby Attack" }
                 }},
+                { DragonAgeCategory.YoungAdult, new DragonAgeStats {
+                    HitDice = 16, BaseHP = 152, NaturalArmor = 15,
+                    STR = 19, DEX = 10, CON = 17, INT = 14, WIS = 15, CHA = 14,
+                    ChallengeRating = 10, BAB = 16, BaseSpeed = 8,
+                    BreathDamageDice = 6, BreathDamageCount = 5, BreathRangeFeet = 80, BreathSaveDC = 21,
+                    SecondaryBreathSaveDC = 21, SecondaryBreathUsesPerDay = 3,
+                    DamageReduction = 5, DRBypass = DamageBypassTag.Magic,
+                    SpellResistance = 18,
+                    FrightfulPresenceDC = 20, FrightfulPresenceRangeFeet = 150,
+                    BiteDamageDice = 6, BiteDamageCount = 2, ClawDamageDice = 8, ClawDamageCount = 1,
+                    WingDamageDice = 6, WingDamageCount = 1, TailDamageDice = 8, TailDamageCount = 1,
+                    SorcererCasterLevel = 5,
+                    Feats = new List<string> { "Improved Initiative", "Power Attack", "Multiattack", "Alertness", "Flyby Attack", "Cleave" }
+                }},
                 { DragonAgeCategory.Adult, new DragonAgeStats {
-                    HitDice = 18, BaseHP = 144, NaturalArmor = 17,
-                    STR = 25, DEX = 10, CON = 19, INT = 14, WIS = 15, CHA = 14,
-                    ChallengeRating = 11, BAB = 18, BaseSpeed = 8,
-                    BreathDamageDice = 6, BreathDamageCount = 10, BreathRangeFeet = 80, BreathSaveDC = 23,
+                    HitDice = 19, BaseHP = 199, NaturalArmor = 18,
+                    STR = 23, DEX = 10, CON = 19, INT = 14, WIS = 15, CHA = 14,
+                    ChallengeRating = 12, BAB = 19, BaseSpeed = 8,
+                    BreathDamageDice = 6, BreathDamageCount = 6, BreathRangeFeet = 80, BreathSaveDC = 23,
                     SecondaryBreathSaveDC = 23, SecondaryBreathUsesPerDay = 3,
                     DamageReduction = 5, DRBypass = DamageBypassTag.Magic,
-                    SpellResistance = 19,
+                    SpellResistance = 20,
                     FrightfulPresenceDC = 21, FrightfulPresenceRangeFeet = 180,
                     BiteDamageDice = 6, BiteDamageCount = 2, ClawDamageDice = 8, ClawDamageCount = 1,
                     WingDamageDice = 6, WingDamageCount = 1, TailDamageDice = 8, TailDamageCount = 1,
                     SorcererCasterLevel = 7,
-                    Feats = new List<string> { "Improved Initiative", "Power Attack", "Multiattack", "Alertness", "Flyby Attack", "Cleave" }
+                    Feats = new List<string> { "Improved Initiative", "Power Attack", "Multiattack", "Alertness", "Flyby Attack", "Cleave", "Weapon Focus (bite)" }
                 }}
             }
         };

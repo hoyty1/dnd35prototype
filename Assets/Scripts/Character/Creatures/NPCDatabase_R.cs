@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using DND35e.Identifiers;
 using UnityEngine;
 
 /// <summary>
@@ -139,7 +140,7 @@ public static partial class NPCDatabase
             },
             CreatureTags = new List<string> { "Outsider", "Chaotic", "Extraplanar", "Darkvision60", "MM35" },
             Feats = new List<string> { "Multiattack" },
-            SpecialAbilities = new List<string> { "Pounce (Ex): full attack on charge", "Stunning Croak (Su): 20 ft., Fort DC 16 or stunned 1 round, 1/hour", "Implant (Ex): claw hit may implant egg (no save)", "Summon Slaad: 40% chance 1 red slaad", "Fast Healing 5", "Resist acid 5, cold 5, electricity 5, fire 5", "Darkvision 60 ft.", "Telepathy 100 ft." },
+            SpecialAbilities = new List<string> { "Pounce (Ex): full attack on charge", "Stunning Croak (Su): 20 ft., Fort DC 16 or stunned 1 round, 1/hour", "Implant (Ex): claw hit may implant egg (no save)", "Summon Slaad: 40% chance 1 red slaad", "Fast Healing 5", "Resist acid 5, cold 5, electricity 5, fire 5", "Darkvision 60 ft." },
             AIProfileArchetype = NPCAIProfileArchetype.Berserk,
             SpriteColor = new Color(0.7f, 0.25f, 0.2f, 1f),
             PanelColor = new Color(0.28f, 0.06f, 0.04f, 0.85f),
@@ -187,10 +188,9 @@ public static partial class NPCDatabase
 
     /// <summary>
     /// Rakshasa (CR 10) — Medium outsider (native).
-    /// MM 3.5e p.211. 7d8+21 HP (52), bite 1d6+1, 2 claws 1d4+1.
+    /// MM 3.5e p.211. 7d8+21 HP (52), 2 claws 1d4+1, bite 1d6.
     /// Change Shape, Detect Thoughts, SR 27, DR 15/good and piercing.
-    /// Sorcerer spells as 7th-level caster (included in SpecialAbilities).
-    /// NOTE: Spellcasting would require KnownSpellIds integration — documented here for future.
+    /// Casts as a 7th-level sorcerer (InnateSpellcastingClass, KnownSpellIds; MM p.212).
     /// </summary>
     private static void RegisterRakshasa()
     {
@@ -235,8 +235,19 @@ public static partial class NPCDatabase
                 "Change Shape (Su): assume humanoid form at will",
                 "Detect Thoughts (Su): continuous, DC 15 Will negates",
                 "DR 15/good and piercing", "SR 27",
-                "Spells as 7th-level Sorcerer (key spells: charm person, suggestion, minor image, invisibility, shield, mage armor, lightning bolt)",
+                "Spells as 7th-level Sorcerer (key spells: charm person, suggestion, silent image, invisibility, shield, mage armor, magic missile, Melf's acid arrow, haste)",
                 "Darkvision 60 ft."
+            },
+            // MM p.212: casts as a 7th-level sorcerer (Charisma-based) with the typical list known (7/5/3/2, PHB Table 3-17).
+            // A caster level only, through the innate path (GameManager.InitializeNPCFromDefinition).
+            InnateSpellcastingClass = "Sorcerer",
+            InnateCasterLevel = 7,
+            KnownSpellIds = new List<string>
+            {
+                SpellNames.DETECT_MAGIC, SpellNames.LIGHT, SpellNames.MAGE_HAND, SpellNames.MESSAGE, SpellNames.READ_MAGIC, SpellNames.RESISTANCE, SpellNames.TOUCH_OF_FATIGUE,
+                SpellNames.CHARM_PERSON, SpellNames.MAGE_ARMOR, SpellNames.MAGIC_MISSILE, SpellNames.SHIELD, SpellNames.SILENT_IMAGE,
+                SpellNames.BEARS_ENDURANCE, SpellNames.INVISIBILITY, SpellNames.MELFS_ACID_ARROW,
+                SpellNames.HASTE, SpellNames.SUGGESTION
             },
             AIBehavior = NPCAIBehavior.Ranged,
             AIProfileArchetype = NPCAIProfileArchetype.Spellcaster,

@@ -776,6 +776,7 @@ public static class CriticalDamageRulesTests
             ("shrieker", BeheadingResult.NoHead), ("violet_fungus", BeheadingResult.NoHead), ("phantom_fungus", BeheadingResult.NoHead),
             ("thoqqua", BeheadingResult.NoHead), ("flesh_golem", BeheadingResult.Unaffected),
             ("gibbering_mouther", BeheadingResult.NoHead), ("cloaker", BeheadingResult.NoHead), ("ethereal_filcher", BeheadingResult.NoHead),
+            ("ethereal_marauder", BeheadingResult.NoHead),
             ("hydra_5head", BeheadingResult.Unaffected), ("hydra_7head", BeheadingResult.Unaffected),
             ("hydra_9head", BeheadingResult.Unaffected), ("chimera", BeheadingResult.Dies), ("ettin", BeheadingResult.Dies),
         };

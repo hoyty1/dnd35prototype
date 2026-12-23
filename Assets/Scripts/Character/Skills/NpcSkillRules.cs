@@ -10,7 +10,8 @@ using UnityEngine;
 public static class SkillBonusConditions
 {
     /// <summary>Tall grass or heavy undergrowth (lion, celestial lion, hyena, dire lion, dire tiger, leopard, tiger; MM
-    /// p.31, p.63, p.65, p.274-275, p.281).</summary>
+    /// p.31, p.63, p.65, p.274-275, p.281), scrubland or brush (chimera, MM p.34) and forested or overgrown areas (monitor
+    /// lizard, MM p.275).</summary>
     public const string TallGrassOrUndergrowth = "TallGrassOrUndergrowth";
     /// <summary>A natural setting (basilisk, MM p.24).</summary>
     public const string NaturalSetting = "NaturalSetting";
@@ -26,11 +27,11 @@ public static class SkillBonusConditions
     public const string InLair = "InLair";
     /// <summary>A web-spinning monstrous spider using its webs (MM p.289: +8 Hide and Move Silently).</summary>
     public const string UsingOwnWebs = "UsingOwnWebs";
-    /// <summary>While its chameleon power is in use (yuan-ti halfblood, MM p.264).</summary>
+    /// <summary>While its chameleon power is in use (yuan-ti halfblood, MM p.264; yuan-ti abomination, MM p.265).</summary>
     public const string ChameleonPower = "ChameleonPower";
     /// <summary>Concealed against a background of stone (gargoyle, MM p.113).</summary>
     public const string StoneBackground = "StoneBackground";
-    /// <summary>Surrounded by foliage (giant praying mantis, MM p.285).</summary>
+    /// <summary>Surrounded by foliage (giant praying mantis, MM p.285) or in a forest (treant, MM p.245).</summary>
     public const string Foliage = "Foliage";
     /// <summary>In the water (crocodile and giant crocodile, MM p.271; skum underwater, MM p.228).</summary>
     public const string InWater = "InWater";

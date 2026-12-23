@@ -700,6 +700,8 @@ public static class DungeonEncounterTableManager
         _creatureNameMap["owlbear skeleton"] = "skeleton_owlbear";
         _creatureNameMap["troglodyte zombie"] = "zombie_troglodyte";
         _creatureNameMap["skeleton archer"] = "skeleton_archer";
+        _creatureNameMap["advanced megaraptor skeletons"] = "skeleton_advanced_megaraptor"; // 8th-level table, DMG p.80; MM p.227
+        _creatureNameMap["advanced megaraptor skeleton"] = "skeleton_advanced_megaraptor";
 
         // New creatures added in Phase 1
         _creatureNameMap["thoqque"] = "thoqqua";

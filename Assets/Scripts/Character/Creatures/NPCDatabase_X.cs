@@ -45,7 +45,7 @@ public static partial class NPCDatabase
                 new NaturalAttackDefinition { Name = "Claw", DamageDice = 4, DamageCount = 1, Count = 3, BonusDamageSource = DamageBonusSource.StrengthHalf, Range = 1, IsPrimary = false }
             },
             CreatureTags = new List<string> { "Outsider", "Earth", "Extraplanar", "Tremorsense60", "Darkvision60", "MM35" },
-            Feats = new List<string> { "Cleave", "Improved Initiative", "Multiattack", "Power Attack", "Toughness" },
+            Feats = new List<string> { "Cleave", "Multiattack", "Power Attack", "Toughness" }, // MM p.261
             SpecialAbilities = new List<string> { "Earth Glide (Ex): as minor xorn", "All-Around Vision (Ex): cannot be flanked", "Tremorsense 60 ft.", "DR 5/bludgeoning", "Immune to electricity", "Resist cold 10, fire 10", "Darkvision 60 ft." },
             AIProfileArchetype = NPCAIProfileArchetype.Brute,
             SpriteColor = new Color(0.5f, 0.45f, 0.32f, 1f),
@@ -136,7 +136,7 @@ public static partial class NPCDatabase
                 new EquipmentSlotPair("short_sword", EquipSlot.MainHand),
                 new EquipmentSlotPair("short_sword", EquipSlot.OffHand)
             },
-            BackpackItemIds = new List<string> { "short_sword", "short_sword" },
+            BackpackItemIds = new List<string> { "longbow", "longbow" }, // MM p.259: two short swords or two longbows
             AIProfileArchetype = NPCAIProfileArchetype.Grappler,
             SpriteColor = new Color(0.5f, 0.4f, 0.35f, 1f),
             PanelColor = new Color(0.18f, 0.12f, 0.1f, 0.85f),
@@ -147,7 +147,7 @@ public static partial class NPCDatabase
 
     /// <summary>
     /// Elder Xorn (CR 8) — Large outsider (earth, extraplanar).
-    /// MM 3.5e p.260. 15d8+63 HP (130), bite 4d6+3, 3 claws 1d6+3.
+    /// MM 3.5e p.260. 15d8+63 HP (130), bite 4d8+7, 3 claws 1d6+3.
     /// Earth Glide, All-Around Vision, DR 5/bludgeoning, tremorsense 60 ft.
     /// Immune to fire/cold, resist electricity 10.
     /// </summary>
@@ -165,9 +165,9 @@ public static partial class NPCDatabase
             CharacterAlignment = Alignment.TrueNeutral, // usually neutral (MM p.261)
             HitDice = 15,
             SizeCategory = SizeCategory.Large,
-            IsTallCreature = false,
-            STR = 17, DEX = 10, CON = 17, WIS = 14, INT = 10, CHA = 10,
-            NaturalArmorBonus = 9,
+            IsTallCreature = true, // MM p.261: space 10 ft., reach 10 ft.
+            STR = 25, DEX = 10, CON = 19, WIS = 11, INT = 10, CHA = 10,
+            NaturalArmorBonus = 16,
             BaseSpeed = 4, // 20 ft.
             BaseHitDieHP = 130,
             BAB = 15,
@@ -182,7 +182,7 @@ public static partial class NPCDatabase
             {
                 new NaturalAttackDefinition
                 {
-                    Name = "Bite", DamageDice = 6, DamageCount = 4, Count = 1,
+                    Name = "Bite", DamageDice = 8, DamageCount = 4, Count = 1,
                     BonusDamageSource = DamageBonusSource.Strength, Range = 2, IsPrimary = true
                 },
                 new NaturalAttackDefinition
@@ -192,7 +192,7 @@ public static partial class NPCDatabase
                 }
             },
             CreatureTags = new List<string> { "Outsider", "Earth", "Extraplanar", "Darkvision60", "MM35" },
-            Feats = new List<string> { "Cleave", "Great Cleave", "Improved Initiative", "Multiattack", "Power Attack", "Toughness" },
+            Feats = new List<string> { "Awesome Blow", "Cleave", "Great Cleave", "Improved Bull Rush", "Multiattack", "Power Attack", "Toughness" },
             SpecialAbilities = new List<string> { "Earth Glide (Su): pass through stone/earth as through water", "All-Around Vision: +4 Search, cannot be flanked", "Tremorsense 60 ft.", "DR 5/bludgeoning", "Immune to fire/cold", "Resist electricity 10", "Darkvision 60 ft." },
             AIProfileArchetype = NPCAIProfileArchetype.Brute,
             SpriteColor = new Color(0.55f, 0.5f, 0.4f, 1f),

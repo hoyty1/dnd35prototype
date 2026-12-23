@@ -18,11 +18,12 @@ public static partial class NPCDatabase
         Register(SkeletonFactory.OwlbearSkeleton());
         Register(SkeletonFactory.MinotaurSkeleton());
         Register(SkeletonFactory.MegaraptorSkeleton());
+        Register(SkeletonFactory.AdvancedMegaraptorSkeleton());
         Register(SkeletonFactory.HorseSkeleton());
         Register(SkeletonFactory.TrollSkeleton());
         Register(SkeletonFactory.HumanArcherSkeleton());
 
-        Debug.Log("[NPCDatabase] Registered 8 skeleton template variants.");
+        Debug.Log("[NPCDatabase] Registered 9 skeleton template variants.");
     }
 
     /// <summary>
@@ -53,7 +54,7 @@ public static partial class NPCDatabase
             new EncounterPreset(
                 "skeleton_megaraptor_boss",
                 "💀 Megaraptor Skeleton Boss",
-                "A Huge megaraptor skeleton (CR 4) with skeletal wolf escorts. Dangerous crypt guardian (EL 5).",
+                "A Large megaraptor skeleton (CR 4) with skeletal wolf escorts. Dangerous crypt guardian (EL 5).",
                 new List<string> { "skeleton_megaraptor", "skeleton_wolf", "skeleton_wolf" }),
 
             new EncounterPreset(
