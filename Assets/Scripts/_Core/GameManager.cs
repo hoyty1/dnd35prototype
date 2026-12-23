@@ -3759,8 +3759,9 @@ public partial class GameManager : MonoBehaviour
     public bool IsSurpriseRound => _turnService != null && _turnService.IsSurpriseRound;
 
     /// <summary>
-    /// <paramref name="creature"/> was unaware at the battle start and the surprise round is running: it has no turn in it
-    /// and stays flat-footed until its first regular turn (TurnService.IsSurprised; PHB p.138, R7).
+    /// <paramref name="creature"/> was unaware at the battle start and the surprise round is running: it has no turn in it,
+    /// rolls initiative when it ends and stays flat-footed until its turn in round 1 (TurnService.IsSurprised; PHB p.133,
+    /// p.137, R7).
     /// </summary>
     public bool IsSurprised(CharacterController creature) => _turnService != null && _turnService.IsSurprised(creature);
 
@@ -3782,14 +3783,14 @@ public partial class GameManager : MonoBehaviour
         var acting = new List<string>();
         var surprised = new List<string>();
         foreach (TurnService.InitiativeEntry e in _turnService.InitiativeOrder)
-        {
-            if (e?.Character?.Stats == null)
-                continue;
-            (_turnService.IsSurprised(e.Character) ? surprised : acting).Add(e.Character.Stats.CharacterName);
-        }
+            if (e?.Character?.Stats != null)
+                acting.Add(e.Character.Stats.CharacterName);
+        foreach (CharacterController c in _turnService.Surprised)
+            if (c != null && c.Stats != null)
+                surprised.Add(c.Stats.CharacterName);
         CombatUI?.ShowCombatLog(CombatLogHelper.Special("⚡",
             $"Surprise round: {string.Join(", ", acting)} {(acting.Count == 1 ? "acts" : "act")}, each with one move or standard action (PHB p.137-138); "
-            + $"{string.Join(", ", surprised)} {(surprised.Count == 1 ? "is" : "are")} surprised and flat-footed until {(surprised.Count == 1 ? "its" : "their")} first regular turn."));
+            + $"{string.Join(", ", surprised)} {(surprised.Count == 1 ? "is" : "are")} surprised, flat-footed until {(surprised.Count == 1 ? "its turn" : "their turns")} in round 1, and {(surprised.Count == 1 ? "rolls" : "roll")} initiative after this round."));
     }
 
     /// <summary>
@@ -3866,8 +3867,8 @@ public partial class GameManager : MonoBehaviour
 
         // Start-of-turn condition processing, once per turn for PCs and NPCs alike and before the turn-skip check, so a
         // creature that cannot act still loses its start-of-turn conditions such as ChargePenalty (CMB-006, CMB-075).
-        // A surprise-round turn keeps the combat-start flat-footed state (PHB p.137, first regular turn; step 22c, R7).
-        _conditionService?.OnTurnStart(character, IsSurpriseRound);
+        // The combat-start flat-footed state ends here too, at a surprise-round turn as at any other (PHB p.133).
+        _conditionService?.OnTurnStart(character);
         // A creature that did not run since its last turn started has stopped running (combat basics step 13, PHB p.144).
         RunRules.OnTurnStart(character);
 

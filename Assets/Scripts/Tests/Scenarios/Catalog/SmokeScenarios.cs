@@ -54,7 +54,14 @@ namespace Tests.Scenarios
                 })
                 .Expect("Initiative lists every actor and each takes one idle turn in round 1",
                     Expect.All(
-                        Expect.Count("init", e => e.Int("count") == 6, 1, 1),
+                        // After a surprise round the unaware have only just rolled (PHB p.133): the whole order is init_regular.
+                        v =>
+                        {
+                            TraceEvent order = v.Of("init_regular").LastOrDefault() ?? v.Of("init").LastOrDefault();
+                            return order != null && order.Int("count") == 6
+                                ? ExpectResult.Pass(order.Ev + " lists 6", order.Seq)
+                                : ExpectResult.Fail(order == null ? "no order" : order.Ev + " lists " + order.Int("count"));
+                        },
                         Expect.Count("turn_start", e => e.Round == 1 && e.Str("controller") == "idle", 6, 6),
                         Expect.None("attack", null),
                         Expect.None("move", e => e.Str("type") == "move" || e.Str("type") == "path-move")));

@@ -570,6 +570,9 @@ namespace Tests.Scenarios
                 return;
             if (!_initEmitted)
                 EmitInit();
+            // The unaware roll initiative when the surprise round ends (PHB p.133): the order every regular round uses.
+            else if (e.RoundNumber == 1 && _gm != null && _gm.TurnOrder != null && _gm.TurnOrder.StartedWithSurpriseRound)
+                EmitOrder("init_regular");
             Emit("round").Set("n", e.RoundNumber);
             // The surprise round (round 0, combat basics step 22c): who acts in it and who is surprised, by key and team
             // (the soak's surprise columns count them). Emitted only then, so no other job's trace changes.
@@ -586,14 +589,11 @@ namespace Tests.Scenarios
             if (ts != null && ts.InitiativeOrder != null)
             {
                 foreach (TurnService.InitiativeEntry entry in ts.InitiativeOrder)
-                {
-                    if (entry?.Character == null)
-                        continue;
-                    if (ts.IsSurprised(entry.Character))
-                        surprised.Add(KeyOf(entry.Character));
-                    else
+                    if (entry?.Character != null)
                         aware.Add(new JsonObj().Set("actor", KeyOf(entry.Character)).Set("team", entry.Character.Team.ToString()));
-                }
+                foreach (CharacterController c in ts.Surprised)
+                    if (c != null)
+                        surprised.Add(KeyOf(c));
             }
             Emit("surprise").Set("aware", aware).Set("surprised", surprised);
         }
@@ -601,6 +601,12 @@ namespace Tests.Scenarios
         private void EmitInit()
         {
             _initEmitted = true;
+            EmitOrder("init");
+        }
+
+        /// <summary>The initiative order as it stands, with each roll; in the surprise round only the aware have rolled.</summary>
+        private void EmitOrder(string ev)
+        {
             var order = new List<JsonObj>();
             TurnService ts = _gm != null ? _gm.GetComponent<TurnService>() : null;
             if (ts != null && ts.InitiativeOrder != null)
@@ -612,8 +618,8 @@ namespace Tests.Scenarios
                     order.Add(o);
                 }
             }
-            Emit("init").Set("order", order).Set("count", order.Count);
-            _job.InitiativeCount = order.Count;
+            Emit(ev).Set("order", order).Set("count", order.Count);
+            _job.InitiativeCount = order.Count + (ts != null ? ts.Surprised.Count : 0);
         }
 
         private void OnTurnStarted(TurnStartedEvent e)

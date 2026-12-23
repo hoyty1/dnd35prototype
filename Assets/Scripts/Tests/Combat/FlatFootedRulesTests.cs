@@ -6,8 +6,8 @@ using Tests.Utilities;
 namespace Tests.Combat
 {
 /// <summary>
-/// CMB-028: flat-footed at the start of a battle. PHB p.137 (Initiative, Flat-Footed): before its first regular turn in
-/// the initiative order a creature is flat-footed: it cannot use its Dexterity bonus to AC (a penalty stays) and cannot
+/// CMB-028: flat-footed at the start of a battle. PHB p.137 (Initiative, Flat-Footed): before its first turn in
+/// the initiative order (a surprise-round turn included, PHB p.133) a creature is flat-footed: it cannot use its Dexterity bonus to AC (a penalty stays) and cannot
 /// make attacks of opportunity. Uncanny dodge (barbarian 2nd level, PHB p.26; rogue 4th level, PHB p.50) keeps the
 /// Dexterity bonus; Combat Reflexes (PHB p.92) allows attacks of opportunity while flat-footed. Losing the Dexterity
 /// bonus also loses dodge bonuses (PHB p.93, Dodge), here the Dodge feat and Haste's +1.
@@ -254,7 +254,7 @@ public static class FlatFootedRulesTests
             turns.OnInitiativeCountReached += service.OnInitiativeCountReached;
             turns.OnTurnStarted += ch =>
             {
-                service.OnTurnStart(ch, turns.IsSurpriseRound); // as GameManager.OnTurnStarted
+                service.OnTurnStart(ch); // as GameManager.OnTurnStarted
                 log.Add(turns.CurrentRound + ":" + ch.Stats.CharacterName + ":" + (IsFlatFooted(ch) ? "ff" : "-")
                     + (IsFlatFooted(a) ? "A" : "") + (IsFlatFooted(b) ? "B" : "") + (IsFlatFooted(c) ? "C" : ""));
             };
@@ -280,10 +280,9 @@ public static class FlatFootedRulesTests
     }
 
     /// <summary>
-    /// The surprise round (combat basics step 22c, CMB-028; PHB p.137-138, R7): a surprise-round turn is not a regular
-    /// turn, so an aware creature that acts in it stays flat-footed until its turn in round 1 (PHB p.137, "before your
-    /// first regular turn in the initiative order"; delegated RAW reading 2026-12-20); an unaware one has no turn in it and
-    /// also stays flat-footed until its first regular turn, in round 1.
+    /// The surprise round (combat basics step 22c, CMB-028; R7): an aware creature is flat-footed only until its turn in the
+    /// surprise round (PHB p.133: once a combatant acts it is no longer flat-footed; p.135); an unaware one has no turn in
+    /// it and stays flat-footed until its turn in round 1 (PHB p.137).
     /// </summary>
     private static void TestSurpriseRoundFlatFooted()
     {
@@ -299,7 +298,7 @@ public static class FlatFootedRulesTests
             turns.OnInitiativeCountReached += service.OnInitiativeCountReached;
             turns.OnTurnStarted += ch =>
             {
-                service.OnTurnStart(ch, turns.IsSurpriseRound); // as GameManager.OnTurnStarted
+                service.OnTurnStart(ch); // as GameManager.OnTurnStarted
                 log.Add(turns.CurrentRound + ":" + ch.Stats.CharacterName + ":" + (IsFlatFooted(ch) ? "ff" : "-")
                     + (IsFlatFooted(a) ? "A" : "") + (IsFlatFooted(b) ? "B" : "") + (IsFlatFooted(c) ? "C" : ""));
             };
@@ -309,8 +308,8 @@ public static class FlatFootedRulesTests
             for (int i = 0; i < 4; i++)
                 turns.EndTurn();
             string got = string.Join(" ", log);
-            string want = "0:FF Surprise A:ffABC 0:FF Surprise C:ffABC 1:FF Surprise A:-BC 1:FF Surprise B:-C 1:FF Surprise C:-";
-            Assert(got == want, "Aware or not, every combatant stays flat-footed through the surprise round and loses it at its first regular turn (PHB p.137-138)", "got: " + got);
+            string want = "0:FF Surprise A:-BC 0:FF Surprise C:-B 1:FF Surprise A:-B 1:FF Surprise B:- 1:FF Surprise C:-";
+            Assert(got == want, "An aware creature stops being flat-footed at its surprise-round turn, the unaware one at its turn in round 1 (PHB p.133, p.135, p.137)", "got: " + got);
             turns.EndCombat();
         }
         finally

@@ -129,16 +129,18 @@ public partial class GameManager
         return null;
     }
 
-    /// <summary>The creatures a readied action can watch: <paramref name="pc"/>'s living enemies in the fight, in initiative order.</summary>
+    /// <summary>The creatures a readied action can watch: <paramref name="pc"/>'s living enemies in the fight, in initiative order, followed in the surprise round by the unaware, which have not rolled yet.</summary>
     private List<CharacterController> ReadyWatchChoices(CharacterController pc)
     {
         var list = new List<CharacterController>();
         if (_turnService == null)
             return list;
-        IReadOnlyList<TurnService.InitiativeEntry> order = _turnService.InitiativeOrder;
-        for (int i = 0; i < order.Count; i++)
+        var fighters = new List<CharacterController>();
+        foreach (TurnService.InitiativeEntry e in _turnService.InitiativeOrder)
+            fighters.Add(e?.Character);
+        fighters.AddRange(_turnService.Surprised);
+        foreach (CharacterController c in fighters)
         {
-            CharacterController c = order[i] != null ? order[i].Character : null;
             if (c == null || c.Stats == null || c.Stats.IsDead || c.IsRemovedFromPlay || ReferenceEquals(c, pc) || list.Contains(c))
                 continue;
             if (TeamUtility.IsEnemy(pc, c))

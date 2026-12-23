@@ -38,8 +38,8 @@ public static class DelayRules
     /// <summary>
     /// Whether <paramref name="actor"/> may delay now: alive and able to act, in a fight (<paramref name="turns"/> active),
     /// on its own turn, with no action taken yet, no compulsion deciding its turn (confused, suggested, compelled to flee:
-    /// the compulsion is rolled for this turn; delegated RAW reading 2026-12-20), and another creature in the order to act
-    /// after.
+    /// the compulsion is rolled for this turn; delegated RAW reading 2026-12-20), and another living combatant to act
+    /// after (<see cref="Choices"/>).
     /// </summary>
     public static Legality StartRefusal(CharacterController actor, TurnService turns)
     {
@@ -59,13 +59,13 @@ public static class DelayRules
         if (compulsion != null && (compulsion.ForcesTurn || compulsion.Confused != null || compulsion.ChoosesFlight))
             return Legality.Refused(LegalityBar.Compulsion, "a compulsion decides this turn");
         if (Choices(actor, turns).Count == 0)
-            return Legality.Refused(LegalityBar.Target, "no other creature in the initiative order");
+            return Legality.Refused(LegalityBar.Target, "no other creature in the fight");
         return Legality.Allowed();
     }
 
     /// <summary>
-    /// Whether <paramref name="actor"/> may delay to act after <paramref name="actAfter"/>: a living creature in the order
-    /// (one of <see cref="Choices"/>), or the actor itself (wait for its own next count, where the delayed action is lost).
+    /// Whether <paramref name="actor"/> may delay to act after <paramref name="actAfter"/>: a living combatant (one of
+    /// <see cref="Choices"/>), or the actor itself (wait for its own next count, where the delayed action is lost).
     /// </summary>
     public static Legality TargetRefusal(CharacterController actor, CharacterController actAfter, TurnService turns)
     {
@@ -74,14 +74,16 @@ public static class DelayRules
         if (ReferenceEquals(actAfter, actor))
             return Legality.Allowed();
         if (!Choices(actor, turns).Contains(actAfter))
-            return Legality.Refused(LegalityBar.Target, (actAfter.Stats != null ? actAfter.Stats.CharacterName : "that creature") + " is not a living creature in the initiative order");
+            return Legality.Refused(LegalityBar.Target, (actAfter.Stats != null ? actAfter.Stats.CharacterName : "that creature") + " is not a living creature in the fight");
         return Legality.Allowed();
     }
 
     /// <summary>
     /// The creatures <paramref name="actor"/> may delay to act after, in the order its delayed turn would come: those after
-    /// it this round, then those before it (next round, before its own count). Living creatures in the order only; the
-    /// actor itself is not listed (the "until my next turn" choice is the actor).
+    /// it this round, then those before it (next round, before its own count). In the surprise round the unaware come last:
+    /// they have not rolled initiative yet, but a delayer may wait into the next round without knowing the count (PHB
+    /// p.160), and acts after the creature's turn in round 1 unless its own count comes up first. Living creatures only;
+    /// the actor itself is not listed (the "until my next turn" choice is the actor).
     /// </summary>
     public static List<CharacterController> Choices(CharacterController actor, TurnService turns)
     {
@@ -101,13 +103,16 @@ public static class DelayRules
             if (c != null && c.Stats != null && !c.Stats.IsDead && !ReferenceEquals(c, actor))
                 list.Add(c);
         }
+        foreach (CharacterController c in turns.Surprised)
+            if (c != null && c.Stats != null && !c.Stats.IsDead && !list.Contains(c))
+                list.Add(c);
         return list;
     }
 
-    /// <summary>True when a delay after <paramref name="actAfter"/> is taken in the next round (it already acted this round, or it is the actor).</summary>
+    /// <summary>True when a delay after <paramref name="actAfter"/> is taken in the next round (it already acted this round, it is surprised and acts from round 1 on, or it is the actor).</summary>
     public static bool ActsNextRound(CharacterController actor, CharacterController actAfter, TurnService turns)
     {
-        if (turns == null || actAfter == null || ReferenceEquals(actor, actAfter))
+        if (turns == null || actAfter == null || ReferenceEquals(actor, actAfter) || turns.IsSurprised(actAfter))
             return true;
         int own = IndexOf(turns, actor);
         int other = IndexOf(turns, actAfter);

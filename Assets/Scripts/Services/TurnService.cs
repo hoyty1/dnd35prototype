@@ -93,16 +93,19 @@ public class TurnService : MonoBehaviour
     private bool _currentTurnDelayed;
 
     // The surprise round (combat basics step 22c, CMB-028, R7): round 0 runs while _surpriseRound is set; the creatures in
-    // _surprised were unaware at the battle start and have no turn in it.
+    // _surprised were unaware at the battle start, have no turn in it and roll initiative only when it ends.
     private bool _surpriseRound;
     private bool _startedWithSurpriseRound;
-    private readonly HashSet<CharacterController> _surprised = new HashSet<CharacterController>();
+    private readonly List<CharacterController> _surprised = new List<CharacterController>();
+    // What the unaware's later entries need from StartCombat: who they are run by, and the forced order.
+    private Func<CharacterController, bool> _surprisedIsPC;
+    private IReadOnlyList<CharacterController> _surprisedForcedFirst;
 
     /// <summary>
     /// The surprise round is running (combat basics step 22c, CMB-028; PHB p.137-138, reading R7): some but not all of the
     /// combatants were aware of their opponents at the battle start. It is round 0 (<see cref="CurrentRound"/>), so round 1
     /// is the first regular round. Only the aware creatures take a turn in it, each limited to a single move or standard
-    /// action (CharacterController.RefreshActionLimits); the unaware are skipped with no turn start at all.
+    /// action (CharacterController.RefreshActionLimits); the unaware are not in the order yet (<see cref="Surprised"/>).
     /// </summary>
     public bool IsSurpriseRound => _combatActive && _surpriseRound;
 
@@ -115,6 +118,13 @@ public class TurnService : MonoBehaviour
     /// </summary>
     public bool IsSurprised(CharacterController creature)
         => IsSurpriseRound && !ReferenceEquals(creature, null) && _surprised.Contains(creature);
+
+    /// <summary>
+    /// The combatants unaware at the battle start while the surprise round runs, empty otherwise. They have not rolled
+    /// initiative and are not in <see cref="InitiativeOrder"/> until it ends (<see cref="RollInitiativeForSurprised"/>;
+    /// PHB p.133, DMG p.23), so a reader that wants every combatant of the fight reads both.
+    /// </summary>
+    public IReadOnlyList<CharacterController> Surprised => _surprised;
 
     public IReadOnlyList<InitiativeEntry> InitiativeOrder => _initiativeOrder;
 
@@ -204,11 +214,12 @@ public class TurnService : MonoBehaviour
     }
 
     /// <summary>
-    /// Starts a battle: one initiative roll per combatant (PHB p.136; the same roll serves the surprise round and the
-    /// regular rounds, R7), the order sorted, and the first turn started at once. <paramref name="isAware"/> (null: everyone
-    /// aware) says who was aware of its opponents at the battle start (GameManager.BattleStartAwareness, combat basics step
-    /// 22b): when some but not all of the combatants in the order are aware, a surprise round runs first as round 0, in
-    /// which only the aware act (combat basics step 22c, CMB-028; PHB p.137-138, R7); otherwise round 1 starts at once.
+    /// Starts a battle: one initiative roll per combatant (PHB p.136), the order sorted, and the first turn started at once.
+    /// <paramref name="isAware"/> (null: everyone aware) says who was aware of its opponents at the battle start
+    /// (GameManager.BattleStartAwareness, combat basics step 22b): when some but not all of the combatants are aware, a
+    /// surprise round runs first as round 0, in which only the aware act (combat basics step 22c, CMB-028; PHB p.137-138,
+    /// R7); otherwise round 1 starts at once. Only the aware roll before a surprise round, and that roll serves the regular
+    /// rounds too; the unaware roll when it ends (<see cref="RollInitiativeForSurprised"/>; PHB p.133, DMG p.23).
     /// <paramref name="cannotAct"/> (null: everyone can act) names the creatures that cannot act at the battle start (the
     /// unconscious, GameManager.StartCombat): they are unaware and have no surprise-round turn, but they neither start nor
     /// block a surprise round (delegated RAW reading, 2026-12-20: "some but not all of the combatants" counts those who
@@ -234,34 +245,30 @@ public class TurnService : MonoBehaviour
         _startedWithSurpriseRound = false;
         ResetCountReached();
 
+        var combatants = new List<CharacterController>();
         if (pcs != null)
-        {
-            for (int i = 0; i < pcs.Count; i++)
-            {
-                CharacterController pc = pcs[i];
-                if (!IsEligibleCombatant(pc))
-                    continue;
+            combatants.AddRange(pcs.FindAll(IsEligibleCombatant));
+        int pcCount = combatants.Count;
+        if (npcs != null)
+            combatants.AddRange(npcs.FindAll(IsEligibleCombatant));
+        Func<CharacterController, bool> isPc = isPCPredicate ?? (c => combatants.IndexOf(c) < pcCount);
 
-                bool isPc = isPCPredicate == null || isPCPredicate(pc);
-                InitiativeEntry entry = new InitiativeEntry(pc, isPc);
-                _initiativeOrder.Add(entry);
-                Debug.Log($"[TurnService][Initiative] {entry}");
-            }
+        // Before any roll: a surprise round leaves the unaware out of this first roll (PHB p.133).
+        DecideSurpriseRound(combatants, isAware, cannotAct);
+        _startedWithSurpriseRound = _surpriseRound;
+        if (_surpriseRound)
+        {
+            _surprisedIsPC = isPc;
+            _surprisedForcedFirst = forcedFirstCharacters;
         }
 
-        if (npcs != null)
+        foreach (CharacterController c in combatants)
         {
-            for (int i = 0; i < npcs.Count; i++)
-            {
-                CharacterController npc = npcs[i];
-                if (!IsEligibleCombatant(npc))
-                    continue;
-
-                bool isPc = isPCPredicate != null && isPCPredicate(npc);
-                InitiativeEntry entry = new InitiativeEntry(npc, isPc);
-                _initiativeOrder.Add(entry);
-                Debug.Log($"[TurnService][Initiative] {entry}");
-            }
+            if (_surprised.Contains(c))
+                continue;
+            InitiativeEntry entry = new InitiativeEntry(c, isPc(c));
+            _initiativeOrder.Add(entry);
+            Debug.Log($"[TurnService][Initiative] {entry}");
         }
 
         SortInitiativeOrder();
@@ -272,33 +279,6 @@ public class TurnService : MonoBehaviour
             EndCombat();
             return;
         }
-
-        // The surprise round (combat basics step 22c; PHB p.137: when some but not all combatants are aware, it comes before
-        // the regular rounds; none or all aware, none): round 0, so round 1 stays the first regular round and every
-        // round-numbered rule and script keeps its numbers.
-        if (isAware != null)
-        {
-            int aware = 0, unawareAbleToAct = 0;
-            foreach (InitiativeEntry e in _initiativeOrder)
-            {
-                if (e?.Character == null)
-                    continue;
-                if (isAware(e.Character))
-                    aware++;
-                else
-                {
-                    _surprised.Add(e.Character);
-                    // An unaware creature that cannot act anyway (unconscious) does not make a surprise round (2026-12-20).
-                    if (cannotAct == null || !cannotAct(e.Character))
-                        unawareAbleToAct++;
-                }
-            }
-            if (aware > 0 && unawareAbleToAct > 0)
-                _surpriseRound = true;
-            else
-                _surprised.Clear();
-        }
-        _startedWithSurpriseRound = _surpriseRound;
 
         _currentRound = _surpriseRound ? 0 : 1;
         // Effects created while the round boundary is processed have no initiative count (CMB-006).
@@ -317,18 +297,97 @@ public class TurnService : MonoBehaviour
         StartTurnAtCurrentIndex();
     }
 
-    public void SortInitiativeOrder()
+    /// <summary>
+    /// The surprise round (combat basics step 22c; PHB p.137: when some but not all combatants are aware, it comes before
+    /// the regular rounds; none or all aware, none): round 0, so round 1 stays the first regular round and every
+    /// round-numbered rule and script keeps its numbers. Sets <see cref="_surpriseRound"/> and fills
+    /// <see cref="_surprised"/> with the unaware, or leaves both empty.
+    /// </summary>
+    private void DecideSurpriseRound(List<CharacterController> combatants, Func<CharacterController, bool> isAware,
+        Func<CharacterController, bool> cannotAct)
     {
-        _initiativeOrder.Sort((a, b) =>
+        if (isAware == null)
+            return;
+        int aware = 0, unawareAbleToAct = 0;
+        foreach (CharacterController c in combatants)
         {
-            int cmp = b.Total.CompareTo(a.Total);
-            if (cmp != 0) return cmp;
+            if (isAware(c))
+            {
+                aware++;
+                continue;
+            }
+            _surprised.Add(c);
+            // An unaware creature that cannot act anyway (unconscious) does not make a surprise round (2026-12-20).
+            if (cannotAct == null || !cannotAct(c))
+                unawareAbleToAct++;
+        }
+        if (aware > 0 && unawareAbleToAct > 0)
+            _surpriseRound = true;
+        else
+            _surprised.Clear();
+    }
 
-            cmp = b.Modifier.CompareTo(a.Modifier);
-            if (cmp != 0) return cmp;
+    /// <summary>
+    /// The surprise round is over: the living creatures that were unaware at the battle start roll initiative, before the
+    /// first regular round (PHB p.133 step 3; DMG p.23), with the modifier they have now, so what the surprise round did to
+    /// them counts (deafened, entangled, Dexterity damage). Each joins the order by its total, then its modifier, then a
+    /// coin flip, as in <see cref="SortInitiativeOrder"/>; the aware keep their counts, delayed and readied ones included.
+    /// </summary>
+    private void RollInitiativeForSurprised()
+    {
+        var rolled = new List<InitiativeEntry>();
+        foreach (CharacterController c in _surprised)
+        {
+            if (GetInitiative(c) != null)
+                continue;
+            if (!IsEligibleCombatant(c))
+            {
+                WaitForOwnCountInsteadOf(c);
+                continue;
+            }
+            var entry = new InitiativeEntry(c, _surprisedIsPC != null && _surprisedIsPC(c));
+            rolled.Add(entry);
+            Debug.Log($"[TurnService][Initiative] After the surprise round: {entry}");
+        }
 
-            return UnityEngine.Random.Range(0, 2) == 0 ? -1 : 1;
-        });
+        int from = 0;
+        IReadOnlyList<CharacterController> forced = _surprisedForcedFirst;
+        if (forced != null)
+        {
+            // The forced order (test presets and scenarios): each goes right after the creature forced before it.
+            foreach (CharacterController c in forced)
+            {
+                InitiativeEntry entry = rolled.Find(e => ReferenceEquals(e.Character, c));
+                if (entry != null)
+                {
+                    rolled.Remove(entry);
+                    _initiativeOrder.Insert(from, entry);
+                }
+                from = Mathf.Max(from, _initiativeOrder.FindIndex(e => ReferenceEquals(e.Character, c)) + 1);
+            }
+        }
+
+        foreach (InitiativeEntry entry in rolled)
+        {
+            int at = from;
+            while (at < _initiativeOrder.Count && CompareInitiative(entry, _initiativeOrder[at]) > 0)
+                at++;
+            _initiativeOrder.Insert(at, entry);
+        }
+    }
+
+    public void SortInitiativeOrder() => _initiativeOrder.Sort(CompareInitiative);
+
+    /// <summary>Negative when <paramref name="a"/> acts before <paramref name="b"/>: total, then modifier, then a coin flip (PHB p.136).</summary>
+    private static int CompareInitiative(InitiativeEntry a, InitiativeEntry b)
+    {
+        int cmp = b.Total.CompareTo(a.Total);
+        if (cmp != 0) return cmp;
+
+        cmp = b.Modifier.CompareTo(a.Modifier);
+        if (cmp != 0) return cmp;
+
+        return UnityEngine.Random.Range(0, 2) == 0 ? -1 : 1;
     }
 
     private void ApplyForcedFirstOrdering(IReadOnlyList<CharacterController> forcedFirstCharacters)
@@ -381,7 +440,7 @@ public class TurnService : MonoBehaviour
             return;
         }
 
-        if (_initiativeOrder.Count == 0)
+        if (_initiativeOrder.Count == 0 && !_surpriseRound)
         {
             Debug.Log("[TurnService][Flow] No initiative entries remain; ending combat.");
             EndCombat();
@@ -389,7 +448,8 @@ public class TurnService : MonoBehaviour
         }
 
         int attempts = 0;
-        while (attempts < _initiativeOrder.Count)
+        // During the surprise round the loop always reaches its end, where the unaware join the order.
+        while (attempts < _initiativeOrder.Count || _surpriseRound)
         {
             if (_currentInitiativeIndex >= _initiativeOrder.Count)
             {
@@ -398,9 +458,16 @@ public class TurnService : MonoBehaviour
                 if (FireDelaysAtRoundEnd())
                     continue; // the pending delays shrank, so the loop stays bounded
                 _currentInitiativeIndex = 0;
-                // The surprise round ends with its last count: round 1, the first regular round, begins, and the unaware
-                // take their first turns in it (PHB p.138, R7).
+                // The surprise round ends with its last count: the unaware roll initiative now (PHB p.133), then round 1,
+                // the first regular round, begins and they take their first turns in it (PHB p.137, R7).
+                if (_surpriseRound)
+                {
+                    RollInitiativeForSurprised();
+                    attempts = 0;
+                }
                 ClearSurpriseRound();
+                if (_initiativeOrder.Count == 0)
+                    break; // nobody is left to act
                 _currentRound++;
                 TurnDurations.ClearCurrentAnchor();
                 OnNewRound?.Invoke(_currentRound);
@@ -415,16 +482,6 @@ public class TurnService : MonoBehaviour
             // step 15 review): it now stands at this index.
             if (FireDelaysBefore(entry))
                 continue; // the pending delays shrank, so the loop stays bounded
-            // An unaware creature has no turn in the surprise round (combat basics step 22c, PHB p.138, R7): no count is
-            // reached for it and no turn starts (no gaze or aura save, no stall check, no dying roll); it stays flat-footed
-            // until its first regular turn. A creature that delayed to act after it acts here. The surprise round runs
-            // once, so these skips cannot loop.
-            if (_surpriseRound && entry.Character != null && _surprised.Contains(entry.Character))
-            {
-                FireDelaysAfter(entry.Character); // a delayer that fires now stands at the next index
-                _currentInitiativeIndex++;
-                continue;
-            }
             // The entries after this count, in order: if a tick at this count (a duration, a poison secondary,
             // concentration) takes this count's creature out of play, synchronously since CRE-312, the first of them still
             // in the order is the creature that now comes next, and nobody is skipped.
@@ -442,7 +499,8 @@ public class TurnService : MonoBehaviour
             }
             if (_initiativeOrder.IndexOf(entry) >= 0)
                 ReachInitiativeCount(entry);
-            if (!_combatActive || _initiativeOrder.Count == 0)
+            // An order emptied at this count ends the fight, except in the surprise round, where the unaware still join it.
+            if (!_combatActive || (_initiativeOrder.Count == 0 && !_surpriseRound))
                 return;
             int at = _initiativeOrder.IndexOf(entry);
             if (at < 0)
@@ -569,16 +627,17 @@ public class TurnService : MonoBehaviour
     /// <summary>
     /// <paramref name="creature"/>, whose turn it is and which has taken no action, delays: it will act right after
     /// <paramref name="actAfter"/>'s turn (this round when that creature comes later, the next round when it already acted;
-    /// <paramref name="creature"/> itself: not before its own next count, where the delayed action is lost). Its entry and
+    /// <paramref name="creature"/> itself: not before its own next count, where the delayed action is lost). In the surprise
+    /// round it may name an unaware creature, whose first turn is in round 1 (<see cref="Surprised"/>). Its entry and
     /// roll stay at its own count while it waits. The caller ends the turn without its end-of-turn events (those come at
-    /// the end of the delayed turn). False when it is not the creature's turn or <paramref name="actAfter"/> is not in the
-    /// order.
+    /// the end of the delayed turn). False when it is not the creature's turn or <paramref name="actAfter"/> is neither
+    /// in the order nor surprised.
     /// </summary>
     public bool BeginDelay(CharacterController creature, CharacterController actAfter)
     {
         if (!_combatActive || creature == null || !ReferenceEquals(_currentCharacter, creature))
             return false;
-        if (actAfter == null || GetInitiative(actAfter) == null || GetInitiative(creature) == null)
+        if (actAfter == null || (GetInitiative(actAfter) == null && !IsSurprised(actAfter)) || GetInitiative(creature) == null)
             return false;
         TakePendingDelay(creature);
         _pendingDelays.Add(new PendingDelay { Creature = creature, ActAfter = actAfter, Round = _currentRound });
@@ -787,6 +846,17 @@ public class TurnService : MonoBehaviour
         return any;
     }
 
+    /// <summary>
+    /// The surprised <paramref name="gone"/> left or died before it rolled initiative, so it has no place in the order to
+    /// keep: whoever delayed to act after it waits for its own next count instead.
+    /// </summary>
+    private void WaitForOwnCountInsteadOf(CharacterController gone)
+    {
+        foreach (PendingDelay d in _pendingDelays)
+            if (ReferenceEquals(d.ActAfter, gone))
+                d.ActAfter = d.Creature;
+    }
+
     private PendingDelay TakePendingDelay(CharacterController creature)
     {
         int i = _pendingDelays.FindIndex(d => ReferenceEquals(d.Creature, creature));
@@ -802,6 +872,8 @@ public class TurnService : MonoBehaviour
     {
         _surpriseRound = false;
         _surprised.Clear();
+        _surprisedIsPC = null;
+        _surprisedForcedFirst = null;
     }
 
     private void ClearDelays()
@@ -886,7 +958,13 @@ public class TurnService : MonoBehaviour
 
         int index = _initiativeOrder.FindIndex(e => e.Character == combatant);
         if (index < 0)
-            return false;
+        {
+            // It may leave before it ever rolled initiative.
+            if (!_surprised.Remove(combatant))
+                return false;
+            WaitForOwnCountInsteadOf(combatant);
+            return true;
+        }
 
         CharacterController durationHeir = GetDurationHeir(index);
         // The creature whose turn it is leaves during that turn (a summon slain by an AoO on its own move, by a reaction
@@ -939,7 +1017,8 @@ public class TurnService : MonoBehaviour
         if (_currentCharacter == combatant)
             _currentCharacter = null;
 
-        if (_initiativeOrder.Count == 0 && _combatActive)
+        // In the surprise round the unaware are still to join the order, at its end.
+        if (_initiativeOrder.Count == 0 && _combatActive && !_surpriseRound)
             EndCombat();
 
         return true;
@@ -1041,9 +1120,6 @@ public class TurnService : MonoBehaviour
             string name = $"{GetInitiativeIcon(e.Character)}{e.Character.Stats.CharacterName}";
             if (IsDelaying(e.Character))
                 name += " (delaying)"; // combat basics step 15
-            // An unaware member of the party during the surprise round (combat basics step 22c: the PC UI marks it).
-            if (e.Character.Team == CharacterTeam.Player && IsSurprised(e.Character))
-                name += " (surprised)";
             // No marker while the turn's creature has left the order (CRE-312): the index already holds the next one.
             if (i == _currentInitiativeIndex && ReferenceEquals(_vacatedTurnOwner, null))
                 parts.Add($"<color=#FFDD44><b>▶{name}</b></color>");
@@ -1051,7 +1127,11 @@ public class TurnService : MonoBehaviour
                 parts.Add($"<color={GetInitiativeColorHex(e.Character)}>{name}</color>");
         }
 
-        return (IsSurpriseRound ? "SURPRISE ROUND | Init: " : "Init: ") + string.Join(" → ", parts);
+        string strip = (IsSurpriseRound ? "SURPRISE ROUND | Init: " : "Init: ") + string.Join(" → ", parts);
+        // The unaware have no initiative count yet (combat basics step 22c): they are listed apart.
+        List<string> surprised = _surprised.FindAll(IsEligibleCombatant)
+            .ConvertAll(c => $"<color={GetInitiativeColorHex(c)}>{GetInitiativeIcon(c)}{c.Stats.CharacterName}</color>");
+        return surprised.Count == 0 ? strip : strip + " | Surprised: " + string.Join(", ", surprised);
     }
 
     private static string GetInitiativeRoleLabel(CharacterController character)

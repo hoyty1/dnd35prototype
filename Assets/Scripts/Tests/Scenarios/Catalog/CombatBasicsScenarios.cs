@@ -494,6 +494,10 @@ namespace Tests.Scenarios
             yield return S("cb-surprise-charge-at-speed-ui", () => SurpriseChargeAtSpeed(ui: true));
             yield return S("cb-surprise-ready-then-fire", () => SurpriseReadyThenFire(ui: false));
             yield return S("cb-surprise-ready-then-fire-ui", () => SurpriseReadyThenFire(ui: true));
+            yield return S("cb-surprise-ready-names-unaware", () => SurpriseReadyNamesUnaware(ui: false));
+            yield return S("cb-surprise-ready-names-unaware-ui", () => SurpriseReadyNamesUnaware(ui: true));
+            yield return S("cb-surprise-delay-after-unaware", () => SurpriseDelayAfterUnaware(ui: false));
+            yield return S("cb-surprise-delay-after-unaware-ui", () => SurpriseDelayAfterUnaware(ui: true));
             yield return S("cb-formian-hive-awareness", () => FormianHiveAwareness(ui: false));
             yield return S("cb-formian-hive-awareness-ui", () => FormianHiveAwareness(ui: true));
             yield return S("cb-minotaur-unaware-not-flat-footed", () => MinotaurUnawareNotFlatFooted(ui: false));
@@ -8996,16 +9000,16 @@ namespace Tests.Scenarios
 
         /// <summary>
         /// rules/cb-surprised-flat-footed-until-turn(-ui) (CMB-028; R7; PHB p.137-138): goblin A (first in initiative) and
-        /// goblin B (last) are unaware; the fighter between them is aware. In the surprise round only the fighter acts; a
-        /// surprise-round turn is not a regular turn, so at it the fighter is still flat-footed (PHB p.137, "before your
-        /// first regular turn"; delegated RAW reading 2026-12-20), and both goblins stay flat-footed through it. In round 1
-        /// goblin A's first regular turn ends its state and the fighter's ends its own; at the fighter's round 1 turn goblin
-        /// B is still flat-footed (its turn is later) and A is not. AI: Scripted fighter; Ui: a Ui fighter.
+        /// goblin B (last) are unaware; the fighter between them is aware. In the surprise round only the fighter acts, and
+        /// from that turn on it is no longer flat-footed (PHB p.133: once a combatant acts; p.135); both goblins stay
+        /// flat-footed through it and have not rolled initiative (PHB p.133, DMG p.23). They roll before round 1, where
+        /// goblin A's turn ends its state; at the fighter's round 1 turn goblin B is still flat-footed (its turn is later)
+        /// and A is not. AI: Scripted fighter; Ui: a Ui fighter.
         /// </summary>
         private static ScenarioDef SurprisedFlatFootedUntilTurn(bool ui)
         {
             return Surprise(SurpriseId("surprised-flat-footed-until-turn", ui),
-                    "Every combatant stays flat-footed until its first regular turn, the aware through their surprise-round turn (PHB p.137-138; CMB-028)")
+                    "The aware stop being flat-footed at their surprise-round turn, the unaware at their turn in round 1 (PHB p.133, p.137; CMB-028)")
                 .MaxRounds(1)
                 .AwareOnly("hero")
                 .Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter("Hero", 2)), 10, 10, ui ? Control.Ui : Control.Scripted)
@@ -9015,13 +9019,19 @@ namespace Tests.Scenarios
                 .Tweak("gobA", Sturdy)
                 .Tweak("gobB", Sturdy)
                 .Initiative("gobA", "hero", "gobB")
-                .Turn("hero", ScenarioBuilder.SurpriseRound, FlatFootedFacts("r0", "hero", "gobA", "gobB"), Step.EndTurn())
-                .Turn("hero", 1, FlatFootedFacts("r1", "hero", "gobA", "gobB"), Step.EndTurn())
+                .Turn("hero", ScenarioBuilder.SurpriseRound, FlatFootedFacts("r0", "hero", "gobA", "gobB"),
+                    Step.Assert("only the hero has rolled initiative (PHB p.133)", ctx => ctx.Gm.TurnOrder.InitiativeOrder.Count == 1
+                        && ctx.Gm.TurnOrder.GetInitiative(ctx.Get("hero")) != null),
+                    Step.EndTurn())
+                .Turn("hero", 1, FlatFootedFacts("r1", "hero", "gobA", "gobB"),
+                    Step.Assert("the goblins have rolled too", ctx => ctx.Gm.TurnOrder.GetInitiative(ctx.Get("gobA")) != null
+                        && ctx.Gm.TurnOrder.GetInitiative(ctx.Get("gobB")) != null),
+                    Step.EndTurn())
                 .Expect("The checks pass", Expect.AssertsPass())
                 .Expect("A surprise round in which only the hero acts", Expect.All(SurpriseRoundRan(), SurpriseTurns("hero")))
-                .Expect("At the hero's surprise turn: the hero and both goblins are still flat-footed (PHB p.137-138)",
-                    Expect.All(FactIs("ff.r0.hero", true), FactIs("ff.r0.gobA", true), FactIs("ff.r0.gobB", true)))
-                .Expect("At the hero's round 1 turn: the hero and goblin A have had their first regular turns, goblin B has not",
+                .Expect("At the hero's surprise turn the hero is no longer flat-footed, both goblins still are (PHB p.133, p.137)",
+                    Expect.All(FactIs("ff.r0.hero", false), FactIs("ff.r0.gobA", true), FactIs("ff.r0.gobB", true)))
+                .Expect("At the hero's round 1 turn: the hero and goblin A have had their first turns, goblin B has not",
                     Expect.All(FactIs("ff.r1.hero", false), FactIs("ff.r1.gobA", false), FactIs("ff.r1.gobB", true)))
                 .Expect("All three act in round 1", Expect.Count("turn_start", e => e.Round == 1, 3, 3))
                 .Build();
@@ -9093,7 +9103,7 @@ namespace Tests.Scenarios
         /// <summary>
         /// rules/cb-surprise-ready-then-fire(-ui) (CMB-028; R7; PHB p.137-138, p.160): an aware fighter readies an attack in
         /// the surprise round (a standard action) for an enemy entering a square it threatens. The unaware orc acts before
-        /// the fighter in round 1 (one initiative roll for both rounds) and walks up to it; the readied attack fires as the
+        /// the fighter in round 1 (the forced order) and walks up to it; the readied attack fires as the
         /// orc enters the adjacent square, before the orc's own attack, and the readied action is spent. AI: a Scripted
         /// fighter; Ui: a Ui fighter's Ready.
         /// </summary>
@@ -9134,14 +9144,92 @@ namespace Tests.Scenarios
         }
 
         /// <summary>
+        /// rules/cb-surprise-ready-names-unaware(-ui) (CMB-332; PHB p.133, p.160): in the surprise round an aware archer
+        /// readies a shot at an unaware orc for when it moves, though the orc has not rolled initiative and is not in the
+        /// order yet; the shot fires in round 1. AI: a Scripted archer; Ui: the Ready panel lists the orc.
+        /// </summary>
+        private static ScenarioDef SurpriseReadyNamesUnaware(bool ui)
+        {
+            return Surprise(SurpriseId("surprise-ready-names-unaware", ui),
+                    "A readied action may watch an unaware creature that has not rolled initiative (PHB p.133, p.160; CMB-332)", "PHB p.133", "PHB p.160", "CMB-332")
+                .MaxRounds(1)
+                .AwareOnly("hero")
+                .Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter("Hero", 2)), 5, 10, ui ? Control.Ui : Control.Scripted)
+                .Npc("orc", "orc_warrior", 14, 10, Control.Scripted)
+                .Tweak("hero", c => { Sturdy(c); Wield(c, ItemID.WeaponLongbow, ItemID.AmmoArrow, 20); })
+                .Tweak("orc", Sturdy)
+                .Initiative("orc", "hero")
+                .Turn("hero", ScenarioBuilder.SurpriseRound,
+                    Step.Assert("the orc has not rolled initiative", ctx => ctx.Gm.IsSurprised(ctx.Get("orc")) && ctx.Gm.TurnOrder.GetInitiative(ctx.Get("orc")) == null),
+                    Step.Ready(ReadyTrigger.CreatureMoves, ReadiedActionKind.Attack, "orc"),
+                    Step.Assert("readied", ctx => NoteReadied(ctx, "hero", "readied")),
+                    Step.EndTurn())
+                .Turn("orc", 1, Step.Move(12, 10), Step.EndTurn())
+                .Turn("hero", 1, Step.EndTurn())
+                .Expect("The checks pass", Expect.AssertsPass())
+                .Expect("A surprise round in which only the hero acts", Expect.All(SurpriseRoundRan(), SurpriseTurns("hero")))
+                .Expect("The shot is readied against the unaware orc", Expect.All(Expect.StepStatus("hero", 0, "Ready", 0, "done"), FactIs("hero.readied", true)))
+                .Expect("One readied shot at the orc as it moves in round 1", ReadiedAttackCount("hero", "orc", 1, 1))
+                .Build();
+        }
+
+        /// <summary>
+        /// rules/cb-surprise-delay-after-unaware(-ui) (CMB-332; PHB p.133, p.160): the only aware creature, a fighter, delays
+        /// in the surprise round to act after an unaware orc that has not rolled initiative. The orc comes first in round 1;
+        /// the fighter's delayed turn follows it, a round 1 turn without the surprise round's single-action limit, at the
+        /// orc's count. AI: a Scripted fighter; Ui: the Delay list offers the orc.
+        /// </summary>
+        private static ScenarioDef SurpriseDelayAfterUnaware(bool ui)
+        {
+            return Surprise(SurpriseId("surprise-delay-after-unaware", ui),
+                    "A lone aware creature may delay past an unaware one into round 1 (PHB p.133, p.160; CMB-332)", "PHB p.133", "PHB p.160", "CMB-332")
+                .MaxRounds(1)
+                .AwareOnly("hero")
+                .Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter("Hero", 2)), 10, 10, ui ? Control.Ui : Control.Scripted)
+                .Npc("orc", "orc_warrior", 11, 10, Control.Idle)
+                .Tweak("hero", Ready)
+                .Tweak("orc", Sturdy)
+                .Initiative("orc", "hero")
+                .Turn("hero", ScenarioBuilder.SurpriseRound,
+                    Step.Delay("orc"),
+                    Step.Assert("on the delayed turn", ctx =>
+                    {
+                        Fact(ctx, "delayed.round", ctx.Gm.CurrentRound);
+                        Fact(ctx, "delayed.flag", ctx.Gm.CurrentTurnIsDelayed);
+                        Fact(ctx, "delayed.single", ctx.Get("hero").Actions.SingleActionOnly);
+                        return NoteInitiative(ctx, "orc", "now") && NoteInitiative(ctx, "hero", "now");
+                    }),
+                    Step.Attack("orc"),
+                    Step.EndTurn())
+                .Expect("The checks pass", Expect.AssertsPass())
+                .Expect("The delay step is done in the surprise round", Expect.All(SurpriseRoundRan(), Expect.StepStatus("hero", 0, "Delay", 0, "done")))
+                .Expect("Turns: the hero's surprise-round turn, then in round 1 the orc and the hero's delayed turn (PHB p.160)",
+                    TurnsAre("r0:hero r1:orc r1:hero*"))
+                .Expect("The delayed turn is round 1's, with no single-action limit",
+                    Expect.All(FactIs("delayed.round", 1), FactIs("delayed.flag", true), FactIs("delayed.single", false)))
+                .Expect("The hero attacks on it", v =>
+                {
+                    int n = v.Attacks("hero", "orc", false, 1).Count;
+                    return n == 1 ? ExpectResult.Pass("one attack") : ExpectResult.Fail(n + " attacks");
+                })
+                .Expect("The hero's count is now the orc's", v =>
+                {
+                    int hero = FactInt(v, "hero.now.total"), orc = FactInt(v, "orc.now.total");
+                    string text = "hero " + hero + ", orc " + orc;
+                    return hero == orc ? ExpectResult.Pass(text) : ExpectResult.Fail(text);
+                })
+                .Build();
+        }
+
+        /// <summary>
         /// rules/cb-formian-hive-awareness(-ui) (CMB-028; R7; MM p.108-109, PHB p.78): a formian taskmaster (Listen +9) 15 ft
         /// from a fighter in kit armor hears it (every awareness d20 forced to 10: Listen 19 against Move Silently 5 + 1);
         /// two formian workers (Listen +4) about 140 ft away do not (14 against 5 + 14), yet the hive mind makes them aware
         /// (MM p.108), so all three formians act in the surprise round and the fighter, who hears none of them, does not.
-        /// At the taskmaster's surprise turn every formian is still flat-footed (a surprise-round turn is not a regular turn,
-        /// PHB p.137); at its round 1 turn its own state has ended and, through the hive mind, the workers' too, though their
-        /// own regular turns come later (one is not flat-footed, so none are). The taskmaster is Scripted (it only records
-        /// the facts), the workers idle. AI: a Scripted fighter; Ui: a Ui fighter.
+        /// The taskmaster's surprise turn ends its own flat-footed state (PHB p.133) and, through the hive mind, the workers'
+        /// too, though their own turns come later (one is not flat-footed, so none are); the fighter stays flat-footed until
+        /// its turn in round 1. The taskmaster is Scripted (it only records the facts), the workers idle. AI: a Scripted
+        /// fighter; Ui: a Ui fighter.
         /// </summary>
         private static ScenarioDef FormianHiveAwareness(bool ui)
         {
@@ -9157,7 +9245,7 @@ namespace Tests.Scenarios
                 .Tweak("master", Sturdy)
                 .Force(20, 10, AwarenessDice, -1)
                 .Initiative("master", "w1", "w2", "hero")
-                .Turn("master", ScenarioBuilder.SurpriseRound, FlatFootedFacts("master", "master", "w1", "w2"), Step.EndTurn())
+                .Turn("master", ScenarioBuilder.SurpriseRound, FlatFootedFacts("master", "master", "w1", "w2", "hero"), Step.EndTurn())
                 .Turn("master", 1, FlatFootedFacts("m1", "master", "w1", "w2"), Step.EndTurn())
                 .Turn("hero", 1, AwarenessFacts("hero", "master", "w1", "w2"),
                     Step.Assert("reasons", ctx =>
@@ -9172,9 +9260,9 @@ namespace Tests.Scenarios
                         FactIs("reason.w1", "HiveMind"), FactIs("aware.hero", false)))
                 .Expect("A surprise round in which all three formians act and the fighter does not (MM p.108)",
                     Expect.All(SurpriseRoundRan(), SurpriseTurns("master", "w1", "w2")))
-                .Expect("At the taskmaster's surprise turn every formian is still flat-footed (PHB p.137, first regular turn)",
-                    Expect.All(FactIs("ff.master.master", true), FactIs("ff.master.w1", true), FactIs("ff.master.w2", true)))
-                .Expect("At the taskmaster's round 1 turn no formian is flat-footed, the workers through the hive mind (MM p.108)",
+                .Expect("At the taskmaster's surprise turn no formian is flat-footed, the workers through the hive mind; the fighter is (PHB p.133, MM p.108)",
+                    Expect.All(FactIs("ff.master.master", false), FactIs("ff.master.w1", false), FactIs("ff.master.w2", false), FactIs("ff.master.hero", true)))
+                .Expect("At the taskmaster's round 1 turn no formian is flat-footed (MM p.108)",
                     Expect.All(FactIs("ff.m1.master", false), FactIs("ff.m1.w1", false), FactIs("ff.m1.w2", false)))
                 .RecordDice()
                 .Build();
@@ -9207,8 +9295,8 @@ namespace Tests.Scenarios
                 .Turn("hero", 1, Step.EndTurn())
                 .Expect("The checks pass", Expect.AssertsPass())
                 .Expect("A surprise round in which only the hero acts", Expect.All(SurpriseRoundRan(), SurpriseTurns("hero")))
-                .Expect("The minotaur is surprised but not flat-footed; the orc and the hero, before their first regular turns, are (MM p.189, PHB p.137)",
-                    Expect.All(FactIs("mino.surprised", true), FactIs("ff.r0.mino", false), FactIs("ff.r0.orc", true), FactIs("ff.r0.hero", true)))
+                .Expect("The minotaur is surprised but not flat-footed, the unaware orc is; the hero, which acts, no longer is (MM p.189, PHB p.133, p.137)",
+                    Expect.All(FactIs("mino.surprised", true), FactIs("ff.r0.mino", false), FactIs("ff.r0.orc", true), FactIs("ff.r0.hero", false)))
                 .Expect("The minotaur makes an attack of opportunity as the hero walks away in the surprise round; the flat-footed orc none",
                     Expect.All(
                         v => v.Attacks("mino", "hero", true, 0).Count >= 1 ? ExpectResult.Pass("minotaur AoO") : ExpectResult.Fail("no minotaur AoO"),

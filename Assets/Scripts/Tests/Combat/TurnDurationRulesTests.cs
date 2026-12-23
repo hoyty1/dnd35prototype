@@ -52,6 +52,7 @@ public static class TurnDurationRulesTests
             TestDazeOnLaterCreatureCostsOneTurnOnly();
             TestDelayMovesTheCreature();
             TestSurpriseRound();
+            TestSurprisedRollAfterSurpriseRound();
         }
         finally
         {
@@ -149,10 +150,11 @@ public static class TurnDurationRulesTests
     /// <summary>
     /// The surprise round (combat basics step 22c, CMB-028; PHB p.137-138, R7) through TurnService: with some but not all
     /// combatants aware it runs first as round 0, in which only the aware reach their counts and take turns (the unaware
-    /// have no count reached and no turn start) and IsSurprised names the unaware; round 1 then runs every creature in the
-    /// same order (one initiative roll serves both). Everyone aware, no one aware, or no awareness given: no surprise
-    /// round, round 1 at once; nor when the only unaware creature cannot act (unconscious). A creature that delays in the
-    /// surprise round to act after an unaware one acts at that creature's count, and its count is reached once.
+    /// have not rolled initiative and are not in the order) and IsSurprised names the unaware; they roll when it ends and
+    /// round 1 runs everyone (<see cref="TestSurprisedRollAfterSurpriseRound"/>). Everyone aware, no one aware, or no
+    /// awareness given: no surprise round, round 1 at once; nor when the only unaware creature cannot act (unconscious). In
+    /// the surprise round a creature, a lone aware one too, may delay to act after an unaware one: it acts right after that
+    /// creature's turn in round 1, or loses the delayed action when its own count comes first (PHB p.160).
     /// </summary>
     private static void TestSurpriseRound()
     {
@@ -165,13 +167,16 @@ public static class TurnDurationRulesTests
             turns.OnInitiativeCountReached += ch => log.Add("count:" + ch.Stats.CharacterName);
             turns.OnTurnStarted += ch => log.Add("turn:" + ch.Stats.CharacterName);
             turns.OnDelayedTurnResumed += ch => log.Add("resume:" + ch.Stats.CharacterName);
+            turns.OnDelayLost += ch => log.Add("lost:" + ch.Stats.CharacterName);
             var all = new List<CharacterController> { a, b, c };
 
             turns.StartCombat(all, null, _ => true, all, ch => ch != b);
             Assert(turns.IsSurpriseRound && turns.StartedWithSurpriseRound && turns.CurrentRound == 0,
                 "Some but not all aware: the surprise round runs first, as round 0 (PHB p.137)", "round " + turns.CurrentRound);
             Assert(turns.IsSurprised(b) && !turns.IsSurprised(a) && !turns.IsSurprised(c), "IsSurprised names the unaware creature only");
-            int bRoll = turns.GetInitiative(b).Roll;
+            Assert(turns.GetInitiative(b) == null && turns.InitiativeOrder.Count == 2 && turns.Surprised.Count == 1,
+                "The unaware creature has not rolled initiative during the surprise round (PHB p.133, DMG p.23)");
+            int aRoll = turns.GetInitiative(a).Roll;
             turns.EndTurn();
             turns.EndTurn();
             Assert(!turns.IsSurpriseRound && turns.CurrentRound == 1 && !turns.IsSurprised(b) && turns.StartedWithSurpriseRound,
@@ -180,8 +185,9 @@ public static class TurnDurationRulesTests
             turns.EndTurn();
             string got = string.Join(" ", log);
             string want = "round0(surprise) count:Surprise A turn:Surprise A count:Surprise C turn:Surprise C round1 count:Surprise A turn:Surprise A count:Surprise B turn:Surprise B count:Surprise C turn:Surprise C";
-            Assert(got == want, "Only the aware act in the surprise round, with no count or turn start for the unaware; round 1 runs everyone in the same order (PHB p.138, R7)", "got: " + got);
-            Assert(turns.GetInitiative(b).Roll == bRoll, "One initiative roll serves the surprise round and the regular rounds (R7)");
+            Assert(got == want, "Only the aware act in the surprise round, with no count or turn start for the unaware; round 1 runs everyone (PHB p.137, R7)", "got: " + got);
+            Assert(turns.GetInitiative(a).Roll == aRoll, "An aware creature's one roll serves the surprise round and the regular rounds (PHB p.133)");
+            Assert(turns.GetInitiative(b) != null && turns.Surprised.Count == 0, "The unaware creature has rolled by round 1 (PHB p.133)");
             turns.EndCombat();
             Assert(!turns.IsSurpriseRound && !turns.IsSurprised(b), "Ending combat ends the surprise round's state");
 
@@ -207,21 +213,141 @@ public static class TurnDurationRulesTests
                 "With another unaware creature that can act there is a surprise round, and the one that cannot act is surprised too");
             turns.EndCombat();
 
-            // A delays in the surprise round to act after the unaware B: it acts at B's count, which passes with no turn.
+            // A delays in the surprise round to after C; its new count stays in round 1, where B joins at its own.
             log.Clear();
             turns.StartCombat(all, null, _ => true, all, ch => ch != b);
-            Assert(turns.BeginDelay(a, b), "A creature may delay in the surprise round (PHB p.160)");
+            Assert(turns.BeginDelay(a, c), "A creature may delay in the surprise round (PHB p.160)");
             turns.EndTurn();
             turns.EndTurn();
             turns.EndTurn();
             got = string.Join(" ", log);
-            want = "round0(surprise) count:Surprise A turn:Surprise A resume:Surprise A count:Surprise C turn:Surprise C round1 count:Surprise B turn:Surprise B";
-            Assert(got == want, "A delay after an unaware creature fires at its count in the surprise round; the delayer's count is reached once", "got: " + got);
+            want = "round0(surprise) count:Surprise A turn:Surprise A count:Surprise C turn:Surprise C resume:Surprise A round1";
+            Assert(got.StartsWith(want), "A delay after an aware creature fires in the surprise round; the delayer's count is reached once", "got: " + got);
+            Assert(turns.InitiativeOrder.Count == 3 && turns.GetInitiative(a).Total == turns.GetInitiative(c).Total,
+                "Round 1 keeps the delayer's new count and has every creature in the order");
+            turns.EndCombat();
+
+            // The lone aware A delays to after the unaware B, which comes before it in round 1: A acts right after B.
+            var bFirst = new List<CharacterController> { b, a, c };
+            log.Clear();
+            turns.StartCombat(all, null, _ => true, bFirst, ch => ch == a);
+            Assert(DelayRules.StartRefusal(a, turns).Ok && DelayRules.TargetRefusal(a, b, turns).Ok && DelayRules.ActsNextRound(a, b, turns),
+                "A lone aware creature may delay, to after an unaware one in the next round (PHB p.160)", DelayRules.StartRefusal(a, turns).Reason);
+            Assert(turns.BeginDelay(a, b), "TurnService.BeginDelay accepts an unaware creature to act after");
+            turns.EndTurn();
+            turns.EndTurn();
+            bool delayedTurn = turns.CurrentCharacter == a && turns.CurrentTurnIsDelayed;
+            turns.EndTurn();
+            got = string.Join(" ", log);
+            want = "round0(surprise) count:Surprise A turn:Surprise A round1 count:Surprise B turn:Surprise B count:Surprise A turn:Surprise A count:Surprise C turn:Surprise C";
+            Assert(got == want && delayedTurn && turns.GetInitiative(a).Total == turns.GetInitiative(b).Total,
+                "The delayer acts right after the unaware creature's turn in round 1, at its count (PHB p.160)", "got: " + got);
+            turns.EndCombat();
+
+            // B comes after A in round 1: A's own count comes first and the delayed action is lost. The same when B dies or
+            // leaves before it rolls (C then acts first).
+            foreach (string end in new[] { "later", "dead", "gone" })
+            {
+                log.Clear();
+                turns.StartCombat(all, null, _ => true, end == "later" ? all : new List<CharacterController> { c, b, a }, ch => ch == a);
+                turns.BeginDelay(a, b);
+                if (end == "dead")
+                    b.Stats.CurrentHP = -10;
+                else if (end == "gone")
+                    turns.RemoveFromInitiative(b);
+                turns.EndTurn();
+                if (end != "later")
+                    turns.EndTurn();
+                b.Stats.CurrentHP = b.Stats.TotalMaxHP;
+                got = string.Join(" ", log);
+                want = "round0(surprise) count:Surprise A turn:Surprise A round1 " + (end == "later" ? "" : "count:Surprise C turn:Surprise C ") + "count:Surprise A lost:Surprise A turn:Surprise A";
+                Assert(got == want && !turns.CurrentTurnIsDelayed && !turns.IsDelaying(a),
+                    "The delay after an unaware creature is lost at the delayer's own count (PHB p.160): " + end, "got: " + got);
+                turns.EndCombat();
+            }
+
+            // The only aware creature leaves at its own count, before its turn: round 1 still comes for the unaware.
+            log.Clear();
+            System.Action<CharacterController> leaveAtCount = ch => { if (ch == a) turns.RemoveFromInitiative(a); };
+            turns.OnInitiativeCountReached += leaveAtCount;
+            turns.StartCombat(all, null, _ => true, all, ch => ch == a);
+            turns.OnInitiativeCountReached -= leaveAtCount;
+            got = string.Join(" ", log);
+            want = "round0(surprise) count:Surprise A round1 count:Surprise B turn:Surprise B";
+            Assert(got == want && turns.IsCombatActive, "An order emptied at a count of the surprise round goes on to round 1", "got: " + got);
+            turns.EndCombat();
+
+            // The only aware creature is gone before the surprise round ends: round 1 still comes for the unaware.
+            log.Clear();
+            turns.StartCombat(all, null, _ => true, all, ch => ch == a);
+            turns.RemoveFromInitiative(a);
+            Assert(turns.IsCombatActive, "The aware side leaving the order in the surprise round does not end the combat");
+            turns.EndTurn();
+            got = string.Join(" ", log);
+            want = "round0(surprise) count:Surprise A turn:Surprise A round1 count:Surprise B turn:Surprise B";
+            Assert(got == want, "Then round 1 begins with the unaware", "got: " + got);
+            turns.EndCombat();
+
+            // An unaware creature that dies in the surprise round never rolls; the only aware one dead too does not stop round 1.
+            log.Clear();
+            turns.StartCombat(all, null, _ => true, all, ch => ch == a);
+            a.Stats.CurrentHP = -10;
+            b.Stats.CurrentHP = -10;
+            turns.EndTurn();
+            Assert(turns.IsCombatActive && turns.CurrentRound == 1 && turns.CurrentCharacter == c && turns.GetInitiative(b) == null,
+                "The dead do not roll after the surprise round; the living unaware creature acts in round 1", string.Join(" ", log));
             turns.EndCombat();
         }
         finally
         {
             Destroy(a, b, c, host);
+        }
+    }
+
+    /// <summary>
+    /// The unaware roll initiative after the surprise round with the modifier they have then (PHB p.133 step 3; DMG p.23):
+    /// one deafened during it takes the -4 on that roll (PHB p.307), and each joins the order at its total, while the aware
+    /// keep the rolls they made before it. No forced order here, so the totals alone place everyone.
+    /// </summary>
+    private static void TestSurprisedRollAfterSurpriseRound()
+    {
+        CharacterController a = Make("Late A"), b = Make("Late B"), c = Make("Late C"), d = Make("Late D");
+        TurnService turns = MakeTurnService(out GameObject host);
+        try
+        {
+            var all = new List<CharacterController> { a, b, c, d };
+            int normal = b.Stats.InitiativeModifier;
+            bool sorted = true, keptRolls = true, modifiers = true;
+            string bad = "";
+            for (int i = 0; i < 40; i++)
+            {
+                turns.StartCombat(all, null, _ => true, null, ch => ch == a || ch == d);
+                int aTotal = turns.GetInitiative(a).Total, dTotal = turns.GetInitiative(d).Total;
+                b.ApplyConditionDirect(CombatConditionType.Deafened, 5, "TurnDurationRulesTests");
+                turns.EndTurn();
+                turns.EndTurn();
+                modifiers &= turns.GetInitiative(b).Modifier == normal - 4 && turns.GetInitiative(c).Modifier == normal;
+                keptRolls &= turns.GetInitiative(a).Total == aTotal && turns.GetInitiative(d).Total == dTotal;
+                for (int k = 1; k < turns.InitiativeOrder.Count; k++)
+                {
+                    TurnService.InitiativeEntry hi = turns.InitiativeOrder[k - 1], lo = turns.InitiativeOrder[k];
+                    if (hi.Total < lo.Total || (hi.Total == lo.Total && hi.Modifier < lo.Modifier))
+                    {
+                        sorted = false;
+                        bad = turns.GetInitiativeOrderString();
+                    }
+                }
+                sorted &= turns.InitiativeOrder.Count == 4 && turns.CurrentCharacter == turns.InitiativeOrder[0].Character;
+                turns.EndCombat();
+                b.RemoveConditionDirect(CombatConditionType.Deafened);
+            }
+            Assert(modifiers, "A creature deafened in the surprise round rolls initiative after it with the -4 (PHB p.133, p.307)");
+            Assert(keptRolls, "The aware keep the initiative they rolled before the surprise round (PHB p.133)");
+            Assert(sorted, "The unaware join the order by total, then modifier, and round 1 starts at its top (PHB p.136)", bad);
+        }
+        finally
+        {
+            Destroy(a, b, c, d, host);
         }
     }
 

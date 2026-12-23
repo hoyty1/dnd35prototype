@@ -442,8 +442,9 @@ public partial class GameManager
         var labels = new List<string>();
         foreach (CharacterController c in choices)
         {
-            int count = _turnService.GetInitiative(c) != null ? _turnService.GetInitiative(c).Total : 0;
-            labels.Add($"Act after {c.Stats.CharacterName} (initiative {count}, {(DelayRules.ActsNextRound(pc, c, _turnService) ? "next round" : "this round")})");
+            TurnService.InitiativeEntry entry = _turnService.GetInitiative(c);
+            string count = entry != null ? "initiative " + entry.Total : "surprised, no initiative yet"; // it rolls after the surprise round
+            labels.Add($"Act after {c.Stats.CharacterName} ({count}, {(DelayRules.ActsNextRound(pc, c, _turnService) ? "next round" : "this round")})");
         }
         choices.Add(pc);
         labels.Add(DelayUntilNextTurnLabel);
