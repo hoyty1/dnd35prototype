@@ -888,6 +888,8 @@ public static class MmSkillTotalsTests
         // Step 10c, M-Z: the ochre jelly (Climb only, MM p.202), the shrieker and the violet fungus (mindless, no skills,
         // MM p.112).
         "ochre_jelly", "shrieker", "violet_fungus",
+        // Base of the 8th-level table's human barbarian 5, whose ranks are the DMG p.112 barbarian's; no MM entry of its own.
+        "human_warrior",
     };
 
     public static void RunAll()

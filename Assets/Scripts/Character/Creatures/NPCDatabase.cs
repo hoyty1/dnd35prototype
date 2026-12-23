@@ -73,6 +73,13 @@ public static partial class NPCDatabase
         return null;
     }
 
+    /// <summary>Whether an NPC id is registered; no warning when it is not, unlike <see cref="Get"/>.</summary>
+    public static bool Contains(string id)
+    {
+        Init();
+        return !string.IsNullOrEmpty(id) && _npcs.ContainsKey(id);
+    }
+
     /// <summary>Get all registered NPC definitions.</summary>
     public static IEnumerable<NPCDefinition> AllNPCs => _npcs.Values;
 

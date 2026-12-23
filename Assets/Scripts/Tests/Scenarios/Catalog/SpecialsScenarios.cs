@@ -238,7 +238,7 @@ namespace Tests.Scenarios
                     return new Pin
                     {
                         MinCount = 2, MaxCount = 4, RulesRef = "MM p.181-182",
-                        ConfiguredName = "The row's mephits are fire mephits whose entry names the breath weapon, and every one has it configured and ready (a 15-ft. cone of fire, 1d8, Reflex DC 12 half, recharge 1d4 rounds; MM p.182; batch 16 step 10)",
+                        ConfiguredName = "The group's fire mephits (the DMG row mixes kinds) have an entry that names the breath weapon, and every one has it configured and ready (a 15-ft. cone of fire, 1d8, Reflex DC 12 half, recharge 1d4 rounds; MM p.182; batch 16 step 10)",
                         Configured = v => FactIs(v, "breathText", FactOf(v, "count") + " of " + FactOf(v, "count"))
                             .And(FactIs(v, "withBreath", FactOf(v, "count"))).And(FactIs(v, "breath", "Cone|15|1d8|Fire|Reflex|12|ready")),
                         // Batch 16 step 17 (CRE-017's spell-like half) turned the pin into the data rule.

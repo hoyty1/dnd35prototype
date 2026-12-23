@@ -208,7 +208,12 @@ public static class DungeonEncounterTableData
             EncounterCreatureEntry creature = BuildCreatureFromGroup(
                 group, nameMap, out bool unresolved);
 
-            if (unresolved) unresolvedCount++;
+            if (unresolved)
+            {
+                unresolvedCount++;
+                Debug.LogWarning($"[EncounterTableData] L{dungeonLevel} [{rollMin}-{rollMax}]: no NPC entry for " +
+                                 $"'{group.RawText}'; it will not spawn");
+            }
 
             if (creature != null)
             {
@@ -219,12 +224,17 @@ public static class DungeonEncounterTableData
                 // level 5 a crocodile companion counts as effective level 2, PHB p.36, which changes none of its statistics;
                 // the companion's magical-beast treatment for type-dependent effects, link and share spells are not built,
                 // CHR-193). It is part of the NPC's CR (no XP or EL of its own: DungeonEncounterSpawner marks the spawn
-                // clone NPCDefinition.CompanionOfNpc). ResolveCreatureName always gives an id (its normalized fallback), so
-                // a companion NPCDatabase lacks shows only as the spawner's "base creature not found" warning.
+                // clone NPCDefinition.CompanionOfNpc).
                 string companion = CompanionName(group);
                 if (companion != null)
                 {
                     string companionId = ResolveCreatureName(companion, nameMap);
+                    if (companionId == null)
+                    {
+                        // As an unknown creature of the row's own: the spawner names it as missing.
+                        companionId = NormalizeName(companion);
+                        unresolvedCount++;
+                    }
                     entry.Creatures.Add(new EncounterCreatureEntry
                     {
                         BaseCreatureId = companionId,
@@ -264,31 +274,35 @@ public static class DungeonEncounterTableData
 
         if (group.IsNpc)
         {
-            // NPC with class levels — resolve race as creature ID
-            string raceId = ResolveCreatureName(group.NpcRace, nameMap);
-            if (raceId == null)
+            // A row whose whole text names a registered entry spawns that complete sample (the human monk, DMG p.118);
+            // any other NPC is its race's entry with the class levels on it.
+            string sampleId = ResolveCreatureName(group.RawText, nameMap);
+            if (sampleId != null)
             {
-                // Try the full NPC description as a name map key
-                raceId = ResolveCreatureName(group.RawText, nameMap);
+                creature.BaseCreatureId = sampleId;
             }
-            if (raceId == null)
+            else
             {
-                // Last resort: use race as ID directly
-                raceId = group.NpcRace != null
-                    ? group.NpcRace.ToLower().Replace(" ", "_")
-                    : "human";
-                unresolved = true;
-            }
+                string raceId = ResolveCreatureName(group.NpcRace, nameMap);
+                if (raceId == null)
+                {
+                    raceId = NormalizeName(group.NpcRace);
+                    unresolved = true;
+                }
 
-            creature.BaseCreatureId = raceId;
-            creature.TemplateClass = CapitalizeFirst(group.NpcClass);
-            creature.TemplateLevel = group.NpcLevel;
-            creature.Advancement = group.Advancement;
+                creature.BaseCreatureId = raceId;
+                creature.TemplateClass = CapitalizeFirst(group.NpcClass);
+                creature.TemplateLevel = group.NpcLevel;
+                creature.Advancement = group.Advancement;
+            }
         }
         else
         {
+            string[][] kindSets = KindSetsOf(group.CreatureName);
+            creature.MixedKindSets = kindSets;
+
             // Standard creature — resolve name to NPCDatabase ID
-            string creatureId = ResolveCreatureName(group.CreatureName, nameMap);
+            string creatureId = kindSets != null ? kindSets[0][0] : ResolveCreatureName(group.CreatureName, nameMap);
             if (creatureId == null)
             {
                 // Fallback: normalize the creature name to ID format
@@ -341,44 +355,61 @@ public static class DungeonEncounterTableData
     // =========================================================================
 
     /// <summary>
-    /// Resolve a CSV creature name to an NPCDatabase ID using the name map
-    /// and fallback normalization.
+    /// The generic names of the DMG tables that stand for several kinds of creature: "mephits (mixed types)" (DMG p.80,
+    /// 6th-level table, d% 64-65). A row with such a name draws its group from one set of kinds that keep company
+    /// (<see cref="EncounterCreatureEntry.MixedKindSets"/>).
+    /// The mephits: similar kinds gather where all of them are comfortable, water, ooze and ice for one (MM p.181).
+    /// Delegated RAW reading (2026-12-23): the other sets follow where each kind heals (MM p.181-185): flame and heat for
+    /// fire, magma and steam; dry ground for dust, salt and earth; the air mephit heals in any moving air and fits every set.
+    /// </summary>
+    internal static readonly Dictionary<string, string[][]> MixedKinds =
+        new Dictionary<string, string[][]>(StringComparer.OrdinalIgnoreCase)
+        {
+            {
+                "mephit", new[]
+                {
+                    new[] { "water_mephit", "ooze_mephit", "ice_mephit", "air_mephit" },
+                    new[] { "fire_mephit", "magma_mephit", "steam_mephit", "air_mephit" },
+                    new[] { "dust_mephit", "salt_mephit", "earth_mephit", "air_mephit" },
+                }
+            },
+        };
+
+    /// <summary>The sets of kinds a generic name stands for (<see cref="MixedKinds"/>), singular or plural, or null.</summary>
+    private static string[][] KindSetsOf(string csvName)
+    {
+        foreach (string candidate in EncounterDescriptionParser.NameCandidates(csvName))
+        {
+            if (MixedKinds.TryGetValue(candidate, out string[][] sets))
+                return sets;
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// Resolve a CSV creature name to an NPCDatabase id: the name as it is, then its possible singulars
+    /// (<see cref="EncounterDescriptionParser.NameCandidates"/>), each through the name map and then in id form, keeping
+    /// the first id that is registered.
     /// </summary>
     /// <param name="csvName">Creature name from the CSV.</param>
     /// <param name="nameMap">Name resolution map (may be null).</param>
-    /// <returns>Resolved ID, or null if unresolvable.</returns>
-    private static string ResolveCreatureName(
+    /// <returns>A registered id, or null when no entry has that name.</returns>
+    internal static string ResolveCreatureName(
         string csvName, Dictionary<string, string> nameMap)
     {
-        if (string.IsNullOrWhiteSpace(csvName)) return null;
-        csvName = csvName.Trim();
-
-        // Check name map (case-insensitive)
-        if (nameMap != null)
+        foreach (string candidate in EncounterDescriptionParser.NameCandidates(csvName))
         {
-            string mapped;
-            if (nameMap.TryGetValue(csvName, out mapped))
+            if (nameMap != null
+                && (nameMap.TryGetValue(candidate, out string mapped)
+                    || nameMap.TryGetValue(candidate.ToLowerInvariant(), out mapped))
+                && NPCDatabase.Contains(mapped))
                 return mapped;
 
-            // Try lowercase
-            string lower = csvName.ToLowerInvariant();
-            if (nameMap.TryGetValue(lower, out mapped))
-                return mapped;
-
-            // Try singular (strip trailing 's')
-            if (lower.EndsWith("s") && !lower.EndsWith("ss"))
-            {
-                string singular = lower.Substring(0, lower.Length - 1);
-                if (nameMap.TryGetValue(singular, out mapped))
-                    return mapped;
-            }
+            string id = NormalizeName(candidate);
+            if (NPCDatabase.Contains(id))
+                return id;
         }
-
-        // Fallback: normalize to ID format
-        string normalized = NormalizeName(csvName);
-
-        // Return normalized form — it will be validated against NPCDatabase at spawn time
-        return normalized;
+        return null;
     }
 
     /// <summary>

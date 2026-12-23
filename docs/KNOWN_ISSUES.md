@@ -35,12 +35,12 @@ Entries per section:
 | [Spells and metamagic](issues/SPL.md) | SPL | 0 | 139 | 325 | 464 | SPL-573 |
 | [Characters, feats and classes](issues/CHR.md) | CHR | 0 | 57 | 135 | 192 | CHR-255 |
 | [Creatures, templates and summoning](issues/CRE.md) | CRE | 0 | 233 | 175 | 408 | CRE-482 |
-| [Encounters](issues/ENC.md) | ENC | 1 | 19 | 33 | 53 | ENC-058 |
+| [Encounters](issues/ENC.md) | ENC | 1 | 16 | 33 | 50 | ENC-058 |
 | [Items, store, crafting and treasure](issues/ITM.md) | ITM | 0 | 107 | 304 | 411 | ITM-527 |
 | [AI](issues/AI.md) | AI | 0 | 6 | 70 | 76 | AI-125 |
 | [UI](issues/UI.md) | UI | 1 | 5 | 63 | 69 | UI-072 |
 | [Tests](issues/TST.md) | TST | 0 | 1 | 37 | 38 | TST-062 |
-| **All** | | 2 | 653 | 1422 | 2077 | |
+| **All** | | 2 | 650 | 1422 | 2074 | |
 
 ## Top issues
 
@@ -50,7 +50,6 @@ The entries that matter most in fights of levels 1-8, at most 25: the High ones 
 |---|---|---|---|---|
 | [UI-069](issues/UI.md) | High | UI | Cancel in the level-up feat picker hangs the game, also before the first battle of a custom party | Yes |
 | [ENC-042](issues/ENC.md) | High | ENC | Treasure after a fight counts dead enemies of earlier fights and leaves out enemies defeated alive | Yes |
-| [ENC-002](issues/ENC.md) | Med | ENC | 34 of the DMG dungeon-table rows spawn nothing or lose part of the group | Yes |
 | [CORE-015](issues/CORE.md) | Med | CORE | Every victory gives a free full rest that revives the dead and renews every spell | Yes |
 | [AI-122](issues/AI.md) | Med | AI | AI-run creatures never take a double move, so they reach the party a round late | Yes |
 | [AI-124](issues/AI.md) | Med | AI | AI-run creatures never wake a comrade put to sleep | Yes |

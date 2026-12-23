@@ -200,7 +200,7 @@ public static class EncounterDescriptionParser
 
     /// <summary>
     /// Half-dragon pattern: "{count} half-dragon Nth-level {class}"
-    /// Example: "1 half-dragon 4th-level fighter"
+    /// Example: "1 half-dragon 4th-level fighter" (DMG p.79, 6th-level table)
     /// </summary>
     private static readonly Regex HalfDragonPattern = new Regex(
         @"^(\d+)\s+half-dragon\s+(\d+)(?:st|nd|rd|th)-level\s+(\w+)$",
@@ -449,7 +449,8 @@ public static class EncounterDescriptionParser
     }
 
     /// <summary>
-    /// Try to parse a half-dragon entry like "1 half-dragon 4th-level fighter".
+    /// Try to parse a half-dragon entry like "1 half-dragon 4th-level fighter". The race stays "half-dragon": no NPC
+    /// entry or creature template of that name exists yet (ENC-005), so the row spawns nothing instead of a plain human.
     /// </summary>
     private static ParsedCreatureGroup TryParseHalfDragon(string text)
     {
@@ -463,12 +464,11 @@ public static class EncounterDescriptionParser
         return new ParsedCreatureGroup
         {
             CountExpression = new DiceExpression(0, 0, count, count.ToString()),
-            CreatureName = "human", // base race assumed human for half-dragon
-            NpcRace = "human",
+            CreatureName = "half-dragon",
+            NpcRace = "half-dragon",
             NpcClass = CapitalizeFirst(className),
             NpcLevel = level,
             Advancement = ClassAdvancement.PrintedSample,
-            TemplateIds = new List<string> { "half-dragon" },
             RawText = text
         };
     }
@@ -731,41 +731,22 @@ public static class EncounterDescriptionParser
     }
 
     /// <summary>
-    /// Attempt basic plural → singular normalization for creature names.
-    /// Handles common English plural patterns used in the DMG tables.
+    /// The names to try, in order, for a creature name of the DMG tables that may be plural: the name as it is, then its
+    /// possible singulars ("mummies" to "mummy", "stirges" to "stirge", "xes" to "x"). The spelling alone does not tell which
+    /// is right, so the caller keeps the first one it knows (DungeonEncounterTableData.ResolveCreatureName).
     /// </summary>
-    /// <param name="name">Creature name (possibly plural).</param>
-    /// <returns>Depluralized name.</returns>
-    public static string Depluralize(string name)
+    public static IEnumerable<string> NameCandidates(string name)
     {
-        if (string.IsNullOrEmpty(name)) return name;
+        if (string.IsNullOrWhiteSpace(name)) yield break;
+        name = name.Trim();
+        yield return name;
 
-        // Special cases from DMG tables
-        if (name.EndsWith("fungi", StringComparison.OrdinalIgnoreCase))
-            return name.Substring(0, name.Length - 1) + "us"; // fungi → fungus
         if (name.EndsWith("ies", StringComparison.OrdinalIgnoreCase) && name.Length > 4)
-            return name.Substring(0, name.Length - 3) + "y"; // harpies → harpy
-        if (name.EndsWith("ves", StringComparison.OrdinalIgnoreCase) && name.Length > 4)
-            return name.Substring(0, name.Length - 3) + "f"; // wolves → wolf (not used in DMG but general)
+            yield return name.Substring(0, name.Length - 3) + "y";
+        if (name.EndsWith("s", StringComparison.OrdinalIgnoreCase)
+            && !name.EndsWith("ss", StringComparison.OrdinalIgnoreCase) && name.Length > 2)
+            yield return name.Substring(0, name.Length - 1);
         if (name.EndsWith("es", StringComparison.OrdinalIgnoreCase) && name.Length > 3)
-        {
-            // Check if base form exists: "mummies" → "mummy" (handled by -ies above)
-            // For "oozes" → "ooze", "gnolls" → won't match
-            string withoutEs = name.Substring(0, name.Length - 2);
-            // Don't strip -es from names that need it
-            if (!withoutEs.EndsWith("s", StringComparison.OrdinalIgnoreCase))
-                return withoutEs;
-        }
-        if (name.EndsWith("s", StringComparison.OrdinalIgnoreCase) && name.Length > 2)
-        {
-            // Don't strip 's' from names ending in 'ss' (e.g., "cockatrice" isn't "cockatrics")
-            if (!name.EndsWith("ss", StringComparison.OrdinalIgnoreCase) &&
-                !name.EndsWith("us", StringComparison.OrdinalIgnoreCase))
-            {
-                return name.Substring(0, name.Length - 1);
-            }
-        }
-
-        return name;
+            yield return name.Substring(0, name.Length - 2);
     }
 }

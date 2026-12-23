@@ -712,6 +712,8 @@ public static class DungeonEncounterTableManager
         // An NPC row's race "kobold" (5th-level kobold sorcerer NPC, level 5, d% 89-90): the MM kobold is the 1st-level
         // warrior entry (MM p.161), whose Hit Die the class levels replace (MM p.290). Batch 15 step 8 (ENC-002 narrowed).
         _creatureNameMap["kobold"] = "kobold_warrior";
+        // The same for the race "human" (dominated 5th-level human barbarian NPC, level 8, d% 36-37, DMG p.80).
+        _creatureNameMap["human"] = "human_warrior";
         _creatureNameMap["orc warrior"] = "orc_warrior";
         _creatureNameMap["hobgoblin warrior"] = "hobgoblin_warrior";
         _creatureNameMap["half-orc warrior"] = "half_orc_warrior";
@@ -723,9 +725,7 @@ public static class DungeonEncounterTableManager
         _creatureNameMap["young copper dragon"] = "dragon_copper_young";
         _creatureNameMap["young white dragon"] = "dragon_white_young";
 
-        // Generic mephit → fire mephit (most common encounter)
-        _creatureNameMap["mephits"] = "fire_mephit";
-        _creatureNameMap["mephit"] = "fire_mephit";
+        // "mephits (mixed types)" is no single creature: DungeonEncounterTableData.MixedKinds.
 
         // ── Phase 2 name mappings ──────────────────────────────────
         // New creatures
@@ -785,7 +785,7 @@ public static class DungeonEncounterTableManager
         // Typo fix: CSV has "duergar dwarves" but old mapping had "duargar dwarves"
         _creatureNameMap["duergar dwarves"] = "duergar";
 
-        // NPC class entries — map to closest leveled NPC variant in NPCDatabase
+        // A row whose whole text names a registered sample spawns it: the DMG's own 5th-level monk (DMG p.118).
         _creatureNameMap["5th-level human monk npc"] = "human_monk_5";
         _creatureNameMap["human monk npc"] = "human_monk_5";
 
@@ -808,47 +808,17 @@ public static class DungeonEncounterTableManager
         _creatureNameMap["small viper snakes"] = "viper_small";
         _creatureNameMap["medium viper snakes"] = "viper_medium";
 
-        // Sized vermin where exact size variant not in DB — map to closest
-        _creatureNameMap["medium monstrous scorpions"] = "monstrous_scorpion_small";  // no medium variant
-        _creatureNameMap["medium monstrous spiders"] = "monstrous_spider_small";      // no medium variant
-        _creatureNameMap["large monstrous centipedes"] = "monstrous_centipede_medium"; // no large variant
-        _creatureNameMap["large monstrous scorpions"] = "monstrous_scorpion_small";   // no large variant
-        _creatureNameMap["large monstrous spiders"] = "monstrous_spider_small";       // no large variant
-
         // Compound/template creature names
         _creatureNameMap["human warrior skeletons"] = "skeleton_human_warrior";
-        _creatureNameMap["troglodyte zombies"] = "zombie_shambler";   // closest zombie variant
         _creatureNameMap["hellcat"] = "hellcat";                      // direct ID match
     }
 
     /// <summary>
-    /// Attempt to resolve a CSV creature name to an NPCDatabase ID.
-    /// Tries: exact match in map → normalized ID form → fuzzy fallback.
-    /// Returns null if unresolvable.
+    /// Resolve a CSV creature name to an NPCDatabase id, as the table builder does
+    /// (<see cref="DungeonEncounterTableData.ResolveCreatureName"/>), or null.
     /// </summary>
     private static string ResolveCreatureName(string csvName)
-    {
-        if (string.IsNullOrWhiteSpace(csvName)) return null;
-
-        csvName = csvName.Trim();
-
-        // Check typo/variant map first
-        if (_creatureNameMap != null)
-        {
-            string mapped;
-            if (_creatureNameMap.TryGetValue(csvName, out mapped))
-                return mapped;
-        }
-
-        // Normalize to ID format: lowercase, spaces → underscores, strip hyphens
-        string idForm = csvName.ToLower()
-            .Replace(" ", "_")
-            .Replace("-", "_")
-            .Replace("'", "");
-
-        // Direct ID lookup (would need NPCDatabase at runtime — return the id form)
-        return idForm;
-    }
+        => DungeonEncounterTableData.ResolveCreatureName(csvName, _creatureNameMap);
 
     // =========================================================================
     //  Debug / Utility

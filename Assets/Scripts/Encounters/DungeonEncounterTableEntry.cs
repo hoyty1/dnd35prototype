@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 /// <summary>
 /// Direction a cascade roll should redirect to when a d% result falls
@@ -74,10 +75,14 @@ public class DungeonEncounterTableEntry
         def.TargetEL = EL;
         def.Environment = "Underground";
 
+        // Where each table creature starts in def.Entries: a mixed group becomes one entry per kind drawn.
+        var startOf = new int[Creatures.Count];
         for (int i = 0; i < Creatures.Count; i++)
         {
             // Clone the entry so the table data stays immutable
             var src = Creatures[i];
+            startOf[i] = def.Entries.Count;
+            int companionOf = src.CompanionOfEntry >= 0 && src.CompanionOfEntry < i ? startOf[src.CompanionOfEntry] : -1;
             var clone = new EncounterCreatureEntry
             {
                 BaseCreatureId = src.BaseCreatureId,
@@ -86,16 +91,25 @@ public class DungeonEncounterTableEntry
                 Advancement = src.Advancement,
                 Count = src.Count,
                 CountExpression = src.CountExpression, // Phase 5: carry over dice expression
-                CompanionOfEntry = src.CompanionOfEntry,
+                CompanionOfEntry = companionOf,
                 CreatureTemplateIds = src.CreatureTemplateIds != null
                     ? new List<string>(src.CreatureTemplateIds) : null
             };
 
             // A companion comes one per NPC of the group it accompanies (batch 15 step 8, DC8): that group's rolled count.
-            if (src.CompanionOfEntry >= 0 && src.CompanionOfEntry < def.Entries.Count)
-                clone.Count = def.Entries[src.CompanionOfEntry].Count;
+            if (companionOf >= 0)
+                clone.Count = def.Entries[companionOf].Count;
             else
                 clone.ResolveCount(); // Phase 5: resolve dice expression to concrete count
+
+            // "Mixed types": a kind for each creature of the rolled count (DMG p.80), all from one set.
+            if (src.MixedKindSets != null)
+            {
+                foreach (IGrouping<string, string> kind in
+                         EncounterCreatureEntry.DrawMixedKinds(src.MixedKindSets, clone.Count).GroupBy(id => id))
+                    def.Entries.Add(new EncounterCreatureEntry(kind.Key, kind.Count()));
+                continue;
+            }
 
             def.Entries.Add(clone);
         }

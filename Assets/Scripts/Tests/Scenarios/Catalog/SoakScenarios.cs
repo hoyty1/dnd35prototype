@@ -237,6 +237,9 @@ namespace Tests.Scenarios
             public string ExpectName;
             /// <summary>The NPCDatabase id the row's creature resolves to (rules/specials-spawn-* checks it).</summary>
             public string CreatureId;
+            /// <summary>The row mixes kinds ("mephits (mixed types)", DMG p.80): the group measures <see cref="CreatureId"/> alone, so
+            /// every creature of the rolled count is made one (rules/dmg-row-mixed-mephits plays the row as it is).</summary>
+            public bool OneKind;
             /// <summary>The group's short name: rules/specials-spawn-&lt;slug&gt;.</summary>
             public string Slug;
             /// <summary>The special ability the group is in the soak for.</summary>
@@ -254,7 +257,7 @@ namespace Tests.Scenarios
         /// 6/43-45 (not 3/36-38, a single ghast, or 8/43-44, ghasts with ghouls), the barghest's 4/11-12 (not the pack of
         /// 8/13-14), the lantern archons' 4/13-14 (1d3; not the single one of 2/11-12 or the 1d4+2 of 6/11-12) and the
         /// manticore's 5/50-51 (not the 1d3 of 7/52-53). The brass wyrmling's only row is on level 3 (3/22-23), and the
-        /// mephits' only row is 6/64-65 ("mephits (mixed types)", which the table manager maps to fire mephits).
+        /// mephits' only row is 6/64-65 ("mephits (mixed types)", made fire mephits here: <see cref="SpecialGroup.OneKind"/>).
         /// </summary>
         public static readonly SpecialGroup[] SpecialGroups =
         {
@@ -275,7 +278,7 @@ namespace Tests.Scenarios
             new SpecialGroup { Group = 8, Row = "3/22-23", DungeonLevel = 3, Roll = 22, Label = "wyrmling brass dragon", ExpectName = "wyrmling brass dragon",
                 CreatureId = "dragon_brass_wyrmling", Slug = "brass-wyrmling", Special = "fire line and sleep gas", Issue = "AI-008" },
             new SpecialGroup { Group = 9, Row = "6/64-65", DungeonLevel = 6, Roll = 64, Label = "1d3+1 fire mephits", ExpectName = "mephits",
-                CreatureId = "fire_mephit", Slug = "fire-mephits", Special = "breath weapon and spell-like abilities", Issue = "CRE-017" },
+                CreatureId = "fire_mephit", OneKind = true, Slug = "fire-mephits", Special = "breath weapon and spell-like abilities", Issue = "CRE-017" },
             new SpecialGroup { Group = 10, Row = "4/11-12", DungeonLevel = 4, Roll = 11, Label = "barghest", ExpectName = "1 barghest",
                 CreatureId = "barghest", Slug = "barghest", Special = "spell-like abilities", Issue = "CRE-017" },
             new SpecialGroup { Group = 11, Row = "4/13-14", DungeonLevel = 4, Roll = 13, Label = "1d3 lantern archons", ExpectName = "lantern archons",
@@ -297,15 +300,25 @@ namespace Tests.Scenarios
         /// the spawn: it unregisters the per-job "spawn_..." ids with DungeonEncounterSpawner.CleanupSpawnEntries. Throws
         /// InvalidOperationException (a setup error) when the row is another one, resolves no creature, needs a stand-in
         /// for a missing base creature, or spawns anything but the group's creature (<see cref="SpecialGroup.CreatureId"/>,
-        /// or that id with a "_n" suffix): RequireDmgRow matches a name fragment only, and group 9 relies on the table
-        /// manager mapping "mephits (mixed types)" to fire mephits, so the soak checks what it measures.
+        /// or that id with a "_n" suffix): RequireDmgRow matches a name fragment only, so the soak checks what it measures.
+        /// The mixed mephits of group 9 are all made fire mephits first (<see cref="SpecialGroup.OneKind"/>).
         /// </summary>
         public static DungeonEncounterSpawner.SpawnResult PrepareSpecialGroup(SpecialGroup g, out EncounterDefinition encounter)
         {
             if (!DungeonEncounterTableManager.IsLoaded)
                 DungeonEncounterTableManager.LoadTables();
             string what = "specials group " + g.Group + " (" + g.Row + ", " + g.Label + ")";
+            Random.State beforeRow = Random.state;
             encounter = RequireDmgRow(g.DungeonLevel, g.Roll, g.ExpectName, what);
+            if (g.OneKind)
+            {
+                // Roll the row's count again from the same state: the kind draws leave no mark on the placement's dice.
+                DungeonEncounterTableEntry row = DungeonEncounterTableManager.GetTable(g.DungeonLevel).Entries.First(e => e.MatchesRoll(g.Roll));
+                Random.state = beforeRow;
+                int count = row.Creatures[0].CountExpression.Roll();
+                encounter.Entries.Clear();
+                encounter.AddCreature(g.CreatureId, count);
+            }
             List<string> standIns = ApplyMissingBaseStandIns(encounter);
             if (standIns.Count > 0)
                 throw new InvalidOperationException(what + ": '" + encounter.Name + "' needs a stand-in (" + string.Join("; ", standIns)
@@ -462,7 +475,7 @@ namespace Tests.Scenarios
             }
         }
 
-        private static GeneratedActors Place(GeneratedActors gen, EncounterDefinition encounter,
+        internal static GeneratedActors Place(GeneratedActors gen, EncounterDefinition encounter,
             DungeonEncounterSpawner.SpawnResult spawn, int level, List<string> rejected)
         {
             int count = Math.Min(spawn.Count, ScenarioLimits.MaxNpcActors);

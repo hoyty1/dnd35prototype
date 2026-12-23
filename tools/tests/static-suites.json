@@ -1864,6 +1864,17 @@
       "notes": "ENC-001: EnsureNPCPoolSize removes a non-pool controller left in NPCs (the Lion's Shield lion, CRE-005) and grows the pool to exactly the requested size; a hidden party slot holds no grid square and spawn placement may use it; needs a scene GameManager"
     },
     {
+      "type": "Tests.Encounters.EncounterRowTests",
+      "needs": "either",
+      "skip": "",
+      "expectThrow": "",
+      "passed": 65,
+      "failed": 0,
+      "flakyFailures": 0,
+      "knownFailures": [],
+      "notes": "ENC-002, ENC-003, ENC-027 (2026-12-23, DMG p.79-80): every non-cascade row of the CSV tables, levels 1-8 (238), prepared whole through DungeonEncounterSpawner (no warning, the rolled count), with the rows whose creature has no NPC entry listed by name (NoEntryYet: only 6/53, the half-dragon fighter, ENC-005; an entry that starts to spawn fails until it is taken off the list); 41 golden rows (plurals, size variants, races, compounds); every id of the hard-coded fallback tables; the singular candidates; the human monk 5 sample and the human barbarian 5; the mixed mephits (200 rolls: 2-4 of at least two kinds, all from one set that shares a locale, MM p.181, all ten seen) and a companion after a mixed group. 65/65."
+    },
+    {
       "type": "Tests.Encounters.NpcSpellLoadoutTests",
       "needs": "either",
       "skip": "",

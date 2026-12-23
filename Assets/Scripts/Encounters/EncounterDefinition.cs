@@ -59,6 +59,13 @@ public class EncounterCreatureEntry
     public DiceExpression CountExpression;
 
     /// <summary>
+    /// The kinds a table row leaves open ("mephits (mixed types)", DMG p.80), as sets of kinds that keep company
+    /// (<see cref="DungeonEncounterTableData.MixedKinds"/>; shared, never changed), or null. When set, each creature of the
+    /// group is of a kind drawn when the encounter is rolled (<see cref="DrawMixedKinds"/>), not <see cref="BaseCreatureId"/>.
+    /// </summary>
+    public string[][] MixedKindSets;
+
+    /// <summary>
     /// The index, in the same table entry, of the NPC group this creature accompanies (a DMG row's "(with crocodile)":
     /// one per NPC), or -1. <see cref="DungeonEncounterTableEntry.ToEncounterDefinition"/> gives it that group's rolled
     /// count instead of rolling its own (batch 15 step 8, DC8).
@@ -82,6 +89,26 @@ public class EncounterCreatureEntry
             Count = CountExpression.Modifier;
         }
         return Count;
+    }
+
+    /// <summary>
+    /// Draw the kinds of a mixed group of <paramref name="count"/>: one of <paramref name="sets"/>, each as likely, then
+    /// kinds of that set, none twice before all have come up, so a group of two or more is always mixed. A group is of
+    /// similar kinds that share a locale (MM p.181); the even odds are a delegated RAW reading (2026-12-23).
+    /// </summary>
+    public static List<string> DrawMixedKinds(string[][] sets, int count)
+    {
+        string[] kinds = sets[UnityEngine.Random.Range(0, sets.Length)];
+        var drawn = new List<string>();
+        var left = new List<string>();
+        while (drawn.Count < count)
+        {
+            if (left.Count == 0) left.AddRange(kinds);
+            int pick = UnityEngine.Random.Range(0, left.Count);
+            drawn.Add(left[pick]);
+            left.RemoveAt(pick);
+        }
+        return drawn;
     }
 
     /// <summary>Whether this entry specifies class levels.</summary>
