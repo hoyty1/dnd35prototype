@@ -29,23 +29,47 @@ Entries per section:
 | Section | Prefix | High | Med | Low | Total | Next ID |
 |---|---|---|---|---|---|---|
 | [Build, repo and tooling](issues/REPO.md) | REPO | 0 | 4 | 8 | 12 | REPO-019 |
-| [Runtime loop and core](issues/CORE.md) | CORE | 0 | 17 | 14 | 31 | CORE-041 |
-| [Combat](issues/CMB.md) | CMB | 0 | 70 | 107 | 177 | CMB-327 |
-| [Grid and movement](issues/GRID.md) | GRID | 0 | 11 | 14 | 25 | GRID-038 |
-| [Spells and metamagic](issues/SPL.md) | SPL | 0 | 120 | 147 | 267 | SPL-368 |
-| [Characters, feats and classes](issues/CHR.md) | CHR | 1 | 78 | 59 | 138 | CHR-194 |
-| [Creatures, templates and summoning](issues/CRE.md) | CRE | 0 | 214 | 67 | 281 | CRE-337 |
-| [Encounters](issues/ENC.md) | ENC | 0 | 17 | 18 | 35 | ENC-038 |
-| [Items, store, crafting and treasure](issues/ITM.md) | ITM | 0 | 164 | 184 | 348 | ITM-451 |
-| [AI](issues/AI.md) | AI | 0 | 7 | 57 | 64 | AI-113 |
-| [UI](issues/UI.md) | UI | 0 | 12 | 48 | 60 | UI-063 |
-| [Tests](issues/TST.md) | TST | 0 | 8 | 32 | 40 | TST-062 |
-| **All** | | 1 | 722 | 755 | 1478 | |
+| [Runtime loop and core](issues/CORE.md) | CORE | 0 | 5 | 27 | 32 | CORE-042 |
+| [Combat](issues/CMB.md) | CMB | 0 | 62 | 218 | 280 | CMB-432 |
+| [Grid and movement](issues/GRID.md) | GRID | 0 | 15 | 27 | 42 | GRID-057 |
+| [Spells and metamagic](issues/SPL.md) | SPL | 0 | 139 | 325 | 464 | SPL-573 |
+| [Characters, feats and classes](issues/CHR.md) | CHR | 0 | 59 | 135 | 194 | CHR-255 |
+| [Creatures, templates and summoning](issues/CRE.md) | CRE | 0 | 233 | 175 | 408 | CRE-482 |
+| [Encounters](issues/ENC.md) | ENC | 1 | 19 | 33 | 53 | ENC-058 |
+| [Items, store, crafting and treasure](issues/ITM.md) | ITM | 0 | 107 | 304 | 411 | ITM-527 |
+| [AI](issues/AI.md) | AI | 0 | 6 | 70 | 76 | AI-125 |
+| [UI](issues/UI.md) | UI | 1 | 5 | 63 | 69 | UI-072 |
+| [Tests](issues/TST.md) | TST | 0 | 1 | 37 | 38 | TST-062 |
+| **All** | | 2 | 655 | 1422 | 2079 | |
 
 ## Top issues
 
-The most impactful entries, mainly High, plus any regression from the latest batch whatever its severity. Repo breakers, soft-locks and crashes come first, then rules errors that affect every fight.
+The entries that matter most in fights of levels 1-8, at most 25: the High ones first (soft-locks and errors that spoil every session), then the Med ones that change the most fights, plus any regression from the latest batch whatever its severity.
 
 | ID | Severity | Area | Summary | Player-visible |
 |---|---|---|---|---|
-| [CHR-020](issues/CHR.md) | High | CHR | The animal companion and wild empathy have no rules path; a few druid, ranger and bard features have nothing in play to act on | Yes |
+| [UI-069](issues/UI.md) | High | UI | Cancel in the level-up feat picker hangs the game, also before the first battle of a custom party | Yes |
+| [ENC-042](issues/ENC.md) | High | ENC | Treasure after a fight counts dead enemies of earlier fights and leaves out enemies defeated alive | Yes |
+| [ENC-002](issues/ENC.md) | Med | ENC | 34 of the DMG dungeon-table rows spawn nothing or lose part of the group | Yes |
+| [CORE-015](issues/CORE.md) | Med | CORE | Every victory gives a free full rest that revives the dead and renews every spell | Yes |
+| [AI-122](issues/AI.md) | Med | AI | AI-run creatures never take a double move, so they reach the party a round late | Yes |
+| [AI-124](issues/AI.md) | Med | AI | AI-run creatures never wake a comrade put to sleep | Yes |
+| [CRE-051](issues/CRE.md) | Med | CRE | Undead, constructs and swarms are not destroyed at 0 hit points | Yes |
+| [CRE-009](issues/CRE.md) | Med | CRE | Undead of 3 or more Hit Dice attack 1 to 3 points too well | Yes |
+| [CMB-250](issues/CMB.md) | Med | CMB | Incorporeal creatures are not immune to nonmagical attacks | Yes |
+| [CMB-215](issues/CMB.md) | Med | CMB | Natural touch attacks are rolled against full AC, and those without damage are never made | Yes |
+| [CRE-018](issues/CRE.md) | Med | CRE | Constrict, swallow whole and trample are not implemented | Yes |
+| [CRE-280](issues/CRE.md) | Med | CRE | Rend is not implemented | Yes |
+| [CRE-353](issues/CRE.md) | Med | CRE | A 10-ft swarm hurts only creatures on one of its four squares | Yes |
+| [CRE-014](issues/CRE.md) | Med | CRE | Swarm poison is never applied | Yes |
+| [CMB-376](issues/CMB.md) | Med | CMB | A blinded creature still sees every enemy when it aims spells and ranged attacks | Yes |
+| [CMB-342](issues/CMB.md) | Med | CMB | No light model: every battle is fully lit for every creature | Yes |
+| [SPL-110](issues/SPL.md) | Med | SPL | Hold Person and its kin never allow the new save each round | Yes |
+| [SPL-473](issues/SPL.md) | Med | SPL | Stinking Cloud's nausea never ends after one failed save | Yes |
+| [SPL-162](issues/SPL.md) | Med | SPL | Sleep, the summons and other 1-round spells take effect at once | Yes |
+| [SPL-282](issues/SPL.md) | Med | SPL | Haste affects one creature instead of one per caster level | Yes |
+| [SPL-132](issues/SPL.md) | Med | SPL | Rays and touch spells never score critical hits | Yes |
+| [SPL-195](issues/SPL.md) | Med | SPL | Eight area spells spare the caster's own side | Yes |
+| [CHR-085](issues/CHR.md) | Med | CHR | Concentration checks for casting ignore the Concentration skill | Yes |
+| [CHR-012](issues/CHR.md) | Med | CHR | Hit points do not follow the Constitution modifier | Yes |
+| [SPL-039](issues/SPL.md) | Med | SPL | Rangers and paladins cannot prepare or cast spells | Yes |
