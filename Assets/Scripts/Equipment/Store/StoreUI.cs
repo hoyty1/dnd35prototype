@@ -1851,7 +1851,7 @@ public class StoreUI : MonoBehaviour
 
         // Masterwork
         if (item.IsMasterwork && item.ResolveEnhancementBonus() <= 0)
-            sb.AppendLine("Masterwork: Yes");
+            sb.AppendLine(item.IsWeapon ? "Masterwork: +1 on attack rolls" : "Masterwork: armor check penalty 1 less");
 
         // Ring / Rod / Wondrous item descriptions use the stored Description
         // which was already printed above. Add caster level if available.

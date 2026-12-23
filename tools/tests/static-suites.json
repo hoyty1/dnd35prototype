@@ -682,7 +682,7 @@
       "needs": "play",
       "skip": "",
       "expectThrow": "",
-      "passed": 118,
+      "passed": 121,
       "failed": 0,
       "flakyFailures": 0,
       "knownFailures": [],
@@ -1934,11 +1934,11 @@
       "needs": "either",
       "skip": "",
       "expectThrow": "",
-      "passed": 37,
+      "passed": 69,
       "failed": 0,
       "flakyFailures": 0,
       "knownFailures": [],
-      "notes": "ITM-003 (PHB p.112, DMG p.214): selling counts stack units, not ItemData objects. StoreSelling builds sell rows keyed by name and unit sell price (wands also by charges) and removes units through Inventory.RemoveUnits / PartyStash.RemoveUnits, so selling two of five potions pays twice the unit price and leaves three in the slot; a row spans several stash entries; a locked stash gives up nothing; same-named wands with different charges sell in separate rows at their own prorated price; EconomyService.SellItem sells one unit of a stack and CalculateTotalSellValue counts every unit; a lot is paid its value rounded down once (three 25 gp scrolls pay 37 gp, PHB p.112 half price, gold in whole gp). Two StoreInventory price checks (per-unit potion price, wand proration 375/75 gp) run only when a scene StoreInventory exists (otherwise a warning). Added 2026-10-14; 26/26 in edit mode (all=true), 28/28 in its first Play pass (the store checks run there); 35/35 and 37/37 after the lot-rounding review fix"
+      "notes": "ITM-003 (PHB p.112, DMG p.214): selling counts stack units, not ItemData objects. StoreSelling builds sell rows keyed by name and unit sell price (wands also by charges) and removes units through Inventory.RemoveUnits / PartyStash.RemoveUnits, so selling two of five potions pays twice the unit price and leaves three in the slot; a row spans several stash entries; a locked stash gives up nothing; same-named wands with different charges sell in separate rows at their own prorated price; EconomyService.SellItem sells one unit of a stack and CalculateTotalSellValue counts every unit; a lot is paid its value rounded down once (three 25 gp scrolls pay 37 gp, PHB p.112 half price, gold in whole gp). Two StoreInventory price checks (per-unit potion price, wand proration 375/75 gp) run only when a scene StoreInventory exists (otherwise a warning). Added 2026-10-14; 26/26 in edit mode (all=true), 28/28 in its first Play pass (the store checks run there); 35/35 and 37/37 after the lot-rounding review fix. ITM-466 (2026-12-23, PHB p.122, p.126): masterwork copies cost 300 gp more for a weapon (600 for the quarterstaff) and 150 gp more for armor or a shield, give +1 on attack rolls or an armor check penalty 1 less and show it in the tooltip; in Play mode the store has a masterwork row at that price beside every non-magic weapon, armor and shield row but the torch, and a bought masterwork spear sells back for 151 gp; a cold iron dart is 1 gp (DMG p.284); 65 in edit mode, 69 in Play mode"
     },
     {
       "type": "Tests.Magic.MetamagicSystemTests",

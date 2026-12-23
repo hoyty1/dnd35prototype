@@ -11,8 +11,9 @@ namespace Tests.Inventory
 /// lot sold together is paid its value rounded down once (three 25 gp scrolls pay 37 gp, not 3 x 12). Exercises
 /// <see cref="StoreSelling"/> (the sell logic StoreUI calls), <see cref="global::Inventory.RemoveUnits"/>,
 /// <see cref="PartyStash.RemoveUnits"/> and <see cref="EconomyService.SellItem"/>. Items are built here or cloned from
-/// the databases (templates are never changed); no scene is needed, except the two StoreInventory price checks, which
+/// the databases (templates are never changed); no scene is needed, except the StoreInventory checks, which
 /// run in Play mode with a scene GameManager (the store is created as the pre-combat hub creates it) and otherwise log a warning.
+/// ITM-466: masterwork weapons, armor and shields are for sale (PHB p.122, p.126).
 /// </summary>
 public static class StoreSellingRulesTests
 {
@@ -37,6 +38,8 @@ public static class StoreSellingRulesTests
         TestLotRoundedDownOnce();
         TestEconomySellItemSellsOneUnit();
         TestStorePricesPerUnitAndCharges();
+        TestMasterworkCopies();
+        TestStoreSellsMasterwork();
 
         Debug.Log($"====== Results: {_passed} passed, {_failed} failed ======");
     }
@@ -300,13 +303,18 @@ public static class StoreSellingRulesTests
 
     // ===== StoreInventory prices (scene only) =====
 
-    private static void TestStorePricesPerUnitAndCharges()
+    /// <summary>The scene's store; in Play mode it is created the way the pre-combat hub does (EconomyService on the scene GameManager).</summary>
+    private static StoreInventory SceneStore()
     {
         StoreInventory store = StoreInventory.Instance;
-        // In Play mode, create the store the way the pre-combat hub does (EconomyService on the scene GameManager).
         if (store == null && Application.isPlaying && GameManager.Instance != null && GameManager.Instance.Economy != null)
             store = GameManager.Instance.Economy.EnsureStoreInventoryInitialized();
+        return store;
+    }
 
+    private static void TestStorePricesPerUnitAndCharges()
+    {
+        StoreInventory store = SceneStore();
         if (store == null)
         {
             Debug.LogWarning("  [StoreSelling] No scene StoreInventory: per-unit and charge price checks not run.");
@@ -327,6 +335,91 @@ public static class StoreSellingRulesTests
         Assert(fullPrice == 375 && lowPrice == 75,
             "A wand's sell price is half its price prorated by charges (DMG p.214)",
             $"full={fullPrice} low={lowPrice}");
+    }
+
+    // ===== Masterwork (ITM-466) =====
+
+    /// <summary>
+    /// PHB p.122: a masterwork weapon costs 300 gp more (600 for a double weapon) and gives +1 on attack rolls. PHB p.126:
+    /// masterwork armor and shields cost 150 gp more and have an armor check penalty 1 less.
+    /// </summary>
+    private static void TestMasterworkCopies()
+    {
+        foreach ((string id, int price) in new[] { ("spear", 302), ("spiked_chain", 325), ("spiked_gauntlet", 305), ("club", 300),
+                     ("trident", 315), ("whip", 301), ("quarterstaff", 600), ("longsword", 315), ("composite_longbow_2", 600) })
+        {
+            ItemData copy = ItemDatabase.GetItem("mw_" + id);
+            Assert(copy != null && copy.IsMasterwork && copy.BasePriceGp == price && copy.MasterworkAttackBonus == 1,
+                $"Masterwork {id}: {price} gp and +1 on attack rolls (PHB p.122)",
+                copy == null ? "not registered" : $"{copy.BasePriceGp} gp, +{copy.MasterworkAttackBonus}");
+            Assert(copy != null && copy.GetStatSummary().Contains("Masterwork (+1 attack)"), $"Masterwork {id}: the tooltip shows the +1");
+        }
+
+        foreach ((string id, int price, int penalty) in new[] { ("splint_mail", 350, 6), ("studded_leather", 175, 0),
+                     ("tower_shield", 180, 9), ("buckler", 165, 0), ("shield_heavy_steel", 170, 1) })
+        {
+            ItemData copy = ItemDatabase.GetItem("mw_" + id);
+            Assert(copy != null && copy.IsMasterwork && copy.BasePriceGp == price && copy.EffectiveArmorCheckPenalty == penalty,
+                $"Masterwork {id}: {price} gp, armor check penalty -{penalty} (PHB p.126)",
+                copy == null ? "not registered" : $"{copy.BasePriceGp} gp, -{copy.EffectiveArmorCheckPenalty}");
+            Assert(copy != null && copy.GetStatSummary().Contains("Masterwork (-1 ACP)"), $"Masterwork {id}: the tooltip shows the lower penalty");
+        }
+
+        // A dart is 5 sp (PHB p.116), so a cold iron one, twice the price (DMG p.284), is 1 gp, not twice the rounded 1 gp.
+        ItemData coldDart = ItemDatabase.GetItem("cold_iron_dart"), masterworkColdDart = ItemDatabase.GetItem("mw_cold_iron_dart");
+        Assert(coldDart != null && coldDart.BasePriceGp == 1 && masterworkColdDart != null && masterworkColdDart.BasePriceGp == 301,
+            "A cold iron dart costs 1 gp, a masterwork one 301 gp (PHB p.116, DMG p.284)",
+            $"{coldDart?.BasePriceGp} and {masterworkColdDart?.BasePriceGp} gp");
+
+        var fighter = new CharacterStats("Test", 3, "Fighter", 14, 14, 14, 10, 10, 10, 2, 0, 0, 8, 1, 0, 6, 1, 20, "Human");
+        fighter.EquippedArmorItem = ItemDatabase.GetItem("mw_splint_mail");
+        fighter.EquippedShieldItem = ItemDatabase.GetItem("mw_tower_shield");
+        Assert(fighter.GetArmorCheckPenaltyForSkill("Climb") == -15,
+            "A fighter in masterwork splint mail with a masterwork tower shield climbs at -15, not -17 (PHB p.122, p.126)",
+            $"got {fighter.GetArmorCheckPenaltyForSkill("Climb")}");
+    }
+
+    private static void TestStoreSellsMasterwork()
+    {
+        StoreInventory store = SceneStore();
+        if (store == null)
+        {
+            Debug.LogWarning("  [StoreSelling] No scene StoreInventory: the masterwork rows are not checked.");
+            return;
+        }
+
+        var rows = new Dictionary<string, StoreInventory.StoreItemEntry>();
+        foreach (StoreInventory.StoreItemEntry entry in store.AllItems)
+            rows[entry.ItemId] = entry;
+
+        // Every weapon, armor and shield on sale that is neither magic nor masterwork has a masterwork copy on sale beside it.
+        var wrong = new List<string>();
+        int pairs = 0;
+        foreach (StoreInventory.StoreItemEntry entry in store.AllItems)
+        {
+            ItemData item = entry.GetTemplate();
+            if (item == null || (!item.IsWeapon && !item.IsArmor && !item.IsShield) || item.IsMasterwork
+                || item.ResolveEnhancementBonus() > 0 || entry.ItemId == ItemIDs.TORCH) // a light source, not a weapon of Table 7-5
+                continue;
+            pairs++;
+            int extra = item.IsWeapon ? (entry.ItemId == ItemIDs.QUARTERSTAFF ? 600 : 300) : 150;
+            if (!rows.TryGetValue("mw_" + entry.ItemId, out StoreInventory.StoreItemEntry copy))
+                wrong.Add(entry.ItemId + " (no row)");
+            else if (copy.PriceGp != entry.PriceGp + extra || copy.Category != entry.Category
+                     || copy.GetTemplate() == null || copy.GetTemplate().BasePriceGp != copy.PriceGp)
+                wrong.Add($"{copy.ItemId} ({copy.PriceGp} gp, {copy.Category})");
+        }
+        Assert(pairs > 60 && wrong.Count == 0,
+            "The store sells a masterwork copy of every weapon, armor and shield at 300, 600 or 150 gp more (PHB p.122, p.126)",
+            $"{pairs} items; wrong: {string.Join(", ", wrong)}");
+
+#pragma warning disable CS0618 // string ids: masterwork copies have no ItemID
+        ItemData bought = store.CreateItemInstance("mw_spear");
+#pragma warning restore CS0618
+        Assert(bought != null && bought.IsMasterwork && !ReferenceEquals(bought, ItemDatabase.GetItem("mw_spear"))
+                && bought.FullDisplayName == "Masterwork Spear" && store.GetSellPrice(bought) == 151,
+            "A bought masterwork spear is its own copy and sells back for 151 gp, half of 302 (PHB p.112)",
+            bought == null ? "none" : $"{bought.FullDisplayName}, {store.GetSellPrice(bought)} gp");
     }
 }
 }

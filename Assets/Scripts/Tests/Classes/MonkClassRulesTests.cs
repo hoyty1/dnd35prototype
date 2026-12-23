@@ -545,6 +545,15 @@ public static class MonkClassRulesTests
             var unarmed5 = m5.GetUnarmedDamage();
             Assert(m5.GetEquippedMainWeapon() == null && !m5.UsesInnateNaturalAttackSequence() && unarmed5.damageCount == 1 && unarmed5.damageDice == 8,
                 "Spawned monk 5 strikes unarmed through the monk code: 1d8", $"{unarmed5.damageCount}d{unarmed5.damageDice}");
+            // DMG p.119 Table 4-17, ranged attack at 3rd, 5th and 7th with the masterwork sling: base attack bonus + Dex + 1.
+            foreach ((CharacterController monk, int bonus) in new[] { (m3, 4), (m5, 6), (m7, 8) })
+            {
+                ItemData sling = System.Array.Find(monk.InventoryComp.CharacterInventory.GeneralSlots, i => i != null && i.Id == "mw_sling");
+                int total = sling == null ? 0
+                    : monk.BuildAttackBonus(m7, sling, true, null, false, 0, monk.Stats.BaseAttackBonus, false).Total + sling.MasterworkAttackBonus;
+                Assert(sling != null && total == bonus, $"Spawned monk {monk.Stats.Level} carries a masterwork sling and attacks with it at +{bonus} (DMG p.118-119)",
+                    sling == null ? "no mw_sling in the pack" : $"+{total}");
+            }
             Assert(m7.CanUseFlurryOfBlows(out string reason7), "Spawned monk 7 may flurry (the same rules core as a PC)", reason7);
             Assert(Join(m7.Stats.GetFlurryOfBlowsModifiedBaseAttackBonuses()) == "+4/+4", "Monk 7 flurry +4/+4 (PHB Table 3-10)",
                 Join(m7.Stats.GetFlurryOfBlowsModifiedBaseAttackBonuses()));

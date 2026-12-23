@@ -134,6 +134,7 @@ public class StoreInventory : MonoBehaviour
 
         AddEnhancedStoreVariants();
         AddMaterialStoreVariants();
+        AddMasterworkStoreVariants();
 
         // Consumables
         Add(ItemID.PotionCureLightWounds, "Potion", 50);
@@ -238,6 +239,23 @@ public class StoreInventory : MonoBehaviour
                 if (materialTemplate != null)
                     AddExternalItem(materialId, "Mundane Weapons", materialTemplate.BasePriceGp);
             }
+        }
+    }
+
+    /// <summary>
+    /// Adds the masterwork copy of every mundane weapon, armor and shield on sale, in the same category, at its price plus
+    /// the masterwork cost: 300 gp for a weapon, 600 for a double weapon, 150 for armor or a shield (PHB p.122, p.126).
+    /// The cold iron and silver weapons get one too (DMG p.284-285); an adamantine weapon is always masterwork and has none.
+    /// </summary>
+    private void AddMasterworkStoreVariants()
+    {
+        var baseEntries = _availableItems.FindAll(e => ResolveMagicCategory(e.Category) != null);
+        foreach (StoreItemEntry entry in baseEntries)
+        {
+            string masterworkId = $"mw_{entry.ItemId}";
+            ItemData masterworkTemplate = ItemDatabase.GetItem(masterworkId);
+            if (masterworkTemplate != null)
+                AddExternalItem(masterworkId, entry.Category, entry.PriceGp + MaterialProperties.GetMasterworkCost(masterworkTemplate));
         }
     }
 

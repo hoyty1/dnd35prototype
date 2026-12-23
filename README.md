@@ -42,9 +42,9 @@ The 9 PHB metamagic feats work when applied at rest preparation, in the crafting
 | Items | Reachable in play? |
 |---|---|
 | PHB armor and shields | All 12 armors and 6 shield types are defined. The store sells all of them except padded armor. |
-| PHB weapons | Most simple and martial weapons are defined; the store stocks 16 of them. Exotic weapons: only spiked chain and whip. |
+| PHB weapons | Most simple and martial weapons are defined; the store sells all of those defined except the unarmed strike. Exotic weapons: only spiked chain and whip. |
 | +1/+2 weapons, armor and shields | Sold in the store for the stocked base items. Crafting can upgrade gear to +5. |
-| Masterwork and special materials | The store sells cold iron, silver and adamantine weapons. Plain masterwork gear is not sold, but the creatures whose entries list it carry it and you can loot it. Mithral, darkwood and special-material armor are not in play. |
+| Masterwork and special materials | The store sells masterwork weapons, armor and shields (+300 gp a weapon, +150 gp armor or a shield) and cold iron, silver and adamantine weapons; creatures whose entries list masterwork gear carry it and you can loot it. Mithral, darkwood and special-material armor are not in play. |
 | Potions, scrolls, wands (generated from the spell database) | Buy, use in combat, craft. Crafted potions cannot be used. |
 | Rings (54 variants), wondrous items (about 170, including 10 test items) | Sold. Passive bonuses apply when equipped. Activated abilities are unreachable. |
 | Rods (33) | Sold, but have no effect. |

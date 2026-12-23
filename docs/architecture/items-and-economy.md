@@ -193,7 +193,7 @@ Price for weapons is base + (effective bonus)^2 x 2000, and for armor and shield
 
 There is a data gap: base shields never set `ArmorMaterial`, so no mithral or darkwood shield variant can be created.
 
-Reachability: since 2026-12-23 `StoreInventory.AddMaterialStoreVariants` lists the cold iron, silver and adamantine copies of the melee and thrown weapons. It lists no `mw_*`, mithral or darkwood item, no material armor or ammunition and none of the 16 enchanted items from `RegisterCommonEnchantedItems`. Of those, only the `mw_*` items that some NPC entries name reach play, and they can be looted after combat; a spawn never upgrades its listed gear (CRE-378, fixed 2026-12-23). No code path found gives a player the 16 enchanted items (read from code, not verified in Play mode).
+Reachability: since 2026-12-23 `StoreInventory.AddMaterialStoreVariants` lists the cold iron, silver and adamantine copies of the melee and thrown weapons, and `AddMasterworkStoreVariants` the masterwork copy of every weapon, armor and shield row that is not magic (ITM-466, fixed 2026-12-23). The store lists no mithral or darkwood item, no material armor, no masterwork or material ammunition and none of the 16 enchanted items from `RegisterCommonEnchantedItems`. Some NPC entries name `mw_*` items too, which can be looted after combat; a spawn never upgrades its listed gear (CRE-378, fixed 2026-12-23). No code path found gives a player the 16 enchanted items (read from code, not verified in Play mode).
 
 **Enchantments wired in play.** These run in `CharacterController` attack resolution:
 
@@ -227,7 +227,7 @@ Despite its name, `Equipment/SpellStorage/` holds the Ring of Spell Storing and 
 `StoreInventory` (`Equipment/Store/StoreInventory.cs`) is a singleton MonoBehaviour on the GameManager GameObject. `EconomyService.EnsureStoreInventoryInitialized` creates it. `Awake` calls `InitializeStore` (:49), which builds `_availableItems` (rows of `StoreItemEntry`: ItemId, Category, PriceGp) and `_priceLookup`:
 
 - hardcoded mundane weapons, armor and shields with prices
-- their +1/+2 variants under "Magic Weapons/Armor/Shields", and the cold iron, silver and adamantine weapons under "Mundane Weapons"
+- their +1/+2 variants under "Magic Weapons/Armor/Shields", the cold iron, silver and adamantine weapons under "Mundane Weapons", and a masterwork (`mw_*`) copy of each mundane, cold iron and silver row beside it (`AddMasterworkStoreVariants`)
 - 2 potions, 11 spell components (pouch, diamond dust, holy and unholy symbols, holly and mistletoe, the priced foci; batch 11 step 17) and gear
 - then every generated scroll, potion and wand, and every ring, rod and wondrous item
 
@@ -326,7 +326,7 @@ The tests are static `RunAll()` harnesses run by hand (see [TESTING.md](../TESTI
 
 - `Tests/Crafting/CraftingSystemTests.cs`: cost formulas, minimum caster levels, constants, `SpendXP` and the crafted scroll's DC and class (`CraftingExecutor.CraftedScrollSaveDC`, `Execute` in debug mode); no `Validate` run.
 - `Tests/Crafting/BrewedPotionRulesTests.cs`: brewed potions (`PotionFactory.BuildPotion`, `CraftingExecutor` ids and stacking, the brew list, drinking).
-- `Tests/Inventory/StoreSellingRulesTests.cs`: sell stacks, lot rounding, wand proration, `EconomyService.SellItem` and `StoreInventory` sell prices.
+- `Tests/Inventory/StoreSellingRulesTests.cs`: sell stacks, lot rounding, wand proration, `EconomyService.SellItem`, `StoreInventory` sell prices, and the masterwork copies and their store rows.
 - `Tests/Equipment/RodTests.cs`: rod data and `MetamagicRodActivation`.
 - `Tests/Services/EconomyServiceTests.cs`: the unused EconomyService pricing.
 - `Tests/Inventory/PostCombatLootCollectionTests.cs`: loot, stash and inventory transfer.

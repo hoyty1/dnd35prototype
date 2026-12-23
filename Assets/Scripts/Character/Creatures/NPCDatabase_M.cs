@@ -857,8 +857,8 @@ public static partial class NPCDatabase
             },
             EquipmentIds = new List<EquipmentSlotPair>
             {
-                // Monks are unarmored — only carried items
-                new EquipmentSlotPair(ItemIDs.SLING, EquipSlot.Ranged)
+                // DMG p.119 Table 4-17, gear at 3rd: a masterwork ranged weapon. Not in the item data: a +1 monk weapon (CHR-104).
+                new EquipmentSlotPair("mw_" + ItemIDs.SLING, EquipSlot.Ranged)
             },
             BackpackItemIds = new List<string> { ItemIDs.POTION_CURE_LIGHT_WOUNDS, ItemIDs.AMMO_SLING_BULLET },
             AIProfileArchetype = NPCAIProfileArchetype.Humanoid,
@@ -913,10 +913,10 @@ public static partial class NPCDatabase
                 "Unarmed Strike 1d8",
                 "Speed 40 ft."
             },
-            // DMG p.118, the sample's possessions. Not in the item data: the +1 kama (CHR-104) and the masterwork sling (a plain one here).
+            // DMG p.118, the sample's possessions. Not in the item data: the +1 kama (CHR-104).
             EquipmentIds = new List<EquipmentSlotPair>
             {
-                new EquipmentSlotPair(ItemIDs.SLING, EquipSlot.Ranged),
+                new EquipmentSlotPair("mw_" + ItemIDs.SLING, EquipSlot.Ranged),
                 new EquipmentSlotPair("cloak_of_resistance_1", EquipSlot.Back)
             },
             BackpackItemIds = new List<string> { "potion_cats_grace", "potion_cure_moderate_wounds", ItemIDs.AMMO_SLING_BULLET },
@@ -971,10 +971,10 @@ public static partial class NPCDatabase
                 "Unarmed Strike 1d8",
                 "Speed 50 ft."
             },
-            // DMG p.119 Table 4-17, gear at 7th. Not in the item data: a +1 monk weapon (CHR-104) and the masterwork sling (a plain one here).
+            // DMG p.119 Table 4-17, gear at 7th. Not in the item data: a +1 monk weapon (CHR-104).
             EquipmentIds = new List<EquipmentSlotPair>
             {
-                new EquipmentSlotPair(ItemIDs.SLING, EquipSlot.Ranged),
+                new EquipmentSlotPair("mw_" + ItemIDs.SLING, EquipSlot.Ranged),
                 new EquipmentSlotPair("bracers_of_armor_1", EquipSlot.Wrists),
                 new EquipmentSlotPair("ring_of_protection_1", EquipSlot.RightRing)
             },

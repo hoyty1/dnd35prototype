@@ -49,7 +49,8 @@ public static class MaterialProperties
             case ItemMaterialType.ColdIron:
                 mat.WeaponBypassTags = DamageBypassTag.ColdIron;
                 // Cost: double base weapon price (extra cost = base price)
-                mat.AdditionalCostGp = baseWeapon != null ? baseWeapon.BasePriceGp : 0;
+                // A dart costs 5 sp (PHB p.116), held as a rounded 1 gp: doubled it is that same 1 gp (ITM-155)
+                mat.AdditionalCostGp = baseWeapon != null && baseWeapon.KindId != DND35e.Identifiers.ItemIDs.DART ? baseWeapon.BasePriceGp : 0;
                 break;
 
             case ItemMaterialType.AlchemicalSilver:
@@ -65,7 +66,7 @@ public static class MaterialProperties
                     else if (baseWeapon.IsTwoHanded)
                         mat.AdditionalCostGp = 180;
                     else
-                        mat.AdditionalCostGp = 90; // One-handed
+                        mat.AdditionalCostGp = 90; // One-handed; the dart and javelin too (delegated RAW reading 2026-12-23)
                 }
                 else
                 {

@@ -204,8 +204,11 @@ public static class ItemMaterialFactory
         ItemIDs.HALBERD, ItemIDs.GLAIVE, ItemIDs.LANCE, ItemIDs.LONGSPEAR,
         ItemIDs.DAGGER, ItemIDs.SHORTBOW, ItemIDs.LONGBOW,
         ItemIDs.CROSSBOW_LIGHT, ItemIDs.CROSSBOW_HEAVY,
+        ItemIDs.GAUNTLET, ItemIDs.SPIKED_GAUNTLET, ItemIDs.SICKLE, ItemIDs.SHORTSPEAR, ItemIDs.SPEAR,
+        ItemIDs.DART, ItemIDs.JAVELIN, ItemIDs.TRIDENT, ItemIDs.WARPICK,
+        ItemIDs.GUISARME, ItemIDs.RANSEUR, ItemIDs.SPIKED_CHAIN,
         // Without metal parts, so masterwork only
-        ItemIDs.QUARTERSTAFF,
+        ItemIDs.QUARTERSTAFF, ItemIDs.CLUB, ItemIDs.GREATCLUB, ItemIDs.SLING, ItemIDs.WHIP,
         ItemIDs.COMPOSITE_SHORTBOW, ItemIDs.COMPOSITE_SHORTBOW_1, ItemIDs.COMPOSITE_SHORTBOW_2,
         ItemIDs.COMPOSITE_SHORTBOW_3, ItemIDs.COMPOSITE_SHORTBOW_4,
         ItemIDs.COMPOSITE_LONGBOW, ItemIDs.COMPOSITE_LONGBOW_1, ItemIDs.COMPOSITE_LONGBOW_2,
@@ -234,6 +237,7 @@ public static class ItemMaterialFactory
 
     private static readonly string[] CommonShieldIds = new string[]
     {
+        ItemIDs.BUCKLER, ItemIDs.TOWER_SHIELD,
         ItemIDs.SHIELD_LIGHT_WOODEN, ItemIDs.SHIELD_LIGHT_STEEL,
         ItemIDs.SHIELD_HEAVY_WOODEN, ItemIDs.SHIELD_HEAVY_STEEL,
         ItemIDs.SHIELD_LIGHT_WOODEN_SPIKED, ItemIDs.SHIELD_LIGHT_STEEL_SPIKED,
