@@ -24,6 +24,8 @@ public static class ProficiencyAndAcpTests
 
         TestWeaponProficiencyPenalty();
         TestClassWeaponListsAndCopies();
+        TestCopiesKeepTheirKind();
+        TestElfWeaponCopies();
         TestArmorProficiencyPenalty();
         TestShieldProficiencyPenalty();
         TestSkillAcpWithNonProficientShield();
@@ -36,6 +38,7 @@ public static class ProficiencyAndAcpTests
         TestPhbPaladinAndRangerLists();
         FeatDefinitions.Init();
         TestWeaponProficiencyFeats();
+        TestWarDomainProficiencyFeat();
         TestArmorAndShieldProficiencyFeats();
         TestProficiencyFeatPrerequisites();
         TestProficiencyFeatPicker();
@@ -293,7 +296,7 @@ public static class ProficiencyAndAcpTests
             "AlreadyHasProficiencyOf: the fighter has heavy armor, the wizard no light armor");
     }
 
-    private static CharacterStats MakeChar(string className)
+    private static CharacterStats MakeChar(string className, string race = "Human")
     {
         // Use simple baseline level-3 stats for test construction.
         return new CharacterStats("Test", 3, className,
@@ -301,7 +304,7 @@ public static class ProficiencyAndAcpTests
             2, 0, 0,
             8, 1, 0,
             6, 1, 20,
-            "Human");
+            race);
     }
 
     private static void TestWeaponProficiencyPenalty()
@@ -335,6 +338,112 @@ public static class ProficiencyAndAcpTests
         Assert(rogue.IsProficientWithWeapon(Item(ItemIDs.COMPOSITE_SHORTBOW)) && rogue.IsProficientWithWeapon(Item(ItemIDs.COMPOSITE_SHORTBOW_2))
                && !rogue.IsProficientWithWeapon(Item(ItemIDs.COMPOSITE_LONGBOW)),
             "Rogue: the shortbow covers the composite shortbow of any strength rating, not the composite longbow (PHB p.50, p.121)");
+        var bard = MakeChar("Bard");
+        foreach (string id in new[] { "rapier_plus1", "mw_rapier", "short_sword_plus2", "composite_shortbow_1_plus1", "mw_composite_shortbow_2" })
+            Assert(Item(id) != null && bard.IsProficientWithWeapon(Item(id)) && rogue.IsProficientWithWeapon(Item(id)),
+                $"Bard and rogue: a {id} is a weapon of their lists (PHB p.28, p.50)");
+
+        // A copy whose id says nothing of its base (random loot, an unregistered enchantment) keeps its kind too.
+        Assert(rogue.GetWeaponNonProficiencyPenalty(Looted(ItemIDs.RAPIER)) == 0 && wizard.GetWeaponNonProficiencyPenalty(Looted("mw_crossbow_light")) == 0
+               && wizard.GetWeaponNonProficiencyPenalty(Looted(ItemIDs.LONGSWORD)) == -4,
+            "Looted copies: a rapier for the rogue and a light crossbow for the wizard at no penalty, a longsword at -4 for the wizard");
+        Assert(Item("longsword_plus1_holy") != null && bard.IsProficientWithWeapon(Item("longsword_plus1_holy")),
+            "Bard: a +1 holy longsword is a longsword");
+    }
+
+    /// <summary>A magic copy under an id and a name of its own, as the loot generator and the named items make them.</summary>
+    private static ItemData Looted(string baseId)
+    {
+#pragma warning disable CS0618 // string ids: material copies have no ItemID
+        ItemData item = ItemDatabase.CloneItem(baseId);
+#pragma warning restore CS0618
+        item.Id = "loot_test_" + baseId + "_1_1234";
+        item.Name = "Test Heirloom";
+        item.EnhancementBonus = 1;
+        return item;
+    }
+
+    /// <summary>
+    /// Every registered copy of a weapon names its plain item as its kind (ItemData.KindId), so no factory can bring back
+    /// the -4 with a copy; clones and builder copies keep it, a plain item is its own kind.
+    /// </summary>
+    private static void TestCopiesKeepTheirKind()
+    {
+        var wrong = new System.Collections.Generic.List<string>();
+        int copies = 0;
+        foreach (ItemData item in ItemDatabase.AllItems)
+        {
+            if (item == null || item.Type != ItemType.Weapon)
+                continue;
+            if (item.EnhancementBonus <= 0 && !item.IsMasterwork && item.Enchantment == null && item.Material == null)
+                continue;
+            copies++;
+            ItemData plain = ItemDatabase.GetItem(item.KindId);
+            if (item.KindId == item.Id || plain == null || plain.KindId != plain.Id || plain.Proficiency != item.Proficiency
+                || plain.IsMasterwork || plain.EnhancementBonus > 0)
+                wrong.Add(item.Id + " -> " + item.KindId);
+        }
+        Assert(copies > 100 && wrong.Count == 0, "Every magic, masterwork and special-material weapon names its plain weapon as its kind",
+            copies + " copies; wrong: " + string.Join(", ", wrong));
+
+        ItemData copy = Looted("mw_silver_dagger");
+        ItemData built = ItemBuilder.Weapon("test_built_dagger").FromBase("dagger_plus1").Named("Test Blade").Build();
+        Assert(ItemDatabase.GetItem(ItemIDs.DAGGER).KindId == ItemIDs.DAGGER && copy.KindId == ItemIDs.DAGGER && built.KindId == ItemIDs.DAGGER,
+            "A dagger, a clone of a masterwork silver dagger and a builder copy of a +1 dagger are all daggers",
+            copy.KindId + ", " + built.KindId);
+    }
+
+    /// <summary>
+    /// PHB p.16: an elf of any class is proficient with the longsword, rapier, longbow and shortbow, composite bows
+    /// included; CHR-135: the copies and the composite bows too.
+    /// </summary>
+    private static void TestElfWeaponCopies()
+    {
+        ItemData Item(string id) => ItemDatabase.GetItem(id);
+        var elf = MakeChar("Wizard", "Elf");
+        foreach (string id in new[] { ItemIDs.LONGSWORD, "longsword_plus1", "longsword_plus1_holy", "mw_rapier", "longbow_plus2",
+                     ItemIDs.COMPOSITE_LONGBOW, ItemIDs.COMPOSITE_LONGBOW_2, "mw_composite_longbow_2", ItemIDs.COMPOSITE_SHORTBOW,
+                     "composite_shortbow_1_plus1" })
+            Assert(Item(id) != null && elf.GetWeaponNonProficiencyPenalty(Item(id)) == 0, $"Elf wizard: a {id} at no penalty (PHB p.16)");
+        Assert(elf.GetWeaponNonProficiencyPenalty(Item(ItemIDs.GREATSWORD)) == -4 && MakeChar("Wizard").GetWeaponNonProficiencyPenalty(Item("longsword_plus1")) == -4,
+            "The elf wizard's greatsword and the human wizard's +1 longsword stay at -4");
+        FeatDefinitions.Init();
+        Assert(!FeatManager.GetProficiencyChoiceOptions(elf, FeatDefinitions.MartialWeaponProficiency).Exists(o => o.Contains("bow")),
+            "The feat picker offers the elf no bow it is already proficient with");
+    }
+
+    /// <summary>
+    /// PHB p.189, p.97: the War domain gives Weapon Focus and, for a martial favored weapon, the Martial Weapon Proficiency
+    /// feat, so both cover a +1 copy of it; a simple favored weapon needs no feat.
+    /// </summary>
+    private static void TestWarDomainProficiencyFeat()
+    {
+        System.Reflection.MethodInfo grant = typeof(GameManager).GetMethod("GrantWarDomainFeats",
+            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+        Assert(grant != null, "GameManager.GrantWarDomainFeats exists");
+        if (grant == null)
+            return;
+
+        var cleric = MakeChar("Cleric");
+        cleric.DeityId = "heironeous";
+        grant.Invoke(null, new object[] { cleric });
+        ItemData magicSword = ItemDatabase.GetItem("longsword_plus1");
+        Assert(cleric.GetFeatParameters(FeatDefinitions.MartialWeaponProficiency).Contains("Longsword"),
+            "War cleric of Heironeous: Martial Weapon Proficiency (Longsword) as a feat");
+        Assert(cleric.GetWeaponNonProficiencyPenalty(magicSword) == 0 && FeatManager.GetWeaponFocusBonus(cleric, magicSword) == 1
+               && cleric.GetWeaponNonProficiencyPenalty(ItemDatabase.GetItem(ItemIDs.BATTLEAXE)) == -4,
+            "War cleric of Heironeous: a +1 longsword at no penalty and with Weapon Focus, a battleaxe at -4");
+
+        var hextorite = MakeChar("Cleric");
+        hextorite.DeityId = "hextor";
+        grant.Invoke(null, new object[] { hextorite });
+        Assert(hextorite.GetWeaponNonProficiencyPenalty(ItemDatabase.GetItem("mw_flail_heavy")) == 0, "War cleric of Hextor: a masterwork heavy flail at no penalty");
+
+        var erythnul = MakeChar("Cleric");
+        erythnul.DeityId = "erythnul";
+        grant.Invoke(null, new object[] { erythnul });
+        Assert(!erythnul.HasFeat(FeatDefinitions.MartialWeaponProficiency) && FeatManager.GetWeaponFocusBonus(erythnul, ItemDatabase.GetItem(ItemIDs.MORNINGSTAR)) == 1,
+            "War cleric of Erythnul: the morningstar is simple, so Weapon Focus only");
     }
 
     private static void TestArmorProficiencyPenalty()

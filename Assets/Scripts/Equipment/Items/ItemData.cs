@@ -185,6 +185,18 @@ public class ItemData
     public string Description;  // Tooltip description
     public ItemType Type;
     public EquipSlot Slot;
+    /// <summary>
+    /// The id of the plain registered item this one was copied from ("longsword" for a +1, masterwork, silver, holy or
+    /// looted longsword), kept when a copy gets its own <see cref="Id"/>. Null or empty on a registered plain item; a clone
+    /// of a plain item holds that item's own id, so a value here does not mean a magic or masterwork copy. Set by
+    /// ItemDatabase.CloneItem and ItemBuilder.CopyBaseProperties; read through <see cref="KindId"/>.
+    /// </summary>
+    public string BaseItemId;
+    /// <summary>
+    /// The id of the kind of item this is: a magic, masterwork or special-material copy is the same kind of weapon as its
+    /// plain item for proficiency and the weapon feats (PHB p.94, p.97, p.102, p.112).
+    /// </summary>
+    public string KindId => string.IsNullOrEmpty(BaseItemId) ? Id : BaseItemId;
 
     // --- Weapon Properties ---
     public WeaponProficiency Proficiency;   // Simple, Martial, Exotic

@@ -1869,6 +1869,7 @@ public static class ItemDatabase
         ItemData clone = src is RopeItemData ? new RopeItemData() : new ItemData();
 
         clone.Id = src.Id;
+        clone.BaseItemId = src.KindId; // every variant factory clones first and renames after, so the kind survives
         clone.Name = src.Name;
         clone.Description = src.Description;
         clone.Type = src.Type;

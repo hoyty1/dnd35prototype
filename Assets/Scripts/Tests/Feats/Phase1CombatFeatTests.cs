@@ -62,6 +62,7 @@ public static class Phase1CombatFeatTests
 
         // Feat parameters and counts (combat basics step 4, CHR-008, CMB-010)
         TestWeaponFeatsNameOneWeapon();
+        TestWeaponFeatsCoverCopiesAndCompositeBows();
         TestNaturalWeaponFocus();
         TestImprovedCriticalNamesWeaponNoKeenStack();
         TestStackingFeatsCount();
@@ -484,6 +485,52 @@ public static class Phase1CombatFeatTests
         legacy.WeaponFocusChoice = "Longsword";
         Assert(FeatManager.GetWeaponSpecializationBonus(legacy, "Longsword") == 2,
             "A bare Weapon Specialization takes the Weapon Focus weapon (its prerequisite's weapon)");
+    }
+
+    // PHB p.119, p.121: a composite bow counts as its plain bow for proficiency and similar feats, both ways; a magic,
+    // masterwork or special-material copy is the kind of weapon it was made from, whatever its id and name.
+    private static void TestWeaponFeatsCoverCopiesAndCompositeBows()
+    {
+        Debug.Log("--- Weapon feats: composite bows and copies (PHB p.102, p.119, p.121) ---");
+        ItemDatabase.Init();
+        Assert(FeatManager.WeaponNamesMatch("Longbow", "Composite Longbow (+2)") && FeatManager.WeaponNamesMatch("composite longbow", "+1 Longbow")
+               && FeatManager.WeaponNamesMatch("shortbow", "composite_shortbow_3"),
+            "A composite longbow is a longbow and a composite shortbow a shortbow, both ways and by id");
+        Assert(!FeatManager.WeaponNamesMatch("Longbow", "Composite Shortbow") && !FeatManager.WeaponNamesMatch("Shortbow", "Longbow"),
+            "Longbows and shortbows stay two weapons");
+
+        var archer = MakeStats("Archer", 8, "Fighter", bab: 8, feats: new[]
+        {
+            "Weapon Focus (longbow)", "Weapon Specialization (longbow)", "Improved Critical (longbow)"
+        });
+        foreach (string id in new[] { "longbow", "composite_longbow", "composite_longbow_2", "mw_composite_longbow_2", "composite_longbow_plus1" })
+        {
+            ItemData bow = ItemDatabase.GetItem(id);
+            var feats = new AttackCalculator.FeatModifiers();
+            AttackCalculator.ApplyWeaponChoiceFeats(ref feats, archer, bow, null, 20);
+            Assert(bow != null && feats.WeaponFocusBonus == 1 && feats.WeaponSpecDamageBonus == 2 && feats.CritThreatMin == 19,
+                $"The longbow feats apply with a {id}: +1 attack, +2 damage, 19-20",
+                $"got {feats.WeaponFocusBonus}, {feats.WeaponSpecDamageBonus}, {feats.CritThreatMin}");
+        }
+        Assert(FeatManager.GetWeaponFocusBonus(archer, ItemDatabase.GetItem("composite_shortbow")) == 0, "... not with a composite shortbow");
+
+        ItemData heirloom = ItemDatabase.CloneItem(DND35e.Identifiers.ItemID.WeaponShortswordPlus1);
+        heirloom.Id = "loot_test_heirloom";
+        heirloom.Name = "Test Heirloom";
+        var fencer = MakeStats("Fencer", 8, "Fighter", bab: 8, feats: new[] { "Weapon Focus (short sword)", "Improved Critical (short sword)" });
+        foreach (ItemData sword in new[] { ItemDatabase.GetItem("short_sword_plus1"), ItemDatabase.GetItem("mw_short_sword"), heirloom })
+        {
+            var feats = new AttackCalculator.FeatModifiers();
+            AttackCalculator.ApplyWeaponChoiceFeats(ref feats, fencer, sword, null, 19);
+            Assert(feats.WeaponFocusBonus == 1 && feats.CritThreatMin == 17, $"Weapon Focus and Improved Critical (short sword) apply with {sword.Name} ({sword.Id})",
+                $"got {feats.WeaponFocusBonus}, {feats.CritThreatMin}");
+        }
+
+        List<string> options = FeatManager.GetWeaponChoiceOptions(MakeStats("BowPicker", 1, "Fighter"), "Weapon Focus");
+        Assert(options.Contains("Longbow") && options.Contains("Shortbow") && !options.Exists(o => o.StartsWith("Composite")),
+            "The Weapon Focus picker offers one entry per kind of bow", string.Join(", ", options));
+        Assert(!FeatManager.GetWeaponChoiceOptions(archer, "Weapon Focus").Exists(o => o.Contains("ongbow")),
+            "A holder of Weapon Focus (longbow) is offered no composite longbow");
     }
 
     // MM p.283: the wolf's Weapon Focus (bite) gives its bite +3 (BAB +1, Str +1, Weapon Focus +1).

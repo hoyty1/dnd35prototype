@@ -901,6 +901,8 @@ public class ItemBuilder
 
     private void CopyBaseProperties(ItemData src)
     {
+        _item.BaseItemId = src.KindId;
+
         // Weapon stats
         _item.Proficiency = src.Proficiency;
         _item.WeaponCat = src.WeaponCat;

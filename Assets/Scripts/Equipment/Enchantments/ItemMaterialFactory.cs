@@ -377,6 +377,7 @@ public static class ItemMaterialFactory
         return ItemDatabase.CloneItem(src.Id) ?? new ItemData
         {
             Id = src.Id,
+            BaseItemId = src.KindId,
             Name = src.Name,
             Description = src.Description,
             Type = src.Type,

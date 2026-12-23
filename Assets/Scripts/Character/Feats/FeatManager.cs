@@ -157,8 +157,22 @@ public static class FeatManager
         "Weapon Focus", "Weapon Specialization", "Greater Weapon Focus", "Greater Weapon Specialization", "Improved Critical"
     };
 
-    /// <summary>The name a weapon-choice feat matches for an attack with <paramref name="weapon"/> (null: an unarmed strike).</summary>
-    public static string WeaponChoiceName(ItemData weapon) => weapon != null ? weapon.Name : "Unarmed Strike";
+    /// <summary>
+    /// Whether a weapon named by a feat (<see cref="WeaponChoiceFeats"/>, <see cref="ProficiencyChoiceFeats"/>) is the kind
+    /// of weapon <paramref name="weapon"/> is: its name or id, or those of the plain item it is a copy of
+    /// (<see cref="ItemData.KindId"/>: a magic, masterwork or special-material weapon is still that kind, PHB p.94, p.97,
+    /// p.102), or a shield's Table 7-5 kind, wood or steel alike (<see cref="ShieldBashWeaponName"/>).
+    /// </summary>
+    public static bool ChoiceNamesWeapon(string choice, ItemData weapon)
+    {
+        if (weapon == null || string.IsNullOrWhiteSpace(choice))
+            return false;
+        if (WeaponNamesMatch(choice, weapon.Name) || WeaponNamesMatch(choice, weapon.Id)
+            || WeaponNamesMatch(choice, weapon.KindId) || WeaponNamesMatch(choice, ShieldBashWeaponName(weapon)))
+            return true;
+        ItemData plain = string.IsNullOrEmpty(weapon.BaseItemId) ? null : ItemDatabase.GetItem(weapon.BaseItemId);
+        return plain != null && WeaponNamesMatch(choice, plain.Name);
+    }
 
     /// <summary>
     /// True for the feats whose prerequisite is Weapon Focus with the same weapon (Weapon Specialization, Greater Weapon
@@ -197,6 +211,17 @@ public static class FeatManager
                 return true;
         }
         return false;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="featName"/> (one of <see cref="WeaponChoiceFeats"/>) names the kind of weapon
+    /// <paramref name="weapon"/> is (null: an unarmed strike; <see cref="ChoiceNamesWeapon"/>).
+    /// </summary>
+    public static bool HasWeaponFeatFor(CharacterStats stats, string featName, ItemData weapon)
+    {
+        if (weapon == null)
+            return HasWeaponFeatFor(stats, featName, "Unarmed Strike");
+        return GetWeaponChoices(stats, featName).Exists(choice => ChoiceNamesWeapon(choice, weapon));
     }
 
     /// <summary>
@@ -339,7 +364,7 @@ public static class FeatManager
                 continue;
             for (int i = 0; i < picked.Count; i++)
             {
-                if (WeaponNamesMatch(picked[i], weapon.Name) || WeaponNamesMatch(picked[i], weapon.Id))
+                if (ChoiceNamesWeapon(picked[i], weapon))
                     return true;
             }
         }
@@ -373,7 +398,7 @@ public static class FeatManager
             if (item.IsMasterwork || item.Enchantment != null || item.IsSpecificItem)
                 continue; // the base weapon names the type; a masterwork or magic copy is the same weapon (PHB p.94, p.97)
             bool familiar = stats.Race != null && stats.Race.WeaponFamiliarity != null
-                && stats.Race.WeaponFamiliarity.Contains(item.Id);
+                && stats.Race.WeaponFamiliarity.Contains(item.KindId);
             bool kind = exotic
                 ? item.Proficiency == WeaponProficiency.Exotic && !familiar
                 : item.Proficiency == WeaponProficiency.Martial || (item.Proficiency == WeaponProficiency.Exotic && familiar);
@@ -552,8 +577,9 @@ public static class FeatManager
     /// Whether a feat's weapon <paramref name="choice"/> names the weapon <paramref name="weaponName"/>, case-insensitive:
     /// after stripping enhancement notation ("+1 Longsword"), a composite rating ("Composite Longbow (+2)"), a "Masterwork "
     /// prefix and an id's underscores ("dwarven_waraxe"); a natural attack's own parenthetical ("Bite (lion)") and a plural
-    /// ("Claws", "Tentacles") still match. A longbow and a composite longbow stay different weapons (PHB p.116 Table 7-5).
-    /// Delegated RAW reading 2026-12-19 (docs/systems/RULES_COVERAGE.md 4.1): the books do not say how a name is matched.
+    /// ("Claws", "Tentacles") still match. A composite longbow counts as a longbow and a composite shortbow as a shortbow,
+    /// both ways (PHB p.119, p.121). The rest is a delegated RAW reading of 2026-12-19 (docs/systems/RULES_COVERAGE.md 4.1):
+    /// the books do not say how a name is matched. With an item at hand use <see cref="ChoiceNamesWeapon"/>.
     /// </summary>
     public static bool WeaponNamesMatch(string choice, string weaponName)
     {
@@ -575,8 +601,8 @@ public static class FeatManager
     /// <summary>
     /// Normalize a weapon name for matching purposes.
     /// Strips enhancement notation like "+1 Longsword" → "Longsword",
-    /// composite rating like "Composite Longbow (+2)" → "Composite Longbow",
-    /// a "Masterwork " prefix, and an item id's underscores.
+    /// a "Masterwork " prefix and an item id's underscores, and gives a composite bow of any rating
+    /// ("Composite Longbow (+2)", "composite_longbow_2") its plain bow's name, "Longbow" (PHB p.119, p.121).
     /// </summary>
     private static string NormalizeWeaponName(string name)
     {
@@ -594,6 +620,14 @@ public static class FeatManager
         if (result.StartsWith("Masterwork ", System.StringComparison.OrdinalIgnoreCase))
             result = result.Substring("Masterwork ".Length).Trim();
 
+        if (result.StartsWith("Composite ", System.StringComparison.OrdinalIgnoreCase))
+        {
+            string bow = result.Substring("Composite ".Length).TrimEnd(' ', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9').Trim();
+            if (string.Equals(bow, "Longbow", System.StringComparison.OrdinalIgnoreCase)
+                || string.Equals(bow, "Shortbow", System.StringComparison.OrdinalIgnoreCase))
+                return bow;
+        }
+
         return result;
     }
 
@@ -609,9 +643,9 @@ public static class FeatManager
     /// </summary>
     public static int GetWeaponFocusBonus(CharacterStats stats, ItemData weapon)
     {
-        int bonus = GetWeaponFocusBonus(stats, WeaponChoiceName(weapon));
-        if (bonus == 0 && weapon != null && !string.IsNullOrEmpty(weapon.Id))
-            bonus = GetWeaponFocusBonus(stats, weapon.Id);
+        int bonus = 0;
+        if (HasWeaponFeatFor(stats, "Weapon Focus", weapon)) bonus += 1;
+        if (HasWeaponFeatFor(stats, "Greater Weapon Focus", weapon)) bonus += 1;
         return bonus;
     }
 
@@ -621,9 +655,9 @@ public static class FeatManager
     /// </summary>
     public static int GetWeaponSpecializationBonus(CharacterStats stats, ItemData weapon)
     {
-        int bonus = GetWeaponSpecializationBonus(stats, WeaponChoiceName(weapon));
-        if (bonus == 0 && weapon != null && !string.IsNullOrEmpty(weapon.Id))
-            bonus = GetWeaponSpecializationBonus(stats, weapon.Id);
+        int bonus = 0;
+        if (HasWeaponFeatFor(stats, "Weapon Specialization", weapon)) bonus += 2;
+        if (HasWeaponFeatFor(stats, "Greater Weapon Specialization", weapon)) bonus += 2;
         return bonus;
     }
 
@@ -711,9 +745,21 @@ public static class FeatManager
     /// </summary>
     public static int GetAdjustedCritThreatMin(CharacterStats stats, int threatMin, string weaponName, int unexpandedThreatMin = 0)
     {
-        if (!HasWeaponFeatFor(stats, "Improved Critical", weaponName))
-            return threatMin;
+        return HasWeaponFeatFor(stats, "Improved Critical", weaponName)
+            ? ImprovedCriticalThreatMin(threatMin, unexpandedThreatMin)
+            : threatMin;
+    }
 
+    /// <summary>As above, for an attack with the item <paramref name="weapon"/> (null: an unarmed strike).</summary>
+    public static int GetAdjustedCritThreatMin(CharacterStats stats, int threatMin, ItemData weapon, int unexpandedThreatMin = 0)
+    {
+        return HasWeaponFeatFor(stats, "Improved Critical", weapon)
+            ? ImprovedCriticalThreatMin(threatMin, unexpandedThreatMin)
+            : threatMin;
+    }
+
+    private static int ImprovedCriticalThreatMin(int threatMin, int unexpandedThreatMin)
+    {
         int baseMin = unexpandedThreatMin > 0 ? unexpandedThreatMin : threatMin;
         return Mathf.Min(threatMin, DoubleThreatRange(baseMin));
     }

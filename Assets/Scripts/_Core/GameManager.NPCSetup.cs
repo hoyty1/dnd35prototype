@@ -1102,7 +1102,7 @@ public partial class GameManager
 
         // A cleric's domains and spontaneous casting, as character creation sets them for a PC (PHB p.32): the domains
         // give the domain slots and the passive domain effects (caster-level bonuses), the War domain its weapon feats
-        // through the same grant a PC gets (PHB p.191), and a good cleric converts prepared spells into cure spells, an
+        // through the same grant a PC gets (PHB p.189), and a good cleric converts prepared spells into cure spells, an
         // evil one into inflict spells, and a neutral one as its definition chose (ClericSpontaneousChoice; CRE-062, CHR-070).
         if (def.ClericDomains != null && def.ClericDomains.Count > 0)
         {

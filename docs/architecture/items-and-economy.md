@@ -42,7 +42,8 @@ Pairs of accessors read different sources. `IsConsumable`, `IsRingItem` and `IsW
 - `SpecificItemBehavior` is copied by reference, so clones share one stateful behavior object (ItemDatabase.cs:1796).
 - Runtime counters are reset: rod and wondrous daily, weekly and monthly uses, absorbed levels and activation states.
 - New `RingInstanceId` and `WondrousInstanceId` values are generated.
-- `ItemBuilder.CopyBaseProperties` is a second, smaller copy list. `ItemBuilder.Build` runs it only when `FromBase` set a base id, and nothing calls `FromBase`.
+- `ItemBuilder.CopyBaseProperties` is a second, smaller copy list. `ItemBuilder.Build` runs it only when `FromBase` set a base id, and only a test calls `FromBase`.
+- `BaseItemId` is not a plain copy: the clone gets the source's `KindId` (its `BaseItemId`, else its own id), so a variant that takes a new id after cloning still names its plain item. Proficiency and the weapon feats read it. A new way of making a copy must start from `CloneItem` or set the field itself.
 
 `Get(string)` and `CloneItem(string)` are `[Obsolete]` in favor of the `ItemID` overloads. However, `DND35e.Identifiers.ItemID` (`Equipment/Items/ItemID.cs`) only covers potions (1000+), base gear (2000+) and 84 `PlusN` variants (7000+). Scrolls, wands, rings, rods, wondrous items and material variants are string-only, so the string overloads are used everywhere and produce CS0618 warnings. `ItemIDs.cs` has 90 string constants (base weapons, armor and shields plus the legacy potions, ammo, rope and spell components), and `Utilities/IdentifierExtensions.cs` maps between `ItemID` and strings. `ItemBuilder` is used only for `ItemBuilder.Weapon/Armor` inside `ItemDatabase`; its other builders have no callers.
 

@@ -221,15 +221,15 @@ public static class RaceDatabase
             WeaponFamiliarity = new List<string>(),
 
             // Racial weapon proficiencies: longsword, rapier, longbow, shortbow,
-            // composite longbow, composite shortbow (treated as martial even for non-martial classes)
+            // composite longbow, composite shortbow (PHB p.16), any copy of them included (CharacterStats.WeaponKindKey)
             RacialWeaponProficiencies = new List<string>
             {
                 ItemIDs.LONGSWORD,
                 ItemIDs.RAPIER,
                 ItemIDs.LONGBOW,
                 ItemIDs.SHORTBOW,
-                "longbow_composite",
-                "shortbow_composite"
+                ItemIDs.COMPOSITE_LONGBOW,
+                ItemIDs.COMPOSITE_SHORTBOW
             },
 
             // No racial attack bonuses

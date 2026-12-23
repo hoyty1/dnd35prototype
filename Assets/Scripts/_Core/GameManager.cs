@@ -2133,7 +2133,7 @@ public partial class GameManager : MonoBehaviour
             if (!string.IsNullOrEmpty(data.SkillFocusChoice))
                 stats.SkillFocusChoice = data.SkillFocusChoice;
 
-            // War domain: grant free Weapon Focus with deity's favored weapon (D&D 3.5e PHB p.191)
+            // War domain: Weapon Focus and proficiency with the deity's favored weapon (PHB p.189)
             if (stats.ChosenDomains != null && stats.ChosenDomains.Contains("War"))
             {
                 GrantWarDomainFeats(stats);
@@ -2214,10 +2214,9 @@ public partial class GameManager : MonoBehaviour
     }
 
     /// <summary>
-    /// War domain granted power: free Weapon Focus feat with the deity's favored weapon,
-    /// plus martial weapon proficiency if the character doesn't already have it.
-    /// Per D&D 3.5e PHB p.191: "The character gets Weapon Focus as a bonus feat...
-    /// and proficiency... with the deity's favored weapon."
+    /// War domain granted power (PHB p.189, p.97): Weapon Focus with the deity's favored weapon, and Martial Weapon
+    /// Proficiency with it when it is a martial weapon the character is not yet proficient with. Both are the real feats,
+    /// so they cover every magic, masterwork or special-material copy of the weapon.
     /// </summary>
     private static void GrantWarDomainFeats(CharacterStats stats)
     {
@@ -2238,14 +2237,11 @@ public partial class GameManager : MonoBehaviour
             stats.AddFeat("Weapon Focus", favoredWeapon);
         Debug.Log($"[GameManager] War domain: {stats.CharacterName} Weapon Focus added {favoredWeapon} ({deity.Name}'s favored weapon)");
 
-        // Grant martial weapon proficiency for the favored weapon if needed.
-        // Clerics already have simple weapon proficiency; if the favored weapon is martial,
-        // they get proficiency as part of the War domain power.
-        // (Proficiency is handled by IsProficientWithWeapon checking ExtraWeaponProficiencies.)
-        if (!stats.IsProficientWithWeaponByName(favoredWeapon))
+        ItemData weapon = CharacterStats.FindWeaponByNameOrId(favoredWeapon);
+        if (weapon != null && weapon.Proficiency == WeaponProficiency.Martial && !stats.IsProficientWithWeapon(weapon))
         {
-            stats.ExtraWeaponProficiencies.Add(favoredWeapon);
-            Debug.Log($"[GameManager] War domain: granted {favoredWeapon} proficiency to {stats.CharacterName}");
+            stats.AddFeat(FeatDefinitions.MartialWeaponProficiency, favoredWeapon);
+            Debug.Log($"[GameManager] War domain: granted Martial Weapon Proficiency ({favoredWeapon}) to {stats.CharacterName}");
         }
     }
 

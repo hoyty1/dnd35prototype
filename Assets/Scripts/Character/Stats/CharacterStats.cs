@@ -2803,9 +2803,10 @@ public class CharacterStats
     }
 
     /// <summary>
-    /// Extra individual weapon proficiencies granted by domain powers, a creature's Monster Manual entry (the weapons it
-    /// is described as using, set by <see cref="CreatureProficiency.ApplyFromDefinition"/>, CHR-072) or other features.
-    /// Matched against a weapon's display name or its item id.
+    /// Extra individual weapon proficiencies granted by a creature's Monster Manual entry (the weapons it is described as
+    /// using, set by <see cref="CreatureProficiency.ApplyFromDefinition"/>, CHR-072) or other features. Matched by display
+    /// name or by kind of weapon (WeaponKindKey), so copies and composite bows count. The War domain gives the Martial
+    /// Weapon Proficiency feat instead (GameManager.GrantWarDomainFeats).
     /// </summary>
     public List<string> ExtraWeaponProficiencies = new List<string>();
 
@@ -6771,12 +6772,12 @@ public class CharacterStats
     }
 
     /// <summary>
-    /// Check if this character has racial proficiency with a weapon (by item ID).
+    /// Check if this character has racial proficiency with a weapon (by item ID; a copy counts as its plain weapon).
     /// </summary>
     public bool HasRacialWeaponProficiency(string weaponId)
     {
         if (Race == null || string.IsNullOrEmpty(weaponId)) return false;
-        return Race.HasRacialProficiency(BaseWeaponKey(weaponId));
+        return Race.HasRacialProficiency(WeaponKindKey(weaponId));
     }
 
     private static readonly HashSet<string> BardSpecificWeaponProficiencies = new HashSet<string>
@@ -6912,7 +6913,7 @@ public class CharacterStats
     /// <summary>
     /// Whether a Martial or Exotic Weapon Proficiency taking (<paramref name="featName"/>) names <paramref name="weapon"/>
     /// (PHB p.94, p.97; combat basics step 5, CHR-022): its parameter matched to the weapon's name or id as the weapon feats
-    /// match it (<see cref="FeatManager.WeaponNamesMatch"/>), so "Exotic Weapon Proficiency (spiked chain)" covers a
+    /// match it (<see cref="FeatManager.ChoiceNamesWeapon"/>), so "Exotic Weapon Proficiency (spiked chain)" covers a
     /// masterwork or +1 spiked chain too.
     /// </summary>
     public bool HasWeaponProficiencyFeatFor(string featName, ItemData weapon)
@@ -6920,12 +6921,9 @@ public class CharacterStats
         if (weapon == null || string.IsNullOrEmpty(featName) || !HasFeat(featName))
             return false;
         List<string> choices = GetFeatParameters(featName);
-        // A shield's bash is also named by its PHB Table 7-5 kind ("light shield"), wood or steel alike.
-        string shieldKind = FeatManager.ShieldBashWeaponName(weapon);
         for (int i = 0; i < choices.Count; i++)
         {
-            if (FeatManager.WeaponNamesMatch(choices[i], weapon.Name) || FeatManager.WeaponNamesMatch(choices[i], weapon.Id)
-                || (shieldKind != null && FeatManager.WeaponNamesMatch(choices[i], shieldKind)))
+            if (FeatManager.ChoiceNamesWeapon(choices[i], weapon))
                 return true;
         }
         return false;
@@ -6942,15 +6940,15 @@ public class CharacterStats
             || (weapon.Type == ItemType.Shield && weapon.DamageDice > 0 && weapon.DamageCount > 0);
         if (!treatAsWeaponAttack) return true;
 
-        string weaponId = BaseWeaponKey(weapon.Id);
+        // The kind of weapon: a magic, masterwork, special-material or composite copy counts as its plain weapon
+        string weaponId = WeaponKindKey(weapon.KindId);
         if (HasRacialWeaponProficiency(weaponId))
             return true;
 
         if (HasClassSpecificWeaponProficiency(weaponId))
             return true;
 
-        // Extra proficiencies granted by domain powers, the creature's MM entry or other features (matched by display
-        // name, which a masterwork or special-material copy keeps, or by item id)
+        // Extra proficiencies granted by the creature's MM entry or other features (matched by display name or by kind)
         if (ExtraWeaponProficiencies != null && ExtraWeaponProficiencies.Count > 0)
         {
             string weaponName = weapon.Name ?? "";
@@ -6958,7 +6956,7 @@ public class CharacterStats
             {
                 string extra = ExtraWeaponProficiencies[ep];
                 if (string.Equals(extra, weaponName, System.StringComparison.OrdinalIgnoreCase)
-                    || BaseWeaponKey(extra) == weaponId)
+                    || WeaponKindKey(extra) == weaponId)
                     return true;
             }
         }
@@ -6992,11 +6990,7 @@ public class CharacterStats
     private bool HasClassSpecificWeaponProficiency(string weaponId)
     {
         if (string.IsNullOrEmpty(weaponId)) return false;
-        weaponId = BaseWeaponKey(weaponId);
-
-        // A composite shortbow counts as a shortbow for proficiency, whatever its strength rating (PHB p.121).
-        if (weaponId.StartsWith(ItemIDs.COMPOSITE_SHORTBOW, System.StringComparison.Ordinal))
-            weaponId = ItemIDs.SHORTBOW;
+        weaponId = WeaponKindKey(weaponId);
 
         EnsureMulticlassDataInitialized();
         for (int i = 0; i < ClassLevels.Count; i++)
@@ -7162,25 +7156,7 @@ public class CharacterStats
         if (key == "heavy_armor" || key == "armor_proficiency_heavy")
             return HasHeavyArmorProficiency();
 
-        ItemDatabase.Init();
-
-        // Try direct ID lookup first.
-        ItemData weapon = ItemDatabase.Get(key);
-
-        // Try to resolve by display name.
-        if (weapon == null)
-        {
-            foreach (var item in ItemDatabase.AllItems)
-            {
-                if (item == null || item.Type != ItemType.Weapon) continue;
-                if (NormalizeItemKey(item.Name) == key)
-                {
-                    weapon = item;
-                    break;
-                }
-            }
-        }
-
+        ItemData weapon = FindWeaponByNameOrId(key);
         if (weapon != null)
             return IsProficientWithWeapon(weapon);
 
@@ -7188,25 +7164,38 @@ public class CharacterStats
         return HasClassSpecificWeaponProficiency(key) || HasRacialWeaponProficiency(key);
     }
 
-    /// <summary>Id prefixes of masterwork and special-material copies (ItemMaterialFactory), in the order they are stacked.</summary>
-    private static readonly string[] WeaponCopyPrefixes = { "mw_", "cold_iron_", "silver_", "adamantine_", "mithral_", "darkwood_" };
+    /// <summary>The registered item with this id, else the first weapon with this display name; null when there is none.</summary>
+    public static ItemData FindWeaponByNameOrId(string nameOrId)
+    {
+        string key = NormalizeItemKey(nameOrId);
+        ItemData item = ItemDatabase.GetItem(key);
+        if (item != null)
+            return item;
+
+        foreach (ItemData candidate in ItemDatabase.AllItems)
+        {
+            if (candidate != null && candidate.Type == ItemType.Weapon && NormalizeItemKey(candidate.Name) == key)
+                return candidate;
+        }
+        return null;
+    }
 
     /// <summary>
-    /// The id of the weapon type an item id stands for: "mw_silver_dagger" and "dagger_plus1" are a dagger. A masterwork,
-    /// special-material or magic copy is the same weapon for proficiency (PHB p.112, p.122).
+    /// The id of the kind of weapon an item id stands for, as every proficiency list compares it: a registered magic,
+    /// masterwork or special-material copy is its plain weapon (<see cref="ItemData.KindId"/>; PHB p.112), and a composite
+    /// longbow or shortbow of any strength rating is a longbow or shortbow (PHB p.119, p.121).
     /// </summary>
-    private static string BaseWeaponKey(string itemId)
+    private static string WeaponKindKey(string itemId)
     {
         string key = NormalizeItemKey(itemId);
-        for (int i = 0; i < WeaponCopyPrefixes.Length; i++)
-        {
-            if (key.StartsWith(WeaponCopyPrefixes[i], System.StringComparison.Ordinal))
-                key = key.Substring(WeaponCopyPrefixes[i].Length);
-        }
+        ItemData registered = ItemDatabase.GetItem(key);
+        if (registered != null)
+            key = registered.KindId;
 
-        int plus = key.LastIndexOf("_plus", System.StringComparison.Ordinal);
-        if (plus > 0 && int.TryParse(key.Substring(plus + "_plus".Length), out _))
-            key = key.Substring(0, plus);
+        if (key.StartsWith(ItemIDs.COMPOSITE_LONGBOW, System.StringComparison.Ordinal))
+            return ItemIDs.LONGBOW;
+        if (key.StartsWith(ItemIDs.COMPOSITE_SHORTBOW, System.StringComparison.Ordinal))
+            return ItemIDs.SHORTBOW;
         return key;
     }
 

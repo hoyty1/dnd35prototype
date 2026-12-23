@@ -786,8 +786,6 @@ public static class AttackCalculator
 
         feats.WeaponFocusBonus = GetWeaponFocusBonus(stats, weapon);
         feats.WeaponSpecDamageBonus = GetWeaponSpecBonus(stats, weapon);
-        feats.CritThreatMin = FeatManager.GetAdjustedCritThreatMin(stats, threatMin, FeatManager.WeaponChoiceName(weapon), unexpandedThreatMin);
-        if (feats.CritThreatMin == threatMin && weapon != null && !string.IsNullOrEmpty(weapon.Id))
-            feats.CritThreatMin = FeatManager.GetAdjustedCritThreatMin(stats, threatMin, weapon.Id, unexpandedThreatMin);
+        feats.CritThreatMin = FeatManager.GetAdjustedCritThreatMin(stats, threatMin, weapon, unexpandedThreatMin);
     }
 }
