@@ -121,6 +121,15 @@ public class ResilientSphereAreaEffect : PersistentAreaEffect, ILineOfEffectBloc
         LogEffect("The Resilient Sphere dissipates.");
     }
 
+    /// <summary>
+    /// The sphere holds a creature by its lower-left square, the test its boundary uses
+    /// (<see cref="GetSphereContainingCharacter"/>), so the two agree; other zones take any square of the creature. The book's
+    /// sphere encloses the one creature it was made around (PHB p.258): a neighbour whose lower-left square lies in a sphere
+    /// of several squares still counts as enclosed (GRID-025).
+    /// </summary>
+    public override bool IsCharacterInArea(CharacterController character)
+        => character != null && IsCellInArea(character.GridPosition, character);
+
     // ═══════════════════════════════════════════════════════════════
     // STATIC LOOKUP METHODS
     // ═══════════════════════════════════════════════════════════════

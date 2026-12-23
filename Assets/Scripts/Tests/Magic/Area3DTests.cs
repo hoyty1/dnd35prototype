@@ -23,7 +23,10 @@ namespace Tests.Magic
 ///   ground drops a flier at 0 ft. (flying low) and keeps the creature beside it; a cone tilted up from a breather meets a
 ///   flier above while the level one does not reach a flier 25 ft. up; GetDirectedAimsAt3D finds a tilted aim; the cast
 ///   core's volume filter (Harness_FilterAreaAimByLineOfEffect) drops the flier above a fireball; the PC aim's volume at a
-///   height (Harness_BuildUiAreaVolume) and AreaAimSearch's raised origins for a flier.
+///   height (Harness_BuildUiAreaVolume) and AreaAimSearch's raised origins for a flier;
+/// - every occupant and every square (PHB p.175-176; GRID-032, GRID-025, SPL-556): an area takes each living creature of a
+///   shared square, whichever came first and whatever lies dead there; a zone holds a Large creature by any of its squares;
+///   line of effect keeps a Large creature by its exposed half and drops it when no aimed square of it is reached.
 /// The geometry runs in either mode; the creature checks need Play mode (CharacterController.Init needs Awake, TST-009).
 /// </summary>
 public static class Area3DTests
@@ -50,6 +53,9 @@ public static class Area3DTests
                 TestCreatureMembership();
                 TestDirectedAims();
                 TestCastCoreFilter();
+                TestSharedSquares();
+                TestZoneHoldsAnySquare();
+                TestLineOfEffectByAnySquare();
                 TestUiAimVolume();
                 TestAiSearchHeights();
             }
@@ -461,6 +467,109 @@ public static class Area3DTests
         AreaAim ground = AoESystem.BestDirectedAimAt(breather, breather.GridPosition, AoEShape.Cone, 6, flier, grid);
         Assert(ground != null && ground.Volume != null && ground.Volume.Tilt == 0 && ground.Volume.IsLevelOnGround,
             "BestDirectedAimAt: on the ground the level cone (PURE)");
+    }
+
+    /// <summary>Puts <paramref name="c"/> at <paramref name="pos"/> as a creature of <paramref name="size"/>, whoever is there.</summary>
+    private static void PlaceAt(CharacterController c, Vector2Int pos, SizeCategory size = SizeCategory.Medium)
+    {
+        SquareGrid grid = GameManager.Instance.Grid;
+        grid.ClearCreatureOccupancy(c);
+        c.Stats.CurrentSizeCategory = size;
+        c.GridPosition = pos;
+        grid.SetCreatureOccupancy(c, pos, c.GetCurrentSpaceSquares());
+    }
+
+    /// <summary>An area affects every creature in its squares (PHB p.175-176), not the first one of each square (GRID-032).</summary>
+    private static void TestSharedSquares()
+    {
+        SquareGrid grid = GameManager.Instance.Grid;
+        CharacterController caster = Create("A3_SharedCaster", new Vector2Int(1, 14), CharacterTeam.Player);
+        CharacterController first = Create("A3_SharedFirst", new Vector2Int(13, 13), CharacterTeam.Enemy); // a square no other suite leaves a creature in (TST-061)
+        CharacterController second = Create("A3_SharedSecond", new Vector2Int(13, 15), CharacterTeam.Enemy);
+        PlaceAt(second, first.GridPosition); // both halves of a grapple: one square, one height
+        var cells = new HashSet<Vector2Int> { first.GridPosition };
+        var origin = new GridIntersection(13, 13);
+        AreaVolume sphere = AreaVolume.Sphere(origin, 0, 4);
+        Assert(grid.GetCell(first.GridPosition).Occupant == first, "Setup: the first grappler is the square's first occupant");
+        List<CharacterController> flat = AoESystem.GetTargetsInArea(cells, caster, AoETargetFilter.All, grid);
+        List<CharacterController> vol = AoESystem.GetTargetsInArea(cells, caster, AoETargetFilter.All, grid, sphere);
+        Assert(flat.Count == 2 && flat.Contains(first) && flat.Contains(second), "Shared square, flat: both creatures are in the area (PHB p.176)");
+        Assert(vol.Count == 2 && vol.Contains(first) && vol.Contains(second), "Shared square, volume: both creatures at one height are in the area");
+
+        first.Stats.CurrentHP = -20;
+        Assert(first.Stats.IsDead && grid.GetCell(first.GridPosition).Occupant == first, "Setup: the first creature is a corpse, still first in its square");
+        flat = AoESystem.GetTargetsInArea(cells, caster, AoETargetFilter.EnemiesOnly, grid);
+        vol = AoESystem.GetTargetsInArea(cells, caster, AoETargetFilter.All, grid, sphere);
+        Assert(flat.Count == 1 && flat[0] == second && vol.Count == 1 && vol[0] == second, "A creature standing on a corpse is in the area, the corpse is not");
+    }
+
+    /// <summary>A zone holds a big creature when any square of its space is inside (PHB p.175; GRID-025's zone part).</summary>
+    private static void TestZoneHoldsAnySquare()
+    {
+        CharacterController ogre = Create("A3_ZoneOgre", new Vector2Int(14, 9), CharacterTeam.Enemy);
+        PlaceAt(ogre, new Vector2Int(14, 9), SizeCategory.Large); // (14,9)-(15,10)
+        var go = new GameObject("A3_ZoneCloud");
+        try
+        {
+            StinkingCloudAreaEffect cloud = go.AddComponent<StinkingCloudAreaEffect>();
+            cloud.AffectedCells.Clear();
+            cloud.AffectedCells.Add(new Vector2Int(15, 10));
+            cloud.AffectedCells.Add(new Vector2Int(16, 10));
+            Assert(cloud.IsCharacterInArea(ogre), "Zone: a Large creature with only its upper-right square in the cloud is in it");
+            Assert(!cloud.IsWholeSpaceInArea(ogre), "Zone: its whole space is not in the cloud");
+            PlaceAt(ogre, new Vector2Int(17, 10), SizeCategory.Large);
+            Assert(!cloud.IsCharacterInArea(ogre), "Zone: a Large creature beside the cloud is not in it");
+            PlaceAt(ogre, new Vector2Int(16, 10), SizeCategory.Medium);
+            Assert(cloud.IsCharacterInArea(ogre) && cloud.IsWholeSpaceInArea(ogre), "Zone: a Medium creature in its square is in it whole");
+        }
+        finally
+        {
+            Object.DestroyImmediate(go);
+        }
+    }
+
+    /// <summary>
+    /// The area's line of effect to a big creature (PHB p.175-176: only total cover from the origin spares it): one exposed
+    /// square inside the area is enough, wherever its lower-left square lies (SPL-556).
+    /// </summary>
+    private static void TestLineOfEffectByAnySquare()
+    {
+        SquareGrid grid = GameManager.Instance.Grid;
+        CharacterController caster = Create("A3_LoeCaster", new Vector2Int(9, 1), CharacterTeam.Player);
+        CharacterController ogre = Create("A3_LoeOgre", new Vector2Int(3, 4), CharacterTeam.Enemy);
+        CharacterController hidden = Create("A3_LoeHidden", new Vector2Int(2, 7), CharacterTeam.Enemy);
+        var wall = new StubWallAtX(4); // squares x = 4, y 0-10; the origin lies east of it
+        LineOfEffectService.Register(wall);
+        try
+        {
+            SpellData fireball = SpellDatabase.GetSpell(SpellNames.FIREBALL).Clone();
+            var origin = new GridIntersection(6, 5);
+            // The ogre's lower-left square is behind the wall, its right half on the wall's squares and beyond them.
+            PlaceAt(ogre, new Vector2Int(3, 4), SizeCategory.Huge); // x 3-5
+            Assert(AoESystem.IsLineOfEffectBlocked(origin, ogre.GridPosition) && !AoESystem.IsLineOfEffectBlocked(origin, new Vector2Int(5, 4)),
+                "Setup: the origin reaches the creature's right column, not its lower-left square");
+            HashSet<Vector2Int> cells = AoESystem.GetBurstCells(origin, 4, grid);
+            SpellCastRequest req = SpellCastRequest.ForAIArea(caster, fireball, cells, AoESystem.GetTargetsInArea(cells, caster, AoETargetFilter.All, grid), origin, null);
+            GameManager.Harness_FilterAreaAimByLineOfEffect(req);
+            Assert(req.Aim.AreaTargets.Contains(ogre), "LoE: a big creature with an exposed square in the burst is kept, its lower-left square hidden");
+            Assert(!req.Aim.AreaTargets.Contains(hidden), "LoE: a creature wholly behind the wall is dropped");
+
+            // From the other side: its lower-left square is exposed but outside the area; the aimed square is hidden.
+            PlaceAt(ogre, new Vector2Int(3, 4), SizeCategory.Huge);
+            var west = new GridIntersection(2, 5);
+            var hiddenOnly = new List<CharacterController> { ogre };
+            int removed = AoESystem.FilterTargetsByLineOfEffect(hiddenOnly, west, 0, new HashSet<Vector2Int> { new Vector2Int(5, 4) });
+            Assert(removed == 1 && hiddenOnly.Count == 0, "LoE: an exposed square outside the area does not keep a creature whose square in it is hidden");
+
+            // The square-origin form (walls and one-square effects) by the same rule.
+            var fromSquare = new List<CharacterController> { ogre, hidden };
+            AoESystem.FilterTargetsByLineOfEffect(fromSquare, new Vector2Int(8, 4));
+            Assert(fromSquare.Count == 1 && fromSquare[0] == ogre, "LoE from a square: the exposed column keeps the big creature, the hidden one is dropped");
+        }
+        finally
+        {
+            LineOfEffectService.Unregister(wall);
+        }
     }
 
     private static void TestCastCoreFilter()

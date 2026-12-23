@@ -12226,6 +12226,14 @@ public class CharacterController : MonoBehaviour
         if (effect.MissChanceAgainstMeleeOnly && incomingIsRangedAttack)
             return 0;
 
+        // A zone's concealment covers a creature with any square inside (a line to that square crosses the zone), but from an
+        // adjacent melee attacker only a creature whose whole space is inside it (PHB p.152).
+        if (attacker != null && !incomingIsRangedAttack && effect.SourceAreaEffect != null
+            && GetCurrentSpaceSquares() > 1
+            && attacker.GetMinimumDistanceToTarget(this, chebyshev: true) <= 1
+            && !effect.SourceAreaEffect.IsWholeSpaceInArea(this))
+            return 0;
+
         if (attacker != null)
         {
             if (effect.SourceAreaEffect is ObscuringMistAreaEffect mist)

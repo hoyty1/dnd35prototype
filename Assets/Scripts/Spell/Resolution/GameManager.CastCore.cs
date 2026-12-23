@@ -2342,9 +2342,10 @@ public partial class GameManager
         {
             // The volume first (its origin's height; the cells' middle before line of effect cuts them, for a default cone).
             AreaVolume aimed = EnsureAreaAimVolume(req);
+            HashSet<Vector2Int> aimedCells = CopyBeforeLineOfEffect(aoeCells);
             AoESystem.FilterCellsByLineOfEffect(aoeCells, origin.Value);
             int originFeet = aimed != null && aimed.Kind != AreaVolumeKind.Ground && aimed.Kind != AreaVolumeKind.Column ? aimed.OriginFeet : 0;
-            AoESystem.FilterTargetsByLineOfEffect(req.Aim.AreaTargets, origin.Value, originFeet);
+            AoESystem.FilterTargetsByLineOfEffect(req.Aim.AreaTargets, origin.Value, originFeet, aimedCells);
             FilterAreaAimByVolume(req);
             return;
         }
@@ -2359,10 +2360,15 @@ public partial class GameManager
                 break;
             }
         }
+        HashSet<Vector2Int> wallCells = CopyBeforeLineOfEffect(aoeCells);
         AoESystem.FilterCellsByLineOfEffect(aoeCells, loeOrigin);
-        AoESystem.FilterTargetsByLineOfEffect(req.Aim.AreaTargets, loeOrigin);
+        AoESystem.FilterTargetsByLineOfEffect(req.Aim.AreaTargets, loeOrigin, wallCells);
         FilterAreaAimByVolume(req);
     }
+
+    /// <summary>The aimed squares before line of effect cuts them, which the creature filter reads (SPL-556); null with no blocker in play.</summary>
+    private static HashSet<Vector2Int> CopyBeforeLineOfEffect(HashSet<Vector2Int> cells)
+        => LineOfEffectService.HasBlockers ? new HashSet<Vector2Int>(cells) : null;
 
     /// <summary>
     /// The area in three dimensions (batch 16 step 5, DR11, DR12): the aim's volume (the builder's, else the spell's default,

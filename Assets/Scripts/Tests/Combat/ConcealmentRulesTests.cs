@@ -30,6 +30,8 @@ public static class ConcealmentRulesTests
         TestAttackMissesWhenDefenderHasGuaranteedConcealment();
         TestTotalConcealmentPreventsAttackOfOpportunity();
         TestObscuringMistAppliesConcealmentToTargetsInsideWhenAttackerOutside();
+        TestZoneConcealmentOfABigCreaturePartlyInside();
+        TestDarknessOnABigCreaturePartlyLit();
         TestDeeperDarknessDefinitionAndZone();
         TestLightAgainstDarknessRule();
         TestDaylightMeetsDarknessBothOrders(typeof(DarknessAreaEffect), "Darkness");
@@ -549,6 +551,121 @@ public static class ConcealmentRulesTests
         finally
         {
             DestroyController(threatener);
+            DestroyController(target);
+        }
+    }
+
+    /// <summary>
+    /// A Large creature with half its space in a mist (PHB p.152): from an adjacent melee attacker it has concealment only
+    /// when its whole space is inside; from afar a square of it in the mist gives concealment, and only a creature wholly
+    /// inside has total concealment (the attacker still sees the rest of the other).
+    /// </summary>
+    private static void TestZoneConcealmentOfABigCreaturePartlyInside()
+    {
+        CharacterController attacker = null;
+        CharacterController target = null;
+        ObscuringMistAreaEffect mist = null;
+        try
+        {
+            attacker = CreateController(BuildStats("MistAttacker", "Fighter", 6, Alignment.TrueNeutral, 14, 16, 12, 10, 10, 10, 6));
+            target = CreateController(BuildStats("MistOgre", "Fighter", 6, Alignment.TrueNeutral, 18, 10, 14, 10, 8, 8, 6));
+            target.Stats.CurrentSizeCategory = SizeCategory.Large;
+            target.GridPosition = new Vector2Int(3, 0); // (3,0)-(4,1)
+            mist = new GameObject("ConcealmentTest_HalfMist").AddComponent<ObscuringMistAreaEffect>();
+            mist.AffectedCells.Add(new Vector2Int(4, 0));
+            mist.AffectedCells.Add(new Vector2Int(4, 1));
+            target.StatusEffectManager.ActiveEffects.Add(new ActiveSpellEffect
+            {
+                Spell = new SpellData { SpellId = "concealment_test_mist", Name = "Mist" },
+                RemainingRounds = 1,
+                IsApplied = true,
+                MissChance = 20,
+                SourceAreaEffect = mist
+            });
+
+            attacker.GridPosition = new Vector2Int(2, 0);
+            int meleeHalf = target.GetMissChance(attacker, incomingIsRangedAttack: false);
+            Assert(meleeHalf == 0, "Adjacent melee: a Large creature half in the mist has no concealment (PHB p.152)", $"missChance={meleeHalf}");
+            attacker.GridPosition = new Vector2Int(0, 0);
+            int ranged = target.GetMissChance(attacker, incomingIsRangedAttack: true);
+            Assert(ranged == 20, "From beyond 5 ft a creature half in the mist has concealment, not total (PHB p.152)", $"missChance={ranged}");
+            Assert(attacker.CanVisuallyPerceive(target) && !target.HasTotalConcealment(attacker, true), "The attacker sees the half in clear air");
+            mist.AffectedCells.Add(new Vector2Int(3, 0));
+            mist.AffectedCells.Add(new Vector2Int(3, 1));
+            attacker.GridPosition = new Vector2Int(2, 0);
+            int meleeWhole = target.GetMissChance(attacker, incomingIsRangedAttack: false);
+            Assert(meleeWhole == 20, "Adjacent melee: wholly in the mist it has concealment", $"missChance={meleeWhole}");
+            attacker.GridPosition = new Vector2Int(0, 0);
+            int rangedWhole = target.GetMissChance(attacker, incomingIsRangedAttack: true);
+            Assert(rangedWhole == 50 && !attacker.CanVisuallyPerceive(target), "From beyond 5 ft, wholly in the mist it has total concealment", $"missChance={rangedWhole}");
+        }
+        finally
+        {
+            DestroyController(attacker);
+            DestroyController(target);
+            if (mist != null)
+                Object.DestroyImmediate(mist.gameObject);
+        }
+    }
+
+    /// <summary>
+    /// A Large creature whose space lies in a Darkness with half of it lit by a Daylight (LightAgainstDarkness): its space is
+    /// not wholly in the darkness, so an adjacent melee attacker in the light has no miss chance (PHB p.152); an archer has.
+    /// </summary>
+    private static void TestDarknessOnABigCreaturePartlyLit()
+    {
+        CharacterController attacker = null;
+        CharacterController target = null;
+        DarknessAreaEffect darkness = null;
+        DaylightAreaEffect daylight = null;
+        try
+        {
+            attacker = CreateController(BuildStats("LitAttacker", "Fighter", 6, Alignment.TrueNeutral, 14, 16, 12, 10, 10, 10, 6));
+            target = CreateController(BuildStats("HalfLitOgre", "Fighter", 6, Alignment.TrueNeutral, 18, 10, 14, 10, 8, 8, 6));
+            target.Stats.CurrentSizeCategory = SizeCategory.Large;
+            target.GridPosition = new Vector2Int(3, 0); // (3,0)-(4,1)
+            darkness = new GameObject("ConcealmentTest_HalfLitDarkness").AddComponent<DarknessAreaEffect>();
+            daylight = new GameObject("ConcealmentTest_HalfLitDaylight").AddComponent<DaylightAreaEffect>();
+            for (int y = 0; y <= 1; y++)
+            {
+                darkness.AffectedCells.Add(new Vector2Int(3, y));
+                darkness.AffectedCells.Add(new Vector2Int(4, y));
+            }
+            AreaEffectManager.Instance.RegisterAreaEffect(darkness);
+            AreaEffectManager.Instance.RegisterAreaEffect(daylight);
+            DarknessAreaEffect.InvalidateVisionCache();
+            target.StatusEffectManager.ActiveEffects.Add(new ActiveSpellEffect
+            {
+                Spell = new SpellData { SpellId = "concealment_test_darkness", Name = "Darkness" },
+                RemainingRounds = 1,
+                IsApplied = true,
+                MissChance = 20,
+                SourceAreaEffect = darkness
+            });
+            attacker.GridPosition = new Vector2Int(2, 0);
+            Assert(darkness.IsWholeSpaceInArea(target) && target.GetMissChance(attacker, incomingIsRangedAttack: false) == 20,
+                "Adjacent melee: a Large creature wholly in the dark has concealment");
+
+            daylight.AffectedCells.Add(new Vector2Int(3, 0));
+            daylight.AffectedCells.Add(new Vector2Int(3, 1));
+            DarknessAreaEffect.InvalidateVisionCache();
+            int melee = target.GetMissChance(attacker, incomingIsRangedAttack: false);
+            Assert(!darkness.IsWholeSpaceInArea(target) && melee == 0, "Adjacent melee: with half its space lit it has none (PHB p.152)", $"missChance={melee}");
+            attacker.GridPosition = new Vector2Int(0, 0);
+            int ranged = target.GetMissChance(attacker, incomingIsRangedAttack: true);
+            Assert(ranged == 20, "At range its dark half still conceals it", $"missChance={ranged}");
+        }
+        finally
+        {
+            foreach (PersistentAreaEffect zone in new PersistentAreaEffect[] { darkness, daylight })
+            {
+                if (zone == null)
+                    continue;
+                AreaEffectManager.Instance.UnregisterAreaEffect(zone);
+                Object.DestroyImmediate(zone.gameObject);
+            }
+            DarknessAreaEffect.InvalidateVisionCache();
+            DestroyController(attacker);
             DestroyController(target);
         }
     }

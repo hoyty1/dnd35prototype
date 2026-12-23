@@ -177,14 +177,36 @@ public class DarknessAreaEffect : PersistentAreaEffect
         statusMgr.ActiveEffects.Add(effect);
     }
 
+    /// <summary>As the base rule, but a square a light zone keeps lit (LightAgainstDarkness) is not in the darkness.</summary>
+    public override bool IsWholeSpaceInArea(CharacterController character)
+    {
+        if (!base.IsWholeSpaceInArea(character))
+            return false;
+        foreach (Vector2Int square in character.GetOccupiedSquares())
+        {
+            if (LightAgainstDarkness.IsSuppressedAt(this, square))
+                return false;
+        }
+        return true;
+    }
+
     public int GetConcealmentMissChance(CharacterController attacker, CharacterController target)
     {
         if (attacker == null || target == null)
             return 0;
 
         // A square a light zone of an equal or higher level also covers is not dark (LightAgainstDarkness).
-        bool attackerInDarkness = IsCharacterInArea(attacker) && !LightAgainstDarkness.IsSuppressedAt(this, attacker.GridPosition);
-        bool targetInDarkness = IsCharacterInArea(target) && !LightAgainstDarkness.IsSuppressedAt(this, target.GridPosition);
+        // The target is in darkness when any square of its space is (PHB p.175); the attacker's own square is CMB-374's.
+        bool attackerInDarkness = IsCellInArea(attacker.GridPosition, attacker) && !LightAgainstDarkness.IsSuppressedAt(this, attacker.GridPosition);
+        bool targetInDarkness = false;
+        foreach (Vector2Int square in target.GetOccupiedSquares())
+        {
+            if (IsCellInArea(square, target) && !LightAgainstDarkness.IsSuppressedAt(this, square))
+            {
+                targetInDarkness = true;
+                break;
+            }
+        }
         bool pathCrossesDarkness = false;
 
         if (!attackerInDarkness && !targetInDarkness)

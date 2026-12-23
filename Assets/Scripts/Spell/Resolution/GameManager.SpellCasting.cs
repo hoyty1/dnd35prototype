@@ -1448,24 +1448,18 @@ public partial class GameManager
         // Highlight caster's full occupied footprint.
         HighlightCharacterFootprint(caster, HighlightType.Selected);
 
-        // Second pass: highlight valid targets (magenta) on top of range area
+        // Second pass: highlight valid targets (magenta) on top of range area. The caster's own square too, which
+        // GetCellsInRange leaves out: a grappler or a swarm may share it.
+        SquareCell ownCell = Grid.GetCell(caster.GridPosition);
+        if (ownCell != null)
+            allCells.Add(ownCell);
         foreach (var cell in allCells)
         {
-            if (!cell.IsOccupied || cell.Occupant.Stats.IsDead) continue;
-            if (cell.Occupant == caster) continue;
-
             int sqDist = SquareGridUtils.GetDistance(caster.GridPosition, cell.Coords);
             if (sqDist > range) continue;
-            // The cast core's own range test to the creature (CasterLevelRules.DistanceToTarget: its nearest square, with
-            // DR10's vertical term; batch 16 step 4), so a flier out of range above a square in range is not offered. On the
-            // ground it always holds here (the occupant's square is in range).
-            if (CasterLevelRules.DistanceToTarget(caster, cell.Occupant) > range) continue;
 
-            // Line of effect to the creature (PHB p.176), the cast core's own gate (CheckCastDirectAttackLegality; combat
-            // basics step 9, R10): a creature with total cover is not offered.
-            bool validTarget = IsValidTargetForSpell(caster, cell.Occupant, spell) && AttackLegality.HasLineOfEffect(caster, cell.Occupant);
-
-            if (validTarget)
+            // Any creature in the square the caster may choose, not only the first one there (the click's own list).
+            if (GetSpellTargetsInCell(caster, cell, spell).Exists(c => c != caster))
             {
                 cell.SetHighlight(HighlightType.SpellTarget);
 
@@ -1511,6 +1505,113 @@ public partial class GameManager
             CombatUI.SetTurnIndicator($"No valid targets for {spell.Name}! | Right-click to cancel");
             StartCoroutine(ReturnToActionChoicesAfterDelay(1.5f));
         }
+    }
+
+    /// <summary>
+    /// The living creatures in <paramref name="cell"/> that <paramref name="caster"/> may choose as the target of its targeted
+    /// <paramref name="spell"/> (PHB p.175: the caster chooses the target, any creature it can see or touch; SPL-554): the
+    /// caster itself on its own square for an ally or touch spell (first in the list), and each other occupant that is a
+    /// valid target (<see cref="IsValidTargetForSpell"/>), within the cast core's own range (CasterLevelRules.DistanceToTarget:
+    /// its nearest square, with DR10's vertical term) and in line of effect (PHB p.176; AttackLegality, the core's gate).
+    /// Grease on worn armor takes any living wearer. The highlight (<see cref="ShowSpellTargets"/>,
+    /// EnterGreaseArmorTargetingMode) and the click (HandleAttackTargetClick) both read it, for spells, wands, scrolls and
+    /// held charges. The AI names a creature, not a square.
+    /// </summary>
+    private List<CharacterController> GetSpellTargetsInCell(CharacterController caster, SquareCell cell, SpellData spell)
+    {
+        var result = new List<CharacterController>();
+        if (caster == null || cell == null || spell == null)
+            return result;
+        bool wornArmor = IsPendingGreaseArmorCast();
+        if (cell.Coords == caster.GridPosition || cell.ContainsOccupant(caster))
+        {
+            bool mayChooseSelf = wornArmor
+                || ((spell.TargetType == SpellTargetType.SingleAlly || spell.TargetType == SpellTargetType.Touch)
+                    && IsValidTargetForSpell(caster, caster, spell));
+            if (mayChooseSelf)
+                result.Add(caster);
+        }
+
+        int range = Mathf.Max(1, CasterLevelRules.RangeSquares(caster, spell)); // touch: 1 square, as ShowSpellTargets
+        IReadOnlyList<CharacterController> occupants = cell.Occupants;
+        for (int i = 0; i < occupants.Count; i++)
+        {
+            CharacterController o = occupants[i];
+            if (o == null || o == caster || o.Stats == null || o.Stats.IsDead)
+                continue;
+            if (CasterLevelRules.DistanceToTarget(caster, o) > range)
+                continue;
+            if (!wornArmor && !IsValidTargetForSpell(caster, o, spell))
+                continue;
+            if (AttackLegality.HasLineOfEffect(caster, o))
+                result.Add(o);
+        }
+        return result;
+    }
+
+    /// <summary>The creatures the open "which creature in this square" list offers (<see cref="ChooseSpellTargetInSquare"/>), or null.</summary>
+    private List<CharacterController> _sharedSquareTargets;
+
+    /// <summary>
+    /// The clicked square's target: the one creature the caster may choose there, or, when several share the square, the
+    /// one the player names in a list (a helpful spell wants the ally, a harmful one the enemy; SPL-554). Cancelling the
+    /// list returns to the target selection.
+    /// </summary>
+    private void ChooseSpellTargetInSquare(CharacterController pc, List<CharacterController> candidates)
+    {
+        if (candidates.Count == 1 || CombatUI == null)
+        {
+            CastPendingSpellAt(pc, candidates[0]);
+            return;
+        }
+
+        _sharedSquareTargets = candidates;
+        CurrentSubPhase = PlayerSubPhase.Animating; // the list is modal: no click or right-click reaches the board under it
+        CombatUI.ShowCharacterSelectionUI(
+            title: _pendingSpell.Name,
+            body: "Several creatures share this square. Choose the target:",
+            characters: candidates,
+            onSelect: target =>
+            {
+                _sharedSquareTargets = null;
+                CurrentSubPhase = PlayerSubPhase.SelectingAttackTarget;
+                CastPendingSpellAt(pc, target);
+            },
+            onCancel: () =>
+            {
+                _sharedSquareTargets = null;
+                CurrentSubPhase = PlayerSubPhase.SelectingAttackTarget;
+            });
+    }
+
+    /// <summary>Casts the pending targeted spell at <paramref name="target"/> (Grease on a held object or worn armor: at its holder).</summary>
+    private void CastPendingSpellAt(CharacterController pc, CharacterController target)
+    {
+        if (IsPendingGreaseObjectCast() || IsPendingGreaseArmorCast())
+            PerformGreaseCast(pc, target, null, null);
+        else
+            PerformSpellCast(pc, target);
+    }
+
+    /// <summary>
+    /// The preview colour of an area's square: red when an enemy of <paramref name="caster"/> in it is affected, green when
+    /// only others are, the plain area colour when nobody is. It reads every living creature in the square that
+    /// <paramref name="filter"/> takes in, as the cast does (AoESystem.GetTargetsInArea; GRID-032).
+    /// </summary>
+    private static HighlightType AreaPreviewHighlight(CharacterController caster, SquareCell cell, AoETargetFilter filter)
+    {
+        HighlightType type = HighlightType.AoEPreview;
+        IReadOnlyList<CharacterController> occupants = cell.Occupants;
+        for (int i = 0; i < occupants.Count; i++)
+        {
+            CharacterController o = occupants[i];
+            if (o == null || o.Stats == null || o.Stats.IsDead || !AoESystem.IncludedByFilter(caster, o, filter))
+                continue;
+            if (TeamUtility.IsEnemy(caster, o))
+                return HighlightType.AoETarget;
+            type = HighlightType.AoEAlly;
+        }
+        return type;
     }
 
     /// <summary>
@@ -1832,15 +1933,7 @@ public partial class GameManager
             SquareCell cell = Grid.GetCell(cellPos);
             if (cell == null) continue;
 
-            if (cell.IsOccupied && cell.Occupant != null && !cell.Occupant.Stats.IsDead)
-            {
-                bool isAlly = TeamUtility.IsAlly(caster, cell.Occupant);
-                cell.SetHighlight(isAlly ? HighlightType.AoEAlly : HighlightType.AoETarget);
-            }
-            else
-            {
-                cell.SetHighlight(HighlightType.AoEPreview);
-            }
+            cell.SetHighlight(AreaPreviewHighlight(caster, cell, spell.AoEFilter));
         }
 
         _pendingSelfAoEOrigin = origin;
@@ -2474,27 +2567,7 @@ public partial class GameManager
             SquareCell cell = Grid.GetCell(cellPos);
             if (cell == null) continue;
 
-            if (cell.IsOccupied && cell.Occupant != null && !cell.Occupant.Stats.IsDead)
-            {
-                CharacterController occupant = cell.Occupant;
-                bool isAlly = TeamUtility.IsAlly(pc, occupant);
-                bool isEnemy = TeamUtility.IsEnemy(pc, occupant);
-
-                if (_pendingSpell.AoEFilter == AoETargetFilter.AlliesOnly && isAlly)
-                    cell.SetHighlight(HighlightType.AoEAlly);
-                else if (_pendingSpell.AoEFilter == AoETargetFilter.EnemiesOnly && isEnemy)
-                    cell.SetHighlight(HighlightType.AoETarget);
-                else if (_pendingSpell.AoEFilter == AoETargetFilter.All)
-                {
-                    cell.SetHighlight(isEnemy ? HighlightType.AoETarget : HighlightType.AoEAlly);
-                }
-                else
-                    cell.SetHighlight(HighlightType.AoEPreview);
-            }
-            else
-            {
-                cell.SetHighlight(HighlightType.AoEPreview);
-            }
+            cell.SetHighlight(AreaPreviewHighlight(pc, cell, _pendingSpell.AoEFilter));
         }
     }
 

@@ -1177,8 +1177,9 @@ public class AIService : MonoBehaviour
     /// The AI's best direction of <paramref name="npc"/>'s own spell effect now (batch 15 step 14, R12; AI choice, design
     /// choice C8): among the creatures its sphere can ram with one direction (GameManager.GetDirectSpellEffectRamsForAI, the
     /// shared rule's reach; empty when the direct-spell-effect entry is not legal now, AiLegal.CanUse), the foe whose ram is
-    /// worth the most expected damage (SpellValue.DirectedRamValue), skipping a ram that would leave the sphere beyond the
-    /// spell's range (it would wink out, PHB p.232) and never aiming at an ally. Returns that value (0 when none) with the
+    /// worth the most expected damage (SpellValue.DirectedRamValue), every creature in the square counted: a foe's share adds, an ally's
+    /// subtracts, so a ram that burns an ally too is taken only when it is worth more than it costs. A ram that would leave
+    /// the sphere beyond the spell's range is skipped (it would wink out, PHB p.232). Returns that value (0 when none) with the
     /// square to direct the sphere to and the foe; ties keep the field's order. Pure: no dice, no log, no state change.
     /// </summary>
     internal float PlanDirectEffect(CharacterController npc, out Vector2Int destination, out CharacterController foe)
@@ -1189,13 +1190,31 @@ public class AIService : MonoBehaviour
             return 0f;
         if (!AiLegal.CanUse(npc, ActionIds.DirectSpellEffect, _gameManager))
             return 0f;
-        SpellData spell = _gameManager.GetDirectableEffectSpellForAI(npc);
+        return BestDirectedRam(_gameManager.GetDirectableEffectSpellForAI(npc), npc,
+            _gameManager.GetDirectSpellEffectRamsForAI(npc), out destination, out foe);
+    }
+
+    /// <summary>The choice of <see cref="PlanDirectEffect"/> among <paramref name="rams"/> (AI choice; pure).</summary>
+    internal static float BestDirectedRam(SpellData spell, CharacterController npc, List<GameManager.DirectEffectRam> rams,
+        out Vector2Int destination, out CharacterController foe)
+    {
+        destination = default;
+        foe = null;
         float best = 0f;
-        foreach (GameManager.DirectEffectRam ram in _gameManager.GetDirectSpellEffectRamsForAI(npc))
+        foreach (GameManager.DirectEffectRam ram in rams)
         {
-            if (!ram.StaysInRange || !_gameManager.IsEnemyTeamForAI(npc, ram.Target))
+            if (!ram.StaysInRange || !TeamUtility.IsEnemy(npc, ram.Target))
                 continue;
-            float v = DND35.AI.Valuation.SpellValue.DirectedRamValue(spell, npc, ram.Target);
+            // Every creature sharing the square burns (PHB p.232; delegated RAW reading 2026-12-23).
+            float v = 0f;
+            foreach (CharacterController victim in ram.Victims)
+            {
+                float share = DND35.AI.Valuation.SpellValue.DirectedRamValue(spell, npc, victim);
+                if (TeamUtility.IsEnemy(npc, victim))
+                    v += share;
+                else if (TeamUtility.IsAlly(npc, victim))
+                    v -= share;
+            }
             if (v > best)
             {
                 best = v;

@@ -999,7 +999,8 @@ public static class AoESystem
     /// judged relative to <paramref name="caster"/> with TeamUtility (SPL-119, batch 11 step 23): All takes every creature
     /// (the caster too); AlliesOnly the caster and its allies (TeamUtility.IsAlly; Bless, PHB p.205: "the caster and all
     /// allies"); EnemiesOnly the caster's enemies (TeamUtility.IsEnemy; Bane, PHB p.203); Self only the caster. The same
-    /// for a Player-team and an Enemy-team caster. A creature that fills several squares of the area counts once.
+    /// for a Player-team and an Enemy-team caster. A creature that fills several squares of the area counts once, and every
+    /// living creature in a square is taken, not only the first one there (GRID-032).
     /// </summary>
     public static List<CharacterController> GetTargetsInArea(
         HashSet<Vector2Int> cellPositions,
@@ -1007,31 +1008,15 @@ public static class AoESystem
         AoETargetFilter filter,
         SquareGrid grid)
     {
-        var targets = new List<CharacterController>();
-        var seenTargets = new HashSet<CharacterController>();
-        if (cellPositions == null || grid == null)
-            return targets;
-
-        foreach (Vector2Int pos in cellPositions)
-        {
-            SquareCell cell = grid.GetCell(pos);
-            if (cell == null || !cell.IsOccupied || cell.Occupant == null || cell.Occupant.Stats == null || cell.Occupant.Stats.IsDead)
-                continue;
-
-            CharacterController occupant = cell.Occupant;
-            if (IncludedByFilter(caster, occupant, filter) && seenTargets.Add(occupant))
-                targets.Add(occupant);
-        }
-
-        return targets;
+        return GetTargetsInArea(cellPositions, caster, filter, grid, null);
     }
 
     /// <summary>
     /// <see cref="GetTargetsInArea(HashSet{Vector2Int}, CharacterController, AoETargetFilter, SquareGrid)"/> in three
     /// dimensions (batch 16 step 5, DR11, DR12): a creature over the squares is kept when <paramref name="volume"/> meets its
-    /// space at its height (<see cref="AreaVolume.MeetsSpace"/>); a creature sharing a square at another height (DR7) is
-    /// looked at too. A creature sharing a square at the same height as its first occupant is left to the flat rule (only
-    /// the first, as before). Null <paramref name="volume"/>: the flat rule. Same order as the flat rule.
+    /// space at its height (<see cref="AreaVolume.MeetsSpace"/>). Null <paramref name="volume"/>: the flat rule. An area
+    /// affects everything in its squares (PHB p.175-176), so each living creature a square holds is tested by its own space:
+    /// both halves of a grapple, a swarm and the creature under it, a creature standing on a corpse (GRID-032).
     /// </summary>
     public static List<CharacterController> GetTargetsInArea(
         HashSet<Vector2Int> cellPositions,
@@ -1040,8 +1025,6 @@ public static class AoESystem
         SquareGrid grid,
         AreaVolume volume)
     {
-        if (volume == null)
-            return GetTargetsInArea(cellPositions, caster, filter, grid);
         var targets = new List<CharacterController>();
         var seen = new HashSet<CharacterController>();
         if (cellPositions == null || grid == null)
@@ -1050,20 +1033,15 @@ public static class AoESystem
         foreach (Vector2Int pos in cellPositions)
         {
             SquareCell cell = grid.GetCell(pos);
-            if (cell == null || !cell.IsOccupied)
+            if (cell == null)
                 continue;
-            CharacterController primary = cell.Occupant;
             IReadOnlyList<CharacterController> occupants = cell.Occupants;
             for (int i = 0; i < occupants.Count; i++)
             {
                 CharacterController occupant = occupants[i];
-                if (occupant == null || occupant.Stats == null || occupant.Stats.IsDead)
+                if (occupant == null || occupant.Stats == null || occupant.Stats.IsDead || !seen.Add(occupant))
                     continue;
-                if (occupant != primary && VerticalGeometry.VerticalGapSquares(primary, occupant) == 0)
-                    continue;
-                if (!seen.Add(occupant))
-                    continue;
-                if (IncludedByFilter(caster, occupant, filter) && volume.MeetsSpace(occupant, cellPositions))
+                if (IncludedByFilter(caster, occupant, filter) && (volume == null || volume.MeetsSpace(occupant, cellPositions)))
                     targets.Add(occupant);
             }
         }
@@ -1300,52 +1278,53 @@ public static class AoESystem
     }
 
     /// <summary>
-    /// Filter AoE targets by removing any creature whose position's line of effect
-    /// from the AoE origin is blocked by any registered <see cref="ILineOfEffectBlocker"/>.
+    /// <see cref="FilterTargetsByLineOfEffect(List{CharacterController}, GridIntersection, int, HashSet{Vector2Int})"/> for an
+    /// area whose origin is a square (the walls and the one-square effects): the line runs from the square
+    /// <paramref name="origin"/>, which itself is always reached.
     /// </summary>
-    /// <param name="targets">The list of targets (modified in place).</param>
-    /// <param name="origin">The AoE origin point.</param>
-    /// <returns>Number of targets removed.</returns>
     public static int FilterTargetsByLineOfEffect(
-        List<CharacterController> targets, Vector2Int origin)
+        List<CharacterController> targets, Vector2Int origin, HashSet<Vector2Int> aimedCells = null)
     {
-        if (targets == null || targets.Count == 0)
+        if (targets == null || targets.Count == 0 || !LineOfEffectService.HasBlockers)
             return 0;
+        return RemoveTargetsNotReached(targets, aimedCells, LineOfEffectService.GetAllBlockerCells(), origin.ToString(),
+            (target, square) => square == origin || !LineOfEffectService.IsBlocked(origin, square));
+    }
 
-        // Quick check: any active LoE blockers?
-        if (!LineOfEffectService.HasBlockers)
-            return 0;
-
-        // Gather blocker-owned cells (exempt from filtering)
-        HashSet<Vector2Int> blockerCells = LineOfEffectService.GetAllBlockerCells();
-
+    /// <summary>
+    /// Removes from <paramref name="targets"/> (in place) every creature that no reached square of its space keeps in the
+    /// area (PHB p.175-176: an area affects the creatures it has line of effect to from its origin, and a burst spares only
+    /// those with total cover from it): a creature stays when one and the same square of its space is among
+    /// <paramref name="aimedCells"/> (the area's squares before line of effect cut them; null: any square of its space) and
+    /// is a blocker's own square or passes <paramref name="reaches"/>. So a Large creature half behind a wall is judged by
+    /// its exposed half, not by its lower-left square (SPL-556). Returns the number removed.
+    /// </summary>
+    private static int RemoveTargetsNotReached(List<CharacterController> targets, HashSet<Vector2Int> aimedCells,
+        HashSet<Vector2Int> blockerCells, string originLabel, System.Func<CharacterController, Vector2Int, bool> reaches)
+    {
         int removedCount = 0;
         for (int i = targets.Count - 1; i >= 0; i--)
         {
             CharacterController target = targets[i];
-            if (target == null) continue;
-
-            Vector2Int targetPos = target.GridPosition;
-
-            // Don't filter targets standing on the origin cell
-            if (targetPos == origin)
+            if (target == null)
                 continue;
-
-            // Don't filter targets standing ON a blocker cell
-            if (blockerCells.Contains(targetPos))
-                continue;
-
-            if (LineOfEffectService.IsBlocked(origin, targetPos))
+            bool reached = false;
+            foreach (Vector2Int square in target.GetOccupiedSquares())
             {
-                Debug.Log($"[AoE/LoE] Target {target.Stats?.CharacterName} at ({targetPos.x},{targetPos.y}) blocked by LoE from origin ({origin.x},{origin.y})");
-                targets.RemoveAt(i);
-                removedCount++;
+                if (aimedCells != null && !aimedCells.Contains(square))
+                    continue;
+                if (blockerCells.Contains(square) || reaches(target, square))
+                {
+                    reached = true;
+                    break;
+                }
             }
+            if (reached)
+                continue;
+            Debug.Log($"[AoE/LoE] Target {target.Stats?.CharacterName} at ({target.GridPosition.x},{target.GridPosition.y}) blocked by LoE from origin {originLabel}");
+            targets.RemoveAt(i);
+            removedCount++;
         }
-
-        if (removedCount > 0)
-            Debug.Log($"[AoE/LoE] Filtered {removedCount} target(s) blocked by line of effect");
-
         return removedCount;
     }
 
@@ -1508,36 +1487,23 @@ public static class AoESystem
     }
 
     /// <summary>
-    /// Removes from <paramref name="targets"/> (in place) every creature whose square the area's point of origin
-    /// <paramref name="origin"/> has no line of effect to (<see cref="IsLineOfEffectBlocked"/>); a creature standing on a
-    /// blocker's square is kept. Returns the number removed.
+    /// Removes from <paramref name="targets"/> (in place) every creature the area does not reach from its point of origin
+    /// <paramref name="origin"/> (<see cref="RemoveTargetsNotReached"/>; <see cref="IsLineOfEffectBlocked"/>, or
+    /// <see cref="IsLineOfEffectBlockedAtHeights"/> to the middle of the creature's height when the origin or the creature is
+    /// above the ground). <paramref name="aimedCells"/>: the area's squares before line of effect cut them. Returns the
+    /// number removed.
     /// </summary>
-    public static int FilterTargetsByLineOfEffect(List<CharacterController> targets, GridIntersection origin, int originFeet = 0)
+    public static int FilterTargetsByLineOfEffect(List<CharacterController> targets, GridIntersection origin, int originFeet = 0,
+        HashSet<Vector2Int> aimedCells = null)
     {
         if (targets == null || targets.Count == 0 || !LineOfEffectService.HasBlockers)
             return 0;
 
         HashSet<Vector2Int> blockerCells = LineOfEffectService.GetAllBlockerCells();
-        int removedCount = 0;
-        for (int i = targets.Count - 1; i >= 0; i--)
-        {
-            CharacterController target = targets[i];
-            if (target == null)
-                continue;
-            Vector2Int targetPos = target.GridPosition;
-            if (blockerCells.Contains(targetPos))
-                continue;
-            bool blocked = originFeet == 0 && target.ElevationFeet == 0
-                ? IsLineOfEffectBlocked(origin, targetPos, blockerCells)
-                : IsLineOfEffectBlockedAtHeights(origin, originFeet, targetPos, target.ElevationFeet + VerticalGeometry.HeightFeet(target) * 0.5f, blockerCells);
-            if (blocked)
-            {
-                Debug.Log($"[AoE/LoE] Target {target.Stats?.CharacterName} at ({targetPos.x},{targetPos.y}) blocked by LoE from origin {origin}");
-                targets.RemoveAt(i);
-                removedCount++;
-            }
-        }
-        return removedCount;
+        return RemoveTargetsNotReached(targets, aimedCells, blockerCells, origin.ToString(), (target, square) =>
+            originFeet == 0 && target.ElevationFeet == 0
+                ? !IsLineOfEffectBlocked(origin, square, blockerCells)
+                : !IsLineOfEffectBlockedAtHeights(origin, originFeet, square, target.ElevationFeet + VerticalGeometry.HeightFeet(target) * 0.5f, blockerCells));
     }
 
     // ═══════════════════════════════════════════════════

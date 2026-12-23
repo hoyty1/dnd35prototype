@@ -62,6 +62,7 @@ namespace Tests.Scenarios
             yield return S("grappled-caster-legality-ui-area", GrappledCasterLegalityUiArea);
             yield return S("grapple-spontaneous-still-cast", GrappleSpontaneousStillCast);
             yield return S("grappled-npc-casts-legal-only", GrappledNpcCastsLegalOnly);
+            yield return S("spell-target-shared-square-ui", SpellTargetSharedSquareUi);
             yield return S("npc-concentration-tracking", NpcConcentrationTracking);
             yield return S("cast-ui-summon-monster", UiSummonMonster);
             yield return S("cast-ui-summon-aoo-cancel", UiSummonAoOCancel);
@@ -2154,6 +2155,72 @@ namespace Tests.Scenarios
                     FactsAre(("hold.spent", "none"), ("hold.actions", "smf"), ("hold.held", false)))
                 .Expect("The refusal is logged once", Expect.Count("log", e => (e.Str("text") ?? "").Contains("spells with somatic components are blocked"), 1, 1))
                 .Expect("No Shocking Grasp is cast", CastEvents("wizard", SpellNames.SHOCKING_GRASP, 0))
+                .Build();
+        }
+
+        // ── rules/spell-target-shared-square-ui ────────────────────────
+
+        /// <summary>
+        /// SPL-554 (PHB p.175: the caster chooses the target): an orc grapples a fighter and moves into its square (9,10), the
+        /// fighter its first occupant. Round 1: the Ui wizard clicks the square with Magic Missile; the game lists both creatures and it names
+        /// the orc, which alone is hurt. Round 2: the ally is a corpse, still the square's first occupant; one creature is
+        /// left to choose, so the click casts at the orc at once. Before the fix the click took the first occupant, and with
+        /// a corpse there the square was not offered.
+        /// </summary>
+        private static ScenarioDef SpellTargetSharedSquareUi()
+        {
+            return Rules("rules/spell-target-shared-square-ui", "The caster chooses among the creatures of a shared square, and a corpse in it hides nobody (PHB p.175; SPL-554)")
+                .Covers("SPL-554", "PHB p.175")
+                .MaxRounds(2)
+                .Pc("wizard", ActorSource.Stats(() => Wizard("Choosing Wizard", 5)), 5, 10, Control.Ui)
+                .Pc("ally", ActorSource.Stats(() => RulesScenarios.Fighter("Shared Ally", 3)), 9, 10, Control.Idle)
+                .Npc("orc", "orc_warrior", 10, 10, Control.Scripted)
+                .Tweak("wizard", c => Prepare(c, 1, SpellNames.MAGIC_MISSILE, 2))
+                .Tweak("orc", c => { c.Stats.AdjustMaxHP(100); c.Stats.CurrentHP += 100; })
+                .Initiative("orc", "wizard", "ally")
+                .Force(20, 20, "Touch attack", 1)
+                .Force(20, 20, "Grapple check", 1)
+                .Force(20, 1, "Grapple check", 1)
+                .Turn("orc", 1, Step.Maneuver(SpecialAttackType.Grapple, "ally"))
+                .Turn("wizard", 1,
+                    Step.Assert("the orc shares the ally's square", ctx =>
+                    {
+                        SquareCell cell = ctx.Gm.Grid.GetCell(ctx.Get("ally").GridPosition);
+                        Fact(ctx, "ally.hp", ctx.Get("ally").Stats.CurrentHP);
+                        return cell.Occupant == ctx.Get("ally") && cell.ContainsOccupant(ctx.Get("orc"));
+                    }),
+                    Step.Cast(SpellNames.MAGIC_MISSILE, "orc"),
+                    Step.Assert("after the first cast", ctx =>
+                    {
+                        Fact(ctx, "r1.orc.hurt", ctx.Get("orc").Stats.CurrentHP < ctx.Get("orc").Stats.MaxHP);
+                        Fact(ctx, "ally.hp.after", ctx.Get("ally").Stats.CurrentHP);
+                        return true;
+                    }),
+                    Step.EndTurn())
+                .Turn("wizard", 2,
+                    Step.Assert("the ally is a corpse", ctx =>
+                    {
+                        CharacterController ally = ctx.Get("ally");
+                        ally.Stats.CurrentHP = -20;
+                        Fact(ctx, "r2.orc.hp", ctx.Get("orc").Stats.CurrentHP);
+                        return ally.Stats.IsDead && ctx.Gm.Grid.GetCell(ally.GridPosition).Occupant == ally;
+                    }),
+                    Step.Cast(SpellNames.MAGIC_MISSILE, "orc"),
+                    Step.Assert("after the second cast", ctx =>
+                    {
+                        Fact(ctx, "r2.orc.hp.after", ctx.Get("orc").Stats.CurrentHP);
+                        return true;
+                    }),
+                    Step.EndTurn())
+                .Expect("Round 1: the orc named in the list is hurt, the ally is not", Expect.All(FactIs("r1.orc.hurt", true),
+                    v => FactIs("ally.hp.after", FactOf(v, "ally.hp"))(v)))
+                .Expect("Round 2: the orc standing on the corpse is hurt again", v =>
+                    int.TryParse(FactOf(v, "r2.orc.hp"), out int before) && int.TryParse(FactOf(v, "r2.orc.hp.after"), out int after)
+                        ? (after < before ? ExpectResult.Pass(before + " to " + after) : ExpectResult.Fail(before + " to " + after))
+                        : ExpectResult.Inconclusive("no hit point facts"))
+                .Expect("Two missiles are cast at the orc", Expect.Count("cast",
+                    e => e.Str("by") == "wizard" && e.Str("target") == "orc" && e.Str("spell") == SpellNames.MAGIC_MISSILE, 2, 2))
+                .Expect("The checks pass", Expect.AssertsPass())
                 .Build();
         }
 

@@ -446,8 +446,18 @@ public partial class GameManager
             return "submenu";
         if (CombatPresentation.HasPendingInteractive)
             return "queued-interactive";
+        if (_sharedSquareTargets != null)
+            return "shared-square";
         return null;
     }
+
+    /// <summary>
+    /// Names <paramref name="target"/> in the open list of a square's creatures (ChooseSpellTargetInSquare), as a player's
+    /// click on its button does. False when the list is not open or does not offer it.
+    /// </summary>
+    internal bool Harness_AnswerSharedSquare(CharacterController target)
+        => _sharedSquareTargets != null && target != null && _sharedSquareTargets.Contains(target)
+           && Harness_ChooseSelectionOption(target.Stats.CharacterName);
 
     /// <summary>
     /// True while the escape-square selection (PHB p.156-157; D10) is open: the UI decider's answer to

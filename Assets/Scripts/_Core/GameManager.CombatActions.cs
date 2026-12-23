@@ -1775,18 +1775,12 @@ public partial class GameManager
                 return;
             }
 
-            // For ally/touch spells, clicking own tile = self-target.
-            if (cell.Coords == pc.GridPosition
+            // The creatures in the square the caster may choose, itself included for an ally or touch spell (SPL-554).
+            List<CharacterController> spellTargets = GetSpellTargetsInCell(pc, cell, _pendingSpell);
+            if (spellTargets.Count == 0 && cell.Coords == pc.GridPosition
                 && (_pendingSpell.TargetType == SpellTargetType.SingleAlly || _pendingSpell.TargetType == SpellTargetType.Touch))
             {
-                if (IsValidTargetForSpell(pc, pc, _pendingSpell))
-                {
-                    PerformSpellCast(pc, pc);
-                }
-                else
-                {
-                    CombatUI.ShowCombatLog(CombatLogHelper.Failure("", $"{_pendingSpell.Name} cannot target self right now."));
-                }
+                CombatUI.ShowCombatLog(CombatLogHelper.Failure("", $"{_pendingSpell.Name} cannot target self right now."));
                 return;
             }
 
@@ -1801,21 +1795,9 @@ public partial class GameManager
             }
 
             // Valid target click
-            if (cell.IsOccupied && !cell.Occupant.Stats.IsDead)
+            if (spellTargets.Count > 0)
             {
-                if (IsPendingGreaseObjectCast())
-                {
-                    PerformGreaseCast(pc, cell.Occupant, null, null);
-                    return;
-                }
-
-                if (IsPendingGreaseArmorCast())
-                {
-                    PerformGreaseCast(pc, cell.Occupant, null, null);
-                    return;
-                }
-
-                PerformSpellCast(pc, cell.Occupant);
+                ChooseSpellTargetInSquare(pc, spellTargets);
                 return;
             }
 

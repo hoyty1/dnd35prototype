@@ -27,6 +27,7 @@ namespace Tests.Scenarios
             yield return S("wall-of-force-path-cost", WallOfForcePathCost);
             yield return S("five-foot-step-out-of-grease", FiveFootStepOutOfGrease);
             yield return S("grease-balance-before-aoo", GreaseBalanceBeforeAoO);
+            yield return S("zone-entry-big-mover", ZoneEntryBigMover);
             yield return S("zone-entry-stops-mover", ZoneEntryStopsMover);
         }
 
@@ -536,6 +537,56 @@ namespace Tests.Scenarios
                 .Expect("Neither leaves its square", FactsAre(("orc.pos", "11,10"), ("hero.pos", "11,12")))
                 .Expect("No attack of opportunity: neither mover left a threatened square (PHB p.137)", Expect.None("aoo", e => true))
                 .Expect("The hero's turn is a Ui turn", Expect.Controller("hero", "ui"))
+                .Expect("The checks pass", Expect.AssertsPass())
+                .Build();
+        }
+
+        // ── rules/zone-entry-big-mover ─────────────────────────────────
+
+        /// <summary>
+        /// GRID-025's zone part (PHB p.175, p.284): a Scripted ogre at (10,10), filling (10,10)-(11,11), moves to (13,10), so
+        /// only its front half, x 14, is in a Stinking Cloud on x 14-17. It is in the cloud from that step: it enters once
+        /// and makes the entry save. Before the fix the zone read only its lower-left square and never touched it.
+        /// </summary>
+        private static ScenarioDef ZoneEntryBigMover()
+        {
+            var cells = new HashSet<Vector2Int>();
+            for (int x = 14; x <= 17; x++)
+                for (int y = 8; y <= 13; y++)
+                    cells.Add(new Vector2Int(x, y));
+            return Rules("rules/zone-entry-big-mover", "A Large creature is in a cloud from its first square inside to its last (PHB p.175, p.284; GRID-025)")
+                .Covers("GRID-025", "PHB p.175", "PHB p.284")
+                .MaxRounds(1)
+                .Npc("ogre", "ogre", 10, 10, Control.Scripted)
+                .Pc("wiz", ActorSource.Stats(() => Wizard("Cloud Wizard", 5)), 2, 2, Control.Idle)
+                .Initiative("ogre", "wiz")
+                .Turn("ogre", 1,
+                    Step.Assert("the cloud rises", ctx =>
+                    {
+                        ctx.Gm.CreateStinkingCloudArea(SquareGridUtils.GridToWorld(new Vector2Int(15, 10)), 5, 5, 60, ctx.Get("wiz"), null, new HashSet<Vector2Int>(cells));
+                        return true;
+                    }),
+                    Step.Wait(3),
+                    Step.Assert("outside", ctx =>
+                    {
+                        StinkingCloudAreaEffect cloud = AreaEffectManager.Instance.GetEffectsOfType<StinkingCloudAreaEffect>().Single();
+                        Fact(ctx, "before", cloud.CharactersInArea.Contains(ctx.Get("ogre")));
+                        return ctx.Get("ogre").GetCurrentSpaceSquares() == 2;
+                    }),
+                    Step.Move(13, 10),
+                    Step.Assert("half inside", ctx =>
+                    {
+                        CharacterController o = ctx.Get("ogre");
+                        StinkingCloudAreaEffect cloud = AreaEffectManager.Instance.GetEffectsOfType<StinkingCloudAreaEffect>().Single();
+                        Fact(ctx, "pos", P(o.GridPosition));
+                        Fact(ctx, "after", cloud.CharactersInArea.Contains(o));
+                        return true;
+                    }))
+                .Expect("The ogre starts outside the cloud", FactIs("before", false))
+                .Expect("With its front half in, it is in the cloud", FactsAre(("pos", "13,10"), ("after", true)))
+                .Expect("It enters once, with its one save", Expect.All(
+                    Expect.Count("log", e => (e.Str("text") ?? "").Contains("enters the stinking cloud"), 1, 1),
+                    Expect.Count("log", e => (e.Str("text") ?? "").Contains("Fort save: d20"), 1, 1)))
                 .Expect("The checks pass", Expect.AssertsPass())
                 .Build();
         }

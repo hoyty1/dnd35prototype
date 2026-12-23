@@ -56,6 +56,8 @@ public static class DirectSpellEffectTests
         TestOutOfRangeWinksOut();
         TestAiReachAndValue();
         TestAfterStandardChoice();
+        TestSharedSquareVictims();
+        TestAiSparesAllyInSharedSquare();
 
         Debug.Log($"====== Direct Spell Effect Results: {_passed} passed, {_failed} failed ======");
     }
@@ -402,14 +404,112 @@ public static class DirectSpellEffectTests
         return c;
     }
 
-    private static bool CreateSphere(Ctx ctx, Vector2Int cell)
+    /// <summary>
+    /// The sphere burns whoever lives in the square it enters (PHB p.232; SPL-555): both creatures that share it (delegated
+    /// RAW reading 2026-12-23) and a creature standing on a corpse, on its creation, on a direction and in the AI's list.
+    /// </summary>
+    private static void TestSharedSquareVictims()
+    {
+        Ctx ctx = null;
+        try
+        {
+            ctx = Create();
+            ctx.Grid.ClearCreatureOccupancy(ctx.Enemy2);
+            ctx.Enemy2.GridPosition = Enemy1Start;
+            ctx.Grid.SetCreatureOccupancy(ctx.Enemy2, Enemy1Start, 1);
+            Assert(CreateSphere(ctx, EmptyCell), "Setup: a sphere on an empty square, two enemies share another");
+            System.Collections.Generic.List<GameManager.DirectEffectRam> rams = ctx.Gm.GetDirectSpellEffectRamsForAI(ctx.Wizard);
+            Assert(rams.Count == 2 && rams.TrueForAll(r => r.Victims.Count == 2),
+                "The AI sees both creatures of a shared square, each ram burning both", "rams=" + rams.Count);
+
+            ctx.Enemy1.Stats.CurrentHP = -20;
+            Assert(ctx.Enemy1.Stats.IsDead && ctx.Grid.GetCell(Enemy1Start).Occupant == ctx.Enemy1, "Setup: the first occupant is a corpse");
+            rams = ctx.Gm.GetDirectSpellEffectRamsForAI(ctx.Wizard);
+            Assert(rams.Count == 1 && rams[0].Target == ctx.Enemy2 && rams[0].Victims.Count == 1, "The AI sees the creature standing on the corpse", "rams=" + rams.Count);
+
+            ctx.Wizard.ApplyInvisibilityEffect(10, ctx.Wizard, isMoving: false);
+            bool directed = ctx.Gm.TryDirectSpellEffect(ctx.Wizard, Enemy1Start, out Legality refusal);
+            FlamingSphereEntity sphere = GetSphere(ctx.Gm, ctx.Wizard);
+            Assert(directed && sphere != null && SquareGridUtils.GetDistance(sphere.GridPosition, Enemy1Start) == 1,
+                "Directed at the corpse's square, it stops beside the living creature there (it rams it)", "refusal=" + refusal.Reason);
+            Assert(!ctx.Wizard.HasActiveInvisibilityEffect, "That ram ends the caster's Invisibility");
+        }
+        finally
+        {
+            Cleanup(ctx);
+        }
+
+        ctx = null;
+        try
+        {
+            ctx = Create();
+            ctx.Grid.ClearCreatureOccupancy(ctx.Enemy2);
+            ctx.Enemy2.GridPosition = Enemy1Start;
+            ctx.Grid.SetCreatureOccupancy(ctx.Enemy2, Enemy1Start, 1);
+            Assert(CreateSphere(ctx, Enemy1Start, out string castLog), "Setup: a sphere is created on a shared square");
+            Assert(castLog.Contains("Initial impact: " + ctx.Enemy1.Stats.CharacterName) && castLog.Contains("Initial impact: " + ctx.Enemy2.Stats.CharacterName),
+                "Created on a shared square, the sphere burns each creature there", castLog);
+        }
+        finally
+        {
+            Cleanup(ctx);
+        }
+    }
+
+    /// <summary>
+    /// An ally in one square of a Large foe (a grappler): the AI sees a ram that burns both and one that burns the foe alone,
+    /// and directs the sphere at a square without the ally.
+    /// </summary>
+    private static void TestAiSparesAllyInSharedSquare()
+    {
+        Ctx ctx = null;
+        CharacterController ally = null;
+        try
+        {
+            ctx = Create();
+            ctx.Grid.ClearCreatureOccupancy(ctx.Enemy1);
+            ctx.Enemy1.GridPosition = new Vector2Int(20, 20);
+            ctx.Grid.SetCreatureOccupancy(ctx.Enemy1, ctx.Enemy1.GridPosition, 1);
+            ctx.Grid.ClearCreatureOccupancy(ctx.Enemy2);
+            ctx.Enemy2.Stats.CurrentSizeCategory = SizeCategory.Large;
+            ctx.Enemy2.GridPosition = Enemy1Start; // (10,5)-(11,6)
+            ctx.Grid.SetCreatureOccupancy(ctx.Enemy2, Enemy1Start, 2);
+            ally = Make("DirectAlly", CharacterTeam.Player, Enemy1Start, "Fighter", 1, 1, 8, 1);
+            ctx.Gm.PCs.Add(ally);
+            ctx.Grid.SetCreatureOccupancy(ally, Enemy1Start, 1);
+            Assert(CreateSphere(ctx, EmptyCell), "Setup: a sphere on an empty square, an ally in one square of a Large foe");
+
+            var all = ctx.Gm.GetDirectSpellEffectRamsForAI(ctx.Wizard);
+            var rams = all.FindAll(r => r.Target == ctx.Enemy2);
+            Assert(rams.Count == 2 && rams.Exists(r => r.Victims.Count == 2 && r.Destination == Enemy1Start)
+                    && rams.Exists(r => r.Victims.Count == 1 && r.Destination != Enemy1Start),
+                "The AI sees the foe burned with the ally and burned alone", "rams=" + rams.Count);
+            float value = AIService.BestDirectedRam(ctx.Gm.GetDirectableEffectSpellForAI(ctx.Wizard), ctx.Wizard, all,
+                out Vector2Int destination, out CharacterController foe);
+            Assert(value > 0f && foe == ctx.Enemy2 && destination != Enemy1Start,
+                "It directs the sphere at a square of the foe without the ally", $"value={value} destination={destination}");
+        }
+        finally
+        {
+            if (ally != null)
+                global::Tests.Utilities.TestHelpers.DestroyCharacters(ally);
+            Cleanup(ctx);
+        }
+    }
+
+    private static bool CreateSphere(Ctx ctx, Vector2Int cell) => CreateSphere(ctx, cell, out _);
+
+    private static bool CreateSphere(Ctx ctx, Vector2Int cell, out string castLog)
     {
         MethodInfo create = typeof(GameManager).GetMethod("TryResolveFlamingSphereAoECast", PrivateInstance);
+        castLog = string.Empty;
         if (create == null || ctx.Sphere == null)
             return false;
         // The sphere's spell is its cast clone (never the database template).
         object[] args = { ctx.Wizard, ctx.Sphere.Clone(), new System.Collections.Generic.HashSet<Vector2Int> { cell }, string.Empty };
-        return (bool)create.Invoke(ctx.Gm, args);
+        bool created = (bool)create.Invoke(ctx.Gm, args);
+        castLog = args[3] as string ?? string.Empty;
+        return created;
     }
 
     private static FlamingSphereEntity GetSphere(GameManager gm, CharacterController caster)

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text;
 using UnityEngine;
 using DND35e.Identifiers;
@@ -85,9 +86,9 @@ public partial class GameManager
             return Legality.Refused(LegalityBar.Range, "Out of range");
         if (destination.HasValue)
         {
-            if (!TryBuildFlamingSphereTravelPath(sphere, destination.Value, out _, out CharacterController rammed))
+            if (!TryBuildFlamingSphereTravelPath(sphere, destination.Value, out _, out _))
                 return Legality.Refused(LegalityBar.Terrain, "No path for the sphere to that square within 30 ft");
-            if (rammed != null)
+            foreach (CharacterController rammed in GetFlamingSphereVictims(destination.Value))
             {
                 Legality ram = CheckRamTarget(caster, sphere, rammed);
                 if (!ram.Ok)
@@ -118,7 +119,7 @@ public partial class GameManager
     /// <summary>
     /// Directs <paramref name="caster"/>'s sphere to <paramref name="destination"/> (batch 15 step 14, R12): the shared rule
     /// (<see cref="CheckDirectSpellEffect"/>), the move action paid (ActionCosts.TryPay; no AoO), the roll and the ram of the
-    /// creature in the destination square (<see cref="TryMoveFlamingSphere"/>), the end of the caster's Invisibility after a
+    /// creatures in the destination square (<see cref="TryMoveFlamingSphere"/>), the end of the caster's Invisibility after a
     /// ram, then the combat-end check. False, with nothing else changed, when the rule refuses; a sphere found beyond the
     /// spell's range then winks out (PHB p.232).
     /// </summary>
@@ -133,6 +134,7 @@ public partial class GameManager
         }
         FlamingSphereEntity sphere = FindPrimaryFlamingSphere(caster);
         SpellData spell = sphere.SourceSpell;
+        List<CharacterController> victims = GetFlamingSphereVictims(destination); // before the ram kills one
         if (!TryMoveFlamingSphere(caster, sphere, destination, consumeMoveAction: true, showLog: true, out CharacterController rammed))
         {
             refusal = Legality.Refused(LegalityBar.Terrain, "No path for the sphere to that square within 30 ft");
@@ -142,7 +144,7 @@ public partial class GameManager
         // includes a foe; delegated RAW reading 2026-11-30, batch 15 step 14 review), as the creation impact is (the cast
         // core's invisibility stage).
         if (rammed != null)
-            BreakInvisibilityOnHostileSpellCast(caster, spell, rammed, null);
+            BreakInvisibilityOnHostileSpellCast(caster, spell, rammed, victims);
         EvaluateCombatEnd("Flaming Sphere");
         return true;
     }
@@ -173,9 +175,12 @@ public partial class GameManager
         public readonly Vector2Int EndCell;
         /// <summary>The end square is within the spell's range of the caster, so the sphere does not wink out after the ram.</summary>
         public readonly bool StaysInRange;
+        /// <summary>Every creature the ram burns, <see cref="Target"/> included (GetFlamingSphereVictims).</summary>
+        public readonly IReadOnlyList<CharacterController> Victims;
 
-        public DirectEffectRam(CharacterController target, Vector2Int destination, Vector2Int endCell, bool staysInRange)
+        public DirectEffectRam(CharacterController target, Vector2Int destination, Vector2Int endCell, bool staysInRange, IReadOnlyList<CharacterController> victims)
         {
+            Victims = victims;
             Target = target;
             Destination = destination;
             EndCell = endCell;
@@ -197,8 +202,9 @@ public partial class GameManager
     /// The living creatures <paramref name="caster"/>'s sphere could ram with one direction now, in the field's order:
     /// empty when the shared rule refuses the direction (<see cref="CheckDirectSpellEffect"/>), and never a creature the
     /// ram gate refuses (<see cref="CheckRamTarget"/>: the caster's charmer, a creature in a Resilient Sphere). Every square
-    /// of a creature's space is tried as the destination, as a PC may click any of them, and the cheapest path to a square
-    /// beside it is kept; a creature farther from the sphere than its move plus one square is skipped before any path
+    /// of a creature's space is tried as the destination, as a PC may click any of them; of the squares that would burn the
+    /// same creatures the cheapest path is kept, so a big creature sharing one square with another is listed once with it
+    /// and once alone, the cheaper first; a creature farther from the sphere than its move plus one square is skipped before any path
     /// search. For each, the square to direct it to, where it stops and whether it stays within the spell's range there.
     /// Which of them is worth it is the AI's choice (AIService.PlanDirectEffect). Pure: no dice, no log, no state change.
     /// </summary>
@@ -225,28 +231,29 @@ public partial class GameManager
             if (!CheckRamTarget(caster, sphere, c).Ok)
                 continue;
 
-            bool found = false;
-            Vector2Int bestDestination = c.GridPosition;
-            Vector2Int bestEnd = c.GridPosition;
-            int bestCost = int.MaxValue;
+            // One ram for each different group of creatures a square of its space would burn, by its cheapest path.
+            var rams = new List<(DirectEffectRam ram, int cost)>();
             for (int i = 0; i < squares.Count; i++)
             {
                 Vector2Int square = squares[i];
-                if (GetLivingCharacterAtCell(square) != c)
+                List<CharacterController> burned = GetFlamingSphereVictims(square);
+                if (!burned.Contains(c) || !burned.TrueForAll(v => CheckRamTarget(caster, sphere, v).Ok))
                     continue;
-                if (!TryBuildFlamingSphereTravelPath(sphere, square, out List<Vector2Int> path, out CharacterController hit) || hit != c)
+                if (!TryBuildFlamingSphereTravelPath(sphere, square, out List<Vector2Int> path, out _))
                     continue;
                 int cost = SquareGridUtils.CalculatePathCost(sphere.GridPosition, path, ignoreDifficultTerrain: true);
-                if (!found || cost < bestCost)
-                {
-                    found = true;
-                    bestCost = cost;
-                    bestDestination = square;
-                    bestEnd = path[path.Count - 1];
-                }
+                int same = rams.FindIndex(r => r.ram.Victims.Count == burned.Count && burned.TrueForAll(v => r.ram.Victims.Contains(v)));
+                if (same >= 0 && cost >= rams[same].cost)
+                    continue;
+                Vector2Int end = path[path.Count - 1];
+                var ram = new DirectEffectRam(c, square, end, SquareGridUtils.GetDistance(caster.GridPosition, end) <= maxRange, burned);
+                if (same >= 0)
+                    rams[same] = (ram, cost);
+                else
+                    rams.Add((ram, cost));
             }
-            if (found)
-                result.Add(new DirectEffectRam(c, bestDestination, bestEnd, SquareGridUtils.GetDistance(caster.GridPosition, bestEnd) <= maxRange));
+            foreach ((DirectEffectRam ram, int cost) entry in rams.OrderBy(r => r.cost)) // stable: ties keep the squares' order
+                result.Add(entry.ram);
         }
         return result;
     }
@@ -368,26 +375,40 @@ public partial class GameManager
         sphere.Initialize(caster, spell, targetCell, durationRounds, maxRangeSquares);
         _activeFlamingSpheres.Add(sphere);
 
-        CharacterController occupant = GetLivingCharacterAtCell(targetCell);
-        SpellResult impactResult = null;
+        List<CharacterController> occupants = GetFlamingSphereVictims(targetCell);
+        var impactLog = new StringBuilder();
+        bool anyImpact = false;
         Vector2Int sphereFinalCell = targetCell;
         bool repositionedAfterInitialImpact = false;
-        // A creature inside a globe of invulnerability that excludes the sphere takes no impact (PHB p.236; batch 11 step
-        // 11, SPL-141). The sphere's later rams are a persistent effect, not tested (SPL-141's open part).
-        LesserGlobeOfInvulnerabilityAreaEffect impactBlockingGlobe = null;
-        bool impactBlockedByGlobe = occupant != null
-            && LesserGlobeOfInvulnerabilityAreaEffect.DoesAnyGlobeBlockSpell(spell, occupant, out impactBlockingGlobe);
-
-        if (occupant != null)
+        if (occupants.Count > 0)
         {
             // A sphere that enters a creature's space stops moving for the round (PHB p.232); its creation in a creature's
             // square, which the creation impact treats as entering it, counts (delegated RAW reading 2026-11-30, batch 15
             // step 14): it cannot be directed again until its caster's next turn, so it never rams twice in a round.
             sphere.MovedThisTurn = true;
-            if (impactBlockedByGlobe)
-                CastStageTrace.Mark(caster, spell, CastStageTrace.Globe, "blocked " + occupant.Stats.CharacterName);
-            else
-                impactResult = ResolveFlamingSphereImpactDamage(caster, sphere, occupant, spell, "on creation");
+            foreach (CharacterController occupant in occupants)
+            {
+                // A creature inside a globe of invulnerability that excludes the sphere takes no impact (PHB p.236; batch 11
+                // step 11, SPL-141). The sphere's later rams are a persistent effect, not tested (SPL-141's open part).
+                if (LesserGlobeOfInvulnerabilityAreaEffect.DoesAnyGlobeBlockSpell(spell, occupant, out LesserGlobeOfInvulnerabilityAreaEffect blockingGlobe))
+                {
+                    CastStageTrace.Mark(caster, spell, CastStageTrace.Globe, "blocked " + occupant.Stats.CharacterName);
+                    impactLog.AppendLine($"  🛡 Initial impact: {occupant.Stats.CharacterName} is inside {LesserGlobeOfInvulnerabilityAreaEffect.DescribeBlock(blockingGlobe)}: no effect.");
+                    continue;
+                }
+                SpellResult impactResult = ResolveFlamingSphereImpactDamage(caster, sphere, occupant, spell, "on creation");
+                if (impactResult == null)
+                    continue;
+                anyImpact = true;
+                impactLog.AppendLine($"  Initial impact: {occupant.Stats.CharacterName}");
+                if (impactResult.RequiredSave)
+                {
+                    string saveOutcome = impactResult.SaveSucceeded ? "SUCCESS" : "FAIL";
+                    impactLog.AppendLine($"    Reflex d20({impactResult.SaveRoll}) + {impactResult.SaveMod} = {impactResult.SaveTotal} vs DC {impactResult.SaveDC} → {saveOutcome}");
+                }
+                impactLog.AppendLine($"    Damage: {impactResult.DamageDealt} fire");
+                impactLog.AppendLine($"    HP: {impactResult.TargetHPBefore} → {impactResult.TargetHPAfter}");
+            }
 
             if (TryGetInitialFlamingSphereAdjacentCellClosestToCaster(caster, targetCell, out Vector2Int adjacentCell))
             {
@@ -405,28 +426,13 @@ public partial class GameManager
         sb.AppendLine($"  Control: move action each turn, up to 30 ft");
         sb.AppendLine($"  Maximum tether range: {maxRangeSquares * 5} ft");
 
-        if (impactResult != null)
+        if (impactLog.Length > 0)
         {
-            sb.AppendLine($"  Initial impact: {occupant.Stats.CharacterName}");
-            if (impactResult.RequiredSave)
-            {
-                string saveOutcome = impactResult.SaveSucceeded ? "SUCCESS" : "FAIL";
-                sb.AppendLine($"    Reflex d20({impactResult.SaveRoll}) + {impactResult.SaveMod} = {impactResult.SaveTotal} vs DC {impactResult.SaveDC} → {saveOutcome}");
-            }
-
-            sb.AppendLine($"    Damage: {impactResult.DamageDealt} fire");
-            sb.AppendLine($"    HP: {impactResult.TargetHPBefore} → {impactResult.TargetHPAfter}");
-
+            sb.Append(impactLog);
             if (repositionedAfterInitialImpact)
                 sb.AppendLine($"  Sphere settles on near side at ({sphereFinalCell.x}, {sphereFinalCell.y}).");
-            else
+            else if (anyImpact)
                 sb.AppendLine("  Sphere cannot move to an adjacent valid square and remains in the target square.");
-        }
-        else if (impactBlockedByGlobe)
-        {
-            sb.AppendLine($"  🛡 Initial impact: {occupant.Stats.CharacterName} is inside {LesserGlobeOfInvulnerabilityAreaEffect.DescribeBlock(impactBlockingGlobe)}: no effect.");
-            if (repositionedAfterInitialImpact)
-                sb.AppendLine($"  Sphere settles on near side at ({sphereFinalCell.x}, {sphereFinalCell.y}).");
         }
         else
         {
@@ -570,6 +576,7 @@ public partial class GameManager
         if (travelPath == null || travelPath.Count <= 0)
             return false;
 
+        List<CharacterController> victims = GetFlamingSphereVictims(destination);
         Vector2Int finalPos = travelPath[travelPath.Count - 1];
         sphere.SetGridPosition(finalPos);
         sphere.MovedThisTurn = true;
@@ -587,7 +594,8 @@ public partial class GameManager
         if (hitTarget != null)
         {
             rammed = hitTarget;
-            ResolveFlamingSphereImpactDamage(caster, sphere, hitTarget, sphere.SourceSpell, "while moving");
+            foreach (CharacterController victim in victims)
+                ResolveFlamingSphereImpactDamage(caster, sphere, victim, sphere.SourceSpell, "while moving");
         }
 
         if (!IsFlamingSphereWithinRangeOfCaster(sphere, caster))
@@ -793,14 +801,37 @@ public partial class GameManager
         return distance <= maxRange;
     }
 
+    /// <summary>The first creature a sphere entering <paramref name="cell"/> burns (<see cref="GetFlamingSphereVictims"/>), or null.</summary>
     private CharacterController GetLivingCharacterAtCell(Vector2Int cell)
     {
-        SquareCell squareCell = Grid != null ? Grid.GetCell(cell) : null;
-        if (squareCell == null || !squareCell.IsOccupied || squareCell.Occupant == null)
-            return null;
+        List<CharacterController> victims = GetFlamingSphereVictims(cell);
+        return victims.Count > 0 ? victims[0] : null;
+    }
 
-        CharacterController occupant = squareCell.Occupant;
-        return occupant.Stats != null && !occupant.Stats.IsDead ? occupant : null;
+    /// <summary>
+    /// The creatures a sphere entering <paramref name="cell"/> burns, one rule for its creation, a PC's direction and the
+    /// AI's (SPL-555): the living creatures there, whatever lies dead under them. The book speaks of one creature in the
+    /// space it enters; when several share it (a grapple, a swarm and its victim) each is burned (delegated RAW reading
+    /// 2026-12-23, PHB p.232). When they are at different heights only the lowest and those level with it are burned: the
+    /// caster cannot name the height yet, though the sphere may rise to strike (SPL-410). Pure.
+    /// </summary>
+    private List<CharacterController> GetFlamingSphereVictims(Vector2Int cell)
+    {
+        var victims = new List<CharacterController>();
+        SquareCell squareCell = Grid != null ? Grid.GetCell(cell) : null;
+        if (squareCell == null)
+            return victims;
+        CharacterController lowest = null;
+        foreach (CharacterController occupant in squareCell.Occupants)
+        {
+            if (occupant == null || occupant.Stats == null || occupant.Stats.IsDead)
+                continue;
+            victims.Add(occupant);
+            if (lowest == null || occupant.ElevationFeet < lowest.ElevationFeet)
+                lowest = occupant;
+        }
+        victims.RemoveAll(v => v != lowest && VerticalGeometry.VerticalGapSquares(lowest, v) != 0);
+        return victims;
     }
 
     private void DissipateFlamingSphere(FlamingSphereEntity sphere, string reason)

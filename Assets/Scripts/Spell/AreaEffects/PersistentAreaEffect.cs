@@ -490,13 +490,52 @@ public abstract class PersistentAreaEffect : MonoBehaviour
     public bool IsCellInArea(Vector2Int cell, CharacterController character)
         => AffectedCells.Contains(cell) && MeetsHeightOf(character, cell);
 
-    public bool IsCharacterInArea(CharacterController character)
+    /// <summary>
+    /// Whether <paramref name="character"/> is in the zone: any square of its space is the zone's and the zone reaches the
+    /// creature's height there (PHB p.175: an area takes in what is in its squares). The entry and exit reactions, the
+    /// initial effect and the round-start tracking all read it, so a Large creature enters with its first square and leaves
+    /// with its last (GRID-025's zone part).
+    /// </summary>
+    public virtual bool IsCharacterInArea(CharacterController character)
     {
         if (character == null)
             return false;
-
-        return AffectedCells.Contains(character.GridPosition) && MeetsHeightOf(character, character.GridPosition);
+        if (IsCellInArea(character.GridPosition, character))
+            return true;
+        if (character.GetCurrentSpaceSquares() <= 1)
+            return false;
+        foreach (Vector2Int square in character.GetOccupiedSquares())
+        {
+            if (IsCellInArea(square, character))
+                return true;
+        }
+        return false;
     }
+
+    /// <summary>
+    /// Whether the whole space of <paramref name="character"/> is in the zone, each square at the creature's height: the
+    /// test of concealment from an adjacent melee attacker (PHB p.152; CharacterController.EvaluateEffectMissChanceAgainstAttacker).
+    /// </summary>
+    public virtual bool IsWholeSpaceInArea(CharacterController character)
+    {
+        if (character == null)
+            return false;
+        foreach (Vector2Int square in character.GetOccupiedSquares())
+        {
+            if (!IsCellInArea(square, character))
+                return false;
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// The miss chance a fog-type zone gives a <paramref name="target"/> inside it, one rule for Fog Cloud, Obscuring Mist
+    /// and their kin: 20% within 5 ft, 50% (total concealment) farther away (PHB p.232, p.258). A creature with only part of
+    /// its space inside is still in plain view by the rest, so it has ordinary concealment, never total (PHB p.152: total
+    /// concealment is for a target the attacker has no line of sight to). Targets outside the zone are CMB-281's.
+    /// </summary>
+    protected int SightObscuringMissChance(CharacterController attacker, CharacterController target)
+        => attacker.GetMinimumDistanceToTarget(target, chebyshev: true) <= 1 || !IsWholeSpaceInArea(target) ? 20 : 50;
 
     /// <summary>
     /// The zone's extent in height (batch 16 step 5, DR11, DR12, R16): set by the code that made the zone, else the

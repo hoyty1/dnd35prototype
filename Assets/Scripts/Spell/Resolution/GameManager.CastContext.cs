@@ -160,6 +160,7 @@ public partial class GameManager
         while (_castStack.Count > 0)
             CloseCastContext(_castStack.Pop(), reason);
         _lastConsumableCast = null;
+        _sharedSquareTargets = null;
     }
 
     private void CloseCastContext(CastContext context, string reason)

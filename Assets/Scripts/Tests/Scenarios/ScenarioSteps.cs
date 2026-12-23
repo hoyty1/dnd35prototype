@@ -2362,6 +2362,7 @@ namespace Tests.Scenarios
                     // A self-centered burst (Bless, Prayer) opens a preview that a left click confirms; the step confirms it.
                     else if (sub == GameManager.PlayerSubPhase.ConfirmingSelfAoE && !gm.Harness_ConfirmSelfAoE())
                         _awaitNote = "the self-centered area preview could not be confirmed";
+                    AnswerSharedSquare(gm, target);
                     if (s.Choices != null)
                     {
                         AnswerChoices(gm, s, ref choice);
@@ -2385,6 +2386,7 @@ namespace Tests.Scenarios
                     if (target == null) { _awaitNote = "no target"; break; }
                     gm.OnDischargeHeldTouchButtonPressed();
                     ClickIf(gm, GameManager.PlayerSubPhase.SelectingAttackTarget, target.GridPosition);
+                    AnswerSharedSquare(gm, target);
                     break;
                 case StepKind.UseItem:
                 {
@@ -2751,8 +2753,27 @@ namespace Tests.Scenarios
                 return true;
             }
             ClickAt(gm, c);
+            AnswerSharedSquare(gm, target);
             CancelIfStillSelecting(gm, sub);
             return true;
+        }
+
+        /// <summary>
+        /// When the clicked square holds several creatures the spell may take, the game lists them (SPL-554): the step
+        /// names its own target. A target the list does not offer is noted and the selection cancelled.
+        /// </summary>
+        private void AnswerSharedSquare(GameManager gm, CharacterController target)
+        {
+            if (gm.Harness_PendingPrompt() != "shared-square")
+                return;
+            if (gm.Harness_AnswerSharedSquare(target))
+            {
+                _awaitNote = (_awaitNote != null ? _awaitNote + "; " : "") + "shared square: chose " + target.Stats.CharacterName;
+                return;
+            }
+            _awaitNote = (_awaitNote != null ? _awaitNote + "; " : "") + "the shared square's list does not offer the target; cancelled";
+            gm.CombatUI.HidePickUpItemSelection();
+            gm.Harness_CancelToActionChoices();
         }
 
         /// <summary>The pack slot of the first item with ItemDatabase id <paramref name="itemId"/>, or -1.</summary>

@@ -125,14 +125,18 @@ public partial class GameManager
         if (range <= 0) range = 1;
 
         List<SquareCell> rangeCells = Grid.GetCellsInRange(caster.GridPosition, range);
+        SquareCell ownCell = Grid.GetCell(caster.GridPosition); // its own armor, or a creature sharing its square
+        if (ownCell != null)
+            rangeCells.Add(ownCell);
         for (int i = 0; i < rangeCells.Count; i++)
         {
             SquareCell cell = rangeCells[i];
-            if (cell == null || !cell.IsOccupied || cell.Occupant == null || cell.Occupant.Stats == null || cell.Occupant.Stats.IsDead)
+            List<CharacterController> wearers = GetSpellTargetsInCell(caster, cell, spell);
+            if (wearers.Count == 0)
                 continue;
 
             _highlightedCells.Add(cell);
-            bool isAlly = TeamUtility.IsAlly(caster, cell.Occupant);
+            bool isAlly = TeamUtility.IsAlly(caster, wearers[0]);
             cell.SetHighlight(isAlly ? HighlightType.AoEAlly : HighlightType.AttackRange);
         }
 
@@ -176,15 +180,7 @@ public partial class GameManager
             SquareCell cell = Grid.GetCell(cellPos);
             if (cell == null) continue;
 
-            if (cell.IsOccupied && cell.Occupant != null && !cell.Occupant.Stats.IsDead)
-            {
-                bool isAlly = TeamUtility.IsAlly(caster, cell.Occupant);
-                cell.SetHighlight(isAlly ? HighlightType.AoEAlly : HighlightType.AoETarget);
-            }
-            else
-            {
-                cell.SetHighlight(HighlightType.AoEPreview);
-            }
+            cell.SetHighlight(AreaPreviewHighlight(caster, cell, AoETargetFilter.All));
         }
 
         return true;

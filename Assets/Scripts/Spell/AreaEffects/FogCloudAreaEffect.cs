@@ -145,8 +145,7 @@ public class FogCloudAreaEffect : PersistentAreaEffect
         if (!IsCharacterInArea(target))
             return 0;
 
-        int distanceSquares = attacker.GetMinimumDistanceToTarget(target, chebyshev: true);
-        return distanceSquares <= 1 ? 20 : 50;
+        return SightObscuringMissChance(attacker, target);
     }
 
     public bool GrantsTotalConcealmentAgainst(CharacterController attacker, CharacterController target)
