@@ -304,7 +304,7 @@ All of these are tracked in [KNOWN_ISSUES.md](../KNOWN_ISSUES.md).
 ```
 GameManager.BeginPostCombatLootCollection (GameManager.LootCollection.cs)
   GeneratePostCombatTreasure (GameManager.TreasureGeneration.cs)
-     EL = EncounterService.CalculateEncounterLevel(defeated enemies)
+     EL = EncounterService.CalculateEncounterLevel(GetDefeatedEnemiesForXP(), this fight's defeated enemies)
      DND35e.Treasure.TreasureGenerator.Generate(el)      coins, goods, items per DMG Table 3-5
         MagicItemGenerator.Generate(tier) -> MagicItemResult (name, type string, price, enhancement,
                                              ability names, scroll spells; no ItemData)

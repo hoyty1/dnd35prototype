@@ -1853,6 +1853,17 @@
       "notes": "ENC-001: EncounterSpawnPlacement puts every encounter creature's whole footprint on free grid squares (large and mixed-size groups, preferred squares, edges, no room); pure, no scene"
     },
     {
+      "type": "Tests.Encounters.PostCombatTreasureTests",
+      "needs": "play",
+      "skip": "",
+      "expectThrow": "",
+      "passed": 17,
+      "failed": 0,
+      "flakyFailures": 0,
+      "knownFailures": [],
+      "notes": "ENC-042 (added 2026-12-23): the treasure's Encounter Level (DMG p.49, p.51), the looted gear and the session XP statistic use the enemies defeated in this fight (GetDefeatedEnemiesForXP): not a dead creature an earlier fight left in a pool slot, but also one asleep, knocked out, petrified (its gear is stone, PHB p.232, also when it died before the victory) or charmed; a blank CR counts as in the XP award (CRE-035); OnCombatEnded captures before it clears the conditions (source check). Needs a scene GameManager and grid"
+    },
+    {
       "type": "Tests.Encounters.EncounterPoolTests",
       "needs": "play",
       "skip": "",

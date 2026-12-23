@@ -242,11 +242,9 @@ public class EncounterService : MonoBehaviour
         foreach (var enemy in enemies)
         {
             if (enemy == null || enemy.Stats == null || enemy.Stats.CompanionOfNpc) continue; // a companion is in its NPC's CR (DC8)
-            if (ChallengeRatingUtils.TryParse(enemy.Stats.ChallengeRating, out float cr))
-            {
-                highestCR = Mathf.Max(highestCR, cr);
-                enemyCount++;
-            }
+            // Every creature counts (DMG p.49, Table 3-1), with the rating its XP award uses (ENC-042, CRE-035).
+            highestCR = Mathf.Max(highestCR, ExperienceCalculator.GetChallengeRating(enemy));
+            enemyCount++;
         }
 
         if (enemyCount <= 1)

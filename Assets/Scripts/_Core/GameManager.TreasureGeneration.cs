@@ -20,26 +20,20 @@ public partial class GameManager
     public TreasureResult LastGeneratedTreasure { get; private set; }
 
     /// <summary>
-    /// Generate random treasure for the current encounter based on defeated enemies.
-    /// Calculates Encounter Level from the enemies and uses DMG 3.5e Table 3-5.
+    /// Generates the random treasure of the encounter just won: one roll on the DMG Table 3-5 row of that encounter's own
+    /// Encounter Level (DMG p.49, p.51-52), whichever way its enemies were overcome. The enemies are the ones the XP award
+    /// counts (<see cref="GetDefeatedEnemiesForXP"/>, captured by both victory routes before the loot step): never a stale
+    /// pool slot of an earlier fight, nor a creature an enemy summoned (its summoner's CR covers it, DMG p.37).
     /// </summary>
     /// <returns>The generated treasure result, or null if generation fails.</returns>
     public TreasureResult GeneratePostCombatTreasure()
     {
-        // Gather defeated enemies
-        List<CharacterController> enemies = new List<CharacterController>();
-        if (NPCs != null)
-        {
-            for (int i = 0; i < NPCs.Count; i++)
-            {
-                var npc = NPCs[i];
-                if (npc != null && npc.Stats != null && npc.Team == CharacterTeam.Enemy && npc.Stats.CurrentHP <= 0)
-                    enemies.Add(npc);
-            }
-        }
+        List<CharacterController> enemies = GetDefeatedEnemiesForXP();
+        enemies.RemoveAll(e => e == null || e.Stats == null);
 
         if (enemies.Count == 0)
         {
+            LastGeneratedTreasure = null;
             Debug.Log("[TreasureGen] No defeated enemies found. No treasure generated.");
             return null;
         }

@@ -61,6 +61,14 @@ public static partial class NPCDatabase
         // The batch 14 personality test creatures, last so every earlier entry keeps its enumeration order.
         RegisterPersonalityTestCreatures();
 
+        // A creature without a CR counts by its level in the XP award and the treasure's Encounter Level (CRE-035).
+        var unrated = new List<string>();
+        foreach (KeyValuePair<string, NPCDefinition> entry in _npcs)
+            if (string.IsNullOrWhiteSpace(entry.Value.ChallengeRating))
+                unrated.Add(entry.Key);
+        if (unrated.Count > 0)
+            Debug.LogWarning($"[NPCDatabase] {unrated.Count} entries have no Challenge Rating (CRE-035): {string.Join(", ", unrated)}");
+
         Debug.Log($"[NPCDatabase] Initialized with {_npcs.Count} NPC types.");
     }
 

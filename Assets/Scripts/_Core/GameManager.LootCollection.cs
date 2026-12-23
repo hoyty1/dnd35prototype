@@ -486,54 +486,34 @@ public partial class GameManager
         return ordered;
     }
 
+    /// <summary>
+    /// The carried gear of the enemies this fight defeated, the same list as the XP award and the treasure roll: treasure
+    /// comes from defeating the enemies that have it (DMG p.51), so a sleeping, knocked out or charmed one gives up its gear
+    /// as a dead one does (the charmed or controlled one by a delegated RAW reading, 2026-12-23, RULES_COVERAGE.md 4.1). A
+    /// creature turned to stone keeps its gear: it is stone too (Flesh to Stone, PHB p.232).
+    /// </summary>
     private void GatherLootFromDefeatedEnemies(List<LootCollectionUI.LootStackEntry> ordered)
     {
-        if (NPCs == null)
-        {
-            Debug.Log("[LootFlow] GatherLootFromDefeatedEnemies skipped: NPC list is null.");
-            return;
-        }
-
-        Debug.Log($"[LootCollection] Gathering loot from battlefield | npcCount={NPCs.Count}");
+        List<CharacterController> defeated = GetDefeatedEnemiesForXP();
+        Debug.Log($"[LootCollection] Gathering loot from battlefield | defeated={defeated.Count}");
 
         int defeatedEnemyCount = 0;
         int foundItemCount = 0;
-        HashSet<int> lootedEnemyIds = new HashSet<int>();
 
-        for (int i = 0; i < NPCs.Count; i++)
+        for (int i = 0; i < defeated.Count; i++)
         {
-            CharacterController enemy = NPCs[i];
-            if (enemy == null)
-            {
-                Debug.Log($"[Loot] Skipping NPC index {i}: null reference.");
+            CharacterController enemy = defeated[i];
+            if (enemy == null || enemy.Stats == null)
                 continue;
-            }
 
             var stats = enemy.Stats;
-            if (stats == null)
+            if (_defeatedEnemiesTurnedToStone.Contains(enemy))
             {
-                Debug.Log($"[Loot] Skipping '{enemy.name}': missing stats.");
+                Debug.Log($"[Loot] {stats.CharacterName} is petrified: its gear is stone (PHB p.232), nothing to loot.");
                 continue;
             }
-
-            bool isEnemy = enemy.Team == CharacterTeam.Enemy;
-            int hp = stats.CurrentHP;
-            bool isUnconscious = stats.IsUnconscious;
-            bool isDead = stats.IsDead;
-            bool willLoot = isEnemy && hp <= 0;
-
-            Debug.Log($"[Loot] Checking {stats.CharacterName}\n  - IsEnemy: {isEnemy}\n  - HP: {hp}\n  - IsUnconscious: {isUnconscious}\n  - IsDead: {isDead}\n  - Will Loot: {willLoot}");
-
-            if (!willLoot)
-                continue;
 
             int enemyInstanceId = enemy.GetInstanceID();
-            if (!lootedEnemyIds.Add(enemyInstanceId))
-            {
-                Debug.Log($"[Loot] {stats.CharacterName} already processed for loot in this pass, skipping duplicate entry.");
-                continue;
-            }
-
             defeatedEnemyCount++;
 
             Inventory inventory = GetCharacterInventory(enemy);

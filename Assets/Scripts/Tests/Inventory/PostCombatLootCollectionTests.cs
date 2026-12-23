@@ -103,6 +103,10 @@ public static class PostCombatLootCollectionTests
 
     private static List<LootCollectionUI.LootStackEntry> InvokeGather(GameManager gm)
     {
+        // Both victory routes take this snapshot before the loot step; the gathering reads it (ENC-042).
+        MethodInfo capture = typeof(GameManager).GetMethod("CaptureDefeatedEnemiesSnapshotForXP", BindingFlags.Instance | BindingFlags.NonPublic);
+        capture?.Invoke(gm, new object[] { "PostCombatLootCollectionTests", true });
+
         MethodInfo gather = typeof(GameManager).GetMethod("GatherPostCombatLootEntries", BindingFlags.Instance | BindingFlags.NonPublic);
         return gather != null
             ? (List<LootCollectionUI.LootStackEntry>)gather.Invoke(gm, null)

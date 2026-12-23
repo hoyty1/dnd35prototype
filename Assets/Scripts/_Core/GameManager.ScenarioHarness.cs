@@ -338,7 +338,8 @@ public partial class GameManager
             });
         Step("DestroySummonProfiles", DestroyUnusedSummonAIProfiles); // the removed summons' AI profiles (AI-017)
 
-        Step("ClearDefeatedEnemies", () => _defeatedEnemiesThisCombat.Clear());
+        Step("ClearDefeatedEnemies", ClearDefeatedEnemies);
+        Step("ClearLastTreasure", () => LastGeneratedTreasure = null);
 
         // Every job starts from the same world (found by grouped AI turns step 9's pairs, whose rep 2 saw rep 1's leftovers):
         // a halted fight never runs the loot pickup, so a thrown or dropped item stayed on its square into the next job,

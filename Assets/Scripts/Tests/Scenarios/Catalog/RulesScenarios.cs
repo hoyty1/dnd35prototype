@@ -5643,6 +5643,19 @@ namespace Tests.Scenarios
                 .Build();
         }
 
+        /// <summary>The victory rolled this fight's treasure at <paramref name="el"/> (the harness clears the last result between jobs).</summary>
+        private static Func<TraceView, ExpectResult> TreasureRolledAt(int el)
+        {
+            return v =>
+            {
+                GameManager gm = GameManager.Instance;
+                if (gm == null) return ExpectResult.Inconclusive("no GameManager");
+                if (gm.LastGeneratedTreasure == null) return ExpectResult.Fail("no treasure was rolled");
+                string detail = "EL " + gm.LastGeneratedTreasure.EncounterLevel;
+                return gm.LastGeneratedTreasure.EncounterLevel == el ? ExpectResult.Pass(detail) : ExpectResult.Fail(detail);
+            };
+        }
+
         /// <summary>
         /// A petrified creature is considered unconscious (PHB glossary p.311, DMG condition summary p.301), so it is out
         /// of the fight at full HP (owner definition 2026-10-07). A hero and an orc, both idle; one of them starts
@@ -5672,6 +5685,8 @@ namespace Tests.Scenarios
                     return ok ? ExpectResult.Pass(stone + " " + s.Get("hp") + "/" + s.Get("st") + " petrified")
                               : ExpectResult.Fail(stone + " " + s.Get("hp") + "/" + s.Get("st") + " conds " + string.Join(",", (s.Get("conds") as List<string>) ?? new List<string>()));
                 });
+            if (!partyPetrified)
+                b.Expect("The petrified orc (CR 1/2) counts for the treasure: one roll at EL 1 (DMG p.49, p.51; ENC-042)", TreasureRolledAt(1));
             if (partyPetrified)
                 b.Expect("The defeat screen opened (its combat log line, CORE-001)", v =>
                     v.Log("DEFEAT! Every hero is dead, dying or unconscious").Count > 0
@@ -5871,6 +5886,7 @@ namespace Tests.Scenarios
                     return ok ? ExpectResult.Pass("XP list: " + defeated[0].Stats.CharacterName)
                               : ExpectResult.Fail("XP list has " + defeated.Count + " creatures");
                 })
+                .Expect("The charmed orc (CR 1/2) counts for the treasure too: one roll at EL 1 (DMG p.49, p.51; ENC-042)", TreasureRolledAt(1))
                 .Expect("The orc ends the fight charmed, alive and at full HP", v =>
                 {
                     JsonObj orc = v.Final("orc");

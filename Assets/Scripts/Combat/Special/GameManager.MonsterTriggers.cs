@@ -391,6 +391,7 @@ public partial class GameManager
         target.Stats.CurrentHP = Mathf.Min(target.Stats.CurrentHP, -10);
         target.SyncHPStateFromCurrentHP(emitLog: false);
         target.OnDeath();
+        NoteEnemyTurnedToStone(target);
         _conditionService?.CleanupOnDeath(target);
         HandleSummonDeathCleanup(target);
     }

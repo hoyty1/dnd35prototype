@@ -84,6 +84,7 @@ public partial class GameManager
 
         if (c.CurrentHPState == HPState.Dead)
         {
+            NoteEnemyTurnedToStone(c);
             _conditionService?.CleanupOnDeath(c);
             HandleSummonDeathCleanup(c);
         }
@@ -248,14 +249,36 @@ public partial class GameManager
             if (!CombatEndRules.IsActiveCombatant(NPCs[i]))
                 continue;
             RegisterDefeatedEnemyForXP(NPCs[i], sourceContext, countPartyControlled);
+            NoteEnemyTurnedToStone(NPCs[i]);
         }
 
         Debug.Log($"[XP] Defeated enemy snapshot captured | source={sourceContext} | tracked={_defeatedEnemiesThisCombat.Count}");
     }
 
+    /// <summary>
+    /// Notes an enemy that is petrified now, so that its gear, stone too, is no loot (PHB p.232). Called wherever its
+    /// conditions are about to go while its body stays stone: before a death cleanup, and at the victory snapshot, since
+    /// OnCombatEnded clears every condition before the loot is gathered.
+    /// </summary>
+    private void NoteEnemyTurnedToStone(CharacterController c)
+    {
+        if (c != null && c.Team == CharacterTeam.Enemy && c.HasConditionDirect(CombatConditionType.Petrified))
+            _defeatedEnemiesTurnedToStone.Add(c);
+    }
+
+    /// <summary>
+    /// The enemies overcome in this combat, once each: the one list for the XP award, the treasure's Encounter Level, the
+    /// gear offered as loot and the session statistic.
+    /// </summary>
     public List<CharacterController> GetDefeatedEnemiesForXP()
     {
         return new List<CharacterController>(_defeatedEnemiesThisCombat);
+    }
+
+    private void ClearDefeatedEnemies()
+    {
+        _defeatedEnemiesThisCombat.Clear();
+        _defeatedEnemiesTurnedToStone.Clear();
     }
 
     private void HandleCombatVictoryDetected(string sourceContext)
@@ -424,7 +447,7 @@ public partial class GameManager
         ClearAllMirrorImageEffects(context);
         MeleeReactionService.ClearAll();
         CurseTracker.ClearAll();
-        _defeatedEnemiesThisCombat.Clear();
+        ClearDefeatedEnemies();
 
         // Grapple links are static and keyed by controller (CMB-038); end them before the summons go.
         var everyone = new List<CharacterController>();

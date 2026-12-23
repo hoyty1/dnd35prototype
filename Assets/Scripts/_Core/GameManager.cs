@@ -199,6 +199,8 @@ public partial class GameManager : MonoBehaviour
 
     // Defeated enemy tracking for end-of-combat XP award display.
     private readonly List<CharacterController> _defeatedEnemiesThisCombat = new List<CharacterController>();
+    /// <summary>The enemies that were petrified at their death cleanup or at the victory snapshot: their gear is no loot (PHB p.232).</summary>
+    private readonly HashSet<CharacterController> _defeatedEnemiesTurnedToStone = new HashSet<CharacterController>();
 
     // D&D timing: 1 in-game day = 14,400 rounds.
     private const int RoundsPerDay = 14400;
@@ -1312,20 +1314,12 @@ public partial class GameManager : MonoBehaviour
         TotalLootItemsCollected += Mathf.Max(0, lootedCount);
 
         int encounterXp = 0;
-        if (NPCs != null)
+        foreach (CharacterController enemy in GetDefeatedEnemiesForXP())
         {
-            for (int i = 0; i < NPCs.Count; i++)
-            {
-                CharacterController npc = NPCs[i];
-                if (npc == null || npc.Stats == null)
-                    continue;
+            if (enemy == null || enemy.Stats == null || enemy.Stats.CompanionOfNpc) // a companion is in its NPC's CR (batch 15 step 8, DC8)
+                continue;
 
-                if (!npc.Stats.IsDead || npc.Stats.CompanionOfNpc) // a companion is in its NPC's CR (batch 15 step 8, DC8)
-                    continue;
-
-                if (ChallengeRatingUtils.TryParse(npc.Stats.ChallengeRating, out float cr))
-                    encounterXp += ChallengeRatingUtils.GetXpForCr(cr);
-            }
+            encounterXp += ChallengeRatingUtils.GetXpForCr(ExperienceCalculator.GetChallengeRating(enemy));
         }
 
         TotalEncounterXPDefeated += Mathf.Max(0, encounterXp);
@@ -3647,7 +3641,7 @@ public partial class GameManager : MonoBehaviour
 
         WaitingForPreCombatInventory = false;
         ResetPostCombatLootCollectionState("StartCombat");
-        _defeatedEnemiesThisCombat.Clear();
+        ClearDefeatedEnemies();
         Debug.Log("[XP] Cleared defeated enemy tracker for new combat.");
 
         PreCombatHubUI?.Close();
@@ -4027,6 +4021,10 @@ public partial class GameManager : MonoBehaviour
             && isVictory && GetCombatEndSides().PlayersOut;
         if (poisonDefeat)
             isVictory = false;
+        // Before the cleanup below ends every condition: a sleeping, petrified or charmed enemy is overcome only while its
+        // condition shows it.
+        if (isVictory)
+            CaptureDefeatedEnemiesSnapshotForXP("OnCombatEnded.Victory", countPartyControlled: true);
         // Every bard's song and its effects end with the fight, on both sides (BardicMusicRules, CHR-026, CHR-069).
         EndAllBardicMusicForCombatEnd();
         EffectService.ClearAll();
@@ -4043,7 +4041,6 @@ public partial class GameManager : MonoBehaviour
         if (isVictory)
         {
             Debug.Log("[CombatEnd] OnCombatEnded detected victory; invoking loot collection.");
-            CaptureDefeatedEnemiesSnapshotForXP("OnCombatEnded.Victory", countPartyControlled: true);
             BeginPostCombatLootCollection();
             Debug.Log($"[LootFlow] OnCombatEnded post-invoke state | waitingLoot={WaitingForLootCollection} | lootUiAssigned={LootCollectionUI != null}");
         }
@@ -4070,6 +4067,7 @@ public partial class GameManager : MonoBehaviour
 
         if (character.CurrentHPState == HPState.Dead)
         {
+            NoteEnemyTurnedToStone(character);
             _conditionService?.CleanupOnDeath(character);
             HandleSummonDeathCleanup(character);
         }

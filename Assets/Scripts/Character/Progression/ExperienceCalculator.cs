@@ -191,7 +191,11 @@ public class ExperienceCalculator : MonoBehaviour
         return Mathf.Max(1, stats.EffectiveCharacterLevel);
     }
 
-    private static float GetChallengeRating(CharacterController creature)
+    /// <summary>
+    /// The Challenge Rating a defeated creature counts with, in the XP award and in the treasure's Encounter Level alike
+    /// (EncounterService.CalculateEncounterLevel): its own CR, else the fallback below.
+    /// </summary>
+    public static float GetChallengeRating(CharacterController creature)
     {
         if (creature == null || creature.Stats == null)
             return 1f;
