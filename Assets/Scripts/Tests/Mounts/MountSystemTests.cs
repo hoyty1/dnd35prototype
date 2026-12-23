@@ -32,6 +32,7 @@ public static class MountSystemTests
         TestMountDatabaseInit();
         TestMountDatabaseStats();
         TestMountNaturalAttacks();
+        TestMountAttackTable();
 
         // Mount Data
         TestMountDataClone();
@@ -185,6 +186,40 @@ public static class MountSystemTests
         // Damage roll should be >= 1
         int damage = heavyWar.NaturalAttacks[0].RollDamage();
         Assert(damage >= 1, "Hoof damage roll is at least 1", $"Actual: {damage}");
+    }
+
+    /// <summary>
+    /// Attack and damage bonuses from the MM entries. A horse, pony or camel not trained for war strikes with secondary
+    /// natural weapons: -5 on the roll and half the Strength bonus on damage.
+    /// </summary>
+    private static void TestMountAttackTable()
+    {
+        var rows = new (MountType type, string page, string attack, int count, int bonus, int sides, int damage, bool primary)[]
+        {
+            (MountType.LightHorse, "MM p.273", "Hoof", 2, -2, 4, 1, false),
+            (MountType.HeavyHorse, "MM p.273", "Hoof", 2, -1, 6, 1, false),
+            (MountType.Pony, "MM p.277", "Hoof", 2, -3, 3, 0, false),
+            (MountType.WarPony, "MM p.277-278", "Hoof", 2, 3, 3, 2, true),
+            (MountType.Camel, "MM p.270", "Bite", 1, 0, 4, 2, false),
+            (MountType.RidingDog, "MM p.272", "Bite", 1, 3, 6, 3, true),
+        };
+        foreach (var r in rows)
+        {
+            MountData m = MountDatabase.GetMount(r.type);
+            bool ok = m != null && m.NaturalAttacks != null && m.NaturalAttacks.Length == r.count;
+            if (ok)
+                foreach (MountNaturalAttack a in m.NaturalAttacks)
+                    ok &= a.Name == r.attack && a.AttackBonus == r.bonus && a.DamageDieCount == 1 && a.DamageDieSides == r.sides
+                          && a.DamageBonus == r.damage && a.IsPrimary == r.primary;
+            Assert(ok, $"{r.type}: {r.count} {r.attack} {r.bonus:+0;-0;+0} melee, 1d{r.sides}{r.damage:+0;-0;+0}, {(r.primary ? "primary" : "secondary")} ({r.page})");
+        }
+
+        MountData warPony = MountDatabase.GetMount(MountType.WarPony);
+        Assert(warPony != null && warPony.Strength == 15 && warPony.LightLoad == 100 && warPony.MediumLoad == 200 && warPony.HeavyLoad == 300,
+            "War pony: Str 15, loads up to 100, 200 and 300 lb (MM p.277-278)");
+        MountData dog = MountDatabase.GetMount(MountType.RidingDog);
+        Assert(dog != null && dog.Size == SizeCategory.Medium && dog.ArmorClass == 16 && dog.HitPoints == 13 && dog.MovementSpeed == 40 && dog.IsWarTrained,
+            "Riding dog: Medium, AC 16, 13 hp, 40 ft, steady in a fight (MM p.272; PHB p.131)");
     }
 
     // =============================================================

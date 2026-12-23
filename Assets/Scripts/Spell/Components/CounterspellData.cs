@@ -173,6 +173,11 @@ namespace DND35.Magic
             { "reduce_person", "enlarge_person" },
             { "mass_enlarge_person", "mass_reduce_person" },
             { "mass_reduce_person", "mass_enlarge_person" },
+            { "bestow_curse", "remove_curse" },
+            { "remove_curse", "bestow_curse" },
+            { "consecrate", "desecrate" },
+            { "desecrate", "consecrate" },
+            { "blindness_deafness", "remove_blindness_deafness" }, // one way only (PHB p.270)
         };
 
         /// <summary>

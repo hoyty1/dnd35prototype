@@ -33,14 +33,14 @@ Entries per section:
 | [Combat](issues/CMB.md) | CMB | 0 | 70 | 107 | 177 | CMB-327 |
 | [Grid and movement](issues/GRID.md) | GRID | 0 | 11 | 14 | 25 | GRID-038 |
 | [Spells and metamagic](issues/SPL.md) | SPL | 0 | 120 | 147 | 267 | SPL-368 |
-| [Characters, feats and classes](issues/CHR.md) | CHR | 1 | 80 | 59 | 140 | CHR-194 |
-| [Creatures, templates and summoning](issues/CRE.md) | CRE | 0 | 215 | 68 | 283 | CRE-337 |
+| [Characters, feats and classes](issues/CHR.md) | CHR | 1 | 78 | 59 | 138 | CHR-194 |
+| [Creatures, templates and summoning](issues/CRE.md) | CRE | 0 | 214 | 67 | 281 | CRE-337 |
 | [Encounters](issues/ENC.md) | ENC | 0 | 17 | 18 | 35 | ENC-038 |
-| [Items, store, crafting and treasure](issues/ITM.md) | ITM | 0 | 175 | 197 | 372 | ITM-451 |
+| [Items, store, crafting and treasure](issues/ITM.md) | ITM | 0 | 164 | 184 | 348 | ITM-451 |
 | [AI](issues/AI.md) | AI | 0 | 7 | 57 | 64 | AI-113 |
 | [UI](issues/UI.md) | UI | 0 | 12 | 48 | 60 | UI-063 |
 | [Tests](issues/TST.md) | TST | 0 | 8 | 32 | 40 | TST-062 |
-| **All** | | 1 | 736 | 769 | 1506 | |
+| **All** | | 1 | 722 | 755 | 1478 | |
 
 ## Top issues
 

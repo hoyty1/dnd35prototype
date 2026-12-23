@@ -182,8 +182,11 @@ namespace Tests.Encounters
             }
             Assert(NpcSpellLoadouts.DomainsForRace("troglodyte") != null && NpcSpellLoadouts.DomainsForRace("troglodyte").SequenceEqual(new[] { "Evil", "Destruction" }),
                 "DR2: troglodyte clerics take Evil and Destruction (MM p.247 leaves two of Chaos, Death, Destruction, Evil; DC6)");
-            Assert(NpcSpellLoadouts.DomainsForRace("lizardfolk") == null && NpcSpellLoadouts.DomainsForRace("human") == null,
-                "DR2: other races keep the sample's domains");
+            Assert(NpcSpellLoadouts.DomainOptionsForRace("lizardfolk") != null && NpcSpellLoadouts.DomainOptionsForRace("lizardfolk").SequenceEqual(new[] { "Animal", "Water", "Plant" })
+                   && NpcSpellLoadouts.DomainsForRace("lizardfolk").SequenceEqual(new[] { "Animal", "Water" }),
+                "DR2: lizardfolk clerics choose from Animal, Water and Plant (MM p.169) and take the first two");
+            Assert(NpcSpellLoadouts.DomainsForRace("human") == null && NpcSpellLoadouts.DomainsForRace("orc") == null,
+                "DR2: a race whose entry names no domains keeps the sample's");
         }
 
         private static void TestMissingList()
@@ -475,7 +478,8 @@ namespace Tests.Encounters
             Assert(r.Applied && d.SpellLoadoutId == "dc1:cleric3" && d.PreparedSpellEntries.Count == 7
                    && d.PreparedSpellEntries.Count(e => e.SpellId == SpellNames.BANE) == 1 && d.PreparedSpellEntries.Any(e => e.SpellId == SpellNames.AID),
                 "DR1 d: a cleric 3 with no sample prepares its DC1 order to its base spells per day (4/2/1)", r.Summary() + " [" + string.Join(", ", Ids(d)) + "]");
-            Assert(d.ClericDomains.SequenceEqual(new[] { "Healing", "Protection" }), "DR1 d: its domains are the cleric sample's");
+            Assert(d.ClericDomains.SequenceEqual(new[] { "Evil", "Destruction" }), "DR1 d: its domains are the hobgoblin's first two, Evil and Destruction (MM p.154)",
+                string.Join(", ", d.ClericDomains));
 
             NPCDefinition s = t.Clone();
             s.KnownSpellIds.Clear();

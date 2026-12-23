@@ -325,12 +325,12 @@ public static class FeatDefinitions
         impBullRush.Prerequisites.Add(new FeatPrerequisite(PrerequisiteType.AbilityScore, "STR", 13));
         impBullRush.Prerequisites.Add(new FeatPrerequisite(PrerequisiteType.Feat, "Power Attack", 0));
         impBullRush.Benefit.AllowsImprovedBullRush = true;
-        impBullRush.Benefit.Description = "No AoO on bull rush, +4 bonus on opposed Strength check";
+        impBullRush.Benefit.Description = "No AoO from the defender on bull rush, +4 bonus on opposed Strength check";
         Add(impBullRush);
 
         // --- Improved Disarm ---
         var impDisarm = new FeatDefinition("Improved Disarm",
-            "You do not provoke an attack of opportunity when you attempt to disarm an opponent, and you receive a +4 bonus on the opposed attack roll.",
+            "You do not provoke an attack of opportunity when you attempt to disarm an opponent, the opponent cannot try to disarm you in return, and you receive a +4 bonus on the opposed attack roll.",
             FeatType.Combat)
         {
             IsFighterBonus = true,
@@ -340,7 +340,7 @@ public static class FeatDefinitions
         impDisarm.Prerequisites.Add(new FeatPrerequisite(PrerequisiteType.AbilityScore, "INT", 13));
         impDisarm.Prerequisites.Add(new FeatPrerequisite(PrerequisiteType.Feat, "Combat Expertise", 0));
         impDisarm.Benefit.AllowsImprovedDisarm = true;
-        impDisarm.Benefit.Description = "No AoO on disarm, +4 bonus on opposed attack roll";
+        impDisarm.Benefit.Description = "No AoO on disarm, no counter-disarm, +4 bonus on opposed attack roll";
         Add(impDisarm);
 
         // --- Improved Grapple ---
@@ -373,7 +373,7 @@ public static class FeatDefinitions
 
         // --- Improved Sunder ---
         var impSunder = new FeatDefinition("Improved Sunder",
-            "When you strike at an object held or carried by an opponent, you do not provoke an attack of opportunity. You also gain a +4 bonus on any attack roll.",
+            "When you strike at an object held or carried by an opponent, you do not provoke an attack of opportunity. You also gain a +4 bonus on attack rolls made against such an object.",
             FeatType.Combat)
         {
             IsFighterBonus = true
@@ -381,7 +381,7 @@ public static class FeatDefinitions
         impSunder.Prerequisites.Add(new FeatPrerequisite(PrerequisiteType.AbilityScore, "STR", 13));
         impSunder.Prerequisites.Add(new FeatPrerequisite(PrerequisiteType.Feat, "Power Attack", 0));
         impSunder.Benefit.AllowsImprovedSunder = true;
-        impSunder.Benefit.Description = "No AoO on sunder, +4 bonus on attack roll";
+        impSunder.Benefit.Description = "No AoO on sunder, +4 bonus on sunder attack rolls";
         Add(impSunder);
 
         // --- Improved Trip ---
@@ -414,7 +414,7 @@ public static class FeatDefinitions
         whirlwind.Prerequisites.Add(new FeatPrerequisite(PrerequisiteType.Feat, "Spring Attack", 0));
         whirlwind.Prerequisites.Add(new FeatPrerequisite(PrerequisiteType.BAB, "", 4));
         whirlwind.Benefit.AllowsWhirlwindAttack = true;
-        whirlwind.Benefit.Description = "Attack all adjacent foes as a full-round action";
+        whirlwind.Benefit.Description = "Full attack action: one melee attack at full base attack bonus against each opponent within reach";
         Add(whirlwind);
 
         // --- Weapon Finesse ---
@@ -547,7 +547,7 @@ public static class FeatDefinitions
 
         // --- Manyshot ---
         var manyshot = new FeatDefinition("Manyshot",
-            "As a standard action, you may fire two arrows at a single opponent within 30 feet. Each arrow uses your primary attack bonus (with a -4 penalty). For every five points of base attack bonus you have above +6, you may add one additional arrow to this maximum of four arrows at +16.",
+            "As a standard action, you may fire two arrows at one opponent within 30 feet. One attack roll, at -4, decides for all the arrows. A third arrow is allowed from base attack bonus +11 (-6 in total) and a fourth from +16 (-8 in total). Precision damage such as sneak attack is added once, only the first arrow can deal critical damage, and damage reduction applies to each arrow.",
             FeatType.Ranged)
         {
             IsFighterBonus = true
@@ -557,7 +557,7 @@ public static class FeatDefinitions
         manyshot.Prerequisites.Add(new FeatPrerequisite(PrerequisiteType.Feat, "Rapid Shot", 0));
         manyshot.Prerequisites.Add(new FeatPrerequisite(PrerequisiteType.BAB, "", 6));
         manyshot.Benefit.AllowsManyshot = true;
-        manyshot.Benefit.Description = "Fire 2+ arrows at once (standard action, -4 penalty, within 30 ft)";
+        manyshot.Benefit.Description = "Standard action, within 30 ft: two arrows on one attack roll at -4 (three at -6 from BAB +11, four at -8 from BAB +16)";
         Add(manyshot);
     }
 
@@ -973,10 +973,10 @@ public static class FeatDefinitions
 
         // --- Run ---
         var run = new FeatDefinition("Run",
-            "When running, you move five times your normal speed (if wearing medium, light, or no armor and carrying no more than a medium load) or four times your speed (if wearing heavy armor or carrying a heavy load). You retain your Dexterity bonus to AC while running.",
+            "When running, you move five times your normal speed in light or no armor with no more than a light load, or four times your speed in medium or heavy armor or with a medium or heavy load. You gain a +4 bonus on Jump checks made after a running start and keep your Dexterity bonus to AC while running.",
             FeatType.General);
         run.Benefit.SpeedMultiplier = 5;
-        run.Benefit.Description = "Run at 5× speed (instead of 4×), retain DEX bonus to AC while running";
+        run.Benefit.Description = "Run at 5× speed (instead of 4×), +4 on Jump checks after a running start, retain DEX bonus to AC while running";
         Add(run);
 
         // --- Blind-Fight ---
@@ -1012,10 +1012,10 @@ public static class FeatDefinitions
 
         // --- Combat Casting ---
         var combatCasting = new FeatDefinition("Combat Casting",
-            "You get a +4 bonus on concentration checks made while casting in combat, including casting defensively and maintaining the spell after taking damage during casting.",
+            "You get a +4 bonus on Concentration checks to cast a spell or use a spell-like ability on the defensive or while grappling or pinned.",
             FeatType.General);
         combatCasting.Benefit.GrantsCombatCasting = true;
-        combatCasting.Benefit.Description = "+4 on concentration checks while casting in melee";
+        combatCasting.Benefit.Description = "+4 on Concentration checks to cast on the defensive or while grappling or pinned";
         Add(combatCasting);
 
         // --- Eschew Materials (PHB p.94) ---
@@ -1061,9 +1061,9 @@ public static class FeatDefinitions
         Add(extraTurning);
 
         // --- Improved Turning ---
-        // PHB p.96: Your turning checks gain a +1 bonus to effective cleric level.
+        // PHB p.96: turn or rebuke as one level higher, for the whole attempt.
         var improvedTurning = new FeatDefinition("Improved Turning",
-            "Your turning check result is treated as if you were one level higher than your actual cleric level for purposes of determining the maximum Hit Dice of undead you can turn.",
+            "You turn or rebuke creatures as if your level in the class that grants the ability were one higher, for the whole attempt.",
             FeatType.General);
         // Prerequisite: ability to turn or rebuke undead (checked at runtime)
         improvedTurning.Benefit.GrantsImprovedTurning = true;
@@ -1075,7 +1075,8 @@ public static class FeatDefinitions
             "Add +1 to the Difficulty Class for all saving throws against spells from the school of magic you select.",
             FeatType.General)
         {
-            RequiresChoice = true
+            RequiresChoice = true,
+            CanTakeMultiple = true // PHB p.100: a new school each time
         };
         spellFocus.Benefit.Description = "+1 to save DCs for spells of chosen school";
         Add(spellFocus);
@@ -1084,7 +1085,8 @@ public static class FeatDefinitions
             "Add +1 to the Difficulty Class for all saving throws against spells from the school of magic you select. This bonus stacks with Spell Focus.",
             FeatType.General)
         {
-            RequiresChoice = true
+            RequiresChoice = true,
+            CanTakeMultiple = true // PHB p.94: each time a new school that already has Spell Focus
         };
         greaterSpellFocus.Prerequisites.Add(new FeatPrerequisite(PrerequisiteType.Feat, "Spell Focus", 0));
         greaterSpellFocus.Benefit.Description = "+1 to save DCs for spells of chosen school (stacks with Spell Focus)";
@@ -1575,7 +1577,7 @@ public static class FeatDefinitions
     {
         var spellMastery = new FeatDefinition("Spell Mastery",
             "Each time you take this feat, choose a number of spells equal to your Intelligence modifier that you already know. From that point on, you can prepare these spells without referring to a spellbook. [PLACEHOLDER - Spell Mastery mechanics not yet implemented]",
-            FeatType.General)
+            FeatType.Special) // PHB p.100
         {
             IsWizardBonus = true,
             CanTakeMultiple = true,

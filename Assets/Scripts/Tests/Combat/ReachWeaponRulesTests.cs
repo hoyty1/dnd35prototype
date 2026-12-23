@@ -23,7 +23,9 @@ public class ReachWeaponRulesTests : MonoBehaviour
 
         AssertReach(ItemIDs.LONGSPEAR, expectedReach: 2, expectedAdjacent: false, expectedReachWeapon: true, ref passed, ref failed);
         AssertReach(ItemIDs.GLAIVE, expectedReach: 2, expectedAdjacent: false, expectedReachWeapon: true, ref passed, ref failed);
-        AssertReach(ItemIDs.HALBERD, expectedReach: 2, expectedAdjacent: false, expectedReachWeapon: true, ref passed, ref failed);
+        AssertReach(ItemIDs.GUISARME, expectedReach: 2, expectedAdjacent: false, expectedReachWeapon: true, ref passed, ref failed);
+        AssertReach(ItemIDs.RANSEUR, expectedReach: 2, expectedAdjacent: false, expectedReachWeapon: true, ref passed, ref failed);
+        AssertReach(ItemIDs.HALBERD, expectedReach: 1, expectedAdjacent: true, expectedReachWeapon: false, ref passed, ref failed); // no reach (PHB p.117-118)
         AssertReach(ItemIDs.SPIKED_CHAIN, expectedReach: 2, expectedAdjacent: true, expectedReachWeapon: true, ref passed, ref failed);
         AssertReach(ItemIDs.WHIP, expectedReach: 3, expectedAdjacent: false, expectedReachWeapon: true, ref passed, ref failed);
         AssertReach(ItemIDs.LONGSWORD, expectedReach: 1, expectedAdjacent: true, expectedReachWeapon: false, ref passed, ref failed);

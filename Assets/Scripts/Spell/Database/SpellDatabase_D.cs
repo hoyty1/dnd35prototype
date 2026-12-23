@@ -182,6 +182,7 @@ public static partial class SpellDatabase
                     AllowsSavingThrow = true,
                     SavingThrowType = "Will",
                     SaveHalves = false,
+                    SpellResistanceApplies = true, // PHB p.217
                     ActionType = SpellActionType.Standard,
                     ProvokesAoO = true
                 });
@@ -398,11 +399,11 @@ public static partial class SpellDatabase
                 {
                     SpellId = SpellNames.DETECT_POISON,
                     Name = "Detect Poison",
-                    Description = "Detects poison in one creature or small object.",
+                    Description = "Detects poison in one creature, one object or a 5-ft cube. PHB p.219",
                     SpellLevel = 0, School = "Divination",
                     ClassList = new[] { "Wizard" },
                     TargetType = SpellTargetType.SingleEnemy,
-                    RangeSquares = 5,
+                    RangeCategory = SpellRangeCategory.Close, // PHB p.219
                     EffectType = SpellEffectType.Buff, // detection
                     ActionType = SpellActionType.Standard,
                     ProvokesAoO = true,
@@ -455,6 +456,7 @@ public static partial class SpellDatabase
                     DurationScalesWithLevel = true,
                     AllowsSavingThrow = true,
                     SavingThrowType = "Will",
+                    IsMindAffecting = true, // PHB p.220
                     ActionType = SpellActionType.Standard,
                     ProvokesAoO = true,
                     IsPlaceholder = true,
@@ -619,11 +621,9 @@ public static partial class SpellDatabase
                 {
                     SpellId = SpellNames.DISPEL_MAGIC,
                     Name = "Dispel Magic",
-                    Description = "Abjuration. You can use Dispel Magic to end ongoing spells on a creature or object, " +
-                        "or to suppress a magic item's properties. A dispelled spell ends as if its duration had run out. " +
-                        "Targeted Dispel: one dispel check (1d20 + caster level, max +10) vs DC 11 + spell's caster level, " +
-                        "removes at most one spell (checked highest CL first). " +
-                        "Area Dispel: 20-ft radius burst, targeted dispel on each creature/object (magic items unaffected). " +
+                    Description = "Abjuration. Ends ongoing spells on a creature, as if their durations had run out. " +
+                        "Targeted Dispel: a separate dispel check (1d20 + caster level, max +10) vs DC 11 + the spell's caster level " +
+                        "for each ongoing spell on the target; each success ends that spell. " +
                         "Auto-succeeds against your own spells. PHB p.223",
                     SpellLevel = 3,
                     School = "Abjuration",
@@ -897,6 +897,9 @@ public static partial class SpellDatabase
                     DurationType = DurationType.Minutes,
                     DurationValue = 1, // 1 min/level
                     DurationScalesWithLevel = true, // per level (SPL-002: the flag was missing)
+                    AllowsSavingThrow = true,
+                    SavingThrowType = "Will", // negates (harmless), PHB p.217
+                    SpellResistanceApplies = true, // PHB p.217
                     ActionType = SpellActionType.Standard,
                     ProvokesAoO = true
                 });
@@ -1054,6 +1057,9 @@ public static partial class SpellDatabase
         RegisterClassSpellAlias("detect_magic_brd", SpellNames.DETECT_MAGIC_WIZ, "Bard", 0);
         RegisterClassSpellAlias("detect_magic_drd", SpellNames.DETECT_MAGIC_WIZ, "Druid", 0);
 
+        // Detect Thoughts: Bard 2 (PHB p.220)
+        RegisterClassSpellAlias("detect_thoughts_brd", SpellNames.DETECT_THOUGHTS, "Bard", 2);
+
         // Detect Poison: Druid 0, Paladin 1, Ranger 1
         RegisterClassSpellAlias("detect_poison_drd", SpellNames.DETECT_POISON_WIZ, "Druid", 0);
         RegisterClassSpellAlias("detect_poison_pal", SpellNames.DETECT_POISON_WIZ, "Paladin", 1);
@@ -1082,7 +1088,7 @@ public static partial class SpellDatabase
                     IsRangedTouch = true,
                     EffectType = SpellEffectType.Damage,
                     DamageResolvedByHandler = true, // ApplyDisintegrateEffect: 2d6/CL or 5d6 on a save (SPL-037)
-                    DamageType = "force",
+                    // No DamageType: the damage has no type and the spell no descriptor (PHB p.222)
                     AllowsSavingThrow = true,
                     SavingThrowType = "Fortitude",
                     SaveHalves = false, // Fort partial: the handler reads the save (5d6 on a save)

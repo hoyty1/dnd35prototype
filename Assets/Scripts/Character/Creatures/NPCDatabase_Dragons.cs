@@ -360,6 +360,23 @@ public static partial class NPCDatabase
     }
 
     /// <summary>
+    /// The colour's swim speed in feet at every age, or 0: black 60 (MM p.71), green 40 (MM p.74), bronze 60 (MM p.81),
+    /// gold 60 (MM p.85), white 60 (MM p.78). All of them but white have water breathing. Text only: the water rules are CMB-301.
+    /// </summary>
+    private static int GetDragonSwimSpeedFeet(DragonType type)
+    {
+        switch (type)
+        {
+            case DragonType.Black:
+            case DragonType.Bronze:
+            case DragonType.Gold:
+            case DragonType.White: return 60;
+            case DragonType.Green: return 40;
+            default: return 0;
+        }
+    }
+
+    /// <summary>
     /// Build the special abilities display list for tooltips/UI.
     /// </summary>
     private static List<string> BuildDragonSpecialAbilities(
@@ -418,6 +435,13 @@ public static partial class NPCDatabase
         string vulnerability = GetDragonVulnerability(template);
         if (vulnerability != null)
             abilities.Add($"Vulnerability to {vulnerability}");
+        int swimSpeedFeet = GetDragonSwimSpeedFeet(template.Type);
+        if (swimSpeedFeet > 0)
+        {
+            abilities.Add($"Swim {swimSpeedFeet} ft.");
+            if (template.Type != DragonType.White)
+                abilities.Add("Water breathing (Ex)");
+        }
         abilities.Add("Darkvision 120 ft., low-light vision, blindsense 60 ft.");
 
         return abilities;

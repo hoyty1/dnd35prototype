@@ -271,10 +271,9 @@ public partial class GameManager
         }
 
         sb.AppendLine($"  Duration: {durationRounds} round(s)");
-        sb.AppendLine($"  Save DC: {saveDc} (Reflex half for pass-through)");
-        sb.AppendLine("  • 2d4 fire damage within 10 ft (near side)");
-        sb.AppendLine("  • 1d4 fire damage within 10 ft (far side)");
-        sb.AppendLine("  • 2d6+CL (max +20) fire to those passing through");
+        sb.AppendLine("  • 2d4 fire damage within 10 ft (hot side)");
+        sb.AppendLine("  • 1d4 fire damage past 10 ft to 20 ft (hot side)");
+        sb.AppendLine("  • 2d6+CL (max +20) fire to those passing through, no save");
         sb.AppendLine("  • Opaque — 50% concealment");
 
         if (targets != null && targets.Count > 0)

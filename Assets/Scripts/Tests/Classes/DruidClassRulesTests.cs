@@ -88,7 +88,7 @@ public static class DruidClassRulesTests
         return stats;
     }
 
-    /// <summary>A druid with the class kit (hide armor, scimitar, light wooden shield) and prepared druid spells.</summary>
+    /// <summary>A druid with the class kit (hide armor, scimitar, heavy wooden shield) and prepared druid spells.</summary>
     private static CharacterController Create(string name, int level, Vector2Int pos, string cls = "Druid")
     {
         var go = new GameObject(name + "_DruidRulesTest");
@@ -177,7 +177,7 @@ public static class DruidClassRulesTests
             CharacterStats s = d.Stats;
             int ownAC = s.ArmorClass;
             int ownMax = s.TotalMaxHP;
-            Assert(d.GetEquippedMainWeapon() != null && ownAC == 14, "Before: scimitar in hand, AC 14 (hide +3, light shield +1)", $"AC {ownAC}");
+            Assert(d.GetEquippedMainWeapon() != null && ownAC == 15, "Before: scimitar in hand, AC 15 (hide +3, heavy wooden shield +2; PHB p.37, p.123)", $"AC {ownAC}");
             s.CurrentHP = ownMax - 10;
 
             WildShapeResult result = WildShapeRules.Assume(d, "black_bear");

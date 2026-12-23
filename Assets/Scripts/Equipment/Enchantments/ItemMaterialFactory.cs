@@ -17,7 +17,7 @@ public static class ItemMaterialFactory
     /// <summary>
     /// Create a masterwork copy of the given base item (weapon or armor).
     /// D&D 3.5e PHB p.126: MW weapons +1 attack, MW armor -1 ACP.
-    /// All special-material items are automatically masterwork.
+    /// Adamantine, mithral and darkwood items are always masterwork; cold iron and silver ones need not be.
     /// </summary>
     public static ItemData CreateMasterwork(ItemData baseItem)
     {
@@ -32,23 +32,27 @@ public static class ItemMaterialFactory
 
     /// <summary>
     /// Create a weapon made of a special material.
-    /// Automatically masterwork (D&D 3.5e rule: special material weapons are MW).
+    /// An adamantine, mithral or darkwood weapon is always masterwork (DMG p.283-284). A cold iron or silver one is plain
+    /// ("silver_dagger") unless <paramref name="masterwork"/> asks for the masterwork version ("mw_silver_dagger").
     /// </summary>
-    public static ItemData CreateMaterialWeapon(ItemData baseWeapon, ItemMaterialType material)
+    public static ItemData CreateMaterialWeapon(ItemData baseWeapon, ItemMaterialType material, bool masterwork = false)
     {
         if (baseWeapon == null || (!baseWeapon.IsWeapon && !baseWeapon.IsAmmunition)) return null;
         if (!MaterialProperties.IsMaterialValidForItem(material, baseWeapon)) return null;
 
         var clone = CloneBase(baseWeapon);
-        clone.IsMasterwork = true; // All special material weapons are masterwork
+        bool alwaysMasterwork = MaterialProperties.IsAlwaysMasterwork(material);
+        clone.IsMasterwork = masterwork || alwaysMasterwork;
         clone.Material = MaterialProperties.GetWeaponMaterial(material, baseWeapon);
 
         string prefix = MaterialProperties.GetMaterialPrefix(material).ToLowerInvariant().Replace(" ", "_");
-        clone.Id = $"{prefix}_{baseWeapon.Id}";
+        clone.Id = masterwork && !alwaysMasterwork ? $"mw_{prefix}_{baseWeapon.Id}" : $"{prefix}_{baseWeapon.Id}";
         clone.Name = baseWeapon.Name; // FullDisplayName handles prefix
 
-        // Cost: base + masterwork + material (masterwork cost from central source)
-        clone.BasePriceGp = baseWeapon.BasePriceGp + MaterialProperties.GetMasterworkCost(baseWeapon) + clone.Material.AdditionalCostGp;
+        // Cost: base + masterwork (unless the material's cost includes it) + material
+        int masterworkCost = clone.IsMasterwork && !MaterialProperties.PriceIncludesMasterwork(material)
+            ? MaterialProperties.GetMasterworkCost(baseWeapon) : 0;
+        clone.BasePriceGp = baseWeapon.BasePriceGp + masterworkCost + clone.Material.AdditionalCostGp;
 
         // Set legacy bypass flags for backward compatibility
         switch (material)
@@ -84,8 +88,9 @@ public static class ItemMaterialFactory
         clone.Id = $"{prefix}_{baseArmor.Id}";
         clone.Name = baseArmor.Name;
 
-        // Cost: base + masterwork + material (masterwork cost from central source)
-        clone.BasePriceGp = baseArmor.BasePriceGp + MaterialProperties.GetMasterworkCost(baseArmor) + clone.Material.AdditionalCostGp;
+        // Cost: base + masterwork (unless the material's cost includes it) + material
+        int masterworkCost = MaterialProperties.PriceIncludesMasterwork(material) ? 0 : MaterialProperties.GetMasterworkCost(baseArmor);
+        clone.BasePriceGp = baseArmor.BasePriceGp + masterworkCost + clone.Material.AdditionalCostGp;
 
         return clone;
     }
@@ -111,14 +116,19 @@ public static class ItemMaterialFactory
             // Masterwork
             RegisterVariant(CreateMasterwork(baseWeapon), ref count);
 
-            // Cold Iron (all metal weapons)
+            // Cold Iron (metal weapons), plain and masterwork
             RegisterVariant(CreateMaterialWeapon(baseWeapon, ItemMaterialType.ColdIron), ref count);
+            RegisterVariant(CreateMaterialWeapon(baseWeapon, ItemMaterialType.ColdIron, masterwork: true), ref count);
 
-            // Alchemical Silver
+            // Alchemical Silver, plain and masterwork
             RegisterVariant(CreateMaterialWeapon(baseWeapon, ItemMaterialType.AlchemicalSilver), ref count);
+            RegisterVariant(CreateMaterialWeapon(baseWeapon, ItemMaterialType.AlchemicalSilver, masterwork: true), ref count);
 
             // Adamantine
             RegisterVariant(CreateMaterialWeapon(baseWeapon, ItemMaterialType.Adamantine), ref count);
+
+            // Mithral (weapons mainly of metal)
+            RegisterVariant(CreateMaterialWeapon(baseWeapon, ItemMaterialType.Mithral), ref count);
         }
 
         // --- Darkwood weapons (wooden only) ---
@@ -171,7 +181,9 @@ public static class ItemMaterialFactory
 
             RegisterVariant(CreateMasterwork(baseAmmo), ref count);
             RegisterVariant(CreateMaterialWeapon(baseAmmo, ItemMaterialType.ColdIron), ref count);
+            RegisterVariant(CreateMaterialWeapon(baseAmmo, ItemMaterialType.ColdIron, masterwork: true), ref count);
             RegisterVariant(CreateMaterialWeapon(baseAmmo, ItemMaterialType.AlchemicalSilver), ref count);
+            RegisterVariant(CreateMaterialWeapon(baseAmmo, ItemMaterialType.AlchemicalSilver, masterwork: true), ref count);
             RegisterVariant(CreateMaterialWeapon(baseAmmo, ItemMaterialType.Adamantine), ref count);
         }
 
@@ -255,15 +267,25 @@ public static class ItemMaterialFactory
         ItemIDs.BATTLEAXE, ItemIDs.GREATAXE, ItemIDs.HANDAXE,
         ItemIDs.WARHAMMER, ItemIDs.MACE_HEAVY, ItemIDs.MACE_LIGHT,
         ItemIDs.MORNINGSTAR, ItemIDs.FLAIL_LIGHT, ItemIDs.FLAIL_HEAVY,
-        ItemIDs.HALBERD, ItemIDs.GLAIVE, ItemIDs.LANCE,
+        ItemIDs.HALBERD, ItemIDs.GLAIVE, ItemIDs.LANCE, ItemIDs.LONGSPEAR,
         ItemIDs.DAGGER, ItemIDs.SHORTBOW, ItemIDs.LONGBOW,
         ItemIDs.CROSSBOW_LIGHT, ItemIDs.CROSSBOW_HEAVY,
+        // Without metal parts, so masterwork only
+        ItemIDs.QUARTERSTAFF,
+        ItemIDs.COMPOSITE_SHORTBOW, ItemIDs.COMPOSITE_SHORTBOW_1, ItemIDs.COMPOSITE_SHORTBOW_2,
+        ItemIDs.COMPOSITE_SHORTBOW_3, ItemIDs.COMPOSITE_SHORTBOW_4,
+        ItemIDs.COMPOSITE_LONGBOW, ItemIDs.COMPOSITE_LONGBOW_1, ItemIDs.COMPOSITE_LONGBOW_2,
+        ItemIDs.COMPOSITE_LONGBOW_3, ItemIDs.COMPOSITE_LONGBOW_4,
     };
 
     private static readonly string[] WoodenWeaponIds = new string[]
     {
-        ItemIDs.CLUB, ItemIDs.QUARTERSTAFF,
+        ItemIDs.CLUB, ItemIDs.QUARTERSTAFF, ItemIDs.LONGSPEAR,
         ItemIDs.SHORTBOW, ItemIDs.LONGBOW,
+        ItemIDs.COMPOSITE_SHORTBOW, ItemIDs.COMPOSITE_SHORTBOW_1, ItemIDs.COMPOSITE_SHORTBOW_2,
+        ItemIDs.COMPOSITE_SHORTBOW_3, ItemIDs.COMPOSITE_SHORTBOW_4,
+        ItemIDs.COMPOSITE_LONGBOW, ItemIDs.COMPOSITE_LONGBOW_1, ItemIDs.COMPOSITE_LONGBOW_2,
+        ItemIDs.COMPOSITE_LONGBOW_3, ItemIDs.COMPOSITE_LONGBOW_4,
     };
 
     private static readonly string[] CommonArmorIds = new string[]
@@ -280,6 +302,8 @@ public static class ItemMaterialFactory
     {
         ItemIDs.SHIELD_LIGHT_WOODEN, ItemIDs.SHIELD_LIGHT_STEEL,
         ItemIDs.SHIELD_HEAVY_WOODEN, ItemIDs.SHIELD_HEAVY_STEEL,
+        ItemIDs.SHIELD_LIGHT_WOODEN_SPIKED, ItemIDs.SHIELD_LIGHT_STEEL_SPIKED,
+        ItemIDs.SHIELD_HEAVY_WOODEN_SPIKED, ItemIDs.SHIELD_HEAVY_STEEL_SPIKED,
     };
 
     private static readonly string[] CommonAmmoIds = new string[]
@@ -303,8 +327,10 @@ public static class ItemMaterialFactory
         if (material == ItemMaterialType.Standard) return false;
         if (!MaterialProperties.IsMaterialValidForItem(material, item)) return false;
 
-        // All special material items are masterwork
-        item.IsMasterwork = true;
+        // Adamantine, mithral and darkwood items are always masterwork (DMG p.283-284)
+        bool becomesMasterwork = !item.IsMasterwork && MaterialProperties.IsAlwaysMasterwork(material);
+        if (becomesMasterwork)
+            item.IsMasterwork = true;
 
         // Apply the correct material properties from the central source
         if (item.IsWeapon || item.AmmoType != AmmunitionType.None)
@@ -320,8 +346,10 @@ public static class ItemMaterialFactory
             return false; // Material not applicable to this item type
         }
 
-        // Recalculate cost: base + masterwork + material
-        item.BasePriceGp += MaterialProperties.GetMasterworkCost(item) + item.Material.AdditionalCostGp;
+        // Recalculate cost: base + masterwork (unless the material's cost includes it) + material
+        if (becomesMasterwork && !MaterialProperties.PriceIncludesMasterwork(material))
+            item.BasePriceGp += MaterialProperties.GetMasterworkCost(item);
+        item.BasePriceGp += item.Material.AdditionalCostGp;
 
         // Set legacy bypass flags for backward compatibility
         switch (material)

@@ -1740,7 +1740,7 @@ public partial class GameManager
     /// delivery included, whose target is chosen when it is delivered) has a creature the spell is cast upon: an area spell
     /// is cast at an area, not on the creatures in it (PHB p.175), so the ring stops neither the whole spell nor its effect
     /// on a wearer in the area; a summon, a Grease (an area or an object) and a hold target no creature, nor does a burst
-    /// or emanation centred on the caster (Prayer, Invisibility Purge, Zone of Truth: <see cref="RingMeetsSingleCast"/>)
+    /// or emanation centred on the caster (Prayer, Invisibility Purge: <see cref="RingMeetsSingleCast"/>)
     /// (delegated RAW reading 2026-10-14; batch 11 step 15 removed AreaSkipsRing, SPL-006). The ring counters "immediately,
     /// as a counterspell action", so a touch spell meets it before its touch attack; a held charge countered at its
     /// delivery is gone, as a countered spell is (PHB p.170-171), so the charge is cleared. Then the request's resolve variant.
@@ -1772,7 +1772,7 @@ public partial class GameManager
 
     /// <summary>
     /// False for a spell resolved on the single-target path whose effect is a burst or emanation centred on its caster
-    /// (Target "You" with an area: Prayer, Invisibility Purge, Zone of Truth): it is cast at an area, not upon a creature,
+    /// (Target "You" with an area: Prayer, Invisibility Purge): it is cast at an area, not upon a creature,
     /// so a Ring of Counterspells does not meet it (DMG p.230, PHB p.175; delegated RAW reading 2026-10-14). True for every
     /// other single-target cast, including an emanation centred on a creature the spell is cast upon (Silence on a
     /// creature, which gets a save, PHB p.279; Invisibility Sphere and Magic Circle on the creature touched).
@@ -2049,7 +2049,7 @@ public partial class GameManager
     /// to each creature in it and leaves out every creature a globe of invulnerability protects (PHB p.236: the area of
     /// such a spell does not include the globe): Prayer (PHB p.264) and Invisibility Purge (PHB p.245), both centred on
     /// the caster. The Globe stage does not fail them when the caster stands inside a globe. Other single-target-routed
-    /// spells with an area around the target (Invisibility Sphere, Magic Circle against Evil, Zone of Truth, Silence,
+    /// spells with an area around the target (Invisibility Sphere, Magic Circle against Evil, Silence,
     /// Resilient Sphere's extra creatures) are still decided whole by the target (SPL-141's open part).
     /// </summary>
     internal static bool CutsGlobeOutOfOwnBurst(SpellData spell)

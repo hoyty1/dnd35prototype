@@ -1618,7 +1618,7 @@ public class StoreUI : MonoBehaviour
         if (name.Contains("Battleaxe", StringComparison.OrdinalIgnoreCase))
             return "1d8 slashing, versatile (1d10)";
         if (name.Contains("Handaxe", StringComparison.OrdinalIgnoreCase))
-            return "1d6 slashing, light, thrown";
+            return "1d6 slashing, light";
         if (name.Contains("Greataxe", StringComparison.OrdinalIgnoreCase))
             return "1d12 slashing, heavy, two-handed";
         if (name.Contains("Dagger", StringComparison.OrdinalIgnoreCase))

@@ -30,7 +30,7 @@ public static class PoisonTimingTests
     private static int _passed;
     private static int _failed;
 
-    private const string InjuryPoison = "medium_spider_poison"; // MM p.289, DMG p.296: injury, Fort DC 12, 1d3 Str / 1d3 Str
+    private const string InjuryPoison = "medium_spider_poison"; // MM p.288: injury, Fort DC 12, 1d4 Str / 1d4 Str
     private const string IngestedPoison = "arsenic";            // DMG p.297: ingested
 
     public static void RunAll()

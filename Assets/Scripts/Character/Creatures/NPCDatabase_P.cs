@@ -226,13 +226,13 @@ public static partial class NPCDatabase
                 "Divine Health (Ex): immune to all diseases",
                 "Aura of Good"
             },
-            // DMG p.120 Table 4-18, gear at 3rd. Not in the item data: a masterwork composite longbow (a plain one here).
+            // DMG p.120 Table 4-18, gear at 3rd.
             EquipmentIds = new List<EquipmentSlotPair>
             {
                 new EquipmentSlotPair("mw_longsword", EquipSlot.MainHand),
                 new EquipmentSlotPair(ItemIDs.SHIELD_HEAVY_STEEL, EquipSlot.OffHand),
                 new EquipmentSlotPair("mw_half_plate", EquipSlot.Armor),
-                new EquipmentSlotPair(ItemIDs.COMPOSITE_LONGBOW_2, EquipSlot.Ranged)
+                new EquipmentSlotPair("mw_composite_longbow_2", EquipSlot.Ranged)
             },
             BackpackItemIds = new List<string> { ItemIDs.AMMO_ARROW, ItemIDs.POTION_CURE_LIGHT_WOUNDS },
             AIProfileArchetype = NPCAIProfileArchetype.Humanoid,
@@ -287,13 +287,13 @@ public static partial class NPCDatabase
                 "Spells: 1st-level divine (bless, protection from evil)",
                 "Special Mount available"
             },
-            // DMG p.119-120, the sample's possessions. Not in the item data: the masterwork composite longbow (a plain one here) and the holy water.
+            // DMG p.119-120, the sample's possessions. Not in the item data: the holy water.
             EquipmentIds = new List<EquipmentSlotPair>
             {
                 new EquipmentSlotPair("mw_longsword", EquipSlot.MainHand),
                 new EquipmentSlotPair("mw_shield_heavy_steel", EquipSlot.OffHand),
                 new EquipmentSlotPair(ItemIDs.FULL_PLATE, EquipSlot.Armor),
-                new EquipmentSlotPair(ItemIDs.COMPOSITE_LONGBOW_2, EquipSlot.Ranged)
+                new EquipmentSlotPair("mw_composite_longbow_2", EquipSlot.Ranged)
             },
             BackpackItemIds = new List<string>
             {
@@ -354,13 +354,13 @@ public static partial class NPCDatabase
                 "Spells: two 1st-level divine",
                 "Special Mount"
             },
-            // DMG p.120 Table 4-18, gear at 7th. Not in the item data: a masterwork composite longbow (a plain one here).
+            // DMG p.120 Table 4-18, gear at 7th.
             EquipmentIds = new List<EquipmentSlotPair>
             {
                 new EquipmentSlotPair("longsword_plus1", EquipSlot.MainHand),
                 new EquipmentSlotPair("mw_shield_heavy_steel", EquipSlot.OffHand),
                 new EquipmentSlotPair("full_plate_plus1", EquipSlot.Armor),
-                new EquipmentSlotPair(ItemIDs.COMPOSITE_LONGBOW_2, EquipSlot.Ranged)
+                new EquipmentSlotPair("mw_composite_longbow_2", EquipSlot.Ranged)
             },
             BackpackItemIds = new List<string> { ItemIDs.AMMO_ARROW, ItemIDs.POTION_CURE_LIGHT_WOUNDS, ItemIDs.POTION_CURE_LIGHT_WOUNDS },
             AIProfileArchetype = NPCAIProfileArchetype.Humanoid,

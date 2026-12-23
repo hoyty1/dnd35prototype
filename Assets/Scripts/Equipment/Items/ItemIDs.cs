@@ -238,6 +238,7 @@ namespace DND35e.Identifiers
 
         /// <summary>Item id: shield_heavy_steel_spiked</summary>
         public const string SHIELD_HEAVY_STEEL_SPIKED = "shield_heavy_steel_spiked";
+        public const string SHIELD_HEAVY_WOODEN_SPIKED = "shield_heavy_wooden_spiked";
 
         /// <summary>Item id: shield_heavy_wooden</summary>
         public const string SHIELD_HEAVY_WOODEN = "shield_heavy_wooden";
@@ -247,6 +248,7 @@ namespace DND35e.Identifiers
 
         /// <summary>Item id: shield_light_steel_spiked</summary>
         public const string SHIELD_LIGHT_STEEL_SPIKED = "shield_light_steel_spiked";
+        public const string SHIELD_LIGHT_WOODEN_SPIKED = "shield_light_wooden_spiked";
 
         /// <summary>Item id: shield_light_wooden</summary>
         public const string SHIELD_LIGHT_WOODEN = "shield_light_wooden";

@@ -47,19 +47,18 @@ public class WizardClass : ICharacterClass
     public int DefaultShieldBonus => 0;
     public int DefaultDamageDice => 6;
 
+    // The elf wizard package's weapons and bolts (PHB p.58).
     public void SetupStartingEquipment(InventoryComponent inv)
     {
         ItemDatabase.Init();
         inv.CharacterInventory.DirectEquip(ItemDatabase.CloneItem(ItemIDs.QUARTERSTAFF), EquipSlot.RightHand);
 
         inv.CharacterInventory.AddItem(ItemDatabase.CloneItem(ItemIDs.CROSSBOW_LIGHT));
-        inv.CharacterInventory.AddItem(ItemDatabase.CloneItem(ItemIDs.AMMO_BOLT));
-        inv.CharacterInventory.AddItem(ItemDatabase.CloneItem(ItemIDs.DAGGER));
-        inv.CharacterInventory.AddItem(ItemDatabase.CloneItem(ItemIDs.POTION_HEALING));
-        inv.CharacterInventory.AddItem(ItemDatabase.CloneItem(ItemIDs.POTION_HEALING));
-        inv.CharacterInventory.AddItem(ItemDatabase.CloneItem(ItemIDs.POTION_SHIELD_OF_FAITH));
+        ItemData bolts = ItemDatabase.CloneItem(ItemIDs.AMMO_BOLT);
+        bolts.Quantity = 10; // the package's case holds 10 (PHB p.58)
+        inv.CharacterInventory.AddItem(bolts);
         inv.CharacterInventory.AddItem(ItemDatabase.CloneItem(ItemIDs.COMPONENT_SPELL_POUCH));
-        Debug.Log("[Wizard] Equipment: Quarterstaff, Light Crossbow, Dagger, Spell Component Pouch (no armor)");
+        Debug.Log("[Wizard] Equipment: Quarterstaff, Light Crossbow, Bolts (10), Spell Component Pouch (no armor)");
     }
 
     // Spellcasting
@@ -94,9 +93,9 @@ public class WizardClass : ICharacterClass
     /// <summary>
     /// Returns a pre-built Quick Start character: Elara the Elf Wizard.
     /// Used by CharacterCreationUI for the Quick Start button.
-    /// D&D 3.5e PHB: All cantrips auto-added to spellbook + 3+INT mod 1st-level + 2 2nd-level.
+    /// D&D 3.5e PHB: All cantrips auto-added to spellbook + 3+INT mod 1st-level, then 2 spells per level (PHB p.57).
     /// Elara has INT 17 (base) + 0 (Elf racial) = 17, INT mod = +3
-    /// Spellbook: All 20 cantrips + 6 (3+3) 1st-level + 6 2nd-level spells.
+    /// Spellbook: All 20 cantrips + 8 (3+3, +2 at 2nd level) 1st-level + 2 2nd-level spells.
     /// Slots: 4 cantrips, 3 (2 base + 1 bonus) 1st, 2 (1 base + 1 bonus) 2nd.
     /// Prepared for quick testing: includes Summon Monster I and Summon Monster II,
     /// plus core damage staples (Magic Missile, Scorching Ray).
@@ -134,13 +133,10 @@ public class WizardClass : ICharacterClass
             SpellNames.MAGE_ARMOR, SpellNames.SHIELD, SpellNames.SLEEP, SpellNames.CHARM_PERSON
         });
 
-        // 2nd-level spells for spellbook: includes combat staples + summon test/debug options
+        // 2nd-level spells for spellbook: the two of 3rd level (PHB p.57)
         data.SelectedSpellIds.AddRange(new List<string>
         {
-            // Blur replaced Acid Fog (Sor/Wiz 6, PHB p.196; SPL-099) in batch 15 step 4: the first 2nd-level spell of the
-            // DMG's sample 5th-level wizard (DMG p.125) this book lacked (DC9).
-            SpellNames.SCORCHING_RAY, SpellNames.SUMMON_MONSTER_2, SpellNames.BLUR,
-            SpellNames.TEST_CONE_30, SpellNames.TEST_CONE_60, SpellNames.TEST_LINE_60
+            SpellNames.SCORCHING_RAY, SpellNames.SUMMON_MONSTER_2
         });
 
         data.ComputeFinalStats();
@@ -160,6 +156,8 @@ public class WizardClass : ICharacterClass
         data.SkillRanks["Concentration"] = 6;
         data.SkillRanks["Spellcraft"] = 6;
         data.SkillRanks["Knowledge (Arcana)"] = 6;
+        data.SkillRanks["Knowledge (Dungeoneering)"] = 6;
+        data.SkillRanks["Decipher Script"] = 6;
         return data;
     }
 }

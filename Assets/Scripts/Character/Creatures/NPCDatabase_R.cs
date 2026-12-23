@@ -228,7 +228,7 @@ public static partial class NPCDatabase
                     BonusDamageSource = DamageBonusSource.StrengthHalf, Range = 1, IsPrimary = false
                 }
             },
-            CreatureTags = new List<string> { "Outsider", "Native", "Shapechanger", "Darkvision60", "MM35" },
+            CreatureTags = new List<string> { "Outsider", "Native", "Darkvision60", "MM35" },
             Feats = new List<string> { "Alertness", "Combat Casting", "Dodge" },
             SpecialAbilities = new List<string>
             {

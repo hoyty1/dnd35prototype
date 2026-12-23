@@ -886,21 +886,21 @@ public static class AttackLegalityTests
 
     private static void TestManeuverReachTripWeaponAndChosenHand()
     {
-        var a = Create("AL_HalberdA", new Vector2Int(5, 5), CharacterTeam.Player);
-        var far = Create("AL_HalberdFar", new Vector2Int(7, 5), CharacterTeam.Enemy);
-        var near = Create("AL_HalberdNear", new Vector2Int(6, 5), CharacterTeam.Enemy);
+        var a = Create("AL_GuisarmeA", new Vector2Int(5, 5), CharacterTeam.Player);
+        var far = Create("AL_GuisarmeFar", new Vector2Int(7, 5), CharacterTeam.Enemy);
+        var near = Create("AL_GuisarmeNear", new Vector2Int(6, 5), CharacterTeam.Enemy);
 #pragma warning disable CS0618 // string item ids
-        ItemData halberd = ItemDatabase.CloneItem(ItemIDs.HALBERD);
+        ItemData guisarme = ItemDatabase.CloneItem(ItemIDs.GUISARME);
         ItemData longspear = ItemDatabase.CloneItem(ItemIDs.LONGSPEAR);
         ItemData longsword = ItemDatabase.CloneItem(ItemIDs.LONGSWORD);
-        bool flags = halberd.CanMakeTripAttacks && ItemDatabase.CloneItem(ItemIDs.WHIP).CanMakeTripAttacks
+        bool flags = guisarme.CanMakeTripAttacks && ItemDatabase.CloneItem(ItemIDs.HALBERD).CanMakeTripAttacks && ItemDatabase.CloneItem(ItemIDs.WHIP).CanMakeTripAttacks
                      && ItemDatabase.CloneItem(ItemIDs.SICKLE).CanMakeTripAttacks && !longspear.CanMakeTripAttacks && !longsword.CanMakeTripAttacks;
 #pragma warning restore CS0618
         Assert(flags, "The PHB trip weapons carry the trip-weapon flag through CloneItem; a longspear and a longsword do not (PHB p.115-122)");
 
-        Equip(a, halberd);
+        Equip(a, guisarme);
         Assert(Can(a, far, SpecialAttackType.Trip) && Can(a, near, SpecialAttackType.Trip),
-            "A halberd trips at its 10-ft reach (a trip weapon), and an adjacent foe by the unarmed trip (PHB p.119, p.158; CMB-104)");
+            "A guisarme trips at its 10-ft reach (a trip weapon), and an adjacent foe by the unarmed trip (PHB p.118, p.158; CMB-104)");
         Assert(!Can(a, far, SpecialAttackType.Grapple), "A trip weapon's reach does not help a grapple");
 
         // Disarm and sunder test the hand chosen: the weapon used, or natural reach for an unarmed attempt.

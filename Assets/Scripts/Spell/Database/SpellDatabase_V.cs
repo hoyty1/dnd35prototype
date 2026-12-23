@@ -64,11 +64,11 @@ public static partial class SpellDatabase
                 {
                     SpellId = SpellNames.VENTRILOQUISM,
                     Name = "Ventriloquism",
-                    Description = "Throws voice for 1 min/level. Will disbelief. PHB p.298",
+                    Description = "Throws voice for 1 min/level (dismissible). Will disbelief. PHB p.298",
                     SpellLevel = 1, School = "Illusion",
                     ClassList = new[] { "Wizard" },
                     TargetType = SpellTargetType.Self,
-                    RangeSquares = 5,
+                    RangeCategory = SpellRangeCategory.Close, // PHB p.298
                     EffectType = SpellEffectType.Buff,
                     AllowsSavingThrow = true,
                     SavingThrowType = "Will",
@@ -76,6 +76,7 @@ public static partial class SpellDatabase
                     DurationType = DurationType.Minutes,
                     DurationValue = 1,
                     DurationScalesWithLevel = true, // PHB p.298: 1 min./level
+                    IsDismissible = true, // PHB p.298
                     ActionType = SpellActionType.Standard,
                     ProvokesAoO = true,
                     IsPlaceholder = true,
@@ -98,9 +99,15 @@ public static partial class SpellDatabase
                     DurationValue = 1,
                     DurationScalesWithLevel = false, // PHB p.298: 1 minute
                     BuffType = "temp_hp",
+                    AllowsSavingThrow = true,
+                    SavingThrowType = "Fortitude", // negates (harmless), PHB p.298
+                    SpellResistanceApplies = true, // PHB p.298
                     ActionType = SpellActionType.Standard,
                     ProvokesAoO = true
                 });
+
+        // Ventriloquism: Bard 1 (PHB p.298)
+        RegisterClassSpellAlias("ventriloquism_brd", SpellNames.VENTRILOQUISM, "Bard", 1);
 
     }
 }

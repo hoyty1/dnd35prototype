@@ -236,6 +236,8 @@ public static class CraftableItemRegistry
 
     // ============================== ARMS & ARMOR ENHANCEMENTS ==============================
 
+    // A plain enhancement bonus needs a caster level of three times the bonus and no spell (DMG p.285-286); only special
+    // abilities have prerequisite spells.
     private static void RegisterArmsAndArmorEnhancements()
     {
         int count = 0;
@@ -257,9 +259,6 @@ public static class CraftableItemRegistry
                 EnhancementTier = bonus,
                 IsWeaponEnhancement = true
             };
-            // +1 requires magic weapon; higher tiers handled by the system
-            if (bonus >= 1)
-                def.RequiredSpellIds.Add("magic_weapon_greater");
 
             Register(def);
             count++;
@@ -282,8 +281,6 @@ public static class CraftableItemRegistry
                 EnhancementTier = bonus,
                 IsWeaponEnhancement = false
             };
-            if (bonus >= 1)
-                def.RequiredSpellIds.Add("magic_vestment");
 
             Register(def);
             count++;
@@ -306,8 +303,6 @@ public static class CraftableItemRegistry
                 EnhancementTier = bonus,
                 IsWeaponEnhancement = false
             };
-            if (bonus >= 1)
-                def.RequiredSpellIds.Add("magic_vestment");
 
             Register(def);
             count++;

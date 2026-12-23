@@ -111,7 +111,9 @@ public static class AlterSelfRulesTests
         Assert(trog.Count == 2 && trog.Exists(a => a.Name == "Claw" && a.Count == 2) && trog.Exists(a => a.Name == "Bite" && !a.IsPrimary),
             "A troglodyte's natural weapons: two claws and a secondary bite");
         Assert(AlterSelfRules.NaturalWeaponsOf(NPCDatabase.Get("gnoll")).Count == 0,
-            "A gnoll has none: its battleaxe stand-in is a manufactured weapon, not a natural one");
+            "A gnoll has none: it fights with a battleaxe (MM p.130)");
+        Assert(!AlterSelfRules.IsNaturalWeapon(new NaturalAttackDefinition { Name = "Battleaxe", DamageDice = 8, DamageCount = 1, PhysicalDamageTypes = DamageBypassTag.Slashing }),
+            "A manufactured weapon's stand-in is no natural weapon");
         Assert(!AlterSelfRules.IsNaturalWeapon(new NaturalAttackDefinition { Name = "Unarmed Strike", DamageDice = 3 }),
             "An unarmed strike is no natural weapon");
 

@@ -316,7 +316,8 @@ public class SpellData
     }
 
     /// <summary>
-    /// A touch spell that touches several targets (Chill Touch, one touch per caster level, PHB p.209). PHB p.176: such a
+    /// A touch spell that touches several targets (Chill Touch, one touch per caster level, PHB p.209; Hide from Undead, one
+    /// creature per caster level, PHB p.241; Protection from Spells, one per 4 levels, PHB p.266). PHB p.176: such a
     /// spell's charge cannot be held; every target must be touched in the round the casting is finished
     /// (<see cref="CanHoldCharge"/>; batch 11 step 27).
     /// </summary>
@@ -381,7 +382,8 @@ public class SpellData
     public bool DamageResolvedByHandler;
     /// <summary>
     /// True when the spell's ApplySpellBuff branch does all of its healing (Heal: 10 points per level, PHB p.239;
-    /// Resurrection), so the generic healing branch of SpellCaster.Cast heals nothing (SPL-037).
+    /// Resurrection), or when the spell restores no hit points (Restoration, Remove Disease, Remove Paralysis, Make Whole),
+    /// so the generic healing branch of SpellCaster.Cast heals nothing (SPL-037).
     /// </summary>
     public bool HealingResolvedByHandler;
     public string DamageType;           // "fire", "cold", "acid", "force", "negative", "positive"
@@ -525,7 +527,7 @@ public class SpellData
     /// </summary>
     public bool FocusOrDivineFocus = false;
     // ========== SPECIAL ==========
-    /// <summary>Number of missiles for Magic Missile (1 at CL1, +1 per 2 CL above 1).</summary>
+    /// <summary>Above 0 for a missile spell (Magic Missile). Not the number a cast fires: that is SpellCaster.MissileCountFor (1 at CL 1, +1 per 2 CL above 1st, at most 5).</summary>
     public int MissileCount;
 
     // ========== PLACEHOLDER & BUFF DETAIL ==========
@@ -761,7 +763,7 @@ public class SpellData
         if (EffectType == SpellEffectType.Damage)
         {
             if (AutoHit && MissileCount > 0)
-                effectStr = $"{MissileCount}×(1d{DamageDice}+{BonusDamage}) {DamageType}";
+                effectStr = $"1d{DamageDice}+{BonusDamage} {DamageType} per missile (1, +1 per 2 levels above 1st, max 5)";
             else
                 effectStr = $"{SpellDiceRules.Describe(this)} {DamageType}";
         }
@@ -824,7 +826,8 @@ public enum SpellDescriptor
     Death       = 1 << 15,
     Force       = 1 << 16,
     LanguageDependent = 1 << 17, // [Language-Dependent] (PHB p.174): countersong works against it (PHB p.29)
-    Air         = 1 << 18,   // [Air] (PHB p.172): Gust of Wind (SPL-252); no rule reads it yet
+    Air         = 1 << 18,   // [Air] (PHB p.172): Gust of Wind (SPL-252), Whispering Wind, Wind Wall; no rule reads it yet
+    Water       = 1 << 19,   // [Water] (PHB p.174): Create Water; no rule reads it yet
 }
 
 /// <summary>Who or what the spell targets.</summary>

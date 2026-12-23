@@ -2078,34 +2078,81 @@ public class CharacterCreationUI : MonoBehaviour
         _createButton.onClick.AddListener(OnCreateCharacter);
     }
 
+    /// <summary>
+    /// The class's starting kit on a scratch inventory (no owner, so no stat changes), for the review text; null for an
+    /// unknown class.
+    /// </summary>
+    private static Inventory BuildClassKit(string className)
+    {
+        ItemDatabase.Init();
+        ClassRegistry.Init();
+        ICharacterClass classDef = ClassRegistry.GetClass(className);
+        if (classDef == null)
+            return null;
+
+        var scratch = new GameObject("ReviewKit");
+        try
+        {
+            var inv = scratch.AddComponent<InventoryComponent>();
+            inv.Init(null);
+            classDef.SetupStartingEquipment(inv);
+            return inv.CharacterInventory;
+        }
+        finally
+        {
+            Destroy(scratch);
+        }
+    }
+
+    /// <summary>The unequipped items of a kit as "Torch x3, Sling", in pack order.</summary>
+    private static string DescribePack(Inventory kit)
+    {
+        var order = new List<string>();
+        var counts = new Dictionary<string, int>();
+        if (kit?.GeneralSlots != null)
+        {
+            foreach (ItemData item in kit.GeneralSlots)
+            {
+                if (item == null) continue;
+                if (!counts.ContainsKey(item.Name))
+                {
+                    order.Add(item.Name);
+                    counts[item.Name] = 0;
+                }
+                counts[item.Name]++;
+            }
+        }
+        var parts = new List<string>();
+        foreach (string name in order)
+            parts.Add(counts[name] > 1 ? $"{name} x{counts[name]}" : name);
+        return string.Join(", ", parts);
+    }
+
     private void RefreshReview()
     {
         var data = CreatedCharacters[CurrentCharacterIndex];
         data.ComputeFinalStats();
 
-        // Compute AC and attack based on class equipment
-        int armorBonus = 0, shieldBonus = 0, weaponDie = 8;
-        string weaponName = "", armorName = "";
-        if (data.ClassName == "Fighter")
-        {
-            armorBonus = 4; shieldBonus = 2; weaponDie = 8;
-            armorName = "Scale Mail"; weaponName = "Longsword (1d8)";
-        }
-        else
-        {
-            armorBonus = 2; shieldBonus = 0; weaponDie = 6;
-            armorName = "Leather Armor"; weaponName = "Rapier (1d6)";
-        }
+        // AC and gear come from the class's own starting kit (the one GameManager.SetupStartingEquipment gives)
+        Inventory kit = BuildClassKit(data.ClassName);
+        ItemData kitArmor = kit?.ArmorRobeSlot;
+        ItemData kitShield = kit?.LeftHandSlot != null && kit.LeftHandSlot.IsShield ? kit.LeftHandSlot : null;
+        ItemData kitWeapon = kit?.RightHandSlot;
+        int armorBonus = kitArmor != null ? kitArmor.ArmorBonus : 0;
+        int shieldBonus = kitShield != null ? kitShield.ShieldBonus : 0;
 
         int dexMod = CharacterStats.GetModifier(data.FinalDEX);
         int strMod = CharacterStats.GetModifier(data.FinalSTR);
         int sizeMod = data.Race != null ? data.Race.SizeACAndAttackModifier : 0;
 
         // Max Dex for armor
-        int maxDex = data.ClassName == "Fighter" ? 3 : 6; // Scale mail = 3, Leather = 6
-        int effectiveDex = dexMod > maxDex ? maxDex : dexMod;
+        int maxDex = kitArmor != null ? kitArmor.EffectiveMaxDexBonus : -1; // -1 = no limit
+        int effectiveDex = maxDex >= 0 && dexMod > maxDex ? maxDex : dexMod;
 
-        int ac = 10 + effectiveDex + armorBonus + shieldBonus + sizeMod;
+        // An unarmored monk adds its Wisdom bonus (PHB p.40)
+        int wisACBonus = data.ClassName == "Monk" && kitArmor == null ? Mathf.Max(0, CharacterStats.GetModifier(data.FinalWIS)) : 0;
+
+        int ac = 10 + effectiveDex + armorBonus + shieldBonus + sizeMod + wisACBonus;
         int attackBonus = data.BAB + strMod + sizeMod;
 
         string sizeStr = data.Race != null && data.Race.SizeACAndAttackModifier != 0 ?
@@ -2176,17 +2223,18 @@ public class CharacterCreationUI : MonoBehaviour
 
         review += "--- Combat Stats ---\n";
         review += $"HP: {data.HP}   (Hit Die: d{data.HitDie} + CON mod per level)\n";
-        review += $"AC: {ac}   (10 + {effectiveDex} DEX + {armorBonus} armor + {shieldBonus} shield{(sizeMod != 0 ? $" + {sizeMod} size" : "")})\n";
+        review += $"AC: {ac}   (10 + {effectiveDex} DEX + {armorBonus} armor + {shieldBonus} shield{(wisACBonus > 0 ? $" + {wisACBonus} WIS" : "")}{(sizeMod != 0 ? $" + {sizeMod} size" : "")})\n";
         review += $"Attack: {CharacterStats.FormatMod(attackBonus)}   (BAB {CharacterStats.FormatMod(data.BAB)} + {CharacterStats.FormatMod(strMod)} STR{(sizeMod != 0 ? $" + {sizeMod} size" : "")})\n";
         review += $"Speed: {(data.Race != null ? data.Race.BaseSpeedFeet : 30)} ft ({data.BaseSpeed} squares)\n\n";
 
         review += "--- Equipment ---\n";
-        review += $"Armor: {armorName}\n";
-        if (data.ClassName == "Fighter") review += "Shield: Heavy Wooden Shield\n";
-        review += $"Weapon: {weaponName}\n";
-        review += "Shortbow + 20 arrows\n";
-        if (data.ClassName == "Rogue") review += "Thieves' tools\n";
-        review += "Backpack, bedroll, waterskin, rations\n";
+        review += $"Armor: {(kitArmor != null ? kitArmor.Name : "None")}\n";
+        if (kitShield != null) review += $"Shield: {kitShield.Name}\n";
+        review += kitWeapon != null
+            ? $"Weapon: {kitWeapon.Name} ({kitWeapon.DamageCount}d{kitWeapon.DamageDice})\n"
+            : "Weapon: None\n";
+        string packText = DescribePack(kit);
+        if (packText.Length > 0) review += $"Pack: {packText}\n";
 
         // Show allocated skills
         if (data.SkillRanks != null && data.SkillRanks.Count > 0)

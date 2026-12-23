@@ -759,15 +759,15 @@ public static class NPCTemplateSystemTests
 
     private static void TestExpectedWealthByLevel()
     {
-        // DMG Table 5-1: Level 1 = 900 gp, Level 5 = 9,000 gp, Level 10 = 49,000 gp
-        Assert(EquipmentAssigner.GetExpectedWealthByLevel(1) == 900,
-            "Level 1 wealth = 900 gp", $"got={EquipmentAssigner.GetExpectedWealthByLevel(1)}");
-        Assert(EquipmentAssigner.GetExpectedWealthByLevel(5) == 9000,
-            "Level 5 wealth = 9,000 gp", $"got={EquipmentAssigner.GetExpectedWealthByLevel(5)}");
-        Assert(EquipmentAssigner.GetExpectedWealthByLevel(10) == 49000,
-            "Level 10 wealth = 49,000 gp", $"got={EquipmentAssigner.GetExpectedWealthByLevel(10)}");
-        Assert(EquipmentAssigner.GetExpectedWealthByLevel(20) == 760000,
-            "Level 20 wealth = 760,000 gp", $"got={EquipmentAssigner.GetExpectedWealthByLevel(20)}");
+        // DMG Table 4-23, NPC gear value by level (p.127); Table 5-1 is the player characters' wealth.
+        int[] gearValue =
+        {
+            900, 2000, 2500, 3300, 4300, 5600, 7200, 9400, 12000, 16000,
+            21000, 27000, 35000, 45000, 59000, 77000, 100000, 130000, 170000, 220000
+        };
+        for (int level = 1; level <= gearValue.Length; level++)
+            Assert(EquipmentAssigner.GetExpectedWealthByLevel(level) == gearValue[level - 1],
+                $"Level {level} NPC gear = {gearValue[level - 1]} gp (DMG p.127)", $"got={EquipmentAssigner.GetExpectedWealthByLevel(level)}");
     }
 
     private static void TestMagicItemCount()

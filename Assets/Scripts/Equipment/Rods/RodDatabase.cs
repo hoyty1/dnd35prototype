@@ -177,7 +177,7 @@ public static class RodDatabase
             rod.RodAnimateUsesToday = 0;
             rod.RodPrayerUsesToday = 0;
             rod.RodGreaterDispelUsesToday = 0;
-            rod.RodSplendorFeastUsesToday = 0;
+            rod.RodSplendorGarbUsesToday = 0;
         }
     }
 
@@ -193,7 +193,6 @@ public static class RodDatabase
             if (rod == null || !rod.IsRod) continue;
 
             rod.RodSplendorTentUsesThisWeek = 0;
-            rod.RodSplendorClothesThisWeek = 0;
             rod.RodDemiplaneUsesThisWeek = 0;
         }
     }

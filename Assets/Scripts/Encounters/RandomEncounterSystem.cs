@@ -346,11 +346,7 @@ public class RandomEncounterSystem
 
         foreach (NPCDefinition def in NPCDatabase.AllNPCs)
         {
-            if (def == null || string.IsNullOrWhiteSpace(def.Id))
-                continue;
-            if (!ChallengeRatingUtils.TryParse(def.ChallengeRating, out float cr))
-                continue;
-            if (IsSummonedDefinition(def))
+            if (!IsPickable(def, out float cr))
                 continue;
             if (!string.IsNullOrEmpty(creatureType) && !MatchesTypeFilter(def, creatureType))
                 continue;
@@ -361,6 +357,51 @@ public class RandomEncounterSystem
         }
 
         return list;
+    }
+
+    /// <summary>Whether the generator may pick this creature at all, before the request's filters.</summary>
+    private static bool IsPickable(NPCDefinition def, out float cr)
+    {
+        cr = 0f;
+        return def != null
+               && !string.IsNullOrWhiteSpace(def.Id)
+               && ChallengeRatingUtils.TryParse(def.ChallengeRating, out cr)
+               && !IsSummonedDefinition(def);
+    }
+
+    /// <summary>
+    /// The creature types (MM p.4-5) that at least one creature the generator may pick has, in alphabetical order: the
+    /// choices of the generator's Creature Type filter, so that none of them is empty.
+    /// </summary>
+    public static List<string> GetSelectableCreatureTypes()
+    {
+        NPCDatabase.Init();
+
+        HashSet<CreatureTypeId> present = new HashSet<CreatureTypeId>();
+        foreach (NPCDefinition def in NPCDatabase.AllNPCs)
+        {
+            if (IsPickable(def, out _) && CreatureTypeProgressionDatabase.TryParseCreatureType(def.CreatureType, out CreatureTypeId type))
+                present.Add(type);
+        }
+
+        List<string> labels = new List<string>();
+        foreach (CreatureTypeId type in Enum.GetValues(typeof(CreatureTypeId)))
+        {
+            if (present.Contains(type))
+                labels.Add(GetCreatureTypeLabel(type));
+        }
+
+        return labels;
+    }
+
+    private static string GetCreatureTypeLabel(CreatureTypeId type)
+    {
+        switch (type)
+        {
+            case CreatureTypeId.MagicalBeast: return "Magical Beast";
+            case CreatureTypeId.MonstrousHumanoid: return "Monstrous Humanoid";
+            default: return type.ToString();
+        }
     }
 
     private static bool IsSummonedDefinition(NPCDefinition def)
@@ -387,28 +428,15 @@ public class RandomEncounterSystem
         return id.IndexOf("summon", StringComparison.OrdinalIgnoreCase) >= 0;
     }
 
+    /// <summary>Exact match on the creature type: "Humanoid" does not take monstrous humanoids, a type of their own (MM p.4-5).</summary>
     private static bool MatchesTypeFilter(NPCDefinition def, string filter)
     {
         if (def == null || string.IsNullOrWhiteSpace(filter))
             return true;
 
-        if (!string.IsNullOrWhiteSpace(def.CreatureType)
-            && def.CreatureType.IndexOf(filter, StringComparison.OrdinalIgnoreCase) >= 0)
-            return true;
-
-        if (def.CreatureTags != null)
-        {
-            for (int i = 0; i < def.CreatureTags.Count; i++)
-            {
-                string tag = def.CreatureTags[i];
-                if (!string.IsNullOrWhiteSpace(tag)
-                    && tag.IndexOf(filter, StringComparison.OrdinalIgnoreCase) >= 0)
-                    return true;
-            }
-        }
-
-        return !string.IsNullOrWhiteSpace(def.Name)
-               && def.Name.IndexOf(filter, StringComparison.OrdinalIgnoreCase) >= 0;
+        return CreatureTypeProgressionDatabase.TryParseCreatureType(filter, out CreatureTypeId wanted)
+               && CreatureTypeProgressionDatabase.TryParseCreatureType(def.CreatureType, out CreatureTypeId type)
+               && type == wanted;
     }
 
     private static bool MatchesEnvironmentFilter(NPCDefinition def, string filter)

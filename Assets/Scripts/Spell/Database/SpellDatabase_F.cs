@@ -71,20 +71,23 @@ public static partial class SpellDatabase
                 {
                     SpellId = SpellNames.FEATHER_FALL,
                     Name = "Feather Fall",
-                    Description = "Objects or creatures fall slowly (60 ft/round). Immediate action. PHB p.229",
+                    Description = "Objects or creatures fall slowly (60 ft/round) until landing or 1 round/level. Free action. PHB p.229",
                     SpellLevel = 1, School = "Transmutation",
                     ClassList = new[] { "Wizard" },
                     TargetType = SpellTargetType.SingleAlly,
-                    RangeSquares = 5,
+                    RangeCategory = SpellRangeCategory.Close, // PHB p.229
                     EffectType = SpellEffectType.Buff,
                     BuffDurationRounds = 1,
                     DurationType = DurationType.Rounds,
                     DurationValue = 1,
                     DurationScalesWithLevel = true, // PHB p.229: until landing or 1 round/level
-                    ActionType = SpellActionType.Free, // Immediate action
+                    AllowsSavingThrow = true,
+                    SavingThrowType = "Will", // negates (harmless), PHB p.229
+                    SpellResistanceApplies = true, // PHB p.229
+                    ActionType = SpellActionType.Free, // PHB p.229: 1 free action
                     ProvokesAoO = false,
                     IsPlaceholder = true,
-                    PlaceholderReason = "[PLACEHOLDER - Falling mechanics not implemented]"
+                    PlaceholderReason = "[PLACEHOLDER - Casting as a creature falls not implemented]"
                 });
 
         Register(new SpellData
@@ -554,6 +557,9 @@ public static partial class SpellDatabase
                     DurationType = DurationType.Minutes,
                     DurationValue = 10, // 10 min/level
                     DurationScalesWithLevel = true, // per level (SPL-002: the flag was missing)
+                    AllowsSavingThrow = true,
+                    SavingThrowType = "Will", // negates (harmless), PHB p.233
+                    SpellResistanceApplies = true, // PHB p.233
                     ActionType = SpellActionType.Standard,
                     ProvokesAoO = true
                 });
@@ -562,6 +568,9 @@ public static partial class SpellDatabase
 
         // Fear: Bard 3
         RegisterClassSpellAlias("fear_brd", SpellNames.FEAR, "Bard", 3);
+
+        // Feather Fall: Bard 1 (PHB p.229)
+        RegisterClassSpellAlias("feather_fall_brd", SpellNames.FEATHER_FALL, "Bard", 1);
 
         // Flaming Sphere: Druid 2
         RegisterClassSpellAlias("flaming_sphere_drd", SpellNames.FLAMING_SPHERE, "Druid", 2);

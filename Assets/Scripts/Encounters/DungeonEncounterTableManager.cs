@@ -816,7 +816,7 @@ public static class DungeonEncounterTableManager
         _creatureNameMap["large monstrous spiders"] = "monstrous_spider_small";       // no large variant
 
         // Compound/template creature names
-        _creatureNameMap["human warrior skeletons"] = "skeleton_warrior";
+        _creatureNameMap["human warrior skeletons"] = "skeleton_human_warrior";
         _creatureNameMap["troglodyte zombies"] = "zombie_shambler";   // closest zombie variant
         _creatureNameMap["hellcat"] = "hellcat";                      // direct ID match
     }

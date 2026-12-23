@@ -38,24 +38,21 @@ public class PaladinClass : ICharacterClass
     };
 
     // Starting Equipment Defaults
-    public int DefaultArmorBonus => 5; // Chainmail
-    public int DefaultShieldBonus => 2; // Heavy steel shield
+    public int DefaultArmorBonus => 4; // Scale mail
+    public int DefaultShieldBonus => 2; // Heavy wooden shield
     public int DefaultDamageDice => 8; // Longsword
 
+    // The human paladin package's armor, weapons and arrows (PHB p.45-46); the game has no pack gear yet.
     public void SetupStartingEquipment(InventoryComponent inv)
     {
         ItemDatabase.Init();
-        inv.CharacterInventory.DirectEquip(ItemDatabase.CloneItem(ItemIDs.CHAINMAIL), EquipSlot.Armor);
+        inv.CharacterInventory.DirectEquip(ItemDatabase.CloneItem(ItemIDs.SCALE_MAIL), EquipSlot.Armor);
         inv.CharacterInventory.DirectEquip(ItemDatabase.CloneItem(ItemIDs.LONGSWORD), EquipSlot.RightHand);
-        inv.CharacterInventory.DirectEquip(ItemDatabase.CloneItem(ItemIDs.SHIELD_HEAVY_STEEL), EquipSlot.LeftHand);
+        inv.CharacterInventory.DirectEquip(ItemDatabase.CloneItem(ItemIDs.SHIELD_HEAVY_WOODEN), EquipSlot.LeftHand);
 
-        inv.CharacterInventory.AddItem(ItemDatabase.CloneItem(ItemIDs.DAGGER));
         inv.CharacterInventory.AddItem(ItemDatabase.CloneItem(ItemIDs.SHORTBOW));
         inv.CharacterInventory.AddItem(ItemDatabase.CloneItem(ItemIDs.AMMO_ARROW));
-        inv.CharacterInventory.AddItem(ItemDatabase.CloneItem(ItemIDs.POTION_HEALING));
-        inv.CharacterInventory.AddItem(ItemDatabase.CloneItem(ItemIDs.POTION_HEALING));
-        inv.CharacterInventory.AddItem(ItemDatabase.CloneItem(ItemIDs.POTION_SHIELD_OF_FAITH));
-        Debug.Log("[Paladin] Equipment: Chainmail, Heavy Steel Shield, Longsword, Dagger, Shortbow");
+        Debug.Log("[Paladin] Equipment: Scale Mail, Heavy Wooden Shield, Longsword, Shortbow, Arrows (20)");
     }
 
     // Spellcasting — partial divine caster starting at level 4
@@ -96,13 +93,15 @@ public class PaladinClass : ICharacterClass
             ClassName = "Paladin",
             STR = 16, DEX = 10, CON = 14,
             INT = 10, WIS = 12, CHA = 14,
-            SelectedFeats = new List<string> { "Power Attack", "Cleave" },
+            SelectedFeats = new List<string> { "Power Attack", "Cleave", "Improved Initiative" },
             SelectedSpellIds = new List<string>(), // No spells at level 3
             ChosenAlignment = Alignment.LawfulGood
         };
         data.ComputeFinalStats();
+        // 18 skill points at Int 10, human: (2 x 4 + 4) + 3 + 3 (PHB p.13, p.44)
         data.SkillRanks["Diplomacy"] = 6;
-        data.SkillRanks["Knowledge (Religion)"] = 4;
+        data.SkillRanks["Knowledge (Religion)"] = 6;
+        data.SkillRanks["Sense Motive"] = 6;
         return data;
     }
 

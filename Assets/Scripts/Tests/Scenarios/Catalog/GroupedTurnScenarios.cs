@@ -35,7 +35,7 @@ namespace Tests.Scenarios
     /// </summary>
     public static class GroupedTurnScenarios
     {
-        private const string Venom = "medium_spider_poison"; // MM p.289: Medium monstrous spider, injury, Fort DC 12, 1d3 Str / 1d3 Str
+        private const string Venom = "medium_spider_poison"; // MM p.288: Medium monstrous spider, injury, Fort DC 12, 1d4 Str / 1d4 Str
         private const string VenomName = "Medium Spider Venom";
         private const string Ingested = "arsenic"; // DMG p.296-297: an ingested poison (PoisonType.Ingested)
         private const string IngestedName = "Arsenic";

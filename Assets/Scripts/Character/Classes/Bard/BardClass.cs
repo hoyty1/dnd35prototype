@@ -61,23 +61,26 @@ public class BardClass : ICharacterClass
     };
 
     // Starting Equipment Defaults — light armor proficiency
-    public int DefaultArmorBonus => 2; // Leather armor
+    public int DefaultArmorBonus => 3; // Studded leather armor
     public int DefaultShieldBonus => 0; // Bards typically don't use shields (arcane spell failure)
-    public int DefaultDamageDice => 6; // Rapier
+    public int DefaultDamageDice => 8; // Longsword
 
+    // The gnome bard package's armor, weapons, bolts and torches (PHB p.30).
     public void SetupStartingEquipment(InventoryComponent inv)
     {
         ItemDatabase.Init();
-        inv.CharacterInventory.DirectEquip(ItemDatabase.CloneItem(ItemIDs.LEATHER_ARMOR), EquipSlot.Armor);
-        inv.CharacterInventory.DirectEquip(ItemDatabase.CloneItem(ItemIDs.RAPIER), EquipSlot.RightHand);
+        inv.CharacterInventory.DirectEquip(ItemDatabase.CloneItem(ItemIDs.STUDDED_LEATHER), EquipSlot.Armor);
+        inv.CharacterInventory.DirectEquip(ItemDatabase.CloneItem(ItemIDs.LONGSWORD), EquipSlot.RightHand);
 
-        inv.CharacterInventory.AddItem(ItemDatabase.CloneItem(ItemIDs.SHORTBOW));
-        inv.CharacterInventory.AddItem(ItemDatabase.CloneItem(ItemIDs.AMMO_ARROW));
-        inv.CharacterInventory.AddItem(ItemDatabase.CloneItem(ItemIDs.DAGGER));
-        inv.CharacterInventory.AddItem(ItemDatabase.CloneItem(ItemIDs.POTION_HEALING));
-        inv.CharacterInventory.AddItem(ItemDatabase.CloneItem(ItemIDs.POTION_HEALING));
+        inv.CharacterInventory.AddItem(ItemDatabase.CloneItem(ItemIDs.CROSSBOW_LIGHT));
+        ItemData bolts = ItemDatabase.CloneItem(ItemIDs.AMMO_BOLT);
+        bolts.Quantity = 10; // the package's case holds 10 (PHB p.30)
+        inv.CharacterInventory.AddItem(bolts);
+        inv.CharacterInventory.AddItem(ItemDatabase.CloneItem(ItemIDs.TORCH));
+        inv.CharacterInventory.AddItem(ItemDatabase.CloneItem(ItemIDs.TORCH));
+        inv.CharacterInventory.AddItem(ItemDatabase.CloneItem(ItemIDs.TORCH));
         inv.CharacterInventory.AddItem(ItemDatabase.CloneItem(ItemIDs.COMPONENT_SPELL_POUCH));
-        Debug.Log("[Bard] Equipment: Leather Armor, Rapier, Shortbow, Dagger, Spell Component Pouch");
+        Debug.Log("[Bard] Equipment: Studded Leather, Longsword, Light Crossbow, Bolts (10), 3x Torch, Spell Component Pouch");
     }
 
     // Spellcasting — spontaneous arcane caster (CHA-based, max 6th-level)
@@ -117,7 +120,7 @@ public class BardClass : ICharacterClass
             ClassName = "Bard",
             STR = 10, DEX = 14, CON = 12,
             INT = 13, WIS = 10, CHA = 16, // CHA primary for casting + music DCs
-            SelectedFeats = new List<string> { "Dodge" },
+            SelectedFeats = new List<string> { "Dodge", "Improved Initiative" },
             SelectedSpellIds = new List<string>(),
             ChosenAlignment = Alignment.ChaoticGood
         };
@@ -149,7 +152,7 @@ public class BardClass : ICharacterClass
         data.SkillRanks["Hide"] = 4;
         data.SkillRanks["Move Silently"] = 4;
         data.SkillRanks["Tumble"] = 4;
-        data.SkillRanks["Knowledge (Arcana)"] = 2;
+        data.SkillRanks["Knowledge (Arcana)"] = 6;
         data.SkillRanks["Knowledge (History)"] = 2;
         return data;
     }

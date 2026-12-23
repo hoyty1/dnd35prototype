@@ -801,9 +801,8 @@ public static class CastCoreStageOrderTests
     private static void TestRingAndFocusRules()
     {
         Assert(!GameManager.RingMeetsSingleCast(SpellDatabase.GetSpell(SpellNames.PRAYER))
-               && !GameManager.RingMeetsSingleCast(SpellDatabase.GetSpell(SpellNames.INVISIBILITY_PURGE))
-               && !GameManager.RingMeetsSingleCast(SpellDatabase.GetSpell(SpellNames.ZONE_OF_TRUTH)),
-            "Step 15: a Ring of Counterspells does not meet a burst or emanation centred on the caster (Prayer, Invisibility Purge, Zone of Truth)");
+               && !GameManager.RingMeetsSingleCast(SpellDatabase.GetSpell(SpellNames.INVISIBILITY_PURGE)),
+            "Step 15: a Ring of Counterspells does not meet a burst or emanation centred on the caster (Prayer, Invisibility Purge)");
         Assert(GameManager.RingMeetsSingleCast(SpellDatabase.GetSpell(SpellNames.MAGIC_MISSILE))
                && GameManager.RingMeetsSingleCast(SpellDatabase.GetSpell(SpellNames.SHOCKING_GRASP))
                && GameManager.RingMeetsSingleCast(SpellDatabase.GetSpell(SpellNames.SILENCE))

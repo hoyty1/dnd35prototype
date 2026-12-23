@@ -18,7 +18,8 @@ public enum MountType
     Griffon,
     Hippogriff,
     Pegasus,
-    Wyvern
+    Wyvern,
+    RidingDog
 }
 
 /// <summary>

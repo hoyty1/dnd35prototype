@@ -537,7 +537,7 @@ public class CreatureTrapSystem : MonoBehaviour
 
     /// <summary>
     /// Create a pre-built TrappedCreature representing an Efreeti.
-    /// DMG p.254: Efreeti has 10 HD, 65 HP, AC 18, etc.
+    /// MM p.115-116: 10 HD, 65 HP, AC 18, etc. It serves the bottle's opener for 10 minutes (DMG p.255).
     /// </summary>
     public static TrappedCreature CreateEfreetiData()
     {
@@ -554,22 +554,22 @@ public class CreatureTrapSystem : MonoBehaviour
             AttackBonus = 15,
             Strength = 23,
             Dexterity = 17,
-            Constitution = 16,
+            Constitution = 14,
             Intelligence = 12,
             Wisdom = 15,
             Charisma = 15,
-            FortitudeSave = 10,
+            FortitudeSave = 9,
             ReflexSave = 10,
             WillSave = 9,
             SpellResistance = 0,
             ChallengeRating = 8,
             Size = "Large",
-            ActiveEffects = new List<string> { "Plane Shift", "Scorching Ray 3/day", "Wall of Fire 1/day", "Grant Wishes" },
+            ActiveEffects = new List<string> { "Plane Shift", "Scorching Ray at will", "Wall of Fire 3/day", "Grant Wishes" },
             IsHostile = false,
             TimeTrapped = 0f,
             IsServingOwner = false,
-            ServiceDurationSeconds = 3600f,
-            ServiceTimeRemaining = 3600f,
+            ServiceDurationSeconds = 600f,
+            ServiceTimeRemaining = 600f,
         };
     }
 

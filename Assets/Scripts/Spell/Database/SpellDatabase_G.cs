@@ -226,6 +226,9 @@ public static partial class SpellDatabase
                     DurationValue = 1,
                     DurationScalesWithLevel = false, // PHB p.238: 1 minute or until discharged
                     BuffType = "competence",
+                    AllowsSavingThrow = true,
+                    SavingThrowType = "Will", // negates (harmless), PHB p.238
+                    SpellResistanceApplies = true, // PHB p.238
                     ActionType = SpellActionType.Standard,
                     ProvokesAoO = true
                 });
@@ -268,8 +271,9 @@ public static partial class SpellDatabase
                     RangeCategory = SpellRangeCategory.Touch,
                     IsTouch = true,
                     EffectType = SpellEffectType.Buff,
-                    AllowsSavingThrow = false,
-                    SpellResistanceApplies = false,
+                    AllowsSavingThrow = true,
+                    SavingThrowType = "Will", // negates (harmless), PHB p.245
+                    SpellResistanceApplies = true, // as Invisibility, PHB p.245
                     DurationType = DurationType.Rounds,
                     DurationValue = 1,
                     DurationScalesWithLevel = true,
@@ -281,6 +285,10 @@ public static partial class SpellDatabase
                 });
 
         RegisterClassSpellAlias("greater_invisibility_brd", SpellNames.GREATER_INVISIBILITY, "Bard", 4);
+
+        // Gentle Repose: Sorcerer/Wizard 3 (PHB p.235)
+        RegisterClassSpellAlias("gentle_repose_wiz", SpellNames.GENTLE_REPOSE, "Wizard", 3);
+        RegisterClassSpellAlias("gentle_repose_sor", SpellNames.GENTLE_REPOSE, "Sorcerer", 3);
 
         // Ghost Sound: Bard 0
         RegisterClassSpellAlias("ghost_sound_brd", SpellNames.GHOST_SOUND, "Bard", 0);

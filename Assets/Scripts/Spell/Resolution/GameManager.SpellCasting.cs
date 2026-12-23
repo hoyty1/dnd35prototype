@@ -197,11 +197,6 @@ public partial class GameManager
         if (!summonDef.CreatureTags.Contains("Summoned"))
             summonDef.CreatureTags.Add("Summoned");
 
-        if (isCelestial && !summonDef.CreatureTags.Contains("Good"))
-            summonDef.CreatureTags.Add("Good");
-        if (isFiendish && !summonDef.CreatureTags.Contains("Evil"))
-            summonDef.CreatureTags.Add("Evil");
-
         GameObject summonGO = new GameObject($"Summon_{option.NpcDefinitionId}_{UnityEngine.Random.Range(1000, 9999)}");
         if (summonGO.GetComponent<SpriteRenderer>() == null)
             summonGO.AddComponent<SpriteRenderer>();

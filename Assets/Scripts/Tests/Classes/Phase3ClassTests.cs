@@ -146,7 +146,7 @@ public static class Phase3ClassTests
         Assert(bc.GoodWill == true, "Bard good Will save");
         Assert(bc.SkillPointsPerLevel == 6, "Bard 6 skill points/level");
         Assert(bc.IsSpellcaster == true, "Bard is a spellcaster");
-        Assert(bc.DefaultDamageDice == 6, "Bard default damage d6 (rapier)");
+        Assert(bc.DefaultDamageDice == 8, "Bard default damage d8 (longsword, PHB p.30)");
     }
 
     private static void TestBardClassSkills()

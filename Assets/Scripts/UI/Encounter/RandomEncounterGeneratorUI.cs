@@ -377,17 +377,9 @@ public class RandomEncounterGeneratorUI : MonoBehaviour
             "Mountain"
         });
 
-        _creatureTypeSelector = CreateLabeledOptionSelector(_filtersContent.transform, "Creature Type", new List<string>
-        {
-            "Any",
-            "Humanoid",
-            "Undead",
-            "Beast",
-            "Monstrous Humanoid",
-            "Aberration",
-            "Outsider",
-            "Construct"
-        });
+        List<string> creatureTypes = new List<string> { "Any" };
+        creatureTypes.AddRange(RandomEncounterSystem.GetSelectableCreatureTypes());
+        _creatureTypeSelector = CreateLabeledOptionSelector(_filtersContent.transform, "Creature Type", creatureTypes);
 
         _minCreaturesInput = CreateLabeledInput(_filtersContent.transform, "Min Creatures", "e.g. 1");
         _maxCreaturesInput = CreateLabeledInput(_filtersContent.transform, "Max Creatures", "e.g. 6");

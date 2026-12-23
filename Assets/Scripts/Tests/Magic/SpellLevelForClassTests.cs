@@ -457,10 +457,20 @@ namespace Tests.Magic
 
         private static void TestQuickStartWizard()
         {
-            Debug.Log("--- Quick Start wizard: Blur in the spellbook, no Acid Fog (DMG p.125; PHB p.196, SPL-099) ---");
+            Debug.Log("--- Quick Start wizard: a wizard 3's spellbook, no spell above 2nd level (PHB p.57, p.196, SPL-099) ---");
             CharacterCreationData data = WizardClass.GetQuickStartCharacter();
-            Assert(data.SelectedSpellIds.Contains(SpellNames.BLUR) && !data.SelectedSpellIds.Contains(SpellNames.ACID_FOG),
-                "The Quick Start wizard's spellbook has Blur and no Acid Fog");
+            // 3 + Int 17's +3 at 1st level, then two a level: eight of 1st level and two of 2nd (PHB p.57).
+            int first = 0, second = 0, above = 0;
+            foreach (string id in data.SelectedSpellIds)
+            {
+                SpellData spell = Spell(id);
+                int level = spell != null ? spell.GetSpellLevelFor("Wizard") : 99;
+                if (level == 1) first++;
+                else if (level == 2) second++;
+                else if (level > 2) above++;
+            }
+            Assert(first == 8 && second == 2 && above == 0 && !data.SelectedSpellIds.Contains(SpellNames.ACID_FOG),
+                "The Quick Start wizard's spellbook holds eight 1st-level and two 2nd-level spells, and no Acid Fog", first + "/" + second + "/" + above);
             SpellData blur = Spell(SpellNames.BLUR);
             Assert(blur != null && blur.GetSpellLevelFor("Wizard") == 2, "Blur is Sor/Wiz 2 (PHB p.206)", Levels(blur, "Wizard"));
         }

@@ -908,7 +908,7 @@ public class CharacterSheetUI : MonoBehaviour
             bool hasCombatCasting = stats.HasFeat("Combat Casting");
             AddLine(content,
                 hasCombatCasting
-                    ? "  Combat Casting: active (+4 on concentration checks while casting in melee)"
+                    ? "  Combat Casting: active (+4 on Concentration checks to cast on the defensive or while grappling or pinned)"
                     : "  Combat Casting: not known",
                 10,
                 hasCombatCasting ? new Color(0.55f, 0.86f, 1f) : DimText,
@@ -1153,8 +1153,8 @@ public class CharacterSheetUI : MonoBehaviour
             bool hasCombatCastingFeat = stats.HasFeat("Combat Casting");
             int concentrationBonus = stats.GetSpellcastingConcentrationBonus(includeCombatCasting: true);
             string ccLine = hasCombatCastingFeat
-                ? $"Combat Casting: YES (+4) | Total concentration bonus while casting in melee: {FormatMod(concentrationBonus)}"
-                : $"Combat Casting: NO | Total concentration bonus while casting in melee: {FormatMod(concentrationBonus)}";
+                ? $"Combat Casting: YES (+4) | Total Concentration bonus to cast on the defensive or while grappling or pinned: {FormatMod(concentrationBonus)}"
+                : $"Combat Casting: NO | Total Concentration bonus to cast on the defensive or while grappling or pinned: {FormatMod(concentrationBonus)}";
             AddLine(content, ccLine, 10, hasCombatCastingFeat ? new Color(0.55f, 0.86f, 1f) : DimText, FontStyle.Normal, 13);
             AddSeparator(content);
         }
@@ -1220,6 +1220,7 @@ public class CharacterSheetUI : MonoBehaviour
                     case FeatType.Combat:     typeTag = "[Combat]"; typeColor = new Color(0.9f, 0.5f, 0.4f); break;
                     case FeatType.Metamagic:  typeTag = "[Metamagic]"; typeColor = new Color(0.5f, 0.6f, 1f); break;
                     case FeatType.ItemCreation: typeTag = "[Item Creation]"; typeColor = new Color(0.6f, 0.9f, 0.6f); break;
+                    case FeatType.Special:    typeTag = "[Special]"; typeColor = new Color(0.9f, 0.8f, 0.5f); break;
                 }
             }
 

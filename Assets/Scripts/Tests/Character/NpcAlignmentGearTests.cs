@@ -554,7 +554,7 @@ public static class NpcAlignmentGearTests
     {
         "drow: hand_crossbow in Ranged", "dwarf_warrior: dwarven_waraxe in MainHand", "dwarf_warrior: heavy_steel_shield in OffHand",
         "halfling_warrior: light_crossbow in Ranged", "hobgoblin: light_steel_shield in OffHand", "lizardfolk: heavy_wooden_shield in OffHand",
-        "svirfneblin: heavy_pick in MainHand", "svirfneblin: light_crossbow in Ranged",
+        "svirfneblin: light_crossbow in Ranged",
     };
 
     /// <summary>Every entry's listed gear names an item that exists and fits the slot it is listed under.</summary>

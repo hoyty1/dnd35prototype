@@ -52,6 +52,9 @@ public static partial class SpellDatabase
                     DurationType = DurationType.Hours,
                     DurationValue = 24,
                     DurationScalesWithLevel = false, // PHB p.226: 24 hours
+                    AllowsSavingThrow = true,
+                    SavingThrowType = "Will", // negates (harmless), PHB p.226
+                    SpellResistanceApplies = true, // PHB p.226
                     ActionType = SpellActionType.Standard,
                     ProvokesAoO = true,
                     IsPlaceholder = true,

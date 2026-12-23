@@ -49,20 +49,21 @@ public class RangerClass : ICharacterClass
     public int DefaultShieldBonus => 0; // Rangers typically don't use shields
     public int DefaultDamageDice => 8; // Longsword
 
+    // The elf ranger package's armor, weapons, arrows and torches (PHB p.48-49); the short sword is for the off hand.
+    // The game has no pack gear yet.
     public void SetupStartingEquipment(InventoryComponent inv)
     {
         ItemDatabase.Init();
         inv.CharacterInventory.DirectEquip(ItemDatabase.CloneItem(ItemIDs.STUDDED_LEATHER), EquipSlot.Armor);
         inv.CharacterInventory.DirectEquip(ItemDatabase.CloneItem(ItemIDs.LONGSWORD), EquipSlot.RightHand);
 
+        inv.CharacterInventory.AddItem(ItemDatabase.CloneItem(ItemIDs.SHORT_SWORD));
         inv.CharacterInventory.AddItem(ItemDatabase.CloneItem(ItemIDs.LONGBOW));
         inv.CharacterInventory.AddItem(ItemDatabase.CloneItem(ItemIDs.AMMO_ARROW));
-        inv.CharacterInventory.AddItem(ItemDatabase.CloneItem(ItemIDs.AMMO_ARROW));
-        inv.CharacterInventory.AddItem(ItemDatabase.CloneItem(ItemIDs.DAGGER));
-        inv.CharacterInventory.AddItem(ItemDatabase.CloneItem(ItemIDs.POTION_HEALING));
-        inv.CharacterInventory.AddItem(ItemDatabase.CloneItem(ItemIDs.POTION_HEALING));
         inv.CharacterInventory.AddItem(ItemDatabase.CloneItem(ItemIDs.TORCH));
-        Debug.Log("[Ranger] Equipment: Studded Leather, Longsword, Longbow, Arrows (x2), Dagger");
+        inv.CharacterInventory.AddItem(ItemDatabase.CloneItem(ItemIDs.TORCH));
+        inv.CharacterInventory.AddItem(ItemDatabase.CloneItem(ItemIDs.TORCH));
+        Debug.Log("[Ranger] Equipment: Studded Leather, Longsword, Short Sword, Longbow, Arrows (20), Torches (x3)");
     }
 
     // Spellcasting — partial divine caster starting at level 4
@@ -95,7 +96,7 @@ public class RangerClass : ICharacterClass
             ClassName = "Ranger",
             STR = 14, DEX = 16, CON = 12,
             INT = 10, WIS = 14, CHA = 10,
-            SelectedFeats = new List<string> { "Point Blank Shot", "Precise Shot" },
+            SelectedFeats = new List<string> { "Point Blank Shot", "Precise Shot", "Improved Initiative" },
             SelectedSpellIds = new List<string>(), // No spells at level 3
             ChosenAlignment = Alignment.NeutralGood,
             RangerCombatStyleChoice = RangerCombatStyle.Archery
@@ -109,6 +110,7 @@ public class RangerClass : ICharacterClass
         data.SkillRanks["Survival"] = 6;
         data.SkillRanks["Search"] = 3;
         data.SkillRanks["Climb"] = 3;
+        data.SkillRanks["Knowledge (Nature)"] = 6;
         return data;
     }
 

@@ -98,10 +98,10 @@ public class FighterClass : ICharacterClass
             ChosenAlignment = Alignment.LawfulGood
         };
         data.ComputeFinalStats();
+        // 12 skill points at Int 10: 2 x 4 + 2 + 2 (PHB p.38)
         data.SkillRanks["Climb"] = 4;
         data.SkillRanks["Intimidate"] = 4;
-        data.SkillRanks["Jump"] = 3;
-        data.SkillRanks["Swim"] = 3;
+        data.SkillRanks["Jump"] = 4;
         return data;
     }
 }

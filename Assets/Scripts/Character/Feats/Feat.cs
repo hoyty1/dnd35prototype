@@ -19,7 +19,8 @@ public enum FeatType
     MountedCombat,
     Unarmed,
     Metamagic,
-    ItemCreation  // D&D 3.5 Item Creation feats (Brew Potion, Craft Wand, etc.)
+    ItemCreation, // D&D 3.5 Item Creation feats (Brew Potion, Craft Wand, etc.)
+    Special       // Spell Mastery (PHB p.100)
 }
 
 /// <summary>

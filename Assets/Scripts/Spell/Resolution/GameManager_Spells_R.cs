@@ -329,7 +329,6 @@ public partial class GameManager
     //  Fascinates creatures within 20-ft radius (up to 24 HD total).
     //  Duration: Concentration + 1 round/level (D).
     //  Fascinated creatures stand still, -4 to reaction skill checks.
-    //  New Will save each round on creature's turn to break free.
     // ================================================================
 
     private static bool IsRainbowPatternSpell(SpellData spell)

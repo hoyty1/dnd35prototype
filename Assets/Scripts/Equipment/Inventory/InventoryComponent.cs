@@ -70,7 +70,7 @@ public class InventoryComponent : MonoBehaviour
         CharacterInventory.AddItem(ItemDatabase.CloneItem(ItemIDs.POTION_HEALING));
         CharacterInventory.AddItem(ItemDatabase.CloneItem(ItemIDs.POTION_GREATER_HEALING));
         CharacterInventory.AddItem(ItemDatabase.CloneItem(ItemIDs.POTION_SHIELD_OF_FAITH));
-        CharacterInventory.AddItem(ItemDatabase.CloneItem(ItemIDs.ROPE));
+        CharacterInventory.AddItem(ItemDatabase.CloneItem(ItemIDs.ROPE_HEMP));
 
         CharacterInventory.RecalculateStats();
     }

@@ -116,8 +116,8 @@ public static class Phase1ClassTests
         Assert(data != null, "Sorcerer QuickStart not null");
         Assert(data.ClassName == "Sorcerer", "QuickStart class is Sorcerer");
         Assert(data.CHA == 17, "QuickStart CHA is 17 (primary stat)");
-        Assert(data.SelectedSpellIds != null && data.SelectedSpellIds.Count == 6,
-            "QuickStart has 6 known spells (4 cantrips + 2 first-level)",
+        Assert(data.SelectedSpellIds != null && data.SelectedSpellIds.Count == 8,
+            "QuickStart has 8 known spells (5 cantrips + 3 first-level, sorcerer 3; PHB p.54)",
             $"Actual: {(data.SelectedSpellIds != null ? data.SelectedSpellIds.Count : 0)}");
         Assert(data.PreparedSpellSlotIds != null && data.PreparedSpellSlotIds.Count == 0,
             "QuickStart has no prepared slots (spontaneous caster)");

@@ -267,12 +267,14 @@ public static partial class SpellDatabase
         SetDescriptor(SpellNames.NEUTRALIZE_POISON, SpellDescriptor.Healing);
         SetDescriptor("restoration", SpellDescriptor.Healing);
         SetDescriptor("regenerate", SpellDescriptor.Healing);
+        SetDescriptor(SpellNames.DELAY_POISON, SpellDescriptor.Healing); // Conjuration (Healing), PHB p.217
 
         // === [Death] descriptor ===
         SetDescriptor("slay_living", SpellDescriptor.Death);
         SetDescriptor("finger_of_death", SpellDescriptor.Death);
         SetDescriptor("destruction", SpellDescriptor.Death);
         SetDescriptor("wail_of_the_banshee", SpellDescriptor.Death);
+        SetDescriptor(SpellNames.CIRCLE_OF_DEATH, SpellDescriptor.Death); // PHB p.209
         SetDescriptor(SpellNames.CAUSE_FEAR, SpellDescriptor.Fear | SpellDescriptor.MindAffecting);
 
         // === [Sonic] and [Language-Dependent] (PHB spell headers): a bard's countersong covers saves against them
@@ -305,6 +307,26 @@ public static partial class SpellDatabase
         SetDescriptor(SpellNames.DAZE_MONSTER, SpellDescriptor.MindAffecting);
         SetDescriptor(SpellNames.BLESS, SpellDescriptor.MindAffecting); // PHB p.205 (SPL-191)
         SetDescriptor(SpellNames.AID, SpellDescriptor.MindAffecting);   // PHB p.196 (SPL-228)
+        SetDescriptor(SpellNames.COLOR_SPRAY, SpellDescriptor.MindAffecting); // PHB p.210
+        SetDescriptor(SpellNames.CRUSHING_DESPAIR, SpellDescriptor.MindAffecting); // PHB p.215
+        SetDescriptor(SpellNames.DEEP_SLUMBER, SpellDescriptor.MindAffecting); // PHB p.217
+        SetDescriptor(SpellNames.DETECT_THOUGHTS, SpellDescriptor.MindAffecting); // PHB p.220
+        SetDescriptor(SpellNames.DOMINATE_ANIMAL, SpellDescriptor.MindAffecting); // PHB p.224
+        SetDescriptor(SpellNames.DOMINATE_PERSON, SpellDescriptor.MindAffecting); // PHB p.224
+        SetDescriptor(SpellNames.HEROISM, SpellDescriptor.MindAffecting); // PHB p.240
+        SetDescriptor(SpellNames.HOLD_ANIMAL, SpellDescriptor.MindAffecting); // PHB p.241
+        SetDescriptor(SpellNames.HOLD_MONSTER, SpellDescriptor.MindAffecting); // PHB p.241
+        SetDescriptor(SpellNames.HYPNOTIC_PATTERN, SpellDescriptor.MindAffecting); // PHB p.242
+        SetDescriptor(SpellNames.HYPNOTISM, SpellDescriptor.MindAffecting); // PHB p.242
+        SetDescriptor(SpellNames.LULLABY, SpellDescriptor.MindAffecting); // PHB p.249
+        SetDescriptor(SpellNames.MIND_FOG, SpellDescriptor.MindAffecting); // PHB p.253
+        SetDescriptor(SpellNames.PRAYER, SpellDescriptor.MindAffecting); // PHB p.264
+        SetDescriptor(SpellNames.RAGE, SpellDescriptor.MindAffecting); // PHB p.268
+        SetDescriptor(SpellNames.RAINBOW_PATTERN, SpellDescriptor.MindAffecting); // PHB p.268
+        SetDescriptor(SpellNames.HIDEOUS_LAUGHTER, SpellDescriptor.MindAffecting); // PHB p.292
+        SetDescriptor(SpellNames.TOUCH_OF_IDIOCY, SpellDescriptor.MindAffecting); // PHB p.294
+        SetDescriptor(SpellNames.ZONE_OF_TRUTH, SpellDescriptor.MindAffecting); // PHB p.303
+        SetDescriptor(SpellNames.PHANTASMAL_KILLER, SpellDescriptor.Fear | SpellDescriptor.MindAffecting); // PHB p.260
 
         // === [Light] ===
         SetDescriptor(SpellNames.CONTINUAL_FLAME, SpellDescriptor.Light);
@@ -317,6 +339,17 @@ public static partial class SpellDatabase
         // === [Darkness] ===
         SetDescriptor(SpellNames.DARKNESS, SpellDescriptor.Darkness);
         SetDescriptor(SpellNames.DEEPER_DARKNESS, SpellDescriptor.Darkness); // PHB p.217 (batch 16 step 8b)
+
+        // === Energy, element and [Force] descriptors that no damage type above gives ===
+        SetDescriptor(SpellNames.ACID_FOG, SpellDescriptor.Acid); // PHB p.196
+        SetDescriptor(SpellNames.CREATE_WATER, SpellDescriptor.Water); // PHB p.215
+        SetDescriptor(SpellNames.FLAME_ARROW, SpellDescriptor.Fire); // PHB p.231
+        SetDescriptor(SpellNames.RESILIENT_SPHERE, SpellDescriptor.Force); // PHB p.258
+        SetDescriptor(SpellNames.SLEET_STORM, SpellDescriptor.Cold); // PHB p.280
+        SetDescriptor(SpellNames.WALL_OF_FORCE, SpellDescriptor.Force); // PHB p.298
+        SetDescriptor(SpellNames.WALL_OF_ICE, SpellDescriptor.Cold); // PHB p.299
+        SetDescriptor(SpellNames.WHISPERING_WIND, SpellDescriptor.Air); // PHB p.301
+        SetDescriptor(SpellNames.WIND_WALL, SpellDescriptor.Air); // PHB p.302
 
         int annotated = 0;
         foreach (var spell in _spells.Values)

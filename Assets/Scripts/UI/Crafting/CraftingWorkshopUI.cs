@@ -797,10 +797,10 @@ public class CraftingWorkshopUI : MonoBehaviour
         int minLevel = spell.SpellLevel + 1;
         int maxLevel = 9;
 
-        // For wands, effective level (with metamagic) cannot exceed 5
+        // For wands, effective level (with metamagic) cannot exceed 4th (PHB p.88, p.92)
         bool isWandCraft = _selectedItem != null && _selectedItem.RequiredFeat == CraftingFeatType.CraftWand;
         if (isWandCraft)
-            maxLevel = 5; // Wand max effective spell level
+            maxLevel = CraftingConstants.WandMaxSpellLevel;
 
         // Get caster's max castable level for upper bound
         if (_spellComp != null && !_debugMode)
@@ -870,7 +870,7 @@ public class CraftingWorkshopUI : MonoBehaviour
         _metamagicDCText.text = dcLabel;
 
         // Validate effective level against max castable
-        int maxEffective = isWandCraft ? 5 : 9; // Wand effective level max is 5
+        int maxEffective = isWandCraft ? CraftingConstants.WandMaxSpellLevel : 9;
         int maxCastable = maxEffective;
         if (_spellComp != null && !_debugMode)
             maxCastable = Mathf.Min(maxEffective, _spellComp.GetMaxCastableSpellLevel());
@@ -933,8 +933,8 @@ public class CraftingWorkshopUI : MonoBehaviour
             : baseLevel;
         int rawLevel = _currentMetamagic.GetRawEffectiveSpellLevel(baseLevel);
 
-        // Validate effective level — wands max at 5, scrolls max at 9
-        int maxEffective = isWand ? 5 : 9;
+        // Validate effective level — wands max at 4, scrolls max at 9
+        int maxEffective = isWand ? CraftingConstants.WandMaxSpellLevel : 9;
         int maxCastable = maxEffective;
         if (_spellComp != null && !_debugMode)
             maxCastable = Mathf.Min(maxEffective, _spellComp.GetMaxCastableSpellLevel());
@@ -960,7 +960,7 @@ public class CraftingWorkshopUI : MonoBehaviour
                 Definition = _selectedItem,
                 Crafter = _crafterStats,
                 IsValid = false,
-                ValidationError = $"Effective spell level {rawLevel} exceeds maximum {(isWand ? "5th" : "9th")} level for {(isWand ? "wands" : "scrolls")}."
+                ValidationError = $"Effective spell level {rawLevel} exceeds maximum {(isWand ? "4th" : "9th")} level for {(isWand ? "wands" : "scrolls")}."
             };
             RefreshPreview();
             return;

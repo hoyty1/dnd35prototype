@@ -10,12 +10,12 @@ using DND35e.Identifiers;
 //    1. Ring of Invisibility (at will, CL 3)
 //    2. Ring of Blinking (at will, CL 7)
 //    3. Ring of Telekinesis (at will, CL 9)
-//    4. Ring of Animal Friendship (3/day, DC 11)
+//    4. Ring of Animal Friendship (at will, CL 3, DC 11)
 //    5. Ring of the Ram (50 charges, regen 1d10/day)
 //    6. Ring of X-Ray Vision (at will, Con damage on repeated use)
 //    7. Ring of Shooting Stars (5 abilities, mixed frequency)
 //    8. Ring of Spell Turning (automatic on equip, 1d4+6 pool)
-//    9. Ring of Djinni Calling (1/week, summon Noble Djinni)
+//    9. Ring of Djinni Calling (1/week, calls an ordinary djinni)
 //
 //  DMG pp. 229–233: Core 3.5e ring mechanics.
 //  Follows TryUseStaff() pattern from GameManager.cs:5792.
@@ -389,16 +389,11 @@ public static class RingActivationManager
     {
         string charName = actor.Stats.CharacterName;
 
-        // Violent Thrust: hurl objects at targets
-        // CL 9: up to 225 lbs (25 lbs/level), up to 9 objects (one per CL), 1d6 per 25 lbs
-        // Simplified for prototype: deal 5d6 bludgeoning damage to target, Reflex DC 19 half
-        // DC = 10 + spell level (5) + Int mod (assume +4 from item) = 19
-        // Actually for items, DC is fixed: spell level 5 → DC = 10 + 5 + relevant mod
-        // For prototype simplicity, use flat damage
-
+        // Violent Thrust (PHB p.292): up to 9 objects (one per CL), 225 lb in all (25 lb/level), one attack roll each,
+        // up to 1d6 per 25 lb. The log rolls the full weight in hard, dense objects; no attack roll is made yet (ITM-371).
         int damage = 0;
-        for (int i = 0; i < 5; i++)
-            damage += DiceRoller.D6(); // 5d6
+        for (int i = 0; i < 9; i++)
+            damage += DiceRoller.D6(); // 9d6 at CL 9
 
         resultMessage = $"💍 {charName} hurls objects telekinetically! (Violent Thrust: {damage} bludgeoning damage, CL 9)";
         if (GameManager.Instance != null)
@@ -411,7 +406,7 @@ public static class RingActivationManager
     {
         string charName = actor.Stats.CharacterName;
 
-        // Combat Maneuver: opposed CL check vs target for bull rush/disarm/trip
+        // Combat Maneuver: opposed CL check vs target for bull rush/disarm/grapple/trip
         // CL 9 + d20 vs target's relevant check
         int clCheck = DiceRoller.D20() + 9; // d20 + CL 9
 
@@ -422,10 +417,9 @@ public static class RingActivationManager
         return true;
     }
 
-    // ── Ring of Animal Friendship (DMG p.229) ──
-    // 3/day, CL 1, standard action
-    // Charm Animal: Will DC 11, target must be Animal type
-    // Max 12 HD of charmed animals simultaneously
+    // ── Ring of Animal Friendship (DMG p.230) ──
+    // On command, CL 3, standard action
+    // Charm Animal: Will DC 11, target must be Animal type, 1 hour per level
     private static bool ActivateAnimalFriendship(CharacterController actor, ItemData ring, RingAbility ability, out string resultMessage)
     {
         string charName = actor.Stats.CharacterName;
@@ -435,9 +429,9 @@ public static class RingActivationManager
         // For now, log the activation and apply a charm status effect
 
         int willSaveDC = 11;
-        int durationRounds = 600; // 1 hour at CL 1 (1 hour/level)
+        int durationHours = Mathf.Max(1, ring.RingCasterLevel); // 1 hour per level: 3 hours at CL 3
 
-        resultMessage = $"💍 {charName} commands the Ring of Animal Friendship! (Charm Animal: Will DC {willSaveDC}, 1 hour duration)";
+        resultMessage = $"💍 {charName} commands the Ring of Animal Friendship! (Charm Animal: Will DC {willSaveDC}, {durationHours} hours)";
         if (GameManager.Instance != null)
             GameManager.Instance.CombatUI?.ShowCombatLog(resultMessage);
 
@@ -447,9 +441,9 @@ public static class RingActivationManager
         return true;
     }
 
-    // ── Ring of the Ram (DMG p.233) ──
+    // ── Ring of the Ram (DMG p.232) ──
     // Charge-based: 50 charges, expend 1–3 per use, regen 1d10/day
-    // Force bolt: ranged touch attack, 1d6 per charge, bull rush Str 25 + charges
+    // Force bolt: ranged attack (not touch), 1d6 per charge; bull rush within 30 ft: Str 25, Large, +1 for 2 charges, +2 for 3
     private static bool ActivateRam(CharacterController actor, ItemData ring, RingAbility ability, out string resultMessage)
     {
         string charName = actor.Stats.CharacterName;
@@ -467,14 +461,14 @@ public static class RingActivationManager
         for (int i = 0; i < chargeCost; i++)
             damage += DiceRoller.D6();
 
-        // Bull rush: Str 25 (+7 mod) + charges spent
-        int bullRushBonus = 7 + chargeCost; // Str 25 mod + charge bonus
+        // Bull rush: Str 25 (+7), Large (+4, PHB p.154), +1 for 2 charges, +2 for 3 (DMG p.232)
+        int bullRushBonus = 7 + 4 + (chargeCost - 1);
         int bullRushCheck = DiceRoller.D20() + bullRushBonus;
 
         var sb = new StringBuilder();
         sb.AppendLine($"💍 {charName} points the Ring of the Ram! ({chargeCost} charge{(chargeCost > 1 ? "s" : "")})");
-        sb.AppendLine($"  Force bolt: {damage} force damage (ranged touch attack)");
-        sb.AppendLine($"  Bull rush check: {bullRushCheck} (d20 + {bullRushBonus})");
+        sb.AppendLine($"  Force bolt: {damage} force damage (ranged attack)");
+        sb.AppendLine($"  Bull rush check (target within 30 ft): {bullRushCheck} (d20 + {bullRushBonus})");
         sb.Append($"  Charges remaining: {ring.RingCurrentCharges}/{ring.RingMaxCharges}");
 
         resultMessage = sb.ToString();
@@ -632,7 +626,7 @@ public static class RingActivationManager
         string charName = actor.Stats.CharacterName;
         int durationRounds = 120; // 12 minutes at CL 12 (1 min/level)
 
-        resultMessage = $"💍 {charName} casts Faerie Fire from the Ring of Shooting Stars! (Targets outlined, -20 Hide, invisible creatures revealed, {durationRounds / 10} minutes)";
+        resultMessage = $"💍 {charName} casts Faerie Fire from the Ring of Shooting Stars! (5-ft-radius burst: creatures outlined, no benefit from concealment by darkness, blur, displacement or invisibility, {durationRounds / 10} minutes)";
         if (GameManager.Instance != null)
             GameManager.Instance.CombatUI?.ShowCombatLog(resultMessage);
         return true;
@@ -701,9 +695,9 @@ public static class RingActivationManager
         ApplySpellTurningOnEquip(wearer, ring);
     }
 
-    // ── Ring of Djinni Calling (DMG p.232) ──
-    // 1/week, CL 17, full-round action
-    // Summon Noble Djinni for 1 hour (600 rounds)
+    // ── Ring of Djinni Calling (DMG p.230-231) ──
+    // 1/week, CL 17, standard action
+    // Call the ring's djinni (an ordinary one, MM p.114) for 1 hour (600 rounds)
     private static bool ActivateDjinniCalling(CharacterController actor, ItemData ring, RingAbility ability, out string resultMessage)
     {
         string charName = actor.Stats.CharacterName;
@@ -727,11 +721,11 @@ public static class RingActivationManager
             return false;
         }
 
-        // Create summoning option for Noble Djinni
+        // Create summoning option for the djinni
         var djinniOption = new SummonMonsterOption
         {
-            DisplayName = "Noble Djinni",
-            NpcDefinitionId = "noble_djinni",
+            DisplayName = "Djinni",
+            NpcDefinitionId = "djinni",
             TemplateId = null,
             ClericOnly = false,
             SummonedCreatureAlignment = Alignment.ChaoticGood
@@ -741,9 +735,9 @@ public static class RingActivationManager
         Vector2Int spawnCell = FindAdjacentEmptyCell(actor);
 
         var sb = new StringBuilder();
-        sb.AppendLine($"💍 {charName} calls forth the Noble Djinni from the ring!");
+        sb.AppendLine($"💍 {charName} calls the djinni of the ring!");
         sb.AppendLine($"  The Djinni appears to serve for 1 hour ({durationRounds} rounds).");
-        sb.AppendLine($"  HP 45, AC 16, 2 slams +10 (1d8+6), Fly 60 ft");
+        sb.AppendLine($"  HP 45, AC 16, 2 slams +10 (1d8+4), Fly 60 ft");
         sb.Append($"  ⚠ If the Djinni is slain, the ring becomes permanently inert!");
 
         resultMessage = sb.ToString();
@@ -767,7 +761,7 @@ public static class RingActivationManager
         ring.RingDjinniSlain = true;
         ring.RingDjinniSummoned = false;
 
-        string msg = "💍 The Noble Djinni is destroyed! The Ring of Djinni Calling becomes permanently inert.";
+        string msg = "💍 The djinni is destroyed! The Ring of Djinni Calling becomes permanently inert.";
         if (GameManager.Instance != null)
             GameManager.Instance.CombatUI?.ShowCombatLog(msg);
 

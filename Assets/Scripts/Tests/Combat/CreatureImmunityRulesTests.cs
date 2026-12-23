@@ -336,8 +336,8 @@ public static class CreatureImmunityRulesTests
                   && spiderSwarm.SwarmTraits.SwarmDamageDice == "1d6"
                   && spiderSwarm.SwarmTraits.DistractionDC == 11
                   && spiderSwarm.SwarmTraits.HasPoison
-                  && spiderSwarm.SwarmTraits.PoisonId == "medium_spider_poison"
-                  && spiderSwarm.SwarmTraits.PoisonDcModifier == -1
+                  && spiderSwarm.SwarmTraits.PoisonId == "spider_swarm_poison"
+                  && spiderSwarm.SwarmTraits.PoisonDcModifier == 0
                   && spiderSwarm.Immunities != null
                   && spiderSwarm.Immunities.immuneToWeaponDamage
                   && spiderSwarm.Immunities.immuneToMindAffecting;

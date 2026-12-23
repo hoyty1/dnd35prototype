@@ -342,7 +342,7 @@ public static class RingFactory
 
     // ════════════════════════════════════════════════════════════
     //  Ring of Sustenance
-    //  DMG p.233: No food/water/sleep needed (after 1 week attunement), CL 5, 2500 gp
+    //  DMG p.233: No food or water needed, 2 hours of sleep count as 8 (after 1 week of wear), CL 5, 2500 gp
     // ════════════════════════════════════════════════════════════
 
     public static ItemData CreateSustenanceRing()
@@ -351,7 +351,7 @@ public static class RingFactory
         {
             Id = RingNames.RING_OF_SUSTENANCE,
             Name = "Ring of Sustenance",
-            Description = "This ring continually provides its wearer with life-sustaining nourishment. The ring also refreshes the body and mind, so the wearer needs only sleep 2 hours per day to gain the benefit of 8 hours of sleep.",
+            Description = "The wearer needs no food or water, and 2 hours of sleep a day do as much good as 8. The ring starts to work only after it has been worn for a full week, and again after another week if it is taken off.",
             Type = ItemType.Ring,
             Slot = EquipSlot.EitherRing,
             IsRing = true,
@@ -529,9 +529,9 @@ public static class RingFactory
         };
     }
 
-    // ── Ring of Animal Friendship (DMG p.229) ──
-    // 3/day, CL 1, standard action, Charm Animal Will DC 11
-    // Target: Animal type only, max 12 HD charmed simultaneously
+    // ── Ring of Animal Friendship (DMG p.230) ──
+    // On command (no use limit), CL 3, standard action, Charm Animal Will DC 11
+    // Target: one creature of the Animal type, close range (30 ft at CL 3), 1 hour per level (PHB p.208-209)
     // Price: 10,800 gp
     public static ItemData CreateAnimalFriendshipRing()
     {
@@ -539,12 +539,12 @@ public static class RingFactory
         {
             Id = RingNames.RING_OF_ANIMAL_FRIENDSHIP,
             Name = "Ring of Animal Friendship",
-            Description = "On command, this ring affects an animal as if the wearer had cast charm animal (Will DC 11 negates). The wearer can have up to 12 Hit Dice of charmed animals at any one time.",
+            Description = "On command, this ring charms one animal, as the charm animal spell (Will DC 11 negates).",
             Type = ItemType.Ring,
             Slot = EquipSlot.EitherRing,
             IsRing = true,
             RingId = RingNames.RING_OF_ANIMAL_FRIENDSHIP,
-            RingCasterLevel = 1,
+            RingCasterLevel = 3,
             BasePriceGp = 10800,
             WeightLbs = 0f,
             CountsAsMagicForBypass = true,
@@ -556,13 +556,12 @@ public static class RingFactory
                 {
                     AbilityId = "charm_animal",
                     DisplayName = "Charm Animal",
-                    Description = "Charm one animal (Will DC 11, 1 hour). Max 12 HD charmed total.",
-                    Frequency = RingUseFrequency.PerDay,
-                    MaxUsesPerPeriod = 3,
+                    Description = "Charm one animal within 30 ft (Will DC 11, 3 hours).",
+                    Frequency = RingUseFrequency.AtWill,
                     ActionType = RingActionType.Standard,
                     RequiresTarget = true,
-                    RangeFeet = 25,
-                    CasterLevel = 1,
+                    RangeFeet = 30,
+                    CasterLevel = 3,
                     SaveDC = 11,
                     SaveType = "Will"
                 }
@@ -570,9 +569,10 @@ public static class RingFactory
         };
     }
 
-    // ── Ring of the Ram (DMG p.233) ──
+    // ── Ring of the Ram (DMG p.232) ──
     // Charge-based: 50 charges, expend 1–3 per use, regen 1d10/day
-    // Ranged touch attack: 1d6 force per charge, bull rush Str 25
+    // Ranged attack (not touch), 50 ft, no range penalty: 1d6 force per charge; within 30 ft also a bull rush
+    // (Str 25, Large; +1 for 2 charges, +2 for 3)
     // Price: 8,600 gp
     public static ItemData CreateRamRing()
     {
@@ -600,7 +600,7 @@ public static class RingFactory
                 {
                     AbilityId = "ram_1charge",
                     DisplayName = "Ram (1 charge)",
-                    Description = "1d6 force damage + bull rush (Str 26). Ranged touch, 50 ft.",
+                    Description = "Ranged attack, 50 ft., no range penalty: 1d6 force damage. Within 30 ft. also a bull rush (Str 25, Large).",
                     Frequency = RingUseFrequency.Charged,
                     ChargeCost = 1,
                     ActionType = RingActionType.Standard,
@@ -612,7 +612,7 @@ public static class RingFactory
                 {
                     AbilityId = "ram_2charges",
                     DisplayName = "Ram (2 charges)",
-                    Description = "2d6 force damage + bull rush (Str 27). Ranged touch, 50 ft.",
+                    Description = "Ranged attack, 50 ft., no range penalty: 2d6 force damage. Within 30 ft. also a bull rush (Str 25, Large, +1).",
                     Frequency = RingUseFrequency.Charged,
                     ChargeCost = 2,
                     ActionType = RingActionType.Standard,
@@ -624,7 +624,7 @@ public static class RingFactory
                 {
                     AbilityId = "ram_3charges",
                     DisplayName = "Ram (3 charges)",
-                    Description = "3d6 force damage + bull rush (Str 28). Ranged touch, 50 ft. 2× vs objects.",
+                    Description = "Ranged attack, 50 ft., no range penalty: 3d6 force damage. Within 30 ft. also a bull rush (Str 25, Large, +2).",
                     Frequency = RingUseFrequency.Charged,
                     ChargeCost = 3,
                     ActionType = RingActionType.Standard,
@@ -663,7 +663,7 @@ public static class RingFactory
                 {
                     AbilityId = "telekinesis_violent_thrust",
                     DisplayName = "Violent Thrust",
-                    Description = "Hurl objects at target: up to 5d6 bludgeoning, 225 lb limit. CL 9.",
+                    Description = "Hurl up to 9 objects, 225 lb in all: one attack roll each, up to 1d6 damage per 25 lb (9d6 in all). CL 9.",
                     Frequency = RingUseFrequency.AtWill,
                     ActionType = RingActionType.Standard,
                     RequiresTarget = true,
@@ -674,7 +674,7 @@ public static class RingFactory
                 {
                     AbilityId = "telekinesis_combat_maneuver",
                     DisplayName = "Combat Maneuver",
-                    Description = "Telekinetic bull rush, disarm, or trip. Opposed check at CL 9.",
+                    Description = "Telekinetic bull rush, disarm, grapple (pin included) or trip, one per round. CL 9.",
                     Frequency = RingUseFrequency.AtWill,
                     ActionType = RingActionType.Standard,
                     RequiresTarget = true,
@@ -782,12 +782,12 @@ public static class RingFactory
                 {
                     AbilityId = "shooting_stars_faerie_fire",
                     DisplayName = "Faerie Fire",
-                    Description = "Outline targets: -20 Hide, reveal invisible. 12 minutes.",
+                    Description = "As Faerie Fire spell (CL 12, 5-ft-radius burst, 12 minutes).",
                     Frequency = RingUseFrequency.PerDay,
                     MaxUsesPerPeriod = 2,
                     ActionType = RingActionType.Standard,
                     RequiresTarget = true,
-                    RangeFeet = 80,
+                    RangeFeet = 880, // long range at CL 12 (PHB p.229)
                     CasterLevel = 12
                 },
                 new RingAbility
@@ -861,9 +861,9 @@ public static class RingFactory
         };
     }
 
-    // ── Ring of Djinni Calling (DMG p.232) ──
-    // 1/week, CL 17, full-round action
-    // Summons a Noble Djinni for 1 hour (600 rounds)
+    // ── Ring of Djinni Calling (DMG p.230-231) ──
+    // 1/week, CL 17, standard action
+    // Calls one specific djinni, an ordinary one (MM p.114), for 1 hour (600 rounds)
     // If Djinni is slain, ring becomes permanently inert
     // Price: 125,000 gp
     public static ItemData CreateDjinniCallingRing()
@@ -872,7 +872,7 @@ public static class RingFactory
         {
             Id = RingNames.RING_OF_DJINNI_CALLING,
             Name = "Ring of Djinni Calling",
-            Description = "One of the many rings of fable, this \"brass ring\" is actually forged of gold. It serves as a special gate by means of which a specific noble djinni can be called from the Elemental Plane of Air. The djinni serves its master for 1 hour. If the djinni is ever killed, the ring becomes nonmagical and worthless.",
+            Description = "Rubbing this ring calls one particular djinni from the Elemental Plane of Air. The djinni serves the wearer for 1 hour. If that djinni is ever killed, the ring becomes nonmagical and worthless.",
             Type = ItemType.Ring,
             Slot = EquipSlot.EitherRing,
             IsRing = true,
@@ -888,11 +888,11 @@ public static class RingFactory
                 new RingAbility
                 {
                     AbilityId = "summon_djinni",
-                    DisplayName = "Call Noble Djinni",
-                    Description = "Summon a Noble Djinni for 1 hour. Full-round action. If slain, ring is destroyed.",
+                    DisplayName = "Call Djinni",
+                    Description = "Call a djinni for 1 hour. Standard action. If it is slain, the ring loses its magic.",
                     Frequency = RingUseFrequency.PerWeek,
                     MaxUsesPerPeriod = 1,
-                    ActionType = RingActionType.FullRound,
+                    ActionType = RingActionType.Standard,
                     RequiresTarget = false,
                     CasterLevel = 17
                 }
@@ -1073,7 +1073,7 @@ public static class RingFactory
     public static ItemData CreateWizardryRingIV() => CreateWizardryRingInternal(4);
 
     // ── Ring of Regeneration (DMG p.232) ──
-    // Heal 1 HP/level per hour. Cannot die from HP damage. Restore limbs.
+    // Heal 1 HP/level per hour and 1 nonlethal/level per 5 minutes. Regrow lost body parts (as regenerate).
     // Price: 90,000 gp, CL 15
     public static ItemData CreateRegenerationRing()
     {
@@ -1081,9 +1081,9 @@ public static class RingFactory
         {
             Id = RingNames.RING_OF_REGENERATION,
             Name = "Ring of Regeneration",
-            Description = "Continually heals 1 HP per character level per hour. " +
-                          "Prevents death from HP damage (stabilizes at negative HP). " +
-                          "Restores lost limbs in 1d7 days. Living wearers only.",
+            Description = "Continually heals 1 HP per character level per hour and 1 nonlethal damage per level every 5 minutes. " +
+                          "A body part lost while the ring is worn regrows as by the regenerate spell. " +
+                          "Only damage taken while wearing the ring is healed. Living wearers only.",
             Type = ItemType.Ring,
             Slot = EquipSlot.EitherRing,
             IsRing = true,

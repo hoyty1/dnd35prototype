@@ -23,6 +23,7 @@ public static class ProficiencyAndAcpTests
         ItemDatabase.Init();
 
         TestWeaponProficiencyPenalty();
+        TestClassWeaponListsAndCopies();
         TestArmorProficiencyPenalty();
         TestShieldProficiencyPenalty();
         TestSkillAcpWithNonProficientShield();
@@ -314,6 +315,26 @@ public static class ProficiencyAndAcpTests
 
         Assert(fighterPenalty == 0, "Fighter proficient with longsword has no penalty", $"got {fighterPenalty}");
         Assert(wizardPenalty == -4, "Wizard non-proficient with longsword gets -4", $"got {wizardPenalty}");
+    }
+
+    /// <summary>Class weapon lists of the PHB, and masterwork, special-material, magic and composite copies of a listed weapon.</summary>
+    private static void TestClassWeaponListsAndCopies()
+    {
+        ItemData Item(string id) => ItemDatabase.GetItem(id);
+        var sorcerer = MakeChar("Sorcerer");
+        Assert(sorcerer.IsProficientWithWeapon(Item(ItemIDs.SHORTSPEAR)) && sorcerer.IsProficientWithWeapon(Item(ItemIDs.MACE_HEAVY))
+               && !sorcerer.IsProficientWithWeapon(Item(ItemIDs.LONGSWORD)),
+            "Sorcerer: all simple weapons, no martial ones (PHB p.54)");
+
+        var wizard = MakeChar("Wizard");
+        foreach (string id in new[] { "dagger_plus1", "silver_dagger", "mw_silver_dagger", "cold_iron_dagger", "adamantine_dagger" })
+            Assert(Item(id) != null && wizard.IsProficientWithWeapon(Item(id)), $"Wizard: a {id} is a dagger (PHB p.57, p.122)");
+        Assert(Item("silver_longsword") != null && !wizard.IsProficientWithWeapon(Item("silver_longsword")), "Wizard: a silver longsword is still a longsword");
+
+        var rogue = MakeChar("Rogue");
+        Assert(rogue.IsProficientWithWeapon(Item(ItemIDs.COMPOSITE_SHORTBOW)) && rogue.IsProficientWithWeapon(Item(ItemIDs.COMPOSITE_SHORTBOW_2))
+               && !rogue.IsProficientWithWeapon(Item(ItemIDs.COMPOSITE_LONGBOW)),
+            "Rogue: the shortbow covers the composite shortbow of any strength rating, not the composite longbow (PHB p.50, p.121)");
     }
 
     private static void TestArmorProficiencyPenalty()

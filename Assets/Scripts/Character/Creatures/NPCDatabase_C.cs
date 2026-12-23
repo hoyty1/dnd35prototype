@@ -244,7 +244,7 @@ public static partial class NPCDatabase
             },
             BaseSpeed = 4, // 20 ft. land, swim 30 ft.
             BaseHitDieHP = 22,
-            CreatureTags = new List<string> { "Animal", "Aquatic", "SummonBase" },
+            CreatureTags = new List<string> { "Animal", "SummonBase" },
             Feats = new List<string> { "Alertness", "Skill Focus (Hide)" }, // MM skill feats added (CHR-067, combat basics step 10b)
             HasImprovedGrab = true,
             IsQuadruped = true, // PHB p.162 quadruped drag multipliers (CMB-163)
@@ -370,7 +370,7 @@ public static partial class NPCDatabase
                 new NaturalAttackDefinition { Name = "Claw", DamageDice = 4, DamageCount = 1, Count = 2, BonusDamageSource = DamageBonusSource.Strength, Range = 2, IsPrimary = true },
                 new NaturalAttackDefinition { Name = "Bite", DamageDice = 8, DamageCount = 1, Count = 1, BonusDamageSource = DamageBonusSource.StrengthHalf, Range = 2, IsPrimary = false }
             },
-            CreatureTags = new List<string> { "Magical Beast", "Extraplanar", "Good", "Darkvision60", "MM35" },
+            CreatureTags = new List<string> { "Magical Beast", "Extraplanar", "Darkvision60", "MM35" },
             Feats = new List<string> { "Alertness", "Run" },
             SpecialAbilities = new List<string> { "Pounce", "Rake: 2 claws 1d4+2", "Smite Evil (Su): 1/day, +5 damage vs evil", "DR 5/magic", "SR 10", "Resist acid 5, cold 5, electricity 5", "Scent", "Darkvision 60 ft., Low-light vision" },
             AIProfileArchetype = NPCAIProfileArchetype.Animal,
@@ -408,7 +408,7 @@ public static partial class NPCDatabase
             CreatureTags = new List<string> { "Vermin", "Swarm", "Darkvision60", "MM35" },
             Feats = new List<string>(),
             SpecialAbilities = new List<string> { "Swarm Attack: 2d6 + poison", "Poison (Ex): DC 13 Fort, 1d4 Dex/1d4 Dex", "Distraction (Ex): DC 13 Fort or nauseated", "Immune to weapon damage", "Tremorsense 30 ft.", "Vermin traits (mindless)", "Darkvision 60 ft." },
-            AIProfileArchetype = NPCAIProfileArchetype.IndiscriminateSwarm,
+            AIProfileArchetype = NPCAIProfileArchetype.Swarm, // hunts living prey (MM p.238)
             SpriteColor = new Color(0.35f, 0.3f, 0.25f, 1f),
             PanelColor = new Color(0.1f, 0.08f, 0.04f, 0.85f),
             NameColor = new Color(0.58f, 0.5f, 0.4f),

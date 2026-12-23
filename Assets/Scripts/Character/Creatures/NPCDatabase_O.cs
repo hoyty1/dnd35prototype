@@ -206,7 +206,7 @@ public static partial class NPCDatabase
             BaseHitDieHP = 37,
             BAB = 5,
             NaturalAttacks = new List<NaturalAttackDefinition>(),
-            CreatureTags = new List<string> { "Giant", "Shapechanger", "Darkvision90", "MM35" },
+            CreatureTags = new List<string> { "Giant", "Darkvision90", "MM35" },
             Feats = new List<string> { "Combat Expertise", "Improved Initiative" },
             SpecialAbilities = new List<string> { "Regeneration 5 (fire/acid)", "SR 19", "Flight (Su) 40 ft. (good)", "Darkvision 90 ft.", "Low-light vision", MonsterSpellLikeData.Text("ogre_mage"), "Change Shape (Su): any Small, Medium or Large humanoid or giant" },
             // The MM's spell-like abilities as data (MonsterSpellLikeData; batch 16 step 17), printed by the line above.

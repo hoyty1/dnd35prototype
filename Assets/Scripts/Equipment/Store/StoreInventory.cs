@@ -52,7 +52,7 @@ public class StoreInventory : MonoBehaviour
         _availableItems.Clear();
         _priceLookup.Clear();
 
-        // Mundane Weapons
+        // Mundane Weapons (PHB p.116-117, Table 7-5). Prices are whole gp: one under 1 gp is rounded to the nearest
         Add(ItemID.WeaponLongsword, "Mundane Weapons", 15);
         Add(ItemID.WeaponGreatsword, "Mundane Weapons", 50);
         Add(ItemID.WeaponBattleaxe, "Mundane Weapons", 10);
@@ -64,11 +64,47 @@ public class StoreInventory : MonoBehaviour
         Add(ItemID.WeaponLongbow, "Mundane Weapons", 75);
         Add(ItemID.WeaponCrossbowHeavy, "Mundane Weapons", 50);
         Add(ItemID.WeaponCrossbowLight, "Mundane Weapons", 35);
-        Add(ItemID.WeaponMaceHeavy, "Mundane Weapons", 8);
+        Add(ItemID.WeaponMaceHeavy, "Mundane Weapons", 12);
+        Add(ItemID.WeaponMaceLight, "Mundane Weapons", 5);
         Add(ItemID.WeaponMorningstar, "Mundane Weapons", 8);
         Add(ItemID.WeaponWarhammer, "Mundane Weapons", 12);
         Add(ItemID.WeaponSpear, "Mundane Weapons", 2);
         Add(ItemID.WeaponJavelin, "Mundane Weapons", 1);
+        Add(ItemID.WeaponClub, "Mundane Weapons", 0);
+        Add(ItemID.WeaponQuarterstaff, "Mundane Weapons", 0);
+        Add(ItemID.WeaponSling, "Mundane Weapons", 0);
+        Add(ItemID.WeaponScimitar, "Mundane Weapons", 15);
+        Add(ItemID.WeaponFalchion, "Mundane Weapons", 75);
+        Add(ItemID.WeaponFlailHeavy, "Mundane Weapons", 15);
+        Add(ItemID.WeaponLance, "Mundane Weapons", 10);
+        AddExternalItem(ItemIDs.GAUNTLET, "Mundane Weapons", 2);
+        AddExternalItem(ItemIDs.SPIKED_GAUNTLET, "Mundane Weapons", 5);
+        AddExternalItem(ItemIDs.SICKLE, "Mundane Weapons", 6);
+        AddExternalItem(ItemIDs.SHORTSPEAR, "Mundane Weapons", 1);
+        AddExternalItem(ItemIDs.LONGSPEAR, "Mundane Weapons", 5);
+        AddExternalItem(ItemIDs.DART, "Mundane Weapons", 1); // 5 sp
+        AddExternalItem(ItemIDs.HANDAXE, "Mundane Weapons", 6);
+        AddExternalItem(ItemIDs.FLAIL_LIGHT, "Mundane Weapons", 8);
+        AddExternalItem(ItemIDs.TRIDENT, "Mundane Weapons", 15);
+        AddExternalItem(ItemIDs.WARPICK, "Mundane Weapons", 8);
+        AddExternalItem(ItemIDs.GREATCLUB, "Mundane Weapons", 5);
+        AddExternalItem(ItemIDs.GLAIVE, "Mundane Weapons", 8);
+        AddExternalItem(ItemIDs.GUISARME, "Mundane Weapons", 9);
+        AddExternalItem(ItemIDs.HALBERD, "Mundane Weapons", 10);
+        AddExternalItem(ItemIDs.RANSEUR, "Mundane Weapons", 10);
+        AddExternalItem(ItemIDs.SPIKED_CHAIN, "Mundane Weapons", 25);
+        AddExternalItem(ItemIDs.WHIP, "Mundane Weapons", 1);
+        // Composite bows: +75 or +100 gp per point of strength rating (PHB p.119, p.121)
+        AddExternalItem(ItemIDs.COMPOSITE_SHORTBOW, "Mundane Weapons", 75);
+        AddExternalItem(ItemIDs.COMPOSITE_SHORTBOW_1, "Mundane Weapons", 150);
+        AddExternalItem(ItemIDs.COMPOSITE_SHORTBOW_2, "Mundane Weapons", 225);
+        AddExternalItem(ItemIDs.COMPOSITE_SHORTBOW_3, "Mundane Weapons", 300);
+        AddExternalItem(ItemIDs.COMPOSITE_SHORTBOW_4, "Mundane Weapons", 375);
+        AddExternalItem(ItemIDs.COMPOSITE_LONGBOW, "Mundane Weapons", 100);
+        AddExternalItem(ItemIDs.COMPOSITE_LONGBOW_1, "Mundane Weapons", 200);
+        AddExternalItem(ItemIDs.COMPOSITE_LONGBOW_2, "Mundane Weapons", 300);
+        AddExternalItem(ItemIDs.COMPOSITE_LONGBOW_3, "Mundane Weapons", 400);
+        AddExternalItem(ItemIDs.COMPOSITE_LONGBOW_4, "Mundane Weapons", 500);
 
         // Armor
         Add(ItemID.ArmorChainShirt, "Armor", 100);
@@ -90,8 +126,14 @@ public class StoreInventory : MonoBehaviour
         Add(ItemID.ShieldHeavyWooden, "Mundane Shields", 7);
         Add(ItemID.ShieldHeavySteel, "Mundane Shields", 20);
         Add(ItemID.ShieldTower, "Mundane Shields", 30);
+        // Shield spikes add 10 gp (PHB p.123)
+        AddExternalItem(ItemIDs.SHIELD_LIGHT_WOODEN_SPIKED, "Mundane Shields", 13);
+        AddExternalItem(ItemIDs.SHIELD_LIGHT_STEEL_SPIKED, "Mundane Shields", 19);
+        AddExternalItem(ItemIDs.SHIELD_HEAVY_WOODEN_SPIKED, "Mundane Shields", 17);
+        AddExternalItem(ItemIDs.SHIELD_HEAVY_STEEL_SPIKED, "Mundane Shields", 30);
 
         AddEnhancedStoreVariants();
+        AddMaterialStoreVariants();
 
         // Consumables
         Add(ItemID.PotionCureLightWounds, "Potion", 50);
@@ -112,8 +154,10 @@ public class StoreInventory : MonoBehaviour
         Add(ItemID.FocusDiamond1000, "Spell Component", 1000);
 
         // Adventuring gear / misc
+        Add(ItemID.AmmoArrow, "Ammunition", 1);
         Add(ItemID.AmmoCrossbowBolts20, "Ammunition", 1);
-        Add(ItemID.WeaponTorch, "Mundane Weapons", 1);
+        Add(ItemID.AmmoSlingBullet, "Ammunition", 0); // 10 for 1 sp (PHB p.116)
+        Add(ItemID.WeaponTorch, "Mundane Weapons", 0); // 1 cp (PHB p.128)
         Add(ItemID.GearRopeHemp, "Gear", 1);
         Add(ItemID.GearRopeSilk, "Gear", 10);
 
@@ -151,30 +195,48 @@ public class StoreInventory : MonoBehaviour
             if (magicCategory == null)
                 continue;
 
-            ItemID baseId = entry.ItemIDEnum;
-            if (baseId == ItemID.None)
-                continue;
-
             ItemData baseTemplate = entry.GetTemplate();
             if (baseTemplate == null)
                 continue;
 
             for (int bonus = 1; bonus <= 2; bonus++)
             {
-                string enhancedEnumName = $"{baseId}Plus{bonus}";
-                if (!Enum.TryParse(enhancedEnumName, out ItemID enhancedId) || enhancedId == ItemID.None)
-                    continue;
-
-                if (!ItemDatabase.HasItem(enhancedId))
-                    continue;
-
-                ItemData enhancedTemplate = ItemDatabase.Get(enhancedId);
+                // The storage id of the enhanced copy, with or without an ItemID value
+                string enhancedId = $"{entry.ItemId}_plus{bonus}";
+                ItemData enhancedTemplate = ItemDatabase.GetItem(enhancedId);
                 if (enhancedTemplate == null)
                     continue;
 
                 enhancedTemplate.BasePriceGp = Mathf.Max(0, entry.PriceGp);
                 int enhancedPrice = enhancedTemplate.GetEnhancedPriceGp(entry.PriceGp);
-                Add(enhancedId, magicCategory, enhancedPrice);
+                AddExternalItem(enhancedId, magicCategory, enhancedPrice);
+            }
+        }
+    }
+
+    /// <summary>Id prefixes of the special-material weapon copies the store sells (ItemMaterialFactory).</summary>
+    private static readonly string[] SoldWeaponMaterials = { "cold_iron", "silver", "adamantine" };
+
+    /// <summary>
+    /// Adds the cold iron, silver and adamantine copies of the mundane weapons on sale, where the ItemDatabase has them, at
+    /// the copy's own price (DMG p.283-285). Launchers are left out: the projectile strikes, not the bow or crossbow.
+    /// </summary>
+    private void AddMaterialStoreVariants()
+    {
+        var baseEntries = _availableItems.FindAll(
+            e => string.Equals(e.Category, "Mundane Weapons", StringComparison.OrdinalIgnoreCase));
+        foreach (StoreItemEntry entry in baseEntries)
+        {
+            ItemData baseTemplate = entry.GetTemplate();
+            if (baseTemplate == null || baseTemplate.RequiresAmmoType != AmmunitionType.None)
+                continue;
+
+            foreach (string material in SoldWeaponMaterials)
+            {
+                string materialId = $"{material}_{entry.ItemId}";
+                ItemData materialTemplate = ItemDatabase.GetItem(materialId);
+                if (materialTemplate != null)
+                    AddExternalItem(materialId, "Mundane Weapons", materialTemplate.BasePriceGp);
             }
         }
     }
@@ -264,8 +326,8 @@ public class StoreInventory : MonoBehaviour
     }
 
     /// <summary>
-    /// Adds an item that is keyed by a string Id (no ItemID enum entry), such as
-    /// rings, rods and wondrous items registered into the ItemDatabase externally.
+    /// Adds an item that is keyed by a string Id (no ItemID enum entry needed), such as
+    /// spiked shields, enhanced copies, and rings, rods and wondrous items registered into the ItemDatabase externally.
     /// </summary>
     private void AddExternalItem(string itemId, string category, int priceGp)
     {

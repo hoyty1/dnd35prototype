@@ -329,7 +329,7 @@ namespace Tests.Scenarios
                     .Npc("cleric", "human_cleric", 10, 10, Control.Ai)
                     .Npc("kobold", "kobold_warrior", 11, 10, Control.Scripted) // Scripted, for its record step
                     .Profile("cleric", () => DND35.AI.AIProfile.CreateRuntime<DND35.AI.Profiles.HealerAIProfile>())
-                    .Tweak("cleric", blessInSecond)
+                    .Tweak("cleric", c => { blessInSecond(c); RulesScenarios.StripScrolls(c); })
                     .Tweak("kobold", c => c.Stats.CurrentHP = 1)
                     .Tweak("hero", Sturdy)
                     .Initiative("hero", "cleric", "kobold")

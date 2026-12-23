@@ -415,12 +415,12 @@ namespace DND35e.Treasure
         };
 
         public static readonly GemEntry[] Table3_6 = new GemEntry[] {
-            new GemEntry { Min = 1, Max = 25, Dice = "4d4", Mult = 1, Avg = "10 gp", Desc = "Azurite, blue quartz, hematite, lapis lazuli, malachite, obsidian, rhodochrosite, tiger eye turquoise, freshwater pearl" },
-            new GemEntry { Min = 26, Max = 50, Dice = "2d4", Mult = 10, Avg = "50 gp", Desc = "Bloodstone, carnelian, chalcedony, chrysoprase, citrine, jasper, moonstone, onyx, peridot, rock crystal, sard, sardonyx, rose quartz, smoky quartz, star rose quartz, zircon" },
-            new GemEntry { Min = 51, Max = 70, Dice = "4d4", Mult = 10, Avg = "100 gp", Desc = "Amber, amethyst, chrysoberyl, coral, red/brown garnet, jade, jet, white/golden/pink pearl, red spinel, tourmaline" },
+            new GemEntry { Min = 1, Max = 25, Dice = "4d4", Mult = 1, Avg = "10 gp", Desc = "Banded agate, eye agate, moss agate, azurite, blue quartz, hematite, lapis lazuli, malachite, obsidian, rhodochrosite, tiger eye turquoise, freshwater pearl" },
+            new GemEntry { Min = 26, Max = 50, Dice = "2d4", Mult = 10, Avg = "50 gp", Desc = "Bloodstone, carnelian, chalcedony, chrysoprase, citrine, iolite, jasper, moonstone, onyx, peridot, rock crystal, sard, sardonyx, rose quartz, smoky quartz, star rose quartz, zircon" },
+            new GemEntry { Min = 51, Max = 70, Dice = "4d4", Mult = 10, Avg = "100 gp", Desc = "Amber, amethyst, chrysoberyl, coral, red garnet, brown-green garnet, jade, jet, white pearl, golden pearl, pink pearl, silver pearl, red spinel, red-brown spinel, deep green spinel, tourmaline" },
             new GemEntry { Min = 71, Max = 90, Dice = "2d4", Mult = 100, Avg = "500 gp", Desc = "Alexandrite, aquamarine, violet garnet, black pearl, deep blue spinel, golden yellow topaz" },
-            new GemEntry { Min = 91, Max = 99, Dice = "4d4", Mult = 100, Avg = "1000 gp", Desc = "Emerald, white/black/fire opal, blue sapphire, fiery yellow/rich purple corundum, blue/black star sapphire" },
-            new GemEntry { Min = 100, Max = 100, Dice = "2d4", Mult = 1000, Avg = "5000 gp", Desc = "Clearest bright green emerald, blue-white/canary/pink/brown diamond, jacinth, ruby" },
+            new GemEntry { Min = 91, Max = 99, Dice = "4d4", Mult = 100, Avg = "1000 gp", Desc = "Emerald, white opal, black opal, fire opal, blue sapphire, fiery yellow corundum, rich purple corundum, blue star sapphire, black star sapphire, star ruby" },
+            new GemEntry { Min = 100, Max = 100, Dice = "2d4", Mult = 1000, Avg = "5000 gp", Desc = "Clearest bright green emerald, blue-white diamond, canary diamond, pink diamond, brown diamond, blue diamond, jacinth" },
         };
 
         public static readonly ArtEntry[] Table3_7 = new ArtEntry[] {
@@ -429,12 +429,13 @@ namespace DND35e.Treasure
             new ArtEntry { Min = 26, Max = 40, Dice = "1d6", Mult = 100, Avg = "350 gp", Desc = "Large well-done wool tapestry; brass mug with jade inlays" },
             new ArtEntry { Min = 41, Max = 50, Dice = "1d10", Mult = 100, Avg = "550 gp", Desc = "Silver comb with moonstones; silver-plated steel longsword with jet set in hilt" },
             new ArtEntry { Min = 51, Max = 60, Dice = "2d6", Mult = 100, Avg = "700 gp", Desc = "Carved harp of exotic wood with ivory inlay and zircon gems; solid gold idol" },
-            new ArtEntry { Min = 61, Max = 70, Dice = "3d6", Mult = 100, Avg = "1050 gp", Desc = "Gold dragon comb set with red garnets as eyes; gold and topaz bottle stopper cork" },
-            new ArtEntry { Min = 71, Max = 80, Dice = "4d6", Mult = 100, Avg = "1400 gp", Desc = "Jeweled anklet; brass music box; gold brooch with garnets" },
-            new ArtEntry { Min = 81, Max = 85, Dice = "5d6", Mult = 100, Avg = "1750 gp", Desc = "Fire opal pendant on gold chain; old masterpiece painting" },
-            new ArtEntry { Min = 86, Max = 90, Dice = "1d4", Mult = 1000, Avg = "2500 gp", Desc = "Embroidered silk and satin mantle with moonstones; sapphire pendant on gold chain" },
-            new ArtEntry { Min = 91, Max = 99, Dice = "1d6", Mult = 1000, Avg = "3500 gp", Desc = "Embroidered and bejeweled glove; jeweled anklet; gold music box" },
-            new ArtEntry { Min = 100, Max = 100, Dice = "2d6", Mult = 1000, Avg = "7000 gp", Desc = "Jeweled gold crown; jeweled platinum ring" },
+            new ArtEntry { Min = 61, Max = 70, Dice = "3d6", Mult = 100, Avg = "1050 gp", Desc = "Gold dragon comb set with red garnets as eyes; gold and topaz bottle stopper cork; electrum dagger with a star ruby pommel" },
+            new ArtEntry { Min = 71, Max = 80, Dice = "4d6", Mult = 100, Avg = "1400 gp", Desc = "Eyepatch with a sapphire and moonstone eye; fire opal pendant on gold chain; old masterpiece painting" },
+            new ArtEntry { Min = 81, Max = 85, Dice = "5d6", Mult = 100, Avg = "1750 gp", Desc = "Embroidered silk and velvet mantle with moonstones; sapphire pendant on gold chain" },
+            new ArtEntry { Min = 86, Max = 90, Dice = "1d4", Mult = 1000, Avg = "2500 gp", Desc = "Embroidered and bejeweled glove; jeweled anklet; gold music box" },
+            new ArtEntry { Min = 91, Max = 95, Dice = "1d6", Mult = 1000, Avg = "3500 gp", Desc = "Golden circlet with aquamarines; necklace of small pink pearls" },
+            new ArtEntry { Min = 96, Max = 99, Dice = "2d4", Mult = 1000, Avg = "5000 gp", Desc = "Jeweled gold crown; jeweled electrum ring" },
+            new ArtEntry { Min = 100, Max = 100, Dice = "2d6", Mult = 1000, Avg = "7000 gp", Desc = "Gold and ruby ring; gold cup set with emeralds" },
         };
 
         public static readonly MundaneCatEntry[] Table3_8_Categories = new MundaneCatEntry[] {
@@ -771,7 +772,7 @@ namespace DND35e.Treasure
             new WeaponEntry { Min = 11, Max = 15, Name = "Axe, throwing", Cost = 308 },
             new WeaponEntry { Min = 16, Max = 25, Name = "Crossbow, heavy", Cost = 350 },
             new WeaponEntry { Min = 26, Max = 35, Name = "Crossbow, light", Cost = 335 },
-            new WeaponEntry { Min = 36, Max = 39, Name = "Dart", Cost = 300 },
+            new WeaponEntry { Min = 36, Max = 39, Name = "Dart", Cost = 300 }, // +300 gp 5 sp (DMG p.223); costs are whole gp (ITM-155)
             new WeaponEntry { Min = 40, Max = 41, Name = "Javelin", Cost = 301 },
             new WeaponEntry { Min = 42, Max = 46, Name = "Shortbow", Cost = 330 },
             new WeaponEntry { Min = 47, Max = 51, Name = "Shortbow, composite (+0 Str)", Cost = 375 },
@@ -928,6 +929,8 @@ namespace DND35e.Treasure
             new SpecificItemEntry { Min = 38, Max = 40, Name = "Shatterspike", Price = 4315 },
             new SpecificItemEntry { Min = 41, Max = 46, Name = "Dagger of venom", Price = 8302 },
             new SpecificItemEntry { Min = 47, Max = 51, Name = "Trident of warning", Price = 10115 },
+            new SpecificItemEntry { Min = 52, Max = 57, Name = "Assassin's dagger", Price = 18302 }, // the item's own entry, DMG p.226 (table: 10,302)
+            new SpecificItemEntry { Min = 58, Max = 62, Name = "Shifter's sorrow", Price = 12780 },
             new SpecificItemEntry { Min = 63, Max = 66, Name = "Trident of fish command", Price = 18650 },
             new SpecificItemEntry { Min = 67, Max = 74, Name = "Flame tongue", Price = 20715 },
             new SpecificItemEntry { Min = 75, Max = 79, Name = "Luck blade (0 wishes)", Price = 22060 },
@@ -938,6 +941,8 @@ namespace DND35e.Treasure
             new SpecificItemEntry { Min = 99, Max = 100, Name = "Oathbow", Price = 25600 },
         };
         public static readonly SpecificItemEntry[] Table7_16_Major = new SpecificItemEntry[] {
+            new SpecificItemEntry { Min = 1, Max = 4, Name = "Assassin's dagger", Price = 18302 }, // the item's own entry, DMG p.226 (table: 10,302)
+            new SpecificItemEntry { Min = 5, Max = 7, Name = "Shifter's sorrow", Price = 12780 },
             new SpecificItemEntry { Min = 8, Max = 9, Name = "Trident of fish command", Price = 18650 },
             new SpecificItemEntry { Min = 10, Max = 13, Name = "Flame tongue", Price = 20715 },
             new SpecificItemEntry { Min = 14, Max = 17, Name = "Luck blade (0 wishes)", Price = 22060 },
@@ -1088,11 +1093,55 @@ namespace DND35e.Treasure
             new PotionEntry { Min = 76, Max = 100, Name = "Roll on minor potion table", Price = 0, Reroll = "minor" },
         };
         public static readonly PotionEntry[] Table7_17_Major = new PotionEntry[] {
-            new PotionEntry { Min = 1, Max = 20, Name = "Greater magic fang +5 (potion)", Price = 3000, Reroll = null },
-            new PotionEntry { Min = 21, Max = 40, Name = "Greater magic weapon +5 (oil)", Price = 3000, Reroll = null },
-            new PotionEntry { Min = 41, Max = 60, Name = "Magic vestment +5 (oil)", Price = 3000, Reroll = null },
-            new PotionEntry { Min = 61, Max = 80, Name = "Stoneskin (potion)", Price = 950, Reroll = null },
-            new PotionEntry { Min = 81, Max = 100, Name = "Roll on medium potion table", Price = 0, Reroll = "medium" },
+            new PotionEntry { Min = 1, Max = 2, Name = "Blur (potion)", Price = 300, Reroll = null },
+            new PotionEntry { Min = 3, Max = 7, Name = "Cure moderate wounds (potion)", Price = 300, Reroll = null },
+            new PotionEntry { Min = 8, Max = 9, Name = "Darkvision (potion)", Price = 300, Reroll = null },
+            new PotionEntry { Min = 10, Max = 11, Name = "Invisibility (potion or oil)", Price = 300, Reroll = null },
+            new PotionEntry { Min = 12, Max = 12, Name = "Lesser restoration (potion)", Price = 300, Reroll = null },
+            new PotionEntry { Min = 13, Max = 13, Name = "Remove paralysis (potion)", Price = 300, Reroll = null },
+            new PotionEntry { Min = 14, Max = 14, Name = "Shield of faith +3 (potion)", Price = 300, Reroll = null },
+            new PotionEntry { Min = 15, Max = 15, Name = "Undetectable alignment (potion)", Price = 300, Reroll = null },
+            new PotionEntry { Min = 16, Max = 16, Name = "Barkskin +3 (potion)", Price = 600, Reroll = null },
+            new PotionEntry { Min = 17, Max = 18, Name = "Shield of faith +4 (potion)", Price = 600, Reroll = null },
+            new PotionEntry { Min = 19, Max = 20, Name = "Resist energy (type) 20 (potion)", Price = 700, Reroll = null },
+            new PotionEntry { Min = 21, Max = 28, Name = "Cure serious wounds (potion)", Price = 750, Reroll = null },
+            new PotionEntry { Min = 29, Max = 29, Name = "Daylight (oil)", Price = 750, Reroll = null },
+            new PotionEntry { Min = 30, Max = 32, Name = "Displacement (potion)", Price = 750, Reroll = null },
+            new PotionEntry { Min = 33, Max = 33, Name = "Flame arrow (oil)", Price = 750, Reroll = null },
+            new PotionEntry { Min = 34, Max = 38, Name = "Fly (potion)", Price = 750, Reroll = null },
+            new PotionEntry { Min = 39, Max = 39, Name = "Gaseous form (potion)", Price = 750, Reroll = null },
+            new PotionEntry { Min = 40, Max = 41, Name = "Haste (potion)", Price = 750, Reroll = null },
+            new PotionEntry { Min = 42, Max = 44, Name = "Heroism (potion)", Price = 750, Reroll = null },
+            new PotionEntry { Min = 45, Max = 46, Name = "Keen edge (oil)", Price = 750, Reroll = null },
+            new PotionEntry { Min = 47, Max = 47, Name = "Magic circle against (alignment) (potion)", Price = 750, Reroll = null },
+            new PotionEntry { Min = 48, Max = 50, Name = "Neutralize poison (potion)", Price = 750, Reroll = null },
+            new PotionEntry { Min = 51, Max = 52, Name = "Nondetection (potion)", Price = 750, Reroll = null },
+            new PotionEntry { Min = 53, Max = 54, Name = "Protection from energy (type) (potion)", Price = 750, Reroll = null },
+            new PotionEntry { Min = 55, Max = 55, Name = "Rage (potion)", Price = 750, Reroll = null },
+            new PotionEntry { Min = 56, Max = 56, Name = "Remove blindness/deafness (potion)", Price = 750, Reroll = null },
+            new PotionEntry { Min = 57, Max = 57, Name = "Remove curse (potion)", Price = 750, Reroll = null },
+            new PotionEntry { Min = 58, Max = 58, Name = "Remove disease (potion)", Price = 750, Reroll = null },
+            new PotionEntry { Min = 59, Max = 59, Name = "Tongues (potion)", Price = 750, Reroll = null },
+            new PotionEntry { Min = 60, Max = 60, Name = "Water breathing (potion)", Price = 750, Reroll = null },
+            new PotionEntry { Min = 61, Max = 61, Name = "Water walk (potion)", Price = 750, Reroll = null },
+            new PotionEntry { Min = 62, Max = 63, Name = "Barkskin +4 (potion)", Price = 900, Reroll = null },
+            new PotionEntry { Min = 64, Max = 64, Name = "Shield of faith +5 (potion)", Price = 900, Reroll = null },
+            new PotionEntry { Min = 65, Max = 65, Name = "Good hope (potion)", Price = 1050, Reroll = null },
+            new PotionEntry { Min = 66, Max = 68, Name = "Resist energy (type) 30 (potion)", Price = 1100, Reroll = null },
+            new PotionEntry { Min = 69, Max = 69, Name = "Barkskin +5 (potion)", Price = 1200, Reroll = null },
+            new PotionEntry { Min = 70, Max = 73, Name = "Greater magic fang +2 (potion)", Price = 1200, Reroll = null },
+            new PotionEntry { Min = 74, Max = 77, Name = "Greater magic weapon +2 (oil)", Price = 1200, Reroll = null },
+            new PotionEntry { Min = 78, Max = 81, Name = "Magic vestment +2 (oil)", Price = 1200, Reroll = null },
+            new PotionEntry { Min = 82, Max = 82, Name = "Protection from arrows 15/magic (potion)", Price = 1500, Reroll = null },
+            new PotionEntry { Min = 83, Max = 85, Name = "Greater magic fang +3 (potion)", Price = 1800, Reroll = null },
+            new PotionEntry { Min = 86, Max = 88, Name = "Greater magic weapon +3 (oil)", Price = 1800, Reroll = null },
+            new PotionEntry { Min = 89, Max = 91, Name = "Magic vestment +3 (oil)", Price = 1800, Reroll = null },
+            new PotionEntry { Min = 92, Max = 93, Name = "Greater magic fang +4 (potion)", Price = 2400, Reroll = null },
+            new PotionEntry { Min = 94, Max = 95, Name = "Greater magic weapon +4 (oil)", Price = 2400, Reroll = null },
+            new PotionEntry { Min = 96, Max = 97, Name = "Magic vestment +4 (oil)", Price = 2400, Reroll = null },
+            new PotionEntry { Min = 98, Max = 98, Name = "Greater magic fang +5 (potion)", Price = 3000, Reroll = null },
+            new PotionEntry { Min = 99, Max = 99, Name = "Greater magic weapon +5 (oil)", Price = 3000, Reroll = null },
+            new PotionEntry { Min = 100, Max = 100, Name = "Magic vestment +5 (oil)", Price = 3000, Reroll = null },
         };
 
         public static readonly RingEntry[] Table7_18_Minor = new RingEntry[] {
@@ -1135,34 +1184,35 @@ namespace DND35e.Treasure
             new RingEntry { Min = 98, Max = 100, Name = "Ring of Energy resistance, major", Price = 28000 },
         };
         public static readonly RingEntry[] Table7_18_Major = new RingEntry[] {
-            new RingEntry { Min = 1, Max = 2, Name = "Ring of Protection +3", Price = 18000 },
-            new RingEntry { Min = 3, Max = 7, Name = "Ring of Spell storing, minor", Price = 18000 },
-            new RingEntry { Min = 8, Max = 10, Name = "Ring of Invisibility", Price = 20000 },
-            new RingEntry { Min = 11, Max = 15, Name = "Ring of Wizardry (I)", Price = 20000 },
-            new RingEntry { Min = 16, Max = 19, Name = "Ring of Evasion", Price = 25000 },
-            new RingEntry { Min = 20, Max = 25, Name = "Ring of X-ray vision", Price = 25000 },
-            new RingEntry { Min = 26, Max = 28, Name = "Ring of Blinking", Price = 27000 },
-            new RingEntry { Min = 29, Max = 32, Name = "Ring of Energy resistance, major", Price = 28000 },
-            new RingEntry { Min = 33, Max = 39, Name = "Ring of Protection +4", Price = 32000 },
-            new RingEntry { Min = 40, Max = 49, Name = "Ring of Wizardry (II)", Price = 40000 },
-            new RingEntry { Min = 50, Max = 55, Name = "Ring of Freedom of movement", Price = 40000 },
-            new RingEntry { Min = 56, Max = 60, Name = "Ring of Energy resistance, greater", Price = 44000 },
-            new RingEntry { Min = 61, Max = 63, Name = "Ring of Friend shield (pair)", Price = 50000 },
-            new RingEntry { Min = 64, Max = 65, Name = "Ring of Protection +5", Price = 50000 },
-            new RingEntry { Min = 66, Max = 70, Name = "Ring of Shooting stars", Price = 50000 },
-            new RingEntry { Min = 71, Max = 74, Name = "Ring of Spell storing", Price = 50000 },
-            new RingEntry { Min = 75, Max = 79, Name = "Ring of Wizardry (III)", Price = 70000 },
-            new RingEntry { Min = 80, Max = 83, Name = "Ring of Telekinesis", Price = 75000 },
-            new RingEntry { Min = 84, Max = 86, Name = "Ring of Regeneration", Price = 90000 },
-            new RingEntry { Min = 87, Max = 88, Name = "Ring of Three wishes", Price = 97950 },
-            new RingEntry { Min = 89, Max = 89, Name = "Ring of Spell turning", Price = 98280 },
-            new RingEntry { Min = 90, Max = 92, Name = "Ring of Wizardry (IV)", Price = 100000 },
-            new RingEntry { Min = 93, Max = 94, Name = "Ring of Djinni calling", Price = 125000 },
-            new RingEntry { Min = 95, Max = 95, Name = "Ring of Elemental command (air)", Price = 200000 },
-            new RingEntry { Min = 96, Max = 96, Name = "Ring of Elemental command (earth)", Price = 200000 },
-            new RingEntry { Min = 97, Max = 97, Name = "Ring of Elemental command (fire)", Price = 200000 },
-            new RingEntry { Min = 98, Max = 98, Name = "Ring of Elemental command (water)", Price = 200000 },
-            new RingEntry { Min = 99, Max = 100, Name = "Ring of Spell storing, major", Price = 200000 },
+            new RingEntry { Min = 1, Max = 2, Name = "Ring of Energy resistance, minor", Price = 12000 },
+            new RingEntry { Min = 3, Max = 7, Name = "Ring of Protection +3", Price = 18000 },
+            new RingEntry { Min = 8, Max = 10, Name = "Ring of Spell storing, minor", Price = 18000 },
+            new RingEntry { Min = 11, Max = 15, Name = "Ring of Invisibility", Price = 20000 },
+            new RingEntry { Min = 16, Max = 19, Name = "Ring of Wizardry (I)", Price = 20000 },
+            new RingEntry { Min = 20, Max = 25, Name = "Ring of Evasion", Price = 25000 },
+            new RingEntry { Min = 26, Max = 28, Name = "Ring of X-ray vision", Price = 25000 },
+            new RingEntry { Min = 29, Max = 32, Name = "Ring of Blinking", Price = 27000 },
+            new RingEntry { Min = 33, Max = 39, Name = "Ring of Energy resistance, major", Price = 28000 },
+            new RingEntry { Min = 40, Max = 49, Name = "Ring of Protection +4", Price = 32000 },
+            new RingEntry { Min = 50, Max = 55, Name = "Ring of Wizardry (II)", Price = 40000 },
+            new RingEntry { Min = 56, Max = 60, Name = "Ring of Freedom of movement", Price = 40000 },
+            new RingEntry { Min = 61, Max = 63, Name = "Ring of Energy resistance, greater", Price = 44000 },
+            new RingEntry { Min = 64, Max = 65, Name = "Ring of Friend shield (pair)", Price = 50000 },
+            new RingEntry { Min = 66, Max = 70, Name = "Ring of Protection +5", Price = 50000 },
+            new RingEntry { Min = 71, Max = 74, Name = "Ring of Shooting stars", Price = 50000 },
+            new RingEntry { Min = 75, Max = 79, Name = "Ring of Spell storing", Price = 50000 },
+            new RingEntry { Min = 80, Max = 83, Name = "Ring of Wizardry (III)", Price = 70000 },
+            new RingEntry { Min = 84, Max = 86, Name = "Ring of Telekinesis", Price = 75000 },
+            new RingEntry { Min = 87, Max = 88, Name = "Ring of Regeneration", Price = 90000 },
+            new RingEntry { Min = 89, Max = 89, Name = "Ring of Three wishes", Price = 97950 },
+            new RingEntry { Min = 90, Max = 92, Name = "Ring of Spell turning", Price = 98280 },
+            new RingEntry { Min = 93, Max = 94, Name = "Ring of Wizardry (IV)", Price = 100000 },
+            new RingEntry { Min = 95, Max = 95, Name = "Ring of Djinni calling", Price = 125000 },
+            new RingEntry { Min = 96, Max = 96, Name = "Ring of Elemental command (air)", Price = 200000 },
+            new RingEntry { Min = 97, Max = 97, Name = "Ring of Elemental command (earth)", Price = 200000 },
+            new RingEntry { Min = 98, Max = 98, Name = "Ring of Elemental command (fire)", Price = 200000 },
+            new RingEntry { Min = 99, Max = 99, Name = "Ring of Elemental command (water)", Price = 200000 },
+            new RingEntry { Min = 100, Max = 100, Name = "Ring of Spell storing, major", Price = 200000 },
         };
 
         public static readonly RodEntry[] Table7_19_Medium = new RodEntry[] {
@@ -1181,8 +1231,8 @@ namespace DND35e.Treasure
             new RodEntry { Min = 80, Max = 83, Name = "Rod of Metamagic, Maximize, lesser", Price = 14000 },
             new RodEntry { Min = 84, Max = 89, Name = "Rod of Flame extinguishing", Price = 15000 },
             new RodEntry { Min = 90, Max = 97, Name = "Rod of Viper", Price = 19000 },
-            new RodEntry { Min = 98, Max = 99, Name = "Rod of Enemy detection", Price = 23500 },
-            new RodEntry { Min = 100, Max = 100, Name = "Rod of Metamagic, Enlarge, greater", Price = 24500 },
+            new RodEntry { Min = 98, Max = 99, Name = "Rod of Metamagic, Empower", Price = 32500 },
+            new RodEntry { Min = 100, Max = 100, Name = "Rod of Metamagic, Quicken, lesser", Price = 35000 },
         };
         public static readonly RodEntry[] Table7_19_Major = new RodEntry[] {
             new RodEntry { Min = 1, Max = 4, Name = "Rod of Cancellation", Price = 11000 },
@@ -1211,9 +1261,9 @@ namespace DND35e.Treasure
             new RodEntry { Min = 91, Max = 92, Name = "Rod of Lordly might", Price = 70000 },
             new RodEntry { Min = 93, Max = 94, Name = "Rod of Metamagic, Empower, greater", Price = 73000 },
             new RodEntry { Min = 95, Max = 96, Name = "Rod of Metamagic, Quicken", Price = 75500 },
-            new RodEntry { Min = 97, Max = 97, Name = "Rod of Alertness", Price = 85000 },
-            new RodEntry { Min = 98, Max = 98, Name = "Rod of Metamagic, Maximize, greater", Price = 121500 },
-            new RodEntry { Min = 99, Max = 100, Name = "Rod of Metamagic, Quicken, greater", Price = 170000 },
+            new RodEntry { Min = 97, Max = 98, Name = "Rod of Alertness", Price = 85000 },
+            new RodEntry { Min = 99, Max = 99, Name = "Rod of Metamagic, Maximize, greater", Price = 121500 },
+            new RodEntry { Min = 100, Max = 100, Name = "Rod of Metamagic, Quicken, greater", Price = 170000 },
         };
 
         public static readonly StaffEntry[] Table7_25_Medium = new StaffEntry[] {
@@ -1390,6 +1440,7 @@ namespace DND35e.Treasure
             new WandEntry { Min = 93, Max = 93, Name = "Wand of Lightning bolt (10th)", Price = 22500 },
             new WandEntry { Min = 94, Max = 94, Name = "Wand of Chaos hammer (8th)", Price = 24000 },
             new WandEntry { Min = 95, Max = 95, Name = "Wand of Holy smite (8th)", Price = 24000 },
+            new WandEntry { Min = 96, Max = 96, Name = "Wand of Order's wrath (8th)", Price = 24000 },
             new WandEntry { Min = 97, Max = 97, Name = "Wand of Unholy blight (8th)", Price = 24000 },
             new WandEntry { Min = 98, Max = 99, Name = "Wand of Restoration", Price = 26000 },
             new WandEntry { Min = 100, Max = 100, Name = "Wand of Stoneskin", Price = 33500 },
@@ -1474,7 +1525,7 @@ namespace DND35e.Treasure
             new WondrousEntry { Min = 87, Max = 87, Name = "Amulet of mighty fists +1", Price = 6000 },
             new WondrousEntry { Min = 88, Max = 88, Name = "Horseshoes of a zephyr", Price = 6000 },
             new WondrousEntry { Min = 89, Max = 89, Name = "Pipes of haunting", Price = 6000 },
-            new WondrousEntry { Min = 90, Max = 90, Name = "Necklace of fireballs type V", Price = 6150 },
+            new WondrousEntry { Min = 90, Max = 90, Name = "Necklace of fireballs type V", Price = 5850 }, // the item's own entry, DMG p.263 (table: 6,150)
             new WondrousEntry { Min = 91, Max = 91, Name = "Gloves of swimming and climbing", Price = 6250 },
             new WondrousEntry { Min = 92, Max = 92, Name = "Bag of tricks, tan", Price = 6300 },
             new WondrousEntry { Min = 93, Max = 93, Name = "Circlet of blasting, minor", Price = 6480 },
@@ -1484,7 +1535,7 @@ namespace DND35e.Treasure
             new WondrousEntry { Min = 97, Max = 97, Name = "Cloak of the manta ray", Price = 7200 },
             new WondrousEntry { Min = 98, Max = 98, Name = "Bottle of air", Price = 7250 },
             new WondrousEntry { Min = 99, Max = 99, Name = "Bag of holding type III", Price = 7400 },
-            new WondrousEntry { Min = 100, Max = 100, Name = "Periapt of health", Price = 7400 },
+            new WondrousEntry { Min = 100, Max = 100, Name = "Periapt of health", Price = 7500 }, // the item's own entry, DMG p.263 (table: 7,400)
         };
 
         public static readonly WondrousEntry[] Table7_28 = new WondrousEntry[] {
@@ -1509,7 +1560,7 @@ namespace DND35e.Treasure
             new WondrousEntry { Min = 19, Max = 19, Name = "Pearl of power, 3rd-level spell", Price = 9000 },
             new WondrousEntry { Min = 20, Max = 20, Name = "Talisman of the sphere", Price = 9000 },
             new WondrousEntry { Min = 21, Max = 21, Name = "Figurine of wondrous power, serpentine owl", Price = 9100 },
-            new WondrousEntry { Min = 22, Max = 22, Name = "Necklace of fireballs type VII", Price = 9150 },
+            new WondrousEntry { Min = 22, Max = 22, Name = "Necklace of fireballs type VII", Price = 8700 }, // the item's own entry, DMG p.263 (table: 9,150)
             new WondrousEntry { Min = 23, Max = 23, Name = "Strand of prayer beads, lesser", Price = 9600 },
             new WondrousEntry { Min = 24, Max = 24, Name = "Bag of holding type IV", Price = 10000 },
             new WondrousEntry { Min = 25, Max = 25, Name = "Figurine of wondrous power, bronze griffon", Price = 10000 },
@@ -1566,7 +1617,7 @@ namespace DND35e.Treasure
             new WondrousEntry { Min = 78, Max = 78, Name = "Circlet of blasting, major", Price = 23760 },
             new WondrousEntry { Min = 79, Max = 79, Name = "Amulet of mighty fists +2", Price = 24000 },
             new WondrousEntry { Min = 80, Max = 80, Name = "Cloak of displacement, minor", Price = 24000 },
-            new WondrousEntry { Min = 81, Max = 81, Name = "Helm of underwater action", Price = 24000 },
+            new WondrousEntry { Min = 81, Max = 81, Name = "Helm of underwater action", Price = 57000 }, // the item's own entry, DMG p.259 (table: 24,000)
             new WondrousEntry { Min = 82, Max = 82, Name = "Bracers of archery, greater", Price = 25000 },
             new WondrousEntry { Min = 83, Max = 83, Name = "Bracers of armor +5", Price = 25000 },
             new WondrousEntry { Min = 84, Max = 84, Name = "Cloak of resistance +5", Price = 25000 },
@@ -1690,9 +1741,8 @@ namespace DND35e.Treasure
             new WondrousEntry { Min = 100, Max = 100, Name = "Mirror of life trapping", Price = 200000 },
         };
 
-        // Scroll spell tables filtered to only include spells implemented in the game.
-        // Spells not yet in SpellDatabase are excluded to prevent generating unusable scrolls.
-        // Original DMG tables had 734 entries; filtered down to 333 implemented spells.
+        // Scroll spells by level, a hand-kept part of DMG Tables 7-23 and 7-24 (p.239-243): the d% weights are missing, many
+        // printed rows too, and some of the spells listed are still placeholders in SpellDatabase (ITM-198).
         public static readonly Dictionary<string, string[]> ScrollSpells = new Dictionary<string, string[]>
         {
             { "arcane_0", new string[] { "acid splash", "arcane mark", "dancing lights", "daze", "detect magic", "detect poison", "disrupt undead", "flare", "ghost sound", "light", "mage hand", "mending", "message", "open/close", "prestidigitation", "ray of frost", "read magic", "resistance", "touch of fatigue" } },
@@ -1700,17 +1750,17 @@ namespace DND35e.Treasure
             { "arcane_2", new string[] { "arcane lock", "bear's endurance", "blindness/deafness", "blur", "bull's strength", "calm emotions", "cat's grace", "command undead", "continual flame", "cure moderate wounds", "darkness", "darkvision", "daze monster", "delay poison", "detect thoughts", "disguise self", "eagle's splendor", "enthrall", "false life", "flaming sphere", "fog cloud", "fox's cunning", "ghoul touch", "glitterdust", "gust of wind", "hypnotic pattern", "invisibility", "knock", "levitate", "locate object", "melf's acid arrow", "minor image", "mirror image", "obscure object", "owl's wisdom", "protection from arrows", "pyrotechnics", "resist energy", "rope trick", "scare", "scorching ray", "see invisibility", "shatter", "silence", "sound burst", "spectral hand", "spider climb", "summon monster II", "summon swarm", "tasha's hideous laughter", "touch of idiocy", "web", "whispering wind" } },
             { "arcane_3", new string[] { "blink", "cure serious wounds", "daylight", "deep slumber", "dispel magic", "displacement", "fireball", "flame arrow", "gentle repose", "halt undead", "haste", "heroism", "hold person", "invisibility sphere", "keen edge", "lightning bolt", "magic circle against chaos/evil/good/law", "magic weapon greater", "protection from energy", "rage", "ray of exhaustion", "shrink item", "sleet storm", "slow", "stinking cloud", "summon monster III", "vampiric touch", "wind wall" } },
             { "arcane_4", new string[] { "bestow curse", "charm monster", "confusion", "contagion", "crushing despair", "cure critical wounds", "dimension door", "dimensional anchor", "enervation", "enlarge person mass", "evard's black tentacles", "fear", "fire shield", "freedom of movement", "globe of invulnerability lesser", "ice storm", "invisibility greater", "neutralize poison", "otiluke's resilient sphere", "phantasmal killer", "rainbow pattern", "reduce person mass", "remove curse", "repel vermin", "shout", "solid fog", "stoneskin", "summon monster IV", "wall of fire", "wall of ice" } },
-            { "arcane_5", new string[] { "cone of cold", "dismissal", "hold monster", "mind fog", "passwall", "persistent image", "telekinesis", "wall of force" } },
+            { "arcane_5", new string[] { "break enchantment", "cone of cold", "dismissal", "hold monster", "mind fog", "passwall", "persistent image", "telekinesis", "wall of force" } },
             { "arcane_6", new string[] { "acid fog", "chain lightning", "circle of death", "disintegrate", "flesh to stone", "globe of invulnerability", "mislead", "stone to flesh", "suggestion mass", "true seeing" } },
             { "arcane_7", new string[] { "plane shift", "spell turning" } },
             { "arcane_8", new string[] { "protection from spells", "sunburst" } },
             { "arcane_9", new string[] { "wish" } },
-            { "divine_0", new string[] { "create water", "cure minor wounds", "detect magic", "detect poison", "flare", "guidance", "inflict minor wounds", "light", "mending", "purify food and drink", "read magic", "resistance", "virtue" } },
-            { "divine_1", new string[] { "alarm", "bane", "bless", "calm animals", "cause fear", "command", "comprehend languages", "cure light wounds", "deathwatch", "detect chaos/evil/good/law", "detect undead", "divine favor", "doom", "endure elements", "entangle", "entropic shield", "hide from undead", "inflict light wounds", "jump", "longstrider", "magic stone", "magic weapon", "obscuring mist", "produce flame", "protection from chaos/evil/good/law", "remove fear", "sanctuary", "shield of faith", "summon monster I" } },
-            { "divine_2", new string[] { "augury", "barkskin", "bear's endurance", "bull's strength", "calm emotions", "cat's grace", "consecrate", "cure moderate wounds", "darkness", "death knell", "delay poison", "desecrate", "eagle's splendor", "enthrall", "find traps", "flaming sphere", "fog cloud", "gentle repose", "gust of wind", "heat metal", "hold animal", "hold person", "inflict moderate wounds", "make whole", "owl's wisdom", "remove paralysis", "resist energy", "restoration lesser", "shatter", "shield other", "silence", "soften earth and stone", "sound burst", "spider climb", "spiritual weapon", "status", "summon monster II", "summon swarm", "zone of truth" } },
-            { "divine_3", new string[] { "bestow curse", "blindness/deafness", "contagion", "continual flame", "cure serious wounds", "darkvision", "daylight", "dispel magic", "dominate animal", "glyph of warding", "inflict serious wounds", "invisibility purge", "locate object", "magic circle against chaos/evil/good/law", "magic vestment", "neutralize poison", "obscure object", "plant growth", "prayer", "protection from energy", "remove blindness/deafness", "remove curse", "remove disease", "searing light", "sleet storm", "summon monster III", "wind wall" } },
-            { "divine_4", new string[] { "command plants", "cure critical wounds", "death ward", "dimensional anchor", "dismissal", "divine power", "freedom of movement", "giant vermin", "imbue with spell ability", "inflict critical wounds", "magic weapon greater", "poison", "repel vermin", "restoration", "spell immunity", "spike stones", "summon monster IV" } },
-            { "divine_5", new string[] { "flame strike", "ice storm", "insect plague", "plane shift", "stoneskin", "true seeing", "wall of fire", "wall of thorns" } },
+            { "divine_0", new string[] { "create water", "cure minor wounds", "detect magic", "detect poison", "flare", "guidance", "inflict minor wounds", "know direction", "light", "mending", "purify food and drink", "read magic", "resistance", "virtue" } },
+            { "divine_1", new string[] { "alarm", "bane", "bless", "bless weapon", "calm animals", "cause fear", "command", "comprehend languages", "cure light wounds", "deathwatch", "detect chaos/evil/good/law", "detect undead", "divine favor", "doom", "endure elements", "entangle", "entropic shield", "faerie fire", "hide from undead", "inflict light wounds", "jump", "longstrider", "magic fang", "magic stone", "magic weapon", "obscuring mist", "produce flame", "protection from chaos/evil/good/law", "remove fear", "sanctuary", "shield of faith", "summon monster I", "summon nature's ally I" } },
+            { "divine_2", new string[] { "augury", "barkskin", "bear's endurance", "bull's strength", "calm emotions", "cat's grace", "consecrate", "cure moderate wounds", "darkness", "death knell", "delay poison", "desecrate", "eagle's splendor", "enthrall", "find traps", "flaming sphere", "fog cloud", "gentle repose", "gust of wind", "heat metal", "hold animal", "hold person", "inflict moderate wounds", "make whole", "owl's wisdom", "remove paralysis", "resist energy", "restoration lesser", "shatter", "shield other", "silence", "soften earth and stone", "sound burst", "spider climb", "spiritual weapon", "status", "summon monster II", "summon nature's ally II", "summon swarm", "zone of truth" } },
+            { "divine_3", new string[] { "bestow curse", "blindness/deafness", "call lightning", "contagion", "continual flame", "cure serious wounds", "darkvision", "daylight", "deeper darkness", "dispel magic", "dominate animal", "glyph of warding", "inflict serious wounds", "invisibility purge", "locate object", "magic circle against chaos/evil/good/law", "magic vestment", "neutralize poison", "obscure object", "plant growth", "prayer", "protection from energy", "remove blindness/deafness", "remove curse", "remove disease", "searing light", "sleet storm", "summon monster III", "summon nature's ally III", "wind wall" } },
+            { "divine_4", new string[] { "break enchantment", "command plants", "cure critical wounds", "death ward", "dimensional anchor", "dismissal", "divine power", "freedom of movement", "giant vermin", "imbue with spell ability", "inflict critical wounds", "magic weapon greater", "poison", "repel vermin", "restoration", "spell immunity", "spike stones", "summon monster IV", "summon nature's ally IV" } },
+            { "divine_5", new string[] { "break enchantment", "flame strike", "ice storm", "insect plague", "plane shift", "stoneskin", "true seeing", "wall of fire", "wall of thorns" } },
             { "divine_6", new string[] { "heal" } },
             { "divine_7", new string[] { "restoration greater", "resurrection" } },
             { "divine_8", new string[] { "earthquake", "shield of law", "sunburst" } },

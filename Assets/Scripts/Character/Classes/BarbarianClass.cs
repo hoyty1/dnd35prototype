@@ -39,19 +39,17 @@ public class BarbarianClass : ICharacterClass
     public int DefaultShieldBonus => 0;
     public int DefaultDamageDice => 12;
 
+    // The half-orc barbarian package's armor, weapons and arrows (PHB p.26).
     public void SetupStartingEquipment(InventoryComponent inv)
     {
         ItemDatabase.Init();
-        inv.CharacterInventory.DirectEquip(ItemDatabase.CloneItem(ItemIDs.HIDE_ARMOR), EquipSlot.Armor);
+        inv.CharacterInventory.DirectEquip(ItemDatabase.CloneItem(ItemIDs.STUDDED_LEATHER), EquipSlot.Armor);
         inv.CharacterInventory.DirectEquip(ItemDatabase.CloneItem(ItemIDs.GREATAXE), EquipSlot.RightHand);
 
-        inv.CharacterInventory.AddItem(ItemDatabase.CloneItem(ItemIDs.JAVELIN));
-        inv.CharacterInventory.AddItem(ItemDatabase.CloneItem(ItemIDs.JAVELIN));
-        inv.CharacterInventory.AddItem(ItemDatabase.CloneItem(ItemIDs.JAVELIN));
-        inv.CharacterInventory.AddItem(ItemDatabase.CloneItem(ItemIDs.POTION_HEALING));
-        inv.CharacterInventory.AddItem(ItemDatabase.CloneItem(ItemIDs.POTION_HEALING));
-        inv.CharacterInventory.AddItem(ItemDatabase.CloneItem(ItemIDs.POTION_SHIELD_OF_FAITH));
-        Debug.Log("[Barbarian] Equipment: Hide Armor, Greataxe, 3x Javelin");
+        inv.CharacterInventory.AddItem(ItemDatabase.CloneItem(ItemIDs.SHORTBOW));
+        inv.CharacterInventory.AddItem(ItemDatabase.CloneItem(ItemIDs.AMMO_ARROW));
+        inv.CharacterInventory.AddItem(ItemDatabase.CloneItem(ItemIDs.DAGGER));
+        Debug.Log("[Barbarian] Equipment: Studded Leather, Greataxe, Shortbow, Arrows (20), Dagger");
     }
 
     // Spellcasting
@@ -60,7 +58,7 @@ public class BarbarianClass : ICharacterClass
     // UI
     public Color TitleColor => new Color(0.9f, 0.4f, 0.3f);
     public Color ButtonColor => new Color(0.5f, 0.15f, 0.1f);
-    public string InfoText => "Hit Die: d12 | BAB: +3 (full)\nGood Saves: Fortitude\n\u2022 Rage 1/day (+4 STR/CON)\nEquipment: Hide Armor, Greataxe";
+    public string InfoText => "Hit Die: d12 | BAB: +3 (full)\nGood Saves: Fortitude\n\u2022 Rage 1/day (+4 STR/CON)\nEquipment: Studded Leather, Greataxe";
 
     // Class Features
     // D&D 3.5e PHB p.24-26: Barbarians do NOT receive any automatic feats.
@@ -92,10 +90,9 @@ public class BarbarianClass : ICharacterClass
             ChosenAlignment = Alignment.ChaoticNeutral
         };
         data.ComputeFinalStats();
-        data.SkillRanks["Intimidate"] = 6;
-        data.SkillRanks["Listen"] = 4;
-        data.SkillRanks["Climb"] = 4;
-        data.SkillRanks["Swim"] = 4;
+        // 12 skill points at Int 6 (8 with the half-orc's -2): 2 x 4 + 2 + 2 (PHB p.24)
+        data.SkillRanks["Climb"] = 6;
+        data.SkillRanks["Listen"] = 6;
         return data;
     }
 }

@@ -38,6 +38,8 @@ General class lists (`AvailableFor` entries without a domain), counted at the pe
 - 37 class entries sat at a level other than the spell's `SpellLevel` at the commit above (for example Hold Person: `SpellLevel` 2, Wizard 3; Bestow Curse: 3, Wizard 4; See Invisible: 2, Bard 3). Since batch 15 step 4 (2026-11-30, R5) slots, preparation, permission to cast and the spend read the casting class's level (`SpellcastingComponent.SpellLevelForClass`, `GetCastingSpellLevel`), as the save DC already did, so these are right at runtime; only the log line and the Concentration DCs (defensive, grappled, damaged after an attack of opportunity, and those of a maintained or held spell) still read `SpellLevel` (SPL-008). Step 4 also changed the counts above: Flame Strike, Acid Fog, Plane Shift, Heal, True Seeing and Mislead moved to their PHB levels and the formerly `domain_*` spells left the Cleric list for their druid, ranger and arcane entries (see the table below); the class-and-level table predates that step. Batch 15 step 5 (2026-11-30, SPL-021, SPL-266, SPL-267) put Summon Monster I-IV on the Bard list at 1-4 (PHB p.285-286), four Bard entries the table does not count.
 - Every casting class's slots follow its PHB or DMG table to 20th level since batch 15 step 3 (2026-11-30, `SpellSlotTables`, SPL-041), so a spell of any level the table gives can be prepared or known; the "Reachable" column predates that step.
 
+- Since 2026-12-23, also not in the table: Bard entries for Open/Close (0), Comprehend Languages, Feather Fall, Nystul's Magic Aura, Obscure Object, Silent Image and Ventriloquism (1), Detect Thoughts, Locate Object, Minor Image and Whispering Wind (2); Gentle Repose at Sor/Wiz 3; Zone of Truth (2) and Restoration (4) for the Paladin.
+
 ### Implementation status
 
 Each spell was classified by whether its ID (constant or literal, aliases resolved) appears in effect code: `Spell/` outside `Database/`, the GameManager partials in `_Core/`, `Services/`, `Combat/` and the `CharacterStats`/`CharacterController` effect hooks. Class default lists, NPC and dragon data, treasure tables, AI, UI and item factories were not counted. The heuristic over-counts: a referenced handler can still be partial (SPL-043, SPL-045, SPL-131). Since SPL-037 (2026-10-09) every `ApplySpellBuff` branch is reachable on both cast paths.
@@ -67,9 +69,9 @@ The flag does not block casting; it filters auto-prepare, the item factories, NP
 
 | Level | Spells |
 |---|---|
-| 0 | Arcane Mark (Wiz), Detect Magic (Brd/Clr/Drd/Wiz), Detect Poison (Clr/Drd/Wiz 0, Pal/Rgr 1), Light (Brd/Clr/Drd/Wiz), Mage Hand (Brd/Wiz), Open/Close (Wiz), Read Magic (Brd/Clr/Drd/Wiz 0, Pal/Rgr 1) |
-| 1 | Alarm (Brd/Rgr/Wiz), Comprehend Languages (Clr/Wiz), Deathwatch (Clr), Detect Secret Doors (Clr), Endure Elements (Clr/Drd/Pal/Rgr/Wiz), Erase, Feather Fall, Floating Disk, Hold Portal, Identify, Mount, Nystul's Magic Aura, Silent Image, Unseen Servant, Ventriloquism (all Wiz) |
-| 2 | Arcane Lock, Darkvision, Detect Thoughts, Knock, Minor Image, Pyrotechnics, Rope Trick, Spider Climb, Whispering Wind (Wiz); Augury, Delay Poison, Enthrall, Find Traps, Gentle Repose, Lesser Restoration, Make Whole, Remove Paralysis, Status, Zone of Truth (Clr); Locate Object, Obscure Object (Wiz 2, Clr 3) |
+| 0 | Arcane Mark (Wiz), Detect Magic (Brd/Clr/Drd/Wiz), Detect Poison (Clr/Drd/Wiz 0, Pal/Rgr 1), Light (Brd/Clr/Drd/Wiz), Mage Hand (Brd/Wiz), Open/Close (Brd/Wiz), Read Magic (Brd/Clr/Drd/Wiz 0, Pal/Rgr 1) |
+| 1 | Alarm (Brd/Rgr/Wiz), Comprehend Languages (Brd/Clr/Wiz), Deathwatch (Clr), Detect Secret Doors (Clr), Endure Elements (Clr/Drd/Pal/Rgr/Wiz), Erase, Feather Fall, Floating Disk, Hold Portal, Identify, Mount, Nystul's Magic Aura, Silent Image, Unseen Servant, Ventriloquism (all Wiz; Feather Fall, Nystul's Magic Aura, Silent Image and Ventriloquism also Brd) |
+| 2 | Arcane Lock, Darkvision, Detect Thoughts, Knock, Minor Image, Pyrotechnics, Rope Trick, Spider Climb, Whispering Wind (Wiz; Detect Thoughts, Minor Image and Whispering Wind also Brd); Augury, Delay Poison, Enthrall, Find Traps, Gentle Repose (also Wiz 3), Lesser Restoration, Make Whole, Remove Paralysis, Status, Zone of Truth (Clr; Zone of Truth also Pal); Locate Object, Obscure Object (Wiz 2, Clr 3; Brd 2 and 1) |
 | 3-4 | Glyph of Warding (Clr 3; resolves as 2d8 fire, likely against its caster, SPL-044), Giant Vermin (Clr 4) |
 
 ### Database entries that deviate from the PHB
@@ -80,7 +82,7 @@ Levels and lists below are from the PHB spell lists (Chapter 11), checked from m
 |---|---|---|
 | Acid Fog | "-2 attack area" (SPL-048); at Sor/Wiz 6 since batch 15 step 4 (SPL-099) | Sor/Wiz 6 |
 | Acid Arrow and Melf's Acid Arrow | two entries (`acid_arrow`, data-driven; `melfs_acid_arrow`, bespoke) (SPL-103) | one spell, Sor/Wiz 2 |
-| `test_cone_30`, `test_cone_60`, `test_line_60` | registered on the Wiz/Sor 2 list (SPL-104) | test fixtures, not PHB spells |
+| `test_cone_30`, `test_cone_60`, `test_line_60` | registered on the Wiz/Sor 2 list (SPL-104), but no longer in the default wizard spellbook (2026-12-23) | test fixtures, not PHB spells |
 | Druid cure ladder | Cure Moderate 2, Cure Serious 3, no Cure Critical (SPL-101) | Drd 3, 4, 5 |
 | Dispel Magic | Drd 3 and Drd 4 (SPL-101) | Drd 4 only |
 | Ranger | Cure Light Wounds 1, Detect Undead 1 (SPL-101) | Cure Light Wounds 2; Detect Undead not on the list |
@@ -94,12 +96,12 @@ PHB levels from memory, not checked against the book text. "Not in DB" means no 
 
 | Class | Not in DB | In DB, not on this class's list |
 |---|---|---|
-| Wizard/Sorcerer | Magic Mouth, Misdirection (2); Tongues, Gaseous Form, Major Image, Arcane Sight, Clairaudience/Clairvoyance, Nondetection, Water Breathing (3); Animate Dead, Polymorph, Shadow Conjuration, Scrying, Lesser Geas, Stone Shape, Minor Creation (4); Cloudkill, Teleport, Summon Monster V, Wall of Stone, Feeblemind, Baleful Polymorph, Waves of Fatigue, Overland Flight, Transmute Rock to Mud (5) | Detect Secret Doors (1); Gentle Repose (3); Dismissal (5) |
+| Wizard/Sorcerer | Magic Mouth, Misdirection (2); Tongues, Gaseous Form, Major Image, Arcane Sight, Clairaudience/Clairvoyance, Nondetection, Water Breathing (3); Animate Dead, Polymorph, Shadow Conjuration, Scrying, Lesser Geas, Stone Shape, Minor Creation (4); Cloudkill, Teleport, Summon Monster V, Wall of Stone, Feeblemind, Baleful Polymorph, Waves of Fatigue, Overland Flight, Transmute Rock to Mud (5) | Detect Secret Doors (1); Dismissal (5) |
 | Cleric | Bless Water, Curse Water (1); Undetectable Alignment (2); Animate Dead, Create Food and Water, Deeper Darkness, Speak with Dead, Stone Shape, Water Breathing (3); Air Walk, Discern Lies, Divination, Tongues, Sending, Lesser Planar Ally (4); Raise Dead, Mass Cure Light Wounds, Slay Living, Righteous Might, Dispel Evil/Good/Law/Chaos, Spell Resistance, Summon Monster V, Wall of Stone, Commune (5) | Flame Strike and Plane Shift at 5 (registered at 2 and 7) |
 | Druid | Charm Animal, Faerie Fire, Goodberry, Shillelagh, Speak with Animals, Pass without Trace (1); Flame Blade, Chill Metal, Tree Shape (2); Greater Magic Fang, Spike Growth, Stone Shape (3); Rusting Grasp, Reincarnate, Air Walk, Scrying (4); Baleful Polymorph, Call Lightning Storm, Summon Nature's Ally V, Transmute Rock to Mud (5) | Cure Minor Wounds, Flare, Guidance, Virtue (0); Calm Animals, Longstrider, Magic Stone, Produce Flame (1); Heat Metal, Hold Animal, Soften Earth and Stone, Lesser Restoration, Delay Poison, Spider Climb (2); Neutralize Poison, Poison, Remove Disease (3); Flame Strike, Giant Vermin, Repel Vermin (4); Cure Critical Wounds, Death Ward (5) |
-| Bard | Summon Instrument (0); Lesser Confusion, Magic Mouth (1); Tongues, Misdirection (2); Good Hope, Major Image, Gaseous Form, Lesser Geas (3); Greater Dispel Magic, Mass Cure Light Wounds, Greater Heroism, Summon Monster V (5) | Flare, Open/Close (0); Cause Fear, Comprehend Languages, Detect Secret Doors, Erase, Feather Fall, Identify, Nystul's Magic Aura, Obscure Object, Silent Image, Summon Monster I, Unseen Servant, Ventriloquism (1); Calm Emotions, Detect Thoughts, Enthrall, Locate Object, Minor Image, Pyrotechnics, Summon Monster II, Whispering Wind, Delay Poison (2); Blink, Confusion, Remove Curse, Summon Monster III (3); Summon Monster IV, Neutralize Poison, Repel Vermin (4) |
+| Bard | Summon Instrument (0); Lesser Confusion, Magic Mouth (1); Tongues, Misdirection (2); Good Hope, Major Image, Gaseous Form, Lesser Geas (3); Greater Dispel Magic, Mass Cure Light Wounds, Greater Heroism, Summon Monster V (5) | Flare (0); Cause Fear, Detect Secret Doors, Erase, Identify, Summon Monster I, Unseen Servant (1); Calm Emotions, Enthrall, Pyrotechnics, Summon Monster II, Delay Poison (2); Blink, Confusion, Remove Curse, Summon Monster III (3); Summon Monster IV, Neutralize Poison, Repel Vermin (4) |
 | Ranger | Charm Animal, Speak with Animals, Pass without Trace (1) and most other Ranger utility spells | Calm Animals, Longstrider, Delay Poison (1); Hold Animal, Summon Nature's Ally II (2; Cure Light Wounds is on the list, but at 1); Neutralize Poison, Remove Disease, Cure Moderate Wounds, Darkvision, Summon Nature's Ally III (3); Cure Serious Wounds, Summon Nature's Ally IV (4) |
-| Paladin | Bless Water (1); Undetectable Alignment (2); Discern Lies, Heal Mount (3); Holy Sword, Dispel Evil, Mark of Justice (4) | Create Water, Lesser Restoration, Virtue (1); Delay Poison, Remove Paralysis, Shield Other, Zone of Truth (2); Cure Moderate Wounds, Prayer, Remove Blindness/Deafness (3); Cure Serious Wounds, Death Ward, Neutralize Poison, Restoration (4) |
+| Paladin | Bless Water (1); Undetectable Alignment (2); Discern Lies, Heal Mount (3); Holy Sword, Dispel Evil, Mark of Justice (4) | Create Water, Lesser Restoration, Virtue (1); Delay Poison, Remove Paralysis, Shield Other (2); Cure Moderate Wounds, Prayer, Remove Blindness/Deafness (3); Cure Serious Wounds, Death Ward, Neutralize Poison (4) |
 
 Fly (Sor/Wiz 3, Travel 3) is in the database since batch 16 step 6 (2026-12-02, PHB p.232: `TryResolveFlySpellEffect`, `FallingRules` for its descent), and Suggestion (Brd 2, Sor/Wiz 3) since step 8c (2026-12-02, PHB p.285: `TryResolveSuggestionSpellEffect`, the bard's `Suggested` condition; a language-dependent spell has no effect on a creature of Intelligence 2 or less, a deafened one or one in a Silence, `LanguageDependentRules`, SPL-334). For the encounter-driven game loop, the high-value gaps are the combat staples Cloudkill, Summon Monster V and Summon Nature's Ally V, Raise Dead (the only raising effects in the database are Resurrection, Clr 7, which no Cleric can reach, and Wish, Sor/Wiz 9), Mass Cure Light Wounds and Righteous Might.
 
@@ -155,21 +157,21 @@ The example values match `Tests/Magic/SpellRangeCategoryTests.cs`. `SpellRanges.
 - The database idiom is the object initializer `RangeCategory = SpellRangeCategory.Medium`. `SpellData.CreateWithRange`, `SetRange`, `SetRangeClose/Medium/Long` exist but only tests call them.
 - The `RangeCategory` setter has a side effect: a non-Custom value calls `SpellRanges.Configure`, which overwrites `RangeSquares`, `RangeIncreasePerLevels` and `RangeIncreaseSquares`. A later `RangeSquares = N` in the same initializer changes the raw field, but range math ignores it, because `GetRangeSquaresForCasterLevel` uses the category profile for any non-Custom category.
 - With Custom or no category, `SpellRanges.TryDetectCategory` promotes raw values only on an exact (base, per-levels, squares) match; otherwise the raw values are used as a fixed range. A base of 0 or less is returned unchanged (self).
-- AoE placement uses `AoERangeSquares` when it is above 0, a fixed value that does not scale: Acid Fog 22, Call Lightning 22, Flame Strike 22, Fog Cloud 22, Rainbow Pattern 20, Obscuring Mist 4, Darkness 1, Deeper Darkness 1, Daylight 1.
+- AoE placement uses `AoERangeSquares` when it is above 0, a fixed value that does not scale: Call Lightning 22, Flame Strike 22, Fog Cloud 22, Rainbow Pattern 20, Obscuring Mist 4, Darkness 1, Deeper Darkness 1, Daylight 1.
 
-**The 41 raw-range entries** (43 at the commit above; Summon Monster I and II have Close range since batch 15 step 5, SPL-021). None sets a per-level increase, so all are fixed ranges. For cone and line spells `RangeSquares` holds the area length.
+**The 33 raw-range entries** (43 at the commit above; Summon Monster I and II have Close range since batch 15 step 5, SPL-021; on 2026-12-23 nine more got their PHB range category and Crushing Despair its fixed 30 ft). None sets a per-level increase, so all are fixed ranges. For cone and line spells `RangeSquares` holds the area length.
 
 | `RangeSquares` | Spells |
 |---|---|
 | 0 | Bane, Bless, Bless Weapon, Prayer |
 | 2 | Mending, Prestidigitation, Purify Food and Drink |
 | 3 | Burning Hands, Color Spray (cones) |
-| 5 | Alarm, Create Water, Detect Poison, Erase, Feather Fall, Ghost Sound, Mage Hand, Make Whole, Mount, Open/Close, Remove Paralysis, Unseen Servant, Ventriloquism, Zone of Truth |
-| 6 | Fear, Shout, Flame Jet (cones) |
-| 8 | Minor Image, Pyrotechnics, Silent Image |
+| 5 | Alarm, Create Water, Erase, Ghost Sound, Mage Hand, Make Whole, Mount, Remove Paralysis, Unseen Servant |
+| 6 | Crushing Despair, Fear, Shout, Flame Jet (cones) |
+| 8 | Pyrotechnics |
 | 10 | none (Bane's 10 is its `AreaRadius`; its `RangeSquares` is 0, listed above) |
 | 12 | Detect Thoughts; Gust of Wind, Lightning Lance (lines); Glacial Blast (cone) |
-| 22 | Acid Fog, Call Lightning, Enthrall, Hold Portal, Knock, Message |
+| 22 | Call Lightning, Enthrall, Knock, Message |
 | 24 | Lightning Bolt (line), Produce Flame |
 
 PHB Close-range spells among them (Ghost Sound, Mage Hand and others) therefore never grow with caster level.

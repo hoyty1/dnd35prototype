@@ -158,7 +158,8 @@ public class WindEffectManager : MonoBehaviour
             if (!overlaps)
                 continue;
 
-            if (wind.Strength >= WindStrength.Severe)
+            // A fog that only a severe wind disperses (Solid Fog) takes 1 round of it (PHB p.281); lighter fogs go at once.
+            if (wind.Strength >= WindStrength.Severe && area.RequiredWindStrength < WindStrength.Severe)
             {
                 area.LogWindDispersion($"{wind.EffectName} instantly disperses {area.EffectName}!");
                 area.ExpireEffect();

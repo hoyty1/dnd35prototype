@@ -22,7 +22,7 @@ public enum DetectionType
 
 /// <summary>
 /// Info about a single detected creature, per D&D 3.5e rules.
-/// Aura strength is based on creature HD (or undead HD).
+/// Aura strength is based on creature type and HD, and on cleric level.
 /// </summary>
 [System.Serializable]
 public class DetectedCreatureInfo
@@ -34,22 +34,75 @@ public class DetectedCreatureInfo
     public Vector2Int GridPosition;
 
     /// <summary>
-    /// Calculate aura strength from HD per PHB p.218 table.
-    /// For alignment auras on creatures:
-    ///   HD 1       = Faint
-    ///   HD 2-4     = Faint
-    ///   HD 5-10    = Moderate
-    ///   HD 11-25   = Strong
-    ///   HD 26+     = Overwhelming
-    /// Undead uses same scale but is always detectable regardless of alignment.
+    /// Aura strength of a detected creature. Detect Undead grades by the undead's Hit Dice (PHB p.220). The alignment
+    /// spells use the aura power table (PHB p.218-219): each row gives the highest value that is still Faint, Moderate
+    /// and Strong, and the stronger of the creature's row and its cleric row counts.
     /// </summary>
-    public static string CalculateAuraStrength(int hitDice)
+    public static string CalculateAuraStrength(CharacterStats stats, DetectionType type)
     {
-        if (hitDice <= 0) return "Dim";
-        if (hitDice <= 4) return "Faint";
-        if (hitDice <= 10) return "Moderate";
-        if (hitDice <= 25) return "Strong";
-        return "Overwhelming";
+        if (stats == null) return "Faint";
+
+        int hitDice = stats.GetHitDice();
+        if (type == DetectionType.Undead)
+            return StrengthName(Grade(hitDice, 1, 4, 10));
+
+        int grade;
+        if (IsCreatureType(stats, "Undead"))
+            grade = Grade(hitDice, 2, 8, 20);
+        else if (IsCreatureType(stats, "Outsider"))
+            grade = Grade(hitDice, 1, 4, 10);
+        else
+            grade = Grade(hitDice, 10, 25, 50);
+
+        int clericLevel = stats.GetClassLevel("Cleric");
+        if (clericLevel > 0 && HasClericAura(stats, type))
+            grade = Mathf.Max(grade, Grade(clericLevel, 1, 4, 10));
+
+        return StrengthName(grade);
+    }
+
+    /// <summary>0 = Faint, 1 = Moderate, 2 = Strong, 3 = Overwhelming.</summary>
+    private static int Grade(int value, int faintMax, int moderateMax, int strongMax)
+    {
+        if (value <= faintMax) return 0;
+        if (value <= moderateMax) return 1;
+        return value <= strongMax ? 2 : 3;
+    }
+
+    private static string StrengthName(int grade)
+    {
+        switch (grade)
+        {
+            case 0: return "Faint";
+            case 1: return "Moderate";
+            case 2: return "Strong";
+            default: return "Overwhelming";
+        }
+    }
+
+    private static bool IsCreatureType(CharacterStats stats, string creatureType)
+    {
+        return string.Equals((stats.CreatureType ?? "").Trim(), creatureType, System.StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// Whether a cleric has the cleric aura of this alignment: its deity's alignment, or without a deity the matching
+    /// alignment domain (PHB p.32).
+    /// </summary>
+    private static bool HasClericAura(CharacterStats stats, DetectionType type)
+    {
+        DeityData deity = stats.Deity;
+        if (deity == null)
+            return stats.ChosenDomains != null && stats.ChosenDomains.Contains(type.ToString());
+
+        switch (type)
+        {
+            case DetectionType.Chaos: return AlignmentHelper.IsChaotic(deity.DeityAlignment);
+            case DetectionType.Evil: return AlignmentHelper.IsEvil(deity.DeityAlignment);
+            case DetectionType.Good: return AlignmentHelper.IsGood(deity.DeityAlignment);
+            case DetectionType.Law: return AlignmentHelper.IsLawful(deity.DeityAlignment);
+            default: return false;
+        }
     }
 }
 
@@ -165,7 +218,7 @@ public class AlignmentDetectionEffectData
             {
                 Creature = creature,
                 CreatureName = creature.Stats.CharacterName,
-                AuraStrength = DetectedCreatureInfo.CalculateAuraStrength(hd),
+                AuraStrength = DetectedCreatureInfo.CalculateAuraStrength(creature.Stats, Type),
                 HitDice = hd,
                 GridPosition = creature.GridPosition
             });

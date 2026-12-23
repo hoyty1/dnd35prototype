@@ -125,6 +125,14 @@ public static class NpcFeatDataTests
         AssertSequence("rakshasa", "Claw", 2, "Bite", "MM p.211");
         AssertSequence("nightmare", "Hoof", 2, "Bite", "MM p.194");
 
+        // Natural attacks printed at the full bonus when used alone, although secondary beside a weapon.
+        foreach (var (id, attack, page) in new[] { ("medusa", "Snakes", "MM p.180"), ("minotaur", "Gore", "MM p.188"), ("drider", "Bite", "MM p.89") })
+        {
+            NPCDefinition def = Get(id);
+            NaturalAttackDefinition natural = def?.NaturalAttacks?.FirstOrDefault(a => a.Name == attack);
+            Assert(natural != null && natural.IsPrimary, $"{id}: {attack} at the full attack bonus as its only attack ({page})");
+        }
+
         NPCDefinition chimera = Get("chimera");
         if (chimera != null)
         {

@@ -606,8 +606,6 @@ public class ItemData
     public bool RodCanDetectEnemies;
     /// <summary>Detection radius in feet.</summary>
     public float RodDetectionRadiusFt;
-    /// <summary>How far detection penetrates stone (feet).</summary>
-    public float RodPenetratesStoneFt;
 
     // ── Rod of Splendor Fields ────────────────────────────────
     /// <summary>True for Rod of Splendor.</summary>
@@ -616,14 +614,10 @@ public class ItemData
     public int RodSplendorTentUsesPerWeek;
     /// <summary>Tent uses consumed this week.</summary>
     public int RodSplendorTentUsesThisWeek;
-    /// <summary>Clothes per week (default 7).</summary>
-    public int RodSplendorClothesPerWeek;
-    /// <summary>Clothes consumed this week.</summary>
-    public int RodSplendorClothesThisWeek;
-    /// <summary>Feast uses per day (default 1).</summary>
-    public int RodSplendorFeastUsesPerDay;
-    /// <summary>Feast uses consumed today.</summary>
-    public int RodSplendorFeastUsesToday;
+    /// <summary>Noble garb uses per day (1; DMG p.236).</summary>
+    public int RodSplendorGarbUsesPerDay;
+    /// <summary>Noble garb uses consumed today.</summary>
+    public int RodSplendorGarbUsesToday;
     /// <summary>Enhancement bonus to Charisma while holding rod (default +4).</summary>
     public int RodSplendorCharismaBonus;
 
@@ -632,12 +626,18 @@ public class ItemData
     public bool RodIsAlertness;
     /// <summary>Insight bonus to Initiative.</summary>
     public int RodInsightBonusInit;
-    /// <summary>Insight bonus to Listen checks.</summary>
-    public int RodInsightBonusListen;
     /// <summary>Grants See Invisible at will.</summary>
     public bool RodGrantsSeeInvisible;
     /// <summary>Grants Detect Evil at will.</summary>
     public bool RodGrantsDetectEvil;
+    /// <summary>Grants Detect Good at will.</summary>
+    public bool RodGrantsDetectGood;
+    /// <summary>Grants Detect Chaos at will.</summary>
+    public bool RodGrantsDetectChaos;
+    /// <summary>Grants Detect Law at will.</summary>
+    public bool RodGrantsDetectLaw;
+    /// <summary>Grants Discern Lies at will.</summary>
+    public bool RodGrantsDiscernLies;
     /// <summary>Grants Detect Magic at will.</summary>
     public bool RodGrantsDetectMagic;
     /// <summary>Grants Light at will.</summary>
@@ -766,9 +766,9 @@ public class ItemData
     public int WondrousFlightRoundsRemaining;
     /// <summary>Whether this item grants cold endurance (Boots of the Winterlands).</summary>
     public bool WondrousGrantsColdEndurance;
-    /// <summary>Survival bonus in cold environments (Boots of the Winterlands: +10).</summary>
+    /// <summary>Survival bonus in cold environments. No item sets it (the Boots of the Winterlands give no skill bonus, DMG p.250).</summary>
     public int WondrousColdSurvivalBonus;
-    /// <summary>Teleport weight limit per use in lbs (Boots of Teleportation: 300). 0 if N/A.</summary>
+    /// <summary>Teleport weight limit per use in lbs. No item sets it (the Boots of Teleportation use the teleport spell's own limits, DMG p.250).</summary>
     public int WondrousTeleportWeightLimit;
 
     // --- Activation ---
@@ -791,7 +791,7 @@ public class ItemData
     /// <summary>Apparent weight (5 lbs for Bag of Holding, 5 lbs for Handy Haversack).</summary>
     public float WondrousApparentWeight;
     /// <summary>Whether this container allows quick retrieval (move action instead of standard).
-    /// Applies to Handy Haversack and Efficient Quiver.</summary>
+    /// Applies to the Handy Haversack only.</summary>
     public bool WondrousQuickRetrievalEnabled;
 
     // --- Ioun Stone Properties ---
@@ -968,10 +968,6 @@ public class ItemData
 
     /// <summary>Plane destinations for Cubic Gate sides (6 elements). Stored as int[] (Plane enum cast).</summary>
     public int[] WondrousCubicGateSides;
-    /// <summary>Uses this week per Cubic Gate side (6 elements). Each side gets 3/week.</summary>
-    public int[] WondrousCubicGateUsesThisWeek;
-    /// <summary>Max uses per week per side (typically 3).</summary>
-    public int WondrousCubicGateMaxUsesPerSide = 3;
 
     /// <summary>True if this is a Well of Many Worlds.</summary>
     public bool WondrousIsWellOfManyWorlds;
@@ -1006,11 +1002,11 @@ public class ItemData
     public System.Collections.Generic.List<TrappedCreature> WondrousTrappedCreatures;
     /// <summary>Maximum number of creatures this item can hold (1 for Flask/Bottle, 15 for Mirror).</summary>
     public int WondrousMaxTrappedCreatures;
-    /// <summary>Save DC to resist trapping (19 for Flask/Bottle, 23 for Mirror).</summary>
+    /// <summary>Save DC to resist trapping (19 for Flask, 23 for Mirror).</summary>
     public int WondrousTrapSaveDC;
     /// <summary>Save type for trapping ("Will" or "Reflex").</summary>
     public string WondrousTrapSaveType;
-    /// <summary>Range of trapping effect in feet (60 for Flask, 50 for Mirror).</summary>
+    /// <summary>Range of trapping effect in feet (60 for Flask, 30 for Mirror).</summary>
     public int WondrousTrapRangeFeet;
     /// <summary>True if this item can trap any creature type (Iron Flask).</summary>
     public bool WondrousTrapAnyType;
@@ -1032,36 +1028,14 @@ public class ItemData
     // ── Phase 9: Mirror of Opposition ──
     /// <summary>True if this is a Mirror of Opposition.</summary>
     public bool WondrousIsMirrorOfOpposition;
-    /// <summary>True if an evil duplicate is currently active.</summary>
+    /// <summary>True if a duplicate is currently active.</summary>
     public bool WondrousMirrorDuplicateActive;
     /// <summary>Unique ID of the active duplicate character (if any).</summary>
     public string WondrousMirrorDuplicateID;
-    /// <summary>Rounds of delay before duplicate appears (rolled 1d4 on activation).</summary>
-    public int WondrousMirrorDelayRounds;
 
     // ── Phase 10: Mirror of Mental Prowess ──
     /// <summary>True if this is a Mirror of Mental Prowess.</summary>
     public bool WondrousIsMirrorOfMentalProwess;
-    /// <summary>Enhancement bonus to Int/Wis/Cha for creatures within aura range.</summary>
-    public int WondrousMirrorMentalBonus;
-    /// <summary>Range (ft) of the mental stat aura.</summary>
-    public int WondrousMirrorMentalBonusRange;
-    /// <summary>Scrying uses remaining today.</summary>
-    public int WondrousMirrorScryingUsesToday;
-    /// <summary>Detect Thoughts uses remaining today.</summary>
-    public int WondrousMirrorDetectThoughtsUsesToday;
-    /// <summary>Suggestion uses remaining today.</summary>
-    public int WondrousMirrorSuggestionUsesToday;
-    /// <summary>Telepathy uses remaining today.</summary>
-    public int WondrousMirrorTelepathyUsesToday;
-    /// <summary>Will DC for scrying ability.</summary>
-    public int WondrousMirrorScryingDC;
-    /// <summary>Will DC for detect thoughts ability.</summary>
-    public int WondrousMirrorDetectThoughtsDC;
-    /// <summary>Will DC for suggestion ability.</summary>
-    public int WondrousMirrorSuggestionDC;
-    /// <summary>Range (ft) for detect thoughts and telepathy.</summary>
-    public int WondrousMirrorTelepathyRange;
 
     // ── Phase 11: Construct Guardians ──
     /// <summary>True if this is an Iron Cobra construct guardian.</summary>
@@ -1125,9 +1099,9 @@ public class ItemData
     public int WondrousApparatusHardness;
     /// <summary>Max occupants (2 Medium creatures).</summary>
     public int WondrousApparatusMaxOccupants;
-    /// <summary>Air supply remaining in hours (10 max).</summary>
+    /// <summary>Air supply remaining in hours for one occupant (at most 10: twice the 1d4+1 hours for two, DMG p.248).</summary>
     public float WondrousApparatusAirHours = 10f;
-    /// <summary>Current movement speed (0, 30, or 200 ft/round).</summary>
+    /// <summary>Current movement speed (0 or 20 ft, on land or swimming).</summary>
     public int WondrousApparatusCurrentSpeed;
     /// <summary>Current facing angle in degrees (0-359).</summary>
     public int WondrousApparatusFacing;
@@ -1135,7 +1109,7 @@ public class ItemData
     public bool[] WondrousApparatusLevers;
     /// <summary>Pincer attack bonus.</summary>
     public int WondrousApparatusPincerAttack;
-    /// <summary>Pincer damage dice (e.g. "2d6").</summary>
+    /// <summary>Pincer damage dice (e.g. "2d8").</summary>
     public string WondrousApparatusPincerDamage;
 
     // ── Phase 13: Legendary Tools ──
@@ -1792,7 +1766,12 @@ public class ItemData
             // Material prefix
             string matPrefix = "";
             if (Material != null && Material.MaterialType != ItemMaterialType.Standard)
+            {
                 matPrefix = MaterialProperties.GetMaterialPrefix(Material.MaterialType);
+                // Cold iron and silver come plain or masterwork (DMG p.284-285): "Masterwork Silver Dagger"
+                if (IsMasterwork && enhBonus <= 0 && !MaterialProperties.IsAlwaysMasterwork(Material.MaterialType))
+                    matPrefix = $"Masterwork {matPrefix}";
+            }
 
             // Enhancement prefix (magic items)
             string enhPrefix = "";
@@ -2483,29 +2462,28 @@ public class ItemData
 
             if (RodCanDetectMetals)
             {
-                stats += $"\n🔍 Detect metals/minerals: {RodDetectionRadiusFt} ft (through {RodPenetratesStoneFt} ft stone)";
+                stats += $"\n🔍 Detect metals/minerals: {RodDetectionRadiusFt} ft (largest mass first, full-round action)";
             }
 
             if (RodCanDetectEnemies)
             {
-                stats += $"\n🔍 Detect enemies: {RodDetectionRadiusFt} ft (through {RodPenetratesStoneFt} ft stone)";
+                stats += $"\n🔍 Detect enemies: {RodDetectionRadiusFt} ft (nearest first, up to 10 minutes per use)";
                 stats += $"\nUses: {RodUsesToday}/{RodUsesPerDay} per day";
             }
 
             if (RodIsSplendor)
             {
                 stats += $"\n✨ Charisma: +{RodSplendorCharismaBonus} enhancement while held";
-                stats += $"\nFeast: {RodSplendorFeastUsesToday}/{RodSplendorFeastUsesPerDay}/day (12 people)";
-                stats += $"\nClothes: {RodSplendorClothesThisWeek}/{RodSplendorClothesPerWeek}/week";
-                stats += $"\nTent: {RodSplendorTentUsesThisWeek}/{RodSplendorTentUsesPerWeek}/week (100 people)";
+                stats += $"\nNoble garb: {RodSplendorGarbUsesToday}/{RodSplendorGarbUsesPerDay}/day (12 hours)";
+                stats += $"\nTent: {RodSplendorTentUsesThisWeek}/{RodSplendorTentUsesPerWeek}/week (100 people, 1 day)";
             }
 
             if (RodIsAlertness)
             {
-                stats += $"\n+{RodInsightBonusInit} insight to Initiative, +{RodInsightBonusListen} insight to Listen";
-                stats += "\nAt will: Light, Detect Evil, Detect Magic, See Invisible";
+                stats += $"\n+{RodInsightBonusInit} insight to Initiative";
+                stats += "\nAt will: Light, See Invisibility, Discern Lies, Detect Magic, Detect Evil, Detect Good, Detect Chaos, Detect Law";
                 stats += $"\nAnimate Objects: {RodAnimateUsesToday}/{RodAnimateUsesPerDay}/day";
-                stats += $"\nPrayer: {RodPrayerUsesToday}/{RodPrayerUsesPerDay}/day (30 ft)";
+                stats += $"\nPrayer: {RodPrayerUsesToday}/{RodPrayerUsesPerDay}/day (20 ft)";
             }
 
             if (RodIsNegation)
@@ -2772,15 +2750,14 @@ public class ItemData
             // Scarab absorption (death/drain/negative energy)
             if (WondrousScarabAbsorbsDeath || WondrousScarabAbsorbsDrain || WondrousScarabAbsorbsNegativeEnergy)
             {
+                // Each absorbed attack counts as one, whatever its levels or dice; the last destroys the scarab (DMG p.266)
                 stats += "\nAbsorbs:";
-                if (WondrousScarabAbsorbsDeath) stats += " death effects (1 charge),";
-                if (WondrousScarabAbsorbsDrain) stats += " energy drain (2 charges/level),";
-                if (WondrousScarabAbsorbsNegativeEnergy) stats += " negative energy (1 charge/die),";
+                if (WondrousScarabAbsorbsDeath) stats += " death effects,";
+                if (WondrousScarabAbsorbsDrain) stats += " energy-draining attacks,";
+                if (WondrousScarabAbsorbsNegativeEnergy) stats += " negative energy effects,";
                 stats = stats.TrimEnd(',');
                 if (WondrousCurrentCharges >= 0 && WondrousMaxCharges > 0)
-                    stats += $"\n  Charges: {WondrousCurrentCharges}/{WondrousMaxCharges}";
-                if (WondrousCurrentCharges <= 0 && WondrousMaxCharges > 0)
-                    stats += "\n  ⚠ Depleted — non-magical";
+                    stats += $"\n  Attacks left: {WondrousCurrentCharges}/{WondrousMaxCharges}, then it turns to powder";
             }
             // Planar items (Phase 4/5)
             if (WondrousGrantsPlaneShift)
@@ -2797,17 +2774,12 @@ public class ItemData
                 for (int i = 0; i < 6; i++)
                 {
                     string planeName = PlanarTravelSystem.GetPlaneName((Plane)WondrousCubicGateSides[i]);
-                    int usesLeft = WondrousCubicGateMaxUsesPerSide;
-                    if (WondrousCubicGateUsesThisWeek != null && i < WondrousCubicGateUsesThisWeek.Length)
-                        usesLeft = WondrousCubicGateMaxUsesPerSide - WondrousCubicGateUsesThisWeek[i];
-                    stats += $"\n  Side {i + 1}: {planeName} ({usesLeft}/{WondrousCubicGateMaxUsesPerSide}/week)";
+                    stats += $"\n  Side {i + 1}: {planeName}";
                 }
             }
             if (WondrousIsWellOfManyWorlds)
             {
                 stats += "\nOpens portal to RANDOM plane";
-                stats += "\nOpen while held, closes on release";
-                stats += "\n⚠ Extradimensional contact → catastrophic!";
                 if (WondrousWellIsOpen && WondrousWellCurrentDestination >= 0)
                     stats += $"\n  ★ Currently open: {PlanarTravelSystem.GetPlaneName((Plane)WondrousWellCurrentDestination)}";
             }
@@ -2861,7 +2833,8 @@ public class ItemData
                 string defName = WondrousTrapDefaultCreatureType == "Efreeti" ? "an Efreeti" :
                     WondrousTrapDefaultCreatureType == "ElderEarthElemental" ? "an Elder Earth Elemental" :
                     WondrousTrapDefaultCreatureType;
-                stats += $"\nSummons {defName} (1 hour service)";
+                string defService = WondrousTrapDefaultCreatureType == "Efreeti" ? "up to 10 minutes a day" : "1 hour service";
+                stats += $"\nSummons {defName} ({defService})";
             }
 
             // ── Mirror of Opposition ──
@@ -2871,23 +2844,19 @@ public class ItemData
                 if (WondrousMirrorDuplicateActive)
                     stats += $"\n  ⚠ DUPLICATE ACTIVE (ID: {WondrousMirrorDuplicateID ?? "unknown"})";
                 else
-                    stats += "\n  Ready — gazing creates evil duplicate";
-                stats += "\n  Duplicate: opposite alignment, full HP, exact stats";
-                stats += "\n  Delay: 1d4 rounds after viewing";
-                stats += "\n  Mirror unusable until duplicate defeated";
+                    stats += "\n  Ready — a reflected creature faces its duplicate";
+                stats += "\n  Duplicate: exact copy with all gear and powers, attacks at once";
+                stats += "\n  Vanishes with its items when either is defeated";
             }
 
             // ── Mirror of Mental Prowess ──
             if (WondrousIsMirrorOfMentalProwess)
             {
                 stats += $"\n\n🧠 Mirror of Mental Prowess";
-                if (WondrousMirrorMentalBonus > 0)
-                    stats += $"\n  +{WondrousMirrorMentalBonus} Int/Wis/Cha (within {WondrousMirrorMentalBonusRange} ft)";
-                stats += "\n  Daily Abilities:";
-                stats += $"\n    Scrying (Will DC {WondrousMirrorScryingDC}) — {(WondrousMirrorScryingUsesToday > 0 ? "USED" : "available")}";
-                stats += $"\n    Detect Thoughts (Will DC {WondrousMirrorDetectThoughtsDC}, {WondrousMirrorTelepathyRange} ft) — {(WondrousMirrorDetectThoughtsUsesToday > 0 ? "USED" : "available")}";
-                stats += $"\n    Suggestion (Will DC {WondrousMirrorSuggestionDC}) — {(WondrousMirrorSuggestionUsesToday > 0 ? "USED" : "available")}";
-                stats += $"\n    Telepathy ({WondrousMirrorTelepathyRange} ft) — {(WondrousMirrorTelepathyUsesToday > 0 ? "USED" : "available")}";
+                stats += "\n  Reads the thoughts of a reflected creature (owner within 25 ft)";
+                stats += "\n  Shows other places as clairvoyance, other planes too";
+                stats += "\n  Portal to the place shown (up to 24 hours)";
+                stats += "\n  One question per week about a creature shown";
             }
 
             // ── Iron Cobra ──
@@ -2922,18 +2891,18 @@ public class ItemData
                 stats += "\n\n🦞 Apparatus of Kwalish (Large Vehicle)";
                 stats += $"\n  HP: {WondrousApparatusCurrentHP}/{WondrousApparatusMaxHP}  AC: {WondrousApparatusAC}  Hardness: {WondrousApparatusHardness}";
                 stats += $"\n  Occupants: max {WondrousApparatusMaxOccupants} Medium creatures";
-                stats += $"\n  Air supply: {WondrousApparatusAirHours:0.#} hours (sealed)";
-                stats += $"\n  Speed: {WondrousApparatusCurrentSpeed} ft/round  Facing: {WondrousApparatusFacing}°";
+                stats += "\n  Air supply: 1d4+1 hours for two, twice that for one";
+                stats += $"\n  Speed 20 ft, swim 20 ft  Now: {WondrousApparatusCurrentSpeed} ft/round  Facing: {WondrousApparatusFacing}°";
                 if (WondrousApparatusLevers != null && WondrousApparatusLevers.Length >= 10)
                 {
-                    string[] leverNames = {"Fast swim", "Slow swim", "Turn left", "Turn right",
-                        "Hatch", "Fwd window", "Side windows", "Legs", "Pincers", "Antenna/light"};
+                    string[] leverNames = {"Legs and tail", "Fwd porthole", "Side portholes", "Pincers and feelers",
+                        "Snap pincers", "Move fwd/back", "Turn left/right", "Eyes (light)", "Rise/sink", "Hatch"}; // DMG p.248
                     stats += "\n  Levers:";
                     for (int lv = 0; lv < 10; lv++)
                         stats += $"\n    {lv + 1}. {leverNames[lv]}: {(WondrousApparatusLevers[lv] ? "ON" : "off")}";
                 }
                 if (WondrousApparatusPincerAttack > 0)
-                    stats += $"\n  Pincer: +{WondrousApparatusPincerAttack}, {WondrousApparatusPincerDamage} damage";
+                    stats += $"\n  2 pincers: +{WondrousApparatusPincerAttack}, {WondrousApparatusPincerDamage} damage";
             }
 
             // ── Titan Weapons ──
@@ -3018,7 +2987,7 @@ public class ItemData
             if (RingSkillBonus > 0 && !string.IsNullOrEmpty(RingSkillName))
                 stats += $"\n+{RingSkillBonus} competence bonus to {RingSkillName}";
             if (RingGrantsWaterWalking) stats += "\nWalk on water";
-            if (RingGrantsSustenance) stats += "\nNo need for food, water, or sleep";
+            if (RingGrantsSustenance) stats += "\nNo need for food or water; 2 hours of sleep count as 8 (after a week of wear)";
             if (RingGrantsMindShielding) stats += "\nImmune to detect thoughts, discern lies, alignment detection";
             if (RingGrantsColdEndurance) stats += "\nResist cold environments (endure elements vs cold)";
             if (RingCasterLevel > 0) stats += $"\nCaster Level: {RingCasterLevel}";
@@ -3062,7 +3031,7 @@ public class ItemData
             }
             if (RingHasRegeneration)
             {
-                stats += "\n  ♻ Regeneration: heal 1 HP/level per hour, prevents HP death";
+                stats += "\n  ♻ Regeneration: heals 1 HP/level per hour and 1 nonlethal/level per 5 minutes (only damage taken while worn)";
             }
         }
 

@@ -14,7 +14,7 @@ public static partial class SpellDatabase
                 {
                     SpellId = SpellNames.TOUCH_OF_FATIGUE,
                     Name = "Touch of Fatigue",
-                    Description = "Necromancy cantrip. Melee touch attack; target becomes fatigued for 1 round/level. Fortitude negates. A fatigued target becomes exhausted; exhausted targets are unaffected. SR applies.",
+                    Description = "Necromancy cantrip. Melee touch attack; target becomes fatigued for 1 round/level. Fortitude negates. No effect on a creature that is already fatigued. SR applies. PHB p.294",
                     SpellLevel = 0, School = "Necromancy",
                     ClassList = new[] { "Wizard", "Sorcerer" },
                     TargetType = SpellTargetType.SingleEnemy,
@@ -134,8 +134,9 @@ public static partial class SpellDatabase
                     DurationType = DurationType.Minutes,
                     DurationValue = 1,
                     DurationScalesWithLevel = true,
-                    AllowsSavingThrow = false,
-                    SpellResistanceApplies = false,
+                    AllowsSavingThrow = true,
+                    SavingThrowType = "Will", // negates (harmless), PHB p.296
+                    SpellResistanceApplies = true, // PHB p.296
                     ActionType = SpellActionType.Standard,
                     ProvokesAoO = true,
                     HasVerbalComponent = true,

@@ -50,6 +50,7 @@ public static class ClassProgressionTests
             TestDefinitionTotalCountsToughness();
             TestCreationHitPoints();
             TestQuickStartPresets();
+            TestQuickStartFeatsAndSkillPoints();
             TestLevelUpHitDieAndHitDice();
             TestLevelUpMinimumOneHitPoint();
             TestLevelUpPreview();
@@ -330,6 +331,42 @@ public static class ClassProgressionTests
             Assert(s.MaxHP == p.hp, $"Quick Start {p.cls} built with {p.hp} HP (CON once)", $"got {s.MaxHP}");
             Assert(s.BaseAttackBonus == p.bab, $"Quick Start {p.cls} built with BAB +{p.bab}", $"got {s.BaseAttackBonus}");
             Assert(s.GetHitDice() == 3, $"Quick Start {p.cls} has 3 HD", $"got {s.GetHitDice()}");
+        }
+    }
+
+    /// <summary>
+    /// The feats and skill points of the 3rd-level presets: a feat at 1st and one at 3rd level, a human's extra feat (PHB
+    /// p.13, p.22); skill points (class + Int modifier + 1 for a human) x 6 (four times at 1st level). Every rank is in a
+    /// class skill and none above 6 (level + 3, PHB p.62).
+    /// </summary>
+    private static void TestQuickStartFeatsAndSkillPoints()
+    {
+        Debug.Log("--- Quick Start presets at 3rd level: feats and skill points ---");
+        var presets = new (string cls, CharacterCreationData data, int feats, int points)[]
+        {
+            ("Fighter", FighterClass.GetQuickStartCharacter(), 2, 12),     // Dwarf, Int 10: 2 x 6
+            ("Rogue", RogueClass.GetQuickStartCharacter(), 2, 60),         // Elf, Int 14: (8 + 2) x 6
+            ("Cleric", ClericClass.GetQuickStartCharacter(), 3, 18),       // Human, Int 10: (2 + 1) x 6
+            ("Wizard", WizardClass.GetQuickStartCharacter(), 2, 30),       // Elf, Int 17: (2 + 3) x 6
+            ("Monk", MonkClass.GetQuickStartCharacter(), 3, 30),           // Human, Int 10: (4 + 1) x 6
+            ("Barbarian", BarbarianClass.GetQuickStartCharacter(), 2, 12), // Half-Orc, Int 6: (4 - 2) x 6
+            ("Sorcerer", SorcererClass.GetQuickStartCharacter(), 3, 18),   // Human, Int 10: (2 + 1) x 6
+            ("Ranger", RangerClass.GetQuickStartCharacter(), 3, 42),       // Human, Int 10: (6 + 1) x 6
+            ("Paladin", PaladinClass.GetQuickStartCharacter(), 3, 18),     // Human, Int 10: (2 + 1) x 6
+            ("Bard", BardClass.GetQuickStartCharacter(), 2, 42),           // Half-Elf, Int 13: (6 + 1) x 6
+            ("Druid", DruidClass.GetQuickStartCharacter(), 3, 30),         // Human, Int 10: (4 + 1) x 6
+        };
+        foreach (var p in presets)
+        {
+            int feats = p.data.SelectedFeats != null ? p.data.SelectedFeats.Count : 0;
+            Assert(feats == p.feats, $"Quick Start {p.cls}: {p.feats} feats besides class bonus feats", $"got {feats}");
+            int spent = 0, highest = 0;
+            foreach (KeyValuePair<string, int> rank in p.data.SkillRanks)
+            {
+                spent += rank.Value;
+                highest = Mathf.Max(highest, rank.Value);
+            }
+            Assert(spent == p.points && highest <= 6, $"Quick Start {p.cls}: {p.points} skill points spent, no skill above 6 ranks", $"spent {spent}, highest {highest}");
         }
     }
 

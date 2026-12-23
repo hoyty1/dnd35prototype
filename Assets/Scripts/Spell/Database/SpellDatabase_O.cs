@@ -24,6 +24,9 @@ public static partial class SpellDatabase
                     DurationType = DurationType.Hours,
                     DurationValue = 8,
                     DurationScalesWithLevel = false, // PHB p.258: 8 hours
+                    AllowsSavingThrow = true,
+                    SavingThrowType = "Will", // negates (object), PHB p.258
+                    SpellResistanceApplies = true, // PHB p.258
                     ActionType = SpellActionType.Standard,
                     ProvokesAoO = true,
                     IsPlaceholder = true,
@@ -64,8 +67,11 @@ public static partial class SpellDatabase
                     SpellLevel = 0, School = "Transmutation",
                     ClassList = new[] { "Wizard" },
                     TargetType = SpellTargetType.Self,
-                    RangeSquares = 5,
+                    RangeCategory = SpellRangeCategory.Close, // PHB p.258
                     EffectType = SpellEffectType.Buff,
+                    AllowsSavingThrow = true,
+                    SavingThrowType = "Will", // negates (object), PHB p.258
+                    SpellResistanceApplies = true, // PHB p.258
                     ActionType = SpellActionType.Standard,
                     ProvokesAoO = true,
                     IsPlaceholder = true,
@@ -152,8 +158,12 @@ public static partial class SpellDatabase
         // Aliases
         RegisterClassSpellAlias("obscuring_mist_clr", SpellNames.OBSCURING_MIST, "Cleric", 1);
 
-        // Obscure Object: Cleric 3 (also Wizard 2 — already registered above)
+        // Obscure Object: Cleric 3, Bard 1 (PHB p.258; Sorcerer/Wizard 2 from its own entry)
         RegisterClassSpellAlias("obscure_object_clr", SpellNames.OBSCURE_OBJECT, "Cleric", 3);
+        RegisterClassSpellAlias("obscure_object_brd", SpellNames.OBSCURE_OBJECT, "Bard", 1);
+
+        // Open/Close: Bard 0 (PHB p.258)
+        RegisterClassSpellAlias("open_close_brd", SpellNames.OPEN_CLOSE, "Bard", 0);
 
         // Aliases — Owl's Wisdom: Cleric 2, Druid 2, Paladin 2, Ranger 2, Bard 2
         RegisterClassSpellAlias("owls_wisdom_clr", SpellNames.OWLS_WISDOM, "Cleric", 2);

@@ -57,20 +57,19 @@ public class RogueClass : ICharacterClass
     public int DefaultShieldBonus => 0;
     public int DefaultDamageDice => 6;
 
+    // The halfling rogue package's armor, weapons and bolts (PHB p.51); the game has no thieves' tools, lantern, oil or pack gear yet.
     public void SetupStartingEquipment(InventoryComponent inv)
     {
         ItemDatabase.Init();
         inv.CharacterInventory.DirectEquip(ItemDatabase.CloneItem(ItemIDs.LEATHER_ARMOR), EquipSlot.Armor);
-        inv.CharacterInventory.DirectEquip(ItemDatabase.CloneItem(ItemIDs.RAPIER), EquipSlot.RightHand);
+        inv.CharacterInventory.DirectEquip(ItemDatabase.CloneItem(ItemIDs.SHORT_SWORD), EquipSlot.RightHand);
 
-        inv.CharacterInventory.AddItem(ItemDatabase.CloneItem(ItemIDs.SHORTBOW));
-        inv.CharacterInventory.AddItem(ItemDatabase.CloneItem(ItemIDs.AMMO_ARROW));
+        inv.CharacterInventory.AddItem(ItemDatabase.CloneItem(ItemIDs.CROSSBOW_LIGHT));
+        ItemData bolts = ItemDatabase.CloneItem(ItemIDs.AMMO_BOLT);
+        bolts.Quantity = 10; // the package's case holds 10 (PHB p.51)
+        inv.CharacterInventory.AddItem(bolts);
         inv.CharacterInventory.AddItem(ItemDatabase.CloneItem(ItemIDs.DAGGER));
-        inv.CharacterInventory.AddItem(ItemDatabase.CloneItem(ItemIDs.POTION_HEALING));
-        inv.CharacterInventory.AddItem(ItemDatabase.CloneItem(ItemIDs.POTION_HEALING));
-        inv.CharacterInventory.AddItem(ItemDatabase.CloneItem(ItemIDs.POTION_SHIELD_OF_FAITH));
-        inv.CharacterInventory.AddItem(ItemDatabase.CloneItem(ItemIDs.ROPE));
-        Debug.Log("[Rogue] Equipment: Leather Armor, Rapier, Shortbow, Dagger");
+        Debug.Log("[Rogue] Equipment: Leather Armor, Short Sword, Light Crossbow, Bolts (10), Dagger");
     }
 
     // Spellcasting
@@ -79,7 +78,7 @@ public class RogueClass : ICharacterClass
     // UI
     public Color TitleColor => new Color(0.5f, 0.8f, 0.5f);
     public Color ButtonColor => new Color(0.2f, 0.4f, 0.2f);
-    public string InfoText => "Hit Die: d6 | BAB: +2 (3/4)\nGood Saves: Reflex\n\u2022 Sneak Attack +2d6, Evasion\nEquipment: Leather Armor, Rapier, Shortbow";
+    public string InfoText => "Hit Die: d6 | BAB: +2 (3/4)\nGood Saves: Reflex\n\u2022 Sneak Attack +2d6, Evasion\nEquipment: Leather Armor, Short Sword, Light Crossbow";
 
     // Class Features
     // D&D 3.5e PHB p.49-51: Rogues do NOT receive any automatic feats.

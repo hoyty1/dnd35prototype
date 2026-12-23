@@ -71,7 +71,8 @@ public static class BardicMusicRules
     /// </summary>
     public static readonly string[] CompetenceSkills =
     {
-        "Use Magic Device", "Escape Artist", "Balance", "Ride", "Spellcraft", "Listen", "Spot"
+        "Use Magic Device", "Escape Artist", "Balance", "Tumble", "Ride", "Spellcraft", "Listen", "Spot", "Heal", "Bluff",
+        "Sense Motive"
     };
 
     // ── Level, ranks, uses ─────────────────────────────────────────

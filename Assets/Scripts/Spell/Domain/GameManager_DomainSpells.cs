@@ -393,10 +393,10 @@ public partial class GameManager
     }
 
     // ================================================================
-    //  HEAT METAL — PHB p.236
+    //  HEAT METAL — PHB p.239
     //  7-round escalating fire damage:
-    //  Rd1: warm (0), Rd2: hot (1d4), Rd3-4: searing (2d4),
-    //  Rd5: hot (2d4), Rd6: warm (1d4), Rd7: cool (0)
+    //  Rd1: warm (0), Rd2: hot (1d4), Rd3-5: searing (2d4),
+    //  Rd6: hot (1d4), Rd7: warm (0)
     // ================================================================
 
     /// <summary>
@@ -438,7 +438,7 @@ public partial class GameManager
         // Immediate round 1 = warm, no damage yet
         CombatUI?.ShowCombatLog(CombatLogHelper.Info("🔥", $"{casterName} casts Heat Metal on {target.Stats.CharacterName}!"));
         CombatUI?.ShowCombatLog(CombatLogHelper.Buff("", "  Metal equipment begins to warm. Escalating fire damage over 7 rounds."));
-        CombatUI?.ShowCombatLog(CombatLogHelper.Buff("", "  Round pattern: warm(0)/hot(1d4)/searing(2d4)/searing(2d4)/hot(2d4)/warm(1d4)/cool(0)"));
+        CombatUI?.ShowCombatLog(CombatLogHelper.Buff("", "  Round pattern: warm(0)/hot(1d4)/searing(2d4)/searing(2d4)/searing(2d4)/hot(1d4)/warm(0)"));
 
         Debug.Log($"[GameManager] Heat Metal applied to {target.Stats.CharacterName} for 7 rounds (CL {casterLevel})");
         return true;
@@ -446,7 +446,7 @@ public partial class GameManager
 
     /// <summary>
     /// Called each round to process Heat Metal escalating damage.
-    /// Round schedule (1-indexed): 1=0, 2=1d4, 3=2d4, 4=2d4, 5=2d4, 6=1d4, 7=0
+    /// Round schedule (1-indexed, PHB p.239): 1=0 (warm), 2=1d4 (hot), 3-5=2d4 (searing), 6=1d4 (hot), 7=0 (warm)
     /// </summary>
     public void ProcessHeatMetalTick(CharacterController target, int roundsElapsed)
     {
@@ -460,9 +460,9 @@ public partial class GameManager
             case 2: phase = "hot"; diceCount = 1; break;
             case 3: phase = "searing"; diceCount = 2; break;
             case 4: phase = "searing"; diceCount = 2; break;
-            case 5: phase = "hot"; diceCount = 2; break;
-            case 6: phase = "warm"; diceCount = 1; break;
-            case 7: phase = "cooling"; diceCount = 0; break;
+            case 5: phase = "searing"; diceCount = 2; break;
+            case 6: phase = "hot"; diceCount = 1; break;
+            case 7: phase = "warm"; diceCount = 0; break;
             default: return;
         }
 

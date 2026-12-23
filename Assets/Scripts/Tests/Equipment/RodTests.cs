@@ -593,9 +593,10 @@ public static class RodTests
 
         Assert(rod.RodIsAlertness, "Is alertness rod");
         AssertEqual(1, rod.RodInsightBonusInit, "+1 insight to Init");
-        AssertEqual(1, rod.RodInsightBonusListen, "+1 insight to Listen");
         Assert(rod.RodGrantsSeeInvisible, "Grants See Invisible");
         Assert(rod.RodGrantsDetectEvil, "Grants Detect Evil");
+        Assert(rod.RodGrantsDetectGood && rod.RodGrantsDetectChaos && rod.RodGrantsDetectLaw && rod.RodGrantsDiscernLies,
+            "Grants Detect Good, Detect Chaos, Detect Law and Discern Lies (DMG p.234)");
         Assert(rod.RodGrantsDetectMagic, "Grants Detect Magic");
         Assert(rod.RodGrantsLight, "Grants Light");
 
@@ -636,13 +637,11 @@ public static class RodTests
 
         AssertEqual(4, rod.RodSplendorCharismaBonus, "+4 Cha enhancement");
 
-        Assert(MetamagicRodActivation.UseSplendorFeast(rod), "Feast 1/1/day");
-        Assert(!MetamagicRodActivation.UseSplendorFeast(rod), "Feast 2 fails");
-
-        // Clothes: 7/week
-        for (int i = 0; i < 7; i++)
-            Assert(MetamagicRodActivation.UseSplendorClothes(rod), $"Clothes {i + 1}/7");
-        Assert(!MetamagicRodActivation.UseSplendorClothes(rod), "Clothes 8 fails (7/week)");
+        // Noble garb: 1/day (DMG p.236)
+        Assert(MetamagicRodActivation.UseSplendorClothes(rod), "Garb 1/1/day");
+        Assert(!MetamagicRodActivation.UseSplendorClothes(rod), "Garb 2 fails (1/day)");
+        RodDatabase.ResetDailyUses(new List<ItemData> { rod });
+        Assert(MetamagicRodActivation.UseSplendorClothes(rod), "Garb works again after the daily reset");
 
         // Tent: 1/week
         Assert(MetamagicRodActivation.UseSplendorTent(rod), "Tent 1/1/week");

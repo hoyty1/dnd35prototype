@@ -541,7 +541,7 @@ public static partial class NPCDatabase
             },
             NaturalAttacks = new List<NaturalAttackDefinition>
             {
-                new NaturalAttackDefinition { Name = "Snakes", DamageDice = 4, DamageCount = 1, Count = 1, BonusDamageSource = DamageBonusSource.None, Range = 1, IsPrimary = false, PoisonOnHitId = "medusa_snake_poison" }
+                new NaturalAttackDefinition { Name = "Snakes", DamageDice = 4, DamageCount = 1, Count = 1, BonusDamageSource = DamageBonusSource.None, Range = 1, IsPrimary = true, PoisonOnHitId = "medusa_snake_poison" } // MM p.180: full bonus as the only attack (+8); beside the dagger the sequence makes it secondary (+3)
             },
             CreatureTags = new List<string> { "Monstrous Humanoid", "Darkvision60", "MM35" },
             Feats = new List<string> { "Point Blank Shot", "Precise Shot", "Weapon Finesse" },
@@ -662,7 +662,7 @@ public static partial class NPCDatabase
             HasScent = true,
             NaturalAttacks = new List<NaturalAttackDefinition>
             {
-                new NaturalAttackDefinition { Name = "Gore", DamageDice = 8, DamageCount = 1, Count = 1, BonusDamageSource = DamageBonusSource.Strength, Range = 2, IsPrimary = false }
+                new NaturalAttackDefinition { Name = "Gore", DamageDice = 8, DamageCount = 1, Count = 1, BonusDamageSource = DamageBonusSource.Strength, Range = 2, IsPrimary = true } // MM p.188: full bonus as the only attack (+9); beside the greataxe the sequence makes it secondary (+4)
             },
             // NeverFlatFooted: natural cunning, never caught flat-footed (MM p.189; ConditionService.ApplyCombatStartFlatFooted, CMB-028).
             CreatureTags = new List<string> { "Monstrous Humanoid", "Darkvision60", "MM35", CharacterStats.NeverFlatFootedTag },

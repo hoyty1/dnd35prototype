@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 
 /// <summary>
-/// Complete D&D 3.5e DMG poison catalog (pp. 296-297).
+/// Complete D&D 3.5e DMG poison catalog (Table 8-3, p.297).
 /// Includes all core injury, contact, ingested, and inhaled poisons.
 /// </summary>
 public static class PoisonDatabase
@@ -38,7 +38,7 @@ public static class PoisonDatabase
             SecondaryDamage = new List<AbilityDamageEffect>
             {
                 new AbilityDamageEffect { Ability = AbilityType.CON, DamageAmount = "1d4", IsDrain = false },
-                new AbilityDamageEffect { Ability = AbilityType.WIS, DamageAmount = "1d4", IsDrain = false }
+                new AbilityDamageEffect { Ability = AbilityType.WIS, DamageAmount = "1d3", IsDrain = false }
             },
             PriceInGold = 100,
             Description = "Reddish root poison causing confusion and weakness."
@@ -51,49 +51,20 @@ public static class PoisonDatabase
             Type = PoisonType.Injury,
             FortitudeDC = 14,
             InitialDamage = Damage(AbilityType.CON, "1"),
-            SecondaryDamage = Damage(AbilityType.CON, "1"),
-            PriceInGold = 120,
-            Description = "Blue crystalline powder poison."
-        };
-
-        _poisons["carrion_crawler_brain_juice"] = new PoisonData
-        {
-            Id = "carrion_crawler_brain_juice",
-            Name = "Carrion Crawler Brain Juice",
-            Type = PoisonType.Injury,
-            FortitudeDC = 13,
-            InitialDamage = new List<AbilityDamageEffect>(),
             SecondaryDamage = new List<AbilityDamageEffect>(),
-            InitialSpecialEffects = new List<PoisonSpecialEffect>
+            SecondarySpecialEffects = new List<PoisonSpecialEffect>
             {
                 new PoisonSpecialEffect
                 {
-                    EffectType = PoisonEffectType.Paralysis,
-                    DurationFormula = "2d6 minutes",
-                    AppliesToInitial = true,
-                    AppliesToSecondary = false,
-                    Description = "Paralyzes victim for 2d6 minutes."
+                    EffectType = PoisonEffectType.Unconsciousness,
+                    DurationFormula = "1d3 hours",
+                    AppliesToInitial = false,
+                    AppliesToSecondary = true,
+                    Description = "Victim falls unconscious for 1d3 hours."
                 }
             },
-            SecondarySpecialEffects = new List<PoisonSpecialEffect>(),
-            PriceInGold = 200,
-            Description = "Paralyzing toxin from carrion crawler tentacles."
-        };
-
-        _poisons["dark_reaver_powder"] = new PoisonData
-        {
-            Id = "dark_reaver_powder",
-            Name = "Dark Reaver Powder",
-            Type = PoisonType.Injury,
-            FortitudeDC = 18,
-            InitialDamage = Damage(AbilityType.CON, "2d6"),
-            SecondaryDamage = new List<AbilityDamageEffect>
-            {
-                new AbilityDamageEffect { Ability = AbilityType.CON, DamageAmount = "1d6", IsDrain = false },
-                new AbilityDamageEffect { Ability = AbilityType.STR, DamageAmount = "1d6", IsDrain = false }
-            },
-            PriceInGold = 300,
-            Description = "Deadly poison made from rare fungi and dark magic."
+            PriceInGold = 120,
+            Description = "Blue crystalline powder poison."
         };
 
         _poisons["deathblade"] = new PoisonData
@@ -106,6 +77,41 @@ public static class PoisonDatabase
             SecondaryDamage = Damage(AbilityType.CON, "2d6"),
             PriceInGold = 1800,
             Description = "One of the deadliest poisons, distilled from rare nightshade."
+        };
+
+        // The first unconsciousness lasts until the second save, 1 minute later (MM p.103, drow).
+        _poisons["drow_poison"] = new PoisonData
+        {
+            Id = "drow_poison",
+            Name = "Drow Poison",
+            Type = PoisonType.Injury,
+            FortitudeDC = 13,
+            InitialDamage = new List<AbilityDamageEffect>(),
+            SecondaryDamage = new List<AbilityDamageEffect>(),
+            InitialSpecialEffects = new List<PoisonSpecialEffect>
+            {
+                new PoisonSpecialEffect
+                {
+                    EffectType = PoisonEffectType.Unconsciousness,
+                    DurationFormula = "1 minute",
+                    AppliesToInitial = true,
+                    AppliesToSecondary = false,
+                    Description = "Victim falls unconscious for 1 minute."
+                }
+            },
+            SecondarySpecialEffects = new List<PoisonSpecialEffect>
+            {
+                new PoisonSpecialEffect
+                {
+                    EffectType = PoisonEffectType.Unconsciousness,
+                    DurationFormula = "2d4 hours",
+                    AppliesToInitial = false,
+                    AppliesToSecondary = true,
+                    Description = "Victim stays unconscious for 2d4 hours."
+                }
+            },
+            PriceInGold = 75,
+            Description = "Knockout poison of the drow. Fort DC 13 or unconscious; a failed second save makes it last 2d4 hours."
         };
 
         _poisons["giant_wasp_poison"] = new PoisonData
@@ -149,23 +155,36 @@ public static class PoisonDatabase
             Id = "large_scorpion_venom",
             Name = "Large Scorpion Venom",
             Type = PoisonType.Injury,
-            FortitudeDC = 14,
-            InitialDamage = Damage(AbilityType.STR, "1d4"),
-            SecondaryDamage = Damage(AbilityType.STR, "1d4"),
+            FortitudeDC = 18,
+            InitialDamage = Damage(AbilityType.STR, "1d6"),
+            SecondaryDamage = Damage(AbilityType.STR, "1d6"),
             PriceInGold = 200,
             Description = "Venom from large monstrous scorpion."
         };
 
+        _poisons["medium_spider_venom"] = new PoisonData
+        {
+            Id = "medium_spider_venom",
+            Name = "Medium Spider Venom (Vial)",
+            Type = PoisonType.Injury,
+            FortitudeDC = 14,
+            InitialDamage = Damage(AbilityType.STR, "1d4"),
+            SecondaryDamage = Damage(AbilityType.STR, "1d4"),
+            PriceInGold = 150,
+            Description = "Bottled venom of a medium monstrous spider."
+        };
+
+        // The bite of the living Medium monstrous spider (MM p.288); medium_spider_venom is the DMG p.297 vial, DC 14.
         _poisons["medium_spider_poison"] = new PoisonData
         {
             Id = "medium_spider_poison",
             Name = "Medium Spider Venom",
             Type = PoisonType.Injury,
             FortitudeDC = 12,
-            InitialDamage = Damage(AbilityType.STR, "1d3"),
-            SecondaryDamage = Damage(AbilityType.STR, "1d3"),
-            PriceInGold = 150,
-            Description = "Venom from medium monstrous spider."
+            InitialDamage = Damage(AbilityType.STR, "1d4"),
+            SecondaryDamage = Damage(AbilityType.STR, "1d4"),
+            PriceInGold = 0,
+            Description = "Venom from a medium monstrous spider. Fort DC 12, initial and secondary 1d4 Str damage."
         };
 
         _poisons["large_spider_poison"] = new PoisonData
@@ -198,10 +217,10 @@ public static class PoisonDatabase
             Name = "Shadow Essence",
             Type = PoisonType.Injury,
             FortitudeDC = 17,
-            InitialDamage = Damage(AbilityType.STR, "1d6", drain: true),
-            SecondaryDamage = Damage(AbilityType.STR, "2d6", drain: true),
+            InitialDamage = Damage(AbilityType.STR, "1", drain: true),
+            SecondaryDamage = Damage(AbilityType.STR, "2d6"),
             PriceInGold = 250,
-            Description = "Magical poison distilled from shadows; causes Strength drain."
+            Description = "Magical poison distilled from shadows; drains Strength, then damages it."
         };
 
         _poisons["small_centipede_poison"] = new PoisonData
@@ -387,7 +406,19 @@ public static class PoisonDatabase
             Description = "Venom of a Colossal monstrous scorpion. Fort DC 33, initial and secondary 1d10 Con damage."
         };
 
-        // Monstrous spiders (MM p.288).
+        // Monstrous spiders (MM p.288) and the spider swarm (MM p.239-240).
+        _poisons["spider_swarm_poison"] = new PoisonData
+        {
+            Id = "spider_swarm_poison",
+            Name = "Spider Swarm Poison",
+            Type = PoisonType.Injury,
+            FortitudeDC = 11,
+            InitialDamage = Damage(AbilityType.STR, "1d3"),
+            SecondaryDamage = Damage(AbilityType.STR, "1d3"),
+            PriceInGold = 0,
+            Description = "Venom of a spider swarm. Fort DC 11, initial and secondary 1d3 Str damage."
+        };
+
         _poisons["tiny_spider_poison"] = new PoisonData
         {
             Id = "tiny_spider_poison",
@@ -573,13 +604,49 @@ public static class PoisonDatabase
             Description = "Deadly poison from the legendary black lotus flower."
         };
 
+        _poisons["carrion_crawler_brain_juice"] = new PoisonData
+        {
+            Id = "carrion_crawler_brain_juice",
+            Name = "Carrion Crawler Brain Juice",
+            Type = PoisonType.Contact,
+            FortitudeDC = 13,
+            InitialDamage = new List<AbilityDamageEffect>(),
+            SecondaryDamage = new List<AbilityDamageEffect>(),
+            InitialSpecialEffects = new List<PoisonSpecialEffect>
+            {
+                new PoisonSpecialEffect
+                {
+                    EffectType = PoisonEffectType.Paralysis,
+                    DurationFormula = "2d6 minutes",
+                    AppliesToInitial = true,
+                    AppliesToSecondary = false,
+                    Description = "Paralyzes victim for 2d6 minutes."
+                }
+            },
+            SecondarySpecialEffects = new List<PoisonSpecialEffect>(),
+            PriceInGold = 200,
+            Description = "Paralyzing toxin from carrion crawler tentacles."
+        };
+
+        _poisons["dragon_bile"] = new PoisonData
+        {
+            Id = "dragon_bile",
+            Name = "Dragon Bile",
+            Type = PoisonType.Contact,
+            FortitudeDC = 26,
+            InitialDamage = Damage(AbilityType.STR, "3d6"),
+            SecondaryDamage = Damage(AbilityType.STR, "0"),
+            PriceInGold = 1500,
+            Description = "Incredibly potent poison from dragon digestive system."
+        };
+
         _poisons["malyss_root_paste"] = new PoisonData
         {
             Id = "malyss_root_paste",
             Name = "Malyss Root Paste",
             Type = PoisonType.Contact,
             FortitudeDC = 16,
-            InitialDamage = Damage(AbilityType.DEX, "1d4"),
+            InitialDamage = Damage(AbilityType.DEX, "1"),
             SecondaryDamage = Damage(AbilityType.DEX, "2d4"),
             PriceInGold = 500,
             Description = "Sticky paste from malyss root, causing numbness and weakness."
@@ -603,10 +670,10 @@ public static class PoisonDatabase
             Name = "Sassone Leaf Residue",
             Type = PoisonType.Contact,
             FortitudeDC = 16,
-            InitialDamage = Damage(AbilityType.CON, "2d12"),
+            InitialDamage = new List<AbilityDamageEffect>(), // 2d12 hit points, not ability damage: PoisonData has no field for it yet
             SecondaryDamage = Damage(AbilityType.CON, "1d6"),
             PriceInGold = 300,
-            Description = "Dangerous residue from sassone leaves, causing sudden weakness."
+            Description = "Dangerous residue from sassone leaves, causing 2d12 points of damage and then weakness."
         };
 
         _poisons["terinav_root"] = new PoisonData
@@ -637,9 +704,9 @@ public static class PoisonDatabase
             Description = "Classic poison, tasteless white powder."
         };
 
-        _poisons["dark_reaver_powder_ingested"] = new PoisonData
+        _poisons["dark_reaver_powder"] = new PoisonData
         {
-            Id = "dark_reaver_powder_ingested",
+            Id = "dark_reaver_powder",
             Name = "Dark Reaver Powder",
             Type = PoisonType.Ingested,
             FortitudeDC = 18,
@@ -650,19 +717,7 @@ public static class PoisonDatabase
                 new AbilityDamageEffect { Ability = AbilityType.STR, DamageAmount = "1d6", IsDrain = false }
             },
             PriceInGold = 300,
-            Description = "Dark reaver powder prepared for ingestion (also available as an injury poison)."
-        };
-
-        _poisons["dragon_bile"] = new PoisonData
-        {
-            Id = "dragon_bile",
-            Name = "Dragon Bile",
-            Type = PoisonType.Ingested,
-            FortitudeDC = 26,
-            InitialDamage = Damage(AbilityType.STR, "3d6"),
-            SecondaryDamage = Damage(AbilityType.STR, "0"),
-            PriceInGold = 1500,
-            Description = "Incredibly potent poison from dragon digestive system."
+            Description = "Deadly poison made from rare fungi and dark magic."
         };
 
         _poisons["id_moss"] = new PoisonData
@@ -729,22 +784,6 @@ public static class PoisonDatabase
             Description = "Toxic mushroom that damages the mind."
         };
 
-        _poisons["ungol_dust"] = new PoisonData
-        {
-            Id = "ungol_dust",
-            Name = "Ungol Dust",
-            Type = PoisonType.Ingested,
-            FortitudeDC = 15,
-            InitialDamage = Damage(AbilityType.CHA, "1"),
-            SecondaryDamage = new List<AbilityDamageEffect>
-            {
-                new AbilityDamageEffect { Ability = AbilityType.CHA, DamageAmount = "1d6", IsDrain = false },
-                new AbilityDamageEffect { Ability = AbilityType.CHA, DamageAmount = "1", IsDrain = true }
-            },
-            PriceInGold = 1000,
-            Description = "Rare poison that damages personality and life force."
-        };
-
         // ========================================
         // INHALED POISONS (DMG p. 297)
         // ========================================
@@ -771,6 +810,22 @@ public static class PoisonDatabase
             SecondaryDamage = Damage(AbilityType.WIS, "2d6"),
             PriceInGold = 1500,
             Description = "Mind-altering gas that causes confusion and madness."
+        };
+
+        _poisons["ungol_dust"] = new PoisonData
+        {
+            Id = "ungol_dust",
+            Name = "Ungol Dust",
+            Type = PoisonType.Inhaled,
+            FortitudeDC = 15,
+            InitialDamage = Damage(AbilityType.CHA, "1"),
+            SecondaryDamage = new List<AbilityDamageEffect>
+            {
+                new AbilityDamageEffect { Ability = AbilityType.CHA, DamageAmount = "1d6", IsDrain = false },
+                new AbilityDamageEffect { Ability = AbilityType.CHA, DamageAmount = "1", IsDrain = true }
+            },
+            PriceInGold = 1000,
+            Description = "Rare poison that damages personality and life force."
         };
     }
 

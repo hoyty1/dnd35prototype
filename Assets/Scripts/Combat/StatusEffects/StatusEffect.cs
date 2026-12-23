@@ -435,7 +435,6 @@ public static class ConditionRules
             AttackModifier = -4,
             PreventsAoO = true,
             PreventsThreatening = true,
-            SkillCheckModifier = -2,
             MovementMultiplier = 1f
         });
 
@@ -877,6 +876,7 @@ public static class ConditionRules
             ReflexModifier = -4,
             WillModifier = -4,
             SkillCheckModifier = -4,
+            AbilityCheckModifier = -4,
             MovementMultiplier = 1f
         });
 

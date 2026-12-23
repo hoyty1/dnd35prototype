@@ -315,8 +315,9 @@ public static partial class SpellDatabase
         // Aliases
         RegisterClassSpellAlias("light_clr", SpellNames.LIGHT, "Cleric", 0);
 
-        // Locate Object: Cleric 3 (also Wizard 2, Bard 2 — already registered above)
+        // Locate Object: Cleric 3, Bard 2 (PHB p.249; Sorcerer/Wizard 2 from its own entry)
         RegisterClassSpellAlias("locate_object_clr", SpellNames.LOCATE_OBJECT, "Cleric", 3);
+        RegisterClassSpellAlias("locate_object_brd", SpellNames.LOCATE_OBJECT, "Bard", 2);
 
         // ── Phase 1: Bard/Paladin/Ranger/Druid class assignments ──
 

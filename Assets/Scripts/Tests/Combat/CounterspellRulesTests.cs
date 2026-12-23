@@ -283,6 +283,14 @@ public static class CounterspellRulesTests
         string enlargeCounter = DesignatedCounterPairs.GetDesignatedCounter("enlarge_person");
         Assert(enlargeCounter == "reduce_person", "Enlarge Person's designated counter is Reduce Person", $"Got: {enlargeCounter}");
 
+        Assert(DesignatedCounterPairs.AreDesignatedCounters("bestow_curse", "remove_curse") && DesignatedCounterPairs.AreDesignatedCounters("remove_curse", "bestow_curse"),
+            "Bestow Curse and Remove Curse counter each other (PHB p.203, p.270)");
+        Assert(DesignatedCounterPairs.AreDesignatedCounters("consecrate", "desecrate") && DesignatedCounterPairs.AreDesignatedCounters("desecrate", "consecrate"),
+            "Consecrate and Desecrate counter each other (PHB p.212, p.218)");
+        Assert(DesignatedCounterPairs.GetDesignatedCounter("blindness_deafness") == "remove_blindness_deafness"
+               && DesignatedCounterPairs.GetDesignatedCounter("remove_blindness_deafness") == null,
+            "Remove Blindness/Deafness counters Blindness/Deafness, not the other way round (PHB p.270)");
+
         string noCounter = DesignatedCounterPairs.GetDesignatedCounter("magic_missile");
         Assert(noCounter == null, "Magic Missile has no designated counter", $"Got: {noCounter}");
 

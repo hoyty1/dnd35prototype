@@ -14,7 +14,7 @@ public enum RingUseFrequency
 {
     /// <summary>Unlimited use (Ring of Invisibility, Blinking, Telekinesis).</summary>
     AtWill,
-    /// <summary>Limited uses per day, reset on rest (Ring of Animal Friendship 3/day).</summary>
+    /// <summary>Limited uses per day, reset on rest (Ring of Shooting Stars, faerie fire 2/day).</summary>
     PerDay,
     /// <summary>Limited uses per week, reset every 7 rests (Ring of Djinni Calling 1/week).</summary>
     PerWeek,
@@ -31,7 +31,7 @@ public enum RingActionType
 {
     /// <summary>Standard action (most rings).</summary>
     Standard,
-    /// <summary>Full-round action (Ring of Djinni Calling).</summary>
+    /// <summary>Full-round action (no ring uses it at present).</summary>
     FullRound,
     /// <summary>No action — automatic activation (Ring of Spell Turning).</summary>
     None

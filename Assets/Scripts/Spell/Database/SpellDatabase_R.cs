@@ -208,6 +208,7 @@ public static partial class SpellDatabase
                     IsTouch = true,
                     IsMeleeTouch = true,
                     EffectType = SpellEffectType.Healing, // Removal spell
+                    HealingResolvedByHandler = true, // no hit points: its handler ends the diseases (PHB p.271)
                     HasVerbalComponent = true,
                     HasSomaticComponent = true,
                     DurationType = DurationType.Instantaneous,
@@ -227,6 +228,7 @@ public static partial class SpellDatabase
                     TargetType = SpellTargetType.SingleAlly,
                     RangeSquares = 5,
                     EffectType = SpellEffectType.Healing,
+                    HealingResolvedByHandler = true, // no hit points: it ends paralysis or slow (PHB p.271; no handler yet)
                     ActionType = SpellActionType.Standard,
                     ProvokesAoO = true,
                     IsPlaceholder = true,
@@ -244,6 +246,9 @@ public static partial class SpellDatabase
                     RangeCategory = SpellRangeCategory.Touch,
                     EffectType = SpellEffectType.Healing,
                     HealingResolvedByHandler = true, // no hit points: the ApplySpellBuff branch does the restoring (SPL-037)
+                    AllowsSavingThrow = true,
+                    SavingThrowType = "Will", // negates (harmless), as Lesser Restoration, PHB p.272
+                    SpellResistanceApplies = true, // as Lesser Restoration, PHB p.272
                     ActionType = SpellActionType.Standard,
                     ProvokesAoO = true
                 });
@@ -259,6 +264,7 @@ public static partial class SpellDatabase
                     RangeCategory = SpellRangeCategory.Touch,
                     EffectType = SpellEffectType.Healing,
                     HealingResolvedByHandler = true, // no hit points: the ApplySpellBuff branch does the restoring (SPL-037)
+                    SpellResistanceApplies = true, // PHB p.272
                     ActionType = SpellActionType.Standard,
                     ProvokesAoO = true
                 });
@@ -278,6 +284,9 @@ public static partial class SpellDatabase
                     DurationType = DurationType.Minutes,
                     DurationValue = 10,
                     DurationScalesWithLevel = true,
+                    AllowsSavingThrow = true,
+                    SavingThrowType = "Fortitude", // negates (harmless), PHB p.272
+                    SpellResistanceApplies = true, // PHB p.272
                     ActionType = SpellActionType.Standard,
                     ProvokesAoO = true,
                     HasVerbalComponent = true,
@@ -300,6 +309,9 @@ public static partial class SpellDatabase
                     DurationValue = 1,
                     DurationScalesWithLevel = false, // PHB p.272: 1 minute
                     BuffType = "resistance",
+                    AllowsSavingThrow = true,
+                    SavingThrowType = "Will", // negates (harmless), PHB p.272
+                    SpellResistanceApplies = true, // PHB p.272
                     ActionType = SpellActionType.Standard,
                     ProvokesAoO = true
                 });
@@ -349,7 +361,7 @@ public static partial class SpellDatabase
                 {
                     SpellId = SpellNames.RAINBOW_PATTERN,
                     Name = "Rainbow Pattern",
-                    Description = "Illusion (Pattern) [Mind-Affecting]. A glowing rainbow fascinates creatures within 20-ft radius spread (up to 24 HD total). Fascinated creatures stand still. New Will save each round to break free. Duration: Concentration +1 round/level (D). PHB p.268",
+                    Description = "Illusion (Pattern) [Mind-Affecting]. A glowing rainbow fascinates creatures within 20-ft radius spread (up to 24 HD total). Fascinated creatures stand still. Lowest HD first; sightless creatures are not affected. Duration: Concentration +1 round/level (D). PHB p.268",
                     SpellLevel = 4, School = "Illusion",
                     ClassList = new[] { "Wizard", "Sorcerer" },
                     TargetType = SpellTargetType.Area,
@@ -476,6 +488,9 @@ public static partial class SpellDatabase
         RegisterClassSpellAlias("remove_curse_pal", SpellNames.REMOVE_CURSE, "Paladin", 3);
         RegisterClassSpellAlias("remove_curse_wiz", SpellNames.REMOVE_CURSE, "Wizard", 4);
         RegisterClassSpellAlias("remove_curse_sor", SpellNames.REMOVE_CURSE, "Sorcerer", 4);
+
+        // Restoration: Paladin 4 (PHB p.272)
+        RegisterClassSpellAlias("restoration_pal", SpellNames.RESTORATION, "Paladin", 4);
 
         // Aliases
         RegisterClassSpellAlias("read_magic_clr", SpellNames.READ_MAGIC, "Cleric", 0);

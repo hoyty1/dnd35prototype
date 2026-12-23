@@ -207,6 +207,7 @@ public static partial class SpellDatabase
                     IsDismissible = true,
                     AllowsSavingThrow = true,
                     SavingThrowType = "Will",
+                    SpellResistanceApplies = true, // PHB p.245
                     ActionType = SpellActionType.Standard,
                     ProvokesAoO = true
                 });
@@ -252,6 +253,7 @@ public static partial class SpellDatabase
                     IsDismissible = true,
                     AllowsSavingThrow = true,
                     SavingThrowType = "Will",
+                    SpellResistanceApplies = true, // PHB p.245
                     ActionType = SpellActionType.Standard,
                     ProvokesAoO = true
                 });

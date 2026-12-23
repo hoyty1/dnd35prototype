@@ -684,7 +684,7 @@ public static partial class NPCDatabase
             BAB = 4,
             NaturalAttacks = new List<NaturalAttackDefinition>
             {
-                new NaturalAttackDefinition { Name = "Bite", DamageDice = 4, DamageCount = 1, Count = 1, BonusDamageSource = DamageBonusSource.StrengthHalf, Range = 1, IsPrimary = false }
+                new NaturalAttackDefinition { Name = "Bite", DamageDice = 4, DamageCount = 1, Count = 1, BonusDamageSource = DamageBonusSource.StrengthHalf, Range = 1, IsPrimary = true } // MM p.89: full bonus as the only attack (+6); beside the daggers the sequence makes it secondary (+1); 1d4+1 either way
             },
             CreatureTags = new List<string> { "Aberration", "Darkvision60", "MM35" },
             Feats = new List<string> { "Combat Casting", "Two-Weapon Fighting", "Weapon Focus (bite)" },

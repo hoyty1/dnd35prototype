@@ -47,6 +47,7 @@ public class MonkClass : ICharacterClass
     public int DefaultShieldBonus => 0;
     public int DefaultDamageDice => 6;
 
+    // The human monk package's weapons, sling bullets and torches (PHB p.42); the game has no pack gear yet.
     public void SetupStartingEquipment(InventoryComponent inv)
     {
         ItemDatabase.Init();
@@ -54,10 +55,10 @@ public class MonkClass : ICharacterClass
 
         inv.CharacterInventory.AddItem(ItemDatabase.CloneItem(ItemIDs.SLING));
         inv.CharacterInventory.AddItem(ItemDatabase.CloneItem(ItemIDs.AMMO_SLING_BULLET));
-        inv.CharacterInventory.AddItem(ItemDatabase.CloneItem(ItemIDs.POTION_HEALING));
-        inv.CharacterInventory.AddItem(ItemDatabase.CloneItem(ItemIDs.POTION_HEALING));
-        inv.CharacterInventory.AddItem(ItemDatabase.CloneItem(ItemIDs.POTION_SHIELD_OF_FAITH));
-        Debug.Log("[Monk] Equipment: Quarterstaff, Sling (unarmored for WIS AC bonus)");
+        inv.CharacterInventory.AddItem(ItemDatabase.CloneItem(ItemIDs.TORCH));
+        inv.CharacterInventory.AddItem(ItemDatabase.CloneItem(ItemIDs.TORCH));
+        inv.CharacterInventory.AddItem(ItemDatabase.CloneItem(ItemIDs.TORCH));
+        Debug.Log("[Monk] Equipment: Quarterstaff, Sling, Torches (x3) (unarmored for WIS AC bonus)");
     }
 
     // Spellcasting
@@ -100,17 +101,17 @@ public class MonkClass : ICharacterClass
             ClassName = "Monk",
             STR = 14, DEX = 16, CON = 12,
             INT = 10, WIS = 15, CHA = 8,
-            SelectedFeats = new List<string> { "Dodge", "Weapon Finesse" },
-            BonusFeats = new List<string> { "Stunning Fist" }, // Monk 1st-level bonus feat choice
+            SelectedFeats = new List<string> { "Dodge", "Weapon Finesse", "Mobility" },
+            BonusFeats = new List<string> { "Stunning Fist", "Combat Reflexes" }, // Monk bonus feat choices of 1st and 2nd level
             SelectedSpellIds = new List<string>(), // Monks don't cast spells
             ChosenAlignment = Alignment.LawfulNeutral
         };
         data.ComputeFinalStats();
         data.SkillRanks["Tumble"] = 6;
-        data.SkillRanks["Balance"] = 4;
-        data.SkillRanks["Jump"] = 4;
-        data.SkillRanks["Listen"] = 4;
-        data.SkillRanks["Spot"] = 4;
+        data.SkillRanks["Balance"] = 6;
+        data.SkillRanks["Jump"] = 6;
+        data.SkillRanks["Listen"] = 6;
+        data.SkillRanks["Spot"] = 6;
         return data;
     }
 }

@@ -1156,7 +1156,7 @@ namespace Tests.Scenarios
         /// <summary>
         /// An AI-run fighter 11 (Str 20: +16/+11/+6 with a longsword; Improved Trip: no AoO, +4 on the check and an attack
         /// after a trip that lands, PHB p.96; the Humanoid Role, which proposes a trip, then a disarm of an armed target) beside
-        /// a sturdy, scripted orc holding a greataxe, given natural armor +15 (AC 30, touch AC 12) and no attacks of
+        /// a sturdy, scripted orc holding a greataxe, given natural armor +13 (AC 30, touch AC 12) and no attacks of
         /// opportunity; the fighter's own AC is raised by natural armor +10 so the orc's threat is small. A swing hits on a
         /// 14 or better, a prone orc on a 10, while the trip is nearly sure, so the scorer trips with the first step
         /// (batch 14 step 9, C9). With the trip forced to land, the remaining steps are attacks on the prone orc: no trip is
@@ -1186,7 +1186,7 @@ namespace Tests.Scenarios
                 {
                     Sturdy(c);
                     c.Stats.CanMakeAttacksOfOpportunity = false;
-                    c.Stats.NaturalArmorBonus += 15;
+                    c.Stats.NaturalArmorBonus += 13;
                 })
                 .Initiative("fighter", "orc")
                 .Turn("orc", 0, Step.Pass());
@@ -1786,7 +1786,7 @@ namespace Tests.Scenarios
                 .Npc("cleric", "human_cleric", clericAt.x, clericAt.y, Control.Ai)
                 .Npc("kobold", "kobold_warrior", allyAt.x, allyAt.y, Control.Idle)
                 .Profile("cleric", () => DND35.AI.AIProfile.CreateRuntime<DND35.AI.Profiles.HealerAIProfile>())
-                .Tweak("cleric", c => { OnlyCures(c); Sturdy(c); clericTweak?.Invoke(c); })
+                .Tweak("cleric", c => { OnlyCures(c); RulesScenarios.StripScrolls(c); Sturdy(c); clericTweak?.Invoke(c); })
                 .Tweak("kobold", c => SetHp(c, 20, allyHp))
                 .Tweak("hero", Sturdy)
                 .Initiative("hero", "cleric", "kobold");
@@ -2404,7 +2404,7 @@ namespace Tests.Scenarios
 
         /// <summary>
         /// The domain-power layout: the DMG p.114 sample cleric (human_cleric, cleric 5, Humanoid Role on the defensive melee
-        /// routine, heavy mace) with <paramref name="domains"/> in place of Healing and Protection and every spell slot spent,
+        /// routine, heavy mace) with <paramref name="domains"/> in place of Healing and Protection and every spell slot and scroll gone,
         /// so it fights in melee instead of casting first; a fighter 3 that only idles (or, Scripted, only notes) at (<paramref name="heroX"/>, 10). The cleric acts
         /// first. A creature given domains by Tweak (C14: no shipped NPC has an activated domain power).
         /// </summary>
@@ -2419,6 +2419,7 @@ namespace Tests.Scenarios
                 {
                     Sturdy(c);
                     OnlySlots(c);
+                    RulesScenarios.StripScrolls(c);
                     c.Stats.ChosenDomains = new List<string>(domains);
                 })
                 .Initiative("cleric", "hero");
@@ -2430,9 +2431,9 @@ namespace Tests.Scenarios
         /// <summary>
         /// D7 (PHB p.188; batch 14 step 14, C14): a Strength-domain cleric 5 beside the idle fighter will make melee attacks
         /// this turn, so it performs its feat of strength where its melee attack is certain, before the attack (a free action:
-        /// +5 enhancement to Strength, 12 to 17, for 1 round; the turn start asks only a grappling cleric, batch 14 step 14
+        /// +5 enhancement to Strength, 13 to 18, for 1 round; the turn start asks only a grappling cleric, batch 14 step 14
         /// review) and then makes its attack with the bonus. The fighter's turn notes the day's use and the cleric's
-        /// Strength modifier (+3). The "-charge" twin puts the fighter 8 squares off: the cleric threatens nobody at its turn
+        /// Strength modifier (+4). The "-charge" twin puts the fighter 8 squares off: the cleric threatens nobody at its turn
         /// start, then charges (PHB p.154), and the feat of strength rides on the charge's attack (the ChargeAttack site). The
         /// "-far" twin slows the cleric to 5 ft: it can reach nobody this turn, makes no melee attack and keeps the power.
         /// </summary>
@@ -2460,12 +2461,13 @@ namespace Tests.Scenarios
                     {
                         Sturdy(c);
                         OnlySlots(c);
+                        RulesScenarios.StripScrolls(c);
                         c.Stats.ChosenDomains = new List<string> { "Strength", "Good" };
                         c.Stats.BaseSpeed = 1;
                     })
                     .Expect("No feat of strength in round 1", v => v.Log("activates Feat of Strength").Count == 0
                         ? ExpectResult.Pass("kept") : ExpectResult.Fail("used"))
-                    .Expect("The day's use is kept and Strength is 12 (+1)", v =>
+                    .Expect("The day's use is kept and Strength is 13 (+1)", v =>
                     {
                         List<string> notes = DomainNotes(v);
                         return notes.Contains("b14s14 str.uses=0") && notes.Contains("b14s14 str.mod=1")
@@ -2501,10 +2503,10 @@ namespace Tests.Scenarios
                         return ExpectResult.Fail("no attack");
                     return v.Before(feat[0].Seq, attacks[0].Seq) ? ExpectResult.Pass("feat then attack") : ExpectResult.Fail("attack first", attacks[0].Seq);
                 })
-                .Expect("One use spent; Strength 17 (+3) through the fighter's turn", v =>
+                .Expect("One use spent; Strength 18 (+4) through the fighter's turn", v =>
                 {
                     List<string> notes = DomainNotes(v);
-                    return notes.Contains("b14s14 str.uses=1") && notes.Contains("b14s14 str.mod=3")
+                    return notes.Contains("b14s14 str.uses=1") && notes.Contains("b14s14 str.mod=4")
                         ? ExpectResult.Pass(string.Join("; ", notes)) : ExpectResult.Fail(string.Join("; ", notes));
                 })
                 .Build();

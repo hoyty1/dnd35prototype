@@ -22,7 +22,7 @@ public static class DiseaseDatabase
                 {
                     new AbilityDamageEffect { Ability = AbilityType.STR, DamageAmount = "1d4", IsDrain = false }
                 },
-                Description = "Contact disease. Victim takes daily Strength damage and may eventually go blind."
+                Description = "Ingested disease, spread in tainted water. Victim takes daily Strength damage and may go permanently blind."
             },
             [DiseaseType.CackleFever] = new DiseaseData
             {

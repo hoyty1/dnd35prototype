@@ -59,6 +59,7 @@ public static class SpellSaveAndResistanceRulesTests
 
             TestVoluntarySave(caster, ally, foe);
             TestHarmlessSpellAudit(caster, ally);
+            TestPrintedSaveResistanceAndRangeLines();
             TestSpellResistance(caster, foe);
             TestSpellAndCasterBonuses(caster, ally, foe);
         }
@@ -89,6 +90,47 @@ public static class SpellSaveAndResistanceRulesTests
             labels?.Add(ctx ?? "(none)");
             return value;
         };
+    }
+
+    /// <summary>The save, spell resistance and range lines of spells as their PHB entries print them (null = no save, any range).</summary>
+    private static void TestPrintedSaveResistanceAndRangeLines()
+    {
+        var lines = new (string id, string page, string save, bool resistance, SpellRangeCategory? range)[]
+        {
+            ("acid_fog", "p.196", null, false, SpellRangeCategory.Medium),
+            ("death_knell", "p.217", "Will", true, null),
+            ("death_ward", "p.217", "Will", true, null),
+            ("detect_poison", "p.219", null, false, SpellRangeCategory.Close),
+            ("endure_elements", "p.226", "Will", true, null),
+            ("feather_fall", "p.229", "Will", true, SpellRangeCategory.Close),
+            ("guidance", "p.238", "Will", true, null),
+            ("hide_from_undead", "p.241", "Will", true, null),
+            ("hold_portal", "p.241", null, false, SpellRangeCategory.Medium),
+            ("jump", "p.246", "Will", true, null),
+            ("magic_vestment", "p.251", "Will", true, null),
+            ("magic_weapon", "p.251", "Will", true, null),
+            ("neutralize_poison", "p.257", "Will", true, null),
+            ("obscure_object", "p.258", "Will", true, null),
+            ("open_close", "p.258", "Will", true, SpellRangeCategory.Close),
+            ("protection_from_arrows", "p.266", "Will", true, null),
+            ("resist_energy", "p.272", "Fortitude", true, null),
+            ("resistance", "p.272", "Will", true, null),
+            ("silent_image", "p.279", "Will", false, SpellRangeCategory.Long),
+            ("spell_immunity", "p.282", "Will", true, null),
+            ("true_seeing", "p.296", "Will", true, null),
+            ("ventriloquism", "p.298", "Will", false, SpellRangeCategory.Close),
+            ("virtue", "p.298", "Fortitude", true, null),
+            ("wall_of_fire", "p.298", null, true, SpellRangeCategory.Medium),
+            ("zone_of_truth", "p.303", "Will", true, SpellRangeCategory.Close),
+        };
+        foreach (var l in lines)
+        {
+            SpellData s = SpellDatabase.GetSpell(l.id);
+            bool ok = s != null && s.AllowsSavingThrow == (l.save != null) && (l.save == null || s.SavingThrowType == l.save)
+                      && s.SpellResistanceApplies == l.resistance && (l.range == null || s.RangeCategory == l.range.Value);
+            Assert(ok, $"{l.id}: save {l.save ?? "none"}, spell resistance {(l.resistance ? "yes" : "no")}{(l.range != null ? ", " + l.range.Value + " range" : "")} (PHB {l.page})",
+                s == null ? "not in the database" : $"save {(s.AllowsSavingThrow ? s.SavingThrowType : "none")}, resistance {s.SpellResistanceApplies}, range {s.RangeCategory}");
+        }
     }
 
     private static void TestVoluntarySave(CharacterController caster, CharacterController ally, CharacterController foe)
@@ -123,7 +165,7 @@ public static class SpellSaveAndResistanceRulesTests
             "The caster gives up its save against its own Remove Curse (Will negates (harmless), PHB p.271)");
         Assert(SpellSaveRules.IsHarmlessOrBeneficialTo(ally, caster, invisibility),
             "An ally gives up its save against its side's Invisibility (Will negates (harmless), PHB p.245)");
-        Assert(!SpellSaveRules.IsHarmlessOrBeneficialTo(ally, caster, wallOfFire), "An ally rolls its save against its side's Wall of Fire");
+        Assert(!SpellSaveRules.IsHarmlessOrBeneficialTo(ally, caster, wallOfFire), "A Wall spell is not one an ally accepts from its own side (Wall of Fire itself allows no save, PHB p.298)");
         Assert(!SpellSaveRules.IsHarmlessOrBeneficialTo(foe, caster, bulls), "A foe rolls its save even against a Buff (it does not trust the spell)");
         Assert(!SpellSaveRules.IsHarmlessOrBeneficialTo(foe, caster, cure), "A foe rolls its save against a healing spell");
 
@@ -167,7 +209,7 @@ public static class SpellSaveAndResistanceRulesTests
     /// SpellSaveRules.IsHarmlessOrBeneficialTo (any runtime EffectType but Damage, Debuff, Control and Wall). Each is one
     /// a creature of the caster's side accepts: the save line is marked harmless or the subject is a willing recipient
     /// (the stat and defence buffs, Haste, Heroism, Fly (PHB p.232, batch 16 step 6), Stoneskin, the magic circles, Blur, Displacement, Invisibility,
-    /// Remove Curse and the weapon buffs); the size spells, whose save line is a plain Fortitude negates but whose
+    /// Remove Curse, the weapon buffs and the wards); the size spells, whose save line is a plain Fortitude negates but whose
     /// subject wants the change; Sanctuary, whose save belongs to whoever attacks the warded creature; the figments and
     /// sound illusions the caster's side knows to be false (PHB p.173: proof that an illusion is not real needs no
     /// save); and Detect Thoughts, which does an ally no harm. A new spell that would join them must be added here
@@ -184,6 +226,12 @@ public static class SpellSaveAndResistanceRulesTests
         "sanctuary",
         "ghost_sound", "silent_image", "minor_image", "persistent_image", "ventriloquism",
         "detect_thoughts",
+        // Save lines marked harmless in the PHB, added 2026-12-23 (p.217, p.226, p.229, p.233, p.238, p.245, p.241, p.246, p.251,
+        // p.257, p.266, p.271-272, p.282, p.296, p.298); obscure object and open/close (p.258) negate for the object only.
+        "death_ward", "endure_elements", "feather_fall", "freedom_of_movement", "greater_invisibility", "guidance", "hide_from_undead",
+        "jump", "magic_vestment", "magic_weapon", "neutralize_poison", "protection_from_arrows", "restoration",
+        "resist_energy", "resistance", "spell_immunity", "true_seeing", "virtue",
+        "obscure_object", "open_close",
     };
 
     private static void TestHarmlessSpellAudit(CharacterController caster, CharacterController ally)

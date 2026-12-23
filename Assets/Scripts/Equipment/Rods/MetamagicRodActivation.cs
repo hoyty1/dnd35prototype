@@ -433,7 +433,7 @@ public static class MetamagicRodActivation
 
     /// <summary>
     /// Use the Rod of Alertness Animate Objects ability (1/day).
-    /// The rod becomes a +1 defending longsword temporarily.
+    /// The planted rod animates up to 11 Small objects around it for 11 rounds (DMG p.234).
     /// </summary>
     public static bool UseAlertnessAnimate(ItemData rod)
     {
@@ -447,12 +447,12 @@ public static class MetamagicRodActivation
 
         rod.RodAnimateUsesToday++;
         Debug.Log("[MetamagicRodActivation] Rod of Alertness: Animate Objects! " +
-                  "Rod becomes a +1 defending longsword.");
+                  "Up to 11 Small objects around the planted rod, 11 rounds.");
         return true;
     }
 
     /// <summary>
-    /// Use the Rod of Alertness Prayer ability (1/day, 30 ft radius).
+    /// Use the Rod of Alertness Prayer ability (1/day, allies within 20 ft of the planted rod, 10 minutes; DMG p.234).
     /// </summary>
     public static bool UseAlertnessPrayer(ItemData rod)
     {
@@ -466,8 +466,7 @@ public static class MetamagicRodActivation
 
         rod.RodPrayerUsesToday++;
         Debug.Log("[MetamagicRodActivation] Rod of Alertness: Prayer! " +
-                  "+1 luck to attack, damage, saves, skills for allies; " +
-                  "-1 luck penalty for enemies within 30 ft.");
+                  "+1 luck to attack, damage, saves, skills for allies within 20 ft, 10 minutes.");
         return true;
     }
 
@@ -496,36 +495,20 @@ public static class MetamagicRodActivation
 
     // ── Rod of Splendor ───────────────────────────────────────
 
-    /// <summary>Use Rod of Splendor to create a feast (1/day, feeds 12 people).</summary>
-    public static bool UseSplendorFeast(ItemData rod)
-    {
-        if (rod == null || !rod.RodIsSplendor) return false;
-
-        if (rod.RodSplendorFeastUsesToday >= rod.RodSplendorFeastUsesPerDay)
-        {
-            Debug.Log("[MetamagicRodActivation] Feast already created today.");
-            return false;
-        }
-
-        rod.RodSplendorFeastUsesToday++;
-        Debug.Log("[MetamagicRodActivation] Rod of Splendor: Magnificent feast created! Feeds 12 people.");
-        return true;
-    }
-
-    /// <summary>Use Rod of Splendor to create fine clothes (7/week).</summary>
+    /// <summary>Use Rod of Splendor to garb the possessor in noble clothing (1/day, 12 hours; DMG p.236).</summary>
     public static bool UseSplendorClothes(ItemData rod)
     {
         if (rod == null || !rod.RodIsSplendor) return false;
 
-        if (rod.RodSplendorClothesThisWeek >= rod.RodSplendorClothesPerWeek)
+        if (rod.RodSplendorGarbUsesToday >= rod.RodSplendorGarbUsesPerDay)
         {
-            Debug.Log("[MetamagicRodActivation] Clothes limit reached this week.");
+            Debug.Log("[MetamagicRodActivation] Noble garb already created today.");
             return false;
         }
 
-        rod.RodSplendorClothesThisWeek++;
-        Debug.Log("[MetamagicRodActivation] Rod of Splendor: Fine clothes created! " +
-                  $"{rod.RodSplendorClothesThisWeek}/{rod.RodSplendorClothesPerWeek} this week.");
+        rod.RodSplendorGarbUsesToday++;
+        Debug.Log("[MetamagicRodActivation] Rod of Splendor: Noble garb created for 12 hours! " +
+                  $"{rod.RodSplendorGarbUsesToday}/{rod.RodSplendorGarbUsesPerDay} today.");
         return true;
     }
 
@@ -611,8 +594,7 @@ public static class MetamagicRodActivation
 
         if (rod.RodIsSplendor)
         {
-            parts.Add($"Feast: {rod.RodSplendorFeastUsesToday}/{rod.RodSplendorFeastUsesPerDay}/day");
-            parts.Add($"Clothes: {rod.RodSplendorClothesThisWeek}/{rod.RodSplendorClothesPerWeek}/wk");
+            parts.Add($"Garb: {rod.RodSplendorGarbUsesToday}/{rod.RodSplendorGarbUsesPerDay}/day");
             parts.Add($"Tent: {rod.RodSplendorTentUsesThisWeek}/{rod.RodSplendorTentUsesPerWeek}/wk");
         }
 

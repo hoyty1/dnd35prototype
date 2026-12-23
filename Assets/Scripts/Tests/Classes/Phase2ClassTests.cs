@@ -285,6 +285,26 @@ public static class Phase2ClassTests
         var badger = AnimalCompanionTemplates.GetByName("Badger");
         Assert(badger != null, "Animal Companion: Badger template exists");
 
+        // Natural armor, Strength, damage and size as the MM entries print them.
+        var printed = new (string name, string page, int naturalArmor, int str, string damage, string size)[]
+        {
+            ("Camel", "MM p.270", 1, 18, "1d4+2", "Large"),
+            ("Dire Rat", "MM p.64", 1, 10, "1d4", "Small"),
+            ("Riding Dog", "MM p.272", 4, 15, "1d6+3", "Medium"),
+            ("Hawk", "MM p.273", 2, 6, "1d4-2", "Tiny"),
+            ("Horse, Heavy", "MM p.273", 3, 16, "1d6+1", "Large"),
+            ("Horse, Light", "MM p.273", 3, 14, "1d4+1", "Large"),
+            ("Owl", "MM p.277", 2, 4, "1d4-3", "Tiny"),
+            ("Pony", "MM p.277", 2, 13, "1d3", "Medium"),
+            ("Snake, Small Viper", "MM p.280", 3, 6, "1d2-2", "Small"),
+        };
+        foreach (var e in printed)
+        {
+            var t = AnimalCompanionTemplates.GetByName(e.name);
+            Assert(t != null && t.BaseNaturalArmor == e.naturalArmor && t.BaseSTR == e.str && t.DamageDice == e.damage && t.Size == e.size,
+                $"Animal Companion: {e.name} natural armor +{e.naturalArmor}, Str {e.str}, {e.damage}, {e.size} ({e.page})");
+        }
+
         var allTemplates = AnimalCompanionTemplates.GetAll();
         Assert(allTemplates.Count >= 13, $"Animal Companion: At least 13 templates ({allTemplates.Count} found)");
     }

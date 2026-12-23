@@ -54,9 +54,15 @@ public static partial class SpellDatabase
                     DurationType = DurationType.Minutes,
                     DurationValue = 10, // 10 min/level (immunity portion)
                     DurationScalesWithLevel = true, // per level (SPL-002: the flag was missing)
+                    AllowsSavingThrow = true,
+                    SavingThrowType = "Will", // negates (harmless, object), PHB p.257
+                    SpellResistanceApplies = true, // PHB p.257
                     ActionType = SpellActionType.Standard,
                     ProvokesAoO = true
                 });
+
+        // Nystul's Magic Aura: Bard 1 (PHB p.257)
+        RegisterClassSpellAlias("nystuls_magic_aura_brd", SpellNames.NYSTULS_MAGIC_AURA, "Bard", 1);
 
     }
 }

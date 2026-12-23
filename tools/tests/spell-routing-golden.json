@@ -298,6 +298,6 @@
     {"id":"whispering_wind","effectType":"Buff","targetType":"Self","aoeShape":"None","reachesApplySpellBuff":true,"pcBranch":"self","npcRefuses":false},
     {"id":"wind_wall","effectType":"Buff","targetType":"Area","aoeShape":"Line","reachesApplySpellBuff":true,"pcBranch":"aoe","npcRefuses":true},
     {"id":"wish","effectType":"Utility","targetType":"Self","aoeShape":"None","reachesApplySpellBuff":false,"pcBranch":"wish","npcRefuses":false},
-    {"id":"zone_of_truth","effectType":"Debuff","targetType":"Self","aoeShape":"None","reachesApplySpellBuff":true,"pcBranch":"self","npcRefuses":false}
+    {"id":"zone_of_truth","effectType":"Control","targetType":"Area","aoeShape":"Burst","reachesApplySpellBuff":true,"pcBranch":"aoe","npcRefuses":true}
   ]
 }

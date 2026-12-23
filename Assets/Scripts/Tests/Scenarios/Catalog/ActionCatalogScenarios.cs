@@ -1268,7 +1268,7 @@ namespace Tests.Scenarios
                 .MaxRounds(1)
                 .Npc("cleric", "human_cleric", 10, 10, Control.Ai)
                 .Pc("foe", ActorSource.Stats(() => RulesScenarios.Fighter("Hero", 3)), 11, 10, Control.Idle)
-                .Tweak("cleric", c => c.Stats.CurrentHP = Math.Max(1, c.Stats.TotalMaxHP / 5))
+                .Tweak("cleric", c => { RulesScenarios.StripScrolls(c); c.Stats.CurrentHP = Math.Max(1, c.Stats.TotalMaxHP / 5); })
                 .Tweak("foe", Sturdy)
                 .Initiative("cleric", "foe")
                 .Expect("Round 1: it withdraws from the fighter", v =>

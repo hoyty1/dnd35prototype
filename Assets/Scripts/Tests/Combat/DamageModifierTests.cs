@@ -321,7 +321,7 @@ public static class DamageModifierTests
         Assert(torch != null && torch.NoStrengthToDamage, "Torch has no-strength-to-damage flag", torch == null ? "null" : torch.NoStrengthToDamage.ToString());
         Assert(torch != null && torch.DmgModType == DamageModifierType.None, "Torch uses None DmgModType for fixed damage", torch == null ? "null" : torch.DmgModType.ToString());
 
-        string[] thrownWeapons = { ItemIDs.JAVELIN, ItemIDs.DART, ItemIDs.DAGGER, ItemIDs.HANDAXE, ItemIDs.SHORTSPEAR, ItemIDs.TRIDENT, ItemIDs.SPEAR };
+        string[] thrownWeapons = { ItemIDs.JAVELIN, ItemIDs.DART, ItemIDs.DAGGER, ItemIDs.SHORTSPEAR, ItemIDs.TRIDENT, ItemIDs.SPEAR };
         foreach (var id in thrownWeapons)
         {
             var w = ItemDatabase.Get(id);
@@ -332,6 +332,10 @@ public static class DamageModifierTests
             Assert(w != null && w.ThrowRangeIncrement == w.RangeIncrement,
                 $"{id} ThrowRangeIncrement alias mirrors RangeIncrement", w == null ? "null" : $"{w.ThrowRangeIncrement} vs {w.RangeIncrement}");
         }
+
+        var handaxe = ItemDatabase.Get(ItemIDs.HANDAXE);
+        Assert(handaxe != null && !handaxe.IsThrown && handaxe.RangeIncrement == 0,
+            "The handaxe has no range increment: not a thrown weapon (PHB p.116)", handaxe == null ? "null" : $"{handaxe.IsThrown}, {handaxe.RangeIncrement}");
 
         // Composite bow variants exist
         for (int r = 1; r <= 4; r++)

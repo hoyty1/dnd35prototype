@@ -382,6 +382,8 @@ public class CustomEncounterBuilderUI : MonoBehaviour
 
     private bool IsTestCreature(NPCDefinition def)
     {
+        if (def.IsTestFixture) return true;
+
         string id = def.Id ?? "";
         // Skip obvious test/drill creatures
         if (id.Contains("_test") || id.Contains("_drill") || id.Contains("test_")

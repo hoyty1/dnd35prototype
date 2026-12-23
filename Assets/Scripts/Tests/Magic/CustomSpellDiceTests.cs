@@ -66,6 +66,8 @@ public static class CustomSpellDiceTests
         yield return R("Produce Flame CL 9 (PHB p.265: max +5)", CustomSpellDice.ProduceFlame(9), 1, 6, 5);
         yield return R("Heat Metal round 2 (PHB p.239: hot, 1d4)", CustomSpellDice.HeatMetalRound(2), 1, 4);
         yield return R("Heat Metal round 3 (PHB p.239: searing, 2d4)", CustomSpellDice.HeatMetalRound(3), 2, 4);
+        yield return R("Heat Metal round 5 (PHB p.239: searing, 2d4)", CustomSpellDice.HeatMetalRound(5), 2, 4);
+        yield return R("Heat Metal round 6 (PHB p.239: hot, 1d4)", CustomSpellDice.HeatMetalRound(6), 1, 4);
         yield return R("Holy Smite CL 7 (PHB p.241: 1d8 per two levels)", CustomSpellDice.AlignmentBurst(7), 3, 8);
         yield return R("Unholy Blight CL 14 (PHB p.297: max 5d8)", CustomSpellDice.AlignmentBurst(14), 5, 8);
         yield return R("Disintegrate CL 11 (PHB p.222: 2d6/level)", CustomSpellDice.Disintegrate(11, false), 22, 6);

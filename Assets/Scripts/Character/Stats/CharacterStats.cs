@@ -2524,7 +2524,7 @@ public class CharacterStats
     /// The bare name goes into <see cref="Feats"/>, so <see cref="HasFeat"/> keeps working; the instance keeps the
     /// parameter. A Weapon Focus weapon also joins <see cref="WeaponFocusWeapons"/>. Taking a feat again with the same
     /// parameter counts only for a feat that may be taken more than once and names no choice (Toughness, PHB p.101; Extra
-    /// Turning, PHB p.94): a weapon or skill feat names a different choice each time (PHB p.94, p.102).
+    /// Turning, PHB p.94): a weapon, skill or school feat names a different choice each time (PHB p.94, p.100, p.102).
     /// </summary>
     public void AddFeat(string feat, string parameter = null)
     {
@@ -2534,7 +2534,7 @@ public class CharacterStats
 
         FeatDefinition def = FeatDefinitions.GetFeat(name);
         bool stacks = def != null && def.CanTakeMultiple && string.IsNullOrWhiteSpace(param)
-            && (def.Benefit == null || (!def.Benefit.RequiresWeaponChoice && !def.Benefit.RequiresSkillChoice));
+            && !FeatManager.RequiresFeatChoice(def);
         // A feat already in Feats with no instance (added by name) counts as one taking already.
         bool takenByNameOnly = Feats.Contains(name) && !FeatInstances.Exists(f => f != null && f.Name == name);
 
@@ -6776,12 +6776,12 @@ public class CharacterStats
     public bool HasRacialWeaponProficiency(string weaponId)
     {
         if (Race == null || string.IsNullOrEmpty(weaponId)) return false;
-        return Race.HasRacialProficiency(NormalizeItemKey(weaponId));
+        return Race.HasRacialProficiency(BaseWeaponKey(weaponId));
     }
 
     private static readonly HashSet<string> BardSpecificWeaponProficiencies = new HashSet<string>
     {
-        "crossbow_hand", ItemIDs.LONGSWORD, ItemIDs.RAPIER, "sap", ItemIDs.SHORT_SWORD, ItemIDs.SHORTBOW, ItemIDs.WHIP
+        ItemIDs.LONGSWORD, ItemIDs.RAPIER, "sap", ItemIDs.SHORT_SWORD, ItemIDs.SHORTBOW, ItemIDs.WHIP
     };
 
     private static readonly HashSet<string> DruidSpecificWeaponProficiencies = new HashSet<string>
@@ -6797,7 +6797,7 @@ public class CharacterStats
 
     private static readonly HashSet<string> RogueSpecificWeaponProficiencies = new HashSet<string>
     {
-        "crossbow_hand", ItemIDs.RAPIER, "sap", ItemIDs.SHORTBOW, ItemIDs.SHORT_SWORD
+        "crossbow_hand", ItemIDs.RAPIER, ItemIDs.SHORTBOW, ItemIDs.SHORT_SWORD
     };
 
     private static readonly HashSet<string> WizardSpecificWeaponProficiencies = new HashSet<string>
@@ -6817,7 +6817,7 @@ public class CharacterStats
     // simple weapon (the one its entry carries, through ExtraWeaponProficiencies) and no armor. "Shields" in the NPC
     // class and creature type entries excludes tower shields, which are a separate proficiency (PHB p.101 Tower Shield
     // Proficiency needs Shield Proficiency; owner interpretation 2026-10-11, CHR-072): only the fighter has them.
-    private static readonly string[] SimpleWeaponClasses = { "Barbarian", "Bard", "Cleric", "Fighter", "Paladin", "Ranger", "Rogue", "Warrior", "Aristocrat", "Adept", "Expert" };
+    private static readonly string[] SimpleWeaponClasses = { "Barbarian", "Bard", "Cleric", "Fighter", "Paladin", "Ranger", "Rogue", "Sorcerer", "Warrior", "Aristocrat", "Adept", "Expert" };
     private static readonly string[] MartialWeaponClasses = { "Barbarian", "Fighter", "Paladin", "Ranger", "Warrior", "Aristocrat" };
     private static readonly string[] LightArmorClasses = { "Barbarian", "Bard", "Cleric", "Druid", "Fighter", "Paladin", "Ranger", "Rogue", "Warrior", "Aristocrat", "Expert" };
     private static readonly string[] MediumArmorClasses = { "Barbarian", "Cleric", "Druid", "Fighter", "Paladin", "Warrior", "Aristocrat" };
@@ -6942,7 +6942,7 @@ public class CharacterStats
             || (weapon.Type == ItemType.Shield && weapon.DamageDice > 0 && weapon.DamageCount > 0);
         if (!treatAsWeaponAttack) return true;
 
-        string weaponId = NormalizeItemKey(weapon.Id);
+        string weaponId = BaseWeaponKey(weapon.Id);
         if (HasRacialWeaponProficiency(weaponId))
             return true;
 
@@ -6958,7 +6958,7 @@ public class CharacterStats
             {
                 string extra = ExtraWeaponProficiencies[ep];
                 if (string.Equals(extra, weaponName, System.StringComparison.OrdinalIgnoreCase)
-                    || NormalizeItemKey(extra) == weaponId)
+                    || BaseWeaponKey(extra) == weaponId)
                     return true;
             }
         }
@@ -6992,6 +6992,11 @@ public class CharacterStats
     private bool HasClassSpecificWeaponProficiency(string weaponId)
     {
         if (string.IsNullOrEmpty(weaponId)) return false;
+        weaponId = BaseWeaponKey(weaponId);
+
+        // A composite shortbow counts as a shortbow for proficiency, whatever its strength rating (PHB p.121).
+        if (weaponId.StartsWith(ItemIDs.COMPOSITE_SHORTBOW, System.StringComparison.Ordinal))
+            weaponId = ItemIDs.SHORTBOW;
 
         EnsureMulticlassDataInitialized();
         for (int i = 0; i < ClassLevels.Count; i++)
@@ -7012,7 +7017,6 @@ public class CharacterStats
                     if (RogueSpecificWeaponProficiencies.Contains(weaponId)) return true;
                     break;
                 case "Wizard":
-                case "Sorcerer":
                     if (WizardSpecificWeaponProficiencies.Contains(weaponId)) return true;
                     break;
             }
@@ -7182,6 +7186,28 @@ public class CharacterStats
 
         // Unknown weapon key: only class-specific/racial explicit checks can satisfy it.
         return HasClassSpecificWeaponProficiency(key) || HasRacialWeaponProficiency(key);
+    }
+
+    /// <summary>Id prefixes of masterwork and special-material copies (ItemMaterialFactory), in the order they are stacked.</summary>
+    private static readonly string[] WeaponCopyPrefixes = { "mw_", "cold_iron_", "silver_", "adamantine_", "mithral_", "darkwood_" };
+
+    /// <summary>
+    /// The id of the weapon type an item id stands for: "mw_silver_dagger" and "dagger_plus1" are a dagger. A masterwork,
+    /// special-material or magic copy is the same weapon for proficiency (PHB p.112, p.122).
+    /// </summary>
+    private static string BaseWeaponKey(string itemId)
+    {
+        string key = NormalizeItemKey(itemId);
+        for (int i = 0; i < WeaponCopyPrefixes.Length; i++)
+        {
+            if (key.StartsWith(WeaponCopyPrefixes[i], System.StringComparison.Ordinal))
+                key = key.Substring(WeaponCopyPrefixes[i].Length);
+        }
+
+        int plus = key.LastIndexOf("_plus", System.StringComparison.Ordinal);
+        if (plus > 0 && int.TryParse(key.Substring(plus + "_plus".Length), out _))
+            key = key.Substring(0, plus);
+        return key;
     }
 
     private static string NormalizeItemKey(string value)

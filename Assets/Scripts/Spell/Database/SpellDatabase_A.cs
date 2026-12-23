@@ -42,12 +42,12 @@ public static partial class SpellDatabase
                         new SpellAvailability("Sorcerer", 6)
                     },
                     TargetType = SpellTargetType.Area,
-                    RangeSquares = 22,
+                    RangeCategory = SpellRangeCategory.Medium,
                     AreaRadius = 4,
                     AoEShapeType = AoEShape.Burst,
                     AoESizeSquares = 4, // 20-ft radius
                     AreaHeightFeet = 20, // PHB p.196: a spread 20 ft. high, as fog cloud (batch 16 step 5)
-                    AoERangeSquares = 22,
+                    AoERangeSquares = 0, // use Medium range profile (PHB p.196)
                     AoEFilter = AoETargetFilter.EnemiesOnly,
                     EffectType = SpellEffectType.Debuff,
                     BuffAttackBonus = -2,

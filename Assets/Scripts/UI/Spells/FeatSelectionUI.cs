@@ -595,7 +595,7 @@ public class FeatSelectionUI : MonoBehaviour
             case "Defensive": return feat.Type == FeatType.Defensive;
             case "TWF": return feat.Type == FeatType.TwoWeaponFighting;
             case "Skill": return feat.Type == FeatType.Skill;
-            case "General": return feat.Type == FeatType.General || feat.Type == FeatType.Unarmed || feat.Type == FeatType.MountedCombat;
+            case "General": return feat.Type == FeatType.General || feat.Type == FeatType.Unarmed || feat.Type == FeatType.MountedCombat || feat.Type == FeatType.Special;
             case "Metamagic": return feat.Type == FeatType.Metamagic;
             case "Crafting": return feat.Type == FeatType.ItemCreation;
             default: return true;
@@ -1218,6 +1218,7 @@ public class FeatSelectionUI : MonoBehaviour
             case FeatType.Metamagic: return "Metamagic";
             case FeatType.ItemCreation: return "Crafting";
             case FeatType.General: return "General";
+            case FeatType.Special: return "Special";
             default: return "Other";
         }
     }
@@ -1236,6 +1237,7 @@ public class FeatSelectionUI : MonoBehaviour
             case FeatType.Metamagic: return new Color(0.6f, 0.4f, 1f);
             case FeatType.ItemCreation: return new Color(0.4f, 0.8f, 0.6f);
             case FeatType.General: return new Color(0.7f, 0.7f, 0.7f);
+            case FeatType.Special: return new Color(0.9f, 0.85f, 0.5f);
             default: return Color.gray;
         }
     }

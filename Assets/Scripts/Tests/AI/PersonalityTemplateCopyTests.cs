@@ -71,6 +71,7 @@ public static class PersonalityTemplateCopyTests
         if (def == null || template == null)
             return;
 
+        def.IsTestFixture = true;
         string beforeType = def.CreatureType;
         int beforeStr = def.STR, beforeWis = def.WIS, beforeTags = def.CreatureTags.Count, beforeSpecials = def.SpecialAbilities.Count;
         template.ApplyToDefinition(def);
@@ -78,6 +79,7 @@ public static class PersonalityTemplateCopyTests
                        || def.CreatureTags.Count != beforeTags || def.SpecialAbilities.Count != beforeSpecials;
         Assert(applied, templateId + ": the template changed the orc sadist", def.Name + " / " + def.CreatureType + " / Str " + def.STR + " Wis " + def.WIS);
         Assert(def.AIPersonality == Spec, templateId + ": CopyDefinitionFields keeps AIPersonality (CRE-023)", def.AIPersonality);
+        Assert(def.IsTestFixture && def.Clone().IsTestFixture, templateId + ": CopyDefinitionFields and Clone keep IsTestFixture (CRE-023)");
         Assert(NPCDatabase.Get("orc_sadist").AIPersonality == Spec && NPCDatabase.Get("orc_sadist").CreatureType == "Humanoid",
             templateId + ": the database entry is untouched");
 

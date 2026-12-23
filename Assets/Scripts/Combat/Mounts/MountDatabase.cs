@@ -21,9 +21,12 @@ public static class MountDatabase
 
     private static void InitializeMounts()
     {
+        // Horses, ponies and camels not trained for war attack with secondary natural weapons: the bonuses below include the
+        // -5, and the damage half the Strength bonus (MM p.270, p.273, p.277).
+
         // ── Light Horse (MM p.273) ──
         // HD 3d8+6 (avg 19), AC 13 (+1 Dex, +2 natural), Speed 60 ft.
-        // Attacks: 2 hooves +2 melee (1d4+1)
+        // Attacks: 2 hooves -2 melee (1d4+1), secondary
         _mounts[MountType.LightHorse] = new MountData
         {
             Name = "Light Horse",
@@ -42,8 +45,8 @@ public static class MountDatabase
             IsWarTrained = false,
             NaturalAttacks = new[]
             {
-                new MountNaturalAttack { Name = "Hoof", AttackBonus = 2, DamageDieCount = 1, DamageDieSides = 4, DamageBonus = 1, IsPrimary = true },
-                new MountNaturalAttack { Name = "Hoof", AttackBonus = 2, DamageDieCount = 1, DamageDieSides = 4, DamageBonus = 1, IsPrimary = true }
+                new MountNaturalAttack { Name = "Hoof", AttackBonus = -2, DamageDieCount = 1, DamageDieSides = 4, DamageBonus = 1, IsPrimary = false },
+                new MountNaturalAttack { Name = "Hoof", AttackBonus = -2, DamageDieCount = 1, DamageDieSides = 4, DamageBonus = 1, IsPrimary = false }
             },
             LightLoad = 150,
             MediumLoad = 300,
@@ -54,7 +57,7 @@ public static class MountDatabase
 
         // ── Heavy Horse (MM p.273) ──
         // HD 3d8+6 (avg 19), AC 13 (+1 Dex, +2 natural), Speed 50 ft.
-        // Attacks: 2 hooves +3 melee (1d6+2)
+        // Attacks: 2 hooves -1 melee (1d6+1), secondary
         _mounts[MountType.HeavyHorse] = new MountData
         {
             Name = "Heavy Horse",
@@ -73,8 +76,8 @@ public static class MountDatabase
             IsWarTrained = false,
             NaturalAttacks = new[]
             {
-                new MountNaturalAttack { Name = "Hoof", AttackBonus = 3, DamageDieCount = 1, DamageDieSides = 6, DamageBonus = 3, IsPrimary = true },
-                new MountNaturalAttack { Name = "Hoof", AttackBonus = 3, DamageDieCount = 1, DamageDieSides = 6, DamageBonus = 3, IsPrimary = true }
+                new MountNaturalAttack { Name = "Hoof", AttackBonus = -1, DamageDieCount = 1, DamageDieSides = 6, DamageBonus = 1, IsPrimary = false },
+                new MountNaturalAttack { Name = "Hoof", AttackBonus = -1, DamageDieCount = 1, DamageDieSides = 6, DamageBonus = 1, IsPrimary = false }
             },
             LightLoad = 200,
             MediumLoad = 400,
@@ -147,9 +150,9 @@ public static class MountDatabase
             FlySpeed = 0
         };
 
-        // ── Pony (MM p.274) ──
+        // ── Pony (MM p.277) ──
         // HD 2d8+2 (avg 11), AC 13 (+1 Dex, +2 natural), Speed 40 ft.
-        // Attacks: 2 hooves +1 melee (1d3)
+        // Attacks: 2 hooves -3 melee (1d3), secondary
         _mounts[MountType.Pony] = new MountData
         {
             Name = "Pony",
@@ -168,8 +171,8 @@ public static class MountDatabase
             IsWarTrained = false,
             NaturalAttacks = new[]
             {
-                new MountNaturalAttack { Name = "Hoof", AttackBonus = 1, DamageDieCount = 1, DamageDieSides = 3, DamageBonus = 1, IsPrimary = true },
-                new MountNaturalAttack { Name = "Hoof", AttackBonus = 1, DamageDieCount = 1, DamageDieSides = 3, DamageBonus = 1, IsPrimary = true }
+                new MountNaturalAttack { Name = "Hoof", AttackBonus = -3, DamageDieCount = 1, DamageDieSides = 3, DamageBonus = 0, IsPrimary = false },
+                new MountNaturalAttack { Name = "Hoof", AttackBonus = -3, DamageDieCount = 1, DamageDieSides = 3, DamageBonus = 0, IsPrimary = false }
             },
             LightLoad = 75,
             MediumLoad = 150,
@@ -178,9 +181,9 @@ public static class MountDatabase
             FlySpeed = 0
         };
 
-        // ── War Pony (MM p.274) ──
+        // ── War Pony (MM p.277-278) ──
         // HD 2d8+4 (avg 13), AC 13 (+1 Dex, +2 natural), Speed 40 ft.
-        // Attacks: 2 hooves +2 melee (1d3+1), bite -3 melee (1d3)
+        // Attacks: 2 hooves +3 melee (1d3+2)
         _mounts[MountType.WarPony] = new MountData
         {
             Name = "War Pony",
@@ -190,7 +193,7 @@ public static class MountDatabase
             ArmorClass = 13,
             HitPoints = 13,
             HitDice = 2,
-            Strength = 13,
+            Strength = 15,
             Dexterity = 13,
             Constitution = 14,
             Intelligence = 2,
@@ -199,13 +202,12 @@ public static class MountDatabase
             IsWarTrained = true,
             NaturalAttacks = new[]
             {
-                new MountNaturalAttack { Name = "Hoof", AttackBonus = 2, DamageDieCount = 1, DamageDieSides = 3, DamageBonus = 1, IsPrimary = true },
-                new MountNaturalAttack { Name = "Hoof", AttackBonus = 2, DamageDieCount = 1, DamageDieSides = 3, DamageBonus = 1, IsPrimary = true },
-                new MountNaturalAttack { Name = "Bite", AttackBonus = -3, DamageDieCount = 1, DamageDieSides = 3, DamageBonus = 0, IsPrimary = false }
+                new MountNaturalAttack { Name = "Hoof", AttackBonus = 3, DamageDieCount = 1, DamageDieSides = 3, DamageBonus = 2, IsPrimary = true },
+                new MountNaturalAttack { Name = "Hoof", AttackBonus = 3, DamageDieCount = 1, DamageDieSides = 3, DamageBonus = 2, IsPrimary = true }
             },
-            LightLoad = 75,
-            MediumLoad = 150,
-            HeavyLoad = 225,
+            LightLoad = 100,
+            MediumLoad = 200,
+            HeavyLoad = 300,
             CanFly = false,
             FlySpeed = 0
         };
@@ -225,7 +227,7 @@ public static class MountDatabase
             Strength = 10,
             Dexterity = 13,
             Constitution = 12,
-            Intelligence = 1,
+            Intelligence = 2,
             Wisdom = 11,
             Charisma = 4,
             IsWarTrained = false,
@@ -273,7 +275,7 @@ public static class MountDatabase
 
         // ── Camel (MM p.270) ──
         // HD 3d8+6 (avg 19), AC 13 (-1 size, +1 Dex, +3 natural), Speed 50 ft.
-        // Attacks: bite +4 melee (1d4+2)
+        // Attacks: bite +0 melee (1d4+2), secondary
         _mounts[MountType.Camel] = new MountData
         {
             Name = "Camel",
@@ -292,11 +294,41 @@ public static class MountDatabase
             IsWarTrained = false,
             NaturalAttacks = new[]
             {
-                new MountNaturalAttack { Name = "Bite", AttackBonus = 4, DamageDieCount = 1, DamageDieSides = 4, DamageBonus = 2, IsPrimary = true }
+                new MountNaturalAttack { Name = "Bite", AttackBonus = 0, DamageDieCount = 1, DamageDieSides = 4, DamageBonus = 2, IsPrimary = false }
             },
             LightLoad = 300,
             MediumLoad = 600,
             HeavyLoad = 900,
+            CanFly = false,
+            FlySpeed = 0
+        };
+
+        // ── Riding Dog (MM p.272) ──
+        // HD 2d8+4 (avg 13), AC 16 (+2 Dex, +4 natural), Speed 40 ft.
+        // Attacks: bite +3 melee (1d6+3). Trained to carry a Small rider and as steady in a fight as a warhorse (PHB p.131).
+        _mounts[MountType.RidingDog] = new MountData
+        {
+            Name = "Riding Dog",
+            Type = MountType.RidingDog,
+            Size = SizeCategory.Medium,
+            MovementSpeed = 40,
+            ArmorClass = 16,
+            HitPoints = 13,
+            HitDice = 2,
+            Strength = 15,
+            Dexterity = 15,
+            Constitution = 15,
+            Intelligence = 2,
+            Wisdom = 12,
+            Charisma = 6,
+            IsWarTrained = true,
+            NaturalAttacks = new[]
+            {
+                new MountNaturalAttack { Name = "Bite", AttackBonus = 3, DamageDieCount = 1, DamageDieSides = 6, DamageBonus = 3, IsPrimary = true }
+            },
+            LightLoad = 100,
+            MediumLoad = 200,
+            HeavyLoad = 300,
             CanFly = false,
             FlySpeed = 0
         };

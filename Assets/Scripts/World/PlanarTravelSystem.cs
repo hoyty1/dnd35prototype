@@ -856,17 +856,17 @@ public class PlanarTravelSystem : MonoBehaviour
     //  CUBIC GATE HELPERS
     // ════════════════════════════════════════════════════════════
 
-    /// <summary>Default plane assignment for a Cubic Gate's 6 sides.</summary>
+    /// <summary>Default planes of a Cubic Gate's 6 sides: one side is always the Material Plane, the other five are free (DMG p.254).</summary>
     public static Plane[] GetDefaultCubicGateSides()
     {
         return new Plane[]
         {
+            Plane.Material,
             Plane.Elemental_Fire,
             Plane.Elemental_Earth,
             Plane.Elemental_Air,
             Plane.Elemental_Water,
-            Plane.Astral,
-            Plane.Nine_Hells
+            Plane.Astral
         };
     }
 }

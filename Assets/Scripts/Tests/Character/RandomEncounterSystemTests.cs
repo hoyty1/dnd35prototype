@@ -26,6 +26,7 @@ public static class RandomEncounterSystemTests
         TestMixedCrGroupUsesXpConversion();
         TestDifficultyTargetElOffsets();
         TestGenerationAcrossAplRangeAndDifficulties();
+        TestCreatureTypeFilter();
 
         Debug.Log($"====== Random Encounter Results: {_passed} passed, {_failed} failed ======");
     }
@@ -80,6 +81,42 @@ public static class RandomEncounterSystemTests
         Assert(ChallengeRatingUtils.GetTargetELForDifficulty(apl, RandomEncounterDifficulty.Challenging) == 9, "Difficulty offset Challenging", "expected EL9");
         Assert(ChallengeRatingUtils.GetTargetELForDifficulty(apl, RandomEncounterDifficulty.Hard) == 10, "Difficulty offset Hard", "expected EL10");
         Assert(ChallengeRatingUtils.GetTargetELForDifficulty(apl, RandomEncounterDifficulty.Epic) == 11, "Difficulty offset Epic", "expected EL11");
+    }
+
+    /// <summary>The creature type filter takes one MM type exactly: humanoids and monstrous humanoids are two (MM p.310-311).</summary>
+    private static void TestCreatureTypeFilter()
+    {
+        List<string> choices = RandomEncounterSystem.GetSelectableCreatureTypes();
+        Assert(choices.Contains("Humanoid") && choices.Contains("Monstrous Humanoid") && choices.Contains("Magical Beast"),
+            "The type choices list humanoids, monstrous humanoids and magical beasts apart", string.Join(", ", choices));
+
+        var generator = new RandomEncounterSystem();
+        foreach (string filter in new[] { "Humanoid", "Monstrous Humanoid", "Undead" })
+        {
+            CreatureTypeProgressionDatabase.TryParseCreatureType(filter, out CreatureTypeId wanted);
+            var wrong = new List<string>();
+            int creatures = 0;
+            for (int i = 0; i < 20; i++)
+            {
+                GeneratedRandomEncounter encounter = generator.Generate(new RandomEncounterRequest
+                {
+                    PartyLevels = new List<int> { 5, 5, 5, 5 },
+                    PartySize = 4,
+                    Difficulty = RandomEncounterDifficulty.Average,
+                    CreatureTypeFilter = filter
+                });
+                if (encounter == null)
+                    continue;
+                foreach (string id in encounter.NpcIds)
+                {
+                    creatures++;
+                    NPCDefinition def = NPCDatabase.Get(id);
+                    if (def == null || !CreatureTypeProgressionDatabase.TryParseCreatureType(def.CreatureType, out CreatureTypeId type) || type != wanted)
+                        wrong.Add(id + " " + (def == null ? "missing" : def.CreatureType));
+                }
+            }
+            Assert(creatures > 0 && wrong.Count == 0, $"Encounters filtered to {filter} hold only that type", $"{creatures} creatures, wrong: {string.Join(", ", wrong)}");
+        }
     }
 
     private static void TestGenerationAcrossAplRangeAndDifficulties()

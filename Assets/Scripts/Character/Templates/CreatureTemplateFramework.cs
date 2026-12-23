@@ -255,8 +255,8 @@ public abstract class OutsiderTemplateBase : ICreatureTemplate
     private void ApplyTemplateTags(NPCDefinition definition)
     {
         AddTag(definition, "Templated");
+        // No good or evil subtype comes with the celestial or fiendish template (MM p.31, p.107-108).
         AddTag(definition, IsGoodTemplate ? "Celestial" : "Fiendish");
-        AddTag(definition, IsGoodTemplate ? "Good" : "Evil");
     }
 
     private void ApplySpecialAbilities(NPCDefinition definition, int hd)

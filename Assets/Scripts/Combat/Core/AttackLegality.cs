@@ -413,7 +413,7 @@ public static class AttackLegality
     /// <summary>
     /// The reach of a trip at <paramref name="distance"/> squares: the unarmed touch at natural reach, or a trip weapon's
     /// reach (ItemData.CanMakeTripAttacks, PHB p.115-122): the weapon the intent chose, else a wielded melee trip weapon in
-    /// either hand. A reach-only trip weapon (a guisarme or halberd) trips no adjacent foe, but the unarmed trip does.
+    /// either hand. A reach-only trip weapon (a guisarme) trips no adjacent foe, but the unarmed trip does.
     /// The PC highlight and the shared gate read it.
     /// </summary>
     public static bool IsInTripReach(CharacterController attacker, int distance, AttackIntent intent = null)

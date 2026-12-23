@@ -303,7 +303,7 @@ public static partial class SpellDatabase
                     SpellLevel = 1, School = "Illusion",
                     ClassList = new[] { "Wizard" },
                     TargetType = SpellTargetType.Self,
-                    RangeSquares = 8,
+                    RangeCategory = SpellRangeCategory.Long, // PHB p.279
                     EffectType = SpellEffectType.Buff,
                     DurationType = DurationType.Concentration,
                     AllowsSavingThrow = true,
@@ -409,7 +409,7 @@ public static partial class SpellDatabase
         // Functions like Fog Cloud but the vapors are so thick that
         // creatures move at half speed, take –2 on melee attack and
         // damage rolls. Normal ranged weapon attacks are blocked
-        // (magic rays still work). A strong wind disperses it in 1 round.
+        // (magic rays still work). Only a severe wind (31+ mph) disperses it, in 1 round.
         // ──────────────────────────────────────────────────────────────
         Register(new SpellData
                 {
@@ -418,7 +418,7 @@ public static partial class SpellDatabase
                     Description = "Conjuration (Creation). Functions like Fog Cloud, but the solid fog is so thick that "
                         + "any creature attempting to move through it progresses at half speed, and takes a -2 penalty on "
                         + "all melee attack and melee damage rolls. The vapors prevent effective ranged weapon attacks "
-                        + "(except for magic rays and the like). A strong wind (21+ mph) disperses the fog in 1 round. "
+                        + "(except for magic rays and the like). Only a severe wind (31+ mph) disperses the fog, in 1 round. "
                         + "Duration 1 min./level. No save. No SR. Components: V, S, M (dried peas + powdered animal hoof). PHB p.281",
                     SpellLevel = 4, School = "Conjuration (Creation)",
                     ClassList = new[] { "Wizard", "Sorcerer" },
@@ -736,7 +736,7 @@ public static partial class SpellDatabase
                 {
                     SpellId = SpellNames.SPIRITUAL_WEAPON,
                     Name = "Spiritual Weapon",
-                    Description = "Magic weapon attacks on its own. 1d8 + 1/3CL force damage. Lasts 1 round/level. No AoO. PHB p.283",
+                    Description = "Magic weapon attacks on its own. 1d8 + 1/3CL force damage. Lasts 1 round/level. PHB p.283",
                     SpellLevel = 2, School = "Evocation",
                     ClassList = new[] { "Cleric" },
                     TargetType = SpellTargetType.SingleEnemy,
@@ -751,20 +751,21 @@ public static partial class SpellDatabase
                     DurationValue = 1,
                     DurationScalesWithLevel = true, // PHB p.283: 1 round/level
                     ActionType = SpellActionType.Standard,
-                    ProvokesAoO = false // Does not provoke
+                    ProvokesAoO = true // the casting provokes; the weapon's own attacks do not
                 });
 
         Register(new SpellData
                 {
                     SpellId = SpellNames.STONE_TO_FLESH,
                     Name = "Stone to Flesh",
-                    Description = "Restores petrified creature to normal flesh. PHB p.284",
+                    Description = "Restores petrified creature to normal flesh. PHB p.285",
                     SpellLevel = 6, School = "Transmutation",
                     ClassList = new[] { "Wizard" },
                     TargetType = SpellTargetType.SingleAlly,
                     RangeCategory = SpellRangeCategory.Medium,
                     EffectType = SpellEffectType.Healing,
                     HealingResolvedByHandler = true, // no hit points: the ApplySpellBuff branch ends the petrification (SPL-037)
+                    SpellResistanceApplies = true, // PHB p.285
                     ActionType = SpellActionType.Standard,
                     ProvokesAoO = true
                 });
@@ -1030,6 +1031,7 @@ public static partial class SpellDatabase
                     DurationType = DurationType.Rounds,
                     DurationValue = 1,
                     DurationScalesWithLevel = true,
+                    IsDismissible = true, // PHB p.288: 1 round/level (D)
                     BuffDurationRounds = 5,
                     ActionType = SpellActionType.FullRound,
                     ProvokesAoO = true,
@@ -1056,6 +1058,7 @@ public static partial class SpellDatabase
                     DurationType = DurationType.Rounds,
                     DurationValue = 1,
                     DurationScalesWithLevel = true,
+                    IsDismissible = true, // PHB p.288: 1 round/level (D)
                     BuffDurationRounds = 5,
                     ActionType = SpellActionType.FullRound,
                     ProvokesAoO = true,
@@ -1082,6 +1085,7 @@ public static partial class SpellDatabase
                     DurationType = DurationType.Rounds,
                     DurationValue = 1,
                     DurationScalesWithLevel = true,
+                    IsDismissible = true, // PHB p.288: 1 round/level (D)
                     BuffDurationRounds = 5,
                     ActionType = SpellActionType.FullRound,
                     ProvokesAoO = true,
@@ -1108,6 +1112,7 @@ public static partial class SpellDatabase
                     DurationType = DurationType.Rounds,
                     DurationValue = 1,
                     DurationScalesWithLevel = true,
+                    IsDismissible = true, // PHB p.288: 1 round/level (D)
                     BuffDurationRounds = 5,
                     ActionType = SpellActionType.FullRound,
                     ProvokesAoO = true,
@@ -1293,6 +1298,9 @@ public static partial class SpellDatabase
         // Silence: Bard 2
         RegisterClassSpellAlias("silence_brd", SpellNames.SILENCE, "Bard", 2);
 
+        // Silent Image: Bard 1 (PHB p.279)
+        RegisterClassSpellAlias("silent_image_brd", SpellNames.SILENT_IMAGE, "Bard", 1);
+
         // Sleep: Bard 1
         RegisterClassSpellAlias("sleep_brd", SpellNames.SLEEP, "Bard", 1);
 
@@ -1330,6 +1338,9 @@ public static partial class SpellDatabase
                     DurationType = DurationType.Minutes,
                     DurationValue = 10, // 10 min/level
                     DurationScalesWithLevel = true, // per level (SPL-002: the flag was missing)
+                    AllowsSavingThrow = true,
+                    SavingThrowType = "Will", // negates (harmless), PHB p.282
+                    SpellResistanceApplies = true, // PHB p.282
                     ActionType = SpellActionType.Standard,
                     ProvokesAoO = true
                 });

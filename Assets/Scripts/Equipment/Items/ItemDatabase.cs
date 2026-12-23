@@ -51,7 +51,7 @@ public static class ItemDatabase
         // Unarmed Strike: 1d3, 20/×2, bludgeoning
         Register(ItemBuilder.Weapon(ItemIDs.UNARMED_STRIKE)
             .Named("Unarmed Strike").Desc("A punch, kick, or other unarmed attack.")
-            .Simple().Melee().OneHanded()
+            .Simple().Melee().Light().Nonlethal() // always a light weapon, nonlethal damage (PHB p.116, p.121)
             .Damage(1, 3, "bludgeoning").Crit(20, 2).Range(1)
             .Weight(0f).Icon("\u270A", new Color(0.9f, 0.8f, 0.7f))
             .Build());
@@ -367,13 +367,11 @@ public static class ItemDatabase
             Id = ItemIDs.HANDAXE, Name = "Handaxe", Type = ItemType.Weapon,
             Slot = EquipSlot.EitherHand,
             Proficiency = WeaponProficiency.Martial, WeaponCat = WeaponCategory.Melee,
-            Description = "A small axe suitable for one-handed combat. Can be thrown.",
+            Description = "A small axe suitable for one-handed combat.",
             DamageDice = 6, DamageCount = 1, BonusDamage = 0, AttackRange = 1,
             IsLightWeapon = true,
             DamageType = "slashing",
             DmgModType = DamageModifierType.Strength,
-            IsThrown = true,
-            RangeIncrement = 10,
             CritThreatMin = 20, CritMultiplier = 3,
             WeightLbs = 3f,
             IconChar = "\u2692", IconColor = new Color(0.7f, 0.5f, 0.3f)
@@ -395,7 +393,7 @@ public static class ItemDatabase
             IconChar = "\u2694", IconColor = new Color(0.6f, 0.8f, 0.6f)
         });
 
-        // Flail, Light: 1d8, 20/×2, bludgeoning, light
+        // Flail, Light (the PHB's flail): 1d8, 20/×2, bludgeoning, one-handed (PHB p.116)
         Register(new ItemData
         {
             Id = ItemIDs.FLAIL_LIGHT, Name = "Flail, Light", Type = ItemType.Weapon,
@@ -403,7 +401,6 @@ public static class ItemDatabase
             Proficiency = WeaponProficiency.Martial, WeaponCat = WeaponCategory.Melee,
             Description = "A spiked ball on a chain. Difficult to parry.",
             DamageDice = 8, DamageCount = 1, BonusDamage = 0, AttackRange = 1,
-            IsLightWeapon = true,
             DamageType = "bludgeoning",
             DmgModType = DamageModifierType.Strength,
             CritThreatMin = 20, CritMultiplier = 2,
@@ -505,14 +502,14 @@ public static class ItemDatabase
             IconChar = "\u2191", IconColor = new Color(0.5f, 0.6f, 0.7f)
         });
 
-        // War Pick: 1d8, 20/×4, piercing
+        // War Pick (the PHB's heavy pick): 1d6, 20/×4, piercing (PHB p.116)
         Register(new ItemData
         {
             Id = ItemIDs.WARPICK, Name = "War Pick", Type = ItemType.Weapon,
             Slot = EquipSlot.EitherHand,
             Proficiency = WeaponProficiency.Martial, WeaponCat = WeaponCategory.Melee,
             Description = "A pick designed for piercing armor. Extremely high crit multiplier.",
-            DamageDice = 8, DamageCount = 1, BonusDamage = 0, AttackRange = 1,
+            DamageDice = 6, DamageCount = 1, BonusDamage = 0, AttackRange = 1,
             DamageType = "piercing",
             DmgModType = DamageModifierType.Strength,
             CritThreatMin = 20, CritMultiplier = 4,
@@ -635,16 +632,15 @@ public static class ItemDatabase
             IconChar = "\u2191", IconColor = new Color(0.6f, 0.6f, 0.65f)
         });
 
-        // Halberd: 1d10, 20/×3, piercing/slashing, two-handed, reach (cannot attack adjacent)
+        // Halberd: 1d10, 20/×3, piercing/slashing, two-handed, no reach (PHB p.117)
         Register(new ItemData
         {
             Id = ItemIDs.HALBERD, Name = "Halberd", Type = ItemType.Weapon,
             Slot = EquipSlot.EitherHand,
             Proficiency = WeaponProficiency.Martial, WeaponCat = WeaponCategory.Melee,
-            Description = "A polearm with axe and spear head. Reach weapon; cannot attack adjacent creatures.",
-            DamageDice = 10, DamageCount = 1, BonusDamage = 0, AttackRange = 2,
-            IsTwoHanded = true, HasReach = true,
-            ReachSquares = 2, CanAttackAdjacent = false, IsReachWeapon = true,
+            Description = "A polearm with axe and spear head. Not a reach weapon.",
+            DamageDice = 10, DamageCount = 1, BonusDamage = 0, AttackRange = 1,
+            IsTwoHanded = true,
             DamageType = "piercing/slashing",
             DmgModType = DamageModifierType.StrengthOneAndHalf,
             CritThreatMin = 20, CritMultiplier = 3,
@@ -1037,6 +1033,23 @@ public static class ItemDatabase
             IconChar = "\u26E1", IconColor = new Color(0.65f, 0.65f, 0.75f)
         });
 
+        // Shield, Light Wooden (Spiked): +1 AC, bash 1d4 piercing (martial, light off-hand); wooden shield plus spikes, PHB p.123, p.125
+        Register(new ItemData
+        {
+            Id = ItemIDs.SHIELD_LIGHT_WOODEN_SPIKED, Name = "Shield, Light Wooden (Spiked)", Type = ItemType.Shield,
+            Slot = EquipSlot.LeftHand, ArmorCat = ArmorCategory.Shield,
+            Description = "A light wooden shield fitted with shield spikes. Shield spikes increase bash damage die by one step and change damage to piercing.",
+            ShieldBonus = 1, MaxDexBonus = -1, ArmorCheckPenalty = 1,
+            ArcaneSpellFailure = 5, WeightLbs = 10f,
+            Proficiency = WeaponProficiency.Martial, WeaponCat = WeaponCategory.Melee, WeaponSize = WeaponSizeCategory.Light,
+            DamageDice = 4, DamageCount = 1, BonusDamage = 0, AttackRange = 1,
+            ReachSquares = 1, CanAttackAdjacent = true, IsLightWeapon = true,
+            DmgModType = DamageModifierType.Strength,
+            CritThreatMin = 20, CritMultiplier = 2,
+            DamageType = "piercing",
+            IconChar = "\u26E1", IconColor = new Color(0.65f, 0.55f, 0.35f)
+        });
+
         // Shield, Heavy Wooden: +2 AC, bash 1d4 bludgeoning (martial)
         Register(new ItemData
         {
@@ -1086,6 +1099,23 @@ public static class ItemDatabase
             CritThreatMin = 20, CritMultiplier = 2,
             DamageType = "piercing",
             IconChar = "\u26E1", IconColor = new Color(0.65f, 0.65f, 0.75f)
+        });
+
+        // Shield, Heavy Wooden (Spiked): +2 AC, bash 1d6 piercing (martial); wooden shield plus spikes, PHB p.123, p.125
+        Register(new ItemData
+        {
+            Id = ItemIDs.SHIELD_HEAVY_WOODEN_SPIKED, Name = "Shield, Heavy Wooden (Spiked)", Type = ItemType.Shield,
+            Slot = EquipSlot.LeftHand, ArmorCat = ArmorCategory.Shield,
+            Description = "A heavy wooden shield fitted with shield spikes. Shield spikes increase bash damage die by one step and change damage to piercing.",
+            ShieldBonus = 2, MaxDexBonus = -1, ArmorCheckPenalty = 2,
+            ArcaneSpellFailure = 15, WeightLbs = 15f,
+            Proficiency = WeaponProficiency.Martial, WeaponCat = WeaponCategory.Melee, WeaponSize = WeaponSizeCategory.OneHanded,
+            DamageDice = 6, DamageCount = 1, BonusDamage = 0, AttackRange = 1,
+            ReachSquares = 1, CanAttackAdjacent = true, IsLightWeapon = false,
+            DmgModType = DamageModifierType.Strength,
+            CritThreatMin = 20, CritMultiplier = 2,
+            DamageType = "piercing",
+            IconChar = "\u26E1", IconColor = new Color(0.65f, 0.55f, 0.35f)
         });
 
         // Tower Shield: +4 AC, Max Dex -, Check -10, Spell Failure 50%, 45 lbs
@@ -1142,9 +1172,14 @@ public static class ItemDatabase
             { ItemIDs.QUARTERSTAFF, 0 },
             { ItemIDs.CLUB, 0 },
             { ItemIDs.MACE_LIGHT, 5 },
-            { ItemIDs.MACE_HEAVY, 8 },
+            { ItemIDs.MACE_HEAVY, 12 },
             { ItemIDs.SPEAR, 2 },
-            { ItemIDs.TORCH, 1 },
+            { ItemIDs.TORCH, 0 }, // 1 cp (PHB p.128), rounded to whole gp
+            { ItemIDs.GAUNTLET, 2 },
+            { ItemIDs.SICKLE, 6 },
+            { ItemIDs.SHORTSPEAR, 1 },
+            { ItemIDs.LONGSPEAR, 5 },
+            { ItemIDs.DART, 1 }, // 5 sp (PHB p.116), rounded to whole gp
             { ItemIDs.LONGSWORD, 15 },
             { ItemIDs.SHORT_SWORD, 10 },
             { ItemIDs.GREATSWORD, 50 },
@@ -1156,10 +1191,32 @@ public static class ItemDatabase
             { ItemIDs.FALCHION, 75 },
             { ItemIDs.FLAIL_HEAVY, 15 },
             { ItemIDs.LANCE, 10 },
+            { ItemIDs.HALBERD, 10 },
+            { ItemIDs.HANDAXE, 6 },
+            { ItemIDs.FLAIL_LIGHT, 8 },
+            { ItemIDs.TRIDENT, 15 },
+            { ItemIDs.WARPICK, 8 },
+            { ItemIDs.GREATCLUB, 5 },
+            { ItemIDs.GLAIVE, 8 },
+            { ItemIDs.GUISARME, 9 },
+            { ItemIDs.RANSEUR, 10 },
+            { ItemIDs.SPIKED_CHAIN, 25 },
+            { ItemIDs.WHIP, 1 },
             { ItemIDs.MORNINGSTAR, 8 },
             { ItemIDs.JAVELIN, 1 },
             { ItemIDs.SHORTBOW, 30 },
             { ItemIDs.LONGBOW, 75 },
+            // Composite bows: +75 or +100 gp per point of strength rating (PHB p.119, p.121)
+            { ItemIDs.COMPOSITE_SHORTBOW, 75 },
+            { ItemIDs.COMPOSITE_SHORTBOW_1, 150 },
+            { ItemIDs.COMPOSITE_SHORTBOW_2, 225 },
+            { ItemIDs.COMPOSITE_SHORTBOW_3, 300 },
+            { ItemIDs.COMPOSITE_SHORTBOW_4, 375 },
+            { ItemIDs.COMPOSITE_LONGBOW, 100 },
+            { ItemIDs.COMPOSITE_LONGBOW_1, 200 },
+            { ItemIDs.COMPOSITE_LONGBOW_2, 300 },
+            { ItemIDs.COMPOSITE_LONGBOW_3, 400 },
+            { ItemIDs.COMPOSITE_LONGBOW_4, 500 },
             { ItemIDs.CROSSBOW_LIGHT, 35 },
             { ItemIDs.CROSSBOW_HEAVY, 50 },
             { ItemIDs.SLING, 0 },
@@ -1184,6 +1241,11 @@ public static class ItemDatabase
             { ItemIDs.SHIELD_LIGHT_STEEL, 9 },
             { ItemIDs.SHIELD_HEAVY_WOODEN, 7 },
             { ItemIDs.SHIELD_HEAVY_STEEL, 20 },
+            // Shield spikes add 10 gp (PHB p.123)
+            { ItemIDs.SHIELD_LIGHT_WOODEN_SPIKED, 13 },
+            { ItemIDs.SHIELD_LIGHT_STEEL_SPIKED, 19 },
+            { ItemIDs.SHIELD_HEAVY_WOODEN_SPIKED, 17 },
+            { ItemIDs.SHIELD_HEAVY_STEEL_SPIKED, 30 },
             { ItemIDs.TOWER_SHIELD, 30 },
             { ItemIDs.LIGHT_SHIELD, 3 },
             { ItemIDs.HEAVY_SHIELD, 20 }
@@ -1195,6 +1257,21 @@ public static class ItemDatabase
                 item.BasePriceGp = Mathf.Max(0, kvp.Value);
         }
     }
+
+    /// <summary>Items with +1 and +2 copies but no <see cref="ItemID"/> value; the copies' ids are "&lt;id&gt;_plus1" and "_plus2".</summary>
+    private static readonly string[] EnhancedByStringId =
+    {
+        ItemIDs.COMPOSITE_SHORTBOW, ItemIDs.COMPOSITE_SHORTBOW_1, ItemIDs.COMPOSITE_SHORTBOW_2,
+        ItemIDs.COMPOSITE_SHORTBOW_3, ItemIDs.COMPOSITE_SHORTBOW_4,
+        ItemIDs.COMPOSITE_LONGBOW, ItemIDs.COMPOSITE_LONGBOW_1, ItemIDs.COMPOSITE_LONGBOW_2,
+        ItemIDs.COMPOSITE_LONGBOW_3, ItemIDs.COMPOSITE_LONGBOW_4,
+        ItemIDs.SHIELD_LIGHT_WOODEN_SPIKED, ItemIDs.SHIELD_LIGHT_STEEL_SPIKED,
+        ItemIDs.SHIELD_HEAVY_WOODEN_SPIKED, ItemIDs.SHIELD_HEAVY_STEEL_SPIKED,
+        ItemIDs.GAUNTLET, // CharacterEquipment.IsGauntletItem knows the copies' ids
+        ItemIDs.SICKLE, ItemIDs.SHORTSPEAR, ItemIDs.LONGSPEAR, ItemIDs.DART,
+        ItemIDs.HANDAXE, ItemIDs.FLAIL_LIGHT, ItemIDs.TRIDENT, ItemIDs.WARPICK, ItemIDs.GREATCLUB, ItemIDs.GLAIVE,
+        ItemIDs.GUISARME, ItemIDs.HALBERD, ItemIDs.RANSEUR, ItemIDs.SPIKED_CHAIN, ItemIDs.WHIP,
+    };
 
     private static void RegisterEnhancedEquipmentVariants()
     {
@@ -1223,6 +1300,12 @@ public static class ItemDatabase
             RegisterEnhancedVariant(baseIds[i], 1);
             RegisterEnhancedVariant(baseIds[i], 2);
         }
+
+        foreach (string baseStorageId in EnhancedByStringId)
+        {
+            RegisterEnhancedVariant(baseStorageId, $"{baseStorageId}_plus1", 1);
+            RegisterEnhancedVariant(baseStorageId, $"{baseStorageId}_plus2", 2);
+        }
     }
 
     private static void RegisterEnhancedVariant(ItemID baseId, int bonus)
@@ -1234,11 +1317,14 @@ public static class ItemDatabase
         if (!Enum.TryParse(enhancedEnumName, out ItemID enhancedId) || enhancedId == ItemID.None)
             return;
 
-        string baseStorageId = baseId.ToStorageString();
+        RegisterEnhancedVariant(baseId.ToStorageString(), enhancedId.ToStorageString(), bonus);
+    }
+
+    private static void RegisterEnhancedVariant(string baseStorageId, string enhancedStorageId, int bonus)
+    {
         if (string.IsNullOrWhiteSpace(baseStorageId) || !_items.TryGetValue(baseStorageId, out ItemData baseItem) || baseItem == null)
             return;
 
-        string enhancedStorageId = enhancedId.ToStorageString();
         if (string.IsNullOrWhiteSpace(enhancedStorageId) || _items.ContainsKey(enhancedStorageId))
             return;
 
@@ -1331,9 +1417,13 @@ public static class ItemDatabase
             CritThreatMin = 20,
             CritMultiplier = 2,
             DamageType = "piercing",
+            BasePriceGp = 5,
             WeightLbs = 1f,
             IconChar = "✹", IconColor = new Color(0.65f, 0.65f, 0.72f)
         });
+        // Registered after RegisterEnhancedEquipmentVariants has run, so its magic copies are made here
+        RegisterEnhancedVariant(ItemIDs.SPIKED_GAUNTLET, $"{ItemIDs.SPIKED_GAUNTLET}_plus1", 1);
+        RegisterEnhancedVariant(ItemIDs.SPIKED_GAUNTLET, $"{ItemIDs.SPIKED_GAUNTLET}_plus2", 2);
 
         Register(new ItemData
         {
@@ -1365,7 +1455,7 @@ public static class ItemDatabase
             CritMultiplier = 2,
             DamageType = "fire",
             WeightLbs = 1f,
-            BasePriceGp = 1,
+            BasePriceGp = 0, // 1 cp (PHB p.128), rounded to whole gp
             IconChar = "\u2600", IconColor = new Color(1f, 0.8f, 0.2f)
         });
 
@@ -1397,6 +1487,7 @@ public static class ItemDatabase
             Id = ItemIDs.ROPE, Name = "Hemp Rope (50 ft)", Type = ItemType.Misc,
             Slot = EquipSlot.None,
             Description = "A 50-foot coil of hemp rope. Break DC 24.",
+            BasePriceGp = 1,
             WeightLbs = 10f,
             BreakDC = 24,
             LengthFeet = 50,
@@ -1712,7 +1803,7 @@ public static class ItemDatabase
         // D&D baseline: melee weapons can attack adjacent unless they are reach-only.
         if (item.IsReachWeapon && !item.CanAttackAdjacent)
         {
-            // Reach-only by default (longspear/glaive/halberd etc.).
+            // Reach-only by default (longspear, guisarme, ranseur etc.).
             item.CanAttackAdjacent = false;
         }
         else if (!item.IsReachWeapon)
@@ -2027,24 +2118,24 @@ public static class ItemDatabase
         clone.RodCanDetectMetals = src.RodCanDetectMetals;
         clone.RodCanDetectEnemies = src.RodCanDetectEnemies;
         clone.RodDetectionRadiusFt = src.RodDetectionRadiusFt;
-        clone.RodPenetratesStoneFt = src.RodPenetratesStoneFt;
 
         // Rod of Splendor
         clone.RodIsSplendor = src.RodIsSplendor;
         clone.RodSplendorTentUsesPerWeek = src.RodSplendorTentUsesPerWeek;
         clone.RodSplendorTentUsesThisWeek = 0;
-        clone.RodSplendorClothesPerWeek = src.RodSplendorClothesPerWeek;
-        clone.RodSplendorClothesThisWeek = 0;
-        clone.RodSplendorFeastUsesPerDay = src.RodSplendorFeastUsesPerDay;
-        clone.RodSplendorFeastUsesToday = 0;
+        clone.RodSplendorGarbUsesPerDay = src.RodSplendorGarbUsesPerDay;
+        clone.RodSplendorGarbUsesToday = 0;
         clone.RodSplendorCharismaBonus = src.RodSplendorCharismaBonus;
 
         // Rod of Alertness
         clone.RodIsAlertness = src.RodIsAlertness;
         clone.RodInsightBonusInit = src.RodInsightBonusInit;
-        clone.RodInsightBonusListen = src.RodInsightBonusListen;
         clone.RodGrantsSeeInvisible = src.RodGrantsSeeInvisible;
         clone.RodGrantsDetectEvil = src.RodGrantsDetectEvil;
+        clone.RodGrantsDetectGood = src.RodGrantsDetectGood;
+        clone.RodGrantsDetectChaos = src.RodGrantsDetectChaos;
+        clone.RodGrantsDetectLaw = src.RodGrantsDetectLaw;
+        clone.RodGrantsDiscernLies = src.RodGrantsDiscernLies;
         clone.RodGrantsDetectMagic = src.RodGrantsDetectMagic;
         clone.RodGrantsLight = src.RodGrantsLight;
         clone.RodAnimateUsesPerDay = src.RodAnimateUsesPerDay;
@@ -2207,9 +2298,6 @@ public static class ItemDatabase
         // Phase 4/5: Planar Travel Items
         clone.WondrousCubicGateSides = src.WondrousCubicGateSides != null
             ? (int[])src.WondrousCubicGateSides.Clone() : null;
-        clone.WondrousCubicGateUsesThisWeek = src.WondrousCubicGateUsesThisWeek != null
-            ? (int[])src.WondrousCubicGateUsesThisWeek.Clone() : null;
-        clone.WondrousCubicGateMaxUsesPerSide = src.WondrousCubicGateMaxUsesPerSide;
         clone.WondrousIsWellOfManyWorlds = src.WondrousIsWellOfManyWorlds;
         clone.WondrousWellIsOpen = false; // Reset on clone
         clone.WondrousWellCurrentDestination = -1; // Reset on clone
@@ -2276,20 +2364,9 @@ public static class ItemDatabase
         clone.WondrousIsMirrorOfOpposition = src.WondrousIsMirrorOfOpposition;
         clone.WondrousMirrorDuplicateActive = false; // Reset on clone
         clone.WondrousMirrorDuplicateID = null;      // Reset on clone
-        clone.WondrousMirrorDelayRounds = 0;
 
         // --- Phase 10: Mirror of Mental Prowess ---
         clone.WondrousIsMirrorOfMentalProwess = src.WondrousIsMirrorOfMentalProwess;
-        clone.WondrousMirrorMentalBonus = src.WondrousMirrorMentalBonus;
-        clone.WondrousMirrorMentalBonusRange = src.WondrousMirrorMentalBonusRange;
-        clone.WondrousMirrorScryingDC = src.WondrousMirrorScryingDC;
-        clone.WondrousMirrorDetectThoughtsDC = src.WondrousMirrorDetectThoughtsDC;
-        clone.WondrousMirrorSuggestionDC = src.WondrousMirrorSuggestionDC;
-        clone.WondrousMirrorTelepathyRange = src.WondrousMirrorTelepathyRange;
-        clone.WondrousMirrorScryingUsesToday = 0;         // Reset daily uses on clone
-        clone.WondrousMirrorDetectThoughtsUsesToday = 0;
-        clone.WondrousMirrorSuggestionUsesToday = 0;
-        clone.WondrousMirrorTelepathyUsesToday = 0;
 
         // --- Phase 11: Iron Cobra ---
         clone.WondrousIsIronCobra = src.WondrousIsIronCobra;

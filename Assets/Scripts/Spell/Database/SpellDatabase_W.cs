@@ -132,12 +132,13 @@ public static partial class SpellDatabase
         // Effect: Opaque sheet of flame up to 20 ft. long/level (max CL*4 sq)
         //         or a ring with up to 5-ft. radius/2 levels
         // Duration: Concentration + 1 round/level
-        // Saving Throw: None (proximity), Reflex half (passing through)
+        // Saving Throw: None
         // Spell Resistance: Yes
         //
         // Creates an immobile, blazing curtain of fire.
         //  • 2d4 fire damage to creatures within 10 ft on the hot side
-        //  • 1d4 fire damage within 10 ft on the cool side
+        //  • 1d4 fire damage past 10 ft and within 20 ft on the hot side
+        //  • Nothing on the cool side
         //  • 2d6+CL (max +20) fire damage to creatures passing through
         //  • Wall is opaque: blocks line of sight (50% concealment)
         // ──────────────────────────────────────────────────────────────
@@ -145,7 +146,7 @@ public static partial class SpellDatabase
                 {
                     SpellId = SpellNames.WALL_OF_FIRE,
                     Name = "Wall of Fire",
-                    Description = "Evocation [Fire]. Creates a blazing curtain of flame. Deals 2d4 fire to creatures within 10 ft (near side), 1d4 fire (far side), 2d6+CL (max +20) fire to those passing through (Reflex half). Opaque (50% concealment). Duration: Concentration + 1 round/level. PHB p.298",
+                    Description = "Evocation [Fire]. Creates a blazing curtain of flame. The hot side deals 2d4 fire to creatures within 10 ft and 1d4 past that to 20 ft; the cool side deals nothing. 2d6+CL (max +20) fire to those passing through. No save. Opaque (50% concealment). Duration: Concentration + 1 round/level. PHB p.298",
                     SpellLevel = 4,
                     School = "Evocation [Fire]",
                     AvailableFor = new List<SpellAvailability>
@@ -164,9 +165,7 @@ public static partial class SpellDatabase
                     DamageDice = 6,
                     DamageCount = 2, // placeholder; actual is 2d6+CL pass-through
                     DamageType = "fire",
-                    AllowsSavingThrow = true,
-                    SavingThrowType = "Reflex",
-                    SaveHalves = true,
+                    AllowsSavingThrow = false, // PHB p.298: no save
                     SpellResistanceApplies = true,
                     DurationType = DurationType.Rounds,
                     DurationValue = 1,
@@ -343,6 +342,9 @@ public static partial class SpellDatabase
                     HasSomaticComponent = true,
                     IsPlaceholder = false
                 });
+
+        // Whispering Wind: Bard 2 (PHB p.301)
+        RegisterClassSpellAlias("whispering_wind_brd", SpellNames.WHISPERING_WIND, "Bard", 2);
 
         // Backward-compatibility alias for consolidated domain spell ID
         RegisterAlias("domain_wind_wall", SpellNames.WIND_WALL);

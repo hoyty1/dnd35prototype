@@ -11,7 +11,7 @@ public static partial class SpellDatabase
     private static void RegisterSpellsH()
     {
         // ──────────────────────────────────────────────────────────────
-        // HEAT METAL  (PHB p.236)
+        // HEAT METAL  (PHB p.239)
         // Transmutation [Fire]
         // Level: Druid 2, Sun 2
         // Casting Time: 1 standard action
@@ -28,7 +28,7 @@ public static partial class SpellDatabase
                 {
                     SpellId = SpellNames.HEAT_METAL,
                     Name = "Heat Metal",
-                    Description = "Heats metal equipment: escalating fire damage over 7 rounds (0/1d4/2d4/2d4/2d4/1d4/0). Will negates (object). PHB p.236",
+                    Description = "Heats metal equipment: escalating fire damage over 7 rounds (0/1d4/2d4/2d4/2d4/1d4/0). Will negates (object). PHB p.239",
                     SpellLevel = 2,
                     School = "Transmutation",
                     // PHB p.239: Drd 2, Sun 2 (SPL-105; the Sun domain entry comes from DomainDatabase) (batch 15 step 4).
@@ -119,11 +119,15 @@ public static partial class SpellDatabase
                     ClassList = new[] { "Cleric" },
                     TargetType = SpellTargetType.SingleAlly,
                     RangeCategory = SpellRangeCategory.Touch,
+                    TouchesMultipleTargets = true, // one touched creature per caster level (PHB p.241): no held charge (PHB p.176)
                     EffectType = SpellEffectType.Buff,
                     BuffDurationRounds = -1,
                     DurationType = DurationType.Minutes,
                     DurationValue = 10,
                     DurationScalesWithLevel = true,
+                    AllowsSavingThrow = true,
+                    SavingThrowType = "Will", // negates (harmless), PHB p.241
+                    SpellResistanceApplies = true, // PHB p.241
                     ActionType = SpellActionType.Standard,
                     ProvokesAoO = true
                 });
@@ -248,16 +252,17 @@ public static partial class SpellDatabase
                 {
                     SpellId = SpellNames.HOLD_PORTAL,
                     Name = "Hold Portal",
-                    Description = "Holds door shut as if locked. Duration 1 min/level. PHB p.241",
+                    Description = "Holds door shut as if locked. Duration 1 min/level (dismissible). PHB p.241",
                     SpellLevel = 1, School = "Abjuration",
                     ClassList = new[] { "Wizard" },
                     TargetType = SpellTargetType.Self,
-                    RangeSquares = 22,
+                    RangeCategory = SpellRangeCategory.Medium, // PHB p.241
                     EffectType = SpellEffectType.Buff,
                     BuffDurationRounds = 30,
                     DurationType = DurationType.Minutes,
                     DurationValue = 1,
                     DurationScalesWithLevel = true, // PHB p.241: 1 min./level
+                    IsDismissible = true, // PHB p.241
                     ActionType = SpellActionType.Standard,
                     ProvokesAoO = true,
                     IsPlaceholder = true,

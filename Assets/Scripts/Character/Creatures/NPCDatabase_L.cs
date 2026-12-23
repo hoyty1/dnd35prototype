@@ -115,7 +115,7 @@ public static partial class NPCDatabase
             },
             BaseSpeed = 4,
             BaseHitDieHP = 11,
-            CreatureTags = new List<string> { "Outsider", "Evil", "Lawful", "MM35", "Devil" },
+            CreatureTags = new List<string> { "Outsider", "Evil", "Lawful", "Extraplanar", "Baatezu", "MM35", "Devil" },
             DamageReductionAmount = 5,
             DamageReductionBypass = DamageBypassTag.Good | DamageBypassTag.Silver,
             DamageResistances = new List<DamageResistanceEntry>
@@ -580,7 +580,7 @@ public static partial class NPCDatabase
             CreatureTags = new List<string> { "Vermin", "Swarm", "Darkvision60", "MM35" },
             Feats = new List<string>(),
             SpecialAbilities = new List<string> { "Swarm Attack: 2d6 to creatures in space", "Distraction (Ex): DC 12 Fort or nauseated 1 round", "Immune to weapon damage", "Vermin traits (mindless)", "Fly 30 ft.", "Darkvision 60 ft." },
-            AIProfileArchetype = NPCAIProfileArchetype.IndiscriminateSwarm,
+            AIProfileArchetype = NPCAIProfileArchetype.Swarm, // hunts its enemies (MM p.239); Insect Plague sets the uncontrolled profile itself
             SpriteColor = new Color(0.45f, 0.5f, 0.3f, 1f),
             PanelColor = new Color(0.15f, 0.18f, 0.06f, 0.85f),
             NameColor = new Color(0.7f, 0.78f, 0.48f),

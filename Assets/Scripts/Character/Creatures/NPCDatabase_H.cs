@@ -425,7 +425,7 @@ public static partial class NPCDatabase
             CreatureTags = new List<string> { "Magical Beast", "Extraplanar", "Evil", "Swarm", CharacterStats.SwarmHiveMindTag, "Darkvision60", "MM35" },
             Feats = new List<string> { "Alertness" }, // MM skill feats added (CHR-067, combat basics step 10b)
             SpecialAbilities = new List<string> { "Swarm Attack: 3d6 + poison", "Poison (Ex): DC 18 Fort, 1d6 Dex/1d6 Dex", "Distraction (Ex): DC 18 Fort or nauseated", "Inhabit (Ex): can fill and animate a dead body", "Immune to weapon damage", "DR 10/magic", "Resist fire 10", "Fly 40 ft. (good)", "Hive Mind", "Darkvision 60 ft." },
-            AIProfileArchetype = NPCAIProfileArchetype.IndiscriminateSwarm,
+            AIProfileArchetype = NPCAIProfileArchetype.Swarm, // hunts living prey (MM p.238)
             SpriteColor = new Color(0.5f, 0.35f, 0.2f, 1f),
             PanelColor = new Color(0.18f, 0.1f, 0.04f, 0.85f),
             NameColor = new Color(0.78f, 0.55f, 0.3f),
@@ -925,8 +925,8 @@ public static partial class NPCDatabase
 
     /// <summary>
     /// Hobgoblin Captain (CR 3), a batch 14 test creature (docs/designs/personalities_batch14.md step 4; registered by
-    /// <see cref="RegisterPersonalityTestCreatures"/>; no DMG table maps to it). The hobgoblin sergeant's kit (chainmail,
-    /// longsword, heavy steel shield) on a hobgoblin Fighter 3 (MM p.153: hobgoblin leaders tend to be fighters; a PC
+    /// <see cref="RegisterPersonalityTestCreatures"/>; no DMG table maps to it). A kit of its own (chainmail,
+    /// longsword, heavy steel shield; the sergeant's is better, DMG p.117) on a hobgoblin Fighter 3 (MM p.153: hobgoblin leaders tend to be fighters; a PC
     /// class level replaces its 1 racial HD, so CR = character level): the elite array arranged for a fighter who needs
     /// Int 13 for Combat Expertise (PHB p.92; Str 15, Con 14, Int 13, Dex 12, Wis 10, Cha 8; DMG p.110), then the
     /// hobgoblin's +2 Dex, +2 Con; Int 13 is the Keen tier. Four feats (1st and 3rd level, fighter bonus feats at 1st and

@@ -43,24 +43,25 @@ public class DruidClass : ICharacterClass
 
     // Starting Equipment Defaults — Druid restrictions: no metal armor or shields
     public int DefaultArmorBonus => 3; // Hide armor (non-metal)
-    public int DefaultShieldBonus => 1; // Wooden shield
+    public int DefaultShieldBonus => 2; // Heavy wooden shield
     public int DefaultDamageDice => 6; // Scimitar
 
+    // The half-elf druid package's armor, weapons, bullets and torches (PHB p.37); SpellComponentKit adds the holly and
+    // mistletoe.
     public void SetupStartingEquipment(InventoryComponent inv)
     {
         ItemDatabase.Init();
         inv.CharacterInventory.DirectEquip(ItemDatabase.CloneItem(ItemIDs.HIDE_ARMOR), EquipSlot.Armor);
         inv.CharacterInventory.DirectEquip(ItemDatabase.CloneItem(ItemIDs.SCIMITAR), EquipSlot.RightHand);
-        inv.CharacterInventory.DirectEquip(ItemDatabase.CloneItem(ItemIDs.SHIELD_LIGHT_WOODEN), EquipSlot.LeftHand);
+        inv.CharacterInventory.DirectEquip(ItemDatabase.CloneItem(ItemIDs.SHIELD_HEAVY_WOODEN), EquipSlot.LeftHand);
 
         inv.CharacterInventory.AddItem(ItemDatabase.CloneItem(ItemIDs.SLING));
         inv.CharacterInventory.AddItem(ItemDatabase.CloneItem(ItemIDs.AMMO_SLING_BULLET));
-        inv.CharacterInventory.AddItem(ItemDatabase.CloneItem(ItemIDs.DAGGER));
-        inv.CharacterInventory.AddItem(ItemDatabase.CloneItem(ItemIDs.QUARTERSTAFF));
-        inv.CharacterInventory.AddItem(ItemDatabase.CloneItem(ItemIDs.POTION_HEALING));
-        inv.CharacterInventory.AddItem(ItemDatabase.CloneItem(ItemIDs.POTION_HEALING));
+        inv.CharacterInventory.AddItem(ItemDatabase.CloneItem(ItemIDs.CLUB));
         inv.CharacterInventory.AddItem(ItemDatabase.CloneItem(ItemIDs.TORCH));
-        Debug.Log("[Druid] Equipment: Hide Armor, Scimitar, Wooden Shield, Sling, Bullets, Dagger, Quarterstaff");
+        inv.CharacterInventory.AddItem(ItemDatabase.CloneItem(ItemIDs.TORCH));
+        inv.CharacterInventory.AddItem(ItemDatabase.CloneItem(ItemIDs.TORCH));
+        Debug.Log("[Druid] Equipment: Hide Armor, Scimitar, Heavy Wooden Shield, Sling, Bullets (10), Club, 3x Torch");
     }
 
     // Spellcasting — full prepared divine caster (WIS-based)
@@ -98,7 +99,7 @@ public class DruidClass : ICharacterClass
             ClassName = "Druid",
             STR = 12, DEX = 10, CON = 14,
             INT = 10, WIS = 16, CHA = 13,
-            SelectedFeats = new List<string> { "Spell Focus (Conjuration)", "Augment Summoning" },
+            SelectedFeats = new List<string> { "Spell Focus (Conjuration)", "Augment Summoning", "Combat Casting" },
             SelectedSpellIds = new List<string>(),
             ChosenAlignment = Alignment.TrueNeutral
         };
@@ -107,6 +108,7 @@ public class DruidClass : ICharacterClass
         data.SkillRanks["Survival"] = 6;
         data.SkillRanks["Listen"] = 6;
         data.SkillRanks["Spot"] = 6;
+        data.SkillRanks["Concentration"] = 6;
         return data;
     }
 

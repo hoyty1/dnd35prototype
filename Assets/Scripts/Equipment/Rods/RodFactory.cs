@@ -373,47 +373,43 @@ public static class RodFactory
     }
 
     /// <summary>
-    /// Rod of Metal and Mineral Detection (DMG p.226) — 10,500 gp, CL 9th.
-    /// Detect metals and minerals within 30 ft, penetrating up to 10 ft of stone.
+    /// Rod of Metal and Mineral Detection (DMG p.236) — 10,500 gp, CL 9th.
+    /// Points to the largest mass of metal within 30 ft, or to one chosen metal or mineral; a full-round action.
     /// </summary>
     public static ItemData CreateRodOfMetalAndMineralDetection()
     {
         var item = CreateBaseRod(RodNames.ROD_METAL_AND_MINERAL_DETECTION,
             "Rod of Metal and Mineral Detection",
-            "This rod pulses in the wielder's hand when pointed toward a mass of metal " +
-            "or mineral within 30 feet. It can penetrate barriers up to 10 feet of stone " +
-            "but is blocked by lead or gold sheeting. It identifies the type and approximate " +
-            "quantity of the detected substance.",
+            "This rod points to the largest mass of metal within 30 feet. If the wielder " +
+            "concentrates on one metal or mineral instead, it points to every deposit of it " +
+            "in range, the largest first, and tells the approximate quantity. Each use is a " +
+            "full-round action.",
             RodCategory.Combat, 10500, 9);
 
         item.RodCanDetectMetals = true;
         item.RodDetectionRadiusFt = 30f;
-        item.RodPenetratesStoneFt = 10f;
 
         return item;
     }
 
     /// <summary>
-    /// Rod of Splendor (DMG p.226) — 25,000 gp, CL 12th.
-    /// Create pavilion tent (100 people, 1/week), fine clothes (7/week), feast (12 people, 1/day).
+    /// Rod of Splendor (DMG p.236-237) — 25,000 gp, CL 12th.
+    /// +4 Charisma, noble garb (1/day, 12 hours), pavilion with food for 100 people (1/week, 1 day).
     /// </summary>
     public static ItemData CreateRodOfSplendor()
     {
         var item = CreateBaseRod(RodNames.ROD_SPLENDOR, "Rod of Splendor",
             "This rod provides the following abilities:\n" +
-            "• Create a pavilion-sized tent (100 people), 1/week\n" +
-            "• Create a set of fine clothes, up to 7/week\n" +
-            "• Create a magnificent feast (12 people), 1/day\n" +
+            "• Garb the possessor in noble clothing worth 1d4+6 x 1,000 gp, 1/day; it lasts 12 hours and vanishes if any of it is sold, given away, used as a component or taken\n" +
+            "• Create a 60-ft. silk pavilion with furnishings and food for up to 100 people, 1/week; it lasts 1 day\n" +
             "The wielder also projects a +4 enhancement bonus to Charisma while holding the rod.",
             RodCategory.Combat, 25000, 12);
 
         item.RodIsSplendor = true;
         item.RodSplendorTentUsesPerWeek = 1;
         item.RodSplendorTentUsesThisWeek = 0;
-        item.RodSplendorClothesPerWeek = 7;
-        item.RodSplendorClothesThisWeek = 0;
-        item.RodSplendorFeastUsesPerDay = 1;
-        item.RodSplendorFeastUsesToday = 0;
+        item.RodSplendorGarbUsesPerDay = 1;
+        item.RodSplendorGarbUsesToday = 0;
         item.RodSplendorCharismaBonus = 4;
 
         return item;
@@ -424,30 +420,31 @@ public static class RodFactory
     // ════════════════════════════════════════════════════════════
 
     /// <summary>
-    /// Rod of Alertness (DMG p.224) — 85,000 gp, CL 11th.
-    /// +1 insight bonus to Initiative and Listen, command-word abilities:
-    /// Light, Detect Evil, Detect Magic (60 ft), See Invisible at will.
-    /// Can animate into a +1 defender longsword.
+    /// Rod of Alertness (DMG p.234) — 85,000 gp, CL 11th.
+    /// +1 insight bonus to Initiative; at will, each a standard action while the rod is grasped:
+    /// Light, See Invisibility, Discern Lies, Detect Magic, Detect Evil, Detect Good, Detect Chaos, Detect Law.
+    /// Planted in the ground, each 1/day: animate objects (up to eleven Small objects around the rod, 11 rounds) and prayer
+    /// (allies within 20 ft, 10 minutes).
     /// </summary>
     public static ItemData CreateRodOfAlertness()
     {
         var item = CreateBaseRod(RodNames.ROD_ALERTNESS, "Rod of Alertness",
             "This rod provides the following abilities:\n" +
-            "• +1 insight bonus to Initiative and Listen checks\n" +
-            "• Light at will (command word)\n" +
-            "• Detect Evil at will (command word)\n" +
-            "• Detect Magic at will (command word)\n" +
-            "• See Invisible at will (command word)\n" +
-            "• Animate Objects 1/day (rod becomes +1 defending longsword)\n" +
-            "• Prayer 1/day (30 ft radius)\n" +
-            "The rod grants the Alertness feat while held.",
+            "• +1 insight bonus to Initiative checks\n" +
+            "• Light, See Invisibility and Discern Lies at will (standard action each)\n" +
+            "• Detect Magic, Detect Evil, Detect Good, Detect Chaos and Detect Law at will (standard action each)\n" +
+            "• Animate Objects 1/day (up to 11 Small objects within 5 ft of the planted rod, 11 rounds)\n" +
+            "• Prayer 1/day (allies within 20 ft of the planted rod, 10 minutes)",
             RodCategory.Legendary, 85000, 11);
 
         item.RodIsAlertness = true;
         item.RodInsightBonusInit = 1;
-        item.RodInsightBonusListen = 1;
         item.RodGrantsSeeInvisible = true;
         item.RodGrantsDetectEvil = true;
+        item.RodGrantsDetectGood = true;
+        item.RodGrantsDetectChaos = true;
+        item.RodGrantsDetectLaw = true;
+        item.RodGrantsDiscernLies = true;
         item.RodGrantsDetectMagic = true;
         item.RodGrantsLight = true;
         item.RodAnimateUsesPerDay = 1;
@@ -460,21 +457,20 @@ public static class RodFactory
     }
 
     /// <summary>
-    /// Rod of Enemy Detection (DMG p.225) — 23,500 gp, CL 10th.
-    /// Detect enemies within 60 ft (even invisible/ethereal), 3 charges/day.
-    /// Penetrates 20 ft of stone.
+    /// Rod of Enemy Detection (DMG p.235) — 23,500 gp, CL 10th.
+    /// Points to hostile creatures within 60 ft (even invisible/ethereal), nearest first; 3/day, up to 10 minutes per use.
     /// </summary>
     public static ItemData CreateRodOfEnemyDetection()
     {
         var item = CreateBaseRod(RodNames.ROD_ENEMY_DETECTION, "Rod of Enemy Detection",
-            "This rod pulses in the hand when hostile creatures are within 60 feet. " +
-            "It detects enemies even if they are invisible, hidden, or ethereal. " +
-            "The detection penetrates up to 20 feet of stone. Usable 3 times per day.",
+            "This rod pulses in the hand and points to creatures within 60 feet that are hostile " +
+            "to its bearer, the nearest first, even if they are invisible, hidden, disguised or ethereal. " +
+            "A full round of concentration pinpoints the nearest enemy and counts those in range. " +
+            "Usable 3 times per day (standard action), up to 10 minutes per use.",
             RodCategory.Utility, 23500, 10);
 
         item.RodCanDetectEnemies = true;
         item.RodDetectionRadiusFt = 60f;
-        item.RodPenetratesStoneFt = 20f;
         item.RodUsesPerDay = 3;
         item.RodUsesToday = 0;
 

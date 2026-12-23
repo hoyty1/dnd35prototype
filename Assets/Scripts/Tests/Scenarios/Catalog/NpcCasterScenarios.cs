@@ -707,7 +707,7 @@ namespace Tests.Scenarios
                 .Npc("cleric", "human_cleric", 10, 10, Control.Ai)
                 .Npc("zombie", "zombie_shambler", 11, 10, Control.Idle)
                 .Profile("cleric", () => DND35.AI.AIProfile.CreateRuntime<DND35.AI.Profiles.HealerAIProfile>())
-                .Tweak("cleric", c => { c.Stats.CharacterAlignment = Alignment.NeutralEvil; PrepareOnly(c, SpellNames.INFLICT_LIGHT_WOUNDS); Sturdy(c); })
+                .Tweak("cleric", c => { c.Stats.CharacterAlignment = Alignment.NeutralEvil; PrepareOnly(c, SpellNames.INFLICT_LIGHT_WOUNDS); RulesScenarios.StripScrolls(c); Sturdy(c); })
                 .Tweak("zombie", c => SetHp(c, 20, 10))
                 .Tweak("hero", Sturdy)
                 .Initiative("hero", "cleric", "zombie")
@@ -742,6 +742,7 @@ namespace Tests.Scenarios
                 {
                     c.Stats.CharacterAlignment = Alignment.NeutralGood;
                     PrepareOnly(c, SpellNames.CURE_LIGHT_WOUNDS);
+                    RulesScenarios.StripScrolls(c);
                     Sturdy(c);
                     c.Stats.TurnUndeadAttemptsUsedToday = c.Stats.MaxTurnUndeadAttemptsPerDay; // no turning: the choice is the cure's
                 })

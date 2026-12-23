@@ -11,7 +11,7 @@ Nothing in this area is saved. Items, gold, the stash and crafting time all rese
 
 ## Item model: ItemData, ItemDatabase, ids
 
-**ItemData** (`Equipment/Items/ItemData.cs`, about 3,080 lines) is one `[Serializable]`, mutable class used for every item. It has 441 public instance fields; most are single-item payloads for rings, rods and wondrous items. It also holds pricing (`GetEnhancedPriceGp`), naming (`FullDisplayName`; `FullNameWithEnhancement` is an alias), `CanEquipIn`, `GetQualityColor` and a roughly 960-line tooltip builder (`GetStatSummary`, from ItemData.cs:2143).
+**ItemData** (`Equipment/Items/ItemData.cs`, about 3,080 lines) is one `[Serializable]`, mutable class used for every item. It has about 430 public instance fields (441 before the value corrections of 2026-12-23); most are single-item payloads for rings, rods and wondrous items. It also holds pricing (`GetEnhancedPriceGp`), naming (`FullDisplayName`; `FullNameWithEnhancement` is an alias), `CanEquipIn`, `GetQualityColor` and a roughly 960-line tooltip builder (`GetStatSummary`, from ItemData.cs:2143).
 
 An item's kind is recorded in two ways: the `ItemType` enum and a set of bool flags. The two can disagree. `ItemType` has only these values: Weapon, Armor, Shield, Consumable, Misc, Ammunition, Ring, Wondrous. There is no Rod or Staff value. Commit afd2df5 fixed a compile error caused by code that assumed an `ItemType.Rod` existed.
 
@@ -53,7 +53,7 @@ Id schemes (snake_case, matched case-insensitively by Inventory stacking and by 
 | `longsword`, `chain_shirt` ... | `ItemIDs` constants |
 | `{id}_plus{N}` | `ItemDatabase.RegisterEnhancedEquipmentVariants`, `IdentifierExtensions` |
 | `{id}_plus{N}_{ability...}[_{banetype}]` | `EnchantmentFactory` |
-| `mw_{id}`; `adamantine_`, `mithral_`, `cold_iron_`, `silver_`, `darkwood_{id}` | `ItemMaterialFactory` (prefix from `MaterialProperties.GetMaterialPrefix`) |
+| `mw_{id}`; `adamantine_`, `mithral_`, `cold_iron_`, `silver_`, `darkwood_{id}`; `mw_cold_iron_`, `mw_silver_{id}` for their masterwork copies | `ItemMaterialFactory` (prefix from `MaterialProperties.GetMaterialPrefix`) |
 | `scroll_{arcane\|divine}_{spellId}`, `potion_{spellId}`, `wand_{spellId}` | Scroll/Potion/WandFactory |
 | `crafted_{scroll\|wand}_{spellId}_{guid}`, `crafted_potion_{spellId}_cl{casterLevel}` (a brewed potion identical to the store's takes the store id `potion_{spellId}`; a debug brew adds `_debug`) | `CraftingExecutor`; the `crafted_` ids are not in ItemDatabase |
 | `ring_of_*`, `rod_*`, wondrous ids | `RingNames`, `RodNames`, `WondrousItemNames`; `test_wondrous_{slot}` for test items |
@@ -136,7 +136,7 @@ Several `Ring*`/`Wondrous*` flags on `CharacterStats` are written here but never
 | `PotionFactory` | SL <= 3, filtered by `IsOfferedAsPotion` (no placeholder; `IsEligibleForPotion`: not personal or self-only, no Area, ranged-touch, Shield Other or listed object/effect-target spells; `CanResolveAsPotion`: only hit-point healing, Buff, Debuff, Control or Illusion) | SL x CL x 50 | 20 | Healing spells become `ConsumableEffect = HealHP` |
 | `WandFactory` | SL <= 4 | SL x CL x 750 | no | 50 charges; DC 10 + SL + SL/2; healing wands use `HealHP` |
 
-All three use the minimum caster level for the spell level and iterate `SpellDatabase.GetAllSpells()`, so their counts depend on the spell data. `TreasureData` scroll tables were filtered to implemented spells in 7509633.
+All three use the minimum caster level for the spell level and iterate `SpellDatabase.GetAllSpells()`, so their counts depend on the spell data. `TreasureData`'s scroll lists are a hand-kept part of the DMG tables without their d% weights (ITM-198).
 
 **ScrollData and WandData** (`Equipment/Items/ScrollData.cs`, `WandData.cs`) are the canonical payloads (commits d80e7c1, 0982d08). They hold the spell id, caster level, base and effective level, baked save DC, heighten level, metamagic feats, the arcane flag and gold value. Every creator still fills the legacy flat fields on ItemData as well (`ScrollSpellLevel`, `ScrollSavedDC`, `WandSpellId`, `WandCasterLevel`, `CurrentCharges`/`MaxCharges`, `ConsumableSpellName` and others).
 
@@ -175,7 +175,7 @@ Known deviations (details in [KNOWN_ISSUES.md](../KNOWN_ISSUES.md)):
 | File | Role |
 |---|---|
 | `Equipment/Items/ItemMaterial.cs` | `ItemMaterialType` (Standard, Adamantine, Mithral, ColdIron, AlchemicalSilver, Darkwood) and the per-item `ItemMaterial` (on `ItemData.Material`) |
-| `Equipment/Materials/MaterialProperties.cs` | Single source of material rules: costs, modifiers, prefixes, `IsMaterialValidForItem`, `GetMasterworkCost` (300 weapon, 150 armor/shield) |
+| `Equipment/Materials/MaterialProperties.cs` | Single source of material rules: costs, modifiers, prefixes, `IsMaterialValidForItem`, `GetMasterworkCost` (300 weapon, 600 quarterstaff, 150 armor/shield, 6 a missile) |
 | `Equipment/Enchantments/ItemMaterialFactory.cs` | Registers `mw_*` and material variants during `ItemDatabase.Init`; `ApplyMaterial` mutates in place; `GetRandomMaterialWeapon/Armor` gives NPC gear by CR (`_Core/GameManager.NPCSetup.cs`) |
 | `Equipment/Enchantments/EnchantmentType.cs`, `EnchantmentStats.cs`, `EnchantmentProperties.cs` | 73 special abilities (plus `None`) and their registry rows (bonus equivalent or flat cost, slot, incompatibilities) |
 | `Equipment/Enchantments/EnchantmentFactory.cs` | `CreateEnchantedVariant`: validate, check incompatibilities, cap the total at +10, apply side effects, **register into ItemDatabase**. Used by `ItemDatabase.RegisterCommonEnchantedItems` (16 items) |
@@ -192,7 +192,7 @@ Price for weapons is base + (effective bonus)^2 x 2000, and for armor and shield
 
 There is a data gap: base shields never set `ArmorMaterial`, so no mithral or darkwood shield variant can be created.
 
-Reachability: `StoreInventory` never lists the `mw_*`/material variants or the 16 enchanted items from `RegisterCommonEnchantedItems`, so the store's "Special Properties" and "Special Material" sub-filters stay empty. Material items reach play only as NPC gear (`GetRandomMaterialWeapon/Armor`), which can be looted after combat. No code path found gives a player the 16 enchanted items (read from code, not verified in Play mode).
+Reachability: since 2026-12-23 `StoreInventory.AddMaterialStoreVariants` lists the cold iron, silver and adamantine copies of the melee and thrown weapons. It lists no `mw_*`, mithral or darkwood item, no material armor or ammunition and none of the 16 enchanted items from `RegisterCommonEnchantedItems`. Those masterwork and material items reach play only as NPC gear (named in the entry, or `GetRandomMaterialWeapon/Armor`), which can be looted after combat. No code path found gives a player the 16 enchanted items (read from code, not verified in Play mode).
 
 **Enchantments wired in play.** These run in `CharacterController` attack resolution:
 
@@ -226,7 +226,7 @@ Despite its name, `Equipment/SpellStorage/` holds the Ring of Spell Storing and 
 `StoreInventory` (`Equipment/Store/StoreInventory.cs`) is a singleton MonoBehaviour on the GameManager GameObject. `EconomyService.EnsureStoreInventoryInitialized` creates it. `Awake` calls `InitializeStore` (:49), which builds `_availableItems` (rows of `StoreItemEntry`: ItemId, Category, PriceGp) and `_priceLookup`:
 
 - hardcoded mundane weapons, armor and shields with prices
-- their +1/+2 variants under "Magic Weapons/Armor/Shields"
+- their +1/+2 variants under "Magic Weapons/Armor/Shields", and the cold iron, silver and adamantine weapons under "Mundane Weapons"
 - 2 potions, 11 spell components (pouch, diamond dust, holy and unholy symbols, holly and mistletoe, the priced foci; batch 11 step 17) and gear
 - then every generated scroll, potion and wand, and every ring, rod and wondrous item
 

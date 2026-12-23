@@ -41,7 +41,7 @@ namespace Tests.Scenarios
             c.Stats.CurrentHP += 200;
         }
 
-        /// <summary>Empties the backpack (the hobgoblin's javelins and potion), so the AI neither throws nor drinks.</summary>
+        /// <summary>Empties the backpack (the hobgoblin's longbow, arrows and potion), so the AI neither shoots nor drinks.</summary>
         private static void EmptyBackpack(CharacterController c)
         {
             InventoryComponent inv = c.GetComponent<InventoryComponent>();
@@ -240,7 +240,7 @@ namespace Tests.Scenarios
         /// on its own as a Restricted Withdraw: a standard action up to its speed (20 ft, 4 squares), never double, and
         /// leaving its start square provokes nothing. The act is strenuous: 1 damage after it (PHB p.145). Before the fix
         /// the AI's withdraw needed a full-round action, so a disabled or slowed creature never withdrew. Its backpack
-        /// (javelins and a potion) is emptied so it neither throws nor drinks. An idle dummy far off keeps the enemy side in
+        /// (a longbow, arrows and a potion) is emptied so it neither shoots nor drinks. An idle dummy far off keeps the enemy side in
         /// the fight once the hobgoblin is dying, so its turn end is traced.
         /// </summary>
         private static ScenarioDef RestrictedWithdrawDisabledAi()

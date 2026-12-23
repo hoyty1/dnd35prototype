@@ -1160,14 +1160,14 @@ public class NPCDefinition
     // entry; the fields below add what the MM entry names but the definition does not carry as an item.
 
     /// <summary>
-    /// Item ids of weapons the MM entry names that the definition does not carry (the gnoll's battleaxe and shortbow,
-    /// which it attacks with through natural-attack stand-ins). The creature is proficient with them.
+    /// Item ids of weapons the MM entry names that the definition does not carry (the troglodyte's club
+    /// and javelin). The creature is proficient with them.
     /// </summary>
     public List<string> EntryWeaponIds = new List<string>();
 
     /// <summary>
-    /// The heaviest armor the MM entry describes the creature wearing when the definition does not carry it (the
-    /// gnoll's leather armor). None when the entry names no armor beyond what it carries.
+    /// The heaviest armor the MM entry describes the creature wearing when the definition does not carry it.
+    /// None when the entry names no armor beyond what it carries.
     /// </summary>
     public ArmorCategory EntryArmorCategory = ArmorCategory.None;
 
@@ -1277,6 +1277,13 @@ public class NPCDefinition
     /// string) and by each in-place template's CopyDefinitionFields (CRE-023).
     /// </summary>
     public string AIPersonality;
+
+    /// <summary>
+    /// True for an entry that exists for the test presets and is no book creature: the encounter builder's list leaves it
+    /// out (CustomEncounterBuilderUI.IsTestCreature). No rule reads it. Copied by <see cref="Clone"/> and by each in-place
+    /// template's CopyDefinitionFields (CRE-023).
+    /// </summary>
+    public bool IsTestFixture;
 
     // Visuals
     public Color SpriteColor = Color.white;

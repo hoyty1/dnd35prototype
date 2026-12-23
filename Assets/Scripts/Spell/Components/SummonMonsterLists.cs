@@ -547,7 +547,7 @@ public static class SummonMonsterLists
     /// <summary>
     /// Summon Nature's Ally IV — 4th-level druid summons (PHB p.289).
     /// Includes Medium elementals, outsiders, and magical beasts.
-    /// Unicorn has CG alignment restriction.
+    /// The flamebrother salamander (NE) and the unicorn (CG) carry an alignment restriction.
     /// </summary>
     private static List<SummonMonsterOption> GetSummonNaturesAllyIVOptions()
     {
@@ -564,7 +564,7 @@ public static class SummonMonsterLists
             new SummonMonsterOption { DisplayName = "Elemental, Medium Earth", NpcDefinitionId = "medium_earth_elemental" },
             new SummonMonsterOption { DisplayName = "Elemental, Medium Fire", NpcDefinitionId = "medium_fire_elemental" },
             new SummonMonsterOption { DisplayName = "Elemental, Medium Water", NpcDefinitionId = "medium_water_elemental" },
-            new SummonMonsterOption { DisplayName = "Salamander, Flamebrother", NpcDefinitionId = "flamebrother_salamander" },
+            new SummonMonsterOption { DisplayName = "Salamander, Flamebrother", NpcDefinitionId = "flamebrother_salamander", SummonedCreatureAlignment = Alignment.NeutralEvil },  // NE (PHB p.288)
             // MISSING: Sea Cat — needs NPCDatabase entry (Magical Beast [Aquatic], CR 4)
             // MISSING: Shark, Huge — needs NPCDatabase entry (Animal [Aquatic], CR 4)
             new SummonMonsterOption { DisplayName = "Snake, Huge Viper", NpcDefinitionId = "viper_huge" },

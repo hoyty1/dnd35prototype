@@ -401,7 +401,9 @@ public static class SpellCaster
 
         // ========== SPELL RESISTANCE ==========
         // A cure is "Yes (harmless)" against the living, but an undead applies spell resistance against it (PHB p.215).
-        if (result.AttackHit && (spell.SpellResistanceApplies || harmsUndead) && targetStats != null && targetStats.SpellResistance > 0)
+        // The caster's own resistance never hinders its own spell (DMG p.298, CRE-306).
+        if (result.AttackHit && (spell.SpellResistanceApplies || harmsUndead) && targetStats != null && targetStats != casterStats
+            && targetStats.SpellResistance > 0)
         {
             // The one spell resistance rule (batch 11 step 18, SPL-122): d20 + caster level + Spell Penetration.
             SRResult sr = SpellSaveResolver.RollSpellResistance(

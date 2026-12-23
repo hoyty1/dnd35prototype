@@ -766,7 +766,7 @@ public static class MmSkillTotalsTests
         ("goblin_adept", "Move Silently", 5, "MM p.134"),
         ("goblin_warchief", "Move Silently", 3, "MM p.134"),
         ("hobgoblin_captain", "Move Silently", -1, "MM p.153"),
-        ("hobgoblin_sergeant", "Move Silently", -1, "MM p.153"),
+        ("hobgoblin_sergeant", "Move Silently", -2, "MM p.153, DMG p.117"),
         ("werewolf_afflicted", "Hide", 6, "MM p.175"),
         ("werewolf_afflicted", "Listen", 2, "MM p.175"),
         ("werewolf_afflicted", "Move Silently", 6, "MM p.175"),

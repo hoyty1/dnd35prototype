@@ -89,6 +89,9 @@ public static partial class SpellDatabase
                     DurationScalesWithLevel = true,
                     BuffDurationRounds = -1,
                     IsDismissible = true,
+                    AllowsSavingThrow = true,
+                    SavingThrowType = "Will", // negates (harmless), PHB p.266
+                    SpellResistanceApplies = true, // PHB p.266
                     ActionType = SpellActionType.Standard,
                     ProvokesAoO = true
                 });
@@ -496,6 +499,7 @@ public static partial class SpellDatabase
                     RangeCategory = SpellRangeCategory.Touch,
                     IsTouch = true,
                     IsMeleeTouch = true,
+                    TouchesMultipleTargets = true, // one touched creature per 4 caster levels (PHB p.266): no held charge (PHB p.176)
                     EffectType = SpellEffectType.Buff,
                     BuffSaveBonus = 8,
                     BuffBonusType = BonusType.Resistance,

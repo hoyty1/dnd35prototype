@@ -303,8 +303,8 @@ public static partial class NPCDatabase
     /// <summary>
     /// Orc Berserker (CR 3) — Aggressive melee brute.
     /// A ferocious orc warrior who charges headlong into battle swinging a
-    /// greataxe. High STR, decent HP, but lower AC due to reckless fighting
-    /// style. Represents a serious melee threat to level 3 characters.
+    /// greataxe. High STR and decent HP, in a masterwork breastplate (AC 17).
+    /// Represents a serious melee threat to level 3 characters.
     /// 
     /// D&D 3.5 Orc: STR +4, INT -2, WIS -2, CHA -2. Darkvision 60ft.
     /// Light sensitivity (not implemented in this prototype).
@@ -334,10 +334,11 @@ public static partial class NPCDatabase
             FirstHitDieMaximized = true,
             CreatureTags = new List<string> { "Orc" },
             Feats = new List<string> { "Power Attack", "Cleave" },
+            // DMG p.113 Table 4-12, gear at 3rd; the javelins are the mundane ranged weapon.
             EquipmentIds = new List<EquipmentSlotPair>
             {
-                new EquipmentSlotPair(ItemIDs.HIDE_ARMOR, EquipSlot.Armor),
-                new EquipmentSlotPair(ItemIDs.GREATAXE, EquipSlot.RightHand)
+                new EquipmentSlotPair("mw_breastplate", EquipSlot.Armor),
+                new EquipmentSlotPair("mw_greataxe", EquipSlot.RightHand)
             },
             BackpackItemIds = new List<string> { ItemIDs.JAVELIN, ItemIDs.JAVELIN },
             AIProfileArchetype = NPCAIProfileArchetype.Berserk,
@@ -518,8 +519,8 @@ public static partial class NPCDatabase
 
     /// <summary>
     /// Hobgoblin Sergeant (CR 3) — Tactical armored melee fighter.
-    /// A disciplined hobgoblin warrior in chainmail with longsword and heavy
-    /// shield. High AC makes it a tough nut to crack. More dangerous than
+    /// A disciplined hobgoblin warrior in full plate with a masterwork longsword
+    /// and heavy steel shield (AC 21), a tough nut to crack. More dangerous than
     /// goblins — organized, methodical, and well-equipped.
     /// 
     /// D&D 3.5 Hobgoblin: +2 DEX, +2 CON. Darkvision 60ft.
@@ -544,23 +545,24 @@ public static partial class NPCDatabase
             // Hobgoblin: DEX +2, CON +2 already factored in
             STR = 15, DEX = 14, CON = 14, WIS = 12, INT = 10, CHA = 10,
             BAB = 2,
-            BaseSpeed = 6,    // 30 ft base; the chainmail slows it to 20 ft (PHB p.123, ITM-010)
+            BaseSpeed = 6,    // 30 ft base; the full plate slows it to 20 ft (PHB p.123, ITM-010)
             BaseHitDieHP = 25, // 3d10 + CON, solid HP
             CreatureTags = new List<string> { "Goblinoid" },
             Feats = new List<string> { "Weapon Focus (longsword)", "Combat Expertise" },
+            // DMG p.117 Table 4-16, gear at 3rd
             EquipmentIds = new List<EquipmentSlotPair>
             {
-                new EquipmentSlotPair(ItemIDs.CHAINMAIL, EquipSlot.Armor),
-                new EquipmentSlotPair(ItemIDs.LONGSWORD, EquipSlot.RightHand),
+                new EquipmentSlotPair(ItemIDs.FULL_PLATE, EquipSlot.Armor),
+                new EquipmentSlotPair("mw_longsword", EquipSlot.RightHand),
                 new EquipmentSlotPair(ItemIDs.SHIELD_HEAVY_STEEL, EquipSlot.LeftHand)
             },
-            BackpackItemIds = new List<string> { ItemIDs.JAVELIN, ItemIDs.JAVELIN, ItemIDs.POTION_HEALING },
+            BackpackItemIds = new List<string> { "mw_longbow", ItemIDs.AMMO_ARROW, ItemIDs.POTION_HEALING },
             AIBehavior = NPCAIBehavior.DefensiveMelee,
             AIProfileArchetype = NPCAIProfileArchetype.Humanoid,
             SpriteColor = new Color(0.8f, 0.5f, 0.3f, 1f),     // orange-brown
             PanelColor = new Color(0.15f, 0.15f, 0.3f, 0.85f),  // dark blue-grey
             NameColor = new Color(1f, 0.8f, 0.5f),              // golden
-            Description = "A disciplined hobgoblin officer in gleaming chainmail. Commands lesser troops and fights with precision swordplay."
+            Description = "A disciplined hobgoblin officer in gleaming full plate. Commands lesser troops and fights with precision swordplay."
         });
     }
 
@@ -961,22 +963,28 @@ public static partial class NPCDatabase
             RaceName = "Human", // racial traits (CRE-038, CHR-019)
             HitDice = 5,
             SizeCategory = SizeCategory.Medium,
-            STR = 12, DEX = 10, CON = 14, WIS = 17, INT = 10, CHA = 12,
+            // Scores and hit points of the DMG p.114 sample 5th-level NPC cleric (elite, CRE-058)
+            STR = 13, DEX = 8, CON = 14, WIS = 16, INT = 10, CHA = 12,
             BAB = 3,
-            BaseSpeed = 6,
+            BaseSpeed = 6,    // 30 ft base; the full plate slows it to 20 ft (PHB p.123, ITM-010)
             BaseHitDieHP = 36,
             // The DMG p.114 sample cleric's feats, Weapon Focus with this cleric's own weapon
             Feats = new List<string> { "Brew Potion", "Lightning Reflexes", "Weapon Focus (mace, heavy)" },
+            // DMG p.115 Table 4-14, gear at 5th, with the sample's crossbow and scrolls
             EquipmentIds = new List<EquipmentSlotPair>
             {
-                new EquipmentSlotPair(ItemIDs.MACE_HEAVY, EquipSlot.RightHand),
+                new EquipmentSlotPair("mw_mace_heavy", EquipSlot.RightHand),
                 new EquipmentSlotPair(ItemIDs.SHIELD_HEAVY_STEEL, EquipSlot.LeftHand),
-                new EquipmentSlotPair(ItemIDs.CHAINMAIL, EquipSlot.Armor)
+                new EquipmentSlotPair(ItemIDs.FULL_PLATE, EquipSlot.Armor)
+            },
+            BackpackItemIds = new List<string>
+            {
+                ItemIDs.CROSSBOW_LIGHT, ItemIDs.AMMO_BOLT,
+                "scroll_divine_cure_light_wounds", "scroll_divine_cure_light_wounds"
             },
             // Spells and domains of the DMG's sample 5th-level NPC cleric (DMG p.114: neutral good, Healing and
-            // Protection domains, 5/5/4/3 prepared with Wis 16; this cleric's Wis 17 gives the same bonus spells,
-            // PHB p.8). Slot order of SpellcastingComponent: orisons; then per level the regular slots, then the
-            // domain slot (CRE-062).
+            // Protection domains, 5/5/4/3 prepared with Wis 16). Slot order of SpellcastingComponent: orisons; then
+            // per level the regular slots, then the domain slot (CRE-062).
             CharacterAlignment = Alignment.NeutralGood,
             ClericDomains = new List<string> { "Healing", "Protection" },
             PreparedSpellSlotIds = new List<string>
@@ -1005,6 +1013,7 @@ public static partial class NPCDatabase
         Register(new NPCDefinition
         {
             Id = "arcane_missile_adept",
+            IsTestFixture = true,
             Name = "Arcane Missile Adept",
             Level = 5,
             CharacterClass = "Wizard",
@@ -1218,6 +1227,7 @@ public static partial class NPCDatabase
         Register(new NPCDefinition
         {
             Id = "gust_druid",
+            IsTestFixture = true,
             Name = "Zephyr Windcaller",
             Level = 5,
             CharacterClass = "Wizard",
@@ -1252,6 +1262,7 @@ public static partial class NPCDatabase
         Register(new NPCDefinition
         {
             Id = "mist_wizard",
+            IsTestFixture = true,
             Name = "Misty Veilweaver",
             Level = 5,
             CharacterClass = "Wizard",

@@ -56,7 +56,7 @@ public static partial class SpellDatabase
                 {
                     SpellId = SpellNames.MAGIC_MISSILE,
                     Name = "Magic Missile",
-                    Description = "1d4+1 force damage per missile, auto-hit. 2 missiles at CL3. No save, no SR.",
+                    Description = "1d4+1 force damage per missile, no attack roll. 1 missile, +1 per 2 caster levels above 1st (maximum 5 at 9th). No save; spell resistance applies. PHB p.251",
                     SpellLevel = 1, School = "Evocation",
                     ClassList = new[] { "Wizard" },
                     TargetType = SpellTargetType.SingleEnemy,
@@ -66,7 +66,7 @@ public static partial class SpellDatabase
                     DamageDice = 4, DamageCount = 1, BonusDamage = 1,
                     DamageType = "force",
                     AutoHit = true,
-                    MissileCount = 2, // CL3
+                    MissileCount = 2, // marks a missile spell; a cast counts its missiles by caster level (SpellCaster.MissileCountFor)
                     ActionType = SpellActionType.Standard,
                     ProvokesAoO = true
                 });
@@ -305,6 +305,9 @@ public static partial class SpellDatabase
                     DurationType = DurationType.Minutes,
                     DurationValue = 1,
                     DurationScalesWithLevel = true,
+                    AllowsSavingThrow = true,
+                    SavingThrowType = "Will", // negates (harmless, object), PHB p.251
+                    SpellResistanceApplies = true, // PHB p.251
                     ActionType = SpellActionType.Standard,
                     ProvokesAoO = true
                 });
@@ -342,6 +345,9 @@ public static partial class SpellDatabase
                     DurationType = DurationType.Hours,
                     DurationValue = 1,
                     DurationScalesWithLevel = true,
+                    AllowsSavingThrow = true,
+                    SavingThrowType = "Will", // negates (harmless, object), PHB p.251
+                    SpellResistanceApplies = true, // PHB p.251
                     ActionType = SpellActionType.Standard,
                     ProvokesAoO = true
                 });
@@ -356,6 +362,7 @@ public static partial class SpellDatabase
                     TargetType = SpellTargetType.Self,
                     RangeSquares = 5,
                     EffectType = SpellEffectType.Healing,
+                    HealingResolvedByHandler = true, // no hit points: it repairs an object (PHB p.252; no handler yet)
                     ActionType = SpellActionType.Standard,
                     ProvokesAoO = true,
                     IsPlaceholder = true,
@@ -366,7 +373,7 @@ public static partial class SpellDatabase
                 {
                     SpellId = SpellNames.MENDING,
                     Name = "Mending",
-                    Description = "Makes minor repairs on an object (1d4 damage repaired).",
+                    Description = "Repairs small breaks or tears in one object of up to 1 lb. PHB p.253",
                     SpellLevel = 0, School = "Transmutation",
                     ClassList = new[] { "Wizard" },
                     TargetType = SpellTargetType.Self,
@@ -402,7 +409,7 @@ public static partial class SpellDatabase
                     SpellLevel = 2, School = "Illusion",
                     ClassList = new[] { "Wizard" },
                     TargetType = SpellTargetType.Self,
-                    RangeSquares = 8,
+                    RangeCategory = SpellRangeCategory.Long, // as Silent Image, PHB p.254, p.279
                     EffectType = SpellEffectType.Buff,
                     DurationType = DurationType.Concentration,
                     ConcentrationTailRounds = 2, ConcentrationTailScalesWithLevel = false, // PHB p.254: concentration + 2 rounds (ConcentrationRules.TailRounds)
@@ -652,6 +659,9 @@ public static partial class SpellDatabase
         // Mending: Bard 0, Druid 0
         RegisterClassSpellAlias("mending_brd", SpellNames.MENDING, "Bard", 0);
         RegisterClassSpellAlias("mending_drd", SpellNames.MENDING, "Druid", 0);
+
+        // Minor Image: Bard 2 (PHB p.254)
+        RegisterClassSpellAlias("minor_image_brd", SpellNames.MINOR_IMAGE, "Bard", 2);
 
         // Mirror Image: Bard 2
         RegisterClassSpellAlias("mirror_image_brd", SpellNames.MIRROR_IMAGE, "Bard", 2);

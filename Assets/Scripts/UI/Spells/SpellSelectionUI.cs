@@ -986,7 +986,7 @@ public class SpellSelectionUI : MonoBehaviour
         {
             case SpellEffectType.Damage:
                 if (spell.AutoHit && spell.MissileCount > 0)
-                    return $"<color=#FF6644>{spell.MissileCount}×(1d{spell.DamageDice}+{spell.BonusDamage}) {spell.DamageType}</color>";
+                    return $"<color=#FF6644>1d{spell.DamageDice}+{spell.BonusDamage} {spell.DamageType} per missile (1, +1 per 2 levels above 1st, max 5)</color>";
                 if (spell.DamageCount > 0 || spell.BonusDamage > 0 || spell.LevelBonusPerLevels > 0)
                     return $"<color=#FF6644>{SpellDiceRules.Describe(spell)} {spell.DamageType}</color>";
                 return "<color=#FF6644>Damage</color>";
@@ -1312,7 +1312,7 @@ public class SpellSelectionUI : MonoBehaviour
         if (spell.EffectType == SpellEffectType.Damage)
         {
             if (spell.AutoHit && spell.MissileCount > 0)
-                detail += $"Damage: {spell.MissileCount} × (1d{spell.DamageDice}+{spell.BonusDamage}) {spell.DamageType}\n";
+                detail += $"Damage: 1d{spell.DamageDice}+{spell.BonusDamage} {spell.DamageType} per missile (1, +1 per 2 levels above 1st, max 5)\n";
             else if (spell.DamageCount > 0 || spell.BonusDamage > 0 || spell.LevelBonusPerLevels > 0)
                 detail += $"Damage: {SpellDiceRules.Describe(spell)} {spell.DamageType}\n";
         }

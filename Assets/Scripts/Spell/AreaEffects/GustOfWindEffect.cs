@@ -276,7 +276,7 @@ public class GustOfWindEffect
 
         if (size <= SizeCategory.Tiny)
         {
-            target.ApplyCondition(CombatConditionType.Prone, 1, "Gust of Wind");
+            target.ApplyCondition(CombatConditionType.Prone, -1, "Gust of Wind"); // until it stands up
 
             int tenFootIncrements = SpellDiceRules.RollFor(spell, SpellDice.Of(1, 4)); // 1d4 x 10 ft, the cast's metamagic
             int requestedSquares = tenFootIncrements * 2;
@@ -292,7 +292,7 @@ public class GustOfWindEffect
 
         if (size == SizeCategory.Small)
         {
-            target.ApplyCondition(CombatConditionType.Prone, 1, "Gust of Wind");
+            target.ApplyCondition(CombatConditionType.Prone, -1, "Gust of Wind"); // until it stands up
             log.AppendLine("    Small target is knocked prone.");
             return;
         }

@@ -39,6 +39,7 @@ public static class SummonCreatureEntryTests
         TestStatBlocks();
         TestDragons();
         TestNaturalPoisons();
+        TestDmgPoisons();
         TestLycanthropeBases();
 
         Debug.Log($"====== Results: {_passed} passed, {_failed} failed ======");
@@ -388,6 +389,8 @@ public static class SummonCreatureEntryTests
         ("colossal_scorpion_poison", "MM p.288", 33, AbilityType.CON, "1d10", "1d10", new[] { "monstrous_scorpion_colossal" }),
         ("tiny_spider_poison", "MM p.289", 10, AbilityType.STR, "1d2", "1d2", new[] { "monstrous_spider_tiny" }),
         ("small_spider_poison", "MM p.289", 10, AbilityType.STR, "1d3", "1d3", new[] { "monstrous_spider_small" }),
+        ("medium_spider_poison", "MM p.288", 12, AbilityType.STR, "1d4", "1d4", new[] { "monstrous_spider_medium" }),
+        ("spider_swarm_poison", "MM p.239-240", 11, AbilityType.STR, "1d3", "1d3", new[] { "spider_swarm" }),
         ("large_spider_poison", "MM p.289", 13, AbilityType.STR, "1d6", "1d6", new[] { "monstrous_spider_large" }),
         ("huge_spider_poison", "MM p.289", 16, AbilityType.STR, "1d8", "1d8", new[] { "monstrous_spider_huge" }),
         ("gargantuan_spider_poison", "MM p.289", 20, AbilityType.STR, "2d6", "2d6", new[] { "monstrous_spider_gargantuan" }),
@@ -417,6 +420,64 @@ public static class SummonCreatureEntryTests
                 if (PoisonDatabase.GetPoison(id) == null)
                     unresolved.Add(d.Id + ": " + id);
         Assert(unresolved.Count == 0, "every poison id in the creature data is in PoisonDatabase", string.Join("; ", unresolved));
+    }
+
+    /// <summary>
+    /// DMG Table 8-3 (p.297): type, DC, ability damage (0 = none; * = drain) and price. Unconsciousness and paralysis are
+    /// effects, not ability damage, so they read 0 here; the sassone leaf's hit point damage has no field and is left out.
+    /// </summary>
+    private static readonly (string id, PoisonType type, int dc, string initial, string secondary, int price)[] DmgPoisons =
+    {
+        ("nitharit", PoisonType.Contact, 13, "0", "3d6 CON", 650),
+        ("malyss_root_paste", PoisonType.Contact, 16, "1 DEX", "2d4 DEX", 500),
+        ("terinav_root", PoisonType.Contact, 16, "1d6 DEX", "2d6 DEX", 750),
+        ("black_lotus_extract", PoisonType.Contact, 20, "3d6 CON", "3d6 CON", 4500),
+        ("dragon_bile", PoisonType.Contact, 26, "3d6 STR", "0", 1500),
+        ("striped_toadstool", PoisonType.Ingested, 11, "1 WIS", "2d6 WIS + 1d4 INT", 180),
+        ("arsenic", PoisonType.Ingested, 13, "1 CON", "1d8 CON", 120),
+        ("id_moss", PoisonType.Ingested, 14, "1d4 INT", "2d6 INT", 125),
+        ("oil_of_taggit", PoisonType.Ingested, 15, "0", "0", 90),
+        ("lich_dust", PoisonType.Ingested, 17, "2d6 STR", "1d6 STR", 250),
+        ("dark_reaver_powder", PoisonType.Ingested, 18, "2d6 CON", "1d6 CON + 1d6 STR", 300),
+        ("ungol_dust", PoisonType.Inhaled, 15, "1 CHA", "1d6 CHA + 1 CHA*", 1000),
+        ("insanity_mist", PoisonType.Inhaled, 15, "1d4 WIS", "2d6 WIS", 1500),
+        ("burnt_othur_fumes", PoisonType.Inhaled, 18, "1 CON*", "3d6 CON", 2100),
+        ("black_adder_venom", PoisonType.Injury, 11, "1d6 CON", "1d6 CON", 120),
+        ("small_centipede_poison", PoisonType.Injury, 11, "1d2 DEX", "1d2 DEX", 90),
+        ("bloodroot", PoisonType.Injury, 12, "0", "1d4 CON + 1d3 WIS", 100),
+        ("drow_poison", PoisonType.Injury, 13, "0", "0", 75),
+        ("greenblood_oil", PoisonType.Injury, 13, "1 CON", "1d2 CON", 100),
+        ("blue_whinnis", PoisonType.Injury, 14, "1 CON", "0", 120),
+        ("medium_spider_venom", PoisonType.Injury, 14, "1d4 STR", "1d4 STR", 150),
+        ("shadow_essence", PoisonType.Injury, 17, "1 STR*", "2d6 STR", 250),
+        ("wyvern_poison", PoisonType.Injury, 17, "2d6 CON", "2d6 CON", 3000),
+        ("large_scorpion_venom", PoisonType.Injury, 18, "1d6 STR", "1d6 STR", 200),
+        ("giant_wasp_poison", PoisonType.Injury, 18, "1d6 DEX", "1d6 DEX", 210),
+        ("deathblade", PoisonType.Injury, 20, "1d6 CON", "2d6 CON", 1800),
+        ("purple_worm_poison", PoisonType.Injury, 24, "1d6 STR", "2d6 STR", 700),
+    };
+
+    private static void TestDmgPoisons()
+    {
+        Debug.Log("--- The poisons of DMG Table 8-3 ---");
+        foreach (var e in DmgPoisons)
+        {
+            PoisonData p = PoisonDatabase.GetPoison(e.id);
+            Assert(p != null && p.Type == e.type && p.FortitudeDC == e.dc && AbilityDamageText(p.InitialDamage) == e.initial
+                   && AbilityDamageText(p.SecondaryDamage) == e.secondary && p.PriceInGold == e.price,
+                $"{e.id}: {e.type} DC {e.dc}, {e.initial} / {e.secondary}, {e.price} gp (DMG p.297)",
+                p == null ? "not in PoisonDatabase" : $"{p.Type} DC {p.FortitudeDC}, {AbilityDamageText(p.InitialDamage)} / {AbilityDamageText(p.SecondaryDamage)}, {p.PriceInGold} gp");
+        }
+    }
+
+    private static string AbilityDamageText(List<AbilityDamageEffect> damage)
+    {
+        var parts = new List<string>();
+        if (damage != null)
+            foreach (AbilityDamageEffect d in damage)
+                if (d != null && d.DamageAmount != "0")
+                    parts.Add(d.DamageAmount + " " + d.Ability + (d.IsDrain ? "*" : ""));
+        return parts.Count == 0 ? "0" : string.Join(" + ", parts);
     }
 
     private static bool Deals(List<AbilityDamageEffect> damage, AbilityType ability, string amount)

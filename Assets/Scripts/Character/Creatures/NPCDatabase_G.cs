@@ -42,7 +42,6 @@ public static partial class NPCDatabase
     // ════════════════════════════════════════════════════════════
     //  Noble Djinni — MM p.114–115
     //  Outsider (Air, Extraplanar), Large, CR 5
-    //  Used by Ring of Djinni Calling (DMG p.232, Sprint 2)
     //  7d8+14 HD (45 HP), AC 16 (-1 size, +3 Dex, +4 natural)
     //  2 slams +10 melee (1d8+6), Fly 60 ft (perfect)
     //  Str 18, Dex 17, Con 14, Int 14, Wis 15, Cha 15
@@ -104,7 +103,7 @@ public static partial class NPCDatabase
             SpriteColor = new Color(0.6f, 0.8f, 1.0f, 1f), // Airy blue
             PanelColor = new Color(0.15f, 0.2f, 0.35f, 0.85f),
             NameColor = new Color(0.8f, 0.9f, 1.0f),
-            Description = "A Noble Djinni (MM p.114), an air genie summoned by the Ring of Djinni Calling. Large outsider with 7 HD, powerful melee slams, whirlwind ability, and various spell-like abilities. AC 16 (-1 size, +3 Dex, +4 natural). Fort +7, Ref +8, Will +7."
+            Description = "A Noble Djinni (MM p.114), an air genie. Large outsider with 7 HD, powerful melee slams, whirlwind ability, and various spell-like abilities. AC 16 (-1 size, +3 Dex, +4 natural). Fort +7, Ref +8, Will +7."
         });
     }
 
@@ -292,7 +291,7 @@ public static partial class NPCDatabase
 
     /// <summary>
     /// Gnoll (CR 1) — MM 3.5e p.130. Hyena-headed humanoid with battleaxe.
-    /// 2d8+2 HP (11), battleaxe 1d8+2 or shortbow 1d6. AC 15 (+1 Dex, +1 natural, +2 leather, +1 shield).
+    /// 2d8+2 HP (11), battleaxe 1d8+2 or shortbow 1d6. AC 15 (+1 natural, +2 leather, +2 heavy steel shield).
     /// </summary>
     private static void RegisterGnoll()
     {
@@ -306,8 +305,6 @@ public static partial class NPCDatabase
             CreatureType = "Humanoid",
             CharacterAlignment = Alignment.ChaoticEvil, // usually chaotic evil (MM p.130)
             ClassLevelsAreRacialHitDice = true, // 2 humanoid racial HD, not warrior levels (MM p.130, p.310)
-            EntryWeaponIds = new List<string> { "battleaxe", "shortbow" }, // MM p.130; attacks through the battleaxe stand-in
-            EntryArmorCategory = ArmorCategory.Light, // leather armor and heavy steel shield (MM p.130), not carried
             HitDice = 2,
             BABOverride = BABProgression.Medium,
             // A humanoid's good save varies (MM p.310); this one has good Fortitude, not the usual Reflex (gnoll: Fort +4 at CON 13, MM p.130; CRE-004).
@@ -317,15 +314,19 @@ public static partial class NPCDatabase
             IsTallCreature = true,
             STR = 15, DEX = 10, CON = 13, WIS = 11, INT = 8, CHA = 8,
             NaturalArmorBonus = 1,
-            NaturalAttacks = new List<NaturalAttackDefinition>
-            {
-                new NaturalAttackDefinition { Name = "Battleaxe", DamageDice = 8, DamageCount = 1, Count = 1, BonusDamageSource = DamageBonusSource.Strength, Range = 1, IsPrimary = true, PhysicalDamageTypes = DamageBypassTag.Slashing } // weapon stand-in: battleaxe, PHB p.116
-            },
+            NaturalAttacks = new List<NaturalAttackDefinition>(),
             BaseSpeed = 6,
             BaseHitDieHP = 11,
             CreatureTags = new List<string> { "Humanoid", "Gnoll", "MM35" },
             Feats = new List<string> { "Power Attack" },
             SpecialAbilities = new List<string> { "Darkvision 60 ft." },
+            EquipmentIds = new List<EquipmentSlotPair> // MM p.130
+            {
+                new EquipmentSlotPair("battleaxe", EquipSlot.MainHand),
+                new EquipmentSlotPair("shield_heavy_steel", EquipSlot.OffHand),
+                new EquipmentSlotPair("leather_armor", EquipSlot.Armor)
+            },
+            BackpackItemIds = new List<string> { "shortbow" },
             AIProfileArchetype = NPCAIProfileArchetype.Humanoid,
             SpriteColor = new Color(0.7f, 0.58f, 0.4f, 1f),
             PanelColor = new Color(0.28f, 0.22f, 0.13f, 0.85f),
@@ -1348,7 +1349,7 @@ public static partial class NPCDatabase
                 "Turn Resistance +4",
                 "Darkvision 60 ft., Fly 30 ft. (perfect)"
             },
-            AIProfileArchetype = NPCAIProfileArchetype.Humanoid,
+            AIProfileArchetype = NPCAIProfileArchetype.UndeadIncorporeal, // MM p.311: an incorporeal creature cannot disarm, trip or grapple
             SpriteColor = new Color(0.5f, 0.5f, 0.6f, 0.4f),
             PanelColor = new Color(0.1f, 0.1f, 0.2f, 0.85f),
             NameColor = new Color(0.7f, 0.7f, 0.9f),
@@ -1389,7 +1390,7 @@ public static partial class NPCDatabase
             {
                 new NaturalAttackDefinition { Name = "Bite", DamageDice = 8, DamageCount = 2, Count = 1, BonusDamageSource = DamageBonusSource.StrengthOneAndHalf, Range = 2, IsPrimary = true }
             },
-            CreatureTags = new List<string> { "Animal", "Aquatic", "SummonBase", "MM35" },
+            CreatureTags = new List<string> { "Animal", "SummonBase", "MM35" },
             Feats = new List<string> { "Alertness", "Endurance", "Skill Focus (Hide)" },
             SpecialAbilities = new List<string> { "Improved grab (bite)", "Hold breath (114 rounds)", "Low-light vision", "Tail slap +11 (1d12+12) — alternate attack", "Swim 30 ft." },
             AIProfileArchetype = NPCAIProfileArchetype.Animal,

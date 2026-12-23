@@ -281,8 +281,7 @@ public class WallOfFireAreaEffect : PersistentAreaEffect
     //  Applied when a creature enters or remains in wall cells.
     //  Per PHB 3.5e p.298: "Any creature passing through the wall takes
     //  2d6 points of damage +1 point of damage per caster level (maximum +20)."
-    //  NO saving throw — the Reflex save mentioned for Wall of Fire only
-    //  applies to the initial casting if it catches a creature.
+    //  NO saving throw: the spell has none at all (PHB p.298).
     // ════════════════════════════════════════════════════════════════════
 
     /// <summary>

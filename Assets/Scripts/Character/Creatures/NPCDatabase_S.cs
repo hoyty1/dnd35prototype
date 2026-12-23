@@ -158,8 +158,7 @@ public static partial class NPCDatabase
                 SwarmDamageType = DamageType.Piercing,
                 DistractionDC = 11,
                 HasPoison = true,
-                PoisonId = "medium_spider_poison",
-                PoisonDcModifier = -1 // Medium spider poison base DC 12 -> DC 11 for spider swarm
+                PoisonId = "spider_swarm_poison" // Fort DC 11, 1d3 Str / 1d3 Str (MM p.239-240)
             },
             SpecialAbilities = new List<string>
             {
@@ -468,7 +467,7 @@ public static partial class NPCDatabase
             },
             CreatureTags = new List<string> { "Magical Beast", "Darkvision60", "MM35" },
             Feats = new List<string> { "Improved Initiative" },
-            SpecialAbilities = new List<string> { "Stunning Shock (Su): 5 ft., 1d8 nonlethal + Ref DC 12 or stunned 1 round", "Lethal Shock (Su): 3+ lizards within 20 ft., 2d8 elec/lizard, Ref DC 12 half", "Electricity Sense: 100 ft. range", "Immune to electricity", "Darkvision 60 ft., Low-light vision" },
+            SpecialAbilities = new List<string> { "Stunning Shock (Su): 1/round, one living target within 5 ft., 2d8 nonlethal, Ref DC 12 half", "Lethal Shock (Su): 2+ lizards within 20 ft. of each other, 20-ft. radius, 2d8 electricity per lizard (max 12d8), Ref DC 10 + number of lizards half", "Electricity Sense: 100 ft. range", "Immune to electricity", "Darkvision 60 ft., Low-light vision" },
             AIProfileArchetype = NPCAIProfileArchetype.Animal,
             SpriteColor = new Color(0.4f, 0.55f, 0.65f, 1f),
             PanelColor = new Color(0.12f, 0.2f, 0.25f, 0.85f),
@@ -709,7 +708,7 @@ public static partial class NPCDatabase
             SpellLikeAbilities = MonsterSpellLikeData.For("svirfneblin"),
             EquipmentIds = new List<EquipmentSlotPair>
             {
-                new EquipmentSlotPair("heavy_pick", EquipSlot.MainHand),
+                new EquipmentSlotPair("warpick", EquipSlot.MainHand),
                 new EquipmentSlotPair("light_crossbow", EquipSlot.Ranged),
                 new EquipmentSlotPair("chain_shirt", EquipSlot.Armor)
             },

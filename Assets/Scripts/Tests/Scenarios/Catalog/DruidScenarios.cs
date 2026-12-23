@@ -10,7 +10,7 @@ namespace Tests.Scenarios
     /// the PC Wild Shape button and its form list, the scripted step (GameManager.TryWildShapeForAI) and the AI
     /// (AIProfile.DefaultWildShapeForm); in the form the druid fights with its natural attacks on the shared PC and NPC
     /// attack paths. The druid is a Human druid 5 built from stats (STR 12, DEX 10, CON 12, WIS 16) with the class kit
-    /// (hide armor, scimitar, light wooden shield): BAB +3. As a black bear (bestiary entry black_bear, MM p.269: Medium,
+    /// (hide armor, scimitar, heavy wooden shield): BAB +3. As a black bear (bestiary entry black_bear, MM p.269: Medium,
     /// 3 HD, Str 19, Dex 13, Con 15, natural armor +2, 2 claws 1d4 and a bite 1d6) her claws are at +7 (BAB 3, Str 4)
     /// and the secondary bite at +2. NPC data checked through the NPC database files on 2026-10-14: black_bear,
     /// target_dummy (Commoner 1, 50 base HP, AC 6).

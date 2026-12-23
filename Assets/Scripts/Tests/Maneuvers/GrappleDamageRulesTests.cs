@@ -2620,8 +2620,11 @@ public static class GrappleDamageRulesTests
         NPCDatabase.Init();
         NPCDefinition bugbear = NPCDatabase.Get("bugbear");
         NPCDefinition gnoll = NPCDatabase.Get("gnoll");
-        Assert(gnoll != null && gnoll.NaturalAttacks.Count > 0 && gnoll.NaturalAttacks[0].GetPhysicalDamageTypes() == S,
-            "The weapon stand-in in the data carries its weapon's types (gnoll battleaxe S; PHB p.116)");
+        Assert(gnoll != null && (gnoll.NaturalAttacks == null || gnoll.NaturalAttacks.Count == 0)
+            && gnoll.EquipmentIds != null && gnoll.EquipmentIds.Exists(e => e.ItemId == "battleaxe"),
+            "The gnoll wields its battleaxe as an item and has no natural attack (MM p.130)");
+        Assert(new NaturalAttackDefinition { Name = "Battleaxe", DamageDice = 8, PhysicalDamageTypes = S }.GetPhysicalDamageTypes() == S,
+            "A weapon stand-in carries its weapon's types from its data (battleaxe S; PHB p.116)");
         Assert(bugbear != null && (bugbear.NaturalAttacks == null || bugbear.NaturalAttacks.Count == 0)
             && bugbear.EquipmentIds != null && bugbear.EquipmentIds.Exists(e => e.ItemId == "morningstar"),
             "The bugbear wields its morningstar as an item and has no natural attack (MM p.29)");

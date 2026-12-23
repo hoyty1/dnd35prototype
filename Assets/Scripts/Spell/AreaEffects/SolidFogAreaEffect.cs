@@ -17,15 +17,14 @@ using DND35e.Identifiers;
 /// like). A creature or object that falls into solid fog is slowed, so that
 /// each 10 feet of vapor that it passes through reduces falling damage by
 /// 1d6. A creature cannot take a 5-foot step while in solid fog.
-/// A moderate wind (11+ mph) disperses the fog in 4 rounds; a strong wind
-/// (21+ mph) disperses it in 1 round.
+/// Only a severe wind (31+ mph) disperses it, in 1 round.
 ///
 /// Implementation notes:
 ///   - Same concealment as Fog Cloud (20% at 5 ft, 50% beyond)
 ///   - Half movement speed for creatures inside
 ///   - -2 melee attack, -2 melee damage penalties
 ///   - Blocks normal ranged weapon attacks (not magic rays)
-///   - Dispersible by strong wind (WindStrength.Strong)
+///   - Dispersible by severe wind only (WindStrength.Severe)
 /// </summary>
 public class SolidFogAreaEffect : PersistentAreaEffect
 {
@@ -67,9 +66,9 @@ public class SolidFogAreaEffect : PersistentAreaEffect
         // Replace opaque area mesh with per-cell shading.
         ShowVisual = false;
 
-        // Solid Fog is dispersed by strong wind (21+ mph), not moderate like regular fog
+        // Only a severe wind (31+ mph) disperses Solid Fog, not a moderate or strong one like regular fog (PHB p.281)
         DispersibleByWind = true;
-        RequiredWindStrength = WindStrength.Strong;
+        RequiredWindStrength = WindStrength.Severe;
     }
 
     protected override void OnAreaCreated()
@@ -79,7 +78,7 @@ public class SolidFogAreaEffect : PersistentAreaEffect
         LogEffect("  • Movement speed halved inside the fog.");
         LogEffect("  • -2 penalty to melee attack and damage rolls.");
         LogEffect("  • Normal ranged weapon attacks blocked (magic rays still work).");
-        LogEffect("  • Dispersed by strong wind (21+ mph).");
+        LogEffect("  • Dispersed only by severe wind (31+ mph).");
     }
 
     private void Update()

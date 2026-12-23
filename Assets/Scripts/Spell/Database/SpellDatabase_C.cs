@@ -465,6 +465,7 @@ public static partial class SpellDatabase
         // Aliases
         RegisterClassSpellAlias("cause_fear_clr", SpellNames.CAUSE_FEAR, "Cleric", 1);
         RegisterClassSpellAlias("comprehend_languages_clr", SpellNames.COMPREHEND_LANGUAGES, "Cleric", 1);
+        RegisterClassSpellAlias("comprehend_languages_brd", SpellNames.COMPREHEND_LANGUAGES, "Bard", 1); // PHB p.212
 
         // Aliases — Cat's Grace: Druid 2, Ranger 2, Bard 2 (NOT Cleric)
         RegisterClassSpellAlias("cats_grace_drd", SpellNames.CATS_GRACE, "Druid", 2);
@@ -800,13 +801,12 @@ public static partial class SpellDatabase
                         new SpellAvailability("Wizard", 4)
                     },
                     TargetType = SpellTargetType.Area,
-                    RangeCategory = SpellRangeCategory.Close,
                     AoEShapeType = AoEShape.Cone,
                     AoESizeSquares = 6, // 30-ft cone
                     AoERangeSquares = 0,
                     AoEFilter = AoETargetFilter.EnemiesOnly,
                     AreaRadius = 6,
-                    RangeSquares = 6,
+                    RangeSquares = 6, // PHB p.215: 30 ft., fixed
                     EffectType = SpellEffectType.Debuff,
                     IsMindAffecting = true,
                     AllowsSavingThrow = true,

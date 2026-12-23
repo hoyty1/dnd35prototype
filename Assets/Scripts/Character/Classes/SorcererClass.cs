@@ -36,21 +36,20 @@ public class SorcererClass : ICharacterClass
     // Starting Equipment Defaults - no armor proficiency
     public int DefaultArmorBonus => 0;
     public int DefaultShieldBonus => 0;
-    public int DefaultDamageDice => 6;   // Quarterstaff 1d6
+    public int DefaultDamageDice => 6;   // Shortspear 1d6
 
+    // The human sorcerer package's weapons and bolts (PHB p.54-55).
     public void SetupStartingEquipment(InventoryComponent inv)
     {
         ItemDatabase.Init();
-        inv.CharacterInventory.DirectEquip(ItemDatabase.CloneItem(ItemIDs.QUARTERSTAFF), EquipSlot.RightHand);
+        inv.CharacterInventory.DirectEquip(ItemDatabase.CloneItem(ItemIDs.SHORTSPEAR), EquipSlot.RightHand);
 
         inv.CharacterInventory.AddItem(ItemDatabase.CloneItem(ItemIDs.CROSSBOW_LIGHT));
-        inv.CharacterInventory.AddItem(ItemDatabase.CloneItem(ItemIDs.AMMO_BOLT));
-        inv.CharacterInventory.AddItem(ItemDatabase.CloneItem(ItemIDs.DAGGER));
-        inv.CharacterInventory.AddItem(ItemDatabase.CloneItem(ItemIDs.POTION_HEALING));
-        inv.CharacterInventory.AddItem(ItemDatabase.CloneItem(ItemIDs.POTION_HEALING));
-        inv.CharacterInventory.AddItem(ItemDatabase.CloneItem(ItemIDs.POTION_SHIELD_OF_FAITH));
+        ItemData bolts = ItemDatabase.CloneItem(ItemIDs.AMMO_BOLT);
+        bolts.Quantity = 10; // the package's case holds 10 (PHB p.55)
+        inv.CharacterInventory.AddItem(bolts);
         inv.CharacterInventory.AddItem(ItemDatabase.CloneItem(ItemIDs.COMPONENT_SPELL_POUCH));
-        Debug.Log("[Sorcerer] Equipment: Quarterstaff, Light Crossbow, Dagger, Spell Component Pouch (no armor)");
+        Debug.Log("[Sorcerer] Equipment: Shortspear, Light Crossbow, Bolts (10), Spell Component Pouch (no armor)");
     }
 
     // Spellcasting - Sorcerer is an arcane spontaneous caster
@@ -74,7 +73,7 @@ public class SorcererClass : ICharacterClass
     /// <summary>
     /// Returns a pre-built Quick Start character: Kael the Human Sorcerer.
     /// Spontaneous caster: knows a fixed set of spells, casts any of them using slots.
-    /// PHB p.52: Level 1 Sorcerer knows 4 cantrips + 2 first-level spells.
+    /// PHB p.54, Table 3-17: a 3rd-level sorcerer knows 5 cantrips + 3 first-level spells.
     /// CHA is primary casting stat.
     /// </summary>
     public static CharacterCreationData GetQuickStartCharacter()
@@ -90,31 +89,33 @@ public class SorcererClass : ICharacterClass
             ClassName = "Sorcerer",
             STR = 8, DEX = 14, CON = 12,
             INT = 10, WIS = 13, CHA = 17,  // CHA is primary for Sorcerer
-            SelectedFeats = new List<string> { "Spell Focus", "Improved Initiative" },
+            SelectedFeats = new List<string> { "Spell Focus", "Improved Initiative", "Combat Casting" },
             BonusFeats = new List<string>(),  // Sorcerer gets no bonus feats
             SelectedSpellIds = new List<string>(),
             ChosenAlignment = Alignment.ChaoticGood
         };
 
-        // Sorcerer known spells (PHB p.52, Level 1):
-        // 4 cantrips known + 2 first-level spells known
+        // Sorcerer known spells (PHB p.54, Table 3-17, level 3):
+        // 5 cantrips known + 3 first-level spells known
         // These go into SelectedSpellIds which will be loaded as known spells
         // for spontaneous casting (not a spellbook).
 
-        // 4 Cantrips (0-level) - chosen for combat and utility
+        // 5 Cantrips (0-level) - chosen for combat and utility
         data.SelectedSpellIds.AddRange(new List<string>
         {
             SpellNames.RAY_OF_FROST,      // Ranged attack cantrip
             SpellNames.ACID_SPLASH,       // Ranged touch attack
             SpellNames.DETECT_MAGIC,  // Utility
-            SpellNames.DAZE              // Crowd control
+            SpellNames.DAZE,             // Crowd control
+            SpellNames.READ_MAGIC        // Utility (scrolls)
         });
 
-        // 2 First-level spells known
+        // 3 First-level spells known
         data.SelectedSpellIds.AddRange(new List<string>
         {
             SpellNames.MAGIC_MISSILE,     // Reliable damage, auto-hit
-            SpellNames.MAGE_ARMOR         // Defensive buff, long duration
+            SpellNames.MAGE_ARMOR,        // Defensive buff, long duration
+            SpellNames.SLEEP              // Area control
         });
 
         data.ComputeFinalStats();
@@ -123,9 +124,9 @@ public class SorcererClass : ICharacterClass
         // PreparedSpellSlotIds left empty; SpellcastingComponent will use SpontaneousCastingData.
         data.PreparedSpellSlotIds = new List<string>();
 
-        data.SkillRanks["Concentration"] = 4;
-        data.SkillRanks["Spellcraft"] = 4;
-        data.SkillRanks["Bluff"] = 4;
+        data.SkillRanks["Concentration"] = 6;
+        data.SkillRanks["Spellcraft"] = 6;
+        data.SkillRanks["Bluff"] = 6;
         return data;
     }
 }

@@ -298,18 +298,18 @@ public static class WondrousItemFactory
         return item;
     }
 
-    /// <summary>Wings of Flying (fly 60 ft average maneuverability, unlimited). DMG p.271.</summary>
+    /// <summary>Wings of Flying (fly 60 ft good maneuverability, unlimited). DMG p.268.</summary>
     public static ItemData CreateWingsOfFlying()
     {
         var item = CreateBaseWondrous(WondrousItemNames.WINGS_OF_FLYING,
             "Wings of Flying",
-            "These wings appear to be a cloak made from silk. When the command word is spoken, the cloak turns into a pair of bat wings or bird wings, granting fly 60 ft (average maneuverability). Can fly as much as desired but must rest 1 hour per 12 hours of flight.",
+            "These wings appear to be a cloak made from silk. When the command word is spoken, the cloak turns into a pair of bat wings or bird wings, granting fly 60 ft (good maneuverability).",
             EquipSlot.Back, 54000, 10, 2f, BackIcon, BackColor);
         item.WondrousItemType = "movement";
         item.WondrousGrantsMovement = true;
         item.WondrousMovementMode = "fly";
         item.WondrousMovementSpeed = 60;
-        item.WondrousFlightManeuverability = "average";
+        item.WondrousFlightManeuverability = "good";
         item.WondrousFlightDurationRounds = 0; // unlimited duration
         item.WondrousHasActivation = true;
         item.WondrousActivationType = WondrousItemActivation.COMMAND_WORD;
@@ -577,35 +577,30 @@ public static class WondrousItemFactory
         return item;
     }
 
-    /// <summary>Boots of the Winterlands (endure cold, +5 ice walking, +10 Survival cold). DMG p.250.</summary>
+    /// <summary>Boots of the Winterlands (normal speed on snow and level ice, no tracks on snow, endure elements). DMG p.250.</summary>
     public static ItemData CreateBootsOfTheWinterlands()
     {
         var item = CreateBaseWondrous(WondrousItemNames.BOOTS_OF_THE_WINTERLANDS,
             "Boots of the Winterlands",
-            "These furred boots keep the wearer warm in the coldest weather (as endure elements, cold only). The wearer can walk on ice and snow without penalty and gains a +10 competence bonus on Survival checks in cold environments.",
+            "The wearer crosses snow at normal speed without leaving tracks, crosses level ice at normal speed without slipping, and is kept warm as by endure elements.",
             EquipSlot.Feet, 2500, 5, 1f, FeetIcon, FeetColor);
         item.WondrousItemType = "movement";
         item.WondrousGrantsColdEndurance = true;
-        item.WondrousColdSurvivalBonus = 10;
-        item.WondrousSkillBonus = 10;
-        item.WondrousSkillName = "Survival (cold)";
-        item.WondrousSkillBonusType = "competence";
         item.WondrousActivationType = WondrousItemActivation.CONTINUOUS;
         return item;
     }
 
-    /// <summary>Boots of Teleportation (teleport 3/day, 300 lbs). DMG p.250.</summary>
+    /// <summary>Boots of Teleportation (teleport 3/day, with the spell's own limits at CL 9). DMG p.250.</summary>
     public static ItemData CreateBootsOfTeleportation()
     {
         var item = CreateBaseWondrous(WondrousItemNames.BOOTS_OF_TELEPORTATION,
             "Boots of Teleportation",
-            "Any character wearing these boots may teleport three times per day, exactly as if she had cast the teleport spell on herself. The boots can carry up to 300 lbs each use.",
+            "Three times per day the wearer can teleport as by the teleport spell (caster level 9): with gear up to the wearer's maximum load and up to three willing Medium or smaller creatures.",
             EquipSlot.Feet, 49000, 9, 3f, FeetIcon, FeetColor);
         item.WondrousItemType = "movement";
         item.WondrousGrantsMovement = true;
         item.WondrousMovementMode = "teleport";
         item.WondrousMovementSpeed = 0; // N/A for teleport
-        item.WondrousTeleportWeightLimit = 300;
         item.WondrousHasActivation = true;
         item.WondrousActivationType = WondrousItemActivation.COMMAND_WORD;
         item.WondrousUsesPerDay = 3;
@@ -655,38 +650,34 @@ public static class WondrousItemFactory
         return item;
     }
 
-    /// <summary>Efficient Quiver (Quiver of Ehlonna). DMG p.255.
+    /// <summary>Efficient Quiver (Quiver of Ehlonna). DMG p.265.
     /// Three extradimensional compartments: 60 arrows/bolts, 18 javelins/similar, 6 bows/staffs/similar.
-    /// Always weighs 2 lbs regardless of contents. Quick retrieval as a move action.</summary>
+    /// Always weighs 2 lbs regardless of contents. Items are drawn as from a normal quiver or scabbard.</summary>
     public static ItemData CreateEfficientQuiver()
     {
         var item = CreateBaseWondrous(WondrousItemNames.EFFICIENT_QUIVER,
             "Efficient Quiver",
-            "This quiver has three extradimensional compartments. The first holds up to 60 arrows, bolts, or similar objects. The second holds up to 18 javelins, or similar objects. The third holds up to 6 bows, staffs, or similar long objects. The quiver always weighs only 2 lbs.",
+            "This quiver has three extradimensional compartments. The first holds up to 60 arrows, bolts, or similar objects. The second holds up to 18 javelins, or similar objects. The third holds up to 6 bows, staffs, or similar long objects. The quiver always weighs only 2 lbs. Items are drawn as from a normal quiver or scabbard: ammunition as a free action, anything else like drawing a weapon.",
             EquipSlot.Slotless, 1800, 9, 2f, SlotlessIcon, SlotlessColor);
         item.WondrousItemType = "storage";
         item.WondrousWeightCapacity = 300f; // Combined effective capacity across all 3 compartments
         item.WondrousVolumeCapacity = 8f;   // Extradimensional
         item.WondrousIsExtradimensional = true;
         item.WondrousApparentWeight = 2f;
-        item.WondrousQuickRetrievalEnabled = true; // Move action to retrieve instead of standard
+        item.WondrousQuickRetrievalEnabled = false; // drawn as from a normal quiver or scabbard, ammunition free (DMG p.265, PHB p.142)
         item.WondrousActivationType = WondrousItemActivation.PASSIVE;
         return item;
     }
 
-    /// <summary>Rope of Climbing (60 ft silk rope, animate on command). DMG p.265.
-    /// +5 competence bonus to Use Rope. Can animate to tie/untie itself, climb on command.
-    /// AC 22, 12 HP, break DC 23. Weight: 3 lbs.</summary>
+    /// <summary>Rope of Climbing (60 ft, moves, fastens and knots itself on command). DMG p.266.
+    /// Holds 3,000 lbs. Weight: 3 lbs.</summary>
     public static ItemData CreateRopeOfClimbing()
     {
         var item = CreateBaseWondrous(WondrousItemNames.ROPE_OF_CLIMBING,
             "Rope of Climbing",
-            "This 60-foot-long silk rope can animate on command, fastening itself and unfastening on command. It can also snake up to 60 feet to a point designated by the user. It grants +5 to Use Rope checks. AC 22, 12 HP, break DC 23.",
+            "This thin 60-foot rope holds up to 3,000 lbs. On command it moves in any direction at 10 ft per round and fastens or unfastens itself. It can also knot itself, which shortens it to 50 ft and lowers the DC of Climb checks made with it by 10. A creature must hold one end when giving a command.",
             EquipSlot.Slotless, 3000, 3, 3f, SlotlessIcon, SlotlessColor);
         item.WondrousItemType = "utility";
-        item.WondrousSkillBonus = 5;
-        item.WondrousSkillName = "Use Rope";
-        item.WondrousSkillBonusType = "competence";
         item.WondrousHasActivation = true;
         item.WondrousActivationType = WondrousItemActivation.COMMAND_WORD;
         return item;
@@ -738,7 +729,7 @@ public static class WondrousItemFactory
 
         var item = CreateBaseWondrous(id, $"Necklace of Fireballs (Type {ToRoman(type)})",
             $"This necklace has {beads.Length} spheres that detach and hurl as Fireballs. Beads: {beadDesc} fire damage. 20 ft radius burst, Reflex DC {saveDCs[type]} for half.",
-            EquipSlot.Neck, prices[type], 10, 1f, NeckIcon, NeckColor);
+            EquipSlot.Neck, prices[type], 10, 0f, NeckIcon, NeckColor); // no weight given (DMG p.215)
         item.WondrousItemType = "combat";
         item.WondrousHasActivation = true;
         item.WondrousActivationType = WondrousItemActivation.USE_ACTIVATED;
@@ -958,8 +949,8 @@ public static class WondrousItemFactory
                 name = "Figurine of Wondrous Power (Onyx Dog)";
                 price = 15500; cl = 11;
                 creatureId = "riding_dog";
-                desc = "This onyx dog figurine transforms into a riding dog for up to 6 hours. Has exceptional tracking ability (+8 Survival). Usable once per week.";
-                summonDesc = "Riding Dog (6 hr, tracker)";
+                desc = "This onyx dog figurine transforms into a riding dog for up to 6 hours, but with Intelligence 8, the Common tongue, scent, +4 on Spot and Search checks, darkvision 60 ft and the power to see invisible things. It obeys only its owner. Usable once per week.";
+                summonDesc = "Riding Dog (6 hr; Int 8, speaks Common, darkvision 60 ft, sees invisible)";
                 durationRounds = 3600; // 6 hours
                 usesPerWeek = 1;
                 break;
@@ -1008,7 +999,7 @@ public static class WondrousItemFactory
         }
 
         var item = CreateBaseWondrous(id, name, desc,
-            EquipSlot.Slotless, price, cl, 1f, SlotlessIcon, SlotlessColor);
+            EquipSlot.Slotless, price, cl, 0f, SlotlessIcon, SlotlessColor); // no weight given (DMG p.215)
         item.WondrousItemType = "summoning";
         item.WondrousHasActivation = true;
         item.WondrousActivationType = WondrousItemActivation.COMMAND_WORD;
@@ -1360,7 +1351,7 @@ public static class WondrousItemFactory
         item.WondrousPatchesRemaining = 6;
         item.WondrousPatchesMax = 6;
         item.WondrousPatchDescription = "Fireball (5d6, DC 15) stars";
-        item.WondrousUsesPerDay = -1; // Unlimited (Plane Shift is command word)
+        item.WondrousUsesPerDay = 0; // Unlimited (Plane Shift is command word)
         // Enhanced Robe of Stars fields
         item.WondrousIsRobeOfStars = true;
         item.WondrousRobeStarsLuckSaveBonus = 1;
@@ -1487,24 +1478,25 @@ public static class WondrousItemFactory
         return item;
     }
 
-    /// <summary>Cloak of the Bat (+5 Hide, Fly or bat form 2/day). DMG p.253.</summary>
+    /// <summary>Cloak of the Bat (+5 Hide; in darkness, fly as the spell or as a bat for up to 7 minutes, then an equal rest). DMG p.252-253.</summary>
     public static ItemData CreateCloakOfTheBat()
     {
         var item = CreateBaseWondrous(WondrousItemNames.CLOAK_OF_THE_BAT,
             "Cloak of the Bat",
-            "This dark cloak grants +5 competence bonus on Hide checks. On command, the wearer can fly (60 ft, average maneuverability) or polymorph into a bat, 2 times per day total.",
+            "This dark cloak grants +5 competence bonus on Hide checks. The wearer can hang from ceilings like a bat. In darkness only, by holding the edges, the wearer can fly (60 ft, good maneuverability) or become an ordinary bat, for up to 7 minutes at a time; after a flight neither power works for as long as it lasted.",
             EquipSlot.Back, 26000, 7, 1f, BackIcon, BackColor);
         item.WondrousItemType = "movement";
         item.WondrousHasActivation = true;
-        item.WondrousActivationType = WondrousItemActivation.COMMAND_WORD;
-        item.WondrousUsesPerDay = 2;
+        item.WondrousActivationType = WondrousItemActivation.USE_ACTIVATED;
+        item.WondrousUsesPerDay = 0; // no daily limit
         item.WondrousSkillBonus = 5;
         item.WondrousSkillName = "Hide";
         item.WondrousSkillBonusType = "competence";
         item.WondrousGrantsMovement = true;
         item.WondrousMovementMode = "fly";
         item.WondrousMovementSpeed = 60;
-        item.WondrousFlightManeuverability = "average";
+        item.WondrousFlightManeuverability = "good"; // as the fly spell (PHB p.232)
+        item.WondrousFlightDurationRounds = 70; // 7 minutes
         return item;
     }
 
@@ -1537,7 +1529,6 @@ public static class WondrousItemFactory
         item.WondrousHasActivation = true;
         item.WondrousActivationType = WondrousItemActivation.COMMAND_WORD;
         item.WondrousUsesPerDay = 3;
-        item.WondrousTeleportWeightLimit = 500;
         return item;
     }
 
@@ -1547,7 +1538,7 @@ public static class WondrousItemFactory
         var item = CreateBaseWondrous(WondrousItemNames.HELM_OF_UNDERWATER_ACTION,
             "Helm of Underwater Action",
             "This helm enables the wearer to see underwater (60 ft clear vision) and grants freedom of movement in water.",
-            EquipSlot.Head, 24000, 5, 0f, HeadIcon, HeadColor);
+            EquipSlot.Head, 57000, 5, 0f, HeadIcon, HeadColor); // DMG p.259; Table 7-28 has 24,000
         item.WondrousItemType = "utility";
         item.WondrousActivationType = WondrousItemActivation.CONTINUOUS;
         item.WondrousUnderwaterVisionRange = 60;
@@ -1593,19 +1584,19 @@ public static class WondrousItemFactory
         var item = CreateBaseWondrous(WondrousItemNames.PERIAPT_OF_HEALTH,
             "Periapt of Health",
             "This gem on a gold chain grants the wearer immunity to all diseases, including supernatural and magical diseases.",
-            EquipSlot.Neck, 7400, 5, 0f, NeckIcon, NeckColor);
+            EquipSlot.Neck, 7500, 5, 0f, NeckIcon, NeckColor); // DMG p.263; Table 7-27 has 7,400
         item.WondrousItemType = "protection";
         item.WondrousActivationType = WondrousItemActivation.CONTINUOUS;
         item.WondrousGrantsDiseaseImmunity = true;
         return item;
     }
 
-    /// <summary>Scarab of Protection (absorbs death/drain effects, 12 charges). DMG p.266.</summary>
+    /// <summary>Scarab of Protection (absorbs twelve death, drain or negative energy attacks, then is destroyed). DMG p.266.</summary>
     public static ItemData CreateScarabOfProtection()
     {
         var item = CreateBaseWondrous(WondrousItemNames.SCARAB_OF_PROTECTION,
             "Scarab of Protection",
-            "This device appears as a gold medallion in the shape of a scarab beetle. It provides +3 resistance bonus to all saves and absorbs energy drain, death effects, and negative energy effects (12 charges). Becomes non-magical when all charges are consumed.",
+            "This device appears as a silver medallion in the shape of a scarab beetle. It provides +3 resistance bonus to all saves and absorbs energy-draining attacks, death effects, and negative energy effects: after the twelfth such attack it turns to powder.",
             EquipSlot.Neck, 38000, 18, 0f, NeckIcon, NeckColor);
         item.WondrousItemType = "protection";
         item.WondrousHasActivation = true;
@@ -1641,7 +1632,7 @@ public static class WondrousItemFactory
         var item = CreateBaseWondrous(id,
             $"Mantle of Spell Resistance (SR {srLevel})",
             $"This fine garment, woven of undyed wool, radiates strong abjuration magic. When worn, it grants the wearer spell resistance {srLevel}.",
-            EquipSlot.Back, price, 9, 1f, BackIcon, BackColor);
+            EquipSlot.Back, price, 9, 0f, BackIcon, BackColor); // no weight given (DMG p.215)
         item.WondrousItemType = "protection";
         item.WondrousActivationType = WondrousItemActivation.CONTINUOUS;
         item.WondrousGrantsSR = srLevel;
@@ -1658,7 +1649,7 @@ public static class WondrousItemFactory
         var item = CreateBaseWondrous(WondrousItemNames.MANTLE_OF_FAITH,
             "Mantle of Faith",
             "This shimmering mantle of golden cloth is adorned with holy symbols. It grants a +5 resistance bonus to all saving throws and allows the wearer to cast Bless, Detect Evil, Remove Fear, and Aid each once per day (CL 5).",
-            EquipSlot.Back, 76000, 5, 1f, BackIcon, BackColor);
+            EquipSlot.Back, 76000, 5, 0f, BackIcon, BackColor); // no weight given (DMG p.215)
         item.WondrousItemType = "protection";
         item.WondrousHasActivation = true;
         item.WondrousActivationType = WondrousItemActivation.USE_ACTIVATED;
@@ -1689,13 +1680,13 @@ public static class WondrousItemFactory
 
     // --- CUBE OF FORCE ---
 
-    /// <summary>Cube of Force (36 charges, 6 modes). DMG p.253.</summary>
+    /// <summary>Cube of Force (36 charges a day, five screens and an off face). DMG p.253.</summary>
     public static ItemData CreateCubeOfForce()
     {
         var item = CreateBaseWondrous(WondrousItemNames.CUBE_OF_FORCE,
             "Cube of Force",
-            "This small cube creates a 10-ft force cube around the bearer. Six buttons activate different modes: keep out gases, living matter, nonliving matter, magic missiles, all spell effects, everything. 36 charges; modes consume 1-6 charges per round.",
-            EquipSlot.Slotless, 62000, 10, 0.5f, SlotlessIcon, SlotlessColor);
+            "This small cube puts up a 10-ft cube of force that moves with the bearer. Pressing a face picks the screen, its cost in charges per minute (or part of one) and the bearer's top speed: 1 gases and wind (1 charge, 30 ft); 2 nonliving matter (2, 20 ft); 3 living matter (3, 15 ft); 4 magic (4, 10 ft); 5 all things (6, 10 ft); 6 turns it off. 36 charges, renewed each day.",
+            EquipSlot.Slotless, 62000, 10, 0f, SlotlessIcon, SlotlessColor); // no weight given (DMG p.215)
         item.WondrousItemType = "protection";
         item.WondrousHasActivation = true;
         item.WondrousActivationType = WondrousItemActivation.USE_ACTIVATED;
@@ -1718,20 +1709,20 @@ public static class WondrousItemFactory
         item.WondrousItemType = "travel";
         item.WondrousHasActivation = true;
         item.WondrousActivationType = WondrousItemActivation.USE_ACTIVATED;
-        item.WondrousUsesPerDay = -1; // Unlimited
+        item.WondrousUsesPerDay = 0; // Unlimited
         item.WondrousGrantsPlaneShift = true;
         item.WondrousPlaneShiftMaxTravelers = 8;
         item.WondrousPlaneShiftMishapPercent = 5;
         return item;
     }
 
-    /// <summary>Cubic Gate (6 sides, each to different plane, 3 uses/week each). DMG p.253.</summary>
+    /// <summary>Cubic Gate (6 sides, each to a different plane, one of them the Material Plane; no use limit). DMG p.254.</summary>
     public static ItemData CreateCubicGate()
     {
         var item = CreateBaseWondrous(WondrousItemNames.CUBIC_GATE,
             "Cubic Gate",
-            "This 3-inch cube has six sides, each attuned to a different plane. Rotate to select a side, then activate to open a 10×10 ft gate to that plane for up to 10 minutes (concentration). Each side is usable 3 times per week. Default planes: Fire, Earth, Air, Water, Astral, Nine Hells.",
-            EquipSlot.Slotless, 164000, 23, 0.5f, SlotlessIcon, SlotlessColor);
+            "Each side of this carnelian cube is keyed to a plane, one of them the Material Plane. Pressing a side opens a gate to a random point on its plane until the side is pressed again; only one gate can be open at a time, and each minute there is a 10% chance that an outsider comes through. Pressing a side twice quickly carries the user and all adjacent creatures to that plane instead (Will DC 23 negates for the others). Default planes: Material, Fire, Earth, Air, Water, Astral.",
+            EquipSlot.Slotless, 164000, 13, 0f, SlotlessIcon, SlotlessColor); // no weight given (DMG p.215)
         item.WondrousItemType = "travel";
         item.WondrousHasActivation = true;
         item.WondrousActivationType = WondrousItemActivation.USE_ACTIVATED;
@@ -1740,24 +1731,21 @@ public static class WondrousItemFactory
         item.WondrousCubicGateSides = new int[6];
         for (int i = 0; i < 6; i++)
             item.WondrousCubicGateSides[i] = (int)defaults[i];
-        item.WondrousCubicGateUsesThisWeek = new int[6]; // All zeros
-        item.WondrousCubicGateMaxUsesPerSide = 3;
         return item;
     }
 
-    /// <summary>Well of Many Worlds (random plane portal, extradimensional interaction). DMG p.270.</summary>
+    /// <summary>Well of Many Worlds (lasting two-way portal to a random world). DMG p.268.</summary>
     public static ItemData CreateWellOfManyWorlds()
     {
         var item = CreateBaseWondrous(WondrousItemNames.WELL_OF_MANY_WORLDS,
             "Well of Many Worlds",
-            "This strange, shimmering 6-foot-diameter piece of cloth is a portal to another plane. When unfolded and placed on the ground, it opens a two-way gate to a RANDOM plane of existence. The portal remains open as long as the Well is held open. Closing it ends the portal. WARNING: Contact with a Portable Hole or Bag of Holding destroys both items and creates a 10×10 ft rift to the Astral Plane for 1 round.",
-            EquipSlot.Slotless, 82000, 12, 5f, SlotlessIcon, SlotlessColor);
+            "This cloth looks just like a portable hole. While it lies unfolded it is a two-way portal to a random other world or plane: whatever is put in goes there, and things from there can come through. Each time the well is moved, the destination is random again. It can be picked up and folded like a portable hole.",
+            EquipSlot.Slotless, 82000, 12, 0f, SlotlessIcon, SlotlessColor); // no weight given (DMG p.215)
         item.WondrousItemType = "travel";
         item.WondrousHasActivation = true;
         item.WondrousActivationType = WondrousItemActivation.USE_ACTIVATED;
-        item.WondrousUsesPerDay = -1; // Unlimited
+        item.WondrousUsesPerDay = 0; // no use limit
         item.WondrousIsWellOfManyWorlds = true;
-        item.WondrousIsExtradimensional = true; // Critical for Portable Hole interaction
         item.WondrousWellIsOpen = false;
         item.WondrousWellCurrentDestination = -1;
         return item;
@@ -1769,11 +1757,11 @@ public static class WondrousItemFactory
         var item = CreateBaseWondrous(WondrousItemNames.CARPET_OF_FLYING_10X10,
             "Carpet of Flying (10×10 ft)",
             "This large carpet, 10 feet by 10 feet, can fly through the air carrying up to 800 lbs. Fly speed 40 ft with average maneuverability. Activated by command word; can hover. Grants flight to all passengers standing on it.",
-            EquipSlot.Slotless, 60000, 10, 25f, SlotlessIcon, SlotlessColor);
+            EquipSlot.Slotless, 60000, 10, 10f, SlotlessIcon, SlotlessColor);
         item.WondrousItemType = "travel";
         item.WondrousHasActivation = true;
         item.WondrousActivationType = WondrousItemActivation.COMMAND_WORD;
-        item.WondrousUsesPerDay = -1; // Unlimited
+        item.WondrousUsesPerDay = 0; // Unlimited
         item.WondrousIsCarpetOfFlying = true;
         item.WondrousCarpetSizeFeet = 10;
         item.WondrousCarpetCapacityLbs = 800;
@@ -1821,18 +1809,18 @@ public static class WondrousItemFactory
     }
 
     /// <summary>
-    /// Efreeti Bottle — contains an efreeti that grants wishes or serves.
-    /// DMG p.254. 145,000 gp, CL 14, Weight 1 lb.
+    /// Efreeti Bottle — holds an efreeti that serves, attacks or grants wishes (d% each opening).
+    /// DMG p.255. 145,000 gp, CL 14, Weight 1 lb.
     /// Comes pre-loaded with an efreeti. 1/day activation.
     /// </summary>
     public static ItemData CreateEfreetiBottle()
     {
         var item = CreateBaseWondrous(WondrousItemNames.EFREETI_BOTTLE,
             "Efreeti Bottle",
-            "This heavy brass bottle contains a bound efreeti. Opening it (1/day) releases the efreeti, "
-            + "which serves the opener for up to 10 minutes per day. The efreeti can grant up to 3 wishes "
-            + "total (each counts as a day's service). There is a 10% chance the efreeti is hostile on release. "
-            + "If slain, the efreeti reforms in the bottle in 24 hours.",
+            "This brass or bronze bottle holds an efreeti and can be opened once per day; roll d% each time. "
+            + "01-10: the efreeti is insane and attacks at once. 11-90: it serves the opener loyally for up to "
+            + "10 minutes that day. 91-100: it grants three wishes. After an attack or the wishes the efreeti is "
+            + "gone forever, and its death also ends the service for good.",
             EquipSlot.Slotless, 145000, 14, 1f, SlotlessIcon, SlotlessColor);
         item.WondrousItemType = "trapping";
         item.WondrousHasActivation = true;
@@ -1840,11 +1828,7 @@ public static class WondrousItemFactory
         item.WondrousUsesPerDay = 1;
         // Trapping fields
         item.WondrousMaxTrappedCreatures = 1;
-        item.WondrousTrapSaveDC = 19;
-        item.WondrousTrapSaveType = "Will";
-        item.WondrousTrapRangeFeet = 0; // Not used for capture
-        item.WondrousTrapAllowedTypes = "Outsider";
-        item.WondrousTrapServiceMinutes = 10f; // 10 minutes per day
+        item.WondrousTrapServiceMinutes = 10f; // up to 10 minutes per day; the bottle captures nothing
         item.WondrousTrapHasDefaultCreature = true;
         item.WondrousTrapDefaultCreatureType = "Efreeti";
         // Pre-load with efreeti
@@ -1886,105 +1870,88 @@ public static class WondrousItemFactory
     /// <summary>
     /// Mirror of Life Trapping — captures up to 15 creatures (Will DC 23).
     /// DMG p.263. 200,000 gp, CL 17, Weight 50 lbs.
-    /// Creatures are trapped when they gaze into the mirror within 30 ft.
-    /// Owner can release one or all at a time.
+    /// Traps a creature within 30 ft that sees its reflection; constructs, undead and objects are not trapped.
+    /// A command word frees a prisoner, who owes no service.
     /// </summary>
     public static ItemData CreateMirrorOfLifeTrapping()
     {
         var item = CreateBaseWondrous(WondrousItemNames.MIRROR_OF_LIFE_TRAPPING,
             "Mirror of Life Trapping",
-            "This 4-foot-by-6-foot crystal mirror traps creatures that gaze into it (Will DC 23 negates). "
-            + "It can hold up to 15 creatures. The mirror's owner can speak a command word to call forth any "
-            + "trapped creature, which appears before the mirror and must serve the owner for 1 hour before "
-            + "becoming free. Breaking the mirror frees all trapped creatures at once. "
-            + "Range 30 ft for trapping effect. Can trap ANY creature type.",
+            "This crystal mirror, 4 feet square, is turned on and off by the same command word. A creature within "
+            + "30 ft that sees its reflection is trapped inside, whatever its size (Will DC 23 negates); one that "
+            + "knows the danger and avoids looking has a 50% chance to see it. Constructs, undead and objects are "
+            + "not trapped, and a victim's gear stays behind. The mirror holds 15 creatures; one more frees a "
+            + "random prisoner. Command words let the owner talk with a prisoner or free it. Breaking the mirror "
+            + "frees them all.",
             EquipSlot.Slotless, 200000, 17, 50f, SlotlessIcon, SlotlessColor);
         item.WondrousItemType = "trapping";
         item.WondrousHasActivation = true;
         item.WondrousActivationType = WondrousItemActivation.COMMAND_WORD;
-        item.WondrousUsesPerDay = -1; // Unlimited trapping
+        item.WondrousUsesPerDay = 0; // no use limit
         // Trapping fields
         item.WondrousMaxTrappedCreatures = 15;
         item.WondrousTrapSaveDC = 23;
         item.WondrousTrapSaveType = "Will";
         item.WondrousTrapRangeFeet = 30;
-        item.WondrousTrapAnyType = true; // Can trap any creature type
-        item.WondrousTrapServiceMinutes = 60f; // 1 hour service
+        item.WondrousTrapAnyType = false; // not constructs or undead (DMG p.262)
+        item.WondrousTrapServiceMinutes = 0f; // a freed creature owes no service
         item.WondrousTrappedCreatures = new System.Collections.Generic.List<TrappedCreature>();
         return item;
     }
 
     // ══════════════════════════════════════════════════════════════
-    //  PHASE 9: MIRROR OF OPPOSITION (DMG p.263)
+    //  PHASE 9: MIRROR OF OPPOSITION (DMG p.262)
     // ══════════════════════════════════════════════════════════════
 
     /// <summary>
-    /// Mirror of Opposition — creates evil duplicate of viewer.
-    /// DMG p.263. 92,000 gp, CL 15, Weight 45 lbs.
-    /// Large mirror (4×8 ft). Duplicate appears 1d4 rounds after viewing,
-    /// has opposite alignment, full HP, exact stats/equipment/spells/feats.
-    /// Duplicate attacks original until one is destroyed. Cannot reuse until duplicate defeated.
+    /// Mirror of Opposition — creates an exact duplicate of a creature that sees its reflection.
+    /// DMG p.262. 92,000 gp, CL 15, Weight 45 lbs.
+    /// Mirror about 4×3 ft, command word on and off, up to four times per day.
+    /// The duplicate attacks the original at once and vanishes with its items when either is defeated.
     /// </summary>
     public static ItemData CreateMirrorOfOpposition()
     {
         var item = CreateBaseWondrous(WondrousItemNames.MIRROR_OF_OPPOSITION,
             "Mirror of Opposition",
-            "This large mirror (4×8 ft) creates an evil duplicate of anyone who gazes into it. "
-            + "The duplicate appears 1d4 rounds later with opposite alignment, full hit points, "
-            + "and exact copies of all stats, equipment, spells, and feats. Its sole goal is to "
-            + "kill the original and take their place. The duplicate disappears when defeated. "
-            + "The mirror cannot be used again until the current duplicate is destroyed.",
+            "This mirror (about 4×3 ft) is turned on and off by the same command word. A creature that sees its "
+            + "reflection faces an exact duplicate of itself, with all its possessions and powers, which attacks "
+            + "it at once. When either of the two is defeated, the duplicate and its items vanish. "
+            + "Works up to four times per day.",
             EquipSlot.Slotless, 92000, 15, 45f, SlotlessIcon, SlotlessColor);
         item.WondrousItemType = "mirror";
         item.WondrousHasActivation = true;
-        item.WondrousActivationType = WondrousItemActivation.USE_ACTIVATED;
+        item.WondrousActivationType = WondrousItemActivation.COMMAND_WORD;
+        item.WondrousUsesPerDay = 4;
         // Mirror of Opposition fields
         item.WondrousIsMirrorOfOpposition = true;
         item.WondrousMirrorDuplicateActive = false;
         item.WondrousMirrorDuplicateID = null;
-        item.WondrousMirrorDelayRounds = 0;
         return item;
     }
 
     // ══════════════════════════════════════════════════════════════
-    //  PHASE 10: MIRROR OF MENTAL PROWESS (DMG p.263)
+    //  PHASE 10: MIRROR OF MENTAL PROWESS (DMG p.262)
     // ══════════════════════════════════════════════════════════════
 
     /// <summary>
-    /// Mirror of Mental Prowess — +2 Int/Wis/Cha aura + 4 daily mental abilities.
-    /// DMG p.263. 175,000 gp, CL 17, Weight 40 lbs.
-    /// Constant +2 enhancement bonus to Int, Wis, Cha for anyone within 30 ft.
-    /// 4 command-word abilities (1/day each): Scrying (Will DC 19), Detect Thoughts
-    /// (Will DC 15, 60 ft), Suggestion (Will DC 17), Telepathy (60 ft).
+    /// Mirror of Mental Prowess — thought reading, clairvoyance, a portal and a weekly question.
+    /// DMG p.262. 175,000 gp, CL 17, Weight 40 lbs.
     /// </summary>
     public static ItemData CreateMirrorOfMentalProwess()
     {
         var item = CreateBaseWondrous(WondrousItemNames.MIRROR_OF_MENTAL_PROWESS,
             "Mirror of Mental Prowess",
-            "This ornate mirror (5×10 ft) grants a +2 enhancement bonus to Intelligence, Wisdom, "
-            + "and Charisma to anyone within 30 ft (bonus lost when leaving range). Four command-word "
-            + "abilities (1/day each): Scrying (Will DC 19) to see remote locations, Detect Thoughts "
-            + "(Will DC 15, 60 ft) to read minds, Suggestion (Will DC 17) to plant commands, and "
-            + "Telepathy (60 ft) for mental communication.",
+            "This looking glass (5×2 ft) has four powers for an owner who knows the commands: read the thoughts "
+            + "of a creature reflected in it, whatever their language, while the owner is within 25 ft; view other "
+            + "places as with clairvoyance, even on other planes the viewer knows well; step through to the place "
+            + "viewed by a two-way portal, which closes on return, on command or after 24 hours; and once per week "
+            + "get a true answer to one short question about a creature shown.",
             EquipSlot.Slotless, 175000, 17, 40f, SlotlessIcon, SlotlessColor);
         item.WondrousItemType = "mirror";
         item.WondrousHasActivation = true;
         item.WondrousActivationType = WondrousItemActivation.COMMAND_WORD;
-        item.WondrousUsesPerDay = -1; // Multiple abilities tracked individually
-        // Mental prowess aura
+        item.WondrousUsesPerDay = 0; // no daily limit; only the question is limited (once per week)
         item.WondrousIsMirrorOfMentalProwess = true;
-        item.WondrousMirrorMentalBonus = 2;
-        item.WondrousMirrorMentalBonusRange = 30;
-        // Daily ability DCs and tracking
-        item.WondrousMirrorScryingDC = 19;
-        item.WondrousMirrorDetectThoughtsDC = 15;
-        item.WondrousMirrorSuggestionDC = 17;
-        item.WondrousMirrorTelepathyRange = 60;
-        // Daily uses (0 = available, incremented when used)
-        item.WondrousMirrorScryingUsesToday = 0;
-        item.WondrousMirrorDetectThoughtsUsesToday = 0;
-        item.WondrousMirrorSuggestionUsesToday = 0;
-        item.WondrousMirrorTelepathyUsesToday = 0;
         return item;
     }
 
@@ -2141,20 +2108,21 @@ public static class WondrousItemFactory
     /// <summary>
     /// Apparatus of Kwalish — Large iron lobster vehicle.
     /// DMG p.247. 90,000 gp, CL 19, Weight 500 lbs.
-    /// Holds 2 Medium creatures. AC 20, HP 200, Hardness 10.
-    /// 10 levers control movement, hatches, pincers, etc. Air supply 10 hours sealed.
-    /// Can walk (10 ft/round) or swim (30-200 ft/round). Pincer attack +10, 2d6.
+    /// Holds 2 Medium creatures. AC 20, HP 200, Hardness 15. Speed 20 ft, swim 20 ft.
+    /// Ten levers, a full-round action each and once per round each. Air for two for 1d4+1 hours.
+    /// 2 pincers +12 melee, 2d8 (DMG p.248).
     /// </summary>
     public static ItemData CreateApparatusOfKwalish()
     {
         var item = CreateBaseWondrous(WondrousItemNames.APPARATUS_OF_KWALISH,
             "Apparatus of Kwalish",
-            "This iron barrel resembles a large lobster when its 10 levers are operated. It holds 2 Medium "
-            + "creatures. AC 20, HP 200, Hardness 10. 10 levers control: (1) fast swim 200 ft/rnd, "
-            + "(2) slow swim 30 ft/rnd, (3-4) turn left/right 90°, (5) hatch, (6) forward window, "
-            + "(7) side windows, (8) extend legs (walk 10 ft/rnd), (9) pincers (+10, 2d6), "
-            + "(10) antenna (30 ft light). Air supply: 10 hours when sealed. Can walk or swim. "
-            + "Immune to most spells while sealed.",
+            "This sealed iron barrel (hidden hatch catch, Search DC 20) takes a lobster's shape when its 10 "
+            + "unlabeled levers are worked. It holds 2 Medium creatures. AC 20, HP 200, Hardness 15, speed 20 ft, "
+            + "swim 20 ft, 2 pincers (+12 melee, 2d8). Levers: (1) legs and tail, (2) forward porthole, "
+            + "(3) side portholes, (4) pincers and feelers out or in, (5) snap pincers, (6) move forward or back, "
+            + "(7) turn left or right, (8) eyes with continual flame, (9) rise or sink in water, (10) hatch. "
+            + "Each lever is a full-round action and works once per round at most. Usable in water up to 900 ft "
+            + "deep. Air for two lasts 1d4+1 hours, twice that for one.",
             EquipSlot.Slotless, 90000, 19, 500f, SlotlessIcon, SlotlessColor);
         item.WondrousItemType = "vehicle";
         item.WondrousHasActivation = true;
@@ -2164,14 +2132,14 @@ public static class WondrousItemFactory
         item.WondrousApparatusAC = 20;
         item.WondrousApparatusMaxHP = 200;
         item.WondrousApparatusCurrentHP = 200;
-        item.WondrousApparatusHardness = 10;
+        item.WondrousApparatusHardness = 15;
         item.WondrousApparatusMaxOccupants = 2;
         item.WondrousApparatusAirHours = 10f;
         item.WondrousApparatusCurrentSpeed = 0;
         item.WondrousApparatusFacing = 0;
         item.WondrousApparatusLevers = new bool[10]; // All off initially
-        item.WondrousApparatusPincerAttack = 10;
-        item.WondrousApparatusPincerDamage = "2d6";
+        item.WondrousApparatusPincerAttack = 12;
+        item.WondrousApparatusPincerDamage = "2d8";
         return item;
     }
 

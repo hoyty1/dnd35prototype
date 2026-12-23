@@ -608,6 +608,7 @@ public class CharacterEquipment : MonoBehaviour
 
         string id = (item.Id ?? string.Empty).ToLowerInvariant();
         string name = (item.Name ?? string.Empty).ToLowerInvariant();
-        return id == ItemIDs.GAUNTLET || name == ItemIDs.GAUNTLET;
+        return id == ItemIDs.GAUNTLET || name == ItemIDs.GAUNTLET
+            || id.StartsWith(ItemIDs.GAUNTLET + "_plus", System.StringComparison.Ordinal); // an enhanced copy (ItemDatabase.RegisterEnhancedVariant)
     }
 }

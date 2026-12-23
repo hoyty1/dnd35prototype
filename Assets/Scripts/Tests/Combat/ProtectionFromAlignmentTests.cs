@@ -32,6 +32,7 @@ public static class ProtectionFromAlignmentTests
         TestProtectionSuppressesControlFromAnySource();
         TestProtectionAddsPlusTwoDeflectionAcVsMatchingAlignedAttackers();
         TestProtectionBlocksSummonedMeleeBodilyContact();
+        TestDetectedAuraStrength();
 
         Debug.Log($"====== Protection From Alignment Results: {_passed} passed, {_failed} failed ======");
     }
@@ -48,6 +49,43 @@ public static class ProtectionFromAlignmentTests
             _failed++;
             Debug.LogError($"  FAIL: {testName} {detail}");
         }
+    }
+
+    /// <summary>The aura power table of the alignment detection spells (PHB p.218-219) and Detect Undead's (PHB p.220).</summary>
+    private static void TestDetectedAuraStrength()
+    {
+        string[] names = { "Faint", "Moderate", "Strong", "Overwhelming" };
+        // The Hit Dice (or cleric level) at each end of a row's steps, with the step it falls in.
+        var rows = new (string what, string type, string cls, DetectionType spell, (int hd, int step)[] steps)[]
+        {
+            ("a living creature", "Humanoid", "Fighter", DetectionType.Evil, new[] { (1, 0), (10, 0), (11, 1), (25, 1), (26, 2), (50, 2), (51, 3) }),
+            ("an undead", "Undead", "Fighter", DetectionType.Evil, new[] { (2, 0), (3, 1), (8, 1), (9, 2), (20, 2), (21, 3) }),
+            ("an outsider", "Outsider", "Fighter", DetectionType.Evil, new[] { (1, 0), (2, 1), (4, 1), (5, 2), (10, 2), (11, 3) }),
+            ("an undead under Detect Undead", "Undead", "Fighter", DetectionType.Undead, new[] { (1, 0), (2, 1), (4, 1), (5, 2), (10, 2), (11, 3) }),
+        };
+        foreach (var r in rows)
+        {
+            foreach (var step in r.steps)
+            {
+                CharacterStats s = BuildStats("AuraProbe", r.cls, 1, Alignment.NeutralEvil, 10, 10, 10, 10, 10, 10, 0);
+                s.CreatureType = r.type;
+                s.HitDice = step.hd;
+                string got = DetectedCreatureInfo.CalculateAuraStrength(s, r.spell);
+                Assert(got == names[step.step], $"{r.what}, {step.hd} HD: {names[step.step]} aura (PHB p.218-220)", $"got {got}");
+            }
+        }
+
+        // A cleric of an evil deity or domain has the cleric row; a cleric without either does not.
+        foreach (var step in new[] { (level: 1, step: 0), (level: 2, step: 1), (level: 5, step: 2), (level: 11, step: 3) })
+        {
+            CharacterStats cleric = BuildStats("AuraCleric", "Cleric", step.level, Alignment.NeutralEvil, 10, 10, 10, 10, 10, 10, 0);
+            cleric.ChosenDomains.Add("Evil");
+            string got = DetectedCreatureInfo.CalculateAuraStrength(cleric, DetectionType.Evil);
+            Assert(got == names[step.step], $"Cleric {step.level} with the Evil domain: {names[step.step]} evil aura (PHB p.32, p.218-219)", $"got {got}");
+        }
+        CharacterStats plain = BuildStats("AuraPlainCleric", "Cleric", 5, Alignment.NeutralEvil, 10, 10, 10, 10, 10, 10, 0);
+        Assert(DetectedCreatureInfo.CalculateAuraStrength(plain, DetectionType.Evil) == "Faint",
+            "A cleric 5 with no evil deity or domain has only its Hit Dice's aura (PHB p.32)");
     }
 
     private static CharacterStats BuildStats(

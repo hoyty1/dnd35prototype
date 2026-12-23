@@ -149,7 +149,7 @@ public static class FeatManager
     // name one weapon each time they are taken, a natural weapon included (PHB p.94-95, p.102; MM p.304: "bite" or "claw").
     // The weapon is the feat instance's parameter (CharacterStats.AddFeat, "Weapon Focus (bite)"); Weapon Focus also keeps
     // its list in CharacterStats.WeaponFocusWeapons. A creature wields the weapon by name: the item's name or id, a natural
-    // attack's name ("Bite", the gnoll's "Battleaxe" stand-in), or "Unarmed Strike".
+    // attack's name ("Bite"), or "Unarmed Strike".
 
     /// <summary>The five feats that name one weapon per taking (PHB p.94-95, p.102).</summary>
     public static readonly string[] WeaponChoiceFeats =
@@ -1489,7 +1489,7 @@ public static class FeatManager
         if (stats.HasFeat("Quick Draw")) lines.Add("Quick Draw: Draw weapon as free action");
         if (stats.HasFeat("Spring Attack")) lines.Add("Spring Attack: Move before/after melee, no AoO from target");
         if (stats.HasFeat("Shot on the Run")) lines.Add("Shot on the Run: Move before/after ranged attack");
-        if (stats.HasFeat("Whirlwind Attack")) lines.Add("Whirlwind Attack: Attack all adjacent enemies (full-round)");
+        if (stats.HasFeat("Whirlwind Attack")) lines.Add("Whirlwind Attack: One melee attack against each opponent within reach (full attack)");
         if (HasStunningFist(stats)) lines.Add($"Stunning Fist: DC {GetStunningFistDC(stats)}, {stats.StunningFistUsesPerDay}/day");
         if (stats.HasFeat("Deflect Arrows")) lines.Add("Deflect Arrows: Deflect 1 ranged/round (free hand required)");
         if (stats.HasFeat("Snatch Arrows")) lines.Add("Snatch Arrows: Catch deflected arrows");

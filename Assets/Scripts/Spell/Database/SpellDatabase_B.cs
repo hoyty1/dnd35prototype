@@ -73,7 +73,7 @@ public static partial class SpellDatabase
                     DurationValue = 10,
                     DurationScalesWithLevel = true,
                     AllowsSavingThrow = false,
-                    SpellResistanceApplies = false,
+                    SpellResistanceApplies = true, // PHB p.203: Yes (harmless)
                     ActionType = SpellActionType.Standard,
                     ProvokesAoO = true,
                     HasVerbalComponent = true,

@@ -460,15 +460,15 @@ public static class LycanthropeTemplate
             case SizeCategory.Small:    return 3;  // 1d3
             case SizeCategory.Medium:   return 4;  // 1d4
             case SizeCategory.Large:    return 6;  // 1d6
-            case SizeCategory.Huge:     return 8;  // 1d8
+            case SizeCategory.Huge:     return 4;  // 2d4 (MM p.176)
             default:                    return 4;
         }
     }
 
     public static int GetHybridClawDamageCount(SizeCategory size)
     {
-        // Standard: 1 die for all common sizes
-        return 1;
+        // One die up to Large, two for Huge (2d4, MM p.176)
+        return size == SizeCategory.Huge ? 2 : 1;
     }
 
     /// <summary>

@@ -27,6 +27,9 @@ public static partial class SpellDatabase
                     DurationValue = 1,
                     DurationScalesWithLevel = true,
                     IsDismissible = true,
+                    AllowsSavingThrow = true,
+                    SavingThrowType = "Will", // negates (harmless), PHB p.246
+                    SpellResistanceApplies = true, // PHB p.246
                     ActionType = SpellActionType.Standard,
                     ProvokesAoO = true
                 });

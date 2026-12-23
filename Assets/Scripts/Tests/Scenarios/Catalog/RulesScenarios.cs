@@ -12,7 +12,8 @@ namespace Tests.Scenarios
     /// and the NPC maneuver that replaces an iterative attack (CMB-102).
     ///
     /// NPC data checked through NPCDatabase.Get on 2026-10-07 (edit mode):
-    /// - orc_berserker: Barbarian 3, Medium, STR 19, DEX 14, BAB 3 (elite array, 2026-12-23), feats Power Attack and Cleave, greataxe.
+    /// - orc_berserker: Barbarian 3, Medium, STR 19, DEX 14, BAB 3 (elite array, 2026-12-23), feats Power Attack and Cleave,
+    ///   masterwork greataxe (+1 on attack rolls) and masterwork breastplate, AC 17 (DMG p.113 gear, 2026-12-23).
     /// - orc_grapple_drill: Warrior 3, Medium, STR 16, BAB 2, no feats, dagger.
     /// - arcane_missile_adept: Wizard 5, Medium, prepared Magic Missile x7, AI tag MagicMissileOnly, RangedKiter.
     /// - target_dummy: Commoner 1, Medium, base hit-die HP 50, natural armor -4, no feats, no weapon.
@@ -346,6 +347,24 @@ namespace Tests.Scenarios
             inv.CharacterInventory.RecalculateStats();
         }
 
+        /// <summary>
+        /// Takes the scrolls out of the pack (human_cleric carries two of Cure Light Wounds, DMG p.115), so an AI caster whose
+        /// scenario leaves it one spell or none has no other to cast. The component kit and the holy symbol stay.
+        /// </summary>
+        internal static void StripScrolls(CharacterController c)
+        {
+            InventoryComponent inv = c.GetComponent<InventoryComponent>();
+            if (inv == null || inv.CharacterInventory == null || inv.CharacterInventory.GeneralSlots == null)
+                return;
+            for (int i = 0; i < inv.CharacterInventory.GeneralSlots.Length; i++)
+            {
+                ItemData item = inv.CharacterInventory.GeneralSlots[i];
+                if (item != null && item.IsScroll)
+                    inv.CharacterInventory.GeneralSlots[i] = null;
+            }
+            inv.CharacterInventory.RecalculateStats();
+        }
+
         /// <summary>Removes the shield and spiked gauntlet of the Fighter kit, so the PC menu shows no dual-wield prompt.</summary>
         internal static void StripOffHand(CharacterController c)
         {
@@ -427,7 +446,7 @@ namespace Tests.Scenarios
         /// <summary>
         /// GRID-001 (PHB p.143): a withdraw moves up to double speed, and leaving the start square provokes no AoO from
         /// a visible enemy. The mover at (10,10) withdraws 9 squares east, to (19,10), from the enemy at (9,10): beyond
-        /// one move (30 ft for the hero, its kit's scale mail taken off; 30 ft for the barbarian orc, whose hide armor slows its 40 ft, PHB p.123, ITM-010; a fixture step checks the budget) and within the withdraw's double move, and only the start square
+        /// one move (30 ft for the hero, its kit's scale mail taken off; 30 ft for the barbarian orc, whose breastplate slows its 40 ft, PHB p.123, ITM-010; a fixture step checks the budget) and within the withdraw's double move, and only the start square
         /// is threatened. Scripted: an NPC orc through the NPC withdraw executor; Ui: a PC hero through the PC Withdraw
         /// button and click, which before the fix was cut to a single move and provoked on leaving the start square.
         /// </summary>
@@ -1047,8 +1066,8 @@ namespace Tests.Scenarios
         /// provokes nothing without Improved Trip. The trip loses the opposed check, the NPC attack loop suspends while the
         /// hero's prompt is open, and the runner answers it (Trip Back, or Decline with <paramref name="tripBack"/> false).
         /// The loop then resumes: the orc makes its remaining +1 iterative and its turn ends. Since batch 14 step 9 the
-        /// maneuver scorer (AI-035) decides each step, so the hero is built for one trip and then a swing: natural armor +18
-        /// (AC 32, touch AC 11) leaves the orc's first swing (+12 in all) a natural 20 while a prone hero would be hit on a 16, so the first
+        /// maneuver scorer (AI-035) decides each step, so the hero is built for one trip and then a swing: natural armor +19
+        /// (AC 33, touch AC 11) leaves the orc's first swing (+13 in all, its masterwork greataxe included) a natural 20 while a prone hero would be hit on a 16, so the first
         /// step's trip is worth more than its swing; Str 3 makes the hero's own threat small, so at the last step, where only
         /// that threat is left to gain, the swing wins (no turn memory decides it, AI-060).
         /// </summary>
@@ -1063,7 +1082,7 @@ namespace Tests.Scenarios
                 .Pc("hero", ActorSource.Stats(() => Fighter("Hero", 6)), 10, 10, Control.Ui)
                 .Npc("orc", "orc_berserker", 11, 10, Control.Ai)
                 .Profile("orc", () => DND35.AI.AIProfile.CreateRuntime<DND35.AI.Profiles.HumanoidAIProfile>())
-                .Tweak("hero", c => { StripOffHand(c); SturdyDummyWithoutAoO(c); c.Stats.STR = 3; c.Stats.NaturalArmorBonus += 18; })
+                .Tweak("hero", c => { StripOffHand(c); SturdyDummyWithoutAoO(c); c.Stats.STR = 3; c.Stats.NaturalArmorBonus += 19; })
                 .Tweak("orc", c => { SturdyDummy(c); c.Stats.BaseAttackBonusOverride = 6; })
                 .Initiative("orc", "hero")
                 .CounterTripAnswer("hero", tripBack)

@@ -673,7 +673,8 @@ public static class SpellBuffDispatchTests
         foreach (string id in new[] { SpellNames.DISPEL_MAGIC, SpellNames.BREAK_ENCHANTMENT, SpellNames.REMOVE_FEAR, SpellNames.SEE_INVISIBLE,
                      SpellNames.DETECT_EVIL, SpellNames.DETECT_UNDEAD, SpellNames.RESTORATION, SpellNames.GREATER_RESTORATION, SpellNames.STONE_TO_FLESH })
             Assert(SpellEffectRouting.ReachesApplySpellBuff(SpellDatabase.GetSpell(id)), $"Routing: {id} reaches its ApplySpellBuff branch");
-        foreach (string id in new[] { SpellNames.RESTORATION, SpellNames.GREATER_RESTORATION, SpellNames.STONE_TO_FLESH })
+        foreach (string id in new[] { SpellNames.RESTORATION, SpellNames.GREATER_RESTORATION, SpellNames.STONE_TO_FLESH,
+                     SpellNames.REMOVE_DISEASE, SpellNames.REMOVE_PARALYSIS, SpellNames.MAKE_WHOLE })
             Assert(SpellDatabase.GetSpell(id).HealingResolvedByHandler, $"{id}: SpellCaster.Cast heals no hit points");
 
         CharacterController cleric = Actor("Cleric", "Cleric", 9, 1, wis: 18);

@@ -328,10 +328,19 @@ public static class NpcSpellLoadouts
     /// alignment domain only for a cleric of that alignment, which MM p.247 keeps without a deity), so a chaotic evil one
     /// takes Evil and Destruction (DC6: Chaos + Evil and Chaos + Destruction are also complete in DomainDatabase, Death is
     /// not; batch 14's Destruction smite gives the most combat value at 5th level).
+    /// The other races' options (MM p.29, 130, 134, 154, 169, 253, 260; the pick is left open there too) stand in the same
+    /// kind of order: the usual alignment's domain first, then combat value.
     /// </summary>
     private static readonly Dictionary<string, string[]> RaceDomainOptions = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase)
     {
         { "troglodyte", new[] { "Evil", "Destruction", "Chaos", "Death" } },
+        { "bugbear", new[] { "Evil", "Chaos", "War", "Trickery" } },           // MM p.29
+        { "gnoll", new[] { "Evil", "Chaos", "War", "Trickery" } },             // MM p.130
+        { "goblin", new[] { "Evil", "Trickery", "Chaos" } },                   // MM p.134
+        { "hobgoblin", new[] { "Evil", "Destruction", "Trickery" } },          // MM p.154
+        { "lizardfolk", new[] { "Animal", "Water", "Plant" } },                // MM p.169
+        { "vampire", new[] { "Evil", "Destruction", "Chaos", "Trickery" } },   // MM p.253
+        { "xill", new[] { "Evil", "Strength", "Law", "Travel" } },             // MM p.260
     };
 
     /// <summary>The race's domain options in DC6's order (DR2), or null when the sample's domains stand.</summary>

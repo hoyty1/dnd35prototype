@@ -40,20 +40,23 @@ public class ClericClass : ICharacterClass
     public int DefaultShieldBonus => 2;
     public int DefaultDamageDice => 8;
 
+    // The human cleric package's armor, weapons, bolts and torches (PHB p.33); SpellComponentKit adds the holy symbol.
     public void SetupStartingEquipment(InventoryComponent inv)
     {
         ItemDatabase.Init();
-        inv.CharacterInventory.DirectEquip(ItemDatabase.CloneItem(ItemIDs.CHAIN_SHIRT), EquipSlot.Armor);
+        inv.CharacterInventory.DirectEquip(ItemDatabase.CloneItem(ItemIDs.SCALE_MAIL), EquipSlot.Armor);
         inv.CharacterInventory.DirectEquip(ItemDatabase.CloneItem(ItemIDs.MACE_HEAVY), EquipSlot.RightHand);
         inv.CharacterInventory.DirectEquip(ItemDatabase.CloneItem(ItemIDs.SHIELD_HEAVY_WOODEN), EquipSlot.LeftHand);
 
         inv.CharacterInventory.AddItem(ItemDatabase.CloneItem(ItemIDs.CROSSBOW_LIGHT));
-        inv.CharacterInventory.AddItem(ItemDatabase.CloneItem(ItemIDs.AMMO_BOLT));
-        inv.CharacterInventory.AddItem(ItemDatabase.CloneItem(ItemIDs.POTION_HEALING));
-        inv.CharacterInventory.AddItem(ItemDatabase.CloneItem(ItemIDs.POTION_HEALING));
-        inv.CharacterInventory.AddItem(ItemDatabase.CloneItem(ItemIDs.POTION_SHIELD_OF_FAITH));
+        ItemData bolts = ItemDatabase.CloneItem(ItemIDs.AMMO_BOLT);
+        bolts.Quantity = 10; // the package's case holds 10 (PHB p.33)
+        inv.CharacterInventory.AddItem(bolts);
+        inv.CharacterInventory.AddItem(ItemDatabase.CloneItem(ItemIDs.TORCH));
+        inv.CharacterInventory.AddItem(ItemDatabase.CloneItem(ItemIDs.TORCH));
+        inv.CharacterInventory.AddItem(ItemDatabase.CloneItem(ItemIDs.TORCH));
         inv.CharacterInventory.AddItem(ItemDatabase.CloneItem(ItemIDs.COMPONENT_SPELL_POUCH));
-        Debug.Log("[Cleric] Equipment: Chain Shirt, Heavy Shield, Heavy Mace, Light Crossbow, Spell Component Pouch");
+        Debug.Log("[Cleric] Equipment: Scale Mail, Heavy Shield, Heavy Mace, Light Crossbow, Bolts (10), 3x Torch, Spell Component Pouch");
     }
 
     // Spellcasting
@@ -97,7 +100,7 @@ public class ClericClass : ICharacterClass
             ClassName = "Cleric",
             STR = 14, DEX = 10, CON = 14,
             INT = 10, WIS = 16, CHA = 12,
-            SelectedFeats = new List<string> { "Combat Casting", "Weapon Focus" },
+            SelectedFeats = new List<string> { "Combat Casting", "Weapon Focus", "Alertness" },
             WeaponFocusChoice = "Mace, Heavy",
             // Cleric selects 4 orisons (D&D 3.5e PHB)
             SelectedSpellIds = new List<string>
@@ -125,7 +128,7 @@ public class ClericClass : ICharacterClass
         data.SkillRanks["Concentration"] = 6;
         data.SkillRanks["Heal"] = 6;
         data.SkillRanks["Diplomacy"] = 4;
-        data.SkillRanks["Knowledge (Religion)"] = 4;
+        data.SkillRanks["Knowledge (Religion)"] = 2; // 18 skill points at Int 10, human: (2 x 4 + 4) + 3 + 3 (PHB p.13, p.31)
         return data;
     }
 }
