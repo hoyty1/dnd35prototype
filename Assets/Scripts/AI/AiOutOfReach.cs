@@ -15,6 +15,9 @@ public sealed class AiOutOfReachOutcome
     /// <summary>The weapon was reloaded first (the catalog's reload entry, ReloadActionExecutor; D4).</summary>
     public bool Reloaded;
 
+    /// <summary>The approach gave up the standard action for a second move (PHB p.135-136; AIService.TrySecondApproach).</summary>
+    public bool MovedAgain;
+
     /// <summary>An attack was readied for a foe that comes in reach (combat basics step 17, D3, AI-104; AiReadyChoice).</summary>
     public bool Readied;
 }
@@ -33,7 +36,9 @@ public sealed class AiOutOfReachOutcome
 ///   ranged weapon that can shoot, no throwable weapon, no castable spell beyond touch), so a bow without arrows never
 ///   backs off from an adjacent foe or walks to a range it cannot use (AI-039, AI-073);
 /// - Approach: the move to the reach or range of the weapon in hand (<see cref="ApproachRangeSquares"/>), then the
-///   attack as above; skipped when the weapon cannot shoot at all (no ammunition), since closing in cannot help;
+///   attack as above, or with no target in reach or range yet a second move with the standard action
+///   (AIService.TrySecondApproach; also when the move action went to standing up, a draw or a load); skipped when the
+///   weapon cannot shoot at all (no ammunition), since closing in cannot help;
 /// - Withdraw: the withdraw away from the focus target (AIService.EvaluateWithdrawRetreatDestination; PHB p.143);
 /// - TotalDefense: total defense (PHB p.142, D2), only when a foe can reach the creature next round (AIService.AnyFoeCanReach;
 ///   batch 14 step 13, AI-063).
@@ -136,10 +141,24 @@ public static class AiOutOfReach
                 case OutOfReachAlternative.PreferredRange:
                 case OutOfReachAlternative.Approach:
                 {
-                    if (focus == null || focus.Stats == null || !AiLegal.CanMoveNow(npc, gm))
+                    if (focus == null || focus.Stats == null)
                         break;
                     if (alternative == OutOfReachAlternative.Approach && !weaponCanShoot)
                         break;
+                    if (!AiLegal.CanMoveNow(npc, gm))
+                    {
+                        // The move action went elsewhere (standing up, drawing or loading a weapon, a search): an approach may
+                        // still take the standard action. Not after the ranged routine's own move, which was a retreat.
+                        if (alternative != OutOfReachAlternative.Approach || (allowThrow && npc.HasMovedThisTurn))
+                            break;
+                        var late = new AIService.SecondApproachOutcome();
+                        yield return ai.TrySecondApproach(npc, focus, ApproachRangeSquares(npc, allowThrow), late);
+                        if (!late.Moved && !late.ActedInstead)
+                            break;
+                        result.Performed = alternative;
+                        result.MovedAgain = late.Moved;
+                        yield break;
+                    }
                     if (alternative == OutOfReachAlternative.PreferredRange && !hasRangedMeans)
                         break;
                     // A flier held above its reach from every square (batch 16 step 8, DC10): closing in cannot help.
@@ -175,6 +194,13 @@ public static class AiOutOfReach
                         var attack = new ActionOutcome();
                         yield return Attack(gm, npc, reached, attack);
                         result.Attacked = attack.Performed;
+                    }
+                    else if (alternative == OutOfReachAlternative.Approach)
+                    {
+                        // No foe in reach or range yet: it moves again with the standard action.
+                        var again = new AIService.SecondApproachOutcome();
+                        yield return ai.TrySecondApproach(npc, focus, ApproachRangeSquares(npc, allowThrow), again);
+                        result.MovedAgain = again.Moved;
                     }
                     yield break;
                 }

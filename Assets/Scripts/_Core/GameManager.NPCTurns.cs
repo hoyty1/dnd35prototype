@@ -116,6 +116,7 @@ public partial class GameManager
 
         bool lowHP = summon.Stats != null && summon.Stats.TotalMaxHP > 0 && summon.Stats.CurrentHP <= Mathf.CeilToInt(summon.Stats.TotalMaxHP * 0.30f);
 
+        bool retreated = false;
         if (lowHP && _aiService != null && AiLegal.CanMoveNow(summon, this))
         {
             SquareCell retreat = _aiService.EvaluateMovementOptions(summon, target.GridPosition, retreat: true);
@@ -135,6 +136,7 @@ public partial class GameManager
 
                 if (!retreatMove.Refused) // a refused move spends nothing (D3)
                 {
+                    retreated = true;
                     CombatUI?.ShowCombatLog(CombatLogHelper.Buff("", $"{GetSummonDisplayName(summon)} withdraws to survive."));
                     yield return CombatPacing.Wait(0.45f);
                 }
@@ -203,7 +205,13 @@ public partial class GameManager
         // throwable weapon, as before step 5), and only with an attack left to declare (AiLegal.CanAttackNow: a nauseated
         // summon declares none, PHB p.310; batch 14 step 10, AI-080).
         if (target.Stats.IsDead || !AiLegal.CanAttackNow(summon, this) || !AiAttackGuard.Passes(summon, target, allowThrow: false))
+        {
+            // Its move action spent and its target still out of reach: it moves again with the standard action left, unless
+            // it moved to get away (AIService.TrySecondApproach).
+            if (!retreated && _aiService != null)
+                yield return StartCoroutine(_aiService.TrySecondApproach(summon, target));
             yield break;
+        }
 
         // A templated summon's smite is declared by the shared NPC attack sequence below (NPCPerformAttack ->
         // TryNPCDeclareSmite; SmiteRules, CHR-020, AI-056), as for every other creature with a smite.

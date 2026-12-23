@@ -55,7 +55,7 @@ public sealed class MoveRequest
     public float SecondsPerStep;
     /// <summary>The attack-of-opportunity log label ("AoO", "AoO (Withdraw)").</summary>
     public string Label = "AoO";
-    /// <summary>With no move action left, the standard action is converted to a move (PHB p.141; the PC's move, the compulsion moves).</summary>
+    /// <summary>With no move action left, the standard action is converted to a move (PHB p.141; the PC's move, the compulsion moves, the AI's second move).</summary>
     public bool AllowConvertStandard;
     public MoveSpend Spend = MoveSpend.MoveAction;
     public MoveQuirk Quirks;
@@ -209,7 +209,8 @@ public sealed class MoveRequest
         return r;
     }
 
-    /// <summary>The standard action is converted when the move action is gone (the compulsion controllers' moves).</summary>
+    /// <summary>The standard action is converted when the move action is gone (the compulsion controllers' moves; the AI's
+    /// second move of a turn, AIService.RunSecondMove).</summary>
     public MoveRequest ConvertingStandard()
     {
         AllowConvertStandard = true;

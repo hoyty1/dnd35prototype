@@ -20,12 +20,22 @@ public static class AiLegal
     /// Whether <paramref name="actor"/> may start a move action's movement now, as the AI's move takes it: the move entry
     /// (MovementService.CanStartMovement(Move): prone, pinned, grappling, blocked, a failed Balance check in grease, a
     /// 5-foot step taken, no speed; ActionCosts.CanAfford(Move)) and the move action itself. The AI's move request
-    /// (MoveRequest.ForAI) spends the move action only and never converts the standard action (PHB p.141), so a turn
-    /// whose move action is spent reads false here even when the standard action is left: converting it is a choice the
-    /// AI does not make yet (the plan's "CanAfford(Move)" as built, recorded in the plan's step 10).
+    /// (MoveRequest.ForAI) spends the move action only, so a turn whose move action is spent reads false here even when the
+    /// standard action is left: giving that up for a second move (PHB p.135-136) is a choice of its own, made only by
+    /// AIService.TrySecondApproach and the swarm's routine (<see cref="CanMoveAgainNow"/>).
     /// </summary>
     public static bool CanMoveNow(CharacterController actor, GameManager gm = null)
         => actor != null && actor.Actions != null && actor.Actions.HasMoveAction
+           && ActorActionSet.AllowsNow(gm ?? GameManager.Instance, actor, ActionIds.Move);
+
+    /// <summary>
+    /// Whether <paramref name="actor"/> may give up its standard action for a second move now (PHB p.135-136: two move
+    /// actions in place of a standard and a move action): its move action is spent, its standard action is left and may
+    /// be converted (ActionEconomy.CanConvertStandardToMove: never on a turn limited to one action), and the move entry
+    /// allows the movement. The move request must say so too (MoveRequest.ConvertingStandard).
+    /// </summary>
+    public static bool CanMoveAgainNow(CharacterController actor, GameManager gm = null)
+        => actor != null && actor.Actions != null && actor.Actions.CanConvertStandardToMove
            && ActorActionSet.AllowsNow(gm ?? GameManager.Instance, actor, ActionIds.Move);
 
     /// <summary>Whether <paramref name="actor"/> has the catalog action <paramref name="id"/> and may take it now (no target yet).</summary>

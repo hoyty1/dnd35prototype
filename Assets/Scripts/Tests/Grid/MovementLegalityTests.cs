@@ -35,7 +35,8 @@ namespace Tests.Grid
 /// - the one move executor's requests (batch 13 step 9, GameManager.ExecuteMoveAction): MoveRequest.ForUi sets no quirk bit
 ///   and converts the standard action; MoveRequest.ForAI sets only AiSegmentLoop; the builders' modifiers (LoggingOnStart
 ///   included); a pathless move is refused with MoveAttempt.NoPath and spends nothing, and the spend precedes the first step
-///   (D3, batch 13 step 10); and the classification of the AI's move sites (24 move calls) as a source scan.
+///   (D3, batch 13 step 10); and the classification of the AI's move sites as a source scan, its one
+///   standard-action second move included (AI-122).
 /// Play mode only: CharacterController.Init needs Awake (TST-009).
 /// </summary>
 public static class MovementLegalityTests
@@ -67,6 +68,7 @@ public static class MovementLegalityTests
             TestDisabledRestrictedWithdraw();
             TestNauseatedMoveOnly();
             TestNoMoveActionLeft();
+            TestSecondMoveLegality();
             TestEntangledNoRunOrCharge();
             TestFatiguedNoRunOrCharge();
             TestRunMultiplierHeavyArmorAndLoad();
@@ -273,6 +275,30 @@ public static class MovementLegalityTests
         c.Actions.UseStandardAction();
         Assert(!Ok(c, MoveKind.Move) && !Ok(c, MoveKind.Withdraw), $"No move or withdraw with the actions spent ({Why(c, MoveKind.Move)})");
         Assert(Ok(c, MoveKind.FiveFootStep), $"A 5-foot step needs no action, only no other movement this round ({Why(c, MoveKind.FiveFootStep)})");
+    }
+
+    /// <summary>
+    /// AiLegal.CanMoveAgainNow (AI-122; PHB p.135-136: a standard action given up for a second move action): only with the
+    /// move action spent and the standard action left, and never on a turn limited to one action.
+    /// </summary>
+    private static void TestSecondMoveLegality()
+    {
+        var c = Create("ML_SecondMove");
+        Assert(AiLegal.CanMoveNow(c) && !AiLegal.CanMoveAgainNow(c), "A fresh turn has its first move, not a second one");
+        c.Actions.UseMoveAction();
+        Assert(!AiLegal.CanMoveNow(c) && AiLegal.CanMoveAgainNow(c), "With the move action spent the standard action may become a second move (PHB p.135)");
+        c.Actions.ConvertStandardToMove();
+        Assert(!AiLegal.CanMoveAgainNow(c), "There is no third move");
+
+        var acted = Create("ML_SecondMoveActed");
+        acted.Actions.UseMoveAction();
+        acted.Actions.UseStandardAction();
+        Assert(!AiLegal.CanMoveAgainNow(acted), "No second move once the standard action is used");
+
+        var single = Create("ML_SecondMoveSingle");
+        single.Actions.SingleActionOnly = true;
+        single.Actions.UseMoveAction();
+        Assert(!AiLegal.CanMoveAgainNow(single), "No second move on a turn limited to one action");
     }
 
     private static void TestEntangledNoRunOrCharge()
@@ -886,8 +912,9 @@ public static class MovementLegalityTests
         var expected = new (string File, int Paid, int CallerPays, int OwnSpends)[]
         {
             // 13 since batch 16 step 8: TryHeightOnlyMove, a flier's climb or dive in place after its standard action
-            // through the catalog's move entry, paid before its first step (D3).
-            ("Services/AIService.cs", 13, 0, 0),
+            // through the catalog's move entry, paid before its first step (D3). 14 since AI-122: RunSecondMove, the one
+            // AI routine move that converts the standard action (PHB p.135-136).
+            ("Services/AIService.cs", 14, 0, 0),
             ("_Core/GameManager.NPCTurns.cs", 3, 0, 0),
             ("Combat/Behaviors/CharmedBehaviorController.cs", 1, 0, 0),
             ("Combat/Behaviors/ConfusedBehaviorController.cs", 1, 0, 0),
@@ -955,8 +982,12 @@ public static class MovementLegalityTests
                    && confused.Contains(".LoggingOnStart("),
                 "The confused creature's two moves convert the standard action; its flight line shows only once it starts" + owner);
         if (npcTurns != null)
-            Assert(npcTurns.Contains(".LoggingOnStart("),
-                "The search rush's line shows only once its move starts (no line for a refused move)" + owner);
+            Assert(npcTurns.Contains(".LoggingOnStart(") && !npcTurns.Contains(".ConvertingStandard()"),
+                "The search rush's line shows only once its move starts (no line for a refused move); no summon move converts the standard action itself" + owner);
+        string aiService = ReadCode(root, "Services/AIService.cs");
+        if (aiService != null)
+            Assert(Regex.Matches(aiService, @"\.ConvertingStandard\(\)").Count == 1,
+                "AIService converts the standard action in one place, RunSecondMove (AI-122, PHB p.135-136)");
         if (outOfReach != null)
             Assert(outOfReach.Contains("ActionIds.Move") && !outOfReach.Contains("MoveRequest"),
                 "AiOutOfReach's move is the catalog pick with no request (the executor's DefaultAiRequest pays it before the first step)" + owner);

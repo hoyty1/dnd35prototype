@@ -30,17 +30,17 @@ Entries per section:
 |---|---|---|---|---|---|---|
 | [Build, repo and tooling](issues/REPO.md) | REPO | 0 | 4 | 8 | 12 | REPO-019 |
 | [Runtime loop and core](issues/CORE.md) | CORE | 0 | 5 | 27 | 32 | CORE-042 |
-| [Combat](issues/CMB.md) | CMB | 0 | 62 | 218 | 280 | CMB-432 |
+| [Combat](issues/CMB.md) | CMB | 0 | 62 | 219 | 281 | CMB-433 |
 | [Grid and movement](issues/GRID.md) | GRID | 0 | 15 | 27 | 42 | GRID-057 |
 | [Spells and metamagic](issues/SPL.md) | SPL | 0 | 139 | 325 | 464 | SPL-573 |
 | [Characters, feats and classes](issues/CHR.md) | CHR | 0 | 57 | 135 | 192 | CHR-255 |
 | [Creatures, templates and summoning](issues/CRE.md) | CRE | 0 | 232 | 175 | 407 | CRE-482 |
 | [Encounters](issues/ENC.md) | ENC | 1 | 16 | 33 | 50 | ENC-058 |
 | [Items, store, crafting and treasure](issues/ITM.md) | ITM | 0 | 107 | 304 | 411 | ITM-528 |
-| [AI](issues/AI.md) | AI | 0 | 6 | 70 | 76 | AI-125 |
+| [AI](issues/AI.md) | AI | 0 | 5 | 71 | 76 | AI-125 |
 | [UI](issues/UI.md) | UI | 1 | 5 | 63 | 69 | UI-072 |
 | [Tests](issues/TST.md) | TST | 0 | 1 | 37 | 38 | TST-062 |
-| **All** | | 2 | 649 | 1422 | 2073 | |
+| **All** | | 2 | 648 | 1424 | 2074 | |
 
 ## Top issues
 
@@ -51,7 +51,6 @@ The entries that matter most in fights of levels 1-8, at most 25: the High ones 
 | [UI-069](issues/UI.md) | High | UI | Cancel in the level-up feat picker hangs the game, also before the first battle of a custom party | Yes |
 | [ENC-042](issues/ENC.md) | High | ENC | Treasure after a fight counts dead enemies of earlier fights and leaves out enemies defeated alive | Yes |
 | [CORE-015](issues/CORE.md) | Med | CORE | Every victory gives a free full rest that revives the dead and renews every spell | Yes |
-| [AI-122](issues/AI.md) | Med | AI | AI-run creatures never take a double move, so they reach the party a round late | Yes |
 | [AI-124](issues/AI.md) | Med | AI | AI-run creatures never wake a comrade put to sleep | Yes |
 | [CRE-051](issues/CRE.md) | Med | CRE | Undead, constructs and swarms are not destroyed at 0 hit points | Yes |
 | [CRE-009](issues/CRE.md) | Med | CRE | Undead of 3 or more Hit Dice attack 1 to 3 points too well | Yes |

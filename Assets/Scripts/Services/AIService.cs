@@ -2429,6 +2429,108 @@ public class AIService : MonoBehaviour
         return (req != null && req.Attacked) || npc.Actions == null || !npc.Actions.HasStandardAction;
     }
 
+    /// <summary>What <see cref="TrySecondApproach"/> did.</summary>
+    internal sealed class SecondApproachOutcome
+    {
+        /// <summary>The creature gave up its standard action and moved again.</summary>
+        public bool Moved;
+        /// <summary>The standard action went to a spell, a breath, a gaze, a sonic attack or a readied attack instead.</summary>
+        public bool ActedInstead;
+    }
+
+    /// <summary>
+    /// The second half of a double move (PHB p.135-136: a creature may take two move actions in place of a standard and a
+    /// move action), for a routine whose move action is spent and which found no legal attack (<paramref name="focus"/>:
+    /// the foe it closes on). The standard action goes first to what the first move opened: a spell
+    /// (<see cref="TryCastBeforeMelee"/>), a breath, gaze or sonic attack (<see cref="TryBreathOptionTurn"/>), or a weapon
+    /// set against a likely charge (<see cref="AiReadyChoice.ChooseSetAgainstCharge"/>); the caller has already tried its
+    /// own ranged special attack and the wall in its way. Otherwise the creature moves again when that ends nearer to the
+    /// focus (its best square by <see cref="EvaluateMovementOptions"/>, with <paramref name="preferredRange"/> when the
+    /// caller names one); one that never provokes takes no provoking route, and none moves again toward an undead it turned or
+    /// to a square that would end a turning. Nothing is spent when no such square exists.
+    /// Every AI-run creature uses it, an NPC, a summon and a party member. An AI choice, not a rule: the move itself is
+    /// the shared executor's (<see cref="RunSecondMove"/>).
+    /// </summary>
+    internal IEnumerator TrySecondApproach(CharacterController npc, CharacterController focus, int? preferredRange = null, SecondApproachOutcome outcome = null)
+    {
+        if (outcome == null)
+            outcome = new SecondApproachOutcome();
+        if (CombatEnded() || npc == null || npc.Stats == null || !npc.CanTakeTurnActions() || !AiLegal.CanMoveAgainNow(npc, _gameManager))
+            yield break;
+        if (focus == null || focus.Stats == null || focus.Stats.IsDead || ApproachCannotReach(npc, focus))
+            yield break;
+
+        AIProfile profile = GetProfile(npc);
+        if (TryCastBeforeMelee(npc, focus, profile))
+        {
+            outcome.ActedInstead = true;
+            if (_gameManager.ReadiedCastDeferred) yield return _gameManager.WaitForDeferredReadiedCast(); // a cast waiting for a readied-action answer (combat basics step 17)
+            yield return CombatPacing.Wait(0.8f);
+            if (!KeepsRoutineAfterAbility(npc)) // a quickened cast leaves the standard action
+                yield break;
+        }
+
+        var ability = new BreathTurnOutcome();
+        yield return _gameManager.StartCoroutine(TryBreathOptionTurn(npc, focus, CombatStyle.Melee, ability));
+        outcome.ActedInstead |= ability.UsedAbility;
+        if (ability.TurnDone || CombatEnded() || !npc.CanTakeTurnActions() || !AiLegal.CanMoveAgainNow(npc, _gameManager))
+            yield break;
+
+        ReadiedAction setReady = AiReadyChoice.ChooseSetAgainstCharge(_gameManager, this, npc);
+        if (setReady != null)
+        {
+            var ready = new ActionOutcome();
+            yield return AiReadyChoice.Ready(_gameManager, npc, setReady, ready);
+            if (ready.Performed)
+            {
+                outcome.ActedInstead = true;
+                yield return CombatPacing.Wait(0.5f);
+                yield break;
+            }
+        }
+
+        if (focus == null || focus.Stats == null || focus.Stats.IsDead)
+            yield break; // the quickened spell dropped it
+        // Coming within 10 feet of an undead it turned ends the turning (PHB p.159): it never moves again after one, nor to a
+        // square that close to another (as UseMoveAfterStandardAction).
+        if (_gameManager.IsTurnedByForAI(focus, npc))
+            yield break;
+        bool neverProvokes = DND35.AI.Personality.AiBlend.AoOCost(npc, AvoidsAoOs(npc, profile)
+            ? DND35.AI.Personality.AiBlend.AoOForbidPrice
+            : DND35.AI.Personality.AiBlend.AoOForCeiling) >= DND35.AI.Personality.AiBlend.AoOForbidPrice;
+        SquareCell cell = EvaluateMovementOptions(npc, focus.GridPosition, retreat: false, focus, profile, preferredRange,
+            rejectCell: c => _gameManager.WouldBreakTurningAtForAI(npc, c), rejectProvokingPaths: neverProvokes);
+        if (IsNoMove(npc, cell))
+            yield break;
+        // The evaluator returns the best square to move to, even when staying is better: only a square nearer to the foe
+        // (at the height the move ends at) is worth the standard action.
+        int feet = _heightPlans.TryGetValue(npc, out HeightPlan plan) && plan.Cell == cell.Coords ? plan.Feet : npc.ElevationFeet;
+        if (MoveAttackMoveRules.DistanceFrom(npc, cell.Coords, feet, focus, chebyshev: false) >= npc.GetMinimumDistanceToTarget(focus, chebyshev: false))
+        {
+            Debug.Log($"[AI][SecondMove] {npc.Stats.CharacterName} keeps its place: no square nearer to {focus.Stats.CharacterName}");
+            yield break;
+        }
+
+        var again = new MoveAttempt();
+        yield return _gameManager.StartCoroutine(RunSecondMove(npc, cell.Coords, focus, again));
+        outcome.Moved = again.Started;
+    }
+
+    /// <summary>
+    /// Moves <paramref name="npc"/> again with its standard action given up for a second move action (PHB p.135-136),
+    /// through the one move executor the PC's second move uses (MoveRequest.ConvertingStandard); the log line shows only
+    /// once the move starts. A refused move spends nothing. The caller has asked <see cref="AiLegal.CanMoveAgainNow"/>.
+    /// </summary>
+    private IEnumerator RunSecondMove(CharacterController npc, Vector2Int destination, CharacterController focus, MoveAttempt attempt)
+    {
+        yield return _gameManager.StartCoroutine(
+            _gameManager.MoveCharacterAlongComputedPathForAI(MoveRequest.ForAI(npc, destination, _gameManager.GetPlayerMoveSecondsPerStepForAI(), MoveSpend.MoveAction, attempt)
+                .ConvertingStandard()
+                .LoggingOnStart(CombatLogHelper.Info("", $"{npc.Stats.CharacterName} gives up its standard action to move toward {focus.Stats.CharacterName}."))));
+        if (attempt.Started && !CombatEnded())
+            yield return CombatPacing.Wait(0.5f);
+    }
+
     private IEnumerator ExecuteAggressiveMeleeTurn(CharacterController npc, CharacterController target)
     {
         if (npc == null || target == null || target.Stats == null || target.Stats.IsDead)
@@ -2550,7 +2652,8 @@ public class AIService : MonoBehaviour
             }
         }
 
-        // Moving needs the move action (AI-034): after a search move the NPC does not move again.
+        // This approach takes the move action (AI-034): after a search move it is skipped, and only the out-of-reach approach
+        // below may still move the NPC, with its standard action (AiOutOfReach, TrySecondApproach).
         bool triedApproach = false;
         if (!npc.IsTargetInCurrentWeaponRange(target) && AiLegal.CanMoveNow(npc, _gameManager) && !ApproachCannotReach(npc, target))
         {
@@ -2656,9 +2759,11 @@ public class AIService : MonoBehaviour
             yield return _gameManager.StartCoroutine(TryAIWallInteraction(npc, target));
 
             // A routine that did not try to close in (it thought the target in reach, or had no move): the profile's
-            // alternatives (C1).
+            // alternatives (C1). One that did and still reaches no foe moves again with the standard action left.
             if (!triedApproach && !CombatEnded() && npc.CanTakeTurnActions())
                 yield return _gameManager.StartCoroutine(RunOutOfReachAlternatives(npc, target, CombatStyle.Melee, allowThrow: false));
+            else if (triedApproach)
+                yield return _gameManager.StartCoroutine(TrySecondApproach(npc, target));
         }
     }
 
@@ -2733,7 +2838,8 @@ public class AIService : MonoBehaviour
     /// The breath option of every AI routine but the Dragon's (batch 16 step 11, AI-033; the Dragon routine weighs its
     /// spell too, ExecuteDragonTurn): the aggressive and defensive melee routines (the Grappler, Brute and Animal profiles
     /// run them), the ranged routine and a summoned creature's routine ask it before their melee branch (a summoned
-    /// Dragon-profile creature, the Summon Monster III hell hound, too: a summon never runs ExecuteDragonTurn). Gated first,
+    /// Dragon-profile creature, the Summon Monster III hell hound, too: a summon never runs ExecuteDragonTurn), and
+    /// TrySecondApproach asks it again after an approach that reached no foe (the Dragon routine's included). Gated first,
     /// before any path search, by a ready breath (HasBreathWeapon, IsBreathWeaponReady) and the legal set
     /// (AiLegal.CanUse: the breath entry's CanStart, a standard action and an actor free to act, MM p.69, then the turn's
     /// compulsion filter). Then it weighs the breath (BreathValue.ThisTurn at BreathThresholds.Default, or a Dragon
@@ -2769,8 +2875,9 @@ public class AIService : MonoBehaviour
             yield break;
 
         List<CharacterController> all = _gameManager.GetAllCharactersForAI();
-        // A Dragon-profile creature reaches this only as a summon (the hell hound, Summon Monster III: a summon takes the
-        // summoned creature's routine, never ExecuteDragonTurn): it keeps its profile's thresholds (batch 16 step 11 review).
+        // A Dragon-profile creature reaches this as a summon (the hell hound, Summon Monster III: a summon takes the
+        // summoned creature's routine, never ExecuteDragonTurn) or from TrySecondApproach: it keeps its profile's thresholds
+        // (batch 16 step 11 review).
         BreathThresholds limits = npc.aiProfile is DragonAIProfile dragonLimits ? dragonLimits.BreathThresholds : BreathThresholds.Default;
         BreathPlan? plan;
         string modeWhy;
@@ -3499,6 +3606,8 @@ public class AIService : MonoBehaviour
         else
         {
             yield return _gameManager.StartCoroutine(TryAIWallInteraction(npc, target));
+            // Its move action spent and no foe in reach: it moves again with the standard action left.
+            yield return _gameManager.StartCoroutine(TrySecondApproach(npc, target));
         }
     }
 
@@ -4106,9 +4215,12 @@ public class AIService : MonoBehaviour
             // ── AI: Wall of Ice interaction (defensive variant) ──
             yield return _gameManager.StartCoroutine(TryAIWallInteraction(npc, target));
 
-            // A routine that did not try to close in: the profile's alternatives (C1).
+            // A routine that did not try to close in: the profile's alternatives (C1). One that did and still reaches no
+            // foe moves again with the standard action left, as in the aggressive turn.
             if (!triedApproach && !CombatEnded() && npc.CanTakeTurnActions())
                 yield return _gameManager.StartCoroutine(RunOutOfReachAlternatives(npc, target, CombatStyle.Melee, allowThrow: false));
+            else if (triedApproach)
+                yield return _gameManager.StartCoroutine(TrySecondApproach(npc, target));
         }
     }
 
@@ -4181,6 +4293,20 @@ public class AIService : MonoBehaviour
         if (target == null)
             yield break;
 
+        // Still over no creature it hunts (its first target or another its move ended on): it moves again with its standard
+        // action (PHB p.135-136), which a swarm needs for nothing else, since its damage takes no action and falls on
+        // whatever it covers at the end of its move (MM p.316).
+        bool coversOne = swarm.IsTargetInCurrentWeaponRange(target) || candidates.Exists(c => SwarmCovers(swarm, c));
+        if (!coversOne && AiLegal.CanMoveAgainNow(swarm, _gameManager))
+        {
+            yield return _gameManager.StartCoroutine(RunSecondMove(swarm, target.GridPosition, target, new MoveAttempt()));
+            if (CombatEnded() || !swarm.CanTakeTurnActions())
+                yield break;
+            target = profile.ResolveTarget(swarm, candidates);
+            if (target == null)
+                yield break;
+        }
+
         if (swarm.IsTargetInCurrentWeaponRange(target))
         {
             _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{swarm.Stats.CharacterName} occupies {target.Stats.CharacterName}'s space and continues swarming."));
@@ -4200,6 +4326,15 @@ public class AIService : MonoBehaviour
     }
 
     /// <summary>
+    /// Whether <paramref name="swarm"/> is over a living <paramref name="victim"/>, so its damage falls on it at the end of
+    /// the swarm's move (MM p.316): on any square of the creature's space, not only its anchor, so a Large creature with a
+    /// swarm on any of its four squares is hit (batch 15 step 18 review).
+    /// </summary>
+    private static bool SwarmCovers(CharacterController swarm, CharacterController victim)
+        => victim != null && victim != swarm && victim.Stats != null && !victim.Stats.IsDead
+           && (victim.GridPosition == swarm.GridPosition || victim.GetOccupiedSquares().Contains(swarm.GridPosition));
+
+    /// <summary>
     /// D&D 3.5e swarm damage: automatically deals damage to all creatures occupying the
     /// swarm's space at the end of its turn. No attack roll required.
     /// Also triggers distraction (Fort save or nauseated 1 round).
@@ -4213,7 +4348,6 @@ public class AIService : MonoBehaviour
         if (traits == null || !traits.IsSwarm)
             yield break;
 
-        Vector2Int swarmPos = swarm.GridPosition;
         List<CharacterController> allChars = _gameManager.GetAllCharactersForAI();
         if (allChars == null)
             yield break;
@@ -4226,12 +4360,7 @@ public class AIService : MonoBehaviour
             for (int i = 0; i < allChars.Count; i++)
             {
                 CharacterController victim = allChars[i];
-                if (victim == null || victim == swarm || victim.Stats == null || victim.Stats.IsDead)
-                    continue;
-
-                // A swarm damages every creature whose space it occupies (MM p.316): any square of the creature's space, not
-                // only its anchor, so a Large creature with a swarm on any of its four squares is hit (batch 15 step 18 review).
-                if (victim.GridPosition != swarmPos && !victim.GetOccupiedSquares().Contains(swarmPos))
+                if (!SwarmCovers(swarm, victim))
                     continue;
 
                 // Skip friendly creatures unless this is an indiscriminate swarm

@@ -137,7 +137,8 @@ public partial class GameManager
 
     /// <summary>
     /// True when <paramref name="undead"/> is turned by <paramref name="turner"/>, so the turner's approach within 10 feet
-    /// would end the turning (PHB p.159). The AI's move after a standard action reads it (batch 14 step 11, AI-077).
+    /// would end the turning (PHB p.159). The AI's move after a standard action (batch 14 step 11, AI-077) and its second
+    /// move (AIService.TrySecondApproach, AI-122) read it.
     /// </summary>
     internal bool IsTurnedByForAI(CharacterController undead, CharacterController turner)
         => undead != null && undead.HasCondition(CombatConditionType.Turned) && IsTurnedBy(undead, turner);
@@ -146,7 +147,8 @@ public partial class GameManager
     /// True when <paramref name="turner"/>, standing at <paramref name="cell"/>, would be within
     /// TurnUndeadFearBreakDistanceSquares (10 feet) of a living undead it turned, so the proximity check that ends every
     /// move (CheckTurnUndeadProximityBreakingForMover) would end that turning (PHB p.159; CMB-262 for the check's
-    /// over-breadth). The AI's move after a standard action refuses such a destination (batch 14 step 11, AI-077).
+    /// over-breadth). The AI's move after a standard action (batch 14 step 11, AI-077) and its second move
+    /// (AIService.TrySecondApproach, AI-122) refuse such a destination.
     /// </summary>
     internal bool WouldBreakTurningAtForAI(CharacterController turner, Vector2Int cell)
     {
