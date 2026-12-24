@@ -1,6 +1,6 @@
 # Batch 17: fair sight
 
-> Status (2026-12-21): **proposed, not built. Every owner question is answered** (2026-12-19: every default applies). **Anchored on a786226c** (2026-12-21), where the combat basics batch (`docs/designs/combat_basics.md`) is closed: its final regression (step 23) and the test-only follow-up ran, and the owner's answer of 2026-12-21 to its surprise-round question, "share awareness", is built as its step 22d. The plan uses its steps 1, 2, 7, 9, 10, 10b, 10c, 13, 16-19 and 22b-22d, named below by their built members. The other code claims were read at f4ab1af5 (2026-12-18 and 2026-12-19) and checked by a second reader, as were the rules claims; their counts were taken again at ee55bdb1, and what step 22d and the follow-up changed was read at a786226c. Nothing was compiled, run or verified in Play mode. The battle-start places (step 10, step 7b's round 0, the hash baselines) were settled against step 22d on 2026-12-21, with one new reading, DR34; see "The battle start under combat basics' shared rule".
+> Status (2026-12-23): **proposed, not built; nothing was compiled, run or verified in Play mode.** Re-anchored on **b9926266** (2026-12-23). On that day the plan was corrected against the books, and against the twelve groups of rules fixes built since its old anchor a786226c (weapon identity, encounter rows, monster gear, the masterwork store, the AI's second move, the surprise round, treasure, areas and occupants, cones and lines, moves that end in a legal space, swarms, the level-up pickers). Every member, issue id and scenario filter it names was looked up at b9926266, and the counts marked "at b9926266" were taken there; its other code claims are from f4ab1af5 (2026-12-18 and 2026-12-19). Every owner question is answered (2026-12-19: every default applies). Combat basics (`docs/designs/combat_basics.md`) is closed; the plan uses its steps 1, 2, 7, 9, 10, 10b, 10c, 13, 16-19 and 22b-22d, named below by their built members. No other rules fix is assumed: where a step builds part of an open issue, it names the issue.
 
 Books are cited by printed page (PDF page = printed + 1) and never quoted at length. Paths are under `Assets/Scripts/` unless they start with `docs/`. "CB 9" means step 9 of the combat basics plan.
 
@@ -12,7 +12,7 @@ Books are cited by printed page (PDF page = printed + 1) and never quoted at len
 
 - **Stage 1 (steps 1-10, midpoint regression 12): the rules of sight.** They change play for everyone, whatever the later setting says.
   1. One sight rule answers "does A see B?" for attacks, spells, gazes, sneak attacks and the AI.
-  2. Fog, sleet, magical darkness and Wall of Fire hide creatures by the book, and fog slows movement.
+  2. Fog, sleet, magical darkness and Wall of Fire hide creatures by the book, and fog slows movement and bars the 5-foot step.
   3. Every creature has its senses as data: darkvision, low-light vision, blindsight, blindsense, tremorsense and scent.
   4. Light exists as a rule. Random fights stay lit, as today (Q1).
   5. Unseen creatures are found by Listen, Spot, being struck, groping, scent or an ally's call. You attack a square, not a creature you cannot see.
@@ -28,28 +28,34 @@ Books are cited by printed page (PDF page = printed + 1) and never quoted at len
 
 - **Monster Knowledge, Spellcraft and Sense Motive ranks stay in batch 19**, with the other MM skills (CHR-067). Every tracked document already says so. Step 23 uses the ranks that player characters and the sample NPCs have.
 - **Hiding during a fight is out** (CHR-190 keeps it): sneaking, sniping and the Bluff diversion need a party button, AI use and the stances of batch 18. Spot against Hide and the special senses at the start of a battle are in (step 10), because CB's D8 and CMB-028 hand them to this batch.
-- **Nothing CB builds is built again:** line of effect and cover (CB 9-10), the monsters' Listen, Spot, Hide and Move Silently (CB 10b-10c), and awareness by hearing, shared within a side, with the surprise round (CB 22b-22d).
+- **Nothing CB builds is built again:** line of effect and cover (CB 9-10), the monsters' Listen, Spot, Hide and Move Silently (CB 10b-10c), and awareness by hearing, shared within a side, with the surprise round (CB 22b-22d). Two parts of it are corrected: the line walk under line of effect (GRID-055, GRID-056; step 4), and creatures that wait without a sound are no longer heard at the start (DR35; step 10).
 
 **Launch prerequisites:**
 
 1. The combat basics batch closed, with its final regression (CB 23) recorded in `docs/TESTING.md` 3.2. Met on 2026-12-21 (a786226c).
-2. This plan checked again against the launch commit if master has moved past a786226c (see "What this batch takes from combat basics").
+2. This plan checked again against the launch commit if game code has moved past b9926266 (see "What this batch takes from combat basics").
 3. A clean master equal to origin/master.
 4. Unity 6000.4.0f1 open on this project only, with the Unity MCP reporting `Application.dataPath` = `F:/DNDPrototype/Assets`.
-5. `Library/Bee` present, and the compile check at 0 errors and the warning baseline of that day (504 at 9b1cedfb).
+5. `Library/Bee` present, and the compile check at 0 errors and the warning baseline of that day (467 at b9926266).
 6. The owner's go-ahead. The questions are answered (Q1-Q5).
 
-**Hash baseline.** The runs that closed combat basics (`docs/TESTING.md` 3.2, 2026-12-21): `rules/*` seeds 1-5 (run 20261221-093255) and `smoke/*` (run 20261221-094555) from the test-only follow-up a786226c; the three soaks (batches 20261221-090244, -090447 and -090725) and the `group=pair` flier run (batch 20261221-090958) from CB 23 on b67ab746, which the follow-up did not rerun because it changed tests only. Smoke and the soaks pin `awareness=rule`, which since CB 22d is the shared rule. Decision time: see "Step classes".
+**Hash baseline.** The full run on b9926266 of 2026-12-23 (`docs/TESTING.md` 3.2):
+
+- `rules/*` seeds 1-5: run 20261223-200654, 5870 jobs, 0 Fail; `smoke/*`: run 20261223-202630;
+- the random soak: batch 20261223-202703, replayed hash-equal by 20261223-204643; the caster soak: batch 20261223-203143; the specials soak: batch 20261223-204214;
+- the `group=pair` flier run was not taken again: its last one is on b67ab746 (batch 20261221-090958), before the rules fixes. The launch check records a new one, or step 12 at the latest.
+
+If game code has changed since b9926266, the launch names newer runs, or the launch check takes them. Smoke and the soaks pin `awareness=rule`, the shared rule of CB 22d. Decision time: see "Step classes".
 
 ### What this batch takes from combat basics
 
-| CB step | What was built (ee55bdb1; 22d and the follow-up at a786226c) | Used by |
+| CB step | What was built (members checked at b9926266) | Used by |
 |---|---|---|
 | 1 | A blinded creature still threatens and flanks, and makes no attack of opportunity: the Blinded row keeps `PreventsAoO` (R1; corrected at the step, RULES_COVERAGE 4.1, 2026-12-19). One "can threaten" predicate, `ThreatSystem.CanThreatenAnything` and `ConditionsPreventThreatening`. Invisibility gives no AC bonus. | 3, 3b, 8 |
 | 2 | The final weapon terms. | 8, 20b |
 | 7 | One touch attack rule, `Combat/Core/TouchAttackRules.cs`: `Attack`, `ArmorClass`, `MissesByConcealment` (the target's concealment or a blinded attacker's 50%, whichever is higher) and `MissesByAttackerBlink`. `UnseenAttacker.Capture` keeps an unseen attacker's +2 and the defender's lost Dexterity when its invisibility ends at the touch. `SpellCaster.TouchAttackMissesByConcealment` forwards to the rule. | 3, 3b, 9, 20b |
-| 9 | `Spell/AreaEffects/CreatureLineOfEffect.cs`: corner lines on the ground, the middle line aloft, a touched edge passes, answers cached and cleared at every turn start. The line walk `IsLineBlocked` and the `Space` struct are public. `HasGazeLine` lets a gaze pass a Wall of Force (`IGazeTransparentBlocker`). Wall of Fire blocks nothing and keeps its flat 20% miss chance. | 4, 8 |
-| 10 | `Combat/Core/CoverRules.cs` (`CoverKind`, `AgainstAttack`, `HasReflexCover`, `BlocksAttackOfOpportunity`), `ShootingIntoMeleeRules`, and the AI fact `FactKey.CoverFromObserver`. | 4, 10, 19 |
+| 9 | `Spell/AreaEffects/CreatureLineOfEffect.cs`: corner lines on the ground, the middle line aloft, a touched edge passes, answers cached and cleared at every turn start. Step 4 corrects the touched edge (GRID-055) and the single middle line (GRID-056), for effect and sight alike. The line walk `IsLineBlocked` and the `Space` struct are public. `HasGazeLine` lets a gaze pass a Wall of Force (`IGazeTransparentBlocker`). Wall of Fire blocks nothing and keeps its flat 20% miss chance. | 4, 8 |
+| 10 | `Combat/Core/CoverRules.cs` (`CoverKind`, `AgainstAttack`, `HasReflexCover`, `BlocksAttackOfOpportunity`), `ShootingIntoMeleeRules`, and the AI fact `FactKey.CoverFromObserver`. `CoverRules.WallCover` gives an aloft pair no cover from a wall at all (GRID-056, step 4). | 4, 10, 19 |
 | 10b, 10c | `NPCDefinition.SkillRanks`, `RacialSkillBonuses` and `ConditionalSkillBonuses`, filled from `Character/Creatures/MonsterSkillData.cs` for every in-scope creature and dragon by `NpcSkillRules.ApplyFromDefinition`. A conditional bonus carries a tag from `SkillBonusConditions` and sits on `CharacterStats.ConditionalSkillBonuses`, which no total reads yet; a check that knows its condition applies it under `NpcSkillRules.ConditionalLedgerSource`. | 1, 6, 10 |
 | 13 | The run, `Combat/Core/RunRules.cs`: refused while blinded (`StartRefusal`) and on or across the four fog and cloud zones and Sleet Storm (`IsSightObscuredAt`, over its own list in `ObscuresSight`). | 4, 4b, 5, 7 |
 | 16, 17 | Ready, `Combat/Core/ReadyRules.cs` and `Combat/Actions/Executors/GameManager.ReadyAction.cs`: four triggers matched on true positions and actions, and a readied counterspell whose Spellcraft check is made in `DispelMagicService.TryResolveCounterspell`. The AI's choice is `AI/AiReadyChoice.cs`. | 8, 17, 23 |
@@ -59,32 +65,39 @@ Books are cited by printed page (PDF page = printed + 1) and never quoted at len
 | 22d | Awareness shared within a side, step 4 of `EncounterAwareness.Decide` (`ShareWithinSides`): after each creature's own hearing and the formian hive mind, a creature aware by its own hearing (`AwarenessReason.Heard`, found by `FirstAwareAlly`, which only accepts that reason) warns every other creature of its side that `CanBeWarned` (not unconscious or magically asleep; no sense condition bars a warning). A warned creature's reason is `AwarenessReason.Warned`, and `AwarenessEntry.OwnReason` keeps its own hearing's. The warning rolls no dice, gives the other side no Listen check and names no square. A scripted list (`FromList`) is not shared. A surprise round now comes only when exactly one side heard the other. | 7b, 10, 17b, 24 |
 | Follow-up | `TestHelpers.ReleaseFromGrid`, used by `TestHelpers.Cleanup` and the new `TestHelpers.DestroyCharacters`, frees a destroyed test creature's grid cells (the TST-058 fix); the runner-level sweep is not built (TST-061). | every new static suite destroys its creatures through `TestHelpers` |
 
-Combat basics is closed. Of its last commits only step 22d changed game code (`EncounterAwareness.cs`); the follow-up changed tests only. Steps 6 and 10 cannot run without CB 10b-10c and 22b-22d.
+Combat basics is closed. Steps 6 and 10 cannot run without CB 10b-10c and 22b-22d. The rules fixes of 2026-12-23 changed these members that the plan touches:
+
+- **The surprise round:** its turn ends the flat-footed state (`ConditionService.OnTurnStart`), and the unaware roll initiative after it (`TurnService.RollInitiativeForSurprised`).
+- **Zones:** a zone holds a creature by any square of its space (`PersistentAreaEffect.IsCharacterInArea`). `IsWholeSpaceInArea` answers R1's test for adjacent melee, and `SightObscuringMissChance` is the clouds' one distance test (F12).
+- **Areas and moves:** cones and lines take the squares the books draw, a stopped move ends in a legal space (`GameManager.EndMoveInLegalSpace`), and a swarm harms everyone in its space (`SwarmRules`).
+- **The AI's second move** (`AIService.TrySecondApproach`): one more AI choice that must ask what its creature knows.
+
+One more change may land before the launch: a faster choice of moves that changes no result. It keeps path searches and the opportunity attacks along a path in shared objects. The launch check reads its diff against steps 4b, 5, 7 and 18, which change step costs, the 5-foot step and what the AI counts along a path.
 
 ### The battle start under combat basics' shared rule
 
-The owner answered combat basics' surprise-round question on 2026-12-21: "share awareness". CB 22d builds it: each creature's hearing is rolled as in CB 22b, then a creature that heard the other side warns every conscious ally. A surprise round now comes only when exactly one side heard the other: in CB 23 that was 21 of 50 baseline soak battles, 19 of 49 caster battles and 18 of 48 specials battles, never with both sides acting (CB 22c's per-creature rule gave 40, 41 and 46). The places this plan had marked as waiting for that answer are settled:
+The owner answered combat basics' surprise-round question on 2026-12-21: "share awareness". CB 22d builds it: each creature's hearing is rolled as in CB 22b, then a creature that heard the other side warns every conscious ally. A surprise round now comes only when exactly one side heard the other: at b9926266 that was 20 of 50 baseline soak battles, 17 of 49 caster battles and 16 of 48 specials battles, never with both sides acting. What this means for the plan:
 
 | Place | Settled |
 |---|---|
-| Hash baseline | the runs that closed combat basics, with `awareness=rule` the shared rule (see "Hash baseline") |
+| Hash baseline | the full run of 2026-12-23, with `awareness=rule` the shared rule (see "Hash baseline") |
 | Step 7b and DR12 | every creature is flat-footed until its first turn, and an aware one's surprise-round turn ends the state (PHB p.133; changed 2026-12-23), so an aware creature may call at the end of that turn; the unaware cannot call before their turn in round 1; the start warning tells allies that the other side is there, not where it stands (DR34) |
 | Step 10, item 1 | scent and tremorsense add awareness (DR30), and that awareness is shared within the side like hearing (DR34): the warner test of CB 22d (`FirstAwareAlly` with `AwarenessReason.Heard`) and the hive mind's test widen to any reason from the creature's own senses |
-| Step 10, item 2 | Spot against Hide at contact decides who is seen when the fight begins, not who is aware (CB D6). Sight at contact adds no awareness, so there is nothing to share; a square seen at contact reaches allies only by a call (DR12), an aware creature's surprise-round turn at the earliest |
+| Step 10, item 2 | Spot against Hide at contact decides who is seen when the fight begins, not who is aware (CB D6). Sight at contact adds no awareness, so there is nothing to share; a square seen at contact reaches allies only by a call (DR12), an aware creature's surprise-round turn at the earliest. The one exception is DR35: a creature that waits without a sound is noticed by Spot, and that does give awareness |
 | Steps 17b and 24 | fair and open fights are compared under the shared rule; the first fair baseline is taken once, at step 17b |
 
-Where the books speak: DMG p.22 lets Spot checks, Listen checks, sight ranges "and so on" decide awareness, which supports scent and tremorsense (DR30); the lookout of DMG p.23 sees the party and warns his comrades, and a formian aware of a danger makes its group aware (MM p.108), so a warning does not depend on the sense that noticed. How a warning is given and what it carries is not in the books: CB 22d's delegated details (RULES_COVERAGE 4.1, 2026-12-21) and DR34 cover it. Step 6 reuses CB 22b's hearing helpers, not its rule; 22d left them unchanged.
+Where the books speak: DMG p.22 lets Spot checks, Listen checks, sight ranges "and so on" decide awareness, which supports scent and tremorsense (DR30) and the Spot checks of DR35; the lookout of DMG p.23 sees the party and warns his comrades, and a formian aware of a danger makes its group aware (MM p.108), so a warning does not depend on the sense that noticed. How a warning is given and what it carries is not in the books: CB 22d's delegated details (RULES_COVERAGE 4.1, 2026-12-21) and DR34 cover it. Step 6 reuses CB 22b's hearing helpers, not its rule; 22d left them unchanged.
 
 ### Findings (verified 2026-12-18 and 2026-12-19 at 9b1cedfb)
 
-Counts are greps or scripts over the source with comments removed, so treat them as close, not exact.
+Counts are greps or scripts over the source with comments removed, so treat them as close, not exact. Those marked "at b9926266" were taken again on 2026-12-23.
 
 **The knowledge layer**
 
 - **F1. The seam exists and always tells the truth.** `AI/Knowledge/KnowledgeService.cs` holds a settable static `Provider`; the only one is `OmniscientKnowledgeProvider`. `ViewOf(observer, subject)` returns an `ITargetView` of facts (`FactKey`), each with a `KnowledgeLevel`. The personality considerations read only this view and score an unknown fact as 0, so they already work with a provider that hides facts.
-- **F2. `AI/Valuation/TargetNumbers.cs` is the second half of the seam** (416 lines). Batches 14-16 routed most number reads of the AI's valuation code through it: 135 calls in 13 files. Most of its members take only the target, not the observer.
-- **F3. About 300 reads bypass both.** A script over the AI's core files counts 307 direct reads of another creature: 108 positions, 63 hit point and wound reads, 10 armor classes, 20 saves and defenses, 46 class, feat or gear reads, 54 conditions and 6 types. The largest are `Services/AIService.cs` (82), the 20 profile files (76) and `AI/AISpellcastingStrategist.cs` (43).
-- **F4. The AI gets its list of creatures mostly in one place.** `GameManager.GetAllCharactersForAI` is called 92 times from 41 files outside the tests at ee55bdb1 (82 from 34 at f4ab1af5; combat basics' new AI choices call it too). At least sixteen AI choices take the full list another way, through `GetAllCharacters()`:
+- **F2. `AI/Valuation/TargetNumbers.cs` is the second half of the seam** (450 lines). Batches 14-16 routed most number reads of the AI's valuation code through it: 143 calls in 14 files at b9926266. Most of its members take only the target, not the observer.
+- **F3. About 300 reads bypass both.** A script over the AI's core files counted 307 direct reads (at f4ab1af5, not taken again) of another creature: 108 positions, 63 hit point and wound reads, 10 armor classes, 20 saves and defenses, 46 class, feat or gear reads, 54 conditions and 6 types. The largest are `Services/AIService.cs` (82), the 20 profile files (76) and `AI/AISpellcastingStrategist.cs` (43).
+- **F4. The AI gets its list of creatures mostly in one place.** `GameManager.GetAllCharactersForAI` is called 93 times from 41 files outside the tests at b9926266. At least sixteen AI choices take the full list another way, through `GetAllCharacters()`:
 
   | Choice | Place |
   |---|---|
@@ -97,7 +110,7 @@ Counts are greps or scripts over the source with comments removed, so treat them
   | the square of a summoned creature, the Dimension Door escape | `Spell/Resolution/GameManager.CastDeciders.cs`, `GameManager_Spells_D.cs` |
 
   The bombardier beetle's spray aim (`_Core/GameManager.AttackedReactions.cs`) is one more, if it counts as a choice.
-- **F5. Decisions are already timed, unevenly.** `AiDecisionTimer.Open` is called at 39 places outside the tests at ee55bdb1 (34 at f4ab1af5; combat basics' feat-attack and move-attack-move choices added five). 14 of them time single terms inside `AI/Personality/AiBlend.cs`, the choices of F4 have none, and the timer does nothing in a release build.
+- **F5. Decisions are already timed, unevenly.** `AiDecisionTimer.Open` is called at 39 places outside the tests at b9926266. 14 of them time single terms inside `AI/Personality/AiBlend.cs`, the choices of F4 have none, and the timer does nothing in a release build.
 - **F6. A lint guards the layer, over two folders.** `Tests/AI/OmniscienceLintTests.cs` reads `AI/Personality` and `AI/Valuation` only, and only for variables named like a target. It misses the rest of the AI, and a foe passed as `attacker` (AI-092).
 - **F7. Handing over a "known creature" type instead would cost far more.** A scan of the same AI files finds about 960 calls that pass a creature to another function, through about 490 function names (a textual upper bound). Each would need a decision. This is why the plan widens the provider instead (DC1).
 
@@ -113,12 +126,12 @@ Counts are greps or scripts over the source with comments removed, so treat them
 - **F10. The miss chance is computed with options.** `GetMissChanceCore` takes ranged or melee, "if outlined by Faerie Fire", "without magical darkness", and may have no attacker at all. It counts a blinded attacker's own 50% elsewhere, in the attack. Any one sight rule must carry those options.
 - **F11. The sneak attack gate tests concealment without naming the attacker** (CMB-311). It ignores a blinded rogue (CMB-302) and darkness between the two, and refuses a rogue with See Invisibility. Favored enemy damage ignores invisibility and incorporeality (CRE-300).
 - **F12. Obscuring zones disagree with the book.**
-  - Five cloud effects carry a copy of one distance test, but only Obscuring Mist and Fog Cloud call it. Solid Fog, Stinking Cloud and Sleet Storm give a flat 20% at any distance.
+  - The five cloud effects share one distance test, `PersistentAreaEffect.SightObscuringMissChance`: 20% within 5 feet or when only part of the target is inside, otherwise 50%. But an attack asks it only for Obscuring Mist and Fog Cloud (`EvaluateEffectMissChanceAgainstAttacker`). Solid Fog, Stinking Cloud and Sleet Storm give a flat 20% at any distance.
   - Wall of Fire gives 20%, where the book makes it opaque.
-  - `DarknessAreaEffect.GetAttackConcealmentMissChance` also gives 20% when only the attacker's own square is dark.
-  - No fog slows movement (CHR-183). Solid Fog halves the speed instead of setting 5 feet and does not bar the 5-foot step (SPL-208); Solid Fog and Sleet Storm bar a charge line.
+  - `DarknessAreaEffect.GetAttackConcealmentMissChance` also gives 20% when only the attacker's own square is dark, and measures from anchor square to anchor square (CMB-374).
+  - No fog slows movement (CHR-183) or bars the 5-foot step (GRID-039). Solid Fog halves the speed instead of setting 5 feet (SPL-208), and its bar on ranged weapon attacks (`SolidFogAreaEffect.BlocksRangedAttack`) has no caller (SPL-469). Solid Fog and Sleet Storm bar a charge line.
 - **F13. Ordinary light does not exist.** `provides_light` on the torch is read by nothing. The only light rules are the Darkness, Deeper Darkness and Daylight zones (batch 16 step 8b).
-- **F14. Senses are scattered.** Darkvision and scent have fields on `CharacterStats`, fed by race, goggles and templates. Blindsight, blindsense, tremorsense and the mastiff's and hellcat's abilities are text or unread tags (CRE-292, CRE-308). Compared with the MM type rules, 27 creatures lack darkvision and 60 lack low-light vision. True Seeing grants only the sight of invisible creatures (SPL-131).
+- **F14. Senses are scattered.** Darkvision and scent have fields on `CharacterStats`, fed by race, goggles and templates; a monster's own darkvision and low-light vision are text only (CRE-480). Blindsight, blindsense, tremorsense and the mastiff's and hellcat's abilities are text or unread tags (CRE-292, CRE-308). Compared with the MM type rules, 27 creatures lacked darkvision and 60 lacked low-light vision before the creature data was corrected on 2026-12-23 (recount at step 1). True Seeing grants only the sight of invisible creatures (SPL-131). The erinyes' constant true seeing and the devils' sight in darkness do nothing (CRE-357).
 - **F15. Finding the unseen is thin.** `PerceptionRules.ProcessTurnStart` rolls one Listen check at DC 20, and only for creatures the observer had already seen (CMB-182, CMB-183). Success always gives the exact square. Spot is rolled in one case only: by a creature with See Invisibility, against Hide. Being struck, groping and calls between allies do not exist (CMB-303).
 - **F16. The one position store has many writers.** `AI/LastKnownPositionTracker.cs` is a component on every creature. It is written at turn start, from three places inside AI choice code, by the attack itself (`TryResolveLastKnownPositionAutoMiss`), when a caster vanishes (`_Core/GameManager.cs`), and by the AI's miss counter (`GameManager.NPCTurns.cs`). The attack reads the store to decide an automatic miss, so a rule depends on what the AI happened to ask.
 - **F17. An attack on an unseen creature prints its true square** in the combat log, and the AI recognises that miss by its wording.
@@ -126,14 +139,14 @@ Counts are greps or scripts over the source with comments removed, so treat them
 **The player's side**
 
 - **F18. The screen shows the truth.** The hover tooltip prints any creature's state, conditions, challenge rating and special abilities (UI-054). Enemy panels show hit points. Invisible enemies keep a token.
-- **F19. Numbers leak from many lines.** Outside the tests, about 261 lines in 92 files print an AC, a DC or spell resistance, and about 76 print hit points. About 1,540 calls write to the log. Creature names are not unique: three celestial dogs from one summon share a name.
+- **F19. Numbers leak from many lines.** Outside the tests, about 261 lines in 92 files print an AC, a DC or spell resistance, and about 76 print hit points. About 1,617 calls in 119 files write to the log (at b9926266). Creature names are not unique: three celestial dogs from one summon share a name.
 - **F20. One funnel carries the combat log.** `CombatUI.ShowCombatLog` first calls the harness hook `ScenarioHooks.CombatLog`, then queues or applies the line. `Tests/UI/CombatPresentationTests.cs` pins that first statement. The harness hashes the text with `<...>` tags stripped (`ScenarioTrace.TagRegex`). A filter placed after the hook therefore cannot move a hash. The log draws rich text (`CombatLogPanel`, `supportRichText`): it knows colour and bold tags, but not `<link>`. So a filter must remove the link tags, and only those, before the line is drawn.
 - **F21. Grouped AI turns play back later than they resolve.** Everything the screen shows must be decided when the rules run, as the token pictures already are, and never when the picture is drawn.
 - **F22. Settings live in `_Core/GameSettings.cs`** and last for the session. "Group AI turns" is the pattern to copy: a field, a button on the log's title bar, a hotkey in `Utilities/DebugCommands.cs`, and a harness option in `ScenarioRunner`. Ctrl+I is not free: `Services/InputService.cs` opens the inventory on I without checking Ctrl. L is unused.
 
 **Encounters and method**
 
-- **F23. Most random fights need no light.** From `Assets/StreamingAssets/dungeon_encounters.csv`, weighted by the d% roll, the share of encounters with at least one enemy that cannot see in the dark is 18%, 29%, 18%, 5%, 19%, 19%, 12% and 8% at dungeon levels 1 to 8. The average is about 16%. The sort used type rules and spot-checked MM entries. Step 1 recomputes it from data. It was the ground for Q1: a rule that lights a fight only when an enemy needs light would leave about 5 of 6 random fights dark.
+- **F23. Most random fights need no light.** From `Assets/StreamingAssets/dungeon_encounters.csv`, weighted by the d% roll, the share of encounters with at least one enemy that cannot see in the dark is 18%, 29%, 18%, 5%, 19%, 19%, 12% and 8% at dungeon levels 1 to 8. The average is about 16%. The sort used type rules and spot-checked MM entries. The encounter rows and the creature data were corrected since, and the sort took dungeon animals as blind in the dark, which DR36 changes. So these numbers are recounted from data at step 1. They were the ground for Q1: a rule that lights a fight only when an enemy needs light would leave about 5 of 6 random fights dark.
 - **F24. The harness can prove a refactor.** A job's hash covers its whole event trace, including the log text. One random stream is seeded per job. So a step that changes no choice, no die and no line gives equal hashes, and one that does shows where.
 
 ## Rules decisions (explicit RAW)
@@ -146,24 +159,37 @@ Rules are in our own words. The step that applies a reading records it in `docs/
   - Melee against an adjacent target: concealment only if the target's whole space is inside the concealing effect. Melee at longer reach uses the ranged rule.
   - Concealment sources do not add up. Nobody makes an attack of opportunity against a creature with total concealment, even knowing its square. To a blinded creature every opponent has total concealment (DMG p.300), so it makes none. It still threatens.
   - Darkness and shadow give no concealment against a creature with darkvision.
-- **R2. Line of sight** (PHB p.310). A has line of sight to B if any line between their two spaces is clear. A line that only touches a blocking square is blocked. It works both ways. A blind viewer has none, nor does anyone to an invisible target. This test and R1's are opposites: one clear line is enough to see, and one crossed line is enough to conceal. They need separate code.
+  - What cancels a miss chance: True Strike cancels that of a concealed target (PHB p.296), and with it that of total concealment and of the attacker's own blindness (PHB p.152, DMG p.300). Improved Precise Shot ignores anything less than total concealment (PHB p.96).
+  - The sources that do not hide the creature (DR16, DR40) answer two separate questions. If several apply, the highest one left is rolled.
+
+    | Source | Bars a sneak attack | Cancelled by True Strike |
+    |---|---|---|
+    | Displacement, the cloak of displacement | yes, unless seen through or outlined (R13) | yes (PHB p.152) |
+    | Blink | yes, 50% | no, the target is ethereal (PHB p.206; CMB-337) |
+    | Blink, the attacker sees the invisible | no | no: its 20% stays (PHB p.206) |
+    | Blink, the attacker can only strike the ethereal | yes, 20% | yes: the page calls this 20% concealment (PHB p.206) |
+    | Entropic Shield | no (DR40) | no (DR40) |
+    | Incorporeal | its own immunity does (DMG p.295) | no (MM p.310; CMB-337) |
+
+  - A gazer that has concealment (20%) from a looker is met without a save that often. This is rolled apart from averting the eyes (DMG p.294). A looker from which the gazer has total concealment meets no gaze and rolls nothing (DR41).
+- **R2. Line of sight and line of effect** (PHB p.310, p.176). A has line of sight to B if any line from any point of A's space to any point of B's is clear. A line that touches a blocking square is not clear. It works both ways. A blind viewer has none, nor does anyone to an invisible target. Line of effect is the same test without the limits of vision: a solid barrier stops it, fog, darkness and invisibility do not. Today's shared line walk passes a touched edge and uses one line aloft; step 4 corrects it once for both (GRID-055, GRID-056). Cover keeps its own corner test (PHB p.150-151). This test and R1's are opposites: one clear line is enough to see, and one crossed line is enough to conceal. They need separate code.
 - **R3. Light** (PHB p.164-165).
   - Bright light: everyone sees. Shadowy illumination: concealment, and a creature may hide. Darkness: creatures without darkvision are in effect blinded.
-  - Low-light vision doubles the radius of light sources. Dragons see twice as well as humans in normal light and four times as well in shadowy light, and have darkvision 120 feet (MM p.69).
+  - Low-light vision doubles the radius of light sources. Dragons see twice as well as humans in normal light and four times as well in shadowy light, and have darkvision 120 feet (MM p.69). A giant owl sees five times as far as a human in dim light (MM p.205).
   - A light carried by an invisible creature still shines (PHB p.245, DMG p.296). Its bearer stays unseen.
 - **R4. Blinded by darkness** (DMG p.302). Such a creature:
   - loses precision damage (sneak attack, favored enemy);
-  - pays double for each square it moves into, and cannot run or charge; nor can it take a 5-foot step (PHB p.144) or withdraw (PHB p.143);
+  - pays double for each square it moves into, and cannot run or charge; nor can it take a 5-foot step (PHB p.144, p.304) or withdraw (PHB p.143);
   - has a 50% miss chance. If it has not pinpointed a foe, a melee attack goes to a random square in reach, and a ranged attack or spell goes in a random direction, at the closest target that way;
   - loses its Dexterity bonus to AC and takes -2 AC;
   - takes -4 on Search and on most Strength and Dexterity skills, and fails anything that needs sight;
   - can neither use nor suffer a gaze;
   - may listen for foes each round as a free action.
-- **R5. Magical darkness** (PHB p.216). It sheds shadowy light, so nobody is blinded inside it. Creatures in the area have concealment (20%), against darkvision too. Baatezu see through it (MM p.306).
+- **R5. Magical darkness** (PHB p.216). It sheds shadowy light, so nobody is blinded inside it. Creatures in the area have concealment (20%), against darkvision too. Baatezu see through it (MM p.51, p.306). The sense comes from each creature's entry, not from the `Baatezu` tag, which the chain devil wrongly carries (CRE-174, CRE-357).
 - **R6. Clouds.**
   - Obscuring mist and fog cloud block all sight beyond 5 feet, darkvision included, and give 20% within 5 feet (PHB p.232, p.258). Solid fog and stinking cloud are banks like fog cloud (PHB p.281, p.284). Sleet storm blocks all sight inside it, even at 5 feet, and puts out torches (PHB p.280).
-  - Fog, like darkness, doubles the cost of movement, and several hampering conditions multiply (PHB p.163, Table 9-4; CHR-183). A creature cannot run (PHB p.163) or charge (PHB p.154) through a square that slows movement. Blind-Fight halves the loss (PHB p.89).
-  - Solid fog sets its own speed of 5 feet, whatever the normal speed, and allows no 5-foot step (PHB p.281). That replaces the doubling (DR33).
+  - Fog, like darkness, doubles the cost of movement, and several hampering conditions multiply (PHB p.163, Table 9-4; CHR-183). A creature cannot run (PHB p.163) or charge (PHB p.154) through a square that slows movement, nor take a 5-foot step into or out of one, and a blinded creature takes none at all (PHB p.304; DR22, GRID-039). Blind-Fight halves the speed lost to fog, darkness or blindness (PHB p.89) and lifts none of these bars, since the creature is still slowed. Freedom of Movement lifts them in a spell's fog (DR29). An incorporeal creature moves at full speed even when it cannot see (MM p.311).
+  - Solid fog sets its own speed of 5 feet, whatever the normal speed, and allows no 5-foot step (PHB p.281). That replaces the doubling (DR33). It also gives -2 on melee attack and damage rolls, as built, and stops ranged weapon attacks, though not rays (PHB p.281; SPL-469).
   - A creature left with too little speed for one square may move 5 feet as a full-round action. It provokes as normal movement does (PHB p.144, p.163).
 - **R7. Walls.** Wall of Fire is opaque (PHB p.298). A Wall of Force is invisible and gazes pass through it (PHB p.298-299). A melted Wall of Ice leaves steamy fog for 10 minutes (PHB p.299).
 - **R8. Unseen attackers.**
@@ -184,28 +210,28 @@ Rules are in our own words. The step that applies a reading records it in `docs/
   | | it holds still | 30 |
   | | it is completely immobile, an object, or an undead or construct that holds still | 40 |
 
-  The Spot rows are for invisible creatures only (DR7). Beating the DC by 20 gives the square. An incorporeal creature never has a scent, and makes a sound only when it chooses to. A sleeping listener takes -10 (PHB p.79); a fascinated one -4 on reactive checks (DMG p.301).
+  The Spot rows are for invisible creatures only (DR7). Beating the DC by 20 gives the square. An incorporeal creature never has a scent, and makes a sound only when it chooses to. A sleeping listener takes -10 (PHB p.79); a fascinated one -4 on reactive checks (DMG p.301). Lullaby gives -5 on Listen and Spot (PHB p.249; SPL-241 keeps its area), and an ice storm -4 on Listen inside it (PHB p.243).
 - **R10. A free check needs a new chance.** The DMG gives the Listen check every round. Looking or listening again for something already missed is a move action (PHB p.79, p.83).
 - **R11. Attacking an unseen creature's square.** The attacker chooses the square. If nobody is there, the miss chance is rolled anyway, its result stays hidden, and the attacker is told only that it missed (DMG p.295).
 - **R12. Being struck and groping** (DMG p.295, p.302-303). A struck creature knows its attacker's square. If the attacker's reach is over 5 feet, it knows only the general location. Groping is a standard action: touch attacks into two adjacent squares, 50% miss chance, no damage, and a hit gives the square. The knowledge is good until the unseen creature moves.
-- **R13. Precision damage.** A sneak attack needs a target the rogue can see, and never works against concealment (PHB p.50). Favored enemy damage has no such bar (PHB p.47). It is lost against an incorporeal creature, against an invisible one (DR26 makes an exception), and while the ranger is blinded by darkness (DMG p.295, p.302).
-- **R14. Aiming a spell** (PHB p.175-176). The caster must see or touch a target. An ally made invisible is as unseen as anyone (PHB p.245). A ray may be fired at a creature the caster cannot see, as a ranged attack can.
+- **R13. Precision damage.** A sneak attack needs a target the rogue can see, and never works against concealment (PHB p.50). So a blinded rogue has none (CMB-302). Displacement counts as concealment here unless the attacker has True Seeing (PHB p.223), and Blink unless it sees the invisible (PHB p.206), although neither hides the creature (DR16). Favored enemy damage has no such bar (PHB p.47). It is lost against an incorporeal creature, against an invisible one (DR26 makes an exception), and while the ranger is blinded by darkness (DMG p.295, p.302).
+- **R14. Aiming a spell** (PHB p.175-176). The caster must see or touch a target. An ally made invisible is as unseen as anyone (PHB p.245). A ray may be fired at a creature the caster cannot see, as a ranged attack can. Turning undead needs line of effect, not sight (PHB p.159), so no step adds a sight test to it.
 - **R15. A charge needs line of sight** to the opponent at the start of the turn (PHB p.155).
 - **R16. Wounds show, but do not slow** (PHB p.145). Anyone who sees a creature can tell unhurt from wounded. How close to death it is takes the Deathwatch spell (PHB p.217). DR23 covers disabled, dying and dead.
 - **R17. Other senses.**
-  - **Blindsight** makes invisibility, darkness, blur, displacement and most concealment irrelevant in its range. It needs line of effect, does not expose its bearer to gazes, and fails when a bearer that relies on hearing is deafened (DMG p.290, MM p.306). Inside its range its bearer maneuvers as a sighted creature does (MM p.306): fog and darkness cost it no extra movement, and it may run and charge through them. Invisible incorporeal or ethereal creatures escape it (DMG p.296).
-  - **Blindsense** gives the square. The foe keeps total concealment and still denies the Dexterity bonus (DMG p.291, MM p.306).
+  - **Blindsight** makes invisibility, darkness, blur, displacement and most concealment irrelevant in its range. It needs line of effect, does not expose its bearer to gazes, and fails when a bearer that relies on hearing is deafened or in a silence: the destrachan (MM p.50) and the darkmantle, which then also loses its +4 on Listen and Spot (MM p.38). See DMG p.290 and MM p.306. Inside its range its bearer maneuvers as a sighted creature does (MM p.306): fog and darkness cost it no extra movement, it may run, charge and take a 5-foot step through them, and blindness gives it no miss chance (DMG p.290). An invisible attacker inside the range gets no +2 and denies no Dexterity bonus. Invisible incorporeal or ethereal creatures escape it (DMG p.296).
+  - **Blindsense** gives the square. The foe keeps total concealment and still denies the Dexterity bonus (DMG p.291, MM p.306). The dire bat's works by echoes (MM p.63).
   - **Tremorsense** locates anything that touches the ground and moves or acts. Its bearer must touch the ground too (DMG p.299, MM p.316).
   - **Scent** notices a creature within 30 feet, 60 for a strong smell and 90 for an overpowering one such as a troglodyte's stench. Noting the direction is a move action. Within 5 feet it gives the square (DMG p.298, MM p.314).
-  - **Sightless creatures.** A grimlock has blindsight 40 feet; beyond that everything has total concealment from it (MM p.140). A destrachan has blindsight 100 feet, by hearing (MM p.50). Oozes are blind (MM p.313) and have blindsight 60 feet (MM p.201-202). All are immune to gazes and to effects that need sight.
-  - **Darkvision** does not reveal the invisible (DMG p.292). **True Seeing** sees through darkness, invisibility, blur and displacement within 120 feet. It does not remove concealment in general, fog included (PHB p.296).
+  - **Sightless creatures.** A grimlock has blindsight 40 feet; beyond that everything has total concealment from it (MM p.140). A destrachan has blindsight 100 feet, by hearing (MM p.50). Oozes are blind (MM p.313) and have blindsight 60 feet (MM p.201-202). All are immune to gazes and to effects that need sight, such as Flare (PHB p.232), Rainbow Pattern (PHB p.268) and being blinded by Glitterdust or Blindness (SPL-525).
+  - **Darkvision** does not reveal the invisible (DMG p.292). **True Seeing** sees through darkness, invisibility, blur and displacement within 120 feet. It does not remove concealment in general, fog included (PHB p.296). An erinyes has it always (MM p.54; CRE-357). Animals met in a dungeon have darkvision (DMG p.76; DR36).
 - **R18. Monsters that are hard to see by nature.**
   - Always invisible: the phantom fungus (MM p.207) and the invisible stalker (MM p.161). Invisibility Purge does not reveal these two.
   - The hellcat is invisible wherever a human could see. In the dark it is a faint outline, seen up to 30 feet, or 60 with low-light vision; magical darkness hides even that (MM p.55; DR27).
   - The shadow mastiff can take total concealment in any light but full daylight. Torches and the Light spell do not stop it; a Daylight spell does (MM p.222).
-  - An invisible creature cannot use a gaze at all (DMG p.296).
+  - An invisible creature cannot use a gaze at all, not even on a viewer that sees it (DMG p.294, p.296; CRE-471). While it is outlined by Glitterdust or Faerie Fire (PHB p.229), or an Invisibility Purge suppresses its invisibility (PHB p.245), it counts as visible and its gaze works.
 - **R19. Hide and Spot** (PHB p.76, p.83). Hiding needs cover or concealment and fails while observed. Soft cover is not enough (PHB p.151). Within 60 feet of a viewer with darkvision, shadow and darkness do not help (PHB p.165); cover, invisibility, fog and foliage do (PHB p.153). Hide takes -5 when the creature moves faster than half speed, and -20 when it attacks, runs or charges (PHB p.76). Spot takes -1 per 10 feet and -5 when distracted.
-  - **Monsters with their own Spot DC.** Gelatinous cube and gray ooze: 15 to notice one at any time, moving or not (MM p.202). Gargoyle: 20 while it holds still (MM p.113). Assassin vine: 20 at rest (MM p.20); the game has it only as a wild shape form.
+  - **Monsters with their own Spot DC.** Gelatinous cube and gray ooze: 15 to notice one at any time, moving or not (MM p.202). Gargoyle: 20 while it holds still (MM p.113). Assassin vine: 20 at rest (MM p.20); the game has it only as a wild shape form. A cloaker or darkmantle that lies still has no printed DC: Spot is opposed by its Hide, +8 and +10 (MM p.36, p.38). DR35 uses this list at the battle start.
   - A creature that walks into an unnoticed cube is engulfed, and one that walks into an unnoticed gray ooze is hit automatically (MM p.202).
 - **R20. Light sensitivity.** Orcs (MM p.203), kobolds (MM p.161), duergar and deep dwarves (MM p.92) are dazzled in bright sunlight or in the radius of a Daylight spell. Drow are blinded for 1 round, then dazzled (MM p.103).
 - **R21. Knowledge and Spellcraft.**
@@ -222,19 +248,19 @@ Where the books are silent or unclear. Each is recorded as a "delegated RAW read
 - **DR1. The light on the subject decides whether it is seen,** together with the viewer's senses. A creature in the dark sees a lit foe; the lit foe does not see it. *Strong:* the DMG's kobold example (DMG p.22) and its guards in the dark (DMG p.67). Only PHB p.164 read alone points the other way.
 - **DR2. R4 splits in two.** Miss chance, precision damage and gazes are judged for each pair of creatures: can A see B? Movement, AC and skill penalties follow the creature itself: is it standing in, or moving into, darkness it cannot see through? *Medium:* it follows from DR1.
 - **DR3. Magical darkness gives concealment** when the subject stands in it, or, for ranged and reach attacks, when R1's line passes through it. The attacker's own dark square counts only if the line has to cross more dark squares. Ordinary darkness works by DR1 instead, because the DMG's examples settle it and no page does so for the spell. *Medium.* This narrows a batch 16 behaviour.
-- **DR4. Fog.** If either creature stands in the cloud, the distance between them decides, as the spells say (R6). If neither does, the cloud blocks sight when every line between them crosses more than 5 feet of it. *Medium.* The spells do not cover the second case.
+- **DR4. Fog.** If either creature stands in the cloud, the distance between them decides, as the spells say (R6). If neither does, the cloud blocks sight when every line between them crosses more than 5 feet of it. *Medium.* The spells do not cover the second case. A creature with part of its space outside the cloud is seen by that part: 20%, never total (as built, `SightObscuringMissChance`).
 - **DR5. Wall of Ice and Resilient Sphere do not block sight.** Their entries do not say (PHB p.258, p.299). *Medium.*
 - **DR6. The DMG's DCs for invisible creatures are followed** over the PHB glossary, which gives the *square* at Spot DC 20 or 40 (PHB p.309-310) and contradicts both the DMG and PHB p.83. PHB p.153 also leans toward the glossary. "Fights" in R9 means the creature attacked, or cast a spell with words, since the observer's last turn. "Active" for Spot means it moved or acted in that time. *Medium.*
 - **DR7. One Listen roll per observer and round,** at the start of its turn, against all unseen foes together. A free Spot roll comes only when an unseen foe within 30 feet has moved or acted since the observer's last one. No unseen foe in range means no roll. *Listen strong, Spot medium.*
   - The Spot roll is for an **invisible** foe only, and only if the observer could see that place. Fog, sleet, an opaque wall and darkness leave nothing to spot (PHB p.232, p.258, p.280; DMG p.302).
   - A blinded or sightless observer never gets a Spot roll. Hearing, touch, scent and calls still work for it.
-- **DR8. A remembered square stays remembered until the observer learns better:** it notices the creature elsewhere, would see it there and does not, or enters the square. It is **not** told that an unseen creature has left. The attack itself is resolved by where the creature really is. *Medium, with a counter-text:* the DMG says the location is unknown again once the creature moves (R12). Saying so to the observer would reveal the move, against the spirit of R11.
+- **DR8. A remembered square stays remembered until the observer learns better:** it notices the creature elsewhere, would see it there and does not, or enters the square. The square includes its height, so a flier that climbs above it has left it. The observer is **not** told that an unseen creature has left. The attack itself is resolved by where the creature really is. *Medium, with a counter-text:* the DMG says the location is unknown again once the creature moves (R12). Saying so to the observer would reveal the move, against the spirit of R11.
 - **DR9. A ranged attack from an unseen foe gives only its direction.** The DMG says so for blinded victims (p.303). For an invisible archer, p.295 read by its letter gives the square, since its only exception is a long reach. *Medium, against the letter of DMG p.295.*
 - **DR10. The random square of R4 is for darkness only.** A creature blinded by anything else, or facing an invisible or fogged foe, chooses its square (PHB p.152, DMG p.295). *Medium:* the DMG limits its list to darkness.
-  - A remembered square counts as pinpointed here. By the letter it stops counting once the foe moves (R12), but a sudden random strike would then tell the attacker that it has.
+  - A remembered square counts as pinpointed here. By the letter it stops counting once the foe moves (R12), but a sudden random strike would then tell the attacker that it has. CMB-429 is built by this reading (steps 8 and 8b).
 - **DR11. The AI is told no more than the player** about a miss at a square (R11). *Strong,* by the parity rule.
-- **DR12. One call per round.** At the end of its turn a creature tells allies who hear and understand it the square of an unseen foe that they lack. A creature that is flat-footed, silenced, unconscious, paralyzed or without a language calls nothing. This adopts two limits that PHB p.144 leaves to the DM. *Medium to weak.*
-- **DR13. The +2 to hit belongs to an invisible attacker,** as Table 8-5 words it, and to a blinking one, which strikes as if invisible (PHB p.206). Other ways of being unseen deny the Dexterity bonus only. *Strong.*
+- **DR12. One call per round.** At the end of its turn a creature tells allies who hear and understand it the square of an unseen foe that they lack. A creature that is silenced, unconscious, paralyzed or without a language calls nothing. A caller has just had its turn, so it is never flat-footed; the optional bar on speaking while flat-footed (PHB p.144) is not used. This adopts one limit that PHB p.144 leaves to the DM: speaking on one's own turn only. *Medium to weak.*
+- **DR13. The +2 to hit belongs to an invisible attacker,** as Table 8-5 words it, and to a blinking one, which strikes as if invisible (PHB p.206). An attacker that is both gets it once, and a blinded target gives it to neither (CMB-372). Other ways of being unseen deny the Dexterity bonus only. *Strong.*
 - **DR14. Shadow Blend takes no action and does not end when the mastiff attacks.** The entry is silent. *Medium.*
   - It is concealment, not invisibility. So See Invisibility, Invisibility Purge, darkvision, low-light vision and True Seeing do not help against it.
   - The mastiff is found by Listen and scent like any unseen creature. For Spot it uses the DCs of R9, although those are written for invisible creatures. *Medium.*
@@ -245,40 +271,61 @@ Where the books are silent or unclear. Each is recorded as a "delegated RAW read
 - **DR17. Useful facts from a Knowledge check come in a fixed order:** immunities and damage reduction, weaknesses, special attacks, then special qualities. The book gives no order. "Hit Dice" means the creature's total. *Medium.*
 - **DR18. A dropped torch keeps burning** for the rest of the fight, unless sleet puts it out. The PHB gives only its hour (p.127). *Medium to strong.*
 - **DR19. A lit room is not bright sunlight.** R20 applies inside a Daylight spell, never in an ordinarily lit fight. *Strong for light sensitivity* ("bright sunlight"); *medium for the drow,* whose entry says bright light and names sunlight and Daylight as examples (MM p.103).
-- **DR20. The Darkness spell's dim light does not slow movement.** Nobody is blinded in it, and the DMG ties the cost to being blinded. *Medium.* Against it: Table 9-4 slows movement for poor visibility, without asking for blindness (PHB p.163).
+- **DR20. The Darkness spell's dim light does not slow movement,** so it bars no 5-foot step either. Nobody is blinded in it, and the DMG ties the cost to being blinded. *Medium.* Against it: Table 9-4 slows movement for poor visibility, without asking for blindness (PHB p.163).
 - **DR21. Every unseen foe is heard by one rule.** The PHB's Listen rules hold for any sound: the check opposed by Move Silently, +1 per 10 feet, doors and walls (PHB p.78-79), and DMG p.302 uses the same check in darkness. The reading is the extension: the DMG's rows for an invisible creature that fights or speaks (p.295) serve for any unseen foe, as PHB p.78's rows for talking and a battle suggest. *Strong for the PHB part, medium for the extension.*
-- **DR22. Ordinary fog does not bar a 5-foot step.** PHB p.144 names difficult terrain and darkness only, and Solid Fog bars the step in its own text (PHB p.281), which a general bar would not need. *Medium:* Table 9-4 puts fog and darkness in one row.
+- **DR22. Ordinary fog bars the 5-foot step,** into or out of an obscured square, as difficult terrain does in the game. The step is barred whenever movement is hampered (PHB p.304), and Table 9-4 counts fog, like darkness, as poor visibility that hampers it (PHB p.163). Freedom of Movement lifts the bar in a spell's fog (DR29). *Strong.* Against it: PHB p.144 names only difficult terrain and darkness, and Solid Fog repeats the bar in its own text (PHB p.281). The same page bars it for the blinded. Step 4b builds the bar for fog and for the blinded, step 5 for darkness. Creatures held to half speed stay with GRID-039.
 - **DR23. Anyone who sees a creature can tell whether it is disabled, down or dead.** PHB p.145 supports only that wounds show. Deathwatch, which tells the dead from the dying (PHB p.217), speaks against it. *Medium.*
 - **DR24. Against an invisible creature the DMG's -4 and -20 for speed replace the PHB's -5 and -20** on the Move Silently roll (PHB p.79); they are never added together. Against other unseen foes (fog, darkness) the PHB's penalties stand. *Medium:* against the letter, the DMG's DC is the check result, which already carries the PHB's penalty (DMG p.295).
 - **DR25. Uncanny dodge and Blind-Fight also keep the Dexterity bonus against an attacker hidden by fog or Shadow Blend,** not only against an invisible one. *Medium to strong.* Neither helps a creature that is itself blinded, by the condition or by darkness: those take the Dexterity bonus themselves (DMG p.300, p.302).
 - **DR26. A creature that can see the invisible may deal precision damage to an invisible foe.** The DMG's immunity is written without exception (p.295); See Invisibility lets its user see such creatures as if they were visible (PHB p.275). *Medium to strong.*
 - **DR27. The hellcat's outline in the dark** is seen without concealment inside its range. Darkvision does not extend that range. *Medium:* the entry says neither (MM p.55); against it, in the dark the hellcat is not invisible, and darkvision sees normally there (DMG p.302).
-- **DR28. Sanctuary does not stop a swarm's damage.** It falls on everyone in the swarm's space without an attack roll (MM p.316), and Sanctuary leaves area effects alone (PHB p.274). *Medium:* the stat blocks do list it as the swarm's attack. This keeps today's behaviour.
-- **DR29. Freedom of Movement lifts Solid Fog's own rules and nothing else.** That Solid Fog no longer slows it to 5 feet or bars its 5-foot step is the spell's text, which names solid fog (PHB p.233). The reading is the rest: fog's doubled cost stays, because Blind-Fight calls it a penalty for not seeing (PHB p.89) and Freedom of Movement gives no sight; a natural fog and a Fog Cloud then cost the same. So in Solid Fog the creature moves as in a fog cloud, and a charge through fog still needs a target in view (R15). *Medium to strong.*
-- **DR30. Scent and tremorsense decide awareness at the start, with no check.** A creature whose scent or tremorsense reaches an opponent at the start layout is aware of it: each notices a creature in range without sight (MM p.314, p.316). The start layout stands for the approach, which happens off the map and out of sight (CB D6). Blindsight and blindsense need line of effect (MM p.306), which that approach does not give, so like sight they add no awareness at contact. Tremorsense needs the opponent in contact with the ground, scent its range by strength of smell (R17). *Medium.*
+- **DR28. Sanctuary does not stop a swarm's damage.** It falls on everyone in the swarm's space without an attack roll (MM p.316), and Sanctuary leaves area effects alone (PHB p.274). *Medium:* the stat blocks do list it as the swarm's attack. This keeps today's behaviour, and so does the one exception: a ward against summoned creatures keeps a summoned swarm off (`SwarmRules.CanHarm`).
+- **DR29. Freedom of Movement lifts everything in a spell's fog that hampers movement.** The spell lets its subject move and attack normally under magic that impedes movement, and names solid fog (PHB p.233). So in Solid Fog, Fog Cloud, Obscuring Mist, Stinking Cloud and Sleet Storm its subject pays no doubled cost, keeps its speed and may take a 5-foot step; in Solid Fog the -2 on melee attack and damage rolls goes too. This extends the exemption that RULES_COVERAGE 4.1 already gives for Solid Fog and Sleet Storm. The spell gives no sight. So concealment stays, a run is still refused where the runner cannot see (PHB p.144), and a charge still needs a target in view (R15). Solid Fog still stops ranged weapon attacks: the vapors stop the missile and do not hold the subject. Ordinary darkness is no magic, so its cost and its bar stay. *Medium to strong:* against it, Blind-Fight treats fog's cost as a penalty for not seeing (PHB p.89), and "attack normally" could be read to free the arrows too.
+- **DR30. Scent and tremorsense decide awareness at the start, with no check.** A creature whose scent or tremorsense reaches an opponent at the start layout is aware of it: each notices a creature in range without sight (MM p.314, p.316). The start layout stands for the approach, which happens off the map and out of sight (CB D6). Blindsight and blindsense need line of effect (MM p.306), which that approach does not give, so like sight they add no awareness at contact (DR35 has the one exception). Tremorsense needs the opponent in contact with the ground, scent its range by strength of smell (R17). *Medium.*
 - **DR31. A readied action fires only on a trigger its creature perceives.** A move or an attack needs the creature seen or its square pinpointed; a cast also counts when its verbal component is heard. The readier names a condition and may act in response to it (PHB p.160); a condition it cannot perceive gives it nothing to respond to. A readied attack at an unseen creature attacks a square the readier chooses (step 8), and a readied counterspell still needs to see its target (PHB p.175). *Medium to strong.*
 - **DR32. Whirlwind Attack strikes only the opponents its attacker sees or has pinpointed.** The feat attacks "each opponent within reach" (PHB p.102), but the attacker makes each attack and cannot aim at a creature it does not know is there. *Medium:* the text names no exception, and an attacker could swing at every square in reach instead.
 - **DR33. Solid Fog's 5-foot speed replaces fog's doubled cost; the two do not stack.** The spell sets the rate at 5 feet whatever the normal speed (PHB p.281), which reads as the net rate. Today the code halves the speed instead (SPL-208). *Medium to strong:* against it, the spell works like fog cloud and fog doubles costs (PHB p.163, Table 9-4); stacked, a move action could not cover one square.
+  - It binds an incorporeal creature too, because the spell says any creature (PHB p.281; the zone row of RULES_COVERAGE 4.1, 2026-10-29). The full speed of MM p.311 covers only what poor sight costs.
+  - Sleet Storm works the same way: its text sets half speed (PHB p.280), and the doubled cost for poor sight is that half speed, not a second one. *Medium.*
 - **DR34. Awareness from scent or tremorsense is shared within a side, and the start warning names no square.** The owner's decision of 2026-12-21 shares awareness at the battle start within a side; CB 22d built it for hearing. The books tie a warning to being aware, not to the sense that noticed: the DMG's orc lookout sees the party through a peephole and warns his comrades, and the surprise round is stated per side (DMG p.22-23); a formian aware of a danger makes its group aware, whatever noticed it (MM p.108). So a creature aware by its own scent or tremorsense warns its side as a hearer does, under CB 22d's delegated details (every conscious creature of the side is warned; no sense condition bars it; the unconscious and the magically asleep are not warned). The books give a warning no content. It is given before contact (CB D6), when no square exists yet, so it tells allies that the other side is there, not where each foe stands at contact: a square passes only by a call (DR12). An unconscious creature smells and feels nothing, as it hears nothing (CB 22b's reading of DMG p.301). *Strong* for the sharing, which applies the owner's decision to two more senses; *medium* for the warning without squares, since a word could name a direction.
+- **DR35. A creature that waits without a sound is noticed by Spot at the start.** This holds for the gelatinous cube, the gray ooze, the gargoyle, the cloaker and the darkmantle. The gray ooze, the gargoyle, the cloaker and the darkmantle lie still and look like something else (MM p.202, p.113, p.36, p.38), so nobody hears them. The cube is different: it moves slowly along the corridors (MM p.202). For it the book gives only the Spot check to notice one, and treating it as unheard at the start is the reading. Each opponent rolls Spot against the DC of R19, -1 per 10 feet, or notices them by scent or tremorsense (DR30) or by blindsight. Success gives awareness and sight, and the awareness is shared within the side (DR34). Their own look stands in for the cover that hiding needs. *Medium:* the books give the checks, not that every such creature is waiting when a fight starts, and the cube's travelling speaks against its silence.
+- **DR36. Animals met in a dungeon have darkvision 60 feet.** The DMG says that dungeon animals have developed darkvision and prints no range (DMG p.76); 60 feet is the usual one. It belongs to the spawned copy of a dungeon encounter (`DungeonEncounterSpawner.BuildSpawnDefinition`), not to summoned animals, animal companions or mounts. So it is never set in `GameManager.InitializeNPCFromDefinition`, which summoned creatures use too. *Strong* for the sense, *medium* for the range (CRE-338).
+- **DR37. A confused creature attacks the nearest creature it has noticed.** The table says the nearest creature and nothing about noticing (PHB p.212). It cannot attack one it does not know is there. It passes over no other creature: a warded, charming or friendly one counts if it is the nearest, and its familiar counts as itself. If it cannot attack that one, it babbles. *Medium* (AI-050).
+- **DR38. A gaze stance holds for the round.** The stance that met the save at the start of a creature's turn stays until its next turn starts, so it also counts for its attacks of opportunity and readied attacks. A looser stance chosen meanwhile takes effect just before the next save. A stricter one takes effect at once and then holds the same way. The books tie the averting chance and the gazer's concealment to the same round (DMG p.294, MM p.309-310), but do not say when a stance may change. Without this, a creature shuts its eyes for the save and opens them to attack. *Medium to strong* (CRE-469; step 3).
+- **DR39. A gazer blinded by anything has no gaze.** The DMG says so of a creature blinded by darkness (p.302), and the MM lets a gazer end its gaze by veiling its eyes (p.310). *Medium to strong* (CMB-428; step 3).
+- **DR40. Entropic Shield is not concealment.** Its field deflects the shot, and its text only calls the 20% similar to concealment (PHB p.227). So it bars no sneak attack, and neither True Strike nor Improved Precise Shot removes it. *Medium:* "similar" could also mean that it works as concealment does (CMB-337; steps 3 and 3b).
+- **DR41. Whoever cannot see the gazer meets no gaze.** The DMG's chance to need no save (p.294) is rolled while the looker still sees the gazer, at 20%. When fog, sleet or a Wall of Fire gives the gazer total concealment, the looker has no line of sight (PHB p.152). Only one who looks at the gazer is at risk (MM p.309), and a creature blinded by darkness is immune (DMG p.302). *Medium to strong:* against it, DMG p.294 speaks of the miss chance for "that degree of concealment", which would give 50% (CRE-468; steps 4 and 5).
+- **DR42. Deflect Arrows needs an attacker that its user perceives.** The feat asks that the user is aware of the attack and not flat-footed (PHB p.93). Here that means: `Look` sees the attacker when the shot is made, by blindsight too. *Medium:* the page asks for awareness of the attack, not sight of the attacker, so a user that has pinpointed the archer by ear might also count (CHR-212; step 3b).
 
 ### Deferred
 
-- **Dark random fights** (Q1's other answers). The light rules of steps 5 and 5b are ready for them. What would still be missing:
+- **Dark random fights** (Q1's other answers; CMB-342 keeps them). The light rules of steps 5 and 5b are ready for them. What would still be missing:
   - one function that sets the ambient light and gives each side the light it needs, before awareness is rolled: a Light spell cast beforehand with its slot spent (10 minutes a level, PHB p.248), or a torch in a free hand (PHB p.127);
+  - the action that lights a torch (PHB p.126; ITM-504);
   - an AI that goes toward light when it is blind, and shoots from the dark.
 - **Hide, sniping and the Bluff diversion during a fight** (CHR-190): batch 18 or later.
 - **Monster ranks in the remaining skills** (CHR-067): batch 19.
 - **Silence as an area** (SPL-166): the hearing rules use today's "silenced" state.
-- **Detection spells used to find invisible creatures** (DMG p.296): with SPL-174, SPL-223 and CHR-083.
-- **Paths that bend around unseen creatures.** Movement may not end in or pass a square that an unseen creature holds, and the path itself gives it away. Filed at step 18, with today's behaviour kept.
+- **Detection spells used to find invisible creatures** (DMG p.296): with SPL-174, SPL-223 and CHR-083. What the detect spells may report by the rules (PHB p.218): SPL-393; step 22c only tags the text.
+- **Paths that bend around unseen creatures.** Movement may not end in or pass a square that an unseen creature holds, and the path itself gives it away, as does being put back from its square at the end of a move (`GameManager.EndMoveInLegalSpace`; PHB p.148). Filed at step 18, with today's behaviour kept.
 - **A foe's remaining attacks of opportunity** stay visible to the AI. Filed at step 18.
-- **Covering or dousing lights, wind on torches, upwind and downwind scent.** Filed at step 5b or 7.
-- **The will-o'-wisp putting out its glow** (MM p.256), and the fog left by a melted Wall of Ice. Filed at step 6b and step 4.
-- **Turn Undead has no sight test.** Filed at step 3.
+- **Lights and scent.** Covering a light: SPL-361. Dousing a light by hand, wind on torches and the will-o'-wisp putting out its glow (MM p.256): filed at step 5b. Upwind and downwind scent: CRE-308.
+- **The fog left by a melted Wall of Ice** (SPL-496) **and the smoke of Pyrotechnics,** which blocks all sight (PHB p.267; SPL-044). Neither zone exists in the game.
 - **A coup de grace on a target with total concealment** takes two full-round actions in a row (PHB p.154). Kept in CMB-282, which combat basics narrowed to this.
-- **Walking into an unnoticed gelatinous cube or gray ooze** (R19). It needs movement into squares that look empty. Filed at step 10.
-- **The smoke of Pyrotechnics** blocks all sight (PHB p.267). The game has no smoke zone. Filed at step 4.
-- **A grimlock that loses smell or hearing** (MM p.140), **and spiders that feel movement in their webs** at any range (MM p.289). Filed at step 7.
+- **Walking into an unnoticed gelatinous cube or gray ooze** (R19). It needs movement into squares that look empty. Kept in CMB-028.
+- **A grimlock that loses smell or hearing** (MM p.140): filed at step 7. **Spiders that feel movement in their webs** at any range (MM p.289): CRE-308.
+- **The distance at which an encounter begins, and Spot's range by terrain** (DMG p.87-92). Kept in CMB-028. Step 10 rolls at the start layout.
+- **The 5-foot step of creatures held to half speed** by slow, entanglement or exhaustion: GRID-039 keeps this part (DR22).
+- **True Strike on touch, ray, disarm and sunder rolls:** SPL-312.
+- **What else ends Invisibility** (turning, a breath, a feint, other special attacks): SPL-432. **Invisibility Purge's dismissal:** SPL-240; the exact squares of its moving area: SPL-192. **The scroll and wand of See Invisibility,** which give no sight today: ITM-487.
+- **Effects that need sight, on creatures without it:** Flare (SPL-413), Rainbow Pattern (SPL-455), Glitterdust and Blindness (SPL-525), Color Spray (SPL-551). Step 1 gives the data (`CreatureSenses.Sightless`); no step edits these handlers.
+- **Two spells' areas:** Lullaby as a burst (SPL-241 keeps it), and Ice Storm as a zone with its -4 on Listen (SPL-206).
+- **A displacer beast's own miss chance:** CRE-086. When it is built it asks step 7's test, because True Seeing and the senses that are not sight beat it (MM p.67).
+- **The mimic's disguise** (MM p.186): CRE-399. It needs the Disguise check that DR35's creatures do not.
+- **What gives an invisible creature's square away:** an item it picks up, and flour (DMG p.295): CMB-431.
+- **Spike Stones stay in plain sight** although a Search check should find them (PHB p.283): SPL-472.
+- **The cloud a hovering creature raises** (MM p.304): CRE-444. **The darkmantle's darkness** (MM p.38): CRE-117. **Fire that burns away Obscuring Mist** (PHB p.258): SPL-444.
+- **Emanations through walls** (PHB p.175-176): SPL-557. **A Spiritual Weapon against cover and concealment:** CMB-319.
 
 ## Design choices (game direction the owner may overrule)
 
@@ -308,6 +355,7 @@ public readonly struct SightLook {
     public readonly bool Sees;          // a sight test, not a miss chance: the two are independent
     public readonly int Concealment;    // 0, 20 or 50, from visual sources only
     public readonly SightCause Cause;
+    public readonly bool ByBlindsight;  // Sees only by blindsight: no gaze reaches the viewer (R17)
     public readonly string Why;         // the log's wording
 }
 internal struct SightQuery {            // the options GetMissChanceCore has today (F10)
@@ -332,12 +380,16 @@ public enum SightEffect { None, Cloud, Blocking, Opaque, MagicalDarkness }   // 
 public enum NaturalHiding { None, Invisible, InvisibleInLight, ShadowBlend }  // R18
 public sealed class CreatureSenses {
     public int DarkvisionFeet, BlindsightFeet, BlindsenseFeet, TremorsenseFeet, ScentFeet;
-    public int LowLightBright, LowLightShadowy;   // 1 and 1; 2 and 2 for low-light vision; 2 and 4 for dragons
+    public int LowLightBright, LowLightShadowy;   // 1 and 1; 2 and 2 for low-light vision; 2 and 4 for dragons; 2 and 5 for the giant owl
     public int SmellStrength;            // 1, 2 strong, 3 overpowering: how far others smell it
     public int OwnSpotDc;                // 0, or the DC to notice a monster that is hard to see (R19)
     public bool OwnSpotDcOnlyWhenStill;  // gargoyle, assassin vine; not the cube or the gray ooze
     public bool PurgeProof;              // Invisibility Purge does not reveal it (R18)
-    public bool Sightless, SeesInMagicalDarkness, LightSensitive, LightBlind;
+    public bool Sightless, LightSensitive, LightBlind;
+    public bool SeesInMagicalDarkness;   // set by the MM entry, not by the Baatezu tag (R5)
+    public bool SensesByHearing;         // its blindsight or blindsense ends when it is deafened or silenced (R17)
+    public bool TrueSeeing;              // always on: the erinyes
+    public int SeeInvisibleFeet;         // 0 none; int.MaxValue for the spell; 120 for the robe of eyes
     public NaturalHiding Hiding;
 }
 public static class SenseRules {
@@ -388,14 +440,16 @@ public interface IKnowledgeProvider {                                      // no
 |---|---|
 | `CharacterController.CanVisuallyPerceive` | `SightRules.Look(this, target).Sees` (step 2) |
 | `CharacterController.CanSee` | keeps its body at step 2, because it is a different test (F9). At step 3 each caller asks its own question: sees it, knows its square, or miss chance. Then it goes |
-| `CharacterController.GetMissChanceCore` | the higher of the visual part (`Look` with a `SightQuery`) and the part that is not about sight: Blink, Entropic Shield, incorporeal, Displacement and the cloak (step 2). The second part needs the "outlined" option too, because Faerie Fire removes Displacement and the cloak |
+| `CharacterController.GetMissChanceCore` | the higher of the visual part (`Look` with a `SightQuery`) and the part that is not about sight: Blink, Entropic Shield, incorporeal, Displacement and the cloak (step 2). The second part needs the "outlined" option too, because Faerie Fire removes Displacement and the cloak, and it gives two answers for each source, as in R1's table: does it bar a sneak attack, and does True Strike cancel it. One flag is not enough, because Blink does the first and not the second (CMB-337) |
 | `CharacterController.GetConcealmentDescription` | keeps its text at step 2; from step 3 the visual part prints `SightLook.Why` |
 | the blinded attacker's own 50% (the attack core, `SpellCaster.TouchAttackMissesByConcealment`) | moves into `Look` (step 3) |
 | `LastKnownPositionTracker.IsPinpointedThisRound` | stops reading the live square (step 6) |
-| `CharacterStats` darkvision and scent fields, the goggles, the templates' edits | feed `CreatureSenses`; one source per sense stays (step 1) |
+| `CharacterStats` darkvision and scent fields, the goggles, the templates' edits | feed `CreatureSenses`; one source per sense stays (step 1). The scroll and wand of See Invisibility add only a tracked effect today, so nothing reaches the sense from them (ITM-487) |
 | `CharacterController.TryResolveLastKnownPositionAutoMiss`, and the AI's `IsLastKnownPositionAutoMiss` | gone: an attack names a square (step 8) |
 | `TargetNumbers.*` | the observer becomes the first parameter (step 13b). Under fair information `BelievedSquareOf` and `BelievedElevationOf` ask `Where`, for allies too (step 21) |
 | `AttackValue.ExpectedRoundDamage`, `ExpectedSingleAttackDamage` | an optional `observer` at the end; without one, the truth, for rules and tests (step 13b) |
+| `CreatureLineOfEffect.Compute` | one test of nine points for effect and sight, on the ground and aloft; `CoverRules` keeps the old line walk for its own rules (step 4) |
+| `ActionContext` | carries the breath aim that was chosen, so the start gate and the core do not aim again (step 21) |
 | `GameManager.GetAllCharactersForAI` | deleted: rules call `GetCombatantsForRules`, AI choices call `KnowledgeService.KnownTo(observer)` (step 17) |
 
 ### What `Where` answers
@@ -433,7 +487,7 @@ The same table serves the AI's creature and the player's screen. The last column
 | Damage reduction | it was seen to work, or a Knowledge check told it | rule (DMG p.292; R21) |
 | Spell resistance, immunity, evasion | it was seen to work, or a Knowledge check told it | rule for the check (R21); the rest is a choice, after R22 |
 | Special abilities | seen in use, or a Knowledge check (step 23) | rule (R21) |
-| Alignment | never by sight | choice: no rule makes it visible |
+| Alignment | never by sight; a detect spell shows auras, their power and their place, and only a direction when there is no line of sight | rule for the spell (PHB p.218; SPL-393: today it prints names and Hit Dice, in both settings); the rest is a choice: no rule makes it visible |
 
 ### Parity rule
 
@@ -484,6 +538,7 @@ The same table serves the AI's creature and the player's screen. The last column
 - **Batch 16.** Distances use the 3D helpers. Gaze stances stay a source of concealment for one observer. Faerie Fire's aim already uses believed squares and keeps doing so.
 - **Grouped AI turns.** A group's screen changes are captured as they resolve. `group=pair` runs prove it at steps 16, 22d and 25.
 - **Batch 18 (stances)** inherits `Where` for fleeing and hiding, and the search move. **Batch 19** adds the monsters' other skills, which step 23's checks then use.
+- **Rules fixes planned after this batch** start from the issue entries as this batch leaves them. The issue ledger names each entry that a step closes or narrows. Do not build those parts elsewhere, before or after.
 
 ## Owner questions (all answered by the owner on 2026-12-19)
 
@@ -545,34 +600,39 @@ House rules for every step:
 
 A filter that matches no scenario makes `QueueFresh` refuse the whole call, so check each glob first.
 
-Where a budget names scenarios and then the full set, read the named ones first. **"The full set"** means `rules/*`, `smoke/*` and all three soaks: about 10 minutes for `rules/*` and 7 for the soaks (queue stamps of batch 16's final). **"The fair third"**, from step 17b to step 22d, also plays a third of each soak's seeds with `info=fair`: no exception, no unknown target, no pick outside the legal set, decision time within budget.
+Where a budget names scenarios and then the full set, read the named ones first. **"The full set"** means `rules/*`, `smoke/*` and all three soaks: about 27 minutes of Unity at b9926266 (20 for `rules/*`, half a minute for smoke, 7 to 10 for the soaks), two to three times that on a busy machine. **"The fair third"**, from step 17b to step 22d, also plays a third of each soak's seeds with `info=fair`: no exception, no unknown target, no pick outside the legal set, decision time within budget.
 
-**Decision time budget.** It is measured on the baseline soak's whole-run `aiTiming`: p95 at most 16 ms, never above 24 ms, maximum 100 ms. Batch 16's closing run gave 13.4 and 76; combat basics' closing run (CB 23, `soak-20261221-090244.json`) gave 15.68 and 104.9, so the launch commit already sits at the p95 limit and above the maximum. The maximum is therefore compared with the launch commit, at most 25% slower, and the p95 limit stays. The caster soak runs far above that (p95 about 29 ms, maximum 328 at CB 23), so the other runs are compared with the launch commit too: at most 25% slower.
+**Decision time budget.** It is measured on each soak's whole-run `aiTiming`, with no agent workflow or other heavy program running: a busy machine doubles the figures.
+
+- **Compared with the launch commit:** the p95 and the maximum of each soak may be at most 25% slower than in the launch commit's quiet runs. This is counted over the whole batch, not step by step.
+- **The goal** for the random soak is a p95 of 16 ms. **The stop** is 24 ms.
+- **Where it stands:** the quiet run on b9926266 (batch 20261223-204643) gave p50 1.61 ms, p95 25.7 and a maximum of 129.1. That is over the stop. Choosing a move got slower after combat basics closed: 4.1 ms a turn, 2.8 before. A saving that changes no result is being built before the launch, and the launch names the newest figures. If the launch commit's own p95 is still over 24 ms, the launch check stops and reports it before step 1.
+- **The other soaks** at b9926266: specials p95 23.1, maximum 187.2; casters p95 45.5. The caster run shared the machine with other programs, and the specials run was not recorded as quiet, so the launch check measures both again.
 
 A step whose budget cannot run (Unity unavailable or attached to another project) returns blocked and keeps its edits. Never run scenarios in a Play session that ran static suites.
 
 ### Step table
 
-A "b", "c" or "d" step is a part split off so that one agent can build and review it in one sitting. Number 11 is empty: it was the step for dark rooms, which Q1 took out.
+A "b", "c" or "d" step is a part split off so that one agent can build and review it in one sitting. Number 11 is empty: it was the step for dark rooms, which Q1 took out. An ID marked "narrowed" or with a part in brackets stays open after its step; the issue ledger says what is left.
 
 | # | Key | IDs | Class | Hash under open information |
 |---|---|---|---|---|
-| 1 | `fs-senses` | CRE-308, CRE-292, CHR-019 (data parts) | NEUTRAL | equal |
+| 1 | `fs-senses` | CRE-338, CRE-480; CRE-308, CRE-292, CRE-357, CHR-019 (data parts) | NEUTRAL | equal |
 | 2 | `fs-look` | | PURE | equal |
-| 3 | `fs-seen` | CMB-078, CMB-258, SPL-185 | Behaviour broad | moves |
-| 3b | `fs-precision` | CMB-302, -311, -167, -059, CRE-300, CHR-021 (Blind-Fight part) | Behaviour broad | moves |
-| 4 | `fs-lines` | CMB-281, GRID-009, SPL-065 | Behaviour narrow | moves |
-| 4b | `fs-fog-moves` | SPL-208, CHR-183 (fog, minimum move) | Behaviour narrow | moves |
-| 5 | `fs-light` | CHR-019, CHR-183 (darkness part) | NEUTRAL in bright light | equal |
-| 5b | `fs-light-sources` | SPL-361, SPL-131 (both narrowed) | NEUTRAL in bright light | equal |
-| 6 | `fs-notice` | CMB-182, -183, -228; CMB-303 (narrowed) | Behaviour broad | moves |
-| 6b | `fs-hidden-monsters` | AI-049, AI-050, CRE-297 | Behaviour broad | moves |
-| 7 | `fs-other-senses` | CRE-308, SPL-131, CRE-012 (narrowed), CRE-292 (blindsight part) | Behaviour narrow | moves |
+| 3 | `fs-seen` | CMB-078, CMB-258, CMB-337, CMB-428, CRE-469, CRE-470, CRE-471, ITM-512, SPL-185, SPL-418, SPL-428, SPL-429, SPL-430, SPL-431, SPL-523; CMB-376, SPL-058, SPL-192, SPL-312 (narrowed) | Behaviour broad | moves |
+| 3b | `fs-precision` | CMB-059, CMB-167, CMB-302, CMB-311, CMB-349, CMB-350, CMB-372, CMB-382, CHR-210, CHR-212, CRE-300; CHR-021, CMB-282 (narrowed) | Behaviour broad | moves |
+| 4 | `fs-lines` | CMB-281, CMB-374, CRE-468, GRID-009, GRID-055, GRID-056, SPL-065; CRE-357 (narrowed) | Behaviour broad | moves |
+| 4b | `fs-fog-moves` | CHR-249, CMB-411, SPL-208, SPL-469, SPL-470; CHR-021, CHR-183, GRID-039, ITM-331, SPL-206 (narrowed) | Behaviour narrow | moves |
+| 5 | `fs-light` | CHR-019, CHR-183, CMB-342, GRID-039 (darkness parts) | NEUTRAL in bright light | equal |
+| 5b | `fs-light-sources` | CRE-481; CMB-342, ITM-492, SPL-044, SPL-131, SPL-361 (narrowed) | NEUTRAL in bright light | equal |
+| 6 | `fs-notice` | CMB-182, CMB-183, CMB-228, CMB-341, CMB-427; CMB-303, SPL-241 (narrowed) | Behaviour broad | moves |
+| 6b | `fs-hidden-monsters` | AI-049, AI-050, CRE-297, CRE-390, CRE-397; CRE-212 (narrowed) | Behaviour broad | moves |
+| 7 | `fs-other-senses` | CRE-357, SPL-485; CHR-019, CRE-012, CRE-292, CRE-308, ITM-022, SPL-131 (narrowed) | Behaviour narrow | moves |
 | 7b | `fs-calls` | | Behaviour narrow | moves |
-| 8 | `fs-square-attack` | SPL-171 | Behaviour narrow | moves |
-| 8b | `fs-square-click` | CMB-094 (attack half) | Behaviour narrow | moves |
+| 8 | `fs-square-attack` | CMB-365, CMB-430, SPL-171; CMB-347, CMB-376, CMB-429 (narrowed) | Behaviour narrow | moves |
+| 8b | `fs-square-click` | CMB-376, CMB-429; CMB-094 (attack half) | Behaviour narrow | moves |
 | 9 | `fs-grope` | CMB-303, SPL-329 | Behaviour narrow | moves |
-| 10 | `fs-contact` | CMB-028, CHR-190 (narrowed) | Behaviour broad | moves |
+| 10 | `fs-contact` | CMB-028, CHR-190 (both narrowed) | Behaviour broad | moves |
 | 12 | `fs-midpoint` | | Regression | |
 | 13 | `fs-seam` | | PURE | equal |
 | 13b | `fs-observer` | AI-092 | PURE | equal |
@@ -587,18 +647,18 @@ A "b", "c" or "d" step is a part split off so that one agent can build and revie
 | 20 | `fs-numbers-spells` | AI-011 | PURE | equal |
 | 20b | `fs-numbers-maneuvers` | | PURE | equal |
 | 21 | `fs-areas` | | PURE | equal |
-| 22 | `fs-view-targets` | CMB-094 (narrowed) | NEUTRAL | equal |
+| 22 | `fs-view-targets` | CMB-094, CMB-347 (narrowed) | NEUTRAL | equal |
 | 22b | `fs-log-numbers` | UI-054 (narrowed) | NEUTRAL | equal |
 | 22c | `fs-log-rest` | UI-054 (narrowed) | NEUTRAL | equal |
 | 22d | `fs-log-names` | | NEUTRAL | equal |
 | 23 | `fs-lore` | CHR-190 (narrowed) | Behaviour narrow (first to cut) | moves with `lore=rule` only |
-| 24 | `fs-fair` | AI-051, UI-054, CMB-094 | NEUTRAL in open; the default changes | equal |
+| 24 | `fs-fair` | AI-051, UI-054, CMB-094, CMB-347 | NEUTRAL in open; the default changes | equal |
 | 25 | `fs-final` | | Regression | |
 
 **Cut line, in drop order:**
 
 1. Step 23.
-2. Step 10. CMB-028 then stays open (sight and the special senses at the start), and the MM's conditional skill bonuses stay unread.
+2. Step 10. CMB-028 then keeps sight, the special senses and DR35's waiting creatures at the start, and the MM's conditional skill bonuses stay unread.
 3. The blindsense, tremorsense and light-sensitivity parts of step 7. CRE-308 then keeps tremorsense, and CRE-012 light sensitivity.
 4. Step 9. CMB-303 and SPL-329 then stay open, and the AI's only way to find a silent, still foe is to wait.
 
@@ -614,27 +674,31 @@ A "b", "c" or "d" step is a part split off so that one agent can build and revie
 
 ### 1. Senses as data (`fs-senses`)
 
-IDs: the data parts of CRE-308, CRE-292 and CHR-019. NEUTRAL: the new senses have no reader yet, and darkvision and scent keep their readers with the same answers.
+IDs: closes CRE-338 and CRE-480; the data parts of CRE-308, CRE-292, CRE-357 and CHR-019. NEUTRAL: the new senses have no reader yet, and darkvision and scent keep their readers with the same answers.
 
-Files: new `Character/Stats/CreatureSenses.cs`; `Character/Stats/CharacterStats.cs` (`HasDarkvision`, `DarkvisionRange`, `HasScent`); `Character/Creatures/NPCDatabase*.cs`; `NPCDefinition.Clone` and the templates' `CopyDefinitionFields`; `SkeletonTemplate`, `ZombieTemplate`, `LycanthropeTemplate`, `LycanthropeTemplateBase`; `RaceData.cs`, `RaceDatabase.cs`; `_Core/GameManager.NPCSetup.cs`; the goggles (`WondrousItemFactory`, `Inventory`); the summon builder in `Spell/Resolution/GameManager.SpellCasting.cs`.
+Files: new `Character/Stats/CreatureSenses.cs`; `Character/Stats/CharacterStats.cs` (`HasDarkvision`, `DarkvisionRange`, `HasScent`); `Character/Creatures/NPCDatabase*.cs`; `NPCDefinition.Clone` and the templates' `CopyDefinitionFields`; `SkeletonTemplate`, `ZombieTemplate`, `LycanthropeTemplate`, `LycanthropeTemplateBase`; `RaceData.cs`, `RaceDatabase.cs`; `_Core/GameManager.NPCSetup.cs`; `Encounters/DungeonEncounterSpawner.cs`; the goggles and the robe of eyes (`WondrousItemFactory`, `Inventory`); the summon builder in `Spell/Resolution/GameManager.SpellCasting.cs`.
 
-1. `SenseRules.TypeDefault` gives each creature type its senses (MM p.305-317). Each stat block states only its exceptions. This closes the 27 darkvision and 60 low-light gaps (F14).
-2. Blindsight, blindsense, tremorsense, scent, sightlessness, light sensitivity, smell strength and own Spot DCs by MM entry (R17-R20). `SeesInMagicalDarkness` for baatezu only; the hellcat's entry does not give it. The destrachan is sightless too.
+1. `SenseRules.TypeDefault` gives each creature type its senses (MM p.305-317). Each stat block states only its exceptions. This closes the darkvision and low-light gaps of F14 (27 and 60 before the creature data was corrected, so count again).
+   - An animal from a dungeon encounter table also has darkvision: the DMG says that dungeon animals have developed it and prints no range (DMG p.76). It gets 60 feet (DR36), set in `DungeonEncounterSpawner.BuildSpawnDefinition` on the spawned copy only, and not for an entry with `CompanionOfEntry >= 0` (`CompanionOfNpc`). Summoned animals, companions and mounts keep the MM's senses (CRE-338). Do not set it in `GameManager.InitializeNPCFromDefinition`: summons go through it too.
+2. Blindsight, blindsense, tremorsense, scent, sightlessness, light sensitivity, smell strength and own Spot DCs by MM entry (R17-R20).
+   - `SeesInMagicalDarkness` goes by entry: bearded devil, erinyes and lemure (MM p.51, p.306; CRE-357). Never read it from the `Baatezu` tag: the chain devil carries the tag and the ability's text, and the MM gives it neither (MM p.53; CRE-174). The hellcat's entry does not give it.
+   - The destrachan is sightless too. The darkmantle has blindsight 90 feet. Both perceive by hearing (MM p.38, p.50), and so do the dire bat and, by the same reading, the bat swarm with their blindsense (MM p.63, p.238): `SensesByHearing`, which step 7 reads for silence and deafness.
+   - The record also holds constant true seeing (erinyes, MM p.54), a range for seeing the invisible (robe of eyes, 120 feet, DMG p.265) and the giant owl's sight, five times a human's in dim light (`LowLightShadowy` 5, MM p.205; `LowLightBright` 2, the low-light vision of a magical beast, MM p.311).
 3. `NaturalHiding` for the four monsters of R18. Nothing reads it until step 6b.
-4. Races, goggles, items that show the invisible, and templates feed the same record. No sense keeps two sources.
+4. Races, goggles, items that show the invisible, and templates feed the same record. No sense keeps two sources. A scroll or wand of See Invisibility does nothing today (ITM-487), so it feeds no sense until that is fixed.
 5. `BaseCreatureId` is set for summoned creatures too. Gazes and stench read it already; no summon option has either today, so nothing changes. The suite asserts that.
-6. The suite prints the light census of F23, computed from the data. If it differs much from F23, tell the owner, because Q1 was answered on F23's numbers.
+6. The suite prints the light census of F23, computed from the data. Darkvision for dungeon animals should bring it below F23, which only strengthens Q1's answer. If it comes out higher, tell the owner.
 
-Tests: `CreatureSensesTests`: every in-scope creature against its MM line, templates, clones, summons, the census.
+Tests: `CreatureSensesTests`: every in-scope creature against its MM line, a dungeon rat with darkvision 60 beside a summoned one and an encounter row's companion without it, the chain devil without sight in magical darkness, templates, clones, summons, the census.
 
-TEST BUDGET: static `CreatureTemplateOnceTests`, `NPCTemplateSystemTests`, `NpcSlotReuseTests`, `SummonCreatureEntryTests`, `MirrorImageRulesTests`, `RacialTraitRulesTests`, the new suite; the full set, hash-equal.
+TEST BUDGET: static `CreatureTemplateOnceTests`, `NPCTemplateSystemTests`, `NpcSlotReuseTests`, `SummonCreatureEntryTests`, `MirrorImageRulesTests`, `RacialTraitRulesTests`, `EncounterRowTests`, the new suite; the full set, hash-equal.
 
 ### 2. One sight rule (`fs-look`)
 
 PURE. Files: new `Combat/Core/SightRules.cs`; `CharacterController.cs` (`CanVisuallyPerceive`, `GetMissChanceCore`).
 
 1. `Look` reproduces `CanVisuallyPerceive`, its gaps included.
-2. `GetMissChanceCore` splits into a visual part, with the options of F10, and the rest. A blinded attacker's 50% stays where it is until step 3. True Strike's exception stays.
+2. `GetMissChanceCore` splits into a visual part, with the options of F10, and the rest. A blinded attacker's 50% stays where it is until step 3. True Strike's exception stays as it is, errors included, until step 3. The whole-space test for an adjacent melee attacker (`PersistentAreaEffect.IsWholeSpaceInArea`) goes into the visual part.
 3. `CanSee` keeps its body (F9).
 4. `SightRulesGoldenTests` keeps a private copy of the old methods and compares old and new over generated cases: every effect, condition and zone, with and without an attacker, melee and ranged, outlined, without darkness. A later step changes a golden row only with its named cause.
 
@@ -642,185 +706,221 @@ TEST BUDGET: static `ConcealmentRulesTests`, `ConcealmentValueTests`, `Invisibil
 
 ### 3. Who is seen, and who can be targeted (`fs-seen`)
 
-IDs: closes CMB-078, CMB-258 and SPL-185. Behaviour, *broad*.
+IDs: closes CMB-078, CMB-258, CMB-337, CMB-428, CRE-469, CRE-470, CRE-471, ITM-512, SPL-185, SPL-418, SPL-428, SPL-429, SPL-430, SPL-431 and SPL-523; narrows CMB-376 (all but the blinded creature's attacks), SPL-058 (Greater Invisibility), SPL-192 (the purge's lasting area) and SPL-312 (a blinded attacker's miss chance). Behaviour, *broad*. The largest step: build items 1 to 5 and see them green before item 6.
 
-Files: `CharacterController.cs`; `Services/AIService.cs`; `AI/LastKnownPositionTracker.cs`; `Combat/Core/ThreatSystem.cs`, `PerceptionRules.cs` and `TouchAttackRules.cs`; `Combat/Maneuvers/SupportActions.cs` and `ChargeCore.cs`; `Spell/Resolution/GameManager.SpellCasting.cs` (`IsValidTargetForSpell`, Hypnotism); `Spell/Casting/SpellCaster.cs`; `AI/AISpellcastingStrategist.cs` (`CanSeeSpellTarget`); `AI/Spellcasting/AiCastChoiceHeuristics.cs`; `_Core/GameManager.cs` and `GameManager.NPCTurns.cs`; `Combat/Special/GazeRules.cs`.
+Files: `CharacterController.cs`; `Services/AIService.cs`; `AI/LastKnownPositionTracker.cs`; `Combat/Core/ThreatSystem.cs`, `PerceptionRules.cs` and `TouchAttackRules.cs`; `Combat/Maneuvers/SupportActions.cs` and `ChargeCore.cs`; `Spell/Resolution/GameManager.SpellCasting.cs` (`IsValidTargetForSpell`, Hypnotism) and `GameManager.CastCore.cs` (`CastStageTargetBlink`); `Spell/Casting/SpellCaster.cs` and `Spell/Casting/Core/BlinkCastRules.cs`; `AI/Valuation/TargetNumbers.cs` (`TouchNotConcealedChance`); `AI/AISpellcastingStrategist.cs` (`CanSeeSpellTarget`); `AI/Spellcasting/AiCastChoiceHeuristics.cs`; `_Core/GameManager.cs` and `GameManager.NPCTurns.cs`; `Combat/Special/GazeRules.cs`, `Combat/Actions/Executors/DefenseExecutors.cs` (the stance entry); `Equipment/Inventory/ScrollValidator.cs`; `GameManager_Spells_I.cs`, `Spell/StatusEffects/InvisibilitySphereEffect.cs`, `Spell/Effects/EffectService.cs` and `Services/DispelMagicService.cs` (invisibility and its end).
 
 1. Each of the 17 `CanSee` calls gets its own question: does it see the creature, does it know the square, or what is the miss chance. `CanSee` goes.
-2. Incorporeal, blinking and displaced creatures are seen, can be targeted and provoke attacks of opportunity (DR16). A spell aimed at one blinking creature now reaches its 50% failure roll (`BlinkCastRules`).
+2. Incorporeal, blinking and displaced creatures are seen, can be targeted and provoke attacks of opportunity (DR16). A spell aimed at one blinking creature now reaches its 50% failure roll (`CastStageTargetBlink`, `BlinkCastRules`), and rolls it once: after that stage the touch roll of a ray or touch spell (`TouchAttackRules.MissesByConcealment`) leaves Blink out. A touch that did not pass the stage keeps it there (PHB p.206).
 3. A blinded creature, or one with shut eyes, sees nobody. Until steps 8 and 8b a blinded attacker, melee or ranged, keeps today's target list, so it is not left without a target.
    - It still threatens, so it still flanks. But it makes no attack of opportunity (R1).
    - CB 1 built exactly this (the Blinded row keeps `PreventsAoO`; RULES_COVERAGE 4.1, 2026-12-19). This step keeps it when `CanSee` goes.
-   - Its own 50% moves into `Look`, and both readers go: the attack core and `TouchAttackRules.MissesByConcealment` (CB 7; `SpellCaster.TouchAttackMissesByConcealment` forwards to it). The AI's `TargetNumbers.TouchNotConcealedChance` reads it too and asks `Look` instead. True Strike and Improved Precise Shot still do not remove it.
-4. **Spells** (R14): the caster must see or touch the target, ally or enemy. A touch spell needs touch, not sight. The early returns that skip the test today go (Daze, the Charm, Dominate and Hold spells, Touch of Idiocy, the spells that change a person's shape).
+   - Its own 50% moves into `Look`, and both readers go: the attack core and `TouchAttackRules.MissesByConcealment` (CB 7; `SpellCaster.TouchAttackMissesByConcealment` forwards to it). The AI's `TargetNumbers.TouchNotConcealedChance` reads it too and asks `Look` instead. Improved Precise Shot still does not remove it (PHB p.96: less than total concealment only).
+   - True Strike removes it on a weapon attack: it ignores the miss chance of a concealed target (PHB p.296), and from a blinded attacker everyone has total concealment (PHB p.152). It no longer removes what is not concealment (R1's table; CMB-337): the 50% of a blinking target, or 20% if the attacker sees the invisible (PHB p.206), the 50% of an incorporeal one, and Entropic Shield's 20% (DR40). `SightRulesGoldenTests` gets one case for each line of that table. Touch attacks and rays still do not read the spell (SPL-312).
+   - Do this first: `IsBlind`, `IsDeaf` and `GetDeafnessSpellFailureChance` ask the conditions, not the Blindness/Deafness record, which outlives a cure (SPL-523). Step 6 builds on `IsDeaf`.
+   - A blinded creature cannot read a scroll (DMG p.238, p.300): `ScrollValidator.Validate` refuses it, for the player and the AI (ITM-512).
+   - **Gazers.** A blinded gazer has no gaze (DR39; CMB-428): `GazeRules.LookingTest`, `ActiveGazeRefusal`, `GazerInSight` and the AI's stance choice. A gazer may turn its gaze off and on as a free choice on its turn, eyes open (DMG p.294; CRE-470), through the gaze-stance entry.
+   - **A stance holds for the round** (DMG p.294, MM p.309-310; CRE-469). The stance that met the turn-start save holds until the creature's next turn starts, its attacks of opportunity included. A looser one chosen meanwhile takes effect just before the next save; a stricter one at once, and it then holds the same way (DR38). So nobody shuts its eyes for the save and opens them to attack.
+4. **Spells** (R14): the caster must see or touch the target, ally or enemy. A touch spell needs touch, not sight. A ray needs no sight either (PHB p.175): this test leaves it out, and it keeps today's answer until step 9 lets it name a square (SPL-329). The early returns that skip the test today go (Daze, the Charm, Dominate and Hold spells, Touch of Idiocy, the spells that change a person's shape).
 5. A charge needs line of sight to its target at the start of the turn (R15).
-6. Invisibility from a ring, an Invisibility Sphere or Mislead counts wherever Invisibility does. Members of a sphere see each other (PHB p.245). An invisible creature cannot use a gaze (R18).
+6. **Invisibility.** From a ring, an Invisibility Sphere or Mislead it counts wherever Invisibility does (no ring can be activated in play yet: ITM-019). Every member of a sphere has the full benefit against those outside it (SPL-429), and members see each other (PHB p.245; SPL-431). An invisible creature cannot use a gaze, not even on a viewer that sees it (R18; CRE-471). Ask whether it is still invisible after outlines (Glitterdust, Faerie Fire) and an Invisibility Purge, not whether it carries a record of invisibility: outlined or purged, it counts as visible and its gaze works.
+   - `IsInvisibleTo` reads one record for each source, and the record ends with its spell, however that ends (expiry, dispel, rest, leaving the sphere). Today a dispelled Greater Invisibility keeps its +2 (SPL-058), Invisibility under Greater Invisibility outlives an attack (SPL-418), and one who leaves a sphere stays invisible until the round ends (SPL-430).
+   - Invisibility Purge works: nothing invisible stays unseen inside its radius while it is there, except a `PurgeProof` creature. The invisibility is suppressed, not ended (PHB p.245; SPL-428). The radius moves with the caster (SPL-192). Step 6b relies on it.
+   - What ends Invisibility besides attacks and hostile spells (turning, breath, a feint) stays with SPL-432.
 
-New scenarios: `rules/fs-incorporeal-seen-ui`, `-ai`; `rules/fs-displaced-takes-aoo`; `rules/fs-blind-caster-ui`, `-ai`; `rules/fs-blinded-no-charge-ui`, `-ai`; `rules/fs-unseen-ally-ranged-heal-refused`.
+New scenarios: `rules/fs-incorporeal-seen-ui`, `-ai`; `rules/fs-displaced-takes-aoo`; `rules/fs-blind-caster-ui`, `-ai`; `rules/fs-blinded-no-charge-ui`, `-ai`; `rules/fs-unseen-ally-ranged-heal-refused`; `rules/fs-blinded-true-strike`; `rules/fs-blink-ray-one-roll`; `rules/fs-gazer-spares-allies-ui`; `rules/fs-stance-holds-ui`, `-ai`; `rules/fs-purge-reveals-ui`, `-ai`; `rules/fs-sphere-left`; `rules/fs-blinded-no-scroll-ui`, `-ai`.
 
 TEST BUDGET:
-- scenarios: `rules/*invisib*`, `rules/faerie-fire-*`, `rules/blinded-*`, `rules/charge-*`, `rules/incorporeal-*`, `rules/hide-from-undead-*`, `rules/gaze-*`, `rules/cleave-*`, `rules/mirror-image-*`, `rules/cb-*`, `smoke/*`;
-- static: the suites of step 2, plus `AttackLegalityTests`, `BlinkCastRulesTests`, `SpellTargetingServiceTests`, `AIProfileFrameworkTests` (its spell sight checks), `LastKnownPositionTrackerTests`, `FlankingReachRulesTests`, `HypnotismRulesTests`;
+- scenarios: `rules/*invisib*`, `rules/faerie-fire-*`, `rules/blinded-*`, `rules/charge-*`, `rules/incorporeal-*`, `rules/hide-from-undead-*`, `rules/gaze-*`, `rules/*scroll*`, `rules/cleave-*`, `rules/mirror-image-*`, `rules/cb-*`, `smoke/*`;
+- static: the suites of step 2, plus `AttackLegalityTests`, `BlinkCastRulesTests`, `BlindnessDeafnessRulesTests`, `AuraTriggerTests`, `DispelMagicRulesTests`, `DispelMagicServiceTests`, `SpellTargetingServiceTests`, `AIProfileFrameworkTests` (its spell sight checks), `LastKnownPositionTrackerTests`, `FlankingReachRulesTests`, `HypnotismRulesTests`;
 - the full set; every moved seed names one of the causes above.
 
 ### 3b. Precision, lost Dexterity and Blind-Fight (`fs-precision`)
 
-IDs: closes CMB-302, CMB-311, CMB-167, CMB-059 and CRE-300; closes the Blind-Fight part of CHR-021. Behaviour, *broad*.
+IDs: closes CMB-302, CMB-311, CMB-167, CMB-059, CMB-349, CMB-350, CMB-372, CMB-382, CHR-210, CHR-212 and CRE-300; closes the reroll and defense parts of Blind-Fight in CHR-021 (step 4b takes the speed); narrows CMB-282 (its sneak dice). Behaviour, *broad*.
 
-Files: `CharacterController.cs` (the attack core, `ShouldDenyTargetDexToAC`, `BlinkDeniesDexToAC`, `IsTargetDeniedDexForSneakAttack`, grapple damage, coup de grace); `Combat/Core/TouchAttackRules.cs` (`UnseenAttacker.Capture`, `ArmorClass`, `MissesByConcealment`); `Combat/Core/AttackCalculator.cs` (`ShouldDenyDexToAC` has no caller in play: delete it or make it forward, with its tests); `Character/Classes/Ranger/RangerRules.cs`; `Character/Feats/FeatManager.cs`.
+Files: `CharacterController.cs` (the attack core, `ShouldDenyTargetDexToAC`, `BlinkDeniesDexToAC`, `IsTargetDeniedDexForSneakAttack`, grapple damage, `ResolveCoupDeGrace`, `ResolveDisarm`, `ResolveSunder`); `Combat/Core/TouchAttackRules.cs` (`UnseenAttacker.Capture`, `ArmorClass`, `MissesByConcealment`); `Combat/Core/AttackCalculator.cs` (`ShouldDenyDexToAC` has no caller in play: delete it or make it forward, with its tests); `Character/Classes/Ranger/RangerRules.cs`; `Character/Feats/FeatManager.cs` (`CanDeflectArrow`, `ShouldIgnoreConcealment`); `AI/Valuation/ManeuverOdds.cs`.
 
-1. A sneak attack needs a target the attacker sees without concealment (R13). A rogue with See Invisibility may sneak attack an invisible foe (DR26).
+1. A sneak attack needs a target the attacker sees without concealment (R13). A rogue with See Invisibility may sneak attack an invisible foe (DR26). Three traps:
+   - A blinded rogue gets none. Today every visual source returns 0 for a blinded attacker, so passing the attacker to the old gate would let it through; `Look` gives it 50%.
+   - `Look.Concealment` is not enough. Displacement, the cloak of displacement and Blink stand outside it (DR16), yet they bar a sneak attack (PHB p.50, p.152, p.206, p.223), unless the attacker has True Seeing or the target is outlined (displacement), or the attacker sees the invisible (Blink). Entropic Shield is no concealment (DR40) and stops barring it. Ask the "bars a sneak attack" answer of R1's table, never the True Strike one.
+   - A coup de grace adds sneak dice by the same test (DMG p.295; `sneakEligible` in `ResolveCoupDeGrace`).
 2. Favored enemy damage is lost against an incorporeal target, against an invisible one the ranger cannot see (DR26), and while the ranger is blinded by darkness. Plain concealment does not stop it (R13).
-3. A creature that cannot see its attacker loses its Dexterity bonus to AC, and so can be sneak attacked, unless it has uncanny dodge, or Blind-Fight in melee (R8, DR25). Neither helps a creature that is itself blinded. Uncanny dodge also keeps the bonus against a blinking attacker, on weapon and touch attacks alike: the two shared predicates feed `UnseenAttacker.Capture` too (CMB-167, which CB 7 widened to touch attacks). The +2 to hit stays with invisibility and Blink (DR13).
-4. Blind-Fight rerolls a concealment miss once in melee, with its two exceptions (R8). Every melee touch attack gets the reroll too: spells, trip, grapple, the Death domain touch, Lay on Hands (`TouchAttackRules.MissesByConcealment`, CB 7). The mislabelled die of CMB-059 gets its right name.
+3. A creature that cannot see its attacker, one in fog included (CMB-350), loses its Dexterity bonus to AC, and so can be sneak attacked, unless it has uncanny dodge, or Blind-Fight in melee (R8, DR25). Neither helps a creature that is itself blinded. Uncanny dodge also keeps the bonus against a blinking attacker, on weapon and touch attacks alike: the two shared predicates feed `UnseenAttacker.Capture` too (CMB-167, which CB 7 widened to touch attacks). The +2 to hit stays with invisibility and Blink (DR13).
+   - It is one +2, not one for each, and none against a blinded or sightless target (PHB p.151, Table 8-5; CMB-372): `GetInvisibleAttackerBonus` and `GetBlinkAttackerBonus` become one answer.
+   - The Dexterity bonus is lost once, however many reasons deny it, a grapple included (CMB-349: `deniedDexFromInvisibility`, `deniedDexFromBlink`, `totalDexDenied`).
+   - Deflect Arrows fails against an attacker its user does not perceive (`Look`; PHB p.93, DR42; CHR-212).
+4. Blind-Fight rerolls a concealment miss once in melee, with its two exceptions (R8). Every melee touch attack gets the reroll too: spells, trip, grapple, the Death domain touch, Lay on Hands (`TouchAttackRules.MissesByConcealment`, CB 7). The mislabelled die of CMB-059 gets its right name. Disarm, its counter and sunder roll the miss chance too, after a won opposed roll, as trip and grapple do (PHB p.152; `NonspellTouchMissesAfterHit`; CMB-382), and `ManeuverOdds` counts it. In the same method Improved Precise Shot drops a ray's concealment short of total (PHB p.96; CHR-210).
 
-New scenarios: `rules/fs-sneak-through-darkness-refused`; `rules/fs-invisible-rogue-sneaks`; `rules/fs-see-invisible-rogue-sneaks`; `rules/fs-blind-fight-reroll-ui`, `-ai`.
+New scenarios: `rules/fs-sneak-through-darkness-refused`; `rules/fs-invisible-rogue-sneaks`; `rules/fs-see-invisible-rogue-sneaks`; `rules/fs-blinded-rogue-no-sneak`; `rules/fs-displaced-no-sneak`; `rules/fs-disarm-miss-chance-ui`, `-ai`; `rules/fs-deflect-unseen-arrow`; `rules/fs-blind-fight-reroll-ui`, `-ai`.
 
-TEST BUDGET: static `RangerClassRulesTests`, `FlatFootedRulesTests`, `FlankingReachRulesTests`, `AttackCalculatorTests`, `CriticalDamageRulesTests`, `ConcealmentRulesTests`, `Phase1CombatFeatTests`; `rules/*invisib*`, `rules/*darkness*`, `rules/blinded-*`, `rules/incorporeal-*`, `rules/cb-*`, `smoke/*`; the full set.
+TEST BUDGET: static `RangerClassRulesTests`, `FlatFootedRulesTests`, `FlankingReachRulesTests`, `AttackCalculatorTests`, `CriticalDamageRulesTests`, `ConcealmentRulesTests`, `Phase1CombatFeatTests`, `CoupDeGraceRulesTests`, `ManeuverOddsTests`, `ManeuverChooserTests`; `rules/*invisib*`, `rules/*darkness*`, `rules/blinded-*`, `rules/incorporeal-*`, `rules/maneuver-*`, `rules/*sunder*`, `rules/*disarm*`, `rules/*coup-de-grace*`, `rules/cb-*`, `smoke/*`; the full set.
 
 ### 4. What blocks the view (`fs-lines`)
 
-IDs: closes CMB-281, SPL-065 and GRID-009, which CB 9 left as its line-of-sight half. Behaviour, *narrow*.
+IDs: closes CMB-281, CMB-374, SPL-065, GRID-055, GRID-056, CRE-468 and GRID-009, whose line-of-effect half CB 9 built; narrows CRE-357 (magical darkness). Behaviour, *broad*: item 1 corrects line of effect as well as sight, so near walls it moves attacks, threat, flanking, charge ends, spells, gazes, auras and turning.
 
-Files: `Spell/AreaEffects/PersistentAreaEffect.cs`, the five cloud effects, `DarknessAreaEffect.cs`; `WallOfFireAreaEffect.cs`, `WallOfForceAreaEffect.cs`, `WallOfIceAreaEffect.cs`, `AoESystem.cs`; `SightRules.cs`; `CreatureLineOfEffect.cs` (a touch flag on `IsLineBlocked`, or read only); `Combat/Core/RunRules.cs`.
+Files: `Spell/AreaEffects/CreatureLineOfEffect.cs`, `Combat/Core/CoverRules.cs`; `PersistentAreaEffect.cs`, the five cloud effects, `DarknessAreaEffect.cs`; `WallOfFireAreaEffect.cs`, `WallOfForceAreaEffect.cs`, `WallOfIceAreaEffect.cs`, `AoESystem.cs` (item 6 only); `SightRules.cs`; `CharacterController.cs` (`EvaluateEffectMissChanceAgainstAttacker`); `Combat/Core/RunRules.cs`; `Combat/Special/GazeRules.cs`, `AI/Valuation/GazeValue.cs`; the line of effect row of `docs/systems/RULES_COVERAGE.md` 4.1.
 
-1. **Line of sight** (R2): any clear line is enough, and a touched blocking square blocks. **Concealment by squares** (R1): one crossed line is enough. These are two functions with CB 9's geometry (the `Space` struct, corner lines on the ground, the middle line aloft) and their own blockers, the zones' `SightEffect` and the opaque walls. `CreatureLineOfEffect.IsLineBlocked` lets a touched edge pass and has no switch for it, which is right for effect and wrong for sight: it gains a flag for a touched square that blocks (R2), or `SightRules` keeps a walk of its own. A Wall of Force hides nothing (`IGazeTransparentBlocker`, as for gazes).
-2. Each zone states its `SightEffect`: the clouds of R6, sleet storm, Wall of Fire, magical darkness. The copies of the distance test go. Solid Fog, Stinking Cloud and Sleet Storm stop giving a flat 20% (F12). The run's test (`RunRules.ObscuresSight`, CB 13) reads `SightEffect` instead of its own list.
+1. **One line test for effect and for sight** (R2). Line of effect is line of sight without the limits of vision (PHB p.176, p.310). It exists if any one line between the two spaces is clear, and a line that touches a blocking square is not clear. Today `CreatureLineOfEffect` lets a line pass along a wall's outer edge (GRID-055) and tries only the middle line when either creature is aloft (GRID-056). Correct `Compute` itself: no flag, and no second walk in `SightRules`.
+   - Try the lines between nine points of each square: its corners drawn in by a hair, the middles of its edges and its centre. So a creature beside a wall is not cut off by its own corner. A blocking square counts with its edges. A wall one square wide then blocks two creatures on either side of it in the same row; today they see past it.
+   - The same lines serve aloft. Each runs between the two creatures' middle heights, and a wall counts only below its top (RULES_COVERAGE 4.1).
+   - `CoverRules` keeps the open-interior test (`IsLineBlocked`) for its corner and adjacent rules only (PHB p.150-151). `WallCover` answers for an aloft pair too: +4 AC and +2 on Reflex saves.
+   - Sight is the same walk with other blockers: Wall of Fire and the zones' `SightEffect`. A Wall of Force hides nothing (`IGazeTransparentBlocker`), nor do a Wall of Ice and a Resilient Sphere (DR5).
+   - The answers stay cached, and the walk stays free while nothing blocks (`LineOfEffectService.HasBlockers`). Areas keep `AoESystem`'s own test.
+   - **Concealment by squares** (R1) is a separate function: one crossed corner line is enough. It works aloft as on the ground.
+2. Each zone states its `SightEffect`: the clouds of R6, sleet storm, Wall of Fire, magical darkness. The shared distance test (`PersistentAreaEffect.SightObscuringMissChance`) and the per-spell checks that call it go. Solid Fog, Stinking Cloud and Sleet Storm stop giving a flat 20% (F12: `EvaluateEffectMissChanceAgainstAttacker` asks only the mist and the fog cloud). An adjacent melee attacker still needs the target's whole space inside (`IsWholeSpaceInArea`). The run's test (`RunRules.ObscuresSight`, CB 13) reads `SightEffect` instead of its own list: `Cloud` and `Blocking` count, as today, `Opaque` and `MagicalDarkness` do not (DR20).
 3. Wall of Fire hides what is behind it. The flat 20% miss chance that CB 9 kept goes.
-4. Magical darkness follows DR3. Baatezu ignore it.
+4. Magical darkness follows DR3 (CMB-374). Creatures with `SeesInMagicalDarkness` ignore it, their own space inside it included (step 1, item 2).
 5. A charge through fog now lacks sight of its target, even with Freedom of Movement (DR29). `rules/charge-through-solid-fog` pins today's answer: its Freedom of Movement half needs a target in view.
 6. The unused wall statics of SPL-065 are deleted.
+7. **Gazes in fog and magical darkness.** While the looker still sees the gazer, but with concealment, it has a 20% chance to need no save, rolled apart from the 50% for averted eyes (DMG p.294; CRE-468). With total concealment (more than 5 feet deep in fog, or in sleet) it sees no gazer: `LookingTest` says so, as today, and nothing is rolled (DR41). `rules/fs-gaze-in-mist` pins both distances. `GazeRules.ResolveGazeSave` rolls it for the turn-start gaze and the active gaze, and `GazeValue` counts it. Blur, displacement, Blink and the stance give no such chance. Step 5 adds dim light.
 
-New scenarios: `rules/fs-fog-between-ui`, `-ai`; `rules/fs-solid-fog-hides`; `rules/fs-sleet-hides-adjacent`; `rules/fs-wall-of-fire-hides`; `rules/fs-darkness-attacker-at-edge`; `rules/fs-flier-above-mist`.
+New scenarios: `rules/fs-fog-between-ui`, `-ai`; `rules/fs-solid-fog-hides`; `rules/fs-sleet-hides-adjacent`; `rules/fs-wall-of-fire-hides`; `rules/fs-darkness-attacker-at-edge`; `rules/fs-flier-above-mist`; `rules/fs-wall-end-blocks-ui`, `-ai`; `rules/fs-flier-past-wall-end`; `rules/fs-gaze-in-mist-ui`, `-ai`.
 
-TEST BUDGET: `rules/*darkness*`, `rules/daylight-*`, `rules/wall-of-*`, `rules/*-wall-of-*`, `rules/charge-through-*`, `rules/faerie-fire-*`, `rules/flier-*`, `rules/gaze-*`, `smoke/*`; static `ConcealmentRulesTests`, `Area3DTests`, `AreaControlSpellsTests`, `ConcealmentValueTests`, `MovementLegalityTests`, the golden suite with its named changes; `rules/cb-*`; the full set.
+TEST BUDGET:
+- scenarios: `rules/*darkness*`, `rules/daylight-*`, `rules/*wall*`, `rules/sphere-*`, `rules/turn-undead-*`, `rules/breath-*`, `rules/charge-through-*`, `rules/faerie-fire-*`, `rules/flier-*`, `rules/gaze-*`, `rules/cb-*`, `smoke/*`;
+- static: `ConcealmentRulesTests`, `Area3DTests`, `AreaControlSpellsTests`, `ConcealmentValueTests`, `MovementLegalityTests`, `AttackLegalityTests`, `GazeRulesTests`, `AuraTriggerTests`, `BreathModeTests`, `FlankingReachRulesTests`, the golden suite with its named changes. In `AttackLegalityTests` the rows that pin the old lines change, each with its reason: `TestLineOfEffectGroundCorners`, `TestLineOfEffectAloftUsesMiddles`, `TestLineOfEffectCacheFollowsBlockers`, and the wall-end row of the cover tests;
+- the full set; every moved seed names its item. Item 1 can move a fight only while a wall or sphere stands.
 
 ### 4b. Moving in fog (`fs-fog-moves`)
 
-IDs: closes SPL-208; narrows CHR-183. Behaviour, *narrow*.
+IDs: closes SPL-208, SPL-469, SPL-470, CHR-249 and CMB-411; narrows CHR-183, GRID-039, ITM-331 (the fogs' part), SPL-206 (Sleet Storm's half speed) and CHR-021 (Blind-Fight's speed). Behaviour, *narrow*: only creatures in or next to fog, and blinded ones.
 
-Files: `Grid/MovementTerrain.cs`, `SquareGridUtils` (`StepCost`); `Services/MovementService.cs`; `Combat/Maneuvers/ChargeCore.cs`; `Spell/AreaEffects/SolidFogAreaEffect.cs`, `Character/Stats/CharacterStats.cs` (`EffectiveSpeedFeet`); `Combat/Actions/ActionIds.cs`, `ActionCatalog.cs`, the legal action set and the move executor (`Combat/Actions/Executors/GameManager.MoveAction.cs`); `UI/Combat/ActionButtonPanel.cs`; `GameManager.CombatActions.cs`; `AIService.cs`.
+Files: `Grid/MovementTerrain.cs`, `SquareGridUtils` (`StepCost`); `Services/MovementService.cs`; `Combat/Maneuvers/ChargeCore.cs`; `Spell/AreaEffects/SolidFogAreaEffect.cs`, `Character/Stats/CharacterStats.cs` (`EffectiveSpeedFeet`, `ConditionMovementMultiplier`); `Combat/Core/AttackLegality.cs`, `FallingRules.cs`; `Combat/Actions/ActionIds.cs`, `ActionCatalog.cs`, the legal action set and the move executor (`Combat/Actions/Executors/GameManager.MoveAction.cs`); `UI/Combat/ActionButtonPanel.cs`; `GameManager.CombatActions.cs`; `AIService.cs`.
 
-1. Fog doubles the cost of movement, several hampering conditions multiply, and nobody runs or charges through it (R6). CB 13 already refuses the run (`RunRules.IsSightObscuredAt`), and Solid Fog and Sleet Storm already bar a charge line (`MovementTerrain.ZoneHindersMovement`); the charge refusal is new for the other clouds and for darkness. Blind-Fight halves the loss (R8). A 5-foot step stays possible in ordinary fog (DR22).
-2. Solid Fog gets its own rule, which the game lacks: 5 feet of progress whatever the speed, and no 5-foot step in it (R6, DR33). Today it halves the speed (`SolidFogAreaEffect.SpeedMultiplier`, read by `CharacterStats.EffectiveSpeedFeet`; SPL-208). Freedom of Movement lifts that speed and its bar on the 5-foot step, but not fog's doubled cost (DR29).
+1. Fog doubles the cost of movement, several hampering conditions multiply, and nobody runs or charges through it (R6). CB 13 already refuses the run (`RunRules.IsSightObscuredAt`), and Solid Fog and Sleet Storm already bar a charge line (`MovementTerrain.ZoneHindersMovement`); the charge refusal is new for the other clouds (CMB-411) and for darkness.
+   - The doubled cost asks the same test as the run and the step (`RunRules.IsSightObscuredAt`), so Sleet Storm counts. That is the half speed its own text sets (PHB p.280; DR33), so the two are never multiplied. The Balance check and the fall stay with SPL-206.
+   - **No 5-foot step** into or out of a fogged square, nor by a blinded creature (PHB p.144, p.163, p.304; DR22). `MovementService.IsValidAdjacentStepDestination` asks `RunRules.IsSightObscuredAt`, for the step only and not for a crawl. Creatures held to half speed by other causes stay with GRID-039.
+   - Blind-Fight halves the loss, to three quarters of the speed (R8), for fog and for the Blinded condition alike (PHB p.89).
+   - An incorporeal creature moves at full speed even when it cannot see (MM p.311): fog and blindness neither slow it (CHR-249) nor bar its step. Solid Fog's own rule (item 2) does bind it.
+2. Solid Fog gets its own rule, which the game lacks: 5 feet of progress whatever the speed, and no 5-foot step in it, for an incorporeal creature too (R6, DR33). Today it halves the speed (`SolidFogAreaEffect.SpeedMultiplier`, read by `CharacterStats.EffectiveSpeedFeet`; SPL-208).
+   - **Freedom of Movement** (DR29; ITM-331) lifts, in every spell's fog and in Sleet Storm, the doubled cost and item 1's bar on the 5-foot step, and in Solid Fog the speed of 5 feet and the -2 on melee attack and damage rolls too (PHB p.233, p.281; `MovementTerrain.IgnoresMagicalImpediment`, `GetMeleeAttackPenaltyFor`, `GetMeleeDamagePenaltyFor`). It gives no sight: concealment stays, a run is refused, a charge needs its target in view, and Solid Fog still stops ranged weapon attacks.
+   - No ranged or thrown weapon attack works when the attacker, the target or every line between them is in the fog; rays and the like do (PHB p.281; SPL-469). `AttackLegality.Check` refuses it for the player and the AI alike. `SolidFogAreaEffect.BlocksRangedAttack` has no caller today. Step 8 repeats the bar for an attack at a square.
+   - A fall loses 1d6 of damage for each 10 feet of fog it passes through (PHB p.281; SPL-470; `FallingRules.Fall`).
 3. A creature too slow for one square may move 5 feet as a full-round action that provokes (R6). It is a catalog action, so both the player and the AI get it. It cannot cross impassable terrain, and a creature that may not move at all (paralyzed, held) cannot take it (PHB p.163). Without it, a slow creature in fog on bad ground could not move at all.
 
-New scenarios: `rules/fs-fog-slows-ui`, `-ai`; `rules/fs-too-slow-full-round-ui`, `-ai`; `rules/fs-freedom-in-fog`; `rules/fs-five-foot-in-fog`; `rules/fs-blind-fight-fog-speed`; `rules/fs-no-charge-across-fog` (the target in view, the line through fog).
+New scenarios: `rules/fs-fog-slows-ui`, `-ai`; `rules/fs-too-slow-full-round-ui`, `-ai`; `rules/fs-freedom-in-fog` (full speed in Solid Fog and Fog Cloud, the arrow still stopped); `rules/fs-five-foot-in-fog-ui`, `-ai` (refused, but allowed with Freedom of Movement); `rules/fs-solid-fog-stops-arrow-ui`, `-ai`; `rules/fs-fall-through-solid-fog`; `rules/fs-blinded-wraith-full-speed` (and 5 feet in Solid Fog); `rules/fs-blind-fight-fog-speed`; `rules/fs-no-charge-across-fog` (the target in view, the line through fog).
 
-TEST BUDGET: `MovementLegalityTests`, `AerialMovementRulesTests`, `ActionCatalogTests`, `ActionPanelParityTests`; `rules/charge-through-*`, `rules/movement-aoo-withdraw*`, `rules/five-foot-*`, `rules/flier-*`, `rules/cb-*`; the full set.
+TEST BUDGET: `MovementLegalityTests`, `CoreConditionRulesTests` (it pins the Blinded row's half speed), `Phase1CombatFeatTests`, `AerialMovementRulesTests`, `ActionCatalogTests`, `ActionPanelParityTests`, `AttackLegalityTests`, `FallingRulesTests`, `WeaponDamageModifierTests`; `rules/charge-through-*`, `rules/movement-aoo-withdraw*`, `rules/five-foot-*`, `rules/flier-*`, `rules/blinded-*`, `rules/incorporeal-*`, `rules/*falls*`, `rules/cb-*`; the full set.
 
 ### 5. Light, and the dark (`fs-light`)
 
-IDs: narrows CHR-019 and CHR-183. NEUTRAL: every fight is bright, so nothing changes in play.
+IDs: narrows CHR-019, CHR-183, CMB-342 and GRID-039 (its darkness half). NEUTRAL: every fight is bright, so nothing changes in play.
 
-Files: new `Combat/Core/LightField.cs`; `Spell/AreaEffects/LightAgainstDarkness.cs`, `DaylightAreaEffect.cs`; `SightRules.cs`; `Services/MovementService.cs`, `Grid/MovementTerrain.cs`, `Combat/Core/RunRules.cs`; `GazeRules.cs`; the tile tint; `Tests/Scenarios/ScenarioRunner.cs`.
+Files: new `Combat/Core/LightField.cs`; `Spell/AreaEffects/LightAgainstDarkness.cs`, `DaylightAreaEffect.cs`; `SightRules.cs`; `Services/MovementService.cs`, `Grid/MovementTerrain.cs`, `Combat/Core/RunRules.cs`; `GazeRules.cs`, `AI/Valuation/GazeValue.cs`; `ScrollValidator.cs`; the tile tint; `Tests/Scenarios/ScenarioRunner.cs`.
 
 1. The field, its sources (a creature, an item or a square) and its resets between fights. `Look` reads the light at the subject's square (DR1), with the viewer's low-light vision and darkvision.
-2. **Blinded by darkness** (R4, DR2). Per pair: miss chance, precision damage, gazes. Per creature: double cost for each dark square entered, no run (`RunRules.IsSightObscuredAt` also counts dark squares), charge, 5-foot step or withdraw, -2 AC and no Dexterity bonus, the skill penalties. Blind-Fight halves the speed loss, as in fog (step 4b).
+2. **Blinded by darkness** (R4, DR2). Per pair: miss chance, precision damage, gazes. Per creature: double cost for each dark square entered, no run (`RunRules.IsSightObscuredAt` also counts dark squares), charge, 5-foot step (the same test, step 4b) or withdraw, -2 AC and no Dexterity bonus, the skill penalties, and no reading of scrolls (step 3's test). Blind-Fight halves the speed loss and an incorporeal creature has none, as in fog (step 4b).
+   - A gazer in shadowy light has concealment, so the looker gets step 4's chance to need no save (DMG p.294).
 3. The harness option `light=bright|shadowy|dark`, and a pin a scenario can set. Dark squares get a dim tint.
 
-New scenarios, each pinned to dark: `rules/fs-low-light-doubles`; `rules/fs-darkvision-edge`; `rules/fs-dark-blinds-ui`, `-ai`; `rules/fs-dark-archer-sees-lit-foe`.
+New scenarios, each pinned to dark: `rules/fs-low-light-doubles`; `rules/fs-darkvision-edge`; `rules/fs-dark-blinds-ui`, `-ai`; `rules/fs-dark-archer-sees-lit-foe`; and, pinned to shadowy, `rules/fs-gaze-in-dim-light`.
 
 TEST BUDGET: `LightFieldTests` (new), `MovementLegalityTests`, `GazeRulesTests`, `ConcealmentRulesTests`; `rules/*darkness*`, `rules/daylight-*`, `rules/movement-aoo-withdraw*`, `rules/five-foot-*`; the full set, hash-equal.
 
 ### 5b. Torches and light spells (`fs-light-sources`)
 
-IDs: narrows SPL-361 and SPL-131. NEUTRAL in bright light.
+IDs: closes CRE-481; narrows SPL-361, SPL-131, SPL-044 (Light), CMB-342 and ITM-492 (the light sources). NEUTRAL in bright light.
 
-Files: the light spells' registry lines and manifest rows; `ItemData.cs`, `ItemDatabase.cs`, `ItemIDs`; `Grid/SquareCell.cs` (items on the ground).
+Files: the light spells' registry lines and manifest rows; `ItemData.cs`, `ItemDatabase.cs`, `ItemIDs`; a light field on `NPCDefinition`, cloned everywhere (CRE-023); `Grid/SquareCell.cs` (items on the ground).
 
-1. Light, Continual Flame, Dancing Lights, Daylight and the Darkvision spell act on the field or the senses. Their handlers keep the tracked effect and print today's line, or the hashes move.
-2. The torch becomes a light source with the radii of PHB Table 9-7 (p.165). The sunrod and the everburning torch get item rows; they have none today.
-3. Light sources can be carried, dropped and seen. A light on an invisible creature still shines (R3). Sleet Storm puts out torches (R6). A dropped torch keeps burning (DR18).
+1. Light, Continual Flame, Dancing Lights, Daylight and the Darkvision spell act on the field or the senses. Light is cast on a touched object. It gives no light while it is inside magical darkness and shines again outside, so entering never ends the spell (PHB p.248); today it is a Self spell without effect. Daylight is bright to 60 feet and dim for 60 more (PHB p.216). Their handlers keep the tracked effect and print today's line, or the hashes move.
+2. Every source of PHB Table 9-7 (p.165) gets its radii: torch, candle, common lamp, bullseye lantern (a cone), hooded lantern, sunrod, everburning torch. Only the torch has an item today; the others get item rows, outside every random table, so that no treasure roll moves. A torch in hand burns, as today: the action to light it (PHB p.126) would change bright fights and stays with ITM-504.
+3. Light sources can be carried, dropped and seen. A light on an invisible creature still shines (R3). The lantern archon and the will-o'-wisp glow like a torch (MM p.16, p.256; CRE-481), and a creature outlined by Faerie Fire like a candle (PHB p.229). Sleet Storm puts out torches (R6). A dropped torch keeps burning (DR18).
 
-New scenarios, pinned to dark: `rules/fs-torch-radius`; `rules/fs-light-spell-ui`, `-ai`; `rules/fs-dropped-torch-burns`.
+New scenarios, pinned to dark: `rules/fs-torch-radius`; `rules/fs-light-spell-ui`, `-ai`; `rules/fs-dropped-torch-burns`; `rules/fs-archon-lights-dark`.
 
 TEST BUDGET: `LightFieldTests`, `SpellHandlerRegistryTests`, `SpellRoutingGoldenTests`, `AreaRoutingTests`, `SpellBuffDispatchTests` (it pins how Continual Flame and Dancing Lights apply today), `SpellDurationRulesTests`; `rules/ai-no-light-in-combat`, `rules/*darkness*`, `rules/daylight-*`; the full set, hash-equal.
 
 ### 6. Noticing the unseen (`fs-notice`)
 
-IDs: closes CMB-182, CMB-183 and CMB-228; narrows CMB-303. Behaviour, *broad*. The hardest step of the batch.
+IDs: closes CMB-182, CMB-183, CMB-228, CMB-341 and CMB-427; narrows CMB-303 and SPL-241 (the Listen and Spot penalty). Behaviour, *broad*. The hardest step of the batch.
 
 Files: new `Combat/Core/NoticeRules.cs` and `SightRecorder.cs`; `Combat/Core/PerceptionRules.cs`; `AI/LastKnownPositionTracker.cs`; `_Core/GameManager.AttackResolved.cs`, `GameManager.cs` (the vanishing caster), `GameManager.NPCTurns.cs`; `Services/AIService.cs`; `Character/Stats/CharacterStats.cs` (skill checks while blinded).
 
-1. The DCs of R9 over CB's skill totals (CB 10b-10c) and its hearing helpers (`EncounterAwareness.CannotHear`, `InaudibleReason`, `DistanceFeet`, `DistanceDcModifier`). One Listen roll per observer and round, and a Spot roll only on a new chance and only for an invisible foe (DR7). The Listen table serves for every unseen foe (DR21). Against an invisible foe the DMG's -4 and -20 for speed replace the PHB's -5 and -20 on the Move Silently roll that this step adds (DR24); against other unseen foes the PHB's penalties stand. One Move Silently roll per moving creature and round, shared by all listeners. Today's Spot roll against Hide for creatures with See Invisibility goes: they see the invisible.
+1. The DCs of R9 over CB's skill totals (CB 10b-10c) and its hearing helpers (`EncounterAwareness.CannotHear`, `InaudibleReason`, `DistanceFeet`, `DistanceDcModifier`). One Listen roll per observer and round, and a Spot roll only on a new chance and only for an invisible foe (DR7). The Listen table serves for every unseen foe (DR21). Against an invisible foe the DMG's -4 and -20 for speed replace the PHB's -5 and -20 on the Move Silently roll that this step adds (DR24); against other unseen foes the PHB's penalties stand. One Move Silently roll per moving creature and round, shared by all listeners. Today's Spot roll against Hide for creatures with See Invisibility goes: they see the invisible, and fog hides it from them like anyone else (PHB p.275; CMB-341).
 2. "Something is there" and "it is in that square" are two results. A foe never seen before can be noticed.
-3. `SightRecorder`, `NoticeRules` and (step 7b) `CallRules` become the only writers of sightings. The writes inside AI choice code and inside the attack go (F16). On a field where nothing can hide, the recorder notes squares without calling `Look`. A pinpoint lasts until the observer's next turn begins or it learns better, never because the creature left (F8, DR8); `LastKnownPositionTrackerTests` pins the old answer and changes with it.
+3. `SightRecorder`, `NoticeRules` and (step 7b) `CallRules` become the only writers of sightings. The writes inside AI choice code and inside the attack go (F16). On a field where nothing can hide, the recorder notes squares without calling `Look`. A sighting or pinpoint is a square and a height, so a flier that climbs or dives in its own column has left the believed place (DMG p.295; CMB-430, closed in step 8): the tracker stores the height already, but no test reads it. A pinpoint lasts until the observer's next turn begins or it learns better, never because the creature left (F8, DR8); `LastKnownPositionTrackerTests` pins the old answer and changes with it.
 4. A struck creature learns its attacker's square, or the general area if the reach was over 5 feet, or only a direction from a ranged attack (R12, DR9). A direction is a log line and a presence, never a square. A creature that sees another vanish knows its last square.
-5. Penalties: asleep, fascinated, dazzled and blinded creatures (R9, DMG p.300), as far as CB's totals do not carry them; -4 on Search while blinded.
+5. Penalties: asleep, fascinated, dazzled and blinded creatures (R9, DMG p.300), as far as CB's totals do not carry them (`CharacterStats.GetConditionSkillModifier` has the fascinated and dazzled ones); -4 on Search while blinded; -5 on Listen and Spot under Lullaby, whose tracked effect only the sleep saves read today (PHB p.249, SPL-241). Ice Storm's -4 on Listen (PHB p.243) waits for the spell's zone (SPL-206).
 6. Movement that skips `NotifyCharacterMovement` gets the call: teleports, a wall's push, a change of height.
 
-New scenarios: `rules/fs-hear-presence-ui`, `-ai`; `rules/fs-pinpoint-by-20`; `rules/fs-struck-knows-square`; `rules/fs-shot-gives-direction`; `rules/fs-spot-needs-new-chance`; `rules/fs-no-spot-into-fog`.
+New scenarios: `rules/fs-hear-presence-ui`, `-ai`; `rules/fs-pinpoint-by-20`; `rules/fs-struck-knows-square`; `rules/fs-shot-gives-direction`; `rules/fs-spot-needs-new-chance`; `rules/fs-no-spot-into-fog`; `rules/fs-unseen-flier-climbs-away`.
 
 TEST BUDGET: `NoticeRulesTests` (new), `LastKnownPositionTrackerTests`, `NpcSkillFallbackTests`, `SeeInvisibleRulesTests`, `AIProfileFrameworkTests`; `rules/*invisib*`, `rules/hide-from-undead-*`, `rules/imp-*`, `rules/specials-spawn-*`, `smoke/*`; the full set. Report stalemates before and after.
 
 ### 6b. Four hidden monsters, and who may be attacked (`fs-hidden-monsters`)
 
-IDs: closes AI-049, AI-050 and CRE-297. Behaviour, *broad*.
+IDs: closes AI-049, AI-050, CRE-297, CRE-390 and CRE-397; narrows CRE-212 (Shadow Blend). Behaviour, *broad*.
 
 Files: `SightRules.cs`; `Services/AIService.cs`; `Combat/Behaviors/` (charmed, confused); `_Core/GameManager.TurnStart.cs` (`EvaluateTurnCompulsion`), `GameManager.NPCTurns.cs`.
 
-1. The phantom fungus and the invisible stalker are invisible, and Invisibility Purge does not reveal them. The hellcat is invisible in light, and an outline in the dark (DR27). The shadow mastiff has total concealment outside a Daylight spell (R18, DR14). In a lit room all four start unseen.
-2. `AiTargetFilter.MayTarget`, taken out of `AIService.SelectBestTarget`'s body, serves the choosers that skip sight, wards and charm today: defensive melee, charmed creatures and the summon's target (`SelectSummonTarget`; it checks wards and charm already). For two others it filters by the senses only: a confused creature, because attacking the nearest creature is forced (DMG p.300), and a swarm, because Sanctuary does not stop its damage (DR28). The damage in a swarm's space stays automatic, concealment or not (MM p.316).
-3. A frightened creature stops fleeing once it can neither see nor hear the source. It stays shaken, and flees again if it notices the source while the fear lasts (DMG p.294). A panicked one keeps fleeing (DMG p.301). The book says "sight (or hearing)"; needing both lost is the plan's reading.
+1. The phantom fungus and the invisible stalker are invisible, attacking does not end it, and Invisibility Purge does not reveal them (`PurgeProof`; MM p.161, p.207). The hellcat is invisible in light, and an outline in the dark (DR27). The shadow mastiff has total concealment outside a Daylight spell (R18, DR14). In a lit room all four start unseen.
+2. `AiTargetFilter.MayTarget`, taken out of `AIService.SelectBestTarget`'s body, serves the choosers that skip sight, wards and charm today: defensive melee (`SelectLowestHPEnemy`), charmed creatures (`CharmedBehaviorController.FindNearestEnemyOfCaster`) and the summon's target (`SelectSummonTarget`; it checks wards and charm already). For two others it filters by the senses only:
+   - **A confused creature** (`ConfusedBehaviorController.FindNearestCreature`) attacks the nearest creature it has noticed (PHB p.212, DR37). A warded or charming one is never skipped for the next: if the attack cannot be carried out, the creature only babbles.
+   - **A swarm** (`AIService.BuildSwarmTargetCandidates`), because Sanctuary does not stop its damage (DR28). The filter comes on top of the list's own tests, height and `SwarmRules.CanHarm` (creatures the swarm cannot hurt, and a ward against summoned creatures). Toward a foe it only remembers, `SwarmMoveSquare` heads for the remembered square. `ApplySwarmDamageToOccupants` does not change: every living creature in the swarm's whole space, its own side included, takes the damage without an attack roll, concealment or not (MM p.316).
+3. A frightened creature stops fleeing once it can neither see nor hear the source. It stays shaken, and flees again if it notices the source while the fear lasts (DMG p.294). A panicked one keeps fleeing (DMG p.301), and so does a turned one (PHB p.159). The book says "sight (or hearing)"; needing both lost is the plan's reading.
 
-New scenarios: `rules/fs-phantom-fungus`; `rules/fs-hellcat-in-light`; `rules/fs-shadow-mastiff-daylight`; `rules/fs-swarm-hunts-by-senses`; `rules/fs-fear-pauses-out-of-sight`.
+New scenarios: `rules/fs-phantom-fungus`; `rules/fs-hellcat-in-light`; `rules/fs-shadow-mastiff-daylight`; `rules/fs-swarm-hunts-by-senses`; `rules/fs-confused-nearest-noticed`; `rules/fs-fear-pauses-out-of-sight`.
 
-TEST BUDGET: `NoticeRulesTests`, `CharmPersonRulesTests`, `SwarmImmunityStageTests`, `CauseFearRulesTests`; `rules/sanctuary-*`, `rules/swarm-*`, `rules/charm*`, `rules/confus*`, `rules/*fright*`, `rules/*summon*`, `rules/specials-spawn-*`, `smoke/*`; the full set. Report stalemates before and after.
+TEST BUDGET: `NoticeRulesTests`, `CharmPersonRulesTests`, `SwarmImmunityStageTests`, `CauseFearRulesTests`; `rules/sanctuary-*`, `rules/swarm-*`, `rules/ai-second-move-swarm*`, `rules/insect-plague-*`, `rules/charm*`, `rules/confus*`, `rules/*fright*`, `rules/*summon*`, `rules/specials-spawn-*`, `smoke/*`; the full set. Report stalemates before and after.
 
 ### 7. The other senses (`fs-other-senses`)
 
-IDs: narrows CRE-308, SPL-131 and CRE-012; closes the blindsight part of CRE-292. Behaviour, *narrow*.
+IDs: closes SPL-485 and CRE-357 (the erinyes; step 4 built the rest); narrows CRE-308, SPL-131, CHR-019, CRE-012 (light sensitivity only; its other parts are not this batch's), CRE-292 (its blindsight part goes) and ITM-022 (the robe of eyes). Behaviour, *narrow*.
 
-Files: `SightRules.cs`, `NoticeRules.cs`; `AIService.cs`; `Spell/Resolution/GameManager_Spells_Phase2.cs` (True Seeing); the Daylight zone; the condition rules for dazzled.
+Files: `SightRules.cs`, `NoticeRules.cs`; `CharacterController.cs`, `Combat/Core/TouchAttackRules.cs` (`UnseenAttacker.Capture`); `CharacterStats.cs` (`ConditionMovementMultiplier`, `GetSkillBonus`); `Combat/Core/RunRules.cs`, `Services/MovementService.cs`; `AIService.cs`; `Spell/Resolution/GameManager_Spells_Phase2.cs` (True Seeing); the Daylight zone; the condition rules for dazzled.
 
 1. The senses of R17: blindsight, blindsense, tremorsense, scent with its range by strength of smell, and sightless creatures. Incorporeal creatures never have a scent and are silent unless they choose to sound.
-2. True Seeing sees through darkness, blur, displacement and invisibility within 120 feet, not through fog. It and the senses that are not sight also beat a displacer beast's miss chance (MM p.67).
+   - **In a fight, inside blindsight range,** an unseen attacker gets no +2 against the bearer and does not take its Dexterity bonus (`GetInvisibleAttackerBonus`, `ShouldDenyTargetDexToAC`, `UnseenAttacker.Capture`), and a blinded bearer has neither the 50% miss chance nor the other Blinded penalties (DMG p.290, MM p.306). Blindsense gives none of this. `SightLook.ByBlindsight` marks a foe perceived in no other way, and the gaze tests and reading ask it, or gazes would reach the bearer.
+   - **Senses that work by hearing** (`SensesByHearing`, step 1): the darkmantle's and the destrachan's blindsight and the dire bat's blindsense (MM p.38, p.50, p.63), and the bat swarm's by the same reading. Deafness or a silence ends them. The darkmantle and the destrachan then count as blinded, and the darkmantle, the dire bat and the bat swarm lose their +4 on Listen and Spot (MM p.38, p.63, p.238; `MonsterSkillData` gives it as a plain racial bonus).
+2. True Seeing sees through darkness, blur, displacement and invisibility within 120 feet, not through fog. The tests read its tracked effect, and the See Invisibility record that `ApplyTrueSeeingEffect` copies goes, because it outlives the spell (SPL-485). The same test serves the erinyes, which has the sense always (`CreatureSenses.TrueSeeing`, MM p.54), and `SeeInvisibleFeet` gives the robe of eyes its 120 feet (DMG p.265).
 3. Light sensitivity and light blindness (R20), inside Daylight only (DR19).
 4. The AI's old scent score goes. It reads a condition that nothing applies in play.
-5. Inside its blindsight range a creature pays no fog or darkness movement cost and may run and charge through them (R17, MM p.306): the step cost, `RunRules.IsSightObscuredAt` and the charge ask `Look`. A blinded creature inside its blindsight range is not hampered by the blindness either (DMG p.290): `RunRules.StartRefusal` and the Blinded row's half speed spare it. Blindsense does not do this. Scent and tremorsense at the start are step 10's.
+5. Inside its blindsight range a creature pays no fog or darkness movement cost and may run and charge through them (R17, MM p.306): the step cost, `RunRules.IsSightObscuredAt` and the charge ask `Look`. A blinded creature inside its blindsight range is not hampered by the blindness either (DMG p.290): `RunRules.StartRefusal`, the Blinded row's half speed in `ConditionMovementMultiplier` and step 4b's bar on its 5-foot step spare it. Blindsense does not do this. Scent and tremorsense at the start are step 10's.
 
-New scenarios: `rules/fs-blindsight`; `rules/fs-blindsight-crosses-fog`; `rules/fs-tremorsense-flier`; `rules/fs-wolf-scent`; `rules/fs-grimlock-beyond-40`; `rules/fs-true-seeing-fog`; `rules/fs-orc-in-daylight`.
+New scenarios: `rules/fs-blindsight`; `rules/fs-blindsight-silenced` (a darkmantle); `rules/fs-blindsight-crosses-fog`; `rules/fs-erinyes-sees-invisible`; `rules/fs-tremorsense-flier`; `rules/fs-wolf-scent`; `rules/fs-grimlock-beyond-40`; `rules/fs-true-seeing-fog`; `rules/fs-orc-in-daylight`.
 
-TEST BUDGET: `NoticeRulesTests`, `MirrorImageRulesTests`, `SeeInvisibleRulesTests`, `CoreConditionRulesTests`, `StenchRulesTests`; `rules/mirror-image-*`, `rules/*invisib*`, `rules/daylight-*`, `rules/stench-*`; the full set.
+TEST BUDGET: `NoticeRulesTests`, `MirrorImageRulesTests`, `SeeInvisibleRulesTests`, `CoreConditionRulesTests`, `StenchRulesTests`, `MovementLegalityTests`, `MmSkillTotalsTests`; `rules/mirror-image-*`, `rules/*invisib*`, `rules/daylight-*`, `rules/stench-*`, `rules/blinded-*`; the full set.
 
 ### 7b. Calling out a square (`fs-calls`)
 
-Behaviour, *narrow*. Files: new `Combat/Core/CallRules.cs`; the turn-end path.
+Behaviour, *narrow*. Files: new `Combat/Core/CallRules.cs`; `_Core/GameManager.cs` (`RunEndOfTurnEffects`).
 
-1. `CallRules.AtTurnEnd` (DR12), using `BardicMusicRules.CanHear` and `LanguageDependentRules`. One log line when a call is made, none otherwise.
+1. `CallRules.AtTurnEnd` (DR12), called from `GameManager.RunEndOfTurnEffects`, which ends every PC's and NPC's turn, using `BardicMusicRules.CanHear` and `LanguageDependentRules`. One log line when a call is made, none otherwise.
 2. What is called is a square. Numbers are not called out in this batch.
-3. In the surprise round an aware creature stops being flat-footed at its own turn (PHB p.133; changed 2026-12-23), so it may call at that turn's end (DR12); the unaware have no turn and stay flat-footed, so they do not. The start warning of CB 22d is not a call: it names no square (DR34).
+3. A creature may call from its first turn on, the surprise round included: that turn has ended its flat-footed state (PHB p.133; `ConditionService.OnTurnStart`), so `CallRules` needs no flat-footed test. The surprised (`TurnService.Surprised`) have no turn in that round and first call at the end of their turn in round 1. The start warning of CB 22d is not a call: it names no square (DR34).
 
-New scenarios: `rules/fs-call-square-ui`, `-ai`; `rules/fs-call-silenced`; `rules/fs-call-no-language`.
+New scenarios: `rules/fs-call-square-ui`, `-ai`; `rules/fs-call-in-surprise-round`; `rules/fs-call-silenced`; `rules/fs-call-no-language`.
 
-TEST BUDGET: `CallRulesTests` (new), `BardClassRulesTests`; `rules/bard*`, `rules/*invisib*`; the full set.
+TEST BUDGET: `CallRulesTests` (new), `BardClassRulesTests`; `rules/bard*`, `rules/cb-surprise*`, `rules/*invisib*`; the full set.
 
 ### 8. Attacking a square: the rules and the AI (`fs-square-attack`)
 
-IDs: closes SPL-171. Behaviour, *narrow*. The player keeps today's target list until step 8b.
+IDs: closes SPL-171, CMB-365 and CMB-430; narrows CMB-347 (the trigger; the panel's list is step 22's), CMB-429 and CMB-376 (the AI's half of both). Behaviour, *narrow*. The player keeps today's target list until step 8b.
 
-Files: `Combat/Core/AttackIntent`, `AttackLegality` (a new `CheckSquare`), `AttackSequence.cs`, `CombatResult.cs`; `_Core/GameManager.AttackCore.cs`, `GameManager.AttackResolved.cs`, `GameManager.NPCTurns.cs` (the miss counter); `Services/CombatFlowService.cs`, `AIService.cs` (the kiter's blind attack); `CharacterController.cs`; `SpellCaster.cs`; the attack executors in `Combat/Actions/Executors/`; `Combat/Core/ReadyRules.cs`, `Combat/Actions/Executors/GameManager.ReadyAction.cs`, `Services/DispelMagicService.cs`; `Combat/Core/FeatAttackRules.cs`. Several of these stop when there is no target creature today.
+Files: `Combat/Core/AttackIntent`, `AttackLegality` (a new `CheckSquare`), `AttackSequence.cs`, `CombatResult.cs`; `_Core/GameManager.AttackCore.cs`, `GameManager.AttackResolved.cs`, `GameManager.NPCTurns.cs` (the miss counter); `Services/CombatFlowService.cs`, `AIService.cs` (the kiter's blind attack); `CharacterController.cs`; `SpellCaster.cs`; the attack executors in `Combat/Actions/Executors/`; `Combat/Core/ReadyRules.cs`, `Combat/Actions/Executors/GameManager.ReadyAction.cs`, `AI/AiReadyChoice.cs`, `Services/DispelMagicService.cs`; `Combat/Core/FeatAttackRules.cs`. Several of these stop when there is no target creature today.
 
-1. An attack may name a square. Whoever is there is attacked, with its concealment. If nobody is there, the attack is spent.
+1. An attack may name a square, always with its height: a foe that has climbed or dived in its own column is not there (DMG p.295, CMB-430). Whoever is there is attacked, with its concealment. If nobody is there, the attack is spent. `CheckSquare` refuses what the creature test refuses for range, reach, line of effect and zones, so naming a square never gets round a bar.
 2. **One text for every miss at an unseen target** (R11, DR11), in both settings: the square and "miss". The attack die and the percentile are both rolled every time, in that order. Today the percentile follows only a hit, and the line names the target and its AC.
 3. This replaces the automatic miss and its log line with the true square (F16, F17).
-4. **Who picks the square** (DR10). The attacker chooses. Only one that is blinded by darkness and has not pinpointed its foe strikes a random square in reach, or shoots in a random direction. "Pinpointed" here means what the attacker believes: a square learned this round or remembered. If the truth decided, a sudden random strike would tell the player that the foe has left.
+4. **Who picks the square** (DR10, CMB-429). The attacker chooses. Only one that is blinded by darkness and has not pinpointed its foe strikes a random square in reach, or shoots in a random direction. "Pinpointed" here means what the attacker believes: a square learned this round or remembered. If the truth decided, a sudden random strike would tell the player that the foe has left.
 5. The AI names the square it believes in. Its rule of giving up after three misses stays as AI tuning, but counts its own attacks at a square instead of reading the log's wording.
-6. **Ready** (CB 16-17, DR31): `ReadyRules.MatchesMovement`, `MatchesCast` and `MatchesAttack` fire only for a trigger creature the readier sees or has pinpointed (a cast also when its verbal component is heard). A readied attack at an unseen creature attacks a square the readier chooses, its believed square (R11). A readied counterspell targets the caster, so it needs a caster it can see (PHB p.170, p.175; SPL-171), and identifies the spell only if it sees or hears the verbal or somatic components (PHB p.82), both in `DispelMagicService.TryResolveCounterspell`.
+6. **Ready** (CB 16-17, DR31): `ReadyRules.MatchesMovement`, `MatchesCast` and `MatchesAttack` fire only for a trigger creature the readier sees or has pinpointed (a cast also when its verbal component is heard). A readied attack at an unseen creature attacks a square the readier chooses, its believed square (R11). A readied counterspell targets the caster, so it needs a caster it can see (PHB p.170, p.175; SPL-171), and identifies the spell only if it sees or hears the verbal or somatic components (PHB p.82), in `DispelMagicService.TryResolveCounterspell`; without that only a readied dispel magic counters (PHB p.171). One shared test of sight and line of effect serves `TryResolveCounterspell`, the prompt (`GameManager.ReadiedTakeableNow`) and the AI's choice (`AiReadyChoice.ChooseCounterspell`), so nobody is offered a counterspell that will be refused.
 7. **Whirlwind Attack** (CB 19, DR32): `WhirlwindAttackRules.Targets` lists only the opponents the attacker sees or has pinpointed, each attacked with its concealment.
 
-New scenarios: `rules/fs-attack-square-ai`; `rules/fs-attack-empty-same-text`; `rules/fs-dark-random-square`; `rules/fs-ai-gives-up-square`; `rules/fs-ready-ignores-unseen-mover-ui`, `-ai`; `rules/fs-counterspell-needs-components`; `rules/fs-whirlwind-skips-unnoticed`.
+New scenarios: `rules/fs-attack-square-ai`; `rules/fs-attack-empty-same-text`; `rules/fs-dark-random-square`; `rules/fs-ai-gives-up-square`; `rules/fs-ready-ignores-unseen-mover-ui`, `-ai`; `rules/fs-counterspell-needs-sight-ui`, `-ai`; `rules/fs-counterspell-needs-components`; `rules/fs-whirlwind-skips-unnoticed`.
 
 TEST BUDGET: `AttackLegalityTests`, `AttackSequenceStepTests`, `LastKnownPositionTrackerTests`, `ConcealmentRulesTests`, `ReadyRulesTests`; `rules/cb-ready*`, `rules/cb-readied-*`, `rules/sla-not-counterspelled`, `rules/*invisib*`, `rules/blinded-*`, `rules/cleave-*`, `rules/ranged-*`, `rules/reach-*`, `rules/shared-square-*`, `rules/flier-*`, `rules/cb-*`; the full set.
 
 ### 8b. Attacking a square: the player's click (`fs-square-click`)
 
-IDs: narrows CMB-094. Behaviour, *narrow*.
+IDs: closes CMB-376 and CMB-429; narrows CMB-094 (its attack half). Behaviour, *narrow*.
 
 Files: `GameManager.CombatActions.cs`; `CharacterController.cs` (`CanLocateForRangedAttack`); the square highlight; the harness's `UiTurnDriver`.
 
-1. The player can click any square in reach, or in range for a ranged attack. Known and remembered squares get a simple highlight of their own; step 16 may replace it.
+1. The player can click any square in reach, or in range for a ranged attack. The attack goes to the height the character believes its foe is at in that square, else to its own height. Known and remembered squares get a simple highlight of their own; step 16 may replace it.
 2. A character that is blinded by darkness may click only a square where it believes a pinpointed foe stands. Any other click strikes a random square in reach, or at range shoots in a random direction at the closest creature that way, and the highlight says so (DR10, DMG p.302). This is step 8's rule for the AI, foe by foe.
 3. The rule "a blinded attacker keeps today's target list" (step 3) ends here for the player. For the AI it ended at step 8.
 
@@ -836,7 +936,7 @@ Files: `Combat/Actions/ActionIds.cs`, `ActionCatalog.cs`, the legal action set a
 
 1. Grope (R12): a standard action, a button for the player, and an AI choice when it knows a foe is near and has nothing better.
 2. Look or listen again (R10): a move action that rolls Spot or Listen once more. For both sides. Drop this half first if the step is too large.
-3. Rays may name a square (R14). A caster that is blinded by darkness and has not pinpointed its foe fires in a random direction (R4).
+3. Rays may name a square, and need no sight of the target (R14, PHB p.175): `GameManager.IsValidTargetForSpell`, `CheckCastTargetLegality` and the AI's `CanSeeSpellTarget` let a ray through as they do a ranged attack. Creatures and obstacles in the line still count. A caster that is blinded by darkness and has not pinpointed its foe fires in a random direction (R4).
 
 New scenarios: `rules/fs-grope-ui`, `-ai`; `rules/fs-look-again-ui`, `-ai`; `rules/fs-ray-at-square`.
 
@@ -844,12 +944,12 @@ TEST BUDGET: `ActionCatalogTests`, `ActionPanelParityTests`, `SpellTargetingServ
 
 ### 10. The battle start: senses, Spot against Hide, conditional bonuses (`fs-contact`)
 
-IDs: closes CMB-028; narrows CHR-190. Behaviour, *broad*: creatures with scent are common, so awareness and surprise rounds change in many soak battles. CB's D8 and CMB-028 assign this here. Built on CB 22b-22d as closed (see "The battle start under combat basics' shared rule").
+IDs: narrows CMB-028 and CHR-190. Behaviour, *broad*: creatures with scent are common, so awareness and surprise rounds change in many soak battles. CB's D8 and CMB-028 assign this here. Built on CB 22b-22d as closed (see "The battle start under combat basics' shared rule").
 
 Files: `Combat/Core/EncounterAwareness.cs` (`Decide`, its hive-mind step, `ShareWithinSides`, `FirstAwareAlly`); `_Core/GameManager.cs` (`StartCombat`, `DecideBattleStartAwareness`); `SightRules.cs` (`Hidden`); `NoticeRules.cs`; `Character/Skills/NpcSkillRules.cs` (`ConditionalBonusesFor`, `ConditionalLedgerSource`); `Character/Stats/CharacterStats.cs` (`ConditionalSkillBonuses`, `GetSkillBonus`).
 
 1. **Scent and tremorsense at the start** (DR30). A creature whose scent or tremorsense reaches an opponent at the start layout is aware of it, with no check. Blindsight and blindsense need line of effect, which the out-of-sight approach does not give, so like sight they add no awareness at contact. `EncounterAwareness.Decide` gets a new `AwarenessReason` for each sense (on `AwarenessEntry.Reason`, kept in `OwnReason`), and its log line names the sense. A creature aware by its scent or tremorsense warns its side like a hearer (DR34): `ShareWithinSides` (through `FirstAwareAlly`) and the hive mind accept any reason from the creature's own senses, not only `AwarenessReason.Heard`. An unconscious creature notices nothing by either sense. A wolf is then aware of every foe within 30 feet, more for a strong smell, and so is its whole pack.
-2. **Spot against Hide at contact.** A creature with cover (not soft cover) or concealment from an observer at the start rolls Hide against that observer's Spot, with -1 per 10 feet (R19). Success: the observer does not see it when the fight begins. Under CB's rule this decides who is seen, not who is aware: awareness was settled before contact, by hearing and item 1's senses, and shared within each side (CB D6, 22d). Sight at contact adds no awareness, so nothing is shared; a square seen at contact reaches allies only by a call (DR12), an aware creature's surprise-round turn at the earliest. CMB-028's fix puts Spot into awareness; the step records in RULES_COVERAGE 4.1 that under D6 sight gives no awareness at contact (PHB p.137's armory example, a spotting at contact with no time to warn, stays reachable only by a scripted list, as CB 22d recorded), then closes the entry.
+2. **Spot against Hide at contact.** A creature with cover (not soft cover) or concealment from an observer at the start rolls Hide against that observer's Spot, with -1 per 10 feet (R19). Success: the observer does not see it when the fight begins. Under CB's rule this decides who is seen, not who is aware: awareness was settled before contact, by hearing, item 1's senses and item 4's exception, and shared within each side (CB D6, 22d). Sight at contact adds no awareness, so nothing is shared; a square seen at contact reaches allies only by a call (DR12), an aware creature's surprise-round turn at the earliest. CMB-028's fix puts Spot into awareness; the step records in RULES_COVERAGE 4.1 that under D6 sight gives no awareness at contact (PHB p.137's armory example, a spotting at contact with no time to warn, stays reachable only by a scripted list, as CB 22d recorded), then narrows the entry to what is left: the encounter distance by terrain (DMG p.87-92; ENCOUNTERS 9 item 10) and walking into an unnoticed cube or ooze (MM p.202).
    - It rolls Hide again when it moves (-5 above half speed) and when it attacks, runs or charges (-20), against a new Spot roll (PHB p.76).
    - It is seen at once when it has neither cover nor concealment from that observer.
 3. **The MM's conditional skill bonuses** (CB 10b-10c). A skill check that knows its setting adds each bonus on `CharacterStats.ConditionalSkillBonuses` whose condition holds, under `NpcSkillRules.ConditionalLedgerSource`. It serves this step's Hide and Spot rolls, step 6's Listen, Spot and Move Silently rolls, and the Move Silently and Listen checks of `EncounterAwareness`. The conditions (`SkillBonusConditions`):
@@ -857,12 +957,15 @@ Files: `Combat/Core/EncounterAwareness.cs` (`Decide`, its hive-mind step, `Share
    - from step 5's light at the creature's square: `BrightLight` and `ShadowyIllumination` (with every fight lit, a shadow's -4 on Hide in bright light always applies, MM p.222);
    - from the creature itself: `InFlight` (batch 16's altitude); from the map: `StoneBackground` for a creature next to a wall square (the gargoyle, MM p.113; a delegated reading the step records);
    - false until the game models them, each listed in RULES_COVERAGE 4.1: `TallGrassOrUndergrowth`, `NaturalSetting`, `Foliage`, `InWater`, `InLair`, `UsingOwnWebs`, `ChameleonPower`, and `WolfForm` and `CanineForm` (no Change Shape is modelled for the barghest or the hound archon).
-4. A monster with its own Spot DC uses it. Gelatinous cube and gray ooze: until the observer has noticed them, also when they move. Gargoyle: until it moves or attacks.
+4. **Creatures that wait or are transparent** are found by Spot, not by hearing.
+   - The DC: gelatinous cube and gray ooze 15 (MM p.202), until the observer has noticed them, also when they move. Gargoyle 20 (MM p.113), and cloaker and darkmantle their Hide roll (MM p.36, p.38), until they move or attack. A noticed one is seen like any other creature.
+   - **At the start they are not audible** in `EncounterAwareness.Decide`. They count as unheard (DR35); today the two oozes' Listen DC of 0 makes them nearly always heard. The test is `Decide`'s own and not part of `InaudibleReason`, which step 6 uses for creatures that move.
+   - For them alone a Spot check decides awareness: one per observer that can see, at the start distance with -1 per 10 feet, against each such opponent's DC. Success makes the observer aware, with an `AwarenessReason` of its own, and it warns its side as in item 1. Item 1's senses find these creatures too, and so does blindsight in its range (DR35).
 5. If nobody qualifies for item 2, no die is rolled and no line printed. In a lit open field only the monsters of item 4 do.
 
-New scenarios: `rules/fs-start-hidden-goblins` (pinned to shadowy light); `rules/fs-start-bright-no-roll`; `rules/fs-start-gelatinous-cube`; `rules/fs-start-scent-aware-ui`, `-ai`; `rules/fs-start-scent-warns-side` (a wolf's scent makes its pack aware, an unconscious packmate excepted); `rules/fs-start-grimlock-underground`.
+New scenarios: `rules/fs-start-hidden-goblins` (pinned to shadowy light); `rules/fs-start-bright-no-roll`; `rules/fs-start-gelatinous-cube`; `rules/fs-start-cloaker-waits`; `rules/fs-start-scent-aware-ui`, `-ai`; `rules/fs-start-scent-warns-side` (a wolf's scent makes its pack aware, an unconscious packmate excepted); `rules/fs-start-grimlock-underground`.
 
-TEST BUDGET: `EncounterAwarenessTests`, `MmSkillTotalsTests`, `NoticeRulesTests`; `rules/cb-awareness-*`, `rules/cb-surprise*`, `rules/cb-goblin-skills-from-mm`, `rules/engulf-*`; the full set. `EncounterAwarenessTests` gains a warner aware by scent. Report the surprise-round counts before (CB 23: 21, 19 and 18) and after.
+TEST BUDGET: `EncounterAwarenessTests`, `MmSkillTotalsTests`, `NoticeRulesTests`; `rules/cb-awareness-*`, `rules/cb-surprise*`, `rules/cb-goblin-skills-from-mm`, `rules/engulf-*`; the full set. `EncounterAwarenessTests` gains a warner aware by scent and one aware by Spot of a waiting creature. Report the surprise-round counts before (the launch runs; 20, 17 and 16 of 50, 49 and 48 soak battles at b9926266) and after.
 
 ### 12. Midpoint regression (`fs-midpoint`)
 
@@ -890,7 +993,7 @@ IDs: closes AI-092. PURE. Wide but mechanical.
 
 Files: `TargetNumbers.cs` and its 14 calling files; `AttackValue.cs`, `TurnOptionValue.cs`; new `AI/Debug/TruthProbe.cs`.
 
-1. The members of `TargetNumbers` take the observer first: 143 calls at ee55bdb1, plus the test calls. This can be done member by member.
+1. The members of `TargetNumbers` take the observer first: 143 calls in 14 files at b9926266, plus 31 in nine test files. This can be done member by member.
 2. A foe seen as an *attacker* also goes through its numbers (AI-092).
 3. `TruthProbe`, with its harness option `probe=on`, prints the first work list for steps 17-21.
 
@@ -900,10 +1003,10 @@ TEST BUDGET: the suites of step 13, plus `ManeuverOddsTests`, `BreathValueTests`
 
 PURE: nothing reads the memory yet.
 
-Files: new `AI/Knowledge/CreatureMemory.cs` and `Combat/Core/OutcomeRecorder.cs`; `CharacterController.cs`; `Character/Stats/CharacterStats.cs` (`ApplyIncomingDamage`); `SaveRollRules.cs`; the spell resistance roll; the cast core's `FinishCast`; the spawn and slot resets.
+Files: new `AI/Knowledge/CreatureMemory.cs` and `Combat/Core/OutcomeRecorder.cs`; `CharacterController.cs`; `Character/Stats/CharacterStats.cs` (`ApplyIncomingDamage`); `SaveRollRules.cs`; the spell resistance roll (`SpellSaveResolver.RollSpellResistance`, and `SpellCaster.Cast`, whose call gives it no creature); the cast core's `FinishCast`; the slot resets (`CharacterController.ResetForNewCreature`, `GameManager.ResetCharacterSlotForSpawn`).
 
 1. Every creature put into a slot gets a running number (`EncounterEntityId`), so a reused slot is a new creature. Its memory is cleared by both slot resets (CRE-046) and between fights.
-2. The recorder notes attack results, damage that was reduced or ignored, spell resistance, and spells that went off, for the creatures that see the subject. It rolls no die, prints no line, and no rule reads it. It wraps `ApplyIncomingDamage` from outside, because that method returns early in three places.
+2. The recorder notes attack results, damage that was reduced or ignored, spell resistance, and spells that went off, for the creatures that see the subject. It rolls no die, prints no line, and no rule reads it. It wraps `ApplyIncomingDamage` from outside, because that method returns early in three places. A swarm's automatic damage passes there too, with the swarm as its packet's `SourceCreature`.
 3. Saves follow R22: the caster of a spell at one target learns that it failed; after an area it does not learn who saved.
 4. The existing `DamageMemory` (who hurt me) stays; `CreatureMemory` reads it.
 
@@ -914,7 +1017,7 @@ TEST BUDGET: `CreatureMemoryTests` (new), `NpcSlotReuseTests`, `DamagePacketRule
 PURE. Files: new `AI/Debug/AiDecision.cs`; the 39 timing scopes; the choices of F4 that have none.
 
 1. `AiDecision.Open` keeps one decision's answers, so an option list asks once. Scopes opened inside another share the outermost one's answers. It works with the timer off, so release builds have it too.
-2. The choices that have no scope today get one. `AiDecisionTimer.Timed`, which runs across casts, keeps no answers.
+2. The choices that have no scope today get one, a swarm's square (`AIService.SwarmMoveSquare`) included. `AiDecisionTimer.Timed`, which runs across casts, keeps no answers.
 3. The frame check (Nets, 5), run under `probe=on`.
 
 TEST BUDGET: `AiDecisionTimerTests`, `AiDecisionTraceTests`, `AiBlendPassThroughTests`; the full set, hash-equal, with the frame check clean.
@@ -928,7 +1031,7 @@ Files: new `PerceivedKnowledgeProvider.cs`, `EstimateTable.cs`, `ConditionVisibi
 1. The provider of "What `Where` answers" and the fact table. It writes nothing.
 2. Intelligence tiers filter the view (DC8): an animal does not weigh armor, and only Intelligence 8 or more uses AC bounds.
 3. The setting and the harness option `info=open|sight|fair|pair`. `sight` uses perceived squares with true numbers, so a problem can be traced to one half. The harness and the static suite runner pin `open` unless told otherwise.
-4. Two places fall back to the truth when they have no view (`AIService`, `AiManeuverChooser`). They become "no view, no term".
+4. Four places fall back to the target's true AC when the view does not give it: `KnownAC` in `AIService`, `AiFeatAttackChoice` and `AiMoveAttackMoveChoice`, and `AiManeuverChooser`. They become "no view, no term".
 5. The decision trace says where each square and number came from: seen, heard, told, remembered, estimated.
 
 Tests: `PerceivedProviderTests`, `EstimateTests`; the pair run over scenarios in which every actor is scripted (Nets, 6).
@@ -941,7 +1044,7 @@ IDs: narrows UI-054. NEUTRAL. Builds Q3's answer. **The first step where the own
 
 Files: new `UI/Presentation/PartyView.cs`; `PresentationBeat.cs`, `TokenView.cs`, `ElevationBadge`, `StatusEffectIndicator`; `CharacterHoverTooltipUI.cs`, `CharacterInfoPanel`, the NPC panels; `Services/TurnService.cs` (the initiative strip); `_Core/SceneBootstrap.cs`, `Utilities/DebugCommands.cs`.
 
-1. The screen table above, captured when the rules run.
+1. The screen table above, captured when the rules run. The strip's "Surprised" list (`TurnService.GetInitiativeDisplayString`) follows it too.
 2. The tooltip and panels ask `PartyView` before they read the square's occupant.
 3. The button and Ctrl+L. Until step 24 the label says "preview", because the AI still knows more than it should.
 
@@ -951,13 +1054,13 @@ TEST BUDGET: `PartyViewTests` (new), `CombatPresentationTests`, `TokenViewTests`
 
 PURE under open information. Files: `_Core/GameManager.cs` and the 41 files that call `GetAllCharactersForAI`; the files of F4's table; `Combat/Behaviors/FlightRules.cs`.
 
-1. `GetAllCharactersForAI` goes, so the compiler stops at each of the 92 calls (and six in the tests), combat basics' new AI choices among them (`AiReadyChoice`, `AiFeatAttackChoice`, `AiMoveAttackMoveChoice`). Each becomes "everyone, because this is a rule" or "those this creature knows". The list of decisions goes into the commit body.
-2. **The choices that take the list another way (F4, sixteen known) are converted by hand.** The compiler does not stop at them. First grep every `GetAllCharacters()` and `Combat_GetAllCharacters()` call, about 105 outside the tests at ee55bdb1, and write "rule" or "choice" beside each.
+1. `GetAllCharactersForAI` goes, so the compiler stops at each of the 93 calls (and eight in the tests), combat basics' new AI choices (`AiReadyChoice`, `AiFeatAttackChoice`, `AiMoveAttackMoveChoice`) and the swarm's two lists (`BuildSwarmTargetCandidates`, `SwarmFriendsHarmed`) among them. Each becomes "everyone, because this is a rule" or "those this creature knows". The list of decisions goes into the commit body.
+2. **The choices that take the list another way (F4, sixteen known) are converted by hand.** The compiler does not stop at them. First grep every `GetAllCharacters()` and `Combat_GetAllCharacters()` call, about 105 outside the tests at b9926266, and write "rule" or "choice" beside each.
 3. `RulesRoster` serves the flanking and threat tests used inside AI estimates.
 
 New scenario, pinned to fair: `rules/fs-ai-loses-invisible-pc`.
 
-TEST BUDGET: `OmniscienceLintTests`, `TeamUtilityTests`, `FlankingReachRulesTests`, `BardClassRulesTests`; `rules/cleave-*`, `rules/*fright*`, `rules/*summon*`, `rules/rage-*`, `rules/improved-grab-*`, `rules/pin-*`, `rules/*wild-shape*`, `rules/*lay-on-hands*`, `rules/bard-*`, `rules/turn-undead-*`, `rules/sphere-directed-*`; the full set, hash-equal.
+TEST BUDGET: `OmniscienceLintTests`, `TeamUtilityTests`, `FlankingReachRulesTests`, `BardClassRulesTests`; `rules/cleave-*`, `rules/*fright*`, `rules/*summon*`, `rules/rage-*`, `rules/improved-grab-*`, `rules/pin-*`, `rules/*wild-shape*`, `rules/*lay-on-hands*`, `rules/bard-*`, `rules/turn-undead-*`, `rules/sphere-directed-*`, `rules/swarm-*`; the full set, hash-equal.
 
 ### 17b. The first fair fights (`fs-first-fair`)
 
@@ -973,16 +1076,17 @@ TEST BUDGET: the twin and provider suites; the full set, hash-equal; the fair th
 
 IDs: narrows AI-051 (closed at step 24). PURE under open information.
 
-Files: `AIService.EvaluateMovementOptions` and its 16 calls in 3 files; `AI/AIProfile.cs`; `AI/AiHeightChoice.cs`, `AiOutOfReach.cs`, `AiAttackGuard.cs`; `GameManager.NPCTurns.cs`; `Spell/Resolution/GameManager.CastDeciders.cs`; `Combat/Behaviors/` (frightened, suggested).
+Files: `AIService.EvaluateMovementOptions` and its 17 calls in 3 files; the rest of `AIService`'s movement (`TrySecondApproach`, `ApproachCannotReach`, `SwarmMoveSquare`, `SwarmFriendsHarmed`); `AI/AIProfile.cs`, `AI/Profiles/SwarmAI.cs`; `AI/AiHeightChoice.cs`, `AiOutOfReach.cs`, `AiAttackGuard.cs`; `GameManager.NPCTurns.cs`; `Spell/Resolution/GameManager.CastDeciders.cs`; `Combat/Behaviors/` (frightened, suggested).
 
 1. Movement scoring asks `Where` once, before its loop over squares. Threat and flank terms count only for a creature it sees.
-2. The price of a path counts opportunity attacks only from creatures it sees. `MovementService.FindPath` reports them all, for the rules; the places where the AI reads `ProvokesAoOs` and `ProvokedAoOs` (about seven in `AIService`, one in `AIProfile`, a caster's walk to its touch target in `GameManager.CastDeciders`, the frightened and the suggested creature) filter them first. An unknown threat still strikes when the creature moves.
+2. The price of a path counts opportunity attacks only from creatures it sees. `MovementService.FindPath` reports them all, for the rules; the places where the AI reads `ProvokesAoOs` and `ProvokedAoOs` (about seven in `AIService`, a caster's walk to its touch target in `GameManager.CastDeciders`, the frightened and the suggested creature) filter them first. The square to escape a grapple to (`AIProfile.DefaultChooseGrappleEscapeSquare`) analyses the path itself, with `ThreatSystem`, and gets the same filter. An unknown threat still strikes when the creature moves.
 3. The attack guard asks about the believed square when the target is not seen.
-4. Where a routine walks to the target's true square today, it walks to the believed one. The search itself is already fair and stays (F8).
+4. Where a routine walks to the target's true square today, it walks to the believed one, at the believed height. That includes the second move of a turn (`TrySecondApproach`), a summoned creature's moves, and a swarm's choice of prey and of the square that harms the fewest friends. The search itself is already fair and stays (F8). A second move after a search that found nobody would change open play, so it stays with AI-122.
+5. Which squares are legal to enter or end in stays true for everyone, because it is a rule (PHB p.148): `SquareGrid.CanPlaceCreature`, `MovementService.IsValidMoveDestination`, `GameManager.EndMoveInLegalSpace`.
 
 Twins: an unseen rogue here or there. New scenarios, pinned to fair: `rules/fs-ai-goes-to-last-square`; `rules/fs-ai-no-flank-on-unseen`; `rules/fs-ai-walks-past-unseen`.
 
-TEST BUDGET: `MovementLegalityTests`, `AerialAiTests`, `AerialMovementRulesTests`, `FairTwinTests`; `rules/flier-*`, `rules/ranged-*`, `rules/*charge*`; the full set, hash-equal; the fair third.
+TEST BUDGET: `MovementLegalityTests`, `AerialAiTests`, `AerialMovementRulesTests`, `FairTwinTests`; `rules/flier-*`, `rules/ranged-*`, `rules/*charge*`, `rules/ai-second-move-*`, `rules/swarm-*`, `rules/illegal-end-*`; the full set, hash-equal; the fair third.
 
 ### 19. Whom to fight (`fs-numbers-targets`)
 
@@ -991,13 +1095,13 @@ PURE under open information.
 Files: `AI/AIProfile.cs`, the 10 `ScoreTarget` overrides in `AI/Profiles/`, `AI/Custom/CustomAIExample.cs`; `AIService.cs` (target priority, `CalculateThreat`); the choices of F4 that call `ScoreTarget` (the summon, the adaptive full attack, Cleave).
 
 1. Hit points, AC and saves come from the provider's `Numbers`; class and caster status from what was seen; conditions through `ConditionVisibility`.
-2. The score for an unrolled ward (Sanctuary) applies only once the creature has seen a save against it.
+2. The score for an unrolled ward (Sanctuary) applies only once the creature has seen a save against it. A swarm's choice of prey asks `SwarmRules.CanHarm` today, the rule itself; it then skips only a creature whose immunity or ward it knows. The damage keeps the rule.
 3. A paladin's smite goes by what it saw of the target, not the target's alignment.
 4. The recipe "Write a fair scorer".
 
 Twins: hit points, AC, class, a feat. New scenarios, pinned to fair: `rules/fs-ai-picks-without-hp`; `rules/fs-ai-learns-ac`.
 
-TEST BUDGET: `AIProfileFrameworkTests`, `ManeuverChooserTests`, `PersonalityBlendTests`, `FairTwinTests`; `rules/sanctuary-*`, `rules/ai-*`, `rules/ranged-behaviour-*`, `rules/caster-archetype-*`; the full set, hash-equal; the fair third.
+TEST BUDGET: `AIProfileFrameworkTests`, `ManeuverChooserTests`, `PersonalityBlendTests`, `FairTwinTests`; `rules/sanctuary-*`, `rules/ai-*`, `rules/swarm-*`, `rules/ranged-behaviour-*`, `rules/caster-archetype-*`; the full set, hash-equal; the fair third.
 
 ### 20. Which spell (`fs-numbers-spells`)
 
@@ -1031,23 +1135,25 @@ TEST BUDGET: `ManeuverOddsTests`, `ManeuverChooserTests`, `BreathValueTests`, `G
 
 PURE under open information.
 
-Files: `AI/Spellcasting/AreaAimSearch.cs`; `AI/Valuation/BreathValue.cs` (`AimFrom`); `AoESystem`; `AI/Consumables/AiConsumableChooser.cs`; the Alter Self choice.
+Files: `AI/Spellcasting/AreaAimSearch.cs`; `AI/Valuation/BreathValue.cs` (`AimFrom`); `AoESystem` (`BestDirectedAimAt`, `BestCreatureCentredOrigin`); `GameManager.NPCTurns.cs` (`AimBreathWeapon`, the breath core) with its executor and `ActionContext`; `Combat/Special/AuraTriggerRules.cs`; `GameManager.AttackedReactions.cs` (the acid spray); the directed sphere (`GetDirectSpellEffectRamsForAI`, `AIService.PlanDirectEffect`); `AI/Consumables/AiConsumableChooser.cs`; the Alter Self choice.
 
-1. Bursts, cones and lines are scored on believed squares, for harmful and helpful spells alike. Under fair information `BelievedSquareOf` and `BelievedElevationOf` ask `Where`, for allies too; today they know every ally's true square.
-2. A breath is fired along the aim that was chosen, not re-aimed at a true square.
-3. The cached board key uses what the observer knows.
+1. Bursts, cones and lines are scored on believed squares, for harmful and helpful spells alike. Under fair information `BelievedSquareOf` and `BelievedElevationOf` ask `Where`, for allies too; today they know every ally's true square. An area takes a creature by any square of its space (PHB p.175-176), so a believed creature counts with its whole space once the observer has seen its size, else with one square. Faerie Fire's one-square test for an unseen foe stays under open information, so no hash moves.
+2. **Choosing an aim and resolving it part ways.** The best aim of a cone, a line, the directed sphere or a burst around its caster (Invisibility Purge) counts only creatures its source knows, at their believed squares, a player character's breath included. Who is hit stays the rule and never asks `Where`: `AoESystem.GetTargetsInArea`, `IsCreatureInArea`, `PersistentAreaEffect.IsCharacterInArea`.
+3. A breath is fired along the aim that was chosen: the aim travels in the `ActionContext`, and the start gate checks that aim. Today the gate and the core each aim again at the target's true square.
+4. In `AreaAimSearch`, `AimSquares`, `HeightCandidates` and `ScorePlacement` read true squares; `WouldAffect`, `AlreadyUnder` and `PoolTaken` read immunities, buffs, hit points and Hit Dice, which come from `Numbers` and `ConditionVisibility`.
+5. The cached board key uses what the observer knows.
 
 Twins: an unseen creature inside a burst. New scenario, pinned to fair: `rules/fs-ai-burst-at-believed-square`.
 
-TEST BUDGET: `AreaAimSearchTests`, `BreathValueTests`, `BreathModeTests`, `AiConsumableChooserTests`, `AlterSelfRulesTests`, `FairTwinTests`; `rules/ai-area-*`, `rules/area-*`, `rules/*breath*`, `rules/*potion*`, `rules/faerie-fire-*`; the caster and specials soaks, then the full set, hash-equal; the fair third.
+TEST BUDGET: `AreaAimSearchTests`, `AreaOriginTests`, `Area3DTests`, `BreathValueTests`, `BreathModeTests`, `AiConsumableChooserTests`, `AlterSelfRulesTests`, `FairTwinTests`; `rules/ai-area-*`, `rules/area-*`, `rules/*breath*`, `rules/bombardier-*`, `rules/sphere-directed-*`, `rules/*potion*`, `rules/faerie-fire-*`; the caster and specials soaks, then the full set, hash-equal; the fair third.
 
 ### 22. What the player can pick (`fs-view-targets`)
 
-IDs: narrows CMB-094. NEUTRAL.
+IDs: narrows CMB-094 and CMB-347 (the Ready panel's list). NEUTRAL.
 
-Files: `GameManager.CombatActions.cs`; the spell target list; the area, path and opportunity-attack previews.
+Files: `GameManager.CombatActions.cs`; `GameManager.SpellCasting.cs` (`GetSpellTargetsInCell`, which serves the highlight, the click and the list for a shared square; `AreaPreviewHighlight`); `GameManager.ReadyPanel.cs` and `GameManager.TurnStart.cs` (the creatures listed for Ready and Delay); the path and opportunity-attack previews.
 
-1. Highlights, target lists and previews show what the acting character knows.
+1. Highlights, target lists and previews show what the acting character knows. An unseen creature in a shared square is neither listed nor coloured, but an area still affects it. The Ready and Delay lists follow the initiative strip: "Unseen creature", or no entry for one it does not know of. The filter is in the lists, not in `DelayRules` or `ReadyRules`.
 2. The opportunity-attack warning names only threats it knows. An unknown threat still strikes.
 
 TEST BUDGET: `PartyViewTests`, `SpellTargetingServiceTests`, `ActionPanelParityTests`; `rules/*-ui`, `smoke/*`; the full set and `group=pair`, hash-equal; the fair third.
@@ -1058,7 +1164,7 @@ IDs: narrows UI-054. NEUTRAL. Builds Q4's answer.
 
 Files: new `UI/Combat/PartyLog.cs`; `CombatUI.cs`; `CombatResult.cs`; `GameManager.Damage.cs`, `GameManager.CombatActions.cs`.
 
-1. List every line that prints an AC, a save bonus, spell resistance, a resistance or hit points (F19), and say for each: hidden, shown or never reached. The list goes into the commit and is the work list of step 22c.
+1. List every line that prints an AC, a save bonus, spell resistance, a resistance or hit points (F19), and say for each: hidden, shown or never reached. The list goes into the commit and is the work list of step 22c. It includes the detect spells' report, which gives names and Hit Dice (`AlignmentDetectionEffectData.GetDetectionSummary`), its copy in the status icon's tooltip, and the squares it marks (`RefreshDetectionHighlights`).
 2. `PartyLog.Filter`, after the harness hook. Both settings remove the link tags before the line is drawn, and keep every other tag.
 3. Tag the attack and damage lines at the place that formats them: every line formatted in `CombatResult` or `GameManager.Damage.cs`, spell damage and its resistance notes included. Most pass through a few helpers.
 
@@ -1071,7 +1177,8 @@ IDs: narrows UI-054. NEUTRAL.
 Files: `SpellResult.cs` and every other file on the list of step 22b.
 
 1. Tag the remaining lines: spells (their damage aside, step 22b), saves, resistances outside a damage line, maneuvers, areas, special abilities.
-2. Tick off the list. A line that stays untagged says why.
+2. The detect spells' report gets tags for its names and Hit Dice, and the tooltip runs through `PartyLog.Filter` as well. The rule that an aura out of the caster's line of sight gives only a direction (PHB p.218) stays with SPL-393; play does not reach that report before SPL-174 is fixed.
+3. Tick off the list. A line that stays untagged says why.
 
 TEST BUDGET: `PartyLogTests`, `AreaDamageOneRollTests`, `CastCoreStageOrderTests`; the full set and `group=pair`, hash-equal; the fair third.
 
@@ -1079,7 +1186,7 @@ TEST BUDGET: `PartyLogTests`, `AreaDamageOneRollTests`, `CastCoreStageOrderTests
 
 NEUTRAL.
 
-1. The main lines (attacks, spells, damage, conditions, movement) tag the names they print. Unseen ones become "something".
+1. The main lines (awareness at the start, attacks, spells, damage, conditions, movement) tag the names they print. Unseen ones become "something". The line that puts a stopped mover back in a legal space also prints its square, which is hidden with the name.
 2. For untagged lines the filter replaces a name only when no creature the party sees has it, longest name first.
 3. Count what is left: run the fair third with a check that reports each drawn line that names an unseen creature. File what remains.
 
@@ -1101,7 +1208,7 @@ TEST BUDGET: `CreatureLoreTests` (new), `NpcSkillFallbackTests`, `CounterspellRu
 
 ### 24. Fair fights, measured and tuned (`fs-fair`)
 
-IDs: closes AI-051, UI-054 and CMB-094, if the limits hold and the default changes. NEUTRAL under open information. Builds Q5's answer.
+IDs: closes AI-051, UI-054, CMB-094 and CMB-347, if the limits hold and the default changes. NEUTRAL under open information. Builds Q5's answer.
 
 1. Smoke and the three soaks, all seeds, fair against open.
 2. **Limits:** no failure and no action at an unknown creature; at most 2 more stalemates per soak; average rounds within 20%; party wins within 10 percentage points; decision time within budget. The numbers are a first guess. If a limit fails after tuning, the step reports and asks; it does not change the default.
@@ -1127,49 +1234,67 @@ Batch 17 closes with 0 Fail, OK static verdicts and every moved seed classified.
 | Step | Who changes | baseline soak | caster soak | specials soak |
 |---|---|---|---|---|
 | 1, 2 | nobody | equal | equal | equal |
-| 3 | incorporeal, displaced and blinking creatures; the blinded; casters aiming at allies they cannot see | moves (shadow, wraith rows) | moves | moves (allip) |
-| 3b | rogues and rangers; targets of unseen attackers; Blind-Fight holders | moves | moves | moves |
-| 4 | creatures near fog, sleet, darkness or a Wall of Fire | equal expected | moves where a loadout has one | moves (darkness users) |
-| 4b | creatures that move in fog, or are too slow for one square | equal expected | moves where a loadout has fog | small moves |
+| 3 | incorporeal, displaced and blinking creatures; the blinded, scroll readers included; casters aiming at allies they cannot see; gazers and those who meet a gaze; the invisible, and those near an Invisibility Purge | moves (shadow, wraith rows) | moves | moves (allip, gazers) |
+| 3b | rogues and rangers; targets of unseen attackers; Blind-Fight holders; those who disarm or sunder a concealed foe | moves | moves | moves |
+| 4 | creatures near fog, sleet, darkness, any wall or a Resilient Sphere; those who meet a gaze in fog or magical darkness | equal expected | moves where a loadout has one | moves (darkness users) |
+| 4b | creatures that move, step, shoot or fall in fog; the blinded; creatures too slow for one square | equal expected | moves where a loadout has fog | small moves |
 | 5, 5b | nobody in bright light | equal | equal | equal |
 | 6 | anyone facing an unseen foe | moves | moves (Invisibility) | moves (imp) |
-| 6b | the four hidden monsters and their foes; swarms, charmed, confused and frightened creatures | moves | small moves | moves (shadow mastiffs) |
-| 7 | scent, blindsight and tremorsense bearers; orcs and kobolds in Daylight | small moves | small moves | moves |
+| 6b | the four hidden monsters and their foes; what swarms, charmed, confused and frightened creatures choose | moves | small moves | moves (shadow mastiffs) |
+| 7 | scent, blindsight, blindsense and tremorsense bearers; the erinyes; orcs and kobolds in Daylight | small moves | small moves | moves |
 | 7b | allies of a creature that knows an unseen square | small moves | small moves | moves |
 | 8 | attackers of unseen foes; readied actions and whirlwind attacks near an unseen creature | moves | moves | moves |
 | 8b | the player's clicks | equal expected | equal expected | equal expected |
 | 9 | creatures with an unseen foe near and nothing better to do | small moves | small moves | small moves |
-| 10 | fights that start with cover, concealment, a cube, an ooze, a gargoyle, or a creature whose scent or tremorsense reaches a foe (its whole side is aware, so surprise rounds come and go both ways) | moves | moves | moves |
+| 10 | fights that start with cover, concealment, a cube, a gray ooze, a gargoyle, a cloaker, a darkmantle, or a creature whose scent or tremorsense reaches a foe (its whole side is aware, so surprise rounds come and go both ways) | moves | moves | moves |
 | 13-22d | nobody under open information; every AI creature and the player's screen under fair | equal | equal | equal |
 | 23 | creatures with Knowledge or Spellcraft (`lore=rule`) | moves | moves | moves |
 | 24 | the game's default setting | open equal | open equal | open equal |
 
-What a player will notice after stage 1: rogues cannot sneak attack through darkness; shadows and wraiths can be targeted by spells; fog hides things and slows you; an invisible foe is a sound, then a square, then a guess; shadow mastiffs and hellcats are much nastier. After step 24: enemy numbers are gone from the screen, and enemies chase the place where they last saw you.
+What a player will notice after stage 1: rogues cannot sneak attack through darkness; shadows and wraiths can be targeted by spells; fog hides things, slows you and allows no 5-foot step; a gaze cannot be dodged by blinking at the right moment; an invisible foe is a sound, then a square, then a guess; shadow mastiffs and hellcats are much nastier. After step 24: enemy numbers are gone from the screen, and enemies chase the place where they last saw you.
 
 ### Issue ledger
 
-- **Closed:**
-  - CMB-078, CMB-258, SPL-185 (3); CMB-059, CMB-167, CMB-302, CMB-311, CRE-300 (3b); CMB-281, GRID-009, SPL-065 (4);
-  - CMB-182, CMB-183, CMB-228 (6); AI-049, AI-050, CRE-297 (6b); CMB-303, SPL-329 (9); CMB-028 (10); SPL-208 (4b); SPL-171 (8);
-  - AI-092 (13b); AI-011 (20); AI-051, UI-054, CMB-094 (24).
+- **Closed** (each at the step in brackets):
+  - CRE-338, CRE-480 (1);
+  - CMB-078, CMB-258, CMB-337, CMB-428, CRE-469, CRE-470, CRE-471, ITM-512, SPL-185, SPL-418, SPL-428, SPL-429, SPL-430, SPL-431, SPL-523 (3);
+  - CHR-210, CHR-212, CMB-059, CMB-167, CMB-302, CMB-311, CMB-349, CMB-350, CMB-372, CMB-382, CRE-300 (3b);
+  - CMB-281, CMB-374, CRE-468, GRID-009, GRID-055, GRID-056, SPL-065 (4); CHR-249, CMB-411, SPL-208, SPL-469, SPL-470 (4b); CRE-481 (5b);
+  - CMB-182, CMB-183, CMB-228, CMB-341, CMB-427 (6); AI-049, AI-050, CRE-297, CRE-390, CRE-397 (6b); CRE-357, SPL-485 (7);
+  - CMB-365, CMB-430, SPL-171 (8); CMB-376, CMB-429 (8b); CMB-303, SPL-329 (9);
+  - AI-092 (13b); AI-011 (20); AI-051, CMB-094, CMB-347, UI-054 (24).
 - **Narrowed (the part that stays open):**
 
   | Issue | What stays open |
   |---|---|
-  | CHR-021 (3b) | every feat but Blind-Fight |
+  | CHR-019 (1, 5, 7) | the racial traits that are not senses |
+  | CHR-021 (3b, 4b) | every feat but Blind-Fight |
   | CHR-183 (4b, 5) | obstacles, lifting |
-  | CHR-019 (1, 5) | the racial traits that are not senses |
-  | SPL-361 (5b) | covering a light or darkness object, countering a spell through its object, zones that do not move with their object |
-  | CRE-308 (1, 7) | wind, the direction of a scent as a move action, tracking, masked odors |
-  | CRE-292 (1, 7) | faster recovery of ability damage with full rest, and giving orders under a charm or a compulsion |
-  | SPL-131 (5b, 7) | every spell in it but Continual Flame, Dancing Lights and True Seeing; True Seeing against illusions and polymorph |
-  | CRE-012 (7) | every ability in it but light sensitivity |
   | CHR-190 (10, 23) | Hide in a fight and the other skills |
+  | CMB-028 (10) | the encounter distance by terrain, and walking into an unnoticed cube or ooze |
+  | CMB-282 (3b) | the two full-round actions against total concealment |
+  | CMB-342 (5, 5b) | dark random fights, and how long a light burns |
+  | CRE-012 (7) | every ability in it but light sensitivity |
+  | CRE-212 (6b) | whatever its stat block still lacks |
+  | CRE-292 (1, 7) | faster recovery of ability damage with full rest, and giving orders under a charm or a compulsion |
+  | CRE-308 (1, 7) | wind, the direction of a scent as a move action, tracking, masked odors, webs |
+  | GRID-039 (4b, 5) | the 5-foot step of a creature held to half speed |
+  | ITM-022 (7) | every property in it but the robe of eyes' sight |
+  | ITM-331 (4b) | Freedom of Movement everywhere but in a spell's fog and Sleet Storm |
+  | ITM-492 (5b) | every item in it but the light sources |
+  | SPL-044 (5b) | every spell in it but Light |
+  | SPL-058 (3) | every spell in it but Greater Invisibility |
+  | SPL-131 (5b, 7) | every spell in it but Continual Flame, Dancing Lights and True Seeing; True Seeing against illusions and polymorph |
+  | SPL-192 (3) | the exact squares of moving areas |
+  | SPL-206 (4b) | Sleet Storm's Balance check and fall; all of Ice Storm |
+  | SPL-241 (6) | Lullaby's burst and its dismissal |
+  | SPL-312 (3) | True Strike on touch, ray, disarm and sunder rolls |
+  | SPL-361 (5b) | covering a light or darkness object, countering a spell through its object, zones that do not move with their object |
 
-- **Left on purpose:** SPL-166 (Silence as an area), CHR-067 (batch 19), CMB-282 (combat basics narrowed it to the coup de grace on a totally concealed target; see "Deferred"), AI-105 (Faerie Fire's height aim, which changes open play), and CRE-296, which has no sight part left.
-- **To file** (each at the step that meets it): the items under "Deferred" without an ID; the bombardier beetle's exact-id test (`AIService` and `GameManager.AttackedReactions`), which misses summoned and templated beetles; any MM sense fault step 1 finds; name leaks left by step 22d.
+- **Left on purpose:** SPL-166 (Silence as an area), CHR-067 (batch 19), AI-105 (Faerie Fire's height aim, which changes open play), AI-122 (a second move after a search that found nobody), SPL-174 and SPL-393 (the detect spells), CRE-174 (the chain devil's tag), CRE-086 (the displacer beast), CRE-453 (the bombardier beetle's exact-id test) and CRE-296, which has no sight part left. "Deferred" names the rest.
+- **To file** (each at the step that meets it): the items under "Deferred" without an ID; any MM sense fault step 1 finds; name leaks left by step 22d.
 
-All listed IDs exist at a786226c. Next free there: CMB-327, AI-113, UI-063, CRE-337, SPL-368, CHR-194, GRID-038, TST-062.
+Every listed ID has an entry at b9926266. No new ID is reserved: a new issue takes the next free ID of its prefix on the day it is filed.
 
 ### Documents to change
 
@@ -1178,7 +1303,7 @@ Each at the step that makes the old sentence wrong, the rest at step 25.
 - `docs/designs/action_catalog_batch13.md`, `personalities_batch14.md`, `mm_specials_batch16.md`, `npc_spellcasting_batch15.md`: their batch 17 outlines get a pointer to this plan. "Batch 17 swaps the provider" becomes "adds a second provider, chosen by a setting". "Rules mode" is now called fair information.
 - `docs/designs/enemy_ai_knowledge_and_personalities.md`: Increment 2 is this plan; Phase 4 (monster knowledge rolls, intel between fights) stays in batch 19.
 - `docs/systems/AI.md`: the attack guard, `TargetNumbers`, the provider, the tiers, and section 8.8 "Perception and wards".
-- `docs/systems/RULES_COVERAGE.md`: 3.2's three sense and light rows. In 4.1, the rows on withdraw, the Listen check that shares a die, fascination, Inspire Competence's skill list, Sound Burst's known Silence, Cleave, Hide from Undead, the attack guard, the maneuver odds, darkness concealment, gazes, and sight auras.
+- `docs/systems/RULES_COVERAGE.md`: 3.2's three sense and light rows. In 4.1, the rows on withdraw, the Listen check that shares a die, fascination, Inspire Competence's skill list, Sound Burst's known Silence, Cleave, Hide from Undead, the attack guard, the maneuver odds, line of effect between two creatures (step 4), the exemption for zones that hinder movement (step 4b), darkness concealment, gazes, awareness at the battle start (step 10), the surprise round's 5-foot step (step 4b), the run's sight list (steps 4 and 5), gaze stances (step 3), and sight auras.
 - `docs/ARCHITECTURE.md`, `docs/architecture/ai-encounters-ui.md`, `docs/systems/PC_NPC_PARITY.md`, `docs/systems/tactics/README.md`.
 - Code comments that say "until batch 17": `AISpellcastingStrategist`, `AiAttackGuard`, `CognitionTier`, `KnowledgeLegacyAttribute`, `KnowledgeService`, `ManeuverOdds`, `TargetNumbers`, `AIService`, and one assertion text in `KnowledgeFactsTests`.
 
@@ -1186,11 +1311,15 @@ Each at the step that makes the old sentence wrong, the rest at step 25.
 
 37 steps: 34 build steps that are not first to be cut (steps 9, 10 and parts of 7 can still go, see the cut line), step 23, which is, and two full regressions. The numbers run from 1 to 25 without 11, plus thirteen "b", "c" and "d" parts. Stage 1 has 16 of the firm steps, stage 2 has 18.
 
-The largest left are step 3 (17 calls, 14 files), step 4 (the zones), step 6 (noticing), step 13b (143 calls), step 17 (about 105 decisions) and steps 22b and 22c (together about 340 lines in more than 90 files). Split one further if its agent finds it too long.
+The largest are step 3 (17 calls, more than 20 files, gazes and invisibility), step 4 (the line test and the zones), step 6 (noticing), step 13b (143 calls), step 17 (about 105 decisions), step 21 (every aim) and steps 22b and 22c (together about 340 lines in more than 90 files). Split one further if its agent finds it too long. In step 3, item 6 is the part that splits off cleanly.
 
-**Estimate: 42-50% of a week's usage on Opus by the rate of the combat basics plan** (25 build steps, 30-36%), step 23 included. The regressions (steps 12 and 25) and step 24's runs in both settings come on top, as combat basics' regressions did on its figure; once combat basics records its measured usage, use that instead of its estimated rate. **That rate is probably too low here, so plan for more than half a week.** Most steps of this batch run the full set and explain every moved seed, which combat basics does only in its two regressions. Measure after step 3b and correct the figure. This is an estimate, not a measurement. Stage 1 alone is a little under half of it.
+**Estimate: 35 to 50 hours.** This is worked out from other queues, not measured on this batch. The step after 3b should correct it from what the first five steps used.
 
-If that is too much, the cheapest saving is in the tests: let PURE and narrow steps run `rules/*`, `smoke/*` and soak seeds 1-10, and run all three soaks at steps 3b, 6b, 10, 15b, 17b and 21 besides 12, 24 and 25. The price is that a moved seed may have several causes.
+- **What was measured:** the queues of batches 12 to 15 and the rules fixes of 2026-12-23 used 1.05 to 1.2 million agent tokens and 0.9 to 1.1 hours a step. Batch 13 took 21.1 million tokens and 17.9 hours for 20 steps. The twelve rules-fix groups took about 1.2 million tokens and 35 to 45 minutes each, without the soaks.
+- **What follows:** 37 such steps are 39 to 44 million tokens and 33 to 41 hours. The estimate is higher because many steps here are larger, ten also play the fair third, and a regression can need a follow-up.
+- **Unity is the bottleneck.** There is one editor, so the steps run one at a time. The full set takes about 27 minutes, and 34 of the 37 steps run it; steps 12, 24 and 25 run the same scenarios and more. That is at least 17 hours of tests.
+
+If time is short, a cheaper test scheme exists. It saves time, hardly any tokens: let PURE and narrow steps run `rules/*`, `smoke/*` and soak seeds 1-10, and run all three soaks at steps 3b, 6b, 10, 15b, 17b and 21 besides 12, 24 and 25. The soaks are only 7 to 10 of the 27 minutes, so it saves about 3 hours in all. The price is that a moved seed may have several causes.
 
 ## Risks
 
@@ -1201,28 +1330,32 @@ If that is too much, the cheapest saving is in the tests: let PURE and narrow st
 - **A cached answer can go stale** if a decision changes state while it runs. `SelectBestTarget` writes sightings inside its scope until step 6, and the other 38 scopes were not checked. Mitigation: the frame check at step 15.
 - **The log leaks by default.** Only marked lines hide numbers. Mitigation: the list in step 22b, the count in step 22d, and an issue for any leak found later.
 - **Two settings cost test time.** Mitigation: a third of the seeds under fair in steps 17b-22d, all seeds at 24 and 25.
-- **Decision time.** Sight lines for every candidate square, the caster soak is slow already, and the baseline soak starts at the limit (p95 15.68 ms against 16, maximum 104.9 ms at CB 23). Mitigation: the clear-field shortcut, one answer per decision, and the timer at every step.
-- **The battle start rests on combat basics' shared rule and its delegated details** (RULES_COVERAGE 4.1, 2026-12-21), which the owner may still overrule. Mitigation: step 10 is the only step that changes that rule, and it records DR30 and DR34 at the step.
+- **Decision time.** Sight lines for every candidate square, the caster soak is slow already, and the random soak starts over the stop at b9926266 (p95 25.7 ms against 24, maximum 129.1). Mitigation: the saving that is built before the launch, limits measured from the launch commit, the clear-field shortcut, one answer per decision, and the timer at every step.
+- **Step 4 corrects line of effect for everything that uses it.** Attacks, threat, spells and gazes near walls change together. Mitigation: it can move a fight only while a wall or sphere stands, and every moved seed must name it.
+- **Step 3 is long.** Mitigation: items 1 to 5 are green before item 6 starts, and item 6 can be split off.
+- **The battle start rests on combat basics' shared rule and its delegated details** (RULES_COVERAGE 4.1, 2026-12-21), which the owner may still overrule. Mitigation: step 10 is the only step that changes that rule, and it records DR30, DR34 and DR35 at the step.
 - **Reflection and pinned tests** (TST-006). Mitigation: grep the tests first; step 22b keeps the hook's first statement.
 - **Concurrent issue edits.** Mitigation: file at the next free ID of the day.
 
 ### Not verified
 
-- **Three rounds of checks.** The first two readers read the first version. On 2026-12-19 two new readers read the corrected text, one against the books and one against f4ab1af5. On 2026-12-21 a third reader read DR21-DR29, the splits of steps 4, 8, 15 and 22b and the size estimate (`checks/third_read.md`), and a fourth read the re-anchored text against ee55bdb1 and the books (`checks/anchor_read.md`). Every High and Medium finding was worked in. What the last fixes wrote had no reader after them: the Solid Fog rule of step 4b and DR33, DR30 limited to scent and tremorsense, the conditional bonus tags of step 10, and SPL-171 in step 8. Left as found: the counter-readings of DR21 and DR29 that the fourth reader wanted named.
-- **Anchored on a786226c after combat basics closed.** Its members were read in the code and in its step records (`docs/designs/combat_basics.md`, RULES_COVERAGE 4.1) at ee55bdb1; what step 22d and the test-only follow-up changed (`EncounterAwareness`, `TestHelpers`) was read at a786226c. The settling of the battle start against step 22d and DR34 (2026-12-21) had no reader after them.
-- Nothing was compiled, run or timed. "Hash-equal" claims are reasoning: same choices, same dice, same lines.
+- **Who read this plan.** Four rounds of readers checked it between 2026-12-18 and 2026-12-21, against the books and the code, and their High and Medium findings were worked in. On 2026-12-23 four agents corrected the parts against the books and b9926266, and a fifth merged them. Readers then checked the merged text, and their findings were worked in on the same day; **those last corrections had no reader.** New since 2026-12-21, or changed: R1, R2, R6, R17, R18, DR10, DR12, DR13, DR22, DR28, DR29, DR33, DR35-DR42, and the item lists of steps 1, 3, 3b, 4, 4b, 5b, 7, 8, 10 and 21.
+- **Which commit the claims were read at.** Names, issue ids, scenario filters and the counts marked so: b9926266. The members of CB 22d and its follow-up: a786226c. The other code claims: f4ab1af5 or ee55bdb1.
+- **The diagram of PHB p.139** could not be read. R2 rests on the text of PHB p.176 and p.310. The nine-point line test of step 4 was checked by a script on random wall layouts, not in the game.
+- **The soaks' decision times** at b9926266 are known to be quiet for the random soak only.
+- Nothing of this plan was compiled, run or timed. "Hash-equal" claims are reasoning: same choices, same dice, same lines.
 - Whether all 39 timing scopes leave the game state alone (step 15).
-- The parts of F3, and F7, come from scripts and were counted once. The 27 and 60 creatures of F14 were not re-derived from the MM entry by entry; step 1 does that.
+- The parts of F3, and F7, come from scripts and were counted once, before the rules fixes. The 27 and 60 creatures of F14 were counted before the creature data was corrected; step 1 counts again.
 - F23's census was sorted by hand from type rules and spot checks.
 - The AI choices inside rules partials (about a dozen `TryNPC...ForAI` methods) were listed, not read line by line.
-- Rules the books leave open, where this plan took a reading: the square of an invisible archer (DR9), what tremorsense leaves concealed (DR15), what Shadow Blend costs and how the mastiff is spotted (DR14), whether one can see through a Wall of Ice (DR5), what counts as fighting for the Listen table (DR6), and whether a swarm's damage needs a save against Sanctuary (DR28).
+- Rules the books leave open, where this plan took a reading: the square of an invisible archer (DR9), what tremorsense leaves concealed (DR15), what Shadow Blend costs and how the mastiff is spotted (DR14), whether one can see through a Wall of Ice (DR5), what counts as fighting for the Listen table (DR6), whether a swarm's damage needs a save against Sanctuary (DR28), who notices a creature that waits without a sound (DR35), how far a dungeon animal sees in the dark (DR36), what a confused creature does near a foe it has not noticed (DR37), when a gaze stance may change (DR38), whether Entropic Shield is concealment (DR40), whether an unseen gazer can be met (DR41), what Freedom of Movement lifts in fog (DR29), and who is aware of an arrow (DR42).
 - The limits of step 24 and the estimates are first guesses.
 
 ## Not in scope
 
 - Hiding, sniping and Bluff diversions during a fight; stances, fleeing and retreat (batch 18).
 - Monster ranks in Knowledge, Spellcraft and Sense Motive; what enemies remember between fights (batch 19).
-- Casting before combat, which batch 15 left to "batch 17's awareness". Awareness comes with CB 22b-22d, but time before contact does not exist yet.
+- Casting before combat, which batch 15 left to "batch 17's awareness". Awareness comes with CB 22b-22d, but time before contact does not exist yet (ENC-039).
 - The xorn's all-around vision, which is about flanking.
 - An "enemy view" overlay that shows what a monster knows (an idea in the knowledge design). The decision trace gives the same facts.
 - Disguise, illusions other than the ones the game has, and lip reading.
