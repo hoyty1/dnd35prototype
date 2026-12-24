@@ -526,10 +526,7 @@ public partial class GameManager
     // ================================================================
     //  INVISIBILITY PURGE  (PHB p.245)
     // ================================================================
-    // 5-ft/level emanation centered on caster. 1 min/level.
-    // Dispels invisibility on any creature entering or within the area.
-    // This implementation: sets InvisibilityPurgeActive on caster and
-    // strips Invisible condition from enemies in radius at cast time.
+    // 5-ft/level emanation centered on caster. 1 min/level. The lasting area is an InvisibilityPurgeEffect.
 
     private bool TryResolveInvisibilityPurgeSpellEffect(
         CharacterController caster, CharacterController target,
@@ -550,50 +547,34 @@ public partial class GameManager
         int casterLevel = SpellCastingHelper.GetEffectiveCasterLevel(caster, spell);
         int durationRounds = SpellCastingHelper.CalculateDuration(spell, casterLevel); // SpellDurationRules (SPL-002)
         int radiusSquares = Mathf.Max(1, casterLevel); // 5 ft/level = 1 square/level
-        // The emanation is centred on the caster: its point of origin is a corner of the caster's square, the caster's choice
-        // (decision D5 (3), delegated RAW reading 2026-10-14), here the one its caster would choose, PC or NPC: the most
-        // invisible enemies revealed less invisible allies, the first corner on a tie; a square is in it when its far edge is
-        // (PHB p.175; batch 11 step 24). Only this purge at the casting is counted so; the lasting emanation is SPL-192.
-        GridIntersection origin = AoESystem.BestCreatureCentredOrigin(caster, radiusSquares, Grid,
-            c => !c.HasCondition(CombatConditionType.Invisible) ? 0 : TeamUtility.IsEnemy(caster, c) ? 1 : TeamUtility.IsAlly(caster, c) ? -1 : 0);
-
-        // Set caster state
-        caster.Stats.InvisibilityPurgeActive = true;
-        caster.Stats.InvisibilityPurgeRoundsRemaining = durationRounds;
-
-        // Track via StatusEffectManager
-        var statusMgr = caster.StatusEffectManager;
-        if (statusMgr != null)
-        {
-            var effect = statusMgr.AddEffect(spell, casterName, casterLevel);
-            if (effect != null)
-                effect.RemainingRounds = durationRounds;
-        }
-
-        // Purge invisibility from all characters in radius
-        int purgeCount = 0;
         List<CharacterController> allChars = GetAllCharacters();
-        foreach (var ch in allChars)
+        List<CharacterController> hidden = allChars.FindAll(c => c != null && c.Stats != null && !c.Stats.IsDead && SightRules.IsInvisibleTo(null, c));
+
+        // The area lasts as long as the tracked effect (StatusEffectManager ends both); a shorter purge than the one that is
+        // already up adds nothing.
+        StatusEffectManager statusMgr = caster.StatusEffectManager;
+        if (statusMgr == null)
+            statusMgr = caster.gameObject.AddComponent<StatusEffectManager>();
+        statusMgr.Init(caster.Stats);
+        ActiveSpellEffect effect = statusMgr.AddEffect(spell, casterName, casterLevel, durationRounds);
+        if (effect != null)
+            RegisterEmanation(InvisibilityPurgeEffect.Create(caster, spell, effect.RemainingRounds, casterLevel));
+
+        int purgeCount = 0;
+        foreach (CharacterController ch in hidden)
         {
-            if (ch == null || ch.Stats == null || ch.Stats.IsDead) continue;
-            if (ch == caster) continue;
-
-            if (!AoESystem.IsCreatureInBurst(origin, radiusSquares, ch, caster.ElevationFeet)) continue; // a sphere at the caster's height (batch 16 step 5)
-
             // The emanation does not include a globe of invulnerability that excludes the purge (PHB p.236): a creature
-            // inside one keeps its invisibility (batch 11 step 11, SPL-141; later entries are SPL-141's open part).
-            if (ch.HasCondition(CombatConditionType.Invisible) && SkipCreatureInsideGlobe(caster, ch, spell)) continue;
-
-            if (ch.HasCondition(CombatConditionType.Invisible))
+            // inside one keeps its invisibility for as long as it stays there (SPL-141; InvisibilityPurgeEffect.Suppresses).
+            if (!SightRules.IsInvisibleTo(null, ch))
             {
-                ch.RemoveCondition(CombatConditionType.Invisible);
                 purgeCount++;
-                CombatUI?.ShowCombatLog(CombatLogHelper.Color($"  👁 {ch.Stats.CharacterName}'s invisibility is dispelled!", "CCDDFF"));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Color($"  👁 {ch.Stats.CharacterName} becomes visible while it is in the purge's area!", "CCDDFF"));
             }
         }
 
         CombatUI?.ShowCombatLog(CombatLogHelper.PaleBlue("👁✨", $"Invisibility Purge! {casterName} radiates a {radiusSquares * 5}-ft anti-invisibility field for {durationRounds} rounds. {purgeCount} creature(s) revealed."));
         Debug.Log($"[InvisibilityPurge] {casterName}: radius {radiusSquares} sq, duration {durationRounds} rounds, purged {purgeCount}");
+        UpdateAllStatsUI();
 
         return true;
     }
@@ -652,9 +633,18 @@ public partial class GameManager
         var sphere = InvisibilitySphereEffect.Create(recipient, caster, durationRounds, casterLevel);
         RegisterEmanation(sphere);
 
-        // Capture initial affected creatures (everyone within 10 ft of recipient)
+        // Capture initial affected creatures (everyone within 10 ft of recipient); the enemies that see one of them now learn
+        // the square it vanishes in, as for the recipient above.
         List<CharacterController> all = GetAllCharacters();
+        foreach (CharacterController member in sphere.GetCreaturesInArea(all))
+        {
+            if (member != recipient)
+                UpdateEnemyLastKnownPositionForInvisibility(member);
+        }
         sphere.ApplyInitialAffectedCreatures(all);
+        // The recipient's tracked effect ends the sphere, at the caster's initiative count of its last round: the round
+        // boundary before that must not (EffectService.TickEmanations).
+        sphere.RemainingRounds = durationRounds + 1;
 
         // Logging
         string casterName = caster != null && caster.Stats != null ? caster.Stats.CharacterName : "Caster";
@@ -684,92 +674,6 @@ public partial class GameManager
 
         UpdateAllStatsUI();
         return effect;
-    }
-
-    /// <summary>
-    /// Per-round refresh of all active Invisibility Sphere emanations.
-    /// Removes invisibility from creatures who have stepped out of the sphere.
-    /// Called from TickEmanations (and may be invoked after movement actions).
-    /// </summary>
-    public void RefreshInvisibilitySpheres()
-    {
-        var spheres = GetActiveEmanationsOfType<InvisibilitySphereEffect>();
-        for (int i = 0; i < spheres.Count; i++)
-        {
-            spheres[i]?.RefreshMembership();
-        }
-    }
-
-    /// <summary>
-    /// Ends an Invisibility Sphere centered on the given recipient (e.g. when
-    /// the recipient attacks, the spell expires/is dismissed, or is dispelled).
-    /// All initially-affected creatures become visible at once.
-    /// </summary>
-    /// <param name="recipient">The creature on whom the sphere is centered.</param>
-    /// <param name="reason">Free-text reason shown in the combat log.</param>
-    public void EndInvisibilitySphereForRecipient(CharacterController recipient, string reason = "spell ended")
-    {
-        if (recipient == null) return;
-
-        var spheres = GetActiveEmanationsOfType<InvisibilitySphereEffect>();
-        for (int i = 0; i < spheres.Count; i++)
-        {
-            var s = spheres[i];
-            if (s == null || s.HasEnded) continue;
-            if (s.CenterCreature != recipient) continue;
-
-            s.EndForAll(reason);
-        }
-    }
-
-    /// <summary>
-    /// Returns the active Invisibility Sphere this creature is currently
-    /// invisible from, or null if none.
-    /// </summary>
-    public InvisibilitySphereEffect GetInvisibilitySphereAffecting(CharacterController creature)
-    {
-        if (creature == null) return null;
-
-        var spheres = GetActiveEmanationsOfType<InvisibilitySphereEffect>();
-        for (int i = 0; i < spheres.Count; i++)
-        {
-            var s = spheres[i];
-            if (s == null || s.HasEnded) continue;
-            if (s.IsCreatureAffected(creature))
-                return s;
-        }
-        return null;
-    }
-
-    /// <summary>
-    /// Handles an attack made by a creature that is invisible due to an
-    /// Invisibility Sphere. Per PHB p.245:
-    ///   - If the attacker is the recipient → ALL affected creatures become visible.
-    ///   - Otherwise → only that one creature becomes visible.
-    /// Returns true if a sphere matched and was processed (so the standard
-    /// invisibility-on-attack flow can be skipped for this attacker).
-    /// </summary>
-    public bool TryHandleInvisibilitySphereAttack(CharacterController attacker, string reason = "attacked")
-    {
-        if (attacker == null) return false;
-
-        var sphere = GetInvisibilitySphereAffecting(attacker);
-        if (sphere == null) return false;
-
-        if (sphere.CenterCreature == attacker)
-        {
-            sphere.EndForAll(reason);
-
-            // Also clean the recipient's tracking ActiveSpellEffect so the duration
-            // bar / dismiss UI clears on the same round as the sphere ending.
-            StatusEffectManager mgr = attacker.StatusEffectManager;
-            mgr?.RemoveEffectsBySpellId(SpellNames.INVISIBILITY_SPHERE);
-        }
-        else
-        {
-            sphere.EndForCreature(attacker, reason);
-        }
-        return true;
     }
 
     // ================================================================

@@ -686,7 +686,7 @@ public static class AoESystem
     /// The creature-centred origin (<see cref="GetCreatureCentredOrigins(CharacterController)"/>) of a burst of
     /// <paramref name="radiusSquares"/> centred on <paramref name="creature"/> that takes in the most living creatures other
     /// than it (the first on a tie): the corner a handler with no aiming step picks for its caster, PC or NPC alike (Prayer's
-    /// and Invisibility Purge's own resolvers; batch 11 step 24). The creature's own space is always inside.
+    /// own resolver; batch 11 step 24). The creature's own space is always inside.
     /// </summary>
     public static GridIntersection BestCreatureCentredOrigin(CharacterController creature, int radiusSquares, SquareGrid grid)
         => BestCreatureCentredOrigin(creature, radiusSquares, grid, null);
@@ -694,8 +694,8 @@ public static class AoESystem
     /// <summary>
     /// <see cref="BestCreatureCentredOrigin(CharacterController, int, SquareGrid)"/> scored by <paramref name="score"/>: the
     /// origin whose burst gives the highest sum of <paramref name="score"/> over the living creatures in it other than the
-    /// centre creature (null: 1 each), the first on a tie. Invisibility Purge scores invisible enemies +1 and invisible
-    /// allies -1, the corner its caster would choose (batch 11 step 24 review; delegated RAW reading 2026-10-14).
+    /// centre creature (null: 1 each), the first on a tie. Invisibility Purge scored with it until batch 17 step 3: its
+    /// caster cannot choose a corner by creatures it does not see (InvisibilityPurgeEffect).
     /// </summary>
     public static GridIntersection BestCreatureCentredOrigin(CharacterController creature, int radiusSquares, SquareGrid grid,
         System.Func<CharacterController, int> score)

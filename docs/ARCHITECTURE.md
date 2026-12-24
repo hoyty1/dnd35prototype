@@ -311,7 +311,7 @@ Assets/Scripts/
                          UiCastDecider, CastResourceSnapshot, CastStageTrace, CastActionRules (HeldChargeDeliveryRules),
                          CastComponentRules, CasterLevelRules), Components/ (7), Effects/ (1: EffectService)
     Resolution/ (29), Special/ (10), Domain/ (3)  mostly GameManager partials (Special/ also MirrorImageRules)
-    AreaEffects/ (32), StatusEffects/ (28)
+    AreaEffects/ (32), StatusEffects/ (29)
   Equipment/             Items/ (9), Inventory/ (10), Weapons/ (18), Armor/ (10), Rings/ (7),
                          Rods/ (5), Staves/ (3), Wondrous/ (4), SpecificItems/ (4), Enchantments/ (7),
                          Materials/ (1), SpellStorage/ (3), Effects/ (1), Store/ (3: StoreInventory, StoreUI, StoreSelling)

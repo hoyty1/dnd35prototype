@@ -149,3 +149,16 @@ public sealed class WallOfIceBreachStepHook : IMovementStepHook
             WallOfIceAreaEffect.ApplyBreachDamageAtCell(actor, to);
     }
 }
+
+/// <summary>
+/// A creature that steps out of its Invisibility Sphere is visible from that square on, even when the same move brings it
+/// back, and so are the members a moving recipient leaves behind (PHB p.245; batch 17 step 3, SPL-430). Movement that runs no
+/// step hook tells the sphere itself (GameManager.NotifyCharacterMovement, a teleport, CharacterController.SetElevation).
+/// </summary>
+public sealed class InvisibilitySphereStepHook : IMovementStepHook
+{
+    public void BeforeStep(CharacterController actor, Vector2Int from, Vector2Int to, MoveKind kind, ref bool stop) { }
+
+    public void OnStep(CharacterController actor, Vector2Int from, Vector2Int to, MoveKind kind, ref bool stop)
+        => InvisibilitySphereEffect.OnCreatureMoved(actor);
+}

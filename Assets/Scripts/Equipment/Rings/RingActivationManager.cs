@@ -325,7 +325,14 @@ public static class RingActivationManager
         string charName = actor.Stats.CharacterName;
         int durationRounds = 30; // CL 3 × 10 rounds/level (Invisibility: 1 min/level)
 
-        actor.ApplyInvisibilityEffect(durationRounds, actor);
+        // The tracked effect of the spell at the ring's caster level, so it expires and can be dispelled like the spell's
+        // (batch 17 step 3); it carries the record of invisibility. The enemies that see the wearer now know where it vanished.
+        GameManager.Instance?.UpdateEnemyLastKnownPositionForInvisibility(actor);
+        StatusEffectManager statusMgr = actor.StatusEffectManager;
+        if (statusMgr == null)
+            statusMgr = actor.gameObject.AddComponent<StatusEffectManager>();
+        statusMgr.Init(actor.Stats);
+        statusMgr.AddEffect(SpellDatabase.GetSpell(SpellNames.INVISIBILITY), "Ring of Invisibility", 3, durationRounds);
 
         resultMessage = $"💍 {charName} speaks a command word and fades from sight. (Invisibility, {durationRounds} rounds)";
         if (GameManager.Instance != null)

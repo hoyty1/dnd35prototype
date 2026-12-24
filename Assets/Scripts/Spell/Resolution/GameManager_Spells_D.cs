@@ -483,7 +483,10 @@ public partial class GameManager
         caster.GridPosition = dest;
         grid.SetCreatureOccupancy(caster, dest, casterSize);
         if (casterPos != dest)
+        {
             ScenarioHooks.Moved?.Invoke(caster, casterPos, dest, "teleport");
+            InvisibilitySphereEffect.OnCreatureMoved(caster); // out of a sphere, or the sphere away from its members (SPL-430)
+        }
 
         // Update visual position
         Vector3 worldPos = grid.GetCenteredWorldPosition(dest, casterSize);

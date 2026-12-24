@@ -45,6 +45,7 @@ public static class EffectService
             if (existing.GetType() == emanationType && existing.CenterCreature == emanation.CenterCreature)
             {
                 _activeEmanations.RemoveAt(i);
+                existing.OnUnregistered();
             }
         }
 
@@ -57,33 +58,30 @@ public static class EffectService
     /// Called on death, dispel, etc.
     /// </summary>
     /// <param name="centerCreature">The creature whose emanations should be removed.</param>
-    public static void UnregisterEmanation(CharacterController centerCreature)
+    public static void UnregisterEmanation(CharacterController centerCreature) => UnregisterEmanation<EmanationEffectData>(centerCreature);
+
+    /// <summary><see cref="UnregisterEmanation(CharacterController)"/> for the emanations of one kind.</summary>
+    public static void UnregisterEmanation<T>(CharacterController centerCreature) where T : EmanationEffectData
     {
         if (centerCreature == null) return;
         for (int i = _activeEmanations.Count - 1; i >= 0; i--)
         {
-            if (_activeEmanations[i].CenterCreature == centerCreature)
+            if (_activeEmanations[i] is T && _activeEmanations[i].CenterCreature == centerCreature)
             {
-                Debug.Log($"[Emanation] Removed {_activeEmanations[i].GetEffectName()} from {centerCreature.Stats?.CharacterName}");
+                EmanationEffectData removed = _activeEmanations[i];
+                Debug.Log($"[Emanation] Removed {removed.GetEffectName()} from {centerCreature.Stats?.CharacterName}");
                 _activeEmanations.RemoveAt(i);
+                removed.OnUnregistered();
             }
         }
     }
 
     /// <summary>
     /// Tick all active emanations (call each round).  Removes expired or
-    /// invalid ones.  Also refreshes Invisibility Sphere membership: creatures
-    /// who have moved outside the emanation lose invisibility at round boundaries.
+    /// invalid ones.
     /// </summary>
-    /// <param name="refreshInvisibilitySpheres">
-    /// Callback to refresh Invisibility Sphere membership before ticking.
-    /// Typically delegates to <c>GameManager.RefreshInvisibilitySpheres()</c>.
-    /// </param>
-    public static void TickEmanations(Action refreshInvisibilitySpheres = null)
+    public static void TickEmanations()
     {
-        // Refresh Invisibility Sphere membership BEFORE ticking
-        refreshInvisibilitySpheres?.Invoke();
-
         for (int i = _activeEmanations.Count - 1; i >= 0; i--)
         {
             var em = _activeEmanations[i];
@@ -129,7 +127,24 @@ public static class EffectService
     /// </summary>
     public static void ClearAll()
     {
+        var ended = new List<EmanationEffectData>(_activeEmanations);
         _activeEmanations.Clear();
+        for (int i = 0; i < ended.Count; i++)
+            ended[i]?.OnUnregistered();
+    }
+
+    /// <summary>
+    /// Whether <paramref name="creature"/> stands in an Invisibility Purge that takes its invisibility away while it is there
+    /// (PHB p.245; <see cref="InvisibilityPurgeEffect.Suppresses"/>). Pure; SightRules asks it for an invisible creature only.
+    /// </summary>
+    internal static bool IsInvisibilityPurged(CharacterController creature)
+    {
+        for (int i = 0; i < _activeEmanations.Count; i++)
+        {
+            if (_activeEmanations[i] is InvisibilityPurgeEffect purge && purge.Suppresses(creature))
+                return true;
+        }
+        return false;
     }
 
     // ═══════════════════════════════════════════════════════════════════
@@ -512,7 +527,7 @@ public static class EffectService
 
     /// <summary>
     /// Tick 3rd-level cleric spell durations for a single character.
-    /// Handles Prayer and Invisibility Purge expiration.
+    /// Handles Prayer's expiration.
     /// </summary>
     /// <param name="character">The character whose durations to tick.</param>
     /// <param name="logCallback">Optional combat log callback.</param>
@@ -533,22 +548,6 @@ public static class EffectService
                     logCallback?.Invoke(CombatLogHelper.ConditionFaded(
                         "🙏", character.Stats.CharacterName, "Prayer effect"));
                     Debug.Log($"[Prayer] Expired on {character.Stats.CharacterName}");
-                }
-            }
-        }
-
-        // ── Invisibility Purge tick ──
-        if (character.Stats.InvisibilityPurgeActive)
-        {
-            if (character.Stats.InvisibilityPurgeRoundsRemaining > 0)
-            {
-                character.Stats.InvisibilityPurgeRoundsRemaining--;
-                if (character.Stats.InvisibilityPurgeRoundsRemaining <= 0)
-                {
-                    character.Stats.InvisibilityPurgeActive = false;
-                    logCallback?.Invoke(CombatLogHelper.ConditionFaded(
-                        "👁", character.Stats.CharacterName, "Invisibility Purge"));
-                    Debug.Log($"[InvisibilityPurge] Expired on {character.Stats.CharacterName}");
                 }
             }
         }

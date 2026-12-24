@@ -147,8 +147,11 @@ public abstract class EmanationEffectData
         return RemainingRounds > 0;
     }
 
+    /// <summary>Whether the area is dropped when the creature it is centred on dies; true but for Invisibility Purge (SPL-577).</summary>
+    protected virtual bool EndsWithCenterDeath => true;
+
     /// <summary>
-    /// Check if this emanation should be removed (center creature dead, null, or expired).
+    /// Check if this emanation should be removed (center creature gone, dead where that ends it, or expired).
     /// </summary>
     /// <returns>True if the emanation should be cleaned up.</returns>
     public bool ShouldRemove()
@@ -162,7 +165,7 @@ public abstract class EmanationEffectData
         // Mobile emanation: remove if center creature is gone or dead
         if (!CenterPosition.HasValue)
         {
-            if (CenterCreature == null || CenterCreature.IsDead)
+            if (CenterCreature == null || (EndsWithCenterDeath && CenterCreature.IsDead))
                 return true;
         }
 
@@ -234,4 +237,10 @@ public abstract class EmanationEffectData
     /// Default implementation does nothing.
     /// </summary>
     protected virtual void OnTick() { }
+
+    /// <summary>
+    /// Called when the emanation is taken off the registry other than by running out (EffectService: its creature's slot is
+    /// reused, another of its kind replaces it, the fight ends). Default implementation does nothing.
+    /// </summary>
+    public virtual void OnUnregistered() { }
 }

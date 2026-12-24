@@ -182,6 +182,28 @@ public class StatusEffectIndicator : MonoBehaviour
             Destroy(_iconContainer.gameObject);
     }
 
+    /// <summary>The icon of one source of invisibility: what ends it, and whether an outline or a purge shows the creature now.</summary>
+    private IconData InvisibilityIcon(InvisibilityEffectData record)
+    {
+        bool greater = record.MatchesSpellId(SpellNames.GREATER_INVISIBILITY) || record.MatchesSpellId(SpellNames.MISLEAD);
+        string sourceName = !string.IsNullOrEmpty(record.SourceName) ? record.SourceName : "Invisibility";
+        string ends = record.Sphere != null
+            ? (record.Sphere.CenterCreature == _character ? "Your attack ends the sphere for everyone in it" : "Ends for you when you attack or leave the sphere")
+            : record.BreaksOnAttack ? "Breaks on attack/hostile action" : "Does NOT break on attack";
+        string benefits = SightRules.IsInvisibleTo(null, _character)
+            ? $"Total concealment ({record.ConcealmentMissChance}% miss chance)\n+2 attack bonus vs opponents that cannot see you\nThey are denied Dex to AC\nHide bonus: +{record.GetCurrentHideBonus()} ({(record.IsMoving ? "moving" : "stationary")})"
+            : "Suppressed: you are outlined, in an Invisibility Purge or outside the sphere";
+        int rounds = record.DurationRemainingRounds;
+        return new IconData
+        {
+            Key = greater ? "GreaterInvisibility" : "Invisibility",
+            ShortLabel = greater ? "GI" : "INV",
+            Tooltip = $"{sourceName}\n{benefits}\n{ends}\nDuration: {(rounds < 0 ? "∞" : $"{Mathf.Max(0, rounds)} rounds")}",
+            Color = greater ? new Color(0.6f, 0.4f, 1f, 0.95f) : new Color(0.38f, 0.72f, 0.95f, 0.92f),
+            Duration = rounds
+        };
+    }
+
     private List<IconData> BuildIconData()
     {
         var list = new List<IconData>();
@@ -220,24 +242,11 @@ public class StatusEffectIndicator : MonoBehaviour
             });
         }
 
-        // Display invisibility status from any source (spell, item, ability)
+        // Invisibility: one icon for each source (each ends by its own rule, PHB p.245)
         if (_character != null && _character.HasActiveInvisibilityEffect)
         {
-            var invisData = _character.ActiveInvisibilityEffect;
-            int rounds = invisData.DurationRemainingRounds;
-            int hideBonus = _character.GetInvisibilityHideBonus();
-            bool moving = invisData.IsMoving;
-            string sourceName = !string.IsNullOrEmpty(invisData.SourceName) ? invisData.SourceName : "Invisibility";
-            string breakNote = invisData.BreaksOnAttack ? "Breaks on attack/hostile action" : "Does NOT break on attack";
-
-            list.Add(new IconData
-            {
-                Key = "Invisibility",
-                ShortLabel = "INV",
-                Tooltip = $"{sourceName}\nTotal concealment ({invisData.ConcealmentMissChance}% miss chance)\n+2 attack bonus vs sighted opponents\nOpponents denied Dex to AC\nHide bonus: +{hideBonus} ({(moving ? "moving" : "stationary")})\n{breakNote}\nDuration: {(rounds < 0 ? "∞" : $"{Mathf.Max(0, rounds)} rounds")}",
-                Color = new Color(0.38f, 0.72f, 0.95f, 0.92f),
-                Duration = rounds
-            });
+            for (int i = 0; i < _character.InvisibilityRecords.Count; i++)
+                list.Add(InvisibilityIcon(_character.InvisibilityRecords[i]));
         }
         else if (statusMgr != null && statusMgr.HasEffect(SpellNames.INVISIBILITY))
         {
@@ -643,22 +652,6 @@ public class StatusEffectIndicator : MonoBehaviour
             });
         }
 
-        // Greater Invisibility
-        if (_character.HasActiveInvisibilityEffect && _character.ActiveInvisibilityEffect != null
-            && !_character.ActiveInvisibilityEffect.BreaksOnAttack)
-        {
-            InvisibilityEffectData gInvisData = _character.ActiveInvisibilityEffect;
-            int gInvisRounds = Mathf.Max(0, gInvisData.DurationRemainingRounds);
-            list.Add(new IconData
-            {
-                Key = "GreaterInvisibility",
-                ShortLabel = "GI",
-                Tooltip = $"Greater Invisibility\n+2 attack, enemies denied Dex to AC\n50% miss chance\nDoes NOT break on attack\nDuration: {gInvisRounds} round(s)",
-                Color = new Color(0.6f, 0.4f, 1f, 0.95f),
-                Duration = gInvisRounds
-            });
-        }
-
         // Bestow Curse - ability penalty tracked via ability damage with "Bestow Curse" source
         if (statusMgr != null && statusMgr.GetRemainingRounds(SpellNames.BESTOW_CURSE) != 0)
         {
@@ -976,10 +969,11 @@ public class StatusEffectIndicator : MonoBehaviour
         }
 
         // ── Invisibility Purge ──
-        if (_character.Stats.InvisibilityPurgeActive)
+        ActiveSpellEffect purge = statusMgr != null ? statusMgr.ActiveEffects.Find(e => e?.Spell != null && e.Spell.SpellId == SpellNames.INVISIBILITY_PURGE) : null;
+        if (purge != null)
         {
-            int rounds = Mathf.Max(0, _character.Stats.InvisibilityPurgeRoundsRemaining);
-            int radiusSquares = Mathf.Max(1, rounds > 0 ? (_character.Stats.GetCasterLevel()) : 1);
+            int rounds = Mathf.Max(0, purge.RemainingRounds);
+            int radiusSquares = Mathf.Max(1, purge.CasterLevel);
             list.Add(new IconData
             {
                 Key = "InvisibilityPurge",

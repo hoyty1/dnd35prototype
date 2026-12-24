@@ -9,6 +9,7 @@
 // asked for a miss chance below 50%, is gone.
 // ============================================================================
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 using DND35e.Identifiers;
 
@@ -23,7 +24,7 @@ public enum SightCause
     Blinded,
     /// <summary>Hide from Undead against this undead viewer (PHB p.241; <see cref="WardSaveLedger"/>).</summary>
     Warded,
-    /// <summary>Invisible to the viewer, and not outlined.</summary>
+    /// <summary>Invisible to the viewer (<see cref="SightRules.IsInvisibleTo"/>).</summary>
     Invisible,
     /// <summary>Behind something opaque (a Wall of Fire, PHB p.298).</summary>
     Opaque,
@@ -201,8 +202,7 @@ public static class SightRules
             why = "Hide from Undead";
             return SightCause.Warded;
         }
-        // The record of invisibility counts here even when no tracked effect carries a miss chance (SPL-429).
-        if (subject.HasActiveInvisibilityEffect && !IsInvisibilityPierced(subject, query))
+        if (IsInvisible(subject, query))
         {
             why = "Invisibility";
             return SightCause.Invisible;
@@ -218,7 +218,7 @@ public static class SightRules
                 continue;
 
             bool hides = CharacterController.IsInvisibilityConcealmentEffect(effect)
-                ? !IsInvisibilityPierced(subject, query)
+                ? InvisibilityHides(subject, query)
                 // Fog, mist and the like: total concealment hides the subject (PHB p.152). Judged as for a melee attack
                 // whatever the query asks, so a creature that shows a part of its space to a neighbour is seen by it.
                 : effect.IsTotalConcealment || EffectMissChance(effect, subject, viewer, ranged: false) >= 50;
@@ -244,9 +244,9 @@ public static class SightRules
                 ActiveSpellEffect effect = effects.ActiveEffects[i];
                 if (effect == null || effect.MissChance <= 0 || !IsVisual(effect) || (query.IgnoreMagicalDarkness && IsMagicalDarkness(effect)))
                     continue;
-                // See Invisibility and an outline take away the concealment of invisibility; a Faerie Fire outline Blur's too
-                // (PHB p.229). Fog, mist and magical darkness of 2nd level or higher keep theirs.
-                if (CharacterController.IsInvisibilityConcealmentEffect(effect) && IsInvisibilityPierced(subject, query))
+                // See Invisibility, an outline and a purge take away the concealment of invisibility; a Faerie Fire outline
+                // Blur's too (PHB p.229). Fog, mist and magical darkness of 2nd level or higher keep theirs.
+                if (CharacterController.IsInvisibilityConcealmentEffect(effect) && !InvisibilityHides(subject, query))
                     continue;
                 if (query.Outlined && CharacterController.FaerieFireNegatesConcealment(effect))
                     continue;
@@ -258,6 +258,14 @@ public static class SightRules
                     cause = CauseOf(effect, out why);
                 }
             }
+        }
+
+        // Invisibility without a tracked effect of its own conceals as much (PHB p.152, p.245; SPL-429): the members of an
+        // Invisibility Sphere other than its recipient, and Mislead. A blinded viewer cannot tell it from the rest (below).
+        if (IsInvisible(subject, query) && (viewer == null || !viewer.HasCondition(CombatConditionType.Blinded)))
+        {
+            InvisibilityEffectData record = subject.ActiveInvisibilityEffect;
+            Raise(record.ConcealmentMissChance, SightCause.Invisible, record.SourceName, ref best, ref cause, ref why);
         }
 
         if (viewer == null)
@@ -289,18 +297,40 @@ public static class SightRules
         why = name;
     }
 
-    /// <summary>The viewer sees past the subject's invisibility, or a Glitterdust or Faerie Fire outline shows where the subject is.</summary>
-    private static bool IsInvisibilityPierced(CharacterController subject, SightQuery query)
-        => query.Outlined || subject.IsOutlinedByGlitterdust || SeesPastInvisibility(query.Viewer, subject);
+    /// <summary>
+    /// Whether <paramref name="subject"/> is invisible to <paramref name="viewer"/> (null: anybody with ordinary eyes, and
+    /// outside its Invisibility Sphere): the one test of what invisibility gives, whatever it comes from (a spell, a sphere,
+    /// Mislead, a ring): the sight tests, the attack and Hide bonuses, the denied Dexterity, the gaze (batch 17 step 3). Not
+    /// so when a Glitterdust or Faerie Fire outline shows where it is, when it stands in an Invisibility Purge, or when the
+    /// viewer sees the invisible or shares the only source that hides it. Whether there is a record at all is
+    /// CharacterController.HasActiveInvisibilityEffect. Not for Blink, whose bearer is ethereal. Pure.
+    /// </summary>
+    public static bool IsInvisibleTo(CharacterController viewer, CharacterController subject)
+        => subject != null && IsInvisible(subject, PlainQuery(viewer, subject));
+
+    private static bool IsInvisible(CharacterController subject, SightQuery query)
+        => subject.HasActiveInvisibilityEffect && InvisibilityHides(subject, query);
 
     /// <summary>
-    /// Whether the invisibility of <paramref name="subject"/> hides nothing from <paramref name="viewer"/> (null: anybody),
-    /// outlines left to the caller: the viewer sees the invisible, or the invisibility is an Invisibility Sphere's that the
-    /// viewer shares or that the subject has left (PHB p.245; <see cref="InvisibilitySphereEffect.HidesNothingFrom"/>). Not for
-    /// Blink, which a shared sphere does not pierce. Pure.
+    /// Whether the invisibility on <paramref name="subject"/> hides it from the query's viewer: nothing pierces or suppresses
+    /// it, and one of its records hides it (each source by its own rule, InvisibilityEffectData.HidesFrom). True for a tracked
+    /// effect that has no record.
     /// </summary>
-    internal static bool SeesPastInvisibility(CharacterController viewer, CharacterController subject)
-        => (viewer != null && viewer.CanSeeInvisible(subject)) || InvisibilitySphereEffect.HidesNothingFrom(viewer, subject);
+    private static bool InvisibilityHides(CharacterController subject, SightQuery query)
+    {
+        if (query.Outlined || subject.IsOutlinedByGlitterdust || (query.Viewer != null && query.Viewer.CanSeeInvisible(subject))
+            || EffectService.IsInvisibilityPurged(subject))
+            return false;
+        IReadOnlyList<InvisibilityEffectData> records = subject.InvisibilityRecords;
+        if (records.Count == 0)
+            return true;
+        for (int i = 0; i < records.Count; i++)
+        {
+            if (records[i].HidesFrom(query.Viewer, subject))
+                return true;
+        }
+        return false;
+    }
 
     /// <summary>A darkness zone's concealment on a creature inside it, or the tracked effect of a Darkness spell.</summary>
     private static bool IsMagicalDarkness(ActiveSpellEffect effect)

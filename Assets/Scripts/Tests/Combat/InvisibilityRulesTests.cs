@@ -38,6 +38,10 @@ public static class InvisibilityRulesTests
         TestSourceTracking();
         TestGreaterInvisibilityEndsWithItsSpell();
         TestInvisibilitySphereMembers();
+        TestSourcesEndOneByOne();
+        TestSphereSourcesAndMovement();
+        TestMisleadAndRing();
+        TestInvisibilityPurge();
 
         Debug.Log($"====== Invisibility Rules Results: {_passed} passed, {_failed} failed ======");
     }
@@ -459,7 +463,8 @@ public static class InvisibilityRulesTests
             ApplyInvisibility(member, member, 5);
             Assert(!center.CanVisuallyPerceive(member), "A member that Invisibility hides as well stays unseen by the others");
             member.GetComponent<StatusEffectManager>().RemoveEffectsBySpellId(SpellNames.INVISIBILITY);
-            sphere.ApplyInitialAffectedCreatures(new System.Collections.Generic.List<CharacterController> { center, member, outsider });
+            Assert(center.CanVisuallyPerceive(member) && !outsider.CanVisuallyPerceive(member) && member.GetMissChance(outsider) == 50,
+                "Invisibility over, the sphere still hides it from the outsider alone, with the 50% miss chance (SPL-418, SPL-429)", $"miss {member.GetMissChance(outsider)}");
 
             member.GridPosition = new Vector2Int(-292, -300);
             Assert(outsider.CanVisuallyPerceive(member) && member.GetInvisibleAttackerBonus(outsider) == 0, "A member that has left the sphere is visible");
@@ -473,6 +478,212 @@ public static class InvisibilityRulesTests
             DestroyController(center);
             DestroyController(member);
             DestroyController(outsider);
+        }
+    }
+
+    private static ActiveSpellEffect AddTracked(CharacterController c, string spellId, int casterLevel = 7)
+        => c.GetComponent<StatusEffectManager>().AddEffect(SpellDatabase.GetSpell(spellId), "Test", casterLevel);
+
+    private static bool Hidden(CharacterController from, CharacterController subject)
+        => !from.CanVisuallyPerceive(subject) && subject.GetMissChance(from) == 50 && subject.GetInvisibleAttackerBonus(from) == 2
+           && subject.ShouldDenyTargetDexToAC(from) && subject.GetInvisibilityHideBonusAgainst(from) > 0;
+
+    private static bool Plain(CharacterController from, CharacterController subject)
+        => from.CanVisuallyPerceive(subject) && subject.GetMissChance(from) == 0 && subject.GetInvisibleAttackerBonus(from) == 0
+           && !subject.ShouldDenyTargetDexToAC(from) && subject.GetInvisibilityHideBonusAgainst(from) == 0;
+
+    /// <summary>
+    /// Invisibility beside Greater Invisibility (PHB p.245; SPL-418): each source has its own record and ends alone. An attack
+    /// ends Invisibility only, a dispel only the spell it beats, and the one that is left hides on.
+    /// </summary>
+    private static void TestSourcesEndOneByOne()
+    {
+        CharacterController subject = null, viewer = null;
+        try
+        {
+            viewer = CreateController("SourcesViewer", "Fighter", 5);
+            foreach (bool greaterFirst in new[] { true, false })
+            {
+                DestroyController(subject);
+                subject = CreateController("SourcesSubject", "Sorcerer", 7);
+                StatusEffectManager statusMgr = subject.GetComponent<StatusEffectManager>();
+                string order = greaterFirst ? " (greater first)" : " (greater last)";
+                AddTracked(subject, greaterFirst ? SpellNames.GREATER_INVISIBILITY : SpellNames.INVISIBILITY);
+                AddTracked(subject, greaterFirst ? SpellNames.INVISIBILITY : SpellNames.GREATER_INVISIBILITY);
+                Assert(subject.InvisibilityRecords.Count == 2 && Hidden(viewer, subject), "Two spells, two records, one 50% and one +2" + order, "records " + subject.InvisibilityRecords.Count);
+
+                Assert(subject.BreakInvisibility("test attack") && !statusMgr.HasEffect(SpellNames.INVISIBILITY) && statusMgr.HasEffect(SpellNames.GREATER_INVISIBILITY)
+                       && Hidden(viewer, subject), "An attack ends Invisibility and leaves the greater spell" + order);
+                Assert(!subject.BreakInvisibility("test attack") && Hidden(viewer, subject), "The next attack ends nothing" + order);
+                statusMgr.RemoveEffectsBySpellId(SpellNames.GREATER_INVISIBILITY);
+                Assert(Plain(viewer, subject) && !subject.HasActiveInvisibilityEffect, "The greater spell over, nothing hides it any more" + order);
+
+                AddTracked(subject, SpellNames.INVISIBILITY);
+                AddTracked(subject, SpellNames.GREATER_INVISIBILITY);
+                subject.ForceEndInvisibility("dispelled", SpellNames.INVISIBILITY);
+                Assert(!statusMgr.HasEffect(SpellNames.INVISIBILITY) && statusMgr.HasEffect(SpellNames.GREATER_INVISIBILITY) && Hidden(viewer, subject),
+                    "A dispel that beats Invisibility alone leaves the greater spell" + order);
+            }
+        }
+        finally
+        {
+            DestroyController(subject);
+            DestroyController(viewer);
+        }
+    }
+
+    /// <summary>
+    /// Leaving an Invisibility Sphere (PHB p.245; SPL-430): the record ends when the creature stands outside, by any movement or
+    /// a change of height, and does not come back; the recipient that moves away leaves its members visible. An attack ends
+    /// the record of a member and the whole sphere of the recipient; two spheres are two sources.
+    /// </summary>
+    private static void TestSphereSourcesAndMovement()
+    {
+        var made = new System.Collections.Generic.List<CharacterController>();
+        CharacterController Make(string name, int x)
+        {
+            CharacterController c = CreateController(name, "Wizard", 5);
+            c.GridPosition = new Vector2Int(x, -320);
+            made.Add(c);
+            return c;
+        }
+        InvisibilitySphereEffect Raise(CharacterController on)
+        {
+            AddTracked(on, SpellNames.INVISIBILITY_SPHERE);
+            var s = InvisibilitySphereEffect.Create(on, on, 50, 5);
+            EffectService.RegisterEmanation(s);
+            s.ApplyInitialAffectedCreatures(made);
+            return s;
+        }
+        void MoveTo(CharacterController c, int x)
+        {
+            c.GridPosition = new Vector2Int(x, -320);
+            InvisibilitySphereEffect.OnCreatureMoved(c);
+        }
+        try
+        {
+            CharacterController outsider = Make("LeaveOutsider", -290);
+            CharacterController center = Make("LeaveCenter", -320), walker = Make("LeaveWalker", -319), flier = Make("LeaveFlier", -321), stayer = Make("LeaveStayer", -318);
+            Raise(center);
+            Assert(Hidden(outsider, walker) && Hidden(outsider, flier) && Hidden(outsider, stayer) && Hidden(outsider, center), "Every member is hidden from the outsider");
+
+            MoveTo(walker, -318);
+            Assert(Hidden(outsider, walker), "A move inside the sphere ends nothing");
+            MoveTo(walker, -317);
+            MoveTo(walker, -319);
+            Assert(Plain(outsider, walker) && walker.InvisibilityRecords.Count == 0, "A member that has been outside is visible, and stays so when it comes back (SPL-430)");
+            flier.SetElevation(30, "test");
+            flier.SetElevation(0, "test");
+            Assert(Plain(outsider, flier), "So is one that rose out of the sphere");
+
+            CharacterController second = Make("LeaveSecond", -316);
+            InvisibilitySphereEffect other = Raise(second);
+            Assert(stayer.InvisibilityRecords.Count == 2 && !second.CanVisuallyPerceive(center), "Two spheres are two records; the second sphere's recipient does not see into the first");
+            MoveTo(center, -310);
+            Assert(stayer.InvisibilityRecords.Count == 1 && Hidden(outsider, stayer) && Hidden(outsider, center), "The first recipient walks away: the member it leaves behind keeps the second sphere");
+            Assert(stayer.BreakInvisibility("test attack") && Plain(outsider, stayer) && Hidden(outsider, second), "A member's attack ends its own invisibility only");
+            Assert(second.BreakInvisibility("test attack") && other.HasEnded && Plain(outsider, second)
+                   && !second.GetComponent<StatusEffectManager>().HasEffect(SpellNames.INVISIBILITY_SPHERE), "The recipient's attack ends its sphere and the tracked effect");
+
+            Raise(second);
+            Assert(Hidden(outsider, stayer), "A new sphere hides the member again");
+            stayer.Stats.CurrentHP = -10;
+            stayer.SyncHPStateFromCurrentHP();
+            InvisibilitySphereEffect.OnCreatureMoved(second);
+            Assert(stayer.IsDead && stayer.InvisibilityRecords.Count == 1, "A member that died in the sphere keeps its record while the sphere lasts");
+            second.GetComponent<StatusEffectManager>().RemoveEffectsBySpellId(SpellNames.INVISIBILITY_SPHERE);
+            Assert(stayer.InvisibilityRecords.Count == 0 && Plain(outsider, second), "The end of the spell (dispel, expiry) ends it for all, the dead included");
+        }
+        finally
+        {
+            foreach (CharacterController c in made)
+                EffectService.UnregisterEmanation(c);
+            foreach (CharacterController c in made)
+                DestroyController(c);
+        }
+    }
+
+    /// <summary>Mislead (PHB p.255) and the Ring of Invisibility (DMG p.232) make their subject as invisible as the spells do, and end with their tracked effect.</summary>
+    private static void TestMisleadAndRing()
+    {
+        CharacterController subject = null, viewer = null;
+        try
+        {
+            subject = CreateController("MisleadSubject", "Wizard", 12);
+            viewer = CreateController("MisleadViewer", "Fighter", 5);
+            StatusEffectManager statusMgr = subject.GetComponent<StatusEffectManager>();
+            AddTracked(subject, SpellNames.MISLEAD, 12);
+            Assert(Hidden(viewer, subject) && !subject.BreakInvisibility("test attack") && Hidden(viewer, subject), "Mislead hides like Greater Invisibility, attacks included");
+            statusMgr.RemoveEffectsBySpellId(SpellNames.MISLEAD);
+            Assert(Plain(viewer, subject), "And ends with its spell");
+
+            subject.Actions.Reset();
+            bool activated = RingActivationManager.TryActivateRing(subject, RingFactory.CreateInvisibilityRing(), out string message);
+            Assert(activated && Hidden(viewer, subject) && statusMgr.GetRemainingRounds(SpellNames.INVISIBILITY) == 30,
+                "The ring's invisibility is the spell's at caster level 3: tracked for 30 rounds", message + ", rounds " + statusMgr.GetRemainingRounds(SpellNames.INVISIBILITY));
+            Assert(subject.BreakInvisibility("test attack") && Plain(viewer, subject), "And an attack ends it");
+        }
+        finally
+        {
+            DestroyController(subject);
+            DestroyController(viewer);
+        }
+    }
+
+    /// <summary>
+    /// Invisibility Purge (PHB p.245; SPL-428): whatever its source, invisibility gives nothing inside the area and is there
+    /// again outside; the area moves with the caster and ends with its spell; the monsters whose invisibility is their nature
+    /// are not revealed (MM p.161, p.207).
+    /// </summary>
+    private static void TestInvisibilityPurge()
+    {
+        CharacterController cleric = null, subject = null, viewer = null;
+        try
+        {
+            cleric = CreateController("PurgeCleric", "Cleric", 5);
+            subject = CreateController("PurgeSubject", "Wizard", 5);
+            viewer = CreateController("PurgeViewer", "Fighter", 5);
+            cleric.GridPosition = new Vector2Int(-340, -340);
+            subject.GridPosition = new Vector2Int(-335, -340);
+            viewer.GridPosition = new Vector2Int(-334, -340);
+            SpellData purge = SpellDatabase.GetSpell(SpellNames.INVISIBILITY_PURGE);
+            ActiveSpellEffect tracked = AddTracked(cleric, SpellNames.INVISIBILITY_PURGE, 5);
+            EffectService.RegisterEmanation(InvisibilityPurgeEffect.Create(cleric, purge, tracked.RemainingRounds, 5));
+
+            foreach (string id in new[] { SpellNames.INVISIBILITY, SpellNames.GREATER_INVISIBILITY, SpellNames.MISLEAD })
+            {
+                AddTracked(subject, id);
+                Assert(Plain(viewer, subject) && subject.HasActiveInvisibilityEffect && !SightRules.IsInvisibleTo(null, subject), id + ": nothing of it is left in the purge, but it runs on");
+                if (id != SpellNames.MISLEAD)
+                    subject.GetComponent<StatusEffectManager>().RemoveEffectsBySpellId(id);
+            }
+            subject.GridPosition = new Vector2Int(-333, -340);
+            Assert(Hidden(viewer, subject), "35 ft. away, outside a 5th-level caster's 25 ft., it is invisible");
+            cleric.GridPosition = new Vector2Int(-338, -340);
+            Assert(Plain(viewer, subject), "The area moves with the caster");
+            subject.SetElevation(60, "test");
+            Assert(Hidden(viewer, subject), "It is a sphere: 60 ft. up is outside");
+            subject.SetElevation(0, "test");
+
+            subject.Stats.Senses = new CreatureSenses { PurgeProof = true };
+            Assert(Hidden(viewer, subject), "A creature invisible by nature (invisible stalker, phantom fungus) is not revealed");
+            subject.Stats.Senses = new CreatureSenses();
+
+            AddTracked(cleric, SpellNames.GREATER_INVISIBILITY);
+            Assert(Plain(viewer, cleric), "The caster itself is revealed too");
+            cleric.Stats.CurrentHP = -10;
+            cleric.SyncHPStateFromCurrentHP();
+            EffectService.TickEmanations();
+            Assert(cleric.IsDead && Plain(viewer, subject), "The caster dead, the spell runs on for its duration round the body (PHB p.176)");
+            cleric.GetComponent<StatusEffectManager>().RemoveEffectsBySpellId(SpellNames.INVISIBILITY_PURGE);
+            Assert(Hidden(viewer, cleric) && Hidden(viewer, subject), "The purge over, both are invisible again");
+        }
+        finally
+        {
+            EffectService.UnregisterEmanation(cleric);
+            DestroyController(cleric);
+            DestroyController(subject);
+            DestroyController(viewer);
         }
     }
 

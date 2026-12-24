@@ -519,7 +519,7 @@ public class DispelMagicService : MonoBehaviour
         // --- Invisibility ---
         if (spellId == SpellNames.INVISIBILITY)
         {
-            target.ForceEndInvisibility("dispelled");
+            target.ForceEndInvisibility("dispelled", SpellNames.INVISIBILITY); // no other source (SPL-418)
             return;
         }
 

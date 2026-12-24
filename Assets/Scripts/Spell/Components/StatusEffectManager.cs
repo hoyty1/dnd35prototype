@@ -1024,6 +1024,10 @@ public class StatusEffectManager : MonoBehaviour
             && effect.MissChance == 0;
     }
 
+    /// <summary>Another copy of <paramref name="ending"/>'s spell is still tracked on this creature.</summary>
+    private bool HasOtherCopy(ActiveSpellEffect ending)
+        => ActiveEffects.Any(e => e != null && e != ending && e.Spell != null && e.Spell.SpellId == ending.Spell.SpellId);
+
     /// <summary>
     /// Handles spell-specific mechanics that are not represented by generic bonus fields.
     /// Currently used for Enlarge Person / Reduce Person size-shift behavior.
@@ -1122,43 +1126,43 @@ public class StatusEffectManager : MonoBehaviour
             return;
         }
 
-        if (spellId == SpellNames.INVISIBILITY)
+        // The spells that make their subject invisible: the controller keeps one record for each, which comes and ends with the
+        // tracked effect, however that ends (expiry, dispel, dismissal, an attack, the rest after a fight; PHB p.223, p.245;
+        // SPL-418, SPL-058). Every other source's record stays.
+        if (spellId == SpellNames.INVISIBILITY || spellId == SpellNames.GREATER_INVISIBILITY || spellId == SpellNames.MISLEAD)
         {
-            if (applying)
+            if (_controller == null)
+                return;
+            if (!applying)
             {
-                int rounds = Mathf.Max(0, effect.RemainingRounds);
-                _controller?.ApplyInvisibilityEffect(rounds, caster: _controller, isMoving: false);
+                if (!HasOtherCopy(effect))
+                    _controller.DropInvisibilityRecords(r => r.MatchesSpellId(spellId));
+                return;
             }
-            else
-            {
-                _controller?.ClearInvisibilityEffect();
-            }
-
+            int rounds = Mathf.Max(0, effect.RemainingRounds);
+            if (spellId == SpellNames.INVISIBILITY)
+                _controller.ApplyInvisibilityEffect(rounds, caster: _controller, isMoving: false);
+            else if (rounds > 0)
+                _controller.ApplyInvisibilityEffectData(spellId == SpellNames.MISLEAD
+                    ? InvisibilityEffectData.CreateMislead(rounds, _controller)
+                    : InvisibilityEffectData.CreateGreaterInvisibility(rounds, _controller));
             return;
         }
 
-        // Greater Invisibility: the controller's record ends with the spell, however that ends (expiry, dispel, dismissal, the
-        // rest after a fight; PHB p.223; batch 17 step 3, SPL-058). Only its own record: another source's stays. The handler
-        // (TryResolveGreaterInvisibilitySpellEffect) sets it after adding the effect.
-        if (spellId == SpellNames.GREATER_INVISIBILITY)
-        {
-            if (!applying && _controller != null && _controller.HasActiveInvisibilityEffect
-                && _controller.ActiveInvisibilityEffect.MatchesSpellId(spellId))
-                _controller.ClearInvisibilityEffect();
-            return;
-        }
-
-        // Invisibility Sphere: the recipient's tracking effect represents the entire
-        // sphere. The actual per-creature invisibility for the recipient and any
-        // affected creatures is managed by the InvisibilitySphereEffect emanation
-        // (see GameManager_NewSpells.ApplyInvisibilitySphere). When this tracking
-        // effect is removed (expiration/dispel/dismiss), end the sphere for all.
+        // Invisibility Sphere: the recipient's tracked effect stands for the whole sphere; each member's record is the
+        // InvisibilitySphereEffect's (GameManager.ApplyInvisibilitySphere). When this effect ends, the sphere ends for all.
         if (spellId == SpellNames.INVISIBILITY_SPHERE)
         {
-            if (!applying && _controller != null && GameManager.Instance != null)
-            {
-                GameManager.Instance.EndInvisibilitySphereForRecipient(_controller, "spell ended");
-            }
+            if (!applying)
+                InvisibilitySphereEffect.EndFor(_controller, "spell ended");
+            return;
+        }
+
+        // Invisibility Purge: the area round the caster ends with its tracked effect, however that ends (SPL-192, SPL-058).
+        if (spellId == SpellNames.INVISIBILITY_PURGE)
+        {
+            if (!applying && !HasOtherCopy(effect))
+                InvisibilityPurgeEffect.EndFor(_controller);
             return;
         }
 

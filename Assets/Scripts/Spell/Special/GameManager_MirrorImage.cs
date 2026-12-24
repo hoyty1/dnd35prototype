@@ -280,6 +280,9 @@ public partial class GameManager
         // p.218; batch 11 step 23, SPL-042).
         UpdateHolyAreaEffectsForCharacter(mover);
 
+        // A member that leaves its Invisibility Sphere, or is left behind by it, is visible (PHB p.245; SPL-430).
+        InvisibilitySphereEffect.OnCreatureMoved(mover);
+
         // An Improved Grab hold with one body part: a moving holder carries the held creature along while it can drag its
         // weight, else the hold ends (MM p.310, PHB p.162; CMB-163).
         string holdEnded = CharacterController.CheckImprovedGrabHoldReach(mover, previousPosition, currentPosition);

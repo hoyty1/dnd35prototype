@@ -63,6 +63,22 @@ public static class SightRulesGoldenTests
                 a.LitRanged = Mathf.Max(a.LitRanged, 50);
                 return a;
             }
+        },
+        // A record of invisibility conceals like a tracked effect (PHB p.152, p.245): the members of an Invisibility Sphere
+        // and Mislead have no tracked miss chance. As before, an outline or a viewer that sees the invisible takes it away.
+        new NamedChange
+        {
+            Cause = "step 3 item 6, SPL-429 (a record of invisibility conceals)",
+            Covers = c => c.Has("record of invisibility") && !c.Viewer.StartsWith("sees the invisible", StringComparison.Ordinal)
+                && c.State != "Glitterdust" && c.State != "Faerie Fire" && c.State != "dead", // the dead one is still outlined
+            Becomes = (c, a) =>
+            {
+                a.Melee = Mathf.Max(a.Melee, 50);
+                a.Ranged = Mathf.Max(a.Ranged, 50);
+                a.LitMelee = Mathf.Max(a.LitMelee, 50);
+                a.LitRanged = Mathf.Max(a.LitRanged, 50);
+                return a;
+            }
         }
     };
 
@@ -793,6 +809,15 @@ public static class SightRulesGoldenTests
         CheckLook(bench, "an incorporeal body (seen, and no visual concealment)", c => c.ConfigureIncorporeal(true), "plain", true, 0, SightCause.None);
         CheckLook(bench, "Invisibility", c => AddSpell(c, SpellNames.INVISIBILITY), "plain", false, 50, SightCause.Invisible);
         CheckLook(bench, "Invisibility and See Invisibility", c => AddSpell(c, SpellNames.INVISIBILITY), "sees the invisible", true, 0, SightCause.None);
+        CheckLook(bench, "a record of invisibility alone", c => c.ApplyInvisibilityEffect(100, c), "plain", false, 50, SightCause.Invisible);
+        CheckLook(bench, "Mislead", c => AddSpell(c, SpellNames.MISLEAD), "plain", false, 50, SightCause.Invisible);
+        CheckLook(bench, "Mislead and See Invisibility", c => AddSpell(c, SpellNames.MISLEAD), "sees the invisible", true, 0, SightCause.None);
+        CheckLook(bench, "Invisibility in an Invisibility Purge", c =>
+        {
+            AddSpell(c, SpellNames.INVISIBILITY);
+            AddSpell(c, SpellNames.INVISIBILITY_PURGE); // on the subject itself: the purge reveals its own caster (PHB p.245)
+            EffectService.RegisterEmanation(InvisibilityPurgeEffect.Create(c, SpellDatabase.GetSpell(SpellNames.INVISIBILITY_PURGE), 50, 5));
+        }, "plain", true, 0, SightCause.None);
         CheckLook(bench, "a blinded viewer: everyone has total concealment from it", null, "blinded", false, 50, SightCause.Blinded);
         CheckLook(bench, "Hide from Undead", c => c.Stats.HideFromUndeadActive = true, "mindless undead", false, 50, SightCause.Warded);
         CheckLook(bench, "a gazer and averted eyes", c => c.ConfigureAuraAbility(NPCDatabase.Get("basilisk").AuraAbility), "eyes averted", true, 20, SightCause.Averted);
@@ -946,6 +971,7 @@ public static class SightRulesGoldenTests
         }
         finally
         {
+            EffectService.UnregisterEmanation(subject);
             bench.ClearZones();
             TestHelpers.DestroyCharacters(subject);
         }

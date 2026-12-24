@@ -408,12 +408,22 @@ public class CharacterController : MonoBehaviour
             SpecialTrace.Mark(SpecialTrace.ElevationChange, this, from + "->" + value + " ft" + (string.IsNullOrEmpty(reason) ? "" : " (" + reason + ")"));
         if (_view != null)
             _view.RefreshElevationBadge();
+        InvisibilitySphereEffect.OnCreatureMoved(this); // rising or falling out of a sphere (PHB p.245)
     }
 
     private string _displayedRace;
     public DisguiseSelfEffectData ActiveDisguiseSelfEffect { get; private set; }
     public ExpeditiousRetreatEffectData ActiveExpeditiousRetreatEffect { get; private set; }
-    public InvisibilityEffectData ActiveInvisibilityEffect { get; private set; }
+    /// <summary>
+    /// The invisibility on this creature, one record for each source in the order they came (batch 17 step 3, SPL-418): two
+    /// spells run side by side and each record ends with its own (StatusEffectManager, InvisibilitySphereEffect). Whether it
+    /// is invisible to somebody is <see cref="SightRules.IsInvisibleTo"/>, not whether there is a record. Cleared by
+    /// <see cref="ResetForNewCreature"/> (CRE-046).
+    /// </summary>
+    internal IReadOnlyList<InvisibilityEffectData> InvisibilityRecords => _invisibilityRecords;
+    private readonly List<InvisibilityEffectData> _invisibilityRecords = new List<InvisibilityEffectData>();
+    /// <summary>The latest of <see cref="InvisibilityRecords"/>, the one the icon and the dismissal name; null without one.</summary>
+    public InvisibilityEffectData ActiveInvisibilityEffect => _invisibilityRecords.Count > 0 ? _invisibilityRecords[_invisibilityRecords.Count - 1] : null;
     public SeeInvisibilityEffectData ActiveSeeInvisibilityEffect { get; private set; }
     public GlitterdustEffectData ActiveGlitterdustEffect { get; private set; }
     public MelfsAcidArrowEffectData ActiveMelfsAcidArrowEffect { get; private set; }
@@ -3277,7 +3287,8 @@ public class CharacterController : MonoBehaviour
     /// </summary>
     public MirrorImageFigures MirrorImageFigures;
 
-    public bool HasActiveInvisibilityEffect => ActiveInvisibilityEffect != null && ActiveInvisibilityEffect.IsInvisible;
+    /// <summary>Some invisibility is on this creature, whoever sees past it (<see cref="SightRules.IsInvisibleTo"/> says who does not).</summary>
+    public bool HasActiveInvisibilityEffect => _invisibilityRecords.Count > 0;
     public bool HasActiveSeeInvisibilityEffect => ActiveSeeInvisibilityEffect != null && ActiveSeeInvisibilityEffect.CanSeeInvisible;
     public bool HasActiveGlitterdustEffect => ActiveGlitterdustEffect != null && ActiveGlitterdustEffect.OutlinedByDust && ActiveGlitterdustEffect.DurationRemainingRounds > 0;
     public bool HasActiveMelfsAcidArrowEffect => ActiveMelfsAcidArrowEffect != null && ActiveMelfsAcidArrowEffect.IsActive && ActiveMelfsAcidArrowEffect.RemainingDamageRounds > 0;
@@ -3481,37 +3492,22 @@ public class CharacterController : MonoBehaviour
         if (rounds <= 0)
             return;
 
-        if (ActiveInvisibilityEffect == null)
-            ActiveInvisibilityEffect = InvisibilityEffectData.CreateStandardInvisibility(rounds, caster);
-        else
-        {
-            ActiveInvisibilityEffect.IsInvisible = true;
-            ActiveInvisibilityEffect.DurationRemainingRounds = rounds;
-            ActiveInvisibilityEffect.IsMoving = isMoving;
-            ActiveInvisibilityEffect.SetCaster(caster);
-            // Preserve default standard invisibility settings
-            if (string.IsNullOrEmpty(ActiveInvisibilityEffect.SourceSpellId))
-            {
-                ActiveInvisibilityEffect.SourceSpellId = SpellNames.INVISIBILITY;
-                ActiveInvisibilityEffect.SourceName = "Invisibility";
-                ActiveInvisibilityEffect.SourceType = InvisibilitySourceType.Spell;
-                ActiveInvisibilityEffect.BreaksOnAttack = true;
-            }
-        }
-        ActiveInvisibilityEffect.IsMoving = isMoving;
-        RefreshInvisibilityVisual();
+        InvisibilityEffectData data = InvisibilityEffectData.CreateStandardInvisibility(rounds, caster);
+        data.IsMoving = isMoving;
+        ApplyInvisibilityEffectData(data);
     }
 
     /// <summary>
-    /// Applies an invisibility effect using a pre-configured InvisibilityEffectData.
-    /// Used by Greater Invisibility, magic items, and special abilities.
+    /// Adds the record of an invisibility effect (a spell, an Invisibility Sphere, a magic item or a special ability). It
+    /// replaces the record of the same source (<see cref="InvisibilityEffectData.IsSameSource"/>); every other stays.
     /// </summary>
     public void ApplyInvisibilityEffectData(InvisibilityEffectData effectData)
     {
         if (effectData == null || !effectData.IsInvisible)
             return;
 
-        ActiveInvisibilityEffect = effectData;
+        _invisibilityRecords.RemoveAll(effectData.IsSameSource);
+        _invisibilityRecords.Add(effectData);
         RefreshInvisibilityVisual();
     }
 
@@ -3597,39 +3593,37 @@ public class CharacterController : MonoBehaviour
         return true;
     }
 
-    public void UpdateInvisibilityDuration(int durationRemainingRounds)
+    /// <summary>Sets the rounds left of the record <paramref name="spellId"/> made, from its tracked effect.</summary>
+    public void UpdateInvisibilityDuration(int durationRemainingRounds, string spellId = SpellNames.INVISIBILITY)
     {
-        if (ActiveInvisibilityEffect == null)
-            return;
-
-        ActiveInvisibilityEffect.DurationRemainingRounds = Mathf.Max(0, durationRemainingRounds);
+        for (int i = 0; i < _invisibilityRecords.Count; i++)
+        {
+            if (_invisibilityRecords[i].MatchesSpellId(spellId))
+                _invisibilityRecords[i].DurationRemainingRounds = Mathf.Max(0, durationRemainingRounds);
+        }
     }
 
     public void UpdateInvisibilityMovementState(bool isMoving)
     {
-        if (ActiveInvisibilityEffect == null || !ActiveInvisibilityEffect.IsInvisible)
-            return;
-
-        ActiveInvisibilityEffect.IsMoving = isMoving;
+        for (int i = 0; i < _invisibilityRecords.Count; i++)
+            _invisibilityRecords[i].IsMoving = isMoving;
     }
 
-    public int GetInvisibilityHideBonus()
-    {
-        if (!HasActiveInvisibilityEffect || IsVisiblyOutlined)
-            return 0;
+    public int GetInvisibilityHideBonus() => GetInvisibilityHideBonusAgainst(null);
 
-        return ActiveInvisibilityEffect.GetCurrentHideBonus();
-    }
-
+    /// <summary>
+    /// The bonus invisibility gives this creature's Hide check against <paramref name="observer"/> (null: anybody; PHB
+    /// p.245), 0 when it is not invisible to it (<see cref="SightRules.IsInvisibleTo"/>). Two sources do not add up.
+    /// </summary>
     public int GetInvisibilityHideBonusAgainst(CharacterController observer)
     {
-        if (!HasActiveInvisibilityEffect || IsVisiblyOutlined)
+        if (!SightRules.IsInvisibleTo(observer != this ? observer : null, this))
             return 0;
 
-        if (observer != null && observer != this && SightRules.SeesPastInvisibility(observer, this))
-            return 0;
-
-        return GetInvisibilityHideBonus();
+        int bonus = 0;
+        for (int i = 0; i < _invisibilityRecords.Count; i++)
+            bonus = Mathf.Max(bonus, _invisibilityRecords[i].GetCurrentHideBonus());
+        return bonus;
     }
 
     public int GetGlitterdustHidePenalty()
@@ -3638,86 +3632,75 @@ public class CharacterController : MonoBehaviour
     }
 
     /// <summary>
-    /// Attempts to break invisibility due to a hostile action.
-    /// For standard Invisibility (BreaksOnAttack=true), the effect ends.
-    /// For Greater Invisibility (BreaksOnAttack=false), the effect persists.
-    /// Returns true if invisibility was actually broken.
+    /// Attempts to break invisibility due to a hostile action, each source by its own rule (PHB p.245; SPL-418):
+    /// Invisibility ends (BreaksOnAttack), an Invisibility Sphere ends for this creature or, when it is the sphere's
+    /// recipient, for all (<see cref="InvisibilitySphereEffect.EndByAttackOf"/>), and Greater Invisibility stays.
+    /// Returns true if some invisibility ended.
     /// </summary>
     public bool BreakInvisibility(string reason, CharacterController hostileTarget = null)
     {
         if (!HasActiveInvisibilityEffect)
             return false;
 
-        // INVISIBILITY SPHERE (PHB p.245): Per-creature invisibility from a
-        // sphere has BreaksOnAttack=false, but attack handling is still required.
-        //   - If the recipient (sphere center) attacks → entire sphere ends.
-        //   - If any other affected creature attacks → only that creature visible.
-        if (ActiveInvisibilityEffect.MatchesSpellId(SpellNames.INVISIBILITY_SPHERE))
+        bool broken = false;
+        foreach (InvisibilityEffectData record in _invisibilityRecords.ToArray())
         {
-            if (GameManager.Instance != null &&
-                GameManager.Instance.TryHandleInvisibilitySphereAttack(this, reason ?? "hostile action"))
+            if (record.Sphere != null)
             {
-                return true;
+                broken |= record.Sphere.EndByAttackOf(this, reason ?? "hostile action");
+                continue;
             }
-            // If sphere lookup failed, fall through to standard handling.
+            if (!record.BreaksOnAttack)
+                continue;
+
+            string sourceName = record.SourceName ?? "invisibility";
+            EndInvisibilitySource(record);
+
+            string actorName = Stats != null ? Stats.CharacterName : name;
+            string reasonLabel = string.IsNullOrWhiteSpace(reason) ? "hostile action" : reason;
+            string targetLabel = hostileTarget != null && hostileTarget.Stats != null
+                ? $" against {hostileTarget.Stats.CharacterName}"
+                : string.Empty;
+            GameManager.Instance?.CombatUI?.ShowCombatLog(CombatLogHelper.Defensive("👁", $"{actorName}'s {sourceName} ends ({reasonLabel}{targetLabel})."));
+            broken = true;
         }
-
-        // Greater Invisibility and similar effects do NOT break on attack/hostile action
-        if (!ActiveInvisibilityEffect.BreaksOnAttack)
-            return false;
-
-        string sourceSpellId = ActiveInvisibilityEffect.SourceSpellId;
-        // Read before the spell effect is removed: removing the Invisibility effect clears ActiveInvisibilityEffect
-        // (StatusEffectManager -> ClearInvisibilityEffect), and reading it afterwards threw a NullReferenceException.
-        string sourceName = ActiveInvisibilityEffect.SourceName ?? "invisibility";
-
-        StatusEffectManager statusMgr = StatusEffectManager;
-        if (statusMgr != null)
-        {
-            // Remove the specific spell effect that created this invisibility
-            if (!string.IsNullOrEmpty(sourceSpellId))
-                statusMgr.RemoveEffectsBySpellId(sourceSpellId);
-            else
-                statusMgr.RemoveEffectsBySpellId(SpellNames.INVISIBILITY);
-        }
-
-        string actorName = Stats != null ? Stats.CharacterName : name;
-        string reasonLabel = string.IsNullOrWhiteSpace(reason) ? "hostile action" : reason;
-        string targetLabel = hostileTarget != null && hostileTarget.Stats != null
-            ? $" against {hostileTarget.Stats.CharacterName}"
-            : string.Empty;
-        GameManager.Instance?.CombatUI?.ShowCombatLog(CombatLogHelper.Defensive("👁", $"{actorName}'s {sourceName} ends ({reasonLabel}{targetLabel})."));
-
-        if (HasCondition(CombatConditionType.Invisible))
-            RemoveCondition(CombatConditionType.Invisible);
-
-        ClearInvisibilityEffect();
-        return true;
+        return broken;
     }
 
     /// <summary>
-    /// Forces invisibility to end regardless of BreaksOnAttack setting.
-    /// Used for dispel, antimagic, or when the duration expires.
+    /// Forces invisibility to end regardless of BreaksOnAttack setting: the one <paramref name="spellId"/> made (a dispel ends
+    /// only the spell it beats, SPL-418), or every one when it is null.
     /// </summary>
-    public void ForceEndInvisibility(string reason = null)
+    public void ForceEndInvisibility(string reason = null, string spellId = null)
     {
-        if (!HasActiveInvisibilityEffect)
+        bool ended = false;
+        foreach (InvisibilityEffectData record in _invisibilityRecords.ToArray())
+        {
+            if (spellId != null && !record.MatchesSpellId(spellId))
+                continue;
+            EndInvisibilitySource(record);
+            ended = true;
+        }
+        if (!ended)
             return;
-
-        string sourceSpellId = ActiveInvisibilityEffect.SourceSpellId;
-
-        StatusEffectManager statusMgr = StatusEffectManager;
-        if (statusMgr != null && !string.IsNullOrEmpty(sourceSpellId))
-            statusMgr.RemoveEffectsBySpellId(sourceSpellId);
-
-        if (HasCondition(CombatConditionType.Invisible))
-            RemoveCondition(CombatConditionType.Invisible);
 
         string actorName = Stats != null ? Stats.CharacterName : name;
         string reasonLabel = string.IsNullOrWhiteSpace(reason) ? "effect ended" : reason;
         GameManager.Instance?.CombatUI?.ShowCombatLog(CombatLogHelper.Defensive("👁", $"{actorName}'s invisibility ends ({reasonLabel})."));
+    }
 
-        ClearInvisibilityEffect();
+    /// <summary>Ends one source of invisibility on this creature: its tracked spell effect, if it has one, and its record.</summary>
+    internal void EndInvisibilitySource(InvisibilityEffectData record)
+    {
+        if (record == null)
+            return;
+        // Removing the tracked effect ends the record too (StatusEffectManager); a record without one ends here.
+        // A sphere's tracked effect is its recipient's: another member only leaves the sphere.
+        StatusEffectManager statusMgr = StatusEffectManager;
+        bool tracksIt = !string.IsNullOrEmpty(record.SourceSpellId) && (record.Sphere == null || record.Sphere.CenterCreature == this);
+        if (statusMgr != null && tracksIt)
+            statusMgr.RemoveEffectsBySpellId(record.SourceSpellId);
+        DropInvisibilityRecords(r => r == record);
     }
 
     /// <summary>
@@ -3726,14 +3709,8 @@ public class CharacterController : MonoBehaviour
     /// </summary>
     public int GetInvisibleAttackerBonus(CharacterController target)
     {
-        if (!HasActiveInvisibilityEffect || IsVisiblyOutlined)
-            return 0;
-
-        // If the target can see invisible creatures, or shares the Invisibility Sphere (PHB p.245), no bonus
-        if (target != null && SightRules.SeesPastInvisibility(target, this))
-            return 0;
-
-        return ActiveInvisibilityEffect.GetAttackBonus();
+        // No bonus against a target that sees it: See Invisibility, a shared Invisibility Sphere, an outline, a purge.
+        return SightRules.IsInvisibleTo(target, this) ? ActiveInvisibilityEffect.GetAttackBonus() : 0;
     }
 
     /// <summary>
@@ -3743,19 +3720,35 @@ public class CharacterController : MonoBehaviour
     /// </summary>
     public bool ShouldDenyTargetDexToAC(CharacterController target)
     {
-        if (!HasActiveInvisibilityEffect || IsVisiblyOutlined)
-            return false;
-
-        // If the target can see invisible creatures, or shares the Invisibility Sphere (PHB p.245), they keep Dex
-        if (target != null && SightRules.SeesPastInvisibility(target, this))
-            return false;
-
-        return true;
+        // A target that sees it keeps its Dexterity: See Invisibility, a shared Invisibility Sphere, an outline, a purge.
+        return SightRules.IsInvisibleTo(target, this);
     }
 
+    /// <summary>Drops every record of invisibility, without a log line; the tracked effects are the caller's.</summary>
     public void ClearInvisibilityEffect()
     {
-        ActiveInvisibilityEffect = null;
+        DropInvisibilityRecords(null);
+        RefreshInvisibilityVisual();
+    }
+
+    /// <summary>
+    /// Drops the records <paramref name="ends"/> picks (null: all), and the Invisible condition with the last one. A member
+    /// that loses a sphere's record is no longer of that sphere (PHB p.245).
+    /// </summary>
+    internal void DropInvisibilityRecords(Predicate<InvisibilityEffectData> ends)
+    {
+        for (int i = _invisibilityRecords.Count - 1; i >= 0; i--)
+        {
+            InvisibilityEffectData record = _invisibilityRecords[i];
+            if (ends != null && !ends(record))
+                continue;
+            _invisibilityRecords.RemoveAt(i);
+            record.Sphere?.InitiallyAffectedCreatures.Remove(this);
+        }
+        if (ends == null)
+            return;
+        if (_invisibilityRecords.Count == 0 && HasCondition(CombatConditionType.Invisible))
+            RemoveCondition(CombatConditionType.Invisible);
         RefreshInvisibilityVisual();
     }
 
@@ -4465,10 +4458,7 @@ public class CharacterController : MonoBehaviour
 
         float alpha = 1f;
         if (HasActiveInvisibilityEffect)
-        {
-            bool observerCanSeeInvisible = observer != null && observer != this && observer.CanSeeInvisible(this);
-            alpha = (observerCanSeeInvisible || IsVisiblyOutlined) ? 0.92f : 0.45f;
-        }
+            alpha = SightRules.IsInvisibleTo(observer != this ? observer : null, this) ? 0.45f : 0.92f;
 
         Color c = _sr.color;
         c.a = alpha;
@@ -4810,7 +4800,7 @@ public class CharacterController : MonoBehaviour
 
         ActiveDisguiseSelfEffect = null;
         ActiveExpeditiousRetreatEffect = null;
-        ActiveInvisibilityEffect = null;
+        DropInvisibilityRecords(null);
         ActiveSeeInvisibilityEffect = null;
         ActiveGlitterdustEffect = null;
         ActiveMelfsAcidArrowEffect = null;
@@ -4960,10 +4950,9 @@ public class CharacterController : MonoBehaviour
             grid.ClearCreatureOccupancy(this);
         }
 
+        GridPosition = destination;
         if (bottomFeet.HasValue && bottomFeet.Value != ElevationFeet)
             SetElevation(bottomFeet.Value, "moves into a grappled creature's space");
-
-        GridPosition = destination;
 
         if (grid != null)
             grid.SetCreatureOccupancy(this, GridPosition, GetVisualSquaresOccupied());
@@ -5836,7 +5825,7 @@ public class CharacterController : MonoBehaviour
         MirrorImageFigures = null;
         ActiveDisguiseSelfEffect = null;
         ActiveExpeditiousRetreatEffect = null;
-        ActiveInvisibilityEffect = null;
+        DropInvisibilityRecords(null);
         ActiveSeeInvisibilityEffect = null;
         ActiveGlitterdustEffect = null;
         ActiveMelfsAcidArrowEffect = null;
@@ -9404,7 +9393,7 @@ public class CharacterController : MonoBehaviour
                 : $"{result.SpecialAttackNote} {note}";
         }
 
-        bool targetIsInvisibleToRules = target != null && target.HasActiveInvisibilityEffect && !target.IsVisiblyOutlined;
+        bool targetIsInvisibleToRules = SightRules.IsInvisibleTo(null, target); // to ordinary eyes: neither outlined nor purged
         if (targetIsInvisibleToRules)
         {
             if (CanSeeInvisible(target))

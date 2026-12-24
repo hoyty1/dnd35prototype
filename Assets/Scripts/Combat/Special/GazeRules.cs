@@ -327,7 +327,9 @@ public static class GazeRules
     /// <summary>
     /// Why <paramref name="gazer"/>, a creature with a gaze, has none to meet now, or null: it veils its eyes (MM p.310), it is
     /// blinded by anything (delegated RAW reading DR39 of batch 17: DMG p.302 says so of darkness; CMB-428), or it turned the
-    /// gaze off (DMG p.294; <see cref="SetGazeOff"/>, CRE-470). Pure.
+    /// gaze off (DMG p.294; <see cref="SetGazeOff"/>, CRE-470), or it is invisible to ordinary eyes: an invisible creature
+    /// cannot use a gaze, not even on a viewer that sees it (DMG p.294, p.296; R18, CRE-471), but one that an outline or an
+    /// Invisibility Purge shows can. Pure.
     /// </summary>
     public static string NoGazeReason(CharacterController gazer)
     {
@@ -335,7 +337,9 @@ public static class GazeRules
             return "eyes are shut";
         if (gazer.HasCondition(CombatConditionType.Blinded))
             return "eyes are blinded: it has no gaze (DMG p.302)";
-        return gazer.GazeTurnedOff ? "gaze is turned off (DMG p.294)" : null;
+        if (gazer.GazeTurnedOff)
+            return "gaze is turned off (DMG p.294)";
+        return SightRules.IsInvisibleTo(null, gazer) ? "gaze is useless while it is invisible (DMG p.294)" : null;
     }
 
     /// <summary>The creature's kind for the own-kind immunity: its base creature id (CharacterStats.BaseCreatureId), or null.</summary>

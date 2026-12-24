@@ -575,7 +575,7 @@ public class MovementService : MonoBehaviour
     /// <summary>
     /// The rules that run on every square of a creature's own movement (<see cref="IMovementStepHook"/>), in order:
     /// the halt of a mover held in place or down (before and after the step), Grease's Balance check (before the step),
-    /// the Wall of Ice breach and zone entry (after it). Static, so a mover with
+    /// the Wall of Ice breach, zone entry and leaving an Invisibility Sphere (after it). Static, so a mover with
     /// no GameManager or MovementService runs the same list.
     /// </summary>
     private static readonly List<IMovementStepHook> StepHooks = new List<IMovementStepHook>
@@ -583,7 +583,8 @@ public class MovementService : MonoBehaviour
         new MovementHaltStepHook(),
         new GreaseStepHook(),
         new WallOfIceBreachStepHook(),
-        new AreaZoneEntryStepHook()
+        new AreaZoneEntryStepHook(),
+        new InvisibilitySphereStepHook()
     };
 
     /// <summary>Adds a per-step movement rule (run after the built-in ones). Registering the same instance twice is ignored.</summary>

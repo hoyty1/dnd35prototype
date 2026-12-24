@@ -5341,7 +5341,7 @@ public partial class GameManager
             ActiveSpellEffect effect = recipientStatusMgr.AddEffect(spell, caster != null && caster.Stats != null ? caster.Stats.CharacterName : spell.Name, casterLevel);
             if (effect != null)
             {
-                recipient.ApplyInvisibilityEffect(effect.RemainingRounds, caster, isMoving: false);
+                recipient.ApplyInvisibilityEffect(effect.RemainingRounds, caster, isMoving: false); // the same record, with its caster
 
                 SpellcastingComponent recipientSpellComp = recipient.Spellcasting;
                 if (recipientSpellComp != null)
@@ -6553,10 +6553,10 @@ public partial class GameManager
                     CombatUI?.ShowCombatLog(CombatLogHelper.Expired("⏱", $"Expeditious Retreat expires on {character.Stats.CharacterName}: speed -{speedDelta} ft."));
                 }
                 else if (effect.Spell != null && (string.Equals(effect.Spell.SpellId, SpellNames.INVISIBILITY, StringComparison.Ordinal)
-                    || string.Equals(effect.Spell.SpellId, "greater_invisibility", StringComparison.Ordinal)
-                    || string.Equals(effect.Spell.SpellId, "improved_invisibility", StringComparison.Ordinal)))
+                    || string.Equals(effect.Spell.SpellId, SpellNames.GREATER_INVISIBILITY, StringComparison.Ordinal)
+                    || string.Equals(effect.Spell.SpellId, SpellNames.MISLEAD, StringComparison.Ordinal)))
                 {
-                    character.ClearInvisibilityEffect();
+                    // Its record ended with it (StatusEffectManager); any other source's stays (SPL-418).
                     CombatUI?.ShowCombatLog(CombatLogHelper.Expired("⏱", $"{effect.Spell.Name} expires on {character.Stats.CharacterName}."));
                 }
                 else if (effect.Spell != null && string.Equals(effect.Spell.SpellId, SpellNames.SEE_INVISIBLE, StringComparison.Ordinal))
@@ -6641,8 +6641,10 @@ public partial class GameManager
                         character.UpdateDisguiseSelfDuration(effect.RemainingRounds);
                     else if (effect.Spell != null && string.Equals(effect.Spell.SpellId, SpellNames.EXPEDITIOUS_RETREAT, StringComparison.Ordinal))
                         character.UpdateExpeditiousRetreatDuration(effect.RemainingRounds);
-                    else if (effect.Spell != null && string.Equals(effect.Spell.SpellId, SpellNames.INVISIBILITY, StringComparison.Ordinal))
-                        character.UpdateInvisibilityDuration(effect.RemainingRounds);
+                    else if (effect.Spell != null && (string.Equals(effect.Spell.SpellId, SpellNames.INVISIBILITY, StringComparison.Ordinal)
+                        || string.Equals(effect.Spell.SpellId, SpellNames.GREATER_INVISIBILITY, StringComparison.Ordinal)
+                        || string.Equals(effect.Spell.SpellId, SpellNames.MISLEAD, StringComparison.Ordinal)))
+                        character.UpdateInvisibilityDuration(effect.RemainingRounds, effect.Spell.SpellId);
                     else if (effect.Spell != null && string.Equals(effect.Spell.SpellId, SpellNames.SEE_INVISIBLE, StringComparison.Ordinal))
                         character.UpdateSeeInvisibilityDuration(effect.RemainingRounds);
                     else if (effect.Spell != null && string.Equals(effect.Spell.SpellId, SpellNames.GLITTERDUST, StringComparison.Ordinal))

@@ -3255,7 +3255,7 @@ public partial class GameManager : MonoBehaviour
     /// LastKnownPositionTracker, the one position store since batch 13 step 7, AI-021). Called by the invisibility spells just before the effect is
     /// applied, so the enemies that watched it vanish know where it was (PHB p.152, DMG p.295; CMB-094).
     /// </summary>
-    private void UpdateEnemyLastKnownPositionForInvisibility(CharacterController invisibleCharacter)
+    internal void UpdateEnemyLastKnownPositionForInvisibility(CharacterController invisibleCharacter)
     {
         if (invisibleCharacter == null || invisibleCharacter.Stats == null)
             return;
@@ -10364,7 +10364,7 @@ public partial class GameManager : MonoBehaviour
         // Fallback: check StatusEffectManager for spell-based invisibility
         StatusEffectManager statusMgr = character.StatusEffectManager;
         return statusMgr != null && (statusMgr.HasEffect(SpellNames.INVISIBILITY)
-            || statusMgr.HasEffect("greater_invisibility"));
+            || statusMgr.HasEffect(SpellNames.GREATER_INVISIBILITY));
     }
 
     public bool HasActiveSeeInvisibility(CharacterController character)
@@ -10430,24 +10430,17 @@ public partial class GameManager : MonoBehaviour
             return;
         }
 
-        // Check if the effect is dismissible
-        if (pc.ActiveInvisibilityEffect != null && !pc.ActiveInvisibilityEffect.IsDismissible)
+        // The latest source alone (SPL-418): another one stays, and the button with it.
+        InvisibilityEffectData dismissed = pc.ActiveInvisibilityEffect;
+        if (!dismissed.IsDismissible)
         {
             CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{pc.Stats.CharacterName}'s invisibility cannot be dismissed."));
             return;
         }
 
-        string sourceSpellId = pc.ActiveInvisibilityEffect?.SourceSpellId;
-        string sourceName = pc.ActiveInvisibilityEffect?.SourceName ?? "Invisibility";
-
-        StatusEffectManager statusMgr = pc.StatusEffectManager;
-        if (statusMgr != null && !string.IsNullOrEmpty(sourceSpellId))
-            statusMgr.RemoveEffectsBySpellId(sourceSpellId);
-        else if (statusMgr != null)
-            statusMgr.RemoveEffectsBySpellId(SpellNames.INVISIBILITY);
-
+        string sourceName = dismissed.SourceName ?? "Invisibility";
         pc.CommitStandardAction();
-        pc.ClearInvisibilityEffect();
+        pc.EndInvisibilitySource(dismissed);
 
         CombatUI?.ShowCombatLog(CombatLogHelper.Defensive("👁", $"{pc.Stats.CharacterName} dismisses {sourceName}."));
         UpdateAllStatsUI();
@@ -11596,7 +11589,7 @@ public partial class GameManager : MonoBehaviour
 
     /// <summary>Delegates to <see cref="EffectService.TickEmanations"/>.</summary>
     public void TickEmanations()
-        => EffectService.TickEmanations(RefreshInvisibilitySpheres);
+        => EffectService.TickEmanations();
 
     /// <summary>Delegates to <see cref="EffectService.GetActiveEmanations"/>.</summary>
     public List<EmanationEffectData> GetActiveEmanations()

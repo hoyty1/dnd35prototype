@@ -43,6 +43,9 @@ public enum InvisibilitySourceType
 /// This is a reusable data class that supports all variants of invisibility
 /// across spells, magic items, and special abilities.
 ///
+/// A creature keeps one record for each source (CharacterController.InvisibilityRecords; batch 17 step 3, SPL-418), and each
+/// ends with its own spell. Whether a record hides its bearer from a viewer is <see cref="SightRules.IsInvisibleTo"/>.
+///
 /// D&D 3.5e PHB Reference:
 ///   Invisibility: p.245
 ///   Greater Invisibility: p.245
@@ -122,7 +125,24 @@ public class InvisibilityEffectData
     /// <summary>Serializable caster name for persistence.</summary>
     public string CasterName;
 
+    /// <summary>The Invisibility Sphere this record comes from; null for every other source.</summary>
+    [System.NonSerialized] public InvisibilitySphereEffect Sphere;
+
     // ======================== METHODS ========================
+
+    /// <summary>Whether both records stand for one source: one sphere, or one spell or item. A new record replaces such an old one.</summary>
+    public bool IsSameSource(InvisibilityEffectData other)
+        => other != null && Sphere == other.Sphere
+           && string.Equals(SourceSpellId ?? string.Empty, other.SourceSpellId ?? string.Empty, System.StringComparison.Ordinal)
+           && (!string.IsNullOrEmpty(SourceSpellId) || string.Equals(SourceName, other.SourceName, System.StringComparison.Ordinal));
+
+    /// <summary>
+    /// Whether this record alone hides <paramref name="subject"/>, its bearer, from <paramref name="viewer"/> (null: anybody
+    /// outside), whatever pierces invisibility left to <see cref="SightRules.IsInvisibleTo"/>: a sphere's does not hide its
+    /// members from each other, nor one that has left it (PHB p.245). Pure.
+    /// </summary>
+    internal bool HidesFrom(CharacterController viewer, CharacterController subject)
+        => IsInvisible && (Sphere == null || Sphere.Hides(subject, viewer));
 
     /// <summary>
     /// Sets the caster reference and serializable name.
@@ -220,10 +240,21 @@ public class InvisibilityEffectData
             HideBonusMoving = 20,
             HideBonusStationary = 40,
             SourceType = InvisibilitySourceType.Spell,
-            SourceSpellId = "greater_invisibility",
+            SourceSpellId = SpellNames.GREATER_INVISIBILITY,
             SourceName = "Greater Invisibility"
         };
         data.SetCaster(caster);
+        return data;
+    }
+
+    /// <summary>
+    /// Factory: Mislead's invisibility, which works like Greater Invisibility (PHB p.255), as a source of its own.
+    /// </summary>
+    public static InvisibilityEffectData CreateMislead(int durationRounds, CharacterController caster)
+    {
+        InvisibilityEffectData data = CreateGreaterInvisibility(durationRounds, caster);
+        data.SourceSpellId = SpellNames.MISLEAD;
+        data.SourceName = "Mislead";
         return data;
     }
 

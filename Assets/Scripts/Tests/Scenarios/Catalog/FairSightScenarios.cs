@@ -23,8 +23,14 @@ namespace Tests.Scenarios
     /// <item>rules/fs-gazer-spares-allies-ui: a gazer turns its gaze off and on (DMG p.294, CRE-470).</item>
     /// <item>rules/fs-gazer-spares-allies-ai: an AI gazer turns its gaze off beside an ally with no foe in sight, and on again
     /// when a foe that would lose more is in sight; a blinded one switches nothing (DR39).</item>
+    /// <item>rules/fs-invisible-gazer-no-avert-ai: an AI fighter that sees the invisible does not avert its eyes from an
+    /// invisible basilisk, which has no gaze, and does once the invisibility is over (DMG p.294, CRE-471).</item>
     /// <item>rules/fs-sphere-members-see: two members of one Invisibility Sphere see each other and aim spells at each other; an
     /// outsider sees neither (PHB p.245, SPL-431).</item>
+    /// <item>rules/fs-sphere-left: a member that leaves the sphere is visible and stays so when it comes back in the same turn,
+    /// a pushed one too, and one the recipient leaves behind; the others have the 50% miss chance (SPL-429, SPL-430).</item>
+    /// <item>rules/fs-purge-reveals-ui and -ai: Invisibility Purge shows an invisible foe, wherever its invisibility comes from,
+    /// for as long as it stands in the area, which moves with the caster (PHB p.245, SPL-428).</item>
     /// <item>rules/fs-touch-hides-unseen-foe: a touch spell's target squares leave out an invisible foe nobody noticed.</item>
     /// <item>rules/fs-blinded-no-halt-undead: a blinded wizard halts no undead (PHB p.238, p.175).</item>
     /// <item>rules/fs-stance-holds-ui and -ai: a looser gaze stance waits for the next turn (DR38, CRE-469).</item>
@@ -50,7 +56,11 @@ namespace Tests.Scenarios
             yield return S("fs-blink-ray-one-roll", BlinkRayOneRoll);
             yield return S("fs-gazer-spares-allies-ui", GazerSparesAlliesUi);
             yield return S("fs-gazer-spares-allies-ai", GazerSparesAlliesAi);
+            yield return S("fs-invisible-gazer-no-avert-ai", InvisibleGazerNoAvertAi);
             yield return S("fs-sphere-members-see", SphereMembersSee);
+            yield return S("fs-sphere-left", SphereLeft);
+            yield return S("fs-purge-reveals-ui", PurgeRevealsUi);
+            yield return S("fs-purge-reveals-ai", PurgeRevealsAi);
             yield return S("fs-touch-hides-unseen-foe", TouchHidesUnseenFoe);
             yield return S("fs-blinded-no-halt-undead", BlindedNoHaltUndead);
             yield return S("fs-stance-holds-ui", () => StanceHolds(ui: true));
@@ -439,6 +449,36 @@ namespace Tests.Scenarios
                 .Build();
         }
 
+        // ── rules/fs-invisible-gazer-no-avert-ai ────────────────────────
+
+        private static ScenarioDef InvisibleGazerNoAvertAi()
+        {
+            return Rules("rules/fs-invisible-gazer-no-avert-ai", "An AI fighter with See Invisibility keeps its eyes open before an invisible basilisk, which has no gaze, and averts them once it is visible (DMG p.294, MM p.310)", "CRE-471", "R18", "DMG p.294")
+                .MaxRounds(2)
+                .Pc("witness", Fighter("Witness"), 19, 3, Control.Ui)
+                .Tweak("witness", Sturdy)
+                .Pc("seer", Fighter("Seer"), 9, 9, Control.Ai)
+                .Tweak("seer", c => { Sturdy(c); c.ApplySeeInvisibilityEffect(100, c); })
+                .Npc("bas", "basilisk", 10, 9, Control.Idle)
+                .Tweak("bas", c => { Sturdy(c); AddSpell(c, SpellNames.INVISIBILITY); })
+                .Initiative("seer", "witness", "bas")
+                .Force(20, 20, GazeRules.SaveDiceContext, -1)
+                .Turn("witness", 1, Notes("round 1", ctx =>
+                {
+                    CharacterController s = ctx.Get("seer"), b = ctx.Get("bas");
+                    Note(ctx, "r1.sees", s.CanVisuallyPerceive(b) && b.HasActiveInvisibilityEffect);
+                    Note(ctx, "r1.stance", s.GazeStance);
+                    b.StatusEffectManager.RemoveEffectsBySpellId(SpellNames.INVISIBILITY);
+                }))
+                .Turn("witness", 2, Notes("round 2", ctx => Note(ctx, "r2.stance", ctx.Get("seer").GazeStance)))
+                .Expect("The seer's turns are AI turns", Expect.Controller("seer", "ai"))
+                .Expect("Round 1: it sees the invisible basilisk and does not avert its eyes", Expect.All(Fact("r1.sees", true), Fact("r1.stance", "Normal")))
+                .Expect("Round 2: the basilisk is visible, so the seer saves and then averts its eyes", Expect.All(Fact("r2.stance", "Averted"),
+                    Marks(SpecialTrace.GazeSave, "seer", 1), v => v.Specials(SpecialTrace.GazeSave, "seer").All(m => m.Round == 2)
+                        ? ExpectResult.Pass("round 2") : ExpectResult.Fail("a save in round 1")))
+                .Build();
+        }
+
         // ── rules/fs-sphere-members-see ─────────────────────────────────
 
         private static ScenarioDef SphereMembersSee()
@@ -462,6 +502,136 @@ namespace Tests.Scenarios
                 }), Step.Cast(SpellNames.REMOVE_FEAR, "mage"))
                 .Expect("Both are invisible; they see each other, the goblin sees neither", Expect.All(Fact("invisible", true), Fact("members", true), Fact("outsider", false)))
                 .Expect("The cleric casts Remove Fear at the invisible mage", Casts("cleric", SpellNames.REMOVE_FEAR, "mage", 1))
+                .Build();
+        }
+
+        // ── rules/fs-sphere-left ────────────────────────────────────────
+
+        /// <summary>
+        /// The mage's sphere takes in two fighters and an idle ally. The goblin sees none of them, and an attack of its own on a
+        /// member would have the 50% miss chance (SPL-429). The walker steps out and back on its own turn: visible, and it stays so.
+        /// The pushed one is moved out and back by force. In round 2 the mage walks off and leaves the last member visible.
+        /// </summary>
+        private static ScenarioDef SphereLeft()
+        {
+            void Record(ScenarioContext ctx, string key, string who)
+            {
+                CharacterController c = ctx.Get(who), g = ctx.Get("goblin");
+                Note(ctx, key, (g.CanVisuallyPerceive(c) ? "seen" : "unseen") + " " + c.GetConcealmentMissChance(g) + " " + c.GetInvisibleAttackerBonus(g));
+            }
+            return Rules("rules/fs-sphere-left", "Whoever leaves an Invisibility Sphere is visible at once and stays so; the members inside have total concealment (PHB p.245, p.152)", "SPL-429", "SPL-430")
+                .MaxRounds(2)
+                .Pc("mage", Wizard("Sphere Mage"), 5, 10, Control.Ui)
+                .Tweak("mage", c => { Only(c, 3, SpellNames.INVISIBILITY_SPHERE); Sturdy(c); })
+                .Pc("walker", Fighter("Walker"), 6, 10, Control.Ui)
+                .Tweak("walker", Sturdy)
+                .Pc("pushed", Fighter("Pushed"), 5, 11, Control.Ui)
+                .Tweak("pushed", Sturdy)
+                .Pc("stayer", Fighter("Stayer"), 4, 10, Control.Idle)
+                .Tweak("stayer", Sturdy)
+                .Npc("goblin", "goblin_warrior", 18, 10, Control.Idle)
+                .Tweak("goblin", Sturdy)
+                .Initiative("mage", "walker", "pushed", "stayer", "goblin")
+                .Turn("mage", 1, Step.Cast(SpellNames.INVISIBILITY_SPHERE, "mage"), Notes("inside", ctx =>
+                {
+                    Record(ctx, "in.walker", "walker");
+                    Record(ctx, "in.pushed", "pushed");
+                    Record(ctx, "in.stayer", "stayer");
+                }))
+                .Turn("walker", 1, Step.Move(9, 10), Step.Move(6, 10), Notes("back", ctx => Record(ctx, "back.walker", "walker")))
+                .Turn("pushed", 1, Notes("pushed", ctx =>
+                {
+                    CharacterController p = ctx.Get("pushed");
+                    p.MoveToCell(ctx.Gm.Grid.GetCell(5, 14), markAsMoved: false, forced: true);
+                    p.MoveToCell(ctx.Gm.Grid.GetCell(5, 11), markAsMoved: false, forced: true);
+                    Record(ctx, "back.pushed", "pushed");
+                    Record(ctx, "back.stayer", "stayer");
+                }))
+                .Turn("mage", 2, Step.Move(5, 5), Notes("the mage is gone", ctx =>
+                {
+                    Record(ctx, "left.stayer", "stayer");
+                    Record(ctx, "left.mage", "mage");
+                }))
+                .Expect("Inside, every member is unseen, with the 50% miss chance and the +2", Expect.All(
+                    Fact("in.walker", "unseen 50 2"), Fact("in.pushed", "unseen 50 2"), Fact("in.stayer", "unseen 50 2")))
+                .Expect("The walker's two moves are made", Expect.All(Expect.StepStatus("walker", 1, "Move", 0, "done"), Expect.StepStatus("walker", 1, "Move", 1, "done")))
+                .Expect("Back in the area on the same turn, the walker and the pushed one are visible; the one that stayed is not", Expect.All(
+                    Fact("back.walker", "seen 0 0"), Fact("back.pushed", "seen 0 0"), Fact("back.stayer", "unseen 50 2")))
+                .Expect("The mage takes the sphere along: the member left behind is visible, the mage is not", Expect.All(
+                    Fact("left.stayer", "seen 0 0"), Fact("left.mage", "unseen 50 2")))
+                .Expect("Each loses its invisibility once", LogCount("Invisibility Sphere fades \\(stepped out of the sphere\\)", 3))
+                .Build();
+        }
+
+        // ── rules/fs-purge-reveals-* ────────────────────────────────────
+
+        /// <summary>
+        /// A Ui cleric 5 casts Invisibility Purge (25 ft.) with a goblin under Invisibility 20 ft. away and one under Greater
+        /// Invisibility beyond the area. The near one is seen and struck with no miss chance, but its spell runs on: when the
+        /// cleric walks away it is unseen again. The cleric walks on until the area takes in the far one.
+        /// </summary>
+        private static ScenarioDef PurgeRevealsUi()
+        {
+            void Record(ScenarioContext ctx, string key)
+            {
+                CharacterController f = ctx.Get("fighter");
+                foreach (string who in new[] { "near", "far" })
+                {
+                    CharacterController g = ctx.Get(who);
+                    Note(ctx, key + "." + who, (f.CanVisuallyPerceive(g) ? "seen " : "unseen ") + g.GetConcealmentMissChance(f) + " " + g.GetInvisibleAttackerBonus(f) + " " + g.HasActiveInvisibilityEffect);
+                }
+            }
+            return Rules("rules/fs-purge-reveals-ui", "Invisibility Purge shows the invisible inside its area, which moves with the caster, and ends no spell (PHB p.245)", "SPL-428", "SPL-192")
+                .MaxRounds(2)
+                .Pc("cleric", ActorSource.Stats(() => CastPipelineScenarios.Cleric("Purging Cleric", 5)), 5, 10, Control.Ui)
+                .Tweak("cleric", c => { Only(c, 3, SpellNames.INVISIBILITY_PURGE); Sturdy(c); })
+                .Pc("fighter", Fighter("Fighter"), 8, 10, Control.Ui)
+                .Tweak("fighter", c => { Sturdy(c); RulesScenarios.StripOffHand(c); })
+                .Npc("near", "goblin_warrior", 9, 10, Control.Idle)
+                .Tweak("near", c => { Sturdy(c); AddSpell(c, SpellNames.INVISIBILITY); })
+                .Npc("far", "goblin_warrior", 14, 4, Control.Idle)
+                .Tweak("far", c => { Sturdy(c); AddSpell(c, SpellNames.GREATER_INVISIBILITY); })
+                .Initiative("cleric", "fighter", "near", "far")
+                .Force(20, 18, null, -1)
+                .Force(100, 1, null, -1) // a miss chance would lose every hit
+                .Turn("cleric", 1, Notes("before", ctx => Record(ctx, "before")), Step.Cast(SpellNames.INVISIBILITY_PURGE, "cleric"), Notes("after", ctx => Record(ctx, "after")))
+                .Turn("fighter", 1, Step.Attack("near"))
+                .Turn("cleric", 2, Step.Move(8, 7), Step.Move(11, 4), Notes("moved", ctx => Record(ctx, "moved")))
+                .Expect("The cleric's turn is a Ui turn", Expect.Controller("cleric", "ui"))
+                .Expect("Both are unseen before", Expect.All(Fact("before.near", "unseen 50 2 True"), Fact("before.far", "unseen 50 2 True")))
+                .Expect("After the cast the near one is seen, its spell still on it; the far one is not", Expect.All(
+                    Fact("after.near", "seen 0 0 True"), Fact("after.far", "unseen 50 2 True"), LogCount("1 creature\\(s\\) revealed", 1)))
+                .Expect("The fighter hits the near one: no miss chance", v => v.Attacks("fighter", "near", false, 1).Count == 1 && v.Attacks("fighter", "near", false, 1)[0].Bool("hit")
+                    ? ExpectResult.Pass("hit") : ExpectResult.Fail("no hit"))
+                .Expect("The cleric walks: the near one is unseen again, the far one seen", Expect.All(Fact("moved.near", "unseen 50 2 True"), Fact("moved.far", "seen 0 0 True")))
+                .Build();
+        }
+
+        /// <summary>
+        /// The same rule without a player: a cleric on the NPC turn path purges, and the AI mage beside it, which had no target
+        /// for its only spell, aims magic missile at the invisible goblin it now sees.
+        /// </summary>
+        private static ScenarioDef PurgeRevealsAi()
+        {
+            return Rules("rules/fs-purge-reveals-ai", "An Invisibility Purge cast on the NPC path shows an invisible foe to an AI mage, which casts at it (PHB p.245, p.175)", "SPL-428", "R14")
+                .MaxRounds(2)
+                .Pc("mage", Wizard("Purge Mage"), 4, 9, Control.Ai)
+                .Tweak("mage", c => { Only(c, 1, SpellNames.MAGIC_MISSILE); Sturdy(c); })
+                .Pc("cleric", ActorSource.Stats(() => CastPipelineScenarios.Cleric("Purge Cleric", 5)), 5, 10, Control.Scripted)
+                .Tweak("cleric", c => { Only(c, 3, SpellNames.INVISIBILITY_PURGE); Sturdy(c); })
+                .Npc("goblin", "goblin_warrior", 9, 10, Control.Idle)
+                .Tweak("goblin", c => { Sturdy(c); AddSpell(c, SpellNames.INVISIBILITY); })
+                .Initiative("mage", "cleric", "goblin")
+                .Force(20, 1, null, -1) // no Listen check pinpoints the goblin
+                .Turn("cleric", 1, Notes("before", ctx => Note(ctx, "before", ctx.Get("mage").CanVisuallyPerceive(ctx.Get("goblin")))),
+                    Step.Cast(SpellNames.INVISIBILITY_PURGE, "cleric"), Notes("after", ctx => Note(ctx, "after", ctx.Get("mage").CanVisuallyPerceive(ctx.Get("goblin")))))
+                .Expect("The mage's turns are AI turns, the cleric's go the NPC path", Expect.All(Expect.Controller("mage", "ai"), Expect.Controller("cleric", "scripted")))
+                .Expect("The goblin is unseen before the purge and seen after it", Expect.All(Fact("before", false), Fact("after", true)))
+                .Expect("The mage casts magic missile at it in round 2 only", v =>
+                {
+                    List<TraceEvent> casts = v.Of("cast").Where(e => e.Str("by") == "mage" && e.Str("spell") == SpellNames.MAGIC_MISSILE && e.Str("target") == "goblin").ToList();
+                    return casts.Count == 1 && casts[0].Round == 2 ? ExpectResult.Pass("one, in round 2") : ExpectResult.Fail(string.Join(", ", casts.Select(c => "round " + c.Round)));
+                })
                 .Build();
         }
 

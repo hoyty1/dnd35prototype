@@ -1,6 +1,6 @@
 # Batch 17: fair sight
 
-> Status (2026-12-24): **being built: steps 1 (senses as data) and 2 (one sight rule) are built, and step 3 (who is seen) but for its item 6 (invisibility), which was split off and comes next, before steps 3b and 6b; the others are not.** Re-anchored on **d1b711af** (2026-12-23) by the launch check. What moved since the last anchor b9926266: one commit of game code, d1b711af (one path search answers every square of a move choice, AI-019), which steps 3, 4, 4b, 5, 7 and 18 now name; and one commit of issue entries, 9f0628c0, which split CHR-190 and showed gaps in steps 6, 9, 10, 22d and 23 ("Not verified" lists every part that the launch check changed). Every member, file, issue id, suite and scenario filter that the plan names was looked up at d1b711af, and the counts marked "at b9926266" are the same there. Earlier on that day the plan was corrected against the books and the twelve groups of rules fixes built since a786226c; its other code claims are from f4ab1af5 (2026-12-18 and 2026-12-19). Every owner question is answered (2026-12-19: every default applies). Combat basics (`docs/designs/combat_basics.md`) is closed; the plan uses its steps 1, 2, 7, 9, 10, 10b, 10c, 13, 16-19 and 22b-22d, named below by their built members. No other rules fix is assumed: where a step builds part of an open issue, it names the issue.
+> Status (2026-12-24): **being built: steps 1 (senses as data), 2 (one sight rule) and 3 (who is seen, in two parts, the second its item 6, invisibility) are built; the others are not.** Re-anchored on **d1b711af** (2026-12-23) by the launch check. What moved since the last anchor b9926266: one commit of game code, d1b711af (one path search answers every square of a move choice, AI-019), which steps 3, 4, 4b, 5, 7 and 18 now name; and one commit of issue entries, 9f0628c0, which split CHR-190 and showed gaps in steps 6, 9, 10, 22d and 23 ("Not verified" lists every part that the launch check changed). Every member, file, issue id, suite and scenario filter that the plan names was looked up at d1b711af, and the counts marked "at b9926266" are the same there. Earlier on that day the plan was corrected against the books and the twelve groups of rules fixes built since a786226c; its other code claims are from f4ab1af5 (2026-12-18 and 2026-12-19). Every owner question is answered (2026-12-19: every default applies). Combat basics (`docs/designs/combat_basics.md`) is closed; the plan uses its steps 1, 2, 7, 9, 10, 10b, 10c, 13, 16-19 and 22b-22d, named below by their built members. No other rules fix is assumed: where a step builds part of an open issue, it names the issue.
 
 Books are cited by printed page (PDF page = printed + 1) and never quoted at length. Paths are under `Assets/Scripts/` unless they start with `docs/`. "CB 9" means step 9 of the combat basics plan.
 
@@ -360,7 +360,7 @@ Where the books are silent or unclear. Each is recorded as a "delegated RAW read
 
 ```csharp
 // Combat/Core/SightRules.cs (step 2): the one sight rule. Built so far: Look in both forms and its halves Sees and Concealment, SightLook without ByBlindsight,
-// SightQuery, and the causes that exist today. The step that first needs another member or cause adds it.
+// SightQuery, IsInvisibleTo (step 3), and the causes that exist today. The step that first needs another member or cause adds it.
 public enum SightCause { None, NotInPlay, Blinded, Sightless, Warded, Invisible, Hidden, Opaque, Obscured, Dark,
                          Shadowy, MagicalDarkness, Averted, Blur }
 public readonly struct SightLook {
@@ -741,7 +741,7 @@ PURE. Files: new `Combat/Core/SightRules.cs`; `CharacterController.cs` (`CanVisu
 - `Look` answers both questions. `SightRules.Sees` and `SightRules.Concealment` (internal) answer one of them each, so a caller that needs one half does not pay for both (a darkness line walk, a Wall of Fire lookup): `CanVisuallyPerceive` asks the first, `GetMissChanceCore` the second. A later step sends a yes-or-no sight question to `Sees`. `Sees` never depends on the query's `Ranged` option: it judges a cloud as the old sight test did, for a melee attack.
 - The test for one tracked effect, with the whole-space test of an adjacent melee attacker, is `SightRules.EffectMissChance`. `CharacterController.EvaluateEffectMissChanceAgainstAttacker` stays for Blink and for `GetConcealmentDescription`, and forwards the rest to it. `SightRules.IsVisual` says which tracked effects hide a creature.
 - `SightLook.Why` holds the name of the source ("Obscuring Mist"), not a sentence. Step 3 writes the log's wording around it.
-- Not built, because nothing reads them yet: `LookFrom`, `SeesSquare`, `IsInvisibleTo`, `HasLineOfSight`, `IsBlindedByDarkness`, `IsClearField`, `ByBlindsight` and the causes `Sightless`, `Hidden`, `Dark` and `Shadowy`.
+- Not built, because nothing reads them yet: `LookFrom`, `SeesSquare`, `IsInvisibleTo` (built in step 3), `HasLineOfSight`, `IsBlindedByDarkness`, `IsClearField`, `ByBlindsight` and the causes `Sightless`, `Hidden`, `Dark` and `Shadowy`.
 - **How a later step moves a golden row:** it adds a `NamedChange` to the suite's `Changes` list (its cause, the cases it covers, their new answer) and never edits the copy of the old code. A difference without a named change fails, and so does a change that moves no case. The copy holds its own bodies of `CanSeeInvisible`, `HasActiveInvisibilityEffect`, `IsOutlinedByGlitterdust`, `IsOutlinedByFaerieFire`, `GetBlinkMissChanceAgainst` and `HasGhostTouchWeapon`, so an edit of the live ones (steps 3 and 7) shows as a difference. It still asks the live game for the rest, and there both answers would move together: a step that changes or deletes one of those moves the old body into the copy first. They are `GazeRules.StanceMissChance` (step 3), `WardSaveLedger.IsHiddenFromUndead`, the zones' `GetConcealmentMissChance` and `IsWholeSpaceInArea`, Wall of Fire's and the darkness's `GetAttackConcealmentMissChance` (step 4), `HasCondition`, `IsIncorporeal`, and the data all of these read: a step that reshapes the invisibility or See Invisibility record (3, 7) also keeps the old reading of it in the copy.
 
 TEST BUDGET: static `ConcealmentRulesTests`, `ConcealmentValueTests`, `InvisibilityRulesTests`, `SeeInvisibleRulesTests`, `BlurRulesTests`, `FaerieFireRulesTests`, `GazeRulesTests`, `MirrorImageRulesTests`, the golden suite; the full set, hash-equal.
@@ -777,7 +777,7 @@ TEST BUDGET:
 - static: the suites of step 2, plus `AttackLegalityTests`, `BlinkCastRulesTests`, `BlindnessDeafnessRulesTests`, `AuraTriggerTests`, `DispelMagicRulesTests`, `DispelMagicServiceTests`, `SpellTargetingServiceTests`, `AIProfileFrameworkTests` (its spell sight checks), `LastKnownPositionTrackerTests`, `FlankingReachRulesTests`, `HypnotismRulesTests`, `PathSearchTests`;
 - the full set; every moved seed names one of the causes above.
 
-**Built 2026-12-24, items 1 to 5; item 6 is split off** (its scenarios `rules/fs-purge-reveals-ui`, `-ai` and `rules/fs-sphere-left` with it; its issues stay open: CRE-471, SPL-192's lasting area, SPL-418, SPL-428, SPL-429, SPL-430's rest). Three small parts of item 6 were brought forward by the step's review, because items 1 to 5 alone would have made them worse: SPL-431 (members of one sphere see each other), the end of Greater Invisibility's record with its spell (its part of SPL-058), and a member outside its sphere is visible (SPL-430; what is left is the end of its record on movement). Build the rest before steps 3b and 6b. As planned, with these choices:
+**Built 2026-12-24 in two parts: items 1 to 5, then item 6** (its scenarios `rules/fs-purge-reveals-ui`, `-ai` and `rules/fs-sphere-left` with it; its notes are at the end of this list). Three small parts of item 6 were brought forward by the step's review, because items 1 to 5 alone would have made them worse: SPL-431 (members of one sphere see each other), the end of Greater Invisibility's record with its spell (its part of SPL-058), and a member outside its sphere is visible (SPL-430; the second part built the end of its record on movement). As planned, with these choices:
 
 - The callers of `CanSee` ask one of four questions. *Sees it* (`SightRules.Sees`): `LastKnownPositionTracker.RecordSighting` and `AttemptListenChecks`, `AiCastChoiceHeuristics.VisibleEnemyEnergyThreat`, `PerceptionRules.ProcessTurnStart`, `DescribeChargeBlockingCreature`, the kiter's record of a square, two debug labels, Hypnotism, `UpdateEnemyLastKnownPositionForInvisibility` and the look after a move. *May aim an attack at it* (`SightRules.SeesOrStrikesBlind`): `CanLocateForRangedAttack` (or a pinpointed foe), the kiter's blind attack, `AIService.CanSeeTarget` and `GetPerceptionTargetingAdjustment`. *May aim this spell at it* (`SpellTargetingService.CanSeeOrTouch`): `IsValidTargetForSpell` and the AI's `CanFindSpellTarget`. *The miss chance*: `GetMissChance`.
 - **The stopgap is one method,** `SightRules.SeesOrStrikesBlind`. Steps 8, 8b and 9 delete it. It leaves out what Hide from Undead hides and, for shut eyes, the gazers they are shut against, as before.
@@ -787,11 +787,22 @@ TEST BUDGET:
 - A looser stance waits in `CharacterController.PendingGazeStance`; the stance button shows it.
 - SPL-379 (Blink rolled twice for a ray) was closed by item 2 besides the listed issues.
 - `rules/fs-unseen-ally-ranged-heal-refused` casts Remove Fear: the game has no ranged healing spell.
-- `SightRules.SeesPastInvisibility(viewer, subject)` is the one test of what invisibility hides from whom, outlines aside; the attack bonus, the denied Dexterity and the Hide bonus read it. Item 6's `IsInvisibleTo` replaces it. Blink keeps `CanSeeInvisible`: a shared sphere does not pierce it.
+- `SightRules.SeesPastInvisibility(viewer, subject)` is the one test of what invisibility hides from whom, outlines aside; the attack bonus, the denied Dexterity and the Hide bonus read it. The second part replaced it with `IsInvisibleTo`. Blink keeps `CanSeeInvisible`: a shared sphere does not pierce it.
 - The PC's target squares (`GameManager.GetSpellTargetsInCell`) leave out an enemy that a touch spell may legally reach but whose square the caster does not know, as the AI's choice does (`CanFindSpellTarget`); without it the highlight pointed out invisible foes. Stage 2's highlight filter keeps this test.
 - Halt Undead is an area in the game but targets creatures (PHB p.238): its handler, and the AI's count of whom it would affect, skip an undead the caster does not see.
 - Added by the review: `rules/fs-sphere-members-see`, `rules/fs-touch-hides-unseen-foe`, `rules/fs-blinded-no-halt-undead`, and `rules/fs-gazer-spares-allies-ai` beside its `-ui`.
 - Golden rows moved under one named change, "step 3, R1 (a blinded viewer's own 50%)".
+
+The second part (item 6, invisibility), as planned, with these choices:
+
+- `SightRules.IsInvisibleTo(viewer, subject)` asks for a record that hides the subject from this viewer, and then that neither an outline nor a purge shows it. A null viewer asks "at all": Mirror Image and the gazer's bar use that form.
+- The records are a list, `CharacterController.InvisibilityRecords`, one for each source; `ActiveInvisibilityEffect` is the latest. `StatusEffectManager` makes and ends the record of Invisibility, Greater Invisibility and Mislead with the tracked effect, so no handler sets one. The dismiss button ends the latest source only.
+- A sphere's member is tested after every step (`InvisibilitySphereStepHook`), forced move, teleport and change of height (`InvisibilitySphereEffect.OnCreatureMoved`), and so are the members when the recipient moves.
+- **A step that makes a creature invisible by nature (6b)** adds a record with no spell behind it, through `ApplyInvisibilityEffectData`; `PurgeProof` is read already.
+- The purge is `InvisibilityPurgeEffect`, an emanation counted from the first corner of its caster's space, with line of effect. It no longer aims (`BestCreatureCentredOrigin` keeps Prayer as its one caller). The flag `CharacterStats.InvisibilityPurgeActive` is gone. The AI does not weigh the purge yet. Its caster's death does not end it (PHB p.176; the other emanations: SPL-577).
+- A sphere and a ring now tell the enemies' memory where the creature vanished, as Invisibility did.
+- The AI's stance and gaze-switch choices leave out an invisible gazer (`rules/fs-invisible-gazer-no-avert-ai`, added by the review); `StatusEffectIndicator` shows one icon for each record.
+- Golden rows moved under "step 3 item 6, SPL-429 (a record of invisibility conceals)".
 
 ### 3b. Precision, lost Dexterity and Blind-Fight (`fs-precision`)
 
@@ -1202,7 +1213,7 @@ PURE under open information.
 Files: `AI/Spellcasting/AreaAimSearch.cs`; `AI/Valuation/BreathValue.cs` (`AimFrom`, and the squares it breathes from, which share one `MoveSearch`); `AoESystem` (`BestDirectedAimAt`, `BestCreatureCentredOrigin`); `GameManager.NPCTurns.cs` (`AimBreathWeapon`, the breath core) with its executor and `ActionContext`; `Combat/Special/AuraTriggerRules.cs`; `GameManager.AttackedReactions.cs` (the acid spray); the directed sphere (`GetDirectSpellEffectRamsForAI`, `AIService.PlanDirectEffect`); `AI/Consumables/AiConsumableChooser.cs`; the Alter Self choice.
 
 1. Bursts, cones and lines are scored on believed squares, for harmful and helpful spells alike. Under fair information `BelievedSquareOf` and `BelievedElevationOf` ask `Where`, for allies too; today they know every ally's true square. An area takes a creature by any square of its space (PHB p.175-176), so a believed creature counts with its whole space once the observer has seen its size, else with one square. Faerie Fire's one-square test for an unseen foe stays under open information, so no hash moves.
-2. **Choosing an aim and resolving it part ways.** The best aim of a cone, a line, the directed sphere or a burst around its caster (Invisibility Purge) counts only creatures its source knows, at their believed squares, a player character's breath included. Who is hit stays the rule and never asks `Where`: `AoESystem.GetTargetsInArea`, `IsCreatureInArea`, `PersistentAreaEffect.IsCharacterInArea`.
+2. **Choosing an aim and resolving it part ways.** The best aim of a cone, a line, the directed sphere or a burst around its caster (Prayer) counts only creatures its source knows, at their believed squares, a player character's breath included. Who is hit stays the rule and never asks `Where`: `AoESystem.GetTargetsInArea`, `IsCreatureInArea`, `PersistentAreaEffect.IsCharacterInArea`.
 3. A breath is fired along the aim that was chosen: the aim travels in the `ActionContext`, and the start gate checks that aim. Today the gate and the core each aim again at the target's true square.
 4. In `AreaAimSearch`, `AimSquares`, `HeightCandidates` and `ScorePlacement` read true squares; `WouldAffect`, `AlreadyUnder` and `PoolTaken` read immunities, buffs, hit points and Hit Dice, which come from `Numbers` and `ConditionVisibility`.
 5. The cached board key uses what the observer knows.
@@ -1323,7 +1334,7 @@ What a player will notice after stage 1: rogues cannot sneak attack through dark
 
 - **Closed** (each at the step in brackets):
   - CRE-338, CRE-480, CRE-208 (1, done);
-  - CMB-078, CMB-258, CMB-337, CMB-428, CRE-469, CRE-470, ITM-512, SPL-185, SPL-379, SPL-431, SPL-523 (3, done); CRE-471, SPL-418, SPL-428, SPL-429, SPL-430 (3, item 6, split off);
+  - CMB-078, CMB-258, CMB-337, CMB-428, CRE-469, CRE-470, ITM-512, SPL-185, SPL-379, SPL-431, SPL-523, CRE-471, SPL-418, SPL-428, SPL-429, SPL-430 (3, done);
   - CHR-210, CHR-212, CMB-059, CMB-167, CMB-302, CMB-311, CMB-349, CMB-350, CMB-372, CMB-382, CRE-300 (3b);
   - CMB-281, CMB-374, CRE-468, GRID-009, GRID-055, GRID-056, SPL-065 (4); CHR-249, CMB-411, SPL-208, SPL-469, SPL-470 (4b); CRE-481 (5b);
   - CMB-182, CMB-228, CMB-341, CMB-427 (6); AI-049, AI-050, CRE-297, CRE-390, CRE-397 (6b); CRE-357, SPL-485 (7);
@@ -1351,7 +1362,7 @@ What a player will notice after stage 1: rogues cannot sneak attack through dark
   | SPL-044 (5b) | every spell in it but Light |
   | SPL-058 (3, done) | every spell in it but Greater Invisibility |
   | SPL-131 (5b, 7) | every spell in it but Continual Flame, Dancing Lights and True Seeing; True Seeing against illusions and polymorph |
-  | SPL-192 (3, item 6) | the exact squares of moving areas |
+  | SPL-192 (3, done) | the exact squares of moving areas |
   | SPL-206 (4b) | Sleet Storm's Balance check and fall; all of Ice Storm |
   | SPL-241 (6) | Lullaby's burst and its dismissal |
   | SPL-312 (3, done) | True Strike on touch, ray, disarm and sunder rolls |

@@ -4469,12 +4469,6 @@ public class CharacterStats
     /// <summary>Rounds remaining for Prayer buff on this character.</summary>
     [NonSerialized] public int PrayerRoundsRemaining;
 
-    // ── Invisibility Purge ──
-    /// <summary>True while this character has Invisibility Purge active (emanation suppresses invisibility).</summary>
-    [NonSerialized] public bool InvisibilityPurgeActive;
-    /// <summary>Rounds remaining for Invisibility Purge emanation.</summary>
-    [NonSerialized] public int InvisibilityPurgeRoundsRemaining;
-
     // ══════════════════════════════════════════════════════════════
     //  4th-Level Cleric Spell Buff Fields
     // ══════════════════════════════════════════════════════════════

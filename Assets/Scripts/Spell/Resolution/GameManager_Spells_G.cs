@@ -160,16 +160,12 @@ public partial class GameManager
         int durationRounds = SpellCastingHelper.CalculateDuration(spell, casterLevel); // SpellDurationRules (SPL-002)
         string casterName = caster.Stats.CharacterName ?? "Unknown";
 
-        // Track via StatusEffectManager. First: a second casting replaces the tracked effect, whose end clears the old record
-        // (StatusEffectManager.ApplySpellSpecificAdjustments).
-        if (recipient.StatusEffectManager != null)
-        {
-            recipient.StatusEffectManager.AddEffect(spell, casterName, casterLevel);
-        }
-
-        // Create Greater Invisibility effect data — key difference: BreaksOnAttack = false
-        InvisibilityEffectData effectData = InvisibilityEffectData.CreateGreaterInvisibility(durationRounds, caster);
-        recipient.ApplyInvisibilityEffectData(effectData);
+        // The tracked effect carries the record of invisibility, and ends it (StatusEffectManager.ApplySpellSpecificAdjustments).
+        StatusEffectManager recipientStatusMgr = recipient.StatusEffectManager;
+        if (recipientStatusMgr == null)
+            recipientStatusMgr = recipient.gameObject.AddComponent<StatusEffectManager>();
+        recipientStatusMgr.Init(recipient.Stats);
+        recipientStatusMgr.AddEffect(spell, casterName, casterLevel);
 
         result.BuffApplied = true;
         result.BuffDescription = $"Buff: Greater Invisibility for {durationRounds} round(s). Does NOT break on attack.";

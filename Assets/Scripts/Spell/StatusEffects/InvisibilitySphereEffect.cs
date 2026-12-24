@@ -24,22 +24,13 @@ using DND35e.Identifiers;
 ///     creatures become visible at once.
 ///
 /// IMPLEMENTATION:
-///   • Inherits from EmanationEffectData for mobile-emanation tracking.
-///     Center = recipient's grid position; radius = 2 squares (10 ft).
-///   • Each tick (round) the emanation re-checks affected creatures:
-///       - Initially-affected creatures still in the area keep invisibility.
-///       - Initially-affected creatures who left the area lose invisibility
-///         (their per-creature invisibility is cleared).
-///   • Per-creature invisibility uses
-///     <see cref="CharacterController.ApplyInvisibilityEffectData"/> with a
-///     bespoke <see cref="InvisibilityEffectData"/> instance that has
-///     <c>BreaksOnAttack = false</c> for non-recipient affected creatures —
-///     because attack handling for non-recipient affected creatures is
-///     resolved by the sphere itself (we strip just that creature's
-///     invisibility), not by the standard invisibility-on-attack flow.
-///   • The recipient's per-creature invisibility uses
-///     <c>BreaksOnAttack = true</c> with a sphere-aware end-for-all hook in
-///     GameManager (see ApplyInvisibilitySphere wiring).
+///   - Inherits from EmanationEffectData: the centre is the recipient, the radius 2 squares (10 ft).
+///   - Each member carries a record of invisibility of its own that names this sphere (InvisibilityEffectData.Sphere).
+///     <see cref="Hides"/> says whom it hides from whom, SightRules.IsInvisibleTo reads it.
+///   - A member that leaves the area loses its record at once (<see cref="OnCreatureMoved"/>: every step of a move, a
+///     5-foot step, forced movement, a teleport, a change of height), so coming back does not hide it again (SPL-430).
+///   - An attack ends the record or the sphere (<see cref="EndByAttackOf"/>, called by BreakInvisibility).
+///   - The sphere ends with the spell's tracked effect on the recipient (StatusEffectManager, <see cref="EndFor"/>).
 /// </summary>
 [System.Serializable]
 public class InvisibilitySphereEffect : EmanationEffectData
@@ -192,12 +183,13 @@ public class InvisibilitySphereEffect : EmanationEffectData
         for (int i = 0; i < snapshot.Count; i++)
         {
             CharacterController c = snapshot[i];
-            if (c == null || c.IsDead)
+            if (c == null)
             {
                 InitiallyAffectedCreatures.Remove(c);
                 continue;
             }
 
+            // A dead member stays listed: its record ends as the others do, with the sphere or outside its area.
             if (!IsCreatureInArea(c))
                 OnCreatureLeavesArea(c);
         }
@@ -249,6 +241,74 @@ public class InvisibilitySphereEffect : EmanationEffectData
     }
 
     /// <summary>
+    /// <paramref name="attacker"/>, a member, attacked (PHB p.245): the recipient's attack ends the sphere for everyone, its
+    /// tracked effect included; another member's attack ends it for that member alone. Returns true when it ended something.
+    /// </summary>
+    public bool EndByAttackOf(CharacterController attacker, string reason = "attacked")
+    {
+        if (attacker == null || HasEnded)
+            return false;
+        if (attacker != CenterCreature)
+            return EndForCreature(attacker, reason);
+
+        EndForAll(reason);
+        // Also the recipient's tracked effect, so the duration bar and the dismiss button clear at once.
+        attacker.StatusEffectManager?.RemoveEffectsBySpellId(SpellNames.INVISIBILITY_SPHERE);
+        return true;
+    }
+
+    /// <summary>Ends every sphere centred on <paramref name="recipient"/>: its tracked effect ended (expiry, dispel, dismissal, rest).</summary>
+    public static void EndFor(CharacterController recipient, string reason)
+    {
+        if (recipient == null)
+            return;
+        List<InvisibilitySphereEffect> spheres = EffectService.GetActiveEmanationsOfType<InvisibilitySphereEffect>();
+        for (int i = 0; i < spheres.Count; i++)
+        {
+            if (spheres[i].CenterCreature == recipient)
+                spheres[i].EndForAll(reason);
+        }
+    }
+
+    /// <summary>
+    /// <paramref name="mover"/> stands in a new square or at a new height, by any kind of movement: a sphere it has left ends
+    /// for it, and a sphere it carries ends for the members it left behind (PHB p.245; SPL-430).
+    /// </summary>
+    public static void OnCreatureMoved(CharacterController mover)
+    {
+        if (mover == null || !mover.HasActiveInvisibilityEffect)
+            return; // the recipient and every member carry a record
+        foreach (InvisibilityEffectData record in new List<InvisibilityEffectData>(mover.InvisibilityRecords))
+            record.Sphere?.RefreshMembership();
+    }
+
+    /// <summary>An unregistered sphere (its recipient's slot reused, the fight over) hides nobody any more; no log line.</summary>
+    public override void OnUnregistered() => EndForAll(null);
+
+    /// <summary>The members' records show the rounds the spell has left (the area is kept one round longer than the spell).</summary>
+    protected override void OnTick()
+    {
+        for (int i = 0; i < InitiallyAffectedCreatures.Count; i++)
+        {
+            InvisibilityEffectData record = RecordOf(InitiallyAffectedCreatures[i]);
+            if (record != null)
+                record.DurationRemainingRounds = Mathf.Max(0, RemainingRounds - 1);
+        }
+    }
+
+    private InvisibilityEffectData RecordOf(CharacterController creature)
+    {
+        if (creature == null)
+            return null;
+        for (int i = 0; i < creature.InvisibilityRecords.Count; i++)
+        {
+            if (creature.InvisibilityRecords[i].Sphere == this)
+                return creature.InvisibilityRecords[i];
+        }
+        return null;
+    }
+
+    /// <summary>
     /// True if the supplied creature is currently invisible because of THIS
     /// sphere (i.e. is in the initially-affected list and still in the area).
     /// </summary>
@@ -261,37 +321,12 @@ public class InvisibilitySphereEffect : EmanationEffectData
     }
 
     /// <summary>
-    /// Whether the invisibility of <paramref name="subject"/> is a sphere's and hides nothing from <paramref name="viewer"/>
-    /// (null: a creature outside): the subject has moved out of the sphere, so it is visible to all, or the viewer is a
-    /// member too, and members see each other normally (PHB p.245; SPL-431). Not when another spell also makes the subject
-    /// invisible, nor when it is a member of a second sphere that leaves the viewer out. Read by
-    /// <see cref="SightRules.SeesPastInvisibility"/>. Pure: it ends nothing.
+    /// Whether this sphere hides <paramref name="subject"/>, whose record of it is asked about, from <paramref name="viewer"/>
+    /// (null: a creature outside): not once the subject is out of the area, and not from another member, for members see each
+    /// other normally (PHB p.245; SPL-431). Read through <see cref="InvisibilityEffectData.HidesFrom"/>. Pure: it ends nothing.
     /// </summary>
-    internal static bool HidesNothingFrom(CharacterController viewer, CharacterController subject)
-    {
-        if (subject == null || !subject.HasActiveInvisibilityEffect || !subject.ActiveInvisibilityEffect.MatchesSpellId(SpellNames.INVISIBILITY_SPHERE))
-            return false;
-
-        List<ActiveSpellEffect> effects = subject.StatusEffectManager != null ? subject.StatusEffectManager.ActiveEffects : null;
-        for (int i = 0; effects != null && i < effects.Count; i++)
-        {
-            if (CharacterController.IsInvisibilityConcealmentEffect(effects[i]) && effects[i].Spell.SpellId != SpellNames.INVISIBILITY_SPHERE)
-                return false;
-        }
-
-        bool listed = false;
-        List<InvisibilitySphereEffect> spheres = EffectService.GetActiveEmanationsOfType<InvisibilitySphereEffect>();
-        for (int i = 0; i < spheres.Count; i++)
-        {
-            InvisibilitySphereEffect sphere = spheres[i];
-            if (sphere.HasEnded || !sphere.InitiallyAffectedCreatures.Contains(subject))
-                continue;
-            listed = true;
-            if (sphere.IsCreatureInArea(subject) && !sphere.IsCreatureAffected(viewer))
-                return false;
-        }
-        return listed;
-    }
+    internal bool Hides(CharacterController subject, CharacterController viewer)
+        => !HasEnded && IsCreatureInArea(subject) && !IsCreatureAffected(viewer);
 
     // ═══════════════════════════════════════════════════════════════════
     //  INTERNAL HELPERS
@@ -307,10 +342,8 @@ public class InvisibilitySphereEffect : EmanationEffectData
         if (creature == null || creature.IsDead)
             return;
 
-        // The sphere's own attack-handling logic is responsible for removing
-        // invisibility when an affected creature attacks. We therefore mark
-        // BreaksOnAttack = false on the per-creature invisibility data and let
-        // GameManager intercept attacks made by sphere-affected creatures.
+        // BreaksOnAttack is false because CharacterController.BreakInvisibility hands a sphere's record to
+        // EndByAttackOf: the recipient's attack ends the sphere for all, another member's only its own invisibility.
         var data = new InvisibilityEffectData
         {
             IsInvisible = true,
@@ -324,6 +357,7 @@ public class InvisibilitySphereEffect : EmanationEffectData
             SourceType = InvisibilitySourceType.Spell,
             SourceSpellId = SpellNames.INVISIBILITY_SPHERE,
             SourceName = "Invisibility Sphere",
+            Sphere = this,
         };
 
         CharacterController casterRef = CenterCreature; // best caster reference we have without a separate field
@@ -338,23 +372,17 @@ public class InvisibilitySphereEffect : EmanationEffectData
     }
 
     /// <summary>
-    /// Clear sphere-granted invisibility on a creature.
-    /// We only clear if the creature's current invisibility is actually from
-    /// this sphere (don't accidentally strip Greater Invisibility, etc.).
+    /// Ends this sphere's record on a creature; its invisibility from any other source stays. A null
+    /// <paramref name="reason"/> logs nothing.
     /// </summary>
     private void ClearSphereInvisibilityOn(CharacterController creature, string reason)
     {
-        if (creature == null)
+        if (RecordOf(creature) == null)
             return;
 
-        var active = creature.ActiveInvisibilityEffect;
-        if (active == null || !active.MatchesSpellId(SpellNames.INVISIBILITY_SPHERE))
+        creature.DropInvisibilityRecords(r => r.Sphere == this);
+        if (reason == null)
             return;
-
-        creature.ClearInvisibilityEffect();
-
-        if (creature.HasCondition(CombatConditionType.Invisible))
-            creature.RemoveCondition(CombatConditionType.Invisible);
 
         string actorName = creature.Stats != null ? creature.Stats.CharacterName : creature.name;
         GameManager.Instance?.CombatUI?.ShowCombatLog(CombatLogHelper.Defensive("👁", $"{actorName}'s Invisibility Sphere fades ({reason})."));

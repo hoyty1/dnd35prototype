@@ -63,6 +63,7 @@ public static class GazeRulesTests
                 TestGazeSwitch();
                 TestShutEyesBlindnessAuthority();
                 TestActiveGaze();
+                TestInvisibleGazer();
                 TestAvertedRogueNoSneakAttack();
                 TestGazeValues();
             }
@@ -814,6 +815,39 @@ public static class GazeRulesTests
             ScenarioHooks.RollFilter = saved;
             GazeRules.ClearStance(rogue, gm);
         }
+    }
+
+    /// <summary>
+    /// An invisible creature cannot use a gaze, not even on a viewer that sees it (DMG p.294, p.296; R18, CRE-471); one that an
+    /// outline or an Invisibility Purge shows can.
+    /// </summary>
+    private static void TestInvisibleGazer()
+    {
+        CharacterController bas = Gazer("GZ_Unseen", new Vector2Int(-90, -30), "basilisk");
+        CharacterController foe = Create("GZ_Seer", new Vector2Int(-88, -30), CharacterTeam.Player);
+        foe.ApplySeeInvisibilityEffect(100, foe);
+        bool Works() => GazeRules.LookingTest(foe, bas).Looking && GazeRules.ActiveGazeRefusal(bas, foe) == null && new ActiveGazeActionExecutor().CanStart(bas).Ok;
+        bool Refused() => !GazeRules.LookingTest(foe, bas).Looking && GazeRules.ActiveGazeRefusal(bas, foe) != null && !new ActiveGazeActionExecutor().CanStart(bas).Ok;
+        Assert(Works(), "A basilisk in plain view has its gaze");
+
+        bas.ApplyInvisibilityEffect(100, bas);
+        Assert(foe.CanVisuallyPerceive(bas) && Refused(), "Invisible, it has none, though the viewer sees the invisible", GazeRules.LookingTest(foe, bas).Reason);
+        bas.ApplyGlitterdustEffect(10, foe, false);
+        Assert(Works(), "Outlined by Glitterdust, it has it again", GazeRules.LookingTest(foe, bas).Reason);
+        bas.ClearGlitterdustEffect();
+        EffectService.RegisterEmanation(InvisibilityPurgeEffect.Create(foe, SpellDatabase.GetSpell(DND35e.Identifiers.SpellNames.INVISIBILITY_PURGE), 50, 5));
+        Assert(Works(), "So has it in an Invisibility Purge", GazeRules.LookingTest(foe, bas).Reason);
+        EffectService.UnregisterEmanation(foe);
+        bas.ClearInvisibilityEffect();
+
+        var sphere = InvisibilitySphereEffect.Create(bas, bas, 50, 5);
+        EffectService.RegisterEmanation(sphere);
+        sphere.ApplyInitialAffectedCreatures(new List<CharacterController> { bas, foe });
+        foe.ClearSeeInvisibilityEffect();
+        Assert(foe.CanVisuallyPerceive(bas) && Refused(), "Nor against a fellow member of its Invisibility Sphere, who sees it", GazeRules.LookingTest(foe, bas).Reason);
+        sphere.EndForAll("test");
+        EffectService.UnregisterEmanation(bas);
+        Assert(Works(), "The sphere over, it has its gaze");
     }
 
     private static void TestActiveGaze()

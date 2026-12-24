@@ -3168,7 +3168,8 @@ public class AIService : MonoBehaviour
     /// its eyes only when it needs no sight this turn: no attack in reach, no move (blind, it moves at half speed and
     /// cannot see where to go) and no spells (a caster aims at others, a healer at allies); a looser stance it wants comes only
     /// at its next turn start (DR38 of batch 17), so shut eyes also cost it the sight of its next turn, which a creature that
-    /// can do nothing gives up. A blinded gazer has no gaze (GazeRules.NoGazeReason) and is not counted. The stance is taken through
+    /// can do nothing gives up. A gazer that is blinded or invisible has no gaze (GazeRules.NoGazeReason) and is not counted; one that
+    /// turned its gaze off is, for it may turn it on again for free. The stance is taken through
     /// the catalog's gaze-stance entry (RunAIActionNow) and traced as a GazeStance row; nothing is traced or logged while
     /// no gazer is near and the stance stays normal, so fights without a gazer keep their hashes.
     /// </summary>
@@ -3193,7 +3194,7 @@ public class AIService : MonoBehaviour
                 AuraAbilityDefinition gaze = GazeRules.GazeOf(g);
                 if (gaze == null || g == npc || g.Stats == null || CombatEndRules.IsOutOfFight(g) || !TeamUtility.IsEnemy(g, npc))
                     continue;
-                if (g.GazeStance == GazeStance.Shut || g.HasCondition(CombatConditionType.Blinded))
+                if (g.GazeStance == GazeStance.Shut || g.HasCondition(CombatConditionType.Blinded) || SightRules.IsInvisibleTo(null, g))
                     continue;
                 if (!shut && !npc.CanVisuallyPerceive(g))
                     continue;
@@ -3253,14 +3254,14 @@ public class AIService : MonoBehaviour
     /// owner may overrule), through the catalog's gaze-stance entry the PC's button runs: off while the saves of the creatures it
     /// does not fight, within the gaze's range now and averting (50% to need no save, MM p.310), would cost more expected hit
     /// points (GazeValue.PassiveValue) than the saves of the foes it sees within the gaze's range plus its own move; on
-    /// otherwise. A foe that averts its eyes counts half. A blinded gazer, or one with its eyes shut, has no gaze to switch
-    /// (DR39) and chooses nothing. Traced as a GazeSwitch row only when an ally is at risk or the gaze is off, so other fights keep their hashes.
+    /// otherwise. A foe that averts its eyes counts half. A gazer that is blinded, invisible (R18) or has its eyes shut
+    /// has no gaze to switch (DR39) and chooses nothing. Traced as a GazeSwitch row only when an ally is at risk or the gaze is off, so other fights keep their hashes.
     /// </summary>
     internal void TryChooseGazeSwitchForAI(CharacterController npc)
     {
         AuraAbilityDefinition gaze = GazeRules.GazeOf(npc);
         if (gaze == null || npc.Stats == null || npc.IsDead || !npc.CanTakeTurnActions()
-            || npc.GazeStance == GazeStance.Shut || npc.HasCondition(CombatConditionType.Blinded))
+            || npc.GazeStance == GazeStance.Shut || npc.HasCondition(CombatConditionType.Blinded) || SightRules.IsInvisibleTo(null, npc))
             return;
         List<CharacterController> all = _gameManager.GetAllCharactersForAI();
         if (all == null)

@@ -705,13 +705,7 @@ public partial class GameManager
         sb.AppendLine($"  Greater Invisibility + Illusory Double");
         sb.AppendLine($"  Duration: {durationRounds} rounds");
 
-        // Apply Greater Invisibility via the proper invisibility system
-        var invisData = InvisibilityEffectData.CreateGreaterInvisibility(durationRounds, caster);
-        invisData.SourceSpellId = SpellNames.MISLEAD;
-        invisData.SourceName = "Mislead";
-        target.ApplyInvisibilityEffectData(invisData);
-
-        // Also register as a spell effect for duration tracking
+        // The tracked effect carries the record of invisibility, and ends it (StatusEffectManager.ApplySpellSpecificAdjustments).
         StatusEffectManager statusMgr = target.StatusEffectManager;
         if (statusMgr == null)
             statusMgr = target.gameObject.AddComponent<StatusEffectManager>();

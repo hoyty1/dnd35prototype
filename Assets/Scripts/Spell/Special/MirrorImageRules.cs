@@ -148,7 +148,7 @@ public static class MirrorImageRules
             return "no images";
         if (attacker == null || attacker == caster)
             return "the caster itself";
-        if (caster.HasActiveInvisibilityEffect)
+        if (SightRules.IsInvisibleTo(null, caster)) // an outline or a purge shows it, figments and all
             return "the caster is invisible";
         if (AreInOneGrapple(attacker, caster))
             return "the attacker is grappling the caster";
@@ -345,7 +345,7 @@ public static class MirrorImageRules
     public static int RevealRealFigure(CharacterController caster, CharacterController striker)
     {
         MirrorImageFigures figures = caster != null ? caster.MirrorImageFigures : null;
-        if (figures == null || figures.Images <= 0 || caster.HasActiveInvisibilityEffect)
+        if (figures == null || figures.Images <= 0 || SightRules.IsInvisibleTo(null, caster))
             return 0;
 
         var observers = new List<CharacterController>();
