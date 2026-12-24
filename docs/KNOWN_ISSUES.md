@@ -30,17 +30,17 @@ Entries per section:
 |---|---|---|---|---|---|---|
 | [Build, repo and tooling](issues/REPO.md) | REPO | 0 | 4 | 8 | 12 | REPO-019 |
 | [Runtime loop and core](issues/CORE.md) | CORE | 0 | 5 | 27 | 32 | CORE-042 |
-| [Combat](issues/CMB.md) | CMB | 0 | 62 | 218 | 280 | CMB-433 |
-| [Grid and movement](issues/GRID.md) | GRID | 0 | 13 | 27 | 40 | GRID-057 |
-| [Spells and metamagic](issues/SPL.md) | SPL | 0 | 137 | 321 | 458 | SPL-574 |
-| [Characters, feats and classes](issues/CHR.md) | CHR | 0 | 56 | 134 | 190 | CHR-255 |
-| [Creatures, templates and summoning](issues/CRE.md) | CRE | 0 | 228 | 173 | 401 | CRE-482 |
-| [Encounters](issues/ENC.md) | ENC | 0 | 16 | 33 | 49 | ENC-058 |
-| [Items, store, crafting and treasure](issues/ITM.md) | ITM | 0 | 107 | 304 | 411 | ITM-528 |
+| [Combat](issues/CMB.md) | CMB | 0 | 62 | 229 | 291 | CMB-444 |
+| [Grid and movement](issues/GRID.md) | GRID | 0 | 13 | 32 | 45 | GRID-063 |
+| [Spells and metamagic](issues/SPL.md) | SPL | 0 | 137 | 324 | 461 | SPL-577 |
+| [Characters, feats and classes](issues/CHR.md) | CHR | 0 | 60 | 145 | 205 | CHR-270 |
+| [Creatures, templates and summoning](issues/CRE.md) | CRE | 0 | 229 | 177 | 406 | CRE-487 |
+| [Encounters](issues/ENC.md) | ENC | 0 | 17 | 41 | 58 | ENC-067 |
+| [Items, store, crafting and treasure](issues/ITM.md) | ITM | 0 | 112 | 332 | 444 | ITM-561 |
 | [AI](issues/AI.md) | AI | 0 | 5 | 71 | 76 | AI-125 |
-| [UI](issues/UI.md) | UI | 0 | 4 | 63 | 67 | UI-072 |
+| [UI](issues/UI.md) | UI | 0 | 4 | 64 | 68 | UI-073 |
 | [Tests](issues/TST.md) | TST | 0 | 1 | 37 | 38 | TST-062 |
-| **All** | | 0 | 638 | 1416 | 2054 | |
+| **All** | | 0 | 649 | 1487 | 2136 | |
 
 ## Top issues
 
@@ -49,6 +49,7 @@ The entries that matter most in fights of levels 1-8, at most 25: the High ones 
 | ID | Severity | Area | Summary | Player-visible |
 |---|---|---|---|---|
 | [CORE-015](issues/CORE.md) | Med | CORE | Every victory gives a free full rest that revives the dead and renews every spell | Yes |
+| [ENC-061](issues/ENC.md) | Med | ENC | No marching order: every fight starts with the party in the same four squares, the wizard as exposed as the fighter | Yes |
 | [AI-124](issues/AI.md) | Med | AI | AI-run creatures never wake a comrade put to sleep | Yes |
 | [CRE-051](issues/CRE.md) | Med | CRE | Undead, constructs and swarms are not destroyed at 0 hit points | Yes |
 | [CRE-009](issues/CRE.md) | Med | CRE | Undead of 3 or more Hit Dice attack 1 to 3 points too well | Yes |
@@ -58,12 +59,17 @@ The entries that matter most in fights of levels 1-8, at most 25: the High ones 
 | [CRE-280](issues/CRE.md) | Med | CRE | Rend is not implemented | Yes |
 | [CMB-376](issues/CMB.md) | Med | CMB | A blinded creature still sees every enemy when it aims spells and ranged attacks | Yes |
 | [CMB-342](issues/CMB.md) | Med | CMB | No light model: every battle is fully lit for every creature | Yes |
+| [CHR-256](issues/CHR.md) | Med | CHR | No creature can hide, snipe or create a diversion during a fight | Yes |
 | [SPL-110](issues/SPL.md) | Med | SPL | Hold Person and its kin never allow the new save each round | Yes |
 | [SPL-473](issues/SPL.md) | Med | SPL | Stinking Cloud's nausea never ends after one failed save | Yes |
 | [SPL-162](issues/SPL.md) | Med | SPL | Sleep, the summons and other 1-round spells take effect at once | Yes |
 | [SPL-282](issues/SPL.md) | Med | SPL | Haste affects one creature instead of one per caster level | Yes |
 | [SPL-132](issues/SPL.md) | Med | SPL | Rays and touch spells never score critical hits | Yes |
 | [SPL-195](issues/SPL.md) | Med | SPL | Eight area spells spare the caster's own side | Yes |
+| [SPL-315](issues/SPL.md) | Med | SPL | More than 20 spells ignore spell resistance, and 12 ignore immunity to mind-affecting effects | Yes |
 | [CHR-085](issues/CHR.md) | Med | CHR | Concentration checks for casting ignore the Concentration skill | Yes |
 | [CHR-012](issues/CHR.md) | Med | CHR | Hit points do not follow the Constitution modifier | Yes |
+| [ITM-538](issues/ITM.md) | Med | ITM | No working weapon, armor or shield above +2 or with a special ability can be had | Yes |
+| [ITM-442](issues/ITM.md) | Med | ITM | Store-bought cure wands heal only their user | Yes |
 | [SPL-039](issues/SPL.md) | Med | SPL | Rangers and paladins cannot prepare or cast spells | Yes |
+| [CHR-020](issues/CHR.md) | Med | CHR | Druids and rangers have no animal companion | Yes |
