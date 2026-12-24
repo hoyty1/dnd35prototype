@@ -363,6 +363,7 @@ namespace DND35.AI.Valuation
             BreathPlan? best = null;
             int bestEnemyHits = 0;
             int bestAllyHits = int.MaxValue;
+            MoveSearch moves = gm.OpenMoveSearch(self, avoidThreats: false, maxRangeOverride: moveRange);
             for (int p = 0; p < candidatePositions.Count; p++)
             {
                 Vector2Int candidatePos = candidatePositions[p];
@@ -375,7 +376,7 @@ namespace DND35.AI.Valuation
                     int within = FoesWithin(candidatePos, Mathf.Max(1, moverSize), enemies, rangeSquares + 1);
                     if (within == 0 || within < bestEnemyHits || (within == bestEnemyHits && bestAllyHits == 0))
                         continue;
-                    if (!IsReachable(self, candidatePos, moveRange, gm, reachable))
+                    if (!IsReachable(moves, candidatePos, reachable))
                         continue;
                 }
 
@@ -432,11 +433,11 @@ namespace DND35.AI.Valuation
             return count;
         }
 
-        private static bool IsReachable(CharacterController self, Vector2Int cell, int moveRange, GameManager gm, Dictionary<Vector2Int, bool> cache)
+        private static bool IsReachable(MoveSearch moves, Vector2Int cell, Dictionary<Vector2Int, bool> cache)
         {
             if (cache != null && cache.TryGetValue(cell, out bool known))
                 return known;
-            AoOPathResult path = gm.FindPath(self, cell, avoidThreats: false, maxRangeOverride: moveRange);
+            AoOPathResult path = moves.FindPath(cell);
             bool ok = path != null && path.Path != null && path.Path.Count > 0;
             if (cache != null)
                 cache[cell] = ok;

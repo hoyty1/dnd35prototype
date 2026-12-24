@@ -30,6 +30,9 @@ using DND35e.Identifiers;
 /// </summary>
 public class WallOfIceAreaEffect : PersistentAreaEffect, ILineOfEffectBlocker
 {
+    /// <summary>It closes steps (<see cref="MovementTerrain.IsStepBlockedByBarrier"/>).</summary>
+    public override bool BarsSteps => true;
+
     /// <summary>Anchor cell of the wall.</summary>
     public Vector2Int CenterCell { get; set; }
 

@@ -66,6 +66,13 @@ public abstract class PersistentAreaEffect : MonoBehaviour
     /// </summary>
     public MetamagicData Metamagic { get; set; }
 
+    /// <summary>
+    /// Whether an area of this kind can close a step (a wall square, a sphere's boundary). A kind that says no is never asked:
+    /// <see cref="MovementTerrain.IsStepBlockedByBarrier"/> and every path search ask
+    /// <see cref="MovementTerrain.AnyStepBarrier"/> first, which reads this.
+    /// </summary>
+    public virtual bool BarsSteps => false;
+
     // ═══════════════════════════════════════════════════
     // WIND DISPERSION
     // ═══════════════════════════════════════════════════

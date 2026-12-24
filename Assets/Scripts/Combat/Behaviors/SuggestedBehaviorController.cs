@@ -145,6 +145,7 @@ public sealed class SuggestedBehaviorController
         SquareCell best = null;
         int bestDistance = currentDistance;
         int bestProvokes = int.MaxValue;
+        MoveSearch moves = gameManager.OpenMoveSearch(actor, avoidThreats: false, maxRangeOverride: maxRange, suppressFirstSquareAoO: withdraw);
         for (int i = 0; i < candidates.Count; i++)
         {
             SquareCell cell = candidates[i];
@@ -156,8 +157,7 @@ public sealed class SuggestedBehaviorController
             if (!gameManager.Grid.CanPlaceCreature(cell.Coords, actor.GetVisualSquaresOccupied(), actor))
                 continue;
 
-            AoOPathResult path = gameManager.FindPath(actor, cell.Coords, avoidThreats: false, maxRangeOverride: maxRange,
-                allowThroughAllies: true, allowThroughEnemies: false, suppressFirstSquareAoO: withdraw);
+            AoOPathResult path = moves.FindPath(cell.Coords);
             if (path == null || path.Path == null || path.Path.Count == 0)
                 continue;
 

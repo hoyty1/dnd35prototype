@@ -266,6 +266,7 @@ public sealed class CharmedBehaviorController
         Vector2Int[] neighbors = SquareGridUtils.GetNeighbors(caster.GridPosition);
         Vector2Int best = actor.GridPosition;
         int bestDistance = int.MaxValue;
+        MoveSearch moves = gameManager.OpenMoveSearch(actor, avoidThreats: false, maxRangeOverride: moveRange);
 
         for (int i = 0; i < neighbors.Length; i++)
         {
@@ -276,7 +277,7 @@ public sealed class CharmedBehaviorController
             if (gameManager.Grid == null || !gameManager.Grid.CanPlaceCreature(candidate, actor.GetVisualSquaresOccupied(), actor))
                 continue;
 
-            AoOPathResult pathResult = gameManager.FindPath(actor, candidate, avoidThreats: false, maxRangeOverride: moveRange);
+            AoOPathResult pathResult = moves.FindPath(candidate);
             if (pathResult == null || pathResult.Path == null || pathResult.Path.Count == 0)
                 continue;
 
@@ -311,6 +312,7 @@ public sealed class CharmedBehaviorController
 
         Vector2Int best = actor.GridPosition;
         int bestDistance = SquareGridUtils.GetDistance(actor.GridPosition, target.GridPosition);
+        MoveSearch moves = gameManager.OpenMoveSearch(actor, avoidThreats: false, maxRangeOverride: moveRange);
 
         for (int i = 0; i < moveCells.Count; i++)
         {
@@ -321,7 +323,7 @@ public sealed class CharmedBehaviorController
             if (gameManager.Grid == null || !gameManager.Grid.CanPlaceCreature(cell.Coords, actor.GetVisualSquaresOccupied(), actor))
                 continue;
 
-            AoOPathResult pathResult = gameManager.FindPath(actor, cell.Coords, avoidThreats: false, maxRangeOverride: moveRange);
+            AoOPathResult pathResult = moves.FindPath(cell.Coords);
             if (pathResult == null || pathResult.Path == null || pathResult.Path.Count == 0)
                 continue;
 

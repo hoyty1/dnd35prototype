@@ -87,6 +87,12 @@ public class AoOPathResult
 /// </summary>
 public static class ThreatSystem
 {
+    /// <summary>
+    /// Whether an ordinary Console line would be shown (the scenario harness's fast mode filters them). The path search and
+    /// the threat analysis write a line for every square a move choice weighs, so they build its text only then.
+    /// </summary>
+    internal static bool LogLinesShown => Debug.unityLogger.IsLogTypeAllowed(LogType.Log);
+
     // ========================================================================
     // THREAT QUERIES
     // ========================================================================
@@ -144,6 +150,7 @@ public static class ThreatSystem
     /// </summary>
     public static HashSet<Vector2Int> GetThreatenedSquaresAtGap(CharacterController character, int verticalGapSquares, bool log)
     {
+        log = log && LogLinesShown;
         var threatened = new HashSet<Vector2Int>();
         if (!CanThreatenAnything(character, log)) return threatened;
 
@@ -603,151 +610,203 @@ public static class ThreatSystem
     /// <returns>List of AoOs that would be provoked.</returns>
     public static List<AoOThreatInfo> AnalyzePathForAoOs(CharacterController mover, List<Vector2Int> path, List<CharacterController> allCharacters, bool suppressFirstSquareAoO = false,
         ICollection<CharacterController> excludedThreateners = null, IList<int> pathElevationsFeet = null)
+        => new PathThreats(mover, allCharacters, suppressFirstSquareAoO, excludedThreateners).Analyze(path, pathElevationsFeet);
+
+    /// <summary>
+    /// The analysis of <see cref="AnalyzePathForAoOs"/> for one mover where it stands now: the enemies that could make an
+    /// attack of opportunity on its movement, with what each threatens and whether cover or a barrier stops it, asked once and
+    /// kept for every path analyzed. A move choice that weighs many paths shares one (<see cref="MoveSearch"/>). Valid only
+    /// while nothing changes: made inside one synchronous decision, never kept across a move or an attack.
+    /// </summary>
+    public sealed class PathThreats
     {
-        var provokedAoOs = new List<AoOThreatInfo>();
-        if (mover == null || mover.Stats == null) return provokedAoOs;
-        if (path == null || path.Count == 0) return provokedAoOs;
-        if (mover.Stats.IsSwarm) return provokedAoOs;
-
-        // Enemies already listed on this path (one opportunity each, PHB p.138).
-        var enemyAoOUsedThisMovement = new Dictionary<CharacterController, int>();
-
-        // Each enemy, with its threatened squares by the mover's vertical distance from it (batch 16 step 4, DR10).
-        var enemyThreats = new Dictionary<CharacterController, Dictionary<int, HashSet<Vector2Int>>>();
-        float moverHeightFeet = VerticalGeometry.HeightFeet(mover);
-        foreach (var character in allCharacters)
+        private sealed class Enemy
         {
-            if (character == mover) continue;
-            if (character.Stats.IsDead) continue;
-            if (character.Team == mover.Team) continue;
-            // In the same grapple as the mover (CMB-152).
-            if (excludedThreateners != null && excludedThreateners.Contains(character)) continue;
-            // Its one movement opportunity against this mover this round already came (CMB-128).
-            if (HasHadMovementOpportunity(character, mover)) continue;
-            // An Improved Grab holder makes no AoO against the creature it holds (CMB-163).
-            if (character.IsBarredFromOrdinaryAttackOn(mover, out _)) continue;
-            // A charmed creature makes no AoO against its charmer (PHB p.209; D14).
-            if (CharmRules.RefusesToHarm(character, mover)) continue;
-
-            enemyThreats[character] = new Dictionary<int, HashSet<Vector2Int>>();
-            enemyAoOUsedThisMovement[character] = 0;
+            public CharacterController Creature;
+            /// <summary>It has an attack of opportunity left this round (Combat Reflexes raises the cap).</summary>
+            public bool HasAttackLeft;
+            /// <summary>Its threatened squares by the mover's vertical distance from it (batch 16 step 4, DR10).</summary>
+            public readonly Dictionary<int, HashSet<Vector2Int>> Threatened = new Dictionary<int, HashSet<Vector2Int>>();
+            /// <summary>Whether the mover sees it (a Withdraw's exempt starting space).</summary>
+            public bool? Seen;
+            /// <summary>Whether a barrier or cover stops its attack on the mover leaving a base square at an elevation.</summary>
+            public readonly Dictionary<Vector3Int, bool> Stopped = new Dictionary<Vector3Int, bool>();
+            /// <summary>Already listed on the path being analyzed (one opportunity each, PHB p.138).</summary>
+            public bool Listed;
         }
 
-        // The mover starts at their current base position and elevation.
-        Vector2Int previousBaseSquare = mover.GridPosition;
-        int previousElevationFeet = mover.ElevationFeet;
+        private readonly CharacterController _mover;
+        private readonly List<CharacterController> _all;
+        private readonly bool _withdraw;
+        private readonly ICollection<CharacterController> _excluded;
+        private List<Enemy> _enemies;
+        private float _moverHeightFeet;
+        private int _size;
 
-        // Withdraw (PHB p.143, DMG p.29): the whole starting space is "the square you start out in". It is not
-        // threatened by any opponent the mover can see, for the whole withdraw, so vacating any of its squares at
-        // any step provokes only from enemies the mover cannot see (an invisible enemy, one hidden by fog, or every
-        // enemy of a blinded mover). Sight is CanVisuallyPerceive, not the miss-chance test CanSee: an incorporeal,
-        // displaced or blinking enemy is still seen. Squares outside the starting space provoke as normal, square
-        // by square. Delegated RAW reading 2026-10-14 (GRID-021).
-        HashSet<Vector2Int> withdrawStartSpace = suppressFirstSquareAoO
-            ? new HashSet<Vector2Int>(mover.GetOccupiedSquaresAt(previousBaseSquare))
-            : null;
-        var seenEnemies = new Dictionary<CharacterController, bool>();
-
-        for (int i = 0; i < path.Count; i++)
+        public PathThreats(CharacterController mover, List<CharacterController> allCharacters, bool suppressFirstSquareAoO = false,
+            ICollection<CharacterController> excludedThreateners = null)
         {
-            Vector2Int currentBaseSquare = path[i];
-            List<Vector2Int> previousOccupiedSquares = mover.GetOccupiedSquaresAt(previousBaseSquare);
+            _mover = mover;
+            _all = allCharacters;
+            _withdraw = suppressFirstSquareAoO;
+            _excluded = excludedThreateners;
+        }
 
-            // A step moves out of only the squares it vacates: the previous footprint minus the new one. A
-            // multi-square mover that shifts one square still occupies the rest (PHB p.137-138, DMG p.29;
-            // delegated RAW reading 2026-10-14, GRID-023). A step that changes height (batch 16 step 7, a climb or dive,
-            // in place too) leaves every square of its space at the old height (DR7: a space is a cube, PHB p.137).
-            int arrivalElevationFeet = pathElevationsFeet != null && i < pathElevationsFeet.Count ? pathElevationsFeet[i] : previousElevationFeet;
-            var stillOccupied = arrivalElevationFeet != previousElevationFeet
-                ? new HashSet<Vector2Int>()
-                : new HashSet<Vector2Int>(mover.GetOccupiedSquaresAt(currentBaseSquare));
-            var vacatedSquares = new List<Vector2Int>(previousOccupiedSquares.Count);
-            for (int s = 0; s < previousOccupiedSquares.Count; s++)
+        private void CollectEnemies()
+        {
+            _enemies = new List<Enemy>();
+            _moverHeightFeet = VerticalGeometry.HeightFeet(_mover);
+            _size = Mathf.Max(1, _mover.GetVisualSquaresOccupied());
+            foreach (var character in _all)
             {
-                if (!stillOccupied.Contains(previousOccupiedSquares[s]))
-                    vacatedSquares.Add(previousOccupiedSquares[s]);
+                if (character == _mover) continue;
+                if (character.Stats.IsDead) continue;
+                if (character.Team == _mover.Team) continue;
+                // In the same grapple as the mover (CMB-152).
+                if (_excluded != null && _excluded.Contains(character)) continue;
+                // Its one movement opportunity against this mover this round already came (CMB-128).
+                if (HasHadMovementOpportunity(character, _mover)) continue;
+                // An Improved Grab holder makes no AoO against the creature it holds (CMB-163).
+                if (character.IsBarredFromOrdinaryAttackOn(_mover, out _)) continue;
+                // A charmed creature makes no AoO against its charmer (PHB p.209; D14).
+                if (CharmRules.RefusesToHarm(character, _mover)) continue;
+
+                _enemies.Add(new Enemy
+                {
+                    Creature = character,
+                    HasAttackLeft = character.Stats.MaxAttacksOfOpportunity - character.Stats.AttacksOfOpportunityUsed > 0
+                });
+            }
+        }
+
+        /// <summary>The attacks of opportunity a move along <paramref name="path"/> provokes (<see cref="AnalyzePathForAoOs"/>).</summary>
+        public List<AoOThreatInfo> Analyze(List<Vector2Int> path, IList<int> pathElevationsFeet = null)
+        {
+            var provokedAoOs = new List<AoOThreatInfo>();
+            if (_mover == null || _mover.Stats == null) return provokedAoOs;
+            if (path == null || path.Count == 0) return provokedAoOs;
+            if (_mover.Stats.IsSwarm) return provokedAoOs;
+
+            if (_enemies == null)
+                CollectEnemies();
+            bool log = LogLinesShown;
+            for (int e = 0; e < _enemies.Count; e++)
+            {
+                _enemies[e].Listed = false;
+                // Where Console lines are shown, every path keeps its own line for each threatener's squares.
+                if (log)
+                    _enemies[e].Threatened.Clear();
             }
 
-            // Check each enemy: does vacating any square it threatens provoke?
-            foreach (var kvp in enemyThreats)
+            // The mover starts at their current base position and elevation.
+            Vector2Int startBase = _mover.GridPosition;
+            Vector2Int previousBaseSquare = startBase;
+            int previousElevationFeet = _mover.ElevationFeet;
+
+            for (int i = 0; i < path.Count; i++)
             {
-                var enemy = kvp.Key;
-                // The squares it threatens at the height the mover held in the squares it leaves.
-                int gap = VerticalGeometry.VerticalGapToBandSquares(enemy, previousElevationFeet, moverHeightFeet);
-                if (!kvp.Value.TryGetValue(gap, out HashSet<Vector2Int> threatenedSquares))
-                {
-                    threatenedSquares = GetThreatenedSquaresAtGap(enemy, gap, log: true);
-                    kvp.Value[gap] = threatenedSquares;
-                }
+                Vector2Int currentBaseSquare = path[i];
 
-                bool exemptStartSpace = false;
-                if (withdrawStartSpace != null)
+                // A step moves out of only the squares it vacates: the previous footprint minus the new one. A
+                // multi-square mover that shifts one square still occupies the rest (PHB p.137-138, DMG p.29;
+                // delegated RAW reading 2026-10-14, GRID-023). A step that changes height (batch 16 step 7, a climb or dive,
+                // in place too) leaves every square of its space at the old height (DR7: a space is a cube, PHB p.137).
+                int arrivalElevationFeet = pathElevationsFeet != null && i < pathElevationsFeet.Count ? pathElevationsFeet[i] : previousElevationFeet;
+                bool leavesAll = arrivalElevationFeet != previousElevationFeet;
+
+                // Check each enemy: does vacating any square it threatens provoke?
+                for (int e = 0; e < _enemies.Count; e++)
                 {
-                    if (!seenEnemies.TryGetValue(enemy, out exemptStartSpace))
+                    Enemy entry = _enemies[e];
+                    CharacterController enemy = entry.Creature;
+                    // The squares it threatens at the height the mover held in the squares it leaves.
+                    int gap = VerticalGeometry.VerticalGapToBandSquares(enemy, previousElevationFeet, _moverHeightFeet);
+                    if (!entry.Threatened.TryGetValue(gap, out HashSet<Vector2Int> threatenedSquares))
                     {
-                        exemptStartSpace = mover.CanVisuallyPerceive(enemy);
-                        seenEnemies[enemy] = exemptStartSpace;
+                        threatenedSquares = GetThreatenedSquaresAtGap(enemy, gap, log: true);
+                        entry.Threatened[gap] = threatenedSquares;
                     }
-                }
 
-                bool provoked = false;
-                Vector2Int provokedFrom = previousBaseSquare;
-                for (int s = 0; s < vacatedSquares.Count; s++)
-                {
-                    Vector2Int square = vacatedSquares[s];
-                    if (exemptStartSpace && withdrawStartSpace.Contains(square))
+                    // One opportunity per enemy per round (PHB p.138; earlier moves this round were
+                    // filtered out above), and only if the enemy still has an AoO left this round
+                    // (Combat Reflexes raises that cap).
+                    if (entry.Listed || !entry.HasAttackLeft || threatenedSquares.Count == 0)
                         continue;
-                    if (threatenedSquares.Contains(square))
+
+                    // Withdraw (PHB p.143, DMG p.29): the whole starting space is "the square you start out in". It is not
+                    // threatened by any opponent the mover can see, for the whole withdraw, so vacating any of its squares at
+                    // any step provokes only from enemies the mover cannot see (an invisible enemy, one hidden by fog, or every
+                    // enemy of a blinded mover). Sight is CanVisuallyPerceive, not the miss-chance test CanSee: an incorporeal,
+                    // displaced or blinking enemy is still seen. Squares outside the starting space provoke as normal, square
+                    // by square. Delegated RAW reading 2026-10-14 (GRID-021).
+                    bool exemptStartSpace = false;
+                    if (_withdraw)
                     {
-                        provoked = true;
-                        provokedFrom = square;
-                        break;
+                        if (!entry.Seen.HasValue)
+                            entry.Seen = _mover.CanVisuallyPerceive(enemy);
+                        exemptStartSpace = entry.Seen.Value;
                     }
-                }
 
-                if (!provoked)
-                    continue;
+                    bool provoked = false;
+                    Vector2Int provokedFrom = previousBaseSquare;
+                    for (int s = 0; s < _size * _size; s++)
+                    {
+                        var square = new Vector2Int(previousBaseSquare.x + s / _size, previousBaseSquare.y + s % _size);
+                        if (!leavesAll && InSpace(square, currentBaseSquare))
+                            continue; // still occupied after the step
+                        if (exemptStartSpace && InSpace(square, startBase))
+                            continue;
+                        if (threatenedSquares.Contains(square))
+                        {
+                            provoked = true;
+                            provokedFrom = square;
+                            break;
+                        }
+                    }
 
-                // Resilient Sphere blocks AoOs across the barrier
-                if (ResilientSphereAreaEffect.DoesSphereBlockInteraction(enemy, mover))
-                    continue;
-                // No attack of opportunity on a mover with total cover where it leaves (PHB p.151; combat basics step 9, R10).
-                if (!CreatureLineOfEffect.HasLineOfEffectTo(enemy, mover, previousBaseSquare, previousElevationFeet))
-                    continue;
-                // No attack of opportunity on a mover with cover against the enemy where it leaves (PHB p.151; combat
-                // basics step 10, CoverRules: a wall, or a creature between it and a reach threatener).
-                if (CoverRules.BlocksAttackOfOpportunityAt(enemy, mover, previousBaseSquare, previousElevationFeet, allCharacters))
-                    continue;
+                    if (!provoked || IsStopped(entry, previousBaseSquare, previousElevationFeet))
+                        continue;
 
-                // One opportunity per enemy per round (PHB p.138; earlier moves this round were
-                // filtered out above), and only if the enemy still has an AoO left this round
-                // (Combat Reflexes raises that cap).
-                int usedThisMovement = enemyAoOUsedThisMovement[enemy];
-                int remainingGlobal = enemy.Stats.MaxAttacksOfOpportunity - enemy.Stats.AttacksOfOpportunityUsed;
-
-                if (usedThisMovement == 0 && remainingGlobal > 0)
-                {
                     provokedAoOs.Add(new AoOThreatInfo(enemy, provokedFrom, i));
-                    enemyAoOUsedThisMovement[enemy]++;
-                    Debug.Log($"[ThreatSystem] Movement from base ({previousBaseSquare.x},{previousBaseSquare.y}) to ({currentBaseSquare.x},{currentBaseSquare.y}) provokes AoO from {enemy.Stats.CharacterName}");
+                    entry.Listed = true;
+                    if (log) Debug.Log($"[ThreatSystem] Movement from base ({previousBaseSquare.x},{previousBaseSquare.y}) to ({currentBaseSquare.x},{currentBaseSquare.y}) provokes AoO from {enemy.Stats.CharacterName}");
                 }
+
+                previousBaseSquare = currentBaseSquare;
+                previousElevationFeet = arrivalElevationFeet;
             }
 
-            previousBaseSquare = currentBaseSquare;
-            if (pathElevationsFeet != null && i < pathElevationsFeet.Count)
-                previousElevationFeet = pathElevationsFeet[i];
+            if (log)
+            {
+                Debug.Log(provokedAoOs.Count > 0
+                    ? $"[ThreatSystem] Path analysis: {provokedAoOs.Count} AoOs would be provoked"
+                    : "[ThreatSystem] Path analysis: no AoOs provoked (safe path)");
+            }
+
+            return provokedAoOs;
         }
 
-        if (provokedAoOs.Count > 0)
-        {
-            Debug.Log($"[ThreatSystem] Path analysis: {provokedAoOs.Count} AoOs would be provoked");
-        }
-        else
-        {
-            Debug.Log("[ThreatSystem] Path analysis: no AoOs provoked (safe path)");
-        }
+        private bool InSpace(Vector2Int square, Vector2Int baseSquare)
+            => square.x >= baseSquare.x && square.y >= baseSquare.y && square.x < baseSquare.x + _size && square.y < baseSquare.y + _size;
 
-        return provokedAoOs;
+        /// <summary>
+        /// Whether <paramref name="entry"/>'s creature gets no attack of opportunity on the mover leaving
+        /// <paramref name="baseSquare"/> at <paramref name="elevationFeet"/>: a Resilient Sphere between them, total cover
+        /// (PHB p.151; combat basics step 9, R10), or cover (PHB p.151; combat basics step 10, CoverRules: a wall, or a creature
+        /// between it and a reach threatener).
+        /// </summary>
+        private bool IsStopped(Enemy entry, Vector2Int baseSquare, int elevationFeet)
+        {
+            var key = new Vector3Int(baseSquare.x, baseSquare.y, elevationFeet);
+            if (!entry.Stopped.TryGetValue(key, out bool stopped))
+            {
+                stopped = ResilientSphereAreaEffect.DoesSphereBlockInteraction(entry.Creature, _mover)
+                    || !CreatureLineOfEffect.HasLineOfEffectTo(entry.Creature, _mover, baseSquare, elevationFeet)
+                    || CoverRules.BlocksAttackOfOpportunityAt(entry.Creature, _mover, baseSquare, elevationFeet, _all);
+                entry.Stopped[key] = stopped;
+            }
+            return stopped;
+        }
     }
 
     /// <summary>

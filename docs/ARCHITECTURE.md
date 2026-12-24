@@ -324,7 +324,7 @@ Assets/Scripts/
   Crafting/ (10)         item creation feats and workshop logic
   TreasureGenerator/ (7) DMG treasure (5 files in namespace DND35e.Treasure) + global TreasureItemConverter, TreasureUI
   Effects/ (5)           diseases and poisons (not spell effects)
-  Grid/ (5)              SquareGrid, SquareCell, SquareGridUtils, PathPreview, MovementTerrain
+  Grid/ (6)              SquareGrid, SquareCell, SquareGridUtils, PathPreview, MovementTerrain, PathSearch (with MoveSearch)
   World/ (2)             PlanarTravelSystem, CreatureTrapSystem (mostly inert)
   Utilities/ (12)        DiceRoller, CameraController, DebugCommands, IdentifierExtensions, ...
   Identifiers/ (2)       two editor-only ContextMenu smoke tests (the real ID types live elsewhere)

@@ -331,6 +331,7 @@ public sealed class FrightenedBehaviorController
         List<SquareCell> candidates = gameManager.Grid.GetCellsInRange(actor.GridPosition, maxRange);
         SquareCell best = null;
         int bestProvokes = int.MaxValue;
+        MoveSearch moves = gameManager.OpenMoveSearch(actor, avoidThreats: false, maxRangeOverride: maxRange, suppressFirstSquareAoO: withdraw);
 
         for (int i = 0; i < candidates.Count; i++)
         {
@@ -349,14 +350,7 @@ public sealed class FrightenedBehaviorController
 
             AoOPathResult pathResult = running
                 ? gameManager.FindRunPath(actor, cell.Coords, maxRange, out _)
-                : gameManager.FindPath(
-                    actor,
-                    cell.Coords,
-                    avoidThreats: false,
-                    maxRangeOverride: maxRange,
-                    allowThroughAllies: true,
-                    allowThroughEnemies: false,
-                    suppressFirstSquareAoO: withdraw);
+                : moves.FindPath(cell.Coords);
 
             if (pathResult == null || pathResult.Path == null || pathResult.Path.Count == 0)
                 continue;

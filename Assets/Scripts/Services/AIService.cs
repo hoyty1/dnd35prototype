@@ -961,6 +961,7 @@ public class AIService : MonoBehaviour
 
         SquareCell bestExplorationCell = null;
         float bestScore = float.NegativeInfinity;
+        MoveSearch moves = _gameManager.OpenMoveSearch(npc, avoidThreats: false, maxRangeOverride: npcMoveRange);
 
         for (int i = 0; i < moveCells.Count; i++)
         {
@@ -971,7 +972,7 @@ public class AIService : MonoBehaviour
             if (!_gameManager.Grid.CanPlaceCreature(cell.Coords, npc.GetVisualSquaresOccupied(), npc))
                 continue;
 
-            AoOPathResult pathResult = _gameManager.FindPath(npc, cell.Coords, avoidThreats: false, maxRangeOverride: npcMoveRange);
+            AoOPathResult pathResult = moves.FindPath(cell.Coords);
             if (pathResult == null || pathResult.Path == null || pathResult.Path.Count == 0)
                 continue;
 
@@ -4408,12 +4409,13 @@ public class AIService : MonoBehaviour
 
         // At its own height: the first of them it can get to, in this move or a later one (a wall may bar the best). A way
         // longer than this move is followed as far as the move goes: the search within the budget would only try the straight line.
-        Func<Vector2Int, int, List<Vector2Int>> route = (anchor, range) =>
-            movement.FindPath(swarm, anchor, avoidThreats: false, maxRangeOverride: range)?.Path ?? new List<Vector2Int>();
+        // Nothing changes while the spaces are weighed, so one search serves this move's ways and one the longer ways (MoveSearch).
+        MoveSearch thisMove = movement.OpenMoveSearch(swarm, avoidThreats: false, maxRangeOverride: budget);
+        MoveSearch anyWay = movement.OpenMoveSearch(swarm, avoidThreats: false, maxRangeOverride: UnlimitedRouteSquares);
         List<Vector2Int> path = null;
         foreach (var space in spaces)
         {
-            List<Vector2Int> way = route(space.Anchor, budget);
+            List<Vector2Int> way = thisMove.FindPath(space.Anchor).Path;
             if (way.Count > 0 && way[way.Count - 1] == space.Anchor)
             {
                 // On the target when it gets there, whoever else it harms; under or over it, only the friends count.
@@ -4424,7 +4426,7 @@ public class AIService : MonoBehaviour
             }
             if (covers)
                 continue;
-            way = route(space.Anchor, UnlimitedRouteSquares);
+            way = anyWay.FindPath(space.Anchor).Path;
             if (way.Count == 0 || way[way.Count - 1] != space.Anchor)
                 continue;
             while (way.Count > 0 && (SquareGridUtils.CalculatePathCost(swarm, swarm.GridPosition, way) > budget
@@ -4437,7 +4439,7 @@ public class AIService : MonoBehaviour
         {
             if (covers)
                 return null;
-            path = route(target.GridPosition, budget); // no way to any space over it: as near as the line toward it leads
+            path = thisMove.FindPath(target.GridPosition).Path; // no way to any space over it: as near as the line toward it leads
         }
 
         // The move stops short of the target: at the path's last square where it harms no friend.
@@ -5299,6 +5301,8 @@ public class AIService : MonoBehaviour
                 moveCells.Add(own);
         }
 
+        // One search answers every square: nothing changes while the squares are weighed (MoveSearch).
+        MoveSearch moves = _gameManager.OpenMoveSearch(mover, avoidThreats: false, maxRangeOverride: moverMoveRange);
         for (int i = 0; i < moveCells.Count; i++)
         {
             SquareCell cell = moveCells[i];
@@ -5326,7 +5330,7 @@ public class AIService : MonoBehaviour
                 pathResult = InPlaceFlight(mover, cellHeight.Feet, moverMoveRange);
             }
             else
-                pathResult = _gameManager.FindPath(mover, cell.Coords, avoidThreats: false, maxRangeOverride: moverMoveRange);
+                pathResult = moves.FindPath(cell.Coords);
             if (pathResult == null || pathResult.Path == null)
                 continue;
             // No step toward the square ends where the mover may stop (PHB p.148): choosing it would waste the move.
@@ -5590,6 +5594,7 @@ public class AIService : MonoBehaviour
 
         int withdrawRange = Mathf.Max(0, _gameManager.GetWithdrawMoveRangeSquares(mover)); // speed for a Restricted Withdraw (PHB p.144)
         List<SquareCell> moveCells = _gameManager.Grid.GetCellsInRange(mover.GridPosition, withdrawRange);
+        MoveSearch moves = _gameManager.OpenMoveSearch(mover, avoidThreats: false, maxRangeOverride: withdrawRange, suppressFirstSquareAoO: true);
 
         SquareCell bestCell = null;
         float bestScore = float.NegativeInfinity;
@@ -5603,14 +5608,7 @@ public class AIService : MonoBehaviour
             if (!_gameManager.Grid.CanPlaceCreature(cell.Coords, mover.GetVisualSquaresOccupied(), mover))
                 continue;
 
-            AoOPathResult pathResult = _gameManager.FindPath(
-                mover,
-                cell.Coords,
-                avoidThreats: false,
-                maxRangeOverride: withdrawRange,
-                allowThroughAllies: true,
-                allowThroughEnemies: false,
-                suppressFirstSquareAoO: true);
+            AoOPathResult pathResult = moves.FindPath(cell.Coords);
 
             if (pathResult == null || pathResult.Path == null || pathResult.Path.Count == 0)
                 continue;

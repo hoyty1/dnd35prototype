@@ -281,6 +281,7 @@ public partial class GameManager
         float bestCost = float.MaxValue;
         int bestAoOs = int.MaxValue;
         bool bestPreferred = false;
+        MoveSearch moves = OpenMoveSearch(caster, avoidThreats: false, maxRangeOverride: moveRange);
         foreach (SquareCell cell in Grid.GetCellsInRange(caster.GridPosition, moveRange))
         {
             if (cell == null || cell.Coords == caster.GridPosition)
@@ -294,7 +295,7 @@ public partial class GameManager
                 continue;
             if (rejectSquare != null && rejectSquare(cell.Coords))
                 continue;
-            AoOPathResult path = FindPath(caster, cell.Coords, avoidThreats: false, maxRangeOverride: moveRange);
+            AoOPathResult path = moves.FindPath(cell.Coords);
             if (path == null || path.Path == null || path.Path.Count == 0)
                 continue;
             int aoos = path.ProvokedAoOs != null ? path.ProvokedAoOs.Count : 0;

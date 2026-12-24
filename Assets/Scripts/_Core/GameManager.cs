@@ -11937,6 +11937,11 @@ public partial class GameManager : MonoBehaviour
         => _movementService != null
             ? _movementService.FindPath(mover, destination, avoidThreats, maxRangeOverride, allowThroughAllies, allowThroughEnemies, suppressFirstSquareAoO)
             : new AoOPathResult();
+    /// <summary>The search behind <see cref="FindPath(CharacterController, Vector2Int, bool, int?, bool, bool, bool)"/>, for a decision that weighs many squares (<see cref="MovementService.OpenMoveSearch"/>).</summary>
+    public MoveSearch OpenMoveSearch(CharacterController mover, bool avoidThreats = true, int? maxRangeOverride = null, bool allowThroughAllies = true, bool allowThroughEnemies = false, bool suppressFirstSquareAoO = false)
+        => _movementService != null
+            ? _movementService.OpenMoveSearch(mover, avoidThreats, maxRangeOverride, allowThroughAllies, allowThroughEnemies, suppressFirstSquareAoO)
+            : MoveSearch.None;
     public AoOPathResult FindPath(CharacterController mover, Vector2Int destination, HashSet<Vector2Int> threatenedSquares, int maxRangeOverride, bool allowThroughAllies = true, bool allowThroughEnemies = false, bool suppressFirstSquareAoO = false)
         => _movementService != null
             ? _movementService.FindPath(mover, destination, threatenedSquares, maxRangeOverride, allowThroughAllies, allowThroughEnemies, suppressFirstSquareAoO: suppressFirstSquareAoO)

@@ -35,6 +35,10 @@ public class SquareGrid : MonoBehaviour
 
     public Dictionary<Vector2Int, SquareCell> Cells => _cells;
 
+    /// <summary>The size of the generated board: its squares run from (0,0) to one less (0 before <see cref="GenerateGrid"/>).</summary>
+    internal int GeneratedWidth { get; private set; }
+    internal int GeneratedHeight { get; private set; }
+
     private void Awake()
     {
         Instance = this;
@@ -46,6 +50,8 @@ public class SquareGrid : MonoBehaviour
         foreach (Transform child in transform)
             Destroy(child.gameObject);
         _cells.Clear();
+        GeneratedWidth = Mathf.Max(0, Width);
+        GeneratedHeight = Mathf.Max(0, Height);
 
         for (int y = 0; y < Height; y++)
         {
@@ -141,15 +147,10 @@ public class SquareGrid : MonoBehaviour
         IList<CharacterController> additionalIgnoredOccupants = null,
         int? bottomFeet = null)
     {
-        var occupiedSquares = GetOccupiedSquares(basePosition, sizeSquares);
-
-        for (int i = 0; i < occupiedSquares.Count; i++)
+        int squares = Mathf.Max(1, sizeSquares);
+        for (int i = 0; i < squares * squares; i++)
         {
-            Vector2Int pos = occupiedSquares[i];
-            if (!IsValidPosition(pos))
-                return false;
-
-            SquareCell cell = GetCell(pos);
+            SquareCell cell = GetCell(basePosition.x + i / squares, basePosition.y + i % squares);
             if (cell == null)
                 return false;
 
@@ -263,7 +264,8 @@ public class SquareGrid : MonoBehaviour
     /// <summary>
     /// Find a path from start to destination using A* pathfinding.
     /// Threatened squares have a very high movement cost (but are still traversable).
-    /// Returns the path (excluding start) and which AoOs would be provoked.
+    /// Returns the path (excluding start). The search itself is <see cref="PathSearch"/>, made here for one destination; a
+    /// decision that weighs many squares shares one (<see cref="MoveSearch"/>).
     /// </summary>
     /// <param name="start">Starting position.</param>
     /// <param name="destination">Target position.</param>
@@ -275,193 +277,10 @@ public class SquareGrid : MonoBehaviour
         bool allowThroughAllies = true, bool allowThroughEnemies = false, bool allowDestinationEnemyOverlap = false,
         bool ignoreDifficultTerrain = false, int? moverBottomFeet = null, int? destinationBottomFeet = null)
     {
-        // Heights (batch 16 step 7, DR7, DC9): the route's squares are checked with the mover's space at moverBottomFeet
-        // (its current elevation when null; a flight that changes height passes the higher of its start and end, which it
-        // holds over most of the route, and the flight plan checks each square at its own height after), the destination
-        // at destinationBottomFeet (moverBottomFeet when null).
-        int? destinationFeet = destinationBottomFeet ?? moverBottomFeet;
         // ignoreDifficultTerrain: a mover that is not a creature walking the ground (the Flaming Sphere, which rolls 30 ft a
         // round whatever the footing, PHB p.232) keeps the barrier rule but pays no difficult-terrain cost.
-        var result = new AoOPathResult();
-        if (start == destination) return result;
-
-        moverSizeSquares = Mathf.Max(1, moverSizeSquares);
-        // The start only has to be on the grid. The mover is already there, and it may share that square with
-        // another creature: after a pin release ends a grapple both stay in one square (PHB p.157, CMB-089) and
-        // either leaves with its own movement (CMB-122); a Flaming Sphere leaves the creature it rolled onto.
-        // Where the path may go and end is checked per node (CanTraversePathNode: a move never ends in an
-        // occupied square, PHB p.148). Grapplers also share squares; they are held by their movement budget
-        // (GameManager.GetCurrentMoveRangeSquares is 0 while grappling, PHB p.156), not by this check.
-        if (!CanPlaceCreature(start, moverSizeSquares, mover, ignoreOtherOccupants: true))
-            return result;
-
-        // A* data structures
-        // Custom comparer needed because Vector2Int does not implement IComparable.
-        // Since tieBreaker is always unique, comparing fScore then tieBreaker is sufficient.
-        var openSet = new SortedSet<(int fScore, int tieBreaker, Vector2Int pos)>(
-            Comparer<(int fScore, int tieBreaker, Vector2Int pos)>.Create((a, b) =>
-            {
-                int cmp = a.fScore.CompareTo(b.fScore);
-                if (cmp != 0) return cmp;
-                return a.tieBreaker.CompareTo(b.tieBreaker);
-            }));
-        var cameFrom = new Dictionary<Vector2Int, Vector2Int>();
-        var gScore = new Dictionary<Vector2Int, int>();
-        var visited = new HashSet<Vector2Int>();
-        int tieCounter = 0;
-
-        // THREAT_COST = 200: very high penalty for leaving a threatened square.
-        // With ORTH_COST=2, a 1-square detour costs ~4 extra vs 200 for going through threat.
-        // This strongly incentivizes routing around enemies to avoid AoO.
-        const int THREAT_COST = 200;
-        // Use weighted costs so A* prefers straight-line paths over zig-zag diagonals.
-        // Orthogonal = 2, Diagonal = 3 (approximates √2 ratio and breaks cost ties).
-        // This only affects path SELECTION; actual D&D 3.5 movement costs are calculated separately.
-        const int ORTH_COST = 2;
-        const int DIAG_COST = 3;
-
-        gScore[start] = 0;
-        int hStart = AStarHeuristic(start, destination);
-        openSet.Add((hStart, tieCounter++, start));
-
-        while (openSet.Count > 0)
-        {
-            // Get node with lowest fScore
-            var (_, _, current) = openSet.Min;
-            openSet.Remove(openSet.Min);
-
-            if (current == destination)
-            {
-                // Reconstruct path
-                var path = new List<Vector2Int>();
-                Vector2Int node = destination;
-                while (node != start)
-                {
-                    path.Add(node);
-                    node = cameFrom[node];
-                }
-                path.Reverse();
-
-                // Validate actual D&D 3.5e path cost (the path might cost more than
-                // straight-line distance if it detours around obstacles/threats).
-                // Trim the path to fit within maxRange.
-                int pathCost = SquareGridUtils.CalculatePathCost(mover, start, path, ignoreDifficultTerrain);
-                if (pathCost > maxRange && path.Count > 0)
-                {
-                    Debug.Log($"[SquareGrid] A* path cost {pathCost} exceeds maxRange {maxRange}, trimming...");
-                    TrimToLegalEnd(path);
-                }
-
-                result.Path = path;
-
-                Debug.Log($"[SquareGrid] A* path found: {path.Count} steps, cost {SquareGridUtils.CalculatePathCost(mover, start, path, ignoreDifficultTerrain)} from ({start.x},{start.y}) to ({destination.x},{destination.y})");
-                return result;
-            }
-
-            if (visited.Contains(current)) continue;
-            visited.Add(current);
-
-            // Expand neighbors
-            Vector2Int[] neighbors = SquareGridUtils.GetNeighbors(current);
-            foreach (var neighbor in neighbors)
-            {
-                if (visited.Contains(neighbor)) continue;
-
-                // Check bounds
-                SquareCell cell = GetCell(neighbor);
-                if (cell == null) continue;
-
-                bool isDestinationNode = neighbor == destination;
-                bool canTraverseHere = CanTraversePathNode(neighbor, moverSizeSquares, mover, isDestinationNode, allowThroughAllies, allowThroughEnemies, allowDestinationEnemyOverlap,
-                    isDestinationNode ? destinationFeet : moverBottomFeet);
-
-                if (!canTraverseHere) continue;
-
-                // ── Barriers: a Resilient Sphere's boundary, an intact Wall of Ice or Wall of Force square, a diagonal past
-                // a wall's corner. The one step rule the path cost, the 5-foot step and the step executor share (GRID-013).
-                if (SquareGridUtils.IsStepBlockedByBarrier(mover, current, neighbor))
-                    continue;
-
-                // Calculate step cost (weighted: orthogonal < diagonal to prefer straight paths)
-                bool isDiag = SquareGridUtils.IsDiagonalStep(current, neighbor);
-                int stepCost = isDiag ? DIAG_COST : ORTH_COST;
-
-                // Difficult terrain costs double (PHB p.148; SquareGridUtils.StepCost), so the search prefers a way round.
-                if (!ignoreDifficultTerrain && SquareGridUtils.IsDifficultTerrainForMovement(mover, neighbor))
-                    stepCost *= 2;
-
-                // Add threat penalty for moving into a threatened square
-                if (threatenedSquares != null && threatenedSquares.Contains(current))
-                {
-                    // Leaving a threatened square is what provokes; add cost to leaving
-                    stepCost += THREAT_COST;
-                }
-
-                int tentativeG = gScore.GetValueOrDefault(current, int.MaxValue / 2) + stepCost;
-
-                // Check max range (using D&D 3.5 distance from start)
-                if (SquareGridUtils.GetDistance(start, neighbor) > maxRange) continue;
-
-                if (tentativeG < gScore.GetValueOrDefault(neighbor, int.MaxValue))
-                {
-                    cameFrom[neighbor] = current;
-                    gScore[neighbor] = tentativeG;
-                    int h = AStarHeuristic(neighbor, destination);
-                    openSet.Add((tentativeG + h, tieCounter++, neighbor));
-                }
-            }
-        }
-
-        // No path found - fall back to simple path
-        Debug.Log($"[SquareGrid] A* found no path, using simple path from ({start.x},{start.y}) to ({destination.x},{destination.y})");
-        result.Path = ThreatSystem.GenerateSimplePath(start, destination);
-
-
-        // Remove invalid fallback steps for larger footprints / blocked tiles / sphere boundaries.
-        int firstInvalidIndex = -1;
-        for (int i = 0; i < result.Path.Count; i++)
-        {
-            Vector2Int step = result.Path[i];
-            bool isDestinationStep = step == destination;
-            bool canTraverse = CanTraversePathNode(step, moverSizeSquares, mover, isDestinationStep, allowThroughAllies, allowThroughEnemies, allowDestinationEnemyOverlap,
-                isDestinationStep ? destinationFeet : moverBottomFeet);
-            if (!canTraverse)
-            {
-                firstInvalidIndex = i;
-                break;
-            }
-
-            // The one step barrier rule (sphere boundary, wall squares and corners; GRID-013).
-            Vector2Int prev = (i == 0) ? start : result.Path[i - 1];
-            if (SquareGridUtils.IsStepBlockedByBarrier(mover, prev, step))
-            {
-                firstInvalidIndex = i;
-                break;
-            }
-        }
-
-        if (firstInvalidIndex >= 0)
-            result.Path.RemoveRange(firstInvalidIndex, result.Path.Count - firstInvalidIndex);
-        // The rest of the line stops short of the destination, so it is cut back as a trimmed A* path is (GRID-029: it used
-        // to end on whatever square came before the blocked one, an ally's included, and two ogres ended on each other).
-        TrimToLegalEnd(result.Path);
-
-        return result;
-
-        // Cuts a path from its end until it fits the movement budget by the one path cost (diagonals, difficult terrain;
-        // GRID-013) and ends where the mover's whole space may stop, not in an ally's square it only passes (PHB p.148).
-        void TrimToLegalEnd(List<Vector2Int> path)
-        {
-            while (path.Count > 0)
-            {
-                Vector2Int end = path[path.Count - 1];
-                if (SquareGridUtils.CalculatePathCost(mover, start, path, ignoreDifficultTerrain) <= maxRange
-                    && CanTraversePathNode(end, moverSizeSquares, mover, true, allowThroughAllies, allowThroughEnemies, allowDestinationEnemyOverlap,
-                        end == destination ? destinationFeet : moverBottomFeet))
-                    break;
-                path.RemoveAt(path.Count - 1);
-            }
-        }
+        return new PathSearch(this, start, threatenedSquares, maxRange, moverSizeSquares, mover, allowThroughAllies, allowThroughEnemies,
+            allowDestinationEnemyOverlap, ignoreDifficultTerrain, moverBottomFeet).Find(destination, destinationBottomFeet);
     }
 
     /// <summary>
@@ -482,10 +301,10 @@ public class SquareGrid : MonoBehaviour
         if (!CanPlaceCreature(basePosition, moverSizeSquares, mover, ignoreOtherOccupants: true))
             return false;
 
-        var occupiedSquares = GetOccupiedSquares(basePosition, moverSizeSquares);
-        for (int i = 0; i < occupiedSquares.Count; i++)
+        int squares = Mathf.Max(1, moverSizeSquares);
+        for (int i = 0; i < squares * squares; i++)
         {
-            SquareCell cell = GetCell(occupiedSquares[i]);
+            SquareCell cell = GetCell(basePosition.x + i / squares, basePosition.y + i % squares);
             if (cell == null)
                 return false;
 
@@ -549,11 +368,11 @@ public class SquareGrid : MonoBehaviour
     }
 
     /// <summary>
-    /// Admissible heuristic for the weighted A* (ORTH_COST=2, DIAG_COST=3).
+    /// Admissible heuristic for the weighted A* (PathSearch; ORTH_COST=2, DIAG_COST=3).
     /// h(n) = min(dx,dy)*3 + |dx-dy|*2, which equals the optimal weighted cost
     /// and is therefore both admissible and consistent.
     /// </summary>
-    private static int AStarHeuristic(Vector2Int a, Vector2Int b)
+    internal static int AStarHeuristic(Vector2Int a, Vector2Int b)
     {
         int dx = Mathf.Abs(b.x - a.x);
         int dy = Mathf.Abs(b.y - a.y);

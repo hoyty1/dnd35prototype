@@ -458,41 +458,40 @@ public class MovementService : MonoBehaviour
         bool allowThroughAllies = true,
         bool allowThroughEnemies = false,
         bool suppressFirstSquareAoO = false)
-    {
-        var result = new AoOPathResult();
+        => OpenMoveSearch(mover, avoidThreats, maxRangeOverride, allowThroughAllies, allowThroughEnemies, suppressFirstSquareAoO)
+            .FindPath(destination);
 
+    /// <summary>
+    /// The one search behind <see cref="FindPath(CharacterController, Vector2Int, bool, int?, bool, bool, bool)"/>, for a
+    /// decision that weighs many squares from where <paramref name="mover"/> stands (<see cref="MoveSearch"/>: the same
+    /// answers, the board read once). Keep it inside the decision: it does not see a change made after it was opened.
+    /// </summary>
+    public MoveSearch OpenMoveSearch(
+        CharacterController mover,
+        bool avoidThreats = true,
+        int? maxRangeOverride = null,
+        bool allowThroughAllies = true,
+        bool allowThroughEnemies = false,
+        bool suppressFirstSquareAoO = false)
+    {
         if (_grid == null || mover == null || mover.Stats == null)
-            return result;
+            return MoveSearch.None;
 
         int maxRange = Mathf.Max(1, maxRangeOverride ?? mover.Stats.MoveRange);
-
-        bool moverIsSwarm = mover != null && mover.Stats != null && mover.Stats.IsSwarm;
-        allowThroughEnemies = allowThroughEnemies || moverIsSwarm;
-        bool allowDestinationEnemyOverlap = moverIsSwarm;
+        bool moverIsSwarm = mover.Stats.IsSwarm;
 
         // avoidThreats only makes the A* prefer routes that leave fewer threatened squares (the PC click
         // path asks for it), and falls back to the direct route when the detour would stop short. Either way
         // the caller's range, the pass-through flags and the Withdraw first-square rule apply exactly as for
         // the AI movers, which pass avoidThreats: false (GRID-001).
-        HashSet<Vector2Int> threatenedSquares = null;
-        if (avoidThreats)
-        {
-            List<CharacterController> allCharacters = _allCharactersProvider != null
-                ? _allCharactersProvider.Invoke()
-                : new List<CharacterController>();
-            threatenedSquares = ThreatSystem.GetSquaresThreatenedByEnemies(mover, allCharacters);
-        }
-
-        return FindPath(
-            mover,
-            destination,
-            threatenedSquares: threatenedSquares,
-            maxRangeOverride: maxRange,
-            allowThroughAllies: allowThroughAllies,
-            allowThroughEnemies: allowThroughEnemies,
-            allowDestinationEnemyOverlap: allowDestinationEnemyOverlap,
-            suppressFirstSquareAoO: suppressFirstSquareAoO);
+        List<CharacterController> all = AllCharacters();
+        HashSet<Vector2Int> threatenedSquares = avoidThreats ? ThreatSystem.GetSquaresThreatenedByEnemies(mover, all) : null;
+        return new MoveSearch(_grid, mover, threatenedSquares, maxRange, allowThroughAllies, allowThroughEnemies || moverIsSwarm,
+            moverIsSwarm, suppressFirstSquareAoO, all);
     }
+
+    private List<CharacterController> AllCharacters()
+        => _allCharactersProvider != null ? _allCharactersProvider.Invoke() : new List<CharacterController>();
 
     public AoOPathResult FindPath(
         CharacterController mover,
@@ -503,50 +502,8 @@ public class MovementService : MonoBehaviour
         bool allowThroughEnemies = false,
         bool allowDestinationEnemyOverlap = false,
         bool suppressFirstSquareAoO = false)
-    {
-        var result = new AoOPathResult();
-
-        if (_grid == null || mover == null || mover.Stats == null)
-            return result;
-
-        int maxRange = Mathf.Max(1, maxRangeOverride);
-
-        result = _grid.FindPathAoOAware(
-            mover.GridPosition,
-            destination,
-            threatenedSquares,
-            maxRange: maxRange,
-            moverSizeSquares: mover.GetVisualSquaresOccupied(),
-            mover: mover,
-            allowThroughAllies: allowThroughAllies,
-            allowThroughEnemies: allowThroughEnemies,
-            allowDestinationEnemyOverlap: allowDestinationEnemyOverlap) ?? new AoOPathResult();
-
-        // The threat cost only steers the route. A* prunes by straight-line distance, not path cost, so a
-        // threat-avoiding detour can cost more than the budget and come back trimmed short of the destination
-        // (or not at all) where the direct route, the one an AI mover takes, fits. Then use the direct route,
-        // so the PC click path never reaches less far than the AI's (GRID-001).
-        if (threatenedSquares != null && threatenedSquares.Count > 0 && !EndsAt(result, destination))
-        {
-            AoOPathResult direct = _grid.FindPathAoOAware(
-                mover.GridPosition,
-                destination,
-                null,
-                maxRange: maxRange,
-                moverSizeSquares: mover.GetVisualSquaresOccupied(),
-                mover: mover,
-                allowThroughAllies: allowThroughAllies,
-                allowThroughEnemies: allowThroughEnemies,
-                allowDestinationEnemyOverlap: allowDestinationEnemyOverlap);
-            if (EndsAt(direct, destination))
-                result = direct;
-        }
-
-        if (result.Path != null && result.Path.Count > 0)
-            result.ProvokedAoOs = CheckForAoO(mover, result.Path, suppressFirstSquareAoO);
-
-        return result;
-    }
+        => new MoveSearch(_grid, mover, threatenedSquares, Mathf.Max(1, maxRangeOverride), allowThroughAllies, allowThroughEnemies,
+            allowDestinationEnemyOverlap, suppressFirstSquareAoO, AllCharacters()).FindPath(destination);
 
     /// <summary>
     /// The path of a tumbling move (combat basics step 14, CMB-027; PHB p.84) to <paramref name="destination"/> within
@@ -567,8 +524,7 @@ public class MovementService : MonoBehaviour
         return EndsAt(through, destination) ? through : plain;
     }
 
-    private static bool EndsAt(AoOPathResult result, Vector2Int destination)
-        => result != null && result.Path != null && result.Path.Count > 0 && result.Path[result.Path.Count - 1] == destination;
+    private static bool EndsAt(AoOPathResult result, Vector2Int destination) => MoveSearch.EndsAt(result, destination);
 
     // ========== ATTACKS OF OPPORTUNITY ==========
 

@@ -133,13 +133,31 @@ public static class MovementTerrain
     /// The one barrier rule of a single step for <paramref name="mover"/>: the step may not cross a Resilient Sphere's
     /// boundary (PHB p.258, force), enter a square <see cref="IsCellBlockedByWall"/> bars, or cut a diagonal past the
     /// corner of a wall square that bars this mover (PHB p.147-148). See <see cref="SquareGridUtils.IsStepBlockedByBarrier"/>.
+    /// No step is closed while no area that closes steps is in play (<see cref="AnyStepBarrier"/>).
     /// </summary>
     public static bool IsStepBlockedByBarrier(CharacterController mover, Vector2Int from, Vector2Int to)
     {
-        return ResilientSphereAreaEffect.DoesMovementCrossSphereBoundary(from, to)
-            || IsCellBlockedByWall(mover, to)
-            || WallOfForceAreaEffect.DoesDiagonalMoveCrossWall(from, to)
-            || (!PassesSolidObjects(mover) && WallOfIceAreaEffect.DoesDiagonalMoveCrossWall(from, to));
+        return AnyStepBarrier()
+            && (ResilientSphereAreaEffect.DoesMovementCrossSphereBoundary(from, to)
+                || IsCellBlockedByWall(mover, to)
+                || WallOfForceAreaEffect.DoesDiagonalMoveCrossWall(from, to)
+                || (!PassesSolidObjects(mover) && WallOfIceAreaEffect.DoesDiagonalMoveCrossWall(from, to)));
+    }
+
+    /// <summary>
+    /// Whether any area in play can close a step (<see cref="PersistentAreaEffect.BarsSteps"/>: a Resilient Sphere, a Wall of
+    /// Force, a Wall of Ice). Without one every step is open: <see cref="IsStepBlockedByBarrier"/> asks this first and a path
+    /// search asks it once for the whole board (<see cref="PathSearch"/>), so the two cannot disagree on a new kind of barrier.
+    /// </summary>
+    public static bool AnyStepBarrier()
+    {
+        if (!AreaEffectManager.HasInstance)
+            return false;
+        List<PersistentAreaEffect> areas = AreaEffectManager.Instance.GetAllAreaEffects();
+        for (int i = 0; i < areas.Count; i++)
+            if (areas[i].BarsSteps)
+                return true;
+        return false;
     }
 
     /// <summary>

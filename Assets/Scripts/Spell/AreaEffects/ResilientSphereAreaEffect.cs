@@ -23,6 +23,9 @@ using DND35e.Identifiers;
 /// </summary>
 public class ResilientSphereAreaEffect : PersistentAreaEffect, ILineOfEffectBlocker
 {
+    /// <summary>It closes steps (<see cref="MovementTerrain.IsStepBlockedByBarrier"/>).</summary>
+    public override bool BarsSteps => true;
+
     /// <summary>Center cell where the sphere was cast.</summary>
     public Vector2Int CenterCell { get; set; }
 
