@@ -250,20 +250,30 @@ public static class AttackLegalityTests
             Assert(!Loe(Sq(1002, 1000), Sq(1008, 1000)) && !Loe(Sq(1008, 1000), Sq(1002, 1000)),
                 "LoE: a wall across the whole field blocks both ways (PHB p.176)"));
         WithBlocker(new CellBlocker(Column(1005, 1000, 1001)), () =>
-            Assert(Loe(Sq(1002, 1000), Sq(1008, 1000)),
-                "LoE: a wall whose end lies on the creatures' row leaves a corner line along its end (PHB p.151: cover, not total cover)"));
+        {
+            Assert(!Loe(Sq(1002, 1000), Sq(1008, 1000)),
+                "LoE: a wall whose end lies on the creatures' row blocks: every line touches its last section (PHB p.310; GRID-055)");
+            Assert(Loe(Sq(1002, 1000), Sq(1008, 999)) && Loe(Sq(1008, 999), Sq(1002, 1000)),
+                "LoE: a creature one row past the wall's end is reached round it, both ways (PHB p.310: any clear line)");
+        });
+        WithBlocker(new CellBlocker(new Vector2Int(1001, 1000)), () =>
+        {
+            Assert(!Loe(Sq(1000, 1000), Sq(1002, 1000)), "LoE: a wall one square wide stands between two creatures on either side of it in one row");
+            Assert(Loe(Sq(1000, 1000), Sq(1000, 1001)) && Loe(Sq(1000, 1000), Sq(1001, 1001)) && Loe(Sq(1000, 1000), Sq(1000, 1005)),
+                "LoE: its own corner does not cut off a creature that stands beside a wall");
+        });
         WithBlocker(new CellBlocker(Column(1005, 999, 1001)), () =>
         {
             Assert(!Loe(Sq(1002, 1000), Sq(1008, 1000)),
-                "LoE: a wall reaching a square past the creatures' row on both sides leaves no corner line");
+                "LoE: a wall reaching a square past the creatures' row on both sides blocks");
             Assert(!Loe(Sq(1004, 1000), Sq(1006, 1000)),
-                "LoE: a creature on each side right at a three-square wall has no clear corner line");
+                "LoE: a creature on each side right at a three-square wall has no clear line");
             Assert(Loe(Sq(1004, 1000), Sq(1004, 1001)) && Loe(Sq(1004, 1000), Sq(1005, 1002)),
                 "LoE: neighbours on the same side, and a creature past the wall's end, are reached");
             Assert(Loe(Sq(1000, 1000, 0, 2), Sq(1006, 1002)),
-                "LoE: a Large creature picks any of its squares' corners (PHB p.151)");
+                "LoE: a Large creature reaches out of any of its squares (PHB p.310)");
         });
-        // A line along the border of two blocking squares is blocked; along one blocking square's edge it is not.
+        // A block of blocking squares across the row, then with its edge on the row: a line that touches the edge is not clear.
         var block = new List<Vector2Int>();
         for (int x = 1001; x <= 1002; x++)
             for (int y = 999; y <= 1002; y++)
@@ -273,8 +283,11 @@ public static class AttackLegalityTests
                 "LoE: a line along the border between two blocking squares is blocked"));
         block.RemoveAll(c => c.y == 999);
         WithBlocker(new CellBlocker(block.ToArray()), () =>
-            Assert(Loe(Sq(1000, 1000), Sq(1003, 1000)),
-                "LoE: a line along one blocking square's edge is clear (touching an edge does not count)"));
+        {
+            Assert(!Loe(Sq(1000, 1000), Sq(1003, 1000)),
+                "LoE: a block whose edge is the edge of the creatures' row blocks: touching an edge counts (PHB p.310)");
+            Assert(Loe(Sq(1000, 999), Sq(1003, 999)), "LoE: one row further out the block is beside them, not between them");
+        });
     }
 
     private static void TestLineOfEffectDiagonalWallAndPinch()
@@ -299,13 +312,14 @@ public static class AttackLegalityTests
 
     private static void TestLineOfEffectAloftUsesMiddles()
     {
-        // Floor-to-ceiling stub (no top): a wall ending on the creatures' row leaves a ground corner line, not a middle line.
+        // Floor-to-ceiling stub (no top): aloft the same lines are tried as on the ground, each between the two middle heights.
         WithBlocker(new CellBlocker(Column(1005, 1000, 1001)), () =>
         {
-            Assert(Loe(Sq(1002, 1000), Sq(1008, 1000)), "LoE aloft: (control) both on the ground, a corner line past the wall's end");
-            Assert(!Loe(Sq(1002, 1000), Sq(1008, 1000, 30)) && !Loe(Sq(1002, 1000, 15), Sq(1008, 1000)),
-                "LoE aloft: either creature aloft, the one line between the middles crosses the wall (R10)");
-            Assert(Loe(Sq(1002, 1002, 30), Sq(1008, 1002, 30)), "LoE aloft: a middle line past the wall's end is clear");
+            Assert(!Loe(Sq(1002, 1000), Sq(1008, 1000)) && !Loe(Sq(1002, 1000), Sq(1008, 1000, 30)) && !Loe(Sq(1002, 1000, 15), Sq(1008, 1000)),
+                "LoE aloft: a wall that blocks on the ground blocks as well with either creature aloft");
+            Assert(Loe(Sq(1002, 1002, 30), Sq(1008, 1002, 30)), "LoE aloft: past the wall's end is clear");
+            Assert(Loe(Sq(1002, 1002), Sq(1008, 1001)) && Loe(Sq(1002, 1002, 15), Sq(1008, 1001)) && Loe(Sq(1002, 1002), Sq(1008, 1001, 30)),
+                "LoE aloft: round the wall's end a flier is reached as one on the ground is, though the line between the middles meets the wall (GRID-056)");
         });
     }
 
@@ -325,7 +339,7 @@ public static class AttackLegalityTests
 
     private static void TestLineOfEffectCacheFollowsBlockers()
     {
-        var wall = new CellBlocker(new Vector2Int(1050, 1050));
+        var wall = new CellBlocker(new Vector2Int(1050, 1060)); // off the creatures' row at first
         WithBlocker(wall, () =>
         {
             bool before = Loe(Sq(1048, 1050), Sq(1052, 1050));
@@ -368,15 +382,21 @@ public static class AttackLegalityTests
         var a = Create("CV_WallA", new Vector2Int(1000, 1000), CharacterTeam.Player);
         var t = Create("CV_WallT", new Vector2Int(1006, 1000), CharacterTeam.Enemy);
         Assert(CoverOf(a, t, true, a, t) == CoverKind.None, "Cover: nothing between, no cover");
-        // A wall whose end lies on the creatures' row: a corner line along its end is clear (line of effect), but from
-        // every corner some line to a corner of the target's square crosses it (PHB p.150-151).
-        WithBlocker(new CellBlocker(Column(1003, 1000, 1004)), () =>
+        // Past a wall's end a line is clear (line of effect), but from every corner some line to a corner of the target's
+        // square crosses it (PHB p.150-151). On the wall's own row there is none (PHB p.310; GRID-055): total cover.
+        var past = Create("CV_WallPast", new Vector2Int(1006, 1001), CharacterTeam.Enemy);
+        WithBlocker(new CellBlocker(Column(1003, 1001, 1004)), () =>
         {
-            Assert(CreatureLineOfEffect.HasLineOfEffect(a, t), "Cover: the wall's end leaves line of effect");
-            Assert(CoverOf(a, t, true, a, t) == CoverKind.Hard, "Cover: a wall across part of the lines gives cover to a ranged attack (+4)");
-            Assert(CoverRules.AttackArmorClassBonus(a, t, true, new List<CharacterController> { a, t }) == CoverRules.ArmorClassBonus,
+            Assert(CreatureLineOfEffect.HasLineOfEffect(a, past), "Cover: past the wall's end there is line of effect");
+            Assert(CoverOf(a, past, true, a, past) == CoverKind.Hard, "Cover: a wall across part of the lines gives cover to a ranged attack (+4)");
+            Assert(CoverRules.AttackArmorClassBonus(a, past, true, new List<CharacterController> { a, past }) == CoverRules.ArmorClassBonus,
                 "Cover: the AC bonus is +4 (PHB p.151 Table 8-6)");
+            past.SetElevation(10, "test");
+            Assert(CoverOf(a, past, true, a, past) == CoverKind.Hard, "Cover: the same wall gives a flier behind its end the same cover (GRID-056)");
+            past.SetElevation(0, "test");
         });
+        WithBlocker(new CellBlocker(Column(1003, 1000, 1004)), () =>
+            Assert(CoverOf(a, t, true, a, t) == CoverKind.Total, "Cover: a wall whose last section stands on the row between them is total cover"));
         WithBlocker(new CellBlocker(Column(1003, 1002, 1004)), () =>
             Assert(CoverOf(a, t, true, a, t) == CoverKind.None, "Cover: a wall off the lines between them gives none"));
         WithBlocker(new CellBlocker(Column(1003, 990, 1010)), () =>
@@ -532,9 +552,16 @@ public static class AttackLegalityTests
             Assert(reflex == CoverRules.ReflexSaveBonus && sources.Contains("cover") && fort == 0,
                 "Reflex cover: +2 on the Reflex save only, through SaveRules.SituationalBonus", "reflex " + reflex + " (" + sources + "), fort " + fort);
         });
-        WithBlocker(new CellBlocker(Column(1003, 1000, 1004)), () =>
+        saver.GridPosition = new Vector2Int(1006, 1001);
+        WithBlocker(new CellBlocker(Column(1003, 1001, 1004)), () =>
+        {
             Assert(CoverRules.HasReflexCover(CoverOrigin.FromCreature(breather), saver),
-                "Reflex cover: a breath from beyond a wall's end (the breather's best corner) meets cover"));
+                "Reflex cover: a breath from beyond a wall's end (the breather's best corner) meets cover");
+            breather.SetElevation(15, "test");
+            Assert(CoverRules.HasReflexCover(CoverOrigin.FromCreature(breather), saver), "Reflex cover: the same with the breather aloft (GRID-056)");
+            breather.SetElevation(0, "test");
+        });
+        saver.GridPosition = new Vector2Int(1006, 1000);
         Create("CV_SaverSoft", new Vector2Int(1003, 1000), CharacterTeam.Player);
         Assert(!CoverRules.HasReflexCover(CoverOrigin.FromCreature(breather), saver), "Reflex cover: soft cover gives no Reflex bonus (PHB p.151)");
         Assert(CoverRules.IsSpread(SpellDatabase.GetSpell(SpellNames.FIREBALL)) && !CoverRules.IsSpread(SpellDatabase.GetSpell(SpellNames.LIGHTNING_BOLT)),

@@ -48,6 +48,14 @@ namespace DND35.AI.Valuation
             return gaze.Effect == AuraEffectType.CharmPerson ? bonus + TargetNumbers.CharmThreatBonus(subject, gazer) : bonus;
         }
 
+        /// <summary>
+        /// The share of its meetings with <paramref name="gazer"/>'s gaze in which <paramref name="looker"/> needs a save although
+        /// fog or magical darkness conceals the gazer from it: 0.8 then, 0 when fog, sleet or a Wall of Fire hides the gazer
+        /// altogether (DR41), else 1 (DMG p.294; the rule's own chance, batch 17 step 4).
+        /// </summary>
+        private static float CaughtShare(CharacterController looker, CharacterController gazer)
+            => 1f - TargetNumbers.GazeObscuredPercent(looker, gazer) / 100f;
+
         private static string SaveTypeName(AuraAbilityDefinition gaze) => gaze != null && gaze.IsWillSave ? "Will" : "Fortitude";
 
         /// <summary>
@@ -66,7 +74,8 @@ namespace DND35.AI.Valuation
 
         /// <summary>
         /// The active gaze's value against <paramref name="foe"/> (MM p.310): its current hit points times its chance to
-        /// fail the save times <see cref="EffectWeight"/>, halved when it averts its eyes (50% to need no save), nothing
+        /// fail the save times <see cref="EffectWeight"/>, halved when it averts its eyes (50% to need no save), a fifth less when
+        /// fog or magical darkness conceals the creature from it (<see cref="CaughtShare"/>), nothing
         /// when it does not meet the gaze (blind, eyes shut, out of range or sight, immune) or already suffers the effect.
         /// </summary>
         public static float ActiveValue(CharacterController self, CharacterController foe)
@@ -76,13 +85,13 @@ namespace DND35.AI.Valuation
                 return 0f;
             float looks = TargetNumbers.GazeStanceOf(foe) == GazeStance.Averted ? 1f - GazeRules.AllyAvertChancePercent / 100f : 1f;
             float fail = FailChance(SaveBonus(gaze, foe, self), gaze.SaveDC);
-            return looks * TargetNumbers.CurrentHitPoints(foe) * fail * EffectWeight(gaze);
+            return looks * CaughtShare(foe, self) * TargetNumbers.CurrentHitPoints(foe) * fail * EffectWeight(gaze);
         }
 
         /// <summary>
         /// What the passive gaze of <paramref name="self"/> costs <paramref name="target"/>, friend or foe, at its next save, in
-        /// expected hit points: its current hit points times its chance to fail times <see cref="EffectWeight"/>; nothing when it
-        /// does not see, is immune or already suffers the effect. The choice to turn a gaze off reads it (AIService.TryChooseGazeSwitchForAI,
+        /// expected hit points: its current hit points times its chance to fail times <see cref="EffectWeight"/>, a
+        /// fifth less when fog or magical darkness conceals the gazer from it; nothing when it does not see, when fog, sleet or a Wall of Fire hides the gazer from it (DR41), when it is immune or already suffers the effect. The choice to turn a gaze off reads it (AIService.TryChooseGazeSwitchForAI,
         /// batch 17 step 3); the chance to avert is the caller's.
         /// </summary>
         public static float PassiveValue(CharacterController self, CharacterController target)
@@ -90,13 +99,14 @@ namespace DND35.AI.Valuation
             AuraAbilityDefinition gaze = GazeRules.GazeOf(self);
             if (gaze == null || !TargetNumbers.Alive(target) || TargetNumbers.IgnoresGaze(target, self) || AlreadyAffected(gaze, target, self))
                 return 0f;
-            return TargetNumbers.CurrentHitPoints(target) * FailChance(SaveBonus(gaze, target, self), gaze.SaveDC) * EffectWeight(gaze);
+            return CaughtShare(target, self) * TargetNumbers.CurrentHitPoints(target) * FailChance(SaveBonus(gaze, target, self), gaze.SaveDC) * EffectWeight(gaze);
         }
 
         /// <summary>
         /// What one save against <paramref name="gazer"/>'s gaze costs <paramref name="self"/> (DC3: its chance to fail
-        /// times the effect's weight, against its own value, its current hit points): nothing when it is immune (its own
-        /// kind, the shared immunities), cannot see, or is already charmed by it (no new save, batch 16 step 19).
+        /// times the effect's weight, against its own value, its current hit points; a fifth less when fog or magical darkness
+        /// conceals the gazer from it): nothing when it is immune (its own
+        /// kind, the shared immunities), cannot see, has no line of sight to the gazer (DR41), or is already charmed by it (no new save, batch 16 step 19).
         /// </summary>
         public static float SelfLossPerSave(CharacterController self, CharacterController gazer)
         {
@@ -105,7 +115,7 @@ namespace DND35.AI.Valuation
                 || (gaze.Effect == AuraEffectType.CharmPerson && TargetNumbers.HeldByAura(self, gazer, gaze)))
                 return 0f;
             float fail = FailChance(SaveBonus(gaze, self, gazer), gaze.SaveDC);
-            return Mathf.Max(0, self.Stats.CurrentHP) * fail * EffectWeight(gaze);
+            return CaughtShare(self, gazer) * Mathf.Max(0, self.Stats.CurrentHP) * fail * EffectWeight(gaze);
         }
     }
 }

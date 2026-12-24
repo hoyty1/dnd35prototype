@@ -11,6 +11,7 @@ public class FogCloudAreaEffect : PersistentAreaEffect
 
     protected override Color GridHighlightColor => AreaEffectColors.FogCloud;
     protected override bool UseGridHighlighting => true;
+    public override SightEffect SightEffect => SightEffect.Cloud;
 
     protected override void Awake()
     {
@@ -31,7 +32,7 @@ public class FogCloudAreaEffect : PersistentAreaEffect
     protected override void OnAreaCreated()
     {
         LogEffect("Fog fills a 20-ft radius spread.");
-        LogEffect("Within the fog: adjacent attackers suffer 20% miss chance; attackers farther than 5 ft suffer 50% (total concealment).");
+        LogEffect("Into the fog, out of it and through it: 20% miss chance within 5 ft, no sight (50% miss chance) farther.");
     }
 
     private void Update()
@@ -133,24 +134,6 @@ public class FogCloudAreaEffect : PersistentAreaEffect
         TurnDurations.SustainAtRoundBoundary(effect, 1);
         statusMgr.ActiveEffects.Add(effect);
         LogEffect($"{character.Stats.CharacterName} is shrouded by fog (20% at 5 ft, 50% beyond 5 ft).");
-    }
-
-    public int GetConcealmentMissChance(CharacterController attacker, CharacterController target)
-    {
-        if (attacker == null || target == null)
-            return 0;
-
-        // Concealment is granted by the target being inside the fog.
-        // The attacker can be inside or outside; distance to the target determines partial vs total concealment.
-        if (!IsCharacterInArea(target))
-            return 0;
-
-        return SightObscuringMissChance(attacker, target);
-    }
-
-    public bool GrantsTotalConcealmentAgainst(CharacterController attacker, CharacterController target)
-    {
-        return GetConcealmentMissChance(attacker, target) >= 50;
     }
 
     private void RemoveConcealment(CharacterController character)

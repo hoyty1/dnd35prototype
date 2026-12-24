@@ -2,7 +2,9 @@ using UnityEngine;
 using DND35e.Identifiers;
 
 /// <summary>
-/// Obscuring Mist (PHB 3.5e): creatures inside gain concealment (20% miss chance).
+/// Obscuring Mist (PHB 3.5e): hides what is farther than 5 ft. into, out of or through it; nearer it conceals (20%).
+/// The rule is SightZones' (batch 17 step 4). The tracked effect on each creature inside marks it for the UI and gives the
+/// flat 20% to a question that names no viewer.
 /// Visual uses shaded grid squares instead of opaque 3D volume.
 /// </summary>
 public class ObscuringMistAreaEffect : PersistentAreaEffect
@@ -11,6 +13,7 @@ public class ObscuringMistAreaEffect : PersistentAreaEffect
 
     protected override Color GridHighlightColor => AreaEffectColors.ObscuringMist;
     protected override bool UseGridHighlighting => true;
+    public override SightEffect SightEffect => SightEffect.Cloud;
 
     protected override void Awake()
     {
@@ -31,7 +34,7 @@ public class ObscuringMistAreaEffect : PersistentAreaEffect
     protected override void OnAreaCreated()
     {
         LogEffect("Mist billows across a 20-ft radius spread.");
-        LogEffect("Within the mist: adjacent attackers suffer 20% miss chance; attackers farther than 5 ft suffer 50% (total concealment).");
+        LogEffect("Into the mist, out of it and through it: 20% miss chance within 5 ft, no sight (50% miss chance) farther.");
     }
 
     private void Update()
@@ -133,24 +136,6 @@ public class ObscuringMistAreaEffect : PersistentAreaEffect
         TurnDurations.SustainAtRoundBoundary(effect, 1);
         statusMgr.ActiveEffects.Add(effect);
         LogEffect($"{character.Stats.CharacterName} is shrouded by mist (20% at 5 ft, 50% beyond 5 ft).");
-    }
-
-    public int GetConcealmentMissChance(CharacterController attacker, CharacterController target)
-    {
-        if (attacker == null || target == null)
-            return 0;
-
-        // Concealment is granted by the target being inside the mist.
-        // The attacker can be inside or outside; distance to the target determines partial vs total concealment.
-        if (!IsCharacterInArea(target))
-            return 0;
-
-        return SightObscuringMissChance(attacker, target);
-    }
-
-    public bool GrantsTotalConcealmentAgainst(CharacterController attacker, CharacterController target)
-    {
-        return GetConcealmentMissChance(attacker, target) >= 50;
     }
 
     private void RemoveConcealment(CharacterController character)

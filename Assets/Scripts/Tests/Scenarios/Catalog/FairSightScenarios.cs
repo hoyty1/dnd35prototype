@@ -9,7 +9,8 @@ namespace Tests.Scenarios
 {
     /// <summary>
     /// Batch 17 (docs/designs/fair_sight_batch17.md): who sees whom, and what sight allows. Steps 3 and 3b
-    /// (3b: the items from fs-sneak-through-darkness-refused on, what being unseen and concealment do to an attack):
+    /// (3b: the items from fs-sneak-through-darkness-refused on, what being unseen and concealment do to an attack; step 4: from
+    /// fs-fog-between on, what areas and walls between two creatures do):
     /// <list type="bullet">
     /// <item>rules/fs-incorporeal-seen-ui and -ai: a wizard aims magic missile at an allip, incorporeal but in plain view
     /// (R2, DR16; CMB-078).</item>
@@ -43,6 +44,20 @@ namespace Tests.Scenarios
     /// <item>rules/fs-disarm-miss-chance-ui and -ai: a disarm that wins its rolls is lost to the miss chance (CMB-382).</item>
     /// <item>rules/fs-deflect-unseen-arrow: Deflect Arrows does not stop the arrow of an unseen archer (DR42, CHR-212).</item>
     /// <item>rules/fs-blind-fight-reroll-ui and -ai: Blind-Fight rerolls a concealment miss once (PHB p.89, CMB-059).</item>
+    /// <item>rules/fs-fog-between-ui and -ai: a fog cloud hides the foe behind it, and the spell goes to the one in view (PHB
+    /// p.232, DR4; GRID-009, CMB-281).</item>
+    /// <item>rules/fs-solid-fog-hides: solid fog hides beyond 5 ft, into it and out of it, and conceals a neighbour (R6).</item>
+    /// <item>rules/fs-sleet-hides-adjacent: in a sleet storm nobody sees even a neighbour, so it provokes nothing (PHB p.280).</item>
+    /// <item>rules/fs-sleet-moved-neighbour-ui and -ai: a foe that walked up unseen in the sleet is struck at only once it is
+    /// located; until then the blow goes to the square where it was last seen (PHB p.152, DMG p.295).</item>
+    /// <item>rules/fs-wall-of-fire-hides: no shot at a foe behind a wall of fire until its sections are out (PHB p.298).</item>
+    /// <item>rules/fs-darkness-attacker-at-edge: an archer at the edge of a darkness shoots out of it freely, one deeper in does
+    /// not; a creature that sees in magical darkness always does (DR3, CMB-374, MM p.51).</item>
+    /// <item>rules/fs-flier-above-mist: two fliers see each other over a mist, neither sees the creature in it.</item>
+    /// <item>rules/fs-wall-end-blocks-ui and -ai: a wall whose last section stands between two creatures blocks (GRID-055).</item>
+    /// <item>rules/fs-flier-past-wall-end: a flier past a wall's end is reached, with cover (PHB p.151, GRID-056).</item>
+    /// <item>rules/fs-gaze-in-mist-ui and -ai: through the mist a gaze is met without a save 20% of the time, and not at all
+    /// farther than 5 ft (DMG p.294, DR41, CRE-468).</item>
     /// </list>
     /// </summary>
     public static class FairSightScenarios
@@ -85,6 +100,20 @@ namespace Tests.Scenarios
             yield return S("fs-deflect-unseen-arrow", DeflectUnseenArrow);
             yield return S("fs-blind-fight-reroll-ui", () => BlindFightReroll(ui: true));
             yield return S("fs-blind-fight-reroll-ai", () => BlindFightReroll(ui: false));
+            yield return S("fs-fog-between-ui", () => FogBetween(ui: true));
+            yield return S("fs-fog-between-ai", () => FogBetween(ui: false));
+            yield return S("fs-solid-fog-hides", SolidFogHides);
+            yield return S("fs-sleet-hides-adjacent", SleetHidesAdjacent);
+            yield return S("fs-sleet-moved-neighbour-ui", () => SleetMovedNeighbour(ui: true));
+            yield return S("fs-sleet-moved-neighbour-ai", () => SleetMovedNeighbour(ui: false));
+            yield return S("fs-wall-of-fire-hides", WallOfFireHides);
+            yield return S("fs-darkness-attacker-at-edge", DarknessAttackerAtEdge);
+            yield return S("fs-flier-above-mist", FlierAboveMist);
+            yield return S("fs-wall-end-blocks-ui", () => WallEndBlocks(ui: true));
+            yield return S("fs-wall-end-blocks-ai", () => WallEndBlocks(ui: false));
+            yield return S("fs-flier-past-wall-end", FlierPastWallEnd);
+            yield return S("fs-gaze-in-mist-ui", () => GazeInMist(ui: true));
+            yield return S("fs-gaze-in-mist-ai", () => GazeInMist(ui: false));
         }
 
         private static ScenarioDef S(string name, Func<ScenarioDef> build) => ScenarioCatalog.Safe("FairSightScenarios rules/" + name, build);
@@ -1005,6 +1034,439 @@ namespace Tests.Scenarios
                     return n == 4 ? ExpectResult.Pass("4 d%") : ExpectResult.Fail(n + " d%");
                 })
                 .Expect("Each reroll is logged", LogCount("Blind-Fight: Hero rerolls the miss chance", 2))
+                .Build();
+        }
+
+        // ── Step 4: what stands between two creatures ───────────────────
+
+        private static ScenarioBuilder Lines(string id, string title, params string[] covers)
+            => Rules(id, title, covers).Covers("batch 17 step 4");
+
+        private static HashSet<Vector2Int> Block(int x0, int x1, int y0, int y1)
+        {
+            var cells = new HashSet<Vector2Int>();
+            for (int x = x0; x <= x1; x++)
+                for (int y = y0; y <= y1; y++)
+                    cells.Add(new Vector2Int(x, y));
+            return cells;
+        }
+
+        private static Vector3 At(int x, int y) => SquareGridUtils.GridToWorld(new Vector2Int(x, y));
+
+        /// <summary>The steps of a "reserve" far from the fight that lays an area before anybody else acts; in force a few frames later.</summary>
+        private static Step[] Lays(string what, Action<ScenarioContext> lay)
+            => new[] { Step.Assert(what, ctx => { lay(ctx); return true; }), Step.Wait(3), Step.Pass() };
+
+        private static ScenarioBuilder WithReserve(ScenarioBuilder b)
+            => b.Pc("reserve", Fighter("Reserve"), 1, 1, Control.Scripted).Tweak("reserve", Sturdy);
+
+        /// <summary>Notes what <paramref name="viewer"/> has of <paramref name="subject"/>: "seen 20/20", the miss chance against melee and ranged attacks.</summary>
+        private static void NoteView(ScenarioContext ctx, string key, string viewer, string subject)
+        {
+            CharacterController v = ctx.Get(viewer), s = ctx.Get(subject);
+            Note(ctx, key, (v.CanVisuallyPerceive(s) ? "seen " : "unseen ") + s.GetConcealmentMissChance(v, false) + "/" + s.GetConcealmentMissChance(v, true));
+        }
+
+        /// <summary>The attack is not made: nothing the player may click (a Ui click that chooses nothing cancels the selection).</summary>
+        private static Func<TraceView, ExpectResult> NoAttack(string by, string target, int round) => v =>
+            v.Attacks(by, target, false, round).Count == 0 ? ExpectResult.Pass("no attack") : ExpectResult.Fail(v.Attacks(by, target, false, round).Count + " attack(s)");
+
+        /// <summary>The one attack of the round would hit and is lost to the miss chance.</summary>
+        private static Func<TraceView, ExpectResult> Lost(string by, string target) => v =>
+        {
+            TraceEvent a = v.Attacks(by, target, false, 1).FirstOrDefault();
+            return a != null && !a.Bool("hit") && a.Bool("conceal") ? ExpectResult.Pass("lost", a.Seq) : ExpectResult.Fail(a == null ? "no attack" : "hit " + a.Bool("hit"));
+        };
+
+        private static void Longbow(CharacterController c)
+        {
+            Sturdy(c);
+            CombatBasicsScenarios.Wield(c, DND35e.Identifiers.ItemID.WeaponLongbow, DND35e.Identifiers.ItemID.AmmoArrow, 20);
+        }
+
+        /// <summary>
+        /// A wizard with one magic missile, a goblin behind a fog cloud 20 ft. deep and another, farther off, in the open. The
+        /// Ui wizard is refused the first and casts at the second; the AI one picks the one it sees.
+        /// </summary>
+        private static ScenarioDef FogBetween(bool ui)
+        {
+            ScenarioBuilder b = WithReserve(Lines(ui ? "rules/fs-fog-between-ui" : "rules/fs-fog-between-ai",
+                    (ui ? "A Ui" : "An AI-run") + " wizard has no line of sight through a fog cloud to a goblin behind it (PHB p.232, p.310)", "GRID-009", "CMB-281", "R6", "DR4"))
+                .MaxRounds(1)
+                .Pc("mage", Wizard("Fog Mage"), 5, 10, ui ? Control.Ui : Control.Ai)
+                .Tweak("mage", c => { Only(c, 1, SpellNames.MAGIC_MISSILE); Sturdy(c); })
+                .Npc("behind", "goblin_warrior", 13, 10, Control.Idle)
+                .Tweak("behind", Sturdy)
+                .Npc("open", "goblin_warrior", 13, 3, Control.Idle)
+                .Tweak("open", Sturdy)
+                .Initiative("reserve", "mage", "behind", "open")
+                .Turn("reserve", 1, Lays("a fog cloud between", ctx =>
+                    ctx.Gm.CreateFogCloudArea(At(9, 11), 10, 5, ctx.Get("reserve"), Block(8, 11, 8, 14))));
+            if (ui)
+                b = b.Turn("mage", 1, Notes("sight", ctx =>
+                {
+                    NoteView(ctx, "behind", "mage", "behind");
+                    NoteView(ctx, "back", "behind", "mage");
+                    NoteView(ctx, "open", "mage", "open");
+                }), Step.Cast(SpellNames.MAGIC_MISSILE, "behind"), Step.Cast(SpellNames.MAGIC_MISSILE, "open"))
+                    .Expect("The fog hides both ways, and nothing hides the other goblin",
+                        Expect.All(Fact("behind", "unseen 50/50"), Fact("back", "unseen 50/50"), Fact("open", "seen 0/0")))
+                    .Expect("At the hidden goblin the spell is refused", Expect.StepStatus("mage", 1, "Cast", 0, "refused"));
+            return b
+                .Expect("The mage's turn is " + (ui ? "a Ui" : "an AI") + " turn", Expect.Controller("mage", ui ? "ui" : "ai"))
+                .Expect("Magic missile goes to the goblin in view", Expect.All(Casts("mage", SpellNames.MAGIC_MISSILE, "open", 1), Casts("mage", SpellNames.MAGIC_MISSILE, "behind", 0)))
+                .Build();
+        }
+
+        /// <summary>
+        /// A solid fog over a fighter and a goblin beside it; another goblin in the fog 15 ft. on, an archer outside. The blow at
+        /// the neighbour meets 20% (a d% of 15 loses it), the archer has no target.
+        /// </summary>
+        private static ScenarioDef SolidFogHides()
+        {
+            return WithReserve(Lines("rules/fs-solid-fog-hides", "Solid fog hides what is farther than 5 ft, into it and out of it, and conceals a neighbour (PHB p.281, p.232)", "CMB-281", "R6", "PHB p.281"))
+                .MaxRounds(1)
+                .Pc("hero", Fighter("Hero", 5), 10, 10, Control.Scripted)
+                .Tweak("hero", c => { RulesScenarios.StripOffHand(c); Sturdy(c); })
+                .Pc("archer", Fighter("Archer"), 3, 10, Control.Ui)
+                .Tweak("archer", Longbow)
+                .Npc("near", "goblin_warrior", 11, 10, Control.Idle)
+                .Tweak("near", Sturdy)
+                .Npc("far", "goblin_warrior", 13, 10, Control.Idle)
+                .Tweak("far", Sturdy)
+                .Initiative("reserve", "near", "far", "archer", "hero")
+                .Force(20, 18, null, -1)
+                .Force(100, 15, "Concealment miss chance", -1)
+                .Turn("reserve", 1, Lays("a solid fog over them", ctx =>
+                    ctx.Gm.CreateSolidFogArea(At(11, 10), 10, 7, ctx.Get("reserve"), Block(8, 15, 7, 14))))
+                .Turn("archer", 1, Step.Attack("near"))
+                .Turn("hero", 1, Notes("sight", ctx =>
+                {
+                    NoteView(ctx, "near", "hero", "near");
+                    NoteView(ctx, "far", "hero", "far");
+                    NoteView(ctx, "into", "archer", "near");
+                    NoteView(ctx, "outof", "near", "archer");
+                }), Step.Attack("near"))
+                .Expect("Within 5 ft 20%, farther nothing is seen", Expect.All(Fact("near", "seen 20/20"), Fact("far", "unseen 50/50")))
+                .Expect("From outside and to the outside too", Expect.All(Fact("into", "unseen 50/50"), Fact("outof", "unseen 50/50")))
+                .Expect("The archer, a Ui turn, has no target to click", Expect.All(Expect.Controller("archer", "ui"), NoAttack("archer", "near", 1)))
+                .Expect("The hero's blow is lost to the 20%", Lost("hero", "near"))
+                .Build();
+        }
+
+        /// <summary>
+        /// A fighter and two goblins beside it, one with it in a sleet storm. The fighter sees neither, and strikes the square of
+        /// the one in the sleet at 50%; that one steps out of its reach and provokes nothing (PHB p.152: no attack of opportunity against total concealment).
+        /// </summary>
+        private static ScenarioDef SleetHidesAdjacent()
+        {
+            return WithReserve(Lines("rules/fs-sleet-hides-adjacent", "Driving sleet blocks all sight in it, even of a neighbour, which is struck at 50% (PHB p.280)", "CMB-281", "R6", "PHB p.280", "PHB p.152"))
+                .MaxRounds(1)
+                .Pc("hero", Fighter("Hero", 5), 10, 10, Control.Ui)
+                .Tweak("hero", c => { RulesScenarios.StripOffHand(c); Sturdy(c); })
+                .Npc("inside", "goblin_warrior", 11, 10, Control.Scripted)
+                .Tweak("inside", Sturdy)
+                .Npc("outside", "goblin_warrior", 9, 10, Control.Idle)
+                .Tweak("outside", Sturdy)
+                .Initiative("reserve", "hero", "inside", "outside")
+                .Force(20, 18, null, -1)
+                .Force(100, 40, "Concealment miss chance", -1)
+                .Turn("reserve", 1, Lays("sleet over the hero", ctx =>
+                    ctx.Gm.CreateSleetStormArea(At(12, 10), 10, 5, ctx.Get("reserve"), Block(10, 15, 7, 14))))
+                .Turn("hero", 1, Notes("sight", ctx =>
+                {
+                    NoteView(ctx, "inside", "hero", "inside");
+                    NoteView(ctx, "outside", "hero", "outside");
+                    NoteView(ctx, "in", "outside", "hero");
+                }), Step.Attack("inside"))
+                .Turn("inside", 1, Step.Move(13, 10))
+                .Expect("The hero's turn is a Ui turn", Expect.Controller("hero", "ui"))
+                .Expect("Nobody sees a neighbour in it, out of it or into it", Expect.All(Fact("inside", "unseen 50/50"), Fact("outside", "unseen 50/50"), Fact("in", "unseen 50/50")))
+                .Expect("The blow at the goblin's square is lost to the 50% (a d% of 40)", Lost("hero", "inside"))
+                .Expect("The goblin's move provokes nothing", Expect.All(Expect.StepStatus("inside", 1, "Move", 0, "done"), Expect.None("attack", e => e.Bool("aoo"))))
+                .Build();
+        }
+
+        /// <summary>
+        /// A fighter sees a goblin 15 ft. off; then sleet falls and the goblin walks up to it. Round 2: its Listen check fails, so
+        /// it does not know the goblin's square (no book says that a neighbour's square is known; DMG p.295 has it listen or grope),
+        /// and its blow goes to the square where it last saw it: a miss, with no roll. Round 3: it hears the goblin and strikes at
+        /// 50%, a d% of 60. Steps 6 and 8 of the batch add the other ways to learn a square and to pick one.
+        /// </summary>
+        private static ScenarioDef SleetMovedNeighbour(bool ui)
+        {
+            void Ears(ScenarioContext ctx, int bonus)
+                => ctx.Get("hero").Stats.Bonuses.Set("scenario_listen", BonusTarget.Skill, BonusType.Circumstance, bonus, "Scenario fixture", "Listen");
+            return WithReserve(Lines(ui ? "rules/fs-sleet-moved-neighbour-ui" : "rules/fs-sleet-moved-neighbour-ai",
+                    (ui ? "A Ui" : "An NPC-path") + " fighter strikes a foe that walked up unseen in sleet only once it has located it (PHB p.152, DMG p.295)", "CMB-281", "R6", "PHB p.280", "PHB p.152", "DMG p.295"))
+                .MaxRounds(3)
+                .Pc("hero", Fighter("Hero", 5), 10, 10, ui ? Control.Ui : Control.Scripted)
+                .Tweak("hero", c => { RulesScenarios.StripOffHand(c); Sturdy(c); })
+                .Npc("goblin", "goblin_warrior", 13, 10, Control.Scripted)
+                .Tweak("goblin", Sturdy)
+                .Initiative("reserve", "goblin", "hero")
+                .Force(20, 18, null, -1)
+                .Force(100, 60, "Concealment miss chance", -1)
+                .Turn("hero", 1, Notes("sight", ctx => NoteView(ctx, "before", "hero", "goblin")), ui ? Step.EndTurn() : Step.Pass())
+                .Turn("reserve", 2, Lays("sleet over them", ctx =>
+                {
+                    Ears(ctx, -30);
+                    ctx.Gm.CreateSleetStormArea(At(12, 10), 10, 5, ctx.Get("reserve"), Block(8, 15, 7, 14));
+                }))
+                .Turn("goblin", 2, Step.Move(11, 10))
+                .Turn("hero", 2, Notes("sight", ctx =>
+                {
+                    NoteView(ctx, "beside", "hero", "goblin");
+                    Note(ctx, "located.r2", ctx.Get("hero").HasPinpointed(ctx.Get("goblin")));
+                }), Step.Attack("goblin"))
+                .Turn("reserve", 3, Step.Assert("the hero hears better", ctx => { Ears(ctx, 10); return true; }), Step.Pass())
+                .Turn("hero", 3, Notes("sight", ctx => Note(ctx, "located.r3", ctx.Get("hero").HasPinpointed(ctx.Get("goblin")))), Step.Attack("goblin"))
+                .Expect("The hero's turn is " + (ui ? "a Ui" : "a scripted") + " turn", Expect.Controller("hero", ui ? "ui" : "scripted"))
+                .Expect("Seen before the sleet, unseen beside the hero in it", Expect.All(Fact("before", "seen 0/0"), Fact("beside", "unseen 50/50")))
+                .Expect("The failed Listen check locates nobody, the next one the goblin", Expect.All(Fact("located.r2", false), Fact("located.r3", true)))
+                .Expect("Not located: the blow goes to the old square, without a roll", v =>
+                {
+                    TraceEvent a = v.Attacks("hero", "goblin", false, 2).FirstOrDefault();
+                    return a != null && !a.Bool("hit") && a.Int("die") == 0 ? ExpectResult.Pass("no roll", a.Seq)
+                        : ExpectResult.Fail(a == null ? "no attack" : "die " + a.Int("die") + ", hit " + a.Bool("hit"));
+                })
+                .Expect("Located: a blow at the goblin's square, past the 50% on a 60", v =>
+                {
+                    TraceEvent a = v.Attacks("hero", "goblin", false, 3).FirstOrDefault();
+                    return a != null && a.Bool("hit") && a.Int("die") == 18 ? ExpectResult.Pass("hit", a.Seq)
+                        : ExpectResult.Fail(a == null ? "no attack" : "die " + a.Int("die") + ", hit " + a.Bool("hit"));
+                })
+                .Build();
+        }
+
+        /// <summary>A Ui archer and a goblin 40 ft. off behind a wall of fire; before round 2 a great cold puts the wall's sections out.</summary>
+        private static ScenarioDef WallOfFireHides()
+        {
+            return WithReserve(Lines("rules/fs-wall-of-fire-hides", "A wall of fire hides the goblin behind it from an archer until its fire is out (PHB p.298, p.310)", "GRID-009", "R7", "PHB p.298"))
+                .MaxRounds(2)
+                .Pc("archer", Fighter("Archer", 5), 4, 10, Control.Ui)
+                .Tweak("archer", Longbow)
+                .Npc("goblin", "goblin_warrior", 14, 10, Control.Idle)
+                .Tweak("goblin", Sturdy)
+                .Initiative("reserve", "archer", "goblin")
+                .Force(20, 18, null, -1)
+                .Turn("reserve", 1, Lays("a wall of fire between", ctx =>
+                {
+                    HashSet<Vector2Int> cells = Block(10, 10, 6, 14);
+                    var go = new GameObject("WallOfFire_FairSight_Test");
+                    go.transform.position = At(10, 10);
+                    WallOfFireAreaEffect wall = go.AddComponent<WallOfFireAreaEffect>();
+                    wall.CenterPosition = go.transform.position;
+                    wall.CenterCell = new Vector2Int(10, 10);
+                    wall.WallDirection = new Vector2Int(0, 1);
+                    wall.RoundsRemaining = 10;
+                    wall.CasterLevel = 8;
+                    wall.Caster = ctx.Get("reserve");
+                    wall.LengthSquares = cells.Count;
+                    wall.SetExplicitCells(cells);
+                }))
+                .Turn("archer", 1, Notes("sight", ctx => { NoteView(ctx, "wall", "archer", "goblin"); NoteView(ctx, "wall.back", "goblin", "archer"); }), Step.Attack("goblin"))
+                .Turn("reserve", 2, Step.Assert("the sections in between are put out", ctx =>
+                {
+                    WallOfFireAreaEffect wall = AreaEffectManager.Instance.GetEffectsOfType<WallOfFireAreaEffect>().First();
+                    for (int y = 8; y <= 12; y++)
+                        wall.ApplyColdDamageToCell(new Vector2Int(10, y), 20);
+                    return true;
+                }))
+                .Turn("archer", 2, Notes("sight", ctx => NoteView(ctx, "gap", "archer", "goblin")), Step.Attack("goblin"))
+                .Expect("The archer's turn is a Ui turn", Expect.Controller("archer", "ui"))
+                .Expect("Behind the fire: unseen, both ways", Expect.All(Fact("wall", "unseen 50/50"), Fact("wall.back", "unseen 50/50")))
+                .Expect("There is nothing to click, so no shot", NoAttack("archer", "goblin", 1))
+                .Expect("Through the gap it is seen in the clear, and shot at", Expect.All(Fact("gap", "seen 0/0"), Expect.StepStatus("archer", 2, "Attack", 0, "done")))
+                .Build();
+        }
+
+        /// <summary>
+        /// Three archers in a darkness and a goblin outside it, every d% at 1: from the edge the arrow meets no miss chance, from
+        /// 15 ft. deeper it is lost to the 20%, and one that sees in magical darkness, as deep, has none.
+        /// </summary>
+        private static ScenarioDef DarknessAttackerAtEdge()
+        {
+            return WithReserve(Lines("rules/fs-darkness-attacker-at-edge", "Magical darkness conceals by the lines it covers, not by the archer's own square (PHB p.152, p.216, MM p.51)", "CMB-374", "CRE-357", "DR3", "PHB p.152", "MM p.51"))
+                .MaxRounds(1)
+                .Pc("edge", Fighter("Edge Archer", 5), 8, 10, Control.Ui)
+                .Tweak("edge", Longbow)
+                .Pc("deep", Fighter("Deep Archer", 5), 5, 12, Control.Scripted)
+                .Tweak("deep", Longbow)
+                .Pc("devil", Fighter("Dark Seer", 5), 5, 8, Control.Scripted)
+                .Tweak("devil", c => { Longbow(c); c.Stats.Senses = new CreatureSenses { SeesInMagicalDarkness = true }; })
+                .Npc("goblin", "goblin_warrior", 14, 10, Control.Idle)
+                .Tweak("goblin", Sturdy)
+                .Initiative("reserve", "goblin", "edge", "deep", "devil")
+                .Force(20, 18, null, -1)
+                .Force(100, 1, null, -1)
+                .Turn("reserve", 1, Lays("a darkness over the archers", ctx =>
+                    ctx.Gm.CreateDarknessArea(At(5, 10), 10, 5, ctx.Get("reserve"), Block(2, 8, 6, 14))))
+                .Turn("edge", 1, Notes("sight", ctx =>
+                {
+                    NoteView(ctx, "edge", "edge", "goblin");
+                    NoteView(ctx, "deep", "deep", "goblin");
+                    NoteView(ctx, "devil", "devil", "goblin");
+                    NoteView(ctx, "in", "goblin", "edge");
+                    NoteView(ctx, "devil.in", "devil", "deep");
+                }), Step.Attack("goblin"))
+                .Turn("deep", 1, Step.Attack("goblin"))
+                .Turn("devil", 1, Step.Attack("goblin"))
+                .Expect("The edge archer's turn is a Ui turn", Expect.Controller("edge", "ui"))
+                .Expect("Out of the darkness: clear from its edge, concealed from deeper in", Expect.All(Fact("edge", "seen 0/0"), Fact("deep", "seen 20/20")))
+                .Expect("Into it: concealed", Fact("in", "seen 20/20"))
+                .Expect("A creature that sees in magical darkness has clear sight, inside it too", Expect.All(Fact("devil", "seen 0/0"), Fact("devil.in", "seen 0/0")))
+                .Expect("Only the deep archer's arrow is lost to the miss chance", v =>
+                {
+                    bool Lost(string by) { TraceEvent a = v.Attacks(by, "goblin", false, 1).FirstOrDefault(); return a != null && a.Bool("conceal"); }
+                    int shots = v.Attacks("edge", "goblin", false, 1).Count + v.Attacks("deep", "goblin", false, 1).Count + v.Attacks("devil", "goblin", false, 1).Count;
+                    return shots == 3 && !Lost("edge") && Lost("deep") && !Lost("devil") ? ExpectResult.Pass("edge hits, deep lost, devil hits")
+                        : ExpectResult.Fail(shots + " shots, lost: edge " + Lost("edge") + ", deep " + Lost("deep") + ", devil " + Lost("devil"));
+                })
+                .Build();
+        }
+
+        /// <summary>
+        /// Two fliers 30 ft. up on either side of a mist 20 ft. high, a goblin on the ground in it and one on the ground behind it:
+        /// a line meets the mist only where the mist reaches.
+        /// </summary>
+        private static ScenarioDef FlierAboveMist()
+        {
+            Action<CharacterController> fly = c => { Longbow(c); c.Stats.FlySpeedFeet = 60; c.Stats.FlyManeuverability = FlyManeuverability.Good; };
+            return WithReserve(Lines("rules/fs-flier-above-mist", "Fliers see each other over a mist, not what is in it (PHB p.258, p.310)", "CMB-281", "GRID-009", "R6", "PHB p.258"))
+                .MaxRounds(1)
+                .Pc("flier", Fighter("Flier", 5), 5, 10, Control.Ui)
+                .Tweak("flier", fly)
+                .Elevation("flier", 30)
+                .Npc("other", "goblin_warrior", 15, 10, Control.Idle)
+                .Tweak("other", fly)
+                .Elevation("other", 30)
+                .Npc("inside", "goblin_warrior", 10, 10, Control.Idle)
+                .Tweak("inside", Sturdy)
+                .Npc("behind", "goblin_warrior", 15, 12, Control.Idle)
+                .Tweak("behind", Sturdy)
+                .Pc("walker", Fighter("Walker", 5), 5, 12, Control.Scripted)
+                .Tweak("walker", Sturdy)
+                .Initiative("reserve", "flier", "walker", "other", "inside", "behind")
+                .Force(20, 18, null, -1)
+                .Turn("reserve", 1, Lays("open sky, and a mist between", ctx =>
+                {
+                    ctx.Gm.Grid.CeilingFeet = 60;
+                    ctx.Gm.CreateObscuringMistArea(At(10, 10), 10, 5, ctx.Get("reserve"), Block(8, 12, 6, 14));
+                }))
+                .Turn("flier", 1, Notes("sight", ctx =>
+                {
+                    NoteView(ctx, "over", "flier", "other");
+                    NoteView(ctx, "inside", "flier", "inside");
+                    NoteView(ctx, "ground", "walker", "behind");
+                    NoteView(ctx, "down", "flier", "walker");
+                }), Step.Attack("inside"), Step.Attack("other"),
+                    Step.Assert("the ceiling as it was", ctx => { ctx.Gm.Grid.CeilingFeet = SquareGrid.DefaultDungeonCeilingFeet; return true; }))
+                .Expect("Over the mist the two fliers see each other in the clear", Fact("over", "seen 0/0"))
+                .Expect("The mist hides the goblin in it, and on the ground the one behind it", Expect.All(Fact("inside", "unseen 50/50"), Fact("ground", "unseen 50/50")))
+                .Expect("Beside the mist nothing is in the way", Fact("down", "seen 0/0"))
+                .Expect("The flier, a Ui turn, has no target in the mist, and shoots over it", Expect.All(Expect.Controller("flier", "ui"),
+                    NoAttack("flier", "inside", 1), v => v.Attacks("flier", "other", false, 1).Count == 1 ? ExpectResult.Pass("one shot") : ExpectResult.Fail("no shot")))
+                .Build();
+        }
+
+        /// <summary>
+        /// A Wall of Force whose last section stands on the row between a wizard and a goblin; another goblin one row past its
+        /// end. The wall hides neither, but only the second can be reached (PHB p.176, p.310).
+        /// </summary>
+        private static ScenarioDef WallEndBlocks(bool ui)
+        {
+            ScenarioBuilder b = WithReserve(Lines(ui ? "rules/fs-wall-end-blocks-ui" : "rules/fs-wall-end-blocks-ai",
+                    (ui ? "A Ui" : "An AI-run") + " wizard's magic missile meets the last section of a wall of force (PHB p.176, p.310)", "GRID-055", "R2", "PHB p.310"))
+                .MaxRounds(1)
+                .Pc("mage", Wizard("Wall Mage"), 5, 10, ui ? Control.Ui : Control.Ai)
+                .Tweak("mage", c => { Only(c, 1, SpellNames.MAGIC_MISSILE); Sturdy(c); })
+                .Npc("behind", "goblin_warrior", 9, 10, Control.Idle)
+                .Tweak("behind", Sturdy)
+                .Npc("past", "goblin_warrior", 11, 7, Control.Idle)
+                .Tweak("past", Sturdy)
+                .Initiative("reserve", "mage", "behind", "past")
+                .Turn("reserve", 1, Lays("a wall of force that ends between them", ctx =>
+                    CombatBasicsScenarios.RaiseWallOfForce(Block(7, 7, 10, 19), 0)));
+            if (ui)
+                b = b.Turn("mage", 1, Notes("lines", ctx =>
+                {
+                    CharacterController m = ctx.Get("mage");
+                    Note(ctx, "behind", CreatureLineOfEffect.HasLineOfEffect(m, ctx.Get("behind")) + " " + m.CanVisuallyPerceive(ctx.Get("behind")));
+                    Note(ctx, "past", CreatureLineOfEffect.HasLineOfEffect(m, ctx.Get("past")) + " " + m.CanVisuallyPerceive(ctx.Get("past")));
+                }), Step.Cast(SpellNames.MAGIC_MISSILE, "behind"), Step.Cast(SpellNames.MAGIC_MISSILE, "past"))
+                    .Expect("On the wall's own row there is no line of effect, though the goblin is seen; past its end there is",
+                        Expect.All(Fact("behind", "False True"), Fact("past", "True True")))
+                    .Expect("The spell at the goblin behind the wall is refused", Expect.StepStatus("mage", 1, "Cast", 0, "refused"));
+            return b
+                .Expect("The mage's turn is " + (ui ? "a Ui" : "an AI") + " turn", Expect.Controller("mage", ui ? "ui" : "ai"))
+                .Expect("Magic missile goes to the goblin past the wall", Expect.All(Casts("mage", SpellNames.MAGIC_MISSILE, "past", 1), Casts("mage", SpellNames.MAGIC_MISSILE, "behind", 0)))
+                .Build();
+        }
+
+        /// <summary>
+        /// An archer on the ground and a flier 15 ft. up one row past the end of a wall that stands on the line between their
+        /// middles: before step 4 that one line decided for a flier, and the shot was refused. It has cover, as on the ground.
+        /// </summary>
+        private static ScenarioDef FlierPastWallEnd()
+        {
+            return WithReserve(Lines("rules/fs-flier-past-wall-end", "A flier past a wall's end can be shot, with the +4 of cover (PHB p.151, p.310)", "GRID-056", "R2", "PHB p.151"))
+                .MaxRounds(1)
+                .Pc("archer", Fighter("Archer", 5), 4, 11, Control.Scripted)
+                .Tweak("archer", Longbow)
+                .Npc("flier", "goblin_warrior", 10, 10, Control.Idle)
+                .Tweak("flier", c => { Sturdy(c); c.Stats.FlySpeedFeet = 60; c.Stats.FlyManeuverability = FlyManeuverability.Good; })
+                .Elevation("flier", 15)
+                .Initiative("reserve", "flier", "archer")
+                .Force(20, 18, null, -1)
+                .Turn("reserve", 1, Lays("a wall of force that ends between them", ctx =>
+                    CombatBasicsScenarios.RaiseWallOfForce(Block(7, 7, 2, 10), 0)))
+                .Turn("archer", 1, Notes("lines", ctx =>
+                {
+                    CharacterController a = ctx.Get("archer"), f = ctx.Get("flier");
+                    Note(ctx, "feet", f.ElevationFeet);
+                    Note(ctx, "line", CreatureLineOfEffect.HasLineOfEffect(a, f));
+                    Note(ctx, "cover", CoverRules.AgainstAttack(a, f, true) + " " + CoverRules.AttackArmorClassBonus(a, f, true));
+                }), Step.Attack("flier"))
+                .Expect("The flier is reached round the wall's end and has cover", Expect.All(Fact("feet", 15), Fact("line", true), Fact("cover", "Hard 4")))
+                .Expect("The arrow is shot", Expect.StepStatus("archer", 1, "Attack", 0, "done"))
+                .Build();
+        }
+
+        /// <summary>
+        /// A gazer in a mist with a looker beside it and one 15 ft. off. The d% for the obscured gazer shows 20 in round 1 (no
+        /// save) and 21 in round 2 (the save is made); the far looker sees no gazer and rolls nothing. -ui: a basilisk's gaze and
+        /// Ui lookers; -ai: a party gazer and AI-run goblins.
+        /// </summary>
+        private static ScenarioDef GazeInMist(bool ui)
+        {
+            void MakeGazer(CharacterController c) { Sturdy(c); c.ConfigureAuraAbility(NPCDatabase.Get("basilisk").AuraAbility); c.Stats.CanMakeAttacksOfOpportunity = false; }
+            ScenarioBuilder b = WithReserve(Lines(ui ? "rules/fs-gaze-in-mist-ui" : "rules/fs-gaze-in-mist-ai",
+                    "A gaze through mist: " + (ui ? "Ui" : "AI-run") + " lookers beside it need no save 20% of the time, those farther than 5 ft meet none (DMG p.294, MM p.309)", "CRE-468", "DR41", "DMG p.294"))
+                .MaxRounds(2);
+            if (ui)
+                b = b.Npc("gazer", "goblin_warrior", 10, 10, Control.Idle)
+                    .Pc("near", Fighter("Near Looker"), 11, 10, Control.Ui).Pc("far", Fighter("Far Looker"), 13, 10, Control.Ui)
+                    .Turn("near", 1, Step.Pass()).Turn("far", 1, Step.Pass()).Turn("near", 2, Step.Pass()).Turn("far", 2, Step.Pass());
+            else
+                b = b.Pc("gazer", Fighter("Gazer"), 10, 10, Control.Idle)
+                    .Npc("near", "goblin_warrior", 11, 10, Control.Ai).Npc("far", "goblin_warrior", 13, 10, Control.Idle);
+            return b
+                .Tweak("gazer", MakeGazer)
+                .Tweak("near", Sturdy)
+                .Tweak("far", Sturdy)
+                .Initiative("reserve", "gazer", "near", "far")
+                .Force(20, 20, GazeRules.SaveDiceContext, -1)
+                .Force(100, 20, GazeRules.ObscuredDiceContext).Force(100, 21, GazeRules.ObscuredDiceContext, -1)
+                .Turn("reserve", 1, Lays("a mist over them", ctx =>
+                    ctx.Gm.CreateObscuringMistArea(At(11, 10), 10, 5, ctx.Get("reserve"), Block(7, 15, 6, 14))))
+                .Expect("The near looker's turn is " + (ui ? "a Ui" : "an AI") + " turn", Expect.Controller("near", ui ? "ui" : "ai"))
+                .Expect("Beside the gazer: no save at 20 in round 1", v =>
+                    v.Specials(SpecialTrace.GazeObscured, "near").Any(m => m.Round == 1) && !v.Specials(SpecialTrace.GazeSave, "near").Any(m => m.Round == 1)
+                        ? ExpectResult.Pass("no save") : ExpectResult.Fail("a save in round 1"))
+                .Expect("A save at 21", v =>
+                    v.Specials(SpecialTrace.GazeSave, "near").Any(m => m.Round == 2) ? ExpectResult.Pass("saved in round 2") : ExpectResult.Fail("no save in round 2"))
+                .Expect("15 ft off in the mist nothing is met or rolled", Expect.All(Marks(SpecialTrace.GazeSave, "far", 0), Marks(SpecialTrace.GazeObscured, "far", 0)))
                 .Build();
         }
     }

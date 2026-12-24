@@ -2,13 +2,12 @@ using UnityEngine;
 using DND35e.Identifiers;
 
 /// <summary>
-/// Sleet Storm (PHB p.281): Conjuration (Creation) [Cold].
+/// Sleet Storm (PHB p.280): Conjuration (Creation) [Cold].
 /// 40-ft radius cylinder, 1 round/level.
 ///
 /// Effects:
-///   - Blocks ALL sight including darkvision (total concealment beyond 5 ft)
+///   - Blocks ALL sight into it, out of it and through it, darkvision and a neighbour's included (SightZones)
 ///   - Icy ground: DC 10 Balance check to move (half speed); fail by 5+ = prone
-///   - Ranged attacks suffer concealment miss chance
 ///   - Concentration DC 5 + spell level to cast inside
 ///   - Extinguishes small fires
 ///   - No save, no SR
@@ -25,6 +24,7 @@ public class SleetStormAreaEffect : PersistentAreaEffect
 
     protected override Color GridHighlightColor => AreaEffectColors.SleetStorm;
     protected override bool UseGridHighlighting => true;
+    public override SightEffect SightEffect => SightEffect.Blocking;
 
     protected override void Awake()
     {
@@ -44,7 +44,7 @@ public class SleetStormAreaEffect : PersistentAreaEffect
     protected override void OnAreaCreated()
     {
         LogEffect("Driving sleet fills a 40-ft radius cylinder!");
-        LogEffect("  • All sight blocked (including darkvision) — total concealment beyond 5 ft.");
+        LogEffect("  • All sight blocked (including darkvision), even to a neighbour: 50% miss chance.");
         LogEffect("  • Icy ground: DC 10 Balance to move at half speed; fail by 5+ = fall prone.");
         LogEffect("  • Concentration DC 5 + spell level to cast spells inside.");
     }
@@ -154,30 +154,6 @@ public class SleetStormAreaEffect : PersistentAreaEffect
             LogEffect(result);
             return result;
         }
-    }
-
-    // ═══════════════════════════════════════════════════════════════
-    // CONCEALMENT — uses Fog Cloud rules
-    // ═══════════════════════════════════════════════════════════════
-
-    /// <summary>
-    /// Get concealment miss chance for attacks through the sleet storm.
-    /// Within 5 ft (1 square): 20%. Beyond 5 ft: 50% (total concealment).
-    /// </summary>
-    public int GetConcealmentMissChance(CharacterController attacker, CharacterController target)
-    {
-        if (attacker == null || target == null)
-            return 0;
-
-        if (!IsCharacterInArea(target))
-            return 0;
-
-        return SightObscuringMissChance(attacker, target);
-    }
-
-    public bool GrantsTotalConcealmentAgainst(CharacterController attacker, CharacterController target)
-    {
-        return GetConcealmentMissChance(attacker, target) >= 50;
     }
 
     /// <summary>

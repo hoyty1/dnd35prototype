@@ -1,35 +1,38 @@
 // ============================================================================
 // CreatureLineOfEffect.cs — line of effect from one creature's space to another's
 //
-// Combat basics step 9 (docs/designs/combat_basics.md, reading R10; GRID-009, GRID-037). Areas keep AoESystem's own
-// centre-line test; this is the creature-to-creature test that attacks, single-target spells, gazes, sights, single-
-// target monster abilities and Turn Undead read, PC and NPC alike. Step 10 (cover) walks the same lines.
+// Combat basics step 9 (docs/designs/combat_basics.md, reading R10; GRID-009, GRID-037), its lines corrected by batch 17
+// step 4 (docs/designs/fair_sight_batch17.md, reading R2; GRID-055, GRID-056). Areas keep AoESystem's own centre-line test;
+// this is the creature-to-creature test that attacks, single-target spells, gazes, sights, single-target monster abilities
+// and Turn Undead read, PC and NPC alike. Sight walks the same lines with other blockers (Combat/Core/SightZones.cs); cover
+// has its own corner lines (CoverRules, IsLineBlocked below).
 // ============================================================================
 using System;
 using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
-/// One creature-to-creature line-of-effect test (combat basics step 9; delegated RAW reading R10, 2026-12-19, recorded in
-/// docs/systems/RULES_COVERAGE.md 4.1; GRID-009's line-of-effect half, GRID-037). It reads the blockers registered with
+/// One creature-to-creature line-of-effect test (delegated RAW readings: R10 of combat basics, 2026-12-19, and R2 of batch 17,
+/// 2026-12-24, recorded in docs/systems/RULES_COVERAGE.md 4.1). It reads the blockers registered with
 /// <see cref="LineOfEffectService"/> (Wall of Ice's intact sections, Wall of Force, a Resilient Sphere) and their tops
 /// (<see cref="LineOfEffectService.TopFeetOf"/>, the rule <see cref="LineOfEffectService.ClearsBlockersAt"/> applies to
 /// areas), so it agrees with the areas' blockers. Wall of Fire is no blocker: it blocks sight, not effect (PHB p.298;
-/// its sight half is batch 17's). A gaze passes a Wall of Force (<see cref="HasGazeLine"/>, PHB p.299).
-/// <list type="bullet">
-/// <item><b>Both creatures on the ground</b> (their spaces reach the ground band, elevation 0): the PHB rule as written
-/// (PHB p.151 total cover, p.176). There is line of effect when at least one straight line from a corner of a square of
-/// the one space to a corner of a square of the other is not blocked (a big creature picks any of its squares, PHB p.151,
-/// and any of the target's, as PHB p.140 lets a shooter aim at any square of a big target). The lines run at the two
-/// creatures' middle heights, so a wall with a top is read as in the air.</item>
-/// <item><b>Either creature aloft:</b> one line between the middles of the two spaces at their middle heights; a wall
-/// counts only where it stands at the line's height there (a line over a wall's top clears it).</item>
-/// </list>
-/// A line is blocked when it passes through the interior of a blocking square (touching an edge or a corner does not
-/// count, the charge lane's convention), runs along the border between two blocking squares, or slips through the point
-/// where two blocking squares meet corner to corner (a line from a corner of a creature's own square included): a
-/// barrier laid on a diagonal is as solid as a straight one, as movement (PHB p.148) and the spread's way round a wall
-/// treat it. A Resilient Sphere seals its own squares: a creature inside reaches only the creatures inside the same
+/// SightZones). A gaze passes a Wall of Force (<see cref="HasGazeLine"/>, PHB p.299).
+/// <para>
+/// <b>The rule</b> (PHB p.176, p.310): there is line of effect when at least one straight line from a point of the one space
+/// to a point of the other is clear, and a line that even touches a blocking square is not. The lines tried run between nine
+/// points of each square of the two spaces: its corners and the middles of its edges, both drawn in by a hair, and its centre
+/// (<see cref="AnyClearLine{T}"/>). So a creature beside a wall is not cut off by its own corner, and a wall one square wide
+/// stands between two creatures on either side of it in the same row, its last section too. Nothing slips between two blocking
+/// squares that meet at a corner, since a square counts with its edges. The creatures' own squares never block.
+/// </para>
+/// <para>
+/// <b>Heights:</b> each line runs between the middle heights of the two creatures, on the ground as aloft, and a blocking
+/// square counts only where the line is below its top: a wall no higher than half a creature's height leaves it line of effect
+/// (PHB p.151 makes such a low obstacle cover, not total cover), and a line over a wall's top clears it. Walls cast in play
+/// reach the ceiling, so only a zone with a top is ever cleared.
+/// </para>
+/// A Resilient Sphere seals its own squares: a creature inside reaches only the creatures inside the same
 /// sphere, and the sphere's squares block a line between two creatures outside it (PHB p.258: nothing passes through the
 /// sphere). Callers that test the sphere's boundary themselves (AttackLegality's Sphere check, with its own reason) pass
 /// <c>sphereBoundaries: false</c>, so a targeted dispel aimed at a sphere from outside reaches it (PHB p.258).
@@ -67,7 +70,7 @@ public static class CreatureLineOfEffect
 
         /// <summary>
         /// Whether the space reaches the ground band (VerticalGeometry.GroundBandHeightFeet; elevations come in 5-ft steps,
-        /// so a space at elevation 0). A space that does not is aloft (R10).
+        /// so a space at elevation 0). A space that does not is aloft.
         /// </summary>
         public bool OnGround => BottomFeet < VerticalGeometry.GroundBandHeightFeet;
 
@@ -83,11 +86,24 @@ public static class CreatureLineOfEffect
         public bool Overlaps(Space other)
             => Base.x < other.Base.x + other.Size && other.Base.x < Base.x + Size
                && Base.y < other.Base.y + other.Size && other.Base.y < Base.y + Size;
+
+        /// <summary>
+        /// Whether the two spaces are adjacent, or share a square: the nearest squares' horizontal count with DR10's vertical
+        /// term (the threat count, Chebyshev) is at most 1. "Within 5 feet" for the melee cover rule, for concealment from an
+        /// adjacent attacker and for the fogs (PHB p.151, p.152, p.232).
+        /// </summary>
+        public bool IsAdjacentTo(Space o)
+        {
+            int gapX = Mathf.Max(0, Mathf.Max(Base.x - (o.Base.x + o.Size - 1), o.Base.x - (Base.x + Size - 1)));
+            int gapY = Mathf.Max(0, Mathf.Max(Base.y - (o.Base.y + o.Size - 1), o.Base.y - (Base.y + Size - 1)));
+            int v = VerticalGeometry.VerticalGapSquares(BottomFeet, HeightFeet, o.BottomFeet, o.HeightFeet);
+            return VerticalGeometry.Combine(Mathf.Max(gapX, gapY), v, chebyshev: true) <= 1;
+        }
     }
 
     // ── The public tests ─────────────────────────────────────────────────────────────────────────────────────────
 
-    /// <summary>Whether <paramref name="from"/> has line of effect to <paramref name="to"/> where both stand now (R10). True for a creature and itself, and for a missing one (the caller's own test).</summary>
+    /// <summary>Whether <paramref name="from"/> has line of effect to <paramref name="to"/> where both stand now (the class summary). True for a creature and itself, and for a missing one (the caller's own test).</summary>
     public static bool HasLineOfEffect(CharacterController from, CharacterController to)
         => HasLineOfEffect(from, to, sphereBoundaries: true);
 
@@ -127,7 +143,7 @@ public static class CreatureLineOfEffect
         return Lookup(Space.Of(from), Space.At(to, toBase, toBottomFeet), sphereBoundaries: true, gazePasses: false);
     }
 
-    /// <summary>Whether a creature in space <paramref name="from"/> has line of effect to one in space <paramref name="to"/> (R10; cached).</summary>
+    /// <summary>Whether a creature in space <paramref name="from"/> has line of effect to one in space <paramref name="to"/> (cached).</summary>
     public static bool HasLineOfEffect(Space from, Space to, bool sphereBoundaries = true)
         => !LineOfEffectService.HasBlockers || Lookup(from, to, sphereBoundaries, gazePasses: false);
 
@@ -163,7 +179,8 @@ public static class CreatureLineOfEffect
         return clear;
     }
 
-    private readonly struct PairKey : IEquatable<PairKey>
+    /// <summary>Two spaces and a caller's mode, as a cache key (this test's and SightZones').</summary>
+    internal readonly struct PairKey : IEquatable<PairKey>
     {
         private readonly int _fx, _fy, _fs, _fb, _fh, _tx, _ty, _ts, _tb, _th;
         private readonly int _mode;
@@ -210,22 +227,110 @@ public static class CreatureLineOfEffect
         if (solid.Count == 0)
             return true;
 
-        if (!from.OnGround || !to.OnGround)
-            return !IsLineBlocked(from.Middle, to.Middle, from.MiddleFeet, to.MiddleFeet, solid, null, null);
+        var test = new SolidTest { Solid = solid };
+        return AnyClearLine(from, to, ref test);
+    }
 
-        // Both on the ground: some corner-to-corner line clear (PHB p.151). Corners in corner units: x from Base.x to
-        // Base.x + Size. The lines run at the two creatures' middle heights, as the aloft line does, so a wall's top is read
-        // the same way on the ground and in the air: a wall no higher than half a creature's height leaves it line of effect
-        // (PHB p.151 makes such a low obstacle cover, not total cover; delegated RAW reading 2026-12-19, step 9 review).
-        // Walls cast in play reach the ceiling, so only a zone with a top is ever cleared.
-        float fromFeet = from.MiddleFeet, toFeet = to.MiddleFeet;
-        for (int ax = from.Base.x; ax <= from.Base.x + from.Size; ax++)
-            for (int ay = from.Base.y; ay <= from.Base.y + from.Size; ay++)
-                for (int bx = to.Base.x; bx <= to.Base.x + to.Size; bx++)
-                    for (int by = to.Base.y; by <= to.Base.y + to.Size; by++)
-                        if (!IsLineBlocked(new Vector2(ax, ay), new Vector2(bx, by), fromFeet, toFeet, solid, from, to))
-                            return true;
+    // ── The lines (batch 17 step 4, R2) ──────────────────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// One line between two spaces: its ends in corner units (square (x, y) spans x..x+1, y..y+1) with their heights in feet
+    /// (rising or falling evenly between them), and the square of each space the end lies in.
+    /// </summary>
+    internal struct Line
+    {
+        public Vector2 P, Q;
+        public float PFeet, QFeet;
+        public Vector2Int PSquare, QSquare;
+    }
+
+    /// <summary>What may stop a line: walls for an effect (<see cref="SolidTest"/>), opaque and foggy areas for sight (SightZones).</summary>
+    internal interface ILineTest
+    {
+        bool IsClear(in Line line);
+    }
+
+    /// <summary>How far a square's corners and edge middles are drawn in, in squares.</summary>
+    private const float Inset = 0.01f;
+
+    /// <summary>The nine points of a square, by coordinate: the middle first, so the line between two centres is tried first.</summary>
+    private static readonly float[] PointOffsets = { 0.5f, Inset, 1f - Inset };
+
+    /// <summary>
+    /// Whether <paramref name="test"/> lets any line between the two spaces through (PHB p.310: any clear line is enough): the
+    /// lines between nine points of each square of the one and nine of each square of the other (the class summary), at the two
+    /// middle heights. The one walk for line of effect and for sight.
+    /// </summary>
+    internal static bool AnyClearLine<T>(Space from, Space to, ref T test) where T : struct, ILineTest
+    {
+        var line = new Line { PFeet = from.MiddleFeet, QFeet = to.MiddleFeet };
+        for (int ax = from.Base.x; ax < from.Base.x + from.Size; ax++)
+            for (int ay = from.Base.y; ay < from.Base.y + from.Size; ay++)
+                for (int bx = to.Base.x; bx < to.Base.x + to.Size; bx++)
+                    for (int by = to.Base.y; by < to.Base.y + to.Size; by++)
+                    {
+                        line.PSquare = new Vector2Int(ax, ay);
+                        line.QSquare = new Vector2Int(bx, by);
+                        for (int p = 0; p < 9; p++)
+                        {
+                            line.P = new Vector2(ax + PointOffsets[p / 3], ay + PointOffsets[p % 3]);
+                            for (int q = 0; q < 9; q++)
+                            {
+                                line.Q = new Vector2(bx + PointOffsets[q / 3], by + PointOffsets[q % 3]);
+                                if (test.IsClear(in line))
+                                    return true;
+                            }
+                        }
+                    }
         return false;
+    }
+
+    /// <summary>A line of effect: clear when it touches no blocking square below that square's top.</summary>
+    private struct SolidTest : ILineTest
+    {
+        public Dictionary<Vector2Int, float> Solid;
+
+        public bool IsClear(in Line line)
+        {
+            foreach (KeyValuePair<Vector2Int, float> entry in Solid)
+                if (TouchesSquare(line.P, line.Q, entry.Key, out float t0, out float t1)
+                    && Mathf.Min(Mathf.Lerp(line.PFeet, line.QFeet, t0), Mathf.Lerp(line.PFeet, line.QFeet, t1)) < entry.Value)
+                    return false;
+            return true;
+        }
+    }
+
+    /// <summary>How near a line passes a square to touch it, in squares: well under <see cref="Inset"/>, well over a float's error.</summary>
+    private const float TouchEps = 1e-3f;
+
+    /// <summary>
+    /// Whether the segment from <paramref name="p"/> to <paramref name="q"/> (corner units) meets square
+    /// <paramref name="square"/>, its edges and corners included (PHB p.310: a line that even touches a blocking square is not
+    /// clear); <paramref name="t0"/>..<paramref name="t1"/> is the part that does (0 at p, 1 at q).
+    /// </summary>
+    internal static bool TouchesSquare(Vector2 p, Vector2 q, Vector2Int square, out float t0, out float t1)
+    {
+        t0 = 0f;
+        t1 = 1f;
+        return ClipClosed(q.x - p.x, p.x - square.x, ref t0, ref t1) && ClipClosed(q.y - p.y, p.y - square.y, ref t0, ref t1);
+    }
+
+    /// <summary>The part of t0..t1 for which start + t·d lies in 0..1, widened by <see cref="TouchEps"/>.</summary>
+    private static bool ClipClosed(float d, float start, ref float t0, ref float t1)
+    {
+        const float lo = -TouchEps, hi = 1f + TouchEps;
+        if (Mathf.Abs(d) < PointEps)
+            return start >= lo && start <= hi;
+        float a = (lo - start) / d, b = (hi - start) / d;
+        if (a > b)
+        {
+            float swap = a;
+            a = b;
+            b = swap;
+        }
+        if (a > t0) t0 = a;
+        if (b < t1) t1 = b;
+        return t0 <= t1;
     }
 
     /// <summary>
@@ -327,7 +432,7 @@ public static class CreatureLineOfEffect
     /// <summary>
     /// Whether the segment from <paramref name="p"/> to <paramref name="q"/> (corner units) meets the open interior of
     /// square <paramref name="square"/>; <paramref name="t0"/>..<paramref name="t1"/> is the part inside (0 at p, 1 at q).
-    /// Touching an edge or a corner does not count (R10). The cover step's creature squares (soft cover) read it.
+    /// Touching an edge or a corner does not count. The cover step's creature squares (soft cover) read it.
     /// </summary>
     internal static bool SegmentEntersSquare(Vector2 p, Vector2 q, Vector2Int square, out float t0, out float t1)
         => EntersInterior(p, q - p, square, out t0, out t1);
@@ -370,12 +475,12 @@ public static class CreatureLineOfEffect
     /// <summary>
     /// Whether the straight line from <paramref name="p"/> (height <paramref name="pFeet"/>) to <paramref name="q"/>
     /// (<paramref name="qFeet"/>), in corner units (square (x, y) spans x..x+1, y..y+1; its height rising or falling
-    /// evenly), is blocked by <paramref name="solid"/> (each blocking square with its top in feet,
+    /// evenly), is blocked, by the test of the cover corner rules (PHB p.150-151: a line that passes "through" a square; only
+    /// CoverRules asks it, the line of effect itself being <see cref="AnyClearLine{T}"/>), by <paramref name="solid"/> (each blocking square with its top in feet,
     /// <see cref="float.PositiveInfinity"/> for one with no top): it passes through the interior of a blocking square,
     /// runs along the border of two, or passes the point where two meet corner to corner, below their tops. With
-    /// <paramref name="pSpace"/> and <paramref name="qSpace"/> (the ground case: the ends are corners of those spaces), a
+    /// <paramref name="pSpace"/> and <paramref name="qSpace"/> (the ends are corners of those spaces), a
     /// line that leaves a corner of a creature's own square between two blocking squares meeting there is blocked too.
-    /// Shared with the cover step (combat basics step 10).
     /// </summary>
     public static bool IsLineBlocked(Vector2 p, Vector2 q, float pFeet, float qFeet, Dictionary<Vector2Int, float> solid, Space? pSpace, Space? qSpace)
     {

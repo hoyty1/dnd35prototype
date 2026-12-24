@@ -7,8 +7,9 @@ using DND35e.Identifiers;
 /// Darkness (PHB 3.5e): 20-ft radius magical darkness. Deeper Darkness (PHB p.217) is its subclass
 /// (<see cref="DeeperDarknessAreaEffect"/>), so every reader of this type reads both.
 /// - Darkness does NOT block line of sight or targeting.
-/// - Attacks involving darkness squares have concealment (20% miss chance).
-/// - Darkvision/low-light do not negate this spell's concealment.
+/// - A creature in it has concealment (20%), and so has one behind it from a ranged or reach attack; the attacker's own
+///   dark square does not matter by itself (SightZones, batch 17 step 4, DR3).
+/// - Darkvision and low-light vision do not negate it; a devil's sight in darkness does (CreatureSenses.SeesInMagicalDarkness).
 /// - Where a light zone of an equal or higher level overlaps it (Daylight), its squares give no concealment, and both
 ///   zones stay (LightAgainstDarkness, a delegated RAW reading, batch 16 step 8b).
 /// Visual uses black semi-transparent grid-cell shading.
@@ -23,6 +24,7 @@ public class DarknessAreaEffect : PersistentAreaEffect
 
     protected override Color GridHighlightColor => new Color(0f, 0f, 0f, 0.72f);
     protected override bool UseGridHighlighting => true;
+    public override SightEffect SightEffect => SightEffect.MagicalDarkness;
 
     protected override void Awake()
     {
@@ -45,7 +47,7 @@ public class DarknessAreaEffect : PersistentAreaEffect
         MarkVisionCacheDirty();
         LogEffect($"{RadiusText} radius fills with magical darkness.");
         LogEffect("Darkness does not block vision or targeting.");
-        LogEffect("Attacks involving darkness squares have concealment (20% miss chance).");
+        LogEffect("A creature in the darkness, or behind it for a ranged attack, has concealment (20% miss chance).");
     }
 
     private void Update()
@@ -177,56 +179,6 @@ public class DarknessAreaEffect : PersistentAreaEffect
         statusMgr.ActiveEffects.Add(effect);
     }
 
-    /// <summary>As the base rule, but a square a light zone keeps lit (LightAgainstDarkness) is not in the darkness.</summary>
-    public override bool IsWholeSpaceInArea(CharacterController character)
-    {
-        if (!base.IsWholeSpaceInArea(character))
-            return false;
-        foreach (Vector2Int square in character.GetOccupiedSquares())
-        {
-            if (LightAgainstDarkness.IsSuppressedAt(this, square))
-                return false;
-        }
-        return true;
-    }
-
-    public int GetConcealmentMissChance(CharacterController attacker, CharacterController target)
-    {
-        if (attacker == null || target == null)
-            return 0;
-
-        // A square a light zone of an equal or higher level also covers is not dark (LightAgainstDarkness).
-        // The target is in darkness when any square of its space is (PHB p.175); the attacker's own square is CMB-374's.
-        bool attackerInDarkness = IsCellInArea(attacker.GridPosition, attacker) && !LightAgainstDarkness.IsSuppressedAt(this, attacker.GridPosition);
-        bool targetInDarkness = false;
-        foreach (Vector2Int square in target.GetOccupiedSquares())
-        {
-            if (IsCellInArea(square, target) && !LightAgainstDarkness.IsSuppressedAt(this, square))
-            {
-                targetInDarkness = true;
-                break;
-            }
-        }
-        bool pathCrossesDarkness = false;
-
-        if (!attackerInDarkness && !targetInDarkness)
-        {
-            foreach (Vector2Int cell in EnumerateLineCells(attacker.GridPosition, target.GridPosition))
-            {
-                if (cell == attacker.GridPosition || cell == target.GridPosition)
-                    continue;
-
-                if (AffectedCells != null && AffectedCells.Contains(cell) && !LightAgainstDarkness.IsSuppressedAt(this, cell))
-                {
-                    pathCrossesDarkness = true;
-                    break;
-                }
-            }
-        }
-
-        return (attackerInDarkness || targetInDarkness || pathCrossesDarkness) ? 20 : 0;
-    }
-
     private void RemoveConcealment(CharacterController character)
     {
         if (character == null)
@@ -255,51 +207,16 @@ public class DarknessAreaEffect : PersistentAreaEffect
         }
     }
 
-    // Darkness provides concealment but never blocks line of sight.
-    public static bool BlocksVision(CharacterController observer, CharacterController target)
-    {
-        return false;
-    }
-
-    public static int GetAttackConcealmentMissChance(CharacterController attacker, CharacterController target)
-    {
-        if (attacker == null || target == null)
-            return 0;
-
-        bool attackerInDarkness = IsPositionInMagicalDarkness(attacker.GridPosition);
-        bool targetInDarkness = IsPositionInMagicalDarkness(target.GridPosition);
-        bool pathCrossesDarkness = IsLineBlockedByMagicalDarkness(attacker.GridPosition, target.GridPosition, includeEndpoints: false);
-
-        return (attackerInDarkness || targetInDarkness || pathCrossesDarkness) ? 20 : 0;
-    }
-
     public static bool IsPositionInMagicalDarkness(Vector2Int position)
     {
         RebuildDarknessCellCacheIfNeeded();
         return CachedDarknessCells.Contains(position);
     }
 
-    public static bool IsLineBlockedByMagicalDarkness(Vector2Int from, Vector2Int to, bool includeEndpoints = true)
-    {
-        RebuildDarknessCellCacheIfNeeded();
-        if (CachedDarknessCells.Count == 0)
-            return false;
-
-        foreach (Vector2Int cell in EnumerateLineCells(from, to))
-        {
-            if (!includeEndpoints && (cell == from || cell == to))
-                continue;
-
-            if (CachedDarknessCells.Contains(cell))
-                return true;
-        }
-
-        return false;
-    }
-
     public static void InvalidateVisionCache()
     {
         DarknessCellCacheDirty = true;
+        SightZones.Invalidate();
     }
 
     private static void MarkVisionCacheDirty()
@@ -324,41 +241,4 @@ public class DarknessAreaEffect : PersistentAreaEffect
         DarknessCellCacheDirty = false;
     }
 
-    /// <summary>The squares of the straight line from <paramref name="start"/> to <paramref name="end"/>, both included (the darkness line test).</summary>
-    public static IEnumerable<Vector2Int> LineCells(Vector2Int start, Vector2Int end) => EnumerateLineCells(start, end);
-
-    private static IEnumerable<Vector2Int> EnumerateLineCells(Vector2Int start, Vector2Int end)
-    {
-        int x0 = start.x;
-        int y0 = start.y;
-        int x1 = end.x;
-        int y1 = end.y;
-
-        int dx = Mathf.Abs(x1 - x0);
-        int dy = Mathf.Abs(y1 - y0);
-        int sx = x0 < x1 ? 1 : -1;
-        int sy = y0 < y1 ? 1 : -1;
-        int err = dx - dy;
-
-        while (true)
-        {
-            yield return new Vector2Int(x0, y0);
-
-            if (x0 == x1 && y0 == y1)
-                break;
-
-            int e2 = err << 1;
-            if (e2 > -dy)
-            {
-                err -= dy;
-                x0 += sx;
-            }
-
-            if (e2 < dx)
-            {
-                err += dx;
-                y0 += sy;
-            }
-        }
-    }
 }

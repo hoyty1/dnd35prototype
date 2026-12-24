@@ -846,7 +846,7 @@ public static class AreaAimSearch
             var darkness = new List<LightAgainstDarkness.Zone>();
             var light = new List<LightAgainstDarkness.Zone>();
             LightAgainstDarkness.CurrentZones(darkness, light);
-            value = ConcealmentValue.ZoneValue(spell, caster, all, p.Cells, darkness, light, rounds, out reason);
+            value = ConcealmentValue.ZoneValue(spell, caster, all, p.Cells, darkness, light, rounds, out reason, p.Volume);
         }
         p.Value = value;
         p.Score = value;

@@ -23,16 +23,18 @@ using DND35e.Identifiers;
 /// </summary>
 public static class LightAgainstDarkness
 {
-    /// <summary>One zone of light or magical darkness: its squares and its spell level.</summary>
+    /// <summary>One zone of light or magical darkness: its squares, its spell level and its extent in height (null: every height).</summary>
     public struct Zone
     {
         public HashSet<Vector2Int> Cells;
         public int Level;
+        public AreaVolume Volume;
 
-        public Zone(HashSet<Vector2Int> cells, int level)
+        public Zone(HashSet<Vector2Int> cells, int level, AreaVolume volume = null)
         {
             Cells = cells;
             Level = level;
+            Volume = volume;
         }
     }
 
@@ -113,65 +115,55 @@ public static class LightAgainstDarkness
         if (dark != null && darkness != null)
             for (int i = 0; i < dark.Count; i++)
                 if (dark[i] != null && dark[i].AffectedCells != null)
-                    darkness.Add(new Zone(dark[i].AffectedCells, LevelOf(dark[i])));
+                    darkness.Add(new Zone(dark[i].AffectedCells, LevelOf(dark[i]), dark[i].VerticalExtent));
         List<DaylightAreaEffect> lit = AreaEffectManager.Instance.GetEffectsOfType<DaylightAreaEffect>();
         if (lit != null && light != null)
             for (int i = 0; i < lit.Count; i++)
                 if (lit[i] != null && lit[i].AffectedCells != null)
-                    light.Add(new Zone(lit[i].AffectedCells, LevelOf(lit[i])));
+                    light.Add(new Zone(lit[i].AffectedCells, LevelOf(lit[i]), lit[i].VerticalExtent));
     }
 
     /// <summary>
     /// The squares that are magically dark given <paramref name="darkness"/> and <paramref name="light"/>: a square of a
     /// darkness zone that no light zone of an equal or higher level also covers. The rules' cache
-    /// (DarknessAreaEffect.IsPositionInMagicalDarkness) and the AI's darkness value (a zone it might cast added to the
-    /// zones in play) both use it.
+    /// (DarknessAreaEffect.IsPositionInMagicalDarkness) and the scenarios' use it; sight takes them zone by zone, with their
+    /// heights (<see cref="DarkAreas"/>).
     /// </summary>
     public static HashSet<Vector2Int> DarkCells(List<Zone> darkness, List<Zone> light)
     {
         var result = new HashSet<Vector2Int>();
-        if (darkness == null)
-            return result;
-        for (int d = 0; d < darkness.Count; d++)
-        {
-            Zone zone = darkness[d];
-            if (zone.Cells == null)
-                continue;
-            foreach (Vector2Int cell in zone.Cells)
-            {
-                if (result.Contains(cell))
-                    continue;
-                bool suppressed = false;
-                if (light != null)
-                {
-                    for (int l = 0; l < light.Count && !suppressed; l++)
-                        suppressed = light[l].Cells != null && light[l].Cells.Contains(cell) && LightSuppresses(light[l].Level, zone.Level);
-                }
-                if (!suppressed)
-                    result.Add(cell);
-            }
-        }
+        for (int d = 0; darkness != null && d < darkness.Count; d++)
+            if (darkness[d].Cells != null)
+                result.UnionWith(DarkCellsOf(darkness[d], light));
         return result;
     }
 
-    /// <summary>
-    /// Whether an attack from <paramref name="from"/> to <paramref name="to"/> involves a dark square of
-    /// <paramref name="darkCells"/> (the attacker's square, the target's, or one the straight line between them crosses):
-    /// the game's Darkness concealment test (DarknessAreaEffect.GetAttackConcealmentMissChance), on any set of squares.
-    /// </summary>
-    public static bool AttackInvolvesDarkness(Vector2Int from, Vector2Int to, HashSet<Vector2Int> darkCells)
+    /// <summary>The squares of one darkness that no light of <paramref name="light"/> keeps lit: the zone's own set when none does.</summary>
+    private static HashSet<Vector2Int> DarkCellsOf(Zone zone, List<Zone> light)
     {
-        if (darkCells == null || darkCells.Count == 0)
-            return false;
-        if (darkCells.Contains(from) || darkCells.Contains(to))
-            return true;
-        foreach (Vector2Int cell in DarknessAreaEffect.LineCells(from, to))
+        HashSet<Vector2Int> cells = zone.Cells;
+        for (int l = 0; light != null && l < light.Count; l++)
         {
-            if (cell == from || cell == to)
+            if (light[l].Cells == null || !LightSuppresses(light[l].Level, zone.Level) || !cells.Overlaps(light[l].Cells))
                 continue;
-            if (darkCells.Contains(cell))
-                return true;
+            if (cells == zone.Cells)
+                cells = new HashSet<Vector2Int>(cells);
+            cells.ExceptWith(light[l].Cells);
         }
-        return false;
+        return cells;
+    }
+
+    /// <summary>
+    /// The magically dark squares, zone by zone with their heights, as sight meets them (SightZones; batch 17 step 4): the
+    /// zones in play, and for the AI's value of a darkness or light it might cast that zone with them (ConcealmentValue).
+    /// </summary>
+    internal static void DarkAreas(List<Zone> darkness, List<Zone> light, List<SightZones.Area> into)
+    {
+        for (int d = 0; darkness != null && d < darkness.Count; d++)
+        {
+            HashSet<Vector2Int> cells = darkness[d].Cells != null ? DarkCellsOf(darkness[d], light) : null;
+            if (cells != null && cells.Count > 0)
+                into.Add(new SightZones.Area(cells, darkness[d].Volume, "Magical Darkness"));
+        }
     }
 }

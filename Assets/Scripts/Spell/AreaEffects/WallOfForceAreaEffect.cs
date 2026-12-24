@@ -234,39 +234,6 @@ public class WallOfForceAreaEffect : PersistentAreaEffect, ILineOfEffectBlocker,
     }
 
     // ═══════════════════════════════════════════════════
-    // LINE OF EFFECT / SIGHT BLOCKING
-    // ═══════════════════════════════════════════════════
-
-    /// <summary>
-    /// Check if a Wall of Force cell blocks line of sight/effect.
-    /// All cells block (no breach possible).
-    /// </summary>
-    public static bool DoesCellBlockLineOfSight(Vector2Int cell)
-    {
-        return DoesCellBlockMovement(cell);
-    }
-
-    /// <summary>
-    /// Static check: does any active Wall of Force block LoE between two cells?
-    /// Uses Bresenham line traversal.
-    /// </summary>
-    public static bool BlocksLineOfEffectStatic(Vector2Int from, Vector2Int to)
-    {
-        if (!AreaEffectManager.HasInstance)
-            return false;
-
-        List<WallOfForceAreaEffect> walls = AreaEffectManager.Instance.GetEffectsOfType<WallOfForceAreaEffect>();
-        if (walls == null || walls.Count == 0)
-            return false;
-
-        HashSet<Vector2Int> allCells = GetAllWallOfForceCells();
-        if (allCells.Count == 0)
-            return false;
-
-        return WindWallAreaEffect.LineSegmentCrossesAnyCellPublic(from, to, allCells);
-    }
-
-    // ═══════════════════════════════════════════════════
     // ILineOfEffectBlocker IMPLEMENTATION
     // ═══════════════════════════════════════════════════
 

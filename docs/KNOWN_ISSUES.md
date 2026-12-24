@@ -30,17 +30,17 @@ Entries per section:
 |---|---|---|---|---|---|---|
 | [Build, repo and tooling](issues/REPO.md) | REPO | 0 | 4 | 8 | 12 | REPO-019 |
 | [Runtime loop and core](issues/CORE.md) | CORE | 0 | 5 | 27 | 32 | CORE-042 |
-| [Combat](issues/CMB.md) | CMB | 0 | 56 | 222 | 278 | CMB-444 |
-| [Grid and movement](issues/GRID.md) | GRID | 0 | 13 | 32 | 45 | GRID-063 |
-| [Spells and metamagic](issues/SPL.md) | SPL | 0 | 133 | 321 | 454 | SPL-578 |
+| [Combat](issues/CMB.md) | CMB | 0 | 54 | 222 | 276 | CMB-444 |
+| [Grid and movement](issues/GRID.md) | GRID | 0 | 12 | 30 | 42 | GRID-063 |
+| [Spells and metamagic](issues/SPL.md) | SPL | 0 | 133 | 320 | 453 | SPL-578 |
 | [Characters, feats and classes](issues/CHR.md) | CHR | 0 | 60 | 143 | 203 | CHR-270 |
-| [Creatures, templates and summoning](issues/CRE.md) | CRE | 0 | 228 | 171 | 399 | CRE-487 |
+| [Creatures, templates and summoning](issues/CRE.md) | CRE | 0 | 228 | 170 | 398 | CRE-487 |
 | [Encounters](issues/ENC.md) | ENC | 0 | 17 | 41 | 58 | ENC-067 |
 | [Items, store, crafting and treasure](issues/ITM.md) | ITM | 0 | 112 | 331 | 443 | ITM-561 |
 | [AI](issues/AI.md) | AI | 0 | 5 | 71 | 76 | AI-125 |
 | [UI](issues/UI.md) | UI | 0 | 4 | 64 | 68 | UI-073 |
 | [Tests](issues/TST.md) | TST | 0 | 1 | 37 | 38 | TST-062 |
-| **All** | | 0 | 638 | 1468 | 2106 | |
+| **All** | | 0 | 635 | 1464 | 2099 | |
 
 ## Top issues
 

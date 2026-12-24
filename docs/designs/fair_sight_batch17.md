@@ -1,6 +1,6 @@
 # Batch 17: fair sight
 
-> Status (2026-12-24): **being built: steps 1 (senses as data), 2 (one sight rule), 3 (who is seen, in two parts, the second its item 6, invisibility) and 3b (precision, lost Dexterity and Blind-Fight) are built; the others are not.** Re-anchored on **d1b711af** (2026-12-23) by the launch check. What moved since the last anchor b9926266: one commit of game code, d1b711af (one path search answers every square of a move choice, AI-019), which steps 3, 4, 4b, 5, 7 and 18 now name; and one commit of issue entries, 9f0628c0, which split CHR-190 and showed gaps in steps 6, 9, 10, 22d and 23 ("Not verified" lists every part that the launch check changed). Every member, file, issue id, suite and scenario filter that the plan names was looked up at d1b711af, and the counts marked "at b9926266" are the same there. Earlier on that day the plan was corrected against the books and the twelve groups of rules fixes built since a786226c; its other code claims are from f4ab1af5 (2026-12-18 and 2026-12-19). Every owner question is answered (2026-12-19: every default applies). Combat basics (`docs/designs/combat_basics.md`) is closed; the plan uses its steps 1, 2, 7, 9, 10, 10b, 10c, 13, 16-19 and 22b-22d, named below by their built members. No other rules fix is assumed: where a step builds part of an open issue, it names the issue.
+> Status (2026-12-24): **being built: steps 1 (senses as data), 2 (one sight rule), 3 (who is seen, in two parts, the second its item 6, invisibility), 3b (precision, lost Dexterity and Blind-Fight) and 4 (what blocks the view) are built; the others are not.** Re-anchored on **d1b711af** (2026-12-23) by the launch check. What moved since the last anchor b9926266: one commit of game code, d1b711af (one path search answers every square of a move choice, AI-019), which steps 3, 4, 4b, 5, 7 and 18 now name; and one commit of issue entries, 9f0628c0, which split CHR-190 and showed gaps in steps 6, 9, 10, 22d and 23 ("Not verified" lists every part that the launch check changed). Every member, file, issue id, suite and scenario filter that the plan names was looked up at d1b711af, and the counts marked "at b9926266" are the same there. Earlier on that day the plan was corrected against the books and the twelve groups of rules fixes built since a786226c; its other code claims are from f4ab1af5 (2026-12-18 and 2026-12-19). Every owner question is answered (2026-12-19: every default applies). Combat basics (`docs/designs/combat_basics.md`) is closed; the plan uses its steps 1, 2, 7, 9, 10, 10b, 10c, 13, 16-19 and 22b-22d, named below by their built members. No other rules fix is assumed: where a step builds part of an open issue, it names the issue.
 
 Books are cited by printed page (PDF page = printed + 1) and never quoted at length. Paths are under `Assets/Scripts/` unless they start with `docs/`. "CB 9" means step 9 of the combat basics plan.
 
@@ -55,10 +55,10 @@ All of these hashes equal those of the full run on b9926266. Smoke and the soaks
 | 1 | A blinded creature still threatens and flanks, and makes no attack of opportunity: the Blinded row keeps `PreventsAoO` (R1; corrected at the step, RULES_COVERAGE 4.1, 2026-12-19). One "can threaten" predicate, `ThreatSystem.CanThreatenAnything` and `ConditionsPreventThreatening`. Invisibility gives no AC bonus. | 3, 3b, 8 |
 | 2 | The final weapon terms. | 8, 20b |
 | 7 | One touch attack rule, `Combat/Core/TouchAttackRules.cs`: `Attack`, `ArmorClass`, `MissesByConcealment` (the target's concealment or a blinded attacker's 50%, whichever is higher) and `MissesByAttackerBlink`. `UnseenAttacker.Capture` keeps an unseen attacker's +2 and the defender's lost Dexterity when its invisibility ends at the touch. `SpellCaster.TouchAttackMissesByConcealment` forwards to the rule. | 3, 3b, 9, 20b |
-| 9 | `Spell/AreaEffects/CreatureLineOfEffect.cs`: corner lines on the ground, the middle line aloft, a touched edge passes, answers cached and cleared at every turn start. Step 4 corrects the touched edge (GRID-055) and the single middle line (GRID-056), for effect and sight alike. The line walk `IsLineBlocked` and the `Space` struct are public. `HasGazeLine` lets a gaze pass a Wall of Force (`IGazeTransparentBlocker`). Wall of Fire blocks nothing and keeps its flat 20% miss chance. | 4, 8 |
-| 10 | `Combat/Core/CoverRules.cs` (`CoverKind`, `AgainstAttack`, `HasReflexCover`, `BlocksAttackOfOpportunity`), `ShootingIntoMeleeRules`, and the AI fact `FactKey.CoverFromObserver`. `CoverRules.WallCover` gives an aloft pair no cover from a wall at all (GRID-056, step 4). | 4, 10, 19 |
+| 9 | `Spell/AreaEffects/CreatureLineOfEffect.cs`: corner lines on the ground, the middle line aloft, a touched edge passes, answers cached and cleared at every turn start. Step 4 corrected the touched edge (GRID-055) and the single middle line (GRID-056), for effect and sight alike. The line walk `IsLineBlocked` and the `Space` struct are public. `HasGazeLine` lets a gaze pass a Wall of Force (`IGazeTransparentBlocker`). Wall of Fire blocks nothing and kept its flat 20% miss chance until step 4. | 4, 8 |
+| 10 | `Combat/Core/CoverRules.cs` (`CoverKind`, `AgainstAttack`, `HasReflexCover`, `BlocksAttackOfOpportunity`), `ShootingIntoMeleeRules`, and the AI fact `FactKey.CoverFromObserver`. `CoverRules.WallCover` gave an aloft pair no cover from a wall at all (GRID-056, fixed at step 4). | 4, 10, 19 |
 | 10b, 10c | `NPCDefinition.SkillRanks`, `RacialSkillBonuses` and `ConditionalSkillBonuses`, filled from `Character/Creatures/MonsterSkillData.cs` for every in-scope creature and dragon by `NpcSkillRules.ApplyFromDefinition` (but not for the human commoner and the human and half-orc warriors: CRE-485). A conditional bonus carries a tag from `SkillBonusConditions` and sits on `CharacterStats.ConditionalSkillBonuses`, which no total reads yet; a check that knows its condition applies it under `NpcSkillRules.ConditionalLedgerSource`. | 1, 6, 10 |
-| 13 | The run, `Combat/Core/RunRules.cs`: refused while blinded (`StartRefusal`) and on or across the four fog and cloud zones and Sleet Storm (`IsSightObscuredAt`, over its own list in `ObscuresSight`). | 4, 4b, 5, 7 |
+| 13 | The run, `Combat/Core/RunRules.cs`: refused while blinded (`StartRefusal`) and on or across the four fog and cloud zones and Sleet Storm (`IsSightObscuredAt`, over the zones' `SightEffect` since step 4). | 4, 4b, 5, 7 |
 | 16, 17 | Ready, `Combat/Core/ReadyRules.cs` and `Combat/Actions/Executors/GameManager.ReadyAction.cs`: four triggers matched on true positions and actions, and a readied counterspell whose Spellcraft check is made in `DispelMagicService.TryResolveCounterspell`. The AI's choice is `AI/AiReadyChoice.cs`. | 8, 17, 23 |
 | 18, 19 | Spring Attack and Shot on the Run (`MoveAttackMoveRules`, `AI/AiMoveAttackMoveChoice.cs`); Whirlwind Attack and Manyshot (`Combat/Core/FeatAttackRules.cs`, `AI/AiFeatAttackChoice.cs`). Whirlwind attacks every enemy in reach (`WhirlwindAttackRules.Targets`). | 8, 17 |
 | 22b | `Combat/Core/EncounterAwareness.cs`: `Decide(combatants, check)`, called once by `GameManager.StartCombat` (`DecideBattleStartAwareness`), the result kept in `GameManager.BattleStartAwareness`. Its hearing helpers: `CannotHear`, `InaudibleReason`, `MovesQuietly`, `DistanceFeet`, `DistanceDcModifier`. The harness option `awareness=` (`all` or `rule`). The special senses are left out (CMB-028). | 6, 7b, 10 |
@@ -69,7 +69,7 @@ All of these hashes equal those of the full run on b9926266. Smoke and the soaks
 Combat basics is closed. Steps 6 and 10 cannot run without CB 10b-10c and 22b-22d. The rules fixes of 2026-12-23 changed these members that the plan touches:
 
 - **The surprise round:** its turn ends the flat-footed state (`ConditionService.OnTurnStart`), and the unaware roll initiative after it (`TurnService.RollInitiativeForSurprised`).
-- **Zones:** a zone holds a creature by any square of its space (`PersistentAreaEffect.IsCharacterInArea`). `IsWholeSpaceInArea` answers R1's test for adjacent melee, and `SightObscuringMissChance` is the clouds' one distance test (F12).
+- **Zones:** a zone holds a creature by any square of its space (`PersistentAreaEffect.IsCharacterInArea`). `IsWholeSpaceInArea` and `SightObscuringMissChance`, the clouds' one distance test (F12), are gone since step 4: `SightZones` answers both.
 - **Areas and moves:** cones and lines take the squares the books draw, a stopped move ends in a legal space (`GameManager.EndMoveInLegalSpace`), and a swarm harms everyone in its space (`SwarmRules`).
 - **The AI's second move** (`AIService.TrySecondApproach`): one more AI choice that must ask what its creature knows.
 
@@ -132,7 +132,7 @@ Counts are greps or scripts over the source with comments removed, so treat them
   - `CanVisuallyPerceive` is a real sight test, written for withdraw (batch 12) and used since by gazes, auras, Cleave and bardic music. It knows blindness, invisibility, outlines, fog and Hide from Undead.
 - **F10. The miss chance is computed with options.** `GetMissChanceCore` takes ranged or melee, "if outlined by Faerie Fire", "without magical darkness", and may have no attacker at all. It counts a blinded attacker's own 50% elsewhere, in the attack. Any one sight rule must carry those options.
 - **F11. The sneak attack gate tests concealment without naming the attacker** (CMB-311). It ignores a blinded rogue (CMB-302) and darkness between the two, and refuses a rogue with See Invisibility. Favored enemy damage ignores invisibility and incorporeality (CRE-300). Fixed in step 3b.
-- **F12. Obscuring zones disagree with the book.**
+- **F12. Obscuring zones disagree with the book.** Its first three points are fixed in step 4.
   - The five cloud effects share one distance test, `PersistentAreaEffect.SightObscuringMissChance`: 20% within 5 feet or when only part of the target is inside, otherwise 50%. But an attack asks it only for Obscuring Mist and Fog Cloud (`EvaluateEffectMissChanceAgainstAttacker`). Solid Fog, Stinking Cloud and Sleet Storm give a flat 20% at any distance.
   - Wall of Fire gives 20%, where the book makes it opaque.
   - `DarknessAreaEffect.GetAttackConcealmentMissChance` also gives 20% when only the attacker's own square is dark, and measures from anchor square to anchor square (CMB-374).
@@ -180,7 +180,7 @@ Rules are in our own words. The step that applies a reading records it in `docs/
     | Incorporeal | its own immunity does (DMG p.295) | no (MM p.310; CMB-337) |
 
   - A gazer that has concealment (20%) from a looker is met without a save that often. This is rolled apart from averting the eyes (DMG p.294). A looker from which the gazer has total concealment meets no gaze and rolls nothing (DR41).
-- **R2. Line of sight and line of effect** (PHB p.310, p.176). A has line of sight to B if any line from any point of A's space to any point of B's is clear. A line that touches a blocking square is not clear. It works both ways. A blind viewer has none, nor does anyone to an invisible target. Line of effect is the same test without the limits of vision: a solid barrier stops it, fog, darkness and invisibility do not. Today's shared line walk passes a touched edge and uses one line aloft; step 4 corrects it once for both (GRID-055, GRID-056). Cover keeps its own corner test (PHB p.150-151). This test and R1's are opposites: one clear line is enough to see, and one crossed line is enough to conceal. They need separate code.
+- **R2. Line of sight and line of effect** (PHB p.310, p.176). A has line of sight to B if any line from any point of A's space to any point of B's is clear. A line that touches a blocking square is not clear. It works both ways. A blind viewer has none, nor does anyone to an invisible target. Line of effect is the same test without the limits of vision: a solid barrier stops it, fog, darkness and invisibility do not. The shared line walk passed a touched edge and used one line aloft; step 4 corrected it once for both (GRID-055, GRID-056). Cover keeps its own corner test (PHB p.150-151). This test and R1's are opposites: one clear line is enough to see, and one crossed line is enough to conceal. They need separate code.
 - **R3. Light** (PHB p.164-165).
   - Bright light: everyone sees. Shadowy illumination: concealment, and a creature may hide. Darkness: creatures without darkvision are in effect blinded.
   - Low-light vision doubles the radius of light sources. Dragons see twice as well as humans in normal light and four times as well in shadowy light, and have darkvision 120 feet (MM p.69). A giant owl sees five times as far as a human in dim light (MM p.205).
@@ -256,7 +256,7 @@ Where the books are silent or unclear. Each is recorded as a "delegated RAW read
 - **DR1. The light on the subject decides whether it is seen,** together with the viewer's senses. A creature in the dark sees a lit foe; the lit foe does not see it. *Strong:* the DMG's kobold example (DMG p.22) and its guards in the dark (DMG p.67). Only PHB p.164 read alone points the other way.
 - **DR2. R4 splits in two.** Miss chance, precision damage and gazes are judged for each pair of creatures: can A see B? Movement, AC and skill penalties follow the creature itself: is it standing in, or moving into, darkness it cannot see through? *Medium:* it follows from DR1.
 - **DR3. Magical darkness gives concealment** when the subject stands in it, or, for ranged and reach attacks, when R1's line passes through it. The attacker's own dark square counts only if the line has to cross more dark squares. Ordinary darkness works by DR1 instead, because the DMG's examples settle it and no page does so for the spell. *Medium.* This narrows a batch 16 behaviour.
-- **DR4. Fog.** If either creature stands in the cloud, the distance between them decides, as the spells say (R6). If neither does, the cloud blocks sight when every line between them crosses more than 5 feet of it. *Medium.* The spells do not cover the second case. A creature with part of its space outside the cloud is seen by that part: 20%, never total (as built, `SightObscuringMissChance`).
+- **DR4. Fog.** If either creature stands in the cloud, the distance between them decides, as the spells say (R6). If neither does, the cloud blocks sight when every line between them crosses more than 5 feet of it. *Medium.* The spells do not cover the second case. A creature with part of its space outside the cloud is seen by that part: 20%, never total.
 - **DR5. Wall of Ice and Resilient Sphere do not block sight.** Their entries do not say (PHB p.258, p.299). *Medium.*
 - **DR6. The DMG's DCs for invisible creatures are followed** over the PHB glossary, which gives the *square* at Spot DC 20 or 40 (PHB p.309-310) and contradicts both the DMG and PHB p.83. PHB p.153 also leans toward the glossary. "Fights" in R9 means the creature attacked, or cast a spell with words, since the observer's last turn. "Active" for Spot means it moved or acted in that time. *Medium.*
 - **DR7. One Listen roll per observer and round,** at the start of its turn, against all unseen foes together. A free Spot roll comes only when an unseen foe within 30 feet has moved or acted since the observer's last one. No unseen foe in range means no roll. *Listen strong, Spot medium.*
@@ -360,7 +360,7 @@ Where the books are silent or unclear. Each is recorded as a "delegated RAW read
 
 ```csharp
 // Combat/Core/SightRules.cs (step 2): the one sight rule. Built so far: Look in both forms and its halves Sees and Concealment, SightLook without ByBlindsight,
-// SightQuery, IsInvisibleTo (step 3), and the causes that exist today. The step that first needs another member or cause adds it.
+// SightQuery, IsInvisibleTo (step 3), HasLineOfSight, ObscuredPercent and MeetsMagicalDarkness (step 4), and the causes that exist today. The step that first needs another member or cause adds it.
 public enum SightCause { None, NotInPlay, Blinded, Sightless, Warded, Invisible, Hidden, Opaque, Obscured, Dark,
                          Shadowy, MagicalDarkness, Averted, Blur }
 public readonly struct SightLook {
@@ -388,6 +388,16 @@ public static class SightRules {
 
 // Spell/AreaEffects/PersistentAreaEffect.cs (step 4)
 public enum SightEffect { None, Cloud, Blocking, Opaque, MagicalDarkness }   // Blocking = sleet storm
+// and on the zone: SightEffect, SightCells and SightCellCount (a Wall of Fire's burning squares only)
+
+// Combat/Core/SightZones.cs (step 4): the geometry under Look, over two CreatureLineOfEffect.Space values
+internal static class SightZones {
+    internal static bool Any { get; }                                     // false on a clear field: nothing is walked
+    internal static bool HasLineOfSight(Space from, Space to, out SightCause cause, out string why);                             // R2: one clear line
+    internal static bool IsConcealed(Space from, Space to, bool ranged, bool darkness, out SightCause cause, out string why);    // R1: one crossed line
+    internal static bool IsPartlyBehindOpaque(Space from, Space to, bool ranged, out string why);
+    internal static bool Conceals(Space from, Space to, bool ranged, List<Area> areas, bool standingInCounts = true);            // on any areas: the AI's darkness
+}
 
 // Character/Stats/CreatureSenses.cs (step 1): replaces the scattered fields of F14
 public enum NaturalHiding { None, Invisible, InvisibleInLight, ShadowBlend }  // R18
@@ -465,7 +475,7 @@ public interface IKnowledgeProvider {                                      // no
 | `CharacterController.TryResolveLastKnownPositionAutoMiss`, and the AI's `IsLastKnownPositionAutoMiss` | gone: an attack names a square (step 8) |
 | `TargetNumbers.*` | the observer becomes the first parameter (step 13b). Under fair information `BelievedSquareOf` and `BelievedElevationOf` ask `Where`, for allies too (step 21) |
 | `AttackValue.ExpectedRoundDamage`, `ExpectedSingleAttackDamage` | an optional `observer` at the end; without one, the truth, for rules and tests (step 13b) |
-| `CreatureLineOfEffect.Compute` | one test of nine points for effect and sight, on the ground and aloft; `CoverRules` keeps the old line walk for its own rules (step 4) |
+| `CreatureLineOfEffect.Compute` | one test of nine points for effect and sight, on the ground and aloft; `CoverRules` keeps the old line walk for its own rules (step 4, done: `AnyClearLine` with an `ILineTest`) |
 | `ActionContext` | carries the breath aim that was chosen, so the start gate and the core do not aim again (step 21) |
 | `GameManager.GetAllCharactersForAI` | deleted: rules call `GetCombatantsForRules`, AI choices call `KnowledgeService.KnownTo(observer)` (step 17) |
 
@@ -863,6 +873,18 @@ TEST BUDGET:
 - scenarios: `rules/*darkness*`, `rules/daylight-*`, `rules/*wall*`, `rules/sphere-*`, `rules/turn-undead-*`, `rules/breath-*`, `rules/charge-through-*`, `rules/faerie-fire-*`, `rules/flier-*`, `rules/gaze-*`, `rules/cb-*`, `smoke/*`;
 - static: `ConcealmentRulesTests`, `Area3DTests`, `AreaControlSpellsTests`, `ConcealmentValueTests`, `MovementLegalityTests`, `AttackLegalityTests`, `GazeRulesTests`, `AuraTriggerTests`, `BreathModeTests`, `FlankingReachRulesTests`, `PathSearchTests`, the golden suite with its named changes. In `AttackLegalityTests` the rows that pin the old lines change, each with its reason: `TestLineOfEffectGroundCorners`, `TestLineOfEffectAloftUsesMiddles`, `TestLineOfEffectCacheFollowsBlockers`, and the wall-end row of the cover tests;
 - the full set; every moved seed names its item. Item 1 can move a fight only while a wall or sphere stands.
+
+**Built 2026-12-24**, as planned, with these choices:
+
+- The zones' geometry is a new file, `Combat/Core/SightZones.cs`; `SightRules.Look` asks it, and so does the AI for a darkness it thinks of casting (`SightZones.Conceals`, with the believed spaces). It reads the zones again when a stamp of them changes, so no zone has to announce anything; a test that changes squares in place calls `Invalidate`.
+- `CreatureLineOfEffect.AnyClearLine` takes the test as a struct (`ILineTest`), so effect and sight walk the same lines and nothing is allocated. A square that either creature stands in never blocks it.
+- The spells still leave their mark (an `ActiveSpellEffect` with a miss chance) on the creatures inside. It speaks only for the query without a viewer; with one, the lines decide.
+- **Readings of the step** (RULES_COVERAGE 4.1): fog one square deep hides nothing straight across, but is more than 5 ft. on a slant; between two creatures on the ground its depth is counted flat; a creature in the area by any of its squares is concealed at range; a target partly past the end of a Wall of Fire is concealed (20%) at range; a creature in the wall's own square neither hides nor is hidden by it.
+- **Unseen neighbours** (corrected in the step's review). Standing next to an unseen creature does not tell its square: the DMG has one grope or listen for it (p.295, R9, R12). In sleet a neighbour is struck at 50% in the square where it was last seen or has been pinpointed; one that walked up unseen is missed without a roll, as an invisible one is today, until step 6 lets a struck creature learn its attacker's square (CMB-303) and step 8 lets an attack name a square. Cleave offers no neighbour that is neither seen nor pinpointed. `rules/fs-sleet-moved-neighbour-ui` and `-ai` pin it. The player is offered no ranged target that is unseen and not pinpointed. Attacks at a believed square stay with step 8.
+- The gaze's d% has its own dice context, "Gaze obscured", and its own mark, `SpecialTrace.GazeObscured`; it is rolled before the 50% for averted eyes.
+- `rules/charge-through-solid-fog` and `rules/charge-through-sleet-storm` were laid out anew (DR29): first the zone leaves the dummy in view, and Freedom of Movement (and an incorporeal body, for sleet) lifts the bar on the terrain; then a second zone hides the dummy, and neither helps.
+- The soaks hold one cloud and one darkness that touch sight, and no wall or sphere, so item 1 is proved by the scenarios and suites alone.
+- **Step 5** adds dim light to `SightRules.ObscuredPercent`; **step 7** gives `SightZones`' callers blindsight and true seeing.
 
 ### 4b. Moving in fog (`fs-fog-moves`)
 
@@ -1348,7 +1370,7 @@ What a player will notice after stage 1: rogues cannot sneak attack through dark
   - CRE-338, CRE-480, CRE-208 (1, done);
   - CMB-078, CMB-258, CMB-337, CMB-428, CRE-469, CRE-470, ITM-512, SPL-185, SPL-379, SPL-431, SPL-523, CRE-471, SPL-418, SPL-428, SPL-429, SPL-430 (3, done);
   - CHR-210, CHR-212, CMB-059, CMB-167, CMB-302, CMB-311, CMB-349, CMB-350, CMB-372, CMB-382, CRE-300 (3b, done; CMB-048 with them);
-  - CMB-281, CMB-374, CRE-468, GRID-009, GRID-055, GRID-056, SPL-065 (4); CHR-249, CMB-411, SPL-208, SPL-469, SPL-470 (4b); CRE-481 (5b);
+  - CMB-281, CMB-374, CRE-468, GRID-009, GRID-055, GRID-056, SPL-065 (4, done); CHR-249, CMB-411, SPL-208, SPL-469, SPL-470 (4b); CRE-481 (5b);
   - CMB-182, CMB-228, CMB-341, CMB-427 (6); AI-049, AI-050, CRE-297, CRE-390, CRE-397 (6b); CRE-357, SPL-485 (7);
   - CMB-365, CMB-430, SPL-171 (8); CMB-376, CMB-429 (8b); CMB-183, CMB-303, SPL-329 (9);
   - AI-092 (13b); AI-011 (20); CHR-257 (23, if it is not cut); AI-051, CMB-094, CMB-347, UI-054 (24).

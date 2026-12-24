@@ -6,7 +6,8 @@
 // its Concealment. Step 2 moved both tests here without changing an answer, their known gaps included (the issues named
 // below), and Tests.Combat.SightRulesGoldenTests compares them with a copy of the old code. A later step that corrects a
 // gap does it here and names its cause in that suite. Step 3 made it the only sight test: CharacterController.CanSee, which
-// asked for a miss chance below 50%, is gone.
+// asked for a miss chance below 50%, is gone. Step 4: fog, sleet, a wall of fire and magical darkness are judged by lines
+// between the two spaces (SightZones.cs), not by which creature stands in them.
 // ============================================================================
 using System;
 using System.Collections.Generic;
@@ -28,9 +29,9 @@ public enum SightCause
     Invisible,
     /// <summary>Behind something opaque (a Wall of Fire, PHB p.298).</summary>
     Opaque,
-    /// <summary>In fog, mist or another effect that conceals without a cause of its own here.</summary>
+    /// <summary>Fog, mist or sleet on either creature or between them, or another effect that conceals without a cause of its own here.</summary>
     Obscured,
-    /// <summary>Magical darkness on the subject, the viewer or the line between them (PHB p.216-217).</summary>
+    /// <summary>Magical darkness on the subject or, for a ranged or reach attack, between the two (PHB p.216-217, p.152).</summary>
     MagicalDarkness,
     /// <summary>The viewer averts its eyes from the subject's gaze, or has them shut (MM p.310).</summary>
     Averted,
@@ -84,8 +85,9 @@ internal struct SightQuery
 /// <summary>
 /// The one sight rule (batch 17 step 2). It never reads IsControllable, rolls nothing and writes nothing.
 /// <para>Everything has total concealment from a blinded viewer (50%; PHB p.152, DMG p.300; step 3).</para>
-/// <para>Known gaps, kept by step 2: of the clouds only Obscuring Mist and Fog Cloud ask their distance test (CMB-281), and a cloud, a wall or a darkness between two
-/// creatures hides neither from the other (GRID-009, CMB-374; step 4); ordinary light does not exist (CMB-342, step 5).</para>
+/// <para>What the areas in play do to a look is <see cref="SightZones"/>' (batch 17 step 4): fog, sleet and a wall of fire can take
+/// the line of sight away (<see cref="HasLineOfSight"/>), and they and magical darkness can conceal.</para>
+/// <para>Known gap: ordinary light does not exist (CMB-342, step 5).</para>
 /// </summary>
 public static class SightRules
 {
@@ -118,6 +120,33 @@ public static class SightRules
         why = string.Empty;
         return subject == null ? SightCause.NotInPlay : WhyUnseen(subject, PlainQuery(viewer, subject), out why);
     }
+
+    /// <summary>
+    /// Whether a line of sight between the two creatures is clear (PHB p.310: any one line between their spaces is enough;
+    /// batch 17 step 4): no fog, sleet or wall of fire takes them all. It says nothing of who can see (blindness,
+    /// invisibility): that is <see cref="Look(CharacterController, CharacterController)"/>'s. The same both ways.
+    /// </summary>
+    public static bool HasLineOfSight(CharacterController a, CharacterController b)
+        => a != null && b != null && (a == b || !SightZones.Any
+            || SightZones.HasLineOfSight(CreatureLineOfEffect.Space.Of(a), CreatureLineOfEffect.Space.Of(b), out _, out _));
+
+    /// <summary>
+    /// The percent concealment that fog, sleet or magical darkness gives <paramref name="subject"/> from
+    /// <paramref name="viewer"/> where they stand, 0 to 20, by the lines a ranged attack would take (PHB p.152): the chance to
+    /// need no save against a gaze (DMG p.294; GazeRules). Blur, Displacement, Blink, a wall and averted eyes are not in it.
+    /// Whether the viewer sees the subject at all is the caller's question (DR41).
+    /// </summary>
+    internal static int ObscuredPercent(CharacterController viewer, CharacterController subject, out string why)
+    {
+        why = string.Empty;
+        if (viewer == null || subject == null || viewer == subject || !SightZones.Any)
+            return 0;
+        return SightZones.IsConcealed(CreatureLineOfEffect.Space.Of(viewer), CreatureLineOfEffect.Space.Of(subject), ranged: true,
+            darkness: MeetsMagicalDarkness(viewer), out _, out why) ? CombatCalculationService.ConcealmentMissChance : 0;
+    }
+
+    /// <summary>Whether magical darkness conceals anything from <paramref name="viewer"/>: not from a creature that sees in it (a devil, MM p.51).</summary>
+    internal static bool MeetsMagicalDarkness(CharacterController viewer) => !SenseRules.Of(viewer).SeesInMagicalDarkness;
 
     /// <summary>
     /// Whether <paramref name="creature"/> stands in darkness it cannot see through and is in effect blinded (DMG p.302;
@@ -180,6 +209,10 @@ public static class SightRules
     /// </summary>
     internal static int EffectMissChance(ActiveSpellEffect effect, CharacterController subject, CharacterController viewer, bool ranged)
     {
+        // The mark a zone leaves on a creature inside it speaks for the zone only when nobody in particular looks; for a
+        // viewer the lines between the two decide (SightZones, below).
+        if (viewer != null && IsZoneMark(effect))
+            return 0;
         // A blinded viewer cannot tell a concealed creature from another: VisualConcealment gives it its own 50% for all.
         if (viewer != null && viewer.HasCondition(CombatConditionType.Blinded))
             return 0;
@@ -187,24 +220,6 @@ public static class SightRules
             return 0;
         if (effect.MissChanceAgainstMeleeOnly && ranged)
             return 0;
-
-        if (viewer != null)
-        {
-            // A zone's concealment covers a creature with any square inside (a line to that square crosses the zone), but from
-            // an adjacent melee attacker only a creature whose whole space is inside it (PHB p.152).
-            if (!ranged && effect.SourceAreaEffect != null
-                && subject.GetCurrentSpaceSquares() > 1
-                && viewer.GetMinimumDistanceToTarget(subject, chebyshev: true) <= 1
-                && !effect.SourceAreaEffect.IsWholeSpaceInArea(subject))
-                return 0;
-
-            if (effect.SourceAreaEffect is ObscuringMistAreaEffect mist)
-                return Mathf.Clamp(mist.GetConcealmentMissChance(viewer, subject), 0, 100);
-            if (effect.SourceAreaEffect is FogCloudAreaEffect fog)
-                return Mathf.Clamp(fog.GetConcealmentMissChance(viewer, subject), 0, 100);
-            if (effect.SourceAreaEffect is DarknessAreaEffect darkness)
-                return Mathf.Clamp(darkness.GetConcealmentMissChance(viewer, subject), 0, 100);
-        }
 
         return Mathf.Clamp(effect.MissChance, 0, 100);
     }
@@ -239,9 +254,7 @@ public static class SightRules
         }
 
         StatusEffectManager effects = subject.StatusEffectManager;
-        if (effects == null || effects.ActiveEffects == null)
-            return SightCause.None;
-        for (int i = 0; i < effects.ActiveEffects.Count; i++)
+        for (int i = 0; effects != null && effects.ActiveEffects != null && i < effects.ActiveEffects.Count; i++)
         {
             ActiveSpellEffect effect = effects.ActiveEffects[i];
             if (effect == null || effect.MissChance <= 0 || !IsVisual(effect) || (query.IgnoreMagicalDarkness && IsMagicalDarkness(effect)))
@@ -249,12 +262,14 @@ public static class SightRules
 
             bool hides = CharacterController.IsInvisibilityConcealmentEffect(effect)
                 ? InvisibilityHides(subject, query)
-                // Fog, mist and the like: total concealment hides the subject (PHB p.152). Judged as for a melee attack
-                // whatever the query asks, so a creature that shows a part of its space to a neighbour is seen by it.
+                // Any other effect that gives total concealment hides its bearer (PHB p.152).
                 : effect.IsTotalConcealment || EffectMissChance(effect, subject, viewer, ranged: false) >= 50;
             if (hides)
                 return CauseOf(effect, out why);
         }
+        if (viewer != null && SightZones.Any
+            && !SightZones.HasLineOfSight(CreatureLineOfEffect.Space.Of(viewer), CreatureLineOfEffect.Space.Of(subject), out SightCause cause, out why))
+            return cause;
         return SightCause.None;
     }
 
@@ -306,11 +321,10 @@ public static class SightRules
         // Whoever is blinded has no line of sight to anyone, so everyone else has total concealment from it (PHB p.152, DMG p.300).
         if (viewer != subject && viewer.HasCondition(CombatConditionType.Blinded))
             Raise(CombatCalculationService.TotalConcealmentMissChance, SightCause.Blinded, "Blinded", ref best, ref cause, ref why);
-        // Darkness does not block sight, but an attack that involves a dark square has a 20% miss chance.
-        if (!query.IgnoreMagicalDarkness)
-            Raise(DarknessAreaEffect.GetAttackConcealmentMissChance(viewer, subject), SightCause.MagicalDarkness, "Magical Darkness", ref best, ref cause, ref why);
-        // A Wall of Fire is opaque (PHB p.298): 20% through its burning squares today (GRID-009).
-        Raise(WallOfFireAreaEffect.GetAttackConcealmentMissChance(viewer, subject), SightCause.Opaque, "Wall of Fire", ref best, ref cause, ref why);
+        // Fog, sleet, a wall of fire and magical darkness, by the lines between the two (batch 17 step 4; a blinded viewer's
+        // 50% is all there is).
+        else if (viewer != subject && SightZones.Any)
+            RaiseByZones(subject, query, ref best, ref cause, ref why);
         // Hide from Undead (PHB p.241): total concealment from an undead that has not seen through the ward (D6).
         if (WardSaveLedger.IsHiddenFromUndead(viewer, subject))
             Raise(50, SightCause.Warded, "Hide from Undead", ref best, ref cause, ref why);
@@ -318,6 +332,31 @@ public static class SightRules
         Raise(GazeRules.StanceMissChance(viewer, subject), SightCause.Averted, "Averted eyes", ref best, ref cause, ref why);
         return best;
     }
+
+    /// <summary>
+    /// The concealment of the zones in play (<see cref="SightZones"/>): total without a line of sight, else 20% from fog,
+    /// sleet, darkness or a wall of fire that hides a part of the subject (PHB p.152).
+    /// </summary>
+    private static void RaiseByZones(CharacterController subject, SightQuery query, ref int best, ref SightCause cause, ref string why)
+    {
+        CreatureLineOfEffect.Space from = CreatureLineOfEffect.Space.Of(query.Viewer), to = CreatureLineOfEffect.Space.Of(subject);
+        if (!SightZones.HasLineOfSight(from, to, out SightCause blocker, out string blockerName))
+        {
+            Raise(CombatCalculationService.TotalConcealmentMissChance, blocker, blockerName, ref best, ref cause, ref why);
+            return;
+        }
+        if (best >= CombatCalculationService.ConcealmentMissChance)
+            return;
+        bool darkness = !query.IgnoreMagicalDarkness && MeetsMagicalDarkness(query.Viewer);
+        if (SightZones.IsConcealed(from, to, query.Ranged, darkness, out SightCause source, out string name))
+            Raise(CombatCalculationService.ConcealmentMissChance, source, name, ref best, ref cause, ref why);
+        else if (SightZones.IsPartlyBehindOpaque(from, to, query.Ranged, out string wall))
+            Raise(CombatCalculationService.ConcealmentMissChance, SightCause.Opaque, wall, ref best, ref cause, ref why);
+    }
+
+    /// <summary>Whether <paramref name="effect"/> is the mark a zone that touches sight keeps on a creature inside it (PersistentAreaEffect.SightEffect).</summary>
+    private static bool IsZoneMark(ActiveSpellEffect effect)
+        => effect.SourceAreaEffect != null && effect.SourceAreaEffect.SightEffect != SightEffect.None;
 
     /// <summary>Takes <paramref name="chance"/> and its source when it is higher than the best so far (PHB p.152: no stacking).</summary>
     private static void Raise(int chance, SightCause source, string name, ref int best, ref SightCause cause, ref string why)
@@ -364,7 +403,7 @@ public static class SightRules
         return false;
     }
 
-    /// <summary>A darkness zone's concealment on a creature inside it, or the tracked effect of a Darkness spell.</summary>
+    /// <summary>A darkness zone's mark on a creature inside it, or the tracked effect of a Darkness spell.</summary>
     private static bool IsMagicalDarkness(ActiveSpellEffect effect)
         => effect.SourceAreaEffect is DarknessAreaEffect || IsSpell(effect, SpellNames.DARKNESS) || IsSpell(effect, SpellNames.DEEPER_DARKNESS);
 

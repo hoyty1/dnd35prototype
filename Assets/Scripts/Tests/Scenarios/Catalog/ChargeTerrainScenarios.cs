@@ -209,11 +209,11 @@ namespace Tests.Scenarios
         /// <summary>
         /// Owner interpretation 2026-10-29 (PHB p.281: any creature moving through Solid Fog progresses at 5 ft; p.154: a line
         /// through a square that slows movement bars the charge; p.233: Freedom of Movement moves normally despite Solid
-        /// Fog): a Ui fighter 4 at (8,10), a Solid Fog band at x 10-11, y 7-13, and a sturdy dummy at (14,10). Every line
-        /// to a space from which the hero could attack crosses the fog, so the charge is refused for the PC and the AI's
-        /// query, naming the fog. With Freedom of Movement the same charge would be legal (the flag is set and cleared inside
-        /// one check). The Charge step is refused with nothing spent. Before the fix fog squares were not on the charge's
-        /// list and the charge went ahead.
+        /// Fog): a Ui fighter 4 at (8,10), a Solid Fog at x 10-11, y 7-10, and a sturdy dummy at (14,11), which the hero sees past
+        /// the fog's edge. Every line to a space from which the hero could attack crosses the fog, so the charge is refused for the
+        /// PC and the AI's query, naming the fog. With Freedom of Movement the same charge would be legal (the flag is set and
+        /// cleared inside one check). The Charge step is refused with nothing spent. Then a second fog closes the view (batch 17
+        /// step 4): the hero does not see the dummy (PHB p.155), and Freedom of Movement gives no sight (DR29).
         /// </summary>
         private static ScenarioDef ChargeThroughSolidFog()
         {
@@ -222,7 +222,7 @@ namespace Tests.Scenarios
                 .MaxRounds(1)
                 .Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter("Hero", 4)), 8, 10, Control.Ui)
                 .Pc("wiz", ActorSource.Stats(() => Wizard("Fog Wizard")), 2, 2, Control.Idle)
-                .Npc("dummy", "target_dummy", 14, 10, Control.Idle)
+                .Npc("dummy", "target_dummy", 14, 11, Control.Idle)
                 .Tweak("hero", RulesScenarios.StripOffHand)
                 .Tweak("dummy", SturdyNoAoO)
                 .Force(20, 19, null, -1)
@@ -230,13 +230,13 @@ namespace Tests.Scenarios
                 .Turn("hero", 1,
                     Step.Assert("the fog band is laid", ctx =>
                     {
-                        HashSet<Vector2Int> cells = Rect(10, 11, 7, 13);
+                        HashSet<Vector2Int> cells = Rect(10, 11, 7, 10);
                         ctx.Gm.CreateSolidFogArea(SquareGridUtils.GridToWorld(new Vector2Int(10, 10)), 10, 7, ctx.Get("wiz"), cells);
                         return true;
                     }),
                     Step.Wait(3),
                     Step.Assert("the fog is in force on the line and the hero is outside it", ctx =>
-                        SolidFogAreaEffect.IsCellInAnySolidFog(new Vector2Int(10, 10)) && SolidFogAreaEffect.IsCellInAnySolidFog(new Vector2Int(11, 12))
+                        SolidFogAreaEffect.IsCellInAnySolidFog(new Vector2Int(10, 10)) && SolidFogAreaEffect.IsCellInAnySolidFog(new Vector2Int(11, 9)) && ctx.Get("hero").CanVisuallyPerceive(ctx.Get("dummy"))
                         && !SolidFogAreaEffect.IsCreatureInAnySolidFog(ctx.Get("hero"))),
                     Step.Assert("no charge through the fog for the PC or the AI query, and no Charge highlight", ctx =>
                         !ctx.Gm.CanChargeTargetForAI(ctx.Get("hero"), ctx.Get("dummy"))
@@ -255,7 +255,18 @@ namespace Tests.Scenarios
                     }),
                     Step.Charge("dummy"),
                     Step.Assert("nothing was spent: the full-round action is left and the hero has not moved", ctx =>
-                        ctx.Get("hero").Actions.HasFullRoundAction && ctx.Get("hero").GridPosition == new Vector2Int(8, 10)))
+                        ctx.Get("hero").Actions.HasFullRoundAction && ctx.Get("hero").GridPosition == new Vector2Int(8, 10)),
+                    Step.Assert("a second fog closes the view", ctx =>
+                    {
+                        ctx.Gm.CreateSolidFogArea(SquareGridUtils.GridToWorld(new Vector2Int(10, 12)), 10, 7, ctx.Get("wiz"), Rect(10, 11, 11, 14));
+                        return true;
+                    }),
+                    Step.Wait(3),
+                    Step.Assert("the dummy is out of sight, and the refusal says so (PHB p.155)", ctx =>
+                        !ctx.Get("hero").CanVisuallyPerceive(ctx.Get("dummy"))
+                        && ctx.Gm.CanCharge(ctx.Gm.ChargeRequestForUi(ctx.Get("hero"), ctx.Get("dummy"), false)).Reason.Contains("does not see")),
+                    Step.Assert("Freedom of Movement gives no sight (DR29)", ctx =>
+                        !WithFreedom(ctx.Get("hero"), () => ctx.Gm.CanChargeTargetForAI(ctx.Get("hero"), ctx.Get("dummy")))))
                 .Expect("The hero's turn is a Ui turn", Expect.Controller("hero", "ui"))
                 .Expect("The Charge step is refused", Expect.StepStatus("hero", 1, "Charge", 0, "refused"))
                 .Expect("No charge is made", v =>
@@ -345,12 +356,13 @@ namespace Tests.Scenarios
         /// <summary>
         /// Owner interpretation 2026-10-29 (PHB p.280: a Sleet Storm makes the ground icy, and a creature walks in it at half
         /// speed with a DC 10 Balance check; p.154: a line through a square that slows movement bars the charge): a Ui
-        /// fighter 4 at (8,10), a Sleet Storm band at x 10-11, y 7-13, and a sturdy dummy at (14,10). Every line to a space
-        /// from which the hero could attack crosses the storm, so the charge is refused for the PC and the AI's query,
-        /// naming the icy ground; with Freedom of Movement (PHB p.233), or made incorporeal (PHB p.148: it does not walk on
-        /// the ground), the same charge would be legal (each flag set and restored inside one check). The storm's squares are
-        /// not difficult terrain for a plain move (its Balance check is SPL-206). The Charge step is refused with nothing
-        /// spent. Before the fix the storm's squares were not on the charge's list and the charge went ahead.
+        /// fighter 4 at (8,10), a Sleet Storm at x 10-11, y 7-10, and a sturdy dummy at (14,11), which the hero sees past the
+        /// storm's edge. Every line to a space from which the hero could attack crosses the storm, so the charge is refused for
+        /// the PC and the AI's query, naming the icy ground; with Freedom of Movement (PHB p.233), or made incorporeal (PHB p.148:
+        /// it does not walk on the ground), the same charge would be legal (each flag set and restored inside one check). The
+        /// storm's squares are not difficult terrain for a plain move (its Balance check is SPL-206). The Charge step is refused
+        /// with nothing spent. Then a second storm closes the view (batch 17 step 4): sleet blocks all sight (PHB p.280), and
+        /// neither Freedom of Movement (DR29) nor an incorporeal body gives a charger the line of sight it needs (PHB p.155).
         /// </summary>
         private static ScenarioDef ChargeThroughSleetStorm()
         {
@@ -359,7 +371,7 @@ namespace Tests.Scenarios
                 .MaxRounds(1)
                 .Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter("Hero", 4)), 8, 10, Control.Ui)
                 .Pc("wiz", ActorSource.Stats(() => Wizard("Sleet Wizard")), 2, 2, Control.Idle)
-                .Npc("dummy", "target_dummy", 14, 10, Control.Idle)
+                .Npc("dummy", "target_dummy", 14, 11, Control.Idle)
                 .Tweak("hero", RulesScenarios.StripOffHand)
                 .Tweak("dummy", SturdyNoAoO)
                 .Force(20, 19, null, -1)
@@ -367,12 +379,13 @@ namespace Tests.Scenarios
                 .Turn("hero", 1,
                     Step.Assert("the storm band is laid", ctx =>
                     {
-                        ctx.Gm.CreateSleetStormArea(SquareGridUtils.GridToWorld(new Vector2Int(10, 10)), 10, 5, ctx.Get("wiz"), Rect(10, 11, 7, 13));
+                        ctx.Gm.CreateSleetStormArea(SquareGridUtils.GridToWorld(new Vector2Int(10, 10)), 10, 5, ctx.Get("wiz"), Rect(10, 11, 7, 10));
                         return true;
                     }),
                     Step.Wait(3),
                     Step.Assert("the storm is in force on the line, the hero is outside it, and its squares are not difficult terrain", ctx =>
-                        AreaEffectManager.Instance.GetEffectsOfType<SleetStormAreaEffect>().Any(z => z != null && z.IsCellInArea(new Vector2Int(10, 10)) && z.IsCellInArea(new Vector2Int(11, 12)))
+                        AreaEffectManager.Instance.GetEffectsOfType<SleetStormAreaEffect>().Any(z => z != null && z.IsCellInArea(new Vector2Int(10, 10)) && z.IsCellInArea(new Vector2Int(11, 9)))
+                        && ctx.Get("hero").CanVisuallyPerceive(ctx.Get("dummy"))
                         && !SleetStormAreaEffect.IsCreatureInAnySleetStorm(ctx.Get("hero"))
                         && !ctx.Gm.IsDifficultTerrain(new Vector2Int(10, 10))),
                     Step.Assert("no charge across the storm for the PC or the AI query, and no Charge highlight", ctx =>
@@ -389,7 +402,19 @@ namespace Tests.Scenarios
                         WithIncorporeal(ctx.Get("hero"), true, () => ctx.Gm.CanChargeTargetForAI(ctx.Get("hero"), ctx.Get("dummy")))),
                     Step.Charge("dummy"),
                     Step.Assert("nothing was spent: the full-round action is left and the hero has not moved", ctx =>
-                        ctx.Get("hero").Actions.HasFullRoundAction && ctx.Get("hero").GridPosition == new Vector2Int(8, 10)))
+                        ctx.Get("hero").Actions.HasFullRoundAction && ctx.Get("hero").GridPosition == new Vector2Int(8, 10)),
+                    Step.Assert("a second storm closes the view", ctx =>
+                    {
+                        ctx.Gm.CreateSleetStormArea(SquareGridUtils.GridToWorld(new Vector2Int(10, 12)), 10, 5, ctx.Get("wiz"), Rect(10, 11, 11, 14));
+                        return true;
+                    }),
+                    Step.Wait(3),
+                    Step.Assert("the dummy is out of sight, and the refusal says so (PHB p.155)", ctx =>
+                        !ctx.Get("hero").CanVisuallyPerceive(ctx.Get("dummy"))
+                        && ctx.Gm.CanCharge(ctx.Gm.ChargeRequestForUi(ctx.Get("hero"), ctx.Get("dummy"), false)).Reason.Contains("does not see")),
+                    Step.Assert("Freedom of Movement or an incorporeal body gives no sight (DR29)", ctx =>
+                        !WithFreedom(ctx.Get("hero"), () => ctx.Gm.CanChargeTargetForAI(ctx.Get("hero"), ctx.Get("dummy")))
+                        && !WithIncorporeal(ctx.Get("hero"), true, () => ctx.Gm.CanChargeTargetForAI(ctx.Get("hero"), ctx.Get("dummy")))))
                 .Expect("The hero's turn is a Ui turn", Expect.Controller("hero", "ui"))
                 .Expect("The Charge step is refused", Expect.StepStatus("hero", 1, "Charge", 0, "refused"))
                 .Expect("No charge is made", v =>

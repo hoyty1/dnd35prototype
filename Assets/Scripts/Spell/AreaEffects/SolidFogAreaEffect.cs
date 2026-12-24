@@ -20,7 +20,7 @@ using DND35e.Identifiers;
 /// Only a severe wind (31+ mph) disperses it, in 1 round.
 ///
 /// Implementation notes:
-///   - Same concealment as Fog Cloud (20% at 5 ft, 50% beyond)
+///   - Hides as Fog Cloud does (20% within 5 ft, no sight beyond; SightZones)
 ///   - Half movement speed for creatures inside
 ///   - -2 melee attack, -2 melee damage penalties
 ///   - Blocks normal ranged weapon attacks (not magic rays)
@@ -49,6 +49,7 @@ public class SolidFogAreaEffect : PersistentAreaEffect
 
     protected override Color GridHighlightColor => AreaEffectColors.SolidFog;
     protected override bool UseGridHighlighting => true;
+    public override SightEffect SightEffect => SightEffect.Cloud;
 
     // ═══════════════════════════════════════════════════════════════
     // LIFECYCLE
@@ -74,7 +75,7 @@ public class SolidFogAreaEffect : PersistentAreaEffect
     protected override void OnAreaCreated()
     {
         LogEffect("Solid fog fills a 20-ft radius spread, 20 ft. high.");
-        LogEffect("  • Concealment: 20% miss chance at 5 ft, 50% (total) beyond 5 ft.");
+        LogEffect("  • Into the fog, out of it and through it: 20% miss chance within 5 ft, no sight (50% miss chance) farther.");
         LogEffect("  • Movement speed halved inside the fog.");
         LogEffect("  • -2 penalty to melee attack and damage rolls.");
         LogEffect("  • Normal ranged weapon attacks blocked (magic rays still work).");
@@ -139,31 +140,6 @@ public class SolidFogAreaEffect : PersistentAreaEffect
 
         RemoveGridHighlight();
         LogEffect("Solid Fog dissipates.");
-    }
-
-    // ═══════════════════════════════════════════════════════════════
-    // CONCEALMENT — same rules as Fog Cloud
-    // ═══════════════════════════════════════════════════════════════
-
-    /// <summary>
-    /// Get concealment miss chance for attacks through the solid fog.
-    /// Within 5 ft (1 square): 20%. Beyond 5 ft: 50% (total concealment).
-    /// </summary>
-    public int GetConcealmentMissChance(CharacterController attacker, CharacterController target)
-    {
-        if (attacker == null || target == null)
-            return 0;
-
-        // Concealment is granted by the target being inside the fog.
-        if (!IsCharacterInArea(target))
-            return 0;
-
-        return SightObscuringMissChance(attacker, target);
-    }
-
-    public bool GrantsTotalConcealmentAgainst(CharacterController attacker, CharacterController target)
-    {
-        return GetConcealmentMissChance(attacker, target) >= 50;
     }
 
     // ═══════════════════════════════════════════════════════════════

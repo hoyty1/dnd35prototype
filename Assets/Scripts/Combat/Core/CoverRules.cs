@@ -65,9 +65,10 @@ public sealed class CoverOrigin
 /// from one aimed square (ShootingIntoMeleeRules.AimSquaresClearOfFriends; R10 (3)).</item>
 /// <item><b>Melee attacks on an adjacent target:</b> cover only from a wall: some line from the attacker's square to the
 /// target's goes through one (PHB p.151); a big creature on either side picks its best square.</item>
-/// <item><b>Either creature aloft</b> (off the ground band, R10): the one line between the middles of the two spaces. A wall
-/// on it means no line of effect (total cover, step 9), so only soft cover is left: a creature whose space the line meets
-/// at its height. A creature aloft gives no soft cover between two creatures on the ground.</item>
+/// <item><b>Either creature aloft</b> (off the ground band, R10): a wall gives cover by the same two rules, each line running
+/// between the two middle heights and a wall counting only below its top (batch 17 step 4, GRID-056). Soft cover is judged by
+/// the one line between the middles of the two spaces: a creature whose space it meets at its height. A creature aloft gives
+/// no soft cover between two creatures on the ground.</item>
 /// </list>
 /// Cover is +4 AC (Table 8-6), soft or not; Improved Precise Shot ignores it for ranged attacks (PHB p.98). No attack of
 /// opportunity on a creature with cover against the threatener (PHB p.151; <see cref="BlocksAttackOfOpportunity"/>).
@@ -186,9 +187,9 @@ public static class CoverRules
     /// Whether <paramref name="saver"/> has cover from an effect that starts at <paramref name="origin"/>, for the +2 on its
     /// Reflex save (PHB p.151): a line from the point of origin to some corner of each of its squares passes through a
     /// square or border that blocks line of effect (the effect reaches its best square only round a wall). Soft cover
-    /// gives no Reflex bonus (PHB p.151), so creatures are not counted. With either end aloft the one line between them
-    /// is clear or blocked outright (no line of effect, step 9), so there is no partial cover (R10). An origin that is a
-    /// creature (a breath stream) is judged as a ranged attack from it, walls only.
+    /// gives no Reflex bonus (PHB p.151), so creatures are not counted. The same with either end aloft (batch 17 step 4,
+    /// GRID-056): each line runs between the two heights, and a wall counts only below its top. An origin that is a creature
+    /// (a breath stream) is judged as a ranged attack from it, walls only.
     /// </summary>
     public static bool HasReflexCover(CoverOrigin origin, CharacterController saver)
     {
@@ -202,8 +203,6 @@ public static class CoverRules
             return WallCover(CreatureLineOfEffect.Space.Of(origin.Creature), to, rangedRule: true, out bool total) && !total;
         }
 
-        if (origin.Feet >= VerticalGeometry.GroundBandHeightFeet || !to.OnGround)
-            return false;
         Dictionary<Vector2Int, float> solid = _wallScratch;
         CreatureLineOfEffect.CollectBlockingSquaresFromPoint(origin.Point, to, solid);
         if (solid.Count == 0)
@@ -286,23 +285,15 @@ public static class CoverRules
         if (!CreatureLineOfEffect.HasLineOfEffect(from, to, sphereBoundaries: false))
             return CoverKind.Total;
 
-        bool adjacentMelee = !isRanged && IsAdjacent(from, to);
-        bool rangedRule = !adjacentMelee;
-        bool aloft = !from.OnGround || !to.OnGround;
+        bool rangedRule = isRanged || !from.IsAdjacentTo(to);
 
-        if (aloft)
-        {
-            // One line between the middles: a wall on it is no line of effect (above); only soft cover is left (R10).
-            if (!rangedRule)
-                return CoverKind.None;
-            return MiddleLineMeetsCreature(attacker, from, target, to, combatants) ? CoverKind.Soft : CoverKind.None;
-        }
-
-        // Both on the ground: the PHB corner rule (PHB p.150-151).
+        // A wall, on the ground as aloft: the PHB corner rule (PHB p.150-151).
         if (WallCover(from, to, rangedRule, out bool total, aim))
             return total ? CoverKind.Total : CoverKind.Hard;
         if (!rangedRule)
             return CoverKind.None;
+        if (!from.OnGround || !to.OnGround) // soft cover aloft: the one line between the middles (R10)
+            return MiddleLineMeetsCreature(attacker, from, target, to, combatants) ? CoverKind.Soft : CoverKind.None;
 
         List<Vector2Int> bodies = _bodyScratch;
         CollectGroundBodySquares(attacker, from, target, to, combatants, bodies);
@@ -315,7 +306,7 @@ public static class CoverRules
     }
 
     /// <summary>
-    /// Whether a wall gives <paramref name="to"/> cover against <paramref name="from"/> on the ground, by the ranged corner
+    /// Whether a wall gives <paramref name="to"/> cover against <paramref name="from"/>, by the ranged corner
     /// rule or (<paramref name="rangedRule"/> false) the adjacent melee rule. <paramref name="total"/>: a blocker that names
     /// no squares blocks every pair.
     /// </summary>
@@ -333,8 +324,6 @@ public static class CoverRules
         }
         if (walls.Count == 0)
             return false;
-        if (!from.OnGround || !to.OnGround)
-            return false; // aloft: the one line is clear (line of effect) or blocked (total cover)
         return rangedRule ? CornerRuleBlocked(from, to, walls, null, aim) : AdjacentRuleBlocked(from, to, walls);
     }
 
@@ -489,18 +478,6 @@ public static class CoverRules
     /// <summary>A creature that occupies its space for soft cover: present, not dead, not one of the two.</summary>
     private static bool GivesSoftCover(CharacterController c, CharacterController attacker, CharacterController target)
         => c != null && c != attacker && c != target && c.Stats != null && !c.Stats.IsDead && !c.IsDead && !c.IsRemovedFromPlay;
-
-    /// <summary>
-    /// Whether two spaces are adjacent for the melee cover rule: the nearest squares' horizontal count with DR10's vertical
-    /// term (the threat count, Chebyshev) is at most 1 (0 when they share a square).
-    /// </summary>
-    private static bool IsAdjacent(CreatureLineOfEffect.Space a, CreatureLineOfEffect.Space b)
-    {
-        int gapX = Mathf.Max(0, Mathf.Max(a.Base.x - (b.Base.x + b.Size - 1), b.Base.x - (a.Base.x + a.Size - 1)));
-        int gapY = Mathf.Max(0, Mathf.Max(a.Base.y - (b.Base.y + b.Size - 1), b.Base.y - (a.Base.y + a.Size - 1)));
-        int v = VerticalGeometry.VerticalGapSquares(a.BottomFeet, a.HeightFeet, b.BottomFeet, b.HeightFeet);
-        return VerticalGeometry.Combine(Mathf.Max(gapX, gapY), v, chebyshev: true) <= 1;
-    }
 
     private static readonly List<CharacterController> _combatantScratch = new List<CharacterController>();
 

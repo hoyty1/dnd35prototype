@@ -21,7 +21,7 @@ using DND35e.Identifiers;
 ///   • Pass-through: 2d6+CL (max +20) fire damage to creatures passing through (NO save)
 ///   • Undead take double damage from Wall of Fire (PHB 3.5e)
 ///   • Multi-square creatures only take damage once per entry/stay
-///   • Wall is opaque: blocks line of sight, provides 20% concealment (miss chance) for attacks through
+///   • Wall is opaque: it hides what is behind it (SightZones; batch 17 step 4); it does not stop an effect
 ///   • Duration: Concentration + 1 round/level
 ///   • A wall section (cell) that takes 20+ cold damage in a single round is extinguished
 ///
@@ -175,7 +175,7 @@ public class WallOfFireAreaEffect : PersistentAreaEffect
         LogEffect("  • Cool side: no heat wave damage");
         LogEffect("  • Pass-through: 2d6+CL (max +20) fire damage [No save]");
         LogEffect("  • Undead take double damage");
-        LogEffect("  • Wall is opaque — blocks line of sight, 20% concealment for attacks through");
+        LogEffect("  • Wall is opaque: no sight through it, 50% miss chance for attacks through");
         LogEffect("  • Sections can be extinguished by 20+ cold damage in one round");
 
         // Subscribe to TurnStartedEvent so we can trigger heat wave at caster's turn start
@@ -351,80 +351,12 @@ public class WallOfFireAreaEffect : PersistentAreaEffect
         LogEffect("The Wall of Fire flickers and fades.");
     }
 
-    // ════════════════════════════════════════════════════════════════════
-    //  OPACITY / CONCEALMENT (PHB p.298)
-    //  Wall of Fire is opaque: blocks line of sight and provides 20%
-    //  concealment (miss chance) for attacks that cross active wall cells.
-    // ════════════════════════════════════════════════════════════════════
+    /// <summary>Its burning sections are opaque (PHB p.298).</summary>
+    public override SightEffect SightEffect => SightEffect.Opaque;
 
-    /// <summary>
-    /// Checks if an attack line between attacker and target crosses any active
-    /// (non-extinguished) Wall of Fire cell. Returns 20 (%) if so, 0 otherwise.
-    /// This provides the concealment miss chance per PHB p.298 ("Wall of Fire is opaque").
-    /// Integrate into CharacterController.GetMissChance for automatic application.
-    /// </summary>
-    public static int GetAttackConcealmentMissChance(CharacterController attacker, CharacterController target)
-    {
-        if (attacker == null || target == null)
-            return 0;
+    internal override HashSet<Vector2Int> SightCells => GetActiveCells();
 
-        if (!AreaEffectManager.HasInstance)
-            return 0;
-
-        List<WallOfFireAreaEffect> walls = AreaEffectManager.Instance.GetEffectsOfType<WallOfFireAreaEffect>();
-        if (walls == null || walls.Count == 0)
-            return 0;
-
-        Vector2Int from = attacker.GridPosition;
-        Vector2Int to = target.GridPosition;
-
-        for (int i = 0; i < walls.Count; i++)
-        {
-            WallOfFireAreaEffect wall = walls[i];
-            if (wall == null || wall.AffectedCells == null)
-                continue;
-
-            // Build set of active (non-extinguished) cells
-            HashSet<Vector2Int> activeCells = wall.GetActiveCells();
-            if (activeCells.Count == 0)
-                continue;
-
-            // Don't count concealment if attacker or target is standing IN the wall
-            if (activeCells.Contains(from) || activeCells.Contains(to))
-                continue;
-
-            if (WindWallAreaEffect.LineSegmentCrossesAnyCellPublic(from, to, activeCells))
-                return 20; // 20% concealment / miss chance for attacks through the opaque wall
-        }
-
-        return 0;
-    }
-
-    /// <summary>
-    /// Checks if a ranged attack line crosses any active (non-extinguished) Wall of Fire cell.
-    /// </summary>
-    public static bool BlocksLineOfSight(Vector2Int from, Vector2Int to)
-    {
-        if (!AreaEffectManager.HasInstance)
-            return false;
-
-        List<WallOfFireAreaEffect> walls = AreaEffectManager.Instance.GetEffectsOfType<WallOfFireAreaEffect>();
-        if (walls == null || walls.Count == 0)
-            return false;
-
-        for (int i = 0; i < walls.Count; i++)
-        {
-            WallOfFireAreaEffect wall = walls[i];
-            if (wall == null || wall.AffectedCells == null)
-                continue;
-
-            HashSet<Vector2Int> activeCells = wall.GetActiveCells();
-            if (activeCells.Count > 0 && WindWallAreaEffect.LineSegmentCrossesAnyCellPublic(from, to, activeCells))
-                return true;
-        }
-
-        return false;
-    }
+    internal override int SightCellCount => ActiveCellCount;
 
     /// <summary>
     /// Returns the set of active (non-extinguished) wall cells.

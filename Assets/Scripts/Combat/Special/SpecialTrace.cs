@@ -28,6 +28,8 @@ public static class SpecialTrace
     public const string GazeSave = "gaze-save";
     /// <summary>A gaze save was not needed because the looker averted or shut its eyes (a gazer's ally's 50%, MM p.310): the looker.</summary>
     public const string GazeAvert = "gaze-avert";
+    /// <summary>A gaze save was not needed because fog or magical darkness concealed the gazer (20%, DMG p.294): the looker. No soak column counts it.</summary>
+    public const string GazeObscured = "gaze-obscured";
     /// <summary>A save against a stench was rolled: the creature that saved.</summary>
     public const string StenchSave = "stench-save";
     /// <summary>A save against another aura (despair, babble, moan, bay, scare, a fear aura) was rolled: the creature that saved.</summary>

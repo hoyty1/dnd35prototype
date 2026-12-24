@@ -544,11 +544,10 @@ public static class Area3DTests
             cloud.AffectedCells.Add(new Vector2Int(15, 10));
             cloud.AffectedCells.Add(new Vector2Int(16, 10));
             Assert(cloud.IsCharacterInArea(ogre), "Zone: a Large creature with only its upper-right square in the cloud is in it");
-            Assert(!cloud.IsWholeSpaceInArea(ogre), "Zone: its whole space is not in the cloud");
             PlaceAt(ogre, new Vector2Int(17, 10), SizeCategory.Large);
             Assert(!cloud.IsCharacterInArea(ogre), "Zone: a Large creature beside the cloud is not in it");
             PlaceAt(ogre, new Vector2Int(16, 10), SizeCategory.Medium);
-            Assert(cloud.IsCharacterInArea(ogre) && cloud.IsWholeSpaceInArea(ogre), "Zone: a Medium creature in its square is in it whole");
+            Assert(cloud.IsCharacterInArea(ogre), "Zone: a Medium creature in its square is in it");
         }
         finally
         {

@@ -10,7 +10,7 @@ using DND35e.Identifiers;
 ///   - Fort save each round or become nauseated
 ///   - Nauseated: can only take a single move action (no attacks, spells, concentration)
 ///   - Nausea persists 1d4+1 rounds after leaving cloud
-///   - Vision blocked (like Fog Cloud)
+///   - Hides as Fog Cloud does (SightZones)
 ///   - Immune: undead, constructs, creatures that don't breathe, poison immunity
 ///   - Dispersible by wind (moderate: 4 rounds, strong: 1 round)
 /// </summary>
@@ -29,6 +29,7 @@ public class StinkingCloudAreaEffect : PersistentAreaEffect
 
     protected override Color GridHighlightColor => AreaEffectColors.StinkingCloud;
     protected override bool UseGridHighlighting => true;
+    public override SightEffect SightEffect => SightEffect.Cloud;
 
     protected override void Awake()
     {
@@ -325,26 +326,6 @@ public class StinkingCloudAreaEffect : PersistentAreaEffect
         if (creature != null && _lingeringNausea.TryGetValue(creature, out int rounds))
             return rounds;
         return 0;
-    }
-
-    // ═══════════════════════════════════════════════════════════════
-    // CONCEALMENT — uses Fog Cloud rules
-    // ═══════════════════════════════════════════════════════════════
-
-    public int GetConcealmentMissChance(CharacterController attacker, CharacterController target)
-    {
-        if (attacker == null || target == null)
-            return 0;
-
-        if (!IsCharacterInArea(target))
-            return 0;
-
-        return SightObscuringMissChance(attacker, target);
-    }
-
-    public bool GrantsTotalConcealmentAgainst(CharacterController attacker, CharacterController target)
-    {
-        return GetConcealmentMissChance(attacker, target) >= 50;
     }
 
     private void ApplyConcealment(CharacterController character)

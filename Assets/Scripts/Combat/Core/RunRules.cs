@@ -141,10 +141,12 @@ public static class RunRules
         return false;
     }
 
-    /// <summary>The areas that hide what lies beyond 5 ft. of a creature in them (the fogs and clouds, Sleet Storm).</summary>
+    /// <summary>
+    /// The areas a runner cannot see its way in (PHB p.144): the fogs and clouds, and sleet. Magical darkness only shades
+    /// (DR20 of batch 17, 2026-12-24), and one sees one's way beside a wall of fire.
+    /// </summary>
     public static bool ObscuresSight(PersistentAreaEffect zone)
-        => zone is ObscuringMistAreaEffect || zone is FogCloudAreaEffect || zone is SolidFogAreaEffect
-           || zone is StinkingCloudAreaEffect || zone is SleetStormAreaEffect;
+        => zone != null && (zone.SightEffect == SightEffect.Cloud || zone.SightEffect == SightEffect.Blocking);
 
     /// <summary>
     /// Whether a run that is about to start may go on (PHB p.144, MM p.312): free for rounds equal to the Constitution

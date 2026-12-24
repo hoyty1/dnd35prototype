@@ -249,7 +249,7 @@ All MonoBehaviour services live on the GameManager GameObject and are created in
 | EffectService | Spell/Effects/EffectService.cs | static, stateful | Emanations (static list), daily effects, effect ticking. | live. Expired emanations are removed one by one, but the bulk `ClearAll` is called only from `GameManager.OnCombatEnded`; see [the runtime loop](#what-the-game-is-and-the-runtime-loop). |
 | DiceRoller | Utilities/DiceRoller.cs | static | `D4`..`D100`, `Roll(count, sides)`. | live |
 
-Related static registries outside these folders: `MeleeReactionService` (Combat/Reactions), `CurseTracker` (Spell/StatusEffects), `LineOfEffectService` (Spell/AreaEffects; its creature-to-creature test `CreatureLineOfEffect` beside it caches per pair of spaces, cleared at each turn start). Self-creating MonoBehaviour singletons: `AreaEffectManager`, `WindEffectManager`.
+Related static registries outside these folders: `MeleeReactionService` (Combat/Reactions), `CurseTracker` (Spell/StatusEffects), `LineOfEffectService` (Spell/AreaEffects; its creature-to-creature test `CreatureLineOfEffect` beside it caches per pair of spaces, cleared at each turn start), `SightZones` (Combat/Core; what the zones in play do to sight, cached until a zone changes). Self-creating MonoBehaviour singletons: `AreaEffectManager`, `WindEffectManager`.
 
 ### Dormant and unused infrastructure
 

@@ -37,6 +37,11 @@ public static class ConcealmentRulesTests
         TestDaylightMeetsDarknessBothOrders(typeof(DarknessAreaEffect), "Darkness");
         TestDaylightMeetsDarknessBothOrders(typeof(DeeperDarknessAreaEffect), "Deeper Darkness");
         TestHeightenedDarknessOutranksDaylight();
+        TestFogHidesBothWays();
+        TestSleetBlocksAllSight();
+        TestWallOfFireHides();
+        TestZonesAloft();
+        TestZonesChangeUnderTheCache();
 
         Debug.Log($"====== Concealment Rules Results: {_passed} passed, {_failed} failed ======");
     }
@@ -179,7 +184,8 @@ public static class ConcealmentRulesTests
             darknessArea = darknessObject.AddComponent<DarknessAreaEffect>();
             darknessArea.AffectedCells.Add(target.GridPosition);
 
-            int missChance = darknessArea.GetConcealmentMissChance(attacker, target);
+            AreaEffectManager.Instance.RegisterAreaEffect(darknessArea);
+            int missChance = target.GetMissChance(attacker);
             Assert(missChance == 20,
                 "Darkness grants 20% miss chance to targets inside area",
                 $"missChance={missChance}");
@@ -189,8 +195,7 @@ public static class ConcealmentRulesTests
             DestroyController(attacker);
             DestroyController(target);
 
-            if (darknessArea != null)
-                Object.DestroyImmediate(darknessArea.gameObject);
+            Remove(darknessArea);
         }
     }
 
@@ -216,30 +221,33 @@ public static class ConcealmentRulesTests
             darknessArea.AffectedCells.Add(new Vector2Int(4, 0));
             AreaEffectManager.Instance.RegisterAreaEffect(darknessArea);
 
-            Assert(!DarknessAreaEffect.BlocksVision(observer, target),
-                "Darkness does not block vision through an intervening dark area");
-            Assert(observer.CanVisuallyPerceive(target),
-                "Sight is not blocked by darkness");
+            Assert(SightRules.HasLineOfSight(observer, target) && observer.CanVisuallyPerceive(target),
+                "Darkness does not block sight through an intervening dark area");
 
-            int throughMissChance = DarknessAreaEffect.GetAttackConcealmentMissChance(observer, target);
+            int throughMissChance = target.GetMissChance(observer, true);
             Assert(throughMissChance == 20,
                 "Attacks through darkness get 20% miss chance",
                 $"missChance={throughMissChance}");
 
             // Move target into darkness to verify target-in-darkness concealment.
             target.GridPosition = new Vector2Int(3, 0);
-            int targetInDarknessMissChance = DarknessAreaEffect.GetAttackConcealmentMissChance(observer, target);
+            int targetInDarknessMissChance = target.GetMissChance(observer, true);
             Assert(targetInDarknessMissChance == 20,
                 "Targets in darkness get 20% miss chance",
                 $"missChance={targetInDarknessMissChance}");
 
-            // Move observer into darkness and target outside to verify attacker-in-darkness concealment.
+            // The attacker's own dark square does not matter by itself (DR3 of batch 17, CMB-374); another one behind it does.
             observer.GridPosition = new Vector2Int(4, 0);
             target.GridPosition = new Vector2Int(7, 0);
-            int attackerInDarknessMissChance = DarknessAreaEffect.GetAttackConcealmentMissChance(observer, target);
-            Assert(attackerInDarknessMissChance == 20,
-                "Attackers in darkness get 20% miss chance",
-                $"missChance={attackerInDarknessMissChance}");
+            int fromTheEdge = target.GetMissChance(observer, true);
+            observer.GridPosition = new Vector2Int(3, 0);
+            int fromDeeper = target.GetMissChance(observer, true);
+            Assert(fromTheEdge == 0 && fromDeeper == 20, "An attacker at the edge of a darkness has a clear shot at a target outside it, one deeper in has not (DR3)",
+                $"edge={fromTheEdge}, deeper={fromDeeper}");
+            observer.Stats.Senses = new CreatureSenses { SeesInMagicalDarkness = true };
+            Assert(target.GetMissChance(observer, true) == 0, "Darkness hides nothing from a creature that sees in it (MM p.51)");
+            target.GridPosition = new Vector2Int(4, 0);
+            Assert(target.GetMissChance(observer) == 0, "Nor a target that stands in the darkness beside it");
         }
         finally
         {
@@ -292,7 +300,7 @@ public static class ConcealmentRulesTests
             zone.AffectedCells.Add(target.GridPosition);
             AreaEffectManager.Instance.RegisterAreaEffect(zone);
             DarknessAreaEffect.InvalidateVisionCache();
-            Assert(DarknessAreaEffect.GetAttackConcealmentMissChance(attacker, target) == 20 && zone.GetConcealmentMissChance(attacker, target) == 20,
+            Assert(target.GetMissChance(attacker) == 20,
                 "A target in Deeper Darkness has the 20% concealment of Darkness (PHB p.217)");
         }
         finally
@@ -322,9 +330,11 @@ public static class ConcealmentRulesTests
         var cells = LightAgainstDarkness.DarkCells(darkness, light);
         Assert(cells.Count == 2 && cells.Contains(new Vector2Int(0, 0)) && !cells.Contains(new Vector2Int(2, 0)) && !cells.Contains(new Vector2Int(3, 0)),
             "DarkCells: the shared square is not dark, the rest of the darkness is, the light's own squares are not");
-        Assert(LightAgainstDarkness.AttackInvolvesDarkness(new Vector2Int(-3, 0), new Vector2Int(5, 0), cells)
-               && !LightAgainstDarkness.AttackInvolvesDarkness(new Vector2Int(2, 0), new Vector2Int(3, 0), cells),
-            "AttackInvolvesDarkness: a line through a dark square is concealed; one in the lit overlap is not");
+        var areas = new System.Collections.Generic.List<SightZones.Area>();
+        LightAgainstDarkness.DarkAreas(darkness, light, areas);
+        Assert(areas.Count == 1 && SightZones.Conceals(OnGround(-3, 0), OnGround(5, 0), ranged: true, areas)
+               && !SightZones.Conceals(OnGround(2, 0), OnGround(3, 0), ranged: true, areas),
+            "SightZones.Conceals: a line through a dark square is concealed; one in the lit overlap is not");
     }
 
     /// <summary>
@@ -367,8 +377,8 @@ public static class ConcealmentRulesTests
             AreaEffectManager.Instance.RegisterAreaEffect(daylight);
             Assert(LightAgainstDarkness.LevelOf(darkness) == 4 && LightAgainstDarkness.LevelOf(daylight) == 3,
                 "LevelOf reads the zone's cast level (4) and falls back to the listed level (Daylight 3)");
-            int miss = DarknessAreaEffect.GetAttackConcealmentMissChance(attacker, inOverlap);
-            Assert(miss == 20 && darkness.GetConcealmentMissChance(attacker, inOverlap) == 20,
+            int miss = inOverlap.GetMissChance(attacker);
+            Assert(miss == 20,
                 "A Darkness heightened to 4th is not suppressed by a 3rd-level Daylight where they overlap", "miss " + miss);
         }
         finally
@@ -432,11 +442,9 @@ public static class ConcealmentRulesTests
                 if (order == 0) { addDarkness(); addDaylight(); }
                 else { addDaylight(); addDarkness(); }
 
-                int overlapMiss = DarknessAreaEffect.GetAttackConcealmentMissChance(attacker, inOverlap);
-                int overlapInstance = darkness.GetConcealmentMissChance(attacker, inOverlap);
-                int darkMiss = DarknessAreaEffect.GetAttackConcealmentMissChance(attacker, inDarkOnly);
-                Assert(overlapMiss == 0 && overlapInstance == 0, orderText + ": no darkness concealment in the shared square",
-                    $"static={overlapMiss} instance={overlapInstance}");
+                int overlapMiss = inOverlap.GetMissChance(attacker);
+                int darkMiss = inDarkOnly.GetMissChance(attacker);
+                Assert(overlapMiss == 0, orderText + ": no darkness concealment in the shared square", "miss " + overlapMiss);
                 Assert(darkMiss == 20, orderText + ": the darkness's own squares still conceal", "miss " + darkMiss);
                 var zones = AreaEffectManager.Instance.GetEffectsOfType<DarknessAreaEffect>();
                 Assert(zones != null && zones.Contains(darkness), orderText + ": both zones stay (the Daylight does not end the darkness)");
@@ -574,6 +582,7 @@ public static class ConcealmentRulesTests
             mist = new GameObject("ConcealmentTest_HalfMist").AddComponent<ObscuringMistAreaEffect>();
             mist.AffectedCells.Add(new Vector2Int(4, 0));
             mist.AffectedCells.Add(new Vector2Int(4, 1));
+            AreaEffectManager.Instance.RegisterAreaEffect(mist);
             target.StatusEffectManager.ActiveEffects.Add(new ActiveSpellEffect
             {
                 Spell = new SpellData { SpellId = "concealment_test_mist", Name = "Mist" },
@@ -603,8 +612,7 @@ public static class ConcealmentRulesTests
         {
             DestroyController(attacker);
             DestroyController(target);
-            if (mist != null)
-                Object.DestroyImmediate(mist.gameObject);
+            Remove(mist);
         }
     }
 
@@ -643,14 +651,14 @@ public static class ConcealmentRulesTests
                 SourceAreaEffect = darkness
             });
             attacker.GridPosition = new Vector2Int(2, 0);
-            Assert(darkness.IsWholeSpaceInArea(target) && target.GetMissChance(attacker, incomingIsRangedAttack: false) == 20,
+            Assert(target.GetMissChance(attacker, incomingIsRangedAttack: false) == 20,
                 "Adjacent melee: a Large creature wholly in the dark has concealment");
 
             daylight.AffectedCells.Add(new Vector2Int(3, 0));
             daylight.AffectedCells.Add(new Vector2Int(3, 1));
             DarknessAreaEffect.InvalidateVisionCache();
             int melee = target.GetMissChance(attacker, incomingIsRangedAttack: false);
-            Assert(!darkness.IsWholeSpaceInArea(target) && melee == 0, "Adjacent melee: with half its space lit it has none (PHB p.152)", $"missChance={melee}");
+            Assert(melee == 0, "Adjacent melee: with half its space lit it has none (PHB p.152)", $"missChance={melee}");
             attacker.GridPosition = new Vector2Int(0, 0);
             int ranged = target.GetMissChance(attacker, incomingIsRangedAttack: true);
             Assert(ranged == 20, "At range its dark half still conceals it", $"missChance={ranged}");
@@ -690,14 +698,15 @@ public static class ConcealmentRulesTests
             // Simulate only the target being inside the mist area.
             mist.AffectedCells.Add(target.GridPosition);
 
-            int farMissChance = mist.GetConcealmentMissChance(attacker, target);
+            AreaEffectManager.Instance.RegisterAreaEffect(mist);
+            int farMissChance = target.GetMissChance(attacker, incomingIsRangedAttack: true);
             Assert(farMissChance == 50,
                 "Obscuring Mist grants total concealment to target inside mist when attacker is outside beyond 5 ft",
                 $"missChance={farMissChance}");
 
             // Move attacker adjacent to the target while still outside the mist area.
             attacker.GridPosition = new Vector2Int(2, 0);
-            int nearMissChance = mist.GetConcealmentMissChance(attacker, target);
+            int nearMissChance = target.GetMissChance(attacker, incomingIsRangedAttack: true);
             Assert(nearMissChance == 20,
                 "Obscuring Mist grants 20% concealment to target inside mist when attacker is outside within 5 ft",
                 $"missChance={nearMissChance}");
@@ -707,9 +716,188 @@ public static class ConcealmentRulesTests
             DestroyController(attacker);
             DestroyController(target);
 
-            if (mist != null)
-                Object.DestroyImmediate(mist.gameObject);
+            Remove(mist);
         }
+    }
+
+    // -- The lines between two creatures (batch 17 step 4, SightZones) --
+
+    private static CreatureLineOfEffect.Space OnGround(int x, int y, int size = 1) => new CreatureLineOfEffect.Space(new Vector2Int(x, y), size, 0, 0f);
+
+    private static void Remove(PersistentAreaEffect zone)
+    {
+        if (zone == null)
+            return;
+        AreaEffectManager.Instance.UnregisterAreaEffect(zone);
+        Object.DestroyImmediate(zone.gameObject);
+        DarknessAreaEffect.InvalidateVisionCache();
+    }
+
+    /// <summary>A zone of its kind in play over the rectangle of squares <paramref name="x0"/>..<paramref name="x1"/>, <paramref name="y0"/>..<paramref name="y1"/>.</summary>
+    private static T Zone<T>(int x0, int x1, int y0, int y1) where T : PersistentAreaEffect
+    {
+        T zone = new GameObject("ConcealmentTest_" + typeof(T).Name).AddComponent<T>();
+        for (int x = x0; x <= x1; x++)
+            for (int y = y0; y <= y1; y++)
+                zone.AffectedCells.Add(new Vector2Int(x, y));
+        AreaEffectManager.Instance.RegisterAreaEffect(zone);
+        DarknessAreaEffect.InvalidateVisionCache();
+        return zone;
+    }
+
+    /// <summary>Two creatures without a mark of any zone on them, so the lines alone decide.</summary>
+    private static void WithPair(System.Action<CharacterController, CharacterController> check)
+    {
+        CharacterController a = CreateController(BuildStats("LinesViewer", "Fighter", 6, Alignment.TrueNeutral, 14, 16, 12, 10, 10, 10, 6));
+        CharacterController b = CreateController(BuildStats("LinesSubject", "Fighter", 6, Alignment.TrueNeutral, 14, 16, 12, 10, 10, 10, 6));
+        try
+        {
+            check(a, b);
+        }
+        finally
+        {
+            DestroyController(a);
+            DestroyController(b);
+        }
+    }
+
+    /// <summary>Whether <paramref name="a"/> sees <paramref name="b"/> and b's miss chance against a's ranged attack, "seen 20".</summary>
+    private static string Look(CharacterController a, Vector2Int from, CharacterController b, Vector2Int to)
+    {
+        a.GridPosition = from;
+        b.GridPosition = to;
+        return (a.CanVisuallyPerceive(b) ? "seen " : "unseen ") + b.GetMissChance(a, incomingIsRangedAttack: true);
+    }
+
+    private static void Expect(string got, string want, string testName) => Assert(got == want, testName, "got '" + got + "', want '" + want + "'");
+
+    private static void TestFogHidesBothWays()
+    {
+        foreach (System.Func<PersistentAreaEffect> make in new System.Func<PersistentAreaEffect>[]
+        {
+            () => Zone<ObscuringMistAreaEffect>(10, 14, 0, 4), () => Zone<FogCloudAreaEffect>(10, 14, 0, 4),
+            () => Zone<SolidFogAreaEffect>(10, 14, 0, 4), () => Zone<StinkingCloudAreaEffect>(10, 14, 0, 4)
+        })
+        {
+            PersistentAreaEffect fog = make();
+            try
+            {
+                WithPair((a, b) =>
+                {
+                    string n = fog.EffectName + ": ";
+                    Expect(Look(a, new Vector2Int(5, 2), b, new Vector2Int(12, 2)), "unseen 50", n + "into it from afar (PHB p.258)");
+                    Expect(Look(a, new Vector2Int(12, 2), b, new Vector2Int(5, 2)), "unseen 50", n + "out of it from afar (CMB-281)");
+                    Expect(Look(a, new Vector2Int(11, 2), b, new Vector2Int(13, 2)), "unseen 50", n + "10 ft apart inside it");
+                    Expect(Look(a, new Vector2Int(11, 2), b, new Vector2Int(12, 3)), "seen 20", n + "neighbours inside it");
+                    Expect(Look(a, new Vector2Int(9, 2), b, new Vector2Int(10, 2)), "seen 20", n + "a neighbour just inside its edge");
+                    Expect(Look(a, new Vector2Int(10, 2), b, new Vector2Int(9, 2)), "seen 0", n + "a neighbour just outside it is in clear air (R1)");
+                    Expect(Look(a, new Vector2Int(5, 2), b, new Vector2Int(20, 2)), "unseen 50", n + "one behind it (DR4, GRID-009)");
+                    Expect(Look(a, new Vector2Int(5, 5), b, new Vector2Int(20, 5)), "seen 0", n + "one beside it is seen past its edge");
+                });
+            }
+            finally
+            {
+                Remove(fog);
+            }
+        }
+        FogCloudAreaEffect thin = Zone<FogCloudAreaEffect>(10, 10, 0, 4);
+        try
+        {
+            WithPair((a, b) => Expect(Look(a, new Vector2Int(8, 2), b, new Vector2Int(12, 2)), "seen 20", "Straight through 5 ft of fog: concealed, not hidden (DR4)"));
+        }
+        finally
+        {
+            Remove(thin);
+        }
+    }
+
+    private static void TestSleetBlocksAllSight()
+    {
+        SleetStormAreaEffect sleet = Zone<SleetStormAreaEffect>(10, 14, 0, 4);
+        try
+        {
+            WithPair((a, b) =>
+            {
+                Expect(Look(a, new Vector2Int(11, 2), b, new Vector2Int(12, 2)), "unseen 50", "Sleet hides even a neighbour (PHB p.280)");
+                Expect(Look(a, new Vector2Int(9, 2), b, new Vector2Int(10, 2)), "unseen 50", "Sleet: into it");
+                Expect(Look(a, new Vector2Int(10, 2), b, new Vector2Int(9, 2)), "unseen 50", "Sleet: out of it");
+                Expect(Look(a, new Vector2Int(8, 2), b, new Vector2Int(20, 2)), "unseen 50", "Sleet: through it");
+                Assert(!b.HasTotalConcealment(b) && b.CanVisuallyPerceive(b), "A creature in the sleet is no stranger to itself");
+                Assert(b.GetMissChance() == 0, "No mark, no viewer: nothing");
+            });
+        }
+        finally
+        {
+            Remove(sleet);
+        }
+    }
+
+    private static void TestWallOfFireHides()
+    {
+        WallOfFireAreaEffect wall = Zone<WallOfFireAreaEffect>(10, 10, 0, 5);
+        try
+        {
+            WithPair((a, b) =>
+            {
+                Expect(Look(a, new Vector2Int(8, 2), b, new Vector2Int(12, 2)), "unseen 50", "A wall of fire hides what is behind it (PHB p.298, GRID-009)");
+                Assert(SightRules.Look(a, b).Cause == SightCause.Opaque && !SightRules.HasLineOfSight(a, b), "The cause is the opaque wall");
+                Assert(CreatureLineOfEffect.HasLineOfEffect(a, b), "It stops no effect");
+                Expect(Look(a, new Vector2Int(8, 5), b, new Vector2Int(12, 5)), "unseen 50", "Its last section hides too: a line that touches it is not clear (PHB p.310)");
+                Expect(Look(a, new Vector2Int(8, 6), b, new Vector2Int(12, 5)), "seen 20", "Past its end a part of the target shows: concealed (PHB p.152)");
+                Expect(Look(a, new Vector2Int(8, 7), b, new Vector2Int(12, 7)), "seen 0", "Beside it: nothing");
+                Expect(Look(a, new Vector2Int(8, 2), b, new Vector2Int(10, 2)), "seen 0", "One in the fire is seen");
+                Expect(Look(a, new Vector2Int(10, 2), b, new Vector2Int(12, 2)), "seen 0", "One in the fire sees out");
+            });
+        }
+        finally
+        {
+            Remove(wall);
+        }
+    }
+
+    private static void TestZonesAloft()
+    {
+        ObscuringMistAreaEffect mist = Zone<ObscuringMistAreaEffect>(10, 14, 0, 4);
+        try
+        {
+            WithPair((a, b) =>
+            {
+                mist.Vertical = AreaVolume.Column(0, 10);
+                a.SetElevation(15, "is placed");
+                b.SetElevation(15, "is placed");
+                Expect(Look(a, new Vector2Int(9, 2), b, new Vector2Int(15, 2)), "seen 0", "Two fliers above a low mist see each other over it");
+                b.SetElevation(0, "is placed");
+                Expect(Look(a, new Vector2Int(12, 2), b, new Vector2Int(12, 3)), "unseen 50", "A flier above the mist does not see one in it, 10 ft below");
+                Expect(Look(b, new Vector2Int(12, 3), a, new Vector2Int(12, 2)), "unseen 50", "Nor that one the flier");
+                Expect(Look(a, new Vector2Int(9, 2), b, new Vector2Int(8, 2)), "seen 0", "Beside the mist nothing is in the way");
+            });
+        }
+        finally
+        {
+            Remove(mist);
+        }
+    }
+
+    /// <summary>The kept answers follow the zones without a notice: a zone that ends, squares that burn no more, a new light.</summary>
+    private static void TestZonesChangeUnderTheCache()
+    {
+        WithPair((a, b) =>
+        {
+            WallOfFireAreaEffect wall = Zone<WallOfFireAreaEffect>(10, 10, 0, 5);
+            string before = Look(a, new Vector2Int(8, 2), b, new Vector2Int(12, 2));
+            for (int y = 0; y <= 5; y++)
+                wall.ApplyColdDamageToCell(new Vector2Int(10, y), 20);
+            string after = Look(a, new Vector2Int(8, 2), b, new Vector2Int(12, 2));
+            Remove(wall);
+            Assert(before == "unseen 50" && after == "seen 0", "A wall whose sections are put out hides nothing", before + ", " + after);
+
+            FogCloudAreaEffect fog = Zone<FogCloudAreaEffect>(10, 14, 0, 4);
+            before = Look(a, new Vector2Int(8, 2), b, new Vector2Int(12, 2));
+            AreaEffectManager.Instance.UnregisterAreaEffect(fog);
+            after = Look(a, new Vector2Int(8, 2), b, new Vector2Int(12, 2));
+            Remove(fog);
+            Assert(before == "unseen 50" && after == "seen 0" && !SightZones.Any, "A cloud that ends hides nothing", before + ", " + after);
+        });
     }
 }
 }

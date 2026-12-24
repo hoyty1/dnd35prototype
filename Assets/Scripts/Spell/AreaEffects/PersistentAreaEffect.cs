@@ -38,6 +38,27 @@ using UnityEngine;
 /// </summary>
 
 /// <summary>
+/// What a zone does to sight (batch 17 step 4; the rule is SightZones'). A zone that says None hides nothing.
+/// </summary>
+public enum SightEffect
+{
+    /// <summary>It does not touch sight.</summary>
+    None,
+
+    /// <summary>Fog, mist or a stinking cloud: concealment within 5 ft., no sight farther (PHB p.232, p.258, p.281, p.284).</summary>
+    Cloud,
+
+    /// <summary>Driving sleet: no sight at all into it, out of it or through it, darkvision's neither (PHB p.280).</summary>
+    Blocking,
+
+    /// <summary>A sheet that is seen but not seen through: a Wall of Fire (PHB p.298).</summary>
+    Opaque,
+
+    /// <summary>Magical darkness: concealment, never a lost line of sight; a creature that sees in it ignores it (PHB p.216, MM p.51).</summary>
+    MagicalDarkness
+}
+
+/// <summary>
 /// Base class for persistent battlefield area effects (Grease, Wall of Fire, Entangle, etc.).
 /// Provides reusable area footprint tracking, lifecycle, round ticking, and visuals.
 /// </summary>
@@ -72,6 +93,15 @@ public abstract class PersistentAreaEffect : MonoBehaviour
     /// <see cref="MovementTerrain.AnyStepBarrier"/> first, which reads this.
     /// </summary>
     public virtual bool BarsSteps => false;
+
+    /// <summary>What this zone does to sight (batch 17 step 4). The one place that says it: SightZones and the run's sight test read it.</summary>
+    public virtual SightEffect SightEffect => SightEffect.None;
+
+    /// <summary>The squares that count for <see cref="SightEffect"/>: all of the zone's, less the ones that burn no more.</summary>
+    internal virtual HashSet<Vector2Int> SightCells => AffectedCells;
+
+    /// <summary>How many squares <see cref="SightCells"/> holds, without building the set.</summary>
+    internal virtual int SightCellCount => AffectedCells != null ? AffectedCells.Count : 0;
 
     // ═══════════════════════════════════════════════════
     // WIND DISPERSION
@@ -518,31 +548,6 @@ public abstract class PersistentAreaEffect : MonoBehaviour
         }
         return false;
     }
-
-    /// <summary>
-    /// Whether the whole space of <paramref name="character"/> is in the zone, each square at the creature's height: the
-    /// test of concealment from an adjacent melee attacker (PHB p.152; SightRules.EffectMissChance).
-    /// </summary>
-    public virtual bool IsWholeSpaceInArea(CharacterController character)
-    {
-        if (character == null)
-            return false;
-        foreach (Vector2Int square in character.GetOccupiedSquares())
-        {
-            if (!IsCellInArea(square, character))
-                return false;
-        }
-        return true;
-    }
-
-    /// <summary>
-    /// The miss chance a fog-type zone gives a <paramref name="target"/> inside it, one rule for Fog Cloud, Obscuring Mist
-    /// and their kin: 20% within 5 ft, 50% (total concealment) farther away (PHB p.232, p.258). A creature with only part of
-    /// its space inside is still in plain view by the rest, so it has ordinary concealment, never total (PHB p.152: total
-    /// concealment is for a target the attacker has no line of sight to). Targets outside the zone are CMB-281's.
-    /// </summary>
-    protected int SightObscuringMissChance(CharacterController attacker, CharacterController target)
-        => attacker.GetMinimumDistanceToTarget(target, chebyshev: true) <= 1 || !IsWholeSpaceInArea(target) ? 20 : 50;
 
     /// <summary>
     /// The zone's extent in height (batch 16 step 5, DR11, DR12, R16): set by the code that made the zone, else the

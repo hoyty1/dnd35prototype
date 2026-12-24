@@ -14,8 +14,9 @@ namespace DND35.AI.Valuation
     /// resistance; a foe's counts for the caster, an ally's against it. 0 when the outline negates nothing.</item>
     /// <item>Darkness, Deeper Darkness and Daylight (<see cref="ZoneValue"/>): for every creature in the fight and its
     /// likeliest target (the nearest creature opposed to it), the change in its expected round damage when the zone
-    /// starts or stops the attack involving a dark square (LightAgainstDarkness: the dark squares with the zone added to
-    /// those in play, the 20% miss chance of PHB p.216 against the creature's other concealment); the foes' lost damage
+    /// starts or stops concealing the target from it (the rule's own test, SightZones.Conceals, on the dark squares with the
+    /// zone added to those in play, LightAgainstDarkness.DarkAreas; an attacker that sees in magical darkness is not
+    /// hindered; the 20% miss chance of PHB p.216 against the creature's other concealment); the foes' lost damage
     /// counts for the caster and its own side's against it. Daylight is worth the enemy darkness it suppresses.</item>
     /// </list>
     /// A Blind-Fight attacker in melee rolls a concealment miss twice (PHB p.89; MissChanceRoll), so its miss share is the
@@ -97,11 +98,12 @@ namespace DND35.AI.Valuation
         /// The worth of a zone of <paramref name="spell"/> (Darkness, Deeper Darkness or Daylight) on
         /// <paramref name="zoneCells"/> for <paramref name="rounds"/> rounds, given the light and darkness zones in play
         /// (see the class summary). <paramref name="darknessNow"/> and <paramref name="lightNow"/> are the zones in play
-        /// (LightAgainstDarkness.CurrentZones), passed so one aim search reads them once.
+        /// (LightAgainstDarkness.CurrentZones), passed so one aim search reads them once; <paramref name="zoneVolume"/> is the
+        /// zone's extent in height (null: every height).
         /// </summary>
         public static float ZoneValue(SpellData spell, CharacterController caster, IList<CharacterController> all,
             HashSet<Vector2Int> zoneCells, List<LightAgainstDarkness.Zone> darknessNow, List<LightAgainstDarkness.Zone> lightNow,
-            int rounds, out string reason)
+            int rounds, out string reason, AreaVolume zoneVolume = null)
         {
             reason = null;
             if (spell == null || caster == null || all == null || zoneCells == null || zoneCells.Count == 0)
@@ -109,36 +111,37 @@ namespace DND35.AI.Valuation
 
             var darkness = darknessNow ?? new List<LightAgainstDarkness.Zone>();
             var light = lightNow ?? new List<LightAgainstDarkness.Zone>();
-            HashSet<Vector2Int> before = LightAgainstDarkness.DarkCells(darkness, light);
             // The zone's level is the cast's (a Heightened cast's higher level, PHB p.95; LightAgainstDarkness.CastLevelOf).
-            var zone = new LightAgainstDarkness.Zone(zoneCells, LightAgainstDarkness.CastLevelOf(spell));
-            HashSet<Vector2Int> after;
+            var zone = new LightAgainstDarkness.Zone(zoneCells, LightAgainstDarkness.CastLevelOf(spell), zoneVolume);
+            var before = new List<SightZones.Area>();
+            var after = new List<SightZones.Area>();
+            LightAgainstDarkness.DarkAreas(darkness, light, before);
             if (IsLight(spell))
-                after = LightAgainstDarkness.DarkCells(darkness, new List<LightAgainstDarkness.Zone>(light) { zone });
+                LightAgainstDarkness.DarkAreas(darkness, new List<LightAgainstDarkness.Zone>(light) { zone }, after);
             else
-                after = LightAgainstDarkness.DarkCells(new List<LightAgainstDarkness.Zone>(darkness) { zone }, light);
+                LightAgainstDarkness.DarkAreas(new List<LightAgainstDarkness.Zone>(darkness) { zone }, light, after);
 
             float forCaster = 0f;
             int changed = 0;
             for (int i = 0; i < all.Count; i++)
             {
                 CharacterController attacker = all[i];
-                if (!TargetNumbers.Alive(attacker))
+                if (!TargetNumbers.Alive(attacker) || !TargetNumbers.MeetsMagicalDarkness(attacker))
                     continue;
-                Vector2Int? from = TargetNumbers.BelievedSquareOf(caster, attacker);
+                CreatureLineOfEffect.Space? from = TargetNumbers.BelievedSpaceOf(caster, attacker);
                 if (!from.HasValue)
                     continue;
                 CharacterController mark = NearestOpposed(attacker, all, caster);
                 if (mark == null)
                     continue;
-                Vector2Int? to = TargetNumbers.BelievedSquareOf(caster, mark);
+                CreatureLineOfEffect.Space? to = TargetNumbers.BelievedSpaceOf(caster, mark);
                 if (!to.HasValue)
                     continue;
-                bool darkBefore = LightAgainstDarkness.AttackInvolvesDarkness(from.Value, to.Value, before);
-                bool darkAfter = LightAgainstDarkness.AttackInvolvesDarkness(from.Value, to.Value, after);
+                bool melee = AttacksInMelee(attacker, mark, caster);
+                bool darkBefore = SightZones.Conceals(from.Value, to.Value, !melee, before);
+                bool darkAfter = SightZones.Conceals(from.Value, to.Value, !melee, after);
                 if (darkBefore == darkAfter)
                     continue;
-                bool melee = AttacksInMelee(attacker, mark, caster);
                 bool rerolls = melee && TargetNumbers.RerollsConcealment(attacker, mark);
                 int now = TargetNumbers.MissChanceAgainst(attacker, mark, !melee);
                 // The zone adds the darkness's 20% where none was (concealment does not stack, PHB p.152: the higher one);

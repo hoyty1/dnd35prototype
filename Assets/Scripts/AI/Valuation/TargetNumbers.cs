@@ -84,6 +84,10 @@ namespace DND35.AI.Valuation
         public static bool IgnoresGaze(CharacterController target, CharacterController gazer)
             => GazeRules.IsSightless(target) || target.GazeStance == GazeStance.Shut || target.HasCondition(CombatConditionType.Blinded) || GazeRules.Immunity(target, gazer, GazeRules.GazeOf(gazer)) != null;
 
+        /// <summary>The percent chance that <paramref name="looker"/> needs no save against <paramref name="gazer"/>'s gaze because of what lies between them: 20 when fog or magical darkness conceals the gazer (SightRules.ObscuredPercent, the rule's own), 100 when fog, sleet or a Wall of Fire hides it (no line of sight, so no gaze to meet; DR41), read true.</summary>
+        public static int GazeObscuredPercent(CharacterController looker, CharacterController gazer)
+            => SightRules.HasLineOfSight(looker, gazer) ? SightRules.ObscuredPercent(looker, gazer, out _) : 100;
+
         // ── A sonic attack's value (SonicAttackValue, batch 16 step 18) ──
 
         /// <summary>
@@ -441,6 +445,21 @@ namespace DND35.AI.Valuation
             LastKnownPositionTracker tracker = observer.GetComponent<LastKnownPositionTracker>();
             return tracker != null ? tracker.GetLastKnownElevation(target) : null;
         }
+
+        /// <summary>
+        /// The space <paramref name="observer"/> believes <paramref name="target"/> fills: its size at the believed square
+        /// (<see cref="BelievedSquareOf"/>) and elevation; null when the observer has no idea where it is (batch 17 step 4).
+        /// </summary>
+        internal static CreatureLineOfEffect.Space? BelievedSpaceOf(CharacterController observer, CharacterController target)
+        {
+            UnityEngine.Vector2Int? square = BelievedSquareOf(observer, target);
+            if (!square.HasValue)
+                return null;
+            return CreatureLineOfEffect.Space.At(target, square.Value, BelievedElevationOf(observer, target) ?? 0);
+        }
+
+        /// <summary>Whether magical darkness conceals anything from <paramref name="attacker"/> (SightRules.MeetsMagicalDarkness: not from a devil, MM p.51), read true.</summary>
+        public static bool MeetsMagicalDarkness(CharacterController attacker) => attacker != null && SightRules.MeetsMagicalDarkness(attacker);
 
         /// <summary>
         /// Whether <paramref name="attacker"/>'s Blind-Fight rerolls a concealment miss in melee against <paramref name="target"/>

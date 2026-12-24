@@ -266,12 +266,14 @@ public static class AuraEffectRules
 /// eyes are shut), not blinded and has not turned its gaze off (<see cref="NoGazeReason"/>), the looker is in the fight, within the gaze's range of the gazer's space (the 3D creature distance),
 /// can see (not blinded, DMG p.300; not a creature immune to gaze attacks, the grimlock MM p.140, the destrachan MM p.49
 /// and the blind oozes MM p.313), perceives the gazer (<see cref="CharacterController.CanVisuallyPerceive"/>: not invisible to it, not hidden
-/// by fog or darkness) and has line of effect between their spaces (<see cref="CreatureLineOfEffect.HasGazeLine"/>, at the two
+/// by fog, sleet or a wall of fire: whoever cannot see the gazer meets no gaze, DR41 of batch 17) and has line of effect between their spaces (<see cref="CreatureLineOfEffect.HasGazeLine"/>, at the two
 /// creatures' heights: combat basics step 9, R10, GRID-037; a gaze operates through a Wall of Force, PHB p.299);</item>
 /// <item>immune (<see cref="Immunity"/>): its own kind (the same base creature id, MM p.310, DR5), then the immunities
 /// every aura and gaze share (<see cref="AuraEffectRules.Immunity"/>: the Hit Dice cap, no Constitution score against a
 /// Fortitude save, MM p.312, the mind-affecting immunity, the death, stun and paralysis immunities of the type traits and
 /// death ward, and a 24-hour immunity after a save where the entry grants one);</item>
+/// <item>while fog, sleet or magical darkness conceals the gazer that the looker still sees, the looker needs no save 20%
+/// of the time (DMG p.294; <see cref="SightRules.ObscuredPercent"/>, batch 17 step 4, CRE-468), rolled apart from averted eyes;</item>
 /// <item>the gazer's allies count as averting their eyes (MM p.310): each round, 50% of the time they need no save
 /// (delegated RAW reading DR5: rolled each round);</item>
 /// <item>the save goes through the one save roll (SpellSaveResolver.RollSave, SaveRollRules), and a failure applies the
@@ -295,6 +297,9 @@ public static class GazeRules
 
     /// <summary>The dice context of an ally's d% to avert its eyes (DiceService; a test can force it by this label).</summary>
     public const string AvertDiceContext = "Gaze avert";
+
+    /// <summary>The dice context of the d% for a gazer that fog or darkness conceals from the looker (DMG p.294; DiceService).</summary>
+    public const string ObscuredDiceContext = "Gaze obscured";
 
     /// <summary>The dice context of a gaze effect's random duration (DiceService).</summary>
     public const string DurationDiceContext = "Gaze duration";
@@ -496,7 +501,8 @@ public static class GazeRules
 
     /// <summary>
     /// One creature's meeting with one gaze (the turn-start save, <see cref="SaveAtTurnStart"/>, or an active gaze,
-    /// <see cref="ActiveGaze"/>): the looking test, the immunities, the 50% of a creature averting its eyes (an ally of
+    /// <see cref="ActiveGaze"/>): the looking test, the immunities, the 20% of a gazer that fog or darkness conceals (DMG p.294; marked
+    /// <see cref="SpecialTrace.GazeObscured"/>), the 50% of a creature averting its eyes (an ally of
     /// the gazer, MM p.310; a creature in the Averted stance), the save through the one save roll, the 24-hour ledger
     /// and the effect. Every save is marked (<see cref="SpecialTrace.GazeSave"/>: the gazer, the gaze, the looking test's
     /// result, the looker's side, "active" for an active gaze, its stance, the roll and the result) and logged; an
@@ -532,12 +538,27 @@ public static class GazeRules
             return false;
         }
 
+        // A gazer seen through fog or in magical darkness is met without a save as often as that concealment misses (DMG
+        // p.294; batch 17 step 4, CRE-468): a roll of its own, whatever the stance.
+        string activeTag = active ? "|active" : string.Empty;
+        int obscured = SightRules.ObscuredPercent(looker, gazer, out string obscuredBy);
+        if (obscured > 0)
+        {
+            int d = DiceService.Roll(1, 100, ObscuredDiceContext);
+            if (d <= obscured)
+            {
+                if (ScenarioHooks.Special != null)
+                    SpecialTrace.Mark(SpecialTrace.GazeObscured, looker, gazerName + "|" + gaze.Name + "|" + obscuredBy + "|d% " + d + activeTag);
+                gm.CombatUI?.ShowCombatLog(CombatLogHelper.Info("👁", $"{lookerName} does not catch {gazerName}'s {gaze.Name} through the {obscuredBy} (d% {d}, {obscured}%): no save{(active ? "" : " this round")}."));
+                return false;
+            }
+        }
+
         // A creature averting its eyes needs no save 50% of the time, rolled each round: the gazer's allies (MM p.310, DR5)
         // and a creature in the Averted stance (MM p.310; batch 16 step 13).
         bool ally = !TeamUtility.IsEnemy(gazer, looker);
         GazeStance stance = looker.GazeStance;
         bool averted = stance == GazeStance.Averted;
-        string activeTag = active ? "|active" : string.Empty;
         string avertNote = string.Empty;
         if (ally || averted)
         {

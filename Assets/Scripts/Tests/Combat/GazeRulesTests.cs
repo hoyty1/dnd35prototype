@@ -66,6 +66,7 @@ public static class GazeRulesTests
                 TestInvisibleGazer();
                 TestAvertedRogueNoSneakAttack();
                 TestGazeValues();
+                TestGazeThroughFogAndDarkness();
             }
             finally
             {
@@ -938,6 +939,93 @@ public static class GazeRulesTests
         GazeRules.SetStance(foe, GazeStance.Normal, gm);
         Assert(blinded == 0f && shut == 0f && DND35.AI.Valuation.GazeValue.PassiveValue(bas, kin) == 0f,
             "It costs a blinded creature, one with its eyes shut and its own kind nothing", $"{blinded:0.00}, {shut:0.00}");
+    }
+
+    /// <summary>Whether the AI values a gaze that <paramref name="looker"/> does not meet at nothing: turned on it, kept from it, and as the looker's own loss.</summary>
+    private static bool Unmet(CharacterController gazer, CharacterController looker)
+        => DND35.AI.Valuation.GazeValue.ActiveValue(gazer, looker) == 0f && DND35.AI.Valuation.GazeValue.PassiveValue(gazer, looker) == 0f
+           && DND35.AI.Valuation.GazeValue.SelfLossPerSave(looker, gazer) == 0f;
+
+    private static string Values(CharacterController gazer, CharacterController looker)
+        => $"{DND35.AI.Valuation.GazeValue.ActiveValue(gazer, looker):0.00}, {DND35.AI.Valuation.GazeValue.PassiveValue(gazer, looker):0.00}, {DND35.AI.Valuation.GazeValue.SelfLossPerSave(looker, gazer):0.00}";
+
+    /// <summary>
+    /// DMG p.294 (batch 17 step 4, CRE-468, DR41): a gazer that fog or magical darkness conceals is met without a save 20% of the
+    /// time, by a d% of its own before the one for averted eyes; one that fog or sleet hides is not met at all. Blur gives no
+    /// such chance.
+    /// </summary>
+    private static void TestGazeThroughFogAndDarkness()
+    {
+        GameManager gm = GameManager.Instance;
+        var marks = new List<string>();
+        ScenarioHooks.Special = (kind, actor, detail) => marks.Add(kind + ":" + detail);
+        CharacterController bas = Gazer("GZ_Fogged", new Vector2Int(-60, -60), "basilisk");
+        CharacterController looker = Create("GZ_FogLooker", new Vector2Int(-59, -60), CharacterTeam.Player);
+        var all = new List<CharacterController> { bas, looker };
+        int d100 = 0;
+        string rolled = string.Empty;
+        ScenarioHooks.RollFilter = (sides, ctx, natural) =>
+        {
+            if (sides == 100)
+                rolled += (ctx ?? "").Contains(GazeRules.ObscuredDiceContext) ? "o" : (ctx ?? "").Contains(GazeRules.AvertDiceContext) ? "a" : "?";
+            return sides == 100 ? d100 : sides == 20 && (ctx ?? "").Contains(GazeRules.SaveDiceContext) ? 20 : natural;
+        };
+        string Meet(int d)
+        {
+            marks.Clear();
+            rolled = string.Empty;
+            d100 = d;
+            GazeRules.SaveAtTurnStart(looker, all, gm);
+            return string.Join(",", marks.Select(m => m.Substring(0, m.IndexOf(':')))) + " " + rolled;
+        }
+
+        float open = DND35.AI.Valuation.GazeValue.ActiveValue(bas, looker), openLoss = DND35.AI.Valuation.GazeValue.SelfLossPerSave(looker, bas);
+        Assert(Meet(1) == SpecialTrace.GazeSave + " ", "In the clear: a save, no d%", Meet(1));
+        foreach (System.Type type in new[] { typeof(ObscuringMistAreaEffect), typeof(DarknessAreaEffect), typeof(SleetStormAreaEffect) })
+        {
+            var zone = (PersistentAreaEffect)new GameObject("GazeRulesTests_" + type.Name).AddComponent(type);
+            try
+            {
+                for (int x = -64; x <= -56; x++)
+                    for (int y = -64; y <= -56; y++)
+                        zone.AffectedCells.Add(new Vector2Int(x, y));
+                AreaEffectManager.Instance.RegisterAreaEffect(zone);
+                DarknessAreaEffect.InvalidateVisionCache();
+                looker.GridPosition = new Vector2Int(-59, -60);
+                string near20 = Meet(20), near21 = Meet(21);
+                if (type == typeof(SleetStormAreaEffect))
+                {
+                    Assert(near20 == " " && GazeRules.LookingTest(looker, bas).Reason == "cannot see the gazer", "Sleet: a neighbour's gaze is not met, and nothing is rolled (DR41)", near20);
+                    Assert(Unmet(bas, looker), "Sleet: the AI counts nothing for a gaze that is not met", Values(bas, looker));
+                    continue;
+                }
+                Assert(near20 == SpecialTrace.GazeObscured + " o" && near21 == SpecialTrace.GazeSave + " o", zone.EffectName + ": 20 needs no save, 21 does", near20 + " / " + near21);
+                float value = DND35.AI.Valuation.GazeValue.ActiveValue(bas, looker), loss = DND35.AI.Valuation.GazeValue.SelfLossPerSave(looker, bas);
+                Assert(Mathf.Abs(value - open * 0.8f) < 0.01f && Mathf.Abs(loss - openLoss * 0.8f) < 0.01f, zone.EffectName + ": the AI counts a fifth less, for the gazer and for the looker",
+                    value.ToString("0.00") + " of " + open.ToString("0.00"));
+                GazeRules.SetStance(looker, GazeStance.Averted, gm);
+                string averted = Meet(50);
+                looker.GazeStance = GazeStance.Normal;
+                Assert(averted == SpecialTrace.GazeAvert + " oa", zone.EffectName + ": averted eyes roll their own d% after it", averted);
+                looker.GridPosition = new Vector2Int(-57, -60);
+                string far = Meet(20);
+                Assert(far == (type == typeof(DarknessAreaEffect) ? SpecialTrace.GazeObscured + " o" : " "),
+                    zone.EffectName + ", 15 ft off: " + (type == typeof(DarknessAreaEffect) ? "still seen, the same chance" : "the gazer is not seen, nothing is rolled (DR41)"), far);
+                if (type != typeof(DarknessAreaEffect))
+                    Assert(Unmet(bas, looker), zone.EffectName + ", 15 ft off: the AI counts nothing for a gaze that is not met, a friend's save included", Values(bas, looker));
+            }
+            finally
+            {
+                AreaEffectManager.Instance.UnregisterAreaEffect(zone);
+                Object.DestroyImmediate(zone.gameObject);
+                DarknessAreaEffect.InvalidateVisionCache();
+            }
+        }
+        looker.GridPosition = new Vector2Int(-59, -60);
+        StatusEffectManager effects = bas.StatusEffectManager ?? bas.gameObject.AddComponent<StatusEffectManager>();
+        effects.Init(bas.Stats);
+        effects.AddEffect(SpellDatabase.GetSpell(DND35e.Identifiers.SpellNames.BLUR).Clone(), "Test", 5);
+        Assert(bas.GetConcealmentMissChance(looker) == 20 && Meet(1) == SpecialTrace.GazeSave + " ", "A blurred gazer is met as ever: the chance is for poor visibility", Meet(1));
     }
 }
 }

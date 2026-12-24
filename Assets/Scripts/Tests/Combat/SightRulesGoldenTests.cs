@@ -20,8 +20,8 @@ namespace Tests.Combat
 /// and the answer they get now. A case that differs from the old answer without one fails, and so does a change that no
 /// case needs any more. The table in the log prints each row's answers now, and in its last column the causes that moved it.
 /// <see cref="Old"/> holds its own copy of who sees the invisible, the record of invisibility, both outlines and Blink's miss
-/// chance. It still asks the live game for the rest: the zones (their miss chances, IsWholeSpaceInArea, the attack concealment
-/// of darkness and Wall of Fire), WardSaveLedger.IsHiddenFromUndead, GazeRules.StanceMissChance, HasCondition, IsIncorporeal,
+/// chance, and since step 4 of what the zones did (their miss chances by distance, the whole space inside, the attack
+/// concealment of darkness and Wall of Fire). It still asks the live game for the rest: WardSaveLedger.IsHiddenFromUndead, GazeRules.StanceMissChance, HasCondition, IsIncorporeal,
 /// the space and the distance, the equipped weapon, and the data these read (tracked effects, effect records, stat flags).
 /// When a step changes or deletes one of those, move its old body into <see cref="Old"/> first, and then name the change:
 /// otherwise both answers move together and the suite stays green.</para>
@@ -39,6 +39,8 @@ public static class SightRulesGoldenTests
         public string Cause;
         public Func<Case, bool> Covers;
         public Func<Case, Answer, Answer> Becomes;
+        /// <summary>A change of step 4's kind: it starts from <see cref="Case.Bare"/>, which the others move too.</summary>
+        public bool IsByZones;
         public int Used;
     }
 
@@ -79,8 +81,93 @@ public static class SightRulesGoldenTests
                 a.LitRanged = Mathf.Max(a.LitRanged, 50);
                 return a;
             }
+        },
+        // The zones are judged by the lines between the two spaces, not by the mark each leaves on a creature inside it. What
+        // each does is the hand-written table ZoneAnswer; the rest is the answer without the zones (Case.Bare).
+        ByZones("step 4, R6, CMB-281 (fog hides both ways, and what is behind it)", IsCloud),
+        ByZones("step 4, R6 (sleet blocks all sight)", kind => kind == "sleet storm"),
+        ByZones("step 4, DR3, CMB-374 (magical darkness by the subject's space or the lines)", IsDark),
+        ByZones("step 4, R7, GRID-009 (a wall of fire hides what is behind it)", kind => kind == "wall of fire")
+    };
+
+    private static bool IsCloud(string kind) => kind == "obscuring mist" || kind == "fog cloud" || kind == "solid fog" || kind == "stinking cloud";
+    private static bool IsDark(string kind) => kind.EndsWith("darkness", StringComparison.Ordinal);
+
+    /// <summary>A change of step 4 for the cases whose first zone is of <paramref name="kind"/>; a second zone counts with it.</summary>
+    private static NamedChange ByZones(string cause, Func<string, bool> kind) => new NamedChange
+    {
+        Cause = cause,
+        IsByZones = true,
+        Covers = c => c.Viewer != "anybody" && (ZoneOf(c.Source, out string k, out _) || ZoneOf(c.Second, out k, out _)) && kind(k),
+        Becomes = (c, a) =>
+        {
+            a = c.Bare;
+            foreach (string source in new[] { c.Source, c.Second })
+            {
+                if (!ZoneOf(source, out string k, out string layout))
+                    continue;
+                int melee = ZoneAnswer(k, layout, c, ranged: false), ranged = ZoneAnswer(k, layout, c, ranged: true);
+                a.Sees &= melee < 50;
+                a.Melee = Mathf.Max(a.Melee, melee);
+                a.Ranged = Mathf.Max(a.Ranged, ranged);
+                a.OutlinedMelee = Mathf.Max(a.OutlinedMelee, melee);
+                a.OutlinedRanged = Mathf.Max(a.OutlinedRanged, ranged);
+                if (IsDark(k))
+                    continue;
+                a.LitMelee = Mathf.Max(a.LitMelee, melee);
+                a.LitRanged = Mathf.Max(a.LitRanged, ranged);
+            }
+            return a;
         }
     };
+
+    /// <summary>The kind and the layout of a "zone ..." source ("fog cloud", "between"); false for any other.</summary>
+    private static bool ZoneOf(string source, out string kind, out string layout)
+    {
+        kind = layout = string.Empty;
+        if (source == null || !source.StartsWith("zone ", StringComparison.Ordinal))
+            return false;
+        int comma = source.IndexOf(", ", StringComparison.Ordinal);
+        kind = comma < 0 ? source.Substring(5) : source.Substring(5, comma - 5);
+        layout = comma < 0 ? "over" : source.Substring(comma + 2);
+        return true;
+    }
+
+    /// <summary>
+    /// The miss chance one zone gives by the readings R1, R6, R7, DR3 and DR4, written by hand for the bench's places (50: no
+    /// line of sight). "Between" is a row one square thick just before the subject, which the adjacent viewer stands in and the
+    /// one 20 ft up looks down past; "east half" lies behind a Medium subject and under half of a Large one. No line runs from a
+    /// creature to itself, so no zone is in its way (before step 4 it read its own mark; nothing in the game asks).
+    /// </summary>
+    private static int ZoneAnswer(string kind, string layout, Case c, bool ranged)
+    {
+        if (c.Viewer == "itself")
+            return 0;
+        bool adjacent = c.Place == "adjacent", up = c.Place == "20 ft up", far = c.Place == "30 ft" || c.Place == "slantwise";
+        int partly = !c.Large || (adjacent && !ranged) ? 0 : 20; // the half of a Large subject that shows is seen
+        switch (layout)
+        {
+            case "over":
+                return kind == "wall of fire" ? 0 : kind == "sleet storm" ? 50 : IsCloud(kind) && !adjacent ? 50 : 20;
+            case "half of it in daylight":
+                return c.Large ? partly : 20;
+            case "east half":
+                return kind == "wall of fire" ? 0 : partly;
+            case "between":
+                if (up)
+                    return 0;
+                if (adjacent) // the viewer's own square: nothing but sleet hides a neighbour from it
+                    return kind == "sleet storm" ? 50 : 0;
+                if (IsDark(kind))
+                    return 20;
+                // Straight through, the row is 5 ft of fog; slantwise it is more (DR4).
+                return IsCloud(kind) && c.Place != "slantwise" ? 20 : 50;
+            case "on a far viewer":
+                return far && (IsCloud(kind) || kind == "sleet storm") ? 50 : 0;
+            default:
+                throw new ArgumentException("No hand-written answer for the layout " + layout);
+        }
+    }
 
     /// <summary>What one viewer gets of one subject.</summary>
     private struct Answer
@@ -99,6 +186,8 @@ public static class SightRulesGoldenTests
     {
         public string Source, Second, Viewer, Place, State;
         public bool Large;
+        /// <summary>The golden answer as if no zone were there, with the named changes before step 4.</summary>
+        public Answer Bare;
 
         public bool Has(string source) => Source == source || Second == source;
 
@@ -122,6 +211,95 @@ public static class SightRulesGoldenTests
     /// </summary>
     private static class Old
     {
+        /// <summary>Without the zones for the answers of <see cref="Case.Bare"/>.</summary>
+        private static bool _noZones;
+
+        public static Answer WithoutZones(CharacterController viewer, CharacterController subject)
+        {
+            _noZones = true;
+            try
+            {
+                return Of(viewer, subject);
+            }
+            finally
+            {
+                _noZones = false;
+            }
+        }
+
+        private static bool Skips(ActiveSpellEffect effect) => _noZones && effect.SourceAreaEffect != null;
+
+        // ── What the zones did (moved here by step 4 from PersistentAreaEffect, the clouds, DarknessAreaEffect and WallOfFireAreaEffect) ──
+
+        private static bool InArea(PersistentAreaEffect zone, CharacterController c)
+        {
+            foreach (Vector2Int square in c.GetOccupiedSquares())
+                if (zone.IsCellInArea(square, c))
+                    return true;
+            return false;
+        }
+
+        private static bool IsWholeSpaceInArea(PersistentAreaEffect zone, CharacterController c)
+        {
+            foreach (Vector2Int square in c.GetOccupiedSquares())
+                if (!zone.IsCellInArea(square, c) || (zone is DarknessAreaEffect dark && LightAgainstDarkness.IsSuppressedAt(dark, square)))
+                    return false;
+            return true;
+        }
+
+        /// <summary>Obscuring Mist and Fog Cloud: 20% within 5 ft or for a part of the space, else 50%, for a target inside.</summary>
+        private static int CloudMissChance(PersistentAreaEffect zone, CharacterController attacker, CharacterController target)
+            => !InArea(zone, target) ? 0
+                : attacker.GetMinimumDistanceToTarget(target, chebyshev: true) <= 1 || !IsWholeSpaceInArea(zone, target) ? 20 : 50;
+
+        private static int DarknessMissChance(DarknessAreaEffect zone, CharacterController attacker, CharacterController target)
+        {
+            bool attackerInDarkness = zone.IsCellInArea(attacker.GridPosition, attacker) && !LightAgainstDarkness.IsSuppressedAt(zone, attacker.GridPosition);
+            bool targetInDarkness = false;
+            foreach (Vector2Int square in target.GetOccupiedSquares())
+                targetInDarkness |= zone.IsCellInArea(square, target) && !LightAgainstDarkness.IsSuppressedAt(zone, square);
+            bool crosses = !attackerInDarkness && !targetInDarkness
+                && Crosses(attacker.GridPosition, target.GridPosition, cell => zone.AffectedCells.Contains(cell) && !LightAgainstDarkness.IsSuppressedAt(zone, cell));
+            return attackerInDarkness || targetInDarkness || crosses ? 20 : 0;
+        }
+
+        private static int DarknessAttackMissChance(CharacterController attacker, CharacterController target)
+            => DarknessAreaEffect.IsPositionInMagicalDarkness(attacker.GridPosition) || DarknessAreaEffect.IsPositionInMagicalDarkness(target.GridPosition)
+                || Crosses(attacker.GridPosition, target.GridPosition, DarknessAreaEffect.IsPositionInMagicalDarkness) ? 20 : 0;
+
+        private static int WallOfFireMissChance(CharacterController attacker, CharacterController target)
+        {
+            Vector2Int from = attacker.GridPosition, to = target.GridPosition;
+            foreach (WallOfFireAreaEffect wall in AreaEffectManager.Instance.GetEffectsOfType<WallOfFireAreaEffect>())
+                if (!wall.AffectedCells.Contains(from) && !wall.AffectedCells.Contains(to) && WindWallAreaEffect.LineSegmentCrossesAnyCellPublic(from, to, wall.AffectedCells))
+                    return 20;
+            return 0;
+        }
+
+        /// <summary>Whether a square of the straight line between the two anchors, the ends excluded, passes <paramref name="test"/>.</summary>
+        private static bool Crosses(Vector2Int start, Vector2Int end, Func<Vector2Int, bool> test)
+        {
+            int x = start.x, y = start.y, dx = Mathf.Abs(end.x - x), dy = Mathf.Abs(end.y - y);
+            int sx = x < end.x ? 1 : -1, sy = y < end.y ? 1 : -1, err = dx - dy;
+            while (x != end.x || y != end.y)
+            {
+                if ((x != start.x || y != start.y) && test(new Vector2Int(x, y)))
+                    return true;
+                int e2 = err << 1;
+                if (e2 > -dy)
+                {
+                    err -= dy;
+                    x += sx;
+                }
+                if (e2 < dx)
+                {
+                    err += dx;
+                    y += sy;
+                }
+            }
+            return false;
+        }
+
         public static Answer Of(CharacterController viewer, CharacterController subject) => new Answer
         {
             Sees = viewer != null && CanVisuallyPerceive(viewer, subject),
@@ -155,7 +333,7 @@ public static class SightRulesGoldenTests
             for (int i = 0; i < statusEffectManager.ActiveEffects.Count; i++)
             {
                 ActiveSpellEffect effect = statusEffectManager.ActiveEffects[i];
-                if (effect == null || effect.MissChance <= 0)
+                if (effect == null || effect.MissChance <= 0 || Skips(effect))
                     continue;
                 if (IsBlink(effect) || effect.MissChanceAgainstRangedOnly)
                     continue;
@@ -191,7 +369,7 @@ public static class SightRulesGoldenTests
                 for (int i = 0; i < statusEffectManager.ActiveEffects.Count; i++)
                 {
                     ActiveSpellEffect effect = statusEffectManager.ActiveEffects[i];
-                    if (effect == null || effect.MissChance <= 0)
+                    if (effect == null || effect.MissChance <= 0 || Skips(effect))
                         continue;
 
                     if (!includeMagicalDarkness
@@ -216,10 +394,10 @@ public static class SightRulesGoldenTests
 
             if (incomingIsRangedAttack && self.Stats != null && self.Stats.EntropicShieldActive)
                 bestMissChance = Mathf.Max(bestMissChance, 20);
-            if (attacker != null && includeMagicalDarkness)
-                bestMissChance = Mathf.Max(bestMissChance, DarknessAreaEffect.GetAttackConcealmentMissChance(attacker, self));
-            if (attacker != null)
-                bestMissChance = Mathf.Max(bestMissChance, WallOfFireAreaEffect.GetAttackConcealmentMissChance(attacker, self));
+            if (attacker != null && includeMagicalDarkness && !_noZones)
+                bestMissChance = Mathf.Max(bestMissChance, DarknessAttackMissChance(attacker, self));
+            if (attacker != null && !_noZones)
+                bestMissChance = Mathf.Max(bestMissChance, WallOfFireMissChance(attacker, self));
             if (self.IsIncorporeal)
                 bestMissChance = Mathf.Max(bestMissChance, 50);
             if (self.Stats != null && self.Stats.DisplacementMissChance > 0 && !outlinedByFaerieFire)
@@ -254,17 +432,17 @@ public static class SightRulesGoldenTests
             if (attacker != null && !incomingIsRangedAttack && effect.SourceAreaEffect != null
                 && self.GetCurrentSpaceSquares() > 1
                 && attacker.GetMinimumDistanceToTarget(self, chebyshev: true) <= 1
-                && !effect.SourceAreaEffect.IsWholeSpaceInArea(self))
+                && !IsWholeSpaceInArea(effect.SourceAreaEffect, self))
                 return 0;
 
             if (attacker != null)
             {
                 if (effect.SourceAreaEffect is ObscuringMistAreaEffect mist)
-                    return Mathf.Clamp(mist.GetConcealmentMissChance(attacker, self), 0, 100);
+                    return Mathf.Clamp(CloudMissChance(mist, attacker, self), 0, 100);
                 if (effect.SourceAreaEffect is FogCloudAreaEffect fog)
-                    return Mathf.Clamp(fog.GetConcealmentMissChance(attacker, self), 0, 100);
+                    return Mathf.Clamp(CloudMissChance(fog, attacker, self), 0, 100);
                 if (effect.SourceAreaEffect is DarknessAreaEffect darkness)
-                    return Mathf.Clamp(darkness.GetConcealmentMissChance(attacker, self), 0, 100);
+                    return Mathf.Clamp(DarknessMissChance(darkness, attacker, self), 0, 100);
             }
 
             return Mathf.Clamp(effect.MissChance, 0, 100);
@@ -610,10 +788,13 @@ public static class SightRulesGoldenTests
     {
         _compared++;
         Answer want = Old.Of(viewer, subject);
+        c.Bare = Old.WithoutZones(viewer, subject);
         foreach (NamedChange change in Changes)
         {
             if (!change.Covers(c))
                 continue;
+            if (!change.IsByZones)
+                c.Bare = change.Becomes(c, c.Bare);
             Answer moved = change.Becomes(c, want);
             if (moved.Same(want))
                 continue;
@@ -823,7 +1004,10 @@ public static class SightRulesGoldenTests
         CheckLook(bench, "a gazer and averted eyes", c => c.ConfigureAuraAbility(NPCDatabase.Get("basilisk").AuraAbility), "eyes averted", true, 20, SightCause.Averted);
         CheckLook(bench, "a fog cloud at 30 ft", c => bench.Zone<FogCloudAreaEffect>(c, Over), "plain", false, 50, SightCause.Obscured);
         CheckLook(bench, "darkness", c => bench.Zone<DarknessAreaEffect>(c, Over), "plain", true, 20, SightCause.MagicalDarkness);
-        CheckLook(bench, "a wall of fire between", c => bench.Zone<WallOfFireAreaEffect>(c, Between), "plain", true, 20, SightCause.Opaque);
+        CheckLook(bench, "a wall of fire between", c => bench.Zone<WallOfFireAreaEffect>(c, Between), "plain", false, 50, SightCause.Opaque);
+        CheckLook(bench, "a fog cloud 5 ft thick between", c => bench.Zone<FogCloudAreaEffect>(c, Between), "plain", true, 20, SightCause.Obscured);
+        CheckLook(bench, "sleet between", c => bench.Zone<SleetStormAreaEffect>(c, Between), "plain", false, 50, SightCause.Obscured);
+        CheckLook(bench, "darkness between", c => bench.Zone<DarknessAreaEffect>(c, Between), "plain", true, 20, SightCause.MagicalDarkness);
         CheckLook(bench, "a dead subject", c => c.Stats.CurrentHP = -10, "plain", false, 0, SightCause.NotInPlay);
 
         SightLook nobody = SightRules.Look(bench.Of("plain"), null);

@@ -12179,8 +12179,8 @@ public class CharacterController : MonoBehaviour
     }
 
     /// <summary>
-    /// Evaluate concealment miss chance for this target against a specific attacker.
-    /// Handles dynamic effects (e.g., Obscuring Mist distance bands).
+    /// The miss chance <paramref name="effect"/> gives this target against a specific attacker (null: anybody). Fog, sleet
+    /// and darkness are not an effect's: SightZones judges them by the lines between the two (batch 17 step 4).
     /// </summary>
     private int EvaluateEffectMissChanceAgainstAttacker(ActiveSpellEffect effect, CharacterController attacker, bool incomingIsRangedAttack)
     {
@@ -12447,16 +12447,9 @@ public class CharacterController : MonoBehaviour
             case SightCause.Averted:
                 return $"Attacker averts its eyes from the gaze ({missChance}% miss chance, MM p.310)";
             case SightCause.MagicalDarkness:
-                var reasons = new List<string>();
-                if (DarknessAreaEffect.IsPositionInMagicalDarkness(GridPosition))
-                    reasons.Add($"Target is in magical darkness ({missChance}% miss chance)");
-                if (attacker != null && DarknessAreaEffect.IsLineBlockedByMagicalDarkness(attacker.GridPosition, GridPosition, includeEndpoints: false))
-                    reasons.Add($"Attack crosses darkness area ({missChance}% miss chance)");
-                if (attacker != null && DarknessAreaEffect.IsPositionInMagicalDarkness(attacker.GridPosition))
-                    reasons.Add($"Attacker is in magical darkness ({missChance}% miss chance)");
-                if (reasons.Count > 0)
-                    return string.Join("; ", reasons);
-                break;
+                return SightZones.StandsInDarkness(CreatureLineOfEffect.Space.Of(this))
+                    ? $"Target is in magical darkness ({missChance}% miss chance)"
+                    : $"Attack crosses darkness area ({missChance}% miss chance)";
         }
 
         string text = $"{(missChance >= CombatCalculationService.TotalConcealmentMissChance ? "Total concealment" : "Concealment")} ({missChance}% miss chance) from {source}";

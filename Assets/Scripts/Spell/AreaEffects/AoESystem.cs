@@ -1693,28 +1693,4 @@ public static class AoESystem
                 ? !IsLineOfEffectBlocked(origin, square, blockerCells)
                 : !IsLineOfEffectBlockedAtHeights(origin, originFeet, square, target.ElevationFeet + VerticalGeometry.HeightFeet(target) * 0.5f, blockerCells));
     }
-
-    // ═══════════════════════════════════════════════════
-    // BACKWARD COMPATIBILITY WRAPPERS (deprecated — use generic methods above)
-    // ═══════════════════════════════════════════════════
-
-    /// <summary>
-    /// [Deprecated] Use <see cref="FilterCellsByLineOfEffect"/> instead.
-    /// Kept for backward compatibility — delegates to the generic method.
-    /// </summary>
-    public static HashSet<Vector2Int> FilterCellsByWallOfIceLoE(
-        HashSet<Vector2Int> aoeCells, Vector2Int origin)
-    {
-        return FilterCellsByLineOfEffect(aoeCells, origin);
-    }
-
-    /// <summary>
-    /// [Deprecated] Use <see cref="FilterTargetsByLineOfEffect"/> instead.
-    /// Kept for backward compatibility — delegates to the generic method.
-    /// </summary>
-    public static int FilterTargetsByWallOfIceLoE(
-        List<CharacterController> targets, Vector2Int origin)
-    {
-        return FilterTargetsByLineOfEffect(targets, origin);
-    }
 }

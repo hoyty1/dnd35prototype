@@ -27,6 +27,11 @@ public class AreaEffectManager : MonoBehaviour
 
     private readonly List<PersistentAreaEffect> activeEffects = new List<PersistentAreaEffect>();
 
+    private static readonly PersistentAreaEffect[] NoZones = new PersistentAreaEffect[0];
+
+    /// <summary>The zones in play as they are, without a copy (SightZones asks on every look); a destroyed one reads as null.</summary>
+    internal static IReadOnlyList<PersistentAreaEffect> ZonesInPlay => instance != null ? instance.activeEffects : (IReadOnlyList<PersistentAreaEffect>)NoZones;
+
     public void RegisterAreaEffect(PersistentAreaEffect effect)
     {
         if (effect == null || activeEffects.Contains(effect))

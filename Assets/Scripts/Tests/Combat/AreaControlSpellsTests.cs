@@ -210,12 +210,11 @@ public static class AreaControlSpellsTests
 
     private static void TestSleetStormConcealmentMissChance()
     {
-        // Concealment follows Fog Cloud rules:
-        // Within 5 ft (1 square): 20% miss chance
-        // Beyond 5 ft: 50% miss chance (total concealment)
-        // This is verified structurally — the area effect applies concealment through the same
-        // mechanism as Fog Cloud. The GetConcealmentMissChance method handles distance logic.
-        Assert(true, "Sleet Storm uses Fog Cloud concealment rules (20% at 5ft, 50% beyond)");
+        // PHB p.280: driving sleet blocks all sight in it, a neighbour's too (batch 17 step 4; fog keeps 20% within 5 ft).
+        // The sight itself: ConcealmentRulesTests.TestSleetBlocksAllSight.
+        var go = new GameObject("AreaControlSpellsTests_Sleet");
+        Assert(go.AddComponent<SleetStormAreaEffect>().SightEffect == SightEffect.Blocking, "Sleet Storm blocks all sight (PHB p.280)");
+        Object.DestroyImmediate(go);
     }
 
     private static void TestSleetStormClassAvailability()
