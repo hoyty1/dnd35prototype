@@ -897,6 +897,11 @@ public class NPCDefinition
     /// <see cref="Clone"/> and by each in-place template's CopyDefinitionFields (CRE-023).
     /// </summary>
     public CreatureSenses Senses = new CreatureSenses();
+    /// <summary>
+    /// The light it sheds by itself, or null (MM p.16 lantern archon, p.256 will-o'-wisp, p.285 giant fire beetle; batch 17 step 5b): a shared,
+    /// unchanging row. <see cref="Clone"/>'s member copy and each template's CopyDefinitionFields carry it (CRE-023).
+    /// </summary>
+    public LightEmission Glow;
     /// <summary>The scent ability (MM p.314) as entries state it: the usual 30 ft in <see cref="Senses"/>, not a second source.</summary>
     public bool HasScent
     {

@@ -246,7 +246,7 @@ public static class SenseRules
 
     /// <summary>
     /// Every sense <paramref name="c"/> has now: data, race, items, templates and spells together. A new record on each
-    /// call, so a loop over targets asks once. The See Invisibility and True Seeing effects count; a scroll or wand of See
+    /// call, so a loop over targets asks once. The See Invisibility, True Seeing and Darkvision effects count; a scroll or wand of See
     /// Invisibility gives none today (ITM-487). Under True Seeing <see cref="CreatureSenses.SeeInvisibleFeet"/> has no limit
     /// where PHB p.296 gives 120 ft., because that spell also sets the See Invisibility effect (SPL-485, step 7 of batch 17).
     /// It says nothing about conditions: a blinded creature still has its eyes.
@@ -258,6 +258,8 @@ public static class SenseRules
             senses.SeeInvisibleFeet = int.MaxValue; // PHB p.275: to the limit of its vision
         if (MirrorImageRules.HasTrueSeeing(c))
             senses.TrueSeeing = true; // PHB p.296, as the erinyes has it always (MM p.54)
+        if (!senses.Sightless && c != null && c.StatusEffectManager != null && c.StatusEffectManager.HasEffect(DND35e.Identifiers.SpellNames.DARKVISION))
+            senses.DarkvisionFeet = UnityEngine.Mathf.Max(senses.DarkvisionFeet, 60); // PHB p.216 (batch 17 step 5b)
         return senses;
     }
 

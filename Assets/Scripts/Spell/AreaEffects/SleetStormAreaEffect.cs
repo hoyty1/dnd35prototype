@@ -47,6 +47,11 @@ public class SleetStormAreaEffect : PersistentAreaEffect
         LogEffect("  • All sight blocked (including darkvision), even to a neighbour: 50% miss chance.");
         LogEffect("  • Icy ground: DC 10 Balance to move at half speed; fail by 5+ = fall prone.");
         LogEffect("  • Concentration DC 5 + spell level to cast spells inside.");
+        // It puts out torches and small fires (PHB p.280): here those that lie in it, a creature's when it is or comes in.
+        SquareGrid grid = gameManager != null ? gameManager.Grid : null;
+        foreach (Vector2Int square in AffectedCells)
+            if (grid != null && IsCellInArea(square, 0, VerticalGeometry.GroundBandHeightFeet))
+                LightBearers.PutOutFlamesOn(grid.GetCell(square));
     }
 
     private void Update()
@@ -71,6 +76,7 @@ public class SleetStormAreaEffect : PersistentAreaEffect
 
         string timing = isInitial ? "is within" : "enters";
         LogEffect($"{character.Stats.CharacterName} {timing} the sleet storm.");
+        LightBearers.PutOutFlamesOf(character);
         ApplyConcealment(character);
     }
 
@@ -170,6 +176,18 @@ public class SleetStormAreaEffect : PersistentAreaEffect
             if (storms[i] != null && storms[i].IsCharacterInArea(creature))
                 return true;
         }
+        return false;
+    }
+
+    /// <summary>Whether what lies on the ground at <paramref name="square"/> is in an active sleet storm.</summary>
+    public static bool IsInAnySleetStorm(Vector2Int square)
+    {
+        if (!AreaEffectManager.HasInstance)
+            return false;
+        var storms = AreaEffectManager.Instance.GetEffectsOfType<SleetStormAreaEffect>();
+        for (int i = 0; i < storms.Count; i++)
+            if (storms[i] != null && storms[i].IsCellInArea(square, 0, VerticalGeometry.GroundBandHeightFeet))
+                return true;
         return false;
     }
 

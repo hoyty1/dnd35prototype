@@ -11,7 +11,7 @@ namespace Tests.Scenarios
     /// Batch 17 (docs/designs/fair_sight_batch17.md): who sees whom, and what sight allows. Steps 3 and 3b
     /// (3b: the items from fs-sneak-through-darkness-refused on, what being unseen and concealment do to an attack; step 4: from
     /// fs-fog-between on, what areas and walls between two creatures do; step 4b: from fs-fog-slows on, moving and shooting in
-    /// fog; step 5: from fs-low-light-doubles on, light and darkness, each scenario with its own pinned light):
+    /// fog; step 5: from fs-low-light-doubles on, light and darkness, each scenario with its own pinned light; step 5b: from fs-torch-radius on, who bears which light):
     /// <list type="bullet">
     /// <item>rules/fs-incorporeal-seen-ui and -ai: a wizard aims magic missile at an allip, incorporeal but in plain view
     /// (R2, DR16; CMB-078).</item>
@@ -78,6 +78,11 @@ namespace Tests.Scenarios
     /// for each square, and neither runs, withdraws nor takes a 5-foot step (DMG p.302).</item>
     /// <item>rules/fs-dark-archer-sees-lit-foe: an archer in the dark shoots a lit foe that does not see it (DR1).</item>
     /// <item>rules/fs-gaze-in-dim-light: a gazer in dim light is met without a save 20% of the time, not by a dwarf (DMG p.294).</item>
+    /// <item>rules/fs-torch-radius: a torch in a hand lights 20 ft. brightly and 40 ft. dimly, and goes along (PHB p.165).</item>
+    /// <item>rules/fs-light-spell-ui and -ai: the Light spell lights the dark; in magical darkness it gives nothing, and outside
+    /// it shines again (PHB p.248).</item>
+    /// <item>rules/fs-dropped-torch-burns: a dropped torch goes on burning, until sleet puts it out (DR18, PHB p.280).</item>
+    /// <item>rules/fs-archon-lights-dark: a lantern archon lights a dark room, also while invisible (MM p.16, CRE-481).</item>
     /// </list>
     /// </summary>
     public static class FairSightScenarios
@@ -154,6 +159,11 @@ namespace Tests.Scenarios
             yield return S("fs-dark-blinds-ai", () => DarkBlinds(ui: false));
             yield return S("fs-dark-archer-sees-lit-foe", DarkArcherSeesLitFoe);
             yield return S("fs-gaze-in-dim-light", GazeInDimLight);
+            yield return S("fs-torch-radius", TorchRadius);
+            yield return S("fs-light-spell-ui", () => LightSpell(ui: true));
+            yield return S("fs-light-spell-ai", () => LightSpell(ui: false));
+            yield return S("fs-dropped-torch-burns", DroppedTorchBurns);
+            yield return S("fs-archon-lights-dark", ArchonLightsDark);
         }
 
         private static ScenarioDef S(string name, Func<ScenarioDef> build) => ScenarioCatalog.Safe("FairSightScenarios rules/" + name, build);
@@ -2053,6 +2063,142 @@ namespace Tests.Scenarios
                     v.Specials(SpecialTrace.GazeObscured, "human").Count(m => m.Round == 1) == 1 && v.Specials(SpecialTrace.GazeSave, "human").All(m => m.Round == 2) && v.Specials(SpecialTrace.GazeSave, "human").Any()
                         ? ExpectResult.Pass("as rolled") : ExpectResult.Fail(v.Specials(SpecialTrace.GazeObscured, "human").Count + " obscured, " + v.Specials(SpecialTrace.GazeSave, "human").Count + " save(s)"))
                 .Expect("The dwarf saves both times", Expect.All(Marks(SpecialTrace.GazeSave, "dwarf", 2), Marks(SpecialTrace.GazeObscured, "dwarf", 0)))
+                .Build();
+        }
+
+        // -- Step 5b: who bears which light (R3, R6, DR18; PHB Table 9-7) --
+
+        /// <summary>A sword in the right hand and <paramref name="light"/> in the left.</summary>
+        private static void SwordAnd(CharacterController c, DND35e.Identifiers.ItemID light)
+        {
+            Sturdy(c);
+            CombatBasicsScenarios.WieldMelee(c, DND35e.Identifiers.ItemID.WeaponLongsword);
+            c.InventoryComp.CharacterInventory.LeftHandSlot = ItemDatabase.CloneItem(light);
+            c.InventoryComp.CharacterInventory.RecalculateStats();
+        }
+
+        /// <summary>
+        /// A human with a torch in the left hand, a human archer beside it, goblins at 20 ft., 40 ft. and 45 ft. from the torch. The
+        /// archer has the first plain, the second at 20%, the third not at all, until the bearer has walked 10 ft. toward it.
+        /// </summary>
+        private static ScenarioDef TorchRadius()
+        {
+            return Lit(LightLevel.Dark, "rules/fs-torch-radius", "A torch in a hand is bright to 20 ft. and dim to 40, and goes along with its bearer (PHB p.165)", "ITM-492", "R3", "PHB p.165")
+                .MaxRounds(1)
+                .Pc("bearer", Fighter("Torch Bearer"), 5, 10, Control.Ui)
+                .Tweak("bearer", c => SwordAnd(c, DND35e.Identifiers.ItemID.WeaponTorch))
+                .Pc("archer", Fighter("Archer"), 5, 8, Control.Ui)
+                .Tweak("archer", Longbow)
+                .Npc("near", "goblin_warrior", 9, 10, Control.Idle)
+                .Tweak("near", Sturdy)
+                .Npc("dim", "goblin_warrior", 13, 10, Control.Idle)
+                .Tweak("dim", Sturdy)
+                .Npc("far", "goblin_warrior", 14, 10, Control.Idle)
+                .Tweak("far", Sturdy)
+                .Initiative("bearer", "archer", "near", "dim", "far")
+                .Force(20, 18, null, -1)
+                .Force(100, 100, "Concealment miss chance", -1)
+                .Turn("bearer", 1, Notes("sight", ctx =>
+                {
+                    NoteView(ctx, "near", "archer", "near");
+                    NoteView(ctx, "dim", "archer", "dim");
+                    NoteView(ctx, "far", "archer", "far");
+                }), Step.Move(6, 11), Notes("after", ctx => NoteView(ctx, "after", "archer", "far")))
+                .Turn("archer", 1, Step.Attack("far"))
+                .Expect("20 ft. plain, 40 ft. dim, 45 ft. hidden", Expect.All(Fact("near", "seen 0/0"), Fact("dim", "seen 20/20"), Fact("far", "unseen 50/50")))
+                .Expect("The bearer 5 ft. nearer, the third is dim, and shot at", Expect.All(Fact("after", "seen 20/20"), v =>
+                    v.Attacks("archer", "far", false, 1).Count == 1 ? ExpectResult.Pass("one shot") : ExpectResult.Fail(v.Attacks("archer", "far", false, 1).Count + " shot(s)")))
+                .Build();
+        }
+
+        /// <summary>
+        /// A human wizard and a goblin 20 ft. off in the dark. Light on itself shows the goblin; it steps into a magical darkness and
+        /// the goblin is gone; it steps out of it and sees the goblin again: the spell never ended. -ai: the NPC path.
+        /// </summary>
+        private static ScenarioDef LightSpell(bool ui)
+        {
+            return WithReserve(Lit(LightLevel.Dark, ui ? "rules/fs-light-spell-ui" : "rules/fs-light-spell-ai",
+                    (ui ? "A Ui" : "An NPC-path") + " wizard's Light spell lights the dark, gives nothing in magical darkness and shines again outside (PHB p.248)", "SPL-044", "SPL-131", "R3", "PHB p.248"))
+                .MaxRounds(2)
+                .Pc("mage", Wizard("Light Mage"), 6, 10, ui ? Control.Ui : Control.Scripted)
+                .Tweak("mage", c => { Only(c, 0, SpellNames.LIGHT); Sturdy(c); })
+                .Npc("goblin", "goblin_warrior", 10, 10, Control.Idle)
+                .Tweak("goblin", Sturdy)
+                .Initiative("reserve", "mage", "goblin")
+                .Turn("reserve", 1, Lays("a darkness west of the mage", ctx =>
+                    ctx.Gm.CreateDarknessArea(At(4, 10), 100, 5, ctx.Get("reserve"), Block(3, 5, 8, 12), 2)))
+                .Turn("mage", 1, Notes("before", ctx => NoteView(ctx, "before", "mage", "goblin")),
+                    Step.Cast(SpellNames.LIGHT, "mage"),
+                    Notes("lit", ctx => NoteView(ctx, "lit", "mage", "goblin")),
+                    Step.Move(5, 10),
+                    Notes("in the darkness", ctx => { NoteView(ctx, "within", "mage", "goblin"); Note(ctx, "effect", ctx.Get("mage").StatusEffectManager.HasEffect(SpellNames.LIGHT)); }),
+                    ui ? Step.EndTurn() : Step.Pass())
+                .Turn("mage", 2, Step.Move(6, 10), Notes("out again", ctx => NoteView(ctx, "again", "mage", "goblin")), ui ? Step.EndTurn() : Step.Pass())
+                .Expect("The mage's turn is " + (ui ? "a Ui" : "an NPC-path") + " turn", Expect.Controller("mage", ui ? "ui" : "scripted"))
+                .Expect("Light is cast on the mage", Casts("mage", SpellNames.LIGHT, "mage", 1))
+                .Expect("Hidden before, plain after", Expect.All(Fact("before", "unseen 50/50"), Fact("lit", "seen 0/0")))
+                .Expect("No light from inside the darkness, but the spell lasts and shines again outside", Expect.All(Fact("within", "unseen 50/50"), Fact("effect", true), Fact("again", "seen 0/0")))
+                .Build();
+        }
+
+        /// <summary>
+        /// A human fighter drops its torch (a free action) and walks 30 ft. away: the goblin beside the torch stays in its light.
+        /// Then sleet falls on the torch; once it is out, the dark hides the goblin after the sleet too.
+        /// </summary>
+        private static ScenarioDef DroppedTorchBurns()
+        {
+            return WithReserve(Lit(LightLevel.Dark, "rules/fs-dropped-torch-burns", "A dropped torch goes on burning where it lies, until driving sleet puts it out (PHB p.165, p.280)", "ITM-492", "DR18", "R6", "PHB p.280"))
+                .MaxRounds(2)
+                .Pc("hero", Fighter("Hero", 5), 10, 10, Control.Ui)
+                .Tweak("hero", c => { SwordAnd(c, DND35e.Identifiers.ItemID.WeaponTorch); Unarmored(c); })
+                .Npc("goblin", "goblin_warrior", 13, 10, Control.Idle)
+                .Tweak("goblin", c => { Sturdy(c); c.Stats.CanMakeAttacksOfOpportunity = false; })
+                .Initiative("hero", "goblin", "reserve")
+                .Turn("hero", 1, Step.ActionItem(ActionIds.DropItem, DND35e.Identifiers.ItemIDs.TORCH), Step.Move(4, 10),
+                    Notes("sight", ctx =>
+                    {
+                        NoteView(ctx, "lit", "hero", "goblin");
+                        Note(ctx, "sources", LightField.Sources.Count);
+                        Note(ctx, "at the hero", LightField.At(ctx.Get("hero").GridPosition, 0, null));
+                    }), Step.EndTurn())
+                .Turn("reserve", 1, Lays("sleet over the torch", ctx =>
+                    ctx.Gm.CreateSleetStormArea(At(10, 10), 1, 5, ctx.Get("reserve"), Block(9, 11, 9, 11))))
+                .Turn("hero", 2, Notes("after", ctx => { NoteView(ctx, "out", "hero", "goblin"); Note(ctx, "left", LightField.Sources.Count); }), Step.EndTurn())
+                .Expect("The drop is made, and the walk", Expect.All(Expect.StepStatus("hero", 1, "Action", 0, "done"), Expect.StepStatus("hero", 1, "Move", 0, "done")))
+                .Expect("From 45 ft. the hero still sees the goblin by the torch, in its dim light itself", Expect.All(Fact("lit", "seen 0/0"), Fact("sources", 1), Fact("at the hero", LightLevel.Shadowy)))
+                .Expect("The sleet puts it out and the goblin is hidden", Expect.All(LogCount("Torch on the ground goes out", 1), Fact("left", 0), Fact("out", "unseen 50/50")))
+                .Build();
+        }
+
+        /// <summary>
+        /// A lantern archon 15 ft. from a goblin, a human archer 35 ft. off in the dark. By the archon's glow the archer sees the
+        /// goblin plainly and shoots it; the archon invisible, its light still shines and it is unseen itself.
+        /// </summary>
+        private static ScenarioDef ArchonLightsDark()
+        {
+            return Lit(LightLevel.Dark, "rules/fs-archon-lights-dark", "A lantern archon glows like a torch, also while invisible (MM p.16, PHB p.245)", "CRE-481", "R3", "MM p.16")
+                .MaxRounds(1)
+                .Pc("archer", Fighter("Archer"), 3, 10, Control.Ui)
+                .Tweak("archer", Longbow)
+                .Npc("goblin", "goblin_warrior", 10, 10, Control.Idle)
+                .Tweak("goblin", Sturdy)
+                .Npc("archon", "lantern_archon", 13, 10, Control.Idle)
+                .Tweak("archon", Sturdy)
+                .Initiative("archer", "goblin", "archon")
+                .Force(20, 18, null, -1)
+                .Turn("archer", 1, Notes("sight", ctx =>
+                {
+                    CharacterController a = ctx.Get("archon");
+                    NoteView(ctx, "goblin", "archer", "goblin");
+                    NoteView(ctx, "archon", "archer", "archon");
+                    AddSpell(a, SpellNames.INVISIBILITY);
+                    a.ApplyInvisibilityEffect(10, a, isMoving: false);
+                    NoteView(ctx, "goblin still", "archer", "goblin");
+                    Note(ctx, "archon hidden", !ctx.Get("archer").CanVisuallyPerceive(a));
+                }), Step.Attack("goblin"))
+                .Expect("Goblin and archon are plain to see", Expect.All(Fact("goblin", "seen 0/0"), Fact("archon", "seen 0/0")))
+                .Expect("Invisible, the archon still lights the goblin", Expect.All(Fact("goblin still", "seen 0/0"), Fact("archon hidden", true)))
+                .Expect("The arrow hits with no miss chance rolled", HitsPlainly("archer", "goblin"))
                 .Build();
         }
     }

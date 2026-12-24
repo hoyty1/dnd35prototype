@@ -330,6 +330,8 @@ public static partial class SpellDatabase
 
         // === [Light] ===
         SetDescriptor(SpellNames.CONTINUAL_FLAME, SpellDescriptor.Light);
+        SetDescriptor(SpellNames.LIGHT, SpellDescriptor.Light);          // PHB p.248 (batch 17 step 5b)
+        SetDescriptor(SpellNames.DANCING_LIGHTS, SpellDescriptor.Light); // PHB p.216
         SetDescriptor(SpellNames.FLARE, SpellDescriptor.Light);
         SetDescriptor(SpellNames.DAYLIGHT, SpellDescriptor.Light);    // PHB p.216 (SPL-213; batch 16 step 8b)
         SetDescriptor(SpellNames.FAERIE_FIRE, SpellDescriptor.Light); // PHB p.229 (batch 16 step 8b)

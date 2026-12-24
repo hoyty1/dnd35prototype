@@ -132,6 +132,7 @@ Status key: **Implemented** = has a runtime effect that matches the rule in outl
 
 ### Ability backlog (verified status per monster)
 
+- **Glow** (MM p.16, p.256, p.285): the lantern archon and the will-o'-wisp shine like a torch, the giant fire beetle to 10 ft (dim to 20), also when it is dead, since batch 17 step 5b (2026-12-24, `NPCDefinition.Glow`, a `LightEmission`; copied to `CharacterStats.Glow` at the spawn); the wisp cannot put it out yet (CRE-192).
 - **Text only:** rust monster rust, phase spider ethereal jaunt, will-o'-wisp shock, beholder and gauth eye rays and antimagic, mind flayer mind blast and extract brain, spider webs, constrict, swallow whole, giant rock throwing (an unread "RockThrowing" tag), orc and kobold light sensitivity, arrowhawk electricity ray (could use `RangedSpecialAttack`), the unicorn's magic circle (its spell-like abilities are data since batch 16 step 17; the mephits' breath since step 10).
 - **Data present, never used by the AI:** the gibbering mouther's `BloodDrainDefinition` (CRE-328), `BonusElementalDamage*` (11), `HasTrample`. The stench and the pin's blood drain fire on their own since batch 16 step 14 (no AI choice involved).
 - **Partial, remaining work:**

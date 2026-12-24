@@ -46,9 +46,9 @@ Medium and heavy armor slow every creature but a dwarf since batch 12 step 24 (P
 
 ### Ammunition and adventuring gear
 
-Arrows (20), bolts (20) and sling bullets (10) are registered, plus a legacy bolt stack. Gear is limited to what play uses: torch (as a light weapon), hemp and silk rope plus a legacy `rope` alias (`RopeItemData`, used by Animate Rope), spell component pouch, diamond dust (250 gp, a costly material component) and the locked gauntlet. Four potions are hand-registered (two Cure Light Wounds ids, Shield of Faith, Greater Healing).
+Arrows (20), bolts (20) and sling bullets (10) are registered, plus a legacy bolt stack. Gear is limited to what play uses: torch (as a light weapon), the other light sources of PHB Table 9-7 (candle, common lamp, bullseye and hooded lantern, sunrod, everburning torch; batch 17 step 5b, 2026-12-24, `ItemDatabase.RegisterLightSources`: held in either hand, no weapon, in no random table; `ItemData.Light` holds the radii), hemp and silk rope plus a legacy `rope` alias (`RopeItemData`, used by Animate Rope), spell component pouch, diamond dust (250 gp, a costly material component) and the locked gauntlet. Four potions are hand-registered (two Cure Light Wounds ids, Shield of Faith, Greater Healing).
 
-No PHB special substances or tools exist as usable items: alchemist's fire, acid flask, holy water, tanglefoot bag, thunderstone, antitoxin, sunrod, smokestick, healer's kit, thieves' tools and the like. `TreasureData.Table3_8_Alchemical` and `Table3_8_Tools` roll them as treasure, but the converter turns them into sell-only placeholders (ITM-016).
+No PHB special substances or tools exist as usable items: alchemist's fire, acid flask, holy water, tanglefoot bag, thunderstone, antitoxin, smokestick, healer's kit, thieves' tools and the like. `TreasureData.Table3_8_Alchemical` and `Table3_8_Tools` roll them as treasure, but the converter turns them into sell-only placeholders (ITM-016), except the everburning torch, which can be held and shines.
 
 ## 2. Masterwork, special materials and enhancement bonuses
 

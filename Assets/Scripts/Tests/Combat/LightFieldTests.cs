@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using DND35e.Identifiers;
 using System.Reflection;
 using Tests.Utilities;
 using UnityEngine;
@@ -7,8 +8,8 @@ namespace Tests.Combat
 {
 /// <summary>
 /// The light of the battlefield (LightField) and what it does to sight and to a creature in the dark (batch 17 step 5; PHB
-/// p.164-165, DMG p.302, readings DR1 and DR2). What darkness does to movement is in MovementLegalityTests, to a gaze in
-/// GazeRulesTests, to a path in PathSearchTests.
+/// p.164-165, DMG p.302, readings DR1 and DR2), and who bears which light (LightBearers, step 5b; PHB Table 9-7). What
+/// darkness does to movement is in MovementLegalityTests, to a gaze in GazeRulesTests, to a path in PathSearchTests.
 /// Play mode only: CharacterController.Init and the zones need Awake (TST-009).
 /// </summary>
 public static class LightFieldTests
@@ -35,6 +36,17 @@ public static class LightFieldTests
             TestBigCreatureHalfLit();
             TestCreatureInTheDark();
             TestAttacksInTheDark();
+            TestLightTable();
+            TestHeldAndDropped();
+            TestBullseyeCone();
+            TestSpellsThatShine();
+            TestCastLevel();
+            TestWildShape();
+            TestFlamingSphere();
+            TestGlow();
+            TestSleetPutsOutFlames();
+            TestDaylightBeyondItsZone();
+            TestDarkvisionSpell();
             TestResets();
         }
         finally
@@ -363,6 +375,336 @@ public static class LightFieldTests
         human.ApplySeeInvisibilityEffect(10, human);
         int litBlink = foe.GetBlinkMissChanceAgainst(human);
         TestHelpers.InLight(LightLevel.Dark, () => Assert(litBlink == 20 && foe.GetBlinkMissChanceAgainst(human) == 50, "See Invisibility gives nothing against what the dark hides", litBlink + ", " + foe.GetBlinkMissChanceAgainst(human)));
+    }
+
+    // ── Who bears a light (step 5b) ──────────────────────────────────────────────────────────────────────────────
+
+    private static ItemData Item(ItemID id) => ItemDatabase.CloneItem(id);
+
+    private static global::Inventory Gear(CharacterController c) => c.InventoryComp.CharacterInventory;
+
+    private static void Hold(CharacterController c, ItemData item, bool leftHand = true)
+    {
+        if (leftHand)
+            Gear(c).LeftHandSlot = item;
+        else
+            Gear(c).RightHandSlot = item;
+        Gear(c).RecalculateStats();
+    }
+
+    private static string Radii(LightEmission light) => light == null ? "none" : light.BrightFeet + "/" + light.ShadowyFeet + (light.IsCone ? " cone" : "") + (light.IsOpenFlame ? " flame" : "");
+
+    /// <summary>PHB Table 9-7 (p.165), and what the copies of an item keep.</summary>
+    private static void TestLightTable()
+    {
+        var table = new[]
+        {
+            (ItemID.GearCandle, "0/5 flame"), (ItemID.WeaponTorch, "20/40 flame"), (ItemID.GearLampCommon, "15/30 flame"), (ItemID.GearLanternBullseye, "60/120 cone"),
+            (ItemID.GearLanternHooded, "30/60"), (ItemID.GearSunrod, "30/60"), (ItemID.GearEverburningTorch, "20/40"),
+        };
+        foreach ((ItemID id, string want) in table)
+        {
+            ItemData item = Item(id);
+            Expect(item.Name, Radii(item.Light), want);
+            Assert(id == ItemID.WeaponTorch || (item.Type == ItemType.Misc && !item.IsWeapon), item.Name + " is no weapon, so no random weapon either");
+            Assert(item.CanEquipIn(EquipSlot.LeftHand) && item.CanEquipIn(EquipSlot.RightHand), item.Name + " is carried in a hand");
+        }
+        Assert(Item(ItemID.WeaponLongsword).Light == null, "A sword gives none");
+        Expect("The spells", string.Join(", ", System.Array.ConvertAll(new[] { SpellNames.LIGHT, SpellNames.CONTINUAL_FLAME, SpellNames.DANCING_LIGHTS, SpellNames.FAERIE_FIRE, SpellNames.FIRE_SHIELD, SpellNames.DAYLIGHT },
+            id => Radii(LightEmission.OfSpell(id)))), "20/40, 20/40, 20/40, 0/5, 10/20, none");
+        Assert(NPCDatabase.Get("lantern_archon").Glow == LightEmission.TorchlikeGlow && NPCDatabase.Get("will_o_wisp").Clone().Glow == LightEmission.TorchlikeGlow && NPCDatabase.Get("goblin_warrior").Glow == null,
+            "The lantern archon and the will-o'-wisp glow like a torch (MM p.16, p.256)");
+        Expect("A giant fire beetle's glands (MM p.285), a celestial one's too", string.Join(", ", Radii(NPCDatabase.Get("giant_fire_beetle").Glow), Radii(With("celestial", "giant_fire_beetle").Glow)), "10/20, 10/20");
+        NPCDefinition With(string template, string id = "goblin_warrior")
+        {
+            NPCDefinition def = NPCDatabase.Get(id).Clone();
+            def.Glow ??= LightEmission.TorchlikeGlow;
+            def.AppliedTemplateIds = new List<string> { template };
+            return CreatureTemplateRegistry.ApplyTemplatesClone(def);
+        }
+        Assert(With("fiendish").Glow != null && With("werewolf").Glow != null && With("skeleton").Glow == null && With("zombie").Glow == null,
+            "A template keeps a glow, but the undead ones, which take the special qualities (CRE-023)");
+        var hoard = new DND35e.Treasure.TreasureResult();
+        hoard.MundaneItems.Add(new DND35e.Treasure.MundaneItemResult { Name = "Everburning torch", Value = 110 });
+        List<ItemData> found = TreasureItemConverter.ConvertAll(hoard, null).Items;
+        Assert(found.Count == 1 && found[0].Light == LightEmission.EverburningTorch && found[0].KindId == ItemIDs.EVERBURNING_TORCH && found[0].CanEquipIn(EquipSlot.LeftHand) && found[0].BasePriceGp == 110,
+            "The everburning torch of a hoard shines like one from the store");
+    }
+
+    private static void TestHeldAndDropped()
+    {
+        CharacterController bearer = Create("Holder", 0), other = Create("Holder2", 20);
+        ItemData torch = Item(ItemID.WeaponTorch);
+        TestHelpers.InLight(LightLevel.Dark, () =>
+        {
+            Gear(bearer).GeneralSlots[0] = torch;
+            Gear(bearer).RecalculateStats();
+            Expect("A torch in the pack gives no light", Row(null, 3), "DDD");
+            Gear(bearer).GeneralSlots[0] = null;
+            Hold(bearer, torch);
+            Expect("In the hand it does", Row(null, 9), "BBBBSSSSD");
+            Gear(bearer).RecalculateStats();
+            Assert(LightField.Sources.Count == 1, "And only once, however often the gear is counted", LightField.Sources.Count.ToString());
+
+            // Dropped the way SquareCell.AddGroundItem does it, before and after the gear is counted.
+            Gear(bearer).LeftHandSlot = null;
+            LightBearers.Dropped(torch, Here);
+            Gear(bearer).RecalculateStats();
+            bearer.GridPosition = Here + new Vector2Int(30, 0);
+            Expect("Dropped it goes on burning where it lies (DR18)", Row(null, 9), "BBBBSSSSD");
+            LightBearers.PickedUp(torch);
+            Expect("Picked up it is dark there", Row(null, 3), "DDD");
+            Hold(other, torch);
+            Assert(LightField.At(other.GridPosition, 0, null) == LightLevel.Bright, "And shines in the next hand");
+
+            Hold(other, null);
+            Hold(other, Item(ItemID.GearCandle));
+            Expect("A candle: dim light to 5 ft. and none bright, its own square included", string.Join(" ", LightField.At(other.GridPosition, 0, null), LightField.At(other.GridPosition + Vector2Int.right, 0, null),
+                LightField.At(other.GridPosition + 2 * Vector2Int.right, 0, null)), "Shadowy Shadowy Dark");
+            Hold(other, null);
+            Assert(LightField.Sources.Count == 0, "An empty hand gives none");
+        });
+
+        SquareGrid grid = GameManager.Instance != null ? GameManager.Instance.Grid : null;
+        SquareCell cell = grid != null ? grid.GetCell(new Vector2Int(4, 4)) : null;
+        if (cell == null)
+            return;
+        TestHelpers.InLight(LightLevel.Dark, () =>
+        {
+            cell.AddGroundItem(torch);
+            LightLevel lying = LightField.At(new Vector2Int(8, 4), 0, null);
+            cell.RemoveGroundItem(torch);
+            Assert(lying == LightLevel.Bright && LightField.At(new Vector2Int(8, 4), 0, null) == LightLevel.Dark, "A square's own items shine while they lie there", lying.ToString());
+        });
+    }
+
+    /// <summary>A bullseye lantern's cone (PHB Table 9-7): the way the bearer last moved or attacked.</summary>
+    private static void TestBullseyeCone()
+    {
+        CharacterController bearer = Create("Lantern", 0), foe = Create("LanternFoe", -5);
+        ItemData lantern = Item(ItemID.GearLanternBullseye);
+        LightLevel At(int x, int y) => LightField.At(Here + new Vector2Int(x, y), 0, null);
+        TestHelpers.InLight(LightLevel.Dark, () =>
+        {
+            Hold(bearer, lantern);
+            lantern.LightDirIndex = 2; // east
+            Expect("Bright to 60 ft. and dim to 120 ahead", At(12, 0) + " " + At(13, 0) + " " + At(24, 0) + " " + At(25, 0), "Bright Shadowy Shadowy Dark");
+            Expect("Nothing behind it and beside it", At(-1, 0) + " " + At(0, 2), "Dark Dark");
+            Assert(!SightRules.IsBlindedByDarkness(bearer), "Its bearer is not in the dark");
+            LightBearers.TurnsTo(bearer, foe);
+            Expect("It turns to the foe its bearer attacks", At(-5, 0) + " " + At(5, 0), "Bright Dark");
+            Vector2Int from = bearer.GridPosition;
+            bearer.GridPosition = from + new Vector2Int(0, 1);
+            LightBearers.Moved(bearer, from);
+            Expect("And the way it moves", At(0, 6) + " " + At(-5, 1), "Bright Dark");
+            bearer.GridPosition = from;
+            LightBearers.Moved(bearer, from + new Vector2Int(0, 1), carried: true);
+            Expect("But not when it is pushed, dragged or teleported", At(0, 5) + " " + At(0, -5), "Bright Dark");
+            bearer.ExecuteSpecialAttack(SpecialAttackType.Feint, foe);
+            Expect("A combat maneuver turns it as an attack does", At(-5, 0) + " " + At(0, 5), "Bright Dark");
+            bearer.GridPosition = from + new Vector2Int(0, 1);
+            LightBearers.Moved(bearer, from);
+            Assert(LightField.At(Here + new Vector2Int(0, 24), 0, new CreatureSenses().WithLowLight()) == LightLevel.Bright, "Twice as far to low-light vision");
+        });
+    }
+
+    private static ActiveSpellEffect Bewitch(CharacterController c, string spellId) => c.StatusEffectManager.AddEffect(SpellDatabase.GetSpell(spellId).Clone(), "Test", 5);
+
+    private static void TestSpellsThatShine()
+    {
+        CharacterController bearer = Create("Shiner", 0);
+        foreach (string id in new[] { SpellNames.LIGHT, SpellNames.CONTINUAL_FLAME, SpellNames.DANCING_LIGHTS, SpellNames.FAERIE_FIRE, SpellNames.FIRE_SHIELD })
+            TestHelpers.InLight(LightLevel.Dark, () =>
+            {
+                Bewitch(bearer, id);
+                string lit = Row(null, 9);
+                bearer.StatusEffectManager.RemoveEffectsBySpellId(id);
+                Expect(id + " shines while it lasts", lit + " " + Row(null, 9), (id == SpellNames.FAERIE_FIRE ? "SDDDDDDDD" : id == SpellNames.FIRE_SHIELD ? "BBSSDDDDD" : "BBBBSSSSD") + " DDDDDDDDD");
+            });
+        TestHelpers.InLight(LightLevel.Dark, () =>
+        {
+            Bewitch(bearer, SpellNames.LIGHT);
+            TestHelpers.InZone<DarknessAreaEffect>(Here.x - 1, Here.x + 2, Here.y, Here.y, () =>
+            {
+                Expect("Light in a magical darkness gives none, inside or out (PHB p.248)", Row(null, 5), "SSDDD");
+                bearer.GridPosition = Here + new Vector2Int(3, 0);
+                Expect("Outside it shines again, and not into the darkness", Row(null, 5), "SSBBB");
+                bearer.GridPosition = Here;
+                TestHelpers.InZone<DaylightAreaEffect>(Here.x - 1, Here.x + 2, Here.y, Here.y, () =>
+                    Expect("Where a Daylight cancels the darkness it shines too", Row(null, 5), "BBBBS"));
+            });
+            Bewitch(bearer, SpellNames.CONTINUAL_FLAME);
+            TestHelpers.InZone<DarknessAreaEffect>(Here.x - 1, Here.x + 2, Here.y, Here.y, () =>
+                Expect("A continual flame, of the darkness's level, shines in it (PHB p.216)", Row(null, 5), "BBBBS"));
+            bearer.StatusEffectManager.RemoveEffectsBySpellId(SpellNames.LIGHT);
+            TestHelpers.InZone<DarknessAreaEffect>(Here.x - 1, Here.x + 2, Here.y, Here.y, () =>
+                Expect("One of a lower level does not brighten the darkness, but shines on beyond it: only Light fails in it", Row(null, 5), "SSBBS"), spellLevel: 3);
+            bearer.StatusEffectManager.RemoveEffectsBySpellId(SpellNames.CONTINUAL_FLAME);
+            foreach (string id in new[] { SpellNames.DANCING_LIGHTS, SpellNames.FIRE_SHIELD })
+            {
+                Bewitch(bearer, id);
+                TestHelpers.InZone<DarknessAreaEffect>(Here.x - 1, Here.x + 1, Here.y, Here.y, () =>
+                    Expect(id + " too, a fire being no light spell whatever its level", Row(null, 5), id == SpellNames.FIRE_SHIELD ? "SBSSD" : "SBBBS"));
+                bearer.StatusEffectManager.RemoveEffectsBySpellId(id);
+            }
+            Hold(bearer, Item(ItemID.WeaponTorch));
+            TestHelpers.InZone<DarknessAreaEffect>(Here.x - 1, Here.x + 2, Here.y, Here.y, () =>
+                Expect("A torch does not brighten it, but burns on beyond it", Row(null, 5), "SSBBS"));
+            Hold(bearer, null);
+        });
+        SpellData light = SpellDatabase.GetSpell(SpellNames.LIGHT), dark = SpellDatabase.GetSpell(SpellNames.DARKVISION);
+        Assert((light.Descriptors & SpellDescriptor.Light) != 0 && (SpellDatabase.GetSpell(SpellNames.DANCING_LIGHTS).Descriptors & SpellDescriptor.Light) != 0, "Light and Dancing Lights are [Light] spells");
+        Assert(!light.IsPlaceholder && !dark.IsPlaceholder && !PotionFactory.IsEligibleForPotion(light) && PotionFactory.IsEligibleForPotion(dark), "Both spells work; only Darkvision targets a creature, so only it can be a potion");
+        Assert(AISpellcastingStrategist.HasNoModelledCombatEffect(light) && AISpellcastingStrategist.HasNoModelledCombatEffect(dark), "The AI casts neither in a fight");
+    }
+
+    private static void TestGlow()
+    {
+        CharacterController archon = Create("Archon", 0), foe = Create("ArchonFoe", 4);
+        archon.Stats.Glow = LightEmission.TorchlikeGlow;
+        TestHelpers.InLight(LightLevel.Dark, () =>
+        {
+            LightBearers.Sync(archon);
+            archon.ApplyInvisibilityEffect(10, archon, isMoving: false);
+            Assert(Row(null, 9) == "BBBBSSSSD" && !foe.CanVisuallyPerceive(archon), "A creature that glows lights the room, invisible or not", Row(null, 9));
+            archon.Stats.CurrentHP = -20;
+            archon.SyncHPStateFromCurrentHP();
+            Assert(archon.IsDead && Row(null, 3) == "DDD", "Its glow ends with it", archon.IsDead + " " + Row(null, 3));
+            CharacterController beetle = Create("Beetle", 0);
+            beetle.Stats.Glow = LightEmission.BeetleGlow;
+            LightBearers.Sync(beetle);
+            string alive = Row(null, 5);
+            beetle.Stats.CurrentHP = -20;
+            beetle.SyncHPStateFromCurrentHP();
+            Expect("A fire beetle's glands shine on after its death (MM p.285)", alive + " " + beetle.IsDead + " " + Row(null, 5), "BBSSD True BBSSD");
+        });
+    }
+
+    /// <summary>Continual Flame is Clr 3, Sor/Wiz 2 (PHB p.213): only the cleric's shines in a 3rd-level darkness.</summary>
+    private static void TestCastLevel()
+    {
+        GameManager gm = GameManager.Instance;
+        if (gm == null)
+            return;
+        CharacterController bearer = Create("FlameBearer", 0), cleric = Create("FlameCleric", 20, className: "Cleric"), wizard = Create("FlameWizard", 21, className: "Wizard");
+        string Cast(CharacterController caster, CastSource source)
+        {
+            CastContext ctx = gm.BeginCast(SpellCastRequest.ForUiPrebuilt(caster, SpellDatabase.GetSpell(SpellNames.CONTINUAL_FLAME).Clone(), null, source));
+            try { gm.ApplyContinualFlameEffect(caster, bearer, ctx.Request.Spell, null); }
+            finally { gm.EndCast(ctx); }
+            string row = string.Empty;
+            TestHelpers.InZone<DarknessAreaEffect>(Here.x - 1, Here.x + 2, Here.y, Here.y, () => row = Row(null, 5), spellLevel: 3);
+            return row;
+        }
+        TestHelpers.InLight(LightLevel.Dark, () =>
+        {
+            Expect("A wizard's flame, 2nd level, in a 3rd-level darkness", Cast(wizard, new CastSource()), "SSBBS");
+            Expect("A cleric's, 3rd level, replaces it and shines there", Cast(cleric, new CastSource()), "BBBBS");
+            Expect("The wizard's again changes nothing", Cast(wizard, new CastSource()), "BBBBS");
+            bearer.StatusEffectManager.RemoveEffectsBySpellId(SpellNames.CONTINUAL_FLAME);
+            Expect("A scroll's counts as the listed 2nd level, a cleric's use too", Cast(cleric, new CastSource { Kind = CastSourceKind.Scroll, ItemCasterLevel = 5 }), "SSBBS");
+            bearer.StatusEffectManager.RemoveEffectsBySpellId(SpellNames.CONTINUAL_FLAME);
+        });
+    }
+
+    /// <summary>What a druid wears melds into the shape with the light spells on it (PHB p.37).</summary>
+    private static void TestWildShape()
+    {
+        CharacterController druid = Create("Druid", 0, className: "Druid");
+        TestHelpers.InLight(LightLevel.Dark, () =>
+        {
+            Bewitch(druid, SpellNames.LIGHT);
+            Hold(druid, Item(ItemID.WeaponTorch));
+            string before = Row(null, 5);
+            WildShapeResult shape = WildShapeRules.Assume(druid, "wolf_pack_hunter");
+            Expect("A druid's torch and the Light on her gear are dark while she is a wolf " + shape.Refusal, before + " " + Row(null, 5), "BBBBS DDDDD");
+            Bewitch(druid, SpellNames.DANCING_LIGHTS);
+            Expect("Lights beside her, and a spell cast on the wolf, shine", Row(null, 5), "BBBBS");
+            druid.StatusEffectManager.RemoveEffectsBySpellId(SpellNames.DANCING_LIGHTS);
+            Bewitch(druid, SpellNames.CONTINUAL_FLAME);
+            Expect("Continual Flame cast on the wolf", Row(null, 5), "BBBBS");
+            druid.StatusEffectManager.RemoveEffectsBySpellId(SpellNames.CONTINUAL_FLAME);
+            WildShapeRules.EndWithoutAction(druid, slain: false);
+            Assert(LightField.Sources.Count == 2, "Back in her own form both shine again", LightField.Sources.Count.ToString());
+        });
+    }
+
+    private static void TestFlamingSphere()
+    {
+        CharacterController caster = Create("SphereCaster", 20);
+        TestHelpers.InLight(LightLevel.Dark, () =>
+        {
+            FlamingSphereEntity sphere = new GameObject("LF_Sphere").AddComponent<FlamingSphereEntity>();
+            sphere.Initialize(caster, SpellDatabase.GetSpell(SpellNames.FLAMING_SPHERE), Here, 5, 20);
+            string first = Row(null, 9);
+            sphere.SetGridPosition(Here + new Vector2Int(5, 0));
+            string rolled = Row(null, 9);
+            sphere.PutOutLight();
+            Expect("A flaming sphere lights what a torch does, where it rolls, until it ends (PHB p.232)", string.Join(" ", first, rolled, Row(null, 9)), "BBBBSSSSD BBBBBBBBB DDDDDDDDD");
+            Object.DestroyImmediate(sphere.gameObject);
+        });
+    }
+
+    /// <summary>Driving sleet puts out torches and small fires (PHB p.280, R6).</summary>
+    private static void TestSleetPutsOutFlames()
+    {
+        CharacterController bearer = Create("Wet", 0);
+        foreach ((ItemID id, bool goesOut) in new[] { (ItemID.WeaponTorch, true), (ItemID.GearCandle, true), (ItemID.GearLampCommon, true), (ItemID.GearLanternHooded, false), (ItemID.GearSunrod, false), (ItemID.GearEverburningTorch, false) })
+        {
+            ItemData item = Item(id);
+            TestHelpers.InLight(LightLevel.Dark, () =>
+            {
+                Hold(bearer, item);
+                LightBearers.PutOutFlamesOf(bearer);
+                Assert(item.IsFlameOut == goesOut && LightField.Sources.Count == (goesOut ? 0 : 1), item.Name + (goesOut ? " goes out" : " burns on"));
+                Gear(bearer).RecalculateStats();
+                Assert(LightField.Sources.Count == (goesOut ? 0 : 1), item.Name + ": and stays so");
+                LightBearers.StartOfBattle(new[] { bearer });
+                Assert(!item.IsFlameOut && LightField.Sources.Count == 1, item.Name + " burns at the start of the next battle");
+                Hold(bearer, null);
+            });
+        }
+        ItemData drawn = Item(ItemID.WeaponTorch), dropped = Item(ItemID.WeaponTorch);
+        TestHelpers.InLight(LightLevel.Dark, () => TestHelpers.InZone<SleetStormAreaEffect>(Here.x, Here.x + 2, Here.y, Here.y, () =>
+        {
+            Hold(bearer, drawn);
+            LightBearers.Dropped(dropped, Here + new Vector2Int(2, 0));
+            Assert(drawn.IsFlameOut && dropped.IsFlameOut && LightField.Sources.Count == 0, "A torch drawn or dropped in the sleet goes out too");
+            Hold(bearer, null);
+        }));
+    }
+
+    private static void TestDaylightBeyondItsZone()
+    {
+        var owl = new CreatureSenses().WithLowLight();
+        TestHelpers.InLight(LightLevel.Dark, () =>
+        {
+            LightField.Add(LightSource.AroundZone(AreaVolume.Sphere(new GridIntersection(Here.x + 1, Here.y), 0, 12)));
+            Assert(Row(null, 26) == new string('B', 12) + new string('S', 12) + "DD", "Daylight: bright to 60 ft., dim to 120 (PHB p.216)", Row(null, 26));
+            Assert(Row(owl, 50) == new string('B', 24) + new string('S', 24) + "DD", "Twice as far to low-light vision", Row(owl, 50));
+            TestHelpers.InZone<DarknessAreaEffect>(Here.x + 14, Here.x + 16, Here.y, Here.y, () =>
+                TestHelpers.InZone<DaylightAreaEffect>(Here.x + 1, Here.x + 15, Here.y, Here.y, () =>
+                    Expect("Where darkness meets the zone the light of the room holds, and past it the darkness", Row(null, 18).Substring(12), "BDDSSS")));
+        });
+    }
+
+    private static void TestDarkvisionSpell()
+    {
+        CharacterController human = Create("DvHuman", 0), subject = Create("DvSubject", 12);
+        TestHelpers.InLight(LightLevel.Dark, () =>
+        {
+            string before = View(human, subject);
+            Bewitch(human, SpellNames.DARKVISION);
+            string at60 = View(human, subject);
+            subject.GridPosition += Vector2Int.right;
+            string at65 = View(human, subject);
+            human.StatusEffectManager.RemoveEffectsBySpellId(SpellNames.DARKVISION);
+            subject.GridPosition = Here + Vector2Int.right;
+            Expect("The Darkvision spell shows 60 ft. of the dark while it lasts (PHB p.216)", string.Join(", ", before, at60, at65, View(human, subject)), "unseen 50/50, seen 0/0, unseen 50/50, unseen 50/50");
+            human.Stats.Senses = new CreatureSenses { Sightless = true };
+            Bewitch(human, SpellNames.DARKVISION);
+            Assert(SenseRules.Of(human).DarkvisionFeet == 0, "It gives nothing to a creature without sight");
+        });
     }
 
     private static void TestResets()

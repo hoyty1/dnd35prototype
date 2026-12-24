@@ -161,6 +161,12 @@ public class StoreInventory : MonoBehaviour
         Add(ItemID.WeaponTorch, "Mundane Weapons", 0); // 1 cp (PHB p.128)
         Add(ItemID.GearRopeHemp, "Gear", 1);
         Add(ItemID.GearRopeSilk, "Gear", 10);
+        Add(ItemID.GearCandle, "Gear", 0); // 1 cp (PHB Table 7-8)
+        Add(ItemID.GearLampCommon, "Gear", 0); // 1 sp
+        Add(ItemID.GearLanternBullseye, "Gear", 12);
+        Add(ItemID.GearLanternHooded, "Gear", 7);
+        Add(ItemID.GearSunrod, "Gear", 2);
+        Add(ItemID.GearEverburningTorch, "Gear", 110);
 
         // Scrolls — generated from SpellDatabase by ScrollFactory
         ScrollFactory.AddScrollsToStore(this);

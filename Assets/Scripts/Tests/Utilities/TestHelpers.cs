@@ -240,11 +240,12 @@ namespace Tests.Utilities
 
         /// <summary>
         /// Runs <paramref name="body"/> with a zone of its kind in play over the squares <paramref name="x0"/>..<paramref name="x1"/>,
-        /// <paramref name="y0"/>..<paramref name="y1"/>, and takes the zone away again.
+        /// <paramref name="y0"/>..<paramref name="y1"/>, and takes the zone away again. <paramref name="spellLevel"/>: its cast's level (0: the listed one).
         /// </summary>
-        public static void InZone<T>(int x0, int x1, int y0, int y1, System.Action body) where T : PersistentAreaEffect
+        public static void InZone<T>(int x0, int x1, int y0, int y1, System.Action body, int spellLevel = 0) where T : PersistentAreaEffect
         {
             T zone = new GameObject("TestZone_" + typeof(T).Name).AddComponent<T>();
+            zone.CastSpellLevel = spellLevel;
             for (int x = x0; x <= x1; x++)
                 for (int y = y0; y <= y1; y++)
                     zone.AffectedCells.Add(new Vector2Int(x, y));

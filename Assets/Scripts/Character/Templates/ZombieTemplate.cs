@@ -209,6 +209,7 @@ public static class ZombieTemplate
 
         // ── Senses: only the undead type's (MM p.266: the base's special qualities go) ──
         zombie.Senses = new CreatureSenses();
+        zombie.Glow = null;
 
         // ── Skills: None (MM p.266: "no skills") ──
         // The base creature's ranks and its racial and conditional skill bonuses go (CHR-067); IsMindless blocks

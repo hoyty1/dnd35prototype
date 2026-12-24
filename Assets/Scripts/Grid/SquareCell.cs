@@ -324,6 +324,7 @@ public class SquareCell : MonoBehaviour
             return;
 
         _groundItems.Add(item);
+        LightBearers.Dropped(item, Coords);
         RefreshGroundItemTokenVisual();
     }
 
@@ -334,7 +335,10 @@ public class SquareCell : MonoBehaviour
 
         bool removed = _groundItems.Remove(item);
         if (removed)
+        {
+            LightBearers.PickedUp(item);
             RefreshGroundItemTokenVisual();
+        }
 
         return removed;
     }

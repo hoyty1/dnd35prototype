@@ -129,11 +129,12 @@ public static partial class NPCDatabase
             },
             CreatureTags = new List<string> { "Aberration", "Air", "NaturalInvisibility", "MM35" },
             Feats = new List<string> { "Alertness", "Blind-Fight", "Dodge", "Improved Initiative", "Weapon Finesse" },
-            SpecialAbilities = new List<string> { "Immunity to Magic (Ex): immune to all spells except magic missile, maze, protection from evil", "Natural Invisibility (Ex): can suppress/resume as free action", "Immune to electricity", "Fly 50 ft. (perfect)", "Darkvision 60 ft." },
+            SpecialAbilities = new List<string> { "Immunity to Magic (Ex): immune to all spells except magic missile, maze, protection from evil", "Natural Invisibility (Ex): can suppress/resume as free action", "Glow: bright light 20 ft., dim light 40 ft. (MM p.256)", "Immune to electricity", "Fly 50 ft. (perfect)", "Darkvision 60 ft." },
             AIProfileArchetype = NPCAIProfileArchetype.Humanoid,
             SpriteColor = new Color(0.7f, 0.8f, 0.5f, 0.6f),
             PanelColor = new Color(0.25f, 0.3f, 0.15f, 0.85f),
             NameColor = new Color(0.9f, 0.95f, 0.7f),
+            Glow = LightEmission.TorchlikeGlow, // MM p.256
             Description = "Will-o'-Wisp (CR 6). Glowing aberration nearly immune to magic. MM 3.5e p.255."
         });
     }

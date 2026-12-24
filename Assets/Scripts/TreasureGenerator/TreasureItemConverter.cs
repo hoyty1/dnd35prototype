@@ -331,6 +331,12 @@ public static class TreasureItemConverter
             TrueValueGp = mundane.Value,
             AppraisedValueGp = mundane.Value // Mundane items have known market prices
         };
+        if (nameLower == "everburning torch") // the one light source of DMG Table 3-8 (batch 17 step 5b)
+        {
+            item.BaseItemId = DND35e.Identifiers.ItemIDs.EVERBURNING_TORCH;
+            item.Slot = EquipSlot.EitherHand;
+            item.Light = LightEmission.EverburningTorch;
+        }
 
         return item;
     }

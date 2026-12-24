@@ -29,6 +29,12 @@ public class ActiveSpellEffect
     /// <summary>Caster level at the time of casting (used for level-scaled durations).</summary>
     public int CasterLevel;
 
+    /// <summary>
+    /// The spell level its cast had, where the class that casts it matters (Continual Flame: Clr 3, Sor/Wiz 2, PHB p.213), as
+    /// PersistentAreaEffect.CastSpellLevel is for a zone; 0: not kept, the listed level counts (LightBearers).
+    /// </summary>
+    public int CastSpellLevel;
+
     /// <summary>Remaining duration in combat rounds. -1 = permanent/indefinite.</summary>
     public int RemainingRounds;
 

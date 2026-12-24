@@ -84,8 +84,8 @@ public static class LightAgainstDarkness
 
     /// <summary>
     /// Whether a light zone in play suppresses <paramref name="darkness"/> at <paramref name="cell"/> (the overlap rule
-    /// above). The light zones in play are the Daylight zones (Light, Dancing Lights and Continual Flame make no zone,
-    /// SPL-131).
+    /// above). The light zones in play are the Daylight zones (Light, Dancing Lights and Continual Flame are sources that
+    /// their bearer carries, LightBearers).
     /// </summary>
     public static bool IsSuppressedAt(DarknessAreaEffect darkness, Vector2Int cell)
     {
@@ -125,6 +125,13 @@ public static class LightAgainstDarkness
         int darkness = StrongestAt(SightZones.DarknessInPlay, at);
         return darkness > 0 && !LightSuppresses(StrongestAt(SightZones.LightInPlay, at), darkness)
             && !LightField.ShinesInDarkness(at, darkness, lowLight);
+    }
+
+    /// <summary>Whether a light spell of <paramref name="lightLevel"/> at the one square of <paramref name="at"/> lies in a darkness of a higher level that no Daylight cancels there.</summary>
+    internal static bool IsPutOutAt(CreatureLineOfEffect.Space at, int lightLevel)
+    {
+        int darkness = StrongestAt(SightZones.DarknessInPlay, at);
+        return darkness > 0 && !LightSuppresses(lightLevel, darkness) && !LightSuppresses(StrongestAt(SightZones.LightInPlay, at), darkness);
     }
 
     /// <summary>The darkness and light zones in play, as zones (for <see cref="DarkCells"/>).</summary>

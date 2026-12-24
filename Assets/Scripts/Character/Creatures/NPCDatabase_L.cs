@@ -70,6 +70,7 @@ public static partial class NPCDatabase
                 "Aura of Menace (Will DC 12 or -2 attacks/AC/saves for 24 hrs; MM p.16)",
                 "Magic Circle Against Evil (continuous)",
                 "Teleport (at will, self + 50 lbs)",
+                "Glow: bright light 20 ft., dim light 40 ft. (MM p.16)",
                 MonsterSpellLikeData.Text("lantern_archon"),
                 "DR 10/evil and magic",
                 "SR 12",
@@ -88,6 +89,7 @@ public static partial class NPCDatabase
             SpriteColor = new Color(1f, 0.98f, 0.7f, 1f),
             PanelColor = new Color(0.3f, 0.28f, 0.12f, 0.85f),
             NameColor = new Color(1f, 1f, 0.85f),
+            Glow = LightEmission.TorchlikeGlow, // MM p.16: only its destruction ends the glow
             Description = "Monster Manual lantern archon (CR 2). Glowing orb celestial with light ray attacks, DR 10/evil and magic, SR 12, aura of menace. MM 3.5e p.16."
         });
     }

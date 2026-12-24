@@ -1,6 +1,6 @@
 # Batch 17: fair sight
 
-> Status (2026-12-24): **being built: steps 1 (senses as data), 2 (one sight rule), 3 (who is seen, in two parts, the second its item 6, invisibility), 3b (precision, lost Dexterity and Blind-Fight), 4 (what blocks the view), 4b (moving in fog) and 5 (light, and the dark) are built; the others are not.** Re-anchored on **d1b711af** (2026-12-23) by the launch check. What moved since the last anchor b9926266: one commit of game code, d1b711af (one path search answers every square of a move choice, AI-019), which steps 3, 4, 4b, 5, 7 and 18 now name; and one commit of issue entries, 9f0628c0, which split CHR-190 and showed gaps in steps 6, 9, 10, 22d and 23 ("Not verified" lists every part that the launch check changed). Every member, file, issue id, suite and scenario filter that the plan names was looked up at d1b711af, and the counts marked "at b9926266" are the same there. Earlier on that day the plan was corrected against the books and the twelve groups of rules fixes built since a786226c; its other code claims are from f4ab1af5 (2026-12-18 and 2026-12-19). Every owner question is answered (2026-12-19: every default applies). Combat basics (`docs/designs/combat_basics.md`) is closed; the plan uses its steps 1, 2, 7, 9, 10, 10b, 10c, 13, 16-19 and 22b-22d, named below by their built members. No other rules fix is assumed: where a step builds part of an open issue, it names the issue.
+> Status (2026-12-24): **being built: steps 1 (senses as data), 2 (one sight rule), 3 (who is seen, in two parts, the second its item 6, invisibility), 3b (precision, lost Dexterity and Blind-Fight), 4 (what blocks the view), 4b (moving in fog), 5 (light, and the dark) and 5b (torches and light spells) are built; the others are not.** Re-anchored on **d1b711af** (2026-12-23) by the launch check. What moved since the last anchor b9926266: one commit of game code, d1b711af (one path search answers every square of a move choice, AI-019), which steps 3, 4, 4b, 5, 7 and 18 now name; and one commit of issue entries, 9f0628c0, which split CHR-190 and showed gaps in steps 6, 9, 10, 22d and 23 ("Not verified" lists every part that the launch check changed). Every member, file, issue id, suite and scenario filter that the plan names was looked up at d1b711af, and the counts marked "at b9926266" are the same there. Earlier on that day the plan was corrected against the books and the twelve groups of rules fixes built since a786226c; its other code claims are from f4ab1af5 (2026-12-18 and 2026-12-19). Every owner question is answered (2026-12-19: every default applies). Combat basics (`docs/designs/combat_basics.md`) is closed; the plan uses its steps 1, 2, 7, 9, 10, 10b, 10c, 13, 16-19 and 22b-22d, named below by their built members. No other rules fix is assumed: where a step builds part of an open issue, it names the issue.
 
 Books are cited by printed page (PDF page = printed + 1) and never quoted at length. Paths are under `Assets/Scripts/` unless they start with `docs/`. "CB 9" means step 9 of the combat basics plan.
 
@@ -318,7 +318,7 @@ Where the books are silent or unclear. Each is recorded as a "delegated RAW read
 - **Detection spells used to find invisible creatures** (DMG p.296): with SPL-174, SPL-223 and CHR-083. What the detect spells may report by the rules (PHB p.218): SPL-393; step 22c only tags the text.
 - **Paths that bend around unseen creatures.** Movement may not end in or pass a square that an unseen creature holds, and the path itself gives it away, as does being put back from its square at the end of a move (`GameManager.EndMoveInLegalSpace`; PHB p.148). Filed at step 18, with today's behaviour kept.
 - **A foe's remaining attacks of opportunity** stay visible to the AI. Filed at step 18.
-- **Lights and scent.** Covering a light: SPL-361. Dousing a light by hand, wind on torches and the will-o'-wisp putting out its glow (MM p.256): filed at step 5b. Upwind and downwind scent: CRE-308.
+- **Lights and scent.** Covering a light: SPL-361. Dousing a light by hand: CMB-444 (filed at step 5b). Wind on torches: CMB-300. The will-o'-wisp putting out its glow (MM p.256): CRE-192. Upwind and downwind scent: CRE-308.
 - **The fog left by a melted Wall of Ice** (SPL-496) **and the smoke of Pyrotechnics,** which blocks all sight (PHB p.267; SPL-044). Neither zone exists in the game.
 - **A coup de grace on a target with total concealment** takes two full-round actions in a row (PHB p.154). Kept in CMB-282, which combat basics narrowed to this.
 - **Walking into an unnoticed gelatinous cube or gray ooze** (R19). It needs movement into squares that look empty. Kept in CMB-028.
@@ -970,6 +970,17 @@ New scenarios, pinned to dark: `rules/fs-torch-radius`; `rules/fs-light-spell-ui
 
 TEST BUDGET: `LightFieldTests`, `SpellHandlerRegistryTests`, `SpellRoutingGoldenTests`, `AreaRoutingTests`, `SpellBuffDispatchTests` (it pins how Continual Flame and Dancing Lights apply today), `SpellDurationRulesTests`; `rules/ai-no-light-in-combat`, `rules/*darkness*`, `rules/daylight-*`; the full set, hash-equal.
 
+**Built 2026-12-24**, as planned, with these choices:
+
+- **One rule finds what shines.** `LightBearers.Sync(creature)` makes the sources in `LightField` match what the creature bears now: its glow, the lights in its hands, its tracked light spells. It is called where those change (`Inventory.RecalculateStats`, `StatusEffectManager` when a light spell starts or ends, the spawn, the start of a battle), so a light from a ring, a staff or a scroll shines too. **So no spell handler was added** and the registry and its manifest rows are as before; the four light spells keep their tracked effect and their log line. `LightEmission` is the table.
+- **The Darkvision spell** is read by `SenseRules.Of(controller)`. `DaylightAreaEffect` adds one source for its ring from 60 to 120 ft.
+- **Data that moved, on purpose:** Light is a touch spell on an ally or oneself (it was Self; one row of `spell-routing-golden.json`), Light and Dancing Lights have the Light descriptor and are dismissible (SPL-212), and Light and Darkvision are no placeholders. The last has two effects outside of fights: scrolls and wands of both and a potion of Darkvision are now sold and can be crafted, and a cleric, druid or adept whose orisons the game chooses may prepare Light.
+- **Everything new is outside the random tables.** The everburning torch that a hoard may hold was a row already; now it can be held.
+- **Readings** (RULES_COVERAGE 4.1): which flames sleet puts out and for how long, where a bullseye lantern points, Light on something worn, Dancing Lights at the caster, a light spell inside a darkness, the glow of the dead.
+- **After the review** (2026-12-24): the giant fire beetle glows too (MM p.285, 10 ft, also when dead), and Fire Shield (PHB p.230) and Flaming Sphere (PHB p.232) shed light; a cleric's Continual Flame counts as 3rd level (`ActiveSpellEffect.CastSpellLevel`); Light and Continual Flame go dark with the gear that melds into a wild shape; a pushed or dragged bearer's lantern does not turn, one that uses a maneuver or a spell on a foe does; every change of a bearer's place, height or life refreshes the tint. Of the light spells only Light gives no light beyond a darkness it lies in (PHB p.248).
+- **For step 7:** the Darkvision spell comes in `SenseRules.Of(controller)`, not in the record of the creature.
+- **Left open:** a torch that is out still deals its fire damage (ITM-504), since the lit state of a weapon would change bright fights after a Sleet Storm.
+
 ### 6. Noticing the unseen (`fs-notice`)
 
 IDs: closes CMB-182, CMB-228, CMB-341 and CMB-427; narrows CMB-183 (step 9 builds the second look), CMB-303, SPL-241 (the Listen and Spot penalty) and UI-072 (the turn-start rolls). Behaviour, *broad*. The hardest step of the batch.
@@ -1398,7 +1409,7 @@ What a player will notice after stage 1: rogues cannot sneak attack through dark
   - CRE-338, CRE-480, CRE-208 (1, done);
   - CMB-078, CMB-258, CMB-337, CMB-428, CRE-469, CRE-470, ITM-512, SPL-185, SPL-379, SPL-431, SPL-523, CRE-471, SPL-418, SPL-428, SPL-429, SPL-430 (3, done);
   - CHR-210, CHR-212, CMB-059, CMB-167, CMB-302, CMB-311, CMB-349, CMB-350, CMB-372, CMB-382, CRE-300 (3b, done; CMB-048 with them);
-  - CMB-281, CMB-374, CRE-468, GRID-009, GRID-055, GRID-056, SPL-065 (4, done); CHR-249, CMB-411, SPL-208, SPL-469, SPL-470 (4b, done); CRE-481 (5b);
+  - CMB-281, CMB-374, CRE-468, GRID-009, GRID-055, GRID-056, SPL-065 (4, done); CHR-249, CMB-411, SPL-208, SPL-469, SPL-470 (4b, done); CRE-481 (5b, done; SPL-212 with it);
   - CMB-182, CMB-228, CMB-341, CMB-427 (6); AI-049, AI-050, CRE-297, CRE-390, CRE-397 (6b); CRE-357, SPL-485 (7);
   - CMB-365, CMB-430, SPL-171 (8); CMB-376, CMB-429 (8b); CMB-183, CMB-303, SPL-329 (9);
   - AI-092 (13b); AI-011 (20); CHR-257 (23, if it is not cut); AI-051, CMB-094, CMB-347, UI-054 (24).
@@ -1412,7 +1423,7 @@ What a player will notice after stage 1: rogues cannot sneak attack through dark
   | CHR-256 (10) | hiding, sniping and the Bluff diversion during a fight |
   | CMB-028 (10) | the encounter distance by terrain, and walking into an unnoticed cube or ooze |
   | CMB-282 (3b, done) | the two full-round actions against total concealment |
-  | CMB-342 (5, done; 5b) | dark random fights, and how long a light burns |
+  | CMB-342 (5 and 5b, done) | dark random fights, and how long a light burns |
   | CRE-012 (7) | every ability in it but light sensitivity |
   | CRE-212 (6b) | whatever its stat block still lacks |
   | CRE-292 (1, 7) | faster recovery of ability damage with full rest, and giving orders under a charm or a compulsion |
@@ -1420,15 +1431,15 @@ What a player will notice after stage 1: rogues cannot sneak attack through dark
   | GRID-039 (4b and 5, done) | the 5-foot step of a creature held to half speed |
   | ITM-022 (7) | every property in it but the robe of eyes' sight |
   | ITM-331 (4b, done) | Freedom of Movement everywhere but in a spell's fog and Sleet Storm |
-  | ITM-492 (5b) | every item in it but the light sources |
-  | SPL-044 (5b) | every spell in it but Light |
+  | ITM-492 (5b, done) | every item in it but the light sources |
+  | SPL-044 (5b, done) | every spell in it but Light and Darkvision |
   | SPL-058 (3, done) | every spell in it but Greater Invisibility |
-  | SPL-131 (5b, 7) | every spell in it but Continual Flame, Dancing Lights and True Seeing; True Seeing against illusions and polymorph |
+  | SPL-131 (5b, done; 7) | every spell in it but Continual Flame, Dancing Lights and True Seeing; True Seeing against illusions and polymorph |
   | SPL-192 (3, done) | the exact squares of moving areas |
   | SPL-206 (4b, done) | Sleet Storm's Balance check and fall; all of Ice Storm |
   | SPL-241 (6) | Lullaby's burst and its dismissal |
   | SPL-312 (3, done) | True Strike on touch, ray, disarm and sunder rolls |
-  | SPL-361 (5b) | covering a light or darkness object, countering a spell through its object, zones that do not move with their object |
+  | SPL-361 (5b, done) | covering a light or darkness object, countering a spell through its object, zones that do not move with their object |
   | SPL-507 (23, if it is not cut) | naming a spell already in effect, unidentified potions |
   | UI-072 (6, 22d) | the battle start's hearing lines under open information |
 

@@ -283,6 +283,14 @@ namespace DND35e.Identifiers
         /// <summary>Item id: studded_leather</summary>
         public const string STUDDED_LEATHER = "studded_leather";
 
+        // Light sources beside the torch (PHB Table 9-7; batch 17 step 5b)
+        public const string CANDLE = "candle";
+        public const string LAMP_COMMON = "lamp_common";
+        public const string LANTERN_BULLSEYE = "lantern_bullseye";
+        public const string LANTERN_HOODED = "lantern_hooded";
+        public const string SUNROD = "sunrod";
+        public const string EVERBURNING_TORCH = "everburning_torch";
+
         /// <summary>Item id: torch</summary>
         public const string TORCH = "torch";
 

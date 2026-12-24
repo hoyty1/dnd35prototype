@@ -14,7 +14,7 @@ public static partial class SpellDatabase
                 {
                     SpellId = SpellNames.DANCING_LIGHTS,
                     Name = "Dancing Lights",
-                    Description = "Evocation. Creates up to 4 torch-like lights (or 1 glowing humanoid shape). Move lights up to 100 ft/round as a move action. Lights wink out if they exceed range. Duration: 1 minute. PHB p.216",
+                    Description = "Evocation. Creates up to 4 torch-like lights (or 1 glowing humanoid shape). They stay with you and light 20 ft. brightly and 40 ft. dimly; sending them elsewhere is not built. Duration: 1 minute (D). PHB p.216",
                     SpellLevel = 0, School = "Evocation",
                     ClassList = new[] { "Wizard", "Sorcerer", "Bard" },
                     TargetType = SpellTargetType.Self,
@@ -23,6 +23,7 @@ public static partial class SpellDatabase
                     DurationType = DurationType.Minutes,
                     DurationValue = 1,
                     DurationScalesWithLevel = false,
+                    IsDismissible = true,
                     ActionType = SpellActionType.Standard,
                     ProvokesAoO = true,
                     HasVerbalComponent = true,
@@ -103,7 +104,7 @@ public static partial class SpellDatabase
                 {
                     SpellId = SpellNames.DARKVISION,
                     Name = "Darkvision",
-                    Description = "See 60 ft in total darkness. Duration 1 hr/level. PHB p.216",
+                    Description = "The creature touched sees 60 ft. in the dark (not in magical darkness). Duration 1 hour/level. PHB p.216",
                     SpellLevel = 2, School = "Transmutation",
                     ClassList = new[] { "Wizard" },
                     TargetType = SpellTargetType.SingleAlly,
@@ -114,9 +115,7 @@ public static partial class SpellDatabase
                     DurationValue = 1,
                     DurationScalesWithLevel = true, // PHB p.216: 1 hour/level
                     ActionType = SpellActionType.Standard,
-                    ProvokesAoO = true,
-                    IsPlaceholder = true,
-                    PlaceholderReason = "[PLACEHOLDER - Vision/darkness not implemented]"
+                    ProvokesAoO = true
                 });
 
         Register(new SpellData

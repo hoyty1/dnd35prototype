@@ -30,17 +30,17 @@ Entries per section:
 |---|---|---|---|---|---|---|
 | [Build, repo and tooling](issues/REPO.md) | REPO | 0 | 4 | 8 | 12 | REPO-019 |
 | [Runtime loop and core](issues/CORE.md) | CORE | 0 | 5 | 27 | 32 | CORE-042 |
-| [Combat](issues/CMB.md) | CMB | 0 | 54 | 221 | 275 | CMB-444 |
+| [Combat](issues/CMB.md) | CMB | 0 | 54 | 222 | 276 | CMB-445 |
 | [Grid and movement](issues/GRID.md) | GRID | 0 | 12 | 30 | 42 | GRID-063 |
-| [Spells and metamagic](issues/SPL.md) | SPL | 0 | 131 | 319 | 450 | SPL-578 |
+| [Spells and metamagic](issues/SPL.md) | SPL | 0 | 131 | 318 | 449 | SPL-578 |
 | [Characters, feats and classes](issues/CHR.md) | CHR | 0 | 60 | 142 | 202 | CHR-270 |
-| [Creatures, templates and summoning](issues/CRE.md) | CRE | 0 | 228 | 170 | 398 | CRE-487 |
+| [Creatures, templates and summoning](issues/CRE.md) | CRE | 0 | 228 | 169 | 397 | CRE-487 |
 | [Encounters](issues/ENC.md) | ENC | 0 | 17 | 41 | 58 | ENC-067 |
 | [Items, store, crafting and treasure](issues/ITM.md) | ITM | 0 | 112 | 331 | 443 | ITM-561 |
 | [AI](issues/AI.md) | AI | 0 | 5 | 72 | 77 | AI-126 |
 | [UI](issues/UI.md) | UI | 0 | 4 | 64 | 68 | UI-073 |
 | [Tests](issues/TST.md) | TST | 0 | 1 | 37 | 38 | TST-062 |
-| **All** | | 0 | 633 | 1462 | 2095 | |
+| **All** | | 0 | 633 | 1461 | 2094 | |
 
 ## Top issues
 
@@ -58,7 +58,7 @@ The entries that matter most in fights of levels 1-8, at most 25: the High ones 
 | [CRE-018](issues/CRE.md) | Med | CRE | Constrict, swallow whole and trample are not implemented | Yes |
 | [CRE-280](issues/CRE.md) | Med | CRE | Rend is not implemented | Yes |
 | [CMB-376](issues/CMB.md) | Med | CMB | A blinded creature still attacks each foe's true square, however far away | Yes |
-| [CMB-342](issues/CMB.md) | Med | CMB | Nothing in play uses the light model: every battle is fully lit, and a torch sheds no light | Yes |
+| [CMB-342](issues/CMB.md) | Med | CMB | Every battle is fully lit, so the light rules and every light source decide nothing in play | Yes |
 | [CHR-256](issues/CHR.md) | Med | CHR | No creature can hide, snipe or create a diversion during a fight | Yes |
 | [SPL-110](issues/SPL.md) | Med | SPL | Hold Person and its kin never allow the new save each round | Yes |
 | [SPL-473](issues/SPL.md) | Med | SPL | Stinking Cloud's nausea never ends after one failed save | Yes |

@@ -28,15 +28,27 @@ public sealed class LightSource
     public readonly string Name;
     /// <summary>How far its bright light and its shadowy light reach for a human's eyes, in feet from the source.</summary>
     public readonly int BrightFeet, ShadowyFeet;
-    /// <summary>The level of the light spell (0: a torch or another ordinary light): magical darkness puts out any lower one (PHB p.216).</summary>
+    /// <summary>The level of the light spell (0: a torch or another ordinary light): a lower one cannot brighten a magical darkness (PHB p.216).</summary>
     public readonly int SpellLevel;
     /// <summary>The item that shines (null: a spell or a creature by itself).</summary>
     public readonly ItemData Item;
+    /// <summary>
+    /// What makes it shine, for LightBearers to keep it true: an item, a tracked spell effect, or the stats of a creature that
+    /// glows. Null for a source placed by hand (tests, scenarios), which nothing else changes.
+    /// </summary>
+    public readonly object Origin;
+    /// <summary>The row of PHB Table 9-7 or the glow or spell it is; null for a source placed by hand.</summary>
+    private readonly LightEmission _emission;
+
+    /// <summary>Its light is a cone the way its item points (LightBearers), not a radius: the bullseye lantern.</summary>
+    public bool IsCone => _emission != null && _emission.IsCone;
 
     /// <summary>Who bears it; null when it lies at <see cref="Square"/>.</summary>
     public CharacterController Bearer { get; private set; }
     public Vector2Int Square { get; private set; }
     public int Feet { get; private set; }
+    /// <summary>The point of origin of the Daylight zone whose light goes on dim beyond it (<see cref="AroundZone"/>); null otherwise.</summary>
+    public GridIntersection? ZoneOrigin { get; private set; }
 
     public LightSource(string name, int brightFeet, int shadowyFeet, int spellLevel = 0, ItemData item = null)
     {
@@ -45,6 +57,25 @@ public sealed class LightSource
         ShadowyFeet = Mathf.Max(BrightFeet, shadowyFeet);
         SpellLevel = Mathf.Max(0, spellLevel);
         Item = item;
+    }
+
+    internal LightSource(LightEmission light, int spellLevel, object origin)
+        : this(light.Name, light.BrightFeet, light.ShadowyFeet, spellLevel, origin as ItemData)
+    {
+        _emission = light;
+        Origin = origin;
+    }
+
+    /// <summary>
+    /// The light of a Daylight zone as a source, which the zone itself (bright wherever it is) lacks: dim light for as far again
+    /// as the zone reaches (PHB p.216), and twice as far for low-light vision (p.165). It gives nothing where a darkness is in
+    /// play: there the zones alone decide (LightAgainstDarkness).
+    /// </summary>
+    internal static LightSource AroundZone(AreaVolume zone)
+    {
+        int feet = zone.SizeSquares * VerticalGeometry.FeetPerSquare;
+        var source = new LightSource("Daylight", feet, feet * 2) { ZoneOrigin = zone.Origin };
+        return source.LyingAt(new Vector2Int(zone.Origin.X, zone.Origin.Y), zone.OriginFeet);
     }
 
     /// <summary><paramref name="bearer"/> bears it from now on. Returns this source.</summary>
@@ -76,8 +107,54 @@ public sealed class LightSource
         }
         if (Bearer == null || Bearer.IsRemovedFromPlay)
             return false;
+        if (Origin is CharacterStats && Bearer.IsDead && !_emission.OutlastsDeath)
+            return false; // a creature's own glow ends with it (MM p.16), but not a fire beetle's (MM p.285)
         space = Space.Of(Bearer);
         return true;
+    }
+
+    /// <summary>
+    /// The light this source gives at the one square of <paramref name="at"/>, seen by eyes for which its bright light
+    /// reaches <paramref name="bright"/> times as far and its dim light <paramref name="shadowy"/> times.
+    /// <paramref name="ignoreDarkness"/>: as if no magical darkness were in play.
+    /// </summary>
+    internal LightLevel LightAt(Space at, int bright = 1, int shadowy = 1, bool ignoreDarkness = false)
+    {
+        if (!TryGetSpace(out Space from))
+            return LightLevel.Dark;
+        // The Light spell gives none, inside or out, while it is in a darkness that puts it out (PHB p.248).
+        if (_emission != null && _emission.FailsInMagicalDarkness && !ignoreDarkness
+            && LightAgainstDarkness.IsPutOutAt(new Space(from.Base, 1, from.BottomFeet, from.HeightFeet), SpellLevel))
+            return LightLevel.Dark;
+        if (IsCone || ZoneOrigin.HasValue)
+            return Covers(from, at, BrightFeet * bright) ? LightLevel.Bright : Covers(from, at, ShadowyFeet * shadowy) ? LightLevel.Shadowy : LightLevel.Dark;
+        int feet = from.DistanceSquaresTo(at) * VerticalGeometry.FeetPerSquare;
+        return BrightFeet > 0 && feet <= BrightFeet * bright ? LightLevel.Bright
+            : ShadowyFeet > 0 && feet <= ShadowyFeet * shadowy ? LightLevel.Shadowy : LightLevel.Dark;
+    }
+
+    /// <summary>Whether <paramref name="at"/> is in the cone, or the sphere around a zone's origin, of <paramref name="feet"/>, counted as a spell's area is.</summary>
+    private bool Covers(Space from, Space at, int feet)
+    {
+        int squares = feet / VerticalGeometry.FeetPerSquare;
+        if (squares <= 0)
+            return false;
+        if (ZoneOrigin.HasValue)
+            return AoESystem.IsSquareWithinRadius(ZoneOrigin.Value, squares, at.Base)
+                && AreaVolume.Sphere(ZoneOrigin.Value, Feet, squares).MeetsBandAt(at.Base, at.BottomFeet, at.HeightFeet);
+        int dir = Item != null && Item.LightDirIndex >= 0 ? Item.LightDirIndex : TowardTheMiddle(from);
+        Vector2Int d = SquareGridUtils.Directions[dir];
+        // It starts at the edge of the bearer's space on that side: its corner, or the middle of the side.
+        var start = new GridIntersection(from.Base.x + (d.x > 0 ? from.Size : d.x < 0 ? 0 : from.Size / 2), from.Base.y + (d.y > 0 ? from.Size : d.y < 0 ? 0 : from.Size / 2));
+        int lead = AoESystem.ConeLeadSide(start, dir, from.Base, from.Size);
+        return AoESystem.IsSquareInCone(start, dir, squares, lead, at.Base)
+            && AreaVolume.Cone(start, from.BottomFeet, dir, squares, 0, lead).MeetsBandAt(at.Base, at.BottomFeet, at.HeightFeet);
+    }
+
+    private static int TowardTheMiddle(Space from)
+    {
+        SquareGrid grid = GameManager.Instance != null ? GameManager.Instance.Grid : null;
+        return grid == null ? 0 : AoESystem.GetClosestDirectionIndex(new Vector2(grid.Width * 0.5f, grid.Height * 0.5f) - from.Middle);
     }
 }
 
@@ -162,10 +239,21 @@ public static class LightField
     internal static bool ShinesInDarkness(Space at, int darknessLevel, int lowLight = 1)
     {
         for (int i = 0; i < _sources.Count; i++)
-            if (LightAgainstDarkness.LightSuppresses(_sources[i].SpellLevel, darknessLevel) && _sources[i].TryGetSpace(out Space from)
-                && from.DistanceSquaresTo(at) * VerticalGeometry.FeetPerSquare <= _sources[i].BrightFeet * lowLight)
+            if (LightAgainstDarkness.LightSuppresses(_sources[i].SpellLevel, darknessLevel) && _sources[i].LightAt(at, lowLight) == LightLevel.Bright)
                 return true;
         return false;
+    }
+
+    /// <summary>Whether some source is a light spell that can shine in a darkness at all (<see cref="ShinesInDarkness"/>): a torch or a cantrip never does.</summary>
+    internal static bool AnyLightSpell
+    {
+        get
+        {
+            for (int i = 0; i < _sources.Count; i++)
+                if (_sources[i].SpellLevel > 0 && _sources[i].BrightFeet > 0)
+                    return true;
+            return false;
+        }
     }
 
     /// <summary>
@@ -177,7 +265,7 @@ public static class LightField
         for (int i = 0; i < _sources.Count; i++)
         {
             LightSource source = _sources[i];
-            if (source.SpellLevel <= 0 || !source.TryGetSpace(out Space from))
+            if (source.SpellLevel <= 0 || source.BrightFeet <= 0 || !source.TryGetSpace(out Space from))
                 continue;
             unchecked
             {
@@ -224,13 +312,11 @@ public static class LightField
         for (int i = 0; i < _sources.Count && light != LightLevel.Bright; i++)
         {
             LightSource source = _sources[i];
-            if ((dimmed && !LightAgainstDarkness.LightSuppresses(source.SpellLevel, darkness)) || !source.TryGetSpace(out Space from))
+            if ((dimmed && !LightAgainstDarkness.LightSuppresses(source.SpellLevel, darkness)) || (darkness > 0 && source.ZoneOrigin.HasValue))
                 continue;
-            int feet = from.DistanceSquaresTo(at) * VerticalGeometry.FeetPerSquare;
-            if (feet <= source.BrightFeet * bright)
-                light = LightLevel.Bright;
-            else if (feet <= source.ShadowyFeet * shadowy)
-                light = LightLevel.Shadowy;
+            LightLevel here = source.LightAt(at, bright, shadowy, ignoreDarkness);
+            if (here > light)
+                light = here;
         }
         return light;
     }

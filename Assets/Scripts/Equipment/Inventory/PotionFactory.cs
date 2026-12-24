@@ -109,7 +109,7 @@ public static class PotionFactory
     /// Spells of 3rd level or lower whose PHB entry has no creature Target line although the spell data gives them a
     /// single target, so they cannot be brewed (PHB p.89: a potion holds a spell that targets one or more creatures).
     /// Object targets (their DMG p.229 form is an oil, which is not modelled; ITM-080): Align Weapon (PHB p.197),
-    /// Continual Flame (p.213), Grease (p.237), Heat Metal (p.239), Keen Edge (p.246), Magic Weapon, Greater Magic
+    /// Continual Flame (p.213), Grease (p.237), Heat Metal (p.239), Keen Edge (p.246), Light (p.248), Magic Weapon, Greater Magic
     /// Weapon and Magic Vestment (p.251), Shrink Item (p.279). Effect entries: Flare (p.232), Produce Flame (p.265),
     /// Spiritual Weapon (p.283). Area entries: Bane (p.203), Invisibility Sphere (p.245), Lullaby and the Magic Circles
     /// (p.249), Silence (p.279), Sound Burst (p.281).
@@ -118,7 +118,7 @@ public static class PotionFactory
     {
         SpellNames.ALIGN_WEAPON, SpellNames.CONTINUAL_FLAME, SpellNames.GREASE, SpellNames.HEAT_METAL,
         SpellNames.KEEN_EDGE, SpellNames.MAGIC_WEAPON, SpellNames.GREATER_MAGIC_WEAPON, SpellNames.MAGIC_VESTMENT,
-        SpellNames.SHRINK_ITEM,
+        SpellNames.SHRINK_ITEM, SpellNames.LIGHT,
         SpellNames.FLARE, SpellNames.PRODUCE_FLAME, SpellNames.SPIRITUAL_WEAPON,
         SpellNames.BANE, SpellNames.INVISIBILITY_SPHERE, SpellNames.LULLABY, SpellNames.MAGIC_CIRCLE_AGAINST_CHAOS,
         SpellNames.MAGIC_CIRCLE_AGAINST_EVIL, SpellNames.MAGIC_CIRCLE_AGAINST_GOOD, SpellNames.MAGIC_CIRCLE_AGAINST_LAW,

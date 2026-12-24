@@ -48,6 +48,7 @@ public static partial class NPCDatabase
             SpriteColor = new Color(0.75f, 0.38f, 0.2f, 1f),
             PanelColor = new Color(0.25f, 0.1f, 0.08f, 0.85f),
             NameColor = new Color(1f, 0.78f, 0.64f),
+            Glow = LightEmission.BeetleGlow, // MM p.285
             Description = "Monster Manual giant fire beetle. Small vermin with hard shell, strong bite, and bioluminescent glands."
         });
     }

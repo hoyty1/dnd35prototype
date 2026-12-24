@@ -51,6 +51,8 @@ public sealed class WildShapeState
     public RaceData Race;
     /// <summary>The worn and held items that melded into the form (PHB p.197), by the slot each came from.</summary>
     public List<KeyValuePair<EquipSlot, ItemData>> MeldedEquipment = new List<KeyValuePair<EquipSlot, ItemData>>();
+    /// <summary>The light spells on the gear that melded: dark until the shape ends (LightBearers.OnGearOf; batch 17 step 5b).</summary>
+    public List<ActiveSpellEffect> MeldedLights = new List<ActiveSpellEffect>();
 }
 
 /// <summary>What one wild shape or revert did (<see cref="WildShapeRules.Assume"/>, <see cref="WildShapeRules.Revert"/>).</summary>
@@ -453,6 +455,7 @@ public static class WildShapeRules
         int maxBeforeMeld = stats.TotalMaxHP;
         if (inventory != null)
             state.MeldedEquipment = inventory.MeldAllEquipment();
+        state.MeldedLights = LightBearers.OnGearOf(actor);
         state.MeldHitPointLoss = Mathf.Max(0, maxBeforeMeld - stats.TotalMaxHP);
         if (state.MeldHitPointLoss > 0)
             stats.CurrentHP -= state.MeldHitPointLoss;

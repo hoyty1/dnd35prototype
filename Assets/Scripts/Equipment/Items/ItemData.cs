@@ -235,6 +235,14 @@ public class ItemData
     public bool NoStrengthToDamage; // Special-case weapons (e.g., torch) that never add STR to damage.
     public string SpecialProperties; // Extensible comma-separated flags for special weapon behavior/UI.
 
+    // --- Light (PHB Table 9-7; batch 17 step 5b) ---
+    /// <summary>The light it gives in a hand or on the ground (LightBearers), or null. A shared, unchanging row; copied by CloneItem and CopyBaseProperties.</summary>
+    public LightEmission Light;
+    /// <summary>Its flame went out in this fight (LightBearers.PutOutFlamesOf); the next battle finds it lit again.</summary>
+    [NonSerialized] public bool IsFlameOut;
+    /// <summary>Which way a bullseye lantern points (an index into SquareGridUtils.Directions; -1: the middle of the battlefield).</summary>
+    [NonSerialized] public int LightDirIndex = -1;
+
     // --- Masterwork & Special Material (D&D 3.5e PHB p.126-128, DMG p.283-284) ---
     public bool IsMasterwork;              // Masterwork quality: weapons +1 attack, armor -1 ACP
     public ItemMaterial Material;          // Special material (adamantine, mithral, cold iron, silver, darkwood)

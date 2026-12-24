@@ -199,6 +199,12 @@ namespace DND35e.Identifiers
         GearRations = 6004,
         GearWaterskin = 6005,
         GearRopeHemp = 6006,
-        GearRopeSilk = 6007
+        GearRopeSilk = 6007,
+        GearCandle = 6008,
+        GearLampCommon = 6009,
+        GearLanternBullseye = 6010,
+        GearLanternHooded = 6011,
+        GearSunrod = 6012,
+        GearEverburningTorch = 6013
     }
 }

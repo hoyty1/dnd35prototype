@@ -3008,6 +3008,9 @@ public class CharacterStats
     /// </summary>
     public CreatureSenses Senses = new CreatureSenses();
 
+    /// <summary>The light the creature sheds by itself (<see cref="NPCDefinition.Glow"/>), or null; LightBearers makes it shine.</summary>
+    public LightEmission Glow;
+
     /// <summary>The senses that worn items give (goggles of night, robe of eyes), rebuilt by Inventory.RecalculateStats.</summary>
     public CreatureSenses ItemSenses = new CreatureSenses();
 

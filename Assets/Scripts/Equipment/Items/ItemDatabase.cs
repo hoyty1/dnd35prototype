@@ -1448,6 +1448,7 @@ public static class ItemDatabase
             DmgModType = DamageModifierType.None,
             NoStrengthToDamage = true,
             SpecialProperties = "no_str_damage, provides_light, ignites_flammables",
+            Light = LightEmission.Torch,
             AttackRange = 1,
             ReachSquares = 1,
             CanAttackAdjacent = true,
@@ -1458,6 +1459,8 @@ public static class ItemDatabase
             BasePriceGp = 0, // 1 cp (PHB p.128), rounded to whole gp
             IconChar = "\u2600", IconColor = new Color(1f, 0.8f, 0.2f)
         });
+
+        RegisterLightSources();
 
         Register(new RopeItemData
         {
@@ -1662,6 +1665,37 @@ public static class ItemDatabase
             new[] { EnchantmentType.Bashing }, out result) != null) created++;
 
         UnityEngine.Debug.Log($"[ItemDatabase] Registered {created} common enchanted items.");
+    }
+
+    /// <summary>
+    /// The light sources of PHB Table 9-7 (p.165) beside the torch, held in a hand (PHB p.126-128: prices and weights of
+    /// Table 7-8). No random table holds them. A lantern counts as filled and a sunrod as struck; how long each burns is
+    /// not kept (CMB-342).
+    /// </summary>
+    private static void RegisterLightSources()
+    {
+        RegisterLightSource(ItemIDs.CANDLE, "Candle", LightEmission.Candle, 0, 0f, "Dim light to 5 ft. An open flame."); // 1 cp, rounded to whole gp
+        RegisterLightSource(ItemIDs.LAMP_COMMON, "Common Lamp", LightEmission.CommonLamp, 0, 1f, "Bright light to 15 ft., dim to 30 ft. An open flame."); // 1 sp
+        RegisterLightSource(ItemIDs.LANTERN_BULLSEYE, "Bullseye Lantern", LightEmission.BullseyeLantern, 12, 3f,
+            "Bright light in a 60-ft. cone, dim in a 120-ft. cone, the way its bearer last moved or attacked.");
+        RegisterLightSource(ItemIDs.LANTERN_HOODED, "Hooded Lantern", LightEmission.HoodedLantern, 7, 2f, "Bright light to 30 ft., dim to 60 ft.");
+        RegisterLightSource(ItemIDs.SUNROD, "Sunrod", LightEmission.Sunrod, 2, 1f, "Bright light to 30 ft., dim to 60 ft. No flame.");
+        RegisterLightSource(ItemIDs.EVERBURNING_TORCH, "Everburning Torch", LightEmission.EverburningTorch, 110, 1f,
+            "A torch with a continual flame on it: bright light to 20 ft., dim to 40 ft. It cannot be put out.");
+    }
+
+    private static void RegisterLightSource(string id, string name, LightEmission light, int priceGp, float weightLbs, string description)
+    {
+        Register(new ItemData
+        {
+            Id = id, Name = name, Type = ItemType.Misc,
+            Slot = EquipSlot.EitherHand,
+            Description = description + " Shines while held or lying on the ground (PHB p.165).",
+            Light = light,
+            BasePriceGp = priceGp,
+            WeightLbs = weightLbs,
+            IconChar = "\u2600", IconColor = new Color(1f, 0.85f, 0.35f)
+        });
     }
 
     /// <summary>A reusable spell focus or divine focus carried in the pack (batch 11 step 17; SpellComponentRules).</summary>
@@ -1897,6 +1931,9 @@ public static class ItemDatabase
         clone.DamageType = src.DamageType;
         clone.NoStrengthToDamage = src.NoStrengthToDamage;
         clone.SpecialProperties = src.SpecialProperties;
+        clone.Light = src.Light;
+        clone.IsFlameOut = src.IsFlameOut;
+        clone.LightDirIndex = src.LightDirIndex;
         clone.IsMasterwork = src.IsMasterwork;
         clone.Material = src.Material?.Clone();
         clone.Enchantment = src.Enchantment?.Clone();

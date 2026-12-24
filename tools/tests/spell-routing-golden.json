@@ -162,7 +162,7 @@
     {"id":"lesser_globe_of_invulnerability","effectType":"Buff","targetType":"Self","aoeShape":"None","reachesApplySpellBuff":true,"pcBranch":"self","npcRefuses":false},
     {"id":"lesser_restoration","effectType":"Healing","targetType":"SingleAlly","aoeShape":"None","reachesApplySpellBuff":false,"pcBranch":"single","npcRefuses":false},
     {"id":"levitate","effectType":"Buff","targetType":"SingleAlly","aoeShape":"None","reachesApplySpellBuff":true,"pcBranch":"single","npcRefuses":false},
-    {"id":"light","effectType":"Buff","targetType":"Self","aoeShape":"None","reachesApplySpellBuff":true,"pcBranch":"self","npcRefuses":false},
+    {"id":"light","effectType":"Buff","targetType":"SingleAlly","aoeShape":"None","reachesApplySpellBuff":true,"pcBranch":"single","npcRefuses":false},
     {"id":"lightning_bolt","effectType":"Damage","targetType":"Area","aoeShape":"Line","reachesApplySpellBuff":false,"pcBranch":"aoe","npcRefuses":true},
     {"id":"locate_object","effectType":"Buff","targetType":"Self","aoeShape":"None","reachesApplySpellBuff":true,"pcBranch":"self","npcRefuses":false},
     {"id":"longstrider","effectType":"Buff","targetType":"Self","aoeShape":"None","reachesApplySpellBuff":true,"pcBranch":"self","npcRefuses":false},

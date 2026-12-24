@@ -301,6 +301,7 @@ public static class AISpellcastingStrategist
         SpellNames.UNSEEN_SERVANT,
         SpellNames.ALARM,
         SpellNames.CONTINUAL_FLAME,
+        SpellNames.DARKVISION, // fights are lit unless a scenario says otherwise (batch 17 step 5b)
         SpellNames.LOCATE_OBJECT,
         SpellNames.MAKE_WHOLE,
         SpellNames.IDENTIFY,

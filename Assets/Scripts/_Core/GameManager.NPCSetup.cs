@@ -912,6 +912,7 @@ public partial class GameManager
         stats.HasPounce = def.HasPounce;
         stats.HasRake = def.HasRake;
         stats.Senses = SenseRules.TypeAndEntry(def); // the race's are read live (batch 17 step 1)
+        stats.Glow = def.Glow;
         stats.SetRakeAttack(def.RakeAttack);
 
         // Ensure size-derived natural reach is respected for creatures larger than Medium.
@@ -1139,6 +1140,7 @@ public partial class GameManager
         // or none survives (the creature plays as its Role alone).
         npc.Personality = DND35.AI.Personality.PersonalityFactory.Create(def.AIPersonality, stats, def.Id,
             hasCastableSpell: HasCastableSpellForPersonality(def, npc));
+        LightBearers.Sync(npc); // its glow, and what it holds (batch 17 step 5b)
 
         Debug.Log($"[GameManager] {def.Name}: HP {stats.MaxHP} AC {stats.ArmorClass} " +
                   $"Atk {CharacterStats.FormatMod(stats.AttackBonus)} Speed {stats.MoveRange}sq " +

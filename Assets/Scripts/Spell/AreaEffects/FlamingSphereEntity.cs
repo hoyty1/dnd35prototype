@@ -20,6 +20,8 @@ public class FlamingSphereEntity : MonoBehaviour
     private GameObject _coreVisual;
     private GameObject _glowVisual;
     private TokenView _view;
+    /// <summary>It lights what a torch does, wherever it rolls (PHB p.232; batch 17 step 5b).</summary>
+    private LightSource _light;
 
     /// <summary>The sphere's mirror view, which carries its quads (null before Initialize).</summary>
     public TokenView View => _view;
@@ -42,6 +44,9 @@ public class FlamingSphereEntity : MonoBehaviour
     {
         GridPosition = gridPos;
         transform.position = SquareGridUtils.GridToWorld(gridPos) + new Vector3(0f, 0f, -0.04f);
+        if (_light == null)
+            _light = LightField.Add(new LightSource(LightEmission.FlamingSphere, 0, this));
+        _light.LyingAt(gridPos);
     }
 
     private void EnsureVisuals()
@@ -93,8 +98,16 @@ public class FlamingSphereEntity : MonoBehaviour
             Destroy(glowCollider);
     }
 
+    /// <summary>Its light ends: at once when it dissipates, for Unity destroys the object only at the end of the frame.</summary>
+    internal void PutOutLight()
+    {
+        if (_light != null)
+            LightField.Remove(_light);
+    }
+
     private void OnDestroy()
     {
+        PutOutLight();
         // The view (and the quads on it) follows the sphere's destruction.
         if (_view != null)
             _view.Release();

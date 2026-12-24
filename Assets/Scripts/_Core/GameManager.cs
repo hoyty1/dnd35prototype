@@ -3359,6 +3359,7 @@ public partial class GameManager : MonoBehaviour
         if (type == SpecialAttackType.WakeSleepingAlly || type == SpecialAttackType.TurnUndead)
             return;
 
+        LightBearers.TurnsTo(attacker, target);
         BreakCharmOnHostileAction(attacker, target);
         BreakCommandUndeadOnHostileAction(attacker, target);
         BreakFascinationOnHostileAction(attacker, target, FascinationThreatManeuver);
@@ -3704,6 +3705,7 @@ public partial class GameManager : MonoBehaviour
         // starts, which TurnService.StartCombat does at once.
         var combatants = new List<CharacterController>(activePCs);
         combatants.AddRange(activeNPCs);
+        LightBearers.StartOfBattle(combatants); // before anything asks who sees whom (batch 17 step 5b)
         // Awareness at the battle start (combat basics step 22b, CMB-028): decided once, after placement and before
         // initiative, and stored for the surprise round (step 22c); it changes no turn by itself.
         DecideBattleStartAwareness(combatants);

@@ -1871,6 +1871,8 @@ public partial class GameManager
         // The touch or ray attack this spell makes is made by a caster its target could not see, if it could not just
         // before the cast ended the invisibility (PHB p.151 Table 8-5, p.245; combat basics step 7, CMB-235).
         ctx.UnseenAttackerAtBreak = target != null ? UnseenAttacker.Capture(caster, target) : (UnseenAttacker?)null;
+        if (!IsFriendlyTarget(caster, target))
+            LightBearers.TurnsTo(caster, target);
         BreakInvisibilityOnHostileSpellCast(caster, spell, target, null);
         // A willing friendly target of a melee touch spell needs no touch attack.
         ctx.SkipFriendlyTouchAttackRoll = spell.IsMeleeTouchSpell() && IsFriendlyTarget(caster, target);

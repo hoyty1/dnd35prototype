@@ -332,7 +332,11 @@ public class CharacterController : MonoBehaviour
     public bool IsRemovedFromPlay { get; private set; }
 
     /// <summary>Marks this creature as taken out of play (<see cref="IsRemovedFromPlay"/>).</summary>
-    internal void MarkRemovedFromPlay() => IsRemovedFromPlay = true;
+    internal void MarkRemovedFromPlay()
+    {
+        IsRemovedFromPlay = true;
+        LightBearers.Changed(this); // its light goes with it
+    }
 
     [Header("AI Configuration")]
     [Tooltip("Optional AI profile used by AIService for NPC decision making")]
@@ -409,6 +413,7 @@ public class CharacterController : MonoBehaviour
         if (_view != null)
             _view.RefreshElevationBadge();
         InvisibilitySphereEffect.OnCreatureMoved(this); // rising or falling out of a sphere (PHB p.245)
+        LightBearers.Changed(this); // light is measured in three dimensions
     }
 
     private string _displayedRace;
@@ -4932,6 +4937,7 @@ public class CharacterController : MonoBehaviour
             grid.SetCreatureOccupancy(this, GridPosition, GetVisualSquaresOccupied());
 
         UpdatePositionForSize();
+        LightBearers.Moved(this, oldPosition, carried: true); // a grapple's attack, not this, turns a lantern (TurnsTo)
 
         if (notify && oldPosition != GridPosition)
             GameManager.Instance?.NotifyCharacterMovement(this, oldPosition, GridPosition, "grapple-reposition");
@@ -5018,6 +5024,7 @@ public class CharacterController : MonoBehaviour
         GridPosition = destination;
         RefreshGridOccupancy();
         UpdatePositionForSize();
+        LightBearers.Moved(this, from, carried: true);
         UpdateInvisibilityMovementState(true);
 
         var carried = new List<(CharacterController partner, Vector2Int from)>();
@@ -5083,6 +5090,7 @@ public class CharacterController : MonoBehaviour
         if (markAsMoved)
             HasMovedThisTurn = true;
 
+        LightBearers.Moved(this, oldPosition, carried: forced);
         if (oldPosition != GridPosition)
             GameManager.Instance?.NotifyCharacterMovement(this, oldPosition, GridPosition, markAsMoved ? "move" : "reposition", forced);
     }
@@ -5169,6 +5177,7 @@ public class CharacterController : MonoBehaviour
             GridPosition = nextCell.Coords;
             // A presentation boundary (grouped AI turns step 8): trace only in Passthrough; the rules half of the step is untouched.
             CombatPresentation.RecordStep(this, fromCell, nextCell.Coords, startPos, endPos, secondsPerStep);
+            LightBearers.Moved(this, fromCell);
 
             // Pacing only (grouped AI turns), read per step: a prompt that closes a group mid-move (step 9) returns the
             // rest of the move to the live step time.
@@ -6624,6 +6633,8 @@ public class CharacterController : MonoBehaviour
 
         HPState oldState = _currentHPState;
         _currentHPState = newState;
+        if (oldState == HPState.Dead || newState == HPState.Dead)
+            LightBearers.Changed(this); // a glow ends with the creature
         OnHPStateChanged(oldState, newState, emitLog);
     }
 

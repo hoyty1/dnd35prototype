@@ -221,7 +221,7 @@ internal static class SightZones
     /// <summary>The magical darkness as eyes that see bright light <paramref name="lowLight"/> times as far meet it: a light spell in it reaches farther for them.</summary>
     private static List<Area> DarkTo(int lowLight)
     {
-        if (lowLight <= 1 || _dark.Count == 0 || LightField.Sources.Count == 0)
+        if (lowLight <= 1 || _dark.Count == 0 || !LightField.AnyLightSpell)
             return _dark;
         if (!_darkToLowLight.TryGetValue(lowLight, out List<Area> areas))
         {

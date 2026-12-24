@@ -64,20 +64,20 @@ public static partial class SpellDatabase
                 {
                     SpellId = SpellNames.LIGHT,
                     Name = "Light",
-                    Description = "Object shines like a torch for 10 min/level.",
+                    Description = "An object you touch, on yourself or an ally, sheds bright light to 20 ft. and dim light to 40 ft., like a torch. "
+                        + "It gives no light in magical darkness and shines again outside it. Duration 10 min/level (D). PHB p.248",
                     SpellLevel = 0, School = "Evocation",
                     ClassList = new[] { "Wizard" },
-                    TargetType = SpellTargetType.Self,
+                    TargetType = SpellTargetType.SingleAlly,
                     RangeCategory = SpellRangeCategory.Touch,
                     EffectType = SpellEffectType.Buff,
                     BuffDurationRounds = -1,
                     DurationType = DurationType.Minutes,
                     DurationValue = 10,
-                    DurationScalesWithLevel = true, // PHB p.247: 10 min./level
+                    DurationScalesWithLevel = true, // PHB p.248: 10 min./level
+                    IsDismissible = true,
                     ActionType = SpellActionType.Standard,
-                    ProvokesAoO = true,
-                    IsPlaceholder = true,
-                    PlaceholderReason = "[PLACEHOLDER - Light/illumination not implemented]"
+                    ProvokesAoO = true
                 });
 
         // ──────────────────────────────────────────────────────────────

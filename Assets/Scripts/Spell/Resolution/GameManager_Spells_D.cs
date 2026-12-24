@@ -486,6 +486,7 @@ public partial class GameManager
         {
             ScenarioHooks.Moved?.Invoke(caster, casterPos, dest, "teleport");
             InvisibilitySphereEffect.OnCreatureMoved(caster); // out of a sphere, or the sphere away from its members (SPL-430)
+            LightBearers.Moved(caster, casterPos, carried: true);
         }
 
         // Update visual position

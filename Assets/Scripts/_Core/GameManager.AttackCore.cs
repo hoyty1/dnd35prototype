@@ -282,6 +282,7 @@ public partial class GameManager
                 o.StoppedByLegality = true;
                 break;
             }
+            LightBearers.TurnsTo(attacker, target);
 
             // 4. A ranged or thrown step: a weapon to throw, a usable weapon (a loaded crossbow), ammunition; Rapid Shot.
             if (ranged)

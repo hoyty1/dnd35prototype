@@ -57,15 +57,17 @@ public class StatusEffectManager : MonoBehaviour
     ///      transmutations still replace or suppress each other.
     /// Returns the created ActiveSpellEffect, or null if the effect was not added.
     /// <paramref name="durationRounds"/> overrides the spell's default duration before the same-spell comparison, for a
-    /// caller whose rule sets its own count (CMB-006).
+    /// caller whose rule sets its own count (CMB-006). <paramref name="castSpellLevel"/>: <see cref="ActiveSpellEffect.CastSpellLevel"/>;
+    /// a copy of a higher one replaces an equal copy.
     /// </summary>
-    public ActiveSpellEffect AddEffect(SpellData spell, string casterName, int casterLevel, int? durationRounds = null)
+    public ActiveSpellEffect AddEffect(SpellData spell, string casterName, int casterLevel, int? durationRounds = null, int castSpellLevel = 0)
     {
         if (spell == null || _stats == null) return null;
 
         var effect = new ActiveSpellEffect(spell, casterName, casterLevel, _stats.CharacterName);
         if (durationRounds.HasValue)
             effect.RemainingRounds = durationRounds.Value;
+        effect.CastSpellLevel = castSpellLevel;
         BonusType bonusType = spell.GetEffectiveBonusType();
 
         // The values this copy applies (some depend on the caster level), set before the stacking comparison.
@@ -85,7 +87,7 @@ public class StatusEffectManager : MonoBehaviour
             long newLasts = Lasts(effect.RemainingRounds);
             long oldLasts = Lasts(existing.RemainingRounds);
 
-            if (oldPower >= newPower && oldLasts >= newLasts)
+            if (oldPower >= newPower && oldLasts >= newLasts && existing.CastSpellLevel >= effect.CastSpellLevel)
             {
                 // An equal count from the current initiative count ends no earlier than the existing effect, which
                 // ends within its remaining rounds: keep the existing effect, timed from the new count (CMB-006).
@@ -155,6 +157,8 @@ public class StatusEffectManager : MonoBehaviour
         effect.IsApplied = true;
 
         ActiveEffects.Add(effect);
+        if (LightEmission.OfSpell(spell.SpellId) != null)
+            LightBearers.Sync(_controller); // batch 17 step 5b
 
         // Log with bonus type info
         string typeStr = bonusType != BonusType.Untyped ? $" [{BonusTypeHelper.GetDisplayName(bonusType)}]" : "";
@@ -355,6 +359,8 @@ public class StatusEffectManager : MonoBehaviour
         }
 
         ActiveEffects.Remove(effect);
+        if (effect.Spell != null && LightEmission.OfSpell(effect.Spell.SpellId) != null)
+            LightBearers.Sync(_controller); // batch 17 step 5b
 
         if (effect.Spell != null && string.Equals(effect.Spell.SpellId, SpellNames.PROTECTION_FROM_ARROWS, System.StringComparison.Ordinal) && _stats != null)
             _stats.ActiveProtectionFromArrowsEffect = null;

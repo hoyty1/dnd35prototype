@@ -100,7 +100,13 @@ namespace DND35e.Identifiers
             { ItemID.GearRations, "rations" },
             { ItemID.GearWaterskin, "waterskin" },
             { ItemID.GearRopeHemp, ItemIDs.ROPE_HEMP },
-            { ItemID.GearRopeSilk, ItemIDs.ROPE_SILK }
+            { ItemID.GearRopeSilk, ItemIDs.ROPE_SILK },
+            { ItemID.GearCandle, ItemIDs.CANDLE },
+            { ItemID.GearLampCommon, ItemIDs.LAMP_COMMON },
+            { ItemID.GearLanternBullseye, ItemIDs.LANTERN_BULLSEYE },
+            { ItemID.GearLanternHooded, ItemIDs.LANTERN_HOODED },
+            { ItemID.GearSunrod, ItemIDs.SUNROD },
+            { ItemID.GearEverburningTorch, ItemIDs.EVERBURNING_TORCH }
         };
 
         private static readonly Dictionary<string, ItemID> StringToItemId = new Dictionary<string, ItemID>(StringComparer.OrdinalIgnoreCase);

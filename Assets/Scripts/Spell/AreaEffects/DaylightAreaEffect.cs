@@ -4,7 +4,7 @@ using DND35e.Identifiers;
 
 /// <summary>
 /// Daylight (PHB 3.5e p.216): 60-ft radius bright illumination.
-/// - Object touched sheds bright light in a 60-ft radius.
+/// - Object touched sheds bright light in a 60-ft radius and dim light for 60 ft. more (LightSource.AroundZone).
 /// - Where it overlaps a magical darkness zone, both are negated in the shared squares and the otherwise prevailing light
 ///   holds there: the darkness gives no concealment in them, and both zones stay (LightAgainstDarkness, a delegated RAW
 ///   reading, batch 16 step 8b). Its "counters or dispels" use is the counterspell or a cast on the darkness's object,
@@ -15,6 +15,9 @@ using DND35e.Identifiers;
 /// </summary>
 public class DaylightAreaEffect : PersistentAreaEffect
 {
+    /// <summary>Its light beyond the zone's squares; null in a zone that never started.</summary>
+    private LightSource _beyond;
+
     protected override Color GridHighlightColor => new Color(1f, 0.95f, 0.6f, 0.25f);
     protected override bool UseGridHighlighting => true;
 
@@ -34,6 +37,8 @@ public class DaylightAreaEffect : PersistentAreaEffect
     protected override void OnAreaCreated()
     {
         LogEffect("60-ft radius fills with bright daylight.");
+        if (VerticalExtent != null && VerticalExtent.Kind == AreaVolumeKind.Sphere)
+            _beyond = LightField.Add(LightSource.AroundZone(VerticalExtent));
 
         // The dark squares change where this light overlaps a darkness zone (LightAgainstDarkness).
         DarknessAreaEffect.InvalidateVisionCache();
@@ -81,6 +86,7 @@ public class DaylightAreaEffect : PersistentAreaEffect
 
     protected override void OnAreaExpires()
     {
+        LightField.Remove(_beyond);
         DarknessAreaEffect.InvalidateVisionCache();
         RemoveGridHighlight();
         LogEffect("Daylight spell expires.");
@@ -89,6 +95,7 @@ public class DaylightAreaEffect : PersistentAreaEffect
 
     protected override void OnDestroy()
     {
+        LightField.Remove(_beyond);
         DarknessAreaEffect.InvalidateVisionCache();
         base.OnDestroy();
     }

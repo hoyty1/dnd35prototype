@@ -1026,7 +1026,7 @@ public partial class GameManager
     //  Utility — applies a light marker status effect.
     // ================================================================
 
-    private ActiveSpellEffect ApplyContinualFlameEffect(
+    internal ActiveSpellEffect ApplyContinualFlameEffect(
         CharacterController caster,
         CharacterController target,
         SpellData spell,
@@ -1042,11 +1042,15 @@ public partial class GameManager
         statusMgr.Init(recipient.Stats);
 
         int casterLevel = CasterLevelRules.ForCaster(caster, spell);
+        // Clr 3, Sor/Wiz 2 (PHB p.213): the level the cast has on its class's list decides whether it shines in a magical
+        // darkness (LightAgainstDarkness). An item's counts as the listed one.
+        SpellCastRequest open = OpenCastRequestFor(caster, spell);
+        int castSpellLevel = open != null && (open.Source == null || !open.Source.IsItem) ? GetEntangledCastingSpellLevel(caster, spell, open.Metamagic) : 0;
 
         ActiveSpellEffect effect = statusMgr.AddEffect(
             spell,
             caster != null && caster.Stats != null ? caster.Stats.CharacterName : spell.Name,
-            casterLevel);
+            casterLevel, castSpellLevel: castSpellLevel);
 
         string casterName = caster != null && caster.Stats != null ? caster.Stats.CharacterName : "Caster";
         // The 50 gp ruby dust is tested at the cast core's Legality stage and spent with the slot, which logs it

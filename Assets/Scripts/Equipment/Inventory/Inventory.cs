@@ -761,6 +761,7 @@ public class Inventory
             }
 
             OwnerCharacter?.RefreshEquipmentTags();
+            LightBearers.Sync(OwnerCharacter); // a light in a hand shines (batch 17 step 5b)
         }
         finally
         {

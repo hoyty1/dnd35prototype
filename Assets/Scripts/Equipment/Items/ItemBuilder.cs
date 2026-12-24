@@ -948,6 +948,7 @@ public class ItemBuilder
         _item.IconChar = src.IconChar;
         _item.IconColor = src.IconColor;
         _item.SpecialProperties = src.SpecialProperties;
+        _item.Light = src.Light;
         _item.NoStrengthToDamage = src.NoStrengthToDamage;
         _item.WhipLikeArmorRestriction = src.WhipLikeArmorRestriction;
         if (src.VisualTags != null && src.VisualTags.Count > 0)

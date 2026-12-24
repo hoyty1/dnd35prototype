@@ -847,8 +847,8 @@ public partial class GameManager
         if (_selectedFlamingSphereForControl == sphere)
             _selectedFlamingSphereForControl = null;
 
-        if (sphere != null)
-            Destroy(sphere.gameObject);
+        sphere.PutOutLight();
+        Destroy(sphere.gameObject);
     }
 
     /// <summary>
