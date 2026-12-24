@@ -1756,6 +1756,17 @@
       "notes": "Play only: CharacterController.Init throws NullReferenceException in edit mode because Awake never ran (TST-009). Combat basics step 7 (2026-12-19, CMB-235, CMB-249): +8, TestTouchAttackUsesSharedTerms (bless, shaken, a prone caster, a prone and a helpless target, the cast's note); 14/14 (20261219T194610Z-play)."
     },
     {
+      "type": "Tests.Combat.SightRulesGoldenTests",
+      "needs": "play",
+      "skip": "",
+      "expectThrow": "",
+      "passed": 109,
+      "failed": 0,
+      "flakyFailures": 0,
+      "knownFailures": [],
+      "notes": "Batch 17 step 2: SightRules.Look against a copy of the two tests it replaced (CharacterController.CanVisuallyPerceive and GetMissChanceCore at 3ef769e6), 41,944 generated cases: every spell with a miss chance, every concealing zone in four placements, records and traits, alone and in pairs, eleven kinds of viewer, five places, two sizes, outlined and dead, every condition on either side. Prints the golden table; a later step moves a row only through the suite's Changes list, with its cause (see the suite's header). Play only: CharacterController.Init and the zones need Awake (TST-009). Added 2026-12-24; 109/109 in its first Play pass, 2.8 s."
+    },
+    {
       "type": "Tests.Combat.SizeDamageScalingTests",
       "needs": "either",
       "skip": "",

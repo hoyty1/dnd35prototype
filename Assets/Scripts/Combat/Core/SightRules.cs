@@ -1,0 +1,287 @@
+// ============================================================================
+// SightRules.cs: the one sight rule, "does A see B, and how well?"
+//
+// Batch 17 step 2 (docs/designs/fair_sight_batch17.md, "One sight rule"; readings R1 and R2). One actor-agnostic rule for
+// PCs and NPCs: CharacterController.CanVisuallyPerceive is its Sees, the visual part of CharacterController.GetMissChance
+// its Concealment. Step 2 moved both tests here without changing an answer, their known gaps included (the issues named
+// below), and Tests.Combat.SightRulesGoldenTests compares them with a copy of the old code. A later step that corrects a
+// gap does it here and names its cause in that suite.
+// ============================================================================
+using System;
+using UnityEngine;
+using DND35e.Identifiers;
+
+/// <summary>Why a creature is not seen, or what conceals it (<see cref="SightLook.Cause"/>). Later steps add their own.</summary>
+public enum SightCause
+{
+    /// <summary>In plain view.</summary>
+    None,
+    /// <summary>No creature, or a dead one.</summary>
+    NotInPlay,
+    /// <summary>The viewer is blinded (DMG p.300).</summary>
+    Blinded,
+    /// <summary>Hide from Undead against this undead viewer (PHB p.241; <see cref="WardSaveLedger"/>).</summary>
+    Warded,
+    /// <summary>Invisible to the viewer, and not outlined.</summary>
+    Invisible,
+    /// <summary>Behind something opaque (a Wall of Fire, PHB p.298).</summary>
+    Opaque,
+    /// <summary>In fog, mist or another effect that conceals without a cause of its own here.</summary>
+    Obscured,
+    /// <summary>Magical darkness on the subject, the viewer or the line between them (PHB p.216-217).</summary>
+    MagicalDarkness,
+    /// <summary>The viewer averts its eyes from the subject's gaze, or has them shut (MM p.310).</summary>
+    Averted,
+    /// <summary>A Blur spell (PHB p.206).</summary>
+    Blur
+}
+
+/// <summary>What one creature sees of another (<see cref="SightRules.Look(CharacterController, CharacterController)"/>).</summary>
+public readonly struct SightLook
+{
+    /// <summary>The viewer sees the subject. A sight test, not a miss chance: independent of <see cref="Concealment"/>.</summary>
+    public readonly bool Sees;
+    /// <summary>
+    /// The percent miss chance of the subject's best visual concealment (PHB p.152: 20, or 50 for total; sources do not
+    /// add up), 0 for none. Miss chances that are not about sight (Blink, Displacement, a cloak of displacement, Entropic
+    /// Shield, an incorporeal body) are not in it: CharacterController.GetMissChance adds them.
+    /// </summary>
+    public readonly int Concealment;
+    /// <summary>Why the subject is not seen; when it is seen, where its concealment comes from.</summary>
+    public readonly SightCause Cause;
+    /// <summary>The name of what <see cref="Cause"/> stands for, for the log; empty in plain view.</summary>
+    public readonly string Why;
+
+    internal SightLook(bool sees, int concealment, SightCause cause, string why)
+    {
+        Sees = sees;
+        Concealment = concealment;
+        Cause = cause;
+        Why = why ?? string.Empty;
+    }
+}
+
+/// <summary>The options of one look (F10 of the plan). The default is a melee look with nobody in particular.</summary>
+internal struct SightQuery
+{
+    /// <summary>Who looks; null for "anybody" (a creature with ordinary eyes, at no known place).</summary>
+    public CharacterController Viewer;
+    /// <summary>The concealment is against a ranged attack (PHB p.152). Seeing does not depend on it.</summary>
+    public bool Ranged;
+    /// <summary>The subject counts as outlined by Faerie Fire (PHB p.229), whether it is or not.</summary>
+    public bool Outlined;
+    /// <summary>As if no Darkness or Deeper Darkness were in play.</summary>
+    public bool IgnoreMagicalDarkness;
+}
+
+/// <summary>
+/// The one sight rule (batch 17 step 2). It never reads IsControllable, rolls nothing and writes nothing.
+/// <para>Known gaps, kept by step 2: a blinded viewer's own 50% is counted by the attack, not here (step 3); of the clouds
+/// only Obscuring Mist and Fog Cloud ask their distance test (CMB-281), and a cloud, a wall or a darkness between two
+/// creatures hides neither from the other (GRID-009, CMB-374; step 4); ordinary light does not exist (CMB-342, step 5).</para>
+/// </summary>
+public static class SightRules
+{
+    /// <summary>What <paramref name="viewer"/> sees of <paramref name="subject"/>, with its concealment against a melee attack.</summary>
+    public static SightLook Look(CharacterController viewer, CharacterController subject)
+        => Look(subject, PlainQuery(viewer, subject));
+
+    /// <summary>What <paramref name="query"/>'s viewer sees of <paramref name="subject"/>, with the query's options.</summary>
+    internal static SightLook Look(CharacterController subject, SightQuery query)
+    {
+        if (subject == null)
+            return new SightLook(false, 0, SightCause.NotInPlay, "Not in play");
+        SightCause unseen = WhyUnseen(subject, query, out string unseenWhy);
+        int concealment = VisualConcealment(subject, query, out SightCause concealedBy, out string concealedWhy);
+        return unseen == SightCause.None
+            ? new SightLook(true, concealment, concealedBy, concealedWhy)
+            : new SightLook(false, concealment, unseen, unseenWhy);
+    }
+
+    /// <summary>The Sees of <see cref="Look(CharacterController, CharacterController)"/> alone, without working out the concealment.</summary>
+    internal static bool Sees(CharacterController viewer, CharacterController subject)
+        => subject != null && WhyUnseen(subject, PlainQuery(viewer, subject), out _) == SightCause.None;
+
+    /// <summary>The Concealment of <see cref="Look(CharacterController, SightQuery)"/> alone, without the sight test.</summary>
+    internal static int Concealment(CharacterController subject, SightQuery query)
+        => subject != null ? VisualConcealment(subject, query, out _, out _) : 0;
+
+    private static SightQuery PlainQuery(CharacterController viewer, CharacterController subject)
+        => new SightQuery { Viewer = viewer, Outlined = subject != null && subject.IsOutlinedByFaerieFire };
+
+    /// <summary>
+    /// Whether the miss chance of <paramref name="effect"/> comes from hiding its bearer from view. Not so: Blink (the
+    /// bearer is ethereal, PHB p.206), Displacement (its bearer is seen, PHB p.223) and an effect against ranged attacks
+    /// only (Entropic Shield, PHB p.227).
+    /// </summary>
+    internal static bool IsVisual(ActiveSpellEffect effect)
+        => !CharacterController.IsBlinkConcealmentEffect(effect) && !effect.MissChanceAgainstRangedOnly && !IsSpell(effect, SpellNames.DISPLACEMENT);
+
+    /// <summary>
+    /// The miss chance <paramref name="effect"/> on <paramref name="subject"/> gives it against <paramref name="viewer"/>
+    /// (null: anybody), whatever pierces it left to the caller; Blink's has its own rule
+    /// (CharacterController.GetBlinkMissChanceAgainst).
+    /// </summary>
+    internal static int EffectMissChance(ActiveSpellEffect effect, CharacterController subject, CharacterController viewer, bool ranged)
+    {
+        // A blinded viewer cannot tell a concealed creature from another; its own miss chance is counted by the attack.
+        if (viewer != null && viewer.HasCondition(CombatConditionType.Blinded))
+            return 0;
+        if (effect.MissChanceAgainstRangedOnly && !ranged)
+            return 0;
+        if (effect.MissChanceAgainstMeleeOnly && ranged)
+            return 0;
+
+        if (viewer != null)
+        {
+            // A zone's concealment covers a creature with any square inside (a line to that square crosses the zone), but from
+            // an adjacent melee attacker only a creature whose whole space is inside it (PHB p.152).
+            if (!ranged && effect.SourceAreaEffect != null
+                && subject.GetCurrentSpaceSquares() > 1
+                && viewer.GetMinimumDistanceToTarget(subject, chebyshev: true) <= 1
+                && !effect.SourceAreaEffect.IsWholeSpaceInArea(subject))
+                return 0;
+
+            if (effect.SourceAreaEffect is ObscuringMistAreaEffect mist)
+                return Mathf.Clamp(mist.GetConcealmentMissChance(viewer, subject), 0, 100);
+            if (effect.SourceAreaEffect is FogCloudAreaEffect fog)
+                return Mathf.Clamp(fog.GetConcealmentMissChance(viewer, subject), 0, 100);
+            if (effect.SourceAreaEffect is DarknessAreaEffect darkness)
+                return Mathf.Clamp(darkness.GetConcealmentMissChance(viewer, subject), 0, 100);
+        }
+
+        return Mathf.Clamp(effect.MissChance, 0, 100);
+    }
+
+    /// <summary>Why the query's viewer does not see <paramref name="subject"/> (None: it does), and that cause's name.</summary>
+    private static SightCause WhyUnseen(CharacterController subject, SightQuery query, out string why)
+    {
+        why = string.Empty;
+        CharacterController viewer = query.Viewer;
+        if (subject.Stats == null || subject.Stats.IsDead)
+        {
+            why = "Not in play";
+            return SightCause.NotInPlay;
+        }
+        if (viewer == subject)
+            return SightCause.None;
+        if (viewer != null && viewer.HasCondition(CombatConditionType.Blinded))
+        {
+            why = "Blinded";
+            return SightCause.Blinded;
+        }
+        // Hide from Undead (PHB p.241): no undead sense perceives the warded creature until it sees through the ward.
+        if (WardSaveLedger.IsHiddenFromUndead(viewer, subject))
+        {
+            why = "Hide from Undead";
+            return SightCause.Warded;
+        }
+        // The record of invisibility counts here even when no tracked effect carries a miss chance (SPL-429).
+        if (subject.HasActiveInvisibilityEffect && !IsInvisibilityPierced(subject, query))
+        {
+            why = "Invisibility";
+            return SightCause.Invisible;
+        }
+
+        StatusEffectManager effects = subject.StatusEffectManager;
+        if (effects == null || effects.ActiveEffects == null)
+            return SightCause.None;
+        for (int i = 0; i < effects.ActiveEffects.Count; i++)
+        {
+            ActiveSpellEffect effect = effects.ActiveEffects[i];
+            if (effect == null || effect.MissChance <= 0 || !IsVisual(effect) || (query.IgnoreMagicalDarkness && IsMagicalDarkness(effect)))
+                continue;
+
+            bool hides = CharacterController.IsInvisibilityConcealmentEffect(effect)
+                ? !IsInvisibilityPierced(subject, query)
+                // Fog, mist and the like: total concealment hides the subject (PHB p.152). Judged as for a melee attack
+                // whatever the query asks, so a creature that shows a part of its space to a neighbour is seen by it.
+                : effect.IsTotalConcealment || EffectMissChance(effect, subject, viewer, ranged: false) >= 50;
+            if (hides)
+                return CauseOf(effect, out why);
+        }
+        return SightCause.None;
+    }
+
+    /// <summary>The best visual concealment of <paramref name="subject"/> against the query's viewer (0: none) and its source.</summary>
+    private static int VisualConcealment(CharacterController subject, SightQuery query, out SightCause cause, out string why)
+    {
+        int best = 0;
+        cause = SightCause.None;
+        why = string.Empty;
+        CharacterController viewer = query.Viewer;
+
+        StatusEffectManager effects = subject.StatusEffectManager;
+        if (effects != null && effects.ActiveEffects != null)
+        {
+            for (int i = 0; i < effects.ActiveEffects.Count; i++)
+            {
+                ActiveSpellEffect effect = effects.ActiveEffects[i];
+                if (effect == null || effect.MissChance <= 0 || !IsVisual(effect) || (query.IgnoreMagicalDarkness && IsMagicalDarkness(effect)))
+                    continue;
+                // See Invisibility and an outline take away the concealment of invisibility; a Faerie Fire outline Blur's too
+                // (PHB p.229). Fog, mist and magical darkness of 2nd level or higher keep theirs.
+                if (CharacterController.IsInvisibilityConcealmentEffect(effect) && IsInvisibilityPierced(subject, query))
+                    continue;
+                if (query.Outlined && CharacterController.FaerieFireNegatesConcealment(effect))
+                    continue;
+
+                int chance = EffectMissChance(effect, subject, viewer, query.Ranged);
+                if (chance > best)
+                {
+                    best = chance;
+                    cause = CauseOf(effect, out why);
+                }
+            }
+        }
+
+        if (viewer == null)
+            return best;
+
+        // Darkness does not block sight, but an attack that involves a dark square has a 20% miss chance.
+        if (!query.IgnoreMagicalDarkness)
+            Raise(DarknessAreaEffect.GetAttackConcealmentMissChance(viewer, subject), SightCause.MagicalDarkness, "Magical Darkness", ref best, ref cause, ref why);
+        // A Wall of Fire is opaque (PHB p.298): 20% through its burning squares today (GRID-009).
+        Raise(WallOfFireAreaEffect.GetAttackConcealmentMissChance(viewer, subject), SightCause.Opaque, "Wall of Fire", ref best, ref cause, ref why);
+        // Hide from Undead (PHB p.241): total concealment from an undead that has not seen through the ward (D6).
+        if (WardSaveLedger.IsHiddenFromUndead(viewer, subject))
+            Raise(50, SightCause.Warded, "Hide from Undead", ref best, ref cause, ref why);
+        // A gazer against a viewer that averts its eyes (20%) or has them shut (50%) (MM p.310; GazeRules.StanceMissChance).
+        Raise(GazeRules.StanceMissChance(viewer, subject), SightCause.Averted, "Averted eyes", ref best, ref cause, ref why);
+        return best;
+    }
+
+    /// <summary>Takes <paramref name="chance"/> and its source when it is higher than the best so far (PHB p.152: no stacking).</summary>
+    private static void Raise(int chance, SightCause source, string name, ref int best, ref SightCause cause, ref string why)
+    {
+        if (chance <= best)
+            return;
+        best = chance;
+        cause = source;
+        why = name;
+    }
+
+    /// <summary>The viewer sees the invisible, or a Glitterdust or Faerie Fire outline shows where the subject is.</summary>
+    private static bool IsInvisibilityPierced(CharacterController subject, SightQuery query)
+        => query.Outlined || subject.IsOutlinedByGlitterdust || (query.Viewer != null && query.Viewer.CanSeeInvisible(subject));
+
+    /// <summary>A darkness zone's concealment on a creature inside it, or the tracked effect of a Darkness spell.</summary>
+    private static bool IsMagicalDarkness(ActiveSpellEffect effect)
+        => effect.SourceAreaEffect is DarknessAreaEffect || IsSpell(effect, SpellNames.DARKNESS) || IsSpell(effect, SpellNames.DEEPER_DARKNESS);
+
+    /// <summary>The cause a visual <paramref name="effect"/> stands for, and its name for the log.</summary>
+    private static SightCause CauseOf(ActiveSpellEffect effect, out string why)
+    {
+        why = !string.IsNullOrWhiteSpace(effect.ConcealmentSource) ? effect.ConcealmentSource
+            : effect.Spell != null ? effect.Spell.Name
+            : string.Empty;
+        if (CharacterController.IsInvisibilityConcealmentEffect(effect))
+            return SightCause.Invisible;
+        if (IsMagicalDarkness(effect))
+            return SightCause.MagicalDarkness;
+        return IsSpell(effect, SpellNames.BLUR) ? SightCause.Blur : SightCause.Obscured;
+    }
+
+    private static bool IsSpell(ActiveSpellEffect effect, string spellId)
+        => effect.Spell != null && string.Equals(effect.Spell.SpellId, spellId, StringComparison.Ordinal);
+}

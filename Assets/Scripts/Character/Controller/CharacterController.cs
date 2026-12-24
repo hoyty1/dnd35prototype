@@ -12270,38 +12270,7 @@ public class CharacterController : MonoBehaviour
             return Mathf.Clamp(effect.MissChance, 0, 100); // fallback to base 50%
         }
 
-        // Opponents who cannot see the subject ignore visual concealment effects such as Blur/Invisibility.
-        // They still suffer their own blinded miss chance elsewhere in attack resolution.
-        if (attacker != null && attacker.HasCondition(CombatConditionType.Blinded))
-            return 0;
-
-        if (effect.MissChanceAgainstRangedOnly && !incomingIsRangedAttack)
-            return 0;
-
-        if (effect.MissChanceAgainstMeleeOnly && incomingIsRangedAttack)
-            return 0;
-
-        // A zone's concealment covers a creature with any square inside (a line to that square crosses the zone), but from an
-        // adjacent melee attacker only a creature whose whole space is inside it (PHB p.152).
-        if (attacker != null && !incomingIsRangedAttack && effect.SourceAreaEffect != null
-            && GetCurrentSpaceSquares() > 1
-            && attacker.GetMinimumDistanceToTarget(this, chebyshev: true) <= 1
-            && !effect.SourceAreaEffect.IsWholeSpaceInArea(this))
-            return 0;
-
-        if (attacker != null)
-        {
-            if (effect.SourceAreaEffect is ObscuringMistAreaEffect mist)
-                return Mathf.Clamp(mist.GetConcealmentMissChance(attacker, this), 0, 100);
-
-            if (effect.SourceAreaEffect is FogCloudAreaEffect fog)
-                return Mathf.Clamp(fog.GetConcealmentMissChance(attacker, this), 0, 100);
-
-            if (effect.SourceAreaEffect is DarknessAreaEffect darkness)
-                return Mathf.Clamp(darkness.GetConcealmentMissChance(attacker, this), 0, 100);
-        }
-
-        return Mathf.Clamp(effect.MissChance, 0, 100);
+        return SightRules.EffectMissChance(effect, this, attacker, incomingIsRangedAttack);
     }
 
         /// <summary>
@@ -12309,7 +12278,7 @@ public class CharacterController : MonoBehaviour
     /// Used to determine if See Invisibility / Glitterdust can negate the concealment.
     /// Supports standard Invisibility, Greater Invisibility, and future variants.
     /// </summary>
-    private static bool IsInvisibilityConcealmentEffect(ActiveSpellEffect effect)
+    internal static bool IsInvisibilityConcealmentEffect(ActiveSpellEffect effect)
     {
         if (effect == null || effect.Spell == null)
             return false;
@@ -12328,7 +12297,7 @@ public class CharacterController : MonoBehaviour
     /// Blink concealment is ethereal, not visual — it is NOT negated by blinded attackers
     /// and its miss chance is dynamic based on attacker capabilities.
     /// </summary>
-    private static bool IsBlinkConcealmentEffect(ActiveSpellEffect effect)
+    internal static bool IsBlinkConcealmentEffect(ActiveSpellEffect effect)
     {
         if (effect == null || effect.Spell == null)
             return false;
@@ -12367,7 +12336,7 @@ public class CharacterController : MonoBehaviour
     /// <summary>
     /// Whether a Faerie Fire outline takes away the concealment of <paramref name="effect"/> (PHB p.229; batch 16 step
     /// 8b): every invisibility effect (Invisibility, Greater Invisibility, Invisibility Sphere), Blur and Displacement (the
-    /// spell's named effects; a cloak of displacement, which works as the spell, DMG p.253, is read in GetMissChanceCore).
+    /// spell's named effects; a cloak of displacement, which works as the spell, DMG p.253, is read in GetNonVisualMissChance).
     /// Kept (delegated RAW readings, 2026-12-02): magical darkness of 2nd level or higher (the spell's own exception; every
     /// magical darkness in the game is: Darkness 2nd, Deeper Darkness 3rd), fog and mist (they block sight physically, the
     /// glow included, unlike the listed effects), Blink (ethereal, not concealment, PHB p.206), Entropic Shield and the
@@ -12384,8 +12353,29 @@ public class CharacterController : MonoBehaviour
                || string.Equals(id, SpellNames.DISPLACEMENT, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// The higher of the visual concealment (<see cref="SightRules.Concealment"/>, the half of SightRules.Look this asks for) and the miss
+    /// chances that are not about sight (<see cref="GetNonVisualMissChance"/>): they do not add up (PHB p.152).
+    /// </summary>
     private int GetMissChanceCore(CharacterController attacker, bool incomingIsRangedAttack, bool outlinedByFaerieFire,
         bool includeMagicalDarkness = true)
+    {
+        int visual = SightRules.Concealment(this, new SightQuery
+        {
+            Viewer = attacker,
+            Ranged = incomingIsRangedAttack,
+            Outlined = outlinedByFaerieFire,
+            IgnoreMagicalDarkness = !includeMagicalDarkness
+        });
+        return Mathf.Max(visual, GetNonVisualMissChance(attacker, incomingIsRangedAttack, outlinedByFaerieFire));
+    }
+
+    /// <summary>
+    /// The highest miss chance that does not come from hiding this creature from view (batch 17 step 2): Blink, Displacement
+    /// and a cloak of displacement, Entropic Shield, an incorporeal body. A Faerie Fire outline takes away Displacement and
+    /// the cloak (PHB p.229).
+    /// </summary>
+    private int GetNonVisualMissChance(CharacterController attacker, bool incomingIsRangedAttack, bool outlinedByFaerieFire)
     {
         int bestMissChance = 0;
 
@@ -12395,48 +12385,17 @@ public class CharacterController : MonoBehaviour
             for (int i = 0; i < statusEffectManager.ActiveEffects.Count; i++)
             {
                 ActiveSpellEffect effect = statusEffectManager.ActiveEffects[i];
-                if (effect == null || effect.MissChance <= 0)
+                if (effect == null || effect.MissChance <= 0 || SightRules.IsVisual(effect))
                     continue;
-
-                // A darkness zone's concealment on a creature inside it (DarknessAreaEffect's own effect) or a Darkness
-                // effect: skipped when asked for the concealment without magical darkness.
-                if (!includeMagicalDarkness
-                    && (effect.SourceAreaEffect is DarknessAreaEffect
-                        || (effect.Spell != null
-                            && (string.Equals(effect.Spell.SpellId, SpellNames.DARKNESS, StringComparison.Ordinal)
-                                || string.Equals(effect.Spell.SpellId, SpellNames.DEEPER_DARKNESS, StringComparison.Ordinal)))))
-                    continue;
-
-                if (IsInvisibilityConcealmentEffect(effect)
-                    && ((attacker != null && attacker.CanSeeInvisible(this)) || IsOutlinedByGlitterdust || outlinedByFaerieFire))
-                {
-                    // See Invisible and the Glitterdust and Faerie Fire outlines ignore concealment granted by invisibility.
-                    // Other concealment sources (fog, darkness, etc.) still apply normally.
-                    continue;
-                }
-
-                // Faerie Fire (PHB p.229): no concealment from Blur or Displacement either; fog, mist, Blink and magical
-                // darkness of 2nd level or higher keep theirs (FaerieFireNegatesConcealment).
                 if (outlinedByFaerieFire && FaerieFireNegatesConcealment(effect))
                     continue;
-
-                int normalized = EvaluateEffectMissChanceAgainstAttacker(effect, attacker, incomingIsRangedAttack);
-                if (normalized > bestMissChance)
-                    bestMissChance = normalized;
+                bestMissChance = Mathf.Max(bestMissChance, EvaluateEffectMissChanceAgainstAttacker(effect, attacker, incomingIsRangedAttack));
             }
         }
 
         // D&D 3.5e Entropic Shield: 20% miss chance against ranged attacks only (PHB p.227)
         if (incomingIsRangedAttack && Stats != null && Stats.EntropicShieldActive)
             bestMissChance = Mathf.Max(bestMissChance, 20);
-
-        // Darkness does not block LOS, but attacks involving darkness squares still have 20% miss chance.
-        if (attacker != null && includeMagicalDarkness)
-            bestMissChance = Mathf.Max(bestMissChance, DarknessAreaEffect.GetAttackConcealmentMissChance(attacker, this));
-
-        // Wall of Fire is opaque (PHB p.298) — attacks through active wall cells have 20% miss chance.
-        if (attacker != null)
-            bestMissChance = Mathf.Max(bestMissChance, WallOfFireAreaEffect.GetAttackConcealmentMissChance(attacker, this));
 
         // Incorporeal creatures: 50% miss chance from non-magical, non-ghost-touch, non-force attacks
         if (_isIncorporeal)
@@ -12450,16 +12409,6 @@ public class CharacterController : MonoBehaviour
         // A Faerie Fire outline takes it away: the cloak works as the displacement spell (DMG p.253), which the spell names.
         if (Stats != null && Stats.DisplacementMissChance > 0 && !outlinedByFaerieFire)
             bestMissChance = Mathf.Max(bestMissChance, Stats.DisplacementMissChance);
-
-        // Hide from Undead (PHB p.241): an undead that has not seen through this creature's ward cannot see, hear or smell
-        // it, so it has total concealment from that undead (WardSaveLedger.IsHiddenFromUndead; D6).
-        if (attacker != null && WardSaveLedger.IsHiddenFromUndead(attacker, this))
-            bestMissChance = Mathf.Max(bestMissChance, 50);
-
-        // A gazer against an attacker averting its eyes (concealment, 20%) or with its eyes shut (total concealment, 50%)
-        // (MM p.310; batch 16 step 13, DR5; GazeRules.StanceMissChance).
-        if (attacker != null)
-            bestMissChance = Mathf.Max(bestMissChance, GazeRules.StanceMissChance(attacker, this));
 
         return bestMissChance;
     }
@@ -12505,59 +12454,10 @@ public class CharacterController : MonoBehaviour
     /// has total visual concealment from it (invisibility it cannot pierce with See Invisibility or a Glitterdust
     /// outline, or a fog or mist that hides it, PHB p.152); true against an incorporeal creature, Displacement
     /// (PHB p.223: not real total concealment), Blink (ethereal, not visual) and a cloak of displacement, whose
-    /// miss chances do not hide the creature from view. Actor-agnostic: PCs and NPCs use it alike.
+    /// miss chances do not hide the creature from view. Actor-agnostic: PCs and NPCs use it alike. The rule is
+    /// <see cref="SightRules.Look(CharacterController, CharacterController)"/> (batch 17 step 2).
     /// </summary>
-    public bool CanVisuallyPerceive(CharacterController target)
-    {
-        if (target == null || target.Stats == null || target.Stats.IsDead)
-            return false;
-        if (target == this)
-            return true;
-        if (HasCondition(CombatConditionType.Blinded))
-            return false;
-        // Hide from Undead (PHB p.241): no undead sense perceives the warded creature until it sees through the ward.
-        if (WardSaveLedger.IsHiddenFromUndead(this, target))
-            return false;
-
-        bool invisibilityPierced = CanSeeInvisible(target) || target.IsVisiblyOutlined;
-        if (target.HasActiveInvisibilityEffect && !invisibilityPierced)
-            return false;
-
-        StatusEffectManager statusEffectManager = target.StatusEffectManager;
-        if (statusEffectManager == null || statusEffectManager.ActiveEffects == null)
-            return true;
-
-        for (int i = 0; i < statusEffectManager.ActiveEffects.Count; i++)
-        {
-            ActiveSpellEffect effect = statusEffectManager.ActiveEffects[i];
-            if (effect == null || effect.MissChance <= 0)
-                continue;
-
-            // Miss chances that do not hide the creature from view.
-            if (IsBlinkConcealmentEffect(effect) || effect.MissChanceAgainstRangedOnly)
-                continue;
-            if (effect.Spell != null && string.Equals(effect.Spell.SpellId, SpellNames.DISPLACEMENT, StringComparison.Ordinal))
-                continue;
-
-            bool isInvisibility = IsInvisibilityConcealmentEffect(effect)
-                || (effect.Spell != null && string.Equals(effect.Spell.SpellId, SpellNames.INVISIBILITY_SPHERE, StringComparison.Ordinal));
-            if (isInvisibility)
-            {
-                if (!invisibilityPierced)
-                    return false;
-                continue;
-            }
-
-            if (effect.IsTotalConcealment)
-                return false;
-
-            // Fog, mist and darkness: total concealment (50%) from this observer hides the target (PHB p.152).
-            if (target.EvaluateEffectMissChanceAgainstAttacker(effect, this, incomingIsRangedAttack: false) >= 50)
-                return false;
-        }
-
-        return true;
-    }
+    public bool CanVisuallyPerceive(CharacterController target) => SightRules.Sees(this, target);
 
     /// <summary>
     /// Human-readable concealment summary for combat log output.

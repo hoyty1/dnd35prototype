@@ -1,6 +1,6 @@
 # Batch 17: fair sight
 
-> Status (2026-12-23): **being built: step 1 (senses as data) is built; the others are not.** Re-anchored on **d1b711af** (2026-12-23) by the launch check. What moved since the last anchor b9926266: one commit of game code, d1b711af (one path search answers every square of a move choice, AI-019), which steps 3, 4, 4b, 5, 7 and 18 now name; and one commit of issue entries, 9f0628c0, which split CHR-190 and showed gaps in steps 6, 9, 10, 22d and 23 ("Not verified" lists every part that the launch check changed). Every member, file, issue id, suite and scenario filter that the plan names was looked up at d1b711af, and the counts marked "at b9926266" are the same there. Earlier on that day the plan was corrected against the books and the twelve groups of rules fixes built since a786226c; its other code claims are from f4ab1af5 (2026-12-18 and 2026-12-19). Every owner question is answered (2026-12-19: every default applies). Combat basics (`docs/designs/combat_basics.md`) is closed; the plan uses its steps 1, 2, 7, 9, 10, 10b, 10c, 13, 16-19 and 22b-22d, named below by their built members. No other rules fix is assumed: where a step builds part of an open issue, it names the issue.
+> Status (2026-12-23): **being built: steps 1 (senses as data) and 2 (one sight rule) are built; the others are not.** Re-anchored on **d1b711af** (2026-12-23) by the launch check. What moved since the last anchor b9926266: one commit of game code, d1b711af (one path search answers every square of a move choice, AI-019), which steps 3, 4, 4b, 5, 7 and 18 now name; and one commit of issue entries, 9f0628c0, which split CHR-190 and showed gaps in steps 6, 9, 10, 22d and 23 ("Not verified" lists every part that the launch check changed). Every member, file, issue id, suite and scenario filter that the plan names was looked up at d1b711af, and the counts marked "at b9926266" are the same there. Earlier on that day the plan was corrected against the books and the twelve groups of rules fixes built since a786226c; its other code claims are from f4ab1af5 (2026-12-18 and 2026-12-19). Every owner question is answered (2026-12-19: every default applies). Combat basics (`docs/designs/combat_basics.md`) is closed; the plan uses its steps 1, 2, 7, 9, 10, 10b, 10c, 13, 16-19 and 22b-22d, named below by their built members. No other rules fix is assumed: where a step builds part of an open issue, it names the issue.
 
 Books are cited by printed page (PDF page = printed + 1) and never quoted at length. Paths are under `Assets/Scripts/` unless they start with `docs/`. "CB 9" means step 9 of the combat basics plan.
 
@@ -359,7 +359,8 @@ Where the books are silent or unclear. Each is recorded as a "delegated RAW read
 ### New types
 
 ```csharp
-// Combat/Core/SightRules.cs (step 2): the one sight rule
+// Combat/Core/SightRules.cs (step 2): the one sight rule. Built so far: Look in both forms and its halves Sees and Concealment, SightLook without ByBlindsight,
+// SightQuery, and the causes that exist today. The step that first needs another member or cause adds it.
 public enum SightCause { None, NotInPlay, Blinded, Sightless, Warded, Invisible, Hidden, Opaque, Obscured, Dark,
                          Shadowy, MagicalDarkness, Averted, Blur }
 public readonly struct SightLook {
@@ -453,9 +454,9 @@ public interface IKnowledgeProvider {                                      // no
 
 | Member | After |
 |---|---|
-| `CharacterController.CanVisuallyPerceive` | `SightRules.Look(this, target).Sees` (step 2) |
+| `CharacterController.CanVisuallyPerceive` | `SightRules.Sees(this, target)`, the sight half of `Look` (step 2) |
 | `CharacterController.CanSee` | keeps its body at step 2, because it is a different test (F9). At step 3 each caller asks its own question: sees it, knows its square, or miss chance. Then it goes |
-| `CharacterController.GetMissChanceCore` | the higher of the visual part (`Look` with a `SightQuery`) and the part that is not about sight: Blink, Entropic Shield, incorporeal, Displacement and the cloak (step 2). The second part needs the "outlined" option too, because Faerie Fire removes Displacement and the cloak, and it gives two answers for each source, as in R1's table: does it bar a sneak attack, and does True Strike cancel it. One flag is not enough, because Blink does the first and not the second (CMB-337) |
+| `CharacterController.GetMissChanceCore` | the higher of the visual part (`SightRules.Concealment`, the concealment half of `Look`, with a `SightQuery`) and the part that is not about sight: Blink, Entropic Shield, incorporeal, Displacement and the cloak (step 2). The second part needs the "outlined" option too, because Faerie Fire removes Displacement and the cloak, and it gives two answers for each source, as in R1's table: does it bar a sneak attack, and does True Strike cancel it. One flag is not enough, because Blink does the first and not the second (CMB-337). Built at step 2 as `GetNonVisualMissChance`, one number as today; the two answers come with their first readers, True Strike at step 3 and the sneak attack at step 3b |
 | `CharacterController.GetConcealmentDescription` | keeps its text at step 2; from step 3 the visual part prints `SightLook.Why` |
 | the blinded attacker's own 50% (the attack core, `SpellCaster.TouchAttackMissesByConcealment`) | moves into `Look` (step 3) |
 | `LastKnownPositionTracker.IsPinpointedThisRound` | stops reading the live square (step 6) |
@@ -734,6 +735,14 @@ PURE. Files: new `Combat/Core/SightRules.cs`; `CharacterController.cs` (`CanVisu
 2. `GetMissChanceCore` splits into a visual part, with the options of F10, and the rest. A blinded attacker's 50% stays where it is until step 3. True Strike's exception stays as it is, errors included, until step 3. The whole-space test for an adjacent melee attacker (`PersistentAreaEffect.IsWholeSpaceInArea`) goes into the visual part.
 3. `CanSee` keeps its body (F9).
 4. `SightRulesGoldenTests` keeps a private copy of the old methods and compares old and new over generated cases: every effect, condition and zone, with and without an attacker, melee and ranged, outlined, without darkness. A later step changes a golden row only with its named cause.
+
+**Built 2026-12-24.** As planned, with these choices:
+
+- `Look` answers both questions. `SightRules.Sees` and `SightRules.Concealment` (internal) answer one of them each, so a caller that needs one half does not pay for both (a darkness line walk, a Wall of Fire lookup): `CanVisuallyPerceive` asks the first, `GetMissChanceCore` the second. A later step sends a yes-or-no sight question to `Sees`. `Sees` never depends on the query's `Ranged` option: it judges a cloud as the old sight test did, for a melee attack.
+- The test for one tracked effect, with the whole-space test of an adjacent melee attacker, is `SightRules.EffectMissChance`. `CharacterController.EvaluateEffectMissChanceAgainstAttacker` stays for Blink and for `GetConcealmentDescription`, and forwards the rest to it. `SightRules.IsVisual` says which tracked effects hide a creature.
+- `SightLook.Why` holds the name of the source ("Obscuring Mist"), not a sentence. Step 3 writes the log's wording around it.
+- Not built, because nothing reads them yet: `LookFrom`, `SeesSquare`, `IsInvisibleTo`, `HasLineOfSight`, `IsBlindedByDarkness`, `IsClearField`, `ByBlindsight` and the causes `Sightless`, `Hidden`, `Dark` and `Shadowy`.
+- **How a later step moves a golden row:** it adds a `NamedChange` to the suite's `Changes` list (its cause, the cases it covers, their new answer) and never edits the copy of the old code. A difference without a named change fails, and so does a change that moves no case. The copy holds its own bodies of `CanSeeInvisible`, `HasActiveInvisibilityEffect`, `IsOutlinedByGlitterdust`, `IsOutlinedByFaerieFire`, `GetBlinkMissChanceAgainst` and `HasGhostTouchWeapon`, so an edit of the live ones (steps 3 and 7) shows as a difference. It still asks the live game for the rest, and there both answers would move together: a step that changes or deletes one of those moves the old body into the copy first. They are `GazeRules.StanceMissChance` (step 3), `WardSaveLedger.IsHiddenFromUndead`, the zones' `GetConcealmentMissChance` and `IsWholeSpaceInArea`, Wall of Fire's and the darkness's `GetAttackConcealmentMissChance` (step 4), `HasCondition`, `IsIncorporeal`, and the data all of these read: a step that reshapes the invisibility or See Invisibility record (3, 7) also keeps the old reading of it in the copy.
 
 TEST BUDGET: static `ConcealmentRulesTests`, `ConcealmentValueTests`, `InvisibilityRulesTests`, `SeeInvisibleRulesTests`, `BlurRulesTests`, `FaerieFireRulesTests`, `GazeRulesTests`, `MirrorImageRulesTests`, the golden suite; the full set, hash-equal.
 

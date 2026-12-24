@@ -521,7 +521,7 @@ public abstract class PersistentAreaEffect : MonoBehaviour
 
     /// <summary>
     /// Whether the whole space of <paramref name="character"/> is in the zone, each square at the creature's height: the
-    /// test of concealment from an adjacent melee attacker (PHB p.152; CharacterController.EvaluateEffectMissChanceAgainstAttacker).
+    /// test of concealment from an adjacent melee attacker (PHB p.152; SightRules.EffectMissChance).
     /// </summary>
     public virtual bool IsWholeSpaceInArea(CharacterController character)
     {
