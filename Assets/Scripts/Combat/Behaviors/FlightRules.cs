@@ -30,6 +30,25 @@ public static class FlightRules
         return result;
     }
 
+    /// <summary>
+    /// Whether a frightened <paramref name="actor"/> need not flee this turn, since it can neither see nor hear
+    /// <paramref name="source"/> (DMG p.294; CRE-297): it does not see it, and its Listen and Spot checks at the start of this
+    /// turn did not tell it that the source is there (NoticeRules). What it noticed in an earlier turn does not count, nor does
+    /// a blow or a shot, which is neither sight nor hearing. The book's "sight (or hearing)" is read as both being lost, a
+    /// delegated RAW reading. The condition and its penalties stay, and it flees again on the first turn that starts with the
+    /// source noticed. A panicked creature flees on (DMG p.301), and a turned one too (PHB p.159), which is no fear here.
+    /// Asked once the turn's perception is done (GameManager.BeginActingTurn).
+    /// </summary>
+    public static bool IsFearAtRest(CharacterController actor, CharacterController source)
+    {
+        if (actor == null || source == null || actor.HasCondition(CombatConditionType.Panicked) || SightRules.Sees(actor, source))
+            return false;
+        LastKnownPositionTracker tracker = actor.GetComponent<LastKnownPositionTracker>();
+        return tracker == null
+            || (!tracker.IsPinpointedThisRound(source)
+                && !(tracker.TryGetPresence(source, out NoticedPresence presence) && presence.Turn == tracker.TurnBeganAt));
+    }
+
     /// <summary>The creature a turned <paramref name="actor"/> flees from (see <see cref="Sources"/>); null when none resolves.</summary>
     public static CharacterController Turner(GameManager gm, CharacterController actor)
     {

@@ -66,7 +66,7 @@ public sealed class NoticeableActivity
 /// result: to an invisible foe's the DMG adds -4 at full speed and -20 for running or charging, to any other's the PHB -5 and
 /// -20 (DR24). +1 for each 10 ft., +5 behind something solid. Who cannot hear rolls nothing, and who cannot be heard
 /// (silenced, incorporeal, unconscious, or still and silent) is left out (EncounterAwareness).</item>
-/// <item><b>Spot</b>, one roll, only for invisible foes within 30 ft. that moved or acted since the observer's last turn (R10,
+/// <item><b>Spot</b>, one roll, only for foes within 30 ft. that are invisible, or hidden by Shadow Blend (DR14), and that moved or acted since the observer's last turn (R10,
 /// DR7) and that it would see if they were not invisible: DC 20, with +2 for the observer against one whose square it
 /// remembers.</item>
 /// <item>Meeting the DC tells that something is there, beating it by 10 also where from, by 20 its square (DMG p.32, p.295).</item>
@@ -262,7 +262,7 @@ public static class NoticeRules
     private static bool HasSpotChance(CharacterController observer, CharacterController foe, long since)
         => Of(foe).ActedAt > since
            && EncounterAwareness.DistanceFeet(observer, foe) <= SpotRangeFeet
-           && SightRules.IsInvisibleTo(observer, foe)
+           && SightRules.IsInvisibleOrBlended(observer, foe)
            && SightRules.WouldSeeIfVisible(observer, foe)
            && observer.Stats.CanAttemptSkill("Spot");
 

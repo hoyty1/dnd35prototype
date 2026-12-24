@@ -1,6 +1,6 @@
 # Batch 17: fair sight
 
-> Status (2026-12-24): **being built: steps 1 (senses as data), 2 (one sight rule), 3 (who is seen, in two parts, the second its item 6, invisibility), 3b (precision, lost Dexterity and Blind-Fight), 4 (what blocks the view), 4b (moving in fog), 5 (light, and the dark), 5b (torches and light spells) and 6 (noticing the unseen) are built; the others are not.** Re-anchored on **d1b711af** (2026-12-23) by the launch check. What moved since the last anchor b9926266: one commit of game code, d1b711af (one path search answers every square of a move choice, AI-019), which steps 3, 4, 4b, 5, 7 and 18 now name; and one commit of issue entries, 9f0628c0, which split CHR-190 and showed gaps in steps 6, 9, 10, 22d and 23 ("Not verified" lists every part that the launch check changed). Every member, file, issue id, suite and scenario filter that the plan names was looked up at d1b711af, and the counts marked "at b9926266" are the same there. Earlier on that day the plan was corrected against the books and the twelve groups of rules fixes built since a786226c; its other code claims are from f4ab1af5 (2026-12-18 and 2026-12-19). Every owner question is answered (2026-12-19: every default applies). Combat basics (`docs/designs/combat_basics.md`) is closed; the plan uses its steps 1, 2, 7, 9, 10, 10b, 10c, 13, 16-19 and 22b-22d, named below by their built members. No other rules fix is assumed: where a step builds part of an open issue, it names the issue.
+> Status (2026-12-24): **being built: steps 1 (senses as data), 2 (one sight rule), 3 (who is seen, in two parts, the second its item 6, invisibility), 3b (precision, lost Dexterity and Blind-Fight), 4 (what blocks the view), 4b (moving in fog), 5 (light, and the dark), 5b (torches and light spells), 6 (noticing the unseen) and 6b (four hidden monsters, and who may be attacked) are built; the others are not.** Re-anchored on **d1b711af** (2026-12-23) by the launch check. What moved since the last anchor b9926266: one commit of game code, d1b711af (one path search answers every square of a move choice, AI-019), which steps 3, 4, 4b, 5, 7 and 18 now name; and one commit of issue entries, 9f0628c0, which split CHR-190 and showed gaps in steps 6, 9, 10, 22d and 23 ("Not verified" lists every part that the launch check changed). Every member, file, issue id, suite and scenario filter that the plan names was looked up at d1b711af, and the counts marked "at b9926266" are the same there. Earlier on that day the plan was corrected against the books and the twelve groups of rules fixes built since a786226c; its other code claims are from f4ab1af5 (2026-12-18 and 2026-12-19). Every owner question is answered (2026-12-19: every default applies). Combat basics (`docs/designs/combat_basics.md`) is closed; the plan uses its steps 1, 2, 7, 9, 10, 10b, 10c, 13, 16-19 and 22b-22d, named below by their built members. No other rules fix is assumed: where a step builds part of an open issue, it names the issue.
 
 Books are cited by printed page (PDF page = printed + 1) and never quoted at length. Paths are under `Assets/Scripts/` unless they start with `docs/`. "CB 9" means step 9 of the combat basics plan.
 
@@ -1031,6 +1031,33 @@ New scenarios: `rules/fs-phantom-fungus`; `rules/fs-hellcat-in-light`; `rules/fs
 
 TEST BUDGET: `NoticeRulesTests`, `CharmPersonRulesTests`, `SwarmImmunityStageTests`, `CauseFearRulesTests`; `rules/sanctuary-*`, `rules/swarm-*`, `rules/ai-second-move-swarm*`, `rules/insect-plague-*`, `rules/charm*`, `rules/confus*`, `rules/*fright*`, `rules/*summon*`, `rules/specials-spawn-*`, `smoke/*`; the full set. Report stalemates before and after.
 
+**Built 2026-12-24**, as planned, with these choices:
+
+- **The hiding is data and one file.** `NaturalHidingRules` (new, `Combat/Core/`) reads `CreatureSenses.Hiding`; `SightRules` and `NoticeRules` ask it. The three invisible monsters carry an `InvisibilityEffectData` record marked `IsNatural`, so everything that pierces, outlines or purges invisibility works on them as on any other; attacking, a dispel or a reset does not take it. Shadow Blend is no invisibility: the mastiff has total concealment and no +2 to hit.
+- **What takes Shadow Blend away:** a Daylight spell that no darkness cancels, and Faerie Fire (PHB p.229). Glitterdust, See Invisibility, True Seeing and a purge do not.
+- **The hellcat** is invisible only while every square it fills is lit, dimly or brightly. In the dark its outline is seen without concealment to 30 ft (60 with low-light vision) and not beyond, darkvision or not. A purge shows it: the MM spares only the fungus and the stalker.
+- **`AiTargetFilter`** (new, `AI/`): `Notices` (seen, or its square remembered) and `MayTarget` (that, no charm, no known failed ward, no sphere). `SelectBestTarget` calls it too. The defensive routine and a summon prefer a foe it sees to one it remembers, the defensive routine also a standing one to one that is down. The nearest foe of a summon, a charmed or a confused creature and a swarm is measured to where the chooser believes it is (`TargetNumbers.BelievedDistanceSquares`); a charmed and a confused creature also walk there. A summon still walks to the true square, as the other routines do (step 18, item 4).
+- **A swarm's turn** now comes before `SelectBestTarget`, so a ward does not take its prey away. With prey only that it has not noticed it searches as every creature does. A creature it lies on counts as noticed, so it does not leave prey it is damaging; one in a Resilient Sphere is no prey (PHB p.258).
+- **A confused creature** heads for the square where it believes the nearest creature is, and when it cannot attack that one it babbles, as the table says; a prone one does not stand up first for a creature that a ward, a charm or a sphere bars. Of two as near it takes one it sees or has located since its last turn before one it only remembers; other ties are GRID-030.
+- **Fear** pauses by `FlightRules.IsFearAtRest`, judged once at the start of the turn for PC and AI alike: not seen, and not noticed by the Listen and Spot checks of this turn. A remembered square, a sound of an earlier turn, a blow and a shot do not count: the book names sight and hearing only. The condition and its penalties stay. Meanwhile an AI creature neither attacks the source nor goes looking for it; that is the AI's choice, no rule, and a PC may attack it.
+- **Readings** (RULES_COVERAGE 4.1): these and DR14, DR27, DR28 and DR37 in one row.
+- **More scenarios than planned:** `rules/fs-confused-warded-babbles`, `rules/fs-defensive-weakest-noticed`, `rules/fs-charmed-nearest-noticed`, `rules/fs-swarm-keeps-covered-prey`, `rules/fs-swarm-passes-sphere`, `rules/fs-confused-tie-prefers-seen`, `rules/fs-confused-warded-prone-babbles`, `rules/fs-fear-heard-then-lost-ai`, `rules/fs-fear-at-rest-keeps-away-ai`, and `-ui` and `-ai` twins of the confused and the fear scenario.
+- **A swarm that is held by an Improved Grab** (it cannot be, CRE-336) swarms on instead of making grapple attacks, since its turn comes first.
+- **Only cosmetic, left open (UI-073):** a hellcat's token does not fade in and out with the light, a mastiff's never fades, and a dead invisible monster keeps its faded token. The will-o'-wisp's own invisibility is CRE-192.
+- **Filed:** CMB-445 (a creature grabbed in the middle of its move) and TST-062 (the harness and a healed creature in a shared square), both older faults that the trial fights showed; UI-073 (the tokens above).
+
+**The encounter rows that hold them** (the risk of section "Risks"; a trial of 2026-12-24, run 20261224-160702, not kept in the code: an AI-run Quick Start party of level 3, 20 seeds a row; "before" is the same code with the hiding taken away; no stalemate anywhere). The party is under level for the rows of level 5 and 7, so read the differences, not the absolute numbers:
+
+| Row (DMG table level, d%) | Before: victories, mean rounds | After: victories, mean rounds |
+|---|---|---|
+| 3, 66-67: 1 phantom fungus | 20 of 20, 1.5 | 20 of 20, 7.65 |
+| 5, 63-64: 1 shadow mastiff | 20 of 20, 5.25 | 6 of 20, 16.6 |
+| 7, 22-23: 1 hellcat | 2 of 20, 8.95 | 0 of 20, 6.4 |
+| 7, 48-49: 1 invisible stalker | 20 of 20, 4.8 | 0 of 20, 5.7 |
+| 7, 68-69: 1d3 shadow mastiffs | 10 of 20, 7.25 | 1 of 20, 11.05 |
+
+No row was taken out: that is the owner's choice.
+
 ### 7. The other senses (`fs-other-senses`)
 
 IDs: closes SPL-485 and CRE-357 (the erinyes; step 4 built the rest); narrows CRE-308, SPL-131, CHR-019, CRE-012 (light sensitivity only; its other parts are not this batch's), CRE-292 (its blindsight part goes) and ITM-022 (the robe of eyes). Behaviour, *narrow*.
@@ -1427,7 +1454,7 @@ What a player will notice after stage 1: rogues cannot sneak attack through dark
   - CMB-078, CMB-258, CMB-337, CMB-428, CRE-469, CRE-470, ITM-512, SPL-185, SPL-379, SPL-431, SPL-523, CRE-471, SPL-418, SPL-428, SPL-429, SPL-430 (3, done);
   - CHR-210, CHR-212, CMB-059, CMB-167, CMB-302, CMB-311, CMB-349, CMB-350, CMB-372, CMB-382, CRE-300 (3b, done; CMB-048 with them);
   - CMB-281, CMB-374, CRE-468, GRID-009, GRID-055, GRID-056, SPL-065 (4, done); CHR-249, CMB-411, SPL-208, SPL-469, SPL-470 (4b, done); CRE-481 (5b, done; SPL-212 with it);
-  - CMB-182, CMB-228, CMB-341, CMB-427, CMB-430 (6, done; CMB-430 ahead of step 8); AI-049, AI-050, CRE-297, CRE-390, CRE-397 (6b); CRE-357, SPL-485 (7);
+  - CMB-182, CMB-228, CMB-341, CMB-427, CMB-430 (6, done; CMB-430 ahead of step 8); AI-049, AI-050, CRE-297, CRE-390, CRE-397 (6b, done); CRE-357, SPL-485 (7);
   - CMB-365, SPL-171 (8); CMB-376, CMB-429 (8b); CMB-183, CMB-303, SPL-329 (9);
   - AI-092 (13b); AI-011 (20); CHR-257 (23, if it is not cut); AI-051, CMB-094, CMB-347, UI-054 (24).
 - **Narrowed (the part that stays open):**
@@ -1442,7 +1469,7 @@ What a player will notice after stage 1: rogues cannot sneak attack through dark
   | CMB-282 (3b, done) | the two full-round actions against total concealment |
   | CMB-342 (5 and 5b, done) | dark random fights, and how long a light burns |
   | CRE-012 (7) | every ability in it but light sensitivity |
-  | CRE-212 (6b) | whatever its stat block still lacks |
+  | CRE-212 (6b, done) | the mastiff's Dexterity, natural armor and Track |
   | CRE-292 (1, 7) | faster recovery of ability damage with full rest, and giving orders under a charm or a compulsion |
   | CRE-308 (1, 7) | wind, the direction of a scent as a move action, tracking, masked odors, webs |
   | GRID-039 (4b and 5, done) | the 5-foot step of a creature held to half speed |

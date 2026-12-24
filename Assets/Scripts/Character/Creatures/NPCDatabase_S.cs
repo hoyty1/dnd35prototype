@@ -431,7 +431,7 @@ public static partial class NPCDatabase
             },
             CreatureTags = new List<string> { "Outsider", "Extraplanar", "ShadowBlend", "MM35" },
             Feats = new List<string> { "Dodge", "Improved Initiative" },
-            SpecialAbilities = new List<string> { "Bay (Su): howl, 300 ft., Will DC 13 or panicked 2d4 rounds", "Trip (Ex): free trip on bite hit", "Shadow Blend (Su): total concealment in dim light except when near light", "Scent", "Darkvision 60 ft." },
+            SpecialAbilities = new List<string> { "Bay (Su): howl, 300 ft., Will DC 13 or panicked 2d4 rounds", "Trip (Ex): free trip on bite hit", "Shadow Blend (Su): total concealment in any light but full daylight or a Daylight spell", "Scent", "Darkvision 60 ft." },
             AIProfileArchetype = NPCAIProfileArchetype.Animal,
             SpriteColor = new Color(0.2f, 0.2f, 0.25f, 1f),
             PanelColor = new Color(0.05f, 0.05f, 0.08f, 0.85f),

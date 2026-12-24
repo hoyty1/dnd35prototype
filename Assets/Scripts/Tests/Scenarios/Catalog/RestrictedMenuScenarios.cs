@@ -42,7 +42,7 @@ namespace Tests.Scenarios
         private static int Dist(Vector2Int a, Vector2Int b) => Mathf.Max(Mathf.Abs(a.x - b.x), Mathf.Abs(a.y - b.y));
 
         /// <summary>Charms <paramref name="charmedKey"/> with <paramref name="charmerKey"/> as its charmer (the effect of a failed save against Charm Person).</summary>
-        private static bool Charm(ScenarioContext ctx, string charmedKey, string charmerKey)
+        internal static bool Charm(ScenarioContext ctx, string charmedKey, string charmerKey)
         {
             CharacterController charmed = ctx.Get(charmedKey), charmer = ctx.Get(charmerKey);
             var data = new CharmedConditionData { Caster = charmer, CasterName = charmer.Stats.CharacterName, RemainingRounds = 10 };

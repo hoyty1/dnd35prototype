@@ -55,14 +55,14 @@ public static class DistanceLintTests
         { "AI/Profiles/AnimalAIProfile.cs", 2 },
         { "AI/Profiles/DragonAIProfile.cs", 2 },
         { "AI/Profiles/LichAIProfile.cs", 2 },
-        { "AI/Profiles/SwarmAI.cs", 3 },
+        { "AI/Profiles/SwarmAI.cs", 2 }, // 3 until batch 17 step 6b (the nearest prey, where it was noticed)
         { "AI/Profiles/UndeadBruteAIProfile.cs", 2 },
         { "AI/Profiles/UndeadIncorporealAIProfile.cs", 2 },
         { "AI/Profiles/UndeadMindlessAIProfile.cs", 1 },
         { "AI/Profiles/UndeadTacticalAIProfile.cs", 2 },
         { "AI/Profiles/VampireAIProfile.cs", 1 },
         { "AI/Valuation/TargetNumbers.cs", 1 },
-        { "Services/AIService.cs", 13 }, // 14 until combat basics step 17 (the readied counterspell's range in 3D)
+        { "Services/AIService.cs", 12 }, // 13 until batch 17 step 6b (the summon's nearest foe, where it was noticed), 14 until combat basics step 17 (the readied counterspell's range in 3D)
         // The AI's Dimension Door escape (the nearest foe and a destination next to none, on the ground).
         { "Spell/Resolution/GameManager_Spells_D.cs", 2 },
         // The NPC 5-foot step's reach estimate (anchor, 5-10-5 count; AI-103), checked again by the 3D legality.
@@ -70,7 +70,7 @@ public static class DistanceLintTests
         // Spiritual Weapon's retarget preference (the nearest foe, Euclidean), not a range or reach test.
         { "Spell/Resolution/GameManager_Spells_S.cs", 1 },
         // The compulsion moves choose a ground destination by comparing 2D distances (charm, fear flight, suggestion; GRID-030).
-        { "Combat/Behaviors/CharmedBehaviorController.cs", 3 },
+        { "Combat/Behaviors/CharmedBehaviorController.cs", 2 }, // 3 until batch 17 step 6b (the approach to where the foe was noticed)
         { "Combat/Behaviors/FlightRules.cs", 5 },
         { "Combat/Behaviors/FrightenedBehaviorController.cs", 1 },
         { "Combat/Behaviors/SuggestedBehaviorController.cs", 1 },

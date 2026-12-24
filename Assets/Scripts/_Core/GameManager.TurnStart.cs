@@ -242,6 +242,8 @@ public partial class GameManager
             CharacterController fearSource = fear.CasterSource;
             if (fearSource == null || fearSource.Stats == null || fearSource.Stats.IsDead)
                 FrightenedBehaviorController.EndFearWithoutSource(this, actor);
+            else if (FlightRules.IsFearAtRest(actor, fearSource))
+                CombatUI?.ShowCombatLog(CombatLogHelper.Info("😰", $"{actor.Stats.CharacterName} neither sees nor hears {fearSource.Stats.CharacterName} any more: still shaken, it may act as it wants (DMG p.294)."));
             else
                 compulsion.Fear = fear;
         }

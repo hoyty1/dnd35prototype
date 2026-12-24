@@ -1778,6 +1778,17 @@
       "notes": "Batch 17 step 5 (2026-12-24, fs-light; CMB-342, CHR-019): LightField and what the dark does to sight and to a creature (PHB p.164-165, DMG p.302, readings DR1 and DR2). Bright by default; a torch's radii for a human, low-light vision, a dragon and a giant owl, over a height, in a dim room; borne, laid down, an invisible bearer, one out of play, a slot reset; Darkness, Daylight and light spells of a level in a dark room; who sees whom by the light on the subject, darkvision's 60 ft. edge, a Large creature half lit; the AC, skills, uncanny dodge, sneak attack and scrolls of a creature in the dark; the unseen attacker, favored enemy damage, Blink; Clear and the squares' tint. What darkness does to movement is in MovementLegalityTests, to a gaze in GazeRulesTests, to a path in PathSearchTests. Play only: CharacterController.Init and the zones need Awake (TST-009). 72/72 in its first Play pass (20261224T151007Z-play); 84/84 after the step review: a light spell in a Darkness lifts its concealment too (its level, an elf's eyes, a height, a bearer that walks; in a dark and in a bright room), the miss chance without the magical darkness, Search (20261224T155500Z-play). Step 5b (2026-12-24, fs-light-sources): what sheds light: the rows of PHB Table 9-7 as items (radii, hands, prices, no weapon), a light held, dropped, picked up, borne by an invisible creature, the bullseye lantern's cone, the light spells in and out of a Darkness, the archon's and the wisp's glow with templates, sleet against open flames, Daylight's dim ring, the Darkvision spell, a hoard's everburning torch: 163/163 (20261224T164411Z-play). After its review: the fire beetle's glow, Fire Shield, the Flaming Sphere, a Continual Flame's level by class, wild shape, a pushed lantern bearer: 180/180 (20261224T172738Z-play)."
     },
     {
+      "type": "Tests.Combat.NaturalHidingTests",
+      "needs": "play",
+      "skip": "",
+      "expectThrow": "",
+      "passed": 103,
+      "failed": 0,
+      "flakyFailures": 0,
+      "knownFailures": [],
+      "notes": "Batch 17 step 6b (2026-12-24, fs-hidden-monsters; CRE-390, CRE-397, CRE-212, CRE-297, AI-049, AI-050): NaturalHidingRules (MM p.55, p.161, p.207, p.222; readings R18, DR14 and DR27 in RULES_COVERAGE 4.1), AiTargetFilter and FlightRules.IsFearAtRest. The phantom fungus, the invisible stalker, the hellcat and the shadow mastiff in light, in the dark, in magical darkness, in a Daylight and against See Invisibility, True Seeing, a purge, Glitterdust and Faerie Fire; an attack does not end a natural invisibility and a slot reset clears it; what a creature notices and whom it may attack (after a failed Sanctuary save, under fear), and a summon's target, by where it believes the foe is; when fear lets go, also after a sound of an earlier turn, a blow and a shot. The defensive routine, the swarm, the charmed and the confused creature in play: rules/fs-* scenarios and the soaks. Play only: CharacterController.Init and the zones need Awake (TST-009)."
+    },
+    {
       "type": "Tests.Combat.NoticeRulesTests",
       "needs": "play",
       "skip": "",

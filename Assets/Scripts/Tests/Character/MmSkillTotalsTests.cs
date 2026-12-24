@@ -1323,6 +1323,8 @@ public static class MmSkillTotalsTests
 
                 CharacterStats s = cc.Stats;
                 int got = s.GetSkillBonus(row.skill);
+                if (row.skill == "Hide")
+                    got -= cc.GetInvisibilityHideBonus(); // the hellcat's (PHB p.245; batch 17 step 6b) is not in its printed total
                 string key = row.id + "|" + row.skill;
                 if (Exceptions.TryGetValue(key, out var ex))
                 {

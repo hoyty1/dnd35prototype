@@ -2,13 +2,13 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 
-/// <summary>A monster that is hard to see by nature (batch 17 R18). Data only until step 6b of the fair sight batch.</summary>
+/// <summary>A monster that is hard to see by nature (batch 17 R18). What it does to sight: <see cref="NaturalHidingRules"/>.</summary>
 public enum NaturalHiding
 {
     None,
     /// <summary>Always invisible, attacks included (phantom fungus, MM p.207; invisible stalker, MM p.161).</summary>
     Invisible,
-    /// <summary>Invisible wherever there is light (hellcat, MM p.55).</summary>
+    /// <summary>Invisible wherever a human could see; a faint outline in the dark (hellcat, MM p.55).</summary>
     InvisibleInLight,
     /// <summary>Total concealment in anything but full daylight (shadow mastiff, MM p.222).</summary>
     ShadowBlend

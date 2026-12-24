@@ -39,7 +39,7 @@ There are 15 steps: 13 build steps and two full regressions.
   - B's `AiTurnChooser` slot framework and its "ordinal" regime (batch 22 would delete it);
   - A's implied-role resolution;
   - A's normalisation of a partial weight to 1;
-  - A's facade over `SelectLowestHPEnemy` (AI-049 stays filed);
+  - A's facade over `SelectLowestHPEnemy` (AI-049 stays filed; fixed 2026-12-24, batch 17 step 6b);
   - A's separate docs-only step (step 1 files the findings).
 
 **Launch prerequisites.**

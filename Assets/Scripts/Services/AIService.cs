@@ -492,6 +492,14 @@ public class AIService : MonoBehaviour
                 yield break;
         }
 
+        // A swarm picks its prey by its own rule (BuildSwarmTargetCandidates): Sanctuary does not keep it off (DR28), and
+        // whatever it shares its space with takes its damage, noticed or not (MM p.316).
+        if (GetProfile(npc) is SwarmAI swarmProfile && !ResilientSphereAreaEffect.IsCharacterInAnySphere(npc))
+        {
+            yield return _gameManager.StartCoroutine(ExecuteSwarmTurn(npc, swarmProfile, swarmProfile is IndiscriminateSwarmAI));
+            yield break;
+        }
+
         CharacterController targetPC = SelectBestTarget(npc, _gameManager.GetAllCharactersForAI());
         if (targetPC == null)
         {
@@ -603,11 +611,6 @@ public class AIService : MonoBehaviour
         }
 
         AIProfile profile = GetProfile(npc);
-        if (profile is SwarmAI swarmProfile)
-        {
-            yield return _gameManager.StartCoroutine(ExecuteSwarmTurn(npc, swarmProfile, profile is IndiscriminateSwarmAI));
-            yield break;
-        }
 
         // Lay on Hands (Su, PHB p.44): healing a hurt creature within touch, or destroying an undead foe the pool can
         // finish, with the standard action, through the rules the PC button calls (LayOnHandsRules, CHR-020). Its move
@@ -960,7 +963,7 @@ public class AIService : MonoBehaviour
         for (int i = 0; tracker != null && all != null && i < all.Count; i++)
         {
             CharacterController foe = all[i];
-            if (foe == null || foe.Stats == null || foe.Stats.IsDead || !TeamUtility.IsEnemy(npc, foe)
+            if (foe == null || foe.Stats == null || foe.Stats.IsDead || !TeamUtility.IsEnemy(npc, foe) || AiTargetFilter.IsFrightenedOf(npc, foe)
                 || !tracker.TryGetPresence(foe, out NoticedPresence presence) || !presence.Direction.HasValue || presence.Direction.Value == Vector2Int.zero)
                 continue;
             Vector2Int toward = presence.From + presence.Direction.Value * DirectionSearchSquares;
@@ -996,7 +999,7 @@ public class AIService : MonoBehaviour
                     continue;
                 if (!TeamUtility.IsEnemy(npc, candidate))
                     continue;
-                if (!tracker.HasLastKnownPosition(candidate))
+                if (!tracker.HasLastKnownPosition(candidate) || AiTargetFilter.IsFrightenedOf(npc, candidate))
                     continue;
 
                 Vector2Int? knownPosition = tracker.GetLastKnownPosition(candidate);
@@ -4393,8 +4396,18 @@ public class AIService : MonoBehaviour
             yield break;
         }
 
-        List<CharacterController> candidates = BuildSwarmTargetCandidates(swarm, indiscriminate);
+        List<CharacterController> candidates = BuildSwarmTargetCandidates(swarm, indiscriminate, out bool unnoticed);
         CharacterController target = profile.ResolveTarget(swarm, candidates);
+
+        // Prey it has not noticed: it looks for it as every creature does, and goes on if it finds some.
+        if (target == null && unnoticed)
+        {
+            yield return _gameManager.StartCoroutine(ExecuteSearchTurnWhenNoTargets(swarm));
+            if (CombatEnded() || !swarm.CanTakeTurnActions())
+                yield break;
+            candidates = BuildSwarmTargetCandidates(swarm, indiscriminate, out _);
+            target = profile.ResolveTarget(swarm, candidates);
+        }
 
         if (target == null)
         {
@@ -4442,25 +4455,28 @@ public class AIService : MonoBehaviour
             yield break;
         }
 
+        // What it knows may have changed on the way: prey that is not where it was remembered, or that came into view.
+        candidates = BuildSwarmTargetCandidates(swarm, indiscriminate, out _);
         target = profile.ResolveTarget(swarm, candidates);
-        if (target == null)
-            yield break;
 
         // Still over no creature it hunts (its first target or another its move ended on): it moves again with its standard
         // action (PHB p.135-136), which a swarm needs for nothing else, since its damage takes no action and falls on
         // whatever it covers at the end of its move (MM p.316).
         bool coversOne = candidates.Exists(c => SwarmRules.Covers(swarm, c));
-        if (!coversOne && AiLegal.CanMoveAgainNow(swarm, _gameManager) && SwarmMoveSquare(swarm, target, indiscriminate, out int? againFeet) is Vector2Int againSquare)
+        if (target != null && !coversOne && AiLegal.CanMoveAgainNow(swarm, _gameManager) && SwarmMoveSquare(swarm, target, indiscriminate, out int? againFeet) is Vector2Int againSquare)
         {
             yield return _gameManager.StartCoroutine(RunSecondMove(swarm, againSquare, target, new MoveAttempt(), againFeet));
             if (CombatEnded() || !swarm.CanTakeTurnActions())
                 yield break;
+            candidates = BuildSwarmTargetCandidates(swarm, indiscriminate, out _);
             target = profile.ResolveTarget(swarm, candidates);
-            if (target == null)
-                yield break;
         }
 
-        if (swarm.IsTargetInCurrentWeaponRange(target))
+        if (target == null)
+        {
+            _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{swarm.Stats.CharacterName} finds nothing where it went."));
+        }
+        else if (SwarmKnowsPlaceOf(swarm, target) && swarm.IsTargetInCurrentWeaponRange(target))
         {
             _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{swarm.Stats.CharacterName} occupies {target.Stats.CharacterName}'s space and continues swarming."));
         }
@@ -4483,21 +4499,32 @@ public class AIService : MonoBehaviour
     /// (<see cref="SwarmFriendsHarmed"/>; an <paramref name="indiscriminate"/> swarm spares nobody), the target's own square
     /// on a tie, then the nearest; a space it has no way to (a wall) is passed over; a swarm already over the target stays
     /// unless another space harms fewer. When the move stops short, a swarm that spares its friends stops where it harms none. A flying swarm goes to the target's height when one
-    /// move reaches it.
+    /// move reaches it. A target it only remembers is looked for in the square, and at the height, where it noticed it last
+    /// (TargetNumbers.BelievedSquareOf; batch 17 step 6b).
     /// </summary>
     private Vector2Int? SwarmMoveSquare(CharacterController swarm, CharacterController target, bool indiscriminate, out int? feet)
     {
         feet = null;
+        Vector2Int at = target.GridPosition;
+        int targetFeet = target.ElevationFeet;
+        bool located = SwarmKnowsPlaceOf(swarm, target);
+        if (!located)
+        {
+            at = TargetNumbers.BelievedSquareOf(swarm, target) ?? at;
+            targetFeet = TargetNumbers.BelievedElevationOf(swarm, target) ?? targetFeet;
+        }
+        List<Vector2Int> targetSquares = target.GetOccupiedSquaresAt(at);
+        bool sameHeight = VerticalGeometry.VerticalGapSquares(swarm.ElevationFeet, VerticalGeometry.HeightFeet(swarm), targetFeet, VerticalGeometry.HeightFeet(target)) == 0;
+        bool covers = located ? swarm.IsTargetInCurrentWeaponRange(target) : sameHeight && swarm.GetOccupiedSquares().Exists(targetSquares.Contains);
         MovementService movement = _gameManager.GetComponent<MovementService>();
         if (movement == null)
-            return swarm.IsTargetInCurrentWeaponRange(target) ? (Vector2Int?)null : target.GridPosition;
+            return covers ? (Vector2Int?)null : at;
 
         // On the target at the swarm's height, or at the height a flying swarm would go to.
         int level = swarm.ElevationFeet;
         int height = level;
-        if (!SquareGrid.SpacesMeetInHeight(swarm, null, target) && AerialMovementRules.CanFly(swarm.Stats))
-            height = Mathf.Min(target.ElevationFeet, AerialMovementRules.MaxElevationFeet(swarm));
-        bool covers = swarm.IsTargetInCurrentWeaponRange(target);
+        if (!sameHeight && AerialMovementRules.CanFly(swarm.Stats))
+            height = Mathf.Min(targetFeet, AerialMovementRules.MaxElevationFeet(swarm));
         int harmedHere = covers ? SwarmFriendsHarmed(swarm, swarm.GridPosition, height, indiscriminate) : int.MaxValue;
         if (harmedHere == 0)
             return null;
@@ -4505,7 +4532,7 @@ public class AIService : MonoBehaviour
 
         // The spaces over the target, the fewest friends harmed first, then the nearest (the target's own square before all).
         var spaces = new List<(Vector2Int Anchor, int Harmed, int Distance)>();
-        foreach (Vector2Int square in target.GetOccupiedSquares())
+        foreach (Vector2Int square in targetSquares)
             foreach (Vector2Int offset in swarm.GetOccupiedSquaresAt(Vector2Int.zero))
             {
                 Vector2Int anchor = square - offset;
@@ -4514,7 +4541,7 @@ public class AIService : MonoBehaviour
                     continue;
                 int harmed = SwarmFriendsHarmed(swarm, anchor, height, indiscriminate);
                 if (harmed < harmedHere)
-                    spaces.Add((anchor, harmed, anchor == target.GridPosition ? 0 : 1 + swarm.GetMinimumHorizontalDistanceToCell(anchor)));
+                    spaces.Add((anchor, harmed, anchor == at ? 0 : 1 + swarm.GetMinimumHorizontalDistanceToCell(anchor)));
             }
         spaces = spaces.OrderBy(s => s.Harmed).ThenBy(s => s.Distance).ToList();
 
@@ -4558,7 +4585,7 @@ public class AIService : MonoBehaviour
         {
             if (covers)
                 return null;
-            path = thisMove.FindPath(target.GridPosition).Path; // no way to any space over it: as near as the line toward it leads
+            path = thisMove.FindPath(at).Path; // no way to any space over it: as near as the line toward it leads
         }
 
         // The move stops short of the target: at the path's last square where it harms no friend.
@@ -4684,8 +4711,14 @@ public class AIService : MonoBehaviour
         _gameManager.EvaluateCombatEnd("AI.SwarmDamage");
     }
 
-    private List<CharacterController> BuildSwarmTargetCandidates(CharacterController swarm, bool indiscriminate)
+    /// <summary>
+    /// The living creatures <paramref name="swarm"/> may go after: those it lies on or has noticed (AiTargetFilter.Notices; AI-050)
+    /// and can get at. Wards against attacks do not count, since its damage is none (DR28). The source of its own fear is none
+    /// (AiTargetFilter.IsFrightenedOf). <paramref name="unnoticed"/>: there is prey it has not noticed, so it goes looking.
+    /// </summary>
+    private List<CharacterController> BuildSwarmTargetCandidates(CharacterController swarm, bool indiscriminate, out bool unnoticed)
     {
+        unnoticed = false;
         List<CharacterController> allCombatants = _gameManager != null
             ? _gameManager.GetAllCharactersForAI()
             : null;
@@ -4714,11 +4747,22 @@ public class AIService : MonoBehaviour
             if (!SquareGrid.SpacesMeetInHeight(swarm, null, candidate) && !AerialMovementRules.CanFly(swarm.Stats))
                 continue;
 
-            candidates.Add(candidate);
+            // Nothing passes a Resilient Sphere (PHB p.258).
+            if (ResilientSphereAreaEffect.DoesSphereBlockInteraction(swarm, candidate) || AiTargetFilter.IsFrightenedOf(swarm, candidate))
+                continue;
+
+            if (SwarmRules.Covers(swarm, candidate) || AiTargetFilter.Notices(swarm, candidate))
+                candidates.Add(candidate);
+            else
+                unnoticed = true;
         }
 
         return candidates;
     }
+
+    /// <summary>Whether <paramref name="swarm"/> knows where <paramref name="target"/> stands: it sees it, or it lies on it.</summary>
+    private static bool SwarmKnowsPlaceOf(CharacterController swarm, CharacterController target)
+        => CanSeeTarget(swarm, target) || SwarmRules.Covers(swarm, target);
 
     private static AIProfile GetProfile(CharacterController npc)
     {
@@ -4783,31 +4827,8 @@ public class AIService : MonoBehaviour
             if (!TeamUtility.IsEnemy(npc, candidate))
                 continue;
 
-            // The charm link (PHB p.209; batch 13 step 20, D14) and the control link (DC5, batch 15 step 17): the shared
-            // predicate the attack gate's Charm bit reads.
-            if (CharmRules.RefusesToHarm(npc, candidate))
-                continue;
-
-            if (ShouldExcludeTargetBecauseOfFrightenedSource(npc, candidate))
-                continue;
-
-            // Sanctuary (PHB p.274) and Hide from Undead (PHB p.241): a prediction, never a roll (AI-005, decision D6). A
-            // known failed Sanctuary save against the casting (or a mindless undead's Hide from Undead) excludes the
-            // target; an unrolled Sanctuary only scores it lower (GetPerceptionTargetingAdjustment), and the attack's
-            // commit rolls the save. Hide from Undead against an intelligent undead is concealment (CanSeeTarget below).
-            if (ShouldExcludeTargetBecauseOfSanctuary(npc, candidate))
-                continue;
-
-            if (ShouldExcludeTargetBecauseOfHideFromUndead(npc, candidate))
-                continue;
-
-            // Otiluke's Resilient Sphere (PHB p.258; CMB-092): nothing passes its boundary.
-            if (ResilientSphereAreaEffect.DoesSphereBlockInteraction(npc, candidate))
-                continue;
-
-            // The protection barrier keeps a summoned creature's bodily contact out (PHB p.266): the shared gate's test
-            // (AttackLegality.IsSummonBarredAttempt; owner 2026-10-29: no attack on a target it cannot hit).
-            if (AttackLegality.IsSummonBarredAttempt(npc, candidate, DirectAttackKind.Weapon, null))
+            // Charm, fear, wards and barriers (AiTargetFilter); what it knows of the candidate is asked below.
+            if (!AiTargetFilter.MayAttack(npc, candidate))
                 continue;
 
             if (CanSeeTarget(npc, candidate))
@@ -4960,69 +4981,6 @@ public class AIService : MonoBehaviour
 
     /// <summary>Whether target choice takes <paramref name="target"/> as a creature it can aim at: seen, or struck at blind until batch 17 step 8 (SightRules).</summary>
     private static bool CanSeeTarget(CharacterController npc, CharacterController target) => SightRules.SeesOrStrikesBlind(npc, target);
-
-    private bool ShouldExcludeTargetBecauseOfFrightenedSource(CharacterController npc, CharacterController candidate)
-    {
-        if (_gameManager == null || npc == null || candidate == null)
-            return false;
-
-        if (!npc.HasCondition(CombatConditionType.Frightened))
-            return false;
-
-        List<ConditionService.ActiveCondition> active = _gameManager.GetActiveConditions(npc);
-        if (active == null || active.Count == 0)
-            return false;
-
-        for (int i = 0; i < active.Count; i++)
-        {
-            ConditionService.ActiveCondition condition = active[i];
-            if (condition == null || ConditionRules.Normalize(condition.Type) != CombatConditionType.Frightened)
-                continue;
-
-            CharacterController source = condition.Source;
-            if (source == null && condition.Data is FrightenedConditionData fearData)
-                source = fearData.Caster;
-
-            if (source != null && source == candidate)
-                return true;
-
-            if (source == null
-                && !string.IsNullOrWhiteSpace(condition.SourceName)
-                && candidate.Stats != null
-                && string.Equals(condition.SourceName, candidate.Stats.CharacterName, StringComparison.Ordinal))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    /// <summary>
-    /// Sanctuary (PHB p.274), read only: true when this attacker already failed its one save against the warded
-    /// creature's casting (WardSaveLedger, decision D6; AI-005). Choosing a target is not an attempt, so nothing is rolled
-    /// or logged here; the save is rolled once, at the attack's commit (AttackLegality.CommitWard).
-    /// </summary>
-    private bool ShouldExcludeTargetBecauseOfSanctuary(CharacterController npc, CharacterController candidate)
-    {
-        if (npc == null || candidate == null || candidate.Stats == null || !candidate.Stats.SanctuaryActive)
-            return false;
-        return WardSaveLedger.HasKnownFailure(npc, candidate);
-    }
-
-    /// <summary>
-    /// Hide from Undead (PHB p.241), read only: true for a mindless undead, which acts as though the warded creature is not
-    /// there (WardSaveLedger.Predict). An intelligent undead is not excluded: until it sees through the ward (its one save
-    /// per casting, rolled at its turn-start perception step) the creature is unseen by it, and the unseen-target rules
-    /// below apply (total concealment, last-known square; D6). A successful save does not end the spell (the old success
-    /// branch ended it for everyone, AI-005).
-    /// </summary>
-    private bool ShouldExcludeTargetBecauseOfHideFromUndead(CharacterController npc, CharacterController candidate)
-    {
-        if (npc == null || candidate == null || candidate.Stats == null || !candidate.Stats.HideFromUndeadActive)
-            return false;
-        return WardSaveLedger.HasKnownFailure(npc, candidate);
-    }
 
     private CharacterController SelectBestTargetFromProfile(CharacterController npc, List<CharacterController> allCombatants, AIProfile profile)
     {
@@ -6823,24 +6781,30 @@ public class AIService : MonoBehaviour
         return AIActionType.Wait;
     }
 
+    /// <summary>
+    /// The enemy with the fewest hit points among those <paramref name="npc"/> may target (AiTargetFilter; AI-049): of those it
+    /// sees, else of those it only remembers, as <see cref="SelectBestTarget"/> has it; one that still stands before one that is
+    /// down. Null with none.
+    /// </summary>
     private CharacterController SelectLowestHPEnemy(CharacterController npc)
     {
         using AiDecisionTimer.Scope timing = AiDecisionTimer.Open(AiTimeBucket.Target, npc);
         List<CharacterController> all = _gameManager.GetAllCharactersForAI();
         CharacterController weakest = null;
-        int lowestHP = int.MaxValue;
+        (int Class, int HP) lowest = (int.MaxValue, int.MaxValue);
 
         for (int i = 0; i < all.Count; i++)
         {
             CharacterController candidate = all[i];
             if (candidate == null || candidate.Stats == null || candidate.Stats.IsDead)
                 continue;
-            if (!TeamUtility.IsEnemy(npc, candidate))
+            if (!TeamUtility.IsEnemy(npc, candidate) || !AiTargetFilter.MayTarget(npc, candidate))
                 continue;
 
-            if (candidate.Stats.CurrentHP < lowestHP)
+            var rank = ((CanSeeTarget(npc, candidate) ? 0 : 2) + (candidate.IsUnconscious ? 1 : 0), candidate.Stats.CurrentHP);
+            if (rank.CompareTo(lowest) < 0)
             {
-                lowestHP = candidate.Stats.CurrentHP;
+                lowest = rank;
                 weakest = candidate;
             }
         }
@@ -7051,7 +7015,8 @@ public class AIService : MonoBehaviour
 
     /// <summary>
     /// Selects the best target for a summoned creature based on its current command.
-    /// Supports AttackNearest (targets closest to summon) and ProtectCaster (targets closest to caster).
+    /// Supports AttackNearest (targets closest to summon) and ProtectCaster (targets closest to caster): of the foes it sees,
+    /// else of those it only remembers, each where the summon believes it to be (batch 17 step 6b).
     /// </summary>
     /// <param name="summon">The summoned creature selecting a target.</param>
     /// <param name="caster">The caster who summoned the creature (used for ProtectCaster command).</param>
@@ -7066,7 +7031,9 @@ public class AIService : MonoBehaviour
     {
         if (summon == null || allCharacters == null) return null;
 
-        List<CharacterController> enemies = new List<CharacterController>();
+        CharacterController from = commandType == SummonCommandType.ProtectCaster && caster != null ? caster : summon;
+        CharacterController nearest = null;
+        (int Class, int Distance) best = (int.MaxValue, int.MaxValue);
         for (int i = 0; i < allCharacters.Count; i++)
         {
             CharacterController candidate = allCharacters[i];
@@ -7074,52 +7041,18 @@ public class AIService : MonoBehaviour
                 continue;
             if (!TeamUtility.IsEnemy(summon, candidate))
                 continue;
-            // A summon holding with one body part attacks only other opponents (MM p.310; delegated RAW reading
-            // 2026-10-14, CMB-163); nor across a Resilient Sphere or at a foe whose ward it failed to overcome
-            // (AttackLegality, read only; CMB-092, D6).
-            if (!AttackLegality.Check(summon, candidate, DirectAttackKind.Weapon, null, AttackLegalityChecks.Sphere | AttackLegalityChecks.HoldBar | AttackLegalityChecks.Ward | AttackLegalityChecks.Charm).Ok)
+            // Only a foe it has noticed and may attack (AiTargetFilter; CMB-092, D6, AI-050); a summon holding with one body part
+            // attacks only other opponents (MM p.310; delegated RAW reading 2026-10-14, CMB-163).
+            if (!AiTargetFilter.MayTarget(summon, candidate) || !AttackLegality.Check(summon, candidate, DirectAttackKind.Weapon, null, AttackLegalityChecks.HoldBar).Ok)
                 continue;
-            enemies.Add(candidate);
-        }
 
-        if (enemies.Count == 0) return null;
-
-        switch (commandType)
-        {
-            case SummonCommandType.ProtectCaster:
-                return FindNearestEnemy(enemies, caster ?? summon);
-            case SummonCommandType.AttackNearest:
-            default:
-                return FindNearestEnemy(enemies, summon);
-        }
-    }
-
-    /// <summary>
-    /// Finds the nearest enemy to a reference character by Chebyshev distance.
-    /// Pure utility — used by summon targeting, retreat logic, and turn-undead flee.
-    /// </summary>
-    /// <param name="enemies">The pool of candidate enemies.</param>
-    /// <param name="referenceCharacter">The character to measure distance from.</param>
-    /// <returns>The nearest enemy, or null if the list is empty.</returns>
-    public static CharacterController FindNearestEnemy(List<CharacterController> enemies, CharacterController referenceCharacter)
-    {
-        if (enemies == null || enemies.Count == 0 || referenceCharacter == null) return null;
-
-        CharacterController nearest = null;
-        int nearestDist = int.MaxValue;
-
-        for (int i = 0; i < enemies.Count; i++)
-        {
-            CharacterController enemy = enemies[i];
-            if (enemy == null) continue;
-            int dist = SquareGridUtils.GetDistance(referenceCharacter.GridPosition, enemy.GridPosition);
-            if (dist < nearestDist)
+            var rank = (CanSeeTarget(summon, candidate) ? 0 : 1, TargetNumbers.BelievedDistanceSquares(summon, candidate, from));
+            if (rank.CompareTo(best) < 0)
             {
-                nearestDist = dist;
-                nearest = enemy;
+                best = rank;
+                nearest = candidate;
             }
         }
-
         return nearest;
     }
 

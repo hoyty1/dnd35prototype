@@ -92,7 +92,10 @@ namespace DND35.AI.Profiles
                 if (candidate == null || candidate == swarm || candidate.Stats == null || candidate.Stats.IsDead)
                     continue;
 
-                int distance = SquareGridUtils.GetDistance(swarm.GridPosition, candidate.GridPosition);
+                // Where it last noticed one it does not see (batch 17 step 6b), unless it lies on it.
+                int distance = SwarmRules.Covers(swarm, candidate)
+                    ? VerticalGeometry.AnchorDistanceSquares(swarm, candidate)
+                    : DND35.AI.Valuation.TargetNumbers.BelievedDistanceSquares(swarm, candidate);
                 if (distance < minDistance)
                 {
                     minDistance = distance;

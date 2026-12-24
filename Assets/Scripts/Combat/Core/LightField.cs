@@ -321,6 +321,16 @@ public static class LightField
         return light;
     }
 
+    /// <summary>Whether a human would see nothing in the one square of <paramref name="at"/>: no light there, not even the dim light of a magical darkness.</summary>
+    internal static bool IsDark(Space at) => At(at, null) == LightLevel.Dark;
+
+    /// <summary>
+    /// Whether the one square of <paramref name="at"/> is in the bright light of a Daylight spell that no magical darkness
+    /// cancels there (PHB p.216-217): the only full daylight there is (DR19). Asked in a bright room too.
+    /// </summary>
+    internal static bool IsInDaylight(Space at)
+        => LightAgainstDarkness.StrongestAt(SightZones.LightInPlay, at) > 0 && LightAgainstDarkness.StrongestAt(SightZones.DarknessInPlay, at) <= 0;
+
     // ── What a creature makes of it ──────────────────────────────────────────────────────────────────────────────
 
     /// <summary>

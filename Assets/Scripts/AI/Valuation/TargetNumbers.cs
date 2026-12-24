@@ -447,6 +447,20 @@ namespace DND35.AI.Valuation
         }
 
         /// <summary>
+        /// The squares from <paramref name="observer"/>'s anchor to where it believes <paramref name="target"/> is, heights counted
+        /// (batch 17 step 6b: the nearest creature it has noticed); its true place when it has no square of it to go by. With
+        /// <paramref name="from"/> the squares from that creature's anchor instead (a summon that guards its caster).
+        /// </summary>
+        public static int BelievedDistanceSquares(CharacterController observer, CharacterController target, CharacterController from = null)
+        {
+            if (from == null)
+                from = observer;
+            if (!LocatesTruly(observer, target) && BelievedSquareOf(observer, target) is UnityEngine.Vector2Int square)
+                return VerticalGeometry.AnchorToCellDistanceSquares(from, square, BelievedElevationOf(observer, target) ?? 0);
+            return VerticalGeometry.AnchorDistanceSquares(from, target);
+        }
+
+        /// <summary>
         /// The space <paramref name="observer"/> believes <paramref name="target"/> fills: its size at the believed square
         /// (<see cref="BelievedSquareOf"/>) and elevation; null when the observer has no idea where it is (batch 17 step 4).
         /// </summary>

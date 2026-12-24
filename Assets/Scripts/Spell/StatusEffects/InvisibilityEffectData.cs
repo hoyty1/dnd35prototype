@@ -125,6 +125,12 @@ public class InvisibilityEffectData
     /// <summary>Serializable caster name for persistence.</summary>
     public string CasterName;
 
+    /// <summary>
+    /// Its bearer has it by nature (NaturalHidingRules; phantom fungus, invisible stalker, hellcat): no attack, dispel, dismissal
+    /// or clearing ends it, and only a new creature in the slot is rid of it.
+    /// </summary>
+    public bool IsNatural;
+
     /// <summary>The Invisibility Sphere this record comes from; null for every other source.</summary>
     [System.NonSerialized] public InvisibilitySphereEffect Sphere;
 
@@ -139,10 +145,11 @@ public class InvisibilityEffectData
     /// <summary>
     /// Whether this record alone hides <paramref name="subject"/>, its bearer, from <paramref name="viewer"/> (null: anybody
     /// outside), whatever pierces invisibility left to <see cref="SightRules.IsInvisibleTo"/>: a sphere's does not hide its
-    /// members from each other, nor one that has left it (PHB p.245). Pure.
+    /// members from each other, nor one that has left it (PHB p.245), and the hellcat's does not hide it in the dark (MM
+    /// p.55). <paramref name="at"/>: as if the bearer stood there. Pure.
     /// </summary>
-    internal bool HidesFrom(CharacterController viewer, CharacterController subject)
-        => IsInvisible && (Sphere == null || Sphere.Hides(subject, viewer));
+    internal bool HidesFrom(CharacterController viewer, CharacterController subject, CreatureLineOfEffect.Space? at = null)
+        => IsInvisible && (Sphere == null || Sphere.Hides(subject, viewer)) && (!IsNatural || NaturalHidingRules.InvisibilityWorks(subject, at));
 
     /// <summary>
     /// Whether an attack by its bearer ends this record for it (PHB p.245), as CharacterController.BreakInvisibility does: an

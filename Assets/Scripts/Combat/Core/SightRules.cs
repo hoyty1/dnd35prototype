@@ -41,7 +41,9 @@ public enum SightCause
     /// <summary>The viewer averts its eyes from the subject's gaze, or has them shut (MM p.310).</summary>
     Averted,
     /// <summary>A Blur spell (PHB p.206).</summary>
-    Blur
+    Blur,
+    /// <summary>Hidden by its nature, without being invisible: the shadow mastiff's Shadow Blend (MM p.222; DR14).</summary>
+    Hidden
 }
 
 /// <summary>What one creature sees of another (<see cref="SightRules.Look(CharacterController, CharacterController)"/>).</summary>
@@ -85,7 +87,7 @@ internal struct SightQuery
     public bool IgnoreBlur;
     /// <summary>As if the subject had just attacked: without the invisibility its attack ends (PHB p.245; InvisibilityEffectData.EndsByAttack).</summary>
     public bool SubjectHasAttacked;
-    /// <summary>As if nothing were invisible: whether something else hides the subject too (a Spot check against the invisible, <see cref="NoticeRules"/>).</summary>
+    /// <summary>As if nothing were invisible, or hidden by Shadow Blend: whether something else hides the subject too (a Spot check against the invisible, <see cref="NoticeRules"/>).</summary>
     public bool IgnoreInvisibility;
     /// <summary>As if the subject stood there and not where it does. Sight only; <see cref="SightLook.Concealment"/> does not read it.</summary>
     public CreatureLineOfEffect.Space? SubjectAt;
@@ -140,7 +142,7 @@ public static class SightRules
         return subject != null && WhyUnseen(subject, query, out _) == SightCause.None;
     }
 
-    /// <summary>Whether only invisibility keeps <paramref name="viewer"/> from seeing <paramref name="subject"/>: it can see the place (DR7).</summary>
+    /// <summary>Whether only invisibility, or Shadow Blend, keeps <paramref name="viewer"/> from seeing <paramref name="subject"/>: it can see the place (DR7).</summary>
     internal static bool WouldSeeIfVisible(CharacterController viewer, CharacterController subject)
     {
         SightQuery query = PlainQuery(viewer, subject);
@@ -150,7 +152,7 @@ public static class SightRules
 
     /// <summary>
     /// Whether nothing on the field can keep anybody from seeing anybody: no fog, sleet, fire wall or magical darkness, a bright
-    /// room, and no creature of <paramref name="all"/> blinded, invisible, hidden from the undead or totally concealed. Then every
+    /// room, and no creature of <paramref name="all"/> blinded, invisible, hidden from the undead, by its nature or totally concealed. Then every
     /// <see cref="Sees"/> between two living ones is true, and need not be asked.
     /// </summary>
     internal static bool IsClearField(IList<CharacterController> all)
@@ -162,7 +164,7 @@ public static class SightRules
             CharacterController c = all[i];
             if (c == null || c.Stats == null || c.Stats.IsDead)
                 continue;
-            if (c.HasActiveInvisibilityEffect || c.Stats.HideFromUndeadActive || c.HasCondition(CombatConditionType.Blinded))
+            if (c.HasActiveInvisibilityEffect || NaturalHidingRules.Of(c) == NaturalHiding.ShadowBlend || c.Stats.HideFromUndeadActive || c.HasCondition(CombatConditionType.Blinded))
                 return false;
             StatusEffectManager effects = c.StatusEffectManager;
             for (int e = 0; effects != null && effects.ActiveEffects != null && e < effects.ActiveEffects.Count; e++)
@@ -218,8 +220,15 @@ public static class SightRules
     /// </summary>
     private static LightLevel LightOn(CharacterController subject, CharacterController viewer, bool outlined, bool ranged, bool ignoreMagicalDarkness = false,
         CreatureLineOfEffect.Space? subjectAt = null)
-        => !LightField.CanHide || outlined || viewer == null || viewer == subject ? LightLevel.Bright
-            : LightField.For(viewer, CreatureLineOfEffect.Space.Of(viewer), subjectAt ?? CreatureLineOfEffect.Space.Of(subject), ranged, ignoreMagicalDarkness);
+    {
+        if (!LightField.CanHide || outlined || viewer == null || viewer == subject)
+            return LightLevel.Bright;
+        CreatureLineOfEffect.Space from = CreatureLineOfEffect.Space.Of(viewer), at = subjectAt ?? CreatureLineOfEffect.Space.Of(subject);
+        // Where the hellcat is not invisible it is an outline in the dark: its own range decides, not light or darkvision (DR27).
+        if (NaturalHidingRules.Of(subject) == NaturalHiding.InvisibleInLight && !NaturalHidingRules.InvisibilityWorks(subject, at))
+            return SenseRules.Of(viewer).Sightless || NaturalHidingRules.OutlineShows(viewer, from, at) ? LightLevel.Bright : LightLevel.Dark;
+        return LightField.For(viewer, from, at, ranged, ignoreMagicalDarkness);
+    }
 
     /// <summary>Whether magical darkness conceals anything from <paramref name="viewer"/>: not from a creature that sees in it (a devil, MM p.51).</summary>
     internal static bool MeetsMagicalDarkness(CharacterController viewer) => !SenseRules.Of(viewer).SeesInMagicalDarkness;
@@ -334,6 +343,11 @@ public static class SightRules
             why = "Invisibility";
             return SightCause.Invisible;
         }
+        if (IsBlended(subject, query))
+        {
+            why = NaturalHidingRules.ShadowBlendName;
+            return SightCause.Hidden;
+        }
 
         StatusEffectManager effects = subject.StatusEffectManager;
         for (int i = 0; effects != null && effects.ActiveEffects != null && i < effects.ActiveEffects.Count; i++)
@@ -401,6 +415,10 @@ public static class SightRules
             InvisibilityEffectData record = subject.ActiveInvisibilityEffect;
             Raise(record.ConcealmentMissChance, SightCause.Invisible, record.SourceName, ref best, ref cause, ref why);
         }
+
+        // Shadow Blend (MM p.222): total concealment, by the same rule.
+        if (viewer != subject && IsBlended(subject, query) && (viewer == null || !viewer.HasCondition(CombatConditionType.Blinded)))
+            Raise(CombatCalculationService.TotalConcealmentMissChance, SightCause.Hidden, NaturalHidingRules.ShadowBlendName, ref best, ref cause, ref why);
 
         if (viewer == null)
             return best;
@@ -480,6 +498,21 @@ public static class SightRules
         => subject.HasActiveInvisibilityEffect && InvisibilityHides(subject, query);
 
     /// <summary>
+    /// Whether <paramref name="subject"/> is invisible to <paramref name="viewer"/>, or hidden by Shadow Blend, for the Spot check
+    /// against what cannot be seen (<see cref="NoticeRules"/>): the mastiff has no DC of its own, so the invisible's serve (DR14).
+    /// Nothing else of invisibility holds for it.
+    /// </summary>
+    internal static bool IsInvisibleOrBlended(CharacterController viewer, CharacterController subject)
+        => IsInvisibleTo(viewer, subject) || (subject != null && IsBlended(subject, PlainQuery(viewer, subject)));
+
+    /// <summary>
+    /// Whether Shadow Blend hides <paramref name="subject"/> (<see cref="NaturalHidingRules.ShadowBlends"/>). An outline of Faerie
+    /// Fire takes it away as it does every like effect (PHB p.229); Glitterdust shows only the invisible (PHB p.236).
+    /// </summary>
+    private static bool IsBlended(CharacterController subject, SightQuery query)
+        => !query.IgnoreInvisibility && !query.Outlined && NaturalHidingRules.ShadowBlends(subject, query.SubjectAt);
+
+    /// <summary>
     /// Whether the invisibility on <paramref name="subject"/> hides it from the query's viewer: nothing pierces or suppresses
     /// it, and one of its records hides it (each source by its own rule, InvisibilityEffectData.HidesFrom). True for a tracked
     /// effect that has no record.
@@ -494,7 +527,7 @@ public static class SightRules
             return true;
         for (int i = 0; i < records.Count; i++)
         {
-            if (records[i].HidesFrom(query.Viewer, subject) && !(query.SubjectHasAttacked && records[i].EndsByAttack))
+            if (records[i].HidesFrom(query.Viewer, subject, query.SubjectAt) && !(query.SubjectHasAttacked && records[i].EndsByAttack))
                 return true;
         }
         return false;

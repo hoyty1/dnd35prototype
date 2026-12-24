@@ -1204,7 +1204,7 @@ namespace DND35.AI
             if (TeamUtility.IsAlly(self, tripper))
                 return false;
 
-            if (self.HasActiveInvisibilityEffect || self.Stats.SanctuaryActive)
+            if (self.AttackEndsInvisibility || self.Stats.SanctuaryActive)
                 return false;
 
             float chance = CharacterController.EstimateOpposedCheckWinChance(

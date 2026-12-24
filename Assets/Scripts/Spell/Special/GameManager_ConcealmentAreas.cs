@@ -511,6 +511,7 @@ public partial class GameManager
 
                 var lost = new List<string>();
                 if (target.HasActiveInvisibilityEffect) lost.Add("invisibility");
+                if (NaturalHidingRules.Of(target) == NaturalHiding.ShadowBlend) lost.Add("Shadow Blend");
                 if (target.HasActiveBlurEffect) lost.Add("blur");
                 if (target.HasActiveDisplacementEffect) lost.Add("displacement");
                 if (target.Stats.DisplacementMissChance > 0) lost.Add("cloak of displacement");

@@ -11,7 +11,8 @@ namespace Tests.Scenarios
     /// Batch 17 (docs/designs/fair_sight_batch17.md): who sees whom, and what sight allows. Steps 3 and 3b
     /// (3b: the items from fs-sneak-through-darkness-refused on, what being unseen and concealment do to an attack; step 4: from
     /// fs-fog-between on, what areas and walls between two creatures do; step 4b: from fs-fog-slows on, moving and shooting in
-    /// fog; step 5: from fs-low-light-doubles on, light and darkness, each scenario with its own pinned light; step 5b: from fs-torch-radius on, who bears which light):
+    /// fog; step 5: from fs-low-light-doubles on, light and darkness, each scenario with its own pinned light; step 5b: from fs-torch-radius on, who bears which light;
+    /// step 6: from fs-hear-presence on, noticing the unseen; step 6b: from fs-phantom-fungus on, the monsters that are hard to see and who may be attacked):
     /// <list type="bullet">
     /// <item>rules/fs-incorporeal-seen-ui and -ai: a wizard aims magic missile at an allip, incorporeal but in plain view
     /// (R2, DR16; CMB-078).</item>
@@ -98,6 +99,26 @@ namespace Tests.Scenarios
     /// the square from who saw it (DR8).</item>
     /// <item>rules/fs-death-touch-tells: a death touch, and a swarm's bites, tell a blinded victim where the foe is (R12).</item>
     /// <item>rules/fs-spring-attack-pace: the two legs of a Spring Attack are one move, as loud as both together (PHB p.79).</item>
+    /// <item>rules/fs-phantom-fungus: it is unseen before, during and after its attack, and an Invisibility Purge does not show it
+    /// (MM p.207, CRE-397).</item>
+    /// <item>rules/fs-hellcat-in-light: a torch hides one hellcat, and the dark shows the outline of another (MM p.55, DR27).</item>
+    /// <item>rules/fs-shadow-mastiff-daylight: unseen in a lit room, in plain view in a Daylight (MM p.222, DR14, CRE-212).</item>
+    /// <item>rules/fs-swarm-hunts-by-senses: a rat swarm goes for the foe it sees past a nearer one it has not noticed, then for the
+    /// square where it saw it last (DR28, AI-050).</item>
+    /// <item>rules/fs-confused-nearest-noticed-ui and -ai: a confused creature attacks the nearest creature it has noticed (DR37).</item>
+    /// <item>rules/fs-swarm-keeps-covered-prey: a swarm stays on an invisible fighter it lies on, noticed or not (MM p.316).</item>
+    /// <item>rules/fs-swarm-passes-sphere: it goes past a nearer foe in a Resilient Sphere, which nothing passes (PHB p.258).</item>
+    /// <item>rules/fs-confused-tie-prefers-seen: of two creatures as near, a confused one takes the one it sees before the one it
+    /// only remembers.</item>
+    /// <item>rules/fs-confused-warded-babbles and -prone-babbles: it never passes over a warded one for the next, but babbles, and
+    /// does not stand up for it (PHB p.212, DR37).</item>
+    /// <item>rules/fs-defensive-weakest-noticed: the defensive routine goes for the weakest foe it has noticed (AI-049).</item>
+    /// <item>rules/fs-charmed-nearest-noticed: a charmed creature that fights for its charmer goes for the nearest foe it has noticed
+    /// (AI-050).</item>
+    /// <item>rules/fs-fear-pauses-out-of-sight-ui and -ai: a frightened creature that neither sees nor hears the source acts as it
+    /// wants, and flees again once it sees it (DMG p.294, CRE-297).</item>
+    /// <item>rules/fs-fear-heard-then-lost-ai: heard but not seen, the source is fled from; the turn after, silent, it is not.</item>
+    /// <item>rules/fs-fear-at-rest-keeps-away-ai: an AI creature does not go looking for the only foe, the one it fears (an AI choice).</item>
     /// </list>
     /// </summary>
     public static class FairSightScenarios
@@ -192,6 +213,23 @@ namespace Tests.Scenarios
             yield return S("fs-attack-reveals-square", AttackRevealsSquare);
             yield return S("fs-death-touch-tells", DeathTouchTells);
             yield return S("fs-spring-attack-pace", SpringAttackPace);
+            yield return S("fs-phantom-fungus", PhantomFungus);
+            yield return S("fs-hellcat-in-light", HellcatInLight);
+            yield return S("fs-shadow-mastiff-daylight", ShadowMastiffDaylight);
+            yield return S("fs-swarm-hunts-by-senses", SwarmHuntsBySenses);
+            yield return S("fs-confused-nearest-noticed-ui", () => ConfusedNearestNoticed(ui: true));
+            yield return S("fs-confused-nearest-noticed-ai", () => ConfusedNearestNoticed(ui: false));
+            yield return S("fs-swarm-keeps-covered-prey", SwarmKeepsCoveredPrey);
+            yield return S("fs-swarm-passes-sphere", SwarmPassesSphere);
+            yield return S("fs-confused-tie-prefers-seen", ConfusedTiePrefersSeen);
+            yield return S("fs-confused-warded-babbles", () => ConfusedWardedBabbles(prone: false));
+            yield return S("fs-confused-warded-prone-babbles", () => ConfusedWardedBabbles(prone: true));
+            yield return S("fs-defensive-weakest-noticed", DefensiveWeakestNoticed);
+            yield return S("fs-charmed-nearest-noticed", CharmedNearestNoticed);
+            yield return S("fs-fear-pauses-out-of-sight-ui", FearPausesUi);
+            yield return S("fs-fear-pauses-out-of-sight-ai", FearPausesAi);
+            yield return S("fs-fear-heard-then-lost-ai", FearHeardThenLost);
+            yield return S("fs-fear-at-rest-keeps-away-ai", FearAtRestKeepsAway);
         }
 
         private static ScenarioDef S(string name, Func<ScenarioDef> build) => ScenarioCatalog.Safe("FairSightScenarios rules/" + name, build);
@@ -1637,7 +1675,8 @@ namespace Tests.Scenarios
                 .Turn("reserve", 1, Lays("difficult terrain round the goblins", ctx =>
                 {
                     ctx.Gm.SetAreaDifficultTerrain(Block(2, 8, 3, 16), true);
-                    ctx.Gm.ApplyCondition(ctx.Get("scared"), CombatConditionType.Frightened, 3, ctx.Get("hero"), sourceCategory: "Harness");
+                    // Panicked, not frightened: blind, it does not see the hero, and a frightened one would stop fleeing (DMG p.294, step 6b).
+                    ctx.Gm.ApplyCondition(ctx.Get("scared"), CombatConditionType.Panicked, 3, ctx.Get("hero"), sourceCategory: "Harness");
                 }))
                 .Turn("hero", 1, Notes("after", ctx =>
                 {
@@ -1648,8 +1687,8 @@ namespace Tests.Scenarios
                     ctx.Gm.SetAreaDifficultTerrain(Block(2, 8, 3, 16), false);
                 }), Step.Pass())
                 .Expect("The goblin's turn is an AI turn", Expect.Controller("goblin", "ai"))
-                .Expect("It takes the full-round action, and so does the frightened one", LogCount("too slow for a whole square", 2))
-                .Expect("The frightened one is 5 ft. farther off", Fact("scared", true))
+                .Expect("It takes the full-round action, and so does the panicked one", LogCount("too slow for a whole square", 2))
+                .Expect("The panicked one is 5 ft. farther off", Fact("scared", true))
                 .Expect("It is 5 ft. nearer; the paralyzed one has not moved", v =>
                 {
                     ExpectResult still = Fact("held", "5,14")(v);
@@ -2603,6 +2642,437 @@ namespace Tests.Scenarios
                 .Turn("hero", 2, Step.SpringAttack("orc", 7, 11, 7, 12), Notes("pace", ctx => Pace(ctx, "short")))
                 .Expect("15 ft. and 15 ft.: a full move", Expect.All(Expect.StepStatus("hero", 1, "SpringAttack(orc,7,10->7,13)", 0, "done"), Fact("long", MovePace.Full)))
                 .Expect("10 ft. and 5 ft.: half its speed", Expect.All(Expect.StepStatus("hero", 2, "SpringAttack(orc,7,11->7,12)", 0, "done"), Fact("short", MovePace.Half)))
+                .Build();
+        }
+
+        // ── Step 6b: the hidden monsters, and who may be attacked ───────
+
+        private static ScenarioBuilder Hidden(string id, string title, params string[] covers)
+            => Rules(id, title, covers).Covers("batch 17 step 6b");
+
+        private static readonly Func<TraceView, ExpectResult> Struck60 = v =>
+        {
+            TraceEvent a = v.Attacks("hero", "fungus", false, 1).FirstOrDefault();
+            return a != null && a.Bool("hit") ? ExpectResult.Pass("hit", a.Seq) : ExpectResult.Fail(a == null ? "no attack" : "missed");
+        };
+
+        /// <summary>
+        /// A lit room, a deaf AI fighter with a bow that finds no target, a cleric's Invisibility Purge that shows nothing, and the
+        /// fungus's bite, which tells the Ui fighter beside it the square and nothing more: his blow goes there at 50%.
+        /// </summary>
+        private static ScenarioDef PhantomFungus()
+        {
+            return Hidden("rules/fs-phantom-fungus", "A phantom fungus stays invisible when it attacks and in an Invisibility Purge (MM p.207)", "CRE-397", "MM p.207", "PHB p.245")
+                .MaxRounds(1)
+                .Pc("archer", Fighter("Archer"), 4, 10, Control.Ai)
+                .Tweak("archer", Longbow)
+                .StartCondition("archer", CombatConditionType.Deafened, 10)
+                .Pc("cleric", ActorSource.Stats(() => CastPipelineScenarios.Cleric("Purging Cleric", 5)), 8, 10, Control.Ui)
+                .Tweak("cleric", c => { Only(c, 3, SpellNames.INVISIBILITY_PURGE); Sturdy(c); })
+                .Pc("hero", Fighter("Hero", 5), 10, 10, Control.Ui)
+                .Tweak("hero", c => { Sturdy(c); RulesScenarios.StripOffHand(c); })
+                .Npc("fungus", "phantom_fungus", 11, 10, Control.Scripted)
+                .Tweak("fungus", Sturdy)
+                .Initiative("archer", "cleric", "fungus", "hero")
+                .Force(20, 18, null, -1)
+                .Force(100, 60, "Concealment miss chance", -1)
+                .Turn("cleric", 1, Notes("before", ctx => { NoteView(ctx, "start", "hero", "fungus"); NoteKnown(ctx, "known", "hero", "fungus"); }),
+                    Step.Cast(SpellNames.INVISIBILITY_PURGE, "cleric"), Notes("purge", ctx => NoteView(ctx, "purge", "hero", "fungus")))
+                .Turn("fungus", 1, Notes("bonus", ctx => Note(ctx, "bonus", ctx.Get("fungus").GetInvisibleAttackerBonus(ctx.Get("hero")))), Step.Attack("hero"),
+                    Notes("after", ctx => { NoteView(ctx, "attacked", "hero", "fungus"); NoteKnown(ctx, "struck", "hero", "fungus"); }))
+                .Turn("hero", 1, Step.Attack("fungus"))
+                .Expect("It is unseen and unnoticed at the start", Expect.All(Fact("start", "unseen 50/50"), Fact("known", "nothing")))
+                .Expect("The archer has nobody to shoot at", NoAttack("archer", "fungus", 1))
+                .Expect("An Invisibility Purge does not show it", Fact("purge", "unseen 50/50"))
+                .Expect("It attacks with +2 and is unseen still; the bite tells its square", Expect.All(Fact("bonus", 2), Fact("attacked", "unseen 50/50"), Fact("struck", "square")))
+                .Expect("The hero strikes at the square, with one miss chance rolled", Expect.All(Struck60, Rolls("Concealment miss chance", 1, 1)))
+                .Build();
+        }
+
+        /// <summary>
+        /// A dark room with a torch in its corner. The hellcat in the torchlight is invisible; the other, in the dark 15 ft. from a
+        /// human archer without any light, is an outline that she shoots with no miss chance.
+        /// </summary>
+        private static ScenarioDef HellcatInLight()
+        {
+            return Lit(LightLevel.Dark, "rules/fs-hellcat-in-light", "A hellcat is invisible in the light and an outline in the dark (MM p.55)", "CRE-390", "DR27", "MM p.55")
+                .Covers("batch 17 step 6b")
+                .MaxRounds(1)
+                .Pc("archer", Fighter("Archer"), 12, 12, Control.Ui)
+                .Tweak("archer", Longbow)
+                .StartCondition("archer", CombatConditionType.Deafened, 10)
+                .Npc("lit", "hellcat", 5, 3, Control.Idle)
+                .Tweak("lit", Sturdy)
+                .Npc("dark", "hellcat", 15, 12, Control.Idle)
+                .Tweak("dark", Sturdy)
+                .OnSetup(ctx => LightField.Add(new LightSource("Torch", 20, 40).LyingAt(new Vector2Int(2, 2))))
+                .Initiative("archer", "lit", "dark")
+                .Force(20, 19, null, -1)
+                .Turn("archer", 1, Notes("sight", ctx =>
+                {
+                    NoteView(ctx, "lit", "archer", "lit");
+                    NoteView(ctx, "dark", "archer", "dark");
+                }), Step.Attack("dark"))
+                .Expect("The one by the torch is unseen", Fact("lit", "unseen 50/50"))
+                .Expect("The one in the dark is plain to see", Fact("dark", "seen 0/0"))
+                .Expect("The arrow is rolled with no miss chance", Expect.All(Rolls("Concealment miss chance", 1, 0),
+                    v => v.Attacks("archer", "dark", false, 1).Count == 1 ? ExpectResult.Pass("one attack") : ExpectResult.Fail("no attack")))
+                .Build();
+        }
+
+        /// <summary>
+        /// A mastiff in a lit room: a deaf AI fighter finds nobody. Then a Daylight falls on it: the Ui fighter strikes it plainly,
+        /// and in round 2 the AI one goes for it.
+        /// </summary>
+        private static ScenarioDef ShadowMastiffDaylight()
+        {
+            return WithReserve(Hidden("rules/fs-shadow-mastiff-daylight", "A shadow mastiff has total concealment outside a Daylight spell, and none in it (MM p.222)", "CRE-212", "DR14", "R18", "MM p.222"))
+                .MaxRounds(2)
+                .Pc("guard", Fighter("Guard", 5), 10, 6, Control.Ai)
+                .Tweak("guard", c => { Sturdy(c); RulesScenarios.StripOffHand(c); })
+                .StartCondition("guard", CombatConditionType.Deafened, 10)
+                .Pc("hero", Fighter("Hero", 5), 10, 10, Control.Ui)
+                .Tweak("hero", c => { Sturdy(c); RulesScenarios.StripOffHand(c); })
+                .Npc("mastiff", "shadow_mastiff", 11, 10, Control.Idle)
+                .Tweak("mastiff", Sturdy)
+                .Initiative("guard", "reserve", "hero", "mastiff")
+                .Force(20, 18, null, -1)
+                .Turn("reserve", 1, new[] { Notes("before", ctx => NoteView(ctx, "lit room", "hero", "mastiff")) }.Concat(Lays("a Daylight over the mastiff", ctx =>
+                    ctx.Gm.CreateDaylightArea(At(12, 10), 10, 5, ctx.Get("reserve"), Block(8, 15, 7, 13)))).ToArray())
+                .Turn("hero", 1, Notes("daylight", ctx => NoteView(ctx, "daylight", "hero", "mastiff")), Step.Attack("mastiff"))
+                .Expect("In the lit room it is unseen, and the guard attacks nobody", Expect.All(Fact("lit room", "unseen 50/50"), NoAttack("guard", "mastiff", 1)))
+                .Expect("In the Daylight it is in plain view and struck plainly", Expect.All(Fact("daylight", "seen 0/0"), HitsPlainly("hero", "mastiff")))
+                .Expect("and the guard's AI turn goes for it", Expect.All(Expect.Controller("guard", "ai"),
+                    v => v.Attacks("guard", "mastiff", false, 2).Count > 0 ? ExpectResult.Pass("attacks") : ExpectResult.Fail("no attack")))
+                .Build();
+        }
+
+        /// <summary>
+        /// A deaf rat swarm, an invisible fighter 35 ft. to the east that it cannot smell from there, and another in plain view 45 ft.
+        /// to the north. It goes north. There the second one vanishes and walks off east; in round 2 the swarm goes on to where it
+        /// saw it last.
+        /// </summary>
+        private static ScenarioDef SwarmHuntsBySenses()
+        {
+            return Hidden("rules/fs-swarm-hunts-by-senses", "A swarm goes for prey it has noticed, and for the square where it noticed it last (MM p.316)", "AI-050", "DR28", "MM p.316")
+                .MaxRounds(2)
+                .Pc("hidden", Fighter("Hidden"), 11, 8, Control.Idle)
+                .Tweak("hidden", Invisible)
+                .Pc("seen", Fighter("Seen"), 4, 17, Control.Scripted)
+                .Tweak("seen", c => { Sturdy(c); RulesScenarios.StripArmor(c); })
+                .Npc("swarm", "rat_swarm", 4, 8, Control.Ai)
+                .Tweak("swarm", c => { Sturdy(c); Skill(c, "Spot", -40); })
+                .StartCondition("swarm", CombatConditionType.Deafened, 10)
+                .Initiative("swarm", "seen", "hidden")
+                .Turn("seen", 1, Notes("r1", ctx =>
+                {
+                    CharacterController s = ctx.Get("swarm");
+                    Note(ctx, "north", s.GridPosition.y >= 11 && s.GridPosition.x <= 6);
+                    Invisible(ctx.Get("seen"));
+                }), Step.Move(10, 17))
+                .Turn("seen", 2, Notes("r2", ctx => Note(ctx, "last square", ctx.Get("swarm").GetOccupiedSquares().Contains(new Vector2Int(4, 17)))), Step.Pass())
+                .Expect("The swarm's turn is an AI turn", Expect.Controller("swarm", "ai"))
+                .Expect("It goes for the one it sees, past the nearer one it has not noticed", Fact("north", true))
+                .Expect("then over the square where it saw it last", Fact("last square", true))
+                .Expect("and harms nobody there", v => v.Log("Hidden takes|Seen takes").Count == 0 ? ExpectResult.Pass("no damage") : ExpectResult.Fail("damage"))
+                .Build();
+        }
+
+        /// <summary>
+        /// A confused creature that must attack the nearest creature (d% 90, forced), a deaf one. An invisible foe stands 10 ft. to
+        /// the east and it has not noticed it; it goes for the one in plain view 15 ft. to the west.
+        /// </summary>
+        private static ScenarioDef ConfusedNearestNoticed(bool ui)
+        {
+            ScenarioBuilder b = Hidden(ui ? "rules/fs-confused-nearest-noticed-ui" : "rules/fs-confused-nearest-noticed-ai",
+                    "A confused " + (ui ? "PC" : "NPC") + " attacks the nearest creature it has noticed (PHB p.212)", "AI-050", "DR37", "PHB p.212")
+                .MaxRounds(1);
+            if (ui)
+                b.Pc("mad", Fighter("Mad"), 10, 10, Control.Ui).Tweak("mad", c => { Sturdy(c); RulesScenarios.StripOffHand(c); })
+                    .Npc("near", "orc_warrior", 12, 10, Control.Idle).Npc("far", "orc_warrior", 7, 10, Control.Idle);
+            else
+                b.Npc("mad", "orc_warrior", 10, 10, Control.Ai).Tweak("mad", Sturdy)
+                    .Pc("near", Fighter("Near"), 12, 10, Control.Idle).Pc("far", Fighter("Far"), 7, 10, Control.Idle);
+            return b.Tweak("near", Invisible).Tweak("far", Sturdy)
+                .StartCondition("mad", CombatConditionType.Deafened, 10)
+                .StartCondition("mad", CombatConditionType.Confused, 3)
+                .Initiative("mad", "near", "far")
+                .Force(100, 90, null, 1)
+                .Force(20, 15, null, -1)
+                .Expect("It must attack the nearest creature", LogCount("d% 90", 1))
+                .Expect("It attacks the one it sees", v => v.Attacks("mad", "far", false, 1).Count == 1 ? ExpectResult.Pass("far") : ExpectResult.Fail(v.Attacks("mad", "far", false, 1).Count + " attack(s) at far"))
+                .Expect("and not the nearer one", NoAttack("mad", "near", 1))
+                .Build();
+        }
+
+        /// <summary>
+        /// A confused AI orc beside a priest under Sanctuary, and a fighter 10 ft. off. Round 1: its save against the ward fails (a
+        /// 2) and the attack is lost. Round 2: the priest is still the nearest, so it babbles, and the fighter is not attacked. A
+        /// prone one stays down: standing up would not lift the ward.
+        /// </summary>
+        private static ScenarioDef ConfusedWardedBabbles(bool prone)
+        {
+            ScenarioBuilder b = Hidden(prone ? "rules/fs-confused-warded-prone-babbles" : "rules/fs-confused-warded-babbles",
+                "A confused " + (prone ? "prone " : "") + "orc whose nearest creature is warded only babbles" + (prone ? " and does not stand up" : "; it does not take the next one") + " (PHB p.212)", "AI-050", "DR37", "PHB p.212", "PHB p.274");
+            b.Npc("mad", "orc_warrior", 10, 10, Control.Ai);
+            if (prone)
+                b.StartCondition("mad", CombatConditionType.Prone, -1);
+            return b
+                .MaxRounds(2)
+                .Tweak("mad", Sturdy)
+                .StartCondition("mad", CombatConditionType.Confused, 5)
+                .Pc("priest", Fighter("Priest"), 11, 10, Control.Idle)
+                .Tweak("priest", c => { Sturdy(c); AttackLegalityScenarios.Ward(c, SpellNames.SANCTUARY, 40); })
+                .Pc("other", Fighter("Other"), 8, 10, Control.Idle)
+                .Tweak("other", Sturdy)
+                .Initiative("mad", "priest", "other")
+                .Force(100, 90, null, -1)
+                .Force(20, 2, null, -1)
+                .Expect("The orc's turns are AI turns", Expect.Controller("mad", "ai"))
+                .Expect("Round 2: it babbles", LogCount("cannot attack the nearest creature \\(Priest\\) and babbles", 1))
+                .Expect("Nobody else is attacked", Expect.All(NoAttack("mad", "other", 1), NoAttack("mad", "other", 2)))
+                .Expect("It does not stand up, and provokes nobody", Expect.All(LogCount("stands up", 0), v => v.Of("attack").Any(e => e.Bool("aoo"))
+                    ? ExpectResult.Fail("an attack of opportunity") : ExpectResult.Pass("none")))
+                .Build();
+        }
+
+        /// <summary>
+        /// A deaf rat swarm lies on an invisible, idle fighter it has never noticed, with another fighter in plain view: it stays and
+        /// damages the one under it in both rounds (MM p.316).
+        /// </summary>
+        private static ScenarioDef SwarmKeepsCoveredPrey()
+        {
+            return WithReserve(Hidden("rules/fs-swarm-keeps-covered-prey", "A swarm stays on a creature it lies on, though it has not noticed it (MM p.316)", "AI-050", "MM p.316"))
+                .MaxRounds(2)
+                .Pc("hidden", Fighter("Hidden"), 16, 16, Control.Idle)
+                .Tweak("hidden", Invisible)
+                .Npc("swarm", "rat_swarm", 8, 8, Control.Ai)
+                .Tweak("swarm", c => { Sturdy(c); Skill(c, "Spot", -40); })
+                .StartCondition("swarm", CombatConditionType.Deafened, 10)
+                .Initiative("reserve", "swarm", "hidden")
+                .Turn("reserve", 1, Step.Assert("the swarm lies on the hidden fighter", ctx =>
+                {
+                    SwarmScenarios.Put(ctx, "hidden", 8, 8);
+                    SwarmScenarios.Put(ctx, "swarm", 8, 8);
+                    NoteKnown(ctx, "known", "swarm", "hidden");
+                    return SwarmRules.Covers(ctx.Get("swarm"), ctx.Get("hidden"));
+                }), Step.Pass())
+                .Turn("reserve", 2, Notes("after", ctx => Note(ctx, "at", ctx.Get("swarm").GridPosition)), Step.Pass())
+                .Expect("The fixture holds, and the swarm's turn is an AI turn", Expect.All(Expect.AssertsPass(), Expect.Controller("swarm", "ai"), Fact("known", "nothing")))
+                .Expect("It stays where it is", Fact("at", new Vector2Int(8, 8)))
+                .Expect("and damages the fighter under it twice", LogCount("swarm damage: .* to Hidden", 2))
+                .Build();
+        }
+
+        /// <summary>A rat swarm, a fighter 15 ft. off in a Resilient Sphere, and another 25 ft. off the other way: it goes for the second.</summary>
+        private static ScenarioDef SwarmPassesSphere()
+        {
+            return WithReserve(Hidden("rules/fs-swarm-passes-sphere", "A swarm goes for prey it can get at, past a nearer foe in a Resilient Sphere (PHB p.258)", "PHB p.258", "MM p.316"))
+                .MaxRounds(1)
+                .Pc("enclosed", Fighter("Enclosed"), 11, 10, Control.Idle)
+                .Tweak("enclosed", Sturdy)
+                .Pc("open", Fighter("Open"), 3, 10, Control.Idle)
+                .Tweak("open", Sturdy)
+                .Npc("swarm", "rat_swarm", 8, 10, Control.Ai)
+                .Tweak("swarm", Sturdy)
+                .Initiative("reserve", "swarm", "enclosed", "open")
+                .Turn("reserve", 1, Step.Assert("a sphere on the nearer fighter", ctx => AttackLegalityScenarios.PlaceSphere(new Vector2Int(11, 10))), Step.Pass())
+                .Expect("The fixture holds", Expect.AssertsPass())
+                .Expect("It swarms over the one outside the sphere", Expect.All(LogCount("swarm damage: .* to Open", 1), LogCount("swarm damage: .* to Enclosed", 0)))
+                .Build();
+        }
+
+        /// <summary>
+        /// A deaf confused orc between two fighters 10 ft. off. The first one vanishes and stays where it was, so it is remembered as
+        /// near as the one in plain view: the orc takes the one it sees.
+        /// </summary>
+        private static ScenarioDef ConfusedTiePrefersSeen()
+        {
+            return WithReserve(Hidden("rules/fs-confused-tie-prefers-seen", "Of two creatures as near, a confused orc attacks the one it sees, not the one it remembers", "AI-050", "DR37", "GRID-030"))
+                .MaxRounds(1)
+                .Npc("mad", "orc_warrior", 10, 10, Control.Ai)
+                .Tweak("mad", c => { Sturdy(c); Skill(c, "Spot", -40); })
+                .StartCondition("mad", CombatConditionType.Deafened, 10)
+                .StartCondition("mad", CombatConditionType.Confused, 3)
+                .Pc("gone", Fighter("Gone"), 12, 10, Control.Idle)
+                .Pc("seen", Fighter("Seen"), 8, 10, Control.Idle)
+                .Tweak("seen", Sturdy)
+                .Initiative("reserve", "mad", "gone", "seen")
+                .Force(100, 90, null, 1)
+                .Force(20, 15, null, -1)
+                .Turn("reserve", 1, Notes("vanishes", ctx => { Invisible(ctx.Get("gone")); NoteKnown(ctx, "known", "mad", "gone"); }), Step.Pass())
+                .Expect("The orc remembers the vanished one", Fact("known", "remembered"))
+                .Expect("It attacks the one it sees", v => v.Attacks("mad", "seen", false, 1).Count == 1 ? ExpectResult.Pass("seen") : ExpectResult.Fail("no attack on the one in plain view"))
+                .Expect("and not the other", NoAttack("mad", "gone", 1))
+                .Build();
+        }
+
+        /// <summary>
+        /// A deaf hobgoblin sergeant (DefensiveMelee: it goes for the foe with the fewest hit points). The weakest foe, invisible and
+        /// not noticed, stands beside it, and a sturdy one in plain view on the other side: it attacks the one it sees.
+        /// </summary>
+        private static ScenarioDef DefensiveWeakestNoticed()
+        {
+            return Hidden("rules/fs-defensive-weakest-noticed", "The defensive routine goes for the weakest foe it has noticed", "AI-049")
+                .MaxRounds(1)
+                .Npc("hob", "hobgoblin_sergeant", 10, 10, Control.Ai)
+                .Tweak("hob", Sturdy)
+                .StartCondition("hob", CombatConditionType.Deafened, 10)
+                .Pc("weak", Fighter("Weak"), 11, 10, Control.Idle)
+                .Tweak("weak", Invisible)
+                .Pc("seen", Fighter("Seen"), 9, 10, Control.Idle)
+                .Tweak("seen", Sturdy)
+                .Initiative("hob", "weak", "seen")
+                .Expect("The hobgoblin's turn is an AI turn", Expect.Controller("hob", "ai"))
+                .Expect("It attacks the one it sees", v => v.Of("attack").Any(e => e.Str("attacker") == "hob" && e.Str("target") == "seen")
+                    ? ExpectResult.Pass("attacked") : ExpectResult.Fail("no attack on the foe in plain view"))
+                .Expect("and not the weaker one it has not noticed", NoAttack("hob", "weak", 1))
+                .Build();
+        }
+
+        /// <summary>
+        /// A deaf orc charmed by the hero (the game has it fight for its charmer, AI-042). An invisible goblin it has not noticed
+        /// stands beside it, another in plain view on the other side: it attacks the second.
+        /// </summary>
+        private static ScenarioDef CharmedNearestNoticed()
+        {
+            return Hidden("rules/fs-charmed-nearest-noticed", "A charmed creature that fights for its charmer goes for the nearest foe it has noticed", "AI-050")
+                .MaxRounds(1)
+                .Pc("hero", Fighter("Hero"), 3, 3, Control.Scripted)
+                .Tweak("hero", Sturdy)
+                .Npc("orc", "orc_warrior", 10, 10, Control.Ai)
+                .Tweak("orc", Sturdy)
+                .StartCondition("orc", CombatConditionType.Deafened, 10)
+                .Npc("near", "goblin_warrior", 10, 11, Control.Idle)
+                .Tweak("near", c => { Sturdy(c); Invisible(c); })
+                .Npc("far", "goblin_warrior", 10, 7, Control.Idle)
+                .Tweak("far", Sturdy)
+                .Initiative("hero", "orc", "near", "far")
+                .Turn("hero", 1, Step.Assert("the hero charms the orc (fixture)", ctx => RestrictedMenuScenarios.Charm(ctx, "orc", "hero")), Step.Pass())
+                .Expect("The fixture charms the orc", Expect.AssertsPass())
+                .Expect("It goes for the goblin it sees", v => v.Of("attack").Any(e => e.Str("attacker") == "orc" && e.Str("target") == "far")
+                    ? ExpectResult.Pass("attacked") : ExpectResult.Fail("no attack on the goblin in plain view"))
+                .Expect("and not for the nearer one it has not noticed", NoAttack("orc", "near", 1))
+                .Build();
+        }
+
+        /// <summary>Frightens <paramref name="who"/> of <paramref name="source"/> for 5 rounds, by a reserve that acts first.</summary>
+        private static Step[] Frightens(string who, string source) => new[]
+        {
+            Step.Assert("frightened", ctx =>
+            {
+                ctx.Gm.ApplyCondition(ctx.Get(who), CombatConditionType.Frightened, 5, ctx.Get(source), sourceCategory: "Harness");
+                return ctx.Get(who).HasCondition(CombatConditionType.Frightened);
+            }),
+            Step.Pass()
+        };
+
+        private static void NoteFear(ScenarioContext ctx, string key, string who)
+            => Note(ctx, key, (ctx.Get(who).CurrentTurnStart.Compulsion?.CompelsFlight ?? false) + " " + ctx.Get(who).HasCondition(CombatConditionType.Frightened));
+
+        private static void Appear(CharacterController c) => c.ForceEndInvisibility("fixture");
+
+        /// <summary>
+        /// A deaf Ui fighter frightened by an orc. Round 1: it must flee. The orc vanishes; round 2: it neither sees nor hears it, is
+        /// frightened still, and attacks a goblin. The orc appears; round 3: it must flee again.
+        /// </summary>
+        private static ScenarioDef FearPausesUi()
+        {
+            return WithReserve(Hidden("rules/fs-fear-pauses-out-of-sight-ui", "A frightened PC acts as it wants while it neither sees nor hears the source, and flees again when it does (DMG p.294)", "CRE-297", "DMG p.294"))
+                .MaxRounds(3)
+                .Pc("hero", Fighter("Hero", 5), 10, 10, Control.Ui)
+                .Tweak("hero", c => { Sturdy(c); RulesScenarios.StripOffHand(c); RulesScenarios.StripArmor(c); })
+                .StartCondition("hero", CombatConditionType.Deafened, 10)
+                .Npc("source", "orc_warrior", 13, 10, Control.Scripted)
+                .Tweak("source", Sturdy)
+                .Npc("goblin", "goblin_warrior", 3, 12, Control.Idle)
+                .Tweak("goblin", Sturdy)
+                .Initiative("reserve", "hero", "source", "goblin")
+                .Force(20, 12, null, -1)
+                .Turn("reserve", 1, Frightens("hero", "source"))
+                .Turn("hero", 1, Notes("r1", ctx => NoteFear(ctx, "r1", "hero")), Step.Move(6, 10), Step.Move(3, 11))
+                .Turn("source", 1, Notes("vanishes", ctx => Invisible(ctx.Get("source"))), Step.Pass())
+                .Turn("hero", 2, Notes("r2", ctx => NoteFear(ctx, "r2", "hero")), Step.Attack("goblin"), Step.EndTurn())
+                .Turn("source", 2, Notes("appears", ctx => Appear(ctx.Get("source"))), Step.Pass())
+                .Turn("hero", 3, Notes("r3", ctx => NoteFear(ctx, "r3", "hero")), Step.Move(2, 14), Step.Move(1, 17))
+                .Expect("Round 1: it must flee", Fact("r1", "True True"))
+                .Expect("Round 2: frightened, it need not", Expect.All(Fact("r2", "False True"), LogCount("neither sees nor hears .* any more", 1)))
+                .Expect("and attacks the goblin", v => v.Attacks("hero", "goblin", false, 2).Count > 0 ? ExpectResult.Pass("attacks") : ExpectResult.Fail("no attack"))
+                .Expect("Round 3: it must flee again", Fact("r3", "True True"))
+                .Build();
+        }
+
+        /// <summary>The same for an AI goblin on the NPC turn path: it attacks a fighter in round 2 only.</summary>
+        private static ScenarioDef FearPausesAi()
+        {
+            return WithReserve(Hidden("rules/fs-fear-pauses-out-of-sight-ai", "A frightened goblin fights others while it neither sees nor hears the source, and flees again when it does (DMG p.294)", "CRE-297", "DMG p.294"))
+                .MaxRounds(3)
+                .Npc("scared", "goblin_warrior", 10, 10, Control.Ai)
+                .Tweak("scared", Sturdy)
+                .StartCondition("scared", CombatConditionType.Deafened, 10)
+                .Pc("source", Fighter("Source"), 13, 10, Control.Scripted)
+                .Tweak("source", Sturdy)
+                .Pc("other", Fighter("Other"), 3, 10, Control.Idle)
+                .Tweak("other", Sturdy)
+                .Initiative("reserve", "scared", "source", "other")
+                .Force(20, 12, null, -1)
+                .Turn("reserve", 1, Frightens("scared", "source"))
+                .Turn("source", 1, Notes("r1", ctx => { NoteFear(ctx, "r1", "scared"); Invisible(ctx.Get("source")); }), Step.Pass())
+                .Turn("source", 2, Notes("r2", ctx => { NoteFear(ctx, "r2", "scared"); Appear(ctx.Get("source")); }), Step.Pass())
+                .Turn("source", 3, Notes("r3", ctx => NoteFear(ctx, "r3", "scared")), Step.Pass())
+                .Expect("The goblin's turns are AI turns", Expect.Controller("scared", "ai"))
+                .Expect("Rounds 1 and 3: it flees and attacks nobody", Expect.All(Fact("r1", "True True"), Fact("r3", "True True"), NoAttack("scared", null, 1), NoAttack("scared", null, 3)))
+                .Expect("Round 2: frightened, it need not flee", Expect.All(Fact("r2", "False True"), LogCount("neither sees nor hears Source any more", 1)))
+                .Expect("and attacks a fighter it has reached", v => v.Attacks("scared", null, false, 2).Count > 0 ? ExpectResult.Pass("attacks") : ExpectResult.Fail("no attack"))
+                .Build();
+        }
+
+        /// <summary>
+        /// A goblin that hears. Round 1: its source, an invisible wizard it never saw, creeps 10 ft., and it flees from the sound.
+        /// Round 2: the wizard is still and silent, and it need not flee; what it heard a turn ago does not bind it.
+        /// </summary>
+        private static ScenarioDef FearHeardThenLost()
+        {
+            return Hidden("rules/fs-fear-heard-then-lost-ai", "A frightened goblin flees from a source it hears, and no longer once the source is silent (DMG p.294)", "CRE-297", "DMG p.294")
+                .MaxRounds(3)
+                .Npc("scared", "goblin_warrior", 10, 10, Control.Ai)
+                .Tweak("scared", Sturdy)
+                .Pc("source", ActorSource.Stats(() => CastPipelineScenarios.Wizard("Source", 5)), 14, 10, Control.Scripted)
+                .Tweak("source", Invisible)
+                .Initiative("source", "scared")
+                .Force(20, 10, NoticeRules.MoveSilentlyDiceContext, -1)
+                .Force(20, 19, null, -1)
+                .Turn("source", 1, Frightens("scared", "source")[0], Step.Move(14, 12))
+                .Turn("source", 2, Notes("r1", ctx => { NoteFear(ctx, "r1", "scared"); NoteKnown(ctx, "heard", "scared", "source"); }), Step.Pass())
+                .Turn("source", 3, Notes("r2", ctx => NoteFear(ctx, "r2", "scared")), Step.Pass())
+                .Expect("The goblin's turns are AI turns", Expect.Controller("scared", "ai"))
+                .Expect("Round 1: it hears something and flees", Expect.All(Fact("heard", "presence"), Fact("r1", "True True")))
+                .Expect("Round 2: frightened, it need not flee", Expect.All(Fact("r2", "False True"), LogCount("runs from Source in terror", 1)))
+                .Build();
+        }
+
+        /// <summary>
+        /// A deaf AI goblin in the middle of the map, frightened by its only foe 30 ft. off, which then vanishes: its fear is at rest,
+        /// but it does not go to the square where it remembers the source.
+        /// </summary>
+        private static ScenarioDef FearAtRestKeepsAway()
+        {
+            return Hidden("rules/fs-fear-at-rest-keeps-away-ai", "An AI goblin whose fear is at rest does not go looking for the source, its only foe (an AI choice)", "CRE-297", "DMG p.294")
+                .MaxRounds(2)
+                .Npc("scared", "goblin_warrior", 10, 10, Control.Ai)
+                .Tweak("scared", c => { Sturdy(c); Skill(c, "Spot", -40); })
+                .StartCondition("scared", CombatConditionType.Deafened, 10)
+                .Pc("source", Fighter("Source"), 4, 10, Control.Scripted)
+                .Tweak("source", Sturdy)
+                .Initiative("source", "scared")
+                .Turn("source", 1, Frightens("scared", "source")[0], Notes("vanishes", ctx => { Invisible(ctx.Get("source")); NoteKnown(ctx, "known", "scared", "source"); }), Step.Pass())
+                .Turn("source", 2, Notes("r1", ctx =>
+                {
+                    NoteFear(ctx, "r1", "scared");
+                    Note(ctx, "kept away", ctx.Get("scared").GetMinimumDistanceToTarget(ctx.Get("source")) >= 3);
+                }), Step.Pass())
+                .Expect("The goblin's turn is an AI turn, its fear at rest, the square remembered", Expect.All(Expect.Controller("scared", "ai"), Fact("r1", "False True"), Fact("known", "remembered")))
+                .Expect("It has not gone to the source", Fact("kept away", true))
                 .Build();
         }
     }

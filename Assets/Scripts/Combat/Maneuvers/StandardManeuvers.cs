@@ -1763,7 +1763,7 @@ public partial class GameManager
         int checkModifier = defender.GetTripAttackerCheckModifier();
         int resistModifier = tripper.GetTripOrOverrunDefenderCheckModifier();
         int chance = Mathf.RoundToInt(CharacterController.EstimateOpposedCheckWinChance(checkModifier, resistModifier) * 100f);
-        string wardNote = defender.HasActiveInvisibilityEffect || defender.Stats.SanctuaryActive
+        string wardNote = defender.AttackEndsInvisibility || defender.Stats.SanctuaryActive
             ? "\n\nTripping back is an attack: it ends your invisibility or Sanctuary."
             : string.Empty;
         // Any defender may trip back (owner ruling 2026-10-08, CMB-136), so the tripper may be on the defender's side.

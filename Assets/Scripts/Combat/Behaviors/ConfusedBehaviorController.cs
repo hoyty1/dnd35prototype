@@ -179,7 +179,15 @@ public sealed class ConfusedBehaviorController
                     CharacterController target = decision.PreferredTarget;
                     if (target == null || target.Stats == null || target.Stats.IsDead)
                     {
-                        gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("🌀", $"{actorName} is too disoriented to find a target."));
+                        gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("🌀", $"{actorName} finds no creature to attack and babbles incoherently."));
+                        yield break;
+                    }
+
+                    // Barred from attacking it wherever it stands: it cannot carry the action out, so it does nothing but
+                    // babble (PHB p.212; DR37), and a prone one does not stand up for it first.
+                    if (IsBarredWhereverItStands(actor, target))
+                    {
+                        yield return BabbleAtBarredTarget(gameManager, actorName, target);
                         yield break;
                     }
 
@@ -197,10 +205,20 @@ public sealed class ConfusedBehaviorController
                             yield break; // dropped by an attack of opportunity while standing up
                     }
 
+                    // Barred by its own state now: prone still, or the move action its crossbow needed went into standing up.
+                    Legality onNearest = AiAttackGuard.Check(actor, target, allowThrow: false);
+                    if (!onNearest.Ok && !IsBarOfPlace(onNearest.Bar))
+                    {
+                        yield return BabbleAtBarredTarget(gameManager, actorName, target);
+                        yield break;
+                    }
+
                     bool approachRefused = false;
                     if (!actor.IsTargetInCurrentWeaponRange(target) && HasAnyMoveAction(actor))
                     {
-                        SquareCell approach = FindBestMovementCell(gameManager, actor, target.GridPosition, maximizeDistance: false);
+                        // Toward where it noticed it (batch 17 step 6b): the attack then finds it there or not.
+                        SquareCell approach = FindBestMovementCell(gameManager, actor,
+                            DND35.AI.Valuation.TargetNumbers.BelievedSquareOf(actor, target) ?? target.GridPosition, maximizeDistance: false);
                         if (approach != null && approach.Coords != actor.GridPosition)
                         {
                             var approachMove = new MoveAttempt();
@@ -232,6 +250,27 @@ public sealed class ConfusedBehaviorController
                     yield break;
                 }
         }
+    }
+
+    /// <summary>
+    /// Whether no move and no standing up lets <paramref name="actor"/> attack <paramref name="target"/>: its charm, a ward its
+    /// save failed against, a sphere, a hold, no ammunition.
+    /// </summary>
+    private static bool IsBarredWhereverItStands(CharacterController actor, CharacterController target)
+    {
+        AttackIntent intent = AiAttackGuard.IntentFor(actor, target, allowThrow: false);
+        Legality onTarget = AiAttackGuard.CheckTarget(actor, target, intent);
+        return onTarget.Ok ? !AiAttackGuard.CheckWeapon(actor, intent).Ok : !IsBarOfPlace(onTarget.Bar);
+    }
+
+    /// <summary>A bar that moving can lift.</summary>
+    private static bool IsBarOfPlace(LegalityBar bar)
+        => bar == LegalityBar.Reach || bar == LegalityBar.Range || bar == LegalityBar.Terrain;
+
+    private static IEnumerator BabbleAtBarredTarget(GameManager gameManager, string actorName, CharacterController target)
+    {
+        gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("🌀", $"{actorName} cannot attack the nearest creature ({target.Stats.CharacterName}) and babbles incoherently."));
+        yield return CombatPacing.Wait(0.35f);
     }
 
     private static ConfusedTurnMode ResolveMode(int roll)
@@ -293,11 +332,18 @@ public sealed class ConfusedBehaviorController
         return null;
     }
 
+    /// <summary>
+    /// The nearest creature <paramref name="actor"/> has noticed, whatever it is to it (PHB p.212; DR37, delegated RAW reading; AI-050):
+    /// a warded, charming or friendly one is not passed over for the next (the attack then fails, and it only babbles). One it
+    /// does not see counts where it remembers it; of two as near, one it sees or has located since its last turn comes before one it only
+    /// remembers (then the first in list order, GRID-030).
+    /// </summary>
     private static CharacterController FindNearestCreature(GameManager gameManager, CharacterController actor, bool excludeSelf)
     {
         List<CharacterController> all = gameManager.GetAllCharactersForAI();
         CharacterController best = null;
-        int bestDistance = int.MaxValue;
+        (int Distance, int Vague) nearest = (int.MaxValue, int.MaxValue);
+        LastKnownPositionTracker tracker = actor.GetComponent<LastKnownPositionTracker>();
 
         for (int i = 0; i < all.Count; i++)
         {
@@ -306,12 +352,16 @@ public sealed class ConfusedBehaviorController
                 continue;
             if (excludeSelf && candidate == actor)
                 continue;
+            if (!AiTargetFilter.Notices(actor, candidate))
+                continue;
 
             // Anchor to anchor (GRID-030), with DR10's vertical term across heights (batch 16 step 4; 0 on the ground).
-            int dist = VerticalGeometry.AnchorDistanceSquares(actor, candidate);
-            if (dist < bestDistance)
+            int distance = DND35.AI.Valuation.TargetNumbers.BelievedDistanceSquares(actor, candidate);
+            bool located = DND35.AI.Valuation.TargetNumbers.LocatesTruly(actor, candidate) || (tracker != null && tracker.IsPinpointedThisRound(candidate));
+            var rank = (distance, located ? 0 : 1);
+            if (rank.CompareTo(nearest) < 0)
             {
-                bestDistance = dist;
+                nearest = rank;
                 best = candidate;
             }
         }

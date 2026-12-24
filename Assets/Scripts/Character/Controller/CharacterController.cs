@@ -3301,6 +3301,9 @@ public class CharacterController : MonoBehaviour
 
     /// <summary>Some invisibility is on this creature, whoever sees past it (<see cref="SightRules.IsInvisibleTo"/> says who does not).</summary>
     public bool HasActiveInvisibilityEffect => _invisibilityRecords.Count > 0;
+
+    /// <summary>Whether an attack by this creature would end some invisibility on it (PHB p.245): not Greater Invisibility, nor one it has by nature.</summary>
+    public bool AttackEndsInvisibility => _invisibilityRecords.Exists(r => r.EndsByAttack);
     public bool HasActiveSeeInvisibilityEffect => ActiveSeeInvisibilityEffect != null && ActiveSeeInvisibilityEffect.CanSeeInvisible;
     public bool HasActiveGlitterdustEffect => ActiveGlitterdustEffect != null && ActiveGlitterdustEffect.OutlinedByDust && ActiveGlitterdustEffect.DurationRemainingRounds > 0;
     public bool HasActiveMelfsAcidArrowEffect => ActiveMelfsAcidArrowEffect != null && ActiveMelfsAcidArrowEffect.IsActive && ActiveMelfsAcidArrowEffect.RemainingDamageRounds > 0;
@@ -3656,14 +3659,14 @@ public class CharacterController : MonoBehaviour
 
     /// <summary>
     /// Forces invisibility to end regardless of BreaksOnAttack setting: the one <paramref name="spellId"/> made (a dispel ends
-    /// only the spell it beats, SPL-418), or every one when it is null.
+    /// only the spell it beats, SPL-418), or every one when it is null. What a creature has by nature stays.
     /// </summary>
     public void ForceEndInvisibility(string reason = null, string spellId = null)
     {
         bool ended = false;
         foreach (InvisibilityEffectData record in _invisibilityRecords.ToArray())
         {
-            if (spellId != null && !record.MatchesSpellId(spellId))
+            if (record.IsNatural || (spellId != null && !record.MatchesSpellId(spellId)))
                 continue;
             EndInvisibilitySource(record);
             ended = true;
@@ -3707,11 +3710,20 @@ public class CharacterController : MonoBehaviour
     public bool ShouldDenyTargetDexToAC(CharacterController target, bool isRangedAttack = false)
         => UnseenAttacker.Capture(this, target).DeniesTargetDex(isRangedAttack);
 
-    /// <summary>Drops every record of invisibility, without a log line; the tracked effects are the caller's.</summary>
+    /// <summary>Drops every record of invisibility but a natural one, without a log line; the tracked effects are the caller's.</summary>
     public void ClearInvisibilityEffect()
     {
         DropInvisibilityRecords(null);
+        AddNaturalInvisibility();
         RefreshInvisibilityVisual();
+    }
+
+    /// <summary>The record of the invisibility this creature has by nature, if any, before every other (NaturalHidingRules; CRE-390, CRE-397).</summary>
+    private void AddNaturalInvisibility()
+    {
+        InvisibilityEffectData natural = NaturalHidingRules.RecordFor(Stats);
+        if (natural != null)
+            _invisibilityRecords.Insert(0, natural);
     }
 
     /// <summary>
@@ -4784,6 +4796,7 @@ public class CharacterController : MonoBehaviour
         ActiveDisguiseSelfEffect = null;
         ActiveExpeditiousRetreatEffect = null;
         DropInvisibilityRecords(null);
+        AddNaturalInvisibility();
         ActiveSeeInvisibilityEffect = null;
         ActiveGlitterdustEffect = null;
         ActiveMelfsAcidArrowEffect = null;

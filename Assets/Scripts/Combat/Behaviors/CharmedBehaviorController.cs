@@ -310,8 +310,10 @@ public sealed class CharmedBehaviorController
         if (moveCells == null || moveCells.Count == 0)
             return false;
 
+        // Toward where it noticed it (batch 17 step 6b): the attack then finds it there or not.
+        Vector2Int at = DND35.AI.Valuation.TargetNumbers.BelievedSquareOf(actor, target) ?? target.GridPosition;
         Vector2Int best = actor.GridPosition;
-        int bestDistance = SquareGridUtils.GetDistance(actor.GridPosition, target.GridPosition);
+        int bestDistance = SquareGridUtils.GetDistance(actor.GridPosition, at);
         MoveSearch moves = gameManager.OpenMoveSearch(actor, avoidThreats: false, maxRangeOverride: moveRange);
 
         for (int i = 0; i < moveCells.Count; i++)
@@ -327,7 +329,7 @@ public sealed class CharmedBehaviorController
             if (pathResult == null || pathResult.Path == null || pathResult.Path.Count == 0)
                 continue;
 
-            int distance = SquareGridUtils.GetDistance(cell.Coords, target.GridPosition);
+            int distance = SquareGridUtils.GetDistance(cell.Coords, at);
             if (distance < bestDistance)
             {
                 bestDistance = distance;
@@ -357,11 +359,12 @@ public sealed class CharmedBehaviorController
             if (candidate == null || candidate == actor || candidate == caster || candidate.Stats == null || candidate.Stats.IsDead)
                 continue;
 
-            if (!gameManager.IsEnemyTeamForAI(caster, candidate))
+            // Nobody it has not noticed or would not attack (AiTargetFilter; AI-050).
+            if (!gameManager.IsEnemyTeamForAI(caster, candidate) || !AiTargetFilter.MayTarget(actor, candidate))
                 continue;
 
             // Anchor to anchor, with DR10's vertical term across heights (batch 16 step 4; 0 on the ground).
-            int distance = VerticalGeometry.AnchorDistanceSquares(actor, candidate);
+            int distance = DND35.AI.Valuation.TargetNumbers.BelievedDistanceSquares(actor, candidate);
             if (distance < bestDistance)
             {
                 bestDistance = distance;

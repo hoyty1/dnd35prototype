@@ -76,7 +76,7 @@ namespace Tests.Scenarios
         }
 
         /// <summary>Puts <paramref name="key"/>'s space at a square, shared or not.</summary>
-        private static void Put(ScenarioContext ctx, string key, int x, int y)
+        internal static void Put(ScenarioContext ctx, string key, int x, int y)
         {
             CharacterController c = ctx.Get(key);
             ctx.Gm.Grid.ClearCreatureOccupancy(c);
