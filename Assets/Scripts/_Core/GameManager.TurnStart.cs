@@ -50,6 +50,8 @@ public partial class GameManager
         {
             HandleFlamingSphereTurnStart(actor);
             ApplyMelfsAcidArrowTurnStartDamage(actor);
+            // A bleeding wound's hit point (the bat swarm's wounding, MM p.238; CRE-352).
+            BleedingRules.AtTurnStart(actor, this);
             // Grease's repeated Reflex save for the creatures in the caster's areas, on the caster's turn (PHB p.237, D12).
             ApplyGreaseCasterTurnSaves(actor);
             actor.ApplyRegenerationAtTurnStart();

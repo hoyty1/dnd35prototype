@@ -944,20 +944,7 @@ public partial class GameManager
         stats.IsSingleActionsOnly = def.IsSingleActionsOnly;
         stats.IsSwarm = def.IsSwarm || (def.SwarmTraits != null && def.SwarmTraits.IsSwarm);
         stats.SwarmTraits = def.SwarmTraits != null
-            ? new SwarmTraits
-            {
-                IsSwarm = def.SwarmTraits.IsSwarm,
-                SwarmDamageDice = def.SwarmTraits.SwarmDamageDice,
-                DistractionDC = def.SwarmTraits.DistractionDC,
-                HasPoison = def.SwarmTraits.HasPoison,
-                HasDisease = def.SwarmTraits.HasDisease,
-                HasWounding = def.SwarmTraits.HasWounding,
-                SwarmDamageType = def.SwarmTraits.SwarmDamageType,
-                PoisonId = def.SwarmTraits.PoisonId,
-                PoisonDcModifier = def.SwarmTraits.PoisonDcModifier,
-                DiseaseType = def.SwarmTraits.DiseaseType,
-                DiseaseDcModifier = def.SwarmTraits.DiseaseDcModifier
-            }
+            ? def.SwarmTraits.Clone()
             : new SwarmTraits();
 
         if (stats.IsSwarm)

@@ -407,7 +407,7 @@ public partial class GameManager
             if (tier < 0)
                 continue;
             if (!Grid.CanPlaceCreature(square, mover.GetVisualSquaresOccupied(), mover, additionalIgnoredOccupants: partners))
-                tier += 3; // a helpless creature's space, or an enemy's under a swarm
+                tier += 3; // a helpless creature's space, or anyone's under a swarm
             int toLast = SquareGridUtils.GetDistance(lastLegal, square);
             if (distance < bestDistance || tier < bestTier || (tier == bestTier && toLast < bestToLast))
             {
@@ -481,7 +481,7 @@ public partial class GameManager
 
     /// <summary>Whether <paramref name="mover"/>'s whole space at <paramref name="anchor"/> (at its current height) meets a
     /// living creature it may not end its movement with (PHB p.148): any but its grapple <paramref name="partners"/>, a helpless
-    /// one, and an enemy when the mover is a swarm (MM p.316; SquareGrid.CanTraversePathNode ends a swarm's move by the same
+    /// one, and anyone when the mover is a swarm (MM p.316; SquareGrid.CanTraversePathNode ends a swarm's move by the same
     /// rule). A charge (<paramref name="endsCharge"/>) makes an exception only for the partners (owner interpretation
     /// 2026-10-29).</summary>
     private bool SharesSpaceIllegally(CharacterController mover, Vector2Int anchor, List<CharacterController> partners, bool endsCharge)
@@ -500,7 +500,7 @@ public partial class GameManager
                     continue;
                 if (!SquareGrid.SpacesMeetInHeight(mover, mover.ElevationFeet, o))
                     continue;
-                if (!endsCharge && (o.IsHelplessLikeConditionState() || (mover.Stats.IsSwarm && o.Team != mover.Team)))
+                if (!endsCharge && (o.IsHelplessLikeConditionState() || mover.Stats.IsSwarm))
                     continue;
                 return true;
             }

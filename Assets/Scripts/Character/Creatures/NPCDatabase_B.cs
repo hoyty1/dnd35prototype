@@ -107,7 +107,7 @@ public static partial class NPCDatabase
             {
                 "Swarm attack (1d6)",
                 "Distraction (Fort DC 11)",
-                "Wounding (bleeding when reduced to 0 hp)",
+                "Wounding (a living creature it damages bleeds 1 hp per round until a DC 10 Heal check or healing magic)",
                 "Blindsense 20 ft",
                 "Fly 40 ft (good)",
                 "Swarm traits",

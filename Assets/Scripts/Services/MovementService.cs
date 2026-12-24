@@ -250,7 +250,7 @@ public class MovementService : MonoBehaviour
     /// <summary>
     /// Whether <paramref name="mover"/> may end a move with its footprint based at <paramref name="destination"/>:
     /// on the grid and not sharing a square with a living creature (PHB p.148), except that a swarm may end in
-    /// an enemy's square (MM p.316). The same rule <see cref="FindPath(CharacterController, Vector2Int, bool, int?, bool, bool, bool)"/>
+    /// any creature's square (MM p.316). The same rule <see cref="FindPath(CharacterController, Vector2Int, bool, int?, bool, bool, bool)"/>
     /// applies to the path's last node, so the PC highlight and click check agree with the AI's paths (GRID-001).
     /// </summary>
     public bool IsValidMoveDestination(CharacterController mover, Vector2Int destination, int? destinationElevationFeet = null)

@@ -850,7 +850,7 @@ namespace Tests.Scenarios
         /// GameManager.EndMoveInLegalSpace asked directly for the cases a walk seldom gives (PHB p.148; GRID-029): two ogres
         /// put on overlapping spaces. A helpless ally's space is a legal end, and the last legal space of the path when the
         /// mover went on from it; not for a charge (owner interpretation 2026-10-29). A mover whose starting space was shared
-        /// too goes to the closest legal space; a rat swarm may end over an enemy (MM p.316) but not over an ally; a space past
+        /// too goes to the closest legal space; a rat swarm may end over an enemy and over an ally (MM p.316); a space past
         /// a Wall of Force is no closer legal space (PHB p.298).
         /// </summary>
         private static ScenarioDef IllegalEndSpaceCases()
@@ -912,7 +912,7 @@ namespace Tests.Scenarios
                         return back;
                     }),
                     Step.Assert("a swarm over an enemy stays", ctx => Case(ctx, "swarm", V(4, 18), V(2, 18), V(2, 18))),
-                    Step.Assert("a swarm over an ally does not", ctx => Case(ctx, "swarm", V(12, 10), V(11, 10), V(12, 10))),
+                    Step.Assert("a swarm over an ally stays too", ctx => Case(ctx, "swarm", V(12, 10), V(11, 10), V(11, 10))),
                     Step.Assert("the fixture's creatures stand apart again", ctx =>
                     {
                         Put(ctx, "ogre", 10, 7);

@@ -151,7 +151,7 @@ namespace Tests.Scenarios
             => Caster(name, "Wizard", level, wis: 10, intelligence: 16, feats);
 
         /// <summary>A Human neutral cleric: STR 10, DEX 12, CON 12, WIS 16 (+3); Cleric kit.</summary>
-        private static CharacterStats Cleric(string name, int level) => Caster(name, "Cleric", level, wis: 16, intelligence: 10);
+        internal static CharacterStats Cleric(string name, int level) => Caster(name, "Cleric", level, wis: 16, intelligence: 10);
 
         private static CharacterStats Caster(string name, string cls, int level, int wis, int intelligence, params string[] feats)
         {
@@ -172,7 +172,7 @@ namespace Tests.Scenarios
         /// Puts clones of <paramref name="spellId"/> into the first <paramref name="count"/> unused non-domain slots of
         /// <paramref name="level"/>. Throws (the job ends SetupFailed) when there are not enough such slots.
         /// </summary>
-        private static void Prepare(CharacterController c, int level, string spellId, int count = 1)
+        internal static void Prepare(CharacterController c, int level, string spellId, int count = 1)
         {
             SpellcastingComponent sc = c.Spellcasting;
             if (sc == null || sc.SpellSlots == null)

@@ -2168,7 +2168,7 @@ public class CombatUI : MonoBehaviour
             else if (actionInfo.ActionType == AoOProvokingAction.FirstAid)
             {
                 proceedText.AppendLine();
-                proceedText.AppendLine("First aid: Heal DC 15 (standard action)");
+                proceedText.AppendLine("First aid: Heal DC 15 for a dying creature, DC 10 for a bleeding wound (standard action)");
             }
             else if (actionInfo.ActionType == AoOProvokingAction.LoadCrossbow && actionInfo.Actor != null)
             {

@@ -651,7 +651,6 @@ public class CharacterController : MonoBehaviour
     [SerializeField] private int _regenerationAmountPerRound;
     [SerializeField] private DamageBypassTag _regenerationSuppressedBy = DamageBypassTag.None;
     [SerializeField] private int _regenerationSuppressedRoundsRemaining;
-    [SerializeField] private int _swarmBleedingPerRound;
 
     // Incorporeal creatures (Shadow, Wraith, Allip)
     [SerializeField] private bool _isIncorporeal;
@@ -6057,7 +6056,7 @@ public class CharacterController : MonoBehaviour
 
         int hpBefore = Stats.CurrentHP;
         int nonlethalBefore = Stats.NonlethalDamage;
-        int healedHp = Stats.HealDamage(_regenerationAmountPerRound, out int nonlethalHealed);
+        int healedHp = Stats.HealDamage(_regenerationAmountPerRound, out int nonlethalHealed, magical: false);
 
         if (healedHp > 0 || nonlethalHealed > 0)
         {

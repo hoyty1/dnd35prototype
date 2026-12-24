@@ -36,7 +36,7 @@ TurnService.StartTurnAtCurrentIndex -> OnTurnStarted
   GameManager.OnTurnStarted (_Core/GameManager.cs)
     ConditionService.OnTurnStart (CMB-006), TurnStartedEvent, domain powers
     BeginCombatantTurn(actor), every creature (_Core/GameManager.TurnStart.cs; batch 12 step 6, D3):
-                           Flaming Sphere, Melf's Acid Arrow, regeneration, TickTurnCooldowns,
+                           Flaming Sphere, Melf's Acid Arrow, a bleeding wound (BleedingRules), regeneration, TickTurnCooldowns,
                            once-per-round flags, Aid Another expiry, StartNewTurn,
                            the gaze saves (GazeRules.SaveAtTurnStart, batch 16 step 12, MM p.309:
                            also for a creature that cannot act; the skip gate then takes the turn

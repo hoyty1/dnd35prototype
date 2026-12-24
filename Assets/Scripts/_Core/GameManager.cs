@@ -9738,24 +9738,24 @@ public partial class GameManager : MonoBehaviour
 
     /// <summary>
     /// The First Aid button (PHB p.75-76, Table 8-2; combat basics step 12, CMB-224): the catalog's shared first-aid action
-    /// through <see cref="RunPlayerAction"/> on the one adjacent dying creature, or on the one the player picks when there
-    /// are several. A refusal shows its reason and the action panel.
+    /// through <see cref="RunPlayerAction"/> on the one patient (<see cref="GetFirstAidPatients"/>: dying or bleeding), or on
+    /// the one the player picks when there are several. A refusal shows its reason and the action panel.
     /// </summary>
     public void OnFirstAidButtonPressed()
     {
         CharacterController pc = ActivePC;
         if (pc == null || pc.Stats == null)
             return;
-        List<CharacterController> dying = GetAdjacentDyingCreatures(pc);
-        if (dying.Count <= 1)
+        List<CharacterController> patients = GetFirstAidPatients(pc);
+        if (patients.Count <= 1)
         {
-            RunPlayerAction(ActionContext.For(ActionIds.FirstAid, pc, ActorSource.Ui, dying.Count == 1 ? dying[0] : null));
+            RunPlayerAction(ActionContext.For(ActionIds.FirstAid, pc, ActorSource.Ui, patients.Count == 1 ? patients[0] : null));
             return;
         }
         CombatUI?.ShowCharacterSelectionUI(
             title: "First Aid - Select Patient",
-            body: $"{pc.Stats.CharacterName}, choose an adjacent dying creature to stabilize (Heal DC {FirstAidDc}):",
-            characters: dying,
+            body: $"{pc.Stats.CharacterName}, choose a dying creature to stabilize (Heal DC {FirstAidDc}) or a bleeding one to tend (Heal DC {BleedingRules.HealCheckDc}):",
+            characters: patients,
             onSelect: patient => RunPlayerAction(ActionContext.For(ActionIds.FirstAid, pc, ActorSource.Ui, patient)),
             onCancel: () => ShowActionChoices(),
             optionButtonColorOverride: new Color(0.2f, 0.5f, 0.35f, 1f));

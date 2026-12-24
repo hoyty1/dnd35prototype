@@ -538,7 +538,8 @@ public partial class GameManager
 
     // ── First aid (combat basics step 12, CMB-224): PHB p.75-76 (Heal: first aid, DC 15, a standard action, untrained),
     // Table 8-2 p.141 (make a dying friend stable: a standard action that provokes), p.145 (a DC 15 Heal check makes a
-    // dying character stable). ──
+    // dying character stable). The same action, check and button stop a bleeding wound at DC 10 (MM p.238, the bat swarm's
+    // wounding; BleedingRules, CRE-352). ──
 
     /// <summary>The DC of first aid (PHB p.75-76).</summary>
     internal const int FirstAidDc = 15;
@@ -550,31 +551,37 @@ public partial class GameManager
     internal const string FirstAidNoHealCheckReason = "cannot make a Heal check";
 
     /// <summary>
-    /// The dying creatures <paramref name="actor"/> could give first aid to now: alive, dying (HPState.Dying: below 0 hp
+    /// The creatures <paramref name="actor"/> could give first aid to now: the bleeding ones it may tend (itself too, else
+    /// adjacent and no enemy; <see cref="FirstAidStopsBleedingOf"/>) and the dying: alive, dying (HPState.Dying: below 0 hp
     /// and losing hit points, PHB p.145) and adjacent to it (IsAdjacent: the 3D distance between the nearest squares,
     /// GetMinimumDistanceToTarget; touch range, delegated RAW reading 2026-12-20). Any creature, an enemy too (the
     /// skill names no side; delegated RAW reading 2026-12-20, RULES_COVERAGE 4.1); the AI healer picks among its allies.
     /// </summary>
-    internal List<CharacterController> GetAdjacentDyingCreatures(CharacterController actor)
+    internal List<CharacterController> GetFirstAidPatients(CharacterController actor)
     {
-        var dying = new List<CharacterController>();
+        var patients = new List<CharacterController>();
         if (actor == null || actor.Stats == null)
-            return dying;
+            return patients;
         foreach (CharacterController c in GetAllCharacters())
         {
-            if (c == null || c == actor || c.Stats == null || c.Stats.IsDead || c.IsDead)
-                continue;
-            if (c.CurrentHPState != HPState.Dying || !IsAdjacent(actor, c))
-                continue;
-            dying.Add(c);
+            if (GetFirstAidTargetRefusal(actor, c) == null)
+                patients.Add(c);
         }
-        return dying;
+        return patients;
     }
+
+    /// <summary>
+    /// Whether <paramref name="actor"/> may stop <paramref name="patient"/>'s bleeding by a Heal check (MM p.238): a bleeding
+    /// creature that is no enemy, the actor itself included. Delegated RAW reading 2026-12-23 (RULES_COVERAGE 4.1): the book
+    /// names only the check, so it is made as first aid is (a standard action, in touch reach, provoking).
+    /// </summary>
+    internal static bool FirstAidStopsBleedingOf(CharacterController actor, CharacterController patient)
+        => BleedingRules.IsBleeding(patient) && (patient == actor || !TeamUtility.IsEnemy(actor, patient));
 
     /// <summary>
     /// Why <paramref name="actor"/> cannot give first aid now, or null (the first-aid entry's CanStart): a standard action
     /// left (PHB p.75-76, Table 8-2), not grappling or pinned (PHB p.156), able to make a Heal check (Heal is not
-    /// trained-only, PHB p.75; CharacterStats.CanAttemptSkill), and a dying creature adjacent to it. Pure, unlogged.
+    /// trained-only, PHB p.75; CharacterStats.CanAttemptSkill), and a patient (<see cref="GetFirstAidPatients"/>). Pure, unlogged.
     /// </summary>
     internal string GetFirstAidDisabledReason(CharacterController actor)
     {
@@ -587,18 +594,21 @@ public partial class GameManager
             return grappled;
         if (!actor.Stats.CanAttemptSkill("Heal"))
             return FirstAidNoHealCheckReason;
-        if (GetAdjacentDyingCreatures(actor).Count == 0)
-            return "no dying creature adjacent";
+        if (GetFirstAidPatients(actor).Count == 0)
+            return "no dying or bleeding creature adjacent";
         return null;
     }
 
-    /// <summary>Why <paramref name="actor"/> cannot give first aid to <paramref name="patient"/>, or null: another creature, alive, dying, adjacent.</summary>
+    /// <summary>Why <paramref name="actor"/> cannot give first aid to <paramref name="patient"/>, or null: a living creature that is dying (another one) or bleeding (<see cref="FirstAidStopsBleedingOf"/>), adjacent.</summary>
     internal string GetFirstAidTargetRefusal(CharacterController actor, CharacterController patient)
     {
-        if (patient == null || patient.Stats == null || patient.Stats.IsDead || patient.IsDead || patient == actor)
+        if (patient == null || patient.Stats == null || patient.Stats.IsDead || patient.IsDead)
             return "no creature to give first aid to";
-        if (patient.CurrentHPState != HPState.Dying)
-            return patient.Stats.CharacterName + " is not dying";
+        bool bleeding = FirstAidStopsBleedingOf(actor, patient);
+        if (patient == actor)
+            return bleeding ? null : "no creature to give first aid to";
+        if (patient.CurrentHPState != HPState.Dying && !bleeding)
+            return patient.Stats.CharacterName + " is not dying or bleeding";
         if (!IsAdjacent(actor, patient))
             return patient.Stats.CharacterName + " is not adjacent to " + actor.Stats.CharacterName;
         return null;
@@ -610,8 +620,10 @@ public partial class GameManager
     /// nothing), the standard action is paid and every threatening foe takes its attack of opportunity (Table 8-2: making
     /// a dying friend stable provokes); then, unless an attack dropped the actor, it makes a Heal check (untrained allowed;
     /// d20 context <see cref="FirstAidCheckContext"/>): at DC 15 or more the patient becomes stable
-    /// (CharacterController.Stabilize), else nothing happens (the check may be tried again, PHB p.76). Performed when the
-    /// action was paid; <see cref="ActionOutcome.CoreOutcome"/> is whether the patient was stabilized.
+    /// (CharacterController.Stabilize), else nothing happens (the check may be tried again, PHB p.76). The same check at DC 10
+    /// or more stops a bleeding wound (<see cref="BleedingRules"/>, MM p.238), of a patient that is dying or not. Performed
+    /// when the action was paid; <see cref="ActionOutcome.CoreOutcome"/> is whether a dying patient was stabilized, or the
+    /// bleeding of another stopped.
     /// </summary>
     internal IEnumerator ActionCore_FirstAid(CharacterController actor, CharacterController patient, ActorSource source, IActionDecider decider, ActionOutcome o)
     {
@@ -644,7 +656,9 @@ public partial class GameManager
 
         string actorName = actor.Stats.CharacterName;
         string patientName = patient.Stats.CharacterName;
-        if (patient.IsDead || patient.Stats.IsDead || patient.CurrentHPState != HPState.Dying)
+        bool dying = patient.CurrentHPState == HPState.Dying;
+        bool bleeding = FirstAidStopsBleedingOf(actor, patient);
+        if (patient.IsDead || patient.Stats.IsDead || (!dying && !bleeding))
         {
             CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{patientName} no longer needs first aid; {actorName}'s action is spent."));
             o.CoreOutcome = false;
@@ -663,6 +677,18 @@ public partial class GameManager
             yield break;
         }
         int total = actor.Stats.RollSkillCheck("Heal", FirstAidCheckContext);
+        bool stopsBleeding = bleeding && total >= BleedingRules.HealCheckDc;
+        if (!dying)
+        {
+            CombatUI?.ShowCombatLog(stopsBleeding
+                ? CombatLogHelper.Success("🩹", $"{actorName} tends {(patient == actor ? "its own" : patientName + "'s")} bleeding wound: Heal {total} vs DC {BleedingRules.HealCheckDc}, success.")
+                : CombatLogHelper.Failure("🩹", $"{actorName} tends {(patient == actor ? "its own" : patientName + "'s")} bleeding wound: Heal {total} vs DC {BleedingRules.HealCheckDc}, failure; it still bleeds."));
+            if (stopsBleeding)
+                BleedingRules.Stop(patient, "first aid");
+            o.CoreOutcome = stopsBleeding;
+            UpdateAllStatsUI();
+            yield break;
+        }
         bool stabilized = total >= FirstAidDc;
         if (stabilized)
         {
@@ -673,6 +699,8 @@ public partial class GameManager
         {
             CombatUI?.ShowCombatLog(CombatLogHelper.Failure("🩹", $"{actorName} gives first aid to {patientName}: Heal {total} vs DC {FirstAidDc}, failure; {patientName} is still dying."));
         }
+        if (stopsBleeding)
+            BleedingRules.Stop(patient, "first aid");
         o.CoreOutcome = stabilized;
         UpdateAllStatsUI();
     }

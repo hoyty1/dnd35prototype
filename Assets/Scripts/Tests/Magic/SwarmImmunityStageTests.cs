@@ -46,6 +46,7 @@ public static class SwarmImmunityStageTests
         TestSpellTargeting();
         TestImmunity();
         TestEnergyRules();
+        TestWhoIsHarmed();
 
         if (GameManager.Instance != null)
         {
@@ -73,6 +74,46 @@ public static class SwarmImmunityStageTests
             _failed++;
             Debug.LogError($"  FAIL: {testName}" + (string.IsNullOrEmpty(detail) ? "" : " - " + detail));
         }
+    }
+
+    // ── Whom swarm damage harms and distracts (CRE-060, CRE-352, CRE-353) ─────────
+
+    private static void TestWhoIsHarmed()
+    {
+        CharacterController swarm = TestHelpers.CreateCharacter("Test Swarm", level: 4, gridPosition: new Vector2Int(40, 40));
+        CharacterController victim = TestHelpers.CreateCharacter("Test Victim", level: 4, gridPosition: new Vector2Int(41, 40));
+        try
+        {
+            swarm.Stats.IsSwarm = true;
+            swarm.Stats.SwarmTraits = new SwarmTraits { IsSwarm = true, SwarmDamageType = DamageType.Piercing };
+            Assert(!SwarmRules.Covers(swarm, victim), "A swarm harms no creature beside its space (MM p.316)");
+            Assert(!SwarmRules.Covers(swarm, swarm), "A swarm does not harm itself");
+            Assert(SwarmRules.CanHurt(victim) && SwarmRules.CanDistract(swarm, victim), "A living creature without damage reduction is harmed and distracted");
+
+            victim.Stats.AddDamageReduction(5, DamageBypassTag.Magic);
+            Assert(SwarmRules.CanDistract(swarm, victim), "Damage reduction 5 leaves 1 of the most a 1d6 swarm deals: still distracted");
+            victim.Stats.AddDamageReduction(10, DamageBypassTag.Magic);
+            Assert(!SwarmRules.CanDistract(swarm, victim), "Damage reduction 10 stops a 1d6 swarm's damage: no distraction (MM p.316)");
+
+            swarm.Stats.SwarmTraits.AttackBypassTags = NPCDatabase.Get("hellwasp_swarm").Clone().SwarmTraits.AttackBypassTags;
+            Assert(victim.Stats.FlatMitigationAgainst(SwarmRules.AttackPacket(swarm)) == 0, "The hellwasp swarm's attack passes damage reduction 10/magic (MM p.238)");
+            swarm.Stats.SwarmTraits.AttackBypassTags = DamageBypassTag.None;
+
+            victim.Stats.IsSwarm = true;
+            victim.Stats.Immunities = new CreatureImmunities { immuneToWeaponDamage = false };
+            Assert(SwarmRules.CanHurt(victim), "A swarm of Tiny creatures can be hurt by another swarm");
+            victim.Stats.Immunities.immuneToWeaponDamage = true;
+            Assert(!SwarmRules.CanHurt(victim), "A swarm immune to weapon damage is not hurt by a swarm's attack (delegated RAW reading 2026-12-23)");
+        }
+        finally
+        {
+            TestHelpers.DestroyCharacters(swarm, victim);
+        }
+
+        Assert(BleedingRules.HealCheckDc == 10 && BleedingRules.HitPointsPerRound == 1, "A bleeding wound costs 1 hp a round, DC 10 to stop (MM p.238)");
+        NPCDefinition bats = NPCDatabase.Get("bat_swarm"), rats = NPCDatabase.Get("rat_swarm"), spiders = NPCDatabase.Get("spider_swarm");
+        Assert(bats.SwarmTraits.HasWounding && rats.SwarmTraits.HasDisease && spiders.SwarmTraits.HasPoison
+            && PoisonDatabase.GetPoison(spiders.SwarmTraits.PoisonId) != null, "The bat, rat and spider swarms carry their wounding, disease and poison");
     }
 
     // ── The damage dice (CRE-007) ───────────────────────────────────────

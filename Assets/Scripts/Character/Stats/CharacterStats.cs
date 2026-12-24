@@ -6304,8 +6304,10 @@ public class CharacterStats
     /// Heal damage with D&D 3.5 nonlethal-first ordering.
     /// Healing removes nonlethal damage first, then restores lethal HP damage.
     /// Returns healed lethal HP and outputs removed nonlethal amount.
+    /// Magical healing also stops a bleeding wound (MM p.238; BleedingRules), also at full hit points;
+    /// <paramref name="magical"/> is false for a creature's own regeneration (MM p.314), which is no healing magic.
     /// </summary>
-    public int HealDamage(int amount, out int nonlethalHealed)
+    public int HealDamage(int amount, out int nonlethalHealed, bool magical = true)
     {
         if (HasNormalizedCondition(CombatConditionType.Petrified))
         {
@@ -6319,6 +6321,9 @@ public class CharacterStats
             nonlethalHealed = 0;
             return 0;
         }
+
+        if (magical)
+            BleedingRules.StopByHealingMagic(OwnerCharacter);
 
         nonlethalHealed = Mathf.Min(NonlethalDamage, remaining);
         if (nonlethalHealed > 0)

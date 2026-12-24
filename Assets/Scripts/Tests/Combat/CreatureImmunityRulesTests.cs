@@ -448,20 +448,7 @@ public static class CreatureImmunityRulesTests
         stats.Immunities = def.Immunities != null ? def.Immunities.Clone() : new CreatureImmunities();
         stats.IsSwarm = def.IsSwarm;
         stats.SwarmTraits = def.SwarmTraits != null
-            ? new SwarmTraits
-            {
-                IsSwarm = def.SwarmTraits.IsSwarm,
-                SwarmDamageDice = def.SwarmTraits.SwarmDamageDice,
-                DistractionDC = def.SwarmTraits.DistractionDC,
-                HasPoison = def.SwarmTraits.HasPoison,
-                HasDisease = def.SwarmTraits.HasDisease,
-                HasWounding = def.SwarmTraits.HasWounding,
-                SwarmDamageType = def.SwarmTraits.SwarmDamageType,
-                PoisonId = def.SwarmTraits.PoisonId,
-                PoisonDcModifier = def.SwarmTraits.PoisonDcModifier,
-                DiseaseType = def.SwarmTraits.DiseaseType,
-                DiseaseDcModifier = def.SwarmTraits.DiseaseDcModifier
-            }
+            ? def.SwarmTraits.Clone()
             : new SwarmTraits();
         stats.CanMakeAttacksOfOpportunity = def.CanMakeAttacksOfOpportunity;
         stats.ApplyMindlessTrait(def.IsMindless);

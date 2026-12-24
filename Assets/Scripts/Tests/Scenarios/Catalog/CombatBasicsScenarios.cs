@@ -3049,7 +3049,7 @@ namespace Tests.Scenarios
         // -- Step 9: line of effect between two creatures (R10; GRID-009, GRID-037) --
 
         /// <summary>Raises a Wall of Force (PHB p.298) on <paramref name="cells"/>, <paramref name="heightFeet"/> tall (0: to the ceiling); in force once its Start has run.</summary>
-        private static void RaiseWallOfForce(IEnumerable<Vector2Int> cells, int heightFeet)
+        internal static void RaiseWallOfForce(IEnumerable<Vector2Int> cells, int heightFeet)
         {
             var set = new HashSet<Vector2Int>(cells);
             Vector2Int first = set.First();
@@ -4162,7 +4162,7 @@ namespace Tests.Scenarios
                 .Force(100, 50, CharacterController.StabilizationCheckContext, -1)
                 .Initiative("medic", "east", "west", "orc")
                 .Turn("medic", 1,
-                    Step.Assert("two patients", ctx => { Fact(ctx, "patients", ctx.Gm.GetAdjacentDyingCreatures(ctx.Get("medic")).Count); return true; }),
+                    Step.Assert("two patients", ctx => { Fact(ctx, "patients", ctx.Gm.GetFirstAidPatients(ctx.Get("medic")).Count); return true; }),
                     Step.FirstAid("west"),
                     Step.Assert("after the first aid", ctx =>
                     {

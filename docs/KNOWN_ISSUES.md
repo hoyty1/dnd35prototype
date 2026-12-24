@@ -31,16 +31,16 @@ Entries per section:
 | [Build, repo and tooling](issues/REPO.md) | REPO | 0 | 4 | 8 | 12 | REPO-019 |
 | [Runtime loop and core](issues/CORE.md) | CORE | 0 | 5 | 27 | 32 | CORE-042 |
 | [Combat](issues/CMB.md) | CMB | 0 | 62 | 218 | 280 | CMB-433 |
-| [Grid and movement](issues/GRID.md) | GRID | 0 | 14 | 27 | 41 | GRID-057 |
+| [Grid and movement](issues/GRID.md) | GRID | 0 | 13 | 27 | 40 | GRID-057 |
 | [Spells and metamagic](issues/SPL.md) | SPL | 0 | 138 | 322 | 460 | SPL-574 |
 | [Characters, feats and classes](issues/CHR.md) | CHR | 0 | 57 | 135 | 192 | CHR-255 |
-| [Creatures, templates and summoning](issues/CRE.md) | CRE | 0 | 232 | 175 | 407 | CRE-482 |
+| [Creatures, templates and summoning](issues/CRE.md) | CRE | 0 | 228 | 173 | 401 | CRE-482 |
 | [Encounters](issues/ENC.md) | ENC | 0 | 16 | 33 | 49 | ENC-058 |
 | [Items, store, crafting and treasure](issues/ITM.md) | ITM | 0 | 107 | 304 | 411 | ITM-528 |
 | [AI](issues/AI.md) | AI | 0 | 5 | 71 | 76 | AI-125 |
 | [UI](issues/UI.md) | UI | 1 | 5 | 63 | 69 | UI-072 |
 | [Tests](issues/TST.md) | TST | 0 | 1 | 37 | 38 | TST-062 |
-| **All** | | 1 | 646 | 1420 | 2067 | |
+| **All** | | 1 | 641 | 1418 | 2060 | |
 
 ## Top issues
 
@@ -57,8 +57,6 @@ The entries that matter most in fights of levels 1-8, at most 25: the High ones 
 | [CMB-215](issues/CMB.md) | Med | CMB | Natural touch attacks are rolled against full AC, and those without damage are never made | Yes |
 | [CRE-018](issues/CRE.md) | Med | CRE | Constrict, swallow whole and trample are not implemented | Yes |
 | [CRE-280](issues/CRE.md) | Med | CRE | Rend is not implemented | Yes |
-| [CRE-353](issues/CRE.md) | Med | CRE | A 10-ft swarm hurts only creatures on one of its four squares | Yes |
-| [CRE-014](issues/CRE.md) | Med | CRE | Swarm poison is never applied | Yes |
 | [CMB-376](issues/CMB.md) | Med | CMB | A blinded creature still sees every enemy when it aims spells and ranged attacks | Yes |
 | [CMB-342](issues/CMB.md) | Med | CMB | No light model: every battle is fully lit for every creature | Yes |
 | [SPL-110](issues/SPL.md) | Med | SPL | Hold Person and its kin never allow the new save each round | Yes |

@@ -2267,7 +2267,7 @@ namespace Tests.Scenarios
                 case StepKind.FirstAid:
                     // The First Aid button (combat basics step 12); the patient list opens only with two or more dying creatures adjacent.
                     if (target == null) { _awaitNote = "no patient"; break; }
-                    if (gm.GetAdjacentDyingCreatures(_actor).Count > 1)
+                    if (gm.GetFirstAidPatients(_actor).Count > 1)
                     {
                         gm.OnFirstAidButtonPressed();
                         if (!gm.Harness_ChooseSelectionOption(target.Stats.CharacterName)) { _awaitNote = "no patient option " + target.Stats.CharacterName; gm.CombatUI?.HidePickUpItemSelection(); }

@@ -870,19 +870,20 @@ public class ActionButtonPanel : MonoBehaviour
         else totalDefenseLabel = "Total Defense (Std) [Unavailable]";
         states.Set(TotalDefenseButton, new ActionButtonState(true, canTotalDefense, totalDefenseLabel));
 
-        // First aid (PHB p.75-76, Table 8-2; combat basics step 12, CMB-224): shown while a dying creature is adjacent
-        // or the action can be taken; enabled by the catalog executor's CanStart, the gate the AI's runner checks too.
+        // First aid (PHB p.75-76, Table 8-2; combat basics step 12, CMB-224): shown while there is a patient
+        // (GameManager.GetFirstAidPatients: a dying or bleeding creature) or the action can be taken; enabled by the catalog executor's CanStart, the gate the AI's runner checks too.
         ActionDefinition firstAid = ActionCatalog.Get(ActionIds.FirstAid);
         Legality firstAidStart = firstAid != null && firstAid.Executor != null
             ? firstAid.Executor.CanStart(pc)
             : Legality.Refused(LegalityBar.Other, "no executor");
         GameManager firstAidGm = GameManager.Instance;
-        bool dyingAdjacent = firstAidGm != null && firstAidGm.GetAdjacentDyingCreatures(pc).Count > 0;
+        List<CharacterController> patients = firstAidGm != null ? firstAidGm.GetFirstAidPatients(pc) : new List<CharacterController>();
+        int firstAidDc = patients.Exists(p => p.CurrentHPState == HPState.Dying) ? GameManager.FirstAidDc : BleedingRules.HealCheckDc;
         string firstAidLabel;
-        if (firstAidStart.Ok) firstAidLabel = "First Aid (Std, Heal DC 15)";
+        if (firstAidStart.Ok) firstAidLabel = $"First Aid (Std, Heal DC {firstAidDc})";
         else if (firstAidStart.Bar == LegalityBar.Action && !context.Actions.HasStandardAction) firstAidLabel = "First Aid (Std) [Used]";
         else firstAidLabel = "First Aid (Std) [Unavailable]";
-        states.Set(FirstAidButton, new ActionButtonState(firstAidStart.Ok || dyingAdjacent, firstAidStart.Ok, firstAidLabel));
+        states.Set(FirstAidButton, new ActionButtonState(firstAidStart.Ok || patients.Count > 0, firstAidStart.Ok, firstAidLabel));
 
         // Ready (combat basics step 17, D1; PHB p.160): a standard action; enabled by the catalog executor's CanStart
         // (ReadyRules.StartRefusal), the gate the AI's runner and the legal set read too. The panel's lists check the rest.

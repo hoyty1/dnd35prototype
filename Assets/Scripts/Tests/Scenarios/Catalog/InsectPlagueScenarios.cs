@@ -326,7 +326,7 @@ namespace Tests.Scenarios
         private static void Rename(CharacterController c, string name) => c.Stats.CharacterName = name;
 
         /// <summary>Spends every slot of <paramref name="c"/>, then prepares <paramref name="spellId"/> unused in a regular slot of <paramref name="level"/> (a clone).</summary>
-        private static void PrepareAt(CharacterController c, int level, string spellId)
+        internal static void PrepareAt(CharacterController c, int level, string spellId)
         {
             SpellcastingComponent sc = c.Spellcasting;
             if (sc == null || sc.SpellSlots == null)

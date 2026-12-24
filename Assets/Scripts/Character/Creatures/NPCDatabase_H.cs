@@ -420,7 +420,7 @@ public static partial class NPCDatabase
                 new DamageResistanceEntry { Type = DamageType.Fire, Amount = 10 }
             },
             Immunities = new CreatureImmunities { immuneToWeaponDamage = true },
-            SwarmTraits = new SwarmTraits { SwarmDamageDice = "3d6", SwarmDamageType = DamageType.Piercing, DistractionDC = 18, HasPoison = true, PoisonId = "hellwasp_swarm_poison" }, // MM p.239: Fort DC 18 as printed, 1d6 Dex / 1d6 Dex
+            SwarmTraits = new SwarmTraits { SwarmDamageDice = "3d6", SwarmDamageType = DamageType.Piercing, DistractionDC = 18, HasPoison = true, PoisonId = "hellwasp_swarm_poison", AttackBypassTags = DamageBypassTag.Magic | DamageBypassTag.Evil }, // MM p.239: Fort DC 18 as printed, 1d6 Dex / 1d6 Dex
             NaturalAttacks = new List<NaturalAttackDefinition>(),
             CreatureTags = new List<string> { "Magical Beast", "Extraplanar", "Evil", "Swarm", CharacterStats.SwarmHiveMindTag, "Darkvision60", "MM35" },
             Feats = new List<string> { "Alertness" }, // MM skill feats added (CHR-067, combat basics step 10b)

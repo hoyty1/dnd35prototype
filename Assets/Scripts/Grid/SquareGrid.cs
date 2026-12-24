@@ -469,6 +469,8 @@ public class SquareGrid : MonoBehaviour
     /// - Intermediate path nodes may be occupied by allies (you can move through allies).
     /// - Intermediate path nodes may optionally be occupied by enemies (for maneuvers like overrun).
     /// - Destination node must be fully unoccupied by anyone except the mover itself.
+    /// - Swarms (MM p.237, p.316): a swarm may end over any creature, of either side (allowDestinationEnemyOverlap, which
+    ///   the callers set for a swarm), and any creature may pass through a swarm's squares (GRID-052).
     /// - An occupant whose space does not meet the mover's in height (the mover's space at moverBottomFeet, its current
     ///   elevation when null) neither blocks nor counts (batch 16 step 7, DR7): a flier passes over or ends above a
     ///   creature, and a creature walks under a flier.
@@ -511,22 +513,24 @@ public class SquareGrid : MonoBehaviour
 
                 bool isAllyOccupant = mover != null && occupant.Team == mover.Team;
 
-                // Final destination is normally unoccupied, but swarms can end movement overlapping enemies.
+                // The destination is normally unoccupied, but a swarm may share the space of any creature, friend, foe or
+                // another swarm (MM p.237, p.316).
                 if (isDestinationNode)
                 {
-                    if (isAllyOccupant)
-                        return false;
-
-                    bool allowEnemyOverlapAtDestination = allowDestinationEnemyOverlap
+                    bool swarmMayShare = allowDestinationEnemyOverlap
                         && mover != null
                         && mover.Stats != null
                         && mover.Stats.IsSwarm;
 
-                    if (!allowEnemyOverlapAtDestination)
+                    if (!swarmMayShare)
                         return false;
 
                     continue;
                 }
+
+                // Anyone may move through a swarm's squares, its enemies too (MM p.316).
+                if (occupant.Stats != null && occupant.Stats.IsSwarm)
+                    continue;
 
                 // During traversal, ally/enemy pass-through is controlled by the caller.
                 if (isAllyOccupant)

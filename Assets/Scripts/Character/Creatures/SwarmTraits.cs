@@ -21,6 +21,12 @@ public class SwarmTraits
     public DamageType SwarmDamageType = DamageType.Piercing;
 
     /// <summary>
+    /// What the swarm's attack counts as against damage reduction besides its damage type: None for a swarm whose entry says
+    /// nothing (its attack is nonmagical, MM p.316), Magic and Evil for the hellwasp swarm (MM p.238; SwarmRules.AttackPacket).
+    /// </summary>
+    public DamageBypassTag AttackBypassTags = DamageBypassTag.None;
+
+    /// <summary>
     /// Existing poison database id (for example: "medium_spider_poison").
     /// </summary>
     public string PoisonId;
@@ -39,4 +45,7 @@ public class SwarmTraits
     /// Modifier applied to the disease's base Fortitude DC.
     /// </summary>
     public int DiseaseDcModifier;
+
+    /// <summary>A copy with every field (all are values or text).</summary>
+    public SwarmTraits Clone() => (SwarmTraits)MemberwiseClone();
 }

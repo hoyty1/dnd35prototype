@@ -363,6 +363,21 @@ public static class DamagePackets
         };
 
     /// <summary>
+    /// The hit point a bleeding wound costs each round (MM p.238; <see cref="BleedingRules"/>): untyped and no attack, so
+    /// neither damage reduction nor resistance applies.
+    /// </summary>
+    public static DamagePacket Bleeding()
+        => new DamagePacket
+        {
+            Types = new HashSet<DamageType> { DamageType.Untyped },
+            AttackTags = DamageBypassTag.None,
+            IsRanged = false,
+            IsNonlethal = false,
+            Source = AttackSource.Other,
+            SourceName = "Bleeding",
+        };
+
+    /// <summary>
     /// Damage from a creature's own nonmagical attack that is not a weapon roll (a swarm attack, spittle): physical
     /// damage counts as a natural attack, so damage reduction applies unless the damage type bypasses it (MM p.316);
     /// energy damage ignores damage reduction (MM p.307).

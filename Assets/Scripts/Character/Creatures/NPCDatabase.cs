@@ -1347,20 +1347,7 @@ public class NPCDefinition
         clone.Beheading = Beheading;
         clone.ImprovedGrabMaxTargetSize = ImprovedGrabMaxTargetSize;
         clone.SwarmTraits = SwarmTraits != null
-            ? new SwarmTraits
-            {
-                IsSwarm = SwarmTraits.IsSwarm,
-                SwarmDamageDice = SwarmTraits.SwarmDamageDice,
-                DistractionDC = SwarmTraits.DistractionDC,
-                HasPoison = SwarmTraits.HasPoison,
-                HasDisease = SwarmTraits.HasDisease,
-                HasWounding = SwarmTraits.HasWounding,
-                SwarmDamageType = SwarmTraits.SwarmDamageType,
-                PoisonId = SwarmTraits.PoisonId,
-                PoisonDcModifier = SwarmTraits.PoisonDcModifier,
-                DiseaseType = SwarmTraits.DiseaseType,
-                DiseaseDcModifier = SwarmTraits.DiseaseDcModifier
-            }
+            ? SwarmTraits.Clone()
             : new SwarmTraits();
         clone.CanMakeAttacksOfOpportunity = CanMakeAttacksOfOpportunity;
         clone.RegenerationAmount = RegenerationAmount;

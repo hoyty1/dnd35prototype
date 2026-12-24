@@ -543,8 +543,9 @@ public partial class GameManager
 
     /// <summary>
     /// The living opponents whose space the attacker's footprint enters at <paramref name="basePosition"/>, other than those
-    /// in <paramref name="passed"/> (a defender that let it by or was knocked prone) and helpless ones, whose squares need
-    /// no overrun (PHB p.147; <paramref name="helpless"/>, when given, collects them).
+    /// in <paramref name="passed"/> (a defender that let it by or was knocked prone), helpless ones, whose squares need
+    /// no overrun (PHB p.147; <paramref name="helpless"/>, when given, collects them), and swarms, whose squares anyone moves
+    /// through (MM p.316).
     /// </summary>
     private List<CharacterController> GetOverrunOpponentsAt(CharacterController attacker, Vector2Int basePosition, HashSet<CharacterController> passed,
         List<CharacterController> helpless = null)
@@ -565,7 +566,7 @@ public partial class GameManager
                 CharacterController occupant = occupants[i];
                 if (occupant == null || occupant == attacker || occupant.Stats == null || occupant.Stats.IsDead)
                     continue;
-                if (!TeamUtility.IsEnemy(attacker, occupant))
+                if (!TeamUtility.IsEnemy(attacker, occupant) || occupant.Stats.IsSwarm)
                     continue;
                 if (passed != null && passed.Contains(occupant))
                     continue;
@@ -931,8 +932,8 @@ public partial class GameManager
     }
 
     /// <summary>
-    /// May <paramref name="attacker"/> overrun <paramref name="target"/>: a living opponent, not helpless (PHB p.147), at most
-    /// one size category larger (PHB p.157). With <paramref name="requireAdjacency"/>, also adjacent (not sharing the attacker's square, owner
+    /// May <paramref name="attacker"/> overrun <paramref name="target"/>: a living opponent, not helpless (PHB p.147) and no
+    /// swarm (MM p.316: anyone moves through it freely, so there is nothing to overrun), at most one size category larger (PHB p.157). With <paramref name="requireAdjacency"/>, also adjacent (not sharing the attacker's square, owner
     /// interpretation 2026-10-11, CMB-154) with room for the attacker in the defender's space; the move-through and the AI
     /// plan check the path instead.
     /// </summary>
@@ -955,6 +956,12 @@ public partial class GameManager
         {
             // A helpless opponent's square is moved through with no overrun (PHB p.147).
             reason = "Helpless: move through";
+            return false;
+        }
+
+        if (target.Stats.IsSwarm)
+        {
+            reason = "Swarm: move through";
             return false;
         }
 

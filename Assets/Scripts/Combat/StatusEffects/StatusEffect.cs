@@ -724,7 +724,7 @@ public static class ConditionRules
             Type = CombatConditionType.Bleeding,
             DisplayName = "Bleeding",
             ShortLabel = "BLD",
-            Description = "Loses HP at the start of each turn until bleeding is stopped.",
+            Description = "Loses 1 HP at the start of each turn until healing magic or a DC 10 Heal check (First Aid) stops it.",
             StackingRule = ConditionStackingRule.Refresh,
             MovementMultiplier = 1f
         });

@@ -263,7 +263,8 @@ public static class TumbleRules
     /// space meets the mover's new space at an overlapping height (R11; SquareGrid.SpacesMeetInHeight) and did not meet its
     /// space before the step, not helpless (a helpless opponent's square may be passed freely, PHB p.148) and not already
     /// passed in this move (<paramref name="move"/>). An opponent that fills its space (<see cref="CannotBeTumbledThrough"/>)
-    /// is listed even when helpless: it cannot be moved past at all (PHB p.148). Pure; in the order of the grid's occupants.
+    /// is listed even when helpless: it cannot be moved past at all (PHB p.148). A swarm is never listed: anyone moves
+    /// through its squares freely (MM p.316). Pure; in the order of the grid's occupants.
     /// </summary>
     public static List<CharacterController> EnemiesEntered(CharacterController mover, Vector2Int from, int fromFeet, Vector2Int to, int toFeet, TumbleMove move)
     {
@@ -278,7 +279,7 @@ public static class TumbleRules
         {
             if (before.Contains(c) || result.Contains(c))
                 continue;
-            if (c.Team == mover.Team || (c.IsHelplessLikeConditionState() && !CannotBeTumbledThrough(c)))
+            if (c.Team == mover.Team || c.Stats.IsSwarm || (c.IsHelplessLikeConditionState() && !CannotBeTumbledThrough(c)))
                 continue;
             if (move != null && move.ThroughPassed.Contains(c))
                 continue;

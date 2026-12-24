@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
 using DND35.AI;
 using DND35.AI.Profiles;
 using DND35.AI.Valuation;
@@ -322,7 +323,7 @@ public class AIService : MonoBehaviour
         // ── A stationary summon (Insect Plague's locust swarms, PHB p.244; batch 15 step 18 review, SPL-136) ──
         // It stays where it was summoned and pursues no one, so it neither searches nor picks a target: before the target
         // search below (which drops unseen, sanctuaried or sphere-enclosed foes and would send it searching), it only deals
-        // its swarm damage and distraction to every creature in its square, automatically (MM p.316: no attack roll, so
+        // its swarm damage and distraction to every creature in its space, automatically (MM p.316: no attack roll, so
         // concealment and invisibility do not matter). The shared movement legality refuses its voluntary movement too
         // (MovementService.CanStartMovement), for every controller.
         if (_gameManager.IsStationarySummon(npc) && GetProfile(npc) is SwarmAI stationarySwarm)
@@ -713,7 +714,7 @@ public class AIService : MonoBehaviour
                 if (!hasCastableCure)
                 {
                     var firstAid = new HealerFirstAidOutcome();
-                    yield return _gameManager.StartCoroutine(TryHealerFirstAid(npc, allCombatants, firstAid));
+                    yield return _gameManager.StartCoroutine(TryHealerFirstAid(npc, allCombatants, firstAid, tendBleeding: actionType == HealerActionType.PhysicalAttack));
                     if (firstAid.TurnDone || CombatEnded() || npc.Stats == null || !npc.CanTakeTurnActions())
                         yield break;
                     if (firstAid.Gave)
@@ -2261,9 +2262,10 @@ public class AIService : MonoBehaviour
 
     /// <summary>
     /// A healer with no castable cure gives first aid to a dying ally (PHB p.75-76, p.145, Table 8-2: a DC 15 Heal check,
-    /// a standard action that provokes; combat basics step 12, CMB-224): the dying allies (HPState.Dying), one already
-    /// beside it first, then the nearest (CasterLevelRules.DistanceToTarget, 3D); for each, in place when the first-aid entry
-    /// allows it now (its CanExecute: adjacent, GameManager.IsAdjacent), else a 5-foot step (no move this round, provokes
+    /// a standard action that provokes; combat basics step 12, CMB-224), else to a bleeding one or itself (DC 10, MM p.238,
+    /// CRE-352; <paramref name="tendBleeding"/>: only a healer with no spell to cast instead, and never while the swarm that
+    /// wounds the patient still lies on it, BleedingRules.WoundWillReopen): the dying allies (HPState.Dying) before the bleeding, one already beside it first, then the nearest
+    /// (CasterLevelRules.DistanceToTarget, 3D); for each, in place when the first-aid entry allows it now (its CanExecute: adjacent, GameManager.IsAdjacent), else a 5-foot step (no move this round, provokes
     /// nothing, PHB p.144) or one move action (GameManager.FindTouchApproachSquareForAI) to a square from which the patient
     /// is in touch reach. The attacks of opportunity are priced as the healer's touch approach prices them
     /// (<see cref="BuildHealerApproachContext"/>: the Role's price, at most AiBlend.AoOAgainstFloor for a patient this
@@ -2272,7 +2274,7 @@ public class AIService : MonoBehaviour
     /// decision-trace row "FirstAid" (outside the hash; legacy "none": no first aid before this step). An AI routine picks
     /// it only when the entry allows it (AiLegal.CanUse and the executor's CanExecute), so no pick runs outside the legal set.
     /// </summary>
-    private IEnumerator TryHealerFirstAid(CharacterController npc, List<CharacterController> all, HealerFirstAidOutcome outcome)
+    private IEnumerator TryHealerFirstAid(CharacterController npc, List<CharacterController> all, HealerFirstAidOutcome outcome, bool tendBleeding)
     {
         if (npc == null || npc.Stats == null || npc.Actions == null || outcome == null || _gameManager == null)
             yield break;
@@ -2286,19 +2288,25 @@ public class AIService : MonoBehaviour
             for (int i = 0; i < all.Count; i++)
             {
                 CharacterController c = all[i];
-                if (c == null || c == npc || c.Stats == null || c.Stats.IsDead || c.IsDead || c.CurrentHPState != HPState.Dying)
+                if (c == null || c.Stats == null || c.Stats.IsDead || c.IsDead)
                     continue;
-                if (!TeamUtility.IsAlly(npc, c))
+                if (c != npc && !TeamUtility.IsAlly(npc, c))
+                    continue;
+                bool dying = c != npc && c.CurrentHPState == HPState.Dying;
+                if (!dying && !(tendBleeding && BleedingRules.IsBleeding(c) && !BleedingRules.WoundWillReopen(c, all)))
                     continue;
                 patients.Add(c);
             }
         if (patients.Count == 0)
             yield break;
-        // Stable order: the nearest first (3D), then the combatant order.
+        // Stable order: the dying before the bleeding, the nearest first (3D), then the combatant order.
         var order = new List<int>();
         for (int i = 0; i < patients.Count; i++) order.Add(i);
         order.Sort((x, y) =>
         {
+            bool xDying = patients[x].CurrentHPState == HPState.Dying, yDying = patients[y].CurrentHPState == HPState.Dying;
+            if (xDying != yDying)
+                return xDying ? -1 : 1;
             int dx = CasterLevelRules.DistanceToTarget(npc, patients[x]);
             int dy = CasterLevelRules.DistanceToTarget(npc, patients[y]);
             return dx != dy ? dx.CompareTo(dy) : x.CompareTo(y);
@@ -2333,6 +2341,9 @@ public class AIService : MonoBehaviour
                     // this one by its provoker count).
                     reason = "too many foes threaten its square";
                 }
+                // Its own wound: treated where it stands or not at all.
+                if (p == npc)
+                    continue;
                 // A 5-foot step beside the patient.
                 if (_gameManager.CanTakeFiveFootStepForAI(npc))
                 {
@@ -2374,7 +2385,7 @@ public class AIService : MonoBehaviour
         if (AiDecisionTrace.HasOpenTurn(npc))
             AiDecisionTrace.Record(npc, "FirstAid", patient == null ? "none" : (square.HasValue ? (byStep ? "step+FirstAid" : "move+FirstAid") : "FirstAid"),
                 "none", 0f, patient == null
-                    ? $"dying allies={patients.Count} {reason} aooPrice={price:0.##}"
+                    ? $"patients={patients.Count} {reason} aooPrice={price:0.##}"
                     : $"patient={patient.Stats.CharacterName} aooPrice={price:0.##} maxProvokers={maxProvokers}");
         if (patient == null)
             yield break;
@@ -2539,12 +2550,14 @@ public class AIService : MonoBehaviour
     /// Moves <paramref name="npc"/> again with its standard action given up for a second move action (PHB p.135-136),
     /// through the one move executor the PC's second move uses (MoveRequest.ConvertingStandard); the log line shows only
     /// once the move starts. A refused move spends nothing. The caller has asked <see cref="AiLegal.CanMoveAgainNow"/>.
+    /// <paramref name="feet"/>: the height a flier ends at (null: its own).
     /// </summary>
-    private IEnumerator RunSecondMove(CharacterController npc, Vector2Int destination, CharacterController focus, MoveAttempt attempt)
+    private IEnumerator RunSecondMove(CharacterController npc, Vector2Int destination, CharacterController focus, MoveAttempt attempt, int? feet = null)
     {
         yield return _gameManager.StartCoroutine(
             _gameManager.MoveCharacterAlongComputedPathForAI(MoveRequest.ForAI(npc, destination, _gameManager.GetPlayerMoveSecondsPerStepForAI(), MoveSpend.MoveAction, attempt)
                 .ConvertingStandard()
+                .AtElevation(feet)
                 .LoggingOnStart(CombatLogHelper.Info("", $"{npc.Stats.CharacterName} gives up its standard action to move toward {focus.Stats.CharacterName}."))));
         if (attempt.Started && !CombatEnded())
             yield return CombatPacing.Wait(0.5f);
@@ -4256,7 +4269,7 @@ public class AIService : MonoBehaviour
                 yield break;
             _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{swarm.Stats.CharacterName} stays where it was summoned and swarms over its square."));
             yield return CombatPacing.Wait(0.3f);
-            yield return _gameManager.StartCoroutine(ApplySwarmDamageToOccupants(swarm, indiscriminate));
+            yield return _gameManager.StartCoroutine(ApplySwarmDamageToOccupants(swarm));
             yield break;
         }
 
@@ -4267,6 +4280,7 @@ public class AIService : MonoBehaviour
         {
             _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{swarm.Stats.CharacterName} finds no living creatures to swarm."));
             yield return CombatPacing.Wait(0.3f);
+            yield return _gameManager.StartCoroutine(ApplySwarmDamageToOccupants(swarm));
             yield break;
         }
 
@@ -4282,11 +4296,11 @@ public class AIService : MonoBehaviour
                 _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{swarm.Stats.CharacterName} is uncontrolled and attacks ally {target.Stats.CharacterName}!"));
         }
 
-        if (!swarm.IsTargetInCurrentWeaponRange(target) && AiLegal.CanMoveNow(swarm, _gameManager))
+        if (AiLegal.CanMoveNow(swarm, _gameManager) && SwarmMoveSquare(swarm, target, indiscriminate, out int? moveFeet) is Vector2Int moveSquare)
         {
             var swarmMove = new MoveAttempt();
             yield return _gameManager.StartCoroutine(
-                _gameManager.MoveCharacterAlongComputedPathForAI(MoveRequest.ForAI(swarm, target.GridPosition, _gameManager.GetPlayerMoveSecondsPerStepForAI(), MoveSpend.MoveAction, swarmMove)));
+                _gameManager.MoveCharacterAlongComputedPathForAI(MoveRequest.ForAI(swarm, moveSquare, _gameManager.GetPlayerMoveSecondsPerStepForAI(), MoveSpend.MoveAction, swarmMove).AtElevation(moveFeet)));
 
             // ── Death/disable check after swarm movement ──
             if (CombatEnded()) yield break; // victory or defeat already declared (CORE-011)
@@ -4315,10 +4329,10 @@ public class AIService : MonoBehaviour
         // Still over no creature it hunts (its first target or another its move ended on): it moves again with its standard
         // action (PHB p.135-136), which a swarm needs for nothing else, since its damage takes no action and falls on
         // whatever it covers at the end of its move (MM p.316).
-        bool coversOne = swarm.IsTargetInCurrentWeaponRange(target) || candidates.Exists(c => SwarmCovers(swarm, c));
-        if (!coversOne && AiLegal.CanMoveAgainNow(swarm, _gameManager))
+        bool coversOne = candidates.Exists(c => SwarmRules.Covers(swarm, c));
+        if (!coversOne && AiLegal.CanMoveAgainNow(swarm, _gameManager) && SwarmMoveSquare(swarm, target, indiscriminate, out int? againFeet) is Vector2Int againSquare)
         {
-            yield return _gameManager.StartCoroutine(RunSecondMove(swarm, target.GridPosition, target, new MoveAttempt()));
+            yield return _gameManager.StartCoroutine(RunSecondMove(swarm, againSquare, target, new MoveAttempt(), againFeet));
             if (CombatEnded() || !swarm.CanTakeTurnActions())
                 yield break;
             target = profile.ResolveTarget(swarm, candidates);
@@ -4337,28 +4351,132 @@ public class AIService : MonoBehaviour
 
         yield return CombatPacing.Wait(0.3f);
 
-        // ── Swarm automatic damage (MM p.239): At the end of the swarm's turn,
-        // any creature whose space the swarm occupies takes swarm damage automatically
-        // (no attack roll). Then each damaged creature must make a Fortitude save
-        // vs the distraction DC or become nauseated for 1 round.
-        yield return _gameManager.StartCoroutine(ApplySwarmDamageToOccupants(swarm, indiscriminate));
+        // ── Swarm automatic damage (MM p.316): at the end of the swarm's move every creature whose space it shares takes its
+        // damage (no attack roll), then the distraction save and the riders.
+        yield return _gameManager.StartCoroutine(ApplySwarmDamageToOccupants(swarm));
     }
 
     /// <summary>
-    /// Whether <paramref name="swarm"/> is over a living <paramref name="victim"/>, so its damage falls on it at the end of
-    /// the swarm's move (MM p.316): on any square of the creature's space, not only its anchor, so a Large creature with a
-    /// swarm on any of its four squares is hit (batch 15 step 18 review).
+    /// The square <paramref name="swarm"/> moves to for <paramref name="target"/>, null to stay, with the height in feet it
+    /// flies to (null: its own). It may lie on the target with any of its squares and harms everyone it covers (MM p.316), so
+    /// among the spaces over the target it takes one that harms the fewest of its own side
+    /// (<see cref="SwarmFriendsHarmed"/>; an <paramref name="indiscriminate"/> swarm spares nobody), the target's own square
+    /// on a tie, then the nearest; a space it has no way to (a wall) is passed over; a swarm already over the target stays
+    /// unless another space harms fewer. When the move stops short, a swarm that spares its friends stops where it harms none. A flying swarm goes to the target's height when one
+    /// move reaches it.
     /// </summary>
-    private static bool SwarmCovers(CharacterController swarm, CharacterController victim)
-        => victim != null && victim != swarm && victim.Stats != null && !victim.Stats.IsDead
-           && (victim.GridPosition == swarm.GridPosition || victim.GetOccupiedSquares().Contains(swarm.GridPosition));
+    private Vector2Int? SwarmMoveSquare(CharacterController swarm, CharacterController target, bool indiscriminate, out int? feet)
+    {
+        feet = null;
+        MovementService movement = _gameManager.GetComponent<MovementService>();
+        if (movement == null)
+            return swarm.IsTargetInCurrentWeaponRange(target) ? (Vector2Int?)null : target.GridPosition;
+
+        // On the target at the swarm's height, or at the height a flying swarm would go to.
+        int level = swarm.ElevationFeet;
+        int height = level;
+        if (!SquareGrid.SpacesMeetInHeight(swarm, null, target) && AerialMovementRules.CanFly(swarm.Stats))
+            height = Mathf.Min(target.ElevationFeet, AerialMovementRules.MaxElevationFeet(swarm));
+        bool covers = swarm.IsTargetInCurrentWeaponRange(target);
+        int harmedHere = covers ? SwarmFriendsHarmed(swarm, swarm.GridPosition, height, indiscriminate) : int.MaxValue;
+        if (harmedHere == 0)
+            return null;
+        int budget = _gameManager.GetCurrentMoveRangeSquares(swarm);
+
+        // The spaces over the target, the fewest friends harmed first, then the nearest (the target's own square before all).
+        var spaces = new List<(Vector2Int Anchor, int Harmed, int Distance)>();
+        foreach (Vector2Int square in target.GetOccupiedSquares())
+            foreach (Vector2Int offset in swarm.GetOccupiedSquaresAt(Vector2Int.zero))
+            {
+                Vector2Int anchor = square - offset;
+                if (anchor == swarm.GridPosition || spaces.Exists(s => s.Anchor == anchor)
+                    || !movement.IsValidMoveDestination(swarm, anchor, height) || SquareGridUtils.IsCellBlockedByWall(swarm, anchor))
+                    continue;
+                int harmed = SwarmFriendsHarmed(swarm, anchor, height, indiscriminate);
+                if (harmed < harmedHere)
+                    spaces.Add((anchor, harmed, anchor == target.GridPosition ? 0 : 1 + swarm.GetMinimumHorizontalDistanceToCell(anchor)));
+            }
+        spaces = spaces.OrderBy(s => s.Harmed).ThenBy(s => s.Distance).ToList();
+
+        if (height != level)
+            foreach (var space in spaces)
+                if (FlightReachable(swarm, space.Anchor, height, budget, int.MaxValue))
+                {
+                    feet = height;
+                    return space.Anchor;
+                }
+
+        // At its own height: the first of them it can get to, in this move or a later one (a wall may bar the best). A way
+        // longer than this move is followed as far as the move goes: the search within the budget would only try the straight line.
+        Func<Vector2Int, int, List<Vector2Int>> route = (anchor, range) =>
+            movement.FindPath(swarm, anchor, avoidThreats: false, maxRangeOverride: range)?.Path ?? new List<Vector2Int>();
+        List<Vector2Int> path = null;
+        foreach (var space in spaces)
+        {
+            List<Vector2Int> way = route(space.Anchor, budget);
+            if (way.Count > 0 && way[way.Count - 1] == space.Anchor)
+            {
+                // On the target when it gets there, whoever else it harms; under or over it, only the friends count.
+                if (height == level)
+                    return space.Anchor;
+                path = way;
+                break;
+            }
+            if (covers)
+                continue;
+            way = route(space.Anchor, UnlimitedRouteSquares);
+            if (way.Count == 0 || way[way.Count - 1] != space.Anchor)
+                continue;
+            while (way.Count > 0 && (SquareGridUtils.CalculatePathCost(swarm, swarm.GridPosition, way) > budget
+                || !movement.IsValidMoveDestination(swarm, way[way.Count - 1])))
+                way.RemoveAt(way.Count - 1);
+            path = way;
+            break;
+        }
+        if (path == null)
+        {
+            if (covers)
+                return null;
+            path = route(target.GridPosition, budget); // no way to any space over it: as near as the line toward it leads
+        }
+
+        // The move stops short of the target: at the path's last square where it harms no friend.
+        for (int i = path.Count - 1; i >= 0; i--)
+            if (movement.IsValidMoveDestination(swarm, path[i]) && SwarmFriendsHarmed(swarm, path[i], level, indiscriminate) == 0)
+                return path[i];
+        return null;
+    }
+
+    /// <summary>A path budget no way across the grid exceeds, to ask whether a square can be reached at all.</summary>
+    private const int UnlimitedRouteSquares = 1000;
 
     /// <summary>
-    /// D&D 3.5e swarm damage: automatically deals damage to all creatures occupying the
-    /// swarm's space at the end of its turn. No attack roll required.
-    /// Also triggers distraction (Fort save or nauseated 1 round).
+    /// The living creatures of <paramref name="swarm"/>'s own side its damage would hurt with its space at
+    /// <paramref name="anchor"/>, <paramref name="feet"/> up (MM p.316; SwarmRules.CanHarm); 0 for an <paramref name="indiscriminate"/> swarm.
     /// </summary>
-    private IEnumerator ApplySwarmDamageToOccupants(CharacterController swarm, bool indiscriminate)
+    private int SwarmFriendsHarmed(CharacterController swarm, Vector2Int anchor, int feet, bool indiscriminate)
+    {
+        if (indiscriminate)
+            return 0;
+        int harmed = 0;
+        List<Vector2Int> squares = swarm.GetOccupiedSquaresAt(anchor);
+        foreach (CharacterController c in _gameManager.GetAllCharactersForAI())
+        {
+            if (c == null || c == swarm || c.Stats == null || c.Stats.IsDead || TeamUtility.IsEnemy(swarm, c) || !SwarmRules.CanHarm(swarm, c))
+                continue;
+            if (SquareGrid.SpacesMeetInHeight(swarm, feet, c) && c.GetOccupiedSquares().Exists(squares.Contains))
+                harmed++;
+        }
+        return harmed;
+    }
+
+    /// <summary>
+    /// Swarm damage (MM p.316): every living creature whose space the swarm shares when its move ends, friend, foe or another
+    /// swarm (SwarmRules.Covers, CanHurt), takes its damage with no attack roll; then its distraction (a Fortitude save or
+    /// nauseated for 1 round, SwarmRules.CanDistract) and, when it dealt damage, its poison, disease or wounding
+    /// (SwarmRules.ApplyRiders).
+    /// </summary>
+    private IEnumerator ApplySwarmDamageToOccupants(CharacterController swarm)
     {
         if (swarm == null || swarm.Stats == null || !swarm.Stats.IsSwarm)
             yield break;
@@ -4379,25 +4497,27 @@ public class AIService : MonoBehaviour
             for (int i = 0; i < allChars.Count; i++)
             {
                 CharacterController victim = allChars[i];
-                if (!SwarmCovers(swarm, victim))
+                if (!SwarmRules.Covers(swarm, victim) || !SwarmRules.CanHurt(victim))
                     continue;
 
-                // Skip friendly creatures unless this is an indiscriminate swarm
-                if (!indiscriminate && !TeamUtility.IsEnemy(swarm, victim))
+                // A ward against summoned creatures keeps a summoned swarm's attack off: no damage, distraction or rider
+                // (PHB p.266; SwarmRules.CanHarm).
+                if (!SwarmRules.CanHarm(swarm, victim))
+                {
+                    _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Info("🛡", AlignmentProtectionRules.SummonedContactRefusal(swarm, victim) + "."));
                     continue;
+                }
 
                 // ── Roll swarm damage: the dice of the swarm's Hit Dice (MM p.316; SwarmRules, CRE-007) ──
                 int damage = SwarmRules.RollDamage(swarm.Stats);
                 if (damage <= 0)
                     continue;
 
-                // A swarm attack is a nonmagical natural attack: damage reduction applies unless the swarm's damage type
-                // bypasses it (MM p.316), and so do immunity and resistance; then the shared concentration and death
+                // A swarm attack is a natural attack: damage reduction applies unless the swarm's damage type or its entry
+                // (SwarmTraits.AttackBypassTags) bypasses it (MM p.316), and so do immunity and resistance; then the shared concentration and death
                 // checks (SPL-004, AI-006).
                 string dmgTypeStr = traits.SwarmDamageType.ToString();
-                DamagePacket swarmPacket = DamagePackets.CreatureAttack(swarm.Stats.CharacterName + " swarm", traits.SwarmDamageType);
-                swarmPacket.SourceCreature = swarm;
-                DamageResolutionResult dealt = _gameManager.DealDamage(victim, damage, swarmPacket);
+                DamageResolutionResult dealt = _gameManager.DealDamage(victim, damage, SwarmRules.AttackPacket(swarm));
                 _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Interrupted("", $"🐝 {swarm.Stats.CharacterName} swarm damage: {dealt.FinalDamage} {dmgTypeStr} damage to {victim.Stats.CharacterName}! (no attack roll){GameManager.DescribeMitigation(dealt)}"));
 
                 yield return CombatPacing.Wait(0.25f);
@@ -4409,11 +4529,8 @@ public class AIService : MonoBehaviour
                     continue;
                 }
 
-                // Distraction does not yet check MM p.316's "vulnerable to the swarm's damage" (immune, incorporeal, or
-                // damage reduction that stops the swarm's maximum) or living creatures only (CRE-060).
-
-                // ── Distraction: Fort save or nauseated 1 round (MM p.239) ──
-                if (traits.DistractionDC > 0)
+                // ── Distraction: Fort save or nauseated 1 round (MM p.316), only a living creature its damage could hurt ──
+                if (traits.DistractionDC > 0 && SwarmRules.CanDistract(swarm, victim))
                 {
                     var saveResult = SavingThrowResolver.ResolveFortitudeSave(
                         victim.Stats, traits.DistractionDC, $"{swarm.Stats.CharacterName} distraction",
@@ -4431,12 +4548,9 @@ public class AIService : MonoBehaviour
                     yield return CombatPacing.Wait(0.2f);
                 }
 
-                // ── Poison rider (if applicable) ──
-                if (traits.HasPoison && !string.IsNullOrEmpty(traits.PoisonId))
-                {
-                    _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Death("☠", $"{victim.Stats.CharacterName} is exposed to {swarm.Stats.CharacterName}'s poison!"));
-                    // Poison application handled by existing poison system if available
-                }
+                // ── Poison, disease, wounding: with the damage, so only when some got through ──
+                if (dealt.FinalDamage > 0)
+                    SwarmRules.ApplyRiders(swarm, victim, _gameManager);
             }
         }
         finally
@@ -4466,6 +4580,15 @@ public class AIService : MonoBehaviour
             // Indiscriminate swarms (Summon Swarm) attack ALL creatures including caster
             // No friend/foe distinction - purely distance-based targeting
             if (!indiscriminate && !TeamUtility.IsEnemy(swarm, candidate))
+                continue;
+
+            // One its attack cannot harm (SwarmRules.CanHarm) is no prey: it would lie on it for nothing. Summon Swarm's swarm
+            // goes for the nearest creature whatever it is (PHB p.289).
+            if (!indiscriminate && !SwarmRules.CanHarm(swarm, candidate))
+                continue;
+
+            // One aloft that a swarm on the ground can never share space with is no prey (MM p.316; CRE-441).
+            if (!SquareGrid.SpacesMeetInHeight(swarm, null, candidate) && !AerialMovementRules.CanFly(swarm.Stats))
                 continue;
 
             candidates.Add(candidate);
