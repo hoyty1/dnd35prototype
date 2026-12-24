@@ -85,6 +85,8 @@ public static class MovementLegalityTests
             TestMovementTerrainExemptions();
             TestFogCosts();
             TestFiveFootStepInFog();
+            TestDarkCosts();
+            TestMovesInTheDark();
             TestMinimumMove();
             TestMoveRequestBuilders();
             TestTumbleRules();
@@ -718,6 +720,122 @@ public static class MovementLegalityTests
             ExpectCosts("Above the fog's 20 ft.", Costs(fighter), "1 2 3 / 1 3");
             fighter.SetElevation(0, "test");
         });
+    }
+
+    /// <summary>Darkness is poor visibility on fog's terms, for whom it blinds (PHB p.163 Table 9-4, DMG p.302; batch 17 step 5, R4).</summary>
+    private static void TestDarkCosts()
+    {
+        GameManager gm = GameManager.Instance;
+        if (gm == null || gm.Grid == null)
+        {
+            Assert(false, "Dark costs: no GameManager grid");
+            return;
+        }
+        CharacterController fighter = Create("DC_Fighter");
+        CharacterController dwarf = Create("DC_Dwarf");
+        dwarf.Stats.Race = RaceDatabase.GetRace("Dwarf");
+        CharacterController elf = Create("DC_Elf");
+        elf.Stats.Race = RaceDatabase.GetRace("Elf");
+        CharacterController blindFighter = Create("DC_BlindFight");
+        blindFighter.Stats.Feats.Add("Blind-Fight");
+        CharacterController ghost = Create("DC_Ghost");
+        ghost.ConfigureIncorporeal(true);
+        CharacterController free = Create("DC_Free");
+        free.Stats.FreedomOfMovementActive = true;
+        CharacterController blinded = Create("DC_Blinded");
+        blinded.ApplyCondition(CombatConditionType.Blinded, 10, "Test");
+        CharacterController ogre = Create("DC_Ogre");
+        ogre.Stats.CurrentSizeCategory = SizeCategory.Large;
+        CharacterController flier = Create("DC_Flier");
+        flier.Stats.FlySpeedFeet = 60;
+        flier.Stats.FlyManeuverability = FlyManeuverability.Good;
+        AerialMovementRules.ManeuverabilityRow good = AerialMovementRules.Table21(FlyManeuverability.Good);
+        string Climb() => AerialMovementRules.VerticalCostSquares(flier, good, new Vector2Int(2, 2), 0, 10) + " " + AerialMovementRules.VerticalCostSquares(flier, good, new Vector2Int(2, 2), 10, 0);
+        string climbLit = Climb();
+
+        TestHelpers.InLight(LightLevel.Shadowy, () => ExpectCosts("Dim light slows nobody", Costs(fighter), "1 2 3 / 1 3"));
+        TestHelpers.InLight(LightLevel.Dark, () =>
+        {
+            ExpectCosts("Darkness doubles the cost for a human (DMG p.302)", Costs(fighter), "2 4 6 / 3 6");
+            ExpectCosts("Not for a dwarf's darkvision", Costs(dwarf), "1 2 3 / 1 3");
+            ExpectCosts("An elf sees no more than a human where nothing shines", Costs(elf), "2 4 6 / 3 6");
+            ExpectCosts("With Blind-Fight half the loss (PHB p.89)", Costs(blindFighter), "2 3 4 / 2 4");
+            ExpectCosts("An incorporeal creature none (MM p.311)", Costs(ghost), "1 2 3 / 1 3");
+            ExpectCosts("Freedom of Movement does not light the way", Costs(free), "2 4 6 / 3 6");
+            ExpectCosts("A blinded creature pays with its speed, not twice", Costs(blinded), "1 2 3 / 1 3");
+            Assert(climbLit == "4 1" && Climb() == "8 2", $"A flier pays double to climb and to dive in the dark ({climbLit} lit, {Climb()} dark)");
+            Assert(MovementTerrain.Classify(fighter, new Vector2Int(4, 2), out string why) == SquareHindrance.Slows && why == "darkness"
+                   && MovementTerrain.Classify(dwarf, new Vector2Int(4, 2), out _) == SquareHindrance.None, $"A dark square on a charge's line slows a human, not a dwarf ({why})");
+            TestHelpers.InZone<FogCloudAreaEffect>(1, 8, 0, 6, () =>
+            {
+                ExpectCosts("Fog in the dark is one poor visibility", Costs(fighter), "2 4 6 / 3 6");
+                ExpectCosts("With Freedom of Movement the dark's stays", Costs(free), "2 4 6 / 3 6");
+            });
+            TestHelpers.InZone<SolidFogAreaEffect>(1, 8, 0, 6, () => ExpectCosts("Solid Fog in the dark keeps its own price", Costs(fighter), "6 12 18 / 6 12"));
+            TestHelpers.InZone<SleetStormAreaEffect>(1, 8, 0, 6, () =>
+            {
+                ExpectCosts("Sleet's ice in the dark: the two multiply", Costs(fighter), "4 8 12 / 6 12");
+                ExpectCosts("For a dwarf the ice alone", Costs(dwarf), "2 4 6 / 3 6");
+            });
+            TestHelpers.InZone<DarknessAreaEffect>(1, 8, 0, 6, () => ExpectCosts("A Darkness spell sheds dim light: no slowing in it (PHB p.216, DR20)", Costs(fighter), "1 2 3 / 1 3"));
+            var cell = new Vector2Int(2, 2);
+            bool was = gm.IsDifficultTerrain(cell);
+            try
+            {
+                gm.SetAreaDifficultTerrain(new[] { cell }, true);
+                Assert(Cost(fighter, cell) == 4 && Cost(dwarf, cell) == 2, $"Dark difficult terrain: 4 a square (PHB p.163) ({Cost(fighter, cell)}, {Cost(dwarf, cell)})");
+            }
+            finally
+            {
+                if (!was)
+                    gm.SetAreaDifficultTerrain(new[] { cell }, false);
+            }
+        });
+        // Light to (3,2): 5 ft. bright, 10 ft. dim, from (1,2); an elf's twice as far.
+        TestHelpers.InLight(LightLevel.Dark, () =>
+        {
+            ExpectCosts("Out of the light: the dark square alone costs double", Costs(fighter), "1 2 4 / 1 4");
+            ExpectCosts("An elf's light reaches it", Costs(elf), "1 2 3 / 1 3");
+            Assert(Cost(ogre, new Vector2Int(2, 2)) == 1 && Cost(ogre, new Vector2Int(2, 2), new Vector2Int(3, 2)) == 3,
+                $"A Large creature pays when any of its squares is dark ({Cost(ogre, new Vector2Int(2, 2))}, {Cost(ogre, new Vector2Int(2, 2), new Vector2Int(3, 2))})");
+        }, new LightSource("Test light", 5, 10).LyingAt(new Vector2Int(1, 2)));
+        TestHelpers.InLight(LightLevel.Dark, () => ExpectCosts("A creature with a light of its own walks in it", Costs(fighter), "1 2 3 / 1 3"),
+            new LightSource("Ember", 5, 5).BorneBy(fighter));
+    }
+
+    /// <summary>In the dark a human neither runs, withdraws, charges nor takes a 5-foot step (PHB p.143, p.144, p.304; DMG p.302); a dwarf does.</summary>
+    private static void TestMovesInTheDark()
+    {
+        GameManager gm = GameManager.Instance;
+        Vector2Int? spot = gm != null && gm.Grid != null ? FreePair(gm.Grid) : null;
+        if (!spot.HasValue)
+        {
+            Assert(false, "Moves in the dark: no two free squares");
+            return;
+        }
+        Vector2Int from = spot.Value, to = from + Vector2Int.right;
+        CharacterController fighter = Create("MD_Fighter"), dwarf = Create("MD_Dwarf"), ghost = Create("MD_Ghost"), free = Create("MD_Free");
+        dwarf.Stats.Race = RaceDatabase.GetRace("Dwarf");
+        ghost.ConfigureIncorporeal(true);
+        free.Stats.FreedomOfMovementActive = true;
+        foreach (CharacterController c in new[] { fighter, dwarf, ghost, free })
+            c.GridPosition = from;
+        MovementService moves = gm.GetComponent<MovementService>();
+        bool Step(CharacterController c) => Ok(c, MoveKind.FiveFootStep) && moves.CanTake5FootStep(c, to);
+        TestHelpers.InLight(LightLevel.Dark, () =>
+        {
+            Assert(!Step(fighter) && !Step(free) && Step(dwarf) && Step(ghost), $"No 5-foot step in the dark (PHB p.144), Freedom of Movement or not; a dwarf and an incorporeal creature take one ({Why(fighter, MoveKind.FiveFootStep)})");
+            foreach (MoveKind kind in new[] { MoveKind.Run, MoveKind.Withdraw })
+                Assert(!Ok(fighter, kind) && !Ok(ghost, kind) && Ok(dwarf, kind), $"{kind}: not by a creature that the dark blinds ({Why(fighter, kind)})");
+            Assert(Ok(fighter, MoveKind.Move) && Ok(fighter, MoveKind.DoubleMove), "It may still move");
+            Assert(RunRules.IsSightObscuredAt(fighter, to, null, out string what) && what == "darkness" && !RunRules.IsSightObscuredAt(dwarf, to, null, out _), "A runner cannot see its way over a dark square");
+        });
+        TestHelpers.InLight(LightLevel.Dark, () =>
+        {
+            Assert(Ok(fighter, MoveKind.FiveFootStep) && !Step(fighter) && Ok(fighter, MoveKind.Run) && Ok(fighter, MoveKind.Withdraw), "On a lit square it may start each; the 5-foot step into the dark is refused");
+            Assert(!RunRules.IsSightObscuredAt(fighter, from, null, out _) && RunRules.IsSightObscuredAt(fighter, to, null, out _), "The run stops at the edge of the light");
+        }, new LightSource("Ember", 0, 1).LyingAt(from));
+        Assert(Step(fighter) && Ok(fighter, MoveKind.Run) && Ok(fighter, MoveKind.Withdraw), "In a bright room all of it is open again");
     }
 
     private static void TestFiveFootStepInFog()

@@ -552,13 +552,13 @@ public static class AerialMovementRules
 
     /// <summary>
     /// The cost in squares of a climb or dive of <paramref name="mover"/> in place at <paramref name="square"/>
-    /// (<see cref="FlightCostSquares"/>), with the fog of each 5 ft. it enters.
+    /// (<see cref="FlightCostSquares"/>), with the fog and the dark of each 5 ft. it enters.
     /// </summary>
     public static int VerticalCostSquares(CharacterController mover, ManeuverabilityRow row, Vector2Int square, int startFeet, int endFeet)
     {
         int squares = Mathf.Abs(endFeet - startFeet) / VerticalGeometry.FeetPerSquare;
         bool climb = endFeet > startFeet;
-        if (!MovementTerrain.AnyFog())
+        if (!MovementTerrain.AnyPoorVisibility())
             return FlightCostSquares(row, 0, climb ? squares : 0, climb ? 0 : squares);
         var count = new FlightCount();
         for (int i = 1; i <= squares; i++)
@@ -572,7 +572,7 @@ public static class AerialMovementRules
     /// <paramref name="startFeet"/> to <paramref name="endFeet"/> (batch 16 step 7, R12, DC9; one rule for the PC and the
     /// AI). The heights along the route: a climb as early as the up angle and the level flight owed after a dive allow
     /// (DMG p.20 "between down and up"), a dive as late as the down angle allows, so the flier keeps its height as long as it
-    /// can. The cost is <see cref="FlightCostSquares"/> at every square; fog raises it where the flier is in it, not the
+    /// can. The cost is <see cref="FlightCostSquares"/> at every square; fog and darkness raise it where the flier is in it, not the
     /// distance that the angles count (batch 17 step 4b, <see cref="FlightCount"/>). Refused (with <see cref="FlightPlan.Refusal"/>) when
     /// the mover cannot fly and the move leaves the ground, the end is above the ceiling or below the ground, or the angle
     /// or a level flight owed makes the height unreachable over the route. A level move (equal heights) is the route's own
@@ -609,7 +609,7 @@ public static class AerialMovementRules
         }
         plan.HorizontalSquares = horizontal;
 
-        bool fog = horizontal < SquareGridUtils.BlockedPathCost && MovementTerrain.AnyFog();
+        bool fog = horizontal < SquareGridUtils.BlockedPathCost && MovementTerrain.AnyPoorVisibility();
         if (endFeet == startFeet)
         {
             var level = new MoveCount();

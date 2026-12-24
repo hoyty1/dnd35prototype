@@ -18,8 +18,8 @@ using DND35e.Identifiers;
 /// readied counterspell is not offered in play, SPL-047). A Daylight no longer ends a whole Darkness zone on contact (the
 /// old DaylightAreaEffect.DispelOverlappingDarkness, which no owner decision recorded).
 /// </para>
-/// The game has no illumination model: "the otherwise prevailing light" is whatever the battle map has, which gives no
-/// concealment, so a suppressed square simply gives none.
+/// "The otherwise prevailing light" is <see cref="LightField"/>'s: the light of the room and of what burns in it. In a bright
+/// room a suppressed square simply gives no concealment; in a dark one it is as dark as without the two spells.
 /// </summary>
 public static class LightAgainstDarkness
 {
@@ -106,6 +106,27 @@ public static class LightAgainstDarkness
         return false;
     }
 
+    /// <summary>The highest level among <paramref name="zones"/> that hold the one square of <paramref name="at"/> at its height; 0 for none.</summary>
+    internal static int StrongestAt(IReadOnlyList<Zone> zones, CreatureLineOfEffect.Space at)
+    {
+        int level = 0;
+        for (int i = 0; i < zones.Count; i++)
+            if (zones[i].Level > level && zones[i].Cells.Contains(at.Base)
+                && (zones[i].Volume == null || zones[i].Volume.MeetsBandAt(at.Base, at.BottomFeet, at.HeightFeet)))
+                level = zones[i].Level;
+        return level;
+    }
+
+    /// <summary>Whether magical darkness prevails on the one square of <paramref name="at"/> at its height: no
+    /// Daylight and no bright light of a source with a spell of its level or higher (<see cref="LightField.ShinesInDarkness"/>, to
+    /// eyes that see bright light <paramref name="lowLight"/> times as far) keeps it lit.</summary>
+    internal static bool IsMagicallyDark(CreatureLineOfEffect.Space at, int lowLight = 1)
+    {
+        int darkness = StrongestAt(SightZones.DarknessInPlay, at);
+        return darkness > 0 && !LightSuppresses(StrongestAt(SightZones.LightInPlay, at), darkness)
+            && !LightField.ShinesInDarkness(at, darkness, lowLight);
+    }
+
     /// <summary>The darkness and light zones in play, as zones (for <see cref="DarkCells"/>).</summary>
     public static void CurrentZones(List<Zone> darkness, List<Zone> light)
     {
@@ -155,15 +176,17 @@ public static class LightAgainstDarkness
 
     /// <summary>
     /// The magically dark squares, zone by zone with their heights, as sight meets them (SightZones; batch 17 step 4): the
-    /// zones in play, and for the AI's value of a darkness or light it might cast that zone with them (ConcealmentValue).
+    /// zones in play, and for the AI's value of a darkness or light it might cast that zone with them (ConcealmentValue). The squares that a light source
+    /// keeps lit are left out by each area's own test, at the height asked for, to eyes that see bright light
+    /// <paramref name="lowLight"/> times as far (<see cref="LightField.ShinesInDarkness"/>).
     /// </summary>
-    internal static void DarkAreas(List<Zone> darkness, List<Zone> light, List<SightZones.Area> into)
+    internal static void DarkAreas(List<Zone> darkness, List<Zone> light, List<SightZones.Area> into, int lowLight = 1)
     {
         for (int d = 0; darkness != null && d < darkness.Count; d++)
         {
             HashSet<Vector2Int> cells = darkness[d].Cells != null ? DarkCellsOf(darkness[d], light) : null;
             if (cells != null && cells.Count > 0)
-                into.Add(new SightZones.Area(cells, darkness[d].Volume, "Magical Darkness"));
+                into.Add(new SightZones.Area(cells, darkness[d].Volume, "Magical Darkness", darkness[d].Level, lowLight));
         }
     }
 }

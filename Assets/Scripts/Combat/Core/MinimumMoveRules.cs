@@ -15,8 +15,8 @@ using UnityEngine;
 /// </summary>
 public static class MinimumMoveRules
 {
-    /// <summary>The most squares of movement that one step costs with no fog about: a diagonal over difficult terrain.</summary>
-    private const int DearestStepWithoutFog = 3;
+    /// <summary>The most squares of movement that one step costs when nothing keeps the mover from seeing its way: a diagonal over difficult terrain.</summary>
+    private const int DearestStepInSight = 3;
 
     /// <summary>
     /// Whether some square next to <paramref name="mover"/> is open to it and too dear for one move action. A creature that is
@@ -37,7 +37,7 @@ public static class MinimumMoveRules
     /// <summary>The quick answer for the many creatures that no single step can stop.</summary>
     private static bool MayBeTooSlow(CharacterController mover)
         => mover != null && mover.Stats != null
-           && (MovementTerrain.AnyFog() || MovementService.SingleMoveBudgetSquares(mover) < DearestStepWithoutFog)
+           && (MovementTerrain.AnyPoorVisibility() || MovementService.SingleMoveBudgetSquares(mover) < DearestStepInSight)
            && mover.Stats.ModeSpeedBeforeConditionsFeet(AerialMovementRules.CurrentMode(mover.Stats)) >= VerticalGeometry.FeetPerSquare
            && !mover.IsGrappling() && MovementService.StepHaltReason(mover, MoveKind.MinimumMove) == null;
 

@@ -259,6 +259,20 @@ namespace Tests.Utilities
             }
         }
 
+        /// <summary>
+        /// Runs <paramref name="body"/> on a battlefield of <paramref name="ambient"/> light with <paramref name="sources"/> in it,
+        /// then makes it bright again (batch 17 step 5).
+        /// </summary>
+        public static void InLight(LightLevel ambient, System.Action body, params LightSource[] sources)
+        {
+            LightField.Clear();
+            LightField.Ambient = ambient;
+            foreach (LightSource source in sources)
+                LightField.Add(source);
+            try { body(); }
+            finally { LightField.Clear(); }
+        }
+
         /// <summary>Takes each creature out of its grid cells (<see cref="ReleaseFromGrid"/>), then destroys its GameObject (TST-058).</summary>
         public static void DestroyCharacters(params CharacterController[] creatures)
         {

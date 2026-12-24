@@ -1,6 +1,6 @@
 # Batch 17: fair sight
 
-> Status (2026-12-24): **being built: steps 1 (senses as data), 2 (one sight rule), 3 (who is seen, in two parts, the second its item 6, invisibility), 3b (precision, lost Dexterity and Blind-Fight) 4 (what blocks the view) and 4b (moving in fog) are built; the others are not.** Re-anchored on **d1b711af** (2026-12-23) by the launch check. What moved since the last anchor b9926266: one commit of game code, d1b711af (one path search answers every square of a move choice, AI-019), which steps 3, 4, 4b, 5, 7 and 18 now name; and one commit of issue entries, 9f0628c0, which split CHR-190 and showed gaps in steps 6, 9, 10, 22d and 23 ("Not verified" lists every part that the launch check changed). Every member, file, issue id, suite and scenario filter that the plan names was looked up at d1b711af, and the counts marked "at b9926266" are the same there. Earlier on that day the plan was corrected against the books and the twelve groups of rules fixes built since a786226c; its other code claims are from f4ab1af5 (2026-12-18 and 2026-12-19). Every owner question is answered (2026-12-19: every default applies). Combat basics (`docs/designs/combat_basics.md`) is closed; the plan uses its steps 1, 2, 7, 9, 10, 10b, 10c, 13, 16-19 and 22b-22d, named below by their built members. No other rules fix is assumed: where a step builds part of an open issue, it names the issue.
+> Status (2026-12-24): **being built: steps 1 (senses as data), 2 (one sight rule), 3 (who is seen, in two parts, the second its item 6, invisibility), 3b (precision, lost Dexterity and Blind-Fight), 4 (what blocks the view), 4b (moving in fog) and 5 (light, and the dark) are built; the others are not.** Re-anchored on **d1b711af** (2026-12-23) by the launch check. What moved since the last anchor b9926266: one commit of game code, d1b711af (one path search answers every square of a move choice, AI-019), which steps 3, 4, 4b, 5, 7 and 18 now name; and one commit of issue entries, 9f0628c0, which split CHR-190 and showed gaps in steps 6, 9, 10, 22d and 23 ("Not verified" lists every part that the launch check changed). Every member, file, issue id, suite and scenario filter that the plan names was looked up at d1b711af, and the counts marked "at b9926266" are the same there. Earlier on that day the plan was corrected against the books and the twelve groups of rules fixes built since a786226c; its other code claims are from f4ab1af5 (2026-12-18 and 2026-12-19). Every owner question is answered (2026-12-19: every default applies). Combat basics (`docs/designs/combat_basics.md`) is closed; the plan uses its steps 1, 2, 7, 9, 10, 10b, 10c, 13, 16-19 and 22b-22d, named below by their built members. No other rules fix is assumed: where a step builds part of an open issue, it names the issue.
 
 Books are cited by printed page (PDF page = printed + 1) and never quoted at length. Paths are under `Assets/Scripts/` unless they start with `docs/`. "CB 9" means step 9 of the combat basics plan.
 
@@ -942,6 +942,20 @@ New scenarios, each pinned to dark: `rules/fs-low-light-doubles`; `rules/fs-dark
 
 TEST BUDGET: `LightFieldTests` (new), `MovementLegalityTests`, `PathSearchTests`, `GazeRulesTests`, `ConcealmentRulesTests`; `rules/*darkness*`, `rules/daylight-*`, `rules/movement-aoo-withdraw*`, `rules/five-foot-*`; the full set, hash-equal.
 
+**Built 2026-12-24**, as planned, with these choices:
+
+- **`LightField`** answers for a square (`At`), for a pair of spaces (`For`, darkvision included) and for a creature (`IsDarkFor`, a square it enters; `StandsInTheDark`, its whole space). `CanHide` is false while the ambient light is bright, and then nothing else is asked: that is why no bright fight can change. Light goes through walls, as the plan says nothing of shadows. Sources carry a spell level, so step 5b's Light and Continual Flame go out inside a Darkness and shine again outside of themselves.
+- **`IsHiddenByDarkness`** is the pair's question and `IsBlindedByDarkness` the creature's. `CannotUseEyesOn` joins the first with the Blinded condition, for Blink, the invisible attacker's +2, the last-known squares.
+- **Darkness is `MovementTerrain.FogAt`'s poor visibility**, so the step cost, the flier's climb, the 5-foot step, the run, the charge line and the 5-foot full-round move all read it with no change of their own; `PathSearch.cs` needed none. `DaylightAreaEffect.cs` changes in step 5b (its dim ring).
+- **Readings of the step** (RULES_COVERAGE 4.1): a dimly lit room is bright to low-light vision; a creature half in the light is seen at 20%; darkness and a Sleet Storm's ice multiply; Freedom of Movement does not help; Faerie Fire's outline shows its bearer in ordinary darkness; a gaze needs both sights.
+- **A creature that the dark blinds still strikes a foe's true square** (`SightRules.SeesOrStrikesBlind`), as a blinded one does (CMB-376): **steps 8 and 8b** must take both, and there DR10's random square belongs. A creature in the light gets no such help against a foe in the dark.
+- **For step 7:** blindsight and true seeing do not help in the dark yet; `LightField.For` and `IsDarkFor` are the places.
+- **The tint** (`UI/Presentation/LightTint.cs`) shows ordinary eyes' light on the ground, one picture for the whole party, not what each member sees. It is a beat of `CombatPresentation`. **Step 5b** must also call `LightField.Changed()` when a creature that bears a light has moved.
+- **A light spell in magical darkness** (added in the step's review): `LightField.ShinesInDarkness` alone decides whether a source keeps a square of a Darkness lit, for the light of the square and for the concealment (`SightZones.Area`, `LightAgainstDarkness.IsMagicallyDark`), at every height, in a bright room too, and farther for low-light vision. SightZones notices a bearer that walks by itself, through its stamp. Until step 5b no source is in play.
+- **Known gap of the AI's estimate in dark fights only:** `ConcealmentValue.ZoneValue` takes the higher of the present miss chance and 20% for a Darkness it might cast, so it does not see that the spell's dim light helps whoever stands in a dark room. It stays with the dark random fights (CMB-342).
+- **-4 on Search** came with the skill penalties, for the Blinded condition too (CMB-228 narrowed; nothing in play rolls Search). The automatic failure of checks that need sight is step 6's, and has to cover a creature that darkness blinds.
+- The harness clears the light after each job, and `TestHelpers.InLight` does so after a test body.
+
 ### 5b. Torches and light spells (`fs-light-sources`)
 
 IDs: closes CRE-481; narrows SPL-361, SPL-131, SPL-044 (Light), CMB-342 and ITM-492 (the light sources). NEUTRAL in bright light.
@@ -1392,18 +1406,18 @@ What a player will notice after stage 1: rogues cannot sneak attack through dark
 
   | Issue | What stays open |
   |---|---|
-  | CHR-019 (1, 5, 7) | the racial traits that are not senses |
-  | CHR-021 (3b and 4b, done; 5) | every feat but Blind-Fight |
-  | CHR-183 (4b, done; 5) | obstacles, lifting |
+  | CHR-019 (1 and 5, done; 7) | the racial traits that are not senses |
+  | CHR-021 (3b, 4b and 5, done) | every feat but Blind-Fight |
+  | CHR-183 (4b and 5, done) | obstacles, lifting |
   | CHR-256 (10) | hiding, sniping and the Bluff diversion during a fight |
   | CMB-028 (10) | the encounter distance by terrain, and walking into an unnoticed cube or ooze |
   | CMB-282 (3b, done) | the two full-round actions against total concealment |
-  | CMB-342 (5, 5b) | dark random fights, and how long a light burns |
+  | CMB-342 (5, done; 5b) | dark random fights, and how long a light burns |
   | CRE-012 (7) | every ability in it but light sensitivity |
   | CRE-212 (6b) | whatever its stat block still lacks |
   | CRE-292 (1, 7) | faster recovery of ability damage with full rest, and giving orders under a charm or a compulsion |
   | CRE-308 (1, 7) | wind, the direction of a scent as a move action, tracking, masked odors, webs |
-  | GRID-039 (4b, done; 5) | the 5-foot step of a creature held to half speed |
+  | GRID-039 (4b and 5, done) | the 5-foot step of a creature held to half speed |
   | ITM-022 (7) | every property in it but the robe of eyes' sight |
   | ITM-331 (4b, done) | Freedom of Movement everywhere but in a spell's fog and Sleet Storm |
   | ITM-492 (5b) | every item in it but the light sources |

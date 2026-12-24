@@ -61,15 +61,17 @@ public struct MoveCount
 /// The one price of a square for a mover, PC and NPC alike (batch 17 step 4b, reading R6; PHB p.148, p.163 Table 9-4). The
 /// path search, the path cost, the flight plan and the step-by-step walk all ask it.
 /// <list type="bullet">
-/// <item>Difficult terrain doubles the cost, and so does fog (poor visibility), and the two multiply. Blind-Fight halves the
-/// speed lost to fog, so a foggy square costs four thirds (three quarters of the speed, PHB p.89).</item>
+/// <item>Difficult terrain doubles the cost, and so does poor visibility (fog, or darkness the mover cannot see through, or
+/// both, once), and the two multiply. Blind-Fight halves the speed lost to it, so such a square costs four thirds (three
+/// quarters of the speed, PHB p.89).</item>
 /// <item>Solid Fog lets a creature progress 5 ft. however fast it is (PHB p.281), in place of the doubling (DR33): each of its
 /// squares takes a whole move at the mover's speed, a diagonal one too.</item>
-/// <item>A creature that is blinded already pays for not seeing with its speed, so fog costs it nothing more (Solid Fog
-/// does).</item>
+/// <item>A creature that is blinded already pays for not seeing with its speed, so fog and darkness cost it nothing more
+/// (Solid Fog does).</item>
 /// <item>Sleet Storm's half speed (PHB p.280) is the ice's: a walker pays double there, and its sleet costs nothing on top
 /// (DR33). So Blind-Fight does not ease it, and a blinded walker pays it besides its halved speed, as it does on any
-/// difficult terrain (PHB p.304). A flier is over the ice and pays for the sleet as for fog.</item>
+/// difficult terrain (PHB p.304), and a walker in the dark besides its doubled squares. A flier is over the ice and pays for
+/// the sleet as for fog.</item>
 /// </list>
 /// Delegated RAW readings 2026-12-24 (docs/systems/RULES_COVERAGE.md 4.1): the square entered sets the price, and Solid Fog's
 /// is a whole move.
@@ -91,7 +93,7 @@ public static class MoveCost
     {
         int terrain = difficultTerrain ? 2 : 1;
         FogHindrance fog = MovementTerrain.FogAt(mover, square, bottomFeet, out _);
-        // Only a creature that some sleet hampers walks on its ice, so without fog there is none to ask for.
+        // A creature that sleet hampers is in poor visibility, so without any there is no ice to ask for.
         bool ice = fog != FogHindrance.None && MovementTerrain.WalksOnSleetIce(mover, square, bottomFeet);
         switch (fog)
         {
@@ -99,13 +101,17 @@ public static class MoveCost
                 // Ice is difficult terrain too (PHB p.163 Table 9-4), the same condition counted once.
                 return new SquareCost(SquareCost.Unhampered * SolidFogSquares(mover) * (ice ? 2 : terrain), flat: true);
             case FogHindrance.PoorVisibility when ice:
-                return new SquareCost(2 * SquareCost.Unhampered * terrain);
-            case FogHindrance.PoorVisibility when !mover.HasCondition(CombatConditionType.Blinded):
-                return new SquareCost((FeatManager.HasBlindFight(mover.Stats) ? 4 : 6) * terrain);
+                return new SquareCost(2 * terrain * (MovementTerrain.IsSlowedByDarknessAt(mover, square, bottomFeet) ? UnseenThirds(mover) : SquareCost.Unhampered));
+            case FogHindrance.PoorVisibility:
+                return new SquareCost(UnseenThirds(mover) * terrain);
             default:
                 return new SquareCost(SquareCost.Unhampered * terrain);
         }
     }
+
+    /// <summary>The thirds of an open square that <paramref name="mover"/> cannot see its way over (the class summary).</summary>
+    private static int UnseenThirds(CharacterController mover)
+        => mover.HasCondition(CombatConditionType.Blinded) ? SquareCost.Unhampered : FeatManager.HasBlindFight(mover.Stats) ? 4 : 6;
 
     /// <summary>The squares of movement that 5 ft. of Solid Fog take: all that one move at <paramref name="mover"/>'s speed has.</summary>
     public static int SolidFogSquares(CharacterController mover)

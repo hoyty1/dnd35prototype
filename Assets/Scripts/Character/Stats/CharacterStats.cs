@@ -1632,7 +1632,8 @@ public class CharacterStats
 
     /// <summary>
     /// The first active condition that denies this creature its Dexterity bonus to AC, with the same uncanny dodge
-    /// exception as <see cref="DeniedDexToAcByCondition"/>. <paramref name="ignoreFeinted"/> skips the Feinted mark, which
+    /// exception as <see cref="DeniedDexToAcByCondition"/>. Darkness it cannot see through counts as Blinded
+    /// (<see cref="IsBlindedByDarkness"/>). <paramref name="ignoreFeinted"/> skips the Feinted mark, which
     /// the sneak attack test reads per attacker instead (CharacterController.IsTargetDeniedDexForSneakAttack).
     /// </summary>
     public bool TryGetDexDenyingCondition(bool ignoreFeinted, out CombatConditionType conditionType)
@@ -1658,8 +1659,18 @@ public class CharacterStats
             }
         }
 
-        return false;
+        if (!IsBlindedByDarkness)
+            return false;
+        conditionType = CombatConditionType.Blinded;
+        return true;
     }
+
+    /// <summary>
+    /// In effect blinded by the dark it stands in, and by nothing else (SightRules.IsBlindedByDarkness; DMG p.302): it loses
+    /// its Dexterity bonus to AC and takes the Blinded condition's -2 to AC and -4 on skills. A blinded creature has those already.
+    /// </summary>
+    private bool IsBlindedByDarkness
+        => LightField.CanHide && SightRules.IsBlindedByDarkness(OwnerCharacter) && !HasNormalizedCondition(CombatConditionType.Blinded);
 
     /// <summary>
     /// Flat-footed (PHB p.137) and without uncanny dodge, so flat-footedness alone denies this creature its Dexterity
@@ -1715,8 +1726,9 @@ public class CharacterStats
     /// <summary>Aggregate attack modifier from active conditions.</summary>
     public int ConditionAttackPenalty => SumConditionValue(d => d.AttackModifier) + HasteAttackBonus + SlowAttackPenalty;
 
-    /// <summary>Aggregate armor class modifier from active conditions.</summary>
-    public int ConditionACPenalty => SumConditionValue(d => d.ArmorClassModifier);
+    /// <summary>Aggregate armor class modifier from active conditions, being in the dark included (<see cref="IsBlindedByDarkness"/>).</summary>
+    public int ConditionACPenalty => SumConditionValue(d => d.ArmorClassModifier)
+        + (IsBlindedByDarkness ? ConditionRules.GetDefinition(CombatConditionType.Blinded).ArmorClassModifier : 0);
 
     /// <summary>Aggregate saving throw modifiers from active conditions.</summary>
     public int ConditionFortitudeModifier => SumConditionValue(d => d.FortitudeModifier);
@@ -7580,12 +7592,8 @@ public class CharacterStats
                     total -= def.SkillCheckModifier;
             }
 
-            // Blinded: -4 penalty on STR- and DEX-based skill checks.
-            if (normalized == CombatConditionType.Blinded && skill != null)
-            {
-                if (skill.KeyAbility == AbilityType.STR || skill.KeyAbility == AbilityType.DEX)
-                    total -= 4;
-            }
+            if (normalized == CombatConditionType.Blinded)
+                total += BlindedSkillModifier(skill);
 
             // Fascinated: -4 penalty on reaction Listen/Spot checks.
             // The current skill subsystem does not distinguish reaction-vs-proactive checks,
@@ -7598,9 +7606,16 @@ public class CharacterStats
                     total -= 4;
             }
         }
+        if (IsBlindedByDarkness)
+            total += BlindedSkillModifier(skill);
 
         return total;
     }
+
+    /// <summary>Blinded, by a condition or by the dark: -4 on Search and on Strength- and Dexterity-based skill checks (DMG p.300, p.302).</summary>
+    private static int BlindedSkillModifier(Skill skill)
+        => skill != null && (skill.KeyAbility == AbilityType.STR || skill.KeyAbility == AbilityType.DEX
+            || string.Equals(skill.SkillName, "Search", System.StringComparison.OrdinalIgnoreCase)) ? -4 : 0;
 
     /// <summary>
     /// The spell and effect term of a skill check, shared by <see cref="GetSkillBonus"/> and <see cref="RollSkillCheck"/>

@@ -91,7 +91,7 @@ namespace DND35.AI.Valuation
         /// <summary>
         /// What the passive gaze of <paramref name="self"/> costs <paramref name="target"/>, friend or foe, at its next save, in
         /// expected hit points: its current hit points times its chance to fail times <see cref="EffectWeight"/>, a
-        /// fifth less when fog or magical darkness conceals the gazer from it; nothing when it does not see, when fog, sleet or a Wall of Fire hides the gazer from it (DR41), when it is immune or already suffers the effect. The choice to turn a gaze off reads it (AIService.TryChooseGazeSwitchForAI,
+        /// fifth less when fog, magical darkness or dim light conceals the gazer from it; nothing when it does not see, when fog, sleet, a Wall of Fire or darkness hides the gazer from it (DR41) or darkness hides it from the gazer, when it is immune or already suffers the effect. The choice to turn a gaze off reads it (AIService.TryChooseGazeSwitchForAI,
         /// batch 17 step 3); the chance to avert is the caller's.
         /// </summary>
         public static float PassiveValue(CharacterController self, CharacterController target)
@@ -104,7 +104,7 @@ namespace DND35.AI.Valuation
 
         /// <summary>
         /// What one save against <paramref name="gazer"/>'s gaze costs <paramref name="self"/> (DC3: its chance to fail
-        /// times the effect's weight, against its own value, its current hit points; a fifth less when fog or magical darkness
+        /// times the effect's weight, against its own value, its current hit points; a fifth less when fog, magical darkness or dim light
         /// conceals the gazer from it): nothing when it is immune (its own
         /// kind, the shared immunities), cannot see, has no line of sight to the gazer (DR41), or is already charmed by it (no new save, batch 16 step 19).
         /// </summary>

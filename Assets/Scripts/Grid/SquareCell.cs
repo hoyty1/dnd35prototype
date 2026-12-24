@@ -108,6 +108,11 @@ public class SquareCell : MonoBehaviour
     private SpriteRenderer _customHighlightOverlay;
     private static Sprite _customHighlightSprite;
 
+    // The tint of a square that is not brightly lit, between the tile and every highlight (batch 17 step 5).
+    private SpriteRenderer _lightTint;
+    private static readonly Color DarkTint = new Color(0.01f, 0.01f, 0.05f, 0.62f);
+    private static readonly Color ShadowyTint = new Color(0.02f, 0.02f, 0.08f, 0.32f);
+
     // Small token rendered on top of a cell whenever it has one or more ground items.
     private SpriteRenderer _groundItemTokenRenderer;
     private static Sprite _groundItemTokenSprite;
@@ -336,26 +341,46 @@ public class SquareCell : MonoBehaviour
 
     private void EnsureCustomHighlightOverlay()
     {
-        if (_customHighlightOverlay != null)
-            return;
+        if (_customHighlightOverlay == null)
+            _customHighlightOverlay = CreateOverlay("CustomHighlightOverlay", -0.01f, 2);
+    }
 
+    /// <summary>Tints the square for the light on it (LightTint, which goes through the presentation gate); none when bright.</summary>
+    internal void ShowLight(LightLevel light)
+    {
+        if (_lightTint == null)
+        {
+            if (light == LightLevel.Bright)
+                return;
+            _lightTint = CreateOverlay("LightTint", -0.005f, 1);
+            if (_lightTint == null)
+                return;
+        }
+        _lightTint.enabled = light != LightLevel.Bright;
+        _lightTint.color = light == LightLevel.Dark ? DarkTint : ShadowyTint;
+    }
+
+    /// <summary>A hidden one-colour layer over the tile, <paramref name="above"/> sorting steps over it; null without a tile.</summary>
+    private SpriteRenderer CreateOverlay(string layerName, float z, int above)
+    {
         if (_sr == null)
             _sr = GetComponent<SpriteRenderer>();
 
         if (_sr == null)
-            return;
+            return null;
 
-        GameObject overlayGO = new GameObject("CustomHighlightOverlay");
+        GameObject overlayGO = new GameObject(layerName);
         overlayGO.transform.SetParent(transform, false);
-        overlayGO.transform.localPosition = new Vector3(0f, 0f, -0.01f);
+        overlayGO.transform.localPosition = new Vector3(0f, 0f, z);
         overlayGO.transform.localScale = new Vector3(SquareGridUtils.CellSize, SquareGridUtils.CellSize, 1f);
 
-        _customHighlightOverlay = overlayGO.AddComponent<SpriteRenderer>();
+        SpriteRenderer overlay = overlayGO.AddComponent<SpriteRenderer>();
         // Always use a solid white sprite so the mist tint is visible independently of base tile artwork.
-        _customHighlightOverlay.sprite = GetOrCreateCustomHighlightSprite();
-        _customHighlightOverlay.sortingLayerID = _sr.sortingLayerID;
-        _customHighlightOverlay.sortingOrder = _sr.sortingOrder + 2;
-        _customHighlightOverlay.enabled = false;
+        overlay.sprite = GetOrCreateCustomHighlightSprite();
+        overlay.sortingLayerID = _sr.sortingLayerID;
+        overlay.sortingOrder = _sr.sortingOrder + above;
+        overlay.enabled = false;
+        return overlay;
     }
 
     private static Sprite GetOrCreateCustomHighlightSprite()

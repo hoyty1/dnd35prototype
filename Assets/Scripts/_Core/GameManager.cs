@@ -1150,6 +1150,8 @@ public partial class GameManager : MonoBehaviour
         _aiService?.ClearHeightPlans();
         // Nor the battle-start awareness (combat basics step 22b): it names creatures of the fight that ended.
         BattleStartAwareness = null;
+        // Nor its light (batch 17 step 5): the next fight starts bright, with no light source.
+        LightField.Clear();
 
         // Nor an item retrieved into a hand (D7, batch 13 step 14): the next fight starts with it stowed.
         // Nor an AI damage memory (batch 14 step 2): it names creatures of the fight that ended.

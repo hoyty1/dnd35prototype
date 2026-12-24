@@ -58,7 +58,7 @@ The entries that matter most in fights of levels 1-8, at most 25: the High ones 
 | [CRE-018](issues/CRE.md) | Med | CRE | Constrict, swallow whole and trample are not implemented | Yes |
 | [CRE-280](issues/CRE.md) | Med | CRE | Rend is not implemented | Yes |
 | [CMB-376](issues/CMB.md) | Med | CMB | A blinded creature still attacks each foe's true square, however far away | Yes |
-| [CMB-342](issues/CMB.md) | Med | CMB | No light model: every battle is fully lit for every creature | Yes |
+| [CMB-342](issues/CMB.md) | Med | CMB | Nothing in play uses the light model: every battle is fully lit, and a torch sheds no light | Yes |
 | [CHR-256](issues/CHR.md) | Med | CHR | No creature can hide, snipe or create a diversion during a fight | Yes |
 | [SPL-110](issues/SPL.md) | Med | SPL | Hold Person and its kin never allow the new save each round | Yes |
 | [SPL-473](issues/SPL.md) | Med | SPL | Stinking Cloud's nausea never ends after one failed save | Yes |

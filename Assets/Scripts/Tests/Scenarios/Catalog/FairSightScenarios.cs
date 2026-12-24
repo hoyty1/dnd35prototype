@@ -11,7 +11,7 @@ namespace Tests.Scenarios
     /// Batch 17 (docs/designs/fair_sight_batch17.md): who sees whom, and what sight allows. Steps 3 and 3b
     /// (3b: the items from fs-sneak-through-darkness-refused on, what being unseen and concealment do to an attack; step 4: from
     /// fs-fog-between on, what areas and walls between two creatures do; step 4b: from fs-fog-slows on, moving and shooting in
-    /// fog):
+    /// fog; step 5: from fs-low-light-doubles on, light and darkness, each scenario with its own pinned light):
     /// <list type="bullet">
     /// <item>rules/fs-incorporeal-seen-ui and -ai: a wizard aims magic missile at an allip, incorporeal but in plain view
     /// (R2, DR16; CMB-078).</item>
@@ -72,6 +72,12 @@ namespace Tests.Scenarios
     /// <item>rules/fs-blinded-wraith-full-speed: a blinded wraith flies 60 ft., and 5 ft. in Solid Fog (MM p.311, CHR-249).</item>
     /// <item>rules/fs-blind-fight-fog-speed: Blind-Fight in fog: three quarters of the speed (PHB p.89).</item>
     /// <item>rules/fs-no-charge-across-fog: a foe in view, a fog on the line: no charge (PHB p.154, CMB-411).</item>
+    /// <item>rules/fs-low-light-doubles: a torch reaches twice as far for an elf as for a human (PHB p.165).</item>
+    /// <item>rules/fs-darkvision-edge: a dwarf shoots at 60 ft. in the dark and has no target at 65 (PHB p.164).</item>
+    /// <item>rules/fs-dark-blinds-ui and -ai: a human in the dark strikes at 50%, loses its Dexterity bonus and 2 AC, pays double
+    /// for each square, and neither runs, withdraws nor takes a 5-foot step (DMG p.302).</item>
+    /// <item>rules/fs-dark-archer-sees-lit-foe: an archer in the dark shoots a lit foe that does not see it (DR1).</item>
+    /// <item>rules/fs-gaze-in-dim-light: a gazer in dim light is met without a save 20% of the time, not by a dwarf (DMG p.294).</item>
     /// </list>
     /// </summary>
     public static class FairSightScenarios
@@ -142,6 +148,12 @@ namespace Tests.Scenarios
             yield return S("fs-blinded-wraith-full-speed", BlindedWraithFullSpeed);
             yield return S("fs-blind-fight-fog-speed", BlindFightFogSpeed);
             yield return S("fs-no-charge-across-fog", NoChargeAcrossFog);
+            yield return S("fs-low-light-doubles", LowLightDoubles);
+            yield return S("fs-darkvision-edge", DarkvisionEdge);
+            yield return S("fs-dark-blinds-ui", () => DarkBlinds(ui: true));
+            yield return S("fs-dark-blinds-ai", () => DarkBlinds(ui: false));
+            yield return S("fs-dark-archer-sees-lit-foe", DarkArcherSeesLitFoe);
+            yield return S("fs-gaze-in-dim-light", GazeInDimLight);
         }
 
         private static ScenarioDef S(string name, Func<ScenarioDef> build) => ScenarioCatalog.Safe("FairSightScenarios rules/" + name, build);
@@ -1866,6 +1878,181 @@ namespace Tests.Scenarios
                 .Expect("Legal before the fog; after it the dummy is still seen and the charge refused for the fog", Expect.All(Fact("clear", true), Fact("sees", true), Fact("fog", false), Fact("reason", true)))
                 .Expect("An incorporeal charger is not hampered by it (MM p.311)", Fact("incorporeal", true))
                 .Expect("The Charge step is refused", Expect.StepStatus("hero", 1, "Charge", 0, "refused"))
+                .Build();
+        }
+
+        // -- Step 5: light and darkness (R3, R4, DR1, DR2; PHB p.164-165, DMG p.302) --
+
+        private static ScenarioBuilder Lit(LightLevel light, string id, string title, params string[] covers)
+            => Rules(id, title, covers).Covers("batch 17 step 5", "CMB-342").Light(light);
+
+        private static void OfRace(CharacterController c, string race) => c.Stats.Race = RaceDatabase.GetRace(race);
+
+        /// <summary>The one attack of the round hits and no miss chance was rolled for it.</summary>
+        private static Func<TraceView, ExpectResult> HitsPlainly(string by, string target) => v =>
+        {
+            TraceEvent a = v.Attacks(by, target, false, 1).FirstOrDefault();
+            return a != null && a.Bool("hit") && !a.Bool("conceal") ? ExpectResult.Pass("hit", a.Seq) : ExpectResult.Fail(a == null ? "no attack" : "hit " + a.Bool("hit") + ", conceal " + a.Bool("conceal"));
+        };
+
+        /// <summary>
+        /// A torch on the ground in a dark room, a human and an elf archer beside it, goblins 30 ft. and 60 ft. from it. To the
+        /// human the torch is bright to 20 ft. and dim to 40: 20% at the near goblin, the far one hidden. To the elf both reach
+        /// twice as far: the near one is plain, the far one dim.
+        /// </summary>
+        private static ScenarioDef LowLightDoubles()
+        {
+            return Lit(LightLevel.Dark, "rules/fs-low-light-doubles", "A torch's light reaches twice as far for an elf's low-light vision (PHB p.165)", "CHR-019", "R3", "DR1", "PHB p.165")
+                .MaxRounds(1)
+                .Pc("human", Fighter("Human Archer"), 3, 11, Control.Ui)
+                .Tweak("human", Longbow)
+                .Pc("elf", Fighter("Elf Archer"), 3, 9, Control.Ui)
+                .Tweak("elf", c => { Longbow(c); OfRace(c, "Elf"); })
+                .Npc("near", "goblin_warrior", 9, 10, Control.Idle)
+                .Tweak("near", Sturdy)
+                .Npc("far", "goblin_warrior", 15, 10, Control.Idle)
+                .Tweak("far", Sturdy)
+                .OnSetup(ctx => LightField.Add(new LightSource("Torch", 20, 40).LyingAt(new Vector2Int(3, 10))))
+                .Initiative("human", "elf", "near", "far")
+                .Force(20, 18, null, -1)
+                .Force(100, 15, "Concealment miss chance", -1)
+                .Turn("human", 1, Notes("sight", ctx =>
+                {
+                    NoteView(ctx, "human near", "human", "near");
+                    NoteView(ctx, "human far", "human", "far");
+                    NoteView(ctx, "elf near", "elf", "near");
+                    NoteView(ctx, "elf far", "elf", "far");
+                }), Step.Attack("near"))
+                .Turn("elf", 1, Step.Attack("near"))
+                .Expect("The human has 20% at 30 ft. from the torch, nothing at 60", Expect.All(Fact("human near", "seen 20/20"), Fact("human far", "unseen 50/50")))
+                .Expect("The elf sees plainly at 30 ft., with 20% at 60", Expect.All(Fact("elf near", "seen 0/0"), Fact("elf far", "seen 20/20")))
+                .Expect("The human's arrow is lost to the dim light (a d% of 15), the elf's hits with none rolled", Expect.All(Lost("human", "near"), HitsPlainly("elf", "near")))
+                .Build();
+        }
+
+        /// <summary>A dwarf archer and a goblin 60 ft. off in the dark. The dwarf shoots; the goblin steps back 5 ft., and nobody sees anybody.</summary>
+        private static ScenarioDef DarkvisionEdge()
+        {
+            return Lit(LightLevel.Dark, "rules/fs-darkvision-edge", "Darkvision ends at 60 ft.: a target there, none at 65 (PHB p.164)", "CHR-019", "R3", "PHB p.164")
+                .MaxRounds(2)
+                .Pc("dwarf", Fighter("Dwarf Archer"), 3, 10, Control.Ui)
+                .Tweak("dwarf", c => { Longbow(c); OfRace(c, "Dwarf"); })
+                .Npc("goblin", "goblin_warrior", 15, 10, Control.Scripted)
+                .Tweak("goblin", Sturdy)
+                .Initiative("dwarf", "goblin")
+                .Force(20, 18, null, -1)
+                .Turn("dwarf", 1, Notes("sight", ctx => { NoteView(ctx, "at 60", "dwarf", "goblin"); NoteView(ctx, "back at 60", "goblin", "dwarf"); }), Step.Attack("goblin"))
+                .Turn("goblin", 1, Step.Move(16, 10))
+                .Turn("dwarf", 2, Notes("sight", ctx => { NoteView(ctx, "at 65", "dwarf", "goblin"); NoteView(ctx, "back at 65", "goblin", "dwarf"); }), Step.Attack("goblin"))
+                .Expect("At 60 ft. both see, at 65 neither", Expect.All(Fact("at 60", "seen 0/0"), Fact("back at 60", "seen 0/0"), Fact("at 65", "unseen 50/50"), Fact("back at 65", "unseen 50/50")))
+                .Expect("The dwarf shoots in round 1 and has no target in round 2", Expect.All(HitsPlainly("dwarf", "goblin"), NoAttack("dwarf", "goblin", 2)))
+                .Build();
+        }
+
+        /// <summary>
+        /// A human fighter in the dark with a goblin beside it (darkvision) that it hears. -ui: its blow is lost to a d% of 40 of
+        /// 50; it is refused the run, the withdraw and the 5-foot step, and walks 15 ft. with its 30. -ai: the AI-run fighter
+        /// strikes blind as well.
+        /// </summary>
+        private static ScenarioDef DarkBlinds(bool ui)
+        {
+            ScenarioBuilder b = Lit(LightLevel.Dark, ui ? "rules/fs-dark-blinds-ui" : "rules/fs-dark-blinds-ai",
+                    (ui ? "A Ui" : "An AI-run") + " human fighter in the dark is in effect blinded (DMG p.302)", "CHR-183", "GRID-039", "R4", "DR2", "DMG p.302", "PHB p.144", "PHB p.163")
+                .MaxRounds(1)
+                .Pc("hero", Fighter("Hero", 5), 10, 10, ui ? Control.Ui : Control.Ai)
+                .Tweak("hero", c =>
+                {
+                    RulesScenarios.StripOffHand(c);
+                    Unarmored(c);
+                    c.Stats.Bonuses.Set("scenario_listen", BonusTarget.Skill, BonusType.Circumstance, 60, "Scenario fixture", "Listen");
+                })
+                .Npc("goblin", "goblin_warrior", 11, 10, Control.Scripted)
+                .Tweak("goblin", c => { Sturdy(c); c.Stats.CanMakeAttacksOfOpportunity = false; })
+                .Initiative("goblin", "hero")
+                .Force(20, 18, null, -1)
+                .Force(100, 40, "Concealment miss chance", -1)
+                .Turn("goblin", 1, Notes("sight", ctx =>
+                {
+                    CharacterController h = ctx.Get("hero");
+                    NoteView(ctx, "hero", "hero", "goblin");
+                    NoteView(ctx, "goblin", "goblin", "hero");
+                    Note(ctx, "armor", h.Stats.ConditionACPenalty + " " + h.Stats.DeniedDexToAcByCondition);
+                    Note(ctx, "goblin armor", ctx.Get("goblin").Stats.ConditionACPenalty);
+                    LightField.Ambient = LightLevel.Bright;
+                    Note(ctx, "lit armor", h.Stats.ConditionACPenalty);
+                    LightField.Ambient = LightLevel.Dark;
+                }), Step.Attack("hero"));
+            if (ui)
+                b = b.Turn("hero", 1, Notes("moves", ctx =>
+                    {
+                        CharacterController h = ctx.Get("hero");
+                        Note(ctx, "three", ctx.Gm.FindPath(h, new Vector2Int(7, 10), maxRangeOverride: 6).Path?.Count ?? 0);
+                        Note(ctx, "four", ctx.Gm.FindPath(h, new Vector2Int(6, 10), maxRangeOverride: 6).Path?.Count ?? 0);
+                    }),
+                    Step.Run(3, 10), Step.Withdraw(8, 10), Step.FiveFootStep(9, 10), Step.Attack("goblin"), Step.Move(7, 10), Notes("after", ctx => NotePlace(ctx, "place", "hero")))
+                    .Expect("Run, withdraw and 5-foot step are refused", Expect.All(Expect.StepStatus("hero", 1, "Run", 0, "refused"),
+                        Expect.StepStatus("hero", 1, "Withdraw", 0, "refused"), Expect.StepStatus("hero", 1, "FiveFootStep", 0, "refused")))
+                    .Expect("A move of 30 ft. takes it 15 ft.", Expect.All(Fact("three", 3), Fact("four", 3), Expect.StepStatus("hero", 1, "Move", 0, "done"), Fact("place", "7,10")));
+            return b
+                .Expect("The hero's turn is " + (ui ? "a Ui" : "an AI") + " turn", Expect.Controller("hero", ui ? "ui" : "ai"))
+                .Expect("The hero does not see the goblin, the goblin sees the hero", Expect.All(Fact("hero", "unseen 50/50"), Fact("goblin", "seen 0/0")))
+                .Expect("-2 AC and no Dexterity bonus, for the hero and in the dark only", Expect.All(Fact("armor", "-2 True"), Fact("goblin armor", 0), Fact("lit armor", 0)))
+                .Expect("The goblin strikes with no miss chance", HitsPlainly("goblin", "hero"))
+                .Expect("The hero's blow is lost to the 50% (a d% of 40)", Lost("hero", "goblin"))
+                .Build();
+        }
+
+        /// <summary>
+        /// A human archer in the dark, 30 ft. from an AI-run goblin that carries a light, bright to 5 ft., and has lost its darkvision. The archer
+        /// shoots with no miss chance and the goblin has no Dexterity bonus against it; the goblin finds nobody to attack.
+        /// </summary>
+        private static ScenarioDef DarkArcherSeesLitFoe()
+        {
+            return Lit(LightLevel.Dark, "rules/fs-dark-archer-sees-lit-foe", "An archer in the dark sees a lit foe that does not see it (DMG p.22, p.67)", "DR1", "R3", "DMG p.67")
+                .MaxRounds(1)
+                .Pc("archer", Fighter("Archer"), 5, 10, Control.Ui)
+                .Tweak("archer", Longbow)
+                .Npc("goblin", "goblin_warrior", 11, 10, Control.Ai)
+                .Tweak("goblin", c => { Sturdy(c); c.Stats.Senses = new CreatureSenses(); })
+                .OnSetup(ctx => LightField.Add(new LightSource("Ember", 5, 5).BorneBy(ctx.Get("goblin"))))
+                .Initiative("archer", "goblin")
+                .Force(20, 18, null, -1)
+                .Turn("archer", 1, Notes("sight", ctx =>
+                {
+                    NoteView(ctx, "archer", "archer", "goblin");
+                    NoteView(ctx, "goblin", "goblin", "archer");
+                    Note(ctx, "dex", UnseenAttacker.Capture(ctx.Get("archer"), ctx.Get("goblin")).DeniesTargetDex(true));
+                }), Step.Attack("goblin"))
+                .Expect("The archer sees the goblin, the goblin not the archer", Expect.All(Fact("archer", "seen 0/0"), Fact("goblin", "unseen 50/50")))
+                .Expect("The arrow hits with no miss chance, and the goblin has no Dexterity bonus against it", Expect.All(HitsPlainly("archer", "goblin"), Fact("dex", true)))
+                .Expect("The goblin's turn is an AI turn, and it attacks nobody it cannot see", Expect.All(Expect.Controller("goblin", "ai"), NoAttack("goblin", "archer", 1)))
+                .Build();
+        }
+
+        /// <summary>
+        /// A basilisk's gaze in a dim room. The d% for the dimly lit gazer shows 20 in round 1 (the human saves not) and 21 in
+        /// round 2 (it saves); the dwarf beside it, with darkvision, saves in both rounds and rolls no d%.
+        /// </summary>
+        private static ScenarioDef GazeInDimLight()
+        {
+            return Lit(LightLevel.Shadowy, "rules/fs-gaze-in-dim-light", "A gazer in dim light is met without a save 20% of the time, but as ever by darkvision (DMG p.294)", "CRE-468", "R3", "R4", "DMG p.294")
+                .MaxRounds(2)
+                .Npc("gazer", "goblin_warrior", 10, 10, Control.Idle)
+                .Tweak("gazer", c => { Sturdy(c); c.ConfigureAuraAbility(NPCDatabase.Get("basilisk").AuraAbility); c.Stats.CanMakeAttacksOfOpportunity = false; })
+                .Pc("human", Fighter("Human Looker"), 13, 10, Control.Ui)
+                .Tweak("human", Sturdy)
+                .Pc("dwarf", Fighter("Dwarf Looker"), 13, 12, Control.Ui)
+                .Tweak("dwarf", c => { Sturdy(c); OfRace(c, "Dwarf"); })
+                .Initiative("gazer", "human", "dwarf")
+                .Force(20, 20, GazeRules.SaveDiceContext, -1)
+                .Force(100, 20, GazeRules.ObscuredDiceContext).Force(100, 21, GazeRules.ObscuredDiceContext, -1)
+                .Turn("human", 1, Notes("sight", ctx => { NoteView(ctx, "human", "human", "gazer"); NoteView(ctx, "dwarf", "dwarf", "gazer"); }), Step.Pass())
+                .Turn("dwarf", 1, Step.Pass()).Turn("human", 2, Step.Pass()).Turn("dwarf", 2, Step.Pass())
+                .Expect("The gazer is dim to the human and plain to the dwarf", Expect.All(Fact("human", "seen 20/20"), Fact("dwarf", "seen 0/0")))
+                .Expect("The human needs no save at 20 in round 1, one at 21 in round 2", v =>
+                    v.Specials(SpecialTrace.GazeObscured, "human").Count(m => m.Round == 1) == 1 && v.Specials(SpecialTrace.GazeSave, "human").All(m => m.Round == 2) && v.Specials(SpecialTrace.GazeSave, "human").Any()
+                        ? ExpectResult.Pass("as rolled") : ExpectResult.Fail(v.Specials(SpecialTrace.GazeObscured, "human").Count + " obscured, " + v.Specials(SpecialTrace.GazeSave, "human").Count + " save(s)"))
+                .Expect("The dwarf saves both times", Expect.All(Marks(SpecialTrace.GazeSave, "dwarf", 2), Marks(SpecialTrace.GazeObscured, "dwarf", 0)))
                 .Build();
         }
     }

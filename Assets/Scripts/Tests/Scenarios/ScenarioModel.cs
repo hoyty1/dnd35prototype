@@ -304,6 +304,11 @@ namespace Tests.Scenarios
         /// </summary>
         public AwarenessMode? Awareness;
         /// <summary>
+        /// The light of the battlefield this scenario pins (batch 17 step 5; LightField.Ambient), over the run's light= option;
+        /// null takes the option's (default bright). Its OnSetup may add light sources.
+        /// </summary>
+        public LightLevel? Light;
+        /// <summary>
         /// A scripted aware list (combat basics step 22b): these actors are aware at the battle start and every other is
         /// not, with no dice and no log line (ScenarioHooks.AwarenessOverride). Null: <see cref="Awareness"/>.
         /// </summary>
@@ -612,6 +617,8 @@ namespace Tests.Scenarios
         public ScenarioBuilder Grouping(GroupMode mode) { _def.Grouping = mode; return this; }
         /// <summary>Pins the battle-start awareness (combat basics step 22b): All (no dice) or Rule (EncounterAwareness.Decide).</summary>
         public ScenarioBuilder Awareness(AwarenessMode mode) { _def.Awareness = mode; return this; }
+        /// <summary>Pins the light of the battlefield (batch 17 step 5): shadowy or dark, or bright whatever the light= option says.</summary>
+        public ScenarioBuilder Light(LightLevel level) { _def.Light = level; return this; }
         /// <summary>A scripted aware list (combat basics step 22b): only these actors are aware at the battle start; no dice.</summary>
         public ScenarioBuilder AwareOnly(params string[] keys) { _def.AwareKeys = new List<string>(keys); return this; }
         /// <summary>A check of the group record of this scenario's grouping-on jobs (GroupExpectation; null means it holds).</summary>

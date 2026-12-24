@@ -249,7 +249,7 @@ All MonoBehaviour services live on the GameManager GameObject and are created in
 | EffectService | Spell/Effects/EffectService.cs | static, stateful | Emanations (static list), daily effects, effect ticking. | live. Expired emanations are removed one by one, but the bulk `ClearAll` is called only from `GameManager.OnCombatEnded`; see [the runtime loop](#what-the-game-is-and-the-runtime-loop). |
 | DiceRoller | Utilities/DiceRoller.cs | static | `D4`..`D100`, `Roll(count, sides)`. | live |
 
-Related static registries outside these folders: `MeleeReactionService` (Combat/Reactions), `CurseTracker` (Spell/StatusEffects), `LineOfEffectService` (Spell/AreaEffects; its creature-to-creature test `CreatureLineOfEffect` beside it caches per pair of spaces, cleared at each turn start), `SightZones` (Combat/Core; what the zones in play do to sight, cached until a zone changes). Self-creating MonoBehaviour singletons: `AreaEffectManager`, `WindEffectManager`.
+Related static registries outside these folders: `MeleeReactionService` (Combat/Reactions), `CurseTracker` (Spell/StatusEffects), `LineOfEffectService` (Spell/AreaEffects; its creature-to-creature test `CreatureLineOfEffect` beside it caches per pair of spaces, cleared at each turn start), `SightZones` (Combat/Core; what the zones in play do to sight, cached until a zone changes), `LightField` (Combat/Core; the ambient light and the light sources, batch 17 step 5, cleared between fights). Self-creating MonoBehaviour singletons: `AreaEffectManager`, `WindEffectManager`.
 
 ### Dormant and unused infrastructure
 
@@ -297,9 +297,9 @@ Assets/Scripts/
     CreatureClass/ (5), Familiar/ (1), Feats/ (3), Progression/ (3), Races/ (3),
     Religion/ (4), Skills/ (2), Specialization/ (1)
   Combat/
-    Core/ (40)           AttackCalculator, AttackSequence, AttackLegality, CleaveRules, TurnDurations, WardSaveLedger, ThreatSystem, RangeCalculator, SizeCategory, TeamUtility, CombatEndRules,
+    Core/ (45)           AttackCalculator, AttackSequence, AttackLegality, CleaveRules, TurnDurations, WardSaveLedger, ThreatSystem, RangeCalculator, SizeCategory, TeamUtility, CombatEndRules,
                          ControlWardRules (batch 15 step 17), DamageModel, BullRushRules, PerceptionRules (turn-start Listen check, every actor, CMB-094), ReadyRules (the readied action and its triggers, combat basics step 16), MoveAttackMoveRules (Spring Attack and Shot on the Run, combat basics step 18), StartedFullRoundRules (a started full-round action: a load, a coup de grace or a 1-round casting completed next turn, combat basics step 22),
-                         SightRules (the one sight rule: who sees whom, and the visual concealment, batch 17 steps 2 and 3),
+                         SightRules (the one sight rule: who sees whom, and the visual concealment, batch 17 steps 2 and 3), SightZones (step 4), LightField (the light, step 5),
                          dormant CombatStateMachine/InitiativeSystem
     Actions/ (26: the action catalog, ActionCatalog, ActionIds, ActionLegality and Executors/ with 14 files, batch 13; DirectSpellEffectExecutor since batch 15 step 14), Conditions/ (12), Behaviors/ (7), Maneuvers/ (9), Special/ (10: SpecialTrace, the inert mark channel of the soak's special columns, since batch 16 step 1; Breath/BreathEffect.cs, a breath mode's failed-save effect and its immunities, since batch 16 step 10), Reactions/ (3),
     Mounts/ (4), StatusEffects/ (1), Logging/ (2), Utilities/ (2)

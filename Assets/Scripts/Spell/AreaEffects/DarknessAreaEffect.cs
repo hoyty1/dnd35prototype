@@ -217,6 +217,7 @@ public class DarknessAreaEffect : PersistentAreaEffect
     {
         DarknessCellCacheDirty = true;
         SightZones.Invalidate();
+        LightField.Changed();
     }
 
     private static void MarkVisionCacheDirty()

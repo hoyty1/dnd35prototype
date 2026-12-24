@@ -213,6 +213,8 @@ public partial class GameManager
 
         // Line of sight to the opponent at the start of the turn (PHB p.155; batch 17 step 3, R15): a charge is declared before
         // any other movement, so where the charger stands now is where its turn started. A blinded creature has none.
+        if (SightRules.IsBlindedByDarkness(charger))
+            return Legality.Refused("Cannot charge in the dark: it is in effect blinded (DMG p.302).");
         if (!SightRules.Sees(charger, target))
             return Legality.Refused(charger.HasCondition(CombatConditionType.Blinded)
                 ? "A blinded creature cannot charge: it needs line of sight to the target at the start of its turn (PHB p.155)."

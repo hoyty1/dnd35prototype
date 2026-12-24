@@ -12,11 +12,11 @@ public enum SquareHindrance
     Blocks,
 }
 
-/// <summary>What the fogs and clouds in a space do to one mover (<see cref="MovementTerrain.FogAt"/>).</summary>
+/// <summary>What the fogs, the clouds and the dark in a space do to one mover (<see cref="MovementTerrain.FogAt"/>).</summary>
 public enum FogHindrance
 {
     None,
-    /// <summary>It cannot see its way (fog, sleet): double cost, no run, no charge, no 5-foot step.</summary>
+    /// <summary>It cannot see its way (fog, sleet, darkness): double cost, no run, no charge, no 5-foot step.</summary>
     PoorVisibility,
     /// <summary>Solid Fog holds it to 5 ft. of progress, whatever its speed (PHB p.281), with the same bars.</summary>
     SolidFog,
@@ -39,7 +39,7 @@ public enum FogHindrance
 /// and every square outside it for a mover inside (PHB p.258, force).</item>
 /// <item>Slows: difficult terrain (the squares the spell zones mark: Grease, Web, Entangle, Spike Stones, Plant Growth,
 /// Soften Earth; PHB p.148) when one of the zones there hinders the mover; a fog, a cloud or sleet that takes the mover's
-/// sight (PHB p.163 Table 9-4) and Solid Fog (PHB p.281), <see cref="FogAt"/>. What each costs a plain move is
+/// sight, darkness it cannot see through (PHB p.163 Table 9-4) and Solid Fog (PHB p.281), <see cref="FogAt"/>. What each costs a plain move is
 /// <see cref="MoveCost.Into"/>'s, Sleet Storm's half speed (PHB p.280) included (<see cref="WalksOnSleetIce"/>).</item>
 /// </list>
 /// </summary>
@@ -125,12 +125,15 @@ public static class MovementTerrain
         }
         reason = null;
         // Sleet Storm's icy ground (PHB p.280) needs no question of its own: whoever its sleet does not hinder, the ice does not.
-        if (AnyFog() && FogOnSquare(mover, cell, mover != null ? mover.ElevationFeet : 0, mover != null ? VerticalGeometry.HeightFeet(mover) : 0f, out reason) != FogHindrance.None)
+        if (AnyPoorVisibility() && FogOnSquare(mover, cell, mover != null ? mover.ElevationFeet : 0, mover != null ? VerticalGeometry.HeightFeet(mover) : 0f, out reason) != FogHindrance.None)
             return SquareHindrance.Slows;
         return SquareHindrance.None;
     }
 
-    // ── Fog (batch 17 step 4b, R6) ─────────────────────────────────────────────────────────────────────────────────
+    // ── Fog and darkness (batch 17 steps 4b and 5, R4, R6) ─────────────────────────────────────────────────────────
+
+    /// <summary>Whether any square may keep a mover from seeing its way: a fog, a cloud or sleet in play, or a room that is not bright.</summary>
+    public static bool AnyPoorVisibility() => LightField.CanHide || AnyFog();
 
     /// <summary>Whether any fog, cloud or sleet is in play (RunRules.ObscuresSight): without one, no square has to be asked.</summary>
     public static bool AnyFog()
@@ -146,13 +149,15 @@ public static class MovementTerrain
     /// What the fogs and clouds do to <paramref name="mover"/> with its space at <paramref name="anchor"/> and its feet at
     /// <paramref name="bottomFeet"/> (null: its own height), the thickest fog that any of its squares is in; <paramref name="what"/>
     /// names it. Fog, a cloud and sleet are poor visibility (PHB p.163 Table 9-4), which does not slow an incorporeal creature
-    /// (MM p.311); Solid Fog slows any creature (PHB p.281). Freedom of Movement lifts both (PHB p.233, DR29). Blindness is the
+    /// (MM p.311); Solid Fog slows any creature (PHB p.281). Freedom of Movement lifts both (PHB p.233, DR29). Darkness that the
+    /// mover cannot see through is poor visibility too, on the same terms and counted once with a fog's (R4); it is no magic, so
+    /// Freedom of Movement does not lift it, and the dim light of a Darkness spell is none (DR20). Blindness is the
     /// creature's own and is asked apart (<see cref="CannotSeeItsWay"/>). A null mover is not hindered.
     /// </summary>
     public static FogHindrance FogAt(CharacterController mover, Vector2Int anchor, int? bottomFeet, out string what)
     {
         what = null;
-        if (mover == null || !AnyFog() || IgnoresMagicalImpediment(mover))
+        if (mover == null || !AnyPoorVisibility())
             return FogHindrance.None;
         int feet = bottomFeet ?? mover.ElevationFeet;
         float height = VerticalGeometry.HeightFeet(mover);
@@ -176,11 +181,10 @@ public static class MovementTerrain
     private static FogHindrance FogOnSquare(CharacterController mover, Vector2Int square, int bottomFeet, float heightFeet, out string what)
     {
         what = null;
-        if (IgnoresMagicalImpediment(mover))
-            return FogHindrance.None;
         var worst = FogHindrance.None;
         IReadOnlyList<PersistentAreaEffect> zones = AreaEffectManager.ZonesInPlay;
-        for (int i = 0; i < zones.Count; i++)
+        int count = zones.Count > 0 && !IgnoresMagicalImpediment(mover) ? zones.Count : 0;
+        for (int i = 0; i < count; i++)
         {
             PersistentAreaEffect zone = zones[i];
             if (!RunRules.ObscuresSight(zone))
@@ -193,7 +197,34 @@ public static class MovementTerrain
             worst = kind;
             what = zone is SolidFogAreaEffect ? "solid fog" : zone is SleetStormAreaEffect ? "a sleet storm" : zone.EffectName;
         }
+        if (worst == FogHindrance.None && IsSlowedByDarkness(mover, square, bottomFeet, heightFeet))
+        {
+            worst = FogHindrance.PoorVisibility;
+            what = Darkness;
+        }
         return worst;
+    }
+
+    internal const string Darkness = "darkness";
+
+    private static bool IsSlowedByDarkness(CharacterController mover, Vector2Int square, int bottomFeet, float heightFeet)
+        => LightField.CanHide && mover != null && !mover.IsIncorporeal && LightField.IsDarkFor(mover, square, bottomFeet, heightFeet);
+
+    /// <summary>
+    /// Whether darkness alone slows <paramref name="mover"/> with its space at <paramref name="anchor"/> and its feet at
+    /// <paramref name="bottomFeet"/> (null: its own height), whatever fog is there too.
+    /// </summary>
+    internal static bool IsSlowedByDarknessAt(CharacterController mover, Vector2Int anchor, int? bottomFeet)
+    {
+        if (!LightField.CanHide || mover == null)
+            return false;
+        float height = VerticalGeometry.HeightFeet(mover);
+        int size = Mathf.Max(1, mover.GetVisualSquaresOccupied());
+        for (int x = 0; x < size; x++)
+            for (int y = 0; y < size; y++)
+                if (IsSlowedByDarkness(mover, new Vector2Int(anchor.x + x, anchor.y + y), bottomFeet ?? mover.ElevationFeet, height))
+                    return true;
+        return false;
     }
 
     /// <summary>
@@ -231,14 +262,14 @@ public static class MovementTerrain
 
     /// <summary>
     /// Why <paramref name="mover"/> may take no 5-foot step out of its space, or with <paramref name="destination"/> into that
-    /// one, for want of sight (null: it may): the step needs movement that nothing hampers (PHB p.144, p.163, p.304; DR22 of
-    /// batch 17). A crawl is no such step.
+    /// one, for want of sight, in fog or in the dark (null: it may): the step needs movement that nothing hampers (PHB p.144,
+    /// p.163, p.304; DR22 of batch 17). A crawl is no such step.
     /// </summary>
     public static string FogStepRefusal(CharacterController mover, Vector2Int? destination = null)
     {
         if (CannotSeeItsWay(mover))
             return "Blinded: no 5-foot step (PHB p.304)";
-        if (mover == null || !AnyFog())
+        if (mover == null || !AnyPoorVisibility())
             return null;
         if (FogAt(mover, mover.GridPosition, null, out string what) == FogHindrance.None
             && (!destination.HasValue || FogAt(mover, destination.Value, null, out what) == FogHindrance.None))

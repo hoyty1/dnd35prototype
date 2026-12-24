@@ -94,10 +94,25 @@ public static class CreatureLineOfEffect
         /// </summary>
         public bool IsAdjacentTo(Space o)
         {
-            int gapX = Mathf.Max(0, Mathf.Max(Base.x - (o.Base.x + o.Size - 1), o.Base.x - (Base.x + Size - 1)));
-            int gapY = Mathf.Max(0, Mathf.Max(Base.y - (o.Base.y + o.Size - 1), o.Base.y - (Base.y + Size - 1)));
-            int v = VerticalGeometry.VerticalGapSquares(BottomFeet, HeightFeet, o.BottomFeet, o.HeightFeet);
-            return VerticalGeometry.Combine(Mathf.Max(gapX, gapY), v, chebyshev: true) <= 1;
+            Vector2Int gap = GapTo(o, out int v);
+            return VerticalGeometry.Combine(Mathf.Max(gap.x, gap.y), v, chebyshev: true) <= 1;
+        }
+
+        /// <summary>
+        /// The distance in squares between the nearest squares of the two spaces, diagonals 1-2-1 and heights included
+        /// (VerticalGeometry.SpaceDistanceSquares without lists of squares): the range of darkvision and of a light.
+        /// </summary>
+        public int DistanceSquaresTo(Space o)
+        {
+            Vector2Int gap = GapTo(o, out int v);
+            return VerticalGeometry.Combine(SquareGridUtils.GetDistance(Vector2Int.zero, gap), v, chebyshev: false);
+        }
+
+        private Vector2Int GapTo(Space o, out int vertical)
+        {
+            vertical = VerticalGeometry.VerticalGapSquares(BottomFeet, HeightFeet, o.BottomFeet, o.HeightFeet);
+            return new Vector2Int(Mathf.Max(0, Mathf.Max(Base.x - (o.Base.x + o.Size - 1), o.Base.x - (Base.x + Size - 1))),
+                Mathf.Max(0, Mathf.Max(Base.y - (o.Base.y + o.Size - 1), o.Base.y - (Base.y + Size - 1))));
         }
     }
 

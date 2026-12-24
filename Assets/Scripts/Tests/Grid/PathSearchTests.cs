@@ -11,7 +11,7 @@ namespace Tests.Grid
 /// The shared move search (PathSearch, ThreatSystem.PathThreats, MoveSearch; the AI's move choice weighs every square with
 /// one) against the plain search it replaced on 2026-12-23, kept here word for word as the reference (<see cref="PlainPath"/>,
 /// <see cref="PlainThreats"/>): on random boards (space sizes from Tiny to Huge, allies, foes with and without reach, swarms,
-/// dead creatures, difficult terrain, fogs, a Wall of Ice, a Wall of Force, a Resilient Sphere, fliers and heights, incorporeal movers,
+/// dead creatures, difficult terrain, fogs, darkness round a torch, a Wall of Ice, a Wall of Force, a Resilient Sphere, fliers and heights, incorporeal movers,
 /// shared squares) each destination gets the same path, square by square, and the same attacks of opportunity in the same
 /// order, from one search shared by all destinations and from a search of its own; so do a route and an end at two heights,
 /// a withdraw, a threat-avoiding route with its fallback, and the Console lines where they are shown.
@@ -24,6 +24,7 @@ public static class PathSearchTests
     private const int Width = 14;
     private const int Height = 12;
     private const int Boards = 60;
+    private const int DarkBoards = 10;
 
     private static int _passed;
     private static int _failed;
@@ -40,7 +41,8 @@ public static class PathSearchTests
         try
         {
             board.Create();
-            TestRandomBoards(board);
+            TestRandomBoards(board, Boards);
+            TestHelpers.InLight(LightLevel.Dark, () => TestRandomBoards(board, DarkBoards), new LightSource("Torch", 10, 20).LyingAt(new Vector2Int(5, 6)));
             TestConsoleLines(board);
             TestBarrierKinds();
         }
@@ -248,10 +250,10 @@ public static class PathSearchTests
     }
 
     /// <summary>Destinations spread over every random board, a square off the grid included: the shared search, a search of its own and two heights.</summary>
-    private static void TestRandomBoards(Board board)
+    private static void TestRandomBoards(Board board, int boards)
     {
         int paths = 0, provoking = 0, trimmed = 0, none = 0;
-        for (int seed = 1; seed <= Boards; seed++)
+        for (int seed = 1; seed <= boards; seed++)
         {
             Debug.unityLogger.filterLogType = LogType.Warning;
             board.Deal(seed);
@@ -294,9 +296,9 @@ public static class PathSearchTests
                 }
             }
             Debug.unityLogger.filterLogType = LogType.Log;
-            Assert(wrong == null, $"Every square gets the plain search's path and attacks of opportunity ({board.Name}){(wrong == null ? string.Empty : ": " + wrong)}");
+            Assert(wrong == null, $"Every square gets the plain search's path and attacks of opportunity ({board.Name}, {LightField.Ambient.ToString().ToLowerInvariant()}){(wrong == null ? string.Empty : ": " + wrong)}");
         }
-        Assert(provoking > 100 && trimmed > 100 && none > 100,
+        Assert(boards < Boards || (provoking > 100 && trimmed > 100 && none > 100),
             $"The boards ask for something: of {paths} paths {provoking} provoke, {trimmed} stop short and {none} are empty");
     }
 

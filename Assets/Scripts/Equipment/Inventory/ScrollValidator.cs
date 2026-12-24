@@ -123,6 +123,11 @@ public static class ScrollValidator
             result.FailureReason = $"{character.Stats.CharacterName} is blinded and cannot read a scroll.";
             return result;
         }
+        if (SightRules.IsBlindedByDarkness(character))
+        {
+            result.FailureReason = $"It is too dark for {character.Stats.CharacterName} to read a scroll.";
+            return result;
+        }
 
         CharacterStats stats = character.Stats;
         SpellDatabase.Init();

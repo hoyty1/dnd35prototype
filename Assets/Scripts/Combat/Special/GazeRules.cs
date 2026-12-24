@@ -399,6 +399,9 @@ public static class GazeRules
             return Look.No("blinded: safe from gaze attacks (MM p.310)");
         if (!looker.CanVisuallyPerceive(gazer))
             return Look.No("cannot see the gazer");
+        // A creature that darkness blinds has no gaze (DMG p.302), judged for the pair (DR2): it still has one for a foe it sees.
+        if (SightRules.IsHiddenByDarkness(gazer, looker))
+            return Look.No("the gazer cannot see it in the dark: it has no gaze (DMG p.302)");
         if (!CreatureLineOfEffect.HasGazeLine(gazer, looker))
             return Look.No("no line of effect");
 
@@ -501,7 +504,7 @@ public static class GazeRules
 
     /// <summary>
     /// One creature's meeting with one gaze (the turn-start save, <see cref="SaveAtTurnStart"/>, or an active gaze,
-    /// <see cref="ActiveGaze"/>): the looking test, the immunities, the 20% of a gazer that fog or darkness conceals (DMG p.294; marked
+    /// <see cref="ActiveGaze"/>): the looking test, the immunities, the 20% of a gazer that fog, magical darkness or dim light conceals (DMG p.294; marked
     /// <see cref="SpecialTrace.GazeObscured"/>), the 50% of a creature averting its eyes (an ally of
     /// the gazer, MM p.310; a creature in the Averted stance), the save through the one save roll, the 24-hour ledger
     /// and the effect. Every save is marked (<see cref="SpecialTrace.GazeSave"/>: the gazer, the gaze, the looking test's
@@ -538,7 +541,7 @@ public static class GazeRules
             return false;
         }
 
-        // A gazer seen through fog or in magical darkness is met without a save as often as that concealment misses (DMG
+        // A gazer seen through fog, in magical darkness or in dim light is met without a save as often as that concealment misses (DMG
         // p.294; batch 17 step 4, CRE-468): a roll of its own, whatever the stance.
         string activeTag = active ? "|active" : string.Empty;
         int obscured = SightRules.ObscuredPercent(looker, gazer, out string obscuredBy);

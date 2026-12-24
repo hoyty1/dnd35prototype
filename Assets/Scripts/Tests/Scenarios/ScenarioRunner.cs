@@ -55,6 +55,11 @@ namespace Tests.Scenarios
         /// EncounterAwareness.Decide (its Move Silently and Listen d20s and one log line per creature).
         /// </summary>
         public AwarenessMode Awareness = AwarenessMode.All;
+        /// <summary>
+        /// light=bright|shadowy|dark: the light of the battlefield (LightField.Ambient) for every job whose scenario pins none
+        /// (batch 17 step 5, CMB-342; ScenarioBuilder.Light wins). Default bright, as in play, so every hash is kept.
+        /// </summary>
+        public LightLevel Light = LightLevel.Bright;
 
         public const float DefaultWallCapSeconds = 120f;
 
@@ -142,6 +147,15 @@ namespace Tests.Scenarios
                             default: error = "awareness must be all or rule"; return null;
                         }
                         break;
+                    case "light":
+                        switch (val.ToLowerInvariant())
+                        {
+                            case "bright": o.Light = LightLevel.Bright; break;
+                            case "shadowy": o.Light = LightLevel.Shadowy; break;
+                            case "dark": o.Light = LightLevel.Dark; break;
+                            default: error = "light must be bright, shadowy or dark"; return null;
+                        }
+                        break;
                     case "aispeed":
                         if (!float.TryParse(val, NumberStyles.Float, CultureInfo.InvariantCulture, out float sp) || !GameSettings.IsAiTurnSpeedChoice(sp))
                         { error = "aiSpeed must be 1, 1.5, 2, 3 or 4"; return null; }
@@ -163,7 +177,8 @@ namespace Tests.Scenarios
                + (AiSpeed != 1f ? ";aiSpeed=" + AiSpeed.ToString(CultureInfo.InvariantCulture) : "")
                + (Group != GroupMode.Off ? ";group=" + Group.ToString().ToLowerInvariant() : "")
                + (Playback.HasValue ? ";playback=" + Playback.Value.ToString().ToLowerInvariant() : "")
-               + (Awareness != AwarenessMode.All ? ";awareness=" + Awareness.ToString().ToLowerInvariant() : "");
+               + (Awareness != AwarenessMode.All ? ";awareness=" + Awareness.ToString().ToLowerInvariant() : "")
+               + (Light != LightLevel.Bright ? ";light=" + Light.ToString().ToLowerInvariant() : "");
 
         /// <summary>The playback a job runs with: the playback= option, else timed in watch mode and instant otherwise.</summary>
         public PlaybackMode PlaybackFor(string mode) => Playback ?? (mode == "watch" ? PlaybackMode.Timed : PlaybackMode.Instant);
@@ -1553,6 +1568,9 @@ namespace Tests.Scenarios
                 job.SpecOf[c] = spec;
             }
 
+            // The light of the battlefield (batch 17 step 5), before anything of the fight reads it.
+            LightField.Ambient = def.Light ?? job.Options.Light;
+
             // f. Control
             foreach (ActorSpec spec in def.Actors)
             {
@@ -2101,6 +2119,7 @@ namespace Tests.Scenarios
                 catch (Exception ex) { job.Notes.Add("destroy profile: " + ex.Message); }
             }
             _createdProfiles.Clear();
+            LightField.Clear(); // no scenario's light outlives its job (batch 17 step 5)
 
             if (_randomSaved)
             {

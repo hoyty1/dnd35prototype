@@ -385,11 +385,11 @@ public class MovementService : MonoBehaviour
 
         int size = Mathf.Max(1, mover.GetVisualSquaresOccupied());
         List<Vector2Int> covered = SquareGridUtils.GetSquaresCoveredBySweptSpace(start, destination, size);
-        // It cannot see where it is going through a fog, cloud or sleet on its starting space or its line (PHB p.144;
+        // It cannot see where it is going through a fog, cloud, sleet or darkness on its starting space or its line (PHB p.144;
         // RunRules.IsSightObscuredAt, delegated RAW reading 2026-12-20). Asked before the ground, so that a fog is named as
         // what it is; it stops the creatures that fog does not slow too (Freedom of Movement gives no sight, DR29).
         List<PersistentAreaEffect> zones = AreaEffectManager.Instance != null ? AreaEffectManager.Instance.GetAllAreaEffects() : null;
-        for (int i = 0; zones != null && zones.Count > 0 && i < covered.Count; i++)
+        for (int i = 0; (LightField.CanHide || (zones != null && zones.Count > 0)) && i < covered.Count; i++)
         {
             if (RunRules.IsSightObscuredAt(mover, covered[i], zones, out string obscurer))
             {
@@ -794,7 +794,7 @@ public class MovementService : MonoBehaviour
                 return Legality.Refused("A speed of 5 ft or less allows no 5-foot step");
             if (squares > 1)
                 return Legality.Refused("A 5-foot step moves one square");
-            // Not while blinded, nor out of a fog (PHB p.144, p.163, p.304; batch 17 step 4b, DR22); a fogged destination is
+            // Not while blinded, nor out of a fog or a dark square (PHB p.144, p.163, p.304; batch 17 step 4b, DR22); a fogged destination is
             // CanTake5FootStep's.
             string unseen = MovementTerrain.FogStepRefusal(actor);
             if (unseen != null)
@@ -846,6 +846,8 @@ public class MovementService : MonoBehaviour
             case MoveKind.RestrictedWithdraw:
                 if (actor.HasCondition(CombatConditionType.Blinded))
                     return Legality.Refused("Cannot withdraw while blinded");
+                if (SightRules.IsBlindedByDarkness(actor))
+                    return Legality.Refused("Cannot withdraw in the dark: it is in effect blinded (PHB p.143, DMG p.302)");
                 if (actions.MoveActionOnly)
                     return Legality.Refused("Limited to a move action: no withdraw");
                 if (kind == MoveKind.Withdraw)

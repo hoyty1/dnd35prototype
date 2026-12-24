@@ -45,9 +45,15 @@ internal static class SightZones
         public readonly HashSet<Vector2Int> Cells;
         public readonly AreaVolume Volume;
         public readonly string Name;
+        /// <summary>The spell level of a magical darkness; 0 for any other area. A light source can keep squares of it lit.</summary>
+        private readonly int _darknessLevel;
+        /// <summary>For eyes that see bright light so many times as far (CreatureSenses.LowLightBright).</summary>
+        private readonly int _lowLight;
 
-        public Area(HashSet<Vector2Int> cells, AreaVolume volume, string name)
+        public Area(HashSet<Vector2Int> cells, AreaVolume volume, string name, int darknessLevel = 0, int lowLight = 1)
         {
+            _darknessLevel = darknessLevel;
+            _lowLight = lowLight;
             Cells = cells;
             Volume = volume;
             Name = name ?? string.Empty;
@@ -55,7 +61,12 @@ internal static class SightZones
 
         /// <summary>Whether the area holds <paramref name="square"/> at the heights of <paramref name="space"/> (PersistentAreaEffect.IsCellInArea).</summary>
         public bool Holds(Vector2Int square, Space space)
-            => Cells.Contains(square) && (Volume == null || Volume.MeetsBandAt(square, space.BottomFeet, space.HeightFeet));
+            => Cells.Contains(square) && (Volume == null || Volume.MeetsBandAt(square, space.BottomFeet, space.HeightFeet))
+               && !IsLit(square, space.BottomFeet, space.HeightFeet);
+
+        /// <summary>Whether a light source shines through this darkness on <paramref name="square"/> at that height (PHB p.216).</summary>
+        private bool IsLit(Vector2Int square, int bottomFeet, float heightFeet)
+            => _darknessLevel > 0 && LightField.ShinesInDarkness(new Space(square, 1, bottomFeet, heightFeet), _darknessLevel, _lowLight);
 
         /// <summary>Whether any square of <paramref name="space"/> is in the area.</summary>
         public bool HoldsAny(Space space)
@@ -73,11 +84,11 @@ internal static class SightZones
         /// </summary>
         public bool Reaches(Vector2Int square, float z0, float z1, bool ground)
         {
-            if (Volume == null || (ground && Volume.IsLevelOnGround))
-                return true;
             float low = Mathf.Min(z0, z1), high = Mathf.Max(z0, z1);
             int bottom = Mathf.FloorToInt(low / VerticalGeometry.FeetPerSquare) * VerticalGeometry.FeetPerSquare;
-            return Volume.MeetsBandAt(square, bottom, Mathf.Max(0.1f, high - bottom));
+            if (Volume != null && !(ground && Volume.IsLevelOnGround) && !Volume.MeetsBandAt(square, bottom, Mathf.Max(0.1f, high - bottom)))
+                return false;
+            return ground ? !IsLit(square, 0, VerticalGeometry.GroundBandHeightFeet) : !IsLit(square, bottom, Mathf.Max(0.1f, high - bottom));
         }
 
         /// <summary>
@@ -106,7 +117,10 @@ internal static class SightZones
     private static readonly List<Area> _opaque = new List<Area>();   // Wall of Fire
     private static readonly List<Area> _blocking = new List<Area>(); // sleet
     private static readonly List<Area> _clouds = new List<Area>();
-    private static readonly List<Area> _dark = new List<Area>();     // magical darkness, without the squares a light keeps lit
+    private static readonly List<Area> _dark = new List<Area>();     // magical darkness, without the squares a Daylight keeps lit
+    private static readonly Dictionary<int, List<Area>> _darkToLowLight = new Dictionary<int, List<Area>>(); // the same by LowLightBright (DarkTo)
+    private static readonly List<LightAgainstDarkness.Zone> _darknessZones = new List<LightAgainstDarkness.Zone>();
+    private static readonly List<LightAgainstDarkness.Zone> _lightZones = new List<LightAgainstDarkness.Zone>();
     private static long _stamp = long.MinValue;
 
     private static readonly Dictionary<CreatureLineOfEffect.PairKey, bool> _seen = new Dictionary<CreatureLineOfEffect.PairKey, bool>();
@@ -123,22 +137,45 @@ internal static class SightZones
         }
     }
 
+    /// <summary>The Darkness zones in play as they were cast, the squares a light keeps lit included (LightField).</summary>
+    internal static IReadOnlyList<LightAgainstDarkness.Zone> DarknessInPlay
+    {
+        get
+        {
+            Refresh();
+            return _darknessZones;
+        }
+    }
+
+    /// <summary>The Daylight zones in play (LightField).</summary>
+    internal static IReadOnlyList<LightAgainstDarkness.Zone> LightInPlay
+    {
+        get
+        {
+            Refresh();
+            return _lightZones;
+        }
+    }
+
     /// <summary>Forgets the zones and every answer (tests that change a zone's squares in place, DarknessAreaEffect.InvalidateVisionCache).</summary>
     internal static void Invalidate() => _stamp = long.MinValue;
 
     /// <summary>
     /// Reads the zones in play again when a stamp of them has changed: which there are, how many squares each has that count,
-    /// their extents and levels. A light zone counts too, since it lights squares of a darkness (LightAgainstDarkness).
+    /// their extents and levels. A light zone counts too, since it lights squares of a darkness (LightAgainstDarkness),
+    /// and so do the light spells borne or lying about while there is a darkness (LightField).
     /// </summary>
     private static void Refresh()
     {
         IReadOnlyList<PersistentAreaEffect> zones = AreaEffectManager.ZonesInPlay;
         long stamp = 17;
+        bool dark = false;
         for (int i = 0; i < zones.Count; i++)
         {
             PersistentAreaEffect zone = zones[i];
             if (zone == null || (zone.SightEffect == SightEffect.None && !(zone is DaylightAreaEffect)))
                 continue;
+            dark |= zone.SightEffect == SightEffect.MagicalDarkness;
             unchecked
             {
                 stamp = stamp * 1000003 + zone.GetEntityId().GetHashCode();
@@ -148,6 +185,8 @@ internal static class SightZones
                 stamp = stamp * 1000003 + zone.CastSpellLevel;
             }
         }
+        if (dark)
+            stamp = LightField.StampLightSpells(stamp);
         if (stamp == _stamp)
             return;
         _stamp = stamp;
@@ -157,6 +196,9 @@ internal static class SightZones
         _blocking.Clear();
         _clouds.Clear();
         _dark.Clear();
+        _darkToLowLight.Clear();
+        _darknessZones.Clear();
+        _lightZones.Clear();
         if (zones.Count == 0)
             return;
         for (int i = 0; i < zones.Count; i++)
@@ -172,10 +214,22 @@ internal static class SightZones
             if (cells != null && cells.Count > 0)
                 into.Add(new Area(cells, zone.VerticalExtent, zone.EffectName));
         }
-        var darkness = new List<LightAgainstDarkness.Zone>();
-        var light = new List<LightAgainstDarkness.Zone>();
-        LightAgainstDarkness.CurrentZones(darkness, light);
-        LightAgainstDarkness.DarkAreas(darkness, light, _dark);
+        LightAgainstDarkness.CurrentZones(_darknessZones, _lightZones);
+        LightAgainstDarkness.DarkAreas(_darknessZones, _lightZones, _dark);
+    }
+
+    /// <summary>The magical darkness as eyes that see bright light <paramref name="lowLight"/> times as far meet it: a light spell in it reaches farther for them.</summary>
+    private static List<Area> DarkTo(int lowLight)
+    {
+        if (lowLight <= 1 || _dark.Count == 0 || LightField.Sources.Count == 0)
+            return _dark;
+        if (!_darkToLowLight.TryGetValue(lowLight, out List<Area> areas))
+        {
+            areas = new List<Area>();
+            LightAgainstDarkness.DarkAreas(_darknessZones, _lightZones, areas, lowLight);
+            _darkToLowLight[lowLight] = areas;
+        }
+        return areas;
     }
 
     // ── Line of sight ────────────────────────────────────────────────────────────────────────────────────────────
@@ -350,9 +404,9 @@ internal static class SightZones
     /// <summary>
     /// Whether fog, sleet or (<paramref name="darkness"/>) magical darkness conceals a subject in space <paramref name="to"/> from
     /// an attack out of <paramref name="from"/> (20%, PHB p.152; the class summary), and what does. Whether it hides it
-    /// altogether is <see cref="HasLineOfSight"/>'s.
+    /// altogether is <see cref="HasLineOfSight"/>'s. <paramref name="lowLight"/>: the viewer's LowLightBright (<see cref="DarkTo"/>).
     /// </summary>
-    internal static bool IsConcealed(Space from, Space to, bool ranged, bool darkness, out SightCause cause, out string why)
+    internal static bool IsConcealed(Space from, Space to, bool ranged, bool darkness, int lowLight, out SightCause cause, out string why)
     {
         Refresh();
         if (Concealed(from, to, ranged, 0, _clouds) || Concealed(from, to, ranged, 1, _blocking))
@@ -361,7 +415,8 @@ internal static class SightZones
             why = NameOf(Concealed(from, to, ranged, 0, _clouds) ? _clouds : _blocking, from, to);
             return true;
         }
-        if (darkness && Concealed(from, to, ranged, 2, _dark))
+        List<Area> dark = darkness ? DarkTo(lowLight) : null;
+        if (darkness && Concealed(from, to, ranged, dark == _dark ? 2 : 2 * lowLight, dark))
         {
             cause = SightCause.MagicalDarkness;
             why = "Magical Darkness";

@@ -51,11 +51,11 @@ public static class PrecisionRules
             && !SightRules.IsHiddenByDarkness(ranger, target);
 
     /// <summary>
-    /// <paramref name="subject"/> is invisible and <paramref name="viewer"/> does not see through that; a blinded viewer sees
-    /// through nothing, whatever spell it has on.
+    /// <paramref name="subject"/> is invisible and <paramref name="viewer"/> does not see through that; a viewer that is blinded,
+    /// or that darkness keeps from seeing it, sees through nothing, whatever spell it has on.
     /// </summary>
     internal static bool IsInvisibleAndUnseen(CharacterController viewer, CharacterController subject)
-        => SightRules.IsInvisibleTo(viewer != null && viewer.HasCondition(CombatConditionType.Blinded) ? null : viewer, subject);
+        => SightRules.IsInvisibleTo(SightRules.CannotUseEyesOn(viewer, subject) ? null : viewer, subject);
 
     private static bool HasEffect(CharacterController creature, string spellId)
         => creature.StatusEffectManager != null && creature.StatusEffectManager.HasEffect(spellId);

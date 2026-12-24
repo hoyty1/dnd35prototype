@@ -3390,14 +3390,15 @@ public class CharacterController : MonoBehaviour
     ///   - 20% if attacker can see invisible OR strike ethereal (not both)
     ///   - 0% if attacker can do BOTH (see invisible AND strike ethereal)
     ///   - Blind-Fight feat does NOT help (target is ethereal, not merely invisible)
-    /// A blinded attacker sees nothing invisible, whatever spell it has on (batch 17 step 3).
+    /// An attacker that is blinded, or that darkness keeps from seeing this creature, sees nothing invisible, whatever spell it
+    /// has on (batch 17 steps 3 and 5).
     /// </summary>
     public int GetBlinkMissChanceAgainst(CharacterController attacker)
     {
         if (!HasActiveBlinkEffect)
             return 0;
 
-        bool canSeeInvisible = attacker != null && attacker.CanSeeInvisible(this) && !attacker.HasCondition(CombatConditionType.Blinded);
+        bool canSeeInvisible = attacker != null && attacker.CanSeeInvisible(this) && !SightRules.CannotUseEyesOn(attacker, this);
         bool canStrikeEthereal = attacker != null && attacker.HasGhostTouchWeapon();
 
         if (canSeeInvisible && canStrikeEthereal)
@@ -5793,6 +5794,7 @@ public class CharacterController : MonoBehaviour
         WasSummoned = false;
         SetElevation(0, reason); // batch 16 step 3: the slot's next creature starts on the ground (CRE-046)
         AerialFlight.Clear(); // batch 16 step 7: nor has it landed, flown or dived (CRE-046)
+        LightField.RemoveBorneBy(this); // batch 17 step 5: nor does it bear the old creature's light (CRE-046)
 
         // Spell-effect records kept on the controller (their stat changes went to the old stats).
         MirrorImageFigures = null;
@@ -8704,7 +8706,8 @@ public class CharacterController : MonoBehaviour
         // Feinted mark is skipped: a feint counts only for the feinting attacker (feintWindowConsumed above).
         if (target.Stats != null && target.Stats.TryGetDexDenyingCondition(ignoreFeinted: true, out CombatConditionType dexDenyingCondition))
         {
-            reason = "target is " + dexDenyingCondition.ToString().ToLowerInvariant() + " (DEX denied)";
+            reason = "target is " + dexDenyingCondition.ToString().ToLowerInvariant()
+                + (dexDenyingCondition == CombatConditionType.Blinded && !target.HasCondition(CombatConditionType.Blinded) ? " by the dark" : "") + " (DEX denied)";
             return true;
         }
 
@@ -12335,7 +12338,7 @@ public class CharacterController : MonoBehaviour
     /// <summary>Blink's miss chance against <paramref name="attacker"/> is concealment: it strikes the ethereal and does not see the invisible (PHB p.206).</summary>
     private bool IsBlinkConcealmentAgainst(CharacterController attacker)
         => attacker != null && attacker.HasGhostTouchWeapon()
-            && (!attacker.CanSeeInvisible(this) || attacker.HasCondition(CombatConditionType.Blinded));
+            && (!attacker.CanSeeInvisible(this) || SightRules.CannotUseEyesOn(attacker, this));
 
     private int ConcealmentPart(CharacterController attacker, bool incomingIsRangedAttack, bool outlinedByFaerieFire, bool includeMagicalDarkness = true, bool includeBlink = true,
         bool subjectHasAttacked = false)
@@ -12450,6 +12453,10 @@ public class CharacterController : MonoBehaviour
                 return SightZones.StandsInDarkness(CreatureLineOfEffect.Space.Of(this))
                     ? $"Target is in magical darkness ({missChance}% miss chance)"
                     : $"Attack crosses darkness area ({missChance}% miss chance)";
+            case SightCause.Dark:
+                return $"Target is in the dark ({missChance}% miss chance)";
+            case SightCause.Shadowy:
+                return $"Target is in dim light ({missChance}% miss chance)";
         }
 
         string text = $"{(missChance >= CombatCalculationService.TotalConcealmentMissChance ? "Total concealment" : "Concealment")} ({missChance}% miss chance) from {source}";

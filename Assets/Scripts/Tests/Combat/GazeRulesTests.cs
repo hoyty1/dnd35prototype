@@ -1022,6 +1022,38 @@ public static class GazeRulesTests
             }
         }
         looker.GridPosition = new Vector2Int(-59, -60);
+        // Light (batch 17 step 5): a gazer in dim light is as hard to catch, not for eyes that the light is enough for; in the
+        // dark a creature without darkvision meets no gaze, and a gazer without it has none.
+        CharacterController dwarf = Create("GZ_DimDwarf", new Vector2Int(-59, -60), CharacterTeam.Player);
+        dwarf.Stats.Race = RaceDatabase.GetRace("Dwarf");
+        Assert(SenseRules.Of(bas).DarkvisionFeet == 0, "Fixture: this gazer has no darkvision");
+        CharacterController[] both = { looker, dwarf };
+        string MeetBoth(int d) => string.Join(" / ", both.Select(l => { looker = l; return Meet(d); }));
+        Tests.Utilities.TestHelpers.InLight(LightLevel.Shadowy, () =>
+        {
+            string at20 = MeetBoth(20);
+            Assert(at20 == SpecialTrace.GazeObscured + " o / " + SpecialTrace.GazeSave + " ", "Dim light: 20 needs no save, a dwarf's darkvision makes the gaze as plain as ever (DMG p.294)", at20);
+            string at21 = MeetBoth(21);
+            Assert(at21 == SpecialTrace.GazeSave + " o / " + SpecialTrace.GazeSave + " ", "Dim light: 21 saves", at21);
+            looker = both[0];
+            float dim = DND35.AI.Valuation.GazeValue.ActiveValue(bas, looker);
+            Assert(Mathf.Abs(dim - open * 0.8f) < 0.01f, "Dim light: the AI counts a fifth less", dim.ToString("0.00") + " of " + open.ToString("0.00"));
+        });
+        Tests.Utilities.TestHelpers.InLight(LightLevel.Dark, () =>
+        {
+            string dark = MeetBoth(1);
+            Assert(dark == "  /  ", "Dark: a human sees no gazer, and the gazer does not see the dwarf that sees it (DMG p.302)", dark);
+            Assert(GazeRules.LookingTest(dwarf, bas).Reason.StartsWith("the gazer cannot see it in the dark"), "The dwarf's reason", GazeRules.LookingTest(dwarf, bas).Reason);
+            foreach (CharacterController l in both)
+                Assert(Unmet(bas, l), "Dark: the AI counts nothing for it", Values(bas, l));
+        });
+        Tests.Utilities.TestHelpers.InLight(LightLevel.Dark, () =>
+        {
+            string lit = MeetBoth(1);
+            Assert(lit == SpecialTrace.GazeSave + "  / " + SpecialTrace.GazeSave + " ", "A light on them all: both meet it", lit);
+        }, new LightSource("Torch", 20, 40).LyingAt(new Vector2Int(-60, -60)));
+        looker = both[0];
+        dwarf.GridPosition = new Vector2Int(-40, -40);
         StatusEffectManager effects = bas.StatusEffectManager ?? bas.gameObject.AddComponent<StatusEffectManager>();
         effects.Init(bas.Stats);
         effects.AddEffect(SpellDatabase.GetSpell(DND35e.Identifiers.SpellNames.BLUR).Clone(), "Test", 5);

@@ -218,8 +218,6 @@ public class LastKnownPositionTracker : MonoBehaviour
 
         // Build a valid concealed target list first (alive, has stats, currently not visible).
         List<CharacterController> validConcealedTargets = new List<CharacterController>();
-        bool blinded = _owner.HasCondition(CombatConditionType.Blinded);
-
         for (int i = 0; i < concealedTargets.Count; i++)
         {
             CharacterController target = concealedTargets[i];
@@ -234,7 +232,7 @@ public class LastKnownPositionTracker : MonoBehaviour
             if (WardSaveLedger.IsHiddenFromUndead(_owner, target))
                 continue;
 
-            bool ownerHasSeeInvisibility = !blinded && _owner.CanSeeInvisible(target); // a Spot check needs eyes (DMG p.300)
+            bool ownerHasSeeInvisibility = _owner.CanSeeInvisible(target) && !SightRules.CannotUseEyesOn(_owner, target); // a Spot check needs eyes (DMG p.300)
             bool targetIsInvisible = target.HasActiveInvisibilityEffect;
             if (ownerHasSeeInvisibility && targetIsInvisible)
             {

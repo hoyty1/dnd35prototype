@@ -98,7 +98,7 @@ public static class RunRules
 
     /// <summary>
     /// The run's own start refusals beside MovementService.CanStartMovement's shared ones (null: none): a runner that
-    /// cannot see where it is going (blinded, PHB p.144; a fog on its line is MovementService.FindRunPath's test) or one
+    /// cannot see where it is going (blinded or in the dark, PHB p.144; a fog or a dark square on its line is MovementService.FindRunPath's test) or one
     /// resting after running to its limit (PHB p.144). Pure.
     /// </summary>
     public static string StartRefusal(CharacterController actor)
@@ -107,6 +107,8 @@ public static class RunRules
             return "No active character";
         if (actor.HasCondition(CombatConditionType.Blinded))
             return "Cannot see where it is going: no run while blinded (PHB p.144)";
+        if (SightRules.IsBlindedByDarkness(actor))
+            return "Cannot see where it is going: no run in the dark (PHB p.144)";
         int round = CurrentRound();
         if (IsResting(actor, round))
             return $"Resting after running to its limit: no run through round {actor.RunTracker.RestThroughRound} (PHB p.144)";
@@ -118,16 +120,16 @@ public static class RunRules
     /// what is beyond 5 ft. (Obscuring Mist PHB p.258, Fog Cloud p.232, Solid Fog p.281, Stinking Cloud p.284, Sleet Storm
     /// p.280): a runner on or crossing such a square cannot see where it is going (PHB p.144; delegated RAW reading
     /// 2026-12-20). <paramref name="zones"/> is a snapshot of the live areas (AreaEffectManager.GetAllAreaEffects; null:
-    /// none). No sense sees through these areas yet (blindsight is batch 17's fair sight). <paramref name="what"/> names
-    /// the area.
+    /// none). A square too dark for the runner's eyes counts as well (batch 17 step 5). No sense sees through these areas yet
+    /// (blindsight is batch 17's fair sight). <paramref name="what"/> names the area.
     /// </summary>
     public static bool IsSightObscuredAt(CharacterController runner, Vector2Int square, List<PersistentAreaEffect> zones, out string what)
     {
         what = null;
-        if (runner == null || zones == null)
+        if (runner == null)
             return false;
         float height = VerticalGeometry.HeightFeet(runner);
-        for (int i = 0; i < zones.Count; i++)
+        for (int i = 0; zones != null && i < zones.Count; i++)
         {
             PersistentAreaEffect zone = zones[i];
             if (zone == null || !ObscuresSight(zone) || zone.AffectedCells == null)
@@ -137,6 +139,11 @@ public static class RunRules
                 what = zone.EffectName;
                 return true;
             }
+        }
+        if (LightField.IsDarkFor(runner, square, runner.ElevationFeet, height))
+        {
+            what = MovementTerrain.Darkness;
+            return true;
         }
         return false;
     }
