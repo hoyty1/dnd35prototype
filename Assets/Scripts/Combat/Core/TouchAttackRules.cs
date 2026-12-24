@@ -322,18 +322,17 @@ public static class TouchAttackRules
     /// <summary>
     /// The miss chance of a touch attack that hit (PHB p.152): the target's concealment against the attacker, or 50% for a
     /// blinded attacker, whichever is higher, rolled once on d100 (<paramref name="roll"/>; no roll and false when there
-    /// is no miss chance or either creature is unknown). True when the attack misses.
+    /// is no miss chance or either creature is unknown). <paramref name="blinkAlreadyRolled"/>: the spell passed its 50% roll
+    /// against this blinking target, so Blink is left out (PHB p.206; batch 17 step 3). True when the attack misses.
     /// </summary>
     public static bool MissesByConcealment(CharacterController attacker, CharacterController target, bool isRanged,
-        out int roll, out int missChance)
+        out int roll, out int missChance, bool blinkAlreadyRolled = false)
     {
         roll = 0;
         missChance = 0;
         if (attacker == null || target == null)
             return false;
-        int targetMissChance = target.GetMissChance(attacker, isRanged);
-        int blindedAttackerMissChance = attacker.HasCondition(CombatConditionType.Blinded) ? CombatCalculationService.BlindedAttackerMissChance : 0;
-        missChance = Mathf.Max(targetMissChance, blindedAttackerMissChance);
+        missChance = target.GetMissChance(attacker, isRanged, blinkAlreadyRolled);
         if (missChance <= 0)
             return false;
         roll = DiceRoller.D100();

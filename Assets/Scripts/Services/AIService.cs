@@ -393,6 +393,7 @@ public class AIService : MonoBehaviour
         // Before the flight branches, so a frightened or turned creature may avert its eyes as it flees (the compulsion
         // filter allows the stance to all but a panicked one, PHB p.311; batch 16 step 13 review).
         TryChooseGazeStanceForAI(npc);
+        TryChooseGazeSwitchForAI(npc);
 
         // A frightened or panicked creature flees from the fear's source (PHB glossary p.310, p.311); the same controller
         // runs a PC's forced flight (GameManager.TryRunCompulsionTurn, owner decision 2026-10-23, Q1).
@@ -3165,7 +3166,9 @@ public class AIService : MonoBehaviour
     /// against the stance's cost. Averting halves the loss (50% to need no save) and costs 20% of its best attack this turn
     /// when that attack is at a gazer (AttackValueThisTurn's best foe); it averts when the half it saves is greater. It shuts
     /// its eyes only when it needs no sight this turn: no attack in reach, no move (blind, it moves at half speed and
-    /// cannot see where to go) and no spells (a caster aims at others, a healer at allies). The stance is taken through
+    /// cannot see where to go) and no spells (a caster aims at others, a healer at allies); a looser stance it wants comes only
+    /// at its next turn start (DR38 of batch 17), so shut eyes also cost it the sight of its next turn, which a creature that
+    /// can do nothing gives up. A blinded gazer has no gaze (GazeRules.NoGazeReason) and is not counted. The stance is taken through
     /// the catalog's gaze-stance entry (RunAIActionNow) and traced as a GazeStance row; nothing is traced or logged while
     /// no gazer is near and the stance stays normal, so fights without a gazer keep their hashes.
     /// </summary>
@@ -3190,7 +3193,7 @@ public class AIService : MonoBehaviour
                 AuraAbilityDefinition gaze = GazeRules.GazeOf(g);
                 if (gaze == null || g == npc || g.Stats == null || CombatEndRules.IsOutOfFight(g) || !TeamUtility.IsEnemy(g, npc))
                     continue;
-                if (g.GazeStance == GazeStance.Shut)
+                if (g.GazeStance == GazeStance.Shut || g.HasCondition(CombatConditionType.Blinded))
                     continue;
                 if (!shut && !npc.CanVisuallyPerceive(g))
                     continue;
@@ -3243,6 +3246,57 @@ public class AIService : MonoBehaviour
         ActionOutcome o = _gameManager.RunAIActionNow(ctx);
         if (o != null && !o.Performed)
             Debug.Log($"[AI][Gaze] {npc.Stats.CharacterName}'s stance change was refused ({o.Refusal.Reason})");
+    }
+
+    /// <summary>
+    /// The AI gazer's choice to turn its gaze off or on at its turn start (DMG p.294; batch 17 step 3, CRE-470; an AI choice the
+    /// owner may overrule), through the catalog's gaze-stance entry the PC's button runs: off while the saves of the creatures it
+    /// does not fight, within the gaze's range now and averting (50% to need no save, MM p.310), would cost more expected hit
+    /// points (GazeValue.PassiveValue) than the saves of the foes it sees within the gaze's range plus its own move; on
+    /// otherwise. A foe that averts its eyes counts half. A blinded gazer, or one with its eyes shut, has no gaze to switch
+    /// (DR39) and chooses nothing. Traced as a GazeSwitch row only when an ally is at risk or the gaze is off, so other fights keep their hashes.
+    /// </summary>
+    internal void TryChooseGazeSwitchForAI(CharacterController npc)
+    {
+        AuraAbilityDefinition gaze = GazeRules.GazeOf(npc);
+        if (gaze == null || npc.Stats == null || npc.IsDead || !npc.CanTakeTurnActions()
+            || npc.GazeStance == GazeStance.Shut || npc.HasCondition(CombatConditionType.Blinded))
+            return;
+        List<CharacterController> all = _gameManager.GetAllCharactersForAI();
+        if (all == null)
+            return;
+        int range = Mathf.Max(1, gaze.RangeFeet / 5);
+        float allies = 0f, foes = 0f;
+        for (int i = 0; i < all.Count; i++)
+        {
+            CharacterController c = all[i];
+            if (c == null || c == npc || c.Stats == null || CombatEndRules.IsOutOfFight(c))
+                continue;
+            bool foe = TeamUtility.IsEnemy(npc, c);
+            int distance = npc.GetMinimumDistanceToTarget(c, chebyshev: false);
+            if (distance > range + (foe ? Mathf.Max(0, npc.Stats.MoveRange) : 0) || (foe && !npc.CanVisuallyPerceive(c)))
+                continue;
+            float v = GazeValue.PassiveValue(npc, c);
+            if (foe)
+                foes += TargetNumbers.GazeStanceOf(c) == GazeStance.Averted ? v * (1f - GazeRules.AllyAvertChancePercent / 100f) : v;
+            else
+                allies += v * (1f - GazeRules.AllyAvertChancePercent / 100f);
+        }
+        if (allies <= 0f && !npc.GazeTurnedOff)
+            return;
+        bool off = allies > foes;
+        string want = off ? GazeRules.GazeOffVariant : GazeRules.GazeOnVariant;
+        string why = $"allies would lose {FormatValue(allies)}, foes {FormatValue(foes)}";
+        if (AiDecisionTrace.HasOpenTurn(npc))
+            AiDecisionTrace.Record(npc, "GazeSwitch", want, npc.GazeTurnedOff ? GazeRules.GazeOffVariant : GazeRules.GazeOnVariant, foes - allies, why);
+        Debug.Log($"[AI][Gaze] {npc.Stats.CharacterName} {want}: {why}");
+        if (off == npc.GazeTurnedOff || !AiLegal.CanUse(npc, ActionIds.GazeStance, _gameManager))
+            return;
+        ActionContext ctx = ActionContext.For(ActionIds.GazeStance, npc, ActorSource.AI);
+        ctx.Variant = want;
+        ActionOutcome o = _gameManager.RunAIActionNow(ctx);
+        if (o != null && !o.Performed)
+            Debug.Log($"[AI][Gaze] {npc.Stats.CharacterName}'s gaze switch was refused ({o.Refusal.Reason})");
     }
 
     /// <summary>
@@ -3661,15 +3715,11 @@ public class AIService : MonoBehaviour
         if (closestPC == null)
             yield break;
 
-        bool preferRangedVisibility = npc.IsEquippedWeaponRanged();
         LastKnownPositionTracker tracker = LastKnownPositionTracker.Ensure(npc);
+        tracker.RecordSighting(closestPC);
 
-        if (npc.CanSee(closestPC, incomingIsRangedAttack: preferRangedVisibility))
-        {
-            tracker.UpdateLastKnownPosition(closestPC);
-        }
-
-        if (!npc.CanSee(closestPC, incomingIsRangedAttack: preferRangedVisibility))
+        // Neither seen nor (until batch 17 step 8) a target of a blinded shooter that strikes blind.
+        if (!SightRules.SeesOrStrikesBlind(npc, closestPC))
         {
             // The turn-start check (PerceptionRules.ProcessTurnStart) made this turn's one Listen check; read its result
             // (DMG p.295: one check per round; AI-007).
@@ -4838,14 +4888,8 @@ public class AIService : MonoBehaviour
         return SelectBestTargetDefault(npc, candidateTargets);
     }
 
-    private bool CanSeeTarget(CharacterController npc, CharacterController target)
-    {
-        if (npc == null || target == null || target.Stats == null || target.Stats.IsDead)
-            return false;
-
-        bool incomingIsRangedAttack = npc.IsEquippedWeaponRanged();
-        return npc.CanSee(target, incomingIsRangedAttack);
-    }
+    /// <summary>Whether target choice takes <paramref name="target"/> as a creature it can aim at: seen, or struck at blind until batch 17 step 8 (SightRules).</summary>
+    private static bool CanSeeTarget(CharacterController npc, CharacterController target) => SightRules.SeesOrStrikesBlind(npc, target);
 
     private bool ShouldExcludeTargetBecauseOfFrightenedSource(CharacterController npc, CharacterController candidate)
     {
@@ -4969,7 +5013,7 @@ public class AIService : MonoBehaviour
         {
             bool incomingIsRanged = npc.IsEquippedWeaponRanged();
             int missChance = best.GetMissChance(npc, incomingIsRanged);
-            bool canSee = npc.CanSee(best, incomingIsRanged);
+            bool canSee = SightRules.Sees(npc, best);
             Debug.Log($"[AI][Profile:{profile.ProfileName}] {npc.Stats.CharacterName} targets {best.Stats.CharacterName} score={bestScore:F1} concealment={missChance}% ({GetConcealmentPriorityLabel(missChance, canSee)})");
         }
 
@@ -5016,7 +5060,7 @@ public class AIService : MonoBehaviour
         {
             bool incomingIsRanged = npc.IsEquippedWeaponRanged();
             int missChance = best.GetMissChance(npc, incomingIsRanged);
-            bool canSee = npc.CanSee(best, incomingIsRanged);
+            bool canSee = SightRules.Sees(npc, best);
             Debug.Log($"[AI][Default] {npc.Stats.CharacterName} targets {best.Stats.CharacterName} score={bestScore:F1} concealment={missChance}% ({GetConcealmentPriorityLabel(missChance, canSee)})");
         }
 
@@ -5122,10 +5166,10 @@ public class AIService : MonoBehaviour
         // The one position store (AI-021): a target seen now is recorded; one seen or pinpointed before is tracked.
         LastKnownPositionTracker tracker = npc.GetComponent<LastKnownPositionTracker>();
         if (tracker != null)
-            tracker.RecordSighting(target, incomingIsRanged);
+            tracker.RecordSighting(target);
 
         int missChance = target.GetMissChance(npc, incomingIsRanged);
-        bool canSeeTarget = npc.CanSee(target, incomingIsRanged);
+        bool canSeeTarget = CanSeeTarget(npc, target);
         bool hasLastKnownPosition = tracker != null && tracker.HasLastKnownPosition(target);
 
         if (!canSeeTarget)
@@ -6118,8 +6162,10 @@ public class AIService : MonoBehaviour
         {
             if (c == null || c == caster || c.Stats == null || c.Stats.IsDead || !TeamUtility.IsEnemy(caster, c))
                 continue;
-            // A foe the spell is worth landing on (not an undead an inflict spell would heal; IsWorthwhileSpellTarget).
-            if (!AISpellcastingStrategist.IsWorthwhileSpellTarget(caster, spell, c, _gameManager))
+            // A foe the spell is worth landing on (not an undead an inflict spell would heal; IsWorthwhileSpellTarget) and
+            // whose square the caster knows (batch 17 step 3).
+            if (!AISpellcastingStrategist.IsWorthwhileSpellTarget(caster, spell, c, _gameManager)
+                || !AISpellcastingStrategist.CanFindSpellTarget(caster, c, spell))
                 continue;
             CastOutcome legality = _gameManager.CheckLegalityForAI(caster, c, spell);
             if (legality.Kind != CastOutcomeKind.Refused || legality.Reason != "out-of-range")
@@ -6167,6 +6213,9 @@ public class AIService : MonoBehaviour
             // Only a creature the spell is worth landing on (an inflict spell not on an undead foe, a cure not on an undead
             // ally; AISpellcastingStrategist.IsWorthwhileSpellTarget, the single-target choice's tests).
             if (!AISpellcastingStrategist.IsWorthwhileSpellTarget(npc, held, c, _gameManager))
+                continue;
+            // A foe whose square it knows (batch 17 step 3: the rule lets a touch land on a creature the caster does not see).
+            if (hostile && !AISpellcastingStrategist.CanFindSpellTarget(npc, c, held))
                 continue;
             CastOutcome legality = _gameManager.CheckDeliveryLegalityForAI(npc, c);
             if (legality.Kind != CastOutcomeKind.Refused)

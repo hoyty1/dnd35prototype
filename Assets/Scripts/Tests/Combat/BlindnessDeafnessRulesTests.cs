@@ -336,6 +336,31 @@ public static class BlindnessDeafnessRulesTests
         Assert(!deafTarget.IsDeaf(), "Target is not deaf after removal");
         Assert(!deafTarget.HasCondition(CombatConditionType.Deafened), "Deafened condition removed");
 
+        // Another cure removes only the condition (batch 17 step 3, SPL-523): the creature sees again, and the spell's record goes.
+        blindTarget.ApplyBlindnessEffect(BlindnessDeafnessEffectData.CreateSpellBlindness(SpellNames.BLINDNESS_DEAFNESS_WIZ, null, 5));
+        blindTarget.RemoveCondition(CombatConditionType.Blinded);
+        Assert(!blindTarget.IsBlind() && !blindTarget.HasActiveBlindnessDeafnessEffect, "A cure of the blinded condition alone ends the spell's blindness",
+            $"blind {blindTarget.IsBlind()}, record {blindTarget.HasActiveBlindnessDeafnessEffect}");
+        deafTarget.ApplyDeafnessEffect(BlindnessDeafnessEffectData.CreateSpellDeafness(SpellNames.BLINDNESS_DEAFNESS_WIZ, null, 5));
+        deafTarget.RemoveCondition(CombatConditionType.Deafened);
+        Assert(!deafTarget.IsDeaf() && deafTarget.GetDeafnessSpellFailureChance() == 0 && !deafTarget.HasActiveBlindnessDeafnessEffect,
+            "A cure of the deafened condition alone ends the deafness and its 20% spell failure");
+
+        // The AI's read-ahead of a foe's charge asks the charge's own sight condition (PHB p.155; TargetNumbers.ChargeConditionsMet).
+        bool sightedCharge = DND35.AI.Valuation.TargetNumbers.ChargeConditionsMet(blindTarget);
+        blindTarget.ApplyCondition(CombatConditionType.Blinded, 5, "Test");
+        Assert(sightedCharge && !DND35.AI.Valuation.TargetNumbers.ChargeConditionsMet(blindTarget), "A blinded foe is not read as able to charge next round");
+        blindTarget.RemoveCondition(CombatConditionType.Blinded);
+
+        // A blinded creature cannot read a scroll (DMG p.238; ITM-512).
+        ItemData scroll = new ItemData { Id = "test_scroll", Name = "Scroll", ConsumableSpellName = SpellNames.MAGE_ARMOR, IsScroll = true };
+        blindTarget.ApplyCondition(CombatConditionType.Blinded, 5, "Test");
+        ScrollValidator.ScrollValidationResult blindRead = ScrollValidator.Validate(blindTarget, scroll);
+        blindTarget.RemoveCondition(CombatConditionType.Blinded);
+        ScrollValidator.ScrollValidationResult sightedRead = ScrollValidator.Validate(blindTarget, scroll);
+        Assert(!blindRead.CanUse && blindRead.FailureReason.Contains("blinded") && !(sightedRead.FailureReason ?? "").Contains("blinded"),
+            "A blinded creature cannot read a scroll; seeing again, blindness is no bar", blindRead.FailureReason + " / " + sightedRead.FailureReason);
+
         DestroyController(blindTarget);
         DestroyController(deafTarget);
     }

@@ -574,13 +574,9 @@ public static class AISpellcastingStrategist
             int distance = CasterLevelRules.DistanceToTarget(caster, candidate);
             if (distance > rangeSquares) continue;
 
-            // Sight of a single enemy target (PHB p.175: the caster must see or touch the target), with or without a
-            // GameManager: the legality test below does not cover it for every spell, because IsValidTargetForSpell
-            // returns before its sight test for Daze, Charm Person, Charm Monster, Dominate Person, Hold Monster, Touch of
-            // Idiocy and the Person transmutations (SPL-185). See Invisibility lets the caster see an invisible enemy, as
-            // in the cast core's test.
-            bool requiresLOS = spell.TargetType == SpellTargetType.SingleEnemy;
-            if (requiresLOS && !CanSeeSpellTarget(caster, candidate, spell))
+            // Sight of the enemy, or for a touch the square it stands in, with or without a GameManager (PHB p.175; the
+            // cast core's own test, and what this caster can know).
+            if (NeedsSpellTargetFound(spell) && !CanFindSpellTarget(caster, candidate, spell))
                 continue;
             if (IsWastedOnGlobe(spell, candidate))
                 continue;
@@ -607,8 +603,8 @@ public static class AISpellcastingStrategist
         // offensive spell with no enemy in reach must not fall back to that ally.
         if (bestTarget == null && (fallbackTarget == null || !TeamUtility.IsEnemy(caster, fallbackTarget)))
             return null;
-        // Nor an enemy the caster cannot see, for a single-enemy spell (PHB p.175; the sight test above, SPL-185).
-        if (bestTarget == null && spell.TargetType == SpellTargetType.SingleEnemy && !CanSeeSpellTarget(caster, fallbackTarget, spell))
+        // Nor an enemy the caster cannot see or find by touch (PHB p.175; the test above).
+        if (bestTarget == null && NeedsSpellTargetFound(spell) && !CanFindSpellTarget(caster, fallbackTarget, spell))
             return null;
         // An inflict spell cures an undead and does nothing to a construct (SpellDiceRules, SPL-005): no such fallback.
         if (bestTarget == null && fallbackTarget != null && spell.EffectType == SpellEffectType.Damage
@@ -630,18 +626,22 @@ public static class AISpellcastingStrategist
         return bestTarget ?? fallbackTarget;
     }
 
+    /// <summary>A spell aimed at one enemy, or a touch, needs its target found; an area does not.</summary>
+    private static bool NeedsSpellTargetFound(SpellData spell)
+        => spell.TargetType == SpellTargetType.SingleEnemy || spell.IsMeleeTouchSpell();
+
     /// <summary>
-    /// Whether <paramref name="caster"/> sees <paramref name="target"/> well enough to aim <paramref name="spell"/> at it
-    /// (PHB p.175): CharacterController.CanSee (ranged-touch spells by their own rule), or an invisible target that the
-    /// caster's See Invisibility reveals, the same test as GameManager.IsValidTargetForSpell's enemy sight test.
+    /// Whether <paramref name="caster"/>, choosing a target, can aim <paramref name="spell"/> at the enemy <paramref name="target"/>: the
+    /// rule's own test (SpellTargetingService.CanSeeOrTouch, PHB p.175, the cast core's and the PC's; batch 17 step 3) and,
+    /// for a touch at a creature it does not see, which the rule allows, knowing the square: struck at blind until batch 17
+    /// step 8, or pinpointed this round (CharacterController.HasPinpointed). What the chooser knows, never a legality: the AI's
+    /// choices and the PC's target squares (GameManager.GetSpellTargetsInCell) ask it.
     /// </summary>
-    private static bool CanSeeSpellTarget(CharacterController caster, CharacterController target, SpellData spell)
+    internal static bool CanFindSpellTarget(CharacterController caster, CharacterController target, SpellData spell)
     {
-        if (caster == null || target == null || spell == null)
+        if (!SpellTargetingService.CanSeeOrTouch(caster, target, spell))
             return false;
-        if (target.HasActiveInvisibilityEffect && caster.CanSeeInvisible(target))
-            return true;
-        return caster.CanSee(target, spell.IsRangedTouchSpell());
+        return target == caster || !spell.IsMeleeTouchSpell() || SightRules.SeesOrStrikesBlind(caster, target) || caster.HasPinpointed(target);
     }
 
     /// <summary>

@@ -483,8 +483,8 @@ public class FlankingReachRulesTests : MonoBehaviour
                 $"{side} withdraw: leaving the start square provokes no AoO from a visible enemy", ref passed, ref failed);
 
             // Seen despite a 50% miss chance: incorporeal (MM p.310), Displacement (PHB p.223: not real total
-            // concealment) and Blink (ethereal, PHB p.206). The miss-chance test CanSee calls these unseen (CMB-078);
-            // the withdraw rule asks whether the mover sees the enemy.
+            // concealment) and Blink (ethereal, PHB p.206). The withdraw rule asks whether the mover
+            // sees the enemy, not its miss chance.
             enemy.ConfigureIncorporeal(true);
             Assert(mover.CanVisuallyPerceive(enemy) && ThreatSystem.AnalyzePathForAoOs(mover, path, all, suppressFirstSquareAoO: true).Count == 0,
                 $"{side} withdraw: an incorporeal enemy is seen, so the start square provokes nothing", ref passed, ref failed);

@@ -80,6 +80,20 @@ namespace DND35.AI.Valuation
         }
 
         /// <summary>
+        /// What the passive gaze of <paramref name="self"/> costs <paramref name="target"/>, friend or foe, at its next save, in
+        /// expected hit points: its current hit points times its chance to fail times <see cref="EffectWeight"/>; nothing when it
+        /// does not see, is immune or already suffers the effect. The choice to turn a gaze off reads it (AIService.TryChooseGazeSwitchForAI,
+        /// batch 17 step 3); the chance to avert is the caller's.
+        /// </summary>
+        public static float PassiveValue(CharacterController self, CharacterController target)
+        {
+            AuraAbilityDefinition gaze = GazeRules.GazeOf(self);
+            if (gaze == null || !TargetNumbers.Alive(target) || TargetNumbers.IgnoresGaze(target, self) || AlreadyAffected(gaze, target, self))
+                return 0f;
+            return TargetNumbers.CurrentHitPoints(target) * FailChance(SaveBonus(gaze, target, self), gaze.SaveDC) * EffectWeight(gaze);
+        }
+
+        /// <summary>
         /// What one save against <paramref name="gazer"/>'s gaze costs <paramref name="self"/> (DC3: its chance to fail
         /// times the effect's weight, against its own value, its current hit points): nothing when it is immune (its own
         /// kind, the shared immunities), cannot see, or is already charmed by it (no new save, batch 16 step 19).

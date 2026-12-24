@@ -147,7 +147,7 @@ namespace Tests.Scenarios
         // ── Builders ────────────────────────────────────────────────────
 
         /// <summary>A Human wizard: STR 10, DEX 12, CON 12, INT 16 (+3); BAB from the class table; Wizard kit.</summary>
-        private static CharacterStats Wizard(string name, int level, params string[] feats)
+        internal static CharacterStats Wizard(string name, int level, params string[] feats)
             => Caster(name, "Wizard", level, wis: 10, intelligence: 16, feats);
 
         /// <summary>A Human neutral cleric: STR 10, DEX 12, CON 12, WIS 16 (+3); Cleric kit.</summary>
@@ -244,7 +244,7 @@ namespace Tests.Scenarios
         private static Action<CharacterController> Saves => c => { SaveTweak(c, 30); Sturdy(c); };
 
 #pragma warning disable CS0618 // scroll and wand ids are generated at runtime (ScrollFactory, WandFactory): no ItemID value
-        private static void GiveItem(CharacterController c, string itemId)
+        internal static void GiveItem(CharacterController c, string itemId)
         {
             ItemData item = ItemDatabase.CloneItem(itemId);
             if (item == null)
@@ -1300,7 +1300,7 @@ namespace Tests.Scenarios
         private const string PotionId = "potion_cure_light_wounds";
 
         /// <summary>Empties the pack (a class kit's or template's own items), so only the scenario's item is there.</summary>
-        private static void EmptyPack(CharacterController c)
+        internal static void EmptyPack(CharacterController c)
         {
             global::Inventory inv = c.InventoryComp != null ? c.InventoryComp.CharacterInventory : null;
             if (inv == null || inv.GeneralSlots == null)
@@ -2970,7 +2970,7 @@ namespace Tests.Scenarios
         }
 
         /// <summary>Spends every prepared slot of <paramref name="c"/> except one holding <paramref name="keepSpellId"/>.</summary>
-        private static void SpendAllBut(CharacterController c, string keepSpellId)
+        internal static void SpendAllBut(CharacterController c, string keepSpellId)
         {
             SpellcastingComponent sc = c.Spellcasting;
             if (sc == null || sc.SpellSlots == null)

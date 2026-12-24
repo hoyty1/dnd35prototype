@@ -1094,7 +1094,7 @@
       "needs": "play",
       "skip": "",
       "expectThrow": "",
-      "passed": 79,
+      "passed": 83,
       "failed": 1,
       "flakyFailures": 0,
       "knownFailures": [
@@ -1512,11 +1512,11 @@
       "needs": "play",
       "skip": "",
       "expectThrow": "",
-      "passed": 59,
+      "passed": 69,
       "failed": 0,
       "flakyFailures": 0,
       "knownFailures": [],
-      "notes": "Play only: CharacterController.Init throws NullReferenceException in edit mode because Awake never ran (TST-009). The attack checks put attacker and defender in the same square, which is in melee reach since CMB-131 (2026-10-08), so they resolve (before, Attack returned early, TST-029). 59 since combat basics step 1 (2026-12-19): invisibility gives no AC bonus and the Invisible row has no AC modifier (CMB-068)."
+      "notes": "Play only: CharacterController.Init throws NullReferenceException in edit mode because Awake never ran (TST-009). The attack checks put attacker and defender in the same square, which is in melee reach since CMB-131 (2026-10-08), so they resolve (before, Attack returned early, TST-029). 59 since combat basics step 1 (2026-12-19): invisibility gives no AC bonus and the Invisible row has no AC modifier (CMB-068). 69 since batch 17 step 3 (2026-12-24): Greater Invisibility's record ends with its spell (SPL-058) and the members of an Invisibility Sphere see each other (SPL-431)."
     },
     {
       "type": "Tests.Combat.JumpAndMagicWeaponRulesTests",
@@ -1760,7 +1760,7 @@
       "needs": "play",
       "skip": "",
       "expectThrow": "",
-      "passed": 109,
+      "passed": 146,
       "failed": 0,
       "flakyFailures": 0,
       "knownFailures": [],
@@ -2755,7 +2755,7 @@
       "needs": "play",
       "skip": "",
       "expectThrow": "",
-      "passed": 121,
+      "passed": 144,
       "failed": 0,
       "flakyFailures": 0,
       "knownFailures": [],

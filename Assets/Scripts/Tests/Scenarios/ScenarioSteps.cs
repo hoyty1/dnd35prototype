@@ -249,7 +249,7 @@ namespace Tests.Scenarios
 
         /// <summary>
         /// The gaze stance (batch 16 step 13, MM p.310, DR5, DC4): <paramref name="variant"/> is "normal", "averted" or
-        /// "shut" (GazeRules.NormalVariant and the like). The Ui path presses the Gaze Stance button and picks the stance
+        /// "shut" (GazeRules.NormalVariant and the like), or a gazer's "gaze-off" or "gaze-on" (batch 17 step 3). The Ui path presses the Gaze Stance button and picks the stance
         /// from its list; the AI path runs the catalog's gaze-stance entry through GameManager.RunAIAction.
         /// </summary>
         public static Step GazeStance(string variant) => new Step(StepKind.GazeStance) { Variant = variant };
@@ -760,8 +760,8 @@ namespace Tests.Scenarios
                 if (ReadyKind == global::ReadiedActionKind.CastSpell && (string.IsNullOrEmpty(SpellId) || SpellDatabase.GetSpell(SpellId) == null))
                     return Describe() + ": no spell '" + SpellId + "' in SpellDatabase";
             }
-            if (Kind == StepKind.GazeStance && !GazeRules.TryParseStance(Variant, out global::GazeStance _))
-                return Describe() + ": no stance named (normal, averted or shut)";
+            if (Kind == StepKind.GazeStance && !GazeRules.TryParseStance(Variant, out global::GazeStance _) && !GazeRules.TryParseGazeSwitch(Variant, out bool _))
+                return Describe() + ": no stance named (normal, averted, shut, gaze-off or gaze-on)";
             if (Kind == StepKind.WildShape && (string.IsNullOrEmpty(FormId) || NPCDatabase.Get(FormId) == null))
                 return Describe() + ": no bestiary entry '" + FormId + "'";
             if (Kind == StepKind.AnswerCleave && Target != null && def.Find(Target) == null)
@@ -867,8 +867,9 @@ namespace Tests.Scenarios
                 sb.Append('|').Append(BardicMusicRules.ActiveAbility(a.Stats)).Append(BardicMusicRules.UsesLeft(a.Stats));
                 // A spittle costs no action (MM p.126; batch 13 step 18): its once-per-round mark shows the change.
                 sb.Append('|').Append(a.FreeRangedSpecialUsedThisRound);
-                // A gaze stance costs no action (batch 16 step 13): the stance shows the change.
-                sb.Append('|').Append(a.GazeStance);
+                // A gaze stance costs no action (batch 16 step 13): the stance shows the change, or the one waiting for the
+                // next turn and a gaze turned off (batch 17 step 3).
+                sb.Append('|').Append(a.GazeStance).Append(',').Append(a.PendingGazeStance).Append(',').Append(a.GazeTurnedOff);
                 // A delay costs no action (combat basics step 15): the turn order's delay record shows the change.
                 sb.Append('|').Append(job.Gm != null && job.Gm.IsDelaying(a));
                 // A Stunning Fist declaration costs no action (combat basics step 19): the declaration shows the change.
@@ -2177,7 +2178,7 @@ namespace Tests.Scenarios
                 {
                     // The Gaze Stance button, then the stance by its label's prefix (batch 16 step 13).
                     GazeRules.TryParseStance(s.Variant, out global::GazeStance wanted);
-                    string stanceOption = wanted == global::GazeStance.Averted ? "Avert" : wanted == global::GazeStance.Shut ? "Shut" : "Normal";
+                    string stanceOption = GazeRules.TryParseGazeSwitch(s.Variant, out bool _) ? "Turn" : wanted == global::GazeStance.Averted ? "Avert" : wanted == global::GazeStance.Shut ? "Shut" : "Normal";
                     gm.OnGazeStanceButtonPressed();
                     if (!gm.Harness_ChooseSelectionOption(stanceOption)) { _awaitNote = "the Gaze Stance list did not offer " + stanceOption; gm.CombatUI?.HidePickUpItemSelection(); }
                     break;

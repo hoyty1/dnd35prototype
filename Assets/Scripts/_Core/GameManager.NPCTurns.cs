@@ -1429,7 +1429,7 @@ public partial class GameManager
         if (searchMove.Refused)
             yield break; // refused before the first step: nothing spent
 
-        bool canSeeAfterMove = npc.CanSee(target, npc.IsEquippedWeaponRanged());
+        bool canSeeAfterMove = SightRules.Sees(npc, target);
         CombatUI?.ShowCombatLog(canSeeAfterMove
             ? $"{npcName} reacquires visual contact on {targetName}."
             : $"{npcName} continues searching for {targetName} in concealment.");

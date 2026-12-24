@@ -43,10 +43,28 @@ public static class SightRulesGoldenTests
     }
 
     /// <summary>
-    /// The named changes since step 2, in the order the steps made them (none yet). Example:
-    /// new NamedChange { Cause = "step 3, SPL-429", Covers = c => c.Has("record of invisibility"), Becomes = (c, a) => ... }.
+    /// The named changes since step 2, in the order the steps made them.
     /// </summary>
-    private static readonly List<NamedChange> Changes = new List<NamedChange>();
+    private static readonly List<NamedChange> Changes = new List<NamedChange>
+    {
+        // Everyone else has total concealment from a creature that cannot see (PHB p.152, DMG p.300; CMB-078, SPL-312): its own
+        // 50% was rolled apart by the attack core and the touch rule; now it is in the one sight rule, against every subject.
+        new NamedChange
+        {
+            Cause = "step 3, R1 (a blinded viewer's own 50%)",
+            Covers = c => c.Viewer == "blinded" || c.Viewer == "eyes shut" || c.Viewer == CombatConditionType.Blinded.ToString(),
+            Becomes = (c, a) =>
+            {
+                a.Melee = Mathf.Max(a.Melee, 50);
+                a.Ranged = Mathf.Max(a.Ranged, 50);
+                a.OutlinedMelee = Mathf.Max(a.OutlinedMelee, 50);
+                a.OutlinedRanged = Mathf.Max(a.OutlinedRanged, 50);
+                a.LitMelee = Mathf.Max(a.LitMelee, 50);
+                a.LitRanged = Mathf.Max(a.LitRanged, 50);
+                return a;
+            }
+        }
+    };
 
     /// <summary>What one viewer gets of one subject.</summary>
     private struct Answer
@@ -544,6 +562,8 @@ public static class SightRulesGoldenTests
             TestPairs(bench, sources);
             TestEveryCondition(bench);
             TestCauses(bench);
+            TestMissChanceParts(bench);
+            TestTrueStrikeTable(bench);
         }
         finally
         {
@@ -773,7 +793,7 @@ public static class SightRulesGoldenTests
         CheckLook(bench, "an incorporeal body (seen, and no visual concealment)", c => c.ConfigureIncorporeal(true), "plain", true, 0, SightCause.None);
         CheckLook(bench, "Invisibility", c => AddSpell(c, SpellNames.INVISIBILITY), "plain", false, 50, SightCause.Invisible);
         CheckLook(bench, "Invisibility and See Invisibility", c => AddSpell(c, SpellNames.INVISIBILITY), "sees the invisible", true, 0, SightCause.None);
-        CheckLook(bench, "a blinded viewer (its own 50% stays with the attack until step 3)", null, "blinded", false, 0, SightCause.Blinded);
+        CheckLook(bench, "a blinded viewer: everyone has total concealment from it", null, "blinded", false, 50, SightCause.Blinded);
         CheckLook(bench, "Hide from Undead", c => c.Stats.HideFromUndeadActive = true, "mindless undead", false, 50, SightCause.Warded);
         CheckLook(bench, "a gazer and averted eyes", c => c.ConfigureAuraAbility(NPCDatabase.Get("basilisk").AuraAbility), "eyes averted", true, 20, SightCause.Averted);
         CheckLook(bench, "a fog cloud at 30 ft", c => bench.Zone<FogCloudAreaEffect>(c, Over), "plain", false, 50, SightCause.Obscured);
@@ -783,6 +803,132 @@ public static class SightRulesGoldenTests
 
         SightLook nobody = SightRules.Look(bench.Of("plain"), null);
         Assert(!nobody.Sees && nobody.Concealment == 0 && nobody.Cause == SightCause.NotInPlay && !bench.Of("plain").CanVisuallyPerceive(null), "Look at no creature: not in play");
+    }
+
+    /// <summary>
+    /// The two halves of a miss chance, one case for each line of the plan's R1 table: what comes from being hidden or blurred
+    /// (Improved Precise Shot and True Strike read it) and what does not. Displacement and the cloaks are concealment for
+    /// everything but the choice of a target (PHB p.223, DMG p.253); Blink is 50% or, for an attacker that sees the invisible,
+    /// 20%, neither of them concealment, but against one that only strikes the ethereal it is 20% "for concealment" (PHB p.206).
+    /// </summary>
+    private static void TestMissChanceParts(Bench bench)
+    {
+        CheckParts(bench, "Blur", c => AddSpell(c, SpellNames.BLUR), "plain", false, 20, 0);
+        CheckParts(bench, "Displacement", c => AddSpell(c, SpellNames.DISPLACEMENT), "plain", false, 50, 0);
+        CheckParts(bench, "a major cloak of displacement", c => c.Stats.DisplacementMissChance = 50, "plain", false, 50, 0);
+        CheckParts(bench, "Blink", c => AddSpell(c, SpellNames.BLINK), "plain", false, 0, 50);
+        CheckParts(bench, "Blink, the attacker sees the invisible", c => AddSpell(c, SpellNames.BLINK), "sees the invisible", false, 0, 20);
+        CheckParts(bench, "Blink, the attacker strikes the ethereal", c => AddSpell(c, SpellNames.BLINK), "strikes the ethereal", false, 20, 0);
+        CheckParts(bench, "Blink, the attacker does both", c => AddSpell(c, SpellNames.BLINK), "sees the invisible, strikes the ethereal", false, 0, 0);
+        CheckParts(bench, "Entropic Shield against a ranged attack", c => c.Stats.EntropicShieldActive = true, "plain", true, 0, 20);
+        CheckParts(bench, "Entropic Shield against a melee attack", c => c.Stats.EntropicShieldActive = true, "plain", false, 0, 0);
+        CheckParts(bench, "an incorporeal body", c => c.ConfigureIncorporeal(true), "plain", false, 0, 50);
+        CheckParts(bench, "a blinded attacker", null, "blinded", true, 50, 0);
+        CheckParts(bench, "a blinded attacker and Entropic Shield", c => c.Stats.EntropicShieldActive = true, "blinded", true, 50, 20);
+
+        // A spell whose own 50% against a blinking target was rolled (PHB p.206) leaves Blink out of its touch roll.
+        CharacterController subject = Subject("SightBlinkOnce", false);
+        try
+        {
+            AddSpell(subject, SpellNames.BLINK);
+            CharacterController plain = bench.Of("plain");
+            Assert(subject.GetMissChance(plain, true, blinkAlreadyRolled: true) == 0 && subject.GetMissChance(plain, true, blinkAlreadyRolled: false) == 50,
+                "Blink is left out of the roll that follows its own, and only of that one");
+            AddSpell(subject, SpellNames.BLUR);
+            Assert(subject.GetMissChance(plain, true, blinkAlreadyRolled: true) == 20, "Another concealment stays in it");
+        }
+        finally
+        {
+            TestHelpers.DestroyCharacters(subject);
+        }
+    }
+
+    private static void CheckParts(Bench bench, string label, Action<CharacterController> give, string viewer, bool ranged, int concealment, int other)
+    {
+        CharacterController subject = Subject("SightParts", false);
+        try
+        {
+            give?.Invoke(subject);
+            bench.MoveTo(Places[2]);
+            CharacterController v = bench.Of(viewer);
+            int c = subject.GetConcealmentMissChance(v, ranged), o = subject.GetNonConcealmentMissChance(v, ranged);
+            Assert(c == concealment && o == other && subject.GetMissChance(v, ranged) == Mathf.Max(concealment, other),
+                "Miss chance parts: " + label, $"concealment {c}, other {o}, together {subject.GetMissChance(v, ranged)}");
+        }
+        finally
+        {
+            TestHelpers.DestroyCharacters(subject);
+        }
+    }
+
+    /// <summary>
+    /// True Strike on a real weapon attack whose d% shows 1 (PHB p.296; R1, DR40, CMB-337): it takes away the miss chance of a
+    /// concealed target and of the attacker's own blindness, not one that is no concealment.
+    /// </summary>
+    private static void TestTrueStrikeTable(Bench bench)
+    {
+        CheckTrueStrike("Displacement", c => AddSpell(c, SpellNames.DISPLACEMENT), null, missesWithout: true, missesWith: false);
+        CheckTrueStrike("a major cloak of displacement", c => c.Stats.DisplacementMissChance = 50, null, true, false);
+        CheckTrueStrike("Blink", c => AddSpell(c, SpellNames.BLINK), null, true, true);
+        CheckTrueStrike("Blink, the attacker sees the invisible", c => AddSpell(c, SpellNames.BLINK), c => c.ApplySeeInvisibilityEffect(100, c), true, true);
+        CheckTrueStrike("Blink, the attacker strikes the ethereal", c => AddSpell(c, SpellNames.BLINK), c => c.GetEquippedWeapon().VisualTags.Add("ghost_touch"), true, false);
+        CheckTrueStrike("Blink, the attacker does both", c => AddSpell(c, SpellNames.BLINK),
+            c => { c.ApplySeeInvisibilityEffect(100, c); c.GetEquippedWeapon().VisualTags.Add("ghost_touch"); }, false, false);
+        CheckTrueStrike("a blinded attacker", null, c => c.ApplyCondition(CombatConditionType.Blinded, 10, "Test"), true, false);
+        CheckTrueStrike("an incorporeal target", MakeIncorporeal, MagicWeapon, true, true);
+        CheckTrueStrike("Entropic Shield, a ranged attack", c => AddSpell(c, SpellNames.ENTROPIC_SHIELD), Bow, true, true);
+        CheckTrueStrike("Entropic Shield, a melee attack", c => AddSpell(c, SpellNames.ENTROPIC_SHIELD), null, false, false);
+        // Both kinds at once: the spell takes away the blindness's 50% and leaves the body's (the attack core rolls the part left).
+        CheckTrueStrike("a blinded attacker against an incorporeal target", MakeIncorporeal,
+            c => { MagicWeapon(c); c.ApplyCondition(CombatConditionType.Blinded, 10, "Test"); }, true, true);
+    }
+
+    private static void MakeIncorporeal(CharacterController c) => c.ConfigureIncorporeal(true);
+
+    private static void MagicWeapon(CharacterController c) => c.GetEquippedWeapon().EnhancementBonus = 1; // a nonmagical weapon cannot harm an incorporeal body
+
+    private static void Bow(CharacterController c)
+    {
+        global::Inventory inv = c.InventoryComp.CharacterInventory;
+        inv.RightHandSlot = ItemDatabase.CloneItem(ItemID.WeaponLongbow);
+        inv.RecalculateStats();
+    }
+
+    private static void CheckTrueStrike(string label, Action<CharacterController> give, Action<CharacterController> attackerHas, bool missesWithout, bool missesWith)
+    {
+        Func<int, string, int, int> saved = ScenarioHooks.RollFilter;
+        try
+        {
+            ScenarioHooks.RollFilter = (sides, ctx, natural) => sides == 20 ? 18 : sides == 100 ? 1 : natural;
+            foreach (bool trueStrike in new[] { false, true })
+            {
+                CharacterController subject = Subject("SightStruck", false);
+                CharacterController attacker = TestHelpers.CreateWarrior("SightStriker", 10);
+                try
+                {
+                    give?.Invoke(subject);
+                    TestHelpers.Arm(attacker);
+                    attacker.GridPosition = Spot + Places[0].Offset;
+                    attackerHas?.Invoke(attacker);
+                    if (trueStrike)
+                        attacker.gameObject.AddComponent<TrueStrikeEffect>().Initialize(attacker, null, 1);
+                    RangeInfo range = attacker.IsEquippedWeaponRanged() ? new RangeInfo { IsMelee = false, IsInRange = true, SquareDistance = 1, DistanceFeet = 5 } : null;
+                    CombatResult r = attacker.Attack(subject, false, 0, null, range);
+                    bool want = trueStrike ? missesWith : missesWithout;
+                    Assert(r != null && r.MissedDueToConcealment == want && r.Hit == !want,
+                        $"{(trueStrike ? "With" : "Without")} True Strike, d% 1: {label} {(want ? "makes the attack miss" : "does not")}",
+                        r == null ? "no result" : $"hit {r.Hit}, missed by concealment {r.MissedDueToConcealment}, {r.ConcealmentMissChance}% {r.ConcealmentDescription}");
+                }
+                finally
+                {
+                    TestHelpers.DestroyCharacters(subject, attacker);
+                }
+            }
+        }
+        finally
+        {
+            ScenarioHooks.RollFilter = saved;
+        }
     }
 
     private static void AddSpell(CharacterController c, string id) => c.StatusEffectManager.AddEffect(SpellDatabase.GetSpell(id).Clone(), "Test", 5);

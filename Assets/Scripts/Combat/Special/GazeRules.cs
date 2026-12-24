@@ -8,6 +8,8 @@ using UnityEngine;
 /// its eyes shut (no save: it is treated as blinded, DMG p.300, and every gazer has total concealment, 50%, against it). A
 /// free choice on the creature's own turn that persists until changed (the gaze-stance catalog entry,
 /// GazeStanceActionExecutor); the save at its next turn start reads it. Kept on <see cref="CharacterController.GazeStance"/>.
+/// The stances stand in the order of strictness, which <see cref="GazeRules.SetStance"/> reads: a stricter one takes effect at
+/// once, a looser one just before the next save (DR38 of batch 17).
 /// </summary>
 public enum GazeStance
 {
@@ -261,7 +263,7 @@ public static class AuraEffectRules
 /// is looking at (<see cref="SaveAtTurnStart"/>):
 /// <list type="bullet">
 /// <item>looking (<see cref="LookingTest"/>): the gazer is in the fight (a dead, unconscious, asleep or petrified gazer's
-/// eyes are shut), the looker is in the fight, within the gaze's range of the gazer's space (the 3D creature distance),
+/// eyes are shut), not blinded and has not turned its gaze off (<see cref="NoGazeReason"/>), the looker is in the fight, within the gaze's range of the gazer's space (the 3D creature distance),
 /// can see (not blinded, DMG p.300; not a creature immune to gaze attacks, the grimlock MM p.140, the destrachan MM p.49
 /// and the blind oozes MM p.313), perceives the gazer (<see cref="CharacterController.CanVisuallyPerceive"/>: not invisible to it, not hidden
 /// by fog or darkness) and has line of effect between their spaces (<see cref="CreatureLineOfEffect.HasGazeLine"/>, at the two
@@ -322,6 +324,20 @@ public static class GazeRules
         return aura != null && aura.IsGaze ? aura : null;
     }
 
+    /// <summary>
+    /// Why <paramref name="gazer"/>, a creature with a gaze, has none to meet now, or null: it veils its eyes (MM p.310), it is
+    /// blinded by anything (delegated RAW reading DR39 of batch 17: DMG p.302 says so of darkness; CMB-428), or it turned the
+    /// gaze off (DMG p.294; <see cref="SetGazeOff"/>, CRE-470). Pure.
+    /// </summary>
+    public static string NoGazeReason(CharacterController gazer)
+    {
+        if (gazer.GazeStance == GazeStance.Shut)
+            return "eyes are shut";
+        if (gazer.HasCondition(CombatConditionType.Blinded))
+            return "eyes are blinded: it has no gaze (DMG p.302)";
+        return gazer.GazeTurnedOff ? "gaze is turned off (DMG p.294)" : null;
+    }
+
     /// <summary>The creature's kind for the own-kind immunity: its base creature id (CharacterStats.BaseCreatureId), or null.</summary>
     public static string KindOf(CharacterController c)
     {
@@ -355,8 +371,9 @@ public static class GazeRules
             return Look.No("its own gaze");
         if (CombatEndRules.IsOutOfFight(gazer))
             return Look.No("the gazer is out of the fight");
-        if (gazer.GazeStance == GazeStance.Shut)
-            return Look.No("the gazer's eyes are shut");
+        string noGaze = NoGazeReason(gazer);
+        if (noGaze != null)
+            return Look.No("the gazer's " + noGaze);
         if (CombatEndRules.IsOutOfFight(looker))
             return Look.No("out of the fight");
 
@@ -572,6 +589,34 @@ public static class GazeRules
     /// <summary>The catalog variant of shut eyes.</summary>
     public const string ShutVariant = "shut";
 
+    /// <summary>The catalog variant by which a gazer turns its gaze off, its eyes open (DMG p.294; CRE-470).</summary>
+    public const string GazeOffVariant = "gaze-off";
+
+    /// <summary>The catalog variant by which a gazer turns its gaze on again.</summary>
+    public const string GazeOnVariant = "gaze-on";
+
+    /// <summary>Whether <paramref name="variant"/> turns a gaze off or on, and which.</summary>
+    public static bool TryParseGazeSwitch(string variant, out bool off)
+    {
+        string v = (variant ?? string.Empty).Trim().ToLowerInvariant();
+        off = v == GazeOffVariant;
+        return off || v == GazeOnVariant;
+    }
+
+    /// <summary>
+    /// Turns <paramref name="gazer"/>'s gaze off or on (DMG p.294: unless its entry says otherwise, a gazer controls its gaze;
+    /// batch 17 step 3, CRE-470): a free choice on its own turn, at once, until changed (GazeStanceActionExecutor, the one
+    /// caller). Off, nobody saves against it and it cannot gaze actively; its eyes stay open. Returns the log line, or null
+    /// when nothing changed.
+    /// </summary>
+    public static string SetGazeOff(CharacterController gazer, bool off)
+    {
+        if (gazer == null || gazer.Stats == null || GazeOf(gazer) == null || gazer.GazeTurnedOff == off)
+            return null;
+        gazer.GazeTurnedOff = off;
+        return $"{gazer.Stats.CharacterName} turns its {GazeOf(gazer).Name} {(off ? "off (DMG p.294): nobody saves against it" : "on again")}.";
+    }
+
     /// <summary>The source name of the blindness that shut eyes impose (DR5: treated as blinded, DMG p.300).</summary>
     public const string ShutEyesSource = "Eyes shut against a gaze";
 
@@ -603,7 +648,9 @@ public static class GazeRules
 
     /// <summary>
     /// Whether <paramref name="c"/> has a gazer in sight (the PC panel shows the stance control then, DC4): a creature in
-    /// the fight, not itself, with a gaze, that it perceives (<see cref="CharacterController.CanVisuallyPerceive"/>). Pure.
+    /// the fight, not itself, with a gaze, not blinded (it has no gaze then), that it perceives
+    /// (<see cref="CharacterController.CanVisuallyPerceive"/>). A gaze that is turned off still counts: nothing shows that it
+    /// is. Pure.
     /// </summary>
     public static bool GazerInSight(CharacterController c, IList<CharacterController> all)
     {
@@ -612,7 +659,7 @@ public static class GazeRules
         for (int i = 0; i < all.Count; i++)
         {
             CharacterController g = all[i];
-            if (g == null || g == c || GazeOf(g) == null || CombatEndRules.IsOutOfFight(g))
+            if (g == null || g == c || GazeOf(g) == null || CombatEndRules.IsOutOfFight(g) || g.HasCondition(CombatConditionType.Blinded))
                 continue;
             if (c.CanVisuallyPerceive(g))
                 return true;
@@ -634,7 +681,48 @@ public static class GazeRules
     }
 
     /// <summary>
-    /// Sets <paramref name="c"/>'s stance (the one writer, called by GazeStanceActionExecutor and the resets). Shut eyes
+    /// Whether <paramref name="c"/> may choose <paramref name="stance"/> now: not the one it holds, unless a looser one is
+    /// chosen and this takes the choice back; not the one already chosen.
+    /// </summary>
+    public static bool IsStanceChange(CharacterController c, GazeStance stance)
+        => c != null && stance != (c.PendingGazeStance ?? c.GazeStance);
+
+    /// <summary>
+    /// Chooses <paramref name="c"/>'s stance (GazeStanceActionExecutor, the one caller; delegated RAW reading DR38 of batch 17,
+    /// DMG p.294, MM p.309-310; CRE-469): a stricter one than it holds takes effect at once, a looser one waits
+    /// (<see cref="CharacterController.PendingGazeStance"/>) until just before the save at its next turn start
+    /// (<see cref="ApplyPendingStance"/>), so the stance that met one save holds for the round, attacks of opportunity
+    /// included. Choosing the held stance takes a waiting choice back. Returns the log line, or null when nothing changed.
+    /// </summary>
+    public static string ChooseStance(CharacterController c, GazeStance stance, GameManager gm)
+    {
+        if (c == null || c.Stats == null || !IsStanceChange(c, stance))
+            return null;
+        c.PendingGazeStance = null;
+        string name = c.Stats.CharacterName;
+        if (stance == c.GazeStance)
+            return $"{name} keeps its stance: {StanceLabel(stance)}.";
+        if (stance > c.GazeStance)
+            return SetStance(c, stance, gm);
+        c.PendingGazeStance = stance;
+        return $"{name} will {(stance == GazeStance.Averted ? "open its eyes and avert them" : "look normally again")} at the start of its next turn; until then: {StanceLabel(c.GazeStance)} (a stance holds for the round, DMG p.294).";
+    }
+
+    /// <summary>
+    /// Puts the looser stance <paramref name="c"/> chose on an earlier turn into effect, just before its saves at the start of its
+    /// turn (GameManager.BeginCombatantTurn, whether or not it can act; DR38). Returns the log line, or null without one.
+    /// </summary>
+    public static string ApplyPendingStance(CharacterController c, GameManager gm)
+    {
+        if (c == null || !c.PendingGazeStance.HasValue)
+            return null;
+        GazeStance stance = c.PendingGazeStance.Value;
+        c.PendingGazeStance = null;
+        return SetStance(c, stance, gm);
+    }
+
+    /// <summary>
+    /// Sets <paramref name="c"/>'s stance at once (<see cref="ChooseStance"/> and <see cref="ApplyPendingStance"/>). Shut eyes
     /// treat the creature as blinded (DR5, DMG p.300): the Blinded condition with no end, sourced
     /// <see cref="ShutEyesSource"/>, unless it is blinded already. The stance is the authority for that blindness (batch
     /// 16 step 13 review): another source's blindness takes the place of the shut eyes' for its own rounds, and while the
@@ -673,7 +761,7 @@ public static class GazeRules
 
     /// <summary>
     /// Back to the normal stance with no log (a new encounter or a reused slot; CRE-046): shut eyes open, their blindness
-    /// removed.
+    /// removed, no looser stance waiting, a gaze turned off on again.
     /// </summary>
     public static void ClearStance(CharacterController c, GameManager gm)
     {
@@ -682,6 +770,8 @@ public static class GazeRules
         bool wasShut = c.GazeStance == GazeStance.Shut;
         // The stance first, so the condition hook does not put the blindness back (ConditionManager).
         c.GazeStance = GazeStance.Normal;
+        c.PendingGazeStance = null;
+        c.GazeTurnedOff = false;
         if (wasShut && c.Stats != null)
             RemoveShutEyesBlindness(c, gm);
     }
@@ -731,9 +821,10 @@ public static class GazeRules
 
     /// <summary>
     /// Whether <paramref name="gazer"/> may actively gaze at <paramref name="target"/> now, with no dice (the active gaze
-    /// executor's target gate; MM p.310: the gazer chooses a target within range): a gazer whose eyes are open, a living
+    /// executor's target gate; MM p.310: the gazer chooses a target within range): a gazer with a gaze now
+    /// (<see cref="NoGazeReason"/>), a living
     /// opponent that it sees (<see cref="CharacterController.CanVisuallyPerceive"/>: it chooses its target, so an
-    /// invisible or unseen foe, or any foe of a blinded gazer, is no choice; batch 16 step 13 review), within the gaze's
+    /// invisible or unseen foe is no choice; batch 16 step 13 review), within the gaze's
     /// range of its space (the 3D creature distance) and in line of effect. Whether the target looks, averts or is immune
     /// is the save's (<see cref="ActiveGaze"/>). Null when allowed, else the reason.
     /// </summary>
@@ -742,8 +833,9 @@ public static class GazeRules
         AuraAbilityDefinition gaze = GazeOf(gazer);
         if (gaze == null)
             return "no gaze";
-        if (gazer.GazeStance == GazeStance.Shut)
-            return "its eyes are shut";
+        string noGaze = NoGazeReason(gazer);
+        if (noGaze != null)
+            return "its " + noGaze;
         if (target == null || target.Stats == null || CombatEndRules.IsOutOfFight(target))
             return "no target in the fight";
         if (target == gazer)

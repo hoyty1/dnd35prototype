@@ -330,7 +330,13 @@ public class ConditionManager : MonoBehaviour
         switch (ConditionRules.Normalize(condition.Type))
         {
             case CombatConditionType.Blinded:
+                if (!HasCondition(CombatConditionType.Blinded))
+                    Owner?.DropBlindnessDeafnessRecordFor(CombatConditionType.Blinded); // SPL-523
                 ReassertShutEyesBlindness();
+                break;
+            case CombatConditionType.Deafened:
+                if (!HasCondition(CombatConditionType.Deafened))
+                    Owner?.DropBlindnessDeafnessRecordFor(CombatConditionType.Deafened); // SPL-523
                 break;
             case CombatConditionType.Nauseated:
                 Owner?.RefreshActionLimits(); // never gives back an action already spent

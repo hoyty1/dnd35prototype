@@ -356,7 +356,7 @@ public partial class GameManager
         int targetTouchAC = TouchAttackRules.ArmorClass(target, target.Stats, caster, caster.Stats, isRanged: true, unseen).Total;
         bool hit = CombatCalculationService.IsHit(attackRoll, attackTotal, targetTouchAC);
         string concealment = string.Empty;
-        if (hit && TouchAttackRules.MissesByConcealment(caster, target, true, out int missRoll, out int missChance))
+        if (hit && TouchAttackRules.MissesByConcealment(caster, target, true, out int missRoll, out int missChance, CurrentCast != null && CurrentCast.TargetBlinkRolled))
         {
             hit = false;
             concealment = TouchAttackRules.ConcealmentNote(missRoll, missChance);

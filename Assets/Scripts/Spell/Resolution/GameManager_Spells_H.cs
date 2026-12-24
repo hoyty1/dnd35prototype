@@ -105,6 +105,8 @@ public partial class GameManager
             {
                 if (t == null || t.Stats == null || t.Stats.IsDead) continue;
                 if (!t.CanBeCommandedAsUndead()) continue;
+                // It targets creatures, not an area (PHB p.238), so the caster must see each one (PHB p.175; batch 17 step 3).
+                if (!SpellTargetingService.CanSeeOrTouch(caster, t, spell)) continue;
                 undeadCandidates.Add(t);
             }
         }
@@ -129,7 +131,7 @@ public partial class GameManager
 
         if (undeadCandidates.Count == 0)
         {
-            sb.AppendLine($"  No undead in area — spell has no effect.");
+            sb.AppendLine($"  No undead the caster sees in the area — spell has no effect.");
             sb.Append("═══════════════════════════════════");
             log = sb.ToString();
             return true;

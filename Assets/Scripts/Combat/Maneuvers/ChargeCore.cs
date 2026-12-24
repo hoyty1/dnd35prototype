@@ -211,6 +211,13 @@ public partial class GameManager
         if (!TeamUtility.IsEnemy(charger, target))
             return Legality.Refused("You can only charge an enemy target.");
 
+        // Line of sight to the opponent at the start of the turn (PHB p.155; batch 17 step 3, R15): a charge is declared before
+        // any other movement, so where the charger stands now is where its turn started. A blinded creature has none.
+        if (!SightRules.Sees(charger, target))
+            return Legality.Refused(charger.HasCondition(CombatConditionType.Blinded)
+                ? "A blinded creature cannot charge: it needs line of sight to the target at the start of its turn (PHB p.155)."
+                : "Cannot charge a target it does not see at the start of its turn (PHB p.155).");
+
         int startingDistanceSquares = GetChargeStartingDistanceSquares(charger, target);
         if (startingDistanceSquares <= ChargeBlockedDistanceSquares)
             return Legality.Refused($"Cannot charge {target.Stats.CharacterName}: target is within {ChargeBlockedDistanceSquares} squares ({startingDistanceSquares} squares away) from your starting position.");

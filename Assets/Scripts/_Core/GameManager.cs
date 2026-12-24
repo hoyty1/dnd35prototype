@@ -3273,8 +3273,7 @@ public partial class GameManager : MonoBehaviour
             // Only an observer that sees the creature as it vanishes learns its square: the caller runs
             // this before the invisibility effect is applied, so a blinded observer or one without line of sight learns
             // nothing (DMG p.295; CMB-094).
-            bool incomingIsRangedAttack = observer.IsEquippedWeaponRanged();
-            if (!observer.CanSee(invisibleCharacter, incomingIsRangedAttack))
+            if (!SightRules.Sees(observer, invisibleCharacter))
                 continue;
 
             LastKnownPositionTracker tracker = observer.GetComponent<LastKnownPositionTracker>();
@@ -10031,9 +10030,11 @@ public partial class GameManager : MonoBehaviour
 
     /// <summary>
     /// The PC's Gaze Stance button (batch 16 step 13, MM p.310, DR5, DC4; CRE-076): a list of the other two stances
-    /// (normal, eyes averted, eyes shut), then the catalog's gaze-stance entry through RunPlayerAction, the executor the AI's
+    /// (normal, eyes averted, eyes shut; a looser one waits for the next turn, DR38, and may be taken back) and, for a gazer,
+    /// turning its gaze off or on (DMG p.294; CRE-470), then the catalog's gaze-stance entry through RunPlayerAction, the executor the AI's
     /// turn-start choice runs (GazeStanceActionExecutor). The stance persists until changed; the save at the creature's
-    /// next turn start reads it. The scenario harness picks an option by its label's first word ("Normal", "Avert", "Shut").
+    /// next turn start reads it. The scenario harness picks an option by its label's first word ("Normal", "Avert", "Shut",
+    /// "Turn").
     /// </summary>
     public void OnGazeStanceButtonPressed()
     {
@@ -10051,20 +10052,29 @@ public partial class GameManager : MonoBehaviour
 
         var variants = new List<string>();
         var labels = new List<string>();
-        if (pc.GazeStance != GazeStance.Normal)
+        const string nextTurn = " (from the start of your next turn)";
+        if (GazeRules.IsStanceChange(pc, GazeStance.Normal))
         {
             variants.Add(GazeRules.NormalVariant);
-            labels.Add(pc.GazeStance == GazeStance.Shut ? "Normal: open the eyes and look" : "Normal: look at the gazers");
+            labels.Add((pc.GazeStance == GazeStance.Shut ? "Normal: open the eyes and look" : "Normal: look at the gazers")
+                + (pc.GazeStance != GazeStance.Normal ? nextTurn : ""));
         }
-        if (pc.GazeStance != GazeStance.Averted)
+        if (GazeRules.IsStanceChange(pc, GazeStance.Averted))
         {
             variants.Add(GazeRules.AvertedVariant);
-            labels.Add("Avert the eyes: 50% each round to need no save; 20% miss chance at a gazer");
+            labels.Add("Avert the eyes: 50% each round to need no save; 20% miss chance at a gazer"
+                + (pc.GazeStance == GazeStance.Shut ? nextTurn : ""));
         }
-        if (pc.GazeStance != GazeStance.Shut)
+        if (GazeRules.IsStanceChange(pc, GazeStance.Shut))
         {
             variants.Add(GazeRules.ShutVariant);
             labels.Add("Shut the eyes: no save, but blinded until they open");
+        }
+        AuraAbilityDefinition ownGaze = GazeRules.GazeOf(pc);
+        if (ownGaze != null)
+        {
+            variants.Add(pc.GazeTurnedOff ? GazeRules.GazeOnVariant : GazeRules.GazeOffVariant);
+            labels.Add(pc.GazeTurnedOff ? $"Turn the {ownGaze.Name} on" : $"Turn the {ownGaze.Name} off: nobody saves against it");
         }
 
         CombatUI?.ShowPickUpItemSelection(

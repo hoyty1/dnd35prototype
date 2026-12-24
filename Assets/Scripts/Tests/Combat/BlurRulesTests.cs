@@ -254,8 +254,9 @@ public static class BlurRulesTests
             ApplySpell(target, caster, SpellNames.BLUR, 5);
             blindedAttacker.ApplyCondition(CombatConditionType.Blinded, 3, "Unit Test");
 
-            Assert(target.GetMissChance(blindedAttacker, false) == 0,
-                "Blinded attacker ignores target Blur concealment source");
+            // Its own 50%, against everyone (PHB p.152; batch 17 step 3), not Blur's 20%: concealment does not add up.
+            Assert(target.GetMissChance(blindedAttacker, false) == 50 && SightRules.Look(blindedAttacker, target).Cause == SightCause.Blinded,
+                "Blinded attacker: its own 50% miss chance, not the target's Blur");
         }
         finally
         {

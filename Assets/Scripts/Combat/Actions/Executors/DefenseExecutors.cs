@@ -134,7 +134,9 @@ public sealed class TotalDefenseActionExecutor : IActionExecutor
 /// Any creature has it; it may take it while a gazer is in sight (GazeRules.GazerInSight) or to open its eyes or look
 /// normally again, and a gazer may always take it (MM p.310: it can veil its eyes, negating its gaze; batch 16 step 13
 /// review). The PC's Gaze Stance button and the AI's turn-start choice (AIService.TryChooseGazeStanceForAI, DC3) both run
-/// it; GazeRules.SetStance applies the stance (shut eyes: the Blinded condition, DMG p.300).
+/// it; GazeRules.ChooseStance applies the stance (shut eyes: the Blinded condition, DMG p.300): a stricter one at once, a
+/// looser one just before the creature's next save (DR38 of batch 17). A gazer also turns its gaze off and on here, its eyes
+/// open (DMG p.294; variants "gaze-off" and "gaze-on", GazeRules.SetGazeOff; batch 17 step 3, CRE-470).
 /// </summary>
 public sealed class GazeStanceActionExecutor : IActionExecutor
 {
@@ -170,9 +172,17 @@ public sealed class GazeStanceActionExecutor : IActionExecutor
         Legality start = CanStart(ctx.Actor);
         if (!start.Ok)
             return start;
+        if (GazeRules.TryParseGazeSwitch(ctx.Variant, out bool off))
+        {
+            if (GazeRules.GazeOf(ctx.Actor) == null)
+                return Legality.Refused(LegalityBar.Other, "no gaze to turn off");
+            return ctx.Actor.GazeTurnedOff == off
+                ? Legality.Refused(LegalityBar.Other, "its gaze is already " + (off ? "off" : "on"))
+                : Legality.Allowed();
+        }
         if (!GazeRules.TryParseStance(ctx.Variant, out GazeStance stance))
             return Legality.Refused(LegalityBar.Other, "no stance named ('" + ctx.Variant + "'): normal, averted or shut");
-        if (stance == ctx.Actor.GazeStance)
+        if (!GazeRules.IsStanceChange(ctx.Actor, stance))
             return Legality.Refused(LegalityBar.Other, "already " + GazeRules.StanceLabel(stance));
         return Legality.Allowed();
     }
@@ -185,9 +195,17 @@ public sealed class GazeStanceActionExecutor : IActionExecutor
             o.Refuse(legal);
             yield break;
         }
-        GazeRules.TryParseStance(ctx.Variant, out GazeStance stance);
         GameManager gm = ExecutorUtil.Gm;
-        string line = GazeRules.SetStance(ctx.Actor, stance, gm);
+        string line;
+        if (GazeRules.TryParseGazeSwitch(ctx.Variant, out bool off))
+        {
+            line = GazeRules.SetGazeOff(ctx.Actor, off);
+        }
+        else
+        {
+            GazeRules.TryParseStance(ctx.Variant, out GazeStance stance);
+            line = GazeRules.ChooseStance(ctx.Actor, stance, gm);
+        }
         o.Performed = true;
         if (gm != null)
         {

@@ -727,13 +727,18 @@ public partial class GameManager
         // its point of origin must be within the spell's range and the caster's line of effect (CheckAreaOriginLegality; the
         // area's own line of effect is filtered at the start of the stage; batch 11 step 24); a summon aims at a square
         // and Grease at an area or an object, both picked from the targeting highlight (PerformSummonMonsterCast,
-        // PerformSummonSwarmCast and PerformGreaseCast never had a target test either); a hold has no target until its
-        // delivery, which has its own cast and test.
+        // PerformSummonSwarmCast and PerformGreaseCast never had a target test either; the holder of the greased object must
+        // be seen, PHB p.175, batch 17 step 3); a hold has no target until its delivery, which has its own cast and test.
         if (req.ResolveKind == CastResolveKind.Area
             || (req.ResolveKind == CastResolveKind.Grease && req.Choices != null && req.Choices.GreaseMode == GreaseCastMode.Area))
             return CheckAreaOriginLegality(req);
         if (req.ResolveKind != CastResolveKind.Single)
-            return null;
+        {
+            CharacterController holder = req.ResolveKind == CastResolveKind.Grease && req.Aim != null ? req.Aim.ObjectHolder : null;
+            return holder != null && !SpellTargetingService.CanSeeOrTouch(req.Caster, holder, req.Spell)
+                ? new CastOutcome(CastOutcomeKind.Refused, CastStage.Legality, "invalid-target")
+                : null;
+        }
         // A summon spell places its creature on a square (PHB p.285-289): it reaches the battlefield through a summon
         // request (the PC's placement click, SpellCastRequest.ForUiSummon; the AI's, ForAISummon), never a single-target
         // one, for every caster (batch 11 step 27, SPL-091; Tests.Magic.SpellRoutingGoldenTests mirrors this data
@@ -1930,6 +1935,7 @@ public partial class GameManager
         bool missed = BlinkCastRules.TryTargetFailure(caster, target, spell, out int blinkTargetRoll);
         if (blinkTargetRoll > 0)
         {
+            ctx.TargetBlinkRolled = true; // the touch roll of the same spell leaves Blink out (batch 17 step 3)
             CastStageTrace.Mark(caster, spell, CastStageTrace.TargetBlink, missed ? "missed" : "connects");
             string targetName = target.Stats != null ? target.Stats.CharacterName : target.name;
             if (missed)
@@ -2088,7 +2094,7 @@ public partial class GameManager
 
         SpellResult result = SpellCaster.Cast(spell, caster.Stats, target.Stats, ctx.Request.Metamagic, ctx.SkipFriendlyTouchAttackRoll, ctx.ForgoesSingleTargetSave, caster, target, ctx.GlobeAgainstTouch,
             missilesSpentOnImages: ctx.MissilesSpentOnImages, touchStepBabAdjustment: ctx.Request.TouchStepBabAdjustment,
-            swarmImmuneAgainstTouch: ctx.SwarmImmuneAgainstTouch, unseenAttacker: ctx.UnseenAttackerAtBreak);
+            swarmImmuneAgainstTouch: ctx.SwarmImmuneAgainstTouch, unseenAttacker: ctx.UnseenAttackerAtBreak, targetBlinkRolled: ctx.TargetBlinkRolled);
         ctx.Result = result;
         CastStageTrace.Mark(caster, spell, CastStageTrace.SpellCasterCast, result.Success ? "success" : "failed");
         if (result.BlockedByGlobe)

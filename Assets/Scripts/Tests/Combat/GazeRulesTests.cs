@@ -59,6 +59,8 @@ public static class GazeRulesTests
                 TestSaveAtTurnStart();
                 TestCharmingGaze();
                 TestStances();
+                TestStanceHoldsForTheRound();
+                TestGazeSwitch();
                 TestShutEyesBlindnessAuthority();
                 TestActiveGaze();
                 TestAvertedRogueNoSneakAttack();
@@ -684,6 +686,55 @@ public static class GazeRulesTests
     }
 
     /// <summary>
+    /// DR38 of batch 17 (CRE-469): a stance holds for the round. A stricter one takes effect at once; a looser one waits for the
+    /// creature's next turn start, so the stance that met one save cannot be dropped for the attacks after it.
+    /// </summary>
+    private static void TestStanceHoldsForTheRound()
+    {
+        GameManager gm = GameManager.Instance;
+        CharacterController c = Create("GZ_Holder", new Vector2Int(-34, -40), CharacterTeam.Player);
+        Assert(GazeRules.ChooseStance(c, GazeStance.Averted, gm) != null && c.GazeStance == GazeStance.Averted, "Averting, a stricter stance, takes effect at once");
+        Assert(GazeRules.ChooseStance(c, GazeStance.Shut, gm) != null && c.GazeStance == GazeStance.Shut && c.HasCondition(CombatConditionType.Blinded), "So does shutting the eyes");
+        string line = GazeRules.ChooseStance(c, GazeStance.Normal, gm);
+        Assert(line != null && c.GazeStance == GazeStance.Shut && c.PendingGazeStance == GazeStance.Normal && c.HasCondition(CombatConditionType.Blinded),
+            "Opening them waits: still shut, still blinded", line);
+        Assert(GazeRules.ChooseStance(c, GazeStance.Normal, gm) == null && !GazeRules.IsStanceChange(c, GazeStance.Normal), "The same choice again changes nothing");
+        Assert(GazeRules.ChooseStance(c, GazeStance.Averted, gm) != null && c.PendingGazeStance == GazeStance.Averted, "Another looser stance replaces the waiting one");
+        Assert(GazeRules.ChooseStance(c, GazeStance.Shut, gm) != null && c.PendingGazeStance == null && c.GazeStance == GazeStance.Shut, "Choosing the held stance takes the choice back");
+        Assert(GazeRules.ApplyPendingStance(c, gm) == null && c.GazeStance == GazeStance.Shut, "Then the next turn start changes nothing");
+        GazeRules.ChooseStance(c, GazeStance.Normal, gm);
+        Assert(GazeRules.ApplyPendingStance(c, gm) != null && c.GazeStance == GazeStance.Normal && c.PendingGazeStance == null && !c.HasCondition(CombatConditionType.Blinded),
+            "At the next turn start the looser stance takes effect and the eyes open");
+        GazeRules.ChooseStance(c, GazeStance.Averted, gm);
+        GazeRules.ChooseStance(c, GazeStance.Normal, gm);
+        GazeRules.ChooseStance(c, GazeStance.Shut, gm);
+        Assert(c.GazeStance == GazeStance.Shut && c.PendingGazeStance == null, "A stricter stance drops a waiting looser one");
+        GazeRules.ChooseStance(c, GazeStance.Normal, gm);
+        GazeRules.ClearStance(c, gm);
+        Assert(c.GazeStance == GazeStance.Normal && c.PendingGazeStance == null && !c.HasCondition(CombatConditionType.Blinded), "ClearStance also drops the waiting stance");
+        Assert(GazeRules.TryParseGazeSwitch("Gaze-Off", out bool off) && off && GazeRules.TryParseGazeSwitch("gaze-on", out off) && !off && !GazeRules.TryParseGazeSwitch("shut", out _),
+            "The gaze switch's variants parse");
+    }
+
+    /// <summary>DMG p.294 (CRE-470): a gazer turns its gaze off and on, its eyes open.</summary>
+    private static void TestGazeSwitch()
+    {
+        GameManager gm = GameManager.Instance;
+        CharacterController bas = Gazer("GZ_Switcher", new Vector2Int(-34, -44), "basilisk");
+        CharacterController foe = Create("GZ_Switched", new Vector2Int(-32, -44), CharacterTeam.Player);
+        Assert(GazeRules.LookingTest(foe, bas).Looking && GazeRules.ActiveGazeRefusal(bas, foe) == null, "The gaze is on: the foe looks into it");
+        string line = GazeRules.SetGazeOff(bas, true);
+        Assert(line != null && bas.GazeTurnedOff && !bas.HasCondition(CombatConditionType.Blinded) && bas.CanVisuallyPerceive(foe)
+               && !GazeRules.LookingTest(foe, bas).Looking && GazeRules.ActiveGazeRefusal(bas, foe) != null,
+            "Turned off: nobody saves, no active gaze, and the gazer still sees", line);
+        Assert(GazeRules.GazerInSight(foe, new List<CharacterController> { bas, foe }), "Nothing shows that it is off: a creature may still avert its eyes");
+        Assert(GazeRules.SetGazeOff(bas, true) == null, "Off twice changes nothing");
+        GazeRules.ClearStance(bas, gm);
+        Assert(!bas.GazeTurnedOff && GazeRules.LookingTest(foe, bas).Looking, "A new encounter finds the gaze on");
+        Assert(GazeRules.SetGazeOff(foe, true) == null && !foe.GazeTurnedOff, "A creature with no gaze has none to turn off");
+    }
+
+    /// <summary>
     /// The stance is the authority for the blindness of shut eyes (batch 16 step 13 review; Blinded keeps one entry per
     /// creature, ConditionStackingRule.Refresh): another source's blindness runs for its own rounds while the eyes are shut
     /// and stays when they open; the shut eyes' blindness returns when another blindness ends or is cured while they are
@@ -784,8 +835,12 @@ public static class GazeRulesTests
         gm.ApplyCondition(bas, CombatConditionType.Blinded, 2, null, null, false, false, "Glitterdust");
         string blindRefusal = GazeRules.ActiveGazeRefusal(bas, foe);
         Legality blindBar = ActiveGazeActionExecutor.TargetRefusal(bas, foe);
-        Assert(blindRefusal != null && blindRefusal.StartsWith("cannot see") && !blindBar.Ok && blindBar.Bar == LegalityBar.Target,
-            "A blinded gazer cannot choose a target for its active gaze (a Target refusal)", blindRefusal + " / " + blindBar);
+        Assert(blindRefusal != null && blindRefusal.Contains("no gaze") && !blindBar.Ok && blindBar.Bar == LegalityBar.Target
+               && !new ActiveGazeActionExecutor().CanStart(bas).Ok,
+            "A blinded gazer has no active gaze (DMG p.302; DR39 of batch 17)", blindRefusal + " / " + blindBar);
+        Assert(!GazeRules.LookingTest(foe, bas).Looking && GazeRules.LookingTest(foe, bas).Reason.Contains("no gaze")
+               && !GazeRules.GazerInSight(foe, new List<CharacterController> { bas, foe }),
+            "Nor a passive one: nobody saves against it, and it asks for no stance", GazeRules.LookingTest(foe, bas).Reason);
         gm.RemoveCondition(bas, CombatConditionType.Blinded);
         Assert(GazeRules.ActiveGazeRefusal(bas, foe) == null, "Seeing again, it may gaze at the foe");
 
@@ -837,6 +892,18 @@ public static class GazeRulesTests
             "Its own kind is immune: no value, no loss");
         float loss = DND35.AI.Valuation.GazeValue.SelfLossPerSave(foe, bas);
         Assert(loss > 0f && loss <= foe.Stats.CurrentHP, "One save against a petrifying gaze costs the looker part of its hit points (DC3)", loss.ToString("0.00"));
+
+        // What the passive gaze costs a creature near it (the choice to turn it off, batch 17 step 3): nothing one that cannot meet it.
+        float passive = DND35.AI.Valuation.GazeValue.PassiveValue(bas, foe);
+        Assert(passive > 0f && Mathf.Abs(passive - loss) < 0.01f, "The passive gaze costs a looker its expected loss of one save", passive.ToString("0.00"));
+        foe.ApplyCondition(CombatConditionType.Blinded, 3, "Test");
+        float blinded = DND35.AI.Valuation.GazeValue.PassiveValue(bas, foe);
+        foe.RemoveCondition(CombatConditionType.Blinded);
+        GazeRules.SetStance(foe, GazeStance.Shut, gm);
+        float shut = DND35.AI.Valuation.GazeValue.PassiveValue(bas, foe);
+        GazeRules.SetStance(foe, GazeStance.Normal, gm);
+        Assert(blinded == 0f && shut == 0f && DND35.AI.Valuation.GazeValue.PassiveValue(bas, kin) == 0f,
+            "It costs a blinded creature, one with its eyes shut and its own kind nothing", $"{blinded:0.00}, {shut:0.00}");
     }
 }
 }

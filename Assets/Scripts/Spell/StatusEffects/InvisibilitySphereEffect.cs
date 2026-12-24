@@ -260,6 +260,39 @@ public class InvisibilitySphereEffect : EmanationEffectData
         return InitiallyAffectedCreatures.Contains(creature) && IsCreatureInArea(creature);
     }
 
+    /// <summary>
+    /// Whether the invisibility of <paramref name="subject"/> is a sphere's and hides nothing from <paramref name="viewer"/>
+    /// (null: a creature outside): the subject has moved out of the sphere, so it is visible to all, or the viewer is a
+    /// member too, and members see each other normally (PHB p.245; SPL-431). Not when another spell also makes the subject
+    /// invisible, nor when it is a member of a second sphere that leaves the viewer out. Read by
+    /// <see cref="SightRules.SeesPastInvisibility"/>. Pure: it ends nothing.
+    /// </summary>
+    internal static bool HidesNothingFrom(CharacterController viewer, CharacterController subject)
+    {
+        if (subject == null || !subject.HasActiveInvisibilityEffect || !subject.ActiveInvisibilityEffect.MatchesSpellId(SpellNames.INVISIBILITY_SPHERE))
+            return false;
+
+        List<ActiveSpellEffect> effects = subject.StatusEffectManager != null ? subject.StatusEffectManager.ActiveEffects : null;
+        for (int i = 0; effects != null && i < effects.Count; i++)
+        {
+            if (CharacterController.IsInvisibilityConcealmentEffect(effects[i]) && effects[i].Spell.SpellId != SpellNames.INVISIBILITY_SPHERE)
+                return false;
+        }
+
+        bool listed = false;
+        List<InvisibilitySphereEffect> spheres = EffectService.GetActiveEmanationsOfType<InvisibilitySphereEffect>();
+        for (int i = 0; i < spheres.Count; i++)
+        {
+            InvisibilitySphereEffect sphere = spheres[i];
+            if (sphere.HasEnded || !sphere.InitiallyAffectedCreatures.Contains(subject))
+                continue;
+            listed = true;
+            if (sphere.IsCreatureInArea(subject) && !sphere.IsCreatureAffected(viewer))
+                return false;
+        }
+        return listed;
+    }
+
     // ═══════════════════════════════════════════════════════════════════
     //  INTERNAL HELPERS
     // ═══════════════════════════════════════════════════════════════════

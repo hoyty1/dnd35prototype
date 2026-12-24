@@ -49,6 +49,26 @@ public static class SpellTargetingService
     }
 
     /// <summary>
+    /// Whether <paramref name="caster"/> can see or touch <paramref name="target"/>, ally or enemy, as aiming
+    /// <paramref name="spell"/> at a creature needs (PHB p.175; batch 17 step 3, R14): itself always; the target of a touch
+    /// spell without seeing it, since the touch finds it (its miss chance stays, PHB p.152); any other target only when it
+    /// sees it (<see cref="SightRules"/>; an invisible ally is as unseen as an invisible foe, PHB p.245). A ray needs no sight
+    /// of its target either; until it can name a square (batch 17 step 9, SPL-329) it keeps the answer it had: an ally
+    /// always, an enemy the caster sees or, blinded, strikes at blind. Produce Flame's thrown flame is such an attack too
+    /// (PHB p.265). The one test of the cast core, the PC's target squares and the AI. Pure.
+    /// </summary>
+    public static bool CanSeeOrTouch(CharacterController caster, CharacterController target, SpellData spell)
+    {
+        if (caster == null || target == null || spell == null)
+            return false;
+        if (target == caster || spell.IsMeleeTouchSpell())
+            return true;
+        if (spell.IsRangedTouchSpell() || string.Equals(spell.SpellId, DND35e.Identifiers.SpellNames.PRODUCE_FLAME, StringComparison.Ordinal))
+            return !TeamUtility.IsEnemy(caster, target) || SightRules.SeesOrStrikesBlind(caster, target);
+        return SightRules.Sees(caster, target);
+    }
+
+    /// <summary>
     /// Full targeting pre-check: caster, target, and spell are all non-null,
     /// target has stats, and target is alive.
     /// </summary>

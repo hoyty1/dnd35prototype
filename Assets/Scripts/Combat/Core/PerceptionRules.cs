@@ -14,7 +14,8 @@ using System.Collections.Generic;
 /// Hide with See Invisibility) is <see cref="LastKnownPositionTracker.AttemptListenChecks"/>: a pinpoint records the
 /// square, becomes the last-known square and lapses when the creature leaves it (DMG p.295), and a deafened creature
 /// pinpoints nothing by hearing (PHB p.307). Gaps: the DC is a flat 20 (CMB-182), and only an unseen enemy the creature
-/// tracks (one it saw vanish) is checked, so one that was never seen cannot be pinpointed (CMB-183). An intelligent undead
+/// tracks (one it saw vanish) is checked, so one that was never seen cannot be pinpointed (CMB-183). A blinded creature sees
+/// nobody (DMG p.300), so it learns no square by sight and listens for the foes it tracks (batch 17 step 3). An intelligent undead
 /// rolls its Hide from Undead saves here first (WardSaveLedger.RollHideFromUndeadSaves, batch 12 step 12, D6).
 /// </summary>
 public static class PerceptionRules
@@ -45,8 +46,6 @@ public static class PerceptionRules
         var visibleEnemies = new List<CharacterController>();
         var concealedTrackedEnemies = new List<CharacterController>();
 
-        bool incomingIsRangedAttack = actor.IsEquippedWeaponRanged();
-
         for (int i = 0; i < all.Count; i++)
         {
             CharacterController enemy = all[i];
@@ -55,7 +54,7 @@ public static class PerceptionRules
             if (!TeamUtility.IsEnemy(actor, enemy))
                 continue;
 
-            if (actor.CanSee(enemy, incomingIsRangedAttack))
+            if (SightRules.Sees(actor, enemy))
                 visibleEnemies.Add(enemy);
             else if (tracker.HasLastKnownPosition(enemy))
                 concealedTrackedEnemies.Add(enemy);

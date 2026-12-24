@@ -51,7 +51,7 @@ public static class AiCastChoiceHeuristics
 
     /// <summary>
     /// The expected energy damage per type of the known attacks of every living enemy the caster can see
-    /// (TeamUtility.IsEnemy, CharacterController.CanSee): a breath weapon's dice and bonus (the bombardier beetle's acid spray counts too, MM p.285), each natural attack's bonus energy dice
+    /// (TeamUtility.IsEnemy, SightRules.Sees): a breath weapon's dice and bonus (the bombardier beetle's acid spray counts too, MM p.285), each natural attack's bonus energy dice
     /// times its count, and the energy enchantments of the weapons in its hands. Average dice, no hit chance.
     /// </summary>
     public static Dictionary<global::DamageType, float> VisibleEnemyEnergyThreat(CharacterController caster, IList<CharacterController> all)
@@ -65,7 +65,7 @@ public static class AiCastChoiceHeuristics
             CharacterController enemy = all[i];
             if (enemy == null || enemy == caster || enemy.Stats == null || enemy.Stats.IsDead)
                 continue;
-            if (!TeamUtility.IsEnemy(caster, enemy) || !caster.CanSee(enemy))
+            if (!TeamUtility.IsEnemy(caster, enemy) || !SightRules.Sees(caster, enemy))
                 continue;
 
             BreathWeaponDefinition breath = enemy.GetBreathWeaponDefinition();

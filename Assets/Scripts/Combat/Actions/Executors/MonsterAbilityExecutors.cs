@@ -304,8 +304,9 @@ public sealed class ActiveGazeActionExecutor : IActionExecutor
             return alive;
         if (GazeRules.GazeOf(actor) == null)
             return Legality.Refused(LegalityBar.Resource, "no gaze");
-        if (actor.GazeStance == GazeStance.Shut)
-            return Legality.Refused(LegalityBar.Condition, "its eyes are shut");
+        string noGaze = GazeRules.NoGazeReason(actor);
+        if (noGaze != null)
+            return Legality.Refused(LegalityBar.Condition, "its " + noGaze);
         Legality? barred = MonsterAbilityRules.ActorRefusal(actor, "Gaze");
         if (barred.HasValue)
             return barred.Value;

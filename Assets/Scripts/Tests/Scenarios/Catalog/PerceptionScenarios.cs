@@ -153,7 +153,7 @@ namespace Tests.Scenarios
                     {
                         CharacterController f = ctx.Get("fighter");
                         CharacterController g = ctx.Get("goblin");
-                        Note(ctx, "seen.r2", f.CanSee(g, incomingIsRangedAttack: true));
+                        Note(ctx, "seen.r2", f.CanVisuallyPerceive(g));
                         Note(ctx, "pinpointed.r2", f.HasPinpointed(g));
                         return true;
                     }),

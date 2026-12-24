@@ -36,6 +36,8 @@ public static class InvisibilityRulesTests
         TestBreaksOnAttackFlag();
         TestFactoryMethods();
         TestSourceTracking();
+        TestGreaterInvisibilityEndsWithItsSpell();
+        TestInvisibilitySphereMembers();
 
         Debug.Log($"====== Invisibility Rules Results: {_passed} passed, {_failed} failed ======");
     }
@@ -204,14 +206,14 @@ public static class InvisibilityRulesTests
             invisibleTarget = CreateController("InvisibleTarget", "Wizard", 5);
 
             ApplyInvisibility(invisibleTarget, invisibleTarget, 5);
-            Assert(!caster.CanSee(invisibleTarget, incomingIsRangedAttack: false),
+            Assert(!caster.CanVisuallyPerceive(invisibleTarget),
                 "Direct visibility check fails while target is invisible");
 
             StatusEffectManager statusMgr = invisibleTarget.GetComponent<StatusEffectManager>();
             statusMgr.RemoveEffectsBySpellId(SpellNames.INVISIBILITY);
             invisibleTarget.ClearInvisibilityEffect();
 
-            Assert(caster.CanSee(invisibleTarget, incomingIsRangedAttack: false),
+            Assert(caster.CanVisuallyPerceive(invisibleTarget),
                 "Visibility check succeeds after invisibility ends");
         }
         finally
@@ -385,6 +387,95 @@ public static class InvisibilityRulesTests
         Assert(effect.GetCurrentHideBonus() == 20, "GetCurrentHideBonus moving = 20");
     }
 
+    /// <summary>
+    /// The record of Greater Invisibility ends with its tracked effect, whatever removes it (a dispel, the rest; PHB p.223; batch
+    /// 17 step 3, SPL-058): the creature is seen again and has no attack benefit. A record of another source stays.
+    /// </summary>
+    private static void TestGreaterInvisibilityEndsWithItsSpell()
+    {
+        CharacterController subject = null, viewer = null;
+        try
+        {
+            subject = CreateController("GreaterSubject", "Wizard", 7);
+            viewer = CreateController("GreaterViewer", "Fighter", 5);
+            StatusEffectManager statusMgr = subject.GetComponent<StatusEffectManager>();
+            SpellData greater = SpellDatabase.GetSpell(SpellNames.GREATER_INVISIBILITY);
+
+            statusMgr.AddEffect(greater, "Test", 7);
+            subject.ApplyInvisibilityEffectData(InvisibilityEffectData.CreateGreaterInvisibility(7, subject));
+            Assert(!viewer.CanVisuallyPerceive(subject) && subject.GetInvisibleAttackerBonus(viewer) == 2, "Greater Invisibility hides its subject and gives +2");
+
+            statusMgr.RemoveEffectsBySpellId(SpellNames.GREATER_INVISIBILITY);
+            Assert(!subject.HasActiveInvisibilityEffect && viewer.CanVisuallyPerceive(subject) && subject.GetMissChance(viewer) == 0
+                   && subject.GetInvisibleAttackerBonus(viewer) == 0 && !subject.ShouldDenyTargetDexToAC(viewer),
+                "Its spell removed, the subject is seen, with no miss chance, no +2 and no denied Dexterity",
+                $"record {subject.HasActiveInvisibilityEffect}, seen {viewer.CanVisuallyPerceive(subject)}");
+
+            statusMgr.AddEffect(greater, "Test", 7);
+            subject.ApplyInvisibilityEffectData(InvisibilityEffectData.CreateFromMagicItem("Ring of Invisibility", breaksOnAttack: true, durationRounds: 100));
+            statusMgr.RemoveEffectsBySpellId(SpellNames.GREATER_INVISIBILITY);
+            Assert(subject.HasActiveInvisibilityEffect, "The end of the spell leaves another source's record");
+        }
+        finally
+        {
+            DestroyController(subject);
+            DestroyController(viewer);
+        }
+    }
+
+    /// <summary>
+    /// Invisibility Sphere (PHB p.245; batch 17 step 3, SPL-431, SPL-430): its members see each other normally, so one may aim
+    /// Haste at another; an outsider sees neither; a member that has left the area is visible, and one that another spell also
+    /// makes invisible stays unseen.
+    /// </summary>
+    private static void TestInvisibilitySphereMembers()
+    {
+        CharacterController center = null, member = null, outsider = null;
+        InvisibilitySphereEffect sphere = null;
+        try
+        {
+            center = CreateController("SphereCenter", "Wizard", 5);
+            member = CreateController("SphereMember", "Rogue", 5);
+            outsider = CreateController("SphereOutsider", "Wizard", 5);
+            center.GridPosition = new Vector2Int(-300, -300);
+            member.GridPosition = new Vector2Int(-299, -300);
+            outsider.GridPosition = new Vector2Int(-296, -300);
+            sphere = InvisibilitySphereEffect.Create(center, center, 50, 5);
+            EffectService.RegisterEmanation(sphere);
+            sphere.ApplyInitialAffectedCreatures(new System.Collections.Generic.List<CharacterController> { center, member, outsider });
+            center.GetComponent<StatusEffectManager>().AddEffect(SpellDatabase.GetSpell(SpellNames.INVISIBILITY_SPHERE), "Test", 5);
+
+            SpellData haste = SpellDatabase.GetSpell(SpellNames.HASTE);
+            Assert(center.CanVisuallyPerceive(member) && member.CanVisuallyPerceive(center) && center.GetMissChance(member) == 0,
+                "Members of one sphere see each other, with no miss chance (PHB p.245)", $"miss {center.GetMissChance(member)}");
+            Assert(SpellTargetingService.CanSeeOrTouch(center, member, haste) && !SpellTargetingService.CanSeeOrTouch(outsider, member, haste),
+                "A member may aim Haste at another; an outsider may not");
+            Assert(member.GetInvisibleAttackerBonus(center) == 0 && !member.ShouldDenyTargetDexToAC(center) && member.GetInvisibilityHideBonusAgainst(center) == 0
+                   && member.GetInvisibleAttackerBonus(outsider) == 2 && member.ShouldDenyTargetDexToAC(outsider),
+                "A member's invisibility gives it nothing against another member, and +2 and the denied Dexterity against an outsider");
+            Assert(!outsider.CanVisuallyPerceive(center) && !outsider.CanVisuallyPerceive(member) && center.GetMissChance(outsider) == 50,
+                "An outsider sees neither");
+
+            ApplyInvisibility(member, member, 5);
+            Assert(!center.CanVisuallyPerceive(member), "A member that Invisibility hides as well stays unseen by the others");
+            member.GetComponent<StatusEffectManager>().RemoveEffectsBySpellId(SpellNames.INVISIBILITY);
+            sphere.ApplyInitialAffectedCreatures(new System.Collections.Generic.List<CharacterController> { center, member, outsider });
+
+            member.GridPosition = new Vector2Int(-292, -300);
+            Assert(outsider.CanVisuallyPerceive(member) && member.GetInvisibleAttackerBonus(outsider) == 0, "A member that has left the sphere is visible");
+            Assert(!member.CanVisuallyPerceive(center), "And it no longer sees those inside");
+        }
+        finally
+        {
+            sphere?.EndForAll("test");
+            if (center != null)
+                EffectService.UnregisterEmanation(center);
+            DestroyController(center);
+            DestroyController(member);
+            DestroyController(outsider);
+        }
+    }
+
     private static void TestGlitterdustRevealsInvisibleCreatures()
     {
         CharacterController caster = null;
@@ -413,7 +504,7 @@ public static class InvisibilityRulesTests
             Assert(invisibleTarget.HasActiveGlitterdustEffect, "Glitterdust outlined effect is active on target");
             Assert(invisibleTarget.GetMissChance(observer, incomingIsRangedAttack: false) == 0,
                 "Glitterdust removes invisibility concealment for all observers");
-            Assert(observer.CanSee(invisibleTarget, incomingIsRangedAttack: false),
+            Assert(observer.CanVisuallyPerceive(invisibleTarget),
                 "Observer can directly see glitterdusted invisible target");
 
             int hideAfterGlitterdust = invisibleTarget.Stats.GetSkillBonus("Hide");

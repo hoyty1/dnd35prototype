@@ -1294,6 +1294,10 @@ public partial class GameManager
             return false;
         }
 
+        // The caster must see or touch the target, ally or enemy (PHB p.175): first, for every spell (batch 17 step 3; SPL-185).
+        if (!SpellTargetingService.CanSeeOrTouch(caster, target, spell))
+            return false;
+
         bool isPersonTransmutation = spell.SpellId == SpellNames.ENLARGE_PERSON || spell.SpellId == SpellNames.REDUCE_PERSON
             || spell.SpellId == SpellNames.MASS_ENLARGE_PERSON || spell.SpellId == SpellNames.MASS_REDUCE_PERSON;
         if (isPersonTransmutation)
@@ -1337,8 +1341,7 @@ public partial class GameManager
             return SpellTargetingService.IsValidMindAffectingTarget(target);
         }
 
-        // Suggestion — "one living creature" (PHB p.285; batch 16 step 8c): an undead or a construct is no legal target. No
-        // early return, so the enemy sight test below still applies. A target that is immune to mind-affecting effects or
+        // Suggestion — "one living creature" (PHB p.285; batch 16 step 8c): an undead or a construct is no legal target. A target that is immune to mind-affecting effects or
         // cannot understand the caster is legal and resolves with no effect (SpellCaster.Cast, LanguageDependentRules).
         if (spell.SpellId == SpellNames.SUGGESTION && !SpellTargetingService.IsValidLivingTarget(target))
             return false;
@@ -1347,18 +1350,6 @@ public partial class GameManager
         {
             // TARGETING OVERRIDE: Removed enemy-only restriction. Still requires living creature.
             return SpellTargetingService.IsValidLivingTarget(target);
-        }
-
-        // Direct targeting requires line of sight for enemies.
-        // See Invisible allows direct targeting of invisible enemies, but does not bypass
-        // true visibility blockers or total concealment sources.
-        // TARGETING OVERRIDE: Line-of-sight check still applies for enemies only.
-        if (TeamUtility.IsEnemy(caster, target))
-        {
-            bool isRangedTouch = spell.IsRangedTouchSpell();
-            bool casterCanSeeInvisibleTarget = target.HasActiveInvisibilityEffect && caster.CanSeeInvisible(target);
-            if (!casterCanSeeInvisibleTarget && !caster.CanSee(target, isRangedTouch))
-                return false;
         }
 
         // TARGETING OVERRIDE: All spells can now target any character regardless of faction.
@@ -1515,11 +1506,13 @@ public partial class GameManager
     /// caster itself on its own square for an ally or touch spell (first in the list), and each other occupant that is a
     /// valid target (<see cref="IsValidTargetForSpell"/>), within the cast core's own range (CasterLevelRules.DistanceToTarget:
     /// its nearest square, with DR10's vertical term) and in line of effect (PHB p.176; AttackLegality, the core's gate).
-    /// Grease on worn armor takes any living wearer. The highlight (<see cref="ShowSpellTargets"/>,
+    /// Grease on worn armor takes any living wearer it sees. A touch needs no sight, so the list offers an unseen enemy only when
+    /// the caster knows its square, as the AI's choice does (AISpellcastingStrategist.CanFindSpellTarget; batch 17 step 3): the
+    /// highlight must not point out an invisible foe that nobody noticed. The highlight (<see cref="ShowSpellTargets"/>,
     /// EnterGreaseArmorTargetingMode) and the click (HandleAttackTargetClick) both read it, for spells, wands, scrolls and
     /// held charges. The AI names a creature, not a square.
     /// </summary>
-    private List<CharacterController> GetSpellTargetsInCell(CharacterController caster, SquareCell cell, SpellData spell)
+    internal List<CharacterController> GetSpellTargetsInCell(CharacterController caster, SquareCell cell, SpellData spell)
     {
         var result = new List<CharacterController>();
         if (caster == null || cell == null || spell == null)
@@ -1543,7 +1536,9 @@ public partial class GameManager
                 continue;
             if (CasterLevelRules.DistanceToTarget(caster, o) > range)
                 continue;
-            if (!wornArmor && !IsValidTargetForSpell(caster, o, spell))
+            if (wornArmor ? !SpellTargetingService.CanSeeOrTouch(caster, o, spell) : !IsValidTargetForSpell(caster, o, spell))
+                continue;
+            if (TeamUtility.IsEnemy(caster, o) && !AISpellcastingStrategist.CanFindSpellTarget(caster, o, spell))
                 continue;
             if (AttackLegality.HasLineOfEffect(caster, o))
                 result.Add(o);
@@ -3373,7 +3368,7 @@ public partial class GameManager
             if (IsImmuneToMindAffecting(target))
                 continue;
 
-            bool canSeeCaster = target.CanSee(caster);
+            bool canSeeCaster = SightRules.Sees(target, caster);
             bool canHearCaster = !target.HasCondition(CombatConditionType.Deafened);
             if (!canSeeCaster && !canHearCaster)
                 continue;

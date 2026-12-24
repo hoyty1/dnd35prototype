@@ -117,6 +117,13 @@ public static class ScrollValidator
             return result;
         }
 
+        // A scroll must be read, which needs eyes that see (DMG p.238, p.300; batch 17 step 3, ITM-512).
+        if (character.HasCondition(CombatConditionType.Blinded))
+        {
+            result.FailureReason = $"{character.Stats.CharacterName} is blinded and cannot read a scroll.";
+            return result;
+        }
+
         CharacterStats stats = character.Stats;
         SpellDatabase.Init();
 

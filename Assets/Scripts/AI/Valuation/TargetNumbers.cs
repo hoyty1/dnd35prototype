@@ -31,7 +31,7 @@ namespace DND35.AI.Valuation
         /// <summary>
         /// The share of <paramref name="self"/>'s nonspell touch attacks on <paramref name="target"/> (a trip or grapple
         /// touch, the death touch) that hit and are not lost after the hit: 1 minus the miss chance the touch meets (the
-        /// target's concealment, or 50% for a blinded attacker; TouchAttackRules.MissesByConcealment, PHB p.152), times 1
+        /// target's, a blinded attacker's 50% included; TouchAttackRules.MissesByConcealment, PHB p.152), times 1
         /// minus a blinking attacker's own 20% (TouchAttackRules.MissesByAttackerBlink, PHB p.206; combat basics step 7).
         /// </summary>
         public static float TouchNotConcealedChance(CharacterController self, CharacterController target, bool ranged)
@@ -39,8 +39,6 @@ namespace DND35.AI.Valuation
             if (self == null || target == null || target.Stats == null)
                 return 1f;
             int miss = target.GetMissChance(self, ranged);
-            if (self.HasCondition(CombatConditionType.Blinded))
-                miss = UnityEngine.Mathf.Max(miss, CombatCalculationService.BlindedAttackerMissChance);
             float notConcealed = 1f - UnityEngine.Mathf.Clamp01(miss / 100f);
             return notConcealed * (1f - UnityEngine.Mathf.Clamp01(self.GetBlinkAttackerMissChance() / 100f));
         }
@@ -78,6 +76,10 @@ namespace DND35.AI.Valuation
             return gaze != null && target != null && target.Stats != null
                    && GazeRules.LookingTest(target, gazer).Looking && GazeRules.Immunity(target, gazer, gaze) == null;
         }
+
+        /// <summary><paramref name="target"/> would not save against <paramref name="gazer"/>'s gaze: it does not see (blinded, or its eyes shut, included), or it is immune (GazeRules), read true.</summary>
+        public static bool IgnoresGaze(CharacterController target, CharacterController gazer)
+            => GazeRules.IsSightless(target) || target.GazeStance == GazeStance.Shut || target.HasCondition(CombatConditionType.Blinded) || GazeRules.Immunity(target, gazer, GazeRules.GazeOf(gazer)) != null;
 
         // ── A sonic attack's value (SonicAttackValue, batch 16 step 18) ──
 
@@ -161,12 +163,14 @@ namespace DND35.AI.Valuation
         /// The creature-side conditions of <paramref name="target"/>'s charge next round (GameManager.CanCharge's legality
         /// read ahead, PHB p.154; TurnOptionValue.FoeReach.CanChargeNextRound): a melee attack to make (a melee weapon, or
         /// unarmed: CharacterController.HasMeleeWeaponEquipped), standing, not grappling, not fatigued, exhausted or
-        /// entangled, and not limited to a move action. Read true, in that order (AI-089); the caller checks the move.
+        /// entangled, not blinded (a charge needs line of sight to its target at the start of the turn, PHB p.155; batch 17
+        /// step 3) and not limited to a move action. Read true, in that order (AI-089); the caller checks the move.
         /// </summary>
         public static bool ChargeConditionsMet(CharacterController target)
             => target != null && target.Stats != null && target.HasMeleeWeaponEquipped()
                && !target.HasCondition(CombatConditionType.Prone) && !target.IsGrappling()
                && !target.Stats.IsFatiguedOrExhausted && !target.HasCondition(CombatConditionType.Entangled)
+               && !target.HasCondition(CombatConditionType.Blinded)
                && (target.Actions == null || !target.Actions.MoveActionOnly);
 
         /// <summary><paramref name="target"/> may take only a single move or standard action this round (its action economy's SingleActionOnly; AI-089).</summary>

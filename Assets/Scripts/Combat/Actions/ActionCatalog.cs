@@ -319,7 +319,7 @@ public static class ActionCatalog
             .Run(new TotalDefenseActionExecutor(), ActionUiAfter.ShowChoices));
 
         l.Add(Def(ActionIds.GazeStance, "Gaze Stance", D, ActionCostType.Free, ProvokeRule.No, ActionTargetKind.Self, ActionRoles.Defend,
-                "MM p.310 (averting the eyes: 50% each round to need no save, the gazer has concealment; shutting them: no save, the gazer has total concealment); DMG p.300 (blinded); PHB p.152 (20%, 50%); DR5 (a free choice on the creature's own turn that persists)",
+                "MM p.310 (averting the eyes: 50% each round to need no save, the gazer has concealment; shutting them: no save, the gazer has total concealment); DMG p.300 (blinded); PHB p.152 (20%, 50%); DR5 (a free choice on the creature's own turn that persists); DMG p.294 (a gazer turns its gaze off and on)",
                 ImplStatus.New)
             .Run(new GazeStanceActionExecutor(), ActionUiAfter.ShowChoices));
 

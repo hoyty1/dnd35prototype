@@ -218,8 +218,8 @@ public static class ConcealmentRulesTests
 
             Assert(!DarknessAreaEffect.BlocksVision(observer, target),
                 "Darkness does not block vision through an intervening dark area");
-            Assert(observer.CanSee(target),
-                "CharacterController.CanSee is not blocked by darkness");
+            Assert(observer.CanVisuallyPerceive(target),
+                "Sight is not blocked by darkness");
 
             int throughMissChance = DarknessAreaEffect.GetAttackConcealmentMissChance(observer, target);
             Assert(throughMissChance == 20,

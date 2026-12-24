@@ -43,6 +43,8 @@ public static class SpellCaster
     /// <paramref name="areaDamageRoll"/>: an area cast's one damage roll, shared by every creature in the area (the
     /// generic area loop passes one per cast; AreaDamageRoll, decision D6, batch 11 step 20, SPL-180). The first creature
     /// whose spell resistance does not stop the spell rolls it; each creature still makes its own save.
+    /// <paramref name="targetBlinkRolled"/>: the cast has already rolled Blink's failure for its target (the TargetBlink
+    /// stage), so the touch attack leaves Blink's miss chance out (PHB p.206).
     /// </summary>
     public static SpellResult Cast(
         SpellData spell,
@@ -58,7 +60,8 @@ public static class SpellCaster
         int missilesSpentOnImages = 0,
         int touchStepBabAdjustment = 0,
         bool swarmImmuneAgainstTouch = false,
-        UnseenAttacker? unseenAttacker = null)
+        UnseenAttacker? unseenAttacker = null,
+        bool targetBlinkRolled = false)
     {
         var result = new SpellResult();
         result.Spell = spell;
@@ -219,7 +222,7 @@ public static class SpellCaster
 
         // ========== CONCEALMENT MISS CHANCE (applies after successful touch/ranged touch attack roll) ==========
         if (result.AttackHit && result.RequiredAttackRoll
-            && TouchAttackMissesByConcealment(casterController, targetController, result.IsRangedTouch, out int concealmentRoll, out int missChance))
+            && TouchAttackMissesByConcealment(casterController, targetController, result.IsRangedTouch, out int concealmentRoll, out int missChance, targetBlinkRolled))
         {
             result.AttackHit = false;
             result.Success = false;
@@ -1103,8 +1106,8 @@ public static class SpellCaster
 
     /// <summary>The miss chance of a touch attack that hit (TouchAttackRules.MissesByConcealment, PHB p.152). True when it misses.</summary>
     public static bool TouchAttackMissesByConcealment(CharacterController attacker, CharacterController target, bool isRanged,
-        out int roll, out int missChance)
-        => TouchAttackRules.MissesByConcealment(attacker, target, isRanged, out roll, out missChance);
+        out int roll, out int missChance, bool blinkAlreadyRolled = false)
+        => TouchAttackRules.MissesByConcealment(attacker, target, isRanged, out roll, out missChance, blinkAlreadyRolled);
 
     /// <summary>
     /// The cast's caster level (CasterLevelRules, batch 11 step 14, SPL-016, SPL-017): the open cast's when the caster's

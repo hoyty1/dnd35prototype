@@ -1137,6 +1137,17 @@ public class StatusEffectManager : MonoBehaviour
             return;
         }
 
+        // Greater Invisibility: the controller's record ends with the spell, however that ends (expiry, dispel, dismissal, the
+        // rest after a fight; PHB p.223; batch 17 step 3, SPL-058). Only its own record: another source's stays. The handler
+        // (TryResolveGreaterInvisibilitySpellEffect) sets it after adding the effect.
+        if (spellId == SpellNames.GREATER_INVISIBILITY)
+        {
+            if (!applying && _controller != null && _controller.HasActiveInvisibilityEffect
+                && _controller.ActiveInvisibilityEffect.MatchesSpellId(spellId))
+                _controller.ClearInvisibilityEffect();
+            return;
+        }
+
         // Invisibility Sphere: the recipient's tracking effect represents the entire
         // sphere. The actual per-creature invisibility for the recipient and any
         // affected creatures is managed by the InvisibilitySphereEffect emanation

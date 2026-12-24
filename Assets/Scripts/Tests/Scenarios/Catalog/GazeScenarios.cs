@@ -31,7 +31,7 @@ namespace Tests.Scenarios
     /// the basilisk has 20% concealment against an averting fighter's attacks. rules/gaze-avert-50-ai: an AI-run fighter
     /// next to the basilisk averts its eyes at its turn start (DC3) and rolls the 50% in round 2.
     /// rules/gaze-shut-eyes-ui: a Ui fighter shuts its eyes (blinded, no save in round 2, the basilisk has 50% against it)
-    /// and opens them again. rules/gaze-active-standard-action-ai: an AI basilisk fixes a fighter 10 ft. away with its gaze
+    /// and opens them again from its next turn (batch 17 step 3). rules/gaze-active-standard-action-ai: an AI basilisk fixes a fighter 10 ft. away with its gaze
     /// (MM p.310): the fighter saves at once, besides its own turn-start save; no AoO, no bite, the standard action
     /// spent. rules/gaze-active-standard-action-ui (batch 16 step 13 review): a controllable fighter with the basilisk's
     /// gaze picks Gaze (Std) from the Monster Abilities list against a goblin 10 ft. away: the goblin saves at once,
@@ -431,9 +431,9 @@ namespace Tests.Scenarios
 
         private static ScenarioDef ShutEyesUi()
         {
-            return Step13("rules/gaze-shut-eyes-ui", "A controllable fighter shuts its eyes against a basilisk: blinded, no save, total concealment for the basilisk; it opens them again (MM p.310, DR5, DMG p.300)")
-                .Covers("DMG p.300")
-                .MaxRounds(2)
+            return Step13("rules/gaze-shut-eyes-ui", "A controllable fighter shuts its eyes against a basilisk: blinded, no save, total concealment for the basilisk; it opens them again, from its next turn (MM p.310, DR5, DMG p.300, p.294)")
+                .Covers("DMG p.300", "DMG p.294")
+                .MaxRounds(3)
                 .Npc("bas", "basilisk", 12, 9, Control.Idle)
                 .Tweak("bas", Sturdy(null))
                 .Pc("shut", ActorSource.Stats(() => RulesScenarios.Fighter("Shut Eyes", 3)), 9, 9, Control.Ui)
@@ -455,7 +455,15 @@ namespace Tests.Scenarios
                     Note(ctx, "r2.stance", c.GazeStance);
                     Note(ctx, "r2.blind", c.HasCondition(CombatConditionType.Blinded));
                     return true;
-                }), Step.GazeStance(GazeRules.NormalVariant), Step.Assert("open again", ctx =>
+                }), Step.GazeStance(GazeRules.NormalVariant), Step.Assert("chosen to open, still shut", ctx =>
+                {
+                    CharacterController c = ctx.Get("shut");
+                    Note(ctx, "r2c.stance", c.GazeStance);
+                    Note(ctx, "r2c.pending", c.PendingGazeStance);
+                    Note(ctx, "r2c.blind", c.HasCondition(CombatConditionType.Blinded));
+                    return true;
+                }))
+                .Turn("shut", 3, Step.Assert("open again", ctx =>
                 {
                     CharacterController c = ctx.Get("shut");
                     Note(ctx, "r2b.stance", c.GazeStance);
@@ -468,9 +476,11 @@ namespace Tests.Scenarios
                 .Expect("Shut: blinded, total concealment (50%) for the basilisk, no looking (DR5, DMG p.300)",
                     Expect.All(Fact("r1.stance", "Shut"), Fact("r1.blind", "True"), Fact("r1.miss", "50"), FactStarts("r1.look", "eyes shut")))
                 .Expect("The stance persists to the next turn", Expect.All(Fact("r2.stance", "Shut"), Fact("r2.blind", "True")))
-                .Expect("Opened: no longer blinded, looking again", Expect.All(Fact("r2b.stance", "Normal"), Fact("r2b.blind", "False"), FactStarts("r2b.look", "looking (")))
-                .Expect("One save only, in round 1 before it shut its eyes; none in round 2 (MM p.310)",
-                    Expect.All(MarksBy(SpecialTrace.GazeSave, "shut", 1, "|stance normal|"), MarksBy(SpecialTrace.GazeAvert, "shut", 0)))
+                .Expect("A looser stance waits for the next turn (DR38 of batch 17): still shut and blinded in round 2",
+                    Expect.All(Fact("r2c.stance", "Shut"), Fact("r2c.pending", "Normal"), Fact("r2c.blind", "True")))
+                .Expect("Opened at the start of round 3: no longer blinded, looking again", Expect.All(Fact("r2b.stance", "Normal"), Fact("r2b.blind", "False"), FactStarts("r2b.look", "looking (")))
+                .Expect("Saves in round 1 before it shut its eyes and in round 3 with them open; none in round 2 (MM p.310)",
+                    Expect.All(MarksBy(SpecialTrace.GazeSave, "shut", 2, "|stance normal|"), MarksBy(SpecialTrace.GazeAvert, "shut", 0)))
                 .Build();
         }
 

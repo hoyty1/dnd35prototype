@@ -939,7 +939,7 @@ public static class AreaAimSearch
     /// it (PHB p.236), not immune to a mind-affecting spell (an undead, construct, ooze or vermin; PHB p.311-312, MM), not
     /// immune to its damage, not cured by it (an inflict area on an undead), and within the spell's own creature limits
     /// (Sleep and Deep Slumber: a creature their Hit Dice pool can take, not immune to sleep effects,
-    /// SleepRules.IsPoolCandidate, PHB p.280, p.217; Halt Undead: undead, PHB p.239; Calm Animals: animals, PHB p.207).
+    /// SleepRules.IsPoolCandidate, PHB p.280, p.217; Halt Undead: undead the caster sees, PHB p.238, p.175; Calm Animals: animals, PHB p.207).
     /// Saves and spell resistance are chances, not exclusions. A language-dependent spell (Mass Suggestion) also needs a
     /// creature that understands <paramref name="caster"/> (LanguageDependentRules: the listener's side, and the caster's
     /// own Silence when the caster is given, as the cast reads it).
@@ -973,7 +973,8 @@ public static class AreaAimSearch
         // test; PHB p.280, p.217).
         if (SpellCaster.IsSleepEffect(spell) && !SleepRules.IsPoolCandidate(c, SleepRules.HitDicePoolFor(spell)))
             return false;
-        if (spell.SpellId == SpellNames.HALT_UNDEAD && !string.Equals(c.Stats.CreatureType, "Undead", StringComparison.OrdinalIgnoreCase))
+        if (spell.SpellId == SpellNames.HALT_UNDEAD && (!string.Equals(c.Stats.CreatureType, "Undead", StringComparison.OrdinalIgnoreCase)
+            || (caster != null && !SpellTargetingService.CanSeeOrTouch(caster, c, spell))))
             return false;
         if (spell.SpellId == SpellNames.CALM_ANIMALS && !string.Equals(c.Stats.CreatureType, "Animal", StringComparison.OrdinalIgnoreCase))
             return false;

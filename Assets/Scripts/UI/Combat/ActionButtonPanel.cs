@@ -944,7 +944,9 @@ public class ActionButtonPanel : MonoBehaviour
             || (gazeStanceStart.Bar == LegalityBar.Action && (GazeRules.GazeOf(pc) != null
                 || (context.Gm != null && GazeRules.GazerInSight(pc, context.Gm.GetAllCharactersForAI()))));
         states.Set(GazeStanceButton, new ActionButtonState(showGazeStance, gazeStanceStart.Ok,
-            "Gaze: " + GazeRules.StanceLabel(pc.GazeStance) + " (Free)"));
+            "Gaze: " + GazeRules.StanceLabel(pc.GazeStance)
+            + (pc.PendingGazeStance.HasValue ? ", then " + GazeRules.StanceLabel(pc.PendingGazeStance.Value) : "")
+            + (pc.GazeTurnedOff ? ", own gaze off" : "") + " (Free)"));
 
         // A full-round action, or a partial charge (a standard action) for a creature limited to one action (PHB p.154, D2; CMB-108).
         bool hasChargeAction = ChargeRules.HasChargeAction(pc, out bool partialCharge, out _);

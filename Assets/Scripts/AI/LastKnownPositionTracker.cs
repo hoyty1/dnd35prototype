@@ -70,16 +70,16 @@ public class LastKnownPositionTracker : MonoBehaviour
     }
 
     /// <summary>
-    /// Records <paramref name="character"/>'s square when this creature sees it now (CharacterController.CanSee with the
-    /// given attack kind): the one way a sighting reaches the store outside the turn-start check (an attack's
+    /// Records <paramref name="character"/>'s square when this creature sees it now (SightRules.Sees; a blinded creature sees
+    /// nobody): the one way a sighting reaches the store outside the turn-start check (an attack's
     /// last-known-square test, target scoring, an invisibility cast). A pinpoint goes through <see cref="Pinpoint"/>.
     /// Since batch 13 step 7 (AI-021) this tracker is the only last-known-position store.
     /// </summary>
-    public void RecordSighting(CharacterController character, bool incomingIsRangedAttack)
+    public void RecordSighting(CharacterController character)
     {
         if (_owner == null || character == null || character == _owner)
             return;
-        if (_owner.CanSee(character, incomingIsRangedAttack))
+        if (SightRules.Sees(_owner, character))
             UpdateLastKnownPosition(character);
     }
 
@@ -218,7 +218,7 @@ public class LastKnownPositionTracker : MonoBehaviour
 
         // Build a valid concealed target list first (alive, has stats, currently not visible).
         List<CharacterController> validConcealedTargets = new List<CharacterController>();
-        bool incomingIsRangedAttack = _owner.IsEquippedWeaponRanged();
+        bool blinded = _owner.HasCondition(CombatConditionType.Blinded);
 
         for (int i = 0; i < concealedTargets.Count; i++)
         {
@@ -226,7 +226,7 @@ public class LastKnownPositionTracker : MonoBehaviour
             if (target == null || target.Stats == null || target.Stats.IsDead)
                 continue;
 
-            if (_owner.CanSee(target, incomingIsRangedAttack))
+            if (SightRules.Sees(_owner, target))
                 continue;
 
             // Hide from Undead (PHB p.241): an undead that has not seen through the ward cannot hear or smell the warded
@@ -234,7 +234,7 @@ public class LastKnownPositionTracker : MonoBehaviour
             if (WardSaveLedger.IsHiddenFromUndead(_owner, target))
                 continue;
 
-            bool ownerHasSeeInvisibility = _owner.CanSeeInvisible(target);
+            bool ownerHasSeeInvisibility = !blinded && _owner.CanSeeInvisible(target); // a Spot check needs eyes (DMG p.300)
             bool targetIsInvisible = target.HasActiveInvisibilityEffect;
             if (ownerHasSeeInvisibility && targetIsInvisible)
             {

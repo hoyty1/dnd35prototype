@@ -102,7 +102,7 @@ public static class LastKnownPositionTrackerTests
             return;
 
         tracker.UpdateLastKnownPosition(target);
-        Assert(MakeInvisible(target) && !observer.CanSee(target), "control: the target is invisible and unseen");
+        Assert(MakeInvisible(target) && !observer.CanVisuallyPerceive(target), "control: the target is invisible and unseen");
         TestHelpers.SetGridPosition(target, 3, 0);
 
         tracker.AttemptListenChecks(new List<CharacterController> { target }, null);

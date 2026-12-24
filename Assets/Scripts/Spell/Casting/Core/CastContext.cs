@@ -108,6 +108,9 @@ public sealed class CastContext
     /// </summary>
     internal bool SwarmImmuneAgainstTouch;
 
+    /// <summary>The TargetBlink stage rolled the 50% of a blinking target (PHB p.206), so the touch roll of this spell leaves Blink out (batch 17 step 3).</summary>
+    internal bool TargetBlinkRolled;
+
     /// <summary>The missiles of a missile spell that the MirrorImage stage's per-missile picks spent on images (SpellCaster.Cast fires the rest).</summary>
     internal int MissilesSpentOnImages;
 
@@ -208,6 +211,7 @@ public sealed class CastContext
         CombatEndChecked = false;
         GlobeAgainstTouch = null;
         SwarmImmuneAgainstTouch = false;
+        TargetBlinkRolled = false;
         MissilesSpentOnImages = 0;
         UnseenAttackerAtBreak = null;
         ResultLog = null;

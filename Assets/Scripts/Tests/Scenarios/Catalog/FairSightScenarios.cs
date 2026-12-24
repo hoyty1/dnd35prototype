@@ -1,0 +1,617 @@
+#if UNITY_EDITOR
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using UnityEngine;
+using SpellNames = DND35e.Identifiers.SpellNames;
+
+namespace Tests.Scenarios
+{
+    /// <summary>
+    /// Batch 17 (docs/designs/fair_sight_batch17.md): who sees whom, and what sight allows. Step 3:
+    /// <list type="bullet">
+    /// <item>rules/fs-incorporeal-seen-ui and -ai: a wizard aims magic missile at an allip, incorporeal but in plain view
+    /// (R2, DR16; CMB-078).</item>
+    /// <item>rules/fs-displaced-takes-aoo: a displaced creature that leaves a threatened square is seen, so it provokes
+    /// (PHB p.223, p.137).</item>
+    /// <item>rules/fs-blind-caster-ui and -ai: a blinded caster cannot aim magic missile (PHB p.175), but may touch.</item>
+    /// <item>rules/fs-blinded-no-charge-ui and -ai: no charge without line of sight at the start of the turn (PHB p.155, R15).</item>
+    /// <item>rules/fs-unseen-ally-ranged-heal-refused: an invisible ally is no target of a ranged ally spell (R14, SPL-185). The
+    /// game has no ranged healing spell, so the spell is Remove Fear (close range, PHB p.271).</item>
+    /// <item>rules/fs-blinded-true-strike: True Strike takes away a blinded attacker's own 50% (PHB p.296, DR40).</item>
+    /// <item>rules/fs-blink-ray-one-roll: a ray at a blinking creature rolls Blink's 50% once (PHB p.206, SPL-329's half).</item>
+    /// <item>rules/fs-gazer-spares-allies-ui: a gazer turns its gaze off and on (DMG p.294, CRE-470).</item>
+    /// <item>rules/fs-gazer-spares-allies-ai: an AI gazer turns its gaze off beside an ally with no foe in sight, and on again
+    /// when a foe that would lose more is in sight; a blinded one switches nothing (DR39).</item>
+    /// <item>rules/fs-sphere-members-see: two members of one Invisibility Sphere see each other and aim spells at each other; an
+    /// outsider sees neither (PHB p.245, SPL-431).</item>
+    /// <item>rules/fs-touch-hides-unseen-foe: a touch spell's target squares leave out an invisible foe nobody noticed.</item>
+    /// <item>rules/fs-blinded-no-halt-undead: a blinded wizard halts no undead (PHB p.238, p.175).</item>
+    /// <item>rules/fs-stance-holds-ui and -ai: a looser gaze stance waits for the next turn (DR38, CRE-469).</item>
+    /// <item>rules/fs-blinded-no-scroll-ui and -ai: a blinded creature cannot read a scroll (DMG p.238, ITM-512).</item>
+    /// </list>
+    /// </summary>
+    public static class FairSightScenarios
+    {
+        private const string NotePrefix = "b17s3 ";
+
+        [ScenarioSource]
+        public static IEnumerable<ScenarioDef> All()
+        {
+            yield return S("fs-incorporeal-seen-ui", () => IncorporealSeen(ui: true));
+            yield return S("fs-incorporeal-seen-ai", () => IncorporealSeen(ui: false));
+            yield return S("fs-displaced-takes-aoo", DisplacedTakesAoO);
+            yield return S("fs-blind-caster-ui", BlindCasterUi);
+            yield return S("fs-blind-caster-ai", BlindCasterAi);
+            yield return S("fs-blinded-no-charge-ui", () => BlindedNoCharge(ui: true));
+            yield return S("fs-blinded-no-charge-ai", () => BlindedNoCharge(ui: false));
+            yield return S("fs-unseen-ally-ranged-heal-refused", UnseenAllyRefused);
+            yield return S("fs-blinded-true-strike", BlindedTrueStrike);
+            yield return S("fs-blink-ray-one-roll", BlinkRayOneRoll);
+            yield return S("fs-gazer-spares-allies-ui", GazerSparesAlliesUi);
+            yield return S("fs-gazer-spares-allies-ai", GazerSparesAlliesAi);
+            yield return S("fs-sphere-members-see", SphereMembersSee);
+            yield return S("fs-touch-hides-unseen-foe", TouchHidesUnseenFoe);
+            yield return S("fs-blinded-no-halt-undead", BlindedNoHaltUndead);
+            yield return S("fs-stance-holds-ui", () => StanceHolds(ui: true));
+            yield return S("fs-stance-holds-ai", () => StanceHolds(ui: false));
+            yield return S("fs-blinded-no-scroll-ui", BlindedNoScrollUi);
+            yield return S("fs-blinded-no-scroll-ai", BlindedNoScrollAi);
+        }
+
+        private static ScenarioDef S(string name, Func<ScenarioDef> build) => ScenarioCatalog.Safe("FairSightScenarios rules/" + name, build);
+
+        private static ScenarioBuilder Rules(string id, string title, params string[] covers)
+            => Scenario.Define(id, title).Tags("rules", "fair-sight").Covers("batch 17 step 3", "PC_NPC_PARITY").Covers(covers);
+
+        // ── Helpers ─────────────────────────────────────────────────────
+
+        private static void Sturdy(CharacterController c)
+        {
+            c.Stats.AdjustMaxHP(300);
+            c.Stats.CurrentHP += 300;
+        }
+
+        private static ActorSource Fighter(string name, int level = 3) => ActorSource.Stats(() => RulesScenarios.Fighter(name, level));
+
+        private static ActorSource Wizard(string name) => ActorSource.Stats(() => CastPipelineScenarios.Wizard(name, 5));
+
+        /// <summary>One prepared <paramref name="spellId"/> (its slot of <paramref name="level"/>) and every other slot spent.</summary>
+        private static void Only(CharacterController c, int level, string spellId)
+        {
+            CastPipelineScenarios.Prepare(c, level, spellId);
+            CastPipelineScenarios.SpendAllBut(c, spellId);
+        }
+
+        /// <summary>A tracked spell on <paramref name="c"/>, as a cast would add it.</summary>
+        private static void AddSpell(CharacterController c, string spellId)
+            => c.StatusEffectManager.AddEffect(SpellDatabase.GetSpell(spellId).Clone(), c.Stats.CharacterName, 10);
+
+        private static void Note(ScenarioContext ctx, string key, object value) => ctx.Note(NotePrefix + key + "=" + value);
+
+        private static Step Notes(string name, Action<ScenarioContext> write) => Step.Assert(name, ctx => { write(ctx); return true; });
+
+        private static Func<TraceView, ExpectResult> Fact(string key, object want)
+            => v =>
+            {
+                string prefix = NotePrefix + key + "=";
+                TraceEvent n = v.Of("note").LastOrDefault(e => (e.Str("text") ?? "").StartsWith(prefix, StringComparison.Ordinal));
+                if (n == null)
+                    return ExpectResult.Inconclusive("no note " + key);
+                string got = n.Str("text").Substring(prefix.Length);
+                return got == want.ToString() ? ExpectResult.Pass(key + "=" + got, n.Seq) : ExpectResult.Fail(key + "=" + got + ", expected " + want, n.Seq);
+            };
+
+        private static Func<TraceView, ExpectResult> Casts(string by, string spellId, string target, int count)
+            => v =>
+            {
+                List<TraceEvent> casts = v.Of("cast").Where(e => e.Str("by") == by && e.Str("spell") == spellId && (target == null || e.Str("target") == target)).ToList();
+                string got = casts.Count + " cast(s) of " + spellId + " by " + by + (target != null ? " at " + target : "");
+                return casts.Count == count ? ExpectResult.Pass(got) : ExpectResult.Fail(got + ", expected " + count);
+            };
+
+        private static Func<TraceView, ExpectResult> LogCount(string regex, int count)
+            => v =>
+            {
+                int n = v.Log(regex).Count;
+                return n == count ? ExpectResult.Pass(n + " line(s)") : ExpectResult.Fail(n + " line(s) matching " + regex + ", expected " + count);
+            };
+
+        private static Func<TraceView, ExpectResult> Marks(string kind, string key, int count)
+            => v =>
+            {
+                int n = v.Specials(kind, key).Count;
+                return n == count ? ExpectResult.Pass(key + ": " + n + " " + kind) : ExpectResult.Fail(key + ": " + n + " " + kind + " mark(s), expected " + count);
+            };
+
+        // ── rules/fs-incorporeal-seen-* ─────────────────────────────────
+
+        /// <summary>
+        /// An allip 25 ft. away is incorporeal: 50% of a weapon's hits pass through it, but it is no less visible for that (MM
+        /// p.310-311), and a force spell always takes effect. The wizard's one spell is magic missile. Before step 3 the miss
+        /// chance made the allip "unseen" and the spell was refused (CMB-078).
+        /// </summary>
+        private static ScenarioDef IncorporealSeen(bool ui)
+        {
+            ScenarioBuilder b = Rules(ui ? "rules/fs-incorporeal-seen-ui" : "rules/fs-incorporeal-seen-ai",
+                    (ui ? "A Ui" : "An AI-run") + " wizard sees an incorporeal allip and aims magic missile at it (MM p.310-311, PHB p.175)", "CMB-078", "DR16")
+                .MaxRounds(1)
+                .Pc("mage", Wizard("Seeing Mage"), 5, 10, ui ? Control.Ui : Control.Ai)
+                .Tweak("mage", c => { Only(c, 1, SpellNames.MAGIC_MISSILE); Sturdy(c); })
+                .Pc("witness", Fighter("Witness"), 2, 14, Control.Ui)
+                .Tweak("witness", Sturdy)
+                .Npc("allip", "allip", 10, 10, Control.Idle)
+                .Tweak("allip", Sturdy)
+                .Initiative("witness", "mage", "allip")
+                .Turn("witness", 1, Notes("sight", ctx =>
+                {
+                    CharacterController m = ctx.Get("mage"), a = ctx.Get("allip");
+                    Note(ctx, "sees", m.CanVisuallyPerceive(a));
+                    Note(ctx, "miss", a.GetMissChance(m));
+                    Note(ctx, "concealment", a.GetConcealmentMissChance(m));
+                }));
+            if (ui)
+                b = b.Turn("mage", 1, Step.Cast(SpellNames.MAGIC_MISSILE, "allip"));
+            return b
+                .Expect("The mage's turn is " + (ui ? "a Ui" : "an AI") + " turn", Expect.Controller("mage", ui ? "ui" : "ai"))
+                .Expect("The allip is seen, with a 50% miss chance that is no concealment", Expect.All(Fact("sees", true), Fact("miss", 50), Fact("concealment", 0)))
+                .Expect("Magic missile is cast at it", Casts("mage", SpellNames.MAGIC_MISSILE, "allip", 1))
+                .Build();
+        }
+
+        // ── rules/fs-displaced-takes-aoo ────────────────────────────────
+
+        /// <summary>
+        /// A displaced goblin walks away from a fighter. Displacement's 50% is not total concealment (PHB p.223: it does not
+        /// prevent being targeted), so the fighter gets its attack of opportunity; an invisible goblin beside it gives none
+        /// (PHB p.152). Before step 3 both escaped it.
+        /// </summary>
+        private static ScenarioDef DisplacedTakesAoO()
+        {
+            return Rules("rules/fs-displaced-takes-aoo", "A displaced creature is seen and provokes; an invisible one does not (PHB p.223, p.152, p.137)", "CMB-078", "DR16")
+                .MaxRounds(1)
+                .Pc("guard", Fighter("Guard"), 10, 10, Control.Idle)
+                .Tweak("guard", Sturdy)
+                .Npc("displaced", "goblin_warrior", 11, 10, Control.Scripted)
+                .Tweak("displaced", c => { Sturdy(c); AddSpell(c, SpellNames.DISPLACEMENT); })
+                .Npc("invisible", "goblin_warrior", 9, 10, Control.Scripted)
+                .Tweak("invisible", c =>
+                {
+                    Sturdy(c);
+                    AddSpell(c, SpellNames.INVISIBILITY);
+                    c.ApplyInvisibilityEffect(10, c, isMoving: false);
+                })
+                .Initiative("guard", "invisible", "displaced") // the guard first: a flat-footed creature makes no attack of opportunity
+                .Turn("invisible", 1, Step.Move(6, 10))
+                .Turn("displaced", 1, Step.Move(14, 10))
+                .Expect("Both moves are made", Expect.All(Expect.StepStatus("invisible", 1, "Move", 0, "done"), Expect.StepStatus("displaced", 1, "Move", 0, "done")))
+                .Expect("The guard takes its one attack of opportunity against the displaced goblin, none against the invisible one",
+                    v => v.AoOs("guard", "displaced").Count == 1 && v.AoOs("guard", "invisible").Count == 0
+                        ? ExpectResult.Pass("one, at the displaced goblin") : ExpectResult.Fail(v.AoOs("guard", "displaced").Count + " and " + v.AoOs("guard", "invisible").Count))
+                .Build();
+        }
+
+        // ── rules/fs-blind-caster-* ─────────────────────────────────────
+
+        private static ScenarioDef BlindCasterUi()
+        {
+            return Rules("rules/fs-blind-caster-ui", "A blinded controllable wizard cannot aim magic missile, but may touch a foe (PHB p.175, p.152)", "SPL-185", "PHB p.175")
+                .MaxRounds(1)
+                .Pc("mage", Wizard("Blind Mage"), 10, 10, Control.Ui)
+                .Tweak("mage", c =>
+                {
+                    CastPipelineScenarios.Prepare(c, 1, SpellNames.MAGIC_MISSILE);
+                    CastPipelineScenarios.AddWizardSlot(c, 1, SpellNames.SHOCKING_GRASP);
+                    Sturdy(c);
+                })
+                .StartCondition("mage", CombatConditionType.Blinded, 10)
+                .Npc("near", "goblin_warrior", 11, 10, Control.Idle)
+                .Tweak("near", Sturdy)
+                .StartCondition("near", CombatConditionType.Stunned, 10)
+                .Npc("far", "goblin_warrior", 15, 10, Control.Idle)
+                .Tweak("far", Sturdy)
+                .Initiative("mage", "near", "far")
+                .Force(20, 19, null, -1)
+                .Force(100, 100, null, -1)
+                .Turn("mage", 1, Step.Cast(SpellNames.MAGIC_MISSILE, "far"), Step.Cast(SpellNames.SHOCKING_GRASP, "near"))
+                .Expect("The mage's turn is a Ui turn", Expect.Controller("mage", "ui"))
+                .Expect("Magic missile is refused: the blinded mage sees no target", Expect.All(
+                    Expect.StepStatus("mage", 1, "Cast", 0, "refused"), Casts("mage", SpellNames.MAGIC_MISSILE, null, 0)))
+                .Expect("A touch needs no sight: shocking grasp is cast", Casts("mage", SpellNames.SHOCKING_GRASP, "near", 1))
+                .Build();
+        }
+
+        private static ScenarioDef BlindCasterAi()
+        {
+            return Rules("rules/fs-blind-caster-ai", "A blinded AI wizard whose one spell is magic missile casts nothing (PHB p.175); a sighted one casts it", "SPL-185", "PHB p.175")
+                .MaxRounds(1)
+                .Npc("blind", "goblin_warrior", 15, 6, Control.Idle)
+                .Tweak("blind", Sturdy)
+                .Pc("mage", Wizard("Blind Mage"), 10, 10, Control.Ai)
+                .Tweak("mage", c => { Only(c, 1, SpellNames.MAGIC_MISSILE); Sturdy(c); })
+                .StartCondition("mage", CombatConditionType.Blinded, 10)
+                .Pc("seer", Wizard("Seeing Mage"), 10, 4, Control.Ai)
+                .Tweak("seer", c => { Only(c, 1, SpellNames.MAGIC_MISSILE); Sturdy(c); })
+                .Initiative("mage", "seer", "blind")
+                .Expect("Both mages' turns are AI turns", Expect.All(Expect.Controller("mage", "ai"), Expect.Controller("seer", "ai")))
+                .Expect("The blinded mage casts nothing", Expect.None("cast", e => e.Str("by") == "mage"))
+                .Expect("The sighted one casts magic missile", Casts("seer", SpellNames.MAGIC_MISSILE, "blind", 1))
+                .Build();
+        }
+
+        // ── rules/fs-blinded-no-charge-* ────────────────────────────────
+
+        private static ScenarioDef BlindedNoCharge(bool ui)
+        {
+            ScenarioBuilder b = Rules(ui ? "rules/fs-blinded-no-charge-ui" : "rules/fs-blinded-no-charge-ai",
+                    (ui ? "A Ui" : "An AI-run") + " blinded fighter cannot charge; with its sight back it could (PHB p.155, R15)", "PHB p.155", "R15")
+                .MaxRounds(1)
+                .Pc("charger", Fighter("Charger"), 5, 10, ui ? Control.Ui : Control.Ai)
+                .Tweak("charger", c => { Sturdy(c); RulesScenarios.StripArmor(c); })
+                .StartCondition("charger", CombatConditionType.Blinded, 10)
+                .Pc("witness", Fighter("Witness"), 2, 14, Control.Ui)
+                .Tweak("witness", Sturdy)
+                .Npc("goblin", "goblin_warrior", 9, 10, Control.Idle)
+                .Tweak("goblin", Sturdy)
+                .Initiative("witness", "charger", "goblin")
+                .Turn("witness", 1, Notes("legality", ctx =>
+                {
+                    CharacterController c = ctx.Get("charger"), g = ctx.Get("goblin");
+                    Note(ctx, "blinded", ctx.Gm.CanChargeTargetForAI(c, g));
+                    c.RemoveCondition(CombatConditionType.Blinded);
+                    Note(ctx, "sighted", ctx.Gm.CanChargeTargetForAI(c, g));
+                    c.ApplyCondition(CombatConditionType.Blinded, 10, "Scenario");
+                }));
+            if (ui)
+                b = b.Turn("charger", 1, Step.Charge("goblin")).Expect("The Charge step is refused", Expect.StepStatus("charger", 1, "Charge", 0, "refused"));
+            return b
+                .Expect("The charger's turn is " + (ui ? "a Ui" : "an AI") + " turn", Expect.Controller("charger", ui ? "ui" : "ai"))
+                .Expect("The same charge is legal seeing and illegal blinded", Expect.All(Fact("blinded", false), Fact("sighted", true)))
+                .Expect("No charge is made", LogCount("Charger (charges|makes a partial charge)", 0))
+                .Build();
+        }
+
+        // ── rules/fs-unseen-ally-ranged-heal-refused ────────────────────
+
+        private static ScenarioDef UnseenAllyRefused()
+        {
+            return Rules("rules/fs-unseen-ally-ranged-heal-refused", "A cleric cannot aim a ranged ally spell at an invisible ally it does not see; a touch spell reaches it (PHB p.175, p.245)", "SPL-185", "R14")
+                .MaxRounds(2)
+                .Pc("cleric", ActorSource.Stats(() => CastPipelineScenarios.Cleric("Cleric", 5)), 10, 10, Control.Ui)
+                .Tweak("cleric", c =>
+                {
+                    CastPipelineScenarios.Prepare(c, 1, SpellNames.REMOVE_FEAR, 2);
+                    CastPipelineScenarios.Prepare(c, 2, SpellNames.CURE_MODERATE_WOUNDS);
+                    Sturdy(c);
+                })
+                .Pc("unseen", Fighter("Unseen"), 11, 10, Control.Idle)
+                .Tweak("unseen", c =>
+                {
+                    Sturdy(c);
+                    c.Stats.CurrentHP -= 50;
+                    AddSpell(c, SpellNames.INVISIBILITY);
+                    c.ApplyInvisibilityEffect(10, c, isMoving: false);
+                })
+                .Pc("seen", Fighter("Seen"), 13, 10, Control.Idle)
+                .Tweak("seen", Sturdy)
+                .Npc("goblin", "goblin_warrior", 19, 3, Control.Idle)
+                .Initiative("cleric", "unseen", "seen", "goblin")
+                .Turn("cleric", 1, Step.Cast(SpellNames.REMOVE_FEAR, "unseen"), Step.Cast(SpellNames.REMOVE_FEAR, "seen"))
+                .Turn("cleric", 2, Step.Cast(SpellNames.CURE_MODERATE_WOUNDS, "unseen"))
+                .Expect("Remove Fear at the invisible ally is refused and spends nothing; at the visible one it is cast", Expect.All(
+                    Expect.StepStatus("cleric", 1, "Cast", 0, "refused"), Casts("cleric", SpellNames.REMOVE_FEAR, "unseen", 0), Casts("cleric", SpellNames.REMOVE_FEAR, "seen", 1)))
+                .Expect("A touch spell needs no sight of it", Casts("cleric", SpellNames.CURE_MODERATE_WOUNDS, "unseen", 1))
+                .Build();
+        }
+
+        // ── rules/fs-blinded-true-strike ────────────────────────────────
+
+        private static ScenarioDef BlindedTrueStrike()
+        {
+            return Rules("rules/fs-blinded-true-strike", "True Strike takes away the 50% miss chance of a blinded attacker's own blindness (PHB p.296, p.152)", "CMB-337", "DR40")
+                .MaxRounds(2)
+                .Pc("striker", Fighter("Striker"), 10, 10, Control.Ui)
+                .Tweak("striker", c => { Sturdy(c); RulesScenarios.StripOffHand(c); })
+                .StartCondition("striker", CombatConditionType.Blinded, 10)
+                .Npc("goblin", "goblin_warrior", 11, 10, Control.Idle)
+                .Tweak("goblin", Sturdy)
+                .Initiative("striker", "goblin")
+                .Force(20, 18, null, -1)
+                .Force(100, 1, null, -1)
+                .Turn("striker", 1,
+                    Notes("True Strike", ctx =>
+                    {
+                        CharacterController c = ctx.Get("striker");
+                        c.gameObject.AddComponent<TrueStrikeEffect>().Initialize(c, ctx.Gm, ctx.Gm.CurrentRound);
+                    }),
+                    Step.Attack("goblin"))
+                .Turn("striker", 2, Step.Attack("goblin"))
+                .Expect("With True Strike the attack hits though the d% shows 1", v =>
+                    v.Attacks("striker", "goblin", false, 1).Count == 1 && v.Attacks("striker", "goblin", false, 1)[0].Bool("hit")
+                        ? ExpectResult.Pass("hit") : ExpectResult.Fail("no hit in round 1"))
+                .Expect("Without it the next hit is lost to the attacker's own blindness", v =>
+                    v.Attacks("striker", "goblin", false, 2).Count == 1 && v.Attacks("striker", "goblin", false, 2)[0].Bool("conceal")
+                        ? ExpectResult.Pass("missed by concealment") : ExpectResult.Fail("round 2 was not lost to the miss chance"))
+                .Build();
+        }
+
+        // ── rules/fs-blink-ray-one-roll ─────────────────────────────────
+
+        private static ScenarioDef BlinkRayOneRoll()
+        {
+            return Rules("rules/fs-blink-ray-one-roll", "A ray at a blinking creature rolls Blink's 50% once, for the spell, not again for the touch (PHB p.206)", "CMB-078", "SPL-379", "PHB p.206")
+                .MaxRounds(1)
+                .RecordDice()
+                .Pc("mage", Wizard("Ray Mage"), 5, 10, Control.Ui)
+                .Tweak("mage", c => { Only(c, 1, SpellNames.RAY_OF_ENFEEBLEMENT); Sturdy(c); })
+                .Npc("blinker", "goblin_warrior", 9, 10, Control.Idle)
+                .Tweak("blinker", c => { Sturdy(c); AddSpell(c, SpellNames.BLINK); })
+                .Initiative("mage", "blinker")
+                .Force(20, 19, null, -1)
+                .Force(100, 60, BlinkCastRules.TargetDiceContext, -1)
+                .Force(100, 1, null, -1)
+                .Turn("mage", 1, Step.Cast(SpellNames.RAY_OF_ENFEEBLEMENT, "blinker"))
+                .Expect("The ray is cast at the blinking goblin", Casts("mage", SpellNames.RAY_OF_ENFEEBLEMENT, "blinker", 1))
+                .Expect("One d% is rolled, the spell's own", v =>
+                {
+                    List<TraceEvent> dice = v.Of("dice").Where(e => e.Int("sides") == 100).ToList();
+                    return dice.Count == 1 && (dice[0].Str("ctx") ?? "").Contains(BlinkCastRules.TargetDiceContext)
+                        ? ExpectResult.Pass("one, " + dice[0].Str("ctx")) : ExpectResult.Fail(dice.Count + " d%: " + string.Join(", ", dice.Select(d => d.Str("ctx"))));
+                })
+                .Expect("The ray strikes", LogCount("is enfeebled by Ray Mage", 1))
+                .Build();
+        }
+
+        // ── rules/fs-gazer-spares-allies-ui ─────────────────────────────
+
+        private static ScenarioDef GazerSparesAlliesUi()
+        {
+            return Rules("rules/fs-gazer-spares-allies-ui", "A controllable gazer turns its gaze off, and nobody saves; on again, foe and ally do (DMG p.294, MM p.310)", "CRE-470", "DMG p.294")
+                .MaxRounds(2)
+                .Pc("gazer", Fighter("Gazer", 5), 12, 9, Control.Ui)
+                .Tweak("gazer", c => { Sturdy(c); c.ConfigureAuraAbility(NPCDatabase.Get("basilisk").AuraAbility); })
+                .Pc("ally", Fighter("Ally"), 12, 11, Control.Idle)
+                .Tweak("ally", Sturdy)
+                .Npc("foe", "goblin_warrior", 9, 9, Control.Idle)
+                .Tweak("foe", Sturdy)
+                .Initiative("gazer", "ally", "foe")
+                .Force(20, 20, GazeRules.SaveDiceContext, -1)
+                .Force(100, 60, GazeRules.AvertDiceContext, -1)
+                .Turn("gazer", 1, Step.GazeStance(GazeRules.GazeOffVariant), Notes("off", ctx =>
+                {
+                    CharacterController g = ctx.Get("gazer");
+                    Note(ctx, "off", g.GazeTurnedOff);
+                    Note(ctx, "off.sees", g.CanVisuallyPerceive(ctx.Get("foe")));
+                    Note(ctx, "off.active", new ActiveGazeActionExecutor().CanStart(g).Ok);
+                }))
+                .Turn("gazer", 2, Notes("round 1", ctx => Note(ctx, "r1.off", ctx.Get("gazer").GazeTurnedOff)), Step.GazeStance(GazeRules.GazeOnVariant))
+                .Expect("The gazer's turn is a Ui turn", Expect.Controller("gazer", "ui"))
+                .Expect("Both choices are taken", Expect.All(Expect.StepStatus("gazer", 1, "GazeStance", 0, "done"), Expect.StepStatus("gazer", 2, "GazeStance", 0, "done")))
+                .Expect("Off: the gazer still sees, has no active gaze, and it stays off to its next turn",
+                    Expect.All(Fact("off", true), Fact("off.sees", true), Fact("off.active", false), Fact("r1.off", true)))
+                .Expect("Ally and foe save once each, in round 2 only, after it is on again", Expect.All(
+                    Marks(SpecialTrace.GazeSave, "ally", 1), Marks(SpecialTrace.GazeSave, "foe", 1),
+                    v => v.Specials(SpecialTrace.GazeSave, "ally").Concat(v.Specials(SpecialTrace.GazeSave, "foe")).All(m => m.Round == 2)
+                        ? ExpectResult.Pass("round 2") : ExpectResult.Fail("a save in round 1")))
+                .Build();
+        }
+
+        /// <summary>
+        /// Two AI gazers, one of them blinded. In round 1 the only foe is invisible: the seeing gazer turns its gaze off to spare
+        /// its ally (AIService.TryChooseGazeSwitchForAI). At the start of round 2 the foe is in sight and would lose more than the
+        /// averting ally, so the gaze comes back on. The blinded gazer has no gaze to switch (DR39).
+        /// </summary>
+        private static ScenarioDef GazerSparesAlliesAi()
+        {
+            void MakeGazer(CharacterController c) { Sturdy(c); c.ConfigureAuraAbility(NPCDatabase.Get("basilisk").AuraAbility); }
+            return Rules("rules/fs-gazer-spares-allies-ai", "An AI gazer turns its gaze off while only an ally would meet it, and on for a foe; a blinded one switches nothing (DMG p.294, p.302)", "CRE-470", "CMB-428", "DR39")
+                .MaxRounds(2)
+                .Pc("witness", Fighter("Witness"), 19, 3, Control.Ui)
+                .Tweak("witness", Sturdy)
+                .Pc("gazer", Fighter("Sparing Gazer", 5), 12, 9, Control.Ai)
+                .Tweak("gazer", MakeGazer)
+                .Pc("blind", Fighter("Blind Gazer", 5), 14, 11, Control.Ai)
+                .Tweak("blind", MakeGazer)
+                .StartCondition("blind", CombatConditionType.Blinded, 10)
+                .Pc("ally", Fighter("Ally"), 12, 11, Control.Idle)
+                .Tweak("ally", Sturdy)
+                .Npc("foe", "goblin_warrior", 9, 9, Control.Idle)
+                .Tweak("foe", c =>
+                {
+                    Sturdy(c);
+                    AddSpell(c, SpellNames.INVISIBILITY);
+                    c.ApplyInvisibilityEffect(10, c, isMoving: false);
+                })
+                .Initiative("witness", "gazer", "blind", "ally", "foe")
+                .Force(20, 20, GazeRules.SaveDiceContext, -1)
+                .Force(100, 60, GazeRules.AvertDiceContext, -1)
+                .Turn("witness", 2, Notes("the foe appears", ctx =>
+                {
+                    Note(ctx, "r1.off", ctx.Get("gazer").GazeTurnedOff);
+                    CharacterController foe = ctx.Get("foe");
+                    foe.StatusEffectManager.RemoveEffectsBySpellId(SpellNames.INVISIBILITY);
+                    foe.ClearInvisibilityEffect();
+                }))
+                .Expect("The gazers' turns are AI turns", Expect.All(Expect.Controller("gazer", "ai"), Expect.Controller("blind", "ai")))
+                .Expect("Round 1, no foe in sight: off", Expect.All(Fact("r1.off", true), LogCount("Sparing Gazer turns its .* off", 1)))
+                .Expect("Round 2, a foe that would lose more: on again", LogCount("Sparing Gazer turns its .* on again", 1))
+                .Expect("The blinded gazer switches nothing", LogCount("Blind Gazer turns its", 0))
+                .Build();
+        }
+
+        // ── rules/fs-sphere-members-see ─────────────────────────────────
+
+        private static ScenarioDef SphereMembersSee()
+        {
+            return Rules("rules/fs-sphere-members-see", "Members of one Invisibility Sphere see each other and aim spells at each other; an outsider sees neither (PHB p.245)", "SPL-431", "R14")
+                .MaxRounds(2)
+                .Pc("mage", Wizard("Sphere Mage"), 5, 10, Control.Ui)
+                .Tweak("mage", c => { Only(c, 3, SpellNames.INVISIBILITY_SPHERE); Sturdy(c); })
+                .Pc("cleric", ActorSource.Stats(() => CastPipelineScenarios.Cleric("Sphere Cleric", 5)), 6, 10, Control.Ui)
+                .Tweak("cleric", c => { Only(c, 1, SpellNames.REMOVE_FEAR); Sturdy(c); })
+                .Npc("goblin", "goblin_warrior", 12, 10, Control.Idle)
+                .Tweak("goblin", Sturdy)
+                .Initiative("mage", "cleric", "goblin")
+                .Turn("mage", 1, Step.Cast(SpellNames.INVISIBILITY_SPHERE, "mage"))
+                .Turn("cleric", 1, Notes("sight", ctx =>
+                {
+                    CharacterController m = ctx.Get("mage"), c = ctx.Get("cleric"), g = ctx.Get("goblin");
+                    Note(ctx, "invisible", m.HasActiveInvisibilityEffect && c.HasActiveInvisibilityEffect);
+                    Note(ctx, "members", c.CanVisuallyPerceive(m) && m.CanVisuallyPerceive(c));
+                    Note(ctx, "outsider", g.CanVisuallyPerceive(m) || g.CanVisuallyPerceive(c));
+                }), Step.Cast(SpellNames.REMOVE_FEAR, "mage"))
+                .Expect("Both are invisible; they see each other, the goblin sees neither", Expect.All(Fact("invisible", true), Fact("members", true), Fact("outsider", false)))
+                .Expect("The cleric casts Remove Fear at the invisible mage", Casts("cleric", SpellNames.REMOVE_FEAR, "mage", 1))
+                .Build();
+        }
+
+        // ── rules/fs-touch-hides-unseen-foe ─────────────────────────────
+
+        private static ScenarioDef TouchHidesUnseenFoe()
+        {
+            bool Offered(ScenarioContext ctx, string who)
+            {
+                CharacterController m = ctx.Get("mage"), t = ctx.Get(who);
+                return ctx.Gm.GetSpellTargetsInCell(m, ctx.Gm.Grid.GetCell(t.GridPosition), SpellDatabase.GetSpell(SpellNames.SHOCKING_GRASP)).Contains(t);
+            }
+            return Rules("rules/fs-touch-hides-unseen-foe", "The target squares of a touch spell leave out an adjacent invisible foe that nobody noticed (PHB p.175, DMG p.295)", "SPL-185", "R14")
+                .MaxRounds(1)
+                .Pc("mage", Wizard("Touch Mage"), 10, 10, Control.Ui)
+                .Tweak("mage", c => { Only(c, 1, SpellNames.SHOCKING_GRASP); Sturdy(c); })
+                .Npc("unseen", "goblin_warrior", 11, 10, Control.Idle)
+                .Tweak("unseen", c =>
+                {
+                    Sturdy(c);
+                    AddSpell(c, SpellNames.INVISIBILITY);
+                    c.ApplyInvisibilityEffect(10, c, isMoving: false);
+                })
+                .Npc("seen", "goblin_warrior", 9, 10, Control.Idle)
+                .Tweak("seen", Sturdy)
+                .Initiative("mage", "unseen", "seen")
+                .Force(20, 1, null, -1) // no Listen check pinpoints the unseen goblin
+                .Turn("mage", 1, Notes("squares", ctx =>
+                {
+                    Note(ctx, "pinpointed", ctx.Get("mage").HasPinpointed(ctx.Get("unseen")));
+                    Note(ctx, "unseen", Offered(ctx, "unseen"));
+                    Note(ctx, "seen", Offered(ctx, "seen"));
+                    Note(ctx, "legal", SpellTargetingService.CanSeeOrTouch(ctx.Get("mage"), ctx.Get("unseen"), SpellDatabase.GetSpell(SpellNames.SHOCKING_GRASP)));
+                }))
+                .Expect("The seen goblin's square is offered, the unnoticed one's is not, though a touch there is legal",
+                    Expect.All(Fact("pinpointed", false), Fact("seen", true), Fact("unseen", false), Fact("legal", true)))
+                .Build();
+        }
+
+        // ── rules/fs-blinded-no-halt-undead ─────────────────────────────
+
+        private static ScenarioDef BlindedNoHaltUndead()
+        {
+            return Rules("rules/fs-blinded-no-halt-undead", "Halt Undead targets creatures, so a blinded wizard halts none; seeing again, it halts the skeleton (PHB p.238, p.175)", "SPL-185", "R14")
+                .MaxRounds(2)
+                .Pc("mage", Wizard("Halting Mage"), 5, 10, Control.Ui)
+                .Tweak("mage", c => { CastPipelineScenarios.Prepare(c, 3, SpellNames.HALT_UNDEAD); CastPipelineScenarios.AddWizardSlot(c, 3, SpellNames.HALT_UNDEAD); Sturdy(c); })
+                .StartCondition("mage", CombatConditionType.Blinded, 10)
+                .Npc("skeleton", "skeleton_human_warrior", 12, 10, Control.Idle)
+                .Tweak("skeleton", Sturdy)
+                .Initiative("mage", "skeleton")
+                .Turn("mage", 1, Step.Cast(SpellNames.HALT_UNDEAD, "skeleton"), Notes("blinded", ctx => Note(ctx, "blinded", ctx.Get("skeleton").HasCondition(CombatConditionType.Paralyzed))))
+                .Turn("mage", 2, Notes("sight back", ctx => ctx.Get("mage").RemoveCondition(CombatConditionType.Blinded)),
+                    Step.Cast(SpellNames.HALT_UNDEAD, "skeleton"), Notes("sighted", ctx => Note(ctx, "sighted", ctx.Get("skeleton").HasCondition(CombatConditionType.Paralyzed))))
+                .Expect("Blinded it halts nothing, sighted the skeleton", Expect.All(Fact("blinded", false), Fact("sighted", true)))
+                .Build();
+        }
+
+        // ── rules/fs-stance-holds-* ─────────────────────────────────────
+
+        private static ScenarioDef StanceHolds(bool ui)
+        {
+            void Record(ScenarioContext ctx, string key)
+            {
+                CharacterController c = ctx.Get("averter");
+                Note(ctx, key + ".stance", c.GazeStance);
+                Note(ctx, key + ".pending", c.PendingGazeStance.HasValue ? c.PendingGazeStance.Value.ToString() : "none");
+                Note(ctx, key + ".miss", ctx.Get("bas").GetMissChance(c));
+            }
+            return Rules(ui ? "rules/fs-stance-holds-ui" : "rules/fs-stance-holds-ai",
+                    "A gaze stance holds for the round: a looser one, chosen on " + (ui ? "a Ui" : "an AI-path") + " turn, starts just before the next save (DMG p.294, MM p.310)", "CRE-469", "DR38")
+                .MaxRounds(3)
+                .Npc("bas", "basilisk", 12, 9, Control.Idle)
+                .Tweak("bas", Sturdy)
+                .Pc("averter", Fighter("Averter"), 9, 9, ui ? Control.Ui : Control.Scripted)
+                .Tweak("averter", Sturdy)
+                .Initiative("averter", "bas")
+                .Force(20, 20, GazeRules.SaveDiceContext, -1)
+                .Force(100, 50, GazeRules.AvertDiceContext, -1)
+                .Turn("averter", 1, Step.GazeStance(GazeRules.AvertedVariant), Notes("r1", ctx => Record(ctx, "r1")))
+                .Turn("averter", 2, Step.GazeStance(GazeRules.NormalVariant), Notes("r2", ctx => Record(ctx, "r2")))
+                .Turn("averter", 3, Notes("r3", ctx => Record(ctx, "r3")))
+                .Expect("The averter's turns take the expected path", Expect.Controller("averter", ui ? "ui" : "scripted"))
+                .Expect("Averting, the stricter stance, takes effect at once", Expect.All(Fact("r1.stance", "Averted"), Fact("r1.pending", "none"), Fact("r1.miss", 20)))
+                .Expect("After its round 2 save it chooses to look normally: the 20% holds for the round", Expect.All(
+                    Expect.StepStatus("averter", 2, "GazeStance", 0, "done"), Fact("r2.stance", "Averted"), Fact("r2.pending", "Normal"), Fact("r2.miss", 20)))
+                .Expect("From the start of round 3 it looks normally", Expect.All(Fact("r3.stance", "Normal"), Fact("r3.pending", "none"), Fact("r3.miss", 0)))
+                .Expect("Round 1 a save, round 2 averted, round 3 a save: no save escaped, no stance dropped in between",
+                    Expect.All(Marks(SpecialTrace.GazeSave, "averter", 2), Marks(SpecialTrace.GazeAvert, "averter", 1)))
+                .Build();
+        }
+
+        // ── rules/fs-blinded-no-scroll-* ────────────────────────────────
+
+        private static readonly string ArmorScroll = ScrollFactory.GenerateScrollId(SpellNames.MAGE_ARMOR, "Arcane");
+
+        /// <summary>Every slot spent and one scroll of mage armor, a spell that needs no sight of its target.</summary>
+        private static void OnlyTheScroll(CharacterController c)
+        {
+            CastPipelineScenarios.EmptyPack(c);
+            foreach (SpellSlot slot in c.Spellcasting.SpellSlots)
+                slot.IsUsed = true;
+            c.Spellcasting.SyncPreparedSpellsFromSlots();
+            CastPipelineScenarios.GiveItem(c, ArmorScroll);
+            Sturdy(c);
+        }
+
+        private static ScenarioDef BlindedNoScrollUi()
+        {
+            return Rules("rules/fs-blinded-no-scroll-ui", "A blinded controllable wizard cannot read a scroll of mage armor; seeing again, it reads it (DMG p.238, p.300)", "ITM-512", "DMG p.238")
+                .MaxRounds(2)
+                .Pc("mage", Wizard("Scroll Mage"), 5, 10, Control.Ui)
+                .Tweak("mage", OnlyTheScroll)
+                .StartCondition("mage", CombatConditionType.Blinded, 10)
+                .Npc("goblin", "goblin_warrior", 17, 10, Control.Idle)
+                .Initiative("mage", "goblin")
+                .Turn("mage", 1, Step.UseItem(ArmorScroll, "mage"))
+                .Turn("mage", 2, Notes("sight back", ctx => ctx.Get("mage").RemoveCondition(CombatConditionType.Blinded)), Step.UseItem(ArmorScroll, "mage"))
+                .Expect("Blinded: the scroll is refused, and nothing is cast", Expect.All(Expect.StepStatus("mage", 1, "UseItem", 0, "refused"),
+                    v => v.Log("reads Scroll").Any(e => e.Round == 1) ? ExpectResult.Fail("read in round 1") : ExpectResult.Pass("not read in round 1")))
+                .Expect("Seeing: the scroll is read", Expect.All(Expect.StepStatus("mage", 2, "UseItem", 0, "done"), LogCount("Scroll Mage reads Scroll of Mage Armor", 1)))
+                .Build();
+        }
+
+        private static ScenarioDef BlindedNoScrollAi()
+        {
+            return Rules("rules/fs-blinded-no-scroll-ai", "On the AI path a blinded wizard cannot read a scroll of mage armor either; seeing again, it reads it (DMG p.238, p.300)", "ITM-512", "DMG p.238")
+                .MaxRounds(2)
+                .Pc("mage", Wizard("Scroll Mage"), 5, 10, Control.Scripted)
+                .Tweak("mage", OnlyTheScroll)
+                .StartCondition("mage", CombatConditionType.Blinded, 10)
+                .Npc("goblin", "goblin_warrior", 17, 10, Control.Idle)
+                .Initiative("mage", "goblin")
+                .Turn("mage", 1, Notes("offers", ctx => Note(ctx, "offers.blind", OffersScroll(ctx.Get("mage")))), Step.ActionItem(ActionIds.UseItem, ArmorScroll, "mage"))
+                .Turn("mage", 2, Notes("sight back", ctx =>
+                {
+                    ctx.Get("mage").RemoveCondition(CombatConditionType.Blinded);
+                    Note(ctx, "offers.sighted", OffersScroll(ctx.Get("mage")));
+                }), Step.ActionItem(ActionIds.UseItem, ArmorScroll, "mage"))
+                .Expect("The validator the AI's item candidates ask refuses the blinded reader only", Expect.All(Fact("offers.blind", false), Fact("offers.sighted", true)))
+                .Expect("Blinded: the use-item entry refuses the scroll", Expect.StepStatus("mage", 1, "Action", 0, "refused"))
+                .Expect("Seeing: it is read, once", Expect.All(Expect.StepStatus("mage", 2, "Action", 0, "done"), LogCount("Scroll Mage reads Scroll of Mage Armor", 1)))
+                .Build();
+        }
+
+        private static bool OffersScroll(CharacterController c)
+        {
+            ItemData scroll = c.InventoryComp.CharacterInventory.GeneralSlots.FirstOrDefault(i => i != null && i.IsScroll);
+            return scroll != null && ScrollValidator.Validate(c, scroll).CanUse;
+        }
+    }
+}
+#endif

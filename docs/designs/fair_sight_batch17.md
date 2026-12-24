@@ -1,6 +1,6 @@
 # Batch 17: fair sight
 
-> Status (2026-12-23): **being built: steps 1 (senses as data) and 2 (one sight rule) are built; the others are not.** Re-anchored on **d1b711af** (2026-12-23) by the launch check. What moved since the last anchor b9926266: one commit of game code, d1b711af (one path search answers every square of a move choice, AI-019), which steps 3, 4, 4b, 5, 7 and 18 now name; and one commit of issue entries, 9f0628c0, which split CHR-190 and showed gaps in steps 6, 9, 10, 22d and 23 ("Not verified" lists every part that the launch check changed). Every member, file, issue id, suite and scenario filter that the plan names was looked up at d1b711af, and the counts marked "at b9926266" are the same there. Earlier on that day the plan was corrected against the books and the twelve groups of rules fixes built since a786226c; its other code claims are from f4ab1af5 (2026-12-18 and 2026-12-19). Every owner question is answered (2026-12-19: every default applies). Combat basics (`docs/designs/combat_basics.md`) is closed; the plan uses its steps 1, 2, 7, 9, 10, 10b, 10c, 13, 16-19 and 22b-22d, named below by their built members. No other rules fix is assumed: where a step builds part of an open issue, it names the issue.
+> Status (2026-12-24): **being built: steps 1 (senses as data) and 2 (one sight rule) are built, and step 3 (who is seen) but for its item 6 (invisibility), which was split off and comes next, before steps 3b and 6b; the others are not.** Re-anchored on **d1b711af** (2026-12-23) by the launch check. What moved since the last anchor b9926266: one commit of game code, d1b711af (one path search answers every square of a move choice, AI-019), which steps 3, 4, 4b, 5, 7 and 18 now name; and one commit of issue entries, 9f0628c0, which split CHR-190 and showed gaps in steps 6, 9, 10, 22d and 23 ("Not verified" lists every part that the launch check changed). Every member, file, issue id, suite and scenario filter that the plan names was looked up at d1b711af, and the counts marked "at b9926266" are the same there. Earlier on that day the plan was corrected against the books and the twelve groups of rules fixes built since a786226c; its other code claims are from f4ab1af5 (2026-12-18 and 2026-12-19). Every owner question is answered (2026-12-19: every default applies). Combat basics (`docs/designs/combat_basics.md`) is closed; the plan uses its steps 1, 2, 7, 9, 10, 10b, 10c, 13, 16-19 and 22b-22d, named below by their built members. No other rules fix is assumed: where a step builds part of an open issue, it names the issue.
 
 Books are cited by printed page (PDF page = printed + 1) and never quoted at length. Paths are under `Assets/Scripts/` unless they start with `docs/`. "CB 9" means step 9 of the combat basics plan.
 
@@ -455,7 +455,7 @@ public interface IKnowledgeProvider {                                      // no
 | Member | After |
 |---|---|
 | `CharacterController.CanVisuallyPerceive` | `SightRules.Sees(this, target)`, the sight half of `Look` (step 2) |
-| `CharacterController.CanSee` | keeps its body at step 2, because it is a different test (F9). At step 3 each caller asks its own question: sees it, knows its square, or miss chance. Then it goes |
+| `CharacterController.CanSee` | gone since step 3: each caller asks its own question (see that step's "Built") |
 | `CharacterController.GetMissChanceCore` | the higher of the visual part (`SightRules.Concealment`, the concealment half of `Look`, with a `SightQuery`) and the part that is not about sight: Blink, Entropic Shield, incorporeal, Displacement and the cloak (step 2). The second part needs the "outlined" option too, because Faerie Fire removes Displacement and the cloak, and it gives two answers for each source, as in R1's table: does it bar a sneak attack, and does True Strike cancel it. One flag is not enough, because Blink does the first and not the second (CMB-337). Built at step 2 as `GetNonVisualMissChance`, one number as today; the two answers come with their first readers, True Strike at step 3 and the sneak attack at step 3b |
 | `CharacterController.GetConcealmentDescription` | keeps its text at step 2; from step 3 the visual part prints `SightLook.Why` |
 | the blinded attacker's own 50% (the attack core, `SpellCaster.TouchAttackMissesByConcealment`) | moves into `Look` (step 3) |
@@ -776,6 +776,22 @@ TEST BUDGET:
 - scenarios: `rules/*invisib*`, `rules/faerie-fire-*`, `rules/blinded-*`, `rules/charge-*`, `rules/incorporeal-*`, `rules/hide-from-undead-*`, `rules/gaze-*`, `rules/*scroll*`, `rules/cleave-*`, `rules/mirror-image-*`, `rules/cb-*`, `smoke/*`;
 - static: the suites of step 2, plus `AttackLegalityTests`, `BlinkCastRulesTests`, `BlindnessDeafnessRulesTests`, `AuraTriggerTests`, `DispelMagicRulesTests`, `DispelMagicServiceTests`, `SpellTargetingServiceTests`, `AIProfileFrameworkTests` (its spell sight checks), `LastKnownPositionTrackerTests`, `FlankingReachRulesTests`, `HypnotismRulesTests`, `PathSearchTests`;
 - the full set; every moved seed names one of the causes above.
+
+**Built 2026-12-24, items 1 to 5; item 6 is split off** (its scenarios `rules/fs-purge-reveals-ui`, `-ai` and `rules/fs-sphere-left` with it; its issues stay open: CRE-471, SPL-192's lasting area, SPL-418, SPL-428, SPL-429, SPL-430's rest). Three small parts of item 6 were brought forward by the step's review, because items 1 to 5 alone would have made them worse: SPL-431 (members of one sphere see each other), the end of Greater Invisibility's record with its spell (its part of SPL-058), and a member outside its sphere is visible (SPL-430; what is left is the end of its record on movement). Build the rest before steps 3b and 6b. As planned, with these choices:
+
+- The callers of `CanSee` ask one of four questions. *Sees it* (`SightRules.Sees`): `LastKnownPositionTracker.RecordSighting` and `AttemptListenChecks`, `AiCastChoiceHeuristics.VisibleEnemyEnergyThreat`, `PerceptionRules.ProcessTurnStart`, `DescribeChargeBlockingCreature`, the kiter's record of a square, two debug labels, Hypnotism, `UpdateEnemyLastKnownPositionForInvisibility` and the look after a move. *May aim an attack at it* (`SightRules.SeesOrStrikesBlind`): `CanLocateForRangedAttack` (or a pinpointed foe), the kiter's blind attack, `AIService.CanSeeTarget` and `GetPerceptionTargetingAdjustment`. *May aim this spell at it* (`SpellTargetingService.CanSeeOrTouch`): `IsValidTargetForSpell` and the AI's `CanFindSpellTarget`. *The miss chance*: `GetMissChance`.
+- **The stopgap is one method,** `SightRules.SeesOrStrikesBlind`. Steps 8, 8b and 9 delete it. It leaves out what Hide from Undead hides and, for shut eyes, the gazers they are shut against, as before.
+- The miss chance has two public parts, `GetConcealmentMissChance` (what True Strike cancels and Improved Precise Shot weakens) and `GetNonConcealmentMissChance`; the attack core rolls the higher one left. `HasTotalConcealment` asks what hides a creature from view and nothing else. Step 3b's question, whether a source bars a sneak attack, is not answered yet.
+- Thrown Produce Flame (range 0, a ranged touch attack) is aimed as a ray is. A ray or ranged touch spell at an unseen ally stays allowed, as before (step 9).
+- A gazer's switch: the variants `gaze-off` and `gaze-on` of the gaze-stance entry, at once. The AI switches off while its allies in range stand to lose more hit points by the gaze than the foes it sees (`AIService.TryChooseGazeSwitchForAI`).
+- A looser stance waits in `CharacterController.PendingGazeStance`; the stance button shows it.
+- SPL-379 (Blink rolled twice for a ray) was closed by item 2 besides the listed issues.
+- `rules/fs-unseen-ally-ranged-heal-refused` casts Remove Fear: the game has no ranged healing spell.
+- `SightRules.SeesPastInvisibility(viewer, subject)` is the one test of what invisibility hides from whom, outlines aside; the attack bonus, the denied Dexterity and the Hide bonus read it. Item 6's `IsInvisibleTo` replaces it. Blink keeps `CanSeeInvisible`: a shared sphere does not pierce it.
+- The PC's target squares (`GameManager.GetSpellTargetsInCell`) leave out an enemy that a touch spell may legally reach but whose square the caster does not know, as the AI's choice does (`CanFindSpellTarget`); without it the highlight pointed out invisible foes. Stage 2's highlight filter keeps this test.
+- Halt Undead is an area in the game but targets creatures (PHB p.238): its handler, and the AI's count of whom it would affect, skip an undead the caster does not see.
+- Added by the review: `rules/fs-sphere-members-see`, `rules/fs-touch-hides-unseen-foe`, `rules/fs-blinded-no-halt-undead`, and `rules/fs-gazer-spares-allies-ai` beside its `-ui`.
+- Golden rows moved under one named change, "step 3, R1 (a blinded viewer's own 50%)".
 
 ### 3b. Precision, lost Dexterity and Blind-Fight (`fs-precision`)
 
@@ -1307,7 +1323,7 @@ What a player will notice after stage 1: rogues cannot sneak attack through dark
 
 - **Closed** (each at the step in brackets):
   - CRE-338, CRE-480, CRE-208 (1, done);
-  - CMB-078, CMB-258, CMB-337, CMB-428, CRE-469, CRE-470, CRE-471, ITM-512, SPL-185, SPL-418, SPL-428, SPL-429, SPL-430, SPL-431, SPL-523 (3);
+  - CMB-078, CMB-258, CMB-337, CMB-428, CRE-469, CRE-470, ITM-512, SPL-185, SPL-379, SPL-431, SPL-523 (3, done); CRE-471, SPL-418, SPL-428, SPL-429, SPL-430 (3, item 6, split off);
   - CHR-210, CHR-212, CMB-059, CMB-167, CMB-302, CMB-311, CMB-349, CMB-350, CMB-372, CMB-382, CRE-300 (3b);
   - CMB-281, CMB-374, CRE-468, GRID-009, GRID-055, GRID-056, SPL-065 (4); CHR-249, CMB-411, SPL-208, SPL-469, SPL-470 (4b); CRE-481 (5b);
   - CMB-182, CMB-228, CMB-341, CMB-427 (6); AI-049, AI-050, CRE-297, CRE-390, CRE-397 (6b); CRE-357, SPL-485 (7);
@@ -1333,12 +1349,12 @@ What a player will notice after stage 1: rogues cannot sneak attack through dark
   | ITM-331 (4b) | Freedom of Movement everywhere but in a spell's fog and Sleet Storm |
   | ITM-492 (5b) | every item in it but the light sources |
   | SPL-044 (5b) | every spell in it but Light |
-  | SPL-058 (3) | every spell in it but Greater Invisibility |
+  | SPL-058 (3, done) | every spell in it but Greater Invisibility |
   | SPL-131 (5b, 7) | every spell in it but Continual Flame, Dancing Lights and True Seeing; True Seeing against illusions and polymorph |
-  | SPL-192 (3) | the exact squares of moving areas |
+  | SPL-192 (3, item 6) | the exact squares of moving areas |
   | SPL-206 (4b) | Sleet Storm's Balance check and fall; all of Ice Storm |
   | SPL-241 (6) | Lullaby's burst and its dismissal |
-  | SPL-312 (3) | True Strike on touch, ray, disarm and sunder rolls |
+  | SPL-312 (3, done) | True Strike on touch, ray, disarm and sunder rolls |
   | SPL-361 (5b) | covering a light or darkness object, countering a spell through its object, zones that do not move with their object |
   | SPL-507 (23, if it is not cut) | naming a spell already in effect, unidentified potions |
   | UI-072 (6, 22d) | the battle start's hearing lines under open information |

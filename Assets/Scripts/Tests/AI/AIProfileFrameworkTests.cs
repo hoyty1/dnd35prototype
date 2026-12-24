@@ -1837,8 +1837,7 @@ namespace Tests.AI
         }
 
         /// <summary>
-        /// PHB p.175 (the caster must see or touch the target): the AI never aims Charm Person, one of the spells
-        /// GameManager.IsValidTargetForSpell returns for before its sight test (SPL-185), at an invisible enemy, with or
+        /// PHB p.175 (the caster must see or touch the target): the AI never aims Charm Person at an invisible enemy, with or
         /// without a GameManager (the scene's in the Play pass); a visible one is chosen, and See Invisibility reveals the
         /// invisible one, as in the cast core's test.
         /// </summary>
@@ -1876,7 +1875,7 @@ namespace Tests.AI
                     (visible != null && visible.Stats != null ? visible.Stats.CharacterName : "none")
                     + (gm != null ? " legality=" + gm.CheckLegalityForAI(caster, enemy, charm).Reason : ""));
 
-                // Invisibility as the spell gives it: the tracked effect's 50% miss chance (what CanSee reads) and the
+                // Invisibility as the spell gives it: the tracked effect's 50% miss chance and the
                 // invisibility state (InvisibilityRulesTests' setup).
                 StatusEffectManager statusMgr = enemy.GetComponent<StatusEffectManager>();
                 if (statusMgr == null)
@@ -1886,7 +1885,7 @@ namespace Tests.AI
                 }
                 ActiveSpellEffect invisibility = statusMgr.AddEffect(SpellDatabase.GetSpell(SpellNames.INVISIBILITY), "Sight_Enemy", 5);
                 enemy.ApplyInvisibilityEffect(invisibility != null ? invisibility.RemainingRounds : 10, enemy, isMoving: false);
-                Assert(!caster.CanSee(enemy), "Spell sight setup: the invisible enemy has total concealment from the caster");
+                Assert(!caster.CanVisuallyPerceive(enemy), "Spell sight setup: the invisible enemy has total concealment from the caster");
                 CharacterController hidden = AISpellcastingStrategist.SelectBestSpellTarget(caster, charm, null, all, gm);
                 Assert(hidden == null, "Spell sight: an invisible enemy is no Charm Person target (PHB p.175; SPL-185)" + withGm,
                     hidden != null && hidden.Stats != null ? hidden.Stats.CharacterName : "none");

@@ -1317,11 +1317,11 @@ public partial class GameManager
 
     /// <summary>
     /// The name a charge refusal gives a creature in the way: its name when the charger can see it, otherwise "something",
-    /// so a refused charge does not reveal an unseen creature (CharacterController.CanSee).
+    /// so a refused charge does not reveal an unseen creature (SightRules.Sees).
     /// </summary>
     private static string DescribeChargeBlockingCreature(CharacterController charger, CharacterController occupant)
     {
-        if (occupant == null || (charger != null && !charger.CanSee(occupant)))
+        if (occupant == null || (charger != null && !SightRules.Sees(charger, occupant)))
             return "something";
         return occupant.Stats != null ? occupant.Stats.CharacterName : occupant.name;
     }

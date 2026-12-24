@@ -175,7 +175,7 @@ public static class SeeInvisibleRulesTests
                 $"before={acBeforeInvisibility}, after={invisibleTarget.Stats.ArmorClass}");
 
             Assert(seer.CanSeeInvisible(invisibleTarget), "Seer can see invisible target");
-            Assert(seer.CanSee(invisibleTarget, false), "Seer can directly target invisible creature");
+            Assert(seer.CanVisuallyPerceive(invisibleTarget), "Seer can directly target invisible creature");
             Assert(invisibleTarget.GetMissChance(seer, false) == 0,
                 "Seer ignores invisibility miss chance");
         }

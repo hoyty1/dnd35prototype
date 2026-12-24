@@ -748,6 +748,18 @@ public class CharacterController : MonoBehaviour
     /// new encounter.
     /// </summary>
     public GazeStance GazeStance { get; internal set; }
+
+    /// <summary>
+    /// A looser gaze stance chosen on an earlier turn, waiting for the save at this creature's next turn start (a stance holds for
+    /// the round, DR38; batch 17 step 3, CRE-469); null without one. Written only by GazeRules; cleared as <see cref="GazeStance"/> is.
+    /// </summary>
+    public GazeStance? PendingGazeStance { get; internal set; }
+
+    /// <summary>
+    /// This gazer has turned its gaze off, its eyes open (DMG p.294; batch 17 step 3, CRE-470; GazeRules.SetGazeOff). Cleared as
+    /// <see cref="GazeStance"/> is.
+    /// </summary>
+    public bool GazeTurnedOff { get; internal set; }
     public bool HasRegeneration => _regenerationAmountPerRound > 0;
 
     // Tracks attackers that currently have an active feint window against this defender.
@@ -3361,13 +3373,14 @@ public class CharacterController : MonoBehaviour
     ///   - 20% if attacker can see invisible OR strike ethereal (not both)
     ///   - 0% if attacker can do BOTH (see invisible AND strike ethereal)
     ///   - Blind-Fight feat does NOT help (target is ethereal, not merely invisible)
+    /// A blinded attacker sees nothing invisible, whatever spell it has on (batch 17 step 3).
     /// </summary>
     public int GetBlinkMissChanceAgainst(CharacterController attacker)
     {
         if (!HasActiveBlinkEffect)
             return 0;
 
-        bool canSeeInvisible = attacker != null && attacker.CanSeeInvisible(this);
+        bool canSeeInvisible = attacker != null && attacker.CanSeeInvisible(this) && !attacker.HasCondition(CombatConditionType.Blinded);
         bool canStrikeEthereal = attacker != null && attacker.HasGhostTouchWeapon();
 
         if (canSeeInvisible && canStrikeEthereal)
@@ -3613,7 +3626,7 @@ public class CharacterController : MonoBehaviour
         if (!HasActiveInvisibilityEffect || IsVisiblyOutlined)
             return 0;
 
-        if (observer != null && observer != this && observer.CanSeeInvisible(this))
+        if (observer != null && observer != this && SightRules.SeesPastInvisibility(observer, this))
             return 0;
 
         return GetInvisibilityHideBonus();
@@ -3716,8 +3729,8 @@ public class CharacterController : MonoBehaviour
         if (!HasActiveInvisibilityEffect || IsVisiblyOutlined)
             return 0;
 
-        // If the target can see invisible creatures, no bonus
-        if (target != null && target.CanSeeInvisible(this))
+        // If the target can see invisible creatures, or shares the Invisibility Sphere (PHB p.245), no bonus
+        if (target != null && SightRules.SeesPastInvisibility(target, this))
             return 0;
 
         return ActiveInvisibilityEffect.GetAttackBonus();
@@ -3733,8 +3746,8 @@ public class CharacterController : MonoBehaviour
         if (!HasActiveInvisibilityEffect || IsVisiblyOutlined)
             return false;
 
-        // If the target can see invisible creatures, they keep Dex
-        if (target != null && target.CanSeeInvisible(this))
+        // If the target can see invisible creatures, or shares the Invisibility Sphere (PHB p.245), they keep Dex
+        if (target != null && SightRules.SeesPastInvisibility(target, this))
             return false;
 
         return true;
@@ -3752,24 +3765,25 @@ public class CharacterController : MonoBehaviour
     public bool HasActiveBlindnessDeafnessEffect => ActiveBlindnessDeafnessEffect != null && ActiveBlindnessDeafnessEffect.IsActive;
 
     /// <summary>
-    /// Returns true if this character is blinded (from any source: spell effect data OR condition system).
-    /// Checks both the dedicated BlindnessDeafnessEffectData and the condition system for redundancy.
+    /// Whether this creature is blinded, from any source: the Blinded condition alone decides (DMG p.300), never the
+    /// Blindness/Deafness record, which only names the spell (SPL-523).
     /// </summary>
-    public bool IsBlind()
-    {
-        if (ActiveBlindnessDeafnessEffect != null && ActiveBlindnessDeafnessEffect.IsBlindness)
-            return true;
-        return HasCondition(CombatConditionType.Blinded);
-    }
+    public bool IsBlind() => HasCondition(CombatConditionType.Blinded);
+
+    /// <summary>Whether this creature is deafened, from any source: the Deafened condition alone decides (DMG p.300; SPL-523).</summary>
+    public bool IsDeaf() => HasCondition(CombatConditionType.Deafened);
 
     /// <summary>
-    /// Returns true if this character is deafened (from any source: spell effect data OR condition system).
+    /// The spell's record ends with the condition it stands for, however that ends (Remove Blindness/Deafness, Wish, the rest
+    /// after a fight, expiry; SPL-523). Called by ConditionManager when <paramref name="ended"/> was removed.
     /// </summary>
-    public bool IsDeaf()
+    internal void DropBlindnessDeafnessRecordFor(CombatConditionType ended)
     {
-        if (ActiveBlindnessDeafnessEffect != null && ActiveBlindnessDeafnessEffect.IsDeafness)
-            return true;
-        return HasCondition(CombatConditionType.Deafened);
+        if (ActiveBlindnessDeafnessEffect == null)
+            return;
+        CombatConditionType own = ActiveBlindnessDeafnessEffect.IsBlindness ? CombatConditionType.Blinded : CombatConditionType.Deafened;
+        if (own == ended)
+            ActiveBlindnessDeafnessEffect = null;
     }
 
     /// <summary>
@@ -3833,14 +3847,7 @@ public class CharacterController : MonoBehaviour
     /// Returns the verbal component spell failure chance from deafness.
     /// PHB p.307: 20% chance of spell failure for spells with verbal components.
     /// </summary>
-    public int GetDeafnessSpellFailureChance()
-    {
-        if (ActiveBlindnessDeafnessEffect != null && ActiveBlindnessDeafnessEffect.IsDeafness)
-            return ActiveBlindnessDeafnessEffect.GetVerbalSpellFailureChance();
-        if (HasCondition(CombatConditionType.Deafened))
-            return 20;
-        return 0;
-    }
+    public int GetDeafnessSpellFailureChance() => IsDeaf() ? 20 : 0;
 
     // ======================== COMMAND UNDEAD METHODS ========================
 
@@ -5882,6 +5889,8 @@ public class CharacterController : MonoBehaviour
         SetCleaveUsedThisRound(false);
         SetFreeRangedSpecialUsedThisRound(false);
         GazeStance = GazeStance.Normal; // batch 16 step 13: the slot's next creature looks normally (CRE-046)
+        PendingGazeStance = null;       // batch 17 step 3: nor waits to, and its gaze is on (CRE-046)
+        GazeTurnedOff = false;
         ConfigureRegeneration(0, DamageBypassTag.None);
         ConfigureIncorporeal(false);
         ConfigureBreathWeapon(null);
@@ -8757,12 +8766,13 @@ public class CharacterController : MonoBehaviour
     }
 
     /// <summary>
-    /// True when this creature can aim a ranged attack at <paramref name="target"/>: it sees it, or it has pinpointed its
-    /// square (<see cref="HasPinpointed"/>; DMG p.295, PHB p.152; CMB-094). The PC target list and target click use it;
+    /// True when this creature can aim a ranged attack at <paramref name="target"/>: it sees it (or strikes blind until step
+    /// 8b, <see cref="SightRules.SeesOrStrikesBlind"/>), or it has pinpointed its square (<see cref="HasPinpointed"/>; DMG
+    /// p.295, PHB p.152; CMB-094). The PC target list and target click use it;
     /// a ranged attack into a square merely believed to hold the target needs a believed-square UI (CMB-094).
     /// </summary>
     public bool CanLocateForRangedAttack(CharacterController target)
-        => target != null && (CanSee(target, incomingIsRangedAttack: true) || HasPinpointed(target));
+        => target != null && (SightRules.SeesOrStrikesBlind(this, target) || HasPinpointed(target));
 
     // ========== INTERNAL: Single attack with critical hit support ==========
 
@@ -8776,9 +8786,11 @@ public class CharacterController : MonoBehaviour
         // A target seen now updates the attacker's one position store (AI-021).
         LastKnownPositionTracker tracker = GetComponent<LastKnownPositionTracker>();
         if (tracker != null)
-            tracker.RecordSighting(target, isRangedAttack);
+            tracker.RecordSighting(target);
 
-        if (!target.HasTotalConcealment(this, incomingIsRangedAttack: isRangedAttack))
+        // A creature it sees (an incorporeal or displaced one too) stands where it is seen; a blinded attacker strikes at the
+        // target itself until steps 8 and 8b.
+        if (SightRules.SeesOrStrikesBlind(this, target))
             return false;
 
         if (tracker != null && tracker.IsPinpointedThisRound(target))
@@ -9567,9 +9579,11 @@ public class CharacterController : MonoBehaviour
 
         if (hit)
         {
-            int targetMissChance = target.GetMissChance(this, isRangedAttack);
-            int blindedAttackerMissChance = HasCondition(CombatConditionType.Blinded) ? CombatCalculationService.BlindedAttackerMissChance : 0;
-            int missChance = Mathf.Max(targetMissChance, blindedAttackerMissChance);
+            // Two parts that do not add up (PHB p.152): the concealment, the attacker's own blindness included, and the miss
+            // chances that are no concealment (Blink, Entropic Shield, an incorporeal body; batch 17 step 3, R1).
+            int concealmentMissChance = target.GetConcealmentMissChance(this, isRangedAttack);
+            int otherMissChance = target.GetNonConcealmentMissChance(this, isRangedAttack);
+            int targetMissChance = Mathf.Max(concealmentMissChance, otherMissChance);
 
             if (target.HasActiveInvisibilityEffect && CanSeeInvisible(target) && targetMissChance <= 0)
             {
@@ -9589,49 +9603,40 @@ public class CharacterController : MonoBehaviour
             // ── Improved Precise Shot: ignore less-than-total concealment on ranged attacks ──
             // D&D 3.5e PHB p.96: Improved Precise Shot lets you ignore the miss chance
             // from concealment (but not total concealment, i.e. 50%+) on ranged attacks.
-            if (isRangedAttack && targetMissChance > 0 && targetMissChance < 50
+            if (isRangedAttack && concealmentMissChance > 0 && concealmentMissChance < CombatCalculationService.TotalConcealmentMissChance
                 && FeatManager.HasImprovedPreciseShot(Stats))
             {
-                string ipsNote = $"Improved Precise Shot: ignoring {targetMissChance}% concealment miss chance.";
+                string ipsNote = $"Improved Precise Shot: ignoring {concealmentMissChance}% concealment miss chance.";
                 result.SpecialAttackNote = string.IsNullOrEmpty(result.SpecialAttackNote)
                     ? ipsNote : $"{result.SpecialAttackNote} {ipsNote}";
-                missChance = blindedAttackerMissChance; // only keep attacker-side miss chance if any
+                concealmentMissChance = 0;
             }
+            int missChance = Mathf.Max(concealmentMissChance, otherMissChance);
 
             // The miss chance is rolled once for a Manyshot attack, with its first arrow (delegated RAW reading 2026-12-20).
             if (missChance > 0 && manyshotFollowUp == null)
             {
                 result.ConcealmentMissChance = missChance;
 
-                string concealmentDescription = targetMissChance > 0
-                    ? target.GetConcealmentDescription(this, isRangedAttack)
-                    : string.Empty;
+                result.ConcealmentDescription = concealmentMissChance >= otherMissChance
+                    ? target.DescribeConcealment(this, isRangedAttack)
+                    : target.DescribeOtherMissChance(this, isRangedAttack);
 
-                if (blindedAttackerMissChance > 0)
+                if (ignoreConcealmentForThisAttack && concealmentMissChance > 0)
                 {
-                    string blindDescription = "Attacker is blinded (50% miss chance)";
-                    concealmentDescription = string.IsNullOrEmpty(concealmentDescription)
-                        ? blindDescription
-                        : $"{concealmentDescription}; {blindDescription}";
-                }
-
-                result.ConcealmentDescription = string.IsNullOrEmpty(concealmentDescription)
-                    ? "Concealment"
-                    : concealmentDescription;
-
-                if (ignoreConcealmentForThisAttack && targetMissChance > 0)
-                {
-                    // True Strike negates miss chance from target concealment for this attack,
-                    // but does not negate misses from the attacker being blinded.
-                    if (blindedAttackerMissChance <= 0)
+                    // True Strike ignores the miss chance of a concealed target (PHB p.296), and everyone is concealed from a
+                    // blinded attacker (PHB p.152). What is no concealment stays (Blink, Entropic Shield, an incorporeal
+                    // body; batch 17 step 3, R1, DR40; CMB-337).
+                    if (otherMissChance <= 0)
                     {
                         result.ConcealmentRoll = 100;
                         result.ConcealmentDescription = $"{result.ConcealmentDescription} (ignored by True Strike)";
                     }
                     else
                     {
-                        missChance = blindedAttackerMissChance;
+                        missChance = otherMissChance;
                         result.ConcealmentMissChance = missChance;
+                        result.ConcealmentDescription = target.DescribeOtherMissChance(this, isRangedAttack);
                         int concealmentRoll = DiceService.Percentile("Concealment miss chance");
                         result.ConcealmentRoll = concealmentRoll;
 
@@ -12317,6 +12322,14 @@ public class CharacterController : MonoBehaviour
         => GetMissChanceCore(attacker, incomingIsRangedAttack, IsOutlinedByFaerieFire);
 
     /// <summary>
+    /// <see cref="GetMissChance(CharacterController, bool)"/> without this creature's Blink when
+    /// <paramref name="blinkAlreadyRolled"/>: a ray or touch spell whose 50% chance to fail against a blinking target was
+    /// rolled by the cast (BlinkCastRules.TryTargetFailure) does not meet Blink a second time (PHB p.206; batch 17 step 3).
+    /// </summary>
+    internal int GetMissChance(CharacterController attacker, bool incomingIsRangedAttack, bool blinkAlreadyRolled)
+        => GetMissChanceCore(attacker, incomingIsRangedAttack, IsOutlinedByFaerieFire, includeBlink: !blinkAlreadyRolled);
+
+    /// <summary>
     /// The miss chance <paramref name="attacker"/> would face if this creature were outlined by Faerie Fire (PHB p.229):
     /// <see cref="GetMissChance(CharacterController, bool)"/> with the outline's negations applied. The AI's Faerie Fire
     /// value reads it (AI/Valuation/ConcealmentValue, through TargetNumbers); an estimate input, never a rule outcome.
@@ -12336,7 +12349,7 @@ public class CharacterController : MonoBehaviour
     /// <summary>
     /// Whether a Faerie Fire outline takes away the concealment of <paramref name="effect"/> (PHB p.229; batch 16 step
     /// 8b): every invisibility effect (Invisibility, Greater Invisibility, Invisibility Sphere), Blur and Displacement (the
-    /// spell's named effects; a cloak of displacement, which works as the spell, DMG p.253, is read in GetNonVisualMissChance).
+    /// spell's named effects; a cloak of displacement, which works as the spell, DMG p.253, is read in ConcealmentPart).
     /// Kept (delegated RAW readings, 2026-12-02): magical darkness of 2nd level or higher (the spell's own exception; every
     /// magical darkness in the game is: Darkness 2nd, Deeper Darkness 3rd), fog and mist (they block sight physically, the
     /// glow included, unlike the listed effects), Blink (ethereal, not concealment, PHB p.206), Entropic Shield and the
@@ -12354,28 +12367,59 @@ public class CharacterController : MonoBehaviour
     }
 
     /// <summary>
-    /// The higher of the visual concealment (<see cref="SightRules.Concealment"/>, the half of SightRules.Look this asks for) and the miss
-    /// chances that are not about sight (<see cref="GetNonVisualMissChance"/>): they do not add up (PHB p.152).
+    /// The higher of the concealment and of the miss chances that are not concealment: they do not add up (PHB p.152).
     /// </summary>
     private int GetMissChanceCore(CharacterController attacker, bool incomingIsRangedAttack, bool outlinedByFaerieFire,
-        bool includeMagicalDarkness = true)
+        bool includeMagicalDarkness = true, bool includeBlink = true)
+        => Mathf.Max(ConcealmentPart(attacker, incomingIsRangedAttack, outlinedByFaerieFire, includeMagicalDarkness, includeBlink),
+            OtherMissChancePart(attacker, incomingIsRangedAttack, includeBlink));
+
+    /// <summary>
+    /// The part of <see cref="GetMissChance(CharacterController, bool)"/> that is concealment, which True Strike cancels (PHB
+    /// p.296) and, below 50%, Improved Precise Shot (PHB p.96): what hides this creature (<see cref="SightRules.Concealment"/>,
+    /// the attacker's own blindness included, PHB p.152), Displacement and the cloak (PHB p.152 names them; DMG p.253), and
+    /// Blink's 20% against an attacker that can only strike the ethereal, which the spell calls concealment (PHB p.206).
+    /// Batch 17 step 3 (reading R1, DR16; CMB-337).
+    /// </summary>
+    public int GetConcealmentMissChance(CharacterController attacker, bool incomingIsRangedAttack = false)
+        => ConcealmentPart(attacker, incomingIsRangedAttack, IsOutlinedByFaerieFire);
+
+    /// <summary>
+    /// The part of <see cref="GetMissChance(CharacterController, bool)"/> that is not concealment and that no spell or feat
+    /// against concealment takes away: Blink's 50%, or 20% against an attacker that sees the invisible (PHB p.206), Entropic
+    /// Shield's 20% against ranged attacks (PHB p.227, DR40) and an incorporeal body's 50% (MM p.310). Batch 17 step 3 (R1).
+    /// </summary>
+    public int GetNonConcealmentMissChance(CharacterController attacker, bool incomingIsRangedAttack = false)
+        => OtherMissChancePart(attacker, incomingIsRangedAttack);
+
+    /// <summary>Blink's miss chance against <paramref name="attacker"/> is concealment: it strikes the ethereal and does not see the invisible (PHB p.206).</summary>
+    private bool IsBlinkConcealmentAgainst(CharacterController attacker)
+        => attacker != null && attacker.HasGhostTouchWeapon()
+            && (!attacker.CanSeeInvisible(this) || attacker.HasCondition(CombatConditionType.Blinded));
+
+    private int ConcealmentPart(CharacterController attacker, bool incomingIsRangedAttack, bool outlinedByFaerieFire, bool includeMagicalDarkness = true, bool includeBlink = true)
     {
-        int visual = SightRules.Concealment(this, new SightQuery
+        int best = SightRules.Concealment(this, new SightQuery
         {
             Viewer = attacker,
             Ranged = incomingIsRangedAttack,
             Outlined = outlinedByFaerieFire,
             IgnoreMagicalDarkness = !includeMagicalDarkness
         });
-        return Mathf.Max(visual, GetNonVisualMissChance(attacker, incomingIsRangedAttack, outlinedByFaerieFire));
+        best = Mathf.Max(best, TrackedMissChance(attacker, incomingIsRangedAttack, outlinedByFaerieFire, concealment: true, includeBlink));
+
+        // Cloak of Displacement: wondrous item-based miss chance (DMG p.253), minor 20%, major 50%. A Faerie Fire outline
+        // takes it away: the cloak works as the displacement spell (DMG p.253), which the spell names.
+        if (Stats != null && Stats.DisplacementMissChance > 0 && !outlinedByFaerieFire)
+            best = Mathf.Max(best, Stats.DisplacementMissChance);
+        return best;
     }
 
     /// <summary>
-    /// The highest miss chance that does not come from hiding this creature from view (batch 17 step 2): Blink, Displacement
-    /// and a cloak of displacement, Entropic Shield, an incorporeal body. A Faerie Fire outline takes away Displacement and
-    /// the cloak (PHB p.229).
+    /// The highest miss chance of the tracked effects that do not hide this creature from view (<see cref="SightRules.IsVisual"/>
+    /// says no): the ones that are concealment (Displacement, Blink against <see cref="IsBlinkConcealmentAgainst"/>), or the others.
     /// </summary>
-    private int GetNonVisualMissChance(CharacterController attacker, bool incomingIsRangedAttack, bool outlinedByFaerieFire)
+    private int TrackedMissChance(CharacterController attacker, bool incomingIsRangedAttack, bool outlinedByFaerieFire, bool concealment, bool includeBlink = true)
     {
         int bestMissChance = 0;
 
@@ -12387,11 +12431,23 @@ public class CharacterController : MonoBehaviour
                 ActiveSpellEffect effect = statusEffectManager.ActiveEffects[i];
                 if (effect == null || effect.MissChance <= 0 || SightRules.IsVisual(effect))
                     continue;
+                if (IsConcealmentAgainst(effect, attacker) != concealment || (!includeBlink && IsBlinkConcealmentEffect(effect)))
+                    continue;
                 if (outlinedByFaerieFire && FaerieFireNegatesConcealment(effect))
                     continue;
                 bestMissChance = Mathf.Max(bestMissChance, EvaluateEffectMissChanceAgainstAttacker(effect, attacker, incomingIsRangedAttack));
             }
         }
+        return bestMissChance;
+    }
+
+    /// <summary>Whether the miss chance of <paramref name="effect"/> on this creature is concealment against <paramref name="attacker"/> (R1's table).</summary>
+    private bool IsConcealmentAgainst(ActiveSpellEffect effect, CharacterController attacker)
+        => IsBlinkConcealmentEffect(effect) ? IsBlinkConcealmentAgainst(attacker) : !effect.MissChanceAgainstRangedOnly;
+
+    private int OtherMissChancePart(CharacterController attacker, bool incomingIsRangedAttack, bool includeBlink = true)
+    {
+        int bestMissChance = TrackedMissChance(attacker, incomingIsRangedAttack, false, concealment: false, includeBlink);
 
         // D&D 3.5e Entropic Shield: 20% miss chance against ranged attacks only (PHB p.227)
         if (incomingIsRangedAttack && Stats != null && Stats.EntropicShieldActive)
@@ -12404,27 +12460,18 @@ public class CharacterController : MonoBehaviour
             bestMissChance = Mathf.Max(bestMissChance, 50);
         }
 
-        // Cloak of Displacement: wondrous item-based miss chance (DMG p.253).
-        // Minor = 20%, Major = 50%. Does not stack with concealment; uses highest.
-        // A Faerie Fire outline takes it away: the cloak works as the displacement spell (DMG p.253), which the spell names.
-        if (Stats != null && Stats.DisplacementMissChance > 0 && !outlinedByFaerieFire)
-            bestMissChance = Mathf.Max(bestMissChance, Stats.DisplacementMissChance);
-
         return bestMissChance;
     }
 
     /// <summary>
-    /// True when this character currently has total concealment against the incoming attack type.
+    /// Whether this creature has total concealment from <paramref name="attacker"/> (PHB p.152: no line of sight to it; from a
+    /// blinded attacker everyone has it): what hides it from view alone (<see cref="SightRules.Concealment"/>). An incorporeal,
+    /// blinking or displaced creature is seen, so its 50% miss chance is none, and it provokes attacks of opportunity (batch
+    /// 17 step 3, DR16; CMB-078).
     /// </summary>
-    public bool HasTotalConcealment(bool incomingIsRangedAttack = false)
-    {
-        return HasTotalConcealment(null, incomingIsRangedAttack);
-    }
-
     public bool HasTotalConcealment(CharacterController attacker, bool incomingIsRangedAttack = false)
-    {
-        return GetMissChance(attacker, incomingIsRangedAttack) >= 50;
-    }
+        => SightRules.Concealment(this, new SightQuery { Viewer = attacker, Ranged = incomingIsRangedAttack, Outlined = IsOutlinedByFaerieFire })
+            >= CombatCalculationService.TotalConcealmentMissChance;
 
     public bool HasConcealment(bool incomingIsRangedAttack = false)
     {
@@ -12436,21 +12483,9 @@ public class CharacterController : MonoBehaviour
         return GetMissChance(attacker, incomingIsRangedAttack) > 0;
     }
 
-    public bool CanSee(CharacterController target, bool incomingIsRangedAttack = false)
-    {
-        if (target == null || target.Stats == null || target.Stats.IsDead)
-            return false;
-
-        if (!target.HasTotalConcealment(this, incomingIsRangedAttack))
-            return true;
-
-        return false;
-    }
-
     /// <summary>
     /// Whether this creature can see <paramref name="target"/> in the sense of rules worded "an opponent you can
-    /// see", such as Withdraw's start square (PHB p.143). Unlike <see cref="CanSee"/>, which tests the 50% miss
-    /// chance (CMB-078), this is a sight test only: false when this creature is Blinded (DMG p.300) or the target
+    /// see", such as Withdraw's start square (PHB p.143). A sight test, not a miss chance: false when this creature is Blinded (DMG p.300) or the target
     /// has total visual concealment from it (invisibility it cannot pierce with See Invisibility or a Glitterdust
     /// outline, or a fog or mist that hides it, PHB p.152); true against an incorporeal creature, Displacement
     /// (PHB p.223: not real total concealment), Blink (ethereal, not visual) and a cloak of displacement, whose
@@ -12460,106 +12495,63 @@ public class CharacterController : MonoBehaviour
     public bool CanVisuallyPerceive(CharacterController target) => SightRules.Sees(this, target);
 
     /// <summary>
-    /// Human-readable concealment summary for combat log output.
+    /// The combat log's words for this creature's concealment from <paramref name="attacker"/>
+    /// (<see cref="GetConcealmentMissChance"/>): the visual part names what SightRules.Look found (batch 17 step 3).
     /// </summary>
-    public string GetConcealmentDescription(bool incomingIsRangedAttack = false)
+    internal string DescribeConcealment(CharacterController attacker, bool incomingIsRangedAttack)
     {
-        return GetConcealmentDescription(null, incomingIsRangedAttack);
+        int missChance = GetConcealmentMissChance(attacker, incomingIsRangedAttack);
+        SightRules.Concealment(this, new SightQuery { Viewer = attacker, Ranged = incomingIsRangedAttack, Outlined = IsOutlinedByFaerieFire },
+            out SightCause cause, out string source, out int visual);
+        if (visual < missChance)
+            return DescribeUnhiddenConcealment(attacker, missChance);
+
+        switch (cause)
+        {
+            case SightCause.Blinded:
+                return attacker.GazeStance == GazeStance.Shut && GazeRules.GazeOf(this) != null
+                    ? $"Attacker's eyes are shut against the gaze ({missChance}% miss chance, MM p.310)"
+                    : $"Attacker is blinded ({missChance}% miss chance)";
+            case SightCause.Averted:
+                return $"Attacker averts its eyes from the gaze ({missChance}% miss chance, MM p.310)";
+            case SightCause.MagicalDarkness:
+                var reasons = new List<string>();
+                if (DarknessAreaEffect.IsPositionInMagicalDarkness(GridPosition))
+                    reasons.Add($"Target is in magical darkness ({missChance}% miss chance)");
+                if (attacker != null && DarknessAreaEffect.IsLineBlockedByMagicalDarkness(attacker.GridPosition, GridPosition, includeEndpoints: false))
+                    reasons.Add($"Attack crosses darkness area ({missChance}% miss chance)");
+                if (attacker != null && DarknessAreaEffect.IsPositionInMagicalDarkness(attacker.GridPosition))
+                    reasons.Add($"Attacker is in magical darkness ({missChance}% miss chance)");
+                if (reasons.Count > 0)
+                    return string.Join("; ", reasons);
+                break;
+        }
+
+        string text = $"{(missChance >= CombatCalculationService.TotalConcealmentMissChance ? "Total concealment" : "Concealment")} ({missChance}% miss chance) from {source}";
+        if (cause == SightCause.Obscured && attacker != null)
+            text += attacker.GetMinimumDistanceToTarget(this, chebyshev: true) <= 1 ? " (within 5 ft)" : " (beyond 5 ft)";
+        return text;
     }
 
-    public string GetConcealmentDescription(CharacterController attacker, bool incomingIsRangedAttack = false)
+    /// <summary>The words for concealment that does not hide this creature: a cloak of displacement, Displacement, Blink's 20%.</summary>
+    private string DescribeUnhiddenConcealment(CharacterController attacker, int missChance)
     {
-        bool outlinedByFaerieFire = IsOutlinedByFaerieFire;
-        int missChance = GetMissChance(attacker, incomingIsRangedAttack);
-        if (missChance <= 0)
-            return "No concealment";
+        if (TrackedMissChance(attacker, false, IsOutlinedByFaerieFire, concealment: true) < missChance)
+            return $"Cloak of Displacement, {(missChance >= 50 ? "Major" : "Minor")} ({missChance}% miss chance)";
+        return IsBlinkConcealmentAgainst(attacker) && GetBlinkMissChanceAgainst(attacker) == missChance
+            ? $"Blink ({missChance}% miss chance)"
+            : $"Displacement ({missChance}% miss chance)";
+    }
 
-        int darknessMissChance = attacker != null ? DarknessAreaEffect.GetAttackConcealmentMissChance(attacker, this) : 0;
-        if (attacker != null && darknessMissChance > 0 && darknessMissChance >= missChance)
-        {
-            bool attackerInDarkness = DarknessAreaEffect.IsPositionInMagicalDarkness(attacker.GridPosition);
-            bool targetInDarkness = DarknessAreaEffect.IsPositionInMagicalDarkness(GridPosition);
-            bool pathCrossesDarkness = DarknessAreaEffect.IsLineBlockedByMagicalDarkness(attacker.GridPosition, GridPosition, includeEndpoints: false);
-
-            var reasons = new List<string>();
-            if (targetInDarkness)
-                reasons.Add("Target is in magical darkness (20% miss chance)");
-            if (pathCrossesDarkness)
-                reasons.Add("Attack crosses darkness area (20% miss chance)");
-            if (attackerInDarkness)
-                reasons.Add("Attacker is in magical darkness (20% miss chance)");
-
-            if (reasons.Count > 0)
-                return string.Join("; ", reasons);
-        }
-
-        StatusEffectManager statusEffectManager = StatusEffectManager;
-        ActiveSpellEffect sourceEffect = null;
-        if (statusEffectManager != null && statusEffectManager.ActiveEffects != null)
-        {
-            for (int i = 0; i < statusEffectManager.ActiveEffects.Count; i++)
-            {
-                ActiveSpellEffect effect = statusEffectManager.ActiveEffects[i];
-                if (effect == null || effect.MissChance <= 0)
-                    continue;
-
-                if (IsInvisibilityConcealmentEffect(effect)
-                    && ((attacker != null && attacker.CanSeeInvisible(this)) || IsVisiblyOutlined))
-                {
-                    continue;
-                }
-                if (outlinedByFaerieFire && FaerieFireNegatesConcealment(effect))
-                    continue;
-
-                int normalized = EvaluateEffectMissChanceAgainstAttacker(effect, attacker, incomingIsRangedAttack);
-                if (normalized == missChance)
-                {
-                    sourceEffect = effect;
-                    break;
-                }
-            }
-        }
-
-        // A gaze stance (MM p.310; batch 16 step 13): the attacker averts its eyes from this gazer or has them shut.
-        int stanceMissChance = GazeRules.StanceMissChance(attacker, this);
-        if (sourceEffect == null && stanceMissChance > 0 && stanceMissChance == missChance)
-            return attacker.GazeStance == GazeStance.Shut
-                ? $"Attacker's eyes are shut against the gaze ({stanceMissChance}% miss chance, MM p.310)"
-                : $"Attacker averts its eyes from the gaze ({stanceMissChance}% miss chance, MM p.310)";
-
-        // D&D 3.5e Entropic Shield: identify as concealment source for ranged attacks
-        if (incomingIsRangedAttack && Stats != null && Stats.EntropicShieldActive && sourceEffect == null && missChance == 20)
-            return "Entropic Shield (20% miss chance vs ranged attacks)";
-
-        // Cloak of Displacement: identify as miss chance source (DMG p.253)
-        if (Stats != null && Stats.DisplacementMissChance > 0 && !outlinedByFaerieFire && sourceEffect == null && missChance == Stats.DisplacementMissChance)
-        {
-            string tier = Stats.DisplacementMissChance >= 50 ? "Major" : "Minor";
-            return $"Cloak of Displacement, {tier} ({Stats.DisplacementMissChance}% miss chance)";
-        }
-
-        if (sourceEffect == null && missChance == 50 && WardSaveLedger.IsHiddenFromUndead(attacker, this))
-            return "Total concealment (50% miss chance) from Hide from Undead";
-
-        string sourceName = sourceEffect != null && !string.IsNullOrWhiteSpace(sourceEffect.ConcealmentSource)
-            ? sourceEffect.ConcealmentSource
-            : "Unknown source";
-
-        if (sourceEffect != null && attacker != null &&
-            (sourceEffect.SourceAreaEffect is ObscuringMistAreaEffect || sourceEffect.SourceAreaEffect is FogCloudAreaEffect))
-        {
-            int distance = attacker.GetMinimumDistanceToTarget(this, chebyshev: true);
-            string distanceLabel = distance <= 1 ? "within 5 ft" : "beyond 5 ft";
-            bool dynamicTotal = missChance >= 50;
-            return dynamicTotal
-                ? $"Total concealment ({missChance}% miss chance) from {sourceName} ({distanceLabel})"
-                : $"Concealment ({missChance}% miss chance) from {sourceName} ({distanceLabel})";
-        }
-
-        bool isTotal = sourceEffect != null ? (sourceEffect.IsTotalConcealment || missChance >= 50) : missChance >= 50;
-        return isTotal
-            ? $"Total concealment ({missChance}% miss chance) from {sourceName}"
-            : $"Concealment ({missChance}% miss chance) from {sourceName}";
+    /// <summary>The combat log's words for the miss chance that is no concealment (<see cref="GetNonConcealmentMissChance"/>; batch 17 step 3).</summary>
+    internal string DescribeOtherMissChance(CharacterController attacker, bool incomingIsRangedAttack)
+    {
+        int missChance = GetNonConcealmentMissChance(attacker, incomingIsRangedAttack);
+        if (HasActiveBlinkEffect && !IsBlinkConcealmentAgainst(attacker) && GetBlinkMissChanceAgainst(attacker) == missChance)
+            return $"Blink ({missChance}% miss chance)";
+        if (_isIncorporeal && missChance == 50)
+            return $"Incorporeal ({missChance}% miss chance)";
+        return $"Entropic Shield ({missChance}% miss chance vs ranged attacks)";
     }
 
     private GrappleCheckResult RollGrappleCheck(

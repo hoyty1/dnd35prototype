@@ -736,14 +736,14 @@ public static class ThreatSystem
                     // Withdraw (PHB p.143, DMG p.29): the whole starting space is "the square you start out in". It is not
                     // threatened by any opponent the mover can see, for the whole withdraw, so vacating any of its squares at
                     // any step provokes only from enemies the mover cannot see (an invisible enemy, one hidden by fog, or every
-                    // enemy of a blinded mover). Sight is CanVisuallyPerceive, not the miss-chance test CanSee: an incorporeal,
+                    // enemy of a blinded mover). Sight is SightRules.Look, not a miss chance: an incorporeal,
                     // displaced or blinking enemy is still seen. Squares outside the starting space provoke as normal, square
                     // by square. Delegated RAW reading 2026-10-14 (GRID-021).
                     bool exemptStartSpace = false;
                     if (_withdraw)
                     {
                         if (!entry.Seen.HasValue)
-                            entry.Seen = _mover.CanVisuallyPerceive(enemy);
+                            entry.Seen = SightRules.Sees(_mover, enemy);
                         exemptStartSpace = entry.Seen.Value;
                     }
 

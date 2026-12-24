@@ -178,7 +178,6 @@ public static class CombatCalculationService
     /// </summary>
     public const int ConcealmentMissChance = 20;
     public const int TotalConcealmentMissChance = 50;
-    public const int BlindedAttackerMissChance = 50;
 
     /// <summary>
     /// Check if a concealment roll results in a miss.
