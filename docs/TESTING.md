@@ -1008,6 +1008,28 @@ The caster soak's time is now mostly spell choice (2,888 ms); an earlier run on 
 
 Every hash and outcome of the final code equals the baseline of b9926266: `rules/*` seeds 1-5 (run 20261223-221341, 5,870 jobs: 5,853 Pass, 5 Known, 5 XFail, 7 Inconclusive), `smoke/*` seeds 1-5 (run 20261223-223036, 15 Pass), random soak 50, casters 49, specials 48. Static passes, whole: 20261224T031128Z-edit OK (13 suites, 416 passed, 3 known failures) and 20261224T031223Z-play OK (213 suites, 20,968 passed, 70 known or tolerated failures, 0 regressions, 0 stale). New suite `Tests.Grid.PathSearchTests` (69/69, 3 to 6 s): path, stop and attacks of opportunity against the plain search kept in the test, on 60 random boards, the Console lines on 6, and `BarsSteps` on every area that stops line of effect. Not measured: a build, and play with Info lines shown in the Console, where the threat sets are still built per path. Not verified by hand in Play mode.
 
+Launch baseline of batch 17 (2026-12-23, d1b711af on a clean tree equal to origin/master; Unity 6000.4.0f1 through the MCP, every state-changing call guarded on `Application.dataPath`, left in edit mode; compile check 0 errors, 467 warnings). The runs of the section above were taken on the code that d1b711af commits, and nothing under `Assets/` or `tools/tests` changed after them, so the static passes (20261224T031128Z-edit, 20261224T031223Z-play), `rules/*` 1-5 (run 20261223-221341) and `smoke/*` (run 20261223-223036) are the launch runs. The soaks' own timings were taken beside other programs, so the three soaks were played again on a quiet machine, each its own batch; every hash and outcome equals the first take. The `group=pair` flier set was last run on b67ab746 and is new here.
+
+| Run | Batch or run | Jobs | Result | Surprise rounds (party, enemy) | Mean rounds |
+|---|---|---|---|---|---|
+| `rules/*` 1-5 | 20261223-221341 | 5,870 | 5,853 Pass, 5 Known, 5 XFail, 7 Inconclusive, 0 Fail | | |
+| `smoke/*` 1-5 | 20261223-223036 | 15 | 15 Pass | | |
+| random soak 1-50 | 20261223-225510 | 50 | 50 Pass: 48 Victory, 1 Defeat, 1 Stalemate | 20 (7, 13) | 3.62 |
+| caster soak 1-49 | 20261223-225846 | 49 | 49 Pass: 30 Victory, 19 Defeat, 0 Stalemate | 17 (2, 15) | 6.59 |
+| specials soak 1-48 | 20261223-230314 | 48 | 48 Pass: 20 Victory, 27 Defeat, 1 Stalemate | 16 (3, 13) | 7.94 |
+| `group=pair` 1-5: `rules/flier-*`, `rules/group-*`, `rules/cb-delay-*`, `rules/cb-ready-*`, `rules/cb-surprise-*` | 20261223-224817 (runs 20261223-224840, -224928, -225024, -225113, -225236) | 1,040 | 1,040 Pass, no presentation or grouping difference, 0 fallbacks | | |
+
+The first repetition of all 520 pairs also equals the plain `rules/*` run's hash. In the rules run the legal-set check counted 80 disagreements of 12 kinds, all by probes and none by an AI-run creature (AI-080).
+
+AI decision time in ms (section 3.5), beside the figures that combat basics closed with (2026-12-21):
+
+| Run | Turns | p50 | p95 | Maximum | Over 50 ms | Combat basics' p95 | Its maximum |
+|---|---|---|---|---|---|---|---|
+| random soak | 727 | 1.43 | 4.67 | 23.1 | 0 | 16 | 105 |
+| caster soak | 1,250 | 1.83 | 13.98 | 89.6 (seed 32, the drider) | 3 | 29 | 328 |
+| specials soak | 1,200 | 1.41 | 5.16 | 53.4 (seed 7, the party's Theron) | 1 | 16 | 163 |
+| `rules/*` (shared machine) | 3,608 | 0.91 | 5.08 | 95.8 (`rules/gorgon-breathes-ai` seed 1) | 13 | 15 | 212 |
+
 ### 3.3 Scenario harness seams
 
 The scenario harness (section 3.4; the soak and fresh-session batches are section 3.5) drives real fights in Play mode. It relies on:
