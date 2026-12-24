@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Text.RegularExpressions;
 using DND35e.Identifiers;
+using Tests.Utilities;
 using UnityEngine;
 
 namespace Tests.Grid
@@ -543,6 +544,27 @@ public static class AerialMovementRulesTests
         Assert(max == Mathf.Max(0, ceiling - 5), $"A Medium flier's highest elevation is the ceiling less its 5-ft. space ({max} ft. under {ceiling} ft.)");
         FlightPlan tooHigh = AerialMovementRules.PlanFlight(good, start, East(start, 4), 0, max + 5);
         Assert(!tooHigh.Ok, $"No climb above the ceiling (Q4) ({tooHigh.Refusal})");
+
+        // Fog 20 ft. high over the row (batch 17 step 4b, R6): each square of movement in it counts twice, level, climb and dive
+        // alike; Solid Fog holds a flier to 5 ft. a move.
+        TestHelpers.InZone<FogCloudAreaEffect>(start.x, start.x + 6, start.y - 1, start.y + 1, () =>
+        {
+            FlightPlan level = AerialMovementRules.PlanFlight(good, start, East(start, 3), 0, 0);
+            FlightPlan up = AerialMovementRules.PlanFlight(good, start, null, 0, 5);
+            good.SetElevation(25, "test");
+            FlightPlan above = AerialMovementRules.PlanFlight(good, start, East(start, 3), 25, 25);
+            FlightPlan into = AerialMovementRules.PlanFlight(good, start, East(start, 1), 25, 15);
+            good.SetElevation(0, "test");
+            Assert(level.Ok && level.CostSquares == 6 && up.Ok && up.CostSquares == 4,
+                $"In a Fog Cloud 15 ft. level cost a flier 30 ft. and 5 ft. up in place 20 ft. ({level.CostSquares * 5}, {up.CostSquares * 5})");
+            Assert(above.Ok && above.CostSquares == 3, $"Above it the flight costs what it covers ({above.CostSquares * 5} ft.; {above.Refusal})");
+            Assert(into.Ok && into.CostSquares > 1, $"A dive into it is paid as fog where it is in the fog ({into.CostSquares * 5} ft.; {into.Refusal})");
+        });
+        TestHelpers.InZone<SolidFogAreaEffect>(start.x, start.x + 6, start.y - 1, start.y + 1, () =>
+        {
+            FlightPlan one = AerialMovementRules.PlanFlight(good, start, East(start, 1), 0, 0);
+            Assert(one.Ok && one.CostSquares == 12, $"In Solid Fog 5 ft. take a whole move at a speed of 60 ft. ({one.CostSquares * 5} ft.; {one.Refusal})");
+        });
 
         CharacterController walker = Create("AM_PlanWalker", 6, 0, FlyManeuverability.None);
         FlightPlan walk = AerialMovementRules.PlanFlight(walker, start, East(start, 2), 0, 5);

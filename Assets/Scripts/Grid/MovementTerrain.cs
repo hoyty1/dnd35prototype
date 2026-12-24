@@ -12,6 +12,16 @@ public enum SquareHindrance
     Blocks,
 }
 
+/// <summary>What the fogs and clouds in a space do to one mover (<see cref="MovementTerrain.FogAt"/>).</summary>
+public enum FogHindrance
+{
+    None,
+    /// <summary>It cannot see its way (fog, sleet): double cost, no run, no charge, no 5-foot step.</summary>
+    PoorVisibility,
+    /// <summary>Solid Fog holds it to 5 ft. of progress, whatever its speed (PHB p.281), with the same bars.</summary>
+    SolidFog,
+}
+
 /// <summary>
 /// The one per-mover square question of movement, PC and NPC alike (owner interpretation 2026-10-29: "Charges need a clear
 /// path unless they have some ability to bypass an object in their way, and they cannot end with two creatures spaces
@@ -28,11 +38,9 @@ public enum SquareHindrance
 /// square (PHB p.299) unless the mover passes solid objects; a Resilient Sphere's squares for a mover outside that sphere,
 /// and every square outside it for a mover inside (PHB p.258, force).</item>
 /// <item>Slows: difficult terrain (the squares the spell zones mark: Grease, Web, Entangle, Spike Stones, Plant Growth,
-/// Soften Earth; PHB p.148) when one of the zones there hinders the mover; Solid Fog squares (PHB p.281, "any creature
-/// attempting to move through it") and Sleet Storm squares (PHB p.280, icy ground: half speed with a Balance check) when
-/// the zone hinders the mover. Plain moves pay the difficult-terrain cost only; Solid Fog keeps its own speed rule for
-/// them (CharacterStats.EffectiveSpeedFeet, through <see cref="SolidFogAreaEffect.GetSpeedMultiplierFor"/>) and Sleet
-/// Storm has none yet (SPL-206), so those two bar a charge line only.</item>
+/// Soften Earth; PHB p.148) when one of the zones there hinders the mover; a fog, a cloud or sleet that takes the mover's
+/// sight (PHB p.163 Table 9-4) and Solid Fog (PHB p.281), <see cref="FogAt"/>. What each costs a plain move is
+/// <see cref="MoveCost.Into"/>'s, Sleet Storm's half speed (PHB p.280) included (<see cref="WalksOnSleetIce"/>).</item>
 /// </list>
 /// </summary>
 public static class MovementTerrain
@@ -75,7 +83,8 @@ public static class MovementTerrain
 
     /// <summary>
     /// Whether <paramref name="mover"/> moves normally despite magic that impedes movement (PHB p.233, Freedom of Movement,
-    /// naming Solid Fog and Web among it): the spell or the ring (<see cref="CharacterStats.FreedomOfMovementActive"/>) or the
+    /// naming Solid Fog and Web among it), a spell's fog and sleet with it (<see cref="FogAt"/>, DR29 of batch 17; it gives no
+    /// sight): the spell or the ring (<see cref="CharacterStats.FreedomOfMovementActive"/>) or the
     /// Travel domain's granted power (<see cref="CharacterStats.TravelDomainFreedomRounds"/>, PHB p.188).
     /// </summary>
     public static bool IgnoresMagicalImpediment(CharacterController mover)
@@ -114,10 +123,127 @@ public static class MovementTerrain
             reason = "difficult terrain";
             return SquareHindrance.Slows;
         }
-        reason = SlowingZoneAt(mover, cell);
-        if (reason != null)
+        reason = null;
+        // Sleet Storm's icy ground (PHB p.280) needs no question of its own: whoever its sleet does not hinder, the ice does not.
+        if (AnyFog() && FogOnSquare(mover, cell, mover != null ? mover.ElevationFeet : 0, mover != null ? VerticalGeometry.HeightFeet(mover) : 0f, out reason) != FogHindrance.None)
             return SquareHindrance.Slows;
         return SquareHindrance.None;
+    }
+
+    // ── Fog (batch 17 step 4b, R6) ─────────────────────────────────────────────────────────────────────────────────
+
+    /// <summary>Whether any fog, cloud or sleet is in play (RunRules.ObscuresSight): without one, no square has to be asked.</summary>
+    public static bool AnyFog()
+    {
+        IReadOnlyList<PersistentAreaEffect> zones = AreaEffectManager.ZonesInPlay;
+        for (int i = 0; i < zones.Count; i++)
+            if (RunRules.ObscuresSight(zones[i]))
+                return true;
+        return false;
+    }
+
+    /// <summary>
+    /// What the fogs and clouds do to <paramref name="mover"/> with its space at <paramref name="anchor"/> and its feet at
+    /// <paramref name="bottomFeet"/> (null: its own height), the thickest fog that any of its squares is in; <paramref name="what"/>
+    /// names it. Fog, a cloud and sleet are poor visibility (PHB p.163 Table 9-4), which does not slow an incorporeal creature
+    /// (MM p.311); Solid Fog slows any creature (PHB p.281). Freedom of Movement lifts both (PHB p.233, DR29). Blindness is the
+    /// creature's own and is asked apart (<see cref="CannotSeeItsWay"/>). A null mover is not hindered.
+    /// </summary>
+    public static FogHindrance FogAt(CharacterController mover, Vector2Int anchor, int? bottomFeet, out string what)
+    {
+        what = null;
+        if (mover == null || !AnyFog() || IgnoresMagicalImpediment(mover))
+            return FogHindrance.None;
+        int feet = bottomFeet ?? mover.ElevationFeet;
+        float height = VerticalGeometry.HeightFeet(mover);
+        int size = Mathf.Max(1, mover.GetVisualSquaresOccupied());
+        var worst = FogHindrance.None;
+        for (int x = 0; x < size; x++)
+        {
+            for (int y = 0; y < size; y++)
+            {
+                FogHindrance here = FogOnSquare(mover, new Vector2Int(anchor.x + x, anchor.y + y), feet, height, out string name);
+                if (here <= worst)
+                    continue;
+                worst = here;
+                what = name;
+            }
+        }
+        return worst;
+    }
+
+    /// <summary><see cref="FogAt"/> for one square of the space.</summary>
+    private static FogHindrance FogOnSquare(CharacterController mover, Vector2Int square, int bottomFeet, float heightFeet, out string what)
+    {
+        what = null;
+        if (IgnoresMagicalImpediment(mover))
+            return FogHindrance.None;
+        var worst = FogHindrance.None;
+        IReadOnlyList<PersistentAreaEffect> zones = AreaEffectManager.ZonesInPlay;
+        for (int i = 0; i < zones.Count; i++)
+        {
+            PersistentAreaEffect zone = zones[i];
+            if (!RunRules.ObscuresSight(zone))
+                continue;
+            FogHindrance kind = zone is SolidFogAreaEffect ? FogHindrance.SolidFog
+                : mover != null && mover.IsIncorporeal ? FogHindrance.None
+                : FogHindrance.PoorVisibility;
+            if (kind <= worst || !(mover != null ? zone.IsCellInArea(square, bottomFeet, heightFeet) : zone.IsCellInArea(square)))
+                continue;
+            worst = kind;
+            what = zone is SolidFogAreaEffect ? "solid fog" : zone is SleetStormAreaEffect ? "a sleet storm" : zone.EffectName;
+        }
+        return worst;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="mover"/>, with its space at <paramref name="anchor"/> and its feet at <paramref name="bottomFeet"/>
+    /// (null: its own height), walks on the ice of a Sleet Storm: half speed (PHB p.280), whatever it sees. Not a creature whose
+    /// own movement the ground does not hamper (flying, incorporeal), nor one with Freedom of Movement
+    /// (<see cref="ZoneHindersMovement"/>).
+    /// </summary>
+    public static bool WalksOnSleetIce(CharacterController mover, Vector2Int anchor, int? bottomFeet)
+    {
+        if (mover == null)
+            return false;
+        int feet = bottomFeet ?? mover.ElevationFeet;
+        IReadOnlyList<PersistentAreaEffect> zones = AreaEffectManager.ZonesInPlay;
+        for (int i = 0; i < zones.Count; i++)
+        {
+            if (!(zones[i] is SleetStormAreaEffect sleet) || !ZoneHindersMovement(mover, sleet, forMove: true))
+                continue;
+            float height = VerticalGeometry.HeightFeet(mover);
+            int size = Mathf.Max(1, mover.GetVisualSquaresOccupied());
+            for (int x = 0; x < size; x++)
+                for (int y = 0; y < size; y++)
+                    if (sleet.IsCellInArea(new Vector2Int(anchor.x + x, anchor.y + y), feet, height))
+                        return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="mover"/> is hampered by being blinded: half speed (PHB p.89, the Blinded condition's row) and no
+    /// 5-foot step (PHB p.304). Not an incorporeal creature, which moves at full speed even when it cannot see (MM p.311).
+    /// </summary>
+    public static bool CannotSeeItsWay(CharacterController mover)
+        => mover != null && !mover.IsIncorporeal && mover.HasCondition(CombatConditionType.Blinded);
+
+    /// <summary>
+    /// Why <paramref name="mover"/> may take no 5-foot step out of its space, or with <paramref name="destination"/> into that
+    /// one, for want of sight (null: it may): the step needs movement that nothing hampers (PHB p.144, p.163, p.304; DR22 of
+    /// batch 17). A crawl is no such step.
+    /// </summary>
+    public static string FogStepRefusal(CharacterController mover, Vector2Int? destination = null)
+    {
+        if (CannotSeeItsWay(mover))
+            return "Blinded: no 5-foot step (PHB p.304)";
+        if (mover == null || !AnyFog())
+            return null;
+        if (FogAt(mover, mover.GridPosition, null, out string what) == FogHindrance.None
+            && (!destination.HasValue || FogAt(mover, destination.Value, null, out what) == FogHindrance.None))
+            return null;
+        return what + " allows no 5-foot step (PHB p.144, p.163)";
     }
 
     /// <summary>
@@ -234,7 +360,8 @@ public static class MovementTerrain
     /// subject to physical actions that move or manipulate it, MM p.311); a flier is held (DR12: the web fills a volume).</item>
     /// <item>Solid Fog hinders every other mover, an incorporeal one too (PHB p.281, "any creature").</item>
     /// </list>
-    /// A zone that is none of these (a Wall of Fire, a Fog Cloud) is not a movement hindrance and returns false.
+    /// A zone that is none of these (a Wall of Fire) is not a movement hindrance and returns false; nor is a Fog Cloud, whose
+    /// poor visibility <see cref="FogAt"/> asks.
     /// <paramref name="forMove"/>: the question is the cost of the mover's own move (<see cref="MovesFreeOfDifficultTerrain"/>:
     /// a landed flier moves as a flier), not the zone's effect on a creature standing in it (batch 16 step 7 review).
     /// </summary>
@@ -263,25 +390,4 @@ public static class MovementTerrain
     private static bool IsImpedingMagic(PersistentAreaEffect zone)
         => zone is GreaseAreaEffect || zone is WebAreaEffect || zone is EntangleAreaEffect || zone is SpikeStoneAreaEffect
             || zone is SolidFogAreaEffect || zone is SleetStormAreaEffect;
-
-    /// <summary>
-    /// The slowing zone at <paramref name="cell"/> outside the difficult-terrain set that hinders <paramref name="mover"/>,
-    /// as a noun phrase ("solid fog", "a sleet storm's icy ground"), or null: Solid Fog (PHB p.281) and Sleet Storm
-    /// (PHB p.280).
-    /// </summary>
-    private static string SlowingZoneAt(CharacterController mover, Vector2Int cell)
-    {
-        if (!AreaEffectManager.HasInstance)
-            return null;
-        List<PersistentAreaEffect> areas = AreaEffectManager.Instance.GetAllAreaEffects();
-        for (int i = 0; i < areas.Count; i++)
-        {
-            PersistentAreaEffect area = areas[i];
-            if (area == null || !(area is SolidFogAreaEffect || area is SleetStormAreaEffect) || !area.IsCellInArea(cell, mover))
-                continue;
-            if (ZoneHindersMovement(mover, area, forMove: true))
-                return area is SolidFogAreaEffect ? "solid fog" : "a sleet storm's icy ground";
-        }
-        return null;
-    }
 }

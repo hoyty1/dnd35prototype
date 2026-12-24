@@ -250,7 +250,7 @@ public static class MoveAttackMoveRules
     /// Whether <paramref name="mover"/> standing at <paramref name="anchor"/> (bottom at <paramref name="bottomFeet"/>) can
     /// make <paramref name="kind"/>'s attack on <paramref name="target"/>: Spring Attack, the target within its melee reach
     /// (CharacterController.CanMeleeAttackDistance with the weapon in hand, or the natural reach); Shot on the Run, within
-    /// the weapon's maximum range, with line of effect from that space (CreatureLineOfEffect). The attack sequence checks
+    /// the weapon's maximum range, with line of effect from that space (CreatureLineOfEffect) that no Solid Fog stops. The attack sequence checks
     /// the rest (concealment, the ward, cover) when it is made.
     /// </summary>
     public static bool CanAttackFrom(CharacterController mover, MoveAttackMoveKind kind, CharacterController target, Vector2Int anchor, int bottomFeet)
@@ -275,7 +275,9 @@ public static class MoveAttackMoveRules
             : dist <= Mathf.Max(1, mover.Stats.AttackRange);
         if (!inRange)
             return false;
-        return CreatureLineOfEffect.HasLineOfEffect(CreatureLineOfEffect.Space.At(mover, anchor, bottomFeet), CreatureLineOfEffect.Space.Of(target));
+        CreatureLineOfEffect.Space from = CreatureLineOfEffect.Space.At(mover, anchor, bottomFeet), to = CreatureLineOfEffect.Space.Of(target);
+        // Solid Fog stops the shot as it stops any (PHB p.281; AttackLegality.IsStoppedBySolidFog).
+        return CreatureLineOfEffect.HasLineOfEffect(from, to) && !SolidFogAreaEffect.StopsRangedWeapons(from, to);
     }
 
     /// <summary>

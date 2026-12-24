@@ -155,14 +155,27 @@ public static class ActionCatalogTests
                && (run.IssueIds == null || run.IssueIds.Length == 0),
             "The run entry is New over MoveActionExecutor(Run): full-round, provokes as movement, the PC's tail, no issue id",
             run != null ? run.Status + "/" + run.Cost + "/" + run.Provokes : "null");
-        MoveRequest aiRun = MoveActionExecutor.DefaultAiRunRequest(null, new Vector2Int(3, 4), 0.1f);
+        MoveRequest aiRun = MoveRequest.ForAIRun(null, new Vector2Int(3, 4), 0.1f);
         Assert(aiRun.IsRun && aiRun.Spend == MoveSpend.ExecutorOwned && aiRun.Quirks == MoveQuirk.AiSegmentLoop && !aiRun.AllowConvertStandard
                && aiRun.Destination == new Vector2Int(3, 4) && aiRun.Path == null,
             "A catalog AI run pays its own full-round action (ExecutorOwned) and walks by the segment walker", aiRun.Spend + "/" + aiRun.Quirks);
-        MoveRequest uiRun = MoveActionExecutor.UiRunRequestFor(null, null, new Vector2Int(3, 4));
+        MoveRequest uiRun = MoveActionExecutor.UiFullRoundRequestFor(null, MoveKind.Run, null, new Vector2Int(3, 4));
         Assert(uiRun.IsRun && uiRun.Spend == MoveSpend.ExecutorOwned && uiRun.Quirks == MoveQuirk.None && !uiRun.AllowConvertStandard
                && uiRun.PcRefusalText && uiRun.Path != null && uiRun.Destination == new Vector2Int(3, 4),
             "A Ui catalog run with no request runs MoveRequest.ForUiRun (its own full-round action, no quirk bit)", uiRun.Spend + "/" + uiRun.Quirks);
+
+        // The 5-foot full-round move of a creature too slow for a square (batch 17 step 4b, PHB p.163): the same executor.
+        ActionDefinition slow = ActionCatalog.Get(ActionIds.MinimumMove);
+        Assert(slow != null && slow.Status == ImplStatus.New && slow.Executor is MoveActionExecutor slowExec && slowExec.Kind == MoveKind.MinimumMove
+               && slow.UiAfter == ActionUiAfter.ShowChoices && slow.Cost == ActionCostType.FullRound && slow.Provokes == ProvokeRule.ByMovement
+               && slow.Availability != null,
+            "The minimum move is New over MoveActionExecutor(MinimumMove): full-round, provokes as movement, only for a creature too slow for a square",
+            slow != null ? slow.Status + "/" + slow.Cost + "/" + slow.Provokes : "null");
+        MoveRequest uiSlow = MoveActionExecutor.UiFullRoundRequestFor(null, MoveKind.MinimumMove, null, new Vector2Int(3, 4));
+        MoveRequest aiSlow = MoveRequest.ForAIFullRound(MoveKind.MinimumMove, null, new Vector2Int(3, 4), 0.1f);
+        Assert(uiSlow.IsMinimumMove && aiSlow.IsMinimumMove && uiSlow.Spend == MoveSpend.ExecutorOwned && aiSlow.Spend == MoveSpend.ExecutorOwned
+               && !uiSlow.AllowConvertStandard && !aiSlow.AllowConvertStandard,
+            "Both sides' minimum move pays its own full-round action", uiSlow.Spend + "/" + aiSlow.Spend);
     }
 
     /// <summary>
@@ -954,6 +967,7 @@ public static class ActionCatalogTests
         new object[] { ActionIds.Withdraw, ActionCostType.FullRound, ProvokeRule.ByMovement, ImplStatus.Extracted, "" },
         new object[] { ActionIds.FiveFootStep, ActionCostType.NotAnAction, ProvokeRule.No, ImplStatus.Delegating, "" },
         new object[] { ActionIds.Run, ActionCostType.FullRound, ProvokeRule.ByMovement, ImplStatus.New, "" },
+        new object[] { ActionIds.MinimumMove, ActionCostType.FullRound, ProvokeRule.ByMovement, ImplStatus.New, "" },
         new object[] { ActionIds.Crawl, ActionCostType.Move, ProvokeRule.Yes, ImplStatus.Extracted, "" },
         new object[] { ActionIds.StandUp, ActionCostType.Move, ProvokeRule.Yes, ImplStatus.Delegating, "" },
         new object[] { ActionIds.DropProne, ActionCostType.Free, ProvokeRule.No, ImplStatus.Extracted, "" },

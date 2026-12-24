@@ -51,7 +51,8 @@ public enum AttackLegalityChecks
     /// <summary>
     /// Line of effect between the two creatures (combat basics step 9, R10; GRID-009): a target the attacker has none to
     /// has total cover and cannot be attacked or targeted (PHB p.151, p.176; <see cref="CreatureLineOfEffect"/>), refused
-    /// with <see cref="LegalityBar.Terrain"/>. A Resilient Sphere's boundary is the <see cref="Sphere"/> test's.
+    /// with <see cref="LegalityBar.Terrain"/>. A Resilient Sphere's boundary is the <see cref="Sphere"/> test's. A ranged or
+    /// thrown weapon attack also needs a way that no Solid Fog stops (<see cref="AttackLegality.IsStoppedBySolidFog"/>).
     /// </summary>
     LineOfEffect = 32,
     All = Sphere | HoldBar | Reach | Ward | Charm | LineOfEffect
@@ -62,7 +63,8 @@ public enum AttackLegalityChecks
 /// every attacker, PC or NPC: no dice, no log. It checks, in this order:
 /// 1. Otiluke's Resilient Sphere (ResilientSphereAreaEffect.DoesSphereBlockInteraction, PHB p.258), for every kind, then
 ///    line of effect (<see cref="AttackLegalityChecks.LineOfEffect"/>, combat basics step 9, R10: a target with total cover
-///    cannot be attacked or targeted, PHB p.151, p.176; refused with <see cref="LegalityBar.Terrain"/>);
+///    cannot be attacked or targeted, PHB p.151, p.176; refused with <see cref="LegalityBar.Terrain"/>), and with it Solid
+///    Fog's bar on ranged weapon attacks (<see cref="IsStoppedBySolidFog"/>, PHB p.281);
 /// 2. the Improved Grab hold bar (CharacterController.IsBarredFromOrdinaryAttackOn / IsBarredFromSpecialAttackOn; not for
 ///    a spell, which is not an attack, MM p.310);
 /// 3. reach and range by kind (<see cref="IsInReachOrRange"/>; a maneuver's own reach and its CanTrip / CanBullRush
@@ -103,6 +105,8 @@ public static class AttackLegality
 
         if ((checks & AttackLegalityChecks.LineOfEffect) != 0 && !HasLineOfEffect(attacker, target))
             return Legality.Refused(LegalityBar.Terrain, NoLineOfEffectReason(attacker, target));
+        if ((checks & AttackLegalityChecks.LineOfEffect) != 0 && IsStoppedBySolidFog(attacker, target, kind, intent))
+            return Legality.Refused(LegalityBar.Terrain, SolidFogReason(attacker, target));
 
         if ((checks & AttackLegalityChecks.Charm) != 0 && IsCharmBarredAttempt(attacker, target, kind, intent)
             && CharmRules.RefusesToHarm(attacker, target))
@@ -147,6 +151,38 @@ public static class AttackLegality
     /// <summary>The refusal reason of a missing line of effect (total cover, PHB p.151).</summary>
     public static string NoLineOfEffectReason(CharacterController attacker, CharacterController target)
         => $"{attacker.Stats.CharacterName} has no line of effect to {target.Stats.CharacterName}: total cover (PHB p.151)";
+
+    /// <summary>
+    /// Whether Solid Fog stops the attempt (PHB p.281; batch 17 step 4b, SPL-469): a ranged or thrown weapon attack
+    /// (<see cref="IsRangedWeaponAttempt"/>) when the attacker, the target or every line between them is in the fog
+    /// (<see cref="SolidFogAreaEffect.StopsRangedWeapons"/>). Melee attacks, rays and other spells pass.
+    /// </summary>
+    public static bool IsStoppedBySolidFog(CharacterController attacker, CharacterController target, DirectAttackKind kind, AttackIntent intent)
+        => MovementTerrain.AnyFog() && IsRangedWeaponAttempt(attacker, target, kind, intent)
+           && SolidFogAreaEffect.StopsRangedWeapons(CreatureLineOfEffect.Space.Of(attacker), CreatureLineOfEffect.Space.Of(target));
+
+    /// <summary>The refusal reason of <see cref="IsStoppedBySolidFog"/>.</summary>
+    public static string SolidFogReason(CharacterController attacker, CharacterController target)
+        => $"solid fog stops {attacker.Stats.CharacterName}'s ranged weapon attack on {target.Stats.CharacterName} (PHB p.281)";
+
+    /// <summary>
+    /// Whether the attempt shoots or throws a weapon. Without a mode it is what the weapon in hand can do: a ranged weapon
+    /// shoots, and a melee weapon with a range increment is thrown only at a target out of its reach.
+    /// </summary>
+    private static bool IsRangedWeaponAttempt(CharacterController attacker, CharacterController target, DirectAttackKind kind, AttackIntent intent)
+    {
+        if (kind != DirectAttackKind.Weapon)
+            return false;
+        if (intent != null && intent.Weapon != null && intent.Weapon.WeaponCat == WeaponCategory.Ranged)
+            return true;
+        if (intent != null && intent.Mode.HasValue)
+            return intent.Mode.Value != AttackMode.Melee;
+        ItemData weapon = intent != null && intent.Weapon != null ? intent.Weapon : attacker.GetEquippedMainWeapon();
+        if (weapon == null)
+            return false;
+        return weapon.WeaponCat == WeaponCategory.Ranged
+            || (GameManager.IsThrowableWeapon(weapon) && !attacker.CanMeleeAttackDistance(attacker.GetMinimumDistanceToTarget(target, chebyshev: true), weapon));
+    }
 
     /// <summary>
     /// True when the attempt is a direct attack the wards apply to (PHB p.274 "attempting to strike or otherwise directly

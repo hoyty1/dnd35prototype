@@ -33,7 +33,9 @@ public partial class GameManager
     /// combat basics step 13, CMB-202) takes the same steps with its own: the run legality, a level move only, the straight
     /// line (<see cref="FindRunPath"/>) within the run budget (<see cref="RunRules.BudgetSquares"/>), the Constitution
     /// limit before the spend (<see cref="RunRules.TryKeepRunning"/>), its full-round action, then
-    /// <see cref="RunRules.OnRunStarted"/> (the Running condition) before the walk.
+    /// <see cref="RunRules.OnRunStarted"/> (the Running condition) before the walk. The 5-foot move of a creature too slow
+    /// for a square (<see cref="MoveRequest.IsMinimumMove"/>, batch 17 step 4b, PHB p.163) goes the same way with its one
+    /// square (<see cref="MinimumMoveRules.FindPath"/>), whatever it costs.
     /// </summary>
     internal IEnumerator ExecuteMoveAction(MoveRequest req)
     {
@@ -51,6 +53,9 @@ public partial class GameManager
         // A run (combat basics step 13, CMB-202; PHB p.144): a straight line within four (or three, or five) times the
         // speed, its own full-round action, the Constitution limit before the spend (RunRules).
         bool run = req.IsRun;
+        // The 5-foot full-round move of a creature too slow for a square (batch 17 step 4b, PHB p.163).
+        bool minimum = req.IsMinimumMove;
+        bool fullRound = run || minimum;
         string what = withdraw ? "withdraw" : run ? "run" : "move";
         bool searchPath = req.Path == null;
         // A move that changes height (batch 16 step 7, DC9): the PC's Up and Down, a scripted fly step. Its own square is
@@ -67,9 +72,9 @@ public partial class GameManager
         // 1. The shared movement legality (batch 12 step 22, GRID-019, GRID-022): no ordinary movement after a 5-foot
         // step (PHB p.144), while prone or grappling, or with no action left; a withdraw is a full-round action or a
         // Restricted Withdraw, never blinded (PHB p.143-144).
-        MoveKind legalityKind = withdraw ? MovementService.WithdrawKindFor(mover) : run ? MoveKind.Run : MoveKind.Move;
+        MoveKind legalityKind = withdraw ? MovementService.WithdrawKindFor(mover) : fullRound ? req.Kind : MoveKind.Move;
         // The second leg of a split move (combat basics step 18) has its move action paid by the first leg (ActionPaid).
-        Legality legal = MovementService.CanStartMovement(mover, legalityKind, actionPaid: req.ActionPaid && !withdraw && !run);
+        Legality legal = MovementService.CanStartMovement(mover, legalityKind, actionPaid: req.ActionPaid && !withdraw && !fullRound);
         if (!legal.Ok)
         {
             RecordRefusedMovement(mover, what, legal.Reason, attempt);
@@ -89,6 +94,12 @@ public partial class GameManager
         if (run && changesHeight)
         {
             RecordRefusedMovement(mover, what, "a run keeps a straight line: no climb or dive while running (MM p.312)", attempt);
+            yield break;
+        }
+
+        if (minimum && changesHeight)
+        {
+            RecordRefusedMovement(mover, what, "its 5 ft. as a full-round action are level (PHB p.163)", attempt);
             yield break;
         }
 
@@ -123,16 +134,15 @@ public partial class GameManager
         List<Vector2Int> path = req.Path;
         List<AoOThreatInfo> provokedAoOs = req.ProvokedAoOs;
         FlightPlan plan = req.Plan;
-        if (run)
+        if (fullRound)
         {
-            // The run's straight line (MovementService.FindRunPath, R5, R11), found again for the PC's clicked line too:
-            // refused with nothing spent when the line is blocked, crosses difficult terrain or costs more than the budget.
-            Vector2Int runDestination = path != null && path.Count > 0 ? path[path.Count - 1] : (req.Destination ?? mover.GridPosition);
-            string runRefusal = "no movement left this action";
-            AoOPathResult line = budget > 0 ? FindRunPath(mover, runDestination, budget, out runRefusal) : null;
+            // The run's straight line (MovementService.FindRunPath, R5, R11), or the one square of a creature too slow for it
+            // (MinimumMoveRules), found again for the PC's clicked way too: refused with nothing spent when it is not open.
+            Vector2Int fullRoundDestination = path != null && path.Count > 0 ? path[path.Count - 1] : (req.Destination ?? mover.GridPosition);
+            AoOPathResult line = FindFullRoundPath(mover, req.Kind, fullRoundDestination, out string lineRefusal);
             if (line == null || line.Path == null || line.Path.Count == 0)
             {
-                RecordRefusedMovement(mover, what, runRefusal, attempt);
+                RecordRefusedMovement(mover, what, lineRefusal, attempt);
                 AerialMovementRules.Reland(mover, tookOff);
                 yield break;
             }
@@ -140,6 +150,8 @@ public partial class GameManager
             provokedAoOs = line.ProvokedAoOs;
             plan = null;
             searchPath = false;
+            if (minimum)
+                budget = MinimumMoveRules.StepCostSquares(mover, path[0]); // its one square, whatever that costs
         }
         if (changesHeight && (searchPath || plan == null))
         {
@@ -243,13 +255,13 @@ public partial class GameManager
         }
 
         // 3. The spend before the first step (D3, for both sides).
-        if (run)
+        if (fullRound)
         {
-            // The run's full-round action (PHB p.144), re-checked by the shared legality.
-            if (!TrySpendRunAction(mover, out string runSpendRefusal))
+            // The run's full-round action (PHB p.144), or the too slow creature's (PHB p.163), re-checked by the shared legality.
+            if (!TrySpendFullRoundMove(mover, req.Kind, out string fullRoundRefusal))
             {
-                RecordRefusedMovement(mover, what, runSpendRefusal, attempt,
-                    req.PcRefusalText ? $"{mover.Stats.CharacterName} cannot run: {runSpendRefusal}." : null);
+                RecordRefusedMovement(mover, what, fullRoundRefusal, attempt,
+                    req.PcRefusalText ? $"{mover.Stats.CharacterName} cannot {what}: {fullRoundRefusal}." : null);
                 AerialMovementRules.Reland(mover, tookOff);
                 yield break;
             }
@@ -285,6 +297,8 @@ public partial class GameManager
             RunRules.OnRunStarted(mover, this);
             CombatUI?.ShowCombatLog(CombatLogHelper.Info("🏃", $"{mover.Stats.CharacterName} runs ({RunRules.Multiplier(mover)}x speed, up to {budget * 5} ft. in a straight line){(RunRules.KeepsDexterityWhileRunning(mover) ? " and keeps its Dexterity bonus (Run feat)" : ", losing its Dexterity bonus to AC")}."));
         }
+        if (minimum)
+            CombatUI?.ShowCombatLog(CombatLogHelper.Info("🐌", $"{mover.Stats.CharacterName} is too slow for a whole square and takes a full-round action to move 5 ft. (PHB p.163)."));
         if (!string.IsNullOrEmpty(req.StartLogLine))
             CombatUI?.ShowCombatLog(req.StartLogLine);
         // A tumbling move (PHB p.84): its checks are made at the movement attack-of-opportunity point while it walks.
@@ -332,7 +346,7 @@ public partial class GameManager
         {
             var moveOutcome = new MovementAoOStepOutcome();
             yield return StartCoroutine(ExecutePathWithMovementAoOs(mover, path, provokedAoOs, req.SecondsPerStep, req.Label, moveOutcome,
-                withdraw ? MovementService.WithdrawKindFor(mover) : run ? MoveKind.Run : MoveKind.Move, plan != null && plan.ChangesHeight ? plan.ElevationsFeet : null));
+                withdraw ? MovementService.WithdrawKindFor(mover) : fullRound ? req.Kind : MoveKind.Move, plan != null && plan.ChangesHeight ? plan.ElevationsFeet : null));
             attempt.Incapacitated = moveOutcome.Incapacitated;
 
             CheckTurnUndeadProximityBreakingForMover(mover);
@@ -545,12 +559,13 @@ public partial class GameManager
     }
 
     /// <summary>
-    /// Spends the run's full-round action (PHB p.144; combat basics step 13) after the shared legality re-checks it
-    /// (<see cref="MovementService.CanStartMovement"/> with <see cref="MoveKind.Run"/>). False, and nothing spent, when it refuses.
+    /// Spends the full-round action of a run (PHB p.144; combat basics step 13) or of the 5-foot move of a creature too slow
+    /// for a square (PHB p.163) after the shared legality re-checks it (<see cref="MovementService.CanStartMovement"/> with
+    /// <paramref name="kind"/>). False, and nothing spent, when it refuses.
     /// </summary>
-    private static bool TrySpendRunAction(CharacterController mover, out string reason)
+    private static bool TrySpendFullRoundMove(CharacterController mover, MoveKind kind, out string reason)
     {
-        Legality legal = MovementService.CanStartMovement(mover, MoveKind.Run);
+        Legality legal = MovementService.CanStartMovement(mover, kind);
         reason = legal.Reason;
         if (!legal.Ok || mover.Actions == null || !mover.Actions.HasFullRoundAction)
         {
@@ -598,8 +613,8 @@ public partial class GameManager
     }
 
     /// <summary>
-    /// The per-step walk (the PC's): each step's cost against the budget (diagonals 1-2-1, difficult terrain;
-    /// SquareGridUtils.StepCost, GRID-013), the step refusals, the attacks of opportunity before the step (PHB p.137,
+    /// The per-step walk (the PC's): each step's cost against the budget (diagonals 1-2-1, difficult terrain, fog;
+    /// MoveCount and MoveCost.Into, GRID-013), the step refusals, the attacks of opportunity before the step (PHB p.137,
     /// CMB-005), the step, and the drop checks; then the walk's log lines and, for a dropped mover, the combat-end check
     /// (<see cref="MoveRequest.CombatEndContext"/>). Its yields are its caller's (ExecuteMoveAction inlines it). It is named
     /// ExecuteMovement, as the PC's move was before step 9, so the scenario trace's caller frames of a combat ended by a PC
@@ -615,29 +630,30 @@ public partial class GameManager
         string stoppedByAoOReason = null;
         bool stoppedWithoutAttack = false;
         int movementCostConsumed = 0;
-        int diagonalCount = 0;
+        var count = new MoveCount();
         Vector2Int previousCell = pc.GridPosition;
         var aooOutcome = new MovementAoOStepOutcome();
 
         for (int pathIndex = 0; pathIndex < path.Count; pathIndex++)
         {
             Vector2Int step = path[pathIndex];
-            // The one step cost (diagonals 1-2-1, difficult terrain such as Grease 2 or 3; SquareGridUtils.StepCost, GRID-013),
-            // the cost the path search trimmed the path by. The diagonal count is committed only once the step is taken.
-            int nextDiagonalCount = diagonalCount;
-            int stepCost = SquareGridUtils.StepCost(previousCell, step, ref nextDiagonalCount, SquareGridUtils.IsDifficultTerrainForMovement(pc, step));
+            // The one step cost (diagonals 1-2-1, difficult terrain such as Grease 2 or 3, fog; MoveCost.Into, GRID-013),
+            // the cost the path search trimmed the path by. The count is committed only once the step is taken.
+            MoveCount next = count;
+            next.Add(previousCell, step, MoveCost.Into(pc, step));
+            int stepCost = next.Squares - movementCostConsumed;
             // A flight that changes height (batch 16 step 7): the plan's cost to this square, climbs double and dives half (R12).
             if (plan != null && pathIndex < plan.CumulativeCostSquares.Count)
                 stepCost = plan.CumulativeCostSquares[pathIndex] - movementCostConsumed;
             if (movementCostConsumed + stepCost > movementBudgetSquares)
             {
-                CombatUI?.ShowCombatLog(CombatLogHelper.Warning("🛢", $"{pc.Stats.CharacterName} cannot move farther this action (difficult terrain slows movement)."));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Warning("🛢", $"{pc.Stats.CharacterName} cannot move farther this action (the ground or fog slows its movement)."));
                 break;
             }
 
             // A step the mover cannot take (a barrier, a hold, Grease's failed Balance check, PHB p.237) provokes nothing:
             // it never leaves its square (PHB p.137).
-            MoveKind stepKind = isWithdraw ? MovementService.WithdrawKindFor(pc) : req.IsRun ? MoveKind.Run : MoveKind.Move;
+            MoveKind stepKind = isWithdraw ? MovementService.WithdrawKindFor(pc) : req.IsRun || req.IsMinimumMove ? req.Kind : MoveKind.Move;
             if (MovementService.IsStepRefused(pc, pc.GridPosition, step, stepKind))
             {
                 stoppedOnTheWay = true;
@@ -685,7 +701,7 @@ public partial class GameManager
             }
 
             movementCostConsumed += stepCost;
-            diagonalCount = nextDiagonalCount;
+            count = next;
 
             // Area effects (Wall of Fire, etc.) may deal damage when a creature enters their cells (their Update loop).
             // MoveAlongPath already stops on a drop; the flag here ends the walk. A disabled mover (0 hp) keeps moving

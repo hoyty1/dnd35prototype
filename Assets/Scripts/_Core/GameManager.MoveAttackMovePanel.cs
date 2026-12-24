@@ -54,7 +54,7 @@ public partial class GameManager
 
         EndAttackSequence();
         _isSelectingWithdraw = false;
-        _isSelectingRun = false;
+        _selectingFullRoundMove = null;
         _uiMoveElevationFeet = null; // the panel's legs are level
         _uiTumbleMode = TumbleMode.None; // no tumble inside a split move
         _mamKind = kind;

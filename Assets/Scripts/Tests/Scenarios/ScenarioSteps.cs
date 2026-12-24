@@ -16,7 +16,7 @@ namespace Tests.Scenarios
         AnswerAoO, Pass, EndTurn, Assert, Wait, NaturalAttack, AnswerImprovedGrab, AnswerCleave, Flurry, Smite, LayOnHands,
         WildShape, RevertWildShape, BardicMusic, BardicConcentrate, BardicSuggestion, BardicStop,
         UseItem, CastHeld, DeliverHeld, MaintainConcentration, Convert, DualWield, Overrun, TotalDefense, Action,
-        AidAnother, WakeAlly, AttackWall, TurnUndead, Rage, FightDefensively, MonsterAbility, GazeStance, FirstAid, Run, Tumble, Delay, Ready, MoveAttackMove,
+        AidAnother, WakeAlly, AttackWall, TurnUndead, Rage, FightDefensively, MonsterAbility, GazeStance, FirstAid, Run, MinimumMove, Tumble, Delay, Ready, MoveAttackMove,
         WhirlwindAttack, Manyshot, StunningFist, StartFullRound
     }
 
@@ -123,6 +123,13 @@ namespace Tests.Scenarios
         /// following AnswerAoO step.
         /// </summary>
         public static Step Run(int x, int y) => new Step(StepKind.Run) { Cell = new Vector2Int(x, y) };
+
+        /// <summary>
+        /// Move 5 ft. into (<paramref name="x"/>, <paramref name="y"/>) as a full-round action, for a creature too slow for one
+        /// square (PHB p.163; batch 17 step 4b). Scripted: the catalog's entry (GameManager.ExecuteMinimumMoveForAI). Ui: the
+        /// Move 5 ft button, then a click on the square.
+        /// </summary>
+        public static Step MinimumMove(int x, int y) => new Step(StepKind.MinimumMove) { Cell = new Vector2Int(x, y) };
 
         /// <summary>
         /// Spring Attack (combat basics step 18, CMB-023; PHB p.100): move to (<paramref name="ax"/>, <paramref name="ay"/>),
@@ -596,6 +603,7 @@ namespace Tests.Scenarios
                 case StepKind.Move:
                 case StepKind.Withdraw:
                 case StepKind.Run:
+                case StepKind.MinimumMove:
                 case StepKind.Tumble:
                 case StepKind.FiveFootStep:
                 case StepKind.Crawl:
@@ -708,7 +716,7 @@ namespace Tests.Scenarios
                 return Describe() + ": no opponent";
             if (needsTarget && (string.IsNullOrEmpty(Target) || def.Find(Target) == null))
                 return Describe() + ": target '" + Target + "' is not an actor";
-            bool hasCell = Kind == StepKind.Move || Kind == StepKind.Withdraw || Kind == StepKind.Run || Kind == StepKind.Tumble || Kind == StepKind.FiveFootStep || Kind == StepKind.Crawl || HasCell;
+            bool hasCell = Kind == StepKind.Move || Kind == StepKind.Withdraw || Kind == StepKind.Run || Kind == StepKind.MinimumMove || Kind == StepKind.Tumble || Kind == StepKind.FiveFootStep || Kind == StepKind.Crawl || HasCell;
             if (hasCell && (Cell.x < 0 || Cell.y < 0 || Cell.x >= ScenarioLimits.GridWidth || Cell.y >= ScenarioLimits.GridHeight))
                 return Describe() + ": square off the grid";
             if (Kind == StepKind.MoveAttackMove && (Cell.x < 0 || Cell.y < 0 || Cell.x >= ScenarioLimits.GridWidth || Cell.y >= ScenarioLimits.GridHeight
@@ -982,7 +990,7 @@ namespace Tests.Scenarios
 
                 // A grappling creature's turn belongs to the grapple rules (AIService.RunGrappleTurnForAI), which the
                 // AI executors below bypass: refuse movement and ordinary attacks instead of breaking those rules.
-                if (a.IsGrappling() && (s.Kind == StepKind.Move || s.Kind == StepKind.Withdraw || s.Kind == StepKind.Run || s.Kind == StepKind.Tumble || s.Kind == StepKind.FiveFootStep
+                if (a.IsGrappling() && (s.Kind == StepKind.Move || s.Kind == StepKind.Withdraw || s.Kind == StepKind.Run || s.Kind == StepKind.MinimumMove || s.Kind == StepKind.Tumble || s.Kind == StepKind.FiveFootStep
                     || s.Kind == StepKind.MoveAttackMove || s.Kind == StepKind.WhirlwindAttack || s.Kind == StepKind.Manyshot
                     || s.Kind == StepKind.Attack || s.Kind == StepKind.AttackAgain || s.Kind == StepKind.FullAttack || s.Kind == StepKind.Flurry
                     || s.Kind == StepKind.Smite || s.Kind == StepKind.Charge || s.Kind == StepKind.Overrun
@@ -1046,6 +1054,15 @@ namespace Tests.Scenarios
                         yield return gm.ExecuteWithdrawMovementForAI(a, s.Cell, gm.GetPlayerMoveSecondsPerStepForAI(), withdrawAttempt);
                         if (withdrawAttempt.Refused) { ok = false; note = withdrawAttempt.Reason; }
                         else if (!withdrawAttempt.Started) { ok = false; note = "no path"; }
+                        break;
+                    }
+
+                    case StepKind.MinimumMove:
+                    {
+                        var slowAttempt = new MoveAttempt();
+                        yield return gm.ExecuteMinimumMoveForAI(a, s.Cell, gm.GetPlayerMoveSecondsPerStepForAI(), slowAttempt);
+                        if (slowAttempt.Refused) { ok = false; note = slowAttempt.Reason; }
+                        else if (!slowAttempt.Started) { ok = false; note = "no path"; }
                         break;
                     }
 
@@ -1517,7 +1534,7 @@ namespace Tests.Scenarios
         /// as the matching typed steps are.
         /// </summary>
         private static bool BypassesGrappleRules(string actionId)
-            => actionId == ActionIds.Move || actionId == ActionIds.Withdraw || actionId == ActionIds.Run || actionId == ActionIds.FiveFootStep
+            => actionId == ActionIds.Move || actionId == ActionIds.Withdraw || actionId == ActionIds.Run || actionId == ActionIds.MinimumMove || actionId == ActionIds.FiveFootStep
                || actionId == ActionIds.Attack || actionId == ActionIds.FullAttack || actionId == ActionIds.FlurryOfBlows
                || actionId == ActionIds.Smite || actionId == ActionIds.Charge || actionId == ActionIds.BullRushCharge
                || actionId == ActionIds.Overrun;
@@ -1946,6 +1963,10 @@ namespace Tests.Scenarios
                     break;
                 case StepKind.Run:
                     gm.OnRunButtonPressed();
+                    ClickIf(gm, GameManager.PlayerSubPhase.Moving, s.Cell);
+                    break;
+                case StepKind.MinimumMove:
+                    gm.OnMinimumMoveButtonPressed();
                     ClickIf(gm, GameManager.PlayerSubPhase.Moving, s.Cell);
                     break;
                 case StepKind.MoveAttackMove:

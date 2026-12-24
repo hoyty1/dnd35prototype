@@ -286,7 +286,7 @@ public sealed class AiHeightChoice
             int forward = _mover.AerialFlight.ForwardSquaresThisTurn + horizontalSquares;
             if (forward * VerticalGeometry.FeetPerSquare < _minimumForwardFeet - 1e-3f)
             {
-                int dive = AerialMovementRules.FlightCostSquares(_row, 0, 0, feet / VerticalGeometry.FeetPerSquare);
+                int dive = AerialMovementRules.VerticalCostSquares(_mover, _row, cell, feet, 0);
                 if (landsInPlace && _budgetSquares - costSquares >= dive)
                     o.Lands = true;
                 else

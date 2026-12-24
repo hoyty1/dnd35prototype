@@ -54,6 +54,8 @@ public static class ActionIds
     public const string Withdraw = "withdraw";
     public const string FiveFootStep = "five-foot-step";
     public const string Run = "run";
+    /// <summary>The 5-foot move, as a full-round action, of a creature too slow for one square (PHB p.163; batch 17 step 4b).</summary>
+    public const string MinimumMove = "minimum-move";
     public const string Crawl = "crawl";
     public const string StandUp = "stand-up";
     public const string DropProne = "drop-prone";

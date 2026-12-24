@@ -133,9 +133,9 @@ public partial class GameManager
             solidFogLog.AppendLine($"  Area: 20-ft radius spread, 20 ft. high ({aoeCells.Count} squares)");
             solidFogLog.AppendLine($"  Duration: {solidFogDuration} rounds ({solidFogDuration / 10} min)");
             solidFogLog.AppendLine("  • Concealment: 20% miss chance at 5 ft, 50% (total) beyond 5 ft");
-            solidFogLog.AppendLine("  • Movement speed halved inside the fog");
+            solidFogLog.AppendLine("  • A creature progresses 5 ft with each move inside the fog, whatever its speed, and takes no 5-foot step");
             solidFogLog.AppendLine("  • -2 penalty to melee attack and damage rolls");
-            solidFogLog.AppendLine("  • Normal ranged weapon attacks blocked (magic rays still work)");
+            solidFogLog.AppendLine("  • Ranged weapon attacks into it, out of it and through it fail (magic rays still work)");
             solidFogLog.AppendLine("  • No save, no SR");
 
             if (targets != null && targets.Count > 0)

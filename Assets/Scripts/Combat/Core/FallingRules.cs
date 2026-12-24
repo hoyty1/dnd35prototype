@@ -160,7 +160,7 @@ public static class FallingRules
     /// a stunned, dazed or grappling one flew none), so it must land at the end of its movement, and it can: at elevation 0
     /// (flying low, DR7) always; above the ground when it is neither stalled, descending nor levitating, can still move (no
     /// condition that prevents movement, not grappling), its down angle allows a dive in place (DMG p.20 Table 2-1: perfect,
-    /// good and average; poor and clumsy fliers cannot), the dive's cost (<see cref="AerialMovementRules.FlightCostSquares"/>,
+    /// good and average; poor and clumsy fliers cannot), the dive's cost (<see cref="AerialMovementRules.VerticalCostSquares"/>,
     /// half for a dive) fits the movement its last move this turn left unspent (AerialFlightState.UnspentMoveSquares: a turn
     /// with no move, a full attack or a charge, leaves none), and its space fits on the ground there. Delegated RAW reading
     /// 2026-12-02 (batch 16 step 7 review): "too high above the ground to land" is a height its movement left cannot cover.
@@ -184,8 +184,7 @@ public static class FallingRules
         AerialMovementRules.ManeuverabilityRow row = AerialMovementRules.Table21(m);
         if (row.DownAngleDegrees < 90)
             return false;
-        int diveSquares = c.ElevationFeet / VerticalGeometry.FeetPerSquare;
-        if (AerialMovementRules.FlightCostSquares(row, 0, 0, diveSquares) > c.AerialFlight.UnspentMoveSquares)
+        if (AerialMovementRules.VerticalCostSquares(c, row, c.GridPosition, c.ElevationFeet, 0) > c.AerialFlight.UnspentMoveSquares)
             return false;
         GameManager gm = GameManager.Instance;
         SquareGrid grid = gm != null ? gm.Grid : null;
@@ -203,7 +202,8 @@ public static class FallingRules
     /// Whether <paramref name="c"/> may move up or down by <paramref name="deltaFeet"/> with Levitate now (PHB p.248): it
     /// levitates, the change is a nonzero multiple of 5 ft. and with this turn's earlier levitate moves at most 20 ft.
     /// (as much as 20 ft. each round; the subject moves on its own turn, SPL-360), the new height is not below the ground and
-    /// its space stays under the battle map's ceiling (SquareGrid.CeilingFeet, Q4), and it has a move action left.
+    /// its space stays under the battle map's ceiling (SquareGrid.CeilingFeet, Q4), it goes 5 ft. at most through solid fog
+    /// (PHB p.281), and it has a move action left.
     /// </summary>
     public static bool CanLevitateMove(CharacterController c, int deltaFeet, out string reason)
     {
@@ -229,6 +229,18 @@ public static class FallingRules
             return false;
         }
         int to = c.ElevationFeet + deltaFeet;
+        // Solid Fog lets any movement through it progress 5 ft. at a time (PHB p.281; delegated RAW reading 2026-12-24); fog
+        // that only hides slows the creature's own speed, not the spell's lift.
+        if (Mathf.Abs(deltaFeet) > VerticalGeometry.FeetPerSquare && MovementTerrain.AnyFog())
+        {
+            for (int feet = Mathf.Min(c.ElevationFeet, to); feet <= Mathf.Max(c.ElevationFeet, to); feet += VerticalGeometry.FeetPerSquare)
+            {
+                if (MovementTerrain.FogAt(c, c.GridPosition, feet, out _) != FogHindrance.SolidFog)
+                    continue;
+                reason = "solid fog lets it move only 5 ft. at a time (PHB p.281)";
+                return false;
+            }
+        }
         if (to < 0)
         {
             reason = "below the ground";
@@ -406,7 +418,7 @@ public static class FallingRules
     /// <summary>
     /// <paramref name="c"/> falls <paramref name="feet"/> (DMG p.303): its elevation drops (to the ground for its whole
     /// height), then it takes 1d6 per 10 ft., at most 20d6, through GameManager.DealDamage with
-    /// <see cref="DamagePackets.Falling"/> (no damage reduction), unless it lands safely (feather fall) or is already dead.
+    /// <see cref="DamagePackets.Falling"/> (no damage reduction), less 1d6 per 10 ft. of solid fog passed, unless it lands safely (feather fall) or is already dead.
     /// <paramref name="damageFeet"/> is the whole fall when it began earlier (a stall's first 150 ft.); -1: the feet fallen
     /// now. The caller runs the combat-end check. Returns the damage taken.
     /// </summary>
@@ -442,6 +454,18 @@ public static class FallingRules
             Log(CombatLogHelper.Info("⬇", $"{name} falls {fallen} ft. ({cause}) and takes no damage (less than 10 ft., DMG p.303)."));
             return 0;
         }
+        // Solid fog slows the fall: 1d6 less for each 10 ft. of vapor passed (PHB p.281; batch 17 step 4b, SPL-470).
+        int vaporFeet = SolidFogAreaEffect.FeetFallenThrough(c, from, to);
+        int vaporDice = vaporFeet / 10;
+        if (vaporDice > 0)
+        {
+            Log(CombatLogHelper.Info("🌫", $"{name} falls through {vaporFeet} ft. of solid fog: {vaporDice}d6 less falling damage (PHB p.281)."));
+            if (dice <= vaporDice)
+            {
+                Log(CombatLogHelper.Info("⬇", $"{name} falls {fallen} ft. ({cause}) and takes no damage."));
+                return 0;
+            }
+        }
         if (LandsSafely(c))
         {
             Log(CombatLogHelper.Info("🪶", $"{name} falls {fallen} ft. ({cause}) but floats down safely (feather fall)."));
@@ -452,10 +476,12 @@ public static class FallingRules
         countedFeet = TumbleRules.SoftenFall(c, countedFeet, out string tumbleLine);
         if (tumbleLine != null)
             Log(tumbleLine);
-        dice = DiceFor(countedFeet);
+        int diceLeft = DiceFor(countedFeet);
+        dice = diceLeft - vaporDice;
         if (dice <= 0)
         {
-            Log(CombatLogHelper.Info("⬇", $"{name} falls {fallen} ft. ({cause}) and takes no damage (its tumble leaves less than 10 ft. to count, PHB p.84)."));
+            string why = diceLeft <= 0 ? "its tumble leaves less than 10 ft. to count, PHB p.84" : "its tumble and the solid fog leave nothing of the fall, PHB p.84, p.281";
+            Log(CombatLogHelper.Info("⬇", $"{name} falls {fallen} ft. ({cause}) and takes no damage ({why})."));
             return 0;
         }
         int raw = DiceService.RollMultiple(dice, 6, FallDiceContext);

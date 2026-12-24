@@ -184,6 +184,7 @@ public class AIService : MonoBehaviour
             // A height plan lives only within the AI turn that made it (batch 16 step 8 review).
             _heightPlans.Remove(npc);
             _heightLogOnce.Clear();
+            _ownRoutineThisTurn = null;
             BeginDecisionRecords(npc);
         }
 
@@ -198,12 +199,52 @@ public class AIService : MonoBehaviour
                 yield return _gameManager.StartCoroutine(TryDeliverHeldChargeTurn(npc, plannedTarget));
         }
 
+        if (npc != null && ReferenceEquals(_ownRoutineThisTurn, npc))
+        {
+            _ownRoutineThisTurn = null;
+            yield return _gameManager.StartCoroutine(TryMinimumMoveTurn(npc));
+        }
+
         if (!ReferenceEquals(npc, null))
         {
             _heightPlans.Remove(npc);
             AiDecisionTimer.EndTurn(npc);
             AiDecisionTrace.EndTurn(npc);
         }
+    }
+
+    /// <summary>
+    /// The creature whose turn went to its own routine this turn, not to a compulsion, a script or a skipped turn (null:
+    /// none); <see cref="ExecuteNPCTurn"/> reads it for the last choice below.
+    /// </summary>
+    private CharacterController _ownRoutineThisTurn;
+
+    /// <summary>
+    /// The last choice of a creature whose routine found no use for its whole turn because it is too slow for one square
+    /// (batch 17 step 4b; PHB p.163, <see cref="MinimumMoveRules"/>): the full-round action that moves it 5 ft. nearer to the
+    /// best target it cannot attack from here, for range or because the attack is not legal (a shot that Solid Fog stops, PHB
+    /// p.281). An AI choice under the limits of <see cref="TrySecondApproach"/>: not under a
+    /// flier it can never reach, nor toward an undead it turned, nor through a threat when it never provokes.
+    /// </summary>
+    private IEnumerator TryMinimumMoveTurn(CharacterController npc)
+    {
+        if (CombatEnded() || npc.IsRemovedFromPlay || npc.Stats == null || !npc.CanTakeTurnActions()
+            || !npc.Actions.HasFullRoundAction || !AiLegal.CanUse(npc, ActionIds.MinimumMove, _gameManager))
+            yield break;
+        CharacterController focus = SelectBestTarget(npc, _gameManager.GetAllCharactersForAI());
+        if (focus == null || (npc.IsTargetInCurrentWeaponRange(focus) && AiAttackGuard.Passes(npc, focus)) || ApproachCannotReach(npc, focus) || _gameManager.IsTurnedByForAI(focus, npc))
+            yield break;
+        AIProfile profile = GetProfile(npc);
+        bool neverProvokes = DND35.AI.Personality.AiBlend.AoOCost(npc, AvoidsAoOs(npc, profile)
+            ? DND35.AI.Personality.AiBlend.AoOForbidPrice
+            : DND35.AI.Personality.AiBlend.AoOForCeiling) >= DND35.AI.Personality.AiBlend.AoOForbidPrice;
+        Vector2Int? square = MinimumMoveRules.BestSquare(npc, c =>
+            _gameManager.WouldBreakTurningAtForAI(npc, c) || (neverProvokes && _gameManager.CheckForAoO(npc, new List<Vector2Int> { c }).Count > 0)
+                ? float.NegativeInfinity
+                : -MoveAttackMoveRules.DistanceFrom(npc, c, npc.ElevationFeet, focus, chebyshev: false),
+            -npc.GetMinimumDistanceToTarget(focus, chebyshev: false));
+        if (square.HasValue)
+            yield return _gameManager.StartCoroutine(_gameManager.ExecuteMinimumMoveForAI(npc, square.Value, _gameManager.GetPlayerMoveSecondsPerStepForAI()));
     }
 
     /// <summary>
@@ -410,6 +451,7 @@ public class AIService : MonoBehaviour
             yield return _gameManager.StartCoroutine(ExecuteTurnedTurn(npc));
             yield break;
         }
+        _ownRoutineThisTurn = npc;
 
         // Rage (PHB p.25, D10): entering a rage takes no time but only on the barbarian's own turn, so a barbarian decides it
         // at the start of its turn (design choice C6, AI-079: a foe within reach or charge range), through the executor the

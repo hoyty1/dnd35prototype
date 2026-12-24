@@ -92,6 +92,7 @@ public class CombatUI : MonoBehaviour
     public Button MoveButton;
     public Button WithdrawButton;       // Withdraw (Full-Round Action, starting space provokes no AoO from visible enemies)
     public Button RunButton;            // Run (Full-Round Action, 4x speed in a straight line, PHB p.144; combat basics step 13, CMB-202)
+    public Button MinimumMoveButton;    // Move 5 ft (Full-Round Action) of a creature too slow for a square; shown only to one (PHB p.163; batch 17 step 4b)
     public Button TumbleButton;         // Tumble (a move at half speed, or full speed at -10; PHB p.84; combat basics step 14, CMB-027, D5)
     public Button FiveFootStepButton;   // 5-foot step (Free Action, no AoO)
     public Button DropProneButton;      // Drop prone (Free Action)

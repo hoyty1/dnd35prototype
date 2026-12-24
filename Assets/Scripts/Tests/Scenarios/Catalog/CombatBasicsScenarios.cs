@@ -571,7 +571,7 @@ namespace Tests.Scenarios
         }
 
         /// <summary>Puts <paramref name="weapon"/> in the main hand with nothing in the off hand and no other weapon in the pack.</summary>
-        private static void WieldMelee(CharacterController c, ItemID weapon)
+        internal static void WieldMelee(CharacterController c, ItemID weapon)
         {
             global::Inventory inv = Inv(c);
             if (inv == null)

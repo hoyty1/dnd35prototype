@@ -366,7 +366,8 @@ public partial class GameManager : MonoBehaviour
     private bool _isSelectingWithdraw;
 
     // Run selection state (combat basics step 13, CMB-202): the move mode picks a run's straight-line destination.
-    private bool _isSelectingRun;
+    /// <summary>The full-round move the PC is choosing a square for: a run, or the 5-foot move of a creature too slow for one (null: neither).</summary>
+    private MoveKind? _selectingFullRoundMove;
 
     // Turn Undead targeted-confirmation state
 
@@ -1185,7 +1186,7 @@ public partial class GameManager : MonoBehaviour
         ClearOverrunResponsePrompt();
 
         _isSelectingWithdraw = false;
-        _isSelectingRun = false;
+        _selectingFullRoundMove = null;
         _mamStage = MoveAttackMoveStage.None; // combat basics step 18
         _isSelectingBreakWallTarget = false;
         _isSelectingSpecialAttack = false;
@@ -3624,7 +3625,7 @@ public partial class GameManager : MonoBehaviour
         bool hasLingeringCombatSelections = _isInAttackSequence
             || _isSelectingSpecialAttack
             || _isSelectingWithdraw
-            || _isSelectingRun
+            || _selectingFullRoundMove.HasValue
             || IsSelectingMoveAttackMove
             || _isAoETargeting
             || (_highlightedCells != null && _highlightedCells.Count > 0)
@@ -4381,7 +4382,7 @@ public partial class GameManager : MonoBehaviour
         _waitingForAoOConfirmation = false;
         _pendingAoOAction = null;
         _isSelectingWithdraw = false;
-        _isSelectingRun = false;
+        _selectingFullRoundMove = null;
         _mamStage = MoveAttackMoveStage.None; // combat basics step 18
         _isSelectingBreakWallTarget = false;
         _isSelectingTurnUndead = false;
@@ -7235,7 +7236,7 @@ public partial class GameManager : MonoBehaviour
 
         EndAttackSequence();
         _isSelectingWithdraw = false;
-        _isSelectingRun = false;
+        _selectingFullRoundMove = null;
         _mamStage = MoveAttackMoveStage.None; // combat basics step 18
         _uiMoveElevationFeet = null; // a move starts level (batch 16 step 7, DC9)
         _uiTumbleMode = TumbleMode.None; // the Tumble toggle goes with the move mode (combat basics step 14, D5)
@@ -7303,7 +7304,7 @@ public partial class GameManager : MonoBehaviour
 
         EndAttackSequence();
         _isSelectingWithdraw = true;
-        _isSelectingRun = false;
+        _selectingFullRoundMove = null;
         _mamStage = MoveAttackMoveStage.None; // combat basics step 18
         _uiMoveElevationFeet = null; // a withdraw starts level (batch 16 step 7, DC9)
         _uiTumbleMode = TumbleMode.None; // the Tumble toggle goes with the move mode (combat basics step 14, D5)
@@ -7321,12 +7322,32 @@ public partial class GameManager : MonoBehaviour
     /// blinded, resting after its limit, limited to one action, prone, grappling or after a 5-foot step, not by a fly
     /// spell's flight; PHB p.144; combat basics step 13, CMB-202). The action panel and <see cref="OnRunButtonPressed"/> read it.
     /// </summary>
-    public string GetRunDisabledReason(CharacterController character)
+    public string GetRunDisabledReason(CharacterController character) => FullRoundMoveDisabledReason(character, MoveKind.Run);
+
+    /// <summary><see cref="GetRunDisabledReason"/> for the 5-foot full-round move of a creature too slow for a square (PHB p.163).</summary>
+    public string GetMinimumMoveDisabledReason(CharacterController character) => FullRoundMoveDisabledReason(character, MoveKind.MinimumMove);
+
+    private static string FullRoundMoveDisabledReason(CharacterController character, MoveKind kind)
     {
         if (character == null || character.Stats == null)
             return "No active character";
-        Legality legal = MovementService.CanStartMovement(character, MoveKind.Run);
-        return legal.Ok ? string.Empty : (legal.Reason ?? "Cannot run");
+        Legality legal = MovementService.CanStartMovement(character, kind);
+        return legal.Ok ? string.Empty : (legal.Reason ?? "Cannot move");
+    }
+
+    /// <summary>
+    /// The way of a full-round move of <paramref name="kind"/> to <paramref name="destination"/> with the attacks of opportunity
+    /// it provokes: a run's straight line within its budget (<see cref="FindRunPath"/>), or the one square of a creature too
+    /// slow for it (<see cref="MinimumMoveRules.FindPath"/>). No path: refused, with why. The PC's click, its highlight and
+    /// preview and the executor all ask it.
+    /// </summary>
+    internal AoOPathResult FindFullRoundPath(CharacterController mover, MoveKind kind, Vector2Int destination, out string refusal)
+    {
+        if (kind == MoveKind.MinimumMove)
+            return MinimumMoveRules.FindPath(mover, destination, out refusal);
+        int budget = GetRunMoveRangeSquares(mover);
+        refusal = "no movement left this action";
+        return budget > 0 ? FindRunPath(mover, destination, budget, out refusal) : null;
     }
 
     /// <summary>
@@ -7335,41 +7356,54 @@ public partial class GameManager : MonoBehaviour
     /// MovementService.FindRunPath); the click runs the catalog's run entry (MoveRequest.ForUiRun). The same rule as the
     /// AI's run (GameManager.ExecuteRunMovementForAI) and the harness's Step.Run.
     /// </summary>
-    public void OnRunButtonPressed()
+    public void OnRunButtonPressed() => BeginFullRoundMoveSelection(MoveKind.Run);
+
+    /// <summary>
+    /// The PC's button for the 5-foot full-round move of a creature too slow for a square (batch 17 step 4b, PHB p.163): the
+    /// run's move mode with the squares it may enter (<see cref="MinimumMoveRules"/>); the click runs the catalog's entry.
+    /// </summary>
+    public void OnMinimumMoveButtonPressed() => BeginFullRoundMoveSelection(MoveKind.MinimumMove);
+
+    private void BeginFullRoundMoveSelection(MoveKind kind)
     {
         CharacterController pc = ActivePC;
         if (pc == null)
             return;
 
-        if (RedirectPinnedCharacterToGrappleMenu(pc, "running"))
+        bool run = kind == MoveKind.Run;
+        if (RedirectPinnedCharacterToGrappleMenu(pc, run ? "running" : "movement"))
             return;
 
-        string reason = GetRunDisabledReason(pc);
+        string reason = FullRoundMoveDisabledReason(pc, kind);
         if (!string.IsNullOrEmpty(reason))
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{pc.Stats.CharacterName} cannot run: {reason}."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{pc.Stats.CharacterName} cannot {(run ? "run" : "move 5 ft. as a full-round action")}: {reason}."));
             return;
         }
 
         EndAttackSequence();
         _isSelectingWithdraw = false;
-        _isSelectingRun = true;
+        _selectingFullRoundMove = kind;
         _uiMoveElevationFeet = null; // a run is level (R11)
         _uiTumbleMode = TumbleMode.None; // the Tumble toggle goes with the move mode (combat basics step 14, D5)
         CurrentSubPhase = PlayerSubPhase.Moving;
         ShowRunRange(pc);
         CombatUI.SetActionButtonsVisible(false);
         CombatUI.SetTurnIndicator($"{pc.Stats.CharacterName} - {RunIndicator(pc)}");
+        if (!run)
+            return;
         CombatUI?.ShowCombatLog(CombatLogHelper.Info("🏃", $"{pc.Stats.CharacterName} prepares to run (full-round, {RunRules.Multiplier(pc)}x speed, up to {GetRunMoveRangeSquares(pc) * 5} ft. in a straight line; {(RunRules.KeepsDexterityWhileRunning(pc) ? "the Run feat keeps its Dexterity bonus to AC" : "it loses its Dexterity bonus to AC until its next turn")}; PHB p.144)."));
     }
 
-    /// <summary>The run's turn-indicator text (combat basics step 13).</summary>
-    private static string RunIndicator(CharacterController pc)
-        => $"Run: select a destination in a straight line (up to {RunRules.BudgetSquares(pc) * 5} ft., right-click/ESC or own tile to cancel)";
+    /// <summary>The turn-indicator text of the run (combat basics step 13) or of the 5-foot full-round move.</summary>
+    private string RunIndicator(CharacterController pc)
+        => _selectingFullRoundMove == MoveKind.MinimumMove
+            ? "Move 5 ft. (full-round action): select a square next to you (right-click/ESC or own tile to cancel)"
+            : $"Run: select a destination in a straight line (up to {RunRules.BudgetSquares(pc) * 5} ft., right-click/ESC or own tile to cancel)";
 
     /// <summary>
     /// The run's highlight (combat basics step 13): every square within the run budget whose straight line from the PC
-    /// MovementService.FindRunPath accepts (R5, R11).
+    /// MovementService.FindRunPath accepts (R5, R11); for the 5-foot full-round move, the squares it may enter.
     /// </summary>
     private void ShowRunRange(CharacterController pc)
     {
@@ -7377,7 +7411,8 @@ public partial class GameManager : MonoBehaviour
         _highlightedCells.Clear();
         if (_movementService == null || pc == null)
             return;
-        int budget = GetRunMoveRangeSquares(pc);
+        MoveKind kind = _selectingFullRoundMove ?? MoveKind.Run;
+        int budget = kind == MoveKind.Run ? GetRunMoveRangeSquares(pc) : 2; // the neighbours on a diagonal lie 2 away at most
         if (budget > 0)
         {
             List<SquareCell> cells = Grid.GetCellsInRange(pc.GridPosition, budget);
@@ -7386,7 +7421,7 @@ public partial class GameManager : MonoBehaviour
                 SquareCell cell = cells[i];
                 if (cell == null || cell.Coords == pc.GridPosition)
                     continue;
-                AoOPathResult line = _movementService.FindRunPath(pc, cell.Coords, budget, out _);
+                AoOPathResult line = FindFullRoundPath(pc, kind, cell.Coords, out _);
                 if (line == null || line.Path == null || line.Path.Count == 0)
                     continue;
                 cell.SetHighlight(HighlightType.Move);
@@ -12159,6 +12194,13 @@ public partial class GameManager : MonoBehaviour
         => RunAIActionInline(AiMoveContext(ActionIds.Run, MoveRequest.ForAIRun(mover, destination, secondsPerStep, attempt)), new ActionOutcome());
 
     /// <summary>
+    /// The 5-foot full-round move of an NPC, a summon or a compelled creature too slow for a square (PHB p.163; batch 17 step
+    /// 4b, MinimumMoveRules): the catalog's entry, paid by the executor. Refused with a log and nothing spent.
+    /// </summary>
+    public IEnumerator ExecuteMinimumMoveForAI(CharacterController mover, Vector2Int destination, float secondsPerStep, MoveAttempt attempt = null)
+        => RunAIActionInline(AiMoveContext(ActionIds.MinimumMove, MoveRequest.ForAIFullRound(MoveKind.MinimumMove, mover, destination, secondsPerStep, attempt)), new ActionOutcome());
+
+    /// <summary>
     /// The NPC maneuver executor for a maneuver the AI (or a scripted step) chose: <paramref name="attackType"/> through the
     /// maneuver core (ManeuverRequest.ForAI, ExecuteManeuver). True when it acted (the cost was spent).
     /// </summary>
@@ -12376,12 +12418,12 @@ public partial class GameManager : MonoBehaviour
                             ? $"↩ {pc.Stats.CharacterName} cancels {MoveAttackMoveRules.NameOf(_mamKind)}."
                             : _isSelectingWithdraw
                             ? $"↩ {pc.Stats.CharacterName} cancels Withdraw."
-                            : _isSelectingRun
-                                ? $"↩ {pc.Stats.CharacterName} cancels Run."
+                            : _selectingFullRoundMove.HasValue
+                                ? $"↩ {pc.Stats.CharacterName} cancels {(_selectingFullRoundMove == MoveKind.Run ? "Run" : "the 5-foot move")}."
                                 : $"↩ {pc.Stats.CharacterName} cancels movement."));
             }
         }
-        _isSelectingRun = false;
+        _selectingFullRoundMove = null;
         _mamStage = MoveAttackMoveStage.None; // combat basics step 18
 
         ShowActionChoices();
@@ -12517,7 +12559,7 @@ public partial class GameManager : MonoBehaviour
             return;
         }
         // A run (combat basics step 13): its straight line, with the segments that provoke.
-        if (pc != null && IsOrdinaryMoveSelection && _isSelectingRun)
+        if (pc != null && IsOrdinaryMoveSelection && _selectingFullRoundMove.HasValue)
         {
             UpdateRunPathPreview(pc, gridCoord);
             return;
@@ -12610,8 +12652,7 @@ public partial class GameManager : MonoBehaviour
             _pathPreview.HidePath();
             return;
         }
-        int budget = GetRunMoveRangeSquares(pc);
-        AoOPathResult line = _movementService.FindRunPath(pc, gridCoord, budget, out string why);
+        AoOPathResult line = FindFullRoundPath(pc, _selectingFullRoundMove ?? MoveKind.Run, gridCoord, out string why);
         if (line == null || line.Path == null || line.Path.Count == 0)
         {
             _pathPreview.HidePath();

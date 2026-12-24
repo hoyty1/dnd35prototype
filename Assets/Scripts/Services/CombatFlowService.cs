@@ -113,8 +113,10 @@ public class CombatFlowService : MonoBehaviour
         // in every attack mode (MM p.310; delegated RAW reading 2026-10-14, CMB-163), the Resilient Sphere in either
         // direction (PHB p.258; creatures inside the same sphere attack each other normally, CMB-092) and a known failed
         // Sanctuary or Hide from Undead save (PHB p.274, p.241; D6). The target clicks and highlights check it first (reach
-        // and range too); this keeps every caller of the PC attack entry on the same rule. Nothing is spent.
-        Legality legality = AttackLegality.Check(attacker, target, DirectAttackKind.Weapon, null,
+        // and range too); this keeps every caller of the PC attack entry on the same rule. Nothing is spent. It judges the
+        // attack the player chose, as the executor does, so a throw that Solid Fog stops (PHB p.281) ends no ward below.
+        AttackIntent uiIntent = AttackIntent.ForUi(_gameManager, attacker);
+        Legality legality = AttackLegality.Check(attacker, target, DirectAttackKind.Weapon, uiIntent,
             AttackLegalityChecks.Sphere | AttackLegalityChecks.HoldBar | AttackLegalityChecks.Ward | AttackLegalityChecks.Charm | AttackLegalityChecks.LineOfEffect);
         if (!legality.Ok)
         {
@@ -142,7 +144,6 @@ public class CombatFlowService : MonoBehaviour
             _gameManager.CombatUI.SetTurnIndicator($"{attacker.Stats.CharacterName} attacks {target.Stats.CharacterName}{flankIndicator}");
         }
 
-        AttackIntent uiIntent = AttackIntent.ForUi(_gameManager, attacker);
         RangeInfo rangeInfo = CalculateRangeInfo(attacker, target, uiIntent);
         if (uiIntent.ThrownSelected && rangeInfo != null)
         {

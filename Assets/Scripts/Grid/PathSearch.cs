@@ -5,7 +5,7 @@ using UnityEngine;
 /// <summary>
 /// The grid's A* path search from one square for one mover (<see cref="SquareGrid.FindPathAoOAware"/> makes one per call;
 /// a decision that weighs many squares keeps one through <see cref="MoveSearch"/>). What the search asks of a square (may
-/// the mover pass it, end in it, does it slow the mover, does a barrier close the step) is asked once and kept, so the next
+/// the mover pass it, end in it, what it costs the mover, does a barrier close the step) is asked once and kept, so the next
 /// destination costs only its own few steps. Each search still runs whole: the same nodes in the same order, so the path,
 /// its ties included, is the one a search of its own finds (PathSearchTests compares the two on random boards).
 /// <para>The answers hold only while the board stands still: make one inside a synchronous decision, never keep one across a
@@ -25,7 +25,7 @@ public sealed class PathSearch
     private const int DIAG_COST = 3;
 
     // The kept answers of a square: a pair of bits each, "asked" and "yes".
-    private const int PassAsked = 1, PassYes = 2, EndAsked = 4, EndYes = 8, SlowAsked = 16, SlowYes = 32, RangeAsked = 64, RangeYes = 128;
+    private const int PassAsked = 1, PassYes = 2, EndAsked = 4, EndYes = 8, RangeAsked = 64, RangeYes = 128;
 
     private readonly SquareGrid _grid;
     private readonly Vector2Int _start;
@@ -46,6 +46,7 @@ public sealed class PathSearch
 
     // Per square (y * width + x), made at the first search.
     private byte[] _square;
+    private SquareCost[] _cost;  // what the mover pays to enter the square; no thirds: not asked yet
     private byte[] _stepAsked;   // bit d: the step from the square in direction d (SquareGridUtils.Directions) was asked
     private byte[] _stepBlocked; // bit d: a barrier closes it
     // Per square and search: valid when the stamp is the running search's.
@@ -201,9 +202,10 @@ public sealed class PathSearch
 
                 // Calculate step cost (weighted: orthogonal < diagonal to prefer straight paths)
                 int stepCost = directions[d].x != 0 && directions[d].y != 0 ? DIAG_COST : ORTH_COST;
-                // Difficult terrain costs double (PHB p.148; SquareGridUtils.StepCost), so the search prefers a way round.
-                if (IsSlow(neighborPos, neighbor))
-                    stepCost *= 2;
+                // A square that hampers the mover weighs as much more as it costs (MoveCost), so the search prefers a way round.
+                SquareCost square = CostOf(neighborPos, neighbor);
+                if (square.Hampered)
+                    stepCost = (stepCost * square.Thirds + SquareCost.Unhampered - 1) / SquareCost.Unhampered;
 
                 int tentativeG = g + stepCost + leaveCost;
                 if (_openStamp[neighbor] == _stamp && tentativeG >= _g[neighbor])
@@ -229,7 +231,7 @@ public sealed class PathSearch
     }
 
     /// <summary>
-    /// Cuts a path from its end until it fits the movement budget by the one path cost (diagonals, difficult terrain;
+    /// Cuts a path from its end until it fits the movement budget by the one path cost (diagonals, difficult terrain, fog;
     /// GRID-013) and ends where the mover's whole space may stop, not in an ally's square it only passes (PHB p.148).
     /// </summary>
     private void TrimToLegalEnd(List<Vector2Int> path, Vector2Int destination, int? destinationFeet)
@@ -249,18 +251,17 @@ public sealed class PathSearch
     /// </summary>
     private int PathCost(List<Vector2Int> path)
     {
-        int cost = 0;
-        int diagonalCount = 0;
+        var count = new MoveCount();
         Vector2Int prev = _start;
         for (int i = 0; i < path.Count; i++)
         {
             Vector2Int current = path[i];
             if (IsStepBlocked(prev, current))
                 return SquareGridUtils.BlockedPathCost;
-            cost += SquareGridUtils.StepCost(prev, current, ref diagonalCount, IsSlow(current, Index(current)));
+            count.Add(prev, current, CostOf(current, Index(current)));
             prev = current;
         }
-        return cost;
+        return count.Squares;
     }
 
     // ── The kept answers ─────────────────────────────────────────────────────────────────────────────────────────
@@ -269,6 +270,7 @@ public sealed class PathSearch
     {
         int squares = _width * _height;
         _square = new byte[squares];
+        _cost = new SquareCost[squares];
         _stepAsked = new byte[squares];
         _stepBlocked = new byte[squares];
         _g = new int[squares];
@@ -317,14 +319,14 @@ public sealed class PathSearch
             : Keep(square, EndAsked, _grid.CanTraversePathNode(pos, _size, _mover, true, _throughAllies, _throughEnemies, _endOverEnemies, feet));
     }
 
-    /// <summary>Whether <paramref name="pos"/> is difficult terrain this mover pays for.</summary>
-    private bool IsSlow(Vector2Int pos, int square)
+    /// <summary>What the mover pays to enter <paramref name="pos"/> at the height of the way (<see cref="MoveCost.Into"/>).</summary>
+    private SquareCost CostOf(Vector2Int pos, int square)
     {
         if (_ignoreDifficultTerrain)
-            return false;
-        return (_square[square] & SlowAsked) != 0
-            ? (_square[square] & SlowYes) != 0
-            : Keep(square, SlowAsked, SquareGridUtils.IsDifficultTerrainForMovement(_mover, pos));
+            return SquareCost.Of(false);
+        if (_cost[square].Thirds == 0)
+            _cost[square] = MoveCost.Into(_mover, pos, _bottomFeet);
+        return _cost[square];
     }
 
     private bool IsStepBlocked(Vector2Int from, Vector2Int to)

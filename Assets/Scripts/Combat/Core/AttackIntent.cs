@@ -115,6 +115,9 @@ public sealed class AttackIntent
 
     public static AttackIntent ForMode(AttackMode mode, ItemData weapon = null) => new AttackIntent { Mode = mode, Weapon = weapon };
 
+    /// <summary>A natural attack beside the weapon (MM p.311): a melee attack with no weapon, whatever is in hand.</summary>
+    public static AttackIntent ForNaturalBesideWeapon() => new AttackIntent { Mode = AttackMode.Melee, Hand = AttackStepKind.NaturalBesideWeapon };
+
     public static AttackIntent ForManeuver(SpecialAttackType type) => new AttackIntent { Maneuver = type };
 
     public static AttackIntent ForSpell(SpellData spell) => new AttackIntent { Spell = spell };

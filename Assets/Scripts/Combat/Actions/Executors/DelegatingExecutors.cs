@@ -102,7 +102,7 @@ public sealed class AttackSequenceActionExecutor : IActionExecutor
         var callerRequest = ctx.CoreRequest as AttackSequenceRequest;
         if (callerRequest == null && ctx.Source == ActorSource.Ui)
         {
-            Legality gate = AttackLegality.Check(actor, ctx.Target, DirectAttackKind.Weapon, null,
+            Legality gate = AttackLegality.Check(actor, ctx.Target, DirectAttackKind.Weapon, AttackIntent.ForUi(gm, actor),
                 AttackLegalityChecks.Sphere | AttackLegalityChecks.HoldBar | AttackLegalityChecks.Ward | AttackLegalityChecks.Charm | AttackLegalityChecks.LineOfEffect);
             if (!gate.Ok)
             {
@@ -468,23 +468,25 @@ public sealed class OverrunActionExecutor : IActionExecutor
 /// own action. <see cref="CanExecute"/> asks only for a destination: the movement legality is the
 /// executor's first step, which logs its refusal as the AI cores always did (CanStart asks it for the legal set).
 /// The run (status New, combat basics step 13, CMB-202) is the same executor with <see cref="MoveKind.Run"/>: its requests
-/// are MoveRequest.ForUiRun and ForAIRun, its own full-round action, the straight line found by the executor.
+/// are MoveRequest.ForUiRun and ForAIRun, its own full-round action, the straight line found by the executor. So is the
+/// 5-foot full-round move of a creature too slow for a square (<see cref="MoveKind.MinimumMove"/>, batch 17 step 4b).
 /// </summary>
 public sealed class MoveActionExecutor : IActionExecutor
 {
     private readonly MoveKind _kind;
     private bool _withdraw => _kind == MoveKind.Withdraw;
-    private bool _run => _kind == MoveKind.Run;
+    private bool _fullRound => _kind == MoveKind.Run || _kind == MoveKind.MinimumMove;
 
     public MoveActionExecutor(bool withdraw) { _kind = withdraw ? MoveKind.Withdraw : MoveKind.Move; }
 
-    /// <summary>The executor of <paramref name="kind"/>: <see cref="MoveKind.Move"/>, <see cref="MoveKind.Withdraw"/> or <see cref="MoveKind.Run"/>.</summary>
+    /// <summary>The executor of <paramref name="kind"/>: <see cref="MoveKind.Move"/>, <see cref="MoveKind.Withdraw"/>, <see cref="MoveKind.Run"/> or <see cref="MoveKind.MinimumMove"/>.</summary>
     public MoveActionExecutor(MoveKind kind)
     {
-        _kind = kind == MoveKind.Withdraw || kind == MoveKind.RestrictedWithdraw ? MoveKind.Withdraw : kind == MoveKind.Run ? MoveKind.Run : MoveKind.Move;
+        _kind = kind == MoveKind.Withdraw || kind == MoveKind.RestrictedWithdraw ? MoveKind.Withdraw
+            : kind == MoveKind.Run || kind == MoveKind.MinimumMove ? kind : MoveKind.Move;
     }
 
-    /// <summary>The movement this executor runs (Move, Withdraw or Run).</summary>
+    /// <summary>The movement this executor runs (Move, Withdraw, Run or MinimumMove).</summary>
     public MoveKind Kind => _kind;
 
     public Legality CanStart(CharacterController actor)
@@ -521,30 +523,25 @@ public sealed class MoveActionExecutor : IActionExecutor
         return request;
     }
 
-    /// <summary>The request the catalog's own AI pick of a run runs (no MoveRequest on the context): MoveRequest.ForAIRun.</summary>
-    internal static MoveRequest DefaultAiRunRequest(CharacterController mover, Vector2Int destination, float secondsPerStep)
-        => MoveRequest.ForAIRun(mover, destination, secondsPerStep);
-
     /// <summary>
-    /// The request a PC's catalog run with no MoveRequest runs (a Ui context: the harness's Ui Step.Action): the straight
-    /// line the click would find (GameManager.FindRunPath within the run budget), MoveRequest.ForUiRun on it. No line: an
+    /// The request a PC's catalog run or 5-foot full-round move with no MoveRequest runs (a Ui context: the harness's Ui
+    /// Step.Action): the way the click would find (GameManager.FindFullRoundPath), MoveRequest.ForUiFullRound on it. No way: an
     /// empty path, so the executor still finds and logs the refusal and nothing is spent.
     /// </summary>
-    internal static MoveRequest UiRunRequestFor(GameManager gm, CharacterController actor, Vector2Int destination)
+    internal static MoveRequest UiFullRoundRequestFor(GameManager gm, MoveKind kind, CharacterController actor, Vector2Int destination)
     {
         var path = new List<Vector2Int>();
         List<AoOThreatInfo> provoked = null;
         if (gm != null && actor != null && actor.Stats != null && destination != actor.GridPosition)
         {
-            int budget = gm.GetRunMoveRangeSquares(actor);
-            AoOPathResult found = budget > 0 ? gm.FindRunPath(actor, destination, budget, out _) : null;
+            AoOPathResult found = gm.FindFullRoundPath(actor, kind, destination, out _);
             if (found != null && found.Path != null && found.Path.Count > 0)
             {
                 path = new List<Vector2Int>(found.Path);
                 provoked = found.ProvokedAoOs;
             }
         }
-        MoveRequest r = MoveRequest.ForUiRun(actor, path, provoked, gm != null ? gm.GetPlayerMoveSecondsPerStepForAI() : 0.08f);
+        MoveRequest r = MoveRequest.ForUiFullRound(kind, actor, path, provoked, gm != null ? gm.GetPlayerMoveSecondsPerStepForAI() : 0.08f);
         if (path.Count == 0)
             r.Destination = destination;
         return r;
@@ -589,10 +586,10 @@ public sealed class MoveActionExecutor : IActionExecutor
 
         // The context's side picks only the rule's builder: a Ui context with no request gets the PC's own request (the
         // PC/NPC parity rule; the harness's Ui Step.Action), never the AI's segment walker.
-        if (req == null && _run)
+        if (req == null && _fullRound)
             req = ctx.Source == ActorSource.Ui
-                ? UiRunRequestFor(gm, ctx.Actor, ctx.Cell.Value)
-                : DefaultAiRunRequest(ctx.Actor, ctx.Cell.Value, gm.GetPlayerMoveSecondsPerStepForAI());
+                ? UiFullRoundRequestFor(gm, _kind, ctx.Actor, ctx.Cell.Value)
+                : MoveRequest.ForAIFullRound(_kind, ctx.Actor, ctx.Cell.Value, gm.GetPlayerMoveSecondsPerStepForAI());
         else if (req == null)
             req = ctx.Source == ActorSource.Ui
                 ? UiRequestFor(gm, _withdraw, ctx.Actor, ctx.Cell.Value)
@@ -615,7 +612,7 @@ public sealed class MoveActionExecutor : IActionExecutor
         // No path (a Debug.Log line only, nothing spent, D3): the runner shows a PC's refusal.
         if (!attempt.Started)
         {
-            o.Refuse(Legality.Refused(LegalityBar.Terrain, _withdraw ? "the withdrawal did not start" : _run ? "the run did not start" : "the move did not start"));
+            o.Refuse(Legality.Refused(LegalityBar.Terrain, _withdraw ? "the withdrawal did not start" : _kind == MoveKind.Run ? "the run did not start" : "the move did not start"));
             yield break;
         }
         o.Performed = true;

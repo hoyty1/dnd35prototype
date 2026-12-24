@@ -281,6 +281,23 @@ public sealed class FrightenedBehaviorController
                 yield break;
             }
         }
+
+        // No square within a move action's speed: 5 ft. as a full-round action (PHB p.163; MinimumMoveRules, batch 17 step 4b).
+        if (MovementService.CanStartMovement(actor, MoveKind.MinimumMove).Ok)
+        {
+            Vector2Int? square = MinimumMoveRules.BestSquare(actor,
+                c => MoveAttackMoveRules.DistanceFrom(actor, c, actor.ElevationFeet, source, chebyshev: false),
+                actor.GetMinimumDistanceToTarget(source, chebyshev: false));
+            if (square.HasValue)
+            {
+                var slowAttempt = new MoveAttempt();
+                yield return gameManager.StartCoroutine(
+                    gameManager.ExecuteMinimumMoveForAI(actor, square.Value, gameManager.GetPlayerMoveSecondsPerStepForAI(), slowAttempt));
+                if (slowAttempt.Started)
+                    result.Outcome = FlightOutcome.Fled;
+                yield return CombatPacing.Wait(0.35f);
+            }
+        }
     }
 
     /// <summary>

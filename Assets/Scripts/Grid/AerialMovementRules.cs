@@ -429,7 +429,7 @@ public static class AerialMovementRules
     /// <summary>
     /// The minimum forward speed in feet of <paramref name="stats"/> while it flies (DMG p.20 Table 2-1): half its fly speed
     /// for an average, poor or clumsy flier; 0 for a perfect or good one, which hovers, or a creature that does not fly. The
-    /// fly speed is the flight's own, before the condition, Slow and Solid Fog multipliers
+    /// fly speed is the flight's own, before the condition and Slow multipliers
     /// (<see cref="CharacterStats.ModeSpeedBeforeConditionsFeet"/>; delegated RAW reading 2026-12-02, batch 16 step 7
     /// review): the table's "half" is of the creature's fly speed, and a condition that slows or stops it (dazed, stunned,
     /// fascinated, pinned, slowed) makes the minimum harder to keep, never lifts it, so such a flier cannot hover.
@@ -515,12 +515,65 @@ public static class AerialMovementRules
     }
 
     /// <summary>
+    /// The cost of a flight through fog, counted as it goes (batch 17 step 4b): the forward squares and the climb or dive as
+    /// <see cref="FlightCostSquares"/> counts them, each at the price of the air entered (<see cref="MoveCost"/>), and Solid
+    /// Fog's squares apart, where every 5 ft. forward, up or down takes a whole move (PHB p.281). In sixths of a square.
+    /// </summary>
+    private struct FlightCount
+    {
+        private MoveCount _forward;
+        private int _vertical;
+        private int _solid;
+
+        public void Add(CharacterController mover, ManeuverabilityRow row, Vector2Int from, Vector2Int to, int climbSquares, int diveSquares, int feet)
+        {
+            SquareCost cost = from == to ? MoveCost.OfAir(mover, to, feet) : MoveCost.Into(mover, to, feet);
+            if (cost.Flat)
+            {
+                _solid += 2 * cost.Thirds * Mathf.Max(1, climbSquares + diveSquares);
+                return;
+            }
+            if (from != to)
+                _forward.Add(from, to, cost);
+            int halves = climbSquares * (row.UpSpeedHalf ? 4 : 2) + diveSquares * (row.DownSpeedDouble ? 1 : 2);
+            _vertical += halves * MoveCost.OfAir(mover, to, feet).Thirds;
+        }
+
+        public int Squares
+        {
+            get
+            {
+                // The larger plus half the smaller, that half cut to half squares as in FlightCostSquares.
+                int forward = 2 * _forward.Thirds;
+                return (Mathf.Max(forward, _vertical) + Mathf.Min(forward, _vertical) / 6 * 3 + _solid + 5) / 6;
+            }
+        }
+    }
+
+    /// <summary>
+    /// The cost in squares of a climb or dive of <paramref name="mover"/> in place at <paramref name="square"/>
+    /// (<see cref="FlightCostSquares"/>), with the fog of each 5 ft. it enters.
+    /// </summary>
+    public static int VerticalCostSquares(CharacterController mover, ManeuverabilityRow row, Vector2Int square, int startFeet, int endFeet)
+    {
+        int squares = Mathf.Abs(endFeet - startFeet) / VerticalGeometry.FeetPerSquare;
+        bool climb = endFeet > startFeet;
+        if (!MovementTerrain.AnyFog())
+            return FlightCostSquares(row, 0, climb ? squares : 0, climb ? 0 : squares);
+        var count = new FlightCount();
+        for (int i = 1; i <= squares; i++)
+            count.Add(mover, row, square, square, climb ? 1 : 0, climb ? 0 : 1, startFeet + (climb ? i : -i) * VerticalGeometry.FeetPerSquare);
+        return count.Squares;
+    }
+
+    /// <summary>
     /// Plans the heights of <paramref name="mover"/>'s move along <paramref name="path"/> (the 2D route from
     /// <paramref name="start"/>, not including it; empty for a straight climb or dive in place) from
     /// <paramref name="startFeet"/> to <paramref name="endFeet"/> (batch 16 step 7, R12, DC9; one rule for the PC and the
     /// AI). The heights along the route: a climb as early as the up angle and the level flight owed after a dive allow
     /// (DMG p.20 "between down and up"), a dive as late as the down angle allows, so the flier keeps its height as long as it
-    /// can. The cost is <see cref="FlightCostSquares"/> at every square. Refused (with <see cref="FlightPlan.Refusal"/>) when
+    /// can. The cost is <see cref="FlightCostSquares"/> at every square; fog raises it where the flier is in it, not the
+    /// distance that the angles count (batch 17 step 4b, <see cref="FlightCount"/>). Refused (with <see cref="FlightPlan.Refusal"/>) when
     /// the mover cannot fly and the move leaves the ground, the end is above the ceiling or below the ground, or the angle
     /// or a level flight owed makes the height unreachable over the route. A level move (equal heights) is the route's own
     /// 5-10-5 cost (<see cref="SquareGridUtils.CalculatePathCost(CharacterController, Vector2Int, System.Collections.Generic.List{Vector2Int}, bool)"/>), unchanged.
@@ -556,14 +609,18 @@ public static class AerialMovementRules
         }
         plan.HorizontalSquares = horizontal;
 
+        bool fog = horizontal < SquareGridUtils.BlockedPathCost && MovementTerrain.AnyFog();
         if (endFeet == startFeet)
         {
+            var level = new MoveCount();
             for (int i = 0; i < count; i++)
             {
                 plan.ElevationsFeet.Add(startFeet);
-                plan.CumulativeCostSquares.Add(plan.HorizontalCumulative[i]);
+                if (fog)
+                    level.Add(i == 0 ? start : path[i - 1], path[i], MoveCost.Into(mover, path[i], startFeet));
+                plan.CumulativeCostSquares.Add(fog ? level.Squares : plan.HorizontalCumulative[i]);
             }
-            plan.CostSquares = horizontal;
+            plan.CostSquares = fog ? level.Squares : horizontal;
             plan.Ok = count > 0;
             if (!plan.Ok)
                 plan.Refusal = "nowhere to go";
@@ -588,13 +645,15 @@ public static class AerialMovementRules
                 return plan.Refuse("a " + EffectiveManeuverability(mover.Stats).ToString().ToLowerInvariant() + " flier cannot climb without flying forward (DMG p.20)");
             if (!climb && row.DownAngleDegrees < 90)
                 return plan.Refuse("a " + EffectiveManeuverability(mover.Stats).ToString().ToLowerInvariant() + " flier cannot dive without flying forward (DMG p.20)");
-            plan.CostSquares = FlightCostSquares(row, 0, plan.ClimbSquares, plan.DiveSquares);
+            plan.CostSquares = VerticalCostSquares(mover, row, start, startFeet, endFeet);
             plan.Ok = true;
             return plan;
         }
 
         int owedSquares = climb ? Mathf.CeilToInt(mover.AerialFlight.LevelFeetOwedBeforeClimb / (float)VerticalGeometry.FeetPerSquare - 1e-4f) : 0;
         int sign = climb ? 1 : -1;
+        var flown = new FlightCount();
+        int doneBefore = 0;
         for (int i = 0; i < count; i++)
         {
             int forward = plan.HorizontalCumulative[i];
@@ -618,7 +677,10 @@ public static class AerialMovementRules
                 }
             }
             plan.ElevationsFeet.Add(startFeet + sign * done * VerticalGeometry.FeetPerSquare);
-            plan.CumulativeCostSquares.Add(FlightCostSquares(row, forward, climb ? done : 0, climb ? 0 : done));
+            if (fog)
+                flown.Add(mover, row, i == 0 ? start : path[i - 1], path[i], climb ? done - doneBefore : 0, climb ? 0 : done - doneBefore, plan.ElevationsFeet[i]);
+            plan.CumulativeCostSquares.Add(fog ? flown.Squares : FlightCostSquares(row, forward, climb ? done : 0, climb ? 0 : done));
+            doneBefore = done;
         }
 
         if (plan.ElevationsFeet[count - 1] != endFeet)

@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using DND35e.Identifiers;
 
@@ -21,9 +22,12 @@ using DND35e.Identifiers;
 ///
 /// Implementation notes:
 ///   - Hides as Fog Cloud does (20% within 5 ft, no sight beyond; SightZones)
-///   - Half movement speed for creatures inside
+///   - 5 ft of progress a move, whatever the speed: each square costs a whole move (MoveCost), and a creature too slow for
+///     the rest of the way has the 5-foot full-round move; no 5-foot step (MovementTerrain.FogStepRefusal)
 ///   - -2 melee attack, -2 melee damage penalties
-///   - Blocks normal ranged weapon attacks (not magic rays)
+///   - Stops ranged and thrown weapon attacks, not magic rays (StopsRangedWeapons, asked by AttackLegality)
+///   - 1d6 less falling damage for each 10 ft of fog fallen through (FeetFallenThrough, asked by FallingRules)
+///   - Freedom of Movement lifts the slowing and the melee penalties, not the rest (PHB p.233)
 ///   - Dispersible by severe wind only (WindStrength.Severe)
 /// </summary>
 public class SolidFogAreaEffect : PersistentAreaEffect
@@ -37,9 +41,6 @@ public class SolidFogAreaEffect : PersistentAreaEffect
 
     /// <summary>Penalty to melee damage rolls for creatures inside solid fog.</summary>
     public const int MeleeDamagePenalty = -2;
-
-    /// <summary>Speed multiplier for creatures moving through solid fog (half speed).</summary>
-    public const float SpeedMultiplier = 0.5f;
 
     private const string ConcealmentSpellId = "solid_fog_concealment";
 
@@ -76,9 +77,9 @@ public class SolidFogAreaEffect : PersistentAreaEffect
     {
         LogEffect("Solid fog fills a 20-ft radius spread, 20 ft. high.");
         LogEffect("  • Into the fog, out of it and through it: 20% miss chance within 5 ft, no sight (50% miss chance) farther.");
-        LogEffect("  • Movement speed halved inside the fog.");
+        LogEffect("  • A creature progresses 5 ft with each move inside the fog, whatever its speed, and takes no 5-foot step.");
         LogEffect("  • -2 penalty to melee attack and damage rolls.");
-        LogEffect("  • Normal ranged weapon attacks blocked (magic rays still work).");
+        LogEffect("  • Ranged weapon attacks into it, out of it and through it fail (magic rays still work).");
         LogEffect("  • Dispersed only by severe wind (31+ mph).");
     }
 
@@ -165,39 +166,23 @@ public class SolidFogAreaEffect : PersistentAreaEffect
     }
 
     /// <summary>
-    /// Get the melee attack roll penalty for a creature inside solid fog.
-    /// Returns -2 if in solid fog, 0 otherwise.
+    /// The melee attack roll penalty of a creature in solid fog: -2, but none with Freedom of Movement, which lets its subject
+    /// attack normally despite the fog (PHB p.233; MovementTerrain.IgnoresMagicalImpediment, DR29 of batch 17).
     /// </summary>
     public static int GetMeleeAttackPenaltyFor(CharacterController creature)
-    {
-        return IsCreatureInAnySolidFog(creature) ? MeleeAttackPenalty : 0;
-    }
+        => Hinders(creature) ? MeleeAttackPenalty : 0;
 
     /// <summary>
-    /// Get the melee damage roll penalty for a creature inside solid fog.
-    /// Returns -2 if in solid fog, 0 otherwise.
+    /// The melee damage roll penalty of a creature in solid fog, as <see cref="GetMeleeAttackPenaltyFor"/>.
     /// </summary>
     public static int GetMeleeDamagePenaltyFor(CharacterController creature)
-    {
-        return IsCreatureInAnySolidFog(creature) ? MeleeDamagePenalty : 0;
-    }
+        => Hinders(creature) ? MeleeDamagePenalty : 0;
+
+    private static bool Hinders(CharacterController creature)
+        => IsCreatureInAnySolidFog(creature) && !MovementTerrain.IgnoresMagicalImpediment(creature);
 
     /// <summary>
-    /// Get the speed multiplier for a creature inside solid fog.
-    /// Returns 0.5f if in solid fog, 1.0f otherwise.
-    /// </summary>
-    public static float GetSpeedMultiplierFor(CharacterController creature)
-    {
-        // Freedom of Movement: the subject moves normally despite magic that impedes movement, Solid Fog named among it
-        // (PHB p.233; the one exemption, MovementTerrain.IgnoresMagicalImpediment, which the charge line reads too).
-        if (MovementTerrain.IgnoresMagicalImpediment(creature))
-            return 1.0f;
-        return IsCreatureInAnySolidFog(creature) ? SpeedMultiplier : 1.0f;
-    }
-
-    /// <summary>
-    /// Whether <paramref name="cell"/> lies in any active Solid Fog: a square that slows movement (PHB p.281), which bars a
-    /// charge line for a mover the fog hinders (PHB p.154; MovementTerrain.Classify, through MovementTerrain.ZoneHindersMovement).
+    /// Whether <paramref name="cell"/> lies in any active Solid Fog, at any height.
     /// </summary>
     public static bool IsCellInAnySolidFog(Vector2Int cell)
     {
@@ -214,17 +199,74 @@ public class SolidFogAreaEffect : PersistentAreaEffect
     }
 
     /// <summary>
-    /// Check if a normal ranged weapon attack is blocked by solid fog.
-    /// Solid fog blocks all normal ranged weapon attacks (not magic rays/spells).
-    /// Returns true if either the attacker or target is inside solid fog.
+    /// Whether the vapors stop every ranged or thrown weapon attack from one space at another (PHB p.281; SPL-469): no line
+    /// between them (CreatureLineOfEffect's) stays out of the fogs. A line that starts or ends in a fogged square of either
+    /// creature is in the fog, so a creature wholly in one neither shoots nor is shot, its neighbour too (delegated RAW reading
+    /// 2026-12-24, docs/systems/RULES_COVERAGE.md 4.1). Rays and other spells do not ask it (AttackLegality does, for weapons).
     /// </summary>
-    public static bool BlocksRangedAttack(CharacterController attacker, CharacterController target)
+    internal static bool StopsRangedWeapons(CreatureLineOfEffect.Space from, CreatureLineOfEffect.Space to)
     {
-        if (attacker == null || target == null || !AreaEffectManager.HasInstance)
+        List<SightZones.Area> fogs = null;
+        IReadOnlyList<PersistentAreaEffect> zones = AreaEffectManager.ZonesInPlay;
+        for (int i = 0; i < zones.Count; i++)
+            if (zones[i] is SolidFogAreaEffect fog && fog.AffectedCells != null && fog.AffectedCells.Count > 0)
+                (fogs ??= new List<SightZones.Area>()).Add(new SightZones.Area(fog.AffectedCells, fog.VerticalExtent, fog.EffectName));
+        if (fogs == null)
             return false;
+        var test = new VaporTest { From = from, To = to, Fogs = fogs, Ground = from.OnGround && to.OnGround };
+        return !CreatureLineOfEffect.AnyClearLine(from, to, ref test);
+    }
 
-        // If either combatant is in solid fog, normal ranged attacks are blocked
-        return IsCreatureInAnySolidFog(attacker) || IsCreatureInAnySolidFog(target);
+    /// <summary>The path of a missile: clear when it meets no square of a solid fog at its height.</summary>
+    private struct VaporTest : CreatureLineOfEffect.ILineTest
+    {
+        public CreatureLineOfEffect.Space From, To;
+        public List<SightZones.Area> Fogs;
+        public bool Ground;
+
+        public bool IsClear(in CreatureLineOfEffect.Line line)
+        {
+            for (int i = 0; i < Fogs.Count; i++)
+                if (Fogs[i].Holds(line.PSquare, From) || Fogs[i].Holds(line.QSquare, To))
+                    return false;
+            int minX = Mathf.FloorToInt(Mathf.Min(line.P.x, line.Q.x)), maxX = Mathf.FloorToInt(Mathf.Max(line.P.x, line.Q.x));
+            int minY = Mathf.FloorToInt(Mathf.Min(line.P.y, line.Q.y)), maxY = Mathf.FloorToInt(Mathf.Max(line.P.y, line.Q.y));
+            for (int i = 0; i < Fogs.Count; i++)
+                foreach (Vector2Int c in Fogs[i].Cells)
+                    if (c.x >= minX && c.x <= maxX && c.y >= minY && c.y <= maxY && !From.Contains(c) && !To.Contains(c)
+                        && CreatureLineOfEffect.TouchesSquare(line.P, line.Q, c, out float t0, out float t1)
+                        && Fogs[i].Reaches(c, Mathf.Lerp(line.PFeet, line.QFeet, t0), Mathf.Lerp(line.PFeet, line.QFeet, t1), Ground))
+                        return false;
+            return true;
+        }
+    }
+
+    /// <summary>
+    /// The feet of solid fog that <paramref name="creature"/> passes through when it falls where it stands from
+    /// <paramref name="fromFeet"/> to <paramref name="toFeet"/>: the 5-ft. layers in which any square of its space is in a fog.
+    /// </summary>
+    public static int FeetFallenThrough(CharacterController creature, int fromFeet, int toFeet)
+    {
+        if (creature == null)
+            return 0;
+        IReadOnlyList<PersistentAreaEffect> zones = AreaEffectManager.ZonesInPlay;
+        List<Vector2Int> squares = null;
+        int feet = 0;
+        for (int layer = toFeet; layer < fromFeet; layer += VerticalGeometry.FeetPerSquare)
+        {
+            bool inFog = false;
+            for (int i = 0; i < zones.Count && !inFog; i++)
+            {
+                if (!(zones[i] is SolidFogAreaEffect fog))
+                    continue;
+                squares ??= creature.GetOccupiedSquares();
+                for (int s = 0; s < squares.Count && !inFog; s++)
+                    inFog = fog.IsCellInArea(squares[s], layer, VerticalGeometry.FeetPerSquare);
+            }
+            if (inFog)
+                feet += VerticalGeometry.FeetPerSquare;
+        }
+        return feet;
     }
 
     // ═══════════════════════════════════════════════════════════════

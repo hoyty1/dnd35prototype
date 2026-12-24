@@ -1735,7 +1735,10 @@ public class CharacterStats
     /// <summary>Movement blocked if any active condition prevents movement.</summary>
     public bool MovementBlockedByCondition => ActiveConditions.Any(c => ConditionRules.GetDefinition(c.Type).PreventsMovement);
 
-    /// <summary>Movement multiplier from conditions (smallest multiplier wins).</summary>
+    /// <summary>
+    /// Movement multiplier from conditions (smallest multiplier wins). Blindness halves the speed, Blind-Fight halves that loss
+    /// (three quarters of the speed, PHB p.89), and an incorporeal creature loses none (MM p.311; CHR-249).
+    /// </summary>
     public float ConditionMovementMultiplier
     {
         get
@@ -1746,6 +1749,13 @@ public class CharacterStats
                 float candidate = Mathf.Clamp01(ConditionRules.GetDefinition(ActiveConditions[i].Type).MovementMultiplier <= 0f
                     ? (ConditionRules.GetDefinition(ActiveConditions[i].Type).PreventsMovement ? 0f : 1f)
                     : ConditionRules.GetDefinition(ActiveConditions[i].Type).MovementMultiplier);
+                if (ActiveConditions[i].Type == CombatConditionType.Blinded)
+                {
+                    if (OwnerCharacter != null && OwnerCharacter.IsIncorporeal)
+                        continue;
+                    if (FeatManager.HasBlindFight(this))
+                        candidate = (1f + candidate) / 2f;
+                }
                 if (candidate < mult) mult = candidate;
             }
             return mult;
@@ -4670,7 +4680,8 @@ public class CharacterStats
     /// only. Medium or heavy armor slows a fly speed as it slows a land speed (the MM's armored fliers: the janni's
     /// 20 ft. to 15 ft. in chainmail, MM p.116; the zelekhut's 60 ft. to 40 ft. in barding, MM p.160).</item>
     /// </list>
-    /// Both then take the condition multipliers, Slow (PHB p.280) and Solid Fog (PHB p.281).
+    /// Both then take the condition multipliers and Slow (PHB p.280). Fog and difficult terrain leave the speed alone and
+    /// raise the cost of the squares (<see cref="MoveCost"/>), Solid Fog too (PHB p.281).
     /// </summary>
     public int SpeedFeetFor(MovementMode mode)
     {
@@ -4685,20 +4696,12 @@ public class CharacterStats
         if (SlowSpeedMultiplier < 1f)
             speed *= SlowSpeedMultiplier;
 
-        // Solid Fog halves speed (PHB p.281)
-        if (OwnerCharacter != null)
-        {
-            float solidFogMult = SolidFogAreaEffect.GetSpeedMultiplierFor(OwnerCharacter);
-            if (solidFogMult < 1f)
-                speed *= solidFogMult;
-        }
-
         int roundedToFive = Mathf.FloorToInt(Mathf.Max(0f, speed) / 5f) * 5;
         return Mathf.Max(0, roundedToFive);
     }
 
     /// <summary>
-    /// The creature's speed in feet in <paramref name="mode"/> before the condition, Slow and Solid Fog multipliers
+    /// The creature's speed in feet in <paramref name="mode"/> before the condition and Slow multipliers
     /// (<see cref="SpeedFeetFor"/> applies them): the mode's own speed with its enhancement and fast movement, and the
     /// armor or load reduction. The mode a creature moves in is chosen from these (AerialMovementRules.IsFlying), so a
     /// condition that halves or stops movement never switches it between walking and flying.

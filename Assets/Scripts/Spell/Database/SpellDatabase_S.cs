@@ -416,7 +416,7 @@ public static partial class SpellDatabase
                     SpellId = SpellNames.SOLID_FOG,
                     Name = "Solid Fog",
                     Description = "Conjuration (Creation). Functions like Fog Cloud, but the solid fog is so thick that "
-                        + "any creature attempting to move through it progresses at half speed, and takes a -2 penalty on "
+                        + "any creature attempting to move through it progresses at a speed of 5 feet, whatever its own, takes no 5-foot step, and takes a -2 penalty on "
                         + "all melee attack and melee damage rolls. The vapors prevent effective ranged weapon attacks "
                         + "(except for magic rays and the like). Only a severe wind (31+ mph) disperses the fog, in 1 round. "
                         + "Duration 1 min./level. No save. No SR. Components: V, S, M (dried peas + powdered animal hoof). PHB p.281",

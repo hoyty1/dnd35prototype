@@ -184,6 +184,7 @@ public static class TumbleRules
             case MoveKind.Withdraw:
             case MoveKind.RestrictedWithdraw: return "withdraw";
             case MoveKind.Run: return "run";
+            case MoveKind.MinimumMove: return "5-foot full-round move";
             case MoveKind.Charge: return "charge";
             default: return kind.ToString().ToLowerInvariant();
         }

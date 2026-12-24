@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.IO;
 using System.Text.RegularExpressions;
+using Tests.Utilities;
 using UnityEngine;
 
 namespace Tests.Grid
@@ -32,6 +33,8 @@ namespace Tests.Grid
 ///   creatures a charge may pass (helpless or dead ones only; ChargeRules.LetsChargePass);
 /// - the per-mover square question (MovementTerrain; owner interpretation 2026-10-29): difficult terrain slows every mover
 ///   but an incorporeal one or a flier (batch 16 step 2), for a plain move's path cost as for a charge line; Freedom of Movement ignores only a Web's;
+/// - fog (batch 17 step 4b, R6): what a fogged square costs each mover, no 5-foot step in it or while blinded, and the 5-foot
+///   full-round move of a creature too slow for a square (PHB p.163; MinimumMoveRules);
 /// - the one move executor's requests (batch 13 step 9, GameManager.ExecuteMoveAction): MoveRequest.ForUi sets no quirk bit
 ///   and converts the standard action; MoveRequest.ForAI sets only AiSegmentLoop; the builders' modifiers (LoggingOnStart
 ///   included); a pathless move is refused with MoveAttempt.NoPath and spends nothing, and the spend precedes the first step
@@ -80,6 +83,9 @@ public static class MovementLegalityTests
             TestChargeLineGeometry();
             TestChargePassesOnlyHelplessCreatures();
             TestMovementTerrainExemptions();
+            TestFogCosts();
+            TestFiveFootStepInFog();
+            TestMinimumMove();
             TestMoveRequestBuilders();
             TestTumbleRules();
             TestCutShortPathEndsInLegalSpace();
@@ -219,7 +225,7 @@ public static class MovementLegalityTests
         var c = Create("ML_Blinded");
         c.ApplyCondition(CombatConditionType.Blinded, 3, "Test");
         Assert(!Ok(c, MoveKind.Withdraw), $"A blinded creature cannot withdraw (PHB p.143) ({Why(c, MoveKind.Withdraw)})");
-        Assert(Ok(c, MoveKind.Move) && Ok(c, MoveKind.FiveFootStep), $"A blinded creature may still move or 5-foot step ({Why(c, MoveKind.Move)})");
+        Assert(Ok(c, MoveKind.Move) && !Ok(c, MoveKind.FiveFootStep), $"A blinded creature may still move, but takes no 5-foot step (PHB p.304; DR22) ({Why(c, MoveKind.FiveFootStep)})");
 
         var slowed = Create("ML_BlindedSlowed");
         slowed.ApplyCondition(CombatConditionType.Blinded, 3, "Test");
@@ -602,6 +608,215 @@ public static class MovementLegalityTests
         Assert(MovementTerrain.Classify(fighter, new Vector2Int(-1, 5), out string edge) == SquareHindrance.Blocks
                && edge == "the edge of the battlefield",
             "A square off the grid blocks every mover");
+    }
+
+    // ── Fog (batch 17 step 4b, R6) ───────────────────────────────────────────────────────────────────────────────────
+
+    private static int Cost(CharacterController c, params Vector2Int[] path)
+        => SquareGridUtils.CalculatePathCost(c, new Vector2Int(1, 2), new List<Vector2Int>(path));
+
+    /// <summary>The cost of 1, 2 and 3 squares east and of 1 and 2 diagonal ones from (1,2).</summary>
+    private static string Costs(CharacterController c)
+    {
+        Vector2Int a = new Vector2Int(2, 2), b = new Vector2Int(3, 2), d = new Vector2Int(4, 2), x = new Vector2Int(2, 3), y = new Vector2Int(3, 4);
+        return Cost(c, a) + " " + Cost(c, a, b) + " " + Cost(c, a, b, d) + " / " + Cost(c, x) + " " + Cost(c, x, y);
+    }
+
+    private static void ExpectCosts(string what, string got, string want) => Assert(got == want, $"{what}: {want} ({got})");
+
+    private static void TestFogCosts()
+    {
+        GameManager gm = GameManager.Instance;
+        if (gm == null || gm.Grid == null)
+        {
+            Assert(false, "Fog costs: no GameManager grid");
+            return;
+        }
+        CharacterController fighter = Create("FC_Fighter");
+        CharacterController blindFighter = Create("FC_BlindFight");
+        blindFighter.Stats.Feats.Add("Blind-Fight");
+        CharacterController ghost = Create("FC_Ghost");
+        ghost.ConfigureIncorporeal(true);
+        CharacterController free = Create("FC_Free");
+        free.Stats.FreedomOfMovementActive = true;
+        CharacterController blinded = Create("FC_Blinded");
+        blinded.ApplyCondition(CombatConditionType.Blinded, 10, "Test");
+        CharacterController slow = Create("FC_Slow");
+        slow.Stats.BaseSpeed = 4;
+
+        ExpectCosts("No fog: 1 a square, 1 and 2 a diagonal", Costs(fighter), "1 2 3 / 1 3");
+        void Check(string where, string f, string bf, string g)
+        {
+            ExpectCosts(where + ", a fighter", Costs(fighter), f);
+            ExpectCosts(where + ", with Blind-Fight (PHB p.89)", Costs(blindFighter), bf);
+            ExpectCosts(where + ", an incorporeal creature (MM p.311)", Costs(ghost), g);
+            ExpectCosts(where + ", with Freedom of Movement (DR29)", Costs(free), "1 2 3 / 1 3");
+        }
+        TestHelpers.InZone<FogCloudAreaEffect>(1, 8, 0, 6, () =>
+        {
+            Check("Fog Cloud doubles the cost (PHB p.163)", "2 4 6 / 3 6", "2 3 4 / 2 4", "1 2 3 / 1 3");
+            ExpectCosts("A blinded creature pays with its speed, not twice", Costs(blinded), "1 2 3 / 1 3");
+            Assert(MovementTerrain.Classify(fighter, new Vector2Int(4, 2), out string why) == SquareHindrance.Slows && why == "Fog Cloud"
+                   && MovementTerrain.Classify(ghost, new Vector2Int(4, 2), out _) == SquareHindrance.None
+                   && MovementTerrain.Classify(free, new Vector2Int(4, 2), out _) == SquareHindrance.None,
+                $"Fog on a charge's line slows a fighter (CMB-411), not an incorporeal or a free creature ({why})");
+            var cell = new Vector2Int(2, 2);
+            bool was = gm.IsDifficultTerrain(cell);
+            try
+            {
+                gm.SetAreaDifficultTerrain(new[] { cell }, true);
+                Assert(Cost(fighter, cell) == 4 && Cost(ghost, cell) == 1,
+                    $"Fog on difficult terrain: the two costs multiply, 4 a square (PHB p.163) ({Cost(fighter, cell)}, {Cost(ghost, cell)})");
+            }
+            finally
+            {
+                if (!was)
+                    gm.SetAreaDifficultTerrain(new[] { cell }, false);
+            }
+        });
+        CharacterController blindBlindFighter = Create("FC_BlindedBlindFight");
+        blindBlindFighter.Stats.Feats.Add("Blind-Fight");
+        blindBlindFighter.ApplyCondition(CombatConditionType.Blinded, 10, "Test");
+        CharacterController flier = Create("FC_Flier");
+        flier.Stats.Feats.Add("Blind-Fight");
+        flier.Stats.FlySpeedFeet = 60;
+        flier.Stats.FlyManeuverability = FlyManeuverability.Good;
+        TestHelpers.InZone<SleetStormAreaEffect>(1, 8, 0, 6, () =>
+        {
+            Check("Sleet's half speed is the ice's, once (PHB p.280, DR33)", "2 4 6 / 3 6", "2 4 6 / 3 6", "1 2 3 / 1 3");
+            ExpectCosts("Sleet, a blinded walker: the ice besides its own half speed (PHB p.304)", Costs(blinded), "2 4 6 / 3 6");
+            ExpectCosts("Sleet, the same with Blind-Fight", Costs(blindBlindFighter), "2 4 6 / 3 6");
+            Assert(AerialMovementRules.MovesByFlying(flier), "Fixture: the flier flies");
+            ExpectCosts("Sleet, a flier with Blind-Fight: off the ice, only the sleet in its eyes (PHB p.89)", Costs(flier), "2 3 4 / 2 4");
+            var cell = new Vector2Int(2, 2);
+            bool was = gm.IsDifficultTerrain(cell);
+            try
+            {
+                gm.SetAreaDifficultTerrain(new[] { cell }, true);
+                Assert(Cost(fighter, cell) == 4 && Cost(blindFighter, cell) == 4,
+                    $"Sleet over difficult terrain: 4 a square, with Blind-Fight too ({Cost(fighter, cell)}, {Cost(blindFighter, cell)})");
+            }
+            finally
+            {
+                if (!was)
+                    gm.SetAreaDifficultTerrain(new[] { cell }, false);
+            }
+        });
+        TestHelpers.InZone<SolidFogAreaEffect>(1, 8, 0, 6, () =>
+        {
+            Check("Solid Fog: a move of 30 ft. a square (PHB p.281)", "6 12 18 / 6 12", "6 12 18 / 6 12", "6 12 18 / 6 12");
+            ExpectCosts("Solid Fog, speed 20 ft.: a move of 20 ft. a square", Costs(slow), "4 8 12 / 4 8");
+            Assert(Speed(fighter) == 6, $"Solid Fog leaves the speed itself alone (SPL-208) ({Speed(fighter)})");
+            Assert(Cost(blinded, new Vector2Int(2, 2)) == 3 && Speed(blinded) == 3,
+                $"Solid Fog holds a blinded creature to 5 ft. a move of its halved speed ({Cost(blinded, new Vector2Int(2, 2))} of {Speed(blinded)})");
+        });
+        // The square entered sets the price, at the mover's own height.
+        TestHelpers.InZone<FogCloudAreaEffect>(3, 8, 0, 6, () =>
+        {
+            ExpectCosts("Into the fog from outside", Costs(fighter), "1 3 5 / 1 4");
+            fighter.SetElevation(20, "test");
+            ExpectCosts("Above the fog's 20 ft.", Costs(fighter), "1 2 3 / 1 3");
+            fighter.SetElevation(0, "test");
+        });
+    }
+
+    private static void TestFiveFootStepInFog()
+    {
+        GameManager gm = GameManager.Instance;
+        Vector2Int? spot = gm != null && gm.Grid != null ? FreePair(gm.Grid) : null;
+        if (!spot.HasValue)
+        {
+            Assert(false, "5-foot step in fog: no two free squares");
+            return;
+        }
+        Vector2Int from = spot.Value, to = from + Vector2Int.right;
+        CharacterController fighter = Create("FS_Fighter");
+        CharacterController ghost = Create("FS_Ghost");
+        ghost.ConfigureIncorporeal(true);
+        CharacterController free = Create("FS_Free");
+        free.Stats.FreedomOfMovementActive = true;
+        foreach (CharacterController c in new[] { fighter, ghost, free })
+            c.GridPosition = from;
+        MovementService moves = gm.GetComponent<MovementService>();
+        bool Step(CharacterController c) => Ok(c, MoveKind.FiveFootStep) && moves.CanTake5FootStep(c, to);
+
+        Assert(Step(fighter) && Step(ghost) && Step(free), "Fixture: a step east is open to all three");
+        TestHelpers.InZone<FogCloudAreaEffect>(from.x, from.x, from.y, from.y, () =>
+            Assert(!Step(fighter) && Step(ghost) && Step(free),
+                $"No 5-foot step out of fog (PHB p.144), but with Freedom of Movement or incorporeal ({Why(fighter, MoveKind.FiveFootStep)})"));
+        TestHelpers.InZone<FogCloudAreaEffect>(to.x, to.x, to.y, to.y, () =>
+            Assert(!Step(fighter) && Ok(fighter, MoveKind.FiveFootStep) && Step(ghost) && Step(free), "Nor into it; another square may do"));
+        TestHelpers.InZone<SolidFogAreaEffect>(from.x, to.x, from.y, from.y, () =>
+            Assert(!Step(fighter) && !Step(ghost) && Step(free), "None in Solid Fog, an incorporeal creature's either (PHB p.281); Freedom of Movement allows it"));
+        fighter.ApplyCondition(CombatConditionType.Blinded, 5, "Test");
+        ghost.ApplyCondition(CombatConditionType.Blinded, 5, "Test");
+        Assert(Speed(ghost) == 6 && Speed(fighter) == 3, $"Blinded, an incorporeal creature keeps its full speed (MM p.311; CHR-249), a fighter half ({Speed(ghost)}, {Speed(fighter)})");
+        Assert(!Step(fighter) && Step(ghost), $"A blinded creature takes no 5-foot step (PHB p.304), an incorporeal one does (MM p.311) ({Why(fighter, MoveKind.FiveFootStep)})");
+    }
+
+    /// <summary>The west one of two free squares side by side, clear of the walls' and zones' marks.</summary>
+    private static Vector2Int? FreePair(SquareGrid grid)
+    {
+        for (int y = 1; y < grid.Height - 1; y++)
+            for (int x = 1; x < grid.Width - 2; x++)
+                if (grid.CanPlaceCreature(new Vector2Int(x, y), 1, null, bottomFeet: 0) && grid.CanPlaceCreature(new Vector2Int(x + 1, y), 1, null, bottomFeet: 0)
+                    && !GameManager.Instance.IsDifficultTerrain(new Vector2Int(x, y)) && !GameManager.Instance.IsDifficultTerrain(new Vector2Int(x + 1, y)))
+                    return new Vector2Int(x, y);
+        return null;
+    }
+
+    private static void TestMinimumMove()
+    {
+        GameManager gm = GameManager.Instance;
+        Vector2Int? spot = gm != null && gm.Grid != null ? FreePair(gm.Grid) : null;
+        if (!spot.HasValue)
+        {
+            Assert(false, "Minimum move: no two free squares");
+            return;
+        }
+        Vector2Int from = spot.Value, to = from + Vector2Int.right;
+        CharacterController c = Create("MM_Slow");
+        c.GridPosition = from;
+        Assert(!Ok(c, MoveKind.MinimumMove) && !MinimumMoveRules.IsTooSlow(c),
+            $"A speed of 30 ft. has no need of the 5-foot full-round move ({Why(c, MoveKind.MinimumMove)})");
+        ActionDefinition entry = ActionCatalog.Get(ActionIds.MinimumMove);
+        Assert(entry != null && !entry.IsAvailableTo(c), "Such a creature does not have the action");
+
+        c.Stats.BaseSpeed = 1;
+        TestHelpers.InZone<FogCloudAreaEffect>(from.x - 1, to.x, from.y - 1, from.y + 1, () =>
+        {
+            Assert(MinimumMoveRules.IsTooSlow(c) && Ok(c, MoveKind.MinimumMove) && entry.IsAvailableTo(c),
+                $"With a speed of 5 ft. a fogged square (2) is too far for a move: 5 ft. as a full-round action (PHB p.163) ({Why(c, MoveKind.MinimumMove)})");
+            AoOPathResult way = MinimumMoveRules.FindPath(c, to, out string no);
+            Assert(no == null && way.Path != null && way.Path.Count == 1 && way.Path[0] == to, $"Its way is the one square ({no})");
+            Assert(MinimumMoveRules.Refusal(c, from + new Vector2Int(3, 0)) != null, "Never farther than one square");
+            Assert(MinimumMoveRules.BestSquare(c, s => s == to ? 1f : 0f, 0f) == to && MinimumMoveRules.BestSquare(c, s => 0f, 0f) == null,
+                "The best square is the one the score puts above the floor");
+
+            c.Actions.UseMoveAction();
+            Assert(!Ok(c, MoveKind.MinimumMove), $"It takes a full-round action ({Why(c, MoveKind.MinimumMove)})");
+            c.StartNewTurn();
+            c.HasTakenFiveFootStep = true;
+            Assert(!Ok(c, MoveKind.MinimumMove), "Not after a 5-foot step (PHB p.144)");
+            c.HasTakenFiveFootStep = false;
+            c.Stats.FreedomOfMovementActive = true;
+            Assert(!MinimumMoveRules.IsTooSlow(c), "Freedom of Movement: the fog costs nothing extra, so an ordinary move does");
+            c.Stats.FreedomOfMovementActive = false;
+            c.ApplyCondition(CombatConditionType.Blinded, 5, "Test");
+            Assert(Speed(c) == 0 && Ok(c, MoveKind.MinimumMove),
+                $"Half of 5 ft. is no square at all: the full-round move is still there ({Speed(c)}; {Why(c, MoveKind.MinimumMove)})");
+            c.RemoveCondition(CombatConditionType.Blinded);
+            c.ApplyCondition(CombatConditionType.Paralyzed, 5, "Test");
+            Assert(!Ok(c, MoveKind.MinimumMove), $"A paralyzed creature may not move at all (PHB p.163) ({Why(c, MoveKind.MinimumMove)})");
+            Assert(!MinimumMoveRules.IsTooSlow(c) && !entry.IsAvailableTo(c), "Held, it is not too slow: it does not have the action");
+            c.RemoveCondition(CombatConditionType.Paralyzed);
+            c.ApplyCondition(CombatConditionType.Prone, 5, "Test");
+            Assert(!MinimumMoveRules.IsTooSlow(c) && !entry.IsAvailableTo(c), "Nor does a prone one, which stands up or crawls");
+            c.RemoveCondition(CombatConditionType.Prone);
+            Assert(MinimumMoveRules.IsTooSlow(c) && entry.IsAvailableTo(c), "Free and on its feet it has it again");
+        });
+        c.Stats.BaseSpeed = 0;
+        Assert(!Ok(c, MoveKind.MinimumMove), $"A creature with no speed of its own does not move ({Why(c, MoveKind.MinimumMove)})");
     }
 
     // ── The one move executor (batch 13 steps 9-10) ──────────────────────────────────────────────────────────────────

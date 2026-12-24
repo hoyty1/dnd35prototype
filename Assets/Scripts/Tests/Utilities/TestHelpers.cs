@@ -238,6 +238,27 @@ namespace Tests.Utilities
                 sceneGrid.ClearCreatureOccupancy(creature);
         }
 
+        /// <summary>
+        /// Runs <paramref name="body"/> with a zone of its kind in play over the squares <paramref name="x0"/>..<paramref name="x1"/>,
+        /// <paramref name="y0"/>..<paramref name="y1"/>, and takes the zone away again.
+        /// </summary>
+        public static void InZone<T>(int x0, int x1, int y0, int y1, System.Action body) where T : PersistentAreaEffect
+        {
+            T zone = new GameObject("TestZone_" + typeof(T).Name).AddComponent<T>();
+            for (int x = x0; x <= x1; x++)
+                for (int y = y0; y <= y1; y++)
+                    zone.AffectedCells.Add(new Vector2Int(x, y));
+            AreaEffectManager.Instance.RegisterAreaEffect(zone);
+            DarknessAreaEffect.InvalidateVisionCache();
+            try { body(); }
+            finally
+            {
+                AreaEffectManager.Instance.UnregisterAreaEffect(zone);
+                Object.DestroyImmediate(zone.gameObject);
+                DarknessAreaEffect.InvalidateVisionCache();
+            }
+        }
+
         /// <summary>Takes each creature out of its grid cells (<see cref="ReleaseFromGrid"/>), then destroys its GameObject (TST-058).</summary>
         public static void DestroyCharacters(params CharacterController[] creatures)
         {

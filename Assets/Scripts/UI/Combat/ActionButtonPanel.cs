@@ -20,6 +20,7 @@ public class ActionButtonPanel : MonoBehaviour
     private Button MoveButton => _combatUI != null ? _combatUI.MoveButton : null;
     private Button WithdrawButton => _combatUI != null ? _combatUI.WithdrawButton : null;
     private Button RunButton => _combatUI != null ? _combatUI.RunButton : null;
+    private Button MinimumMoveButton => _combatUI != null ? _combatUI.MinimumMoveButton : null;
     private Button TumbleButton => _combatUI != null ? _combatUI.TumbleButton : null;
     private Button FiveFootStepButton => _combatUI != null ? _combatUI.FiveFootStepButton : null;
     private Button DropProneButton => _combatUI != null ? _combatUI.DropProneButton : null;
@@ -610,7 +611,7 @@ public class ActionButtonPanel : MonoBehaviour
     /// <summary>A button through which a chosen flight goes on: a move, a withdraw, a run, standing up, a crawl, an Escape cast, breaking a wall.</summary>
     private bool IsFlightControl(Button button, string actionId)
         => button == CastSpellButton || button == UseImbuedSpellButton
-           || actionId == ActionIds.Move || actionId == ActionIds.Withdraw || actionId == ActionIds.Run || actionId == ActionIds.StandUp
+           || actionId == ActionIds.Move || actionId == ActionIds.Withdraw || actionId == ActionIds.Run || actionId == ActionIds.MinimumMove || actionId == ActionIds.StandUp
            || actionId == ActionIds.Crawl || actionId == ActionIds.AttackWall;
 
     /// <summary>Whether one of the PC's imbued spells is an Escape spell (D15: the only imbued cast a chosen flight allows).</summary>
@@ -634,6 +635,7 @@ public class ActionButtonPanel : MonoBehaviour
         if (button == MoveButton) return ActionIds.Move;
         if (button == WithdrawButton) return ActionIds.Withdraw;
         if (button == RunButton) return ActionIds.Run;
+        if (button == MinimumMoveButton) return ActionIds.MinimumMove;
         if (button == TumbleButton) return ActionIds.Move; // a tumble is a move (combat basics step 14)
         if (button == FiveFootStepButton) return ActionIds.FiveFootStep;
         if (button == DropProneButton) return ActionIds.DropProne;
@@ -714,6 +716,12 @@ public class ActionButtonPanel : MonoBehaviour
             ? $"Run (Full-Round, {RunRules.Multiplier(pc)}x move)"
             : $"Run ({(blockedByIterativeAttackSequence ? "Consumed by Full Round Attack" : runDisabledReason)})";
         states.Set(RunButton, new ActionButtonState(true, canRun, runLabel));
+
+        // The 5-foot move of a creature too slow for a square next to it (batch 17 step 4b; PHB p.163): shown only to one.
+        string minimumMoveDisabledReason = context.Gm != null ? context.Gm.GetMinimumMoveDisabledReason(pc) : "Unavailable";
+        bool canMinimumMove = string.IsNullOrEmpty(minimumMoveDisabledReason) && !blockedByIterativeAttackSequence;
+        states.Set(MinimumMoveButton, new ActionButtonState(MinimumMoveRules.IsTooSlow(pc), canMinimumMove,
+            canMinimumMove ? "Move 5 ft (Full-Round, provokes)" : $"Move 5 ft ({(blockedByIterativeAttackSequence ? "Consumed by Full Round Attack" : minimumMoveDisabledReason)})"));
 
         // Tumble (combat basics step 14, D5; PHB p.84): shown only to a creature trained in Tumble that its armor or load
         // does not slow; on when it may move. The move mode it opens tumbles at half speed (T cycles full speed at -10).
@@ -1736,6 +1744,7 @@ public class ActionButtonPanel : MonoBehaviour
         if (MoveButton != null) MoveButton.gameObject.SetActive(false);
         if (WithdrawButton != null) WithdrawButton.gameObject.SetActive(false);
         if (RunButton != null) RunButton.gameObject.SetActive(false);
+        if (MinimumMoveButton != null) MinimumMoveButton.gameObject.SetActive(false);
         if (SpringAttackButton != null) SpringAttackButton.gameObject.SetActive(false);
         if (ShotOnTheRunButton != null) ShotOnTheRunButton.gameObject.SetActive(false);
         if (WhirlwindAttackButton != null) WhirlwindAttackButton.gameObject.SetActive(false);
@@ -1797,6 +1806,7 @@ public class ActionButtonPanel : MonoBehaviour
         if (MoveButton != null) MoveButton.gameObject.SetActive(false);
         if (WithdrawButton != null) WithdrawButton.gameObject.SetActive(false);
         if (RunButton != null) RunButton.gameObject.SetActive(false);
+        if (MinimumMoveButton != null) MinimumMoveButton.gameObject.SetActive(false);
         if (TumbleButton != null) TumbleButton.gameObject.SetActive(false);
         if (FiveFootStepButton != null) FiveFootStepButton.gameObject.SetActive(false);
         if (DropProneButton != null) DropProneButton.gameObject.SetActive(false);

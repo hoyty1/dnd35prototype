@@ -11,7 +11,7 @@ namespace Tests.Grid
 /// The shared move search (PathSearch, ThreatSystem.PathThreats, MoveSearch; the AI's move choice weighs every square with
 /// one) against the plain search it replaced on 2026-12-23, kept here word for word as the reference (<see cref="PlainPath"/>,
 /// <see cref="PlainThreats"/>): on random boards (space sizes from Tiny to Huge, allies, foes with and without reach, swarms,
-/// dead creatures, difficult terrain, a Wall of Ice, a Wall of Force, a Resilient Sphere, fliers and heights, incorporeal movers,
+/// dead creatures, difficult terrain, fogs, a Wall of Ice, a Wall of Force, a Resilient Sphere, fliers and heights, incorporeal movers,
 /// shared squares) each destination gets the same path, square by square, and the same attacks of opportunity in the same
 /// order, from one search shared by all destinations and from a search of its own; so do a route and an end at two heights,
 /// a withdraw, a threat-avoiding route with its fallback, and the Console lines where they are shown.
@@ -163,8 +163,17 @@ public static class PathSearchTests
             Withdraw = Chance(25);
             ThroughEnemies = Chance(15) || Mover.Stats.IsSwarm;
             Threatened = Chance(40) ? ThreatSystem.GetSquaresThreatenedByEnemies(Mover, All) : null;
+
+            // Dealt last, so the boards before the fogs (batch 17 step 4b) are the ones they were.
+            Mover.Stats.Feats.Remove("Blind-Fight");
+            if (Chance(30))
+                Mover.Stats.Feats.Add("Blind-Fight");
+            if (Chance(35))
+                Barrier<FogCloudAreaEffect>(Grid.GetOccupiedSquares(Square(), dice.Next(2, 6)));
+            if (Chance(20))
+                Barrier<SolidFogAreaEffect>(Grid.GetOccupiedSquares(Square(), dice.Next(2, 5)));
             Name = $"board {seed}: a {Mover.Stats.CurrentSizeCategory}{(Mover.Stats.IsSwarm ? " swarm" : string.Empty)} mover at {Mover.GridPosition}, "
-                + $"{Mover.ElevationFeet} ft. up, range {MaxRange}, {_barriers.Count} barriers, {_difficult.Count} difficult squares"
+                + $"{Mover.ElevationFeet} ft. up, range {MaxRange}, {_barriers.Count} barriers and fogs, {_difficult.Count} difficult squares"
                 + (Withdraw ? ", withdrawing" : string.Empty) + (Threatened != null ? ", avoiding threats" : string.Empty);
         }
 
@@ -440,7 +449,7 @@ public static class PathSearchTests
                 }
                 path.Reverse();
 
-                int pathCost = SquareGridUtils.CalculatePathCost(mover, start, path, ignoreDifficultTerrain);
+                int pathCost = SquareGridUtils.CalculatePathCost(mover, start, path, ignoreDifficultTerrain, moverBottomFeet);
                 if (pathCost > maxRange && path.Count > 0)
                 {
                     Debug.Log($"[SquareGrid] A* path cost {pathCost} exceeds maxRange {maxRange}, trimming...");
@@ -449,7 +458,7 @@ public static class PathSearchTests
 
                 result.Path = path;
 
-                Debug.Log($"[SquareGrid] A* path found: {path.Count} steps, cost {SquareGridUtils.CalculatePathCost(mover, start, path, ignoreDifficultTerrain)} from ({start.x},{start.y}) to ({destination.x},{destination.y})");
+                Debug.Log($"[SquareGrid] A* path found: {path.Count} steps, cost {SquareGridUtils.CalculatePathCost(mover, start, path, ignoreDifficultTerrain, moverBottomFeet)} from ({start.x},{start.y}) to ({destination.x},{destination.y})");
                 return result;
             }
 
@@ -476,8 +485,10 @@ public static class PathSearchTests
                 bool isDiag = SquareGridUtils.IsDiagonalStep(current, neighbor);
                 int stepCost = isDiag ? DIAG_COST : ORTH_COST;
 
-                if (!ignoreDifficultTerrain && SquareGridUtils.IsDifficultTerrainForMovement(mover, neighbor))
-                    stepCost *= 2;
+                // The price of a square (batch 17 step 4b): twice the weight in difficult terrain as before, fog by its own cost.
+                SquareCost price = ignoreDifficultTerrain ? SquareCost.Of(false) : MoveCost.Into(mover, neighbor, moverBottomFeet);
+                if (price.Hampered)
+                    stepCost = Mathf.CeilToInt(stepCost * price.Thirds / 3f - 1e-4f);
 
                 if (threatenedSquares != null && threatenedSquares.Contains(current))
                 {
@@ -533,7 +544,7 @@ public static class PathSearchTests
             while (path.Count > 0)
             {
                 Vector2Int end = path[path.Count - 1];
-                if (SquareGridUtils.CalculatePathCost(mover, start, path, ignoreDifficultTerrain) <= maxRange
+                if (SquareGridUtils.CalculatePathCost(mover, start, path, ignoreDifficultTerrain, moverBottomFeet) <= maxRange
                     && grid.CanTraversePathNode(end, moverSizeSquares, mover, true, allowThroughAllies, allowThroughEnemies, allowDestinationEnemyOverlap,
                         end == destination ? destinationFeet : moverBottomFeet))
                     break;

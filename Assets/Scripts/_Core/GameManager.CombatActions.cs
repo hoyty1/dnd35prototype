@@ -248,7 +248,7 @@ public partial class GameManager
             // The direct-attack gate, read only (AttackLegality): the Improved Grab hold bar (MM p.310, CMB-163), the
             // Resilient Sphere (CMB-092) and a known failed Sanctuary or Hide from Undead save (D6). An unrolled ward stays
             // a target: the click rolls the save.
-            if (!IsDirectlyAttackableNoReach(attacker, candidate))
+            if (!IsDirectlyAttackableNoReach(attacker, candidate, intent))
                 continue;
 
             valid.Add(candidate);
@@ -257,7 +257,7 @@ public partial class GameManager
         return valid;
     }
 
-    private List<CharacterController> GetValidMeleeTargets(CharacterController attacker)
+    private List<CharacterController> GetValidMeleeTargets(CharacterController attacker, AttackIntent intent)
     {
         var valid = new List<CharacterController>();
         if (attacker == null)
@@ -272,7 +272,7 @@ public partial class GameManager
 
             // No visibility filter: a pinpointed creature is a target, and so (until the believed-square UI, CMB-094) is an
             // unseen one the PC has not pinpointed; the attack's last-known-square auto-miss and miss chance apply.
-            if (attacker.IsTargetInCurrentWeaponRange(candidate) && IsDirectlyAttackableNoReach(attacker, candidate))
+            if (attacker.IsTargetInCurrentWeaponRange(candidate) && IsDirectlyAttackableNoReach(attacker, candidate, intent))
                 valid.Add(candidate);
         }
 
@@ -295,7 +295,7 @@ public partial class GameManager
                 continue;
             if (!TeamUtility.IsEnemy(attacker, candidate))
                 continue;
-            if (attacker.IsTargetInUnarmedReach(candidate) && IsDirectlyAttackableNoReach(attacker, candidate))
+            if (attacker.IsTargetInUnarmedReach(candidate) && IsDirectlyAttackableNoReach(attacker, candidate, AttackIntent.ForNaturalBesideWeapon()))
                 valid.Add(candidate);
         }
         return valid;
@@ -303,10 +303,11 @@ public partial class GameManager
 
     /// <summary>
     /// The direct-attack gate without its reach test (the caller runs its own for the attack mode): the hold bar, the
-    /// Resilient Sphere and a known failed ward save (AttackLegality.Check; batch 12 step 12). Never rolls.
+    /// Resilient Sphere, a known failed ward save, line of effect and Solid Fog (AttackLegality.Check; batch 12 step 12), for
+    /// the attack <paramref name="intent"/> names, as the executor judges it. Never rolls.
     /// </summary>
-    private static bool IsDirectlyAttackableNoReach(CharacterController attacker, CharacterController target)
-        => AttackLegality.Check(attacker, target, DirectAttackKind.Weapon, null, AttackLegalityChecks.Sphere | AttackLegalityChecks.HoldBar | AttackLegalityChecks.Ward | AttackLegalityChecks.Charm | AttackLegalityChecks.LineOfEffect).Ok;
+    private static bool IsDirectlyAttackableNoReach(CharacterController attacker, CharacterController target, AttackIntent intent)
+        => AttackLegality.Check(attacker, target, DirectAttackKind.Weapon, intent, AttackLegalityChecks.Sphere | AttackLegalityChecks.HoldBar | AttackLegalityChecks.Ward | AttackLegalityChecks.Charm | AttackLegalityChecks.LineOfEffect).Ok;
 
     /// <summary>The targets of the attack mode of <paramref name="intent"/> (null: the PC UI's, AttackIntent.ForUi).</summary>
     private List<CharacterController> GetValidTargetsForCurrentWeapon(CharacterController attacker, AttackIntent intent = null)
@@ -317,7 +318,7 @@ public partial class GameManager
         intent ??= AttackIntent.ForUi(this, attacker);
         return IsAttackModeRanged(attacker, null, intent)
             ? GetValidRangedTargets(attacker, intent)
-            : GetValidMeleeTargets(attacker);
+            : GetValidMeleeTargets(attacker, intent);
     }
 
     /// <summary>Reach or range for the attack mode of <paramref name="intent"/> (null: the PC UI's, AttackIntent.ForUi).</summary>
@@ -722,7 +723,7 @@ public partial class GameManager
     {
         CharacterController pc = ActivePC;
         // A run is level (R11, combat basics step 13): no height to choose.
-        if (pc == null || stepFeet == 0 || !IsOrdinaryMoveSelection || _isSelectingRun || IsSelectingMoveAttackMove)
+        if (pc == null || stepFeet == 0 || !IsOrdinaryMoveSelection || _selectingFullRoundMove.HasValue || IsSelectingMoveAttackMove)
             return false;
         if (!AerialMovementRules.MovesByFlying(pc))
         {
@@ -794,7 +795,7 @@ public partial class GameManager
     public TumbleMode CycleUiTumbleMode()
     {
         CharacterController pc = ActivePC;
-        if (pc == null || !IsOrdinaryMoveSelection || _isSelectingWithdraw || _isSelectingRun || IsSelectingMoveAttackMove)
+        if (pc == null || !IsOrdinaryMoveSelection || _isSelectingWithdraw || _selectingFullRoundMove.HasValue || IsSelectingMoveAttackMove)
             return _uiTumbleMode;
         if (!TumbleRules.CanTumble(pc))
         {
@@ -833,7 +834,7 @@ public partial class GameManager
     {
         string head = _isSelectingWithdraw ? $"{pc.Stats.CharacterName} - {WithdrawIndicator(pc)}" : $"{pc.Stats.CharacterName} - Click a tile to move (right-click/ESC or own tile to cancel)";
         // The tumble toggle (D5): shown to a creature that may tumble.
-        if (!_isSelectingWithdraw && !_isSelectingRun && !IsSelectingMoveAttackMove && TumbleRules.CanTumble(pc))
+        if (!_isSelectingWithdraw && !_selectingFullRoundMove.HasValue && !IsSelectingMoveAttackMove && TumbleRules.CanTumble(pc))
             head += _uiTumbleMode == TumbleMode.HalfSpeed ? " | Tumble: half speed (T)"
                 : _uiTumbleMode == TumbleMode.Accelerated ? " | Tumble: full speed, -10 (T)"
                 : " | Tumble: off (T)";
@@ -878,7 +879,7 @@ public partial class GameManager
         }
 
         // A run (combat basics step 13, CMB-202): its straight line (MovementService.FindRunPath).
-        if (_isSelectingRun)
+        if (_selectingFullRoundMove.HasValue)
         {
             HandleRunMovementClick(pc, cell);
             return;
@@ -982,7 +983,7 @@ public partial class GameManager
     }
 
     /// <summary>
-    /// The PC's click in run mode (combat basics step 13, CMB-202): the straight line MovementService.FindRunPath finds (the
+    /// The PC's click in run mode, or in that of the 5-foot full-round move (combat basics step 13, CMB-202; batch 17 step 4b): the straight line MovementService.FindRunPath finds (the
     /// rule the AI's run and the harness's Step.Run go through in ExecuteMoveAction), a refusal named in the log; the own
     /// tile cancels. A line that provokes asks first, as any move does; then the catalog's run entry with MoveRequest.ForUiRun.
     /// </summary>
@@ -995,19 +996,19 @@ public partial class GameManager
         }
         if (_movementService == null)
             return;
-        int budget = GetRunMoveRangeSquares(pc);
-        string why = "no movement left";
-        AoOPathResult line = budget > 0 ? _movementService.FindRunPath(pc, cell.Coords, budget, out why) : null;
+        MoveKind kind = _selectingFullRoundMove ?? MoveKind.Run;
+        string verb = kind == MoveKind.Run ? "run" : "move";
+        AoOPathResult line = FindFullRoundPath(pc, kind, cell.Coords, out string why);
         if (line == null || line.Path == null || line.Path.Count == 0)
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{pc.Stats.CharacterName} cannot run there: {why}."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{pc.Stats.CharacterName} cannot {verb} there: {why}."));
             return;
         }
 
         if (line.ProvokedAoOs == null || line.ProvokedAoOs.Count == 0)
         {
-            _isSelectingRun = false;
-            StartCoroutine(ExecuteRunMovement(pc, new List<Vector2Int>(line.Path), null));
+            _selectingFullRoundMove = null;
+            StartCoroutine(ExecuteRunMovement(pc, kind, new List<Vector2Int>(line.Path), null));
             return;
         }
 
@@ -1022,14 +1023,14 @@ public partial class GameManager
         ShowAoOActionConfirmation(new AoOProvokingActionInfo
         {
             ActionType = AoOProvokingAction.Movement,
-            ActionName = "RUN",
-            ActionDescription = $"Run to ({cell.Coords.x},{cell.Coords.y})",
+            ActionName = verb.ToUpperInvariant(),
+            ActionDescription = $"{(kind == MoveKind.Run ? "Run" : "Move 5 ft.")} to ({cell.Coords.x},{cell.Coords.y})",
             Actor = pc,
             ThreateningEnemies = uniqueThreateners,
             OnProceed = () =>
             {
-                _isSelectingRun = false;
-                StartCoroutine(ExecuteRunMovement(pc, new List<Vector2Int>(line.Path), line.ProvokedAoOs));
+                _selectingFullRoundMove = null;
+                StartCoroutine(ExecuteRunMovement(pc, kind, new List<Vector2Int>(line.Path), line.ProvokedAoOs));
             },
             OnCancel = () =>
             {
@@ -1045,7 +1046,7 @@ public partial class GameManager
     /// The PC's run along the clicked straight <paramref name="path"/> (combat basics step 13): the catalog's run entry with
     /// <see cref="MoveRequest.ForUiRun"/> through RunPlayerActionInline, as the PC's move is (<see cref="ExecuteMovement(CharacterController, List{Vector2Int}, bool, List{AoOThreatInfo}, FlightPlan, int?)"/>).
     /// </summary>
-    private IEnumerator ExecuteRunMovement(CharacterController pc, List<Vector2Int> path, List<AoOThreatInfo> provokedAoOs)
+    private IEnumerator ExecuteRunMovement(CharacterController pc, MoveKind kind, List<Vector2Int> path, List<AoOThreatInfo> provokedAoOs)
     {
         if (pc == null || pc.Stats == null || path == null || path.Count == 0)
             yield break;
@@ -1055,9 +1056,9 @@ public partial class GameManager
         if (_pathPreview != null) _pathPreview.HidePath();
         if (_hoverMarker != null) _hoverMarker.Hide();
 
-        ActionContext ctx = ActionContext.For(ActionIds.Run, pc, ActorSource.Ui);
+        ActionContext ctx = ActionContext.For(kind == MoveKind.Run ? ActionIds.Run : ActionIds.MinimumMove, pc, ActorSource.Ui);
         ctx.Cell = path[path.Count - 1];
-        ctx.CoreRequest = MoveRequest.ForUiRun(pc, path, provokedAoOs, PlayerMoveSecondsPerStep);
+        ctx.CoreRequest = MoveRequest.ForUiFullRound(kind, pc, path, provokedAoOs, PlayerMoveSecondsPerStep);
         IEnumerator run = RunPlayerActionInline(ctx, new ActionOutcome());
         while (run.MoveNext())
             yield return run.Current;
@@ -1819,7 +1820,7 @@ public partial class GameManager
             // As highlighted (CMB-131); a natural step beside the weapon, its own natural-reach targets (combat basics step 6).
             CharacterController retarget = _retargetStepTargets != null ? GetRetargetStepTargetInCell(cell) : GetAttackTargetInCell(pc, cell);
             Legality retargetLegality = retarget != null
-                ? AttackLegality.Check(pc, retarget, DirectAttackKind.Weapon, null, AttackLegalityChecks.Sphere | AttackLegalityChecks.HoldBar | AttackLegalityChecks.Ward | AttackLegalityChecks.Charm | AttackLegalityChecks.LineOfEffect)
+                ? AttackLegality.Check(pc, retarget, DirectAttackKind.Weapon, _retargetStepTargets != null ? AttackIntent.ForNaturalBesideWeapon() : AttackIntent.ForUi(this, pc), AttackLegalityChecks.Sphere | AttackLegalityChecks.HoldBar | AttackLegalityChecks.Ward | AttackLegalityChecks.Charm | AttackLegalityChecks.LineOfEffect)
                 : Legality.Allowed();
             if (!retargetLegality.Ok)
             {
@@ -1897,7 +1898,7 @@ public partial class GameManager
         {
             // A creature holding with one body part attacks only other opponents (MM p.310, CMB-149), nothing passes a
             // Resilient Sphere (CMB-092), and a known failed ward save bars the target (D6): the shared gate.
-            Legality clickLegality = AttackLegality.Check(pc, clicked, DirectAttackKind.Weapon, null, AttackLegalityChecks.Sphere | AttackLegalityChecks.HoldBar | AttackLegalityChecks.Ward | AttackLegalityChecks.Charm | AttackLegalityChecks.LineOfEffect);
+            Legality clickLegality = AttackLegality.Check(pc, clicked, DirectAttackKind.Weapon, AttackIntent.ForUi(this, pc), AttackLegalityChecks.Sphere | AttackLegalityChecks.HoldBar | AttackLegalityChecks.Ward | AttackLegalityChecks.Charm | AttackLegalityChecks.LineOfEffect);
             if (!clickLegality.Ok)
             {
                 CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", clickLegality.Reason));
@@ -1938,8 +1939,12 @@ public partial class GameManager
         // A creature holding with one body part attacks only other opponents, with its off hand too (MM p.310; delegated
         // RAW reading 2026-10-14, CMB-163); the selection stays open for another target.
         // The same gate also refuses a target across a Resilient Sphere (CMB-092) or behind a ward this attacker failed
-        // to overcome (D6), before any cost.
-        Legality offHandLegality = AttackLegality.Check(attacker, clicked, DirectAttackKind.Weapon, null, AttackLegalityChecks.Sphere | AttackLegalityChecks.HoldBar | AttackLegalityChecks.Ward | AttackLegalityChecks.Charm | AttackLegalityChecks.LineOfEffect);
+        // to overcome (D6), before any cost. It judges the off-hand weapon and how it is used, as the executor does
+        // (AttackSequenceRequest.ForUiOffHand), not the main hand's: Solid Fog stops the throw, not the melee attack (PHB p.281).
+        bool useThrownRange = _isSelectingOffHandThrownTarget
+            || (_currentOffHandWeapon != null && _currentOffHandWeapon.IsThrown && AttackIntent.ForUi(this, attacker).ThrownSelected);
+        AttackIntent offHandIntent = AttackIntent.ForMode(useThrownRange ? AttackMode.Thrown : AttackMode.Melee, _currentOffHandWeapon);
+        Legality offHandLegality = AttackLegality.Check(attacker, clicked, DirectAttackKind.Weapon, offHandIntent, AttackLegalityChecks.Sphere | AttackLegalityChecks.HoldBar | AttackLegalityChecks.Ward | AttackLegalityChecks.Charm | AttackLegalityChecks.LineOfEffect);
         if (!offHandLegality.Ok)
         {
             CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", offHandLegality.Reason));
@@ -1959,9 +1964,6 @@ public partial class GameManager
             ShowActionChoices();
             return;
         }
-
-        bool useThrownRange = _isSelectingOffHandThrownTarget
-            || (offHandWeapon.IsThrown && AttackIntent.ForUi(this, attacker).ThrownSelected);
 
         Debug.Log($"[OffHand] HandleOffHandTargetClick attacker={attacker.Stats.CharacterName} target={target.Stats.CharacterName} mode={(useThrownRange ? "Thrown" : "Melee")} weapon={offHandWeapon.Name}");
 
@@ -2839,19 +2841,20 @@ public partial class GameManager
 
         // A natural attack beside the weapon reaches as far as the natural reach (MM p.311; CMB-077): the step's own test.
         bool naturalBesideStep = !rangedMode && NextStepKind(req, attacker, false) == AttackStepKind.NaturalBesideWeapon;
+        AttackIntent stepIntent = naturalBesideStep ? AttackIntent.ForNaturalBesideWeapon() : intent;
         bool needsRetarget = currentTarget == null
             || currentTarget.Stats == null
             || currentTarget.Stats.IsDead
             || (naturalBesideStep ? !attacker.IsTargetInUnarmedReach(currentTarget) : !IsTargetInCurrentWeaponRange(attacker, currentTarget, intent))
             // A creature holding with one body part attacks only other opponents (MM p.310, CMB-163); nothing passes a
             // Resilient Sphere (CMB-092); a failed ward save bars the target (D6): the shared gate.
-            || !IsDirectlyAttackableNoReach(attacker, currentTarget);
+            || !IsDirectlyAttackableNoReach(attacker, currentTarget, stepIntent);
 
         if (needsRetarget)
         {
             if (currentTarget != null && currentTarget.Stats != null && !currentTarget.Stats.IsDead)
             {
-                Legality sequenceLegality = AttackLegality.Check(attacker, currentTarget, DirectAttackKind.Weapon, null,
+                Legality sequenceLegality = AttackLegality.Check(attacker, currentTarget, DirectAttackKind.Weapon, stepIntent,
                     AttackLegalityChecks.Sphere | AttackLegalityChecks.HoldBar | AttackLegalityChecks.Ward | AttackLegalityChecks.Charm | AttackLegalityChecks.LineOfEffect);
                 CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", !sequenceLegality.Ok
                     ? sequenceLegality.Reason

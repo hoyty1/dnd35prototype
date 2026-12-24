@@ -38,6 +38,7 @@ public static class ActionPanelParityTests
         { "MoveButton", ActionIds.Move },
         { "WithdrawButton", ActionIds.Withdraw },
         { "RunButton", ActionIds.Run },
+        { "MinimumMoveButton", ActionIds.MinimumMove },
         { "FiveFootStepButton", ActionIds.FiveFootStep },
         { "DropProneButton", ActionIds.DropProne },
         { "StandUpButton", ActionIds.StandUp },

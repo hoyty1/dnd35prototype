@@ -372,6 +372,13 @@ public static class ActionCatalog
         l.Add(Def(ActionIds.Run, "Run", Mv, ActionCostType.FullRound, ProvokeRule.ByMovement, ActionTargetKind.Cell, ActionRoles.Retreat | ActionRoles.Approach,
                 "PHB p.144 (run), p.99 (Run feat), p.148 (no run across difficult terrain), Table 8-2; MM p.312 (a flier runs in a straight line)", ImplStatus.New)
             .Run(new MoveActionExecutor(MoveKind.Run), ActionUiAfter.ShowChoices));
+        // The 5-foot move of a creature too slow for one square (batch 17 step 4b, R6): the same executor with
+        // MoveKind.MinimumMove. Only such a creature has the action (MinimumMoveRules.IsTooSlow).
+        l.Add(Def(ActionIds.MinimumMove, "Move 5 Feet (Too Slow for a Square)", Mv, ActionCostType.FullRound, ProvokeRule.ByMovement, ActionTargetKind.Cell,
+                ActionRoles.Retreat | ActionRoles.Approach,
+                "PHB p.163 (minimum movement: 5 ft. as a full-round action, not over impassable terrain, provokes), p.137", ImplStatus.New)
+            .Run(new MoveActionExecutor(MoveKind.MinimumMove), ActionUiAfter.ShowChoices)
+            .For(MinimumMoveRules.IsTooSlow));
         l.Add(Def(ActionIds.Crawl, "Crawl", P, ActionCostType.Move, ProvokeRule.Yes, ActionTargetKind.Cell, ActionRoles.Posture | ActionRoles.Retreat,
                 "PHB p.142-143 (crawling: 5 ft as a move action, provokes from every attacker that threatens it at any point of the crawl, D5), p.311 (prone)",
                 ImplStatus.Extracted)

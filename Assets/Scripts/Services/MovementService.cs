@@ -24,7 +24,9 @@ public enum MoveKind
     Charge,
     /// <summary>A prone creature's crawl, 5 ft as a move action (PHB p.142-143; GameManager.ActionCore_Crawl, the crawl entry's executor). The step hooks
     /// read it; the crawl has its own legality (GameManager.IsValidCrawlDestination, CrawlActionExecutor.CanExecute), not <see cref="MovementService.CanStartMovement"/>.</summary>
-    Crawl
+    Crawl,
+    /// <summary>5 ft as a full-round action by a creature too slow for one square (PHB p.163; <see cref="MinimumMoveRules"/>, batch 17 step 4b).</summary>
+    MinimumMove
 }
 
 /// <summary>
@@ -383,22 +385,23 @@ public class MovementService : MonoBehaviour
 
         int size = Mathf.Max(1, mover.GetVisualSquaresOccupied());
         List<Vector2Int> covered = SquareGridUtils.GetSquaresCoveredBySweptSpace(start, destination, size);
-        for (int i = 0; i < covered.Count; i++)
-        {
-            if (MovementTerrain.Classify(mover, covered[i], out string hindrance) != SquareHindrance.None)
-            {
-                refusal = hindrance + " is on the straight line (no run across it, PHB p.144)";
-                return result;
-            }
-        }
         // It cannot see where it is going through a fog, cloud or sleet on its starting space or its line (PHB p.144;
-        // RunRules.IsSightObscuredAt, delegated RAW reading 2026-12-20).
+        // RunRules.IsSightObscuredAt, delegated RAW reading 2026-12-20). Asked before the ground, so that a fog is named as
+        // what it is; it stops the creatures that fog does not slow too (Freedom of Movement gives no sight, DR29).
         List<PersistentAreaEffect> zones = AreaEffectManager.Instance != null ? AreaEffectManager.Instance.GetAllAreaEffects() : null;
         for (int i = 0; zones != null && zones.Count > 0 && i < covered.Count; i++)
         {
             if (RunRules.IsSightObscuredAt(mover, covered[i], zones, out string obscurer))
             {
                 refusal = obscurer + " hides where it is going (no run, PHB p.144)";
+                return result;
+            }
+        }
+        for (int i = 0; i < covered.Count; i++)
+        {
+            if (MovementTerrain.Classify(mover, covered[i], out string hindrance) != SquareHindrance.None)
+            {
+                refusal = hindrance + " is on the straight line (no run across it, PHB p.144)";
                 return result;
             }
         }
@@ -669,7 +672,7 @@ public class MovementService : MonoBehaviour
         List<Vector2Int> adjacent = GetAdjacentSquares(character.GridPosition);
         for (int i = 0; i < adjacent.Count; i++)
         {
-            if (IsValidAdjacentStepDestination(character, adjacent[i], disallowDifficultTerrain: true))
+            if (IsValidFiveFootStepDestination(character, adjacent[i]))
                 return true;
         }
 
@@ -682,8 +685,14 @@ public class MovementService : MonoBehaviour
         if (!CanStartMovement(character, MoveKind.FiveFootStep, 1).Ok)
             return false;
 
-        return IsValidAdjacentStepDestination(character, destination, disallowDifficultTerrain: true);
+        return IsValidFiveFootStepDestination(character, destination);
     }
+
+    /// <summary>A square for a 5-foot step: next to the creature, open, and no fog or bad ground there or where it stands
+    /// (PHB p.144; <see cref="MovementTerrain.FogStepRefusal"/>).</summary>
+    private bool IsValidFiveFootStepDestination(CharacterController character, Vector2Int destination)
+        => IsValidAdjacentStepDestination(character, destination, disallowDifficultTerrain: true)
+           && MovementTerrain.FogStepRefusal(character, destination) == null;
 
     // ========== MOVEMENT LEGALITY (batch 12 step 22; GRID-019, GRID-022) ==========
 
@@ -696,8 +705,8 @@ public class MovementService : MonoBehaviour
     /// <list type="bullet">
     /// <item>No movement while prone (stand up or crawl first, PHB p.142-143), grappling or pinned (only the grapple's own
     /// move, PHB p.156-157), held by a condition that prevents movement, or with no speed left this turn (a web).</item>
-    /// <item>A 5-foot step: not in a round with any other movement, only one, and not with a speed of 5 ft or less
-    /// (PHB p.144). Any other movement: not after a 5-foot step (PHB p.144; p.143 for the withdraw).</item>
+    /// <item>A 5-foot step: not in a round with any other movement, only one, not with a speed of 5 ft or less, and not
+    /// while blinded or in a fog (PHB p.144, p.304; <see cref="MovementTerrain.FogStepRefusal"/>). Any other movement: not after a 5-foot step (PHB p.144; p.143 for the withdraw).</item>
     /// <item>Withdraw: a full-round action, double speed, not while blinded (PHB p.143). Restricted Withdraw: a creature
     /// limited to a single action (<see cref="ActionEconomy.SingleActionOnly"/>: slowed, disabled, staggered) withdraws as
     /// a standard action, up to its speed (PHB p.144); <see cref="WithdrawKindFor"/> picks the kind.</item>
@@ -708,6 +717,7 @@ public class MovementService : MonoBehaviour
     /// <item>A charge takes the charge core's action rule (<see cref="ChargeRules.HasChargeAction"/>, D2): a full-round
     /// action at double speed, or a partial charge at speed. ChargeCore.CanCharge asks this check for the charge's
     /// movement; its lane, target and attack stay the charge core's.</item>
+    /// <item>The 5-foot full-round move of a creature too slow for one square (PHB p.163): <see cref="MinimumMoveRules"/>.</item>
     /// <item>With <paramref name="actionPaid"/> (an ordinary move only): the move's action is already paid, so the action
     /// check is skipped: the second leg of a split move (Spring Attack, Shot on the Run; combat basics step 18), whose move
     /// action the first leg spent. Every other bar holds.</item>
@@ -754,6 +764,22 @@ public class MovementService : MonoBehaviour
         if (actor.ElevationFeet > 0 && !AerialMovementRules.IsFlying(actor))
             return Legality.Refused("Above the ground without flying: only up or down (Levitate, PHB p.248)");
 
+        if (kind == MoveKind.MinimumMove)
+        {
+            // A full-round action (PHB p.163) of a creature that may move, but not one square: asked before the speed, which
+            // may be rounded down to nothing. What holds a creature in place holds it here too.
+            string held = StepHaltReason(actor, kind);
+            if (held != null)
+                return Legality.Refused("Cannot move: " + held);
+            if (actor.HasTakenFiveFootStep)
+                return Legality.Refused("Cannot move after a 5-foot step");
+            if (actions.MoveActionOnly || actions.SingleActionOnly || !actions.HasFullRoundAction)
+                return Legality.Refused("Requires a full-round action");
+            if (squares > 1)
+                return Legality.Refused("This move covers one square");
+            return MinimumMoveRules.IsTooSlow(actor) ? Legality.Allowed() : Legality.Refused("Fast enough for an ordinary move");
+        }
+
         int speed = SingleMoveBudgetSquares(actor);
         if (speed <= 0)
             return Legality.Refused("Cannot move this turn");
@@ -768,6 +794,11 @@ public class MovementService : MonoBehaviour
                 return Legality.Refused("A speed of 5 ft or less allows no 5-foot step");
             if (squares > 1)
                 return Legality.Refused("A 5-foot step moves one square");
+            // Not while blinded, nor out of a fog (PHB p.144, p.163, p.304; batch 17 step 4b, DR22); a fogged destination is
+            // CanTake5FootStep's.
+            string unseen = MovementTerrain.FogStepRefusal(actor);
+            if (unseen != null)
+                return Legality.Refused(unseen);
             return Legality.Allowed();
         }
 

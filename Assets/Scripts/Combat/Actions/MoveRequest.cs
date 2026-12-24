@@ -15,7 +15,7 @@ public enum MoveSpend
     None,
     /// <summary>The movement pays its own action in the executor: the withdraw's full-round action, or a Restricted
     /// Withdraw's standard action (PHB p.143-144; GameManager.TrySpendWithdrawAction); the run's full-round action (PHB
-    /// p.144; GameManager.TrySpendRunAction, combat basics step 13).</summary>
+    /// p.144), or that of a creature too slow for a square (PHB p.163); GameManager.TrySpendFullRoundMove.</summary>
     ExecutorOwned
 }
 
@@ -44,7 +44,7 @@ public enum MoveQuirk
 public sealed class MoveRequest
 {
     public CharacterController Mover;
-    /// <summary><see cref="MoveKind.Move"/>, <see cref="MoveKind.Withdraw"/> or <see cref="MoveKind.Run"/>; a withdraw walks as
+    /// <summary><see cref="MoveKind.Move"/>, <see cref="MoveKind.Withdraw"/>, <see cref="MoveKind.Run"/> or <see cref="MoveKind.MinimumMove"/>; a withdraw walks as
     /// <see cref="MovementService.WithdrawKindFor"/> says (a Restricted Withdraw for a creature limited to one action).</summary>
     public MoveKind Kind = MoveKind.Move;
     /// <summary>The path to walk (the PC's click); null: the executor finds one to <see cref="Destination"/>.</summary>
@@ -126,6 +126,9 @@ public sealed class MoveRequest
     /// <summary>A run (<see cref="MoveKind.Run"/>; combat basics step 13): a straight line, its own full-round action.</summary>
     public bool IsRun => Kind == MoveKind.Run;
 
+    /// <summary>The 5-foot full-round move of a creature too slow for a square (<see cref="MinimumMoveRules"/>; batch 17 step 4b).</summary>
+    public bool IsMinimumMove => Kind == MoveKind.MinimumMove;
+
     public bool Has(MoveQuirk quirk) => (Quirks & quirk) == quirk;
 
     /// <summary>The PC's move or withdraw along the clicked <paramref name="path"/>: spent before the first step (the move
@@ -187,14 +190,20 @@ public sealed class MoveRequest
     /// action (<see cref="MoveSpend.ExecutorOwned"/>), spent before the first step, walked by the per-step loop.
     /// </summary>
     public static MoveRequest ForUiRun(CharacterController pc, List<Vector2Int> path, List<AoOThreatInfo> provokedAoOs, float secondsPerStep, MoveAttempt attempt = null)
+        => ForUiFullRound(MoveKind.Run, pc, path, provokedAoOs, secondsPerStep, attempt);
+
+    /// <summary><see cref="ForUiRun"/>, or with <see cref="MoveKind.MinimumMove"/> the PC's 5-foot full-round move.</summary>
+    public static MoveRequest ForUiFullRound(MoveKind kind, CharacterController pc, List<Vector2Int> path, List<AoOThreatInfo> provokedAoOs, float secondsPerStep, MoveAttempt attempt = null)
     {
         MoveRequest r = ForUi(pc, path, provokedAoOs, withdraw: false, secondsPerStep, attempt);
-        r.Kind = MoveKind.Run;
+        r.Kind = kind;
         r.Spend = MoveSpend.ExecutorOwned;
         r.AllowConvertStandard = false;
-        r.Label = "AoO (Run)";
+        r.Label = FullRoundLabel(kind);
         return r;
     }
+
+    private static string FullRoundLabel(MoveKind kind) => kind == MoveKind.Run ? "AoO (Run)" : "AoO (5-ft move)";
 
     /// <summary>
     /// An NPC, summon or compulsion run to <paramref name="destination"/> (combat basics step 13: the frightened flight's
@@ -202,10 +211,14 @@ public sealed class MoveRequest
     /// (<see cref="MoveSpend.ExecutorOwned"/>), walked by the segment walker.
     /// </summary>
     public static MoveRequest ForAIRun(CharacterController mover, Vector2Int destination, float secondsPerStep, MoveAttempt attempt = null)
+        => ForAIFullRound(MoveKind.Run, mover, destination, secondsPerStep, attempt);
+
+    /// <summary><see cref="ForAIRun"/>, or with <see cref="MoveKind.MinimumMove"/> the creature's 5-foot full-round move.</summary>
+    public static MoveRequest ForAIFullRound(MoveKind kind, CharacterController mover, Vector2Int destination, float secondsPerStep, MoveAttempt attempt = null)
     {
         MoveRequest r = ForAI(mover, destination, secondsPerStep, MoveSpend.ExecutorOwned, attempt);
-        r.Kind = MoveKind.Run;
-        r.Label = "AoO (Run)";
+        r.Kind = kind;
+        r.Label = FullRoundLabel(kind);
         return r;
     }
 

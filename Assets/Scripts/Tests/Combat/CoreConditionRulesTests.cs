@@ -331,6 +331,11 @@ public static class CoreConditionRulesTests
             Assert(Mathf.Approximately(attacker.Stats.ConditionMovementMultiplier, 0.5f),
                 "Blinded halves movement speed",
                 $"movementMultiplier={attacker.Stats.ConditionMovementMultiplier}");
+            attacker.Stats.Feats.Add("Blind-Fight");
+            Assert(Mathf.Approximately(attacker.Stats.ConditionMovementMultiplier, 0.75f),
+                "Blind-Fight halves the loss: three quarters of the speed (PHB p.89)",
+                $"movementMultiplier={attacker.Stats.ConditionMovementMultiplier}");
+            attacker.Stats.Feats.Remove("Blind-Fight");
 
             Assert(attacker.Stats.GetConditionSkillModifier("Climb") <= -4,
                 "Blinded applies at least -4 to STR/DEX-based skills",

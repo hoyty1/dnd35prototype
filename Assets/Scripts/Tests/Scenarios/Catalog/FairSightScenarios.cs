@@ -10,7 +10,8 @@ namespace Tests.Scenarios
     /// <summary>
     /// Batch 17 (docs/designs/fair_sight_batch17.md): who sees whom, and what sight allows. Steps 3 and 3b
     /// (3b: the items from fs-sneak-through-darkness-refused on, what being unseen and concealment do to an attack; step 4: from
-    /// fs-fog-between on, what areas and walls between two creatures do):
+    /// fs-fog-between on, what areas and walls between two creatures do; step 4b: from fs-fog-slows on, moving and shooting in
+    /// fog):
     /// <list type="bullet">
     /// <item>rules/fs-incorporeal-seen-ui and -ai: a wizard aims magic missile at an allip, incorporeal but in plain view
     /// (R2, DR16; CMB-078).</item>
@@ -58,6 +59,19 @@ namespace Tests.Scenarios
     /// <item>rules/fs-flier-past-wall-end: a flier past a wall's end is reached, with cover (PHB p.151, GRID-056).</item>
     /// <item>rules/fs-gaze-in-mist-ui and -ai: through the mist a gaze is met without a save 20% of the time, and not at all
     /// farther than 5 ft (DMG p.294, DR41, CRE-468).</item>
+    /// <item>rules/fs-fog-slows-ui and -ai: 15 ft. of fog take a whole move of 30 ft., 20 ft. are too far (PHB p.163).</item>
+    /// <item>rules/fs-too-slow-full-round-ui and -ai: a creature too slow for one square moves 5 ft. as a full-round action and
+    /// provokes (PHB p.163); the AI one closes in on a foe it cannot reach.</item>
+    /// <item>rules/fs-freedom-in-fog: Freedom of Movement gives full speed and the 5-foot step in Solid Fog and in a Fog Cloud,
+    /// but no way for an arrow (PHB p.233, DR29).</item>
+    /// <item>rules/fs-five-foot-in-fog-ui and -ai: no 5-foot step in fog, but with Freedom of Movement (PHB p.144, DR22).</item>
+    /// <item>rules/fs-solid-fog-stops-arrow-ui and -ai: no arrow at a neighbour in Solid Fog, but a ray (PHB p.281, SPL-469).</item>
+    /// <item>rules/fs-solid-fog-stops-throw-ui: nor a dagger thrown at a neighbour, from either hand; the refused throw ends no
+    /// Sanctuary, and the same daggers still stab (PHB p.281, p.274).</item>
+    /// <item>rules/fs-fall-through-solid-fog: 10 ft. of the fog take 1d6 off a fall (PHB p.281, SPL-470).</item>
+    /// <item>rules/fs-blinded-wraith-full-speed: a blinded wraith flies 60 ft., and 5 ft. in Solid Fog (MM p.311, CHR-249).</item>
+    /// <item>rules/fs-blind-fight-fog-speed: Blind-Fight in fog: three quarters of the speed (PHB p.89).</item>
+    /// <item>rules/fs-no-charge-across-fog: a foe in view, a fog on the line: no charge (PHB p.154, CMB-411).</item>
     /// </list>
     /// </summary>
     public static class FairSightScenarios
@@ -114,6 +128,20 @@ namespace Tests.Scenarios
             yield return S("fs-flier-past-wall-end", FlierPastWallEnd);
             yield return S("fs-gaze-in-mist-ui", () => GazeInMist(ui: true));
             yield return S("fs-gaze-in-mist-ai", () => GazeInMist(ui: false));
+            yield return S("fs-fog-slows-ui", () => FogSlows(ui: true));
+            yield return S("fs-fog-slows-ai", () => FogSlows(ui: false));
+            yield return S("fs-too-slow-full-round-ui", TooSlowFullRoundUi);
+            yield return S("fs-too-slow-full-round-ai", TooSlowFullRoundAi);
+            yield return S("fs-freedom-in-fog", FreedomInFog);
+            yield return S("fs-five-foot-in-fog-ui", () => FiveFootInFog(ui: true));
+            yield return S("fs-five-foot-in-fog-ai", () => FiveFootInFog(ui: false));
+            yield return S("fs-solid-fog-stops-arrow-ui", () => SolidFogStopsArrow(ui: true));
+            yield return S("fs-solid-fog-stops-arrow-ai", () => SolidFogStopsArrow(ui: false));
+            yield return S("fs-solid-fog-stops-throw-ui", SolidFogStopsThrowUi);
+            yield return S("fs-fall-through-solid-fog", FallThroughSolidFog);
+            yield return S("fs-blinded-wraith-full-speed", BlindedWraithFullSpeed);
+            yield return S("fs-blind-fight-fog-speed", BlindFightFogSpeed);
+            yield return S("fs-no-charge-across-fog", NoChargeAcrossFog);
         }
 
         private static ScenarioDef S(string name, Func<ScenarioDef> build) => ScenarioCatalog.Safe("FairSightScenarios rules/" + name, build);
@@ -1467,6 +1495,377 @@ namespace Tests.Scenarios
                 .Expect("A save at 21", v =>
                     v.Specials(SpecialTrace.GazeSave, "near").Any(m => m.Round == 2) ? ExpectResult.Pass("saved in round 2") : ExpectResult.Fail("no save in round 2"))
                 .Expect("15 ft off in the mist nothing is met or rolled", Expect.All(Marks(SpecialTrace.GazeSave, "far", 0), Marks(SpecialTrace.GazeObscured, "far", 0)))
+                .Build();
+        }
+
+        // -- Step 4b: moving and shooting in fog (R6, R8; PHB p.144, p.163, p.281) --
+
+        private static ScenarioBuilder Foggy(string id, string title, params string[] covers)
+            => WithReserve(Rules(id, title, covers).Covers("batch 17 step 4b", "R6")).MaxRounds(1);
+
+        /// <summary>A fighter with no armor (30 ft.), sturdy.</summary>
+        private static void Unarmored(CharacterController c)
+        {
+            Sturdy(c);
+            RulesScenarios.StripArmor(c);
+        }
+
+        private static void NotePlace(ScenarioContext ctx, string key, string who)
+            => Note(ctx, key, ctx.Get(who).GridPosition.x + "," + ctx.Get(who).GridPosition.y);
+
+        /// <summary>A fog cloud over the west half; an idle foe far off outside it.</summary>
+        private static ScenarioDef FogSlows(bool ui)
+        {
+            return Foggy(ui ? "rules/fs-fog-slows-ui" : "rules/fs-fog-slows-ai",
+                    (ui ? "A Ui" : "An NPC-path") + " fighter pays double for each fogged square, and no farther square is open to its move (PHB p.163)", "PHB p.163")
+                .Pc("hero", Fighter("Hero"), 3, 10, ui ? Control.Ui : Control.Scripted)
+                .Tweak("hero", Unarmored)
+                .Npc("goblin", "goblin_warrior", 18, 18, Control.Idle)
+                .Initiative("reserve", "hero", "goblin")
+                .Turn("reserve", 1, Lays("a fog cloud over the west", ctx => ctx.Gm.CreateFogCloudArea(At(5, 10), 10, 5, ctx.Get("reserve"), Block(2, 10, 7, 13))))
+                .Turn("hero", 1, Notes("costs", ctx =>
+                    {
+                        CharacterController h = ctx.Get("hero");
+                        Note(ctx, "budget", MovementService.SingleMoveBudgetSquares(h));
+                        Note(ctx, "three", ctx.Gm.FindPath(h, new Vector2Int(6, 10), maxRangeOverride: 6).Path?.Count ?? 0);
+                        Note(ctx, "four", ctx.Gm.FindPath(h, new Vector2Int(7, 10), maxRangeOverride: 6).Path?.Count ?? 0);
+                    }),
+                    Step.Move(6, 10), Notes("after", ctx => NotePlace(ctx, "place", "hero")))
+                .Expect("The hero's turn is " + (ui ? "a Ui" : "a scripted") + " turn", Expect.Controller("hero", ui ? "ui" : "scripted"))
+                .Expect("A move of 30 ft. reaches 15 ft. into the fog; the way to 20 ft. stops there too", Expect.All(Fact("budget", 6), Fact("three", 3), Fact("four", 3)))
+                .Expect("It walks the 15 ft.", Expect.All(Expect.StepStatus("hero", 1, "Move", 0, "done"), Fact("place", "6,10")))
+                .Build();
+        }
+
+        /// <summary>A Ui fighter with a speed of 5 ft. in a fog cloud, a goblin beside it: every square costs 10 ft.</summary>
+        private static ScenarioDef TooSlowFullRoundUi()
+        {
+            return Foggy("rules/fs-too-slow-full-round-ui", "A Ui fighter too slow for one fogged square moves 5 ft. as a full-round action, and provokes (PHB p.163, p.137)", "PHB p.163")
+                .Pc("hero", Fighter("Hero"), 5, 10, Control.Ui)
+                .Tweak("hero", c => { Unarmored(c); c.Stats.BaseSpeed = 1; })
+                .Npc("goblin", "goblin_warrior", 5, 11, Control.Scripted)
+                .Tweak("goblin", Sturdy)
+                .Initiative("reserve", "goblin", "hero")
+                .Turn("goblin", 1, Step.Pass())
+                .Turn("reserve", 1, Lays("a fog cloud", ctx => ctx.Gm.CreateFogCloudArea(At(5, 10), 10, 5, ctx.Get("reserve"), Block(2, 10, 7, 13))))
+                .Turn("hero", 1, Notes("legal", ctx =>
+                    {
+                        CharacterController h = ctx.Get("hero");
+                        Note(ctx, "path", ctx.Gm.FindPath(h, new Vector2Int(6, 10), maxRangeOverride: 1).Path?.Count ?? 0);
+                        Note(ctx, "slow", ActionCatalog.Get(ActionIds.MinimumMove).IsAvailableTo(h));
+                        Note(ctx, "fast", ActionCatalog.Get(ActionIds.MinimumMove).IsAvailableTo(ctx.Get("goblin")));
+                    }),
+                    Step.MinimumMove(6, 10), Step.AnswerAoO(AoOAnswer.Proceed),
+                    Notes("after", ctx => { NotePlace(ctx, "place", "hero"); Note(ctx, "actions", ctx.Get("hero").Actions.HasMoveAction || ctx.Get("hero").Actions.HasStandardAction); }))
+                .Expect("The hero's turn is a Ui turn", Expect.Controller("hero", "ui"))
+                .Expect("No move reaches the next square; the slow hero has the full-round move, the goblin does not", Expect.All(Fact("path", 0), Fact("slow", true), Fact("fast", false)))
+                .Expect("It moves the 5 ft. and nothing is left of its turn", Expect.All(Expect.StepStatus("hero", 1, "MinimumMove", 0, "done"), Fact("place", "6,10"), Fact("actions", false)))
+                .Expect("The goblin beside it takes its attack of opportunity", v => v.AoOs("goblin", "hero").Count == 1 ? ExpectResult.Pass("one") : ExpectResult.Fail(v.AoOs("goblin", "hero").Count + ""))
+                .Build();
+        }
+
+        /// <summary>
+        /// An AI goblin with a speed of 5 ft. and no weapon to throw stands in difficult terrain, 20 ft. from a fighter: no move
+        /// takes it anywhere, so it spends its turn on 5 ft. toward the fighter; another, paralyzed, does not move at all; a third,
+        /// frightened of the fighter and blinded, so that it may not withdraw (PHB p.143), takes the 5 ft. away from it.
+        /// </summary>
+        private static ScenarioDef TooSlowFullRoundAi()
+        {
+            return Foggy("rules/fs-too-slow-full-round-ai", "An AI goblin too slow for one square of difficult terrain closes in 5 ft. as a full-round action (PHB p.163)", "PHB p.163")
+                .Pc("hero", Fighter("Hero"), 9, 10, Control.Scripted)
+                .Tweak("hero", Sturdy)
+                .Npc("goblin", "goblin_warrior", 5, 10, Control.Ai)
+                .Tweak("goblin", c => { Sturdy(c); c.Stats.BaseSpeed = 1; CombatBasicsScenarios.WieldMelee(c, DND35e.Identifiers.ItemID.WeaponLongsword); })
+                .Npc("held", "goblin_warrior", 5, 14, Control.Ai)
+                .Tweak("held", c => { Sturdy(c); c.Stats.BaseSpeed = 1; })
+                .StartCondition("held", CombatConditionType.Paralyzed, 5)
+                .Npc("scared", "goblin_warrior", 5, 6, Control.Ai)
+                .Tweak("scared", c => { Sturdy(c); c.Stats.BaseSpeed = 1; })
+                .StartCondition("scared", CombatConditionType.Blinded, 5)
+                .Initiative("reserve", "goblin", "held", "scared", "hero")
+                .Turn("reserve", 1, Lays("difficult terrain round the goblins", ctx =>
+                {
+                    ctx.Gm.SetAreaDifficultTerrain(Block(2, 8, 3, 16), true);
+                    ctx.Gm.ApplyCondition(ctx.Get("scared"), CombatConditionType.Frightened, 3, ctx.Get("hero"), sourceCategory: "Harness");
+                }))
+                .Turn("hero", 1, Notes("after", ctx =>
+                {
+                    NotePlace(ctx, "goblin", "goblin");
+                    NotePlace(ctx, "held", "held");
+                    Note(ctx, "scared", ctx.Get("scared").GridPosition != new Vector2Int(5, 6)
+                        && ctx.Get("scared").GetMinimumDistanceToTarget(ctx.Get("hero"), chebyshev: false) > MoveAttackMoveRules.DistanceFrom(ctx.Get("scared"), new Vector2Int(5, 6), 0, ctx.Get("hero"), chebyshev: false));
+                    ctx.Gm.SetAreaDifficultTerrain(Block(2, 8, 3, 16), false);
+                }), Step.Pass())
+                .Expect("The goblin's turn is an AI turn", Expect.Controller("goblin", "ai"))
+                .Expect("It takes the full-round action, and so does the frightened one", LogCount("too slow for a whole square", 2))
+                .Expect("The frightened one is 5 ft. farther off", Fact("scared", true))
+                .Expect("It is 5 ft. nearer; the paralyzed one has not moved", v =>
+                {
+                    ExpectResult still = Fact("held", "5,14")(v);
+                    TraceEvent n = v.Of("note").LastOrDefault(e => (e.Str("text") ?? "").StartsWith(NotePrefix + "goblin=6,", StringComparison.Ordinal));
+                    return n != null ? still : ExpectResult.Fail("the goblin is not on column 6");
+                })
+                .Build();
+        }
+
+        /// <summary>
+        /// A free archer in a solid fog walks its 30 ft. there; a free fighter in a fog cloud does as well. The archer's arrow at
+        /// the goblin beside it is still stopped, and a scripted 5-foot step in the solid fog is taken.
+        /// </summary>
+        private static ScenarioDef FreedomInFog()
+        {
+            return Foggy("rules/fs-freedom-in-fog", "Freedom of Movement: full speed and the 5-foot step in fog, but no way for an arrow through Solid Fog (PHB p.233, p.281)", "PHB p.233", "PHB p.281", "DR29", "ITM-331")
+                .Pc("walker", Fighter("Walker"), 2, 10, Control.Ui)
+                .Tweak("walker", c => { Unarmored(c); c.Stats.FreedomOfMovementActive = true; })
+                .Pc("cloud", Fighter("Cloud Walker"), 2, 4, Control.Scripted)
+                .Tweak("cloud", c => { Unarmored(c); c.Stats.FreedomOfMovementActive = true; })
+                .Pc("archer", Fighter("Archer"), 5, 14, Control.Scripted)
+                .Tweak("archer", c => { Longbow(c); c.Stats.FreedomOfMovementActive = true; })
+                .Npc("goblin", "goblin_warrior", 6, 13, Control.Idle)
+                .Tweak("goblin", Sturdy)
+                .Initiative("reserve", "walker", "cloud", "archer", "goblin")
+                .Turn("reserve", 1, Lays("a solid fog and a fog cloud", ctx =>
+                {
+                    ctx.Gm.CreateSolidFogArea(At(5, 11), 10, 7, ctx.Get("reserve"), Block(1, 10, 8, 16));
+                    ctx.Gm.CreateFogCloudArea(At(5, 4), 10, 5, ctx.Get("reserve"), Block(2, 10, 3, 5));
+                }))
+                .Turn("walker", 1, Step.Move(8, 10), Notes("after", ctx => NotePlace(ctx, "walker", "walker")))
+                .Turn("cloud", 1, Step.Move(8, 4), Notes("after", ctx => NotePlace(ctx, "cloud", "cloud")))
+                .Turn("archer", 1, Notes("view", ctx => NoteView(ctx, "beside", "archer", "goblin")), Step.Attack("goblin"), Step.FiveFootStep(4, 14),
+                    Notes("after", ctx => NotePlace(ctx, "archer", "archer")))
+                .Expect("Both walk 30 ft. in one move", Expect.All(Fact("walker", "8,10"), Fact("cloud", "8,4")))
+                .Expect("The goblin beside the archer is seen, but the arrow is refused", Expect.All(Fact("beside", "seen 20/20"), Expect.StepStatus("archer", 1, "Attack", 0, "refused"), NoAttack("archer", "goblin", 1)))
+                .Expect("The 5-foot step is taken", Expect.All(Expect.StepStatus("archer", 1, "FiveFootStep", 0, "done"), Fact("archer", "4,14")))
+                .Build();
+        }
+
+        private static ScenarioDef FiveFootInFog(bool ui)
+        {
+            return Foggy(ui ? "rules/fs-five-foot-in-fog-ui" : "rules/fs-five-foot-in-fog-ai",
+                    (ui ? "A Ui" : "An NPC-path") + " fighter takes no 5-foot step in fog until it has Freedom of Movement (PHB p.144, p.163, p.233)", "PHB p.144", "DR22", "DR29")
+                .Pc("hero", Fighter("Hero"), 5, 10, ui ? Control.Ui : Control.Scripted)
+                .Tweak("hero", Unarmored)
+                .Npc("goblin", "goblin_warrior", 18, 18, Control.Idle)
+                .Initiative("reserve", "hero", "goblin")
+                .Turn("reserve", 1, Lays("a fog cloud", ctx => ctx.Gm.CreateFogCloudArea(At(5, 10), 10, 5, ctx.Get("reserve"), Block(2, 10, 7, 13))))
+                .Turn("hero", 1, Step.FiveFootStep(6, 10),
+                    Step.Assert("Freedom of Movement", ctx => { NotePlace(ctx, "first", "hero"); ctx.Get("hero").Stats.FreedomOfMovementActive = true; return true; }),
+                    Step.FiveFootStep(6, 10), Notes("after", ctx => NotePlace(ctx, "second", "hero")))
+                .Expect("The hero's turn is " + (ui ? "a Ui" : "a scripted") + " turn", Expect.Controller("hero", ui ? "ui" : "scripted"))
+                .Expect("The first step is refused", Expect.All(Expect.StepStatus("hero", 1, "FiveFootStep", 0, "refused"), Fact("first", "5,10")))
+                .Expect("With Freedom of Movement it is taken", Expect.All(Expect.StepStatus("hero", 1, "FiveFootStep", 1, "done"), Fact("second", "6,10")))
+                .Build();
+        }
+
+        /// <summary>
+        /// An archer and a wizard with one ray of frost in a solid fog, a goblin beside both. The goblin is seen, no arrow reaches
+        /// it, and the ray is cast at it. The AI archer looks for another way than the bow.
+        /// </summary>
+        private static ScenarioDef SolidFogStopsArrow(bool ui)
+        {
+            ScenarioBuilder b = Foggy(ui ? "rules/fs-solid-fog-stops-arrow-ui" : "rules/fs-solid-fog-stops-arrow-ai",
+                    (ui ? "A Ui" : "An AI-run") + " archer in Solid Fog cannot shoot the goblin beside it; a ray can be cast there (PHB p.281)", "SPL-469", "PHB p.281")
+                .Pc("archer", Fighter("Archer"), 5, 10, ui ? Control.Ui : Control.Ai)
+                .Tweak("archer", Longbow)
+                .Pc("mage", Wizard("Ray Mage"), 7, 10, ui ? Control.Ui : Control.Ai)
+                .Tweak("mage", c => { Only(c, 0, SpellNames.RAY_OF_FROST); Sturdy(c); })
+                .Npc("goblin", "goblin_warrior", 6, 10, Control.Idle)
+                .Tweak("goblin", Sturdy)
+                .StartCondition("goblin", CombatConditionType.Stunned, 10)
+                .Initiative("reserve", "archer", "mage", "goblin")
+                .Turn("reserve", 1, Step.Assert("a solid fog over them", ctx => { ctx.Gm.CreateSolidFogArea(At(6, 10), 10, 7, ctx.Get("reserve"), Block(2, 10, 7, 13)); return true; }),
+                    Step.Wait(3), Notes("shot", ctx =>
+                    {
+                        NoteView(ctx, "beside", "archer", "goblin");
+                        Note(ctx, "legal", AttackLegality.Check(ctx.Get("archer"), ctx.Get("goblin"), DirectAttackKind.Weapon, null, AttackLegalityChecks.LineOfEffect).Ok);
+                    }), Step.Pass());
+            if (ui)
+                b = b.Turn("archer", 1, Step.Attack("goblin")).Turn("mage", 1, Step.Cast(SpellNames.RAY_OF_FROST, "goblin"))
+                    .Expect("The ray is cast at the goblin", Casts("mage", SpellNames.RAY_OF_FROST, "goblin", 1));
+            return b
+                .Expect("The archer's turn is " + (ui ? "a Ui" : "an AI") + " turn", Expect.Controller("archer", ui ? "ui" : "ai"))
+                .Expect("The goblin is seen beside it, the shot is not legal", Expect.All(Fact("beside", "seen 20/20"), Fact("legal", false)))
+                .Expect("No arrow is shot", Expect.None("attack", e => e.Str("attacker") == "archer" && e.Bool("ranged")))
+                .Build();
+        }
+
+        /// <summary>
+        /// Two Ui fighters in a solid fog, each with a goblin beside it. One has a dagger and Sanctuary: its throw is refused at
+        /// the click and the ward stays; its stab with the same dagger is made and ends the ward. The other has a javelin in the
+        /// main hand and a dagger in the off hand: the off-hand throw is refused, the off-hand stab is made.
+        /// </summary>
+        private static ScenarioDef SolidFogStopsThrowUi()
+        {
+            void Click(ScenarioContext ctx, string who) => ctx.Gm.OnCellClicked(ctx.Gm.Grid.GetCell(ctx.Get(who).GridPosition));
+            return Foggy("rules/fs-solid-fog-stops-throw-ui", "Solid Fog stops a Ui fighter's throw at its neighbour before anything is lost, whichever hand throws, and no melee attack (PHB p.281)", "SPL-469", "PHB p.281", "PHB p.274")
+                .Pc("thrower", Fighter("Thrower"), 5, 10, Control.Ui)
+                .Tweak("thrower", c => { Sturdy(c); CombatBasicsScenarios.WieldMelee(c, DND35e.Identifiers.ItemID.WeaponDagger); })
+                .Pc("twin", Fighter("Twin"), 5, 13, Control.Ui)
+                .Tweak("twin", c =>
+                {
+                    Sturdy(c);
+                    CombatBasicsScenarios.WieldMelee(c, DND35e.Identifiers.ItemID.WeaponJavelin);
+                    global::Inventory inv = c.GetComponent<InventoryComponent>().CharacterInventory;
+                    inv.LeftHandSlot = ItemDatabase.CloneItem(DND35e.Identifiers.ItemID.WeaponDagger);
+                    inv.RecalculateStats();
+                })
+                .Npc("near", "goblin_warrior", 6, 10, Control.Idle)
+                .Tweak("near", Sturdy)
+                .StartCondition("near", CombatConditionType.Stunned, 10)
+                .Npc("far", "goblin_warrior", 6, 13, Control.Idle)
+                .Tweak("far", Sturdy)
+                .StartCondition("far", CombatConditionType.Stunned, 10)
+                .Initiative("reserve", "thrower", "twin", "near", "far")
+                .Turn("reserve", 1, Lays("a solid fog over them", ctx => ctx.Gm.CreateSolidFogArea(At(6, 11), 10, 7, ctx.Get("reserve"), Block(2, 10, 7, 16))))
+                .Turn("thrower", 1, Notes("throw", ctx =>
+                    {
+                        AttackLegalityScenarios.Ward(ctx.Get("thrower"), SpellNames.SANCTUARY, 15);
+                        ctx.Gm.OnThrownAttackButtonPressed();
+                        Note(ctx, "choosing", ctx.Gm.CurrentSubPhase);
+                        Click(ctx, "near");
+                        Note(ctx, "wardAfterThrow", ctx.Get("thrower").Stats.SanctuaryActive);
+                        ctx.Gm.Harness_CancelToActionChoices();
+                    }),
+                    Step.Attack("near"), Notes("after", ctx => Note(ctx, "wardAfterStab", ctx.Get("thrower").Stats.SanctuaryActive)))
+                .Turn("twin", 1, Notes("off-hand throw", ctx =>
+                    {
+                        ctx.Gm.OnOffHandThrownAttackButtonPressed();
+                        Note(ctx, "offChoosing", ctx.Gm.CurrentSubPhase);
+                        Click(ctx, "far");
+                        Note(ctx, "offThrowSteps", ctx.Get("twin").ProgressiveAttackPool.OffHandStepsUsed);
+                        ctx.Gm.Harness_CancelToActionChoices();
+                    }),
+                    Step.Wait(3), Notes("off-hand stab", ctx =>
+                    {
+                        ctx.Gm.OnOffHandAttackButtonPressed();
+                        Click(ctx, "far");
+                        Note(ctx, "offStabSteps", ctx.Get("twin").ProgressiveAttackPool.OffHandStepsUsed);
+                    }),
+                    Step.Wait(3))
+                .Expect("Both turns are Ui turns", Expect.All(Expect.Controller("thrower", "ui"), Expect.Controller("twin", "ui")))
+                .Expect("The throw is chosen, refused at the click, and Sanctuary stays", Expect.All(Fact("choosing", GameManager.PlayerSubPhase.SelectingAttackTarget), Fact("wardAfterThrow", true),
+                    LogCount("solid fog stops Thrower's ranged weapon attack", 1)))
+                .Expect("The stab is the one attack, and ends the ward", Expect.All(Fact("wardAfterStab", false), OneMelee("thrower", "near")))
+                .Expect("The off-hand throw is refused, the off-hand stab made", Expect.All(Fact("offChoosing", GameManager.PlayerSubPhase.SelectingAttackTarget), Fact("offThrowSteps", 0), Fact("offStabSteps", 1),
+                    LogCount("solid fog stops Twin's ranged weapon attack", 1), OneMelee("twin", "far")))
+                .Build();
+        }
+
+        private static Func<TraceView, ExpectResult> OneMelee(string by, string target) => v =>
+        {
+            List<TraceEvent> made = v.Attacks(by, target, false, 1).ToList();
+            return made.Count == 1 && !made[0].Bool("ranged") ? ExpectResult.Pass("one melee attack", made[0].Seq) : ExpectResult.Fail(made.Count + " attack(s)");
+        };
+
+        /// <summary>Two fighters lifted 20 ft. fall, every falling die a 6: 12 damage in the open; in a solid fog 20 ft. high none, and 6 from 30 ft.</summary>
+        private static ScenarioDef FallThroughSolidFog()
+        {
+            return Foggy("rules/fs-fall-through-solid-fog", "Each 10 ft. of Solid Fog takes 1d6 off a fall (PHB p.281)", "SPL-470", "PHB p.281", "DMG p.303")
+                .OnSetup(ctx => ctx.Gm.Grid.CeilingFeet = 60)
+                .Pc("open", Fighter("Open Faller"), 12, 10, Control.Idle)
+                .Tweak("open", Sturdy)
+                .Pc("fogged", Fighter("Fog Faller"), 5, 10, Control.Scripted)
+                .Tweak("fogged", Sturdy)
+                .Npc("goblin", "goblin_warrior", 18, 18, Control.Idle)
+                .Force(6, 6, FallingRules.FallDiceContext, -1)
+                .Initiative("reserve", "fogged", "open", "goblin")
+                .Turn("reserve", 1, Lays("a solid fog", ctx => ctx.Gm.CreateSolidFogArea(At(5, 10), 10, 7, ctx.Get("reserve"), Block(2, 8, 7, 13))))
+                .Turn("fogged", 1, Notes("falls", ctx =>
+                {
+                    int Lost(string who, int feet)
+                    {
+                        CharacterController c = ctx.Get(who);
+                        int hp = c.Stats.CurrentHP;
+                        c.SetElevation(feet, "fixture");
+                        ctx.Gm.EvaluateCombatEnd("fs-fall-through-solid-fog fixture");
+                        return hp - c.Stats.CurrentHP;
+                    }
+                    Note(ctx, "open", Lost("open", 20));
+                    Note(ctx, "fog20", Lost("fogged", 20));
+                    Note(ctx, "fog30", Lost("fogged", 30));
+                }), Step.Pass())
+                .Expect("2d6 in the open", Fact("open", 12))
+                .Expect("In the fog nothing from 20 ft., and 1d6 of 3d6 from 30 ft.", Expect.All(Fact("fog20", 0), Fact("fog30", 6)))
+                .Build();
+        }
+
+        private static ScenarioDef BlindedWraithFullSpeed()
+        {
+            return Foggy("rules/fs-blinded-wraith-full-speed", "A blinded wraith flies at full speed; Solid Fog still holds it to 5 ft. a move (MM p.311, PHB p.281)", "CHR-249", "MM p.311", "PHB p.281")
+                .Pc("hero", Fighter("Hero"), 18, 18, Control.Idle)
+                .Npc("wraith", "wraith", 3, 10, Control.Scripted)
+                .Tweak("wraith", Sturdy)
+                .StartCondition("wraith", CombatConditionType.Blinded, 10)
+                .Initiative("reserve", "wraith", "hero")
+                .Turn("reserve", 1, Lays("a solid fog in the east", ctx => ctx.Gm.CreateSolidFogArea(At(17, 10), 10, 7, ctx.Get("reserve"), Block(15, 19, 7, 13))))
+                .Turn("wraith", 1, Notes("speed", ctx =>
+                    {
+                        CharacterController w = ctx.Get("wraith");
+                        Note(ctx, "budget", MovementService.SingleMoveBudgetSquares(w));
+                        Note(ctx, "step", MovementService.CanStartMovement(w, MoveKind.FiveFootStep).Ok);
+                    }),
+                    Step.Move(14, 10), Step.Move(15, 10), Notes("after", ctx =>
+                    {
+                        CharacterController w = ctx.Get("wraith");
+                        NotePlace(ctx, "place", "wraith");
+                        Note(ctx, "fogStep", MovementTerrain.FogStepRefusal(w) == null);
+                        Note(ctx, "next", SquareGridUtils.CalculatePathCost(w, w.GridPosition, new List<Vector2Int> { new Vector2Int(16, 10) }));
+                    }))
+                .Expect("Its move is 60 ft., and it could take a 5-foot step", Expect.All(Fact("budget", 12), Fact("step", true)))
+                .Expect("It flies 55 ft., then one square into the fog", Expect.All(Expect.StepStatus("wraith", 1, "Move", 0, "done"), Expect.StepStatus("wraith", 1, "Move", 1, "done"), Fact("place", "15,10")))
+                .Expect("In the fog each square takes a whole move, and there is no 5-foot step", Expect.All(Fact("next", 12), Fact("fogStep", false)))
+                .Build();
+        }
+
+        private static ScenarioDef BlindFightFogSpeed()
+        {
+            return Foggy("rules/fs-blind-fight-fog-speed", "With Blind-Fight a creature in fog moves at three quarters of its speed: 20 ft. of a 30-ft. move (PHB p.89)", "R8", "PHB p.89", "CHR-021")
+                .Pc("hero", Fighter("Hero"), 3, 10, Control.Ui)
+                .Tweak("hero", c => { Unarmored(c); c.Stats.Feats.Add("Blind-Fight"); })
+                .Npc("goblin", "goblin_warrior", 18, 18, Control.Idle)
+                .Initiative("reserve", "hero", "goblin")
+                .Turn("reserve", 1, Lays("a fog cloud", ctx => ctx.Gm.CreateFogCloudArea(At(6, 10), 10, 5, ctx.Get("reserve"), Block(2, 11, 7, 13))))
+                .Turn("hero", 1, Notes("costs", ctx =>
+                    {
+                        CharacterController h = ctx.Get("hero");
+                        Note(ctx, "five", ctx.Gm.FindPath(h, new Vector2Int(8, 10), maxRangeOverride: 6).Path?.Count ?? 0);
+                        h.ApplyCondition(CombatConditionType.Blinded, 5, "Scenario");
+                        Note(ctx, "blinded", h.Stats.ConditionMovementMultiplier);
+                        h.RemoveCondition(CombatConditionType.Blinded);
+                    }),
+                    Step.Move(7, 10), Notes("after", ctx => NotePlace(ctx, "place", "hero")))
+                .Expect("The hero's turn is a Ui turn", Expect.Controller("hero", "ui"))
+                .Expect("It walks 20 ft.; the way to 25 ft. stops there (22 1/2 ft. is three quarters)", Expect.All(Fact("place", "7,10"), Fact("five", 4)))
+                .Expect("Blinded it keeps three quarters too", Fact("blinded", 0.75f))
+                .Build();
+        }
+
+        /// <summary>The geometry of rules/charge-through-solid-fog with a Fog Cloud: the hero sees the dummy past the fog's edge, every line crosses it.</summary>
+        private static ScenarioDef NoChargeAcrossFog()
+        {
+            return Foggy("rules/fs-no-charge-across-fog", "A fighter that sees its foe past the edge of a fog cannot charge across the fog, with an incorporeal body it could (PHB p.154, p.163)", "CMB-411", "PHB p.154")
+                .Pc("hero", Fighter("Hero", 4), 8, 10, Control.Ui)
+                .Tweak("hero", c => { Sturdy(c); RulesScenarios.StripOffHand(c); })
+                .Npc("dummy", "target_dummy", 14, 11, Control.Idle)
+                .Tweak("dummy", Sturdy)
+                .Initiative("reserve", "hero", "dummy")
+                .Turn("hero", 1, Notes("before", ctx => Note(ctx, "clear", ctx.Gm.CanChargeTargetForAI(ctx.Get("hero"), ctx.Get("dummy")))),
+                    Step.Assert("a fog cloud on the line", ctx => { ctx.Gm.CreateFogCloudArea(At(10, 10), 10, 5, ctx.Get("reserve"), Block(10, 11, 7, 10)); return true; }),
+                    Step.Wait(3), Notes("fog", ctx =>
+                    {
+                        CharacterController h = ctx.Get("hero"), d = ctx.Get("dummy");
+                        Note(ctx, "sees", h.CanVisuallyPerceive(d));
+                        Note(ctx, "fog", ctx.Gm.CanChargeTargetForAI(h, d));
+                        Note(ctx, "reason", ctx.Gm.CanCharge(ctx.Gm.ChargeRequestForUi(h, d, false)).Reason.Contains("Fog Cloud is in the way"));
+                        h.ConfigureIncorporeal(true);
+                        Note(ctx, "incorporeal", ctx.Gm.CanChargeTargetForAI(h, d));
+                        h.ConfigureIncorporeal(false);
+                    }),
+                    Step.Charge("dummy"))
+                .Expect("The hero's turn is a Ui turn", Expect.Controller("hero", "ui"))
+                .Expect("Legal before the fog; after it the dummy is still seen and the charge refused for the fog", Expect.All(Fact("clear", true), Fact("sees", true), Fact("fog", false), Fact("reason", true)))
+                .Expect("An incorporeal charger is not hampered by it (MM p.311)", Fact("incorporeal", true))
+                .Expect("The Charge step is refused", Expect.StepStatus("hero", 1, "Charge", 0, "refused"))
                 .Build();
         }
     }

@@ -254,25 +254,20 @@ public static class SquareGridUtils
     /// Delegated RAW reading (2026-10-29, docs/systems/RULES_COVERAGE.md 4.1): PHB p.148 says only that a diagonal into
     /// difficult terrain counts as 3 squares; whether it also advances the 1-2-1 count is silent. It is read as advancing
     /// it, because it is still a diagonal move (PHB p.147 counts every diagonal toward the alternation).
+    /// The count is <see cref="MoveCount"/>'s; fog has its own price (<see cref="MoveCost.Into"/>).
     /// </summary>
     public static int StepCost(Vector2Int from, Vector2Int to, ref int diagonalCount, bool intoDifficultTerrain)
     {
-        if (IsDiagonalStep(from, to))
-        {
-            diagonalCount++;
-            if (intoDifficultTerrain)
-                return 3;
-            // Odd diagonals (1st, 3rd, 5th) cost 1; even (2nd, 4th, 6th) cost 2
-            return (diagonalCount % 2 == 0) ? 2 : 1;
-        }
-
-        return intoDifficultTerrain ? 2 : 1;
+        var count = new MoveCount { Diagonals = diagonalCount };
+        count.Add(from, to, SquareCost.Of(intoDifficultTerrain));
+        diagonalCount = count.Diagonals;
+        return count.Squares;
     }
 
     /// <summary>
-    /// Calculate the actual D&D 3.5e movement cost along a specific path: the sum of <see cref="StepCost"/> over its
-    /// steps (orthogonal 1, diagonal alternating 1/2, difficult terrain 2 or 3; the diagonal counter persists across the
-    /// entire path), or <see cref="BlockedPathCost"/> when a step is blocked by a barrier
+    /// Calculate the actual D&D 3.5e movement cost along a specific path: the <see cref="MoveCount"/> of its
+    /// steps (orthogonal 1, diagonal alternating 1/2, difficult terrain 2 or 3, fog by <see cref="MoveCost.Into"/>; the
+    /// diagonal counter persists across the entire path), or <see cref="BlockedPathCost"/> when a step is blocked by a barrier
     /// (<see cref="IsStepBlockedByBarrier"/>). The one path cost of the A* trim, the movement cost, the PC move
     /// executor, the charge and the overrun (batch 12 step 23, GRID-013). This form has no mover, so no movement ability
     /// applies (an object, a test); a creature's move uses the form that takes it.
@@ -297,14 +292,15 @@ public static class SquareGridUtils
     /// <summary>
     /// The path cost for <paramref name="mover"/>: barriers and difficult terrain as that mover meets them
     /// (<see cref="IsStepBlockedByBarrier"/>, <see cref="IsDifficultTerrainForMovement"/>: an incorporeal creature passes a
-    /// Wall of Ice and pays no difficult-terrain cost; owner interpretation 2026-10-29). A null mover has no exemption.
+    /// Wall of Ice and pays no difficult-terrain cost; owner interpretation 2026-10-29), and fog at <paramref name="bottomFeet"/>
+    /// (null: its own height; <see cref="MoveCost.Into"/>). A null mover has no exemption and sees no fog. <paramref name="ignoreDifficultTerrain"/>
+    /// leaves out every hampering, fog too.
     /// </summary>
-    public static int CalculatePathCost(CharacterController mover, Vector2Int start, System.Collections.Generic.List<Vector2Int> path, bool ignoreDifficultTerrain = false)
+    public static int CalculatePathCost(CharacterController mover, Vector2Int start, System.Collections.Generic.List<Vector2Int> path, bool ignoreDifficultTerrain = false, int? bottomFeet = null)
     {
         if (path == null || path.Count == 0) return 0;
 
-        int cost = 0;
-        int diagonalCount = 0;
+        var count = new MoveCount();
         Vector2Int prev = start;
 
         for (int i = 0; i < path.Count; i++)
@@ -313,11 +309,11 @@ public static class SquareGridUtils
             if (IsStepBlockedByBarrier(mover, prev, current))
                 return BlockedPathCost;
 
-            cost += StepCost(prev, current, ref diagonalCount, !ignoreDifficultTerrain && IsDifficultTerrainForMovement(mover, current));
+            count.Add(prev, current, ignoreDifficultTerrain ? SquareCost.Of(false) : MoveCost.Into(mover, current, bottomFeet));
             prev = current;
         }
 
-        return cost;
+        return count.Squares;
     }
 
     /// <summary>

@@ -13,7 +13,7 @@ namespace Tests.Scenarios
     /// one per-mover square question (MovementTerrain) for the charge line, its end space and normal movement, PC and NPC
     /// alike. A charger standing in grease cannot charge out of it (rules/charge-out-of-grease; PHB p.148, p.154); a line
     /// through Solid Fog is refused, unless the charger has Freedom of Movement (rules/charge-through-solid-fog; PHB p.281,
-    /// p.233); a line across a Sleet Storm's icy ground is refused too (rules/charge-through-sleet-storm; PHB p.280); an
+    /// p.233); a line across a Sleet Storm is refused too (rules/charge-through-sleet-storm; PHB p.280); an
     /// incorporeal charger crosses greased squares with no Balance check (rules/charge-incorporeal-over-grease, -ui; PHB
     /// p.148) and an Entangle area with no Reflex save (rules/charge-incorporeal-over-entangle; MM p.311); a charge stopped
     /// in a helpless creature's square goes back to its last legal square (rules/charge-interrupted-on-helpless,
@@ -358,15 +358,15 @@ namespace Tests.Scenarios
         /// speed with a DC 10 Balance check; p.154: a line through a square that slows movement bars the charge): a Ui
         /// fighter 4 at (8,10), a Sleet Storm at x 10-11, y 7-10, and a sturdy dummy at (14,11), which the hero sees past the
         /// storm's edge. Every line to a space from which the hero could attack crosses the storm, so the charge is refused for
-        /// the PC and the AI's query, naming the icy ground; with Freedom of Movement (PHB p.233), or made incorporeal (PHB p.148:
+        /// the PC and the AI's query, naming the storm; with Freedom of Movement (PHB p.233), or made incorporeal (PHB p.148:
         /// it does not walk on the ground), the same charge would be legal (each flag set and restored inside one check). The
-        /// storm's squares are not difficult terrain for a plain move (its Balance check is SPL-206). The Charge step is refused
+        /// storm's squares are not difficult terrain; a plain move pays double for the sleet (batch 17 step 4b; its Balance check is SPL-206). The Charge step is refused
         /// with nothing spent. Then a second storm closes the view (batch 17 step 4): sleet blocks all sight (PHB p.280), and
         /// neither Freedom of Movement (DR29) nor an incorporeal body gives a charger the line of sight it needs (PHB p.155).
         /// </summary>
         private static ScenarioDef ChargeThroughSleetStorm()
         {
-            return Rules("rules/charge-through-sleet-storm", "A charge line across a Sleet Storm's icy ground is refused, but not with Freedom of Movement or for an incorporeal charger (PHB p.280, p.154, p.233; owner interpretation 2026-10-29)")
+            return Rules("rules/charge-through-sleet-storm", "A charge line across a Sleet Storm is refused, but not with Freedom of Movement or for an incorporeal charger (PHB p.280, p.154, p.233; owner interpretation 2026-10-29)")
                 .Covers("PHB p.280", "PHB p.233", "PHB p.148")
                 .MaxRounds(1)
                 .Pc("hero", ActorSource.Stats(() => RulesScenarios.Fighter("Hero", 4)), 8, 10, Control.Ui)
@@ -391,10 +391,10 @@ namespace Tests.Scenarios
                     Step.Assert("no charge across the storm for the PC or the AI query, and no Charge highlight", ctx =>
                         !ctx.Gm.CanChargeTargetForAI(ctx.Get("hero"), ctx.Get("dummy"))
                         && !ctx.Gm.HasAnyValidChargeTarget(ctx.Get("hero"))),
-                    Step.Assert("the refusal names the icy ground (PHB p.154)", ctx =>
+                    Step.Assert("the refusal names the storm (PHB p.154)", ctx =>
                     {
                         Legality l = ctx.Gm.CanCharge(ctx.Gm.ChargeRequestForUi(ctx.Get("hero"), ctx.Get("dummy"), false));
-                        return !l.Ok && l.Reason.Contains("a sleet storm's icy ground is in the way");
+                        return !l.Ok && l.Reason.Contains("a sleet storm is in the way");
                     }),
                     Step.Assert("with Freedom of Movement the same charge is legal (PHB p.233)", ctx =>
                         WithFreedom(ctx.Get("hero"), () => ctx.Gm.CanChargeTargetForAI(ctx.Get("hero"), ctx.Get("dummy")))),
@@ -507,7 +507,7 @@ namespace Tests.Scenarios
         /// at x 16-17, y 2-3 slows the fighter but neither the incorporeal mover (strands) nor the free one (PHB p.233), on
         /// the square question and a plain move's path cost; an Entangle at x 16-17, y 6-7 the same; Solid Fog at x 12-13,
         /// y 6-7 slows the fighter and the incorporeal one ("any creature", PHB p.281) but not the free one; a Sleet Storm at
-        /// x 14-15, y 6-7 slows the fighter only, on the square question, and costs a plain move nothing extra (SPL-206).
+        /// x 14-15, y 6-7 slows the fighter only, and costs its plain move double (batch 17 step 4b, DR33).
         /// Difficult terrain that no zone makes (a cell marked by hand at (2,16)) still slows the free fighter. No turn is
         /// taken but the checks.
         /// </summary>
@@ -573,13 +573,16 @@ namespace Tests.Scenarios
                         && SquareGridUtils.CalculatePathCost(ctx.Get("hero"), new Vector2Int(15, 2), new List<Vector2Int> { new Vector2Int(16, 2), new Vector2Int(17, 2) }) == 4),
                     Step.Assert("Entangle: slows the fighter, not the incorporeal or the free mover", ctx =>
                         H(ctx.Get("hero"), 16, 6) == SquareHindrance.Slows && H(ctx.Get("ghost"), 16, 6) == SquareHindrance.None && H(ctx.Get("free"), 17, 7) == SquareHindrance.None),
-                    Step.Assert("Solid Fog: slows the fighter and the incorporeal mover (any creature, PHB p.281), not the free one", ctx =>
-                        H(ctx.Get("hero"), 12, 6, out string why) == SquareHindrance.Slows && why == "solid fog"
+                    Step.Assert("Solid Fog: slows the fighter and the incorporeal mover (any creature, PHB p.281), not the free one: a whole move for one square", ctx =>
+                        SquareGridUtils.CalculatePathCost(ctx.Get("ghost"), new Vector2Int(12, 8), new List<Vector2Int> { new Vector2Int(12, 7) }) == MovementService.SingleMoveBudgetSquares(ctx.Get("ghost"))
+                        && SquareGridUtils.CalculatePathCost(ctx.Get("free"), new Vector2Int(12, 8), new List<Vector2Int> { new Vector2Int(12, 7) }) == 1
+                        && H(ctx.Get("hero"), 12, 6, out string why) == SquareHindrance.Slows && why == "solid fog"
                         && H(ctx.Get("ghost"), 13, 7) == SquareHindrance.Slows && H(ctx.Get("free"), 12, 7) == SquareHindrance.None),
-                    Step.Assert("Sleet Storm: slows the fighter on the square question only, not the incorporeal or the free mover, and costs a plain move nothing extra", ctx =>
-                        H(ctx.Get("hero"), 14, 6, out string why) == SquareHindrance.Slows && why == "a sleet storm's icy ground"
+                    Step.Assert("Sleet Storm: slows the fighter, not the incorporeal or the free mover, on the square question and the path cost (half speed, PHB p.280)", ctx =>
+                        H(ctx.Get("hero"), 14, 6, out string why) == SquareHindrance.Slows && why == "a sleet storm"
                         && H(ctx.Get("ghost"), 15, 7) == SquareHindrance.None && H(ctx.Get("free"), 14, 7) == SquareHindrance.None
-                        && SquareGridUtils.CalculatePathCost(ctx.Get("hero"), new Vector2Int(14, 8), new List<Vector2Int> { new Vector2Int(14, 7), new Vector2Int(14, 6) }) == 2),
+                        && SquareGridUtils.CalculatePathCost(ctx.Get("hero"), new Vector2Int(14, 8), new List<Vector2Int> { new Vector2Int(14, 7), new Vector2Int(14, 6) }) == 4
+                        && SquareGridUtils.CalculatePathCost(ctx.Get("free"), new Vector2Int(14, 8), new List<Vector2Int> { new Vector2Int(14, 7), new Vector2Int(14, 6) }) == 2),
                     Step.Assert("Difficult terrain that no zone makes slows the free fighter, not the incorporeal one", ctx =>
                     {
                         try

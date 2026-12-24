@@ -18284,6 +18284,14 @@ public class CharacterController : MonoBehaviour
             return false;
         }
 
+        // Nor while blinded, nor into or out of a fog (PHB p.144, p.163, p.304; MovementTerrain.FogStepRefusal).
+        string unseen = MovementTerrain.FogStepRefusal(this, targetCell.Coords);
+        if (unseen != null)
+        {
+            Debug.Log($"[5ftStep] {Stats.CharacterName}: {unseen}");
+            return false;
+        }
+
         // The movement step hooks, as on every step of a move (batch 12 step 23, GRID-018): the halt of a mover held in
         // place, and the rest of the list.
         if (MovementService.RunBeforeStepHooks(this, fromCell, targetCell.Coords, MoveKind.FiveFootStep))

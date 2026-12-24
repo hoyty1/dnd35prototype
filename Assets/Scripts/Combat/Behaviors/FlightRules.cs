@@ -132,8 +132,12 @@ public static class FlightRules
             && FrightenedBehaviorController.FindBestFleeCell(gm, actor, first.GridPosition, withdraw: true, running: false, current, -1, accept) != null)
             return true;
         // The run (combat basics step 13, CMB-202): its straight line within four times speed (RunRules).
-        return MovementService.CanStartMovement(actor, MoveKind.Run).Ok
-            && FrightenedBehaviorController.FindBestFleeCell(gm, actor, first.GridPosition, withdraw: false, running: true, current, -1, accept) != null;
+        if (MovementService.CanStartMovement(actor, MoveKind.Run).Ok
+            && FrightenedBehaviorController.FindBestFleeCell(gm, actor, first.GridPosition, withdraw: false, running: true, current, -1, accept) != null)
+            return true;
+        // Too slow for a square: 5 ft. as a full-round action (PHB p.163; MinimumMoveRules, batch 17 step 4b).
+        return MovementService.CanStartMovement(actor, MoveKind.MinimumMove).Ok
+            && MinimumMoveRules.BestSquare(actor, cell => accept(cell) ? 1f : 0f, 0f).HasValue;
     }
 
     /// <summary>A prone creature's crawl (the crawl entry's shared legality) into an adjacent square farther from every source (PHB p.143).</summary>
@@ -320,6 +324,7 @@ public static class FlightRules
             h = h * 31 + (MovementService.CanStartMovement(actor, MoveKind.Move).Ok ? 128 : 0);
             h = h * 31 + (MovementService.CanStartMovement(actor, MovementService.WithdrawKindFor(actor)).Ok ? 256 : 0);
             h = h * 31 + (MovementService.CanStartMovement(actor, MoveKind.Run).Ok ? 512 : 0);
+            h = h * 31 + (MovementService.CanStartMovement(actor, MoveKind.MinimumMove).Ok ? 1024 : 0);
             for (int i = 0; sources != null && i < sources.Count; i++)
                 h = h * 31 + (IsLiving(sources[i]) ? sources[i].GridPosition.GetHashCode() + i : -1);
             List<CharacterController> all = gm.GetAllCharactersForAI();

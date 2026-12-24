@@ -93,7 +93,7 @@ namespace Tests.Scenarios
         }
 
         /// <summary>Sanctuary (or Hide from Undead) on <paramref name="c"/> with the effect and fields ApplySpellBuff sets.</summary>
-        private static bool Ward(CharacterController c, string spellId, int dc)
+        internal static bool Ward(CharacterController c, string spellId, int dc)
         {
             StatusEffectManager sem = c.StatusEffectManager;
             if (sem == null)

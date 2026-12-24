@@ -51,6 +51,7 @@ public static class FallingRulesTests
                 TestLevitate();
                 TestReviewFixes();
                 TestTumbleSoftensFall();
+                TestSolidFogSlowsFall();
             }
             else
             {
@@ -392,6 +393,60 @@ public static class FallingRulesTests
             "The recovery takes its whole turn, whatever the save gave: no move, standard, full-round, swift action or 5-ft. step (DMG p.20)");
         c.StartNewTurn();
         Assert(!c.Actions.NoFurtherActions && c.Actions.HasStandardAction, "The turn after, it acts again");
+    }
+
+    /// <summary>Each 10 ft. of solid fog that a faller passes takes 1d6 off the damage (PHB p.281; batch 17 step 4b, SPL-470).</summary>
+    private static void TestSolidFogSlowsFall()
+    {
+        CharacterController c = Create("FR_Fog", 0, FlyManeuverability.None, 40);
+        Vector2Int at = c.GridPosition;
+        int Lost(int feet)
+        {
+            c.SetElevation(feet, "test");
+            c.Stats.CurrentHP = 200;
+            FallingRules.Fall(c, feet, "test");
+            return 200 - c.Stats.CurrentHP;
+        }
+        TestHelpers.InZone<SolidFogAreaEffect>(at.x, at.x, at.y, at.y, () =>
+        {
+            Assert(SolidFogAreaEffect.FeetFallenThrough(c, 40, 0) == 20 && SolidFogAreaEffect.FeetFallenThrough(c, 15, 0) == 15
+                   && SolidFogAreaEffect.FeetFallenThrough(c, 60, 40) == 0,
+                $"The fog is 20 ft. high: a fall from 40 ft. passes 20 ft. of it, one from 15 ft. 15 ft. ({SolidFogAreaEffect.FeetFallenThrough(c, 40, 0)}, {SolidFogAreaEffect.FeetFallenThrough(c, 15, 0)})");
+            int max = 0, min = 99;
+            for (int i = 0; i < 60; i++)
+            {
+                int lost = Lost(40);
+                max = Mathf.Max(max, lost);
+                min = Mathf.Min(min, lost);
+            }
+            Assert(min >= 2 && max <= 12, $"A 40-ft. fall through 20 ft. of solid fog deals 2d6, not 4d6 ({min}-{max} in 60 falls)");
+            Assert(Lost(20) == 0 && c.ElevationFeet == 0, "A 20-ft. fall inside it deals nothing");
+            Assert(FallingRules.CanLevitateMove(c, 5, out _) == false, "Fixture: no levitate move without the spell");
+            c.Stats.Skills["Tumble"] = new Skill("Tumble", AbilityType.DEX, true, trainedOnly: true) { Ranks = 40 };
+            Assert(Lost(30) == 0, "A 30-ft. fall through 20 ft. of it, tumbled: 3d6 less one for the tumble and two for the fog (PHB p.84, p.281)");
+        });
+        TestHelpers.InZone<FogCloudAreaEffect>(at.x, at.x, at.y, at.y, () =>
+            Assert(SolidFogAreaEffect.FeetFallenThrough(c, 40, 0) == 0 && Lost(40) >= 4, "A Fog Cloud does not slow a fall"));
+
+        GameManager.Instance.Grid.CeilingFeet = 60;
+        CharacterController lifted = Create("FR_FogLevitate", 0, FlyManeuverability.None, 0);
+        if (!PlaceOnFreeSquare(lifted))
+        {
+            Assert(false, "a free square for levitating in fog");
+            return;
+        }
+        AddSpell(lifted, SpellNames.LEVITATE);
+        at = lifted.GridPosition;
+        TestHelpers.InZone<SolidFogAreaEffect>(at.x, at.x, at.y, at.y, () =>
+        {
+            Assert(FallingRules.CanLevitateMove(lifted, 5, out _) && !FallingRules.CanLevitateMove(lifted, 10, out string why),
+                "A levitating creature moves 5 ft. at a time in solid fog (PHB p.281)");
+            lifted.Stats.FreedomOfMovementActive = true;
+            Assert(FallingRules.CanLevitateMove(lifted, 10, out _), "Freedom of Movement lifts that (DR29)");
+            lifted.Stats.FreedomOfMovementActive = false;
+        });
+        TestHelpers.InZone<FogCloudAreaEffect>(at.x, at.x, at.y, at.y, () =>
+            Assert(FallingRules.CanLevitateMove(lifted, 10, out _), "A Fog Cloud does not slow the spell's lift"));
     }
 
     private static void TestLevitate()

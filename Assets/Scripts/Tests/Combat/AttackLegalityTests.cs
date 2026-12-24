@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Reflection;
 using DND35e.Identifiers;
+using Tests.Utilities;
 using UnityEngine;
 
 namespace Tests.Combat
@@ -71,6 +72,7 @@ public static class AttackLegalityTests
             Run(TestLineOfEffectSphere);
             Run(TestLineOfEffectCacheFollowsBlockers);
             Run(TestLineOfEffectGatesAttack);
+            Run(TestSolidFogStopsRangedWeapons);
             Run(TestCoverFromWall);
             Run(TestCoverAdjacentMelee);
             Run(TestSoftCover);
@@ -370,6 +372,49 @@ public static class AttackLegalityTests
             Assert(!guard.Ok && guard.Bar == LegalityBar.Terrain, "LoE gate: the AI attack guard refuses the shot with the Terrain bar", guard.Reason);
         });
         Assert(AiAttackGuard.CheckTarget(a, b, null).Bar != LegalityBar.Terrain, "LoE gate: the wall gone, no terrain bar");
+    }
+
+    // ── Solid Fog and ranged weapons (batch 17 step 4b, SPL-469) ───────────────────────
+
+    private static void TestSolidFogStopsRangedWeapons()
+    {
+        var a = Create("AL_FogA", new Vector2Int(5, 3), CharacterTeam.Player);
+        var b = Create("AL_FogB", new Vector2Int(5, 8), CharacterTeam.Enemy);
+        ItemData bow = ItemDatabase.CloneItem(ItemID.WeaponLongbow), dagger = ItemDatabase.CloneItem(ItemID.WeaponDagger);
+        bool Stopped(ItemData weapon, AttackMode mode)
+            => AttackLegality.Check(a, b, DirectAttackKind.Weapon, new AttackIntent { Mode = mode, Weapon = weapon }, AttackLegalityChecks.LineOfEffect).Bar == LegalityBar.Terrain;
+        string Look() => (Stopped(bow, AttackMode.Ranged) ? "bow " : "") + (Stopped(dagger, AttackMode.Thrown) ? "throw " : "") + (Stopped(dagger, AttackMode.Melee) ? "melee " : "")
+            + (AttackLegality.Check(a, b, DirectAttackKind.Spell, null, AttackLegalityChecks.LineOfEffect).Ok ? "" : "spell");
+        void Expect(string want, string what) => Assert(Look() == want, what, "stopped: " + Look());
+
+        Expect("", "No fog stops nothing");
+        TestHelpers.InZone<SolidFogAreaEffect>(3, 7, 2, 4, () => Expect("bow throw ", "Solid Fog on the archer stops a bow and a thrown dagger, no melee blow and no ray (PHB p.281)"));
+        TestHelpers.InZone<SolidFogAreaEffect>(3, 7, 7, 9, () => Expect("bow throw ", "Solid Fog on the target too"));
+        TestHelpers.InZone<SolidFogAreaEffect>(-3, 15, 5, 5, () => Expect("bow throw ", "And between them, when every line crosses it"));
+        TestHelpers.InZone<SolidFogAreaEffect>(6, 9, 5, 6, () => Expect("", "Beside the straight lines it stops nothing"));
+        TestHelpers.InZone<FogCloudAreaEffect>(-3, 15, 2, 9, () => Expect("", "A Fog Cloud stops no missile (PHB p.232)"));
+        // The weapon that attacks decides, not the one in the main hand: a javelin there, a dagger in the off hand; and a
+        // natural attack beside a bow.
+        Equip(a, ItemDatabase.CloneItem(ItemID.WeaponJavelin));
+        TestHelpers.InZone<SolidFogAreaEffect>(3, 7, 2, 9, () =>
+        {
+            Expect("bow throw ", "A javelin in the main hand changes nothing for a dagger's melee blow, nor for its throw");
+            Assert(AttackLegality.Check(a, b, DirectAttackKind.Weapon, AttackIntent.ForNaturalBesideWeapon(), AttackLegalityChecks.LineOfEffect).Ok,
+                "Nor for a natural attack beside it");
+            Assert(!AttackLegality.Check(a, b, DirectAttackKind.Weapon, AttackIntent.ForUi(GameManager.Instance, a), AttackLegalityChecks.LineOfEffect).Ok,
+                "The javelin itself is stopped");
+        });
+        TestHelpers.InZone<SolidFogAreaEffect>(-3, 15, 5, 5, () =>
+        {
+            a.SetElevation(40, "test");
+            b.SetElevation(40, "test");
+            Expect("", "Two fliers shoot over a fog 20 ft. high");
+            a.SetElevation(0, "test");
+            b.SetElevation(0, "test");
+            a.Stats.FreedomOfMovementActive = true;
+            Expect("bow throw ", "Freedom of Movement does not carry an arrow through it (DR29)");
+            a.Stats.FreedomOfMovementActive = false;
+        });
     }
 
     // ── Cover (combat basics step 10, R2, R10; CoverRules, ShootingIntoMeleeRules) ───────────────────────
