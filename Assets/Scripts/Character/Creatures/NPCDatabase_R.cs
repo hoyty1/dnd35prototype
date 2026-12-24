@@ -138,7 +138,7 @@ public static partial class NPCDatabase
                 new NaturalAttackDefinition { Name = "Bite", DamageDice = 8, DamageCount = 2, Count = 1, BonusDamageSource = DamageBonusSource.Strength, Range = 2, IsPrimary = true },
                 new NaturalAttackDefinition { Name = "Claw", DamageDice = 4, DamageCount = 1, Count = 2, BonusDamageSource = DamageBonusSource.StrengthHalf, Range = 2, IsPrimary = false }
             },
-            CreatureTags = new List<string> { "Outsider", "Chaotic", "Extraplanar", "Darkvision60", "MM35" },
+            CreatureTags = new List<string> { "Outsider", "Chaotic", "Extraplanar", "MM35" },
             Feats = new List<string> { "Multiattack" },
             SpecialAbilities = new List<string> { "Pounce (Ex): full attack on charge", "Stunning Croak (Su): 20 ft., Fort DC 16 or stunned 1 round, 1/hour", "Implant (Ex): claw hit may implant egg (no save)", "Summon Slaad: 40% chance 1 red slaad", "Fast Healing 5", "Resist acid 5, cold 5, electricity 5, fire 5", "Darkvision 60 ft." },
             AIProfileArchetype = NPCAIProfileArchetype.Berserk,
@@ -175,7 +175,7 @@ public static partial class NPCDatabase
                 new NaturalAttackDefinition { Name = "Antennae", DamageDice = 0, DamageCount = 0, Count = 1, BonusDamageSource = DamageBonusSource.None, Range = 1, IsPrimary = true },
                 new NaturalAttackDefinition { Name = "Bite", DamageDice = 3, DamageCount = 1, Count = 1, BonusDamageSource = DamageBonusSource.None, Range = 1, IsPrimary = false }
             },
-            CreatureTags = new List<string> { "Aberration", "Darkvision60", "MM35" },
+            CreatureTags = new List<string> { "Aberration", "MM35" },
             Feats = new List<string> { "Alertness", "Track" },
             SpecialAbilities = new List<string> { "Rust (Ex): metal touched by antennae corrodes/destroyed", "Scent: detects metal within 90 ft.", "Darkvision 60 ft." },
             AIProfileArchetype = NPCAIProfileArchetype.Animal,
@@ -228,7 +228,7 @@ public static partial class NPCDatabase
                     BonusDamageSource = DamageBonusSource.StrengthHalf, Range = 1, IsPrimary = false
                 }
             },
-            CreatureTags = new List<string> { "Outsider", "Native", "Darkvision60", "MM35" },
+            CreatureTags = new List<string> { "Outsider", "Native", "MM35" },
             Feats = new List<string> { "Alertness", "Combat Casting", "Dodge" },
             SpecialAbilities = new List<string>
             {

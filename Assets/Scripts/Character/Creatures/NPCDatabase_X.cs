@@ -44,7 +44,7 @@ public static partial class NPCDatabase
                 new NaturalAttackDefinition { Name = "Bite", DamageDice = 6, DamageCount = 4, Count = 1, BonusDamageSource = DamageBonusSource.Strength, Range = 1, IsPrimary = true },
                 new NaturalAttackDefinition { Name = "Claw", DamageDice = 4, DamageCount = 1, Count = 3, BonusDamageSource = DamageBonusSource.StrengthHalf, Range = 1, IsPrimary = false }
             },
-            CreatureTags = new List<string> { "Outsider", "Earth", "Extraplanar", "Tremorsense60", "Darkvision60", "MM35" },
+            CreatureTags = new List<string> { "Outsider", "Earth", "Extraplanar", "MM35" },
             Feats = new List<string> { "Cleave", "Multiattack", "Power Attack", "Toughness" }, // MM p.261
             SpecialAbilities = new List<string> { "Earth Glide (Ex): as minor xorn", "All-Around Vision (Ex): cannot be flanked", "Tremorsense 60 ft.", "DR 5/bludgeoning", "Immune to electricity", "Resist cold 10, fire 10", "Darkvision 60 ft." },
             AIProfileArchetype = NPCAIProfileArchetype.Brute,
@@ -88,7 +88,7 @@ public static partial class NPCDatabase
                 new NaturalAttackDefinition { Name = "Bite", DamageDice = 8, DamageCount = 2, Count = 1, BonusDamageSource = DamageBonusSource.Strength, Range = 1, IsPrimary = true },
                 new NaturalAttackDefinition { Name = "Claw", DamageDice = 3, DamageCount = 1, Count = 3, BonusDamageSource = DamageBonusSource.StrengthHalf, Range = 1, IsPrimary = false }
             },
-            CreatureTags = new List<string> { "Outsider", "Earth", "Extraplanar", "Tremorsense60", "Darkvision60", "MM35" },
+            CreatureTags = new List<string> { "Outsider", "Earth", "Extraplanar", "MM35" },
             Feats = new List<string> { "Improved Initiative", "Multiattack", "Toughness" },
             SpecialAbilities = new List<string> { "Earth Glide (Ex): burrow through stone, earth, metal as through water", "All-Around Vision (Ex): +4 Spot/Search, cannot be flanked", "Tremorsense 60 ft.", "DR 5/bludgeoning", "Immune to electricity", "Resist cold 10, fire 10", "Darkvision 60 ft." },
             AIProfileArchetype = NPCAIProfileArchetype.Animal,
@@ -128,7 +128,7 @@ public static partial class NPCDatabase
                 new NaturalAttackDefinition { Name = "Claw", DamageDice = 4, DamageCount = 1, Count = 2, BonusDamageSource = DamageBonusSource.Strength, Range = 1, IsPrimary = true, UsesHand = false },
                 new NaturalAttackDefinition { Name = "Bite", DamageDice = 3, DamageCount = 1, Count = 1, BonusDamageSource = DamageBonusSource.StrengthHalf, Range = 1, IsPrimary = false }
             },
-            CreatureTags = new List<string> { "Outsider", "Extraplanar", "Darkvision60", "MM35" },
+            CreatureTags = new List<string> { "Outsider", "Extraplanar", "MM35" },
             Feats = new List<string> { "Improved Initiative", "Multiattack" },
             SpecialAbilities = new List<string> { "Improved Grab", "Implant (Ex): implant egg in paralyzed/helpless foe", "Paralytic Bite (Ex): DC 14 Fort or paralyzed 1d4 hours", "Planewalk (Su): shift Ethereal/Material as standard action", "Multiweapon Fighting: four arms", "SR 21", "Darkvision 60 ft." },
             EquipmentIds = new List<EquipmentSlotPair>
@@ -191,7 +191,7 @@ public static partial class NPCDatabase
                     BonusDamageSource = DamageBonusSource.StrengthHalf, Range = 2, IsPrimary = false
                 }
             },
-            CreatureTags = new List<string> { "Outsider", "Earth", "Extraplanar", "Darkvision60", "MM35" },
+            CreatureTags = new List<string> { "Outsider", "Earth", "Extraplanar", "MM35" },
             Feats = new List<string> { "Awesome Blow", "Cleave", "Great Cleave", "Improved Bull Rush", "Multiattack", "Power Attack", "Toughness" },
             SpecialAbilities = new List<string> { "Earth Glide (Su): pass through stone/earth as through water", "All-Around Vision: +4 Search, cannot be flanked", "Tremorsense 60 ft.", "DR 5/bludgeoning", "Immune to fire/cold", "Resist electricity 10", "Darkvision 60 ft." },
             AIProfileArchetype = NPCAIProfileArchetype.Brute,

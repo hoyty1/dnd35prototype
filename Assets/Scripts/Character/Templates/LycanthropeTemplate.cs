@@ -350,7 +350,11 @@ public static class LycanthropeTemplate
         lycan.DamageReductionRangedOnly = false;
 
         // ── Special Qualities ──
-        lycan.HasScent = true; // Scent in all forms
+        // Low-light vision and scent in all forms, on top of the base creature's own senses (MM p.176).
+        if (lycan.Senses == null)
+            lycan.Senses = new CreatureSenses();
+        lycan.Senses.WithLowLight();
+        lycan.HasScent = true;
 
         // Immunities: keep base creature immunities (usually none for humanoids)
         // Lycanthropes are NOT undead, so no special immunities

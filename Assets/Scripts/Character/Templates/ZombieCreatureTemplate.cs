@@ -82,6 +82,7 @@ public sealed class ZombieCreatureTemplate : ICreatureTemplate
         target.DamageReductionBypass = source.DamageReductionBypass;
         target.Immunities = source.Immunities;
         target.IsMindless = source.IsMindless;
+        target.Senses = source.Senses?.Clone(); // the base's senses are gone (batch 17 step 1)
 
         // Attacks
         target.NaturalAttacks = source.NaturalAttacks;

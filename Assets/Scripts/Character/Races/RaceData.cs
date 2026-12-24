@@ -11,7 +11,6 @@ public class RaceData
 
     public enum Size { Fine, Diminutive, Tiny, Small, Medium, Large, Huge, Gargantuan, Colossal }
     public enum CreatureType { Humanoid }
-    public enum VisionType { Normal, LowLight, Darkvision }
 
     // ========== IDENTITY ==========
     public string RaceName;
@@ -39,10 +38,12 @@ public class RaceData
     /// <summary>If true, speed is NOT reduced by armor or encumbrance (Dwarf trait).</summary>
     public bool SpeedNotReducedByArmor;
 
-    // ========== VISION ==========
-    public VisionType Vision;
+    // ========== SENSES ==========
+    /// <summary>The race's senses (batch 17 step 1): darkvision, low-light vision, both (svirfneblin) and light sensitivity.
+    /// Read a creature's through SenseRules.Of.</summary>
+    public CreatureSenses Senses = new CreatureSenses();
     /// <summary>Darkvision range in feet (0 if none).</summary>
-    public int DarkvisionRange;
+    public int DarkvisionRange => Senses != null ? Senses.DarkvisionFeet : 0;
 
     // ========== RACIAL WEAPON PROFICIENCIES ==========
     /// <summary>
@@ -275,9 +276,9 @@ public class RaceData
         if (SpeedNotReducedByArmor)
             lines.Add("Speed not reduced by armor/encumbrance");
 
-        if (Vision == VisionType.Darkvision)
+        if (DarkvisionRange > 0)
             lines.Add($"Darkvision {DarkvisionRange} ft");
-        else if (Vision == VisionType.LowLight)
+        if (Senses != null && Senses.HasLowLightVision)
             lines.Add("Low-light vision");
 
         if (RacialWeaponProficiencies.Count > 0)
@@ -332,6 +333,7 @@ public class RaceData
     public RaceData Clone()
     {
         var c = (RaceData)MemberwiseClone();
+        c.Senses = Senses != null ? Senses.Clone() : new CreatureSenses();
         c.RacialWeaponProficiencies = new List<string>(RacialWeaponProficiencies ?? new List<string>());
         c.WeaponFamiliarity = new List<string>(WeaponFamiliarity ?? new List<string>());
         c.RacialAttackBonuses = new Dictionary<string, int>(RacialAttackBonuses ?? new Dictionary<string, int>());

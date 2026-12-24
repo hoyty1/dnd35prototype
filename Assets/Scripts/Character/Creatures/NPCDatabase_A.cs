@@ -143,7 +143,7 @@ public static partial class NPCDatabase
             {
                 new NaturalAttackDefinition { Name = "Tentacle", DamageDice = 6, DamageCount = 1, Count = 4, BonusDamageSource = DamageBonusSource.Strength, Range = 3, IsPrimary = true }
             },
-            CreatureTags = new List<string> { "Aberration", "Aquatic", "Darkvision60", "MM35" },
+            CreatureTags = new List<string> { "Aberration", "Aquatic", "MM35" },
             Feats = new List<string> { "Alertness", "Combat Casting", "Iron Will" },
             SpecialAbilities = new List<string> { "Slime (Ex): tentacle hit, DC 19 Fort or skin transforms in 1d4+1 rounds", "Enslave (Su): 3/day, Will DC 17, as dominate person, unlimited range on same plane", "Mucus Cloud (Ex): 1 ft. cloud in water, DC 19 Fort or breathe water only for 3 hours", MonsterSpellLikeData.Text("aboleth"), "Darkvision 60 ft.", "Swim 60 ft." },
             // The MM's spell-like abilities as data (MonsterSpellLikeData), printed by the line above.
@@ -182,7 +182,7 @@ public static partial class NPCDatabase
             {
                 new NaturalAttackDefinition { Name = "Tail Slap", DamageDice = 6, DamageCount = 2, Count = 1, BonusDamageSource = DamageBonusSource.StrengthHalf, Range = 2, IsPrimary = false, BonusElementalDamageDice = 6, BonusElementalDamageCount = 1, BonusElementalDamageType = DamageType.Fire }
             },
-            CreatureTags = new List<string> { "Outsider", "Fire", "Extraplanar", "Darkvision60", "MM35" },
+            CreatureTags = new List<string> { "Outsider", "Fire", "Extraplanar", "MM35" },
             Feats = new List<string> { "Cleave", "Power Attack", "Improved Natural Attack (tail)", "Alertness" }, // MM skill feats added (CHR-067, combat basics step 10b)
             SpecialAbilities = new List<string> { "Heat (Ex): +1d6 fire on all melee attacks", "Constrict (Ex): 2d6+1 + 1d6 fire", "DR 10/magic", "Immune to fire", "Vulnerable to cold (×1.5 damage)", "Darkvision 60 ft." },
             EquipmentIds = new List<EquipmentSlotPair>
@@ -295,7 +295,7 @@ public static partial class NPCDatabase
                 RechargeRounds = 3600 // MM p.15: once every 6 hours (3,600 rounds), so once per fight
             },
             DamageResistances = new List<DamageResistanceEntry>(),
-            CreatureTags = new List<string> { "MagicalBeast", "Burrowing", "Darkvision60", "MM35" },
+            CreatureTags = new List<string> { "MagicalBeast", "Burrowing", "MM35" },
             Feats = new List<string> { "Alertness", "Toughness" },
             SpecialAbilities = new List<string> { "Improved Grab (bite)", "Spit Acid (Ex): 30-ft. line, 4d4 acid, Ref DC 14 half (once per 6 hours)", "Tremorsense 60 ft.", "Darkvision 60 ft., Low-light vision" },
             AIProfileArchetype = NPCAIProfileArchetype.Brute,

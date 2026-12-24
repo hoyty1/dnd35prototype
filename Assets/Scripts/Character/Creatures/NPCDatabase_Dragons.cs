@@ -159,6 +159,8 @@ public static partial class NPCDatabase
             ReflexSaveOverride = SaveProgression.Good,
             WillSaveOverride = SaveProgression.Good,
             SizeCategory = size,
+            // Blindsense 60 ft. and keen senses: darkvision 120 ft., sight x4 in shadowy and x2 in bright light (MM p.68-69).
+            Senses = new CreatureSenses { DarkvisionFeet = 120, BlindsenseFeet = 60, LowLightBright = 2, LowLightShadowy = 4 },
             IsTallCreature = true,
             NaturalArmorBonus = stats.NaturalArmor,
             STR = stats.STR,
@@ -442,7 +444,7 @@ public static partial class NPCDatabase
             if (template.Type != DragonType.White)
                 abilities.Add("Water breathing (Ex)");
         }
-        abilities.Add("Darkvision 120 ft., low-light vision, blindsense 60 ft.");
+        abilities.Add("Darkvision 120 ft., keen senses (sees 4 times as far as a human in shadowy light, twice as far in bright light), blindsense 60 ft.");
 
         return abilities;
     }

@@ -124,7 +124,7 @@ public static partial class NPCDatabase
             {
                 new NaturalAttackDefinition { Name = "Bite", DamageDice = 6, DamageCount = 2, Count = 1, BonusDamageSource = DamageBonusSource.StrengthHalf, Range = 2, IsPrimary = false }
             },
-            CreatureTags = new List<string> { "Monstrous Humanoid", "Darkvision60", "MM35" },
+            CreatureTags = new List<string> { "Monstrous Humanoid", "MM35" },
             Feats = new List<string> { "Alertness", "Blind-Fight", "Dodge", "Expertise", "Improved Initiative" },
             SpecialAbilities = new List<string> { "Poison (Ex): bite, DC 16 Fort, 1d6 Con/1d6 Con", "Improved Grab → Constrict 1d6+6", "SR 18", MonsterSpellLikeData.Text("yuan_ti_abomination"), "Immune to poison", "Darkvision 60 ft.", "Scent" },
             // The MM's spell-like abilities as data (MonsterSpellLikeData; batch 16 step 17), printed by the line above.
@@ -170,9 +170,10 @@ public static partial class NPCDatabase
             {
                 new NaturalAttackDefinition { Name = "Bite", DamageDice = 6, DamageCount = 1, Count = 1, BonusDamageSource = DamageBonusSource.StrengthHalf, Range = 1, IsPrimary = false }
             },
-            CreatureTags = new List<string> { "Monstrous Humanoid", "Darkvision60", "MM35" },
+            HasScent = true,
+            CreatureTags = new List<string> { "Monstrous Humanoid", "MM35" },
             Feats = new List<string> { "Alertness", "Blind-Fight", "Dodge", "Expertise" },
-            SpecialAbilities = new List<string> { "Poison (Ex): bite, DC 14 Fort, 1d6 Con/1d6 Con", "SR 16", MonsterSpellLikeData.Text("yuan_ti_halfblood"), "Immune to poison", "Darkvision 60 ft." },
+            SpecialAbilities = new List<string> { "Poison (Ex): bite, DC 14 Fort, 1d6 Con/1d6 Con", "SR 16", MonsterSpellLikeData.Text("yuan_ti_halfblood"), "Immune to poison", "Darkvision 60 ft.", "Scent" },
             // The MM's spell-like abilities as data (MonsterSpellLikeData; batch 16 step 17), printed by the line above.
             SpellLikeAbilities = MonsterSpellLikeData.For("yuan_ti_halfblood"),
             EquipmentIds = new List<EquipmentSlotPair>
@@ -210,7 +211,7 @@ public static partial class NPCDatabase
             BAB = 4,
             Immunities = new CreatureImmunities { immuneToPoison = true },
             NaturalAttacks = new List<NaturalAttackDefinition>(),
-            CreatureTags = new List<string> { "Monstrous Humanoid", "Darkvision60", "MM35" },
+            CreatureTags = new List<string> { "Monstrous Humanoid", "MM35" },
             Feats = new List<string> { "Alertness", "Blind-Fight" },
             SpecialAbilities = new List<string> { "SR 14", MonsterSpellLikeData.Text("yuan_ti_pureblood"), "Immune to poison", "Darkvision 60 ft." },
             // The MM's spell-like abilities as data (MonsterSpellLikeData; batch 16 step 17), printed by the line above.

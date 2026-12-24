@@ -1381,16 +1381,17 @@ public static class WondrousItemFactory
         return item;
     }
 
-    /// <summary>Robe of Eyes (all-around vision, See Invisible, +10 Search/Spot, can't be flanked). DMG p.265.</summary>
+    /// <summary>Robe of Eyes (all-around vision, darkvision and seeing the invisible to 120 ft, +10 Search/Spot, can't be flanked). DMG p.265.</summary>
     public static ItemData CreateRobeOfEyes()
     {
         var item = CreateBaseWondrous(WondrousItemNames.ROBE_OF_EYES,
             "Robe of Eyes",
-            "Thousands of tiny eyes cover this robe. The wearer sees in all directions, gains See Invisible, +10 to Search and Spot, cannot be surprised or flanked. Vulnerability: Light/gaze attacks.",
+            "Thousands of tiny eyes cover this robe. The wearer sees in all directions, has darkvision 120 ft, sees the invisible within 120 ft, +10 to Search and Spot, cannot be surprised or flanked. Vulnerability: Light/gaze attacks.",
             EquipSlot.Torso, 120000, 11, 1f, TorsoIcon, TorsoColor);
         item.WondrousItemType = "skill";
         item.WondrousActivationType = WondrousItemActivation.CONTINUOUS;
-        item.WondrousGrantsSeeInvisible = true;
+        item.WondrousDarkvisionRange = 120;
+        item.WondrousSeeInvisibleRange = 120;
         item.WondrousPreventsFlanking = true;
         item.WondrousSearchBonus = 10;
         item.WondrousSpotBonus = 10;

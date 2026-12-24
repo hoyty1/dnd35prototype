@@ -189,6 +189,7 @@ public abstract class OutsiderTemplateBase : ICreatureTemplate
         ApplyStatAdjustments(definition, hd);
         ApplyMitigation(definition, hd);
         ApplyTemplateTags(definition);
+        ApplySenses(definition);
         ApplySpecialAbilities(definition, hd);
     }
 
@@ -257,6 +258,20 @@ public abstract class OutsiderTemplateBase : ICreatureTemplate
         AddTag(definition, "Templated");
         // No good or evil subtype comes with the celestial or fiendish template (MM p.31, p.107-108).
         AddTag(definition, IsGoodTemplate ? "Celestial" : "Fiendish");
+    }
+
+    /// <summary>
+    /// Darkvision 60 ft. (MM p.31, p.108). A templated animal or vermin becomes a magical beast, whose type also has
+    /// low-light vision (MM p.311); the definition keeps its old type (CRE-008), so the sense is added here.
+    /// </summary>
+    private static void ApplySenses(NPCDefinition definition)
+    {
+        if (definition.Senses == null)
+            definition.Senses = new CreatureSenses();
+        definition.Senses.DarkvisionFeet = Mathf.Max(definition.Senses.DarkvisionFeet, 60);
+        if (string.Equals(definition.CreatureType, "Animal", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(definition.CreatureType, "Vermin", StringComparison.OrdinalIgnoreCase))
+            definition.Senses.WithLowLight();
     }
 
     private void ApplySpecialAbilities(NPCDefinition definition, int hd)

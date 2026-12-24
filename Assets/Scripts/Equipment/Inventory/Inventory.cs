@@ -1225,9 +1225,8 @@ public class Inventory
         OwnerStats.WondrousEnhancementWIS = 0;
         OwnerStats.WondrousEnhancementCHA = 0;
 
-        // Reset wondrous darkvision (Phase 5: Stealth/Detection)
-        OwnerStats.WondrousHasDarkvision = false;
-        OwnerStats.WondrousDarkvisionRange = 0;
+        // Reset the senses that items give (batch 17 step 1)
+        OwnerStats.ItemSenses = new CreatureSenses();
 
         // Reset wondrous bow bonuses (Phase 7: Bracers of Archery)
         OwnerStats.WondrousBowAttackBonus = 0;
@@ -1244,7 +1243,6 @@ public class Inventory
         OwnerStats.WondrousPoisonImmunity = false;
         OwnerStats.WondrousDiseaseImmunity = false;
         OwnerStats.WondrousWebImmunity = false;
-        OwnerStats.WondrousSeeInvisible = false;
         OwnerStats.WondrousPreventsFlanking = false;
         OwnerStats.WondrousLuckFortSaveBonus = 0;
 
@@ -1373,12 +1371,9 @@ public class Inventory
         if (item.WondrousGrantsColdEndurance)
             OwnerStats.WondrousEndureCold = true;
 
-        // --- Darkvision (Phase 5: Goggles of Night, etc.) ---
-        if (item.WondrousDarkvisionRange > 0)
-        {
-            OwnerStats.WondrousHasDarkvision = true;
-            OwnerStats.WondrousDarkvisionRange = Mathf.Max(OwnerStats.WondrousDarkvisionRange, item.WondrousDarkvisionRange);
-        }
+        // --- Senses (Goggles of Night, Robe of Eyes): the best of each, never a sum ---
+        OwnerStats.ItemSenses.DarkvisionFeet = Mathf.Max(OwnerStats.ItemSenses.DarkvisionFeet, item.WondrousDarkvisionRange);
+        OwnerStats.ItemSenses.SeeInvisibleFeet = Mathf.Max(OwnerStats.ItemSenses.SeeInvisibleFeet, item.WondrousSeeInvisibleRange);
 
         // --- Bow Attack/Damage Bonuses (Phase 7: Bracers of Archery) ---
         // Competence bonuses to bow attacks don't stack; use highest.
@@ -1486,10 +1481,6 @@ public class Inventory
             OwnerStats.WondrousDiseaseImmunity = true;
         if (item.WondrousGrantsWebImmunity)
             OwnerStats.WondrousWebImmunity = true;
-
-        // --- See Invisible (Robe of Eyes — boolean flag) ---
-        if (item.WondrousGrantsSeeInvisible)
-            OwnerStats.WondrousSeeInvisible = true;
 
         // --- Prevents Flanking (Robe of Eyes — boolean flag) ---
         if (item.WondrousPreventsFlanking)

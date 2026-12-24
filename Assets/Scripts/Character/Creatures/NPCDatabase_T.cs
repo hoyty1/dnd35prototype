@@ -184,7 +184,7 @@ public static partial class NPCDatabase
                 }
             },
             HasTrample = true,
-            CreatureTags = new List<string> { "Plant", "LowLightVision", "MM35" },
+            CreatureTags = new List<string> { "Plant", "MM35" },
             Feats = new List<string> { "Improved Sunder", "Iron Will", "Power Attack" },
             SpecialAbilities = new List<string>
             {

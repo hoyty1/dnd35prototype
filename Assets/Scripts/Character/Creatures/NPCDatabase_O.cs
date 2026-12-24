@@ -136,6 +136,7 @@ public static partial class NPCDatabase
             HasImprovedGrab = true,
             ImprovedGrabMaxTargetSize = SizeCategory.Colossal, // MM p.276: an octopus grabs an opponent of any size
             ImprovedGrabTriggerAttackName = "Tentacles",
+            SpecialAbilities = new List<string> { "Low-light vision" },
             AIProfileArchetype = NPCAIProfileArchetype.Animal,
             SpriteColor = new Color(0.62f, 0.48f, 0.68f, 1f),
             PanelColor = new Color(0.18f, 0.13f, 0.23f, 0.85f),
@@ -164,7 +165,7 @@ public static partial class NPCDatabase
             BaseHitDieHP = 29,
             BAB = 3,
             NaturalAttacks = new List<NaturalAttackDefinition>(),
-            CreatureTags = new List<string> { "Giant", "Darkvision60", "MM35" },
+            CreatureTags = new List<string> { "Giant", "MM35" },
             Feats = new List<string> { "Toughness", "Weapon Focus (greatclub)" },
             SpecialAbilities = new List<string> { "Darkvision 60 ft.", "Low-light vision" },
             EquipmentIds = new List<EquipmentSlotPair>
@@ -206,9 +207,9 @@ public static partial class NPCDatabase
             BaseHitDieHP = 37,
             BAB = 5,
             NaturalAttacks = new List<NaturalAttackDefinition>(),
-            CreatureTags = new List<string> { "Giant", "Darkvision90", "MM35" },
+            CreatureTags = new List<string> { "Giant", "MM35" },
             Feats = new List<string> { "Combat Expertise", "Improved Initiative" },
-            SpecialAbilities = new List<string> { "Regeneration 5 (fire/acid)", "SR 19", "Flight (Su) 40 ft. (good)", "Darkvision 90 ft.", "Low-light vision", MonsterSpellLikeData.Text("ogre_mage"), "Change Shape (Su): any Small, Medium or Large humanoid or giant" },
+            SpecialAbilities = new List<string> { "Regeneration 5 (fire/acid)", "SR 19", "Flight (Su) 40 ft. (good)", "Darkvision 60 ft.", "Low-light vision", MonsterSpellLikeData.Text("ogre_mage"), "Change Shape (Su): any Small, Medium or Large humanoid or giant" },
             // The MM's spell-like abilities as data (MonsterSpellLikeData; batch 16 step 17), printed by the line above.
             SpellLikeAbilities = MonsterSpellLikeData.For("ogre_mage"),
             EquipmentIds = new List<EquipmentSlotPair>
@@ -253,7 +254,7 @@ public static partial class NPCDatabase
                 new NaturalAttackDefinition { Name = "Tentacle", DamageDice = 6, DamageCount = 1, Count = 2, BonusDamageSource = DamageBonusSource.Strength, Range = 2, IsPrimary = true },
                 new NaturalAttackDefinition { Name = "Bite", DamageDice = 4, DamageCount = 1, Count = 1, BonusDamageSource = DamageBonusSource.StrengthHalf, Range = 1, IsPrimary = false, HasDiseaseOnHit = true, DiseaseOnHitType = DiseaseType.FilthFever }
             },
-            CreatureTags = new List<string> { "Aberration", "Darkvision60", "MM35" },
+            CreatureTags = new List<string> { "Aberration", "MM35" },
             Feats = new List<string> { "Alertness", "Toughness", "Weapon Focus (tentacle)" },
             SpecialAbilities = new List<string> { "Improved Grab", "Constrict 1d6+2", "Disease (Ex): filth fever, bite, DC 12 Fort", "Scent", "Darkvision 60 ft." },
             AIProfileArchetype = NPCAIProfileArchetype.Grappler,
@@ -292,7 +293,7 @@ public static partial class NPCDatabase
                 new NaturalAttackDefinition { Name = "Claw", DamageDice = 6, DamageCount = 1, Count = 2, BonusDamageSource = DamageBonusSource.Strength, Range = 2, IsPrimary = true },
                 new NaturalAttackDefinition { Name = "Bite", DamageDice = 8, DamageCount = 1, Count = 1, BonusDamageSource = DamageBonusSource.StrengthHalf, Range = 2, IsPrimary = false }
             },
-            CreatureTags = new List<string> { "Magical Beast", "Darkvision60", "MM35" },
+            CreatureTags = new List<string> { "Magical Beast", "MM35" },
             Feats = new List<string> { "Alertness", "Track" },
             SpecialAbilities = new List<string> { "Improved Grab", "Scent", "Darkvision 60 ft.", "Low-light vision" },
             AIProfileArchetype = NPCAIProfileArchetype.Grappler,

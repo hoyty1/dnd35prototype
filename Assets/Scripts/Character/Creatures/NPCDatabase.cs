@@ -247,6 +247,8 @@ public static partial class NPCDatabase
     {
         // The entry's MM Listen, Spot, Hide and Move Silently ranks and racial bonuses (CHR-067, combat basics step 10b).
         MonsterSkillData.ApplyTo(def);
+        // The senses its MM entry prints beyond its type's (batch 17 step 1).
+        MonsterSenseData.ApplyTo(def);
         _npcs[def.Id] = def;
     }
 
@@ -889,7 +891,23 @@ public class NPCDefinition
     public SizeCategory? ImprovedGrabMaxTargetSize;
     public bool HasPounce;
     public bool HasRake;
-    public bool HasScent;
+    /// <summary>
+    /// The senses this entry adds to its creature type's (batch 17 step 1, CRE-480): MonsterSenseData, HasScent and the
+    /// templates write it, never the type's own senses. Read the whole through SenseRules.OfDefinition. Copied by
+    /// <see cref="Clone"/> and by each in-place template's CopyDefinitionFields (CRE-023).
+    /// </summary>
+    public CreatureSenses Senses = new CreatureSenses();
+    /// <summary>The scent ability (MM p.314) as entries state it: the usual 30 ft in <see cref="Senses"/>, not a second source.</summary>
+    public bool HasScent
+    {
+        get => Senses != null && Senses.ScentFeet > 0;
+        set
+        {
+            if (Senses == null)
+                Senses = new CreatureSenses();
+            Senses.ScentFeet = value ? CreatureSenses.ScentRangeFeet : 0;
+        }
+    }
     public bool HasTrample;
     public NaturalAttackDefinition RakeAttack;
     public int STR, DEX, CON, WIS, INT, CHA;
@@ -1324,6 +1342,7 @@ public class NPCDefinition
         }
 
         clone.RakeAttack = RakeAttack?.Clone();
+        clone.Senses = Senses != null ? Senses.Clone() : new CreatureSenses();
 
         clone.DamageResistances = new List<DamageResistanceEntry>();
         if (DamageResistances != null)

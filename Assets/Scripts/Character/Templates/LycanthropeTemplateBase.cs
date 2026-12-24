@@ -100,7 +100,7 @@ public abstract class LycanthropeTemplateBase : ICreatureTemplate
         target.HasPounce = source.HasPounce;
         target.HasRake = source.HasRake;
         target.RakeAttack = source.RakeAttack;
-        target.HasScent = source.HasScent;
+        target.Senses = source.Senses?.Clone();
         target.HasTripAttack = source.HasTripAttack;
         target.TripAttackCheckBonus = source.TripAttackCheckBonus;
         target.TripTriggerAttackName = source.TripTriggerAttackName;

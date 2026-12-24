@@ -57,7 +57,7 @@ public static partial class NPCDatabase
             // MM p.194: its Smoke (Su) is a 15-ft. cone each round (Fortitude DC 16 or -2 on attack and damage rolls until 1d6
             // minutes after leaving it) with concealment, not a stench: its old stench data (DC 16, 15 ft.) is removed and
             // the smoke is not modelled (CRE-327; batch 16 step 14).
-            CreatureTags = new List<string> { "Outsider", "Evil", "Extraplanar", "Darkvision60", "MM35" },
+            CreatureTags = new List<string> { "Outsider", "Evil", "Extraplanar", "MM35" },
             Feats = new List<string> { "Alertness", "Improved Initiative", "Run" },
             SpecialAbilities = new List<string> { "Flaming Hooves (Su): +1d4 fire on all attacks", "Smoke (Su): 15-ft. cone each round, Fort DC 16 or -2 attack and damage until 1d6 minutes after leaving it; concealment (not modelled, CRE-327)", "Astral Projection (Su): self + 1 rider", "Etherealness (Su): self + 1 rider", "Fly 90 ft. (good)", "Darkvision 60 ft." },
             AIProfileArchetype = NPCAIProfileArchetype.Brute,
@@ -116,7 +116,7 @@ public static partial class NPCDatabase
                 IsCharm = true,
                 IsGaze = true
             },
-            CreatureTags = new List<string> { "Aberration", "Darkvision60", "MM35" },
+            CreatureTags = new List<string> { "Aberration", "MM35" },
             Feats = new List<string> { "Ability Focus (charming gaze)", "Alertness", "Combat Casting", "Eschew Materials", "Lightning Reflexes" },
             SpecialAbilities = new List<string>
             {

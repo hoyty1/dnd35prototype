@@ -84,7 +84,7 @@ public static partial class NPCDatabase
             BaseHitDieHP = 45,
             BAB = 7,
             SpellResistance = 0,
-            CreatureTags = new List<string> { "Outsider", "Air", "Extraplanar", "Summoned", "Darkvision60", "MM35" },
+            CreatureTags = new List<string> { "Outsider", "Air", "Extraplanar", "Summoned", "MM35" },
             Feats = new List<string> { "Combat Casting", "Combat Reflexes", "Dodge", "Improved Initiative" },
             SpecialAbilities = new List<string>
             {
@@ -553,7 +553,7 @@ public static partial class NPCDatabase
                 new NaturalAttackDefinition { Name = "Bite", DamageDice = 8, DamageCount = 1, Count = 1, BonusDamageSource = DamageBonusSource.Strength, Range = 1, IsPrimary = true, ParalysisOnHitDC = 15, ParalysisOnHitDurationRounds = 4, HasDiseaseOnHit = true, DiseaseOnHitType = DiseaseType.GhoulFever },
                 new NaturalAttackDefinition { Name = "Claw", DamageDice = 4, DamageCount = 1, Count = 2, BonusDamageSource = DamageBonusSource.StrengthHalf, Range = 1, IsPrimary = false, ParalysisOnHitDC = 15, ParalysisOnHitDurationRounds = 4 }
             },
-            CreatureTags = new List<string> { "Undead", "Darkvision60", "MM35" },
+            CreatureTags = new List<string> { "Undead", "MM35" },
             Feats = new List<string> { "Multiattack", "Toughness" },
             SpecialAbilities = new List<string> { "Ghoul Fever (Su): bite, DC 14 Fort, 1 day incubation, 1d3 Con + 1d3 Dex", "Paralysis (Su): DC 15 Fort, 1d4+1 rounds (elves NOT immune)", "Stench (Ex): 10 ft., DC 15 Fort or sickened 1d6+4 min", "Darkvision 60 ft.", "Undead traits", "+2 turn resistance" },
             AIProfileArchetype = NPCAIProfileArchetype.UndeadTactical,
@@ -588,7 +588,7 @@ public static partial class NPCDatabase
                 new NaturalAttackDefinition { Name = "Bite", DamageDice = 6, DamageCount = 1, Count = 1, BonusDamageSource = DamageBonusSource.Strength, Range = 1, IsPrimary = true, ParalysisOnHitDC = 14, ParalysisOnHitDurationRounds = 4, HasDiseaseOnHit = true, DiseaseOnHitType = DiseaseType.GhoulFever },
                 new NaturalAttackDefinition { Name = "Claw", DamageDice = 3, DamageCount = 1, Count = 2, BonusDamageSource = DamageBonusSource.StrengthHalf, Range = 1, IsPrimary = false, ParalysisOnHitDC = 14, ParalysisOnHitDurationRounds = 4 }
             },
-            CreatureTags = new List<string> { "Undead", "Darkvision60", "MM35" },
+            CreatureTags = new List<string> { "Undead", "MM35" },
             Feats = new List<string> { "Multiattack" },
             SpecialAbilities = new List<string> { "Ghoul Fever (Su): bite, DC 14 Fort, 1 day incubation, 1d3 Con + 1d3 Dex", "Paralysis (Su): DC 14 Fort, 1d4+1 rounds, elves immune", "Darkvision 60 ft.", "Undead traits", "+2 turn resistance" },
             AIProfileArchetype = NPCAIProfileArchetype.UndeadTactical,
@@ -662,7 +662,7 @@ public static partial class NPCDatabase
                 new NaturalAttackDefinition { Name = "Bite", DamageDice = 6, DamageCount = 4, Count = 1, BonusDamageSource = DamageBonusSource.StrengthOneAndHalf, Range = 2, IsPrimary = true }
             },
             Immunities = new CreatureImmunities { immuneToMindAffecting = true },
-            CreatureTags = new List<string> { "Vermin", "Darkvision60", "MM35" },
+            CreatureTags = new List<string> { "Vermin", "MM35" },
             Feats = new List<string>(),
             SpecialAbilities = new List<string> { "Trample (Ex): 2d8+3, Ref DC 19 half", "Vermin traits (mindless)", "Darkvision 60 ft." },
             AIProfileArchetype = NPCAIProfileArchetype.Animal,
@@ -702,7 +702,7 @@ public static partial class NPCDatabase
                 new NaturalAttackDefinition { Name = "Bite", DamageDice = 6, DamageCount = 1, Count = 1, BonusDamageSource = DamageBonusSource.StrengthOneAndHalf, Range = 1, IsPrimary = true }
             },
             Immunities = new CreatureImmunities { immuneToMindAffecting = true },
-            CreatureTags = new List<string> { "Vermin", "Darkvision60", "MM35" },
+            CreatureTags = new List<string> { "Vermin", "MM35" },
             Feats = new List<string> { "Track" },
             BonusFeats = new List<string> { "Track" }, // MM p.284: Track is a racial bonus feat (B)
             SpecialAbilities = new List<string> { "Improved Grab", "Acid Sting: 1d4+1 acid (workers have reduced sting)", "Vermin traits (mindless)", "Scent", "Darkvision 60 ft.", "Climb 20 ft." },
@@ -824,7 +824,7 @@ public static partial class NPCDatabase
             {
                 new NaturalAttackDefinition { Name = "Bite", DamageDice = 1, DamageCount = 1, Count = 6, BonusDamageSource = DamageBonusSource.None, Range = 1, IsPrimary = true }
             },
-            CreatureTags = new List<string> { "Aberration", "Amorphous", "Darkvision60", "MM35" },
+            CreatureTags = new List<string> { "Aberration", "Amorphous", "MM35" },
             Feats = new List<string> { "Lightning Reflexes", "Weapon Finesse" },
             SpecialAbilities = new List<string> { 
                 "Gibbering (Su): 60 ft. spread, Will DC 13 or confused 1d2 rounds; sonic mind-affecting compulsion; 24-hr immunity on save", 
@@ -890,7 +890,7 @@ public static partial class NPCDatabase
             {
                 new NaturalAttackDefinition { Name = "Gore", DamageDice = 8, DamageCount = 1, Count = 1, BonusDamageSource = DamageBonusSource.StrengthOneAndHalf, Range = 2, IsPrimary = true }
             },
-            CreatureTags = new List<string> { "Magical Beast", "Darkvision60", "MM35" },
+            CreatureTags = new List<string> { "Magical Beast", "MM35" },
             Feats = new List<string> { "Alertness", "Iron Will" },
             SpecialAbilities = new List<string> { "Breath Weapon (Su): 60 ft. cone, Fort DC 19 or petrified (permanent)", "Trample (Ex): 1d8+7, Ref DC 19 to halve", "Scent", "Darkvision 60 ft., Low-light vision" },
             AIProfileArchetype = NPCAIProfileArchetype.Brute,
@@ -933,7 +933,7 @@ public static partial class NPCDatabase
             {
                 new NaturalAttackDefinition { Name = "Slam", DamageDice = 6, DamageCount = 1, Count = 1, BonusDamageSource = DamageBonusSource.Strength, Range = 1, IsPrimary = true, BonusElementalDamageDice = 6, BonusElementalDamageCount = 1, BonusElementalDamageType = DamageType.Acid }
             },
-            CreatureTags = new List<string> { "Ooze", "Transparent", "Blindsight60", "MM35" },
+            CreatureTags = new List<string> { "Ooze", "Transparent", "MM35" },
             Feats = new List<string>(),
             SpecialAbilities = new List<string> { "Acid (Ex): dissolves metal and organic on contact", "Transparent (Ex): DC 15 Spot to notice, surprise on failure", "Improved Grab", "Constrict 1d6+1 + 1d6 acid", "Immune to fire/cold", "Blindsight 60 ft.", "Ooze traits (mindless, immune to crits/sneak/mind-affecting)" },
             AIProfileArchetype = NPCAIProfileArchetype.UndeadMindless,
@@ -971,7 +971,7 @@ public static partial class NPCDatabase
             {
                 new NaturalAttackDefinition { Name = "Incorporeal Touch", DamageDice = 8, DamageCount = 1, Count = 1, BonusDamageSource = DamageBonusSource.None, Range = 1, IsPrimary = true, AbilityDrainType = AbilityType.STR, AbilityDrainAmount = 8 }
             },
-            CreatureTags = new List<string> { "Undead", "Incorporeal", "Darkvision60", "MM35" },
+            CreatureTags = new List<string> { "Undead", "Incorporeal", "MM35" },
             Feats = new List<string> { "Dodge", "Improved Initiative", "Mobility", "Spring Attack", "Alertness" }, // MM skill feats added (CHR-067, combat basics step 10b)
             SpecialAbilities = new List<string> { "Strength Damage (Su): 1d8 STR per touch", "Create Spawn (Su): humanoids reduced to 0 STR become shadows", "Incorporeal", "+2 turn resistance", "Darkvision 60 ft.", "Fly 40 ft. (good)" },
             AIProfileArchetype = NPCAIProfileArchetype.Humanoid,
@@ -1016,7 +1016,7 @@ public static partial class NPCDatabase
                 new NaturalAttackDefinition { Name = "Claw", DamageDice = 6, DamageCount = 1, Count = 2, BonusDamageSource = DamageBonusSource.Strength, Range = 2, IsPrimary = true },
                 new NaturalAttackDefinition { Name = "Bite", DamageDice = 8, DamageCount = 2, Count = 1, BonusDamageSource = DamageBonusSource.StrengthHalf, Range = 2, IsPrimary = false }
             },
-            CreatureTags = new List<string> { "Outsider", "Chaotic", "Extraplanar", "Darkvision60", "MM35" },
+            CreatureTags = new List<string> { "Outsider", "Chaotic", "Extraplanar", "MM35" },
             Feats = new List<string> { "Cleave", "Improved Initiative", "Multiattack", "Power Attack" },
             SpecialAbilities = new List<string> { "Change Shape (Su): any Medium or Large humanoid form", MonsterSpellLikeData.Text("green_slaad"), "Fast Healing 5", "Immune to sonic", "Resist acid 5, cold 5, electricity 5, fire 5", "Summon Slaad (Sp): 2/day, 40% chance 1 green slaad", "Darkvision 60 ft." },
             // The MM's spell-like abilities as data (MonsterSpellLikeData), printed by the line above.
@@ -1056,7 +1056,7 @@ public static partial class NPCDatabase
                 new NaturalAttackDefinition { Name = "Tentacle", DamageDice = 4, DamageCount = 1, Count = 4, BonusDamageSource = DamageBonusSource.Strength, Range = 1, IsPrimary = true },
                 new NaturalAttackDefinition { Name = "Bite", DamageDice = 3, DamageCount = 1, Count = 1, BonusDamageSource = DamageBonusSource.StrengthHalf, Range = 1, IsPrimary = false }
             },
-            CreatureTags = new List<string> { "Aberration", "Darkvision60", "MM35" },
+            CreatureTags = new List<string> { "Aberration", "MM35" },
             Feats = new List<string> { "Alertness", "Track" },
             SpecialAbilities = new List<string> { "DR 10/magic", "Scent", "Darkvision 60 ft." },
             AIProfileArchetype = NPCAIProfileArchetype.Animal,
@@ -1089,7 +1089,7 @@ public static partial class NPCDatabase
             HasScent = true,
             Immunities = new CreatureImmunities { immuneToGaze = true }, // MM p.140: immune to gaze attacks (GazeRules, batch 16 step 12)
             NaturalAttacks = new List<NaturalAttackDefinition>(),
-            CreatureTags = new List<string> { "Monstrous Humanoid", "Blindsight40", "Sightless", "MM35" }, // blind (MM p.140): Mirror Image cannot fool it (MirrorImageRules.SightlessTag)
+            CreatureTags = new List<string> { "Monstrous Humanoid", "Sightless", "MM35" }, // blind (MM p.140): Mirror Image cannot fool it (MirrorImageRules.SightlessTag)
             Feats = new List<string> { "Alertness", "Track" },
             SpecialAbilities = new List<string> { "Blindsight 40 ft.", "Immune to gaze attacks/visual effects/illusions", "Scent" },
             EquipmentIds = new List<EquipmentSlotPair>
@@ -1281,7 +1281,7 @@ public static partial class NPCDatabase
                     BonusDamageSource = DamageBonusSource.StrengthHalf, Range = 2, IsPrimary = false
                 }
             },
-            CreatureTags = new List<string> { "MagicalBeast", "Darkvision60", "MM35" },
+            CreatureTags = new List<string> { "MagicalBeast", "MM35" },
             Feats = new List<string> { "Iron Will", "Toughness", "Toughness" }, // MM p.127: Toughness twice, counted in the 58 hp
             SpecialAbilities = new List<string> { "Rend (Ex): if 2+ claws hit same target, auto 2d4+12 extra damage", "Darkvision 60 ft.", "Low-light vision", "Scent" },
             AIProfileArchetype = NPCAIProfileArchetype.Brute,
@@ -1336,7 +1336,7 @@ public static partial class NPCDatabase
                 }
             },
             IsIncorporeal = true,
-            CreatureTags = new List<string> { "Undead", "Incorporeal", "Darkvision60", "MM35" },
+            CreatureTags = new List<string> { "Undead", "Incorporeal", "MM35" },
             Feats = new List<string> { "Alertness", "Dodge", "Improved Initiative" },
             SpecialAbilities = new List<string>
             {
@@ -1385,7 +1385,6 @@ public static partial class NPCDatabase
             HasImprovedGrab = true,
             IsQuadruped = true, // PHB p.162 quadruped drag multipliers (CMB-163)
             ImprovedGrabTriggerAttackName = "Bite",
-            HasScent = true,
             NaturalAttacks = new List<NaturalAttackDefinition>
             {
                 new NaturalAttackDefinition { Name = "Bite", DamageDice = 8, DamageCount = 2, Count = 1, BonusDamageSource = DamageBonusSource.StrengthOneAndHalf, Range = 2, IsPrimary = true }

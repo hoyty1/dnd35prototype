@@ -498,7 +498,7 @@ public static partial class NPCDatabase
                 new NaturalAttackDefinition { Name = "Claw", DamageDice = 4, DamageCount = 2, Count = 2, BonusDamageSource = DamageBonusSource.Strength, Range = 2, IsPrimary = true },
                 new NaturalAttackDefinition { Name = "Bite", DamageDice = 8, DamageCount = 1, Count = 1, BonusDamageSource = DamageBonusSource.StrengthHalf, Range = 2, IsPrimary = false }
             },
-            CreatureTags = new List<string> { "Magical Beast", "Darkvision60", "MM35" },
+            CreatureTags = new List<string> { "Magical Beast", "MM35" },
             Feats = new List<string> { "Flyby Attack", "Multiattack", "Track", "Weapon Focus (spikes)" },
             SpecialAbilities = new List<string> { "Spikes (Ex): 6 spikes, 180 ft. ranged, 1d8+2 each (24 spikes, regrow 1d4/day)", "Flight: 50 ft. (clumsy)", "Scent", "Darkvision 60 ft.", "Low-light vision" },
             AIBehavior = NPCAIBehavior.RangedKiter,
@@ -543,7 +543,7 @@ public static partial class NPCDatabase
             {
                 new NaturalAttackDefinition { Name = "Snakes", DamageDice = 4, DamageCount = 1, Count = 1, BonusDamageSource = DamageBonusSource.None, Range = 1, IsPrimary = true, PoisonOnHitId = "medusa_snake_poison" } // MM p.180: full bonus as the only attack (+8); beside the dagger the sequence makes it secondary (+3)
             },
-            CreatureTags = new List<string> { "Monstrous Humanoid", "Darkvision60", "MM35" },
+            CreatureTags = new List<string> { "Monstrous Humanoid", "MM35" },
             Feats = new List<string> { "Point Blank Shot", "Precise Shot", "Weapon Finesse" },
             SpecialAbilities = new List<string> { "Petrifying Gaze (Su): 30 ft., Fort DC 15 or permanently turned to stone", "Poison (Ex): snakes, DC 14 Fort, 1d6 Str/2d6 Str", "Darkvision 60 ft." },
             EquipmentIds = new List<EquipmentSlotPair>
@@ -588,7 +588,7 @@ public static partial class NPCDatabase
                 new NaturalAttackDefinition { Name = "Slam", DamageDice = 8, DamageCount = 1, Count = 2, BonusDamageSource = DamageBonusSource.Strength, Range = 1, IsPrimary = true }
             },
             Immunities = new CreatureImmunities { immuneToAcid = true },
-            CreatureTags = new List<string> { "Aberration", "Shapechanger", "Darkvision60", "MM35" },
+            CreatureTags = new List<string> { "Aberration", "Shapechanger", "MM35" },
             Feats = new List<string> { "Alertness", "Lightning Reflexes", "Weapon Focus (slam)" },
             SpecialAbilities = new List<string> { "Adhesive (Ex): auto-grapple on touch; DC 16 Str or dissolvent to release", "Crush (Ex): 1d8+4 per round to grappled creatures", "Mimic Shape (Ex): can assume form of any Medium–Large object", "Immune to acid", "Darkvision 60 ft." },
             AIProfileArchetype = NPCAIProfileArchetype.Grappler,
@@ -627,7 +627,7 @@ public static partial class NPCDatabase
             {
                 new NaturalAttackDefinition { Name = "Tentacle", DamageDice = 4, DamageCount = 1, Count = 4, BonusDamageSource = DamageBonusSource.Strength, Range = 1, IsPrimary = true }
             },
-            CreatureTags = new List<string> { "Aberration", "Telepathy100", "Darkvision60", "MM35" },
+            CreatureTags = new List<string> { "Aberration", "Telepathy100", "MM35" },
             Feats = new List<string> { "Combat Casting", "Improved Initiative", "Weapon Finesse" },
             SpecialAbilities = new List<string> { "Mind Blast (Sp): 60 ft. cone, Will DC 17 or stunned 3d4 rounds", "Extract Brain (Ex): coup de grace on grappled target, instant death", "Improved Grab: tentacle → grapple → extract brain", "SR 25", "Telepathy 100 ft.", MonsterSpellLikeData.Text("mind_flayer") },
             // The MM's spell-like abilities as data (MonsterSpellLikeData; batch 16 step 17), printed by the line above.
@@ -665,7 +665,7 @@ public static partial class NPCDatabase
                 new NaturalAttackDefinition { Name = "Gore", DamageDice = 8, DamageCount = 1, Count = 1, BonusDamageSource = DamageBonusSource.Strength, Range = 2, IsPrimary = true } // MM p.188: full bonus as the only attack (+9); beside the greataxe the sequence makes it secondary (+4)
             },
             // NeverFlatFooted: natural cunning, never caught flat-footed (MM p.189; ConditionService.ApplyCombatStartFlatFooted, CMB-028).
-            CreatureTags = new List<string> { "Monstrous Humanoid", "Darkvision60", "MM35", CharacterStats.NeverFlatFootedTag },
+            CreatureTags = new List<string> { "Monstrous Humanoid", "MM35", CharacterStats.NeverFlatFootedTag },
             Feats = new List<string> { "Great Fortitude", "Power Attack", "Track" },
             SpecialAbilities = new List<string> { "Powerful Charge (Ex): gore 4d6+6 on charge", "Natural Cunning (Ex): immune to maze spells, never gets lost, never caught flat-footed", "Scent", "Darkvision 60 ft." },
             EquipmentIds = new List<EquipmentSlotPair>
@@ -707,7 +707,7 @@ public static partial class NPCDatabase
             HasImprovedGrab = true,
             ImprovedGrabMaxTargetSize = SizeCategory.Medium, // MM p.190: a creature of the mohrg's size or smaller (fixed at its stat-block size, CMB-143)
             ImprovedGrabTriggerAttackName = "Slam",
-            CreatureTags = new List<string> { "Undead", "Darkvision60", "MM35" },
+            CreatureTags = new List<string> { "Undead", "MM35" },
             Feats = new List<string> { "Alertness", "Dodge", "Improved Initiative", "Lightning Reflexes", "Mobility" },
             SpecialAbilities = new List<string> { "Paralyzing Touch (Su): tongue attack, DC 17 Fort or paralyzed 1d4 rounds", "Create Spawn (Su): humanoids killed rise as zombies in 1d4 rounds", "Improved Grab", "Darkvision 60 ft.", "Undead traits" },
             AIProfileArchetype = NPCAIProfileArchetype.Grappler,
@@ -738,14 +738,13 @@ public static partial class NPCDatabase
             BaseSpeed = 6, // 30 ft, swim 30 ft
             BaseHitDieHP = 22,
             BAB = 2,
-            HasScent = true,
             NaturalAttacks = new List<NaturalAttackDefinition>
             {
                 new NaturalAttackDefinition { Name = "Bite", DamageDice = 8, DamageCount = 1, Count = 1, BonusDamageSource = DamageBonusSource.StrengthOneAndHalf, Range = 1, IsPrimary = true }
             },
             CreatureTags = new List<string> { "Animal", "MM35" },
             Feats = new List<string> { "Alertness", "Great Fortitude" },
-            SpecialAbilities = new List<string> { "Scent", "Low-light vision", "Swim 30 ft." },
+            SpecialAbilities = new List<string> { "Low-light vision", "Swim 30 ft." },
             AIProfileArchetype = NPCAIProfileArchetype.Animal,
             SpriteColor = new Color(0.45f, 0.5f, 0.35f, 1f),
             PanelColor = new Color(0.15f, 0.18f, 0.08f, 0.85f),
@@ -798,7 +797,7 @@ public static partial class NPCDatabase
             {
                 new NaturalAttackDefinition { Name = "Slam", DamageDice = 6, DamageCount = 1, Count = 1, BonusDamageSource = DamageBonusSource.StrengthOneAndHalf, Range = 1, IsPrimary = true, HasDiseaseOnHit = true, DiseaseOnHitType = DiseaseType.MummyRot }
             },
-            CreatureTags = new List<string> { "Undead", "Darkvision60", "MM35" },
+            CreatureTags = new List<string> { "Undead", "MM35" },
             Feats = new List<string> { "Alertness", "Great Fortitude", "Toughness" },
             SpecialAbilities = new List<string> { "Despair (Su): at the sight of the mummy, Will DC 16 or paralyzed with fear 1d4 rounds; immune 24 hours either way", "Mummy Rot (Su): supernatural disease, 1d6 CON", "DR 5/—", "Vulnerable to fire (×1.5 damage)", "Darkvision 60 ft.", "Undead traits" },
             AIProfileArchetype = NPCAIProfileArchetype.UndeadBrute,

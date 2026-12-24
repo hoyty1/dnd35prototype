@@ -185,6 +185,8 @@ public partial class GameManager
 
         // Apply template mutations (DR/resistances/special abilities/etc.) through the centralized registry.
         summonDef = CreatureTemplateRegistry.ApplyTemplatesClone(summonDef) ?? summonDef;
+        // The summoned creature's own kind (gaze and stench, MM p.310), as DungeonEncounterSpawner keeps it (batch 17 step 1).
+        summonDef.BaseCreatureId = string.IsNullOrEmpty(baseDef.BaseCreatureId) ? baseDef.Id : baseDef.BaseCreatureId;
         summonDef.Id = $"summon_runtime_{option.NpcDefinitionId}";
         summonDef.Name = option.BuildUiLabel();
 

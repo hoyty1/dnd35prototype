@@ -109,6 +109,7 @@ public static partial class NPCDatabase
                 "Distraction (Fort DC 11)",
                 "Wounding (a living creature it damages bleeds 1 hp per round until a DC 10 Heal check or healing magic)",
                 "Blindsense 20 ft",
+                "Low-light vision",
                 "Fly 40 ft (good)",
                 "Swarm traits",
                 "Alignment: True Neutral"
@@ -422,7 +423,7 @@ public static partial class NPCDatabase
                 new NaturalAttackDefinition { Name = "Claw", DamageDice = 6, DamageCount = 1, Count = 2, BonusDamageSource = DamageBonusSource.Strength, Range = 1, IsPrimary = true },
                 new NaturalAttackDefinition { Name = "Bite", DamageDice = 6, DamageCount = 1, Count = 1, BonusDamageSource = DamageBonusSource.StrengthHalf, Range = 1, IsPrimary = false }
             },
-            CreatureTags = new List<string> { "Outsider", "Chaotic", "Evil", "Extraplanar", "Tanarri", "Telepathy100", "Darkvision60", "MM35" },
+            CreatureTags = new List<string> { "Outsider", "Chaotic", "Evil", "Extraplanar", "Tanarri", "Telepathy100", "MM35" },
             Feats = new List<string> { "Cleave", "Multiattack", "Power Attack" },
             SpecialAbilities = new List<string> { "Protective Slime (Su): 1d8 acid to melee attackers/weapons", "Sneak Attack +2d6", "DR 10/cold iron or good", "SR 14", "Immune to electricity/poison", "Resist acid 10, cold 10, fire 10", MonsterSpellLikeData.Text("babau"), "Telepathy 100 ft.", "Darkvision 60 ft." },
             // The MM's spell-like abilities as data (MonsterSpellLikeData; batch 16 step 17), printed by the line above.
@@ -463,7 +464,7 @@ public static partial class NPCDatabase
                 new NaturalAttackDefinition { Name = "Bite", DamageDice = 6, DamageCount = 1, Count = 1, BonusDamageSource = DamageBonusSource.Strength, Range = 1, IsPrimary = true },
                 new NaturalAttackDefinition { Name = "Claw", DamageDice = 4, DamageCount = 1, Count = 2, BonusDamageSource = DamageBonusSource.StrengthHalf, Range = 1, IsPrimary = false }
             },
-            CreatureTags = new List<string> { "Outsider", "Evil", "Lawful", "Extraplanar", "Shapechanger", "Darkvision60", "MM35" },
+            CreatureTags = new List<string> { "Outsider", "Evil", "Lawful", "Extraplanar", "Shapechanger", "MM35" },
             Feats = new List<string> { "Combat Reflexes", "Improved Initiative" },
             SpecialAbilities = new List<string> { "Feed (Su): devour corpse of HD 0-3 creature, gains growth", "Change Shape (Su): goblin or wolf form", "DR 5/magic", MonsterSpellLikeData.Text("barghest"), "Scent", "Darkvision 60 ft." },
             // The MM's spell-like abilities as data (MonsterSpellLikeData; batch 16 step 17), printed by the line above.
@@ -510,7 +511,7 @@ public static partial class NPCDatabase
                 DurationRounds = 999, // Permanent
                 IsGaze = true // MM p.24, p.309: each looker saves at its own turn start (GazeRules, batch 16 step 12)
             },
-            CreatureTags = new List<string> { "Magical Beast", "Darkvision60", "MM35" },
+            CreatureTags = new List<string> { "Magical Beast", "MM35" },
             Feats = new List<string> { "Alertness", "Blind-Fight", "Great Fortitude" },
             SpecialAbilities = new List<string> { "Petrifying Gaze (Su): 30 ft., Fort DC 13 or permanently turned to stone", "Darkvision 60 ft.", "Low-light vision" },
             AIProfileArchetype = NPCAIProfileArchetype.Animal,
@@ -553,7 +554,7 @@ public static partial class NPCDatabase
             {
                 new NaturalAttackDefinition { Name = "Claw", DamageDice = 6, DamageCount = 1, Count = 2, BonusDamageSource = DamageBonusSource.Strength, Range = 1, IsPrimary = true }
             },
-            CreatureTags = new List<string> { "Outsider", "Evil", "Lawful", "Extraplanar", "Baatezu", "Darkvision60", "MM35" },
+            CreatureTags = new List<string> { "Outsider", "Evil", "Lawful", "Extraplanar", "Baatezu", "MM35" },
             Feats = new List<string> { "Improved Initiative", "Power Attack" },
             SpecialAbilities = new List<string> { "Infernal Wound (Su): glaive wound bleeds 2 HP/round (DC 16 Heal or Heal spell to stop)", "Beard (Ex): touch attack, DC 16 Fort or devil chills disease", "Battle Frenzy (Ex): +4 Str for 6 rounds, 1/day", "DR 5/silver or good", "SR 17", "Immune to fire/poison", "Resist acid 10, cold 10", MonsterSpellLikeData.Text("bearded_devil"), "See in Darkness (Su)", "Telepathy 100 ft." },
             // The MM's spell-like abilities as data (MonsterSpellLikeData), printed by the line above.
@@ -613,7 +614,7 @@ public static partial class NPCDatabase
             {
                 new NaturalAttackDefinition { Name = "Bite", DamageDice = 4, DamageCount = 2, Count = 1, BonusDamageSource = DamageBonusSource.StrengthOneAndHalf, Range = 3, IsPrimary = true }
             },
-            CreatureTags = new List<string> { "Magical Beast", "Darkvision60", "MM35" },
+            CreatureTags = new List<string> { "Magical Beast", "MM35" },
             Feats = new List<string> { "Cleave", "Power Attack", "Track", "Alertness" }, // MM skill feats added (CHR-067, combat basics step 10b)
             SpecialAbilities = new List<string> { "Breath Weapon (Su): 20 ft. line, 7d6 electricity, Ref DC 19 half", "Improved Grab", "Constrict 2d8+8", "Rake: 6 claws 1d4+4 each (grapple)", "Swallow Whole: bite → grapple → swallow, 2d8+8 crush + 8 acid/round", "Immune to electricity", "Scent", "Can't be tripped", "Darkvision 60 ft., Low-light vision" },
             AIProfileArchetype = NPCAIProfileArchetype.Grappler,
@@ -656,7 +657,7 @@ public static partial class NPCDatabase
             {
                 new NaturalAttackDefinition { Name = "Slam", DamageDice = 6, DamageCount = 2, Count = 1, BonusDamageSource = DamageBonusSource.StrengthOneAndHalf, Range = 3, IsPrimary = true, BonusElementalDamageDice = 6, BonusElementalDamageCount = 2, BonusElementalDamageType = DamageType.Acid }
             },
-            CreatureTags = new List<string> { "Ooze", "Blindsight60", "MM35" },
+            CreatureTags = new List<string> { "Ooze", "MM35" },
             Feats = new List<string>(),
             SpecialAbilities = new List<string> { "Acid (Ex): dissolves organic and metal, 21 dmg to wood/metal per round of contact", "Improved Grab", "Constrict 2d6+4 + 2d6 acid", "Split (Ex): slashing/piercing splits into two smaller puddings", "Blindsight 60 ft.", "Ooze traits (mindless, immune to crits/sneak/mind-affecting)", "Climb 20 ft." },
             AIProfileArchetype = NPCAIProfileArchetype.UndeadMindless,
@@ -702,7 +703,7 @@ public static partial class NPCDatabase
                 new NaturalAttackDefinition { Name = "Claw", DamageDice = 6, DamageCount = 2, Count = 4, BonusDamageSource = DamageBonusSource.Strength, Range = 2, IsPrimary = true },
                 new NaturalAttackDefinition { Name = "Bite", DamageDice = 8, DamageCount = 2, Count = 1, BonusDamageSource = DamageBonusSource.StrengthHalf, Range = 2, IsPrimary = false }
             },
-            CreatureTags = new List<string> { "Outsider", "Chaotic", "Extraplanar", "Darkvision60", "MM35" },
+            CreatureTags = new List<string> { "Outsider", "Chaotic", "Extraplanar", "MM35" },
             Feats = new List<string> { "Dodge", "Mobility", "Multiattack" },
             SpecialAbilities = new List<string> { "Pounce (Ex): full attack on charge", "Chaos Phage (Su): claw hit, DC 18 Fort or infected; transforms to red slaad in 1d4 weeks", MonsterSpellLikeData.Text("blue_slaad"), "Summon Slaad: 40% chance 1 blue slaad", "DR 5/lawful", "SR 19", "Fast Healing 5", "Resist acid 5, cold 5, electricity 5, fire 5", "Darkvision 60 ft.", "Telepathy 100 ft." },
             // The MM's spell-like abilities as data (MonsterSpellLikeData), printed by the line above.
@@ -759,7 +760,7 @@ public static partial class NPCDatabase
                 DurationRounds = 0,
                 IsGaze = true
             },
-            CreatureTags = new List<string> { "Undead", "Extraplanar", "Darkvision60", "MM35" },
+            CreatureTags = new List<string> { "Undead", "Extraplanar", "MM35" },
             Feats = new List<string> { "Dodge", "Improved Initiative", "Toughness", "Alertness" }, // MM skill feats added (CHR-067, combat basics step 10b)
             SpecialAbilities = new List<string> { "Death Gaze (Su): 30 ft., Fort DC 15 negates or die; humanoids slain rise as bodaks in 24 hours", "DR 10/cold iron", "Resist acid 10, fire 10", "Immune to electricity", "Vulnerable to sunlight (1 HP damage/round)", "Darkvision 60 ft.", "Undead traits" },
             AIProfileArchetype = NPCAIProfileArchetype.UndeadBrute,
@@ -802,7 +803,7 @@ public static partial class NPCDatabase
                 new DamageResistanceEntry { Type = DamageType.Fire, Amount = 10 }
             },
             NaturalAttacks = new List<NaturalAttackDefinition>(),
-            CreatureTags = new List<string> { "Outsider", "Chaotic", "Good", "Extraplanar", "Eladrin", "Darkvision60", "MM35" },
+            CreatureTags = new List<string> { "Outsider", "Chaotic", "Good", "Extraplanar", "Eladrin", "MM35" },
             Feats = new List<string> { "Alertness", "Blind-Fight", "Improved Initiative" },
             SpecialAbilities = new List<string> { "Whirlwind Blast (Su), whirlwind form only: 20-ft. line, 3d6, Ref DC 16 half", "Alternate Form: whirlwind or humanoid", "Tongues (Su): constant", "DR 10/cold iron or evil", "SR 17", "Immune to electricity/petrification", "Resist cold 10, fire 10", MonsterSpellLikeData.Text("bralani"), "Darkvision 60 ft., Low-light vision" },
             // The MM's spell-like abilities as data (MonsterSpellLikeData), printed by the line above.
@@ -849,7 +850,7 @@ public static partial class NPCDatabase
                 new NaturalAttackDefinition { Name = "Bite", DamageDice = 8, DamageCount = 1, Count = 1, BonusDamageSource = DamageBonusSource.Strength, Range = 2, IsPrimary = true },
                 new NaturalAttackDefinition { Name = "Claw", DamageDice = 6, DamageCount = 1, Count = 2, BonusDamageSource = DamageBonusSource.StrengthHalf, Range = 2, IsPrimary = false }
             },
-            CreatureTags = new List<string> { "Outsider", "Evil", "Lawful", "Extraplanar", "Shapechanger", "Darkvision60", "MM35" },
+            CreatureTags = new List<string> { "Outsider", "Evil", "Lawful", "Extraplanar", "Shapechanger", "MM35" },
             Feats = new List<string> { "Combat Casting", "Combat Reflexes", "Improved Initiative" },
             SpecialAbilities = new List<string> { "Feed (Su): as barghest but HD 0-8", "Change Shape (Su): goblin or dire wolf form", "DR 10/magic", MonsterSpellLikeData.Text("greater_barghest"), "Scent", "Darkvision 60 ft." },
             // The MM's spell-like abilities as data (MonsterSpellLikeData; batch 16 step 17), printed by the line above.
@@ -913,7 +914,7 @@ public static partial class NPCDatabase
                 Effect = AuraEffectType.Frightened, // Placeholder — real effect is antimagic
                 DurationRounds = 0
             },
-            CreatureTags = new List<string> { "Aberration", "AllAroundVision", "Darkvision60", "MM35" },
+            CreatureTags = new List<string> { "Aberration", "AllAroundVision", "MM35" },
             Feats = new List<string> { "Alertness", "Flyby Attack", "Great Fortitude", "Improved Initiative", "Iron Will" },
             SpecialAbilities = new List<string>
             {
@@ -975,7 +976,7 @@ public static partial class NPCDatabase
                     BonusDamageSource = DamageBonusSource.StrengthHalf, Range = 2, IsPrimary = false
                 }
             },
-            CreatureTags = new List<string> { "MagicalBeast", "Burrowing", "Darkvision60", "MM35" },
+            CreatureTags = new List<string> { "MagicalBeast", "Burrowing", "MM35" },
             Feats = new List<string> { "Alertness", "Iron Will", "Track", "Weapon Focus (bite)" },
             SpecialAbilities = new List<string> { "Leap (Ex): jump up to 10 ft. high, land on targets for 4d6+16 damage (Ref DC 22 to avoid)", "Tremorsense 60 ft.", "Darkvision 60 ft., Low-light vision", "Scent" },
             AIProfileArchetype = NPCAIProfileArchetype.Brute,

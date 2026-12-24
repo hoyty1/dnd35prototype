@@ -436,6 +436,17 @@
       "notes": "CRE-001: a template is applied to a creature once (MM p.291, p.293): every factory-built skeleton, zombie and lycanthrope entry records its template in BakedTemplateIds and passes through CreatureTemplateRegistry.ApplyTemplatesClone unchanged, and every entry naming one of those templates has it baked; a second registry call changes no templated database entry; human warrior skeleton Dex 13 (MM p.226), bugbear zombie 6 HD, Str 17, Dex 10 (MM p.267); fiendish_wolf applies its requested template once; a refused celestial template (CRE-057) is not baked; Clone copies the list; a factory template (SkeletonTemplate.Apply and the skeleton adapter) keeps a template baked before it in both lists. Pure data, no scene"
     },
     {
+      "type": "Tests.Character.CreatureSensesTests",
+      "needs": "play",
+      "skip": "",
+      "expectThrow": "",
+      "passed": 815,
+      "failed": 0,
+      "flakyFailures": 0,
+      "knownFailures": [],
+      "notes": "Batch 17 step 1 (2026-12-23, CRE-480, CRE-338, CRE-308, CRE-292, CRE-357, CHR-019): senses as data. The type defaults (MM p.305-317); 232 creatures against their MM lines, a reason for each that differs from its type; every creature of the DMG tables and summon lists has a row; the 60 dragons; the devils in magical darkness (not the chain devil); templates, clones, races, goggles, robe of eyes, See Invisibility, True Seeing; a wild shape takes the druid's own extraordinary senses, from race and entry alike (PHB p.197); a dungeon rat with darkvision 60 beside its entry, a summoned rat and an encounter row's companion without it; slot reuse; the light census printed (LIGHT CENSUS lines: 2, 10, 11, 2, 8, 12, 10, 8 % at dungeon levels 1-8). Play mode for the spawns (20261224T052850Z-play)."
+    },
+    {
       "type": "Tests.Character.SummonCreatureEntryTests",
       "needs": "either",
       "skip": "",

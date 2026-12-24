@@ -2275,7 +2275,7 @@ public static class ItemDatabase
         clone.WondrousPatchesMax = src.WondrousPatchesMax;
         clone.WondrousPatchDescription = src.WondrousPatchDescription;
         clone.WondrousGrantsSpiderClimb = src.WondrousGrantsSpiderClimb;
-        clone.WondrousGrantsSeeInvisible = src.WondrousGrantsSeeInvisible;
+        clone.WondrousSeeInvisibleRange = src.WondrousSeeInvisibleRange;
         clone.WondrousPreventsFlanking = src.WondrousPreventsFlanking;
         clone.WondrousSearchBonus = src.WondrousSearchBonus;
         clone.WondrousSpotBonus = src.WondrousSpotBonus;

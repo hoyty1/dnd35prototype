@@ -132,6 +132,8 @@ public static partial class NPCDatabase
             {
                 "DR 5/good or silver",
                 "Immunity to fire",
+                "See in Darkness (Su)",
+                "Darkvision 60 ft.",
                 "Poison immunity",
                 "Mind-affecting immunity",
                 "Resist acid 10",
@@ -287,7 +289,7 @@ public static partial class NPCDatabase
                 // Level 6 (1 slot)
                 SpellNames.CHAIN_LIGHTNING
             },
-            CreatureTags = new List<string> { "Undead", "Darkvision60", "MM35" },
+            CreatureTags = new List<string> { "Undead", "MM35" },
             Feats = new List<string> { "Combat Casting", "Craft Wondrous Item", "Improved Initiative", "Scribe Scroll", "Spell Focus", "Greater Spell Focus", "Toughness" },
             SpecialAbilities = new List<string>
             {
@@ -577,7 +579,7 @@ public static partial class NPCDatabase
             Immunities = new CreatureImmunities { immuneToMindAffecting = true, immuneToWeaponDamage = true },
             SwarmTraits = new SwarmTraits { SwarmDamageDice = "2d6", SwarmDamageType = DamageType.Piercing, DistractionDC = 12 },
             NaturalAttacks = new List<NaturalAttackDefinition>(),
-            CreatureTags = new List<string> { "Vermin", "Swarm", "Darkvision60", "MM35" },
+            CreatureTags = new List<string> { "Vermin", "Swarm", "MM35" },
             Feats = new List<string>(),
             SpecialAbilities = new List<string> { "Swarm Attack: 2d6 to creatures in space", "Distraction (Ex): DC 12 Fort or nauseated 1 round", "Immune to weapon damage", "Vermin traits (mindless)", "Fly 30 ft.", "Darkvision 60 ft." },
             AIProfileArchetype = NPCAIProfileArchetype.Swarm, // hunts its enemies (MM p.239); Insect Plague sets the uncontrolled profile itself

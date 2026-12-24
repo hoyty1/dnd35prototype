@@ -326,7 +326,7 @@ public static partial class NPCDatabase
                 // them free (combat basics step 6, CMB-077).
                 new NaturalAttackDefinition { Name = "Claw", DamageDice = 3, DamageCount = 1, Count = 2, BonusDamageSource = DamageBonusSource.Strength, Range = 1, IsPrimary = true, UsesHand = false }
             },
-            CreatureTags = new List<string> { "Monstrous Humanoid", "Darkvision60", "MM35" },
+            CreatureTags = new List<string> { "Monstrous Humanoid", "MM35" },
             Feats = new List<string> { "Dodge", "Flyby Attack", "Persuasive" },
             SpecialAbilities = new List<string> { "Captivating Song (Su): 300 ft., Will DC 16 or captivated (approach, no new save while singing)", "Flight: 80 ft. (average)", "Darkvision 60 ft." },
             EquipmentIds = new List<EquipmentSlotPair>
@@ -380,7 +380,7 @@ public static partial class NPCDatabase
                 new NaturalAttackDefinition { Name = "Claw", DamageDice = 8, DamageCount = 1, Count = 2, BonusDamageSource = DamageBonusSource.Strength, Range = 2, IsPrimary = true },
                 new NaturalAttackDefinition { Name = "Bite", DamageDice = 8, DamageCount = 2, Count = 1, BonusDamageSource = DamageBonusSource.StrengthHalf, Range = 2, IsPrimary = false }
             },
-            CreatureTags = new List<string> { "Outsider", "Evil", "Lawful", "Extraplanar", "Darkvision60", "MM35" },
+            CreatureTags = new List<string> { "Outsider", "Evil", "Lawful", "Extraplanar", "MM35" },
             Feats = new List<string> { "Dodge", "Improved Initiative", "Lightning Reflexes", "Track" },
             SpecialAbilities = new List<string> { "Invisible in Light (Ex): invisible in any light brighter than darkness", "Pounce", "Improved Grab", "Rake: 2 claws 1d6+2 each (grapple)", "DR 5/good", "Resist fire 10", "Scent", "Telepathy 100 ft.", "Darkvision 60 ft." },
             AIProfileArchetype = NPCAIProfileArchetype.Animal,
@@ -422,9 +422,9 @@ public static partial class NPCDatabase
             Immunities = new CreatureImmunities { immuneToWeaponDamage = true },
             SwarmTraits = new SwarmTraits { SwarmDamageDice = "3d6", SwarmDamageType = DamageType.Piercing, DistractionDC = 18, HasPoison = true, PoisonId = "hellwasp_swarm_poison", AttackBypassTags = DamageBypassTag.Magic | DamageBypassTag.Evil }, // MM p.239: Fort DC 18 as printed, 1d6 Dex / 1d6 Dex
             NaturalAttacks = new List<NaturalAttackDefinition>(),
-            CreatureTags = new List<string> { "Magical Beast", "Extraplanar", "Evil", "Swarm", CharacterStats.SwarmHiveMindTag, "Darkvision60", "MM35" },
+            CreatureTags = new List<string> { "Magical Beast", "Extraplanar", "Evil", "Swarm", CharacterStats.SwarmHiveMindTag, "MM35" },
             Feats = new List<string> { "Alertness" }, // MM skill feats added (CHR-067, combat basics step 10b)
-            SpecialAbilities = new List<string> { "Swarm Attack: 3d6 + poison", "Poison (Ex): DC 18 Fort, 1d6 Dex/1d6 Dex", "Distraction (Ex): DC 18 Fort or nauseated", "Inhabit (Ex): can fill and animate a dead body", "Immune to weapon damage", "DR 10/magic", "Resist fire 10", "Fly 40 ft. (good)", "Hive Mind", "Darkvision 60 ft." },
+            SpecialAbilities = new List<string> { "Swarm Attack: 3d6 + poison", "Poison (Ex): DC 18 Fort, 1d6 Dex/1d6 Dex", "Distraction (Ex): DC 18 Fort or nauseated", "Inhabit (Ex): can fill and animate a dead body", "Immune to weapon damage", "DR 10/magic", "Resist fire 10", "Fly 40 ft. (good)", "Hive Mind", "Darkvision 60 ft.", "Low-light vision" },
             AIProfileArchetype = NPCAIProfileArchetype.Swarm, // hunts living prey (MM p.238)
             SpriteColor = new Color(0.5f, 0.35f, 0.2f, 1f),
             PanelColor = new Color(0.18f, 0.1f, 0.04f, 0.85f),
@@ -535,7 +535,7 @@ public static partial class NPCDatabase
                 new NaturalAttackDefinition { Name = "Bite", DamageDice = 8, DamageCount = 1, Count = 1, BonusDamageSource = DamageBonusSource.StrengthOneAndHalf, Range = 1, IsPrimary = true },
                 new NaturalAttackDefinition { Name = "Slam", DamageDice = 4, DamageCount = 1, Count = 1, BonusDamageSource = DamageBonusSource.StrengthHalf, Range = 1, IsPrimary = false }
             },
-            CreatureTags = new List<string> { "Outsider", "Archon", "Good", "Lawful", "Extraplanar", "Darkvision60", "MM35" },
+            CreatureTags = new List<string> { "Outsider", "Archon", "Good", "Lawful", "Extraplanar", "MM35" },
             Feats = new List<string> { "Improved Initiative", "Power Attack" },
             SpecialAbilities = new List<string> { "Change Shape (Su): any canine form", MonsterSpellLikeData.Text("hound_archon"), "DR 10/evil", "SR 16", "Aura of Menace (Su): 20 ft., Will DC 16 or -2 attacks/AC/saves", "Immune to electricity/petrification", "Magic Circle Against Evil (constant)", "+4 saves vs. poison", "Scent", "Darkvision 60 ft., Low-light vision" },
             // The MM's spell-like abilities as data (MonsterSpellLikeData; batch 16 step 17), printed by the line above.
@@ -794,7 +794,7 @@ public static partial class NPCDatabase
                     Range = 2, IsPrimary = true
                 }
             },
-            CreatureTags = new List<string> { "MagicalBeast", "Darkvision60", "LowLightVision", "HasScent", "MM35" },
+            CreatureTags = new List<string> { "MagicalBeast", "MM35" },
             Feats = new List<string> { "Combat Reflexes", "Iron Will", "Toughness" }, // MM p.156 five-headed column: Weapon Focus (bite) starts at six heads (CRE-186)
             HasScent = true,
             SpecialAbilities = new List<string>
@@ -848,7 +848,7 @@ public static partial class NPCDatabase
                     Range = 2, IsPrimary = true
                 }
             },
-            CreatureTags = new List<string> { "MagicalBeast", "Darkvision60", "LowLightVision", "HasScent", "MM35" },
+            CreatureTags = new List<string> { "MagicalBeast", "MM35" },
             Feats = new List<string> { "Combat Reflexes", "Iron Will", "Toughness", "Weapon Focus (bite)" },
             HasScent = true,
             SpecialAbilities = new List<string>
@@ -903,7 +903,7 @@ public static partial class NPCDatabase
                 }
             },
             RegenerationAmount = 19, // fast healing 19 (MM p.157), stored as the mephits' is: nothing suppresses it (CRE-017)
-            CreatureTags = new List<string> { "MagicalBeast", "Darkvision60", "LowLightVision", "HasScent", "MM35" },
+            CreatureTags = new List<string> { "MagicalBeast", "MM35" },
             Feats = new List<string> { "Blind-Fight", "Combat Reflexes", "Iron Will", "Toughness", "Weapon Focus (bite)" },
             HasScent = true,
             SpecialAbilities = new List<string>

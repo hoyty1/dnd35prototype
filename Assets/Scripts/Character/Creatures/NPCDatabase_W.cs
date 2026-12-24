@@ -127,7 +127,7 @@ public static partial class NPCDatabase
             {
                 new NaturalAttackDefinition { Name = "Shock", DamageDice = 8, DamageCount = 2, Count = 1, BonusDamageSource = DamageBonusSource.None, Range = 1, IsPrimary = true }
             },
-            CreatureTags = new List<string> { "Aberration", "Air", "NaturalInvisibility", "Darkvision60", "MM35" },
+            CreatureTags = new List<string> { "Aberration", "Air", "NaturalInvisibility", "MM35" },
             Feats = new List<string> { "Alertness", "Blind-Fight", "Dodge", "Improved Initiative", "Weapon Finesse" },
             SpecialAbilities = new List<string> { "Immunity to Magic (Ex): immune to all spells except magic missile, maze, protection from evil", "Natural Invisibility (Ex): can suppress/resume as free action", "Immune to electricity", "Fly 50 ft. (perfect)", "Darkvision 60 ft." },
             AIProfileArchetype = NPCAIProfileArchetype.Humanoid,
@@ -166,7 +166,7 @@ public static partial class NPCDatabase
             {
                 new NaturalAttackDefinition { Name = "Bite", DamageDice = 6, DamageCount = 1, Count = 1, BonusDamageSource = DamageBonusSource.StrengthOneAndHalf, Range = 1, IsPrimary = true }
             },
-            CreatureTags = new List<string> { "Magical Beast", "Darkvision60", "MM35" },
+            CreatureTags = new List<string> { "Magical Beast", "MM35" },
             Feats = new List<string> { "Alertness", "Track" },
             SpecialAbilities = new List<string> { "Trip (Ex): free trip on bite hit", "Scent", "Darkvision 60 ft.", "Low-light vision" },
             AIProfileArchetype = NPCAIProfileArchetype.Animal,
@@ -207,7 +207,7 @@ public static partial class NPCDatabase
             {
                 new NaturalAttackDefinition { Name = "Slam", DamageDice = 4, DamageCount = 1, Count = 1, BonusDamageSource = DamageBonusSource.Strength, Range = 1, IsPrimary = true, EnergyDrainOnHit = 1, EnergyDrainRemovalDC = 14 }
             },
-            CreatureTags = new List<string> { "Undead", "Darkvision60", "MM35" },
+            CreatureTags = new List<string> { "Undead", "MM35" },
             Feats = new List<string> { "Alertness", "Blind-Fight" },
             SpecialAbilities = new List<string> { "Energy Drain (Su): slam bestows 1 negative level, DC 14 Fort to remove", "Create Spawn: humanoid slain rises as wight in 1d4 rounds", "Darkvision 60 ft.", "Undead traits" },
             AIProfileArchetype = NPCAIProfileArchetype.UndeadTactical,
@@ -272,7 +272,7 @@ public static partial class NPCDatabase
                 }
             },
             HasImprovedGrab = true,
-            CreatureTags = new List<string> { "Dragon", "Darkvision60", "LowLightVision", "HasScent", "MM35" },
+            CreatureTags = new List<string> { "Dragon", "MM35" },
             Feats = new List<string> { "Ability Focus (poison)", "Alertness", "Flyby Attack", "Multiattack" }, // the poison's DC 17 includes Ability Focus
             HasScent = true,
             SpecialAbilities = new List<string>

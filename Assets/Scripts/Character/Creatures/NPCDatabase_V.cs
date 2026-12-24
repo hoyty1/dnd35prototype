@@ -238,7 +238,7 @@ public static partial class NPCDatabase
                 new DamageResistanceEntry { Type = DamageType.Cold, Amount = 10 },
                 new DamageResistanceEntry { Type = DamageType.Electricity, Amount = 10 }
             },
-            CreatureTags = new List<string> { "Undead", "Darkvision60", "MM35" },
+            CreatureTags = new List<string> { "Undead", "MM35" },
             Feats = new List<string> { "Alertness", "Improved Initiative", "Lightning Reflexes", "Toughness" },
             SpecialAbilities = new List<string> { "Energy Drain (Su): 1 negative level on slam, DC 14 Fort", "Dominate (Su): DC 14 Will, as dominate person", "Blood Drain (Ex): Pin + 1d4 CON drain", "Fast Healing 2", "Gaseous Form (Su)", "Spider Climb (Ex)", "DR 5/silver", "Resist cold 10, electricity 10", "+2 turn resistance", "Darkvision 60 ft.", "Undead traits" },
             AIProfileArchetype = NPCAIProfileArchetype.UndeadTactical,
@@ -310,7 +310,7 @@ public static partial class NPCDatabase
             Immunities = new CreatureImmunities { ImmuneToCriticalHits = true, ImmuneToMindAffecting = true, ImmuneToPoison = true },
             // MM p.250: the sample vampire is a 5th-level human fighter with the template, and casts no spells; its old
             // sorcerer-style lists are gone (batch 15 step 9, R9, owner question Q3's default, CRE-030).
-            CreatureTags = new List<string> { "Undead", "Darkvision60", "MM35" },
+            CreatureTags = new List<string> { "Undead", "MM35" },
             Feats = new List<string> { "Alertness", "Combat Reflexes", "Dodge", "Improved Initiative", "Lightning Reflexes", "Toughness" },
             SpecialAbilities = new List<string> { "Energy Drain (Su): slam bestows 2 negative levels, DC 18 Fort to remove", "Dominate (Su): DC 18 Will, as dominate person (CL 12)", "Blood Drain (Ex): grapple + pin, 1d4 CON drain/round", "Improved Grab (slam)", "Children of the Night (Su): 1d6+1 rat swarms or 1d4+1 bat swarms or 3d6 wolves", "Fast Healing 5", "Gaseous Form (Su): at will, as per spell", "Spider Climb (Ex): constant", "Alternate Form (Su): bat or dire bat", "DR 10/silver and magic", "Resist cold 10, electricity 10", "+4 turn resistance", "Darkvision 60 ft.", "Undead traits" },
             EquipmentIds = new List<EquipmentSlotPair>
@@ -360,7 +360,7 @@ public static partial class NPCDatabase
             {
                 new NaturalAttackDefinition { Name = "Bite", DamageDice = 4, DamageCount = 1, Count = 1, BonusDamageSource = DamageBonusSource.StrengthOneAndHalf, Range = 1, IsPrimary = true }
             },
-            CreatureTags = new List<string> { "Outsider", "Evil", "Extraplanar", "Darkvision60", "MM35" },
+            CreatureTags = new List<string> { "Outsider", "Evil", "Extraplanar", "MM35" },
             Feats = new List<string> { "Weapon Finesse" },
             SpecialAbilities = new List<string> { "Shriek (Su): 60 ft., Fort DC 12 or paralyzed 2d4 rounds", "Kiss (Su): transforms paralyzed victim into vargouille over 1d6 hours (remove disease stops)", "Poison (Ex): bite, DC 12 Fort, 1d2 Str/1d2 Str", "Flight only (no land speed)", "Darkvision 60 ft." },
             AIProfileArchetype = NPCAIProfileArchetype.Animal,

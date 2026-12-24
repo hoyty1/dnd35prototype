@@ -1,6 +1,6 @@
 # Batch 17: fair sight
 
-> Status (2026-12-23): **being built; no step is committed yet, and nothing of it is verified in Play mode.** Re-anchored on **d1b711af** (2026-12-23) by the launch check. What moved since the last anchor b9926266: one commit of game code, d1b711af (one path search answers every square of a move choice, AI-019), which steps 3, 4, 4b, 5, 7 and 18 now name; and one commit of issue entries, 9f0628c0, which split CHR-190 and showed gaps in steps 6, 9, 10, 22d and 23 ("Not verified" lists every part that the launch check changed). Every member, file, issue id, suite and scenario filter that the plan names was looked up at d1b711af, and the counts marked "at b9926266" are the same there. Earlier on that day the plan was corrected against the books and the twelve groups of rules fixes built since a786226c; its other code claims are from f4ab1af5 (2026-12-18 and 2026-12-19). Every owner question is answered (2026-12-19: every default applies). Combat basics (`docs/designs/combat_basics.md`) is closed; the plan uses its steps 1, 2, 7, 9, 10, 10b, 10c, 13, 16-19 and 22b-22d, named below by their built members. No other rules fix is assumed: where a step builds part of an open issue, it names the issue.
+> Status (2026-12-23): **being built: step 1 (senses as data) is built; the others are not.** Re-anchored on **d1b711af** (2026-12-23) by the launch check. What moved since the last anchor b9926266: one commit of game code, d1b711af (one path search answers every square of a move choice, AI-019), which steps 3, 4, 4b, 5, 7 and 18 now name; and one commit of issue entries, 9f0628c0, which split CHR-190 and showed gaps in steps 6, 9, 10, 22d and 23 ("Not verified" lists every part that the launch check changed). Every member, file, issue id, suite and scenario filter that the plan names was looked up at d1b711af, and the counts marked "at b9926266" are the same there. Earlier on that day the plan was corrected against the books and the twelve groups of rules fixes built since a786226c; its other code claims are from f4ab1af5 (2026-12-18 and 2026-12-19). Every owner question is answered (2026-12-19: every default applies). Combat basics (`docs/designs/combat_basics.md`) is closed; the plan uses its steps 1, 2, 7, 9, 10, 10b, 10c, 13, 16-19 and 22b-22d, named below by their built members. No other rules fix is assumed: where a step builds part of an open issue, it names the issue.
 
 Books are cited by printed page (PDF page = printed + 1) and never quoted at length. Paths are under `Assets/Scripts/` unless they start with `docs/`. "CB 9" means step 9 of the combat basics plan.
 
@@ -138,7 +138,7 @@ Counts are greps or scripts over the source with comments removed, so treat them
   - `DarknessAreaEffect.GetAttackConcealmentMissChance` also gives 20% when only the attacker's own square is dark, and measures from anchor square to anchor square (CMB-374).
   - No fog slows movement (CHR-183) or bars the 5-foot step (GRID-039). Solid Fog halves the speed instead of setting 5 feet (SPL-208), and its bar on ranged weapon attacks (`SolidFogAreaEffect.BlocksRangedAttack`) has no caller (SPL-469). Solid Fog and Sleet Storm bar a charge line.
 - **F13. Ordinary light does not exist.** `provides_light` on the torch is read by nothing. The only light rules are the Darkness, Deeper Darkness and Daylight zones (batch 16 step 8b).
-- **F14. Senses are scattered.** Darkvision and scent have fields on `CharacterStats`, fed by race, goggles and templates; a monster's own darkvision and low-light vision are text only (CRE-480). Blindsight, blindsense, tremorsense and the mastiff's and hellcat's abilities are text or unread tags (CRE-292, CRE-308). Compared with the MM type rules, 27 creatures lacked darkvision and 60 lacked low-light vision before the creature data was corrected on 2026-12-23 (recount at step 1). True Seeing grants only the sight of invisible creatures (SPL-131). The erinyes' constant true seeing and the devils' sight in darkness do nothing (CRE-357).
+- **F14. Senses are scattered.** Darkvision and scent have fields on `CharacterStats`, fed by race, goggles and templates; a monster's own darkvision and low-light vision are text only (CRE-480). Blindsight, blindsense, tremorsense and the mastiff's and hellcat's abilities are text or unread tags (CRE-292, CRE-308). Compared with the MM type rules, 27 creatures lacked darkvision and 60 lacked low-light vision before the creature data was corrected on 2026-12-23. Recounted at step 1 from the entries' text and tags, 2 of the in-scope creatures still lacked darkvision (the darkmantle and the lemure) and 19 low-light vision (snakes, bears and bats among them); as data every one of them lacked both, and since step 1 none does. True Seeing grants only the sight of invisible creatures (SPL-131). The erinyes' constant true seeing and the devils' sight in darkness do nothing (CRE-357).
 - **F15. Finding the unseen is thin.** `PerceptionRules.ProcessTurnStart` rolls one Listen check at DC 20, and only for creatures the observer had already seen (CMB-182, CMB-183). Success always gives the exact square. Spot is rolled in one case only: by a creature with See Invisibility, against Hide. Being struck, groping and calls between allies do not exist (CMB-303).
 - **F16. The one position store has many writers.** `AI/LastKnownPositionTracker.cs` is a component on every creature. It is written at turn start, from three places inside AI choice code, by the attack itself (`TryResolveLastKnownPositionAutoMiss`), when a caster vanishes (`_Core/GameManager.cs`), and by the AI's miss counter (`GameManager.NPCTurns.cs`). The attack reads the store to decide an automatic miss, so a rule depends on what the AI happened to ask.
 - **F17. An attack on an unseen creature prints its true square** in the combat log, and the AI recognises that miss by its wording.
@@ -153,7 +153,7 @@ Counts are greps or scripts over the source with comments removed, so treat them
 
 **Encounters and method**
 
-- **F23. Most random fights need no light.** From `Assets/StreamingAssets/dungeon_encounters.csv`, weighted by the d% roll, the share of encounters with at least one enemy that cannot see in the dark is 18%, 29%, 18%, 5%, 19%, 19%, 12% and 8% at dungeon levels 1 to 8. The average is about 16%. The sort used type rules and spot-checked MM entries. The encounter rows and the creature data were corrected since, and the sort took dungeon animals as blind in the dark, which DR36 changes. So these numbers are recounted from data at step 1. They were the ground for Q1: a rule that lights a fight only when an enemy needs light would leave about 5 of 6 random fights dark.
+- **F23. Most random fights need no light.** From `Assets/StreamingAssets/dungeon_encounters.csv`, weighted by the d% roll, the share of encounters with at least one enemy that cannot see in the dark is 18%, 29%, 18%, 5%, 19%, 19%, 12% and 8% at dungeon levels 1 to 8. The average is about 16%. The sort used type rules and spot-checked MM entries. The encounter rows and the creature data were corrected since, and the sort took dungeon animals as blind in the dark, which DR36 changes. **Recounted from the data at step 1 (2026-12-23, `CreatureSensesTests`): 2%, 10%, 11%, 2%, 8%, 12%, 10% and 8%, about 8% on average.** Without the dungeon animals' darkvision the data gives this finding's first numbers again (18, 29, 18, 5, 19, 19, 12, 8). The first numbers were the ground for Q1: a rule that lights a fight only when an enemy needs light would leave about 5 of 6 random fights dark (by the recount, more than 9 of 10).
 - **F24. The harness can prove a refactor.** A job's hash covers its whole event trace, including the log text. One random stream is seeded per job. So a step that changes no choice, no die and no line gives equal hashes, and one that does shows where.
 
 ## Rules decisions (explicit RAW)
@@ -322,7 +322,7 @@ Where the books are silent or unclear. Each is recorded as a "delegated RAW read
 - **The fog left by a melted Wall of Ice** (SPL-496) **and the smoke of Pyrotechnics,** which blocks all sight (PHB p.267; SPL-044). Neither zone exists in the game.
 - **A coup de grace on a target with total concealment** takes two full-round actions in a row (PHB p.154). Kept in CMB-282, which combat basics narrowed to this.
 - **Walking into an unnoticed gelatinous cube or gray ooze** (R19). It needs movement into squares that look empty. Kept in CMB-028.
-- **A grimlock that loses smell or hearing** (MM p.140): filed at step 7. **Spiders that feel movement in their webs** at any range (MM p.289): CRE-308.
+- **A grimlock that loses smell or hearing** (MM p.140: either one gone leaves only Blind-Fight, both gone blinds it): filed in CRE-292; its data says 40 feet and not `SensesByHearing`, so step 7 must not read that as untouched by silence. **Spiders that feel movement in their webs** at any range (MM p.289): CRE-308.
 - **The distance at which an encounter begins, and Spot's range by terrain** (DMG p.87-92). Kept in CMB-028. Step 10 rolls at the start layout.
 - **The 5-foot step of creatures held to half speed** by slow, entanglement or exhaustion: GRID-039 keeps this part (DR22).
 - **True Strike on touch, ray, disarm and sunder rolls:** SPL-312.
@@ -403,9 +403,13 @@ public sealed class CreatureSenses {
     public int SeeInvisibleFeet;         // 0 none; int.MaxValue for the spell; 120 for the robe of eyes
     public NaturalHiding Hiding;
 }
+// As built: also Clone, Merge (the best of each sense), ScentRangeFeet = 30. A creature's own Spot DC, true seeing and so on by id: MonsterSenseData.
 public static class SenseRules {
     public static CreatureSenses TypeDefault(string creatureType);
-    public static CreatureSenses Of(CharacterController c);      // data, race, items, templates and spells together
+    public static CreatureSenses TypeAndEntry(NPCDefinition def);   // what a spawn stores in CharacterStats.Senses
+    public static CreatureSenses OfDefinition(NPCDefinition def);   // with the race
+    public static CreatureSenses Of(CharacterStats s);              // with race and items (CharacterStats.ItemSenses); in a wild shape only the supernatural part of its own
+    public static CreatureSenses Of(CharacterController c);         // and See Invisibility and True Seeing (its SeeInvisibleFeet has no limit until step 7, SPL-485)
 }
 
 // Combat/Core/LightField.cs (step 5)
@@ -697,7 +701,7 @@ IDs: closes CRE-338 and CRE-480; the data parts of CRE-308, CRE-292, CRE-357 and
 
 Files: new `Character/Stats/CreatureSenses.cs`; `Character/Stats/CharacterStats.cs` (`HasDarkvision`, `DarkvisionRange`, `HasScent`); `Character/Creatures/NPCDatabase*.cs`; `NPCDefinition.Clone` and the templates' `CopyDefinitionFields`; `SkeletonTemplate`, `ZombieTemplate`, `LycanthropeTemplate`, `LycanthropeTemplateBase`; `RaceData.cs`, `RaceDatabase.cs`; `_Core/GameManager.NPCSetup.cs`; `Encounters/DungeonEncounterSpawner.cs`; the goggles and the robe of eyes (`WondrousItemFactory`, `Inventory`); the summon builder in `Spell/Resolution/GameManager.SpellCasting.cs`.
 
-1. `SenseRules.TypeDefault` gives each creature type its senses (MM p.305-317). Each stat block states only its exceptions. This closes the darkvision and low-light gaps of F14 (27 and 60 before the creature data was corrected, so count again).
+1. `SenseRules.TypeDefault` gives each creature type its senses (MM p.305-317). Each stat block states only its exceptions. This closes the darkvision and low-light gaps of F14 (27 and 60 before the creature data was corrected; F14 has the recount).
    - An animal from a dungeon encounter table also has darkvision: the DMG says that dungeon animals have developed it and prints no range (DMG p.76). It gets 60 feet (DR36), set in `DungeonEncounterSpawner.BuildSpawnDefinition` on the spawned copy only, and not for an entry with `CompanionOfEntry >= 0` (`CompanionOfNpc`). Summoned animals, companions and mounts keep the MM's senses (CRE-338). Do not set it in `GameManager.InitializeNPCFromDefinition`: summons go through it too.
 2. Blindsight, blindsense, tremorsense, scent, sightlessness, light sensitivity, smell strength and own Spot DCs by MM entry (R17-R20).
    - `SeesInMagicalDarkness` goes by entry: bearded devil, erinyes and lemure (MM p.51, p.306; CRE-357). Never read it from the `Baatezu` tag: the chain devil carries the tag and the ability's text, and the MM gives it neither (MM p.53; CRE-174). The hellcat's entry does not give it.
@@ -709,6 +713,16 @@ Files: new `Character/Stats/CreatureSenses.cs`; `Character/Stats/CharacterStats.
 6. The suite prints the light census of F23, computed from the data. Darkvision for dungeon animals should bring it below F23, which only strengthens Q1's answer. If it comes out higher, tell the owner.
 
 Tests: `CreatureSensesTests`: every in-scope creature against its MM line, a dungeon rat with darkvision 60 beside a summoned one and an encounter row's companion without it, the chain devil without sight in magical darkness, templates, clones, summons, the census.
+
+**Built 2026-12-23.** As planned, with these choices:
+
+- The exceptions stand in one table by creature id, `Character/Creatures/MonsterSenseData.cs`, each line with its MM page; `NPCDatabase.Register` merges a line into `NPCDefinition.Senses`. A usual scent stays `HasScent = true` in the entry (now a view of the record), a race's senses stand in `RaceData.Senses`, the dragons' in `BuildDragonDefinition`. The sense tags that no rule read (`Darkvision60`, `Tremorsense30` and the like) are gone; `Sightless` stays, and the record reads it.
+- Data corrected on the way: the giant crocodile and the monitor lizard have no scent (CRE-208 closed), the phasm, the yuan-ti halfblood and the brown bear do; wrong lines of text went (tremorsense of the phase spider and the phantom fungus, blindsight of the svirfneblin, darkvision of the ettin, 90 feet for the ogre mage's 60, see in darkness of the chain devil), and the robe of eyes has its darkvision.
+- Delegated readings: the bat swarm's blindsense works by hearing, and the ghast's smell is overpowering (`docs/systems/RULES_COVERAGE.md` 4.1).
+- A wild shape takes the druid's own extraordinary senses whether its race or its entry gave them (PHB p.197); `CreatureSenses.SupernaturalPart` is what stays. Alter Self does not take them yet (SPL-354).
+- Not changed, because they would give another answer than today: `MirrorImageRules.IsSightless` and `HasTrueSeeing`, `GazeRules.IsSightless`, `CanSeeInvisible`.
+- **One reader is not inert:** the AI's scent term (`AIService.GetPerceptionTargetingAdjustment`) keeps its code but answers differently against an invisible target for the five creatures whose scent was corrected: the giant crocodile and the monitor lizard (lost), the phasm, the yuan-ti halfblood and the brown bear (gained). No job of the rules, smoke or soak runs reaches it, so every hash is equal; a later hash move with one of the five and an invisible foe belongs to step 1.
+- The rod of alertness's senses are an activated power that is not built.
 
 TEST BUDGET: static `CreatureTemplateOnceTests`, `NPCTemplateSystemTests`, `NpcSlotReuseTests`, `SummonCreatureEntryTests`, `MirrorImageRulesTests`, `RacialTraitRulesTests`, `EncounterRowTests`, the new suite; the full set, hash-equal.
 
@@ -1283,7 +1297,7 @@ What a player will notice after stage 1: rogues cannot sneak attack through dark
 ### Issue ledger
 
 - **Closed** (each at the step in brackets):
-  - CRE-338, CRE-480 (1);
+  - CRE-338, CRE-480, CRE-208 (1, done);
   - CMB-078, CMB-258, CMB-337, CMB-428, CRE-469, CRE-470, CRE-471, ITM-512, SPL-185, SPL-418, SPL-428, SPL-429, SPL-430, SPL-431, SPL-523 (3);
   - CHR-210, CHR-212, CMB-059, CMB-167, CMB-302, CMB-311, CMB-349, CMB-350, CMB-372, CMB-382, CRE-300 (3b);
   - CMB-281, CMB-374, CRE-468, GRID-009, GRID-055, GRID-056, SPL-065 (4); CHR-249, CMB-411, SPL-208, SPL-469, SPL-470 (4b); CRE-481 (5b);
@@ -1374,8 +1388,8 @@ If time is short, a cheaper test scheme exists. It saves time, hardly any tokens
 - **The rules run's decision time** at the launch was taken on a shared machine; the three soaks' on a quiet one.
 - Nothing of this plan was compiled, run or timed. "Hash-equal" claims are reasoning: same choices, same dice, same lines.
 - Whether all 39 timing scopes leave the game state alone (step 15).
-- The parts of F3, and F7, come from scripts and were counted once, before the rules fixes. The 27 and 60 creatures of F14 were counted before the creature data was corrected; step 1 counts again.
-- F23's census was sorted by hand from type rules and spot checks.
+- The parts of F3, and F7, come from scripts and were counted once, before the rules fixes. The 27 and 60 creatures of F14 were counted before the creature data was corrected; step 1 counted again (F14).
+- F23's census was first sorted by hand from type rules and spot checks; step 1 computed it from the data (F23).
 - The AI choices inside rules partials (about a dozen `TryNPC...ForAI` methods) were listed, not read line by line.
 - Rules the books leave open, where this plan took a reading: the square of an invisible archer (DR9), what tremorsense leaves concealed (DR15), what Shadow Blend costs and how the mastiff is spotted (DR14), whether one can see through a Wall of Ice (DR5), what counts as fighting for the Listen table (DR6), whether a swarm's damage needs a save against Sanctuary (DR28), who notices a creature that waits without a sound (DR35), how far a dungeon animal sees in the dark (DR36), what a confused creature does near a foe it has not noticed (DR37), when a gaze stance may change (DR38), whether Entropic Shield is concealment (DR40), whether an unseen gazer can be met (DR41), what Freedom of Movement lifts in fog (DR29), and who is aware of an arrow (DR42).
 - The limits of step 24 and the estimates are first guesses.

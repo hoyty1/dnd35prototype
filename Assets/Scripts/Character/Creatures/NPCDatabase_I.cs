@@ -41,7 +41,7 @@ public static partial class NPCDatabase
             {
                 new NaturalAttackDefinition { Name = "Sting", DamageDice = 4, DamageCount = 1, Count = 1, BonusDamageSource = DamageBonusSource.StrengthOneAndHalf, Range = 1, IsPrimary = true }
             },
-            CreatureTags = new List<string> { "Outsider", "Evil", "Lawful", "Extraplanar", "Darkvision60", "MM35" },
+            CreatureTags = new List<string> { "Outsider", "Evil", "Lawful", "Extraplanar", "MM35" },
             Feats = new List<string> { "Dodge", "Weapon Finesse" },
             SpecialAbilities = new List<string> { "Poison (Ex): sting, DC 13 Fort, 1d4 Dex/2d4 Dex", "Alternate Form (Su): boar, giant spider, rat, or raven", MonsterSpellLikeData.Text("imp"), "DR 5/good or silver", "Immune to poison", "Resist fire 5", "Fast healing 2", "Darkvision 60 ft." },
             // The MM's spell-like abilities as data (MonsterSpellLikeData; batch 16 step 17), printed by the line above.
@@ -80,7 +80,7 @@ public static partial class NPCDatabase
             {
                 new NaturalAttackDefinition { Name = "Slam", DamageDice = 6, DamageCount = 2, Count = 2, BonusDamageSource = DamageBonusSource.Strength, Range = 2, IsPrimary = true }
             },
-            CreatureTags = new List<string> { "Outsider", "Air", "Extraplanar", "NaturalInvisibility", "Darkvision60", "MM35" },
+            CreatureTags = new List<string> { "Outsider", "Air", "Extraplanar", "NaturalInvisibility", "MM35" },
             Feats = new List<string> { "Combat Reflexes", "Improved Initiative", "Weapon Focus (slam)" },
             SpecialAbilities = new List<string> { "Natural Invisibility (Su): constant, even when attacking", "Improved Tracking (Ex): can track creatures through air", "Fly 30 ft. (perfect)", "Darkvision 60 ft.", "Elemental traits (immune to poison, sleep, paralysis, stun, crits, flanking)" },
             Immunities = new CreatureImmunities { immuneToPoison = true, immuneToCriticalHits = true },

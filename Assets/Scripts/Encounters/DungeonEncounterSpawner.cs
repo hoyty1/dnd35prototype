@@ -149,7 +149,7 @@ public static class DungeonEncounterSpawner
 
     /// <summary>
     /// Build a single spawn definition from a base creature + entry modifiers.
-    /// Clones the base, applies class levels, then applies creature templates.
+    /// Clones the base, applies class levels, then applies creature templates, then gives a dungeon animal its darkvision.
     /// </summary>
     private static NPCDefinition BuildSpawnDefinition(
         NPCDefinition baseDef,
@@ -228,6 +228,11 @@ public static class DungeonEncounterSpawner
             // Apply via the existing template system
             def = CreatureTemplateRegistry.ApplyTemplatesClone(def);
         }
+
+        // Step 4: An animal that lives in a dungeon has darkvision (DMG p.76; DR36, CRE-338). On this spawn copy only: a
+        // summoned animal, a mount and an NPC's companion keep the Monster Manual's senses.
+        if (!def.CompanionOfNpc && string.Equals(def.CreatureType, "Animal", StringComparison.OrdinalIgnoreCase))
+            def.Senses.DarkvisionFeet = Mathf.Max(def.Senses.DarkvisionFeet, SenseRules.DungeonAnimalDarkvisionFeet);
 
         return def;
     }

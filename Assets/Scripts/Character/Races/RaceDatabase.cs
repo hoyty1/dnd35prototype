@@ -129,8 +129,7 @@ public static class RaceDatabase
             SpeedNotReducedByArmor = true,  // Dwarf special: speed not reduced by armor/encumbrance
 
             // Vision
-            Vision = RaceData.VisionType.Darkvision,
-            DarkvisionRange = 60,
+            Senses = new CreatureSenses { DarkvisionFeet = 60 },
 
             // Combat: Stability +4 on checks to resist bull rush/trip
             StabilityBonus = 4,
@@ -200,8 +199,7 @@ public static class RaceDatabase
             SpeedNotReducedByArmor = false,
 
             // Vision
-            Vision = RaceData.VisionType.LowLight,
-            DarkvisionRange = 0,
+            Senses = new CreatureSenses().WithLowLight(),
 
             // Combat
             StabilityBonus = 0,
@@ -272,8 +270,7 @@ public static class RaceDatabase
             SpeedNotReducedByArmor = false,
 
             // Vision
-            Vision = RaceData.VisionType.LowLight,
-            DarkvisionRange = 0,
+            Senses = new CreatureSenses().WithLowLight(),
 
             // Combat
             StabilityBonus = 0,
@@ -369,8 +366,7 @@ public static class RaceDatabase
             SpeedNotReducedByArmor = false,
 
             // Vision
-            Vision = RaceData.VisionType.LowLight,
-            DarkvisionRange = 0,
+            Senses = new CreatureSenses().WithLowLight(),
 
             // Combat
             StabilityBonus = 0,
@@ -437,8 +433,7 @@ public static class RaceDatabase
             SpeedNotReducedByArmor = false,
 
             // Vision
-            Vision = RaceData.VisionType.Darkvision,
-            DarkvisionRange = 60,
+            Senses = new CreatureSenses { DarkvisionFeet = 60 },
 
             // Combat
             StabilityBonus = 0,
@@ -498,8 +493,7 @@ public static class RaceDatabase
             SpeedNotReducedByArmor = false,
 
             // Vision
-            Vision = RaceData.VisionType.Normal,
-            DarkvisionRange = 0,
+            Senses = new CreatureSenses(),
 
             // Combat
             StabilityBonus = 0,
@@ -566,8 +560,7 @@ public static class RaceDatabase
             BaseSpeedFeet = 30,
             SpeedNotReducedByArmor = false,
 
-            Vision = RaceData.VisionType.Normal,
-            DarkvisionRange = 0,
+            Senses = new CreatureSenses(),
 
             StabilityBonus = 0,
             SaveVsPoison = 0,
@@ -604,7 +597,7 @@ public static class RaceDatabase
 
     /// <summary>Drow (MM p.103): darkvision 120 ft. instead of low-light vision; +2 racial bonus on Will saves against
     /// spells and spell-like abilities; proficiency with the hand crossbow, rapier and short sword instead of the elf's
-    /// weapons. Spell resistance, spell-like abilities and light blindness come from the NPC entry.</summary>
+    /// weapons; light blindness. Spell resistance and spell-like abilities come from the NPC entry.</summary>
     private static void RegisterDrow()
     {
         RaceData drow = _races["elf"].Clone();
@@ -613,15 +606,14 @@ public static class RaceDatabase
         drow.CountsAsRace = "Elf";
         drow.INTModifier = +2;
         drow.CHAModifier = +2;
-        drow.Vision = RaceData.VisionType.Darkvision;
-        drow.DarkvisionRange = 120;
+        drow.Senses = new CreatureSenses { DarkvisionFeet = 120, LightBlind = true }; // in place of low-light vision (MM p.103)
         drow.WillSaveVsSpells = 2;
         drow.RacialWeaponProficiencies = new List<string> { "hand_crossbow", ItemIDs.RAPIER, ItemIDs.SHORT_SWORD };
         drow.FavoredClass = "Wizard"; // male; cleric for a female drow
         _races["drow"] = drow;
     }
 
-    /// <summary>Duergar (MM p.92): darkvision 120 ft.; immunity to paralysis, phantasms and poison (the NPC entry's
+    /// <summary>Duergar (MM p.92): darkvision 120 ft.; light sensitivity; immunity to paralysis, phantasms and poison (the NPC entry's
     /// immunities), which replaces the +2 against poison; +4 Move Silently, +1 Listen and Spot; no weapon familiarity
     /// with the dwarven waraxe and urgrosh (MM p.92). The other dwarf traits stay: stability, +2 against spells, +1
     /// attack against orcs and goblinoids, +4 dodge against giants.</summary>
@@ -632,7 +624,7 @@ public static class RaceDatabase
         duergar.IsMonsterSubrace = true;
         duergar.CountsAsRace = "Dwarf";
         duergar.CHAModifier = -4;
-        duergar.DarkvisionRange = 120;
+        duergar.Senses = new CreatureSenses { DarkvisionFeet = 120, LightSensitive = true };
         duergar.SaveVsPoison = 0;
         duergar.WeaponFamiliarity = new List<string>();
         duergar.RacialSkillBonuses["Move Silently"] = 4;
@@ -656,8 +648,7 @@ public static class RaceDatabase
         svirf.CONModifier = 0;
         svirf.WISModifier = +2;
         svirf.CHAModifier = -4;
-        svirf.Vision = RaceData.VisionType.Darkvision;
-        svirf.DarkvisionRange = 120;
+        svirf.Senses.DarkvisionFeet = 120; // and the gnome's low-light vision (MM p.132)
         svirf.SaveBonusAllSaves = 2;
         svirf.SaveVsIllusion = 0;
         svirf.RacialACBonuses = new Dictionary<string, int>();

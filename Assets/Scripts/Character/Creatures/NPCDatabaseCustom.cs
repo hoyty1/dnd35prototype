@@ -589,7 +589,7 @@ public static partial class NPCDatabase
             NaturalArmorBonus = 5,
             BaseSpeed = 8,     // 40 ft
             BaseHitDieHP = 29, // MM p.199, Toughness included (CRE-041)
-            CreatureTags = new List<string> { "Giant", "Darkvision60" },
+            CreatureTags = new List<string> { "Giant" },
             Feats = new List<string> { "Toughness", "Weapon Focus (greatclub)" }, // MM p.199
             SpecialAbilities = new List<string> { "Darkvision 60 ft.", "Low-light vision" },
             EquipmentIds = new List<EquipmentSlotPair>
@@ -694,6 +694,7 @@ public static partial class NPCDatabase
             HasPounce = true,
             HasRake = true,
             RakeAttack = new NaturalAttackDefinition { Name = "Rake", DamageDice = 8, DamageCount = 1, Count = 2, BonusDamageSource = DamageBonusSource.StrengthHalf, Range = 1, IsPrimary = true },
+            SpecialAbilities = new List<string> { "Low-light vision" },
             AIProfileArchetype = NPCAIProfileArchetype.Animal,
             SpriteColor = new Color(0.88f, 0.66f, 0.32f, 1f),
             PanelColor = new Color(0.35f, 0.2f, 0.08f, 0.85f),
@@ -782,8 +783,10 @@ public static partial class NPCDatabase
             },
             BaseSpeed = 8,
             BaseHitDieHP = 57,
+            HasScent = true,
             CreatureTags = new List<string> { "Animal" },
             HasTripAttack = false,
+            SpecialAbilities = new List<string> { "Low-light vision" },
             AIProfileArchetype = NPCAIProfileArchetype.Animal,
             SpriteColor = new Color(0.5f, 0.38f, 0.28f, 1f),
             PanelColor = new Color(0.25f, 0.17f, 0.12f, 0.85f),
@@ -827,6 +830,7 @@ public static partial class NPCDatabase
             HasImprovedGrab = true,
             IsQuadruped = true, // PHB p.162 quadruped drag multipliers (CMB-163)
             ImprovedGrabTriggerAttackName = "Claw",
+            SpecialAbilities = new List<string> { "Low-light vision" },
             AIProfileArchetype = NPCAIProfileArchetype.Animal,
             SpriteColor = new Color(0.44f, 0.3f, 0.22f, 1f),
             PanelColor = new Color(0.2f, 0.14f, 0.1f, 0.85f),
@@ -870,6 +874,7 @@ public static partial class NPCDatabase
             TripTriggerAttackName = "Bite", // MM p.283: a bite hit trips (CMB-125)
             Feats = new List<string> { "Weapon Focus (bite)", "Track" }, // MM p.283
             BonusFeats = new List<string> { "Track" }, // MM p.283: Track is a racial bonus feat (B)
+            SpecialAbilities = new List<string> { "Low-light vision" },
             AIProfileArchetype = NPCAIProfileArchetype.Animal,
             SpriteColor = new Color(0.72f, 0.72f, 0.72f, 1f),
             PanelColor = new Color(0.2f, 0.2f, 0.2f, 0.85f),

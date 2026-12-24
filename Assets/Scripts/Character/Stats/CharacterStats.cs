@@ -2978,8 +2978,16 @@ public class CharacterStats
     /// </summary>
     public SpellLikeAbilityState SpellLikeAbilities = new SpellLikeAbilityState();
 
-    /// <summary>Racial darkvision range in feet (from Race.DarkvisionRange). 0 if none.</summary>
-    public int RacialDarkvisionRange => (Race != null && Race.Vision == RaceData.VisionType.Darkvision) ? Race.DarkvisionRange : 0;
+    /// <summary>
+    /// The senses of the creature's type and entry (batch 17 step 1): written by GameManager.InitializeNPCFromDefinition for
+    /// each spawn, a human's senses for a PC. The race's and the items' senses are in <see cref="RaceData.Senses"/> and
+    /// <see cref="ItemSenses"/>; read all of them together through SenseRules.Of. A new shape does not rewrite this record:
+    /// SenseRules.Of leaves the extraordinary senses out while a wild shape lasts (PHB p.197).
+    /// </summary>
+    public CreatureSenses Senses = new CreatureSenses();
+
+    /// <summary>The senses that worn items give (goggles of night, robe of eyes), rebuilt by Inventory.RecalculateStats.</summary>
+    public CreatureSenses ItemSenses = new CreatureSenses();
 
     /// <summary>Base size (normally from race, but can be overridden for monsters/templates).</summary>
     public global::SizeCategory BaseSizeCategory;
@@ -3228,8 +3236,8 @@ public class CharacterStats
     /// <summary>Monster special: extra hind-claw attacks against grappled prey.</summary>
     public bool HasRake;
 
-    /// <summary>Monster special: grants heightened scent-based detection in AI logic.</summary>
-    public bool HasScent;
+    /// <summary>The scent ability (MM p.314) from any source (SenseRules.Of).</summary>
+    public bool HasScent => SenseRules.Of(this).ScentFeet > 0;
 
     /// <summary>Optional natural attack profile used for rake attacks while grappling.</summary>
     public NaturalAttackDefinition RakeAttack;
@@ -4348,16 +4356,10 @@ public class CharacterStats
     /// <summary>Enhancement bonus to Charisma from Cloak of Charisma.</summary>
     public int WondrousEnhancementCHA;
 
-    // ── Wondrous Item Darkvision (Phase 5: Stealth/Detection) ──
-    /// <summary>Whether the character has darkvision from a wondrous item (e.g., Goggles of Night).</summary>
-    public bool WondrousHasDarkvision;
-    /// <summary>Darkvision range in feet from wondrous items. Uses highest if multiple sources.</summary>
-    public int WondrousDarkvisionRange;
-
-    /// <summary>Combined darkvision: true if racial OR wondrous darkvision is present.</summary>
-    public bool HasDarkvision => RacialDarkvisionRange > 0 || WondrousHasDarkvision;
-    /// <summary>Effective darkvision range in feet (best of racial + wondrous). 0 if none.</summary>
-    public int DarkvisionRange => Mathf.Max(RacialDarkvisionRange, WondrousDarkvisionRange);
+    /// <summary>True with darkvision from any source.</summary>
+    public bool HasDarkvision => DarkvisionRange > 0;
+    /// <summary>Darkvision range in feet: the best of type, entry, race and items (SenseRules.Of). 0 if none.</summary>
+    public int DarkvisionRange => SenseRules.Of(this).DarkvisionFeet;
 
     // ── Wondrous Item Skill Bonuses (Phase 5: Stealth/Detection) ──
     /// <summary>
@@ -4395,8 +4397,6 @@ public class CharacterStats
     public bool WondrousDiseaseImmunity;
     /// <summary>Wondrous item grants web immunity.</summary>
     public bool WondrousWebImmunity;
-    /// <summary>Wondrous item grants See Invisible.</summary>
-    public bool WondrousSeeInvisible;
     /// <summary>Wondrous item prevents flanking.</summary>
     public bool WondrousPreventsFlanking;
     /// <summary>Luck bonus on Fortitude saves against spider poison (Cloak of Arachnida +2, DMG p.253), added by SaveRules for such a save.</summary>

@@ -511,7 +511,7 @@ public static partial class NPCDatabase
             {
                 new NaturalAttackDefinition { Name = "Slam", DamageDice = 8, DamageCount = 1, Count = 2, BonusDamageSource = DamageBonusSource.Strength, Range = 2, IsPrimary = true, BonusElementalDamageDice = 6, BonusElementalDamageCount = 1, BonusElementalDamageType = DamageType.Fire }
             },
-            CreatureTags = new List<string> { "Outsider", "Fire", "Extraplanar", "Telepathy100", "Darkvision60", "MM35" },
+            CreatureTags = new List<string> { "Outsider", "Fire", "Extraplanar", "Telepathy100", "MM35" },
             Feats = new List<string> { "Combat Casting", "Combat Reflexes", "Dodge", "Improved Initiative", "Quicken Spell-Like Ability" },
             SpecialAbilities = new List<string> { "Heat (Ex): +1d6 fire on melee attacks", MonsterSpellLikeData.Text("efreeti"), "Change Shape (Su): any Small, Medium or Large humanoid or giant", "Immune to fire", "Vulnerable to cold", "Telepathy 100 ft.", "Darkvision 60 ft." },
             // The MM's spell-like abilities as data (MonsterSpellLikeData; batch 16 step 17), printed by the line above.
@@ -594,7 +594,7 @@ public static partial class NPCDatabase
                 new DamageResistanceEntry { Type = DamageType.Cold, Amount = 10 }
             },
             NaturalAttacks = new List<NaturalAttackDefinition>(),
-            CreatureTags = new List<string> { "Outsider", "Evil", "Lawful", "Extraplanar", "Baatezu", "Darkvision60", "MM35" },
+            CreatureTags = new List<string> { "Outsider", "Evil", "Lawful", "Extraplanar", "Baatezu", "MM35" },
             Feats = new List<string> { "Dodge", "Mobility", "Point Blank Shot", "Rapid Shot", "Shot on the Run" },
             SpecialAbilities = new List<string> { "True Seeing (Su): constant", MonsterSpellLikeData.Text("erinyes"), "DR 5/good", "SR 20", "Immune to fire/poison", "Resist acid 10, cold 10", "See in Darkness (Su)", "Telepathy 100 ft.", "Fly 50 ft. (good)" },
             // The MM's spell-like abilities as data (MonsterSpellLikeData; batch 16 step 17), printed by the line above.
@@ -638,7 +638,7 @@ public static partial class NPCDatabase
             {
                 new NaturalAttackDefinition { Name = "Bite", DamageDice = 4, DamageCount = 1, Count = 1, BonusDamageSource = DamageBonusSource.StrengthOneAndHalf, Range = 1, IsPrimary = true }
             },
-            CreatureTags = new List<string> { "Aberration", "Darkvision60", "MM35" },
+            CreatureTags = new List<string> { "Aberration", "MM35" },
             Feats = new List<string> { "Dodge", "Improved Initiative" },
             SpecialAbilities = new List<string> { "Ethereal Jaunt (Su): at will, as ethereal jaunt", "Detect Magic (Su): continuous", "Filch (Ex): can steal items from foes via Sleight of Hand", "Darkvision 60 ft." },
             AIProfileArchetype = NPCAIProfileArchetype.Animal,
@@ -673,7 +673,7 @@ public static partial class NPCDatabase
             {
                 new NaturalAttackDefinition { Name = "Bite", DamageDice = 6, DamageCount = 1, Count = 1, BonusDamageSource = DamageBonusSource.StrengthOneAndHalf, Range = 1, IsPrimary = true }
             },
-            CreatureTags = new List<string> { "Magical Beast", "Extraplanar", "Darkvision60", "MM35" },
+            CreatureTags = new List<string> { "Magical Beast", "Extraplanar", "MM35" },
             Feats = new List<string> { "Improved Initiative" },
             SpecialAbilities = new List<string> { "Ethereal Jaunt (Su): at will, shifts to/from Ethereal Plane", "Darkvision 60 ft., Low-light vision" },
             AIProfileArchetype = NPCAIProfileArchetype.Animal,
@@ -708,7 +708,7 @@ public static partial class NPCDatabase
                 new NaturalAttackDefinition { Name = "Bite", DamageDice = 8, DamageCount = 1, Count = 1, BonusDamageSource = DamageBonusSource.Strength, Range = 1, IsPrimary = true },
                 new NaturalAttackDefinition { Name = "Claw", DamageDice = 3, DamageCount = 1, Count = 2, BonusDamageSource = DamageBonusSource.StrengthHalf, Range = 1, IsPrimary = false }
             },
-            CreatureTags = new List<string> { "Aberration", "Darkvision60", "MM35" },
+            CreatureTags = new List<string> { "Aberration", "MM35" },
             Feats = new List<string> { "Great Fortitude", "Multiattack" },
             SpecialAbilities = new List<string> { "Poison (Ex): bite, DC 15 Fort, 1d6 Dex/1d6 Dex", "Web (Ex): 8/day, entangle (DC 15 Ref to avoid, DC 17 Escape Artist or DC 21 Str to break)", "Low-light vision", "Darkvision 60 ft.", "Climb 30 ft." },
             AIProfileArchetype = NPCAIProfileArchetype.Animal,
@@ -740,9 +740,9 @@ public static partial class NPCDatabase
             BaseHitDieHP = 65,
             BAB = 7,
             NaturalAttacks = new List<NaturalAttackDefinition>(),
-            CreatureTags = new List<string> { "Giant", "Darkvision60", "MM35" },
+            CreatureTags = new List<string> { "Giant", "MM35" },
             Feats = new List<string> { "Alertness", "Improved Initiative", "Iron Will", "Power Attack" },
-            SpecialAbilities = new List<string> { "Two heads: cannot be flanked, +2 Spot/Listen/Search", "Superior Two-Weapon Fighting: no off-hand penalty", "Darkvision 60 ft.", "Low-light vision" },
+            SpecialAbilities = new List<string> { "Two heads: cannot be flanked, +2 Spot/Listen/Search", "Superior Two-Weapon Fighting: no off-hand penalty", "Low-light vision" },
             EquipmentIds = new List<EquipmentSlotPair>
             {
                 new EquipmentSlotPair("morningstar", EquipSlot.MainHand),

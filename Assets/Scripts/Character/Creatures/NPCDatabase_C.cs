@@ -144,7 +144,7 @@ public static partial class NPCDatabase
             FlySpeedFeet = 60,
             FlyManeuverability = FlyManeuverability.Poor,
             BaseHitDieHP = 27,
-            CreatureTags = new List<string> { "Magical Beast", "Darkvision60", "MM35" },
+            CreatureTags = new List<string> { "Magical Beast", "MM35" },
             Feats = new List<string> { "Alertness", "Dodge", "Weapon Finesse" },
             SpecialAbilities = new List<string> { "Petrification (DC 12 Fort or turned to stone)", "Darkvision 60 ft.", "Low-light vision", "Fly 60 ft. (poor)" },
             AIProfileArchetype = NPCAIProfileArchetype.Animal,
@@ -320,7 +320,7 @@ public static partial class NPCDatabase
                 new NaturalAttackDefinition { Name = "Tentacle", DamageDice = 0, DamageCount = 0, Count = 8, BonusDamageSource = DamageBonusSource.None, Range = 1, IsPrimary = true, ParalysisOnHitDC = 13, ParalysisOnHitDurationRounds = 10 },
                 new NaturalAttackDefinition { Name = "Bite", DamageDice = 4, DamageCount = 1, Count = 1, BonusDamageSource = DamageBonusSource.Strength, Range = 1, IsPrimary = false }
             },
-            CreatureTags = new List<string> { "Aberration", "Darkvision60", "MM35" },
+            CreatureTags = new List<string> { "Aberration", "MM35" },
             Feats = new List<string> { "Alertness", "Combat Reflexes" },
             SpecialAbilities = new List<string> { "Paralysis (Ex): tentacle touch, DC 13 Fort or paralyzed 2d6 rounds", "Scent", "Darkvision 60 ft.", "Climb 15 ft." },
             AIProfileArchetype = NPCAIProfileArchetype.Animal,
@@ -370,7 +370,7 @@ public static partial class NPCDatabase
                 new NaturalAttackDefinition { Name = "Claw", DamageDice = 4, DamageCount = 1, Count = 2, BonusDamageSource = DamageBonusSource.Strength, Range = 2, IsPrimary = true },
                 new NaturalAttackDefinition { Name = "Bite", DamageDice = 8, DamageCount = 1, Count = 1, BonusDamageSource = DamageBonusSource.StrengthHalf, Range = 2, IsPrimary = false }
             },
-            CreatureTags = new List<string> { "Magical Beast", "Extraplanar", "Darkvision60", "MM35" },
+            CreatureTags = new List<string> { "Magical Beast", "Extraplanar", "MM35" },
             Feats = new List<string> { "Alertness", "Run" },
             SpecialAbilities = new List<string> { "Pounce", "Rake: 2 claws 1d4+2", "Smite Evil (Su): 1/day, +5 damage vs evil", "DR 5/magic", "SR 10", "Resist acid 5, cold 5, electricity 5", "Scent", "Darkvision 60 ft., Low-light vision" },
             AIProfileArchetype = NPCAIProfileArchetype.Animal,
@@ -405,7 +405,7 @@ public static partial class NPCDatabase
             Immunities = new CreatureImmunities { immuneToMindAffecting = true, immuneToWeaponDamage = true },
             SwarmTraits = new SwarmTraits { SwarmDamageDice = "2d6", SwarmDamageType = DamageType.Piercing, DistractionDC = 13 },
             NaturalAttacks = new List<NaturalAttackDefinition>(),
-            CreatureTags = new List<string> { "Vermin", "Swarm", "Darkvision60", "MM35" },
+            CreatureTags = new List<string> { "Vermin", "Swarm", "MM35" },
             Feats = new List<string>(),
             SpecialAbilities = new List<string> { "Swarm Attack: 2d6 + poison", "Poison (Ex): DC 13 Fort, 1d4 Dex/1d4 Dex", "Distraction (Ex): DC 13 Fort or nauseated", "Immune to weapon damage", "Tremorsense 30 ft.", "Vermin traits (mindless)", "Darkvision 60 ft." },
             AIProfileArchetype = NPCAIProfileArchetype.Swarm, // hunts living prey (MM p.238)
@@ -461,9 +461,9 @@ public static partial class NPCDatabase
             {
                 new NaturalAttackDefinition { Name = "Chain", DamageDice = 4, DamageCount = 2, Count = 4, BonusDamageSource = DamageBonusSource.Strength, Range = 2, IsPrimary = true }
             },
-            CreatureTags = new List<string> { "Outsider", "Evil", "Lawful", "Extraplanar", "Baatezu", "Darkvision60", "MM35" },
+            CreatureTags = new List<string> { "Outsider", "Evil", "Lawful", "Extraplanar", "Baatezu", "MM35" },
             Feats = new List<string> { "Alertness", "Improved Initiative", "Iron Will", "Weapon Focus (chain)" },
-            SpecialAbilities = new List<string> { "Dancing Chains (Su): animate up to 4 chains within 20 ft.", "Unnerving Gaze (Su): 30 ft., Will DC 15 or -2 on attack rolls for 1d3 rounds", "Regeneration 2 (silver or good weapons deal lethal)", "DR 5/silver or good", "SR 18", "Immune to fire", "Resist cold 10", "See in Darkness (Su)", "Darkvision 60 ft." },
+            SpecialAbilities = new List<string> { "Dancing Chains (Su): animate up to 4 chains within 20 ft.", "Unnerving Gaze (Su): 30 ft., Will DC 15 or -2 on attack rolls for 1d3 rounds", "Regeneration 2 (silver or good weapons deal lethal)", "DR 5/silver or good", "SR 18", "Immune to fire", "Resist cold 10", "Darkvision 60 ft." },
             AIProfileArchetype = NPCAIProfileArchetype.Humanoid,
             SpriteColor = new Color(0.4f, 0.35f, 0.35f, 1f),
             PanelColor = new Color(0.12f, 0.1f, 0.1f, 0.85f),
@@ -499,7 +499,7 @@ public static partial class NPCDatabase
             {
                 new NaturalAttackDefinition { Name = "Claw", DamageDice = 3, DamageCount = 1, Count = 2, BonusDamageSource = DamageBonusSource.Strength, Range = 1, IsPrimary = true }
             },
-            CreatureTags = new List<string> { "Outsider", "Chaotic", "Extraplanar", "Darkvision60", "MM35" },
+            CreatureTags = new List<string> { "Outsider", "Chaotic", "Extraplanar", "MM35" },
             Feats = new List<string> { "Dodge", "Improved Initiative", "Mobility" },
             SpecialAbilities = new List<string> { "Corporeal Instability (Su): claw hit, DC 15 Fort or body becomes amorphous (1 WIS damage/round)", "DR 10/lawful", "SR 15", "Immune to crits and transformation", "Darkvision 60 ft." },
             AIProfileArchetype = NPCAIProfileArchetype.Berserk,
@@ -536,7 +536,7 @@ public static partial class NPCDatabase
             {
                 new NaturalAttackDefinition { Name = "Tentacle", DamageDice = 3, DamageCount = 1, Count = 2, BonusDamageSource = DamageBonusSource.Strength, Range = 2, IsPrimary = true }
             },
-            CreatureTags = new List<string> { "Aberration", "Darkvision60", "MM35" },
+            CreatureTags = new List<string> { "Aberration", "MM35" },
             Feats = new List<string> { "Improved Initiative", "Lightning Reflexes", "Stealthy" }, // MM skill feats added (CHR-067, combat basics step 10b)
             SpecialAbilities = new List<string> { "Improved Grab", "Constrict 1d3+3", "Quickness (Su): extra standard action each round", "Darkvision 60 ft.", "Climb 10 ft." },
             AIProfileArchetype = NPCAIProfileArchetype.Grappler,
@@ -574,7 +574,7 @@ public static partial class NPCDatabase
             {
                 new NaturalAttackDefinition { Name = "Claw", DamageDice = 6, DamageCount = 2, Count = 2, BonusDamageSource = DamageBonusSource.Strength, Range = 2, IsPrimary = true }
             },
-            CreatureTags = new List<string> { "Aberration", "Aquatic", "Darkvision60", "MM35" },
+            CreatureTags = new List<string> { "Aberration", "Aquatic", "MM35" },
             Feats = new List<string> { "Alertness", "Blind-Fight", "Combat Reflexes", "Improved Initiative" },
             SpecialAbilities = new List<string> { "Improved Grab", "Constrict 3d6+5", "Paralytic Tentacles (Ex): grappled foe transferred to tentacles, DC 19 Fort or paralyzed 6 rounds", "Immune to poison", "Amphibious", "Darkvision 60 ft." },
             AIProfileArchetype = NPCAIProfileArchetype.Grappler,
@@ -696,7 +696,7 @@ public static partial class NPCDatabase
                     Range = 1, IsPrimary = false
                 }
             },
-            CreatureTags = new List<string> { "MagicalBeast", "Darkvision60", "LowLightVision", "HasScent", "MM35" },
+            CreatureTags = new List<string> { "MagicalBeast", "MM35" },
             Feats = new List<string> { "Alertness", "Hover", "Iron Will", "Multiattack" },
             HasScent = true,
             SpecialAbilities = new List<string>
@@ -749,7 +749,7 @@ public static partial class NPCDatabase
             },
             HasImprovedGrab = true,
             ImprovedGrabMaxTargetSize = SizeCategory.Gargantuan, // MM p.37: up to two size categories larger than the Large couatl (fixed at its stat-block size, CMB-143)
-            CreatureTags = new List<string> { "Outsider", "Native", "Darkvision60", "Constrict", "MM35" },
+            CreatureTags = new List<string> { "Outsider", "Native", "Constrict", "MM35" },
             Feats = new List<string> { "Dodge", "Empower Spell", "Eschew Materials", "Hover" },
             SpecialAbilities = new List<string>
             {

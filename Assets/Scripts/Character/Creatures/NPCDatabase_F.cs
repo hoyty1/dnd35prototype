@@ -84,7 +84,7 @@ public static partial class NPCDatabase
             {
                 new NaturalAttackDefinition { Name = "Bite", DamageDice = 4, DamageCount = 1, Count = 1, BonusDamageSource = DamageBonusSource.StrengthOneAndHalf, Range = 1, IsPrimary = true, HasDiseaseOnHit = true, DiseaseOnHitType = DiseaseType.FilthFever }
             },
-            CreatureTags = new List<string> { "Magical Beast", "Extraplanar", "Darkvision60", "MM35" },
+            CreatureTags = new List<string> { "Magical Beast", "Extraplanar", "MM35" },
             Feats = new List<string> { "Alertness", "Weapon Finesse" },
             SpecialAbilities = new List<string> { "Smite Good (Su): 1/day, +1 damage vs good", "Disease (Ex): filth fever, DC 11 Fort", "Resist cold 5, fire 5", "Scent", "Darkvision 60 ft." },
             AIProfileArchetype = NPCAIProfileArchetype.Animal,
@@ -120,7 +120,7 @@ public static partial class NPCDatabase
                 // MM p.219: tail slap 1d6 (Improved Natural Attack counted) plus 1d6 fire; only the constrict is 1d4
                 new NaturalAttackDefinition { Name = "Tail Slap", DamageDice = 6, DamageCount = 1, Count = 1, BonusDamageSource = DamageBonusSource.StrengthHalf, Range = 1, IsPrimary = false, BonusElementalDamageDice = 6, BonusElementalDamageCount = 1, BonusElementalDamageType = DamageType.Fire }
             },
-            CreatureTags = new List<string> { "Outsider", "Fire", "Extraplanar", "Darkvision60", "MM35" },
+            CreatureTags = new List<string> { "Outsider", "Fire", "Extraplanar", "MM35" },
             Feats = new List<string> { "Improved Natural Attack (tail)", "Alertness" }, // MM skill feats added (CHR-067, combat basics step 10b)
             SpecialAbilities = new List<string> { "Heat (Ex): +1d6 fire on melee and constrict", "Constrict (Ex): 1d4 + 1d6 fire", "Immune to fire", "Vulnerable to cold (×1.5 damage)", "Darkvision 60 ft." },
             EquipmentIds = new List<EquipmentSlotPair>
@@ -170,7 +170,7 @@ public static partial class NPCDatabase
             {
                 new NaturalAttackDefinition { Name = "Slam", DamageDice = 8, DamageCount = 2, Count = 2, BonusDamageSource = DamageBonusSource.Strength, Range = 2, IsPrimary = true }
             },
-            CreatureTags = new List<string> { "Construct", "Darkvision60", "MM35" },
+            CreatureTags = new List<string> { "Construct", "MM35" },
             Feats = new List<string>(),
             SpecialAbilities = new List<string> { "Berserk: 1% cumulative chance/round of going berserk after taking damage", "Magic Immunity (Ex): immune to any spell/SLA that allows SR, EXCEPT: fire heals 1/3 points, cold/electricity slows 2d6 rounds", "DR 5/adamantine", "Construct traits (immune to crits, sneak, mind-affecting, poison, disease, death effects, necromancy, sleep, paralysis, stun, ability damage/drain, energy drain, nonlethal)", "Darkvision 60 ft., Low-light vision" },
             AIProfileArchetype = NPCAIProfileArchetype.Brute,
@@ -214,7 +214,7 @@ public static partial class NPCDatabase
                 new NaturalAttackDefinition { Name = "Sting", DamageDice = 4, DamageCount = 2, Count = 1, BonusDamageSource = DamageBonusSource.Strength, Range = 1, IsPrimary = true },
                 new NaturalAttackDefinition { Name = "Claw", DamageDice = 6, DamageCount = 1, Count = 2, BonusDamageSource = DamageBonusSource.StrengthHalf, Range = 1, IsPrimary = false }
             },
-            CreatureTags = new List<string> { "Outsider", "Lawful", "Extraplanar", "HiveMind", "Darkvision60", "MM35" },
+            CreatureTags = new List<string> { "Outsider", "Lawful", "Extraplanar", "HiveMind", "MM35" },
             Feats = new List<string> { "Dodge", "Improved Initiative", "Multiattack" },
             SpecialAbilities = new List<string> { "Dominate Monster (Su): DC 17 Will, range 30 ft., up to 6 targets", "Poison (Ex): sting, DC 15 Fort, 1d6 Str/1d6 Str", "Hive Mind (Ex): all formians within 50 mi. in contact", "Immune to poison/petrification", "Resist sonic 10, cold 10, fire 10", "Darkvision 60 ft." },
             AIProfileArchetype = NPCAIProfileArchetype.Spellcaster,
@@ -256,7 +256,7 @@ public static partial class NPCDatabase
             {
                 new NaturalAttackDefinition { Name = "Bite", DamageDice = 4, DamageCount = 1, Count = 1, BonusDamageSource = DamageBonusSource.Strength, Range = 1, IsPrimary = true }
             },
-            CreatureTags = new List<string> { "Outsider", "Lawful", "Extraplanar", "HiveMind", "Darkvision60", "MM35" },
+            CreatureTags = new List<string> { "Outsider", "Lawful", "Extraplanar", "HiveMind", "MM35" },
             Feats = new List<string> { "Skill Focus (Craft)" },
             SpecialAbilities = new List<string> { "Hive Mind (Ex): all formians within 50 mi. in contact", "Cure Serious Wounds (Sp): 8 workers together, full-round action, CL 7", "Make Whole (Sp): 3 workers together, full-round action, CL 7", "Immune to poison/petrification", "Resist sonic 10, cold 10, fire 10", "Darkvision 60 ft." },
             AIProfileArchetype = NPCAIProfileArchetype.Animal,

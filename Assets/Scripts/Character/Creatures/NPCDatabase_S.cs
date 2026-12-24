@@ -113,7 +113,7 @@ public static partial class NPCDatabase
             HasImprovedGrab = true,
             ImprovedGrabMaxTargetSize = SizeCategory.Colossal, // MM p.237: Attach, modelled as Improved Grab, has no size limit
             ImprovedGrabTriggerAttackName = "Touch",
-            CreatureTags = new List<string> { "Magical Beast", "Darkvision60", "MM35" },
+            CreatureTags = new List<string> { "Magical Beast", "MM35" },
             Feats = new List<string> { "Weapon Finesse", "Alertness" }, // MM skill feats added (CHR-067, combat basics step 10c)
             BonusFeats = new List<string> { "Weapon Finesse" }, // MM p.237: Weapon Finesse is a racial bonus feat (B)
             SpecialAbilities = new List<string> { "Attach (improved grab)", "Blood drain (1d4 Con/round)", "Darkvision 60 ft.", "Low-light vision", "Fly 40 ft. (average)" },
@@ -429,7 +429,7 @@ public static partial class NPCDatabase
             {
                 new NaturalAttackDefinition { Name = "Bite", DamageDice = 6, DamageCount = 1, Count = 1, BonusDamageSource = DamageBonusSource.StrengthOneAndHalf, Range = 1, IsPrimary = true }
             },
-            CreatureTags = new List<string> { "Outsider", "Extraplanar", "ShadowBlend", "Darkvision60", "MM35" },
+            CreatureTags = new List<string> { "Outsider", "Extraplanar", "ShadowBlend", "MM35" },
             Feats = new List<string> { "Dodge", "Improved Initiative" },
             SpecialAbilities = new List<string> { "Bay (Su): howl, 300 ft., Will DC 13 or panicked 2d4 rounds", "Trip (Ex): free trip on bite hit", "Shadow Blend (Su): total concealment in dim light except when near light", "Scent", "Darkvision 60 ft." },
             AIProfileArchetype = NPCAIProfileArchetype.Animal,
@@ -465,7 +465,7 @@ public static partial class NPCDatabase
             {
                 new NaturalAttackDefinition { Name = "Bite", DamageDice = 4, DamageCount = 1, Count = 1, BonusDamageSource = DamageBonusSource.Strength, Range = 1, IsPrimary = true }
             },
-            CreatureTags = new List<string> { "Magical Beast", "Darkvision60", "MM35" },
+            CreatureTags = new List<string> { "Magical Beast", "MM35" },
             Feats = new List<string> { "Improved Initiative" },
             SpecialAbilities = new List<string> { "Stunning Shock (Su): 1/round, one living target within 5 ft., 2d8 nonlethal, Ref DC 12 half", "Lethal Shock (Su): 2+ lizards within 20 ft. of each other, 20-ft. radius, 2d8 electricity per lizard (max 12d8), Ref DC 10 + number of lizards half", "Electricity Sense: 100 ft. range", "Immune to electricity", "Darkvision 60 ft., Low-light vision" },
             AIProfileArchetype = NPCAIProfileArchetype.Animal,
@@ -508,7 +508,7 @@ public static partial class NPCDatabase
             NaturalAttacks = new List<NaturalAttackDefinition>(),
             CreatureTags = new List<string> { "Plant", "Immobile", "MM35" },
             Feats = new List<string>(),
-            SpecialAbilities = new List<string> { "Shriek (Ex): piercing sound for 1d3 rounds when movement within 10 ft., draws creatures", "Immobile: cannot move or attack", "Plant traits" },
+            SpecialAbilities = new List<string> { "Shriek (Ex): piercing sound for 1d3 rounds when movement within 10 ft., draws creatures", "Immobile: cannot move or attack", "Plant traits", "Low-light vision" },
             AIBehavior = NPCAIBehavior.DefensiveMelee,
             AIProfileArchetype = NPCAIProfileArchetype.UndeadMindless,
             SpriteColor = new Color(0.55f, 0.45f, 0.3f, 1f),
@@ -546,7 +546,7 @@ public static partial class NPCDatabase
                 new NaturalAttackDefinition { Name = "Bite", DamageDice = 6, DamageCount = 2, Count = 1, BonusDamageSource = DamageBonusSource.Strength, Range = 1, IsPrimary = true },
                 new NaturalAttackDefinition { Name = "Claw", DamageDice = 4, DamageCount = 1, Count = 2, BonusDamageSource = DamageBonusSource.StrengthHalf, Range = 1, IsPrimary = false }
             },
-            CreatureTags = new List<string> { "Aberration", "Aquatic", "Darkvision60", "MM35" },
+            CreatureTags = new List<string> { "Aberration", "Aquatic", "MM35" },
             Feats = new List<string> { "Alertness" },
             SpecialAbilities = new List<string> { "Rake (Ex): two rakes +0 (1d6+2) when it attacks while swimming (not modelled: no swimming)", "Swim 40 ft.", "Darkvision 60 ft." },
             AIProfileArchetype = NPCAIProfileArchetype.Humanoid,
@@ -584,7 +584,7 @@ public static partial class NPCDatabase
             {
                 new NaturalAttackDefinition { Name = "Incorporeal Touch", DamageDice = 8, DamageCount = 1, Count = 1, BonusDamageSource = DamageBonusSource.None, Range = 1, IsPrimary = true, EnergyDrainOnHit = 2, EnergyDrainRemovalDC = 15 }
             },
-            CreatureTags = new List<string> { "Undead", "Incorporeal", "Darkvision60", "MM35" },
+            CreatureTags = new List<string> { "Undead", "Incorporeal", "MM35" },
             Feats = new List<string> { "Alertness", "Blind-Fight", "Improved Initiative" },
             SpecialAbilities = new List<string> { "Energy Drain (Su): 2 negative levels per touch, DC 15 Fort", "Create Spawn: humanoids slain become spectres in 1d4 rounds", "Incorporeal", "Sunlight Powerlessness", "Unnatural Aura: 30 ft., animals panicked", "+2 turn resistance", "Darkvision 60 ft.", "Fly 80 ft. (perfect)" }, // MM p.232 (CRE-240)
             AIProfileArchetype = NPCAIProfileArchetype.UndeadIncorporeal, // MM p.311: an incorporeal creature cannot disarm, trip or grapple
@@ -615,7 +615,7 @@ public static partial class NPCDatabase
             BaseHitDieHP = 119,
             BAB = 10,
             NaturalAttacks = new List<NaturalAttackDefinition>(),
-            CreatureTags = new List<string> { "Giant", "Earth", "RockThrowing", "Darkvision60", "MM35" }, // Giant (Earth), MM p.124
+            CreatureTags = new List<string> { "Giant", "Earth", "RockThrowing", "MM35" }, // Giant (Earth), MM p.124
             Feats = new List<string> { "Combat Reflexes", "Iron Will", "Point Blank Shot", "Power Attack", "Precise Shot" },
             SpecialAbilities = new List<string> { "Rock Throwing (Ex): 180 ft., 2d8+12", "Rock Catching (Ex): Ref DC 22", "Darkvision 60 ft.", "Low-light vision" },
             EquipmentIds = new List<EquipmentSlotPair>
@@ -666,7 +666,7 @@ public static partial class NPCDatabase
             {
                 new NaturalAttackDefinition { Name = "Claw", DamageDice = 3, DamageCount = 1, Count = 2, BonusDamageSource = DamageBonusSource.Strength, Range = 1, IsPrimary = true }
             },
-            CreatureTags = new List<string> { "Outsider", "Chaotic", "Evil", "Extraplanar", "Tanarri", "Telepathy100", "Darkvision60", "MM35" },
+            CreatureTags = new List<string> { "Outsider", "Chaotic", "Evil", "Extraplanar", "Tanarri", "Telepathy100", "MM35" },
             Feats = new List<string> { "Dodge", "Mobility", "Persuasive" },
             SpecialAbilities = new List<string> { "Energy Drain (Su): kiss, 1 negative level, Will DC 21 to resist", MonsterSpellLikeData.Text("succubus"), "Change Shape (Su): any Small or Medium humanoid", "Tongues (Su): constant", "DR 10/cold iron or good", "SR 18", "Immune to electricity/poison", "Resist acid 10, cold 10, fire 10", "Darkvision 60 ft.", "Fly 50 ft." },
             // The MM's spell-like abilities as data (MonsterSpellLikeData; batch 16 step 17), printed by the line above.
@@ -703,7 +703,7 @@ public static partial class NPCDatabase
             NaturalAttacks = new List<NaturalAttackDefinition>(),
             CreatureTags = new List<string> { "Humanoid", "Gnome", "Svirfneblin", "MM35" },
             Feats = new List<string> { "Toughness" },
-            SpecialAbilities = new List<string> { "Darkvision 120 ft.", "SR 12", "Nondetection (constant)", "Stonecunning", "+2 saves vs. illusions", "Blindsight 60 ft. (via exceptional hearing)", MonsterSpellLikeData.Text("svirfneblin") },
+            SpecialAbilities = new List<string> { "Darkvision 120 ft.", "Low-light vision", "SR 12", "Nondetection (constant)", "Stonecunning", "+2 saves vs. illusions", MonsterSpellLikeData.Text("svirfneblin") },
             // The MM's spell-like abilities as data (MonsterSpellLikeData; batch 16 step 17), printed by the line above.
             SpellLikeAbilities = MonsterSpellLikeData.For("svirfneblin"),
             EquipmentIds = new List<EquipmentSlotPair>

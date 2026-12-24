@@ -935,8 +935,8 @@ public class ItemData
     public string WondrousPatchDescription;
     /// <summary>Whether this item grants spider climb (Cloak of Arachnida).</summary>
     public bool WondrousGrantsSpiderClimb;
-    /// <summary>Whether this item grants See Invisible (Robe of Eyes).</summary>
-    public bool WondrousGrantsSeeInvisible;
+    /// <summary>The range in feet at which the wearer sees the invisible (Robe of Eyes: 120, DMG p.265); 0 for none.</summary>
+    public int WondrousSeeInvisibleRange;
     /// <summary>Whether wearer cannot be flanked (Robe of Eyes).</summary>
     public bool WondrousPreventsFlanking;
     /// <summary>Bonus to Search checks (Robe of Eyes: +10). 0 if N/A.</summary>
@@ -2703,8 +2703,8 @@ public class ItemData
             if (WondrousGrantsSpiderClimb)
                 stats += "\nSpider Climb at will";
             // See Invisible / Anti-flanking (Robe of Eyes)
-            if (WondrousGrantsSeeInvisible)
-                stats += "\nSee Invisible continuously";
+            if (WondrousSeeInvisibleRange > 0)
+                stats += $"\nSee invisible continuously, {WondrousSeeInvisibleRange} ft";
             if (WondrousPreventsFlanking)
                 stats += "\nCannot be flanked or surprised";
             if (WondrousSearchBonus > 0)
