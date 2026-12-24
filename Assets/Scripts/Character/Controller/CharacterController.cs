@@ -414,6 +414,7 @@ public class CharacterController : MonoBehaviour
             _view.RefreshElevationBadge();
         InvisibilitySphereEffect.OnCreatureMoved(this); // rising or falling out of a sphere (PHB p.245)
         LightBearers.Changed(this); // light is measured in three dimensions
+        SightRecorder.OnMoved(this);
     }
 
     private string _displayedRace;
@@ -3648,6 +3649,8 @@ public class CharacterController : MonoBehaviour
             GameManager.Instance?.CombatUI?.ShowCombatLog(CombatLogHelper.Defensive("👁", $"{actorName}'s {sourceName} ends ({reasonLabel}{targetLabel})."));
             broken = true;
         }
+        if (broken)
+            SightRecorder.OnRevealed(this);
         return broken;
     }
 
@@ -3668,6 +3671,7 @@ public class CharacterController : MonoBehaviour
         if (!ended)
             return;
 
+        SightRecorder.OnRevealed(this);
         string actorName = Stats != null ? Stats.CharacterName : name;
         string reasonLabel = string.IsNullOrWhiteSpace(reason) ? "effect ended" : reason;
         GameManager.Instance?.CombatUI?.ShowCombatLog(CombatLogHelper.Defensive("👁", $"{actorName}'s invisibility ends ({reasonLabel})."));
@@ -4764,7 +4768,7 @@ public class CharacterController : MonoBehaviour
             _conditionManager = GetComponent<ConditionManager>() ?? gameObject.AddComponent<ConditionManager>();
         _conditionManager.Init(Stats);
 
-        // Every combatant, PC or NPC, tracks the squares of unseen enemies and pinpoints them by Listen at turn start
+        // Every combatant, PC or NPC, tracks the squares of unseen enemies and notices them by Listen and Spot at turn start
         // (PerceptionRules.ProcessTurnStart, DMG p.295; CMB-094, batch 12 step 8).
         LastKnownPositionTracker.Ensure(this);
 
@@ -5091,6 +5095,8 @@ public class CharacterController : MonoBehaviour
             HasMovedThisTurn = true;
 
         LightBearers.Moved(this, oldPosition, carried: forced);
+        if (oldPosition != GridPosition && !forced)
+            NoticeRules.Moved(this, MovePace.Half);
         if (oldPosition != GridPosition)
             GameManager.Instance?.NotifyCharacterMovement(this, oldPosition, GridPosition, markAsMoved ? "move" : "reposition", forced);
     }
@@ -5199,6 +5205,9 @@ public class CharacterController : MonoBehaviour
             TrackFlightStep(fromCell, nextCell.Coords, fromFeet, stepFeet);
             if (stepFeet != fromFeet)
                 SetElevation(stepFeet, stepFeet > fromFeet ? "climbs" : "dives");
+            else
+                SightRecorder.OnMoved(this); // each step, so a walk into the fog is seen up to its edge
+            NoticeRules.Moved(this, NoticeRules.PaceOf(kind, 0, 1)); // a move's own pace follows with what it spent (ExecuteMoveAction)
 
             // ── The step hooks after the step: the Wall of Ice breach's cold damage, zone entry (Spike Stones, Entangle...) ──
             bool stopHere = MovementService.RunAfterStepHooks(this, fromCell, nextCell.Coords, kind);
@@ -8742,9 +8751,12 @@ public class CharacterController : MonoBehaviour
     }
 
     /// <summary>
-    /// True when this creature's last perception check (its turn-start Listen check, or Spot against Hide with See
-    /// Invisibility; <see cref="PerceptionRules.ProcessTurnStart"/>) pinpointed <paramref name="target"/>'s square, PC or
-    /// NPC (DMG p.295; CMB-094). The target keeps its concealment: the attack still rolls the miss chance.
+    /// True when this creature has located <paramref name="target"/> without seeing it since its last turn began, PC or NPC
+    /// (DMG p.295; CMB-094): in its own turn, by that turn's start checks (<see cref="PerceptionRules.ProcessTurnStart"/>). A
+    /// blow it took since its last turn (<see cref="NoticeRules.OnStruck"/>) counts until its next turn begins and leaves a
+    /// remembered square then (DR8; attacks at one are batch 17 steps 8 and 8b). The target keeps its concealment, and may
+    /// have moved on, which this creature does not know:
+    /// an attack then misses (<see cref="TryResolveLastKnownPositionAutoMiss"/>).
     /// </summary>
     public bool HasPinpointed(CharacterController target)
     {
@@ -8763,6 +8775,12 @@ public class CharacterController : MonoBehaviour
 
     // ========== INTERNAL: Single attack with critical hit support ==========
 
+    private static string PlaceText(Vector2Int square, int feet)
+        => $"({square.x}, {square.y})" + (feet > 0 ? $" {feet} ft. up" : string.Empty);
+
+    /// <summary>
+    /// A blow at a foe this creature does not see and that is not where it believes it to be: a miss without a roll.
+    /// </summary>
     private bool TryResolveLastKnownPositionAutoMiss(CharacterController target, bool isRangedAttack, ItemData weapon, out CombatResult autoMiss)
     {
         autoMiss = null;
@@ -8770,28 +8788,21 @@ public class CharacterController : MonoBehaviour
         if (target == null || target.Stats == null || target.Stats.IsDead)
             return false;
 
-        // A target seen now updates the attacker's one position store (AI-021).
-        LastKnownPositionTracker tracker = GetComponent<LastKnownPositionTracker>();
-        if (tracker != null)
-            tracker.RecordSighting(target);
-
         // A creature it sees (an incorporeal or displaced one too) stands where it is seen; a blinded attacker strikes at the
         // target itself until steps 8 and 8b.
         if (SightRules.SeesOrStrikesBlind(this, target))
             return false;
 
-        if (tracker != null && tracker.IsPinpointedThisRound(target))
-            return false;
-
+        // Remembered or pinpointed alike, the blow goes to the square and height the attacker believes in (DR8; CMB-430).
+        LastKnownPositionTracker tracker = GetComponent<LastKnownPositionTracker>();
         Vector2Int? resolvedLastKnown = tracker != null ? tracker.GetLastKnownPosition(target) : null;
-
-        if (!resolvedLastKnown.HasValue || target.GridPosition == resolvedLastKnown.Value)
+        if (!resolvedLastKnown.HasValue || tracker.StandsWhereBelieved(target))
             return false;
 
         string attackerName = Stats != null ? Stats.CharacterName : name;
         string targetName = target.Stats != null ? target.Stats.CharacterName : target.name;
-        string lastKnownText = $"({resolvedLastKnown.Value.x}, {resolvedLastKnown.Value.y})";
-        string currentText = $"({target.GridPosition.x}, {target.GridPosition.y})";
+        string lastKnownText = PlaceText(resolvedLastKnown.Value, tracker.GetLastKnownElevation(target) ?? 0);
+        string currentText = PlaceText(target.GridPosition, target.ElevationFeet);
 
         Debug.Log($"[Concealment] {attackerName} attacks {targetName}'s last known position.");
         Debug.Log($"[Concealment]   Last known: {lastKnownText}");
@@ -10337,6 +10348,10 @@ public class CharacterController : MonoBehaviour
     {
         return GetVisualSquaresOccupied();
     }
+
+    /// <summary>Whether its natural reach, or the melee weapon it holds, reaches farther than 5 ft. (DMG p.295: who it strikes cannot tell its square).</summary>
+    internal bool HasReachOverFiveFeet()
+        => GetCurrentNaturalReachSquares() > 1 || (!IsEquippedWeaponRanged() && GetWeaponReach(GetEquippedWeapon()) > 1);
 
     /// <summary>
     /// Current natural reach in squares from size (before weapon-specific adjustments).
@@ -11964,7 +11979,7 @@ public class CharacterController : MonoBehaviour
     /// there is no room, or when the held creature is moved out of reach by something else. Returns the log line of an
     /// ended hold, or empty.
     /// </summary>
-    public static string CheckImprovedGrabHoldReach(CharacterController mover, Vector2Int previousPosition, Vector2Int currentPosition)
+    public static string CheckImprovedGrabHoldReach(CharacterController mover, Vector2Int previousPosition, Vector2Int currentPosition, bool teleported = false)
     {
         if (mover == null)
             return string.Empty;
@@ -11983,6 +11998,9 @@ public class CharacterController : MonoBehaviour
 
         if (mover != holder)
             return holder.ReleaseImprovedGrabHold("the held creature was moved out of reach");
+        // A teleport drags nobody: dimension door takes along only the willing (PHB p.221).
+        if (teleported)
+            return holder.ReleaseImprovedGrabHold("it teleported away");
 
         if (!holder.CanDragImprovedGrabHeldCreature(held, out string dragReason))
             return holder.ReleaseImprovedGrabHold(dragReason);
@@ -14856,6 +14874,8 @@ public class CharacterController : MonoBehaviour
                 sunderTargetSlot, sunderAttackBonusOverride, sunderAttackerWeaponOverride,
                 sunderUsedOffHand, sunderDualWieldPenaltyForLog);
             ScenarioHooks.ManeuverResolved?.Invoke(this, target, type, result);
+            if (result != null && (result.Success || result.TouchHit) && GameManager.IsMeleeManeuver(type))
+                NoticeRules.OnStruck(target, this, ranged: false, gm); // it laid hands on the target (DMG p.295)
             if (type == SpecialAttackType.Trip)
                 PrepareImprovedTripFollowUp(result, tripAttackBonusOverride, freeTripTrigger: null);
             return result;
@@ -15352,6 +15372,7 @@ public class CharacterController : MonoBehaviour
         // ruling of 2026-10-08 (CMB-136) the tripper may be on this creature's side.
         BreakInvisibility("attack action", tripper);
         CombatFlowService.BreakProtectiveWardsOnAttack(this);
+        NoticeRules.FoughtOrSpoke(this);
 
         int atkRoll = DiceService.D20("Counter-trip check");
         int defRoll = DiceService.D20("Counter-trip resist check");
@@ -15377,6 +15398,8 @@ public class CharacterController : MonoBehaviour
             ? $"{Stats.CharacterName} trips {tripper.Stats.CharacterName} back! {checkLine} → PRONE (until standing)."
             : $"{Stats.CharacterName} tries to trip {tripper.Stats.CharacterName} back and fails. {checkLine}.";
 
+        if (success)
+            NoticeRules.OnStruck(tripper, this, ranged: false, GameManager.Instance);
         PrepareImprovedTripFollowUp(result, null, freeTripTrigger: null);
         ScenarioHooks.ManeuverResolved?.Invoke(this, tripper, SpecialAttackType.Trip, result);
         return result;
@@ -15860,6 +15883,7 @@ public class CharacterController : MonoBehaviour
         {
             ManeuverName = "Trip",
             Success = success,
+            TouchHit = true, // here only after the touch, or the hit before a free trip, landed
             CheckRoll = atkRoll,
             CheckTotal = atkTotal,
             OpposedRoll = defRoll,
@@ -16096,8 +16120,8 @@ public class CharacterController : MonoBehaviour
         // Joining a grapple (PHB p.157): the grab succeeds automatically (and the target took no attack of opportunity,
         // ThreatSystem.GetManeuverAoOProvokers); the opposed check remains.
         if (GrappleEntryRules.IsJoin(target))
-            return ResolveGrappleHold(target, iterativeAttackBonusOverride, attackBab: iterativeAttackBonusOverride ?? Stats.BaseAttackBonus,
-                joining: true, touchLog: $"Grab: {target.Stats.CharacterName} is already grappling {NameOfGrappleOpponents(target)}, so the grab succeeds automatically and provokes no attack of opportunity from it (PHB p.157, Joining a Grapple).");
+            return Touched(ResolveGrappleHold(target, iterativeAttackBonusOverride, attackBab: iterativeAttackBonusOverride ?? Stats.BaseAttackBonus,
+                joining: true, touchLog: $"Grab: {target.Stats.CharacterName} is already grappling {NameOfGrappleOpponents(target)}, so the grab succeeds automatically and provokes no attack of opportunity from it (PHB p.157, Joining a Grapple)."));
 
         int touchRoll = DiceService.D20("Touch attack");
         GameManager.Instance?.RecordMeleeAttackRoll(this, target); // "actually being attacked" (PHB p.140; ShootingIntoMeleeRules)
@@ -16170,8 +16194,15 @@ public class CharacterController : MonoBehaviour
             };
         }
 
-        return ResolveGrappleHold(target, iterativeAttackBonusOverride, attackBab, joining: false,
-            touchLog: touchBuilder.ToString().TrimEnd() + "\nResult: Hit!");
+        return Touched(ResolveGrappleHold(target, iterativeAttackBonusOverride, attackBab, joining: false,
+            touchLog: touchBuilder.ToString().TrimEnd() + "\nResult: Hit!"));
+    }
+
+    private static SpecialAttackResult Touched(SpecialAttackResult result)
+    {
+        if (result != null)
+            result.TouchHit = true;
+        return result;
     }
 
     /// <summary>The names of the creatures <paramref name="target"/> grapples, for the join log.</summary>

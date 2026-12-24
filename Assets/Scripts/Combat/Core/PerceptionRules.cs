@@ -1,75 +1,30 @@
-using System;
 using System.Collections.Generic;
 
 /// <summary>
 /// The turn-start perception of every combatant, PC or NPC (batch 12 step 8, CMB-094; docs/systems/PC_NPC_PARITY.md).
 /// <c>GameManager.BeginActingTurn</c> calls <see cref="ProcessTurnStart"/> for every creature that acts, before the
-/// Turn Undead check and the compulsion pass. It is the creature's one Listen check of the round: the AI's target choice
-/// reads its pinpoints and rolls nothing (AI-007 fixed in the same step).
-///
-/// Rules applied: DMG p.295 (invisibility): any creature may use hearing to find an invisible creature, a Listen check
-/// each round; PHB p.152 (total concealment): an attacker who does not know the square attacks the square it believes,
-/// and misses outright when the target is not there; a pinpointed target is still attacked with the 50% miss chance.
-/// The check itself (a DC 20 Listen to pinpoint every concealed enemy whose square the creature tracks, or Spot against
-/// Hide with See Invisibility) is <see cref="LastKnownPositionTracker.AttemptListenChecks"/>: a pinpoint records the
-/// square, becomes the last-known square and lapses when the creature leaves it (DMG p.295), and a deafened creature
-/// pinpoints nothing by hearing (PHB p.307). Gaps: the DC is a flat 20 (CMB-182), and only an unseen enemy the creature
-/// tracks (one it saw vanish) is checked, so one that was never seen cannot be pinpointed (CMB-183). A blinded creature sees
-/// nobody (DMG p.300), so it learns no square by sight and listens for the foes it tracks (batch 17 step 3). An intelligent undead
-/// rolls its Hide from Undead saves here first (WardSaveLedger.RollHideFromUndeadSaves, batch 12 step 12, D6).
+/// Turn Undead check and the compulsion pass, and <c>ResumeActingTurn</c> again for a delayed turn. Only the order is here:
+/// an intelligent undead's Hide from Undead saves (WardSaveLedger, batch 12 step 12, D6), what the creature sees
+/// (<see cref="SightRecorder"/>), then its one free Listen and one free Spot check of the round against the foes it does not
+/// see (<see cref="NoticeRules"/>; DMG p.295, PHB p.78-79). What it learns is in its LastKnownPositionTracker; the AI's
+/// target choice reads that and rolls nothing (AI-007). Looking or listening a second time as a move action is not built
+/// (CMB-183).
 /// </summary>
 public static class PerceptionRules
 {
-    /// <summary>
-    /// The perception step at the start of <paramref name="actor"/>'s turn: records the squares of the enemies it sees,
-    /// then makes one Listen check (or Spot against See Invisibility) to pinpoint the enemies it cannot see but tracks.
-    /// With no such enemy the last turn's pinpoints are dropped, so a pinpoint holds from one turn-start check to the next
-    /// while the creature stays in the pinpointed square.
-    /// </summary>
-    /// <param name="actor">The creature whose turn starts.</param>
-    /// <param name="all">Every combatant.</param>
-    /// <param name="log">Optional combat log sink for the lead line.</param>
-    /// <param name="gameManager">The GameManager whose combat log the check writes to; <c>GameManager.Instance</c> when null.</param>
-    public static void ProcessTurnStart(CharacterController actor, List<CharacterController> all, Action<string> log = null, GameManager gameManager = null)
+    /// <summary>The perception step at the start of <paramref name="actor"/>'s turn, against its foes in <paramref name="all"/>.</summary>
+    /// <param name="gameManager">The GameManager whose combat log the checks write to; <c>GameManager.Instance</c> when null.</param>
+    public static void ProcessTurnStart(CharacterController actor, List<CharacterController> all, GameManager gameManager = null)
     {
         if (actor == null || actor.Stats == null || actor.Stats.IsDead || all == null)
             return;
 
-        LastKnownPositionTracker tracker = LastKnownPositionTracker.Ensure(actor);
-        if (tracker == null)
-            return;
-
-        // Hide from Undead (PHB p.241): an intelligent undead makes its one Will save per casting the first time it would
-        // perceive a warded creature, here; a failure leaves that creature unseen by it (WardSaveLedger, D6).
+        // An intelligent undead makes its one Will save per casting the first time it would perceive a warded creature
+        // (PHB p.241); a failure leaves that creature unseen by it.
         WardSaveLedger.RollHideFromUndeadSaves(actor, all);
 
-        var visibleEnemies = new List<CharacterController>();
-        var concealedTrackedEnemies = new List<CharacterController>();
-
-        for (int i = 0; i < all.Count; i++)
-        {
-            CharacterController enemy = all[i];
-            if (enemy == null || enemy == actor || enemy.Stats == null || enemy.Stats.IsDead)
-                continue;
-            if (!TeamUtility.IsEnemy(actor, enemy))
-                continue;
-
-            if (SightRules.Sees(actor, enemy))
-                visibleEnemies.Add(enemy);
-            else if (tracker.HasLastKnownPosition(enemy))
-                concealedTrackedEnemies.Add(enemy);
-        }
-
-        tracker.UpdateVisibleCharacters(visibleEnemies);
-
-        if (concealedTrackedEnemies.Count > 0)
-        {
-            log?.Invoke($"{actor.Stats.CharacterName} attempts to locate concealed targets:");
-            tracker.AttemptListenChecks(concealedTrackedEnemies, gameManager != null ? gameManager : GameManager.Instance);
-        }
-        else
-        {
-            tracker.ClearRoundPinpointData();
-        }
+        var unseen = new List<CharacterController>();
+        SightRecorder.AtTurnStart(actor, all, unseen);
+        NoticeRules.AtTurnStart(actor, unseen, gameManager);
     }
 }

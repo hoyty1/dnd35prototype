@@ -318,6 +318,7 @@ public partial class GameManager
         // still made unseen if the target could not see the cleric just before (PHB p.151 Table 8-5; combat basics step 7).
         UnseenAttacker unseen = UnseenAttacker.Capture(cleric, target);
         cleric.BreakInvisibility("attack action", target);
+        NoticeRules.FoughtOrSpoke(cleric);
 
         int clericLevel = cleric.Stats.GetClassLevel("Cleric");
         int numDice = Mathf.Max(1, clericLevel); // 1d6 per cleric level, no cap
@@ -343,6 +344,7 @@ public partial class GameManager
             CombatUI?.ShowCombatLog(sb.ToString().TrimEnd());
             return true; // the touch was made (the use and the action are spent)
         }
+        NoticeRules.OnStruck(target, cleric, ranged: false, this);
 
         // Death ward (PHB p.217): immune to magical death effects, and a supernatural ability is magical, so the touch lands
         // and has no effect (CRE-296 narrowed).

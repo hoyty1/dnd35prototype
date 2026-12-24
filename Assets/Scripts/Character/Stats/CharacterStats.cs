@@ -7615,6 +7615,12 @@ public class CharacterStats
         return total;
     }
 
+    /// <summary>The checks that fail without sight (DMG p.300: Spot, and those that take reading). Search only takes -4.</summary>
+    private static bool ReliesOnSight(string skillName)
+        => string.Equals(skillName, "Spot", System.StringComparison.OrdinalIgnoreCase)
+           || string.Equals(skillName, "Decipher Script", System.StringComparison.OrdinalIgnoreCase)
+           || string.Equals(skillName, "Forgery", System.StringComparison.OrdinalIgnoreCase);
+
     /// <summary>Blinded, by a condition or by the dark: -4 on Search and on Strength- and Dexterity-based skill checks (DMG p.300, p.302).</summary>
     private static int BlindedSkillModifier(Skill skill)
         => skill != null && (skill.KeyAbility == AbilityType.STR || skill.KeyAbility == AbilityType.DEX
@@ -7645,6 +7651,9 @@ public class CharacterStats
             modifier += OwnerCharacter.GetInvisibilityHideBonus();
             modifier += OwnerCharacter.GetGlitterdustHidePenalty();
         }
+
+        if (string.Equals(skillName, "Listen", System.StringComparison.OrdinalIgnoreCase) || string.Equals(skillName, "Spot", System.StringComparison.OrdinalIgnoreCase))
+            modifier += SpellCaster.LullabyCheckPenalty(OwnerCharacter);
 
         // Ring competence bonuses (D&D 3.5e: competence bonuses do not stack — use highest)
         if (string.Equals(skillName, "Climb", System.StringComparison.OrdinalIgnoreCase))
@@ -7818,7 +7827,7 @@ public class CharacterStats
     /// <summary>
     /// Roll a skill check for a specific skill, for any creature (a skill without an entry is used untrained, CHR-067):
     /// d20 + <see cref="SkillCheckModifier"/>. -1 (the check cannot be made) for a name that is no skill, a skill a
-    /// mindless creature cannot use, Listen while deafened, and a trained-only skill with 0 ranks (PHB p.63-64).
+    /// mindless creature cannot use, Listen while deafened, Spot and reading while blinded, and a trained-only skill with 0 ranks (PHB p.63-64).
     /// Logs the full breakdown to the console. <paramref name="diceContext"/>, when given, is the d20's DiceService context
     /// (a scenario can force it); otherwise the d20 is drawn as before (DiceRoller.D20).
     /// </summary>
@@ -7841,6 +7850,13 @@ public class CharacterStats
             && string.Equals(name, "Listen", System.StringComparison.OrdinalIgnoreCase))
         {
             Debug.Log($"[Skills] {CharacterName} automatically fails Listen while deafened.");
+            return -1;
+        }
+
+        // Blinded, by a condition or by the dark it stands in (DMG p.300, p.302): what needs eyes fails.
+        if (ReliesOnSight(name) && (HasNormalizedCondition(CombatConditionType.Blinded) || IsBlindedByDarkness))
+        {
+            Debug.Log($"[Skills] {CharacterName} automatically fails {name} while blinded.");
             return -1;
         }
 

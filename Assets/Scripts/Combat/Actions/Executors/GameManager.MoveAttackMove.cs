@@ -397,6 +397,7 @@ public partial class GameManager
                 actionPaid: firstMoves, null);
             if (!level2)
                 leg2.Destination = req.EndSquare;
+            leg2.EarlierLegSquares = spent;
             yield return ExecuteMoveAction(leg2);
             req.SecondLegSquares = leg2.Attempt.SpentSquares;
             if (leg2.Attempt.Incapacitated || CombatEndRules.IsOutOfFight(mover))

@@ -67,6 +67,13 @@ public static class CastComponentRules
     public static bool IsSpellTrigger(CastSource source) => IsWand(source);
 
     /// <summary>
+    /// Whether the cast is spoken aloud: a verbal component left after its metamagic, or a wand's word (DMG p.213). Not a held
+    /// charge's delivery, nor a spell-like ability.
+    /// </summary>
+    public static bool IsSpoken(SpellData spell, MetamagicData metamagic, CastSource source)
+        => !IsDelivery(source) && !IsSpellLike(source) && (IsWand(source) || HasVerbalComponent(spell, metamagic));
+
+    /// <summary>
     /// True when <paramref name="caster"/> stands in a Silence (PHB p.279), so a spell trigger item (a wand or a staff),
     /// whose single word must be spoken (DMG p.213), cannot be used: delegated RAW reading 2026-10-14.
     /// </summary>
@@ -82,9 +89,7 @@ public static class CastComponentRules
     /// </summary>
     public static bool SilenceBlocks(CharacterController caster, SpellData spell, MetamagicData metamagic, CastSource source)
     {
-        if (caster == null || caster.Stats == null || spell == null || !caster.Stats.SilenceActive || IsDelivery(source) || IsSpellLike(source))
-            return false;
-        return IsWand(source) || HasVerbalComponent(spell, metamagic);
+        return caster != null && caster.Stats != null && spell != null && caster.Stats.SilenceActive && IsSpoken(spell, metamagic, source);
     }
 
     /// <summary>The log line of a Silence refusal (PHB p.279), the same on every path that refuses a cast or a wand use.</summary>

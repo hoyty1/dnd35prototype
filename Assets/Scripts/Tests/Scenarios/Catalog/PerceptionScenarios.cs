@@ -11,12 +11,13 @@ namespace Tests.Scenarios
     /// Batch 12 step 8 (docs/designs/pc_npc_parity_batch12.md, CMB-094): every combatant, PC or NPC, has a
     /// LastKnownPositionTracker from slot init and makes the same turn-start perception check
     /// (PerceptionRules.ProcessTurnStart, called by GameManager.BeginActingTurn): it records the squares of the enemies it
-    /// sees and makes one Listen check to pinpoint the unseen ones it tracks (DMG p.295). A pinpointed creature can be
+    /// sees and makes one Listen check for the unseen ones it can hear, which beaten by 20 tells the square (DMG p.295;
+    /// NoticeRules since batch 17 step 6). A pinpointed creature can be
     /// attacked in its square, with total concealment's 50% miss chance (PHB p.152); a PC's ranged target list and click
     /// accept it. Before the step only the NPC path ran the check, a PC had no tracker, a PC archer could not target an
     /// invisible creature at all, and an NPC whose first turn came after an enemy turned invisible did not track it.
-    /// Every d20 is 19 and the observer has a +10 Listen fixture, so each Listen check (19 + 10 against DC 20) pinpoints;
-    /// every d% is 40, inside the 50% miss chance.
+    /// Every d20 is 19 and the observer has a +30 Listen fixture, so each Listen check beats by 20 what a goblin's step makes
+    /// (Move Silently 19 + 5); every d% is 40, inside the 50% miss chance.
     /// </summary>
     public static class PerceptionScenarios
     {
@@ -39,16 +40,13 @@ namespace Tests.Scenarios
             c.Stats.CurrentHP += 300;
         }
 
-        /// <summary>Test fixture: +10 on Listen checks, so a forced d20 of 19 beats the pinpoint DC of 20.</summary>
+        /// <summary>Test fixture: +30 on Listen checks, so a forced d20 of 19 beats by 20 the DC of a foe that crept.</summary>
         private static void KeenEars(CharacterController c)
-            => c.Stats.Bonuses.Set("scenario_listen", BonusTarget.Skill, BonusType.Circumstance, 10, "Scenario fixture", "Listen");
+            => c.Stats.Bonuses.Set("scenario_listen", BonusTarget.Skill, BonusType.Circumstance, 30, "Scenario fixture", "Listen");
 
-        /// <summary>Test fixture: the same key set to -30, so a forced d20 of 19 fails the pinpoint DC of 20.</summary>
-        private static void DullEars(CharacterController c)
-            => c.Stats.Bonuses.Set("scenario_listen", BonusTarget.Skill, BonusType.Circumstance, -30, "Scenario fixture", "Listen");
-
-        /// <summary>The combat log's Listen-check lead line (LastKnownPositionTracker.AttemptListenChecks).</summary>
-        private const string ListenLine = "makes Listen check to pinpoint concealed enemies";
+        /// <summary>The Listen rolls of the turn-start check in <paramref name="round"/> (every d20 is forced, so each is in the trace).</summary>
+        private static List<TraceEvent> Listens(TraceView v, int round)
+            => v.Of("dice").Where(e => e.Round == round && (e.Str("ctx") ?? "").Contains(NoticeRules.ListenDiceContext)).ToList();
 
         /// <summary>Makes <paramref name="c"/> invisible with the tracked effect a cast would add.</summary>
         private static bool MakeInvisible(CharacterController c)
@@ -161,7 +159,13 @@ namespace Tests.Scenarios
                     Step.EndTurn())
                 .Turn("goblin", 2,
                     Step.FiveFootStep(10, 12),
-                    Step.Assert("lapsed", ctx => { Note(ctx, "pinpointed.after-move", ctx.Get("fighter").HasPinpointed(ctx.Get("goblin"))); return true; }),
+                    Step.Assert("moved on", ctx =>
+                    {
+                        LastKnownPositionTracker t = ctx.Get("fighter").GetComponent<LastKnownPositionTracker>();
+                        Note(ctx, "believed.after-move", ctx.Get("fighter").HasPinpointed(ctx.Get("goblin")));
+                        Note(ctx, "right.after-move", t.StandsWhereBelieved(ctx.Get("goblin")));
+                        return true;
+                    }),
                     Step.Pass())
                 .Expect("Round 1: the fighter's turn-start check records the visible goblin's square (every combatant has a tracker)", Fact("tracked.r1", "True"))
                 .Expect("The goblin is invisible and has left the square the fighter last saw it in",
@@ -170,8 +174,8 @@ namespace Tests.Scenarios
                 .Expect("The PC ranged click accepts the pinpointed goblin", Expect.StepStatus("fighter", 2, "Attack", 0, "done"))
                 .Expect("The arrow is rolled against the goblin's square and lost to the 50% miss chance, not an empty-square auto-miss (PHB p.152)",
                     RolledIntoConcealment("fighter", "goblin", ranged: true))
-                .Expect("The pinpoint lapses once the goblin leaves the pinpointed square (DMG p.295: a creature that moves is again unlocated)",
-                    Fact("pinpointed.after-move", "False"))
+                .Expect("The goblin leaves the pinpointed square, and the fighter, untold, still believes it there (batch 17 step 6, DR8)",
+                    Expect.All(Fact("believed.after-move", "True"), Fact("right.after-move", "False")))
                 .Build();
         }
 
@@ -181,9 +185,9 @@ namespace Tests.Scenarios
         /// A Ui wizard 3 casts Invisibility on itself before an AI goblin's first turn (the cast records the wizard's square
         /// in every enemy's tracker, which the goblin has from slot init) and takes a 5-foot step. At the goblin's turn start
         /// the shared perception check pinpoints the wizard by Listen (DMG p.295), and the goblin attacks the wizard's
-        /// current square with the 50% miss chance (PHB p.152). In round 2 the goblin's Listen check fails (a -30 fixture),
-        /// the wizard has not moved, and the goblin attacks the square it pinpointed: rolled, not an auto-miss. The goblin
-        /// makes one Listen check per turn, the turn-start one. Before batch 12 step 8 the goblin had no tracker until its
+        /// current square with the 50% miss chance (PHB p.152). In round 2 the wizard does nothing, so there is nothing to
+        /// hear and no roll (batch 17 step 6), and the goblin attacks the square it remembers: rolled, not an auto-miss. The
+        /// goblin makes at most one Listen check per turn, the turn-start one. Before batch 12 step 8 the goblin had no tracker until its
         /// first turn, so the cast recorded nothing and the goblin could not find the wizard; its target choice rolled Listen
         /// again in the turn (AI-007); and a Listen pinpoint did not update the last-known square.
         /// </summary>
@@ -223,8 +227,6 @@ namespace Tests.Scenarios
                         Vector2Int? last = t != null ? t.GetLastKnownPosition(w) : null;
                         Note(ctx, "pinpointed.r1", g.HasPinpointed(w));
                         Note(ctx, "lastknown.is-pinpointed-square", last.HasValue && last.Value == w.GridPosition);
-                        // The goblin's next Listen check fails (19 - 30 + its own bonus against DC 20); the wizard stays put.
-                        DullEars(g);
                         // Test fixture: no maneuver or grapple in place of the attack (CMB-102), so round 2 is a plain weapon attack.
                         if (g.aiProfile != null && g.aiProfile.Maneuvers != null)
                         {
@@ -245,7 +247,7 @@ namespace Tests.Scenarios
                 .Expect("Round 1: the goblin makes exactly one Listen check, the turn-start one, before its first attack (DMG p.295: one check per round; AI-007)",
                     v =>
                     {
-                        List<TraceEvent> listens = v.Log(ListenLine).Where(e => e.Round == 1).ToList();
+                        List<TraceEvent> listens = Listens(v, 1);
                         List<TraceEvent> attacks = v.Attacks("goblin", "wizard", false, 1);
                         if (listens.Count != 1)
                             return ExpectResult.Fail(listens.Count + " Listen checks in round 1, expected 1");
@@ -255,12 +257,12 @@ namespace Tests.Scenarios
                             ? ExpectResult.Pass("one Listen check, before the attack", listens[0].Seq)
                             : ExpectResult.Fail("the Listen check came after the attack", listens[0].Seq);
                     })
-                .Expect("Round 2: the goblin's one Listen check fails, and its attack on the wizard, still in the pinpointed square, is rolled into the 50% miss chance, not an empty-square auto-miss (PHB p.152)",
+                .Expect("Round 2: the wizard made no sound, so the goblin rolls no Listen check, and its attack on the wizard, still in the square it remembers, is rolled into the 50% miss chance, not an empty-square auto-miss (PHB p.152)",
                     v =>
                     {
-                        int listens = v.Log(ListenLine).Count(e => e.Round == 2);
-                        if (listens != 1)
-                            return ExpectResult.Fail(listens + " Listen checks in round 2, expected 1");
+                        int listens = Listens(v, 2).Count;
+                        if (listens != 0)
+                            return ExpectResult.Fail(listens + " Listen checks in round 2, expected none");
                         List<TraceEvent> attacks = v.Attacks("goblin", "wizard", false, 2);
                         return attacks.Count > 0
                             ? RolledIntoConcealment("goblin", "wizard", attacks[0].Bool("ranged"), 2)(v)

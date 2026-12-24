@@ -638,6 +638,7 @@ public partial class GameManager
         var passed = new HashSet<CharacterController>();
         var stepOutcome = new MovementAoOStepOutcome();
         Vector2Int walkStart = attacker.GridPosition;
+        int oneMoveSquares = GetCurrentMoveRangeSquares(attacker); // its speed, before the walk can change it (NoticeRules.PaceOf)
         Vector2Int lastSquareAlone = walkStart;
 
         for (int pathIndex = 0; pathIndex < path.Count; pathIndex++)
@@ -698,6 +699,9 @@ public partial class GameManager
             bool atEnd = pathIndex == path.Count - 1;
             yield return StartCoroutine(attacker.MoveAlongPath(new List<Vector2Int> { step }, secondsPerStep,
                 markAsMoved: true, lastStepIsDestination: atEnd, allowThroughEnemies: passed.Count > 0));
+
+            if (attacker.GridPosition == step) // how loud the walk is so far (PHB p.79)
+                NoticeRules.Moved(attacker, NoticeRules.PaceOf(MoveKind.Move, SpentSquaresOnRoute(attacker, walkStart, path, null, inPlace: false), oneMoveSquares));
 
             if (ThreatSystem.IsMoverIncapacitated(attacker))
             {

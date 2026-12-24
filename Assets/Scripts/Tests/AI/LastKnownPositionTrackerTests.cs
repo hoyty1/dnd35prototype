@@ -3,21 +3,21 @@ using System.Collections.Generic;
 using DND35e.Identifiers;
 using Tests.Utilities;
 using UnityEngine;
-using Object = UnityEngine.Object;
 
 namespace Tests.AI
 {
 /// <summary>
-/// Batch 12 step 8 (docs/designs/pc_npc_parity_batch12.md, CMB-094): the pinpoint rules of the LastKnownPositionTracker
-/// every combatant has, PC or NPC, and the shared turn-start check (PerceptionRules.ProcessTurnStart).
+/// Batch 12 step 8 (docs/designs/pc_npc_parity_batch12.md, CMB-094) and batch 17 step 6 (DR8): how long the
+/// LastKnownPositionTracker every combatant has, PC or NPC, remembers a pinpoint, and the shared turn-start check
+/// (PerceptionRules.ProcessTurnStart). The checks themselves are in NoticeRulesTests.
 /// <list type="bullet">
-/// <item>A Listen pinpoint records the square: the creature is pinpointed while it stays there, the pinpointed square
-/// becomes the last-known square, and the pinpoint lapses once it moves (DMG p.295).</item>
+/// <item>A pinpoint records square and height; it stands when the creature leaves, by square or by height, for nothing told the
+/// observer, and ends when the observer's next turn begins, while the square stays remembered.</item>
 /// <item>A deafened creature automatically fails Listen checks (PHB p.307, DMG p.300): even a +50 Listen pinpoints
 /// nothing; the same creature hearing again pinpoints.</item>
-/// <item>The turn-start check of a PC-side creature pinpoints a tracked invisible enemy, as it does for an NPC.</item>
+/// <item>The turn-start check of a PC-side creature pinpoints an invisible enemy it hears, as it does for an NPC.</item>
 /// </list>
-/// Each observer has a +50 Listen fixture, so the unseeded d20 always beats DC 20. Play mode (CharacterController.Init
+/// Each observer has a +50 Listen fixture, so the unseeded d20 always beats the DC by 20. Play mode (CharacterController.Init
 /// needs its Awake, TST-009); no grid.
 /// </summary>
 public static class LastKnownPositionTrackerTests
@@ -37,15 +37,13 @@ public static class LastKnownPositionTrackerTests
         var made = new List<CharacterController>();
         try
         {
-            TestPinpointRecordsSquareAndLapsesOnMove(made);
+            TestPinpointOutlastsAMove(made);
             TestDeafenedPinpointsNothing(made);
             TestTurnStartCheckForPcSide(made);
         }
         finally
         {
-            foreach (CharacterController c in made)
-                if (c != null)
-                    Object.DestroyImmediate(c.gameObject);
+            TestHelpers.DestroyCharacters(made.ToArray());
         }
 
         Debug.Log($"====== Last Known Position Tracker Results: {_passed} passed, {_failed} failed ======");
@@ -74,9 +72,17 @@ public static class LastKnownPositionTrackerTests
         return c;
     }
 
-    /// <summary>Test fixture: +50 on Listen checks, so any d20 beats the pinpoint DC of 20.</summary>
+    /// <summary>Test fixture: +50 on Listen checks, so any d20 beats by 20 the DC of a foe that moved close by.</summary>
     private static void KeenEars(CharacterController c)
         => c.Stats.Bonuses.Set("test_listen", BonusTarget.Skill, BonusType.Circumstance, 50, "Test fixture", "Listen");
+
+    /// <summary>The target takes a step, then the observer's turn begins and it listens.</summary>
+    private static void Listen(CharacterController observer, CharacterController target)
+    {
+        NoticeRules.Moved(target, MovePace.Half);
+        observer.GetComponent<LastKnownPositionTracker>().BeginTurn();
+        PerceptionRules.ProcessTurnStart(observer, new List<CharacterController> { observer, target });
+    }
 
     private static bool MakeInvisible(CharacterController c)
     {
@@ -91,7 +97,7 @@ public static class LastKnownPositionTrackerTests
         return c.HasActiveInvisibilityEffect;
     }
 
-    private static void TestPinpointRecordsSquareAndLapsesOnMove(List<CharacterController> made)
+    private static void TestPinpointOutlastsAMove(List<CharacterController> made)
     {
         CharacterController observer = Make(made, "Pinpoint Listener", CharacterTeam.Player, 0, 0);
         CharacterController target = Make(made, "Pinpoint Sneak", CharacterTeam.Enemy, 2, 0);
@@ -105,22 +111,30 @@ public static class LastKnownPositionTrackerTests
         Assert(MakeInvisible(target) && !observer.CanVisuallyPerceive(target), "control: the target is invisible and unseen");
         TestHelpers.SetGridPosition(target, 3, 0);
 
-        tracker.AttemptListenChecks(new List<CharacterController> { target }, null);
+        Listen(observer, target);
         Assert(tracker.IsPinpointedThisRound(target) && observer.HasPinpointed(target),
-            "a Listen check of +50 against DC 20 pinpoints the moved target (DMG p.295)");
+            "a Listen check of +50 pinpoints the moved target (DMG p.295)");
         Vector2Int? last = tracker.GetLastKnownPosition(target);
         Assert(last.HasValue && last.Value == new Vector2Int(3, 0),
             "the pinpointed square becomes the last-known square", last.HasValue ? last.Value.ToString() : "none");
+        Assert(tracker.StandsWhereBelieved(target), "it stands where it is believed to");
 
         TestHelpers.SetGridPosition(target, 4, 0);
-        Assert(!tracker.IsPinpointedThisRound(target) && !observer.HasPinpointed(target),
-            "the pinpoint lapses once the target leaves the pinpointed square (DMG p.295)");
+        Assert(tracker.IsPinpointedThisRound(target) && !tracker.StandsWhereBelieved(target),
+            "the target leaves, and the observer, untold, still believes in the pinpointed square (DR8)");
         last = tracker.GetLastKnownPosition(target);
         Assert(last.HasValue && last.Value == new Vector2Int(3, 0),
             "the last-known square stays the pinpointed one after the target moves", last.HasValue ? last.Value.ToString() : "none");
 
         TestHelpers.SetGridPosition(target, 3, 0);
-        Assert(tracker.IsPinpointedThisRound(target), "back in the pinpointed square before the next check, it is still pinpointed");
+        target.SetElevation(10, "test");
+        Assert(tracker.IsPinpointedThisRound(target) && !tracker.StandsWhereBelieved(target),
+            "a flier that climbs in its own column has left the believed place (CMB-430)");
+        target.SetElevation(0, "test");
+
+        tracker.BeginTurn();
+        Assert(!tracker.IsPinpointedThisRound(target) && tracker.HasLastKnownPosition(target),
+            "the pinpoint ends when the observer's next turn begins; the square stays remembered");
     }
 
     private static void TestDeafenedPinpointsNothing(List<CharacterController> made)
@@ -140,12 +154,12 @@ public static class LastKnownPositionTrackerTests
         observer.ApplyCondition(CombatConditionType.Deafened, 3, "UnitTest");
         Assert(observer.IsDeaf(), "control: the observer is deafened");
 
-        tracker.AttemptListenChecks(new List<CharacterController> { target }, null);
+        Listen(observer, target);
         Assert(!tracker.IsPinpointedThisRound(target), "a deafened creature fails its Listen check automatically and pinpoints nothing (PHB p.307)");
 
         observer.Stats.ActiveConditions.RemoveAll(c => c != null && c.Type == CombatConditionType.Deafened);
         Assert(!observer.IsDeaf(), "control: the deafness is gone");
-        tracker.AttemptListenChecks(new List<CharacterController> { target }, null);
+        Listen(observer, target);
         Assert(tracker.IsPinpointedThisRound(target), "hearing again, the same creature pinpoints the target");
     }
 
@@ -163,9 +177,9 @@ public static class LastKnownPositionTrackerTests
 
         MakeInvisible(enemy);
         TestHelpers.SetGridPosition(enemy, 2, 11);
-        PerceptionRules.ProcessTurnStart(pc, all);
+        Listen(pc, enemy);
         Assert(tracker != null && tracker.IsPinpointedThisRound(enemy) && pc.CanLocateForRangedAttack(enemy),
-            "a PC-side creature's turn-start check pinpoints the tracked invisible enemy, which it can then aim at (DMG p.295)");
+            "a PC-side creature's turn-start check pinpoints the invisible enemy it hears, which it can then aim at (DMG p.295)");
     }
 }
 }

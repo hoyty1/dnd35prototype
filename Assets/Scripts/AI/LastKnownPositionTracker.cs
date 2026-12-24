@@ -2,20 +2,19 @@ using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
-/// Tracks one combatant's last-known enemy positions and Listen-based pinpointing for concealed targets, PC or NPC.
-/// Every combatant gets one when its slot is initialised (<see cref="CharacterController.Init"/>, batch 12 step 8,
-/// CMB-094); a reused slot keeps the component and clears it (<see cref="CharacterController.ResetForNewCreature"/>).
-/// The turn-start check is <see cref="PerceptionRules.ProcessTurnStart"/>. It is the only last-known-position store (batch
-/// 13 step 7, AI-021): it records a creature's square only when it is seen (<see cref="UpdateVisibleCharacters"/>,
-/// <see cref="RecordSighting"/>) or pinpointed (<see cref="Pinpoint"/>); a continuing party member's tracker is cleared
-/// between encounters (GameManager.ResetCombatStateForNextEncounter).
-/// D&D 3.5e behavior:
-/// - If target has total concealment, attack last known square.
-/// - If target moved from that square, attack misses automatically.
-/// - Listen DC 20 can pinpoint current square (still concealed, concealment miss chance still applies).
-/// - A pinpoint names the square the creature was heard in and lapses once it leaves that square (DMG p.295: a creature
-///   that moves is again of unknown location); the pinpointed square becomes the last-known square.
-/// - A deafened creature automatically fails Listen checks (PHB p.307, DMG p.300), so it pinpoints nothing by hearing.
+/// What one combatant knows of where its foes are, PC or NPC: the square and height where it last saw or located each, which
+/// of them it has pinpointed since its last turn began, and the sounds and blows that told it less than a square. It is the only
+/// store of the kind (batch 13 step 7, AI-021), and since batch 17 step 6 it has two writers, SightRecorder (what is seen) and
+/// NoticeRules (what is heard, spotted or felt); the AI's choices and the attack read it. The one exception is the AI's own rule
+/// of giving up after three misses (GameManager.HandleConsecutiveLastKnownAutoMiss, AI tuning).
+/// Every combatant gets one when its slot is initialised (<see cref="CharacterController.Init"/>, batch 12 step 8, CMB-094); a
+/// reused slot keeps the component and clears it (<see cref="CharacterController.ResetForNewCreature"/>), and a continuing party
+/// member's is cleared between encounters (GameManager.ResetCombatStateForNextEncounter).
+/// <para>
+/// A remembered square stays until the creature learns better, and a pinpoint until its next turn begins (DR8, F8 of the plan):
+/// neither lapses because the foe has left, for nothing told the creature so. An attack at a foe that is not where it is believed
+/// to be misses (CharacterController.TryResolveLastKnownPositionAutoMiss, <see cref="StandsWhereBelieved"/>).
+/// </para>
 /// </summary>
 public class LastKnownPositionTracker : MonoBehaviour
 {
@@ -24,9 +23,24 @@ public class LastKnownPositionTracker : MonoBehaviour
     private readonly Dictionary<CharacterController, Vector2Int> _lastKnownGridPositions = new Dictionary<CharacterController, Vector2Int>();
     /// <summary>The elevation in feet each last-known square was seen or pinpointed at (batch 16 step 8b review: Faerie Fire's believed aim in three dimensions).</summary>
     private readonly Dictionary<CharacterController, int> _lastKnownElevations = new Dictionary<CharacterController, int>();
-    /// <summary>The creatures pinpointed by this turn's check, each with the square it was pinpointed in.</summary>
-    private readonly Dictionary<CharacterController, Vector2Int> _pinpointedThisRound = new Dictionary<CharacterController, Vector2Int>();
+    /// <summary>The creatures located by hearing, Spot or a blow since this creature's last turn began: their remembered squares are that fresh.</summary>
+    private readonly HashSet<CharacterController> _pinpointedThisRound = new HashSet<CharacterController>();
+    /// <summary>What was noticed of a creature without its square: when, from where, and in which direction (null: no idea).</summary>
+    private readonly Dictionary<CharacterController, NoticedPresence> _presences = new Dictionary<CharacterController, NoticedPresence>();
     private readonly Dictionary<CharacterController, int> _consecutiveLastKnownAutoMisses = new Dictionary<CharacterController, int>();
+
+    /// <summary>What the owner itself did that others can notice (NoticeRules).</summary>
+    public readonly NoticeableActivity Activity = new NoticeableActivity();
+
+    /// <summary>NoticeRules' clock when the owner's current or last turn began, and the turn before that: a check counts what happened since the latter.</summary>
+    internal long TurnBeganAt { get; private set; }
+    internal long PreviousTurnBeganAt { get; private set; }
+
+    /// <summary>Whether the free Listen and Spot checks of this turn are made (one of each per round; a delayed turn makes no second).</summary>
+    internal bool HasCheckedThisTurn;
+
+    // What happened before this creature came is no news to it.
+    private void Awake() => TurnBeganAt = PreviousTurnBeganAt = NoticeRules.NextReading();
 
     private CharacterController _ownerCache;
 
@@ -56,9 +70,28 @@ public class LastKnownPositionTracker : MonoBehaviour
         return tracker;
     }
 
-    /// <summary>True when nothing is tracked: no last-known square, no pinpoint, no auto-miss count (a fresh or reused slot).</summary>
-    public bool IsEmpty => _lastKnownGridPositions.Count == 0 && _pinpointedThisRound.Count == 0 && _consecutiveLastKnownAutoMisses.Count == 0;
+    /// <summary>True when nothing is tracked: no last-known square, no pinpoint, no presence, no auto-miss count (a fresh or reused slot).</summary>
+    public bool IsEmpty => _lastKnownGridPositions.Count == 0 && _pinpointedThisRound.Count == 0 && _presences.Count == 0
+        && _consecutiveLastKnownAutoMisses.Count == 0;
 
+    /// <summary>
+    /// The owner's turn begins, a turn it loses included: the pinpoints of the last one are remembered squares from now on, and
+    /// the presences noticed before the last one began are too old to go by.
+    /// </summary>
+    internal void BeginTurn()
+    {
+        _pinpointedThisRound.Clear();
+        PreviousTurnBeganAt = TurnBeganAt;
+        TurnBeganAt = NoticeRules.NextReading();
+        HasCheckedThisTurn = false;
+        if (_presences.Count == 0)
+            return;
+        foreach (CharacterController c in new List<CharacterController>(_presences.Keys))
+            if (_presences[c].Turn != PreviousTurnBeganAt)
+                _presences.Remove(c);
+    }
+
+    /// <summary>Records where <paramref name="character"/> is: the owner sees it there (SightRecorder).</summary>
     public void UpdateLastKnownPosition(CharacterController character)
     {
         if (_owner == null || character == null || character.Stats == null || character.Stats.IsDead)
@@ -67,35 +100,7 @@ public class LastKnownPositionTracker : MonoBehaviour
         _lastKnownGridPositions[character] = character.GridPosition;
         _lastKnownElevations[character] = character.ElevationFeet;
         _consecutiveLastKnownAutoMisses[character] = 0;
-    }
-
-    /// <summary>
-    /// Records <paramref name="character"/>'s square when this creature sees it now (SightRules.Sees; a blinded creature sees
-    /// nobody): the one way a sighting reaches the store outside the turn-start check (an attack's
-    /// last-known-square test, target scoring, an invisibility cast). A pinpoint goes through <see cref="Pinpoint"/>.
-    /// Since batch 13 step 7 (AI-021) this tracker is the only last-known-position store.
-    /// </summary>
-    public void RecordSighting(CharacterController character)
-    {
-        if (_owner == null || character == null || character == _owner)
-            return;
-        if (SightRules.Sees(_owner, character))
-            UpdateLastKnownPosition(character);
-    }
-
-    public void UpdateVisibleCharacters(List<CharacterController> visibleCharacters)
-    {
-        if (visibleCharacters == null)
-            return;
-
-        for (int i = 0; i < visibleCharacters.Count; i++)
-        {
-            CharacterController character = visibleCharacters[i];
-            if (character == null || character == _owner)
-                continue;
-
-            UpdateLastKnownPosition(character);
-        }
+        _presences.Remove(character);
     }
 
     public bool HasLastKnownPosition(CharacterController character)
@@ -128,30 +133,56 @@ public class LastKnownPositionTracker : MonoBehaviour
     }
 
     /// <summary>
-    /// True while <paramref name="character"/> stands in the square this creature's last check pinpointed it in. A pinpoint
-    /// lapses once the creature moves out of that square (DMG p.295), even before the observer's next check.
+    /// Whether this creature located <paramref name="character"/> since its last turn began. It says nothing of whether the foe
+    /// is still there (<see cref="StandsWhereBelieved"/>), which this creature does not know.
     /// </summary>
     public bool IsPinpointedThisRound(CharacterController character)
-    {
-        return character != null
-            && _pinpointedThisRound.TryGetValue(character, out Vector2Int square)
-            && character.GridPosition == square;
-    }
+        => character != null && _pinpointedThisRound.Contains(character);
 
     /// <summary>
-    /// Records that this creature has pinpointed <paramref name="character"/> in its current square (a Listen or Spot
-    /// success): the pinpoint holds while the creature stays there, the square becomes the last-known square (so a later
-    /// failed check still attacks the square it was heard in, PHB p.152) and the auto-miss count restarts.
+    /// Whether <paramref name="character"/> really stands in the square, and at the height, this creature remembers (DMG p.295: a
+    /// flier that climbs in its own column has left it). The truth, for resolving an attack; never tell it to the creature.
+    /// </summary>
+    internal bool StandsWhereBelieved(CharacterController character)
+        => character != null
+           && _lastKnownGridPositions.TryGetValue(character, out Vector2Int square) && square == character.GridPosition
+           && _lastKnownElevations.TryGetValue(character, out int feet) && feet == character.ElevationFeet;
+
+    /// <summary>
+    /// Records that this creature has located <paramref name="character"/> in its current square without seeing it (NoticeRules):
+    /// a remembered square from now on, pinpointed until this creature's next turn begins.
     /// </summary>
     public void Pinpoint(CharacterController character)
     {
         if (character == null || character.Stats == null || character.Stats.IsDead)
             return;
 
-        _pinpointedThisRound[character] = character.GridPosition;
+        _pinpointedThisRound.Add(character);
+        _presences.Remove(character);
         _lastKnownGridPositions[character] = character.GridPosition;
         _lastKnownElevations[character] = character.ElevationFeet;
         _consecutiveLastKnownAutoMisses[character] = 0;
+    }
+
+    /// <summary>
+    /// Records that this creature noticed <paramref name="character"/> without locating it, <paramref name="direction"/> away
+    /// (null: it cannot tell where from). A remembered square stays.
+    /// </summary>
+    internal void NotePresence(CharacterController character, Vector2Int? direction)
+    {
+        if (_owner == null || character == null || character.Stats == null || character.Stats.IsDead)
+            return;
+        // A vaguer notice in the same turn takes no direction away.
+        if (!direction.HasValue && _presences.TryGetValue(character, out NoticedPresence known) && known.Turn == TurnBeganAt && known.Direction.HasValue)
+            return;
+        _presences[character] = new NoticedPresence(TurnBeganAt, _owner.GridPosition, direction);
+    }
+
+    /// <summary>What this creature noticed of <paramref name="character"/> short of its square, since its last turn or in it.</summary>
+    internal bool TryGetPresence(CharacterController character, out NoticedPresence presence)
+    {
+        presence = default;
+        return character != null && _presences.TryGetValue(character, out presence);
     }
 
     public int RegisterLastKnownAutoMiss(CharacterController character)
@@ -184,8 +215,7 @@ public class LastKnownPositionTracker : MonoBehaviour
     /// Forget a target's stale concealment tracking state.
     ///
     /// IMPORTANT: This is not a blacklist.
-    /// If the target becomes visible again, UpdateLastKnownPosition() will
-    /// re-add them immediately and reset their consecutive auto-miss counter.
+    /// If the target is seen again, SightRecorder records it at once and reset their consecutive auto-miss counter.
     /// </summary>
     public void ForgetTarget(CharacterController character)
     {
@@ -196,217 +226,47 @@ public class LastKnownPositionTracker : MonoBehaviour
         _lastKnownGridPositions.Remove(character);
         _lastKnownElevations.Remove(character);
         _pinpointedThisRound.Remove(character);
+        _presences.Remove(character);
         _consecutiveLastKnownAutoMisses.Remove(character);
     }
 
-    public void ClearRoundPinpointData()
+    /// <summary>The owner has learned that <paramref name="character"/> is not where it remembers it (SightRecorder; DR8).</summary>
+    internal void ForgetSquare(CharacterController character)
     {
-        _pinpointedThisRound.Clear();
+        _lastKnownGridPositions.Remove(character);
+        _lastKnownElevations.Remove(character);
+        _pinpointedThisRound.Remove(character);
+        _consecutiveLastKnownAutoMisses.Remove(character);
     }
 
-    /// <summary>
-    /// Attempt ONE Listen check per round to pinpoint concealed characters.
-    /// D&D 3.5e: this is a single perception check for the round, not one roll per target. Its only caller is the
-    /// turn-start check (<see cref="PerceptionRules.ProcessTurnStart"/>); the AI reads the result (AI-007 fixed).
-    /// </summary>
-    public void AttemptListenChecks(List<CharacterController> concealedTargets, GameManager gameManager)
-    {
-        _pinpointedThisRound.Clear();
-
-        if (_owner == null || concealedTargets == null || concealedTargets.Count == 0)
-            return;
-
-        // Build a valid concealed target list first (alive, has stats, currently not visible).
-        List<CharacterController> validConcealedTargets = new List<CharacterController>();
-        for (int i = 0; i < concealedTargets.Count; i++)
-        {
-            CharacterController target = concealedTargets[i];
-            if (target == null || target.Stats == null || target.Stats.IsDead)
-                continue;
-
-            if (SightRules.Sees(_owner, target))
-                continue;
-
-            // Hide from Undead (PHB p.241): an undead that has not seen through the ward cannot hear or smell the warded
-            // creature either, and no sense locates it, so neither Listen nor Spot pinpoints it (WardSaveLedger, D6).
-            if (WardSaveLedger.IsHiddenFromUndead(_owner, target))
-                continue;
-
-            bool ownerHasSeeInvisibility = _owner.CanSeeInvisible(target) && !SightRules.CannotUseEyesOn(_owner, target); // a Spot check needs eyes (DMG p.300)
-            bool targetIsInvisible = target.HasActiveInvisibilityEffect;
-            if (ownerHasSeeInvisibility && targetIsInvisible)
-            {
-                bool spotted = TryResolveSpotAgainstHide(target, out int spotRoll, out int spotTotal, out int hideRoll, out int hideTotal);
-                if (spotted)
-                {
-                    Pinpoint(target);
-
-                    if (gameManager != null && gameManager.CombatUI != null)
-                    {
-                        string seeInvisibleOwnerName = _owner.Stats != null ? _owner.Stats.CharacterName : _owner.name;
-                        string targetName = target.Stats != null ? target.Stats.CharacterName : target.name;
-                        gameManager.CombatUI.ShowCombatLog(CombatLogHelper.Info("👁", $"{seeInvisibleOwnerName} sees invisible {targetName} clearly (Spot d20({spotRoll})={spotTotal} vs Hide d20({hideRoll})={hideTotal})."));
-                    }
-
-                    continue;
-                }
-            }
-
-            validConcealedTargets.Add(target);
-        }
-
-        if (validConcealedTargets.Count == 0)
-            return;
-
-        // ═══════════════════════════════════════════════════════════════
-        // D&D 3.5E LISTEN CHECK RULES:
-        // - Listen is resolved as a single check for the situation/round.
-        // - You do not roll separately per concealed creature.
-        // - DC 20 is used here to pinpoint concealed creature locations.
-        // - The one roll pinpoints every concealed target it beats. A ranger adds his favored enemy bonus against
-        //   creatures of a favored type (PHB p.47), so the same roll can pinpoint those and miss the others
-        //   (delegated RAW reading 2026-10-14, CHR-020). Without that bonus it is all or nothing.
-        // ═══════════════════════════════════════════════════════════════
-        string ownerName = _owner.Stats != null ? _owner.Stats.CharacterName : _owner.name;
-
-        // A deafened creature automatically fails Listen checks (PHB p.307; DMG p.300), as CharacterStats.RollSkillCheck rules.
-        if (_owner.IsDeaf())
-        {
-            if (gameManager != null && gameManager.CombatUI != null)
-                gameManager.CombatUI.ShowCombatLog(CombatLogHelper.Info("", $"{ownerName} is deafened and cannot pinpoint concealed enemies by Listen."));
-            return;
-        }
-
-        int listenDC = 20;
-        int listenBonus = GetListenBonus();
-        int d20Roll = DiceRoller.D20();
-        int listenTotal = d20Roll + listenBonus;
-
-        var located = new List<CharacterController>(validConcealedTargets.Count);
-        var favoredNotes = new List<string>();
-        for (int i = 0; i < validConcealedTargets.Count; i++)
-        {
-            CharacterController target = validConcealedTargets[i];
-            int favoredBonus = _owner.Stats != null && target.Stats != null
-                ? RangerRules.FavoredEnemySkillBonus(_owner.Stats, target.Stats, "Listen")
-                : 0;
-            if (favoredBonus != 0)
-                favoredNotes.Add($"{(target.Stats != null ? target.Stats.CharacterName : target.name)} {listenTotal + favoredBonus} (favored enemy +{favoredBonus})");
-            if (listenTotal + favoredBonus >= listenDC)
-                located.Add(target);
-        }
-
-        if (gameManager != null && gameManager.CombatUI != null)
-        {
-            gameManager.CombatUI.ShowCombatLog(string.Empty);
-            gameManager.CombatUI.ShowCombatLog(CombatLogHelper.Warning("", $"{ownerName} makes Listen check to pinpoint concealed enemies"));
-
-            if (validConcealedTargets.Count == 1)
-            {
-                CharacterController onlyTarget = validConcealedTargets[0];
-                string onlyTargetName = onlyTarget.Stats != null ? onlyTarget.Stats.CharacterName : onlyTarget.name;
-                gameManager.CombatUI.ShowCombatLog(CombatLogHelper.Info("", $"  Concealed target: {onlyTargetName}"));
-            }
-            else
-            {
-                List<string> targetNames = new List<string>(validConcealedTargets.Count);
-                for (int i = 0; i < validConcealedTargets.Count; i++)
-                {
-                    CharacterController target = validConcealedTargets[i];
-                    targetNames.Add(target.Stats != null ? target.Stats.CharacterName : target.name);
-                }
-
-                gameManager.CombatUI.ShowCombatLog(CombatLogHelper.Info("", $"  Concealed targets: {string.Join(", ", targetNames)}"));
-            }
-
-            gameManager.CombatUI.ShowCombatLog(CombatLogHelper.Info("", $"  Listen: d20({d20Roll}) + {listenBonus} = {listenTotal} vs DC {listenDC}"));
-            if (favoredNotes.Count > 0)
-                gameManager.CombatUI.ShowCombatLog(CombatLogHelper.Info("", $"  Against favored enemies: {string.Join(", ", favoredNotes)}"));
-        }
-
-        for (int i = 0; i < located.Count; i++)
-            Pinpoint(located[i]);
-
-        if (located.Count > 0)
-        {
-            if (gameManager != null && gameManager.CombatUI != null)
-            {
-                gameManager.CombatUI.ShowCombatLog(CombatLogHelper.Info("", located.Count == validConcealedTargets.Count
-                    ? "  ✓ SUCCESS - All targets pinpointed!"
-                    : "  ✓ PARTIAL - Some targets pinpointed"));
-                for (int i = 0; i < located.Count; i++)
-                {
-                    CharacterController target = located[i];
-                    string targetName = target.Stats != null ? target.Stats.CharacterName : target.name;
-                    gameManager.CombatUI.ShowCombatLog(CombatLogHelper.Info("", $"    • {targetName} location pinpointed"));
-                }
-
-                gameManager.CombatUI.ShowCombatLog(CombatLogHelper.Info("", "  Can attack current positions (still 50% concealment)"));
-            }
-        }
-        else if (gameManager != null && gameManager.CombatUI != null)
-        {
-            gameManager.CombatUI.ShowCombatLog(CombatLogHelper.Info("", "  ✗ FAILURE - Cannot locate any targets"));
-            gameManager.CombatUI.ShowCombatLog(CombatLogHelper.Info("", "  Must attack last known positions"));
-        }
-
-        if (gameManager != null && gameManager.CombatUI != null)
-            gameManager.CombatUI.ShowCombatLog(string.Empty);
-
-        // Example combat logs:
-        // BEFORE (incorrect - multiple checks):
-        //   Marcus makes Listen check to locate Thoran
-        //   Marcus makes Listen check to locate Valdor
-        //   Marcus makes Listen check to locate Lyra
-        //
-        // AFTER (correct - one check):
-        //   Marcus makes Listen check to pinpoint concealed enemies
-        //     Concealed targets: Thoran, Valdor, Lyra
-        //     Listen: d20(12) + 3 = 15 vs DC 20
-        //     ✗ FAILURE - Cannot locate any targets
-        //
-        // AFTER (correct success):
-        //   Pip makes Listen check to pinpoint concealed enemies
-        //     Concealed targets: Thoran, Valdor, Lyra
-        //     Listen: d20(18) + 4 = 22 vs DC 20
-        //     ✓ SUCCESS - All targets pinpointed!
-    }
-
+    /// <summary>Forgets everything, and what the owner itself did (a new encounter, or a new creature in the slot).</summary>
     public void ClearAllPositions()
     {
         _lastKnownGridPositions.Clear();
         _lastKnownElevations.Clear();
         _pinpointedThisRound.Clear();
+        _presences.Clear();
         _consecutiveLastKnownAutoMisses.Clear();
+        Activity.Clear();
+        TurnBeganAt = PreviousTurnBeganAt = NoticeRules.NextReading();
+        HasCheckedThisTurn = false;
     }
+}
 
-    private bool TryResolveSpotAgainstHide(CharacterController target, out int spotRoll, out int spotTotal, out int hideRoll, out int hideTotal)
+/// <summary>What a creature noticed of an unseen foe short of its square (NoticeRules).</summary>
+internal readonly struct NoticedPresence
+{
+    /// <summary>The start of the observer's turn it belongs to.</summary>
+    public readonly long Turn;
+    /// <summary>Where the observer stood.</summary>
+    public readonly Vector2Int From;
+    /// <summary>One of the eight directions, or zero for straight above or below; null when it could not tell.</summary>
+    public readonly Vector2Int? Direction;
+
+    public NoticedPresence(long turn, Vector2Int from, Vector2Int? direction)
     {
-        spotRoll = 1;
-        spotTotal = 1;
-        hideRoll = 1;
-        hideTotal = 1;
-
-        if (_owner == null || _owner.Stats == null || target == null || target.Stats == null)
-            return false;
-
-        // A ranger's favored enemy bonus applies to Spot against a creature of a favored type (PHB p.47; CHR-020).
-        int spotBonus = _owner.Stats.GetSkillBonusAgainst("Spot", target.Stats);
-        int hideBonus = target.Stats.GetHideSkillBonusAgainstObserver(_owner);
-
-        spotRoll = DiceRoller.D20();
-        hideRoll = DiceRoller.D20();
-        spotTotal = spotRoll + spotBonus;
-        hideTotal = hideRoll + hideBonus;
-
-        return spotTotal >= hideTotal;
-    }
-
-    private int GetListenBonus()
-    {
-        if (_owner == null || _owner.Stats == null)
-            return 0;
-
-        return _owner.Stats.GetSkillBonus("Listen");
+        Turn = turn;
+        From = from;
+        Direction = direction;
     }
 }

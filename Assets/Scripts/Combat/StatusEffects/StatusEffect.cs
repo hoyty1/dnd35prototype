@@ -1035,6 +1035,8 @@ public class StatusEffect
 public class SpecialAttackResult
 {
     public bool Success;
+    /// <summary>A trip's or grapple's touch attack hit (or a join's automatic grab), whatever the opposed check then said: the target was struck (NoticeRules.OnStruck).</summary>
+    public bool TouchHit;
     public string ManeuverName;
     public string Log;
     public int CheckRoll;

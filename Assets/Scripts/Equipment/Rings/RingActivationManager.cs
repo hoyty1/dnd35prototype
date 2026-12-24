@@ -155,6 +155,7 @@ public static class RingActivationManager
         // 4. Consume uses on success
         if (success)
         {
+            NoticeRules.FoughtOrSpoke(actor); // its command word is heard (DMG p.213, p.295)
             switch (ability.Frequency)
             {
                 case RingUseFrequency.PerDay:
@@ -327,7 +328,7 @@ public static class RingActivationManager
 
         // The tracked effect of the spell at the ring's caster level, so it expires and can be dispelled like the spell's
         // (batch 17 step 3); it carries the record of invisibility. The enemies that see the wearer now know where it vanished.
-        GameManager.Instance?.UpdateEnemyLastKnownPositionForInvisibility(actor);
+        SightRecorder.BeforeHiding(actor);
         StatusEffectManager statusMgr = actor.StatusEffectManager;
         if (statusMgr == null)
             statusMgr = actor.gameObject.AddComponent<StatusEffectManager>();

@@ -85,6 +85,10 @@ internal struct SightQuery
     public bool IgnoreBlur;
     /// <summary>As if the subject had just attacked: without the invisibility its attack ends (PHB p.245; InvisibilityEffectData.EndsByAttack).</summary>
     public bool SubjectHasAttacked;
+    /// <summary>As if nothing were invisible: whether something else hides the subject too (a Spot check against the invisible, <see cref="NoticeRules"/>).</summary>
+    public bool IgnoreInvisibility;
+    /// <summary>As if the subject stood there and not where it does. Sight only; <see cref="SightLook.Concealment"/> does not read it.</summary>
+    public CreatureLineOfEffect.Space? SubjectAt;
 }
 
 /// <summary>
@@ -128,6 +132,50 @@ public static class SightRules
         return subject == null ? SightCause.NotInPlay : WhyUnseen(subject, PlainQuery(viewer, subject), out why);
     }
 
+    /// <summary>Whether <paramref name="viewer"/> would see <paramref name="subject"/> if it stood at <paramref name="there"/> as it is now (<see cref="SightRecorder"/>).</summary>
+    internal static bool WouldSeeAt(CharacterController viewer, CharacterController subject, CreatureLineOfEffect.Space there)
+    {
+        SightQuery query = PlainQuery(viewer, subject);
+        query.SubjectAt = there;
+        return subject != null && WhyUnseen(subject, query, out _) == SightCause.None;
+    }
+
+    /// <summary>Whether only invisibility keeps <paramref name="viewer"/> from seeing <paramref name="subject"/>: it can see the place (DR7).</summary>
+    internal static bool WouldSeeIfVisible(CharacterController viewer, CharacterController subject)
+    {
+        SightQuery query = PlainQuery(viewer, subject);
+        query.IgnoreInvisibility = true;
+        return subject != null && WhyUnseen(subject, query, out _) == SightCause.None;
+    }
+
+    /// <summary>
+    /// Whether nothing on the field can keep anybody from seeing anybody: no fog, sleet, fire wall or magical darkness, a bright
+    /// room, and no creature of <paramref name="all"/> blinded, invisible, hidden from the undead or totally concealed. Then every
+    /// <see cref="Sees"/> between two living ones is true, and need not be asked.
+    /// </summary>
+    internal static bool IsClearField(IList<CharacterController> all)
+    {
+        if (LightField.CanHide || SightZones.Any)
+            return false;
+        for (int i = 0; i < all.Count; i++)
+        {
+            CharacterController c = all[i];
+            if (c == null || c.Stats == null || c.Stats.IsDead)
+                continue;
+            if (c.HasActiveInvisibilityEffect || c.Stats.HideFromUndeadActive || c.HasCondition(CombatConditionType.Blinded))
+                return false;
+            StatusEffectManager effects = c.StatusEffectManager;
+            for (int e = 0; effects != null && effects.ActiveEffects != null && e < effects.ActiveEffects.Count; e++)
+            {
+                ActiveSpellEffect effect = effects.ActiveEffects[e];
+                if (effect != null && effect.MissChance > 0 && (effect.IsTotalConcealment || effect.MissChance >= CombatCalculationService.TotalConcealmentMissChance)
+                    && IsVisual(effect))
+                    return false;
+            }
+        }
+        return true;
+    }
+
     /// <summary>
     /// Whether a line of sight between the two creatures is clear (PHB p.310: any one line between their spaces is enough;
     /// batch 17 step 4): no fog, sleet or wall of fire takes them all. It says nothing of who can see (blindness,
@@ -168,9 +216,10 @@ public static class SightRules
     /// Faerie Fire takes the concealment of ordinary darkness away (PHB p.229). Bright without a viewer or for the creature itself.
     /// <paramref name="ignoreMagicalDarkness"/>: the query's option of that name; the room's own darkness still counts.
     /// </summary>
-    private static LightLevel LightOn(CharacterController subject, CharacterController viewer, bool outlined, bool ranged, bool ignoreMagicalDarkness = false)
+    private static LightLevel LightOn(CharacterController subject, CharacterController viewer, bool outlined, bool ranged, bool ignoreMagicalDarkness = false,
+        CreatureLineOfEffect.Space? subjectAt = null)
         => !LightField.CanHide || outlined || viewer == null || viewer == subject ? LightLevel.Bright
-            : LightField.For(viewer, CreatureLineOfEffect.Space.Of(viewer), CreatureLineOfEffect.Space.Of(subject), ranged, ignoreMagicalDarkness);
+            : LightField.For(viewer, CreatureLineOfEffect.Space.Of(viewer), subjectAt ?? CreatureLineOfEffect.Space.Of(subject), ranged, ignoreMagicalDarkness);
 
     /// <summary>Whether magical darkness conceals anything from <paramref name="viewer"/>: not from a creature that sees in it (a devil, MM p.51).</summary>
     internal static bool MeetsMagicalDarkness(CharacterController viewer) => !SenseRules.Of(viewer).SeesInMagicalDarkness;
@@ -301,9 +350,9 @@ public static class SightRules
                 return CauseOf(effect, out why);
         }
         if (viewer != null && SightZones.Any
-            && !SightZones.HasLineOfSight(CreatureLineOfEffect.Space.Of(viewer), CreatureLineOfEffect.Space.Of(subject), out SightCause cause, out why))
+            && !SightZones.HasLineOfSight(CreatureLineOfEffect.Space.Of(viewer), query.SubjectAt ?? CreatureLineOfEffect.Space.Of(subject), out SightCause cause, out why))
             return cause;
-        if (LightOn(subject, viewer, query.Outlined, ranged: false, query.IgnoreMagicalDarkness) == LightLevel.Dark)
+        if (LightOn(subject, viewer, query.Outlined, ranged: false, query.IgnoreMagicalDarkness, query.SubjectAt) == LightLevel.Dark)
         {
             why = Darkness;
             return SightCause.Dark;
@@ -437,7 +486,7 @@ public static class SightRules
     /// </summary>
     private static bool InvisibilityHides(CharacterController subject, SightQuery query)
     {
-        if (query.Outlined || subject.IsOutlinedByGlitterdust || (query.Viewer != null && query.Viewer.CanSeeInvisible(subject))
+        if (query.IgnoreInvisibility || query.Outlined || subject.IsOutlinedByGlitterdust || (query.Viewer != null && query.Viewer.CanSeeInvisible(subject))
             || EffectService.IsInvisibilityPurged(subject))
             return false;
         IReadOnlyList<InvisibilityEffectData> records = subject.InvisibilityRecords;

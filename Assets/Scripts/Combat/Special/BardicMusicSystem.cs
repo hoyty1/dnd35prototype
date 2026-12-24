@@ -251,7 +251,7 @@ public partial class GameManager
 
     // ── Shared executors (PC choice, AI, scenario steps) ───────────
 
-    private bool ShowBardicResult(CharacterController actor, BardicMusicResult result, string what)
+    private bool ShowBardicResult(CharacterController actor, BardicMusicResult result, string what, bool heard = true)
     {
         string actorName = actor != null && actor.Stats != null ? actor.Stats.CharacterName : "?";
         if (result == null || !result.Performed)
@@ -260,6 +260,8 @@ public partial class GameManager
             return false;
         }
         CombatUI?.ShowCombatLog(CombatLogHelper.Buff("♪", result.Log));
+        if (heard)
+            NoticeRules.FoughtOrSpoke(actor); // a song gives its singer away (DMG p.295)
         UpdateAllStatsUI();
         if (actor != null && IsPC(actor))
             CombatUI?.UpdateActionButtons(actor);
@@ -286,7 +288,7 @@ public partial class GameManager
     }
 
     private bool ExecuteBardicStop(CharacterController actor)
-        => ShowBardicResult(actor, BardicMusicRules.Stop(actor, GetAllCharacters()), "stop the song");
+        => ShowBardicResult(actor, BardicMusicRules.Stop(actor, GetAllCharacters()), "stop the song", heard: false);
 
     /// <summary>The AI (and scenario) entry: starts <paramref name="ability"/> through the shared executor.</summary>
     public bool TryBardicMusicForAI(CharacterController npc, BardicAbility ability, IList<CharacterController> targets = null, string skill = null)

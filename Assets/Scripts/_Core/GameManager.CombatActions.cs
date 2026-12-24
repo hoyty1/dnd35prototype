@@ -206,7 +206,7 @@ public partial class GameManager
     /// <summary>
     /// The creature a normal attack by <paramref name="pc"/> on <paramref name="cell"/> targets: a living occupant other
     /// than the attacker that is in range of the current weapon and, for a ranged attack, visible or pinpointed by the
-    /// attacker's turn-start Listen check (CharacterController.CanLocateForRangedAttack, DMG p.295; CMB-094); an enemy first
+    /// attacker's turn-start checks (CharacterController.CanLocateForRangedAttack, DMG p.295; CMB-094); an enemy first
     /// (SquareCell.GetOccupantOtherThan). The attack highlight and the click use this one choice, so a square shared
     /// by an ally and an enemy (a pin release, CMB-089/CMB-131) highlights and attacks the enemy. Null when none.
     /// </summary>
@@ -240,7 +240,7 @@ public partial class GameManager
             if (!attacker.IsTargetInCurrentWeaponRange(candidate))
                 continue;
 
-            // Seen, or pinpointed by the attacker's turn-start Listen check (DMG p.295; CMB-094): the attack keeps the
+            // Seen, or located by the attacker's turn-start checks (DMG p.295; CMB-094): the attack keeps the
             // target's miss chance.
             if (!attacker.CanLocateForRangedAttack(candidate))
                 continue;

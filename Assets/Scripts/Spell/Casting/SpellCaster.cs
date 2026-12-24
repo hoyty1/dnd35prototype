@@ -1160,8 +1160,8 @@ public static class SpellCaster
 
     /// <summary>
     /// Lullaby (PHB p.249): a creature under the spell takes a -2 penalty on Will saves against sleep effects
-    /// (Sleep, Deep Slumber). Returns -2 for such a save, else 0. The -5 on Listen and Spot checks is not modelled
-    /// (no Listen or Spot checks in combat). Used by every Will save against a sleep effect: SpellCaster.Cast and the Sleep and Deep
+    /// (Sleep, Deep Slumber). Returns -2 for such a save, else 0. The -5 on Listen and Spot checks is
+    /// <see cref="LullabyCheckPenalty"/>. Used by every Will save against a sleep effect: SpellCaster.Cast and the Sleep and Deep
     /// Slumber area resolvers (SPL-037).
     /// </summary>
     public static int LullabySleepSavePenalty(CharacterController target, SpellData spell)
@@ -1171,6 +1171,10 @@ public static class SpellCaster
         StatusEffectManager effects = target.StatusEffectManager;
         return effects != null && effects.HasEffect(SpellNames.LULLABY) ? -2 : 0;
     }
+
+    /// <summary>Lullaby (PHB p.249): -5 on Listen and Spot checks while the spell holds, else 0.</summary>
+    public static int LullabyCheckPenalty(CharacterController target)
+        => target != null && target.StatusEffectManager != null && target.StatusEffectManager.HasEffect(SpellNames.LULLABY) ? -5 : 0;
 
     /// <summary>The sleep effects among the game's spells (PHB [Sleep]-type enchantments: Sleep, Deep Slumber).</summary>
     public static bool IsSleepEffect(SpellData spell)

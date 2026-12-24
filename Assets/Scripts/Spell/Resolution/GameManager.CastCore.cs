@@ -1361,6 +1361,9 @@ public partial class GameManager
         // creature here.
         if (!ctx.IsHeldChargeDelivery)
             ScenarioHooks.SpellCast?.Invoke(req.Caster, req.Aim != null ? req.Aim.Target : null, req.Spell);
+        // Its words are heard (DMG p.295; batch 17 step 6).
+        if (CastComponentRules.IsSpoken(req.Spell, req.Metamagic, req.Source))
+            NoticeRules.FoughtOrSpoke(req.Caster);
 
         CastStageDistraction(ctx);
     }
@@ -2139,7 +2142,12 @@ public partial class GameManager
         CharacterController target = ctx.Request.Aim.Target;
         if (target != null && caster != null && target != caster
             && (AttackLegality.IsHostileSpellAt(spell, caster, target) || (ctx.Result != null && ctx.Result.DamageDealt > 0 && TeamUtility.IsEnemy(caster, target))))
+        {
             NotifyAttackedOrDisturbed(target, caster);
+            // A touch or a ray that hits tells what a blow or an arrow does (DMG p.295); a touch by a spectral hand comes from afar.
+            if (ctx.Result != null && ctx.Result.RequiredAttackRoll && ctx.Result.AttackHit)
+                NoticeRules.OnStruck(target, caster, ranged: !spell.IsMeleeTouchSpell() || caster.GetMinimumDistanceToTarget(target, chebyshev: true) > 1, this);
+        }
 
         CastStageBuff(ctx);
     }

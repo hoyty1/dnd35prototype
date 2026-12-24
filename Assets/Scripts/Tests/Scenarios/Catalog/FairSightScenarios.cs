@@ -83,6 +83,21 @@ namespace Tests.Scenarios
     /// it shines again (PHB p.248).</item>
     /// <item>rules/fs-dropped-torch-burns: a dropped torch goes on burning, until sleet puts it out (DR18, PHB p.280).</item>
     /// <item>rules/fs-archon-lights-dark: a lantern archon lights a dark room, also while invisible (MM p.16, CRE-481).</item>
+    /// <item>rules/fs-hear-presence-ui and -ai: a Listen check that meets the DC tells that an unseen foe is there, never seen
+    /// before or not (DMG p.295, CMB-182).</item>
+    /// <item>rules/fs-hear-direction-by-10: beaten by 10, also the direction, and an AI creature searches that way (DR11).</item>
+    /// <item>rules/fs-pinpoint-by-20: beaten by 20, the square, which an archer can shoot at.</item>
+    /// <item>rules/fs-struck-knows-square: who is struck by an unseen neighbour knows its square and strikes back (R12).</item>
+    /// <item>rules/fs-shot-gives-direction: an arrow out of the dark tells its direction only (DR9).</item>
+    /// <item>rules/fs-spell-touch-tells: a ray that hits tells its direction, a touch the caster's square (R12, DR9).</item>
+    /// <item>rules/fs-spot-needs-new-chance: a free Spot check against an invisible foe only after it did something (R10).</item>
+    /// <item>rules/fs-no-spot-into-fog: and none where fog would hide it anyway (DR7).</item>
+    /// <item>rules/fs-unseen-flier-climbs-away: a flier that climbs unseen in its own column is not where it is believed to be
+    /// (DR8, CMB-430).</item>
+    /// <item>rules/fs-attack-reveals-square: an attack ends the goblin's invisibility, and fog that falls afterwards does not take
+    /// the square from who saw it (DR8).</item>
+    /// <item>rules/fs-death-touch-tells: a death touch, and a swarm's bites, tell a blinded victim where the foe is (R12).</item>
+    /// <item>rules/fs-spring-attack-pace: the two legs of a Spring Attack are one move, as loud as both together (PHB p.79).</item>
     /// </list>
     /// </summary>
     public static class FairSightScenarios
@@ -164,6 +179,19 @@ namespace Tests.Scenarios
             yield return S("fs-light-spell-ai", () => LightSpell(ui: false));
             yield return S("fs-dropped-torch-burns", DroppedTorchBurns);
             yield return S("fs-archon-lights-dark", ArchonLightsDark);
+            yield return S("fs-hear-presence-ui", () => HearPresence(ui: true));
+            yield return S("fs-hear-presence-ai", () => HearPresence(ui: false));
+            yield return S("fs-hear-direction-by-10", HearDirectionBy10);
+            yield return S("fs-pinpoint-by-20", PinpointBy20);
+            yield return S("fs-struck-knows-square", StruckKnowsSquare);
+            yield return S("fs-shot-gives-direction", ShotGivesDirection);
+            yield return S("fs-spell-touch-tells", SpellTouchTells);
+            yield return S("fs-spot-needs-new-chance", SpotNeedsNewChance);
+            yield return S("fs-no-spot-into-fog", NoSpotIntoFog);
+            yield return S("fs-unseen-flier-climbs-away", UnseenFlierClimbsAway);
+            yield return S("fs-attack-reveals-square", AttackRevealsSquare);
+            yield return S("fs-death-touch-tells", DeathTouchTells);
+            yield return S("fs-spring-attack-pace", SpringAttackPace);
         }
 
         private static ScenarioDef S(string name, Func<ScenarioDef> build) => ScenarioCatalog.Safe("FairSightScenarios rules/" + name, build);
@@ -755,7 +783,7 @@ namespace Tests.Scenarios
                 .Npc("seen", "goblin_warrior", 9, 10, Control.Idle)
                 .Tweak("seen", Sturdy)
                 .Initiative("mage", "unseen", "seen")
-                .Force(20, 1, null, -1) // no Listen check pinpoints the unseen goblin
+                .Force(20, 1, null, -1) // the unseen goblin does nothing anybody could notice
                 .Turn("mage", 1, Notes("squares", ctx =>
                 {
                     Note(ctx, "pinpointed", ctx.Get("mage").HasPinpointed(ctx.Get("unseen")));
@@ -1240,8 +1268,8 @@ namespace Tests.Scenarios
         /// <summary>
         /// A fighter sees a goblin 15 ft. off; then sleet falls and the goblin walks up to it. Round 2: its Listen check fails, so
         /// it does not know the goblin's square (no book says that a neighbour's square is known; DMG p.295 has it listen or grope),
-        /// and its blow goes to the square where it last saw it: a miss, with no roll. Round 3: it hears the goblin and strikes at
-        /// 50%, a d% of 60. Steps 6 and 8 of the batch add the other ways to learn a square and to pick one.
+        /// and its blow goes to the square where it last saw it: a miss, with no roll. Round 3: the goblin has
+        /// struck at it, it hears where from (DC 0) and strikes at 50%, a d% of 60. Step 8 of the batch lets it pick a square.
         /// </summary>
         private static ScenarioDef SleetMovedNeighbour(bool ui)
         {
@@ -1270,6 +1298,7 @@ namespace Tests.Scenarios
                     Note(ctx, "located.r2", ctx.Get("hero").HasPinpointed(ctx.Get("goblin")));
                 }), Step.Attack("goblin"))
                 .Turn("reserve", 3, Step.Assert("the hero hears better", ctx => { Ears(ctx, 10); return true; }), Step.Pass())
+                .Turn("goblin", 3, Step.Attack("hero"))
                 .Turn("hero", 3, Notes("sight", ctx => Note(ctx, "located.r3", ctx.Get("hero").HasPinpointed(ctx.Get("goblin")))), Step.Attack("goblin"))
                 .Expect("The hero's turn is " + (ui ? "a Ui" : "a scripted") + " turn", Expect.Controller("hero", ui ? "ui" : "scripted"))
                 .Expect("Seen before the sleet, unseen beside the hero in it", Expect.All(Fact("before", "seen 0/0"), Fact("beside", "unseen 50/50")))
@@ -2035,7 +2064,12 @@ namespace Tests.Scenarios
                 }), Step.Attack("goblin"))
                 .Expect("The archer sees the goblin, the goblin not the archer", Expect.All(Fact("archer", "seen 0/0"), Fact("goblin", "unseen 50/50")))
                 .Expect("The arrow hits with no miss chance, and the goblin has no Dexterity bonus against it", Expect.All(HitsPlainly("archer", "goblin"), Fact("dex", true)))
-                .Expect("The goblin's turn is an AI turn, and it attacks nobody it cannot see", Expect.All(Expect.Controller("goblin", "ai"), NoAttack("goblin", "archer", 1)))
+                .Expect("The goblin's turn is an AI turn; it goes where the arrow came from and attacks only once its ember shows the archer (batch 17 step 6, DR9, DR11)",
+                    Expect.All(Expect.Controller("goblin", "ai"), LogCount("is struck by something unseen to the west", 1), v =>
+                    {
+                        TraceEvent a = v.Attacks("goblin", "archer", false, 1).FirstOrDefault(), seen = v.Log("spots Archer after searching").FirstOrDefault();
+                        return a == null || seen != null && seen.Seq < a.Seq ? ExpectResult.Pass(a == null ? "no attack" : "after it saw the archer") : ExpectResult.Fail("attacks an archer it does not see", a.Seq);
+                    }))
                 .Build();
         }
 
@@ -2199,6 +2233,376 @@ namespace Tests.Scenarios
                 .Expect("Goblin and archon are plain to see", Expect.All(Fact("goblin", "seen 0/0"), Fact("archon", "seen 0/0")))
                 .Expect("Invisible, the archon still lights the goblin", Expect.All(Fact("goblin still", "seen 0/0"), Fact("archon hidden", true)))
                 .Expect("The arrow hits with no miss chance rolled", HitsPlainly("archer", "goblin"))
+                .Build();
+        }
+
+        // ── Step 6: noticing the unseen ─────────────────────────────────
+
+        private static ScenarioBuilder Unseen(string id, string title, params string[] covers)
+            => Rules(id, title, covers).Covers("batch 17 step 6", "CMB-182", "DMG p.295");
+
+        /// <summary>Invisible from the start, by a spell as a cast would leave it.</summary>
+        private static void Invisible(CharacterController c)
+        {
+            Sturdy(c);
+            AddSpell(c, SpellNames.INVISIBILITY);
+            c.ApplyInvisibilityEffect(10, c, isMoving: false);
+        }
+
+        private static void Skill(CharacterController c, string skill, int bonus)
+            => c.Stats.Bonuses.Set("scenario_" + skill, BonusTarget.Skill, BonusType.Circumstance, bonus, "Scenario fixture", skill);
+
+        /// <summary>Notes what <paramref name="who"/> knows of a foe it does not see: "square", "direction 0,1", "presence", "remembered" or "nothing".</summary>
+        private static void NoteKnown(ScenarioContext ctx, string key, string who, string foe)
+        {
+            LastKnownPositionTracker t = LastKnownPositionTracker.Ensure(ctx.Get(who));
+            CharacterController f = ctx.Get(foe);
+            string known = t.IsPinpointedThisRound(f) ? "square"
+                : t.TryGetPresence(f, out NoticedPresence p) ? (p.Direction.HasValue ? "direction " + p.Direction.Value.x + "," + p.Direction.Value.y : "presence")
+                : t.HasLastKnownPosition(f) ? "remembered" : "nothing";
+            Note(ctx, key, known);
+        }
+
+        /// <summary>The number of forced d20s rolled in <paramref name="round"/> for <paramref name="context"/>.</summary>
+        private static Func<TraceView, ExpectResult> Rolls(string context, int round, int count) => v =>
+        {
+            int n = v.Of("dice").Count(e => e.Round == round && (e.Str("ctx") ?? "").Contains(context));
+            return n == count ? ExpectResult.Pass(n + " roll(s)") : ExpectResult.Fail(n + " roll(s) of '" + context + "' in round " + round + ", expected " + count);
+        };
+
+        /// <summary>
+        /// An invisible goblin nobody has seen creeps 10 ft., 20 ft. off. Its Move Silently shows 10, the listener's d20 19: the DC
+        /// is met, not beaten by 10. In round 1 it has done nothing yet, and nobody rolls.
+        /// </summary>
+        private static ScenarioDef HearPresence(bool ui)
+        {
+            ScenarioBuilder b = Unseen(ui ? "rules/fs-hear-presence-ui" : "rules/fs-hear-presence-ai",
+                    (ui ? "A Ui" : "An AI") + " creature hears that something unseen is near, and no more (DMG p.32, p.295)", "R9", "DR21", "PHB p.78").MaxRounds(2);
+            if (ui)
+                b.Pc("listener", Fighter("Listener", 5), 10, 10, Control.Ui).Npc("sneak", "goblin_warrior", 14, 10, Control.Scripted);
+            else
+                b.Npc("listener", "goblin_warrior", 10, 10, Control.Ai).Pc("sneak", ActorSource.Stats(() => CastPipelineScenarios.Wizard("Sneak", 5)), 14, 10, Control.Scripted);
+            return b.Tweak("listener", Sturdy).Tweak("sneak", Invisible)
+                .Initiative("listener", "sneak")
+                .Force(20, 10, NoticeRules.MoveSilentlyDiceContext, -1)
+                .Force(20, 19, null, -1)
+                .Turn("sneak", 1, Notes("before", ctx => NoteKnown(ctx, "r1", "listener", "sneak")), Step.Move(14, 12))
+                .Turn("sneak", 2, Notes("after", ctx => NoteKnown(ctx, "r2", "listener", "sneak")), Step.Pass())
+                .Expect("The listener's turn is " + (ui ? "a Ui" : "an AI") + " turn", Expect.Controller("listener", ui ? "ui" : "ai"))
+                .Expect("Round 1: nothing made a sound, so nothing is rolled", Expect.All(Rolls(NoticeRules.ListenDiceContext, 1, 0), Fact("r1", "nothing")))
+                .Expect("Round 2: one Listen and one Move Silently roll", Expect.All(Rolls(NoticeRules.ListenDiceContext, 2, 1), Rolls(NoticeRules.MoveSilentlyDiceContext, 2, 1)))
+                .Expect("It hears that something is there, not where", Expect.All(Fact("r2", "presence"), LogCount("hears something unseen nearby", 1), LogCount("something unseen (at|to)", 0)))
+                .Build();
+        }
+
+        /// <summary>
+        /// An invisible wizard creeps along the north side, 35 ft. from an AI goblin that never saw it. The goblin beats the DC by
+        /// 10 and learns the direction, and its search goes north.
+        /// </summary>
+        private static ScenarioDef HearDirectionBy10()
+        {
+            return Unseen("rules/fs-hear-direction-by-10", "An AI goblin hears where an unseen wizard is moving, and looks for it that way (DMG p.32, p.295)", "R9", "DR11")
+                .MaxRounds(2)
+                .Pc("sneak", Wizard("Sneak"), 10, 17, Control.Scripted)
+                .Tweak("sneak", Invisible)
+                .Npc("goblin", "goblin_warrior", 10, 10, Control.Ai)
+                .Tweak("goblin", Sturdy)
+                .Initiative("goblin", "sneak")
+                .Force(20, 3, NoticeRules.MoveSilentlyDiceContext, -1)
+                .Force(20, 19, null, -1)
+                .Turn("sneak", 1, Step.Move(11, 17), Notes("start", ctx => Note(ctx, "north.r1", ctx.Get("goblin").GridPosition.y)))
+                .Turn("sneak", 2, Notes("after", ctx =>
+                {
+                    NoteKnown(ctx, "r2", "goblin", "sneak");
+                    Note(ctx, "went north", ctx.Get("goblin").GridPosition.y >= 13);
+                }), Step.Pass())
+                .Expect("The goblin's turn is an AI turn", Expect.Controller("goblin", "ai"))
+                .Expect("It learns the direction, not the square", Expect.All(Fact("r2", "direction 0,1"), LogCount("hears something unseen to the north\\.", 1), LogCount("something unseen at", 0)))
+                .Expect("and searches that way", Fact("went north", true))
+                .Build();
+        }
+
+        /// <summary>
+        /// A Ui archer with keen ears and an invisible goblin 25 ft. off, which it never saw. Beaten by 20, the check tells the
+        /// square; the arrow is rolled at it, past the 50% on a d% of 60.
+        /// </summary>
+        private static ScenarioDef PinpointBy20()
+        {
+            return Unseen("rules/fs-pinpoint-by-20", "An archer that beats the Listen DC by 20 knows the square of an unseen goblin and shoots at it (DMG p.295)", "R9", "PHB p.152")
+                .MaxRounds(2)
+                .Pc("archer", Fighter("Archer", 5), 10, 10, Control.Ui)
+                .Tweak("archer", c => { Longbow(c); Skill(c, "Listen", 20); })
+                .Npc("goblin", "goblin_warrior", 15, 10, Control.Scripted)
+                .Tweak("goblin", Invisible)
+                .Initiative("archer", "goblin")
+                .Force(20, 5, NoticeRules.MoveSilentlyDiceContext, -1)
+                .Force(20, 19, null, -1)
+                .Force(100, 60, "Concealment miss chance", -1)
+                .Turn("goblin", 1, Step.Move(15, 11))
+                .Turn("archer", 2, Notes("known", ctx => { NoteKnown(ctx, "r2", "archer", "goblin"); NoteView(ctx, "view", "archer", "goblin"); }), Step.Attack("goblin"))
+                .Expect("The archer knows the square of a goblin it does not see", Expect.All(Fact("r2", "square"), Fact("view", "unseen 50/50"), LogCount("hears something unseen at \\(15, 11\\)", 1)))
+                .Expect("Its arrow is rolled at that square and hits", v =>
+                {
+                    TraceEvent a = v.Attacks("archer", "goblin", false, 2).FirstOrDefault();
+                    return a != null && a.Bool("hit") && a.Int("die") == 19 ? ExpectResult.Pass("hit", a.Seq) : ExpectResult.Fail(a == null ? "no attack" : "die " + a.Int("die") + ", hit " + a.Bool("hit"));
+                })
+                .Build();
+        }
+
+        /// <summary>
+        /// Sleet falls between a deaf fighter and a goblin 15 ft. off; the goblin walks up unseen and strikes it. The blow tells the
+        /// fighter its square, and its own blow is rolled there and not at the square where it last saw the goblin.
+        /// </summary>
+        private static ScenarioDef StruckKnowsSquare()
+        {
+            return WithReserve(Unseen("rules/fs-struck-knows-square", "A fighter struck by an unseen neighbour knows its square and strikes back (DMG p.295)", "R12", "PHB p.280"))
+                .MaxRounds(1)
+                .Pc("hero", Fighter("Hero", 5), 10, 10, Control.Ui)
+                .Tweak("hero", c => { RulesScenarios.StripOffHand(c); Sturdy(c); })
+                .StartCondition("hero", CombatConditionType.Deafened, 10)
+                .Npc("goblin", "goblin_warrior", 13, 10, Control.Scripted)
+                .Tweak("goblin", Sturdy)
+                .Initiative("reserve", "goblin", "hero")
+                .Force(20, 18, null, -1)
+                .Force(100, 60, "Concealment miss chance", -1)
+                .Turn("reserve", 1, Lays("sleet over them", ctx =>
+                    ctx.Gm.CreateSleetStormArea(At(12, 10), 10, 5, ctx.Get("reserve"), Block(8, 15, 7, 14))))
+                .Turn("goblin", 1, Step.Move(11, 10), Notes("before", ctx => NoteKnown(ctx, "before", "hero", "goblin")),
+                    Step.Attack("hero"), Notes("after", ctx => NoteKnown(ctx, "struck", "hero", "goblin")))
+                .Turn("hero", 1, Notes("own turn", ctx => Note(ctx, "right", LastKnownPositionTracker.Ensure(ctx.Get("hero")).StandsWhereBelieved(ctx.Get("goblin")))), Step.Attack("goblin"))
+                .Expect("Until the blow the hero remembers the old square; the blow tells it the new one", Expect.All(Fact("before", "remembered"), Fact("struck", "square"),
+                    LogCount("is struck by something unseen at \\(11, 10\\)", 1)))
+                .Expect("In its own turn it still knows", Fact("right", true))
+                .Expect("Its blow is rolled there and hits", v =>
+                {
+                    TraceEvent a = v.Attacks("hero", "goblin", false, 1).FirstOrDefault();
+                    return a != null && a.Bool("hit") && a.Int("die") == 18 ? ExpectResult.Pass("hit", a.Seq) : ExpectResult.Fail(a == null ? "no attack" : "die " + a.Int("die") + ", hit " + a.Bool("hit"));
+                })
+                .Build();
+        }
+
+        /// <summary>A deaf human with a torch in a dark room, and a goblin archer 55 ft. to the north, beyond its light.</summary>
+        private static ScenarioDef ShotGivesDirection()
+        {
+            return Lit(LightLevel.Dark, "rules/fs-shot-gives-direction", "An arrow out of the dark tells the one it hits the direction, not the square (DMG p.295)", "DR9", "R12", "CMB-182")
+                .Covers("batch 17 step 6")
+                .MaxRounds(1)
+                .Pc("hero", Fighter("Hero", 5), 10, 3, Control.Scripted)
+                .Tweak("hero", c => SwordAnd(c, DND35e.Identifiers.ItemID.WeaponTorch))
+                .StartCondition("hero", CombatConditionType.Deafened, 10)
+                .Npc("archer", "goblin_warrior", 10, 14, Control.Scripted)
+                .Tweak("archer", Longbow)
+                .Initiative("archer", "hero")
+                .Force(20, 18, null, -1)
+                .Turn("archer", 1, Notes("before", ctx => { NoteView(ctx, "view", "hero", "archer"); NoteKnown(ctx, "before", "hero", "archer"); }),
+                    Step.Attack("hero"), Notes("after", ctx => NoteKnown(ctx, "after", "hero", "archer")))
+                .Expect("The hero has not seen the archer", Expect.All(Fact("view", "unseen 50/50"), Fact("before", "nothing")))
+                .Expect("The arrow hits", v => v.Attacks("archer", "hero", false, 1).Any(a => a.Bool("hit")) ? ExpectResult.Pass("hit") : ExpectResult.Fail("no hit"))
+                .Expect("and tells the direction only", Expect.All(Fact("after", "direction 0,1"), LogCount("is struck by something unseen to the north", 1)))
+                .Build();
+        }
+
+        /// <summary>
+        /// A mage under Greater Invisibility hits a deaf goblin with a ray from 15 ft., walks up and touches it. The ray tells its
+        /// direction, the touch the mage's square.
+        /// </summary>
+        private static ScenarioDef SpellTouchTells()
+        {
+            return Unseen("rules/fs-spell-touch-tells", "A ray from an unseen mage tells its direction, a touch the mage's square (DMG p.295)", "R12", "DR9", "CMB-303")
+                .MaxRounds(2)
+                .Pc("mage", Wizard("Mage"), 10, 13, Control.Scripted)
+                .Tweak("mage", c =>
+                {
+                    CastPipelineScenarios.Prepare(c, 1, SpellNames.RAY_OF_ENFEEBLEMENT);
+                    CastPipelineScenarios.AddWizardSlot(c, 1, SpellNames.SHOCKING_GRASP);
+                    Sturdy(c);
+                    AddSpell(c, SpellNames.GREATER_INVISIBILITY);
+                })
+                .Npc("goblin", "goblin_warrior", 10, 10, Control.Idle)
+                .Tweak("goblin", c => { Sturdy(c); Skill(c, "Spot", -40); })
+                .StartCondition("goblin", CombatConditionType.Deafened, 10)
+                .Initiative("mage", "goblin")
+                .Force(20, 18, null, -1)
+                .Turn("mage", 1, Step.Cast(SpellNames.RAY_OF_ENFEEBLEMENT, "goblin"), Notes("ray", ctx => NoteKnown(ctx, "ray", "goblin", "mage")))
+                .Turn("mage", 2, Step.Move(10, 11), Step.Cast(SpellNames.SHOCKING_GRASP, "goblin"), Notes("touch", ctx => { NoteKnown(ctx, "touch", "goblin", "mage"); NoteView(ctx, "view", "goblin", "mage"); }))
+                .Expect("The goblin does not see the mage", Fact("view", "unseen 50/50"))
+                .Expect("The ray tells the direction only", Expect.All(Fact("ray", "direction 0,1"), LogCount("is struck by something unseen to the north", 1)))
+                .Expect("The touch tells the square", Expect.All(Fact("touch", "square"), LogCount("is struck by something unseen at \\(10, 11\\)", 1)))
+                .Build();
+        }
+
+        /// <summary>
+        /// A deaf fighter with sharp eyes and an invisible goblin 25 ft. off that does nothing in round 1 and moves in round 2: no
+        /// Spot roll in rounds 1 and 2, one in round 3, which finds it.
+        /// </summary>
+        private static ScenarioDef SpotNeedsNewChance()
+        {
+            return Unseen("rules/fs-spot-needs-new-chance", "A free Spot check against an invisible goblin takes a new chance: the goblin's move (PHB p.83, DMG p.295)", "R10", "DR7", "PHB p.83")
+                .MaxRounds(3)
+                .Pc("hero", Fighter("Hero", 5), 10, 10, Control.Ui)
+                .Tweak("hero", c => { Sturdy(c); Skill(c, "Spot", 30); })
+                .StartCondition("hero", CombatConditionType.Deafened, 10)
+                .Npc("goblin", "goblin_warrior", 15, 10, Control.Scripted)
+                .Tweak("goblin", Invisible)
+                .Initiative("hero", "goblin")
+                .Force(20, 15, null, -1)
+                .Turn("goblin", 1, Step.Pass())
+                .Turn("hero", 2, Notes("known", ctx => NoteKnown(ctx, "r2", "hero", "goblin")))
+                .Turn("goblin", 2, Step.Move(15, 11))
+                .Turn("hero", 3, Notes("known", ctx => NoteKnown(ctx, "r3", "hero", "goblin")))
+                .Expect("No roll while the goblin holds still", Expect.All(Rolls(NoticeRules.SpotDiceContext, 1, 0), Rolls(NoticeRules.SpotDiceContext, 2, 0), Fact("r2", "nothing")))
+                .Expect("One roll after its move, which finds it", Expect.All(Rolls(NoticeRules.SpotDiceContext, 3, 1), Fact("r3", "square"), LogCount("spots something unseen at \\(15, 11\\)", 1)))
+                .Expect("The deaf hero listens for nothing", Rolls(NoticeRules.ListenDiceContext, 3, 0))
+                .Build();
+        }
+
+        /// <summary>The same with a fog cloud over the goblin, and one more goblin that the fog alone hides.</summary>
+        private static ScenarioDef NoSpotIntoFog()
+        {
+            return WithReserve(Unseen("rules/fs-no-spot-into-fog", "No Spot check finds an invisible goblin in a fog cloud, nor one that only the fog hides (DMG p.295, PHB p.232)", "DR7", "PHB p.232"))
+                .MaxRounds(2)
+                .Pc("hero", Fighter("Hero", 5), 10, 10, Control.Ui)
+                .Tweak("hero", c => { Sturdy(c); Skill(c, "Spot", 30); })
+                .StartCondition("hero", CombatConditionType.Deafened, 10)
+                .Npc("goblin", "goblin_warrior", 15, 10, Control.Scripted)
+                .Tweak("goblin", Invisible)
+                .Npc("other", "goblin_warrior", 15, 13, Control.Scripted)
+                .Tweak("other", Sturdy)
+                .Initiative("reserve", "goblin", "other", "hero")
+                .Force(20, 15, null, -1)
+                .Turn("reserve", 1, Lays("fog over them", ctx =>
+                    ctx.Gm.CreateFogCloudArea(At(15, 12), 10, 5, ctx.Get("reserve"), Block(13, 17, 8, 15))))
+                .Turn("goblin", 1, Step.Move(15, 11))
+                .Turn("other", 1, Step.Move(15, 14))
+                .Turn("hero", 1, Notes("known", ctx => { NoteKnown(ctx, "goblin", "hero", "goblin"); NoteKnown(ctx, "other", "hero", "other"); }))
+                .Expect("Nothing is rolled", Expect.All(Rolls(NoticeRules.SpotDiceContext, 1, 0), LogCount("spots something", 0)))
+                .Expect("The one was never seen, of the other the old square is remembered", Expect.All(Fact("goblin", "nothing"), Fact("other", "remembered")))
+                .Build();
+        }
+
+        /// <summary>
+        /// A Ui fighter with poor ears beside a goblin that it sees on the ground; the goblin vanishes and climbs 5 ft. in its own
+        /// square. The fighter's blow goes to the ground there: a miss without a roll.
+        /// </summary>
+        private static ScenarioDef UnseenFlierClimbsAway()
+        {
+            return Unseen("rules/fs-unseen-flier-climbs-away", "A flier that climbs unseen in its own column is not where the fighter strikes (DMG p.295)", "DR8", "CMB-430", "PHB p.152")
+                .MaxRounds(2)
+                .Pc("hero", Fighter("Hero", 5), 10, 10, Control.Ui)
+                .Tweak("hero", c => { RulesScenarios.StripOffHand(c); Sturdy(c); Skill(c, "Listen", -40); Skill(c, "Spot", -40); })
+                .Npc("flier", "goblin_warrior", 11, 10, Control.Scripted)
+                .Tweak("flier", c => { Sturdy(c); c.Stats.FlySpeedFeet = 60; c.Stats.FlyManeuverability = FlyManeuverability.Perfect; })
+                .Initiative("hero", "flier")
+                .Force(20, 18, null, -1)
+                .Turn("flier", 1, Notes("vanishes", ctx =>
+                {
+                    CharacterController f = ctx.Get("flier");
+                    SightRecorder.BeforeHiding(f);
+                    AddSpell(f, SpellNames.INVISIBILITY);
+                    f.ApplyInvisibilityEffect(10, f, isMoving: false);
+                }), Step.Fly(11, 10, 5))
+                .Turn("hero", 2, Notes("known", ctx =>
+                {
+                    NoteKnown(ctx, "known", "hero", "flier");
+                    Note(ctx, "height", ctx.Get("flier").ElevationFeet);
+                    Note(ctx, "right", LastKnownPositionTracker.Ensure(ctx.Get("hero")).StandsWhereBelieved(ctx.Get("flier")));
+                }), Step.Attack("flier"))
+                .Expect("The hero remembers the square and does not know of the climb", Expect.All(Fact("height", 5), Fact("known", "remembered"), Fact("right", false)))
+                .Expect("Its blow finds nobody, without a roll", v =>
+                {
+                    TraceEvent a = v.Attacks("hero", "flier", false, 2).FirstOrDefault();
+                    return a != null && !a.Bool("hit") && a.Int("die") == 0 ? ExpectResult.Pass("no roll", a.Seq) : ExpectResult.Fail(a == null ? "no attack" : "die " + a.Int("die") + ", hit " + a.Bool("hit"));
+                })
+                .Build();
+        }
+
+        /// <summary>
+        /// An invisible goblin walks beside a deaf fighter that saw it elsewhere, and strikes it: its invisibility ends with the
+        /// attack and the fighter sees it. Then fog falls over both; the fighter still knows the square, and strikes there.
+        /// </summary>
+        private static ScenarioDef AttackRevealsSquare()
+        {
+            return WithReserve(Unseen("rules/fs-attack-reveals-square", "A goblin whose attack ends its invisibility is remembered where it stood when fog falls (DMG p.295, PHB p.245)", "DR8", "PHB p.245"))
+                .MaxRounds(1)
+                .Pc("hero", Fighter("Hero", 5), 10, 10, Control.Ui)
+                .Tweak("hero", c => { RulesScenarios.StripOffHand(c); Sturdy(c); })
+                .StartCondition("hero", CombatConditionType.Deafened, 10)
+                .Npc("goblin", "goblin_warrior", 14, 10, Control.Scripted)
+                .Tweak("goblin", Sturdy)
+                .Initiative("goblin", "reserve", "hero")
+                .Force(20, 18, null, -1)
+                .Force(100, 60, "Concealment miss chance", -1)
+                .Turn("goblin", 1, Notes("vanishes", ctx =>
+                {
+                    CharacterController g = ctx.Get("goblin");
+                    SightRecorder.BeforeHiding(g);
+                    AddSpell(g, SpellNames.INVISIBILITY);
+                    g.ApplyInvisibilityEffect(10, g, isMoving: false);
+                }), Step.Move(11, 10), Notes("before", ctx => Note(ctx, "before", LastKnownPositionTracker.Ensure(ctx.Get("hero")).StandsWhereBelieved(ctx.Get("goblin")))),
+                    Step.Attack("hero"), Notes("after", ctx => { NoteView(ctx, "view", "hero", "goblin"); Note(ctx, "after", LastKnownPositionTracker.Ensure(ctx.Get("hero")).StandsWhereBelieved(ctx.Get("goblin"))); }))
+                .Turn("reserve", 1, Lays("fog over them", ctx =>
+                    ctx.Gm.CreateFogCloudArea(At(11, 11), 10, 5, ctx.Get("reserve"), Block(8, 14, 7, 14))))
+                .Turn("hero", 1, Notes("in the fog", ctx => { NoteKnown(ctx, "fog", "hero", "goblin"); Note(ctx, "right", LastKnownPositionTracker.Ensure(ctx.Get("hero")).StandsWhereBelieved(ctx.Get("goblin"))); }), Step.Attack("goblin"))
+                .Expect("Before the blow the hero believes the goblin in the old square; the attack shows it", Expect.All(Fact("before", false), Fact("after", true), Fact("view", "seen 0/0")))
+                .Expect("In the fog it remembers that square", Expect.All(Fact("fog", "remembered"), Fact("right", true)))
+                .Expect("Its blow is rolled there", v =>
+                {
+                    TraceEvent a = v.Attacks("hero", "goblin", false, 1).FirstOrDefault();
+                    return a != null && a.Int("die") == 18 ? ExpectResult.Pass("rolled", a.Seq) : ExpectResult.Fail(a == null ? "no attack" : "die " + a.Int("die"));
+                })
+                .Build();
+        }
+
+        /// <summary>
+        /// A deaf and blinded fighter that nobody has shown anything: a cleric's Death Touch tells it the cleric's square, and a
+        /// rat swarm that ends its move over it the swarm's.
+        /// </summary>
+        private static ScenarioDef DeathTouchTells()
+        {
+            return Unseen("rules/fs-death-touch-tells", "A death touch and a swarm tell a blinded victim the attacker's square (DMG p.295; PHB p.186, MM p.316)", "R12", "PHB p.186", "MM p.316")
+                .MaxRounds(1)
+                .Pc("hero", Fighter("Hero", 5), 10, 10, Control.Scripted)
+                .Tweak("hero", Sturdy)
+                .StartCondition("hero", CombatConditionType.Deafened, 10)
+                .StartCondition("hero", CombatConditionType.Blinded, 10)
+                .Npc("cleric", "human_cleric", 11, 10, Control.Scripted)
+                .Tweak("cleric", c => { Sturdy(c); c.Stats.ChosenDomains = new List<string> { "Death", "Evil" }; })
+                .Npc("swarm", "rat_swarm", 6, 10, Control.Ai)
+                .Tweak("swarm", Sturdy)
+                .Initiative("cleric", "swarm", "hero")
+                .Force(20, 18, null, -1)
+                .Turn("cleric", 1, Notes("touch", ctx =>
+                {
+                    NoteKnown(ctx, "before", "hero", "cleric");
+                    Note(ctx, "used", ctx.Gm.ActivateDeathTouch(ctx.Get("cleric"), ctx.Get("hero")));
+                    NoteKnown(ctx, "touched", "hero", "cleric");
+                    NoteKnown(ctx, "swarm-before", "hero", "swarm");
+                }), Step.Pass())
+                .Turn("hero", 1, Notes("swarm", ctx =>
+                {
+                    Note(ctx, "swarm-right", LastKnownPositionTracker.Ensure(ctx.Get("hero")).StandsWhereBelieved(ctx.Get("swarm")));
+                }), Step.Pass())
+                .Expect("Before the touch the hero knows nothing; the touch tells the square", Expect.All(Fact("before", "nothing"), Fact("used", true), Fact("touched", "square"),
+                    LogCount("is struck by something unseen at \\(11, 10\\)", 1)))
+                .Expect("The swarm is not known until it bites", Expect.All(Fact("swarm-before", "nothing"), Fact("swarm-right", true), LogCount("is struck by something unseen", 2)))
+                .Build();
+        }
+
+        /// <summary>A Spring Attack of 15 ft. and 15 ft. at a speed of 30 is a full move; one of 5 and 10 is not.</summary>
+        private static ScenarioDef SpringAttackPace()
+        {
+            void Pace(ScenarioContext ctx, string key) => Note(ctx, key, LastKnownPositionTracker.Ensure(ctx.Get("hero")).Activity.Pace);
+            return Unseen("rules/fs-spring-attack-pace", "The two legs of a Spring Attack are one move, as loud as both together (PHB p.79, p.100; DMG p.295)", "R9", "PHB p.79", "PHB p.100")
+                .MaxRounds(2)
+                .Pc("hero", ActorSource.Stats(() => CombatBasicsScenarios.SpringFighter("Skirmisher")), 4, 10, Control.Scripted)
+                .Tweak("hero", c => { Sturdy(c); RulesScenarios.StripArmor(c); })
+                .Npc("orc", "orc_warrior", 8, 10, Control.Idle)
+                .Tweak("orc", Sturdy)
+                .Initiative("orc", "hero")
+                .Turn("hero", 1, Step.SpringAttack("orc", 7, 10, 7, 13), Notes("pace", ctx => Pace(ctx, "long")))
+                .Turn("hero", 2, Step.SpringAttack("orc", 7, 11, 7, 12), Notes("pace", ctx => Pace(ctx, "short")))
+                .Expect("15 ft. and 15 ft.: a full move", Expect.All(Expect.StepStatus("hero", 1, "SpringAttack(orc,7,10->7,13)", 0, "done"), Fact("long", MovePace.Full)))
+                .Expect("10 ft. and 5 ft.: half its speed", Expect.All(Expect.StepStatus("hero", 2, "SpringAttack(orc,7,11->7,12)", 0, "done"), Fact("short", MovePace.Half)))
                 .Build();
         }
     }

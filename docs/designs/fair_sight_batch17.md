@@ -1,6 +1,6 @@
 # Batch 17: fair sight
 
-> Status (2026-12-24): **being built: steps 1 (senses as data), 2 (one sight rule), 3 (who is seen, in two parts, the second its item 6, invisibility), 3b (precision, lost Dexterity and Blind-Fight), 4 (what blocks the view), 4b (moving in fog), 5 (light, and the dark) and 5b (torches and light spells) are built; the others are not.** Re-anchored on **d1b711af** (2026-12-23) by the launch check. What moved since the last anchor b9926266: one commit of game code, d1b711af (one path search answers every square of a move choice, AI-019), which steps 3, 4, 4b, 5, 7 and 18 now name; and one commit of issue entries, 9f0628c0, which split CHR-190 and showed gaps in steps 6, 9, 10, 22d and 23 ("Not verified" lists every part that the launch check changed). Every member, file, issue id, suite and scenario filter that the plan names was looked up at d1b711af, and the counts marked "at b9926266" are the same there. Earlier on that day the plan was corrected against the books and the twelve groups of rules fixes built since a786226c; its other code claims are from f4ab1af5 (2026-12-18 and 2026-12-19). Every owner question is answered (2026-12-19: every default applies). Combat basics (`docs/designs/combat_basics.md`) is closed; the plan uses its steps 1, 2, 7, 9, 10, 10b, 10c, 13, 16-19 and 22b-22d, named below by their built members. No other rules fix is assumed: where a step builds part of an open issue, it names the issue.
+> Status (2026-12-24): **being built: steps 1 (senses as data), 2 (one sight rule), 3 (who is seen, in two parts, the second its item 6, invisibility), 3b (precision, lost Dexterity and Blind-Fight), 4 (what blocks the view), 4b (moving in fog), 5 (light, and the dark), 5b (torches and light spells) and 6 (noticing the unseen) are built; the others are not.** Re-anchored on **d1b711af** (2026-12-23) by the launch check. What moved since the last anchor b9926266: one commit of game code, d1b711af (one path search answers every square of a move choice, AI-019), which steps 3, 4, 4b, 5, 7 and 18 now name; and one commit of issue entries, 9f0628c0, which split CHR-190 and showed gaps in steps 6, 9, 10, 22d and 23 ("Not verified" lists every part that the launch check changed). Every member, file, issue id, suite and scenario filter that the plan names was looked up at d1b711af, and the counts marked "at b9926266" are the same there. Earlier on that day the plan was corrected against the books and the twelve groups of rules fixes built since a786226c; its other code claims are from f4ab1af5 (2026-12-18 and 2026-12-19). Every owner question is answered (2026-12-19: every default applies). Combat basics (`docs/designs/combat_basics.md`) is closed; the plan uses its steps 1, 2, 7, 9, 10, 10b, 10c, 13, 16-19 and 22b-22d, named below by their built members. No other rules fix is assumed: where a step builds part of an open issue, it names the issue.
 
 Books are cited by printed page (PDF page = printed + 1) and never quoted at length. Paths are under `Assets/Scripts/` unless they start with `docs/`. "CB 9" means step 9 of the combat basics plan.
 
@@ -123,7 +123,7 @@ Counts are greps or scripts over the source with comments removed, so treat them
 
 **What the AI already respects**
 
-- **F8. Target choice is almost fair about sight today.** `AIService.SelectBestTarget` puts seen enemies first, then those with a last-known square, and drops the rest. With nobody left, the creature searches last-known squares. `TargetNumbers.BelievedSquareOf` (batch 16 step 8b) does the same for aiming. These reads stay in both settings, with one repair: `LastKnownPositionTracker.IsPinpointedThisRound` goes false as soon as the unseen creature leaves the square, which tells the AI and the player that it moved (step 6). What is not fair is everything after the choice: movement, numbers, areas and the choices of F4.
+- **F8. Target choice is almost fair about sight today.** `AIService.SelectBestTarget` puts seen enemies first, then those with a last-known square, and drops the rest. With nobody left, the creature searches last-known squares. `TargetNumbers.BelievedSquareOf` (batch 16 step 8b) does the same for aiming. These reads stay in both settings, with one repair: `LastKnownPositionTracker.IsPinpointedThisRound` goes false as soon as the unseen creature leaves the square, which tells the AI and the player that it moved (step 6, done). What is not fair is everything after the choice: movement, numbers, areas and the choices of F4.
 
 **Sight rules today**
 
@@ -139,8 +139,8 @@ Counts are greps or scripts over the source with comments removed, so treat them
   - (Fixed in step 4b.) No fog slows movement (CHR-183) or bars the 5-foot step (GRID-039). Solid Fog halves the speed instead of setting 5 feet (SPL-208), and its bar on ranged weapon attacks (`SolidFogAreaEffect.BlocksRangedAttack`) has no caller (SPL-469). Solid Fog and Sleet Storm bar a charge line.
 - **F13. Ordinary light does not exist.** `provides_light` on the torch is read by nothing. The only light rules are the Darkness, Deeper Darkness and Daylight zones (batch 16 step 8b).
 - **F14. Senses are scattered.** Darkvision and scent have fields on `CharacterStats`, fed by race, goggles and templates; a monster's own darkvision and low-light vision are text only (CRE-480). Blindsight, blindsense, tremorsense and the mastiff's and hellcat's abilities are text or unread tags (CRE-292, CRE-308). Compared with the MM type rules, 27 creatures lacked darkvision and 60 lacked low-light vision before the creature data was corrected on 2026-12-23. Recounted at step 1 from the entries' text and tags, 2 of the in-scope creatures still lacked darkvision (the darkmantle and the lemure) and 19 low-light vision (snakes, bears and bats among them); as data every one of them lacked both, and since step 1 none does. True Seeing grants only the sight of invisible creatures (SPL-131). The erinyes' constant true seeing and the devils' sight in darkness do nothing (CRE-357).
-- **F15. Finding the unseen is thin.** `PerceptionRules.ProcessTurnStart` rolls one Listen check at DC 20, and only for creatures the observer had already seen (CMB-182, CMB-183). Success always gives the exact square. Spot is rolled in one case only: by a creature with See Invisibility, against Hide. Being struck, groping and calls between allies do not exist (CMB-303).
-- **F16. The one position store has many writers.** `AI/LastKnownPositionTracker.cs` is a component on every creature. It is written at turn start, from three places inside AI choice code, by the attack itself (`TryResolveLastKnownPositionAutoMiss`), when a caster vanishes (`_Core/GameManager.cs`), and by the AI's miss counter (`GameManager.NPCTurns.cs`). The attack reads the store to decide an automatic miss, so a rule depends on what the AI happened to ask.
+- **F15. Finding the unseen is thin.** `PerceptionRules.ProcessTurnStart` rolls one Listen check at DC 20, and only for creatures the observer had already seen (CMB-182, CMB-183). Success always gives the exact square. Spot is rolled in one case only: by a creature with See Invisibility, against Hide. Being struck, groping and calls between allies do not exist (CMB-303). *Done at step 6 but for groping (step 9) and calls (step 7b).*
+- **F16. The one position store has many writers.** `AI/LastKnownPositionTracker.cs` is a component on every creature. It is written at turn start, from three places inside AI choice code, by the attack itself (`TryResolveLastKnownPositionAutoMiss`), when a caster vanishes (`_Core/GameManager.cs`), and by the AI's miss counter (`GameManager.NPCTurns.cs`). The attack reads the store to decide an automatic miss, so a rule depends on what the AI happened to ask. *Fixed at step 6.*
 - **F17. An attack on an unseen creature prints its true square** in the combat log, and the AI recognises that miss by its wording.
 
 **The player's side**
@@ -664,7 +664,7 @@ A "b", "c" or "d" step is a part split off so that one agent can build and revie
 | 6b | `fs-hidden-monsters` | AI-049, AI-050, CRE-297, CRE-390, CRE-397; CRE-212 (narrowed) | Behaviour broad | moves |
 | 7 | `fs-other-senses` | CRE-357, SPL-485; CHR-019, CRE-012, CRE-292, CRE-308, ITM-022, SPL-131 (narrowed) | Behaviour narrow | moves |
 | 7b | `fs-calls` | | Behaviour narrow | moves |
-| 8 | `fs-square-attack` | CMB-365, CMB-430, SPL-171; CMB-347, CMB-376, CMB-429 (narrowed) | Behaviour narrow | moves |
+| 8 | `fs-square-attack` | CMB-365, SPL-171; CMB-347, CMB-376, CMB-429 (narrowed) | Behaviour narrow | moves |
 | 8b | `fs-square-click` | CMB-376, CMB-429; CMB-094 (attack half) | Behaviour narrow | moves |
 | 9 | `fs-grope` | CMB-183, CMB-303, SPL-329 | Behaviour narrow | moves |
 | 10 | `fs-contact` | CMB-028, CHR-256 (both narrowed) | Behaviour broad | moves |
@@ -998,6 +998,23 @@ New scenarios: `rules/fs-hear-presence-ui`, `-ai`; `rules/fs-hear-direction-by-1
 
 TEST BUDGET: `NoticeRulesTests` (new), `LastKnownPositionTrackerTests`, `NpcSkillFallbackTests`, `SeeInvisibleRulesTests`, `AIProfileFrameworkTests`; `rules/*invisib*`, `rules/hide-from-undead-*`, `rules/imp-*`, `rules/specials-spawn-*`, `smoke/*`; the full set. Report stalemates before and after.
 
+**Built 2026-12-24**, as planned, with these choices:
+
+- **What can be noticed is reported, not guessed.** Each creature's tracker holds what it did lately (`NoticeableActivity`: fought or spoke, moved and how fast, acted). The action code calls `NoticeRules.FoughtOrSpoke` and `Moved`; the end of a turn marks who acted. "Since the observer's last turn" is read from a counter, not from rounds, so delayed and lost turns count right.
+- **A first look at the battle start.** `SightRecorder.StartOfBattle` notes where every combatant sees the others, and forgets what they did before the fight. So a foe that vanishes before an observer's first turn leaves a remembered square, and a creature warded by Hide from Undead in the first round too.
+- **`SightRecorder` hangs on `NotifyCharacterMovement`** and looks at each step of a move. Teleports, a wall's push and a change of height call it now (item 6); a creature moved by others makes no noise of its own.
+- **CMB-430 is closed here:** both tests of a believed place compare the height, and the log names it. Step 8 has the attack at a square left.
+- **Being struck** covers weapon attacks, the maneuvers in melee (a trip or grapple as soon as its touch hits, though the check after it is lost), a touch spell or ray that hits, Produce Flame, Death Touch, Lay on Hands on an undead, a counter-trip and a swarm's damage. A second arrow from the same side prints no second line. `rules/fs-spell-touch-tells` and `rules/fs-death-touch-tells` were added for them.
+- **Command words are heard:** rings, wondrous items, staves and wands, and scrolls resolved outside the cast core.
+- **What is seen is kept up to date** between turns too: everybody looks at the end of every turn, when an invisibility ends and at a visible striker (`rules/fs-attack-reveals-square`), so a foe that attacks, shows itself and vanishes again leaves the square it was seen in.
+- **Pace over both legs:** Spring Attack and Shot on the Run count their whole path (`rules/fs-spring-attack-pace`), and an overrun reports its noise once, by the squares walked.
+- **A teleport out of reach ends an Improved Grab hold;** until then the held creature stayed bound across the map.
+- **The AI searches a direction** it was told, up to 30 ft that way (`AIService.SearchByDirection`), when it has nobody to attack and no square to look at.
+- **UI-072:** the log says what was noticed, without a name, a die or a DC, and says nothing of a failure; the numbers go to `Debug.Log`.
+- **Readings** beyond the plan's (RULES_COVERAGE 4.1): anything that blocks line of effect counts as a door (+5); a hostile cast without words counts as fighting; bardic music is speech.
+- **For step 9:** `NoticeRules.SpotDc` has the DCs of 30 and 40 for a foe that holds still; no free check uses them (R10).
+- **For steps 8 and 8b:** `StandsWhereBelieved` is what an attack at a believed square may ask, and nobody else. A square that a blow told is pinpointed only until the victim's next turn begins, then remembered (DR8). Until step 8b that leaves a struck PC archer without a target on its own turn, while an AI archer shoots at any last-known square (CMB-094).
+
 ### 6b. Four hidden monsters, and who may be attacked (`fs-hidden-monsters`)
 
 IDs: closes AI-049, AI-050, CRE-297, CRE-390 and CRE-397; narrows CRE-212 (Shadow Blend). Behaviour, *broad*.
@@ -1046,7 +1063,7 @@ TEST BUDGET: `CallRulesTests` (new), `BardClassRulesTests`; `rules/bard*`, `rule
 
 ### 8. Attacking a square: the rules and the AI (`fs-square-attack`)
 
-IDs: closes SPL-171, CMB-365 and CMB-430; narrows CMB-347 (the trigger; the panel's list is step 22's), CMB-429 and CMB-376 (the AI's half of both). Behaviour, *narrow*. The player keeps today's target list until step 8b.
+IDs: closes SPL-171 and CMB-365 (CMB-430 closed at step 6); narrows CMB-347 (the trigger; the panel's list is step 22's), CMB-429 and CMB-376 (the AI's half of both). Behaviour, *narrow*. The player keeps today's target list until step 8b.
 
 Files: `Combat/Core/AttackIntent`, `AttackLegality` (a new `CheckSquare`), `AttackSequence.cs`, `CombatResult.cs`; `_Core/GameManager.AttackCore.cs`, `GameManager.AttackResolved.cs`, `GameManager.NPCTurns.cs` (the miss counter); `Services/CombatFlowService.cs`, `AIService.cs` (the kiter's blind attack); `CharacterController.cs`; `SpellCaster.cs`; the attack executors in `Combat/Actions/Executors/`; `Combat/Core/ReadyRules.cs`, `Combat/Actions/Executors/GameManager.ReadyAction.cs`, `AI/AiReadyChoice.cs`, `Services/DispelMagicService.cs`; `Combat/Core/FeatAttackRules.cs`. Several of these stop when there is no target creature today.
 
@@ -1410,8 +1427,8 @@ What a player will notice after stage 1: rogues cannot sneak attack through dark
   - CMB-078, CMB-258, CMB-337, CMB-428, CRE-469, CRE-470, ITM-512, SPL-185, SPL-379, SPL-431, SPL-523, CRE-471, SPL-418, SPL-428, SPL-429, SPL-430 (3, done);
   - CHR-210, CHR-212, CMB-059, CMB-167, CMB-302, CMB-311, CMB-349, CMB-350, CMB-372, CMB-382, CRE-300 (3b, done; CMB-048 with them);
   - CMB-281, CMB-374, CRE-468, GRID-009, GRID-055, GRID-056, SPL-065 (4, done); CHR-249, CMB-411, SPL-208, SPL-469, SPL-470 (4b, done); CRE-481 (5b, done; SPL-212 with it);
-  - CMB-182, CMB-228, CMB-341, CMB-427 (6); AI-049, AI-050, CRE-297, CRE-390, CRE-397 (6b); CRE-357, SPL-485 (7);
-  - CMB-365, CMB-430, SPL-171 (8); CMB-376, CMB-429 (8b); CMB-183, CMB-303, SPL-329 (9);
+  - CMB-182, CMB-228, CMB-341, CMB-427, CMB-430 (6, done; CMB-430 ahead of step 8); AI-049, AI-050, CRE-297, CRE-390, CRE-397 (6b); CRE-357, SPL-485 (7);
+  - CMB-365, SPL-171 (8); CMB-376, CMB-429 (8b); CMB-183, CMB-303, SPL-329 (9);
   - AI-092 (13b); AI-011 (20); CHR-257 (23, if it is not cut); AI-051, CMB-094, CMB-347, UI-054 (24).
 - **Narrowed (the part that stays open):**
 
@@ -1437,11 +1454,11 @@ What a player will notice after stage 1: rogues cannot sneak attack through dark
   | SPL-131 (5b, done; 7) | every spell in it but Continual Flame, Dancing Lights and True Seeing; True Seeing against illusions and polymorph |
   | SPL-192 (3, done) | the exact squares of moving areas |
   | SPL-206 (4b, done) | Sleet Storm's Balance check and fall; all of Ice Storm |
-  | SPL-241 (6) | Lullaby's burst and its dismissal |
+  | SPL-241 (6, done) | Lullaby's burst and its dismissal |
   | SPL-312 (3, done) | True Strike on touch, ray, disarm and sunder rolls |
   | SPL-361 (5b, done) | covering a light or darkness object, countering a spell through its object, zones that do not move with their object |
   | SPL-507 (23, if it is not cut) | naming a spell already in effect, unidentified potions |
-  | UI-072 (6, 22d) | the battle start's hearing lines under open information |
+  | UI-072 (6, done; 22d) | the battle start's hearing lines under open information |
 
 - **Left on purpose:** SPL-166 (Silence as an area), CHR-067 (batch 19), AI-105 (Faerie Fire's height aim, which changes open play), AI-122 (a second move after a search that found nobody), SPL-174 and SPL-393 (the detect spells), SPL-570 and SPL-571 (what the log tells after a save, R22: Q4 shows roll totals, so step 22c hides only the save bonus; step 23 gives SPL-571 the check it needs), CRE-174 (the chain devil's tag), CRE-086 (the displacer beast), CRE-453 (the bombardier beetle's exact-id test), CRE-485 (warriors and a commoner without skill ranks), CHR-190 (the skills that are neither hiding nor lore) and CRE-296, which has no sight part left. "Deferred" names the rest.
 - **To file** (each at the step that meets it): the items under "Deferred" without an ID; any MM sense fault step 1 finds; name leaks left by step 22d.

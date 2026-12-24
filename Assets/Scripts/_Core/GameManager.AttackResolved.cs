@@ -10,7 +10,8 @@ using UnityEngine;
 /// 1. the caller's bookkeeping and log lines (<see cref="AttackResolution.ReportStep"/>);
 /// 2. the thrown drop (every thrown weapon, by the intent: ResolveThrownWeaponAfterAttack; PHB p.113) and one piece of
 ///    ammunition per projectile shot (CombatFlowService.ConsumeAmmoForAttack);
-/// 3. Concentration once per damaging hit (PHB p.70);
+/// 3. Concentration once per damaging hit (PHB p.70), the target's damage memory, and what a hit tells it of an attacker it
+///    does not see (NoticeRules.OnStruck, DMG p.295);
 /// 4. the melee reactions to each melee hit (Fire Shield and the like, MeleeReactionService);
 /// 5. the target-side triggers: the target's reaction to being attacked (the bombardier beetle's acid spray, MM p.285;
 ///    decision D1; GameManager.AttackedReactions.cs), and any reaction a stage before held (a Fire Shield that burned a
@@ -71,6 +72,12 @@ public partial class GameManager
             // 3. Concentration, once per damaging hit; the target's AI damage memory (batch 14 step 2: no log, no dice).
             RunPostAttackConcentration(res);
             RecordAttackDamageMemory(res);
+            for (int i = 0; i < res.Results.Count; i++)
+                if (res.Results[i] != null && res.Results[i].Hit)
+                {
+                    NoticeRules.OnStruck(target, attacker, res.Results[i].IsRangedAttack, this); // where the blow came from (DMG p.295)
+                    break;
+                }
 
             // 4. Melee reactions.
             RunPostAttackReactions(res);

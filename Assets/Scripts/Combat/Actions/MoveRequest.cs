@@ -100,6 +100,8 @@ public sealed class MoveRequest
     /// <see cref="MoveSpend.None"/>.
     /// </summary>
     public bool ActionPaid;
+    /// <summary>What an earlier leg of the same move spent: how loud the whole move is counts both (NoticeRules.PaceOf).</summary>
+    public int EarlierLegSquares;
 
     /// <summary>The move tumbles as <paramref name="mode"/> says (<see cref="Tumble"/>).</summary>
     public MoveRequest WithTumble(TumbleMode mode)

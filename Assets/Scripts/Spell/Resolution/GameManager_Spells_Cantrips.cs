@@ -281,7 +281,7 @@ public partial class GameManager
         sb.AppendLine("═══════════════════════════════════");
         sb.AppendLine($"🎵 {casterName} casts Lullaby on {targetName}!");
         sb.AppendLine($"  School: Enchantment (Compulsion) | Level: 0 (Cantrip)");
-        sb.AppendLine($"  {targetName} feels drowsy... –5 on Listen and Spot checks (not modelled), –2 on Will saves vs sleep.");
+        sb.AppendLine($"  {targetName} feels drowsy... –5 on Listen and Spot checks, –2 on Will saves vs sleep.");
         sb.AppendLine($"  Duration: {SpellDurationRules.DescribeRounds(SpellDurationRules.Rounds(spell, SpellDurationRules.CasterLevelFor(caster, spell)))}.");
         sb.Append("═══════════════════════════════════");
         CombatUI?.ShowCombatLog(sb.ToString());

@@ -78,6 +78,7 @@ public static class WondrousItemActivation
         // Consume uses
         ConsumeUse(item);
 
+        NoticeRules.FoughtOrSpoke(user); // heard (DMG p.295)
         resultMessage = $"✨ {user.Stats.CharacterName} speaks the command word to activate {item.Name}!";
         Debug.Log($"[WondrousActivation] {user.Stats.CharacterName} activated {item.Name} (command word).");
         return true;

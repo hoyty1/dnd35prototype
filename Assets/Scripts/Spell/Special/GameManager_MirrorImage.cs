@@ -265,7 +265,7 @@ public partial class GameManager
     }
 
     /// <summary>
-    /// Every change of a creature's square lands here (MoveToCell, each MoveAlongPath segment, a grapple reposition).
+    /// Every change of a creature's square lands here (MoveToCell, each MoveAlongPath segment, a grapple reposition, a teleport).
     /// <paramref name="forced"/>: the creature was pushed or dragged by something else, not its own movement.
     /// </summary>
     public void NotifyCharacterMovement(CharacterController mover, Vector2Int previousPosition, Vector2Int currentPosition, string movementType = null, bool forced = false)
@@ -283,9 +283,13 @@ public partial class GameManager
         // A member that leaves its Invisibility Sphere, or is left behind by it, is visible (PHB p.245; SPL-430).
         InvisibilitySphereEffect.OnCreatureMoved(mover);
 
+        // Who sees it there, and what it sees from there (batch 17 step 6).
+        SightRecorder.OnMoved(mover);
+
         // An Improved Grab hold with one body part: a moving holder carries the held creature along while it can drag its
         // weight, else the hold ends (MM p.310, PHB p.162; CMB-163).
-        string holdEnded = CharacterController.CheckImprovedGrabHoldReach(mover, previousPosition, currentPosition);
+        string holdEnded = CharacterController.CheckImprovedGrabHoldReach(mover, previousPosition, currentPosition,
+            teleported: string.Equals(movementType, "teleport", StringComparison.Ordinal));
         if (!string.IsNullOrEmpty(holdEnded))
             CombatUI?.ShowCombatLog(CombatLogHelper.Info("🪢", holdEnded));
 

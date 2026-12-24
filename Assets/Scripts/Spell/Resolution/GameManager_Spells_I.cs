@@ -611,7 +611,7 @@ public partial class GameManager
 
         int casterLevel = CasterLevelRules.ForCaster(caster, spell);
         // The enemies that see the recipient now learn the square it vanishes in (before the effect hides it, CMB-094).
-        UpdateEnemyLastKnownPositionForInvisibility(recipient);
+        SightRecorder.BeforeHiding(recipient);
         ActiveSpellEffect effect = recipientStatusMgr.AddEffect(
             spell,
             caster != null && caster.Stats != null ? caster.Stats.CharacterName : spell.Name,
@@ -639,7 +639,7 @@ public partial class GameManager
         foreach (CharacterController member in sphere.GetCreaturesInArea(all))
         {
             if (member != recipient)
-                UpdateEnemyLastKnownPositionForInvisibility(member);
+                SightRecorder.BeforeHiding(member);
         }
         sphere.ApplyInitialAffectedCreatures(all);
         // The recipient's tracked effect ends the sphere, at the caster's initiative count of its last round: the round

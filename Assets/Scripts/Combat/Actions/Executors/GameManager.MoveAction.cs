@@ -130,6 +130,7 @@ public partial class GameManager
             budget = Mathf.Min(budget, Mathf.Max(0, req.BudgetSquares.Value));
         // The whole move action's budget, before a tumble at half speed halves it (PHB p.84; the AI's choice reads it).
         int fullMoveBudget = budget;
+        int oneMoveSquares = GetCurrentMoveRangeSquares(mover); // its speed, before the walk can change it (NoticeRules.PaceOf)
         budget = TumbleRules.BudgetSquares(budget, tumble);
         List<Vector2Int> path = req.Path;
         List<AoOThreatInfo> provokedAoOs = req.ProvokedAoOs;
@@ -326,6 +327,7 @@ public partial class GameManager
             mover.ActiveTumble = null;
             mover.FlyInPlace(plan.EndFeet);
             attempt.SpentSquares = SpentSquaresOnRoute(mover, walkStart, path, plan, inPlace: true);
+            NoticeRules.Moved(mover, NoticeRules.PaceOf(req.Kind, req.EarlierLegSquares + attempt.SpentSquares, oneMoveSquares));
             RecordUnspentFlight(mover, walkStart, path, plan, budget, inPlace: true);
             CombatUI?.ShowCombatLog(CombatLogHelper.Info("🪽", $"{mover.Stats.CharacterName} {(plan.ClimbSquares > 0 ? "climbs" : "dives")} to {plan.EndFeet} ft. ({plan.CostSquares * 5} ft. of movement)."));
             UpdateAllStatsUI();
@@ -362,6 +364,9 @@ public partial class GameManager
         // The movement spent is that of the route walked, so it is read before the mover may be put back.
         attempt.SpentSquares = SpentSquaresOnRoute(mover, walkStart, path, plan != null && plan.ChangesHeight ? plan : null, inPlace: false);
         RecordUnspentFlight(mover, walkStart, path, plan != null && plan.ChangesHeight ? plan : null, budget, inPlace: false);
+        // How loud the walk was (PHB p.79): more than half its speed is a full move.
+        if (attempt.SpentSquares > 0)
+            NoticeRules.Moved(mover, NoticeRules.PaceOf(req.Kind, req.EarlierLegSquares + attempt.SpentSquares, withdraw ? fullMoveBudget : oneMoveSquares));
         // A move that stopped in a square it may not end in (an attack of opportunity, a readied action, a failed Tumble
         // check, a refused step, the budget) goes back to a legal one (PHB p.148), for both walkers alike.
         EndMoveInLegalSpace(mover, walkStart, path);

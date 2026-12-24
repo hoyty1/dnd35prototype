@@ -43,6 +43,9 @@ public partial class GameManager
         // drops them at once). Pure memo: no rules effect.
         CreatureLineOfEffect.ClearCache();
 
+        // What it pinpointed last turn is a remembered square from now on, also on a turn it loses (batch 17 step 6).
+        LastKnownPositionTracker.Ensure(actor)?.BeginTurn();
+
         // Ongoing damage and healing at the start of the turn. A reaction to that damage (the bombardier beetle's acid
         // spray, D1) waits until the once-per-round flags are cleared, so it belongs to the new round.
         DeferAttackedReactions();
@@ -112,7 +115,7 @@ public partial class GameManager
     /// <summary>
     /// The turn-start rules work that runs after the turn-skip gate, only for a creature that acts this turn, PC or NPC:
     /// the perception check (<see cref="PerceptionRules.ProcessTurnStart"/>: the squares of the enemies it sees, then one
-    /// Listen check to pinpoint the unseen ones it tracks, DMG p.295; CMB-094, batch 12 step 8), the Turn Undead tracker
+    /// Listen and one Spot check for the unseen ones, DMG p.295; CMB-094, batch 12 step 8, batch 17 step 6), the Turn Undead tracker
     /// prune and proximity check, the bearer's supernatural aura (<see cref="ProcessTurnStartAura"/>: once per round, for
     /// every bearer, AI-run, controllable or compelled; batch 13 step 19, delegated RAW reading 2026-10-29, decision D13;
     /// AI-053, CRE-039), the bearer's stench (<see cref="StenchRules.SaveAtBearerTurnStart"/>, batch 16 step 14, DR6),
@@ -127,7 +130,7 @@ public partial class GameManager
         if (actor == null)
             return false;
 
-        PerceptionRules.ProcessTurnStart(actor, GetAllCharacters(), msg => CombatUI?.ShowCombatLog(msg), this);
+        PerceptionRules.ProcessTurnStart(actor, GetAllCharacters(), this);
         PruneTurnUndeadTrackers();
         CheckTurnUndeadProximityBreakingForCleric(actor);
 
@@ -146,7 +149,7 @@ public partial class GameManager
     /// <summary>
     /// The per-action part of <see cref="BeginActingTurn"/> on a delayed turn resumed in the round of the delay (combat
     /// basics step 15 review, R3), PC or NPC: the perception check (the enemies may have moved or vanished while it
-    /// waited) and the compulsion pass (a fear, confusion, suggestion or turning that began while it waited decides the
+    /// waited; the free Listen and Spot checks are one a round, so none is rolled again) and the compulsion pass (a fear, confusion, suggestion or turning that began while it waited decides the
     /// delayed turn: PHB p.160 delays the action, glossary p.310-311, PHB p.212). The once-a-round parts (the Turn Undead
     /// proximity check, the aura, the stench) ran at its own count. Its compulsion at that count was none (DelayRules
     /// refuses a delay to a compelled creature), so the confusion roll here is the turn's only one. Returns true when a
@@ -156,7 +159,7 @@ public partial class GameManager
     {
         if (actor == null)
             return false;
-        PerceptionRules.ProcessTurnStart(actor, GetAllCharacters(), msg => CombatUI?.ShowCombatLog(msg), this);
+        PerceptionRules.ProcessTurnStart(actor, GetAllCharacters(), this);
         return TryRunCompulsionTurn(actor);
     }
 

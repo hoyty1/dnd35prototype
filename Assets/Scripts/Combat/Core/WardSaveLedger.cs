@@ -240,7 +240,7 @@ public static class WardSaveLedger
     /// True when <paramref name="observer"/> cannot perceive <paramref name="target"/> through its Hide from Undead (PHB
     /// p.241): the target carries the ward, the observer is undead, and it is mindless, has not saved yet, or failed its
     /// save against that casting. CharacterController.GetMissChance gives such a target total concealment (50%) from that
-    /// observer and CanVisuallyPerceive is false; LastKnownPositionTracker pinpoints it by no sense. Never rolls.
+    /// observer and CanVisuallyPerceive is false; NoticeRules notices it by no sense. Never rolls.
     /// </summary>
     public static bool IsHiddenFromUndead(CharacterController observer, CharacterController target)
     {

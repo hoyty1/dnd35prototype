@@ -3243,45 +3243,15 @@ public partial class GameManager : MonoBehaviour
         if (caster == null || spell == null)
             return;
 
-        if (!caster.HasActiveInvisibilityEffect)
-            return;
-
         if (!IsHostileSpellCast(caster, spell, primaryTarget, areaTargets, out CharacterController hostileTarget))
+            return;
+        NoticeRules.FoughtOrSpoke(caster); // an attack is heard, with words or without (batch 17 step 6)
+
+        if (!caster.HasActiveInvisibilityEffect)
             return;
 
         caster.BreakInvisibility("hostile spell", hostileTarget);
         CastStageTrace.Mark(caster, spell, CastStageTrace.InvisibilityBreak, "broken");
-    }
-
-    /// <summary>
-    /// Records <paramref name="invisibleCharacter"/>'s square in the memory of every enemy that sees it, PC or NPC (its
-    /// LastKnownPositionTracker, the one position store since batch 13 step 7, AI-021). Called by the invisibility spells just before the effect is
-    /// applied, so the enemies that watched it vanish know where it was (PHB p.152, DMG p.295; CMB-094).
-    /// </summary>
-    internal void UpdateEnemyLastKnownPositionForInvisibility(CharacterController invisibleCharacter)
-    {
-        if (invisibleCharacter == null || invisibleCharacter.Stats == null)
-            return;
-
-        List<CharacterController> allCharacters = GetAllCharacters();
-        for (int i = 0; i < allCharacters.Count; i++)
-        {
-            CharacterController observer = allCharacters[i];
-            if (observer == null || observer == invisibleCharacter || observer.Stats == null || observer.Stats.IsDead)
-                continue;
-
-            if (!TeamUtility.IsEnemy(observer, invisibleCharacter))
-                continue;
-
-            // Only an observer that sees the creature as it vanishes learns its square: the caller runs
-            // this before the invisibility effect is applied, so a blinded observer or one without line of sight learns
-            // nothing (DMG p.295; CMB-094).
-            if (!SightRules.Sees(observer, invisibleCharacter))
-                continue;
-
-            LastKnownPositionTracker tracker = observer.GetComponent<LastKnownPositionTracker>();
-            tracker?.UpdateLastKnownPosition(invisibleCharacter);
-        }
     }
 
     /// <summary>The disturbance reason of a combat maneuver against a fascinated creature: an obvious threat (PHB p.29; CHR-026).</summary>
@@ -3304,6 +3274,7 @@ public partial class GameManager : MonoBehaviour
     {
         if (attacker == null || attacker.Stats == null || target == null || target.Stats == null)
             return;
+        NoticeRules.FoughtOrSpoke(attacker);
         BreakCharmOnHostileAction(attacker, target);
         BreakCommandUndeadOnHostileAction(attacker, target);
         BreakFascinationOnHostileAction(attacker, target, "attack");
@@ -3360,13 +3331,19 @@ public partial class GameManager : MonoBehaviour
             return;
 
         LightBearers.TurnsTo(attacker, target);
+        NoticeRules.FoughtOrSpoke(attacker);
         BreakCharmOnHostileAction(attacker, target);
         BreakCommandUndeadOnHostileAction(attacker, target);
         BreakFascinationOnHostileAction(attacker, target, FascinationThreatManeuver);
         // Attempting a maneuver against a creature (a grapple included) attacks or disturbs it (the acid spray, D1).
         NotifyAttackedOrDisturbed(target, attacker);
 
-        bool meleeManeuver = type == SpecialAttackType.Trip
+        ProcessTurnUndeadMeleeFearBreak(attacker, target, IsMeleeManeuver(type));
+    }
+
+    /// <summary>Whether a maneuver is a melee attack that lays hands or a weapon on its target.</summary>
+    internal static bool IsMeleeManeuver(SpecialAttackType type)
+        => type == SpecialAttackType.Trip
             || type == SpecialAttackType.Disarm
             || type == SpecialAttackType.Grapple
             || type == SpecialAttackType.Sunder
@@ -3374,8 +3351,6 @@ public partial class GameManager : MonoBehaviour
             || type == SpecialAttackType.BullRushCharge
             || type == SpecialAttackType.Overrun
             || type == SpecialAttackType.CoupDeGrace;
-        ProcessTurnUndeadMeleeFearBreak(attacker, target, meleeManeuver);
-    }
 
     public void BreakFascinationOnHostileAction(CharacterController attacker, CharacterController target, string disturbanceReason = "hostile action")
     {
@@ -3706,6 +3681,7 @@ public partial class GameManager : MonoBehaviour
         var combatants = new List<CharacterController>(activePCs);
         combatants.AddRange(activeNPCs);
         LightBearers.StartOfBattle(combatants); // before anything asks who sees whom (batch 17 step 5b)
+        SightRecorder.StartOfBattle(combatants); // everybody's first look (batch 17 step 6)
         // Awareness at the battle start (combat basics step 22b, CMB-028): decided once, after placement and before
         // initiative, and stored for the surprise round (step 22c); it changes no turn by itself.
         DecideBattleStartAwareness(combatants);
@@ -4158,6 +4134,8 @@ public partial class GameManager : MonoBehaviour
     /// </summary>
     private void RunEndOfTurnEffects(CharacterController endingCharacter, int turnRound, bool closingSuspendedTurn)
     {
+        NoticeRules.AtTurnEnd(endingCharacter);
+        SightRecorder.EverybodyLooks(GetAllCharacters());
         // Spell-specific end-of-turn expiration (D&D 3.5e timing):
         // True Strike lasts until end of caster's next turn if unused.
         var trueStrike = endingCharacter != null ? endingCharacter.GetComponent<TrueStrikeEffect>() : null;
@@ -5745,6 +5723,7 @@ public partial class GameManager : MonoBehaviour
                     return false;
                 }
             }
+            NoticeRules.FoughtOrSpoke(actor); // the wand's word is heard (DMG p.213, p.295)
         }
 
         switch (currentItem.ConsumableEffect)
@@ -6110,6 +6089,8 @@ public partial class GameManager : MonoBehaviour
             : BuildWandPipelineSpell(item, baseSpell, out metamagic, out _);
         var source = new CastSource { Kind = kind, Item = item, ItemIndex = inventoryIndex };
         string name = actor.Stats.CharacterName;
+        if (CastComponentRules.IsSpoken(spell, metamagic, source))
+            NoticeRules.FoughtOrSpoke(actor); // heard, as in the cast core
 
         // Reading a scroll is casting its spell (DMG p.213), so it first ends the reader's concentration, with no roll,
         // before any check can lose the spell (decision D1, PHB p.176), as the cast core's ConcentrationOnCast step does;
@@ -6871,6 +6852,7 @@ public partial class GameManager : MonoBehaviour
 
         // Consume charges
         staffItem.StaffCharges -= spellEntry.ChargeCost;
+        NoticeRules.FoughtOrSpoke(actor); // a spell trigger's word is heard (DMG p.213, p.295)
 
         string chargeInfo = $" ({staffItem.StaffCharges}/{staffDef?.MaxCharges ?? 50} charges)";
         CombatUI?.ShowCombatLog(CombatLogHelper.Damage("⚡", $"{charName} uses {staffName}: {spellEntry.SpellName}{chargeInfo}"));

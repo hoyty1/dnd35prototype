@@ -4417,6 +4417,18 @@ public static class GrappleDamageRulesTests
             Assert(!string.IsNullOrEmpty(tooHeavy) && tooHeavy.Contains("drag") && !holder.IsHoldingWithImprovedGrab() && !held.IsGrappling(),
                 $"CMB-163: a holder that cannot drag the held creature's weight drops it when it moves away (PHB p.162; got '{tooHeavy}')");
 
+            // A teleport carries nobody along (PHB p.221: only the willing), however strong the holder is.
+            n = 0;
+            holder.ResolveImprovedGrabFreeAttempt(held, bite, holdWithBodyPart: true);
+            holderFrom = holder.GridPosition;
+            heldFrom = held.GridPosition;
+            bool heldBefore = holder.IsHoldingWithImprovedGrab();
+            holder.GridPosition = holderFrom + new Vector2Int(5, 0);
+            string teleported = CharacterController.CheckImprovedGrabHoldReach(holder, holderFrom, holder.GridPosition, teleported: true);
+            Assert(heldBefore && !string.IsNullOrEmpty(teleported) && !holder.IsHoldingWithImprovedGrab() && !held.IsGrappling() && held.GridPosition == heldFrom,
+                $"CMB-163: a holder that teleports out of reach leaves the held creature behind, free (PHB p.221; got '{teleported}')");
+            holder.GridPosition = holderFrom;
+
             // The drag limit follows the holder's body plan (PHB p.162; delegated RAW reading 2026-10-14, CMB-163):
             // quadruped multipliers (Large x3) for a four-legged holder, biped ones (Large x2) for the rest. STR 4 Large:
             // 5 x 40 x 2 = 400 lb. cannot drag a Medium creature's 500 lb.; 5 x 40 x 3 = 600 lb. can (if its gear is light).

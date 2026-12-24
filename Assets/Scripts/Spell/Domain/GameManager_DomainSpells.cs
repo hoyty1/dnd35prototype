@@ -369,6 +369,7 @@ public partial class GameManager
 
         if (hit)
         {
+            NoticeRules.OnStruck(target, caster, ranged: true, this); // its own roll, which the cast core does not see
             int damage = SpellDiceRules.RollFor(spell, CustomSpellDice.ProduceFlame(casterLevel)); // 1d6 + min(CL,5), the cast's metamagic (batch 11 step 19)
             damage = Mathf.Max(1, damage);
 

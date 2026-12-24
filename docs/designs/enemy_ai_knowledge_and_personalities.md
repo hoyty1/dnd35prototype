@@ -106,7 +106,7 @@ What does exist is 19 profile classes:
   - `AISpellcastingStrategist.GetSaveExploitScore` (544) and its SR and resistance reads.
 - **The player is also omniscient.** `CharacterInfoPanel.UpdateCharacterStats` (145-240) shows exact HP, the AC breakdown, BAB and six ability scores. The hover tooltip shows SR and immunities. The combat log prints "vs AC N" and "HP before -> after".
 - **Partial, mostly dead knowledge pieces.**
-  - `LastKnownPositionTracker` stores positions only and rolls Listen against a flat DC 20, once per turn at turn start since batch 12 step 8 (CMB-182). Since batch 13 step 7 it is the only position store (AI-021, fixed 2026-10-29).
+  - `LastKnownPositionTracker` stores positions, and since batch 17 step 6 (2026-12-24) the mere presence or direction of an unseen foe; `NoticeRules` fills it by the DCs of DMG p.295 at each turn's start. Since batch 13 step 7 it is the only position store (AI-021, fixed 2026-10-29).
   - The strategist's learning memory has writers with no callers (AI-011).
   - `RollSpellcraftIdentification` (`CharacterController.cs:12416`) exists and is used only for counterspelling.
   - Events such as `AttackResolvedEvent`, `SpellCastEvent` and `DamageTakenEvent` are declared but never published.

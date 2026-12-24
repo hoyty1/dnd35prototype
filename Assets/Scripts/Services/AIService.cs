@@ -948,6 +948,31 @@ public class AIService : MonoBehaviour
         yield return CombatPacing.Wait(0.35f);
     }
 
+    /// <summary>How far away the AI looks for a foe of which it knows the direction only (AI tuning).</summary>
+    private const int DirectionSearchSquares = 6;
+
+    /// <summary>
+    /// The best square on the way to a foe of which <paramref name="npc"/> knows only the direction, from a sound or a shot
+    /// (NoticeRules; DR11: no more than a player would know): a point that way from where it noticed it. Null with none.
+    /// </summary>
+    private SquareCell SearchByDirection(CharacterController npc, LastKnownPositionTracker tracker, List<CharacterController> all, AIProfile profile)
+    {
+        for (int i = 0; tracker != null && all != null && i < all.Count; i++)
+        {
+            CharacterController foe = all[i];
+            if (foe == null || foe.Stats == null || foe.Stats.IsDead || !TeamUtility.IsEnemy(npc, foe)
+                || !tracker.TryGetPresence(foe, out NoticedPresence presence) || !presence.Direction.HasValue || presence.Direction.Value == Vector2Int.zero)
+                continue;
+            Vector2Int toward = presence.From + presence.Direction.Value * DirectionSearchSquares;
+            toward.x = Mathf.Clamp(toward.x, 0, _gameManager.Grid.Width - 1);
+            toward.y = Mathf.Clamp(toward.y, 0, _gameManager.Grid.Height - 1);
+            SquareCell cell = EvaluateMovementOptions(npc, toward, retreat: false, null, profile);
+            if (cell != null && cell.Coords != npc.GridPosition)
+                return cell;
+        }
+        return null;
+    }
+
     private bool TryFindSearchDestination(CharacterController npc, out Vector2Int destination)
     {
         destination = npc != null ? npc.GridPosition : Vector2Int.zero;
@@ -992,6 +1017,8 @@ public class AIService : MonoBehaviour
             }
         }
 
+        if (bestTrackedCell == null)
+            bestTrackedCell = SearchByDirection(npc, tracker, allCombatants, profile);
         if (bestTrackedCell != null)
         {
             destination = bestTrackedCell.Coords;
@@ -3759,20 +3786,19 @@ public class AIService : MonoBehaviour
             yield break;
 
         LastKnownPositionTracker tracker = LastKnownPositionTracker.Ensure(npc);
-        tracker.RecordSighting(closestPC);
 
         // Neither seen nor (until batch 17 step 8) a target of a blinded shooter that strikes blind.
         if (!SightRules.SeesOrStrikesBlind(npc, closestPC))
         {
-            // The turn-start check (PerceptionRules.ProcessTurnStart) made this turn's one Listen check; read its result
-            // (DMG p.295: one check per round; AI-007).
+            // What it knows of the square it learned from its turn-start checks, a blow or an earlier sight (NoticeRules,
+            // SightRecorder; DMG p.295, AI-007): it rolls nothing here.
             // The blind attack is declared only when the attack guard allows it (D1: reach, range, ammunition); otherwise the
             // routine searches by moving, below.
             Vector2Int? lastKnown = tracker.GetLastKnownPosition(closestPC);
             // And only with an attack left to declare (AiLegal.CanAttackNow; batch 14 step 10, AI-080).
             bool blindAttackAllowed = AiLegal.CanAttackNow(npc, _gameManager) && AiAttackGuard.Passes(npc, closestPC);
             if (blindAttackAllowed && tracker.IsPinpointedThisRound(closestPC))
-                _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{npc.Stats.CharacterName} pinpoints {closestPC.Stats.CharacterName} by sound and attacks their current position."));
+                _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{npc.Stats.CharacterName} cannot see {closestPC.Stats.CharacterName} and attacks the square it has pinpointed."));
             else if (blindAttackAllowed && lastKnown.HasValue)
                 _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Failure("", $"{npc.Stats.CharacterName} cannot see {closestPC.Stats.CharacterName} clearly and fires at the last known position."));
 
@@ -4614,6 +4640,8 @@ public class AIService : MonoBehaviour
                 string dmgTypeStr = traits.SwarmDamageType.ToString();
                 DamageResolutionResult dealt = _gameManager.DealDamage(victim, damage, SwarmRules.AttackPacket(swarm));
                 _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Interrupted("", $"🐝 {swarm.Stats.CharacterName} swarm damage: {dealt.FinalDamage} {dmgTypeStr} damage to {victim.Stats.CharacterName}! (no attack roll){GameManager.DescribeMitigation(dealt)}"));
+                NoticeRules.FoughtOrSpoke(swarm);
+                NoticeRules.OnStruck(victim, swarm, ranged: false, _gameManager);
 
                 yield return CombatPacing.Wait(0.25f);
 
@@ -4784,7 +4812,6 @@ public class AIService : MonoBehaviour
 
             if (CanSeeTarget(npc, candidate))
             {
-                tracker.UpdateLastKnownPosition(candidate);
                 if (filter == null || filter(candidate))
                     visibleTargets.Add(candidate);
             }
@@ -4799,16 +4826,16 @@ public class AIService : MonoBehaviour
         PreferReachableTargets(npc, visibleTargets);
 
         // D&D 3.5e priority: visible enemies first, concealed enemies second (only if tracked).
-        // Note: forgotten targets are not permanently excluded. If they are visible now,
-        // they are added to visibleTargets and immediately tracked again above.
+        // Note: forgotten targets are not permanently excluded: one seen or located again is tracked again (SightRecorder,
+        // NoticeRules).
         CharacterController visibleTarget = SelectBestTargetFromCandidates(npc, visibleTargets);
         if (visibleTarget != null)
             return visibleTarget;
 
         if (concealedTrackedTargets.Count > 0)
         {
-            // The pinpoints of this turn's one Listen check, made at turn start for every creature
-            // (PerceptionRules.ProcessTurnStart, DMG p.295; AI-007): target choice reads them and rolls nothing.
+            // Those located at this turn's start (NoticeRules, DMG p.295; AI-007) come before those only remembered, a square
+            // that a blow told since its last turn among the latter: target choice reads what is known and rolls nothing.
             var pinpointedTargets = new List<CharacterController>();
             for (int i = 0; i < concealedTrackedTargets.Count; i++)
             {
@@ -5206,10 +5233,8 @@ public class AIService : MonoBehaviour
         }
 
         bool incomingIsRanged = npc.IsEquippedWeaponRanged();
-        // The one position store (AI-021): a target seen now is recorded; one seen or pinpointed before is tracked.
+        // The one position store (AI-021): a target seen or pinpointed before is tracked.
         LastKnownPositionTracker tracker = npc.GetComponent<LastKnownPositionTracker>();
-        if (tracker != null)
-            tracker.RecordSighting(target);
 
         int missChance = target.GetMissChance(npc, incomingIsRanged);
         bool canSeeTarget = CanSeeTarget(npc, target);
@@ -7407,7 +7432,10 @@ public class AIService : MonoBehaviour
         try
         {
             _gameManager.NotifyAttackedOrDisturbed(target, npc);
+            NoticeRules.FoughtOrSpoke(npc);
             bool isHit = RollRangedTouchAttack(npc, target);
+            if (isHit)
+                NoticeRules.OnStruck(target, npc, ranged: true, _gameManager);
 
             if (isHit)
             {

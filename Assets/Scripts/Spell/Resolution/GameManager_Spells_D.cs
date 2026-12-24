@@ -484,9 +484,8 @@ public partial class GameManager
         grid.SetCreatureOccupancy(caster, dest, casterSize);
         if (casterPos != dest)
         {
-            ScenarioHooks.Moved?.Invoke(caster, casterPos, dest, "teleport");
-            InvisibilitySphereEffect.OnCreatureMoved(caster); // out of a sphere, or the sphere away from its members (SPL-430)
             LightBearers.Moved(caster, casterPos, carried: true);
+            NotifyCharacterMovement(caster, casterPos, dest, "teleport");
         }
 
         // Update visual position
