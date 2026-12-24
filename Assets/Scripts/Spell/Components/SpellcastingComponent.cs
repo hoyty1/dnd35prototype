@@ -694,7 +694,8 @@ public class SpellcastingComponent : MonoBehaviour
         int spellLevelForClass = spell.GetSpellLevelFor(data.CasterClassName);
         if (spellLevelForClass < 0) return;
 
-        data.LearnSpell(spellId, spellLevelForClass);
+        // A spell over the class's number of spells known of its level is not known at all (PHB p.28, p.54; SPL-531)
+        if (!data.LearnSpell(spellId, spellLevelForClass) && !data.IsSpellKnown(spellId, spellLevelForClass)) return;
 
         // Also add to the shared KnownSpells list for UI compatibility
         if (!KnownSpells.Any(s => s != null && s.SpellId == spellId))
@@ -1803,19 +1804,25 @@ public class SpellcastingComponent : MonoBehaviour
             return;
         }
 
-        bool alreadyKnownForClass = IsSpellKnownByClass(targetClass, spell);
-        if (!alreadyKnownForClass)
-            AddKnownSpellForClass(targetClass, spell);
-
-        // A spontaneous class also registers it in its own SpontaneousCastingData (batch 15 step 7, SPL-011: each
-        // spontaneous class has its own spells known; a prepared class's spell is never a sorcerer's known spell).
+        // A spontaneous class learns it in its own SpontaneousCastingData first (batch 15 step 7, SPL-011: each
+        // spontaneous class has its own spells known; a prepared class's spell is never a sorcerer's known spell). One over
+        // the class's number of spells known of that level is refused and must not join any list (PHB p.28, p.54; SPL-531).
         SpontaneousCastingData spontaneous = GetSpontaneousData(targetClass);
         if (spontaneous != null)
         {
             int spellLevelForClass = spell.GetSpellLevelFor(targetClass);
-            if (spellLevelForClass >= 0)
-                spontaneous.LearnSpell(spell.SpellId, spellLevelForClass);
+            if (spellLevelForClass >= 0
+                && !spontaneous.LearnSpell(spell.SpellId, spellLevelForClass)
+                && !spontaneous.IsSpellKnown(spell.SpellId, spellLevelForClass))
+            {
+                Debug.LogWarning($"[Spellcasting] {spell.Name} not learned: no {targetClass} spell known of level {spellLevelForClass} is open.");
+                return;
+            }
         }
+
+        bool alreadyKnownForClass = IsSpellKnownByClass(targetClass, spell);
+        if (!alreadyKnownForClass)
+            AddKnownSpellForClass(targetClass, spell);
 
         if (SelectedSpellIds == null)
             SelectedSpellIds = new List<string>();

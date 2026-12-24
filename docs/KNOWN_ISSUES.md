@@ -32,15 +32,15 @@ Entries per section:
 | [Runtime loop and core](issues/CORE.md) | CORE | 0 | 5 | 27 | 32 | CORE-042 |
 | [Combat](issues/CMB.md) | CMB | 0 | 62 | 218 | 280 | CMB-433 |
 | [Grid and movement](issues/GRID.md) | GRID | 0 | 13 | 27 | 40 | GRID-057 |
-| [Spells and metamagic](issues/SPL.md) | SPL | 0 | 138 | 322 | 460 | SPL-574 |
-| [Characters, feats and classes](issues/CHR.md) | CHR | 0 | 57 | 135 | 192 | CHR-255 |
+| [Spells and metamagic](issues/SPL.md) | SPL | 0 | 137 | 321 | 458 | SPL-574 |
+| [Characters, feats and classes](issues/CHR.md) | CHR | 0 | 56 | 134 | 190 | CHR-255 |
 | [Creatures, templates and summoning](issues/CRE.md) | CRE | 0 | 228 | 173 | 401 | CRE-482 |
 | [Encounters](issues/ENC.md) | ENC | 0 | 16 | 33 | 49 | ENC-058 |
 | [Items, store, crafting and treasure](issues/ITM.md) | ITM | 0 | 107 | 304 | 411 | ITM-528 |
 | [AI](issues/AI.md) | AI | 0 | 5 | 71 | 76 | AI-125 |
-| [UI](issues/UI.md) | UI | 1 | 5 | 63 | 69 | UI-072 |
+| [UI](issues/UI.md) | UI | 0 | 4 | 63 | 67 | UI-072 |
 | [Tests](issues/TST.md) | TST | 0 | 1 | 37 | 38 | TST-062 |
-| **All** | | 1 | 641 | 1418 | 2060 | |
+| **All** | | 0 | 638 | 1416 | 2054 | |
 
 ## Top issues
 
@@ -48,7 +48,6 @@ The entries that matter most in fights of levels 1-8, at most 25: the High ones 
 
 | ID | Severity | Area | Summary | Player-visible |
 |---|---|---|---|---|
-| [UI-069](issues/UI.md) | High | UI | Cancel in the level-up feat picker hangs the game, also before the first battle of a custom party | Yes |
 | [CORE-015](issues/CORE.md) | Med | CORE | Every victory gives a free full rest that revives the dead and renews every spell | Yes |
 | [AI-124](issues/AI.md) | Med | AI | AI-run creatures never wake a comrade put to sleep | Yes |
 | [CRE-051](issues/CRE.md) | Med | CRE | Undead, constructs and swarms are not destroyed at 0 hit points | Yes |

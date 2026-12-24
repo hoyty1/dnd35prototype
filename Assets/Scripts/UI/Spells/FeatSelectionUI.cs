@@ -87,6 +87,7 @@ public class FeatSelectionUI : MonoBehaviour
     private GameObject _scrollContent;
     private ScrollRect _scrollRect;
     private Button _confirmButton;
+    private Button _cancelButton; // hidden in a level-up (OpenForSelection's allowCancel)
     private List<FeatRowUI> _featRows = new List<FeatRowUI>();
     private List<Button> _filterButtons = new List<Button>();
 
@@ -277,11 +278,11 @@ public class FeatSelectionUI : MonoBehaviour
             COLOR_BUTTON, Color.white, 14);
         _confirmButton.onClick.AddListener(OnConfirmClicked);
 
-        // Close/Cancel button
-        var cancelBtn = MakeButton(_rootPanel.transform, "CancelBtn",
+        // Close/Cancel button (character creation only, where the step's Back button is still there)
+        _cancelButton = MakeButton(_rootPanel.transform, "CancelBtn",
             new Vector2(150, -280), new Vector2(120, 36), "Cancel",
             new Color(0.5f, 0.25f, 0.25f, 1f), Color.white, 14);
-        cancelBtn.onClick.AddListener(Close);
+        _cancelButton.onClick.AddListener(Close);
 
         // ===== WEAPON PICKER OVERLAY (hidden by default) =====
         BuildWeaponPickerUI(canvas);
@@ -364,8 +365,11 @@ public class FeatSelectionUI : MonoBehaviour
     /// <param name="subtitle">Optional subtitle describing restrictions or context</param>
     /// <param name="monkBonusLevel">If > 0, only show monk bonus feats for this specific monk level (1, 2, or 6). Prerequisites are bypassed.</param>
     /// <param name="wizardBonus">If true, only show Wizard bonus feats (metamagic + item creation + Spell Mastery). Prerequisites enforced.</param>
+    /// <param name="allowCancel">False in a level-up: Cancel only hides the panel, and the rest of the level-up waits for
+    /// <see cref="OnFeatsConfirmed"/>, so the button is left out (a feat gained is chosen, PHB p.59).</param>
     public void OpenForSelection(CharacterStats stats, int featsToSelect, bool fighterBonusOnly = false,
-        string title = null, string subtitle = null, int monkBonusLevel = 0, bool wizardBonus = false)
+        string title = null, string subtitle = null, int monkBonusLevel = 0, bool wizardBonus = false,
+        bool allowCancel = true)
     {
         if (!_isBuilt)
         {
@@ -379,6 +383,7 @@ public class FeatSelectionUI : MonoBehaviour
         _isMonkBonus = monkBonusLevel > 0;
         _monkBonusLevel = monkBonusLevel;
         _isWizardBonus = wizardBonus;
+        _cancelButton.gameObject.SetActive(allowCancel);
         _monkBonusFeatList = null;
         _wizardBonusFeatList = null;
         _selectedFeats.Clear();
@@ -491,7 +496,8 @@ public class FeatSelectionUI : MonoBehaviour
             safeFeatCount,
             fighterBonusOnly: false,
             title: safeFeatCount > 1 ? $"Select {safeFeatCount} Level-Up Feats" : "Select Level-Up Feat",
-            subtitle: "Choose your new feat(s) for this level.");
+            subtitle: "Choose your new feat(s) for this level.",
+            allowCancel: false);
     }
 
     // ========================================================================

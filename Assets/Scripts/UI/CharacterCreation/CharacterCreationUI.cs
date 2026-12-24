@@ -1429,13 +1429,14 @@ public class CharacterCreationUI : MonoBehaviour
     /// <summary>Temporary CharacterStats used during skill allocation in character creation.</summary>
     private CharacterStats _tempStatsForSkills;
 
-    private void StartSkillAllocation()
+    /// <summary>
+    /// The temporary CharacterStats of the skill and feat steps. It gets the scores before the racial adjustment, as the
+    /// real character does (GameManager's party setup): the constructor adds the race's adjustment, which counts once
+    /// (PHB p.12, Table 2-1; CHR-215).
+    /// </summary>
+    private CharacterStats BuildStepStats(CharacterCreationData data)
     {
-        var data = CreatedCharacters[CurrentCharacterIndex];
-        data.ComputeFinalStats();
-
-        // Create a temporary CharacterStats to use for skill allocation
-        _tempStatsForSkills = new CharacterStats(
+        return new CharacterStats(
             name: data.CharacterName.Length > 0 ? data.CharacterName : (CurrentCharacterIndex == 0 ? "Hero 1" : "Hero 2"),
             level: Mathf.Max(1, data.CharacterLevel),
             characterClass: data.ClassName,
@@ -1448,6 +1449,14 @@ public class CharacterCreationUI : MonoBehaviour
             baseHitDieHP: data.BaseHitDieHP,
             raceName: data.RaceName
         );
+    }
+
+    private void StartSkillAllocation()
+    {
+        var data = CreatedCharacters[CurrentCharacterIndex];
+        data.ComputeFinalStats();
+
+        _tempStatsForSkills = BuildStepStats(data);
 
         _tempStatsForSkills.InitializeSkills(data.ClassName, Mathf.Max(1, data.CharacterLevel));
 
@@ -1500,20 +1509,8 @@ public class CharacterCreationUI : MonoBehaviour
 
         FeatDefinitions.Init();
 
-        // Create a temp stats for prerequisite checking
-        var tempStats = new CharacterStats(
-            name: data.CharacterName.Length > 0 ? data.CharacterName : (CurrentCharacterIndex == 0 ? "Hero 1" : "Hero 2"),
-            level: Mathf.Max(1, data.CharacterLevel),
-            characterClass: data.ClassName,
-            str: data.FinalSTR, dex: data.FinalDEX, con: data.FinalCON,
-            wis: data.FinalWIS, intelligence: data.FinalINT, cha: data.FinalCHA,
-            bab: data.BAB,
-            armorBonus: 0, shieldBonus: 0,
-            damageDice: 8, damageCount: 1, bonusDamage: 0,
-            baseSpeed: data.BaseSpeed, atkRange: 1,
-            baseHitDieHP: data.BaseHitDieHP,
-            raceName: data.RaceName
-        );
+        // A feat's minimum score is tested against the score after the racial adjustment (PHB p.87)
+        CharacterStats tempStats = BuildStepStats(data);
 
         // A ranger's Track and Endurance are already his (so not offered as picks), and his combat style feats count as
         // prerequisites while the style applies, as at level-up (PHB p.48, p.87; delegated RAW reading 2026-10-14, CHR-020).
@@ -1927,7 +1924,7 @@ public class CharacterCreationUI : MonoBehaviour
         }
         else if (data.ClassName == "Sorcerer")
         {
-            // PHB p.52: Sorcerers select known spells (4 cantrips + 2 first-level at level 1).
+            // Sorcerers select their known spells (PHB p.54, Table 3-17: four 0-level and two 1st-level at level 1).
             // They cast spontaneously from their known spell list — no preparation needed.
             SpellUI.OnSpellsConfirmed = (selectedSpellIds) =>
             {
@@ -1936,12 +1933,13 @@ public class CharacterCreationUI : MonoBehaviour
                 Debug.Log($"[CharCreation] Sorcerer known spells selected: {selectedSpellIds.Count} spells");
                 ShowStep(Step.Review);
             };
-            SpellUI.OpenForSorcerer(Mathf.Max(1, data.CharacterLevel));
+            data.ComputeFinalStats();
+            SpellUI.OpenForSorcerer(Mathf.Max(1, data.CharacterLevel), data.FinalCHA);
         }
         else if (data.ClassName == "Bard")
         {
             // Bards also use spontaneous casting, similar to sorcerer.
-            // PHB p.27: Level 1 Bard knows 4 cantrips + 2 first-level spells.
+            // PHB p.28, Table 3-5: a 1st-level bard knows four 0-level spells and none of 1st level.
             SpellUI.OnSpellsConfirmed = (selectedSpellIds) =>
             {
                 data.SelectedSpellIds = new List<string>(selectedSpellIds);
@@ -1950,7 +1948,8 @@ public class CharacterCreationUI : MonoBehaviour
                 ShowStep(Step.Review);
             };
             // Bards use the same spontaneous caster selection UI
-            SpellUI.OpenForSorcerer(Mathf.Max(1, data.CharacterLevel), "Bard");
+            data.ComputeFinalStats();
+            SpellUI.OpenForSorcerer(Mathf.Max(1, data.CharacterLevel), data.FinalCHA, "Bard");
         }
         else
         {

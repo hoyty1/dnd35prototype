@@ -209,6 +209,15 @@ public class CharacterCreationManager : MonoBehaviour
             return;
         }
 
+        // A monk who already has both feats of this bonus list has nothing to choose, so the level-up goes on with no feat
+        // (delegated RAW reading 2026-12-23, RULES_COVERAGE 4.1: PHB p.41 names two feats and no substitute).
+        if (monkBonusLevel > 0 && FeatDefinitions.GetMonkBonusFeatsForLevel(monkBonusLevel, stats).Count == 0)
+        {
+            Debug.Log($"[CharacterCreationManager] {stats.CharacterName} already has every monk bonus feat of level {monkBonusLevel}; no pick.");
+            onConfirmed?.Invoke(new List<string>());
+            return;
+        }
+
         featUI.OnFeatsConfirmed = selected => onConfirmed?.Invoke(selected ?? new List<string>());
         featUI.OpenForSelection(
             stats,
@@ -217,7 +226,8 @@ public class CharacterCreationManager : MonoBehaviour
             title: title,
             subtitle: subtitle,
             monkBonusLevel: monkBonusLevel,
-            wizardBonus: wizardBonus);
+            wizardBonus: wizardBonus,
+            allowCancel: false);
     }
 
     private static void ApplySelectedFeats(CharacterStats stats, List<string> selectedFeats)
@@ -225,6 +235,7 @@ public class CharacterCreationManager : MonoBehaviour
         if (stats == null || selectedFeats == null)
             return;
 
+        int hitPointsBefore = stats.FeatHPBonus;
         for (int i = 0; i < selectedFeats.Count; i++)
         {
             string featName = selectedFeats[i];
@@ -235,6 +246,11 @@ public class CharacterCreationManager : MonoBehaviour
             stats.AddFeat(featName);
             Debug.Log($"[CharacterCreationManager] Applied level-up feat: {featName}");
         }
+
+        // Toughness gives its hit points at once (PHB p.101): TotalMaxHP reads the feat live, the current ones rise here (CHR-203).
+        int hitPointsGained = stats.FeatHPBonus - hitPointsBefore;
+        if (hitPointsGained > 0)
+            stats.CurrentHP = Mathf.Min(stats.CurrentHP + hitPointsGained, stats.TotalMaxHP);
     }
 
     private void ShowSkillSelection()
