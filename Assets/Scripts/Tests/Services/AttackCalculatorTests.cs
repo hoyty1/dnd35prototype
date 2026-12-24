@@ -41,7 +41,6 @@ public static class AttackCalculatorTests
         TestCritThreatMinNormal();
         TestCritThreatMinImprovedCritical();
         TestCalculateAllFeatModifiers();
-        TestShouldDenyDexToAC();
 
         Debug.Log($"====== Attack Calculator Results: {_passed} passed, {_failed} failed ======");
     }
@@ -302,30 +301,5 @@ public static class AttackCalculatorTests
         Assert(!mods.PointBlankShotActive, "AllFeats: PBS not active for melee");
     }
 
-    // ===== DENY DEX TO AC =====
-
-    private static void TestShouldDenyDexToAC()
-    {
-        // Create attacker and target GameObjects
-        var attackerGO = new GameObject("DexDeny_Attacker");
-        var targetGO = new GameObject("DexDeny_Target");
-        var attacker = attackerGO.AddComponent<CharacterController>();
-        var target = targetGO.AddComponent<CharacterController>();
-
-        attacker.Stats = MakeStats("Attacker");
-        target.Stats = MakeStats("Target");
-
-        // By default, without invisibility or flat-footed, should not deny dex
-        bool denied = AttackCalculator.ShouldDenyDexToAC(attacker, target, isFlanking: false);
-        Assert(!denied, "Normal conditions: DEX not denied");
-
-        // Flanking should deny DEX
-        bool deniedFlanking = AttackCalculator.ShouldDenyDexToAC(attacker, target, isFlanking: true);
-        Assert(deniedFlanking, "Flanking: DEX denied");
-
-        // Cleanup
-        Object.DestroyImmediate(attackerGO);
-        Object.DestroyImmediate(targetGO);
-    }
 }
 }

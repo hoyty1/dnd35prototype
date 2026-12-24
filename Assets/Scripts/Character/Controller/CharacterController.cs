@@ -1196,6 +1196,11 @@ public class CharacterController : MonoBehaviour
         /// critical damage stays with the first arrow; delegated RAW reading 2026-12-20).
         /// </summary>
         public bool PrecisionEligible;
+        /// <summary>
+        /// What the target saw of the archer when the volley was loosed: the first arrow ends the archer's invisibility, but
+        /// all the arrows fly at once (PHB p.97, p.245; batch 17 step 3b).
+        /// </summary>
+        public UnseenAttacker Unseen;
     }
 
     /// <summary>The Manyshot arrow being resolved after the first, or null (read by PerformSingleAttackWithCritCore).</summary>
@@ -1218,6 +1223,7 @@ public class CharacterController : MonoBehaviour
     {
         string label = $"Manyshot ({arrows} arrows)";
         int penalty = ManyshotRules.Penalty(arrows);
+        UnseenAttacker unseen = UnseenAttacker.Capture(this, target); // before the first arrow ends an invisibility
         CombatResult first = Attack(target, isFlanking, flankingBonus, flankingPartnerName, rangeInfo, null, weapon,
             situationalAttackBonus: penalty, situationalLabel: label);
         if (first == null || first.NotMade)
@@ -1233,7 +1239,7 @@ public class CharacterController : MonoBehaviour
         {
             if (target == null || target.Stats == null || target.Stats.IsDead)
                 break;
-            _manyshotFollowUp = new ManyshotFollowUp { Roll = first.DieRoll, Total = first.TotalRoll, PrecisionEligible = precisionPending };
+            _manyshotFollowUp = new ManyshotFollowUp { Roll = first.DieRoll, Total = first.TotalRoll, PrecisionEligible = precisionPending, Unseen = unseen };
             CombatResult arrow;
             try
             {
@@ -3426,34 +3432,6 @@ public class CharacterController : MonoBehaviour
         return HasActiveBlinkEffect ? 20 : 0;
     }
 
-    /// <summary>
-    /// Returns +2 attack bonus for a blinking attacker (strikes as if invisible).
-    /// PHB p.206: Since the blinking creature is etheral, it appears invisible (briefly).
-    /// </summary>
-    public int GetBlinkAttackerBonus(CharacterController target)
-    {
-        if (!HasActiveBlinkEffect)
-            return 0;
-        // If the target can see invisible, no bonus
-        if (target != null && target.CanSeeInvisible(this))
-            return 0;
-        return 2;
-    }
-
-    /// <summary>
-    /// Returns true if a blinking attacker should deny the target's Dex bonus to AC.
-    /// PHB p.206: Blinking creature strikes as invisible.
-    /// </summary>
-    public bool BlinkDeniesDexToAC(CharacterController target)
-    {
-        if (!HasActiveBlinkEffect)
-            return false;
-        // If the target can see invisible creatures, they keep Dex
-        if (target != null && target.CanSeeInvisible(this))
-            return false;
-        return true;
-    }
-
     public void ApplyMelfsAcidArrowEffect(int remainingDamageRounds, CharacterController caster, MetamagicData metamagic = null)
     {
         int rounds = Mathf.Max(0, remainingDamageRounds);
@@ -3704,25 +3682,20 @@ public class CharacterController : MonoBehaviour
     }
 
     /// <summary>
-    /// Returns the invisible attacker's attack roll bonus (+2 per PHB p.141).
-    /// This should be captured BEFORE BreakInvisibility is called during an attack.
+    /// The attack roll bonus of this creature being invisible to <paramref name="target"/>, or blinking: +2 once (PHB p.151
+    /// Table 8-5, p.206; <see cref="UnseenAttacker.AttackBonus"/>, whose Capture an attack takes before it ends the invisibility).
+    /// A shorthand for the static suites and scenarios: every attack reads the UnseenAttacker it captured.
     /// </summary>
-    public int GetInvisibleAttackerBonus(CharacterController target)
-    {
-        // No bonus against a target that sees it: See Invisibility, a shared Invisibility Sphere, an outline, a purge.
-        return SightRules.IsInvisibleTo(target, this) ? ActiveInvisibilityEffect.GetAttackBonus() : 0;
-    }
+    public int GetInvisibleAttackerBonus(CharacterController target, bool isRangedAttack = false)
+        => UnseenAttacker.Capture(this, target).AttackBonus(isRangedAttack);
 
     /// <summary>
-    /// Returns true if this invisible attacker should deny the target's Dex bonus to AC.
-    /// PHB p.141: A defender who can't see the attacker loses Dex bonus to AC.
-    /// This should be checked BEFORE BreakInvisibility is called during an attack.
+    /// Whether <paramref name="target"/> loses its Dexterity bonus to AC because it cannot see this attacker (PHB p.136), whatever
+    /// hides it, or because this attacker blinks (PHB p.206); not with uncanny dodge, nor with Blind-Fight in melee
+    /// (<see cref="UnseenAttacker.DeniesTargetDex"/>). A shorthand for the static suites, as <see cref="GetInvisibleAttackerBonus"/>.
     /// </summary>
-    public bool ShouldDenyTargetDexToAC(CharacterController target)
-    {
-        // A target that sees it keeps its Dexterity: See Invisibility, a shared Invisibility Sphere, an outline, a purge.
-        return SightRules.IsInvisibleTo(target, this);
-    }
+    public bool ShouldDenyTargetDexToAC(CharacterController target, bool isRangedAttack = false)
+        => UnseenAttacker.Capture(this, target).DeniesTargetDex(isRangedAttack);
 
     /// <summary>Drops every record of invisibility, without a log line; the tracked effects are the caller's.</summary>
     public void ClearInvisibilityEffect()
@@ -8629,6 +8602,10 @@ public class CharacterController : MonoBehaviour
         if (target.Stats.Immunities != null && target.Stats.Immunities.immuneToSneakAttack)
             return true;
 
+        // An incorporeal creature has no vitals a blade could find (DMG p.295; PHB p.50).
+        if (target.IsIncorporeal)
+            return true;
+
         // PHB p.50: any creature immune to critical hits is not vulnerable to sneak attacks.
         if (target.IsImmuneToCriticalHits())
             return true;
@@ -8689,7 +8666,7 @@ public class CharacterController : MonoBehaviour
             || creatureType == "plant";
     }
 
-    private bool IsTargetDeniedDexForSneakAttack(CharacterController target, bool isMeleeAttack, bool feintWindowConsumed, out string reason)
+    private bool IsTargetDeniedDexForSneakAttack(CharacterController target, bool isMeleeAttack, bool feintWindowConsumed, UnseenAttacker unseen, out string reason)
     {
         reason = string.Empty;
 
@@ -8737,6 +8714,13 @@ public class CharacterController : MonoBehaviour
             && !target.IsGrapplingWith(this))
         {
             reason = "target is grappling someone else (DEX denied)";
+            return true;
+        }
+
+        // An attacker the target could not see when the attack began (PHB p.50, p.136; CMB-167): invisible, blinking or hidden.
+        if (unseen.DeniesTargetDex(!isMeleeAttack))
+        {
+            reason = unseen.Label.ToLowerInvariant() + " (DEX denied)";
             return true;
         }
 
@@ -9195,31 +9179,15 @@ public class CharacterController : MonoBehaviour
 
         // A blinded defender gives its attackers no bonus: its -2 AC and lost Dexterity bonus are in its AC (DMG p.300; CMB-067).
 
-        // D&D 3.5e PHB p.141: Invisible attacker gains +2 on attack rolls against sighted opponents.
-        // IMPORTANT: Capture BEFORE breaking invisibility so the attack that breaks it still benefits.
-        int invisibleAttackerBonus = GetInvisibleAttackerBonus(target);
-        bool attackerWasInvisible = invisibleAttackerBonus > 0;
-
-        // D&D 3.5e PHB p.257: Blink grants +2 attack bonus (as if invisible) against targets
-        // that cannot see invisible creatures. Does NOT break on attack (unlike standard invisibility).
-        int blinkAttackerBonus = GetBlinkAttackerBonus(target);
-        bool blinkDenyDex = BlinkDeniesDexToAC(target);
-
-        // D&D 3.5e PHB p.141: Defender who can't see attacker loses Dex bonus to AC.
-        // Capture BEFORE breaking invisibility.
-        bool denyTargetDexFromInvisibility = ShouldDenyTargetDexToAC(target);
-        int deniedDexFromInvisibility = 0;
-        if (denyTargetDexFromInvisibility && target != null && target.Stats != null)
-        {
-            deniedDexFromInvisibility = GetDexBonusAppliedToArmorClass(target);
-        }
-
-        // Blink deny Dex to AC (stacks with invisibility deny — take the larger denied amount)
-        int deniedDexFromBlink = 0;
-        if (blinkDenyDex && target != null && target.Stats != null)
-        {
-            deniedDexFromBlink = GetDexBonusAppliedToArmorClass(target);
-        }
+        // What the target sees of this attacker (PHB p.136, p.151 Table 8-5, p.206): the +2 of an invisible or blinking attacker,
+        // once, and the target's lost Dexterity bonus. Captured BEFORE the attack ends the invisibility, so the attack that
+        // ends it still benefits. A Manyshot arrow after the first takes the volley's own state.
+        ManyshotFollowUp manyshotFollowUp = _manyshotFollowUp;
+        UnseenAttacker unseen = manyshotFollowUp != null ? manyshotFollowUp.Unseen : UnseenAttacker.Capture(this, target);
+        int unseenAttackerBonus = unseen.AttackBonus(isRangedAttack);
+        bool unseenDeniesDex = unseen.DeniesTargetDex(isRangedAttack);
+        // The one Dexterity bonus the target has to lose, however many reasons deny it (CMB-349).
+        int dexDenied = unseenDeniesDex ? GetDexBonusAppliedToArmorClass(target) : 0;
 
         // Destruction Domain Smite: +4 attack and +cleric level damage on the smiting attack (PHB p.186). Both are read
         // here, before the attack roll consumes the smite (CHR-005, CMB-003).
@@ -9246,8 +9214,8 @@ public class CharacterController : MonoBehaviour
         }
 
         // Favored enemy (PHB p.47; RangerRules, CHR-020): the ranger's bonus on every weapon damage roll against a creature
-        // of a favored type, melee or ranged, for PCs and NPCs alike.
-        damageBonus.FavoredEnemyBonus = target != null ? RangerRules.FavoredEnemyDamageBonus(Stats, target.Stats) : 0;
+        // of a favored type, melee or ranged, for PCs and NPCs alike; not against an incorporeal or unseen invisible one (CRE-300).
+        damageBonus.FavoredEnemyBonus = RangerRules.FavoredEnemyDamageBonus(this, target);
 
         // Enchantment attack bonus (e.g., Bane +2 vs matching creature type)
         int enchantmentAttackBonus = 0;
@@ -9295,7 +9263,7 @@ public class CharacterController : MonoBehaviour
             }
         }
 
-        int totalAtkModWithTrueStrike = totalAtkMod + weaponEnhancementAttackBonus + masterworkAttackBonus + trueStrikeBonus + helplessMeleeAttackBonus + invisibleAttackerBonus + blinkAttackerBonus + destructionSmiteAttackBonus + smiteAttackBonus + enchantmentAttackBonus + specificItemAttackBonus;
+        int totalAtkModWithTrueStrike = totalAtkMod + weaponEnhancementAttackBonus + masterworkAttackBonus + trueStrikeBonus + helplessMeleeAttackBonus + unseenAttackerBonus + destructionSmiteAttackBonus + smiteAttackBonus + enchantmentAttackBonus + specificItemAttackBonus;
 
         // D&D 3.5e: making an attack roll (or attempting to attack) breaks standard invisibility.
         // Greater Invisibility does NOT break on attack (BreaksOnAttack=false).
@@ -9303,7 +9271,6 @@ public class CharacterController : MonoBehaviour
 
         // A Manyshot arrow after the first shares the first arrow's attack roll (PHB p.97; combat basics step 19): it was
         // made at the target itself, so no empty-square or Mirror Image pick is made again.
-        ManyshotFollowUp manyshotFollowUp = _manyshotFollowUp;
         if (manyshotFollowUp == null && TryResolveLastKnownPositionAutoMiss(target, isRangedAttack, weapon, out CombatResult emptySquareMiss))
             return emptySquareMiss;
 
@@ -9353,41 +9320,19 @@ public class CharacterController : MonoBehaviour
             }
         }
 
-        // D&D 3.5e PHB p.141: Defender who can't see the attacker loses Dex bonus to AC.
-        // Applied from the pre-break invisible attacker state captured above.
-        if (deniedDexFromInvisibility > 0)
+        // A defender that cannot see the attacker loses its Dexterity bonus to AC (PHB p.136), from the state captured above.
+        if (dexDenied > 0)
         {
-            targetAC -= deniedDexFromInvisibility;
-            string note = $"Invisible attacker: target denied DEX bonus to AC (-{deniedDexFromInvisibility}).";
+            targetAC -= dexDenied;
+            string note = $"{unseen.Label}: target denied DEX bonus to AC (-{dexDenied}).";
             result.SpecialAttackNote = string.IsNullOrEmpty(result.SpecialAttackNote)
                 ? note
                 : $"{result.SpecialAttackNote} {note}";
         }
 
-        // Blink deny Dex to AC — only apply if it exceeds what invisibility already denied.
-        if (deniedDexFromBlink > 0 && deniedDexFromBlink > deniedDexFromInvisibility)
+        if (unseenAttackerBonus > 0)
         {
-            int additionalDexDenied = deniedDexFromBlink - deniedDexFromInvisibility;
-            targetAC -= additionalDexDenied;
-            string note = $"Blinking attacker: target denied DEX bonus to AC (-{deniedDexFromBlink}).";
-            result.SpecialAttackNote = string.IsNullOrEmpty(result.SpecialAttackNote)
-                ? note
-                : $"{result.SpecialAttackNote} {note}";
-        }
-
-        // Log invisible attacker bonus in the attack note
-        if (attackerWasInvisible)
-        {
-            string note = $"Invisible attacker: +{invisibleAttackerBonus} attack bonus.";
-            result.SpecialAttackNote = string.IsNullOrEmpty(result.SpecialAttackNote)
-                ? note
-                : $"{result.SpecialAttackNote} {note}";
-        }
-
-        // Log Blink attacker bonus
-        if (blinkAttackerBonus > 0)
-        {
-            string note = $"Blinking attacker: +{blinkAttackerBonus} attack bonus (target cannot see invisible).";
+            string note = $"{unseen.Label}: +{unseenAttackerBonus} attack bonus.";
             result.SpecialAttackNote = string.IsNullOrEmpty(result.SpecialAttackNote)
                 ? note
                 : $"{result.SpecialAttackNote} {note}";
@@ -9437,11 +9382,13 @@ public class CharacterController : MonoBehaviour
 
         int grappleDexDenied = GetGrappleDexDeniedAgainstAttacker(target, this, out string grappleDexNote);
         int pinnedDexDenied = GetPinnedDexDeniedAgainstAttacker(target, this, out string pinnedDexNote);
-        int totalDexDenied = Mathf.Max(grappleDexDenied, pinnedDexDenied);
-        if (totalDexDenied > 0)
+        // Only what the target still has to lose (CMB-349): the unseen attacker may have taken the whole bonus.
+        int grappleOrPinDexDenied = Mathf.Max(grappleDexDenied, pinnedDexDenied) - dexDenied;
+        if (grappleOrPinDexDenied > 0)
         {
-            targetAC -= totalDexDenied;
-            result.GrappleDexDeniedToAc = totalDexDenied;
+            targetAC -= grappleOrPinDexDenied;
+            dexDenied += grappleOrPinDexDenied;
+            result.GrappleDexDeniedToAc = grappleOrPinDexDenied;
         }
 
         if (!string.IsNullOrEmpty(pinnedDexNote))
@@ -9454,6 +9401,7 @@ public class CharacterController : MonoBehaviour
         bool feintWindowConsumed;
         if (TryConsumeFeintDexDenial(target, !isRangedAttack, out feintDexDenied, out feintNote, out feintWindowConsumed))
         {
+            feintDexDenied = Mathf.Max(0, feintDexDenied - dexDenied); // once, as above (the feint's own double count: CMB-293)
             targetAC -= feintDexDenied;
             result.FeintDexDeniedToAc = feintDexDenied;
             result.FeintWindowNote = feintNote;
@@ -9476,7 +9424,7 @@ public class CharacterController : MonoBehaviour
             {
                 bool grappledByAnother = target.HasCondition(CombatConditionType.Grappled)
                     && !target.IsGrapplingWith(this);
-                bool attackDeniesDex = denyTargetDexFromInvisibility || blinkDenyDex || feintWindowConsumed
+                bool attackDeniesDex = unseenDeniesDex || feintWindowConsumed
                     || target.HasCondition(CombatConditionType.Pinned) || grappledByAnother;
                 string dodgeNote = null;
                 if (attackDeniesDex)
@@ -9592,8 +9540,7 @@ public class CharacterController : MonoBehaviour
             // ── Improved Precise Shot: ignore less-than-total concealment on ranged attacks ──
             // D&D 3.5e PHB p.96: Improved Precise Shot lets you ignore the miss chance
             // from concealment (but not total concealment, i.e. 50%+) on ranged attacks.
-            if (isRangedAttack && concealmentMissChance > 0 && concealmentMissChance < CombatCalculationService.TotalConcealmentMissChance
-                && FeatManager.HasImprovedPreciseShot(Stats))
+            if (isRangedAttack && concealmentMissChance > 0 && FeatManager.ShouldIgnoreConcealment(Stats, concealmentMissChance))
             {
                 string ipsNote = $"Improved Precise Shot: ignoring {concealmentMissChance}% concealment miss chance.";
                 result.SpecialAttackNote = string.IsNullOrEmpty(result.SpecialAttackNote)
@@ -9611,42 +9558,29 @@ public class CharacterController : MonoBehaviour
                     ? target.DescribeConcealment(this, isRangedAttack)
                     : target.DescribeOtherMissChance(this, isRangedAttack);
 
-                if (ignoreConcealmentForThisAttack && concealmentMissChance > 0)
+                if (ignoreConcealmentForThisAttack && concealmentMissChance > 0 && otherMissChance <= 0)
                 {
                     // True Strike ignores the miss chance of a concealed target (PHB p.296), and everyone is concealed from a
                     // blinded attacker (PHB p.152). What is no concealment stays (Blink, Entropic Shield, an incorporeal
                     // body; batch 17 step 3, R1, DR40; CMB-337).
-                    if (otherMissChance <= 0)
-                    {
-                        result.ConcealmentRoll = 100;
-                        result.ConcealmentDescription = $"{result.ConcealmentDescription} (ignored by True Strike)";
-                    }
-                    else
-                    {
-                        missChance = otherMissChance;
-                        result.ConcealmentMissChance = missChance;
-                        result.ConcealmentDescription = target.DescribeOtherMissChance(this, isRangedAttack);
-                        int concealmentRoll = DiceService.Percentile("Concealment miss chance");
-                        result.ConcealmentRoll = concealmentRoll;
-
-                        if (concealmentRoll <= missChance)
-                        {
-                            result.Hit = false;
-                            result.MissedDueToConcealment = true;
-                            result.Damage = 0;
-                            result.BaseDamageRoll = 0;
-                            result.RawTotalDamage = 0;
-                            result.FinalDamageDealt = 0;
-                            return result;
-                        }
-                    }
+                    result.ConcealmentRoll = 100;
+                    result.ConcealmentDescription = $"{result.ConcealmentDescription} (ignored by True Strike)";
                 }
                 else
                 {
-                    int concealmentRoll = DiceService.Percentile("Blind-Fight concealment reroll");
-                    result.ConcealmentRoll = concealmentRoll;
+                    if (ignoreConcealmentForThisAttack && concealmentMissChance > 0)
+                    {
+                        concealmentMissChance = 0;
+                        result.ConcealmentDescription = target.DescribeOtherMissChance(this, isRangedAttack);
+                    }
 
-                    if (concealmentRoll <= missChance)
+                    // One d%, and Blind-Fight's second in melee (PHB p.152, p.89; MissChanceRoll, batch 17 step 3b).
+                    MissChanceRoll missRoll = MissChanceRoll.Resolve(this, target, isRangedAttack, concealmentMissChance, otherMissChance);
+                    result.ConcealmentMissChance = missRoll.Chance;
+                    result.ConcealmentRoll = missRoll.Roll;
+                    result.ConcealmentRerolledFrom = missRoll.RerolledFrom;
+
+                    if (missRoll.Misses)
                     {
                         result.Hit = false;
                         result.MissedDueToConcealment = true;
@@ -9695,7 +9629,7 @@ public class CharacterController : MonoBehaviour
             // D&D 3.5e PHB p.93: Once per round, a character with Deflect Arrows who
             // is aware of the attack and has a free hand can deflect one ranged weapon
             // attack that would otherwise hit them.
-            if (isRangedAttack && target != null && FeatManager.TryDeflectArrow(target, this))
+            if (isRangedAttack && target != null && FeatManager.TryDeflectArrow(target, this, perceivesAttacker: !unseen.NotPerceived))
             {
                 result.Hit = false;
                 result.ArrowDeflected = true;
@@ -9813,21 +9747,22 @@ public class CharacterController : MonoBehaviour
             // or denied DEX to AC (feint, flat-footed, stunned, etc.).
             // Sneak attack is NOT multiplied on critical hits (D&D 3.5 rule). Eligibility is settled here, before
             // Fortification; the dice are rolled after the weapon damage.
-            bool deniedDexForSneak = IsTargetDeniedDexForSneakAttack(target, !isRangedAttack, feintWindowConsumed, out string dexDeniedReason);
+            bool deniedDexForSneak = IsTargetDeniedDexForSneakAttack(target, !isRangedAttack, feintWindowConsumed, unseen, out string dexDeniedReason);
             // Precision damage is added once to a Manyshot attack (PHB p.97): with its first arrow, or with the next arrow
             // that hits when Deflect Arrows stopped the first (ManyshotFollowUp.PrecisionEligible).
             bool sneakAttackEligible = (manyshotFollowUp == null || manyshotFollowUp.PrecisionEligible)
                 && Stats.IsRogue && (isFlanking || deniedDexForSneak);
 
-            // A gazer has concealment against an attacker averting its eyes or with them shut (MM p.310; PHB p.50: no sneak
-            // attack on a creature with concealment; batch 16 step 13 review). The gate's other concealment is still read
-            // without the attacker, so the attacker-specific sources (darkness squares, Wall of Fire, Hide from Undead) do
-            // not yet bar it (CMB-311).
-            if (sneakAttackEligible && (target.HasConcealment(isRangedAttack) || GazeRules.StanceMissChance(this, target) > 0))
+            // The rogue must see its target, and see it without concealment (PHB p.50; PrecisionRules, batch 17 step 3b).
+            if (sneakAttackEligible)
             {
-                result.SneakAttackTriggerReason = "target has concealment";
-                Debug.Log($"[Sneak Attack] {Stats.CharacterName} cannot sneak attack {target.Stats.CharacterName}: target has concealment.");
-                sneakAttackEligible = false;
+                string noSneakAttack = PrecisionRules.WhyNoSneakAttack(this, target, isRangedAttack);
+                if (noSneakAttack != null)
+                {
+                    result.SneakAttackTriggerReason = noSneakAttack;
+                    Debug.Log($"[Sneak Attack] {Stats.CharacterName} cannot sneak attack {target.Stats.CharacterName}: {noSneakAttack}.");
+                    sneakAttackEligible = false;
+                }
             }
 
             if (sneakAttackEligible && IsTargetImmuneToSneakAttackDamage(target))
@@ -12371,7 +12306,19 @@ public class CharacterController : MonoBehaviour
     /// Batch 17 step 3 (reading R1, DR16; CMB-337).
     /// </summary>
     public int GetConcealmentMissChance(CharacterController attacker, bool incomingIsRangedAttack = false)
-        => ConcealmentPart(attacker, incomingIsRangedAttack, IsOutlinedByFaerieFire);
+        => GetConcealmentMissChance(attacker, incomingIsRangedAttack, blinkAlreadyRolled: false);
+
+    /// <summary><see cref="GetConcealmentMissChance(CharacterController, bool)"/>, without Blink when the spell has rolled it already.</summary>
+    internal int GetConcealmentMissChance(CharacterController attacker, bool incomingIsRangedAttack, bool blinkAlreadyRolled)
+        => ConcealmentPart(attacker, incomingIsRangedAttack, IsOutlinedByFaerieFire, includeBlink: !blinkAlreadyRolled);
+
+    /// <summary>
+    /// <see cref="GetConcealmentMissChance(CharacterController, bool)"/> once this creature has attacked: without the
+    /// invisibility its attack ends (<see cref="BreakInvisibility"/>, PHB p.245). What a counter-disarm meets, for the AI's odds
+    /// (ManeuverOdds); an estimate input, never a rule outcome.
+    /// </summary>
+    internal int GetConcealmentMissChanceAfterAttacking(CharacterController attacker, bool incomingIsRangedAttack)
+        => ConcealmentPart(attacker, incomingIsRangedAttack, IsOutlinedByFaerieFire, subjectHasAttacked: true);
 
     /// <summary>
     /// The part of <see cref="GetMissChance(CharacterController, bool)"/> that is not concealment and that no spell or feat
@@ -12379,21 +12326,27 @@ public class CharacterController : MonoBehaviour
     /// Shield's 20% against ranged attacks (PHB p.227, DR40) and an incorporeal body's 50% (MM p.310). Batch 17 step 3 (R1).
     /// </summary>
     public int GetNonConcealmentMissChance(CharacterController attacker, bool incomingIsRangedAttack = false)
-        => OtherMissChancePart(attacker, incomingIsRangedAttack);
+        => GetNonConcealmentMissChance(attacker, incomingIsRangedAttack, blinkAlreadyRolled: false);
+
+    /// <summary><see cref="GetNonConcealmentMissChance(CharacterController, bool)"/>, without Blink when the spell has rolled it already.</summary>
+    internal int GetNonConcealmentMissChance(CharacterController attacker, bool incomingIsRangedAttack, bool blinkAlreadyRolled)
+        => OtherMissChancePart(attacker, incomingIsRangedAttack, includeBlink: !blinkAlreadyRolled);
 
     /// <summary>Blink's miss chance against <paramref name="attacker"/> is concealment: it strikes the ethereal and does not see the invisible (PHB p.206).</summary>
     private bool IsBlinkConcealmentAgainst(CharacterController attacker)
         => attacker != null && attacker.HasGhostTouchWeapon()
             && (!attacker.CanSeeInvisible(this) || attacker.HasCondition(CombatConditionType.Blinded));
 
-    private int ConcealmentPart(CharacterController attacker, bool incomingIsRangedAttack, bool outlinedByFaerieFire, bool includeMagicalDarkness = true, bool includeBlink = true)
+    private int ConcealmentPart(CharacterController attacker, bool incomingIsRangedAttack, bool outlinedByFaerieFire, bool includeMagicalDarkness = true, bool includeBlink = true,
+        bool subjectHasAttacked = false)
     {
         int best = SightRules.Concealment(this, new SightQuery
         {
             Viewer = attacker,
             Ranged = incomingIsRangedAttack,
             Outlined = outlinedByFaerieFire,
-            IgnoreMagicalDarkness = !includeMagicalDarkness
+            IgnoreMagicalDarkness = !includeMagicalDarkness,
+            SubjectHasAttacked = subjectHasAttacked
         });
         best = Mathf.Max(best, TrackedMissChance(attacker, incomingIsRangedAttack, outlinedByFaerieFire, concealment: true, includeBlink));
 
@@ -12461,16 +12414,6 @@ public class CharacterController : MonoBehaviour
     public bool HasTotalConcealment(CharacterController attacker, bool incomingIsRangedAttack = false)
         => SightRules.Concealment(this, new SightQuery { Viewer = attacker, Ranged = incomingIsRangedAttack, Outlined = IsOutlinedByFaerieFire })
             >= CombatCalculationService.TotalConcealmentMissChance;
-
-    public bool HasConcealment(bool incomingIsRangedAttack = false)
-    {
-        return HasConcealment(null, incomingIsRangedAttack);
-    }
-
-    public bool HasConcealment(CharacterController attacker, bool incomingIsRangedAttack = false)
-    {
-        return GetMissChance(attacker, incomingIsRangedAttack) > 0;
-    }
 
     /// <summary>
     /// Whether this creature can see <paramref name="target"/> in the sense of rules worded "an opponent you can
@@ -12939,7 +12882,7 @@ public class CharacterController : MonoBehaviour
             damageSourceName = "Grapple damage (unarmed strike)";
         }
         // A ranger's favored enemy bonus applies to this weapon damage roll too (PHB p.47; CHR-020).
-        roll.Bonus.FavoredEnemyBonus = RangerRules.FavoredEnemyDamageBonus(Stats, opponent.Stats);
+        roll.Bonus.FavoredEnemyBonus = RangerRules.FavoredEnemyDamageBonus(this, opponent);
 
         for (int i = 0; i < roll.DiceCount; i++)
         {
@@ -15951,7 +15894,10 @@ public class CharacterController : MonoBehaviour
             attackerBaseAttackBonusOverride: iterativeAttackBonusOverride,
             attackerDualWieldPenaltyForLog: attackerDualWieldPenaltyForLog);
 
-        bool success = primaryCheck.Success;
+        // A disarm is a melee attack (PHB p.155), so one that wins the opposed rolls still meets the miss chance (PHB p.152;
+        // CMB-382). Lost to it, the attempt has failed, and the defender may try back.
+        string missNote = string.Empty;
+        bool success = primaryCheck.Success && !TouchAttackRules.NonspellTouchMissesAfterHit(this, target, false, out missNote);
         string handLabel = usedOffHand ? "Off-Hand" : "Main Hand";
         string resultLabel = success ? "SUCCESS" : "FAILURE";
 
@@ -15959,7 +15905,7 @@ public class CharacterController : MonoBehaviour
         {
             $"{Stats.CharacterName} attempts to disarm {target.Stats.CharacterName} ({handLabel})",
             primaryCheck.BreakdownLog,
-            $"Result: {primaryCheck.AttackerTotal} vs {primaryCheck.DefenderTotal} - {resultLabel}!"
+            $"Result: {primaryCheck.AttackerTotal} vs {primaryCheck.DefenderTotal}{(primaryCheck.Success ? missNote : string.Empty)} - {resultLabel}!"
         };
 
         if (success)
@@ -16012,10 +15958,12 @@ public class CharacterController : MonoBehaviour
                     counterDefenderLockedBonus,
                     lockedGauntletReason: counterDefenderHasLockedGauntlet ? "Locked Gauntlet" : string.Empty);
 
-                logLines.Add($"↩ Immediate counter-disarm by {target.Stats.CharacterName} (does not provoke AoO). {(counterCheck.Success ? "Success" : "Failed")} ({counterCheck.AttackerTotal} vs {counterCheck.DefenderTotal}).");
+                string counterMissNote = string.Empty;
+                bool counterSuccess = counterCheck.Success && !TouchAttackRules.NonspellTouchMissesAfterHit(target, this, false, out counterMissNote);
+                logLines.Add($"↩ Immediate counter-disarm by {target.Stats.CharacterName} (does not provoke AoO). {(counterSuccess ? "Success" : "Failed")} ({counterCheck.AttackerTotal} vs {counterCheck.DefenderTotal}{counterMissNote}).");
                 logLines.Add(counterCheck.BreakdownLog);
 
-                if (counterCheck.Success)
+                if (counterSuccess)
                 {
                     ItemData counterDisarmedItem = RemoveEquippedHeldItem(this, counterTargetSlot);
                     ApplyCondition(CombatConditionType.Disarmed, 2, target.Stats.CharacterName);
@@ -16751,9 +16699,12 @@ public class CharacterController : MonoBehaviour
             + (defenderFlurryPenalty != 0 ? $" + flurry of blows {CharacterStats.FormatMod(defenderFlurryPenalty)}" : string.Empty)
             + $" = {defenseTotal}");
 
-        if (attackTotal < defenseTotal)
+        // A sunder is a melee attack (PHB p.158), so one that wins the opposed rolls still meets the miss chance (PHB p.152;
+        // CMB-382).
+        string missNote = string.Empty;
+        if (attackTotal < defenseTotal || TouchAttackRules.NonspellTouchMissesAfterHit(this, target, false, out missNote))
         {
-            logLines.Add($"Result: FAILURE ({attackTotal} vs {defenseTotal}).");
+            logLines.Add($"Result: FAILURE ({attackTotal} vs {defenseTotal}{missNote}).");
             return new SpecialAttackResult
             {
                 ManeuverName = "Sunder",
@@ -17451,7 +17402,7 @@ public class CharacterController : MonoBehaviour
         if (weapon != null && weapon.IsEnchanted)
             cdgDamage.BaneBonus = EnchantmentEffects.GetBaneEnhancementBonus(weapon, target.Stats.CreatureType ?? "");
         // A ranger's favored enemy bonus, as on any weapon damage roll against the creature (PHB p.47; CHR-020).
-        cdgDamage.FavoredEnemyBonus = RangerRules.FavoredEnemyDamageBonus(Stats, target.Stats);
+        cdgDamage.FavoredEnemyBonus = RangerRules.FavoredEnemyDamageBonus(this, target);
         // A coup de grace is an automatic critical hit (PHB p.153): the weapon damage, static modifier included, is
         // rolled the weapon's multiplier number of times (PHB p.134, p.140), the same roll as a confirmed critical on
         // any attack path (WeaponDamageRoll, CMB-004). Unarmed and natural attacks are x2 (ResolveWeaponCritProfile).
@@ -17461,7 +17412,11 @@ public class CharacterController : MonoBehaviour
         // normal hit, so the damage is rolled once, with no sneak attack and nothing that needs a critical hit (burst
         // dice, a specific weapon's OnCriticalHit) (DMG p.219; delegated RAW reading 2026-10-14, ITM-067).
         var cdgNotes = new List<string>();
-        bool sneakEligible = Stats.IsRogue && !IsTargetImmuneToSneakAttackDamage(target);
+        // The rogue must see the target without concealment here too (PHB p.50, DMG p.295; PrecisionRules, CMB-282).
+        string noSneakAttack = Stats.IsRogue && !IsTargetImmuneToSneakAttackDamage(target) ? PrecisionRules.WhyNoSneakAttack(this, target, cdgRanged) : null;
+        if (noSneakAttack != null)
+            cdgNotes.Add($"No sneak attack: {noSneakAttack}.");
+        bool sneakEligible = Stats.IsRogue && !IsTargetImmuneToSneakAttackDamage(target) && noSneakAttack == null;
         bool critNegated = RollDefenderFortification(target, out int fortPercent);
         if (critNegated)
             cdgNotes.Add($"Fortification ({fortPercent}%): critical hit{(sneakEligible ? " and sneak attack" : string.Empty)} negated, damage rolled normally.");

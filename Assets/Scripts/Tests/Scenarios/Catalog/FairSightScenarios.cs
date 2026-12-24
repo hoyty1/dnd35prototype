@@ -8,7 +8,8 @@ using SpellNames = DND35e.Identifiers.SpellNames;
 namespace Tests.Scenarios
 {
     /// <summary>
-    /// Batch 17 (docs/designs/fair_sight_batch17.md): who sees whom, and what sight allows. Step 3:
+    /// Batch 17 (docs/designs/fair_sight_batch17.md): who sees whom, and what sight allows. Steps 3 and 3b
+    /// (3b: the items from fs-sneak-through-darkness-refused on, what being unseen and concealment do to an attack):
     /// <list type="bullet">
     /// <item>rules/fs-incorporeal-seen-ui and -ai: a wizard aims magic missile at an allip, incorporeal but in plain view
     /// (R2, DR16; CMB-078).</item>
@@ -35,6 +36,13 @@ namespace Tests.Scenarios
     /// <item>rules/fs-blinded-no-halt-undead: a blinded wizard halts no undead (PHB p.238, p.175).</item>
     /// <item>rules/fs-stance-holds-ui and -ai: a looser gaze stance waits for the next turn (DR38, CRE-469).</item>
     /// <item>rules/fs-blinded-no-scroll-ui and -ai: a blinded creature cannot read a scroll (DMG p.238, ITM-512).</item>
+    /// <item>rules/fs-sneak-through-darkness-refused, fs-blinded-rogue-no-sneak, fs-displaced-no-sneak: no sneak attack on a
+    /// concealed target, by a rogue that sees nothing, or on a displaced one without True Seeing (R13; CMB-302).</item>
+    /// <item>rules/fs-invisible-rogue-sneaks: an invisible rogue denies the Dexterity bonus and sneak attacks (CMB-167).</item>
+    /// <item>rules/fs-see-invisible-rogue-sneaks: See Invisibility allows a sneak attack on an invisible foe (DR26, CMB-311).</item>
+    /// <item>rules/fs-disarm-miss-chance-ui and -ai: a disarm that wins its rolls is lost to the miss chance (CMB-382).</item>
+    /// <item>rules/fs-deflect-unseen-arrow: Deflect Arrows does not stop the arrow of an unseen archer (DR42, CHR-212).</item>
+    /// <item>rules/fs-blind-fight-reroll-ui and -ai: Blind-Fight rerolls a concealment miss once (PHB p.89, CMB-059).</item>
     /// </list>
     /// </summary>
     public static class FairSightScenarios
@@ -67,6 +75,16 @@ namespace Tests.Scenarios
             yield return S("fs-stance-holds-ai", () => StanceHolds(ui: false));
             yield return S("fs-blinded-no-scroll-ui", BlindedNoScrollUi);
             yield return S("fs-blinded-no-scroll-ai", BlindedNoScrollAi);
+            yield return S("fs-sneak-through-darkness-refused", SneakThroughDarkness);
+            yield return S("fs-invisible-rogue-sneaks", InvisibleRogueSneaks);
+            yield return S("fs-see-invisible-rogue-sneaks", SeeInvisibleRogueSneaks);
+            yield return S("fs-blinded-rogue-no-sneak", BlindedRogueNoSneak);
+            yield return S("fs-displaced-no-sneak", DisplacedNoSneak);
+            yield return S("fs-disarm-miss-chance-ui", () => DisarmMissChance(ui: true));
+            yield return S("fs-disarm-miss-chance-ai", () => DisarmMissChance(ui: false));
+            yield return S("fs-deflect-unseen-arrow", DeflectUnseenArrow);
+            yield return S("fs-blind-fight-reroll-ui", () => BlindFightReroll(ui: true));
+            yield return S("fs-blind-fight-reroll-ai", () => BlindFightReroll(ui: false));
         }
 
         private static ScenarioDef S(string name, Func<ScenarioDef> build) => ScenarioCatalog.Safe("FairSightScenarios rules/" + name, build);
@@ -781,6 +799,213 @@ namespace Tests.Scenarios
         {
             ItemData scroll = c.InventoryComp.CharacterInventory.GeneralSlots.FirstOrDefault(i => i != null && i.IsScroll);
             return scroll != null && ScrollValidator.Validate(c, scroll).CanUse;
+        }
+
+        // ── Step 3b: sneak attack ───────────────────────────────────────
+
+        /// <summary>
+        /// A Scripted rogue 5 beside a goblin that acts first (so it is not flat-footed): every attack roll shows 18 and every
+        /// miss chance 100, so only the precision rules decide.
+        /// </summary>
+        private static ScenarioBuilder RogueScene(string id, string title, bool stunned, params string[] covers)
+        {
+            ScenarioBuilder b = Rules(id, title, covers).Covers("batch 17 step 3b", "R13", "PHB p.50")
+                .MaxRounds(2)
+                .Pc("rogue", ActorSource.Stats(() => CombatBasicsScenarios.Rogue("Rogue", 5)), 10, 10, Control.Scripted)
+                .Tweak("rogue", Sturdy)
+                .Npc("goblin", "goblin_warrior", 11, 10, Control.Idle)
+                .Tweak("goblin", Sturdy)
+                .Force(20, 18, null, -1)
+                .Force(100, 100, null, -1);
+            return stunned ? b.StartCondition("goblin", CombatConditionType.Stunned, 10) : b;
+        }
+
+        /// <summary>The rogue's one attack of <paramref name="round"/> hits, with or without its sneak dice.</summary>
+        private static Func<TraceView, ExpectResult> Sneak(int round, bool want)
+            => v =>
+            {
+                List<TraceEvent> a = v.Attacks("rogue", "goblin", false, round);
+                if (a.Count != 1 || !a[0].Bool("hit"))
+                    return ExpectResult.Fail("round " + round + ": " + a.Count + " attack(s)" + (a.Count > 0 ? ", hit " + a[0].Bool("hit") : ""));
+                bool got = a[0].Bool("sneak") && a[0].Int("sneakDmg") > 0;
+                return got == want ? ExpectResult.Pass("round " + round + ": sneak damage " + a[0].Int("sneakDmg"), a[0].Seq)
+                    : ExpectResult.Fail("round " + round + ": sneak " + a[0].Bool("sneak") + ", damage " + a[0].Int("sneakDmg"), a[0].Seq);
+            };
+
+        private static ScenarioDef SneakThroughDarkness()
+        {
+            return RogueScene("rules/fs-sneak-through-darkness-refused",
+                    "A rogue sneak attacks a stunned goblin in the light, not inside a Darkness spell's 20% (PHB p.50, p.216)", true, "PHB p.216")
+                .Pc("mage", Wizard("Dark Mage"), 11, 11, Control.Scripted) // beside it, not opposite the rogue: Darkness is a touch spell
+                .Tweak("mage", c => { CastPipelineScenarios.AddWizardSlot(c, 2, SpellNames.DARKNESS); Sturdy(c); })
+                .Initiative("goblin", "rogue", "mage")
+                .Turn("rogue", 1, Step.Attack("goblin"))
+                .Turn("mage", 1, Step.Cast(SpellNames.DARKNESS, "goblin"))
+                .Turn("rogue", 2, Notes("miss chance", ctx => Note(ctx, "miss", ctx.Get("goblin").GetConcealmentMissChance(ctx.Get("rogue")))), Step.Attack("goblin"))
+                .Expect("In the light the hit is a sneak attack", Sneak(1, true))
+                .Expect("The darkness conceals the goblin", Expect.All(Casts("mage", SpellNames.DARKNESS, null, 1), Fact("miss", 20)))
+                .Expect("In the darkness the hit carries no sneak dice", Sneak(2, false))
+                .Build();
+        }
+
+        private static ScenarioDef InvisibleRogueSneaks()
+        {
+            return RogueScene("rules/fs-invisible-rogue-sneaks",
+                    "An invisible rogue sneak attacks a goblin that cannot see it; once visible it does not (PHB p.50, Table 8-5 note 2)", false, "CMB-167", "DMG p.295")
+                .Tweak("rogue", c => { Sturdy(c); c.ApplyInvisibilityEffect(10, c, isMoving: false); })
+                .Initiative("goblin", "rogue")
+                .Turn("rogue", 1, Step.Attack("goblin"))
+                .Turn("rogue", 2, Step.Attack("goblin"))
+                .Expect("Invisible: a sneak attack", Sneak(1, true))
+                .Expect("Visible, face to face: none", Sneak(2, false))
+                .Expect("The first attack has +2 and meets an AC without the Dexterity bonus", v =>
+                {
+                    TraceEvent a = v.Attacks("rogue", "goblin", false, 1).FirstOrDefault(), b = v.Attacks("rogue", "goblin", false, 2).FirstOrDefault();
+                    if (a == null || b == null)
+                        return ExpectResult.Fail("an attack is missing");
+                    return a.Int("mod") == b.Int("mod") + 2 && a.Int("ac") < b.Int("ac")
+                        ? ExpectResult.Pass("mod " + a.Int("mod") + "/" + b.Int("mod") + ", AC " + a.Int("ac") + "/" + b.Int("ac"), a.Seq, b.Seq)
+                        : ExpectResult.Fail("mod " + a.Int("mod") + "/" + b.Int("mod") + ", AC " + a.Int("ac") + "/" + b.Int("ac"), a.Seq, b.Seq);
+                })
+                .Build();
+        }
+
+        private static ScenarioDef SeeInvisibleRogueSneaks()
+        {
+            return RogueScene("rules/fs-see-invisible-rogue-sneaks",
+                    "A rogue under See Invisibility sneak attacks a stunned invisible goblin (PHB p.50, p.275)", true, "CMB-311", "DR26")
+                .Tweak("rogue", c => { Sturdy(c); c.ApplySeeInvisibilityEffect(100, c); })
+                .Tweak("goblin", c => { Sturdy(c); c.ApplyInvisibilityEffect(100, c, isMoving: false); })
+                .Initiative("goblin", "rogue")
+                .Turn("rogue", 1, Notes("unseen by others", ctx => Note(ctx, "invisible", ctx.Get("goblin").HasActiveInvisibilityEffect)), Step.Attack("goblin"))
+                .Expect("The goblin is invisible", Fact("invisible", true))
+                .Expect("The hit is a sneak attack", Sneak(1, true))
+                .Build();
+        }
+
+        private static ScenarioDef BlindedRogueNoSneak()
+        {
+            return RogueScene("rules/fs-blinded-rogue-no-sneak",
+                    "A blinded rogue's hit on a stunned goblin is no sneak attack; seeing again, it is (PHB p.50)", true, "CMB-302")
+                .StartCondition("rogue", CombatConditionType.Blinded, 10)
+                .Initiative("goblin", "rogue")
+                .Turn("rogue", 1, Step.Attack("goblin"))
+                .Turn("rogue", 2, Notes("sight back", ctx => ctx.Get("rogue").RemoveCondition(CombatConditionType.Blinded)), Step.Attack("goblin"))
+                .Expect("Blinded: no sneak dice", Sneak(1, false))
+                .Expect("Seeing: a sneak attack", Sneak(2, true))
+                .Build();
+        }
+
+        private static ScenarioDef DisplacedNoSneak()
+        {
+            return RogueScene("rules/fs-displaced-no-sneak",
+                    "No sneak attack on a displaced goblin, until True Seeing shows the rogue where it is (PHB p.50, p.223, p.296)", true, "PHB p.223", "DR16")
+                .Tweak("goblin", c => { Sturdy(c); AddSpell(c, SpellNames.DISPLACEMENT); })
+                .Initiative("goblin", "rogue")
+                .Turn("rogue", 1, Step.Attack("goblin"))
+                .Turn("rogue", 2, Notes("true seeing", ctx => AddSpell(ctx.Get("rogue"), SpellNames.TRUE_SEEING)), Step.Attack("goblin"))
+                .Expect("Displaced: no sneak dice", Sneak(1, false))
+                .Expect("Seen truly: a sneak attack", Sneak(2, true))
+                .Build();
+        }
+
+        // ── Step 3b: miss chances ───────────────────────────────────────
+
+        /// <summary>
+        /// A fighter wins the opposed rolls of a disarm against a blurred orc (20 against 1) twice: the first is lost to a miss
+        /// chance roll of 5, and the orc's one counter-disarm follows (it loses its rolls); the second, at 100, takes the axe.
+        /// The orc makes no attack of opportunity here.
+        /// </summary>
+        private static ScenarioDef DisarmMissChance(bool ui)
+        {
+            return Rules(ui ? "rules/fs-disarm-miss-chance-ui" : "rules/fs-disarm-miss-chance-ai",
+                    (ui ? "A Ui" : "An NPC-path") + " fighter's won disarm of a blurred orc still meets the 20% (PHB p.155, p.152)", "CMB-382", "batch 17 step 3b", "PHB p.155")
+                .MaxRounds(2)
+                .Pc("fighter", Fighter("Hero", 5), 10, 10, ui ? Control.Ui : Control.Scripted)
+                .Tweak("fighter", c => { RulesScenarios.StripOffHand(c); Sturdy(c); })
+                .Npc("orc", "orc_berserker", 11, 10, Control.Idle)
+                .Tweak("orc", c => { Sturdy(c); AddSpell(c, SpellNames.BLUR); c.Stats.CanMakeAttacksOfOpportunity = false; })
+                .Initiative("orc", "fighter")
+                .Force(20, 20, "Disarm attack roll").Force(20, 1, "Disarm defense roll")  // the first disarm
+                .Force(20, 1, "Disarm attack roll").Force(20, 20, "Disarm defense roll")  // the orc's counter
+                .Force(20, 20, "Disarm attack roll").Force(20, 1, "Disarm defense roll")  // the second disarm
+                .Force(100, 5, "Concealment miss chance").Force(100, 100, "Concealment miss chance")
+                .Turn("fighter", 1, Step.Maneuver(SpecialAttackType.Disarm, "orc"))
+                .Turn("fighter", 2, Step.Maneuver(SpecialAttackType.Disarm, "orc"))
+                .Expect("Both disarms win the opposed rolls; only the second succeeds", v =>
+                {
+                    List<TraceEvent> m = v.Maneuvers("fighter", SpecialAttackType.Disarm);
+                    string got = string.Join("; ", m.Select(e => e.Int("check") + " vs " + e.Int("opposed") + " " + e.Bool("success")));
+                    return m.Count == 2 && m.All(e => e.Int("check") > e.Int("opposed")) && !m[0].Bool("success") && m[1].Bool("success")
+                        ? ExpectResult.Pass(got, m[0].Seq, m[1].Seq) : ExpectResult.Fail(m.Count + " disarm(s): " + got);
+                })
+                .Expect("The log names the miss chance, once", LogCount("misses due to concealment \\(5 ≤ 20%\\)", 1))
+                .Expect("The lost attempt gives the orc its counter-disarm, once", LogCount("Immediate counter-disarm by", 1))
+                .Build();
+        }
+
+        private static ScenarioDef DeflectUnseenArrow()
+        {
+            return Rules("rules/fs-deflect-unseen-arrow", "Deflect Arrows does not stop the arrow of an archer the monk cannot see, and stops the next (PHB p.93)",
+                    "CHR-212", "DR42", "batch 17 step 3b", "PHB p.93")
+                .MaxRounds(2)
+                .Pc("monk", ActorSource.Stats(() => RulesScenarios.Fighter("Deflector", 3, "Deflect Arrows")), 10, 10, Control.Idle)
+                .Tweak("monk", c => { RulesScenarios.StripOffHand(c); Sturdy(c); })
+                .Npc("archer", "goblin_warrior", 14, 10, Control.Scripted)
+                .Tweak("archer", c =>
+                {
+                    Sturdy(c);
+                    CombatBasicsScenarios.Wield(c, DND35e.Identifiers.ItemID.WeaponShortbow, DND35e.Identifiers.ItemID.AmmoArrow, 20);
+                    c.ApplyInvisibilityEffect(10, c, isMoving: false);
+                })
+                .Initiative("monk", "archer")
+                .Force(20, 19, null, -1)
+                .Turn("archer", 1, Step.Attack("monk"))
+                .Turn("archer", 2, Step.Attack("monk"))
+                .Expect("The invisible archer's arrow hits; the visible one's is deflected", v =>
+                {
+                    List<TraceEvent> a = v.Attacks("archer", "monk", false);
+                    string got = string.Join("; ", a.Select(e => "hit " + e.Bool("hit") + ", deflected " + e.Bool("deflected")));
+                    return a.Count == 2 && a[0].Bool("hit") && !a[0].Bool("deflected") && !a[1].Bool("hit") && a[1].Bool("deflected")
+                        ? ExpectResult.Pass(got, a[0].Seq, a[1].Seq) : ExpectResult.Fail(a.Count + " attack(s): " + got);
+                })
+                .Build();
+        }
+
+        /// <summary>
+        /// A fighter with Blind-Fight strikes a blurred orc twice. Round 1: the miss chance shows 5, the second roll 100, so the
+        /// blow lands. Round 2: 5 and then 20, a miss; there is no third roll.
+        /// </summary>
+        private static ScenarioDef BlindFightReroll(bool ui)
+        {
+            return Rules(ui ? "rules/fs-blind-fight-reroll-ui" : "rules/fs-blind-fight-reroll-ai",
+                    (ui ? "A Ui" : "An NPC-path") + " fighter with Blind-Fight rerolls a miss from concealment once (PHB p.89)", "CMB-059", "batch 17 step 3b", "PHB p.89")
+                .MaxRounds(2)
+                .RecordDice()
+                .Pc("fighter", ActorSource.Stats(() => RulesScenarios.Fighter("Hero", 3, "Blind-Fight")), 10, 10, ui ? Control.Ui : Control.Scripted)
+                .Tweak("fighter", c => { RulesScenarios.StripOffHand(c); Sturdy(c); })
+                .Npc("orc", "orc_berserker", 11, 10, Control.Idle)
+                .Tweak("orc", c => { Sturdy(c); AddSpell(c, SpellNames.BLUR); })
+                .Initiative("orc", "fighter")
+                .Force(20, 18, null, -1)
+                .Force(100, 100, "Blind-Fight concealment reroll").Force(100, 20, "Blind-Fight concealment reroll")
+                .Force(100, 5, "Concealment miss chance", -1)
+                .Turn("fighter", 1, Step.Attack("orc"))
+                .Turn("fighter", 2, Step.Attack("orc"))
+                .Expect("The first blow lands on the second roll, the second is lost to it", v =>
+                {
+                    List<TraceEvent> a = v.Attacks("fighter", "orc", false);
+                    string got = string.Join("; ", a.Select(e => "hit " + e.Bool("hit") + ", conceal " + e.Bool("conceal")));
+                    return a.Count == 2 && a[0].Bool("hit") && !a[1].Bool("hit") && a[1].Bool("conceal")
+                        ? ExpectResult.Pass(got, a[0].Seq, a[1].Seq) : ExpectResult.Fail(a.Count + " attack(s): " + got);
+                })
+                .Expect("Four d% are rolled, two an attack", v =>
+                {
+                    int n = v.Of("dice").Count(e => e.Int("sides") == 100);
+                    return n == 4 ? ExpectResult.Pass("4 d%") : ExpectResult.Fail(n + " d%");
+                })
+                .Expect("Each reroll is logged", LogCount("Blind-Fight: Hero rerolls the miss chance", 2))
+                .Build();
         }
     }
 }

@@ -197,7 +197,6 @@ public static class Phase2ClassTests
         Assert(RangerRules.FavoredEnemyBonus(ranger, undead) == 2, "Favored Enemy: +2 vs Undead");
         Assert(RangerRules.FavoredEnemyBonus(ranger, aberration) == 4, "Favored Enemy: +4 vs Aberration");
         Assert(RangerRules.FavoredEnemyBonus(ranger, dragon) == 0, "Favored Enemy: +0 vs non-favored Dragon");
-        Assert(RangerRules.FavoredEnemyDamageBonus(ranger, undead) == 2, "Favored Enemy: +2 damage vs Undead");
         Assert(RangerRules.FavoredEnemySkillBonus(ranger, undead, "Spot") == 2, "Favored Enemy: +2 Spot vs Undead");
         Assert(RangerRules.FavoredEnemySkillBonus(ranger, undead, "Hide") == 0, "Favored Enemy: no bonus on Hide");
     }

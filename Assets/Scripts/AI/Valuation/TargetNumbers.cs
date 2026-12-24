@@ -30,16 +30,19 @@ namespace DND35.AI.Valuation
 
         /// <summary>
         /// The share of <paramref name="self"/>'s nonspell touch attacks on <paramref name="target"/> (a trip or grapple
-        /// touch, the death touch) that hit and are not lost after the hit: 1 minus the miss chance the touch meets (the
-        /// target's, a blinded attacker's 50% included; TouchAttackRules.MissesByConcealment, PHB p.152), times 1
-        /// minus a blinking attacker's own 20% (TouchAttackRules.MissesByAttackerBlink, PHB p.206; combat basics step 7).
+        /// touch, the death touch), or of its disarms and sunders that win their opposed rolls, that hit and are not lost
+        /// after the hit: 1 minus the miss chance it meets (the target's, a blinded attacker's 50% included, Blind-Fight's
+        /// reroll counted; MissChanceRoll.ExpectedMissShare, PHB p.152, p.89), times 1 minus a blinking attacker's own 20%
+        /// (TouchAttackRules.MissesByAttackerBlink, PHB p.206; combat basics step 7, batch 17 step 3b).
+        /// <paramref name="targetHasAttacked"/>: the target attacks first (a counter-disarm's target), which ends an
+        /// invisibility that an attack ends (PHB p.245).
         /// </summary>
-        public static float TouchNotConcealedChance(CharacterController self, CharacterController target, bool ranged)
+        public static float TouchNotConcealedChance(CharacterController self, CharacterController target, bool ranged, bool targetHasAttacked = false)
         {
             if (self == null || target == null || target.Stats == null)
                 return 1f;
-            int miss = target.GetMissChance(self, ranged);
-            float notConcealed = 1f - UnityEngine.Mathf.Clamp01(miss / 100f);
+            int concealment = targetHasAttacked ? target.GetConcealmentMissChanceAfterAttacking(self, ranged) : target.GetConcealmentMissChance(self, ranged);
+            float notConcealed = 1f - MissChanceRoll.ExpectedMissShare(self, target, ranged, concealment, target.GetNonConcealmentMissChance(self, ranged));
             return notConcealed * (1f - UnityEngine.Mathf.Clamp01(self.GetBlinkAttackerMissChance() / 100f));
         }
 
@@ -439,9 +442,12 @@ namespace DND35.AI.Valuation
             return tracker != null ? tracker.GetLastKnownElevation(target) : null;
         }
 
-        /// <summary>Whether <paramref name="target"/> has Blind-Fight (FeatManager.HasBlindFight; PHB p.89), read true.</summary>
-        public static bool HasBlindFight(CharacterController target)
-            => target != null && target.Stats != null && FeatManager.HasBlindFight(target.Stats);
+        /// <summary>
+        /// Whether <paramref name="attacker"/>'s Blind-Fight rerolls a concealment miss in melee against <paramref name="target"/>
+        /// (BlindFightRules.Helps; PHB p.89), read true.
+        /// </summary>
+        public static bool RerollsConcealment(CharacterController attacker, CharacterController target)
+            => BlindFightRules.Helps(attacker, target);
 
         /// <summary>Whether <paramref name="target"/> holds only ranged weapons (CharacterController.IsRangedOnlyCombatLoadout), read true.</summary>
         public static bool FightsAtRangeOnly(CharacterController target)

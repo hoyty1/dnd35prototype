@@ -141,7 +141,10 @@ public class CombatResult
 
     public int ConcealmentMissChance;
     public int ConcealmentRoll;
+    /// <summary>The missed d% that Blind-Fight rerolled into <see cref="ConcealmentRoll"/>, 0 without a reroll (PHB p.89; MissChanceRoll).</summary>
+    public int ConcealmentRerolledFrom;
     public bool MissedDueToConcealment;
+    private string ConcealmentRollText => ConcealmentRerolledFrom > 0 ? $"{ConcealmentRerolledFrom}, Blind-Fight reroll {ConcealmentRoll}" : ConcealmentRoll.ToString();
     public string ConcealmentDescription = "";
 
     public string SpecialAttackNote = "";
@@ -634,7 +637,7 @@ public class CombatResult
                 ? "Concealment"
                 : ConcealmentDescription;
             string concealmentOutcome = MissedDueToConcealment ? "MISS!" : "HIT!";
-            sb.AppendLine($"  Concealment check: 1d100({ConcealmentRoll}) - {concealmentOutcome} ({concealDesc})");
+            sb.AppendLine($"  Concealment check: 1d100({ConcealmentRollText}) - {concealmentOutcome} ({concealDesc})");
         }
 
         if (IsCritThreat)
@@ -747,7 +750,7 @@ public class CombatResult
         {
             string concealDesc = string.IsNullOrWhiteSpace(ConcealmentDescription) ? "Concealment" : ConcealmentDescription;
             string concealmentOutcome = MissedDueToConcealment ? "MISS!" : "HIT!";
-            sb.AppendLine($"      Concealment check: 1d100({ConcealmentRoll}) - {concealmentOutcome} ({concealDesc})");
+            sb.AppendLine($"      Concealment check: 1d100({ConcealmentRollText}) - {concealmentOutcome} ({concealDesc})");
         }
 
         if (Hit)

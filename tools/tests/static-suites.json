@@ -1512,11 +1512,11 @@
       "needs": "play",
       "skip": "",
       "expectThrow": "",
-      "passed": 105,
+      "passed": 104,
       "failed": 0,
       "flakyFailures": 0,
       "knownFailures": [],
-      "notes": "Play only: CharacterController.Init throws NullReferenceException in edit mode because Awake never ran (TST-009). The attack checks put attacker and defender in the same square, which is in melee reach since CMB-131 (2026-10-08), so they resolve (before, Attack returned early, TST-029). 59 since combat basics step 1 (2026-12-19): invisibility gives no AC bonus and the Invisible row has no AC modifier (CMB-068). 69 since batch 17 step 3 (2026-12-24): Greater Invisibility's record ends with its spell (SPL-058) and the members of an Invisibility Sphere see each other (SPL-431). 103 since the second part of the step (2026-12-24): one record for each source, each ending alone (SPL-418), a sphere left on any kind of movement (SPL-430), its members' 50% (SPL-429), Mislead, the ring, Invisibility Purge (SPL-428). 105 since its review (2026-12-24): a dead member of a sphere, and a purge whose caster died."
+      "notes": "Play only: CharacterController.Init throws NullReferenceException in edit mode because Awake never ran (TST-009). The attack checks put attacker and defender in the same square, which is in melee reach since CMB-131 (2026-10-08), so they resolve (before, Attack returned early, TST-029). 59 since combat basics step 1 (2026-12-19): invisibility gives no AC bonus and the Invisible row has no AC modifier (CMB-068). 69 since batch 17 step 3 (2026-12-24): Greater Invisibility's record ends with its spell (SPL-058) and the members of an Invisibility Sphere see each other (SPL-431). 103 since the second part of the step (2026-12-24): one record for each source, each ending alone (SPL-418), a sphere left on any kind of movement (SPL-430), its members' 50% (SPL-429), Mislead, the ring, Invisibility Purge (SPL-428). 105 since its review (2026-12-24): a dead member of a sphere, and a purge whose caster died. 104 since batch 17 step 3b (2026-12-24): the +2 is asked of UnseenAttacker, not of the record."
     },
     {
       "type": "Tests.Combat.JumpAndMagicWeaponRulesTests",
@@ -1588,6 +1588,17 @@
       "flakyFailures": 0,
       "knownFailures": [],
       "notes": "Play only: CharacterController.Init throws NullReferenceException in edit mode because Awake never ran (TST-009)."
+    },
+    {
+      "type": "Tests.Combat.PrecisionRulesTests",
+      "needs": "play",
+      "skip": "",
+      "expectThrow": "",
+      "passed": 120,
+      "failed": 0,
+      "flakyFailures": 0,
+      "knownFailures": [],
+      "notes": "Batch 17 step 3b: the unseen attacker (UnseenAttacker), the Dexterity bonus lost once, the sneak attack gate and favored enemy damage (PrecisionRules), Deflect Arrows, a Manyshot volley, Blind-Fight's reroll on weapon and touch attacks and Improved Precise Shot on a ray (MissChanceRoll), the miss chance of disarm, counter-disarm and sunder, and the AI's odds of them. Play only: CharacterController.Init needs Awake (TST-009). Added 2026-12-24; 112/112 (20261224T102051Z-play)."
     },
     {
       "type": "Tests.Combat.ProtectionFromAlignmentTests",
@@ -2469,11 +2480,11 @@
       "needs": "either",
       "skip": "",
       "expectThrow": "",
-      "passed": 42,
+      "passed": 40,
       "failed": 0,
       "flakyFailures": 0,
       "knownFailures": [],
-      "notes": "Combat basics step 4 (2026-12-19, CHR-008, CMB-010): the weapon feats name the unarmed strike (\"Weapon Focus (Unarmed Strike)\"), a bare Weapon Focus gives +0, and Improved Critical doubles only its named weapon's range and does not stack with keen (PHB p.95, p.102); TST-030's five known failures removed; 42/42 in the Play pass 20261219T163200Z-play."
+      "notes": "Batch 17 step 3b (2026-12-24, CMB-048): the two checks of the deleted ShouldDenyDexToAC are gone, 40/40. Combat basics step 4 (2026-12-19, CHR-008, CMB-010): the weapon feats name the unarmed strike (\"Weapon Focus (Unarmed Strike)\"), a bare Weapon Focus gives +0, and Improved Critical doubles only its named weapon's range and does not stack with keen (PHB p.95, p.102); TST-030's five known failures removed; 42/42 in the Play pass 20261219T163200Z-play."
     },
     {
       "type": "Tests.Services.CombatCalculationServiceTests",

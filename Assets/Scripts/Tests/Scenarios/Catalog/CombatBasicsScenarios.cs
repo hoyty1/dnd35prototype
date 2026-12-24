@@ -552,7 +552,7 @@ namespace Tests.Scenarios
         }
 
         /// <summary>Puts <paramref name="weapon"/> in the main hand (nothing in the off hand) and <paramref name="ammoCount"/> pieces of <paramref name="ammo"/> in the pack.</summary>
-        private static void Wield(CharacterController c, ItemID weapon, ItemID ammo, int ammoCount)
+        internal static void Wield(CharacterController c, ItemID weapon, ItemID ammo, int ammoCount)
         {
             global::Inventory inv = Inv(c);
             if (inv == null)
@@ -2744,7 +2744,7 @@ namespace Tests.Scenarios
         // -- Step 8 review: the attacker's flank, the held-charge attack of opportunity, the unarmed sunder --
 
         /// <summary>A Human rogue (STR 12, DEX 16, CHA 14) with BAB +3 and the given level; no Improved Unarmed Strike.</summary>
-        private static CharacterStats Rogue(string name, int level)
+        internal static CharacterStats Rogue(string name, int level)
         {
             var s = new CharacterStats(
                 name: name, level: level, characterClass: "Rogue",

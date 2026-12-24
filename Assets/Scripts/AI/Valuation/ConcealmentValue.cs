@@ -18,8 +18,8 @@ namespace DND35.AI.Valuation
     /// those in play, the 20% miss chance of PHB p.216 against the creature's other concealment); the foes' lost damage
     /// counts for the caster and its own side's against it. Daylight is worth the enemy darkness it suppresses.</item>
     /// </list>
-    /// A Blind-Fight attacker in melee rolls a concealment miss twice (PHB p.89), so its miss share is the square. The rules
-    /// do not roll that reroll yet (CHR-021): the estimate anticipates the rule. Every creature's square is the one the
+    /// A Blind-Fight attacker in melee rolls a concealment miss twice (PHB p.89; MissChanceRoll), so its miss share is the
+    /// square, where the feat helps (BlindFightRules.Helps). Every creature's square is the one the
     /// caster believes it in (TargetNumbers.BelievedSquareOf: true when seen or an ally, else the caster's last-known
     /// square); a creature the caster has never located takes no part (batch 16 step 8b review). Reads of other creatures
     /// go through <see cref="TargetNumbers"/> (the omniscience lint, OmniscienceLintTests). An estimate for choosing, never
@@ -72,7 +72,7 @@ namespace DND35.AI.Valuation
                 if (attacker == null)
                     continue;
                 bool melee = AttacksInMelee(attacker, c, caster);
-                bool rerolls = melee && TargetNumbers.HasBlindFight(attacker);
+                bool rerolls = melee && TargetNumbers.RerollsConcealment(attacker, c);
                 int now = TargetNumbers.MissChanceAgainst(attacker, c, !melee);
                 int outlinedMiss = TargetNumbers.MissChanceIfOutlinedAgainst(attacker, c, !melee);
                 if (outlinedMiss >= now)
@@ -139,7 +139,7 @@ namespace DND35.AI.Valuation
                 if (darkBefore == darkAfter)
                     continue;
                 bool melee = AttacksInMelee(attacker, mark, caster);
-                bool rerolls = melee && TargetNumbers.HasBlindFight(attacker);
+                bool rerolls = melee && TargetNumbers.RerollsConcealment(attacker, mark);
                 int now = TargetNumbers.MissChanceAgainst(attacker, mark, !melee);
                 // The zone adds the darkness's 20% where none was (concealment does not stack, PHB p.152: the higher one);
                 // or takes it away, leaving the attack's other concealment (its miss chance with no magical darkness: a

@@ -1,6 +1,6 @@
 # Batch 17: fair sight
 
-> Status (2026-12-24): **being built: steps 1 (senses as data), 2 (one sight rule) and 3 (who is seen, in two parts, the second its item 6, invisibility) are built; the others are not.** Re-anchored on **d1b711af** (2026-12-23) by the launch check. What moved since the last anchor b9926266: one commit of game code, d1b711af (one path search answers every square of a move choice, AI-019), which steps 3, 4, 4b, 5, 7 and 18 now name; and one commit of issue entries, 9f0628c0, which split CHR-190 and showed gaps in steps 6, 9, 10, 22d and 23 ("Not verified" lists every part that the launch check changed). Every member, file, issue id, suite and scenario filter that the plan names was looked up at d1b711af, and the counts marked "at b9926266" are the same there. Earlier on that day the plan was corrected against the books and the twelve groups of rules fixes built since a786226c; its other code claims are from f4ab1af5 (2026-12-18 and 2026-12-19). Every owner question is answered (2026-12-19: every default applies). Combat basics (`docs/designs/combat_basics.md`) is closed; the plan uses its steps 1, 2, 7, 9, 10, 10b, 10c, 13, 16-19 and 22b-22d, named below by their built members. No other rules fix is assumed: where a step builds part of an open issue, it names the issue.
+> Status (2026-12-24): **being built: steps 1 (senses as data), 2 (one sight rule), 3 (who is seen, in two parts, the second its item 6, invisibility) and 3b (precision, lost Dexterity and Blind-Fight) are built; the others are not.** Re-anchored on **d1b711af** (2026-12-23) by the launch check. What moved since the last anchor b9926266: one commit of game code, d1b711af (one path search answers every square of a move choice, AI-019), which steps 3, 4, 4b, 5, 7 and 18 now name; and one commit of issue entries, 9f0628c0, which split CHR-190 and showed gaps in steps 6, 9, 10, 22d and 23 ("Not verified" lists every part that the launch check changed). Every member, file, issue id, suite and scenario filter that the plan names was looked up at d1b711af, and the counts marked "at b9926266" are the same there. Earlier on that day the plan was corrected against the books and the twelve groups of rules fixes built since a786226c; its other code claims are from f4ab1af5 (2026-12-18 and 2026-12-19). Every owner question is answered (2026-12-19: every default applies). Combat basics (`docs/designs/combat_basics.md`) is closed; the plan uses its steps 1, 2, 7, 9, 10, 10b, 10c, 13, 16-19 and 22b-22d, named below by their built members. No other rules fix is assumed: where a step builds part of an open issue, it names the issue.
 
 Books are cited by printed page (PDF page = printed + 1) and never quoted at length. Paths are under `Assets/Scripts/` unless they start with `docs/`. "CB 9" means step 9 of the combat basics plan.
 
@@ -131,7 +131,7 @@ Counts are greps or scripts over the source with comments removed, so treat them
   - `CanSee` asks whether the miss chance is under 50%. So incorporeal, displaced and blinking creatures count as unseen: the AI treats them as hidden and spells cannot target them (CMB-078). A blinded creature still "sees" everyone. It has 17 production callers.
   - `CanVisuallyPerceive` is a real sight test, written for withdraw (batch 12) and used since by gazes, auras, Cleave and bardic music. It knows blindness, invisibility, outlines, fog and Hide from Undead.
 - **F10. The miss chance is computed with options.** `GetMissChanceCore` takes ranged or melee, "if outlined by Faerie Fire", "without magical darkness", and may have no attacker at all. It counts a blinded attacker's own 50% elsewhere, in the attack. Any one sight rule must carry those options.
-- **F11. The sneak attack gate tests concealment without naming the attacker** (CMB-311). It ignores a blinded rogue (CMB-302) and darkness between the two, and refuses a rogue with See Invisibility. Favored enemy damage ignores invisibility and incorporeality (CRE-300).
+- **F11. The sneak attack gate tests concealment without naming the attacker** (CMB-311). It ignores a blinded rogue (CMB-302) and darkness between the two, and refuses a rogue with See Invisibility. Favored enemy damage ignores invisibility and incorporeality (CRE-300). Fixed in step 3b.
 - **F12. Obscuring zones disagree with the book.**
   - The five cloud effects share one distance test, `PersistentAreaEffect.SightObscuringMissChance`: 20% within 5 feet or when only part of the target is inside, otherwise 50%. But an attack asks it only for Obscuring Mist and Fog Cloud (`EvaluateEffectMissChanceAgainstAttacker`). Solid Fog, Stinking Cloud and Sleet Storm give a flat 20% at any distance.
   - Wall of Fire gives 20%, where the book makes it opaque.
@@ -381,7 +381,8 @@ public static class SightRules {
     public static bool SeesSquare(CharacterController viewer, Vector2Int square, int feet);
     public static bool IsInvisibleTo(CharacterController viewer, CharacterController subject);  // every source
     public static bool HasLineOfSight(CharacterController a, CharacterController b);            // R2 (step 4)
-    public static bool IsBlindedByDarkness(CharacterController creature);                       // R4, DR2 (step 5)
+    public static bool IsBlindedByDarkness(CharacterController creature);                       // R4, DR2: the creature itself (step 5)
+    public static bool IsHiddenByDarkness(CharacterController viewer, CharacterController subject);  // DR1, DR2: the pair (step 5)
     public static bool IsClearField(IList<CharacterController> all);    // nothing on the map can hide anyone
 }
 
@@ -824,6 +825,17 @@ Files: `CharacterController.cs` (the attack core, `ShouldDenyTargetDexToAC`, `Bl
 New scenarios: `rules/fs-sneak-through-darkness-refused`; `rules/fs-invisible-rogue-sneaks`; `rules/fs-see-invisible-rogue-sneaks`; `rules/fs-blinded-rogue-no-sneak`; `rules/fs-displaced-no-sneak`; `rules/fs-disarm-miss-chance-ui`, `-ai`; `rules/fs-deflect-unseen-arrow`; `rules/fs-blind-fight-reroll-ui`, `-ai`.
 
 TEST BUDGET: static `RangerClassRulesTests`, `FlatFootedRulesTests`, `FlankingReachRulesTests`, `AttackCalculatorTests`, `CriticalDamageRulesTests`, `ConcealmentRulesTests`, `Phase1CombatFeatTests`, `CoupDeGraceRulesTests`, `ManeuverOddsTests`, `ManeuverChooserTests`; `rules/*invisib*`, `rules/*darkness*`, `rules/blinded-*`, `rules/incorporeal-*`, `rules/maneuver-*`, `rules/*sunder*`, `rules/*disarm*`, `rules/*coup-de-grace*`, `rules/cb-*`, `smoke/*`; the full set.
+
+**Built 2026-12-24**, as planned, with these choices:
+
+- `UnseenAttacker` (`Combat/Core/TouchAttackRules.cs`) is the one answer about an attacker its target does not see. `GetInvisibleAttackerBonus` and `ShouldDenyTargetDexToAC` forward to it and take the kind of attack, for the tests only (no attack calls them); `GetBlinkAttackerBonus`, `BlinkDeniesDexToAC` and `AttackCalculator.ShouldDenyDexToAC` are gone (CMB-048 with the last). It is captured once for a Manyshot volley.
+- The sneak attack gate is `PrecisionRules.WhyNoSneakAttack` (`Combat/Core/PrecisionRules.cs`); both `HasConcealment` overloads are gone. An incorporeal body is an immunity (`IsTargetImmuneToSneakAttackDamage`), not concealment.
+- The roll is `MissChanceRoll` (`Combat/Core/MissChanceRoll.cs`). Blind-Fight rerolls only when the concealment part is higher than the part that is none, so never for an incorporeal body's 50%.
+- A disarm lost to the miss chance has failed, so the counter-disarm follows.
+- **Step 5** fills two answers that say no today (DR2). `SightRules.IsBlindedByDarkness(creature)` is the creature's own: the lost Dexterity bonus and the +2 ask it already. `SightRules.IsHiddenByDarkness(viewer, subject)` is the pair's: favored enemy damage asks it already. The sneak attack asks neither: it follows `Look`, once `Look` knows the dark.
+- The AI prices a counter-disarm against the disarmer as it is after its attack: `GetConcealmentMissChanceAfterAttacking` leaves out the invisibility that an attack ends (`InvisibilityEffectData.EndsByAttack`).
+- **Step 7** gives True Seeing its answer on the miss chance of Blur and Displacement; the sneak attack gate has it already (`SightQuery.IgnoreBlur`, PHB p.206, p.223), without the 120 feet. It also replaces the sightless test in `UnseenAttacker.Capture` (`MirrorImageRules.IsSightless`: no +2 and no lost Dexterity bonus at any distance) by the range of blindsight.
+- **Step 4** changes what hides an attacker in fog; `UnseenAttacker` follows `Look` by itself.
 
 ### 4. What blocks the view (`fs-lines`)
 
@@ -1335,7 +1347,7 @@ What a player will notice after stage 1: rogues cannot sneak attack through dark
 - **Closed** (each at the step in brackets):
   - CRE-338, CRE-480, CRE-208 (1, done);
   - CMB-078, CMB-258, CMB-337, CMB-428, CRE-469, CRE-470, ITM-512, SPL-185, SPL-379, SPL-431, SPL-523, CRE-471, SPL-418, SPL-428, SPL-429, SPL-430 (3, done);
-  - CHR-210, CHR-212, CMB-059, CMB-167, CMB-302, CMB-311, CMB-349, CMB-350, CMB-372, CMB-382, CRE-300 (3b);
+  - CHR-210, CHR-212, CMB-059, CMB-167, CMB-302, CMB-311, CMB-349, CMB-350, CMB-372, CMB-382, CRE-300 (3b, done; CMB-048 with them);
   - CMB-281, CMB-374, CRE-468, GRID-009, GRID-055, GRID-056, SPL-065 (4); CHR-249, CMB-411, SPL-208, SPL-469, SPL-470 (4b); CRE-481 (5b);
   - CMB-182, CMB-228, CMB-341, CMB-427 (6); AI-049, AI-050, CRE-297, CRE-390, CRE-397 (6b); CRE-357, SPL-485 (7);
   - CMB-365, CMB-430, SPL-171 (8); CMB-376, CMB-429 (8b); CMB-183, CMB-303, SPL-329 (9);
@@ -1345,11 +1357,11 @@ What a player will notice after stage 1: rogues cannot sneak attack through dark
   | Issue | What stays open |
   |---|---|
   | CHR-019 (1, 5, 7) | the racial traits that are not senses |
-  | CHR-021 (3b, 4b) | every feat but Blind-Fight |
+  | CHR-021 (3b, done; 4b) | every feat but Blind-Fight |
   | CHR-183 (4b, 5) | obstacles, lifting |
   | CHR-256 (10) | hiding, sniping and the Bluff diversion during a fight |
   | CMB-028 (10) | the encounter distance by terrain, and walking into an unnoticed cube or ooze |
-  | CMB-282 (3b) | the two full-round actions against total concealment |
+  | CMB-282 (3b, done) | the two full-round actions against total concealment |
   | CMB-342 (5, 5b) | dark random fights, and how long a light burns |
   | CRE-012 (7) | every ability in it but light sensitivity |
   | CRE-212 (6b) | whatever its stat block still lacks |

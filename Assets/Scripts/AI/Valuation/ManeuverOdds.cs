@@ -32,6 +32,12 @@ namespace DND35.AI.Valuation
         /// <summary>The chance of winning the opposed check or roll once it is made (trip: Strength against Strength or Dexterity; grapple: grapple checks; disarm and sunder: attack rolls).</summary>
         public float CheckChance;
 
+        /// <summary>
+        /// A won disarm or sunder still meets the miss chance (PHB p.152; CMB-382): the chance it is not lost to it; 1 for a trip
+        /// or grapple, whose <see cref="TouchChance"/> counts it.
+        /// </summary>
+        public float NotConcealedChance;
+
         /// <summary>The creatures that take an initiation AoO (ThreatSystem.GetManeuverAoOProvokers).</summary>
         public int Provokers;
 
@@ -54,11 +60,14 @@ namespace DND35.AI.Valuation
         /// <summary>A sunder that would deal nonlethal damage: a win deals the item nothing (PHB p.165).</summary>
         public bool DealsNoDamage;
 
-        /// <summary>The chance the attempt succeeds: not foiled, the touch hits, the check is won.</summary>
-        public float SuccessChance => Supported && CanSucceed ? NotFoiledChance * TouchChance * CheckChance : 0f;
+        /// <summary>The chance the attempt succeeds: not foiled, the touch hits, the check is won and no miss chance loses it.</summary>
+        public float SuccessChance => Supported && CanSucceed ? NotFoiledChance * TouchChance * CheckChance * NotConcealedChance : 0f;
 
-        /// <summary>The chance the attempt is made and lost at its opposed check, the case a counter follows.</summary>
-        public float LostCheckChance => Supported && CanSucceed ? NotFoiledChance * TouchChance * (1f - CheckChance) : 0f;
+        /// <summary>
+        /// The chance the attempt is made and lost after its touch attack, the case a counter follows: at its opposed check, or
+        /// a disarm at the miss chance (a failed disarm lets the defender try back, PHB p.155).
+        /// </summary>
+        public float LostCheckChance => Supported && CanSucceed ? NotFoiledChance * TouchChance * (1f - CheckChance * NotConcealedChance) : 0f;
     }
 
     /// <summary>
@@ -103,6 +112,7 @@ namespace DND35.AI.Valuation
                 StepBab = stepBab,
                 TouchChance = 1f,
                 NotFoiledChance = 1f,
+                NotConcealedChance = 1f,
             };
             if (self == null || self.Stats == null || target == null)
                 return odds;
@@ -144,11 +154,13 @@ namespace DND35.AI.Valuation
                     {
                         odds.CanSucceed = true;
                         odds.CheckChance = CharacterController.EstimateOpposedCheckWinChance(disarm.AttackerModifier, disarm.DefenderModifier);
+                        odds.NotConcealedChance = TargetNumbers.TouchNotConcealedChance(self, target, false);
                         if (!self.Stats.HasFeat("Improved Disarm")
                             && TargetNumbers.TryCounterDisarm(self, target, out CharacterController.DisarmCheckModifiers counter))
                         {
                             odds.CounterPossible = true;
-                            odds.CounterChance = CharacterController.EstimateOpposedCheckWinChance(counter.AttackerModifier, counter.DefenderModifier);
+                            odds.CounterChance = CharacterController.EstimateOpposedCheckWinChance(counter.AttackerModifier, counter.DefenderModifier)
+                                * TargetNumbers.TouchNotConcealedChance(target, self, false, targetHasAttacked: true); // the disarm has ended Invisibility
                         }
                     }
                     break;
@@ -170,6 +182,7 @@ namespace DND35.AI.Valuation
                         odds.DealsNoDamage = sunder.DealsNonlethalDamage;
                         // ResolveSunder: the attacker wins when its total is at least the defender's.
                         odds.CheckChance = ChanceAtLeast(sunder.AttackerModifier, sunder.DefenderModifier);
+                        odds.NotConcealedChance = TargetNumbers.TouchNotConcealedChance(self, target, false);
                     }
                     break;
 

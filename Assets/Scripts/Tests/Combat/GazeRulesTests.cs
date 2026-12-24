@@ -801,7 +801,7 @@ public static class GazeRulesTests
             ScenarioHooks.RollFilter = (sides, ctx, natural) => sides == 20 ? 19 : sides == 100 ? 100 : natural;
             GazeRules.SetStance(rogue, GazeStance.Averted, gm);
             CombatResult averted = rogue.Attack(bas, true, 2, "Partner");
-            Assert(averted != null && averted.Hit && !averted.SneakAttackApplied && averted.SneakAttackTriggerReason == "target has concealment",
+            Assert(averted != null && averted.Hit && !averted.SneakAttackApplied && averted.SneakAttackTriggerReason == "target has concealment (Averted eyes)",
                 "An averting rogue flanking a basilisk deals no sneak attack (MM p.310, PHB p.50)",
                 averted != null ? $"hit {averted.Hit}, sneak {averted.SneakAttackApplied} ({averted.SneakAttackTriggerReason})" : "no result");
             GazeRules.SetStance(rogue, GazeStance.Normal, gm);

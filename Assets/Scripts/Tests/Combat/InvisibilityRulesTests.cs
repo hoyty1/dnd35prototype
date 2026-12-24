@@ -249,6 +249,11 @@ public static class InvisibilityRulesTests
             ApplyInvisibility(attacker, attacker, 5);
             int invisBonus = attacker.GetInvisibleAttackerBonus(defender);
             Assert(invisBonus == 2, "Invisible attacker gets +2 attack bonus (PHB p.141)", $"got={invisBonus}");
+
+            attacker.ClearInvisibilityEffect();
+            attacker.ApplyInvisibilityEffectData(InvisibilityEffectData.CreateFromMagicItem("Cloak of Invisibility", breaksOnAttack: false, durationRounds: 100));
+            int itemBonus = UnseenAttacker.Capture(attacker, defender).AttackBonus(false);
+            Assert(itemBonus == 2, "Magic item invisibility still gives +2 attack bonus", $"got={itemBonus}");
         }
         finally
         {
@@ -375,13 +380,11 @@ public static class InvisibilityRulesTests
         Assert(spellEffect.IsSpellBased, "Spell effect IsSpellBased is true");
         Assert(spellEffect.MatchesSpellId(SpellNames.INVISIBILITY), "MatchesSpellId matches 'invisibility'");
         Assert(!spellEffect.MatchesSpellId("greater_invisibility"), "MatchesSpellId does not match 'greater_invisibility'");
-        Assert(spellEffect.GetAttackBonus() == 2, "GetAttackBonus returns +2");
 
         // Magic item source tracking
         var itemEffect = InvisibilityEffectData.CreateFromMagicItem("Cloak of Invisibility", breaksOnAttack: false, durationRounds: 100);
         Assert(!itemEffect.IsSpellBased, "Magic item IsSpellBased is false");
         Assert(itemEffect.SourceType == InvisibilitySourceType.MagicItem, "Magic item SourceType correct");
-        Assert(itemEffect.GetAttackBonus() == 2, "Magic item invisibility still gives +2 attack bonus");
 
         // Hide bonus based on movement state
         var effect = InvisibilityEffectData.CreateStandardInvisibility(10, null);

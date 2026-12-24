@@ -182,11 +182,16 @@ public static class RangerRules
     }
 
     /// <summary>
-    /// The favored enemy bonus on a weapon damage roll against <paramref name="target"/> (PHB p.47): every weapon
-    /// damage roll, melee or ranged, with a manufactured or natural weapon or an unarmed strike. It is a flat bonus, so a
-    /// critical hit multiplies it (PHB p.140).
+    /// The favored enemy bonus on a weapon damage roll by <paramref name="ranger"/> against <paramref name="target"/> (PHB p.47):
+    /// every weapon damage roll, melee or ranged, with a manufactured or natural weapon or an unarmed strike. It is a flat
+    /// bonus, so a critical hit multiplies it (PHB p.140). 0 against an incorporeal target, an invisible one the ranger does
+    /// not see, and one that darkness hides from the ranger (<see cref="PrecisionRules.FavoredEnemyDamageCounts"/>; CRE-300).
     /// </summary>
-    public static int FavoredEnemyDamageBonus(CharacterStats attacker, CharacterStats target) => FavoredEnemyBonus(attacker, target);
+    public static int FavoredEnemyDamageBonus(CharacterController ranger, CharacterController target)
+    {
+        int bonus = ranger != null && target != null ? FavoredEnemyBonus(ranger.Stats, target.Stats) : 0;
+        return bonus != 0 && PrecisionRules.FavoredEnemyDamageCounts(ranger, target) ? bonus : 0;
+    }
 
     /// <summary>The favored enemy bonus on a <paramref name="skillName"/> check against <paramref name="creature"/>: Bluff, Listen, Sense Motive, Spot and Survival only.</summary>
     public static int FavoredEnemySkillBonus(CharacterStats ranger, CharacterStats creature, string skillName)

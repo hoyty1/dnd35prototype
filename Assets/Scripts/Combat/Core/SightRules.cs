@@ -75,6 +75,10 @@ internal struct SightQuery
     public bool Outlined;
     /// <summary>As if no Darkness or Deeper Darkness were in play.</summary>
     public bool IgnoreMagicalDarkness;
+    /// <summary>As if no Blur spell were on the subject (a sneak attacker with True Seeing, PHB p.206; <see cref="PrecisionRules"/>).</summary>
+    public bool IgnoreBlur;
+    /// <summary>As if the subject had just attacked: without the invisibility its attack ends (PHB p.245; InvisibilityEffectData.EndsByAttack).</summary>
+    public bool SubjectHasAttacked;
 }
 
 /// <summary>
@@ -103,7 +107,33 @@ public static class SightRules
 
     /// <summary>The Sees of <see cref="Look(CharacterController, CharacterController)"/> alone, without working out the concealment.</summary>
     internal static bool Sees(CharacterController viewer, CharacterController subject)
-        => subject != null && WhyUnseen(subject, PlainQuery(viewer, subject), out _) == SightCause.None;
+        => WhyUnseen(viewer, subject, out _) == SightCause.None;
+
+    /// <summary>
+    /// Why <paramref name="viewer"/> does not see <paramref name="subject"/> (None: it does) and that cause's name, without
+    /// working out the concealment (batch 17 step 3b: an attacker its target does not see, <see cref="UnseenAttacker"/>).
+    /// </summary>
+    internal static SightCause WhyUnseen(CharacterController viewer, CharacterController subject, out string why)
+    {
+        why = string.Empty;
+        return subject == null ? SightCause.NotInPlay : WhyUnseen(subject, PlainQuery(viewer, subject), out why);
+    }
+
+    /// <summary>
+    /// Whether <paramref name="creature"/> stands in darkness it cannot see through and is in effect blinded (DMG p.302;
+    /// reading R4 of the plan). Nothing in the game is that dark yet, so never (CMB-342); batch 17 step 5 answers it here for
+    /// what follows the creature itself (DR2), its Dexterity bonus to AC (<see cref="UnseenAttacker"/>). Whether it can see one
+    /// other creature is <see cref="IsHiddenByDarkness"/>.
+    /// </summary>
+    public static bool IsBlindedByDarkness(CharacterController creature) => false;
+
+    /// <summary>
+    /// Whether darkness keeps <paramref name="viewer"/> from seeing <paramref name="subject"/> (DMG p.302), judged for the pair
+    /// (DR1, DR2): a viewer in the dark sees a lit foe, and one in the light does not see a foe in the dark. Never yet, as
+    /// <see cref="IsBlindedByDarkness"/>; batch 17 step 5 answers it here with the darkness that <see
+    /// cref="Look(CharacterController, CharacterController)"/> then knows. Read by the favored enemy bonus (<see cref="PrecisionRules"/>).
+    /// </summary>
+    public static bool IsHiddenByDarkness(CharacterController viewer, CharacterController subject) => false;
 
     /// <summary>
     /// Whether <paramref name="attacker"/> may aim an attack at <paramref name="target"/> as a creature: it sees it, or it is
@@ -250,6 +280,8 @@ public static class SightRules
                     continue;
                 if (query.Outlined && CharacterController.FaerieFireNegatesConcealment(effect))
                     continue;
+                if (query.IgnoreBlur && IsSpell(effect, SpellNames.BLUR))
+                    continue;
 
                 int chance = EffectMissChance(effect, subject, viewer, query.Ranged);
                 if (chance > best)
@@ -326,7 +358,7 @@ public static class SightRules
             return true;
         for (int i = 0; i < records.Count; i++)
         {
-            if (records[i].HidesFrom(query.Viewer, subject))
+            if (records[i].HidesFrom(query.Viewer, subject) && !(query.SubjectHasAttacked && records[i].EndsByAttack))
                 return true;
         }
         return false;

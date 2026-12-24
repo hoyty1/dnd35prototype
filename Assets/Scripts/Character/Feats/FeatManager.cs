@@ -862,7 +862,7 @@ public static class FeatManager
     /// <summary>Does this character have Precise Shot (no penalty shooting into melee)?</summary>
     public static bool HasPreciseShot(CharacterStats stats) => stats.HasFeat("Precise Shot");
 
-    /// <summary>Does this character have Blind-Fight (reroll concealment miss)?</summary>
+    /// <summary>Does this character have Blind-Fight? Whether it helps against one foe is BlindFightRules.Helps.</summary>
     public static bool HasBlindFight(CharacterStats stats) => stats.HasFeat("Blind-Fight");
 
     /// <summary>Does this character have Combat Reflexes (extra AoOs)?</summary>
@@ -1047,10 +1047,12 @@ public static class FeatManager
     /// <summary>
     /// Check if a character can deflect an incoming ranged attack this round.
     /// Requirements: Deflect Arrows feat, at least one free hand, not flat-footed,
-    /// not already used this round, must be aware of the attack.
+    /// not already used this round, must be aware of the attack: <paramref name="perceivesAttacker"/>, whether it saw the
+    /// attacker when the shot was made (UnseenAttacker.NotPerceived; delegated RAW reading DR42, CHR-212).
     /// </summary>
-    public static bool CanDeflectArrow(CharacterController defender)
+    public static bool CanDeflectArrow(CharacterController defender, bool perceivesAttacker)
     {
+        if (!perceivesAttacker) return false;
         if (defender == null || defender.Stats == null) return false;
         if (!HasDeflectArrows(defender.Stats)) return false;
         if (defender.Stats.DeflectArrowsUsedThisRound) return false;
@@ -1070,9 +1072,9 @@ public static class FeatManager
     /// <summary>
     /// Attempt to deflect a ranged attack. Returns true if deflected (attack negated).
     /// </summary>
-    public static bool TryDeflectArrow(CharacterController defender, CharacterController attacker)
+    public static bool TryDeflectArrow(CharacterController defender, CharacterController attacker, bool perceivesAttacker)
     {
-        if (!CanDeflectArrow(defender)) return false;
+        if (!CanDeflectArrow(defender, perceivesAttacker)) return false;
 
         // Mark as used this round
         defender.Stats.DeflectArrowsUsedThisRound = true;
@@ -1173,7 +1175,7 @@ public static class FeatManager
     {
         if (!HasImprovedPreciseShot(attackerStats)) return false;
         // Ignore partial concealment (20%) but not total concealment (50%)
-        return missChancePercent < 50;
+        return missChancePercent < CombatCalculationService.TotalConcealmentMissChance;
     }
 
     /// <summary>

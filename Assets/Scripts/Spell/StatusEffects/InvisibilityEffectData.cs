@@ -145,6 +145,12 @@ public class InvisibilityEffectData
         => IsInvisible && (Sphere == null || Sphere.Hides(subject, viewer));
 
     /// <summary>
+    /// Whether an attack by its bearer ends this record for it (PHB p.245), as CharacterController.BreakInvisibility does: an
+    /// Invisibility Sphere's always, any other by <see cref="BreaksOnAttack"/>.
+    /// </summary>
+    internal bool EndsByAttack => Sphere != null || BreaksOnAttack;
+
+    /// <summary>
     /// Sets the caster reference and serializable name.
     /// </summary>
     public void SetCaster(CharacterController caster)
@@ -161,15 +167,6 @@ public class InvisibilityEffectData
     {
         if (!IsInvisible) return 0;
         return IsMoving ? HideBonusMoving : HideBonusStationary;
-    }
-
-    /// <summary>
-    /// Returns the attack roll bonus an invisible attacker receives.
-    /// PHB p.141: Invisible attacker gains +2 on attack rolls.
-    /// </summary>
-    public int GetAttackBonus()
-    {
-        return IsInvisible ? 2 : 0;
     }
 
     /// <summary>

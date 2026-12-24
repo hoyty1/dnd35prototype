@@ -14,7 +14,7 @@ namespace Tests.Combat
 ///
 /// Checks: AC, touch AC and the spell touch AC (SpellcastingComponent.GetTouchAC) without the Dexterity bonus and with
 /// no other penalty; a Dexterity penalty kept; uncanny dodge for barbarian 2 and rogue 4 but not barbarian 1 or rogue 3;
-/// the dodge bonuses; the shared readers (CharacterConditions.IsDexDenied, AttackCalculator.ShouldDenyDexToAC);
+/// the dodge bonuses; the shared readers (CharacterConditions.IsDexDenied and the sneak attack test);
 /// ThreatSystem.CanMakeAoO with and without Combat Reflexes; and the combat start through TurnService and a
 /// ConditionService wired as GameManager wires them: everyone flat-footed, each creature until its own first turn.
 /// Also: the spell touch AC equals TouchArmorClass (Haste, Blinded); the attack-of-opportunity count and the Combat
@@ -203,13 +203,13 @@ public static class FlatFootedRulesTests
         CharacterController attacker = Make("FF Attacker"), target = Make("FF Target"), barbarian = Make("FF Barbarian", "Barbarian", 2);
         try
         {
-            Assert(!AttackCalculator.ShouldDenyDexToAC(attacker, target, isFlanking: false) && !target.IsDexDenied,
+            Assert(!DeniedForSneak(attacker, target) && !target.IsDexDenied,
                 "Not flat-footed: Dexterity not denied");
             FlatFoot(target);
             FlatFoot(barbarian);
-            Assert(AttackCalculator.ShouldDenyDexToAC(attacker, target, isFlanking: false) && target.IsDexDenied,
-                "Flat-footed: AttackCalculator and CharacterConditions deny the Dexterity bonus (the sneak attack test, PHB p.50)");
-            Assert(!AttackCalculator.ShouldDenyDexToAC(attacker, barbarian, isFlanking: false) && !barbarian.IsDexDenied,
+            Assert(DeniedForSneak(attacker, target) && target.IsDexDenied,
+                "Flat-footed: the sneak attack test and CharacterConditions deny the Dexterity bonus (the sneak attack test, PHB p.50)");
+            Assert(!DeniedForSneak(attacker, barbarian) && !barbarian.IsDexDenied,
                 "Flat-footed barbarian 2 with uncanny dodge: not denied, so no sneak attack for being flat-footed (PHB p.26)");
         }
         finally
@@ -435,22 +435,23 @@ public static class FlatFootedRulesTests
         }
     }
 
+    private static readonly MethodInfo SneakDexGate = typeof(CharacterController).GetMethod("IsTargetDeniedDexForSneakAttack",
+        BindingFlags.Instance | BindingFlags.NonPublic);
+
+    /// <summary>The attack core's test of a denied Dexterity bonus, for a melee attack without a feint (PHB p.50).</summary>
+    private static bool DeniedForSneak(CharacterController attacker, CharacterController target)
+        => SneakDexGate != null && (bool)SneakDexGate.Invoke(attacker, new object[] { target, true, false, UnseenAttacker.Capture(attacker, target), null });
+
     private static void TestSneakAttackDexDenialConditions()
     {
         CharacterController rogue = Make("FF Rogue", "Rogue", 3), target = Make("FF Sneak Target");
         try
         {
-            MethodInfo gate = typeof(CharacterController).GetMethod("IsTargetDeniedDexForSneakAttack",
-                BindingFlags.Instance | BindingFlags.NonPublic);
-            Assert(gate != null, "Reflection: CharacterController.IsTargetDeniedDexForSneakAttack exists (TST-006)");
-            if (gate == null)
+            Assert(SneakDexGate != null, "Reflection: CharacterController.IsTargetDeniedDexForSneakAttack exists (TST-006)");
+            if (SneakDexGate == null)
                 return;
 
-            bool Denied()
-            {
-                object[] args = { target, true, false, null };
-                return (bool)gate.Invoke(rogue, args);
-            }
+            bool Denied() => DeniedForSneak(rogue, target);
 
             Assert(!Denied(), "Sneak attack test: a plain target is not denied its Dexterity bonus");
             target.ApplyConditionDirect(CombatConditionType.Blinded, 3, "FlatFootedTest");

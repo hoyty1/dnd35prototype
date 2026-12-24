@@ -3,29 +3,79 @@ using System.Text;
 using UnityEngine;
 
 /// <summary>
-/// Whether the attacker of one attack is unseen by its target (PHB p.151 Table 8-5 and note 2; DMG p.301; PHB p.257 for
-/// Blink): +2 on the attack roll and the target loses its Dexterity bonus to AC. Captured before the attack ends the
-/// attacker's invisibility (PHB p.245), as the weapon attack core does (CharacterController.PerformSingleAttackWithCritCore):
-/// the cast core at its InvisibilityBreak stage (CastContext.UnseenAttackerAtBreak), the maneuver resolver and the death
-/// touch before their own break (combat basics step 7, CMB-235, CMB-172).
+/// Whether the attacker of one attack is unseen by its target, and what that gives: +2 on the attack roll for an invisible or
+/// blinking attacker (PHB p.151 Table 8-5 and note 2, p.206; DR13), and the target's lost Dexterity bonus to AC for any
+/// attacker it cannot see, one in fog included (PHB p.136; CMB-350). One answer for every attack (batch 17 step 3b; CMB-167,
+/// CMB-372). Captured before the attack ends the attacker's invisibility (PHB p.245): by the weapon attack core
+/// (CharacterController.PerformSingleAttackWithCritCore), by the cast core at its InvisibilityBreak stage
+/// (CastContext.UnseenAttackerAtBreak), by the maneuver resolver and the death touch before their own break (combat basics
+/// step 7, CMB-235, CMB-172). The default value is an attacker in plain view.
 /// </summary>
 public struct UnseenAttacker
 {
-    /// <summary>+2 when the target cannot see the attacker (invisibility or Blink; the two are one Table 8-5 term).</summary>
-    public int AttackBonus;
-    /// <summary>The target loses its Dexterity bonus to AC (and its dodge bonuses with it) against this attack.</summary>
-    public bool DeniesTargetDex;
+    /// <summary>+2 on attack rolls against a target that cannot see an invisible or blinking attacker.</summary>
+    public const int InvisibleAttackBonus = 2;
 
-    /// <summary>The state of <paramref name="attacker"/> against <paramref name="target"/> now.</summary>
+    private int _attackBonus;
+    private bool _deniesDex;
+    private bool _blindFightHelps;
+
+    /// <summary>
+    /// The target does not see the attacker (SightRules), so it is not aware of the attack: no Deflect Arrows (PHB p.93,
+    /// DR42; CHR-212). A blinking attacker is seen (DR16), though it strikes as an invisible one.
+    /// </summary>
+    public bool NotPerceived { get; private set; }
+
+    /// <summary>What the attacker is, for the log: "Invisible attacker", "Blinking attacker" or "Unseen attacker (Fog Cloud)".</summary>
+    public string Label { get; private set; }
+
+    /// <summary>
+    /// The attack roll bonus: <see cref="InvisibleAttackBonus"/> once, whether the attacker is invisible, blinks or both, and
+    /// 0 against a blinded or sightless target (PHB p.151 note 2, p.309), or in melee against one that Blind-Fight helps
+    /// (PHB p.89). Uncanny dodge does not take it away.
+    /// </summary>
+    public int AttackBonus(bool isRanged) => _blindFightHelps && !isRanged ? 0 : _attackBonus;
+
+    /// <summary>
+    /// The target loses its Dexterity bonus to AC (and its dodge bonuses with it) against this attack. Uncanny dodge keeps it
+    /// (PHB p.26, p.50; DR25), and so does Blind-Fight in melee (PHB p.89). Neither helps a creature that is itself blinded.
+    /// </summary>
+    public bool DeniesTargetDex(bool isRanged) => _deniesDex && !(_blindFightHelps && !isRanged);
+
+    /// <summary>
+    /// The state of <paramref name="attacker"/> against <paramref name="target"/> now (null: anybody with ordinary eyes). Pure.
+    /// </summary>
     public static UnseenAttacker Capture(CharacterController attacker, CharacterController target)
     {
-        if (attacker == null || target == null)
-            return default;
-        return new UnseenAttacker
+        var u = new UnseenAttacker { Label = string.Empty };
+        if (attacker == null)
+            return u;
+
+        bool invisible = SightRules.IsInvisibleTo(target, attacker);
+        // The blinking creature strikes as an invisible one, unless the target sees the invisible (PHB p.206).
+        bool blinks = attacker.HasActiveBlinkEffect && (target == null || !target.CanSeeInvisible(attacker));
+        bool unseen = invisible;
+        string why = string.Empty;
+        if (target != null)
         {
-            AttackBonus = Mathf.Max(attacker.GetInvisibleAttackerBonus(target), attacker.GetBlinkAttackerBonus(target)),
-            DeniesTargetDex = attacker.ShouldDenyTargetDexToAC(target) || attacker.BlinkDeniesDexToAC(target)
-        };
+            SightCause cause = SightRules.WhyUnseen(target, attacker, out why);
+            if (cause != SightCause.NotInPlay)
+                unseen = cause != SightCause.None;
+            u.NotPerceived = unseen;
+        }
+        if (!unseen && !blinks)
+            return u;
+
+        u.Label = invisible ? "Invisible attacker" : blinks ? "Blinking attacker" : "Unseen attacker (" + why + ")";
+        bool blinded = target != null && (target.HasCondition(CombatConditionType.Blinded) || SightRules.IsBlindedByDarkness(target));
+        bool sightless = MirrorImageRules.IsSightless(target);
+        if ((invisible || blinks) && !blinded && !sightless)
+            u._attackBonus = InvisibleAttackBonus;
+        // A creature without eyes (an ooze, a grimlock) never used sight to defend itself: hiding from sight gains nothing
+        // (PHB p.309). Batch 17 step 7 asks for its blindsight's range instead.
+        u._deniesDex = blinded || (!sightless && (target == null || target.Stats == null || !target.Stats.HasUncannyDodge));
+        u._blindFightHelps = !blinded && BlindFightRules.Helps(target, attacker);
+        return u;
     }
 }
 
@@ -241,7 +291,7 @@ public static class TouchAttackRules
             }
 
             UnseenAttacker u = unseen ?? UnseenAttacker.Capture(attacker, target);
-            t.UnseenAttackerBonus = Mathf.Max(0, u.AttackBonus);
+            t.UnseenAttackerBonus = Mathf.Max(0, u.AttackBonus(isRanged));
         }
 
         return t;
@@ -288,7 +338,7 @@ public static class TouchAttackRules
                 bool opponentIsAttacker = target.IsGrapplingWith(attacker);
                 bool grappledByAnother = target.HasCondition(CombatConditionType.Grappled) && !opponentIsAttacker;
                 bool pinnedByAnother = target.HasCondition(CombatConditionType.Pinned) && !opponentIsAttacker;
-                bool deniesDex = u.DeniesTargetDex || grappledByAnother || pinnedByAnother;
+                bool deniesDex = u.DeniesTargetDex(isRanged) || grappledByAnother || pinnedByAnother;
                 // One Dexterity bonus to lose, whatever denies it.
                 if (deniesDex && dexBonus > 0)
                     ac.DexDenied = -dexBonus;
@@ -321,9 +371,12 @@ public static class TouchAttackRules
 
     /// <summary>
     /// The miss chance of a touch attack that hit (PHB p.152): the target's concealment against the attacker, or 50% for a
-    /// blinded attacker, whichever is higher, rolled once on d100 (<paramref name="roll"/>; no roll and false when there
-    /// is no miss chance or either creature is unknown). <paramref name="blinkAlreadyRolled"/>: the spell passed its 50% roll
-    /// against this blinking target, so Blink is left out (PHB p.206; batch 17 step 3). True when the attack misses.
+    /// blinded attacker, whichever is higher, or a higher chance that is no concealment, rolled on d100
+    /// (<paramref name="roll"/>; no roll and false when there is no miss chance or either creature is unknown). In melee
+    /// Blind-Fight rolls a miss that concealment caused once more (PHB p.89; <see cref="MissChanceRoll"/>), and Improved
+    /// Precise Shot drops a ranged touch's concealment short of total (PHB p.96; CHR-210).
+    /// <paramref name="blinkAlreadyRolled"/>: the spell passed its 50% roll against this blinking target, so Blink is left out
+    /// (PHB p.206; batch 17 step 3). True when the attack misses.
     /// </summary>
     public static bool MissesByConcealment(CharacterController attacker, CharacterController target, bool isRanged,
         out int roll, out int missChance, bool blinkAlreadyRolled = false)
@@ -332,11 +385,14 @@ public static class TouchAttackRules
         missChance = 0;
         if (attacker == null || target == null)
             return false;
-        missChance = target.GetMissChance(attacker, isRanged, blinkAlreadyRolled);
-        if (missChance <= 0)
-            return false;
-        roll = DiceRoller.D100();
-        return CombatCalculationService.ConcealmentMiss(roll, missChance);
+        int concealment = target.GetConcealmentMissChance(attacker, isRanged, blinkAlreadyRolled);
+        int other = target.GetNonConcealmentMissChance(attacker, isRanged, blinkAlreadyRolled);
+        if (isRanged && FeatManager.ShouldIgnoreConcealment(attacker.Stats, concealment))
+            concealment = 0;
+        MissChanceRoll r = MissChanceRoll.Resolve(attacker, target, isRanged, concealment, other);
+        roll = r.Roll;
+        missChance = r.Chance;
+        return r.Misses;
     }
 
     /// <summary>The words a touch log line appends for a hit lost to concealment (<see cref="MissesByConcealment"/>).</summary>
@@ -366,7 +422,8 @@ public static class TouchAttackRules
         => $" but misses: the blinking attacker was ethereal as it struck ({roll} ≤ {missChance}%)";
 
     /// <summary>
-    /// The miss chances a nonspell touch attack that hit still meets, in the weapon core's order: concealment
+    /// The miss chances a nonspell touch attack that hit still meets (and a disarm or sunder that won its opposed attack
+    /// rolls, both melee attacks, PHB p.155, p.158; CMB-382), in the weapon core's order: concealment
     /// (<see cref="MissesByConcealment"/>), then the blinking attacker's own 20% (<see cref="MissesByAttackerBlink"/>).
     /// <paramref name="note"/>: the words the log line appends when the hit is lost (else empty). True when it misses.
     /// </summary>

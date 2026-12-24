@@ -662,43 +662,6 @@ public static class AttackCalculator
     }
 
     // ========================================================================
-    // DEXTERITY DENIAL
-    // ========================================================================
-
-    /// <summary>
-    /// Determine if a target should be denied their Dexterity bonus to AC.
-    /// Checks for conditions like Blink, invisibility, flat-footed, etc.
-    /// </summary>
-    /// <param name="attacker">The attacking character.</param>
-    /// <param name="target">The target character.</param>
-    /// <param name="isFlanking">Whether the attacker is flanking.</param>
-    /// <returns>True if the target is denied DEX to AC.</returns>
-    public static bool ShouldDenyDexToAC(CharacterController attacker, CharacterController target, bool isFlanking)
-    {
-        if (target == null || target.Stats == null)
-            return false;
-
-        // Flanking denies DEX
-        if (isFlanking)
-            return true;
-
-        // Flat-footed denies DEX, unless the target has uncanny dodge (PHB p.137; CMB-028)
-        if (target.Stats.IsDexDeniedByFlatFooted)
-            return true;
-
-        // Blink can deny DEX if target can't see invisible
-        if (attacker != null && attacker.HasActiveBlinkEffect && attacker.BlinkDeniesDexToAC(target))
-            return true;
-
-        // Invisible attacker denies DEX (unless the target can see invisible or shares its Invisibility Sphere, or a
-        // Glitterdust or Faerie Fire outline shows where the attacker is: CharacterController.ShouldDenyTargetDexToAC)
-        if (attacker != null && attacker.ShouldDenyTargetDexToAC(target))
-            return true;
-
-        return false;
-    }
-
-    // ========================================================================
     // COMPLETE FEAT MODIFIER CALCULATION
     // ========================================================================
 
