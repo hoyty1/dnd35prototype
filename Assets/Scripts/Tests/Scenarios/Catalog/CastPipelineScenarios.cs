@@ -2945,7 +2945,7 @@ namespace Tests.Scenarios
         // ── rules/cast-ai-* (batch 11 step 6) ───────────────────────────
 
         /// <summary>Spends every prepared slot of <paramref name="c"/> except one holding each of <paramref name="keepSpellIds"/>.</summary>
-        private static void SpendAllBut(CharacterController c, params string[] keepSpellIds)
+        internal static void SpendAllBut(CharacterController c, params string[] keepSpellIds)
         {
             if (keepSpellIds.Length == 1)
             {

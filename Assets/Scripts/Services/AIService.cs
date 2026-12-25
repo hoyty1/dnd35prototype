@@ -509,6 +509,10 @@ public class AIService : MonoBehaviour
             targetPC = SelectBestTarget(npc, _gameManager.GetAllCharactersForAI());
             if (targetPC == null)
             {
+                var groped = new ActionOutcome();
+                yield return _gameManager.StartCoroutine(TryGropeForAI(npc, groped));
+                if (CombatEnded() || !npc.CanTakeTurnActions() || groped.CoreOutcome is true)
+                    yield break;
                 string npcName = npc.Stats != null ? npc.Stats.CharacterName : npc.name;
                 _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Failure("", $"{npcName} cannot find a target and keeps searching the battlefield."));
                 yield break;
@@ -914,6 +918,10 @@ public class AIService : MonoBehaviour
         }
     }
 
+    /// <summary>
+    /// The move action of a creature with no target: it looks or listens again for what it noticed, or walks off to search. The ordinary AI
+    /// turn's, and an AI-run summon's (GameManager.AI_SummonedCreature).
+    /// </summary>
     private IEnumerator ExecuteSearchTurnWhenNoTargets(CharacterController npc)
     {
         if (npc == null || npc.Stats == null || npc.Actions == null)
@@ -921,6 +929,13 @@ public class AIService : MonoBehaviour
 
         string npcName = npc.Stats.CharacterName;
         _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{npcName} has no valid targets and starts searching."));
+
+        // Needs no movement: an entangled or rooted creature listens as well as any (the entry's own gate tests the move action).
+        if (TryLookAgainForAI(npc))
+        {
+            yield return CombatPacing.Wait(0.35f);
+            yield break;
+        }
 
         if (!npc.Actions.HasMoveAction || npc.Stats.MovementBlockedByCondition)
         {
@@ -949,6 +964,59 @@ public class AIService : MonoBehaviour
 
         _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"{npcName} moves to search for enemies."));
         yield return CombatPacing.Wait(0.35f);
+    }
+
+    /// <summary>
+    /// The move action of a creature with no target that noticed a foe since its last turn but cannot tell from where (batch 17 step 9; AI
+    /// tuning): it looks, listens or smells again, by the sense that serves it best, instead of walking off anywhere.
+    /// </summary>
+    private bool TryLookAgainForAI(CharacterController npc)
+    {
+        LastKnownPositionTracker tracker = npc.GetComponent<LastKnownPositionTracker>();
+        List<CharacterController> all = _gameManager.GetAllCharactersForAI();
+        if (tracker == null || !GropeRules.TryFindPresence(npc, tracker, all, out Vector2Int? way, out _) || way.HasValue || !AiLegal.CanUse(npc, ActionIds.LookAgain, _gameManager))
+            return false;
+        bool spot = NoticeRules.TryAgainRefusal(npc, NoticeRules.SpotVariant) == null, listen = NoticeRules.TryAgainRefusal(npc, NoticeRules.ListenVariant) == null;
+        ActionContext ctx = ActionContext.For(ActionIds.LookAgain, npc, ActorSource.AI);
+        ctx.Variant = NoticeRules.TryAgainRefusal(npc, NoticeRules.SmellVariant) == null ? NoticeRules.SmellVariant
+            : listen && (!spot || npc.Stats.GetSkillBonus("Listen") >= npc.Stats.GetSkillBonus("Spot")) ? NoticeRules.ListenVariant : NoticeRules.SpotVariant;
+        AiDecisionTrace.Record(npc, "LookAgain", ctx.Variant, "none", 0f, "it noticed something and cannot tell from where");
+        return _gameManager.RunAIActionNow(ctx).Performed;
+    }
+
+    /// <summary>
+    /// The standard action left to a creature that has no target even after its search (batch 17 step 9, CMB-303; DMG p.295): it gropes for a foe it
+    /// noticed since its last turn in the two squares nearest to where it noticed it (GropeRules.AimFor).
+    /// </summary>
+    private IEnumerator TryGropeForAI(CharacterController npc, ActionOutcome outcome = null)
+    {
+        if (npc == null || npc.Stats == null || !npc.CanTakeTurnActions() || !AiLegal.CanUse(npc, ActionIds.Grope, _gameManager))
+            yield break;
+        GropeRequest squares = GropeRules.AimFor(npc, _gameManager.GetAllCharactersForAI());
+        if (squares == null)
+            yield break;
+        ActionContext ctx = ActionContext.For(ActionIds.Grope, npc, ActorSource.AI);
+        ctx.CoreRequest = squares;
+        AiDecisionTrace.Record(npc, "Grope", squares.First.Coords + "+" + squares.Second.Coords, "none", 0f, "it noticed a foe and has no target");
+        ActionOutcome done = _gameManager.RunAIActionNow(ctx);
+        if (outcome != null)
+            outcome.CoreOutcome = done.CoreOutcome;
+        if (done.Performed)
+            yield return CombatPacing.Wait(0.5f);
+    }
+
+    /// <summary>
+    /// The search of an AI-run summon whose command leaves it no target (batch 17 step 9): with a foe noticed and not located, the look, the
+    /// walk and the groping of the ordinary AI turn; otherwise it stands by, as before.
+    /// </summary>
+    internal IEnumerator SearchForSummon(CharacterController summon, System.Func<CharacterController> selectTarget)
+    {
+        LastKnownPositionTracker tracker = summon != null ? summon.GetComponent<LastKnownPositionTracker>() : null;
+        if (tracker == null || !GropeRules.TryFindPresence(summon, tracker, _gameManager.GetAllCharactersForAI(), out _, out _))
+            yield break;
+        yield return _gameManager.StartCoroutine(ExecuteSearchTurnWhenNoTargets(summon));
+        if (!CombatEnded() && summon.CanTakeTurnActions() && selectTarget() == null)
+            yield return _gameManager.StartCoroutine(TryGropeForAI(summon));
     }
 
     /// <summary>How far away the AI looks for a foe of which it knows the direction only (AI tuning).</summary>
@@ -3794,6 +3862,29 @@ public class AIService : MonoBehaviour
         // square or in a random direction just the same (batch 17 step 8).
         if (!SightRules.Sees(npc, closestPC) && !SightRules.IsBlindOrInTheDark(npc))
         {
+            // A ray needs no sight of its target (PHB p.175; batch 17 step 9): it goes to the square where the caster believes the foe to be,
+            // and comes before the weapon, as the casts below do; the move toward the square follows either way. The spells that need sight are not tried.
+            if (TryExecuteSpellcastAction(npc, closestPC, SpellAimRules.IsRay))
+            {
+                if (_gameManager.ReadiedCastDeferred) yield return _gameManager.WaitForDeferredReadiedCast();
+                yield return CombatPacing.Wait(0.8f);
+                if (CombatEnded() || !npc.CanTakeTurnActions())
+                    yield break;
+                // The ray felled the foe, or was the miss that made the caster give its square up (batch 17 step 9): another target, or a
+                // search as with none. Never a move toward where the foe really is (DR11).
+                if (closestPC == null || closestPC.Stats == null || closestPC.Stats.IsDead || !SightRules.Sees(npc, closestPC) && !tracker.HasLastKnownPosition(closestPC))
+                {
+                    closestPC = SelectBestTarget(npc, _gameManager.GetAllCharactersForAI());
+                    if (closestPC == null)
+                        yield return _gameManager.StartCoroutine(ExecuteSearchTurnWhenNoTargets(npc));
+                    else if (SightRules.Sees(npc, closestPC))
+                        yield return _gameManager.StartCoroutine(KeepsRoutineAfterAbility(npc) ? ExecuteRangedKiterTurn(npc) : UseMoveAfterStandardAction(npc, closestPC, CombatStyle.Ranged));
+                    // Another foe it remembers: on with it below, where it believes it to be.
+                    if (closestPC == null || SightRules.Sees(npc, closestPC))
+                        yield break;
+                }
+            }
+
             // What it knows of the square it learned from its turn-start checks, a blow or an earlier sight (NoticeRules,
             // SightRecorder; DMG p.295, AI-007): it rolls nothing here.
             // The blind attack is declared only when the attack guard allows it (D1: reach, range, ammunition); otherwise the

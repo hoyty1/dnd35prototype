@@ -87,6 +87,11 @@ public static class AttackLegalityTests
             Run(TestPlayersClickInTheDark);
             Run(TestPlayersClickOnABigFoe);
             Run(TestSquareAtAHeight);
+            Run(TestGropeSquares);
+            Run(TestGropeIsAnAttack);
+            Run(TestGropeAboveOrBelow);
+            Run(TestManeuverAtSquare);
+            Run(TestRayAtSquare);
         }
         finally
         {
@@ -788,7 +793,7 @@ public static class AttackLegalityTests
         Object.DestroyImmediate(friend.gameObject);
     }
 
-    /// <summary>A free square may be struck at a given height: the player's touch at a foe that hovers beside a blinded caster (step 9 takes its list away).</summary>
+    /// <summary>A free square may be struck at a given height: the player's touch at a foe that hovers beside a blinded caster.</summary>
     private static void TestSquareAtAHeight()
     {
         CharacterController a = Swordsman("AL_HeightA", -40, -140), t = Create("AL_HeightT", new Vector2Int(-39, -140), CharacterTeam.Enemy);
@@ -807,6 +812,191 @@ public static class AttackLegalityTests
         {
             gm.NPCs.Remove(t);
         }
+    }
+
+    private static GropeRequest Grope(int x, int y, int x2, int y2, int? feet = null, int? feet2 = null)
+        => new GropeRequest(AttackSquare.Free(new Vector2Int(x, y), feet), AttackSquare.Free(new Vector2Int(x2, y2), feet2));
+
+    /// <summary>Which two squares may be groped in, and what a touch there finds (batch 17 step 9, DMG p.295).</summary>
+    private static void TestGropeSquares()
+    {
+        CharacterController a = Swordsman("AL_GropeA", -40, -150), t = Create("AL_GropeT", new Vector2Int(-39, -150), CharacterTeam.Enemy);
+        LastKnownPositionTracker knows = LastKnownPositionTracker.Ensure(a);
+        GameManager gm = GameManager.Instance;
+        gm.PCs.Add(a);
+        gm.NPCs.Add(t);
+        try
+        {
+            Assert(!GropeRules.Check(a, Grope(-39, -150, -39, -149)).Ok, "Grope: not where it sees a creature");
+            Hide(t);
+            knows.ForgetTarget(t);
+            Assert(GropeRules.Check(a, Grope(-39, -150, -39, -149)).Ok && GropeRules.Check(a, Grope(-41, -150, -41, -149)).Ok, "Grope: any two adjacent squares in reach, whoever is there");
+            Assert(!GropeRules.Check(a, Grope(-39, -150, -41, -150)).Ok, "Grope: not two squares apart");
+            Assert(!GropeRules.Check(a, Grope(-39, -150, -39, -150)).Ok, "Grope: nor the same one twice");
+            Assert(!GropeRules.Check(a, Grope(-40, -150, -39, -150)).Ok, "Grope: nor its own");
+            Assert(GropeRules.Check(a, Grope(-39, -150, -38, -150)).Bar == LegalityBar.Reach, "Grope: nor one out of reach");
+            Assert(GropeRules.Check(a, Grope(-39, -150, -39, -150, 0, 5)).Ok, "Grope: a square and the one above it are adjacent");
+            Assert(GropeRules.AimFor(a, gm.GetAllCharactersForAI()) == null, "Grope: the AI has no cause to, though a foe stands beside it");
+
+            int d20 = 19, d100 = 90;
+            var rolled = new List<int>();
+            ScenarioHooks.RollFilter = (sides, ctx, natural) => { rolled.Add(sides); return sides == 20 ? d20 : sides == 100 ? d100 : natural; };
+            int hp = t.Stats.CurrentHP;
+            Assert(GropeRules.Resolve(a, Grope(-39, -150, -39, -149), gm) && knows.IsPinpointedThisRound(t) && t.Stats.CurrentHP == hp, "Grope: a touch finds the foe's square and does no damage");
+            string foundDice = string.Join(",", rolled.FindAll(s => s == 20 || s == 100));
+            knows.ForgetTarget(t);
+            d100 = 10;
+            rolled.Clear();
+            Assert(!GropeRules.Resolve(a, Grope(-39, -150, -39, -149), gm) && !knows.HasLastKnownPosition(t), "Grope: half of them miss");
+            d100 = 90;
+            d20 = 2;
+            t.Stats.DEX = 30;
+            rolled.Clear();
+            Assert(!GropeRules.Resolve(a, Grope(-39, -150, -39, -149), gm) && foundDice == string.Join(",", rolled.FindAll(s => s == 20 || s == 100)), "Grope: a touch that misses rolls the same dice", foundDice + " / " + string.Join(",", rolled));
+        }
+        finally
+        {
+            ScenarioHooks.RollFilter = null;
+            gm.PCs.Remove(a);
+            gm.NPCs.Remove(t);
+        }
+    }
+
+    /// <summary>Wards and bodies that a groping touch cannot reach (PHB p.241, p.274, MM p.310-311).</summary>
+    private static void TestGropeIsAnAttack()
+    {
+        CharacterController a = Swordsman("AL_GropeWardA", -40, -180), t = Create("AL_GropeWardT", new Vector2Int(-39, -180), CharacterTeam.Enemy);
+        LastKnownPositionTracker knows = LastKnownPositionTracker.Ensure(a);
+        GameManager gm = GameManager.Instance;
+        gm.PCs.Add(a);
+        gm.NPCs.Add(t);
+        int touches = 0, percents = 0, save = 2;
+        bool Finds()
+        {
+            knows.ForgetTarget(t);
+            touches = percents = 0;
+            return GropeRules.Resolve(a, Grope(-39, -180, -39, -179), gm);
+        }
+        ScenarioHooks.RollFilter = (sides, ctx, natural) =>
+        {
+            if (sides == 20 && ctx == GropeRules.TouchDiceContext) { touches++; return 19; }
+            if (sides == 100) { percents++; return 90; }
+            return sides == 20 && ctx != null && ctx.Contains("save vs") ? save : natural;
+        };
+        try
+        {
+            Hide(t);
+            Ward(a, SpellNames.SANCTUARY, 15);
+            Assert(Finds() && !a.Stats.SanctuaryActive, "Grope: finds the foe, and ends the groper's own Sanctuary (PHB p.274)");
+
+            Ward(t, SpellNames.SANCTUARY, 15);
+            Assert(!Finds() && touches == 2 && percents == 2, "Grope: a failed save against Sanctuary finds nothing, with the same dice", touches + "/" + percents);
+            Ward(t, SpellNames.SANCTUARY, 15);
+            save = 20;
+            Assert(Finds(), "Grope: one that saves is not kept off");
+            t.Stats.SanctuaryActive = false;
+            t.Stats.ActiveSanctuaryEffect = null;
+
+            string type = a.Stats.CreatureType;
+            bool mindless = a.Stats.IsMindless;
+            Ward(t, SpellNames.HIDE_FROM_UNDEAD, 14);
+            a.Stats.CreatureType = "Undead";
+            a.Stats.IsMindless = true;
+            Assert(!Finds() && touches == 2, "Grope: a mindless undead finds nobody hidden from undead (PHB p.241)");
+            a.Stats.CreatureType = type;
+            a.Stats.IsMindless = mindless;
+            t.Stats.HideFromUndeadActive = false;
+            t.Stats.ActiveHideFromUndeadEffect = null;
+
+            t.ConfigureIncorporeal(true);
+            Assert(!Finds() && touches == 2 && percents == 2, "Grope: a mundane sword passes through the incorporeal, with the same dice");
+            a.GetEquippedMainWeapon().EnhancementBonus = 1;
+            Assert(Finds(), "Grope: a magic one can meet it (MM p.310)");
+        }
+        finally
+        {
+            ScenarioHooks.RollFilter = null;
+            gm.PCs.Remove(a);
+            gm.NPCs.Remove(t);
+        }
+    }
+
+    /// <summary>What the AI noticed straight above or below it is felt for there.</summary>
+    private static void TestGropeAboveOrBelow()
+    {
+        CharacterController a = Swordsman("AL_GropeHighA", -40, -190), t = Create("AL_GropeHighT", new Vector2Int(-40, -190), CharacterTeam.Enemy);
+        LastKnownPositionTracker knows = LastKnownPositionTracker.Ensure(a);
+        a.SetElevation(10, "test");
+        Hide(t);
+        knows.ForgetTarget(t);
+        var all = new List<CharacterController> { a, t };
+        knows.NotePresence(t, Vector2Int.zero, below: true);
+        GropeRequest down = GropeRules.AimFor(a, all);
+        knows.NotePresence(t, Vector2Int.zero);
+        GropeRequest up = GropeRules.AimFor(a, all);
+        Assert(down != null && down.First.Feet == 5 && down.First.Coords == a.GridPosition && down.Second.Feet == 5, "Grope: below, for what it noticed below");
+        Assert(up != null && up.First.Feet > 10, "Grope: above, for what it noticed above");
+        t.SetElevation(0, "test");
+        knows.ForgetTarget(t);
+    }
+
+    private static Legality TripAt(CharacterController a, CharacterController t, AttackSquare? square, out AttackAim aim, SpecialAttackType type = SpecialAttackType.Trip)
+        => ManeuverAimRules.Check(new ManeuverRequest { Attacker = a, Target = t, Type = type, Intent = AttackIntent.ForManeuver(type), Square = square }, out aim);
+
+    /// <summary>A maneuver at an unseen foe goes to the square where the attacker believes it to be (batch 17 step 9, CMB-447).</summary>
+    private static void TestManeuverAtSquare()
+    {
+        CharacterController a = Swordsman("AL_ManA", -40, -160), t = Create("AL_ManT", new Vector2Int(-39, -160), CharacterTeam.Enemy);
+        LastKnownPositionTracker knows = LastKnownPositionTracker.Ensure(a);
+        Assert(!ManeuverAimRules.IsAtSquare(new ManeuverRequest { Attacker = a, Target = t, Type = SpecialAttackType.Trip }), "Maneuver: a foe it sees is tripped as a creature");
+        Hide(t);
+        knows.ForgetTarget(t);
+        Assert(ManeuverAimRules.IsAtSquare(new ManeuverRequest { Attacker = a, Target = t, Type = SpecialAttackType.Trip })
+            && !ManeuverAimRules.IsAtSquare(new ManeuverRequest { Attacker = a, Target = t, Type = SpecialAttackType.CoupDeGrace }), "Maneuver: one it does not see, at a square (a coup de grace is CMB-282's)");
+        Assert(!TripAt(a, t, null, out _).Ok, "Maneuver: with no idea where it is there is nothing to trip");
+        knows.Pinpoint(t);
+        Place(t, -39, -159);
+        foreach (SpecialAttackType type in new[] { SpecialAttackType.Trip, SpecialAttackType.Grapple, SpecialAttackType.Disarm, SpecialAttackType.Sunder, SpecialAttackType.BullRushAttack, SpecialAttackType.Feint })
+            Assert(TripAt(a, t, null, out AttackAim aim, type).Ok && aim.Square == new Vector2Int(-39, -160) && aim.Meant == t, "Maneuver: the square it remembers is tried, not the true one: " + type);
+        TripAt(a, t, null, out AttackAim gone);
+        var req = new ManeuverRequest { Attacker = a, Target = t, Type = SpecialAttackType.Trip, Intent = AttackIntent.ForManeuver(SpecialAttackType.Trip) };
+        Assert(ManeuverAimRules.FindStruck(req, gone) == null, "Maneuver: nobody is there");
+        SpecialAttackResult missed = ManeuverAimRules.AsTold(req, gone, new SpecialAttackResult { Log = "AL_ManT dodges" });
+        SpecialAttackResult empty = ManeuverAimRules.MeetNobody(req, gone);
+        Assert(missed.Log == empty.Log && !missed.Log.Contains("AL_ManT"), "Maneuver: a miss and nobody there read the same", missed.Log + " / " + empty.Log);
+        var held = new SpecialAttackResult { Log = "full", TouchHit = true };
+        Assert(ManeuverAimRules.AsTold(req, gone, held) == held, "Maneuver: one that laid hands on somebody is told in full");
+
+        var push = new ManeuverRequest { Attacker = a, Target = t, Type = SpecialAttackType.BullRushAttack, Intent = AttackIntent.ForManeuver(SpecialAttackType.BullRushAttack) };
+        var withstood = new SpecialAttackResult { Log = "withstood" };
+        Assert(!ManeuverAimRules.MissedTheSquare(gone, t, withstood, ManeuverAimRules.AsTold(push, gone, withstood)) && ManeuverAimRules.MissedTheSquare(gone, null, empty, ManeuverAimRules.AsTold(req, gone, empty))
+            && ManeuverAimRules.MissedTheSquare(gone, t, withstood, ManeuverAimRules.AsTold(req, gone, withstood)), "Maneuver: only one that touched nobody counts as a miss at the square");
+
+        AttackSquare free = AttackSquare.Free(new Vector2Int(-39, -159));
+        TripAt(a, t, free, out AttackAim guess);
+        Assert(guess != null && ManeuverAimRules.FindStruck(req, guess) == t, "Maneuver: a guessed square can find it");
+        Assert(TripAt(a, t, AttackSquare.Free(new Vector2Int(-38, -160)), out _).Bar == LegalityBar.Reach, "Maneuver: a square out of reach is refused");
+        Assert(TripAt(a, t, AttackSquare.Free(new Vector2Int(-38, -160)), out _, SpecialAttackType.BullRushAttack).Bar == LegalityBar.Reach, "Maneuver: a bull rush needs an adjacent one (PHB p.154)");
+    }
+
+    /// <summary>A ray or a touch goes at a square within the spell's range (batch 17 step 9, SPL-329; PHB p.175).</summary>
+    private static void TestRayAtSquare()
+    {
+        CharacterController a = Swordsman("AL_RayA", -40, -170), t = Create("AL_RayT", new Vector2Int(-35, -170), CharacterTeam.Enemy);
+        LastKnownPositionTracker knows = LastKnownPositionTracker.Ensure(a);
+        SpellData ray = SpellDatabase.GetSpell(DND35e.Identifiers.SpellNames.RAY_OF_FROST), missile = SpellDatabase.GetSpell(DND35e.Identifiers.SpellNames.MAGIC_MISSILE),
+            grasp = SpellDatabase.GetSpell(DND35e.Identifiers.SpellNames.SHOCKING_GRASP);
+        Assert(SpellAimRules.GoesAtSquares(ray) && SpellAimRules.IsRay(ray) && SpellAimRules.GoesAtSquares(grasp) && !SpellAimRules.IsRay(grasp) && !SpellAimRules.GoesAtSquares(missile),
+            "Ray: rays and touches go at squares, a targeted spell does not (PHB p.175)");
+        Hide(t);
+        knows.ForgetTarget(t);
+        Assert(!SpellAimRules.KnowsWhereToAimRay(a, t) && SpellTargetingService.CanSeeOrTouch(a, t, ray) && !SpellTargetingService.CanSeeOrTouch(a, t, missile), "Ray: legal at the unseen, but the caster must have an idea where");
+        knows.Pinpoint(t);
+        Place(t, -35, -168);
+        Assert(SpellAimRules.KnowsWhereToAimRay(a, t) && SpellAimRules.Check(a, t, null, ray, 6, out AttackAim aim).Ok && aim.Square == new Vector2Int(-35, -170), "Ray: it goes to the square the caster remembers");
+        Assert(SpellAimRules.Check(a, t, AttackSquare.Free(new Vector2Int(-35, -168)), ray, 6, out aim).Ok, "Ray: or to one it names");
+        Assert(SpellAimRules.Check(a, t, null, ray, 4, out _).Bar == LegalityBar.Range, "Ray: not beyond its range");
+        Assert(SpellAimRules.Check(a, t, null, grasp, 1, out _).Bar != LegalityBar.None, "Ray: nor a touch beyond reach");
     }
 
     private static CharacterController StruckAt(CharacterController a, CharacterController t, int? feet)

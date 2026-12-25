@@ -1037,6 +1037,8 @@ public class SpecialAttackResult
     public bool Success;
     /// <summary>A trip's or grapple's touch attack hit (or a join's automatic grab), whatever the opposed check then said: the target was struck (NoticeRules.OnStruck).</summary>
     public bool TouchHit;
+    /// <summary>The defender of a failed disarm tried to disarm the attacker in turn (PHB p.155): somebody was there.</summary>
+    public bool CounterAttempted;
     public string ManeuverName;
     public string Log;
     public int CheckRoll;

@@ -324,7 +324,7 @@ public partial class GameManager : MonoBehaviour
     public bool IsPlayerTurn => ActivePC != null;
 
     // Current attack mode being selected for
-    public enum PendingAttackMode { Single, FullAttack, DualWield, CastSpell, LayOnHands }
+    public enum PendingAttackMode { Single, FullAttack, DualWield, CastSpell, LayOnHands, Grope }
 
     public enum AttackType
     {
@@ -3238,19 +3238,20 @@ public partial class GameManager : MonoBehaviour
         return false;
     }
 
-    private void BreakInvisibilityOnHostileSpellCast(CharacterController caster, SpellData spell, CharacterController primaryTarget = null, List<CharacterController> areaTargets = null)
+    private void BreakInvisibilityOnHostileSpellCast(CharacterController caster, SpellData spell, CharacterController primaryTarget = null, List<CharacterController> areaTargets = null, bool atSquare = false)
     {
         if (caster == null || spell == null)
             return;
 
-        if (!IsHostileSpellCast(caster, spell, primaryTarget, areaTargets, out CharacterController hostileTarget))
+        // Aimed at a square to strike an unseen foe, it is an attack whoever is met there, a friend included (PHB p.245).
+        if (!IsHostileSpellCast(caster, spell, primaryTarget, areaTargets, out CharacterController hostileTarget) && !atSquare)
             return;
         NoticeRules.FoughtOrSpoke(caster); // an attack is heard, with words or without (batch 17 step 6)
 
         if (!caster.HasActiveInvisibilityEffect)
             return;
 
-        caster.BreakInvisibility("hostile spell", hostileTarget);
+        caster.BreakInvisibility("hostile spell", atSquare ? null : hostileTarget); // the line names nobody the caster does not see (batch 17 step 9)
         CastStageTrace.Mark(caster, spell, CastStageTrace.InvisibilityBreak, "broken");
     }
 

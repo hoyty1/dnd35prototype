@@ -825,6 +825,10 @@ public class SceneBootstrap : MonoBehaviour
             "Total Defense (Std)", new Color(0.18f, 0.42f, 0.58f));
         combatUI.FirstAidButton = CreateGridButton(btnGrid.transform, "FirstAidBtn",
             "First Aid (Std)", new Color(0.2f, 0.5f, 0.35f));
+        combatUI.GropeButton = CreateGridButton(btnGrid.transform, "GropeBtn",
+            "Grope (Std)", new Color(0.4f, 0.4f, 0.3f));
+        combatUI.LookAgainButton = CreateGridButton(btnGrid.transform, "LookAgainBtn",
+            "Look / Listen (Move)", new Color(0.3f, 0.42f, 0.46f));
         combatUI.ReadyButton = CreateGridButton(btnGrid.transform, "ReadyBtn",
             "Ready (Std)", new Color(0.4f, 0.34f, 0.46f));
         combatUI.DelayButton = CreateGridButton(btnGrid.transform, "DelayBtn",
@@ -1232,6 +1236,10 @@ public class SceneBootstrap : MonoBehaviour
             ui.TotalDefenseButton.onClick.AddListener(() => GameManager.Instance.OnTotalDefenseButtonPressed());
         if (ui.FirstAidButton != null)
             ui.FirstAidButton.onClick.AddListener(() => GameManager.Instance.OnFirstAidButtonPressed());
+        if (ui.GropeButton != null)
+            ui.GropeButton.onClick.AddListener(() => GameManager.Instance.OnGropeButtonPressed());
+        if (ui.LookAgainButton != null)
+            ui.LookAgainButton.onClick.AddListener(() => GameManager.Instance.OnLookAgainButtonPressed());
         if (ui.ReadyButton != null)
             ui.ReadyButton.onClick.AddListener(() => GameManager.Instance.OnReadyButtonPressed());
         if (ui.DelayButton != null)

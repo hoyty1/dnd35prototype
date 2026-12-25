@@ -267,7 +267,7 @@ public static class OtherSensesTests
         CharacterController jelly = Spawn("ochre_jelly", -1), at60 = Hero(12), at65 = Hero(13);
         Expect("An ooze at 60 ft.", View(jelly, at60), Seen);
         Expect("and at 65", View(jelly, at65), Unseen);
-        Assert(SightRules.SeesOrStrikesBlind(jelly, at65), "A player's list for rays and touch spells keeps that foe (the stopgap of step 3, until step 9)");
+        Assert(!AISpellcastingStrategist.CanFindSpellTarget(jelly, at65, SpellDatabase.GetSpell(DND35e.Identifiers.SpellNames.RAY_OF_FROST)), "It has no idea where to send a ray at that foe (batch 17 step 9)");
         Assert(!SightRules.IsClearField(new List<CharacterController> { jelly, at65 }), "The field is not clear to it");
         Expect("It is not blind", State(jelly), "AC 0, Dex denied False, speed 1, Search 0");
         Expect("Its Spot fails", jelly.Stats.RollSkillCheck("Spot"), -1);

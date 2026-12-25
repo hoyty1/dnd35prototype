@@ -173,6 +173,10 @@ public partial class GameManager
         if (ctx.ResultLog != null)
             _lastCombatLog = ctx.ResultLog;
         UpdateAllStatsUI();
+        // A ray that misses where the caster believes an unseen foe to be counts towards giving that foe up, as a shot does (AI tuning).
+        if (ctx.SquareAim != null && ctx.SquareAim.Meant != null && SpellAimRules.IsRay(ctx.Request.Spell) && ctx.Result != null && !ctx.Result.AttackHit
+            && CurrentPhase != TurnPhase.CombatOver)
+            CountMissAtSquare(ctx.Request.Caster, ctx.SquareAim.Meant);
     }
 
     /// <summary>

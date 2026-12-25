@@ -111,6 +111,15 @@ public sealed class CastContext
     /// <summary>The TargetBlink stage rolled the 50% of a blinking target (PHB p.206), so the touch roll of this spell leaves Blink out (batch 17 step 3).</summary>
     internal bool TargetBlinkRolled;
 
+    /// <summary>The aim the Legality stage accepted for <see cref="SquareAim"/>, held to if it is no longer legal when the spell goes off.</summary>
+    internal AttackAim AcceptedAim;
+
+    /// <summary>The square a ray or a touch at what the caster does not see goes to, with whoever is struck there (GameManager.CastStageWard, SpellAimRules; batch 17 step 9); else null.</summary>
+    internal AttackAim SquareAim;
+
+    /// <summary>Whether <see cref="SquareAim"/> finds nobody: the spell strikes nothing, and the request's target is not touched by it.</summary>
+    internal bool AtNobody => SquareAim != null && SquareAim.Struck == null;
+
     /// <summary>The missiles of a missile spell that the MirrorImage stage's per-missile picks spent on images (SpellCaster.Cast fires the rest).</summary>
     internal int MissilesSpentOnImages;
 

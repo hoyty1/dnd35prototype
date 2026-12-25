@@ -37,6 +37,10 @@ public static class ActionIds
     // Skill uses (PHB p.75-76)
     /// <summary>First aid: a DC 15 Heal check makes an adjacent dying creature stable (PHB p.75-76, p.145; combat basics step 12, CMB-224).</summary>
     public const string FirstAid = "first-aid";
+    /// <summary>Groping for an unseen foe: a touch into each of two adjacent squares (DMG p.295; batch 17 step 9, CMB-303).</summary>
+    public const string Grope = "grope";
+    /// <summary>Looking, listening or smelling again (PHB p.79, p.83, MM p.314; batch 17 step 9, CMB-183). Variant "spot", "listen", "smell".</summary>
+    public const string LookAgain = "look-again";
 
     // Defense
     public const string TotalDefense = "total-defense";

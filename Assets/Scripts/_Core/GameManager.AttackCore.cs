@@ -433,7 +433,7 @@ public partial class GameManager
                     // The touch found nobody: rolled like any other, and the charge is still held (PHB p.141). It is an attack all the
                     // same: heard (DMG p.295), and the end of the toucher's invisibility, as a weapon's blow at an empty square is.
                     SpellData held = attacker.Spellcasting != null ? attacker.Spellcasting.HeldTouchSpell : null;
-                    BreakInvisibilityOnHostileSpellCast(attacker, held, target);
+                    BreakInvisibilityOnHostileSpellCast(attacker, held, target, atSquare: true);
                     TouchAttackRules.RollAtEmptySquare();
                     CombatUI?.ShowCombatLog(TouchAttackRules.MissedHeldTouchText(attacker, aim.Where, held));
                     o.AttacksMade++;

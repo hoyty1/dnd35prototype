@@ -163,6 +163,8 @@ public class CombatUI : MonoBehaviour
     public Button AttackDefensivelyButton;    // Single attack (standard) while fighting defensively
     public Button FullAttackDefensivelyButton; // Full attack while fighting defensively
     public Button TotalDefenseButton;          // Total defense (Standard Action, PHB p.142; the catalog's shared action, CMB-179)
+    public Button GropeButton;                 // Grope for an unseen foe in two adjacent squares (Standard Action; DMG p.295; CMB-303)
+    public Button LookAgainButton;             // Look, listen or smell again (Move Action; PHB p.79, p.83; CMB-183)
     public Button FirstAidButton;              // First aid on an adjacent dying creature (Standard Action, provokes; Heal DC 15, PHB p.75-76; CMB-224)
     public Button ReadyButton;                 // Ready (standard action: a readied action and its trigger; PHB p.160; combat basics step 17)
     public Button DelayButton;                 // Delay (no action: act after a chosen creature in the initiative order; PHB p.160; combat basics step 15)

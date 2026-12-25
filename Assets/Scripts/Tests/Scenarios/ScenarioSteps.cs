@@ -17,7 +17,8 @@ namespace Tests.Scenarios
         WildShape, RevertWildShape, BardicMusic, BardicConcentrate, BardicSuggestion, BardicStop,
         UseItem, CastHeld, DeliverHeld, MaintainConcentration, Convert, DualWield, Overrun, TotalDefense, Action,
         AidAnother, WakeAlly, AttackWall, TurnUndead, Rage, FightDefensively, MonsterAbility, GazeStance, FirstAid, Run, MinimumMove, Tumble, Delay, Ready, MoveAttackMove,
-        WhirlwindAttack, Manyshot, StunningFist, StartFullRound, AnswerRetarget
+        WhirlwindAttack, Manyshot, StunningFist, StartFullRound, AnswerRetarget,
+        Grope, LookAgain
     }
 
     /// <summary>An answer to the PC's AoO confirmation (the panel's three buttons).</summary>
@@ -273,6 +274,19 @@ namespace Tests.Scenarios
         /// from its list; the AI path runs the catalog's gaze-stance entry through GameManager.RunAIAction.
         /// </summary>
         public static Step GazeStance(string variant) => new Step(StepKind.GazeStance) { Variant = variant };
+
+        /// <summary>
+        /// Groping in two adjacent squares (batch 17 step 9, DMG p.295): the Ui path presses the Grope button and clicks both; the AI path
+        /// runs the catalog's grope entry through GameManager.RunAIAction.
+        /// </summary>
+        public static Step Grope(int x, int y, int x2, int y2)
+            => new Step(StepKind.Grope) { Cell = new Vector2Int(x, y), EndCell = new Vector2Int(x2, y2), HasCell = true };
+
+        /// <summary>
+        /// Looking, listening or smelling again (batch 17 step 9, PHB p.79, p.83): <paramref name="how"/> is "spot", "listen" or "smell". The Ui
+        /// path presses the Look / Listen button and picks it from the list; the AI path runs the catalog's look-again entry.
+        /// </summary>
+        public static Step LookAgain(string how) => new Step(StepKind.LookAgain) { Variant = how };
 
         /// <summary>
         /// Whirlwind Attack (combat basics step 19, PHB p.102): the Ui path presses the Whirlwind Attack button; the AI path
@@ -699,6 +713,10 @@ namespace Tests.Scenarios
                     return "TurnUndead(" + Variant + ")";
                 case StepKind.GazeStance:
                     return "GazeStance(" + Variant + ")";
+                case StepKind.Grope:
+                    return "Grope(" + Cell.x + "," + Cell.y + " " + EndCell.x + "," + EndCell.y + ")";
+                case StepKind.LookAgain:
+                    return "LookAgain(" + Variant + ")";
                 case StepKind.Manyshot:
                     return "Manyshot(" + Target + (Variant != null ? "," + Variant + " arrows" : "") + ")";
                 case StepKind.MonsterAbility:
@@ -784,6 +802,10 @@ namespace Tests.Scenarios
             }
             if (Kind == StepKind.GazeStance && !GazeRules.TryParseStance(Variant, out global::GazeStance _) && !GazeRules.TryParseGazeSwitch(Variant, out bool _))
                 return Describe() + ": no stance named (normal, averted, shut, gaze-off or gaze-on)";
+            if (Kind == StepKind.Grope && (EndCell.x < 0 || EndCell.y < 0 || EndCell.x >= ScenarioLimits.GridWidth || EndCell.y >= ScenarioLimits.GridHeight))
+                return Describe() + ": square off the grid";
+            if (Kind == StepKind.LookAgain && Variant != NoticeRules.SpotVariant && Variant != NoticeRules.ListenVariant && Variant != NoticeRules.SmellVariant)
+                return Describe() + ": no way of looking named (spot, listen or smell)";
             if (Kind == StepKind.WildShape && (string.IsNullOrEmpty(FormId) || NPCDatabase.Get(FormId) == null))
                 return Describe() + ": no bestiary entry '" + FormId + "'";
             if (Kind == StepKind.AnswerCleave && Target != null && def.Find(Target) == null)
@@ -1302,6 +1324,21 @@ namespace Tests.Scenarios
                         yield return gm.RunAIAction(stanceCtx, stanceOutcome);
                         ok = stanceOutcome.Performed;
                         if (!stanceOutcome.Performed) note = stanceOutcome.Refusal.Reason;
+                        break;
+                    }
+
+                    case StepKind.Grope:
+                    case StepKind.LookAgain:
+                    {
+                        // The catalog's grope and look-again entries (batch 17 step 9), as the AI's search runs them.
+                        ActionContext searchCtx = ActionContext.For(s.Kind == StepKind.Grope ? ActionIds.Grope : ActionIds.LookAgain, a, global::ActorSource.AI);
+                        searchCtx.Variant = s.Variant;
+                        if (s.Kind == StepKind.Grope)
+                            searchCtx.CoreRequest = new GropeRequest(AttackSquare.Free(s.Cell), AttackSquare.Free(s.EndCell));
+                        var searchOutcome = new ActionOutcome();
+                        yield return gm.RunAIAction(searchCtx, searchOutcome);
+                        ok = searchOutcome.Performed;
+                        if (!searchOutcome.Performed) note = searchOutcome.Refusal.Reason;
                         break;
                     }
 
@@ -2230,6 +2267,20 @@ namespace Tests.Scenarios
                     if (!gm.Harness_ChooseSelectionOption(stanceOption)) { _awaitNote = "the Gaze Stance list did not offer " + stanceOption; gm.CombatUI?.HidePickUpItemSelection(); }
                     break;
                 }
+                case StepKind.Grope:
+                    // The Grope button, then the two squares (batch 17 step 9).
+                    gm.OnGropeButtonPressed();
+                    if (gm.CurrentSubPhase != GameManager.PlayerSubPhase.SelectingAttackTarget) { _awaitNote = "the Grope button did not wait for a square"; break; }
+                    ClickAt(gm, gm.Grid.GetCell(s.Cell));
+                    ClickIf(gm, GameManager.PlayerSubPhase.SelectingAttackTarget, s.EndCell);
+                    break;
+                case StepKind.LookAgain:
+                {
+                    string way = s.Variant == NoticeRules.SpotVariant ? "Look" : s.Variant == NoticeRules.ListenVariant ? "Listen" : "Smell";
+                    gm.OnLookAgainButtonPressed();
+                    if (!gm.Harness_ChooseSelectionOption(way)) { _awaitNote = "the Look or Listen list did not offer " + way; gm.CombatUI?.HidePickUpItemSelection(); }
+                    break;
+                }
                 case StepKind.MonsterAbility:
                 {
                     // The Monster Abilities button, the ability, then the target (batch 13 step 18).
@@ -2346,7 +2397,7 @@ namespace Tests.Scenarios
                     if (target == null) { _awaitNote = "no target"; break; }
                     if (!PressMenuButton(gm, s.ManeuverType, s.OffHand))
                         break;
-                    ClickIf(gm, GameManager.PlayerSubPhase.SelectingSpecialTarget, target.GridPosition);
+                    ClickIf(gm, GameManager.PlayerSubPhase.SelectingSpecialTarget, ManeuverAimRules.GoesAtSquares(s.ManeuverType) ? AimedSquare(target) : target.GridPosition);
                     break;
                 case StepKind.GrappleAction:
                     PressGrapple(gm, s.GrappleKind);
@@ -2406,7 +2457,7 @@ namespace Tests.Scenarios
                         AnswerChoices(gm, s, ref choice);
                     GameManager.PlayerSubPhase sub = gm.CurrentSubPhase;
                     if (sub == GameManager.PlayerSubPhase.SelectingAttackTarget || sub == GameManager.PlayerSubPhase.SelectingAoETarget)
-                        ClickIf(gm, sub, s.HasCell ? s.Cell : target.GridPosition);
+                        ClickIf(gm, sub, s.HasCell ? s.Cell : sub == GameManager.PlayerSubPhase.SelectingAttackTarget ? AimedSquare(target) : target.GridPosition);
                     // A self-centered burst (Bless, Prayer) opens a preview that a left click confirms; the step confirms it.
                     else if (sub == GameManager.PlayerSubPhase.ConfirmingSelfAoE && !gm.Harness_ConfirmSelfAoE())
                         _awaitNote = "the self-centered area preview could not be confirmed";
@@ -2433,7 +2484,7 @@ namespace Tests.Scenarios
                 case StepKind.DeliverHeld:
                     if (target == null) { _awaitNote = "no target"; break; }
                     gm.OnDischargeHeldTouchButtonPressed();
-                    ClickIf(gm, GameManager.PlayerSubPhase.SelectingAttackTarget, target.GridPosition);
+                    ClickIf(gm, GameManager.PlayerSubPhase.SelectingAttackTarget, AimedSquare(target));
                     AnswerSharedSquare(gm, target);
                     break;
                 case StepKind.UseItem:

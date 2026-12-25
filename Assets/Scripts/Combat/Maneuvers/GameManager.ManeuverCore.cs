@@ -37,9 +37,14 @@ public partial class GameManager
     /// for the maneuvers made against an opponent in reach (AttackLegality.CanDirectlyAttack with DirectAttackKind.Maneuver:
     /// the Resilient Sphere, the maneuver's reach, a known failed ward save), a sunder's weapon or natural attack (PHB p.158,
     /// CMB-102), a coup de grace's helpless, critable target (PHB p.153), and the cost the table asks (CanAffordManeuver).
+    /// A foe the attacker does not see is tried where it believes it to be, <paramref name="aim"/> (batch 17 step 9,
+    /// ManeuverAimRules): then no test of the creature itself, which the attacker cannot know.
     /// </summary>
-    internal Legality CanStartManeuver(ManeuverRequest req)
+    internal Legality CanStartManeuver(ManeuverRequest req) => CanStartManeuver(req, out _);
+
+    internal Legality CanStartManeuver(ManeuverRequest req, out AttackAim aim)
     {
+        aim = null;
         if (req == null || req.Attacker == null || req.Target == null || req.Attacker.Stats == null || req.Target.Stats == null)
             return Legality.Refused("no attacker or target");
 
@@ -47,7 +52,8 @@ public partial class GameManager
         CharacterController target = req.Target;
         SpecialAttackType type = req.Type;
 
-        if (attacker.IsBarredFromSpecialAttackOn(type, target, out string holdReason))
+        bool atSquare = ManeuverAimRules.IsAtSquare(req);
+        if (!atSquare && attacker.IsBarredFromSpecialAttackOn(type, target, out string holdReason))
             return Legality.Refused(holdReason);
 
         // The rows the table marks as part of a move or a charge are never standing actions: an overrun is made only
@@ -58,21 +64,28 @@ public partial class GameManager
         if (req.Cost.ChargeEnd)
             return Legality.Refused("the charge bull rush is made through the charge (PHB p.154)");
 
-        if (type == SpecialAttackType.BullRushAttack && !attacker.CanBullRush(target, false, out string bullRushReason))
+        if (atSquare)
+        {
+            Legality there = ManeuverAimRules.Check(req, out aim);
+            if (!there.Ok)
+                return there;
+        }
+
+        if (!atSquare && type == SpecialAttackType.BullRushAttack && !attacker.CanBullRush(target, false, out string bullRushReason))
             return Legality.Refused(bullRushReason);
 
-        if (type == SpecialAttackType.Trip && !attacker.CanTrip(target, out string tripReason))
+        if (!atSquare && type == SpecialAttackType.Trip && !attacker.CanTrip(target, out string tripReason))
             return Legality.Refused(tripReason);
 
         // Who may start or join a grapple (PHB p.156-157; combat basics step 20, CMB-121): refused before the attack is spent.
-        if (type == SpecialAttackType.Grapple)
+        if (!atSquare && type == SpecialAttackType.Grapple)
         {
             string grappleRefusal = GrappleEntryRules.StartRefusal(attacker, target);
             if (grappleRefusal != null)
                 return Legality.Refused(grappleRefusal);
         }
 
-        if (IsDirectAttackManeuverForGate(type))
+        if (!atSquare && IsDirectAttackManeuverForGate(type))
         {
             Legality gate = AttackLegality.CanDirectlyAttack(attacker, target, DirectAttackKind.Maneuver, req.Intent);
             if (!gate.Ok)
@@ -327,7 +340,7 @@ public partial class GameManager
         }
 
         // 1. Legality (pure).
-        Legality legality = CanStartManeuver(req);
+        Legality legality = CanStartManeuver(req, out AttackAim aim);
         if (!legality.Ok)
         {
             outcome.Kind = ManeuverOutcomeKind.Refused;
@@ -388,9 +401,13 @@ public partial class GameManager
             }
         }
 
+        // Who is in the square it goes at (batch 17 step 9): from here on that one is the target, or nobody.
+        if (aim != null)
+            target = ManeuverAimRules.FindStruck(req, aim);
+
         // 3. Sanctuary and Hide from Undead (PHB p.274, p.241; D6): one save, after the cost; a failure loses the paid step
         //    or action and the maneuver is never made (so it provokes nothing).
-        if (IsDirectAttackManeuverForGate(type)
+        if (target != null && IsDirectAttackManeuverForGate(type)
             && AttackLegality.CommitWard(attacker, target, DirectAttackKind.Maneuver, req.Intent) == WardVerdict.Failed)
         {
             outcome.Kind = ManeuverOutcomeKind.WardFailed;
@@ -413,10 +430,11 @@ public partial class GameManager
         //    the target's reaction (the acid spray, D1) resolves as it returns.
         bool disarm = type == SpecialAttackType.Disarm;
         bool sunder = type == SpecialAttackType.Sunder;
-        SpecialAttackResult result = attacker.ExecuteSpecialAttack(
+        EquipSlot? itemSlot = target == req.Target ? req.ItemSlot : null;
+        SpecialAttackResult result = target == null ? ManeuverAimRules.MeetNobody(req, aim) : attacker.ExecuteSpecialAttack(
             type,
             target,
-            disarm ? req.ItemSlot : null,
+            disarm ? itemSlot : null,
             disarm ? pay.StepBab : null,
             type == SpecialAttackType.Grapple ? pay.StepBab : null,
             bullRushChargeBonusOverride: type == SpecialAttackType.BullRushCharge ? 2 : 0,
@@ -424,11 +442,14 @@ public partial class GameManager
             tripAttackBonusOverride: type == SpecialAttackType.Trip ? pay.StepBab : null,
             disarmUsedOffHand: disarm && pay.UsedOffHand,
             disarmDualWieldPenaltyForLog: disarm ? pay.DualWieldPenalty : 0,
-            sunderTargetSlot: sunder ? req.ItemSlot : null,
+            sunderTargetSlot: sunder ? itemSlot : null,
             sunderAttackBonusOverride: sunder ? pay.StepBab : null,
             sunderAttackerWeaponOverride: sunder ? pay.Weapon : null,
             sunderUsedOffHand: sunder && pay.UsedOffHand,
             sunderDualWieldPenaltyForLog: sunder ? pay.DualWieldPenalty : 0);
+        SpecialAttackResult told = ManeuverAimRules.AsTold(req, aim, result);
+        outcome.MissedAtSquare = ManeuverAimRules.MissedTheSquare(aim, target, result, told);
+        result = told;
         outcome.Kind = ManeuverOutcomeKind.Resolved;
         outcome.Result = result;
 
@@ -454,6 +475,13 @@ public partial class GameManager
         if (CurrentPhase == TurnPhase.CombatOver || CombatEndRules.IsOutOfFight(attacker))
         {
             outcome.AttackerDown = CombatEndRules.IsOutOfFight(attacker);
+            UpdateAllStatsUI();
+            Settle();
+            return outcome;
+        }
+
+        if (target == null)
+        {
             UpdateAllStatsUI();
             Settle();
             return outcome;

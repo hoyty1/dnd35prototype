@@ -422,8 +422,9 @@ public partial class GameManager
         {
             // The delivery's own cost (batch 12 step 18, SPL-156): an attack for a foe after the casting round, a standard
             // action for a friend (HeldChargeDeliveryRules).
-            // An attack of opportunity's touch (DeliveryAsAoO, combat basics step 8) is paid by the attack of opportunity.
-            string deliveryRefusal = req.DeliveryAsAoO ? null : HeldChargeDeliveryRules.Refusal(caster, target, req.DeliveryStepCommitted);
+            // An attack of opportunity's touch (DeliveryAsAoO, combat basics step 8) is paid by the attack of opportunity, one that
+            // met a friend at an unseen foe's square (DeliveryAtSquare) by its attack step.
+            string deliveryRefusal = req.DeliveryAsAoO || req.DeliveryAtSquare ? null : HeldChargeDeliveryRules.Refusal(caster, target, req.DeliveryStepCommitted);
             return deliveryRefusal == null ? null : new CastOutcome(CastOutcomeKind.Refused, CastStage.Legality, deliveryRefusal);
         }
         if (kind == CastSourceKind.TestPanel
@@ -542,7 +543,7 @@ public partial class GameManager
     /// </summary>
     private static CastOutcome CheckCastRangeLegality(SpellCastRequest req)
     {
-        if (req == null || req.Caster == null || req.Spell == null)
+        if (req == null || req.Caster == null || req.Spell == null || SpellAimRules.IsAtSquare(req))
             return null;
 
         CharacterController target = req.Aim != null ? req.Aim.Target : null;
@@ -719,8 +720,11 @@ public partial class GameManager
         }
     }
 
-    private CastOutcome CheckCastTargetLegality(SpellCastRequest req)
+    private CastOutcome CheckCastTargetLegality(SpellCastRequest req) => CheckCastTargetLegality(req, out _);
+
+    private CastOutcome CheckCastTargetLegality(SpellCastRequest req, out AttackAim squareAim)
     {
+        squareAim = null;
         if (req == null || req.Spell == null || req.Caster == null)
             return new CastOutcome(CastOutcomeKind.Refused, CastStage.Legality, "no-cast");
         // Only a single-target cast has a target creature to test. An area cast's creatures are the ones in the aimed area;
@@ -753,8 +757,18 @@ public partial class GameManager
         // this data refusal: keep them in step).
         if (AoESystem.RoutesToArea(req.Spell))
             return new CastOutcome(CastOutcomeKind.Refused, CastStage.Legality, "area-needs-aim");
-        if (!IsValidTargetForSpell(req.Caster, req.Aim != null ? req.Aim.Target : null, req.Spell))
+        // At a free square the target only stands in for whoever is there (batch 17 step 9).
+        if (!AttackSquare.IsFree(req.Aim != null ? req.Aim.Square : null)
+            && !IsValidTargetForSpell(req.Caster, req.Aim != null ? req.Aim.Target : null, req.Spell))
             return new CastOutcome(CastOutcomeKind.Refused, CastStage.Legality, "invalid-target");
+        // A ray or a touch at a foe the caster does not see goes to a square, which answers for sphere, range and line of effect: the
+        // stages after this one, which test the creature, have nothing left to ask (SpellAimRules; PHB p.175-176, SPL-329).
+        if (SpellAimRules.IsAtSquare(req))
+        {
+            Legality aim = SpellAimRules.Check(req, out squareAim);
+            if (!aim.Ok)
+                return new CastOutcome(CastOutcomeKind.Refused, CastStage.Legality, SpellAimRules.ReasonOf(req, aim)) { Detail = aim.Reason };
+        }
         return null;
     }
 
@@ -782,7 +796,7 @@ public partial class GameManager
     private static CastOutcome CheckCastDirectAttackLegality(SpellCastRequest req)
     {
         CharacterController target = DirectSpellTarget(req);
-        if (target == null)
+        if (target == null || SpellAimRules.IsAtSquare(req))
             return null;
         // Line of effect is its own stage after the range (CheckCastLineOfEffectLegality), so a target out of range keeps
         // the "out-of-range" reason the AI's held-charge approach reads (combat basics step 9 review).
@@ -809,7 +823,7 @@ public partial class GameManager
     private static CastOutcome CheckCastLineOfEffectLegality(SpellCastRequest req)
     {
         CharacterController target = DirectSpellTarget(req);
-        if (target == null || AttackLegality.HasLineOfEffect(req.Caster, target))
+        if (target == null || SpellAimRules.IsAtSquare(req) || AttackLegality.HasLineOfEffect(req.Caster, target))
             return null;
         return new CastOutcome(CastOutcomeKind.Refused, CastStage.Legality, "no-line-of-effect")
         {
@@ -969,11 +983,14 @@ public partial class GameManager
             return;
         }
 
-        refusal = CheckCastTargetLegality(req);
+        refusal = CheckCastTargetLegality(req, out ctx.AcceptedAim);
         if (refusal != null)
         {
-            CastStageTrace.Mark(caster, spell, CastStageTrace.Legality, refusal.Reason == "area-needs-aim" || refusal.Reason == "summon-needs-placement" ? refusal.Reason : "invalid-target");
-            if (spell != null)
+            bool atSquare = !string.IsNullOrEmpty(refusal.Detail); // a ray's or a touch's square refused it (batch 17 step 9)
+            CastStageTrace.Mark(caster, spell, CastStageTrace.Legality, atSquare || refusal.Reason == "area-needs-aim" || refusal.Reason == "summon-needs-placement" ? refusal.Reason : "invalid-target");
+            if (atSquare)
+                CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{spell.Name}: {refusal.Detail}."));
+            else if (spell != null)
                 CombatUI?.ShowCombatLog(CombatLogHelper.SpellEffect("", $"{spell.Name} has invalid target (requires humanoid ally/enemy constraints)."));
             FinishCast(ctx, refusal);
             return;
@@ -1157,7 +1174,7 @@ public partial class GameManager
             // The delivery's cost (batch 12 step 18, SPL-156; HeldChargeDeliveryRules): none for the casting's own touch in its
             // casting round (PHB p.140-141); after it, a foe's touch is an attack (the attack-sequence executor paid it,
             // AttackSequenceRequest.ForHeldChargeTouch, else it is paid here) and a friend's a standard action (PHB p.141).
-            HeldChargeDeliveryCost deliveryCost = HeldChargeDeliveryRules.CostFor(caster, target);
+            HeldChargeDeliveryCost deliveryCost = req.DeliveryAtSquare ? HeldChargeDeliveryCost.AttackStep : HeldChargeDeliveryRules.CostFor(caster, target);
             bool paid = true;
             string costTrace;
             if (req.DeliveryAsAoO)
@@ -1336,7 +1353,18 @@ public partial class GameManager
     private void CastStageWard(CastContext ctx)
     {
         SpellCastRequest req = ctx.Request;
-        CharacterController target = DirectSpellTarget(req);
+        // Who is in the square a ray or a touch goes to (batch 17 step 9): the one struck takes the target's place, a ward of its own
+        // included; with nobody there the spell is cast all the same (CastStageInvisibilityBreak).
+        ctx.SquareAim = null;
+        if (SpellAimRules.IsAtSquare(req))
+        {
+            bool legal = SpellAimRules.Check(req, out AttackAim aim).Ok && aim != null;
+            // Barred since it was accepted (a reaction has come between): it goes to its square for nothing, never to where the foe really is.
+            ctx.SquareAim = legal ? aim : ctx.AcceptedAim;
+            if (ctx.SquareAim != null && (legal || ctx.SquareAim.Random))
+                req.Aim.Target = SpellAimRules.FindStruck(req, ctx.SquareAim) ?? req.Aim.Target;
+        }
+        CharacterController target = ctx.AtNobody ? null : DirectSpellTarget(req);
         ctx.WardSaveRolledAgainst = null;
         if (target != null && AttackLegality.IsWardedAttempt(req.Caster, target, DirectAttackKind.Spell, AttackIntent.ForSpell(req.Spell))
             && WardSaveLedger.Predict(req.Caster, target).Risk == LegalityRisk.WardSaveUnrolled)
@@ -1360,7 +1388,7 @@ public partial class GameManager
         // a held charge is not a cast (the hold raised it when the spell was cast). A summon, Grease or hold has no target
         // creature here.
         if (!ctx.IsHeldChargeDelivery)
-            ScenarioHooks.SpellCast?.Invoke(req.Caster, req.Aim != null ? req.Aim.Target : null, req.Spell);
+            ScenarioHooks.SpellCast?.Invoke(req.Caster, req.Aim != null && !ctx.AtNobody ? req.Aim.Target : null, req.Spell);
         // Its words are heard (DMG p.295; batch 17 step 6).
         if (CastComponentRules.IsSpoken(req.Spell, req.Metamagic, req.Source))
             NoticeRules.FoughtOrSpoke(req.Caster);
@@ -1871,19 +1899,44 @@ public partial class GameManager
             return;
         }
 
+        // A ray or a touch into a square where nobody is: heard, the end of the caster's invisibility, and spent like any other.
+        if (ctx.AtNobody)
+        {
+            BreakInvisibilityOnHostileSpellCast(caster, spell, target, null, atSquare: true);
+            CastStageMissedSquare(ctx, rollDice: true);
+            return;
+        }
+
         // The touch or ray attack this spell makes is made by a caster its target could not see, if it could not just
         // before the cast ended the invisibility (PHB p.151 Table 8-5, p.245; combat basics step 7, CMB-235).
         ctx.UnseenAttackerAtBreak = target != null ? UnseenAttacker.Capture(caster, target) : (UnseenAttacker?)null;
         if (!IsFriendlyTarget(caster, target))
             LightBearers.TurnsTo(caster, target);
-        BreakInvisibilityOnHostileSpellCast(caster, spell, target, null);
-        // A willing friendly target of a melee touch spell needs no touch attack.
-        ctx.SkipFriendlyTouchAttackRoll = spell.IsMeleeTouchSpell() && IsFriendlyTarget(caster, target);
+        bool atSquare = ctx.SquareAim != null || ctx.Request.DeliveryAtSquare;
+        BreakInvisibilityOnHostileSpellCast(caster, spell, target, null, atSquare: atSquare);
+        // A willing friendly target of a melee touch spell needs no touch attack; one met in the dark in place of a foe does.
+        ctx.SkipFriendlyTouchAttackRoll = spell.IsMeleeTouchSpell() && !atSquare && IsFriendlyTarget(caster, target);
         // The target's own decider says whether it gives up its save (PHB p.177; batch 11 step 18, SPL-149): only against
         // a harmless or beneficial spell of its own side.
         ctx.ForgoesSingleTargetSave = ctx.TargetForgoesSave(target);
 
         CastStageRingCounterspell(ctx);
+    }
+
+    /// <summary>
+    /// The end of a ray or a touch at a square that struck nobody (batch 17 step 9; DMG p.295, R11): with <paramref name="rollDice"/> both
+    /// dice are rolled as at somebody, and the result, its log line and what follows (a touch's charge is held, PHB p.141) are those of a miss
+    /// at an unseen foe, so that nothing tells whether anybody was there.
+    /// </summary>
+    private void CastStageMissedSquare(CastContext ctx, bool rollDice)
+    {
+        EnterCastStage(ctx, CastStage.Resolve);
+        SpellCastRequest req = ctx.Request;
+        if (rollDice)
+            TouchAttackRules.RollAtEmptySquare();
+        ctx.Result = SpellResult.MissedSquare(req.Caster, req.Spell, req.Metamagic, ctx.SquareAim.Where);
+        CastStageTrace.Mark(req.Caster, req.Spell, CastStageTrace.SpellCasterCast, "failed");
+        CastStagePostCast(ctx);
     }
 
     /// <summary>
@@ -1943,6 +1996,12 @@ public partial class GameManager
             ctx.TargetBlinkRolled = true; // the touch roll of the same spell leaves Blink out (batch 17 step 3)
             CastStageTrace.Mark(caster, spell, CastStageTrace.TargetBlink, missed ? "missed" : "connects");
             string targetName = target.Stats != null ? target.Stats.CharacterName : target.name;
+            // At a foe the caster does not see it is a miss like any other, and a spell that gets there says nothing (batch 17 step 9).
+            if (missed && ctx.SquareAim != null)
+            {
+                CastStageMissedSquare(ctx, rollDice: false);
+                return;
+            }
             if (missed)
             {
                 CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("🌀", $"{spell.Name} fails to reach {targetName}! Target is on the Ethereal Plane. (Blink: rolled {blinkTargetRoll} ≤ 50%)"));
@@ -1950,7 +2009,8 @@ public partial class GameManager
                 return;
             }
 
-            CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("🌀", $"Blink target check: {targetName} rolled {blinkTargetRoll} > 50% (spell connects)."));
+            if (ctx.SquareAim == null)
+                CombatUI?.ShowCombatLog(CombatLogHelper.Debuff("🌀", $"Blink target check: {targetName} rolled {blinkTargetRoll} > 50% (spell connects)."));
         }
 
         CastStageGlobe(ctx);
@@ -2099,7 +2159,8 @@ public partial class GameManager
 
         SpellResult result = SpellCaster.Cast(spell, caster.Stats, target.Stats, ctx.Request.Metamagic, ctx.SkipFriendlyTouchAttackRoll, ctx.ForgoesSingleTargetSave, caster, target, ctx.GlobeAgainstTouch,
             missilesSpentOnImages: ctx.MissilesSpentOnImages, touchStepBabAdjustment: ctx.Request.TouchStepBabAdjustment,
-            swarmImmuneAgainstTouch: ctx.SwarmImmuneAgainstTouch, unseenAttacker: ctx.UnseenAttackerAtBreak, targetBlinkRolled: ctx.TargetBlinkRolled);
+            swarmImmuneAgainstTouch: ctx.SwarmImmuneAgainstTouch, unseenAttacker: ctx.UnseenAttackerAtBreak, targetBlinkRolled: ctx.TargetBlinkRolled,
+            aimedAt: ctx.SquareAim?.Where);
         ctx.Result = result;
         CastStageTrace.Mark(caster, spell, CastStageTrace.SpellCasterCast, result.Success ? "success" : "failed");
         if (result.BlockedByGlobe)

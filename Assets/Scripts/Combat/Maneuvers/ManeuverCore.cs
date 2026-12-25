@@ -19,6 +19,12 @@ public sealed class ManeuverRequest
     public CharacterController Target;
     public SpecialAttackType Type;
 
+    /// <summary>
+    /// The square the attacker chose where it sees nobody (batch 17 step 9, ManeuverAimRules): of a foe it believes to be there, or a free
+    /// one. Null: the target, or the nearest square of the space where an unseen one is believed to be.
+    /// </summary>
+    public AttackSquare? Square;
+
     /// <summary>The disarm or sunder target slot the attacker chose (D15); null for the other maneuvers.</summary>
     public EquipSlot? ItemSlot;
 
@@ -125,6 +131,9 @@ public sealed class ManeuverOutcome
     public string Reason;
     public SpecialAttackResult Result;
     public ManeuverPayment Payment;
+
+    /// <summary>It went at the square of a foe believed to be there and laid hands on nobody the attacker could tell of (ManeuverAimRules).</summary>
+    public bool MissedAtSquare;
 
     /// <summary>The attacker ended the maneuver dead, dying or unconscious (an AoO in a bull rush push, a reaction).</summary>
     public bool AttackerDown;

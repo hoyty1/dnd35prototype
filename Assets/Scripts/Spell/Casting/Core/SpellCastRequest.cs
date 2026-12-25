@@ -57,6 +57,12 @@ public sealed class SpellCastRequest
     /// </summary>
     public int? DeliveryStepBab;
 
+    /// <summary>
+    /// The paid attack step of this delivery went to a square, for a foe the caster does not see (batch 17 step 9): an attack roll and an
+    /// attack in every other way, whoever was met there, a friend included.
+    /// </summary>
+    public bool DeliveryAtSquare;
+
     /// <summary>The delivery's attack step was spent on a square where nobody is (batch 17 step 8): no cast ran, and the charge is still held.</summary>
     public bool DeliveryTouchedNobody;
 

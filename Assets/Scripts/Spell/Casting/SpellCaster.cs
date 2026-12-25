@@ -45,6 +45,8 @@ public static class SpellCaster
     /// whose spell resistance does not stop the spell rolls it; each creature still makes its own save.
     /// <paramref name="targetBlinkRolled"/>: the cast has already rolled Blink's failure for its target (the TargetBlink
     /// stage), so the touch attack leaves Blink's miss chance out (PHB p.206).
+    /// <paramref name="aimedAt"/>: the square that the cast core sent a ray or a touch at an unseen creature to (AttackAim.Where), which a
+    /// miss names in the creature's place.
     /// </summary>
     public static SpellResult Cast(
         SpellData spell,
@@ -61,7 +63,8 @@ public static class SpellCaster
         int touchStepBabAdjustment = 0,
         bool swarmImmuneAgainstTouch = false,
         UnseenAttacker? unseenAttacker = null,
-        bool targetBlinkRolled = false)
+        bool targetBlinkRolled = false,
+        string aimedAt = null)
     {
         var result = new SpellResult();
         result.Spell = spell;
@@ -205,10 +208,10 @@ public static class SpellCaster
             result.AttackHit = CombatCalculationService.IsHit(roll, total, touchAC);
 
             // A foe the caster does not see is touched at a square (batch 17 step 8, R11): both dice are rolled whatever the first
-            // one shows, and a miss is told as no more than that. A ray at a square is step 9's.
-            bool atUnseen = !isRanged && casterController != null && targetController != null && !SightRules.Sees(casterController, targetController);
+            // one shows, and a miss is told as no more than that. So is a ray (step 9).
+            bool atUnseen = (!isRanged || aimedAt != null) && casterController != null && targetController != null && !SightRules.Sees(casterController, targetController);
             if (atUnseen)
-                result.AimedAt = AttackAim.AtNearest(casterController, CreatureLineOfEffect.Space.Of(targetController)).Where;
+                result.AimedAt = aimedAt ?? AttackAim.AtNearest(casterController, CreatureLineOfEffect.Space.Of(targetController)).Where;
 
             if (!result.AttackHit)
             {

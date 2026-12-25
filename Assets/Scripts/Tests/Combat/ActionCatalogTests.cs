@@ -954,6 +954,8 @@ public static class ActionCatalogTests
         new object[] { ActionIds.AidAnother, ActionCostType.Standard, ProvokeRule.Maybe, ImplStatus.Extracted, "" },
         new object[] { ActionIds.WakeAlly, ActionCostType.Standard, ProvokeRule.No, ImplStatus.Extracted, "" },
         new object[] { ActionIds.FirstAid, ActionCostType.Standard, ProvokeRule.Yes, ImplStatus.New, "" },
+        new object[] { ActionIds.Grope, ActionCostType.Standard, ProvokeRule.Varies, ImplStatus.New, "" },
+        new object[] { ActionIds.LookAgain, ActionCostType.Move, ProvokeRule.No, ImplStatus.New, "" },
         new object[] { ActionIds.TurnUndead, ActionCostType.Standard, ProvokeRule.No, ImplStatus.Extracted, "" },
         new object[] { ActionIds.TotalDefense, ActionCostType.Standard, ProvokeRule.No, ImplStatus.New, "" },
         new object[] { ActionIds.GazeStance, ActionCostType.Free, ProvokeRule.No, ImplStatus.New, "" },

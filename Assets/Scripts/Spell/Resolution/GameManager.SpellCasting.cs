@@ -1469,6 +1469,10 @@ public partial class GameManager
             hasTarget = true;
         }
 
+        // A ray or a touch may also go to a square where the caster sees nobody (batch 17 step 9; PHB p.175-176).
+        if (ShowUnseenSpellSquares(caster, spell, range, allCells, hasTarget, out string unseenText))
+            hasTarget = true;
+
         Debug.Log($"[SpellCasting] ShowSpellTargets: {_highlightedCells.Count} valid target cell(s) found, hasTarget={hasTarget}");
 
         if (hasTarget)
@@ -1489,7 +1493,7 @@ public partial class GameManager
                             ? "Click a target area to cast"
                             : "Click an enemy to cast";
             }
-            CombatUI.SetTurnIndicator($"✦ {spell.Name}: {targetMsg} | Range: {rangeStr} | Right-click to cancel");
+            CombatUI.SetTurnIndicator($"✦ {spell.Name}: {targetMsg} | Range: {rangeStr}{unseenText} | Right-click to cancel");
             Debug.Log($"[SpellCasting]   Awaiting target click. SubPhase={CurrentSubPhase}  AttackMode={_pendingAttackMode}");
         }
         else
@@ -1506,9 +1510,8 @@ public partial class GameManager
     /// caster itself on its own square for an ally or touch spell (first in the list), and each other occupant that is a
     /// valid target (<see cref="IsValidTargetForSpell"/>), within the cast core's own range (CasterLevelRules.DistanceToTarget:
     /// its nearest square, with DR10's vertical term) and in line of effect (PHB p.176; AttackLegality, the core's gate).
-    /// Grease on worn armor takes any living wearer it sees. A touch needs no sight, so the list offers an unseen enemy only when
-    /// the caster knows its square, as the AI's choice does (AISpellcastingStrategist.CanFindSpellTarget; batch 17 step 3): the
-    /// highlight must not point out an invisible foe that nobody noticed. The highlight (<see cref="ShowSpellTargets"/>,
+    /// Grease on worn armor takes any living wearer it sees. An enemy the caster does not see is never listed where it stands: a
+    /// ray or a touch goes to a square (<see cref="PickSpellSquareAt"/>, batch 17 step 9). The highlight (<see cref="ShowSpellTargets"/>,
     /// EnterGreaseArmorTargetingMode) and the click (HandleAttackTargetClick) both read it, for spells, wands, scrolls and
     /// held charges. The AI names a creature, not a square.
     /// </summary>
@@ -1538,7 +1541,7 @@ public partial class GameManager
                 continue;
             if (wornArmor ? !SpellTargetingService.CanSeeOrTouch(caster, o, spell) : !IsValidTargetForSpell(caster, o, spell))
                 continue;
-            if (TeamUtility.IsEnemy(caster, o) && !AISpellcastingStrategist.CanFindSpellTarget(caster, o, spell, strikesBlind: true))
+            if (TeamUtility.IsEnemy(caster, o) && !SightRules.Sees(caster, o))
                 continue;
             if (AttackLegality.HasLineOfEffect(caster, o))
                 result.Add(o);
@@ -1554,11 +1557,11 @@ public partial class GameManager
     /// one the player names in a list (a helpful spell wants the ally, a harmful one the enemy; SPL-554). Cancelling the
     /// list returns to the target selection.
     /// </summary>
-    private void ChooseSpellTargetInSquare(CharacterController pc, List<CharacterController> candidates)
+    private void ChooseSpellTargetInSquare(CharacterController pc, List<CharacterController> candidates, AttackPick unseen = default)
     {
         if (candidates.Count == 1 || CombatUI == null)
         {
-            CastPendingSpellAt(pc, candidates[0]);
+            CastPendingSpellAt(pc, candidates[0], candidates[0] == unseen.Target ? unseen.Square : null);
             return;
         }
 
@@ -1572,7 +1575,7 @@ public partial class GameManager
             {
                 _sharedSquareTargets = null;
                 CurrentSubPhase = PlayerSubPhase.SelectingAttackTarget;
-                CastPendingSpellAt(pc, target);
+                CastPendingSpellAt(pc, target, target == unseen.Target ? unseen.Square : null);
             },
             onCancel: () =>
             {
@@ -1582,12 +1585,12 @@ public partial class GameManager
     }
 
     /// <summary>Casts the pending targeted spell at <paramref name="target"/> (Grease on a held object or worn armor: at its holder).</summary>
-    private void CastPendingSpellAt(CharacterController pc, CharacterController target)
+    private void CastPendingSpellAt(CharacterController pc, CharacterController target, AttackSquare? square = null)
     {
         if (IsPendingGreaseObjectCast() || IsPendingGreaseArmorCast())
             PerformGreaseCast(pc, target, null, null);
         else
-            PerformSpellCast(pc, target);
+            PerformSpellCast(pc, target, square);
     }
 
     /// <summary>
@@ -1637,9 +1640,10 @@ public partial class GameManager
     /// delivery, a scroll, wand or F12 cast). Since batch 11 step 7 the body is the staged cast core
     /// (GameManager.CastCore.cs, ExecuteCast) with the UI decider: this method only does the UI's part before the cast
     /// and hands the open cast's request, with its caster and target, to the core. The UI follow-up comes from
-    /// UiCastDecider.OnCastFinished (GameManager.CastDeciders.cs).
+    /// UiCastDecider.OnCastFinished (GameManager.CastDeciders.cs). <paramref name="square"/>: the square clicked for a ray or a
+    /// touch, where the caster sees nobody (CastAim.Square; batch 17 step 9).
     /// </summary>
-    private void PerformSpellCast(CharacterController caster, CharacterController target)
+    private void PerformSpellCast(CharacterController caster, CharacterController target, AttackSquare? square = null)
     {
         Debug.Log($"[SpellCasting] PerformSpellCast  caster={caster?.Stats?.CharacterName}  target={target?.Stats?.CharacterName}  spell={_pendingSpell?.Name}  testPanel={_testPanelCastActive}  scrollCast={_pendingScrollCastActive}");
 
@@ -1674,6 +1678,7 @@ public partial class GameManager
             req.Caster = caster;
         }
         req.Aim.Target = target;
+        req.Aim.Square = square;
 
         // A held charge's touch on a foe after its casting round is an attack (batch 12 step 18, SPL-156; PHB p.141): one
         // step of the attack sequence through the executor, which pays it before the delivery's cast runs, as the AI's does.
@@ -1682,7 +1687,7 @@ public partial class GameManager
         {
             if (!DeliverHeldChargeThroughAttackStep(caster, target, AttackDeciders.For(caster), req, () => RunHeldChargeDeliveryCast(ctx), out string refusal))
             {
-                CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{caster.Stats.CharacterName} cannot touch {target?.Stats?.CharacterName ?? "the target"} with the held {req.Spell.Name}: {refusal}."));
+                CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{caster.Stats.CharacterName} cannot touch {(square.HasValue ? "that square" : target?.Stats?.CharacterName ?? "the target")} with the held {req.Spell.Name}: {refusal}."));
                 CancelSpellTargeting();
             }
             else if (req.DeliveryTouchedNobody)

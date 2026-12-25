@@ -216,16 +216,16 @@ public class LastKnownPositionTracker : MonoBehaviour
 
     /// <summary>
     /// Records that this creature noticed <paramref name="character"/> without locating it, <paramref name="direction"/> away
-    /// (null: it cannot tell where from). A remembered square stays.
+    /// (null: it cannot tell where from; zero: straight up, or down when <paramref name="below"/>). A remembered square stays.
     /// </summary>
-    internal void NotePresence(CharacterController character, Vector2Int? direction)
+    internal void NotePresence(CharacterController character, Vector2Int? direction, bool below = false)
     {
         if (_owner == null || character == null || character.Stats == null || character.Stats.IsDead)
             return;
         // A vaguer notice in the same turn takes no direction away.
         if (!direction.HasValue && _presences.TryGetValue(character, out NoticedPresence known) && known.Turn == TurnBeganAt && known.Direction.HasValue)
             return;
-        _presences[character] = new NoticedPresence(TurnBeganAt, NoticeRules.NextReading(), _owner.GridPosition, direction);
+        _presences[character] = new NoticedPresence(TurnBeganAt, NoticeRules.NextReading(), _owner.GridPosition, direction, below);
     }
 
     /// <summary>A Listen or Spot check of the owner's turn told it of <paramref name="character"/>, however little (NoticeRules).</summary>
@@ -342,12 +342,15 @@ internal readonly struct NoticedPresence
     public readonly Vector2Int From;
     /// <summary>One of the eight directions, or zero for straight above or below; null when it could not tell.</summary>
     public readonly Vector2Int? Direction;
+    /// <summary>With a zero <see cref="Direction"/>: below the observer, not above it.</summary>
+    public readonly bool Below;
 
-    public NoticedPresence(long turn, long at, Vector2Int from, Vector2Int? direction)
+    public NoticedPresence(long turn, long at, Vector2Int from, Vector2Int? direction, bool below)
     {
         Turn = turn;
         At = at;
         From = from;
         Direction = direction;
+        Below = below;
     }
 }

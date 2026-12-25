@@ -305,6 +305,14 @@ public static class ActionCatalog
                 "PHB p.75-76 (Heal: first aid, DC 15, a standard action, untrained; makes a dying creature stable; DC 10 stops a bleeding wound, MM p.238), p.141 Table 8-2 (make a dying friend stable: standard, provokes), p.145; combat basics step 12, CMB-224",
                 ImplStatus.New)
             .Run(new FirstAidActionExecutor(), ActionUiAfter.AttackDelay, 0.9f));
+        l.Add(Def(ActionIds.Grope, "Grope", ActionCategory.Skill, ActionCostType.Standard, ProvokeRule.Varies, ActionTargetKind.Cell, ActionRoles.Support,
+                "DMG p.295, p.302-303 (a touch attack into each of two adjacent squares, 50% miss chance, no damage; a hit tells the unseen creature's square)",
+                ImplStatus.New)
+            .Run(new GropeActionExecutor(), ActionUiAfter.AttackDelay, 0.9f));
+        l.Add(Def(ActionIds.LookAgain, "Look or Listen Again", ActionCategory.Skill, ActionCostType.Move, ProvokeRule.No, ActionTargetKind.None, ActionRoles.Support,
+                "PHB p.79, p.83 (trying a Listen or Spot check again is a move action), DMG p.295 (the DCs); MM p.314 (scent: the direction of a smell is a move action)",
+                ImplStatus.New)
+            .Run(new LookAgainActionExecutor(), ActionUiAfter.ShowChoices));
         l.Add(Def(ActionIds.TurnUndead, "Turn Undead", C, ActionCostType.Standard, ProvokeRule.No, ActionTargetKind.None, ActionRoles.Attack | ActionRoles.Defend,
                 "PHB p.159-160 (a standard action, no AoO; 60 ft with line of effect, closest first, the pool of HD stops at the first misfit; destroyed at half the turning level), Table 8-2; D9",
                 ImplStatus.Extracted)

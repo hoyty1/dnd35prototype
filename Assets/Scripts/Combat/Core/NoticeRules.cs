@@ -312,8 +312,11 @@ public static class NoticeRules
 
     /// <summary>Whether <paramref name="observer"/> gets a free Spot check against <paramref name="foe"/> (DR7).</summary>
     private static bool HasSpotChance(CharacterController observer, CharacterController foe, long since)
-        => Of(foe).ActedAt > since
-           && EncounterAwareness.DistanceFeet(observer, foe) <= SpotRangeFeet
+        => Of(foe).ActedAt > since && CouldBeSpotted(observer, foe);
+
+    /// <summary>Whether Spot can tell <paramref name="observer"/> of <paramref name="foe"/> at all: invisible, within 30 ft., with nothing else in the way.</summary>
+    private static bool CouldBeSpotted(CharacterController observer, CharacterController foe)
+        => EncounterAwareness.DistanceFeet(observer, foe) <= SpotRangeFeet
            && SightRules.IsInvisibleOrBlended(observer, foe)
            && SightRules.WouldSeeIfVisible(observer, foe)
            && observer.Stats.CanAttemptSkill("Spot");
@@ -325,6 +328,75 @@ public static class NoticeRules
         NoticeLevel level = LevelOf(total, dc);
         Debug.Log($"[Notice] {observer.Stats.CharacterName} {skill} {total} vs DC {dc} against {foe.Stats.CharacterName}: {level}");
         return level;
+    }
+
+    // ── Trying again (batch 17 step 9) ──
+
+    /// <summary>The three ways to try again: the variants of the look-again action.</summary>
+    internal const string SpotVariant = "spot", ListenVariant = "listen", SmellVariant = "smell";
+
+    /// <summary>
+    /// Why <paramref name="c"/> cannot try again by <paramref name="how"/>, or null: ears or eyes that do not work, no scent. It says nothing of
+    /// whether there is anything to notice.
+    /// </summary>
+    internal static string TryAgainRefusal(CharacterController c, string how)
+    {
+        switch (how)
+        {
+            case SpotVariant:
+                return SightRules.IsBlindOrInTheDark(c) ? "it cannot see" : c.Stats.CanAttemptSkill("Spot") ? null : "it cannot make a Spot check";
+            case ListenVariant:
+                return EncounterAwareness.CannotHear(c).HasValue ? "it cannot hear" : c.Stats.CanAttemptSkill("Listen") ? null : "it cannot make a Listen check";
+            case SmellVariant:
+                return OtherSenses.HasScent(c) ? null : "it has no scent";
+            default:
+                return "no way of looking named ('" + how + "'): spot, listen or smell";
+        }
+    }
+
+    /// <summary>
+    /// The move action that looks or listens again for foes <paramref name="observer"/> does not see (R10; PHB p.79, p.83): one roll without a
+    /// penalty against each. Listen: the sounds since the start of its last turn, at the DCs of the free check. Spot: an invisible foe within 30 ft.
+    /// even when it holds still (DC 30, or 40; <see cref="SpotDc"/>). A smell needs no roll and tells the direction (MM p.314). A square it
+    /// already pinpointed stays. The die is always rolled and the line always shown, and a failure tells no more than that. Returns whether it noticed anything.
+    /// </summary>
+    internal static bool TryAgain(CharacterController observer, string how, IList<CharacterController> all, GameManager gameManager)
+    {
+        LastKnownPositionTracker tracker = LastKnownPositionTracker.Ensure(observer);
+        if (tracker == null || all == null)
+            return false;
+        bool ear = how == ListenVariant, nose = how == SmellVariant;
+        int roll = nose ? 0 : observer.Stats.RollSkillCheck(ear ? "Listen" : "Spot", ear ? ListenDiceContext : SpotDiceContext);
+        var noticed = new List<string>();
+        foreach (CharacterController foe in all)
+        {
+            if (foe == null || foe == observer || foe.Stats == null || foe.Stats.IsDead || foe.IsRemovedFromPlay || !TeamUtility.IsEnemy(observer, foe)
+                || tracker.IsPinpointedThisRound(foe) || SightRules.Sees(observer, foe) || WardSaveLedger.IsHiddenFromUndead(observer, foe))
+                continue;
+            NoticeLevel level = NoticeLevel.None;
+            if (nose)
+                level = OtherSenses.Smells(observer, foe) ? NoticeLevel.Direction : NoticeLevel.None;
+            else if (ear)
+            {
+                int? dc = ListenDcFor(observer, foe, tracker.PreviousTurnBeganAt);
+                if (dc.HasValue)
+                    level = Judge(observer, foe, "Listen", roll, dc.Value);
+            }
+            else if (CouldBeSpotted(observer, foe))
+                level = Judge(observer, foe, "Spot", roll + (tracker.HasLastKnownPosition(foe) ? SpotRememberedBonus : 0),
+                    SpotDc(Of(foe).ActedAt > tracker.PreviousTurnBeganAt, foe.IsHelplessLikeConditionState(), !SpellTargetingService.IsLivingCreature(foe)));
+            if (level == NoticeLevel.None)
+                continue;
+            if (!nose)
+                tracker.NoteHeardOrSpotted(foe);
+            Learn(tracker, observer, foe, level);
+            string what = Describe(observer, foe, level);
+            if (!noticed.Contains(what))
+                noticed.Add(what);
+        }
+        string verb = nose ? "sniffs the air" : ear ? "listens again" : "looks around again";
+        Show(gameManager, nose ? "👃" : ear ? "👂" : "👁", $"{observer.Stats.CharacterName} {verb} and notices {(noticed.Count > 0 ? string.Join(", ", noticed) : "nothing new")}.");
+        return noticed.Count > 0;
     }
 
     // ── Being struck ─────────────────────────────────────────────────────────────────────────────────────────────
@@ -364,7 +436,7 @@ public static class NoticeRules
         if (level == NoticeLevel.Square)
             tracker.Pinpoint(foe);
         else
-            tracker.NotePresence(foe, level == NoticeLevel.Direction ? DirectionTo(observer, foe) : (Vector2Int?)null);
+            tracker.NotePresence(foe, level == NoticeLevel.Direction ? DirectionTo(observer, foe) : (Vector2Int?)null, IsBelow(observer, foe));
     }
 
     /// <summary>What the observer can say of it, without a name: it does not know what it is.</summary>
@@ -376,13 +448,15 @@ public static class NoticeRules
             return "something unseen at " + PlaceText(foe.GridPosition, foe.ElevationFeet);
         Vector2Int d = DirectionTo(observer, foe);
         if (d == Vector2Int.zero)
-            return "something unseen " + (foe.ElevationFeet >= observer.ElevationFeet ? "above" : "below");
+            return "something unseen " + (IsBelow(observer, foe) ? "below" : "above");
         return "something unseen to the " + (d.y > 0 ? "north" : d.y < 0 ? "south" : string.Empty) + (d.x > 0 ? "east" : d.x < 0 ? "west" : string.Empty);
     }
 
     /// <summary>A square and a height as the log names them.</summary>
     internal static string PlaceText(Vector2Int square, int feet)
         => $"({square.x}, {square.y})" + (feet > 0 ? $", {feet} ft. up" : string.Empty);
+
+    private static bool IsBelow(CharacterController observer, CharacterController foe) => foe.ElevationFeet < observer.ElevationFeet;
 
     /// <summary>The nearest of the eight directions from the middle of the one space to that of the other; zero straight above or below.</summary>
     internal static Vector2Int DirectionTo(CharacterController from, CharacterController to)

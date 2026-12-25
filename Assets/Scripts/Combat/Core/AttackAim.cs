@@ -296,7 +296,7 @@ internal static class SquareAttackRules
             Vector2Int way = Directions[DiceService.Roll(1, Directions.Length, "Random direction in the dark") - 1];
             aim.Draw(new Vector2Int(way.x > 0 ? self.Base.x + self.Size : self.Base.x + way.x, way.y > 0 ? self.Base.y + self.Size : self.Base.y + way.y),
                 self.BottomFeet, direction: true);
-            aim.Strike(NearestThatWay(attacker, way, intent));
+            aim.Strike(NearestThatWay(attacker, way, kind, intent));
             return;
         }
         List<Vector2Int> squares = SquaresInReach(attacker, kind, intent);
@@ -340,7 +340,7 @@ internal static class SquareAttackRules
         return squares;
     }
 
-    private static CharacterController NearestThatWay(CharacterController attacker, Vector2Int way, AttackIntent intent)
+    private static CharacterController NearestThatWay(CharacterController attacker, Vector2Int way, DirectAttackKind kind, AttackIntent intent)
     {
         CharacterController nearest = null;
         int best = int.MaxValue;
@@ -349,7 +349,9 @@ internal static class SquareAttackRules
             if (c == null || c == attacker || c.Stats == null || c.Stats.IsDead || NoticeRules.DirectionTo(attacker, c) != way)
                 continue;
             int distance = attacker.GetMinimumDistanceToTarget(c, chebyshev: false);
-            if (distance < best && AttackLegality.Check(attacker, c, DirectAttackKind.Weapon, intent,
+            if (kind == DirectAttackKind.Spell && distance > intent.SpellRangeSquares)
+                continue;
+            if (distance < best && AttackLegality.Check(attacker, c, kind == DirectAttackKind.Spell ? kind : DirectAttackKind.Weapon, intent,
                     AttackLegalityChecks.Sphere | AttackLegalityChecks.LineOfEffect | AttackLegalityChecks.Reach).Ok)
             {
                 nearest = c;

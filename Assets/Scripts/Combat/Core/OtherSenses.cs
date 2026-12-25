@@ -169,6 +169,16 @@ public static class OtherSenses
     }
 
     /// <summary>
+    /// Whether <paramref name="observer"/> smells <paramref name="foe"/>: then a move action tells from where (MM p.314;
+    /// <see cref="NoticeRules.TryAgain"/>). A square that a sense gives is told without one.
+    /// </summary>
+    internal static bool Smells(CharacterController observer, CharacterController foe)
+        => HasScent(observer) && !EncounterAwareness.IsUnconscious(observer) && !WardSaveLedger.IsHiddenFromUndead(observer, foe)
+           && EncounterAwareness.DistanceFeet(observer, foe) <= ScentFeet(SenseRules.Of(observer), foe);
+
+    internal static bool HasScent(CharacterController c) => AnyPart(c, s => s.ScentFeet > 0) && SenseRules.Of(c).ScentFeet > 0;
+
+    /// <summary>
     /// Whether <paramref name="observer"/> would know the square of <paramref name="foe"/> if it were at <paramref name="there"/>, however
     /// still it held: by blindsense, or by its smell within 5 ft. Not finding it there tells that it has left (SightRecorder).
     /// </summary>

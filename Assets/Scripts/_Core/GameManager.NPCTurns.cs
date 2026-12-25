@@ -111,6 +111,14 @@ public partial class GameManager
         }
 
         CharacterController target = SelectSummonTargetByCommand(summon, data);
+        // No target but a foe it noticed: it searches as every AI-run creature does, unless it is told to stay by its caster.
+        if (target == null && _aiService != null && (data.CurrentCommand == null || data.CurrentCommand.Type != SummonCommandType.ProtectCaster))
+        {
+            yield return StartCoroutine(_aiService.SearchForSummon(summon, () => SelectSummonTargetByCommand(summon, data)));
+            if (CurrentPhase == TurnPhase.CombatOver || !summon.CanTakeTurnActions())
+                yield break;
+            target = SelectSummonTargetByCommand(summon, data);
+        }
         if (target == null)
             yield break;
 
@@ -439,6 +447,9 @@ public partial class GameManager
         }
 
         UpdateAllStatsUI();
+
+        if (outcome.MissedAtSquare && req.Type != SpecialAttackType.Feint)
+            CountMissAtSquare(npc, target);
 
         succeeded = outcome.Succeeded;
         return true;
@@ -1053,13 +1064,11 @@ public partial class GameManager
     {
         refusal = null;
         // A touch at an unseen foe reaches for the square where the caster believes it to be (batch 17 step 8), so what stands in the
-        // way of the foe's true place refuses nothing here: the step tests the square, and the delivery whoever it finds there.
-        // The player's list still offers a caster that cannot use its eyes each foe in reach (SightRules.SeesOrStrikesBlind, until
-        // step 9): that touch reaches for the square where the player clicked it, at the foe's height.
-        bool unseen = caster != target && !SightRules.Sees(caster, target);
-        bool playersPick = unseen && (decider == null || !decider.IsSynchronous)
-            && (SightRules.SeesOrStrikesBlind(caster, target) || !SquareAttackRules.KnowsAPlaceOf(caster, target));
-        if (delivery != null && (!unseen || playersPick))
+        // way of the foe's true place refuses nothing here: the step tests the square, and the delivery whoever it finds there. So
+        // does a touch at the square that the player clicked (CastAim.Square, step 9).
+        AttackSquare? square = delivery != null ? delivery.Aim.Square : null;
+        bool atSquare = square.HasValue || (caster != target && !SightRules.Sees(caster, target));
+        if (delivery != null && !atSquare)
         {
             bool committedBefore = delivery.DeliveryStepCommitted;
             delivery.DeliveryStepCommitted = true;
@@ -1078,16 +1087,13 @@ public partial class GameManager
             {
                 delivery.DeliveryStepCommitted = true;
                 delivery.DeliveryStepBab = stepBab;
+                delivery.DeliveryAtSquare = atSquare;
                 if (t != null)
                     delivery.Aim.Target = t; // whoever the touch found in the square
             }
             return runDelivery == null || runDelivery();
         });
-        if (playersPick && SquareAttackRules.BelievedIn(caster, target.GridPosition) != target)
-        {
-            AttackAim clicked = AttackAim.AtNearest(caster, CreatureLineOfEffect.Space.Of(target));
-            step.InitialSquare = AttackSquare.Free(clicked.Square, clicked.Feet);
-        }
+        step.InitialSquare = square;
         var outcome = new AttackSequenceOutcome();
         RunAttackSequenceSync(step, outcome);
         if (delivery != null)

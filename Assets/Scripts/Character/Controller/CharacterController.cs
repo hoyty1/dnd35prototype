@@ -14969,8 +14969,9 @@ public class CharacterController : MonoBehaviour
         // The trip's and grapple's touch attack is made unseen if the target could not see this creature just before the
         // attack ended its invisibility (PHB p.151 Table 8-5, p.245; combat basics step 7, CMB-172).
         UnseenAttacker unseen = UnseenAttacker.Capture(this, target);
-        if (breaksInvisibility && target != null && target.Team != Team)
-            BreakInvisibility("attack action", target);
+        // An attack on any creature ends it (PHB p.245), a friend met at an unseen foe's square included; the line names nobody it does not see.
+        if (breaksInvisibility && target != null)
+            BreakInvisibility("attack action", SightRules.Sees(this, target) ? target : null);
 
         switch (type)
         {
@@ -15939,6 +15940,7 @@ public class CharacterController : MonoBehaviour
         // CMB-382). Lost to it, the attempt has failed, and the defender may try back.
         string missNote = string.Empty;
         bool success = primaryCheck.Success && !TouchAttackRules.NonspellTouchMissesAfterHit(this, target, false, out missNote);
+        bool countered = false;
         string handLabel = usedOffHand ? "Off-Hand" : "Main Hand";
         string resultLabel = success ? "SUCCESS" : "FAILURE";
 
@@ -15986,6 +15988,7 @@ public class CharacterController : MonoBehaviour
             }
             else if (TryGetDisarmTargetHeldItem(this, null, out ItemData counterTargetHeldItem, out EquipSlot counterTargetSlot))
             {
+                countered = true;
                 ItemData counterAttackerHeldWeapon = target.GetEquippedMainWeapon();
                 int counterDefenderLockedBonus = GetDisarmLockedGauntletResistBonus(this);
                 bool counterDefenderHasLockedGauntlet = counterDefenderLockedBonus != 0;
@@ -16050,6 +16053,7 @@ public class CharacterController : MonoBehaviour
             CheckTotal = primaryCheck.AttackerTotal,
             OpposedRoll = primaryCheck.DefenderRoll,
             OpposedTotal = primaryCheck.DefenderTotal,
+            CounterAttempted = countered,
             ProvokedAoO = false,
             Log = string.Join("\n", logLines)
         };

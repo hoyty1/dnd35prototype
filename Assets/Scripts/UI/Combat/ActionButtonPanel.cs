@@ -79,6 +79,8 @@ public class ActionButtonPanel : MonoBehaviour
     private Button AttackDefensivelyButton => _combatUI != null ? _combatUI.AttackDefensivelyButton : null;
     private Button FullAttackDefensivelyButton => _combatUI != null ? _combatUI.FullAttackDefensivelyButton : null;
     private Button TotalDefenseButton => _combatUI != null ? _combatUI.TotalDefenseButton : null;
+    private Button GropeButton => _combatUI != null ? _combatUI.GropeButton : null;
+    private Button LookAgainButton => _combatUI != null ? _combatUI.LookAgainButton : null;
     private Button FirstAidButton => _combatUI != null ? _combatUI.FirstAidButton : null;
     private Button ReadyButton => _combatUI != null ? _combatUI.ReadyButton : null;
     private Button DelayButton => _combatUI != null ? _combatUI.DelayButton : null;
@@ -650,6 +652,8 @@ public class ActionButtonPanel : MonoBehaviour
         if (button == AidAnotherButton) return ActionIds.AidAnother;
         if (button == TotalDefenseButton) return ActionIds.TotalDefense;
         if (button == FirstAidButton) return ActionIds.FirstAid;
+        if (button == GropeButton) return ActionIds.Grope;
+        if (button == LookAgainButton) return ActionIds.LookAgain;
         if (button == ReadyButton) return ActionIds.Ready;
         if (button == DelayButton) return ActionIds.Delay;
         if (button == StartFullRoundButton) return ActionIds.StartFullRound;
@@ -892,6 +896,11 @@ public class ActionButtonPanel : MonoBehaviour
         else if (firstAidStart.Bar == LegalityBar.Action && !context.Actions.HasStandardAction) firstAidLabel = "First Aid (Std) [Used]";
         else firstAidLabel = "First Aid (Std) [Unavailable]";
         states.Set(FirstAidButton, new ActionButtonState(firstAidStart.Ok || patients.Count > 0, firstAidStart.Ok, firstAidLabel));
+
+        // Groping (DMG p.295) and looking or listening again (PHB p.79, p.83; batch 17 step 9): always shown, whether or not there is
+        // anything to find, since a button that comes only beside an unseen foe would tell of it.
+        SetFeatAttackButton(states, pc, GropeButton, ActionIds.Grope, "Grope", "Grope (Std)", true);
+        SetFeatAttackButton(states, pc, LookAgainButton, ActionIds.LookAgain, "Look / Listen", "Look / Listen (Move)", true);
 
         // Ready (combat basics step 17, D1; PHB p.160): a standard action; enabled by the catalog executor's CanStart
         // (ReadyRules.StartRefusal), the gate the AI's runner and the legal set read too. The panel's lists check the rest.
@@ -1762,6 +1771,8 @@ public class ActionButtonPanel : MonoBehaviour
         // A grappling creature takes only the grapple actions (PHB p.156): no total defense.
         if (TotalDefenseButton != null) TotalDefenseButton.gameObject.SetActive(false);
         if (FirstAidButton != null) FirstAidButton.gameObject.SetActive(false);
+        if (GropeButton != null) GropeButton.gameObject.SetActive(false);
+        if (LookAgainButton != null) LookAgainButton.gameObject.SetActive(false);
         if (MonsterAbilityButton != null) MonsterAbilityButton.gameObject.SetActive(false);
         // No full-round action is started in a grapple (PHB p.156; combat basics step 22).
         if (StartFullRoundButton != null) StartFullRoundButton.gameObject.SetActive(false);
@@ -1862,6 +1873,8 @@ public class ActionButtonPanel : MonoBehaviour
         if (FullAttackDefensivelyButton != null) FullAttackDefensivelyButton.gameObject.SetActive(false);
         if (TotalDefenseButton != null) TotalDefenseButton.gameObject.SetActive(false);
         if (FirstAidButton != null) FirstAidButton.gameObject.SetActive(false);
+        if (GropeButton != null) GropeButton.gameObject.SetActive(false);
+        if (LookAgainButton != null) LookAgainButton.gameObject.SetActive(false);
         if (ReadyButton != null) ReadyButton.gameObject.SetActive(false);
         if (DelayButton != null) DelayButton.gameObject.SetActive(false);
         if (StartFullRoundButton != null) StartFullRoundButton.gameObject.SetActive(false);

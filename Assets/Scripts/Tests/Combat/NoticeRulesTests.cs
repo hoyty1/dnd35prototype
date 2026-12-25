@@ -36,6 +36,7 @@ public static class NoticeRulesTests
             TestOneMoveSilentlyRoll();
             TestOnceATurn();
             TestSpot();
+            TestTryAgain();
             TestDirections();
             TestStruck();
             TestOtherAttacks();
@@ -305,6 +306,37 @@ public static class NoticeRulesTests
             Turn(hero, plain);
             Expect("A foe that only the fog hides: no Spot check", Known(hero, plain), "nothing");
         });
+    }
+
+    /// <summary>The move action (batch 17 step 9, R10): what the free checks missed, one roll without a penalty, whatever the sense.</summary>
+    private static void TestTryAgain()
+    {
+        CharacterController hero = Hero(), foe = Foe(6);
+        Skill(hero, "Listen", -50);
+        Skill(hero, "Spot", -50);
+        NoticeRules.Moved(foe, MovePace.Half);
+        Turn(hero, foe);
+        Expect("The free checks fail", Known(hero, foe), "nothing");
+        Assert(!NoticeRules.TryAgain(hero, NoticeRules.ListenVariant, All(hero, foe), null) && Known(hero, foe) == "nothing", "a second try can fail too");
+        Skill(hero, "Listen", 50);
+        Assert(NoticeRules.TryAgain(hero, NoticeRules.ListenVariant, All(hero, foe), null), "Listening again hears what the first check missed");
+        Expect("and learns", Known(hero, foe), "square");
+
+        hero = Hero();
+        Skill(hero, "Spot", 60);
+        CharacterController still = Foe(5), far = Foe(7), seen = Foe(3, 0, invisible: false);
+        Turn(hero, still, far);
+        Expect("A foe that holds still gives no free Spot check", Known(hero, still), "nothing");
+        Assert(!NoticeRules.TryAgain(hero, NoticeRules.ListenVariant, All(hero, still), null), "nor a sound to listen for");
+        Assert(NoticeRules.TryAgain(hero, NoticeRules.SpotVariant, All(hero, still, far, seen), null) && Known(hero, still) == "square", "but looking finds it (DMG p.295: DC 30)");
+        Expect("one 35 ft. off it does not", Known(hero, far), "nothing");
+
+        Expect("Without scent: smelling", NoticeRules.TryAgainRefusal(hero, NoticeRules.SmellVariant) != null, true);
+        hero.ApplyCondition(CombatConditionType.Blinded, 10, "NoticeRulesTests");
+        Expect("Blinded: looking", NoticeRules.TryAgainRefusal(hero, NoticeRules.SpotVariant) != null, true);
+        Expect("Blinded: listening", NoticeRules.TryAgainRefusal(hero, NoticeRules.ListenVariant), null);
+        hero.ApplyCondition(CombatConditionType.Deafened, 10, "NoticeRulesTests");
+        Expect("Deaf: listening", NoticeRules.TryAgainRefusal(hero, NoticeRules.ListenVariant) != null, true);
     }
 
     // ── Directions and blows ─────────────────────────────────────────────────────────────────────────────────────

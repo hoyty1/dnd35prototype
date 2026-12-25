@@ -14,7 +14,7 @@ namespace Tests.Scenarios
     /// fog; step 5: from fs-low-light-doubles on, light and darkness, each scenario with its own pinned light; step 5b: from fs-torch-radius on, who bears which light;
     /// step 6: from fs-hear-presence on, noticing the unseen; step 6b: from fs-phantom-fungus on, the monsters that are hard to see and who may be attacked;
     /// step 7: from fs-blindsight on, the other senses, true seeing and daylight; step 7b: from fs-call-square on, calling out a square; step 8: from fs-attack-square-ai on, attacks at a square, readied actions and Whirlwind Attack at the unseen;
-    /// step 8b: from fs-attack-square-ui on, the player's click on a square):
+    /// step 8b: from fs-attack-square-ui on, the player's click on a square; step 9: from fs-grope-ui on, groping, looking again, rays and maneuvers at a square):
     /// <list type="bullet">
     /// <item>rules/fs-incorporeal-seen-ui and -ai: a wizard aims magic missile at an allip, incorporeal but in plain view
     /// (R2, DR16; CMB-078).</item>
@@ -143,7 +143,11 @@ namespace Tests.Scenarios
     /// <item>rules/fs-spring-attack-at-square-ui: a Spring Attack at an unseen foe goes to the square the character believes it to be in.</item>
     /// <item>rules/fs-attack-big-foe-square-ui: of the space of a big foe that vanished, the square clicked is attacked, not the nearest.</item>
     /// <item>rules/fs-dark-full-attack-finds-ui: a full attack gone astray in the dark finds a goblin, and its next blow is aimed.</item>
-    /// <item>rules/fs-held-touch-flier-ui: a blinded mage's held touch reaches a foe that hovers beside it (until step 9).</item>
+    /// <item>rules/fs-held-touch-flier-ui: a blinded mage's held touch reaches the height of a foe it has pinpointed in the air; one it has not is not offered.</item>
+    /// <item>rules/fs-grope-ui and -ai: a creature gropes in two squares and finds the unseen foe, or not, in the same words (DMG p.295, CMB-303).</item>
+    /// <item>rules/fs-look-again-ui and -ai: a move action listens or looks again (PHB p.79, p.83, CMB-183).</item>
+    /// <item>rules/fs-ray-at-square: a ray goes to the square where the caster believes the foe to be, a player's and the AI's (PHB p.175, SPL-329).</item>
+    /// <item>rules/fs-trip-at-square-ui and -ai: a trip goes to that square too (CMB-447).</item>
     /// <item>rules/fs-call-silenced and rules/fs-call-no-language: who tells nothing, and who understands nothing.</item>
     /// </list>
     /// </summary>
@@ -292,6 +296,22 @@ namespace Tests.Scenarios
             yield return S("fs-attack-big-foe-square-ui", AttackBigFoeSquareUi);
             yield return S("fs-dark-full-attack-finds-ui", DarkFullAttackFindsUi);
             yield return S("fs-held-touch-flier-ui", HeldTouchFlierUi);
+            yield return S("fs-grope-ui", GropeUi);
+            yield return S("fs-grope-ai", GropeAi);
+            yield return S("fs-look-again-ui", LookAgainUi);
+            yield return S("fs-look-again-ai", LookAgainAi);
+            yield return S("fs-ray-at-square", RayAtSquare);
+            yield return S("fs-trip-at-square-ui", () => TripAtSquare(ui: true));
+            yield return S("fs-trip-at-square-ai", () => TripAtSquare(ui: false));
+            yield return S("fs-grope-unarmed-ui", GropeUnarmedUi);
+            yield return S("fs-grope-cancel-ui", GropeCancelUi);
+            yield return S("fs-grope-summon-ai", GropeSummonAi);
+            yield return S("fs-friend-at-square-trip", () => FriendAtSquare("trip"));
+            yield return S("fs-friend-at-square-ray", () => FriendAtSquare("ray"));
+            yield return S("fs-friend-at-square-touch", () => FriendAtSquare("touch"));
+            yield return S("fs-ray-last-miss-ai", () => RayThenNoTarget(kills: false));
+            yield return S("fs-ray-kills-next-ai", () => RayThenNoTarget(kills: true));
+            yield return S("fs-cure-at-undead-ui", CureAtUndeadUi);
         }
 
         private static ScenarioDef S(string name, Func<ScenarioDef> build) => ScenarioCatalog.Safe("FairSightScenarios rules/" + name, build);
@@ -2393,7 +2413,7 @@ namespace Tests.Scenarios
                 .Turn("sneak", 2, Notes("after", ctx => NoteKnown(ctx, "r2", "listener", "sneak")), Step.Pass())
                 .Expect("The listener's turn is " + (ui ? "a Ui" : "an AI") + " turn", Expect.Controller("listener", ui ? "ui" : "ai"))
                 .Expect("Round 1: nothing made a sound, so nothing is rolled", Expect.All(Rolls(NoticeRules.ListenDiceContext, 1, 0), Fact("r1", "nothing")))
-                .Expect("Round 2: one Listen and one Move Silently roll", Expect.All(Rolls(NoticeRules.ListenDiceContext, 2, 1), Rolls(NoticeRules.MoveSilentlyDiceContext, 2, 1)))
+                .Expect("Round 2: one Listen and one Move Silently roll" + (ui ? "" : ", and the goblin, with nothing to go by, listens again"), Expect.All(Rolls(NoticeRules.ListenDiceContext, 2, ui ? 1 : 2), Rolls(NoticeRules.MoveSilentlyDiceContext, 2, 1)))
                 .Expect("It hears that something is there, not where", Expect.All(Fact("r2", "presence"), LogCount("hears something unseen nearby", 1), LogCount("something unseen (at|to)", 0)))
                 .Build();
         }
@@ -2413,6 +2433,7 @@ namespace Tests.Scenarios
                 .Initiative("goblin", "sneak")
                 .Force(20, 3, NoticeRules.MoveSilentlyDiceContext, -1)
                 .Force(20, 19, null, -1)
+                .Force(100, 40, "Concealment miss chance", -1)
                 .Turn("sneak", 1, Step.Move(11, 17), Notes("start", ctx => Note(ctx, "north.r1", ctx.Get("goblin").GridPosition.y)))
                 .Turn("sneak", 2, Notes("after", ctx =>
                 {
@@ -4131,8 +4152,8 @@ namespace Tests.Scenarios
         }
 
         /// <summary>
-        /// A dull blinded mage on the ground holds a shocking grasp; a flying goblin that it has not located hovers 5 ft. up beside it. The
-        /// player's list offers it still (until step 9), and the touch goes to its height: past the 50% on a d% of 60 it finds the goblin.
+        /// A dull blinded mage on the ground holds a shocking grasp; a flying goblin hovers 5 ft. up beside it. Not located, it is not marked for
+        /// the player. Pinpointed, it is, and the touch goes to its height: past the 50% on a d% of 60 it finds the goblin.
         /// </summary>
         private static ScenarioDef HeldTouchFlierUi()
         {
@@ -4158,11 +4179,470 @@ namespace Tests.Scenarios
                 {
                     LastKnownPositionTracker.Ensure(ctx.Get("mage")).ForgetTarget(ctx.Get("flier"));
                     NoteKnown(ctx, "known", "mage", "flier");
+                    Peek(ctx, gm => gm.OnDischargeHeldTouchButtonPressed(), (gm, text) => Note(ctx, "marked like an empty square", gm.Grid.GetCell(11, 10).Highlight == gm.Grid.GetCell(9, 10).Highlight));
+                    LastKnownPositionTracker.Ensure(ctx.Get("mage")).Pinpoint(ctx.Get("flier"));
+                    Peek(ctx, gm => gm.OnDischargeHeldTouchButtonPressed(), (gm, text) => Note(ctx, "mark then", gm.Grid.GetCell(11, 10).Highlight));
                     Note(ctx, "height", ctx.Get("flier").ElevationFeet);
                 }), Step.DeliverHeld("flier"), Notes("after", ctx => Note(ctx, "held", ctx.Get("mage").Spellcasting.HasHeldTouchCharge)))
                 .Expect("The mage's turn is a Ui turn", Expect.Controller("mage", "ui"))
                 .Expect("It has no idea of the flier, 5 ft. up", Expect.All(Fact("known", "nothing"), Fact("height", 5)))
+                .Expect("Its square is marked only once it is pinpointed", Expect.All(Fact("marked like an empty square", true), Fact("mark then", HighlightType.BelievedFoe)))
                 .Expect("The touch finds it and the charge is spent", Expect.All(Fact("held", "False"), LogCount("reaches for the square", 0)))
+                .Build();
+        }
+
+        /// <summary>
+        /// A dull fighter gropes at (11, 10) and (11, 11). Round 1: an unnoticed goblin stands at (11, 10), and the d% of 40 saves it. Round 2: the
+        /// d% of 60 finds it. Round 3: it has gone. Rounds 1 and 3 read the same.
+        /// </summary>
+        private static ScenarioDef GropeUi()
+        {
+            Step after(string key) => Notes(key, ctx =>
+            {
+                NoteKnown(ctx, key, "hero", "goblin");
+                CharacterController hero = ctx.Get("hero");
+                Note(ctx, key + " left", hero.Actions.HasStandardAction + "/" + hero.Actions.HasMoveAction);
+            });
+            return Squares("rules/fs-grope-ui", "The player gropes for an unseen foe in two adjacent squares (DMG p.295)", "batch 17 step 9", "CMB-303")
+                .MaxRounds(3)
+                .Pc("hero", Fighter("Hero", 5), 10, 10, Control.Ui)
+                .Tweak("hero", c => { RulesScenarios.StripOffHand(c); Dull(c); })
+                .Npc("goblin", "goblin_warrior", 11, 10, Control.Scripted)
+                .Tweak("goblin", Invisible)
+                .Initiative("goblin", "hero")
+                .Force(20, 18, null, -1)
+                .Force(100, 40, "Concealment miss chance", 2)
+                .Force(100, 60, "Concealment miss chance", -1)
+                .Turn("goblin", 1, Step.Pass())
+                .Turn("hero", 1, Notes("looks", ctx =>
+                {
+                    NoteKnown(ctx, "r0", "hero", "goblin");
+                    Peek(ctx, gm => gm.OnGropeButtonPressed(), (gm, text) =>
+                    {
+                        Note(ctx, "its square", gm.Grid.GetCell(11, 10).Highlight);
+                        Note(ctx, "another", gm.Grid.GetCell(9, 9).Highlight);
+                        gm.OnCellClicked(gm.Grid.GetCell(11, 10));
+                        Note(ctx, "adjacent to it", gm.Grid.GetCell(11, 9).Highlight);
+                        Note(ctx, "not adjacent", gm.Grid.GetCell(9, 9).Highlight);
+                    });
+                }), Step.Grope(11, 10, 11, 11), after("r1"))
+                .Turn("goblin", 2, Step.Pass())
+                .Turn("hero", 2, Step.Grope(11, 10, 11, 11), after("r2"))
+                .Turn("goblin", 3, Step.Move(15, 13))
+                .Turn("hero", 3, Step.Grope(11, 10, 11, 11), after("r3"))
+                .Expect("The hero's turns are Ui turns", Expect.Controller("hero", "ui"))
+                .Expect("The squares in reach are marked alike", Expect.All(Fact("r0", "nothing"), Fact("its square", HighlightType.AttackRange), Fact("another", HighlightType.AttackRange),
+                    Fact("adjacent to it", HighlightType.AttackRange), Fact("not adjacent", HighlightType.None)))
+                .Expect("Round 1: nothing found, for a standard action", Expect.All(Fact("r1", "nothing"), Fact("r1 left", "False/True")))
+                .Expect("Round 2: the goblin's square is found", Expect.All(Fact("r2", "square"), LogCount("gropes in the squares .*: something unseen is at \\(11, 10\\)\\.", 1)))
+                .Expect("A miss and nobody there read the same", LogCount("gropes in the squares \\(11, 10\\) and \\(11, 11\\): nothing found\\.", 2))
+                .Expect("Two touches a turn, each with both dice", Expect.All(Rolls(GropeRules.TouchDiceContext, 1, 2), Percentiles(1, 2), Rolls(GropeRules.TouchDiceContext, 3, 2), Percentiles(3, 2)))
+                .Expect("No damage and no attack of opportunity", Expect.All(Expect.None("damage", e => true), Expect.None("attack", e => true)))
+                .Build();
+        }
+
+        /// <summary>
+        /// A goblin rooted to the spot hears an invisible wizard come up on its north side, and only from which way. With nobody to attack it gropes
+        /// there, finds the wizard on a d% of 60, and knows its square.
+        /// </summary>
+        private static ScenarioDef GropeAi()
+        {
+            return Squares("rules/fs-grope-ai", "An AI creature gropes for the foe it heard and has no other use for its action (DMG p.295)", "batch 17 step 9", "CMB-303", "DR11")
+                .MaxRounds(2)
+                .Pc("sneak", Wizard("Sneak"), 10, 16, Control.Scripted)
+                .Tweak("sneak", Invisible)
+                .Npc("goblin", "goblin_warrior", 10, 10, Control.Ai)
+                .Tweak("goblin", c => { Sturdy(c); c.Stats.BaseSpeed = 0; })
+                .Initiative("goblin", "sneak")
+                .Force(20, 5, NoticeRules.MoveSilentlyDiceContext, -1)
+                .Force(20, 18, null, -1)
+                .Force(100, 60, "Concealment miss chance", -1)
+                .Turn("sneak", 1, Notes("before", ctx => NoteKnown(ctx, "r1", "goblin", "sneak")), Step.Move(10, 11))
+                .Turn("sneak", 2, Notes("after", ctx => NoteKnown(ctx, "r2", "goblin", "sneak")), Step.Pass())
+                .Expect("The goblin's turn is an AI turn", Expect.Controller("goblin", "ai"))
+                .Expect("Round 1: it has noticed nothing and does not grope", Expect.All(Fact("r1", "nothing"), Rolls(GropeRules.TouchDiceContext, 1, 0)))
+                .Expect("Round 2: it gropes to the north and finds the wizard", Expect.All(Rolls(GropeRules.TouchDiceContext, 2, 2), Fact("r2", "square"),
+                    LogCount("gropes in the squares .*: something unseen is at \\(10, 11\\)\\.", 1)))
+                .Build();
+        }
+
+        /// <summary>
+        /// A fighter's ears miss the goblin that crept along (a 1), and a move action spent on listening again hears it (a 20). In round 3 it
+        /// has held still, and listening again tells nothing.
+        /// </summary>
+        private static ScenarioDef LookAgainUi()
+        {
+            return Unseen("rules/fs-look-again-ui", "The player spends a move action to listen again (PHB p.79)", "batch 17 step 9", "CMB-183", "R10")
+                .MaxRounds(3)
+                .Pc("hero", Fighter("Hero", 5), 10, 10, Control.Ui)
+                .Tweak("hero", Sturdy)
+                .Npc("sneak", "goblin_warrior", 14, 10, Control.Scripted)
+                .Tweak("sneak", Invisible)
+                .Initiative("hero", "sneak")
+                .Force(20, 5, NoticeRules.MoveSilentlyDiceContext, -1)
+                .Force(20, 1, NoticeRules.ListenDiceContext, 1)
+                .Force(20, 19, null, -1)
+                .Turn("sneak", 1, Step.Move(14, 12))
+                .Turn("hero", 2, Notes("first", ctx => NoteKnown(ctx, "first", "hero", "sneak")), Step.LookAgain("listen"), Notes("again", ctx =>
+                {
+                    LastKnownPositionTracker t = LastKnownPositionTracker.Ensure(ctx.Get("hero"));
+                    CharacterController s = ctx.Get("sneak");
+                    Note(ctx, "again", t.IsPinpointedThisRound(s) || t.TryGetPresence(s, out _));
+                    Note(ctx, "left", ctx.Get("hero").Actions.HasStandardAction + "/" + ctx.Get("hero").Actions.HasMoveAction);
+                }))
+                .Turn("sneak", 2, Step.Pass())
+                .Turn("hero", 3, Step.LookAgain("listen"))
+                .Expect("The hero's turns are Ui turns", Expect.Controller("hero", "ui"))
+                .Expect("At first it hears nothing, then it does, for a move action", Expect.All(Fact("first", "nothing"), Fact("again", true), Fact("left", "True/False")))
+                .Expect("Two Listen rolls in round 2", Rolls(NoticeRules.ListenDiceContext, 2, 2))
+                .Expect("Silence tells nothing", LogCount("Hero listens again and notices nothing new", 1))
+                .Build();
+        }
+
+        /// <summary>
+        /// An AI goblin hears that something unseen is near, but not from where, and spends its move action to listen again instead of walking off.
+        /// </summary>
+        private static ScenarioDef LookAgainAi()
+        {
+            return Unseen("rules/fs-look-again-ai", "An AI creature that noticed something unseen tries again to learn from where (PHB p.79)", "batch 17 step 9", "CMB-183", "R10")
+                .MaxRounds(2)
+                .Pc("sneak", Wizard("Sneak"), 14, 10, Control.Scripted)
+                .Tweak("sneak", Invisible)
+                .Npc("goblin", "goblin_warrior", 10, 10, Control.Ai)
+                .Tweak("goblin", Sturdy)
+                .Initiative("goblin", "sneak")
+                .Force(20, 10, NoticeRules.MoveSilentlyDiceContext, -1)
+                .Force(20, 19, null, -1)
+                .Turn("sneak", 1, Step.Move(14, 12))
+                .Turn("sneak", 2, Notes("after", ctx => Note(ctx, "at", ctx.Get("goblin").GridPosition)), Step.Pass())
+                .Expect("The goblin's turn is an AI turn", Expect.Controller("goblin", "ai"))
+                .Expect("It listens again", Expect.All(LogCount("listens again and notices something unseen", 1), Rolls(NoticeRules.ListenDiceContext, 2, 2)))
+                .Build();
+        }
+
+        /// <summary>
+        /// A goblin vanishes at (14, 10) before a player's mage and an AI mage, both dull, and slips to (14, 12). Each one's ray of frost goes to the
+        /// square where it last saw the goblin, and misses. In round 2 it is back there, and the player's second ray, past the 50% on a d% of 60, strikes it.
+        /// </summary>
+        private static ScenarioDef RayAtSquare()
+        {
+            void Rays(CharacterController c)
+            {
+                Dull(c);
+                CastPipelineScenarios.Prepare(c, 0, SpellNames.RAY_OF_FROST, 2);
+                CastPipelineScenarios.SpendAllBut(c, SpellNames.RAY_OF_FROST, SpellNames.RAY_OF_FROST);
+            }
+            return Squares("rules/fs-ray-at-square", "A ray may be fired at the square where the caster believes an unseen foe to be (PHB p.175)", "batch 17 step 9", "SPL-329", "R14", "PHB p.175")
+                .MaxRounds(2)
+                .Pc("mage", Wizard("Mage"), 10, 10, Control.Ui)
+                .Tweak("mage", Rays)
+                .Pc("other", Wizard("Other"), 10, 8, Control.Ai)
+                .Tweak("other", Rays)
+                .Npc("goblin", "goblin_warrior", 14, 10, Control.Scripted)
+                .Tweak("goblin", c => { Sturdy(c); c.Stats.CanMakeAttacksOfOpportunity = false; })
+                .Initiative("goblin", "mage", "other")
+                .Force(20, 18, null, -1)
+                .Force(100, 60, "Concealment miss chance", -1)
+                .Turn("goblin", 1, Vanishes("goblin").Concat(new[] { Step.Move(14, 12) }).ToArray())
+                .Turn("mage", 1, Notes("knows", ctx =>
+                {
+                    NoteKnown(ctx, "known", "mage", "goblin");
+                    Note(ctx, "hp", ctx.Get("goblin").Stats.CurrentHP);
+                }), Step.Cast(SpellNames.RAY_OF_FROST, "goblin"))
+                .Turn("goblin", 2, Notes("unharmed", ctx => Note(ctx, "hp after 1", ctx.Get("goblin").Stats.CurrentHP)), Step.Move(14, 10))
+                .Turn("mage", 2, Step.Cast(SpellNames.RAY_OF_FROST, "goblin"), Notes("struck", ctx => Note(ctx, "harmed", ctx.Get("goblin").Stats.CurrentHP < ctx.Get("goblin").Stats.MaxHP)))
+                .Expect("One player, one AI", Expect.All(Expect.Controller("mage", "ui"), Expect.Controller("other", "ai")))
+                .Expect("The mage remembers the square", Fact("known", "remembered"))
+                .Expect("Both rays go to the square and miss", LogCount("the square \\(14, 10\\)[^\\n]*miss", 2))
+                .Expect("Nothing tells that nobody was there", LogCount("nobody|empty", 0))
+                .Expect("The second ray finds the goblin there", Fact("harmed", true))
+                .Build();
+        }
+
+        /// <summary>
+        /// A goblin vanishes beside a dull fighter at (11, 10) and slips to (11, 11). Round 1: his trip goes to (11, 10) and finds nobody. Round 2: he has
+        /// pinpointed it, and the trip, past the 50% on a d% of 60, fells it.
+        /// </summary>
+        private static ScenarioDef TripAtSquare(bool ui)
+        {
+            ScenarioBuilder b = Squares(ui ? "rules/fs-trip-at-square-ui" : "rules/fs-trip-at-square-ai",
+                (ui ? "A player's" : "An AI creature's") + " trip goes to the square where it believes the unseen foe to be (PHB p.152, p.158, DMG p.295)", "batch 17 step 9", "CMB-447", "PHB p.158").MaxRounds(2);
+            return b.Pc("hero", Fighter("Hero", 5), 10, 10, ui ? Control.Ui : Control.Scripted)
+                .Tweak("hero", c => { RulesScenarios.StripOffHand(c); Dull(c); c.Stats.Feats.Add("Improved Trip"); })
+                .Npc("goblin", "goblin_warrior", 11, 10, Control.Scripted)
+                .Tweak("goblin", c => { Sturdy(c); c.Stats.CanMakeAttacksOfOpportunity = false; })
+                .Initiative("goblin", "hero")
+                .Force(20, 2, "Trip defense check", -1)
+                .Force(20, 18, null, -1)
+                .Force(100, 60, "Concealment miss chance", -1)
+                .Turn("goblin", 1, Vanishes("goblin").Concat(new[] { Step.Move(11, 11) }).ToArray())
+                .Turn("hero", 1, Notes("knows", ctx => NoteKnown(ctx, "known", "hero", "goblin")), Step.Maneuver(SpecialAttackType.Trip, "goblin"),
+                    Notes("after", ctx => Note(ctx, "standing", !ctx.Get("goblin").Stats.IsProne)))
+                .Turn("goblin", 2, Step.Pass())
+                .Turn("hero", 2, Notes("feels it", ctx => LastKnownPositionTracker.Ensure(ctx.Get("hero")).Pinpoint(ctx.Get("goblin"))), Step.Maneuver(SpecialAttackType.Trip, "goblin"),
+                    Notes("felled", ctx => Note(ctx, "prone", ctx.Get("goblin").Stats.IsProne)))
+                .Expect("The hero's turns are " + (ui ? "Ui" : "scripted") + " turns", Expect.Controller("hero", ui ? "ui" : "scripted"))
+                .Expect("Round 1: the trip goes to the square he remembers, and misses", Expect.All(Fact("known", "remembered"), Fact("standing", true),
+                    LogCount("Hero tries a trip at the square \\(11, 10\\): miss\\.", 1), Percentiles(1, 1)))
+                .Expect("Round 2: it finds the goblin and fells it", Fact("prone", true))
+                .Build();
+        }
+
+        /// <summary>
+        /// A dull empty-handed fighter gropes at (11, 10) and (11, 11). Round 1: nobody is there, and nobody strikes at him. Round 2: an invisible orc
+        /// with a falchion is, and strikes first; his touch still finds its square. Round 3: with Improved Unarmed Strike he provokes nothing.
+        /// </summary>
+        private static ScenarioDef GropeUnarmedUi()
+        {
+            Step gropes() => Step.Grope(11, 10, 11, 11);
+            Func<TraceView, ExpectResult> provoked(int round, int want) => v =>
+            {
+                int n = v.AoOs("orc", "hero", "unarmed").Count(e => e.Round == round);
+                return n == want ? ExpectResult.Pass(n + " in round " + round) : ExpectResult.Fail(n + " in round " + round + ", not " + want);
+            };
+            return Squares("rules/fs-grope-unarmed-ui", "Groping with bare hands provokes from an armed foe that is there, and from nobody else (PHB p.139, DMG p.295)", "batch 17 step 9", "CMB-303", "PHB p.139")
+                .MaxRounds(3)
+                .Pc("hero", Fighter("Hero", 5), 10, 10, Control.Ui)
+                .Tweak("hero", c =>
+                {
+                    Dull(c);
+                    global::Inventory inv = c.InventoryComp.CharacterInventory;
+                    inv.RightHandSlot = inv.LeftHandSlot = inv.HandsSlot = null;
+                    inv.RecalculateStats();
+                })
+                .Npc("orc", "orc_warrior", 14, 13, Control.Scripted)
+                .Tweak("orc", c => { Sturdy(c); c.ApplyInvisibilityEffectData(InvisibilityEffectData.CreateGreaterInvisibility(10, c)); })
+                .Initiative("orc", "hero")
+                .Force(20, 18, null, -1)
+                .Force(100, 60, "Concealment miss chance", -1)
+                .Turn("orc", 1, Step.Pass())
+                .Turn("hero", 1, Notes("bare hands", ctx => Note(ctx, "armed", ctx.Get("hero").IsArmedAgainstUnarmedAttacks())), gropes())
+                .Turn("orc", 2, Step.Move(11, 10))
+                .Turn("hero", 2, Notes("not known", ctx => LastKnownPositionTracker.Ensure(ctx.Get("hero")).ForgetTarget(ctx.Get("orc"))), gropes(), Notes("found", ctx => NoteKnown(ctx, "r2", "hero", "orc")))
+                .Turn("orc", 3, Step.Pass())
+                .Turn("hero", 3, Notes("a feat", ctx =>
+                {
+                    ctx.Get("hero").Stats.Feats.Add("Improved Unarmed Strike");
+                    LastKnownPositionTracker.Ensure(ctx.Get("hero")).ForgetTarget(ctx.Get("orc"));
+                }), gropes())
+                .Expect("The hero is a Ui turn, with bare hands", Expect.All(Expect.Controller("hero", "ui"), Fact("armed", "False")))
+                .Expect("Round 1: empty squares provoke nothing", provoked(1, 0))
+                .Expect("Round 2: the orc strikes first, once, and is found all the same", Expect.All(provoked(2, 1), Fact("r2", "square"), Rolls(GropeRules.TouchDiceContext, 2, 2)))
+                .Expect("Round 3: not with Improved Unarmed Strike", Expect.All(provoked(3, 0), Rolls(GropeRules.TouchDiceContext, 3, 2)))
+                .Build();
+        }
+
+        /// <summary>A player backs out of groping between the two squares: nothing is spent, and the next attack is an ordinary one.</summary>
+        private static ScenarioDef GropeCancelUi()
+        {
+            return Squares("rules/fs-grope-cancel-ui", "A right-click between the two squares of a grope takes it back (DMG p.295)", "batch 17 step 9", "CMB-303")
+                .MaxRounds(1)
+                .Pc("hero", Fighter("Hero", 5), 10, 10, Control.Ui)
+                .Tweak("hero", c => { RulesScenarios.StripOffHand(c); Sturdy(c); })
+                .Npc("goblin", "goblin_warrior", 11, 10, Control.Idle)
+                .Tweak("goblin", Sturdy)
+                .Initiative("goblin", "hero")
+                .Force(20, 18, null, -1)
+                .Turn("hero", 1, Notes("backs out", ctx =>
+                {
+                    CharacterController hero = ctx.Get("hero");
+                    ctx.Gm.OnGropeButtonPressed();
+                    ctx.Gm.OnCellClicked(ctx.Gm.Grid.GetCell(9, 9));
+                    Note(ctx, "halfway", ctx.Gm.CurrentSubPhase);
+                    Note(ctx, "cancelled", ctx.Gm.Harness_CancelSelection() + ", " + ctx.Gm.CurrentSubPhase + ", " + hero.Actions.HasStandardAction);
+                    Peek(ctx, gm => gm.OnGropeButtonPressed(), (gm, text) => Note(ctx, "starts over", text.Contains("the first of two")));
+                }), Step.Attack("goblin"))
+                .Expect("The hero's turn is a Ui turn", Expect.Controller("hero", "ui"))
+                .Expect("The right-click takes it back, and nothing is spent", Expect.All(Fact("halfway", GameManager.PlayerSubPhase.SelectingAttackTarget),
+                    Fact("cancelled", "True, " + GameManager.PlayerSubPhase.ChoosingAction + ", True")))
+                .Expect("The next grope starts with its first square", Fact("starts over", true))
+                .Expect("No touch was made, and the attack is an ordinary one", Expect.All(Rolls(GropeRules.TouchDiceContext, 1, 0),
+                    Expect.Count("attack", e => e.Str("attacker") == "hero" && e.Str("target") == "goblin" && e.Bool("hit"), 1, 1)))
+                .Build();
+        }
+
+        /// <summary>An enemy's summoned goblin, rooted to the spot, hears an invisible wizard come up on its north side and gropes there, as any AI-run creature would.</summary>
+        private static ScenarioDef GropeSummonAi()
+        {
+            return Squares("rules/fs-grope-summon-ai", "An AI-run summon with no target searches for the foe it heard (DMG p.295)", "batch 17 step 9", "CMB-303", "PC_NPC_PARITY")
+                .MaxRounds(2)
+                .Npc("orc", "orc_warrior", 18, 2, Control.Scripted)
+                .Tweak("orc", Dull)
+                .Adopted("goblin", Control.Scripted, CharacterTeam.Enemy)
+                .AiWhenUnscripted("goblin")
+                .Pc("sneak", Wizard("Sneak"), 10, 16, Control.Scripted)
+                .Tweak("sneak", Invisible)
+                .Initiative("orc", "sneak")
+                .Force(20, 5, NoticeRules.MoveSilentlyDiceContext, -1)
+                .Force(20, 18, null, -1)
+                .Force(100, 60, "Concealment miss chance", -1)
+                .Turn("orc", 1, Step.Assert("a goblin is summoned", ctx =>
+                {
+                    CharacterController g = ctx.Gm.Harness_SummonIntoFight(ctx.Get("orc"), new Vector2Int(10, 10), new SummonMonsterOption { DisplayName = "Goblin", NpcDefinitionId = "goblin_warrior" }, 10);
+                    if (g == null || !ctx.Adopt("goblin", g))
+                        return false;
+                    Sturdy(g);
+                    g.Stats.BaseSpeed = 0;
+                    return true;
+                }), Step.Pass())
+                .Turn("orc", 2, Step.Pass())
+                .Turn("sneak", 1, Step.Move(10, 11))
+                .Turn("sneak", 2, Notes("after", ctx => NoteKnown(ctx, "r2", "goblin", "sneak")), Step.Pass())
+                .Expect("The summon joined, and its turn is an AI turn", Expect.All(Expect.AssertsPass(), Expect.Controller("goblin", "ai")))
+                .Expect("Round 1: it noticed nothing and stands by", Expect.All(Rolls(GropeRules.TouchDiceContext, 1, 0), LogCount("starts searching", 2), LogCount("keeps searching", 1)))
+                .Expect("Round 2: it gropes to the north and finds the wizard", Expect.All(Rolls(GropeRules.TouchDiceContext, 2, 2), Fact("r2", "square")))
+                .Build();
+        }
+
+        /// <summary>
+        /// A dull invisible attacker remembers a goblin at (11, 10); it has gone, and an invisible friend stands there now. The trip, the ray or the
+        /// held charge meets the friend: an attack roll and an attack like any other, so the attacker appears.
+        /// </summary>
+        private static ScenarioDef FriendAtSquare(string kind)
+        {
+            bool trip = kind == "trip", ray = kind == "ray";
+            return Squares("rules/fs-friend-at-square-" + kind, "A " + (trip ? "trip" : ray ? "ray" : "held charge") + " at an unseen foe's square meets a friend: an attack all the same (PHB p.245, DMG p.295)",
+                    "batch 17 step 9", "SPL-329", "CMB-447", "PHB p.245")
+                .MaxRounds(1)
+                .Pc("mage", trip ? Fighter("Mage", 5) : Wizard("Mage"), 10, 10, Control.Scripted)
+                .Tweak("mage", c =>
+                {
+                    Dull(c);
+                    if (trip)
+                    {
+                        RulesScenarios.StripOffHand(c);
+                        c.Stats.Feats.Add("Improved Trip");
+                    }
+                    else if (ray)
+                        CastPipelineScenarios.Prepare(c, 0, SpellNames.RAY_OF_FROST, 1);
+                    else
+                    {
+                        foreach (SpellSlot slot in c.Spellcasting.SpellSlots)
+                            slot.IsUsed = true;
+                        c.Spellcasting.SyncPreparedSpellsFromSlots();
+                        c.Spellcasting.SetHeldTouchCharge(SpellDatabase.GetSpell(SpellNames.SHOCKING_GRASP).Clone(), null);
+                    }
+                })
+                .Pc("friend", Fighter("Friend", 5), 11, 11, Control.Scripted)
+                .Tweak("friend", c => { RulesScenarios.StripArmor(c); Invisible(c); })
+                .Npc("goblin", "goblin_warrior", 11, 10, Control.Scripted)
+                .Tweak("goblin", c => { Sturdy(c); c.Stats.CanMakeAttacksOfOpportunity = false; })
+                .Initiative("goblin", "friend", "mage")
+                .Force(20, 2, "Trip defense check", -1)
+                .Force(20, 18, null, -1)
+                .Force(100, 60, "Concealment miss chance", -1)
+                .Turn("goblin", 1, Vanishes("goblin").Concat(new[] { Step.Move(15, 13) }).ToArray())
+                .Turn("friend", 1, Step.Move(11, 10))
+                .Turn("mage", 1, Notes("knows", ctx =>
+                    {
+                        CharacterController mage = ctx.Get("mage");
+                        AddSpell(mage, SpellNames.INVISIBILITY);
+                        mage.ApplyInvisibilityEffect(10, mage, isMoving: false);
+                        NoteKnown(ctx, "known", "mage", "goblin");
+                        Note(ctx, "hidden", mage.HasActiveInvisibilityEffect);
+                    }),
+                    trip ? Step.Maneuver(SpecialAttackType.Trip, "goblin") : ray ? Step.Cast(SpellNames.RAY_OF_FROST, "goblin") : Notes("the touch", ctx => Note(ctx, "delivered", ctx.Gm.TryNPCDeliverHeldChargeForAI(ctx.Get("mage"), ctx.Get("goblin")))),
+                    Notes("after", ctx =>
+                    {
+                        CharacterStats friend = ctx.Get("friend").Stats;
+                        Note(ctx, "struck", trip ? friend.IsProne : friend.CurrentHP < friend.MaxHP);
+                        Note(ctx, "goblin unharmed", ctx.Get("goblin").Stats.CurrentHP == ctx.Get("goblin").Stats.MaxHP);
+                        Note(ctx, "appears", !ctx.Get("mage").HasActiveInvisibilityEffect);
+                    }))
+                .Expect("The attacker is unseen and remembers the square", Expect.All(Fact("known", "remembered"), Fact("hidden", true)))
+                .Expect("The friend there is met, not the goblin", Expect.All(Fact("struck", true), Fact("goblin unharmed", true)))
+                .Expect("An attack roll with its 50% is made" + (trip ? ", and Improved Trip's extra attack with its own" : ""), Percentiles(1, trip ? 2 : 1))
+                .Expect("The attacker's invisibility ends", Expect.All(Fact("appears", true), LogCount("ends \\([^)]*against", 0)))
+                .Build();
+        }
+
+        /// <summary>
+        /// A dull AI mage remembers two goblins that vanished, one near at (14, 10), one far at (10, 19). It has already missed twice at the near one's
+        /// square. Its ray misses there once more and it gives that foe up, or finds the foe there and kills it. Either way it goes on with what it
+        /// knows: toward the far square, not where a goblin really is.
+        /// </summary>
+        private static ScenarioDef RayThenNoTarget(bool kills)
+        {
+            return Squares(kills ? "rules/fs-ray-kills-next-ai" : "rules/fs-ray-last-miss-ai", "After a ray " + (kills ? "that kills an unseen foe" : "that makes it give an unseen foe up") + " an AI caster goes on with what it knows (DR11)",
+                    "batch 17 step 9", "DR11", "SPL-329", "PHB p.175")
+                .MaxRounds(2)
+                .Pc("mage", Wizard("Mage"), 10, 10, Control.Ai)
+                .Tweak("mage", c =>
+                {
+                    Dull(c);
+                    string ray = kills ? SpellNames.SCORCHING_RAY : SpellNames.RAY_OF_FROST;
+                    CastPipelineScenarios.Prepare(c, kills ? 2 : 0, ray, 1);
+                    CastPipelineScenarios.SpendAllBut(c, ray);
+                })
+                .Npc("near", "goblin_warrior", 14, 10, Control.Scripted)
+                .Tweak("near", c => { if (kills) c.Stats.CurrentHP = 1; else Sturdy(c); c.Stats.CanMakeAttacksOfOpportunity = false; })
+                .Npc("far", "goblin_warrior", 10, 19, Control.Scripted)
+                .Tweak("far", c => { Sturdy(c); c.Stats.CharacterName = "Far Goblin"; c.Stats.CanMakeAttacksOfOpportunity = false; })
+                .Initiative("far", "near", "mage")
+                .Force(20, 18, null, -1)
+                .Force(6, 6, null, -1)
+                .Force(100, 60, "Concealment miss chance", -1)
+                .Turn("far", 1, Vanishes("far").Concat(new[] { Step.Move(5, 19) }).ToArray())
+                .Turn("near", 1, Vanishes("near").Concat(new[] { kills ? Step.Pass() : Step.Move(18, 6), Notes("missed twice", ctx =>
+                {
+                    LastKnownPositionTracker t = LastKnownPositionTracker.Ensure(ctx.Get("mage"));
+                    for (int i = 0; i < 2 && !kills; i++)
+                        t.RegisterLastKnownAutoMiss(ctx.Get("near"));
+                    NoteKnown(ctx, "near before", "mage", "near");
+                    NoteKnown(ctx, "far before", "mage", "far");
+                }) }).ToArray())
+                .Turn("far", 2, Notes("where", ctx =>
+                {
+                    Vector2Int at = ctx.Get("mage").GridPosition;
+                    Note(ctx, "toward the far square", at.y > 10 && Mathf.Abs(at.x - 10) <= 1);
+                    Note(ctx, "near killed", ctx.Get("near").Stats.IsDead);
+                }), Step.Pass())
+                .Expect("The mage's turn is an AI turn, and it remembers both", Expect.All(Expect.Controller("mage", "ai"), Fact("near before", "remembered"), Fact("far before", "remembered")))
+                .Expect("Its ray goes to the near square", kills ? Fact("near killed", true) : LogCount("the square \\(14, 10\\)[^\\n]*miss", 1))
+                .Expect("It gives the foe up only for the misses", LogCount("loses track of", kills ? 0 : 1))
+                .Expect("It moves on toward the far foe's remembered square", Fact("toward the far square", true))
+                .Build();
+        }
+
+        /// <summary>
+        /// A dull cleric's held cure is a weapon against the undead: a skeleton that vanished beside it is marked for the touch, and the click
+        /// harms it, past the 50% on a d% of 60. A bare square is not offered for a cure.
+        /// </summary>
+        private static ScenarioDef CureAtUndeadUi()
+        {
+            return Squares("rules/fs-cure-at-undead-ui", "The player's cure goes to the square of an unseen undead foe (PHB p.215, p.141, DMG p.295)", "batch 17 step 9", "SPL-329", "PHB p.215")
+                .MaxRounds(1)
+                .Pc("cleric", ActorSource.Stats(() => CastPipelineScenarios.Cleric("Cleric", 5)), 10, 10, Control.Ui)
+                .Tweak("cleric", c =>
+                {
+                    Dull(c);
+                    foreach (SpellSlot slot in c.Spellcasting.SpellSlots)
+                        slot.IsUsed = true;
+                    c.Spellcasting.SyncPreparedSpellsFromSlots();
+                    c.Spellcasting.SetHeldTouchCharge(SpellDatabase.GetSpell(SpellNames.CURE_LIGHT_WOUNDS).Clone(), null);
+                })
+                .Npc("bones", "skeleton_human_warrior", 11, 10, Control.Scripted)
+                .Tweak("bones", c => { Sturdy(c); c.Stats.CanMakeAttacksOfOpportunity = false; })
+                .Initiative("bones", "cleric")
+                .Force(20, 18, null, -1)
+                .Force(100, 60, "Concealment miss chance", -1)
+                .Turn("bones", 1, Vanishes("bones"))
+                .Turn("cleric", 1, Notes("looks", ctx =>
+                {
+                    Peek(ctx, gm => gm.OnDischargeHeldTouchButtonPressed(), (gm, text) =>
+                    {
+                        Note(ctx, "its square", gm.Grid.GetCell(11, 10).Highlight);
+                        Note(ctx, "bare squares", text.Contains("name a square"));
+                    });
+                    Note(ctx, "hp", ctx.Get("bones").Stats.CurrentHP);
+                }), Step.DeliverHeld("bones"), Notes("after", ctx =>
+                {
+                    Note(ctx, "harmed", ctx.Get("bones").Stats.CurrentHP < ctx.Get("bones").Stats.MaxHP);
+                    Note(ctx, "held", ctx.Get("cleric").Spellcasting.HasHeldTouchCharge);
+                }))
+                .Expect("The cleric's turn is a Ui turn", Expect.Controller("cleric", "ui"))
+                .Expect("The believed square is marked, and no bare one is offered", Expect.All(Fact("its square", HighlightType.BelievedFoe), Fact("bare squares", "False")))
+                .Expect("The cure harms the skeleton and is spent", Expect.All(Fact("harmed", true), Fact("held", "False")))
                 .Build();
         }
 

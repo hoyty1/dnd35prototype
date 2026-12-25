@@ -1787,6 +1787,25 @@ public partial class GameManager
                 return;
             }
 
+            // A ray or a touch at a square where the caster sees nobody (batch 17 step 9). A foe pinpointed beside a creature it may
+            // choose joins the list.
+            AttackPick unseen = PickSpellSquareAt(pc, cell, _pendingSpell);
+            if (!unseen.IsNone && (spellTargets.Count == 0 || pc.HasPinpointed(unseen.Target)))
+            {
+                Legality aim = SpellAimRules.Check(pc, unseen.Target, unseen.Square, _pendingSpell, CasterLevelRules.RangeSquares(pc, _pendingSpell), out _);
+                if (aim.Ok)
+                {
+                    spellTargets.Add(unseen.Target);
+                    ChooseSpellTargetInSquare(pc, spellTargets, unseen);
+                    return;
+                }
+                if (spellTargets.Count == 0 && !IsOutOfReach(unseen, aim))
+                {
+                    CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", aim.Reason));
+                    return;
+                }
+            }
+
             // Cancel if clicking non-highlighted cell.
             if (!_highlightedCells.Contains(cell))
             {
@@ -1813,6 +1832,12 @@ public partial class GameManager
         if (_pendingAttackMode == PendingAttackMode.LayOnHands)
         {
             HandleLayOnHandsTargetClick(pc, cell);
+            return;
+        }
+
+        if (_pendingAttackMode == PendingAttackMode.Grope)
+        {
+            HandleGropeClick(pc, cell);
             return;
         }
 
@@ -2147,6 +2172,10 @@ public partial class GameManager
             hasTarget = true;
         }
 
+        // Where it believes an unseen foe to be, and no more (batch 17 step 9, CMB-447): the player may name another square too.
+        string unseenText = ShowUnseenManeuverSquares(attacker, type);
+        hasTarget |= unseenText.Length > 0;
+
         if (hasTarget)
         {
             string indicator;
@@ -2167,6 +2196,7 @@ public partial class GameManager
 
             if (hasHoldBarredTarget)
                 indicator += " Gray also marks the creature you hold, which you may not attack (MM p.310).";
+            indicator += unseenText;
             CombatUI.SetTurnIndicator(indicator);
         }
         else
@@ -2193,7 +2223,7 @@ public partial class GameManager
     {
         if (attacker == null || occupant == null || occupant.Stats == null || occupant.Stats.IsDead)
             return false;
-        if (!TeamUtility.IsEnemy(attacker, occupant))
+        if (!TeamUtility.IsEnemy(attacker, occupant) || (ManeuverAimRules.GoesAtSquares(type) && !SightRules.Sees(attacker, occupant)))
             return false;
         int distance = attacker.GetMinimumDistanceToTarget(occupant, chebyshev: true);
         return type == SpecialAttackType.CoupDeGrace
@@ -2213,8 +2243,16 @@ public partial class GameManager
     {
         // A click on the attacker's own square picks a creature sharing it, an enemy first, as highlighted (PHB p.149, CMB-131);
         // of creatures stacked at different heights, the highest the maneuver can target (DC8, batch 16 step 7 review).
-        CharacterController target = cell.GetOccupantOtherThan(attacker, o => IsSpecialAttackCandidate(attacker, o, _pendingSpecialAttackType))
-                                     ?? cell.GetOccupantOtherThan(attacker);
+        SpecialAttackType pending = _pendingSpecialAttackType;
+        CharacterController candidate = cell.GetOccupantOtherThan(attacker, o => IsSpecialAttackCandidate(attacker, o, pending));
+        AttackPick unseen = candidate == null ? PickManeuverSquareAt(attacker, cell, pending) : default;
+        if (!unseen.IsNone)
+        {
+            // No item menu: it does not see what the foe holds or wears.
+            ExecuteSpecialAttack(attacker, unseen.Target, pending, square: unseen.Square);
+            return;
+        }
+        CharacterController target = candidate ?? cell.GetOccupantOtherThan(attacker, o => !ManeuverAimRules.GoesAtSquares(pending) || SightRules.Sees(attacker, o));
         if (!_highlightedCells.Contains(cell) || target == null)
         {
             ShowActionChoices();
@@ -2260,7 +2298,8 @@ public partial class GameManager
     /// the ward and the AoOs, the resolution and its aftermath), the NPC executor's. Its own part is the UI: the disarm and
     /// sunder attempt counters and lines, and the continuation (<see cref="FinishPcManeuver"/>).
     /// </summary>
-    private void ExecuteSpecialAttack(CharacterController attacker, CharacterController target, SpecialAttackType type, EquipSlot? disarmTargetSlot = null, EquipSlot? sunderTargetSlot = null)
+    private void ExecuteSpecialAttack(CharacterController attacker, CharacterController target, SpecialAttackType type, EquipSlot? disarmTargetSlot = null, EquipSlot? sunderTargetSlot = null,
+        AttackSquare? square = null)
     {
         if (attacker == null || target == null) { ShowActionChoices(); return; }
 
@@ -2272,10 +2311,11 @@ public partial class GameManager
         // The shared legality first (nothing spent), so a refused (gray) target costs nothing, as on the NPC executor: the
         // Improved Grab hold bar (CMB-163), bull rush and trip limits, the direct-attack gate (CMB-092, CMB-104, D6), a
         // coup de grace's target and the cost of the table.
+        req.Square = square;
         Legality legality = CanStartManeuver(req);
         if (!legality.Ok)
         {
-            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{attacker.Stats.CharacterName} cannot use {type} on {target.Stats.CharacterName}: {legality.Reason.TrimEnd('.')}."));
+            CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{attacker.Stats.CharacterName} cannot use {type} {(square.HasValue ? "there" : "on " + target.Stats.CharacterName)}: {legality.Reason.TrimEnd('.')}."));
             ClearPcManeuverSelection(type);
             ShowActionChoices();
             return;

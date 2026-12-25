@@ -324,7 +324,7 @@ public static class AttackLegality
         string name = attacker.Stats.CharacterName;
         bool ranged = IsRangedAtSquare(attacker, square, feet, kind, intent);
         if (!IsSquareInReachOrRange(attacker, square, feet, kind, intent))
-            return Legality.Refused(ranged ? LegalityBar.Range : LegalityBar.Reach, $"{NoticeRules.PlaceText(square, feet)} is out of {name}'s reach or range");
+            return Legality.Refused(ranged || kind == DirectAttackKind.Spell ? LegalityBar.Range : LegalityBar.Reach, $"{NoticeRules.PlaceText(square, feet)} is out of {name}'s reach or range");
         if (!CreatureLineOfEffect.HasLineOfEffect(from, to, sphereBoundaries: false))
             return Legality.Refused(LegalityBar.Terrain, $"{name} has no line of effect to {NoticeRules.PlaceText(square, feet)} (PHB p.151)");
         if (ranged && MovementTerrain.AnyFog() && SolidFogAreaEffect.StopsRangedWeapons(from, to))
@@ -347,18 +347,22 @@ public static class AttackLegality
         return GameManager.IsUsingThrownAttackMode(attacker, weapon, intent);
     }
 
-    /// <summary><see cref="IsInReachOrRange"/> for a weapon, natural or touch attack at a square.</summary>
+    /// <summary><see cref="IsInReachOrRange"/> for a weapon, natural or touch attack or a maneuver at a square, or a ray (AttackIntent.SpellRangeSquares).</summary>
     internal static bool IsSquareInReachOrRange(CharacterController attacker, Vector2Int square, int feet, DirectAttackKind kind, AttackIntent intent)
     {
         int distance = attacker.GetMinimumDistanceToCell(square, feet);
         switch (kind)
         {
+            case DirectAttackKind.Spell:
+                return intent != null && attacker.GetMinimumDistanceToCell(square, feet, chebyshev: false) <= intent.SpellRangeSquares;
             case DirectAttackKind.Natural:
             case DirectAttackKind.Touch:
                 return distance <= UnarmedReachSquares(attacker);
             case DirectAttackKind.AoO:
             case DirectAttackKind.Charge:
                 return attacker.CanMeleeAttackDistance(distance, MeleeWeaponOrNull(attacker));
+            case DirectAttackKind.Maneuver:
+                return intent != null && intent.Maneuver.HasValue ? IsManeuverDistance(attacker, intent.Maneuver.Value, distance, intent) : attacker.CanMeleeAttackDistance(distance);
         }
         if (attacker.Stats.IsSwarm)
             return distance == 0;
@@ -476,19 +480,7 @@ public static class AttackLegality
             case SpecialAttackType.Trip:
                 if (!attacker.CanTrip(target, out reason))
                     return false;
-                ok = IsInTripReach(attacker, distance, intent);
-                break;
-            case SpecialAttackType.Grapple:
-                ok = distance <= UnarmedReachSquares(attacker);
-                break;
-            case SpecialAttackType.Disarm:
-            case SpecialAttackType.Sunder:
-                if (intent != null && intent.WeaponChosen)
-                    ok = intent.Weapon != null && intent.Weapon.WeaponCat == WeaponCategory.Melee
-                        ? attacker.CanMeleeAttackDistance(distance, intent.Weapon)
-                        : distance <= UnarmedReachSquares(attacker);
-                else
-                    ok = attacker.CanMeleeAttackDistance(distance, MeleeWeaponOrNull(attacker));
+                ok = IsManeuverDistance(attacker, type, distance, intent);
                 break;
             case SpecialAttackType.BullRushAttack:
                 return attacker.CanBullRush(target, false, out reason);
@@ -497,19 +489,45 @@ public static class AttackLegality
             case SpecialAttackType.CoupDeGrace:
                 ok = attacker.IsInCoupDeGraceReach(target);
                 break;
-            case SpecialAttackType.Feint:
-                ok = distance <= 1;
-                break;
             case SpecialAttackType.Overrun:
                 return true;
             default:
-                ok = attacker.CanMeleeAttackDistance(distance);
+                ok = IsManeuverDistance(attacker, type, distance, intent);
                 break;
         }
 
         if (!ok)
             reason = $"{target.Stats.CharacterName} is out of reach for {attacker.Stats.CharacterName}'s {type} (PHB p.155-158)";
         return ok;
+    }
+
+    /// <summary>
+    /// The reach part of <see cref="IsInManeuverReach(CharacterController, CharacterController, SpecialAttackType, AttackIntent, out string)"/>
+    /// at <paramref name="distance"/> squares, whoever is or is not there: a creature's, or a bare square's (ManeuverAimRules). A
+    /// bull rush needs an adjacent square, not its own (CMB-154).
+    /// </summary>
+    private static bool IsManeuverDistance(CharacterController attacker, SpecialAttackType type, int distance, AttackIntent intent)
+    {
+        switch (type)
+        {
+            case SpecialAttackType.Trip:
+                return IsInTripReach(attacker, distance, intent);
+            case SpecialAttackType.Grapple:
+                return distance <= UnarmedReachSquares(attacker);
+            case SpecialAttackType.Disarm:
+            case SpecialAttackType.Sunder:
+                if (intent == null || !intent.WeaponChosen)
+                    return attacker.CanMeleeAttackDistance(distance, MeleeWeaponOrNull(attacker));
+                return intent.Weapon != null && intent.Weapon.WeaponCat == WeaponCategory.Melee
+                    ? attacker.CanMeleeAttackDistance(distance, intent.Weapon)
+                    : distance <= UnarmedReachSquares(attacker);
+            case SpecialAttackType.BullRushAttack:
+                return distance == 1;
+            case SpecialAttackType.Feint:
+                return distance <= 1;
+            default:
+                return attacker.CanMeleeAttackDistance(distance);
+        }
     }
 
     /// <summary>

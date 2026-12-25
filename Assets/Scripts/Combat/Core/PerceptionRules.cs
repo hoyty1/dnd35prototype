@@ -7,8 +7,8 @@ using System.Collections.Generic;
 /// an intelligent undead's Hide from Undead saves (WardSaveLedger, batch 12 step 12, D6), what the creature sees
 /// (<see cref="SightRecorder"/>), then its one free Listen and one free Spot check of the round against the foes it does not
 /// see (<see cref="NoticeRules"/>; DMG p.295, PHB p.78-79). What it learns is in its LastKnownPositionTracker; the AI's
-/// target choice reads that and rolls nothing (AI-007). Looking or listening a second time as a move action is not built
-/// (CMB-183).
+/// target choice reads that and rolls nothing (AI-007). Looking or listening a second time is a move action, the
+/// catalog's look-again entry (<see cref="NoticeRules.TryAgain"/>, batch 17 step 9).
 /// </summary>
 public static class PerceptionRules
 {

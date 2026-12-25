@@ -51,6 +51,9 @@ public sealed class AttackIntent
     /// <summary>The spell of a <see cref="DirectAttackKind.Spell"/> (its hostility decides whether a ward applies).</summary>
     public SpellData Spell;
 
+    /// <summary>The range in squares of a <see cref="Spell"/> that is aimed at a square (SpellAimRules; batch 17 step 9); 0: not set.</summary>
+    public int SpellRangeSquares;
+
     /// <summary>The attack step's hand: a main-hand (iterative) step, a natural-sequence step or an off-hand step.</summary>
     public AttackStepKind Hand = AttackStepKind.MainHand;
 

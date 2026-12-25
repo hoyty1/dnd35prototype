@@ -12,6 +12,13 @@ using UnityEngine;
 public sealed class CastAim
 {
     public CharacterController Target;
+
+    /// <summary>
+    /// The square the player sent a ray or a touch to, where the caster sees nobody (batch 17 step 9; SpellAimRules): of the space where it
+    /// believes <see cref="Target"/> to be, or a free one, whose <see cref="Target"/> is only a stand-in. Null: the caster sees its target, or
+    /// goes for the nearest square of the believed space.
+    /// </summary>
+    public AttackSquare? Square;
     public HashSet<Vector2Int> Cells;
     public List<CharacterController> AreaTargets;
 

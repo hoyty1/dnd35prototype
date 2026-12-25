@@ -68,8 +68,8 @@ public class SpellResult
     public string ProtectionSourceName;
     public string NoEffectReason;
     /// <summary>
-    /// The square a melee touch went to when the caster does not see its target (AttackAim.Where), else null: a miss is then told as
-    /// a miss alone (DMG p.295; batch 17 step 8, DR11).
+    /// The square a touch or a ray went to when the caster does not see its target (AttackAim.Where), else null: a miss is then told as
+    /// a miss alone (DMG p.295; batch 17 steps 8 and 9, DR11).
     /// </summary>
     public string AimedAt;
     /// <summary>A melee touch landed on a creature inside a globe of invulnerability that excludes the spell (PHB p.236; SPL-141).</summary>
@@ -148,6 +148,23 @@ public class SpellResult
     /// </summary>
     public string GetFormattedLog() => GetDetailedSummary();
 
+    /// <summary>A miss at an unseen foe's square, <see cref="AimedAt"/>: its line names the square only, whoever was or was not there.</summary>
+    private bool MissedAtSquare => AimedAt != null && RequiredAttackRoll && !AttackHit;
+
+    /// <summary>The result of a ray or a touch that struck nobody in <paramref name="where"/> (AttackAim.Where; batch 17 step 9).</summary>
+    internal static SpellResult MissedSquare(CharacterController caster, SpellData spell, MetamagicData metamagic, string where)
+        => new SpellResult
+        {
+            Spell = spell,
+            CasterName = caster.Stats.CharacterName,
+            TargetName = where,
+            Metamagic = SpellDiceRules.MetamagicOf(spell, metamagic),
+            Success = false,
+            RequiredAttackRoll = true,
+            IsRangedTouch = !spell.IsMeleeTouchSpell(),
+            AimedAt = where
+        };
+
     /// <summary>
     /// Generate a detailed combat log for this spell cast.
     /// </summary>
@@ -173,13 +190,13 @@ public class SpellResult
         if (Spell.TargetType == SpellTargetType.Self)
             sb.AppendLine($"  Target: Self");
         else
-            sb.AppendLine($"  Target: {TargetName}");
+            sb.AppendLine($"  Target: {(MissedAtSquare ? AimedAt : TargetName)}");
 
         sb.AppendLine();
 
-        if (AimedAt != null && RequiredAttackRoll && !AttackHit)
+        if (MissedAtSquare)
         {
-            sb.AppendLine($"  Melee touch attack on {AimedAt}: miss.");
+            sb.AppendLine($"  {(IsRangedTouch ? "Ranged" : "Melee")} touch attack on {AimedAt}: miss.");
             sb.Append($"═══════════════════════════════════");
             return sb.ToString();
         }

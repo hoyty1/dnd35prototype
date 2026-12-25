@@ -361,6 +361,21 @@ public partial class GameManager
             hit = false;
             concealment = TouchAttackRules.ConcealmentNote(missRoll, missChance);
         }
+        else if (!hit && CurrentCast?.SquareAim != null)
+        {
+            DiceService.Percentile("Concealment miss chance"); // both dice, whatever the first shows (batch 17 step 8, R11)
+        }
+        // A miss at a foe the caster does not see is told by the cast's own result, as at an empty square (batch 17 step 9).
+        if (!hit && CurrentCast?.SquareAim != null && result != null)
+        {
+            result.Success = false;
+            result.RequiredAttackRoll = true;
+            result.AttackHit = false;
+            result.IsRangedTouch = true;
+            result.AimedAt = CurrentCast.SquareAim.Where;
+            UpdateAllStatsUI();
+            return true;
+        }
 
         string casterName = caster.Stats.CharacterName;
         var sb = new StringBuilder();
