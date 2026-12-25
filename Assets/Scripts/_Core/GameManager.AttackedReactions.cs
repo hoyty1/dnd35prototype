@@ -194,6 +194,7 @@ public partial class GameManager
         BreathWeaponDefinition spray = beetle != null ? beetle.GetBreathWeaponDefinition() : null;
         if (spray == null || Grid == null)
             return null;
+        using AiDecision.Scope timing = AiDecision.Open(AiTimeBucket.Action, beetle);
         int rangeSquares = Mathf.Max(1, spray.RangeFeet / 5);
         AoEShape shape = spray.Shape == BreathWeaponShape.Line ? AoEShape.Line : AoEShape.Cone;
 

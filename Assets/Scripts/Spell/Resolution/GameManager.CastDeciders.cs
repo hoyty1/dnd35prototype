@@ -237,6 +237,7 @@ public partial class GameManager
         NPCDefinition def = NPCDatabase.Get(option.NpcDefinitionId);
         if (def == null)
             return null;
+        using AiDecision.Scope timing = AiDecision.Open(AiTimeBucket.Spell, caster);
         CharacterController nearestFoe = null;
         int nearest = int.MaxValue;
         foreach (CharacterController c in GetAllCharacters())
@@ -275,6 +276,7 @@ public partial class GameManager
     {
         if (caster == null || target == null || caster.Stats == null || Grid == null || caster.Actions == null || !caster.Actions.HasMoveAction)
             return null;
+        using AiDecision.Scope timing = AiDecision.Open(AiTimeBucket.Movement, caster);
         if (ThreatSystem.IsMoverIncapacitated(caster))
             return null;
         int moveRange = GetCurrentMoveRangeSquares(caster);

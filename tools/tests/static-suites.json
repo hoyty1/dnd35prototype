@@ -71,15 +71,26 @@
       "notes": "Batch 14 step 1 (owner request 2026-10-30, the AI decision-time budget; added 2026-11-23): AiDecisionTimer on a fake clock. Exclusive nesting (an inner scope stops the outer clock; an actor-less scope charges the innermost scope's turn), turns keyed by actor across a re-entrant turn (CORE-012), a scope for an actor with no open turn charging no turn, stale and flushed turns closed as unclosed, a cancelled (scripted) turn dropped, a scope inert after a reset, the timed enumerable timing the walk but not the consumer, the disabled no-op, nearest-rank percentiles and the 50 ms count. Static state only. Batch 17 step 13b (2026-12-25): +1, who decides now (CurrentActor, CurrentBucket), for the truth probe; 33/33 (20261225T132947Z-play)."
     },
     {
+      "type": "Tests.AI.AiDecisionTests",
+      "needs": "either",
+      "skip": "",
+      "expectThrow": "",
+      "passed": 24,
+      "failed": 0,
+      "flakyFailures": 0,
+      "knownFailures": [],
+      "notes": "Batch 17 step 15 (2026-12-25): AiDecision and its kept answers (AI/Debug/AiDecision.cs, AI/Knowledge/KnowledgeFrame.cs). A counting provider is asked each question once per decision, timer on or off, and by the decisions inside it; nothing kept outside or after one, after StopKeeping, across AiDecisionTimer.Timed or past another provider; the frame check is silent while nothing changes and else names the decision and the question; the source has no decision held across a yield return and no bare timing scope but the legal set's. 24/24 (20261225T180159Z-play)."
+    },
+    {
       "type": "Tests.AI.TruthProbeTests",
       "needs": "either",
       "skip": "",
       "expectThrow": "",
-      "passed": 13,
+      "passed": 14,
       "failed": 0,
       "flakyFailures": 0,
       "knownFailures": [],
-      "notes": "Batch 17 step 13b (2026-12-25): the truth probe (AI/Debug/TruthProbe.cs, probe=on). Whose read a call stack is (the provider's, the innermost AI code's, nobody's; a question with no observer); live, only a foe's numbers and distance read inside a decision count, one place for each line, getter and kind, the legal set apart, and numbers asked as the decider are answered; the harness option. 13/13 (20261225T132947Z-play)."
+      "notes": "Batch 17 step 13b (2026-12-25): the truth probe (AI/Debug/TruthProbe.cs, probe=on). Whose read a call stack is (the provider's, the innermost AI code's, nobody's; a question with no observer); live, only a foe's numbers and distance read inside a decision count, one place for each line, getter and kind, the legal set apart, and numbers asked as the decider are answered; the harness option. Step 15: +1, a read with no AI code on its stack belongs to the file that opened the decision; 14/14 (20261225T180159Z-play)."
     },
     {
       "type": "Tests.AI.CreatureMemoryTests",

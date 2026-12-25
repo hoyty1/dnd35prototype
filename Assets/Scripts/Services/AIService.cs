@@ -1252,7 +1252,7 @@ public class AIService : MonoBehaviour
         var ctx = new AfterStandardActionContext();
         if (npc == null || npc.Stats == null || npc.Actions == null || _gameManager == null)
             return ctx;
-        using AiDecisionTimer.Scope timing = AiDecisionTimer.Open(AiTimeBucket.Action, npc);
+        using AiDecision.Scope timing = AiDecision.Open(AiTimeBucket.Action, npc);
         AIProfile profile = GetProfile(npc);
         ctx.Style = profile != null ? profile.CombatStyle : styleWithoutProfile;
         ctx.CastingRole = profile != null && profile.IsCastingProfile;
@@ -1331,6 +1331,7 @@ public class AIService : MonoBehaviour
         foe = null;
         if (_gameManager == null || npc == null || npc.Stats == null || !_gameManager.HasDirectableSpellEffect(npc))
             return 0f;
+        using AiDecision.Scope timing = AiDecision.Open(AiTimeBucket.Action, npc);
         if (!AiLegal.CanUse(npc, ActionIds.DirectSpellEffect, _gameManager))
             return 0f;
         return BestDirectedRam(_gameManager.GetDirectableEffectSpellForAI(npc), npc,
@@ -1502,7 +1503,7 @@ public class AIService : MonoBehaviour
         AiHeightOption best;
         List<AiHeightOption> options;
         int budget = _gameManager.GetCurrentMoveRangeSquares(npc);
-        using (AiDecisionTimer.Open(AiTimeBucket.Movement, npc))
+        using (AiDecision.Open(AiTimeBucket.Movement, npc))
         {
             var heights = new AiHeightChoice(npc, null, _gameManager.GetAllCharactersForAI(), true, budget);
             options = heights.Options(npc.GridPosition, null);
@@ -1620,7 +1621,7 @@ public class AIService : MonoBehaviour
     {
         if (npc == null || npc.Stats == null || _gameManager == null)
             return false;
-        using AiDecisionTimer.Scope timing = AiDecisionTimer.Open(AiTimeBucket.Action, npc);
+        using AiDecision.Scope timing = AiDecision.Open(AiTimeBucket.Action, npc);
         List<CharacterController> all = _gameManager.GetAllCharactersForAI();
         for (int i = 0; i < all.Count; i++)
         {
@@ -1656,7 +1657,7 @@ public class AIService : MonoBehaviour
         var ctx = new MeleeTurnOptionContext();
         if (npc == null || npc.Stats == null || npc.Actions == null || target == null || target.Stats == null || _gameManager == null)
             return ctx;
-        using AiDecisionTimer.Scope timing = AiDecisionTimer.Open(AiTimeBucket.Action, npc);
+        using AiDecision.Scope timing = AiDecision.Open(AiTimeBucket.Action, npc);
         GatherSides(npc, out List<CharacterController> side, out List<DND35.AI.Valuation.TurnOptionValue.FoeReach> foes);
 
         int targetAC = KnownAC(npc, target);
@@ -1938,7 +1939,7 @@ public class AIService : MonoBehaviour
             return DomainPowerChoice.None;
         DomainPowerContext ctx;
         DomainPowerChoice choice;
-        using (AiDecisionTimer.Open(AiTimeBucket.Action, npc))
+        using (AiDecision.Open(AiTimeBucket.Action, npc))
         {
             ctx = BuildDomainPowerContext(npc, site, target);
             if (!ctx.AnyOpen)
@@ -2006,7 +2007,7 @@ public class AIService : MonoBehaviour
         var ctx = new ProneStartContext();
         if (npc == null || npc.Stats == null || _gameManager == null)
             return ctx;
-        using AiDecisionTimer.Scope timing = AiDecisionTimer.Open(AiTimeBucket.Action, npc);
+        using AiDecision.Scope timing = AiDecision.Open(AiTimeBucket.Action, npc);
         List<CharacterController> all = _gameManager.GetAllCharactersForAI();
         // Every square of its space: a Large creature threatened on any of them is threatened (PHB p.137).
         List<Vector2Int> mine = npc.GetOccupiedSquares();
@@ -2172,7 +2173,7 @@ public class AIService : MonoBehaviour
         if (npc == null || npc.Stats == null || npc.Actions == null || _gameManager == null || _gameManager.Grid == null
             || patient == null || patient == npc || patient.Stats == null || patient.Stats.IsDead)
             return ctx;
-        using AiDecisionTimer.Scope timing = AiDecisionTimer.Open(AiTimeBucket.Movement, npc);
+        using AiDecision.Scope timing = AiDecision.Open(AiTimeBucket.Movement, npc);
         ctx.HasPatient = true;
         ctx.Distance = CasterLevelRules.DistanceToTarget(npc, patient);
         ctx.PatientCritical = healer != null && healer.IsCriticallyWounded(patient);
@@ -2450,7 +2451,7 @@ public class AIService : MonoBehaviour
         Vector2Int? square = null;
         bool byStep = false;
         string reason = "no patient in reach";
-        using (AiDecisionTimer.Open(AiTimeBucket.Movement, npc))
+        using (AiDecision.Open(AiTimeBucket.Movement, npc))
         {
             for (int k = 0; k < order.Count && patient == null; k++)
             {
@@ -3041,7 +3042,7 @@ public class AIService : MonoBehaviour
         float breathValue;
         float meleeValue = 0f;
         string meleeWhy = "not weighed";
-        using (AiDecisionTimer.Open(AiTimeBucket.Action, npc))
+        using (AiDecision.Open(AiTimeBucket.Action, npc))
         {
             breathValue = BreathValue.ThisTurn(_gameManager, npc, limits, all, out plan, out modeWhy);
             if (breathValue > 0f)
@@ -3170,7 +3171,7 @@ public class AIService : MonoBehaviour
         float gazeValue = 0f;
         float attackValue = 0f;
         string attackWhy = "not weighed";
-        using (AiDecisionTimer.Open(AiTimeBucket.Action, npc))
+        using (AiDecision.Open(AiTimeBucket.Action, npc))
         {
             for (int i = 0; i < all.Count; i++)
             {
@@ -3241,7 +3242,7 @@ public class AIService : MonoBehaviour
         SonicAttackPlan? plan;
         float attackValue = 0f;
         string attackWhy = "not weighed";
-        using (AiDecisionTimer.Open(AiTimeBucket.Action, npc))
+        using (AiDecision.Open(AiTimeBucket.Action, npc))
         {
             plan = SonicAttackValue.Best(_gameManager, npc, all);
             if (plan.HasValue)
@@ -3338,7 +3339,7 @@ public class AIService : MonoBehaviour
         float attackValue = 0f;
         string attackWhy = "not weighed";
         float cost = 0f;
-        using (AiDecisionTimer.Open(AiTimeBucket.Action, npc))
+        using (AiDecision.Open(AiTimeBucket.Action, npc))
         {
             if (loss > 0f)
             {
@@ -4580,6 +4581,7 @@ public class AIService : MonoBehaviour
     private Vector2Int? SwarmMoveSquare(CharacterController swarm, CharacterController target, bool indiscriminate, out int? feet)
     {
         feet = null;
+        using AiDecision.Scope timing = AiDecision.Open(AiTimeBucket.Movement, swarm);
         Vector2Int at = target.GridPosition;
         int targetFeet = target.ElevationFeet;
         bool located = SwarmKnowsPlaceOf(swarm, target);
@@ -4874,7 +4876,7 @@ public class AIService : MonoBehaviour
     public CharacterController SelectBestTarget(CharacterController npc, List<CharacterController> allCombatants, Func<CharacterController, bool> filter = null)
     {
         // Decision time and trace (batch 14 step 1): timed and recorded only, the choice is unchanged.
-        using AiDecisionTimer.Scope timing = AiDecisionTimer.Open(AiTimeBucket.Target, npc);
+        using AiDecision.Scope timing = AiDecision.Open(AiTimeBucket.Target, npc);
         CharacterController chosen = SelectBestTargetBody(npc, allCombatants, filter);
         if (npc != null && AiDecisionTrace.Enabled)
         {
@@ -5387,7 +5389,7 @@ public class AIService : MonoBehaviour
     /// </summary>
     public SquareCell EvaluateMovementOptions(CharacterController mover, Vector2Int targetPos, bool retreat, CharacterController targetCharacter = null, AIProfile profile = null, int? preferredRangeOverride = null, Func<Vector2Int, bool> rejectCell = null, bool rejectProvokingPaths = false)
     {
-        using AiDecisionTimer.Scope timing = AiDecisionTimer.Open(AiTimeBucket.Movement, mover);
+        using AiDecision.Scope timing = AiDecision.Open(AiTimeBucket.Movement, mover);
         if (mover == null || mover.Stats == null || _gameManager.Grid == null)
             return null;
 
@@ -6238,6 +6240,7 @@ public class AIService : MonoBehaviour
         if (_gameManager == null || caster == null || spell == null || !spell.IsMeleeTouchSpell()
             || !AISpellcastingStrategist.IsEnemyTargetedSpell(spell) || AISpellcastingStrategist.IsAllyTargetedSpell(spell))
             return null;
+        using AiDecision.Scope timing = AiDecision.Open(AiTimeBucket.Spell, caster);
         if (!AiLegal.CanMoveNow(caster, _gameManager))
             return null;
         // An inflict spell meant for the healer's undead patient (AISpellcastingStrategist.SelectBestSpellTarget; batch 15
@@ -6561,7 +6564,7 @@ public class AIService : MonoBehaviour
     private List<AiScoredSpell> ScoreCastableSpells(CharacterController caster, CharacterController target,
         Func<SpellData, bool> allow, float minScore, bool logAreaSkips = false, Dictionary<SpellData, SpellScoreTerms> collectTerms = null)
     {
-        using AiDecisionTimer.Scope timing = AiDecisionTimer.Open(AiTimeBucket.Spell, caster);
+        using AiDecision.Scope timing = AiDecision.Open(AiTimeBucket.Spell, caster);
         var result = new List<AiScoredSpell>();
         if (caster == null || caster.Stats == null)
             return result;
@@ -6808,7 +6811,7 @@ public class AIService : MonoBehaviour
     public AIActionType SelectBestAction(CharacterController npc, CharacterController target, bool preferAggression)
     {
         // Decision time and trace (batch 14 step 1): timed and recorded only, the choice is unchanged.
-        using AiDecisionTimer.Scope timing = AiDecisionTimer.Open(AiTimeBucket.Action, npc);
+        using AiDecision.Scope timing = AiDecision.Open(AiTimeBucket.Action, npc);
         AIActionType chosen = SelectBestActionBody(npc, target, preferAggression);
         if (npc != null && AiDecisionTrace.Enabled)
         {
@@ -6859,7 +6862,7 @@ public class AIService : MonoBehaviour
     /// </summary>
     private CharacterController SelectLowestHPEnemy(CharacterController npc)
     {
-        using AiDecisionTimer.Scope timing = AiDecisionTimer.Open(AiTimeBucket.Target, npc);
+        using AiDecision.Scope timing = AiDecision.Open(AiTimeBucket.Target, npc);
         List<CharacterController> all = _gameManager.GetAllCharactersForAI();
         CharacterController weakest = null;
         (int Class, int HP) lowest = (int.MaxValue, int.MaxValue);
@@ -7221,7 +7224,7 @@ public class AIService : MonoBehaviour
         bool requireInRange,
         Func<CharacterController, bool> inRange = null)
     {
-        using AiDecisionTimer.Scope timing = AiDecisionTimer.Open(AiTimeBucket.Target, attacker);
+        using AiDecision.Scope timing = AiDecision.Open(AiTimeBucket.Target, attacker);
         if (attacker == null || attacker.Stats == null)
             return null;
 

@@ -10253,8 +10253,12 @@ public partial class GameManager : MonoBehaviour
     {
         if (npc == null || npc.Stats == null || !npc.Stats.IsBarbarian)
             return false;
-        List<CharacterController> all = GetAllCharacters();
-        bool wants = npc.aiProfile != null ? npc.aiProfile.ShouldRage(npc, all) : DND35.AI.AIProfile.DefaultShouldRage(npc, all);
+        bool wants;
+        using (AiDecision.Open(AiTimeBucket.Action, npc))
+        {
+            List<CharacterController> all = GetAllCharacters();
+            wants = npc.aiProfile != null ? npc.aiProfile.ShouldRage(npc, all) : DND35.AI.AIProfile.DefaultShouldRage(npc, all);
+        }
         if (!wants)
             return false;
         return RunAIActionNow(ActionContext.For(ActionIds.Rage, npc, ActorSource.AI)).Performed;
@@ -12324,7 +12328,10 @@ public partial class GameManager : MonoBehaviour
         => RegisterTurnUndeadTracker(undead, turner);
 
     public CharacterController GetClosestAliveEnemyToForAI(CharacterController source)
-        => GetClosestAliveEnemyTo(source);
+    {
+        using AiDecision.Scope timing = AiDecision.Open(AiTimeBucket.Target, source);
+        return GetClosestAliveEnemyTo(source);
+    }
 
     public float GetPlayerMoveSecondsPerStepForAI()
         => PlayerMoveSecondsPerStep;

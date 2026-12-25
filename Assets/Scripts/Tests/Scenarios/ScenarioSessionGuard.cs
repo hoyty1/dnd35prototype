@@ -33,8 +33,9 @@ namespace Tests.Scenarios
             // The presentation trace (grouped AI turns step 8) never records past a run: stopped silently, it is not
             // reported as leftover state (it changes no rules and no hash).
             global::PresentationTrace.Stop();
-            // Nor does the truth probe (batch 17 step 13b), which only reports.
+            // Nor do the truth probe (batch 17 step 13b) and the frame check (step 15), which only report.
             global::TruthProbe.Stop();
+            DND35.AI.Knowledge.FrameCheck.Stop();
             string hooks = ScenarioHooks.DescribeSet();
             string mode = ScenarioFastMode.HasSavedSettings ? (ScenarioFastMode.CurrentMode ?? "saved") : null;
             if (hooks == null && mode == null)

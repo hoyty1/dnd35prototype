@@ -515,7 +515,9 @@ public partial class GameManager
     {
         if (npc == null || npc.Stats == null || !npc.Stats.CanEverTurnUndead)
             return false;
-        bool wants = npc.aiProfile != null ? npc.aiProfile.ShouldTurnUndead(npc) : DND35.AI.AIProfile.DefaultShouldTurnUndead(npc);
+        bool wants;
+        using (AiDecision.Open(AiTimeBucket.Action, npc))
+            wants = npc.aiProfile != null ? npc.aiProfile.ShouldTurnUndead(npc) : DND35.AI.AIProfile.DefaultShouldTurnUndead(npc);
         if (!wants)
             return false;
         return RunAIActionNow(ActionContext.For(ActionIds.TurnUndead, npc, ActorSource.AI)).Performed;

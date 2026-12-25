@@ -184,7 +184,7 @@ public static class OmniscienceLintTests
     /// <summary>Files under AI/ that are the provider itself: the truth is read there, once.</summary>
     private static readonly HashSet<string> ProviderFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {
-        "AI/Knowledge/KnowledgeService.cs", "AI/Knowledge/KnowledgeFacts.cs", "AI/Knowledge/SubjectNumbers.cs"
+        "AI/Knowledge/KnowledgeService.cs", "AI/Knowledge/KnowledgeFacts.cs", "AI/Knowledge/SubjectNumbers.cs", "AI/Knowledge/KnowledgeFrame.cs"
     };
 
     /// <summary>
@@ -197,6 +197,7 @@ public static class OmniscienceLintTests
         { "_Core/GameManager.NPCTurns.cs", new[] { "AI_SummonedCreature", "SelectSummonTargetByCommand", "HasNPCCoupDeGraceOption", "ChooseNPCFallbackManeuver",
             "TryNPCSpecialAttackIfBeneficial", "ChooseImprovedGrabForAI", "ChooseHasteNaturalAttackIndexForAI", "ChooseGrappleNaturalAttackForAI",
             "ChooseNextAttackStepForAI", "TryNPCDeclareFlurryOfBlows", "SelectBestAdaptiveFullAttackTarget", "TryTakeFiveFootStepForAdaptiveFullAttack",
+            "ChooseFiveFootStepForAdaptiveFullAttack",
             "AimBreathWeapon", "TryImmediateSearchAfterLastKnownMiss" } },
         { "_Core/GameManager.AttackResolved.cs", new[] { "ChooseCleaveTargetForAI" } },
         { "_Core/GameManager.AttackedReactions.cs", new[] { "AimAcidSpray", "ShouldUseAttackedReactionForAI" } },

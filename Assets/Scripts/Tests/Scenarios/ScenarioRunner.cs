@@ -754,9 +754,15 @@ namespace Tests.Scenarios
 
             State = RunState.Running;
             if (options.Probe)
+            {
                 global::TruthProbe.Start();
+                DND35.AI.Knowledge.FrameCheck.Start();
+            }
             else
+            {
                 global::TruthProbe.Stop();
+                DND35.AI.Knowledge.FrameCheck.Stop();
+            }
             _runStartRealtime = Time.realtimeSinceStartup;
             EditorApplication.update -= EditorTick;
             EditorApplication.update += EditorTick;
@@ -968,6 +974,7 @@ namespace Tests.Scenarios
             try { WriteSummary(); }
             catch (Exception ex) { SummaryError = ex.GetType().Name + ": " + ex.Message; }
             global::TruthProbe.Stop(); // the record stays readable
+            DND35.AI.Knowledge.FrameCheck.Stop();
             State = RunState.Done;
             WriteStatus(true);
             EditorApplication.update -= EditorTick;
@@ -1102,6 +1109,7 @@ namespace Tests.Scenarios
             global::ActionSetShadow.Clear();
             global::ActionContext.ClearProbe();
             // The AI decision time and decision trace start empty too (batch 14 step 1; outside the trace hash).
+            global::AiDecision.Reset();
             global::AiDecisionTimer.Reset();
             global::AiDecisionTrace.Clear();
             // The presentation trace (grouped AI turns step 8): the job's applied presentation events, for the unhashed
@@ -2616,9 +2624,11 @@ namespace Tests.Scenarios
             bool groupFail = Results.Any(r => r.GroupCheck != null && r.GroupCheck != "pass");
             fail = fail || groupFail;
             error = error || presentationInconclusive;
+            // The frame check (probe=on): a decision used or ended with an answer that was no longer true.
+            bool staleAnswers = Options.Probe && DND35.AI.Knowledge.FrameCheck.Found().Count > 0;
             // A catalog source that threw drops its remaining definitions, so the run may be a silent subset.
             bool loadError = LoadErrors.Count > 0;
-            RunVerdict = interrupted ? "INTERRUPTED" : error ? "ERROR" : loadError ? "LOADERROR" : fail ? "FAIL" : xpass ? "XPASS" : repeatDiff ? "NONDETERMINISTIC" : groupingDiff ? "GROUPING-DIFFERS" : presentationDiff ? "PRESENTATION-DIFFERS" : AbortRequested ? "ABORTED" : "OK";
+            RunVerdict = interrupted ? "INTERRUPTED" : error ? "ERROR" : loadError ? "LOADERROR" : fail ? "FAIL" : xpass ? "XPASS" : repeatDiff ? "NONDETERMINISTIC" : groupingDiff ? "GROUPING-DIFFERS" : presentationDiff ? "PRESENTATION-DIFFERS" : staleAnswers ? "STALE-ANSWERS" : AbortRequested ? "ABORTED" : "OK";
             List<string> inconclusiveIds = InconclusiveIds();
             if (RunVerdict == "OK" && inconclusiveIds.Count > 0)
                 RunVerdict = "OK (" + inconclusiveIds.Count + " inconclusive)";
@@ -2687,6 +2697,13 @@ namespace Tests.Scenarios
                     .Set("unplaced", global::TruthProbe.Unplaced));
                 try { Json.WriteFileAtomic(Path.Combine(RunDir, global::TruthProbe.FileName), global::TruthProbe.Tsv()); }
                 catch (Exception ex) { Debug.LogWarning("[ScenarioHarness] truth probe: " + ex.Message); }
+                // The frame check of the decisions' kept answers (batch 17 step 15); one that went stale fails the run.
+                List<DND35.AI.Knowledge.FrameCheck.Stale> stale = DND35.AI.Knowledge.FrameCheck.Found();
+                s.Set("frameCheck", new JsonObj().Set("decisions", DND35.AI.Knowledge.FrameCheck.Decisions)
+                    .Set("answers", DND35.AI.Knowledge.FrameCheck.Answers).Set("stopped", DND35.AI.Knowledge.FrameCheck.Stopped)
+                    .Set("staleKinds", stale.Count).Set("stale", stale.Sum(x => x.Times)));
+                try { Json.WriteFileAtomic(Path.Combine(RunDir, DND35.AI.Knowledge.FrameCheck.FileName), DND35.AI.Knowledge.FrameCheck.Tsv()); }
+                catch (Exception ex) { Debug.LogWarning("[ScenarioHarness] frame check: " + ex.Message); }
             }
             s.Set("results", Results.Select(r => r.ToJson()).ToList());
             SummaryJson = Json.Serialize(s);

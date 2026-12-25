@@ -90,7 +90,8 @@ namespace DND35.AI.Knowledge
     /// their facts, who is there, where, and their numbers (the last three since batch 17 step 13; the code moves over in
     /// steps 13b to 21). Today that is <see cref="OmniscientKnowledgeProvider"/>, open information; batch 17 step 15b adds a
     /// second provider, gated by what the observer perceives and recalls, chosen by a setting (docs/systems/AI.md). A null
-    /// assignment restores the omniscient default.
+    /// assignment restores the omniscient default. While a decision is open (<see cref="AiDecision"/>, batch 17 step 15) each
+    /// answer is worked out once and kept until it closes.
     /// </summary>
     public static class KnowledgeService
     {
@@ -106,11 +107,18 @@ namespace DND35.AI.Knowledge
         public static ITargetView ViewOf(CharacterController observer, CharacterController subject)
         {
             if (TruthProbe.On && observer == null) TruthProbe.AskedByNobody(subject);
-            return subject == null ? null : Provider.GetView(observer, subject);
+            if (subject == null)
+                return null;
+            KnowledgeFrame frame = AiDecision.Frame;
+            return frame != null ? frame.View(observer, subject) : Provider.GetView(observer, subject);
         }
 
         /// <summary>The creatures <paramref name="observer"/> knows to be in the fight (<see cref="IKnowledgeProvider.Roster"/>): what an AI choice picks from. A rule asks for the fight's creatures instead.</summary>
-        public static List<CharacterController> KnownTo(CharacterController observer) => Provider.Roster(observer);
+        public static List<CharacterController> KnownTo(CharacterController observer)
+        {
+            KnowledgeFrame frame = AiDecision.Frame;
+            return frame != null ? frame.Roster(observer) : Provider.Roster(observer);
+        }
 
         /// <summary>
         /// Of <see cref="KnownTo"/>, only the creatures <paramref name="observer"/> sees, in the same order: what an AI
@@ -118,7 +126,11 @@ namespace DND35.AI.Knowledge
         /// "geometry rule").
         /// </summary>
         public static List<CharacterController> RulesRoster(CharacterController observer)
-            => Provider.Roster(observer).FindAll(c => Provider.Where(observer, c).Kind == LocationKind.Seen);
+        {
+            KnowledgeFrame frame = AiDecision.Frame;
+            return frame != null ? frame.Seen(observer)
+                : Provider.Roster(observer).FindAll(c => Provider.Where(observer, c).Kind == LocationKind.Seen);
+        }
 
         /// <summary>
         /// Where <paramref name="observer"/> has <paramref name="subject"/> (<see cref="IKnowledgeProvider.Where"/>). It
@@ -129,14 +141,16 @@ namespace DND35.AI.Knowledge
         public static Sighting Where(CharacterController observer, CharacterController subject)
         {
             if (TruthProbe.On && observer == null) TruthProbe.AskedByNobody(subject);
-            return Provider.Where(observer, subject);
+            KnowledgeFrame frame = AiDecision.Frame;
+            return frame != null ? frame.Where(observer, subject) : Provider.Where(observer, subject);
         }
 
         /// <summary>The numbers <paramref name="observer"/> goes by for <paramref name="subject"/> (<see cref="IKnowledgeProvider.Numbers"/>).</summary>
         public static SubjectNumbers Numbers(CharacterController observer, CharacterController subject)
         {
             if (TruthProbe.On && observer == null) TruthProbe.AskedByNobody(subject);
-            return Provider.Numbers(observer, subject);
+            KnowledgeFrame frame = AiDecision.Frame;
+            return frame != null ? frame.Numbers(observer, subject) : Provider.Numbers(observer, subject);
         }
     }
 
@@ -178,7 +192,7 @@ namespace DND35.AI.Knowledge
         /// <summary>
         /// Always seen, in the true square and at the true height, this round. The concealment is what the observer's eyes
         /// meet (<see cref="SightRules.Look(CharacterController, CharacterController)"/>), which walks the lines of sight: ask
-        /// once per decision, not once per candidate square.
+        /// inside an open decision, which keeps the answer (<see cref="AiDecision"/>).
         /// </summary>
         public Sighting Where(CharacterController observer, CharacterController subject)
         {

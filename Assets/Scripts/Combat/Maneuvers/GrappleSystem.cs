@@ -2915,6 +2915,7 @@ public partial class GameManager
         if (npc == null || target == null || target.Stats == null)
             return false;
 
+        using AiDecision.Scope timing = AiDecision.Open(AiTimeBucket.Action, npc);
         if (GetRemainingGrappleAttackActions(npc) >= 2)
             return true;
 

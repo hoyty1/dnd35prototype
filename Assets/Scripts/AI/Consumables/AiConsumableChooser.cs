@@ -296,7 +296,7 @@ public static class AiConsumableChooser
             return null;
         if (all == null)
             all = gm.GetAllCharactersForAI();
-        using (AiDecisionTimer.Open(AiTimeBucket.Action, self))
+        using (AiDecision.Open(AiTimeBucket.Action, self))
         {
             AiConsumableChoice drink = ChooseDrink(self, gm, all, out string drinkWhy, bestSpell, out float spellValue, out string spellName);
             if (drink != null)

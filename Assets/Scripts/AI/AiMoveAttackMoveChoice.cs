@@ -47,7 +47,7 @@ public static class AiMoveAttackMoveChoice
             return null;
         if (!AiLegal.CanUse(npc, MoveAttackMoveRules.ActionIdOf(kind), gm))
             return null;
-        using AiDecisionTimer.Scope timing = AiDecisionTimer.Open(AiTimeBucket.Action, npc);
+        using AiDecision.Scope timing = AiDecision.Open(AiTimeBucket.Action, npc);
         var eval = new Evaluator(gm, npc, kind);
         if (eval.Enemies.Count == 0)
             return null;

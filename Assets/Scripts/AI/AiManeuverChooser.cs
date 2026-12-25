@@ -183,7 +183,7 @@ namespace DND35.AI
                 return new ManeuverDecision { Kind = ManeuverChoiceKind.Attack, Reason = "no proposal" };
             ManeuverDecision d;
             // Only the decision is timed; its console line is built after the scope closes, and only with the trace on.
-            using (AiDecisionTimer.Open(AiTimeBucket.Maneuver, npc))
+            using (AiDecision.Open(AiTimeBucket.Maneuver, npc))
                 d = DecideCore(npc, target, profile, wholeAttack);
             if (AIService.TraceEnabled && d.Proposed.HasValue && d.Score.Modelled)
                 Debug.Log($"[AI][Maneuver] {npc.Stats.CharacterName} vs {target.Stats.CharacterName}: {d.Proposed.Value} "

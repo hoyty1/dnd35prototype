@@ -639,6 +639,7 @@ public partial class GameManager
     {
         if (attacker == null || candidates == null || candidates.Count == 0)
             return null;
+        using AiDecision.Scope timing = AiDecision.Open(AiTimeBucket.Target, attacker);
         DND35.AI.AIProfile profile = attacker.aiProfile;
         bool anyInFight = false;
         for (int i = 0; i < candidates.Count; i++)

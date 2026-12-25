@@ -50,7 +50,7 @@ namespace DND35.AI.Personality
         {
             if (p == null || legacy == float.MinValue || float.IsNegativeInfinity(legacy))
                 return legacy;
-            using (AiDecisionTimer.Open(AiTimeBucket.Personality, actor))
+            using (AiDecision.Open(AiTimeBucket.Personality, actor))
             {
                 float term = p.TargetTerm(view);
                 if (trace && Tracing(actor))
@@ -71,7 +71,7 @@ namespace DND35.AI.Personality
         {
             if (p == null)
                 return legacy;
-            using (AiDecisionTimer.Open(AiTimeBucket.Personality, actor))
+            using (AiDecision.Open(AiTimeBucket.Personality, actor))
             {
                 if (dataOverride.HasValue)
                 {
@@ -114,7 +114,7 @@ namespace DND35.AI.Personality
         {
             if (p == null)
                 return legacyPrice;
-            using (AiDecisionTimer.Open(AiTimeBucket.Personality, actor))
+            using (AiDecision.Open(AiTimeBucket.Personality, actor))
             {
                 JudgeContext c = WithDifficulty(ctx, out bool fromSettings);
                 JudgeResult r = p.Judge(BoolDecision.ProvokeAoO, c);
@@ -154,7 +154,7 @@ namespace DND35.AI.Personality
         {
             if (p == null)
                 return legacyMultiplier;
-            using (AiDecisionTimer.Open(AiTimeBucket.Personality, actor))
+            using (AiDecision.Open(AiTimeBucket.Personality, actor))
             {
                 float f = legacyMultiplier * (2f - p.Rho);
                 if (Tracing(actor))
@@ -175,7 +175,7 @@ namespace DND35.AI.Personality
         {
             if (p == null || roleList == null || roleList.Count < 2)
                 return roleList;
-            using (AiDecisionTimer.Open(AiTimeBucket.Personality, actor))
+            using (AiDecision.Open(AiTimeBucket.Personality, actor))
             {
                 int n = roleList.Count;
                 var order = new List<int>(n);
@@ -291,7 +291,7 @@ namespace DND35.AI.Personality
             PersonalityProfile p = self != null ? self.Personality : null;
             if (p == null)
                 return legacy;
-            using (AiDecisionTimer.Open(AiTimeBucket.Personality, self))
+            using (AiDecision.Open(AiTimeBucket.Personality, self))
                 return Judge(p, BoolDecision.IgnoreUnconscious, legacy, SelfFacts.JudgeContextOf(self), actor: self);
         }
 
@@ -306,7 +306,7 @@ namespace DND35.AI.Personality
             PersonalityProfile p = self != null ? self.Personality : null;
             if (p == null || legacy)
                 return legacy;
-            using (AiDecisionTimer.Open(AiTimeBucket.Personality, self))
+            using (AiDecision.Open(AiTimeBucket.Personality, self))
             {
                 JudgeContext c = WithDifficulty(SelfFacts.JudgeContextOf(self), out bool fromSettings);
                 JudgeResult r = p.Judge(BoolDecision.IgnoreUnconscious, c);
@@ -330,7 +330,7 @@ namespace DND35.AI.Personality
             PersonalityProfile p = self != null ? self.Personality : null;
             if (p == null)
                 return dataOverride ?? roleLegacy;
-            using (AiDecisionTimer.Open(AiTimeBucket.Personality, self))
+            using (AiDecision.Open(AiTimeBucket.Personality, self))
             {
                 JudgeContext ctx = dataOverride.HasValue ? default : SelfFacts.JudgeContextOf(self);
                 return Judge(p, BoolDecision.CoupDeGrace, roleLegacy, ctx, dataOverride, self);
@@ -353,7 +353,7 @@ namespace DND35.AI.Personality
             PersonalityProfile p = self != null ? self.Personality : null;
             if (p == null)
                 return legacy;
-            using (AiDecisionTimer.Open(AiTimeBucket.Personality, self))
+            using (AiDecision.Open(AiTimeBucket.Personality, self))
                 return Judge(p, BoolDecision.Charge, legacy, SelfFacts.JudgeContextOf(self), actor: self);
         }
 
@@ -368,7 +368,7 @@ namespace DND35.AI.Personality
             PersonalityProfile p = self != null ? self.Personality : null;
             if (p == null)
                 return legacyPrice;
-            using (AiDecisionTimer.Open(AiTimeBucket.Personality, self))
+            using (AiDecision.Open(AiTimeBucket.Personality, self))
                 return AoOCost(p, legacyPrice, SelfFacts.JudgeContextOf(self), self);
         }
 
@@ -414,7 +414,7 @@ namespace DND35.AI.Personality
             PersonalityProfile p = self != null ? self.Personality : null;
             if (p == null)
                 return legacy;
-            using (AiDecisionTimer.Open(AiTimeBucket.Personality, self))
+            using (AiDecision.Open(AiTimeBucket.Personality, self))
             {
                 int adjust = p.RangeAdjust(rangedOrCastingRole);
                 if (adjust == 0)
@@ -458,7 +458,7 @@ namespace DND35.AI.Personality
             // A direct effect is valued in expected damage (batch 15 step 14), not a movement the traits tilt: kept as chosen.
             if (p == null || !ctx.CanMove || roleChoice == AfterStandardActionChoice.DirectEffect)
                 return roleChoice;
-            using (AiDecisionTimer.Open(AiTimeBucket.Personality, actor))
+            using (AiDecision.Open(AiTimeBucket.Personality, actor))
             {
                 AfterStandardActionChoice roleWish = roleChoice;
                 if (roleWish == AfterStandardActionChoice.StandUp)
@@ -523,7 +523,7 @@ namespace DND35.AI.Personality
         {
             if (p == null || !ctx.HasPatient)
                 return roleChoice;
-            using (AiDecisionTimer.Open(AiTimeBucket.Personality, actor))
+            using (AiDecision.Open(AiTimeBucket.Personality, actor))
             {
                 HealerApproachChoice best = roleChoice;
                 float roleScore = HealerApproachScore(p, roleChoice, roleChoice);
@@ -582,7 +582,7 @@ namespace DND35.AI.Personality
         {
             if (p == null)
                 return roleChoice;
-            using (AiDecisionTimer.Open(AiTimeBucket.Personality, actor))
+            using (AiDecision.Open(AiTimeBucket.Personality, actor))
             {
                 MeleeTurnOption best = ctx.IsOpen(roleChoice) ? roleChoice : DND35.AI.MeleeTurnOption.Attack;
                 float roleScore = MeleeTurnScore(p, best, ctx);

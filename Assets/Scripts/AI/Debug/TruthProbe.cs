@@ -32,8 +32,9 @@ public enum TruthKind
 /// that decides) and the creature read is its enemy (TeamUtility.IsEnemy). The read is then charged to the innermost line
 /// of AI code on the call stack (<see cref="Classify"/>), with the function that this line called as its "via": a getter for
 /// a direct read, a rules function for one that reads the truth on the AI's behalf. A read inside the provider
-/// (KnowledgeService, SubjectNumbers) is an answered question and only counted.</para>
-/// <para>What it does not see: a choice with no timing scope (the plan's F4; step 15 gives them one), a plain field (spell
+/// (KnowledgeService, SubjectNumbers) is an answered question and only counted. A choice in a rules partial (the plan's F4)
+/// has no AI file on its stack: its read is charged to the innermost line of the file that opened the decision (AiDecision).</para>
+/// <para>What it does not see: a choice that opens no decision, a plain field (spell
 /// resistance, the grid square, the feat set) and conditions. The lint's counted tables (OmniscienceLintTests) hold those.
 /// It is off by default, runs in the editor only, rolls nothing, writes no log line and changes no state the game reads,
 /// so a run with it has the same hashes; it walks the stack for each read, so such a run is slow and its decision times
@@ -61,7 +62,7 @@ public static class TruthProbe
         Answered,
         /// <summary>AI code read the truth past the provider.</summary>
         PastProvider,
-        /// <summary>No AI code on the stack.</summary>
+        /// <summary>No AI code on the stack: a rules partial's choice, when that file opened the decision.</summary>
         NoAiCode
     }
 
@@ -71,7 +72,7 @@ public static class TruthProbe
     /// <summary>Reads that the provider made to answer a question with an observer.</summary>
     public static long Answered { get; private set; }
 
-    /// <summary>Reads in a decision with no AI code found on the stack.</summary>
+    /// <summary>Reads in a decision that neither AI code nor the file that opened the decision made.</summary>
     public static long Unplaced { get; private set; }
 
     private readonly struct Place : IEquatable<Place>
@@ -88,6 +89,9 @@ public static class TruthProbe
     private static readonly Dictionary<MethodBase, string> _fileOf = new Dictionary<MethodBase, string>();
     private static readonly Dictionary<Place, int> _lineOf = new Dictionary<Place, int>();
     private static bool _busy;
+
+    /// <summary>While set, reads are not noted: the frame check asks the provider again (KnowledgeFrame).</summary>
+    internal static bool Muted { get; set; }
 
     /// <summary>The places found since <see cref="Start"/>, the most read first.</summary>
     public static List<Site> Sites()
@@ -115,7 +119,7 @@ public static class TruthProbe
     [MethodImpl(MethodImplOptions.NoInlining)]
     public static void Read(CharacterStats stats, TruthKind kind)
     {
-        if (On && !_busy && stats != null)
+        if (On && !_busy && !Muted && stats != null)
             Note(stats.OwnerCharacter, kind);
     }
 
@@ -123,7 +127,7 @@ public static class TruthProbe
     [MethodImpl(MethodImplOptions.NoInlining)]
     public static void ReadPlace(CharacterController a, CharacterController b)
     {
-        if (!On || _busy)
+        if (!On || _busy || Muted)
             return;
         Note(IsFoeOfDecider(a) ? a : b, TruthKind.Place);
     }
@@ -132,7 +136,7 @@ public static class TruthProbe
     [MethodImpl(MethodImplOptions.NoInlining)]
     public static void AskedByNobody(CharacterController subject)
     {
-        if (On && !_busy)
+        if (On && !_busy && !Muted)
             Note(subject, TruthKind.NoObserver);
     }
 
@@ -186,6 +190,10 @@ public static class TruthProbe
                 Answered++;
                 return;
             case Verdict.NoAiCode:
+                string opener = AiDecision.OpenerFile;
+                at = string.IsNullOrEmpty(opener) ? -1 : Array.IndexOf(files, Relative(opener));
+                if (at >= 0)
+                    break;
                 Unplaced++;
                 return;
         }
@@ -211,7 +219,7 @@ public static class TruthProbe
 
     /// <summary>The files that answer: a read under one of them is the provider's own.</summary>
     private static bool IsProvider(string file)
-        => file == "AI/Knowledge/KnowledgeService.cs" || file == "AI/Knowledge/SubjectNumbers.cs";
+        => file == "AI/Knowledge/KnowledgeService.cs" || file == "AI/Knowledge/SubjectNumbers.cs" || file == "AI/Knowledge/KnowledgeFrame.cs";
 
     /// <summary>AI files that only pass a question on for their caller, who is the one to name.</summary>
     private static bool PassesOn(string file)

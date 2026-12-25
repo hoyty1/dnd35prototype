@@ -243,6 +243,7 @@ public partial class GameManager
             ? summonData.CurrentCommand.Type
             : SummonCommandType.AttackNearest;
         CharacterController caster = summonData != null ? summonData.Caster : null;
+        using AiDecision.Scope timing = AiDecision.Open(AiTimeBucket.Target, summon);
         return AIService.SelectSummonTarget(summon, caster, cmd, GetAllCharacters());
     }
 
@@ -406,6 +407,7 @@ public partial class GameManager
 
         if (choice == SpecialAttackType.CoupDeGrace)
         {
+            using AiDecision.Scope timing = AiDecision.Open(AiTimeBucket.Maneuver, npc);
             List<CharacterController> coupTargets = GetAdjacentHelplessEnemiesForCoupDeGrace(npc);
             if (!HasNPCCoupDeGraceOption(npc, coupTargets))
                 return false;
@@ -520,6 +522,7 @@ public partial class GameManager
     /// </summary>
     internal ImprovedGrabChoice ChooseImprovedGrabForAI(CharacterController attacker, CharacterController target)
     {
+        using AiDecision.Scope timing = AiDecision.Open(AiTimeBucket.Maneuver, attacker);
         List<CharacterController> all = GetAllCharacters();
         bool skip = attacker != null && attacker.aiProfile != null
             ? attacker.aiProfile.ShouldSkipImprovedGrab(attacker, target, all)
@@ -557,6 +560,7 @@ public partial class GameManager
         if (npc == null || !npc.HasHasteExtraNaturalAttack())
             return -1;
 
+        using AiDecision.Scope timing = AiDecision.Open(AiTimeBucket.Action, npc);
         DND35.AI.AIProfile chooser = profile != null ? profile : npc.aiProfile;
         return chooser != null
             ? chooser.ChooseHasteNaturalAttackIndex(npc, target)
@@ -574,6 +578,7 @@ public partial class GameManager
         if (npc == null)
             return CharacterController.GrappleNaturalAttackOption.None;
 
+        using AiDecision.Scope timing = AiDecision.Open(AiTimeBucket.Action, npc);
         List<CharacterController.GrappleNaturalAttackOption> options = npc.GetGrappleNaturalAttackOptions();
         DND35.AI.AIProfile profile = npc.aiProfile;
         System.Func<int, float> score = profile != null
@@ -755,9 +760,11 @@ public partial class GameManager
         if (!SquareAttackRules.InWeaponRange(npc, target) || !npc.CanUseFlurryOfBlows(out _))
             return false;
 
-        bool choose = npc.aiProfile != null
-            ? npc.aiProfile.ShouldUseFlurryOfBlows(npc, target)
-            : DND35.AI.AIProfile.DefaultShouldUseFlurryOfBlows(npc, target);
+        bool choose;
+        using (AiDecision.Open(AiTimeBucket.Action, npc))
+            choose = npc.aiProfile != null
+                ? npc.aiProfile.ShouldUseFlurryOfBlows(npc, target)
+                : DND35.AI.AIProfile.DefaultShouldUseFlurryOfBlows(npc, target);
         if (!choose)
             return false;
         return DeclareFlurryOfBlows(npc, target, out _);
@@ -854,7 +861,25 @@ public partial class GameManager
 
         if (attacker == null || !CanTakeFiveFootStep(attacker) || _movementService == null)
             return false;
+        CharacterController bestTarget = ChooseFiveFootStepForAdaptiveFullAttack(attacker, profile, out Vector2Int bestStep);
+        if (bestTarget == null)
+            return false;
 
+        SquareCell destination = Grid != null ? Grid.GetCell(bestStep) : null;
+        if (destination == null)
+            return false;
+
+        if (!TryTakeFiveFootStepForAI(attacker, destination.Coords))
+            return false;
+
+        nextTarget = bestTarget;
+        return true;
+    }
+
+    /// <summary>The choice of <see cref="TryTakeFiveFootStepForAdaptiveFullAttack"/>: the foe to attack next, null for none, and the square to step to for it.</summary>
+    private CharacterController ChooseFiveFootStepForAdaptiveFullAttack(CharacterController attacker, DND35.AI.AIProfile profile, out Vector2Int bestStep)
+    {
+        using AiDecision.Scope timing = AiDecision.Open(AiTimeBucket.Movement, attacker);
         var enemies = new List<CharacterController>();
         bool hasConsciousEnemy = false;
 
@@ -875,7 +900,7 @@ public partial class GameManager
             && DND35.AI.Personality.AiBlend.IgnoresUnconscious(attacker, profile != null && profile.ShouldIgnoreUnconsciousTargets(attacker));
 
         Vector2Int[] neighbors = SquareGridUtils.GetNeighbors(attacker.GridPosition);
-        Vector2Int bestStep = attacker.GridPosition;
+        bestStep = attacker.GridPosition;
         CharacterController bestTarget = null;
         float bestScore = float.NegativeInfinity;
         // With a personality, one Personality.FiveFootStep summary row (the blended and the legacy choice, the trait term).
@@ -929,19 +954,7 @@ public partial class GameManager
         }
         if (tracePersonality)
             DND35.AI.Personality.AiBlend.TraceTarget(attacker, "FiveFootStep", bestTarget, legacyBest, bestTerm);
-
-        if (bestTarget == null)
-            return false;
-
-        SquareCell destination = Grid != null ? Grid.GetCell(bestStep) : null;
-        if (destination == null)
-            return false;
-
-        if (!TryTakeFiveFootStepForAI(attacker, destination.Coords))
-            return false;
-
-        nextTarget = bestTarget;
-        return true;
+        return bestTarget;
     }
 
     /// <summary>

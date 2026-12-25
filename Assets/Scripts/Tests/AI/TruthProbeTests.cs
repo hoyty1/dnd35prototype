@@ -160,6 +160,18 @@ public static class TruthProbeTests
         Assert(TruthProbe.Sites().Count == 2 && TruthProbe.Sites().TrueForAll(x => x.Kind == TruthKind.NoObserver && x.Method == "TestLive"),
             "a question with no observer is a finding, at the line that left it out", TruthProbe.Tsv());
 
+        TruthProbe.Start();
+        TruthProbe.AiFileForTest = null; // this file is no AI code now, as a rules partial's choice (batch 17 step 15)
+        using (AiDecisionTimer.Open(AiTimeBucket.Target, npc))
+            ReadHitPoints(foe);
+        long unplaced = TruthProbe.Unplaced;
+        using (AiDecision.Open(AiTimeBucket.Target, npc))
+            ReadHitPoints(foe);
+        TruthProbe.AiFileForTest = "Tests/AI/TruthProbeTests.cs";
+        sites = TruthProbe.Sites();
+        Assert(unplaced == 1 && TruthProbe.Unplaced == 1 && sites.Count == 1 && sites[0].File == "Tests/AI/TruthProbeTests.cs" && sites[0].Method == "ReadHitPoints",
+            "without AI code on the stack, the read belongs to the file that opened the decision", TruthProbe.Tsv() + TruthProbe.Unplaced);
+
         TruthProbe.Stop();
         long before = TruthProbe.Sites().Sum(x => x.Reads);
         using (AiDecisionTimer.Open(AiTimeBucket.Target, npc))

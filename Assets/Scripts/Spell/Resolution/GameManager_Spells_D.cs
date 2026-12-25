@@ -539,6 +539,7 @@ public partial class GameManager
     {
         if (caster == null || caster.Stats == null || spell == null || Grid == null)
             return null;
+        using AiDecision.Scope timing = AiDecision.Open(AiTimeBucket.Spell, caster);
         int casterLevel = SpellCastingHelper.GetEffectiveCasterLevel(caster, spell);
         return FindDimensionDoorEscapeDestination(caster, caster.GridPosition, DimensionDoorRangeSquares(spell, casterLevel),
             caster.GetVisualSquaresOccupied(), Grid, fleeFrom);

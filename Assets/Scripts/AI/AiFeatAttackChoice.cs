@@ -45,7 +45,7 @@ public static class AiFeatAttackChoice
             return null;
         if (!AiLegal.CanUse(npc, ActionIds.WhirlwindAttack, gm))
             return null;
-        using AiDecisionTimer.Scope timing = AiDecisionTimer.Open(AiTimeBucket.Action, npc);
+        using AiDecision.Scope timing = AiDecision.Open(AiTimeBucket.Action, npc);
         // The rule attacks every opponent within reach, a downed one too (PHB p.102); the choice counts and scores only those
         // still in the fight (CombatEndRules.IsOutOfFight), as the normal attack's target picker does (step 19 review).
         List<CharacterController> targets = WhirlwindAttackRules.Targets(npc, gm.GetAllCharactersForAI());
@@ -87,7 +87,7 @@ public static class AiFeatAttackChoice
             return null;
         if (!AiLegal.CanUse(npc, ActionIds.Manyshot, gm))
             return null;
-        using AiDecisionTimer.Scope timing = AiDecisionTimer.Open(AiTimeBucket.Action, npc);
+        using AiDecision.Scope timing = AiDecision.Open(AiTimeBucket.Action, npc);
         List<CharacterController> all = gm.GetAllCharactersForAI();
         List<CharacterController> targets = ManyshotRules.Targets(npc, all);
         targets.RemoveAll(t => CombatEndRules.IsOutOfFight(t) || (attackTarget != null && t != attackTarget) || !SightRules.Sees(npc, t));
@@ -151,7 +151,7 @@ public static class AiFeatAttackChoice
         if (!SquareAttackRules.InWeaponRange(npc, target) || StunningFistRules.IsImmune(target, out _))
             return false;
         float value, margin;
-        using (AiDecisionTimer.Open(AiTimeBucket.Action, npc))
+        using (AiDecision.Open(AiTimeBucket.Action, npc))
         {
             int ac = KnownAC(npc, target);
             float hit = AttackValue.HitChance(npc.Stats.GetMeleeAttackBonus(), ac);

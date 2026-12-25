@@ -28,6 +28,7 @@ public static class AiReadyChoice
     /// </summary>
     public static ReadiedAction ChooseSetAgainstCharge(GameManager gm, AIService ai, CharacterController npc)
     {
+        using AiDecision.Scope timing = AiDecision.Open(AiTimeBucket.Action, npc);
         if (!MayReady(gm, npc) || ai == null)
             return null;
         if (npc.ReadiedActionLapsedRound == gm.CurrentRoundNumber)
@@ -69,6 +70,7 @@ public static class AiReadyChoice
     /// </summary>
     public static ReadiedAction ChooseForUnreachableFoes(GameManager gm, AIService ai, CharacterController npc, bool allowThrow)
     {
+        using AiDecision.Scope timing = AiDecision.Open(AiTimeBucket.Action, npc);
         if (!MayReady(gm, npc) || ai == null)
             return null;
         if (!ReadyRules.ThreatensAnySquare(npc) || ai.SelectGuardPassingTarget(npc, null, allowThrow) != null)
@@ -100,6 +102,7 @@ public static class AiReadyChoice
     public static ReadiedAction ChooseCounterspell(GameManager gm, CharacterController npc, System.Func<float> ownBestValue, out float worth)
     {
         worth = 0f;
+        using AiDecision.Scope timing = AiDecision.Open(AiTimeBucket.Action, npc);
         if (!MayReady(gm, npc))
             return null;
         SpellcastingComponent own = npc.Spellcasting;

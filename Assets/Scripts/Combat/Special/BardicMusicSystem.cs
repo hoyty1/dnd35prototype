@@ -309,10 +309,14 @@ public partial class GameManager
     {
         if (npc == null || npc.Stats == null || !BardicMusicRules.HasBardicMusic(npc.Stats))
             return false;
-        List<CharacterController> all = GetAllCharacters();
-        BardicMusicChoice choice = npc.aiProfile != null
-            ? npc.aiProfile.ChooseBardicMusic(npc, all)
-            : AIProfile.DefaultBardicMusicChoice(npc, all);
+        BardicMusicChoice choice;
+        using (AiDecision.Open(AiTimeBucket.Action, npc))
+        {
+            List<CharacterController> all = GetAllCharacters();
+            choice = npc.aiProfile != null
+                ? npc.aiProfile.ChooseBardicMusic(npc, all)
+                : AIProfile.DefaultBardicMusicChoice(npc, all);
+        }
         if (choice == null)
             return false;
         // Through the catalog's bardic music entry (batch 13 step 6): the choice is its variant, the executor runs the same

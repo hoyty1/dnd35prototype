@@ -178,10 +178,14 @@ public partial class GameManager
         if (!LayOnHandsRules.CanUse(npc, out _))
             return false;
 
-        List<CharacterController> all = GetAllCharacters();
-        CharacterController target = npc.aiProfile != null
-            ? npc.aiProfile.ChooseLayOnHandsTarget(npc, all)
-            : DND35.AI.AIProfile.DefaultLayOnHandsTarget(npc, all);
+        CharacterController target;
+        using (AiDecision.Open(AiTimeBucket.Action, npc))
+        {
+            List<CharacterController> all = GetAllCharacters();
+            target = npc.aiProfile != null
+                ? npc.aiProfile.ChooseLayOnHandsTarget(npc, all)
+                : DND35.AI.AIProfile.DefaultLayOnHandsTarget(npc, all);
+        }
         if (target == null)
             return false;
         // Through the catalog's lay-on-hands entry (batch 13 step 6), whose executor runs ExecuteLayOnHands.

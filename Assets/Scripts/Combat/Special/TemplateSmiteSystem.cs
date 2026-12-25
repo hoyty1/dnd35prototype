@@ -97,9 +97,11 @@ public partial class GameManager
         if (npc.IsBarredFromOrdinaryAttackOn(target, out _))
             return false;
 
-        bool choose = npc.aiProfile != null
-            ? npc.aiProfile.ShouldDeclareSmite(npc, target)
-            : DND35.AI.AIProfile.DefaultShouldDeclareSmite(npc, target);
+        bool choose;
+        using (AiDecision.Open(AiTimeBucket.Action, npc))
+            choose = npc.aiProfile != null
+                ? npc.aiProfile.ShouldDeclareSmite(npc, target)
+                : DND35.AI.AIProfile.DefaultShouldDeclareSmite(npc, target);
         if (!choose)
             return false;
 

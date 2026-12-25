@@ -192,10 +192,14 @@ public partial class GameManager
         if (!WildShapeRules.CanAssume(npc, out _))
             return false;
 
-        List<CharacterController> all = GetAllCharacters();
-        NPCDefinition form = npc.aiProfile != null
-            ? npc.aiProfile.ChooseWildShapeForm(npc, all)
-            : DND35.AI.AIProfile.DefaultWildShapeForm(npc, all);
+        NPCDefinition form;
+        using (AiDecision.Open(AiTimeBucket.Action, npc))
+        {
+            List<CharacterController> all = GetAllCharacters();
+            form = npc.aiProfile != null
+                ? npc.aiProfile.ChooseWildShapeForm(npc, all)
+                : DND35.AI.AIProfile.DefaultWildShapeForm(npc, all);
+        }
         if (form == null)
             return false;
         // Through the catalog's wild shape entry (batch 13 step 6), whose executor runs ExecuteWildShape.

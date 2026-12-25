@@ -149,6 +149,7 @@ public partial class GameManager
         }
 
         ActionSetShadowCheck(ctx);
+        AiDecision.StopKeeping(); // the action changes the game: a decision still open around it keeps no answers (batch 17 step 15)
         // The action this creature is taking now: a declined readied-action prompt's scope (combat basics step 17 review).
         NoteReadyTriggerAction(ctx);
 
