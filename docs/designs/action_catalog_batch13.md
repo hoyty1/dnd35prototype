@@ -16,7 +16,7 @@ Batch 13 is PARITY section 5 step 10 (`docs/systems/PC_NPC_PARITY.md`) plus the 
    - It has one entry per combat action in scope, with its PHB Table 8-2 cost and provocation, its rules page and its build status.
    - Each entry runs one actor-agnostic executor. The PC panel reaches it through `RunPlayerAction`; the AI, the harness and forced turns through `RunAIAction`.
    - The finished cores (cast, attack sequence, maneuver, charge, overrun) are wrapped, not rewritten. The PC-bound executors (aid another, crawl, items, turn undead, rage, walls) are extracted. The missing ones are built: total defense, the AI's reload, draw and sheathe, breath as an action.
-3. **Tags v2.** Typed target facts behind an omniscient knowledge provider, with exact matching and wound bands. Batch 17 swaps the provider; batch 14 scores the facts.
+3. **Tags v2.** Typed target facts behind an omniscient knowledge provider, with exact matching and wound bands. Batch 17 adds a second provider, chosen by a setting (`fair_sight_batch17.md`); batch 14 scores the facts.
 4. **The legal set.** `ActorActionSet` lists what an actor may do now.
    - For the AI it runs in shadow mode: a disagreement is a `Debug.Log` line.
    - It drives the restricted PC menu for frightened, turned and charmed PCs (CMB-100, the inherited Q1).
@@ -623,7 +623,7 @@ IDs: AI-078, AI-053 (armor priority and flanking), AI-021. Behaviour change; *br
    - Its writers (CC ~:7730, GM ~:3221, AIService ~:2319) record only a real observation (seen, or pinpointed), as the tracker's callers do (GM ~:3224, AIService ~:1224, ~:1942).
    - Clear the tracker for continuing party members in `ResetCombatStateForNextEncounter`.
 5. **Tags.** Drop the unread `Class:` tag.
-6. **Docs.** Delete AI-078 and AI-021, and narrow AI-053. `docs/systems/AI.md`: batch 17 swaps the provider; batch 14 scores the facts.
+6. **Docs.** Delete AI-078 and AI-021, and narrow AI-053. `docs/systems/AI.md`: batch 17 adds a second provider, chosen by a setting; batch 14 scores the facts.
 
 Tests:
 - New scenarios:

@@ -72,7 +72,7 @@ namespace DND35.AI.Valuation
 
     /// <summary>
     /// The maneuver odds (batch 14 step 8): <see cref="Estimate"/> reads the attacker's own numbers directly and the
-    /// target's and the provokers' (their AoO estimates) through <see cref="TargetNumbers"/> (the [KnowledgeLegacy] choke point until batch 17). Pure: no dice,
+    /// target's and the provokers' (their AoO estimates) through <see cref="TargetNumbers"/> (the knowledge provider's numbers). Pure: no dice,
     /// nothing changed. The modifiers are the ones the rolls add (CharacterController.GetTripAttackerCheckModifier,
     /// GetManeuverTouchAttackModifierAgainst, GetGrappleCheckModifierToStart, GetDisarmCheckModifiers, the sunder terms),
     /// so <c>ManeuverOddsTests</c> can pin them to the rolls.

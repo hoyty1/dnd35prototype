@@ -51,6 +51,7 @@ public static class KnowledgeFactsTests
             TestWoundBands();
             TestExactMatchingOnStubViews();
             TestProviderSwap();
+            TestRosterWhereNumbers(made);
             TestOmniscientViewOfCreature(made);
             TestControlFlags();
             TestMindAffectingImmunityScore(made);
@@ -59,9 +60,7 @@ public static class KnowledgeFactsTests
         finally
         {
             KnowledgeService.Provider = before;
-            foreach (CharacterController c in made)
-                if (c != null)
-                    Object.DestroyImmediate(c.gameObject);
+            TestHelpers.DestroyCharacters(made.ToArray());
         }
 
         Debug.Log($"====== Knowledge Facts Results: {_passed} passed, {_failed} failed ======");
@@ -191,6 +190,18 @@ public static class KnowledgeFactsTests
         public readonly StubView View = new StubView();
         public int Calls;
         public ITargetView GetView(CharacterController observer, CharacterController subject) { Calls++; return View; }
+
+        /// <summary>What it knows: only the creatures given a sighting here, in this order.</summary>
+        public readonly List<KeyValuePair<CharacterController, Sighting>> Known = new List<KeyValuePair<CharacterController, Sighting>>();
+        public readonly List<CharacterController> AskedNumbersBy = new List<CharacterController>();
+
+        public List<CharacterController> Roster(CharacterController observer) => Known.ConvertAll(k => k.Key);
+        public Sighting Where(CharacterController observer, CharacterController subject) => Known.Find(k => k.Key == subject).Value;
+        public SubjectNumbers Numbers(CharacterController observer, CharacterController subject)
+        {
+            AskedNumbersBy.Add(observer);
+            return new TrueNumbers(observer, subject);
+        }
     }
 
     private static void TestExactMatchingOnStubViews()
@@ -221,7 +232,7 @@ public static class KnowledgeFactsTests
 
     private static void TestProviderSwap()
     {
-        Assert(KnowledgeService.Provider is OmniscientKnowledgeProvider, "the default provider is the omniscient one (until batch 17)");
+        Assert(KnowledgeService.Provider is OmniscientKnowledgeProvider, "the default provider is the omniscient one (open information)");
         var stub = new StubProvider();
         stub.View.Facts[FactKey.Species] = FactValue.Of(KnowledgeLevel.Apparent, "Elf");
         KnowledgeService.Provider = stub;
@@ -238,6 +249,70 @@ public static class KnowledgeFactsTests
         }
         KnowledgeService.Provider = null;
         Assert(KnowledgeService.Provider is OmniscientKnowledgeProvider, "a null provider restores the omniscient one");
+    }
+
+    /// <summary>
+    /// Batch 17 step 13 (docs/designs/fair_sight_batch17.md "New types"): under open information the roster is everybody in
+    /// the fight's own order, every creature is seen in its true square, invisible or not, and the numbers are the true ones;
+    /// TargetNumbers' old signatures ask the provider; asking writes nothing; and RulesRoster keeps only the seen.
+    /// </summary>
+    private static void TestRosterWhereNumbers(List<CharacterController> made)
+    {
+        CharacterController o = Place(made, "KF17 Observer", "Fighter", CharacterTeam.Enemy, 100, 200);
+        CharacterController s = Place(made, "KF17 Subject", "Fighter", CharacterTeam.Player, 103, 201);
+        CharacterController ally = Place(made, "KF17 Ally", "Cleric", CharacterTeam.Enemy, 104, 204);
+        var fight = new List<CharacterController> { s, o, ally };
+        var provider = new OmniscientKnowledgeProvider(() => fight);
+        Assert(provider.Roster(o).SequenceEqual(fight) && provider.Roster(null).SequenceEqual(fight), "open information: the roster is everybody, itself included, in the fight's order, whoever asks");
+
+        Sighting seen = provider.Where(o, s);
+        Assert(seen.Kind == LocationKind.Seen && seen.HasSquare && seen.Square == new Vector2Int(103, 201) && seen.ElevationFeet == s.ElevationFeet && seen.Concealment == 0,
+            "open information: a foe in plain view is seen in its true square, without concealment", seen.ToString());
+        StatusEffectManager effects = s.StatusEffectManager != null ? s.StatusEffectManager : s.gameObject.AddComponent<StatusEffectManager>();
+        effects.Init(s.Stats);
+        effects.AddEffect(SpellDatabase.GetSpell(DND35e.Identifiers.SpellNames.INVISIBILITY).Clone(), "KF17", 10);
+        s.ApplyInvisibilityEffect(10, s);
+        LastKnownPositionTracker tracker = o.GetComponent<LastKnownPositionTracker>();
+        bool knewNothing = tracker == null || tracker.IsEmpty;
+        Sighting hidden = provider.Where(o, s);
+        Assert(!SightRules.Sees(o, s) && hidden.Kind == LocationKind.Seen && hidden.Square == s.GridPosition && hidden.Concealment == 50,
+            "open information: an invisible foe is still placed, with the concealment the observer's eyes meet", hidden + " sees " + SightRules.Sees(o, s));
+        tracker = o.GetComponent<LastKnownPositionTracker>();
+        Assert(knewNothing && (tracker == null || tracker.IsEmpty) && TargetNumbers.BelievedSquareOf(o, s) == null,
+            "asking where writes no sighting, and a read that respects sight still finds no invisible foe (F8)");
+        Assert(provider.Where(o, null).Kind == LocationKind.None && !provider.Where(o, null).HasSquare && provider.Where(null, s).Square == s.GridPosition,
+            "no subject, no sighting; no observer, the truth");
+
+        // The numbers, and TargetNumbers' old signatures over them.
+        SubjectNumbers n = provider.Numbers(o, s);
+        Assert(n is TrueNumbers && n.Observer == o && n.Subject == s && n.Name == s.Stats.CharacterName && n.Alive
+            && n.CurrentHitPoints == s.Stats.CurrentHP && n.HitDice == s.Stats.GetHitDice() && n.ArmorClass == s.Stats.ArmorClass
+            && n.SpellResistance == s.Stats.SpellResistance && n.SaveBonusAgainst("Will negates") == s.Stats.WillSave && n.MoveSquares == s.Stats.MoveRange
+            && n.TripResistModifier == s.GetTripOrOverrunDefenderCheckModifier() && n.AoOHitChance(o) == ThreatSystem.EstimateAoOHitChance(s, o),
+            "the true numbers read the creature's own getters");
+        SubjectNumbers nobody = provider.Numbers(o, null);
+        Assert(nobody != null && nobody.Name == "" && !nobody.Alive && nobody.ArmorClass == 0 && nobody.SaveBonusAgainst("Reflex half") == null && nobody.HarmedBy(null),
+            "without a subject the numbers are the empty ones, never null");
+
+        var stub = new StubProvider();
+        IKnowledgeProvider before = KnowledgeService.Provider;
+        KnowledgeService.Provider = stub;
+        try
+        {
+            stub.Known.Add(new KeyValuePair<CharacterController, Sighting>(ally, new Sighting(LocationKind.Seen, new Vector2Int(104, 204), 0, 1, 0)));
+            stub.Known.Add(new KeyValuePair<CharacterController, Sighting>(s, new Sighting(LocationKind.Remembered, new Vector2Int(90, 90), 0, 1, 50)));
+            stub.Known.Add(new KeyValuePair<CharacterController, Sighting>(o, new Sighting(LocationKind.Seen, o.GridPosition, 0, 1, 0)));
+            Assert(KnowledgeService.KnownTo(o).SequenceEqual(new[] { ally, s, o }) && KnowledgeService.RulesRoster(o).SequenceEqual(new[] { ally, o })
+                && KnowledgeService.Where(o, s).Square == new Vector2Int(90, 90),
+                "KnownTo is the provider's roster and RulesRoster only the creatures it sees, in the same order; Where is the provider's");
+            int ac = TargetNumbers.ArmorClassOf(s);
+            Assert(ac == s.Stats.ArmorClass && stub.AskedNumbersBy.Count == 1 && stub.AskedNumbersBy[0] == null,
+                "TargetNumbers' old signatures ask the provider, with no observer until step 13b");
+        }
+        finally
+        {
+            KnowledgeService.Provider = before;
+        }
     }
 
     private static void TestOmniscientViewOfCreature(List<CharacterController> made)

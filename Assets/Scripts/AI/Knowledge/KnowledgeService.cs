@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using UnityEngine;
 
 namespace DND35.AI.Knowledge
 {
@@ -19,17 +20,77 @@ namespace DND35.AI.Knowledge
         bool Has(FactKey key, string value);
     }
 
-    /// <summary>Gives an observer's view of a subject. Batch 17 adds a provider that gates facts by perception and checks.</summary>
-    public interface IKnowledgeProvider
+    /// <summary>How well an observer places a creature, from the worst to the best (batch 17 step 13; so the kinds compare with &lt; and &gt;).</summary>
+    public enum LocationKind
     {
-        ITargetView GetView(CharacterController observer, CharacterController subject);
+        /// <summary>It does not know of the creature, or knows it as an ally with no idea where it is.</summary>
+        None,
+        /// <summary>It noticed the creature but has no square for it.</summary>
+        Presence,
+        /// <summary>A square learned before its last turn.</summary>
+        Remembered,
+        /// <summary>A square learned since its last turn began.</summary>
+        Pinpointed,
+        /// <summary>It sees the creature: the true square.</summary>
+        Seen
     }
 
     /// <summary>
-    /// The AI's knowledge source (batch 13 step 7). Every AI target-scoring term that reads another creature's facts asks
-    /// <see cref="Provider"/> for a view. Today that is <see cref="OmniscientKnowledgeProvider"/> (the truth, at
-    /// Confirmed); batch 17 swaps in a provider gated by what the observer perceives and recalls, and batch 14 scores the
-    /// facts (docs/systems/AI.md). A null assignment restores the omniscient default.
+    /// Where an observer has a creature (<see cref="IKnowledgeProvider.Where"/>; batch 17 step 13). The square and the
+    /// elevation mean something only when <see cref="HasSquare"/>.
+    /// </summary>
+    public readonly struct Sighting
+    {
+        public readonly LocationKind Kind;
+        /// <summary>The creature's anchor square, as the observer has it.</summary>
+        public readonly Vector2Int Square;
+        public readonly int ElevationFeet;
+        /// <summary>The round the observer learned it (GameManager.CurrentRound); 0 outside a fight and in the surprise round.</summary>
+        public readonly int Round;
+        /// <summary>What conceals the creature from the observer's eyes, in percent (<see cref="SightLook.Concealment"/>); 0 without an observer.</summary>
+        public readonly int Concealment;
+
+        public Sighting(LocationKind kind, Vector2Int square, int elevationFeet, int round, int concealment)
+        {
+            Kind = kind;
+            Square = square;
+            ElevationFeet = elevationFeet;
+            Round = round;
+            Concealment = concealment;
+        }
+
+        public bool HasSquare => Kind >= LocationKind.Remembered;
+
+        public static readonly Sighting None = default;
+
+        public override string ToString() => HasSquare ? $"{Kind} {Square} at {ElevationFeet} ft. (round {Round}, {Concealment}%)" : Kind.ToString();
+    }
+
+    /// <summary>
+    /// What an observer knows of the creatures of the fight. Asking writes nothing, rolls nothing and reads no
+    /// IsControllable (docs/designs/fair_sight_batch17.md, "The one knowledge rule" and "Parity rule"). Without an observer
+    /// every answer is the truth: that is for rules and tests, never for a creature's choice.
+    /// </summary>
+    public interface IKnowledgeProvider
+    {
+        ITargetView GetView(CharacterController observer, CharacterController subject);
+
+        /// <summary>The creatures <paramref name="observer"/> knows to be in the fight, itself included, always in the same order: ties go to the first best. The caller's own list.</summary>
+        List<CharacterController> Roster(CharacterController observer);
+
+        /// <summary>Where <paramref name="observer"/> has <paramref name="subject"/>; <see cref="Sighting.None"/> without a subject.</summary>
+        Sighting Where(CharacterController observer, CharacterController subject);
+
+        /// <summary>The numbers <paramref name="observer"/> goes by for <paramref name="subject"/>; never null, also without a subject.</summary>
+        SubjectNumbers Numbers(CharacterController observer, CharacterController subject);
+    }
+
+    /// <summary>
+    /// The AI's knowledge source (batch 13 step 7). An AI choice asks <see cref="Provider"/> about other creatures: a view of
+    /// their facts, who is there, where, and their numbers (the last three since batch 17 step 13; the code moves over in
+    /// steps 13b to 21). Today that is <see cref="OmniscientKnowledgeProvider"/>, open information; batch 17 step 15b adds a
+    /// second provider, gated by what the observer perceives and recalls, chosen by a setting (docs/systems/AI.md). A null
+    /// assignment restores the omniscient default.
     /// </summary>
     public static class KnowledgeService
     {
@@ -44,10 +105,33 @@ namespace DND35.AI.Knowledge
         /// <summary>The current provider's view, or null when either creature is missing.</summary>
         public static ITargetView ViewOf(CharacterController observer, CharacterController subject)
             => subject == null ? null : Provider.GetView(observer, subject);
+
+        /// <summary>The creatures <paramref name="observer"/> knows to be in the fight (<see cref="IKnowledgeProvider.Roster"/>): what an AI choice picks from. A rule asks for the fight's creatures instead.</summary>
+        public static List<CharacterController> KnownTo(CharacterController observer) => Provider.Roster(observer);
+
+        /// <summary>
+        /// Of <see cref="KnownTo"/>, only the creatures <paramref name="observer"/> sees, in the same order: what an AI
+        /// estimate may hand to a reach, flanking or threat function, because those read live positions (the plan's
+        /// "geometry rule").
+        /// </summary>
+        public static List<CharacterController> RulesRoster(CharacterController observer)
+            => Provider.Roster(observer).FindAll(c => Provider.Where(observer, c).Kind == LocationKind.Seen);
+
+        /// <summary>
+        /// Where <paramref name="observer"/> has <paramref name="subject"/> (<see cref="IKnowledgeProvider.Where"/>). It
+        /// replaces reads of the true position only: a read that respects sight already (TargetNumbers.BelievedSquareOf,
+        /// SightRules.Look, LastKnownPositionTracker) keeps its own code, or open information would start to find invisible
+        /// creatures.
+        /// </summary>
+        public static Sighting Where(CharacterController observer, CharacterController subject) => Provider.Where(observer, subject);
+
+        /// <summary>The numbers <paramref name="observer"/> goes by for <paramref name="subject"/> (<see cref="IKnowledgeProvider.Numbers"/>).</summary>
+        public static SubjectNumbers Numbers(CharacterController observer, CharacterController subject) => Provider.Numbers(observer, subject);
     }
 
     /// <summary>
-    /// The truth about every creature, at <see cref="KnowledgeLevel.Confirmed"/>: the provider until batch 17. Facts are
+    /// The truth about every creature, at <see cref="KnowledgeLevel.Confirmed"/>: open information, the only provider
+    /// until batch 17 step 15b. Everybody is known, seen and in its true square, invisible or not. Facts are
     /// computed when asked, from the subject's live state (stats, hands, armor slot, conditions) and, for the relational
     /// facts of batch 14 step 2 (Distance to ThreatPerRound), the observer's state and the fight's creatures, so a view
     /// never goes stale and asking for one fact costs nothing for the others. A view reads the fight's creatures once
@@ -71,13 +155,30 @@ namespace DND35.AI.Knowledge
 
         public ITargetView GetView(CharacterController observer, CharacterController subject) => new TruthView(this, observer, subject);
 
-        private List<CharacterController> Roster()
+        /// <summary>Everybody in the fight, whoever asks, in the fight's own order (the party, then the others).</summary>
+        public List<CharacterController> Roster(CharacterController observer)
         {
             if (_roster != null)
                 return _roster() ?? new List<CharacterController>();
             GameManager gm = GameManager.Instance;
             return gm != null ? gm.GetAllCharactersForAI() : new List<CharacterController>();
         }
+
+        /// <summary>
+        /// Always seen, in the true square and at the true height, this round. The concealment is what the observer's eyes
+        /// meet (<see cref="SightRules.Look(CharacterController, CharacterController)"/>), which walks the lines of sight: ask
+        /// once per decision, not once per candidate square.
+        /// </summary>
+        public Sighting Where(CharacterController observer, CharacterController subject)
+        {
+            if (subject == null)
+                return Sighting.None;
+            GameManager gm = GameManager.Instance;
+            int concealment = observer != null && observer != subject ? SightRules.Look(observer, subject).Concealment : 0;
+            return new Sighting(LocationKind.Seen, subject.GridPosition, subject.ElevationFeet, gm != null ? gm.CurrentRound : 0, concealment);
+        }
+
+        public SubjectNumbers Numbers(CharacterController observer, CharacterController subject) => new TrueNumbers(observer, subject);
 
         private sealed class TruthView : ITargetView
         {
@@ -87,7 +188,7 @@ namespace DND35.AI.Knowledge
             private List<CharacterController> _roster;
 
             /// <summary>The fight's creatures, read once per view (a view lives for one decision).</summary>
-            private List<CharacterController> Roster => _roster ??= _provider.Roster();
+            private List<CharacterController> Roster => _roster ??= _provider.Roster(Observer);
 
             public CharacterController Observer { get; }
             public CharacterController Subject { get; }

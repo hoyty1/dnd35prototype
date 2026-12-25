@@ -21,8 +21,8 @@ using System.Collections.Generic;
 ///    shot can follow: <see cref="LegalityBar.Ammunition"/>.
 /// Not counted (D1): a ward save still to roll (the answer is allowed with LegalityRisk.WardSaveUnrolled: the save may
 /// succeed), miss chances and concealment, spell range (it never widens a weapon's range, the AI-075 cause), and line of
-/// sight (SightRules, batch 17 step 4; the guard asks about the believed square of an unseen target from step 18 on). The target is read where it truly is (an omniscient
-/// read until batch 17 swaps the knowledge provider). When nothing passes, the creature's profile picks the alternative
+/// sight (SightRules, batch 17 step 4; the guard asks about the believed square of an unseen target from step 18 on). Until then the target is read
+/// where it truly is. When nothing passes, the creature's profile picks the alternative
 /// (AIProfile.GetOutOfReachAlternatives, AiOutOfReach.Run; design choice C1).
 /// </summary>
 public static class AiAttackGuard

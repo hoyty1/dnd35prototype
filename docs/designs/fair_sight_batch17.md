@@ -1,6 +1,6 @@
 # Batch 17: fair sight
 
-> Status (2026-12-25): **being built: stage 1, the rules of sight, is built and its midpoint regression (step 12, on c903f7c5) passed whole; stage 2 (step 13 on) is next and not built. Built: steps 1 (senses as data), 2 (one sight rule), 3 (who is seen, in two parts, the second its item 6, invisibility), 3b (precision, lost Dexterity and Blind-Fight), 4 (what blocks the view), 4b (moving in fog), 5 (light, and the dark), 5b (torches and light spells), 6 (noticing the unseen), 6b (four hidden monsters, and who may be attacked), 7 (the other senses, true seeing and daylight), 7b (calling out a square), 8 (attacking a square: the rules and the AI), 8b (attacking a square: the player's click), 9 (groping, a second look, and rays and maneuvers at a square) and 10 (the battle start).** Re-anchored on **d1b711af** (2026-12-23) by the launch check. What moved since the last anchor b9926266: one commit of game code, d1b711af (one path search answers every square of a move choice, AI-019), which steps 3, 4, 4b, 5, 7 and 18 now name; and one commit of issue entries, 9f0628c0, which split CHR-190 and showed gaps in steps 6, 9, 10, 22d and 23 ("Not verified" lists every part that the launch check changed). Every member, file, issue id, suite and scenario filter that the plan names was looked up at d1b711af, and the counts marked "at b9926266" are the same there. Earlier on that day the plan was corrected against the books and the twelve groups of rules fixes built since a786226c; its other code claims are from f4ab1af5 (2026-12-18 and 2026-12-19). Every owner question is answered (2026-12-19: every default applies). Combat basics (`docs/designs/combat_basics.md`) is closed; the plan uses its steps 1, 2, 7, 9, 10, 10b, 10c, 13, 16-19 and 22b-22d, named below by their built members. No other rules fix is assumed: where a step builds part of an open issue, it names the issue.
+> Status (2026-12-25): **being built: stage 1, the rules of sight, is built and its midpoint regression (step 12, on c903f7c5) passed whole; stage 2 (step 13 on) is under way, with step 13 built and step 13b next. Built: steps 1 (senses as data), 2 (one sight rule), 3 (who is seen, in two parts, the second its item 6, invisibility), 3b (precision, lost Dexterity and Blind-Fight), 4 (what blocks the view), 4b (moving in fog), 5 (light, and the dark), 5b (torches and light spells), 6 (noticing the unseen), 6b (four hidden monsters, and who may be attacked), 7 (the other senses, true seeing and daylight), 7b (calling out a square), 8 (attacking a square: the rules and the AI), 8b (attacking a square: the player's click), 9 (groping, a second look, and rays and maneuvers at a square), 10 (the battle start) and 13 (the provider learns to answer).** Re-anchored on **d1b711af** (2026-12-23) by the launch check. What moved since the last anchor b9926266: one commit of game code, d1b711af (one path search answers every square of a move choice, AI-019), which steps 3, 4, 4b, 5, 7 and 18 now name; and one commit of issue entries, 9f0628c0, which split CHR-190 and showed gaps in steps 6, 9, 10, 22d and 23 ("Not verified" lists every part that the launch check changed). Every member, file, issue id, suite and scenario filter that the plan names was looked up at d1b711af, and the counts marked "at b9926266" are the same there. Earlier on that day the plan was corrected against the books and the twelve groups of rules fixes built since a786226c; its other code claims are from f4ab1af5 (2026-12-18 and 2026-12-19). Every owner question is answered (2026-12-19: every default applies). Combat basics (`docs/designs/combat_basics.md`) is closed; the plan uses its steps 1, 2, 7, 9, 10, 10b, 10c, 13, 16-19 and 22b-22d, named below by their built members. No other rules fix is assumed: where a step builds part of an open issue, it names the issue.
 
 Books are cited by printed page (PDF page = printed + 1) and never quoted at length. Paths are under `Assets/Scripts/` unless they start with `docs/`. "CB 9" means step 9 of the combat basics plan.
 
@@ -442,7 +442,7 @@ public static class CallRules { /* AtTurnEnd(speaker) */ }
 public enum LocationKind { None, Presence, Remembered, Pinpointed, Seen }
 public readonly struct Sighting {
     public readonly LocationKind Kind; public readonly Vector2Int Square;
-    public readonly int ElevationFeet, Round, Concealment;
+    public readonly int ElevationFeet, Round, Concealment;                  // as built also HasSquare (Remembered or better) and Sighting.None
 }
 public interface IKnowledgeProvider {                                      // none of these writes anything
     ITargetView GetView(CharacterController observer, CharacterController subject);   // exists today
@@ -450,7 +450,7 @@ public interface IKnowledgeProvider {                                      // no
     Sighting Where(CharacterController observer, CharacterController subject);
     SubjectNumbers Numbers(CharacterController observer, CharacterController subject);
 }
-// KnowledgeService gets the matching static calls: KnownTo(observer) = Roster; RulesRoster(observer) = only those it sees.
+// KnowledgeService gets the matching static calls: KnownTo(observer) = Roster; RulesRoster(observer) = only those it sees; Where; Numbers.
 // AI/Knowledge/SubjectNumbers.cs: hit points, Hit Dice, AC, saves, spell resistance, resistances, evasion, speed,
 // maneuver modifiers and the damage it deals as an attacker. TrueNumbers at step 13; EstimatedNumbers at step 15b.
 
@@ -1263,6 +1263,15 @@ PURE. Files: `AI/Knowledge/KnowledgeService.cs`; new `SubjectNumbers.cs`; `AI/Va
 
 TEST BUDGET: `OmniscienceLintTests`, `KnowledgeFactsTests`, `AttackValueTests`, `ConcealmentValueTests`, `AreaAimSearchTests`; the full set, hash-equal.
 
+**Built 2026-12-25** (`docs/TESTING.md` 3.2). What later steps must know:
+
+- **`SubjectNumbers`** (abstract; `AI/Knowledge/SubjectNumbers.cs`) has one member for each number of `TargetNumbers`, without the creature it is about: `TargetNumbers.ArmorClassOf(foe)` is `Numbers(observer, foe).ArmorClass`. The subject is the creature whose secret it is: the target of a spell, an attack or a maneuver, but the provoker of an attack of opportunity, the owner of Blind-Fight and the source of a sonic attack. `Numbers` is never null, also without a subject.
+- **No observer means the truth,** from every provider (rules and tests). `TargetNumbers` asks that way in one place, its private `Of(subject)`, and in `SquareOf`; step 13b replaces both.
+- **`SquareOf` asks `Where`.** `SquaresApart`, `BelievedDistanceSquares` and `BelievedSpaceOf` stay beside the three that the plan names: they are about places, not numbers.
+- **`Where` works out the concealment** with `SightRules.Look`, also under open information, so ask it once per decision. `RulesRoster` asks it for every creature: call it once too, and if its time shows (step 17), give the provider its own answer.
+- **The lint's tables** (`OmniscienceLintTests`) start at 169 number reads in 27 files, 127 positions in 30 (occupied squares included), 43 classes and feats in 10 and 2 null observers in 1. A file under its count fails as well, so lower it in the same change; `OmniscienceLintTests.Census()` prints the tables. The rules partials are read by method (`ChoiceMethods`), so rules fixes in the rest of those files never touch the tables; `Combat/Behaviors/` is read whole, and there a `caster` is the charmer or the source of the confusion, so it counts. The setting check knows the names planned for step 15b (`InformationMode`, `GameSettings`' `Information...`), an assignment to `KnowledgeService.Provider` and a type test of a provider; that step adds its files to `MayReadSetting`.
+- **Not counted:** distances measured to a creature's true place (`GetMinimumDistanceToTarget`, `VerticalGeometry.AnchorDistanceSquares`: about 24 lines in `AI/` and `AIService`), flanking and threat calls, and conditions. Steps 18 and 19 find those by grep and with `TruthProbe`.
+
 ### 13b. Every number has an observer (`fs-observer`)
 
 IDs: closes AI-092. PURE. Wide but mechanical.
@@ -1400,7 +1409,7 @@ PURE under open information.
 
 Files: `AI/Valuation/` (`BreathValue`, `ManeuverOdds`, `TurnOptionValue`); `AI/Maneuvers`; the gaze and sonic values.
 
-1. Maneuver odds use the estimate of the target's size, strength and grapple, not its true modifier.
+1. Maneuver odds use the estimate of the target's size, strength and grapple, not its true modifier. The plain grapple modifier (`GetGrappleModifier`) of the creature in the grapple is compared in four choices outside the odds, and `SubjectNumbers` has no member for it yet: `AIProfile` (the Improved Grab hold, and the check it cannot win), `AIService.TryGrappledSpellcastForAI` and `GameManager.AI_ImprovedGrabHoldDamageCheck`. Add one here.
 2. Breath, gaze and sonic values use estimated saves and known immunities.
 
 Twins: a grapple modifier, evasion, gaze immunity.
