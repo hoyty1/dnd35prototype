@@ -92,12 +92,12 @@ public partial class GameManager
     public Coroutine Combat_StartDelayedEndActivePCTurn(float delay)
         => StartCoroutine(DelayedEndActivePCTurn(delay));
 
-    public Coroutine Combat_StartFullAttackRetargeting(CharacterController attacker, CharacterController target)
-        => StartCoroutine(PerformFullAttackWithRetargetingAndFiveFootStep(attacker, target));
+    public Coroutine Combat_StartFullAttackRetargeting(CharacterController attacker, CharacterController target, AttackSquare? square = null)
+        => StartCoroutine(PerformFullAttackWithRetargetingAndFiveFootStep(attacker, target, initialSquare: square));
 
     /// <summary>The Dual Wield button's two-weapon full attack (origin D, batch 12 step 18): the Full Attack flow with both weapons.</summary>
-    public Coroutine Combat_StartTwoWeaponFullAttack(CharacterController attacker, CharacterController target)
-        => StartCoroutine(PerformFullAttackWithRetargetingAndFiveFootStep(attacker, target, twoWeapon: true));
+    public Coroutine Combat_StartTwoWeaponFullAttack(CharacterController attacker, CharacterController target, AttackSquare? square = null)
+        => StartCoroutine(PerformFullAttackWithRetargetingAndFiveFootStep(attacker, target, twoWeapon: true, initialSquare: square));
 
     public string Combat_BuildFlankingIndicator(bool isFlanking, CharacterController flankPartner)
         => CombatUI != null ? CombatUI.BuildFlankingIndicator(isFlanking, flankPartner) : string.Empty;

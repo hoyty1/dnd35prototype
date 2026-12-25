@@ -104,7 +104,8 @@ public class CombatFlowService : MonoBehaviour
     }
 
     // ===== Delegated GameManager combat flow =====
-    public void PerformPlayerAttack(CharacterController attacker, CharacterController target)
+    /// <summary>The player's accepted click: <paramref name="target"/>, at the <paramref name="square"/> clicked when it does not see one there (GameManager.PickAttackAt).</summary>
+    public void PerformPlayerAttack(CharacterController attacker, CharacterController target, AttackSquare? square = null)
     {
         if (_gameManager == null || attacker == null || target == null)
             return;
@@ -117,10 +118,10 @@ public class CombatFlowService : MonoBehaviour
         // first step the executor would make, at the same square (batch 17 step 8), so an attack that would be refused there (a
         // throw that Solid Fog stops, PHB p.281; an unseen foe's square out of reach) ends no ward below.
         AttackIntent uiIntent = AttackIntent.ForUi(_gameManager, attacker);
-        Legality legality = _gameManager.ClickLegality(_gameManager.PendingAttackRequest(attacker, target));
+        Legality legality = _gameManager.ClickLegality(_gameManager.PendingAttackRequest(attacker, target, square), out AttackAim aim);
         if (!legality.Ok)
         {
-            _gameManager.CombatUI?.ShowCombatLog(ResilientSphereAreaEffect.DoesSphereBlockInteraction(attacker, target)
+            _gameManager.CombatUI?.ShowCombatLog(!AttackSquare.IsFree(square) && ResilientSphereAreaEffect.DoesSphereBlockInteraction(attacker, target)
                 ? CombatLogHelper.IceBlue("🔮", legality.Reason + ".")
                 : CombatLogHelper.Warning("⚠", legality.Reason));
             _gameManager.Combat_ShowActionChoices();
@@ -134,17 +135,18 @@ public class CombatFlowService : MonoBehaviour
 
         var allCombatants = _gameManager.Combat_GetAllCharacters();
         CharacterController flankPartner;
-        bool isFlanking = CombatUtils.IsAttackerFlanking(attacker, target, allCombatants, out flankPartner);
+        // Of a foe it does not see the player is told the square only; the executor works out the flanking of whoever is struck.
+        bool isFlanking = CombatUtils.IsAttackerFlanking(attacker, target, allCombatants, out flankPartner) && aim == null;
         int flankBonus = isFlanking ? CombatUtils.FlankingAttackBonus : 0;
-        string partnerName = flankPartner != null ? flankPartner.Stats.CharacterName : string.Empty;
+        string partnerName = isFlanking && flankPartner != null ? flankPartner.Stats.CharacterName : string.Empty;
 
         if (_gameManager.CombatUI != null)
         {
             string flankIndicator = _gameManager.Combat_BuildFlankingIndicator(isFlanking, flankPartner);
-            _gameManager.CombatUI.SetTurnIndicator($"{attacker.Stats.CharacterName} attacks {target.Stats.CharacterName}{flankIndicator}");
+            _gameManager.CombatUI.SetTurnIndicator($"{attacker.Stats.CharacterName} attacks {GameManager.AttackedText(attacker, target, aim)}{flankIndicator}");
         }
 
-        RangeInfo rangeInfo = CalculateRangeInfo(attacker, target, uiIntent);
+        RangeInfo rangeInfo = CalculateRangeInfo(attacker, target, uiIntent, aim != null && !aim.Random ? aim : null);
         if (uiIntent.ThrownSelected && rangeInfo != null)
         {
             Debug.Log($"[Attack][Thrown] {attacker.Stats.CharacterName} -> {target.Stats.CharacterName}: distance={rangeInfo.DistanceFeet} ft, increment={rangeInfo.IncrementNumber}, penalty={rangeInfo.Penalty}, inRange={rangeInfo.IsInRange}");
@@ -158,17 +160,17 @@ public class CombatFlowService : MonoBehaviour
             case GameManager.PendingAttackMode.Single:
                 // Every PC single attack is a step of the attack sequence (batch 13 step 17, CMB-200): the Attack button's
                 // click, and the Fighting Defensively (Std) and natural-attack buttons' clicks, which begin the sequence here.
-                PerformIterativeSequenceAttack(attacker, target, isFlanking, flankBonus, partnerName, rangeInfo);
+                PerformIterativeSequenceAttack(attacker, target, isFlanking, flankBonus, partnerName, rangeInfo, square);
                 break;
 
             case GameManager.PendingAttackMode.FullAttack:
-                _gameManager.Combat_StartFullAttackRetargeting(attacker, target);
+                _gameManager.Combat_StartFullAttackRetargeting(attacker, target, square);
                 break;
 
             case GameManager.PendingAttackMode.DualWield:
                 // A two-weapon full attack through the one executor (origin D, batch 12 step 18; PHB p.160): every main-hand
                 // and off-hand step, the Full Attack button's flow and choices.
-                _gameManager.Combat_StartTwoWeaponFullAttack(attacker, target);
+                _gameManager.Combat_StartTwoWeaponFullAttack(attacker, target, square);
                 break;
         }
     }
@@ -379,7 +381,7 @@ public class CombatFlowService : MonoBehaviour
     /// button's pick goes with the request (ChosenNaturalAttackIndex).
     /// </summary>
     public void PerformIterativeSequenceAttack(CharacterController attacker, CharacterController target,
-        bool isFlanking, int flankBonus, string partnerName, RangeInfo rangeInfo = null)
+        bool isFlanking, int flankBonus, string partnerName, RangeInfo rangeInfo = null, AttackSquare? square = null)
     {
         if (_gameManager == null || attacker == null || target == null)
             return;
@@ -433,6 +435,7 @@ public class CombatFlowService : MonoBehaviour
         }
 
         AttackSequenceRequest request = AttackSequenceRequest.ForUiAttack(_gameManager, attacker, target);
+        request.InitialSquare = square;
         // The natural-attack button's pick is the request's now (ChosenNaturalAttackIndex), used by this one click.
         _gameManager.Combat_ClearPendingNaturalAttackSelection();
         // A Fighting Defensively (Std) or natural-attack click is the attack action: no Rapid Shot (PHB p.99; D9).
@@ -486,7 +489,8 @@ public class CombatFlowService : MonoBehaviour
         {
             if (clickEntersFullAttack && attacker.ProgressiveAttackPool.IsFullAttack)
                 _gameManager.CombatUI?.ShowCombatLog(CombatLogHelper.Info("↻", $"{attacker.Stats.CharacterName} commits to a full attack and spends their move action."));
-            ContinueIterativeSequenceAfterStep(attacker, target, attackType, outcome, attackLog,
+            // At a free square the creature struck, not the stand-in, is the one that may have fallen.
+            ContinueIterativeSequenceAfterStep(attacker, AttackSquare.IsFree(square) && outcome.LastStep != null ? outcome.LastStep.Target : target, attackType, outcome, attackLog,
                 attacker.ProgressiveAttackPool.MainHandStepsUsed > stepsBefore);
         });
     }

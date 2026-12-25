@@ -17,7 +17,7 @@ namespace Tests.Scenarios
         WildShape, RevertWildShape, BardicMusic, BardicConcentrate, BardicSuggestion, BardicStop,
         UseItem, CastHeld, DeliverHeld, MaintainConcentration, Convert, DualWield, Overrun, TotalDefense, Action,
         AidAnother, WakeAlly, AttackWall, TurnUndead, Rage, FightDefensively, MonsterAbility, GazeStance, FirstAid, Run, MinimumMove, Tumble, Delay, Ready, MoveAttackMove,
-        WhirlwindAttack, Manyshot, StunningFist, StartFullRound
+        WhirlwindAttack, Manyshot, StunningFist, StartFullRound, AnswerRetarget
     }
 
     /// <summary>An answer to the PC's AoO confirmation (the panel's three buttons).</summary>
@@ -168,6 +168,19 @@ namespace Tests.Scenarios
         /// the Attack button (the first attack of the sequence).
         /// </summary>
         public static Step Attack(string target) => new Step(StepKind.Attack) { Target = target };
+        /// <summary>
+        /// Ui only: the Attack button, then the square (<paramref name="x"/>, <paramref name="y"/>), whatever the actor knows of it
+        /// (batch 17 step 8b). A Ui attack step that names a creature clicks its square, or, when the actor does not see it, the one where
+        /// it believes the creature to be, if any.
+        /// </summary>
+        public static Step AttackSquare(int x, int y) => new Step(StepKind.Attack) { Cell = new Vector2Int(x, y), HasCell = true };
+        /// <summary>Ui only: the Full Attack button, then the square, as <see cref="AttackSquare"/>.</summary>
+        public static Step FullAttackSquare(int x, int y) => new Step(StepKind.FullAttack) { Cell = new Vector2Int(x, y), HasCell = true };
+        /// <summary>
+        /// Ui only: the square to click when the full attack before it asks for another target (a foe fell, or the square no longer
+        /// serves). Without such a step the rest of the full attack is cancelled.
+        /// </summary>
+        public static Step AnswerRetarget(int x, int y) => new Step(StepKind.AnswerRetarget) { Cell = new Vector2Int(x, y), HasCell = true };
         /// <summary>Ui: the next Attack click of the iterative sequence. Scripted: as Attack (the sequence continues).</summary>
         public static Step AttackAgain(string target) => new Step(StepKind.AttackAgain) { Target = target };
         /// <summary>
@@ -618,9 +631,10 @@ namespace Tests.Scenarios
                 case StepKind.Smite:
                 case StepKind.LayOnHands:
                 case StepKind.FightDefensively:
-                    return Kind + "(" + Target + ")";
+                case StepKind.AnswerRetarget:
+                    return Kind + "(" + (HasCell ? Cell.x + "," + Cell.y : Target) + ")";
                 case StepKind.FullAttack:
-                    return "FullAttack(" + Target + (string.IsNullOrEmpty(NaturalAttackName) ? "" : ",haste=" + NaturalAttackName) + ")";
+                    return "FullAttack(" + (HasCell ? Cell.x + "," + Cell.y : Target) + (string.IsNullOrEmpty(NaturalAttackName) ? "" : ",haste=" + NaturalAttackName) + ")";
                 case StepKind.NaturalAttack:
                     return "NaturalAttack(" + NaturalAttackName + "," + Target + ")";
                 case StepKind.Maneuver:
@@ -704,7 +718,7 @@ namespace Tests.Scenarios
         /// <summary>Null when an actor with <paramref name="control"/> can run this step, else the problem.</summary>
         internal string Problem(Control control, ScenarioDef def)
         {
-            bool needsTarget = Kind == StepKind.Attack || Kind == StepKind.AttackAgain || Kind == StepKind.FullAttack || Kind == StepKind.Flurry
+            bool needsTarget = ((Kind == StepKind.Attack || Kind == StepKind.FullAttack) && !HasCell) || Kind == StepKind.AttackAgain || Kind == StepKind.Flurry
                 || Kind == StepKind.Smite || Kind == StepKind.LayOnHands
                 || Kind == StepKind.Maneuver || (Kind == StepKind.Cast && !HasCell) || Kind == StepKind.Charge || Kind == StepKind.NaturalAttack
                 || Kind == StepKind.UseItem || Kind == StepKind.DeliverHeld || (Kind == StepKind.Convert && !HasCell) || Kind == StepKind.DualWield
@@ -790,6 +804,8 @@ namespace Tests.Scenarios
                 return Describe() + ": no natural attack name";
             if (control == Control.Ui && Kind == StepKind.Overrun && !HasCell)
                 return Describe() + ": a Ui overrun names its square (OverrunTo(x, y)); the AI plan is Overrun(target) on the AI path";
+            if (control != Control.Ui && HasCell && (Kind == StepKind.Attack || Kind == StepKind.FullAttack))
+                return Describe() + ": an attack at a square is a Ui click";
             if (control != Control.Ui)
             {
                 // A grapple escape, move or pin has the AI-path executor (GameManager.RunGrappleActionForAI, batch 12 step 19;
@@ -975,7 +991,7 @@ namespace Tests.Scenarios
                     RunAssert(job, a, s, path, i);
                     continue;
                 }
-                if (s.Kind == StepKind.AnswerAoO || s.Kind == StepKind.AnswerImprovedGrab || s.Kind == StepKind.AnswerCleave)
+                if (s.Kind == StepKind.AnswerAoO || s.Kind == StepKind.AnswerImprovedGrab || s.Kind == StepKind.AnswerCleave || s.Kind == StepKind.AnswerRetarget)
                 {
                     EmitStep(job, a, path, i, s, "skipped", "no prompts on the AI path");
                     continue;
@@ -1795,6 +1811,15 @@ namespace Tests.Scenarios
                 return;
             }
 
+            // The full attack asks for another target (batch 17 step 8b): answered from the next AnswerRetarget step, else cancelled.
+            if (_awaiting && prompt == "ranged-retarget")
+            {
+                AnswerRetargetPrompt(gm);
+                _actionFrame = frame;
+                _actionTime = Time.time;
+                return;
+            }
+
             // A UseItem step's target selection opens only after the item use (and any AoO it provoked) resolved.
             if (_awaiting && _pendingClick != null && prompt == null && ClickPendingTarget(gm))
             {
@@ -1838,10 +1863,11 @@ namespace Tests.Scenarios
             }
 
             while (_index < _steps.Count && (_steps[_index].Kind == StepKind.AnswerAoO || _steps[_index].Kind == StepKind.AnswerImprovedGrab
-                       || _steps[_index].Kind == StepKind.AnswerCleave))
+                       || _steps[_index].Kind == StepKind.AnswerCleave || _steps[_index].Kind == StepKind.AnswerRetarget))
             {
                 ScriptedSteps.EmitStep(_job, _actor, PathName, _index, _steps[_index], "skipped",
                     _steps[_index].Kind == StepKind.AnswerAoO ? "no AoO confirmation open"
+                    : _steps[_index].Kind == StepKind.AnswerRetarget ? "no new target was asked for"
                     : _steps[_index].Kind == StepKind.AnswerCleave ? "no Cleave menu open" : "no Improved Grab menu open");
                 _index++;
             }
@@ -1977,7 +2003,7 @@ namespace Tests.Scenarios
                     gm.OnMoveAttackMoveButtonPressed(s.MoveAttackKind);
                     if (gm.CurrentSubPhase != GameManager.PlayerSubPhase.Moving) { _awaitNote = "the button did not open the move mode"; break; }
                     SquareCell attackCell = gm.Grid != null ? gm.Grid.GetCell(s.Cell) : null;
-                    SquareCell targetCell = gm.Grid != null ? gm.Grid.GetCell(target.GridPosition) : null;
+                    SquareCell targetCell = gm.Grid != null ? gm.Grid.GetCell(AimedSquare(target)) : null;
                     if (attackCell == null || targetCell == null) { _awaitNote = "no square"; gm.Harness_CancelToActionChoices(); break; }
                     ClickAt(gm, attackCell);
                     ClickAt(gm, targetCell);
@@ -2019,36 +2045,36 @@ namespace Tests.Scenarios
                     break;
                 case StepKind.Attack:
                 case StepKind.AttackAgain:
-                    if (target == null) { _awaitNote = "no target"; break; }
+                    if (target == null && !s.HasCell) { _awaitNote = "no target"; break; }
                     gm.OnAttackButtonPressed();
-                    ClickIf(gm, GameManager.PlayerSubPhase.SelectingAttackTarget, target.GridPosition);
+                    ClickIf(gm, GameManager.PlayerSubPhase.SelectingAttackTarget, AttackClick(s, target));
                     break;
                 case StepKind.FullAttack:
-                    if (target == null) { _awaitNote = "no target"; break; }
+                    if (target == null && !s.HasCell) { _awaitNote = "no target"; break; }
                     gm.OnFullAttackButtonPressed();
-                    ClickIf(gm, GameManager.PlayerSubPhase.SelectingAttackTarget, target.GridPosition);
+                    ClickIf(gm, GameManager.PlayerSubPhase.SelectingAttackTarget, AttackClick(s, target));
                     break;
                 case StepKind.FightDefensively:
                     if (target == null) { _awaitNote = "no target"; break; }
                     gm.OnAttackDefensivelyButtonPressed();
-                    ClickIf(gm, GameManager.PlayerSubPhase.SelectingAttackTarget, target.GridPosition);
+                    ClickIf(gm, GameManager.PlayerSubPhase.SelectingAttackTarget, AttackClick(s, target));
                     break;
                 case StepKind.DualWield:
                     if (target == null) { _awaitNote = "no target"; break; }
                     gm.OnDualWieldButtonPressed();
-                    ClickIf(gm, GameManager.PlayerSubPhase.SelectingAttackTarget, target.GridPosition);
+                    ClickIf(gm, GameManager.PlayerSubPhase.SelectingAttackTarget, AttackClick(s, target));
                     break;
                 case StepKind.Flurry:
                     if (target == null) { _awaitNote = "no target"; break; }
                     gm.OnFlurryOfBlowsButtonPressed();
-                    ClickIf(gm, GameManager.PlayerSubPhase.SelectingAttackTarget, target.GridPosition);
+                    ClickIf(gm, GameManager.PlayerSubPhase.SelectingAttackTarget, AttackClick(s, target));
                     break;
                 case StepKind.Smite:
                     if (target == null) { _awaitNote = "no target"; break; }
                     gm.OnSmiteButtonPressed();
                     if (_actor.Stats.DeclaredSmite == SmiteSource.None) { _awaitNote = "the Smite button declared nothing"; break; }
                     gm.OnAttackButtonPressed();
-                    ClickIf(gm, GameManager.PlayerSubPhase.SelectingAttackTarget, target.GridPosition);
+                    ClickIf(gm, GameManager.PlayerSubPhase.SelectingAttackTarget, AttackClick(s, target));
                     break;
                 case StepKind.LayOnHands:
                     if (target == null) { _awaitNote = "no target"; break; }
@@ -2313,7 +2339,7 @@ namespace Tests.Scenarios
                     int sequenceIndex = FindNaturalAttackOption(gm, _actor, s.NaturalAttackName);
                     if (sequenceIndex < 0) { _awaitNote = "no natural-attack option named " + s.NaturalAttackName; break; }
                     gm.OnNaturalAttackButtonPressed(sequenceIndex, s.NaturalAttackName);
-                    ClickIf(gm, GameManager.PlayerSubPhase.SelectingAttackTarget, target.GridPosition);
+                    ClickIf(gm, GameManager.PlayerSubPhase.SelectingAttackTarget, AttackClick(s, target));
                     break;
                 }
                 case StepKind.Maneuver:
@@ -2696,6 +2722,36 @@ namespace Tests.Scenarios
             }
             option.onClick.Invoke();
         }
+
+        /// <summary>Clicks the next step's square when the full attack asks for another target, or cancels the rest of it.</summary>
+        private void AnswerRetargetPrompt(GameManager gm)
+        {
+            Step answer = _index < _steps.Count && _steps[_index].Kind == StepKind.AnswerRetarget ? _steps[_index] : null;
+            SquareCell cell = answer != null && gm.Grid != null ? gm.Grid.GetCell(answer.Cell) : null;
+            if (cell != null)
+                ClickAt(gm, cell);
+            bool chosen = gm.Harness_PendingPrompt() != "ranged-retarget";
+            if (!chosen)
+                gm.Harness_CancelRetarget();
+            if (answer != null)
+            {
+                ScriptedSteps.EmitStep(_job, _actor, PathName, _index, answer, chosen ? "done" : "refused", chosen ? null : "the click chose nothing; the rest is cancelled");
+                _index++;
+            }
+            else
+            {
+                const string note = "no AnswerRetarget step; the rest of the full attack is cancelled";
+                _awaitNote = _awaitNote == null ? note : _awaitNote + "; " + note;
+            }
+        }
+
+        /// <summary>The square a player would click to attack: the step's own, else the target's, where the actor sees it or believes it to be.</summary>
+        private Vector2Int AttackClick(Step s, CharacterController target)
+            => s.HasCell ? s.Cell : AimedSquare(target);
+
+        private Vector2Int AimedSquare(CharacterController target)
+            => !SightRules.Sees(_actor, target) && DND35.AI.Valuation.TargetNumbers.BelievedSquareOf(_actor, target) is Vector2Int believed ? believed
+                : target.GridPosition;
 
         /// <summary>
         /// Skips the Full Attack coroutine's optional 5-foot step prompt by clicking the actor's own square, as a player

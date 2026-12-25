@@ -20,6 +20,8 @@ public partial class GameManager
     private MoveAttackMoveKind _mamKind;
     private Vector2Int _mamAttackSquare;
     private CharacterController _mamTarget;
+    /// <summary>The square clicked for a target the character does not see (batch 17 step 8b); null for one it sees.</summary>
+    private Vector2Int? _mamTargetSquare;
 
     /// <summary>The PC is choosing a Spring Attack's or Shot on the Run's squares and target.</summary>
     internal bool IsSelectingMoveAttackMove => _mamStage != MoveAttackMoveStage.None;
@@ -60,6 +62,7 @@ public partial class GameManager
         _mamKind = kind;
         _mamStage = MoveAttackMoveStage.AttackSquare;
         _mamTarget = null;
+        _mamTargetSquare = null;
         CurrentSubPhase = PlayerSubPhase.Moving;
         ShowMoveAttackMoveAttackSquares(pc);
         CombatUI.SetActionButtonsVisible(false);
@@ -97,14 +100,17 @@ public partial class GameManager
                 Grid.ClearAllHighlights();
                 _highlightedCells.Clear();
                 for (int i = 0; i < targets.Count; i++)
-                    foreach (Vector2Int sq in targets[i].GetOccupiedSquares())
+                {
+                    bool seen = SightRules.Sees(pc, targets[i]);
+                    foreach (SquareCell c in KnownCellsOf(pc, targets[i]))
                     {
-                        SquareCell c = Grid.GetCell(sq);
-                        if (c == null)
+                        // Of an unseen foe's believed space, the squares the attack can go to from there.
+                        if (!seen && !IsMoveAttackMoveTargetFrom(pc, targets[i], _mamAttackSquare, c.Coords))
                             continue;
-                        c.SetHighlight(HighlightType.Attack);
+                        c.SetHighlight(seen ? HighlightType.Attack : HighlightType.BelievedFoe);
                         _highlightedCells.Add(c);
                     }
+                }
                 SquareCell from = Grid.GetCell(_mamAttackSquare);
                 if (from != null)
                     from.SetHighlight(HighlightType.Selected);
@@ -113,21 +119,31 @@ public partial class GameManager
             }
             case MoveAttackMoveStage.Target:
             {
-                CharacterController target = cell.GetOccupantOtherThan(pc, o => o.Stats != null && !o.Stats.IsDead && TeamUtility.IsEnemy(pc, o)
+                // A foe it sees there; else the one it believes to be there (batch 17 step 8b), whoever is.
+                CharacterController target = cell.GetOccupantOtherThan(pc, o => IsLivingAndSeen(pc, o) && TeamUtility.IsEnemy(pc, o)
                     && IsMoveAttackMoveTargetFrom(pc, o, _mamAttackSquare));
+                _mamTargetSquare = null;
+                if (target == null)
+                {
+                    target = SquareAttackRules.BelievedIn(pc, cell.Coords);
+                    if (target != null && !IsMoveAttackMoveTargetFrom(pc, target, _mamAttackSquare, cell.Coords))
+                        target = null;
+                    if (target != null)
+                        _mamTargetSquare = cell.Coords;
+                }
                 if (target == null)
                     return;
                 _mamTarget = target;
                 _mamStage = MoveAttackMoveStage.EndSquare;
                 ShowMoveAttackMoveEndSquares(pc);
-                CombatUI.SetTurnIndicator($"{pc.Stats.CharacterName} - {feat} on {target.Stats.CharacterName}: select where the movement ends (right-click/ESC to cancel)");
+                CombatUI.SetTurnIndicator($"{pc.Stats.CharacterName} - {feat} on {KnownTargetText(pc, target, _mamTargetSquare)}: select where the movement ends (right-click/ESC to cancel)");
                 return;
             }
             case MoveAttackMoveStage.EndSquare:
             {
                 if (!_highlightedCells.Contains(cell))
                     return;
-                MoveAttackMoveRequest req = UiMoveAttackMoveRequest(pc, _mamKind, _mamTarget, _mamAttackSquare, cell.Coords);
+                MoveAttackMoveRequest req = UiMoveAttackMoveRequest(pc, _mamKind, _mamTarget, _mamAttackSquare, cell.Coords, _mamTargetSquare);
                 string refusal = PlanMoveAttackMove(req, out MoveAttackMovePlan plan);
                 if (refusal != null)
                 {
@@ -149,7 +165,7 @@ public partial class GameManager
                 {
                     ActionType = AoOProvokingAction.Movement,
                     ActionName = _mamKind == MoveAttackMoveKind.SpringAttack ? "SPRING ATTACK" : "SHOT ON THE RUN",
-                    ActionDescription = $"{feat} on {_mamTarget.Stats.CharacterName} from ({_mamAttackSquare.x},{_mamAttackSquare.y}) to ({endSquare.x},{endSquare.y})",
+                    ActionDescription = $"{feat} on {KnownTargetText(pc, _mamTarget, _mamTargetSquare)} from ({_mamAttackSquare.x},{_mamAttackSquare.y}) to ({endSquare.x},{endSquare.y})",
                     Actor = pc,
                     ThreateningEnemies = threateners,
                     OnProceed = () =>
@@ -164,7 +180,7 @@ public partial class GameManager
                         CurrentSubPhase = PlayerSubPhase.Moving;
                         ShowMoveAttackMoveEndSquares(pc);
                         CombatUI.SetActionButtonsVisible(false);
-                        CombatUI.SetTurnIndicator($"{pc.Stats.CharacterName} - {feat} on {_mamTarget.Stats.CharacterName}: select where the movement ends (right-click/ESC to cancel)");
+                        CombatUI.SetTurnIndicator($"{pc.Stats.CharacterName} - {feat} on {KnownTargetText(pc, _mamTarget, _mamTargetSquare)}: select where the movement ends (right-click/ESC to cancel)");
                     }
                 });
                 return;
@@ -173,13 +189,15 @@ public partial class GameManager
     }
 
     /// <summary>The PC's split move as a request: level legs at its height, the PC's walker and timing.</summary>
-    internal MoveAttackMoveRequest UiMoveAttackMoveRequest(CharacterController pc, MoveAttackMoveKind kind, CharacterController target, Vector2Int attackSquare, Vector2Int endSquare)
+    internal MoveAttackMoveRequest UiMoveAttackMoveRequest(CharacterController pc, MoveAttackMoveKind kind, CharacterController target, Vector2Int attackSquare, Vector2Int endSquare,
+        Vector2Int? targetSquare = null)
     {
         return new MoveAttackMoveRequest
         {
             Mover = pc,
             Kind = kind,
             Target = target,
+            TargetSquare = targetSquare,
             AttackSquare = attackSquare,
             EndSquare = endSquare,
             Source = ActorSource.Ui,
@@ -228,9 +246,9 @@ public partial class GameManager
     /// plan's own target tests (the static part of the direct-attack gate, MoveAttackMoveRules.AttackGateRefusal; reach or
     /// range and line of effect, CanAttackFrom), so the highlight offers no target the plan refuses (step 18 review).
     /// </summary>
-    private bool IsMoveAttackMoveTargetFrom(CharacterController pc, CharacterController target, Vector2Int square)
+    private bool IsMoveAttackMoveTargetFrom(CharacterController pc, CharacterController target, Vector2Int square, Vector2Int? chosen = null)
         => MoveAttackMoveRules.TargetRefusal(pc, target) == null && MoveAttackMoveRules.AttackGateRefusal(pc, target) == null
-           && MoveAttackMoveRules.CanAttackFrom(pc, _mamKind, target, square, pc.ElevationFeet);
+           && MoveAttackMoveRules.CanAttackFrom(pc, _mamKind, target, square, pc.ElevationFeet, chosen);
 
     /// <summary>
     /// The creatures whose attack of opportunity the planned split move would draw (the confirmation's list): the first
@@ -305,7 +323,7 @@ public partial class GameManager
         int speed = GetCurrentMoveRangeSquares(pc);
         List<SquareCell> cells = Grid.GetCellsInRange(_mamAttackSquare, Mathf.Max(0, speed));
         // The first leg planned once for every candidate end square (step 18 review), the answer the plan gives per square.
-        List<SquareCell> accepted = MoveAttackMoveAcceptedEndSquares(UiMoveAttackMoveRequest(pc, _mamKind, _mamTarget, _mamAttackSquare, _mamAttackSquare), cells);
+        List<SquareCell> accepted = MoveAttackMoveAcceptedEndSquares(UiMoveAttackMoveRequest(pc, _mamKind, _mamTarget, _mamAttackSquare, _mamAttackSquare, _mamTargetSquare), cells);
         for (int i = 0; i < accepted.Count; i++)
         {
             accepted[i].SetHighlight(HighlightType.Move);

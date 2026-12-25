@@ -70,9 +70,6 @@ public partial class GameManager
         bool whirlwind = req.Kind == AttackSequenceKind.Whirlwind;
         bool manyshot = req.Kind == AttackSequenceKind.Manyshot;
         bool featPrepaid = whirlwind || manyshot;
-        // Whose idea of an unseen foe's square counts (batch 17 step 8): the AI's, a readied attack's and a Whirlwind Attack's own.
-        // The player's attack goes at the creature it clicked when the character has no square in mind, until step 8b gives it the square.
-        bool goesByBelief = req.Decider.IsSynchronous || readied || whirlwind;
 
         // A readied action waiting for this creature's attack (T3; combat basics step 16, PHB p.160) fires just before the
         // sequence's first attack that is the attacker's own action (an attack, a full attack's first step, a charge's
@@ -83,7 +80,7 @@ public partial class GameManager
         bool stoppedByReadied = false;
         bool readyStopChecked = false;
         int readyFiresBefore = _readiedFireCount;
-        var state = new AttackSequenceState { Request = req, Outcome = o, CurrentTarget = firstTarget };
+        var state = new AttackSequenceState { Request = req, Outcome = o, CurrentTarget = firstTarget, CurrentSquare = req.InitialSquare };
         bool naturalSubstituteUsed = false;
         // The attacker's frightful presence fires once per attack sequence (D12; FirePresenceOnce): not for a charge (its
         // declaration fired it, ExecuteCharge), nor for a later sequence of an attack action that has made an attack this
@@ -148,6 +145,7 @@ public partial class GameManager
             }
             CharacterController target = choice.Target;
             state.CurrentTarget = target;
+            state.CurrentSquare = choice.Square;
             // A charge's steps all go to the charge target; once it is dead the charge has nothing left to attack.
             if (charge && target.Stats.IsDead)
             {
@@ -242,7 +240,7 @@ public partial class GameManager
             }
             else
             {
-                legality = SquareAttackRules.Check(attacker, target, attackKind, intent, checks, goesByBelief, stepRange: !heldTouch, out aim);
+                legality = SquareAttackRules.Check(attacker, target, choice.Square, attackKind, intent, checks, stepRange: !heldTouch, out aim);
             }
             if (!legality.Ok)
             {
@@ -310,6 +308,8 @@ public partial class GameManager
                 }
                 // The target died in the readied action (slain by an attack of opportunity its readied shot provoked): an AI
                 // or full attack picks its next target (ChooseNextStep), any other attack is not made.
+                if (target.Stats.IsDead && AttackSquare.IsFree(choice.Square))
+                    target = SquareAttackRules.StandIn(attacker) ?? target;
                 if (target.Stats.IsDead)
                 {
                     UpdateAllStatsUI();
@@ -651,6 +651,7 @@ public partial class GameManager
             if (string.IsNullOrEmpty(label))
                 label = kind == AttackStepKind.OffHand ? $"Off hand {offHandIndex + 1}" : $"Attack {stepIndex + 1}";
             step.Result = result;
+            step.Aim = aim;
             step.Label = label;
             o.AttacksMade++;
             o.LastResult = result;
@@ -931,13 +932,20 @@ public partial class GameManager
     /// only of a square the character believes in; a creature's own reach is the highlight's.
     /// </summary>
     internal Legality ClickLegality(AttackSequenceRequest req)
-        => ClickLegality(req.Attacker, req.InitialTarget, NextStepIntent(req, req.Attacker, out _, out _));
+        => ClickLegality(req, out _);
+
+    /// <summary>The same, with where the step would go (null: at a creature the character sees).</summary>
+    internal Legality ClickLegality(AttackSequenceRequest req, out AttackAim aim)
+        => ClickLegality(req.Attacker, req.InitialTarget, NextStepIntent(req, req.Attacker, out _, out _), req.InitialSquare, out aim);
 
     /// <summary>The same for a step whose <paramref name="intent"/> is already known.</summary>
-    internal static Legality ClickLegality(CharacterController attacker, CharacterController target, AttackIntent intent)
-        => SquareAttackRules.Check(attacker, target, DirectAttackKind.Weapon, intent,
+    internal static Legality ClickLegality(CharacterController attacker, CharacterController target, AttackIntent intent, AttackSquare? square = null)
+        => ClickLegality(attacker, target, intent, square, out _);
+
+    private static Legality ClickLegality(CharacterController attacker, CharacterController target, AttackIntent intent, AttackSquare? square, out AttackAim aim)
+        => SquareAttackRules.Check(attacker, target, square, DirectAttackKind.Weapon, intent,
             AttackLegalityChecks.Sphere | AttackLegalityChecks.HoldBar | AttackLegalityChecks.Ward | AttackLegalityChecks.Charm | AttackLegalityChecks.LineOfEffect,
-            believes: false, stepRange: false, out _);
+            stepRange: false, out aim);
 
     /// <summary>
     /// The weapon a step uses: the main weapon in hand now; for a PC throw, the weapon the UI holds ready to throw

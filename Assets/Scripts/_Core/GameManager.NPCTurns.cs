@@ -1054,7 +1054,12 @@ public partial class GameManager
         refusal = null;
         // A touch at an unseen foe reaches for the square where the caster believes it to be (batch 17 step 8), so what stands in the
         // way of the foe's true place refuses nothing here: the step tests the square, and the delivery whoever it finds there.
-        if (delivery != null && !SquareAttackRules.GoesByBelief(caster, target, decider != null && decider.IsSynchronous))
+        // The player's list still offers a caster that cannot use its eyes each foe in reach (SightRules.SeesOrStrikesBlind, until
+        // step 9): that touch reaches for the square where the player clicked it, at the foe's height.
+        bool unseen = caster != target && !SightRules.Sees(caster, target);
+        bool playersPick = unseen && (decider == null || !decider.IsSynchronous)
+            && (SightRules.SeesOrStrikesBlind(caster, target) || !SquareAttackRules.KnowsAPlaceOf(caster, target));
+        if (delivery != null && (!unseen || playersPick))
         {
             bool committedBefore = delivery.DeliveryStepCommitted;
             delivery.DeliveryStepCommitted = true;
@@ -1078,6 +1083,11 @@ public partial class GameManager
             }
             return runDelivery == null || runDelivery();
         });
+        if (playersPick && SquareAttackRules.BelievedIn(caster, target.GridPosition) != target)
+        {
+            AttackAim clicked = AttackAim.AtNearest(caster, CreatureLineOfEffect.Space.Of(target));
+            step.InitialSquare = AttackSquare.Free(clicked.Square, clicked.Feet);
+        }
         var outcome = new AttackSequenceOutcome();
         RunAttackSequenceSync(step, outcome);
         if (delivery != null)
@@ -1236,7 +1246,7 @@ public partial class GameManager
         DND35.AI.AIProfile.EnsureWeapon(npc);
         AttackIntent guardIntent = AttackIntent.ForAI(this, npc, target);
         Legality toSquare = atSquare
-            ? SquareAttackRules.Check(npc, target, DirectAttackKind.Weapon, guardIntent, AttackLegalityChecks.None, believes: true, stepRange: false, out _)
+            ? SquareAttackRules.Check(npc, target, DirectAttackKind.Weapon, guardIntent, AttackLegalityChecks.None, stepRange: false, out _)
             : Legality.Allowed();
         Legality inReach = !toSquare.Ok ? toSquare
             : atSquare || AttackLegality.IsInReachOrRange(npc, target, DirectAttackKind.Weapon, guardIntent, out _)

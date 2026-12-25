@@ -94,8 +94,7 @@ public static class CreatureLineOfEffect
         /// </summary>
         public bool IsAdjacentTo(Space o)
         {
-            Vector2Int gap = GapTo(o, out int v);
-            return VerticalGeometry.Combine(Mathf.Max(gap.x, gap.y), v, chebyshev: true) <= 1;
+            return ReachSquaresTo(o) <= 1;
         }
 
         /// <summary>
@@ -106,6 +105,13 @@ public static class CreatureLineOfEffect
         {
             Vector2Int gap = GapTo(o, out int v);
             return VerticalGeometry.Combine(SquareGridUtils.GetDistance(Vector2Int.zero, gap), v, chebyshev: false);
+        }
+
+        /// <summary>The same by the melee reach count, where every diagonal is one square.</summary>
+        public int ReachSquaresTo(Space o)
+        {
+            Vector2Int gap = GapTo(o, out int v);
+            return VerticalGeometry.Combine(Mathf.Max(gap.x, gap.y), v, chebyshev: true);
         }
 
         private Vector2Int GapTo(Space o, out int vertical)

@@ -83,6 +83,10 @@ public static class AttackLegalityTests
             Run(TestAttackAtBelievedSquare);
             Run(TestRandomStrikeInTheDark);
             Run(TestBothDiceAtTheUnseen);
+            Run(TestPlayersSquareClick);
+            Run(TestPlayersClickInTheDark);
+            Run(TestPlayersClickOnABigFoe);
+            Run(TestSquareAtAHeight);
         }
         finally
         {
@@ -618,8 +622,200 @@ public static class AttackLegalityTests
 
     // ── Attacks at a square (batch 17 step 8; R4, R11, DR10, DR11) ──────
 
-    private static Legality AtSquare(CharacterController a, CharacterController t, out AttackAim aim, bool believes = true)
-        => SquareAttackRules.Check(a, t, DirectAttackKind.Weapon, null, AttackLegalityChecks.All, believes, stepRange: false, out aim);
+    private static Legality AtSquare(CharacterController a, CharacterController t, out AttackAim aim)
+        => SquareAttackRules.Check(a, t, DirectAttackKind.Weapon, null, AttackLegalityChecks.All, stepRange: false, out aim);
+
+    /// <summary>What a player's click on a square attacks (GameManager.PickAttackAt), with whatever is in the cell.</summary>
+    private static AttackPick Click(CharacterController a, int x, int y, params CharacterController[] inCell)
+    {
+        var go = new GameObject("AL_Cell");
+        try
+        {
+            SquareCell cell = go.AddComponent<SquareCell>();
+            cell.Init(x, y);
+            foreach (CharacterController c in inCell)
+                cell.AddOccupant(c);
+            return GameManager.PickAttackAt(a, cell, a.IsTargetInCurrentWeaponRange);
+        }
+        finally
+        {
+            Object.DestroyImmediate(go);
+        }
+    }
+
+    private static Legality Judge(CharacterController a, AttackPick pick, out AttackAim aim)
+        => SquareAttackRules.Check(a, pick.Target, pick.Square, DirectAttackKind.Weapon, null, AttackLegalityChecks.All, stepRange: false, out aim);
+
+    /// <summary>The player's click (batch 17 step 8b): a creature it sees, the foe it believes there, or the square itself.</summary>
+    private static void TestPlayersSquareClick()
+    {
+        CharacterController a = Swordsman("AL_ClickA", -40, -80), t = Create("AL_ClickT", new Vector2Int(-39, -80), CharacterTeam.Enemy);
+        CharacterController friend = Create("AL_ClickFriend", new Vector2Int(-40, -79), CharacterTeam.Player);
+        GameManager gm = GameManager.Instance;
+        gm.PCs.Add(a);
+        gm.PCs.Add(friend);
+        gm.NPCs.Add(t);
+        try
+        {
+            LastKnownPositionTracker knows = LastKnownPositionTracker.Ensure(a);
+            AttackPick pick = Click(a, -39, -80, t);
+            Assert(pick.Target == t && !AttackSquare.IsFree(pick.Square), "Click: a foe it sees is attacked as a creature");
+            Assert(Click(a, -40, -79, friend).Target == friend, "Click: so is a friend");
+            pick = Click(a, -41, -80);
+            Assert(pick.Square?.Coords == new Vector2Int(-41, -80) && Judge(a, pick, out AttackAim aim).Ok && aim.Meant == null && !aim.Random && aim.Feet == 0, "Click: any square in reach may be attacked, at the attacker's own height");
+            Assert(Judge(a, Click(a, -37, -80), out _).Bar == LegalityBar.Reach, "Click: not one out of reach");
+            Assert(Click(a, -40, -80).IsNone, "Click: nor its own");
+            Place(t, -37, -80);
+            Assert(Click(a, -37, -80, t).IsNone, "Click: a creature it sees out of reach is no square to strike at");
+
+            Place(t, -39, -80);
+            Hide(t);
+            knows.ForgetTarget(t);
+            pick = Click(a, -39, -80, t);
+            Assert(pick.Square?.Coords == new Vector2Int(-39, -80) && AttackSquare.IsFree(pick.Square), "Click: with no idea of the unseen foe the click names the square, not the foe");
+            Judge(a, pick, out aim);
+            SquareAttackRules.FindStruck(aim, a, pick.Target, DirectAttackKind.Weapon, null, ranged: false);
+            Assert(aim.Struck == t, "Click: and strikes whoever is there (DMG p.295)");
+            Assert(!SquareAttackRules.SuspectsAnUnseenFoe(a), "Click: it has no cause to suspect anybody");
+
+            t.SetElevation(5, "test");
+            knows.Pinpoint(t);
+            Place(t, -37, -80);
+            t.SetElevation(0, "test");
+            pick = Click(a, -39, -80);
+            Assert(pick.Target == t && !AttackSquare.IsFree(pick.Square) && Judge(a, pick, out aim).Ok && aim.Feet == 5 && aim.Meant == t, "Click: where it believes the foe to be, the attack goes to that height");
+            Assert(SquareAttackRules.SuspectsAnUnseenFoe(a), "Click: now it has");
+            pick = Click(a, -37, -80, t);
+            Assert(AttackSquare.IsFree(pick.Square) && Judge(a, pick, out _).Bar == LegalityBar.Reach, "Click: the foe's true square is a square like any other");
+            pick = Click(a, -39, -80, friend);
+            Assert(pick.Target == t, "Click: a foe it has just pinpointed comes before a friend in the same square");
+            knows.BeginTurn();
+            Assert(Click(a, -39, -80, friend).Target == friend, "Click: one it only remembers does not");
+        }
+        finally
+        {
+            gm.PCs.Remove(a);
+            gm.PCs.Remove(friend);
+            gm.NPCs.Remove(t);
+        }
+        Object.DestroyImmediate(friend.gameObject);
+    }
+
+    /// <summary>The player's click in the dark (R4, DR10; DMG p.302).</summary>
+    private static void TestPlayersClickInTheDark()
+    {
+        CharacterController a = Swordsman("AL_DarkClickA", -40, -100), t = Create("AL_DarkClickT", new Vector2Int(-39, -100), CharacterTeam.Enemy);
+        GameManager gm = GameManager.Instance;
+        gm.PCs.Add(a);
+        gm.NPCs.Add(t);
+        try
+        {
+            LastKnownPositionTracker knows = LastKnownPositionTracker.Ensure(a);
+            global::Tests.Utilities.TestHelpers.InLight(LightLevel.Dark, () =>
+            {
+                knows.Pinpoint(t);
+                AttackAim aim;
+                Assert(Judge(a, Click(a, -39, -100, t), out aim).Ok && !aim.Random && aim.Meant == t, "Dark click: a square where it believes a foe to be is struck");
+                Assert(Judge(a, Click(a, -41, -100), out aim).Ok && aim.Random && aim.Meant == null, "Dark click: any other goes astray (DMG p.302)");
+                knows.ForgetTarget(t);
+                Assert((ManyshotRules.TargetRefusal(a, t) ?? "").Contains("does not know where"), "Dark click: a Manyshot needs one target, so it goes at no foe the archer has no idea of (PHB p.97)");
+                Assert(Judge(a, Click(a, -39, -100, t), out aim).Ok && aim.Random, "Dark click: the foe's own square too, when it has no idea of the foe");
+                Assert(!Judge(a, Click(a, -37, -100), out aim).Ok && aim == null, "Dark click: a click out of reach strikes nowhere");
+                a.ApplyCondition(CombatConditionType.Blinded, 2, "test");
+                Assert(Judge(a, Click(a, -41, -100), out aim).Ok && !aim.Random, "Dark click: one that is blinded chooses its square (DR10)");
+                a.RemoveCondition(CombatConditionType.Blinded);
+            });
+            global::Tests.Utilities.TestHelpers.InLight(LightLevel.Dark, () =>
+                Assert(Judge(a, Click(a, -41, -100), out AttackAim aim).Ok && !aim.Random, "Dark click: a square it can see into is struck as chosen"),
+                new LightSource("Ember", 0, 5).LyingAt(new Vector2Int(-42, -100)));
+        }
+        finally
+        {
+            gm.PCs.Remove(a);
+            gm.NPCs.Remove(t);
+        }
+    }
+
+    /// <summary>The square clicked of a big foe's believed space is the one attacked (DMG p.295), not the nearest.</summary>
+    private static void TestPlayersClickOnABigFoe()
+    {
+        CharacterController a = Swordsman("AL_BigClickA", -40, -120), t = Create("AL_BigClickT", new Vector2Int(-39, -120), CharacterTeam.Enemy);
+        CharacterController friend = Create("AL_BigClickFriend", new Vector2Int(-39, -120), CharacterTeam.Player);
+        t.Stats.CurrentSizeCategory = SizeCategory.Large;
+        GameManager gm = GameManager.Instance;
+        gm.PCs.Add(a);
+        gm.NPCs.Add(t);
+        try
+        {
+            Hide(t);
+            LastKnownPositionTracker.Ensure(a).Pinpoint(t);
+            AttackPick pick = Click(a, -39, -119);
+            AttackAim aim = null;
+            Assert(pick.Target == t && !AttackSquare.IsFree(pick.Square) && Judge(a, pick, out aim).Ok && aim.Square == new Vector2Int(-39, -119) && aim.Meant == t,
+                "Big foe: the square clicked of its believed space is attacked");
+            Assert(AtSquare(a, t, out AttackAim nearest).Ok && nearest != null && nearest.Square == new Vector2Int(-39, -120), "Big foe: with no square picked, the nearest");
+            Assert(Judge(a, Click(a, -38, -119), out _).Bar == LegalityBar.Reach, "Big foe: a square of it out of reach is refused");
+
+            Place(t, -39, -119);
+            Assert(SquareAttackRules.OccupantOf(aim.Square, aim.Feet, a, t) == t && SquareAttackRules.OccupantOf(nearest.Square, nearest.Feet, a, t) == null,
+                "Big foe: it has slipped along by a square, and only the clicked one finds it");
+
+            gm.PCs.Add(friend);
+            Assert(!AtSquare(a, t, out _).Ok && Judge(a, Click(a, -39, -119), out _).Ok, "Big foe: a friend in the nearest square bars that one only");
+            gm.PCs.Remove(friend);
+
+#pragma warning disable CS0618 // the longspear has no ItemID value
+            Equip(a, ItemDatabase.CloneItem(ItemIDs.LONGSPEAR));
+#pragma warning restore CS0618
+            Assert(Judge(a, Click(a, -38, -120), out _).Bar == LegalityBar.Reach && Judge(a, Click(a, -39, -120), out _).Bar == LegalityBar.Reach,
+                "Big foe: beside its believed space a longspear strikes none of its squares (PHB p.113)");
+            LastKnownPositionTracker.Ensure(a).ForgetTarget(t);
+            Assert(Judge(a, Click(a, -38, -119), out aim).Ok && aim.Square == new Vector2Int(-38, -119), "Big foe: with no idea of it the longspear may go into a square 10 ft. off");
+            SquareAttackRules.FindStruck(aim, a, t, DirectAttackKind.Weapon, null, ranged: false);
+            Assert(aim.Struck == null, "Big foe: and finds nobody, as the foe there fills an adjacent square too");
+            Place(t, -39, -120);
+            LastKnownPositionTracker.Ensure(a).Pinpoint(t);
+            Assert(MoveAttackMoveRules.CanAttackFrom(a, MoveAttackMoveKind.SpringAttack, t, new Vector2Int(-41, -120), 0)
+                && !MoveAttackMoveRules.CanAttackFrom(a, MoveAttackMoveKind.SpringAttack, t, new Vector2Int(-41, -120), 0, new Vector2Int(-38, -120)),
+                "Big foe: a split move's attack is judged at the square picked too");
+        }
+        finally
+        {
+            gm.PCs.Remove(a);
+            gm.PCs.Remove(friend);
+            gm.NPCs.Remove(t);
+        }
+        Object.DestroyImmediate(friend.gameObject);
+    }
+
+    /// <summary>A free square may be struck at a given height: the player's touch at a foe that hovers beside a blinded caster (step 9 takes its list away).</summary>
+    private static void TestSquareAtAHeight()
+    {
+        CharacterController a = Swordsman("AL_HeightA", -40, -140), t = Create("AL_HeightT", new Vector2Int(-39, -140), CharacterTeam.Enemy);
+        GameManager gm = GameManager.Instance;
+        gm.NPCs.Add(t);
+        try
+        {
+            t.SetElevation(5, "test");
+            a.ApplyCondition(CombatConditionType.Blinded, 2, "test");
+            LastKnownPositionTracker.Ensure(a).ForgetTarget(t);
+            Assert(StruckAt(a, t, 5) == t, "Height: a touch at the height of a hovering foe finds it");
+            Assert(StruckAt(a, t, null) == null, "Height: one at the attacker's own does not");
+            Assert(SquareAttackRules.CheckSquare(a, t.GridPosition, 15, DirectAttackKind.Touch, null, out _).Bar == LegalityBar.Reach, "Height: nor is a height out of reach allowed");
+        }
+        finally
+        {
+            gm.NPCs.Remove(t);
+        }
+    }
+
+    private static CharacterController StruckAt(CharacterController a, CharacterController t, int? feet)
+    {
+        if (!SquareAttackRules.Check(a, t, AttackSquare.Free(t.GridPosition, feet), DirectAttackKind.Touch, null, AttackLegalityChecks.All, stepRange: false, out AttackAim aim).Ok)
+            return null;
+        SquareAttackRules.FindStruck(aim, a, t, DirectAttackKind.Touch, null, ranged: false);
+        return aim.Struck;
+    }
 
     private static CharacterController Swordsman(string name, int x, int y)
     {
@@ -641,7 +837,6 @@ public static class AttackLegalityTests
         knows.ForgetTarget(t);
         Legality lost = AtSquare(a, t, out aim);
         Assert(!lost.Ok && lost.Bar == LegalityBar.Target && !AiAttackGuard.Check(a, t).Ok, "Square: with no idea where the unseen foe is there is nothing to attack, though it stands in reach");
-        Assert(AtSquare(a, t, out _, believes: false).Ok, "Square: the player's click still attacks it there (until step 8b)");
 
         knows.Pinpoint(t);
         Assert(AtSquare(a, t, out aim).Ok && aim != null && aim.Square == t.GridPosition && aim.Meant == t, "Square: a pinpointed foe is attacked at its square");
@@ -652,7 +847,6 @@ public static class AttackLegalityTests
         Assert(AtSquare(a, t, out aim).Ok && aim.Square == new Vector2Int(-39, -20) && AiAttackGuard.Check(a, t).Ok, "Square: gone unnoticed, it is still attacked where it is believed to be");
         SquareAttackRules.FindStruck(aim, a, t, DirectAttackKind.Weapon, null, ranged: false);
         Assert(aim.Struck == null, "Square: and nobody is there (DMG p.295)");
-        Assert(AtSquare(a, t, out aim, believes: false).Ok && aim.Square == new Vector2Int(-39, -20), "Square: so does the player's attack, once the character has a square in mind");
         Assert(SquareAttackRules.InWeaponRange(a, t) && !a.IsTargetInCurrentWeaponRange(t), "Square: reach is what the attacker believes");
 
         Place(t, -39, -20);

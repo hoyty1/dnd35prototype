@@ -73,8 +73,8 @@ public sealed class UiAttackDecider : IAttackDecider
     {
         if (state != null && state.Request != null && state.Request.Kind == AttackSequenceKind.UiFullAttack && gm != null)
             return gm.StartCoroutine(gm.PromptFullAttackStep(state, answer));
-        // The Attack button's click (and anything else the UI runs one step at a time): the clicked target.
-        answer?.Invoke(AttackStepChoice.At(state != null ? (state.CurrentTarget ?? state.Request?.InitialTarget) : null));
+        // The Attack button's click (and anything else the UI runs one step at a time): the clicked target, or the clicked square.
+        answer?.Invoke(AttackStepChoice.At(state != null ? (state.CurrentTarget ?? state.Request?.InitialTarget) : null, state?.CurrentSquare));
         return null;
     }
 

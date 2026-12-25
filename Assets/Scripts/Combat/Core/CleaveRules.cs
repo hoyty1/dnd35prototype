@@ -99,5 +99,5 @@ public static class CleaveRules
     internal static Legality AimAt(CharacterController attacker, CharacterController target, DirectAttackKind kind, AttackIntent intent, out AttackAim aim)
         => SquareAttackRules.Check(attacker, target, kind, intent,
             AttackLegalityChecks.Sphere | AttackLegalityChecks.HoldBar | AttackLegalityChecks.Ward | AttackLegalityChecks.Charm | AttackLegalityChecks.LineOfEffect,
-            believes: true, stepRange: false, out aim);
+            stepRange: false, out aim);
 }

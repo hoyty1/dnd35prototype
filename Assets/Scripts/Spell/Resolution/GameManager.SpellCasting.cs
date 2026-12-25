@@ -2976,7 +2976,8 @@ public partial class GameManager
     }
 
     /// <summary>
-    /// Cancel weapon attack targeting and clear any pending defensive declaration.
+    /// Cancel weapon attack targeting and drop a defensive declaration that no attack has used (a round already fought defensively
+    /// keeps it, PHB p.140; EndUnusedFightingDefensively). A click that chooses nothing cancels too (batch 17 step 8b).
     /// </summary>
     private void CancelPendingAttackTargeting()
     {
@@ -2993,9 +2994,8 @@ public partial class GameManager
         }
 
         CharacterController pc = ActivePC;
-        if (pc != null && _pendingDefensiveAttackSelection)
+        if (pc != null && _pendingDefensiveAttackSelection && Combat_EndUnusedFightingDefensively(pc))
         {
-            pc.SetFightingDefensively(false);
             CombatUI?.ShowCombatLog(CombatLogHelper.Info("↩", $"{pc.Stats.CharacterName} cancels defensive attack declaration."));
             UpdateAllStatsUI();
         }

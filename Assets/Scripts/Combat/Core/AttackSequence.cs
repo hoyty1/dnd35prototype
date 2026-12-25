@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using UnityEngine;
 
 /// <summary>Which attack flow an <see cref="AttackSequenceRequest"/> comes from (its builder).</summary>
 public enum AttackSequenceKind
@@ -88,14 +89,42 @@ public enum AttackSequenceStage
     OnAttackResolved
 }
 
+/// <summary>
+/// The square a player's attack was sent to (batch 17 step 8b; DMG p.295: the attacker picks the space): a free one, where the
+/// attacker has no foe in mind, or the one it picked of the space that it believes an unseen target to fill.
+/// </summary>
+public readonly struct AttackSquare
+{
+    public readonly Vector2Int Coords;
+    /// <summary>The height in feet that a free square is struck at; null: the attacker's own. A believed foe's height is the belief's.</summary>
+    public readonly int? Feet;
+    /// <summary>The step's target is the foe meant, believed to fill this square; else only a stand-in for the roll (<see cref="SquareAttackRules.StandIn"/>).</summary>
+    public readonly bool OfTarget;
+
+    private AttackSquare(Vector2Int coords, int? feet, bool ofTarget)
+    {
+        Coords = coords;
+        Feet = feet;
+        OfTarget = ofTarget;
+    }
+
+    public static AttackSquare Free(Vector2Int coords, int? feet = null) => new AttackSquare(coords, feet, false);
+    public static AttackSquare OfBelievedFoe(Vector2Int coords) => new AttackSquare(coords, null, true);
+
+    /// <summary>Whether a step goes to a square with no foe in mind there, so that its target is a stand-in.</summary>
+    public static bool IsFree(AttackSquare? square) => square.HasValue && !square.Value.OfTarget;
+}
+
 /// <summary>The decider's answer to <c>IAttackDecider.ChooseNextStep</c>: the next step's target, or stop.</summary>
 public sealed class AttackStepChoice
 {
     public CharacterController Target;
+    /// <summary>The square the step goes to, whoever is there; null when the attacker picked none. At a free one <see cref="Target"/> is only a stand-in.</summary>
+    public AttackSquare? Square;
     public bool Stop;
     public string Reason;
 
-    public static AttackStepChoice At(CharacterController target) => new AttackStepChoice { Target = target };
+    public static AttackStepChoice At(CharacterController target, AttackSquare? square = null) => new AttackStepChoice { Target = target, Square = square };
 
     public static AttackStepChoice StopWith(string reason) => new AttackStepChoice { Stop = true, Reason = reason };
 }
@@ -118,6 +147,8 @@ public sealed class AttackSequenceStep
     public int FlankBonus;
     public string PartnerName;
     public CombatResult Result;
+    /// <summary>The square the step went to; null for one at a creature the attacker saw.</summary>
+    internal AttackAim Aim;
     public string Label;
     /// <summary>A Manyshot step's further arrows (the first is <see cref="Result"/>), or null.</summary>
     public List<CombatResult> ExtraResults;
@@ -131,6 +162,9 @@ public sealed class AttackSequenceState
 
     /// <summary>The target of the last step (the request's target before the first); a decider may change it.</summary>
     public CharacterController CurrentTarget;
+
+    /// <summary>The square picked for the last step, if one was (the request's before the first).</summary>
+    public AttackSquare? CurrentSquare;
 
     /// <summary>Steps attempted so far: attacks made and steps lost to a ward.</summary>
     public int StepsTaken;
@@ -168,6 +202,13 @@ public sealed class AttackSequenceRequest
     public AttackOrigin Origin;
     public CharacterController Attacker;
     public CharacterController InitialTarget;
+
+    /// <summary>
+    /// The square the player chose (batch 17 step 8b), of the space where the character believes <see cref="InitialTarget"/> to be, or a free
+    /// one, for which the target is only the stand-in. Null for a creature it sees, and for a decider that names none (the AI: the nearest
+    /// square of the believed space).
+    /// </summary>
+    public AttackSquare? InitialSquare;
 
     /// <summary>The intent of every step (each step works on a copy with its own weapon and hand).</summary>
     public AttackIntent Intent;

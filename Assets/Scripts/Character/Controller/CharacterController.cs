@@ -8771,15 +8771,6 @@ public class CharacterController : MonoBehaviour
         return tracker != null && target != null && tracker.IsPinpointedThisRound(target);
     }
 
-    /// <summary>
-    /// True when this creature can aim a ranged attack at <paramref name="target"/>: it sees it (or strikes blind until step
-    /// 8b, <see cref="SightRules.SeesOrStrikesBlind"/>), or it has pinpointed its square (<see cref="HasPinpointed"/>; DMG
-    /// p.295, PHB p.152; CMB-094). The PC target list and target click use it;
-    /// a ranged attack into a square merely believed to hold the target needs a believed-square UI (CMB-094).
-    /// </summary>
-    public bool CanLocateForRangedAttack(CharacterController target)
-        => target != null && (SightRules.SeesOrStrikesBlind(this, target) || HasPinpointed(target));
-
     // ========== INTERNAL: Single attack with critical hit support ==========
 
     /// <summary>

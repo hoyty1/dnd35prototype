@@ -362,7 +362,7 @@ public static class LightFieldTests
         Assert(!before.DeniesTargetDex(false), "Lit: a foe in plain view");
         TestHelpers.InLight(LightLevel.Dark, () =>
         {
-            Assert(!SightRules.Sees(human, foe) && SightRules.SeesOrStrikesBlind(human, foe), "A creature that the dark blinds may still strike at a foe it cannot see (the player's target list, a stopgap until step 8b)");
+            Assert(!SightRules.Sees(human, foe) && SightRules.SeesOrStrikesBlind(human, foe), "A creature that the dark blinds may still strike at a foe it cannot see (rays and touch spells, a stopgap until step 9)");
             Assert(!SightRules.SeesOrStrikesBlind(lit, foe), "One in the light does not aim at what the dark hides, no more than at a foe in fog");
             Assert(SightRules.SeesOrStrikesBlind(human, lit), "From the dark a lit foe is an ordinary target");
             UnseenAttacker u = UnseenAttacker.Capture(foe, human);

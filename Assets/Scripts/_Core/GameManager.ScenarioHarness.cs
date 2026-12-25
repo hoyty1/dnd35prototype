@@ -466,6 +466,9 @@ public partial class GameManager
     /// </summary>
     internal bool Harness_IsEscapeSquareSelectionOpen() => _isFreeAdjacentGrappleMoveSelection;
 
+    /// <summary>Cancels the rest of a full attack that waits for another target, as a right-click does.</summary>
+    internal void Harness_CancelRetarget() => CancelPendingAttackTargeting();
+
     /// <summary>
     /// Leaves a target or destination selection and returns to the action menu, as cancelling a
     /// selection does (ShowActionChoices). Used when a scripted UI click picked no valid square.

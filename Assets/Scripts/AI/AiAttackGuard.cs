@@ -112,7 +112,7 @@ public static class AiAttackGuard
         // A foe it does not see is attacked at the square it believes in (batch 17 step 8), which answers for reach and for what
         // lies between, as the attack sequence asks it. A random strike in the dark goes on to the foe's own test below.
         if (attacker != target && !SightRules.Sees(attacker, target) && !SquareAttackRules.StrikesAtRandom(attacker, target))
-            return SquareAttackRules.Check(attacker, target, DirectAttackKind.Weapon, intent, AttackLegalityChecks.All, believes: true, stepRange: false, out _);
+            return SquareAttackRules.Check(attacker, target, DirectAttackKind.Weapon, intent, AttackLegalityChecks.All, stepRange: false, out _);
 
         Legality legality = AttackLegality.CanDirectlyAttack(attacker, target, DirectAttackKind.Weapon, intent);
         if (legality.Ok)

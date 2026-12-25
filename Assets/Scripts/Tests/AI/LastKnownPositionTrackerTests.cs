@@ -178,7 +178,7 @@ public static class LastKnownPositionTrackerTests
         MakeInvisible(enemy);
         TestHelpers.SetGridPosition(enemy, 2, 11);
         Listen(pc, enemy);
-        Assert(tracker != null && tracker.IsPinpointedThisRound(enemy) && pc.CanLocateForRangedAttack(enemy),
+        Assert(tracker != null && tracker.IsPinpointedThisRound(enemy) && SquareAttackRules.KnowsAPlaceOf(pc, enemy),
             "a PC-side creature's turn-start check pinpoints the invisible enemy it hears, which it can then aim at (DMG p.295)");
     }
 }

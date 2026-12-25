@@ -74,7 +74,7 @@ public static class WhirlwindAttackRules
                 continue;
             Legality gate = SquareAttackRules.Check(actor, c, DirectAttackKind.Weapon, intent,
                 AttackLegalityChecks.Sphere | AttackLegalityChecks.HoldBar | AttackLegalityChecks.Ward | AttackLegalityChecks.Charm | AttackLegalityChecks.LineOfEffect,
-                believes: true, stepRange: true, out _);
+                stepRange: true, out _);
             if (!gate.Ok)
                 continue;
             result.Add(c);
@@ -185,16 +185,26 @@ public static class ManyshotRules
             return "cannot shoot itself";
         if (target.Stats.IsDead || target.IsRemovedFromPlay)
             return "the target is gone";
-        if (actor.GetMinimumDistanceToTarget(target, chebyshev: false) * 5 > MaxRangeFeet)
-            return "the target is farther than 30 ft. (PHB p.97)";
+        // Every arrow goes at the same target (PHB p.97), so a foe it does not see needs a square it is believed to be in, judged below; no
+        // volley goes in a random direction in the dark (delegated RAW reading 2026-12-24, batch 17 step 8b).
         AttackIntent intent = RangedIntent(actor);
-        if (!GameManager.IsTargetInStepRange(actor, target, intent))
-            return "the target is out of range";
+        if (!SightRules.Sees(actor, target))
+        {
+            if (!SquareAttackRules.KnowsAPlaceOf(actor, target))
+                return "it does not know where the target is";
+        }
+        else
+        {
+            if (actor.GetMinimumDistanceToTarget(target, chebyshev: false) * 5 > MaxRangeFeet)
+                return "the target is farther than 30 ft. (PHB p.97)";
+            if (!GameManager.IsTargetInStepRange(actor, target, intent))
+                return "the target is out of range";
+        }
         // The gate the volley's step will ask, at the square where the shooter believes an unseen target to be (batch 17 step 8), so
         // a volley that would be refused there is refused before its action is paid.
         Legality gate = SquareAttackRules.Check(actor, target, DirectAttackKind.Weapon, intent,
             AttackLegalityChecks.Sphere | AttackLegalityChecks.HoldBar | AttackLegalityChecks.Ward | AttackLegalityChecks.Charm | AttackLegalityChecks.LineOfEffect,
-            believes: false, stepRange: false, out AttackAim aim);
+            stepRange: false, out AttackAim aim);
         if (gate.Ok && aim != null && actor.GetMinimumDistanceToCell(aim.Square, aim.Feet, chebyshev: false) * 5 > MaxRangeFeet)
             return "the target's square is farther than 30 ft. (PHB p.97)";
         return gate.Ok ? null : (string.IsNullOrEmpty(gate.Reason) ? "the target cannot be attacked" : gate.Reason);

@@ -81,6 +81,14 @@ public static class AiMoveAttackMoveChoice
         }
         pairs.Sort((a, b) => b.pre.CompareTo(a.pre));
 
+        // Where each enemy stands as far as the creature knows, looked up once for all its squares.
+        var known = new Dictionary<CharacterController, (bool seen, CreatureLineOfEffect.Space? at)>();
+        for (int t = 0; t < eval.Enemies.Count; t++)
+        {
+            bool seen = SightRules.Sees(npc, eval.Enemies[t]);
+            known[eval.Enemies[t]] = (seen, SquareAttackRules.KnownSpaceOf(npc, eval.Enemies[t], seen));
+        }
+
         Choice best = null;
         int speed = gm.GetCurrentMoveRangeSquares(npc);
         int taken = 0;
@@ -88,7 +96,7 @@ public static class AiMoveAttackMoveChoice
         {
             Vector2Int a = pairs[p].cell.Coords;
             CharacterController target = pairs[p].target;
-            if (!MoveAttackMoveRules.CanAttackFrom(npc, kind, target, a, npc.ElevationFeet))
+            if (!known[target].at.HasValue || !MoveAttackMoveRules.CanAttackFrom(npc, kind, target, known[target].seen, known[target].at.Value, a, npc.ElevationFeet))
                 continue;
             taken++;
             float single = eval.Single(target);

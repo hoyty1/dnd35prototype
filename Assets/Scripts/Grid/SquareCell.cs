@@ -126,6 +126,8 @@ public class SquareCell : MonoBehaviour
     private static readonly Color HighlightAttack = new Color(1f, 0.3f, 0.3f, 0.5f);
     private static readonly Color HighlightAttackRange = new Color(0.95f, 0.9f, 0.25f, 0.45f); // Yellow-green: valid melee range
     private static readonly Color HighlightAttackDeadZone = new Color(0.1f, 0.1f, 0.1f, 0.45f); // Dark gray: dead zone for reach weapons
+    private static readonly Color HighlightBelievedFoe = new Color(0.55f, 0.95f, 1f, 0.65f); // Pale cyan: where the character believes an unseen foe to be
+    private static readonly Color HighlightBlindStrike = new Color(0.45f, 0.4f, 0.55f, 0.45f); // Dull violet: struck at random in the dark
     private static readonly Color HighlightSelected = new Color(1f, 1f, 0.3f, 0.6f);
     private static readonly Color HighlightFlanking = new Color(1f, 0.6f, 0.0f, 0.6f); // Orange for flanking
     // Range increment zone colors
@@ -175,6 +177,7 @@ public class SquareCell : MonoBehaviour
 
     /// <summary>The highlight last asked for (stored at call time, whatever the presentation shows).</summary>
     private HighlightType _highlight;
+    internal HighlightType Highlight => _highlight;
 
     /// <summary>The custom overlay last asked for: its colour and whether it is on (stored at call time).</summary>
     private Color _overlayColor;
@@ -205,6 +208,12 @@ public class SquareCell : MonoBehaviour
                 break;
             case HighlightType.AttackDeadZone:
                 _sr.color = HighlightAttackDeadZone;
+                break;
+            case HighlightType.BelievedFoe:
+                _sr.color = HighlightBelievedFoe;
+                break;
+            case HighlightType.BlindStrike:
+                _sr.color = HighlightBlindStrike;
                 break;
             case HighlightType.Selected:
                 _sr.color = HighlightSelected;
@@ -570,5 +579,7 @@ public enum HighlightType
     SpellTarget,   // Valid spell target (bright magenta) - clickable target within range
     AoEPreview,    // AoE shape preview (orange) - shows affected area before confirming
     AoETarget,     // Creature in AoE (bright red) - enemy that will be hit
-    AoEAlly        // Ally in AoE (green) - ally that will be buffed
+    AoEAlly,       // Ally in AoE (green) - ally that will be buffed
+    BelievedFoe,   // Where the attacker believes a foe to be that it does not see (batch 17 step 8b)
+    BlindStrike    // A square in the dark that a blinded attacker cannot choose: a click strikes at random (DMG p.302)
 }

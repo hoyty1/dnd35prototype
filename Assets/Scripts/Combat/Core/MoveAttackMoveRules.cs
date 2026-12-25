@@ -25,6 +25,8 @@ public sealed class MoveAttackMoveRequest
     public CharacterController Mover;
     public MoveAttackMoveKind Kind;
     public CharacterController Target;
+    /// <summary>The square the player picked of the space where the mover believes an unseen target to be (batch 17 step 8b); null: the nearest.</summary>
+    public Vector2Int? TargetSquare;
     /// <summary>Where the attack is made from (the mover's own square: no movement before it, Shot on the Run only).</summary>
     public Vector2Int AttackSquare;
     /// <summary>The height in feet of the bottom of the mover's space at <see cref="AttackSquare"/>; null: its current height.</summary>
@@ -251,31 +253,43 @@ public static class MoveAttackMoveRules
     /// make <paramref name="kind"/>'s attack on <paramref name="target"/>: Spring Attack, the target within its melee reach
     /// (CharacterController.CanMeleeAttackDistance with the weapon in hand, or the natural reach); Shot on the Run, within
     /// the weapon's maximum range, with line of effect from that space (CreatureLineOfEffect) that no Solid Fog stops. The attack sequence checks
-    /// the rest (concealment, the ward, cover) when it is made.
+    /// the rest (concealment, the ward, cover) when it is made. A target the mover does not see counts where it believes it to be
+    /// (batch 17 step 8b), at the square <paramref name="chosen"/> of that space when one is, and not at all when it has no square in mind.
     /// </summary>
-    public static bool CanAttackFrom(CharacterController mover, MoveAttackMoveKind kind, CharacterController target, Vector2Int anchor, int bottomFeet)
+    public static bool CanAttackFrom(CharacterController mover, MoveAttackMoveKind kind, CharacterController target, Vector2Int anchor, int bottomFeet, Vector2Int? chosen = null)
     {
         if (mover == null || target == null || target.Stats == null)
             return false;
+        bool seen = SightRules.Sees(mover, target);
+        if (!(SquareAttackRules.KnownSpaceOf(mover, target, seen) is CreatureLineOfEffect.Space to) || !CanAttackFrom(mover, kind, target, seen, to, anchor, bottomFeet))
+            return false;
+        return seen || !chosen.HasValue || !to.Contains(chosen.Value) || CanAttackFrom(mover, kind, target, seen,
+            new CreatureLineOfEffect.Space(chosen.Value, 1, AttackAim.AtNearest(mover, to, chosen).Feet, VerticalGeometry.FeetPerSquare), anchor, bottomFeet);
+    }
+
+    /// <summary>The same for a target whose space the caller already knows (<see cref="SquareAttackRules.KnownSpaceOf"/>), for a search over many squares.</summary>
+    internal static bool CanAttackFrom(CharacterController mover, MoveAttackMoveKind kind, CharacterController target, bool seen, CreatureLineOfEffect.Space to,
+        Vector2Int anchor, int bottomFeet)
+    {
+        CreatureLineOfEffect.Space from = CreatureLineOfEffect.Space.At(mover, anchor, bottomFeet);
         ItemData weapon = AttackWeapon(mover);
         if (kind == MoveAttackMoveKind.SpringAttack)
         {
-            int d = DistanceFrom(mover, anchor, bottomFeet, target, chebyshev: true);
+            int d = seen ? DistanceFrom(mover, anchor, bottomFeet, target, chebyshev: true) : from.ReachSquaresTo(to);
             if (!mover.CanMeleeAttackDistance(d, weapon != null && weapon.WeaponCat == WeaponCategory.Melee ? weapon : null))
                 return false;
             // A melee attack needs line of effect too (total cover, PHB p.151; combat basics step 9, R10): a wall corner
             // between the attack square and the target bars it (step 18 review).
-            return CreatureLineOfEffect.HasLineOfEffect(CreatureLineOfEffect.Space.At(mover, anchor, bottomFeet), CreatureLineOfEffect.Space.Of(target));
+            return CreatureLineOfEffect.HasLineOfEffect(from, to);
         }
         if (weapon == null || weapon.WeaponCat != WeaponCategory.Ranged)
             return false;
-        int dist = DistanceFrom(mover, anchor, bottomFeet, target, chebyshev: false);
+        int dist = seen ? DistanceFrom(mover, anchor, bottomFeet, target, chebyshev: false) : from.DistanceSquaresTo(to);
         bool inRange = weapon.RangeIncrement > 0
             ? RangeCalculator.IsWithinMaxRange(RangeCalculator.SquaresToFeet(dist), weapon.RangeIncrement, weapon.IsThrown)
             : dist <= Mathf.Max(1, mover.Stats.AttackRange);
         if (!inRange)
             return false;
-        CreatureLineOfEffect.Space from = CreatureLineOfEffect.Space.At(mover, anchor, bottomFeet), to = CreatureLineOfEffect.Space.Of(target);
         // Solid Fog stops the shot as it stops any (PHB p.281; AttackLegality.IsStoppedBySolidFog).
         return CreatureLineOfEffect.HasLineOfEffect(from, to) && !SolidFogAreaEffect.StopsRangedWeapons(from, to);
     }

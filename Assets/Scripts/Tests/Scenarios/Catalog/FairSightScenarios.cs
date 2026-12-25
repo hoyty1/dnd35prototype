@@ -13,7 +13,8 @@ namespace Tests.Scenarios
     /// fs-fog-between on, what areas and walls between two creatures do; step 4b: from fs-fog-slows on, moving and shooting in
     /// fog; step 5: from fs-low-light-doubles on, light and darkness, each scenario with its own pinned light; step 5b: from fs-torch-radius on, who bears which light;
     /// step 6: from fs-hear-presence on, noticing the unseen; step 6b: from fs-phantom-fungus on, the monsters that are hard to see and who may be attacked;
-    /// step 7: from fs-blindsight on, the other senses, true seeing and daylight; step 7b: from fs-call-square on, calling out a square; step 8: from fs-attack-square-ai on, attacks at a square, readied actions and Whirlwind Attack at the unseen):
+    /// step 7: from fs-blindsight on, the other senses, true seeing and daylight; step 7b: from fs-call-square on, calling out a square; step 8: from fs-attack-square-ai on, attacks at a square, readied actions and Whirlwind Attack at the unseen;
+    /// step 8b: from fs-attack-square-ui on, the player's click on a square):
     /// <list type="bullet">
     /// <item>rules/fs-incorporeal-seen-ui and -ai: a wizard aims magic missile at an allip, incorporeal but in plain view
     /// (R2, DR16; CMB-078).</item>
@@ -135,6 +136,14 @@ namespace Tests.Scenarios
     /// <item>rules/fs-orc-in-daylight: a Daylight dazzles an orc and blinds a drow for a round (MM p.203, p.103, R20).</item>
     /// <item>rules/fs-call-square-ui and -ai: a creature that sees the invisible calls out a square, and its friend strikes there (DR12).</item>
     /// <item>rules/fs-call-in-surprise-round: the aware call in round 0, the surprised first in round 1 (DR34).</item>
+    /// <item>rules/fs-attack-square-ui: the player attacks any square in reach or range, by guess, twice in a full attack, and as the
+    /// new target after a foe fell; the squares it remembers are marked, the true one is not (DMG p.295, CMB-376, CMB-429).</item>
+    /// <item>rules/fs-dark-random-square-ui: blinded by the dark, a click goes astray, but at a square where it believes a foe to be
+    /// (DMG p.302, CMB-094).</item>
+    /// <item>rules/fs-spring-attack-at-square-ui: a Spring Attack at an unseen foe goes to the square the character believes it to be in.</item>
+    /// <item>rules/fs-attack-big-foe-square-ui: of the space of a big foe that vanished, the square clicked is attacked, not the nearest.</item>
+    /// <item>rules/fs-dark-full-attack-finds-ui: a full attack gone astray in the dark finds a goblin, and its next blow is aimed.</item>
+    /// <item>rules/fs-held-touch-flier-ui: a blinded mage's held touch reaches a foe that hovers beside it (until step 9).</item>
     /// <item>rules/fs-call-silenced and rules/fs-call-no-language: who tells nothing, and who understands nothing.</item>
     /// </list>
     /// </summary>
@@ -277,6 +286,12 @@ namespace Tests.Scenarios
             yield return S("fs-held-touch-same-text-ui", () => HeldTouchSameText(ui: true));
             yield return S("fs-held-touch-same-text-ai", () => HeldTouchSameText(ui: false));
             yield return S("fs-no-grab-of-friend-ai", NoGrabOfFriend);
+            yield return S("fs-attack-square-ui", AttackSquareUi);
+            yield return S("fs-dark-random-square-ui", DarkRandomSquareUi);
+            yield return S("fs-spring-attack-at-square-ui", SpringAttackAtSquareUi);
+            yield return S("fs-attack-big-foe-square-ui", AttackBigFoeSquareUi);
+            yield return S("fs-dark-full-attack-finds-ui", DarkFullAttackFindsUi);
+            yield return S("fs-held-touch-flier-ui", HeldTouchFlierUi);
         }
 
         private static ScenarioDef S(string name, Func<ScenarioDef> build) => ScenarioCatalog.Safe("FairSightScenarios rules/" + name, build);
@@ -1424,7 +1439,12 @@ namespace Tests.Scenarios
                     wall.LengthSquares = cells.Count;
                     wall.SetExplicitCells(cells);
                 }))
-                .Turn("archer", 1, Notes("sight", ctx => { NoteView(ctx, "wall", "archer", "goblin"); NoteView(ctx, "wall.back", "goblin", "archer"); }), Step.Attack("goblin"))
+                .Turn("archer", 1, Notes("sight", ctx =>
+                {
+                    NoteView(ctx, "wall", "archer", "goblin");
+                    NoteView(ctx, "wall.back", "goblin", "archer");
+                    Note(ctx, "offered", MarkOn(ctx, "goblin"));
+                }))
                 .Turn("reserve", 2, Step.Assert("the sections in between are put out", ctx =>
                 {
                     WallOfFireAreaEffect wall = AreaEffectManager.Instance.GetEffectsOfType<WallOfFireAreaEffect>().First();
@@ -1432,11 +1452,11 @@ namespace Tests.Scenarios
                         wall.ApplyColdDamageToCell(new Vector2Int(10, y), 20);
                     return true;
                 }))
-                .Turn("archer", 2, Notes("sight", ctx => NoteView(ctx, "gap", "archer", "goblin")), Step.Attack("goblin"))
+                .Turn("archer", 2, Notes("sight", ctx => { NoteView(ctx, "gap", "archer", "goblin"); Note(ctx, "offered now", MarkOn(ctx, "goblin")); }), Step.Attack("goblin"))
                 .Expect("The archer's turn is a Ui turn", Expect.Controller("archer", "ui"))
                 .Expect("Behind the fire: unseen, both ways", Expect.All(Fact("wall", "unseen 50/50"), Fact("wall.back", "unseen 50/50")))
-                .Expect("There is nothing to click, so no shot", NoAttack("archer", "goblin", 1))
-                .Expect("Through the gap it is seen in the clear, and shot at", Expect.All(Fact("gap", "seen 0/0"), Expect.StepStatus("archer", 2, "Attack", 0, "done")))
+                .Expect("It is no target: only the square it was last seen in is marked", Fact("offered", HighlightType.BelievedFoe))
+                .Expect("Through the gap it is seen in the clear, a target, and shot at", Expect.All(Fact("gap", "seen 0/0"), Fact("offered now", HighlightType.Attack), Expect.StepStatus("archer", 2, "Attack", 0, "done")))
                 .Build();
         }
 
@@ -1519,13 +1539,15 @@ namespace Tests.Scenarios
                     NoteView(ctx, "inside", "flier", "inside");
                     NoteView(ctx, "ground", "walker", "behind");
                     NoteView(ctx, "down", "flier", "walker");
-                }), Step.Attack("inside"), Step.Attack("other"),
+                    Note(ctx, "offered inside", MarkOn(ctx, "inside"));
+                    Note(ctx, "offered over", MarkOn(ctx, "other"));
+                }), Step.Attack("other"),
                     Step.Assert("the ceiling as it was", ctx => { ctx.Gm.Grid.CeilingFeet = SquareGrid.DefaultDungeonCeilingFeet; return true; }))
                 .Expect("Over the mist the two fliers see each other in the clear", Fact("over", "seen 0/0"))
                 .Expect("The mist hides the goblin in it, and on the ground the one behind it", Expect.All(Fact("inside", "unseen 50/50"), Fact("ground", "unseen 50/50")))
                 .Expect("Beside the mist nothing is in the way", Fact("down", "seen 0/0"))
-                .Expect("The flier, a Ui turn, has no target in the mist, and shoots over it", Expect.All(Expect.Controller("flier", "ui"),
-                    NoAttack("flier", "inside", 1), v => v.Attacks("flier", "other", false, 1).Count == 1 ? ExpectResult.Pass("one shot") : ExpectResult.Fail("no shot")))
+                .Expect("The flier, a Ui turn, has no target in the mist but the square it remembers, and shoots over it", Expect.All(Expect.Controller("flier", "ui"),
+                    Fact("offered inside", HighlightType.BelievedFoe), Fact("offered over", HighlightType.Attack), v => v.Attacks("flier", "other", false, 1).Count == 1 ? ExpectResult.Pass("one shot") : ExpectResult.Fail("no shot")))
                 .Build();
         }
 
@@ -2063,9 +2085,9 @@ namespace Tests.Scenarios
                 .Force(20, 18, null, -1)
                 .Turn("dwarf", 1, Notes("sight", ctx => { NoteView(ctx, "at 60", "dwarf", "goblin"); NoteView(ctx, "back at 60", "goblin", "dwarf"); }), Step.Attack("goblin"))
                 .Turn("goblin", 1, Step.Move(16, 10))
-                .Turn("dwarf", 2, Notes("sight", ctx => { NoteView(ctx, "at 65", "dwarf", "goblin"); NoteView(ctx, "back at 65", "goblin", "dwarf"); }), Step.Attack("goblin"))
+                .Turn("dwarf", 2, Notes("sight", ctx => { NoteView(ctx, "at 65", "dwarf", "goblin"); NoteView(ctx, "back at 65", "goblin", "dwarf"); Note(ctx, "offered", MarkOn(ctx, "goblin")); }))
                 .Expect("At 60 ft. both see, at 65 neither", Expect.All(Fact("at 60", "seen 0/0"), Fact("back at 60", "seen 0/0"), Fact("at 65", "unseen 50/50"), Fact("back at 65", "unseen 50/50")))
-                .Expect("The dwarf shoots in round 1 and has no target in round 2", Expect.All(HitsPlainly("dwarf", "goblin"), NoAttack("dwarf", "goblin", 2)))
+                .Expect("The dwarf shoots in round 1 and has no target in round 2", Expect.All(HitsPlainly("dwarf", "goblin"), Fact("offered", HighlightType.RangeClose)))
                 .Build();
         }
 
@@ -3925,8 +3947,298 @@ namespace Tests.Scenarios
                 .Build();
         }
 
+        /// <summary>Presses <paramref name="button"/> for its highlight and prompt, notes them, and cancels.</summary>
+        private static void Peek(ScenarioContext ctx, Action<GameManager> button, Action<GameManager, string> look)
+        {
+            button(ctx.Gm);
+            look(ctx.Gm, ctx.Gm.CombatUI.TurnIndicatorText != null ? ctx.Gm.CombatUI.TurnIndicatorText.text : "");
+            ctx.Gm.Harness_CancelToActionChoices();
+        }
+
+        /// <summary>How the acting player's Attack button marks the square <paramref name="key"/> stands in.</summary>
+        private static HighlightType MarkOn(ScenarioContext ctx, string key)
+        {
+            HighlightType mark = HighlightType.None;
+            Peek(ctx, gm => gm.OnAttackButtonPressed(), (gm, text) => mark = gm.Grid.GetCell(ctx.Get(key).GridPosition).Highlight);
+            return mark;
+        }
+
         /// <summary>
-        /// A dull fighter under Sanctuary remembers a goblin at (13, 10), out of his reach; it has come beside him unseen. A click at it with
+        /// A dull fighter saw a goblin vanish at (11, 10); it slipped to (11, 11). The old square is marked, the true one is not. Round 1: he
+        /// guesses (11, 11) and hits, past the 50% on a d% of 60. Round 2: it is at (9, 9), and both blows of his full attack go to (9, 10),
+        /// where nobody is. Round 3: his first blow drops a weak goblin and the second, at a square of his choice, finds the unseen one. An
+        /// archer shoots at an empty square.
+        /// </summary>
+        private static ScenarioDef AttackSquareUi()
+        {
+            return Squares("rules/fs-attack-square-ui", "The player may attack any square in reach or range, whoever is or is not there (DMG p.295)", "batch 17 step 8b", "CMB-376", "CMB-429", "CMB-094")
+                .MaxRounds(3)
+                .Pc("hero", Fighter("Hero", 6), 10, 10, Control.Ui)
+                .Tweak("hero", c => { RulesScenarios.StripOffHand(c); Dull(c); })
+                .Pc("archer", Fighter("Archer", 5), 5, 10, Control.Ui)
+                .Tweak("archer", c => { Longbow(c); Dull(c); })
+                .Npc("goblin", "goblin_warrior", 11, 10, Control.Scripted)
+                .Tweak("goblin", c => { Sturdy(c); c.Stats.CanMakeAttacksOfOpportunity = false; })
+                .Npc("weak", "goblin_warrior", 10, 11, Control.Idle)
+                .Tweak("weak", c => { c.Stats.CurrentHP = 1; c.Stats.CharacterName = "Weak Goblin"; c.Stats.CanMakeAttacksOfOpportunity = false; })
+                .Initiative("goblin", "weak", "hero", "archer")
+                .Force(20, 18, null, -1)
+                .Force(8, 8, null, -1)
+                .Force(100, 60, "Concealment miss chance", -1)
+                .Turn("goblin", 1, Vanishes("goblin").Concat(new[] { Step.Move(11, 11) }).ToArray())
+                .Turn("hero", 1, Notes("looks", ctx =>
+                {
+                    NoteKnown(ctx, "known", "hero", "goblin");
+                    Peek(ctx, gm => gm.OnAttackButtonPressed(), (gm, text) =>
+                    {
+                        Note(ctx, "believed", gm.Grid.GetCell(11, 10).Highlight);
+                        Note(ctx, "true", gm.Grid.GetCell(11, 11).Highlight);
+                        Note(ctx, "plain", gm.Grid.GetCell(9, 11).Highlight);
+                        Note(ctx, "told", text.Contains("Marked: where you believe") && !text.Contains("Too dark"));
+                        gm.OnCellClicked(gm.Grid.GetCell(14, 14));
+                        Note(ctx, "out of reach", gm.CurrentSubPhase != GameManager.PlayerSubPhase.SelectingAttackTarget);
+                    });
+                }), Step.AttackSquare(11, 11))
+                .Turn("archer", 1, Step.AttackSquare(5, 15))
+                .Turn("goblin", 2, Step.Move(9, 9))
+                .Turn("hero", 2, Step.FullAttackSquare(9, 10))
+                .Turn("goblin", 3, Step.Pass())
+                .Turn("hero", 3, Step.FullAttack("weak"), Step.AnswerRetarget(9, 9))
+                .Expect("The turns are Ui turns", Expect.All(Expect.Controller("hero", "ui"), Expect.Controller("archer", "ui")))
+                .Expect("The square it remembers is marked, the true one is like any other", Expect.All(Fact("known", "remembered"), Fact("believed", HighlightType.BelievedFoe),
+                    Fact("true", HighlightType.AttackRange), Fact("plain", HighlightType.AttackRange), Fact("told", true)))
+                .Expect("A click out of reach only closes the choice", Fact("out of reach", true))
+                .Expect("Round 1: the blow at the guessed square finds the goblin", AtSquare("hero", 1, "11, 11", empty: false, hit: true))
+                .Expect("The arrow finds nobody", AtSquare("archer", 1, "5, 15", empty: true, hit: false))
+                .Expect("Round 2: both blows go to the square, where nobody is", Expect.Count("attack",
+                    e => e.Str("attacker") == "hero" && e.Round == 2 && e.Str("square") == "the square (9, 10)" && e.Bool("empty") && !e.Bool("hit"), 2, 2))
+                .Expect("Round 3: the first drops the weak goblin, the second goes to the chosen square and finds the other", Expect.All(
+                    Expect.Count("attack", e => e.Str("attacker") == "hero" && e.Round == 3 && e.Str("target") == "weak" && e.Bool("hit"), 1, 1),
+                    Expect.Count("attack", e => e.Str("attacker") == "hero" && e.Round == 3 && e.Str("target") == "goblin" && e.Bool("hit") && e.Str("square") == "the square (9, 9)", 1, 1)))
+                .Expect("The log names squares, not who might be there", Expect.All(LogCount("switches to the square \\(9, 9\\)", 1), LogCount("attacks the square \\(9, 10\\) with [^:]+: miss\\.", 2),
+                    LogCount("nobody|empty", 0)))
+                .Build();
+        }
+
+        /// <summary>
+        /// A dull fighter with Spring Attack saw a goblin vanish at (8, 10); it slipped to (9, 12). The target choice marks (8, 10) and not the
+        /// true square, and his blow on the way goes there, where nobody is.
+        /// </summary>
+        private static ScenarioDef SpringAttackAtSquareUi()
+        {
+            return Squares("rules/fs-spring-attack-at-square-ui", "A Spring Attack at an unseen foe goes to the square it is believed to be in (PHB p.100, p.152)", "batch 17 step 8b", "CMB-094", "PHB p.100")
+                .MaxRounds(1)
+                .Pc("hero", ActorSource.Stats(() => CombatBasicsScenarios.SpringFighter("Hero")), 4, 10, Control.Ui)
+                .Tweak("hero", c => { RulesScenarios.StripOffHand(c); RulesScenarios.StripArmor(c); Dull(c); })
+                .Npc("goblin", "goblin_warrior", 8, 10, Control.Scripted)
+                .Tweak("goblin", c => { Sturdy(c); c.Stats.CanMakeAttacksOfOpportunity = false; })
+                .Initiative("goblin", "hero")
+                .Force(20, 18, null, -1)
+                .Force(100, 60, "Concealment miss chance", -1)
+                .Turn("goblin", 1, Vanishes("goblin").Concat(new[] { Step.Move(9, 12) }).ToArray())
+                .Turn("hero", 1, Notes("looks", ctx =>
+                {
+                    NoteKnown(ctx, "known", "hero", "goblin");
+                    ctx.Gm.OnMoveAttackMoveButtonPressed(MoveAttackMoveKind.SpringAttack);
+                    Note(ctx, "from beside the true square", ctx.Gm.Grid.GetCell(10, 12).Highlight);
+                    ctx.Gm.OnCellClicked(ctx.Gm.Grid.GetCell(7, 10));
+                    Note(ctx, "believed", ctx.Gm.Grid.GetCell(8, 10).Highlight);
+                    Note(ctx, "true", ctx.Gm.Grid.GetCell(9, 12).Highlight);
+                    ctx.Gm.Harness_CancelToActionChoices();
+                }), Step.SpringAttack("goblin", 7, 10, 5, 10))
+                .Expect("The hero's turn is a Ui turn", Expect.Controller("hero", "ui"))
+                .Expect("The square it remembers is offered, the true one is not", Expect.All(Fact("known", "remembered"), Fact("believed", HighlightType.BelievedFoe),
+                    Fact("true", HighlightType.None), Fact("from beside the true square", HighlightType.None)))
+                .Expect("The blow goes to the square, and finds nobody", AtSquare("hero", 1, "8, 10", empty: true, hit: false))
+                .Expect("Once", Expect.Count("attack", e => e.Str("attacker") == "hero", 1, 1))
+                .Build();
+        }
+
+        /// <summary>
+        /// An ogre at (11, 10) to (12, 11) vanishes between a dull swordsman at (10, 10) and a dull pikeman at (14, 10). Round 1: both click a
+        /// square of its space that is not the nearest, and hit; the pikeman's click on a square beyond his longspear is refused. Round 2: it
+        /// has slipped north by a square. The swordsman's (11, 11) finds it, the pikeman's (12, 10) does not.
+        /// </summary>
+        private static ScenarioDef AttackBigFoeSquareUi()
+        {
+            return Squares("rules/fs-attack-big-foe-square-ui", "Of a big foe's believed space the square clicked is attacked, not the nearest (DMG p.295)", "batch 17 step 8b", "CMB-376", "PHB p.113")
+                .MaxRounds(2)
+                .Pc("hero", Fighter("Hero", 5), 10, 10, Control.Ui)
+                .Tweak("hero", c => { RulesScenarios.StripOffHand(c); Dull(c); })
+                .Pc("pike", Fighter("Pike", 5), 14, 10, Control.Ui)
+                .Tweak("pike", c => { CombatBasicsScenarios.WieldLongspear(c); Dull(c); })
+                .Npc("ogre", "ogre", 11, 10, Control.Scripted)
+                .Tweak("ogre", c => { Sturdy(c); c.Stats.CanMakeAttacksOfOpportunity = false; })
+                .Initiative("ogre", "hero", "pike")
+                .Force(20, 18, null, -1)
+                .Force(100, 60, "Concealment miss chance", -1)
+                .Turn("ogre", 1, Vanishes("ogre"))
+                .Turn("hero", 1, Notes("looks", ctx => Peek(ctx, gm => gm.OnAttackButtonPressed(), (gm, text) =>
+                {
+                    Note(ctx, "in reach", gm.Grid.GetCell(11, 10).Highlight + ", " + gm.Grid.GetCell(11, 11).Highlight);
+                    Note(ctx, "far one marked", gm.Grid.GetCell(12, 11).Highlight == HighlightType.BelievedFoe);
+                })), Step.AttackSquare(11, 11))
+                .Turn("pike", 1, Notes("too far", ctx => Peek(ctx, gm => gm.OnAttackButtonPressed(), (gm, text) =>
+                {
+                    Note(ctx, "pike marks", gm.Grid.GetCell(12, 11).Highlight);
+                    gm.OnCellClicked(gm.Grid.GetCell(11, 10));
+                    Note(ctx, "pike still choosing", gm.CurrentSubPhase);
+                })), Step.AttackSquare(12, 11))
+                .Turn("ogre", 2, Step.Move(11, 11))
+                .Turn("hero", 2, Notes("remembers", ctx => NoteKnown(ctx, "hero knows", "hero", "ogre")), Step.AttackSquare(11, 11))
+                .Turn("pike", 2, Notes("remembers", ctx => NoteKnown(ctx, "pike knows", "pike", "ogre")), Step.AttackSquare(12, 10))
+                .Expect("The turns are Ui turns", Expect.All(Expect.Controller("hero", "ui"), Expect.Controller("pike", "ui")))
+                .Expect("The squares of its space that he can strike are marked", Expect.All(Fact("in reach", HighlightType.BelievedFoe + ", " + HighlightType.BelievedFoe), Fact("pike marks", HighlightType.BelievedFoe)))
+                .Expect("The far one is not", Fact("far one marked", false))
+                .Expect("A longspear does not reach the far one, and the choice stays open", Expect.All(Fact("pike still choosing", GameManager.PlayerSubPhase.SelectingAttackTarget),
+                    LogCount("\\(11, 10\\) is out of Pike's reach", 1)))
+                .Expect("Round 1: each blow goes to the square clicked, and hits", Expect.All(AtSquare("hero", 1, "11, 11", empty: false, hit: true), AtSquare("pike", 1, "12, 11", empty: false, hit: true)))
+                .Expect("Round 2: they remember where it stood", Expect.All(Fact("hero knows", "remembered"), Fact("pike knows", "remembered")))
+                .Expect("The swordsman's square finds it, the pikeman's does not", Expect.All(AtSquare("hero", 2, "11, 11", empty: false, hit: true), AtSquare("pike", 2, "12, 10", empty: true, hit: false)))
+                .Build();
+        }
+
+        /// <summary>
+        /// A dull fighter with two attacks in the dark, and a goblin beside him that he has not noticed; every draw gives its square. Round 1:
+        /// he clicks an empty square; the first blow goes astray and finds the goblin, he is asked again, and the second is aimed. Round 2: he
+        /// has forgotten it and clicks its very square; the first blow is drawn, the second goes on there without a question or a draw.
+        /// </summary>
+        private static ScenarioDef DarkFullAttackFindsUi()
+        {
+            Func<int, Func<TraceView, ExpectResult>> both = round => Expect.Count("attack",
+                e => e.Str("attacker") == "hero" && e.Round == round && e.Str("target") == "goblin" && e.Bool("hit") && e.Str("square") == "the square (11, 10)", 2, 2);
+            return Lit(LightLevel.Dark, "rules/fs-dark-full-attack-finds-ui", "Once a blow gone astray in the dark has found a foe, the rest of the full attack is aimed (DMG p.302)", "R4", "DR10", "CMB-429")
+                .Covers("batch 17 step 8b")
+                .MaxRounds(2)
+                .Pc("hero", Fighter("Hero", 6), 10, 10, Control.Ui)
+                .Tweak("hero", c => { RulesScenarios.StripOffHand(c); Dull(c); })
+                .Npc("goblin", "goblin_warrior", 11, 10, Control.Scripted)
+                .Tweak("goblin", c => { Sturdy(c); c.Stats.CanMakeAttacksOfOpportunity = false; })
+                .Initiative("goblin", "hero")
+                .Force(20, 18, null, -1)
+                .Force(100, 60, "Concealment miss chance", -1)
+                .Force(8, 5, "Random square in the dark", -1)
+                .Turn("goblin", 1, Step.Pass())
+                .Turn("hero", 1, Notes("knows nothing", ctx => LastKnownPositionTracker.Ensure(ctx.Get("hero")).ForgetTarget(ctx.Get("goblin"))),
+                    Step.FullAttackSquare(9, 11), Step.AnswerRetarget(11, 10))
+                .Turn("goblin", 2, Step.Pass())
+                .Turn("hero", 2, Notes("forgets it", ctx => LastKnownPositionTracker.Ensure(ctx.Get("hero")).ForgetTarget(ctx.Get("goblin"))), Step.FullAttackSquare(11, 10))
+                .Expect("The hero's turns are Ui turns", Expect.Controller("hero", "ui"))
+                .Expect("Round 1: the first blow is drawn, the second aimed, and both find the goblin", Expect.All(both(1), Rolls("Random square in the dark", 1, 1)))
+                .Expect("He was asked where the second should go", Expect.StepStatus("hero", 1, "AnswerRetarget", 0, "done"))
+                .Expect("Round 2: the same at its own square, with no question", Expect.All(both(2), Rolls("Random square in the dark", 2, 1), LogCount("Select a new melee target", 1)))
+                .Build();
+        }
+
+        /// <summary>
+        /// A dull blinded mage on the ground holds a shocking grasp; a flying goblin that it has not located hovers 5 ft. up beside it. The
+        /// player's list offers it still (until step 9), and the touch goes to its height: past the 50% on a d% of 60 it finds the goblin.
+        /// </summary>
+        private static ScenarioDef HeldTouchFlierUi()
+        {
+            return Squares("rules/fs-held-touch-flier-ui", "A blinded caster's held touch reaches for the height of the foe the player clicked (PHB p.141, p.152)", "batch 17 step 8b", "SPL-329", "SPL-156")
+                .MaxRounds(1)
+                .Pc("mage", Wizard("Mage"), 10, 10, Control.Ui)
+                .Tweak("mage", c =>
+                {
+                    Dull(c);
+                    foreach (SpellSlot slot in c.Spellcasting.SpellSlots)
+                        slot.IsUsed = true;
+                    c.Spellcasting.SyncPreparedSpellsFromSlots();
+                    c.Spellcasting.SetHeldTouchCharge(SpellDatabase.GetSpell(SpellNames.SHOCKING_GRASP).Clone(), null);
+                    c.ApplyCondition(CombatConditionType.Blinded, 10, "scenario");
+                })
+                .Npc("flier", "goblin_warrior", 11, 10, Control.Idle)
+                .Tweak("flier", c => { Sturdy(c); c.Stats.FlySpeedFeet = 60; c.Stats.FlyManeuverability = FlyManeuverability.Good; c.Stats.CanMakeAttacksOfOpportunity = false; })
+                .Elevation("flier", 5)
+                .Initiative("flier", "mage")
+                .Force(20, 18, null, -1)
+                .Force(100, 60, "Concealment miss chance", -1)
+                .Turn("mage", 1, Notes("knows nothing", ctx =>
+                {
+                    LastKnownPositionTracker.Ensure(ctx.Get("mage")).ForgetTarget(ctx.Get("flier"));
+                    NoteKnown(ctx, "known", "mage", "flier");
+                    Note(ctx, "height", ctx.Get("flier").ElevationFeet);
+                }), Step.DeliverHeld("flier"), Notes("after", ctx => Note(ctx, "held", ctx.Get("mage").Spellcasting.HasHeldTouchCharge)))
+                .Expect("The mage's turn is a Ui turn", Expect.Controller("mage", "ui"))
+                .Expect("It has no idea of the flier, 5 ft. up", Expect.All(Fact("known", "nothing"), Fact("height", 5)))
+                .Expect("The touch finds it and the charge is spent", Expect.All(Fact("held", "False"), LogCount("reaches for the square", 0)))
+                .Build();
+        }
+
+        /// <summary>
+        /// A dull fighter in the dark, and a goblin beside him that he has not noticed. Round 1: his click on the goblin's square goes astray to
+        /// the first of the eight around him. Round 2: he knows its square, and strikes there. Round 3: it slips along, and his click on its new
+        /// square goes astray again. An archer in the dark shoots north, whatever it clicks, and the arrow finds the goblin there.
+        /// </summary>
+        private static ScenarioDef DarkRandomSquareUi()
+        {
+            return Lit(LightLevel.Dark, "rules/fs-dark-random-square-ui", "A character that the dark blinds chooses only a square where it believes a foe to be; any other click goes astray (DMG p.302)", "R4", "DR10", "CMB-429", "CMB-094")
+                .Covers("batch 17 step 8b")
+                .MaxRounds(3)
+                .Pc("hero", Fighter("Hero", 5), 10, 10, Control.Ui)
+                .Tweak("hero", c => { RulesScenarios.StripOffHand(c); Dull(c); })
+                .Pc("archer", Fighter("Archer", 5), 3, 10, Control.Ui)
+                .Tweak("archer", c => { Longbow(c); Dull(c); })
+                .Npc("goblin", "goblin_warrior", 11, 10, Control.Scripted)
+                .Tweak("goblin", c => { Sturdy(c); c.Stats.CanMakeAttacksOfOpportunity = false; })
+                .Npc("north", "goblin_warrior", 3, 14, Control.Idle)
+                .Tweak("north", c => { Sturdy(c); c.Stats.CharacterName = "Far Goblin"; })
+                .Initiative("goblin", "north", "hero", "archer")
+                .Force(20, 18, null, -1)
+                .Force(100, 60, "Concealment miss chance", -1)
+                .Force(8, 1, "Random square in the dark", -1)
+                .Force(8, 1, "Random direction in the dark", -1)
+                .Turn("goblin", 1, Step.Pass())
+                .Turn("hero", 1, Notes("looks", ctx =>
+                {
+                    LastKnownPositionTracker.Ensure(ctx.Get("hero")).ForgetTarget(ctx.Get("goblin"));
+                    NoteKnown(ctx, "r1", "hero", "goblin");
+                    CharacterController hero = ctx.Get("hero");
+                    Peek(ctx, gm => gm.OnAttackDefensivelyButtonPressed(), (gm, text) =>
+                    {
+                        Note(ctx, "defensive told", hero.IsFightingDefensively && text.StartsWith("FIGHTING DEFENSIVELY") && text.Contains("any other click strikes a random square in reach"));
+                        gm.OnCellClicked(gm.Grid.GetCell(14, 14));
+                        Note(ctx, "defensive after", hero.IsFightingDefensively + ", " + gm.CurrentSubPhase);
+                    });
+                    Peek(ctx, gm => gm.OnAttackButtonPressed(), (gm, text) =>
+                    {
+                        Note(ctx, "dark", gm.Grid.GetCell(11, 10).Highlight);
+                        Note(ctx, "told", text.Contains("any other click strikes a random square in reach") && !text.Contains("Marked"));
+                    });
+                }), Step.AttackSquare(11, 10))
+                .Turn("archer", 1, Notes("aims", ctx =>
+                {
+                    LastKnownPositionTracker.Ensure(ctx.Get("archer")).ForgetTarget(ctx.Get("north"));
+                    Peek(ctx, gm => gm.OnAttackButtonPressed(), (gm, text) => Note(ctx, "archer told", text.Contains("any other click shoots in a random direction")));
+                }), Step.AttackSquare(3, 5))
+                .Turn("goblin", 2, Step.Pass())
+                .Turn("hero", 2, Notes("feels it", ctx =>
+                {
+                    LastKnownPositionTracker.Ensure(ctx.Get("hero")).Pinpoint(ctx.Get("goblin"));
+                    Peek(ctx, gm => gm.OnAttackButtonPressed(), (gm, text) =>
+                    {
+                        Note(ctx, "marked", gm.Grid.GetCell(11, 10).Highlight);
+                        Note(ctx, "beside it", gm.Grid.GetCell(11, 11).Highlight);
+                    });
+                }), Step.AttackSquare(11, 10))
+                .Turn("goblin", 3, Step.Move(11, 11))
+                .Turn("hero", 3, Step.AttackSquare(11, 11))
+                .Expect("The turns are Ui turns", Expect.All(Expect.Controller("hero", "ui"), Expect.Controller("archer", "ui")))
+                .Expect("The highlight and the prompt say that he cannot choose", Expect.All(Fact("r1", "nothing"), Fact("dark", HighlightType.BlindStrike), Fact("told", true), Fact("archer told", true)))
+                .Expect("So does the prompt of Fighting Defensively, and a click out of reach takes that declaration back (PHB p.140)", Expect.All(Fact("defensive told", true),
+                    Fact("defensive after", "False, " + GameManager.PlayerSubPhase.ChoosingAction)))
+                .Expect("Round 1: the click on the goblin's square goes to the first square, where nobody is", AtSquare("hero", 1, "9, 9", empty: true, hit: false))
+                .Expect("The arrow goes north and finds the goblin there", Expect.Count("attack", e => e.Str("attacker") == "archer" && e.Round == 1 && e.Str("target") == "north" && e.Bool("hit"), 1, 1))
+                .Expect("Round 2: the square he knows is marked, and struck", Expect.All(Fact("marked", HighlightType.BelievedFoe), Fact("beside it", HighlightType.BlindStrike),
+                    AtSquare("hero", 2, "11, 10", empty: false, hit: true)))
+                .Expect("Round 3: a click elsewhere goes astray", AtSquare("hero", 3, "9, 9", empty: true, hit: false))
+                .Expect("Nothing tells of the goblin he did not find", LogCount("\\(11, 11\\)|nobody|empty", 0))
+                .Build();
+        }
+
+        /// <summary>
+        /// A dull fighter under Sanctuary remembers a goblin at (13, 10), out of his reach; it has come beside him unseen. A click there with
         /// the Full Attack button and with the Attack button is refused before his ward ends, and the first spends nothing.
         /// </summary>
         private static ScenarioDef ClickRefusedAtFarSquare()
@@ -3936,7 +4248,7 @@ namespace Tests.Scenarios
                 CharacterController hero = ctx.Get("hero");
                 button(ctx.Gm);
                 Note(ctx, key + " choosing", ctx.Gm.CurrentSubPhase);
-                ctx.Gm.OnCellClicked(ctx.Gm.Grid.GetCell(ctx.Get("goblin").GridPosition));
+                ctx.Gm.OnCellClicked(ctx.Gm.Grid.GetCell(13, 10));
                 Note(ctx, key + " after", ctx.Gm.CurrentSubPhase);
                 Note(ctx, key + " ward", hero.Stats.SanctuaryActive);
                 Note(ctx, key + " actions", hero.Actions.HasStandardAction + "/" + hero.Actions.HasMoveAction);

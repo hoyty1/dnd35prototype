@@ -1,6 +1,6 @@
 # Batch 17: fair sight
 
-> Status (2026-12-24): **being built: steps 1 (senses as data), 2 (one sight rule), 3 (who is seen, in two parts, the second its item 6, invisibility), 3b (precision, lost Dexterity and Blind-Fight), 4 (what blocks the view), 4b (moving in fog), 5 (light, and the dark), 5b (torches and light spells), 6 (noticing the unseen), 6b (four hidden monsters, and who may be attacked), 7 (the other senses, true seeing and daylight), 7b (calling out a square) and 8 (attacking a square: the rules and the AI) are built; the others are not.** Re-anchored on **d1b711af** (2026-12-23) by the launch check. What moved since the last anchor b9926266: one commit of game code, d1b711af (one path search answers every square of a move choice, AI-019), which steps 3, 4, 4b, 5, 7 and 18 now name; and one commit of issue entries, 9f0628c0, which split CHR-190 and showed gaps in steps 6, 9, 10, 22d and 23 ("Not verified" lists every part that the launch check changed). Every member, file, issue id, suite and scenario filter that the plan names was looked up at d1b711af, and the counts marked "at b9926266" are the same there. Earlier on that day the plan was corrected against the books and the twelve groups of rules fixes built since a786226c; its other code claims are from f4ab1af5 (2026-12-18 and 2026-12-19). Every owner question is answered (2026-12-19: every default applies). Combat basics (`docs/designs/combat_basics.md`) is closed; the plan uses its steps 1, 2, 7, 9, 10, 10b, 10c, 13, 16-19 and 22b-22d, named below by their built members. No other rules fix is assumed: where a step builds part of an open issue, it names the issue.
+> Status (2026-12-24): **being built: steps 1 (senses as data), 2 (one sight rule), 3 (who is seen, in two parts, the second its item 6, invisibility), 3b (precision, lost Dexterity and Blind-Fight), 4 (what blocks the view), 4b (moving in fog), 5 (light, and the dark), 5b (torches and light spells), 6 (noticing the unseen), 6b (four hidden monsters, and who may be attacked), 7 (the other senses, true seeing and daylight), 7b (calling out a square), 8 (attacking a square: the rules and the AI) and 8b (attacking a square: the player's click) are built; the others are not.** Re-anchored on **d1b711af** (2026-12-23) by the launch check. What moved since the last anchor b9926266: one commit of game code, d1b711af (one path search answers every square of a move choice, AI-019), which steps 3, 4, 4b, 5, 7 and 18 now name; and one commit of issue entries, 9f0628c0, which split CHR-190 and showed gaps in steps 6, 9, 10, 22d and 23 ("Not verified" lists every part that the launch check changed). Every member, file, issue id, suite and scenario filter that the plan names was looked up at d1b711af, and the counts marked "at b9926266" are the same there. Earlier on that day the plan was corrected against the books and the twelve groups of rules fixes built since a786226c; its other code claims are from f4ab1af5 (2026-12-18 and 2026-12-19). Every owner question is answered (2026-12-19: every default applies). Combat basics (`docs/designs/combat_basics.md`) is closed; the plan uses its steps 1, 2, 7, 9, 10, 10b, 10c, 13, 16-19 and 22b-22d, named below by their built members. No other rules fix is assumed: where a step builds part of an open issue, it names the issue.
 
 Books are cited by printed page (PDF page = printed + 1) and never quoted at length. Paths are under `Assets/Scripts/` unless they start with `docs/`. "CB 9" means step 9 of the combat basics plan.
 
@@ -666,7 +666,7 @@ A "b", "c" or "d" step is a part split off so that one agent can build and revie
 | 7b | `fs-calls` | | Behaviour narrow | moves |
 | 8 | `fs-square-attack` | CMB-365, SPL-171; CMB-347, CMB-376, CMB-429 (narrowed) | Behaviour narrow | moves |
 | 8b | `fs-square-click` | CMB-376, CMB-429; CMB-094 (attack half) | Behaviour narrow | moves |
-| 9 | `fs-grope` | CMB-183, CMB-303, SPL-329 | Behaviour narrow | moves |
+| 9 | `fs-grope` | CMB-183, CMB-303, CMB-447, SPL-329 | Behaviour narrow | moves |
 | 10 | `fs-contact` | CMB-028, CHR-256 (both narrowed) | Behaviour broad | moves |
 | 12 | `fs-midpoint` | | Regression | |
 | 13 | `fs-seam` | | PURE | equal |
@@ -695,7 +695,7 @@ A "b", "c" or "d" step is a part split off so that one agent can build and revie
 1. Step 23. CHR-257 then stays open, and SPL-507 whole.
 2. Step 10. CMB-028 then keeps sight, the special senses and DR35's waiting creatures at the start, and the MM's conditional skill bonuses stay unread.
 3. The blindsense, tremorsense and light-sensitivity parts of step 7. CRE-308 then keeps tremorsense, and CRE-012 light sensitivity.
-4. Step 9. CMB-183 (its second look), CMB-303 and SPL-329 then stay open, and the AI's only way to find a silent, still foe is to wait.
+4. Step 9. CMB-183 (its second look), CMB-303, CMB-447 and SPL-329 then stay open, and the AI's only way to find a silent, still foe is to wait.
 
 **Never cut:** every other step. In particular:
 
@@ -791,7 +791,7 @@ TEST BUDGET:
 **Built 2026-12-24 in two parts: items 1 to 5, then item 6** (its scenarios `rules/fs-purge-reveals-ui`, `-ai` and `rules/fs-sphere-left` with it; its notes are at the end of this list). Three small parts of item 6 were brought forward by the step's review, because items 1 to 5 alone would have made them worse: SPL-431 (members of one sphere see each other), the end of Greater Invisibility's record with its spell (its part of SPL-058), and a member outside its sphere is visible (SPL-430; the second part built the end of its record on movement). As planned, with these choices:
 
 - The callers of `CanSee` ask one of four questions. *Sees it* (`SightRules.Sees`): `LastKnownPositionTracker.RecordSighting` and `AttemptListenChecks`, `AiCastChoiceHeuristics.VisibleEnemyEnergyThreat`, `PerceptionRules.ProcessTurnStart`, `DescribeChargeBlockingCreature`, the kiter's record of a square, two debug labels, Hypnotism, `UpdateEnemyLastKnownPositionForInvisibility` and the look after a move. *May aim an attack at it* (`SightRules.SeesOrStrikesBlind`): `CanLocateForRangedAttack` (or a pinpointed foe), the kiter's blind attack, `AIService.CanSeeTarget` and `GetPerceptionTargetingAdjustment`. *May aim this spell at it* (`SpellTargetingService.CanSeeOrTouch`): `IsValidTargetForSpell` and the AI's `CanFindSpellTarget`. *The miss chance*: `GetMissChance`.
-- **The stopgap is one method,** `SightRules.SeesOrStrikesBlind`. Steps 8, 8b and 9 delete it. It leaves out what Hide from Undead hides and, for shut eyes, the gazers they are shut against, as before.
+- **The stopgap is one method,** `SightRules.SeesOrStrikesBlind`. Steps 8, 8b and 9 delete it (steps 8 and 8b took every weapon attack off it; rays and the player's held touch are left for step 9). It leaves out what Hide from Undead hides and, for shut eyes, the gazers they are shut against, as before.
 - The miss chance has two public parts, `GetConcealmentMissChance` (what True Strike cancels and Improved Precise Shot weakens) and `GetNonConcealmentMissChance`; the attack core rolls the higher one left. `HasTotalConcealment` asks what hides a creature from view and nothing else. Step 3b's question, whether a source bars a sneak attack, is not answered yet.
 - Thrown Produce Flame (range 0, a ranged touch attack) is aimed as a ray is. A ray or ranged touch spell at an unseen ally stays allowed, as before (step 9).
 - A gazer's switch: the variants `gaze-off` and `gaze-on` of the gaze-stance entry, at once. The AI switches off while its allies in range stand to lose more hit points by the gaze than the foes it sees (`AIService.TryChooseGazeSwitchForAI`).
@@ -948,7 +948,7 @@ TEST BUDGET: `LightFieldTests` (new), `MovementLegalityTests`, `PathSearchTests`
 - **`IsHiddenByDarkness`** is the pair's question and `IsBlindedByDarkness` the creature's. `CannotUseEyesOn` joins the first with the Blinded condition, for Blink, the invisible attacker's +2, the last-known squares.
 - **Darkness is `MovementTerrain.FogAt`'s poor visibility**, so the step cost, the flier's climb, the 5-foot step, the run, the charge line and the 5-foot full-round move all read it with no change of their own; `PathSearch.cs` needed none. `DaylightAreaEffect.cs` changes in step 5b (its dim ring).
 - **Readings of the step** (RULES_COVERAGE 4.1): a dimly lit room is bright to low-light vision; a creature half in the light is seen at 20%; darkness and a Sleet Storm's ice multiply; Freedom of Movement does not help; Faerie Fire's outline shows its bearer in ordinary darkness; a gaze needs both sights.
-- **A creature that the dark blinds still strikes a foe's true square** (`SightRules.SeesOrStrikesBlind`), as a blinded one does (CMB-376): **steps 8 and 8b** must take both, and there DR10's random square belongs. A creature in the light gets no such help against a foe in the dark.
+- **A creature that the dark blinds still strikes a foe's true square** (`SightRules.SeesOrStrikesBlind`), as a blinded one does (CMB-376): **steps 8 and 8b** must take both, and there DR10's random square belongs (done). A creature in the light gets no such help against a foe in the dark.
 - **For step 7:** blindsight and true seeing do not help in the dark yet; `LightField.For` and `IsDarkFor` are the places. Done.
 - **The tint** (`UI/Presentation/LightTint.cs`) shows ordinary eyes' light on the ground, one picture for the whole party, not what each member sees. It is a beat of `CombatPresentation`. **Step 5b** must also call `LightField.Changed()` when a creature that bears a light has moved.
 - **A light spell in magical darkness** (added in the step's review): `LightField.ShinesInDarkness` alone decides whether a source keeps a square of a Darkness lit, for the light of the square and for the concealment (`SightZones.Area`, `LightAgainstDarkness.IsMagicallyDark`), at every height, in a bright room too, and farther for low-light vision. SightZones notices a bearer that walks by itself, through its stamp. Until step 5b no source is in play.
@@ -1013,7 +1013,7 @@ TEST BUDGET: `NoticeRulesTests` (new), `LastKnownPositionTrackerTests`, `NpcSkil
 - **UI-072:** the log says what was noticed, without a name, a die or a DC, and says nothing of a failure; the numbers go to `Debug.Log`.
 - **Readings** beyond the plan's (RULES_COVERAGE 4.1): anything that blocks line of effect counts as a door (+5); a hostile cast without words counts as fighting; bardic music is speech.
 - **For step 9:** `NoticeRules.SpotDc` has the DCs of 30 and 40 for a foe that holds still; no free check uses them (R10).
-- **For steps 8 and 8b:** `StandsWhereBelieved` is what an attack at a believed square may ask, and nobody else. A square that a blow told is pinpointed only until the victim's next turn begins, then remembered (DR8). Until step 8b that leaves a struck PC archer without a target on its own turn, while an AI archer shoots at any last-known square (CMB-094).
+- **For steps 8 and 8b:** `StandsWhereBelieved` is what an attack at a believed square may ask, and nobody else. A square that a blow told is pinpointed only until the victim's next turn begins, then remembered (DR8). Until step 8b that left a struck PC archer without a target on its own turn, while an AI archer shot at any last-known square; both shoot at it now.
 
 ### 6b. Four hidden monsters, and who may be attacked (`fs-hidden-monsters`)
 
@@ -1080,7 +1080,7 @@ TEST BUDGET: `NoticeRulesTests`, `MirrorImageRulesTests`, `SeeInvisibleRulesTest
 
 - **`Combat/Core/OtherSenses.cs`** holds all of item 1 and 2: `BlindsightFeetOf`, `PerceivesByBlindsight`, `LacksSight`, `HasTrueSeeing`, `SeesTruly`, `SeesInvisible`, and `Feel` with `FeltBy` for the senses that tell a square or a presence. `CreatureSenses.HearingSkillBonus` is new data: the +4 that goes with a lost hearing.
 - **Four questions in `SightRules`:** `Sees` (by any sense that counts as sight: the fight), `SeesWithEyes` (gazes, figments), `HasNoEyes` (blinded, or without sight) and `IsBlind` (no eyes and no working blindsight: the Blinded row). `SightQuery.IgnoreBlur` became `EyesOnly`. A new test for blindness asks `IsBlind`, not the condition.
-- **A creature without eyes** sees nothing beyond its blindsight (cause `Sightless`). `SeesOrStrikesBlind` still lets it go for such a foe's true square, as a blinded one does: **steps 8 and 8b** take that too.
+- **A creature without eyes** sees nothing beyond its blindsight (cause `Sightless`). `SeesOrStrikesBlind` still lets it go for such a foe's true square, as a blinded one does: **steps 8 and 8b** take that too (done).
 - **Steps 8 and 9:** blindsense, tremorsense and a smell within 5 feet pinpoint through `LastKnownPositionTracker.Pinpoint`, at the turn start and whenever the foe or the observer moves; tremorsense only a foe that has moved or acted. The direction of a smell is the move action of step 9.
 - **Step 10** asks `OtherSenses` for the senses at the start; `Feel` needs "moved or acted" for tremorsense, which at the start is DR30's.
 - **Light sensitivity** (`Combat/Core/LightSensitivityRules.cs`) is no condition but follows from the place, as the dark does; only the drow's round of blindness is one.
@@ -1109,12 +1109,12 @@ TEST BUDGET: `CallRulesTests` (new), `BardClassRulesTests`; `rules/bard*`, `rule
 - **`CanHear`:** the rule asks `EncounterAwareness` and `LanguageDependentRules`, which hold the same tests as `BardicMusicRules.CanHear` and sleep besides.
 - **`CharacterStats.NoSpeechTag`** is new data: creatures of Intelligence 3 or more that do not speak, fifteen because their MM entry says so, seven because it names no language and their Intelligence gives no bonus (MM p.7), and every animal or magical beast that the celestial or fiendish template raises to Intelligence 3 (`OutsiderTemplateBase.ApplyStatAdjustments`).
 - **The log line** names the square, never the foe, and counts from the board's corner. It is printed for both sides; **step 22d** decides what the player's screen shows of an enemy's call.
-- A PC archer cannot yet shoot at a square it was told in its own turn (CMB-094, step 8b); in melee it can strike there.
+- A PC archer shoots at a square it was told since step 8b, as it could strike there in melee.
 - **Readings of the step** (RULES_COVERAGE 4.1): one row, eleven readings.
 
 ### 8. Attacking a square: the rules and the AI (`fs-square-attack`)
 
-IDs: closes SPL-171 and CMB-365 (CMB-430 closed at step 6); narrows CMB-347 (the trigger; the panel's list is step 22's), CMB-429 and CMB-376 (the AI's half of both). Behaviour, *narrow*. The player keeps today's target list until step 8b.
+IDs: closes SPL-171 and CMB-365 (CMB-430 closed at step 6); narrows CMB-347 (the trigger; the panel's list is step 22's), CMB-429 and CMB-376 (the AI's half of both). Behaviour, *narrow*. The player kept its old target list until step 8b.
 
 Files: `Combat/Core/AttackIntent`, `AttackLegality` (a new `CheckSquare`), `AttackSequence.cs`, `CombatResult.cs`; `_Core/GameManager.AttackCore.cs`, `GameManager.AttackResolved.cs`, `GameManager.NPCTurns.cs` (the miss counter); `Services/CombatFlowService.cs`, `AIService.cs` (the kiter's blind attack); `CharacterController.cs`; `SpellCaster.cs`; the attack executors in `Combat/Actions/Executors/`; `Combat/Core/ReadyRules.cs`, `Combat/Actions/Executors/GameManager.ReadyAction.cs`, `AI/AiReadyChoice.cs`, `Services/DispelMagicService.cs`; `Combat/Core/FeatAttackRules.cs`. Several of these stop when there is no target creature today.
 
@@ -1133,9 +1133,9 @@ TEST BUDGET: `AttackLegalityTests`, `AttackSequenceStepTests`, `LastKnownPositio
 **Built 2026-12-24** (`docs/TESTING.md` 3.2). What later steps must know:
 
 - **`Combat/Core/AttackAim.cs`** (new): `AttackAim` is where one step goes (square, height, drawn at random or not, the foe that is `Meant`, the creature that is `Struck` or null), and `SquareAttackRules` the rule. `Check` stands before `AttackLegality.Check` for every step of `GameManager.RunAttackSequence`, for the AI's guard (`AiAttackGuard`), for a readied attack and for Whirlwind Attack. Its aim is null for a foe the attacker sees, which is tested as before.
-- **The switch for step 8b is the parameter `believes`:** true for the AI, a readied attack and a Whirlwind Attack. A player's click passes false: it goes to the believed square when the character has one in mind (as the automatic miss did), and otherwise to the clicked creature's own place. Step 8b hands in a square instead and deletes that branch with `SightRules.SeesOrStrikesBlind`'s player half.
+- **The switch for step 8b was the parameter `believes`** (gone since that step): true for the AI, a readied attack and a Whirlwind Attack. A player's click passes false: it goes to the believed square when the character has one in mind (as the automatic miss did), and otherwise to the clicked creature's own place. Step 8b hands in a square instead and deletes that branch with `SightRules.SeesOrStrikesBlind`'s player half.
 - **`StepAim`** on the attacker holds the aim during one step's roll and is null outside it. `CombatResult` carries `AtUnseenSquare`, `StruckEmptySquare` and `AimedAt`; `IsPlainMiss` is the text of R11 and also hides the sneak attack, damage and AC lines (**step 22b** reads it). The scenario trace shows `square` and `empty`.
-- **A click is refused** when the believed square is out of reach, though the foe stands nearer; before, it was an automatic miss at any distance. Every click gate asks `GameManager.ClickLegality`, the executor's own test of the same step, before a ward ends or the attack is made; step 8b gives it the clicked square.
+- **A click is refused** when the believed square is out of reach, though the foe stands nearer; before, it was an automatic miss at any distance. Every click gate asks `GameManager.ClickLegality`, the executor's own test of the same step, before a ward ends or the attack is made; step 8b gave it the clicked square.
 - **A Cleave at a pinpointed square goes at the square** (`CleaveRules.AimAt`), whoever stands there, like every other step; one at a foe that nobody notices is not offered.
 - **A held touch goes the same way** (`TouchAttackRules.MissedHeldTouchText`): a miss reads the same whether the foe or nobody was in the square, the charge is kept, and the reach ends the toucher's own invisibility either way. The menu comes back after a touch at nobody.
 - **A blow at an empty square is heard** (`NoticeRules.FoughtOrSpoke`), like any other blow.
@@ -1144,8 +1144,8 @@ TEST BUDGET: `AttackLegalityTests`, `AttackSequenceStepTests`, `LastKnownPositio
 - **The AI sees with `SightRules.Sees` only** (`AIService.CanSeeTarget`). A blinded creature, or one without eyes whose foes are beyond its blindsight, no longer walks straight to a foe it never noticed: it searches (`rules/fs-eyeless-approach-ai`).
 - **Parts of step 18 came along**, marked there: a creature that attacks a believed square must judge reach and walk by it.
 - **Two dice on every attack at an unseen foe** move the hash of any fight that has one.
-- **Left:** maneuvers and touch attacks by maneuver, the AI's Spring Attack and Shot on the Run plans, and the range tests named at step 18 still use the true place; rays are step 9's.
-- **Readings of the step** (RULES_COVERAGE 4.1): one row, thirteen readings. The review added five scenarios (`rules/fs-cleave-at-square`, `rules/fs-click-refused-at-far-square-ui`, `rules/fs-held-touch-same-text-ui`, `-ai`, `rules/fs-no-grab-of-friend-ai`) and filed CMB-446: the Attack button pays before the click, so a refused click keeps the payment; step 8b's click should pay when it is accepted.
+- **Left:** maneuvers and touch attacks by maneuver, the AI's Spring Attack and Shot on the Run plans, and the range tests named at step 18 still use the true place; rays and maneuvers (CMB-447) are step 9's.
+- **Readings of the step** (RULES_COVERAGE 4.1): one row, thirteen readings. The review added five scenarios (`rules/fs-cleave-at-square`, `rules/fs-click-refused-at-far-square-ui`, `rules/fs-held-touch-same-text-ui`, `-ai`, `rules/fs-no-grab-of-friend-ai`) and filed CMB-446: the Attack button pays before the click, so a refused click keeps the payment; step 8b left that as it is (see its note).
 
 ### 8b. Attacking a square: the player's click (`fs-square-click`)
 
@@ -1161,17 +1161,32 @@ New scenarios: `rules/fs-attack-square-ui`; `rules/fs-dark-random-square-ui`.
 
 TEST BUDGET: `AttackLegalityTests`, `ActionPanelParityTests`; `rules/*invisib*`, `rules/blinded-*`, `rules/*-ui`; the full set.
 
+**Built 2026-12-24, reviewed and finished 2026-12-25** (TESTING 3.2 and 3.4, RULES_COVERAGE 4.1). CMB-376 and CMB-429 are closed; CMB-094 keeps the token of an unseen creature (steps 22 and 24). What later steps need:
+
+- **One method reads a click:** `GameManager.PickAttackAt` (`_Core/GameManager.AttackSquareClick.cs`) for the Attack, Full Attack, Dual Wield, off-hand, natural-attack, Flurry, Smite and Fighting Defensively buttons and for the new target of a full attack. In this order: a foe the character sees in range; the unseen foe it believes to be in that square; anybody else it sees; the square itself. A creature it sees out of reach is no square to strike at.
+- **An attack at a chosen square** carries `AttackSequenceRequest.InitialSquare`, then `AttackStepChoice.Square`, both an `AttackSquare?` (`Combat/Core/AttackSequence.cs`): `AttackSquare.Free(square, feet)` is a square and its height with no foe of the character's own in mind there; `AttackSquare.OfBelievedFoe(square)` is the square clicked in the space where it believes its `Target` to be, which matters for a foe of more than one square. A free square's `Target` is only a stand-in (`SquareAttackRules.StandIn`, the nearest living foe) that gives the roll a creature when nobody is there. **No text may name it:** ask `GameManager.AttackedText`.
+- **`believes` is gone:** `SquareAttackRules.Check` goes by belief for everybody, `CheckSquare` judges a chosen square. A full attack goes on at its square until it fells somebody there, then asks again; it also asks when nobody is in sight, as long as the character has cause to strike at what it does not see (`SuspectsAnUnseenFoe`). Before each later step it reads its free square again, as a click on it would be read now, and it asks anew after a step that the dark sent astray (`AttackSequenceStep.Aim`) and that hit a foe.
+- **Big foes:** each square of a believed space is judged and marked by itself, and one out of reach is refused with the choice left open. A creature that also fills an adjacent square is too near for a reach weapon at every one of its squares, for the AI's blows too (`SquareAttackRules.StruckIn`, `NearestIsTooNear`; PHB p.113).
+- **The buttons with their own prompt** (natural attack, Fighting Defensively, Dual Wield) add `_unseenAttackText` to it. **A click that chooses nothing** closes the choice through `CancelPendingAttackTargeting`, which takes back a Fighting Defensively declaration with which nothing was attacked.
+- **Highlights:** `HighlightType.BelievedFoe` and `BlindStrike`, set by `ShowUnseenAttackSquares`, which also gives the prompt its words. **Step 16** may replace them. With nobody in sight the Attack button now waits for a square; before, it said so and closed.
+- **A square that the character can see into is struck as chosen,** also from the dark (`StrikesAtRandom` asks `LightField.IsDarkFor`).
+- **Spring Attack, Shot on the Run and Manyshot** judge an unseen target by the square it is believed to be in (`SquareAttackRules.KnownSpaceOf`), for the player and the AI alike, and need such a square: no Manyshot goes in a random direction (`rules/fs-spring-attack-at-square-ui`). The 5-foot step offered inside a full attack does the same. Maneuvers do not yet (CMB-447, step 9 item 4).
+- **Left for step 9:** `SeesOrStrikesBlind` serves rays and the player's held touch. A held touch at a foe the character has no idea of reaches for the square that was clicked, at the height that was aimed at (`rules/fs-held-touch-flier-ui`), and in the dark for a random one.
+- **CMB-446 stays open** (step 8's note wanted it here): the Rapid Shot declaration, the wall attack and a pinned scenario build on the payment at the button.
+- **Harness:** `Step.AttackSquare(x, y)`, `FullAttackSquare(x, y)` and `AnswerRetarget(x, y)`. A Ui attack step that names a creature its actor does not see clicks the square the actor believes it to be in, else its true one, as a lucky guess. A new target that no step answers is cancelled.
+
 ### 9. Groping, a second look, and rays at a square (`fs-grope`)
 
-IDs: closes CMB-183 (narrowed by step 6), CMB-303 and SPL-329. Behaviour, *narrow*.
+IDs: closes CMB-183 (narrowed by step 6), CMB-303, SPL-329 and CMB-447. Behaviour, *narrow*.
 
 Files: `Combat/Actions/ActionIds.cs`, `ActionCatalog.cs`, the legal action set and new executors; `UI/Combat/CombatUI.cs`, `ActionButtonPanel.cs`, `_Core/SceneBootstrap.cs`; `AIService.cs`, `AI/AISpellcastingStrategist.cs` (`CanSeeSpellTarget`); `GameManager.SpellCasting.cs`; the cast core's target test.
 
 1. Grope (R12): a standard action, a button for the player, and an AI choice when it knows a foe is near and has nothing better. The player's buttons for this and for item 2 are offered at any time in a fight, because a button that appears only near an unseen foe gives it away.
 2. Look or listen again (R10): a move action that rolls Spot or Listen once more, as the actor chooses, with no penalty (PHB p.79, p.83; CMB-183). No Spot while it is blinded or its sight is blocked. Squares it has already pinpointed stay. For both sides. Drop this half first if the step is too large; CMB-183 then stays open.
 3. Rays may name a square, and need no sight of the target (R14, PHB p.175): `GameManager.IsValidTargetForSpell`, `CheckCastTargetLegality` and the AI's `CanSeeSpellTarget` let a ray through as they do a ranged attack. Creatures and obstacles in the line still count. A caster that is blinded by darkness and has not pinpointed its foe fires in a random direction (R4).
+4. A maneuver at an unseen foe goes to a square too (CMB-447, filed at step 8b's review; PHB p.152, DMG p.295), for the player and the AI: the touch, or the attack roll of a disarm or sunder, is aimed with `SquareAttackRules` in the shared maneuver core, and `ShowSpecialAttackTargets` marks believed squares, not true ones. Drop this one too if the step is too large; CMB-447 then stays open.
 
-New scenarios: `rules/fs-grope-ui`, `-ai`; `rules/fs-look-again-ui`, `-ai`; `rules/fs-ray-at-square`.
+New scenarios: `rules/fs-grope-ui`, `-ai`; `rules/fs-look-again-ui`, `-ai`; `rules/fs-ray-at-square`; `rules/fs-trip-at-square-ui`, `-ai`.
 
 TEST BUDGET: `ActionCatalogTests`, `ActionPanelParityTests`, `SpellTargetingServiceTests`; `rules/*invisib*`, `rules/ai-ranged-touch-natural-one`, `rules/cast-pair-*`, `rules/ui-touch-miss-holds-charge`, `rules/held-charge-*`, `rules/cb-*`; the full set.
 
@@ -1496,7 +1511,7 @@ What a player will notice after stage 1: rogues cannot sneak attack through dark
   - CHR-210, CHR-212, CMB-059, CMB-167, CMB-302, CMB-311, CMB-349, CMB-350, CMB-372, CMB-382, CRE-300 (3b, done; CMB-048 with them);
   - CMB-281, CMB-374, CRE-468, GRID-009, GRID-055, GRID-056, SPL-065 (4, done); CHR-249, CMB-411, SPL-208, SPL-469, SPL-470 (4b, done); CRE-481 (5b, done; SPL-212 with it);
   - CMB-182, CMB-228, CMB-341, CMB-427, CMB-430 (6, done; CMB-430 ahead of step 8); AI-049, AI-050, CRE-297, CRE-390, CRE-397 (6b, done); CRE-357, SPL-485 (7, done); CRE-452 (7b, done);
-  - CMB-365, SPL-171 (8, done); CMB-376, CMB-429 (8b); CMB-183, CMB-303, SPL-329 (9);
+  - CMB-365, SPL-171 (8, done); CMB-376, CMB-429 (8b, done); CMB-183, CMB-303, CMB-447, SPL-329 (9);
   - AI-092 (13b); AI-011 (20); CHR-257 (23, if it is not cut); AI-051, CMB-094, CMB-347, UI-054 (24).
 - **Narrowed (the part that stays open):**
 

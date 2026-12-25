@@ -8210,7 +8210,7 @@ public partial class GameManager : MonoBehaviour
         _currentAttackType = AttackType.Melee;
         CurrentSubPhase = PlayerSubPhase.SelectingAttackTarget;
         ShowAttackTargets(pc);
-        CombatUI?.SetTurnIndicator($"ATTACK ({resolvedLabel}): Click an enemy to attack!");
+        CombatUI?.SetTurnIndicator($"ATTACK ({resolvedLabel}): Click an enemy to attack!{_unseenAttackText}");
     }
 
     /// <summary>
@@ -8746,7 +8746,6 @@ public partial class GameManager : MonoBehaviour
         _highlightedCells.Clear();
         CombatUI.SetActionButtonsVisible(false);
 
-        bool hasTarget = false;
         bool anyFlanking = false;
         List<CharacterController> allCombatants = GetAllCharacters();
 
@@ -8755,15 +8754,19 @@ public partial class GameManager : MonoBehaviour
             && offHandWeapon.IsThrown
             && offHandWeapon.RangeIncrement > 0;
 
+        int zoneSquares = Mathf.Max(1, attacker.GetMeleeMaxAttackDistance(offHandWeapon));
         if (hasValidThrownWeapon)
         {
             int maxRangeSquares = RangeCalculator.GetMaxRangeSquares(offHandWeapon.RangeIncrement, true);
             ShowRangeZoneHighlights(attacker, offHandWeapon.RangeIncrement, maxRangeSquares, true);
+            zoneSquares = maxRangeSquares;
         }
+        else
+            ShowMeleeRangeZoneHighlights(attacker, attacker.GetMeleeMinAttackDistance(offHandWeapon), zoneSquares);
 
         foreach (CharacterController candidate in allCombatants)
         {
-            if (candidate == attacker || !IsOffHandTargetInRange(attacker, candidate, offHandWeapon, useThrownRange))
+            if (candidate == attacker || !IsOffHandTargetInRange(attacker, candidate, offHandWeapon, useThrownRange) || !SightRules.Sees(attacker, candidate))
                 continue;
 
             SquareCell targetCell = Grid.GetCell(candidate.GridPosition);
@@ -8776,41 +8779,28 @@ public partial class GameManager : MonoBehaviour
                 : (flanking ? HighlightType.Flanking : HighlightType.AttackRange);
             targetCell.SetHighlight(highlightType);
             _highlightedCells.Add(targetCell);
-            hasTarget = true;
             anyFlanking |= flanking;
         }
 
         Debug.Log($"[Attack][OffHand] Target scan complete attacker={attacker.Stats.CharacterName} mode={(useThrownRange ? "Thrown" : "Melee")} highlightedTargets={_highlightedCells.Count} weapon={offHandWeapon?.Name ?? "none"}");
 
-        if (hasTarget)
+        // What the attacker does not see, and what the dark hides (batch 17 step 8b). The choice stays open with nobody in sight: any
+        // square in reach may be attacked.
+        AttackIntent intent = AttackIntent.ForMode(useThrownRange ? AttackMode.Thrown : AttackMode.Melee, offHandWeapon);
+        string unseenText = ShowUnseenAttackSquares(attacker,
+            GetCellsInChebyshevRange(attacker.GridPosition, zoneSquares + Mathf.Max(0, attacker.GetVisualSquaresOccupied() - 1)), intent);
+        string prompt = _highlightedCells.Count > 0 || unseenText.Length > 0 ? "Click an enemy to attack!" : "No enemy in sight: click a square to attack it";
+        string weaponName = offHandWeapon != null ? offHandWeapon.Name : "Off-hand";
+        if (useThrownRange)
         {
-            string weaponName = offHandWeapon != null ? offHandWeapon.Name : "Off-hand";
-            if (useThrownRange)
-            {
-                string rangeText = string.Empty;
-                if (hasValidThrownWeapon)
-                {
-                    int maxRangeFeet = RangeCalculator.GetMaxRangeFeet(offHandWeapon.RangeIncrement, true);
-                    rangeText = $" ({offHandWeapon.RangeIncrement} ft increment, max {maxRangeFeet} ft)";
-                }
-
-                CombatUI.SetTurnIndicator($"OFF-HAND THROWN ATTACK ({weaponName}){rangeText}: Click an enemy to attack!");
-            }
-            else
-            {
-                string flankText = anyFlanking ? " (FLANKING available! +2 to hit)" : string.Empty;
-                CombatUI.SetTurnIndicator($"OFF-HAND ATTACK ({weaponName}): Click an enemy to attack!{flankText}");
-            }
+            string rangeText = hasValidThrownWeapon
+                ? $" ({offHandWeapon.RangeIncrement} ft increment, max {RangeCalculator.GetMaxRangeFeet(offHandWeapon.RangeIncrement, true)} ft)" : string.Empty;
+            CombatUI.SetTurnIndicator($"OFF-HAND THROWN ATTACK ({weaponName}){rangeText}: {prompt}{unseenText}");
         }
         else
         {
-            _isSelectingOffHandTarget = false;
-            _isSelectingOffHandThrownTarget = false;
-            _currentOffHandBAB = 0;
-            _currentOffHandWeapon = null;
-            string mode = useThrownRange ? "throw" : "melee";
-            CombatUI.ShowCombatLog(CombatLogHelper.Warning("⚠", $"{attacker.Stats.CharacterName} has no enemies in off-hand {mode} range."));
-            StartCoroutine(ReturnToActionChoicesAfterDelay(0.9f));
+            string flankText = anyFlanking ? " (FLANKING available! +2 to hit)" : string.Empty;
+            CombatUI.SetTurnIndicator($"OFF-HAND ATTACK ({weaponName}): {prompt}{unseenText}{flankText}");
         }
     }
 
@@ -9708,7 +9698,7 @@ public partial class GameManager : MonoBehaviour
         _pendingAttackMode = PendingAttackMode.Single;
         CurrentSubPhase = PlayerSubPhase.SelectingAttackTarget;
         ShowAttackTargets(pc);
-        CombatUI?.SetTurnIndicator("FIGHTING DEFENSIVELY (STD): Select target");
+        CombatUI?.SetTurnIndicator("FIGHTING DEFENSIVELY (STD): Select target" + _unseenAttackText);
         CombatUI?.ShowCombatLog(CombatLogHelper.Defensive("🛡", $"{pc.Stats.CharacterName} declares Fighting Defensively (Std): -4 attack, +2 AC."));
         UpdateAllStatsUI();
     }
@@ -9743,7 +9733,7 @@ public partial class GameManager : MonoBehaviour
         _pendingAttackMode = PendingAttackMode.FullAttack;
         CurrentSubPhase = PlayerSubPhase.SelectingAttackTarget;
         ShowAttackTargets(pc);
-        CombatUI?.SetTurnIndicator("FULL ATTACK (DEF): Select target");
+        CombatUI?.SetTurnIndicator("FULL ATTACK (DEF): Select target" + _unseenAttackText);
         CombatUI?.ShowCombatLog(CombatLogHelper.Defensive("🛡", $"{pc.Stats.CharacterName} declares Full Attack (Def): -4 attack, +2 AC."));
         UpdateAllStatsUI();
     }
@@ -9834,7 +9824,7 @@ public partial class GameManager : MonoBehaviour
                 : string.Empty;
 
         ShowAttackTargets(pc);
-        CombatUI.SetTurnIndicator($"DUAL WIELD: Select target {penaltyInfo}{offHandInfo}");
+        CombatUI.SetTurnIndicator($"DUAL WIELD: Select target {penaltyInfo}{offHandInfo}{_unseenAttackText}");
     }
 
     public void OnEndTurnButtonPressed()

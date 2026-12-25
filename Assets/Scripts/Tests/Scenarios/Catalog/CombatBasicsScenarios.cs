@@ -3340,7 +3340,7 @@ namespace Tests.Scenarios
         }
 
         /// <summary>Puts a longspear (10-ft reach, PHB p.113) in the hands, nothing in the off hand and no other weapon in the pack.</summary>
-        private static void WieldLongspear(CharacterController c)
+        internal static void WieldLongspear(CharacterController c)
         {
             global::Inventory inv = Inv(c);
             if (inv == null)

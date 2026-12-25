@@ -147,7 +147,7 @@ public partial class GameManager
             return "Spring Attack moves at least 5 ft before the attack (PHB p.100)";
 
         // 2. The attack from the attack square.
-        if (!MoveAttackMoveRules.CanAttackFrom(mover, req.Kind, req.Target, req.AttackSquare, attackFeet))
+        if (!MoveAttackMoveRules.CanAttackFrom(mover, req.Kind, req.Target, req.AttackSquare, attackFeet, req.TargetSquare))
             return req.Kind == MoveAttackMoveKind.SpringAttack
                 ? "the target is not within reach or line of effect of the attack square"
                 : "the target is not within range or line of effect of the attack square";
@@ -297,12 +297,13 @@ public partial class GameManager
 
             // 2. The attack.
             string noAttack = MoveAttackMoveRules.TargetRefusal(mover, target);
-            if (noAttack == null && !MoveAttackMoveRules.CanAttackFrom(mover, req.Kind, target, mover.GridPosition, mover.ElevationFeet))
+            if (noAttack == null && !MoveAttackMoveRules.CanAttackFrom(mover, req.Kind, target, mover.GridPosition, mover.ElevationFeet, req.TargetSquare))
                 noAttack = req.Kind == MoveAttackMoveKind.SpringAttack ? "the target is not within reach" : "the target is not within range or line of effect";
             if (noAttack == null)
             {
-                Legality gate = AttackLegality.Check(mover, target, DirectAttackKind.Weapon, null,
-                    AttackLegalityChecks.Sphere | AttackLegalityChecks.HoldBar | AttackLegalityChecks.Ward | AttackLegalityChecks.Charm | AttackLegalityChecks.LineOfEffect);
+                Legality gate = SquareAttackRules.Check(mover, target, DirectAttackKind.Weapon, null,
+                    AttackLegalityChecks.Sphere | AttackLegalityChecks.HoldBar | AttackLegalityChecks.Ward | AttackLegalityChecks.Charm | AttackLegalityChecks.LineOfEffect,
+                    stepRange: false, out _, req.TargetSquare);
                 if (!gate.Ok)
                     noAttack = gate.Reason;
             }
@@ -315,6 +316,8 @@ public partial class GameManager
             // Sanctuary and Hide from Undead end when the warded creature attacks (PHB p.274, p.241).
             CombatFlowService.BreakProtectiveWardsOnAttack(mover);
             AttackSequenceRequest attack = AttackSequenceRequest.ForMoveAttackMove(this, mover, target, req.Kind, req.Source);
+            if (req.TargetSquare.HasValue)
+                attack.InitialSquare = AttackSquare.OfBelievedFoe(req.TargetSquare.Value);
             var seq = new AttackSequenceOutcome();
             yield return RunAttackSequence(attack, seq);
             req.Attacked = seq.AttacksMade > 0 || seq.StepsLostToWard > 0;

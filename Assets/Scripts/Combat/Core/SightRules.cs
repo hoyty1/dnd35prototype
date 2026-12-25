@@ -304,10 +304,10 @@ public static class SightRules
         => viewer != null && (HasNoEyes(viewer) || IsHiddenByDarkness(viewer, subject));
 
     /// <summary>
-    /// Whether <paramref name="attacker"/> may aim an attack at <paramref name="target"/> as a creature: it sees it, or it is
-    /// blinded or without eyes, by the dark around it too, and strikes blind at every foe it could attack if it saw nothing amiss. The second half is a stopgap of
-    /// batch 17 step 3 for the player's target list, which step 8b deletes; the AI attacks squares since step 8 (<see
-    /// cref="SquareAttackRules"/>). It leaves out a creature Hide from Undead hides from the attacker and, for shut eyes, the gazers they
+    /// Whether <paramref name="attacker"/> may aim a ray or a touch spell at <paramref name="target"/> as a creature: it sees it, or it
+    /// is blinded or without eyes, by the dark around it too, and strikes blind at every foe it could attack if it saw nothing amiss.
+    /// The second half is a stopgap of batch 17 step 3, which step 9 deletes (SPL-329); attacks go at squares since steps 8 and 8b
+    /// (<see cref="SquareAttackRules"/>). It leaves out a creature Hide from Undead hides from the attacker and, for shut eyes, the gazers they
     /// are shut against, as before step 3.
     /// </summary>
     internal static bool SeesOrStrikesBlind(CharacterController attacker, CharacterController target)

@@ -792,7 +792,7 @@ public partial class GameManager
         AttackIntent intent = ReadyRules.AttackIntentFor(readier);
         return SquareAttackRules.Check(readier, target, DirectAttackKind.Weapon, intent,
             AttackLegalityChecks.Sphere | AttackLegalityChecks.HoldBar | AttackLegalityChecks.Ward | AttackLegalityChecks.Charm | AttackLegalityChecks.LineOfEffect,
-            believes: true, stepRange: true, out _).Ok;
+            stepRange: true, out _).Ok;
     }
 
     /// <summary>Whether <paramref name="readier"/> hears the words of <paramref name="caster"/>'s casting <paramref name="req"/> (DR31); false for no casting.</summary>

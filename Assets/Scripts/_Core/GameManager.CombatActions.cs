@@ -150,14 +150,19 @@ public partial class GameManager
             }
         }
 
-        if (hasTarget)
+        // What the character does not see (batch 17 step 8b): where it believes its foes to be, and where the dark lets it choose nothing.
+        AttackIntent squareIntent = NextStepIntent(PendingAttackRequest(pc, null), pc, out _, out _);
+        string unseenMsg = _unseenAttackText = ShowUnseenAttackSquares(pc, allCells, squareIntent);
+
+        if (hasTarget || unseenMsg.Length > 0)
         {
             string flankMsg = anyFlanking ? " (FLANKING available! +2 to hit)" : "";
             string wallMsg = hasWallTarget ? " | Wall of Ice can be targeted" : "";
             bool hasAnyFriendlyTarget = false;
             foreach (var hc in _highlightedCells)
             {
-                if (hc.IsOccupied && hc.Occupant != pc && !hc.Occupant.Stats.IsDead && !TeamUtility.IsEnemy(pc, hc.Occupant))
+                CharacterController marked = GetAttackTargetInCell(pc, hc);
+                if (marked != null && !TeamUtility.IsEnemy(pc, marked))
                 {
                     hasAnyFriendlyTarget = true;
                     break;
@@ -193,33 +198,25 @@ public partial class GameManager
             }
 
             if (CombatUI.TurnIndicatorText != null && !CombatUI.TurnIndicatorText.text.Contains("DUAL WIELD"))
-                CombatUI.SetTurnIndicator($"{modeStr}: Click a target to attack!{flankMsg}{wallMsg}{friendlyMsg}{rangeMsg}");
+                CombatUI.SetTurnIndicator($"{modeStr}: Click a target to attack!{unseenMsg}{flankMsg}{wallMsg}{friendlyMsg}{rangeMsg}");
         }
         else
         {
-            string noRangeMsg = isRangedWeapon ? "No targets within maximum range!" : "No targets in range!";
-            CombatUI.SetTurnIndicator(noRangeMsg);
-            StartCoroutine(ReturnToActionChoicesAfterDelay(1.5f));
+            // The choice stays open: any square in reach may be attacked, and that nobody is in sight says nothing of who is there.
+            string nobody = isRangedWeapon ? "No target in sight within range: click a square to shoot at it" : "No target in sight within reach: click a square to strike at it";
+            _unseenAttackText = " | " + nobody;
+            CombatUI.SetTurnIndicator(nobody + ", or right-click/ESC to cancel");
         }
     }
 
     /// <summary>
     /// The creature a normal attack by <paramref name="pc"/> on <paramref name="cell"/> targets: a living occupant other
-    /// than the attacker that is in range of the current weapon and, for a ranged attack, visible or pinpointed by the
-    /// attacker's turn-start checks (CharacterController.CanLocateForRangedAttack, DMG p.295; CMB-094); an enemy first
-    /// (SquareCell.GetOccupantOtherThan). The attack highlight and the click use this one choice, so a square shared
-    /// by an ally and an enemy (a pin release, CMB-089/CMB-131) highlights and attacks the enemy. Null when none.
+    /// than the attacker that it sees, in range of the current weapon; an enemy first (SquareCell.GetOccupantOtherThan), so a square
+    /// shared by an ally and an enemy (a pin release, CMB-089/CMB-131) highlights and attacks the enemy. Null when none: what it does
+    /// not see is attacked at a square (<see cref="PickAttackAt"/>).
     /// </summary>
     private CharacterController GetAttackTargetInCell(CharacterController pc, SquareCell cell)
-    {
-        if (pc == null || cell == null)
-            return null;
-
-        bool isRanged = IsAttackModeRanged(pc, pc.GetEquippedMainWeapon(), AttackIntent.ForUi(this, pc));
-        return cell.GetOccupantOtherThan(pc, o => o.Stats != null && !o.Stats.IsDead
-            && pc.IsTargetInCurrentWeaponRange(o)
-            && (!isRanged || pc.CanLocateForRangedAttack(o)));
-    }
+        => pc == null || cell == null ? null : cell.GetOccupantOtherThan(pc, o => IsLivingAndSeen(pc, o) && pc.IsTargetInCurrentWeaponRange(o));
 
     private List<CharacterController> GetValidRangedTargets(CharacterController attacker, AttackIntent intent = null)
     {
@@ -237,12 +234,15 @@ public partial class GameManager
             if (!TeamUtility.IsEnemy(attacker, candidate))
                 continue;
 
-            if (!attacker.IsTargetInCurrentWeaponRange(candidate))
+            // One it does not see, where it believes it to be (batch 17 step 8b).
+            if (!SightRules.Sees(attacker, candidate))
+            {
+                if (IsBelievedTarget(attacker, candidate, intent))
+                    valid.Add(candidate);
                 continue;
+            }
 
-            // Seen, or located by the attacker's turn-start checks (DMG p.295; CMB-094): the attack keeps the
-            // target's miss chance.
-            if (!attacker.CanLocateForRangedAttack(candidate))
+            if (!attacker.IsTargetInCurrentWeaponRange(candidate))
                 continue;
 
             // The direct-attack gate, read only (AttackLegality): the Improved Grab hold bar (MM p.310, CMB-163), the
@@ -270,9 +270,9 @@ public partial class GameManager
             if (!TeamUtility.IsEnemy(attacker, candidate))
                 continue;
 
-            // No visibility filter: a pinpointed creature is a target, and so (until the believed-square UI of step 8b,
-            // CMB-094) is an unseen one the PC has not pinpointed. The attack goes to the square where the PC believes it to be.
-            if (attacker.IsTargetInCurrentWeaponRange(candidate) && IsDirectlyAttackableNoReach(attacker, candidate, intent))
+            // One it does not see, where it believes it to be (batch 17 step 8b).
+            if (IsBelievedTarget(attacker, candidate, intent)
+                || (SightRules.Sees(attacker, candidate) && attacker.IsTargetInCurrentWeaponRange(candidate) && IsDirectlyAttackableNoReach(attacker, candidate, intent)))
                 valid.Add(candidate);
         }
 
@@ -295,7 +295,9 @@ public partial class GameManager
                 continue;
             if (!TeamUtility.IsEnemy(attacker, candidate))
                 continue;
-            if (attacker.IsTargetInUnarmedReach(candidate) && IsDirectlyAttackableNoReach(attacker, candidate, AttackIntent.ForNaturalBesideWeapon()))
+            AttackIntent bite = AttackIntent.ForNaturalBesideWeapon();
+            if (IsBelievedTarget(attacker, candidate, bite)
+                || (SightRules.Sees(attacker, candidate) && attacker.IsTargetInUnarmedReach(candidate) && IsDirectlyAttackableNoReach(attacker, candidate, bite)))
                 valid.Add(candidate);
         }
         return valid;
@@ -352,12 +354,17 @@ public partial class GameManager
                 continue;
             if (!TeamUtility.IsEnemy(attacker, candidate))
                 continue;
+            // The step offers no more than the character knows: an unseen foe counts where it is believed to be (batch 17 step 8b).
+            bool seen = SightRules.Sees(attacker, candidate);
+            if (!(SquareAttackRules.KnownSpaceOf(attacker, candidate, seen) is CreatureLineOfEffect.Space known))
+                continue;
+            CreatureLineOfEffect.Space from = CreatureLineOfEffect.Space.At(attacker, attackerPosition, attacker.ElevationFeet);
 
             if (rangedMode)
             {
-                int sqDist = int.MaxValue;
+                int sqDist = seen ? int.MaxValue : from.DistanceSquaresTo(known);
                 List<Vector2Int> candidateSquares = candidate.GetOccupiedSquares();
-                for (int i = 0; i < attackerSquares.Count; i++)
+                for (int i = 0; seen && i < attackerSquares.Count; i++)
                 {
                     for (int j = 0; j < candidateSquares.Count; j++)
                     {
@@ -380,7 +387,8 @@ public partial class GameManager
             }
             else
             {
-                if (CombatUtils.CanThreatenTargetFromPosition(attacker, attackerPosition, candidate))
+                if (seen ? CombatUtils.CanThreatenTargetFromPosition(attacker, attackerPosition, candidate)
+                        : attacker.CanMeleeAttackDistance(from.ReachSquaresTo(known), weapon))
                     return true;
             }
         }
@@ -403,6 +411,7 @@ public partial class GameManager
         _isAwaitingRangedRetargetSelection = true;
         _rangedRetargetSelectionCancelled = false;
         _selectedRangedRetarget = null;
+        _selectedRetargetSquare = null;
 
         CurrentSubPhase = PlayerSubPhase.SelectingAttackTarget;
         _retargetStepTargets = stepTargets;
@@ -417,7 +426,7 @@ public partial class GameManager
             CombatUI?.SetActionButtonsVisible(false);
             foreach (CharacterController t in stepTargets)
             {
-                if (t == null)
+                if (t == null || !SightRules.Sees(attacker, t))
                     continue;
                 foreach (Vector2Int square in t.GetOccupiedSquares())
                 {
@@ -428,27 +437,18 @@ public partial class GameManager
                     _highlightedCells.Add(cell);
                 }
             }
+            _unseenAttackText = ShowUnseenAttackSquares(attacker, GetCellsInChebyshevRange(attacker.GridPosition, AttackLegality.UnarmedReachSquares(attacker) + attacker.GetVisualSquaresOccupied() - 1),
+                AttackIntent.ForNaturalBesideWeapon());
             HighlightCharacterFootprint(attacker, HighlightType.Selected);
         }
         CombatUI?.ShowCombatLog(CombatLogHelper.Info("🎯", $"Select a new {modeLabel} target for {remainingAttacks} remaining attack(s), or right-click/ESC to cancel."));
-        CombatUI?.SetTurnIndicator($"TARGET SWITCH: Select {modeLabel} target ({remainingAttacks} attack(s) remain) | Right-click/ESC to cancel");
+        CombatUI?.SetTurnIndicator($"TARGET SWITCH: Select {modeLabel} target ({remainingAttacks} attack(s) remain){_unseenAttackText} | Right-click/ESC to cancel");
 
         while (_isAwaitingRangedRetargetSelection)
             yield return null;
 
         _retargetStepTargets = null;
         CurrentSubPhase = PlayerSubPhase.Animating;
-    }
-
-    /// <summary>The step target (<see cref="_retargetStepTargets"/>) standing in <paramref name="cell"/>, or null.</summary>
-    private CharacterController GetRetargetStepTargetInCell(SquareCell cell)
-    {
-        if (cell == null || _retargetStepTargets == null)
-            return null;
-        foreach (CharacterController t in _retargetStepTargets)
-            if (t != null && t.Stats != null && !t.Stats.IsDead && t.GetOccupiedSquares().Contains(cell.Coords))
-                return t;
-        return null;
     }
 
     private void ShowFullAttackFiveFootStepOptions(CharacterController pc)
@@ -1820,11 +1820,11 @@ public partial class GameManager
         if (_isAwaitingRangedRetargetSelection)
         {
             // As highlighted (CMB-131); a natural step beside the weapon, its own natural-reach targets (combat basics step 6).
-            CharacterController retarget = _retargetStepTargets != null ? GetRetargetStepTargetInCell(cell) : GetAttackTargetInCell(pc, cell);
-            Legality retargetLegality = retarget != null
-                ? ClickLegality(pc, retarget, _retargetStepTargets != null ? AttackIntent.ForNaturalBesideWeapon() : AttackIntent.ForUi(this, pc))
-                : Legality.Allowed();
-            if (!retargetLegality.Ok)
+            bool besideWeapon = _retargetStepTargets != null;
+            AttackPick retarget = PickAttackAt(pc, cell, o => besideWeapon ? _retargetStepTargets.Contains(o) : pc.IsTargetInCurrentWeaponRange(o));
+            Legality retargetLegality = retarget.IsNone ? Legality.Allowed()
+                : ClickLegality(pc, retarget.Target, besideWeapon ? AttackIntent.ForNaturalBesideWeapon() : AttackIntent.ForUi(this, pc), retarget.Square);
+            if (!retargetLegality.Ok && !IsOutOfReach(retarget, retargetLegality))
             {
                 // The direct-attack gate: the Improved Grab hold bar (MM p.310; delegated RAW reading 2026-10-14, CMB-163),
                 // the Resilient Sphere (CMB-092), a known failed ward save (D6).
@@ -1832,10 +1832,10 @@ public partial class GameManager
                 return;
             }
 
-            if (retarget != null && retarget.Stats != null && !retarget.Stats.IsDead
-                && _highlightedCells.Contains(cell))
+            if (!retarget.IsNone && retargetLegality.Ok)
             {
-                _selectedRangedRetarget = retarget;
+                _selectedRangedRetarget = retarget.Target;
+                _selectedRetargetSquare = retarget.Square;
                 _isAwaitingRangedRetargetSelection = false;
                 return;
             }
@@ -1871,60 +1871,48 @@ public partial class GameManager
             return;
         }
 
-        // The target ShowAttackTargets highlighted in this square: a click on the attacker's own square picks a creature
-        // sharing it, and a square shared by an ally and an enemy gives the enemy (PHB p.149, CMB-131).
-        CharacterController clicked = GetAttackTargetInCell(pc, cell) ?? cell.GetOccupantOtherThan(pc);
-        if (clicked == null || clicked.Stats == null || clicked.Stats.IsDead)
-        {
-            // ── WALL OF ICE ATTACK ──
-            // Check if the clicked cell contains a destructible Wall of Ice
-            if (_highlightedCells.Contains(cell))
-            {
-                WallOfIceAreaEffect wall = WallOfIceAreaEffect.GetWallAtCell(cell.Coords);
-                if (wall != null)
-                {
-                    PerformPlayerAttackOnWall(pc, wall, cell.Coords);
-                    return;
-                }
-            }
-
-            if (cell.Coords == pc.GridPosition || !_highlightedCells.Contains(cell))
-            {
-                ShowActionChoices();
-                return;
-            }
-        }
-
-
-        if (clicked != null && clicked.Stats != null && !clicked.Stats.IsDead && _highlightedCells.Contains(cell))
+        // A click on the attacker's own square picks a creature sharing it, and a square shared by an ally and an enemy gives the
+        // enemy (PHB p.149, CMB-131). Friends and neutrals may be attacked too (a mind-controlled ally).
+        AttackPick pick = PickAttackAt(pc, cell, o => pc.IsTargetInCurrentWeaponRange(o));
+        if (!pick.IsNone)
         {
             // A creature holding with one body part attacks only other opponents (MM p.310, CMB-149), nothing passes a
             // Resilient Sphere (CMB-092), and a known failed ward save bars the target (D6): the shared gate.
-            Legality clickLegality = ClickLegality(PendingAttackRequest(pc, clicked));
-            if (!clickLegality.Ok)
+            Legality clickLegality = ClickLegality(PendingAttackRequest(pc, pick.Target, pick.Square));
+            if (clickLegality.Ok)
+            {
+                PerformPlayerAttack(pc, pick.Target, pick.Square);
+                return;
+            }
+            if (!IsOutOfReach(pick, clickLegality))
             {
                 CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", clickLegality.Reason));
                 return;
             }
-
-            // Allow attacking any highlighted target (enemies, friendlies, neutrals).
-            // This supports attacking mind-controlled allies, neutral creatures, etc.
-            PerformPlayerAttack(pc, clicked);
         }
+        // A creature it sees out of its reach: the choice stays open.
+        else if (cell.GetOccupantOtherThan(pc, o => IsLivingAndSeen(pc, o)) != null)
+            return;
+
+        // ── WALL OF ICE ATTACK ──
+        WallOfIceAreaEffect struckWall = _highlightedCells.Contains(cell) ? WallOfIceAreaEffect.GetWallAtCell(cell.Coords) : null;
+        if (struckWall != null)
+            PerformPlayerAttackOnWall(pc, struckWall, cell.Coords);
+        else
+            CancelPendingAttackTargeting(); // the click chose nothing: as a right-click, so an unused defensive declaration goes too
     }
 
     /// <summary>
-    /// The attack a click on <paramref name="target"/> would begin in the pending attack mode (CombatFlowService.PerformPlayerAttack):
+    /// The attack a click on <paramref name="target"/>, or on a <paramref name="square"/>, would begin in the pending attack mode (CombatFlowService.PerformPlayerAttack):
     /// what its gate judges (<see cref="ClickLegality(AttackSequenceRequest)"/>). Changes nothing.
     /// </summary>
-    internal AttackSequenceRequest PendingAttackRequest(CharacterController attacker, CharacterController target)
+    internal AttackSequenceRequest PendingAttackRequest(CharacterController attacker, CharacterController target, AttackSquare? square = null)
     {
-        switch (_pendingAttackMode)
-        {
-            case PendingAttackMode.FullAttack: return AttackSequenceRequest.ForUiFullAttack(this, attacker, target);
-            case PendingAttackMode.DualWield: return AttackSequenceRequest.ForUiTwoWeaponFullAttack(this, attacker, target);
-            default: return AttackSequenceRequest.ForUiAttack(this, attacker, target);
-        }
+        AttackSequenceRequest request = _pendingAttackMode == PendingAttackMode.FullAttack ? AttackSequenceRequest.ForUiFullAttack(this, attacker, target)
+            : _pendingAttackMode == PendingAttackMode.DualWield ? AttackSequenceRequest.ForUiTwoWeaponFullAttack(this, attacker, target)
+            : AttackSequenceRequest.ForUiAttack(this, attacker, target);
+        request.InitialSquare = square;
+        return request;
     }
 
     private void HandleOffHandTargetClick(CharacterController attacker, SquareCell cell)
@@ -1937,13 +1925,20 @@ public partial class GameManager
             return;
         }
 
-        // As ShowOffHandAttackTargets highlights: an enemy in the off-hand weapon's reach or range (own square: the
-        // square-mate, CMB-131); of creatures stacked at different heights, the highest it can target (DC8, batch 16 step 7 review).
-        CharacterController clicked = cell.GetOccupantOtherThan(attacker, o => IsOffHandTargetInRange(attacker, o, _currentOffHandWeapon, _isSelectingOffHandThrownTarget))
-                                      ?? cell.GetOccupantOtherThan(attacker, o => TeamUtility.IsEnemy(attacker, o)) ?? cell.GetOccupantOtherThan(attacker);
-        if (clicked == null || clicked.Stats == null || clicked.Stats.IsDead || !_highlightedCells.Contains(cell))
+        // As ShowOffHandAttackTargets highlights: an enemy it sees in the off-hand weapon's reach or range (own square: the
+        // square-mate, CMB-131), of creatures stacked at different heights the highest it can target (DC8, batch 16 step 7 review);
+        // else a square, as for the main hand (batch 17 step 8b).
+        // The gate judges the off-hand weapon and how it is used, as the executor does (AttackSequenceRequest.ForUiOffHand), not the
+        // main hand's: Solid Fog stops the throw, not the melee attack (PHB p.281).
+        bool useThrownRange = _isSelectingOffHandThrownTarget
+            || (_currentOffHandWeapon != null && _currentOffHandWeapon.IsThrown && AttackIntent.ForUi(this, attacker).ThrownSelected);
+        AttackPick pick = PickAttackAt(attacker, cell, o => IsOffHandTargetInRange(attacker, o, _currentOffHandWeapon, _isSelectingOffHandThrownTarget));
+        CharacterController clicked = pick.Target;
+        Legality offHandLegality = pick.IsNone ? Legality.Refused("no target")
+            : ClickLegality(attacker, clicked, AttackIntent.ForMode(useThrownRange ? AttackMode.Thrown : AttackMode.Melee, _currentOffHandWeapon), pick.Square);
+        if (pick.IsNone || IsOutOfReach(pick, offHandLegality))
         {
-            Debug.Log($"[OffHand] Invalid target click. occupied={cell.IsOccupied} occupant={(clicked != null && clicked.Stats != null ? clicked.Stats.CharacterName : "none")} highlighted={_highlightedCells.Contains(cell)}");
+            Debug.Log($"[OffHand] Invalid target click at {cell.Coords}");
             _isSelectingOffHandTarget = false;
             _isSelectingOffHandThrownTarget = false;
             _currentOffHandBAB = 0;
@@ -1955,12 +1950,7 @@ public partial class GameManager
         // A creature holding with one body part attacks only other opponents, with its off hand too (MM p.310; delegated
         // RAW reading 2026-10-14, CMB-163); the selection stays open for another target.
         // The same gate also refuses a target across a Resilient Sphere (CMB-092) or behind a ward this attacker failed
-        // to overcome (D6), before any cost. It judges the off-hand weapon and how it is used, as the executor does
-        // (AttackSequenceRequest.ForUiOffHand), not the main hand's: Solid Fog stops the throw, not the melee attack (PHB p.281).
-        bool useThrownRange = _isSelectingOffHandThrownTarget
-            || (_currentOffHandWeapon != null && _currentOffHandWeapon.IsThrown && AttackIntent.ForUi(this, attacker).ThrownSelected);
-        AttackIntent offHandIntent = AttackIntent.ForMode(useThrownRange ? AttackMode.Thrown : AttackMode.Melee, _currentOffHandWeapon);
-        Legality offHandLegality = ClickLegality(attacker, clicked, offHandIntent);
+        // to overcome (D6), before any cost.
         if (!offHandLegality.Ok)
         {
             CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", offHandLegality.Reason));
@@ -1989,6 +1979,7 @@ public partial class GameManager
         // (CharacterController.ResolveOffHandAttackStep) and the post-attack hook (origin E).
         CurrentSubPhase = PlayerSubPhase.Animating;
         AttackSequenceRequest request = AttackSequenceRequest.ForUiOffHand(this, attacker, target, offHandWeapon, useThrownRange);
+        request.InitialSquare = pick.Square;
         request.ReportStep = step =>
         {
             string modeLabel = useThrownRange ? "Off-Hand Thrown Attack" : "Off-Hand Attack";
@@ -2531,11 +2522,11 @@ public partial class GameManager
 
     // ========== ATTACK EXECUTION ==========
 
-    private void PerformPlayerAttack(CharacterController attacker, CharacterController target)
+    private void PerformPlayerAttack(CharacterController attacker, CharacterController target, AttackSquare? square = null)
     {
         if (_combatFlowService != null)
         {
-            _combatFlowService.PerformPlayerAttack(attacker, target);
+            _combatFlowService.PerformPlayerAttack(attacker, target, square);
             return;
         }
 
@@ -2679,7 +2670,7 @@ public partial class GameManager
     /// 5-foot step after the attacks, the completion line and the end of the turn.
     /// </summary>
     private IEnumerator PerformFullAttackWithRetargetingAndFiveFootStep(CharacterController attacker, CharacterController initialTarget,
-        bool twoWeapon = false)
+        bool twoWeapon = false, AttackSquare? initialSquare = null)
     {
         if (attacker == null || initialTarget == null)
         {
@@ -2691,6 +2682,7 @@ public partial class GameManager
         AttackSequenceRequest request = twoWeapon
             ? AttackSequenceRequest.ForUiTwoWeaponFullAttack(this, attacker, initialTarget)
             : AttackSequenceRequest.ForUiFullAttack(this, attacker, initialTarget);
+        request.InitialSquare = initialSquare;
         bool rangedMode = IsAttackModeRanged(attacker, null, request.Intent);
         string modeLabel = rangedMode ? "ranged" : "melee";
 
@@ -2813,6 +2805,8 @@ public partial class GameManager
         bool rangedMode = IsAttackModeRanged(attacker, null, intent);
         string modeLabel = rangedMode ? "ranged" : "melee";
         CharacterController currentTarget = state.CurrentTarget;
+        // A square the player chose (batch 17 step 8b): the full attack goes on there until a blow fells whoever it struck.
+        AttackSquare? currentSquare = state.CurrentSquare;
 
         AttackSequenceStep previous = state.TakePreviousStep();
         // The main-hand steps left, with the off-hand ones of the Dual Wield full attack (batch 12 step 18; PHB p.160).
@@ -2826,9 +2820,14 @@ public partial class GameManager
         {
             if (remaining > 0)
                 CombatUI?.ShowCombatLog(CombatLogHelper.Death("💀", $"{slain.Stats.CharacterName} is defeated! {remaining} attack(s) remaining."));
-            if (slain == currentTarget)
+            if (slain == currentTarget || AttackSquare.IsFree(currentSquare))
+            {
                 currentTarget = null;
+                currentSquare = null;
+            }
         }
+        if (AttackSquare.IsFree(currentSquare) && (currentTarget == null || currentTarget.Stats == null || currentTarget.Stats.IsDead))
+            currentTarget = SquareAttackRules.StandIn(attacker);
 
         if (remaining <= 0)
         {
@@ -2858,19 +2857,40 @@ public partial class GameManager
         // A natural attack beside the weapon reaches as far as the natural reach (MM p.311; CMB-077): the step's own test.
         bool naturalBesideStep = !rangedMode && NextStepKind(req, attacker, false) == AttackStepKind.NaturalBesideWeapon;
         AttackIntent stepIntent = naturalBesideStep ? AttackIntent.ForNaturalBesideWeapon() : intent;
+        if (AttackSquare.IsFree(currentSquare))
+        {
+            // The character may have learned something since it chose the square: a blow that lands tells it where its foe is. The square
+            // is read as a click on it would be now, so a foe it has found there is meant from here on, and struck even in the dark; and
+            // when a blow gone astray (DMG p.302) has found one elsewhere, the player chooses anew.
+            AttackPick now = PickAttackAt(attacker, Grid.GetCell(currentSquare.Value.Coords),
+                c => naturalBesideStep ? attacker.IsTargetInUnarmedReach(c) : IsTargetInCurrentWeaponRange(attacker, c, intent));
+            if (!now.IsNone && !AttackSquare.IsFree(now.Square) && TeamUtility.IsEnemy(attacker, now.Target))
+            {
+                currentTarget = now.Target;
+                currentSquare = now.Square;
+            }
+            else if (previous != null && previous.Aim != null && previous.Aim.Random && previous.Result != null && previous.Result.Hit
+                && previous.Target != null && TeamUtility.IsEnemy(attacker, previous.Target) && attacker.HasPinpointed(previous.Target))
+            {
+                currentTarget = null;
+                currentSquare = null;
+            }
+        }
         bool needsRetarget = currentTarget == null
             || currentTarget.Stats == null
             || currentTarget.Stats.IsDead
-            || (naturalBesideStep ? !attacker.IsTargetInUnarmedReach(currentTarget) : !IsTargetInCurrentWeaponRange(attacker, currentTarget, intent))
+            // What it sees; the gate judges a square, and a foe believed to be in one.
+            || (!AttackSquare.IsFree(currentSquare) && SightRules.Sees(attacker, currentTarget)
+                && (naturalBesideStep ? !attacker.IsTargetInUnarmedReach(currentTarget) : !IsTargetInCurrentWeaponRange(attacker, currentTarget, intent)))
             // A creature holding with one body part attacks only other opponents (MM p.310, CMB-163); nothing passes a
             // Resilient Sphere (CMB-092); a failed ward save bars the target (D6): the shared gate.
-            || !IsDirectlyAttackableNoReach(attacker, currentTarget, stepIntent);
+            || !ClickLegality(attacker, currentTarget, stepIntent, currentSquare).Ok;
 
         if (needsRetarget)
         {
             if (currentTarget != null && currentTarget.Stats != null && !currentTarget.Stats.IsDead)
             {
-                Legality sequenceLegality = ClickLegality(attacker, currentTarget, stepIntent);
+                Legality sequenceLegality = ClickLegality(attacker, currentTarget, stepIntent, currentSquare);
                 CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", !sequenceLegality.Ok
                     ? sequenceLegality.Reason
                     : $"{currentTarget.Stats.CharacterName} is no longer in {modeLabel} reach."));
@@ -2881,7 +2901,9 @@ public partial class GameManager
                 ? GetValidNaturalBesideWeaponTargets(attacker)
                 : GetValidTargetsForCurrentWeapon(attacker, intent);
 
-            if (validTargets.Count == 0 && CanTakeFiveFootStep(attacker))
+            // With cause to strike at what it does not see, the character may still choose a square (batch 17 step 8b).
+            bool maySwingBlindly = SquareAttackRules.SuspectsAnUnseenFoe(attacker);
+            if (validTargets.Count == 0 && !maySwingBlindly && CanTakeFiveFootStep(attacker))
             {
                 CombatUI?.ShowCombatLog(CombatLogHelper.Info("", $"No valid {modeLabel} targets right now. You may take a 5-foot step to continue."));
 
@@ -2902,7 +2924,7 @@ public partial class GameManager
                     : GetValidTargetsForCurrentWeapon(attacker, intent);
             }
 
-            if (validTargets.Count == 0)
+            if (validTargets.Count == 0 && !maySwingBlindly)
             {
                 CombatUI?.ShowCombatLog(CombatLogHelper.Warning("⚠", $"No valid {modeLabel} targets for {remaining} remaining attack(s)."));
                 answer?.Invoke(AttackStepChoice.StopWith("no valid target"));
@@ -2919,14 +2941,19 @@ public partial class GameManager
             }
 
             currentTarget = _selectedRangedRetarget;
+            currentSquare = _selectedRetargetSquare;
             _selectedRangedRetarget = null;
+            _selectedRetargetSquare = null;
             _rangedRetargetSelectionCancelled = false;
             state.Outcome.TargetSwitches++;
 
-            CombatUI?.ShowCombatLog(CombatLogHelper.Info("🎯", $"{attacker.Stats.CharacterName} switches to {currentTarget.Stats.CharacterName}."));
+            ClickLegality(attacker, currentTarget, stepIntent, currentSquare, out AttackAim aim);
+            CombatUI?.ShowCombatLog(CombatLogHelper.Info("🎯", aim != null && aim.Random
+                ? $"{attacker.Stats.CharacterName} strikes {AttackedText(attacker, currentTarget, aim)}."
+                : $"{attacker.Stats.CharacterName} switches to {AttackedText(attacker, currentTarget, aim)}."));
         }
 
-        answer?.Invoke(AttackStepChoice.At(currentTarget));
+        answer?.Invoke(AttackStepChoice.At(currentTarget, currentSquare));
     }
 
     private bool IsHoldingTouchCharge(CharacterController character)
