@@ -3,7 +3,8 @@
 //
 // Batch 17 steps 6 and 7 (docs/designs/fair_sight_batch17.md; readings R9, R10, R12, DR6, DR7, DR9, DR21 and DR24 of the plan, recorded in
 // docs/systems/RULES_COVERAGE.md 4.1; CMB-182, CMB-341, CMB-427). One rule for PCs and NPCs. What is learned goes to the
-// observer's LastKnownPositionTracker; what it sees goes there through SightRecorder. Nobody else writes a sighting.
+// observer's LastKnownPositionTracker; what it sees goes there through SightRecorder, what an ally tells it through CallRules.
+// Nobody else writes a sighting.
 // ============================================================================
 using System.Collections.Generic;
 using UnityEngine;
@@ -38,6 +39,8 @@ public sealed class NoticeableActivity
 {
     /// <summary>When it last fought (attacked, breathed, cast at a foe) or spoke (a spell with words, a command word, a song).</summary>
     public long FoughtAt;
+    /// <summary>When it last called out to its allies (CallRules): then even an incorporeal creature wishes to be heard.</summary>
+    public long CalledAt;
     /// <summary>When it last moved under its own power.</summary>
     public long MovedAt;
     /// <summary>When it last did anything at all: "active" for Spot (DMG p.295).</summary>
@@ -51,7 +54,7 @@ public sealed class NoticeableActivity
 
     internal void Clear()
     {
-        FoughtAt = MovedAt = ActedAt = 0;
+        FoughtAt = CalledAt = MovedAt = ActedAt = 0;
         Pace = MovePace.Half;
         MoveSilently = null;
         MovementTurn = -1;
@@ -65,7 +68,8 @@ public sealed class NoticeableActivity
 /// it (DR21), that made a sound since its last turn. The DC is 0 for a foe that fought or spoke, else the foe's Move Silently
 /// result: to an invisible foe's the DMG adds -4 at full speed and -20 for running or charging, to any other's the PHB -5 and
 /// -20 (DR24). +1 for each 10 ft., +5 behind something solid. Who cannot hear rolls nothing, and who cannot be heard
-/// (silenced, incorporeal, unconscious, or still and silent) is left out (EncounterAwareness).</item>
+/// (silenced, incorporeal, unconscious, or still and silent) is left out (EncounterAwareness), but for an incorporeal foe that
+/// called out to its allies (CallRules): it wished to be heard (MM p.311).</item>
 /// <item><b>Spot</b>, one roll, only for foes within 30 ft. that are invisible, or hidden by Shadow Blend (DR14), and that moved or acted since the observer's last turn (R10,
 /// DR7) and that it would see if they were not invisible: DC 20, with +2 for the observer against one whose square it
 /// remembers.</item>
@@ -111,6 +115,15 @@ public static class NoticeRules
         NoticeableActivity a = Of(c);
         if (a != null)
             a.FoughtAt = a.ActedAt = ++_clock;
+    }
+
+    /// <summary><paramref name="c"/> called out to its allies (CallRules): speech, which an incorporeal creature makes heard too.</summary>
+    internal static void CalledOut(CharacterController c)
+    {
+        FoughtOrSpoke(c);
+        NoticeableActivity a = Of(c);
+        if (a != null)
+            a.CalledAt = a.FoughtAt;
     }
 
     /// <summary><paramref name="c"/> took a step under its own power. The pace of one turn's movement is its fastest.</summary>
@@ -288,7 +301,7 @@ public static class NoticeRules
     {
         NoticeableActivity a = Of(foe);
         bool fought = a.FoughtAt > since, moved = a.MovedAt > since;
-        if ((!fought && !moved) || EncounterAwareness.CannotBeHeard(foe))
+        if ((!fought && !moved) || (EncounterAwareness.CannotBeHeard(foe) && !(a.CalledAt > since && EncounterAwareness.IsQuietOnlyByChoice(foe))))
             return null;
         // One result for every listener. The DC of 0 stands without it, so a foe that also fought rolls none.
         if (!fought && !a.MoveSilently.HasValue)
@@ -360,13 +373,16 @@ public static class NoticeRules
         if (level == NoticeLevel.Presence)
             return "something unseen nearby";
         if (level == NoticeLevel.Square)
-            return $"something unseen at ({foe.GridPosition.x}, {foe.GridPosition.y})"
-                + (foe.ElevationFeet > 0 ? $", {foe.ElevationFeet} ft. up" : string.Empty);
+            return "something unseen at " + PlaceText(foe.GridPosition, foe.ElevationFeet);
         Vector2Int d = DirectionTo(observer, foe);
         if (d == Vector2Int.zero)
             return "something unseen " + (foe.ElevationFeet >= observer.ElevationFeet ? "above" : "below");
         return "something unseen to the " + (d.y > 0 ? "north" : d.y < 0 ? "south" : string.Empty) + (d.x > 0 ? "east" : d.x < 0 ? "west" : string.Empty);
     }
+
+    /// <summary>A square and a height as the log names them.</summary>
+    internal static string PlaceText(Vector2Int square, int feet)
+        => $"({square.x}, {square.y})" + (feet > 0 ? $", {feet} ft. up" : string.Empty);
 
     /// <summary>The nearest of the eight directions from the middle of the one space to that of the other; zero straight above or below.</summary>
     internal static Vector2Int DirectionTo(CharacterController from, CharacterController to)
@@ -379,7 +395,7 @@ public static class NoticeRules
         return new Vector2Int(way.x > half ? 1 : way.x < -half ? -1 : 0, way.y > half ? 1 : way.y < -half ? -1 : 0);
     }
 
-    private static void Show(GameManager gameManager, string icon, string line)
+    internal static void Show(GameManager gameManager, string icon, string line)
     {
         GameManager gm = gameManager != null ? gameManager : GameManager.Instance;
         if (gm != null)

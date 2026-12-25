@@ -245,6 +245,13 @@ public static class EncounterAwareness
     public static bool CannotBeHeard(CharacterController c) => InaudibleReason(c) != null;
 
     /// <summary>
+    /// Whether nothing but its wish keeps <paramref name="c"/> from being heard: an incorporeal creature cannot be heard if it does
+    /// not wish to be (MM p.311), and is neither in a silence nor unconscious. One that calls out is heard (NoticeRules).
+    /// </summary>
+    internal static bool IsQuietOnlyByChoice(CharacterController c)
+        => c != null && c.IsIncorporeal && !AuraEffectRules.IsSilenced(c) && !IsUnconscious(c);
+
+    /// <summary>
     /// Why <paramref name="c"/> cannot hear at all, or null: unconscious (DMG p.301), deafened (PHB p.307) or inside a
     /// silence (PHB p.279).
     /// </summary>
@@ -521,7 +528,7 @@ public static class EncounterAwareness
         return false;
     }
 
-    private static bool HasHiveMind(CharacterController c)
+    internal static bool HasHiveMind(CharacterController c)
         => c != null && c.Stats != null && c.Stats.HasCreatureTag(CharacterStats.HiveMindTag);
 
     private static int BaseDc(CharacterController mover, Dictionary<CharacterController, int> moveSilently)

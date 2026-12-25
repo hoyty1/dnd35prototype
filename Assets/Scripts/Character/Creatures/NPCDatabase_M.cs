@@ -707,7 +707,7 @@ public static partial class NPCDatabase
             HasImprovedGrab = true,
             ImprovedGrabMaxTargetSize = SizeCategory.Medium, // MM p.190: a creature of the mohrg's size or smaller (fixed at its stat-block size, CMB-143)
             ImprovedGrabTriggerAttackName = "Slam",
-            CreatureTags = new List<string> { "Undead", "MM35" },
+            CreatureTags = new List<string> { "Undead", "MM35", CharacterStats.NoSpeechTag },
             Feats = new List<string> { "Alertness", "Dodge", "Improved Initiative", "Lightning Reflexes", "Mobility" },
             SpecialAbilities = new List<string> { "Paralyzing Touch (Su): tongue attack, DC 17 Fort or paralyzed 1d4 rounds", "Create Spawn (Su): humanoids killed rise as zombies in 1d4 rounds", "Improved Grab", "Darkvision 60 ft.", "Undead traits" },
             AIProfileArchetype = NPCAIProfileArchetype.Grappler,

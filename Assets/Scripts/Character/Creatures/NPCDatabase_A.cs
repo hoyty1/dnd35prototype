@@ -74,7 +74,7 @@ public static partial class NPCDatabase
                 IsSonic = true,
                 IsEnchantment = true
             },
-            CreatureTags = new List<string> { "Undead", "Incorporeal", "MM35" },
+            CreatureTags = new List<string> { "Undead", "Incorporeal", "MM35", CharacterStats.NoSpeechTag },
             Feats = new List<string> { "Improved Initiative", "Lightning Reflexes" },
             SpecialAbilities = new List<string> { "Incorporeal", "Wisdom drain (1d4)", "Babble (DC 16 Will, hypnotism 2d4 rounds, 60 ft.)", "Madness (+4 CHA for save DC, -6 WIS)", "Darkvision 60 ft.", "Undead traits", "Fly 30 ft. (perfect)" },
             AIProfileArchetype = NPCAIProfileArchetype.UndeadIncorporeal,

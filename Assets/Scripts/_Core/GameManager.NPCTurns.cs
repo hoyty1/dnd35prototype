@@ -1348,7 +1348,7 @@ public partial class GameManager
         if (!tracker.ShouldForgetTargetAfterAutoMisses(target))
             return true;
 
-        tracker.ForgetTarget(target);
+        tracker.LoseTrackOf(target);
 
         string npcName = npc.Stats != null ? npc.Stats.CharacterName : npc.name;
         string targetName = target.Stats != null ? target.Stats.CharacterName : target.name;

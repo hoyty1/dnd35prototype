@@ -84,7 +84,7 @@ public static partial class NPCDatabase
             BaseHitDieHP = 45,
             BAB = 7,
             SpellResistance = 0,
-            CreatureTags = new List<string> { "Outsider", "Air", "Extraplanar", "Summoned", "MM35" },
+            CreatureTags = new List<string> { "Outsider", "Air", "Extraplanar", "Summoned", "MM35", "Telepathy100" },
             Feats = new List<string> { "Combat Casting", "Combat Reflexes", "Dodge", "Improved Initiative" },
             SpecialAbilities = new List<string>
             {
@@ -971,7 +971,7 @@ public static partial class NPCDatabase
             {
                 new NaturalAttackDefinition { Name = "Incorporeal Touch", DamageDice = 8, DamageCount = 1, Count = 1, BonusDamageSource = DamageBonusSource.None, Range = 1, IsPrimary = true, AbilityDrainType = AbilityType.STR, AbilityDrainAmount = 8 }
             },
-            CreatureTags = new List<string> { "Undead", "Incorporeal", "MM35" },
+            CreatureTags = new List<string> { "Undead", "Incorporeal", "MM35", CharacterStats.NoSpeechTag },
             Feats = new List<string> { "Dodge", "Improved Initiative", "Mobility", "Spring Attack", "Alertness" }, // MM skill feats added (CHR-067, combat basics step 10b)
             SpecialAbilities = new List<string> { "Strength Damage (Su): 1d8 STR per touch", "Create Spawn (Su): humanoids reduced to 0 STR become shadows", "Incorporeal", "+2 turn resistance", "Darkvision 60 ft.", "Fly 40 ft. (good)" },
             AIProfileArchetype = NPCAIProfileArchetype.Humanoid,
@@ -1056,7 +1056,7 @@ public static partial class NPCDatabase
                 new NaturalAttackDefinition { Name = "Tentacle", DamageDice = 4, DamageCount = 1, Count = 4, BonusDamageSource = DamageBonusSource.Strength, Range = 1, IsPrimary = true },
                 new NaturalAttackDefinition { Name = "Bite", DamageDice = 3, DamageCount = 1, Count = 1, BonusDamageSource = DamageBonusSource.StrengthHalf, Range = 1, IsPrimary = false }
             },
-            CreatureTags = new List<string> { "Aberration", "MM35" },
+            CreatureTags = new List<string> { "Aberration", "MM35", CharacterStats.NoSpeechTag },
             Feats = new List<string> { "Alertness", "Track" },
             SpecialAbilities = new List<string> { "DR 10/magic", "Scent", "Darkvision 60 ft." },
             AIProfileArchetype = NPCAIProfileArchetype.Animal,

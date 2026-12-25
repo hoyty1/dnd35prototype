@@ -370,7 +370,7 @@ public static partial class NPCDatabase
                 new NaturalAttackDefinition { Name = "Claw", DamageDice = 4, DamageCount = 1, Count = 2, BonusDamageSource = DamageBonusSource.Strength, Range = 2, IsPrimary = true },
                 new NaturalAttackDefinition { Name = "Bite", DamageDice = 8, DamageCount = 1, Count = 1, BonusDamageSource = DamageBonusSource.StrengthHalf, Range = 2, IsPrimary = false }
             },
-            CreatureTags = new List<string> { "Magical Beast", "Extraplanar", "MM35" },
+            CreatureTags = new List<string> { "Magical Beast", "Extraplanar", "MM35", CharacterStats.NoSpeechTag },
             Feats = new List<string> { "Alertness", "Run" },
             SpecialAbilities = new List<string> { "Pounce", "Rake: 2 claws 1d4+2", "Smite Evil (Su): 1/day, +5 damage vs evil", "DR 5/magic", "SR 10", "Resist acid 5, cold 5, electricity 5", "Scent", "Darkvision 60 ft., Low-light vision" },
             AIProfileArchetype = NPCAIProfileArchetype.Animal,
@@ -499,7 +499,7 @@ public static partial class NPCDatabase
             {
                 new NaturalAttackDefinition { Name = "Claw", DamageDice = 3, DamageCount = 1, Count = 2, BonusDamageSource = DamageBonusSource.Strength, Range = 1, IsPrimary = true }
             },
-            CreatureTags = new List<string> { "Outsider", "Chaotic", "Extraplanar", "MM35" },
+            CreatureTags = new List<string> { "Outsider", "Chaotic", "Extraplanar", "MM35", CharacterStats.NoSpeechTag },
             Feats = new List<string> { "Dodge", "Improved Initiative", "Mobility" },
             SpecialAbilities = new List<string> { "Corporeal Instability (Su): claw hit, DC 15 Fort or body becomes amorphous (1 WIS damage/round)", "DR 10/lawful", "SR 15", "Immune to crits and transformation", "Darkvision 60 ft." },
             AIProfileArchetype = NPCAIProfileArchetype.Berserk,
@@ -749,7 +749,7 @@ public static partial class NPCDatabase
             },
             HasImprovedGrab = true,
             ImprovedGrabMaxTargetSize = SizeCategory.Gargantuan, // MM p.37: up to two size categories larger than the Large couatl (fixed at its stat-block size, CMB-143)
-            CreatureTags = new List<string> { "Outsider", "Native", "Constrict", "MM35" },
+            CreatureTags = new List<string> { "Outsider", "Native", "Constrict", "MM35", "Telepathy90" },
             Feats = new List<string> { "Dodge", "Empower Spell", "Eschew Materials", "Hover" },
             SpecialAbilities = new List<string>
             {

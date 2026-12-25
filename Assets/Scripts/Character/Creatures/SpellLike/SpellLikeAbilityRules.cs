@@ -147,17 +147,21 @@ public static class SpellLikeAbilityRules
     /// True when <paramref name="stats"/> has telepathy (the MM's "telepathy 100 ft.": a creature tag that starts with
     /// "Telepathy", as the mind flayer's and the succubus's "Telepathy100").
     /// </summary>
-    public static bool IsTelepathic(CharacterStats stats)
+    public static bool IsTelepathic(CharacterStats stats) => TelepathyFeet(stats) > 0;
+
+    /// <summary>The range of its telepathy in feet, the number in the tag; 0 when it has none.</summary>
+    public static int TelepathyFeet(CharacterStats stats)
     {
+        const string prefix = "Telepathy";
         if (stats == null || stats.CreatureTags == null)
-            return false;
+            return 0;
         for (int i = 0; i < stats.CreatureTags.Count; i++)
         {
             string tag = stats.CreatureTags[i];
-            if (tag != null && tag.StartsWith("Telepathy", System.StringComparison.Ordinal))
-                return true;
+            if (tag != null && tag.StartsWith(prefix, System.StringComparison.Ordinal))
+                return int.TryParse(tag.Substring(prefix.Length), out int feet) ? feet : 100;
         }
-        return false;
+        return 0;
     }
 
     /// <summary>

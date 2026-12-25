@@ -64,7 +64,7 @@ public static partial class NPCDatabase
             IsIncorporeal = true,
             IsMindless = false,
             DamageImmunities = new List<DamageType>(),
-            CreatureTags = new List<string> { "Undead", "Incorporeal", "MM35" },
+            CreatureTags = new List<string> { "Undead", "Incorporeal", "MM35", CharacterStats.NoSpeechTag },
             Feats = new List<string> { "Dodge", "Alertness" }, // MM skill feats added (CHR-067, combat basics step 10c)
             SpecialAbilities = new List<string> { "Incorporeal", "Str drain (1d6)", "Darkvision 60 ft.", "Undead traits", "+2 turn resistance", "Fly 40 ft. (good)" },
             AIProfileArchetype = NPCAIProfileArchetype.UndeadIncorporeal,
@@ -429,7 +429,7 @@ public static partial class NPCDatabase
             {
                 new NaturalAttackDefinition { Name = "Bite", DamageDice = 6, DamageCount = 1, Count = 1, BonusDamageSource = DamageBonusSource.StrengthOneAndHalf, Range = 1, IsPrimary = true }
             },
-            CreatureTags = new List<string> { "Outsider", "Extraplanar", "ShadowBlend", "MM35" },
+            CreatureTags = new List<string> { "Outsider", "Extraplanar", "ShadowBlend", "MM35", CharacterStats.NoSpeechTag },
             Feats = new List<string> { "Dodge", "Improved Initiative" },
             SpecialAbilities = new List<string> { "Bay (Su): howl, 300 ft., Will DC 13 or panicked 2d4 rounds", "Trip (Ex): free trip on bite hit", "Shadow Blend (Su): total concealment in any light but full daylight or a Daylight spell", "Scent", "Darkvision 60 ft." },
             AIProfileArchetype = NPCAIProfileArchetype.Animal,

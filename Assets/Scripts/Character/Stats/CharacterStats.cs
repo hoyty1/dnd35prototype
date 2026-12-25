@@ -3326,6 +3326,13 @@ public class CharacterStats
     /// </summary>
     public const string SwarmHiveMindTag = "SwarmHiveMind";
 
+    /// <summary>
+    /// Creature tag: it does not speak, though it is clever enough to understand a language. Its MM entry says so, or names no
+    /// language and its Intelligence gives no bonus: a creature speaks the languages of its description and one for each point of
+    /// the bonus (MM p.7). It calls nothing out (CallRules); what others say it understands.
+    /// </summary>
+    public const string NoSpeechTag = "NoSpeech";
+
     /// <summary>Never flat-footed (<see cref="NeverFlatFootedTag"/>): skipped by ConditionService.ApplyCombatStartFlatFooted (CMB-028).</summary>
     public bool IsNeverFlatFooted => HasCreatureTag(NeverFlatFootedTag);
 

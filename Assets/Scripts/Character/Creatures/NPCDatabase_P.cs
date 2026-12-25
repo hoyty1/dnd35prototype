@@ -82,7 +82,7 @@ public static partial class NPCDatabase
             {
                 new NaturalAttackDefinition { Name = "Bite", DamageDice = 6, DamageCount = 1, Count = 1, BonusDamageSource = DamageBonusSource.StrengthOneAndHalf, Range = 2, IsPrimary = true, PoisonOnHitId = "phase_spider_poison" }
             },
-            CreatureTags = new List<string> { "Magical Beast", "MM35" },
+            CreatureTags = new List<string> { "Magical Beast", "MM35", CharacterStats.NoSpeechTag },
             Feats = new List<string> { "Ability Focus (poison)", "Improved Initiative" },
             SpecialAbilities = new List<string> { "Ethereal Jaunt (Su): at will, as ethereal jaunt (CL 15)", "Poison (Ex): bite, DC 17 Fort, 1d6 Con/1d6 Con", "Darkvision 60 ft., Low-light vision" },
             AIProfileArchetype = NPCAIProfileArchetype.Animal,

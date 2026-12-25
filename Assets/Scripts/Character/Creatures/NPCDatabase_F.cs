@@ -85,7 +85,7 @@ public static partial class NPCDatabase
             {
                 new NaturalAttackDefinition { Name = "Bite", DamageDice = 4, DamageCount = 1, Count = 1, BonusDamageSource = DamageBonusSource.StrengthOneAndHalf, Range = 1, IsPrimary = true, HasDiseaseOnHit = true, DiseaseOnHitType = DiseaseType.FilthFever }
             },
-            CreatureTags = new List<string> { "Magical Beast", "Extraplanar", "MM35" },
+            CreatureTags = new List<string> { "Magical Beast", "Extraplanar", "MM35", CharacterStats.NoSpeechTag },
             Feats = new List<string> { "Alertness", "Weapon Finesse" },
             SpecialAbilities = new List<string> { "Smite Good (Su): 1/day, +1 damage vs good", "Disease (Ex): filth fever, DC 11 Fort", "Resist cold 5, fire 5", "Scent", "Darkvision 60 ft." },
             AIProfileArchetype = NPCAIProfileArchetype.Animal,
@@ -215,7 +215,7 @@ public static partial class NPCDatabase
                 new NaturalAttackDefinition { Name = "Sting", DamageDice = 4, DamageCount = 2, Count = 1, BonusDamageSource = DamageBonusSource.Strength, Range = 1, IsPrimary = true },
                 new NaturalAttackDefinition { Name = "Claw", DamageDice = 6, DamageCount = 1, Count = 2, BonusDamageSource = DamageBonusSource.StrengthHalf, Range = 1, IsPrimary = false }
             },
-            CreatureTags = new List<string> { "Outsider", "Lawful", "Extraplanar", "HiveMind", "MM35" },
+            CreatureTags = new List<string> { "Outsider", "Lawful", "Extraplanar", "HiveMind", "MM35", "Telepathy100", CharacterStats.NoSpeechTag },
             Feats = new List<string> { "Dodge", "Improved Initiative", "Multiattack" },
             SpecialAbilities = new List<string> { "Dominate Monster (Su): DC 17 Will, range 30 ft., up to 6 targets", "Poison (Ex): sting, DC 15 Fort, 1d6 Str/1d6 Str", "Hive Mind (Ex): all formians within 50 mi. in contact", "Immune to poison/petrification", "Resist sonic 10, cold 10, fire 10", "Darkvision 60 ft." },
             AIProfileArchetype = NPCAIProfileArchetype.Spellcaster,
@@ -257,7 +257,7 @@ public static partial class NPCDatabase
             {
                 new NaturalAttackDefinition { Name = "Bite", DamageDice = 4, DamageCount = 1, Count = 1, BonusDamageSource = DamageBonusSource.Strength, Range = 1, IsPrimary = true }
             },
-            CreatureTags = new List<string> { "Outsider", "Lawful", "Extraplanar", "HiveMind", "MM35" },
+            CreatureTags = new List<string> { "Outsider", "Lawful", "Extraplanar", "HiveMind", "MM35", CharacterStats.NoSpeechTag },
             Feats = new List<string> { "Skill Focus (Craft)" },
             SpecialAbilities = new List<string> { "Hive Mind (Ex): all formians within 50 mi. in contact", "Cure Serious Wounds (Sp): 8 workers together, full-round action, CL 7", "Make Whole (Sp): 3 workers together, full-round action, CL 7", "Immune to poison/petrification", "Resist sonic 10, cold 10, fire 10", "Darkvision 60 ft." },
             AIProfileArchetype = NPCAIProfileArchetype.Animal,

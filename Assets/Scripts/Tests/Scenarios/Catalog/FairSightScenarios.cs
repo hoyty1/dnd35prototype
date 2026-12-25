@@ -13,7 +13,7 @@ namespace Tests.Scenarios
     /// fs-fog-between on, what areas and walls between two creatures do; step 4b: from fs-fog-slows on, moving and shooting in
     /// fog; step 5: from fs-low-light-doubles on, light and darkness, each scenario with its own pinned light; step 5b: from fs-torch-radius on, who bears which light;
     /// step 6: from fs-hear-presence on, noticing the unseen; step 6b: from fs-phantom-fungus on, the monsters that are hard to see and who may be attacked;
-    /// step 7: from fs-blindsight on, the other senses, true seeing and daylight):
+    /// step 7: from fs-blindsight on, the other senses, true seeing and daylight; step 7b: from fs-call-square on, calling out a square):
     /// <list type="bullet">
     /// <item>rules/fs-incorporeal-seen-ui and -ai: a wizard aims magic missile at an allip, incorporeal but in plain view
     /// (R2, DR16; CMB-078).</item>
@@ -133,6 +133,9 @@ namespace Tests.Scenarios
     /// <item>rules/fs-true-seeing-fog: true seeing in the dark shows an invisible, displaced goblin, not one behind fog, and ends
     /// with the spell (PHB p.296, SPL-131, SPL-485).</item>
     /// <item>rules/fs-orc-in-daylight: a Daylight dazzles an orc and blinds a drow for a round (MM p.203, p.103, R20).</item>
+    /// <item>rules/fs-call-square-ui and -ai: a creature that sees the invisible calls out a square, and its friend strikes there (DR12).</item>
+    /// <item>rules/fs-call-in-surprise-round: the aware call in round 0, the surprised first in round 1 (DR34).</item>
+    /// <item>rules/fs-call-silenced and rules/fs-call-no-language: who tells nothing, and who understands nothing.</item>
     /// </list>
     /// </summary>
     public static class FairSightScenarios
@@ -254,6 +257,11 @@ namespace Tests.Scenarios
             yield return S("fs-grimlock-beyond-40", GrimlockBeyond40);
             yield return S("fs-true-seeing-fog", TrueSeeingFog);
             yield return S("fs-orc-in-daylight", OrcInDaylight);
+            yield return S("fs-call-square-ui", () => CallSquare(ui: true));
+            yield return S("fs-call-square-ai", () => CallSquare(ui: false));
+            yield return S("fs-call-in-surprise-round", CallInSurpriseRound);
+            yield return S("fs-call-silenced", CallSilenced);
+            yield return S("fs-call-no-language", CallNoLanguage);
         }
 
         private static ScenarioDef S(string name, Func<ScenarioDef> build) => ScenarioCatalog.Safe("FairSightScenarios rules/" + name, build);
@@ -3446,6 +3454,139 @@ namespace Tests.Scenarios
         /// <summary>Notes whether <paramref name="who"/> is blinded, and its conditions' term on attack rolls.</summary>
         private static void NoteDazzled(ScenarioContext ctx, string key, string who)
             => Note(ctx, key, ctx.Get(who).HasCondition(CombatConditionType.Blinded) + " " + ctx.Get(who).Stats.ConditionAttackPenalty);
+
+        // ── Step 7b: calling out a square ───────────────────────────────
+
+        private static ScenarioBuilder Calls(string id, string title, params string[] covers)
+            => Rules(id, title, covers).Covers("batch 17 step 7b", "DR12", "PHB p.144");
+
+        /// <summary>It sees the invisible.</summary>
+        private static void Seer(CharacterController c)
+        {
+            Sturdy(c);
+            c.ApplySeeInvisibilityEffect(100, c);
+        }
+
+        /// <summary>It hears and spots nothing by itself.</summary>
+        private static void Dull(CharacterController c)
+        {
+            Sturdy(c);
+            Skill(c, "Listen", -60);
+            Skill(c, "Spot", -60);
+        }
+
+        /// <summary>
+        /// A creature that sees the invisible and a dull friend; a foe that nobody else has seen steps beside the friend. The
+        /// seer's turn ends with a call, and the friend strikes at that square, past the 50% on a d% of 60.
+        /// </summary>
+        private static ScenarioDef CallSquare(bool ui)
+        {
+            ScenarioBuilder b = Calls(ui ? "rules/fs-call-square-ui" : "rules/fs-call-square-ai",
+                    (ui ? "A Ui" : "An AI") + " creature calls out the square of an invisible foe, and its friend strikes there (PHB p.144)", "R23", "DR8").MaxRounds(1);
+            if (ui)
+                b.Pc("seer", Fighter("Seer", 5), 10, 13, Control.Ui).Pc("friend", Fighter("Friend", 5), 10, 10, Control.Ui)
+                    .Npc("sneak", "goblin_warrior", 13, 10, Control.Scripted)
+                    .Turn("seer", 1, Step.EndTurn()).Turn("friend", 1, Step.Attack("sneak"));
+            else
+                b.Npc("seer", "goblin_warrior", 10, 13, Control.Ai).Npc("friend", "orc_warrior", 10, 10, Control.Ai)
+                    .Pc("sneak", Fighter("Sneak", 5), 13, 10, Control.Scripted);
+            return b.Tweak("seer", Seer).Tweak("friend", c => { Dull(c); if (ui) RulesScenarios.StripOffHand(c); }).Tweak("sneak", Invisible)
+                .Initiative("sneak", "seer", "friend")
+                .Force(20, 18, null, -1)
+                .Force(100, 60, "Concealment miss chance", -1)
+                .Turn("sneak", 1, Step.Move(11, 10), Notes("before", ctx => NoteKnown(ctx, "before", "friend", "sneak")))
+                .Expect("Both turns are " + (ui ? "Ui" : "AI") + " turns", Expect.All(Expect.Controller("seer", ui ? "ui" : "ai"), Expect.Controller("friend", ui ? "ui" : "ai")))
+                .Expect("The friend knows of nothing before the call", Fact("before", "nothing"))
+                .Expect("One call names the square", Expect.All(LogCount("calls out where an unseen foe is: \\(11, 10\\)", 1), LogCount("calls out", 1)))
+                .Expect("The friend's blow is rolled there and hits", v =>
+                {
+                    TraceEvent a = v.Attacks("friend", "sneak", false, 1).FirstOrDefault();
+                    return a != null && a.Bool("hit") && a.Int("die") == 18 ? ExpectResult.Pass("hit", a.Seq) : ExpectResult.Fail(a == null ? "no attack" : "die " + a.Int("die") + ", hit " + a.Bool("hit"));
+                })
+                .Build();
+        }
+
+        /// <summary>
+        /// The invisible scout alone is aware. It sees an invisible goblin and calls at the end of its surprise-round turn. The
+        /// goblins' own seer sees the scout all along, but is surprised: its call comes at the end of its turn in round 1.
+        /// </summary>
+        private static ScenarioDef CallInSurpriseRound()
+        {
+            return Calls("rules/fs-call-in-surprise-round", "An aware creature calls at the end of its surprise-round turn, a surprised one first in round 1 (PHB p.133, p.137, p.144)", "DR34", "PHB p.137")
+                .MaxRounds(1)
+                .AwareOnly("scout")
+                .Pc("scout", Fighter("Scout", 5), 10, 10, Control.Scripted)
+                .Tweak("scout", c => { Invisible(c); c.ApplySeeInvisibilityEffect(100, c); })
+                .Pc("mate", Fighter("Mate", 5), 10, 13, Control.Scripted)
+                .Tweak("mate", Dull)
+                .Npc("goblin", "goblin_warrior", 15, 10, Control.Scripted)
+                .Tweak("goblin", c => { Dull(c); Invisible(c); })
+                .Npc("seer", "goblin_warrior", 15, 13, Control.Scripted)
+                .Tweak("seer", Seer)
+                .Initiative("scout", "seer", "goblin", "mate")
+                .Force(20, 10, null, -1)
+                .Turn("scout", ScenarioBuilder.SurpriseRound, Notes("round 0", ctx => NoteKnown(ctx, "mate in round 0", "mate", "goblin")), Step.Pass())
+                .Turn("scout", 1, Notes("round 1", ctx => { NoteKnown(ctx, "mate after", "mate", "goblin"); NoteKnown(ctx, "goblin at first", "goblin", "scout"); }), Step.Pass())
+                .Turn("seer", 1, Notes("its first turn", ctx => NoteKnown(ctx, "goblin before", "goblin", "scout")), Step.Pass())
+                .Turn("goblin", 1, Notes("after the call", ctx => NoteKnown(ctx, "goblin after", "goblin", "scout")), Step.Pass())
+                .Turn("mate", 1, Step.Pass())
+                .Expect("The aware scout's call comes in the surprise round", Expect.All(Fact("mate in round 0", "nothing"), Fact("mate after", "square"), LogCount("Scout calls out where an unseen foe is: \\(15, 10\\)", 1)))
+                .Expect("The surprised seer calls at the end of its first turn", Expect.All(Fact("goblin at first", "nothing"), Fact("goblin before", "nothing"), Fact("goblin after", "remembered"),
+                    LogCount("calls out where an unseen foe is: \\(10, 10\\)", 1)))
+                .Build();
+        }
+
+        /// <summary>A silenced seer beside a dull fighter: no call in round 1. Out of the Silence in round 2 it calls.</summary>
+        private static ScenarioDef CallSilenced()
+        {
+            return Calls("rules/fs-call-silenced", "A silenced creature calls out nothing (PHB p.279)", "PHB p.279")
+                .MaxRounds(2)
+                .Pc("seer", Fighter("Seer", 5), 10, 13, Control.Scripted)
+                .Tweak("seer", Seer)
+                .Pc("mate", Fighter("Mate", 5), 10, 10, Control.Scripted)
+                .Tweak("mate", Dull)
+                .Npc("goblin", "goblin_warrior", 15, 10, Control.Idle)
+                .Tweak("goblin", Invisible)
+                .Initiative("goblin", "seer", "mate")
+                .Force(20, 10, null, -1)
+                .Turn("seer", 1, Notes("a silence", ctx => ctx.Get("seer").Stats.SilenceActive = true), Step.Pass())
+                .Turn("mate", 1, Notes("round 1", ctx => NoteKnown(ctx, "r1", "mate", "goblin")), Step.Pass())
+                .Turn("seer", 2, Notes("the silence ends", ctx => ctx.Get("seer").Stats.SilenceActive = false), Step.Pass())
+                .Turn("mate", 2, Notes("round 2", ctx => NoteKnown(ctx, "r2", "mate", "goblin")), Step.Pass())
+                .Expect("Silenced, it tells nothing", Fact("r1", "nothing"))
+                .Expect("Afterwards it does, once", Expect.All(Fact("r2", "remembered"), LogCount("calls out", 1)))
+                .Build();
+        }
+
+        /// <summary>
+        /// An eagle that sees an invisible fighter tells its goblin friend nothing; a goblin that sees it does, and a second eagle
+        /// understands nothing of that.
+        /// </summary>
+        private static ScenarioDef CallNoLanguage()
+        {
+            return Calls("rules/fs-call-no-language", "An animal calls out nothing and understands no call (PHB p.174, MM p.6)", "PHB p.174", "MM p.6")
+                .MaxRounds(1)
+                .Pc("sneak", Fighter("Sneak", 5), 10, 10, Control.Idle)
+                .Tweak("sneak", Invisible)
+                .Npc("eagle", "eagle", 15, 10, Control.Scripted)
+                .Tweak("eagle", Seer)
+                .Npc("seer", "goblin_warrior", 15, 12, Control.Scripted)
+                .Tweak("seer", Seer)
+                .Npc("friend", "goblin_warrior", 15, 14, Control.Scripted)
+                .Tweak("friend", Dull)
+                .Npc("other", "eagle", 15, 16, Control.Scripted)
+                .Tweak("other", Dull)
+                .Initiative("sneak", "eagle", "seer", "friend", "other")
+                .Force(20, 10, null, -1)
+                .Turn("eagle", 1, Step.Pass())
+                .Turn("seer", 1, Notes("after the eagle", ctx => { NoteKnown(ctx, "after eagle", "friend", "sneak"); NoteView(ctx, "eagle sees", "eagle", "sneak"); }), Step.Pass())
+                .Turn("friend", 1, Notes("after the goblin", ctx => NoteKnown(ctx, "after goblin", "friend", "sneak")), Step.Pass())
+                .Turn("other", 1, Notes("the other eagle", ctx => NoteKnown(ctx, "eagle knows", "other", "sneak")), Step.Pass())
+                .Expect("The eagle sees the fighter and tells nobody", Expect.All(Fact("eagle sees", "seen 0/0"), Fact("after eagle", "nothing")))
+                .Expect("The goblin does", Expect.All(Fact("after goblin", "remembered"), LogCount("calls out", 1)))
+                .Expect("The other eagle understands nothing", Fact("eagle knows", "nothing"))
+                .Build();
+        }
     }
 }
 #endif

@@ -64,7 +64,7 @@ public static partial class NPCDatabase
                 new NaturalAttackDefinition { Name = "Bite", DamageDice = 6, DamageCount = 1, Count = 1, BonusDamageSource = DamageBonusSource.Strength, Range = 1, IsPrimary = true },
                 new NaturalAttackDefinition { Name = "Claw", DamageDice = 4, DamageCount = 1, Count = 2, BonusDamageSource = DamageBonusSource.StrengthHalf, Range = 1, IsPrimary = false }
             },
-            CreatureTags = new List<string> { "Magical Beast", "MM35" },
+            CreatureTags = new List<string> { "Magical Beast", "MM35", CharacterStats.NoSpeechTag },
             Feats = new List<string> { "Multiattack", "Track" },
             SpecialAbilities = new List<string> { "Scare (Su, standard action): face display and screech as the scare spell (CL 3), one living creature of fewer than 6 HD within 130 ft., Will DC 13 or frightened 3 rounds (shaken 1 round on a save)", "Scent", "Darkvision 60 ft.", "Low-light vision" },
             AIProfileArchetype = NPCAIProfileArchetype.Animal,

@@ -4135,7 +4135,10 @@ public partial class GameManager : MonoBehaviour
     private void RunEndOfTurnEffects(CharacterController endingCharacter, int turnRound, bool closingSuspendedTurn)
     {
         NoticeRules.AtTurnEnd(endingCharacter);
-        SightRecorder.EverybodyLooks(GetAllCharacters());
+        List<CharacterController> everybody = GetAllCharacters();
+        SightRecorder.EverybodyLooks(everybody);
+        // It tells its allies the squares they lack (DR12), before a condition that kept it from speaking this turn can end.
+        CallRules.AtTurnEnd(endingCharacter, everybody, this);
         // Spell-specific end-of-turn expiration (D&D 3.5e timing):
         // True Strike lasts until end of caster's next turn if unused.
         var trueStrike = endingCharacter != null ? endingCharacter.GetComponent<TrueStrikeEffect>() : null;

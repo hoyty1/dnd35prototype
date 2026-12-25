@@ -210,8 +210,12 @@ public abstract class OutsiderTemplateBase : ICreatureTemplate
         bool animalLike = string.Equals(definition.CreatureType, "Animal", StringComparison.OrdinalIgnoreCase)
             || string.Equals(definition.CreatureType, "Magical Beast", StringComparison.OrdinalIgnoreCase);
 
-        if (animalLike)
-            definition.INT = Mathf.Max(definition.INT, 3);
+        if (animalLike && definition.INT < 3)
+        {
+            // The template raises its Intelligence but gives it no language to speak (MM p.31, p.108, p.7; CallRules).
+            definition.INT = 3;
+            AddTag(definition, CharacterStats.NoSpeechTag);
+        }
 
         if (IsGoodTemplate)
             definition.WIS += 1;

@@ -2,7 +2,8 @@
 // SightRecorder.cs: where creatures saw each other last
 //
 // Batch 17 step 6 (docs/designs/fair_sight_batch17.md; readings DR8 and R12 of the plan). The writer of what is seen in the
-// creatures' LastKnownPositionTrackers; what is heard or felt is NoticeRules'. The AI's choices and the attack only read.
+// creatures' LastKnownPositionTrackers; what is heard or felt is NoticeRules', what an ally tells CallRules'. The AI's choices
+// and the attack only read.
 // ============================================================================
 using System.Collections.Generic;
 using UnityEngine;

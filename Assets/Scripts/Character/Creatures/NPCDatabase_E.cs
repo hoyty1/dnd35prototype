@@ -594,7 +594,7 @@ public static partial class NPCDatabase
                 new DamageResistanceEntry { Type = DamageType.Cold, Amount = 10 }
             },
             NaturalAttacks = new List<NaturalAttackDefinition>(),
-            CreatureTags = new List<string> { "Outsider", "Evil", "Lawful", "Extraplanar", "Baatezu", "MM35" },
+            CreatureTags = new List<string> { "Outsider", "Evil", "Lawful", "Extraplanar", "Baatezu", "MM35", "Telepathy100" },
             Feats = new List<string> { "Dodge", "Mobility", "Point Blank Shot", "Rapid Shot", "Shot on the Run" },
             SpecialAbilities = new List<string> { "True Seeing (Su): constant", MonsterSpellLikeData.Text("erinyes"), "DR 5/good", "SR 20", "Immune to fire/poison", "Resist acid 10, cold 10", "See in Darkness (Su)", "Telepathy 100 ft.", "Fly 50 ft. (good)" },
             // The MM's spell-like abilities as data (MonsterSpellLikeData; batch 16 step 17), printed by the line above.
@@ -638,7 +638,7 @@ public static partial class NPCDatabase
             {
                 new NaturalAttackDefinition { Name = "Bite", DamageDice = 4, DamageCount = 1, Count = 1, BonusDamageSource = DamageBonusSource.StrengthOneAndHalf, Range = 1, IsPrimary = true }
             },
-            CreatureTags = new List<string> { "Aberration", "MM35" },
+            CreatureTags = new List<string> { "Aberration", "MM35", CharacterStats.NoSpeechTag },
             Feats = new List<string> { "Dodge", "Improved Initiative" },
             SpecialAbilities = new List<string> { "Ethereal Jaunt (Su): at will, as ethereal jaunt", "Detect Magic (Su): continuous", "Filch (Ex): can steal items from foes via Sleight of Hand", "Darkvision 60 ft." },
             AIProfileArchetype = NPCAIProfileArchetype.Animal,
@@ -673,7 +673,7 @@ public static partial class NPCDatabase
             {
                 new NaturalAttackDefinition { Name = "Bite", DamageDice = 6, DamageCount = 1, Count = 1, BonusDamageSource = DamageBonusSource.StrengthOneAndHalf, Range = 1, IsPrimary = true }
             },
-            CreatureTags = new List<string> { "Magical Beast", "Extraplanar", "MM35" },
+            CreatureTags = new List<string> { "Magical Beast", "Extraplanar", "MM35", CharacterStats.NoSpeechTag },
             Feats = new List<string> { "Improved Initiative" },
             SpecialAbilities = new List<string> { "Ethereal Jaunt (Su): at will, shifts to/from Ethereal Plane", "Darkvision 60 ft., Low-light vision" },
             AIProfileArchetype = NPCAIProfileArchetype.Animal,

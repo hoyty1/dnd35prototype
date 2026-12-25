@@ -1800,6 +1800,17 @@
       "notes": "Batch 17 step 6 (2026-12-24, fs-notice; CMB-182, CMB-228, CMB-341, CMB-427): NoticeRules and SightRecorder (DMG p.295, PHB p.78-79, p.83; readings in RULES_COVERAGE 4.1). The DCs of Listen and Spot, the pace of a move and the three results as pure functions; the turn-start checks: one Listen roll for all unseen foes, one Move Silently result for all listeners, a Spot roll only on a new chance and never where fog hides the foe, what is not heard and who does not hear; a pinpoint and a direction until the observer's next turn; being struck by a neighbour, by one with reach, by an arrow and by the next one from the same side; the recorder: the start of a battle, a step seen, a square seen empty, a climb, a creature that vanishes; Spot, Decipher Script and Forgery while blinded or in the dark; Lullaby's -5. Play only: CharacterController.Init and the zones need Awake (TST-009). The other attacks (Lay on Hands on an undead, a trip whose touch hits and whose check fails), the command words, and the look at every turn's end and when an invisibility ends. 108/108 (20261224T200410Z-play)."
     },
     {
+      "type": "Tests.Combat.CallRulesTests",
+      "needs": "play",
+      "skip": "",
+      "expectThrow": "",
+      "passed": 111,
+      "failed": 0,
+      "flakyFailures": 0,
+      "knownFailures": [],
+      "notes": "Batch 17 step 7b (2026-12-24, fs-calls; CRE-452): CallRules, the call at the end of a turn (PHB p.37, p.144, MM p.108, p.313, p.316; readings R23, DR8, DR12 and DR34 in RULES_COVERAGE 4.1): the square and height the caller believes in, right or wrong, pinpointed or only remembered by its age; what is no news (the same square, an older one, a square the ally found empty or gave up, though another one is news); who calls (not silenced, paralyzed, unconscious, asleep, stunned, dazed, fascinated, cowering, nauseated, panicked or confused, not an animal, a druid in an animal's form or a creature that does not speak); who hears; telepathy and its range; the formians' hive mind; a hellwasp swarm without its mind; a charmed or controlled caller; an incorporeal one is heard; a newer direction stays; a reused slot; the NoSpeech and Telepathy tags of the bestiary and of templated beasts. Play only: CharacterController.Init needs Awake (TST-009). 111/111 (2026-12-24, after the step's review)."
+    },
+    {
       "type": "Tests.Combat.OtherSensesTests",
       "needs": "play",
       "skip": "",

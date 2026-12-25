@@ -4,8 +4,8 @@ using UnityEngine;
 /// <summary>
 /// What one combatant knows of where its foes are, PC or NPC: the square and height where it last saw or located each, which
 /// of them it has pinpointed since its last turn began, and the sounds and blows that told it less than a square. It is the only
-/// store of the kind (batch 13 step 7, AI-021), and since batch 17 step 6 it has two writers, SightRecorder (what is seen) and
-/// NoticeRules (what is heard, spotted or felt); the AI's choices and the attack read it. The one exception is the AI's own rule
+/// store of the kind (batch 13 step 7, AI-021), and since batch 17 it has three writers, SightRecorder (what is seen),
+/// NoticeRules (what is heard, spotted or felt) and CallRules (what an ally calls out); the AI's choices and the attack read it. The one exception is the AI's own rule
 /// of giving up after three misses (GameManager.HandleConsecutiveLastKnownAutoMiss, AI tuning).
 /// Every combatant gets one when its slot is initialised (<see cref="CharacterController.Init"/>, batch 12 step 8, CMB-094); a
 /// reused slot keeps the component and clears it (<see cref="CharacterController.ResetForNewCreature"/>), and a continuing party
@@ -23,6 +23,13 @@ public class LastKnownPositionTracker : MonoBehaviour
     private readonly Dictionary<CharacterController, Vector2Int> _lastKnownGridPositions = new Dictionary<CharacterController, Vector2Int>();
     /// <summary>The elevation in feet each last-known square was seen or pinpointed at (batch 16 step 8b review: Faerie Fire's believed aim in three dimensions).</summary>
     private readonly Dictionary<CharacterController, int> _lastKnownElevations = new Dictionary<CharacterController, int>();
+    /// <summary>
+    /// When the last square of each was learned: a reading of NoticeRules' clock, kept when the square is forgotten. A square an
+    /// ally tells has the reading of the one who first learned it. What is older than this is no news (CallRules).
+    /// </summary>
+    private readonly Dictionary<CharacterController, long> _learnedAt = new Dictionary<CharacterController, long>();
+    /// <summary>The places where this creature found somebody not to be, or gave it up, and when: an older report of the same place is no news.</summary>
+    private readonly Dictionary<(CharacterController who, Vector2Int square, int feet), long> _foundWrongAt = new Dictionary<(CharacterController who, Vector2Int square, int feet), long>();
     /// <summary>The creatures located by hearing, Spot or a blow since this creature's last turn began: their remembered squares are that fresh.</summary>
     private readonly HashSet<CharacterController> _pinpointedThisRound = new HashSet<CharacterController>();
     /// <summary>What was noticed of a creature without its square: when, from where, and in which direction (null: no idea).</summary>
@@ -74,7 +81,8 @@ public class LastKnownPositionTracker : MonoBehaviour
 
     /// <summary>True when nothing is tracked: no last-known square, no pinpoint, no presence, no auto-miss count (a fresh or reused slot).</summary>
     public bool IsEmpty => _lastKnownGridPositions.Count == 0 && _pinpointedThisRound.Count == 0 && _presences.Count == 0
-        && _heardOrSpottedThisTurn.Count == 0 && _consecutiveLastKnownAutoMisses.Count == 0;
+        && _heardOrSpottedThisTurn.Count == 0 && _learnedAt.Count == 0 && _foundWrongAt.Count == 0
+        && _consecutiveLastKnownAutoMisses.Count == 0;
 
     /// <summary>
     /// The owner's turn begins, a turn it loses included: the pinpoints of the last one are remembered squares from now on, and
@@ -100,10 +108,52 @@ public class LastKnownPositionTracker : MonoBehaviour
         if (_owner == null || character == null || character.Stats == null || character.Stats.IsDead)
             return;
 
-        _lastKnownGridPositions[character] = character.GridPosition;
-        _lastKnownElevations[character] = character.ElevationFeet;
+        Remember(character, character.GridPosition, character.ElevationFeet, NoticeRules.NextReading());
+    }
+
+    private void Remember(CharacterController character, Vector2Int square, int feet, long learnedAt)
+    {
+        _lastKnownGridPositions[character] = square;
+        _lastKnownElevations[character] = feet;
+        _learnedAt[character] = learnedAt;
         _consecutiveLastKnownAutoMisses[character] = 0;
         _presences.Remove(character);
+    }
+
+    /// <summary>When this creature learned the last square it knew of <paramref name="character"/>, forgotten since or not; 0 for never.</summary>
+    internal long LearnedAt(CharacterController character)
+        => character != null && _learnedAt.TryGetValue(character, out long when) ? when : 0;
+
+    /// <summary>
+    /// Whether the place where <paramref name="ally"/> believes <paramref name="character"/> to be is news to this creature: learned
+    /// later than the last square it knew itself, another place than it believes in, and not one that it has found wrong since.
+    /// </summary>
+    internal bool IsNewsFrom(LastKnownPositionTracker ally, CharacterController character)
+    {
+        long learned = ally.LearnedAt(character);
+        if (learned <= LearnedAt(character) || !ally._lastKnownGridPositions.TryGetValue(character, out Vector2Int square)
+            || !ally._lastKnownElevations.TryGetValue(character, out int feet))
+            return false;
+        if (GetLastKnownPosition(character) == square && GetLastKnownElevation(character) == feet)
+            return false;
+        return !_foundWrongAt.TryGetValue((character, square, feet), out long wrong) || learned > wrong;
+    }
+
+    /// <summary>
+    /// An ally tells this creature the square where it believes <paramref name="character"/> to be (CallRules), right or wrong. The
+    /// square is as fresh as the ally's knowledge of it: pinpointed when that is younger than this creature's last turn. What this
+    /// creature noticed later than that, short of a square, it still knows.
+    /// </summary>
+    internal void LearnFrom(LastKnownPositionTracker ally, CharacterController character)
+    {
+        bool noticed = _presences.TryGetValue(character, out NoticedPresence presence);
+        Remember(character, ally._lastKnownGridPositions[character], ally._lastKnownElevations[character], ally.LearnedAt(character));
+        if (noticed && presence.At > LearnedAt(character))
+            _presences[character] = presence;
+        if (LearnedAt(character) > TurnBeganAt)
+            _pinpointedThisRound.Add(character);
+        else
+            _pinpointedThisRound.Remove(character);
     }
 
     public bool HasLastKnownPosition(CharacterController character)
@@ -161,10 +211,7 @@ public class LastKnownPositionTracker : MonoBehaviour
             return;
 
         _pinpointedThisRound.Add(character);
-        _presences.Remove(character);
-        _lastKnownGridPositions[character] = character.GridPosition;
-        _lastKnownElevations[character] = character.ElevationFeet;
-        _consecutiveLastKnownAutoMisses[character] = 0;
+        Remember(character, character.GridPosition, character.ElevationFeet, NoticeRules.NextReading());
     }
 
     /// <summary>
@@ -178,7 +225,7 @@ public class LastKnownPositionTracker : MonoBehaviour
         // A vaguer notice in the same turn takes no direction away.
         if (!direction.HasValue && _presences.TryGetValue(character, out NoticedPresence known) && known.Turn == TurnBeganAt && known.Direction.HasValue)
             return;
-        _presences[character] = new NoticedPresence(TurnBeganAt, _owner.GridPosition, direction);
+        _presences[character] = new NoticedPresence(TurnBeganAt, NoticeRules.NextReading(), _owner.GridPosition, direction);
     }
 
     /// <summary>A Listen or Spot check of the owner's turn told it of <paramref name="character"/>, however little (NoticeRules).</summary>
@@ -236,17 +283,31 @@ public class LastKnownPositionTracker : MonoBehaviour
             return;
 
         // Remove stale tracking data only.
-        _lastKnownGridPositions.Remove(character);
-        _lastKnownElevations.Remove(character);
-        _pinpointedThisRound.Remove(character);
+        LoseTrackOf(character);
+        _learnedAt.Remove(character);
+        if (_foundWrongAt.Count == 0)
+            return;
+        foreach ((CharacterController who, Vector2Int square, int feet) place in new List<(CharacterController who, Vector2Int square, int feet)>(_foundWrongAt.Keys))
+            if (place.who == character)
+                _foundWrongAt.Remove(place);
+    }
+
+    /// <summary>
+    /// The owner gives <paramref name="character"/> up after its misses (GameManager.HandleConsecutiveLastKnownAutoMiss). It
+    /// forgets everything but the place and when it gave up: an ally that remembers the same old square does not send it back.
+    /// </summary>
+    internal void LoseTrackOf(CharacterController character)
+    {
+        ForgetSquare(character);
         _presences.Remove(character);
         _heardOrSpottedThisTurn.Remove(character);
-        _consecutiveLastKnownAutoMisses.Remove(character);
     }
 
     /// <summary>The owner has learned that <paramref name="character"/> is not where it remembers it (SightRecorder; DR8).</summary>
     internal void ForgetSquare(CharacterController character)
     {
+        if (_lastKnownGridPositions.TryGetValue(character, out Vector2Int square) && _lastKnownElevations.TryGetValue(character, out int feet))
+            _foundWrongAt[(character, square, feet)] = NoticeRules.NextReading();
         _lastKnownGridPositions.Remove(character);
         _lastKnownElevations.Remove(character);
         _pinpointedThisRound.Remove(character);
@@ -260,6 +321,8 @@ public class LastKnownPositionTracker : MonoBehaviour
         _lastKnownElevations.Clear();
         _pinpointedThisRound.Clear();
         _presences.Clear();
+        _learnedAt.Clear();
+        _foundWrongAt.Clear();
         _heardOrSpottedThisTurn.Clear();
         _consecutiveLastKnownAutoMisses.Clear();
         Activity.Clear();
@@ -273,14 +336,17 @@ internal readonly struct NoticedPresence
 {
     /// <summary>The start of the observer's turn it belongs to.</summary>
     public readonly long Turn;
+    /// <summary>When it was noticed (NoticeRules' clock).</summary>
+    public readonly long At;
     /// <summary>Where the observer stood.</summary>
     public readonly Vector2Int From;
     /// <summary>One of the eight directions, or zero for straight above or below; null when it could not tell.</summary>
     public readonly Vector2Int? Direction;
 
-    public NoticedPresence(long turn, Vector2Int from, Vector2Int? direction)
+    public NoticedPresence(long turn, long at, Vector2Int from, Vector2Int? direction)
     {
         Turn = turn;
+        At = at;
         From = from;
         Direction = direction;
     }

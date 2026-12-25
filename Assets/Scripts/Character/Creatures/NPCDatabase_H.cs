@@ -98,7 +98,7 @@ public static partial class NPCDatabase
             },
             BaseSpeed = 12, // 60 ft.
             BaseHitDieHP = 39, // 6d8+12
-            CreatureTags = new List<string> { "Outsider", "Chaotic", "Evil", "Extraplanar", "MM35" },
+            CreatureTags = new List<string> { "Outsider", "Chaotic", "Evil", "Extraplanar", "MM35", CharacterStats.NoSpeechTag },
             Feats = new List<string> { "Alertness", "Improved Initiative" },
             SpecialAbilities = new List<string>
             {
@@ -145,7 +145,7 @@ public static partial class NPCDatabase
                 immuneToFire = true
             },
             DamageImmunities = new List<DamageType> { DamageType.Fire },
-            CreatureTags = new List<string> { "Outsider", "Evil", "Extraplanar", "Fire", "Lawful", "SummonBase" },
+            CreatureTags = new List<string> { "Outsider", "Evil", "Extraplanar", "Fire", "Lawful", "SummonBase", CharacterStats.NoSpeechTag },
             HasScent = true,
             BreathWeapon = new BreathWeaponDefinition
             {
@@ -380,7 +380,7 @@ public static partial class NPCDatabase
                 new NaturalAttackDefinition { Name = "Claw", DamageDice = 8, DamageCount = 1, Count = 2, BonusDamageSource = DamageBonusSource.Strength, Range = 2, IsPrimary = true },
                 new NaturalAttackDefinition { Name = "Bite", DamageDice = 8, DamageCount = 2, Count = 1, BonusDamageSource = DamageBonusSource.StrengthHalf, Range = 2, IsPrimary = false }
             },
-            CreatureTags = new List<string> { "Outsider", "Evil", "Lawful", "Extraplanar", "MM35" },
+            CreatureTags = new List<string> { "Outsider", "Evil", "Lawful", "Extraplanar", "MM35", "Telepathy100" },
             Feats = new List<string> { "Dodge", "Improved Initiative", "Lightning Reflexes", "Track" },
             SpecialAbilities = new List<string> { "Invisible in Light (Ex): invisible in any light brighter than darkness", "Pounce", "Improved Grab", "Rake: 2 claws 1d6+2 each (grapple)", "DR 5/good", "Resist fire 10", "Scent", "Telepathy 100 ft.", "Darkvision 60 ft." },
             AIProfileArchetype = NPCAIProfileArchetype.Animal,
@@ -422,7 +422,7 @@ public static partial class NPCDatabase
             Immunities = new CreatureImmunities { immuneToWeaponDamage = true },
             SwarmTraits = new SwarmTraits { SwarmDamageDice = "3d6", SwarmDamageType = DamageType.Piercing, DistractionDC = 18, HasPoison = true, PoisonId = "hellwasp_swarm_poison", AttackBypassTags = DamageBypassTag.Magic | DamageBypassTag.Evil }, // MM p.239: Fort DC 18 as printed, 1d6 Dex / 1d6 Dex
             NaturalAttacks = new List<NaturalAttackDefinition>(),
-            CreatureTags = new List<string> { "Magical Beast", "Extraplanar", "Evil", "Swarm", CharacterStats.SwarmHiveMindTag, "MM35" },
+            CreatureTags = new List<string> { "Magical Beast", "Extraplanar", "Evil", "Swarm", CharacterStats.SwarmHiveMindTag, "MM35", CharacterStats.NoSpeechTag },
             Feats = new List<string> { "Alertness" }, // MM skill feats added (CHR-067, combat basics step 10b)
             SpecialAbilities = new List<string> { "Swarm Attack: 3d6 + poison", "Poison (Ex): DC 18 Fort, 1d6 Dex/1d6 Dex", "Distraction (Ex): DC 18 Fort or nauseated", "Inhabit (Ex): can fill and animate a dead body", "Immune to weapon damage", "DR 10/magic", "Resist fire 10", "Fly 40 ft. (good)", "Hive Mind", "Darkvision 60 ft.", "Low-light vision" },
             AIProfileArchetype = NPCAIProfileArchetype.Swarm, // hunts living prey (MM p.238)

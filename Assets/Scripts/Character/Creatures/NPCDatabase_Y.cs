@@ -75,7 +75,7 @@ public static partial class NPCDatabase
                 IsMindAffecting = true,
                 IsSonic = true
             },
-            CreatureTags = new List<string> { "Outsider", "Evil", "Extraplanar", "MM35" },
+            CreatureTags = new List<string> { "Outsider", "Evil", "Extraplanar", "MM35", CharacterStats.NoSpeechTag },
             Feats = new List<string> { "Improved Initiative", "Track" },
             SpecialAbilities = new List<string>
             {

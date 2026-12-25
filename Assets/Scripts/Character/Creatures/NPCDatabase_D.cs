@@ -308,7 +308,7 @@ public static partial class NPCDatabase
                 new DamageResistanceEntry { Type = DamageType.Cold, Amount = 10 },
                 new DamageResistanceEntry { Type = DamageType.Fire, Amount = 10 }
             },
-            CreatureTags = new List<string> { "Outsider", "Chaotic", "Demon", "Extraplanar", "Evil", "SummonBase" },
+            CreatureTags = new List<string> { "Outsider", "Chaotic", "Demon", "Extraplanar", "Evil", "SummonBase", "Telepathy100", CharacterStats.NoSpeechTag },
             SpecialAbilities = new List<string> { "DR 5/cold iron or good", "SR 5", "Immune: electricity, poison", "Resist: acid 10, cold 10, fire 10", MonsterSpellLikeData.Text("dretch"), "Summon demon (35% chance, 1 dretch)", "Telepathy 100 ft.", "Darkvision 60 ft." },
             // The MM's spell-like abilities as data (MonsterSpellLikeData; batch 16 step 17), printed by the line above.
             SpellLikeAbilities = MonsterSpellLikeData.For("dretch"),
@@ -428,7 +428,7 @@ public static partial class NPCDatabase
                 new NaturalAttackDefinition { Name = "Claw", DamageDice = 6, DamageCount = 1, Count = 2, BonusDamageSource = DamageBonusSource.Strength, Range = 2, IsPrimary = true }
             },
             Immunities = new CreatureImmunities { immuneToSonic = true, immuneToGaze = true }, // MM p.49: immune to gaze attacks (GazeRules; batch 16 step 12 review); the sonic immunity is CRE-120
-            CreatureTags = new List<string> { "Aberration", "Sightless", "MM35" }, // blind (MM p.49): Mirror Image cannot fool it (MirrorImageRules.SightlessTag)
+            CreatureTags = new List<string> { "Aberration", "Sightless", "MM35", CharacterStats.NoSpeechTag }, // blind (MM p.49): Mirror Image cannot fool it (MirrorImageRules.SightlessTag)
             Feats = new List<string> { "Dodge", "Improved Initiative", "Lightning Reflexes" },
             SpecialAbilities = new List<string> { "Destructive Harmonics (Su): 80 ft. cone, choose: 4d6 sonic (Ref DC 17), shatter objects, or lethal pitch", "Blindsight 100 ft. (deaf = blinded)", "Immune to sonic/gaze attacks", "Protection from sonics grants immunity to harmonics" },
             AIProfileArchetype = NPCAIProfileArchetype.Brute,
@@ -647,7 +647,7 @@ public static partial class NPCDatabase
                 new NaturalAttackDefinition { Name = "Claw", DamageDice = 6, DamageCount = 1, Count = 2, BonusDamageSource = DamageBonusSource.Strength, Range = 1, IsPrimary = true },
                 new NaturalAttackDefinition { Name = "Bite", DamageDice = 4, DamageCount = 1, Count = 1, BonusDamageSource = DamageBonusSource.StrengthHalf, Range = 1, IsPrimary = false }
             },
-            CreatureTags = new List<string> { "Outsider", "Chaotic", "Evil", "Extraplanar", "Tanarri", "Telepathy100", "MM35" },
+            CreatureTags = new List<string> { "Outsider", "Chaotic", "Evil", "Extraplanar", "Tanarri", "Telepathy100", "MM35", CharacterStats.NoSpeechTag },
             Feats = new List<string> { "Multiattack" },
             SpecialAbilities = new List<string> { MonsterSpellLikeData.Text("dretch"), "Summon Demon: 35% chance to summon 1 dretch", "DR 5/cold iron or good", "Immune to electricity/poison", "Resist acid 10, cold 10, fire 10", "Telepathy 100 ft.", "Darkvision 60 ft." },
             // The MM's spell-like abilities as data (MonsterSpellLikeData; batch 16 step 17), printed by the line above.

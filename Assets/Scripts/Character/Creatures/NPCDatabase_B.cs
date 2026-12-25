@@ -554,7 +554,7 @@ public static partial class NPCDatabase
             {
                 new NaturalAttackDefinition { Name = "Claw", DamageDice = 6, DamageCount = 1, Count = 2, BonusDamageSource = DamageBonusSource.Strength, Range = 1, IsPrimary = true }
             },
-            CreatureTags = new List<string> { "Outsider", "Evil", "Lawful", "Extraplanar", "Baatezu", "MM35" },
+            CreatureTags = new List<string> { "Outsider", "Evil", "Lawful", "Extraplanar", "Baatezu", "MM35", "Telepathy100" },
             Feats = new List<string> { "Improved Initiative", "Power Attack" },
             SpecialAbilities = new List<string> { "Infernal Wound (Su): glaive wound bleeds 2 HP/round (DC 16 Heal or Heal spell to stop)", "Beard (Ex): touch attack, DC 16 Fort or devil chills disease", "Battle Frenzy (Ex): +4 Str for 6 rounds, 1/day", "DR 5/silver or good", "SR 17", "Immune to fire/poison", "Resist acid 10, cold 10", MonsterSpellLikeData.Text("bearded_devil"), "See in Darkness (Su)", "Telepathy 100 ft." },
             // The MM's spell-like abilities as data (MonsterSpellLikeData), printed by the line above.
